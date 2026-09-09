@@ -2520,10 +2520,11 @@ void CompareWindowUiTests::binaryProgressFeedbackUpdatesVisibleStatus()
                                       Q_ARG(quint64, 3)));
     QVERIFY(progress->value() > 0);
     QVERIFY(status->text().contains(QString::fromUtf8("正在比较文件，请勿关闭窗口")));
-    QVERIFY(status->text().contains(QString::fromUtf8("已比对")));
-    QVERIFY(status->text().contains(QString::fromUtf8("速度")));
-    QVERIFY(status->text().contains(QString::fromUtf8("差异")));
-    QVERIFY(status->text().contains(QString::fromUtf8("耗时")));
+    QVERIFY(!status->text().contains(QString::fromUtf8("速度")));
+    QVERIFY(progress->toolTip().contains(QString::fromUtf8("速度")));
+    QVERIFY(progress->toolTip().contains(QString::fromUtf8("差异")));
+    QVERIFY(progress->toolTip().contains(QString::fromUtf8("耗时")));
+    QVERIFY(status->rect().contains(progress->geometry()));
     QVERIFY(progress->format().contains(QString::fromUtf8("比较中 %p%"))
             || progress->format().contains(QString::fromUtf8("已完成 %p%")));
     QVERIFY(progress->toolTip().contains(QString::fromUtf8("进度 25%")));
