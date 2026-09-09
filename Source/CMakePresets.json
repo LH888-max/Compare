@@ -1,0 +1,59 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "v3-msvc2022-release",
+      "displayName": "V3 MSVC 2022 x64 Release",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/../_build/v3-msvc2022-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/../_install/v3-msvc2022-release"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "v3-msvc2022-release",
+      "configurePreset": "v3-msvc2022-release",
+      "jobs": 0
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "v3-msvc2022-release",
+      "configurePreset": "v3-msvc2022-release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "v3-msvc2022-release",
+      "displayName": "Configure, build, and test V3 Release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "v3-msvc2022-release"
+        },
+        {
+          "type": "build",
+          "name": "v3-msvc2022-release"
+        },
+        {
+          "type": "test",
+          "name": "v3-msvc2022-release"
+        }
+      ]
+    }
+  ]
+}

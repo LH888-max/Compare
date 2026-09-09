@@ -1,0 +1,173 @@
+#include "imagecomparer.h"
+
+#include <QCoreApplication>
+#include <QFile>
+#include <QImage>
+#include <QTemporaryDir>
+#include <QVector>
+
+#include <iostream>
+
+namespace {
+
+bool require(bool condition, const char* message)
+{
+    if (!condition) {
+        std::cerr << "FAILED: " << message << std::endl;
+    }
+    return condition;
+}
+
+bool saveImage(const QString& path, const QImage& image)
+{
+    return image.save(path, "PNG");
+}
+
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    QCoreApplication app(argc, argv);
+    QTemporaryDir directory;
+    if (!require(directory.isValid(), "temporary directory should be valid")) {
+        return 1;
+    }
+
+    const QString leftPath = directory.filePath(QStringLiteral("left.png"));
+    const QString rightPath = directory.filePath(QStringLiteral("right.png"));
+    QImage left(3, 2, QImage::Format_ARGB32);
+    left.fill(qRgba(10, 20, 30, 255));
+    QImage right = left;
+    int failures = 0;
+    failures += !require(saveImage(leftPath, left) && saveImage(rightPath, right),
+                         "equal image fixtures should be saved");
+    QVector<imagecompare::ImageProgress> progress;
+    imagecompare::ImageCompareResult result = imagecompare::compareImages(
+        leftPath,
+        rightPath,
+        imagecompare::ImageCompareOptions(),
+        imagecompare::CancelCallback(),
+        [&progress](const imagecompare::ImageProgress& value) { progress.append(value); });
+    failures += !require(result.ok && result.equal && result.sameDimensions
+                         && result.differingPixels == 0 && result.totalPixels == 6
+                         && result.differenceRegions.isEmpty(),
+                         "equal images should compare pixel-equal");
+    failures += !require(!progress.isEmpty()
+                         && progress.last().rowsProcessed == progress.last().rowsTotal,
+                         "complete image comparison should report all rows");
+
+    right.setPixel(1, 0, qRgba(13, 20, 30, 255));
+    failures += !require(saveImage(rightPath, right),
+                         "changed image fixture should be saved");
+    result = imagecompare::compareImages(leftPath, rightPath);
+    failures += !require(result.ok && !result.equal && result.differingPixels == 1
+                         && result.maxChannelDifference == 3
+                         && result.differenceBounds == QRect(1, 0, 1, 1)
+                         && result.differenceImage.pixel(1, 0) == qRgba(255, 45, 45, 255),
+                         "one changed pixel should produce metrics, bounds and a red mask");
+    imagecompare::ImageCompareOptions toleranceOptions;
+    toleranceOptions.channelTolerance = 3;
+    result = imagecompare::compareImages(leftPath, rightPath, toleranceOptions);
+    failures += !require(result.ok && result.equal,
+                         "channel tolerance should suppress differences at the threshold");
+
+    right = left;
+    right.setPixel(0, 1, qRgba(10, 20, 30, 200));
+    saveImage(rightPath, right);
+    imagecompare::ImageCompareOptions ignoreAlphaOptions;
+    ignoreAlphaOptions.includeAlpha = false;
+    result = imagecompare::compareImages(leftPath, rightPath, ignoreAlphaOptions);
+    failures += !require(result.ok && result.equal,
+                         "disabled alpha comparison should ignore alpha-only changes");
+    result = imagecompare::compareImages(leftPath, rightPath);
+    failures += !require(result.ok && result.differingPixels == 1
+                         && result.maxChannelDifference == 55,
+                         "enabled alpha comparison should detect alpha-only changes");
+
+    QImage larger(4, 2, QImage::Format_ARGB32);
+    larger.fill(qRgba(10, 20, 30, 255));
+    saveImage(rightPath, larger);
+    result = imagecompare::compareImages(leftPath, rightPath);
+    failures += !require(result.ok && !result.sameDimensions
+                         && result.totalPixels == 8 && result.differingPixels == 2
+                         && result.differenceRegions == QVector<QRect>({QRect(3, 0, 1, 2)}),
+                         "pixels outside the smaller image should form a clipped difference region");
+    imagecompare::ImageCompareOptions maximumToleranceOptions;
+    maximumToleranceOptions.channelTolerance = 255;
+    result = imagecompare::compareImages(leftPath, rightPath, maximumToleranceOptions);
+    failures += !require(result.ok && result.differingPixels == 2
+                         && result.differenceRegions == QVector<QRect>({QRect(3, 0, 1, 2)}),
+                         "missing pixels should remain different and safe at maximum tolerance");
+
+    int cancelChecks = 0;
+    result = imagecompare::compareImages(
+        leftPath,
+        rightPath,
+        imagecompare::ImageCompareOptions(),
+        [&cancelChecks]() { return ++cancelChecks >= 3; });
+    failures += !require(result.canceled && !result.ok,
+                         "cancellation should stop image comparison");
+    result = imagecompare::compareImages(
+        directory.filePath(QStringLiteral("missing.png")), rightPath);
+    failures += !require(!result.ok && !result.error.isEmpty(),
+                         "missing images should return a diagnostic");
+    imagecompare::ImageCompareOptions invalidOptions;
+    invalidOptions.channelTolerance = 256;
+    result = imagecompare::compareImages(leftPath, rightPath, invalidOptions);
+    failures += !require(!result.ok && !result.error.isEmpty(),
+                         "invalid image options should be rejected");
+
+    QImage regionLeft(8, 6, QImage::Format_ARGB32);
+    regionLeft.fill(qRgba(20, 30, 40, 255));
+    QImage regionRight = regionLeft;
+    regionRight.setPixel(1, 1, qRgba(200, 30, 40, 255));
+    regionRight.setPixel(2, 2, qRgba(200, 30, 40, 255));
+    regionRight.setPixel(7, 5, qRgba(200, 30, 40, 255));
+    failures += !require(saveImage(leftPath, regionLeft)
+                         && saveImage(rightPath, regionRight),
+                         "difference region fixtures should be saved");
+    result = imagecompare::compareImages(leftPath, rightPath);
+    failures += !require(result.ok && result.differenceRegions.size() == 2
+                         && result.differenceRegions.at(0) == QRect(1, 1, 2, 2)
+                         && result.differenceRegions.at(1) == QRect(7, 5, 1, 1)
+                         && result.differenceRegionBlockWidth == 1
+                         && result.differenceRegionBlockHeight == 1,
+                         "eight-connected pixel regions should be ordered by their first scan position");
+
+    QImage largeLeft(300, 300, QImage::Format_ARGB32);
+    largeLeft.fill(qRgba(20, 30, 40, 255));
+    QImage largeRight = largeLeft;
+    largeRight.setPixel(0, 0, qRgba(200, 30, 40, 255));
+    largeRight.setPixel(299, 299, qRgba(200, 30, 40, 255));
+    failures += !require(saveImage(leftPath, largeLeft)
+                         && saveImage(rightPath, largeRight),
+                         "bounded region grid fixtures should be saved");
+    result = imagecompare::compareImages(leftPath, rightPath);
+    failures += !require(result.ok && result.differenceRegions.size() == 2
+                         && result.differenceRegionBlockWidth == 2
+                         && result.differenceRegionBlockHeight == 2
+                         && result.differenceRegions.at(0) == QRect(0, 0, 2, 2)
+                         && result.differenceRegions.at(1) == QRect(298, 298, 2, 2),
+                         "large images should use a bounded 256 by 256 region grid");
+    const QString differencePath = directory.filePath(QStringLiteral("difference.png"));
+    QString saveError;
+    failures += !require(imagecompare::saveDifferenceImage(
+                             differencePath, result.differenceImage, &saveError)
+                         && QImage(differencePath) == result.differenceImage,
+                         "difference images should save atomically as exact PNG pixels");
+    QFile savedDifference(differencePath);
+    failures += !require(savedDifference.open(QIODevice::ReadOnly),
+                         "saved difference image should be readable");
+    const QByteArray savedBytes = savedDifference.readAll();
+    savedDifference.close();
+    failures += !require(!imagecompare::saveDifferenceImage(
+                             differencePath, QImage(), &saveError)
+                         && savedDifference.open(QIODevice::ReadOnly)
+                         && savedDifference.readAll() == savedBytes,
+                         "a failed atomic save should preserve the existing target");
+
+    if (failures == 0) {
+        std::cout << "All image comparer tests passed" << std::endl;
+    }
+    return failures == 0 ? 0 : 1;
+}

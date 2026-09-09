@@ -1,0 +1,364 @@
+#include "imagecomparedialog.h"
+
+#include <QApplication>
+#include <QAction>
+#include <QCheckBox>
+#include <QEventLoop>
+#include <QImage>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QToolButton>
+
+#include <iostream>
+
+namespace {
+
+bool require(bool condition, const char* message)
+{
+    if (!condition) {
+        std::cerr << "FAILED: " << message << std::endl;
+    }
+    return condition;
+}
+
+bool isInside(const QWidget& container, const QWidget* child)
+{
+    if (!child || !child->isVisibleTo(&container)) {
+        return false;
+    }
+    const QRect childRect(child->mapTo(&container, QPoint(0, 0)), child->size());
+    return container.rect().contains(childRect);
+}
+
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    QApplication app(argc, argv);
+    QTemporaryDir directory;
+    if (!require(directory.isValid(), "temporary directory should be valid")) {
+        return 1;
+    }
+    const QString leftPath = directory.filePath(QStringLiteral("left.png"));
+    const QString rightPath = directory.filePath(QStringLiteral("right.png"));
+    QImage left(800, 600, QImage::Format_ARGB32);
+    left.fill(qRgba(20, 30, 40, 255));
+    QImage right = left;
+    for (int y = 80; y < 120; ++y) {
+        for (int x = 100; x < 140; ++x) {
+            right.setPixel(x, y, qRgba(200, 30, 40, 255));
+        }
+    }
+    for (int y = 430; y < 490; ++y) {
+        for (int x = 650; x < 720; ++x) {
+            right.setPixel(x, y, qRgba(200, 30, 40, 255));
+        }
+    }
+    if (!require(left.save(leftPath, "PNG") && right.save(rightPath, "PNG"),
+                 "image UI fixtures should be saved")) {
+        return 1;
+    }
+
+    ImageCompareDialog dialog(leftPath, rightPath);
+    dialog.resize(760, 520);
+    dialog.show();
+    app.processEvents();
+    QLineEdit* leftEdit = dialog.findChild<QLineEdit*>(QStringLiteral("imageLeftPath"));
+    QLineEdit* rightEdit = dialog.findChild<QLineEdit*>(QStringLiteral("imageRightPath"));
+    QCheckBox* alpha = dialog.findChild<QCheckBox*>(QStringLiteral("imageCompareAlpha"));
+    QPushButton* start = dialog.findChild<QPushButton*>(QStringLiteral("imageStartButton"));
+    QPushButton* cancel = dialog.findChild<QPushButton*>(QStringLiteral("imageCancelButton"));
+    QLabel* status = dialog.findChild<QLabel*>(QStringLiteral("imageStatus"));
+    QLabel* leftMetadata = dialog.findChild<QLabel*>(QStringLiteral("imageLeftMetadata"));
+    QLabel* rightMetadata = dialog.findChild<QLabel*>(QStringLiteral("imageRightMetadata"));
+    QLabel* leftPreview = dialog.findChild<QLabel*>(QStringLiteral("imageLeftPreview"));
+    QLabel* rightPreview = dialog.findChild<QLabel*>(QStringLiteral("imageRightPreview"));
+    QLabel* differencePreview = dialog.findChild<QLabel*>(
+        QStringLiteral("imageDifferencePreview"));
+    QPushButton* zoomIn = dialog.findChild<QPushButton*>(QStringLiteral("imageZoomIn"));
+    QPushButton* fit = dialog.findChild<QPushButton*>(QStringLiteral("imageFit"));
+    QPushButton* rotateRight = dialog.findChild<QPushButton*>(
+        QStringLiteral("imageRotateRight"));
+    QPushButton* flipHorizontal = dialog.findChild<QPushButton*>(
+        QStringLiteral("imageFlipHorizontal"));
+    QPushButton* flipVertical = dialog.findChild<QPushButton*>(
+        QStringLiteral("imageFlipVertical"));
+    QPushButton* previousRegion = dialog.findChild<QPushButton*>(
+        QStringLiteral("imagePreviousRegion"));
+    QPushButton* nextRegion = dialog.findChild<QPushButton*>(
+        QStringLiteral("imageNextRegion"));
+    QPushButton* saveDifference = dialog.findChild<QPushButton*>(
+        QStringLiteral("imageSaveDifference"));
+    QPushButton* differenceMode = dialog.findChild<QPushButton*>(
+        QStringLiteral("imageDifferenceMode"));
+    QPushButton* rangeMode = dialog.findChild<QPushButton*>(QStringLiteral("imageRangeMode"));
+    QPushButton* blendMode = dialog.findChild<QPushButton*>(QStringLiteral("imageBlendMode"));
+    QPushButton* minor = dialog.findChild<QPushButton*>(QStringLiteral("imageMinor"));
+    QPushButton* metadata = dialog.findChild<QPushButton*>(QStringLiteral("imageMetadata"));
+    QPushButton* swap = dialog.findChild<QPushButton*>(QStringLiteral("imageSwap"));
+    QLabel* regionState = dialog.findChild<QLabel*>(QStringLiteral("imageRegionState"));
+    QToolButton* overflow = dialog.findChild<QToolButton*>(
+        QStringLiteral("imagePreviewCommandBarOverflow"));
+    QLabel* previewState = dialog.findChild<QLabel*>(QStringLiteral("imagePreviewState"));
+    QScrollArea* leftScroll = dialog.findChild<QScrollArea*>(QStringLiteral("imageLeftScroll"));
+    QScrollArea* rightScroll = dialog.findChild<QScrollArea*>(QStringLiteral("imageRightScroll"));
+    QScrollArea* differenceScroll = dialog.findChild<QScrollArea*>(
+        QStringLiteral("imageDifferenceScroll"));
+    if (!require(leftEdit && rightEdit && alpha && start && cancel && status
+                 && leftMetadata && rightMetadata
+                 && leftPreview && rightPreview && differencePreview
+                 && zoomIn && fit && rotateRight && flipHorizontal && flipVertical && previewState
+                 && previousRegion && nextRegion && saveDifference && regionState
+                 && differenceMode && rangeMode && blendMode && minor && metadata && swap
+                 && overflow
+                 && leftScroll && rightScroll && differenceScroll,
+                 "image dialog controls should be discoverable")) {
+        return 1;
+    }
+    if (!require(QMetaObject::invokeMethod(&dialog, "startCompare", Qt::DirectConnection),
+                 "image comparison should start through the dialog")) {
+        return 1;
+    }
+    int failures = 0;
+    failures += !require(dialog.width() == 760 && dialog.height() == 520,
+                         "image dialog should keep the requested compact size");
+    failures += !require(differenceMode->isChecked() && differenceMode->isEnabled()
+                         && !rangeMode->isEnabled() && !blendMode->isEnabled()
+                         && !minor->isEnabled() && !metadata->isEnabled(),
+                         "picture task modes should expose honest enabled boundaries");
+    QMetaObject::invokeMethod(overflow->parent(), "syncOverflowActions", Qt::DirectConnection);
+    bool hasHorizontalFlip = false;
+    bool hasVerticalFlip = false;
+    for (QAction* action : overflow->menu()->actions()) {
+        hasHorizontalFlip = hasHorizontalFlip
+            || (action->isVisible() && action->text().contains(QString::fromUtf8("水平翻转")));
+        hasVerticalFlip = hasVerticalFlip
+            || (action->isVisible() && action->text().contains(QString::fromUtf8("垂直翻转")));
+    }
+    failures += !require(isInside(dialog, start) && isInside(dialog, zoomIn)
+                         && isInside(dialog, overflow)
+                         && !flipHorizontal->isVisible() && !flipVertical->isVisible()
+                         && hasHorizontalFlip && hasVerticalFlip,
+                         "image actions should remain visible or keyboard-accessible in overflow");
+    failures += !require(previewState->width() >= previewState->sizeHint().width(),
+                         "image preview state should remain fully readable");
+    failures += !require(!leftEdit->isEnabled() && !rightEdit->isEnabled()
+                         && !start->isEnabled() && cancel->isEnabled(),
+                         "image controls should lock while comparison is running");
+
+    QEventLoop loop;
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    timeout.setInterval(5000);
+    QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+    QTimer poll;
+    poll.setInterval(20);
+    QObject::connect(&poll, &QTimer::timeout, [&]() {
+        if (start->isEnabled()
+            && status->text().contains(QString::fromUtf8("图像比较完成"))) {
+            loop.quit();
+        }
+    });
+    timeout.start();
+    poll.start();
+    loop.exec();
+    timeout.stop();
+    poll.stop();
+
+    failures += !require(start->isEnabled()
+                         && status->text().contains(QString::fromUtf8("差异像素 5800 / 480000")),
+                         "background image metrics should reach the dialog");
+    failures += !require(leftMetadata->text().contains(QStringLiteral("800 × 600"))
+                         && leftMetadata->text().contains(QString::fromUtf8("字节"))
+                         && rightMetadata->text().contains(QStringLiteral("800 × 600"))
+                         && rightMetadata->text().contains(QString::fromUtf8("字节")),
+                         "picture paths should expose real dimensions and file sizes");
+    failures += !require(previousRegion->isEnabled() && nextRegion->isEnabled()
+                         && saveDifference->isEnabled()
+                         && dialog.property("imageDifferenceRegionCount").toInt() == 2
+                         && dialog.property("imageCurrentDifferenceRegion").toInt() == 1
+                         && regionState->text().contains(QString::fromUtf8("区域 1 / 2"))
+                         && regionState->text().contains(QString::fromUtf8("块 4×3")),
+                         "image differences should expose a bounded region overview at the first region");
+    failures += !require(!leftPreview->pixmap().isNull()
+                         && !rightPreview->pixmap().isNull()
+                         && !differencePreview->pixmap().isNull(),
+                         "left, right and difference previews should render");
+    failures += !require(zoomIn->isEnabled() && fit->isEnabled()
+                         && rotateRight->isEnabled() && flipHorizontal->isEnabled(),
+                         "preview transform controls should enable after comparison");
+    rotateRight->click();
+    flipHorizontal->click();
+    zoomIn->click();
+    failures += !require(dialog.property("imageRotationDegrees").toInt() == 90
+                         && dialog.property("imageFlipHorizontal").toBool()
+                         && !dialog.property("imageFitToWindow").toBool()
+                         && dialog.property("imageZoomPercent").toInt() == 125,
+                         "preview transformations should update one shared state");
+    failures += !require(
+        dialog.property("imageCurrentTransformedDifferenceRegion").toRect()
+            == QRect(480, 660, 42, 40),
+        "90 degree rotation and horizontal flip should map the current region exactly");
+    failures += !require(previewState->text().contains(QString::fromUtf8("90°"))
+                         && previewState->text().contains(QString::fromUtf8("横翻"))
+                         && !leftPreview->pixmap().isNull()
+                         && !rightPreview->pixmap().isNull()
+                         && !differencePreview->pixmap().isNull(),
+                         "all three previews should rerender with the shared transform");
+    app.processEvents();
+    failures += !require(differenceScroll->horizontalScrollBar()->value() > 0
+                         && differenceScroll->verticalScrollBar()->value() > 0,
+                         "the first region should remain centered after rotation, flipping and zooming");
+    nextRegion->click();
+    app.processEvents();
+    failures += !require(dialog.property("imageCurrentDifferenceRegion").toInt() == 2
+                         && regionState->text().contains(QString::fromUtf8("区域 2 / 2")),
+                         "next region should cycle in deterministic scan order after transformations");
+    previousRegion->click();
+    app.processEvents();
+    failures += !require(dialog.property("imageCurrentDifferenceRegion").toInt() == 1
+                         && regionState->text().contains(QString::fromUtf8("区域 1 / 2"))
+                         && differenceScroll->horizontalScrollBar()->value() > 0
+                         && differenceScroll->verticalScrollBar()->value() > 0,
+                         "previous region should return to and center the first transformed region");
+    rotateRight->click();
+    failures += !require(
+        dialog.property("imageCurrentTransformedDifferenceRegion").toRect()
+            == QRect(100, 480, 40, 42),
+        "180 degree rotation should map the horizontally flipped region exactly");
+    rotateRight->click();
+    failures += !require(
+        dialog.property("imageCurrentTransformedDifferenceRegion").toRect()
+            == QRect(78, 100, 42, 40),
+        "270 degree rotation should map the horizontally flipped region exactly");
+    rotateRight->click();
+    flipVertical->click();
+    failures += !require(
+        dialog.property("imageCurrentTransformedDifferenceRegion").toRect()
+            == QRect(660, 480, 40, 42),
+        "combined horizontal and vertical flips should map the current region exactly");
+    flipVertical->click();
+    rotateRight->click();
+    failures += !require(leftScroll->horizontalScrollBar()->maximum() > 0
+                         && leftScroll->verticalScrollBar()->maximum() > 0,
+                         "zoomed previews should expose both scroll axes");
+    leftScroll->horizontalScrollBar()->setValue(
+        leftScroll->horizontalScrollBar()->maximum() / 2);
+    leftScroll->verticalScrollBar()->setValue(
+        leftScroll->verticalScrollBar()->maximum() / 2);
+    failures += !require(rightScroll->horizontalScrollBar()->value()
+                             == leftScroll->horizontalScrollBar()->value()
+                         && differenceScroll->horizontalScrollBar()->value()
+                             == leftScroll->horizontalScrollBar()->value()
+                         && rightScroll->verticalScrollBar()->value()
+                             == leftScroll->verticalScrollBar()->value()
+                         && differenceScroll->verticalScrollBar()->value()
+                             == leftScroll->verticalScrollBar()->value(),
+                         "scrolling the left preview should align the other previews");
+    differenceScroll->horizontalScrollBar()->setValue(
+        differenceScroll->horizontalScrollBar()->maximum());
+    differenceScroll->verticalScrollBar()->setValue(
+        differenceScroll->verticalScrollBar()->maximum());
+    failures += !require(leftScroll->horizontalScrollBar()->value()
+                             == qMin(differenceScroll->horizontalScrollBar()->value(),
+                                     leftScroll->horizontalScrollBar()->maximum())
+                         && rightScroll->horizontalScrollBar()->value()
+                             == qMin(differenceScroll->horizontalScrollBar()->value(),
+                                     rightScroll->horizontalScrollBar()->maximum())
+                         && leftScroll->verticalScrollBar()->value()
+                             == qMin(differenceScroll->verticalScrollBar()->value(),
+                                     leftScroll->verticalScrollBar()->maximum())
+                         && rightScroll->verticalScrollBar()->value()
+                             == qMin(differenceScroll->verticalScrollBar()->value(),
+                                     rightScroll->verticalScrollBar()->maximum()),
+                         "scrolling the difference preview should align both source previews");
+    fit->click();
+    failures += !require(dialog.property("imageFitToWindow").toBool()
+                         && dialog.property("imageZoomPercent").toInt() == 100,
+                         "fit should restore synchronized fit-to-window mode");
+    const QString originalLeftPath = leftEdit->text();
+    const QString originalRightPath = rightEdit->text();
+    swap->click();
+    failures += !require(leftEdit->text() == originalRightPath
+                         && rightEdit->text() == originalLeftPath
+                         && leftMetadata->text().contains(QStringLiteral("800 × 600"))
+                         && rightMetadata->text().contains(QStringLiteral("800 × 600")),
+                         "swap should exchange the real input paths with their metadata");
+    swap->click();
+    const QSize compactLeftFitSize = leftPreview->pixmap().size();
+    const QSize compactRightFitSize = rightPreview->pixmap().size();
+    const QSize compactDifferenceFitSize = differencePreview->pixmap().size();
+    dialog.resize(1100, 700);
+    app.processEvents();
+    app.processEvents();
+    failures += !require(leftPreview->pixmap().width() > compactLeftFitSize.width()
+                         && leftPreview->pixmap().height() > compactLeftFitSize.height()
+                         && rightPreview->pixmap().width() > compactRightFitSize.width()
+                         && rightPreview->pixmap().height() > compactRightFitSize.height()
+                         && differencePreview->pixmap().width()
+                             > compactDifferenceFitSize.width()
+                         && differencePreview->pixmap().height()
+                             > compactDifferenceFitSize.height(),
+                         "fit mode should rerender all previews for the resized window");
+    dialog.resize(760, 520);
+    fit->click();
+    app.processEvents();
+    const QString captureDir = qEnvironmentVariable("IMAGE_REGION_CAPTURE_DIR");
+    if (!captureDir.isEmpty()) {
+        failures += !require(dialog.grab().save(
+                                 captureDir
+                                     + QStringLiteral("/V3.32_IMAGE_REGIONS_150.png")),
+                             "image region navigation screenshot should be saved");
+    }
+    const QString savedDifferencePath = directory.filePath(
+        QStringLiteral("saved-difference.png"));
+    failures += !require(QMetaObject::invokeMethod(
+                             &dialog,
+                             "saveDifferenceImageToPath",
+                             Qt::DirectConnection,
+                             Q_ARG(QString, savedDifferencePath))
+                         && dialog.property("imageLastDifferenceSavePath").toString()
+                                == savedDifferencePath
+                         && QImage(savedDifferencePath).size() == QSize(800, 600)
+                         && QImage(savedDifferencePath).pixel(100, 80)
+                                == qRgba(255, 45, 45, 255)
+                         && QImage(savedDifferencePath).pixel(650, 430)
+                                == qRgba(255, 45, 45, 255),
+                         "GUI export should atomically save the raw PNG difference image");
+
+    rightEdit->setText(leftPath);
+    failures += !require(QMetaObject::invokeMethod(&dialog, "startCompare", Qt::DirectConnection),
+                         "equal-image comparison should restart through the dialog");
+    timeout.start();
+    poll.start();
+    loop.exec();
+    timeout.stop();
+    poll.stop();
+    const QString equalDifferencePath = directory.filePath(
+        QStringLiteral("equal-difference.png"));
+    failures += !require(dialog.property("imageDifferenceRegionCount").toInt() == 0
+                         && dialog.property("imageCurrentDifferenceRegion").toInt() == 0
+                         && regionState->text().contains(QString::fromUtf8("0 / 0"))
+                         && !previousRegion->isEnabled() && !nextRegion->isEnabled()
+                         && saveDifference->isEnabled()
+                         && QMetaObject::invokeMethod(
+                             &dialog,
+                             "saveDifferenceImageToPath",
+                             Qt::DirectConnection,
+                             Q_ARG(QString, equalDifferencePath))
+                         && QImage(equalDifferencePath).size() == QSize(800, 600),
+                         "equal images should show zero regions, disable navigation and still save PNG");
+    dialog.hide();
+    app.processEvents();
+
+    if (failures == 0) {
+        std::cout << "All image compare dialog tests passed" << std::endl;
+    }
+    return failures == 0 ? 0 : 1;
+}

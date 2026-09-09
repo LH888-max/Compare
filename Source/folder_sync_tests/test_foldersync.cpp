@@ -1,0 +1,199 @@
+#include "foldersync.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+
+#include <iostream>
+
+namespace {
+
+bool require(bool condition, const char* message)
+{
+    if (!condition) {
+        std::cerr << "FAILED: " << message << std::endl;
+    }
+    return condition;
+}
+
+foldercompare::FolderEntry entry(foldercompare::EntryStatus status,
+                                 const QString& relativePath)
+{
+    foldercompare::FolderEntry value;
+    value.status = status;
+    value.relativePath = relativePath;
+    return value;
+}
+
+bool writeFile(const QString& path, const QByteArray& data)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+}
+
+QByteArray readFile(const QString& path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    QCoreApplication app(argc, argv);
+
+    foldercompare::FolderEntry leftOnly = entry(foldercompare::LeftOnly,
+                                                QStringLiteral("left-only.bin"));
+    leftOnly.leftPath = QStringLiteral("C:/left/left-only.bin");
+    foldercompare::FolderEntry rightOnly = entry(foldercompare::RightOnly,
+                                                 QStringLiteral("right-only.bin"));
+    rightOnly.rightPath = QStringLiteral("D:/right/right-only.bin");
+    foldercompare::FolderEntry leftNewer = entry(foldercompare::Different,
+                                                QStringLiteral("left-newer.bin"));
+    leftNewer.leftPath = QStringLiteral("C:/left/left-newer.bin");
+    leftNewer.rightPath = QStringLiteral("D:/right/left-newer.bin");
+    leftNewer.leftModifiedMs = 10000;
+    leftNewer.rightModifiedMs = 7000;
+    foldercompare::FolderEntry rightNewer = entry(foldercompare::Different,
+                                                 QStringLiteral("right-newer.bin"));
+    rightNewer.leftPath = QStringLiteral("C:/left/right-newer.bin");
+    rightNewer.rightPath = QStringLiteral("D:/right/right-newer.bin");
+    rightNewer.leftModifiedMs = 1000;
+    rightNewer.rightModifiedMs = 5000;
+    foldercompare::FolderEntry conflict = entry(foldercompare::Different,
+                                                QStringLiteral("conflict.bin"));
+    conflict.leftPath = QStringLiteral("C:/left/conflict.bin");
+    conflict.rightPath = QStringLiteral("D:/right/conflict.bin");
+    conflict.leftModifiedMs = 10000;
+    conflict.rightModifiedMs = 9000;
+    foldercompare::FolderEntry missingTime = entry(foldercompare::Different,
+                                                   QStringLiteral("missing-time.bin"));
+    missingTime.leftPath = QStringLiteral("C:/left/missing-time.bin");
+    missingTime.rightPath = QStringLiteral("D:/right/missing-time.bin");
+    foldercompare::FolderEntry equal = entry(foldercompare::Equal,
+                                             QStringLiteral("equal.bin"));
+
+    int failures = 0;
+    failures += !require(foldersync::recommendedAction(leftOnly)
+                             == foldersync::CopyLeftToRight,
+                         "left-only files should be proposed for the right side");
+    failures += !require(foldersync::recommendedAction(rightOnly)
+                             == foldersync::CopyRightToLeft,
+                         "right-only files should be proposed for the left side");
+    failures += !require(foldersync::recommendedAction(leftNewer)
+                             == foldersync::CopyLeftToRight,
+                         "newer left files should replace older right files");
+    failures += !require(foldersync::recommendedAction(rightNewer)
+                             == foldersync::CopyRightToLeft,
+                         "newer right files should replace older left files");
+    failures += !require(foldersync::recommendedAction(conflict)
+                             == foldersync::Conflict,
+                         "timestamps inside the tolerance should remain conflicts");
+    failures += !require(foldersync::recommendedAction(missingTime)
+                             == foldersync::Conflict,
+                         "missing timestamps should remain conflicts");
+    failures += !require(foldersync::recommendedAction(equal)
+                             == foldersync::NoAction,
+                         "equal files should not create synchronization work");
+
+    const QVector<foldercompare::FolderEntry> entries =
+        QVector<foldercompare::FolderEntry>()
+            << leftOnly << rightOnly << leftNewer << rightNewer
+            << conflict << missingTime << equal;
+    const foldersync::SyncPlan plan = foldersync::buildBidirectionalPlan(
+        entries, QStringLiteral("C:/left"), QStringLiteral("D:/right"));
+    failures += !require(plan.operations.size() == 4
+                         && plan.totalCount == 7
+                         && plan.plannedCount == 4
+                         && plan.leftToRightCount == 2
+                         && plan.rightToLeftCount == 2
+                         && plan.conflictCount == 2
+                         && plan.skippedCount == 1
+                         && !plan.canExecute,
+                         "plan should expose a non-executable conflict summary");
+    failures += !require(plan.operations.at(0).destinationPath
+                             == QStringLiteral("D:/right/left-only.bin")
+                         && plan.operations.at(1).destinationPath
+                             == QStringLiteral("C:/left/right-only.bin"),
+                         "plan should preserve relative paths under the opposite root");
+
+    const foldersync::OperationPlan mirrorRight = foldersync::buildOperationPlan(
+        entries,
+        QStringLiteral("C:/left"),
+        QStringLiteral("D:/right"),
+        foldersync::MirrorLeftToRight);
+    failures += !require(mirrorRight.plan.operations.size() == 6
+                             && mirrorRight.totalCount == 7
+                             && mirrorRight.plannedCount == 6
+                             && mirrorRight.leftToRightCount == 5
+                             && mirrorRight.deleteRightCount == 1
+                             && mirrorRight.rightToLeftCount == 0
+                             && mirrorRight.deleteLeftCount == 0,
+                         "mirror-to-right should replace differences and delete right orphans");
+    failures += !require(mirrorRight.canExecute,
+                         "mirror-to-right without conflicts should be executable");
+    failures += !require(mirrorRight.plan.operations.at(1).type
+                                 == folderoperation::DeleteFile
+                             && mirrorRight.plan.operations.at(1).sourcePath
+                                 == QStringLiteral("D:/right/right-only.bin"),
+                         "mirror-to-right should express right orphan removal explicitly");
+
+    const foldersync::OperationPlan oneWay = foldersync::buildOperationPlan(
+        entries,
+        QStringLiteral("C:/left"),
+        QStringLiteral("D:/right"),
+        foldersync::UpdateLeftToRight);
+    failures += !require(oneWay.plan.operations.size() == 2
+                             && oneWay.totalCount == 7
+                             && oneWay.plannedCount == 2
+                             && oneWay.leftToRightCount == 2
+                             && oneWay.rightToLeftCount == 0
+                             && oneWay.deleteLeftCount == 0
+                             && oneWay.deleteRightCount == 0,
+                         "one-way update should retain suggested copies without deleting files");
+    failures += !require(!oneWay.canExecute && oneWay.conflictCount == 2,
+                         "one-way update with an unresolved conflict should be blocked");
+
+    QTemporaryDir directory;
+    failures += !require(directory.isValid(),
+                         "sync integration temporary directory should be valid");
+    const QString actualLeft = directory.filePath(QStringLiteral("left"));
+    const QString actualRight = directory.filePath(QStringLiteral("right"));
+    QDir().mkpath(actualLeft);
+    QDir().mkpath(actualRight);
+    const QString leftSource = actualLeft + QStringLiteral("/from-left.bin");
+    const QString rightSource = actualRight + QStringLiteral("/from-right.bin");
+    failures += !require(writeFile(leftSource, QByteArray("left-data"))
+                         && writeFile(rightSource, QByteArray("right-data")),
+                         "sync integration source files should be written");
+    foldercompare::FolderEntry actualLeftOnly = entry(
+        foldercompare::LeftOnly, QStringLiteral("from-left.bin"));
+    actualLeftOnly.leftPath = leftSource;
+    foldercompare::FolderEntry actualRightOnly = entry(
+        foldercompare::RightOnly, QStringLiteral("from-right.bin"));
+    actualRightOnly.rightPath = rightSource;
+    const foldersync::SyncPlan actualPlan = foldersync::buildBidirectionalPlan(
+        QVector<foldercompare::FolderEntry>() << actualLeftOnly << actualRightOnly,
+        actualLeft,
+        actualRight);
+    const foldercopy::CopyResult copyResult = foldercopy::copyFilesAtomically(
+        actualPlan.operations, 3);
+    failures += !require(copyResult.ok && !copyResult.canceled,
+                         "planned bidirectional sync should execute through atomic copying");
+    failures += !require(actualPlan.totalCount == 2
+                             && actualPlan.plannedCount == 2
+                             && actualPlan.canExecute,
+                         "executable sync result should expose a complete summary");
+    failures += !require(readFile(actualRight + QStringLiteral("/from-left.bin"))
+                             == QByteArray("left-data")
+                         && readFile(actualLeft + QStringLiteral("/from-right.bin"))
+                             == QByteArray("right-data"),
+                         "bidirectional sync should copy each one-sided file to the opposite root");
+
+    if (failures == 0) {
+        std::cout << "All folder sync tests passed" << std::endl;
+    }
+    return failures == 0 ? 0 : 1;
+}

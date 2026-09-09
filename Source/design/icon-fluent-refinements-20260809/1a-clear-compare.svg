@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="120" y1="82" x2="900" y2="930" gradientUnits="userSpaceOnUse"><stop stop-color="#22C1D6"/><stop offset=".47" stop-color="#0788EB"/><stop offset="1" stop-color="#3152D3"/></linearGradient>
+    <linearGradient id="paneL" x1="270" y1="230" x2="454" y2="790"><stop stop-color="#FFFFFF" stop-opacity=".98"/><stop offset="1" stop-color="#EAF7FF" stop-opacity=".82"/></linearGradient>
+    <linearGradient id="paneR" x1="590" y1="230" x2="760" y2="790"><stop stop-color="#F2FFFF" stop-opacity=".86"/><stop offset="1" stop-color="#C8EEFF" stop-opacity=".64"/></linearGradient>
+    <radialGradient id="light" cx="0" cy="0" r="1" gradientTransform="translate(260 170) rotate(42) scale(680)"><stop stop-color="#FFFFFF" stop-opacity=".56"/><stop offset=".7" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
+    <filter id="s" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="34" stdDeviation="34" flood-color="#052A72" flood-opacity=".28"/></filter>
+    <filter id="g" x="-160%" y="-160%" width="420%" height="420%"><feGaussianBlur stdDeviation="20" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="240" fill="url(#bg)"/>
+  <rect x="64" y="64" width="896" height="896" rx="224" fill="url(#light)"/>
+  <path d="M72 742c218-148 396 54 604-48 104-51 172-141 276-164v322c0 55-45 100-100 100H172c-55 0-100-45-100-100z" fill="#08258A" opacity=".12"/>
+  <g filter="url(#s)"><rect x="210" y="220" width="282" height="604" rx="90" fill="url(#paneL)" stroke="#FFFFFF" stroke-opacity=".7" stroke-width="9"/><rect x="532" y="220" width="282" height="604" rx="90" fill="url(#paneR)" stroke="#DDF9FF" stroke-opacity=".62" stroke-width="9"/></g>
+  <g fill="#0876D8"><rect x="286" y="346" width="130" height="28" rx="14"/><rect x="286" y="456" width="130" height="28" rx="14"/><rect x="286" y="666" width="130" height="28" rx="14"/><rect x="608" y="346" width="130" height="28" rx="14"/><rect x="608" y="556" width="130" height="28" rx="14"/><rect x="608" y="666" width="130" height="28" rx="14"/></g>
+  <rect x="286" y="556" width="130" height="40" rx="20" fill="#FFBC3D"/><rect x="608" y="456" width="130" height="40" rx="20" fill="#4CDFCE"/>
+  <circle cx="512" cy="512" r="68" fill="#8AFAFF" opacity=".34" filter="url(#g)"/>
+  <path d="M472 512h80m-24-24 24 24-24 24" fill="none" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

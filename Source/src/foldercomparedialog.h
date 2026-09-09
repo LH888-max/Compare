@@ -1,0 +1,163 @@
+#ifndef FOLDERCOMPAREDIALOG_H
+#define FOLDERCOMPAREDIALOG_H
+
+#include "foldercomparer.h"
+#include "foldercopy.h"
+#include "folderoperation.h"
+
+#include <QDialog>
+
+class FolderCompareThread;
+class QAction;
+class FolderOperationThread;
+class FolderResultModel;
+class PairedResultView;
+class QCheckBox;
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QProgressBar;
+class QPlainTextEdit;
+class QPushButton;
+class QSpinBox;
+class QTableView;
+class QToolButton;
+
+class FolderCompareDialog : public QDialog {
+    Q_OBJECT
+
+public:
+    explicit FolderCompareDialog(QWidget* parent = 0);
+    ~FolderCompareDialog();
+    bool canRecompare() const;
+    void recompare();
+    QString inputPath(bool rightSide) const;
+    void setInputPath(bool rightSide, const QString& path);
+
+signals:
+    void openFilesRequested(const QString& leftPath, const QString& rightPath);
+
+private slots:
+    void browseLeft();
+    void browseRight();
+    void startCompare();
+    void cancelCompare();
+    void updateProgress(bool enumerating,
+                        quint64 filesTotal,
+                        quint64 filesProcessed,
+                        quint64 bytesTotal,
+                        quint64 bytesCompared);
+    void comparisonCompleted(const QVector<foldercompare::FolderEntry>& entries);
+    void comparisonCanceled();
+    void comparisonFailed(const QString& error);
+    void copySelectedToLeft();
+    void copySelectedToRight();
+    void moveSelectedToLeft();
+    void moveSelectedToRight();
+    void deleteSelectedLeft();
+    void deleteSelectedRight();
+    void renameSelectedLeft();
+    void renameSelectedRight();
+    void syncSuggested();
+    void updateSyncPreview();
+    void acceptSyncPreview();
+    void cancelSyncPreview();
+    void executeSyncPreview();
+    void pauseOrResumeOperations();
+    void retryOperations();
+    void resumeOperations();
+    void discardOperationRecovery();
+    void updateOperationProgress(quint64 operationsTotal,
+                                 quint64 operationsCompleted,
+                                 quint64 bytesTotal,
+                                 quint64 bytesCompleted,
+                                 const QString& currentPath,
+                                 const QString& currentAction);
+    void operationPauseChanged(bool paused);
+    void operationsCompleted();
+    void operationsCanceled();
+    void operationsFailed(const QString& error);
+    void updateCopyButtons();
+    void applyFilter(int index);
+    void exportReport();
+    void openSelectedFile(int row, int column);
+
+private:
+    void setRunning(bool running);
+    void startCopy(bool toRight);
+    void startCopyOperations(const QVector<foldercopy::CopyOperation>& operations,
+                             const QString& confirmationText,
+                             bool askConfirmation = true);
+    void startSelectedOperations(folderoperation::OperationType type, bool onRight);
+    void renameSelected(bool onRight);
+    void startOperationPlan(folderoperation::Plan plan,
+                            const QString& confirmationText,
+                            bool askConfirmation,
+                            bool prepareNewPlan);
+    void updateRecoveryButtons();
+    void updateSyncButton();
+    void refreshTable();
+
+    QLineEdit* leftEdit_;
+    QLineEdit* rightEdit_;
+    QLineEdit* includeEdit_;
+    QLineEdit* excludeEdit_;
+    QPushButton* leftButton_;
+    QPushButton* rightButton_;
+    QCheckBox* exactCheck_;
+    QCheckBox* modifiedTimeCheck_;
+    QSpinBox* modifiedTimeToleranceSpin_;
+    QPushButton* startButton_;
+    QAction* recompareAction_ = nullptr;
+    QAction* cancelAction_ = nullptr;
+    QAction* filterActions_[3] = {};
+    QPushButton* cancelButton_;
+    QComboBox* filterCombo_;
+    QPushButton* exportButton_;
+    QPushButton* copyToLeftButton_;
+    QPushButton* copyToRightButton_;
+    QPushButton* moveToLeftButton_;
+    QPushButton* moveToRightButton_;
+    QPushButton* deleteLeftButton_;
+    QPushButton* deleteRightButton_;
+    QPushButton* renameLeftButton_;
+    QPushButton* renameRightButton_;
+    QPushButton* pauseOperationsButton_;
+    QPushButton* retryOperationsButton_;
+    QPushButton* resumeOperationsButton_;
+    QPushButton* discardRecoveryButton_;
+    QPushButton* syncButton_;
+    QWidget* syncPanel_;
+    QComboBox* syncOperationCombo_;
+    QLabel* syncSummaryLabel_;
+    QPushButton* syncAcceptButton_;
+    QPushButton* syncCancelPreviewButton_;
+    QPushButton* syncNowButton_;
+    QPushButton* allButton_;
+    QPushButton* differencesButton_;
+    QPushButton* sameButton_;
+    QPushButton* structureButton_;
+    QPushButton* filtersButton_;
+    QPushButton* expandButton_;
+    QPushButton* collapseButton_;
+    QPushButton* refreshButton_;
+    QProgressBar* progressBar_;
+    QLabel* statusLabel_;
+    QPlainTextEdit* logView_;
+    QToolButton* advancedButton_;
+    QWidget* advancedWidget_;
+    PairedResultView* pairedResults_;
+    QTableView* table_;
+    FolderResultModel* model_;
+    FolderCompareThread* thread_;
+    FolderOperationThread* operationThread_;
+    QVector<foldercompare::FolderEntry> entries_;
+    folderoperation::Plan syncPreviewPlan_;
+    QString leftRoot_;
+    QString rightRoot_;
+    bool refreshAfterOperation_;
+    bool syncPreviewAccepted_;
+    bool operationPaused_;
+};
+
+#endif // FOLDERCOMPAREDIALOG_H

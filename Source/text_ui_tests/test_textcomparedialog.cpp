@@ -1,0 +1,2250 @@
+#include "textcomparedialog.h"
+#include "diffoverviewwidget.h"
+#include "texteditdialog.h"
+#include "workflowux.h"
+
+#include <QApplication>
+#include <QAction>
+#include <QCheckBox>
+#include <QColor>
+#include <QComboBox>
+#include <QEventLoop>
+#include <QFile>
+#include <QFont>
+#include <QImage>
+#include <QKeySequence>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
+#include <QPushButton>
+#include <QPlainTextEdit>
+#include <QPixmap>
+#include <QProgressBar>
+#include <QScrollBar>
+#include <QScreen>
+#include <QStringList>
+#include <QSpinBox>
+#include <QStyle>
+#include <QTableView>
+#include <QTableWidget>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
+#include <QTextEdit>
+#include <QTextBlock>
+#include <QTextFormat>
+#include <QTextLayout>
+#include <QTextOption>
+#include <QToolButton>
+
+#include <iostream>
+
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
+namespace {
+
+bool require(bool condition, const char* message)
+{
+    if (!condition) {
+        std::cerr << "FAILED: " << message << std::endl;
+    }
+    return condition;
+}
+
+bool writeFile(const QString& path, const QByteArray& data)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+}
+
+QByteArray readFile(const QString& path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+bool isInside(const QWidget& container, const QWidget* child)
+{
+    if (!child || !child->isVisibleTo(&container)) {
+        return false;
+    }
+    const QRect childRect(child->mapTo(&container, QPoint(0, 0)), child->size());
+    return container.rect().contains(childRect);
+}
+
+int visibleBlockCount(const QPlainTextEdit* editor)
+{
+    int visible = 0;
+    for (QTextBlock block = editor->document()->firstBlock();
+         block.isValid(); block = block.next()) {
+        if (block.isVisible() && block.userState() < 0) ++visible;
+    }
+    return visible;
+}
+
+int foldedPlaceholderCount(const QPlainTextEdit* editor)
+{
+    int folded = 0;
+    for (QTextBlock block = editor->document()->firstBlock();
+         block.isValid(); block = block.next()) {
+        if (block.isVisible() && block.userState() > 0) ++folded;
+    }
+    return folded;
+}
+
+int blockNumberForExactText(const QPlainTextEdit* editor, const QString& text)
+{
+    for (QTextBlock block = editor->document()->firstBlock();
+         block.isValid(); block = block.next()) {
+        if (block.text() == text) return block.blockNumber();
+    }
+    return -1;
+}
+
+QPoint firstFoldedPlaceholderPoint(const QPlainTextEdit* editor)
+{
+    for (QTextBlock block = editor->document()->firstBlock();
+         block.isValid(); block = block.next()) {
+        if (block.isVisible() && block.userState() > 0) {
+            return QPoint(8, editor->cursorRect(QTextCursor(block)).center().y());
+        }
+    }
+    return QPoint(-1, -1);
+}
+
+int visibleCopyArrowCount(const QWidget& root, const QString& objectNamePrefix)
+{
+    int count = 0;
+    const QList<QToolButton*> buttons = root.findChildren<QToolButton*>();
+    for (QToolButton* button : buttons) {
+        if (button->objectName().startsWith(objectNamePrefix)
+            && button->isVisibleTo(const_cast<QWidget*>(&root))) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+bool hasFormattedText(const QPlainTextEdit* editor,
+                      const QString& needle,
+                      const QColor& foreground,
+                      int fontWeight = -1)
+{
+    for (QTextBlock block = editor->document()->firstBlock();
+         block.isValid(); block = block.next()) {
+        const int index = block.text().indexOf(needle);
+        if (index < 0 || !block.layout()) continue;
+        const QList<QTextLayout::FormatRange> ranges = block.layout()->formats();
+        for (const QTextLayout::FormatRange& range : ranges) {
+            if (index >= range.start && index < range.start + range.length
+                && range.format.foreground().color() == foreground
+                && (fontWeight < 0 || range.format.fontWeight() == fontWeight)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+#ifdef Q_OS_WIN
+QRect visibleWindowFrame(QWidget& widget)
+{
+    typedef HRESULT (WINAPI *DwmGetWindowAttributeFunction)(
+        HWND, DWORD, PVOID, DWORD);
+    HMODULE library = LoadLibraryW(L"dwmapi.dll");
+    if (!library) return QRect();
+    DwmGetWindowAttributeFunction function =
+        reinterpret_cast<DwmGetWindowAttributeFunction>(
+            GetProcAddress(library, "DwmGetWindowAttribute"));
+    RECT bounds = {};
+    const HRESULT result = function
+        ? function(reinterpret_cast<HWND>(widget.winId()), 9,
+                   &bounds, sizeof(bounds))
+        : E_FAIL;
+    FreeLibrary(library);
+    return SUCCEEDED(result)
+        ? QRect(bounds.left, bounds.top,
+                bounds.right - bounds.left, bounds.bottom - bounds.top)
+        : QRect();
+}
+
+bool readDwmColorAttribute(QWidget& widget, DWORD attribute, COLORREF* color)
+{
+    if (!color) return false;
+    typedef HRESULT (WINAPI *DwmGetWindowAttributeFunction)(
+        HWND, DWORD, PVOID, DWORD);
+    HMODULE library = LoadLibraryW(L"dwmapi.dll");
+    if (!library) return false;
+    DwmGetWindowAttributeFunction function =
+        reinterpret_cast<DwmGetWindowAttributeFunction>(
+            GetProcAddress(library, "DwmGetWindowAttribute"));
+    const HRESULT result = function
+        ? function(reinterpret_cast<HWND>(widget.winId()), attribute,
+                   color, sizeof(*color))
+        : E_FAIL;
+    FreeLibrary(library);
+    return SUCCEEDED(result);
+}
+
+QPixmap grabWindowFrame(QWidget& widget)
+{
+    const HWND window = reinterpret_cast<HWND>(widget.winId());
+    RECT windowBounds = {};
+    if (!GetWindowRect(window, &windowBounds)) return QPixmap();
+
+    const int width = windowBounds.right - windowBounds.left;
+    const int height = windowBounds.bottom - windowBounds.top;
+    if (width <= 0 || height <= 0) return QPixmap();
+
+    BITMAPINFO bitmapInfo = {};
+    bitmapInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bitmapInfo.bmiHeader.biWidth = width;
+    bitmapInfo.bmiHeader.biHeight = -height;
+    bitmapInfo.bmiHeader.biPlanes = 1;
+    bitmapInfo.bmiHeader.biBitCount = 32;
+    bitmapInfo.bmiHeader.biCompression = BI_RGB;
+
+    HDC windowDc = GetWindowDC(window);
+    HDC memoryDc = windowDc ? CreateCompatibleDC(windowDc) : nullptr;
+    void* pixels = nullptr;
+    HBITMAP bitmap = memoryDc
+        ? CreateDIBSection(windowDc, &bitmapInfo, DIB_RGB_COLORS,
+                           &pixels, nullptr, 0)
+        : nullptr;
+    HGDIOBJ previous = bitmap ? SelectObject(memoryDc, bitmap) : nullptr;
+    const bool printed = bitmap && PrintWindow(window, memoryDc, 0);
+    const QImage image = printed
+        ? QImage(static_cast<uchar*>(pixels), width, height,
+                 QImage::Format_ARGB32).copy()
+        : QImage();
+    if (previous) SelectObject(memoryDc, previous);
+    if (bitmap) DeleteObject(bitmap);
+    if (memoryDc) DeleteDC(memoryDc);
+    if (windowDc) ReleaseDC(window, windowDc);
+    if (image.isNull()) return QPixmap();
+
+    const QRect visibleFrame = visibleWindowFrame(widget);
+    const QRect crop = visibleFrame.isValid()
+        ? QRect(visibleFrame.x() - windowBounds.left,
+                visibleFrame.y() - windowBounds.top,
+                visibleFrame.width(), visibleFrame.height())
+        : image.rect();
+    return QPixmap::fromImage(image.copy(crop.intersected(image.rect())));
+}
+#endif
+
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    QApplication app(argc, argv);
+    workflowux::configureApplicationFont(app);
+    if (qEnvironmentVariableIsSet("TEXT_UI_CAPTURE_LIGHT")) {
+        app.setPalette(app.style()->standardPalette());
+    }
+    QTemporaryDir directory;
+    if (!require(directory.isValid(), "temporary directory should be valid")) {
+        return 1;
+    }
+
+    const QString leftPath = directory.filePath(QStringLiteral("left.pas"));
+    const QString rightPath = directory.filePath(QStringLiteral("right.pas"));
+    const QByteArray denseTextTailPrefix =
+        "unit CompareTextFixture;\n"
+        "interface\n"
+        "type\n"
+        "  TSessionState = (ssIdle, ssScanning, ssComplete);\n"
+        "  TCompareSession = class\n"
+        "  private\n"
+        "    FLeftPath: string;\n"
+        "    FRightPath: string;\n"
+        "    FDifferenceCount: Integer;\n";
+    const QByteArray denseTextTailSuffix =
+        "    procedure SetPaths(const ALeft, ARight: string);\n"
+        "    function GetHasDifferences: Boolean;\n"
+        "  public\n"
+        "    constructor Create(const ALeft, ARight: string);\n"
+        "    procedure LoadChunk(const APath: string; AOffset: Int64);\n"
+        "    procedure AlignVisibleWindow(AFirstLine, ALastLine: Integer);\n"
+        "    procedure CopyCurrentSection(AToRight: Boolean);\n"
+        "    property HasDifferences: Boolean read GetHasDifferences;\n"
+        "  end;\n"
+        "\n"
+        "implementation\n"
+        "procedure TCompareSession.SetPaths(const ALeft, ARight: string);\n"
+        "begin\n"
+        "  FLeftPath := ALeft;\n"
+        "  FRightPath := ARight;\n"
+        "end;\n"
+        "\n"
+        "function TCompareSession.GetHasDifferences: Boolean;\n"
+        "begin\n"
+        "  Result := FDifferenceCount > 0;\n"
+        "end;\n"
+        "\n"
+        "end.\n";
+    const QByteArray leftTextFixture =
+        QByteArray("Alpha\ninserted\nlocal-only diagnostics\nlocal-only checksum\nbeta\n")
+        + denseTextTailPrefix
+        + QByteArray("    FVisibleSectionCount: Integer; // tracks every visible difference section in the current text session\n")
+        + QByteArray("    FVisibleWindowFirstLine: Integer; // anchors the first rendered text row in the synchronized panes\n")
+        + QByteArray("    FChunkCacheLimit: Int64; // keeps hundred gigabyte files on the streaming path without full document indexing\n")
+        + denseTextTailSuffix;
+    const QByteArray rightTextFixture =
+        QByteArray("Alpha\nbeta\n") + denseTextTailPrefix
+        + QByteArray("    FDisplaySectionCount: Integer; // tracks every displayed difference section in the current text session\n")
+        + QByteArray("    FDisplayWindowFirstLine: Integer; // anchors the first visible text row in the synchronized panes\n")
+        + QByteArray("    FChunkCacheMaximum: Int64; // keeps hundred gigabyte files on the streaming path without full document indexing\n")
+        + denseTextTailSuffix;
+    const QByteArray expectedRightPreview =
+        QByteArray("Alpha\n\n\n\nbeta\n") + denseTextTailPrefix
+        + QByteArray("    FDisplaySectionCount: Integer; // tracks every displayed difference section in the current text session\n")
+        + QByteArray("    FDisplayWindowFirstLine: Integer; // anchors the first visible text row in the synchronized panes\n")
+        + QByteArray("    FChunkCacheMaximum: Int64; // keeps hundred gigabyte files on the streaming path without full document indexing\n")
+        + denseTextTailSuffix;
+    if (!require(writeFile(leftPath, leftTextFixture)
+                 && writeFile(rightPath, rightTextFixture),
+                 "text UI fixtures should be written")) {
+        return 1;
+    }
+
+    TextCompareDialog dialog(leftPath, rightPath);
+    dialog.resize(760, 480);
+    dialog.show();
+    app.processEvents();
+    QComboBox* leftEdit = dialog.findChild<QComboBox*>(QStringLiteral("textLeftPath"));
+    QComboBox* rightEdit = dialog.findChild<QComboBox*>(QStringLiteral("textRightPath"));
+    QLineEdit* leftPathLine = leftEdit ? leftEdit->lineEdit() : 0;
+    QLineEdit* rightPathLine = rightEdit ? rightEdit->lineEdit() : 0;
+    QLabel* leftPathSlot = dialog.findChild<QLabel*>(
+        QStringLiteral("textLeftPathSideBadge"));
+    QLabel* rightPathSlot = dialog.findChild<QLabel*>(
+        QStringLiteral("textRightPathSideBadge"));
+    QPushButton* leftBrowse = dialog.findChild<QPushButton*>(QStringLiteral("textLeftBrowse"));
+    QPushButton* rightBrowse = dialog.findChild<QPushButton*>(QStringLiteral("textRightBrowse"));
+    QToolButton* leftPathSave = dialog.findChild<QToolButton*>(
+        QStringLiteral("textLeftPathSavePlaceholder"));
+    QToolButton* rightPathSave = dialog.findChild<QToolButton*>(
+        QStringLiteral("textRightPathSavePlaceholder"));
+    QCheckBox* ignoreCase = dialog.findChild<QCheckBox*>(QStringLiteral("textIgnoreCase"));
+    QSpinBox* maxDifferences = dialog.findChild<QSpinBox*>(
+        QStringLiteral("textMaxDifferences"));
+    QCheckBox* stopAtMax = dialog.findChild<QCheckBox*>(
+        QStringLiteral("textStopAtMaxDifferences"));
+    QToolButton* advanced = dialog.findChild<QToolButton*>(
+        QStringLiteral("textAdvancedToggle"));
+    QWidget* advancedOptions = dialog.findChild<QWidget*>(
+        QStringLiteral("textAdvancedOptions"));
+    QWidget* customTitleBar = dialog.findChild<QWidget*>(
+        QStringLiteral("textCustomTitleBar"));
+    QLabel* customTitle = dialog.findChild<QLabel*>(QStringLiteral("textCustomTitle"));
+    QLabel* customTitleIcon = dialog.findChild<QLabel*>(
+        QStringLiteral("textCustomTitleIcon"));
+    QToolButton* titleMinimize = dialog.findChild<QToolButton*>(
+        QStringLiteral("textTitleMinimize"));
+    QToolButton* titleMaximize = dialog.findChild<QToolButton*>(
+        QStringLiteral("textTitleMaximize"));
+    QToolButton* titleClose = dialog.findChild<QToolButton*>(
+        QStringLiteral("textTitleClose"));
+    QToolButton* start = dialog.findChild<QToolButton*>(QStringLiteral("textStartButton"));
+    QPushButton* cancel = dialog.findChild<QPushButton*>(QStringLiteral("textCancelButton"));
+    QPushButton* exportButton = dialog.findChild<QPushButton*>(QStringLiteral("textExportButton"));
+    QPushButton* editButton = dialog.findChild<QPushButton*>(QStringLiteral("textEditButton"));
+    QLabel* statusIcon = dialog.findChild<QLabel*>(QStringLiteral("textStatusIcon"));
+    QLabel* status = dialog.findChild<QLabel*>(QStringLiteral("textStatus"));
+    QLabel* comparisonState = dialog.findChild<QLabel*>(
+        QStringLiteral("textComparisonState"));
+    QLabel* editMode = dialog.findChild<QLabel*>(QStringLiteral("textEditMode"));
+    QLabel* loadTime = dialog.findChild<QLabel*>(QStringLiteral("textLoadTime"));
+    QMenuBar* menuBar = dialog.findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
+    QProgressBar* progress = dialog.findChild<QProgressBar*>(QStringLiteral("textProgress"));
+    QLabel* position = dialog.findChild<QLabel*>(QStringLiteral("textDifferencePosition"));
+    QLabel* detail = dialog.findChild<QLabel*>(QStringLiteral("textDifferenceDetail"));
+    QLabel* leftMetadata = dialog.findChild<QLabel*>(QStringLiteral("textLeftMetadata"));
+    QLabel* rightMetadata = dialog.findChild<QLabel*>(QStringLiteral("textRightMetadata"));
+    QLabel* leftPaneTitle = dialog.findChild<QLabel*>(QStringLiteral("textLeftPaneTitle"));
+    QLabel* rightPaneTitle = dialog.findChild<QLabel*>(QStringLiteral("textRightPaneTitle"));
+    QToolButton* previousDifference = dialog.findChild<QToolButton*>(
+        QStringLiteral("textPreviousDifference"));
+    QToolButton* nextDifference = dialog.findChild<QToolButton*>(
+        QStringLiteral("textNextDifference"));
+    QPushButton* differenceList = dialog.findChild<QPushButton*>(
+        QStringLiteral("textDifferenceListToggle"));
+    QToolButton* overflow = dialog.findChild<QToolButton*>(
+        QStringLiteral("textCommandBarOverflow"));
+    QTableView* table = dialog.findChild<QTableView*>(QStringLiteral("textResults"));
+    QPlainTextEdit* leftPreview = dialog.findChild<QPlainTextEdit*>(
+        QStringLiteral("textLeftPreview"));
+    QPlainTextEdit* rightPreview = dialog.findChild<QPlainTextEdit*>(
+        QStringLiteral("textRightPreview"));
+    DiffOverviewWidget* overview = dialog.findChild<DiffOverviewWidget*>(
+        QStringLiteral("textDifferenceOverview"));
+    QWidget* gutter = dialog.findChild<QWidget*>(QStringLiteral("textCenterGutter"));
+    QWidget* leftLineNumbers = dialog.findChild<QWidget*>(
+        QStringLiteral("textLeftLineNumbers"));
+    QWidget* rightLineNumbers = dialog.findChild<QWidget*>(
+        QStringLiteral("textRightLineNumbers"));
+    QWidget* leftPane = dialog.findChild<QWidget*>(QStringLiteral("textLeftPane"));
+    QWidget* rightPane = dialog.findChild<QWidget*>(QStringLiteral("textRightPane"));
+    QWidget* mainContent = dialog.findChild<QWidget*>(QStringLiteral("textMainContent"));
+    QWidget* topArea = dialog.findChild<QWidget*>(QStringLiteral("sessionHeader"));
+    if (!dynamic_cast<workflowux::CompareShellHeader*>(topArea)
+        || !dynamic_cast<workflowux::CompareShell*>(topArea->parentWidget())
+        || topArea->parentWidget()->parentWidget() != &dialog) {
+        qWarning("Text header must belong to the session CompareShell");
+        return 1;
+    }
+    QWidget* commandBar = dialog.findChild<QWidget*>(QStringLiteral("textCommandBar"));
+    QWidget* detailArea = dialog.findChild<QWidget*>(QStringLiteral("textDetailArea"));
+    QWidget* statusBar = dialog.findChild<QWidget*>(QStringLiteral("sessionStatusBar"));
+    QToolButton* filterAll = dialog.findChild<QToolButton*>(QStringLiteral("textFilterAll"));
+    QToolButton* filterDifferences = dialog.findChild<QToolButton*>(
+        QStringLiteral("textFilterDifferences"));
+    QToolButton* filterSame = dialog.findChild<QToolButton*>(
+        QStringLiteral("textFilterSame"));
+    QToolButton* filterContext = dialog.findChild<QToolButton*>(
+        QStringLiteral("textFilterContext"));
+    QToolButton* toolbarHome = dialog.findChild<QToolButton*>(
+        QStringLiteral("textToolbarHome"));
+    QToolButton* toolbarSessions = dialog.findChild<QToolButton*>(
+        QStringLiteral("textToolbarSessions"));
+    QToolButton* filterMinor = dialog.findChild<QToolButton*>(
+        QStringLiteral("textFilterMinor"));
+    QToolButton* toolbarFormat = dialog.findChild<QToolButton*>(
+        QStringLiteral("textToolbarFormat"));
+    QToolButton* toolbarCopy = dialog.findChild<QToolButton*>(
+        QStringLiteral("textToolbarCopy"));
+    QToolButton* copySectionLeftToRight = dialog.findChild<QToolButton*>(
+        QStringLiteral("textCopySectionLeftToRight"));
+    QToolButton* copySectionRightToLeft = dialog.findChild<QToolButton*>(
+        QStringLiteral("textCopySectionRightToLeft"));
+    QAction* copySectionToRightAction = dialog.findChild<QAction*>(
+        QStringLiteral("textCopySectionToRightAction"));
+    QAction* copySectionToLeftAction = dialog.findChild<QAction*>(
+        QStringLiteral("textCopySectionToLeftAction"));
+    QAction* previousDifferenceAction = dialog.findChild<QAction*>(
+        QStringLiteral("textPreviousDifferenceAction"));
+    QAction* nextDifferenceAction = dialog.findChild<QAction*>(
+        QStringLiteral("textNextDifferenceAction"));
+    QAction* hexDetailsAction = dialog.findChild<QAction*>(
+        QStringLiteral("textHexDetailsAction"));
+    QAction* alignmentDetailsAction = dialog.findChild<QAction*>(
+        QStringLiteral("textAlignmentDetailsAction"));
+    QAction* toggleBookmark3Action = dialog.findChild<QAction*>(
+        QStringLiteral("textToggleBookmark3Action"));
+    QAction* goToBookmark3Action = dialog.findChild<QAction*>(
+        QStringLiteral("textGoToBookmark3Action"));
+    QAction* toggleBookmark4Action = dialog.findChild<QAction*>(
+        QStringLiteral("textToggleBookmark4Action"));
+    QAction* clearBookmarksAction = dialog.findChild<QAction*>(
+        QStringLiteral("textClearBookmarksAction"));
+    QAction* alignWithAction = dialog.findChild<QAction*>(
+        QStringLiteral("textAlignWithAction"));
+    QAction* isolateLinesAction = dialog.findChild<QAction*>(
+        QStringLiteral("textIsolateLinesAction"));
+    QAction* undoManualAlignmentAction = dialog.findChild<QAction*>(
+        QStringLiteral("textUndoManualAlignmentAction"));
+    QAction* redoManualAlignmentAction = dialog.findChild<QAction*>(
+        QStringLiteral("textRedoManualAlignmentAction"));
+    QAction* clearManualAlignmentsAction = dialog.findChild<QAction*>(
+        QStringLiteral("textClearManualAlignmentsAction"));
+    QAction* fileInfoAction = dialog.findChild<QAction*>(
+        QStringLiteral("textFileInfoAction"));
+    QAction* thumbnailAction = dialog.findChild<QAction*>(
+        QStringLiteral("textThumbnailAction"));
+    QAction* lineNumbersAction = dialog.findChild<QAction*>(
+        QStringLiteral("textLineNumbersAction"));
+    QAction* visibleWhitespaceAction = dialog.findChild<QAction*>(
+        QStringLiteral("textVisibleWhitespaceAction"));
+    QAction* syntaxHighlightingAction = dialog.findChild<QAction*>(
+        QStringLiteral("textSyntaxHighlightingAction"));
+    QAction* wordWrapAction = dialog.findChild<QAction*>(
+        QStringLiteral("textWordWrapAction"));
+    QAction* rulerAction = dialog.findChild<QAction*>(
+        QStringLiteral("textRulerAction"));
+    QAction* toolbarAction = dialog.findChild<QAction*>(
+        QStringLiteral("textToolbarAction"));
+    QAction* textDetailsAction = dialog.findChild<QAction*>(
+        QStringLiteral("textDetailsAction"));
+    QWidget* fileInfoPanel = dialog.findChild<QWidget*>(
+        QStringLiteral("textFileInfoPanel"));
+    QToolButton* toolbarSwap = dialog.findChild<QToolButton*>(
+        QStringLiteral("textToolbarSwap"));
+    QLabel* leftLineDetail = dialog.findChild<QLabel*>(QStringLiteral("textLeftLineDetail"));
+    QLabel* rightLineDetail = dialog.findChild<QLabel*>(QStringLiteral("textRightLineDetail"));
+    QWidget* leftRuler = dialog.findChild<QWidget*>(QStringLiteral("textLeftRuler"));
+    QWidget* rightRuler = dialog.findChild<QWidget*>(QStringLiteral("textRightRuler"));
+    QLabel* leftRulerPosition = dialog.findChild<QLabel*>(
+        QStringLiteral("textLeftRulerPosition"));
+    QLabel* rightRulerPosition = dialog.findChild<QLabel*>(
+        QStringLiteral("textRightRulerPosition"));
+    QLabel* leftRulerFormat = dialog.findChild<QLabel*>(
+        QStringLiteral("textLeftRulerFormat"));
+    QLabel* rightRulerFormat = dialog.findChild<QLabel*>(
+        QStringLiteral("textRightRulerFormat"));
+    QObject* leftSyntaxHighlighter = dialog.findChild<QObject*>(
+        QStringLiteral("textLeftSyntaxHighlighter"));
+    QObject* rightSyntaxHighlighter = dialog.findChild<QObject*>(
+        QStringLiteral("textRightSyntaxHighlighter"));
+    if (!require(leftEdit && rightEdit && leftPathLine && rightPathLine
+                 && leftPathSlot && rightPathSlot
+                 && leftBrowse && rightBrowse && leftPathSave && rightPathSave
+                 && ignoreCase && maxDifferences && stopAtMax
+                 && advanced && advancedOptions
+                 && customTitleBar && customTitle && customTitleIcon
+                 && titleMinimize && titleMaximize && titleClose
+                 && start && cancel && exportButton && editButton
+                  && statusIcon && status && comparisonState && editMode && loadTime
+                  && menuBar && progress && position && detail && leftMetadata && rightMetadata
+                 && leftPaneTitle && rightPaneTitle
+                 && previousDifference && nextDifference && differenceList
+                 && overflow
+                 && table && leftPreview && rightPreview
+                 && overview && gutter && leftLineNumbers && rightLineNumbers
+                 && lineNumbersAction && visibleWhitespaceAction
+                 && syntaxHighlightingAction && wordWrapAction
+                 && rulerAction
+                 && leftPane && rightPane && mainContent && topArea && commandBar
+                 && detailArea && statusBar
+                  && filterAll && filterDifferences && filterSame && filterContext
+                  && toolbarHome && toolbarSessions && filterMinor
+                  && toolbarFormat && toolbarCopy && toolbarSwap
+                  && copySectionLeftToRight && copySectionRightToLeft
+                  && copySectionToRightAction && copySectionToLeftAction
+                  && previousDifferenceAction && nextDifferenceAction
+                  && hexDetailsAction && alignmentDetailsAction
+                  && toggleBookmark3Action && goToBookmark3Action
+                  && toggleBookmark4Action && clearBookmarksAction
+                  && alignWithAction && isolateLinesAction
+                  && undoManualAlignmentAction && redoManualAlignmentAction
+                  && clearManualAlignmentsAction
+                  && fileInfoAction && thumbnailAction && toolbarAction
+                  && textDetailsAction && fileInfoPanel
+                  && leftLineDetail && rightLineDetail
+                  && leftRuler && rightRuler
+                  && leftRulerPosition && rightRulerPosition
+                  && leftRulerFormat && rightRulerFormat
+                  && leftSyntaxHighlighter && rightSyntaxHighlighter,
+                  "text dialog controls should be discoverable")) {
+        return 1;
+    }
+    const QStringList expectedMenuTitles = {
+        QString::fromUtf8("会话(S)"),
+        QString::fromUtf8("文件(F)"),
+        QString::fromUtf8("编辑(E)"),
+        QString::fromUtf8("搜索(R)"),
+        QString::fromUtf8("视图(V)"),
+        QString::fromUtf8("工具(T)"),
+        QString::fromUtf8("帮助(H)")
+    };
+    QStringList actualMenuTitles;
+    for (QAction* menuAction : menuBar->actions()) {
+        actualMenuTitles.append(menuAction->text());
+    }
+    if (!require(actualMenuTitles == expectedMenuTitles,
+                 "text session shell should keep the fixed menu titles and order")) {
+        return 1;
+    }
+    QMenu* editMenu = 0;
+    for (QAction* menuAction : menuBar->actions()) {
+        if (menuAction->text() == QString::fromUtf8("编辑(E)")) {
+            editMenu = menuAction->menu();
+            break;
+        }
+    }
+    const QList<QAction*> editActions = editMenu ? editMenu->actions() : QList<QAction*>();
+    if (!require(editMenu
+                     && alignWithAction->text() == QString::fromUtf8("与另一侧对齐...")
+                     && isolateLinesAction->text() == QString::fromUtf8("隔离选中行")
+                     && editActions.contains(alignWithAction)
+                     && editActions.contains(isolateLinesAction)
+                     && editActions.contains(undoManualAlignmentAction)
+                     && editActions.contains(redoManualAlignmentAction)
+                     && editActions.contains(clearManualAlignmentsAction)
+                     && editActions.indexOf(alignWithAction)
+                            < editActions.indexOf(isolateLinesAction)
+                     && editActions.indexOf(isolateLinesAction)
+                            < editActions.indexOf(undoManualAlignmentAction)
+                     && editActions.indexOf(undoManualAlignmentAction)
+                            < editActions.indexOf(redoManualAlignmentAction)
+                     && editActions.indexOf(redoManualAlignmentAction)
+                            < editActions.indexOf(clearManualAlignmentsAction),
+                 "manual alignment commands should use Chinese labels and the expected Edit menu order")) {
+        return 1;
+    }
+    if (!require(syntaxHighlightingAction->isCheckable()
+                     && syntaxHighlightingAction->isChecked()
+                     && leftSyntaxHighlighter->property("syntaxHighlightingEnabled").toBool()
+                     && rightSyntaxHighlighter->property("syntaxHighlightingEnabled").toBool(),
+                 "Syntax Highlighting should be visible and enabled by default")) {
+        return 1;
+    }
+    if (!require(dialog.findChild<QTableWidget*>() == 0
+                     && table->model()->objectName() == QStringLiteral("textResultsModel"),
+                 "text results should use the virtual table model")) {
+        return 1;
+    }
+    if (!require(position->text() == QString::fromUtf8("尚未比较"),
+                 "text difference position should distinguish the not-started state")) {
+        return 1;
+    }
+    if (!require(dialog.palette().color(QPalette::Window)
+                     == QColor(240, 240, 240)
+                 && dialog.palette().color(QPalette::Button)
+                     == QColor(240, 240, 240)
+                 && dialog.palette().color(QPalette::Base) == QColor(Qt::white)
+                 && dialog.palette().color(QPalette::Highlight)
+                     == QColor(204, 232, 255)
+                 && dialog.palette().color(QPalette::HighlightedText)
+                     == QColor(Qt::black),
+                 "text dialog should use the measured neutral Beyond Compare palette")) {
+        return 1;
+    }
+    const int defaultHeaderHeight = menuBar->height() + topArea->height() + 2;
+    if (!require(fileInfoAction->isCheckable() && fileInfoAction->isChecked()
+                     && fileInfoPanel->isVisible()
+                     && defaultHeaderHeight == 128,
+                 "File Info should default visible like the official Text Compare header")) {
+        std::cerr << "  checked=" << fileInfoAction->isChecked()
+                  << " fileInfoVisible=" << fileInfoPanel->isVisible()
+                  << " menuBarHeight=" << menuBar->height()
+                  << " topAreaHeight=" << topArea->height()
+                  << " headerHeight=" << defaultHeaderHeight << std::endl;
+        return 1;
+    }
+    fileInfoAction->setChecked(false);
+    app.processEvents();
+    if (!require(!fileInfoAction->isChecked() && !fileInfoPanel->isVisible()
+                     && menuBar->height() + topArea->height() + 2 == 110,
+                 "File Info should return its height to the text workspace when hidden")) {
+        return 1;
+    }
+    fileInfoAction->setChecked(true);
+    app.processEvents();
+    if (!require(fileInfoAction->isChecked() && fileInfoPanel->isVisible()
+                     && menuBar->height() + topArea->height() + 2 == 128,
+                 "File Info should restore after optional review")) {
+        return 1;
+    }
+    if (!require(textDetailsAction->isCheckable() && !textDetailsAction->isChecked()
+                     && !detailArea->isVisible(),
+                 "Text Details should default hidden and return its height to the text workspace")) {
+        return 1;
+    }
+    textDetailsAction->setChecked(true);
+    app.processEvents();
+    if (!require(textDetailsAction->isChecked() && detailArea->isVisible()
+                     && detailArea->height() == 50,
+                 "Text Details should restore the optional detail height")) {
+        return 1;
+    }
+    textDetailsAction->setChecked(false);
+    app.processEvents();
+    if (!require(!textDetailsAction->isChecked() && !detailArea->isVisible(),
+                 "Text Details should hide again after optional review")) {
+        return 1;
+    }
+    const int paneWidthWithThumbnail = leftPane->width() + rightPane->width();
+    thumbnailAction->setChecked(false);
+    app.processEvents();
+    if (!require(thumbnailAction->isCheckable() && !thumbnailAction->isChecked()
+                     && !overview->isVisible()
+                     && leftPane->width() + rightPane->width()
+                         >= paneWidthWithThumbnail + 40,
+                 "Thumbnail should hide the 40 px overview and return its width to the text panes")) {
+        return 1;
+    }
+    thumbnailAction->setChecked(true);
+    app.processEvents();
+    if (!require(thumbnailAction->isChecked() && overview->isVisible()
+                     && overview->width() == 40
+                     && leftPane->width() + rightPane->width() == paneWidthWithThumbnail,
+                 "Thumbnail should restore the measured default overview width")) {
+        return 1;
+    }
+    const int viewportWidthWithLineNumbers = leftPreview->viewport()->width()
+        + rightPreview->viewport()->width();
+    const int lineNumberAreaWidth = leftLineNumbers->width()
+        + rightLineNumbers->width();
+    lineNumbersAction->setChecked(false);
+    app.processEvents();
+    const int compactMarkerAreaWidth = leftLineNumbers->width()
+        + rightLineNumbers->width();
+    if (!require(lineNumbersAction->isCheckable() && !lineNumbersAction->isChecked()
+                     && !leftLineNumbers->property("lineNumbersVisible").toBool()
+                     && !rightLineNumbers->property("lineNumbersVisible").toBool()
+                     && compactMarkerAreaWidth < lineNumberAreaWidth
+                     && leftPreview->viewport()->width()
+                            + rightPreview->viewport()->width()
+                         >= viewportWidthWithLineNumbers
+                             + lineNumberAreaWidth - compactMarkerAreaWidth,
+                 "Line Numbers should hide both number columns and return their width while preserving the copy-marker strip")) {
+        return 1;
+    }
+    lineNumbersAction->setChecked(true);
+    app.processEvents();
+    if (!require(lineNumbersAction->isChecked()
+                     && leftLineNumbers->property("lineNumbersVisible").toBool()
+                     && rightLineNumbers->property("lineNumbersVisible").toBool()
+                     && leftLineNumbers->width() + rightLineNumbers->width()
+                         == lineNumberAreaWidth
+                     && leftPreview->viewport()->width()
+                            + rightPreview->viewport()->width()
+                         == viewportWidthWithLineNumbers,
+                 "Line Numbers should restore both number columns and the original viewport geometry")) {
+        return 1;
+    }
+    if (!require(visibleWhitespaceAction->isCheckable()
+                     && !visibleWhitespaceAction->isChecked()
+                     && !leftPreview->document()->defaultTextOption().flags().testFlag(
+                         QTextOption::ShowTabsAndSpaces)
+                     && !rightPreview->document()->defaultTextOption().flags().testFlag(
+                         QTextOption::ShowTabsAndSpaces),
+                 "Visible Whitespace should be off by default on both text panes")) {
+        return 1;
+    }
+    visibleWhitespaceAction->setChecked(true);
+    app.processEvents();
+    if (!require(leftPreview->document()->defaultTextOption().flags().testFlag(
+                         QTextOption::ShowTabsAndSpaces)
+                     && rightPreview->document()->defaultTextOption().flags().testFlag(
+                         QTextOption::ShowTabsAndSpaces),
+                 "Visible Whitespace should show spaces and tabs on both text panes")) {
+        return 1;
+    }
+    visibleWhitespaceAction->setChecked(false);
+    app.processEvents();
+    if (!require(!leftPreview->document()->defaultTextOption().flags().testFlag(
+                         QTextOption::ShowTabsAndSpaces)
+                     && !rightPreview->document()->defaultTextOption().flags().testFlag(
+                         QTextOption::ShowTabsAndSpaces),
+                 "Visible Whitespace should restore both text panes when disabled")) {
+        return 1;
+    }
+    if (!require(wordWrapAction->isCheckable() && !wordWrapAction->isChecked()
+                     && leftPreview->lineWrapMode() == QPlainTextEdit::NoWrap
+                     && rightPreview->lineWrapMode() == QPlainTextEdit::NoWrap,
+                 "Word Wrap should be off by default on both text panes")) {
+        return 1;
+    }
+    wordWrapAction->setChecked(true);
+    app.processEvents();
+    if (!require(leftPreview->lineWrapMode() == QPlainTextEdit::WidgetWidth
+                     && rightPreview->lineWrapMode() == QPlainTextEdit::WidgetWidth,
+                 "Word Wrap should wrap long lines in both text panes")) {
+        return 1;
+    }
+    wordWrapAction->setChecked(false);
+    app.processEvents();
+    if (!require(leftPreview->lineWrapMode() == QPlainTextEdit::NoWrap
+                     && rightPreview->lineWrapMode() == QPlainTextEdit::NoWrap,
+                 "Word Wrap should restore both text panes when disabled")) {
+        return 1;
+    }
+    const int leftPreviewHeightWithRuler = leftPreview->height();
+    const int rightPreviewHeightWithRuler = rightPreview->height();
+    rulerAction->setChecked(false);
+    app.processEvents();
+    if (!require(rulerAction->isCheckable() && !rulerAction->isChecked()
+                     && !leftRuler->isVisible() && !rightRuler->isVisible()
+                     && leftPreview->height() >= leftPreviewHeightWithRuler + 18
+                     && rightPreview->height() >= rightPreviewHeightWithRuler + 18,
+                 "Ruler should hide both line detail strips and return their height to the text panes")) {
+        return 1;
+    }
+    rulerAction->setChecked(true);
+    app.processEvents();
+    if (!require(rulerAction->isChecked()
+                     && leftRuler->isVisible() && rightRuler->isVisible()
+                     && leftRuler->height() == 18 && rightRuler->height() == 18
+                     && leftPreview->height() == leftPreviewHeightWithRuler
+                     && rightPreview->height() == rightPreviewHeightWithRuler,
+                 "Ruler should restore the measured default line detail strips")) {
+        return 1;
+    }
+    const int measuredToolbarHeight = commandBar->sizeHint().height();
+    toolbarAction->setChecked(false);
+    app.processEvents();
+    if (!require(toolbarAction->isCheckable() && !toolbarAction->isChecked()
+                     && !commandBar->isVisible() && measuredToolbarHeight > 0
+                     && menuBar->height() + topArea->height() + 2
+                         == 128 - measuredToolbarHeight,
+                 "Toolbar should hide the command bar and return its measured height to the text workspace")) {
+        return 1;
+    }
+    fileInfoAction->setChecked(false);
+    app.processEvents();
+    if (!require(menuBar->height() + topArea->height() + 2
+                     == 110 - measuredToolbarHeight,
+                 "hidden Toolbar and File Info should compose without reserving either row")) {
+        return 1;
+    }
+    fileInfoAction->setChecked(true);
+    app.processEvents();
+    toolbarAction->setChecked(true);
+    app.processEvents();
+    if (!require(toolbarAction->isChecked() && commandBar->isVisible()
+                     && menuBar->height() + topArea->height() + 2 == 128,
+                 "Toolbar should restore the measured default command area")) {
+        return 1;
+    }
+    ignoreCase->setChecked(true);
+    if (!require(!advancedOptions->isVisible() && !maxDifferences->isVisible()
+                     && !stopAtMax->isChecked()
+                     && !copySectionLeftToRight->isVisible()
+                     && !copySectionRightToLeft->isVisible()
+                     && !toolbarCopy->isEnabled(),
+                 "automatic text mode should hide limits and scan fully by default")) {
+        return 1;
+    }
+    advanced->click();
+    app.processEvents();
+    if (!require(advancedOptions->isVisible() && maxDifferences->isVisible(),
+                 "text retention and early-stop controls should remain available in advanced rules")) {
+        return 1;
+    }
+    advanced->click();
+    app.processEvents();
+    int failures = 0;
+    failures += !require(start->text() == QString::fromUtf8("重新比较"),
+                         "text compare should expose the unified Recompare action");
+    failures += !require(toolbarHome->toolButtonStyle() == Qt::ToolButtonTextBesideIcon
+                              && toolbarSessions->toolButtonStyle() == Qt::ToolButtonTextBesideIcon
+                              && toolbarSwap->toolButtonStyle() == Qt::ToolButtonTextBesideIcon,
+                          "text toolbar should use the horizontal Beyond Compare button layout");
+    failures += !require(toggleBookmark3Action->shortcut()
+                             == QKeySequence(QStringLiteral("Ctrl+Shift+3"))
+                         && goToBookmark3Action->shortcut()
+                             == QKeySequence(QStringLiteral("Ctrl+3"))
+                         && !toggleBookmark3Action->isEnabled()
+                         && !goToBookmark3Action->isEnabled()
+                         && !clearBookmarksAction->isEnabled()
+                         && !alignWithAction->isEnabled()
+                         && !isolateLinesAction->isEnabled()
+                         && !undoManualAlignmentAction->isEnabled()
+                         && !redoManualAlignmentAction->isEnabled()
+                         && !clearManualAlignmentsAction->isEnabled(),
+                         "numbered bookmarks and manual alignment actions should stay disabled before a document is loaded");
+    const QString leftHistoryPath = directory.filePath(QStringLiteral("left_history.txt"));
+    const QString rightHistoryPath = directory.filePath(QStringLiteral("right_history.txt"));
+    failures += !require(writeFile(leftHistoryPath, QByteArray("Alpha\nhistory\nbeta\n"))
+                         && writeFile(rightHistoryPath, QByteArray("alpha\nhistory\nbeta\n")),
+                         "path history fixtures should be written");
+    leftEdit->setEditText(leftHistoryPath);
+    QMetaObject::invokeMethod(leftPathLine, "editingFinished", Qt::DirectConnection);
+    rightEdit->setEditText(rightHistoryPath);
+    QMetaObject::invokeMethod(rightPathLine, "editingFinished", Qt::DirectConnection);
+    failures += !require(leftEdit->itemText(0) == leftHistoryPath
+                         && rightEdit->itemText(0) == rightHistoryPath
+                         && leftEdit->findText(leftPath, Qt::MatchFixedString) >= 0
+                         && rightEdit->findText(rightPath, Qt::MatchFixedString) >= 0
+                         && leftPathLine->cursorPosition() == 0
+                         && rightPathLine->cursorPosition() == 0,
+                         "manual edits should enter the bounded in-window path history");
+    leftEdit->setEditText(leftPath);
+    QMetaObject::invokeMethod(leftPathLine, "editingFinished", Qt::DirectConnection);
+    rightEdit->setEditText(rightPath);
+    QMetaObject::invokeMethod(rightPathLine, "editingFinished", Qt::DirectConnection);
+    toolbarSwap->click();
+    app.processEvents();
+    failures += !require(leftEdit->currentText() == rightPath
+                         && rightEdit->currentText() == leftPath
+                         && leftEdit->findText(rightPath, Qt::MatchFixedString) >= 0
+                         && rightEdit->findText(leftPath, Qt::MatchFixedString) >= 0
+                         && dialog.windowTitle().startsWith(QStringLiteral("right.pas - ")),
+                         "Swap Sides should update both editable path histories");
+    toolbarSwap->click();
+    app.processEvents();
+    failures += !require(leftEdit->currentText() == leftPath
+                         && rightEdit->currentText() == rightPath
+                         && dialog.windowTitle().startsWith(QStringLiteral("left.pas - ")),
+                         "second Swap Sides should restore the original text fixtures");
+    if (!require(QMetaObject::invokeMethod(&dialog, "startCompare", Qt::DirectConnection),
+                 "text comparison should start through the dialog")) {
+        return 1;
+    }
+    failures += !require(position->text() == QString::fromUtf8("正在比较"),
+                         "text difference position should distinguish the running state");
+    QMetaObject::invokeMethod(overflow->parent(), "syncOverflowActions", Qt::DirectConnection);
+    bool hasRulesAction = false;
+    bool hasCopyAction = false;
+    for (QAction* action : overflow->menu()->actions()) {
+        hasRulesAction = hasRulesAction
+            || (action->isVisible() && action->text().contains(QString::fromUtf8("规则")));
+        hasCopyAction = hasCopyAction
+            || (action->isVisible() && action->text().contains(QString::fromUtf8("复制")));
+    }
+    const bool windowFrameCaptureMode = qEnvironmentVariableIsSet(
+        "TEXT_UI_CAPTURE_WINDOW_FRAME");
+    if (!windowFrameCaptureMode
+        && (dialog.width() != 760 || dialog.height() != 480)) {
+        std::cerr << "size: " << dialog.width() << "x" << dialog.height() << std::endl;
+    }
+    if (!windowFrameCaptureMode) {
+        failures += !require(dialog.width() == 760 && dialog.height() == 480,
+                              "text dialog should retain the requested 760x480 size");
+    }
+    failures += !require(dialog.windowTitle().startsWith(QStringLiteral("left.pas - "))
+                          && dialog.windowTitle().contains(QString::fromUtf8("文本比较"))
+                          && dialog.windowTitle().contains(QStringLiteral("Compare"))
+                          && !dialog.windowTitle().contains(QStringLiteral("Beyond Compare")),
+                          "text dialog title should identify the left file and Compare view without copying Beyond Compare branding");
+    failures += !require(!dialog.windowIcon().isNull(),
+                          "text dialog title bar should reuse the Compare application icon");
+    failures += !require(dialog.windowFlags().testFlag(Qt::FramelessWindowHint)
+                          && customTitleBar->height() == 30
+                          && customTitleBar->geometry().top() == 0
+                          && customTitle->text() == dialog.windowTitle()
+                          && customTitle->toolTip() == dialog.windowTitle()
+                          && !customTitleIcon->pixmap().isNull()
+                          && titleMinimize->text() == QString::fromUtf8("─")
+                          && titleClose->text() == QString::fromUtf8("×")
+                          && titleMinimize->size() == QSize(46, 30)
+                          && titleMaximize->size() == QSize(46, 30)
+                          && titleClose->size() == QSize(46, 30)
+                          && titleMinimize->geometry().left()
+                              < titleMaximize->geometry().left()
+                          && titleMaximize->geometry().left()
+                              < titleClose->geometry().left()
+                          && customTitleBar->styleSheet().contains(
+                              QStringLiteral("#e8eef4")),
+                          "text dialog should replace the blue native caption with a measured light custom title bar");
+#ifdef Q_OS_WIN
+    COLORREF captionColor = 0;
+    COLORREF titleTextColor = 0;
+    if (!dialog.windowFlags().testFlag(Qt::FramelessWindowHint)
+        && readDwmColorAttribute(dialog, 35, &captionColor)
+        && readDwmColorAttribute(dialog, 36, &titleTextColor)) {
+        failures += !require(captionColor == RGB(240, 240, 240)
+                              && titleTextColor == RGB(0, 0, 0),
+                              "text dialog title bar should request the measured light native caption colors");
+    }
+#endif
+    failures += !require(isInside(dialog, start) && isInside(dialog, overflow),
+                          "760px text toolbar should keep Reload and overflow inside the dialog");
+    failures += !require(!ignoreCase->isVisible(),
+                          "760px text toolbar should keep advanced rules collapsed");
+    failures += !require(leftBrowse->text().isEmpty() && rightBrowse->text().isEmpty()
+                         && !leftBrowse->icon().isNull() && !rightBrowse->icon().isNull()
+                         && leftBrowse->size() == QSize(24, 22)
+                         && rightBrowse->size() == QSize(24, 22)
+                         && leftPathSave->size() == QSize(20, 22)
+                         && rightPathSave->size() == QSize(20, 22)
+                         && !leftPathSave->isEnabled()
+                         && !rightPathSave->isEnabled()
+                         && !leftPathSave->icon().isNull()
+                         && !rightPathSave->icon().isNull()
+                         && leftPathSave->toolTip().contains(QString::fromUtf8("原子保存"))
+                         && rightPathSave->toolTip().contains(QString::fromUtf8("原子保存"))
+                         && leftPathSlot->text() == QStringLiteral("A")
+                         && rightPathSlot->text() == QStringLiteral("B")
+                         && leftPathSlot->width() == 24
+                         && rightPathSlot->width() == 24
+                         && leftEdit->height() == 22
+                         && rightEdit->height() == 22
+                         && leftEdit->isEditable()
+                         && rightEdit->isEditable()
+                         && leftEdit->count() >= 1
+                         && rightEdit->count() >= 1
+                         && leftEdit->itemText(0) == leftPath
+                         && rightEdit->itemText(0) == rightPath
+                         && leftEdit->maxCount() == 12
+                         && rightEdit->maxCount() == 12
+                         && leftEdit->styleSheet().contains(QStringLiteral("#b6c7d8"))
+                         && rightEdit->styleSheet().contains(QStringLiteral("#b6c7d8"))
+                         && leftPathLine->cursorPosition() == 0
+                         && rightPathLine->cursorPosition() == 0
+                         && leftMetadata->text().contains(QStringLiteral("Pascal Source"))
+                         && rightMetadata->text().contains(QStringLiteral("Pascal Source"))
+                         && leftMetadata->text().contains(QStringLiteral("· UTF-8 ·"))
+                         && rightMetadata->text().contains(QStringLiteral("· UTF-8 ·"))
+                         && leftMetadata->text().endsWith(QStringLiteral("· Unix"))
+                         && rightMetadata->text().endsWith(QStringLiteral("· Unix"))
+                         && leftPaneTitle->isHidden() && rightPaneTitle->isHidden(),
+                         "text file headers should expose Beyond Compare style path slots and bounded file info");
+    failures += !require(!editButton->isVisible(),
+                          "760px text toolbar should keep legacy Edit outside the toolbar");
+    failures += !require(hasRulesAction && hasCopyAction,
+                          "collapsed Rules and Copy commands should remain in overflow");
+    failures += !require(!leftEdit->isEnabled() && !rightEdit->isEnabled()
+                         && !start->isEnabled() && cancel->isEnabled()
+                         && !exportButton->isEnabled() && !editButton->isEnabled()
+                         && progress->isVisible(),
+                         "text inputs should lock while the worker is running");
+
+    QEventLoop loop;
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    timeout.setInterval(5000);
+    QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+    QTimer poll;
+    poll.setInterval(20);
+    QObject::connect(&poll, &QTimer::timeout, [&]() {
+        if (table->model()->rowCount() == 6 && start->isEnabled()) {
+            loop.quit();
+        }
+    });
+    timeout.start();
+    poll.start();
+    loop.exec();
+
+    failures += !require(table->model()->rowCount() == 6 && start->isEnabled(),
+                         "background text result should reach the table");
+    failures += !require(!progress->isVisible()
+                         && statusIcon->isVisible()
+                         && statusIcon->text() == QString::fromUtf8("≠")
+                         && status->text() == QString::fromUtf8("2 个差异段")
+                         && comparisonState->text() == QString::fromUtf8("差异")
+                         && editMode->text() == QString::fromUtf8("只读")
+                         && loadTime->text().startsWith(QString::fromUtf8("用时 "))
+                         && loadTime->text().endsWith(QString::fromUtf8(" 秒"))
+                         && isInside(*statusBar, statusIcon)
+                         && isInside(*statusBar, status)
+                         && isInside(*statusBar, comparisonState)
+                         && isInside(*statusBar, editMode)
+                         && isInside(*statusBar, loadTime)
+                         && statusIcon->geometry().right() < status->geometry().left()
+                         && status->fontMetrics().horizontalAdvance(status->text())
+                             <= status->contentsRect().width()
+                         && comparisonState->fontMetrics().horizontalAdvance(
+                                comparisonState->text())
+                             <= comparisonState->contentsRect().width()
+                         && editMode->fontMetrics().horizontalAdvance(editMode->text())
+                             <= editMode->contentsRect().width()
+                         && loadTime->fontMetrics().horizontalAdvance(loadTime->text())
+                             <= loadTime->contentsRect().width()
+                         && status->toolTip().contains(QString::fromUtf8("左右文本存在差异"))
+                         && statusIcon->toolTip() == status->toolTip()
+                         && statusIcon->accessibleDescription() == status->toolTip()
+                         && status->accessibleDescription() == status->toolTip(),
+                         "completed text status should use honest Beyond Compare style segments while preserving the full explanation");
+    const QImage statusIconImage = statusIcon->grab().toImage().convertToFormat(
+        QImage::Format_ARGB32);
+    int statusIconRedPixels = 0;
+    for (int y = 0; y < statusIconImage.height(); ++y) {
+        const QRgb* pixels = reinterpret_cast<const QRgb*>(
+            statusIconImage.constScanLine(y));
+        for (int x = 0; x < statusIconImage.width(); ++x) {
+            const QColor pixelColor(pixels[x]);
+            if (pixelColor.red() >= 180
+                && pixelColor.green() <= 80
+                && pixelColor.blue() <= 80) {
+                ++statusIconRedPixels;
+            }
+        }
+    }
+    failures += !require(statusIconRedPixels > 0,
+                          "text status should expose a red difference marker before the section count");
+    const QImage statusImage = statusBar->grab().toImage().convertToFormat(
+        QImage::Format_ARGB32);
+    int statusBackgroundPixels = 0;
+    for (int y = 0; y < statusImage.height(); ++y) {
+        const QRgb* pixels = reinterpret_cast<const QRgb*>(
+            statusImage.constScanLine(y));
+        for (int x = 0; x < statusImage.width(); ++x) {
+            if (pixels[x] == qRgb(240, 240, 240)) ++statusBackgroundPixels;
+        }
+    }
+    failures += !require(statusBackgroundPixels
+                              > statusImage.width() * statusImage.height() / 2,
+                          "text status bar should use the measured light-gray segmented background");
+    bool leftDifferenceFullWidth = false;
+    for (const QTextEdit::ExtraSelection& selection : leftPreview->extraSelections()) {
+        leftDifferenceFullWidth = leftDifferenceFullWidth
+            || (selection.cursor.blockNumber() == 1
+                && selection.format.property(QTextFormat::FullWidthSelection).toBool()
+                && selection.format.background().color() == QColor(252, 230, 230)
+                && selection.format.foreground().color() == QColor(252, 48, 48));
+    }
+    bool rightMissingHatched = false;
+    for (const QTextEdit::ExtraSelection& selection : rightPreview->extraSelections()) {
+        rightMissingHatched = rightMissingHatched
+            || (selection.cursor.blockNumber() == 1
+                && selection.format.property(QTextFormat::FullWidthSelection).toBool()
+                && selection.format.background().style() == Qt::BDiagPattern);
+    }
+    failures += !require(leftPreview->isReadOnly() && rightPreview->isReadOnly()
+                         && leftPreview->toPlainText() == QString::fromUtf8(leftTextFixture)
+                         && rightPreview->toPlainText() == QString::fromUtf8(expectedRightPreview)
+                         && !leftPreview->extraSelections().isEmpty()
+                         && !rightPreview->extraSelections().isEmpty()
+                         && leftDifferenceFullWidth && rightMissingHatched
+                         && leftPreview->textCursor().blockNumber() == 1
+                         && position->text().contains(QString::fromUtf8("差异 1 / 6")),
+                         "main text workspace should show full-width differences and a hatched missing-side row");
+    const int markedBlock = 10;
+    filterAll->click();
+    app.processEvents();
+    leftPreview->setFocus();
+    leftPreview->setTextCursor(QTextCursor(
+        leftPreview->document()->findBlockByNumber(markedBlock)));
+    leftPreview->centerCursor();
+    app.processEvents();
+    toggleBookmark3Action->trigger();
+    app.processEvents();
+    const QVector<QPair<int, quint64> > numberedBookmarks = dialog.textBookmarks();
+    const QImage bookmarkImage = leftLineNumbers->grab().toImage().convertToFormat(
+        QImage::Format_ARGB32);
+    int purpleBookmarkPixels = 0;
+    for (int y = 0; y < bookmarkImage.height(); ++y) {
+        const QRgb* pixels = reinterpret_cast<const QRgb*>(
+            bookmarkImage.constScanLine(y));
+        for (int x = 0; x < bookmarkImage.width(); ++x) {
+            if (pixels[x] == qRgb(125, 91, 182)) ++purpleBookmarkPixels;
+        }
+    }
+    failures += !require(numberedBookmarks.size() == 1
+                         && numberedBookmarks.constFirst().first == 3
+                         && numberedBookmarks.constFirst().second
+                                == static_cast<quint64>(markedBlock + 1)
+                         && goToBookmark3Action->isEnabled()
+                         && clearBookmarksAction->isEnabled()
+                         && purpleBookmarkPixels > 0
+                         && status->text().contains(QString::fromUtf8("已添加文本书签 3")),
+                         "Text bookmark 3 should bind to the current comparison line and paint a numbered purple marker");
+    filterDifferences->click();
+    app.processEvents();
+    leftPreview->setTextCursor(QTextCursor(leftPreview->document()->firstBlock()));
+    goToBookmark3Action->trigger();
+    app.processEvents();
+    failures += !require(leftPreview->textCursor().blockNumber() == markedBlock
+                         && filterAll->isChecked()
+                         && status->text().contains(QString::fromUtf8("文本书签 3")),
+                         "Go To Text bookmark should reveal a filtered line and restore its cursor");
+    toggleBookmark4Action->trigger();
+    app.processEvents();
+    failures += !require(dialog.textBookmarks().size() == 1
+                         && dialog.textBookmarks().constFirst().first == 4
+                         && !goToBookmark3Action->isEnabled(),
+                         "a comparison line should carry only one numbered Text bookmark");
+    clearBookmarksAction->trigger();
+    app.processEvents();
+    failures += !require(dialog.textBookmarks().isEmpty()
+                         && !clearBookmarksAction->isEnabled()
+                         && status->text() == QString::fromUtf8("已清空全部文本书签。"),
+                         "Clear Text Bookmarks should remove every marker with Chinese feedback");
+    leftPreview->setFocus();
+    leftPreview->setTextCursor(QTextCursor(
+        leftPreview->document()->findBlockByNumber(1)));
+    toggleBookmark3Action->trigger();
+    rightPreview->setFocus();
+    rightPreview->setTextCursor(QTextCursor(
+        rightPreview->document()->findBlockByNumber(1)));
+    toggleBookmark4Action->trigger();
+    app.processEvents();
+    failures += !require(dialog.textBookmarks().size() == 1
+                         && dialog.textBookmarks().constFirst().first == 4
+                         && dialog.textBookmarks().constFirst().second == quint64(2),
+                         "both sides of a one-sided aligned row should share one comparison-line bookmark");
+    clearBookmarksAction->trigger();
+    app.processEvents();
+    filterAll->click();
+    app.processEvents();
+    QTextBlock manualSourceFirst = leftPreview->document()->findBlockByNumber(5);
+    QTextBlock manualSourceLast = leftPreview->document()->findBlockByNumber(6);
+    const QString manualSourceFirstText = manualSourceFirst.text();
+    const QString manualSourceLastText = manualSourceLast.text();
+    QTextCursor manualSourceCursor(manualSourceFirst);
+    manualSourceCursor.setPosition(manualSourceLast.position()
+                                       + manualSourceLast.length() - 1,
+                                   QTextCursor::KeepAnchor);
+    leftPreview->setFocus();
+    leftPreview->setTextCursor(manualSourceCursor);
+    alignWithAction->trigger();
+    app.processEvents();
+    failures += !require(dialog.property("textManualAlignmentPending").toBool()
+                         && dialog.manualAlignmentCount() == 0
+                         && status->text().contains(QString::fromUtf8("请单击右侧目标行")),
+                         "Align With should enter a Chinese two-step target mode for a multi-line selection");
+    QTextBlock manualTargetBlock = rightPreview->document()->findBlockByNumber(8);
+    const QString manualTargetFirstText = manualTargetBlock.text();
+    const QString manualTargetSecondText = manualTargetBlock.next().text();
+    rightPreview->setTextCursor(QTextCursor(manualTargetBlock));
+    rightPreview->centerCursor();
+    app.processEvents();
+    QTest::mouseClick(rightPreview->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      rightPreview->cursorRect(QTextCursor(manualTargetBlock)).center());
+    app.processEvents();
+    const QImage leftManualMarkerImage = leftLineNumbers->grab().toImage().convertToFormat(
+        QImage::Format_ARGB32);
+    const QImage rightManualMarkerImage = rightLineNumbers->grab().toImage().convertToFormat(
+        QImage::Format_ARGB32);
+    int tealManualMarkerPixels = 0;
+    for (const QImage& image : {leftManualMarkerImage, rightManualMarkerImage}) {
+        for (int y = 0; y < image.height(); ++y) {
+            const QRgb* pixels = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+            for (int x = 0; x < image.width(); ++x) {
+                if (pixels[x] == qRgb(0, 137, 123)) ++tealManualMarkerPixels;
+            }
+        }
+    }
+    failures += !require(dialog.manualAlignmentCount() == 1
+                          && !dialog.property("textManualAlignmentPending").toBool()
+                          && undoManualAlignmentAction->isEnabled()
+                          && clearManualAlignmentsAction->isEnabled()
+                          && leftPreview->document()->blockCount()
+                                 == rightPreview->document()->blockCount()
+                          && blockNumberForExactText(leftPreview, manualSourceFirstText)
+                                 == blockNumberForExactText(rightPreview, manualTargetFirstText)
+                          && blockNumberForExactText(leftPreview, manualSourceLastText)
+                                 == blockNumberForExactText(rightPreview, manualTargetSecondText)
+                          && readFile(leftPath) == leftTextFixture
+                          && readFile(rightPath) == rightTextFixture
+                          && tealManualMarkerPixels > 0
+                          && status->text().contains(QString::fromUtf8("已手工对齐"))
+                          && status->text().contains(QString::fromUtf8("文件内容未修改")),
+                          "manual alignment should remap the bounded preview and paint teal source-line markers");
+    const int alignedSourceBlock = blockNumberForExactText(leftPreview, manualSourceFirstText);
+    leftPreview->setFocus();
+    leftPreview->setTextCursor(QTextCursor(
+        leftPreview->document()->findBlockByNumber(alignedSourceBlock)));
+    toggleBookmark3Action->trigger();
+    filterDifferences->click();
+    nextDifference->click();
+    app.processEvents();
+    failures += !require(dialog.textBookmarks().size() == 1
+                          && dialog.textBookmarks().constFirst().second
+                                 == static_cast<quint64>(alignedSourceBlock + 1)
+                          && filterDifferences->isChecked()
+                          && visibleBlockCount(leftPreview) == visibleBlockCount(rightPreview)
+                          && position->text().contains(QString::fromUtf8("差异"))
+                          && (copySectionToRightAction->isEnabled()
+                              || copySectionToLeftAction->isEnabled()),
+                          "manual alignment should preserve bookmarks, filtering, difference navigation, and copy actions");
+    clearBookmarksAction->trigger();
+    filterAll->click();
+    app.processEvents();
+    undoManualAlignmentAction->trigger();
+    app.processEvents();
+    failures += !require(dialog.manualAlignmentCount() == 0
+                         && redoManualAlignmentAction->isEnabled()
+                         && status->text().contains(QString::fromUtf8("已撤销")),
+                         "manual alignment undo should restore the previous preview rule set");
+    redoManualAlignmentAction->trigger();
+    app.processEvents();
+    failures += !require(dialog.manualAlignmentCount() == 1
+                          && status->text().contains(QString::fromUtf8("已重做")),
+                          "manual alignment redo should restore the rule");
+    const int overlappingSourceBlock = blockNumberForExactText(
+        leftPreview, manualSourceFirstText);
+    leftPreview->setFocus();
+    leftPreview->setTextCursor(QTextCursor(
+        leftPreview->document()->findBlockByNumber(overlappingSourceBlock)));
+    alignWithAction->trigger();
+    rightPreview->setTextCursor(QTextCursor(rightPreview->document()->firstBlock()));
+    rightPreview->centerCursor();
+    app.processEvents();
+    QTest::mouseClick(rightPreview->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      rightPreview->cursorRect(QTextCursor(
+                          rightPreview->document()->firstBlock())).center());
+    app.processEvents();
+    failures += !require(dialog.manualAlignmentCount() == 1
+                          && dialog.property("textManualAlignmentPending").toBool()
+                          && status->text().contains(QString::fromUtf8("交叉或重叠")),
+                          "overlapping manual alignment rules should be rejected in Chinese");
+    const int laterLeftBlock = blockNumberForExactText(
+        leftPreview, QStringLiteral("implementation"));
+    leftPreview->setFocus();
+    leftPreview->setTextCursor(QTextCursor(
+        leftPreview->document()->findBlockByNumber(laterLeftBlock)));
+    alignWithAction->trigger();
+    rightPreview->setTextCursor(QTextCursor(rightPreview->document()->firstBlock()));
+    rightPreview->centerCursor();
+    app.processEvents();
+    QTest::mouseClick(rightPreview->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      rightPreview->cursorRect(QTextCursor(
+                          rightPreview->document()->firstBlock())).center());
+    app.processEvents();
+    failures += !require(dialog.manualAlignmentCount() == 1
+                          && dialog.property("textManualAlignmentPending").toBool()
+                          && status->text().contains(QString::fromUtf8("交叉或重叠")),
+                          "crossing manual alignment rules should be rejected in Chinese");
+    clearManualAlignmentsAction->trigger();
+    app.processEvents();
+    failures += !require(dialog.manualAlignmentCount() == 0
+                         && undoManualAlignmentAction->isEnabled()
+                         && status->text().contains(QString::fromUtf8("已清空全部手工对齐")),
+                         "Clear Manual Alignments should be undoable and use Chinese feedback");
+
+    QTextCursor isolateCursor(rightPreview->document()->findBlockByNumber(4));
+    rightPreview->setFocus();
+    rightPreview->setTextCursor(isolateCursor);
+    isolateLinesAction->trigger();
+    app.processEvents();
+    failures += !require(dialog.manualAlignmentCount() == 1
+                         && status->text().contains(QString::fromUtf8("已隔离右侧"))
+                          && status->text().contains(QString::fromUtf8("文件内容未修改")),
+                          "Isolate should create a right-side standalone display group without editing text");
+    leftPreview->setFocus();
+    leftPreview->setTextCursor(QTextCursor(
+        leftPreview->document()->findBlockByNumber(4)));
+    alignWithAction->trigger();
+    app.processEvents();
+    failures += !require(dialog.manualAlignmentCount() == 1
+                          && !dialog.property("textManualAlignmentPending").toBool()
+                          && status->text().contains(QString::fromUtf8("占位行")),
+                          "manual alignment should reject an isolation placeholder in Chinese");
+    clearManualAlignmentsAction->trigger();
+    app.processEvents();
+
+    QTextBlock reverseRightFirst = rightPreview->document()->findBlockByNumber(8);
+    QTextBlock reverseRightLast = rightPreview->document()->findBlockByNumber(9);
+    QTextCursor reverseRightCursor(reverseRightLast);
+    reverseRightCursor.setPosition(reverseRightLast.position()
+                                       + reverseRightLast.length() - 1);
+    reverseRightCursor.setPosition(reverseRightFirst.position(),
+                                   QTextCursor::KeepAnchor);
+    rightPreview->setFocus();
+    rightPreview->setTextCursor(reverseRightCursor);
+    alignWithAction->trigger();
+    QTextBlock reverseLeftTarget = leftPreview->document()->findBlockByNumber(11);
+    leftPreview->setTextCursor(QTextCursor(reverseLeftTarget));
+    leftPreview->centerCursor();
+    app.processEvents();
+    QTest::mouseClick(leftPreview->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      leftPreview->cursorRect(QTextCursor(reverseLeftTarget)).center());
+    app.processEvents();
+    failures += !require(dialog.manualAlignmentCount() == 1
+                          && !dialog.property("textManualAlignmentPending").toBool()
+                          && status->text().contains(QString::fromUtf8("已手工对齐")),
+                          "a reverse selection starting on the right should align to a left target");
+    clearManualAlignmentsAction->trigger();
+    app.processEvents();
+
+    QTextBlock sameSideBlock = leftPreview->document()->findBlockByNumber(4);
+    leftPreview->setFocus();
+    leftPreview->setTextCursor(QTextCursor(sameSideBlock));
+    alignWithAction->trigger();
+    app.processEvents();
+    QTest::mouseClick(leftPreview->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      leftPreview->cursorRect(QTextCursor(sameSideBlock)).center());
+    app.processEvents();
+    failures += !require(dialog.manualAlignmentCount() == 0
+                         && dialog.property("textManualAlignmentPending").toBool()
+                         && status->text().contains(QString::fromUtf8("目标必须位于另一侧")),
+                         "same-side manual alignment targets should be rejected in Chinese while keeping target mode active");
+    QTextBlock validTargetBlock = rightPreview->document()->findBlockByNumber(7);
+    rightPreview->setTextCursor(QTextCursor(validTargetBlock));
+    rightPreview->centerCursor();
+    app.processEvents();
+    QTest::mouseClick(rightPreview->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      rightPreview->cursorRect(QTextCursor(validTargetBlock)).center());
+    app.processEvents();
+    failures += !require(dialog.manualAlignmentCount() == 1,
+                         "an opposite-side click should complete the pending manual alignment");
+    start->click();
+    app.processEvents();
+    failures += !require(dialog.manualAlignmentCount() == 0
+                         && !dialog.property("textManualAlignmentPending").toBool()
+                         && !alignWithAction->isEnabled(),
+                         "Reload should synchronously clear manual alignment rules before comparing");
+    QEventLoop manualReloadLoop;
+    QTimer manualReloadTimeout;
+    manualReloadTimeout.setSingleShot(true);
+    manualReloadTimeout.setInterval(5000);
+    QObject::connect(&manualReloadTimeout, &QTimer::timeout,
+                     &manualReloadLoop, &QEventLoop::quit);
+    QTimer manualReloadPoll;
+    manualReloadPoll.setInterval(20);
+    QObject::connect(&manualReloadPoll, &QTimer::timeout, [&]() {
+        if (table->model()->rowCount() == 6 && start->isEnabled()) {
+            manualReloadLoop.quit();
+        }
+    });
+    manualReloadTimeout.start();
+    manualReloadPoll.start();
+    manualReloadLoop.exec();
+    failures += !require(start->isEnabled() && alignWithAction->isEnabled()
+                         && dialog.manualAlignmentCount() == 0,
+                         "manual alignment actions should return after Reload without restoring stale rules");
+    filterDifferences->click();
+    app.processEvents();
+    dialog.resize(920, 680);
+    app.processEvents();
+    const QList<QToolButton*> officialToolbarOrder = {
+        toolbarHome, toolbarSessions, filterAll, filterDifferences, filterSame,
+        filterContext, filterMinor, advanced, toolbarFormat, toolbarCopy,
+        nextDifference, previousDifference, toolbarSwap, start
+    };
+    bool toolbarOrderMatches = true;
+    int previousToolbarX = -1;
+    for (QToolButton* button : officialToolbarOrder) {
+        const int x = button->mapTo(&dialog, QPoint(0, 0)).x();
+        toolbarOrderMatches = toolbarOrderMatches && button->isVisible()
+            && button->toolButtonStyle() == Qt::ToolButtonTextBesideIcon
+            && button->height() == 44
+            && button->width() >= 48
+            && !button->icon().isNull() && x > previousToolbarX;
+        previousToolbarX = x;
+    }
+    failures += !require(toolbarOrderMatches
+                          && filterMinor->isEnabled() == false
+                          && toolbarFormat->isEnabled() == false
+                          && toolbarCopy->isEnabled()
+                          && filterMinor->toolTip().contains(QString::fromUtf8("尚未实现"))
+                          && toolbarFormat->toolTip().contains(QStringLiteral("UTF-8"))
+                          && toolbarCopy->toolTip().contains(QString::fromUtf8("3 行"))
+                          && copySectionToRightAction->isEnabled()
+                          && copySectionToLeftAction->isEnabled()
+                          && nextDifferenceAction->isEnabled()
+                          && previousDifferenceAction->isEnabled(),
+                          "920px toolbar should follow the official visible order with real section copy actions");
+    const QImage selectedFilterImage = filterDifferences->grab().toImage().convertToFormat(
+        QImage::Format_ARGB32);
+    int selectedFilterPixels = 0;
+    for (int y = 0; y < selectedFilterImage.height(); ++y) {
+        const QRgb* pixels = reinterpret_cast<const QRgb*>(
+            selectedFilterImage.constScanLine(y));
+        for (int x = 0; x < selectedFilterImage.width(); ++x) {
+            if (pixels[x] == qRgb(204, 232, 255)) ++selectedFilterPixels;
+        }
+    }
+    failures += !require(selectedFilterPixels
+                              > selectedFilterImage.width() * selectedFilterImage.height() / 4
+                          && menuBar->styleSheet().contains(QStringLiteral("#ffffff"))
+                          && menuBar->styleSheet().contains(QStringLiteral("#cce8ff")),
+                         "text toolbar should use the measured light-blue Diffs selection and white menu bar");
+    const QImage overviewImage = overview->grab().toImage().convertToFormat(
+        QImage::Format_ARGB32);
+    int overviewRedTickPixels = 0;
+    for (int y = 0; y < overviewImage.height(); ++y) {
+        const QRgb* pixels = reinterpret_cast<const QRgb*>(
+            overviewImage.constScanLine(y));
+        for (int x = 0; x < overviewImage.width(); ++x) {
+            const QColor pixelColor(pixels[x]);
+            if (pixelColor.red() >= 230
+                && pixelColor.green() <= 160
+                && pixelColor.blue() <= 160) {
+                ++overviewRedTickPixels;
+            }
+        }
+    }
+    const qreal overviewDpr = overviewImage.devicePixelRatio();
+    const int minimumOverviewRedPixels = qRound(50 * overviewDpr * overviewDpr);
+    const int maximumOverviewRedPixels = qRound(350 * overviewDpr * overviewDpr);
+    failures += !require(overview->differenceCount() == 6
+                          && overview->selectedIndex() == 0
+                          && overview->width() == 40
+                          && overview->palette().color(QPalette::Base)
+                              == QColor(240, 240, 240)
+                          && overview->palette().color(QPalette::AlternateBase)
+                              == QColor(252, 252, 252)
+                          && overview->differenceColor() == QColor(252, 100, 100)
+                          && overview->selectedDifferenceColor() == QColor(255, 65, 65)
+                          && overview->currentMarkerVisible()
+                          && overview->toolTip().contains(QString::fromUtf8("蓝色小三角"))
+                          && overview->property("textOverviewLineBased").toBool()
+                          && overview->property("textOverviewUnitCount").toULongLong()
+                              == static_cast<qulonglong>(qMax(leftPreview->document()->blockCount(),
+                                                              rightPreview->document()->blockCount()))
+                          && overview->property("textOverviewUnitCount").toULongLong()
+                              > static_cast<qulonglong>(overview->differenceCount())
+                          && overviewRedTickPixels >= minimumOverviewRedPixels
+                          && overviewRedTickPixels <= maximumOverviewRedPixels
+                          && gutter->width() == 12
+                         && gutter->property("textDifferenceRowCount").toInt() == 6
+                         && gutter->property("textDifferenceSectionCount").toInt() == 2
+                         && menuBar->height() + topArea->height() + 2 == 128
+                         && detailArea->height() == 50
+                         && statusBar->height() == 25
+                         && isInside(*statusBar, status)
+                         && isInside(*statusBar, comparisonState)
+                         && isInside(*statusBar, editMode)
+                         && isInside(*statusBar, loadTime)
+                         && status->geometry().right() < comparisonState->geometry().left()
+                         && comparisonState->geometry().right() < editMode->geometry().left()
+                         && editMode->geometry().right() < loadTime->geometry().left()
+                         && qAbs(leftPane->width() - rightPane->width()) <= 2
+                         && leftLineNumbers->isVisible() && rightLineNumbers->isVisible()
+                         && copySectionLeftToRight->isVisible()
+                         && copySectionRightToLeft->isVisible()
+                         && copySectionLeftToRight->isEnabled()
+                         && copySectionRightToLeft->isEnabled()
+                         && isInside(*leftLineNumbers, copySectionLeftToRight)
+                         && isInside(*rightLineNumbers, copySectionRightToLeft)
+                         && copySectionLeftToRight->accessibleName()
+                             == QString::fromUtf8("将当前差异段复制到右侧")
+                         && copySectionRightToLeft->accessibleName()
+                             == QString::fromUtf8("将当前差异段复制到左侧")
+                         && copySectionLeftToRight->toolTip().contains(QString::fromUtf8("有界编辑器"))
+                         && leftPreview->document()->blockCount()
+                             == rightPreview->document()->blockCount()
+                         && leftLineDetail->geometry().width()
+                             == rightLineDetail->geometry().width()
+                         && leftLineDetail->geometry().width()
+                             >= detailArea->contentsRect().width() - 12
+                         && leftLineDetail->geometry().bottom()
+                             < rightLineDetail->geometry().top()
+                         && isInside(*detailArea, leftLineDetail)
+                         && isInside(*detailArea, rightLineDetail)
+                         && !position->isVisible()
+                         && !detail->isVisible()
+                         && leftLineDetail->text().startsWith(QString::fromUtf8("» "))
+                         && rightLineDetail->text().startsWith(QString::fromUtf8("» "))
+                         && !leftLineDetail->text().contains(QString::fromUtf8("A 行"))
+                         && !rightLineDetail->text().contains(QString::fromUtf8("B 行"))
+                         && leftLineDetail->text().contains(QStringLiteral("inserted"))
+                         && rightLineDetail->text().contains(QString::fromUtf8("<缺失>"))
+                         && leftRulerPosition->text() == QStringLiteral("2:1")
+                         && rightRulerPosition->text() == QStringLiteral("-:-")
+                         && leftRulerFormat->text() == QStringLiteral("Default text")
+                         && rightRulerFormat->text() == QStringLiteral("Default text")
+                         && leftRuler->height() == 18 && rightRuler->height() == 18,
+                         "text workspace should expose the measured overview, aligned panes, gutter, line numbers, ruler and Beyond Compare style compact line details");
+    const auto centeredIn = [](const QWidget* container, const QWidget* child) {
+        const int childCenter = child->mapTo(const_cast<QWidget*>(container), QPoint(0, 0)).x()
+            + child->width() / 2;
+        return qAbs(childCenter - container->width() / 2) <= 2;
+    };
+    failures += !require(centeredIn(leftRuler, leftRulerFormat)
+                         && centeredIn(rightRuler, rightRulerFormat),
+                         "ruler format labels should stay centered like the Beyond Compare line detail ruler");
+    nextDifference->click();
+    app.processEvents();
+    failures += !require(position->text().contains(QString::fromUtf8("差异 4 / 6"))
+                         && leftRulerPosition->text() == QStringLiteral("15:1"),
+                         "Next Section should jump to the first row of the next continuous difference section");
+    previousDifference->click();
+    app.processEvents();
+    failures += !require(position->text().contains(QString::fromUtf8("差异 1 / 6"))
+                         && leftRulerPosition->text() == QStringLiteral("2:1"),
+                         "Previous Section should return to the first row of the previous continuous difference section");
+    nextDifferenceAction->trigger();
+    app.processEvents();
+    failures += !require(position->text().contains(QString::fromUtf8("差异 2 / 6"))
+                         && leftRulerPosition->text() == QStringLiteral("3:1"),
+                         "Next Difference should step within the current continuous section instead of skipping to the next section");
+    previousDifferenceAction->trigger();
+    app.processEvents();
+    failures += !require(position->text().contains(QString::fromUtf8("差异 1 / 6"))
+                         && leftRulerPosition->text() == QStringLiteral("2:1"),
+                         "Previous Difference should step back to the previous retained difference row");
+    failures += !require(hasFormattedText(leftPreview, QStringLiteral("// tracks"),
+                                          QColor(128, 96, 0))
+                         && hasFormattedText(rightPreview, QStringLiteral("// tracks"),
+                                             QColor(128, 96, 0))
+                         && hasFormattedText(leftPreview, QStringLiteral("procedure"),
+                                             QColor(29, 79, 145), QFont::Bold),
+                         "Syntax Highlighting should color source comments and bold Pascal keywords");
+    syntaxHighlightingAction->setChecked(false);
+    app.processEvents();
+    failures += !require(!leftSyntaxHighlighter->property(
+                              "syntaxHighlightingEnabled").toBool()
+                         && !rightSyntaxHighlighter->property(
+                              "syntaxHighlightingEnabled").toBool()
+                         && !hasFormattedText(leftPreview, QStringLiteral("// tracks"),
+                                              QColor(128, 96, 0)),
+                         "turning off Syntax Highlighting should remove lexical colors");
+    syntaxHighlightingAction->setChecked(true);
+    app.processEvents();
+    failures += !require(leftSyntaxHighlighter->property(
+                             "syntaxHighlightingEnabled").toBool()
+                         && rightSyntaxHighlighter->property(
+                             "syntaxHighlightingEnabled").toBool()
+                         && hasFormattedText(leftPreview, QStringLiteral("// tracks"),
+                                             QColor(128, 96, 0)),
+                         "turning Syntax Highlighting back on should restore lexical colors");
+    failures += !require(visibleCopyArrowCount(dialog,
+                                               QStringLiteral("textCopySectionLeftToRight")) == 2
+                         && visibleCopyArrowCount(dialog,
+                                                  QStringLiteral("textCopySectionRightToLeft")) == 2,
+                         "all visible difference sections should expose real gutter copy arrows");
+    hexDetailsAction->setChecked(true);
+    app.processEvents();
+    failures += !require(hexDetailsAction->isChecked()
+                         && leftLineDetail->text().contains(QStringLiteral("69 6E 73 65 72 74 65 64"))
+                         && leftLineDetail->text().contains(QStringLiteral("UTF-8"))
+                         && rightLineDetail->text().contains(QString::fromUtf8("<缺失>")),
+                         "hex details should show bounded UTF-8 bytes and preserve missing-side semantics");
+    hexDetailsAction->setChecked(false);
+    app.processEvents();
+    failures += !require(leftLineDetail->text().contains(QStringLiteral("inserted"))
+                         && !leftLineDetail->text().contains(QStringLiteral("UTF-8")),
+                         "disabling hex details should restore the current text line");
+    hexDetailsAction->setChecked(true);
+    alignmentDetailsAction->setChecked(true);
+    app.processEvents();
+    failures += !require(alignmentDetailsAction->isChecked()
+                         && !hexDetailsAction->isChecked()
+                         && leftLineDetail->text().contains(QString::fromUtf8("对齐"))
+                         && rightLineDetail->text().contains(QString::fromUtf8("<缺失>"))
+                         && leftLineDetail->toolTip().contains(QString::fromUtf8("· 表示")),
+                         "alignment details should be exclusive with hex and preserve missing-side semantics");
+    alignmentDetailsAction->setChecked(false);
+    app.processEvents();
+    const QString textCaptureDir = qEnvironmentVariable("TEXT_INLINE_CAPTURE_DIR");
+    const QString captureSuffix = qEnvironmentVariable("TEXT_UI_CAPTURE_SUFFIX", "100");
+    const int expectedCaptureWidth = qEnvironmentVariableIntValue(
+        "TEXT_UI_EXPECTED_WIDTH");
+    const int expectedCaptureHeight = qEnvironmentVariableIntValue(
+        "TEXT_UI_EXPECTED_HEIGHT");
+    const bool captureWindowFrame = windowFrameCaptureMode;
+    const auto saveParityCapture = [&](QWidget& widget, const QString& stem) {
+        if (captureWindowFrame && expectedCaptureWidth > 0
+            && expectedCaptureHeight > 0) {
+#ifdef Q_OS_WIN
+            const HWND window = reinterpret_cast<HWND>(widget.winId());
+            for (int attempt = 0; attempt < 2; ++attempt) {
+                const QRect visibleFrame = visibleWindowFrame(widget);
+                RECT windowBounds = {};
+                if (!visibleFrame.isValid()
+                    || !GetWindowRect(window, &windowBounds)) {
+                    break;
+                }
+                const int width = windowBounds.right - windowBounds.left
+                    + expectedCaptureWidth - visibleFrame.width();
+                const int height = windowBounds.bottom - windowBounds.top
+                    + expectedCaptureHeight - visibleFrame.height();
+                if (visibleFrame.size()
+                    == QSize(expectedCaptureWidth, expectedCaptureHeight)) {
+                    break;
+                }
+                SetWindowPos(window, nullptr, 0, 0, width, height,
+                             SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+                app.processEvents();
+            }
+#else
+            const qreal ratio = widget.devicePixelRatioF();
+            const QSize sizeDelta(
+                qRound((expectedCaptureWidth - widget.frameGeometry().width())
+                       / ratio),
+                qRound((expectedCaptureHeight - widget.frameGeometry().height())
+                       / ratio));
+            if (!sizeDelta.isNull()) {
+                widget.resize(widget.size() + sizeDelta);
+                app.processEvents();
+            }
+#endif
+        }
+        QPixmap capture;
+        if (captureWindowFrame && widget.screen()) {
+            widget.raise();
+            widget.activateWindow();
+            app.processEvents();
+#ifdef Q_OS_WIN
+            capture = grabWindowFrame(widget);
+#else
+            const QRect frame = widget.frameGeometry();
+            capture = widget.screen()->grabWindow(0, frame.x(), frame.y(),
+                                                   frame.width(), frame.height());
+#endif
+        } else {
+            capture = widget.grab();
+        }
+        if (captureWindowFrame
+            && stem == QStringLiteral("V3.34_TEXT_COMPARE")) {
+            std::cout << "Capture geometry: widget=" << widget.width() << 'x'
+                      << widget.height() << ", dpr=" << widget.devicePixelRatioF()
+                      << ", mode="
+                      << overflow->parentWidget()->property("responsiveMode")
+                             .toString().toStdString()
+                      << std::endl;
+        }
+        if ((expectedCaptureWidth > 0 && capture.width() != expectedCaptureWidth)
+            || (expectedCaptureHeight > 0 && capture.height() != expectedCaptureHeight)) {
+            std::cerr << "Capture size mismatch: expected " << expectedCaptureWidth
+                      << 'x' << expectedCaptureHeight << ", got " << capture.width()
+                      << 'x' << capture.height() << std::endl;
+            return false;
+        }
+        if (captureWindowFrame
+            && qEnvironmentVariableIsSet("TEXT_UI_CAPTURE_LIGHT")) {
+            const QImage image = capture.toImage();
+            bool hasLightPixel = false;
+            for (int y = 0; y < image.height() && !hasLightPixel; y += 8) {
+                const QRgb* row = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+                for (int x = 0; x < image.width(); x += 8) {
+                    if (qRed(row[x]) > 64 || qGreen(row[x]) > 64
+                        || qBlue(row[x]) > 64) {
+                        hasLightPixel = true;
+                        break;
+                    }
+                }
+            }
+            if (!hasLightPixel) {
+                std::cerr << "Capture content mismatch: light window is blank"
+                          << std::endl;
+                return false;
+            }
+        }
+        return capture.save(textCaptureDir + QLatin1Char('/') + stem
+                            + QLatin1Char('_') + captureSuffix + QStringLiteral(".png"));
+    };
+    app.processEvents();
+    const int differenceLeftVisible = visibleBlockCount(leftPreview);
+    const int differenceRightVisible = visibleBlockCount(rightPreview);
+    const int leftFoldCount = foldedPlaceholderCount(leftPreview);
+    const int rightFoldCount = foldedPlaceholderCount(rightPreview);
+    failures += !require(filterDifferences->isChecked()
+                          && differenceLeftVisible == 6
+                          && differenceRightVisible == 6
+                          && leftFoldCount > 0 && leftFoldCount == rightFoldCount,
+                          "differences filter should show aligned differences and filtered-line summaries");
+    const QImage filteredSummaryImage = leftPreview->viewport()->grab().toImage().convertToFormat(
+        QImage::Format_ARGB32);
+    int filteredBackgroundPixels = 0;
+    int filteredBorderPixels = 0;
+    int filteredTextPixels = 0;
+    for (int y = 0; y < filteredSummaryImage.height(); ++y) {
+        const QRgb* pixels = reinterpret_cast<const QRgb*>(
+            filteredSummaryImage.constScanLine(y));
+        for (int x = 0; x < filteredSummaryImage.width(); ++x) {
+            if (pixels[x] == qRgb(240, 240, 240)) ++filteredBackgroundPixels;
+            if (pixels[x] == qRgb(192, 192, 192)) ++filteredBorderPixels;
+            if (pixels[x] == qRgb(105, 105, 105)) ++filteredTextPixels;
+        }
+    }
+    if (!captureWindowFrame) {
+        if (filteredBackgroundPixels <= 1000
+            || filteredBorderPixels <= 100
+            || filteredTextPixels <= 20) {
+            std::cerr << "filtered summary pixels: background=" << filteredBackgroundPixels
+                      << " border=" << filteredBorderPixels
+                      << " text=" << filteredTextPixels << std::endl;
+        }
+        failures += !require(filteredBackgroundPixels > 1000
+                              && filteredBorderPixels > 100
+                              && filteredTextPixels > 20,
+                              "filtered-line summaries should use the measured neutral Beyond Compare colors");
+    }
+    if (!textCaptureDir.isEmpty()) {
+        failures += !require(saveParityCapture(
+                                 dialog, QStringLiteral("V3.34_TEXT_FILTERED_LINES")),
+                             "V3.34 filtered-line screenshot should be saved");
+        failures += !require(saveParityCapture(
+                                 dialog, QStringLiteral("V3.34_TEXT_COMPARE")),
+                             "V3.34 text comparison screenshot should be saved in the differences-first state");
+        toolbarAction->setChecked(false);
+        app.processEvents();
+        failures += !require(saveParityCapture(
+                                 dialog, QStringLiteral("V3.34_TEXT_TOOLBAR_HIDDEN")),
+                             "V3.34 hidden Toolbar screenshot should be saved");
+        toolbarAction->setChecked(true);
+        app.processEvents();
+        lineNumbersAction->setChecked(false);
+        app.processEvents();
+        failures += !require(saveParityCapture(
+                                 dialog, QStringLiteral("V3.34_TEXT_LINE_NUMBERS_HIDDEN")),
+                             "V3.34 hidden Line Numbers screenshot should be saved");
+        lineNumbersAction->setChecked(true);
+        app.processEvents();
+        visibleWhitespaceAction->setChecked(true);
+        app.processEvents();
+        failures += !require(saveParityCapture(
+                                 dialog, QStringLiteral("V3.34_TEXT_VISIBLE_WHITESPACE")),
+                             "V3.34 Visible Whitespace screenshot should be saved");
+        visibleWhitespaceAction->setChecked(false);
+        app.processEvents();
+        syntaxHighlightingAction->setChecked(false);
+        app.processEvents();
+        failures += !require(saveParityCapture(
+                                 dialog, QStringLiteral("V3.34_TEXT_SYNTAX_HIGHLIGHTING_OFF")),
+                             "V3.34 Syntax Highlighting off screenshot should be saved");
+        syntaxHighlightingAction->setChecked(true);
+        app.processEvents();
+        wordWrapAction->setChecked(true);
+        app.processEvents();
+        const auto wrappedLineCount = [](QPlainTextEdit* preview,
+                                         const QString& needle) {
+            for (QTextBlock block = preview->document()->firstBlock();
+                 block.isValid(); block = block.next()) {
+                if (block.text().contains(needle) && block.layout()) {
+                    return block.layout()->lineCount();
+                }
+            }
+            return 0;
+        };
+        failures += !require(
+            wrappedLineCount(leftPreview, QStringLiteral("FVisibleSectionCount")) > 1
+                && wrappedLineCount(rightPreview,
+                                    QStringLiteral("FDisplaySectionCount")) > 1,
+            "Word Wrap should split the long visible difference on both text panes");
+        failures += !require(saveParityCapture(
+                                 dialog, QStringLiteral("V3.34_TEXT_WORD_WRAP")),
+                             "V3.34 Word Wrap screenshot should be saved");
+        wordWrapAction->setChecked(false);
+        app.processEvents();
+        thumbnailAction->setChecked(false);
+        app.processEvents();
+        failures += !require(saveParityCapture(
+                                 dialog, QStringLiteral("V3.34_TEXT_THUMBNAIL_HIDDEN")),
+                             "V3.34 hidden Thumbnail screenshot should be saved");
+        thumbnailAction->setChecked(true);
+        app.processEvents();
+        fileInfoAction->setChecked(false);
+        app.processEvents();
+        failures += !require(saveParityCapture(
+                                 dialog, QStringLiteral("V3.34_TEXT_FILE_INFO_HIDDEN")),
+                             "V3.34 hidden File Info screenshot should be saved");
+        fileInfoAction->setChecked(true);
+        app.processEvents();
+        textDetailsAction->setChecked(false);
+        app.processEvents();
+        failures += !require(saveParityCapture(
+                                 dialog, QStringLiteral("V3.34_TEXT_DETAILS_HIDDEN")),
+                             "V3.34 hidden Text Details screenshot should be saved");
+        textDetailsAction->setChecked(true);
+        app.processEvents();
+        rulerAction->setChecked(false);
+        app.processEvents();
+        failures += !require(saveParityCapture(
+                                 dialog, QStringLiteral("V3.34_TEXT_RULER_HIDDEN")),
+                             "V3.34 hidden Ruler screenshot should be saved");
+        rulerAction->setChecked(true);
+        app.processEvents();
+    }
+    const QPoint foldedPoint = firstFoldedPlaceholderPoint(leftPreview);
+    if (foldedPoint.x() >= 0) {
+        QTest::mouseClick(leftPreview->viewport(), Qt::LeftButton,
+                          Qt::NoModifier, foldedPoint);
+        app.processEvents();
+    }
+    failures += !require(foldedPoint.x() >= 0
+                          && visibleBlockCount(leftPreview) > differenceLeftVisible
+                          && visibleBlockCount(rightPreview) > differenceRightVisible
+                          && visibleBlockCount(leftPreview)
+                              == visibleBlockCount(rightPreview)
+                          && foldedPlaceholderCount(leftPreview) == leftFoldCount - 1
+                          && foldedPlaceholderCount(rightPreview) == rightFoldCount - 1,
+                          "clicking a filtered-line summary should expand the same run on both sides");
+    filterDifferences->click();
+    app.processEvents();
+    filterSame->click();
+    app.processEvents();
+    const int sameLeftVisible = visibleBlockCount(leftPreview);
+    const int sameRightVisible = visibleBlockCount(rightPreview);
+    failures += !require(filterSame->isChecked()
+                         && sameLeftVisible == sameRightVisible
+                         && sameLeftVisible > 20,
+                         "same filter should hide the aligned difference row while preserving dense matching text");
+    filterContext->click();
+    app.processEvents();
+    const int contextLeftVisible = visibleBlockCount(leftPreview);
+    const int contextRightVisible = visibleBlockCount(rightPreview);
+    failures += !require(filterContext->isChecked()
+                         && contextLeftVisible == contextRightVisible
+                         && contextLeftVisible >= 4
+                         && contextLeftVisible < sameLeftVisible,
+                         "context filter should restore only the nearby lines around the difference");
+    filterAll->click();
+    app.processEvents();
+    failures += !require(filterAll->isChecked()
+                         && mainContent->height() > detailArea->height()
+                         && detailArea->height() > statusBar->height(),
+                         "all filter and content-first vertical hierarchy should remain explicit");
+    failures += !require(previousDifference->isEnabled() && nextDifference->isEnabled(),
+                         "main text workspace should expose direct difference navigation");
+    failures += !require(!table->isVisible() && differenceList->isEnabled(),
+                         "difference list should stay hidden until the user requests it");
+    differenceList->click();
+    app.processEvents();
+    failures += !require(table->isVisible(),
+                         "the user should be able to reveal the difference list on demand");
+    failures += !require(exportButton->isEnabled(),
+                         "text report export should enable after comparison completes");
+    failures += !require(editButton->isEnabled(),
+                         "bounded two-pane editor should enable when comparison is idle");
+    failures += !require(table->model()->index(0, 0).data().toString() == QString::fromUtf8("仅左侧")
+                         && table->model()->index(0, 1).data().toString() == QStringLiteral("2")
+                         && table->model()->index(0, 3).data().toString() == QStringLiteral("0x6"),
+                         "dialog should render the inserted line and byte offset");
+    failures += !require(comparisonState->text() == QString::fromUtf8("差异")
+                         && status->toolTip().contains(QString::fromUtf8("左右文本存在差异"))
+                         && status->accessibleDescription() == status->toolTip(),
+                         "bookmark feedback should preserve the full comparison conclusion metadata");
+    failures += !require(!detail->isVisible()
+                         && detail->text() == QString::fromUtf8("当前差异详情：整行仅左侧存在")
+                         && detail->toolTip() == detail->text(),
+                         "current difference detail should keep a hidden explanation for a one-sided line without occupying the line-details panel");
+
+    bool opened = false;
+    quint64 openedA = 0;
+    quint64 openedB = 0;
+    QObject::connect(&dialog, &TextCompareDialog::openOffsetsRequested,
+                     [&](const QString& left, const QString& right,
+                         quint64 offsetA, quint64 offsetB) {
+        opened = left == leftPath && right == rightPath;
+        openedA = offsetA;
+        openedB = offsetB;
+    });
+    QMetaObject::invokeMethod(&dialog,
+                              "openSelectedOffset",
+                              Qt::DirectConnection,
+                              Q_ARG(int, 0),
+                              Q_ARG(int, 0));
+    failures += !require(opened && openedA == 6 && openedB == 6,
+                         "double-click handler should hand byte offsets to the main window");
+
+    const QString sectionLeftPath = directory.filePath(QStringLiteral("section-left.txt"));
+    const QString sectionRightPath = directory.filePath(QStringLiteral("section-right.txt"));
+    failures += !require(
+        writeFile(sectionLeftPath,
+                  QByteArray("same\nleft-one\nleft-two\nsame\nleft-last\n"))
+            && writeFile(sectionRightPath,
+                         QByteArray("same\nright-one\nright-two\nsame\nright-last\n")),
+        "section copy fixtures should be written");
+    TextCompareDialog sectionDialog(sectionLeftPath, sectionRightPath);
+    sectionDialog.setWindowTitle(QStringLiteral("V3.34 差异段复制验证"));
+    sectionDialog.resize(920, 680);
+    sectionDialog.show();
+    app.processEvents();
+    QToolButton* sectionStart = sectionDialog.findChild<QToolButton*>(
+        QStringLiteral("textStartButton"));
+    QTableView* sectionTable = sectionDialog.findChild<QTableView*>(
+        QStringLiteral("textResults"));
+    QToolButton* sectionCopyRight = sectionDialog.findChild<QToolButton*>(
+        QStringLiteral("textCopySectionLeftToRight"));
+    QToolButton* sectionToolbarCopy = sectionDialog.findChild<QToolButton*>(
+        QStringLiteral("textToolbarCopy"));
+    QAction* sectionHexDetails = sectionDialog.findChild<QAction*>(
+        QStringLiteral("textHexDetailsAction"));
+    QAction* sectionAlignmentDetails = sectionDialog.findChild<QAction*>(
+        QStringLiteral("textAlignmentDetailsAction"));
+    QLabel* sectionLeftLineDetail = sectionDialog.findChild<QLabel*>(
+        QStringLiteral("textLeftLineDetail"));
+    QLabel* sectionRightLineDetail = sectionDialog.findChild<QLabel*>(
+        QStringLiteral("textRightLineDetail"));
+    QLabel* sectionStatus = sectionDialog.findChild<QLabel*>(QStringLiteral("textStatus"));
+    if (sectionStart) sectionStart->click();
+    QEventLoop sectionLoop;
+    QTimer sectionTimeout;
+    sectionTimeout.setSingleShot(true);
+    sectionTimeout.setInterval(5000);
+    QTimer sectionPoll;
+    sectionPoll.setInterval(20);
+    QObject::connect(&sectionTimeout, &QTimer::timeout,
+                     &sectionLoop, &QEventLoop::quit);
+    QObject::connect(&sectionPoll, &QTimer::timeout, [&]() {
+        if (sectionTable && sectionTable->model()->rowCount() == 3
+            && sectionStart && sectionStart->isEnabled()) {
+            sectionLoop.quit();
+        }
+    });
+    sectionTimeout.start();
+    sectionPoll.start();
+    sectionLoop.exec();
+    failures += !require(sectionTable && sectionTable->model()->rowCount() == 3
+                         && sectionCopyRight && sectionCopyRight->isVisible()
+                         && sectionCopyRight->isEnabled()
+                         && sectionToolbarCopy && sectionToolbarCopy->isEnabled()
+                         && sectionHexDetails && !sectionHexDetails->isChecked()
+                         && sectionAlignmentDetails && !sectionAlignmentDetails->isChecked()
+                         && sectionToolbarCopy->toolTip().contains(QString::fromUtf8("2 行")),
+                         "two adjacent differences should form one copyable section");
+    sectionAlignmentDetails->setChecked(true);
+    app.processEvents();
+    failures += !require(sectionLeftLineDetail && sectionRightLineDetail
+                         && sectionLeftLineDetail->text().contains(QString::fromUtf8("对齐"))
+                         && sectionRightLineDetail->text().contains(QString::fromUtf8("对齐"))
+                         && (sectionLeftLineDetail->text().contains(QChar(0x00B7))
+                             || sectionRightLineDetail->text().contains(QChar(0x00B7))),
+                         "alignment details should expose real character gaps for the current modified line");
+    sectionAlignmentDetails->setChecked(false);
+    app.processEvents();
+    if (!textCaptureDir.isEmpty()) {
+        failures += !require(saveParityCapture(
+                                 sectionDialog, QStringLiteral("V3.34_TEXT_SECTION_COPY")),
+                             "V3.34 section copy screenshot should be saved");
+        failures += !require(saveParityCapture(
+                                 sectionDialog, QStringLiteral("V3.34_TEXT_STACKED_DETAILS")),
+                             "V3.34 stacked full-width details screenshot should be saved");
+        sectionHexDetails->setChecked(true);
+        app.processEvents();
+        failures += !require(saveParityCapture(
+                                 sectionDialog, QStringLiteral("V3.34_TEXT_HEX_DETAILS")),
+                             "V3.34 read-only hex details screenshot should be saved");
+        sectionHexDetails->setChecked(false);
+        app.processEvents();
+        sectionAlignmentDetails->setChecked(true);
+        app.processEvents();
+        failures += !require(saveParityCapture(
+                                 sectionDialog, QStringLiteral("V3.34_TEXT_ALIGNMENT_DETAILS")),
+                             "V3.34 bounded character alignment screenshot should be saved");
+        sectionAlignmentDetails->setChecked(false);
+        app.processEvents();
+    }
+    const int holdMilliseconds = qEnvironmentVariableIntValue("TEXT_UI_HOLD_MS");
+    if (holdMilliseconds > 0) QTest::qWait(holdMilliseconds);
+    if (sectionCopyRight) sectionCopyRight->click();
+    app.processEvents();
+    TextEditDialog* sectionEditor = sectionDialog.findChild<TextEditDialog*>();
+    QPlainTextEdit* sectionRightEditor = sectionEditor
+        ? sectionEditor->findChild<QPlainTextEdit*>(QStringLiteral("rightTextEditor")) : 0;
+    QPushButton* sectionSaveRight = sectionEditor
+        ? sectionEditor->findChild<QPushButton*>(QStringLiteral("saveRightTextButton")) : 0;
+    const QString adoptedSection = QStringLiteral(
+        "same\nleft-one\nleft-two\nsame\nright-last\n");
+    failures += !require(sectionEditor && sectionEditor->isVisible()
+                         && sectionRightEditor
+                         && sectionRightEditor->toPlainText() == adoptedSection,
+                         "one arrow action should adopt the adjacent two-line section but not the later difference");
+    if (sectionSaveRight) sectionSaveRight->click();
+    app.processEvents();
+    failures += !require(readFile(sectionRightPath) == adoptedSection.toUtf8()
+                         && sectionTable->model()->rowCount() == 0
+                         && sectionStatus
+                         && sectionStatus->text().contains(QString::fromUtf8("旧比较结果已失效"))
+                         && !sectionToolbarCopy->isEnabled(),
+                         "saving the adopted section should update the file and invalidate the stale main result");
+
+    const QString limitedLeftPath = directory.filePath(QStringLiteral("limited-left.txt"));
+    const QString limitedRightPath = directory.filePath(QStringLiteral("limited-right.txt"));
+    failures += !require(writeFile(limitedLeftPath, QByteArray("left-1\nleft-2\n"))
+                         && writeFile(limitedRightPath, QByteArray("right-1\nright-2\n")),
+                         "limited result fixtures should be written");
+    TextCompareDialog limitedDialog(limitedLeftPath, limitedRightPath);
+    limitedDialog.resize(920, 680);
+    limitedDialog.show();
+    app.processEvents();
+    QToolButton* limitedAdvanced = limitedDialog.findChild<QToolButton*>(
+        QStringLiteral("textAdvancedToggle"));
+    QSpinBox* limitedMaximum = limitedDialog.findChild<QSpinBox*>(
+        QStringLiteral("textMaxDifferences"));
+    QCheckBox* limitedStop = limitedDialog.findChild<QCheckBox*>(
+        QStringLiteral("textStopAtMaxDifferences"));
+    QToolButton* limitedStart = limitedDialog.findChild<QToolButton*>(
+        QStringLiteral("textStartButton"));
+    QTableView* limitedTable = limitedDialog.findChild<QTableView*>(
+        QStringLiteral("textResults"));
+    QToolButton* limitedArrow = limitedDialog.findChild<QToolButton*>(
+        QStringLiteral("textCopySectionLeftToRight"));
+    QToolButton* limitedCopy = limitedDialog.findChild<QToolButton*>(
+        QStringLiteral("textToolbarCopy"));
+    if (limitedAdvanced) limitedAdvanced->click();
+    if (limitedMaximum) limitedMaximum->setValue(1);
+    if (limitedStop) limitedStop->setChecked(true);
+    if (limitedStart) limitedStart->click();
+    QEventLoop limitedLoop;
+    QTimer limitedTimeout;
+    limitedTimeout.setSingleShot(true);
+    limitedTimeout.setInterval(5000);
+    QTimer limitedPoll;
+    limitedPoll.setInterval(20);
+    QObject::connect(&limitedTimeout, &QTimer::timeout,
+                     &limitedLoop, &QEventLoop::quit);
+    QObject::connect(&limitedPoll, &QTimer::timeout, [&]() {
+        if (limitedTable && limitedTable->model()->rowCount() == 1
+            && limitedStart && limitedStart->isEnabled()) {
+            limitedLoop.quit();
+        }
+    });
+    limitedTimeout.start();
+    limitedPoll.start();
+    limitedLoop.exec();
+    failures += !require(limitedArrow && limitedArrow->isVisible()
+                         && !limitedArrow->isEnabled()
+                         && limitedCopy && !limitedCopy->isEnabled()
+                         && limitedCopy->toolTip().contains(QString::fromUtf8("部分差异")),
+                         "partial retained results should expose but disable unsafe section copying");
+
+    const QString inlineLeftPath = directory.filePath(QStringLiteral("inline-left.xml"));
+    const QString inlineRightPath = directory.filePath(QStringLiteral("inline-right.xml"));
+    QString inlineLeftText;
+    QString inlineRightText;
+    for (int line = 1; line <= 200; ++line) {
+        if (line == 100) {
+            const QString prefix = QString(2000, QLatin1Char('x'));
+            inlineLeftText += prefix + QString::fromUtf8("<项目  id=\"10\">相同内容</项目>\n");
+            inlineRightText += prefix + QString::fromUtf8("<项目 id=\"11\">相同内容</项目>\n");
+        } else {
+            inlineLeftText += QStringLiteral("same line %1\n").arg(line);
+            inlineRightText += QStringLiteral("same line %1\n").arg(line);
+        }
+    }
+    failures += !require(writeFile(inlineLeftPath, inlineLeftText.toUtf8())
+                         && writeFile(inlineRightPath, inlineRightText.toUtf8()),
+                         "long Chinese XML fixtures should be written");
+    TextCompareDialog inlineDialog(inlineLeftPath, inlineRightPath);
+    inlineDialog.resize(760, 480);
+    QPalette darkPalette = inlineDialog.palette();
+    darkPalette.setColor(QPalette::Base, QColor(32, 32, 32));
+    darkPalette.setColor(QPalette::Text, Qt::white);
+    inlineDialog.setPalette(darkPalette);
+    inlineDialog.show();
+    app.processEvents();
+    QCheckBox* inlineIgnoreWhitespace = inlineDialog.findChild<QCheckBox*>(
+        QStringLiteral("textIgnoreWhitespace"));
+    QToolButton* inlineStart = inlineDialog.findChild<QToolButton*>(
+        QStringLiteral("textStartButton"));
+    QToolButton* inlineFilterAll = inlineDialog.findChild<QToolButton*>(
+        QStringLiteral("textFilterAll"));
+    QPlainTextEdit* inlineLeftPreview = inlineDialog.findChild<QPlainTextEdit*>(
+        QStringLiteral("textLeftPreview"));
+    QPlainTextEdit* inlineRightPreview = inlineDialog.findChild<QPlainTextEdit*>(
+        QStringLiteral("textRightPreview"));
+    QTableView* inlineTable = inlineDialog.findChild<QTableView*>(
+        QStringLiteral("textResults"));
+    QLabel* inlineDetail = inlineDialog.findChild<QLabel*>(
+        QStringLiteral("textDifferenceDetail"));
+    QAction* inlineHexDetails = inlineDialog.findChild<QAction*>(
+        QStringLiteral("textHexDetailsAction"));
+    QLabel* inlineLeftLineDetail = inlineDialog.findChild<QLabel*>(
+        QStringLiteral("textLeftLineDetail"));
+    QPushButton* inlineEditModeButton = inlineDialog.findChild<QPushButton*>(
+        QStringLiteral("textEditButton"));
+    QToolButton* inlineLeftSave = inlineDialog.findChild<QToolButton*>(
+        QStringLiteral("textLeftPathSavePlaceholder"));
+    QToolButton* inlineRightSave = inlineDialog.findChild<QToolButton*>(
+        QStringLiteral("textRightPathSavePlaceholder"));
+    QToolButton* inlineNextDifference = inlineDialog.findChild<QToolButton*>(
+        QStringLiteral("textNextDifference"));
+    QLabel* inlineStatus = inlineDialog.findChild<QLabel*>(QStringLiteral("textStatus"));
+    QLabel* inlineEditMode = inlineDialog.findChild<QLabel*>(QStringLiteral("textEditMode"));
+    if (inlineIgnoreWhitespace) inlineIgnoreWhitespace->setChecked(true);
+    if (inlineStart) inlineStart->click();
+    timeout.start();
+    poll.stop();
+    QEventLoop inlineLoop;
+    QTimer inlinePoll;
+    inlinePoll.setInterval(20);
+    QObject::connect(&timeout, &QTimer::timeout, &inlineLoop, &QEventLoop::quit);
+    QObject::connect(&inlinePoll, &QTimer::timeout, [&]() {
+        if (inlineTable && inlineTable->model()->rowCount() == 1
+            && inlineStart && inlineStart->isEnabled()) {
+            inlineLoop.quit();
+        }
+    });
+    inlinePoll.start();
+    inlineLoop.exec();
+
+    bool leftCharacterHighlight = false;
+    bool rightCharacterHighlight = false;
+    if (inlineLeftPreview && inlineRightPreview) {
+        for (const QTextEdit::ExtraSelection& selection : inlineLeftPreview->extraSelections()) {
+            leftCharacterHighlight = leftCharacterHighlight
+                || (selection.cursor.selectedText() == QStringLiteral("0")
+                    && selection.format.background().color() == QColor(252, 230, 230)
+                    && selection.format.foreground().color() == QColor(252, 48, 48));
+        }
+        for (const QTextEdit::ExtraSelection& selection : inlineRightPreview->extraSelections()) {
+            rightCharacterHighlight = rightCharacterHighlight
+                || (selection.cursor.selectedText() == QStringLiteral("1")
+                    && selection.format.background().color() == QColor(252, 230, 230)
+                    && selection.format.foreground().color() == QColor(252, 48, 48));
+        }
+    }
+    failures += !require(inlineTable && inlineTable->model()->rowCount() == 1
+                          && leftCharacterHighlight && rightCharacterHighlight
+                          && inlineDetail && !inlineDetail->isVisible()
+                          && inlineDetail->text().contains(QString::fromUtf8("当前行内差异：1 段"))
+                          && inlineDetail->text().contains(QString::fromUtf8("A 列"))
+                          && inlineDetail->text().contains(QString::fromUtf8("B 列"))
+                          && inlineLeftPreview->horizontalScrollBar()->value() > 0
+                          && inlineRightPreview->horizontalScrollBar()->value() > 0,
+                         "dark Chinese XML preview should reveal the changed character and bounded detail");
+    if (inlineHexDetails) inlineHexDetails->setChecked(true);
+    app.processEvents();
+    failures += !require(inlineHexDetails && inlineHexDetails->isChecked()
+                         && inlineLeftLineDetail
+                         && inlineLeftLineDetail->text().contains(QStringLiteral("78 78 78"))
+                         && inlineLeftLineDetail->text().contains(QString::fromUtf8("另有"))
+                         && inlineLeftLineDetail->text().size() < 240,
+                         "hex details should cap long retained lines instead of expanding with input length");
+
+    if (!textCaptureDir.isEmpty()) {
+        failures += !require(inlineDialog.grab().save(
+                                 textCaptureDir + QStringLiteral("/V3.34_TEXT_INLINE_DIFF.png")),
+                             "inline difference screenshot should be saved");
+    }
+
+    if (inlineFilterAll) inlineFilterAll->click();
+    app.processEvents();
+    if (inlineLeftPreview && inlineRightPreview) {
+        QScrollBar* leftHorizontal = inlineLeftPreview->horizontalScrollBar();
+        QScrollBar* rightHorizontal = inlineRightPreview->horizontalScrollBar();
+        QScrollBar* leftVertical = inlineLeftPreview->verticalScrollBar();
+        QScrollBar* rightVertical = inlineRightPreview->verticalScrollBar();
+        leftHorizontal->setValue(leftHorizontal->maximum() / 3);
+        leftVertical->setValue(leftVertical->maximum() / 4);
+        app.processEvents();
+        const bool leftDrivesRight = leftHorizontal->maximum() > 0
+            && leftVertical->maximum() > 0
+            && qAbs(rightHorizontal->value() * leftHorizontal->maximum()
+                    - leftHorizontal->value() * rightHorizontal->maximum())
+                <= qMax(1, leftHorizontal->maximum())
+            && qAbs(rightVertical->value() * leftVertical->maximum()
+                    - leftVertical->value() * rightVertical->maximum())
+                <= qMax(1, leftVertical->maximum());
+        rightHorizontal->setValue(rightHorizontal->maximum() * 2 / 3);
+        rightVertical->setValue(rightVertical->maximum() * 3 / 4);
+        app.processEvents();
+        const bool rightDrivesLeft = qAbs(leftHorizontal->value() * rightHorizontal->maximum()
+                    - rightHorizontal->value() * leftHorizontal->maximum())
+                <= qMax(1, rightHorizontal->maximum())
+            && qAbs(leftVertical->value() * rightVertical->maximum()
+                    - rightVertical->value() * leftVertical->maximum())
+                <= qMax(1, rightVertical->maximum());
+        failures += !require(inlineFilterAll && inlineFilterAll->isChecked()
+                             && leftDrivesRight && rightDrivesLeft,
+                             "both text panes should synchronize horizontal and vertical scrolling");
+    }
+
+    if (inlineEditModeButton) inlineEditModeButton->click();
+    app.processEvents();
+    failures += !require(inlineEditModeButton
+                         && inlineDialog.property("textInlineEditing").toBool()
+                         && inlineLeftPreview && !inlineLeftPreview->isReadOnly()
+                         && inlineRightPreview && !inlineRightPreview->isReadOnly()
+                         && inlineLeftPreview->toPlainText() == inlineLeftText
+                         && inlineRightPreview->toPlainText() == inlineRightText
+                         && inlineFilterAll && inlineFilterAll->isChecked()
+                         && !inlineFilterAll->isEnabled()
+                         && inlineLeftSave && !inlineLeftSave->isEnabled()
+                         && inlineRightSave && !inlineRightSave->isEnabled()
+                         && inlineEditMode
+                         && inlineEditMode->text().contains(QString::fromUtf8("编辑")),
+                         "main text panes should switch from aligned read-only preview to raw editable files");
+
+    const QString inlineAddedText = QString::fromUtf8("主窗格未保存修改");
+    if (inlineLeftPreview) {
+        inlineLeftPreview->moveCursor(QTextCursor::End);
+        inlineLeftPreview->insertPlainText(inlineAddedText);
+    }
+    app.processEvents();
+    failures += !require(inlineLeftSave && inlineLeftSave->isEnabled()
+                         && inlineRightSave && !inlineRightSave->isEnabled()
+                         && inlineNextDifference && !inlineNextDifference->isEnabled()
+                         && inlineStatus
+                         && inlineStatus->text().contains(QString::fromUtf8("旧差异导航已失效"))
+                         && inlineEditMode->text().contains(QString::fromUtf8("左未保存")),
+                         "typing in the main pane should immediately invalidate navigation and expose side-specific dirty state");
+
+    QEventLoop inlineRecompareLoop;
+    QTimer inlineRecompareTimeout;
+    inlineRecompareTimeout.setSingleShot(true);
+    inlineRecompareTimeout.setInterval(3000);
+    QTimer inlineRecomparePoll;
+    inlineRecomparePoll.setInterval(20);
+    QObject::connect(&inlineRecompareTimeout, &QTimer::timeout,
+                     &inlineRecompareLoop, &QEventLoop::quit);
+    QObject::connect(&inlineRecomparePoll, &QTimer::timeout, [&]() {
+        if (inlineStatus
+            && inlineStatus->text().contains(QString::fromUtf8("动态重比较完成"))) {
+            inlineRecompareLoop.quit();
+        }
+    });
+    inlineRecompareTimeout.start();
+    inlineRecomparePoll.start();
+    inlineRecompareLoop.exec();
+    failures += !require(inlineStatus
+                         && inlineStatus->text().contains(QString::fromUtf8("动态重比较完成"))
+                         && inlineNextDifference && inlineNextDifference->isEnabled(),
+                         "main-pane debounce should rebuild differences from current unsaved content");
+
+    if (inlineLeftSave) inlineLeftSave->click();
+    app.processEvents();
+    failures += !require(inlineLeftPreview && !inlineLeftPreview->document()->isModified()
+                         && inlineLeftSave && !inlineLeftSave->isEnabled()
+                         && inlineEditMode->text().contains(QString::fromUtf8("已保存"))
+                         && QString::fromUtf8(readFile(inlineLeftPath))
+                             == inlineLeftText + inlineAddedText,
+                         "main-pane save should atomically persist only the modified side");
+
+    if (failures == 0) {
+        std::cout << "All text compare dialog tests passed" << std::endl;
+    }
+    return failures == 0 ? 0 : 1;
+}

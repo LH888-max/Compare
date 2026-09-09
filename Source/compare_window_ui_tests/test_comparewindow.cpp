@@ -1,0 +1,3255 @@
+#include "comparewindow.h"
+#include "appversion.h"
+#include "binaryreportdialog.h"
+#include "comparesession.h"
+#include "diffoverviewwidget.h"
+#include "diagnosticreport.h"
+#include "helpdialog.h"
+#include "hexviewwidget.h"
+#include "formatregistry.h"
+#include "settingsdialog.h"
+#include "textcomparedialog.h"
+#include "foldercomparedialog.h"
+#include "workflowux.h"
+
+#include <QAbstractButton>
+#include <QAction>
+#include <QApplication>
+#include <QClipboard>
+#include <QCheckBox>
+#include <QCloseEvent>
+#include <QDragEnterEvent>
+#include <QDragLeaveEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QComboBox>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QFrame>
+#include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QLayout>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QMimeData>
+#include <QProgressBar>
+#include <QPointer>
+#include <QScrollBar>
+#include <QSignalSpy>
+#include <QStatusBar>
+#include <QSpinBox>
+#include <QSplitter>
+#include <QStackedWidget>
+#include <QTabBar>
+#include <QTest>
+#include <QTemporaryDir>
+#include <QTabWidget>
+#include <QTableView>
+#include <QTableWidget>
+#include <QTimer>
+#include <QToolBar>
+#include <QToolButton>
+#include <QTextBrowser>
+#include <QTextBlock>
+#include <QPushButton>
+#include <QPlainTextEdit>
+#include <QQuickItem>
+#include <QQuickWidget>
+#include <QRegularExpression>
+#include <QSettings>
+#include <QTextCursor>
+
+namespace {
+
+QQuickItem* findQuickItem(QQuickItem* root, const QString& objectName)
+{
+    if (!root) {
+        return 0;
+    }
+    if (root->objectName() == objectName) {
+        return root;
+    }
+    for (QQuickItem* child : root->childItems()) {
+        if (QQuickItem* match = findQuickItem(child, objectName)) {
+            return match;
+        }
+    }
+    return 0;
+}
+
+void respondToNextMessageBox(QMessageBox::StandardButton button,
+                             QString* title = 0,
+                             QString* message = 0)
+{
+    QTimer::singleShot(0, [button, title, message]() {
+        for (QWidget* widget : QApplication::topLevelWidgets()) {
+            QMessageBox* messageBox = qobject_cast<QMessageBox*>(widget);
+            if (!messageBox) {
+                continue;
+            }
+            if (title) {
+                *title = messageBox->windowTitle();
+            }
+            if (message) {
+                *message = messageBox->text();
+            }
+            if (QAbstractButton* target = messageBox->button(button)) {
+                target->click();
+                return;
+            }
+        }
+    });
+}
+
+bool writeTestFile(const QString& path, const QByteArray& data)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+}
+
+} // namespace
+
+class CompareWindowUiTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase();
+    void exposesComparisonWorkspace();
+    void startupArgumentsRestoreRealSessionsAndPaths();
+    void emptyStartupOpensRecentOrNewComparePage();
+    void completeWorkspaceRoundTripsAndRejectsPartialRestore();
+    void allWorkflowSessionsSearchRenameDeleteAndLock();
+    void multiTabSessionsSwitchCloseReorderAndRestore();
+    void textInlineEditsMarkSessionDirtyAndSave();
+    void binaryTabsIsolateSharedViewState();
+    void binarySessionTransitionsAndWindowCloseAreGuarded();
+    void sessionCountLimitUsesChineseWarning();
+    void dirtyWorkspaceReplacementRequiresConfirmation();
+    void modernNavigationLoadsLightTheme();
+    void workflowPagesStayInsideMainWorkspace();
+    void viewRecompareActionFollowsActiveWorkflow();
+    void workspaceMessageBarDoesNotReserveEmptyRow();
+    void coreTaskActionsBelongToSessionShell();
+    void queuedRecompareStaysWithOriginalSession();
+    void closingSessionDiscardsQueuedRecompare();
+    void binaryShellCommandsMatchBeyondCompareHabits();
+    void binarySelectingFilesLoadsAndAutoCompares();
+    void filesDroppedIntoMainWindowLoadAndAutoCompare();
+    void filesDroppedOnBinaryPathFieldUseRealEvents();
+    void filesDroppedOnHexContentUseRealEvents();
+    void dragDropRejectsMixedAndExcessiveInputs();
+    void filesDroppedOnTextContentUseRealEvents();
+    void filesDroppedOnFolderContentUseRealEvents();
+    void filesDroppedOnStructuredWorkflowUseRealEvents();
+    void dragDropFeedbackUsesChineseStatus();
+    void dragDropReplacementRequiresChineseConfirmation();
+    void binaryProgressFeedbackUpdatesVisibleStatus();
+    void binaryLongShortComparisonUsesOverlapProgressAndKeepsTailDifference();
+    void helpExplainsEveryFeatureAndShowsProductInformation();
+    void settingsExposeOnlyRealPersistedCapabilities();
+    void binaryReportIsReadableFilterableAndNavigable();
+    void hexViewUsesCompactOffsetsAndVirtualScrolling();
+    void differenceOnlyViewCollapsesEqualRegions();
+    void binaryEditsDynamicallyRecompareWithoutSaving();
+    void binaryDynamicRecompareLimitUsesChineseBoundary();
+    void hexEditingIsSparseUndoableAndAtomic();
+    void hexStructuralEditingIsUndoableAndAtomic();
+    void hexCanInsertIntoEmptyFile();
+    void hexMultiByteReplacementIsOneUndoStep();
+    void overviewViewportCanBeDragged();
+
+private:
+    QTemporaryDir settingsDirectory_;
+};
+
+void CompareWindowUiTests::multiTabSessionsSwitchCloseReorderAndRestore()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    window.launchWorkflow(QStringLiteral("text"));
+
+    QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QStackedWidget* stack = window.findChild<QStackedWidget*>(
+        QStringLiteral("workflowStack"));
+    QVERIFY(tabs != 0);
+    QVERIFY(stack != 0);
+    QCOMPARE(tabs->count(), 1);
+    QVERIFY(tabs->tabsClosable());
+    QVERIFY(tabs->isMovable());
+
+    QWidget* firstPage = stack->currentWidget();
+    QVERIFY(firstPage != 0);
+    QComboBox* firstLeft = firstPage->findChild<QComboBox*>(
+        QStringLiteral("textLeftPath"));
+    QVERIFY(firstLeft != 0);
+    firstLeft->setCurrentText(QStringLiteral("C:/sessions/first-left.txt"));
+    firstLeft->setFocus();
+    const QString firstSessionId = tabs->tabData(0).toString();
+    QVERIFY(!firstSessionId.isEmpty());
+
+    window.launchWorkflow(QStringLiteral("text"));
+    QCOMPARE(tabs->count(), 2);
+    QWidget* secondPage = stack->currentWidget();
+    QVERIFY(secondPage != 0);
+    QVERIFY(secondPage != firstPage);
+    QComboBox* secondLeft = secondPage->findChild<QComboBox*>(
+        QStringLiteral("textLeftPath"));
+    QVERIFY(secondLeft != 0);
+    secondLeft->setCurrentText(QStringLiteral("C:/sessions/second-left.txt"));
+    const QString secondSessionId = tabs->tabData(1).toString();
+    QVERIFY(!secondSessionId.isEmpty());
+    QVERIFY(secondSessionId != firstSessionId);
+
+    tabs->setCurrentIndex(0);
+    QCoreApplication::processEvents();
+    QCOMPARE(stack->currentWidget(), firstPage);
+    QCOMPARE(firstLeft->currentText(), QStringLiteral("C:/sessions/first-left.txt"));
+    QCOMPARE(QApplication::focusWidget(), firstLeft);
+
+    tabs->moveTab(0, 1);
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->tabData(0).toString(), secondSessionId);
+    QCOMPARE(tabs->tabData(1).toString(), firstSessionId);
+
+    const QString workspacePath = directory.filePath(
+        QStringLiteral("multi-tab.bfcworkspace"));
+    QString error;
+    QVERIFY2(window.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
+    QVERIFY(!tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(1).endsWith(QLatin1Char('*')));
+
+    firstLeft->setCurrentText(QStringLiteral("C:/sessions/dirty-left.txt"));
+    QCoreApplication::processEvents();
+    QVERIFY(tabs->tabText(1).endsWith(QLatin1Char('*')));
+    respondToNextMessageBox(QMessageBox::No);
+    tabs->tabCloseRequested(1);
+    QCOMPARE(tabs->count(), 2);
+    QCOMPARE(stack->currentWidget(), firstPage);
+
+    respondToNextMessageBox(QMessageBox::Yes);
+    tabs->tabCloseRequested(1);
+    QCOMPARE(tabs->count(), 1);
+    QCOMPARE(tabs->tabData(0).toString(), secondSessionId);
+    QCOMPARE(stack->currentWidget(), secondPage);
+    window.launchWorkflow(QStringLiteral("text"));
+    QCOMPARE(tabs->count(), 2);
+    QVERIFY(tabs->tabText(0) != tabs->tabText(1));
+    secondLeft->setCurrentText(QStringLiteral("C:/sessions/non-active-dirty.txt"));
+    QCoreApplication::processEvents();
+    QVERIFY(tabs->tabText(0).endsWith(QLatin1Char('*')));
+    respondToNextMessageBox(QMessageBox::No);
+    tabs->tabCloseRequested(0);
+    QCOMPARE(tabs->count(), 2);
+    respondToNextMessageBox(QMessageBox::Yes);
+    tabs->tabCloseRequested(0);
+    QCOMPARE(tabs->count(), 1);
+
+    CompareWindow restored;
+    restored.resize(1200, 760);
+    restored.show();
+    QVERIFY2(restored.loadWorkspaceFile(workspacePath, &error), qPrintable(error));
+    QTabBar* restoredTabs = restored.findChild<QTabBar*>(
+        QStringLiteral("sessionTabs"));
+    QStackedWidget* restoredStack = restored.findChild<QStackedWidget*>(
+        QStringLiteral("workflowStack"));
+    QVERIFY(restoredTabs != 0);
+    QVERIFY(restoredStack != 0);
+    QCOMPARE(restoredTabs->count(), 2);
+    QCOMPARE(restoredTabs->tabData(0).toString(), secondSessionId);
+    QCOMPARE(restoredTabs->tabData(1).toString(), firstSessionId);
+    QCOMPARE(restoredTabs->currentIndex(), 1);
+    QCOMPARE(restoredStack->currentWidget()->findChild<QComboBox*>(
+                 QStringLiteral("textLeftPath"))->currentText(),
+             QStringLiteral("C:/sessions/first-left.txt"));
+}
+
+void CompareWindowUiTests::textInlineEditsMarkSessionDirtyAndSave()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString leftPath = directory.filePath(QStringLiteral("left.txt"));
+    const QString rightPath = directory.filePath(QStringLiteral("right.txt"));
+    {
+        QFile left(leftPath);
+        QFile right(rightPath);
+        QVERIFY(left.open(QIODevice::WriteOnly));
+        QVERIFY(right.open(QIODevice::WriteOnly));
+        QCOMPARE(left.write("alpha\nbeta\n"), qint64(11));
+        QCOMPARE(right.write("alpha\ngamma\n"), qint64(12));
+    }
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    window.launchWorkflow(QStringLiteral("text"));
+    QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QStackedWidget* stack = window.findChild<QStackedWidget*>(
+        QStringLiteral("workflowStack"));
+    QVERIFY(tabs != 0);
+    QVERIFY(stack != 0);
+    TextCompareDialog* page = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(page != 0);
+    QComboBox* leftPathEdit = page->findChild<QComboBox*>(
+        QStringLiteral("textLeftPath"));
+    QComboBox* rightPathEdit = page->findChild<QComboBox*>(
+        QStringLiteral("textRightPath"));
+    QPushButton* editButton = page->findChild<QPushButton*>(
+        QStringLiteral("textEditButton"));
+    QPlainTextEdit* leftEditor = page->findChild<QPlainTextEdit*>(
+        QStringLiteral("textLeftPreview"));
+    QToolButton* saveLeft = page->findChild<QToolButton*>(
+        QStringLiteral("textLeftPathSavePlaceholder"));
+    QAction* toggleBookmark2 = page->findChild<QAction*>(
+        QStringLiteral("textToggleBookmark2Action"));
+    QVERIFY(leftPathEdit != 0);
+    QVERIFY(rightPathEdit != 0);
+    QVERIFY(editButton != 0);
+    QVERIFY(leftEditor != 0);
+    QVERIFY(saveLeft != 0);
+    QVERIFY(toggleBookmark2 != 0);
+    leftPathEdit->setCurrentText(leftPath);
+    rightPathEdit->setCurrentText(rightPath);
+
+    QString error;
+    const QString workspacePath = directory.filePath(QStringLiteral("baseline.bfcworkspace"));
+    QVERIFY2(window.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
+    QVERIFY(!tabs->tabText(0).endsWith(QLatin1Char('*')));
+
+    editButton->click();
+    QVERIFY(!leftEditor->isReadOnly());
+    leftEditor->setFocus();
+    leftEditor->setTextCursor(QTextCursor(leftEditor->document()->firstBlock()));
+    toggleBookmark2->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(page->textBookmarks().size(), 1);
+    QCOMPARE(page->textBookmarks().constFirst().first, 2);
+    QCOMPARE(page->textBookmarks().constFirst().second, quint64(1));
+    QVERIFY(tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY2(window.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
+    QVERIFY(!tabs->tabText(0).endsWith(QLatin1Char('*')));
+
+    QFile workspaceFile(workspacePath);
+    QVERIFY(workspaceFile.open(QIODevice::ReadOnly));
+    QJsonObject workspaceRoot = QJsonDocument::fromJson(
+        workspaceFile.readAll()).object();
+    QJsonArray workflows = workspaceRoot.value(QStringLiteral("workflows")).toArray();
+    QCOMPARE(workflows.size(), 1);
+    QJsonObject textEntry = workflows.at(0).toObject();
+    QJsonObject textState = textEntry.value(QStringLiteral("state")).toObject();
+    QJsonArray savedBookmarks = textState.value(
+        QStringLiteral("textBookmarks")).toArray();
+    QCOMPARE(savedBookmarks.size(), 1);
+    QCOMPARE(savedBookmarks.at(0).toObject().value(
+                 QStringLiteral("number")).toInt(), 2);
+    QCOMPARE(savedBookmarks.at(0).toObject().value(
+                 QStringLiteral("line")).toString(), QStringLiteral("1"));
+
+    QJsonObject invalidBookmark = savedBookmarks.at(0).toObject();
+    invalidBookmark.insert(QStringLiteral("number"), 10);
+    savedBookmarks[0] = invalidBookmark;
+    textState.insert(QStringLiteral("textBookmarks"), savedBookmarks);
+    textEntry.insert(QStringLiteral("state"), textState);
+    workflows[0] = textEntry;
+    workspaceRoot.insert(QStringLiteral("workflows"), workflows);
+    const QString invalidWorkspacePath = directory.filePath(
+        QStringLiteral("invalid-bookmark.bfcworkspace"));
+    QFile invalidWorkspace(invalidWorkspacePath);
+    QVERIFY(invalidWorkspace.open(QIODevice::WriteOnly));
+    QVERIFY(invalidWorkspace.write(QJsonDocument(workspaceRoot).toJson()) > 0);
+    invalidWorkspace.close();
+    CompareWindow invalidWindow;
+    QString invalidError;
+    QVERIFY(!invalidWindow.loadWorkspaceFile(invalidWorkspacePath, &invalidError));
+    QVERIFY(invalidError.contains(QString::fromUtf8("文本书签")));
+
+    textState.remove(QStringLiteral("textBookmarks"));
+    textEntry.insert(QStringLiteral("state"), textState);
+    workflows[0] = textEntry;
+    workspaceRoot.insert(QStringLiteral("workflows"), workflows);
+    const QString legacyWorkspacePath = directory.filePath(
+        QStringLiteral("legacy-text-workspace.bfcworkspace"));
+    QFile legacyWorkspace(legacyWorkspacePath);
+    QVERIFY(legacyWorkspace.open(QIODevice::WriteOnly));
+    QVERIFY(legacyWorkspace.write(QJsonDocument(workspaceRoot).toJson()) > 0);
+    legacyWorkspace.close();
+    CompareWindow legacyWindow;
+    QString legacyError;
+    QVERIFY2(legacyWindow.loadWorkspaceFile(legacyWorkspacePath, &legacyError),
+             qPrintable(legacyError));
+    QStackedWidget* legacyStack = legacyWindow.findChild<QStackedWidget*>(
+        QStringLiteral("workflowStack"));
+    QTabBar* legacyTabs = legacyWindow.findChild<QTabBar*>(
+        QStringLiteral("sessionTabs"));
+    QVERIFY(legacyStack != 0);
+    QVERIFY(legacyTabs != 0);
+    TextCompareDialog* legacyPage = qobject_cast<TextCompareDialog*>(
+        legacyStack->currentWidget());
+    QVERIFY(legacyPage != 0);
+    QVERIFY(legacyPage->textBookmarks().isEmpty());
+    QVERIFY(!legacyTabs->tabText(0).endsWith(QLatin1Char('*')));
+
+    window.launchWorkflow(QStringLiteral("text"));
+    QCOMPARE(tabs->count(), 2);
+    TextCompareDialog* secondPage = qobject_cast<TextCompareDialog*>(
+        stack->currentWidget());
+    QVERIFY(secondPage != 0);
+    QVERIFY(secondPage->textBookmarks().isEmpty());
+    tabs->setCurrentIndex(0);
+    QCoreApplication::processEvents();
+    QCOMPARE(qobject_cast<TextCompareDialog*>(stack->currentWidget()), page);
+    QCOMPARE(page->textBookmarks().size(), 1);
+    tabs->tabCloseRequested(1);
+    QCOMPARE(tabs->count(), 1);
+
+    leftEditor->moveCursor(QTextCursor::End);
+    leftEditor->insertPlainText(QString::fromUtf8("主窗格修改"));
+    QCoreApplication::processEvents();
+    QVERIFY(page->hasUnsavedChanges());
+    QVERIFY(tabs->tabText(0).endsWith(QLatin1Char('*')));
+
+    QString promptTitle;
+    QString promptMessage;
+    respondToNextMessageBox(QMessageBox::No, &promptTitle, &promptMessage);
+    tabs->tabCloseRequested(0);
+    QCOMPARE(tabs->count(), 1);
+    QCOMPARE(promptTitle, QString::fromUtf8("关闭未保存会话"));
+    QVERIFY(promptMessage.contains(QString::fromUtf8("未保存")));
+    QVERIFY(promptMessage.contains(QString::fromUtf8("文本")));
+
+    saveLeft->click();
+    QCoreApplication::processEvents();
+    QVERIFY(!page->hasUnsavedChanges());
+    QVERIFY(!tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QFile saved(leftPath);
+    QVERIFY(saved.open(QIODevice::ReadOnly));
+    QVERIFY(QString::fromUtf8(saved.readAll()).endsWith(QString::fromUtf8("主窗格修改")));
+
+    CompareWindow restored;
+    restored.resize(1200, 760);
+    restored.show();
+    QVERIFY2(restored.loadWorkspaceFile(workspacePath, &error), qPrintable(error));
+    QStackedWidget* restoredStack = restored.findChild<QStackedWidget*>(
+        QStringLiteral("workflowStack"));
+    QVERIFY(restoredStack != 0);
+    TextCompareDialog* restoredPage = qobject_cast<TextCompareDialog*>(
+        restoredStack->currentWidget());
+    QVERIFY(restoredPage != 0);
+    QCOMPARE(restoredPage->textBookmarks().size(), 1);
+    QCOMPARE(restoredPage->textBookmarks().constFirst().first, 2);
+    QCOMPARE(restoredPage->textBookmarks().constFirst().second, quint64(1));
+}
+
+void CompareWindowUiTests::binaryTabsIsolateSharedViewState()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+
+    CompareWindow window;
+    window.resize(1100, 720);
+    window.show();
+    window.launchWorkflow(QStringLiteral("binary"));
+    QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QLineEdit* leftPath = window.findChild<QLineEdit*>(
+        QStringLiteral("binaryLeftPath"));
+    QVERIFY(tabs != 0);
+    QVERIFY(leftPath != 0);
+    leftPath->setText(QStringLiteral("C:/sessions/binary-first.bin"));
+
+    window.launchWorkflow(QStringLiteral("binary"));
+    QCOMPARE(tabs->count(), 2);
+    leftPath->setText(QStringLiteral("C:/sessions/binary-second.bin"));
+    tabs->setCurrentIndex(0);
+    QCoreApplication::processEvents();
+    QCOMPARE(leftPath->text(), QStringLiteral("C:/sessions/binary-first.bin"));
+    tabs->setCurrentIndex(1);
+    QCoreApplication::processEvents();
+    QCOMPARE(leftPath->text(), QStringLiteral("C:/sessions/binary-second.bin"));
+
+    const QString path = directory.filePath(QStringLiteral("binary-tabs.bfcworkspace"));
+    QString error;
+    QVERIFY2(window.saveWorkspaceFile(path, &error), qPrintable(error));
+    QVERIFY(!tabs->tabText(1).endsWith(QLatin1Char('*')));
+    HexViewWidget* leftHex = window.findChild<HexViewWidget*>(
+        QStringLiteral("leftHexView"));
+    QVERIFY(leftHex != 0);
+    QVERIFY(QMetaObject::invokeMethod(leftHex,
+                                      "firstVisibleLogicalOffsetChanged",
+                                      Qt::DirectConnection,
+                                      Q_ARG(quint64, 16)));
+    QVERIFY(QMetaObject::invokeMethod(&window, "toggleBookmark",
+                                      Qt::DirectConnection));
+    QVERIFY(tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY2(window.saveWorkspaceFile(path, &error), qPrintable(error));
+    QVERIFY(!tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY(QMetaObject::invokeMethod(&window, "clearBookmarks",
+                                      Qt::DirectConnection));
+    QVERIFY(tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY2(window.saveWorkspaceFile(path, &error), qPrintable(error));
+    QVERIFY(!tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QJsonArray entries = QJsonDocument::fromJson(file.readAll())
+        .object().value(QStringLiteral("workflows")).toArray();
+    QCOMPARE(entries.size(), 2);
+    QCOMPARE(entries.at(0).toObject().value(QStringLiteral("workflowId")).toString(),
+             QStringLiteral("binary"));
+    QCOMPARE(entries.at(1).toObject().value(QStringLiteral("workflowId")).toString(),
+             QStringLiteral("binary"));
+    QCOMPARE(entries.at(0).toObject().value(QStringLiteral("state")).toObject()
+                 .value(QStringLiteral("binaryLeftPath")).toString(),
+             QStringLiteral("C:/sessions/binary-first.bin"));
+    QCOMPARE(entries.at(1).toObject().value(QStringLiteral("state")).toObject()
+                 .value(QStringLiteral("binaryLeftPath")).toString(),
+             QStringLiteral("C:/sessions/binary-second.bin"));
+
+    CompareWindow restored;
+    restored.show();
+    QVERIFY2(restored.loadWorkspaceFile(path, &error), qPrintable(error));
+    QTabBar* restoredTabs = restored.findChild<QTabBar*>(
+        QStringLiteral("sessionTabs"));
+    QLineEdit* restoredLeftPath = restored.findChild<QLineEdit*>(
+        QStringLiteral("binaryLeftPath"));
+    QVERIFY(restoredTabs != 0);
+    QVERIFY(restoredLeftPath != 0);
+    QCOMPARE(restoredTabs->currentIndex(), 1);
+    QCOMPARE(restoredLeftPath->text(),
+             QStringLiteral("C:/sessions/binary-second.bin"));
+    restoredTabs->setCurrentIndex(0);
+    QCoreApplication::processEvents();
+    QCOMPARE(restoredLeftPath->text(),
+             QStringLiteral("C:/sessions/binary-first.bin"));
+}
+
+void CompareWindowUiTests::binarySessionTransitionsAndWindowCloseAreGuarded()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString leftPath = directory.filePath(QStringLiteral("left.bin"));
+    const QString rightPath = directory.filePath(QStringLiteral("right.bin"));
+    for (const QString& path : {leftPath, rightPath}) {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(QByteArray::fromHex("00112233")),
+                 static_cast<qint64>(4));
+    }
+
+    CompareWindow window;
+    window.show();
+    window.launchWorkflow(QStringLiteral("binary"));
+    QStackedWidget* stack = window.findChild<QStackedWidget*>(
+        QStringLiteral("workflowStack"));
+    QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QLineEdit* binaryLeftPath = window.findChild<QLineEdit*>(
+        QStringLiteral("binaryLeftPath"));
+    HexViewWidget* leftHex = window.findChild<HexViewWidget*>(
+        QStringLiteral("leftHexView"));
+    QVERIFY(stack != 0);
+    QVERIFY(tabs != 0);
+    QVERIFY(binaryLeftPath != 0);
+    QVERIFY(leftHex != 0);
+    QWidget* binaryPage = stack->currentWidget();
+    binaryLeftPath->setText(QStringLiteral("C:/sessions/original.bin"));
+    leftHex->setFiles(leftPath, rightPath, 0, 0, 0);
+    QVERIFY(leftHex->replaceByte(0, 0xAA));
+    QVERIFY(leftHex->hasEdits());
+
+    respondToNextMessageBox(QMessageBox::Ok);
+    window.showWorkbench();
+    QCOMPARE(stack->currentWidget(), binaryPage);
+    QCOMPARE(tabs->currentIndex(), 0);
+    QVERIFY(leftHex->hasEdits());
+
+    bincompare::CompareSession savedSession;
+    savedSession.leftPath = QStringLiteral("C:/sessions/replacement.bin");
+    const QString sessionPath = directory.filePath(QStringLiteral("replacement.bfcsession"));
+    QString error;
+    QVERIFY2(bincompare::saveCompareSession(sessionPath, savedSession, &error),
+             qPrintable(error));
+    respondToNextMessageBox(QMessageBox::Ok);
+    QVERIFY(!window.openStartupArguments(QStringList() << sessionPath));
+    QCOMPARE(binaryLeftPath->text(), QStringLiteral("C:/sessions/original.bin"));
+    QVERIFY(leftHex->hasEdits());
+
+    leftHex->clearView();
+    window.launchWorkflow(QStringLiteral("text"));
+    QWidget* firstTextPage = stack->currentWidget();
+    QPushButton* firstCancelButton = firstTextPage->findChild<QPushButton*>(
+        QStringLiteral("textCancelButton"));
+    QVERIFY(firstCancelButton != 0);
+    firstCancelButton->setEnabled(false);
+    window.launchWorkflow(QStringLiteral("text"));
+    QWidget* secondTextPage = stack->currentWidget();
+    QVERIFY(secondTextPage != firstTextPage);
+    QPushButton* secondCancelButton = secondTextPage->findChild<QPushButton*>(
+        QStringLiteral("textCancelButton"));
+    QVERIFY(secondCancelButton != 0);
+    secondCancelButton->setEnabled(true);
+
+    const QString workspacePath = directory.filePath(QStringLiteral("running.bfcworkspace"));
+    error.clear();
+    QVERIFY(!window.saveWorkspaceFile(workspacePath, &error));
+    QVERIFY(error.contains(QString::fromUtf8("运行")));
+    QVERIFY(!QFileInfo::exists(workspacePath));
+
+    QCloseEvent closeEvent;
+    respondToNextMessageBox(QMessageBox::Ok);
+    QCoreApplication::sendEvent(&window, &closeEvent);
+    QVERIFY(!closeEvent.isAccepted());
+    QVERIFY(window.isVisible());
+    secondCancelButton->setEnabled(false);
+}
+
+void CompareWindowUiTests::sessionCountLimitUsesChineseWarning()
+{
+    CompareWindow window;
+    window.show();
+    for (int index = 0; index < 64; ++index) {
+        window.launchWorkflow(QStringLiteral("binary"));
+    }
+    QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(tabs != 0);
+    QCOMPARE(tabs->count(), 64);
+
+    QString warningTitle;
+    QString warningMessage;
+    respondToNextMessageBox(QMessageBox::Ok, &warningTitle, &warningMessage);
+    window.launchWorkflow(QStringLiteral("binary"));
+    QCOMPARE(tabs->count(), 64);
+    QCOMPARE(warningTitle, QString::fromUtf8("无法新建会话"));
+    QVERIFY(warningMessage.contains(QString::fromUtf8("最多只能打开 64 个会话")));
+}
+
+void CompareWindowUiTests::dirtyWorkspaceReplacementRequiresConfirmation()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("replacement.bfcworkspace"));
+
+    CompareWindow source;
+    source.launchWorkflow(QStringLiteral("text"));
+    QString error;
+    QVERIFY2(source.saveWorkspaceFile(path, &error), qPrintable(error));
+
+    CompareWindow target;
+    target.show();
+    target.launchWorkflow(QStringLiteral("text"));
+    QTabBar* tabs = target.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QComboBox* leftPath = target.findChild<QComboBox*>(QStringLiteral("textLeftPath"));
+    QVERIFY(tabs != 0);
+    QVERIFY(leftPath != 0);
+    leftPath->setCurrentText(QStringLiteral("C:/sessions/keep-dirty.txt"));
+    QVERIFY(tabs->tabText(0).endsWith(QLatin1Char('*')));
+
+    respondToNextMessageBox(QMessageBox::No);
+    error = QStringLiteral("not-cleared");
+    QVERIFY(!target.loadWorkspaceFile(path, &error));
+    QVERIFY(error.isEmpty());
+    QCOMPARE(tabs->count(), 1);
+    QCOMPARE(leftPath->currentText(), QStringLiteral("C:/sessions/keep-dirty.txt"));
+
+    respondToNextMessageBox(QMessageBox::Yes);
+    QVERIFY2(target.loadWorkspaceFile(path, &error), qPrintable(error));
+    QCOMPARE(tabs->count(), 1);
+    QVERIFY(!tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QCOMPARE(target.findChild<QComboBox*>(QStringLiteral("textLeftPath"))
+                 ->currentText(),
+             QString());
+}
+
+void CompareWindowUiTests::startupArgumentsRestoreRealSessionsAndPaths()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+
+    const QString leftFile = directory.filePath(QStringLiteral("left.bin"));
+    const QString rightFile = directory.filePath(QStringLiteral("right.bin"));
+    for (const QString& path : {leftFile, rightFile}) {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(QByteArray("startup")), static_cast<qint64>(7));
+    }
+
+    CompareWindow window;
+    window.resize(1200, 720);
+    window.show();
+    QVERIFY(window.openStartupArguments(QStringList() << leftFile << rightFile));
+    QCoreApplication::processEvents();
+    QProgressBar* startupProgress = window.findChild<QProgressBar*>(
+        QStringLiteral("binaryProgressBar"));
+    QVERIFY(startupProgress != 0);
+    QTRY_COMPARE(startupProgress->value(), startupProgress->maximum());
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->text(),
+             QDir::toNativeSeparators(leftFile));
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))->text(),
+             QDir::toNativeSeparators(rightFile));
+    QCOMPARE(window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"))
+                 ->currentWidget()->objectName(),
+             QStringLiteral("binaryWorkflowPage"));
+
+    const QString captureDirectory = qEnvironmentVariable("BFC_V359_CAPTURE_DIR");
+    if (!captureDirectory.isEmpty()) {
+        QVERIFY(QDir().mkpath(captureDirectory));
+        QVERIFY(window.grab().save(QDir(captureDirectory).filePath(
+            QStringLiteral("startup_files.png"))));
+    }
+
+    const QString leftFolder = directory.filePath(QStringLiteral("left-folder"));
+    const QString rightFolder = directory.filePath(QStringLiteral("right-folder"));
+    QVERIFY(QDir().mkpath(leftFolder));
+    QVERIFY(QDir().mkpath(rightFolder));
+    QVERIFY(window.openStartupArguments(QStringList() << leftFolder << rightFolder));
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("folderLeftPath"))->text(),
+             QDir::toNativeSeparators(leftFolder));
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("folderRightPath"))->text(),
+             QDir::toNativeSeparators(rightFolder));
+    QCoreApplication::processEvents();
+    if (!captureDirectory.isEmpty()) {
+        QVERIFY(window.grab().save(QDir(captureDirectory).filePath(
+            QStringLiteral("startup_folders.png"))));
+    }
+
+    bincompare::CompareSession session;
+    session.leftPath = leftFile;
+    session.rightPath = rightFile;
+    session.startOffsetA = 3;
+    session.startOffsetB = 5;
+    const QString sessionPath = directory.filePath(QStringLiteral("startup.bfcsession"));
+    QString error;
+    QVERIFY2(bincompare::saveCompareSession(sessionPath, session, &error), qPrintable(error));
+    QVERIFY(window.openStartupArguments(QStringList() << sessionPath));
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->text(), leftFile);
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))->text(), rightFile);
+    QCoreApplication::processEvents();
+    if (!captureDirectory.isEmpty()) {
+        QVERIFY(window.grab().save(QDir(captureDirectory).filePath(
+            QStringLiteral("startup_session.png"))));
+    }
+
+    QVERIFY(!window.openStartupArguments(QStringList() << leftFile));
+    QVERIFY(!window.openStartupArguments(QStringList() << leftFile << leftFolder));
+    QVERIFY(!window.openStartupArguments(QStringList()
+                                         << leftFile << rightFile << sessionPath));
+}
+
+void CompareWindowUiTests::emptyStartupOpensRecentOrNewComparePage()
+{
+    QSettings settings(QSettings::defaultFormat(),
+                       QSettings::UserScope,
+                       QStringLiteral("LiHao"),
+                       QStringLiteral("Compare"));
+    settings.remove(QStringLiteral("home/autoSession"));
+    settings.sync();
+
+    CompareWindow freshWindow;
+    freshWindow.show();
+    QVERIFY(freshWindow.openStartupArguments(QStringList()));
+    QStackedWidget* freshStack = freshWindow.findChild<QStackedWidget*>(
+        QStringLiteral("workflowStack"));
+    QTabBar* freshTabs = freshWindow.findChild<QTabBar*>(
+        QStringLiteral("sessionTabs"));
+    QVERIFY(freshStack != 0);
+    QVERIFY(freshTabs != 0);
+    QCOMPARE(freshStack->currentWidget()->objectName(),
+             QStringLiteral("binaryWorkflowPage"));
+    QCOMPARE(freshTabs->count(), 1);
+    QCOMPARE(freshWindow.findChild<QLineEdit*>(
+                 QStringLiteral("binaryLeftPath"))->text(),
+             QString());
+    QCOMPARE(freshWindow.findChild<QLineEdit*>(
+                 QStringLiteral("binaryRightPath"))->text(),
+             QString());
+    freshWindow.showWorkbench();
+    QCOMPARE(freshStack->currentWidget()->objectName(),
+             QStringLiteral("workbenchPage"));
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString leftFile = directory.filePath(QStringLiteral("recent-left.bin"));
+    const QString rightFile = directory.filePath(QStringLiteral("recent-right.bin"));
+    for (const QString& path : {leftFile, rightFile}) {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(QByteArray("recent")), static_cast<qint64>(6));
+    }
+
+    settings.setValue(QStringLiteral("home/autoSession/enabled"), true);
+    settings.setValue(QStringLiteral("home/autoSession/leftPath"), leftFile);
+    settings.setValue(QStringLiteral("home/autoSession/rightPath"), rightFile);
+    settings.setValue(QStringLiteral("home/autoSession/startOffsetA"),
+                      QStringLiteral("7"));
+    settings.setValue(QStringLiteral("home/autoSession/startOffsetB"),
+                      QStringLiteral("9"));
+    settings.setValue(QStringLiteral("home/autoSession/compareLength"),
+                      QStringLiteral("11"));
+    settings.setValue(QStringLiteral("home/autoSession/lineBytes"), 32);
+    settings.setValue(QStringLiteral("home/autoSession/blockSizeMb"), 16);
+    settings.setValue(QStringLiteral("home/autoSession/maxDifferences"),
+                      QStringLiteral("123"));
+    settings.setValue(QStringLiteral("home/autoSession/showAllDifferences"), false);
+    settings.setValue(QStringLiteral("home/autoSession/stopAtMaxDifferences"), true);
+    settings.sync();
+
+    CompareWindow recentWindow;
+    recentWindow.show();
+    QVERIFY(recentWindow.openStartupArguments(QStringList()));
+    QStackedWidget* recentStack = recentWindow.findChild<QStackedWidget*>(
+        QStringLiteral("workflowStack"));
+    QVERIFY(recentStack != 0);
+    QCOMPARE(recentStack->currentWidget()->objectName(),
+             QStringLiteral("binaryWorkflowPage"));
+    QCOMPARE(recentWindow.findChild<QLineEdit*>(
+                 QStringLiteral("binaryLeftPath"))->text(),
+             leftFile);
+    QCOMPARE(recentWindow.findChild<QLineEdit*>(
+                 QStringLiteral("binaryRightPath"))->text(),
+             rightFile);
+    QCOMPARE(recentWindow.findChild<QLineEdit*>(
+                 QStringLiteral("binaryStartOffsetA"))->text(),
+             QStringLiteral("7"));
+    QCOMPARE(recentWindow.findChild<QLineEdit*>(
+                 QStringLiteral("binaryStartOffsetB"))->text(),
+             QStringLiteral("9"));
+    QCOMPARE(recentWindow.findChild<QLineEdit*>(
+                 QStringLiteral("binaryCompareLength"))->text(),
+             QStringLiteral("11"));
+    QCOMPARE(recentWindow.findChild<QLineEdit*>(
+                 QStringLiteral("binaryLineBytes"))->text(),
+             QStringLiteral("32"));
+    const QString recentStatus = recentWindow.findChild<QLabel*>(
+        QStringLiteral("binaryStatusLabel"))->text();
+    QVERIFY(recentStatus.contains(QString::fromUtf8("当前差异"))
+            || recentStatus.contains(QString::fromUtf8("正在比对"))
+            || recentStatus.contains(QString::fromUtf8("已恢复上次二进制比较")));
+}
+
+void CompareWindowUiTests::completeWorkspaceRoundTripsAndRejectsPartialRestore()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString workspacePath = directory.filePath(
+        QStringLiteral("complete.bfcworkspace"));
+
+    CompareWindow source;
+    source.resize(1180, 760);
+    source.show();
+    QTabBar* sourceTabs = source.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(sourceTabs != 0);
+    int tableSessionIndex = -1;
+    const QStringList workflows = {
+        QStringLiteral("binary"),
+        QStringLiteral("folder"),
+        QStringLiteral("text"),
+        QStringLiteral("merge"),
+        QStringLiteral("foldermerge"),
+        QStringLiteral("image"),
+        QStringLiteral("archive"),
+        QStringLiteral("table"),
+        QStringLiteral("executable"),
+        QStringLiteral("media"),
+        QStringLiteral("registry")
+    };
+    for (const QString& workflow : workflows) {
+        source.launchWorkflow(workflow);
+        if (workflow == QLatin1String("table")) {
+            tableSessionIndex = sourceTabs->currentIndex();
+        }
+    }
+    QVERIFY(tableSessionIndex >= 0);
+
+    sourceTabs->setCurrentIndex(0);
+    QCoreApplication::processEvents();
+    source.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->setText(
+        QString::fromUtf8("C:/数据/左.bin"));
+    source.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))->setText(
+        QString::fromUtf8("D:/数据/右.bin"));
+    source.findChild<QLineEdit*>(QStringLiteral("binaryStartOffsetA"))->setText(
+        QStringLiteral("123456789012345"));
+    source.findChild<QLineEdit*>(QStringLiteral("folderIncludePatterns"))->setText(
+        QStringLiteral("*.cpp;*.h"));
+    source.findChild<QCheckBox*>(QStringLiteral("folderExactContent"))->setChecked(true);
+    source.findChild<QComboBox*>(QStringLiteral("textLeftPath"))->setCurrentText(
+        QStringLiteral("C:/text/left.txt"));
+    source.findChild<QCheckBox*>(QStringLiteral("textIgnoreCase"))->setChecked(true);
+    source.findChild<QLineEdit*>(QStringLiteral("basePathEdit"))->setText(
+        QStringLiteral("C:/merge/base.txt"));
+    source.findChild<QSpinBox*>(QStringLiteral("mergeLookahead"))->setValue(300);
+    source.findChild<QSpinBox*>(QStringLiteral("imageTolerance"))->setValue(17);
+    source.findChild<QCheckBox*>(QStringLiteral("archiveCompareTimestamps"))
+        ->setChecked(false);
+    source.findChild<QComboBox*>(QStringLiteral("tableDelimiter"))->setCurrentIndex(3);
+    source.findChild<QSpinBox*>(QStringLiteral("tableMaxDifferences"))->setValue(4321);
+    source.findChild<QCheckBox*>(QStringLiteral("executableDifferencesOnly"))
+        ->setChecked(true);
+    source.findChild<QCheckBox*>(QStringLiteral("mediaDifferencesOnly"))
+        ->setChecked(true);
+    source.findChild<QSpinBox*>(QStringLiteral("registrySortMemory"))->setValue(96);
+    sourceTabs->setCurrentIndex(tableSessionIndex);
+    QCoreApplication::processEvents();
+    QVERIFY(source.styleSheet().contains(QStringLiteral("#f0f1f3")));
+    QVERIFY(!source.styleSheet().contains(QStringLiteral("#111827")));
+
+    QString error;
+    QVERIFY2(source.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
+
+    CompareWindow restored;
+    restored.show();
+    QVERIFY2(restored.loadWorkspaceFile(workspacePath, &error), qPrintable(error));
+    QStackedWidget* stack = restored.findChild<QStackedWidget*>(
+        QStringLiteral("workflowStack"));
+    QTabBar* restoredTabs = restored.findChild<QTabBar*>(
+        QStringLiteral("sessionTabs"));
+    QVERIFY(stack != 0);
+    QVERIFY(restoredTabs != 0);
+    QCOMPARE(stack->count(), workflows.size() + 1);
+    QCOMPARE(stack->currentWidget()->objectName(), QStringLiteral("tableWorkflowPage"));
+    QVERIFY(restored.styleSheet().contains(QStringLiteral("#f0f1f3")));
+    QVERIFY(!restored.styleSheet().contains(QStringLiteral("#111827")));
+    restoredTabs->setCurrentIndex(0);
+    QCoreApplication::processEvents();
+    QCOMPARE(restored.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->text(),
+             QString::fromUtf8("C:/数据/左.bin"));
+    QCOMPARE(restored.findChild<QLineEdit*>(QStringLiteral("binaryStartOffsetA"))->text(),
+             QStringLiteral("123456789012345"));
+    restoredTabs->setCurrentIndex(tableSessionIndex);
+    QCoreApplication::processEvents();
+    QCOMPARE(restored.findChild<QLineEdit*>(QStringLiteral("folderIncludePatterns"))->text(),
+             QStringLiteral("*.cpp;*.h"));
+    QVERIFY(restored.findChild<QCheckBox*>(QStringLiteral("folderExactContent"))
+                ->isChecked());
+    QCOMPARE(restored.findChild<QComboBox*>(QStringLiteral("textLeftPath"))->currentText(),
+             QStringLiteral("C:/text/left.txt"));
+    QVERIFY(restored.findChild<QCheckBox*>(QStringLiteral("textIgnoreCase"))->isChecked());
+    QCOMPARE(restored.findChild<QLineEdit*>(QStringLiteral("basePathEdit"))->text(),
+             QStringLiteral("C:/merge/base.txt"));
+    QCOMPARE(restored.findChild<QSpinBox*>(QStringLiteral("mergeLookahead"))->value(), 300);
+    QCOMPARE(restored.findChild<QSpinBox*>(QStringLiteral("imageTolerance"))->value(), 17);
+    QVERIFY(!restored.findChild<QCheckBox*>(
+                QStringLiteral("archiveCompareTimestamps"))->isChecked());
+    QCOMPARE(restored.findChild<QComboBox*>(QStringLiteral("tableDelimiter"))
+                 ->currentIndex(),
+             3);
+    QCOMPARE(restored.findChild<QSpinBox*>(QStringLiteral("tableMaxDifferences"))->value(),
+             4321);
+    QVERIFY(restored.findChild<QCheckBox*>(
+                QStringLiteral("executableDifferencesOnly"))->isChecked());
+    QVERIFY(restored.findChild<QCheckBox*>(
+                QStringLiteral("mediaDifferencesOnly"))->isChecked());
+    QCOMPARE(restored.findChild<QSpinBox*>(QStringLiteral("registrySortMemory"))->value(),
+             96);
+    QVERIFY(restored.findChild<QAction*>(QStringLiteral("saveWorkspaceAction")) != 0);
+    QVERIFY(restored.findChild<QAction*>(QStringLiteral("loadWorkspaceAction")) != 0);
+
+    QFile validFile(workspacePath);
+    QVERIFY(validFile.open(QIODevice::ReadOnly));
+    QJsonDocument document = QJsonDocument::fromJson(validFile.readAll());
+    validFile.close();
+    QJsonObject root = document.object();
+    QVERIFY(!root.contains(QStringLiteral("darkTheme")));
+    QJsonArray entries = root.value(QStringLiteral("workflows")).toArray();
+    QJsonObject binaryEntry = entries.at(0).toObject();
+    QJsonObject binaryState = binaryEntry.value(QStringLiteral("state")).toObject();
+    binaryState.remove(QStringLiteral("binaryLineBytes"));
+    binaryEntry.insert(QStringLiteral("state"), binaryState);
+    entries.replace(0, binaryEntry);
+    root.insert(QStringLiteral("workflows"), entries);
+    const QString corruptPath = directory.filePath(
+        QStringLiteral("missing-state.bfcworkspace"));
+    QFile corruptFile(corruptPath);
+    QVERIFY(corruptFile.open(QIODevice::WriteOnly));
+    QVERIFY(corruptFile.write(QJsonDocument(root).toJson()) > 0);
+    corruptFile.close();
+
+    restored.launchWorkflow(QStringLiteral("folder"));
+    restored.findChild<QLineEdit*>(QStringLiteral("folderLeftPath"))->setText(
+        QStringLiteral("KEEP-CURRENT-WORKSPACE"));
+    const int pageCountBeforeFailure = stack->count();
+    QVERIFY(!restored.loadWorkspaceFile(corruptPath, &error));
+    QVERIFY(!error.isEmpty());
+    QCOMPARE(stack->count(), pageCountBeforeFailure);
+    QCOMPARE(stack->currentWidget()->objectName(), QStringLiteral("folderWorkflowPage"));
+    QCOMPARE(restored.findChild<QLineEdit*>(QStringLiteral("folderLeftPath"))->text(),
+             QStringLiteral("KEEP-CURRENT-WORKSPACE"));
+
+    CompareWindow startupWindow;
+    startupWindow.show();
+    QVERIFY(startupWindow.openStartupArguments(QStringList() << workspacePath));
+    QCOMPARE(startupWindow.findChild<QStackedWidget*>(QStringLiteral("workflowStack"))
+                 ->currentWidget()->objectName(),
+             QStringLiteral("tableWorkflowPage"));
+
+    const QString emptyWorkspacePath = directory.filePath(
+        QStringLiteral("empty.bfcworkspace"));
+    CompareWindow emptySource;
+    QVERIFY2(emptySource.saveWorkspaceFile(emptyWorkspacePath, &error),
+             qPrintable(error));
+    CompareWindow emptyRestored;
+    emptyRestored.launchWorkflow(QStringLiteral("text"));
+    QVERIFY2(emptyRestored.loadWorkspaceFile(emptyWorkspacePath, &error),
+             qPrintable(error));
+    QTabBar* emptyTabs = emptyRestored.findChild<QTabBar*>(
+        QStringLiteral("sessionTabs"));
+    QStackedWidget* emptyStack = emptyRestored.findChild<QStackedWidget*>(
+        QStringLiteral("workflowStack"));
+    QVERIFY(emptyTabs != 0);
+    QVERIFY(emptyStack != 0);
+    QCOMPARE(emptyTabs->count(), 0);
+    QCOMPARE(emptyStack->currentWidget()->objectName(), QStringLiteral("workbenchPage"));
+    emptyRestored.launchWorkflow(QStringLiteral("binary"));
+    QCOMPARE(emptyTabs->count(), 1);
+    QCOMPARE(emptyStack->currentWidget()->objectName(),
+             QStringLiteral("binaryWorkflowPage"));
+}
+
+void CompareWindowUiTests::initTestCase()
+{
+    QVERIFY(settingsDirectory_.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat,
+                       QSettings::UserScope,
+                       settingsDirectory_.path());
+    QSettings settings(QSettings::defaultFormat(),
+                       QSettings::UserScope,
+                       QStringLiteral("LiHao"),
+                       QStringLiteral("Compare"));
+    settings.clear();
+    settings.sync();
+}
+
+void CompareWindowUiTests::allWorkflowSessionsSearchRenameDeleteAndLock()
+{
+    QSettings settings(QSettings::defaultFormat(),
+                       QSettings::UserScope,
+                       QStringLiteral("LiHao"),
+                       QStringLiteral("Compare"));
+    settings.remove(QStringLiteral("home/savedSessionPaths"));
+    settings.sync();
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString sessionPath = directory.filePath(
+        QStringLiteral("text-session.bfcsession"));
+
+    CompareWindow window;
+    window.launchWorkflow(QStringLiteral("text"));
+    QComboBox* leftPath = window.findChild<QComboBox*>(
+        QStringLiteral("textLeftPath"));
+    QComboBox* rightPath = window.findChild<QComboBox*>(
+        QStringLiteral("textRightPath"));
+    QVERIFY(leftPath != 0);
+    QVERIFY(rightPath != 0);
+    leftPath->setCurrentText(QStringLiteral("C:/sessions/left.txt"));
+    rightPath->setCurrentText(QStringLiteral("D:/sessions/right.txt"));
+
+    QString error;
+    QVERIFY2(window.saveCurrentSessionFile(sessionPath, true, &error),
+             qPrintable(error));
+    QVERIFY(QFileInfo::exists(sessionPath));
+    bincompare::WorkflowSession saved;
+    QVERIFY2(bincompare::loadWorkflowSession(sessionPath, &saved, &error),
+             qPrintable(error));
+    QCOMPARE(saved.workflowId, QStringLiteral("text"));
+    QCOMPARE(saved.state.value(QStringLiteral("textLeftPath")).toString(),
+             QStringLiteral("C:/sessions/left.txt"));
+    QVERIFY(!saved.locked);
+
+    QCOMPARE(window.savedSessionEntries().size(), 1);
+    QVERIFY2(window.setSavedSessionLocked(0, true, &error), qPrintable(error));
+    QVERIFY2(bincompare::loadWorkflowSession(sessionPath, &saved, &error),
+             qPrintable(error));
+    QVERIFY(saved.locked);
+
+    leftPath->setCurrentText(QStringLiteral("C:/sessions/changed.txt"));
+    QVERIFY(!window.saveCurrentSessionFile(sessionPath, false, &error));
+    QVERIFY(error.contains(QString::fromUtf8("已锁定")));
+    QVERIFY(!window.renameSavedSession(0, QString::fromUtf8("重命名文本会话"), &error));
+    QVERIFY(error.contains(QString::fromUtf8("已锁定")));
+    QVERIFY(!window.removeSavedSession(0, &error));
+    QVERIFY(error.contains(QString::fromUtf8("已锁定")));
+
+    QVERIFY2(window.setSavedSessionLocked(0, false, &error), qPrintable(error));
+    QVERIFY2(window.renameSavedSession(0, QString::fromUtf8("重命名文本会话"), &error),
+             qPrintable(error));
+    QVERIFY2(bincompare::loadWorkflowSession(sessionPath, &saved, &error),
+             qPrintable(error));
+    QCOMPARE(saved.title, QString::fromUtf8("重命名文本会话"));
+    QVERIFY(!saved.locked);
+
+    window.showWorkbench();
+    QStackedWidget* stack = window.findChild<QStackedWidget*>(
+        QStringLiteral("workflowStack"));
+    QVERIFY(stack != 0);
+    QQuickWidget* navigation = qobject_cast<QQuickWidget*>(stack->currentWidget());
+    QVERIFY(navigation != 0);
+    QVERIFY(navigation->rootObject() != 0);
+    QCOMPARE(navigation->rootObject()->property("savedSessionCount").toInt(), 1);
+    QVERIFY(findQuickItem(navigation->rootObject(),
+                          QStringLiteral("homeSessionSearch")) != 0);
+    QVERIFY(findQuickItem(navigation->rootObject(),
+                          QStringLiteral("homeRenameSelectedSession")) != 0);
+    QVERIFY(findQuickItem(navigation->rootObject(),
+                          QStringLiteral("homeLockSelectedSession")) != 0);
+    QVERIFY(findQuickItem(navigation->rootObject(),
+                          QStringLiteral("homeDeleteSelectedSession")) != 0);
+    navigation->rootObject()->setProperty("sessionSearchText",
+                                          QString::fromUtf8("不存在"));
+    QTRY_COMPARE(navigation->rootObject()->property("savedSessionCount").toInt(), 0);
+    navigation->rootObject()->setProperty("sessionSearchText",
+                                          QString::fromUtf8("文本"));
+    QTRY_COMPARE(navigation->rootObject()->property("savedSessionCount").toInt(), 1);
+
+    CompareWindow restored;
+    QVERIFY2(restored.loadSessionFile(sessionPath, &error), qPrintable(error));
+    QTabBar* tabs = restored.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(tabs != 0);
+    QCOMPARE(tabs->count(), 1);
+    QVERIFY(tabs->tabText(0).contains(QString::fromUtf8("重命名文本会话")));
+    QComboBox* restoredLeft = restored.findChild<QComboBox*>(
+        QStringLiteral("textLeftPath"));
+    QVERIFY(restoredLeft != 0);
+    QCOMPARE(restoredLeft->currentText(), QStringLiteral("C:/sessions/left.txt"));
+
+    QVERIFY2(window.removeSavedSession(0, &error), qPrintable(error));
+    QCOMPARE(window.savedSessionEntries().size(), 0);
+    QVERIFY(QFileInfo::exists(sessionPath));
+}
+
+void CompareWindowUiTests::exposesComparisonWorkspace()
+{
+    CompareWindow window;
+    window.resize(920, 680);
+    window.launchWorkflow(QStringLiteral("binary"));
+    window.show();
+    QCoreApplication::processEvents();
+
+    QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(tabs != 0);
+    QCOMPARE(tabs->count(), 1);
+    QCOMPARE(tabs->tabText(0), QString::fromUtf8("二进制比较"));
+    QVERIFY(tabs->isVisible());
+
+    QToolBar* toolBar = window.findChild<QToolBar*>(QStringLiteral("mainToolBar"));
+    QMenuBar* menuBar = window.findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
+    QVERIFY(toolBar != 0);
+    QVERIFY(menuBar != 0);
+    QCOMPARE(toolBar->iconSize(), QSize(16, 16));
+    QCOMPARE(toolBar->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
+
+    QVERIFY(window.findChild<QFrame*>(QStringLiteral("legendFrame")) != 0);
+    QVERIFY(window.findChild<QFrame*>(QStringLiteral("legendFrame"))->maximumHeight() <= 22);
+    QSplitter* comparisonSplitter = window.findChild<QSplitter*>(
+        QStringLiteral("comparisonSplitter"));
+    QVERIFY(comparisonSplitter != 0);
+    QSplitter* binaryMainSplitter = window.findChild<QSplitter*>(
+        QStringLiteral("binaryMainSplitter"));
+    QVERIFY(binaryMainSplitter != 0);
+    QCOMPARE(binaryMainSplitter->count(), 2);
+    QCOMPARE(binaryMainSplitter->widget(0),
+             window.findChild<QWidget*>(QStringLiteral("binaryDifferenceOverview")));
+    QCOMPARE(binaryMainSplitter->widget(1), comparisonSplitter);
+    QVERIFY(binaryMainSplitter->widget(1)->width()
+            > binaryMainSplitter->widget(0)->width() * 20);
+    QVERIFY(binaryMainSplitter->widget(0)->maximumWidth() <= 30);
+    QVERIFY(window.findChild<QWidget*>(QStringLiteral("binaryLeftContentPane")) != 0);
+    QVERIFY(window.findChild<QWidget*>(QStringLiteral("binaryRightContentPane")) != 0);
+    QCOMPARE(window.findChildren<HexViewWidget*>().size(), 2);
+    QCOMPARE(window.findChildren<QLabel*>(QStringLiteral("paneInfoLabel")).size(), 2);
+    QCOMPARE(window.findChildren<QLabel*>(QStringLiteral("sideBadge")).size(), 2);
+    QVERIFY(window.styleSheet().contains(QStringLiteral("QTabBar#sessionTabs")));
+    QVERIFY(window.styleSheet().contains(QStringLiteral("QLabel#paneInfoLabel")));
+    QVERIFY(window.styleSheet().contains(QStringLiteral("sectionToggle")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QLineEdit:hover:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QLineEdit:focus:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QLineEdit:disabled")));
+    QVERIFY(window.styleSheet().lastIndexOf(QStringLiteral("QLineEdit:disabled"))
+            > window.styleSheet().lastIndexOf(
+                QStringLiteral("QLineEdit:focus:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QComboBox:hover:enabled, QSpinBox:hover:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QComboBox:focus:enabled, QSpinBox:focus:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QComboBox:disabled, QSpinBox:disabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QCheckBox:hover:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QCheckBox:focus:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QCheckBox:disabled")));
+    QVERIFY(!window.styleSheet().contains(QStringLiteral("QCheckBox::indicator")));
+    QVERIFY(window.styleSheet().lastIndexOf(QStringLiteral("QCheckBox:disabled"))
+            > window.styleSheet().lastIndexOf(
+                QStringLiteral("QCheckBox:focus:enabled")));
+    QVERIFY(window.styleSheet().lastIndexOf(
+                QStringLiteral("QComboBox:disabled, QSpinBox:disabled"))
+            > window.styleSheet().lastIndexOf(
+                QStringLiteral("QComboBox:focus:enabled, QSpinBox:focus:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QToolBar#mainToolBar QToolButton:pressed:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QToolBar#mainToolBar QToolButton:checked:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QToolBar#mainToolBar QToolButton:disabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QWidget QToolButton { min-height: 24px;")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QWidget QToolButton:hover:enabled { background: #eef6fc;")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QWidget QToolButton:pressed:enabled { background: #dcecf8;")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QWidget QToolButton:checked:enabled { background: #dceaf8;")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QWidget QToolButton:disabled { color: #9aa4af; background: #edf1f5;")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QToolButton[sectionToggle=\"true\"]:pressed:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QToolButton[sectionToggle=\"true\"]:checked:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QToolButton[sectionToggle=\"true\"]:disabled")));
+    QVERIFY(!window.styleSheet().startsWith(QStringLiteral("QToolButton {")));
+    QVERIFY(!window.styleSheet().contains(QStringLiteral("}QToolButton {")));
+    QVERIFY(window.styleSheet().lastIndexOf(
+                QStringLiteral("QToolBar#mainToolBar QToolButton:disabled"))
+            > window.styleSheet().lastIndexOf(
+                QStringLiteral("QToolBar#mainToolBar QToolButton:checked:enabled")));
+    QVERIFY(window.styleSheet().lastIndexOf(
+                QStringLiteral("QWidget QToolButton:disabled"))
+            > window.styleSheet().lastIndexOf(
+                QStringLiteral("QWidget QToolButton:checked:enabled")));
+    QVERIFY(window.styleSheet().lastIndexOf(
+                QStringLiteral("QToolButton[sectionToggle=\"true\"]:disabled"))
+            > window.styleSheet().lastIndexOf(
+                QStringLiteral("QToolButton[sectionToggle=\"true\"]:checked:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QPushButton#primaryButton:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QPushButton#primaryButton:pressed:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QPushButton#cancelButton:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QPushButton[primaryAction=\"true\"]:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QPushButton[primaryAction=\"true\"]:pressed:enabled")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QPushButton[dangerAction=\"true\"]:pressed:enabled")));
+    QVERIFY(window.styleSheet().lastIndexOf(QStringLiteral("QPushButton:disabled"))
+            > window.styleSheet().lastIndexOf(
+                QStringLiteral("QPushButton[primaryAction=\"true\"]:enabled")));
+    QAction* differencesOnly = window.findChild<QAction*>(QStringLiteral("differencesOnlyAction"));
+    QVERIFY(differencesOnly != 0);
+    QVERIFY(differencesOnly->isCheckable());
+    QAction* allAction = window.findChild<QAction*>(QStringLiteral("binaryAllAction"));
+    QAction* sameAction = window.findChild<QAction*>(QStringLiteral("binarySameAction"));
+    QAction* rulesAction = window.findChild<QAction*>(QStringLiteral("binaryRulesAction"));
+    QAction* formatAction = window.findChild<QAction*>(QStringLiteral("binaryFormatAction"));
+    QAction* copyAction = window.findChild<QAction*>(QStringLiteral("binaryCopySectionAction"));
+    QVERIFY(allAction != 0 && allAction->isChecked());
+    QVERIFY(sameAction != 0 && !sameAction->isEnabled());
+    QVERIFY(rulesAction != 0 && rulesAction->isEnabled());
+    QVERIFY(formatAction != 0 && formatAction->isEnabled());
+    QVERIFY(copyAction != 0 && !copyAction->isEnabled());
+    const QList<QAction*> toolbarActions = toolBar->actions();
+    QAction* workbenchAction = window.findChild<QAction*>(
+        QStringLiteral("workbenchAction"));
+    QVERIFY(workbenchAction != 0);
+    QVERIFY(toolbarActions.contains(workbenchAction));
+    QCOMPARE(toolbarActions.indexOf(workbenchAction), 0);
+    QVERIFY(toolbarActions.indexOf(menuBar->actions().at(0)) >
+            toolbarActions.indexOf(workbenchAction));
+    QVERIFY(toolbarActions.indexOf(allAction) < toolbarActions.indexOf(differencesOnly));
+    QVERIFY(toolbarActions.indexOf(differencesOnly) < toolbarActions.indexOf(sameAction));
+    QVERIFY(toolbarActions.indexOf(sameAction) < toolbarActions.indexOf(rulesAction));
+    QVERIFY(toolbarActions.indexOf(rulesAction) < toolbarActions.indexOf(formatAction));
+    QVERIFY(toolbarActions.indexOf(formatAction) < toolbarActions.indexOf(copyAction));
+    QVERIFY(window.findChild<QAction*>(QStringLiteral("replaceAction")) != 0);
+    QVERIFY(window.findChild<QAction*>(QStringLiteral("replaceAllAction")) != 0);
+    QVERIFY(window.findChild<QStackedWidget*>(QStringLiteral("workflowStack")) != 0);
+
+    const QString binaryLayoutCapturePath = qEnvironmentVariable(
+        "COMPARE_BINARY_LAYOUT_CAPTURE");
+    if (!binaryLayoutCapturePath.isEmpty()) {
+        const QString leftPath = settingsDirectory_.filePath(
+            QStringLiteral("v36-binary-left.bin"));
+        const QString rightPath = settingsDirectory_.filePath(
+            QStringLiteral("v36-binary-right.bin"));
+        QByteArray leftBytes;
+        leftBytes.reserve(512);
+        for (int i = 0; i < 512; ++i) {
+            leftBytes.append(static_cast<char>(i % 256));
+        }
+        QByteArray rightBytes = leftBytes;
+        rightBytes[16] = static_cast<char>(0xFF);
+        rightBytes[128] = static_cast<char>(0x7E);
+        rightBytes[384] = static_cast<char>(0x11);
+        QFile leftFile(leftPath);
+        QVERIFY(leftFile.open(QIODevice::WriteOnly));
+        QCOMPARE(leftFile.write(leftBytes), static_cast<qint64>(leftBytes.size()));
+        leftFile.close();
+        QFile rightFile(rightPath);
+        QVERIFY(rightFile.open(QIODevice::WriteOnly));
+        QCOMPARE(rightFile.write(rightBytes), static_cast<qint64>(rightBytes.size()));
+        rightFile.close();
+
+        window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->setText(leftPath);
+        window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))->setText(rightPath);
+        QPushButton* startButton = window.findChild<QPushButton*>(
+            QStringLiteral("primaryButton"));
+        QVERIFY(startButton != 0);
+        startButton->click();
+        DiffOverviewWidget* overview = window.findChild<DiffOverviewWidget*>(
+            QStringLiteral("binaryDifferenceOverview"));
+        QVERIFY(overview != 0);
+        QTRY_VERIFY(overview->differenceCount() >= 1);
+        QCoreApplication::processEvents();
+        QVERIFY(window.grab().save(binaryLayoutCapturePath));
+    }
+}
+
+void CompareWindowUiTests::modernNavigationLoadsLightTheme()
+{
+    QTemporaryDir homeSessionDirectory;
+    QVERIFY(homeSessionDirectory.isValid());
+    const QString savedLeftPath = homeSessionDirectory.filePath(QStringLiteral("saved-left.bin"));
+    const QString savedRightPath = homeSessionDirectory.filePath(QStringLiteral("saved-right.bin"));
+    const QString autoLeftPath = homeSessionDirectory.filePath(QStringLiteral("auto-left.bin"));
+    const QString autoRightPath = homeSessionDirectory.filePath(QStringLiteral("auto-right.bin"));
+    for (const QString& path : {savedLeftPath, savedRightPath, autoLeftPath, autoRightPath}) {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(QByteArray("session")), static_cast<qint64>(7));
+    }
+
+    bincompare::CompareSession savedSession;
+    savedSession.leftPath = savedLeftPath;
+    savedSession.rightPath = savedRightPath;
+    savedSession.startOffsetA = 4;
+    savedSession.startOffsetB = 8;
+    savedSession.compareLength = 128;
+    savedSession.bookmarks.append(16);
+    const QString savedSessionPath = homeSessionDirectory.filePath(
+        QStringLiteral("daily-check.bfcsession"));
+    QString sessionError;
+    QVERIFY2(bincompare::saveCompareSession(savedSessionPath,
+                                            savedSession,
+                                            &sessionError),
+             qPrintable(sessionError));
+    {
+        QSettings settings(QSettings::defaultFormat(),
+                           QSettings::UserScope,
+                           QStringLiteral("LiHao"),
+                           QStringLiteral("Compare"));
+        settings.setValue(QStringLiteral("home/savedSessionPaths"),
+                          QStringList(savedSessionPath));
+        settings.setValue(QStringLiteral("home/autoSession/enabled"), true);
+        settings.setValue(QStringLiteral("home/autoSession/leftPath"), autoLeftPath);
+        settings.setValue(QStringLiteral("home/autoSession/rightPath"), autoRightPath);
+        settings.setValue(QStringLiteral("home/autoSession/startOffsetA"),
+                          QStringLiteral("0"));
+        settings.setValue(QStringLiteral("home/autoSession/startOffsetB"),
+                          QStringLiteral("0"));
+        settings.setValue(QStringLiteral("home/autoSession/compareLength"),
+                          QStringLiteral("0"));
+        settings.setValue(QStringLiteral("home/autoSession/lineBytes"), 16);
+        settings.setValue(QStringLiteral("home/autoSession/blockSizeMb"), 64);
+        settings.setValue(QStringLiteral("home/autoSession/maxDifferences"),
+                          QStringLiteral("2000"));
+        settings.setValue(QStringLiteral("home/autoSession/showAllDifferences"), false);
+        settings.setValue(QStringLiteral("home/autoSession/stopAtMaxDifferences"), false);
+        settings.sync();
+    }
+
+    CompareWindow window;
+    window.show();
+
+    QQuickWidget* navigation = window.findChild<QQuickWidget*>(
+        QStringLiteral("workbenchPage"));
+    QVERIFY(navigation != 0);
+    QStackedWidget* stack = window.findChild<QStackedWidget*>(
+        QStringLiteral("workflowStack"));
+    QWidget* workbench = window.findChild<QWidget*>(QStringLiteral("workbenchPage"));
+    QVERIFY(stack != 0);
+    QVERIFY(workbench != 0);
+    QCOMPARE(stack->currentWidget(), workbench);
+    QTRY_COMPARE(navigation->status(), QQuickWidget::Ready);
+    QVERIFY(navigation->rootObject() != 0);
+    QCOMPARE(navigation->rootObject()->objectName(),
+             QStringLiteral("modernNavigationRoot"));
+    QCOMPARE(navigation->rootObject()->property("workflowCount").toInt(), 10);
+    QCOMPARE(navigation->rootObject()->property("workflowIds").toString(),
+             QStringLiteral(
+                 "binary,folder,text,merge,image,archive,table,executable,media,registry"));
+    QCOMPARE(navigation->rootObject()->property("versionText").toString(),
+             QStringLiteral(BINARY_FILE_COMPARER_VERSION)
+                 + QString::fromUtf8(" · 会话主页"));
+    QCOMPARE(navigation->rootObject()->property("savedSessionCount").toInt(), 1);
+    QCOMPARE(navigation->rootObject()->property("autoSavedSessionCount").toInt(), 1);
+    QVERIFY(!navigation->rootObject()->property("darkMode").isValid());
+    QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("themeSwitch")) == 0);
+    QQuickItem* brandIcon = navigation->rootObject()->findChild<QQuickItem*>(
+        QStringLiteral("brandIcon"));
+    QVERIFY(brandIcon != 0);
+    QCOMPARE(brandIcon->property("source").toUrl(),
+             QUrl(QStringLiteral("qrc:/app/app_icon_1024.png")));
+    QVERIFY(findQuickItem(navigation->rootObject(),
+                          QStringLiteral("homeSessionRail")) != 0);
+    QVERIFY(findQuickItem(navigation->rootObject(),
+                          QStringLiteral("homeStartList")) != 0);
+    QVERIFY(findQuickItem(navigation->rootObject(),
+                          QStringLiteral("homePrimaryArea")) != 0);
+    QVERIFY(findQuickItem(navigation->rootObject(),
+                          QStringLiteral("homePrimaryActions")) != 0);
+    QVERIFY(findQuickItem(navigation->rootObject(),
+                          QStringLiteral("homeDropHint")) != 0);
+    QVERIFY(findQuickItem(navigation->rootObject(),
+                          QStringLiteral("homeSavedSessionsEmpty")) != 0);
+    QVERIFY(findQuickItem(navigation->rootObject(),
+                          QStringLiteral("homeAutoSavedSessionsEmpty")) != 0);
+    QVERIFY(findQuickItem(navigation->rootObject(),
+                          QStringLiteral("homeSelectedSessionTitle")) != 0);
+    QVERIFY(findQuickItem(navigation->rootObject(),
+                          QStringLiteral("homeSelectedLeftPath")) != 0);
+    QVERIFY(findQuickItem(navigation->rootObject(),
+                          QStringLiteral("homeSelectedRightPath")) != 0);
+    QQuickItem* openSelectedSession = findQuickItem(
+        navigation->rootObject(), QStringLiteral("homeOpenSelectedSession"));
+    QQuickItem* editSelectedSession = findQuickItem(
+        navigation->rootObject(), QStringLiteral("homeEditSelectedSession"));
+    QVERIFY(openSelectedSession != 0);
+    QVERIFY(editSelectedSession != 0);
+    QVERIFY(openSelectedSession->property("enabled").toBool());
+    QVERIFY(!editSelectedSession->property("enabled").toBool());
+    QVERIFY(findQuickItem(navigation->rootObject(),
+                          QStringLiteral("homeSavedSessionsList")) != 0);
+    QVERIFY(findQuickItem(navigation->rootObject(),
+                          QStringLiteral("homeAutoSavedSessionsList")) != 0);
+    QQuickItem* binaryCard = findQuickItem(navigation->rootObject(),
+                                           QStringLiteral("workflowCard_binary"));
+    QQuickItem* folderCard = findQuickItem(navigation->rootObject(),
+                                           QStringLiteral("workflowCard_folder"));
+    QQuickItem* textPrimaryAction = findQuickItem(navigation->rootObject(),
+                                                  QStringLiteral("homePrimaryAction_text"));
+    QQuickItem* savedSessionButton = findQuickItem(navigation->rootObject(),
+                                                   QStringLiteral("homeSavedSession_0"));
+    QQuickItem* autoSessionButton = findQuickItem(navigation->rootObject(),
+                                                  QStringLiteral("homeAutoSavedSession_0"));
+    QVERIFY(binaryCard != 0);
+    QVERIFY(folderCard != 0);
+    QVERIFY(textPrimaryAction != 0);
+    QVERIFY(savedSessionButton != 0);
+    QVERIFY(autoSessionButton != 0);
+    QVERIFY(binaryCard->property("activeFocusOnTab").toBool());
+    QVERIFY(folderCard->property("activeFocusOnTab").toBool());
+    QVERIFY(textPrimaryAction->property("activeFocusOnTab").toBool());
+    QVERIFY(savedSessionButton->property("activeFocusOnTab").toBool());
+    QVERIFY(autoSessionButton->property("activeFocusOnTab").toBool());
+    const QString workbenchCapturePath = qEnvironmentVariable("COMPARE_WORKBENCH_CAPTURE");
+    if (!workbenchCapturePath.isEmpty()) {
+        window.resize(1365, 890);
+        QCoreApplication::processEvents();
+        QVERIFY(window.grab().save(workbenchCapturePath));
+    }
+    const QString compactHomeCapturePath = qEnvironmentVariable("COMPARE_COMPACT_HOME_CAPTURE");
+    if (!compactHomeCapturePath.isEmpty()) {
+        window.resize(760, 520);
+        QCoreApplication::processEvents();
+        QVERIFY(window.grab().save(compactHomeCapturePath));
+        window.resize(1365, 890);
+        QCoreApplication::processEvents();
+    }
+
+    QSignalSpy workflowSpy(navigation->rootObject(), SIGNAL(workflowActivated(QString)));
+    binaryCard->forceActiveFocus();
+    QTRY_VERIFY(binaryCard->hasActiveFocus());
+    const QString keyboardCapturePath = qEnvironmentVariable("COMPARE_KEYBOARD_CAPTURE");
+    if (!keyboardCapturePath.isEmpty()) {
+        QTest::qWait(100);
+        QVERIFY(window.grab().save(keyboardCapturePath));
+    }
+    QTest::keyClick(navigation, Qt::Key_Return);
+    QCOMPARE(workflowSpy.count(), 1);
+    QCOMPARE(workflowSpy.first().first().toString(), QStringLiteral("binary"));
+    window.showWorkbench();
+    folderCard->forceActiveFocus();
+    QTRY_VERIFY(folderCard->hasActiveFocus());
+    QTest::keyClick(navigation, Qt::Key_Space);
+    QCOMPARE(workflowSpy.count(), 2);
+    QCOMPARE(workflowSpy.at(1).first().toString(), QStringLiteral("folder"));
+    window.showWorkbench();
+
+    savedSessionButton->forceActiveFocus();
+    QTRY_VERIFY(savedSessionButton->hasActiveFocus());
+    QTest::keyClick(navigation, Qt::Key_Return);
+    QCOMPARE(stack->currentWidget(), workbench);
+    QCOMPARE(navigation->rootObject()->property("selectedSessionGroup").toString(),
+             QStringLiteral("saved"));
+    QCOMPARE(navigation->rootObject()->property("selectedSessionIndex").toInt(), 0);
+    QVERIFY(editSelectedSession->property("enabled").toBool());
+    QCOMPARE(findQuickItem(navigation->rootObject(),
+                           QStringLiteral("homeSelectedLeftPath"))->property("text").toString(),
+             QString::fromUtf8("左：") + QDir::toNativeSeparators(savedLeftPath));
+    const QString migrationCaptureDirectory = qEnvironmentVariable(
+        "BFC_V360_CAPTURE_DIR");
+    if (!migrationCaptureDirectory.isEmpty()) {
+        QVERIFY(QDir().mkpath(migrationCaptureDirectory));
+        window.resize(1200, 720);
+        QCoreApplication::processEvents();
+        QVERIFY(window.grab().save(QDir(migrationCaptureDirectory).filePath(
+            QStringLiteral("home_saved_session_selected.png"))));
+    }
+    QVERIFY(QMetaObject::invokeMethod(openSelectedSession, "click"));
+    QWidget* binaryPage = window.findChild<QWidget*>(QStringLiteral("binaryWorkflowPage"));
+    QVERIFY(binaryPage != 0);
+    auto* header = dynamic_cast<workflowux::CompareShellHeader*>(
+        binaryPage->findChild<QWidget*>(QStringLiteral("sessionHeader")));
+    QVERIFY(header);
+    QWidget* commands = header->findChild<QWidget*>(QStringLiteral("sessionCommandRow"));
+    QWidget* paths = header->findChild<QWidget*>(QStringLiteral("sessionPathBar"));
+    QVERIFY(commands && paths);
+    QCOMPARE(commands->parentWidget(), header);
+    QCOMPARE(paths->parentWidget(), header);
+    QVERIFY(paths->isAncestorOf(window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))));
+    QVERIFY(paths->isAncestorOf(window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))));
+    QCOMPARE(stack->currentWidget(), binaryPage);
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->text(),
+             savedLeftPath);
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))->text(),
+             savedRightPath);
+    window.showWorkbench();
+    QVERIFY(QMetaObject::invokeMethod(editSelectedSession, "click"));
+    QCOMPARE(stack->currentWidget(), binaryPage);
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->text(),
+             savedLeftPath);
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))->text(),
+             savedRightPath);
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("maxDifferences"))->text(),
+             QStringLiteral("2000"));
+    if (!migrationCaptureDirectory.isEmpty()) {
+        QCoreApplication::processEvents();
+        QVERIFY(window.grab().save(QDir(migrationCaptureDirectory).filePath(
+            QStringLiteral("saved_session_edit.png"))));
+    }
+    window.showWorkbench();
+
+    QVERIFY(window.styleSheet().contains(QStringLiteral("#f0f1f3")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QComboBox:focus:enabled, QSpinBox:focus:enabled { border: 2px solid #0284c7;")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QLineEdit:hover:enabled { border-color: #94a8bb;")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QLineEdit:focus:enabled { border: 2px solid #0284c7; padding: 2px 7px;")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QLineEdit:disabled { background: #edf1f5; color: #7d8996; border-color: #d5dce4;")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QComboBox:disabled, QSpinBox:disabled { background: #edf1f5;")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QCheckBox:focus:enabled { color: #075985;")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QCheckBox:disabled { color: #9aa4af;")));
+    QVERIFY(!window.styleSheet().contains(QStringLiteral("QCheckBox::indicator")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QToolBar#mainToolBar QToolButton:pressed:enabled { background: #c9dff2;")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QWidget QToolButton { min-height: 24px;")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QWidget QToolButton:disabled { color: #9aa4af; background: #edf1f5;")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QToolButton[sectionToggle=\"true\"]:checked:enabled { background: #dceaf8;")));
+    QVERIFY(!window.styleSheet().startsWith(QStringLiteral("QToolButton {")));
+    QVERIFY(!window.styleSheet().contains(QStringLiteral("}QToolButton {")));
+    QSettings settings(QSettings::defaultFormat(),
+                       QSettings::UserScope,
+                       QStringLiteral("LiHao"),
+                       QStringLiteral("Compare"));
+    settings.sync();
+    QVERIFY(!settings.contains(QStringLiteral("appearance/darkTheme")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QAbstractItemView { background: #ffffff")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QHeaderView::section { background: #e9edf1")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QMenu { background: #ffffff")));
+}
+
+void CompareWindowUiTests::viewRecompareActionFollowsActiveWorkflow()
+{
+    QString unexpectedDialog;
+    bool closing = false;
+    bool closeConfirmed = false;
+    QTimer dialogGuard;
+    connect(&dialogGuard, &QTimer::timeout, [&]() {
+        if (auto* message = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+            if (closing && message->windowTitle() == QStringLiteral("关闭未保存会话")
+                && message->text().contains(QStringLiteral("关闭并放弃这些修改吗"))
+                && message->standardButtons() == (QMessageBox::Yes | QMessageBox::No)) {
+                closeConfirmed = true;
+                message->button(QMessageBox::Yes)->click();
+                return;
+            }
+            unexpectedDialog = message->windowTitle() + QStringLiteral(": ") + message->text();
+            message->reject();
+        }
+    });
+    dialogGuard.start(50);
+    CompareWindow window;
+    window.launchWorkflow(QStringLiteral("binary"));
+    QAction* action = window.findChild<QAction*>(QStringLiteral("viewRecompareAction"));
+    QVERIFY(action != 0);
+    QVERIFY(action->property("viewActionModel").toBool());
+    QVERIFY(!action->isVisible());
+
+    window.launchWorkflow(QStringLiteral("folder"));
+    QVERIFY(action->isVisible());
+    QAbstractButton* folderStart = window.findChild<QAbstractButton*>(
+        QStringLiteral("folderStartButton"));
+    QVERIFY(folderStart != 0);
+    QCOMPARE(action->isEnabled(), folderStart->isEnabled());
+
+    QTemporaryDir inputs;
+    QVERIFY(inputs.isValid());
+    const QString leftDirectory = inputs.filePath(QStringLiteral("left"));
+    const QString rightDirectory = inputs.filePath(QStringLiteral("right"));
+    QVERIFY(QDir().mkpath(leftDirectory));
+    QVERIFY(QDir().mkpath(rightDirectory));
+    auto* leftPath = window.findChild<QLineEdit*>(QStringLiteral("folderLeftPath"));
+    auto* rightPath = window.findChild<QLineEdit*>(QStringLiteral("folderRightPath"));
+    auto* folderStatus = window.findChild<QLabel*>(QStringLiteral("folderStatus"));
+    QVERIFY(leftPath && rightPath && folderStatus);
+    leftPath->setText(leftDirectory);
+    rightPath->setText(rightDirectory);
+    action->trigger();
+    QTRY_VERIFY(folderStatus->text().contains(QStringLiteral("文件夹比较完成")));
+    QVERIFY2(unexpectedDialog.isEmpty(), qPrintable(unexpectedDialog));
+    QTRY_VERIFY(folderStart->isEnabled());
+    QVERIFY(folderStatus->text().contains(QStringLiteral("不同或单侧 0")));
+
+    QFile addedFile(leftDirectory + QStringLiteral("/added.bin"));
+    QVERIFY(addedFile.open(QIODevice::WriteOnly));
+    QCOMPARE(addedFile.write("changed", 7), qint64(7));
+    addedFile.close();
+    action->trigger();
+    QTRY_VERIFY(folderStatus->text().contains(QStringLiteral("不同或单侧 1")));
+    QTRY_VERIFY(folderStart->isEnabled());
+
+    window.launchWorkflow(QStringLiteral("merge"));
+    QVERIFY(!action->isVisible());
+    closing = true;
+    QVERIFY(window.close());
+    QVERIFY(closeConfirmed);
+    QVERIFY2(unexpectedDialog.isEmpty(), qPrintable(unexpectedDialog));
+}
+
+void CompareWindowUiTests::workspaceMessageBarDoesNotReserveEmptyRow()
+{
+    CompareWindow window;
+    window.launchWorkflow(QStringLiteral("binary"));
+    window.show();
+    QStatusBar* messages = window.statusBar();
+    QTRY_COMPARE(messages->height(), 0);
+    messages->showMessage(QStringLiteral("工作区已保存"));
+    QTRY_VERIFY(messages->isVisible() && messages->height() > 0);
+    QCOMPARE(messages->currentMessage(), QStringLiteral("工作区已保存"));
+    messages->clearMessage();
+    QTRY_VERIFY(!messages->isVisible());
+    QCOMPARE(messages->maximumHeight(), 0);
+}
+
+void CompareWindowUiTests::coreTaskActionsBelongToSessionShell()
+{
+    CompareWindow window;
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack);
+    for (const QString& kind : {QStringLiteral("binary"), QStringLiteral("folder"), QStringLiteral("text")}) {
+        window.launchWorkflow(kind);
+        QWidget* page = stack->currentWidget();
+        QWidget* shell = kind == QStringLiteral("binary") ? page
+            : page->findChild<QWidget*>(QStringLiteral("compareSessionShell"));
+        QVERIFY(dynamic_cast<workflowux::CompareShell*>(shell));
+        QStringList names = kind == QStringLiteral("binary")
+            ? QStringList{QStringLiteral("binaryStartAction"), QStringLiteral("binaryCancelAction"),
+                          QStringLiteral("binaryPreviousDifferenceAction"), QStringLiteral("binaryNextDifferenceAction"),
+                          QStringLiteral("binarySwapAction"), QStringLiteral("binaryAllAction"),
+                          QStringLiteral("binarySameAction"), QStringLiteral("differencesOnlyAction")}
+            : QStringList{kind + QStringLiteral("StartButtonMenuAction"), kind + QStringLiteral("CancelButtonMenuAction")};
+        if (kind == QStringLiteral("text")) {
+            names << QStringLiteral("textSwapAction")
+                  << QStringLiteral("textFilterAllMenuAction")
+                  << QStringLiteral("textFilterDifferencesMenuAction")
+                  << QStringLiteral("textFilterSameMenuAction")
+                  << QStringLiteral("textFilterContextMenuAction")
+                  << QStringLiteral("textPreviousDifferenceMenuAction")
+                  << QStringLiteral("textNextDifferenceMenuAction");
+        }
+        for (const QString& name : names) {
+            const auto actions = page->findChildren<QAction*>(name);
+            QCOMPARE(actions.size(), 1);
+            QCOMPARE(actions.first()->parent(), static_cast<QObject*>(shell));
+        }
+        if (kind == QStringLiteral("text")) {
+            QObject* textShell = shell;
+            window.launchWorkflow(QStringLiteral("folder"));
+            QVERIFY(textShell->parent() != 0);
+            QCOMPARE(textShell->objectName(), QStringLiteral("compareSessionShell"));
+        }
+    }
+}
+
+void CompareWindowUiTests::queuedRecompareStaysWithOriginalSession()
+{
+    QTemporaryDir inputs;
+    QVERIFY(inputs.isValid());
+    const QString left = inputs.filePath(QStringLiteral("left"));
+    const QString right = inputs.filePath(QStringLiteral("right"));
+    QVERIFY(QDir().mkpath(left));
+    QVERIFY(QDir().mkpath(right));
+    QFile onlyLeft(left + QStringLiteral("/only-left.bin"));
+    QVERIFY(onlyLeft.open(QIODevice::WriteOnly));
+    QCOMPARE(onlyLeft.write("a", 1), qint64(1));
+    onlyLeft.close();
+
+    CompareWindow window;
+    window.launchWorkflow(QStringLiteral("folder"));
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack);
+    auto* original = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    QVERIFY(original);
+    original->setInputPath(false, left);
+    original->setInputPath(true, right);
+    auto* originalStatus = original->findChild<QLabel*>(QStringLiteral("folderStatus"));
+    auto* recompare = window.findChild<QAction*>(QStringLiteral("viewRecompareAction"));
+    QVERIFY(originalStatus && recompare);
+    QVERIFY(recompare->isEnabled());
+    recompare->trigger();
+
+    // Switch before delivering the queued command: it must keep its receiver.
+    window.launchWorkflow(QStringLiteral("folder"));
+    auto* current = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    QVERIFY(current && current != original);
+    auto* currentStatus = current->findChild<QLabel*>(QStringLiteral("folderStatus"));
+    QVERIFY(currentStatus);
+    const QString untouchedStatus = currentStatus->text();
+    QTRY_VERIFY(originalStatus->text().contains(QStringLiteral("不同或单侧 1")));
+    QTRY_VERIFY(original->canRecompare());
+    QCOMPARE(stack->currentWidget(), static_cast<QWidget*>(current));
+    QCOMPARE(current->inputPath(false), QString());
+    QCOMPARE(current->inputPath(true), QString());
+    QCOMPARE(currentStatus->text(), untouchedStatus);
+    QCOMPARE(original->inputPath(false), left);
+    QCOMPARE(original->inputPath(true), right);
+}
+
+void CompareWindowUiTests::closingSessionDiscardsQueuedRecompare()
+{
+    CompareWindow window;
+    window.launchWorkflow(QStringLiteral("folder"));
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    auto* action = window.findChild<QAction*>(QStringLiteral("viewRecompareAction"));
+    QVERIFY(stack && tabs && action);
+    QPointer<QWidget> original = stack->currentWidget();
+    const int closingIndex = tabs->currentIndex();
+    const int previousCount = tabs->count();
+    QVERIFY(action->isEnabled());
+    action->trigger();
+    tabs->tabCloseRequested(closingIndex);
+    QVERIFY(original.isNull());
+    QCOMPARE(tabs->count(), previousCount - 1);
+
+    window.launchWorkflow(QStringLiteral("folder"));
+    auto* replacement = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    QVERIFY(replacement);
+    auto* status = replacement->findChild<QLabel*>(QStringLiteral("folderStatus"));
+    QVERIFY(status);
+    const QString initialStatus = status->text();
+    bool unexpectedModal = false;
+    QTimer guard;
+    connect(&guard, &QTimer::timeout, [&]() {
+        if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+            unexpectedModal = true;
+            dialog->reject();
+        }
+    });
+    guard.start(10);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    QCoreApplication::processEvents();
+    QVERIFY(!unexpectedModal);
+    QCOMPARE(status->text(), initialStatus);
+    QVERIFY(replacement->inputPath(false).isEmpty());
+    QVERIFY(replacement->inputPath(true).isEmpty());
+    QVERIFY(replacement->canRecompare());
+}
+
+void CompareWindowUiTests::workflowPagesStayInsideMainWorkspace()
+{
+    CompareWindow window;
+    window.resize(760, 520);
+    window.show();
+    QCoreApplication::processEvents();
+
+    QCOMPARE(window.size(), QSize(760, 520));
+
+    QStackedWidget* stack = window.findChild<QStackedWidget*>(
+        QStringLiteral("workflowStack"));
+    QWidget* workbench = window.findChild<QWidget*>(QStringLiteral("workbenchPage"));
+    QVERIFY(stack != 0);
+    QVERIFY(workbench != 0);
+    QCOMPARE(stack->currentWidget(), workbench);
+
+    const QStringList workflowIds = {
+        QStringLiteral("folder"),
+        QStringLiteral("text"),
+        QStringLiteral("merge"),
+        QStringLiteral("image"),
+        QStringLiteral("archive"),
+        QStringLiteral("table"),
+        QStringLiteral("executable"),
+        QStringLiteral("media"),
+        QStringLiteral("registry")
+    };
+    for (const QString& workflowId : workflowIds) {
+        window.showWorkbench();
+        QCOMPARE(stack->currentWidget(), workbench);
+        window.launchWorkflow(workflowId);
+        QWidget* page = window.findChild<QWidget*>(
+            workflowId + QStringLiteral("WorkflowPage"));
+        QTRY_VERIFY(page != 0);
+        QCOMPARE(stack->currentWidget(), page);
+        QVERIFY(!page->isWindow());
+        const QList<QSize> shellSizes = {
+            QSize(760, 520), QSize(920, 680), QSize(1200, 720)
+        };
+        for (const QSize& shellSize : shellSizes) {
+            window.resize(shellSize);
+            QCoreApplication::processEvents();
+            QCOMPARE(window.size(), shellSize);
+
+            QWidget* commandRow = page->findChild<QWidget*>(
+                QStringLiteral("sessionCommandRow"));
+            QWidget* pathBar = page->findChild<QWidget*>(
+                QStringLiteral("sessionPathBar"));
+            QWidget* content = page->findChild<QWidget*>(
+                QStringLiteral("sessionContent"));
+            QWidget* sessionStatus = page->findChild<QWidget*>(
+                QStringLiteral("sessionStatusBar"));
+            QVERIFY(commandRow != 0 && pathBar != 0 && content != 0 && sessionStatus != 0);
+
+            const auto pageRect = [page](QWidget* widget) {
+                return QRect(widget->mapTo(page, QPoint(0, 0)), widget->size());
+            };
+            const QList<QPair<QString, QWidget*> > shellSections = {
+                {QStringLiteral("command"), commandRow},
+                {QStringLiteral("path"), pathBar},
+                {QStringLiteral("content"), content},
+                {QStringLiteral("status"), sessionStatus}
+            };
+            for (int section = 0; section < shellSections.size(); ++section) {
+                const QRect current = pageRect(shellSections.at(section).second);
+                QVERIFY2(page->rect().contains(current),
+                         qPrintable(workflowId + QLatin1Char(' ')
+                                    + shellSections.at(section).first
+                                    + QStringLiteral(" section exceeds embedded page")));
+                for (int earlier = 0; earlier < section; ++earlier) {
+                    QVERIFY2(!current.intersects(pageRect(shellSections.at(earlier).second)),
+                             qPrintable(workflowId + QLatin1Char(' ')
+                                        + shellSections.at(section).first
+                                        + QStringLiteral(" overlaps ")
+                                        + shellSections.at(earlier).first));
+                }
+            }
+
+            QLayout* rootLayout = page->layout();
+            QVERIFY(rootLayout != 0);
+            for (QWidget* child : page->findChildren<QWidget*>(
+                     QString(), Qt::FindDirectChildrenOnly)) {
+                if (!child->isVisible()) {
+                    continue;
+                }
+                QVERIFY2(rootLayout->indexOf(child) >= 0 || rootLayout->menuBar() == child,
+                         qPrintable(workflowId
+                                    + QStringLiteral(" visible direct child is unmanaged: ")
+                                    + child->objectName()));
+            }
+        }
+        window.resize(760, 520);
+        QCoreApplication::processEvents();
+        QCOMPARE(window.size(), QSize(760, 520));
+        const QString compactCaptureDir = qEnvironmentVariable("COMPARE_COMPACT_CAPTURE_DIR");
+        if (!compactCaptureDir.isEmpty()) {
+            QCoreApplication::processEvents();
+            QVERIFY(window.grab().save(compactCaptureDir + QStringLiteral("/")
+                                       + workflowId + QStringLiteral(".png")));
+        }
+        QToolBar* embeddedToolBar = window.findChild<QToolBar*>(
+            QStringLiteral("mainToolBar"));
+        QVERIFY(embeddedToolBar != 0);
+        QVERIFY(!embeddedToolBar->isVisible());
+        QStatusBar* globalStatusBar = window.findChild<QStatusBar*>();
+        QVERIFY(globalStatusBar != 0);
+        QVERIFY(!globalStatusBar->isVisible());
+        QCOMPARE(embeddedToolBar->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
+        int primaryActions = 0;
+        int dangerActions = 0;
+        for (QAbstractButton* button : page->findChildren<QAbstractButton*>()) {
+            primaryActions += button->property("primaryAction").toBool() ? 1 : 0;
+            dangerActions += button->property("dangerAction").toBool() ? 1 : 0;
+        }
+        int statusLabels = 0;
+        for (QLabel* label : page->findChildren<QLabel*>()) {
+            statusLabels += label->property("statusRole").toBool() ? 1 : 0;
+        }
+        const int expectedPrimaryActions = (workflowId == QLatin1String("merge")
+                                            || workflowId == QLatin1String("foldermerge"))
+            ? 1 : 0;
+        QCOMPARE(primaryActions, expectedPrimaryActions);
+        QCOMPARE(dangerActions, workflowId == QLatin1String("foldermerge") ? 0 : 1);
+        QCOMPARE(statusLabels, 1);
+
+        window.showWorkbench();
+        QCOMPARE(stack->currentWidget(), workbench);
+        window.launchWorkflow(workflowId);
+        QAction* binaryNextAction = window.findChild<QAction*>(
+            QStringLiteral("binaryNextDifferenceAction"));
+        QVERIFY(binaryNextAction != 0);
+        if (workflowId == QLatin1String("binary")) {
+            QVERIFY(binaryNextAction->isVisible());
+        } else {
+            QVERIFY(!binaryNextAction->isVisible());
+        }
+        QCOMPARE(window.findChildren<QWidget*>(
+                     workflowId + QStringLiteral("WorkflowPage")).size(), 2);
+        QVERIFY(stack->currentWidget() != page);
+        QCOMPARE(stack->currentWidget()->objectName(),
+                 workflowId + QStringLiteral("WorkflowPage"));
+    }
+
+    window.launchWorkflow(QStringLiteral("binary"));
+    QCOMPARE(stack->currentWidget(),
+             window.findChild<QWidget*>(QStringLiteral("binaryWorkflowPage")));
+    QCOMPARE(window.findChild<QToolBar*>(QStringLiteral("mainToolBar"))->toolButtonStyle(),
+             Qt::ToolButtonTextBesideIcon);
+    QToolBar* toolBar = window.findChild<QToolBar*>(QStringLiteral("mainToolBar"));
+    QFrame* ruleFrame = window.findChild<QFrame*>(QStringLiteral("ruleFrame"));
+    QFrame* parameterFrame = window.findChild<QFrame*>(QStringLiteral("parameterFrame"));
+    QToolButton* parameterToggle = window.findChild<QToolButton*>(
+        QStringLiteral("parameterToggle"));
+    QLabel* parameterSummary = window.findChild<QLabel*>(QStringLiteral("parameterSummary"));
+    QCheckBox* stopAtMax = window.findChild<QCheckBox*>(
+        QStringLiteral("stopAtMaxDifferences"));
+    QVERIFY(toolBar != 0);
+    QVERIFY(toolBar->isVisible());
+    QVERIFY(ruleFrame != 0);
+    QVERIFY(parameterFrame != 0);
+    QVERIFY(parameterToggle != 0);
+    QVERIFY(parameterSummary != 0);
+    QVERIFY(stopAtMax != 0);
+    QVERIFY(toolBar->height() <= 42);
+    QVERIFY(ruleFrame->height() <= 42);
+    QVERIFY(!parameterFrame->isVisible());
+    QVERIFY(parameterSummary->text().contains(QString::fromUtf8("自动显示差异")));
+    QVERIFY(!parameterSummary->text().contains(QString::fromUtf8("上限 2000")));
+    QVERIFY(!stopAtMax->isChecked());
+    QVERIFY(window.findChild<HexViewWidget*>(QStringLiteral("leftHexView"))->height() >= 220);
+    parameterToggle->click();
+    QCoreApplication::processEvents();
+    QVERIFY(parameterFrame->isVisible());
+    QVERIFY(ruleFrame->height() > 42);
+    parameterToggle->click();
+    QCoreApplication::processEvents();
+    QVERIFY(!parameterFrame->isVisible());
+    const QString compactCaptureDir = qEnvironmentVariable("COMPARE_COMPACT_CAPTURE_DIR");
+    if (!compactCaptureDir.isEmpty()) {
+        QVERIFY(window.grab().save(compactCaptureDir + QStringLiteral("/binary.png")));
+    }
+}
+
+void CompareWindowUiTests::binaryShellCommandsMatchBeyondCompareHabits()
+{
+    CompareWindow window;
+    window.resize(920, 680);
+    window.show();
+    window.launchWorkflow(QStringLiteral("binary"));
+    QCoreApplication::processEvents();
+
+    QMenuBar* menuBar = window.findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
+    QToolBar* toolBar = window.findChild<QToolBar*>(QStringLiteral("mainToolBar"));
+    QVERIFY(menuBar != 0);
+    QVERIFY(toolBar != 0);
+
+    const QStringList expectedMenus = {
+        QString::fromUtf8("会话"), QString::fromUtf8("文件"),
+        QString::fromUtf8("编辑"), QString::fromUtf8("搜索"),
+        QString::fromUtf8("视图"), QString::fromUtf8("工具"),
+        QString::fromUtf8("帮助")
+    };
+    QCOMPARE(menuBar->actions().size(), expectedMenus.size());
+    for (int index = 0; index < expectedMenus.size(); ++index) {
+        QVERIFY(menuBar->actions().at(index)->text().startsWith(expectedMenus.at(index)));
+    }
+
+    QMenu* sessionMenu = menuBar->actions().at(0)->menu();
+    QVERIFY(sessionMenu != 0);
+    QMenu* newSessionMenu = sessionMenu->findChild<QMenu*>(
+        QStringLiteral("newSessionMenu"));
+    QVERIFY(newSessionMenu != 0);
+    QVERIFY(newSessionMenu->menuAction()->text().startsWith(QString::fromUtf8("新建会话")));
+    QVERIFY(newSessionMenu->menuAction()->toolTip().contains(QString::fromUtf8("按比较类型")));
+
+    QStringList newSessionActionNames;
+    for (QAction* action : newSessionMenu->actions()) {
+        if (!action->isSeparator()) {
+            newSessionActionNames.append(action->objectName());
+        }
+    }
+    const QStringList expectedNewSessionActions = {
+        QStringLiteral("binaryCompareAction"),
+        QStringLiteral("folderCompareAction"),
+        QStringLiteral("folderSyncSessionAction"),
+        QStringLiteral("folderMergeAction"),
+        QStringLiteral("textCompareAction"),
+        QStringLiteral("textMergeAction"),
+        QStringLiteral("tableCompareAction"),
+        QStringLiteral("imageCompareAction"),
+        QStringLiteral("archiveCompareAction"),
+        QStringLiteral("executableCompareAction"),
+        QStringLiteral("mediaCompareAction"),
+        QStringLiteral("registryCompareAction")
+    };
+    for (const QString& name : expectedNewSessionActions) {
+        QVERIFY2(newSessionActionNames.contains(name),
+                 qPrintable(name + QStringLiteral(" missing from New Session menu")));
+        QAction* action = window.findChild<QAction*>(name);
+        QVERIFY2(action != 0, qPrintable(name + QStringLiteral(" action missing")));
+        QVERIFY2(!action->toolTip().trimmed().isEmpty(),
+                 qPrintable(name + QStringLiteral(" tooltip missing")));
+        QCOMPARE(action->statusTip(), action->toolTip());
+        QCOMPARE(action->whatsThis(), action->toolTip());
+        QVERIFY2(action->toolTip().contains(QRegularExpression(QStringLiteral("[\\x{4e00}-\\x{9fff}]"))),
+                 qPrintable(name + QStringLiteral(" tooltip should be Chinese")));
+    }
+    QAction* folderSyncAction = window.findChild<QAction*>(
+        QStringLiteral("folderSyncSessionAction"));
+    QVERIFY(folderSyncAction != 0);
+    QVERIFY(!folderSyncAction->isEnabled());
+    QVERIFY(folderSyncAction->toolTip().contains(QString::fromUtf8("文件夹比较")));
+    QAction* workbenchAction = window.findChild<QAction*>(
+        QStringLiteral("workbenchAction"));
+    QVERIFY(workbenchAction != 0);
+    QVERIFY(sessionMenu->actions().contains(workbenchAction));
+
+    const QStringList requiredActions = {
+        QStringLiteral("saveSessionAction"),
+        QStringLiteral("loadSessionAction"),
+        QStringLiteral("saveWorkspaceAction"),
+        QStringLiteral("loadWorkspaceAction"),
+        QStringLiteral("binaryAllAction"),
+        QStringLiteral("differencesOnlyAction"),
+        QStringLiteral("binarySameAction"),
+        QStringLiteral("binaryNextDifferenceAction"),
+        QStringLiteral("binaryPreviousDifferenceAction"),
+        QStringLiteral("binaryRecompareAction"),
+        QStringLiteral("binaryExportAction")
+    };
+    for (const QString& name : requiredActions) {
+        QAction* action = window.findChild<QAction*>(name);
+        QVERIFY2(action != 0, qPrintable(name + QStringLiteral(" missing")));
+        QVERIFY2(!action->text().trimmed().isEmpty(),
+                 qPrintable(name + QStringLiteral(" text missing")));
+        QVERIFY2(!action->toolTip().trimmed().isEmpty(),
+                 qPrintable(name + QStringLiteral(" tooltip missing")));
+        QVERIFY2(action->toolTip().contains(QRegularExpression(QStringLiteral("[\\x{4e00}-\\x{9fff}]"))),
+                 qPrintable(name + QStringLiteral(" tooltip should be Chinese")));
+        QCOMPARE(action->statusTip(), action->toolTip());
+        QCOMPARE(action->whatsThis(), action->toolTip());
+    }
+
+    QCOMPARE(window.findChild<QAction*>(QStringLiteral("binaryRecompareAction"))->text(),
+             QString::fromUtf8("重新比较"));
+    QVERIFY(window.findChild<QAction*>(QStringLiteral("binaryNextDifferenceAction"))
+                ->toolTip().contains(QStringLiteral("F8")));
+    QVERIFY(window.findChild<QAction*>(QStringLiteral("binaryPreviousDifferenceAction"))
+                ->toolTip().contains(QStringLiteral("F7")));
+    QMenu* searchMenu = menuBar->actions().at(3)->menu();
+    QVERIFY(searchMenu != 0);
+    QVERIFY(searchMenu->actions().size() >= 2);
+    QCOMPARE(searchMenu->actions().at(0),
+             window.findChild<QAction*>(QStringLiteral("binaryNextDifferenceAction")));
+    QCOMPARE(searchMenu->actions().at(1),
+             window.findChild<QAction*>(QStringLiteral("binaryPreviousDifferenceAction")));
+
+    const QList<QAction*> toolbarActions = toolBar->actions();
+    QVERIFY(toolbarActions.contains(workbenchAction));
+    QCOMPARE(toolbarActions.indexOf(workbenchAction), 0);
+    QVERIFY(toolbarActions.contains(window.findChild<QAction*>(
+        QStringLiteral("loadSessionAction"))));
+    QVERIFY(toolbarActions.contains(window.findChild<QAction*>(
+        QStringLiteral("saveSessionAction"))));
+    QVERIFY(toolbarActions.contains(window.findChild<QAction*>(
+        QStringLiteral("binaryNextDifferenceAction"))));
+    QVERIFY(toolbarActions.contains(window.findChild<QAction*>(
+        QStringLiteral("binaryPreviousDifferenceAction"))));
+    QVERIFY(toolbarActions.contains(window.findChild<QAction*>(
+        QStringLiteral("binaryRecompareAction"))));
+}
+
+void CompareWindowUiTests::binarySelectingFilesLoadsAndAutoCompares()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString leftPath = directory.filePath(QStringLiteral("left.bin"));
+    const QString rightPath = directory.filePath(QStringLiteral("right.bin"));
+    QFile left(leftPath);
+    QVERIFY(left.open(QIODevice::WriteOnly));
+    QVERIFY(left.write(QByteArray::fromHex("0011223344556677")) > 0);
+    left.close();
+    QFile right(rightPath);
+    QVERIFY(right.open(QIODevice::WriteOnly));
+    QVERIFY(right.write(QByteArray::fromHex("00112233AA556677")) > 0);
+    right.close();
+
+    CompareWindow window;
+    window.resize(1000, 680);
+    window.show();
+    window.launchWorkflow(QStringLiteral("binary"));
+    QLineEdit* leftEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
+    QLineEdit* rightEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"));
+    HexViewWidget* leftHex = window.findChild<HexViewWidget*>(QStringLiteral("leftHexView"));
+    HexViewWidget* rightHex = window.findChild<HexViewWidget*>(QStringLiteral("rightHexView"));
+    QLabel* status = window.findChild<QLabel*>(QStringLiteral("binaryStatusLabel"));
+    QVERIFY(leftEdit != 0);
+    QVERIFY(rightEdit != 0);
+    QVERIFY(leftHex != 0);
+    QVERIFY(rightHex != 0);
+    QVERIFY(status != 0);
+
+    leftEdit->setText(leftPath);
+    QVERIFY(QMetaObject::invokeMethod(leftEdit, "returnPressed", Qt::DirectConnection));
+    QTRY_COMPARE(leftHex->logicalFileSize(), static_cast<quint64>(8));
+    QCOMPARE(rightHex->logicalFileSize(), static_cast<quint64>(0));
+    QVERIFY(status->text().contains(QString::fromUtf8("等待右侧文件")));
+
+    rightEdit->setText(rightPath);
+    QVERIFY(QMetaObject::invokeMethod(rightEdit, "returnPressed", Qt::DirectConnection));
+    QProgressBar* progress = window.findChild<QProgressBar*>(
+        QStringLiteral("binaryProgressBar"));
+    QVERIFY(progress != 0);
+    QTRY_COMPARE(progress->value(), progress->maximum());
+    QVERIFY(status->text().contains(QString::fromUtf8("当前差异")));
+    QCOMPARE(leftHex->logicalFileSize(), static_cast<quint64>(8));
+    QCOMPARE(rightHex->logicalFileSize(), static_cast<quint64>(8));
+}
+
+void CompareWindowUiTests::filesDroppedIntoMainWindowLoadAndAutoCompare()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString leftPath = directory.filePath(QStringLiteral("left.bin"));
+    const QString rightPath = directory.filePath(QStringLiteral("right.bin"));
+    QFile left(leftPath);
+    QVERIFY(left.open(QIODevice::WriteOnly));
+    QVERIFY(left.write(QByteArray::fromHex("0011223344556677")) > 0);
+    left.close();
+    QFile right(rightPath);
+    QVERIFY(right.open(QIODevice::WriteOnly));
+    QVERIFY(right.write(QByteArray::fromHex("00112233AA556677")) > 0);
+    right.close();
+
+    CompareWindow window;
+    window.resize(1000, 680);
+    window.show();
+    QVERIFY(window.acceptDrops());
+
+    QVariantList urls;
+    urls.append(QUrl::fromLocalFile(leftPath));
+    urls.append(QUrl::fromLocalFile(rightPath));
+    window.openDroppedUrls(urls);
+
+    QLineEdit* leftEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
+    QLineEdit* rightEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"));
+    HexViewWidget* leftHex = window.findChild<HexViewWidget*>(QStringLiteral("leftHexView"));
+    HexViewWidget* rightHex = window.findChild<HexViewWidget*>(QStringLiteral("rightHexView"));
+    QProgressBar* progress = window.findChild<QProgressBar*>(
+        QStringLiteral("binaryProgressBar"));
+    QVERIFY(leftEdit != 0);
+    QVERIFY(rightEdit != 0);
+    QVERIFY(leftHex != 0);
+    QVERIFY(rightHex != 0);
+    QVERIFY(progress != 0);
+    QCOMPARE(leftEdit->text(), QDir::toNativeSeparators(leftPath));
+    QCOMPARE(rightEdit->text(), QDir::toNativeSeparators(rightPath));
+    QTRY_COMPARE(progress->value(), progress->maximum());
+    QCOMPARE(leftHex->logicalFileSize(), static_cast<quint64>(8));
+    QCOMPARE(rightHex->logicalFileSize(), static_cast<quint64>(8));
+}
+
+namespace {
+
+bool sendLocalFileDrop(QWidget* target, const QStringList& paths)
+{
+    if (!target) {
+        return false;
+    }
+    QList<QUrl> urls;
+    for (const QString& path : paths) {
+        urls.append(QUrl::fromLocalFile(path));
+    }
+    QMimeData mimeData;
+    mimeData.setUrls(urls);
+    QDragEnterEvent enterEvent(QPoint(4, 4), Qt::CopyAction, &mimeData,
+                               Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(target, &enterEvent);
+    if (!enterEvent.isAccepted()) {
+        return false;
+    }
+    QDropEvent dropEvent(QPointF(4, 4), Qt::CopyAction, &mimeData,
+                         Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(target, &dropEvent);
+    return dropEvent.isAccepted();
+}
+
+bool sendUrlDrop(QWidget* target, const QList<QUrl>& urls)
+{
+    if (!target) {
+        return false;
+    }
+    QMimeData mimeData;
+    mimeData.setUrls(urls);
+    QDragEnterEvent enterEvent(QPoint(4, 4), Qt::CopyAction, &mimeData,
+                               Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(target, &enterEvent);
+    if (!enterEvent.isAccepted()) {
+        return false;
+    }
+    QDropEvent dropEvent(QPointF(4, 4), Qt::CopyAction, &mimeData,
+                         Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(target, &dropEvent);
+    return dropEvent.isAccepted();
+}
+
+} // namespace
+
+void CompareWindowUiTests::filesDroppedOnBinaryPathFieldUseRealEvents()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString leftPath = directory.filePath(QStringLiteral("left.bin"));
+    const QString rightPath = directory.filePath(QStringLiteral("right.bin"));
+    QVERIFY(writeTestFile(leftPath, QByteArray::fromHex("0011223344556677")));
+    QVERIFY(writeTestFile(rightPath, QByteArray::fromHex("00112233AA556677")));
+
+    CompareWindow window;
+    window.resize(1000, 680);
+    window.show();
+    QCoreApplication::processEvents();
+    QLineEdit* leftEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
+    QLineEdit* rightEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"));
+    QVERIFY(leftEdit != 0);
+    QVERIFY(rightEdit != 0);
+
+    QVERIFY(sendLocalFileDrop(leftEdit, QStringList() << leftPath));
+    QCOMPARE(leftEdit->text(), QDir::toNativeSeparators(leftPath));
+    QVERIFY(sendLocalFileDrop(rightEdit, QStringList() << rightPath));
+    QCOMPARE(rightEdit->text(), QDir::toNativeSeparators(rightPath));
+    QProgressBar* progress = window.findChild<QProgressBar*>(
+        QStringLiteral("binaryProgressBar"));
+    QVERIFY(progress != 0);
+    QTRY_COMPARE(progress->value(), progress->maximum());
+}
+
+void CompareWindowUiTests::filesDroppedOnHexContentUseRealEvents()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString leftPath = directory.filePath(QStringLiteral("left.bin"));
+    const QString rightPath = directory.filePath(QStringLiteral("right.bin"));
+    QVERIFY(writeTestFile(leftPath, QByteArray::fromHex("0011223344556677")));
+    QVERIFY(writeTestFile(rightPath, QByteArray::fromHex("00112233AA556677")));
+
+    CompareWindow window;
+    window.resize(1000, 680);
+    window.show();
+    QCoreApplication::processEvents();
+    HexViewWidget* content = window.findChild<HexViewWidget*>(QStringLiteral("leftHexView"));
+    QLineEdit* leftEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
+    QLineEdit* rightEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"));
+    QVERIFY(content != 0);
+    QVERIFY(leftEdit != 0);
+    QVERIFY(rightEdit != 0);
+
+    QVERIFY(sendLocalFileDrop(content, QStringList() << leftPath << rightPath));
+    QCOMPARE(leftEdit->text(), QDir::toNativeSeparators(leftPath));
+    QCOMPARE(rightEdit->text(), QDir::toNativeSeparators(rightPath));
+    QProgressBar* progress = window.findChild<QProgressBar*>(
+        QStringLiteral("binaryProgressBar"));
+    QVERIFY(progress != 0);
+    QTRY_COMPARE(progress->value(), progress->maximum());
+}
+
+void CompareWindowUiTests::dragDropRejectsMixedAndExcessiveInputs()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString filePath = directory.filePath(QStringLiteral("one.bin"));
+    const QString filePathTwo = directory.filePath(QStringLiteral("two.bin"));
+    const QString filePathThree = directory.filePath(QStringLiteral("three.bin"));
+    const QString folderPath = directory.filePath(QStringLiteral("folder"));
+    QVERIFY(writeTestFile(filePath, QByteArray("one")));
+    QVERIFY(writeTestFile(filePathTwo, QByteArray("two")));
+    QVERIFY(writeTestFile(filePathThree, QByteArray("three")));
+    QVERIFY(QDir().mkpath(folderPath));
+
+    CompareWindow window;
+    window.resize(1000, 680);
+    window.show();
+    QCoreApplication::processEvents();
+    HexViewWidget* content = window.findChild<HexViewWidget*>(QStringLiteral("leftHexView"));
+    QLabel* status = window.findChild<QLabel*>(QStringLiteral("binaryStatusLabel"));
+    QVERIFY(content != 0);
+    QVERIFY(status != 0);
+
+    QVERIFY(sendLocalFileDrop(content, QStringList() << filePath << folderPath));
+    QVERIFY(status->text().contains(QStringLiteral("同为文件或同为文件夹")));
+    QVERIFY(sendLocalFileDrop(content,
+                              QStringList() << filePath << filePathTwo << filePathThree));
+    QVERIFY(status->text().contains(QStringLiteral("最多只能比较两个")));
+
+    QVERIFY(sendUrlDrop(content,
+                        QList<QUrl>() << QUrl(QStringLiteral("https://example.com/file.bin"))));
+    QVERIFY(status->text().contains(QStringLiteral("只支持本地")));
+}
+
+void CompareWindowUiTests::filesDroppedOnTextContentUseRealEvents()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString leftPath = directory.filePath(QStringLiteral("left.txt"));
+    const QString rightPath = directory.filePath(QStringLiteral("right.txt"));
+    QVERIFY(writeTestFile(leftPath, QByteArray("left\n")));
+    QVERIFY(writeTestFile(rightPath, QByteArray("right\n")));
+
+    CompareWindow window;
+    window.resize(1000, 680);
+    window.show();
+    window.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+    QWidget* page = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"))
+        ->currentWidget();
+    QComboBox* left = page ? page->findChild<QComboBox*>(QStringLiteral("textLeftPath")) : 0;
+    QComboBox* right = page ? page->findChild<QComboBox*>(QStringLiteral("textRightPath")) : 0;
+    QWidget* content = page ? page->findChild<QWidget*>(QStringLiteral("textLeftPane")) : 0;
+    QVERIFY(left != 0);
+    QVERIFY(right != 0);
+    QVERIFY(content != 0);
+    QVERIFY(sendLocalFileDrop(content, QStringList() << leftPath << rightPath));
+    QCOMPARE(left->currentText(), QDir::toNativeSeparators(leftPath));
+    QCOMPARE(right->currentText(), QDir::toNativeSeparators(rightPath));
+}
+
+void CompareWindowUiTests::filesDroppedOnFolderContentUseRealEvents()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString leftPath = directory.filePath(QStringLiteral("left"));
+    const QString rightPath = directory.filePath(QStringLiteral("right"));
+    QVERIFY(QDir().mkpath(leftPath));
+    QVERIFY(QDir().mkpath(rightPath));
+    QVERIFY(writeTestFile(leftPath + QStringLiteral("/same.txt"), QByteArray("same")));
+    QVERIFY(writeTestFile(rightPath + QStringLiteral("/same.txt"), QByteArray("same")));
+
+    CompareWindow window;
+    window.resize(1000, 680);
+    window.show();
+    window.launchWorkflow(QStringLiteral("folder"));
+    QCoreApplication::processEvents();
+    QWidget* page = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"))
+        ->currentWidget();
+    QLineEdit* left = page ? page->findChild<QLineEdit*>(QStringLiteral("folderLeftPath")) : 0;
+    QLineEdit* right = page ? page->findChild<QLineEdit*>(QStringLiteral("folderRightPath")) : 0;
+    QWidget* content = page ? page->findChild<QWidget*>(QStringLiteral("folderResults")) : 0;
+    QVERIFY(left != 0);
+    QVERIFY(right != 0);
+    QVERIFY(content != 0);
+    QVERIFY(sendLocalFileDrop(content, QStringList() << leftPath << rightPath));
+    QCOMPARE(left->text(), QDir::toNativeSeparators(leftPath));
+    QCOMPARE(right->text(), QDir::toNativeSeparators(rightPath));
+}
+
+void CompareWindowUiTests::filesDroppedOnStructuredWorkflowUseRealEvents()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("input.dat"));
+    QVERIFY(writeTestFile(path, QByteArray("input")));
+
+    const QList<QString> workflows = {
+        QStringLiteral("table"), QStringLiteral("image"),
+        QStringLiteral("archive"), QStringLiteral("executable"),
+        QStringLiteral("media"), QStringLiteral("registry")
+    };
+    CompareWindow window;
+    window.resize(1000, 680);
+    window.show();
+    for (const QString& workflow : workflows) {
+        window.launchWorkflow(workflow);
+        QCoreApplication::processEvents();
+        QStackedWidget* stack = window.findChild<QStackedWidget*>(
+            QStringLiteral("workflowStack"));
+        QVERIFY(stack != 0);
+        QWidget* page = stack->currentWidget();
+        QVERIFY(page != 0);
+        const QString contentName = workflow == QLatin1String("image")
+            ? QStringLiteral("imageLeftPreview")
+            : workflow + QStringLiteral("Results");
+        QWidget* content = page->findChild<QWidget*>(contentName);
+        QVERIFY2(content != 0, qPrintable(workflow + QStringLiteral(" content missing")));
+        QVERIFY(sendLocalFileDrop(content, QStringList() << path));
+        QWidget* left = page->findChild<QWidget*>(workflow + QStringLiteral("LeftPath"));
+        QVERIFY2(left != 0, qPrintable(workflow + QStringLiteral(" left path missing")));
+        if (QLineEdit* edit = qobject_cast<QLineEdit*>(left)) {
+            QCOMPARE(edit->text(), QDir::toNativeSeparators(path));
+        } else if (QComboBox* combo = qobject_cast<QComboBox*>(left)) {
+            QCOMPARE(combo->currentText(), QDir::toNativeSeparators(path));
+        } else {
+            QFAIL("structured workflow left path must be a line edit or combo box");
+        }
+    }
+}
+
+void CompareWindowUiTests::dragDropFeedbackUsesChineseStatus()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("input.bin"));
+    QVERIFY(writeTestFile(path, QByteArray("input")));
+
+    CompareWindow window;
+    window.resize(1000, 680);
+    window.show();
+    QCoreApplication::processEvents();
+    HexViewWidget* content = window.findChild<HexViewWidget*>(QStringLiteral("leftHexView"));
+    QVERIFY(content != 0);
+
+    QMimeData mimeData;
+    mimeData.setUrls(QList<QUrl>() << QUrl::fromLocalFile(path));
+    QDragEnterEvent enterEvent(QPoint(4, 4), Qt::CopyAction, &mimeData,
+                               Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(content, &enterEvent);
+    QVERIFY(enterEvent.isAccepted());
+    QVERIFY(window.statusBar()->currentMessage().contains(QStringLiteral("可以")));
+
+    QDragMoveEvent moveEvent(QPoint(4, 4), Qt::CopyAction, &mimeData,
+                             Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(content, &moveEvent);
+    QVERIFY(moveEvent.isAccepted());
+    QVERIFY(window.statusBar()->currentMessage().contains(QStringLiteral("松开")));
+
+    QDragLeaveEvent leaveEvent;
+    QApplication::sendEvent(content, &leaveEvent);
+    QVERIFY(window.statusBar()->currentMessage().isEmpty());
+}
+
+void CompareWindowUiTests::dragDropReplacementRequiresChineseConfirmation()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString firstPath = directory.filePath(QStringLiteral("first.bin"));
+    const QString secondPath = directory.filePath(QStringLiteral("second.bin"));
+    QVERIFY(writeTestFile(firstPath, QByteArray("first")));
+    QVERIFY(writeTestFile(secondPath, QByteArray("second")));
+
+    CompareWindow window;
+    window.resize(1000, 680);
+    window.show();
+    QCoreApplication::processEvents();
+    QLineEdit* left = window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
+    HexViewWidget* content = window.findChild<HexViewWidget*>(QStringLiteral("leftHexView"));
+    QVERIFY(left != 0);
+    QVERIFY(content != 0);
+    QVERIFY(sendLocalFileDrop(content, QStringList() << firstPath));
+    QCOMPARE(left->text(), QDir::toNativeSeparators(firstPath));
+
+    respondToNextMessageBox(QMessageBox::No);
+    QVERIFY(sendLocalFileDrop(content, QStringList() << secondPath));
+    QCOMPARE(left->text(), QDir::toNativeSeparators(firstPath));
+}
+
+void CompareWindowUiTests::binaryProgressFeedbackUpdatesVisibleStatus()
+{
+    CompareWindow window;
+    window.resize(1000, 680);
+    window.show();
+    window.launchWorkflow(QStringLiteral("binary"));
+
+    QProgressBar* progress = window.findChild<QProgressBar*>(
+        QStringLiteral("binaryProgressBar"));
+    QLabel* status = window.findChild<QLabel*>(QStringLiteral("binaryStatusLabel"));
+    QLabel* compared = window.findChild<QLabel*>(QStringLiteral("binaryComparedLabel"));
+    QLabel* speed = window.findChild<QLabel*>(QStringLiteral("binarySpeedLabel"));
+    QLabel* differences = window.findChild<QLabel*>(QStringLiteral("binaryDiffCountLabel"));
+    QLabel* elapsed = window.findChild<QLabel*>(QStringLiteral("binaryElapsedLabel"));
+    QVERIFY(progress != 0);
+    QVERIFY(status != 0);
+    QVERIFY(compared != 0);
+    QVERIFY(speed != 0);
+    QVERIFY(differences != 0);
+    QVERIFY(elapsed != 0);
+    QVERIFY(progress->parentWidget() != 0);
+    auto* commonStatus = dynamic_cast<workflowux::CompareShellStatusBar*>(progress->parentWidget());
+    QVERIFY(commonStatus);
+    QCOMPARE(commonStatus->progressBar(), progress);
+    QCOMPARE(commonStatus->messageLabel(), status);
+    QVERIFY(progress->y() >= 0);
+    QVERIFY(progress->isTextVisible());
+
+    QVERIFY(QMetaObject::invokeMethod(&window,
+                                      "updateCompareProgress",
+                                      Qt::DirectConnection,
+                                      Q_ARG(quint64, 8ull * 1024ull * 1024ull),
+                                      Q_ARG(quint64, 2ull * 1024ull * 1024ull),
+                                      Q_ARG(quint64, 3)));
+    QVERIFY(progress->value() > 0);
+    QVERIFY(status->text().contains(QString::fromUtf8("正在比对")));
+    QVERIFY(status->text().contains(QString::fromUtf8("已比对")));
+    QVERIFY(status->text().contains(QString::fromUtf8("速度")));
+    QVERIFY(status->text().contains(QString::fromUtf8("差异")));
+    QVERIFY(status->text().contains(QString::fromUtf8("耗时")));
+    QVERIFY(progress->format().contains(QString::fromUtf8("进度 %p%")));
+    QVERIFY(progress->format().contains(QString::fromUtf8("已比对")));
+    QVERIFY(progress->format().contains(QStringLiteral(" / ")));
+    QVERIFY(progress->format().contains(QString::fromUtf8("速度")));
+    QVERIFY(progress->format().contains(QString::fromUtf8("差异")));
+    QVERIFY(progress->format().contains(QString::fromUtf8("耗时")));
+    QVERIFY(progress->toolTip().contains(QString::fromUtf8("进度 25%")));
+    QVERIFY(compared->text().contains(QStringLiteral(" / ")));
+    QVERIFY(speed->text().contains(QStringLiteral("MB/s")));
+    QCOMPARE(differences->text(), QStringLiteral("3"));
+    QVERIFY(elapsed->text().contains(QStringLiteral("s")));
+}
+
+void CompareWindowUiTests::binaryLongShortComparisonUsesOverlapProgressAndKeepsTailDifference()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+
+    const QString leftPath = directory.filePath(QStringLiteral("long-left.bin"));
+    const QString rightPath = directory.filePath(QStringLiteral("short-right.bin"));
+    const QByteArray leftBytes(2 * 1024 * 1024 + 123, char(0x11));
+    const QByteArray rightBytes(256 * 1024 + 17, char(0x22));
+
+    QFile left(leftPath);
+    QVERIFY(left.open(QIODevice::WriteOnly));
+    QCOMPARE(left.write(leftBytes), static_cast<qint64>(leftBytes.size()));
+    left.close();
+
+    QFile right(rightPath);
+    QVERIFY(right.open(QIODevice::WriteOnly));
+    QCOMPARE(right.write(rightBytes), static_cast<qint64>(rightBytes.size()));
+    right.close();
+
+    bincompare::CompareOptions options;
+    options.bufferSize = 64 * 1024;
+    options.progressIntervalBytes = 64 * 1024;
+    options.maxDifferences = 0;
+    options.stopAfterMaxDifferences = false;
+
+    QVector<bincompare::CompareProgress> progressEvents;
+    const QByteArray leftUtf8 = leftPath.toUtf8();
+    const QByteArray rightUtf8 = rightPath.toUtf8();
+    const bincompare::CompareResult result = bincompare::compareFiles(
+        leftUtf8.constData(),
+        rightUtf8.constData(),
+        options,
+        bincompare::CancelCallback(),
+        [&progressEvents](const bincompare::CompareProgress& progress) {
+            progressEvents.append(progress);
+        });
+
+    QVERIFY(result.ok);
+    QVERIFY(result.sizeDifferent);
+    QCOMPARE(result.totalBytes, static_cast<quint64>(rightBytes.size()));
+    QCOMPARE(result.bytesCompared, static_cast<quint64>(rightBytes.size()));
+    QVERIFY(!progressEvents.isEmpty());
+    QCOMPARE(progressEvents.last().totalBytes, static_cast<quint64>(rightBytes.size()));
+    QCOMPARE(progressEvents.last().bytesCompared, static_cast<quint64>(rightBytes.size()));
+    QVERIFY(!result.differences.empty());
+    const bincompare::DifferenceRange tail = result.differences.back();
+    QCOMPARE(tail.lengthA, static_cast<quint64>(leftBytes.size() - rightBytes.size()));
+    QCOMPARE(tail.lengthB, quint64(0));
+
+    HexViewWidget leftView;
+    leftView.resize(640, 160);
+    leftView.setFiles(leftPath, rightPath, 0, 0, 0);
+    leftView.show();
+    QTest::qWait(10);
+
+    QCOMPARE(leftView.logicalFileSize(), static_cast<quint64>(leftBytes.size()));
+    QVERIFY(leftView.verticalScrollBar()->maximum() > 0);
+    leftView.scrollToLogicalOffset(static_cast<quint64>(leftBytes.size() - 1));
+    QVERIFY(leftView.firstVisibleLogicalOffset() + leftView.visibleByteCount()
+            >= static_cast<quint64>(leftBytes.size()));
+    QVERIFY(leftView.firstVisibleLogicalOffset()
+            > static_cast<quint64>(rightBytes.size()));
+}
+
+void CompareWindowUiTests::helpExplainsEveryFeatureAndShowsProductInformation()
+{
+    CompareWindow window;
+    window.show();
+
+    QAction* helpAction = window.findChild<QAction*>(QStringLiteral("helpAction"));
+    QAction* aboutAction = window.findChild<QAction*>(QStringLiteral("aboutAction"));
+    QVERIFY(helpAction != 0);
+    QVERIFY(aboutAction != 0);
+
+    helpAction->trigger();
+    HelpDialog* help = window.findChild<HelpDialog*>(QStringLiteral("helpDialog"));
+    QTRY_VERIFY(help != 0);
+    QVERIFY(help->width() <= 860);
+    QVERIFY(help->height() <= 600);
+    QTabWidget* tabs = help->findChild<QTabWidget*>(QStringLiteral("helpTabs"));
+    QVERIFY(tabs != 0);
+    QCOMPARE(tabs->count(), 5);
+    QCOMPARE(tabs->currentIndex(), static_cast<int>(HelpDialog::QuickStartPage));
+    const QString helpCapturePath = qEnvironmentVariable("COMPARE_HELP_CAPTURE");
+    if (!helpCapturePath.isEmpty()) {
+        QCoreApplication::processEvents();
+        QVERIFY(help->grab().save(helpCapturePath));
+    }
+
+    QTextBrowser* features = help->findChild<QTextBrowser*>(QStringLiteral("featuresHelp"));
+    QVERIFY(features != 0);
+    const QString featureText = features->toPlainText();
+    QVERIFY(featureText.contains(QString::fromUtf8("二进制 / 十六进制比较")));
+    QVERIFY(featureText.contains(QString::fromUtf8("递归文件夹比较")));
+    QVERIFY(featureText.contains(QString::fromUtf8("流式文本比较与双栏编辑")));
+    QVERIFY(featureText.contains(QString::fromUtf8("三方文本合并")));
+    QVERIFY(featureText.contains(QString::fromUtf8("图像像素比较")));
+    QVERIFY(featureText.contains(QString::fromUtf8("ZIP / ZIP64")));
+    QVERIFY(featureText.contains(QString::fromUtf8("CSV / TSV")));
+    QVERIFY(featureText.contains(QString::fromUtf8("EXE / DLL")));
+    QVERIFY(featureText.contains(QString::fromUtf8("音频媒体标签比较")));
+    QVERIFY(featureText.contains(QString::fromUtf8(".reg 注册表导出比较")));
+    QVERIFY(featureText.contains(QString::fromUtf8("入口：")));
+    QVERIFY(featureText.contains(QString::fromUtf8("操作：")));
+    help->close();
+    QCoreApplication::sendPostedEvents(help, QEvent::DeferredDelete);
+
+    aboutAction->trigger();
+    HelpDialog* about = window.findChild<HelpDialog*>(QStringLiteral("helpDialog"));
+    QTRY_VERIFY(about != 0);
+    tabs = about->findChild<QTabWidget*>(QStringLiteral("helpTabs"));
+    QVERIFY(tabs != 0);
+    QCOMPARE(tabs->currentIndex(), static_cast<int>(HelpDialog::SoftwareInformationPage));
+    QTextBrowser* information = about->findChild<QTextBrowser*>(QStringLiteral("softwareInformation"));
+    QVERIFY(information != 0);
+    const QString informationText = information->toPlainText();
+    QVERIFY(informationText.contains(QString::fromUtf8("作者")));
+    QVERIFY(informationText.contains(QString::fromUtf8("李昊")));
+    QVERIFY(informationText.contains(QString::fromUtf8("Windows 10 / 11 64 位")));
+    QVERIFY2(informationText.contains(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION)),
+             qPrintable(informationText));
+    QVERIFY(informationText.contains(QString::fromUtf8("当前版本")));
+    QVERIFY(informationText.contains(QString::fromUtf8("编译时间")));
+    QVERIFY(informationText.contains(QString::fromUtf8("主要用途")));
+    QVERIFY(informationText.contains(QString::fromUtf8("不会自动上传")));
+    QVERIFY(!informationText.contains(QString::fromUtf8("构建号")));
+    QVERIFY(!informationText.contains(QString::fromUtf8("技术栈")));
+    QVERIFY(!informationText.contains(QString::fromUtf8("Qt 运行库")));
+    QVERIFY(!informationText.contains(QString::fromUtf8("本 EXE 编译时间")));
+    QVERIFY(!informationText.contains(QString::fromUtf8("主版本")));
+    QVERIFY(!informationText.contains(QString::fromUtf8("次版本")));
+    QVERIFY(information->toHtml().contains(QStringLiteral("#ffffff")));
+
+
+    QPushButton* copyButton = about->findChild<QPushButton*>(
+        QStringLiteral("copySoftwareInformationButton"));
+    QPushButton* diagnosticButton = about->findChild<QPushButton*>(
+        QStringLiteral("saveDiagnosticReportButton"));
+    QVERIFY(copyButton != 0);
+    QVERIFY(diagnosticButton != 0);
+    copyButton->click();
+    QVERIFY(QApplication::clipboard()->text().contains(QString::fromUtf8("作者：李昊")));
+    QVERIFY(QApplication::clipboard()->text().contains(
+        QString::fromLatin1(BINARY_FILE_COMPARER_VERSION)));
+    QVERIFY(QApplication::clipboard()->text().contains(QString::fromUtf8("编译时间")));
+    QVERIFY(!QApplication::clipboard()->text().contains(QString::fromUtf8("构建号")));
+    QVERIFY(!QApplication::clipboard()->text().contains(QString::fromUtf8("技术栈")));
+    QVERIFY(!QApplication::clipboard()->text().contains(QString::fromUtf8("Qt 运行库")));
+
+    const QString diagnosticText = diagnostics::reportText();
+    QVERIFY(diagnosticText.contains(QString::fromUtf8("Compare 诊断报告")));
+    QVERIFY(diagnosticText.contains(QString::fromUtf8("逻辑处理器")));
+    QVERIFY(diagnosticText.contains(QString::fromUtf8("不会自动上传")));
+    QVERIFY(diagnosticText.contains(QString::fromUtf8("文件大小（请注明 GB 或 GiB）")));
+    QTemporaryDir diagnosticDirectory;
+    QVERIFY(diagnosticDirectory.isValid());
+    const QString diagnosticPath = diagnosticDirectory.filePath(
+        QString::fromUtf8("诊断 报告.txt"));
+    QString diagnosticError;
+    QVERIFY2(diagnostics::saveReport(diagnosticPath, &diagnosticError),
+             qPrintable(diagnosticError));
+    QFile diagnosticFile(diagnosticPath);
+    QVERIFY(diagnosticFile.open(QIODevice::ReadOnly));
+    const QByteArray diagnosticBytes = diagnosticFile.readAll();
+    QVERIFY(diagnosticBytes.startsWith(QByteArray::fromHex("EFBBBF")));
+    QVERIFY(QString::fromUtf8(diagnosticBytes).contains(QString::fromUtf8("隐私边界")));
+
+    about->close();
+    QCoreApplication::sendPostedEvents(about, QEvent::DeferredDelete);
+    QQuickWidget* navigation = window.findChild<QQuickWidget*>(QStringLiteral("workbenchPage"));
+    QVERIFY(navigation != 0);
+    QVERIFY(navigation->rootObject() != 0);
+    aboutAction->trigger();
+    about = window.findChild<HelpDialog*>(QStringLiteral("helpDialog"));
+    QTRY_VERIFY(about != 0);
+    information = about->findChild<QTextBrowser*>(QStringLiteral("softwareInformation"));
+    QVERIFY(information != 0);
+    const QString lightThemeInformationHtml = information->toHtml();
+    QVERIFY(lightThemeInformationHtml.contains(QStringLiteral("#ffffff")));
+    QVERIFY(lightThemeInformationHtml.contains(QStringLiteral("#20252b")));
+    QVERIFY(!lightThemeInformationHtml.contains(QStringLiteral("#20242b")));
+}
+
+void CompareWindowUiTests::settingsExposeOnlyRealPersistedCapabilities()
+{
+    CompareWindow window;
+    window.show();
+
+    QAction* settingsAction = window.findChild<QAction*>(QStringLiteral("settingsAction"));
+    QVERIFY(settingsAction != 0);
+    settingsAction->trigger();
+    SettingsDialog* dialog = window.findChild<SettingsDialog*>(QStringLiteral("settingsDialog"));
+    QTRY_VERIFY(dialog != 0);
+
+    QTabWidget* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("settingsTabs"));
+    QVERIFY(dialog->findChild<QCheckBox*>(QStringLiteral("settingsDarkTheme")) == 0);
+    QTextBrowser* shortcuts = dialog->findChild<QTextBrowser*>(
+        QStringLiteral("settingsShortcutsInformation"));
+    QTextBrowser* reports = dialog->findChild<QTextBrowser*>(
+        QStringLiteral("settingsReportInformation"));
+    QVERIFY(tabs != 0);
+    QCOMPARE(tabs->count(), 4);
+    QVERIFY(shortcuts != 0);
+    QVERIFY(reports != 0);
+    QTableWidget* formatTable = dialog->findChild<QTableWidget*>(
+        QStringLiteral("settingsFormatTable"));
+    QCheckBox* archiveFormat = dialog->findChild<QCheckBox*>(
+        QStringLiteral("formatEnabled_archive"));
+    QPushButton* resetFormats = dialog->findChild<QPushButton*>(
+        QStringLiteral("settingsFormatReset"));
+    QAction* archiveAction = window.findChild<QAction*>(
+        QStringLiteral("archiveCompareAction"));
+    QVERIFY(formatTable != 0);
+    QCOMPARE(formatTable->rowCount(), 8);
+    QVERIFY(archiveFormat != 0);
+    QVERIFY(archiveFormat->isChecked());
+    QVERIFY(resetFormats != 0);
+    QVERIFY(archiveAction != 0);
+    QVERIFY(shortcuts->toPlainText().contains(QString::fromUtf8("快捷键编辑与冲突检测尚未实现")));
+    QVERIFY(reports->toPlainText().contains(QString::fromUtf8("当前没有统一打印总线")));
+    const QString settingsCapturePath = qEnvironmentVariable("COMPARE_SETTINGS_CAPTURE");
+    if (!settingsCapturePath.isEmpty()) {
+        QCoreApplication::processEvents();
+        QVERIFY(dialog->grab().save(settingsCapturePath));
+    }
+
+    archiveFormat->setChecked(false);
+    resetFormats->click();
+    QVERIFY(archiveFormat->isChecked());
+    archiveFormat->setChecked(false);
+    dialog->accept();
+    QTRY_VERIFY(window.styleSheet().contains(QStringLiteral("#f0f1f3")));
+    QVERIFY(!window.styleSheet().contains(QStringLiteral("#111827")));
+    QSettings settings(QSettings::defaultFormat(),
+                       QSettings::UserScope,
+                       QStringLiteral("LiHao"),
+                       QStringLiteral("Compare"));
+    settings.sync();
+    QVERIFY(!settings.contains(QStringLiteral("appearance/darkTheme")));
+    QVERIFY(!archiveAction->isEnabled());
+    QVERIFY(archiveAction->toolTip().contains(QString::fromUtf8("设置中禁用")));
+    formatregistry::reset();
+}
+
+void CompareWindowUiTests::binaryReportIsReadableFilterableAndNavigable()
+{
+    binaryreport::Data data;
+    data.status = binaryreport::CompletedDifferent;
+    data.leftPath = QStringLiteral("D:/data/left.bin");
+    data.rightPath = QStringLiteral("D:/data/right.bin");
+    data.sizeA = 300ULL * 1024ULL * 1024ULL * 1024ULL;
+    data.sizeB = data.sizeA + 4;
+    data.bytesCompared = data.sizeA;
+    data.totalBytes = data.sizeA;
+    data.elapsedMs = 450000;
+
+    bincompare::DifferenceRange replacement;
+    replacement.offsetA = 16;
+    replacement.offsetB = 16;
+    replacement.lengthA = 2;
+    replacement.lengthB = 2;
+    replacement.sampleA = {0x10, 0x11};
+    replacement.sampleB = {0x20, 0x21};
+    data.differences.append(replacement);
+
+    bincompare::DifferenceRange insertion;
+    insertion.offsetA = 32;
+    insertion.offsetB = 32;
+    insertion.lengthA = 0;
+    insertion.lengthB = 4;
+    insertion.sampleB = {0x30, 0x31, 0x32, 0x33};
+    data.differences.append(insertion);
+
+    CompareWindow window;
+    BinaryReportDialog dialog(data, &window);
+    QTableView* table = dialog.findChild<QTableView*>(
+        QStringLiteral("reportDifferenceTable"));
+    QComboBox* filter = dialog.findChild<QComboBox*>(QStringLiteral("reportFilter"));
+    QVERIFY(table != 0);
+    QVERIFY(filter != 0);
+    QCOMPARE(table->model()->rowCount(), 2);
+    QCOMPARE(table->model()->index(0, 1).data().toString(), QString::fromUtf8("替换"));
+    QCOMPARE(table->model()->index(1, 1).data().toString(), QString::fromUtf8("仅右侧/插入"));
+    QVERIFY(dialog.findChild<QLabel*>(QStringLiteral("reportSpeedValue"))
+                ->text().contains(QStringLiteral("MiB/s")));
+    QLabel* scope = dialog.findChild<QLabel*>(QStringLiteral("reportExportScope"));
+    QPushButton* printButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("printReportButton"));
+    QVERIFY(scope != 0);
+    QVERIFY(scope->text().contains(QString::fromUtf8("当前有界保留")));
+    QVERIFY(printButton != 0);
+    QVERIFY(!printButton->isEnabled());
+
+    filter->setCurrentText(QString::fromUtf8("替换"));
+    QCOMPARE(table->model()->rowCount(), 1);
+
+    QSignalSpy activated(&dialog, SIGNAL(differenceActivated(int)));
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "activateCurrentDifference",
+                                      Q_ARG(QModelIndex, table->model()->index(0, 0))));
+    QCOMPARE(activated.count(), 1);
+    QCOMPARE(activated.first().first().toInt(), 0);
+
+    const QString capturePath = qEnvironmentVariable("COMPARE_REPORT_CAPTURE");
+    if (!capturePath.isEmpty()) {
+        filter->setCurrentIndex(0);
+        dialog.show();
+        QTest::qWait(20);
+        QVERIFY(dialog.grab().save(capturePath));
+    }
+}
+
+void CompareWindowUiTests::differenceOnlyViewCollapsesEqualRegions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString leftPath = directory.filePath(QStringLiteral("left.bin"));
+    const QString rightPath = directory.filePath(QStringLiteral("right.bin"));
+    QByteArray leftBytes(1024 * 1024, '\0');
+    QByteArray rightBytes = leftBytes;
+    rightBytes[4096] = '\x11';
+    rightBytes[900000] = '\x22';
+    QFile left(leftPath);
+    QVERIFY(left.open(QIODevice::WriteOnly));
+    QCOMPARE(left.write(leftBytes), static_cast<qint64>(leftBytes.size()));
+    left.close();
+    QFile right(rightPath);
+    QVERIFY(right.open(QIODevice::WriteOnly));
+    QCOMPARE(right.write(rightBytes), static_cast<qint64>(rightBytes.size()));
+    right.close();
+
+    HexViewWidget view;
+    view.resize(640, 64);
+    view.setFiles(leftPath, rightPath, 0, 0, 0);
+    view.show();
+    QTest::qWait(10);
+    const int completeMaximum = view.verticalScrollBar()->maximum();
+
+    QVector<QPair<quint64, quint64> > ranges;
+    ranges.append(qMakePair(static_cast<quint64>(4096), static_cast<quint64>(1)));
+    ranges.append(qMakePair(static_cast<quint64>(900000), static_cast<quint64>(1)));
+    view.setDifferenceRanges(ranges);
+    view.setDifferencesOnly(true);
+
+    QVERIFY(view.differencesOnly());
+    QVERIFY(view.verticalScrollBar()->maximum() > 0);
+    QVERIFY(view.verticalScrollBar()->maximum() < completeMaximum);
+    view.verticalScrollBar()->setValue(view.verticalScrollBar()->maximum());
+    QVERIFY(view.firstVisibleLogicalOffset() + view.visibleByteCount() > 800000);
+    view.setDifferencesOnly(false);
+    QVERIFY(!view.differencesOnly());
+    QCOMPARE(view.verticalScrollBar()->maximum(), completeMaximum);
+}
+
+void CompareWindowUiTests::binaryEditsDynamicallyRecompareWithoutSaving()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString leftPath = directory.filePath(QStringLiteral("left.bin"));
+    const QString rightPath = directory.filePath(QStringLiteral("right.bin"));
+    const QByteArray original = QByteArray::fromHex("0011223344556677");
+    QFile left(leftPath);
+    QVERIFY(left.open(QIODevice::WriteOnly));
+    QCOMPARE(left.write(original), static_cast<qint64>(original.size()));
+    left.close();
+    QFile right(rightPath);
+    QVERIFY(right.open(QIODevice::WriteOnly));
+    QCOMPARE(right.write(original), static_cast<qint64>(original.size()));
+    right.close();
+
+    CompareWindow window;
+    window.resize(1100, 700);
+    window.show();
+    window.launchWorkflow(QStringLiteral("binary"));
+    QLineEdit* leftPathEdit = window.findChild<QLineEdit*>(
+        QStringLiteral("binaryLeftPath"));
+    QLineEdit* rightPathEdit = window.findChild<QLineEdit*>(
+        QStringLiteral("binaryRightPath"));
+    QPushButton* startButton = window.findChild<QPushButton*>(
+        QStringLiteral("primaryButton"));
+    QLabel* status = window.findChild<QLabel*>(QStringLiteral("binaryStatusLabel"));
+    HexViewWidget* leftHex = window.findChild<HexViewWidget*>(
+        QStringLiteral("leftHexView"));
+    QAction* differencesOnly = window.findChild<QAction*>(
+        QStringLiteral("differencesOnlyAction"));
+    QAction* rulesAction = window.findChild<QAction*>(
+        QStringLiteral("binaryRulesAction"));
+    QAction* formatAction = window.findChild<QAction*>(
+        QStringLiteral("binaryFormatAction"));
+    QToolButton* parameterToggle = window.findChild<QToolButton*>(
+        QStringLiteral("parameterToggle"));
+    QLineEdit* lineBytes = window.findChild<QLineEdit*>(
+        QStringLiteral("binaryLineBytes"));
+    QVERIFY(leftPathEdit != 0);
+    QVERIFY(rightPathEdit != 0);
+    QVERIFY(startButton != 0);
+    QVERIFY(status != 0);
+    QVERIFY(leftHex != 0);
+    QVERIFY(differencesOnly != 0);
+    QVERIFY(rulesAction != 0);
+    QVERIFY(formatAction != 0);
+    QVERIFY(parameterToggle != 0);
+    QVERIFY(lineBytes != 0);
+
+    leftPathEdit->setText(leftPath);
+    rightPathEdit->setText(rightPath);
+    startButton->click();
+    QTRY_VERIFY(status->text().contains(QString::fromUtf8("完全相同")));
+
+    QVERIFY(leftHex->replaceByte(1, 0xFE));
+    QVERIFY(status->text().contains(QString::fromUtf8("旧差异已失效")));
+    QVERIFY(!differencesOnly->isEnabled());
+    QElapsedTimer dynamicWait;
+    dynamicWait.start();
+    while (!status->text().contains(QString::fromUtf8("动态重比完成（当前未保存内容）"))
+           && dynamicWait.elapsed() < 10000) {
+        QTest::qWait(20);
+    }
+    QVERIFY2(status->text().contains(QString::fromUtf8("动态重比完成（当前未保存内容）")),
+             qPrintable(status->text()));
+    QVERIFY(status->text().contains(QString::fromUtf8("内容不同")));
+    QVERIFY(differencesOnly->isEnabled());
+    QFile unchangedAfterReplace(leftPath);
+    QVERIFY(unchangedAfterReplace.open(QIODevice::ReadOnly));
+    QCOMPARE(unchangedAfterReplace.readAll(), original);
+
+    QVERIFY(leftHex->undoEdit());
+    QTRY_VERIFY(status->text().contains(QString::fromUtf8("动态重比完成")));
+    QVERIFY(status->text().contains(QString::fromUtf8("完全相同")));
+    QVERIFY(!leftHex->hasEdits());
+
+    QVERIFY(leftHex->insertBytes(2, QByteArray::fromHex("A5")));
+    QTRY_VERIFY(status->text().contains(QString::fromUtf8("动态重比完成（当前未保存内容）")));
+    QVERIFY(status->text().contains(QString::fromUtf8("内容或长度不同")));
+    QVERIFY(leftHex->undoEdit());
+    QTRY_VERIFY(status->text().contains(QString::fromUtf8("完全相同")));
+
+    QVERIFY(leftHex->removeBytes(2));
+    QTRY_VERIFY(status->text().contains(QString::fromUtf8("动态重比完成（当前未保存内容）")));
+    QVERIFY(status->text().contains(QString::fromUtf8("内容或长度不同")));
+    QVERIFY(leftHex->undoEdit());
+    QTRY_VERIFY(status->text().contains(QString::fromUtf8("完全相同")));
+
+    QVERIFY2(rulesAction->toolTip().contains(QString::fromUtf8("不提供内容转换")),
+             qPrintable(rulesAction->toolTip()));
+    rulesAction->trigger();
+    QVERIFY(parameterToggle->isChecked());
+    QVERIFY(status->text().contains(QString::fromUtf8("规则仅包括")));
+    QVERIFY(formatAction->toolTip().contains(QString::fromUtf8("1–256 字节")));
+    formatAction->trigger();
+    QCOMPARE(QApplication::focusWidget(), lineBytes);
+    QVERIFY(status->text().contains(QString::fromUtf8("格式仅控制")));
+
+    QFile unchangedAtEnd(leftPath);
+    QVERIFY(unchangedAtEnd.open(QIODevice::ReadOnly));
+    QCOMPARE(unchangedAtEnd.readAll(), original);
+    // 退出当前作用域也是回归项：带编辑历史的视图必须安全析构。
+}
+
+void CompareWindowUiTests::binaryDynamicRecompareLimitUsesChineseBoundary()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString leftPath = directory.filePath(QStringLiteral("large-left.bin"));
+    const QString rightPath = directory.filePath(QStringLiteral("large-right.bin"));
+    const QByteArray original(2 * 1024 * 1024 + 1, '\0');
+    QFile left(leftPath);
+    QVERIFY(left.open(QIODevice::WriteOnly));
+    QCOMPARE(left.write(original), static_cast<qint64>(original.size()));
+    left.close();
+    QFile right(rightPath);
+    QVERIFY(right.open(QIODevice::WriteOnly));
+    QCOMPARE(right.write(original), static_cast<qint64>(original.size()));
+    right.close();
+
+    CompareWindow window;
+    window.resize(1000, 680);
+    window.show();
+    window.launchWorkflow(QStringLiteral("binary"));
+    window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->setText(leftPath);
+    window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))->setText(rightPath);
+    QPushButton* startButton = window.findChild<QPushButton*>(
+        QStringLiteral("primaryButton"));
+    QLabel* status = window.findChild<QLabel*>(QStringLiteral("binaryStatusLabel"));
+    HexViewWidget* leftHex = window.findChild<HexViewWidget*>(
+        QStringLiteral("leftHexView"));
+    QAction* differencesOnly = window.findChild<QAction*>(
+        QStringLiteral("differencesOnlyAction"));
+    QVERIFY(startButton != 0);
+    QVERIFY(status != 0);
+    QVERIFY(leftHex != 0);
+    QVERIFY(differencesOnly != 0);
+
+    startButton->click();
+    QTRY_VERIFY(status->text().contains(QString::fromUtf8("完全相同")));
+    QVERIFY(leftHex->replaceByte(0, 0x7F));
+    QVERIFY(status->text().contains(QString::fromUtf8("超过 4 MiB")));
+    QVERIFY(status->text().contains(QString::fromUtf8("请先保存修改，再按 F5")));
+    QVERIFY(!differencesOnly->isEnabled());
+    QTest::qWait(500);
+    QVERIFY(status->text().contains(QString::fromUtf8("不自动重比")));
+
+    QFile unchanged(leftPath);
+    QVERIFY(unchanged.open(QIODevice::ReadOnly));
+    QCOMPARE(unchanged.read(1), QByteArray(1, '\0'));
+}
+
+void CompareWindowUiTests::hexEditingIsSparseUndoableAndAtomic()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString leftPath = directory.filePath(QStringLiteral("editable.bin"));
+    const QString rightPath = directory.filePath(QStringLiteral("reference.bin"));
+    QByteArray bytes(8192, '\0');
+    QFile left(leftPath);
+    QVERIFY(left.open(QIODevice::WriteOnly));
+    QCOMPARE(left.write(bytes), static_cast<qint64>(bytes.size()));
+    left.close();
+    QFile right(rightPath);
+    QVERIFY(right.open(QIODevice::WriteOnly));
+    QCOMPARE(right.write(bytes), static_cast<qint64>(bytes.size()));
+    right.close();
+
+    HexViewWidget view;
+    view.resize(640, 160);
+    view.setFiles(leftPath, rightPath, 100, 100, 0);
+    view.show();
+    view.selectLogicalOffset(4096);
+    QTest::keyClicks(&view, QStringLiteral("AB"));
+    QCOMPARE(view.editedByteCount(), 1);
+    QVERIFY(view.hasEdits());
+    QVERIFY(view.undoEdit());
+    QCOMPARE(view.editedByteCount(), 0);
+    QVERIFY(view.redoEdit());
+    QCOMPARE(view.editedByteCount(), 1);
+    QVERIFY(view.replaceByte(8091, 0xCD));
+    QCOMPARE(view.editedByteCount(), 2);
+
+    QString error;
+    QVERIFY2(view.saveEdits(&error), qPrintable(error));
+    QVERIFY(!view.hasEdits());
+    QFile saved(leftPath);
+    QVERIFY(saved.open(QIODevice::ReadOnly));
+    QVERIFY(saved.seek(4196));
+    QCOMPARE(static_cast<unsigned char>(saved.read(1).at(0)), static_cast<unsigned char>(0xAB));
+    QVERIFY(saved.seek(8191));
+    QCOMPARE(static_cast<unsigned char>(saved.read(1).at(0)), static_cast<unsigned char>(0xCD));
+}
+
+void CompareWindowUiTests::hexStructuralEditingIsUndoableAndAtomic()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString leftPath = directory.filePath(QStringLiteral("editable.bin"));
+    const QString rightPath = directory.filePath(QStringLiteral("reference.bin"));
+    const QByteArray bytes = QByteArray::fromHex("1020304050607080");
+    QFile left(leftPath);
+    QVERIFY(left.open(QIODevice::WriteOnly));
+    QCOMPARE(left.write(bytes), static_cast<qint64>(bytes.size()));
+    left.close();
+    QFile right(rightPath);
+    QVERIFY(right.open(QIODevice::WriteOnly));
+    QCOMPARE(right.write(bytes), static_cast<qint64>(bytes.size()));
+    right.close();
+
+    HexViewWidget view;
+    view.setFiles(leftPath, rightPath, 2, 1, 0);
+    view.selectLogicalOffset(2);
+    QVERIFY(view.insertBytes(2, QByteArray(1, char(0))));
+    QVERIFY(view.hasEdits());
+    QVERIFY(view.canUndoEdit());
+    QVERIFY(view.removeBytes(4));
+    QVERIFY(view.undoEdit());
+    QVERIFY(view.undoEdit());
+    QVERIFY(!view.hasEdits());
+    QVERIFY(view.canRedoEdit());
+    QVERIFY(view.redoEdit());
+    QVERIFY(view.redoEdit());
+
+    QString error;
+    QVERIFY2(view.saveEdits(&error), qPrintable(error));
+    QFile saved(leftPath);
+    QVERIFY(saved.open(QIODevice::ReadOnly));
+    QCOMPARE(saved.readAll(), QByteArray::fromHex("1020304000507080"));
+}
+
+void CompareWindowUiTests::hexCanInsertIntoEmptyFile()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString emptyPath = directory.filePath(QStringLiteral("empty.bin"));
+    const QString referencePath = directory.filePath(QStringLiteral("reference.bin"));
+    QFile empty(emptyPath);
+    QVERIFY(empty.open(QIODevice::WriteOnly));
+    empty.close();
+    QFile reference(referencePath);
+    QVERIFY(reference.open(QIODevice::WriteOnly));
+    reference.close();
+
+    HexViewWidget view;
+    view.setFiles(emptyPath, referencePath, 0, 0, 0);
+    QVERIFY(view.insertBytes(0, QByteArray::fromHex("A55A")));
+    QVERIFY(view.hasEdits());
+    QCOMPARE(view.editedByteCount(), 2);
+    QString error;
+    QVERIFY2(view.saveEdits(&error), qPrintable(error));
+    QFile saved(emptyPath);
+    QVERIFY(saved.open(QIODevice::ReadOnly));
+    QCOMPARE(saved.readAll(), QByteArray::fromHex("A55A"));
+}
+
+void CompareWindowUiTests::hexMultiByteReplacementIsOneUndoStep()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString leftPath = directory.filePath(QStringLiteral("editable.bin"));
+    const QString rightPath = directory.filePath(QStringLiteral("reference.bin"));
+    const QByteArray bytes = QByteArray::fromHex("0011223344556677");
+    QFile left(leftPath);
+    QVERIFY(left.open(QIODevice::WriteOnly));
+    QCOMPARE(left.write(bytes), static_cast<qint64>(bytes.size()));
+    left.close();
+    QFile right(rightPath);
+    QVERIFY(right.open(QIODevice::WriteOnly));
+    QCOMPARE(right.write(bytes), static_cast<qint64>(bytes.size()));
+    right.close();
+
+    HexViewWidget view;
+    view.setFiles(leftPath, rightPath, 2, 2, 0);
+    QVERIFY(view.replaceBytes(1, QByteArray::fromHex("A1B2C3")));
+    QCOMPARE(view.editedByteCount(), 3);
+    QVERIFY(view.undoEdit());
+    QVERIFY(!view.hasEdits());
+    QCOMPARE(view.editedByteCount(), 0);
+    QVERIFY(view.redoEdit());
+    QCOMPARE(view.editedByteCount(), 3);
+    QString error;
+    QVERIFY2(view.saveEdits(&error), qPrintable(error));
+    QFile saved(leftPath);
+    QVERIFY(saved.open(QIODevice::ReadOnly));
+    QCOMPARE(saved.readAll(), QByteArray::fromHex("001122A1B2C36677"));
+}
+
+void CompareWindowUiTests::hexViewUsesCompactOffsetsAndVirtualScrolling()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString leftPath = directory.filePath(QStringLiteral("left.bin"));
+    const QString rightPath = directory.filePath(QStringLiteral("right.bin"));
+    QByteArray leftBytes(4096, '\0');
+    QByteArray rightBytes = leftBytes;
+    rightBytes[2048] = '\x7f';
+    QFile left(leftPath);
+    QVERIFY(left.open(QIODevice::WriteOnly));
+    QCOMPARE(left.write(leftBytes), static_cast<qint64>(leftBytes.size()));
+    left.close();
+    QFile right(rightPath);
+    QVERIFY(right.open(QIODevice::WriteOnly));
+    QCOMPARE(right.write(rightBytes), static_cast<qint64>(rightBytes.size()));
+    right.close();
+
+    HexViewWidget view;
+    view.resize(640, 200);
+    view.setFiles(leftPath, rightPath, 0, 0, 0);
+    view.show();
+    QTest::qWait(10);
+
+    QCOMPARE(view.bytesPerLine(), 16);
+    QCOMPARE(view.offsetText(0x68debull), QStringLiteral("00068DEB"));
+    QCOMPARE(view.offsetText(0x174876e800ull), QStringLiteral("174876E800"));
+    QVERIFY(view.visibleByteCount() < static_cast<quint64>(leftBytes.size()));
+    QVERIFY(view.verticalScrollBar()->maximum() > 0);
+
+    QSignalSpy spy(&view, &HexViewWidget::firstVisibleLogicalOffsetChanged);
+    view.verticalScrollBar()->setValue(view.verticalScrollBar()->maximum());
+    QVERIFY(spy.count() > 0);
+    QVERIFY(view.firstVisibleLogicalOffset() > 0);
+}
+
+void CompareWindowUiTests::overviewViewportCanBeDragged()
+{
+    DiffOverviewWidget overview;
+    overview.resize(40, 400);
+    bincompare::CompareOptions options;
+    QVector<bincompare::DifferenceRange> differences;
+    bincompare::DifferenceRange difference;
+    difference.offsetA = 500000;
+    difference.offsetB = 500000;
+    difference.length = 16;
+    differences.append(difference);
+    overview.setDifferences(differences, options, 1000000);
+    overview.setViewport(0, 100000);
+    QPalette darkPalette = overview.palette();
+    darkPalette.setColor(QPalette::Base, QColor(15, 23, 42));
+    darkPalette.setColor(QPalette::AlternateBase, QColor(30, 41, 59));
+    darkPalette.setColor(QPalette::Mid, QColor(71, 85, 105));
+    darkPalette.setColor(QPalette::Highlight, QColor(56, 189, 248));
+    overview.setPalette(darkPalette);
+    overview.show();
+    QTest::qWait(10);
+
+    QImage overviewImage(overview.size(), QImage::Format_RGB32);
+    overview.render(&overviewImage);
+    QCOMPARE(overviewImage.pixelColor(0, 0), QColor(15, 23, 42));
+    QCOMPARE(overviewImage.pixelColor(12, 60), QColor(30, 41, 59));
+
+    QSignalSpy spy(&overview, &DiffOverviewWidget::logicalOffsetActivated);
+    QTest::mousePress(&overview, Qt::LeftButton, Qt::NoModifier, QPoint(20, 20));
+    QTest::mouseMove(&overview, QPoint(20, 300), 10);
+    QTest::mouseRelease(&overview, Qt::LeftButton, Qt::NoModifier, QPoint(20, 300));
+    QVERIFY(spy.count() > 0);
+    QVERIFY(spy.last().at(0).toULongLong() > 0);
+}
+
+QTEST_MAIN(CompareWindowUiTests)
+#include "test_comparewindow.moc"

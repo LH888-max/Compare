@@ -1,0 +1,642 @@
+#include "foldercomparedialog.h"
+
+#include <QApplication>
+#include <QAction>
+#include <QBrush>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDir>
+#include <QEventLoop>
+#include <QFile>
+#include <QImage>
+#include <QLabel>
+#include <QLineEdit>
+#include <QItemSelectionModel>
+#include <QMessageBox>
+#include <QMenuBar>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QScrollBar>
+#include <QTableView>
+#include <QTableWidget>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QToolButton>
+#include <QStringList>
+
+#include <iostream>
+
+namespace {
+
+bool require(bool condition, const char* message)
+{
+    if (!condition) {
+        std::cerr << "FAILED: " << message << std::endl;
+    }
+    return condition;
+}
+
+bool writeFile(const QString& path, const QByteArray& data)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+}
+
+QColor backgroundColor(const QModelIndex& index)
+{
+    const QVariant background = index.data(Qt::BackgroundRole);
+    if (background.canConvert<QBrush>()) {
+        return background.value<QBrush>().color();
+    }
+    if (background.canConvert<QColor>()) {
+        return background.value<QColor>();
+    }
+    return QColor();
+}
+
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    QApplication app(argc, argv);
+    QTemporaryDir directory;
+    if (!require(directory.isValid(), "temporary directory should be valid")) {
+        return 1;
+    }
+
+    const QString left = directory.filePath(QStringLiteral("left"));
+    const QString right = directory.filePath(QStringLiteral("right"));
+    QDir().mkpath(left);
+    QDir().mkpath(right);
+    if (!require(writeFile(left + QStringLiteral("/same.bin"), QByteArray("ok"))
+                 && writeFile(right + QStringLiteral("/same.bin"), QByteArray("ok"))
+                 && writeFile(left + QStringLiteral("/different.bin"), QByteArray("0123456789"))
+                 && writeFile(right + QStringLiteral("/different.bin"), QByteArray("9876543210")),
+                 "UI fixtures should be written")) {
+        return 1;
+    }
+
+    FolderCompareDialog dialog;
+    QLineEdit* leftEdit = dialog.findChild<QLineEdit*>(QStringLiteral("folderLeftPath"));
+    QLineEdit* rightEdit = dialog.findChild<QLineEdit*>(QStringLiteral("folderRightPath"));
+    QLineEdit* excludeEdit = dialog.findChild<QLineEdit*>(
+        QStringLiteral("folderExcludePatterns"));
+    QTableView* table = dialog.findChild<QTableView*>(QStringLiteral("folderResults"));
+    QTableView* rightTable = dialog.findChild<QTableView*>(
+        QStringLiteral("folderRightResults"));
+    QLabel* status = dialog.findChild<QLabel*>(QStringLiteral("folderStatus"));
+    QPushButton* start = dialog.findChild<QPushButton*>(QStringLiteral("folderStartButton"));
+    QComboBox* filter = dialog.findChild<QComboBox*>(QStringLiteral("folderFilter"));
+    QPushButton* exportButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderExportButton"));
+    QPushButton* copyToLeftButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderCopyToLeftButton"));
+    QPushButton* copyToRightButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderCopyToRightButton"));
+    QPushButton* moveToLeftButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderMoveToLeftButton"));
+    QPushButton* moveToRightButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderMoveToRightButton"));
+    QPushButton* deleteLeftButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderDeleteLeftButton"));
+    QPushButton* deleteRightButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderDeleteRightButton"));
+    QPushButton* renameLeftButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderRenameLeftButton"));
+    QPushButton* renameRightButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderRenameRightButton"));
+    QPushButton* pauseOperationsButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderPauseOperationsButton"));
+    QPushButton* retryOperationsButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderRetryOperationsButton"));
+    QPushButton* resumeOperationsButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderResumeOperationsButton"));
+    QPushButton* discardRecoveryButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderDiscardRecoveryButton"));
+    QPushButton* syncButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderSyncButton"));
+    QPushButton* allButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderShowAllButton"));
+    QPushButton* differencesButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderShowDifferencesButton"));
+    QPushButton* sameButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderShowSameButton"));
+    QPushButton* structureButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderStructureButton"));
+    QPushButton* expandButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderExpandButton"));
+    QPushButton* collapseButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderCollapseButton"));
+    QPushButton* refreshButton = dialog.findChild<QPushButton*>(
+        QStringLiteral("folderRefreshButton"));
+    QPlainTextEdit* logView = dialog.findChild<QPlainTextEdit*>(
+        QStringLiteral("folderLog"));
+    QCheckBox* modifiedTimeCheck = dialog.findChild<QCheckBox*>(
+        QStringLiteral("folderCompareModifiedTime"));
+    QSpinBox* modifiedTimeTolerance = dialog.findChild<QSpinBox*>(
+        QStringLiteral("folderModifiedTimeTolerance"));
+    QToolButton* advancedToggle = dialog.findChild<QToolButton*>(
+        QStringLiteral("folderAdvancedToggle"));
+    QMenuBar* menuBar = dialog.findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
+    QWidget* advancedOptions = dialog.findChild<QWidget*>(
+        QStringLiteral("folderAdvancedOptions"));
+    QWidget* pairedResults = dialog.findChild<QWidget*>(
+        QStringLiteral("folderPairedResults"));
+    QPushButton* previousDifference = dialog.findChild<QPushButton*>(
+        QStringLiteral("pairedPreviousDifference"));
+    QPushButton* nextDifference = dialog.findChild<QPushButton*>(
+        QStringLiteral("pairedNextDifference"));
+    QLabel* differencePosition = dialog.findChild<QLabel*>(
+        QStringLiteral("pairedDifferencePosition"));
+    if (!require(leftEdit && rightEdit && excludeEdit && table && rightTable
+                 && status && start
+                 && filter && exportButton && copyToLeftButton && copyToRightButton
+                 && syncButton && modifiedTimeCheck && modifiedTimeTolerance,
+                  "folder dialog controls should be discoverable")) {
+        return 1;
+    }
+    if (!require(advancedToggle && advancedOptions && pairedResults && previousDifference
+                 && nextDifference && differencePosition && allButton
+                 && differencesButton && sameButton && structureButton
+                 && expandButton && collapseButton && refreshButton && logView,
+                 "folder workflow and difference navigation should be discoverable")) {
+        return 1;
+    }
+    const QStringList expectedMenuTitles = {
+        QString::fromUtf8("会话(S)"),
+        QString::fromUtf8("文件(F)"),
+        QString::fromUtf8("编辑(E)"),
+        QString::fromUtf8("搜索(R)"),
+        QString::fromUtf8("视图(V)"),
+        QString::fromUtf8("工具(T)"),
+        QString::fromUtf8("帮助(H)")
+    };
+    QStringList actualMenuTitles;
+    if (menuBar) {
+        for (QAction* menuAction : menuBar->actions()) {
+            actualMenuTitles.append(menuAction->text());
+        }
+    }
+    if (!require(menuBar && actualMenuTitles == expectedMenuTitles,
+                 "folder session shell should keep the fixed menu titles and order")) {
+        return 1;
+    }
+    if (!require(moveToLeftButton && moveToRightButton
+                     && deleteLeftButton && deleteRightButton
+                     && renameLeftButton && renameRightButton
+                     && pauseOperationsButton && retryOperationsButton
+                     && resumeOperationsButton && discardRecoveryButton,
+                 "V3.66 file operation and recovery commands should be discoverable")) {
+        return 1;
+    }
+    if (!require(allButton->isChecked() && structureButton->isChecked()
+                 && logView->isReadOnly() && logView->maximumHeight() <= 82,
+                 "folder comparison should default to All and Structure with a compact read-only log")) {
+        return 1;
+    }
+    if (!require(dialog.findChild<QTableWidget*>() == 0
+                      && table->model() == rightTable->model()
+                      && table->selectionModel() == rightTable->selectionModel()
+                      && table->selectionMode() == QAbstractItemView::ExtendedSelection
+                      && rightTable->selectionMode() == QAbstractItemView::ExtendedSelection
+                      && table->model()->objectName() == QStringLiteral("folderResultsModel"),
+                  "folder results should use aligned paired views with batch selection")) {
+        return 1;
+    }
+    if (!require(!advancedOptions->isVisible()
+                     && dialog.minimumWidth() == 760,
+                 "advanced options should start collapsed in the compact window")) {
+        return 1;
+    }
+    dialog.resize(760, 520);
+    dialog.show();
+    QApplication::processEvents();
+    if (!require(qAbs(leftEdit->geometry().center().y()
+                      - rightEdit->geometry().center().y()) <= 2
+                     && pairedResults->height() > dialog.height() / 2
+                     && table->columnWidth(0) >= 64
+                     && rightTable->columnWidth(1) >= 48,
+                 "compact folder layout should keep both paths on one row and results dominant")) {
+        return 1;
+    }
+    if (!require(!modifiedTimeCheck->isChecked()
+                 && modifiedTimeTolerance->value() == 0
+                 && modifiedTimeTolerance->maximum() == 315360000,
+                 "timestamp controls should preserve default folder comparison behavior")) {
+        return 1;
+    }
+
+    leftEdit->setText(left);
+    rightEdit->setText(right);
+    if (!require(writeFile(left + QStringLiteral("/ignored.tmp"), QByteArray("left-temp"))
+                 && writeFile(right + QStringLiteral("/ignored.tmp"), QByteArray("right-temp")),
+                 "excluded UI fixtures should be written")) {
+        return 1;
+    }
+    excludeEdit->setText(QStringLiteral("*.tmp"));
+    if (!require(QMetaObject::invokeMethod(&dialog, "startCompare", Qt::DirectConnection),
+                  "folder comparison should start through the dialog")) {
+        return 1;
+    }
+    const bool timestampControlsDisabledWhileRunning = !modifiedTimeCheck->isEnabled()
+        && !modifiedTimeTolerance->isEnabled();
+
+    QEventLoop loop;
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    timeout.setInterval(5000);
+    QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+    QTimer poll;
+    poll.setInterval(20);
+    QObject::connect(&poll, &QTimer::timeout, [&]() {
+        if (table->model()->rowCount() == 2 && start->isEnabled()) {
+            loop.quit();
+        }
+    });
+    timeout.start();
+    poll.start();
+    loop.exec();
+
+    int failures = 0;
+    failures += !require(table->model()->rowCount() == 2 && start->isEnabled(),
+                         "background folder results should reach the table");
+    failures += !require(timestampControlsDisabledWhileRunning
+                         && modifiedTimeCheck->isEnabled()
+                         && modifiedTimeTolerance->isEnabled(),
+                         "timestamp controls should be locked only while comparison runs");
+    failures += !require(status->text().contains(QString::fromUtf8("文件夹比较完成")),
+                         "dialog should report completion");
+    failures += !require(logView->toPlainText().contains(QString::fromUtf8("开始比较"))
+                         && logView->toPlainText().contains(QString::fromUtf8("比较完成"))
+                         && expandButton->isEnabled() && collapseButton->isEnabled()
+                         && refreshButton->isEnabled(),
+                         "folder log and structure commands should become available after comparison");
+    failures += !require(filter->isEnabled() && exportButton->isEnabled(),
+                         "filter and report export should enable after completion");
+    failures += !require(syncButton->isEnabled(),
+                         "bidirectional sync review should enable when differences exist");
+    failures += !require(table->model()->columnCount() == 8
+                         && table->model()->headerData(2, Qt::Horizontal).toString()
+                                == QString::fromUtf8("大小")
+                         && table->model()->headerData(3, Qt::Horizontal).toString()
+                                == QString::fromUtf8("大小")
+                         && !table->model()->index(0, 4).data().toString().isEmpty()
+                         && !table->model()->index(0, 6).data().toString().isEmpty(),
+                         "folder results should show timestamps and synchronization advice");
+    bool sawEqualColor = false;
+    bool sawDifferentColor = false;
+    for (int row = 0; row < table->model()->rowCount(); ++row) {
+        const QString statusText = table->model()->index(row, 0).data().toString();
+        const QColor statusColor = backgroundColor(table->model()->index(row, 0));
+        if (statusText == QString::fromUtf8("相同")) {
+            sawEqualColor = sawEqualColor || statusColor == QColor(225, 245, 230);
+        } else if (statusText == QString::fromUtf8("不同")) {
+            sawDifferentColor = sawDifferentColor
+                || statusColor == QColor(255, 225, 228);
+        }
+    }
+    failures += !require(sawEqualColor && sawDifferentColor,
+                         "folder result colors should distinguish equal and different rows");
+    failures += !require(table->isColumnHidden(3) && table->isColumnHidden(5)
+                         && table->isColumnHidden(6) && table->isColumnHidden(7)
+                         && rightTable->isColumnHidden(0)
+                         && rightTable->isColumnHidden(2)
+                         && rightTable->isColumnHidden(4)
+                         && rightTable->isColumnHidden(7)
+                         && table->model()->index(0, 1).data(Qt::ToolTipRole)
+                                .toString().contains(QString::fromUtf8("同步建议")),
+                         "folder panes should avoid repeated common columns and retain details in tooltips");
+    failures += !require(previousDifference->isEnabled()
+                         && nextDifference->isEnabled()
+                         && table->currentIndex().row() == rightTable->currentIndex().row()
+                         && differencePosition->text().contains(QString::fromUtf8("差异 1 / 1")),
+                         "folder comparison should open on the first available difference");
+    table->sortByColumn(2, Qt::AscendingOrder);
+    failures += !require(table->model()->index(0, 2).data().toString() == QStringLiteral("2 B")
+                         && table->model()->index(1, 2).data().toString() == QStringLiteral("10 B"),
+                         "folder sizes should sort by byte count rather than formatted text");
+    const QString sortCaptureDir = qEnvironmentVariable("COMPARE_SORT_CAPTURE_DIR");
+    if (!sortCaptureDir.isEmpty()) {
+        failures += !require(dialog.grab().save(
+                                 sortCaptureDir + QStringLiteral("/folder_size_ascending.png")),
+                             "numeric folder sort capture should be saved");
+    }
+    table->sortByColumn(2, Qt::DescendingOrder);
+    failures += !require(table->model()->index(0, 2).data().toString() == QStringLiteral("10 B")
+                         && table->model()->index(1, 2).data().toString() == QStringLiteral("2 B"),
+                         "folder size descending sort should reverse the numeric order");
+    table->sortByColumn(0, Qt::AscendingOrder);
+    nextDifference->click();
+    QApplication::processEvents();
+    failures += !require(table->currentIndex().row() == rightTable->currentIndex().row()
+                         && table->model()->index(table->currentIndex().row(), 0)
+                                .data(Qt::UserRole + 1).toBool()
+                         && differencePosition->text().contains(QString::fromUtf8("差异 1 / 1")),
+                         "next difference should select the same highlighted row on both sides");
+    const QString captureDir = qEnvironmentVariable("COMPARE_POPULATED_CAPTURE_DIR");
+    if (!captureDir.isEmpty()) {
+        failures += !require(dialog.grab().save(captureDir + QStringLiteral("/folder.png")),
+                             "populated folder capture should be saved");
+    }
+    table->verticalScrollBar()->setRange(0, 100);
+    rightTable->verticalScrollBar()->setRange(0, 100);
+    table->verticalScrollBar()->setValue(37);
+    failures += !require(rightTable->verticalScrollBar()->value() == 37,
+                         "paired folder views should synchronize vertical scrolling");
+    table->clearSelection();
+    QApplication::processEvents();
+    failures += !require(!copyToLeftButton->isEnabled() && !copyToRightButton->isEnabled(),
+                         "copy actions should require an explicit selection");
+    table->selectRow(0);
+    QApplication::processEvents();
+    failures += !require(renameLeftButton->isEnabled() && renameRightButton->isEnabled(),
+                         "single common-file selection should enable explicit-side rename");
+    table->selectionModel()->select(table->model()->index(1, 0),
+                                    QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    QApplication::processEvents();
+    failures += !require(table->selectionModel()->selectedRows().size() == 2
+                          && rightTable->selectionModel()->selectedRows().size() == 2
+                          && copyToLeftButton->isEnabled() && copyToRightButton->isEnabled()
+                          && moveToLeftButton->isEnabled() && moveToRightButton->isEnabled()
+                          && deleteLeftButton->isEnabled() && deleteRightButton->isEnabled()
+                          && !renameLeftButton->isEnabled() && !renameRightButton->isEnabled(),
+                          "batch selection should enable copy, move and delete but not single rename");
+    QImage selectionImage(table->viewport()->size(), QImage::Format_RGB32);
+    table->viewport()->render(&selectionImage);
+    const QRect currentRect = table->visualRect(table->model()->index(0, 0));
+    const QRect additionalRect = table->visualRect(table->model()->index(1, 0));
+    const QColor currentColor = selectionImage.pixelColor(currentRect.topLeft() + QPoint(3, 3));
+    const QColor additionalColor = selectionImage.pixelColor(
+        additionalRect.topLeft() + QPoint(3, 3));
+    const bool currentLooksOrange = currentColor.red() > currentColor.green()
+        && currentColor.green() > currentColor.blue();
+    failures += !require(currentLooksOrange
+                          && additionalColor == table->palette().color(QPalette::Highlight)
+                          && additionalColor != currentColor,
+                          "batch selection should distinguish the orange current row from additional selections");
+    if (!captureDir.isEmpty()) {
+        failures += !require(dialog.grab().save(
+                                 captureDir + QStringLiteral("/folder_batch_selection.png")),
+                             "folder batch selection capture should be saved");
+    }
+    bool confirmedTwoFiles = false;
+    QTimer::singleShot(0, [&]() {
+        QMessageBox* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        if (box) {
+            confirmedTwoFiles = box->text().contains(QString::fromUtf8("2 个文件"));
+            box->done(QMessageBox::No);
+        }
+    });
+    copyToRightButton->click();
+    failures += !require(confirmedTwoFiles,
+                          "batch copy confirmation should report both selected files");
+    table->clearSelection();
+
+    filter->setCurrentIndex(1);
+    QApplication::processEvents();
+    failures += !require(table->model()->rowCount() == 1
+                         && table->model()->index(0, 0).data().toString() == QString::fromUtf8("不同"),
+                         "difference filter should hide equal rows");
+    failures += !require(differencesButton->isChecked(),
+                         "difference filter should synchronize the direct Diffs command state");
+    filter->setCurrentIndex(2);
+    QApplication::processEvents();
+    failures += !require(table->model()->rowCount() == 1
+                         && table->model()->index(0, 0).data().toString() == QString::fromUtf8("相同"),
+                         "equal filter should hide differences");
+    failures += !require(sameButton->isChecked(),
+                         "equal filter should synchronize the direct Same command state");
+    filter->setCurrentIndex(5);
+    QApplication::processEvents();
+    failures += !require(table->model()->rowCount() == 0
+                         && table->property("emptyStateText").toString()
+                                == QString::fromUtf8("当前筛选没有匹配结果")
+                         && rightTable->property("emptyStateText").toString()
+                                == QString::fromUtf8("当前筛选没有匹配结果"),
+                         "empty folder filter should explain the blank paired result");
+    const QString emptyCaptureDir = qEnvironmentVariable("COMPARE_EMPTY_CAPTURE_DIR");
+    if (!emptyCaptureDir.isEmpty()) {
+        failures += !require(dialog.grab().save(
+                                 emptyCaptureDir
+                                     + QStringLiteral("/folder_filter_empty.png")),
+                             "empty folder filter capture should be saved");
+    }
+    filter->setCurrentIndex(0);
+    QApplication::processEvents();
+
+    bool opened = false;
+    QString openedLeft;
+    QString openedRight;
+    QObject::connect(&dialog, &FolderCompareDialog::openFilesRequested,
+                     [&](const QString& leftPath, const QString& rightPath) {
+        opened = true;
+        openedLeft = leftPath;
+        openedRight = rightPath;
+    });
+    QMetaObject::invokeMethod(&dialog,
+                              "openSelectedFile",
+                              Qt::DirectConnection,
+                              Q_ARG(int, 0),
+                              Q_ARG(int, 0));
+    failures += !require(opened && !openedLeft.isEmpty() && !openedRight.isEmpty(),
+                         "double-click handler should hand a common file pair to the main window");
+
+    QTemporaryDir orphanDirectory;
+    failures += !require(orphanDirectory.isValid(),
+                         "orphan color temporary directory should be valid");
+    const QString orphanLeft = orphanDirectory.filePath(QStringLiteral("left"));
+    const QString orphanRight = orphanDirectory.filePath(QStringLiteral("right"));
+    QDir().mkpath(orphanLeft);
+    QDir().mkpath(orphanRight);
+    failures += !require(writeFile(orphanLeft + QStringLiteral("/left-only.bin"),
+                                   QByteArray("left"))
+                         && writeFile(orphanRight + QStringLiteral("/right-only.bin"),
+                                      QByteArray("right")),
+                         "orphan color fixtures should be written");
+    FolderCompareDialog orphanDialog;
+    QLineEdit* orphanLeftEdit = orphanDialog.findChild<QLineEdit*>(
+        QStringLiteral("folderLeftPath"));
+    QLineEdit* orphanRightEdit = orphanDialog.findChild<QLineEdit*>(
+        QStringLiteral("folderRightPath"));
+    QPushButton* orphanStart = orphanDialog.findChild<QPushButton*>(
+        QStringLiteral("folderStartButton"));
+    QTableView* orphanTable = orphanDialog.findChild<QTableView*>(
+        QStringLiteral("folderResults"));
+    failures += !require(orphanLeftEdit && orphanRightEdit && orphanStart && orphanTable,
+                         "orphan color dialog controls should be discoverable");
+    if (orphanLeftEdit && orphanRightEdit && orphanStart && orphanTable) {
+        orphanLeftEdit->setText(orphanLeft);
+        orphanRightEdit->setText(orphanRight);
+        orphanDialog.show();
+        QApplication::processEvents();
+        failures += !require(QMetaObject::invokeMethod(&orphanDialog,
+                                                       "startCompare",
+                                                       Qt::DirectConnection),
+                             "orphan color comparison should start through the dialog");
+        QEventLoop orphanLoop;
+        QTimer orphanTimeout;
+        orphanTimeout.setSingleShot(true);
+        orphanTimeout.setInterval(5000);
+        QObject::connect(&orphanTimeout,
+                         &QTimer::timeout,
+                         &orphanLoop,
+                         &QEventLoop::quit);
+        QTimer orphanPoll;
+        orphanPoll.setInterval(20);
+        QObject::connect(&orphanPoll, &QTimer::timeout, [&]() {
+            if (orphanTable->model()->rowCount() == 2 && orphanStart->isEnabled()) {
+                orphanLoop.quit();
+            }
+        });
+        orphanTimeout.start();
+        orphanPoll.start();
+        orphanLoop.exec();
+
+        bool sawLeftOnlyColor = false;
+        bool sawRightOnlyColor = false;
+        const QColor orphanColor(242, 232, 255);
+        for (int row = 0; row < orphanTable->model()->rowCount(); ++row) {
+            const QString statusText =
+                orphanTable->model()->index(row, 0).data().toString();
+            const QColor statusColor =
+                backgroundColor(orphanTable->model()->index(row, 0));
+            if (statusText == QString::fromUtf8("仅左侧")) {
+                sawLeftOnlyColor = statusColor == orphanColor;
+            } else if (statusText == QString::fromUtf8("仅右侧")) {
+                sawRightOnlyColor = statusColor == orphanColor;
+            }
+        }
+        failures += !require(sawLeftOnlyColor && sawRightOnlyColor,
+                             "folder result colors should distinguish orphan rows");
+
+        QPushButton* syncPreviewButton = orphanDialog.findChild<QPushButton*>(
+            QStringLiteral("folderSyncButton"));
+        QWidget* syncPreview = orphanDialog.findChild<QWidget*>(
+            QStringLiteral("folderSyncPreview"));
+        QComboBox* syncOperation = orphanDialog.findChild<QComboBox*>(
+            QStringLiteral("folderSyncOperation"));
+        QLabel* syncSummary = orphanDialog.findChild<QLabel*>(
+            QStringLiteral("folderSyncSummary"));
+        QPushButton* syncAccept = orphanDialog.findChild<QPushButton*>(
+            QStringLiteral("folderSyncAccept"));
+        QPushButton* syncCancelPreview = orphanDialog.findChild<QPushButton*>(
+            QStringLiteral("folderSyncCancelPreview"));
+        QPushButton* syncNow = orphanDialog.findChild<QPushButton*>(
+            QStringLiteral("folderSyncNow"));
+        failures += !require(syncPreviewButton && syncPreview && syncOperation
+                                 && syncSummary && syncAccept
+                                 && syncCancelPreview && syncNow,
+                             "Folder Sync preview controls should be discoverable");
+        if (syncPreviewButton && syncPreview && syncOperation && syncSummary
+            && syncAccept && syncCancelPreview && syncNow) {
+            syncPreviewButton->click();
+            QApplication::processEvents();
+            failures += !require(syncPreview->isVisible()
+                                     && syncSummary->text().contains(QStringLiteral("A → B 1"))
+                                     && syncSummary->text().contains(QStringLiteral("B → A 1"))
+                                     && syncSummary->palette().color(QPalette::WindowText)
+                                            == QColor(QStringLiteral("#183247"))
+                                     && !syncNow->isEnabled(),
+                                 "Folder Sync should show a readable bidirectional preview before execution");
+            syncOperation->setCurrentIndex(1);
+            failures += !require(syncSummary->text().contains(QStringLiteral("执行 1 个")),
+                                 "direction selection should immediately recalculate the preview");
+            syncOperation->setCurrentIndex(3);
+            failures += !require(syncSummary->text().contains(QStringLiteral("删除 B 1"))
+                                     && syncSummary->text().contains(
+                                         QString::fromUtf8("系统回收站")),
+                                 "mirror-to-right preview should expose destructive delete semantics");
+            syncOperation->setCurrentIndex(1);
+            syncAccept->click();
+            failures += !require(syncNow->isEnabled()
+                                     && syncSummary->text().contains(QStringLiteral("预览已接受")),
+                                 "Accept should explicitly unlock Sync Now");
+            const QString syncCaptureDir = qEnvironmentVariable("COMPARE_SYNC_CAPTURE_DIR");
+            if (!syncCaptureDir.isEmpty()) {
+                failures += !require(orphanDialog.grab().save(
+                                         syncCaptureDir
+                                             + QStringLiteral("/folder_sync_preview.png")),
+                                     "Folder Sync preview capture should be saved");
+                if (qEnvironmentVariableIntValue("COMPARE_SYNC_CAPTURE_COMPACT") == 1) {
+                    orphanDialog.resize(760, 520);
+                    QApplication::processEvents();
+                    failures += !require(syncPreview->isVisible()
+                                             && syncOperation->isVisible()
+                                             && syncAccept->isVisible()
+                                             && syncCancelPreview->isVisible()
+                                             && syncNow->isVisible()
+                                             && orphanDialog.grab().save(
+                                                 syncCaptureDir
+                                                     + QStringLiteral(
+                                                         "/folder_sync_preview_760x520.png")),
+                                         "760x520 Folder Sync preview should remain visible and be saved");
+                }
+            }
+            syncCancelPreview->click();
+            failures += !require(!syncPreview->isVisible() && !syncNow->isEnabled(),
+                                 "Cancel preview should close it without executing files");
+        }
+    }
+
+    QTemporaryDir treeDirectory;
+    const QString treeLeft = treeDirectory.filePath(QStringLiteral("left"));
+    const QString treeRight = treeDirectory.filePath(QStringLiteral("right"));
+    QDir().mkpath(treeLeft + QStringLiteral("/src/core"));
+    QDir().mkpath(treeRight + QStringLiteral("/src/core"));
+    failures += !require(writeFile(treeLeft + QStringLiteral("/src/core/value.bin"),
+                                   QByteArray("left"))
+                         && writeFile(treeRight + QStringLiteral("/src/core/value.bin"),
+                                      QByteArray("right")),
+                         "nested folder fixtures should be written");
+    FolderCompareDialog treeDialog;
+    QLineEdit* treeLeftEdit = treeDialog.findChild<QLineEdit*>(QStringLiteral("folderLeftPath"));
+    QLineEdit* treeRightEdit = treeDialog.findChild<QLineEdit*>(QStringLiteral("folderRightPath"));
+    QPushButton* treeStart = treeDialog.findChild<QPushButton*>(QStringLiteral("folderStartButton"));
+    QTableView* treeView = treeDialog.findChild<QTableView*>(QStringLiteral("folderResults"));
+    QPushButton* treeStructure = treeDialog.findChild<QPushButton*>(QStringLiteral("folderStructureButton"));
+    QPushButton* treeExpand = treeDialog.findChild<QPushButton*>(QStringLiteral("folderExpandButton"));
+    QPushButton* treeCollapse = treeDialog.findChild<QPushButton*>(QStringLiteral("folderCollapseButton"));
+    treeLeftEdit->setText(treeLeft);
+    treeRightEdit->setText(treeRight);
+    QMetaObject::invokeMethod(&treeDialog, "startCompare", Qt::DirectConnection);
+    QEventLoop treeLoop;
+    QTimer treePoll;
+    treePoll.setInterval(20);
+    QObject::connect(&treePoll, &QTimer::timeout, [&]() {
+        if (treeStart->isEnabled() && treeView->model()->rowCount() == 3) {
+            treeLoop.quit();
+        }
+    });
+    QTimer::singleShot(5000, &treeLoop, &QEventLoop::quit);
+    treePoll.start();
+    treeLoop.exec();
+    failures += !require(treeView->model()->rowCount() == 3
+                         && treeView->model()->index(0, 1).data().toString().contains(QStringLiteral("src"))
+                         && treeView->model()->index(1, 1).data().toString().contains(QStringLiteral("core")),
+                         "Structure should show nested folders in place on both aligned panes");
+    const QString treeCaptureDir = qEnvironmentVariable("COMPARE_TREE_CAPTURE_DIR");
+    if (!treeCaptureDir.isEmpty()) {
+        treeDialog.show();
+        QApplication::processEvents();
+        failures += !require(treeDialog.grab().save(
+                                 treeCaptureDir + QStringLiteral("/folder_structure.png")),
+                             "nested folder structure capture should be saved");
+    }
+    treeCollapse->click();
+    failures += !require(treeView->model()->rowCount() == 1,
+                         "Collapse should retain only the top-level folder row");
+    treeExpand->click();
+    failures += !require(treeView->model()->rowCount() == 3,
+                         "Expand should restore all nested folder and file rows");
+    treeStructure->click();
+    failures += !require(treeView->model()->rowCount() == 1
+                         && treeView->model()->index(0, 1).data().toString()
+                                == QStringLiteral("src/core/value.bin"),
+                         "Structure off should show the complete relative-path list");
+
+    if (failures == 0) {
+        std::cout << "All folder compare dialog tests passed" << std::endl;
+    }
+    return failures == 0 ? 0 : 1;
+}

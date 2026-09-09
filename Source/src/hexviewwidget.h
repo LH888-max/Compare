@@ -1,0 +1,126 @@
+#ifndef HEXVIEWWIDGET_H
+#define HEXVIEWWIDGET_H
+
+#include <QAbstractScrollArea>
+#include <QByteArray>
+#include <QPair>
+#include <QString>
+#include <QVector>
+
+class Chunks;
+class QFile;
+class UndoStack;
+
+class HexViewWidget : public QAbstractScrollArea {
+    Q_OBJECT
+
+public:
+    explicit HexViewWidget(QWidget* parent = 0);
+    ~HexViewWidget() override;
+
+    void setFiles(const QString& path,
+                  const QString& otherPath,
+                  quint64 startOffset,
+                  quint64 otherStartOffset,
+                  quint64 compareLength);
+    void clearView();
+    void setBytesPerLine(int bytesPerLine);
+    int bytesPerLine() const;
+    void scrollToLogicalOffset(quint64 logicalOffset);
+    void setFirstVisibleLogicalOffset(quint64 logicalOffset);
+    quint64 firstVisibleLogicalOffset() const;
+    quint64 visibleByteCount() const;
+    QString offsetText(quint64 absoluteOffset) const;
+    void setCurrentRange(quint64 logicalOffset, quint64 length);
+    void setSearchRange(quint64 absoluteOffset, quint64 length);
+    void setDifferenceRanges(const QVector<QPair<quint64, quint64> >& ranges);
+    void setDifferencesOnly(bool enabled);
+    bool differencesOnly() const;
+    bool replaceByte(quint64 logicalOffset, unsigned char value);
+    bool replaceBytes(quint64 logicalOffset, const QByteArray& bytes);
+    bool insertBytes(quint64 logicalOffset, const QByteArray& bytes);
+    bool removeBytes(quint64 logicalOffset, quint64 length = 1);
+    bool undoEdit();
+    bool redoEdit();
+    bool canUndoEdit() const;
+    bool canRedoEdit() const;
+    bool saveEdits(QString* error = 0);
+    bool writeSnapshot(const QString& path, QString* error = 0) const;
+    int editedByteCount() const;
+    bool hasEdits() const;
+    quint64 logicalFileSize() const;
+    void selectLogicalOffset(quint64 logicalOffset);
+    bool hasSelection() const;
+    quint64 selectedLogicalOffset() const;
+    void setEditingEnabled(bool enabled);
+
+signals:
+    void firstVisibleLogicalOffsetChanged(quint64 logicalOffset);
+    void editStateChanged(bool modified);
+    void contentsEdited();
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void wheelEvent(QWheelEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+
+private slots:
+    void verticalValueChanged(int value);
+
+private:
+    static const int kScrollResolution = 1000000;
+
+    struct DisplayBand {
+        quint64 startLine;
+        quint64 lineCount;
+        quint64 displayStart;
+    };
+
+    QByteArray readWindow(const QString& path, quint64 offset, int length,
+                          bool applyEdits = false) const;
+    quint64 physicalTotalLines() const;
+    quint64 totalLines() const;
+    quint64 visibleLines() const;
+    quint64 maximumFirstLine() const;
+    int verticalValueForLine(quint64 line) const;
+    quint64 lineForVerticalValue(int value) const;
+    int offsetDigitsFor(quint64 absoluteOffset) const;
+    int offsetDigits() const;
+    int contentWidth() const;
+    quint64 logicalLineForDisplayLine(quint64 displayLine) const;
+    quint64 displayLineForLogicalLine(quint64 logicalLine) const;
+    void rebuildDifferenceBands();
+    void updateScrollBars();
+    void setFirstLine(quint64 line, bool notify);
+    void clearEditState();
+    void refreshLogicalSize();
+    bool byteEdited(quint64 logicalOffset) const;
+
+    QString path_;
+    QString otherPath_;
+    quint64 startOffset_;
+    quint64 otherStartOffset_;
+    quint64 totalLogicalBytes_;
+    quint64 otherAvailableBytes_;
+    quint64 compareLengthLimit_;
+    quint64 firstLine_;
+    quint64 currentOffset_;
+    quint64 currentLength_;
+    quint64 searchOffset_;
+    quint64 searchLength_;
+    int bytesPerLine_;
+    QVector<QPair<quint64, quint64> > differenceRanges_;
+    QVector<DisplayBand> displayBands_;
+    bool differencesOnly_;
+    QFile* sourceDevice_;
+    Chunks* chunks_;
+    UndoStack* undoStack_;
+    quint64 selectedLogicalOffset_;
+    bool hasSelection_;
+    int pendingHexNibble_;
+    bool editingEnabled_;
+};
+
+#endif // HEXVIEWWIDGET_H

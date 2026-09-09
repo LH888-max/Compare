@@ -1,0 +1,478 @@
+#include "registrycomparer.h"
+
+#include "tablecomparer.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+#include <QStringConverter>
+#include <QTextStream>
+
+namespace {
+
+QString text(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+
+QString tsvField(const QString& value)
+{
+    if (!value.contains(QLatin1Char('\t')) && !value.contains(QLatin1Char('"'))
+        && !value.contains(QLatin1Char('\r')) && !value.contains(QLatin1Char('\n'))) {
+        return value;
+    }
+    QString escaped = value;
+    escaped.replace(QStringLiteral("\""), QStringLiteral("\"\""));
+    return QLatin1Char('"') + escaped + QLatin1Char('"');
+}
+
+bool decodeQuoted(const QString& source, QString* value)
+{
+    if (source.size() < 2 || source.at(0) != QLatin1Char('"')) {
+        return false;
+    }
+    QString result;
+    bool escaped = false;
+    for (int i = 1; i < source.size(); ++i) {
+        const QChar character = source.at(i);
+        if (escaped) {
+            if (character == QLatin1Char('"') || character == QLatin1Char('\\')) {
+                result.append(character);
+            } else {
+                result.append(QLatin1Char('\\'));
+                result.append(character);
+            }
+            escaped = false;
+        } else if (character == QLatin1Char('\\')) {
+            escaped = true;
+        } else if (character == QLatin1Char('"')) {
+            if (!source.mid(i + 1).trimmed().isEmpty()) {
+                return false;
+            }
+            *value = result;
+            return true;
+        } else {
+            result.append(character);
+        }
+    }
+    return false;
+}
+
+int valueSeparator(const QString& line)
+{
+    bool quoted = false;
+    bool escaped = false;
+    for (int i = 0; i < line.size(); ++i) {
+        const QChar character = line.at(i);
+        if (escaped) {
+            escaped = false;
+        } else if (character == QLatin1Char('\\') && quoted) {
+            escaped = true;
+        } else if (character == QLatin1Char('"')) {
+            quoted = !quoted;
+        } else if (character == QLatin1Char('=') && !quoted) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+bool normalizeHex(const QString& source, QString* value)
+{
+    QString result;
+    for (int i = 0; i < source.size(); ++i) {
+        const QChar character = source.at(i);
+        if (character == QLatin1Char(',') || character == QLatin1Char('\\')
+            || character.isSpace()) {
+            continue;
+        }
+        const ushort code = character.unicode();
+        if (!((code >= '0' && code <= '9') || (code >= 'a' && code <= 'f')
+              || (code >= 'A' && code <= 'F'))) {
+            return false;
+        }
+        result.append(character.toLower());
+    }
+    if ((result.size() & 1) != 0) {
+        return false;
+    }
+    *value = result;
+    return true;
+}
+
+QString normalizeHive(QString path)
+{
+    const struct HiveAlias { const char* shortName; const char* longName; } aliases[] = {
+        {"HKLM", "HKEY_LOCAL_MACHINE"}, {"HKCU", "HKEY_CURRENT_USER"},
+        {"HKCR", "HKEY_CLASSES_ROOT"}, {"HKU", "HKEY_USERS"},
+        {"HKCC", "HKEY_CURRENT_CONFIG"}
+    };
+    for (size_t i = 0; i < sizeof(aliases) / sizeof(aliases[0]); ++i) {
+        const QString shortName = QString::fromLatin1(aliases[i].shortName);
+        if (path.compare(shortName, Qt::CaseInsensitive) == 0
+            || path.startsWith(shortName + QLatin1Char('\\'), Qt::CaseInsensitive)) {
+            path.replace(0, shortName.size(), QString::fromLatin1(aliases[i].longName));
+            break;
+        }
+    }
+    return path.toCaseFolded();
+}
+
+bool parseValue(const QString& source,
+                QString* type,
+                QString* data)
+{
+    const QString value = source.trimmed();
+    if (value == QStringLiteral("-")) {
+        *type = QStringLiteral("DELETE_VALUE");
+        data->clear();
+        return true;
+    }
+    if (value.startsWith(QLatin1Char('"'))) {
+        *type = QStringLiteral("REG_SZ");
+        return decodeQuoted(value, data);
+    }
+    if (value.startsWith(QStringLiteral("dword:"), Qt::CaseInsensitive)) {
+        bool ok = false;
+        const QString digits = value.mid(6).trimmed();
+        const quint32 number = digits.toUInt(&ok, 16);
+        if (!ok || digits.isEmpty() || digits.size() > 8) {
+            return false;
+        }
+        *type = QStringLiteral("REG_DWORD");
+        *data = QStringLiteral("%1").arg(number, 8, 16, QLatin1Char('0'));
+        return true;
+    }
+    if (value.startsWith(QStringLiteral("hex:"), Qt::CaseInsensitive)) {
+        *type = QStringLiteral("REG_BINARY");
+        return normalizeHex(value.mid(4), data);
+    }
+    if (value.startsWith(QStringLiteral("hex("), Qt::CaseInsensitive)) {
+        const int close = value.indexOf(QStringLiteral("):"));
+        if (close <= 4) {
+            return false;
+        }
+        bool ok = false;
+        const uint code = value.mid(4, close - 4).toUInt(&ok, 16);
+        if (!ok) {
+            return false;
+        }
+        *type = text("REG_HEX_%1").arg(code, 0, 16);
+        return normalizeHex(value.mid(close + 2), data);
+    }
+    return false;
+}
+
+bool writeRecord(QFile* output,
+                 const QString& identity,
+                 const QString& type,
+                 const QString& data,
+                 QString* error)
+{
+    const QByteArray record = (tsvField(identity) + QLatin1Char('\t')
+        + tsvField(type) + QLatin1Char('\t') + tsvField(data) + QLatin1Char('\n')).toUtf8();
+    if (output->write(record) != record.size()) {
+        *error = text("写入注册表规范化临时文件失败：") + output->errorString();
+        return false;
+    }
+    return true;
+}
+
+bool canonicalizeRegistry(const QString& sourcePath,
+                          const QString& outputPath,
+                          qint64 maxLogicalLineBytes,
+                          registrycompare::CancelCallback shouldCancel,
+                          const std::function<void(quint64, quint64)>& updateProgress,
+                          quint64* entries,
+                          QString* error,
+                          bool* canceled)
+{
+    QFile source(sourcePath);
+    if (!source.open(QIODevice::ReadOnly)) {
+        *error = text("无法打开注册表导出文件：") + source.errorString();
+        return false;
+    }
+    QFile output(outputPath);
+    if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        *error = text("无法创建注册表规范化临时文件：") + output.errorString();
+        return false;
+    }
+    const QByteArray prefix = source.peek(16);
+    QTextStream stream(&source);
+    stream.setAutoDetectUnicode(true);
+    stream.setEncoding(prefix.startsWith("REGEDIT4") ? QStringConverter::System
+                                                     : QStringConverter::Utf8);
+
+    QString currentKey;
+    bool headerSeen = false;
+    quint64 lineNumber = 0;
+    *entries = 0;
+    while (!stream.atEnd()) {
+        if (shouldCancel && shouldCancel()) {
+            *canceled = true;
+            return false;
+        }
+        QString line = stream.readLine();
+        ++lineNumber;
+        if (lineNumber == 1 && !line.isEmpty() && line.at(0) == QChar(0xfeff)) {
+            line.remove(0, 1);
+        }
+        while (line.trimmed().endsWith(QLatin1Char('\\'))) {
+            QString trimmed = line.trimmed();
+            trimmed.chop(1);
+            if (stream.atEnd()) {
+                *error = text("注册表续行在文件末尾被截断（第 %1 行）。").arg(lineNumber);
+                return false;
+            }
+            line = trimmed + stream.readLine().trimmed();
+            ++lineNumber;
+            if (line.toUtf8().size() > maxLogicalLineBytes) {
+                *error = text("注册表逻辑行超过安全上限（第 %1 行）。").arg(lineNumber);
+                return false;
+            }
+        }
+        if (line.toUtf8().size() > maxLogicalLineBytes) {
+            *error = text("注册表逻辑行超过安全上限（第 %1 行）。").arg(lineNumber);
+            return false;
+        }
+        const QString trimmed = line.trimmed();
+        if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char(';'))) {
+            updateProgress(static_cast<quint64>(source.pos()), *entries);
+            continue;
+        }
+        if (!headerSeen) {
+            if (trimmed != QStringLiteral("Windows Registry Editor Version 5.00")
+                && trimmed.compare(QStringLiteral("REGEDIT4"), Qt::CaseInsensitive) != 0) {
+                *error = text("注册表导出文件头无效。");
+                return false;
+            }
+            headerSeen = true;
+            updateProgress(static_cast<quint64>(source.pos()), *entries);
+            continue;
+        }
+        if (trimmed.startsWith(QLatin1Char('[')) && trimmed.endsWith(QLatin1Char(']'))) {
+            QString key = trimmed.mid(1, trimmed.size() - 2).trimmed();
+            bool deleted = key.startsWith(QLatin1Char('-'));
+            if (deleted) key.remove(0, 1);
+            if (key.isEmpty()) {
+                *error = text("注册表键名为空（第 %1 行）。").arg(lineNumber);
+                return false;
+            }
+            currentKey = normalizeHive(key);
+            if (!writeRecord(&output, QStringLiteral("K:") + currentKey,
+                             deleted ? QStringLiteral("DELETE_KEY") : QStringLiteral("KEY"),
+                             QString(), error)) {
+                return false;
+            }
+            ++*entries;
+        } else {
+            if (currentKey.isEmpty()) {
+                *error = text("注册表值位于任何键之前（第 %1 行）。").arg(lineNumber);
+                return false;
+            }
+            const int separator = valueSeparator(trimmed);
+            if (separator <= 0) {
+                *error = text("注册表值语法无效（第 %1 行）。").arg(lineNumber);
+                return false;
+            }
+            const QString nameSource = trimmed.left(separator).trimmed();
+            QString name;
+            if (nameSource == QStringLiteral("@")) {
+                name = QStringLiteral("@");
+            } else if (!decodeQuoted(nameSource, &name)) {
+                *error = text("注册表值名称无效（第 %1 行）。").arg(lineNumber);
+                return false;
+            }
+            QString type;
+            QString data;
+            if (!parseValue(trimmed.mid(separator + 1), &type, &data)) {
+                *error = text("注册表值数据无效（第 %1 行）。").arg(lineNumber);
+                return false;
+            }
+            const QString identity = QStringLiteral("V:") + currentKey
+                + QLatin1Char('\\') + name.toCaseFolded();
+            if (!writeRecord(&output, identity, type, data, error)) {
+                return false;
+            }
+            ++*entries;
+        }
+        if ((lineNumber & 1023ull) == 0) {
+            updateProgress(static_cast<quint64>(source.pos()), *entries);
+        }
+    }
+    if (!headerSeen) {
+        *error = text("注册表导出文件为空或缺少文件头。");
+        return false;
+    }
+    if (!output.flush() || output.error() != QFile::NoError) {
+        *error = text("刷新注册表规范化临时文件失败：") + output.errorString();
+        return false;
+    }
+    updateProgress(static_cast<quint64>(source.size()), *entries);
+    return true;
+}
+
+QString capturedField(const tablecompare::TableDifference& difference,
+                      bool left,
+                      int column)
+{
+    const int position = difference.fieldPreviewColumns.indexOf(column);
+    if (position < 0) return QString();
+    const QStringList& values = left ? difference.fieldPreviewsA
+                                     : difference.fieldPreviewsB;
+    return position < values.size() ? values.at(position) : QString();
+}
+
+} // namespace
+
+namespace registrycompare {
+
+RegistryDifference::RegistryDifference()
+    : kind(Modified)
+{
+}
+
+RegistryCompareOptions::RegistryCompareOptions()
+    : sortMemoryBytes(64ll * 1024ll * 1024ll),
+      maxLogicalLineBytes(64ll * 1024ll * 1024ll),
+      maxDifferences(10000)
+{
+}
+
+RegistryProgress::RegistryProgress()
+    : phase(ReadingLeft),
+      sizeA(0), sizeB(0), bytesReadA(0), bytesReadB(0),
+      entriesA(0), entriesB(0), differencesFound(0)
+{
+}
+
+RegistryCompareResult::RegistryCompareResult()
+    : ok(false), canceled(false), equal(false), maxDifferencesReached(false)
+{
+}
+
+RegistryCompareResult compareRegistryExports(const QString& pathA,
+                                              const QString& pathB,
+                                              const RegistryCompareOptions& options,
+                                              CancelCallback shouldCancel,
+                                              ProgressCallback onProgress)
+{
+    RegistryCompareResult result;
+    result.pathA = pathA;
+    result.pathB = pathB;
+    const QFileInfo infoA(pathA);
+    const QFileInfo infoB(pathB);
+    if (!infoA.exists() || !infoA.isFile() || !infoB.exists() || !infoB.isFile()) {
+        result.error = text("注册表比较输入必须是两个现有 .reg 文件。");
+        return result;
+    }
+    if (options.sortMemoryBytes < 1024ll * 1024ll
+        || options.sortMemoryBytes > 512ll * 1024ll * 1024ll
+        || options.maxLogicalLineBytes <= 0 || options.maxLogicalLineBytes > 64ll * 1024ll * 1024ll
+        || options.maxDifferences == 0) {
+        result.error = text("注册表比较参数超出安全范围。");
+        return result;
+    }
+    result.progress.sizeA = static_cast<quint64>(infoA.size());
+    result.progress.sizeB = static_cast<quint64>(infoB.size());
+    const QDateTime modifiedA = infoA.lastModified();
+    const QDateTime modifiedB = infoB.lastModified();
+    const QString temporaryRoot = options.sortTemporaryDirectory.trimmed().isEmpty()
+        ? QDir::tempPath() : options.sortTemporaryDirectory.trimmed();
+    QTemporaryDir temporaryDirectory(
+        QDir(temporaryRoot).filePath(text("Compare_registry_XXXXXX")));
+    if (!temporaryDirectory.isValid()) {
+        result.error = text("无法创建注册表比较临时目录：") + temporaryRoot;
+        return result;
+    }
+    const auto emitProgress = [&]() { if (onProgress) onProgress(result.progress); };
+    bool canceled = false;
+    const QString canonicalA = QDir(temporaryDirectory.path()).filePath(QStringLiteral("left.tsv"));
+    const QString canonicalB = QDir(temporaryDirectory.path()).filePath(QStringLiteral("right.tsv"));
+    result.progress.phase = ReadingLeft;
+    if (!canonicalizeRegistry(pathA, canonicalA, options.maxLogicalLineBytes,
+                              shouldCancel,
+                              [&](quint64 bytes, quint64 entries) {
+                                  result.progress.bytesReadA = bytes;
+                                  result.progress.entriesA = entries;
+                                  emitProgress();
+                              },
+                              &result.progress.entriesA, &result.error, &canceled)) {
+        result.canceled = canceled;
+        return result;
+    }
+    result.progress.phase = ReadingRight;
+    if (!canonicalizeRegistry(pathB, canonicalB, options.maxLogicalLineBytes,
+                              shouldCancel,
+                              [&](quint64 bytes, quint64 entries) {
+                                  result.progress.bytesReadB = bytes;
+                                  result.progress.entriesB = entries;
+                                  emitProgress();
+                              },
+                              &result.progress.entriesB, &result.error, &canceled)) {
+        result.canceled = canceled;
+        return result;
+    }
+
+    tablecompare::TableCompareOptions tableOptions;
+    tableOptions.delimiter = '\t';
+    tableOptions.hasHeader = false;
+    tableOptions.keyColumns = QVector<int>() << 0;
+    tableOptions.sortByKeyColumns = true;
+    tableOptions.sortMemoryBytes = options.sortMemoryBytes;
+    tableOptions.sortTemporaryDirectory = temporaryDirectory.path();
+    tableOptions.maxRecordBytes = options.maxLogicalLineBytes;
+    tableOptions.maxDifferences = options.maxDifferences;
+    const tablecompare::TableCompareResult tableResult = tablecompare::compareTables(
+        canonicalA, canonicalB, tableOptions, shouldCancel,
+        [&](const tablecompare::TableProgress& progress) {
+            result.progress.phase = progress.phase == tablecompare::ComparingSortedRecords
+                ? Comparing : Sorting;
+            result.progress.differencesFound = progress.differencesFound;
+            emitProgress();
+        });
+    if (!tableResult.ok) {
+        result.canceled = tableResult.canceled;
+        result.error = tableResult.error;
+        return result;
+    }
+    for (int i = 0; i < tableResult.differences.size(); ++i) {
+        const tablecompare::TableDifference& source = tableResult.differences.at(i);
+        RegistryDifference difference;
+        difference.kind = source.kind == tablecompare::LeftOnly ? LeftOnly
+            : source.kind == tablecompare::RightOnly ? RightOnly : Modified;
+        difference.identity = source.key;
+        difference.typeA = capturedField(source, true, 1);
+        difference.valueA = capturedField(source, true, 2);
+        difference.typeB = capturedField(source, false, 1);
+        difference.valueB = capturedField(source, false, 2);
+        difference.previewA = source.previewA;
+        difference.previewB = source.previewB;
+        result.differences.append(difference);
+    }
+    const QFileInfo currentA(pathA);
+    const QFileInfo currentB(pathB);
+    if (currentA.size() != infoA.size() || currentB.size() != infoB.size()
+        || currentA.lastModified() != modifiedA || currentB.lastModified() != modifiedB) {
+        result.error = text("注册表导出文件在比较期间发生变化。");
+        return result;
+    }
+    result.progress.phase = Comparing;
+    result.progress.differencesFound = tableResult.progress.differencesFound;
+    result.maxDifferencesReached = tableResult.maxDifferencesReached;
+    result.equal = tableResult.equal;
+    result.ok = true;
+    emitProgress();
+    return result;
+}
+
+QString differenceKindName(DifferenceKind kind)
+{
+    if (kind == LeftOnly) return text("仅左侧");
+    if (kind == RightOnly) return text("仅右侧");
+    return text("不同");
+}
+
+} // namespace registrycompare

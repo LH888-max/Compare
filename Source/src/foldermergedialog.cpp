@@ -1,0 +1,342 @@
+#include "foldermergedialog.h"
+
+#include "foldercopy.h"
+#include "responsivecommandbar.h"
+#include "workflowux.h"
+
+#include <QDir>
+#include <QAction>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QHeaderView>
+#include <QGridLayout>
+#include <QLineEdit>
+#include <QLabel>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QSizePolicy>
+#include <QTableWidget>
+#include <QTableWidgetItem>
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+
+namespace {
+
+QString text(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+
+QLineEdit* pathEdit(QWidget* parent, const QString& value)
+{
+    QLineEdit* edit = new QLineEdit(parent);
+    edit->setText(value);
+    edit->setMinimumWidth(120);
+    return edit;
+}
+
+bool pathInside(const QString& path, const QString& root)
+{
+    const QString cleanPath = QDir::fromNativeSeparators(QDir::cleanPath(path));
+    const QString cleanRoot = QDir::fromNativeSeparators(QDir::cleanPath(root));
+    return cleanPath.compare(cleanRoot, Qt::CaseInsensitive) == 0
+        || cleanPath.startsWith(cleanRoot + QLatin1Char('/'), Qt::CaseInsensitive);
+}
+
+} // namespace
+
+FolderMergeDialog::FolderMergeDialog(const QString& basePath,
+                                     const QString& leftPath,
+                                     const QString& rightPath,
+                                     QWidget* parent)
+    : QDialog(parent),
+      leftEdit_(pathEdit(this, leftPath)),
+      baseEdit_(pathEdit(this, basePath)),
+      rightEdit_(pathEdit(this, rightPath)),
+      outputEdit_(pathEdit(this, QString())),
+      analyzeButton_(new QPushButton(text("分析三方差异"), this)),
+      executeButton_(new QPushButton(text("确认并执行合并"), this)),
+      leftChoiceButton_(new QPushButton(text("采用左侧"), this)),
+      baseChoiceButton_(new QPushButton(text("采用基准"), this)),
+      rightChoiceButton_(new QPushButton(text("采用右侧"), this)),
+      skipChoiceButton_(new QPushButton(text("跳过"), this)),
+      summaryLabel_(new QLabel(text("请选择三个输入文件夹并分析。"), this)),
+      table_(new QTableWidget(this))
+{
+    setWindowTitle(text("三方文件夹合并"));
+    leftEdit_->setObjectName(QStringLiteral("folderMergeLeftPath"));
+    baseEdit_->setObjectName(QStringLiteral("folderMergeBasePath"));
+    rightEdit_->setObjectName(QStringLiteral("folderMergeRightPath"));
+    outputEdit_->setObjectName(QStringLiteral("folderMergeOutputPath"));
+    analyzeButton_->setObjectName(QStringLiteral("folderMergeAnalyze"));
+    executeButton_->setObjectName(QStringLiteral("folderMergeExecute"));
+    leftChoiceButton_->setObjectName(QStringLiteral("folderMergeUseLeft"));
+    baseChoiceButton_->setObjectName(QStringLiteral("folderMergeUseBase"));
+    rightChoiceButton_->setObjectName(QStringLiteral("folderMergeUseRight"));
+    skipChoiceButton_->setObjectName(QStringLiteral("folderMergeSkip"));
+    summaryLabel_->setObjectName(QStringLiteral("folderMergeStatus"));
+    analyzeButton_->setProperty("primaryAction", true);
+    summaryLabel_->setProperty("statusRole", true);
+    summaryLabel_->setWordWrap(false);
+    summaryLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    setMinimumSize(760, 520);
+
+    QPushButton* leftBrowse = new QPushButton(text("浏览..."), this);
+    QPushButton* baseBrowse = new QPushButton(text("浏览..."), this);
+    QPushButton* rightBrowse = new QPushButton(text("浏览..."), this);
+    QPushButton* outputBrowse = new QPushButton(text("浏览..."), this);
+    leftBrowse->setObjectName(QStringLiteral("folderMergeLeftBrowse"));
+    baseBrowse->setObjectName(QStringLiteral("folderMergeBaseBrowse"));
+    rightBrowse->setObjectName(QStringLiteral("folderMergeRightBrowse"));
+    outputBrowse->setObjectName(QStringLiteral("folderMergeOutputBrowse"));
+
+    QLabel* leftLabel = new QLabel(text("左侧"), this);
+    QLabel* baseLabel = new QLabel(text("基准"), this);
+    QLabel* rightLabel = new QLabel(text("右侧"), this);
+    QLabel* outputLabel = new QLabel(text("输出"), this);
+    workflowux::configurePathField(leftLabel, leftEdit_, leftBrowse,
+                                   text("左侧文件夹路径"));
+    workflowux::configurePathField(baseLabel, baseEdit_, baseBrowse,
+                                   text("基准文件夹路径"));
+    workflowux::configurePathField(rightLabel, rightEdit_, rightBrowse,
+                                   text("右侧文件夹路径"));
+    workflowux::configurePathField(outputLabel, outputEdit_, outputBrowse,
+                                   text("合并输出文件夹路径"));
+
+    QGridLayout* paths = new QGridLayout;
+    paths->setContentsMargins(0, 0, 0, 0);
+    paths->setHorizontalSpacing(6);
+    paths->setVerticalSpacing(3);
+    paths->addWidget(leftLabel, 0, 0);
+    paths->addWidget(leftEdit_, 0, 1);
+    paths->addWidget(leftBrowse, 0, 2);
+    paths->addWidget(baseLabel, 0, 3);
+    paths->addWidget(baseEdit_, 0, 4);
+    paths->addWidget(baseBrowse, 0, 5);
+    paths->addWidget(rightLabel, 1, 0);
+    paths->addWidget(rightEdit_, 1, 1);
+    paths->addWidget(rightBrowse, 1, 2);
+    paths->addWidget(outputLabel, 1, 3);
+    paths->addWidget(outputEdit_, 1, 4);
+    paths->addWidget(outputBrowse, 1, 5);
+    paths->setColumnStretch(1, 1);
+    paths->setColumnStretch(4, 1);
+    QWidget* sessionPathBar = new QWidget(this);
+    sessionPathBar->setObjectName(QStringLiteral("sessionPathBar"));
+    sessionPathBar->setLayout(paths);
+
+    ResponsiveCommandBar* commands = new ResponsiveCommandBar(
+        QStringLiteral("folderMergeCommandBar"), this);
+    commands->addButton(analyzeButton_, ResponsiveCommandBar::Essential, text("分析"));
+    commands->addButton(executeButton_, ResponsiveCommandBar::Essential, text("执行"));
+    commands->addButton(leftChoiceButton_, ResponsiveCommandBar::Secondary);
+    commands->addButton(baseChoiceButton_, ResponsiveCommandBar::Secondary);
+    commands->addButton(rightChoiceButton_, ResponsiveCommandBar::Secondary);
+    commands->addButton(skipChoiceButton_, ResponsiveCommandBar::WideOnly);
+    QWidget* sessionCommandRow = new QWidget(this);
+    sessionCommandRow->setObjectName(QStringLiteral("sessionCommandRow"));
+    QVBoxLayout* sessionCommandLayout = new QVBoxLayout(sessionCommandRow);
+    sessionCommandLayout->setContentsMargins(0, 0, 0, 0);
+    sessionCommandLayout->setSpacing(0);
+    sessionCommandLayout->addWidget(commands);
+
+    QWidget* sessionAdvancedRow = new QWidget(this);
+    sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
+    sessionAdvancedRow->setVisible(false);
+
+    table_->setColumnCount(3);
+    table_->setHorizontalHeaderLabels({text("相对路径"), text("三方状态"), text("采用选择")});
+    table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    table_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table_->setObjectName(QStringLiteral("folderMergeResults"));
+
+    QWidget* sessionContent = new QWidget(this);
+    sessionContent->setObjectName(QStringLiteral("sessionContent"));
+    QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
+    sessionContentLayout->setContentsMargins(0, 0, 0, 0);
+    sessionContentLayout->setSpacing(0);
+    sessionContentLayout->addWidget(table_);
+
+    QWidget* sessionStatusBar = new QWidget(this);
+    sessionStatusBar->setObjectName(QStringLiteral("sessionStatusBar"));
+    QHBoxLayout* statusLayout = new QHBoxLayout(sessionStatusBar);
+    statusLayout->setContentsMargins(0, 0, 0, 0);
+    statusLayout->addWidget(summaryLabel_, 1);
+    workflowux::configureSessionStatusBar(sessionStatusBar);
+
+    QWidget* sessionHeader = new QWidget(this);
+    sessionHeader->setObjectName(QStringLiteral("sessionHeader"));
+    QVBoxLayout* sessionHeaderLayout = new QVBoxLayout(sessionHeader);
+    sessionHeaderLayout->setContentsMargins(0, 0, 0, 0);
+    sessionHeaderLayout->setSpacing(4);
+    sessionHeaderLayout->addWidget(sessionCommandRow);
+    sessionHeaderLayout->addWidget(sessionPathBar);
+    sessionHeaderLayout->addWidget(sessionAdvancedRow);
+
+    QAction* analyzeAction = new QAction(text("分析三方差异"), this);
+    QAction* executeAction = new QAction(text("确认并执行合并"), this);
+    QAction* leftBrowseAction = new QAction(text("选择左侧文件夹..."), this);
+    QAction* baseBrowseAction = new QAction(text("选择基准文件夹..."), this);
+    QAction* rightBrowseAction = new QAction(text("选择右侧文件夹..."), this);
+    QAction* outputBrowseAction = new QAction(text("选择输出文件夹..."), this);
+    QObject::connect(analyzeAction, &QAction::triggered, analyzeButton_, &QPushButton::click);
+    QObject::connect(executeAction, &QAction::triggered, executeButton_, &QPushButton::click);
+    QObject::connect(leftBrowseAction, &QAction::triggered, leftBrowse, &QPushButton::click);
+    QObject::connect(baseBrowseAction, &QAction::triggered, baseBrowse, &QPushButton::click);
+    QObject::connect(rightBrowseAction, &QAction::triggered, rightBrowse, &QPushButton::click);
+    QObject::connect(outputBrowseAction, &QAction::triggered, outputBrowse, &QPushButton::click);
+    QAction* leftChoiceAction = new QAction(text("采用左侧"), this);
+    QAction* baseChoiceAction = new QAction(text("采用基准"), this);
+    QAction* rightChoiceAction = new QAction(text("采用右侧"), this);
+    QAction* skipChoiceAction = new QAction(text("跳过"), this);
+    QObject::connect(leftChoiceAction, &QAction::triggered, leftChoiceButton_, &QPushButton::click);
+    QObject::connect(baseChoiceAction, &QAction::triggered, baseChoiceButton_, &QPushButton::click);
+    QObject::connect(rightChoiceAction, &QAction::triggered, rightChoiceButton_, &QPushButton::click);
+    QObject::connect(skipChoiceAction, &QAction::triggered, skipChoiceButton_, &QPushButton::click);
+    workflowux::SessionShellCommands shellCommands;
+    shellCommands.session = {{QString(), nullptr, analyzeAction}, {QString(), nullptr, executeAction}};
+    shellCommands.file = {{QString(), nullptr, leftBrowseAction}, {QString(), nullptr, baseBrowseAction}, {QString(), nullptr, rightBrowseAction}, {QString(), nullptr, outputBrowseAction}};
+    shellCommands.edit = {{QString(), nullptr, leftChoiceAction},
+                          {QString(), nullptr, baseChoiceAction},
+                          {QString(), nullptr, rightChoiceAction},
+                          {QString(), nullptr, skipChoiceAction}};
+
+    QVBoxLayout* root = new QVBoxLayout(this);
+    root->setContentsMargins(8, 6, 8, 6);
+    root->setSpacing(4);
+    workflowux::installSessionShell(
+        root, this, text("三方文件夹合并"), shellCommands);
+    root->addWidget(sessionHeader);
+    root->addWidget(sessionContent, 1);
+    root->addWidget(sessionStatusBar);
+
+    executeButton_->setEnabled(false);
+    connect(leftBrowse, &QPushButton::clicked, this, &FolderMergeDialog::browseLeft);
+    connect(baseBrowse, &QPushButton::clicked, this, &FolderMergeDialog::browseBase);
+    connect(rightBrowse, &QPushButton::clicked, this, &FolderMergeDialog::browseRight);
+    connect(outputBrowse, &QPushButton::clicked, this, &FolderMergeDialog::browseOutput);
+    connect(analyzeButton_, &QPushButton::clicked, this, &FolderMergeDialog::analyze);
+    connect(executeButton_, &QPushButton::clicked, this, &FolderMergeDialog::execute);
+    connect(leftChoiceButton_, &QPushButton::clicked, this, &FolderMergeDialog::chooseLeft);
+    connect(baseChoiceButton_, &QPushButton::clicked, this, &FolderMergeDialog::chooseBase);
+    connect(rightChoiceButton_, &QPushButton::clicked, this, &FolderMergeDialog::chooseRight);
+    connect(skipChoiceButton_, &QPushButton::clicked, this, &FolderMergeDialog::chooseSkip);
+    workflowux::installStandardShortcuts(this, analyzeButton_, 0);
+    workflowux::setTabSequence({leftEdit_, leftBrowse, baseEdit_, baseBrowse,
+                                rightEdit_, rightBrowse, outputEdit_, outputBrowse,
+                                analyzeButton_});
+}
+
+void FolderMergeDialog::browseLeft() { leftEdit_->setText(QFileDialog::getExistingDirectory(this, text("选择左侧文件夹"), leftEdit_->text())); }
+void FolderMergeDialog::browseBase() { baseEdit_->setText(QFileDialog::getExistingDirectory(this, text("选择基准文件夹"), baseEdit_->text())); }
+void FolderMergeDialog::browseRight() { rightEdit_->setText(QFileDialog::getExistingDirectory(this, text("选择右侧文件夹"), rightEdit_->text())); }
+void FolderMergeDialog::browseOutput() { outputEdit_->setText(QFileDialog::getExistingDirectory(this, text("选择输出文件夹"), outputEdit_->text())); }
+
+void FolderMergeDialog::analyze()
+{
+    const QString left = leftEdit_->text().trimmed();
+    const QString base = baseEdit_->text().trimmed();
+    const QString right = rightEdit_->text().trimmed();
+    if (left.isEmpty() || base.isEmpty() || right.isEmpty()) {
+        QMessageBox::warning(this, text("无法分析"), text("左侧、基准和右侧文件夹都必须填写。"));
+        return;
+    }
+    const foldermerge::MergeResult result = foldermerge::analyzeFolders(left, base, right);
+    if (!result.ok) {
+        QMessageBox::warning(this, text("三方分析失败"), result.error);
+        return;
+    }
+    entries_ = result.entries;
+    rebuildTable();
+    updateSummary();
+}
+
+void FolderMergeDialog::chooseLeft() { choose(foldermerge::UseLeft); }
+void FolderMergeDialog::chooseBase() { choose(foldermerge::UseBase); }
+void FolderMergeDialog::chooseRight() { choose(foldermerge::UseRight); }
+void FolderMergeDialog::chooseSkip() { choose(foldermerge::Skip); }
+
+void FolderMergeDialog::choose(foldermerge::MergeChoice choice)
+{
+    const int row = table_->currentRow();
+    if (row < 0 || row >= entries_.size()) {
+        QMessageBox::information(this, text("尚未选择项目"), text("请先在结果表中选择一行。"));
+        return;
+    }
+    QString error;
+    if (!foldermerge::setChoice(&entries_, row, choice, &error)) {
+        QMessageBox::warning(this, text("选择失败"), error);
+        return;
+    }
+    rebuildTable();
+    table_->selectRow(row);
+    updateSummary();
+}
+
+void FolderMergeDialog::rebuildTable()
+{
+    table_->setRowCount(entries_.size());
+    for (int i = 0; i < entries_.size(); ++i) {
+        const foldermerge::MergeEntry& entry = entries_.at(i);
+        table_->setItem(i, 0, new QTableWidgetItem(entry.relativePath));
+        table_->setItem(i, 1, new QTableWidgetItem(foldermerge::statusName(entry.status)));
+        table_->setItem(i, 2, new QTableWidgetItem(foldermerge::choiceName(entry.choice)));
+    }
+}
+
+void FolderMergeDialog::updateSummary()
+{
+    QString error;
+    const foldermerge::MergePlan plan = foldermerge::buildPlan(entries_, outputEdit_->text().trimmed(), &error);
+    if (!error.isEmpty()) {
+        summaryLabel_->setText(error);
+        executeButton_->setEnabled(false);
+        return;
+    }
+    summaryLabel_->setText(text("待复制 %1 项；未解决 %2 项；跳过 %3 项")
+                          .arg(plan.copies.size()).arg(plan.unresolvedCount).arg(plan.skippedCount));
+    executeButton_->setEnabled(!entries_.isEmpty() && plan.unresolvedCount == 0);
+}
+
+void FolderMergeDialog::execute()
+{
+    const QString output = outputEdit_->text().trimmed();
+    QString error;
+    const foldermerge::MergePlan plan = foldermerge::buildPlan(entries_, output, &error);
+    if (!error.isEmpty() || plan.unresolvedCount > 0) {
+        QMessageBox::warning(this, text("无法执行合并"), error.isEmpty() ? text("仍有未解决冲突，不能执行合并。") : error);
+        return;
+    }
+    const QFileInfo outputInfo(output);
+    const QString left = QFileInfo(leftEdit_->text()).canonicalFilePath();
+    const QString base = QFileInfo(baseEdit_->text()).canonicalFilePath();
+    const QString right = QFileInfo(rightEdit_->text()).canonicalFilePath();
+    const QString outputCanonical = outputInfo.exists() ? outputInfo.canonicalFilePath() : QDir::cleanPath(outputInfo.absoluteFilePath());
+    if (outputCanonical.isEmpty() || pathInside(outputCanonical, left) || pathInside(outputCanonical, base) || pathInside(outputCanonical, right)) {
+        QMessageBox::warning(this, text("输出路径不安全"), text("输出文件夹不能位于三个输入文件夹内。"));
+        return;
+    }
+    if (outputInfo.exists() && !outputInfo.isDir()) {
+        QMessageBox::warning(this, text("输出路径无效"), text("输出路径不是文件夹。"));
+        return;
+    }
+    if (outputInfo.exists() && !QDir(output).entryList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot).isEmpty()) {
+        QMessageBox::warning(this, text("输出文件夹非空"), text("为避免覆盖未纳入本次计划的文件，输出文件夹必须为空。"));
+        return;
+    }
+    if (QMessageBox::question(this, text("确认执行合并"), text("将按当前预览写入输出文件夹，是否继续？")) != QMessageBox::Yes) return;
+    if (!QDir().mkpath(output)) {
+        QMessageBox::warning(this, text("创建输出失败"), text("无法创建输出文件夹。"));
+        return;
+    }
+    const foldercopy::CopyResult copyResult = foldercopy::copyFilesAtomically(
+        plan.copies, 8ll * 1024ll * 1024ll);
+    if (!copyResult.ok) {
+        QMessageBox::warning(this, text("合并执行失败"), copyResult.canceled ? text("合并已取消。") : copyResult.error);
+        return;
+    }
+    QMessageBox::information(this, text("合并完成"), text("三方文件夹合并已完成。"));
+}

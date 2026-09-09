@@ -1,0 +1,3 @@
+Software-Version: V3.99
+Build: 20260908_000000
+Version-Policy: V主版本.次版本

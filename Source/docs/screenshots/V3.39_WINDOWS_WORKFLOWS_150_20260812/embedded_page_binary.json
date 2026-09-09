@@ -1,0 +1,50 @@
+{
+    "capturePixelHeight": 953,
+    "capturePixelWidth": 1800,
+    "contentWindowRatio": 0.8551181102362204,
+    "devicePixelRatio": 1.500000075,
+    "headerWindowRatio": 0.11653543307086614,
+    "sessionAdvancedRow": {
+        "height": 30,
+        "visible": false,
+        "width": 100,
+        "x": 0,
+        "y": 0
+    },
+    "sessionCommandRow": {
+        "height": 40,
+        "visible": true,
+        "width": 1200,
+        "x": 0,
+        "y": 34
+    },
+    "sessionContent": {
+        "height": 543,
+        "visible": true,
+        "width": 1200,
+        "x": 0,
+        "y": 92
+    },
+    "sessionHeader": {
+        "height": 74,
+        "visible": true,
+        "width": 1200,
+        "x": 0,
+        "y": 0
+    },
+    "sessionPathBar": {
+        "height": 34,
+        "visible": true,
+        "width": 1200,
+        "x": 0,
+        "y": 0
+    },
+    "window": {
+        "height": 635,
+        "visible": true,
+        "width": 1200,
+        "x": 0,
+        "y": 0
+    },
+    "workflow": "embedded_page_binary"
+}

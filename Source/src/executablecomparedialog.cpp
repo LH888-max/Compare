@@ -1,0 +1,561 @@
+#include "executablecomparedialog.h"
+
+#include "formatregistry.h"
+#include "executablecomparethread.h"
+#include "executablereport.h"
+#include "pairedresultview.h"
+#include "responsivecommandbar.h"
+#include "workflowux.h"
+
+#include <QAbstractTableModel>
+#include <QAction>
+#include <QBrush>
+#include <QCheckBox>
+#include <QColor>
+#include <QFileDialog>
+#include <QGridLayout>
+#include <QHeaderView>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QSet>
+#include <QTableView>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+#include <algorithm>
+
+namespace {
+
+QString text(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+
+} // namespace
+
+class ExecutableResultModel : public QAbstractTableModel {
+public:
+    explicit ExecutableResultModel(QObject* parent)
+        : QAbstractTableModel(parent), result_(0), differencesOnly_(false),
+          sortColumn_(0), sortOrder_(Qt::AscendingOrder)
+    {
+    }
+
+    int rowCount(const QModelIndex& parent = QModelIndex()) const override
+    {
+        return parent.isValid() ? 0 : fields_.size();
+    }
+
+    int columnCount(const QModelIndex& parent = QModelIndex()) const override
+    {
+        return parent.isValid() ? 0 : 4;
+    }
+
+    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override
+    {
+        if (!result_ || !index.isValid() || index.row() < 0
+            || index.row() >= fields_.size() || index.column() < 0
+            || index.column() >= 4) {
+            return QVariant();
+        }
+        const QString& field = fields_.at(index.row());
+        const bool hasLeft = result_->left.fields.contains(field);
+        const bool hasRight = result_->right.fields.contains(field);
+        const QString leftValue = result_->left.fields.value(field);
+        const QString rightValue = result_->right.fields.value(field);
+        const bool equal = hasLeft && hasRight && leftValue == rightValue;
+        if (role == Qt::BackgroundRole
+            && ((index.column() == 1 && !hasLeft)
+                || (index.column() == 2 && !hasRight))) {
+            return QBrush(QColor(226, 232, 240), Qt::BDiagPattern);
+        }
+        if (role == Qt::BackgroundRole && !equal) {
+            return QColor(255, 225, 228);
+        }
+        if (role == Qt::UserRole + 1) {
+            return !equal;
+        }
+        if (role != Qt::DisplayRole) {
+            return QVariant();
+        }
+        return displayValue(field, index.column());
+    }
+
+    QVariant headerData(int section, Qt::Orientation orientation,
+                        int role = Qt::DisplayRole) const override
+    {
+        if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
+            return QVariant();
+        }
+        static const char* headers[] = {"属性", "值", "值", "状态"};
+        return section >= 0 && section < 4 ? text(headers[section]) : QVariant();
+    }
+
+    void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override
+    {
+        if (column < 0 || column >= 4) {
+            return;
+        }
+        beginResetModel();
+        sortColumn_ = column;
+        sortOrder_ = order;
+        sortFields();
+        endResetModel();
+    }
+
+    void refresh(const executablecompare::ExecutableCompareResult* result,
+                 bool differencesOnly)
+    {
+        beginResetModel();
+        result_ = result && result->ok ? result : 0;
+        differencesOnly_ = differencesOnly;
+        fields_.clear();
+        if (result_) {
+            QSet<QString> fieldSet;
+            for (auto it = result_->left.fields.constBegin();
+                 it != result_->left.fields.constEnd(); ++it) {
+                fieldSet.insert(it.key());
+            }
+            for (auto it = result_->right.fields.constBegin();
+                 it != result_->right.fields.constEnd(); ++it) {
+                fieldSet.insert(it.key());
+            }
+            fields_ = fieldSet.values();
+            fields_.sort(Qt::CaseInsensitive);
+            if (differencesOnly_) {
+                for (int i = fields_.size() - 1; i >= 0; --i) {
+                    const QString& field = fields_.at(i);
+                    const bool hasLeft = result_->left.fields.contains(field);
+                    const bool hasRight = result_->right.fields.contains(field);
+                    if (hasLeft == hasRight
+                        && (!hasLeft || result_->left.fields.value(field)
+                                           == result_->right.fields.value(field))) {
+                        fields_.removeAt(i);
+                    }
+                }
+            }
+            sortFields();
+        }
+        endResetModel();
+    }
+
+private:
+    QVariant displayValue(const QString& field, int column) const
+    {
+        const bool hasLeft = result_->left.fields.contains(field);
+        const bool hasRight = result_->right.fields.contains(field);
+        const QString leftValue = result_->left.fields.value(field);
+        const QString rightValue = result_->right.fields.value(field);
+        const bool equal = hasLeft && hasRight && leftValue == rightValue;
+        switch (column) {
+        case 0: return field;
+        case 1: return !hasLeft ? QString() : leftValue.isEmpty() ? text("(空)") : leftValue;
+        case 2: return !hasRight ? QString() : rightValue.isEmpty() ? text("(空)") : rightValue;
+        case 3: return equal ? text("相同") : text("不同");
+        default: return QVariant();
+        }
+    }
+
+    void sortFields()
+    {
+        const int column = sortColumn_;
+        const Qt::SortOrder order = sortOrder_;
+        std::stable_sort(fields_.begin(), fields_.end(),
+                         [this, column, order](const QString& left,
+                                               const QString& right) {
+            const int comparison = QString::localeAwareCompare(
+                displayValue(left, column).toString(),
+                displayValue(right, column).toString());
+            return order == Qt::AscendingOrder ? comparison < 0 : comparison > 0;
+        });
+    }
+
+    const executablecompare::ExecutableCompareResult* result_;
+    bool differencesOnly_;
+    QStringList fields_;
+    int sortColumn_;
+    Qt::SortOrder sortOrder_;
+};
+
+ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
+                                                 const QString& rightPath,
+                                                 QWidget* parent)
+    : QDialog(parent),
+      leftEdit_(new QLineEdit(leftPath, this)),
+      rightEdit_(new QLineEdit(rightPath, this)),
+      leftButton_(new QPushButton(text("浏览..."), this)),
+      rightButton_(new QPushButton(text("浏览..."), this)),
+      startButton_(new QPushButton(text("重新比较"), this)),
+      cancelButton_(new QPushButton(text("取消"), this)),
+      exportButton_(new QPushButton(text("导出 CSV"), this)),
+      differencesOnlyCheck_(new QCheckBox(text("仅显示不同属性"), this)),
+      allButton_(new QToolButton(this)), differencesButton_(new QToolButton(this)),
+      sameButton_(new QToolButton(this)), minorButton_(new QToolButton(this)),
+      rulesButton_(new QToolButton(this)), nextButton_(new QToolButton(this)),
+      previousButton_(new QToolButton(this)), swapButton_(new QToolButton(this)),
+      reloadButton_(new QToolButton(this)),
+      startAction_(new QAction(text("重新比较"), this)),
+      cancelAction_(new QAction(text("取消"), this)),
+      leftBrowseAction_(new QAction(text("选择左侧文件..."), this)),
+      rightBrowseAction_(new QAction(text("选择右侧文件..."), this)),
+      exportAction_(new QAction(text("导出 CSV..."), this)),
+      differencesAction_(new QAction(text("仅显示差异"), this)),
+      progressBar_(new QProgressBar(this)),
+      statusLabel_(new QLabel(text("请选择左右两个 Windows EXE、DLL 或其他 PE 文件。"), this)),
+      pairedResults_(new PairedResultView(this)),
+      table_(0),
+      model_(new ExecutableResultModel(this)),
+      thread_(0)
+{
+    connect(startAction_, &QAction::triggered, this, &ExecutableCompareDialog::startCompare);
+    connect(cancelAction_, &QAction::triggered, this, &ExecutableCompareDialog::cancelCompare);
+    connect(leftBrowseAction_, &QAction::triggered, this, &ExecutableCompareDialog::browseLeft);
+    connect(rightBrowseAction_, &QAction::triggered, this, &ExecutableCompareDialog::browseRight);
+    connect(exportAction_, &QAction::triggered, this, &ExecutableCompareDialog::exportReport);
+    connect(differencesAction_, &QAction::toggled, differencesOnlyCheck_, &QCheckBox::setChecked);
+    qRegisterMetaType<executablecompare::ExecutableCompareResult>(
+        "executablecompare::ExecutableCompareResult");
+    setWindowTitle(text("Windows 可执行文件版本信息比较"));
+    resize(1100, 680);
+    setMinimumSize(760, 520);
+    setAttribute(Qt::WA_DeleteOnClose);
+
+    leftEdit_->setObjectName(QStringLiteral("executableLeftPath"));
+    rightEdit_->setObjectName(QStringLiteral("executableRightPath"));
+    leftButton_->setObjectName(QStringLiteral("executableLeftBrowse"));
+    rightButton_->setObjectName(QStringLiteral("executableRightBrowse"));
+    startButton_->setObjectName(QStringLiteral("executableStartButton"));
+    cancelButton_->setObjectName(QStringLiteral("executableCancelButton"));
+    exportButton_->setObjectName(QStringLiteral("executableExportButton"));
+    differencesOnlyCheck_->setObjectName(QStringLiteral("executableDifferencesOnly"));
+    const QList<QPair<QToolButton*, QPair<QString, QString>>> taskButtons = {
+        {allButton_, {QStringLiteral("executableAll"), text("全部")}},
+        {differencesButton_, {QStringLiteral("executableDiffs"), text("差异")}},
+        {sameButton_, {QStringLiteral("executableSame"), text("相同")}},
+        {minorButton_, {QStringLiteral("executableMinor"), text("次要")}},
+        {rulesButton_, {QStringLiteral("executableRules"), text("规则")}},
+        {nextButton_, {QStringLiteral("executableNext"), text("下一处")}},
+        {previousButton_, {QStringLiteral("executablePrevious"), text("上一处")}},
+        {swapButton_, {QStringLiteral("executableSwap"), text("交换")}},
+        {reloadButton_, {QStringLiteral("executableReload"), text("重新比较")}}
+    };
+    for (const auto& taskButton : taskButtons) {
+        taskButton.first->setObjectName(taskButton.second.first);
+        taskButton.first->setText(taskButton.second.second);
+    }
+    allButton_->setCheckable(true); allButton_->setChecked(true);
+    differencesButton_->setCheckable(true);
+    sameButton_->setEnabled(false); minorButton_->setEnabled(false); rulesButton_->setEnabled(false);
+    sameButton_->setToolTip(text("当前字段模型不提供仅相同视图。"));
+    minorButton_->setToolTip(text("当前没有可验证的次要差异规则。"));
+    rulesButton_->setToolTip(text("当前 PE 字段比较没有独立规则编辑器。"));
+    progressBar_->setObjectName(QStringLiteral("executableProgress"));
+    statusLabel_->setObjectName(QStringLiteral("executableStatus"));
+    pairedResults_->setObjectName(QStringLiteral("executablePairedResults"));
+    pairedResults_->setSideTitles(text("左侧 PE 文件 A"), text("右侧 PE 文件 B"));
+    table_ = pairedResults_->leftView();
+    table_->setObjectName(QStringLiteral("executableResults"));
+    pairedResults_->rightView()->setObjectName(QStringLiteral("executableRightResults"));
+    model_->setObjectName(QStringLiteral("executableResultsModel"));
+    pairedResults_->setModel(model_);
+    pairedResults_->setVisibleColumns({0, 1, 3}, {0, 2});
+    startButton_->setProperty("primaryAction", false);
+    cancelButton_->setProperty("dangerAction", true);
+    statusLabel_->setProperty("statusRole", true);
+
+    progressBar_->setRange(0, 2);
+    progressBar_->setValue(0);
+
+    QGridLayout* paths = new QGridLayout;
+    paths->setContentsMargins(0, 0, 0, 0);
+    paths->setHorizontalSpacing(6);
+    QLabel* leftPathLabel = new QLabel(text("左侧 A"), this);
+    QLabel* rightPathLabel = new QLabel(text("右侧 B"), this);
+    leftPathLabel->setObjectName(QStringLiteral("executableLeftPathLabel"));
+    rightPathLabel->setObjectName(QStringLiteral("executableRightPathLabel"));
+    workflowux::configurePathField(leftPathLabel, leftEdit_, leftButton_,
+                                   text("左侧可执行文件路径"));
+    workflowux::configurePathField(rightPathLabel, rightEdit_, rightButton_,
+                                   text("右侧可执行文件路径"));
+    paths->addWidget(leftPathLabel, 0, 0);
+    paths->addWidget(leftEdit_, 0, 1);
+    paths->addWidget(leftButton_, 0, 2);
+    paths->addWidget(rightPathLabel, 0, 3);
+    paths->addWidget(rightEdit_, 0, 4);
+    paths->addWidget(rightButton_, 0, 5);
+    paths->setColumnStretch(1, 1);
+    paths->setColumnStretch(4, 1);
+    QWidget* sessionPathBar = new QWidget(this);
+    sessionPathBar->setObjectName(QStringLiteral("sessionPathBar"));
+    sessionPathBar->setLayout(paths);
+
+    ResponsiveCommandBar* controls = new ResponsiveCommandBar(
+        QStringLiteral("executableCommandBar"), this);
+    controls->addButton(allButton_, ResponsiveCommandBar::Essential, text("全部"));
+    controls->addButton(differencesButton_, ResponsiveCommandBar::Essential, text("差异"));
+    controls->addButton(sameButton_, ResponsiveCommandBar::WideOnly);
+    controls->addButton(minorButton_, ResponsiveCommandBar::WideOnly);
+    controls->addButton(rulesButton_, ResponsiveCommandBar::Secondary);
+    controls->addButton(nextButton_, ResponsiveCommandBar::Essential, text("下一处"));
+    controls->addButton(previousButton_, ResponsiveCommandBar::Secondary);
+    controls->addButton(swapButton_, ResponsiveCommandBar::Essential, text("交换"));
+    controls->addButton(reloadButton_, ResponsiveCommandBar::Essential, text("重新比较"));
+    controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
+    controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
+    controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
+    QWidget* sessionCommandRow = new QWidget(this);
+    sessionCommandRow->setObjectName(QStringLiteral("sessionCommandRow"));
+    QVBoxLayout* sessionCommandLayout = new QVBoxLayout(sessionCommandRow);
+    sessionCommandLayout->setContentsMargins(0, 0, 0, 0);
+    sessionCommandLayout->setSpacing(0);
+    sessionCommandLayout->addWidget(controls);
+
+    QWidget* sessionAdvancedRow = new QWidget(this);
+    sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
+    sessionAdvancedRow->setVisible(false);
+    differencesOnlyCheck_->setVisible(false);
+
+    QHBoxLayout* status = new QHBoxLayout;
+    status->setContentsMargins(0, 0, 0, 0);
+    status->addWidget(statusLabel_, 1);
+    status->addStretch(1);
+    status->addWidget(progressBar_);
+    status->addStretch(1);
+    progressBar_->setMaximumWidth(220);
+    QWidget* sessionStatusBar = new QWidget(this);
+    sessionStatusBar->setObjectName(QStringLiteral("sessionStatusBar"));
+    sessionStatusBar->setLayout(status);
+    workflowux::configureSessionStatusBar(sessionStatusBar);
+
+    for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
+        view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
+        view->setColumnWidth(0, 128);
+        view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+        view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+        view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    }
+    QWidget* sessionContent = new QWidget(this);
+    sessionContent->setObjectName(QStringLiteral("sessionContent"));
+    QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
+    sessionContentLayout->setContentsMargins(0, 0, 0, 0);
+    sessionContentLayout->setSpacing(0);
+    sessionContentLayout->addWidget(pairedResults_);
+
+    QWidget* sessionHeader = new QWidget(this);
+    sessionHeader->setObjectName(QStringLiteral("sessionHeader"));
+    QVBoxLayout* sessionHeaderLayout = new QVBoxLayout(sessionHeader);
+    sessionHeaderLayout->setContentsMargins(0, 0, 0, 0);
+    sessionHeaderLayout->setSpacing(4);
+    sessionHeaderLayout->addWidget(sessionCommandRow);
+    sessionHeaderLayout->addWidget(sessionPathBar);
+    sessionHeaderLayout->addWidget(sessionAdvancedRow);
+
+    workflowux::SessionShellCommands shellCommands;
+    shellCommands.session = {{QString(), nullptr, startAction_},
+                             {QString(), nullptr, cancelAction_}};
+    shellCommands.file = {{QString(), nullptr, leftBrowseAction_},
+                          {QString(), nullptr, rightBrowseAction_},
+                          {QString(), nullptr, exportAction_}};
+    shellCommands.view = {{QString(), nullptr, differencesAction_}};
+
+    QVBoxLayout* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(8, 6, 8, 6);
+    layout->setSpacing(4);
+    workflowux::installSessionShell(
+        layout, this, text("Windows 可执行文件版本信息比较"), shellCommands);
+    layout->addWidget(sessionHeader);
+    layout->addWidget(sessionContent, 1);
+    layout->addWidget(sessionStatusBar);
+
+    connect(leftButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::browseLeft);
+    connect(rightButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::browseRight);
+    connect(startButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::startCompare);
+    connect(cancelButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::cancelCompare);
+    connect(exportButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::exportReport);
+    connect(differencesOnlyCheck_, &QCheckBox::toggled,
+            this, &ExecutableCompareDialog::populateTable);
+    connect(allButton_, &QToolButton::clicked, this, [this]() {
+        differencesOnlyCheck_->setChecked(false); allButton_->setChecked(true);
+        differencesButton_->setChecked(false);
+    });
+    connect(differencesButton_, &QToolButton::clicked, this, [this]() {
+        differencesOnlyCheck_->setChecked(true); differencesButton_->setChecked(true);
+        allButton_->setChecked(false);
+    });
+    connect(nextButton_, &QToolButton::clicked, pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedNextDifference")), &QPushButton::click);
+    connect(previousButton_, &QToolButton::clicked, pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedPreviousDifference")), &QPushButton::click);
+    connect(swapButton_, &QToolButton::clicked, this, &ExecutableCompareDialog::swapSides);
+    connect(reloadButton_, &QToolButton::clicked, this, &ExecutableCompareDialog::startCompare);
+    workflowux::configureExport(exportButton_, text("全部已读取的版本和 PE 字段"));
+    workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
+    workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
+                                allButton_, differencesButton_, nextButton_, previousButton_,
+                                swapButton_, reloadButton_, startButton_, cancelButton_,
+                                exportButton_, pairedResults_->leftView()});
+    setRunning(false);
+}
+
+ExecutableCompareDialog::~ExecutableCompareDialog()
+{
+    if (thread_) {
+        thread_->requestCancel();
+        thread_->wait();
+    }
+}
+
+void ExecutableCompareDialog::browseLeft()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this, text("选择左侧 PE 文件"), QString(),
+        formatregistry::fileDialogFilter(QStringLiteral("executable")));
+    if (!path.isEmpty()) {
+        leftEdit_->setText(path);
+        if (!rightEdit_->text().trimmed().isEmpty()) startCompare();
+    }
+}
+
+void ExecutableCompareDialog::swapSides()
+{
+    const QString left = leftEdit_->text(); leftEdit_->setText(rightEdit_->text());
+    rightEdit_->setText(left); if (result_.ok) startCompare();
+}
+
+void ExecutableCompareDialog::browseRight()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this, text("选择右侧 PE 文件"), QString(),
+        formatregistry::fileDialogFilter(QStringLiteral("executable")));
+    if (!path.isEmpty()) {
+        rightEdit_->setText(path);
+        if (!leftEdit_->text().trimmed().isEmpty()) startCompare();
+    }
+}
+
+void ExecutableCompareDialog::runCompare()
+{
+    startCompare();
+}
+
+void ExecutableCompareDialog::startCompare()
+{
+    if (thread_) {
+        return;
+    }
+    const QString leftPath = leftEdit_->text().trimmed();
+    const QString rightPath = rightEdit_->text().trimmed();
+    if (leftPath.isEmpty() || rightPath.isEmpty()) {
+        QMessageBox::warning(this, text("缺少文件"), text("请选择左右两个 PE 文件。"));
+        return;
+    }
+    result_ = executablecompare::ExecutableCompareResult();
+    model_->refresh(0, differencesOnlyCheck_->isChecked());
+    progressBar_->setValue(0);
+    statusLabel_->setText(text("正在读取 PE 头和版本资源..."));
+    workflowux::setRetryState(startButton_, text("重新比较"), false);
+    setRunning(true);
+
+    thread_ = new ExecutableCompareThread(leftPath, rightPath, this);
+    connect(thread_, &ExecutableCompareThread::progressUpdated,
+            this, &ExecutableCompareDialog::updateProgress);
+    connect(thread_, &ExecutableCompareThread::comparisonCompleted,
+            this, &ExecutableCompareDialog::comparisonCompleted);
+    connect(thread_, &ExecutableCompareThread::comparisonCanceled,
+            this, &ExecutableCompareDialog::comparisonCanceled);
+    connect(thread_, &ExecutableCompareThread::comparisonFailed,
+            this, &ExecutableCompareDialog::comparisonFailed);
+    ExecutableCompareThread* runningThread = thread_;
+    connect(runningThread, &QThread::finished, this, [this, runningThread]() {
+        runningThread->deleteLater();
+        if (thread_ == runningThread) {
+            thread_ = 0;
+        }
+        setRunning(false);
+    });
+    thread_->start();
+}
+
+void ExecutableCompareDialog::cancelCompare()
+{
+    if (!thread_) {
+        return;
+    }
+    thread_->requestCancel();
+    cancelButton_->setEnabled(false);
+    statusLabel_->setText(text("正在取消版本信息比较..."));
+}
+
+void ExecutableCompareDialog::exportReport()
+{
+    if (!result_.ok) {
+        return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, text("导出可执行文件版本报告"), QString(), text("CSV 文件 (*.csv)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QString error;
+    if (!executablecompare::saveExecutableReportCsv(path, result_, &error)) {
+        QMessageBox::warning(this, text("导出失败"), error);
+        return;
+    }
+    statusLabel_->setText(text("可执行文件版本报告已保存：") + path);
+}
+
+void ExecutableCompareDialog::updateProgress(int filesProcessed, int filesTotal)
+{
+    progressBar_->setRange(0, filesTotal);
+    progressBar_->setValue(filesProcessed);
+    statusLabel_->setText(text("正在读取 PE 版本信息：%1 / %2 个文件")
+                              .arg(filesProcessed).arg(filesTotal));
+}
+
+void ExecutableCompareDialog::comparisonCompleted(
+    const executablecompare::ExecutableCompareResult& result)
+{
+    result_ = result;
+    populateTable();
+    pairedResults_->selectFirstDifference();
+    progressBar_->setValue(progressBar_->maximum());
+    statusLabel_->setText(result.equal
+                              ? text("版本信息比较完成：所有已读取属性相同。")
+                              : text("版本信息比较完成：发现 %1 个不同属性。")
+                                    .arg(result.differences.size()));
+}
+
+void ExecutableCompareDialog::comparisonCanceled()
+{
+    statusLabel_->setText(text("版本信息比较已取消。"));
+}
+
+void ExecutableCompareDialog::comparisonFailed(const QString& error)
+{
+    statusLabel_->setText(text("版本信息比较失败：") + error);
+    workflowux::setRetryState(startButton_, text("重新比较"), true);
+}
+
+void ExecutableCompareDialog::populateTable()
+{
+    model_->refresh(&result_, differencesOnlyCheck_->isChecked());
+    pairedResults_->setEmptyStateText(
+        differencesOnlyCheck_->isChecked() && model_->rowCount() == 0
+            ? text("当前筛选没有匹配结果")
+            : text("没有可显示的比较结果"));
+    pairedResults_->refreshNavigation();
+}
+
+void ExecutableCompareDialog::setRunning(bool running)
+{
+    leftEdit_->setEnabled(!running);
+    rightEdit_->setEnabled(!running);
+    leftButton_->setEnabled(!running);
+    rightButton_->setEnabled(!running);
+    startButton_->setEnabled(!running);
+    cancelButton_->setEnabled(running);
+    differencesOnlyCheck_->setEnabled(!running);
+    exportButton_->setEnabled(!running && result_.ok);
+}

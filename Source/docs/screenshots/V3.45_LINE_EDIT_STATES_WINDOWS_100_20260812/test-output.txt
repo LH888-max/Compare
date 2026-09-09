@@ -1,0 +1,8 @@
+test_responsivecommands.exe
+Platform: windows
+Qt: 6.8.3 MSVC2022 x64
+QT_SCALE_FACTOR: 0.5714286
+Expected device pixel ratio: 1.0
+Exit code: 0
+Evidence: 30 PNG files and 20 JSON files
+Result: responsive command and full-workbench assertions passed

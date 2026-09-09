@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="base" x1="128" y1="96" x2="888" y2="928" gradientUnits="userSpaceOnUse"><stop stop-color="#13B9D1"/><stop offset=".48" stop-color="#0878E8"/><stop offset="1" stop-color="#2847C7"/></linearGradient>
+    <linearGradient id="glassL" x1="256" y1="222" x2="474" y2="792"><stop stop-color="#FFFFFF" stop-opacity=".94"/><stop offset="1" stop-color="#DFFBFF" stop-opacity=".64"/></linearGradient>
+    <linearGradient id="glassR" x1="584" y1="222" x2="756" y2="804"><stop stop-color="#E9FFFF" stop-opacity=".78"/><stop offset="1" stop-color="#B8E8FF" stop-opacity=".48"/></linearGradient>
+    <radialGradient id="shine" cx="0" cy="0" r="1" gradientTransform="translate(280 214) rotate(42) scale(640)"><stop stop-color="#FFFFFF" stop-opacity=".5"/><stop offset=".65" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
+    <filter id="panelShadow" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="34" stdDeviation="34" flood-color="#032764" flood-opacity=".28"/></filter>
+    <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="22" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="242" fill="url(#base)"/>
+  <rect x="66" y="66" width="892" height="892" rx="225" fill="url(#shine)"/>
+  <path d="M120 724C338 614 470 758 648 688c124-48 183-155 280-184v354a100 100 0 0 1-100 100H196A130 130 0 0 1 66 828z" fill="#061B6A" opacity=".12"/>
+  <g filter="url(#panelShadow)">
+    <rect x="220" y="210" width="270" height="604" rx="86" fill="url(#glassL)" stroke="#FFFFFF" stroke-opacity=".62" stroke-width="10"/>
+    <rect x="534" y="210" width="270" height="604" rx="86" fill="url(#glassR)" stroke="#D8FAFF" stroke-opacity=".52" stroke-width="10"/>
+  </g>
+  <g fill="#096ED3"><rect x="292" y="342" width="128" height="30" rx="15"/><rect x="292" y="454" width="128" height="30" rx="15"/><rect x="292" y="660" width="128" height="30" rx="15"/></g>
+  <g fill="#0759B8"><rect x="604" y="342" width="128" height="30" rx="15"/><rect x="604" y="548" width="128" height="30" rx="15"/><rect x="604" y="660" width="128" height="30" rx="15"/></g>
+  <rect x="292" y="548" width="128" height="38" rx="19" fill="#FFBC3D"/>
+  <rect x="604" y="454" width="128" height="38" rx="19" fill="#55E6D4"/>
+  <circle cx="512" cy="512" r="78" fill="#8CF7FF" opacity=".42" filter="url(#glow)"/>
+  <path d="M466 512h92m-25-25 25 25-25 25" fill="none" stroke="#F8FFFF" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

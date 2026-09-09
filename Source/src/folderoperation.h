@@ -1,0 +1,92 @@
+#ifndef FOLDEROPERATION_H
+#define FOLDEROPERATION_H
+
+#include <QString>
+#include <QVector>
+#include <QtGlobal>
+
+#include <functional>
+
+namespace folderoperation {
+
+enum OperationType {
+    CopyFile,
+    MoveFile,
+    DeleteFile,
+    RenameFile
+};
+
+enum OperationState {
+    Pending,
+    Completed,
+    Failed
+};
+
+struct Operation {
+    Operation();
+
+    OperationType type;
+    OperationState state;
+    QString sourcePath;
+    QString destinationPath;
+    QString relativePath;
+    qint64 expectedSize;
+    qint64 expectedModifiedMs;
+    QString error;
+};
+
+struct Plan {
+    Plan();
+
+    int formatVersion;
+    QString leftRoot;
+    QString rightRoot;
+    QVector<Operation> operations;
+};
+
+struct Progress {
+    Progress();
+
+    quint64 operationsTotal;
+    quint64 operationsCompleted;
+    quint64 bytesTotal;
+    quint64 bytesCompleted;
+    QString currentPath;
+    QString currentAction;
+};
+
+struct Result {
+    Result();
+
+    bool ok;
+    bool canceled;
+    int failedIndex;
+    QString error;
+    Progress progress;
+};
+
+typedef std::function<bool()> ContinueCallback;
+typedef std::function<bool()> CancelCallback;
+typedef std::function<void(const Progress&)> ProgressCallback;
+typedef std::function<bool(const QString&)> DeleteCallback;
+
+QString operationName(OperationType type);
+QString journalPath(const QString& leftRoot, const QString& rightRoot);
+int pendingOperationCount(const Plan& plan);
+
+bool preparePlan(Plan* plan, QString* error);
+bool savePlan(const QString& path, const Plan& plan, QString* error);
+bool loadPlan(const QString& path, Plan* plan, QString* error);
+bool discardPlan(const QString& path, QString* error);
+
+Result executePlan(Plan* plan,
+                   const QString& path,
+                   qint64 blockSize,
+                   ContinueCallback waitUntilReady = ContinueCallback(),
+                   CancelCallback shouldCancel = CancelCallback(),
+                   ProgressCallback onProgress = ProgressCallback(),
+                   DeleteCallback deleteFile = DeleteCallback());
+
+} // namespace folderoperation
+
+#endif // FOLDEROPERATION_H

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="top" x1="150" y1="220" x2="850" y2="520" gradientUnits="userSpaceOnUse"><stop stop-color="#45C9E5"/><stop offset=".52" stop-color="#1785CE"/><stop offset="1" stop-color="#2858BC"/></linearGradient>
+    <linearGradient id="bottom" x1="160" y1="800" x2="850" y2="500" gradientUnits="userSpaceOnUse"><stop stop-color="#27A4D2"/><stop offset=".5" stop-color="#1767BA"/><stop offset="1" stop-color="#303FA3"/></linearGradient>
+    <linearGradient id="facet" x1="464" y1="348" x2="624" y2="640"><stop stop-color="#0C65AD"/><stop offset="1" stop-color="#173C8F"/></linearGradient>
+    <filter id="shadow" x="-25%" y="-25%" width="150%" height="170%"><feDropShadow dx="0" dy="28" stdDeviation="30" flood-color="#092650" flood-opacity=".28"/></filter>
+  </defs>
+  <g filter="url(#shadow)">
+    <path d="M144 210h420l316 250-126 126-238-188H144z" fill="url(#top)"/>
+    <path d="M880 564 564 814H144V626h372l238-188z" fill="url(#bottom)"/>
+    <path d="m516 398 112 88-112 140H360l112-114-112-114z" fill="url(#facet)" opacity=".82"/>
+  </g>
+</svg>

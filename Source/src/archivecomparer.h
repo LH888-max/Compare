@@ -1,0 +1,83 @@
+#ifndef ARCHIVECOMPARER_H
+#define ARCHIVECOMPARER_H
+
+#include <QMetaType>
+#include <QString>
+#include <QVector>
+#include <QtGlobal>
+
+#include <functional>
+
+namespace archivecompare {
+
+enum DifferenceStatus {
+    Equal,
+    Different,
+    LeftOnly,
+    RightOnly
+};
+
+struct ArchiveEntry {
+    ArchiveEntry();
+
+    QString path;
+    quint64 compressedSize;
+    quint64 uncompressedSize;
+    quint64 localHeaderOffset;
+    quint32 crc32;
+    quint32 dosTimestamp;
+    quint16 compressionMethod;
+    quint16 flags;
+    bool directory;
+};
+
+struct ArchiveDifference {
+    ArchiveDifference();
+
+    DifferenceStatus status;
+    bool hasLeft;
+    bool hasRight;
+    ArchiveEntry left;
+    ArchiveEntry right;
+};
+
+struct ArchiveCompareOptions {
+    ArchiveCompareOptions();
+
+    bool compareTimestamps;
+};
+
+struct ArchiveProgress {
+    ArchiveProgress();
+
+    QString phase;
+    quint64 entriesTotal;
+    quint64 entriesProcessed;
+};
+
+struct ArchiveCompareResult {
+    ArchiveCompareResult();
+
+    bool ok;
+    bool canceled;
+    QString error;
+    QVector<ArchiveDifference> differences;
+};
+
+typedef std::function<bool()> CancelCallback;
+typedef std::function<void(const ArchiveProgress&)> ProgressCallback;
+
+ArchiveCompareResult compareArchives(
+    const QString& leftPath,
+    const QString& rightPath,
+    const ArchiveCompareOptions& options = ArchiveCompareOptions(),
+    CancelCallback shouldCancel = CancelCallback(),
+    ProgressCallback onProgress = ProgressCallback());
+
+QString statusName(DifferenceStatus status);
+
+} // namespace archivecompare
+
+Q_DECLARE_METATYPE(QVector<archivecompare::ArchiveDifference>)
+
+#endif // ARCHIVECOMPARER_H

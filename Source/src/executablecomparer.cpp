@@ -1,0 +1,453 @@
+#include "executablecomparer.h"
+
+#include <QDateTime>
+#include <QFile>
+#include <QFileInfo>
+#include <QSet>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <winver.h>
+#endif
+
+namespace {
+
+QString text(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+
+quint16 little16(const QByteArray& data, int offset)
+{
+    return static_cast<quint16>(static_cast<unsigned char>(data.at(offset)))
+        | (static_cast<quint16>(static_cast<unsigned char>(data.at(offset + 1))) << 8);
+}
+
+quint32 little32(const QByteArray& data, int offset)
+{
+    return static_cast<quint32>(little16(data, offset))
+        | (static_cast<quint32>(little16(data, offset + 2)) << 16);
+}
+
+quint64 little64(const QByteArray& data, int offset)
+{
+    return static_cast<quint64>(little32(data, offset))
+        | (static_cast<quint64>(little32(data, offset + 4)) << 32);
+}
+
+QString hexValue(quint32 value, int width)
+{
+    return text("0x") + QString::number(value, 16).toUpper().rightJustified(width, QLatin1Char('0'));
+}
+
+QString hexValue64(quint64 value, int width)
+{
+    return text("0x") + QString::number(value, 16).toUpper().rightJustified(width, QLatin1Char('0'));
+}
+
+QString machineName(quint16 machine)
+{
+    switch (machine) {
+    case 0x014c:
+        return text("x86 (0x014C)");
+    case 0x8664:
+        return text("x64 (0x8664)");
+    case 0x01c0:
+        return text("ARM (0x01C0)");
+    case 0xaa64:
+        return text("ARM64 (0xAA64)");
+    default:
+        return text("未知 (") + hexValue(machine, 4) + QLatin1Char(')');
+    }
+}
+
+QString subsystemName(quint16 subsystem)
+{
+    switch (subsystem) {
+    case 1:
+        return text("Native (1)");
+    case 2:
+        return text("Windows GUI (2)");
+    case 3:
+        return text("Windows Console (3)");
+    case 9:
+        return text("Windows CE GUI (9)");
+    case 10:
+        return text("EFI Application (10)");
+    default:
+        return text("未知 (") + QString::number(subsystem) + QLatin1Char(')');
+    }
+}
+
+bool readPeMetadata(const QString& path,
+                    executablecompare::ExecutableMetadata* metadata,
+                    QString* error)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        *error = text("无法读取可执行文件：") + file.errorString();
+        return false;
+    }
+    const qint64 fileSize = file.size();
+    const QByteArray dosHeader = file.read(64);
+    if (dosHeader.size() != 64 || dosHeader.at(0) != 'M' || dosHeader.at(1) != 'Z') {
+        *error = text("文件不是有效的 Windows PE 可执行文件：") + path;
+        return false;
+    }
+    const quint32 peOffset = little32(dosHeader, 60);
+    if (peOffset > static_cast<quint64>(fileSize)
+        || static_cast<quint64>(fileSize) - peOffset < 24
+        || !file.seek(peOffset)) {
+        *error = text("PE 头偏移无效：") + path;
+        return false;
+    }
+    const QByteArray peHeader = file.read(24);
+    if (peHeader.size() != 24 || peHeader.left(4) != QByteArray("PE\0\0", 4)) {
+        *error = text("文件缺少有效的 PE 签名：") + path;
+        return false;
+    }
+    const quint16 machine = little16(peHeader, 4);
+    const quint16 sectionCount = little16(peHeader, 6);
+    const quint32 timestamp = little32(peHeader, 8);
+    const quint16 optionalSize = little16(peHeader, 20);
+    const quint16 characteristics = little16(peHeader, 22);
+    if (optionalSize < 70 || optionalSize > 4096) {
+        *error = text("PE 可选头大小无效：") + path;
+        return false;
+    }
+    const QByteArray optionalHeader = file.read(optionalSize);
+    if (optionalHeader.size() != optionalSize) {
+        *error = text("PE 可选头读取不完整：") + path;
+        return false;
+    }
+    const quint16 magic = little16(optionalHeader, 0);
+    if (magic != 0x010b && magic != 0x020b) {
+        *error = text("不支持的 PE 可选头格式：") + path;
+        return false;
+    }
+    const quint16 subsystem = little16(optionalHeader, 68);
+
+    metadata->fields.insert(text("文件大小（字节）"), QString::number(fileSize));
+    metadata->fields.insert(text("PE 架构"), machineName(machine));
+    metadata->fields.insert(text("PE/COFF/节数量"), QString::number(sectionCount));
+    metadata->fields.insert(
+        text("PE 链接时间（UTC）"),
+        QDateTime::fromSecsSinceEpoch(timestamp, Qt::UTC).toString(Qt::ISODate));
+    metadata->fields.insert(text("PE 特征"), hexValue(characteristics, 4));
+    metadata->fields.insert(text("PE/Optional/格式"), hexValue(magic, 4));
+    metadata->fields.insert(text("PE 子系统"), subsystemName(subsystem));
+    if (optionalSize >= 68) {
+        metadata->fields.insert(text("PE/Optional/入口点"), hexValue(little32(optionalHeader, 16), 8));
+        metadata->fields.insert(text("PE/Optional/镜像大小（字节）"),
+                                QString::number(little32(optionalHeader, 56)));
+        metadata->fields.insert(text("PE/Optional/头部大小（字节）"),
+                                QString::number(little32(optionalHeader, 60)));
+        metadata->fields.insert(text("PE/Optional/校验和"), hexValue(little32(optionalHeader, 64), 8));
+    }
+    if (optionalSize >= 40) {
+        metadata->fields.insert(text("PE/Optional/节对齐"),
+                                QString::number(little32(optionalHeader, 32)));
+        metadata->fields.insert(text("PE/Optional/文件对齐"),
+                                QString::number(little32(optionalHeader, 36)));
+    }
+    if (magic == 0x020b && optionalSize >= 32) {
+        metadata->fields.insert(text("PE/Optional/镜像基址"), hexValue64(little64(optionalHeader, 24), 16));
+    } else if (magic == 0x010b && optionalSize >= 32) {
+        metadata->fields.insert(text("PE/Optional/镜像基址"), hexValue(little32(optionalHeader, 28), 8));
+    }
+    const int dataDirectoryCountOffset = magic == 0x020b ? 108 : 92;
+    if (optionalSize >= dataDirectoryCountOffset + 4) {
+        const quint32 dataDirectoryCount = little32(optionalHeader, dataDirectoryCountOffset);
+        const quint64 directoryBytesOffset = static_cast<quint64>(dataDirectoryCountOffset) + 4;
+        const quint64 directoryBytesAvailable = optionalSize >= directoryBytesOffset
+            ? (static_cast<quint64>(optionalSize) - directoryBytesOffset) : 0;
+        if (dataDirectoryCount > directoryBytesAvailable / 8) {
+            *error = text("PE Data Directory 数量超出 Optional Header 范围：") + path;
+            return false;
+        }
+        metadata->fields.insert(text("PE/Optional/Data Directory 数量"),
+                                QString::number(dataDirectoryCount));
+        for (quint32 index = 0; index < dataDirectoryCount; ++index) {
+            const int entryOffset = dataDirectoryCountOffset + 4 + static_cast<int>(index * 8);
+            metadata->fields.insert(
+                text("PE/Optional/Data Directory/%1/RVA").arg(index + 1),
+                hexValue(little32(optionalHeader, entryOffset), 8));
+            metadata->fields.insert(
+                text("PE/Optional/Data Directory/%1/大小").arg(index + 1),
+                QString::number(little32(optionalHeader, entryOffset + 4)));
+        }
+    }
+
+    const quint64 sectionTableOffset = static_cast<quint64>(peOffset) + 24u + optionalSize;
+    const quint64 sectionTableBytes = static_cast<quint64>(sectionCount) * 40u;
+    if (sectionTableOffset > static_cast<quint64>(fileSize)
+        || sectionTableBytes > static_cast<quint64>(fileSize) - sectionTableOffset) {
+        *error = text("PE Section Table 范围无效或文件被截断：") + path;
+        return false;
+    }
+    for (quint16 index = 0; index < sectionCount; ++index) {
+        const quint64 sectionOffset = sectionTableOffset + static_cast<quint64>(index) * 40u;
+        if (!file.seek(static_cast<qint64>(sectionOffset))) {
+            *error = text("无法定位 PE Section Table：") + path;
+            return false;
+        }
+        const QByteArray section = file.read(40);
+        if (section.size() != 40) {
+            *error = text("PE Section Table 读取不完整：") + path;
+            return false;
+        }
+        QByteArray nameBytes = section.left(8);
+        const int terminator = nameBytes.indexOf('\0');
+        if (terminator >= 0) {
+            nameBytes.truncate(terminator);
+        }
+        const QString sectionPrefix = text("PE/Section/%1/").arg(index + 1);
+        metadata->fields.insert(sectionPrefix + text("名称"), QString::fromLatin1(nameBytes));
+        metadata->fields.insert(sectionPrefix + text("虚拟大小"),
+                                QString::number(little32(section, 8)));
+        metadata->fields.insert(sectionPrefix + text("RVA"), hexValue(little32(section, 12), 8));
+        metadata->fields.insert(sectionPrefix + text("原始大小"),
+                                QString::number(little32(section, 16)));
+        metadata->fields.insert(sectionPrefix + text("原始偏移"),
+                                hexValue(little32(section, 20), 8));
+        metadata->fields.insert(sectionPrefix + text("特征"), hexValue(little32(section, 36), 8));
+    }
+    return true;
+}
+
+#ifdef Q_OS_WIN
+
+struct Translation {
+    WORD language;
+    WORD codePage;
+};
+
+QString versionNumber(DWORD mostSignificant, DWORD leastSignificant)
+{
+    return text("%1.%2.%3.%4")
+        .arg(HIWORD(mostSignificant))
+        .arg(LOWORD(mostSignificant))
+        .arg(HIWORD(leastSignificant))
+        .arg(LOWORD(leastSignificant));
+}
+
+QString versionString(const QByteArray& buffer,
+                      const QVector<Translation>& translations,
+                      const QString& key)
+{
+    for (int i = 0; i < translations.size(); ++i) {
+        const QString query = text("\\StringFileInfo\\%1%2\\%3")
+            .arg(translations.at(i).language, 4, 16, QLatin1Char('0'))
+            .arg(translations.at(i).codePage, 4, 16, QLatin1Char('0'))
+            .arg(key);
+        const std::wstring wideQuery = query.toStdWString();
+        LPVOID value = 0;
+        UINT length = 0;
+        if (VerQueryValueW(const_cast<char*>(buffer.constData()),
+                           wideQuery.c_str(),
+                           &value,
+                           &length)
+            && value && length > 0) {
+            QString result = QString::fromWCharArray(static_cast<const wchar_t*>(value),
+                                                     static_cast<int>(length));
+            while (!result.isEmpty() && result.endsWith(QChar(0))) {
+                result.chop(1);
+            }
+            return result;
+        }
+    }
+    return QString();
+}
+
+bool readVersionResource(const QString& path,
+                         executablecompare::ExecutableMetadata* metadata,
+                         QString* error)
+{
+    const std::wstring widePath = path.toStdWString();
+    DWORD ignored = 0;
+    const DWORD size = GetFileVersionInfoSizeW(widePath.c_str(), &ignored);
+    if (size == 0) {
+        metadata->fields.insert(text("版本资源"), text("无"));
+        return true;
+    }
+    const DWORD maximumVersionBytes = 64u * 1024u * 1024u;
+    if (size > maximumVersionBytes) {
+        *error = text("可执行文件版本资源超过 64 MiB 安全上限：") + path;
+        return false;
+    }
+    QByteArray buffer(static_cast<int>(size), 0);
+    if (!GetFileVersionInfoW(widePath.c_str(), 0, size, buffer.data())) {
+        *error = text("无法读取可执行文件版本资源：") + path;
+        return false;
+    }
+
+    metadata->fields.insert(text("版本资源"), text("有"));
+    LPVOID fixedValue = 0;
+    UINT fixedLength = 0;
+    if (VerQueryValueW(buffer.data(), L"\\", &fixedValue, &fixedLength)
+        && fixedValue && fixedLength >= sizeof(VS_FIXEDFILEINFO)) {
+        const VS_FIXEDFILEINFO* fixed = static_cast<const VS_FIXEDFILEINFO*>(fixedValue);
+        if (fixed->dwSignature == 0xFEEF04BD) {
+            metadata->fields.insert(
+                text("文件版本（固定）"),
+                versionNumber(fixed->dwFileVersionMS, fixed->dwFileVersionLS));
+            metadata->fields.insert(
+                text("产品版本（固定）"),
+                versionNumber(fixed->dwProductVersionMS, fixed->dwProductVersionLS));
+            metadata->fields.insert(text("版本标志"), hexValue(fixed->dwFileFlags, 8));
+            metadata->fields.insert(text("目标操作系统"), hexValue(fixed->dwFileOS, 8));
+            metadata->fields.insert(text("文件类型"), hexValue(fixed->dwFileType, 8));
+        }
+    }
+
+    QVector<Translation> translations;
+    LPVOID translationValue = 0;
+    UINT translationLength = 0;
+    if (VerQueryValueW(buffer.data(), L"\\VarFileInfo\\Translation",
+                       &translationValue, &translationLength)
+        && translationValue && translationLength >= sizeof(Translation)) {
+        const Translation* values = static_cast<const Translation*>(translationValue);
+        const int count = static_cast<int>(translationLength / sizeof(Translation));
+        for (int i = 0; i < count; ++i) {
+            translations.append(values[i]);
+        }
+    }
+    if (translations.isEmpty()) {
+        Translation fallback;
+        fallback.language = 0x0409;
+        fallback.codePage = 0x04b0;
+        translations.append(fallback);
+    }
+    QStringList translationNames;
+    for (int i = 0; i < translations.size(); ++i) {
+        translationNames.append(text("%1-%2")
+                                    .arg(translations.at(i).language, 4, 16, QLatin1Char('0'))
+                                    .arg(translations.at(i).codePage, 4, 16, QLatin1Char('0'))
+                                    .toUpper());
+    }
+    metadata->fields.insert(text("版本资源语言-代码页"), translationNames.join(text(", ")));
+
+    const QMap<QString, QString> stringFields = {
+        {QStringLiteral("Comments"), text("备注")},
+        {QStringLiteral("CompanyName"), text("公司名称")},
+        {QStringLiteral("FileDescription"), text("文件说明")},
+        {QStringLiteral("FileVersion"), text("文件版本（文本）")},
+        {QStringLiteral("InternalName"), text("内部名称")},
+        {QStringLiteral("LegalCopyright"), text("版权")},
+        {QStringLiteral("OriginalFilename"), text("原始文件名")},
+        {QStringLiteral("PrivateBuild"), text("私有构建")},
+        {QStringLiteral("ProductName"), text("产品名称")},
+        {QStringLiteral("ProductVersion"), text("产品版本（文本）")},
+        {QStringLiteral("SpecialBuild"), text("特殊构建")}
+    };
+    for (QMap<QString, QString>::const_iterator it = stringFields.constBegin();
+         it != stringFields.constEnd(); ++it) {
+        const QString value = versionString(buffer, translations, it.key());
+        if (!value.isEmpty()) {
+            metadata->fields.insert(it.value(), value);
+        }
+    }
+    return true;
+}
+
+#endif
+
+bool readExecutableMetadata(const QString& path,
+                            executablecompare::ExecutableMetadata* metadata,
+                            QString* error)
+{
+    const QFileInfo info(path);
+    if (!info.exists() || !info.isFile()) {
+        *error = text("可执行文件不存在：") + path;
+        return false;
+    }
+    metadata->path = info.absoluteFilePath();
+    if (!readPeMetadata(path, metadata, error)) {
+        return false;
+    }
+#ifdef Q_OS_WIN
+    return readVersionResource(path, metadata, error);
+#else
+    *error = text("可执行文件版本资源比较当前仅支持 Windows。\n");
+    return false;
+#endif
+}
+
+} // namespace
+
+namespace executablecompare {
+
+ExecutableProgress::ExecutableProgress()
+    : filesProcessed(0), filesTotal(2)
+{
+}
+
+ExecutableCompareResult::ExecutableCompareResult()
+    : ok(false), canceled(false), equal(false)
+{
+}
+
+ExecutableCompareResult compareExecutables(const QString& leftPath,
+                                            const QString& rightPath,
+                                            CancelCallback shouldCancel,
+                                            ProgressCallback onProgress)
+{
+    ExecutableCompareResult result;
+    ExecutableProgress progress;
+    if (onProgress) {
+        onProgress(progress);
+    }
+    if (shouldCancel && shouldCancel()) {
+        result.canceled = true;
+        return result;
+    }
+    if (!readExecutableMetadata(leftPath, &result.left, &result.error)) {
+        return result;
+    }
+    progress.filesProcessed = 1;
+    if (onProgress) {
+        onProgress(progress);
+    }
+    if (shouldCancel && shouldCancel()) {
+        result.canceled = true;
+        return result;
+    }
+    if (!readExecutableMetadata(rightPath, &result.right, &result.error)) {
+        return result;
+    }
+    progress.filesProcessed = 2;
+    if (onProgress) {
+        onProgress(progress);
+    }
+
+    QSet<QString> fields;
+    for (QMap<QString, QString>::const_iterator it = result.left.fields.constBegin();
+         it != result.left.fields.constEnd(); ++it) {
+        fields.insert(it.key());
+    }
+    for (QMap<QString, QString>::const_iterator it = result.right.fields.constBegin();
+         it != result.right.fields.constEnd(); ++it) {
+        fields.insert(it.key());
+    }
+    QStringList orderedFields = fields.values();
+    orderedFields.sort(Qt::CaseInsensitive);
+    for (int i = 0; i < orderedFields.size(); ++i) {
+        const QString field = orderedFields.at(i);
+        const bool hasLeft = result.left.fields.contains(field);
+        const bool hasRight = result.right.fields.contains(field);
+        const QString leftValue = result.left.fields.value(field);
+        const QString rightValue = result.right.fields.value(field);
+        if (hasLeft != hasRight || leftValue != rightValue) {
+            ExecutableDifference difference;
+            difference.field = field;
+            difference.leftValue = leftValue;
+            difference.rightValue = rightValue;
+            result.differences.append(difference);
+        }
+    }
+    result.equal = result.differences.isEmpty();
+    result.ok = true;
+    return result;
+}
+
+} // namespace executablecompare

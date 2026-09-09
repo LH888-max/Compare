@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="118" y1="90" x2="900" y2="934" gradientUnits="userSpaceOnUse"><stop stop-color="#223B61"/><stop offset="1" stop-color="#101D34"/></linearGradient>
+    <linearGradient id="c" x1="256" y1="224" x2="760" y2="808" gradientUnits="userSpaceOnUse"><stop stop-color="#50D9D1"/><stop offset=".5" stop-color="#218ACF"/><stop offset="1" stop-color="#4A5BD6"/></linearGradient>
+    <linearGradient id="accent" x1="652" y1="420" x2="822" y2="590"><stop stop-color="#FFD36F"/><stop offset="1" stop-color="#E99A31"/></linearGradient>
+    <filter id="s" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="30" stdDeviation="30" flood-color="#030A15" flood-opacity=".36"/></filter>
+  </defs>
+  <rect x="54" y="54" width="916" height="916" rx="224" fill="url(#bg)"/>
+  <rect x="70" y="70" width="884" height="884" rx="208" fill="none" stroke="#FFFFFF" stroke-opacity=".08" stroke-width="8"/>
+  <path d="M698 276c-54-42-122-66-196-66-167 0-302 135-302 302s135 302 302 302c74 0 142-24 196-66" fill="none" stroke="url(#c)" stroke-width="142" stroke-linecap="round" filter="url(#s)"/>
+  <rect x="596" y="406" width="190" height="92" rx="46" fill="#F6FAFD"/>
+  <rect x="646" y="526" width="190" height="92" rx="46" fill="url(#accent)"/>
+</svg>

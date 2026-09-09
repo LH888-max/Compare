@@ -1,0 +1,27 @@
+# Rebuildable local outputs
+_build/
+_install/
+_staging_*/
+_extracted_*/
+baseline_out/
+
+# IDE and compiler artifacts
+*.user
+*.suo
+*.obj
+*.pdb
+*.ilk
+*.ipch
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+build.ninja
+.ninja_deps
+.ninja_log
+
+# Runtime and temporary diagnostics
+*.log
+v3_runtime_failure_*.log
+
+# Formal release artifacts are kept outside the source repository
+Final_Releases/

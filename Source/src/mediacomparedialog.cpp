@@ -1,0 +1,543 @@
+#include "mediacomparedialog.h"
+
+#include "formatregistry.h"
+#include "mediacomparethread.h"
+#include "mediareport.h"
+#include "pairedresultview.h"
+#include "responsivecommandbar.h"
+#include "workflowux.h"
+
+#include <QAbstractTableModel>
+#include <QAction>
+#include <QBrush>
+#include <QCheckBox>
+#include <QColor>
+#include <QFileDialog>
+#include <QGridLayout>
+#include <QHeaderView>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QSet>
+#include <QTableView>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+#include <algorithm>
+
+namespace {
+
+QString text(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+
+} // namespace
+
+class MediaResultModel : public QAbstractTableModel {
+public:
+    explicit MediaResultModel(QObject* parent)
+        : QAbstractTableModel(parent), result_(0), sortColumn_(0),
+          sortOrder_(Qt::AscendingOrder)
+    {
+    }
+
+    int rowCount(const QModelIndex& parent = QModelIndex()) const override
+    {
+        return parent.isValid() ? 0 : fields_.size();
+    }
+
+    int columnCount(const QModelIndex& parent = QModelIndex()) const override
+    {
+        return parent.isValid() ? 0 : 4;
+    }
+
+    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override
+    {
+        if (!result_ || !index.isValid() || index.row() < 0
+            || index.row() >= fields_.size() || index.column() < 0
+            || index.column() >= 4) {
+            return QVariant();
+        }
+        const QString& field = fields_.at(index.row());
+        const bool hasLeft = result_->left.fields.contains(field);
+        const bool hasRight = result_->right.fields.contains(field);
+        const QString leftValue = result_->left.fields.value(field);
+        const QString rightValue = result_->right.fields.value(field);
+        const bool equal = hasLeft && hasRight && leftValue == rightValue;
+        if (role == Qt::BackgroundRole
+            && ((index.column() == 1 && !hasLeft)
+                || (index.column() == 2 && !hasRight))) {
+            return QBrush(QColor(226, 232, 240), Qt::BDiagPattern);
+        }
+        if (role == Qt::BackgroundRole && !equal) {
+            return QColor(255, 225, 228);
+        }
+        if (role == Qt::UserRole + 1) {
+            return !equal;
+        }
+        if (role != Qt::DisplayRole) {
+            return QVariant();
+        }
+        return displayValue(field, index.column());
+    }
+
+    QVariant headerData(int section, Qt::Orientation orientation,
+                        int role = Qt::DisplayRole) const override
+    {
+        if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
+            return QVariant();
+        }
+        static const char* headers[] = {"标签", "值", "值", "状态"};
+        return section >= 0 && section < 4 ? text(headers[section]) : QVariant();
+    }
+
+    void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override
+    {
+        if (column < 0 || column >= 4) {
+            return;
+        }
+        beginResetModel();
+        sortColumn_ = column;
+        sortOrder_ = order;
+        sortFields();
+        endResetModel();
+    }
+
+    void refresh(const mediacompare::MediaCompareResult* result, bool differencesOnly)
+    {
+        beginResetModel();
+        result_ = result && result->ok ? result : 0;
+        fields_.clear();
+        if (result_) {
+            QSet<QString> fieldSet;
+            for (auto it = result_->left.fields.constBegin();
+                 it != result_->left.fields.constEnd(); ++it) {
+                fieldSet.insert(it.key());
+            }
+            for (auto it = result_->right.fields.constBegin();
+                 it != result_->right.fields.constEnd(); ++it) {
+                fieldSet.insert(it.key());
+            }
+            fields_ = fieldSet.values();
+            fields_.sort(Qt::CaseInsensitive);
+            if (differencesOnly) {
+                for (int i = fields_.size() - 1; i >= 0; --i) {
+                    const QString& field = fields_.at(i);
+                    const bool hasLeft = result_->left.fields.contains(field);
+                    const bool hasRight = result_->right.fields.contains(field);
+                    if (hasLeft == hasRight
+                        && (!hasLeft || result_->left.fields.value(field)
+                                           == result_->right.fields.value(field))) {
+                        fields_.removeAt(i);
+                    }
+                }
+            }
+            sortFields();
+        }
+        endResetModel();
+    }
+
+private:
+    QVariant displayValue(const QString& field, int column) const
+    {
+        const bool hasLeft = result_->left.fields.contains(field);
+        const bool hasRight = result_->right.fields.contains(field);
+        const QString leftValue = result_->left.fields.value(field);
+        const QString rightValue = result_->right.fields.value(field);
+        const bool equal = hasLeft && hasRight && leftValue == rightValue;
+        switch (column) {
+        case 0: return field;
+        case 1: return !hasLeft ? QString() : leftValue.isEmpty() ? text("(空)") : leftValue;
+        case 2: return !hasRight ? QString() : rightValue.isEmpty() ? text("(空)") : rightValue;
+        case 3: return equal ? text("相同") : text("不同");
+        default: return QVariant();
+        }
+    }
+
+    void sortFields()
+    {
+        const int column = sortColumn_;
+        const Qt::SortOrder order = sortOrder_;
+        std::stable_sort(fields_.begin(), fields_.end(),
+                         [this, column, order](const QString& left,
+                                               const QString& right) {
+            const int comparison = QString::localeAwareCompare(
+                displayValue(left, column).toString(),
+                displayValue(right, column).toString());
+            return order == Qt::AscendingOrder ? comparison < 0 : comparison > 0;
+        });
+    }
+
+    const mediacompare::MediaCompareResult* result_;
+    QStringList fields_;
+    int sortColumn_;
+    Qt::SortOrder sortOrder_;
+};
+
+MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
+                                       const QString& rightPath,
+                                       QWidget* parent)
+    : QDialog(parent),
+      leftEdit_(new QLineEdit(leftPath, this)),
+      rightEdit_(new QLineEdit(rightPath, this)),
+      leftButton_(new QPushButton(text("浏览..."), this)),
+      rightButton_(new QPushButton(text("浏览..."), this)),
+      startButton_(new QPushButton(text("重新比较"), this)),
+      cancelButton_(new QPushButton(text("取消"), this)),
+      exportButton_(new QPushButton(text("导出 CSV"), this)),
+      differencesOnlyCheck_(new QCheckBox(text("仅显示不同标签"), this)),
+      allButton_(new QToolButton(this)), differencesButton_(new QToolButton(this)),
+      sameButton_(new QToolButton(this)), minorButton_(new QToolButton(this)),
+      rulesButton_(new QToolButton(this)), nextButton_(new QToolButton(this)),
+      previousButton_(new QToolButton(this)), swapButton_(new QToolButton(this)),
+      reloadButton_(new QToolButton(this)), playButton_(new QToolButton(this)),
+      startAction_(new QAction(text("重新比较"), this)),
+      cancelAction_(new QAction(text("取消"), this)),
+      leftBrowseAction_(new QAction(text("选择左侧媒体文件..."), this)),
+      rightBrowseAction_(new QAction(text("选择右侧媒体文件..."), this)),
+      exportAction_(new QAction(text("导出 CSV..."), this)),
+      differencesAction_(new QAction(text("仅显示差异"), this)),
+      progressBar_(new QProgressBar(this)),
+      statusLabel_(new QLabel(text("请选择左右两个 MP3、FLAC、WAV、Ogg、Opus 或 MP4/M4A 文件。"), this)),
+      pairedResults_(new PairedResultView(this)),
+      table_(0),
+      model_(new MediaResultModel(this)),
+      thread_(0)
+{
+    connect(startAction_, &QAction::triggered, this, &MediaCompareDialog::startCompare);
+    connect(cancelAction_, &QAction::triggered, this, &MediaCompareDialog::cancelCompare);
+    connect(leftBrowseAction_, &QAction::triggered, this, &MediaCompareDialog::browseLeft);
+    connect(rightBrowseAction_, &QAction::triggered, this, &MediaCompareDialog::browseRight);
+    connect(exportAction_, &QAction::triggered, this, &MediaCompareDialog::exportReport);
+    connect(differencesAction_, &QAction::toggled, differencesOnlyCheck_, &QCheckBox::setChecked);
+    qRegisterMetaType<mediacompare::MediaCompareResult>("mediacompare::MediaCompareResult");
+    setWindowTitle(text("媒体标签比较"));
+    resize(1100, 680);
+    setMinimumSize(760, 520);
+    setAttribute(Qt::WA_DeleteOnClose);
+
+    leftEdit_->setObjectName(QStringLiteral("mediaLeftPath"));
+    rightEdit_->setObjectName(QStringLiteral("mediaRightPath"));
+    leftButton_->setObjectName(QStringLiteral("mediaLeftBrowse"));
+    rightButton_->setObjectName(QStringLiteral("mediaRightBrowse"));
+    startButton_->setObjectName(QStringLiteral("mediaStartButton"));
+    cancelButton_->setObjectName(QStringLiteral("mediaCancelButton"));
+    exportButton_->setObjectName(QStringLiteral("mediaExportButton"));
+    differencesOnlyCheck_->setObjectName(QStringLiteral("mediaDifferencesOnly"));
+    const QList<QPair<QToolButton*, QPair<QString, QString>>> taskButtons = {
+        {allButton_, {QStringLiteral("mediaAll"), text("全部")}},
+        {differencesButton_, {QStringLiteral("mediaDiffs"), text("差异")}},
+        {sameButton_, {QStringLiteral("mediaSame"), text("相同")}},
+        {minorButton_, {QStringLiteral("mediaMinor"), text("次要")}},
+        {rulesButton_, {QStringLiteral("mediaRules"), text("规则")}},
+        {nextButton_, {QStringLiteral("mediaNext"), text("下一处")}},
+        {previousButton_, {QStringLiteral("mediaPrevious"), text("上一处")}},
+        {swapButton_, {QStringLiteral("mediaSwap"), text("交换")}},
+        {reloadButton_, {QStringLiteral("mediaReload"), text("重新比较")}},
+        {playButton_, {QStringLiteral("mediaPlay"), text("播放")}}
+    };
+    for (const auto& taskButton : taskButtons) { taskButton.first->setObjectName(taskButton.second.first); taskButton.first->setText(taskButton.second.second); }
+    allButton_->setCheckable(true); allButton_->setChecked(true); differencesButton_->setCheckable(true);
+    sameButton_->setEnabled(false); minorButton_->setEnabled(false); rulesButton_->setEnabled(false); playButton_->setEnabled(false);
+    playButton_->setToolTip(text("当前媒体比较器没有播放器底座。"));
+    progressBar_->setObjectName(QStringLiteral("mediaProgress"));
+    statusLabel_->setObjectName(QStringLiteral("mediaStatus"));
+    pairedResults_->setObjectName(QStringLiteral("mediaPairedResults"));
+    pairedResults_->setSideTitles(text("左侧媒体 A"), text("右侧媒体 B"));
+    table_ = pairedResults_->leftView();
+    table_->setObjectName(QStringLiteral("mediaResults"));
+    pairedResults_->rightView()->setObjectName(QStringLiteral("mediaRightResults"));
+    model_->setObjectName(QStringLiteral("mediaResultsModel"));
+    pairedResults_->setModel(model_);
+    pairedResults_->setVisibleColumns({0, 1, 3}, {0, 2});
+    startButton_->setProperty("primaryAction", false);
+    cancelButton_->setProperty("dangerAction", true);
+    statusLabel_->setProperty("statusRole", true);
+    progressBar_->setRange(0, 2);
+
+    QGridLayout* paths = new QGridLayout;
+    paths->setContentsMargins(0, 0, 0, 0);
+    paths->setHorizontalSpacing(6);
+    QLabel* leftPathLabel = new QLabel(text("左侧媒体 A"), this);
+    QLabel* rightPathLabel = new QLabel(text("右侧媒体 B"), this);
+    leftPathLabel->setObjectName(QStringLiteral("mediaLeftPathSideBadge"));
+    rightPathLabel->setObjectName(QStringLiteral("mediaRightPathSideBadge"));
+    workflowux::configurePathField(leftPathLabel, leftEdit_, leftButton_,
+                                   text("左侧媒体文件路径"));
+    workflowux::configurePathField(rightPathLabel, rightEdit_, rightButton_,
+                                   text("右侧媒体文件路径"));
+    paths->addWidget(leftPathLabel, 0, 0);
+    paths->addWidget(leftEdit_, 0, 1);
+    paths->addWidget(leftButton_, 0, 2);
+    paths->addWidget(rightPathLabel, 0, 3);
+    paths->addWidget(rightEdit_, 0, 4);
+    paths->addWidget(rightButton_, 0, 5);
+    paths->setColumnStretch(1, 1);
+    paths->setColumnStretch(4, 1);
+    QWidget* sessionPathBar = new QWidget(this);
+    sessionPathBar->setObjectName(QStringLiteral("sessionPathBar"));
+    sessionPathBar->setLayout(paths);
+
+    ResponsiveCommandBar* controls = new ResponsiveCommandBar(
+        QStringLiteral("mediaCommandBar"), this);
+    controls->addButton(allButton_, ResponsiveCommandBar::Essential, text("全部"));
+    controls->addButton(differencesButton_, ResponsiveCommandBar::Essential, text("差异"));
+    controls->addButton(sameButton_, ResponsiveCommandBar::WideOnly);
+    controls->addButton(minorButton_, ResponsiveCommandBar::WideOnly);
+    controls->addButton(rulesButton_, ResponsiveCommandBar::Secondary);
+    controls->addButton(nextButton_, ResponsiveCommandBar::Essential, text("下一处"));
+    controls->addButton(previousButton_, ResponsiveCommandBar::Secondary);
+    controls->addButton(swapButton_, ResponsiveCommandBar::Essential, text("交换"));
+    controls->addButton(reloadButton_, ResponsiveCommandBar::Essential, text("重新比较"));
+    controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
+    controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
+    controls->addButton(playButton_, ResponsiveCommandBar::WideOnly);
+    controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
+    QWidget* sessionCommandRow = new QWidget(this);
+    sessionCommandRow->setObjectName(QStringLiteral("sessionCommandRow"));
+    QVBoxLayout* sessionCommandLayout = new QVBoxLayout(sessionCommandRow);
+    sessionCommandLayout->setContentsMargins(0, 0, 0, 0);
+    sessionCommandLayout->setSpacing(0);
+    sessionCommandLayout->addWidget(controls);
+
+    QWidget* sessionAdvancedRow = new QWidget(this);
+    sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
+    sessionAdvancedRow->setVisible(false);
+    differencesOnlyCheck_->setVisible(false);
+
+    QHBoxLayout* status = new QHBoxLayout;
+    status->setContentsMargins(0, 0, 0, 0);
+    status->addWidget(statusLabel_, 1);
+    status->addStretch(1);
+    status->addWidget(progressBar_);
+    status->addStretch(1);
+    progressBar_->setMaximumWidth(220);
+    QWidget* sessionStatusBar = new QWidget(this);
+    sessionStatusBar->setObjectName(QStringLiteral("sessionStatusBar"));
+    sessionStatusBar->setLayout(status);
+    workflowux::configureSessionStatusBar(sessionStatusBar);
+
+    for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
+        view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
+        view->setColumnWidth(0, 128);
+        view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+        view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+        view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    }
+    QWidget* sessionContent = new QWidget(this);
+    sessionContent->setObjectName(QStringLiteral("sessionContent"));
+    QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
+    sessionContentLayout->setContentsMargins(0, 0, 0, 0);
+    sessionContentLayout->setSpacing(0);
+    sessionContentLayout->addWidget(pairedResults_);
+
+    QWidget* sessionHeader = new QWidget(this);
+    sessionHeader->setObjectName(QStringLiteral("sessionHeader"));
+    QVBoxLayout* sessionHeaderLayout = new QVBoxLayout(sessionHeader);
+    sessionHeaderLayout->setContentsMargins(0, 0, 0, 0);
+    sessionHeaderLayout->setSpacing(4);
+    sessionHeaderLayout->addWidget(sessionCommandRow);
+    sessionHeaderLayout->addWidget(sessionPathBar);
+    sessionHeaderLayout->addWidget(sessionAdvancedRow);
+
+    workflowux::SessionShellCommands shellCommands;
+    shellCommands.session = {{QString(), nullptr, startAction_}, {QString(), nullptr, cancelAction_}};
+    shellCommands.file = {{QString(), nullptr, leftBrowseAction_}, {QString(), nullptr, rightBrowseAction_}, {QString(), nullptr, exportAction_}};
+    shellCommands.view = {{QString(), nullptr, differencesAction_}};
+
+    QVBoxLayout* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(8, 6, 8, 6);
+    layout->setSpacing(4);
+    workflowux::installSessionShell(
+        layout, this, text("媒体标签比较"), shellCommands);
+    layout->addWidget(sessionHeader);
+    layout->addWidget(sessionContent, 1);
+    layout->addWidget(sessionStatusBar);
+
+    connect(leftButton_, &QPushButton::clicked, this, &MediaCompareDialog::browseLeft);
+    connect(rightButton_, &QPushButton::clicked, this, &MediaCompareDialog::browseRight);
+    connect(startButton_, &QPushButton::clicked, this, &MediaCompareDialog::startCompare);
+    connect(cancelButton_, &QPushButton::clicked, this, &MediaCompareDialog::cancelCompare);
+    connect(exportButton_, &QPushButton::clicked, this, &MediaCompareDialog::exportReport);
+    connect(differencesOnlyCheck_, &QCheckBox::toggled,
+            this, &MediaCompareDialog::populateTable);
+    connect(allButton_, &QToolButton::clicked, this, [this]() { differencesOnlyCheck_->setChecked(false); allButton_->setChecked(true); differencesButton_->setChecked(false); });
+    connect(differencesButton_, &QToolButton::clicked, this, [this]() { differencesOnlyCheck_->setChecked(true); differencesButton_->setChecked(true); allButton_->setChecked(false); });
+    connect(nextButton_, &QToolButton::clicked, pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedNextDifference")), &QPushButton::click);
+    connect(previousButton_, &QToolButton::clicked, pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedPreviousDifference")), &QPushButton::click);
+    connect(swapButton_, &QToolButton::clicked, this, &MediaCompareDialog::swapSides);
+    connect(reloadButton_, &QToolButton::clicked, this, &MediaCompareDialog::startCompare);
+    workflowux::configureExport(exportButton_, text("全部已读取的媒体标签和流字段"));
+    workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
+    workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
+                                allButton_, differencesButton_, nextButton_, previousButton_,
+                                swapButton_, reloadButton_, startButton_, cancelButton_,
+                                exportButton_, pairedResults_->leftView()});
+    setRunning(false);
+}
+
+MediaCompareDialog::~MediaCompareDialog()
+{
+    if (thread_) {
+        thread_->requestCancel();
+        thread_->wait();
+    }
+}
+
+void MediaCompareDialog::browseLeft()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this, text("选择左侧媒体文件"), QString(),
+        formatregistry::fileDialogFilter(QStringLiteral("media")));
+    if (!path.isEmpty()) {
+        leftEdit_->setText(path);
+        if (!rightEdit_->text().trimmed().isEmpty()) startCompare();
+    }
+}
+
+void MediaCompareDialog::swapSides()
+{
+    const QString left = leftEdit_->text(); leftEdit_->setText(rightEdit_->text());
+    rightEdit_->setText(left); if (result_.ok) startCompare();
+}
+
+void MediaCompareDialog::browseRight()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this, text("选择右侧媒体文件"), QString(),
+        formatregistry::fileDialogFilter(QStringLiteral("media")));
+    if (!path.isEmpty()) {
+        rightEdit_->setText(path);
+        if (!leftEdit_->text().trimmed().isEmpty()) startCompare();
+    }
+}
+
+void MediaCompareDialog::runCompare()
+{
+    startCompare();
+}
+
+void MediaCompareDialog::startCompare()
+{
+    if (thread_) {
+        return;
+    }
+    const QString leftPath = leftEdit_->text().trimmed();
+    const QString rightPath = rightEdit_->text().trimmed();
+    if (leftPath.isEmpty() || rightPath.isEmpty()) {
+        QMessageBox::warning(this, text("缺少文件"),
+                             text("请选择左右两个媒体文件。"));
+        return;
+    }
+    result_ = mediacompare::MediaCompareResult();
+    model_->refresh(0, differencesOnlyCheck_->isChecked());
+    progressBar_->setValue(0);
+    statusLabel_->setText(text("正在读取有界媒体元数据..."));
+    workflowux::setRetryState(startButton_, text("重新比较"), false);
+    setRunning(true);
+
+    thread_ = new MediaCompareThread(leftPath, rightPath, this);
+    connect(thread_, &MediaCompareThread::progressUpdated,
+            this, &MediaCompareDialog::updateProgress);
+    connect(thread_, &MediaCompareThread::comparisonCompleted,
+            this, &MediaCompareDialog::comparisonCompleted);
+    connect(thread_, &MediaCompareThread::comparisonCanceled,
+            this, &MediaCompareDialog::comparisonCanceled);
+    connect(thread_, &MediaCompareThread::comparisonFailed,
+            this, &MediaCompareDialog::comparisonFailed);
+    MediaCompareThread* runningThread = thread_;
+    connect(runningThread, &QThread::finished, this, [this, runningThread]() {
+        runningThread->deleteLater();
+        if (thread_ == runningThread) {
+            thread_ = 0;
+        }
+        setRunning(false);
+    });
+    thread_->start();
+}
+
+void MediaCompareDialog::cancelCompare()
+{
+    if (thread_) {
+        thread_->requestCancel();
+        cancelButton_->setEnabled(false);
+        statusLabel_->setText(text("正在取消媒体标签比较..."));
+    }
+}
+
+void MediaCompareDialog::exportReport()
+{
+    if (!result_.ok) {
+        return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, text("导出媒体标签报告"), QString(), text("CSV 文件 (*.csv)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QString error;
+    if (!mediacompare::saveMediaReportCsv(path, result_, &error)) {
+        QMessageBox::warning(this, text("导出失败"), error);
+        return;
+    }
+    statusLabel_->setText(text("媒体标签报告已保存：") + path);
+}
+
+void MediaCompareDialog::updateProgress(int filesProcessed,
+                                        int filesTotal,
+                                        quint64 metadataBytesRead)
+{
+    progressBar_->setRange(0, filesTotal);
+    progressBar_->setValue(filesProcessed);
+    statusLabel_->setText(text("已读取 %1 / %2 个文件，元数据 %3 字节")
+                              .arg(filesProcessed).arg(filesTotal).arg(metadataBytesRead));
+}
+
+void MediaCompareDialog::comparisonCompleted(const mediacompare::MediaCompareResult& result)
+{
+    result_ = result;
+    populateTable();
+    pairedResults_->selectFirstDifference();
+    progressBar_->setValue(progressBar_->maximum());
+    statusLabel_->setText(result.equal
+                              ? text("媒体标签比较完成：相同。")
+                              : text("媒体标签比较完成：发现 %1 项差异。")
+                                    .arg(result.differences.size()));
+}
+
+void MediaCompareDialog::comparisonCanceled()
+{
+    statusLabel_->setText(text("媒体标签比较已取消。"));
+}
+
+void MediaCompareDialog::comparisonFailed(const QString& error)
+{
+    statusLabel_->setText(text("媒体标签比较失败：") + error);
+    workflowux::setRetryState(startButton_, text("重新比较"), true);
+}
+
+void MediaCompareDialog::populateTable()
+{
+    model_->refresh(&result_, differencesOnlyCheck_->isChecked());
+    pairedResults_->setEmptyStateText(
+        differencesOnlyCheck_->isChecked() && model_->rowCount() == 0
+            ? text("当前筛选没有匹配结果")
+            : text("没有可显示的比较结果"));
+    pairedResults_->refreshNavigation();
+}
+
+void MediaCompareDialog::setRunning(bool running)
+{
+    leftEdit_->setEnabled(!running);
+    rightEdit_->setEnabled(!running);
+    leftButton_->setEnabled(!running);
+    rightButton_->setEnabled(!running);
+    startButton_->setEnabled(!running);
+    cancelButton_->setEnabled(running);
+    differencesOnlyCheck_->setEnabled(!running);
+    exportButton_->setEnabled(!running && result_.ok);
+}

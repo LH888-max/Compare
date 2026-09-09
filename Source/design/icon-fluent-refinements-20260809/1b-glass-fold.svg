@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="110" y1="90" x2="900" y2="930" gradientUnits="userSpaceOnUse"><stop stop-color="#2CC8D5"/><stop offset=".5" stop-color="#0A85E6"/><stop offset="1" stop-color="#344ED0"/></linearGradient>
+    <linearGradient id="left" x1="214" y1="236" x2="514" y2="802"><stop stop-color="#F9FFFF" stop-opacity=".96"/><stop offset="1" stop-color="#D3F5FF" stop-opacity=".64"/></linearGradient>
+    <linearGradient id="right" x1="792" y1="230" x2="520" y2="804"><stop stop-color="#FFFFFF" stop-opacity=".78"/><stop offset="1" stop-color="#B7DEFF" stop-opacity=".5"/></linearGradient>
+    <linearGradient id="foldL" x1="346" y1="360" x2="510" y2="512"><stop stop-color="#BDF6FF" stop-opacity=".72"/><stop offset="1" stop-color="#48C8E8" stop-opacity=".55"/></linearGradient>
+    <linearGradient id="foldR" x1="680" y1="360" x2="514" y2="512"><stop stop-color="#B8DFFF" stop-opacity=".68"/><stop offset="1" stop-color="#5C83F0" stop-opacity=".5"/></linearGradient>
+    <radialGradient id="shine" cx="0" cy="0" r="1" gradientTransform="translate(284 176) rotate(42) scale(640)"><stop stop-color="#FFFFFF" stop-opacity=".55"/><stop offset=".72" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
+    <filter id="s" x="-35%" y="-35%" width="170%" height="190%"><feDropShadow dx="0" dy="38" stdDeviation="38" flood-color="#062A70" flood-opacity=".3"/></filter>
+    <filter id="g" x="-160%" y="-160%" width="420%" height="420%"><feGaussianBlur stdDeviation="24" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="240" fill="url(#bg)"/>
+  <rect x="64" y="64" width="896" height="896" rx="224" fill="url(#shine)"/>
+  <g filter="url(#s)">
+    <path d="M194 282a72 72 0 0 1 72-72h238v604H266a72 72 0 0 1-72-72V620l206-108-206-108z" fill="url(#left)" stroke="#FFFFFF" stroke-opacity=".55" stroke-width="9"/>
+    <path d="M830 282a72 72 0 0 0-72-72H520v604h238a72 72 0 0 0 72-72V620L624 512l206-108z" fill="url(#right)" stroke="#D9F4FF" stroke-opacity=".48" stroke-width="9"/>
+    <path d="M194 404 400 512 194 620z" fill="url(#foldL)"/>
+    <path d="M830 404 624 512 830 620z" fill="url(#foldR)"/>
+  </g>
+  <circle cx="512" cy="512" r="92" fill="#AAFAFF" opacity=".28" filter="url(#g)"/>
+  <path d="M512 426 578 512 512 598 446 512z" fill="#FFFFFF"/>
+  <path d="M512 472 543 512 512 552 481 512z" fill="#FFB832"/>
+</svg>

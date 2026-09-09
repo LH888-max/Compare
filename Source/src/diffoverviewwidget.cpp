@@ -1,0 +1,330 @@
+#include "diffoverviewwidget.h"
+
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPaintEvent>
+#include <QPolygon>
+#include <QVariant>
+
+#include <algorithm>
+#include <cstdlib>
+#include <limits>
+
+DiffOverviewWidget::DiffOverviewWidget(QWidget* parent)
+    : QWidget(parent),
+      totalBytes_(0),
+      viewportOffset_(0),
+      viewportBytes_(0),
+      differenceColor_(255, 107, 123),
+      selectedDifferenceColor_(237, 137, 54),
+      selectedIndex_(-1),
+      dragAnchorY_(0),
+      draggingViewport_(false),
+      currentMarkerVisible_(false)
+{
+    setMinimumWidth(28);
+    setMaximumWidth(42);
+    setCursor(Qt::OpenHandCursor);
+    setAccessibleName(QString::fromUtf8("二进制差异概览"));
+    setToolTip(QString::fromUtf8("差异概览：点击差异可跳转，拖动灰色视口可连续浏览文件"));
+}
+
+void DiffOverviewWidget::setDifferences(const QVector<bincompare::DifferenceRange>& differences,
+                                        const bincompare::CompareOptions& options,
+                                        quint64 totalBytes)
+{
+    differences_ = differences;
+    options_ = options;
+    totalBytes_ = totalBytes;
+    viewportOffset_ = 0;
+    viewportBytes_ = 0;
+    selectedIndex_ = differences_.isEmpty() ? -1 : 0;
+    update();
+}
+
+void DiffOverviewWidget::clearDifferences()
+{
+    differences_.clear();
+    totalBytes_ = 0;
+    viewportOffset_ = 0;
+    viewportBytes_ = 0;
+    selectedIndex_ = -1;
+    update();
+}
+
+void DiffOverviewWidget::setBookmarks(const QVector<quint64>& bookmarks)
+{
+    bookmarks_ = bookmarks;
+    update();
+}
+
+void DiffOverviewWidget::clearBookmarks()
+{
+    bookmarks_.clear();
+    update();
+}
+
+void DiffOverviewWidget::setDifferenceColors(const QColor& color,
+                                             const QColor& selectedColor)
+{
+    differenceColor_ = color;
+    selectedDifferenceColor_ = selectedColor;
+    update();
+}
+
+void DiffOverviewWidget::setCurrentMarkerVisible(bool visible)
+{
+    if (currentMarkerVisible_ == visible) {
+        return;
+    }
+    currentMarkerVisible_ = visible;
+    update();
+}
+
+void DiffOverviewWidget::setSelectedIndex(int index)
+{
+    if (index < 0 || index >= differences_.size()) {
+        selectedIndex_ = -1;
+    } else {
+        selectedIndex_ = index;
+    }
+    update();
+}
+
+void DiffOverviewWidget::setViewport(quint64 logicalOffset, quint64 visibleBytes)
+{
+    viewportOffset_ = totalBytes_ > 0
+        ? (std::min)(logicalOffset, totalBytes_)
+        : 0;
+    viewportBytes_ = visibleBytes;
+    update();
+}
+
+QColor DiffOverviewWidget::differenceColor() const
+{
+    return differenceColor_;
+}
+
+QColor DiffOverviewWidget::selectedDifferenceColor() const
+{
+    return selectedDifferenceColor_;
+}
+
+bool DiffOverviewWidget::currentMarkerVisible() const
+{
+    return currentMarkerVisible_;
+}
+
+int DiffOverviewWidget::selectedIndex() const
+{
+    return selectedIndex_;
+}
+
+int DiffOverviewWidget::differenceCount() const
+{
+    return differences_.size();
+}
+
+void DiffOverviewWidget::paintEvent(QPaintEvent*)
+{
+    QPainter painter(this);
+    const QPalette colors = palette();
+    painter.fillRect(rect(), colors.color(QPalette::Base));
+
+    const QRect lane = rect().adjusted(10, 8, -10, -8);
+    painter.fillRect(lane, colors.color(QPalette::AlternateBase));
+    painter.setPen(colors.color(QPalette::Mid));
+    painter.drawRect(lane.adjusted(0, 0, -1, -1));
+
+    for (int i = 0; i < differences_.size(); ++i) {
+        const int y = yForDifference(i);
+        const int h = heightForDifference(i);
+        const QColor color = i == selectedIndex_
+            ? selectedDifferenceColor_
+            : differenceColor_;
+        painter.fillRect(QRect(lane.left() + 2, y, lane.width() - 3, h), color);
+    }
+
+    painter.setPen(QPen(colors.color(QPalette::Highlight), 3));
+    for (int i = 0; i < bookmarks_.size(); ++i) {
+        const int y = yForLogicalOffset(bookmarks_.at(i));
+        painter.drawLine(lane.left() - 3, y, lane.right() + 3, y);
+    }
+
+    const QRect indicator = viewportIndicatorRect();
+    QColor indicatorColor = colors.color(QPalette::Highlight);
+    indicatorColor.setAlpha(70);
+    painter.fillRect(indicator, indicatorColor);
+    painter.setPen(QPen(colors.color(QPalette::Mid), 1));
+    painter.drawRect(indicator.adjusted(0, 0, -1, -1));
+
+    if (currentMarkerVisible_ && selectedIndex_ >= 0 && selectedIndex_ < differences_.size()) {
+        const int centerY = yForDifference(selectedIndex_)
+            + heightForDifference(selectedIndex_) / 2;
+        const int markerHalfHeight = 5;
+        const QPolygon marker({
+            QPoint(lane.left() - 1, centerY),
+            QPoint((std::max)(0, lane.left() - 8), centerY - markerHalfHeight),
+            QPoint((std::max)(0, lane.left() - 8), centerY + markerHalfHeight)
+        });
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setPen(QPen(QColor(30, 95, 190), 1));
+        painter.setBrush(QColor(30, 95, 190));
+        painter.drawPolygon(marker);
+    }
+}
+
+void DiffOverviewWidget::mousePressEvent(QMouseEvent* event)
+{
+    if (event->button() != Qt::LeftButton || totalBytes_ == 0) {
+        return;
+    }
+    const QRect indicator = viewportIndicatorRect();
+    if (indicator.contains(event->pos())) {
+        draggingViewport_ = true;
+        dragAnchorY_ = event->pos().y() - indicator.top();
+        setCursor(Qt::ClosedHandCursor);
+        event->accept();
+        return;
+    }
+
+    const int index = differenceAtY(event->pos().y());
+    if (index >= 0) {
+        setSelectedIndex(index);
+        emit differenceActivated(index);
+        event->accept();
+        return;
+    }
+
+    draggingViewport_ = true;
+    dragAnchorY_ = indicator.height() / 2;
+    setCursor(Qt::ClosedHandCursor);
+    emit logicalOffsetActivated(logicalOffsetForViewportTop(event->pos().y() - dragAnchorY_));
+    event->accept();
+}
+
+void DiffOverviewWidget::mouseMoveEvent(QMouseEvent* event)
+{
+    if (!draggingViewport_ || !(event->buttons() & Qt::LeftButton)) {
+        return;
+    }
+    emit logicalOffsetActivated(logicalOffsetForViewportTop(event->pos().y() - dragAnchorY_));
+    event->accept();
+}
+
+void DiffOverviewWidget::mouseReleaseEvent(QMouseEvent* event)
+{
+    if (event->button() != Qt::LeftButton || !draggingViewport_) {
+        return;
+    }
+    emit logicalOffsetActivated(logicalOffsetForViewportTop(event->pos().y() - dragAnchorY_));
+    draggingViewport_ = false;
+    setCursor(Qt::OpenHandCursor);
+    event->accept();
+}
+
+int DiffOverviewWidget::yForDifference(int index) const
+{
+    if (index < 0 || index >= differences_.size()) {
+        return 0;
+    }
+
+    const int available = (std::max)(1, height() - 16);
+    if (totalBytes_ == 0) {
+        return 8 + index * available / (std::max)(1, static_cast<int>(differences_.size()));
+    }
+
+    const bincompare::DifferenceRange& diff = differences_.at(index);
+    const quint64 logicalOffset = diff.offsetA >= options_.startOffsetA
+        ? diff.offsetA - options_.startOffsetA
+        : 0;
+    const quint64 clampedOffset = (std::min)(logicalOffset, totalBytes_);
+    return 8 + static_cast<int>(clampedOffset * static_cast<quint64>(available) / totalBytes_);
+}
+
+int DiffOverviewWidget::heightForDifference(int index) const
+{
+    if (property("textOverviewLineBased").toBool()) {
+        return 1;
+    }
+    if (index < 0 || index >= differences_.size() || totalBytes_ == 0) {
+        return 4;
+    }
+
+    const int available = (std::max)(1, height() - 16);
+    const quint64 length = (std::min)(differences_.at(index).length, totalBytes_);
+    const quint64 scaled = length * static_cast<quint64>(available) / totalBytes_;
+    const quint64 clamped = (std::min)(scaled, static_cast<quint64>(40));
+    return static_cast<int>((std::max)(static_cast<quint64>(3), clamped));
+}
+
+int DiffOverviewWidget::yForLogicalOffset(quint64 logicalOffset) const
+{
+    const int available = (std::max)(1, height() - 16);
+    if (totalBytes_ == 0) {
+        return 8;
+    }
+    const quint64 clampedOffset = (std::min)(logicalOffset, totalBytes_);
+    return 8 + static_cast<int>(clampedOffset * static_cast<quint64>(available) / totalBytes_);
+}
+
+int DiffOverviewWidget::differenceAtY(int y) const
+{
+    if (differences_.isEmpty()) {
+        return -1;
+    }
+
+    int bestIndex = -1;
+    int bestDistance = (std::numeric_limits<int>::max)();
+    for (int i = 0; i < differences_.size(); ++i) {
+        const int center = yForDifference(i) + heightForDifference(i) / 2;
+        const int distance = std::abs(center - y);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            bestIndex = i;
+        }
+    }
+    if (bestIndex < 0) {
+        return -1;
+    }
+    const int hitDistance = heightForDifference(bestIndex) / 2 + 5;
+    return bestDistance <= hitDistance ? bestIndex : -1;
+}
+
+QRect DiffOverviewWidget::viewportIndicatorRect() const
+{
+    const QRect lane = rect().adjusted(3, 8, -3, -8);
+    if (lane.height() <= 0) {
+        return QRect();
+    }
+    if (totalBytes_ == 0) {
+        return QRect(lane.left(), lane.top(), lane.width(), 18);
+    }
+    const quint64 visible = (std::min)(viewportBytes_, totalBytes_);
+    const int height = (std::min)(lane.height(),
+        (std::max)(18, static_cast<int>(static_cast<long double>(visible)
+                                       * lane.height() / totalBytes_)));
+    const quint64 maximumOffset = totalBytes_ > visible ? totalBytes_ - visible : 0;
+    const quint64 clamped = (std::min)(viewportOffset_, maximumOffset);
+    const int travel = (std::max)(0, lane.height() - height);
+    const int top = maximumOffset == 0
+        ? lane.top()
+        : lane.top() + static_cast<int>(static_cast<long double>(clamped)
+                                        * travel / maximumOffset);
+    return QRect(lane.left(), top, lane.width(), height);
+}
+
+quint64 DiffOverviewWidget::logicalOffsetForViewportTop(int top) const
+{
+    const QRect lane = rect().adjusted(3, 8, -3, -8);
+    const int indicatorHeight = viewportIndicatorRect().height();
+    const int travel = (std::max)(0, lane.height() - indicatorHeight);
+    const quint64 visible = (std::min)(viewportBytes_, totalBytes_);
+    const quint64 maximumOffset = totalBytes_ > visible ? totalBytes_ - visible : 0;
+    if (travel == 0 || maximumOffset == 0) {
+        return 0;
+    }
+    const int clampedTop = (std::max)(lane.top(), (std::min)(top, lane.top() + travel));
+    return static_cast<quint64>(static_cast<long double>(clampedTop - lane.top())
+                                * maximumOffset / travel);
+}

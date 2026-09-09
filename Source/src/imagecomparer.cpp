@@ -1,0 +1,296 @@
+#include "imagecomparer.h"
+
+#include <QImageReader>
+#include <QSaveFile>
+
+namespace {
+
+QString text(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+
+int channelDifference(QRgb left, QRgb right, bool includeAlpha)
+{
+    int difference = qMax(qAbs(qRed(left) - qRed(right)),
+                          qAbs(qGreen(left) - qGreen(right)));
+    difference = qMax(difference, qAbs(qBlue(left) - qBlue(right)));
+    if (includeAlpha) {
+        difference = qMax(difference, qAbs(qAlpha(left) - qAlpha(right)));
+    }
+    return difference;
+}
+
+QVector<QRect> differenceRegions(QVector<quint8>* changedBlocks,
+                                 int blockColumns,
+                                 int blockRows,
+                                 int blockWidth,
+                                 int blockHeight,
+                                 int imageWidth,
+                                 int imageHeight)
+{
+    QVector<QRect> regions;
+    QVector<int> pending;
+    for (int blockY = 0; blockY < blockRows; ++blockY) {
+        for (int blockX = 0; blockX < blockColumns; ++blockX) {
+            const int start = blockY * blockColumns + blockX;
+            if (changedBlocks->at(start) != 1) {
+                continue;
+            }
+            changedBlocks->operator[](start) = 2;
+            pending.clear();
+            pending.append(start);
+            int minimumX = blockX;
+            int maximumX = blockX;
+            int minimumY = blockY;
+            int maximumY = blockY;
+            for (int index = 0; index < pending.size(); ++index) {
+                const int current = pending.at(index);
+                const int currentX = current % blockColumns;
+                const int currentY = current / blockColumns;
+                minimumX = qMin(minimumX, currentX);
+                maximumX = qMax(maximumX, currentX);
+                minimumY = qMin(minimumY, currentY);
+                maximumY = qMax(maximumY, currentY);
+                for (int offsetY = -1; offsetY <= 1; ++offsetY) {
+                    for (int offsetX = -1; offsetX <= 1; ++offsetX) {
+                        const int neighborX = currentX + offsetX;
+                        const int neighborY = currentY + offsetY;
+                        if ((offsetX == 0 && offsetY == 0)
+                            || neighborX < 0 || neighborX >= blockColumns
+                            || neighborY < 0 || neighborY >= blockRows) {
+                            continue;
+                        }
+                        const int neighbor = neighborY * blockColumns + neighborX;
+                        if (changedBlocks->at(neighbor) == 1) {
+                            changedBlocks->operator[](neighbor) = 2;
+                            pending.append(neighbor);
+                        }
+                    }
+                }
+            }
+            const int left = minimumX * blockWidth;
+            const int top = minimumY * blockHeight;
+            const int right = qMin(imageWidth, (maximumX + 1) * blockWidth);
+            const int bottom = qMin(imageHeight, (maximumY + 1) * blockHeight);
+            regions.append(QRect(left, top, right - left, bottom - top));
+        }
+    }
+    return regions;
+}
+
+} // namespace
+
+namespace imagecompare {
+
+ImageCompareOptions::ImageCompareOptions()
+    : channelTolerance(0),
+      includeAlpha(true),
+      createDifferenceImage(true)
+{
+}
+
+ImageProgress::ImageProgress()
+    : rowsTotal(0),
+      rowsProcessed(0)
+{
+}
+
+ImageCompareResult::ImageCompareResult()
+    : ok(false),
+      canceled(false),
+      equal(false),
+      sameDimensions(false),
+      widthA(0),
+      heightA(0),
+      widthB(0),
+      heightB(0),
+      totalPixels(0),
+      differingPixels(0),
+      maxChannelDifference(0),
+      differenceRegionBlockWidth(0),
+      differenceRegionBlockHeight(0)
+{
+}
+
+ImageCompareResult compareImages(const QString& pathA,
+                                 const QString& pathB,
+                                 const ImageCompareOptions& options,
+                                 CancelCallback shouldCancel,
+                                 ProgressCallback onProgress)
+{
+    ImageCompareResult result;
+    if (options.channelTolerance < 0 || options.channelTolerance > 255) {
+        result.error = text("图像通道容差必须在 0 到 255 之间。");
+        return result;
+    }
+
+    QImageReader sizeReaderA(pathA);
+    QImageReader sizeReaderB(pathB);
+    sizeReaderA.setAutoTransform(true);
+    sizeReaderB.setAutoTransform(true);
+    const QSize sizeA = sizeReaderA.size();
+    const QSize sizeB = sizeReaderB.size();
+    if (!sizeA.isValid()) {
+        result.error = text("无法读取左侧图像尺寸：") + sizeReaderA.errorString();
+        return result;
+    }
+    if (!sizeB.isValid()) {
+        result.error = text("无法读取右侧图像尺寸：") + sizeReaderB.errorString();
+        return result;
+    }
+    if (shouldCancel && shouldCancel()) {
+        result.canceled = true;
+        return result;
+    }
+
+    result.widthA = sizeA.width();
+    result.heightA = sizeA.height();
+    result.widthB = sizeB.width();
+    result.heightB = sizeB.height();
+    result.sameDimensions = sizeA == sizeB;
+    const int width = qMax(result.widthA, result.widthB);
+    const int height = qMax(result.heightA, result.heightB);
+    result.totalPixels = static_cast<quint64>(width) * static_cast<quint64>(height);
+    const int maximumBlockColumns = 256;
+    const int maximumBlockRows = 256;
+    result.differenceRegionBlockWidth = qMax(1, (width + maximumBlockColumns - 1)
+                                                   / maximumBlockColumns);
+    result.differenceRegionBlockHeight = qMax(1, (height + maximumBlockRows - 1)
+                                                    / maximumBlockRows);
+    const int blockColumns = width == 0 ? 0
+        : (width + result.differenceRegionBlockWidth - 1)
+            / result.differenceRegionBlockWidth;
+    const int blockRows = height == 0 ? 0
+        : (height + result.differenceRegionBlockHeight - 1)
+            / result.differenceRegionBlockHeight;
+    QVector<quint8> changedBlocks(blockColumns * blockRows, 0);
+
+    // A full-size mask is useful for normal images, but would defeat the
+    // bounded tile path for very large images.
+    const bool createFullDifferenceImage = options.createDifferenceImage
+        && result.totalPixels <= 64ull * 1024ull * 1024ull;
+    if (createFullDifferenceImage) {
+        result.differenceImage = QImage(width, height, QImage::Format_ARGB32);
+        if (result.differenceImage.isNull() && width > 0 && height > 0) {
+            result.error = text("无法分配图像差异图所需内存。");
+            return result;
+        }
+        result.differenceImage.fill(qRgba(0, 0, 0, 255));
+    }
+
+    ImageProgress progress;
+    progress.rowsTotal = height;
+    int minimumX = width;
+    int minimumY = height;
+    int maximumX = -1;
+    int maximumY = -1;
+    const int tileSize = 512;
+    for (int tileTop = 0; tileTop < height; tileTop += tileSize) {
+        for (int tileLeft = 0; tileLeft < width; tileLeft += tileSize) {
+            if (shouldCancel && shouldCancel()) {
+                result.canceled = true;
+                return result;
+            }
+            const QRect tile(tileLeft, tileTop,
+                             qMin(tileSize, width - tileLeft),
+                             qMin(tileSize, height - tileTop));
+            QImageReader readerA(pathA);
+            QImageReader readerB(pathB);
+            readerA.setAutoTransform(true);
+            readerB.setAutoTransform(true);
+            readerA.setClipRect(tile);
+            readerB.setClipRect(tile);
+            QImage imageA = readerA.read().convertToFormat(QImage::Format_ARGB32);
+            QImage imageB = readerB.read().convertToFormat(QImage::Format_ARGB32);
+            if (shouldCancel && shouldCancel()) {
+                result.canceled = true;
+                return result;
+            }
+            if ((tile.left() < result.widthA && tile.top() < result.heightA
+                 && imageA.isNull())
+                || (tile.left() < result.widthB && tile.top() < result.heightB
+                    && imageB.isNull())) {
+                result.error = text("无法分块读取图像：")
+                    + (imageA.isNull() ? readerA.errorString() : readerB.errorString());
+                return result;
+            }
+            for (int localY = 0; localY < tile.height(); ++localY) {
+                const QRgb* rowA = localY < imageA.height()
+                    ? reinterpret_cast<const QRgb*>(imageA.constScanLine(localY)) : 0;
+                const QRgb* rowB = localY < imageB.height()
+                    ? reinterpret_cast<const QRgb*>(imageB.constScanLine(localY)) : 0;
+                QRgb* differenceRow = createFullDifferenceImage
+                    ? reinterpret_cast<QRgb*>(result.differenceImage.scanLine(tile.top() + localY)) : 0;
+                for (int localX = 0; localX < tile.width(); ++localX) {
+                    const int x = tile.left() + localX;
+                    const int y = tile.top() + localY;
+                    const bool hasA = rowA && localX < imageA.width()
+                        && x < result.widthA && y < result.heightA;
+                    const bool hasB = rowB && localX < imageB.width()
+                        && x < result.widthB && y < result.heightB;
+                    const int difference = hasA && hasB
+                        ? channelDifference(rowA[localX], rowB[localX], options.includeAlpha) : 255;
+                    result.maxChannelDifference = qMax(result.maxChannelDifference, difference);
+                    if (!hasA || !hasB || difference > options.channelTolerance) {
+                        ++result.differingPixels;
+                        changedBlocks[(y / result.differenceRegionBlockHeight) * blockColumns
+                                      + (x / result.differenceRegionBlockWidth)] = 1;
+                        minimumX = qMin(minimumX, x);
+                        minimumY = qMin(minimumY, y);
+                        maximumX = qMax(maximumX, x);
+                        maximumY = qMax(maximumY, y);
+                        if (differenceRow) differenceRow[x] = qRgba(255, 45, 45, 255);
+                    } else if (differenceRow) {
+                        const int gray = qGray(rowA[localX]);
+                        differenceRow[x] = qRgba(gray / 4, gray / 4, gray / 4, 255);
+                    }
+                }
+            }
+        }
+        progress.rowsProcessed = qMin(height, tileTop + tileSize);
+        if (onProgress) {
+            onProgress(progress);
+        }
+    }
+
+    if (maximumX >= 0) {
+        result.differenceBounds = QRect(minimumX,
+                                        minimumY,
+                                        maximumX - minimumX + 1,
+                                        maximumY - minimumY + 1);
+    }
+    result.differenceRegions = differenceRegions(&changedBlocks,
+                                                 blockColumns,
+                                                 blockRows,
+                                                 result.differenceRegionBlockWidth,
+                                                 result.differenceRegionBlockHeight,
+                                                 width,
+                                                 height);
+    result.equal = result.differingPixels == 0;
+    result.ok = true;
+    return result;
+}
+
+bool saveDifferenceImage(const QString& path,
+                         const QImage& image,
+                         QString* error)
+{
+    if (path.trimmed().isEmpty() || image.isNull()) {
+        if (error) {
+            *error = text("差异图或保存路径无效。");
+        }
+        return false;
+    }
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG")
+        || !file.commit()) {
+        if (error) {
+            *error = text("无法原子保存 PNG 差异图：") + file.errorString();
+        }
+        return false;
+    }
+    return true;
+}
+
+} // namespace imagecompare

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="main" x1="170" y1="188" x2="842" y2="842" gradientUnits="userSpaceOnUse"><stop stop-color="#36BCE4"/><stop offset=".48" stop-color="#1679C8"/><stop offset="1" stop-color="#2854B8"/></linearGradient>
+    <linearGradient id="fold" x1="164" y1="340" x2="438" y2="574" gradientUnits="userSpaceOnUse"><stop stop-color="#0C6FB8"/><stop offset="1" stop-color="#17469D"/></linearGradient>
+    <linearGradient id="edge" x1="432" y1="188" x2="828" y2="370"><stop stop-color="#66D4EC"/><stop offset="1" stop-color="#2C8DD0"/></linearGradient>
+    <filter id="shadow" x="-25%" y="-25%" width="150%" height="170%"><feDropShadow dx="0" dy="28" stdDeviation="30" flood-color="#0A2A54" flood-opacity=".28"/></filter>
+  </defs>
+  <g filter="url(#shadow)">
+    <path d="M832 176H426L150 512l276 336h406V650H514L400 512l114-138h318z" fill="url(#main)"/>
+    <path d="M150 512 426 176l88 198-114 138 114 138-88 198z" fill="url(#fold)"/>
+    <path d="M426 176h406v198H514z" fill="url(#edge)" opacity=".72"/>
+  </g>
+</svg>

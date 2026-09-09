@@ -1,0 +1,208 @@
+#include "settingsdialog.h"
+
+#include "formatregistry.h"
+
+#include <QAbstractItemView>
+#include <QCheckBox>
+#include <QDialogButtonBox>
+#include <QHeaderView>
+#include <QLabel>
+#include <QPushButton>
+#include <QStyle>
+#include <QTabWidget>
+#include <QTableWidget>
+#include <QTableWidgetItem>
+#include <QTextBrowser>
+#include <QHBoxLayout>
+#include <QVBoxLayout>
+
+namespace {
+
+QString text(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+
+QTextBrowser* informationPage(const QString& html,
+                              const QString& objectName,
+                              QWidget* parent)
+{
+    QTextBrowser* page = new QTextBrowser(parent);
+    page->setObjectName(objectName);
+    page->setOpenExternalLinks(false);
+    page->setHtml(html);
+    return page;
+}
+
+} // namespace
+
+SettingsDialog::SettingsDialog(QWidget* parent)
+    : QDialog(parent)
+{
+    setObjectName(QStringLiteral("settingsDialog"));
+    setWindowTitle(text("设置 - Compare"));
+    resize(960, 560);
+    setMinimumSize(760, 460);
+    setAttribute(Qt::WA_DeleteOnClose);
+
+    QLabel* title = new QLabel(text("设置"), this);
+    title->setObjectName(QStringLiteral("settingsTitle"));
+    title->setProperty("dialogTitle", true);
+    QLabel* summary = new QLabel(
+        text("这里只显示当前版本真实可用的设置；未实现的选项不会伪装成可配置。"), this);
+    summary->setObjectName(QStringLiteral("settingsSummary"));
+    summary->setWordWrap(true);
+
+    QWidget* appearancePage = new QWidget(this);
+    appearancePage->setObjectName(QStringLiteral("settingsAppearancePage"));
+    QVBoxLayout* appearanceLayout = new QVBoxLayout(appearancePage);
+    QLabel* appearanceBoundary = new QLabel(
+        text("应用字体：Microsoft YaHei UI / Segoe UI 回退。\n"
+             "差异颜色：固定使用 Compare 内置浅色方案。\n\n"
+             "主题切换不属于当前产品功能；自定义字体与差异颜色编辑器尚未实现，因此本页不提供无效控件。"),
+        appearancePage);
+    appearanceBoundary->setObjectName(QStringLiteral("settingsAppearanceBoundary"));
+    appearanceBoundary->setWordWrap(true);
+    appearanceLayout->addWidget(appearanceBoundary);
+    appearanceLayout->addStretch();
+
+    QTabWidget* tabs = new QTabWidget(this);
+    tabs->setObjectName(QStringLiteral("settingsTabs"));
+    tabs->addTab(appearancePage, text("外观"));
+    QWidget* formatPage = new QWidget(this);
+    formatPage->setObjectName(QStringLiteral("settingsFormatPage"));
+    QVBoxLayout* formatLayout = new QVBoxLayout(formatPage);
+    QLabel* formatSummary = new QLabel(
+        text("这里登记当前版本真实可用的文件格式和归档类型。取消启用只影响新建会话入口，已打开的会话不会被强制关闭；后缀 mask 不等于已经实现全部格式。"),
+        formatPage);
+    formatSummary->setObjectName(QStringLiteral("settingsFormatSummary"));
+    formatSummary->setWordWrap(true);
+    formatLayout->addWidget(formatSummary);
+
+    QHBoxLayout* formatCommands = new QHBoxLayout();
+    QPushButton* resetFormatsButton = new QPushButton(text("恢复默认"), formatPage);
+    resetFormatsButton->setObjectName(QStringLiteral("settingsFormatReset"));
+    resetFormatsButton->setIcon(style()->standardIcon(QStyle::SP_DialogResetButton));
+    resetFormatsButton->setToolTip(text("将格式启用状态恢复为内置默认值，保存后生效。"));
+    resetFormatsButton->setAccessibleDescription(
+        text("将格式启用状态恢复为内置默认值，保存后生效。"));
+    formatCommands->addWidget(resetFormatsButton);
+    formatCommands->addStretch();
+    formatLayout->addLayout(formatCommands);
+
+    QTableWidget* formatTable = new QTableWidget(formatPage);
+    formatTable->setObjectName(QStringLiteral("settingsFormatTable"));
+    formatTable->setColumnCount(7);
+    formatTable->setHorizontalHeaderLabels({
+        text("启用"), text("分类"), text("格式"), text("后缀 mask"),
+        text("目标视图"), text("优先级"), text("实际能力")
+    });
+    formatTable->setRowCount(0);
+    formatTable->setSelectionMode(QAbstractItemView::NoSelection);
+    formatTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    formatTable->setWordWrap(true);
+    formatTable->setAlternatingRowColors(true);
+    formatTable->horizontalHeader()->setStretchLastSection(true);
+    formatTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    formatTable->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Stretch);
+    formatTable->verticalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+
+    const QVector<formatregistry::Rule> formatRules = formatregistry::rules();
+    for (const formatregistry::Rule& rule : formatRules) {
+        const int row = formatTable->rowCount();
+        formatTable->insertRow(row);
+        formatTable->setItem(row, 1, new QTableWidgetItem(rule.category));
+        formatTable->setItem(row, 2, new QTableWidgetItem(rule.name));
+        formatTable->setItem(row, 3, new QTableWidgetItem(rule.masks.join(QLatin1Char(' '))));
+        formatTable->setItem(row, 4, new QTableWidgetItem(
+            rule.targetView + text("；手动指定：")
+            + (rule.manuallySelectable ? text("是") : text("否"))));
+        formatTable->setItem(row, 5, new QTableWidgetItem(QString::number(rule.priority)));
+        formatTable->setItem(row, 6, new QTableWidgetItem(rule.capability));
+
+        QWidget* checkCell = new QWidget(formatTable);
+        QHBoxLayout* checkLayout = new QHBoxLayout(checkCell);
+        checkLayout->setContentsMargins(0, 0, 0, 0);
+        checkLayout->setAlignment(Qt::AlignCenter);
+        QCheckBox* enabled = new QCheckBox(text("启用"), checkCell);
+        enabled->setObjectName(QStringLiteral("formatEnabled_") + rule.id);
+        enabled->setChecked(rule.enabled);
+        enabled->setAccessibleDescription(
+            text("启用或禁用") + rule.name + text("的新建会话入口。"));
+        checkLayout->addWidget(enabled);
+        formatTable->setCellWidget(row, 0, checkCell);
+        formatChecks_.append(enabled);
+        formatIds_.append(rule.id);
+    }
+    formatLayout->addWidget(formatTable, 1);
+
+    QLabel* formatBoundary = new QLabel(
+        text("当前阶段不提供内容转换编辑器，也不把 ZIP/ZIP64 之外的归档后缀宣称为可用；Excel、7z、RAR、TAR、远程/VFS 等能力需在后续版本逐项验证。"),
+        formatPage);
+    formatBoundary->setObjectName(QStringLiteral("settingsFormatBoundary"));
+    formatBoundary->setWordWrap(true);
+    formatLayout->addWidget(formatBoundary);
+    tabs->addTab(formatPage, text("格式与归档"));
+    connect(resetFormatsButton, &QPushButton::clicked,
+            this, &SettingsDialog::resetFormatChecks);
+    tabs->addTab(informationPage(
+        text("<h2>快捷键</h2>"
+             "<p>当前版本使用固定快捷键，避免界面提示与真实行为不一致。</p>"
+             "<table border='1' cellspacing='0' cellpadding='5'>"
+             "<tr><th>键</th><th>操作</th></tr>"
+             "<tr><td>F5 / Esc</td><td>开始或重新比较 / 取消运行任务</td></tr>"
+             "<tr><td>F7 / F8</td><td>上一处 / 下一处差异</td></tr>"
+             "<tr><td>Ctrl+F</td><td>查找</td></tr>"
+             "<tr><td>Ctrl+Shift+0…9 / Ctrl+0…9</td><td>切换 / 转到 Text 编号书签</td></tr>"
+             "<tr><td>Ctrl+Shift+P</td><td>查看二进制差异报告</td></tr>"
+             "</table><p><b>边界：</b>快捷键编辑与冲突检测尚未实现。</p>"),
+        QStringLiteral("settingsShortcutsInformation"), tabs), text("快捷键"));
+    tabs->addTab(informationPage(
+        text("<h2>报告与打印</h2>"
+             "<p><b>二进制比较：</b>HTML、JSON、CSV。</p>"
+             "<p><b>文本、文件夹、表格、版本、媒体、注册表：</b>CSV。</p>"
+             "<p><b>ZIP/ZIP64：</b>JSON；图像保存 PNG 差异图。</p>"
+             "<p>导出范围由各工作流按钮提示说明。当前没有统一打印总线，打印入口不会冒充可用。</p>"),
+        QStringLiteral("settingsReportInformation"), tabs), text("报告"));
+
+    QDialogButtonBox* buttons = new QDialogButtonBox(
+        QDialogButtonBox::Save | QDialogButtonBox::Cancel, this);
+    buttons->setObjectName(QStringLiteral("settingsButtons"));
+    buttons->button(QDialogButtonBox::Save)->setText(text("保存"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(text("取消"));
+
+    QVBoxLayout* layout = new QVBoxLayout(this);
+    layout->addWidget(title);
+    layout->addWidget(summary);
+    layout->addWidget(tabs, 1);
+    layout->addWidget(buttons);
+
+    connect(buttons, &QDialogButtonBox::accepted, this, &SettingsDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+}
+
+void SettingsDialog::saveFormatSettings()
+{
+    for (int index = 0; index < formatChecks_.size() && index < formatIds_.size(); ++index) {
+        formatregistry::setEnabled(formatIds_.at(index), formatChecks_.at(index)->isChecked());
+    }
+}
+
+void SettingsDialog::resetFormatChecks()
+{
+    const QVector<formatregistry::Rule> defaults = formatregistry::defaultRules();
+    for (int index = 0; index < formatChecks_.size() && index < formatIds_.size(); ++index) {
+        for (const formatregistry::Rule& rule : defaults) {
+            if (rule.id == formatIds_.at(index)) {
+                formatChecks_.at(index)->setChecked(rule.defaultEnabled);
+                break;
+            }
+        }
+    }
+}
+
+void SettingsDialog::accept()
+{
+    saveFormatSettings();
+    QDialog::accept();
+}

@@ -1,0 +1,839 @@
+#include "archivecomparedialog.h"
+#include "comparewindow.h"
+#include "executablecomparedialog.h"
+#include "foldercomparedialog.h"
+#include "foldermergedialog.h"
+#include "imagecomparedialog.h"
+#include "mediacomparedialog.h"
+#include "registrycomparedialog.h"
+#include "responsivecommandbar.h"
+#include "tablecomparedialog.h"
+#include "textcomparedialog.h"
+#include "textmergedialog.h"
+#include "workflowux.h"
+
+#include <QAbstractButton>
+#include <QAction>
+#include <QApplication>
+#include <QComboBox>
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QLayout>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
+#include <QPixmap>
+#include <QShortcut>
+#include <QTabBar>
+#include <QTest>
+#include <QToolButton>
+#include <QWidget>
+
+namespace {
+
+struct Workflow {
+    QString name;
+    QWidget* window;
+    QString barName;
+    QString essentialButtonName;
+    QStringList pathNames;
+    QStringList browseNames;
+    QStringList focusNames;
+    QString exportName;
+    QString failureSlot;
+};
+
+bool hasKeyBinding(QWidget* window, int key)
+{
+    const QKeySequence sequence(key);
+    for (QShortcut* shortcut : window->findChildren<QShortcut*>()) {
+        if (shortcut->key() == sequence) {
+            return true;
+        }
+    }
+    for (QAction* action : window->findChildren<QAction*>()) {
+        if (action->shortcut() == sequence) {
+            return true;
+        }
+    }
+    for (QAbstractButton* button : window->findChildren<QAbstractButton*>()) {
+        if (button->shortcut() == sequence) {
+            return true;
+        }
+    }
+    return false;
+}
+
+QWidget* effectiveNextInFocusChain(QWidget* widget)
+{
+    QWidget* next = widget->nextInFocusChain();
+    QComboBox* combo = qobject_cast<QComboBox*>(widget);
+    if (combo && combo->lineEdit() && next == combo->lineEdit()) {
+        next = next->nextInFocusChain();
+    }
+    return next;
+}
+
+QString expectedResponsiveMode(ResponsiveCommandBar* bar, int logicalWidth)
+{
+    const int configuredWideWidth = bar->property("responsiveWideWidth").toInt();
+    const int configuredCompactWidth = bar->property("responsiveCompactWidth").toInt();
+    const int wideWidth = configuredWideWidth > 0 ? configuredWideWidth : 1200;
+    const int compactWidth = configuredCompactWidth > 0 ? configuredCompactWidth : 960;
+    return logicalWidth >= wideWidth
+        ? QStringLiteral("wide")
+        : logicalWidth >= compactWidth
+            ? QStringLiteral("compact")
+            : QStringLiteral("overflow");
+}
+
+void verifyVisibleChildrenFit(ResponsiveCommandBar* bar)
+{
+    const QList<QWidget*> children = bar->findChildren<QWidget*>(
+        QString(), Qt::FindDirectChildrenOnly);
+    QList<QWidget*> visible;
+    for (QWidget* child : children) {
+        if (!child->isVisible()) {
+            continue;
+        }
+        QVERIFY2(bar->rect().contains(child->geometry()),
+                 qPrintable(child->objectName() + QStringLiteral(" exceeds command bar bounds")));
+        for (QWidget* earlier : visible) {
+            QVERIFY2(!child->geometry().intersects(earlier->geometry()),
+                     qPrintable(child->objectName() + QStringLiteral(" overlaps ")
+                                + earlier->objectName()));
+        }
+        visible.append(child);
+
+        QAbstractButton* button = qobject_cast<QAbstractButton*>(child);
+        if (button && !button->text().isEmpty()) {
+            const int textWidth = button->fontMetrics().horizontalAdvance(button->text());
+            QVERIFY2(textWidth + 8 <= button->width(),
+                     qPrintable(button->objectName() + QStringLiteral(" clips its label")));
+        }
+    }
+}
+
+QRect mappedRect(QWidget* widget, QWidget* ancestor)
+{
+    return QRect(widget->mapTo(ancestor, QPoint(0, 0)), widget->size());
+}
+
+void verifyVisibleDirectChildrenAreManaged(const Workflow& workflow)
+{
+    if (workflow.name == QLatin1String("binary")) {
+        return;
+    }
+    QLayout* rootLayout = workflow.window->layout();
+    QVERIFY2(rootLayout != 0,
+             qPrintable(workflow.name + QStringLiteral(" root layout missing")));
+    for (QWidget* child : workflow.window->findChildren<QWidget*>(
+             QString(), Qt::FindDirectChildrenOnly)) {
+        if (!child->isVisible()) {
+            continue;
+        }
+        const bool managed = rootLayout->indexOf(child) >= 0
+            || rootLayout->menuBar() == child;
+        QVERIFY2(managed,
+                 qPrintable(workflow.name + QStringLiteral(" visible direct child is unmanaged: ")
+                            + child->objectName()));
+    }
+}
+
+void verifySessionHeaderContract(const Workflow& workflow)
+{
+    QMenuBar* menuBar = workflow.window->findChild<QMenuBar*>(
+        QStringLiteral("sessionMenuBar"));
+    QTabBar* tabs = workflow.window->findChild<QTabBar*>(
+        QStringLiteral("sessionTabs"));
+    QWidget* header = workflow.window->findChild<QWidget*>(
+        QStringLiteral("sessionHeader"));
+    QWidget* pathBar = workflow.window->findChild<QWidget*>(
+        QStringLiteral("sessionPathBar"));
+    QWidget* commandRow = workflow.window->findChild<QWidget*>(
+        QStringLiteral("sessionCommandRow"));
+    QWidget* advancedRow = workflow.window->findChild<QWidget*>(
+        QStringLiteral("sessionAdvancedRow"));
+    QWidget* content = workflow.window->findChild<QWidget*>(
+        QStringLiteral("sessionContent"));
+    QWidget* statusBar = workflow.window->findChild<QWidget*>(
+        QStringLiteral("sessionStatusBar"));
+
+    QVERIFY2(menuBar != 0, qPrintable(workflow.name + QStringLiteral(" menu bar missing")));
+    QVERIFY2(tabs != 0, qPrintable(workflow.name + QStringLiteral(" session title missing")));
+    QVERIFY2(header != 0, qPrintable(workflow.name + QStringLiteral(" session header missing")));
+    QVERIFY2(pathBar != 0, qPrintable(workflow.name + QStringLiteral(" path row missing")));
+    QVERIFY2(commandRow != 0, qPrintable(workflow.name + QStringLiteral(" command row missing")));
+    QVERIFY2(advancedRow != 0, qPrintable(workflow.name + QStringLiteral(" advanced row missing")));
+    QVERIFY2(content != 0, qPrintable(workflow.name + QStringLiteral(" content area missing")));
+    QVERIFY2(statusBar != 0, qPrintable(workflow.name + QStringLiteral(" status bar missing")));
+
+    QCOMPARE(header->property("compareShellSection").toString(), QStringLiteral("header"));
+    QCOMPARE(commandRow->property("compareShellSection").toString(), QStringLiteral("command"));
+    QCOMPARE(pathBar->property("compareShellSection").toString(), QStringLiteral("path"));
+    QCOMPARE(pathBar->property("compareShellContainer").toString(),
+             QStringLiteral("paneHeader"));
+    QCOMPARE(content->property("compareShellSection").toString(), QStringLiteral("content"));
+    QCOMPARE(statusBar->property("compareShellSection").toString(), QStringLiteral("status"));
+    QWidget* shellPage = workflow.window->property("compareShellPage").toBool()
+        ? workflow.window
+        : workflow.window->findChild<QWidget*>(workflow.name + QStringLiteral("WorkflowPage"));
+    if (auto* ownedShell = dynamic_cast<workflowux::CompareShell*>(
+            workflow.window->findChild<QWidget*>(QStringLiteral("compareSessionShell")))) {
+        shellPage = ownedShell;
+    }
+    QVERIFY2(shellPage != 0,
+             qPrintable(workflow.name + QStringLiteral(" shared shell page missing")));
+    if (dynamic_cast<workflowux::CompareShell*>(shellPage)) {
+        QVERIFY(shellPage->layout());
+        QCOMPARE(header->parentWidget(), shellPage);
+        QCOMPARE(content->parentWidget(), shellPage);
+        QCOMPARE(statusBar->parentWidget(), shellPage);
+    } else {
+        QVERIFY2(shellPage->layout() != 0
+                     && shellPage->layout()->property("compareShellLayout").toBool(),
+                 qPrintable(workflow.name + QStringLiteral(" shared shell layout contract missing")));
+    }
+
+    const QList<QWidget*> pathFields = workflow.window->findChildren<QWidget*>();
+    int taggedPathFields = 0;
+    int taggedPathBrowses = 0;
+    for (QWidget* field : pathFields) {
+        if (field->property("compareShellRole").toString() == QLatin1String("pathField")) {
+            ++taggedPathFields;
+        } else if (field->property("compareShellRole").toString()
+                   == QLatin1String("pathBrowse")) {
+            ++taggedPathBrowses;
+        }
+    }
+    QVERIFY2(taggedPathFields >= workflow.pathNames.size(),
+             qPrintable(workflow.name + QStringLiteral(" shared path field contract missing")));
+    QVERIFY2(taggedPathBrowses >= workflow.browseNames.size(),
+             qPrintable(workflow.name + QStringLiteral(" shared browse contract missing")));
+
+    const QStringList expectedMenus = {
+        QString::fromUtf8("会话"), QString::fromUtf8("文件"),
+        QString::fromUtf8("编辑"), QString::fromUtf8("搜索"),
+        QString::fromUtf8("视图"), QString::fromUtf8("工具"),
+        QString::fromUtf8("帮助")
+    };
+    QCOMPARE(menuBar->actions().size(), expectedMenus.size());
+    for (int index = 0; index < expectedMenus.size(); ++index) {
+        QVERIFY2(menuBar->actions().at(index)->text().startsWith(expectedMenus.at(index)),
+                 qPrintable(workflow.name + QStringLiteral(" menu order mismatch at ")
+                            + QString::number(index)));
+    }
+
+    QString expectedTitle;
+    if (workflow.name == QLatin1String("binary")) expectedTitle = QString::fromUtf8("二进制比较");
+    else if (workflow.name == QLatin1String("folder")) expectedTitle = QString::fromUtf8("递归文件夹比较");
+    else if (workflow.name == QLatin1String("text")) expectedTitle = QString::fromUtf8("文本比较");
+    else if (workflow.name == QLatin1String("merge")) expectedTitle = QString::fromUtf8("三方文本合并");
+    else if (workflow.name == QLatin1String("foldermerge")) expectedTitle = QString::fromUtf8("三方文件夹合并");
+    else if (workflow.name == QLatin1String("image")) expectedTitle = QString::fromUtf8("图像像素比较");
+    else if (workflow.name == QLatin1String("archive")) expectedTitle = QString::fromUtf8("ZIP / ZIP64 压缩包比较");
+    else if (workflow.name == QLatin1String("table")) expectedTitle = QString::fromUtf8("CSV / TSV / HTML / XLSX 表格比较");
+    else if (workflow.name == QLatin1String("executable")) expectedTitle = QString::fromUtf8("Windows 可执行文件版本信息比较");
+    else if (workflow.name == QLatin1String("media")) expectedTitle = QString::fromUtf8("媒体标签比较");
+    else if (workflow.name == QLatin1String("registry")) expectedTitle = QString::fromUtf8("注册表导出比较");
+    QCOMPARE(tabs->count(), 1);
+    QCOMPARE(tabs->tabText(0), expectedTitle);
+    QVERIFY2(tabs->isVisible(), qPrintable(workflow.name + QStringLiteral(" session title hidden")));
+    QVERIFY2(commandRow->isVisible(),
+             qPrintable(workflow.name + QStringLiteral(" command row hidden")));
+    QVERIFY2(pathBar->isVisible(),
+             qPrintable(workflow.name + QStringLiteral(" path row hidden")));
+    QVERIFY2(content->isVisible(),
+             qPrintable(workflow.name + QStringLiteral(" content area hidden")));
+    QVERIFY2(statusBar->isVisible(), qPrintable(workflow.name + QStringLiteral(" status bar hidden")));
+    QVERIFY2(statusBar->height() <= 28,
+             qPrintable(workflow.name + QStringLiteral(" status bar is not compact")));
+    QVERIFY2(!advancedRow->isVisible(),
+             qPrintable(workflow.name + QStringLiteral(" advanced row should default collapsed")));
+    QVERIFY2(header->height() > 0,
+             qPrintable(workflow.name + QStringLiteral(" header has no height")));
+    QVERIFY2(content->height() > header->height(),
+             qPrintable(workflow.name + QStringLiteral(" content should dominate header")));
+
+    const int pathTop = pathBar->mapTo(header, QPoint(0, 0)).y();
+    const int commandTop = commandRow->mapTo(header, QPoint(0, 0)).y();
+    QVERIFY2(commandTop <= pathTop,
+             qPrintable(workflow.name + QStringLiteral(" commands should stay above paths")));
+
+    const int menuTop = menuBar->mapTo(workflow.window, QPoint(0, 0)).y();
+    const int tabsTop = tabs->mapTo(workflow.window, QPoint(0, 0)).y();
+    const int globalPathTop = pathBar->mapTo(workflow.window, QPoint(0, 0)).y();
+    const int globalCommandTop = commandRow->mapTo(workflow.window, QPoint(0, 0)).y();
+    const int contentTop = content->mapTo(workflow.window, QPoint(0, 0)).y();
+    const int statusTop = statusBar->mapTo(workflow.window, QPoint(0, 0)).y();
+    QVERIFY2(menuTop <= tabsTop,
+             qPrintable(workflow.name + QStringLiteral(" menu should stay above session title")));
+    QVERIFY2(tabsTop + tabs->height() <= globalCommandTop,
+             qPrintable(workflow.name + QStringLiteral(" session title should stay above commands")));
+    QVERIFY2(globalCommandTop + commandRow->height() <= globalPathTop,
+             qPrintable(workflow.name + QStringLiteral(" commands should stay above paths at ")
+                        + QString::number(workflow.window->width()) + QLatin1Char('x')
+                        + QString::number(workflow.window->height())));
+    QVERIFY2(globalPathTop + pathBar->height() <= contentTop,
+             qPrintable(workflow.name + QStringLiteral(" paths should stay above content")));
+    QVERIFY2(contentTop + content->height() <= statusTop,
+             qPrintable(workflow.name + QStringLiteral(" content should stay above status")));
+
+    const QList<QPair<QString, QWidget*> > sections = {
+        {QStringLiteral("command"), commandRow},
+        {QStringLiteral("path"), pathBar},
+        {QStringLiteral("content"), content},
+        {QStringLiteral("status"), statusBar}
+    };
+    for (int index = 0; index < sections.size(); ++index) {
+        const QRect current = mappedRect(sections.at(index).second, workflow.window);
+        QVERIFY2(current.width() > 0 && current.height() > 0,
+                 qPrintable(workflow.name + QLatin1Char(' ') + sections.at(index).first
+                            + QStringLiteral(" section has no geometry")));
+        for (int earlier = 0; earlier < index; ++earlier) {
+            const QRect previous = mappedRect(sections.at(earlier).second, workflow.window);
+            QVERIFY2(!current.intersects(previous),
+                     qPrintable(workflow.name + QLatin1Char(' ') + sections.at(index).first
+                                + QStringLiteral(" overlaps ") + sections.at(earlier).first));
+        }
+    }
+    verifyVisibleDirectChildrenAreManaged(workflow);
+}
+
+QJsonObject rectObject(QWidget* widget)
+{
+    QJsonObject object;
+    if (!widget) {
+        return object;
+    }
+    const QRect geometry = widget->geometry();
+    object.insert(QStringLiteral("x"), geometry.x());
+    object.insert(QStringLiteral("y"), geometry.y());
+    object.insert(QStringLiteral("width"), geometry.width());
+    object.insert(QStringLiteral("height"), geometry.height());
+    object.insert(QStringLiteral("visible"), widget->isVisible());
+    return object;
+}
+
+void maybeWriteSessionEvidence(const Workflow& workflow)
+{
+    const QString evidencePath = qEnvironmentVariable("BFC_SESSION_EVIDENCE_DIR");
+    if (evidencePath.isEmpty()) {
+        return;
+    }
+    QDir evidenceDir(evidencePath);
+    if (!evidenceDir.exists() && !evidenceDir.mkpath(QStringLiteral("."))) {
+        QFAIL(qPrintable(QStringLiteral("could not create evidence directory ")
+                         + evidencePath));
+    }
+
+    const qreal devicePixelRatio = workflow.window->devicePixelRatioF();
+    const QString expectedRatioText = qEnvironmentVariable(
+        "BFC_EXPECTED_DEVICE_PIXEL_RATIO");
+    if (!expectedRatioText.isEmpty()) {
+        bool ok = false;
+        const qreal expectedRatio = expectedRatioText.toDouble(&ok);
+        QVERIFY2(ok, "BFC_EXPECTED_DEVICE_PIXEL_RATIO is not numeric");
+        QVERIFY2(qAbs(devicePixelRatio - expectedRatio) < 0.01,
+                 qPrintable(QStringLiteral("unexpected device pixel ratio: actual=%1 expected=%2")
+                                .arg(devicePixelRatio).arg(expectedRatio)));
+    }
+
+    const QPixmap capture = workflow.window->grab();
+    const QString pngPath = evidenceDir.filePath(workflow.name + QStringLiteral(".png"));
+    QVERIFY2(capture.save(pngPath),
+             qPrintable(workflow.name + QStringLiteral(" screenshot save failed")));
+
+    QWidget* header = workflow.window->findChild<QWidget*>(
+        QStringLiteral("sessionHeader"));
+    QWidget* pathBar = workflow.window->findChild<QWidget*>(
+        QStringLiteral("sessionPathBar"));
+    QWidget* commandRow = workflow.window->findChild<QWidget*>(
+        QStringLiteral("sessionCommandRow"));
+    QWidget* advancedRow = workflow.window->findChild<QWidget*>(
+        QStringLiteral("sessionAdvancedRow"));
+    QWidget* content = workflow.window->findChild<QWidget*>(
+        QStringLiteral("sessionContent"));
+    QWidget* menuBar = workflow.window->findChild<QWidget*>(
+        QStringLiteral("sessionMenuBar"));
+    QWidget* tabs = workflow.window->findChild<QWidget*>(
+        QStringLiteral("sessionTabs"));
+    QWidget* statusBar = workflow.window->findChild<QWidget*>(
+        QStringLiteral("sessionStatusBar"));
+
+    QJsonObject evidence;
+    evidence.insert(QStringLiteral("workflow"), workflow.name);
+    evidence.insert(QStringLiteral("devicePixelRatio"), devicePixelRatio);
+    evidence.insert(QStringLiteral("capturePixelWidth"), capture.width());
+    evidence.insert(QStringLiteral("capturePixelHeight"), capture.height());
+    evidence.insert(QStringLiteral("window"), rectObject(workflow.window));
+    evidence.insert(QStringLiteral("sessionHeader"), rectObject(header));
+    evidence.insert(QStringLiteral("sessionPathBar"), rectObject(pathBar));
+    evidence.insert(QStringLiteral("sessionCommandRow"), rectObject(commandRow));
+    evidence.insert(QStringLiteral("sessionAdvancedRow"), rectObject(advancedRow));
+    evidence.insert(QStringLiteral("sessionContent"), rectObject(content));
+    evidence.insert(QStringLiteral("sessionMenuBar"), rectObject(menuBar));
+    evidence.insert(QStringLiteral("sessionTabs"), rectObject(tabs));
+    evidence.insert(QStringLiteral("sessionStatusBar"), rectObject(statusBar));
+    if (header && content && workflow.window->height() > 0) {
+        evidence.insert(QStringLiteral("headerWindowRatio"),
+                        double(header->height()) / double(workflow.window->height()));
+        evidence.insert(QStringLiteral("contentWindowRatio"),
+                        double(content->height()) / double(workflow.window->height()));
+    }
+
+    QFile file(evidenceDir.filePath(workflow.name + QStringLiteral(".json")));
+    QVERIFY2(file.open(QIODevice::WriteOnly),
+             qPrintable(workflow.name + QStringLiteral(" evidence json open failed")));
+    file.write(QJsonDocument(evidence).toJson(QJsonDocument::Indented));
+}
+
+void maybeWriteEmbeddedWorkflowEvidence(const QStringList& workflowIds)
+{
+    const QString evidencePath = qEnvironmentVariable("BFC_SESSION_EVIDENCE_DIR");
+    if (evidencePath.isEmpty()) {
+        return;
+    }
+    QDir evidenceDir(evidencePath);
+    for (const QString& workflowId : workflowIds) {
+        CompareWindow window;
+        window.resize(1200, 720);
+        window.launchWorkflow(workflowId);
+        window.show();
+        QTest::qWait(1);
+        QApplication::processEvents();
+
+        QVERIFY2(window.grab().save(evidenceDir.filePath(
+                     QStringLiteral("embedded_shell_") + workflowId
+                     + QStringLiteral(".png"))),
+                 qPrintable(workflowId + QStringLiteral(" shell screenshot save failed")));
+
+        QWidget* page = window.findChild<QWidget*>(
+            workflowId + QStringLiteral("WorkflowPage"));
+        QVERIFY2(page != 0,
+                 qPrintable(workflowId + QStringLiteral(" embedded page missing")));
+        Workflow pageWorkflow = {};
+        pageWorkflow.name = QStringLiteral("embedded_page_") + workflowId;
+        pageWorkflow.window = page;
+        maybeWriteSessionEvidence(pageWorkflow);
+        window.hide();
+    }
+}
+
+}
+
+class ResponsiveCommandsTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase();
+    void publicShellActionSlotsAreStable();
+    void breakpointsAndKeyboardAccessCoverEveryWorkflow();
+};
+
+void ResponsiveCommandsTests::initTestCase()
+{
+    workflowux::configureApplicationFont(*qApp);
+}
+
+void ResponsiveCommandsTests::publicShellActionSlotsAreStable()
+{
+    const QList<workflowux::CompareShellActionSlot> actionSlots =
+        workflowux::compareShellActionSlots();
+    QCOMPARE(actionSlots.size(), 9);
+    QStringList names;
+    for (const workflowux::CompareShellActionSlot& actionSlot : actionSlots) {
+        QVERIFY(!actionSlot.stableName.isEmpty());
+        QVERIFY(!actionSlot.displayText.isEmpty());
+        QCOMPARE(actionSlot.owner, QStringLiteral("CompareShell"));
+        QVERIFY(!actionSlot.pageSpecific);
+        QVERIFY(!names.contains(actionSlot.stableName));
+        names.append(actionSlot.stableName);
+    }
+    QCOMPARE(names.at(0), QStringLiteral("home"));
+    QCOMPARE(names.at(1), QStringLiteral("sessions"));
+    QCOMPARE(names.at(5), QStringLiteral("previousDifference"));
+    QCOMPARE(names.at(6), QStringLiteral("nextDifference"));
+    QCOMPARE(names.at(8), QStringLiteral("reload"));
+    QCOMPARE(actionSlots.at(5).shortcut, QStringLiteral("F7"));
+    QCOMPARE(actionSlots.at(6).shortcut, QStringLiteral("F8"));
+    QCOMPARE(actionSlots.at(8).shortcut, QStringLiteral("F5"));
+
+    const QStringList expectedNames = {
+        QStringLiteral("all"), QStringLiteral("differences"),
+        QStringLiteral("same"), QStringLiteral("previousDifference"),
+        QStringLiteral("nextDifference"), QStringLiteral("swap"),
+        QStringLiteral("reload")
+    };
+    for (const QString& name : expectedNames) {
+        bool found = false;
+        for (const workflowux::CompareShellActionSlot& actionSlot : actionSlots) {
+            found = found || actionSlot.stableName == name;
+        }
+        QVERIFY(found);
+    }
+}
+
+void ResponsiveCommandsTests::breakpointsAndKeyboardAccessCoverEveryWorkflow()
+{
+    CompareWindow* binary = new CompareWindow;
+    binary->launchWorkflow(QStringLiteral("binary"));
+    QList<Workflow> workflows = {
+        {QStringLiteral("binary"), binary, QStringLiteral("binaryCommandBar"),
+         QStringLiteral("parameterToggle"),
+         {QStringLiteral("binaryLeftPath"), QStringLiteral("binaryRightPath")},
+         {QStringLiteral("binaryLeftBrowse"), QStringLiteral("binaryRightBrowse")},
+          {QStringLiteral("binaryLeftPath"), QStringLiteral("binaryLeftBrowse"),
+           QStringLiteral("binaryRightPath"), QStringLiteral("binaryRightBrowse"),
+           QStringLiteral("parameterToggle")}, QString(), QString()},
+        {QStringLiteral("folder"), new FolderCompareDialog, QStringLiteral("folderCommandBar"),
+         QStringLiteral("folderStartButton"),
+         {QStringLiteral("folderLeftPath"), QStringLiteral("folderRightPath")},
+         {QStringLiteral("folderLeftBrowse"), QStringLiteral("folderRightBrowse")},
+         {QStringLiteral("folderLeftPath"), QStringLiteral("folderLeftBrowse"),
+          QStringLiteral("folderRightPath"), QStringLiteral("folderRightBrowse"),
+          QStringLiteral("folderStartButton")}, QStringLiteral("folderExportButton"),
+         QStringLiteral("comparisonFailed")},
+        {QStringLiteral("text"), new TextCompareDialog(QString(), QString()),
+         QStringLiteral("textCommandBar"), QStringLiteral("textStartButton"),
+         {QStringLiteral("textLeftPath"), QStringLiteral("textRightPath")},
+         {QStringLiteral("textLeftBrowse"), QStringLiteral("textRightBrowse")},
+         {QStringLiteral("textLeftPath"), QStringLiteral("textLeftBrowse"),
+          QStringLiteral("textRightPath"), QStringLiteral("textRightBrowse"),
+          QStringLiteral("textStartButton")}, QStringLiteral("textExportButton"),
+         QStringLiteral("comparisonFailed")},
+        {QStringLiteral("merge"), new TextMergeDialog(QString(), QString(), QString()),
+         QStringLiteral("mergeCommandBar"), QStringLiteral("mergeButton"),
+         {QStringLiteral("basePathEdit"), QStringLiteral("leftPathEdit"),
+          QStringLiteral("rightPathEdit")},
+         {QStringLiteral("mergeBaseBrowse"), QStringLiteral("mergeLeftBrowse"),
+          QStringLiteral("mergeRightBrowse")},
+         {QStringLiteral("basePathEdit"), QStringLiteral("mergeBaseBrowse"),
+          QStringLiteral("leftPathEdit"), QStringLiteral("mergeLeftBrowse"),
+          QStringLiteral("rightPathEdit"), QStringLiteral("mergeRightBrowse"),
+           QStringLiteral("mergeButton")}, QStringLiteral("mergeSaveButton"), QString()},
+        {QStringLiteral("foldermerge"), new FolderMergeDialog(QString(), QString(), QString()),
+         QStringLiteral("folderMergeCommandBar"), QStringLiteral("folderMergeAnalyze"),
+         {QStringLiteral("folderMergeLeftPath"), QStringLiteral("folderMergeBasePath"),
+          QStringLiteral("folderMergeRightPath"), QStringLiteral("folderMergeOutputPath")},
+         {QStringLiteral("folderMergeLeftBrowse"), QStringLiteral("folderMergeBaseBrowse"),
+          QStringLiteral("folderMergeRightBrowse"), QStringLiteral("folderMergeOutputBrowse")},
+         {QStringLiteral("folderMergeLeftPath"), QStringLiteral("folderMergeLeftBrowse"),
+          QStringLiteral("folderMergeBasePath"), QStringLiteral("folderMergeBaseBrowse"),
+          QStringLiteral("folderMergeRightPath"), QStringLiteral("folderMergeRightBrowse"),
+          QStringLiteral("folderMergeOutputPath"), QStringLiteral("folderMergeOutputBrowse"),
+          QStringLiteral("folderMergeAnalyze")}, QString(), QString()},
+        {QStringLiteral("image"), new ImageCompareDialog(QString(), QString()),
+         QStringLiteral("imageCommandBar"), QStringLiteral("imageStartButton"),
+         {QStringLiteral("imageLeftPath"), QStringLiteral("imageRightPath")},
+         {QStringLiteral("imageLeftBrowse"), QStringLiteral("imageRightBrowse")},
+          {QStringLiteral("imageLeftPath"), QStringLiteral("imageLeftBrowse"),
+           QStringLiteral("imageRightPath"), QStringLiteral("imageRightBrowse"),
+           QStringLiteral("imageDifferenceMode"), QStringLiteral("imageAdvancedToggle"),
+           QStringLiteral("imageSwap"), QStringLiteral("imageStartButton")},
+          QStringLiteral("imageSaveDifference"),
+          QStringLiteral("comparisonFailed")},
+        {QStringLiteral("archive"), new ArchiveCompareDialog(QString(), QString()),
+         QStringLiteral("archiveCommandBar"), QStringLiteral("archiveStartButton"),
+         {QStringLiteral("archiveLeftPath"), QStringLiteral("archiveRightPath")},
+         {QStringLiteral("archiveLeftBrowse"), QStringLiteral("archiveRightBrowse")},
+         {QStringLiteral("archiveLeftPath"), QStringLiteral("archiveLeftBrowse"),
+          QStringLiteral("archiveRightPath"), QStringLiteral("archiveRightBrowse"),
+          QStringLiteral("archiveAll"), QStringLiteral("archiveDiffs"),
+          QStringLiteral("archiveSame"), QStringLiteral("archiveNext"),
+          QStringLiteral("archivePrevious"), QStringLiteral("archiveSwap"),
+          QStringLiteral("archiveReload"), QStringLiteral("archiveAdvancedToggle"),
+          QStringLiteral("archiveStartButton")}, QStringLiteral("archiveExportButton"),
+         QStringLiteral("comparisonFailed")},
+        {QStringLiteral("table"), new TableCompareDialog(QString(), QString()),
+         QStringLiteral("tableCommandBar"), QStringLiteral("tableStartButton"),
+         {QStringLiteral("tableLeftPath"), QStringLiteral("tableRightPath")},
+         {QStringLiteral("tableLeftBrowse"), QStringLiteral("tableRightBrowse")},
+         {QStringLiteral("tableLeftPath"), QStringLiteral("tableLeftBrowse"),
+          QStringLiteral("tableRightPath"), QStringLiteral("tableRightBrowse"),
+          QStringLiteral("tableXlsxSheet"), QStringLiteral("tableStartButton")},
+         QStringLiteral("tableExportButton"),
+         QStringLiteral("comparisonFailed")},
+        {QStringLiteral("executable"), new ExecutableCompareDialog(QString(), QString()),
+         QStringLiteral("executableCommandBar"), QStringLiteral("executableStartButton"),
+         {QStringLiteral("executableLeftPath"), QStringLiteral("executableRightPath")},
+         {QStringLiteral("executableLeftBrowse"), QStringLiteral("executableRightBrowse")},
+         {QStringLiteral("executableLeftPath"), QStringLiteral("executableLeftBrowse"),
+          QStringLiteral("executableRightPath"), QStringLiteral("executableRightBrowse"),
+          QStringLiteral("executableAll"), QStringLiteral("executableDiffs"),
+          QStringLiteral("executableNext"), QStringLiteral("executablePrevious"),
+          QStringLiteral("executableSwap"), QStringLiteral("executableReload"),
+          QStringLiteral("executableStartButton")}, QStringLiteral("executableExportButton"),
+         QStringLiteral("comparisonFailed")},
+        {QStringLiteral("media"), new MediaCompareDialog(QString(), QString()),
+         QStringLiteral("mediaCommandBar"), QStringLiteral("mediaStartButton"),
+         {QStringLiteral("mediaLeftPath"), QStringLiteral("mediaRightPath")},
+         {QStringLiteral("mediaLeftBrowse"), QStringLiteral("mediaRightBrowse")},
+         {QStringLiteral("mediaLeftPath"), QStringLiteral("mediaLeftBrowse"),
+          QStringLiteral("mediaRightPath"), QStringLiteral("mediaRightBrowse"),
+          QStringLiteral("mediaAll"), QStringLiteral("mediaDiffs"),
+          QStringLiteral("mediaNext"), QStringLiteral("mediaPrevious"),
+          QStringLiteral("mediaSwap"), QStringLiteral("mediaReload"),
+          QStringLiteral("mediaStartButton")}, QStringLiteral("mediaExportButton"),
+         QStringLiteral("comparisonFailed")},
+        {QStringLiteral("registry"), new RegistryCompareDialog,
+         QStringLiteral("registryCommandBar"), QStringLiteral("registryStartButton"),
+         {QStringLiteral("registryLeftPath"), QStringLiteral("registryRightPath")},
+         {QStringLiteral("registryLeftBrowse"), QStringLiteral("registryRightBrowse")},
+         {QStringLiteral("registryLeftPath"), QStringLiteral("registryLeftBrowse"),
+          QStringLiteral("registryRightPath"), QStringLiteral("registryRightBrowse"),
+          QStringLiteral("registryDifferences"), QStringLiteral("registryNextDifference"),
+          QStringLiteral("registryPreviousDifference"), QStringLiteral("registrySwap"),
+          QStringLiteral("registryReload"), QStringLiteral("registryAdvancedToggle"),
+          QStringLiteral("registryStartButton")}, QStringLiteral("registryExportButton"),
+         QStringLiteral("comparisonFailed")}
+    };
+
+    const QList<QSize> sizes = {
+        QSize(1200, 520), QSize(1199, 520), QSize(1120, 520), QSize(1040, 520),
+        QSize(1000, 520), QSize(961, 520), QSize(960, 520), QSize(959, 520),
+        QSize(920, 520), QSize(901, 520), QSize(900, 520), QSize(899, 520),
+        QSize(880, 520), QSize(840, 520), QSize(820, 520), QSize(801, 520),
+        QSize(800, 520), QSize(799, 520), QSize(760, 520),
+        QSize(799, 520), QSize(800, 520), QSize(840, 520), QSize(899, 520),
+        QSize(900, 520), QSize(920, 520), QSize(959, 520), QSize(960, 520),
+        QSize(1000, 520), QSize(1040, 520), QSize(1120, 520), QSize(1199, 520),
+        QSize(1200, 520)
+    };
+    for (const Workflow& workflow : workflows) {
+        workflow.window->resize(1200, 720);
+        workflow.window->show();
+        QTest::qWait(1);
+        verifySessionHeaderContract(workflow);
+        maybeWriteSessionEvidence(workflow);
+        QMenuBar* menuBar = workflow.window->findChild<QMenuBar*>(
+            QStringLiteral("sessionMenuBar"));
+        QVERIFY(menuBar != 0);
+        for (QAction* menuAction : menuBar->findChildren<QAction*>()) {
+            const QString actionName = menuAction->objectName();
+            const QString suffix = QStringLiteral("MenuAction");
+            if (!actionName.endsWith(suffix) || actionName == suffix) {
+                continue;
+            }
+            const QString buttonName = actionName.left(actionName.size() - suffix.size());
+            QAbstractButton* sourceButton =
+                workflow.window->findChild<QAbstractButton*>(buttonName);
+            QVERIFY2(sourceButton != 0,
+                     qPrintable(workflow.name + QStringLiteral(" menu action source missing: ")
+                                + buttonName));
+            const QString description = !sourceButton->toolTip().isEmpty()
+                ? sourceButton->toolTip()
+                : sourceButton->accessibleDescription();
+            if (description.isEmpty()) {
+                continue;
+            }
+            QVERIFY2(menuAction->toolTip() == description,
+                     qPrintable(workflow.name + QStringLiteral(" tooltip mismatch: ")
+                                + actionName + QStringLiteral(" expected ")
+                                + description + QStringLiteral(" actual ")
+                                + menuAction->toolTip()));
+            QVERIFY2(menuAction->statusTip() == description,
+                     qPrintable(workflow.name + QStringLiteral(" status mismatch: ")
+                                + actionName + QStringLiteral(" expected ")
+                                + description + QStringLiteral(" actual ")
+                                + menuAction->statusTip()));
+            QVERIFY2(menuAction->whatsThis() == description,
+                     qPrintable(workflow.name + QStringLiteral(" help mismatch: ")
+                                + actionName + QStringLiteral(" expected ")
+                                + description + QStringLiteral(" actual ")
+                                + menuAction->whatsThis()));
+        }
+        ResponsiveCommandBar* bar = workflow.window->findChild<ResponsiveCommandBar*>(
+            workflow.barName);
+        QVERIFY2(bar != 0, qPrintable(workflow.name + QStringLiteral(" command bar missing")));
+        QAbstractButton* essential = workflow.window->findChild<QAbstractButton*>(
+            workflow.essentialButtonName);
+        QVERIFY2(essential != 0,
+                 qPrintable(workflow.name + QStringLiteral(" essential command missing")));
+        QVERIFY2(hasKeyBinding(workflow.window, Qt::Key_F5),
+                 qPrintable(workflow.name + QStringLiteral(" F5 binding missing")));
+        if (workflow.name != QLatin1String("foldermerge")) {
+            QVERIFY2(hasKeyBinding(workflow.window, Qt::Key_Escape),
+                     qPrintable(workflow.name + QStringLiteral(" Escape binding missing")));
+            QVERIFY2(hasKeyBinding(workflow.window, Qt::Key_F7),
+                     qPrintable(workflow.name + QStringLiteral(" F7 binding missing")));
+            QVERIFY2(hasKeyBinding(workflow.window, Qt::Key_F8),
+                     qPrintable(workflow.name + QStringLiteral(" F8 binding missing")));
+        }
+        for (const QString& pathName : workflow.pathNames) {
+            QWidget* pathField = workflow.window->findChild<QWidget*>(pathName);
+            QVERIFY2(pathField != 0, qPrintable(pathName + QStringLiteral(" missing")));
+            QVERIFY2(!pathField->accessibleName().trimmed().isEmpty(),
+                     qPrintable(pathName + QStringLiteral(" accessible name missing")));
+            QComboBox* combo = qobject_cast<QComboBox*>(pathField);
+            if (combo && combo->lineEdit()) {
+                QVERIFY2(!combo->lineEdit()->accessibleName().trimmed().isEmpty(),
+                         qPrintable(pathName + QStringLiteral(" line edit accessible name missing")));
+            }
+            bool hasBuddy = false;
+            for (QLabel* label : workflow.window->findChildren<QLabel*>()) {
+                hasBuddy = hasBuddy || label->buddy() == pathField;
+            }
+            QVERIFY2(hasBuddy, qPrintable(pathName + QStringLiteral(" label buddy missing")));
+        }
+        for (const QString& browseName : workflow.browseNames) {
+            QAbstractButton* browse = workflow.window->findChild<QAbstractButton*>(browseName);
+            QVERIFY2(browse != 0, qPrintable(browseName + QStringLiteral(" missing")));
+            QVERIFY2(!browse->accessibleName().trimmed().isEmpty(),
+                     qPrintable(browseName + QStringLiteral(" accessible name missing")));
+        }
+        for (int focusIndex = 1; focusIndex < workflow.focusNames.size(); ++focusIndex) {
+            QWidget* previous = workflow.window->findChild<QWidget*>(
+                workflow.focusNames.at(focusIndex - 1));
+            QWidget* next = workflow.window->findChild<QWidget*>(
+                workflow.focusNames.at(focusIndex));
+            QVERIFY(previous != 0 && next != 0);
+            QCOMPARE(effectiveNextInFocusChain(previous), next);
+        }
+        if (!workflow.exportName.isEmpty()) {
+            QAbstractButton* exportButton = workflow.window->findChild<QAbstractButton*>(
+                workflow.exportName);
+            QVERIFY2(exportButton != 0,
+                     qPrintable(workflow.exportName + QStringLiteral(" missing")));
+            QVERIFY2(exportButton->accessibleDescription().startsWith(
+                         QString::fromUtf8("导出范围：")),
+                     qPrintable(workflow.exportName + QStringLiteral(" scope missing")));
+        }
+        QStringList visualNames;
+        if (workflow.name == QStringLiteral("binary")) {
+            visualNames = {QStringLiteral("leftHexView"), QStringLiteral("rightHexView"),
+                           QStringLiteral("binaryDifferenceOverview")};
+            QAction* exportAction = workflow.window->findChild<QAction*>(
+                QStringLiteral("binaryExportAction"));
+            QVERIFY(exportAction != 0);
+            QVERIFY(exportAction->toolTip().startsWith(QString::fromUtf8("导出范围：")));
+        } else if (workflow.name == QStringLiteral("image")) {
+            visualNames = {QStringLiteral("imageLeftPreview"),
+                           QStringLiteral("imageRightPreview"),
+                           QStringLiteral("imageDifferencePreview")};
+        } else {
+            QWidget* overview = workflow.window->findChild<QWidget*>(
+                QStringLiteral("pairedDifferenceOverview"));
+            if (overview) {
+                QVERIFY(!overview->accessibleName().trimmed().isEmpty());
+            }
+        }
+        for (const QString& visualName : visualNames) {
+            QWidget* visual = workflow.window->findChild<QWidget*>(visualName);
+            QVERIFY2(visual != 0, qPrintable(visualName + QStringLiteral(" missing")));
+            QVERIFY2(!visual->accessibleName().trimmed().isEmpty(),
+                     qPrintable(visualName + QStringLiteral(" accessible name missing")));
+        }
+
+        QString nextName;
+        QString previousName;
+        if (workflow.name == QStringLiteral("text")) {
+            nextName = QStringLiteral("textNextDifference");
+            previousName = QStringLiteral("textPreviousDifference");
+        } else if (workflow.name == QStringLiteral("image")) {
+            nextName = QStringLiteral("imageNextRegion");
+            previousName = QStringLiteral("imagePreviousRegion");
+        } else if (workflow.window->findChild<QAbstractButton*>(
+                       QStringLiteral("pairedNextDifference"))) {
+            nextName = QStringLiteral("pairedNextDifference");
+            previousName = QStringLiteral("pairedPreviousDifference");
+        }
+        if (!nextName.isEmpty()) {
+            QAbstractButton* next = workflow.window->findChild<QAbstractButton*>(nextName);
+            QAbstractButton* previous = workflow.window->findChild<QAbstractButton*>(previousName);
+            QVERIFY(next != 0 && previous != 0);
+            QVERIFY2(next->isVisible() && previous->isVisible()
+                         && next->mapTo(workflow.window, QPoint(0, 0)).x()
+                                < previous->mapTo(workflow.window, QPoint(0, 0)).x(),
+                     qPrintable(workflow.name
+                                + QStringLiteral(" should place next before previous")));
+            QVERIFY2(!next->isEnabled() && !previous->isEnabled(),
+                     qPrintable(workflow.name
+                                + QStringLiteral(" empty navigation should be disabled")));
+        }
+
+        for (const QSize& size : sizes) {
+            workflow.window->resize(size);
+            QApplication::processEvents();
+            QTest::qWait(1);
+            QApplication::processEvents();
+            QCOMPARE(workflow.window->size(), size);
+            QCOMPARE(bar->property("responsiveMode").toString(),
+                     expectedResponsiveMode(bar, size.width()));
+            QVERIFY(essential->isVisible());
+            QVERIFY(essential->focusPolicy() != Qt::NoFocus);
+            verifyVisibleChildrenFit(bar);
+            verifySessionHeaderContract(workflow);
+
+            QToolButton* overflow = bar->findChild<QToolButton*>(
+                workflow.barName + QStringLiteral("Overflow"));
+            QVERIFY(overflow != 0);
+            if (bar->property("responsiveMode").toString() == QLatin1String("overflow")) {
+                if (workflow.name != QLatin1String("binary")) {
+                    QVERIFY(overflow->isVisible());
+                }
+                QVERIFY(overflow->focusPolicy() != Qt::NoFocus);
+                QCOMPARE(overflow->accessibleName(), QString::fromUtf8("更多命令"));
+                if (overflow->isVisible()) {
+                    QVERIFY(QMetaObject::invokeMethod(bar, "syncOverflowActions",
+                                                      Qt::DirectConnection));
+                    bool hasVisibleAction = false;
+                    for (QAction* action : overflow->menu()->actions()) {
+                        if (action->isVisible()) {
+                            hasVisibleAction = true;
+                            QVERIFY(!action->text().trimmed().isEmpty());
+                        }
+                    }
+                    QVERIFY(hasVisibleAction);
+                }
+            }
+        }
+        if (workflow.name != QLatin1String("foldermerge")) {
+            QTest::keyClick(workflow.window, Qt::Key_Escape);
+            QVERIFY2(workflow.window->isVisible(),
+                     qPrintable(workflow.name + QStringLiteral(" closed on idle Escape")));
+        }
+        if (!workflow.failureSlot.isEmpty()) {
+            QVERIFY(QMetaObject::invokeMethod(workflow.window,
+                                              workflow.failureSlot.toLatin1().constData(),
+                                              Qt::DirectConnection,
+                                              Q_ARG(QString, QStringLiteral("test failure"))));
+        } else {
+            workflowux::setRetryState(essential, essential->text(), true);
+        }
+        QCOMPARE(essential->text(), QString::fromUtf8("重试"));
+        QVERIFY(essential->accessibleDescription().contains(QStringLiteral("F5")));
+        workflow.window->resize(760, 720);
+        QApplication::processEvents();
+        QCOMPARE(essential->text(), QString::fromUtf8("重试"));
+        workflow.window->hide();
+        QApplication::processEvents();
+    }
+
+    ResponsiveCommandBar* imagePreview = workflows.at(5).window
+        ->findChild<ResponsiveCommandBar*>(QStringLiteral("imagePreviewCommandBar"));
+    QVERIFY(imagePreview != 0);
+    workflows.at(5).window->resize(760, 520);
+    workflows.at(5).window->show();
+    QApplication::processEvents();
+    QCOMPARE(imagePreview->property("responsiveMode").toString(), QStringLiteral("overflow"));
+    verifyVisibleChildrenFit(imagePreview);
+
+    QApplication::processEvents();
+    for (const Workflow& workflow : workflows) {
+        workflow.window->close();
+        QApplication::processEvents();
+    }
+    maybeWriteEmbeddedWorkflowEvidence({
+        QStringLiteral("binary"), QStringLiteral("folder"), QStringLiteral("text"),
+        QStringLiteral("merge"), QStringLiteral("foldermerge"), QStringLiteral("image"), QStringLiteral("archive"),
+        QStringLiteral("table"), QStringLiteral("executable"), QStringLiteral("media"),
+        QStringLiteral("registry")
+    });
+}
+
+QTEST_MAIN(ResponsiveCommandsTests)
+#include "test_responsivecommands.moc"

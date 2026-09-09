@@ -1,0 +1,352 @@
+#include "folderoperation.h"
+#include "folderoperationthread.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QEventLoop>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <QTimer>
+
+#include <iostream>
+
+namespace {
+
+bool require(bool condition, const char* message)
+{
+    if (!condition) {
+        std::cerr << "FAILED: " << message << std::endl;
+    }
+    return condition;
+}
+
+bool writeFile(const QString& path, const QByteArray& data)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+}
+
+QByteArray readFile(const QString& path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+folderoperation::Plan planFor(const QString& left, const QString& right)
+{
+    folderoperation::Plan plan;
+    plan.leftRoot = left;
+    plan.rightRoot = right;
+    return plan;
+}
+
+folderoperation::Operation operation(folderoperation::OperationType type,
+                                     const QString& source,
+                                     const QString& destination,
+                                     const QString& relativePath)
+{
+    folderoperation::Operation value;
+    value.type = type;
+    value.sourcePath = source;
+    value.destinationPath = destination;
+    value.relativePath = relativePath;
+    return value;
+}
+
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    QCoreApplication app(argc, argv);
+    QTemporaryDir directory;
+    if (!require(directory.isValid(), "temporary directory should be valid")) {
+        return 1;
+    }
+    const QString left = directory.filePath(QStringLiteral("left"));
+    const QString right = directory.filePath(QStringLiteral("right"));
+    QDir().mkpath(left);
+    QDir().mkpath(right);
+    int failures = 0;
+
+    const QString copySource = left + QStringLiteral("/copy.bin");
+    const QString copyDestination = right + QStringLiteral("/copy.bin");
+    failures += !require(writeFile(copySource, QByteArray("copy-data")),
+                         "copy source should be written");
+    folderoperation::Plan copyPlan = planFor(left, right);
+    copyPlan.operations.append(operation(folderoperation::CopyFile,
+                                         copySource,
+                                         copyDestination,
+                                         QStringLiteral("copy.bin")));
+    QString error;
+    failures += !require(folderoperation::preparePlan(&copyPlan, &error),
+                         "copy plan should pass root and snapshot validation");
+    const QString copyJournal = directory.filePath(QStringLiteral("copy-plan.json"));
+    failures += !require(folderoperation::savePlan(copyJournal, copyPlan, &error),
+                         "copy plan should be saved atomically");
+    folderoperation::Plan loadedCopyPlan;
+    failures += !require(folderoperation::loadPlan(copyJournal, &loadedCopyPlan, &error)
+                             && loadedCopyPlan.operations.size() == 1
+                             && loadedCopyPlan.operations.at(0).expectedSize == 9,
+                         "saved plan should preserve operation snapshots");
+    const folderoperation::Result copyResult = folderoperation::executePlan(
+        &loadedCopyPlan, copyJournal, 3);
+    failures += !require(copyResult.ok && !copyResult.canceled
+                             && readFile(copyDestination) == QByteArray("copy-data")
+                             && !QFileInfo::exists(copyJournal),
+                         "copy operation should commit and remove its completed journal");
+
+    const QString moveSource = left + QStringLiteral("/move.bin");
+    const QString moveDestination = right + QStringLiteral("/move.bin");
+    failures += !require(writeFile(moveSource, QByteArray("moved"))
+                             && writeFile(moveDestination, QByteArray("old")),
+                         "move fixtures should be written");
+    folderoperation::Plan movePlan = planFor(left, right);
+    movePlan.operations.append(operation(folderoperation::MoveFile,
+                                         moveSource,
+                                         moveDestination,
+                                         QStringLiteral("move.bin")));
+    failures += !require(folderoperation::preparePlan(&movePlan, &error),
+                         "move plan should allow an explicit overwrite target");
+    const folderoperation::Result moveResult = folderoperation::executePlan(
+        &movePlan, QString(), 2);
+    failures += !require(moveResult.ok && !QFileInfo::exists(moveSource)
+                             && readFile(moveDestination) == QByteArray("moved"),
+                         "move should atomically replace the target before removing the source");
+
+    const QString racedMoveSource = left + QStringLiteral("/raced-move.bin");
+    const QString racedMoveDestination = right + QStringLiteral("/raced-move.bin");
+    failures += !require(writeFile(racedMoveSource, QByteArray("moved")),
+                         "raced move source should be written");
+    folderoperation::Plan racedMovePlan = planFor(left, right);
+    racedMovePlan.operations.append(operation(folderoperation::MoveFile,
+                                              racedMoveSource,
+                                              racedMoveDestination,
+                                              QStringLiteral("raced-move.bin")));
+    failures += !require(folderoperation::preparePlan(&racedMovePlan, &error),
+                         "raced move plan should be prepared");
+    bool racedSourceReplaced = false;
+    const folderoperation::Result racedMoveResult = folderoperation::executePlan(
+        &racedMovePlan,
+        QString(),
+        2,
+        folderoperation::ContinueCallback(),
+        folderoperation::CancelCallback(),
+        [&racedSourceReplaced, &racedMoveSource](const folderoperation::Progress& progress) {
+            if (!racedSourceReplaced && progress.bytesCompleted >= 5) {
+                racedSourceReplaced = writeFile(racedMoveSource, QByteArray("other"));
+            }
+        });
+    failures += !require(racedSourceReplaced && !racedMoveResult.ok
+                             && QFileInfo::exists(racedMoveSource)
+                             && readFile(racedMoveSource) == QByteArray("other")
+                             && readFile(racedMoveDestination) == QByteArray("moved")
+                             && (racedMoveResult.error.contains(QString::fromUtf8("发生变化"))
+                                 || racedMoveResult.error.contains(QString::fromUtf8("替换"))),
+                         "move should retain a source replaced during the copy");
+
+    const QString oversizedJournal = directory.filePath(QStringLiteral("oversized-plan.json"));
+    failures += !require(writeFile(oversizedJournal,
+                                   QByteArray(2 * 1024 * 1024 + 1, '\0')),
+                         "oversized journal fixture should be written");
+    folderoperation::Plan ignoredPlan;
+    failures += !require(!folderoperation::loadPlan(oversizedJournal, &ignoredPlan, &error)
+                             && error.contains(QString::fromUtf8("2 MiB")),
+                         "oversized recovery journals should be rejected before parsing");
+
+    const QString renameSource = left + QStringLiteral("/before.bin");
+    const QString renameDestination = left + QStringLiteral("/after.bin");
+    failures += !require(writeFile(renameSource, QByteArray("renamed")),
+                         "rename source should be written");
+    folderoperation::Plan renamePlan = planFor(left, right);
+    renamePlan.operations.append(operation(folderoperation::RenameFile,
+                                           renameSource,
+                                           renameDestination,
+                                           QStringLiteral("before.bin")));
+    failures += !require(folderoperation::preparePlan(&renamePlan, &error),
+                         "single-file rename plan should be valid");
+    const folderoperation::Result renameResult = folderoperation::executePlan(
+        &renamePlan, QString(), 4);
+    failures += !require(renameResult.ok && !QFileInfo::exists(renameSource)
+                             && readFile(renameDestination) == QByteArray("renamed"),
+                         "rename should move one file without overwriting an existing target");
+
+    const QString deleteSource = right + QStringLiteral("/delete.bin");
+    const QString deleteStash = directory.filePath(QStringLiteral("deleted.bin"));
+    failures += !require(writeFile(deleteSource, QByteArray("deleted")),
+                         "delete source should be written");
+    folderoperation::Plan deletePlan = planFor(left, right);
+    deletePlan.operations.append(operation(folderoperation::DeleteFile,
+                                           deleteSource,
+                                           QString(),
+                                           QStringLiteral("delete.bin")));
+    failures += !require(folderoperation::preparePlan(&deletePlan, &error),
+                         "delete plan should be valid before execution");
+    const folderoperation::Result deleteResult = folderoperation::executePlan(
+        &deletePlan,
+        QString(),
+        4,
+        folderoperation::ContinueCallback(),
+        folderoperation::CancelCallback(),
+        folderoperation::ProgressCallback(),
+        [&deleteStash](const QString& path) {
+            return QFile::rename(path, deleteStash);
+        });
+    failures += !require(deleteResult.ok && !QFileInfo::exists(deleteSource)
+                             && readFile(deleteStash) == QByteArray("deleted"),
+                         "delete execution should use the injected recoverable test backend");
+
+    const QString changedSource = left + QStringLiteral("/changed.bin");
+    failures += !require(writeFile(changedSource, QByteArray("one")),
+                         "changed source should be written");
+    folderoperation::Plan changedPlan = planFor(left, right);
+    changedPlan.operations.append(operation(folderoperation::CopyFile,
+                                            changedSource,
+                                            right + QStringLiteral("/changed.bin"),
+                                            QStringLiteral("changed.bin")));
+    failures += !require(folderoperation::preparePlan(&changedPlan, &error)
+                             && writeFile(changedSource, QByteArray("two-two")),
+                         "source should be changed after plan acceptance");
+    const folderoperation::Result changedResult = folderoperation::executePlan(
+        &changedPlan, QString(), 4);
+    failures += !require(!changedResult.ok
+                             && changedResult.error.contains(QString::fromUtf8("大小发生变化"))
+                             && !QFileInfo::exists(right + QStringLiteral("/changed.bin")),
+                         "changed input should be rejected before target writes");
+
+    folderoperation::Plan escapePlan = planFor(left, right);
+    escapePlan.operations.append(operation(folderoperation::CopyFile,
+                                           copySource,
+                                           directory.filePath(QStringLiteral("outside.bin")),
+                                           QStringLiteral("copy.bin")));
+    failures += !require(!folderoperation::preparePlan(&escapePlan, &error)
+                             && error.contains(QString::fromUtf8("超出左右根目录")),
+                         "destination outside both roots should be rejected");
+
+    folderoperation::Plan overlappingPlan = planFor(left, left);
+    overlappingPlan.operations.append(operation(folderoperation::CopyFile,
+                                                copySource,
+                                                left + QStringLiteral("/copy-again.bin"),
+                                                QStringLiteral("copy.bin")));
+    failures += !require(!folderoperation::preparePlan(&overlappingPlan, &error)
+                             && error.contains(QString::fromUtf8("不能相同")),
+                         "same or nested operation roots should be rejected");
+
+    const QString retrySource = left + QStringLiteral("/retry.bin");
+    const QString blockedParent = right + QStringLiteral("/blocked");
+    const QString retryDestination = blockedParent + QStringLiteral("/retry.bin");
+    failures += !require(writeFile(retrySource, QByteArray("retry"))
+                             && writeFile(blockedParent, QByteArray("not-a-directory")),
+                         "retry fixtures should be written");
+    folderoperation::Plan retryPlan = planFor(left, right);
+    retryPlan.operations.append(operation(folderoperation::CopyFile,
+                                          retrySource,
+                                          retryDestination,
+                                          QStringLiteral("blocked/retry.bin")));
+    failures += !require(folderoperation::preparePlan(&retryPlan, &error),
+                         "retry plan should validate before the write-time failure");
+    const QString retryJournal = directory.filePath(QStringLiteral("retry-plan.json"));
+    failures += !require(folderoperation::savePlan(retryJournal, retryPlan, &error),
+                         "retry plan journal should be saved");
+    const folderoperation::Result firstRetry = folderoperation::executePlan(
+        &retryPlan, retryJournal, 4);
+    failures += !require(!firstRetry.ok
+                             && retryPlan.operations.at(0).state == folderoperation::Failed
+                             && QFileInfo::exists(retryJournal),
+                         "write-time failure should retain a failed journal item");
+    QFile::remove(blockedParent);
+    QDir().mkpath(blockedParent);
+    const folderoperation::Result secondRetry = folderoperation::executePlan(
+        &retryPlan, retryJournal, 4);
+    failures += !require(secondRetry.ok
+                             && readFile(retryDestination) == QByteArray("retry")
+                             && !QFileInfo::exists(retryJournal),
+                         "retry should execute only the remaining failed item");
+
+    const QString recoveredSource = left + QStringLiteral("/recover.bin");
+    const QString recoveredDestination = right + QStringLiteral("/recover.bin");
+    failures += !require(writeFile(recoveredSource, QByteArray("recover")),
+                         "recovery source should be written");
+    folderoperation::Plan recoveredPlan = planFor(left, right);
+    recoveredPlan.operations.append(operation(folderoperation::MoveFile,
+                                              recoveredSource,
+                                              recoveredDestination,
+                                              QStringLiteral("recover.bin")));
+    failures += !require(folderoperation::preparePlan(&recoveredPlan, &error),
+                         "recovery plan should be prepared");
+    const QString recoveredJournal = directory.filePath(QStringLiteral("recover-plan.json"));
+    failures += !require(folderoperation::savePlan(recoveredJournal, recoveredPlan, &error)
+                             && QFile::copy(recoveredSource, recoveredDestination)
+                             && QFile::remove(recoveredSource),
+                         "crash window should be simulated after filesystem commit");
+    const folderoperation::Result recoveredResult = folderoperation::executePlan(
+        &recoveredPlan, recoveredJournal, 4);
+    failures += !require(recoveredResult.ok
+                             && recoveredPlan.operations.at(0).state
+                                    == folderoperation::Completed
+                             && readFile(recoveredDestination) == QByteArray("recover"),
+                         "resume should recognize an already committed move without repeating it");
+
+    const QString pauseSourceA = left + QStringLiteral("/pause-a.bin");
+    const QString pauseSourceB = left + QStringLiteral("/pause-b.bin");
+    failures += !require(writeFile(pauseSourceA, QByteArray("a"))
+                             && writeFile(pauseSourceB, QByteArray("b")),
+                         "pause fixtures should be written");
+    folderoperation::Plan pausePlan = planFor(left, right);
+    pausePlan.operations.append(operation(folderoperation::CopyFile,
+                                          pauseSourceA,
+                                          right + QStringLiteral("/pause-a.bin"),
+                                          QStringLiteral("pause-a.bin")));
+    pausePlan.operations.append(operation(folderoperation::CopyFile,
+                                          pauseSourceB,
+                                          right + QStringLiteral("/pause-b.bin"),
+                                          QStringLiteral("pause-b.bin")));
+    failures += !require(folderoperation::preparePlan(&pausePlan, &error),
+                         "pause plan should be prepared");
+    const QString pauseJournal = directory.filePath(QStringLiteral("pause-plan.json"));
+    failures += !require(folderoperation::savePlan(pauseJournal, pausePlan, &error),
+                         "pause journal should be saved");
+    FolderOperationThread pauseThread(pausePlan, pauseJournal, 1);
+    bool sawPaused = false;
+    bool sawResumed = false;
+    bool threadCompleted = false;
+    QEventLoop pauseLoop;
+    QObject::connect(&pauseThread,
+                     &FolderOperationThread::pauseStateChanged,
+                     [&](bool paused) {
+                         if (paused) {
+                             sawPaused = true;
+                             QTimer::singleShot(0, &pauseThread,
+                                                &FolderOperationThread::resumeOperations);
+                         } else {
+                             sawResumed = true;
+                         }
+                     });
+    QObject::connect(&pauseThread,
+                     &FolderOperationThread::operationsCompleted,
+                     [&]() { threadCompleted = true; });
+    QObject::connect(&pauseThread, &QThread::finished, &pauseLoop, &QEventLoop::quit);
+    QTimer::singleShot(5000, &pauseLoop, &QEventLoop::quit);
+    pauseThread.requestPause();
+    pauseThread.start();
+    pauseLoop.exec();
+    if (pauseThread.isRunning()) {
+        pauseThread.requestCancel();
+        pauseThread.wait();
+    }
+    failures += !require(sawPaused && sawResumed && threadCompleted
+                             && readFile(right + QStringLiteral("/pause-a.bin"))
+                                    == QByteArray("a")
+                             && readFile(right + QStringLiteral("/pause-b.bin"))
+                                    == QByteArray("b"),
+                         "operation thread should pause at a file boundary and resume safely");
+
+    if (failures == 0) {
+        std::cout << "All folder operation tests passed" << std::endl;
+    }
+    return failures == 0 ? 0 : 1;
+}

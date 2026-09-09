@@ -1,0 +1,9 @@
+<RCC>
+    <qresource prefix="/app">
+        <file alias="app_icon.ico">../assets/app_icon.ico</file>
+        <file alias="app_icon_1024.png">../assets/app_icon_1024.png</file>
+    </qresource>
+    <qresource prefix="/modern">
+        <file alias="ModernNavigation.qml">ModernNavigation.qml</file>
+    </qresource>
+</RCC>

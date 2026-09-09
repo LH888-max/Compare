@@ -1,0 +1,38 @@
+#include "foldermergedialog.h"
+
+#include <QApplication>
+#include <QDir>
+#include <QFile>
+#include <QLineEdit>
+#include <QTableWidget>
+#include <QTemporaryDir>
+
+namespace {
+bool writeFile(const QString& path, const QByteArray& data)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+}
+}
+
+int main(int argc, char** argv)
+{
+    QApplication app(argc, argv);
+    QTemporaryDir temp;
+    if (!temp.isValid()) return 1;
+    const QString left = temp.filePath("left");
+    const QString base = temp.filePath("base");
+    const QString right = temp.filePath("right");
+    QDir().mkpath(left);
+    QDir().mkpath(base);
+    QDir().mkpath(right);
+    if (!writeFile(base + "/a.txt", "base")
+        || !writeFile(left + "/a.txt", "left")
+        || !writeFile(right + "/a.txt", "base")) return 1;
+    FolderMergeDialog dialog(base, left, right);
+    dialog.findChild<QLineEdit*>(QStringLiteral("folderMergeOutputPath"))->setText(temp.filePath("out"));
+    if (!QMetaObject::invokeMethod(&dialog, "analyze", Qt::DirectConnection)) return 1;
+    QTableWidget* table = dialog.findChild<QTableWidget*>();
+    return table && table->rowCount() == 1 ? 0 : 1;
+}

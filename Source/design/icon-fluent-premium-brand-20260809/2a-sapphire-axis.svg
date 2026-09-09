@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="shell" x1="126" y1="82" x2="900" y2="940" gradientUnits="userSpaceOnUse"><stop stop-color="#218FC3"/><stop offset=".42" stop-color="#285FA8"/><stop offset="1" stop-color="#27346F"/></linearGradient>
+    <radialGradient id="aura" cx="0" cy="0" r="1" gradientTransform="translate(300 188) rotate(42) scale(650)"><stop stop-color="#B6F8FF" stop-opacity=".32"/><stop offset=".72" stop-color="#B6F8FF" stop-opacity="0"/></radialGradient>
+    <linearGradient id="glass" x1="220" y1="226" x2="810" y2="812"><stop stop-color="#FFFFFF" stop-opacity=".94"/><stop offset="1" stop-color="#D9E9F5" stop-opacity=".72"/></linearGradient>
+    <linearGradient id="metal" x1="512" y1="266" x2="512" y2="766"><stop stop-color="#D2FBFF"/><stop offset=".42" stop-color="#60D7E5"/><stop offset="1" stop-color="#3473C7"/></linearGradient>
+    <radialGradient id="gold" cx=".34" cy=".28" r=".78"><stop stop-color="#FFF4C7"/><stop offset=".46" stop-color="#F3C45F"/><stop offset="1" stop-color="#C98726"/></radialGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="185%"><feDropShadow dx="0" dy="38" stdDeviation="38" flood-color="#07132D" flood-opacity=".42"/></filter>
+    <filter id="glow" x="-170%" y="-170%" width="440%" height="440%"><feGaussianBlur stdDeviation="22" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="240" fill="url(#shell)"/>
+  <rect x="64" y="64" width="896" height="896" rx="224" fill="url(#aura)" stroke="#FFFFFF" stroke-opacity=".12" stroke-width="8"/>
+  <g filter="url(#shadow)"><rect x="190" y="218" width="644" height="606" rx="118" fill="url(#glass)" stroke="#FFFFFF" stroke-opacity=".55" stroke-width="9"/></g>
+  <rect x="488" y="260" width="48" height="524" rx="24" fill="url(#metal)"/>
+  <g fill="#254F79"><rect x="278" y="370" width="128" height="26" rx="13"/><rect x="278" y="476" width="128" height="26" rx="13"/><rect x="278" y="646" width="128" height="26" rx="13"/><rect x="618" y="370" width="128" height="26" rx="13"/><rect x="618" y="540" width="128" height="26" rx="13"/><rect x="618" y="646" width="128" height="26" rx="13"/></g>
+  <rect x="278" y="540" width="128" height="38" rx="19" fill="#E5AE45"/><rect x="618" y="476" width="128" height="38" rx="19" fill="#45C9C3"/>
+  <circle cx="512" cy="512" r="68" fill="#F5C45E" opacity=".2" filter="url(#glow)"/>
+  <circle cx="512" cy="512" r="38" fill="url(#gold)" stroke="#FFF2BE" stroke-width="7"/>
+  <circle cx="512" cy="512" r="13" fill="#FFFDF5"/>
+</svg>

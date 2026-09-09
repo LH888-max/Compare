@@ -1,0 +1,21 @@
+{
+  "reference": "Source\\docs\\references\\BeyondCompare5_TextCompare_920x680.png",
+  "reference_original_size": {
+    "width": 920,
+    "height": 680
+  },
+  "reference_scale": 1.0,
+  "actual": "_evidence\\v3.34_round18\\V3.34_TEXT_COMPARE_R18_WINDOWS_100.png",
+  "size": {
+    "width": 920,
+    "height": 680
+  },
+  "mean_absolute_channel_difference": [
+    23.143224104859335,
+    25.26227141943734,
+    24.903515025575448
+  ],
+  "changed_pixels": 471979,
+  "changed_pixel_ratio": 0.7544421355498722,
+  "note": "Pixel totals include expected theme, text, font and fixture-content differences."
+}

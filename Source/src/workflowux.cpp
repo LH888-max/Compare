@@ -1,0 +1,464 @@
+#include "workflowux.h"
+
+#include <QAbstractButton>
+#include <QAction>
+#include <QApplication>
+#include <QComboBox>
+#include <QFont>
+#include <QFontDatabase>
+#include <QKeySequence>
+#include <QLabel>
+#include <QLayout>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
+#include <QProgressBar>
+#include <QShortcut>
+#include <QTabBar>
+#include <QVBoxLayout>
+#include <QWidget>
+
+namespace {
+
+QString text(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+
+void installShortcut(QWidget* owner, int key, QAbstractButton* button)
+{
+    if (!owner || !button) {
+        return;
+    }
+    QShortcut* shortcut = new QShortcut(QKeySequence(key), owner);
+    shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    QObject::connect(shortcut, &QShortcut::activated, button, [button]() {
+        if (button->isEnabled()) {
+            button->click();
+        }
+    });
+}
+
+} // namespace
+
+namespace workflowux {
+
+CompareShellStatusBar::CompareShellStatusBar(const QString& initialText, QWidget* parent)
+    : QWidget(parent),
+      messageLabel_(new QLabel(initialText, this)),
+      progressBar_(new QProgressBar(this))
+{
+    auto* contents = new QHBoxLayout(this);
+    contents->setContentsMargins(0, 0, 0, 0);
+    contents->addWidget(messageLabel_, 1);
+    contents->addStretch(1);
+    contents->addWidget(progressBar_);
+    contents->addStretch(1);
+    progressBar_->setMaximumWidth(220);
+    progressBar_->setRange(0, 1000);
+    progressBar_->setValue(0);
+    configureSessionStatusBar(this);
+}
+
+void CompareShellStatusBar::addIndicator(QWidget* indicator, bool beforeMessage)
+{
+    auto* contents = static_cast<QHBoxLayout*>(layout());
+    contents->insertWidget(beforeMessage ? 0 : contents->count() - 3, indicator);
+}
+
+void CompareShellStatusBar::addProgressAction(QWidget* action)
+{
+    auto* contents = static_cast<QHBoxLayout*>(layout());
+    contents->insertWidget(contents->indexOf(progressBar_) + 1, action);
+}
+
+QLabel* CompareShellStatusBar::addMetric(const QString& title, const QString& initialValue)
+{
+    auto* contents = static_cast<QHBoxLayout*>(layout());
+    contents->addWidget(new QLabel(title, this));
+    auto* value = new QLabel(initialValue, this);
+    contents->addWidget(value);
+    return value;
+}
+
+CompareShellHeader::CompareShellHeader(QWidget* commands, QWidget* paths, QWidget* parent)
+    : QWidget(parent)
+{
+    setObjectName(QStringLiteral("sessionHeader"));
+    auto* headerLayout = new QVBoxLayout(this);
+    headerLayout->setContentsMargins(0, 0, 0, 0);
+    headerLayout->setSpacing(0);
+    const auto addSection = [this, headerLayout](QWidget* content, const QString& name) {
+        auto* section = new QWidget(this);
+        section->setObjectName(name);
+        auto* sectionLayout = new QVBoxLayout(section);
+        sectionLayout->setContentsMargins(0, 0, 0, 0);
+        sectionLayout->setSpacing(0);
+        sectionLayout->addWidget(content);
+        headerLayout->addWidget(section);
+    };
+    addSection(commands, QStringLiteral("sessionCommandRow"));
+    addSection(paths, QStringLiteral("sessionPathBar"));
+}
+
+void CompareShellHeader::addExtension(QWidget* extension)
+{
+    layout()->addWidget(extension);
+}
+
+CompareShellActionSlot::CompareShellActionSlot()
+    : id(ShellHome),
+      pageSpecific(false)
+{
+}
+
+CompareShell::CompareShell(CompareShellHeader* header, QWidget* content,
+                           CompareShellStatusBar* status, QWidget* parent, QWidget* details)
+    : QWidget(parent)
+{
+    setObjectName(QStringLiteral("compareSessionShell"));
+    setProperty("compareShellPage", true);
+    auto* contents = new QVBoxLayout(this);
+    contents->setContentsMargins(0, 0, 0, 0);
+    contents->setSpacing(details ? 0 : 4);
+    contents->setProperty("compareShellLayout", true);
+    contents->addWidget(header);
+    if (details) contents->addSpacing(2);
+    contents->addWidget(content, 1);
+    if (details) {
+        contents->addWidget(details);
+        contents->addSpacing(2);
+    }
+    contents->addWidget(status);
+}
+
+QList<CompareShellActionSlot> compareShellActionSlots()
+{
+    const auto slot = [](CompareShellActionId id,
+                         const QString& name,
+                         const QString& displayText,
+                         const QString& shortcut,
+                         const QString& owner,
+                         bool pageSpecific) {
+        CompareShellActionSlot value;
+        value.id = id;
+        value.stableName = name;
+        value.displayText = displayText;
+        value.shortcut = shortcut;
+        value.owner = owner;
+        value.pageSpecific = pageSpecific;
+        return value;
+    };
+    return {
+        slot(ShellHome, QStringLiteral("home"), text("主页"), QString(),
+             QStringLiteral("CompareShell"), false),
+        slot(ShellSessions, QStringLiteral("sessions"), text("会话"), QString(),
+             QStringLiteral("CompareShell"), false),
+        slot(ShellAll, QStringLiteral("all"), text("全部"), QString(),
+             QStringLiteral("CompareShell"), false),
+        slot(ShellDifferences, QStringLiteral("differences"), text("差异"), QString(),
+             QStringLiteral("CompareShell"), false),
+        slot(ShellSame, QStringLiteral("same"), text("相同"), QString(),
+             QStringLiteral("CompareShell"), false),
+        slot(ShellPreviousDifference, QStringLiteral("previousDifference"), text("上一处"),
+             QStringLiteral("F7"), QStringLiteral("CompareShell"), false),
+        slot(ShellNextDifference, QStringLiteral("nextDifference"), text("下一处"),
+             QStringLiteral("F8"), QStringLiteral("CompareShell"), false),
+        slot(ShellSwap, QStringLiteral("swap"), text("交换"), QString(),
+             QStringLiteral("CompareShell"), false),
+        slot(ShellReload, QStringLiteral("reload"), text("重新比较"), QString("F5"),
+             QStringLiteral("CompareShell"), false)
+    };
+}
+
+void configureApplicationFont(QApplication& app)
+{
+#ifdef Q_OS_WIN
+    const QStringList preferredFamilies = {
+        QStringLiteral("Microsoft YaHei UI"),
+        QStringLiteral("Microsoft YaHei"),
+        QStringLiteral("Segoe UI")
+    };
+    for (const QString& family : preferredFamilies) {
+        if (!QFontDatabase::hasFamily(family)) {
+            continue;
+        }
+        QFont font = app.font();
+        font.setFamily(family);
+        app.setFont(font);
+        return;
+    }
+#else
+    Q_UNUSED(app);
+#endif
+}
+
+void installStandardShortcuts(QWidget* owner,
+                              QAbstractButton* start,
+                              QAbstractButton* cancel,
+                              QAbstractButton* previous,
+                              QAbstractButton* next)
+{
+    installShortcut(owner, Qt::Key_F5, start);
+    installShortcut(owner, Qt::Key_Escape, cancel);
+    installShortcut(owner, Qt::Key_F7, previous);
+    installShortcut(owner, Qt::Key_F8, next);
+}
+
+void configurePathField(QLabel* label,
+                        QLineEdit* edit,
+                        QAbstractButton* browse,
+                        const QString& accessibleName)
+{
+    label->setBuddy(edit);
+    label->setProperty("sessionPathLabel", true);
+    edit->setProperty("sessionPathEdit", true);
+    browse->setProperty("sessionPathBrowse", true);
+    edit->setAccessibleName(accessibleName);
+    edit->setAccessibleDescription(text("输入路径，或使用旁边的浏览按钮选择。"));
+    browse->setAccessibleName(text("浏览") + accessibleName);
+    browse->setAccessibleDescription(text("使用文件选择器选择") + accessibleName + text("。"));
+}
+
+void configurePathField(QLabel* label,
+                        QComboBox* combo,
+                        QAbstractButton* browse,
+                        const QString& accessibleName)
+{
+    label->setBuddy(combo);
+    label->setProperty("sessionPathLabel", true);
+    combo->setProperty("sessionPathEdit", true);
+    browse->setProperty("sessionPathBrowse", true);
+    combo->setAccessibleName(accessibleName);
+    combo->setAccessibleDescription(text("输入路径，或使用路径历史和旁边的浏览按钮。"));
+    if (combo->lineEdit()) {
+        combo->lineEdit()->setAccessibleName(accessibleName);
+        combo->lineEdit()->setAccessibleDescription(combo->accessibleDescription());
+    }
+    browse->setAccessibleName(text("浏览") + accessibleName);
+    browse->setAccessibleDescription(text("使用文件选择器选择") + accessibleName + text("。"));
+}
+
+void configureExport(QAbstractButton* button, const QString& scope)
+{
+    const QString description = text("导出范围：") + scope;
+    button->setToolTip(description);
+    button->setAccessibleDescription(description);
+    if (QWidget* owner = button->window()) {
+        const QString actionName = button->objectName() + QStringLiteral("MenuAction");
+        for (QAction* action : owner->findChildren<QAction*>(actionName)) {
+            action->setToolTip(description);
+            action->setStatusTip(description);
+            action->setWhatsThis(description);
+        }
+    }
+}
+
+QMenuBar* createSessionMenuBar(QWidget* parent,
+                               const SessionShellCommands& commands)
+{
+    QMenuBar* menuBar = new QMenuBar(parent);
+    menuBar->setObjectName(QStringLiteral("sessionMenuBar"));
+
+    const auto addMenu = [menuBar](const QString& title,
+                                   const QString& objectName,
+                                   const QList<SessionMenuCommand>& menuCommands) {
+        QMenu* menu = menuBar->addMenu(title);
+        menu->setObjectName(objectName);
+        for (const SessionMenuCommand& command : menuCommands) {
+            if (command.action) {
+                menu->addAction(command.action);
+                continue;
+            }
+            if (!command.button) {
+                continue;
+            }
+            QAction* action = menu->addAction(command.text);
+            action->setObjectName(command.button->objectName()
+                                  + QStringLiteral("MenuAction"));
+            action->setCheckable(command.button->isCheckable());
+            const QString description = !command.button->toolTip().isEmpty()
+                ? command.button->toolTip()
+                : command.button->accessibleDescription();
+            action->setToolTip(description);
+            action->setStatusTip(description);
+            action->setWhatsThis(description);
+            QObject::connect(action, &QAction::triggered,
+                             command.button, [button = command.button]() {
+                if (button->isEnabled()) {
+                    button->click();
+                }
+            });
+            QObject::connect(menu, &QMenu::aboutToShow,
+                             action, [action, button = command.button]() {
+                action->setEnabled(button->isEnabled());
+                if (action->isCheckable()) {
+                    action->setChecked(button->isChecked());
+                }
+                const QString description = !button->toolTip().isEmpty()
+                    ? button->toolTip()
+                    : button->accessibleDescription();
+                action->setToolTip(description);
+                action->setStatusTip(description);
+                action->setWhatsThis(description);
+            });
+        }
+        menu->menuAction()->setEnabled(!menu->isEmpty());
+    };
+
+    addMenu(text("会话(S)"), QStringLiteral("sessionMenu"), commands.session);
+    addMenu(text("文件(F)"), QStringLiteral("fileMenu"), commands.file);
+    addMenu(text("编辑(E)"), QStringLiteral("editMenu"), commands.edit);
+    addMenu(text("搜索(R)"), QStringLiteral("searchMenu"), commands.search);
+    addMenu(text("视图(V)"), QStringLiteral("viewMenu"), commands.view);
+    addMenu(text("工具(T)"), QStringLiteral("toolsMenu"), commands.tools);
+    addMenu(text("帮助(H)"), QStringLiteral("helpMenu"), {});
+    return menuBar;
+}
+
+QTabBar* createSessionTitleBar(QWidget* parent, const QString& title)
+{
+    QTabBar* tabs = new QTabBar(parent);
+    tabs->setObjectName(QStringLiteral("sessionTabs"));
+    tabs->setDocumentMode(true);
+    tabs->setDrawBase(false);
+    tabs->setExpanding(false);
+    tabs->setTabsClosable(false);
+    tabs->addTab(title);
+    tabs->setTabToolTip(0, text("当前单会话视图；多会话管理将在后续版本提供。"));
+    tabs->setAccessibleName(text("当前会话"));
+    tabs->setMaximumHeight(24);
+    tabs->setStyleSheet(QStringLiteral(
+        "QTabBar#sessionTabs { background: #dfe3e8; border-bottom: 1px solid #aeb5bd; }"
+        "QTabBar#sessionTabs::tab { background: #ffffff; border: 1px solid #aeb5bd; "
+        "border-bottom: 0; min-width: 150px; padding: 2px 14px; margin-left: 4px; }"
+        "QTabBar#sessionTabs::tab:selected { color: #174f86; border-top: 3px solid #2f78b7; "
+        "padding-top: 1px; font-weight: 600; }"));
+    return tabs;
+}
+
+void installSessionShell(QVBoxLayout* layout,
+                         QWidget* parent,
+                         const QString& title,
+                         const SessionShellCommands& commands)
+{
+    if (!layout || !parent) {
+        return;
+    }
+    layout->setContentsMargins(8, 6, 8, 6);
+    layout->setSpacing(4);
+    parent->setProperty("compareShellPage", true);
+    layout->setMenuBar(createSessionMenuBar(parent, commands));
+    layout->insertWidget(0, createSessionTitleBar(parent, title));
+    configureEmbeddedSessionShell(parent);
+}
+
+void configureEmbeddedSessionShell(QWidget* page)
+{
+    if (!page) {
+        return;
+    }
+    page->setProperty("compareShellPage", true);
+    const QList<QPair<QString, QString> > sections = {
+        {QStringLiteral("sessionHeader"), QStringLiteral("header")},
+        {QStringLiteral("sessionCommandRow"), QStringLiteral("command")},
+        {QStringLiteral("sessionPathBar"), QStringLiteral("path")},
+        {QStringLiteral("sessionContent"), QStringLiteral("content")},
+        {QStringLiteral("sessionStatusBar"), QStringLiteral("status")}
+    };
+    for (const QPair<QString, QString>& section : sections) {
+        if (QWidget* widget = page->findChild<QWidget*>(section.first)) {
+            widget->setProperty("compareShellSection", section.second);
+            widget->setProperty("compareShellContainer", section.second);
+        }
+    }
+
+    // Keep the pane header contract in one place while leaving each view's
+    // existing layout, fixed heights and content widgets untouched.  The
+    // properties are consumed by the shared application stylesheet and by
+    // responsive UI tests; no QAction or child widget is reparented here.
+    if (QWidget* pathBar = page->findChild<QWidget*>(
+            QStringLiteral("sessionPathBar"))) {
+        pathBar->setProperty("compareShellContainer", QStringLiteral("paneHeader"));
+        const QList<QWidget*> pathChildren = pathBar->findChildren<QWidget*>();
+        for (QWidget* child : pathChildren) {
+            if (child->property("sessionPathLabel").toBool()) {
+                child->setProperty("compareShellRole", QStringLiteral("pathLabel"));
+            } else if (child->property("sessionPathEdit").toBool()) {
+                child->setProperty("compareShellRole", QStringLiteral("pathField"));
+            } else if (child->property("sessionPathBrowse").toBool()) {
+                child->setProperty("compareShellRole", QStringLiteral("pathBrowse"));
+            } else if (child->objectName() == QLatin1String("paneInfoLabel")) {
+                child->setProperty("compareShellRole", QStringLiteral("fileInfo"));
+            }
+        }
+    }
+
+    const QList<QAbstractButton*> buttons = page->findChildren<QAbstractButton*>();
+    for (QAbstractButton* button : buttons) {
+        const QString objectName = button->objectName().toLower();
+        QString actionName;
+        if (objectName.contains(QStringLiteral("previous"))) {
+            actionName = QStringLiteral("previousDifference");
+        } else if (objectName.contains(QStringLiteral("next"))) {
+            actionName = QStringLiteral("nextDifference");
+        } else if (objectName.contains(QStringLiteral("swap"))) {
+            actionName = QStringLiteral("swap");
+        } else if (objectName.contains(QStringLiteral("reload"))) {
+            actionName = QStringLiteral("reload");
+        } else if (objectName.contains(QStringLiteral("diffs"))
+                   || objectName.contains(QStringLiteral("differences"))) {
+            actionName = QStringLiteral("differences");
+        } else if (objectName.contains(QStringLiteral("same"))) {
+            actionName = QStringLiteral("same");
+        } else if (objectName.endsWith(QStringLiteral("allbutton"))) {
+            actionName = QStringLiteral("all");
+        }
+        if (!actionName.isEmpty()) {
+            button->setProperty("compareShellAction", actionName);
+            button->setProperty("compareShellActionOwner", QStringLiteral("CompareShell"));
+            button->setProperty("compareShellActionPageSpecific", false);
+        }
+    }
+    if (QLayout* layout = page->layout()) {
+        layout->setProperty("compareShellLayout", true);
+    }
+}
+
+void configureSessionStatusBar(QWidget* statusBar)
+{
+    if (!statusBar) {
+        return;
+    }
+    statusBar->setObjectName(QStringLiteral("sessionStatusBar"));
+    statusBar->setProperty("sessionSection", QStringLiteral("statusBar"));
+    statusBar->setProperty("compareShellSection", QStringLiteral("status"));
+    statusBar->setProperty("compareShellContainer", QStringLiteral("status"));
+    statusBar->setMinimumHeight(20);
+    statusBar->setMaximumHeight(28);
+    statusBar->setStyleSheet(QStringLiteral(
+        "QWidget#sessionStatusBar { background: #f0f0f0; "
+        "border-top: 1px solid #c8ccd1; }"));
+}
+
+void setRetryState(QAbstractButton* button,
+                   const QString& normalText,
+                   bool retry)
+{
+    const QString buttonText = retry ? text("重试") : normalText;
+    button->setProperty("workflowCommandText", buttonText);
+    button->setText(buttonText);
+    button->setToolTip(retry ? text("修正输入或规则后按 F5 重试。") : QString());
+    button->setAccessibleDescription(button->toolTip());
+}
+
+void setTabSequence(const QList<QWidget*>& widgets)
+{
+    for (int index = 1; index < widgets.size(); ++index) {
+        if (widgets.at(index - 1) && widgets.at(index)) {
+            QWidget::setTabOrder(widgets.at(index - 1), widgets.at(index));
+        }
+    }
+}
+
+} // namespace workflowux

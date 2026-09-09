@@ -1,0 +1,119 @@
+#ifndef TEXTCOMPARER_H
+#define TEXTCOMPARER_H
+
+#include <QString>
+#include <QVector>
+#include <QMetaType>
+#include <QtGlobal>
+
+#include <functional>
+
+namespace textcompare {
+
+enum DifferenceKind {
+    Modified,
+    LeftOnly,
+    RightOnly
+};
+
+struct TextDifference {
+    TextDifference();
+
+    DifferenceKind kind;
+    quint64 lineA;
+    quint64 lineB;
+    quint64 insertionLineA;
+    quint64 insertionLineB;
+    quint64 offsetA;
+    quint64 offsetB;
+    QString textA;
+    QString textB;
+};
+
+struct InlineDifferenceRange {
+    InlineDifferenceRange();
+
+    int start;
+    int length;
+};
+
+struct InlineDifference {
+    InlineDifference();
+
+    QVector<InlineDifferenceRange> rangesA;
+    QVector<InlineDifferenceRange> rangesB;
+    bool boundedFallback;
+};
+
+struct InlineAlignment {
+    InlineAlignment();
+
+    QString textA;
+    QString textB;
+    bool truncated;
+};
+
+struct TextCompareOptions {
+    TextCompareOptions();
+
+    bool ignoreWhitespace;
+    bool ignoreCase;
+    int lookaheadLines;
+    qint64 maxSegmentBytes;
+    quint64 maxDifferences;
+    bool stopAfterMaxDifferences;
+};
+
+struct TextProgress {
+    TextProgress();
+
+    quint64 sizeA;
+    quint64 sizeB;
+    quint64 bytesReadA;
+    quint64 bytesReadB;
+    quint64 differencesFound;
+};
+
+struct TextCompareResult {
+    TextCompareResult();
+
+    bool ok;
+    bool canceled;
+    bool equal;
+    bool maxDifferencesReached;
+    QString error;
+    TextProgress progress;
+    QVector<TextDifference> differences;
+};
+
+typedef std::function<bool()> CancelCallback;
+typedef std::function<void(const TextProgress&)> ProgressCallback;
+
+TextCompareResult compareTextFiles(const QString& pathA,
+                                   const QString& pathB,
+                                   const TextCompareOptions& options = TextCompareOptions(),
+                                   CancelCallback shouldCancel = CancelCallback(),
+                                   ProgressCallback onProgress = ProgressCallback());
+
+TextCompareResult compareTextContents(const QString& textA,
+                                      const QString& textB,
+                                      const TextCompareOptions& options = TextCompareOptions(),
+                                      CancelCallback shouldCancel = CancelCallback(),
+                                      ProgressCallback onProgress = ProgressCallback());
+
+QString differenceKindName(DifferenceKind kind);
+
+InlineDifference compareInlineText(const QString& textA,
+                                   const QString& textB,
+                                   const TextCompareOptions& options = TextCompareOptions());
+
+InlineAlignment alignInlineText(const QString& textA,
+                                const QString& textB,
+                                const TextCompareOptions& options = TextCompareOptions(),
+                                int maxColumns = 96);
+
+} // namespace textcompare
+
+Q_DECLARE_METATYPE(QVector<textcompare::TextDifference>)
+
+#endif // TEXTCOMPARER_H

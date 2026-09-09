@@ -1,0 +1,47 @@
+{
+    "contentWindowRatio": 0.7319444444444444,
+    "headerWindowRatio": 0.125,
+    "sessionAdvancedRow": {
+        "height": 30,
+        "visible": false,
+        "width": 100,
+        "x": 0,
+        "y": 0
+    },
+    "sessionCommandRow": {
+        "height": 40,
+        "visible": true,
+        "width": 1200,
+        "x": 0,
+        "y": 50
+    },
+    "sessionContent": {
+        "height": 527,
+        "visible": true,
+        "width": 1200,
+        "x": 0,
+        "y": 108
+    },
+    "sessionHeader": {
+        "height": 90,
+        "visible": true,
+        "width": 1200,
+        "x": 0,
+        "y": 0
+    },
+    "sessionPathBar": {
+        "height": 50,
+        "visible": true,
+        "width": 1200,
+        "x": 0,
+        "y": 0
+    },
+    "window": {
+        "height": 720,
+        "visible": true,
+        "width": 1200,
+        "x": 894,
+        "y": 437
+    },
+    "workflow": "binary"
+}

@@ -1,0 +1,506 @@
+#include "tablecomparer.h"
+
+#include <QCoreApplication>
+#include <QFile>
+#include <QTemporaryDir>
+
+#include <iostream>
+
+namespace {
+
+bool require(bool condition, const char* message)
+{
+    if (!condition) {
+        std::cerr << "FAILED: " << message << std::endl;
+    }
+    return condition;
+}
+
+bool writeFile(const QString& path, const QByteArray& data)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly | QIODevice::Truncate)
+        && file.write(data) == data.size();
+}
+
+bool writeLargeKeyedFile(const QString& path,
+                         int recordCount,
+                         int payloadBytes,
+                         bool descending)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)
+        || file.write("id,payload\n") != 11) {
+        return false;
+    }
+    const QByteArray payload(payloadBytes, 'x');
+    for (int i = 0; i < recordCount; ++i) {
+        const int id = descending ? recordCount - i : i + 1;
+        const QByteArray prefix = QByteArray::number(id) + ',';
+        if (file.write(prefix) != prefix.size()
+            || file.write(payload) != payload.size()
+            || file.write("\n", 1) != 1) {
+            return false;
+        }
+    }
+    return file.flush();
+}
+
+tablecompare::TableCompareOptions noHeaderOptions()
+{
+    tablecompare::TableCompareOptions options;
+    options.hasHeader = false;
+    return options;
+}
+
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    QCoreApplication app(argc, argv);
+    QTemporaryDir directory;
+    if (!require(directory.isValid(), "temporary directory should be valid")) {
+        return 1;
+    }
+
+    const QString leftPath = directory.filePath(QStringLiteral("left.csv"));
+    const QString rightPath = directory.filePath(QStringLiteral("right.csv"));
+    int failures = 0;
+
+    failures += !require(writeFile(leftPath, QByteArray())
+                         && writeFile(rightPath, QByteArray()),
+                         "empty fixtures should be written");
+    tablecompare::TableCompareResult result = tablecompare::compareTables(
+        leftPath, rightPath, noHeaderOptions());
+    failures += !require(result.ok && result.equal && result.differences.isEmpty(),
+                         "empty headerless tables should compare equal");
+
+    const QByteArray quoted = "id,text,tail\r\n1,\"a,b\",\r\n2,\"line 1\nline \"\"2\"\"\",x\r\n";
+    failures += !require(writeFile(leftPath, quoted) && writeFile(rightPath, quoted),
+                         "quoted CSV fixtures should be written");
+    QVector<tablecompare::TableProgress> progress;
+    result = tablecompare::compareTables(
+        leftPath,
+        rightPath,
+        tablecompare::TableCompareOptions(),
+        tablecompare::CancelCallback(),
+        [&progress](const tablecompare::TableProgress& value) { progress.append(value); });
+    failures += !require(result.ok && result.equal,
+                         "quoted commas, escaped quotes, multiline fields and trailing delimiters should parse");
+    failures += !require(!progress.isEmpty()
+                         && progress.last().bytesReadA == progress.last().sizeA
+                         && progress.last().bytesReadB == progress.last().sizeB,
+                         "complete table comparison should reach both file sizes");
+
+    failures += !require(writeFile(leftPath, QByteArray("id,name,value\n1,A,10\n2,B,20\n3,C,30\n"))
+                         && writeFile(rightPath, QByteArray("id,name,value\n1,A,10\n3,C,30\n")),
+                         "left insertion fixtures should be written");
+    tablecompare::TableCompareOptions keyed;
+    keyed.keyColumn = 0;
+    result = tablecompare::compareTables(leftPath, rightPath, keyed);
+    failures += !require(result.ok && result.differences.size() == 1
+                         && result.differences.first().kind == tablecompare::LeftOnly
+                         && result.differences.first().rowA == 3
+                         && result.differences.first().offsetA == 21,
+                         "left-only keyed row should resynchronize with exact row and offset");
+
+    failures += !require(writeFile(leftPath, QByteArray("id,name,value\n1,A,10\n3,C,30\n"))
+                         && writeFile(rightPath, QByteArray("id,name,value\n1,A,10\n2,B,20\n3,C,30\n")),
+                         "right insertion fixtures should be written");
+    result = tablecompare::compareTables(leftPath, rightPath, keyed);
+    failures += !require(result.ok && result.differences.size() == 1
+                         && result.differences.first().kind == tablecompare::RightOnly
+                         && result.differences.first().rowB == 3
+                         && result.differences.first().offsetB == 21,
+                         "right-only keyed row should resynchronize with exact row and offset");
+
+    failures += !require(writeFile(leftPath, QByteArray("tenant,id,value\nA,1,left\nA,2,same\n"))
+                         && writeFile(rightPath, QByteArray("tenant,id,value\nA,2,same\n")),
+                         "multi-key insertion fixtures should be written");
+    tablecompare::TableCompareOptions multiKeyOptions;
+    multiKeyOptions.keyColumn = 0;
+    multiKeyOptions.keyColumns.append(1);
+    result = tablecompare::compareTables(leftPath, rightPath, multiKeyOptions);
+    failures += !require(result.ok && result.differences.size() == 1
+                         && result.differences.first().kind == tablecompare::LeftOnly
+                         && result.differences.first().rowA == 2
+                         && result.differences.first().key == QStringLiteral("A | 1"),
+                         "multiple key columns should disambiguate repeated primary keys and resynchronize");
+
+    failures += !require(writeFile(leftPath, QByteArray("id,name,value\n1,A,10\n"))
+                         && writeFile(rightPath, QByteArray("id,name,value\n1,B,11\n")),
+                         "modified row fixtures should be written");
+    result = tablecompare::compareTables(leftPath, rightPath, keyed);
+    failures += !require(result.ok && result.differences.size() == 1
+                         && result.differences.first().kind == tablecompare::Modified
+                         && result.differences.first().changedColumns == (QVector<int>() << 1 << 2)
+                         && result.differences.first().fieldCountA == 3
+                         && result.differences.first().fieldCountB == 3
+                         && result.differences.first().fieldPreviewColumns
+                                == (QVector<int>() << 0 << 1 << 2)
+                         && result.differences.first().fieldPreviewsA
+                                == (QStringList() << QStringLiteral("1")
+                                                  << QStringLiteral("A")
+                                                  << QStringLiteral("10"))
+                         && result.differences.first().fieldPreviewsB
+                                == (QStringList() << QStringLiteral("1")
+                                                  << QStringLiteral("B")
+                                                  << QStringLiteral("11")),
+                         "modified keyed row should retain bounded previews for exact changed fields");
+
+    const QByteArray longLeft(100, 'a');
+    const QByteArray longRight(100, 'b');
+    failures += !require(writeFile(leftPath,
+                                   QByteArray("id,c1,c2,c3,c4,c5,c6,c7,c8,c9\n1,")
+                                       + longLeft + ",a2,a3,a4,a5,a6,a7,a8,a9\n")
+                         && writeFile(rightPath,
+                                      QByteArray("id,c1,c2,c3,c4,c5,c6,c7,c8,c9\n1,")
+                                          + longRight + ",b2,b3,b4,b5,b6,b7,b8,b9\n"),
+                         "bounded field preview fixtures should be written");
+    result = tablecompare::compareTables(leftPath, rightPath, keyed);
+    failures += !require(result.ok && result.differences.size() == 1
+                         && result.differences.first().fieldPreviewColumns.size() == 8
+                         && result.differences.first().fieldPreviewsA.at(1)
+                                == QString(96, QLatin1Char('a')) + QChar(0x2026),
+                         "field previews should retain at most eight columns and 96 characters per value");
+
+    failures += !require(writeFile(leftPath, QByteArray("id,name,value\n1,A,10\n"))
+                         && writeFile(rightPath, QByteArray("id,name,value\n1,A\n")),
+                         "missing field fixtures should be written");
+    result = tablecompare::compareTables(leftPath, rightPath, keyed);
+    failures += !require(result.ok && result.differences.size() == 1
+                         && result.differences.first().fieldCountA == 3
+                         && result.differences.first().fieldCountB == 2
+                         && result.differences.first().fieldPreviewsB.at(2).isEmpty(),
+                         "field previews should preserve the missing-side boundary");
+
+    failures += !require(writeFile(leftPath, QByteArray("id,name\n1,  Alpha   BETA \n"))
+                         && writeFile(rightPath, QByteArray("ID,NAME\n1,alpha beta\n")),
+                         "normalization fixtures should be written");
+    keyed.ignoreWhitespace = true;
+    keyed.ignoreCase = true;
+    result = tablecompare::compareTables(leftPath, rightPath, keyed);
+    failures += !require(result.ok && result.equal,
+                         "ignore whitespace and case should normalize headers and fields");
+
+    failures += !require(writeFile(leftPath, QByteArray("id,value,updated,note\n1,10.00,2026-08-07T01:00:00Z,left\n"))
+                         && writeFile(rightPath, QByteArray("id,value,updated,note\n1,10.05,2026-08-07T01:00:30Z,right\n")),
+                         "tolerance and ignored-column fixtures should be written");
+    tablecompare::TableCompareOptions toleranceOptions;
+    toleranceOptions.keyColumn = 0;
+    toleranceOptions.numericTolerance = 0.1;
+    toleranceOptions.dateTimeToleranceSeconds = 60;
+    toleranceOptions.ignoredColumns.insert(3);
+    result = tablecompare::compareTables(leftPath, rightPath, toleranceOptions);
+    failures += !require(result.ok && result.equal,
+                         "numeric/date tolerances and ignored columns should suppress unimportant differences");
+    toleranceOptions.numericTolerance = 0.01;
+    result = tablecompare::compareTables(leftPath, rightPath, toleranceOptions);
+    failures += !require(result.ok && result.differences.size() == 1
+                         && result.differences.first().changedColumns == (QVector<int>() << 1),
+                         "a value outside numeric tolerance should report only its canonical column");
+
+    failures += !require(writeFile(leftPath, QByteArray("1,value\na,10.00\n"))
+                         && writeFile(rightPath, QByteArray("1.05,value\na,10.05\n")),
+                         "numeric-looking header fixtures should be written");
+    toleranceOptions.ignoredColumns.clear();
+    toleranceOptions.keyColumn = -1;
+    toleranceOptions.numericTolerance = 0.1;
+    result = tablecompare::compareTables(leftPath, rightPath, toleranceOptions);
+    failures += !require(result.ok && result.differences.size() == 1
+                         && result.differences.first().kind == tablecompare::HeaderDifferent,
+                         "numeric tolerance must apply to data fields but never to header names");
+
+    failures += !require(writeFile(leftPath, QByteArray("id,name,value\n1,alpha,10\n"))
+                         && writeFile(rightPath, QByteArray("value,id,name\n10,1,alpha\n")),
+                         "reordered header fixtures should be written");
+    tablecompare::TableCompareOptions alignedOptions;
+    alignedOptions.keyColumn = 0;
+    alignedOptions.alignColumnsByHeader = true;
+    result = tablecompare::compareTables(leftPath, rightPath, alignedOptions);
+    failures += !require(result.ok && result.equal && result.differences.isEmpty(),
+                         "header-name alignment should compare reordered columns using canonical key indices");
+
+    failures += !require(writeFile(leftPath, QByteArray("id,id,value\n1,1,10\n"))
+                         && writeFile(rightPath, QByteArray("id,value,id\n1,10,1\n")),
+                         "duplicate header fixtures should be written");
+    result = tablecompare::compareTables(leftPath, rightPath, alignedOptions);
+    failures += !require(!result.ok && !result.error.isEmpty(),
+                         "ambiguous duplicate headers should be rejected when aligning columns");
+
+    failures += !require(writeFile(leftPath, QByteArray("a,b\n1,left\n"))
+                         && writeFile(rightPath, QByteArray("a,b\n1,right\n")),
+                         "row-order fixtures should be written");
+    result = tablecompare::compareTables(leftPath, rightPath);
+    failures += !require(result.ok && result.differences.size() == 1
+                         && result.differences.first().kind == tablecompare::Modified
+                         && result.differences.first().rowA == 2
+                         && result.differences.first().rowB == 2,
+                         "row-order mode should compare corresponding records");
+
+    failures += !require(writeFile(leftPath, QByteArray("a,b\n1,2\n"))
+                         && writeFile(rightPath, QByteArray("a,b\n1,2\n")),
+                         "missing key fixtures should be written");
+    keyed = tablecompare::TableCompareOptions();
+    keyed.keyColumn = 2;
+    result = tablecompare::compareTables(leftPath, rightPath, keyed);
+    failures += !require(!result.ok && !result.error.isEmpty(),
+                         "key column outside the header should be rejected");
+
+    failures += !require(writeFile(leftPath, QByteArray("id,v\n1,a\n2,b\n3,c\n4,d\n"))
+                         && writeFile(rightPath, QByteArray("id,v\n5,e\n6,f\n7,g\n8,h\n")),
+                         "difference limit fixtures should be written");
+    keyed.keyColumn = 0;
+    keyed.lookaheadRecords = 4;
+    keyed.maxDifferences = 2;
+    result = tablecompare::compareTables(leftPath, rightPath, keyed);
+    failures += !require(result.ok && result.maxDifferencesReached
+                         && result.progress.differencesFound == 2
+                         && result.differences.size() == 2,
+                         "resynchronization must stop exactly at the difference limit");
+
+    keyed.stopAfterMaxDifferences = false;
+    result = tablecompare::compareTables(leftPath, rightPath, keyed);
+    failures += !require(result.ok && result.maxDifferencesReached
+                         && result.progress.differencesFound > 2
+                         && result.differences.size() == 2
+                         && result.progress.bytesReadA == 21
+                         && result.progress.bytesReadB == 21,
+                         "automatic mode should scan all table records while retaining bounded differences");
+    keyed.stopAfterMaxDifferences = true;
+
+    failures += !require(writeFile(leftPath, QByteArray("id,value\n3,c\n1,a\n2,b\n"))
+                         && writeFile(rightPath, QByteArray("id,value\n1,a\n2,b\n3,c\n")),
+                         "unordered external-sort fixtures should be written");
+    tablecompare::TableCompareOptions sortedOptions;
+    sortedOptions.keyColumn = 0;
+    sortedOptions.lookaheadRecords = 1;
+    result = tablecompare::compareTables(leftPath, rightPath, sortedOptions);
+    failures += !require(result.ok && !result.equal && !result.differences.isEmpty(),
+                         "unordered tables should retain existing ordered behavior when sorting is disabled");
+    sortedOptions.sortByKeyColumns = true;
+    sortedOptions.sortMemoryBytes = 1024ll * 1024ll;
+    sortedOptions.sortTemporaryDirectory = directory.path();
+    progress.clear();
+    result = tablecompare::compareTables(
+        leftPath,
+        rightPath,
+        sortedOptions,
+        tablecompare::CancelCallback(),
+        [&progress](const tablecompare::TableProgress& value) { progress.append(value); });
+    failures += !require(result.ok && result.equal && result.differences.isEmpty(),
+                         "external sorting should make equal unordered keyed tables compare equal");
+    failures += !require(!progress.isEmpty()
+                         && progress.last().bytesReadA == progress.last().sizeA
+                         && progress.last().bytesReadB == progress.last().sizeB,
+                         "external sorting should report both source files fully read");
+    bool reportedSorting = false;
+    bool reportedSortedComparison = false;
+    for (int i = 0; i < progress.size(); ++i) {
+        reportedSorting = reportedSorting
+            || progress.at(i).phase == tablecompare::SortingRuns;
+        reportedSortedComparison = reportedSortedComparison
+            || progress.at(i).phase == tablecompare::ComparingSortedRecords;
+    }
+    failures += !require(reportedSorting && reportedSortedComparison,
+                         "external sorting should report sorting and comparison phases");
+    failures += !require(
+        QDir(directory.path()).entryList(
+            QStringList() << QStringLiteral("Compare_table_sort_*"),
+            QDir::Dirs | QDir::NoDotAndDotDot).isEmpty(),
+        "external sorting should remove its temporary directory after comparison");
+
+    failures += !require(writeFile(leftPath, QByteArray("tenant,id,value\nB,2,b2\nA,2,a2\nA,1,a1\n"))
+                         && writeFile(rightPath, QByteArray("tenant,id,value\nA,1,a1\nB,2,b2\nA,2,a2\n")),
+                         "unordered multi-key sort fixtures should be written");
+    tablecompare::TableCompareOptions sortedMultiKey;
+    sortedMultiKey.keyColumn = 0;
+    sortedMultiKey.keyColumns.append(1);
+    sortedMultiKey.sortByKeyColumns = true;
+    sortedMultiKey.sortMemoryBytes = 1024ll * 1024ll;
+    result = tablecompare::compareTables(leftPath, rightPath, sortedMultiKey);
+    failures += !require(result.ok && result.equal,
+                         "external sorting should use the complete composite key");
+
+    failures += !require(writeFile(leftPath, QByteArray("id,value\n3,same\n1,left\n2,left-only\n"))
+                         && writeFile(rightPath, QByteArray("id,value\n4,right-only\n1,right\n3,same\n")),
+                         "sorted difference fixtures should be written");
+    result = tablecompare::compareTables(leftPath, rightPath, sortedOptions);
+    failures += !require(result.ok && result.differences.size() == 3
+                         && result.differences.at(0).kind == tablecompare::Modified
+                         && result.differences.at(0).key == QStringLiteral("1")
+                         && result.differences.at(1).kind == tablecompare::LeftOnly
+                         && result.differences.at(1).key == QStringLiteral("2")
+                         && result.differences.at(2).kind == tablecompare::RightOnly
+                         && result.differences.at(2).key == QStringLiteral("4"),
+                         "external sorting should report modified and one-sided rows in key order");
+
+    failures += !require(writeFile(leftPath, QByteArray("id,value\n2,same\n1,first-left\n1,second-left\n"))
+                         && writeFile(rightPath, QByteArray("id,value\n1,first-right\n2,same\n1,second-right\n")),
+                         "duplicate-key stability fixtures should be written");
+    result = tablecompare::compareTables(leftPath, rightPath, sortedOptions);
+    failures += !require(result.ok && result.differences.size() == 2
+                         && result.differences.at(0).kind == tablecompare::Modified
+                         && result.differences.at(0).rowA == 3
+                         && result.differences.at(0).rowB == 2
+                         && result.differences.at(1).kind == tablecompare::Modified
+                         && result.differences.at(1).rowA == 4
+                         && result.differences.at(1).rowB == 4,
+                         "duplicate keys should retain original row order within each table");
+
+    failures += !require(writeFile(leftPath, QByteArray("id,value\n3,c\n2,b\n1,a\n"))
+                         && writeFile(rightPath, QByteArray("id,value\n6,f\n5,e\n4,d\n")),
+                         "external-sort difference-limit fixtures should be written");
+    sortedOptions.maxDifferences = 2;
+    result = tablecompare::compareTables(leftPath, rightPath, sortedOptions);
+    failures += !require(result.ok && result.maxDifferencesReached
+                         && result.progress.differencesFound == 2
+                         && result.differences.size() == 2,
+                         "external sorting should stop exactly at the configured difference limit");
+    sortedOptions.stopAfterMaxDifferences = false;
+    result = tablecompare::compareTables(leftPath, rightPath, sortedOptions);
+    failures += !require(result.ok && result.maxDifferencesReached
+                         && result.progress.differencesFound > 2
+                         && result.differences.size() == 2,
+                         "automatic mode should finish sorted comparison with bounded retained differences");
+    sortedOptions.stopAfterMaxDifferences = true;
+    sortedOptions.maxDifferences = 10000;
+
+    failures += !require(writeFile(leftPath, QByteArray("id,value\n"))
+                         && writeFile(rightPath, QByteArray("id,value\n")),
+                         "header-only external-sort fixtures should be written");
+    result = tablecompare::compareTables(leftPath, rightPath, sortedOptions);
+    failures += !require(result.ok && result.equal && result.differences.isEmpty(),
+                         "header-only tables should compare equal with external sorting");
+    tablecompare::TableCompareOptions sortedEmpty = noHeaderOptions();
+    sortedEmpty.keyColumn = 0;
+    sortedEmpty.sortByKeyColumns = true;
+    sortedEmpty.sortMemoryBytes = 1024ll * 1024ll;
+    failures += !require(writeFile(leftPath, QByteArray()) && writeFile(rightPath, QByteArray()),
+                         "empty external-sort fixtures should be written");
+    result = tablecompare::compareTables(leftPath, rightPath, sortedEmpty);
+    failures += !require(result.ok && result.equal,
+                         "empty headerless tables should compare equal with external sorting");
+    failures += !require(writeFile(rightPath, QByteArray("1,right\n")),
+                         "one-sided empty external-sort fixture should be written");
+    result = tablecompare::compareTables(leftPath, rightPath, sortedEmpty);
+    failures += !require(result.ok && result.differences.size() == 1
+                         && result.differences.first().kind == tablecompare::RightOnly,
+                         "external sorting should report records when only one table is empty");
+
+    tablecompare::TableCompareOptions invalidSort = sortedOptions;
+    invalidSort.sortTemporaryDirectory = directory.filePath(QStringLiteral("missing-sort-root"));
+    result = tablecompare::compareTables(leftPath, rightPath, invalidSort);
+    failures += !require(!result.ok && !result.error.isEmpty(),
+                         "external sorting should reject a missing temporary directory");
+    invalidSort = tablecompare::TableCompareOptions();
+    invalidSort.sortByKeyColumns = true;
+    result = tablecompare::compareTables(leftPath, rightPath, invalidSort);
+    failures += !require(!result.ok && !result.error.isEmpty(),
+                         "external sorting should require at least one key column");
+
+    failures += !require(writeLargeKeyedFile(leftPath, 4, 350 * 1024, false)
+                         && writeLargeKeyedFile(rightPath, 4, 350 * 1024, true),
+                         "external-sort cancellation fixtures should be written");
+    bool sourcesFullyRead = false;
+    result = tablecompare::compareTables(
+        leftPath,
+        rightPath,
+        sortedOptions,
+        [&sourcesFullyRead]() { return sourcesFullyRead; },
+        [&sourcesFullyRead](const tablecompare::TableProgress& value) {
+            sourcesFullyRead = value.bytesReadA == value.sizeA
+                && value.bytesReadB == value.sizeB;
+        });
+    failures += !require(result.canceled && !result.ok && sourcesFullyRead,
+                         "cancellation should interrupt external-run merging after source indexing");
+
+    failures += !require(writeLargeKeyedFile(leftPath, 34, 1048200, true)
+                         && writeLargeKeyedFile(rightPath, 34, 1048200, false),
+                         "multi-pass external-sort fixtures should be written");
+    result = tablecompare::compareTables(leftPath, rightPath, sortedOptions);
+    failures += !require(result.ok && result.equal && result.differences.isEmpty(),
+                         "external sorting should merge more than 32 bounded-memory runs across multiple passes");
+
+    failures += !require(writeFile(leftPath, QByteArray("a,\"unterminated"))
+                         && writeFile(rightPath, QByteArray("a,b\n")),
+                         "unclosed quote fixtures should be written");
+    result = tablecompare::compareTables(leftPath, rightPath, noHeaderOptions());
+    failures += !require(!result.ok && !result.error.isEmpty(),
+                         "unclosed quoted field should be rejected");
+
+    failures += !require(writeFile(leftPath, QByteArray("a,\"ok\"x\n")),
+                         "invalid post-quote fixture should be written");
+    result = tablecompare::compareTables(leftPath, rightPath, noHeaderOptions());
+    failures += !require(!result.ok && !result.error.isEmpty(),
+                         "invalid character after a closing quote should be rejected");
+
+    failures += !require(writeFile(leftPath, QByteArray("123456789\n"))
+                         && writeFile(rightPath, QByteArray("123456789\n")),
+                         "record limit fixtures should be written");
+    tablecompare::TableCompareOptions limited = noHeaderOptions();
+    limited.maxRecordBytes = 5;
+    result = tablecompare::compareTables(leftPath, rightPath, limited);
+    failures += !require(!result.ok && !result.error.isEmpty(),
+                         "record size limit should reject oversized records");
+
+    const QByteArray longRecord(256 * 1024, 'x');
+    failures += !require(writeFile(leftPath, longRecord)
+                         && writeFile(rightPath, longRecord),
+                         "long cancellation fixtures should be written");
+    int cancellationChecks = 0;
+    result = tablecompare::compareTables(
+        leftPath,
+        rightPath,
+        noHeaderOptions(),
+        [&cancellationChecks]() { return ++cancellationChecks >= 3; });
+    failures += !require(result.canceled && !result.ok
+                         && result.progress.bytesReadA > 0
+                         && result.progress.bytesReadA < static_cast<quint64>(longRecord.size()),
+                         "cancellation should interrupt a long record before it is fully read");
+
+    failures += !require(writeFile(leftPath, QByteArray("id,value\n1,a\n"))
+                         && writeFile(rightPath, QByteArray("id,value\n1,a\n")),
+                         "mutation fixtures should be written");
+    bool mutated = false;
+    result = tablecompare::compareTables(
+        leftPath,
+        rightPath,
+        tablecompare::TableCompareOptions(),
+        tablecompare::CancelCallback(),
+        [&rightPath, &mutated](const tablecompare::TableProgress&) {
+            if (!mutated) {
+                QFile file(rightPath);
+                mutated = file.open(QIODevice::Append) && file.write("2,b\n") == 4;
+            }
+        });
+    failures += !require(mutated && !result.ok && !result.error.isEmpty(),
+                         "file mutation during a complete scan should invalidate the result");
+
+    result = tablecompare::compareTables(
+        directory.filePath(QStringLiteral("missing.csv")), rightPath);
+    failures += !require(!result.ok && !result.error.isEmpty(),
+                         "missing table input should be rejected");
+    tablecompare::TableCompareOptions invalid;
+    invalid.delimiter = '"';
+    result = tablecompare::compareTables(leftPath, rightPath, invalid);
+    failures += !require(!result.ok && !result.error.isEmpty(),
+                         "invalid table options should be rejected");
+    invalid = tablecompare::TableCompareOptions();
+    invalid.hasHeader = false;
+    invalid.alignColumnsByHeader = true;
+    result = tablecompare::compareTables(leftPath, rightPath, invalid);
+    failures += !require(!result.ok && !result.error.isEmpty(),
+                         "header alignment without a header should be rejected");
+    invalid = tablecompare::TableCompareOptions();
+    invalid.keyColumn = 0;
+    invalid.keyColumns.append(0);
+    result = tablecompare::compareTables(leftPath, rightPath, invalid);
+    failures += !require(!result.ok && !result.error.isEmpty(),
+                         "duplicate primary and additional key columns should be rejected");
+
+    if (failures == 0) {
+        std::cout << "All table comparer tests passed" << std::endl;
+    }
+    return failures == 0 ? 0 : 1;
+}

@@ -1,0 +1,211 @@
+#include "mediacomparedialog.h"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QEventLoop>
+#include <QFile>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QTableView>
+#include <QTableWidget>
+#include <QTemporaryDir>
+#include <QTimer>
+
+#include <iostream>
+
+namespace {
+
+bool require(bool condition, const char* message)
+{
+    if (!condition) {
+        std::cerr << "FAILED: " << message << std::endl;
+    }
+    return condition;
+}
+
+void appendBigEndian32(QByteArray* data, quint32 value)
+{
+    data->append(static_cast<char>((value >> 24) & 0xffu));
+    data->append(static_cast<char>((value >> 16) & 0xffu));
+    data->append(static_cast<char>((value >> 8) & 0xffu));
+    data->append(static_cast<char>(value & 0xffu));
+}
+
+QByteArray mp3(const QString& title)
+{
+    const QByteArray payload = QByteArray(1, '\3') + title.toUtf8();
+    QByteArray frame("TIT2", 4);
+    appendBigEndian32(&frame, payload.size());
+    frame += QByteArray(2, '\0');
+    frame += payload;
+    QByteArray data("ID3\3\0\0", 6);
+    data.append(static_cast<char>((frame.size() >> 21) & 0x7f));
+    data.append(static_cast<char>((frame.size() >> 14) & 0x7f));
+    data.append(static_cast<char>((frame.size() >> 7) & 0x7f));
+    data.append(static_cast<char>(frame.size() & 0x7f));
+    data += frame;
+    return data;
+}
+
+QByteArray mp3WithEmptyId3v1(const QString& title)
+{
+    QByteArray data = mp3(title);
+    data += QByteArray("TAG", 3) + QByteArray(125, '\0');
+    return data;
+}
+
+bool writeFile(const QString& path, const QByteArray& data)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly | QIODevice::Truncate)
+        && file.write(data) == data.size();
+}
+
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    QApplication app(argc, argv);
+    QTemporaryDir directory;
+    if (!require(directory.isValid(), "temporary directory should be valid")) {
+        return 1;
+    }
+    const QString left = directory.filePath(QString::fromUtf8("左侧 媒体.mp3"));
+    const QString right = directory.filePath(QString::fromUtf8("右侧 媒体.mp3"));
+    if (!require(writeFile(left, mp3(QString::fromUtf8("标题 A")))
+                 && writeFile(right, mp3(QString::fromUtf8("标题 B"))),
+                 "media UI fixtures should be written")) {
+        return 1;
+    }
+
+    MediaCompareDialog dialog(left, right);
+    QLineEdit* leftEdit = dialog.findChild<QLineEdit*>(QStringLiteral("mediaLeftPath"));
+    QLineEdit* rightEdit = dialog.findChild<QLineEdit*>(QStringLiteral("mediaRightPath"));
+    QPushButton* start = dialog.findChild<QPushButton*>(QStringLiteral("mediaStartButton"));
+    QPushButton* cancel = dialog.findChild<QPushButton*>(QStringLiteral("mediaCancelButton"));
+    QPushButton* exportButton = dialog.findChild<QPushButton*>(QStringLiteral("mediaExportButton"));
+    QCheckBox* differencesOnly = dialog.findChild<QCheckBox*>(QStringLiteral("mediaDifferencesOnly"));
+    QLabel* status = dialog.findChild<QLabel*>(QStringLiteral("mediaStatus"));
+    QTableView* table = dialog.findChild<QTableView*>(QStringLiteral("mediaResults"));
+    QTableView* rightTable = dialog.findChild<QTableView*>(QStringLiteral("mediaRightResults"));
+    QWidget* pairedResults = dialog.findChild<QWidget*>(
+        QStringLiteral("mediaPairedResults"));
+    if (!require(leftEdit && rightEdit && start && cancel && exportButton
+                 && differencesOnly && status && table && rightTable && pairedResults,
+                 "media dialog controls should be discoverable")) {
+        return 1;
+    }
+    if (!require(table->property("emptyStateText").toString()
+                     == QString::fromUtf8("尚未开始比较")
+                 && rightTable->property("emptyStateText").toString()
+                     == QString::fromUtf8("尚未开始比较"),
+                 "empty media views should explain their initial state")) {
+        return 1;
+    }
+    if (!require(dialog.findChild<QTableWidget*>() == 0
+                     && table->model() == rightTable->model()
+                     && table->selectionModel() == rightTable->selectionModel()
+                     && dialog.minimumWidth() == 760,
+                 "media metadata should use compact paired views")) {
+        return 1;
+    }
+    dialog.resize(760, 520);
+    dialog.show();
+    QApplication::processEvents();
+    if (!require(qAbs(leftEdit->geometry().center().y()
+                      - rightEdit->geometry().center().y()) <= 2
+                     && pairedResults->height() > dialog.height() / 2
+                     && table->columnWidth(0) >= 120
+                     && rightTable->columnWidth(0) >= 120,
+                 "compact media layout should keep paths aligned and results dominant")) {
+        return 1;
+    }
+    if (!require(QMetaObject::invokeMethod(&dialog, "startCompare", Qt::DirectConnection),
+                 "media comparison should start")) {
+        return 1;
+    }
+    const bool lockedWhileRunning = !leftEdit->isEnabled() && !rightEdit->isEnabled()
+        && !start->isEnabled() && cancel->isEnabled();
+
+    QEventLoop loop;
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    timeout.setInterval(5000);
+    QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+    QTimer poll;
+    poll.setInterval(20);
+    QObject::connect(&poll, &QTimer::timeout, [&]() {
+        if (start->isEnabled() && table->model()->rowCount() > 0) {
+            loop.quit();
+        }
+    });
+    timeout.start();
+    poll.start();
+    loop.exec();
+
+    int failures = 0;
+    failures += !require(lockedWhileRunning && start->isEnabled() && !cancel->isEnabled(),
+                         "media controls should lock only while the worker runs");
+    failures += !require(table->model()->columnCount() == 4
+                         && table->model()->rowCount() >= 2
+                         && status->text().contains(QString::fromUtf8("发现"))
+                         && exportButton->isEnabled(),
+                         "media differences should populate the table and enable report export");
+    failures += !require(table->model()->headerData(1, Qt::Horizontal).toString()
+                                 == QString::fromUtf8("值")
+                         && !table->isColumnHidden(3)
+                         && rightTable->isColumnHidden(3),
+                         "media panes should show a single status column without side prefixes");
+    table->sortByColumn(0, Qt::AscendingOrder);
+    const QString firstAscending = table->model()->index(0, 0).data().toString();
+    table->sortByColumn(0, Qt::DescendingOrder);
+    const QString firstDescending = table->model()->index(0, 0).data().toString();
+    failures += !require(firstAscending != firstDescending
+                         && QString::localeAwareCompare(firstAscending,
+                                                       firstDescending) < 0,
+                         "media headers should trigger a real model sort");
+    table->sortByColumn(0, Qt::AscendingOrder);
+    const QString captureDir = qEnvironmentVariable("COMPARE_POPULATED_CAPTURE_DIR");
+    if (!captureDir.isEmpty()) {
+        failures += !require(dialog.grab().save(captureDir + QStringLiteral("/media.png")),
+                             "populated media capture should be saved");
+    }
+    differencesOnly->setChecked(true);
+    QApplication::processEvents();
+    failures += !require(table->model()->rowCount() == 1
+                         && table->model()->index(0, 0).data().toString()
+                                == QStringLiteral("ID3v2/TIT2"),
+                         "difference-only filter should hide equal metadata fields");
+
+    differencesOnly->setChecked(false);
+    failures += !require(writeFile(left, mp3WithEmptyId3v1(QString::fromUtf8("标题 A")))
+                         && writeFile(right, mp3(QString::fromUtf8("标题 A"))),
+                         "empty-versus-missing media fixtures should be written");
+    failures += !require(QMetaObject::invokeMethod(&dialog, "startCompare", Qt::DirectConnection),
+                         "empty-versus-missing media comparison should start");
+    timeout.start();
+    loop.exec();
+    differencesOnly->setChecked(true);
+    QApplication::processEvents();
+    bool foundEmptyTitle = false;
+    for (int row = 0; row < table->model()->rowCount(); ++row) {
+        if (table->model()->index(row, 0).data().toString()
+            == QStringLiteral("ID3v1/Title")) {
+            foundEmptyTitle = true;
+            break;
+        }
+    }
+    if (!captureDir.isEmpty()) {
+        failures += !require(dialog.grab().save(
+                                 captureDir + QStringLiteral("/media_empty_vs_missing.png")),
+                             "empty-versus-missing media capture should be saved");
+    }
+    failures += !require(foundEmptyTitle,
+                         "difference-only filter should keep an empty field missing on the other side");
+
+    if (failures == 0) {
+        std::cout << "All media compare dialog tests passed" << std::endl;
+    }
+    return failures == 0 ? 0 : 1;
+}

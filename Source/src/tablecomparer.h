@@ -1,0 +1,112 @@
+#ifndef TABLECOMPARER_H
+#define TABLECOMPARER_H
+
+#include <QMetaType>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+#include <QVector>
+#include <QtGlobal>
+
+#include <functional>
+
+namespace tablecompare {
+
+enum DifferenceKind {
+    Modified,
+    LeftOnly,
+    RightOnly,
+    HeaderDifferent
+};
+
+enum TableProgressPhase {
+    ReadingRecords,
+    SortingRuns,
+    ComparingSortedRecords
+};
+
+struct TableDifference {
+    TableDifference();
+
+    DifferenceKind kind;
+    quint64 rowA;
+    quint64 rowB;
+    quint64 offsetA;
+    quint64 offsetB;
+    QString key;
+    QVector<int> changedColumns;
+    int fieldCountA;
+    int fieldCountB;
+    QVector<int> fieldPreviewColumns;
+    QStringList fieldPreviewsA;
+    QStringList fieldPreviewsB;
+    QString previewA;
+    QString previewB;
+};
+
+struct TableCompareOptions {
+    TableCompareOptions();
+
+    char delimiter;
+    bool hasHeader;
+    int keyColumn;
+    QVector<int> keyColumns;
+    bool ignoreWhitespace;
+    bool ignoreCase;
+    bool alignColumnsByHeader;
+    QSet<int> ignoredColumns;
+    double numericTolerance;
+    qint64 dateTimeToleranceSeconds;
+    QString xlsxSheetName;
+    bool sortByKeyColumns;
+    qint64 sortMemoryBytes;
+    QString sortTemporaryDirectory;
+    int lookaheadRecords;
+    qint64 maxRecordBytes;
+    quint64 maxDifferences;
+    bool stopAfterMaxDifferences;
+};
+
+struct TableProgress {
+    TableProgress();
+
+    quint64 sizeA;
+    quint64 sizeB;
+    quint64 bytesReadA;
+    quint64 bytesReadB;
+    quint64 differencesFound;
+    TableProgressPhase phase;
+};
+
+struct TableCompareResult {
+    TableCompareResult();
+
+    bool ok;
+    bool canceled;
+    bool equal;
+    bool maxDifferencesReached;
+    QString error;
+    QStringList headerA;
+    QStringList headerB;
+    TableProgress progress;
+    QVector<TableDifference> differences;
+};
+
+typedef std::function<bool()> CancelCallback;
+typedef std::function<void(const TableProgress&)> ProgressCallback;
+
+TableCompareResult compareTables(
+    const QString& pathA,
+    const QString& pathB,
+    const TableCompareOptions& options = TableCompareOptions(),
+    CancelCallback shouldCancel = CancelCallback(),
+    ProgressCallback onProgress = ProgressCallback());
+
+QString differenceKindName(DifferenceKind kind);
+
+} // namespace tablecompare
+
+Q_DECLARE_METATYPE(QVector<tablecompare::TableDifference>)
+Q_DECLARE_METATYPE(tablecompare::TableCompareResult)
+
+#endif // TABLECOMPARER_H

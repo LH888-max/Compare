@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="left" x1="142" y1="196" x2="542" y2="828" gradientUnits="userSpaceOnUse"><stop stop-color="#42C7E3"/><stop offset="1" stop-color="#1272BD"/></linearGradient>
+    <linearGradient id="right" x1="872" y1="190" x2="492" y2="836" gradientUnits="userSpaceOnUse"><stop stop-color="#3294D5"/><stop offset="1" stop-color="#3147AC"/></linearGradient>
+    <linearGradient id="foldL" x1="384" y1="350" x2="508" y2="520"><stop stop-color="#0A70B4"/><stop offset="1" stop-color="#154894"/></linearGradient>
+    <linearGradient id="foldR" x1="640" y1="350" x2="516" y2="520"><stop stop-color="#1F5AB2"/><stop offset="1" stop-color="#252F84"/></linearGradient>
+    <filter id="shadow" x="-25%" y="-25%" width="150%" height="170%"><feDropShadow dx="0" dy="28" stdDeviation="30" flood-color="#092650" flood-opacity=".28"/></filter>
+  </defs>
+  <g filter="url(#shadow)">
+    <path d="M120 216h408v184H304v224h224v184H120z" fill="url(#left)"/>
+    <path d="M904 216H496v184h224v224H496v184h408z" fill="url(#right)"/>
+    <path d="M304 400h224l-112 112-112 112z" fill="url(#foldL)"/>
+    <path d="M720 400H496l112 112 112 112z" fill="url(#foldR)"/>
+    <path d="M512 444 580 512 512 580 444 512z" fill="#E8F8FF"/>
+  </g>
+</svg>

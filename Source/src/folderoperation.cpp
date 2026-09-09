@@ -1,0 +1,699 @@
+#include "folderoperation.h"
+
+#include "foldercopy.h"
+
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QRandomGenerator>
+
+namespace {
+
+const qint64 kMaximumJournalBytes = 2ll * 1024ll * 1024ll;
+const int kMaximumJournalOperations = 100000;
+
+QString text(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+
+Qt::CaseSensitivity pathCaseSensitivity()
+{
+#ifdef Q_OS_WIN
+    return Qt::CaseInsensitive;
+#else
+    return Qt::CaseSensitive;
+#endif
+}
+
+QString absoluteCleanPath(const QString& path)
+{
+    return QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+}
+
+bool pathIsInside(const QString& path, const QString& root)
+{
+    const QString cleanPath = QDir::fromNativeSeparators(QDir::cleanPath(path));
+    const QString cleanRoot = QDir::fromNativeSeparators(QDir::cleanPath(root));
+    if (cleanPath.compare(cleanRoot, pathCaseSensitivity()) == 0) {
+        return true;
+    }
+    return cleanPath.startsWith(cleanRoot + QLatin1Char('/'), pathCaseSensitivity());
+}
+
+bool unsupportedLink(const QFileInfo& info)
+{
+    return info.isSymLink() || info.isSymbolicLink() || info.isJunction();
+}
+
+bool canonicalRoot(const QString& path, QString* canonical, QString* error)
+{
+    const QFileInfo info(path);
+    if (!info.exists() || !info.isDir()) {
+        if (error) *error = text("文件操作根目录不存在：") + path;
+        return false;
+    }
+    if (unsupportedLink(info)) {
+        if (error) *error = text("文件操作不支持符号链接或 Junction 根目录：") + path;
+        return false;
+    }
+    *canonical = QDir::cleanPath(info.canonicalFilePath());
+    if (canonical->isEmpty()) {
+        if (error) *error = text("无法解析文件操作根目录：") + path;
+        return false;
+    }
+    return true;
+}
+
+bool canonicalRoots(const folderoperation::Plan& plan,
+                    QString* left,
+                    QString* right,
+                    QString* error)
+{
+    if (!canonicalRoot(plan.leftRoot, left, error)
+        || !canonicalRoot(plan.rightRoot, right, error)) {
+        return false;
+    }
+    if (pathIsInside(*left, *right) || pathIsInside(*right, *left)) {
+        if (error) {
+            *error = text("左右文件夹不能相同，也不能互相包含：")
+                + plan.leftRoot + text(" ↔ ") + plan.rightRoot;
+        }
+        return false;
+    }
+    return true;
+}
+
+bool existingAncestorIsInside(const QString& path,
+                              const QString& canonicalRootPath,
+                              QString* error)
+{
+    QString ancestor = QFileInfo(path).absolutePath();
+    for (;;) {
+        const QFileInfo info(ancestor);
+        if (info.exists()) {
+            if (unsupportedLink(info)) {
+                if (error) *error = text("目标路径经过符号链接或 Junction：") + ancestor;
+                return false;
+            }
+            const QString canonical = QDir::cleanPath(info.canonicalFilePath());
+            if (canonical.isEmpty() || !pathIsInside(canonical, canonicalRootPath)) {
+                if (error) *error = text("目标路径超出允许的文件夹：") + path;
+                return false;
+            }
+            return true;
+        }
+        const QString parent = QFileInfo(ancestor).absolutePath();
+        if (parent == ancestor) {
+            if (error) *error = text("无法解析目标路径：") + path;
+            return false;
+        }
+        ancestor = parent;
+    }
+}
+
+bool validateRelativePath(const QString& relativePath, QString* error)
+{
+    const QString clean = QDir::cleanPath(QDir::fromNativeSeparators(relativePath));
+    if (clean.isEmpty() || clean == QStringLiteral(".") || QDir::isAbsolutePath(clean)
+        || clean == QStringLiteral("..") || clean.startsWith(QStringLiteral("../"))) {
+        if (error) *error = text("文件操作的相对路径无效：") + relativePath;
+        return false;
+    }
+    return true;
+}
+
+bool pathMatchesEitherRoot(const QString& path,
+                           const QString& left,
+                           const QString& right)
+{
+    return pathIsInside(path, left) || pathIsInside(path, right);
+}
+
+bool operationAlreadyCommitted(const folderoperation::Operation& operation)
+{
+    if (QFileInfo::exists(operation.sourcePath)) {
+        return false;
+    }
+    if (operation.type == folderoperation::DeleteFile) {
+        return true;
+    }
+    if (operation.type != folderoperation::MoveFile
+        && operation.type != folderoperation::RenameFile) {
+        return false;
+    }
+    const QFileInfo destination(operation.destinationPath);
+    return destination.exists() && destination.isFile()
+        && !unsupportedLink(destination)
+        && operation.expectedSize >= 0
+        && destination.size() == operation.expectedSize;
+}
+
+bool validateOperation(const folderoperation::Operation& operation,
+                       const QString& left,
+                       const QString& right,
+                       QString* error)
+{
+    if (!validateRelativePath(operation.relativePath, error)) {
+        return false;
+    }
+    const QFileInfo source(operation.sourcePath);
+    if (!source.exists() || !source.isFile()) {
+        if (error) *error = text("文件操作源不存在或不是普通文件：") + operation.sourcePath;
+        return false;
+    }
+    if (unsupportedLink(source)) {
+        if (error) *error = text("文件操作不支持符号链接、快捷方式或 Junction：")
+            + operation.sourcePath;
+        return false;
+    }
+    const QString canonicalSource = QDir::cleanPath(source.canonicalFilePath());
+    if (canonicalSource.isEmpty() || !pathMatchesEitherRoot(canonicalSource, left, right)) {
+        if (error) *error = text("文件操作源超出左右根目录：") + operation.sourcePath;
+        return false;
+    }
+    if (operation.expectedSize >= 0 && source.size() != operation.expectedSize) {
+        if (error) *error = text("执行前源文件大小发生变化：") + operation.sourcePath;
+        return false;
+    }
+    if (operation.expectedModifiedMs >= 0
+        && source.lastModified().toMSecsSinceEpoch() != operation.expectedModifiedMs) {
+        if (error) *error = text("执行前源文件修改时间发生变化：") + operation.sourcePath;
+        return false;
+    }
+    if (operation.type == folderoperation::DeleteFile) {
+        return true;
+    }
+
+    if (operation.destinationPath.trimmed().isEmpty()) {
+        if (error) *error = text("文件操作目标路径为空。");
+        return false;
+    }
+    const QString destination = absoluteCleanPath(operation.destinationPath);
+    const QString sourceAbsolute = absoluteCleanPath(operation.sourcePath);
+    if (destination.compare(sourceAbsolute, pathCaseSensitivity()) == 0) {
+        if (error) *error = text("文件操作目标不能与源文件相同：") + destination;
+        return false;
+    }
+    const QString leftAbsolute = absoluteCleanPath(left);
+    const QString rightAbsolute = absoluteCleanPath(right);
+    if (!pathMatchesEitherRoot(destination, leftAbsolute, rightAbsolute)) {
+        if (error) *error = text("文件操作目标超出左右根目录：") + destination;
+        return false;
+    }
+    const QString destinationRoot = pathIsInside(destination, leftAbsolute) ? left : right;
+    if (!existingAncestorIsInside(destination, destinationRoot, error)) {
+        return false;
+    }
+    const QFileInfo destinationInfo(destination);
+    if (destinationInfo.exists()) {
+        if (!destinationInfo.isFile() || unsupportedLink(destinationInfo)) {
+            if (error) *error = text("文件操作目标不是普通文件：") + destination;
+            return false;
+        }
+        const QString canonicalDestination = QDir::cleanPath(
+            destinationInfo.canonicalFilePath());
+        if (canonicalDestination.isEmpty()
+            || !pathMatchesEitherRoot(canonicalDestination, left, right)) {
+            if (error) *error = text("文件操作目标超出左右根目录：") + destination;
+            return false;
+        }
+        if (operation.type == folderoperation::RenameFile) {
+            if (error) *error = text("重命名目标已经存在：") + destination;
+            return false;
+        }
+    }
+    return true;
+}
+
+QString typeKey(folderoperation::OperationType type)
+{
+    switch (type) {
+    case folderoperation::CopyFile: return QStringLiteral("copy");
+    case folderoperation::MoveFile: return QStringLiteral("move");
+    case folderoperation::DeleteFile: return QStringLiteral("delete");
+    case folderoperation::RenameFile: return QStringLiteral("rename");
+    }
+    return QString();
+}
+
+bool parseType(const QString& value, folderoperation::OperationType* type)
+{
+    if (value == QStringLiteral("copy")) *type = folderoperation::CopyFile;
+    else if (value == QStringLiteral("move")) *type = folderoperation::MoveFile;
+    else if (value == QStringLiteral("delete")) *type = folderoperation::DeleteFile;
+    else if (value == QStringLiteral("rename")) *type = folderoperation::RenameFile;
+    else return false;
+    return true;
+}
+
+QString stateKey(folderoperation::OperationState state)
+{
+    switch (state) {
+    case folderoperation::Pending: return QStringLiteral("pending");
+    case folderoperation::Completed: return QStringLiteral("completed");
+    case folderoperation::Failed: return QStringLiteral("failed");
+    }
+    return QString();
+}
+
+bool parseState(const QString& value, folderoperation::OperationState* state)
+{
+    if (value == QStringLiteral("pending")) *state = folderoperation::Pending;
+    else if (value == QStringLiteral("completed")) *state = folderoperation::Completed;
+    else if (value == QStringLiteral("failed")) *state = folderoperation::Failed;
+    else return false;
+    return true;
+}
+
+bool executeOne(const folderoperation::Operation& operation,
+                qint64 blockSize,
+                folderoperation::CancelCallback shouldCancel,
+                folderoperation::Progress* progress,
+                folderoperation::ProgressCallback onProgress,
+                folderoperation::DeleteCallback deleteFile,
+                QString* error,
+                bool* canceled)
+{
+    if (operation.type == folderoperation::DeleteFile) {
+        const bool removed = deleteFile
+            ? deleteFile(operation.sourcePath)
+            : QFile::moveToTrash(operation.sourcePath);
+        if (!removed) {
+            *error = text("无法将文件移入回收站：") + operation.sourcePath;
+            return false;
+        }
+        return true;
+    }
+    if (operation.type == folderoperation::RenameFile) {
+        if (!QFile::rename(operation.sourcePath, operation.destinationPath)) {
+            *error = text("无法重命名文件：") + operation.sourcePath;
+            return false;
+        }
+        return true;
+    }
+
+    QString moveStagedSource;
+    if (operation.type == folderoperation::MoveFile) {
+        const QFileInfo sourceInfo(operation.sourcePath);
+        moveStagedSource = sourceInfo.absoluteFilePath()
+            + QStringLiteral(".compare-move-")
+            + QString::number(QRandomGenerator::global()->generate64(), 16)
+            + QStringLiteral(".pending");
+        if (!QFile::rename(operation.sourcePath, moveStagedSource)) {
+            *error = text("无法锁定移动源文件，已保留源文件：") + operation.sourcePath;
+            return false;
+        }
+    }
+
+    foldercopy::CopyOperation copy;
+    copy.sourcePath = moveStagedSource.isEmpty() ? operation.sourcePath : moveStagedSource;
+    copy.destinationPath = operation.destinationPath;
+    copy.relativePath = operation.relativePath;
+    const quint64 bytesBefore = progress->bytesCompleted;
+    const foldercopy::CopyResult copyResult = foldercopy::copyFilesAtomically(
+        QVector<foldercopy::CopyOperation>() << copy,
+        blockSize,
+        shouldCancel,
+        [progress, bytesBefore, onProgress](const foldercopy::CopyProgress& value) {
+            progress->bytesCompleted = bytesBefore + value.bytesCopied;
+            if (onProgress) onProgress(*progress);
+        });
+    if (copyResult.canceled) {
+        if (!moveStagedSource.isEmpty() && !QFileInfo::exists(operation.sourcePath)) {
+            QFile::rename(moveStagedSource, operation.sourcePath);
+        }
+        *canceled = true;
+        return false;
+    }
+    if (!copyResult.ok) {
+        if (!moveStagedSource.isEmpty() && !QFileInfo::exists(operation.sourcePath)) {
+            QFile::rename(moveStagedSource, operation.sourcePath);
+        }
+        *error = copyResult.error;
+        return false;
+    }
+    progress->bytesCompleted = bytesBefore + static_cast<quint64>(operation.expectedSize);
+    if (operation.type == folderoperation::MoveFile) {
+        // The source was atomically detached before copying. If another process
+        // recreated the original path during the copy, never remove that file.
+        if (QFileInfo::exists(operation.sourcePath)) {
+            *error = text("移动期间源文件路径被替换，已保留新源文件：")
+                + operation.sourcePath;
+            return false;
+        }
+        if (moveStagedSource.isEmpty() || !QFile::remove(moveStagedSource)) {
+            *error = text("目标文件已写入，但无法清理移动源文件：") + operation.sourcePath;
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+namespace folderoperation {
+
+Operation::Operation()
+    : type(CopyFile),
+      state(Pending),
+      expectedSize(-1),
+      expectedModifiedMs(-1)
+{
+}
+
+Plan::Plan()
+    : formatVersion(1)
+{
+}
+
+Progress::Progress()
+    : operationsTotal(0),
+      operationsCompleted(0),
+      bytesTotal(0),
+      bytesCompleted(0)
+{
+}
+
+Result::Result()
+    : ok(false),
+      canceled(false),
+      failedIndex(-1)
+{
+}
+
+QString operationName(OperationType type)
+{
+    switch (type) {
+    case CopyFile: return text("复制");
+    case MoveFile: return text("移动");
+    case DeleteFile: return text("删除");
+    case RenameFile: return text("重命名");
+    }
+    return QString();
+}
+
+QString journalPath(const QString& leftRoot, const QString& rightRoot)
+{
+    const QByteArray key = (absoluteCleanPath(leftRoot) + QChar::Null
+                            + absoluteCleanPath(rightRoot)).toUtf8();
+    const QString name = QString::fromLatin1(
+        QCryptographicHash::hash(key, QCryptographicHash::Sha256).toHex().left(20));
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
+        .filePath(QStringLiteral("operation-journals/") + name + QStringLiteral(".json"));
+}
+
+int pendingOperationCount(const Plan& plan)
+{
+    int count = 0;
+    for (const Operation& operation : plan.operations) {
+        if (operation.state != Completed) ++count;
+    }
+    return count;
+}
+
+bool preparePlan(Plan* plan, QString* error)
+{
+    if (!plan || plan->operations.isEmpty()) {
+        if (error) *error = text("文件操作计划为空。");
+        return false;
+    }
+    QString left;
+    QString right;
+    if (!canonicalRoots(*plan, &left, &right, error)) {
+        return false;
+    }
+    for (int i = 0; i < plan->operations.size(); ++i) {
+        Operation& operation = plan->operations[i];
+        const QFileInfo source(operation.sourcePath);
+        operation.expectedSize = source.exists() ? source.size() : -1;
+        operation.expectedModifiedMs = source.exists()
+            ? source.lastModified().toMSecsSinceEpoch() : -1;
+        operation.state = Pending;
+        operation.error.clear();
+        if (!validateOperation(operation, left, right, error)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool savePlan(const QString& path, const Plan& plan, QString* error)
+{
+    if (plan.operations.size() > kMaximumJournalOperations) {
+        if (error) *error = text("文件操作恢复记录条目超过 100000 项安全上限：") + path;
+        return false;
+    }
+    if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
+        if (error) *error = text("无法创建恢复记录目录：") + QFileInfo(path).absolutePath();
+        return false;
+    }
+    QJsonObject root;
+    root.insert(QStringLiteral("formatVersion"), plan.formatVersion);
+    root.insert(QStringLiteral("leftRoot"), plan.leftRoot);
+    root.insert(QStringLiteral("rightRoot"), plan.rightRoot);
+    root.insert(QStringLiteral("updatedAt"),
+                QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+    QJsonArray operations;
+    for (const Operation& operation : plan.operations) {
+        QJsonObject item;
+        item.insert(QStringLiteral("type"), typeKey(operation.type));
+        item.insert(QStringLiteral("state"), stateKey(operation.state));
+        item.insert(QStringLiteral("sourcePath"), operation.sourcePath);
+        item.insert(QStringLiteral("destinationPath"), operation.destinationPath);
+        item.insert(QStringLiteral("relativePath"), operation.relativePath);
+        item.insert(QStringLiteral("expectedSize"), QString::number(operation.expectedSize));
+        item.insert(QStringLiteral("expectedModifiedMs"),
+                    QString::number(operation.expectedModifiedMs));
+        item.insert(QStringLiteral("error"), operation.error);
+        operations.append(item);
+    }
+    root.insert(QStringLiteral("operations"), operations);
+
+    const QByteArray data = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    if (data.size() > kMaximumJournalBytes) {
+        if (error) *error = text("文件操作恢复记录超过 2 MiB 安全上限：") + path;
+        return false;
+    }
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        if (error) *error = text("无法写入文件操作恢复记录：") + path;
+        return false;
+    }
+    if (file.write(data) != data.size() || !file.commit()) {
+        file.cancelWriting();
+        if (error) *error = text("无法原子保存文件操作恢复记录：") + path;
+        return false;
+    }
+    return true;
+}
+
+bool loadPlan(const QString& path, Plan* plan, QString* error)
+{
+    if (!plan) {
+        if (error) *error = text("文件操作恢复目标为空。");
+        return false;
+    }
+    const QFileInfo fileInfo(path);
+    if (!fileInfo.exists() || fileInfo.size() < 0
+        || fileInfo.size() > kMaximumJournalBytes) {
+        if (error) *error = text("文件操作恢复记录不存在或超过 2 MiB 安全上限：") + path;
+        return false;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error) *error = text("无法读取文件操作恢复记录：") + path;
+        return false;
+    }
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+        if (error) *error = text("文件操作恢复记录格式无效：") + parseError.errorString();
+        return false;
+    }
+    const QJsonObject root = document.object();
+    if (root.value(QStringLiteral("formatVersion")).toInt() != 1
+        || !root.value(QStringLiteral("operations")).isArray()) {
+        if (error) *error = text("不支持此文件操作恢复记录版本。");
+        return false;
+    }
+    Plan loaded;
+    loaded.leftRoot = root.value(QStringLiteral("leftRoot")).toString();
+    loaded.rightRoot = root.value(QStringLiteral("rightRoot")).toString();
+    const QJsonArray operations = root.value(QStringLiteral("operations")).toArray();
+    if (operations.size() > kMaximumJournalOperations) {
+        if (error) *error = text("文件操作恢复记录条目超过 100000 项安全上限：") + path;
+        return false;
+    }
+    for (const QJsonValue& value : operations) {
+        const QJsonObject item = value.toObject();
+        Operation operation;
+        if (!parseType(item.value(QStringLiteral("type")).toString(), &operation.type)
+            || !parseState(item.value(QStringLiteral("state")).toString(),
+                           &operation.state)) {
+            if (error) *error = text("文件操作恢复记录包含未知动作或状态。");
+            return false;
+        }
+        operation.sourcePath = item.value(QStringLiteral("sourcePath")).toString();
+        operation.destinationPath = item.value(QStringLiteral("destinationPath")).toString();
+        operation.relativePath = item.value(QStringLiteral("relativePath")).toString();
+        bool sizeOk = false;
+        bool modifiedOk = false;
+        operation.expectedSize = item.value(QStringLiteral("expectedSize"))
+            .toString().toLongLong(&sizeOk);
+        operation.expectedModifiedMs = item.value(QStringLiteral("expectedModifiedMs"))
+            .toString().toLongLong(&modifiedOk);
+        operation.error = item.value(QStringLiteral("error")).toString();
+        if (!sizeOk || !modifiedOk || operation.sourcePath.isEmpty()
+            || operation.relativePath.isEmpty()) {
+            if (error) *error = text("文件操作恢复记录缺少必要字段。");
+            return false;
+        }
+        loaded.operations.append(operation);
+    }
+    if (loaded.operations.isEmpty()) {
+        if (error) *error = text("文件操作恢复记录没有待处理项。");
+        return false;
+    }
+    *plan = loaded;
+    return true;
+}
+
+bool discardPlan(const QString& path, QString* error)
+{
+    if (!QFileInfo::exists(path) || QFile::remove(path)) {
+        return true;
+    }
+    if (error) *error = text("无法删除文件操作恢复记录：") + path;
+    return false;
+}
+
+Result executePlan(Plan* plan,
+                   const QString& path,
+                   qint64 blockSize,
+                   ContinueCallback waitUntilReady,
+                   CancelCallback shouldCancel,
+                   ProgressCallback onProgress,
+                   DeleteCallback deleteFile)
+{
+    Result result;
+    if (!plan || plan->operations.isEmpty()) {
+        result.error = text("文件操作计划为空。");
+        return result;
+    }
+    if (blockSize <= 0) {
+        result.error = text("文件操作块大小必须大于 0。");
+        return result;
+    }
+    QString left;
+    QString right;
+    if (!canonicalRoots(*plan, &left, &right, &result.error)) {
+        return result;
+    }
+
+    result.progress.operationsTotal = static_cast<quint64>(plan->operations.size());
+    for (const Operation& operation : plan->operations) {
+        if (operation.state == Completed) {
+            ++result.progress.operationsCompleted;
+            if (operation.type == CopyFile || operation.type == MoveFile) {
+                result.progress.bytesCompleted += static_cast<quint64>(
+                    qMax<qint64>(0, operation.expectedSize));
+            }
+        }
+        if (operation.type == CopyFile || operation.type == MoveFile) {
+            result.progress.bytesTotal += static_cast<quint64>(
+                qMax<qint64>(0, operation.expectedSize));
+        }
+    }
+
+    for (int i = 0; i < plan->operations.size(); ++i) {
+        Operation& operation = plan->operations[i];
+        if (operation.state == Completed) {
+            continue;
+        }
+        if ((shouldCancel && shouldCancel())
+            || (waitUntilReady && !waitUntilReady())) {
+            result.canceled = true;
+            result.progress.currentPath = operation.relativePath;
+            return result;
+        }
+        if (operationAlreadyCommitted(operation)) {
+            operation.state = Completed;
+            operation.error.clear();
+            ++result.progress.operationsCompleted;
+            if (!path.isEmpty() && !savePlan(path, *plan, &result.error)) {
+                result.failedIndex = i;
+                return result;
+            }
+            continue;
+        }
+        if (!validateOperation(operation, left, right, &result.error)) {
+            operation.state = Failed;
+            operation.error = result.error;
+            result.failedIndex = i;
+            if (!path.isEmpty()) {
+                QString saveError;
+                if (!savePlan(path, *plan, &saveError)) {
+                    result.error += text("；同时无法更新恢复记录：") + saveError;
+                }
+            }
+            return result;
+        }
+
+        operation.state = Pending;
+        operation.error.clear();
+        result.progress.currentPath = operation.relativePath;
+        result.progress.currentAction = operationName(operation.type);
+        if (onProgress) onProgress(result.progress);
+        bool canceled = false;
+        QString operationError;
+        if (!executeOne(operation,
+                        blockSize,
+                        shouldCancel,
+                        &result.progress,
+                        onProgress,
+                        deleteFile,
+                        &operationError,
+                        &canceled)) {
+            if (canceled) {
+                result.canceled = true;
+                return result;
+            }
+            operation.state = Failed;
+            operation.error = operationError;
+            result.failedIndex = i;
+            result.error = operationError;
+            if (!path.isEmpty()) {
+                QString saveError;
+                if (!savePlan(path, *plan, &saveError)) {
+                    result.error += text("；同时无法更新恢复记录：") + saveError;
+                }
+            }
+            return result;
+        }
+
+        operation.state = Completed;
+        operation.error.clear();
+        ++result.progress.operationsCompleted;
+        if (onProgress) onProgress(result.progress);
+        if (!path.isEmpty() && !savePlan(path, *plan, &result.error)) {
+            result.failedIndex = i;
+            return result;
+        }
+    }
+
+    if (!path.isEmpty() && !discardPlan(path, &result.error)) {
+        return result;
+    }
+    result.ok = true;
+    return result;
+}
+
+} // namespace folderoperation

@@ -1,0 +1,91 @@
+#ifndef FOLDERMERGE_H
+#define FOLDERMERGE_H
+
+#include "foldercopy.h"
+
+#include <QString>
+#include <QVector>
+
+#include <functional>
+
+namespace foldermerge {
+
+enum MergeStatus {
+    Equal,
+    LeftChanged,
+    RightChanged,
+    BothChangedSame,
+    Conflict,
+    LeftOnly,
+    RightOnly,
+    BothAddedSame,
+    AddedConflict,
+    DeletedByBoth,
+    DeleteConflict,
+    ReadError
+};
+
+enum MergeChoice {
+    Unresolved,
+    UseLeft,
+    UseBase,
+    UseRight,
+    Skip
+};
+
+struct MergeEntry {
+    MergeEntry();
+
+    QString relativePath;
+    QString leftPath;
+    QString basePath;
+    QString rightPath;
+    qint64 leftSize;
+    qint64 baseSize;
+    qint64 rightSize;
+    MergeStatus status;
+    MergeChoice choice;
+    QString detail;
+};
+
+struct MergeResult {
+    MergeResult();
+
+    bool ok;
+    bool canceled;
+    QString error;
+    QVector<MergeEntry> entries;
+};
+
+struct MergePlan {
+    MergePlan();
+
+    QString outputRoot;
+    QVector<foldercopy::CopyOperation> copies;
+    QVector<QString> deletes;
+    int totalCount;
+    int plannedCount;
+    int unresolvedCount;
+    int skippedCount;
+    bool canExecute;
+};
+
+typedef std::function<bool()> CancelCallback;
+
+MergeResult analyzeFolders(const QString& leftRoot,
+                           const QString& baseRoot,
+                           const QString& rightRoot,
+                           qint64 blockSize = 8ll * 1024ll * 1024ll,
+                           CancelCallback shouldCancel = CancelCallback());
+
+QString statusName(MergeStatus status);
+QString choiceName(MergeChoice choice);
+MergeChoice recommendedChoice(MergeStatus status);
+bool setChoice(QVector<MergeEntry>* entries, int index, MergeChoice choice, QString* error);
+MergePlan buildPlan(const QVector<MergeEntry>& entries,
+                    const QString& outputRoot,
+                    QString* error);
+
+} // namespace foldermerge
+
+#endif // FOLDERMERGE_H

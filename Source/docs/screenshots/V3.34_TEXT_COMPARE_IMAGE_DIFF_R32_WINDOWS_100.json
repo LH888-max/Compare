@@ -1,0 +1,21 @@
+{
+  "reference": "D:\\BinaryFileComparer_Releases\\Source\\docs\\references\\BeyondCompare5_TextCompare_920x680.png",
+  "reference_original_size": {
+    "width": 920,
+    "height": 680
+  },
+  "reference_scale": 1.0,
+  "actual": "D:\\BinaryFileComparer_Releases\\Source\\docs\\screenshots\\V3.34_TEXT_COMPARE_R32_WINDOWS_100.png",
+  "size": {
+    "width": 920,
+    "height": 680
+  },
+  "mean_absolute_channel_difference": [
+    25.000342071611254,
+    28.606817455242968,
+    28.322196291560104
+  ],
+  "changed_pixels": 485957,
+  "changed_pixel_ratio": 0.7767854859335038,
+  "note": "Pixel totals include expected theme, text, font and fixture-content differences."
+}

@@ -1,0 +1,526 @@
+#include "pairedresultview.h"
+
+#include <QAbstractItemModel>
+#include <QAbstractItemView>
+#include <QApplication>
+#include <QHeaderView>
+#include <QHelpEvent>
+#include <QHBoxLayout>
+#include <QItemSelectionModel>
+#include <QLabel>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPaintEvent>
+#include <QPushButton>
+#include <QScrollBar>
+#include <QSplitter>
+#include <QStyledItemDelegate>
+#include <QTableView>
+#include <QToolTip>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <cstdlib>
+
+namespace {
+
+QString text(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+
+class ResultItemDelegate : public QStyledItemDelegate {
+public:
+    explicit ResultItemDelegate(QObject* parent)
+        : QStyledItemDelegate(parent)
+    {
+        setObjectName(QStringLiteral("pairedResultItemDelegate"));
+    }
+
+    void paint(QPainter* painter,
+               const QStyleOptionViewItem& option,
+               const QModelIndex& index) const override
+    {
+        QStyleOptionViewItem adjusted(option);
+        initStyleOption(&adjusted, index);
+        const QBrush background = adjusted.backgroundBrush;
+        const bool selected = option.state & QStyle::State_Selected;
+        const QAbstractItemView* view = qobject_cast<const QAbstractItemView*>(option.widget);
+        if (!view && option.widget) {
+            view = qobject_cast<const QAbstractItemView*>(option.widget->parentWidget());
+        }
+        const bool current = selected && view && view->currentIndex().row() == index.row();
+        if (selected || background.style() != Qt::NoBrush) {
+            const QColor darkText(24, 33, 47);
+            const QColor textColor = selected && !current
+                ? adjusted.palette.color(QPalette::HighlightedText)
+                : darkText;
+            adjusted.palette.setColor(QPalette::Text, textColor);
+            adjusted.palette.setColor(QPalette::HighlightedText, textColor);
+            const QBrush fill = current ? QBrush(QColor(246, 173, 85))
+                : selected ? adjusted.palette.highlight()
+                           : background;
+            painter->fillRect(option.rect, fill);
+            adjusted.backgroundBrush = Qt::NoBrush;
+            adjusted.state &= ~QStyle::State_Selected;
+            adjusted.features &= ~QStyleOptionViewItem::Alternate;
+        }
+        QStyle* style = adjusted.widget ? adjusted.widget->style() : QApplication::style();
+        style->drawControl(QStyle::CE_ItemViewItem, &adjusted, painter, adjusted.widget);
+
+        if (!(option.state & QStyle::State_Selected)
+            || background.style() == Qt::NoBrush
+            || background.style() == Qt::SolidPattern) {
+            return;
+        }
+        painter->save();
+        painter->setClipRect(option.rect);
+        painter->setPen(QColor(71, 85, 105, 190));
+        for (int x = option.rect.left() - option.rect.height();
+             x < option.rect.right(); x += 6) {
+            painter->drawLine(x, option.rect.bottom(),
+                              x + option.rect.height(), option.rect.top());
+        }
+        painter->restore();
+    }
+
+    bool helpEvent(QHelpEvent* event,
+                   QAbstractItemView* view,
+                   const QStyleOptionViewItem& option,
+                   const QModelIndex& index) override
+    {
+        if (!event || !view || !index.isValid()
+            || event->type() != QEvent::ToolTip) {
+            return QStyledItemDelegate::helpEvent(event, view, option, index);
+        }
+        QString tooltip = index.data(Qt::ToolTipRole).toString();
+        if (tooltip.isEmpty()) {
+            QStyleOptionViewItem adjusted(option);
+            initStyleOption(&adjusted, index);
+            const QRect textRect = view->style()->subElementRect(
+                QStyle::SE_ItemViewItemText, &adjusted, view);
+            if (adjusted.fontMetrics.horizontalAdvance(adjusted.text)
+                > textRect.width()) {
+                tooltip = adjusted.text;
+            }
+        }
+        if (tooltip.isEmpty()) {
+            return false;
+        }
+        QToolTip::showText(event->globalPos(), tooltip, view, option.rect);
+        return true;
+    }
+};
+
+class EmptyStateTableView : public QTableView {
+public:
+    explicit EmptyStateTableView(QWidget* parent)
+        : QTableView(parent), emptyStateText_(text("尚未开始比较"))
+    {
+        setProperty("emptyStateText", emptyStateText_);
+        setAccessibleDescription(emptyStateText_);
+    }
+
+    void setEmptyStateText(const QString& emptyStateText)
+    {
+        emptyStateText_ = emptyStateText;
+        setProperty("emptyStateText", emptyStateText_);
+        setAccessibleDescription(emptyStateText_);
+        viewport()->update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent* event) override
+    {
+        QTableView::paintEvent(event);
+        if (!model() || model()->rowCount() != 0 || emptyStateText_.isEmpty()) {
+            return;
+        }
+        QPainter painter(viewport());
+        painter.setPen(palette().color(QPalette::PlaceholderText));
+        painter.drawText(viewport()->rect().adjusted(24, 24, -24, -24),
+                         Qt::AlignCenter | Qt::TextWordWrap,
+                         emptyStateText_);
+    }
+
+private:
+    QString emptyStateText_;
+};
+
+void configureTable(QTableView* table)
+{
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->setSelectionMode(QAbstractItemView::SingleSelection);
+    table->setAlternatingRowColors(true);
+    table->setSortingEnabled(true);
+    table->setWordWrap(false);
+    table->setTextElideMode(Qt::ElideMiddle);
+    table->verticalHeader()->setVisible(false);
+    table->verticalHeader()->setDefaultSectionSize(24);
+    table->horizontalHeader()->setMinimumSectionSize(48);
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->setItemDelegate(new ResultItemDelegate(table));
+}
+
+class RowDifferenceOverview : public QWidget {
+public:
+    explicit RowDifferenceOverview(QTableView* view, QWidget* parent)
+        : QWidget(parent), view_(view), model_(0), role_(Qt::UserRole + 1)
+    {
+        setFixedWidth(18);
+        setCursor(Qt::PointingHandCursor);
+        setAccessibleName(text("差异概览"));
+        setToolTip(text("差异概览：点击色块跳转到对应差异"));
+        connect(view_->verticalScrollBar(), &QScrollBar::valueChanged,
+                this, QOverload<>::of(&QWidget::update));
+        connect(view_->verticalScrollBar(), &QScrollBar::rangeChanged,
+                this, QOverload<>::of(&QWidget::update));
+    }
+
+    void setModel(QAbstractItemModel* model)
+    {
+        model_ = model;
+        update();
+    }
+
+    void setRole(int role)
+    {
+        role_ = role;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        const QPalette colors = view_->palette();
+        painter.fillRect(rect(), colors.color(QPalette::Base));
+        const QRect lane = rect().adjusted(5, 2, -5, -2);
+        painter.fillRect(lane, colors.color(QPalette::AlternateBase));
+        if (!model_ || model_->rowCount() == 0) {
+            return;
+        }
+        const int rows = model_->rowCount();
+        const int current = view_->currentIndex().row();
+        for (int row = 0; row < rows; ++row) {
+            if (!model_->index(row, 0).data(role_).toBool()) {
+                continue;
+            }
+            const int y = lane.top() + row * lane.height() / rows;
+            const int nextY = lane.top() + (row + 1) * lane.height() / rows;
+            painter.fillRect(lane.left(), y, lane.width(),
+                             (std::max)(2, nextY - y),
+                             row == current ? QColor(237, 137, 54)
+                                            : QColor(239, 100, 112));
+        }
+        QScrollBar* scroll = view_->verticalScrollBar();
+        const int range = scroll->maximum() - scroll->minimum() + scroll->pageStep();
+        if (range > 0) {
+            const int top = lane.top() + (scroll->value() - scroll->minimum())
+                * lane.height() / range;
+            const int height = (std::max)(8, scroll->pageStep() * lane.height() / range);
+            painter.setPen(colors.color(QPalette::Mid));
+            painter.drawRect(QRect(lane.left() - 2, top,
+                                   lane.width() + 3,
+                                   (std::min)(height, lane.bottom() - top + 1)));
+        }
+    }
+
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        if (!model_ || event->button() != Qt::LeftButton || model_->rowCount() == 0) {
+            return;
+        }
+        const QRect lane = rect().adjusted(5, 2, -5, -2);
+        const int approximate = qBound(0,
+            (event->position().toPoint().y() - lane.top()) * model_->rowCount()
+                / (std::max)(1, lane.height()),
+            model_->rowCount() - 1);
+        int bestRow = -1;
+        int bestDistance = model_->rowCount() + 1;
+        for (int row = 0; row < model_->rowCount(); ++row) {
+            if (!model_->index(row, 0).data(role_).toBool()) {
+                continue;
+            }
+            const int distance = std::abs(row - approximate);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestRow = row;
+            }
+        }
+        if (bestRow >= 0) {
+            const QModelIndex index = model_->index(bestRow, 0);
+            view_->setCurrentIndex(index);
+            view_->selectRow(bestRow);
+            view_->scrollTo(index, QAbstractItemView::PositionAtCenter);
+        }
+    }
+
+private:
+    QTableView* view_;
+    QAbstractItemModel* model_;
+    int role_;
+};
+
+} // namespace
+
+PairedResultView::PairedResultView(QWidget* parent)
+    : QWidget(parent),
+      leftTitle_(new QLabel(text("左侧 A"), this)),
+      rightTitle_(new QLabel(text("右侧 B"), this)),
+      navigationLabel_(new QLabel(text("没有差异"), this)),
+      previousButton_(new QPushButton(text("← 上一处"), this)),
+      nextButton_(new QPushButton(text("下一处 →"), this)),
+      leftView_(new EmptyStateTableView(this)),
+      rightView_(new EmptyStateTableView(this)),
+      overview_(new RowDifferenceOverview(leftView_, this)),
+      model_(0),
+      differenceRole_(Qt::UserRole + 1),
+      resultAvailable_(false)
+{
+    setObjectName(QStringLiteral("pairedResultView"));
+    leftTitle_->setObjectName(QStringLiteral("pairedLeftTitle"));
+    rightTitle_->setObjectName(QStringLiteral("pairedRightTitle"));
+    navigationLabel_->setObjectName(QStringLiteral("pairedDifferencePosition"));
+    previousButton_->setObjectName(QStringLiteral("pairedPreviousDifference"));
+    nextButton_->setObjectName(QStringLiteral("pairedNextDifference"));
+    leftView_->setObjectName(QStringLiteral("pairedLeftResults"));
+    rightView_->setObjectName(QStringLiteral("pairedRightResults"));
+    overview_->setObjectName(QStringLiteral("pairedDifferenceOverview"));
+    previousButton_->setShortcut(Qt::Key_F7);
+    nextButton_->setShortcut(Qt::Key_F8);
+    previousButton_->setToolTip(text("上一处差异 (F7)"));
+    nextButton_->setToolTip(text("下一处差异 (F8)"));
+    previousButton_->setAccessibleName(text("上一处差异"));
+    nextButton_->setAccessibleName(text("下一处差异"));
+    navigationLabel_->setAccessibleName(text("差异位置"));
+    leftView_->setAccessibleName(text("左侧比较结果"));
+    rightView_->setAccessibleName(text("右侧比较结果"));
+    previousButton_->setAutoDefault(false);
+    nextButton_->setAutoDefault(false);
+    leftTitle_->setStyleSheet(QStringLiteral("font-weight: 600;"));
+    rightTitle_->setStyleSheet(QStringLiteral("font-weight: 600;"));
+
+    configureTable(leftView_);
+    configureTable(rightView_);
+
+    QHBoxLayout* titles = new QHBoxLayout;
+    titles->setContentsMargins(21, 0, 0, 0);
+    titles->addWidget(leftTitle_, 1);
+    titles->addWidget(rightTitle_, 1);
+
+    QSplitter* splitter = new QSplitter(Qt::Horizontal, this);
+    splitter->setObjectName(QStringLiteral("pairedResultSplitter"));
+    splitter->setChildrenCollapsible(false);
+    splitter->setHandleWidth(1);
+    splitter->addWidget(leftView_);
+    splitter->addWidget(rightView_);
+    splitter->setStretchFactor(0, 1);
+    splitter->setStretchFactor(1, 1);
+
+    QHBoxLayout* navigation = new QHBoxLayout;
+    navigation->addWidget(nextButton_);
+    navigation->addWidget(previousButton_);
+    navigation->addWidget(navigationLabel_);
+    navigation->addStretch(1);
+
+    QVBoxLayout* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(4);
+    layout->addLayout(navigation);
+    layout->addLayout(titles);
+    QHBoxLayout* content = new QHBoxLayout;
+    content->setContentsMargins(0, 0, 0, 0);
+    content->setSpacing(3);
+    content->addWidget(overview_);
+    content->addWidget(splitter, 1);
+    layout->addLayout(content, 1);
+
+    connect(previousButton_, &QPushButton::clicked,
+            this, &PairedResultView::selectPreviousDifference);
+    connect(nextButton_, &QPushButton::clicked,
+            this, &PairedResultView::selectNextDifference);
+    connect(leftView_, &QTableView::doubleClicked, this,
+            [this](const QModelIndex& index) {
+                emit rowActivated(index.row(), index.column());
+            });
+    connect(rightView_, &QTableView::doubleClicked, this,
+            [this](const QModelIndex& index) {
+                emit rowActivated(index.row(), index.column());
+            });
+    connect(leftView_->verticalScrollBar(), &QScrollBar::valueChanged,
+            rightView_->verticalScrollBar(), &QScrollBar::setValue);
+    connect(rightView_->verticalScrollBar(), &QScrollBar::valueChanged,
+            leftView_->verticalScrollBar(), &QScrollBar::setValue);
+    refreshNavigation();
+}
+
+void PairedResultView::setModel(QAbstractItemModel* model)
+{
+    model_ = model;
+    leftView_->setModel(model);
+    rightView_->setModel(model);
+    if (model) {
+        QItemSelectionModel* selection = new QItemSelectionModel(model, this);
+        leftView_->setSelectionModel(selection);
+        rightView_->setSelectionModel(selection);
+        connect(selection, &QItemSelectionModel::selectionChanged,
+                this, &PairedResultView::updateNavigationLabel);
+        connect(selection, &QItemSelectionModel::selectionChanged,
+                overview_, QOverload<>::of(&QWidget::update));
+        connect(model, &QAbstractItemModel::modelReset,
+                this, [this]() {
+                    resultAvailable_ = false;
+                    refreshNavigation();
+                });
+        connect(model, &QAbstractItemModel::layoutChanged,
+                this, &PairedResultView::refreshNavigation);
+        connect(model, &QAbstractItemModel::rowsInserted,
+                this, &PairedResultView::refreshNavigation);
+        connect(model, &QAbstractItemModel::rowsRemoved,
+                this, &PairedResultView::refreshNavigation);
+        connect(model, &QAbstractItemModel::dataChanged,
+                this, &PairedResultView::refreshNavigation);
+    }
+    static_cast<RowDifferenceOverview*>(overview_)->setModel(model);
+    refreshNavigation();
+}
+
+void PairedResultView::setSideTitles(const QString& leftTitle,
+                                     const QString& rightTitle)
+{
+    leftTitle_->setText(leftTitle);
+    rightTitle_->setText(rightTitle);
+    leftView_->setAccessibleName(leftTitle + text("结果"));
+    rightView_->setAccessibleName(rightTitle + text("结果"));
+}
+
+void PairedResultView::setVisibleColumns(const QList<int>& leftColumns,
+                                         const QList<int>& rightColumns)
+{
+    if (!model_) {
+        return;
+    }
+    for (int column = 0; column < model_->columnCount(); ++column) {
+        leftView_->setColumnHidden(column, !leftColumns.contains(column));
+        rightView_->setColumnHidden(column, !rightColumns.contains(column));
+    }
+}
+
+void PairedResultView::setDifferenceRole(int role)
+{
+    differenceRole_ = role;
+    static_cast<RowDifferenceOverview*>(overview_)->setRole(role);
+    refreshNavigation();
+}
+
+void PairedResultView::setEmptyStateText(const QString& emptyStateText)
+{
+    resultAvailable_ = true;
+    static_cast<EmptyStateTableView*>(leftView_)->setEmptyStateText(emptyStateText);
+    static_cast<EmptyStateTableView*>(rightView_)->setEmptyStateText(emptyStateText);
+}
+
+void PairedResultView::refreshNavigation()
+{
+    overview_->update();
+    updateNavigationLabel();
+}
+
+void PairedResultView::selectFirstDifference()
+{
+    const QList<int> rows = differenceRows();
+    if (rows.isEmpty()) {
+        return;
+    }
+    const QModelIndex index = model_->index(rows.first(), 0);
+    leftView_->setCurrentIndex(index);
+    leftView_->selectRow(rows.first());
+    leftView_->scrollTo(index, QAbstractItemView::PositionAtCenter);
+    rightView_->scrollTo(index, QAbstractItemView::PositionAtCenter);
+}
+
+QTableView* PairedResultView::leftView() const
+{
+    return leftView_;
+}
+
+QTableView* PairedResultView::rightView() const
+{
+    return rightView_;
+}
+
+void PairedResultView::selectPreviousDifference()
+{
+    selectDifference(-1);
+}
+
+void PairedResultView::selectNextDifference()
+{
+    selectDifference(1);
+}
+
+QList<int> PairedResultView::differenceRows() const
+{
+    QList<int> rows;
+    if (!model_) {
+        return rows;
+    }
+    for (int row = 0; row < model_->rowCount(); ++row) {
+        if (model_->index(row, 0).data(differenceRole_).toBool()) {
+            rows.append(row);
+        }
+    }
+    return rows;
+}
+
+void PairedResultView::selectDifference(int direction)
+{
+    const QList<int> rows = differenceRows();
+    if (rows.isEmpty()) {
+        return;
+    }
+    const int current = leftView_->currentIndex().row();
+    int target = direction > 0 ? rows.first() : rows.last();
+    if (current >= 0) {
+        if (direction > 0) {
+            for (int row : rows) {
+                if (row > current) {
+                    target = row;
+                    break;
+                }
+            }
+        } else {
+            for (auto it = rows.crbegin(); it != rows.crend(); ++it) {
+                if (*it < current) {
+                    target = *it;
+                    break;
+                }
+            }
+        }
+    }
+    const QModelIndex index = model_->index(target, 0);
+    leftView_->setCurrentIndex(index);
+    leftView_->selectRow(target);
+    leftView_->scrollTo(index, QAbstractItemView::PositionAtCenter);
+    rightView_->scrollTo(index, QAbstractItemView::PositionAtCenter);
+}
+
+void PairedResultView::updateNavigationLabel()
+{
+    const QList<int> rows = differenceRows();
+    previousButton_->setEnabled(!rows.isEmpty());
+    nextButton_->setEnabled(!rows.isEmpty());
+    if (rows.isEmpty()) {
+        navigationLabel_->setText(resultAvailable_
+                                      ? text("没有差异")
+                                      : text("尚未开始比较"));
+        return;
+    }
+    const int current = leftView_->currentIndex().row();
+    const int position = rows.indexOf(current);
+    navigationLabel_->setText(position >= 0
+        ? text("差异 %1 / %2").arg(position + 1).arg(rows.size())
+        : text("共 %1 处差异").arg(rows.size()));
+}
