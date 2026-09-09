@@ -3891,3 +3891,11 @@ Stage 未复制 README/TASK_CHECKLIST/BUILD_INFO，导致 Publish 退出码 1。
 - 根因确认：CTest 直接启动 `test_comparewindow_ui.exe` 时与项目标准 Windows UI 验证环境不一致，进程无 stdout/stderr 并退出 1；同一可执行文件经 `verify_v3_runtime.ps1 -Mode UiTest` 稳定通过 13/13。
 - 修复：仅将 `test_comparewindow_ui` 的 CTest 入口改为调用项目标准 Windows UI 验证脚本，其他 46 项保持原测试入口。
 - 复验：受影响 UI 测试 1/1 通过，完整 CTest 47/47、QML lint、Install、安装树审计均通过。
+
+# 2026-09-09 V4.00 无 ZIP 候选版本元数据错误
+
+- 阶段：正式候选发布复核。
+- 症状：`V4.00_20260909_170000` 的目录名为 V4.00，但内部 `VERSION.txt` 仍为 V3.99 / `20260908_000000`。
+- 根因：发布脚本已完成无 ZIP 迁移，但源码版本元数据尚未切换到 V4.00。
+- 处理：未更新 `LATEST.txt`，删除该无效候选目录；下一轮先统一 CMake、appversion、VERSION 和发布文档，再从全新 Configure 开始。
+- 验证边界：无 ZIP Stage、Package、Audit、Extract、Publish、FormalAudit 流程本身通过；该候选不得作为 V4.00 正式版。

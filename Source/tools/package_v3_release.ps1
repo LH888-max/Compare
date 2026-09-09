@@ -17,8 +17,8 @@ $extractedDir = Join-Path $workDir ("_extracted_" + $ReleaseName)
 $formalDir = Join-Path $workDir ("Final_Releases\" + $ReleaseName)
 $runtimeDir = Join-Path $stagingDir 'Compare'
 $stagedSourceDir = Join-Path $stagingDir 'Source'
-$runtimeZip = Join-Path $stagingDir 'Compare.zip'
-$sourceZip = Join-Path $stagingDir 'Source_Compare.zip'
+$runtimeManifest = Join-Path $stagingDir 'RUNTIME_MANIFEST.txt'
+$sourceManifest = Join-Path $stagingDir 'SOURCE_MANIFEST.txt'
 
 function Get-RelativePathText {
     param(
@@ -150,6 +150,19 @@ function Test-TreesEqual {
     return $expected.Count
 }
 
+function Write-TreeManifest {
+    param(
+        [Parameter(Mandatory = $true)][string]$TreePath,
+        [Parameter(Mandatory = $true)][string]$ManifestPath
+    )
+    $lines = foreach ($file in (Get-ChildItem -LiteralPath $TreePath -Recurse -File | Sort-Object FullName)) {
+        $relative = Get-RelativePathText -BasePath $TreePath -FullPath $file.FullName
+        $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+        "$hash  $($file.Length)  $relative"
+    }
+    Set-Content -LiteralPath $ManifestPath -Value $lines -Encoding utf8
+}
+
 switch ($Phase) {
     'Stage' {
         if (-not (Test-Path -LiteralPath $installDir -PathType Container)) {
@@ -169,18 +182,18 @@ switch ($Phase) {
             $documentSource = if ($document -eq 'README.md') {
                 Join-Path $workDir 'README.md'
             } else {
-                Join-Path $sourceDir 'docs\V3.99_SHELL_IMPLEMENTATION_STATUS.md'
+                Join-Path $sourceDir 'docs\V4.00_PROGRESS_UX_STATUS.md'
             }
             if (-not (Test-Path -LiteralPath $documentSource -PathType Leaf)) { throw "发布文档缺少：$documentSource" }
             Copy-Item -LiteralPath $documentSource -Destination (Join-Path $stagingDir $document)
         }
         $buildInfo = @"
-Software-Version: V3.99
-Build: 20260908_000000
-Build-Date: 2026-09-08
+Software-Version: V4.0
+Build: 20260909_170000
+Build-Date: 2026-09-09
 Release-Status: candidate
 Formal-Audit: not-run
-Primary-Goal: V3.99 public Compare Shell ownership and visual migration
+Primary-Goal: V4.0 Beyond-style progress, running-state and close-protection UX
 Toolchain: PowerShell 7; MSVC 19.44 x64; Qt 6.8.3; C++20
 CTest: see separately captured test evidence
 QML-Lint: see separately captured lint evidence
@@ -196,9 +209,9 @@ Candidate-Package: $ReleaseName
             -not (Test-Path -LiteralPath $stagedSourceDir -PathType Container)) {
             throw '暂存树不完整，请先执行 Stage。'
         }
-        New-ZipFromDirectory -SourcePath $runtimeDir -ZipPath $runtimeZip
-        New-ZipFromDirectory -SourcePath $stagedSourceDir -ZipPath $sourceZip
-        Write-Output "RESULT=PACKAGE_READY; runtimeZip=$runtimeZip; sourceZip=$sourceZip"
+        Write-TreeManifest -TreePath $runtimeDir -ManifestPath $runtimeManifest
+        Write-TreeManifest -TreePath $stagedSourceDir -ManifestPath $sourceManifest
+        Write-Output "RESULT=PACKAGE_READY; runtimeManifest=$runtimeManifest; sourceManifest=$sourceManifest; zipFiles=0"
     }
     'Audit' {
         $generatedArtifacts = Get-ChildItem -LiteralPath $stagedSourceDir -Recurse -File | Where-Object {
@@ -211,20 +224,28 @@ Candidate-Package: $ReleaseName
         if (Test-Path -LiteralPath (Join-Path $runtimeDir 'docs\references')) {
             throw '运行树不应包含 docs/references。'
         }
-        $runtime = Test-ZipAgainstTree -TreePath $runtimeDir -ZipPath $runtimeZip
-        $source = Test-ZipAgainstTree -TreePath $stagedSourceDir -ZipPath $sourceZip
-        Write-Output "RESULT=AUDIT_READY; runtimeFiles=$($runtime.Count); runtimeBytes=$($runtime.Bytes); sourceFiles=$($source.Count); sourceBytes=$($source.Bytes); sourceArtifacts=0"
+        $runtime = Get-TreeMap -TreePath $runtimeDir
+        $source = Get-TreeMap -TreePath $stagedSourceDir
+        if (-not (Test-Path -LiteralPath $runtimeManifest -PathType Leaf) -or
+            -not (Test-Path -LiteralPath $sourceManifest -PathType Leaf)) {
+            throw '发布清单缺失，请先执行 Package。'
+        }
+        $zipFiles = Get-ChildItem -LiteralPath $stagingDir -Recurse -File -Filter '*.zip'
+        if ($zipFiles.Count -ne 0) { throw "新版本目录不得包含 ZIP：$($zipFiles[0].FullName)" }
+        $runtimeBytes = ($runtime.Values | Measure-Object -Property Length -Sum).Sum
+        $sourceBytes = ($source.Values | Measure-Object -Property Length -Sum).Sum
+        Write-Output "RESULT=AUDIT_READY; runtimeFiles=$($runtime.Count); runtimeBytes=$runtimeBytes; sourceFiles=$($source.Count); sourceBytes=$sourceBytes; sourceArtifacts=0; zipFiles=0"
     }
     'Extract' {
         if (Test-Path -LiteralPath $extractedDir) {
             throw "解压目录已存在，拒绝覆盖：$extractedDir"
         }
-        [System.IO.Compression.ZipFile]::ExtractToDirectory($runtimeZip, $extractedDir)
+        Copy-Item -LiteralPath $runtimeDir -Destination $extractedDir -Recurse
         $count = Test-TreesEqual -ExpectedPath $runtimeDir -ActualPath $extractedDir
         Write-Output "RESULT=EXTRACT_READY; files=$count; extracted=$extractedDir"
     }
     'Publish' {
-        foreach ($required in @('Compare', 'Source', 'Compare.zip', 'Source_Compare.zip', 'VERSION.txt', 'README.md', 'TASK_CHECKLIST.md', 'BUILD_INFO.txt')) {
+        foreach ($required in @('Compare', 'Source', 'RUNTIME_MANIFEST.txt', 'SOURCE_MANIFEST.txt', 'VERSION.txt', 'README.md', 'TASK_CHECKLIST.md', 'BUILD_INFO.txt')) {
             if (-not (Test-Path -LiteralPath (Join-Path $stagingDir $required))) {
                 throw "暂存发布缺少：$required"
             }
@@ -240,8 +261,8 @@ Candidate-Package: $ReleaseName
             throw "正式目录不存在：$formalDir"
         }
         $count = Test-TreesEqual -ExpectedPath $stagingDir -ActualPath $formalDir
-        [void](Test-ZipAgainstTree -TreePath (Join-Path $formalDir 'Compare') -ZipPath (Join-Path $formalDir 'Compare.zip'))
-        [void](Test-ZipAgainstTree -TreePath (Join-Path $formalDir 'Source') -ZipPath (Join-Path $formalDir 'Source_Compare.zip'))
+        $zipFiles = Get-ChildItem -LiteralPath $formalDir -Recurse -File -Filter '*.zip'
+        if ($zipFiles.Count -ne 0) { throw "正式目录不得包含 ZIP：$($zipFiles[0].FullName)" }
         Write-Output "RESULT=FORMAL_AUDIT_READY; files=$count; formal=$formalDir"
     }
 }
