@@ -4248,9 +4248,9 @@ void CompareWindow::startCompare()
     progressBar_->setValue(0);
     timer_.restart();
     updateLabels(0, 0, 0);
-    progressBar_->setFormat(text("进度 %p% · 正在比对：准备打开文件..."));
+    progressBar_->setFormat(text("比较中 %p%"));
     progressBar_->setToolTip(progressBar_->format());
-    statusLabel_->setText(text("正在比对..."));
+    statusLabel_->setText(text("正在比较文件，请勿关闭窗口"));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
     saveAutoSession();
     setRunning(true);
@@ -5209,7 +5209,7 @@ void CompareWindow::updateCompareProgress(quint64 totalBytes,
     }
     lastProgressUiUpdateMs_ = elapsedMs;
     updateLabels(totalBytes, bytesCompared, differencesFound);
-    statusLabel_->setText(text("正在比对：") + progressBar_->toolTip() + text("。"));
+    statusLabel_->setText(text("正在比较文件，请勿关闭窗口：") + progressBar_->toolTip() + text("。"));
 }
 
 void CompareWindow::compareCompleted(quint64 totalBytes,

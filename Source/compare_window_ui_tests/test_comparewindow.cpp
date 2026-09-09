@@ -829,7 +829,7 @@ void CompareWindowUiTests::emptyStartupOpensRecentOrNewComparePage()
     const QString recentStatus = recentWindow.findChild<QLabel*>(
         QStringLiteral("binaryStatusLabel"))->text();
     QVERIFY(recentStatus.contains(QString::fromUtf8("当前差异"))
-            || recentStatus.contains(QString::fromUtf8("正在比对"))
+            || recentStatus.contains(QString::fromUtf8("正在比较文件，请勿关闭窗口"))
             || recentStatus.contains(QString::fromUtf8("已恢复上次二进制比较")));
 }
 
@@ -2519,7 +2519,7 @@ void CompareWindowUiTests::binaryProgressFeedbackUpdatesVisibleStatus()
                                       Q_ARG(quint64, 2ull * 1024ull * 1024ull),
                                       Q_ARG(quint64, 3)));
     QVERIFY(progress->value() > 0);
-    QVERIFY(status->text().contains(QString::fromUtf8("正在比对")));
+    QVERIFY(status->text().contains(QString::fromUtf8("正在比较文件，请勿关闭窗口")));
     QVERIFY(status->text().contains(QString::fromUtf8("已比对")));
     QVERIFY(status->text().contains(QString::fromUtf8("速度")));
     QVERIFY(status->text().contains(QString::fromUtf8("差异")));
