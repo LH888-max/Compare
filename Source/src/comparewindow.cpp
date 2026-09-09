@@ -1418,7 +1418,22 @@ void CompareWindow::closeEvent(QCloseEvent* event)
             event->ignore();
             return;
         }
-        cancelCompare();
+        bool cancelRequested = false;
+        const int currentIndex = activeSessionIndex();
+        if (currentIndex >= 0 && currentIndex < sessions_.size()) {
+            const QList<QAction*> actions = sessions_.at(currentIndex).page->findChildren<QAction*>();
+            for (QAction* action : actions) {
+                if (action->objectName().endsWith(QStringLiteral("CancelButtonMenuAction"))
+                    && action->isEnabled()) {
+                    action->trigger();
+                    cancelRequested = true;
+                    break;
+                }
+            }
+        }
+        if (!cancelRequested) {
+            cancelCompare();
+        }
         event->ignore();
         QTimer::singleShot(100, this, [this]() {
             if (!hasRunningWorkspaceTask()) {
@@ -2334,11 +2349,15 @@ void CompareWindow::updateSessionTab(int index)
     }
     const OpenSession& session = sessions_.at(index);
     const bool dirty = session.dirty || sessionHasUnsavedTextEdits(session);
-    const QString label = (session.locked ? text("[锁定] ") : QString())
+    const bool running = sessionHasRunningTask(session);
+    const QString label = (running ? text("[比较中] ") : QString())
+        + (session.locked ? text("[锁定] ") : QString())
         + session.title + (dirty ? QStringLiteral("*") : QString());
     sessionTabs_->setTabText(index, label);
     sessionTabs_->setTabToolTip(
-        index, session.title + (session.locked ? text("（已锁定）") : QString()));
+        index, session.title
+            + (running ? text("（比较中）") : QString())
+            + (session.locked ? text("（已锁定）") : QString()));
     if (index == activeSessionIndex() && lockSessionAction_) {
         saveSessionAction_->setEnabled(true);
         saveSessionAsAction_->setEnabled(true);
@@ -5373,6 +5392,9 @@ void CompareWindow::setRunning(bool running)
     previousBookmarkAction_->setEnabled(!running && !bookmarks_.isEmpty());
     nextBookmarkAction_->setEnabled(!running && !bookmarks_.isEmpty());
     clearBookmarksAction_->setEnabled(!running && !bookmarks_.isEmpty());
+    if (currentSessionIndex >= 0) {
+        updateSessionTab(currentSessionIndex);
+    }
 }
 
 bool CompareWindow::buildCompareOptions(bincompare::CompareOptions* options, QString* error) const
