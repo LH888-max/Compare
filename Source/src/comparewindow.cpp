@@ -1410,10 +1410,21 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
 void CompareWindow::closeEvent(QCloseEvent* event)
 {
     if (hasRunningWorkspaceTask()) {
-        QMessageBox::warning(this,
-                             text("无法关闭窗口"),
-                             text("请先结束当前工作区中的运行任务。"));
+        const QMessageBox::StandardButton choice = QMessageBox::question(
+            this, text("比较仍在进行"),
+            text("当前比较尚未完成，关闭窗口将停止当前比较。要继续比较吗？"),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+        if (choice == QMessageBox::Yes) {
+            event->ignore();
+            return;
+        }
+        cancelCompare();
         event->ignore();
+        QTimer::singleShot(100, this, [this]() {
+            if (!hasRunningWorkspaceTask()) {
+                close();
+            }
+        });
         return;
     }
     captureSessionState(activeSessionIndex());
@@ -5478,18 +5489,9 @@ void CompareWindow::updateLabels(quint64 totalBytes,
     const int percent = progressBar_->maximum() > 0
         ? progressBar_->value() * 100 / progressBar_->maximum()
         : 0;
-    const QString progressFormat = totalBytes > 0
-        ? text("进度 %p% · 已比对 %1，速度 %2，差异 %3，耗时 %4%5")
-              .arg(comparedLabel_->text())
-              .arg(speedLabel_->text())
-              .arg(diffCountLabel_->text())
-              .arg(elapsedLabel_->text())
-              .arg(lengthDifferenceText)
-        : text("进度 %p% · 已比对 %1，速度 %2，差异 %3，耗时 %4")
-              .arg(formatBytes(bytesCompared))
-              .arg(speedLabel_->text())
-              .arg(diffCountLabel_->text())
-              .arg(elapsedLabel_->text());
+    const QString progressFormat = lastReportStatus_ == binaryreport::Running
+        ? text("比较中 %p%")
+        : text("已完成 %p%");
     const QString progressToolTip = totalBytes > 0
         ? text("进度 %1% · 已比对 %2，速度 %3，差异 %4，耗时 %5%6")
               .arg(percent)

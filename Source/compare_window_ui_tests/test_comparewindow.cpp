@@ -603,7 +603,7 @@ void CompareWindowUiTests::binarySessionTransitionsAndWindowCloseAreGuarded()
     QVERIFY(!QFileInfo::exists(workspacePath));
 
     QCloseEvent closeEvent;
-    respondToNextMessageBox(QMessageBox::Ok);
+    respondToNextMessageBox(QMessageBox::Yes);
     QCoreApplication::sendEvent(&window, &closeEvent);
     QVERIFY(!closeEvent.isAccepted());
     QVERIFY(window.isVisible());
@@ -2524,12 +2524,8 @@ void CompareWindowUiTests::binaryProgressFeedbackUpdatesVisibleStatus()
     QVERIFY(status->text().contains(QString::fromUtf8("速度")));
     QVERIFY(status->text().contains(QString::fromUtf8("差异")));
     QVERIFY(status->text().contains(QString::fromUtf8("耗时")));
-    QVERIFY(progress->format().contains(QString::fromUtf8("进度 %p%")));
-    QVERIFY(progress->format().contains(QString::fromUtf8("已比对")));
-    QVERIFY(progress->format().contains(QStringLiteral(" / ")));
-    QVERIFY(progress->format().contains(QString::fromUtf8("速度")));
-    QVERIFY(progress->format().contains(QString::fromUtf8("差异")));
-    QVERIFY(progress->format().contains(QString::fromUtf8("耗时")));
+    QVERIFY(progress->format().contains(QString::fromUtf8("比较中 %p%"))
+            || progress->format().contains(QString::fromUtf8("已完成 %p%")));
     QVERIFY(progress->toolTip().contains(QString::fromUtf8("进度 25%")));
     QVERIFY(compared->text().contains(QStringLiteral(" / ")));
     QVERIFY(speed->text().contains(QStringLiteral("MB/s")));
