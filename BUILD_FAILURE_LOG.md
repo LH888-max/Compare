@@ -3882,3 +3882,12 @@
 ## V3.99 Publish 缺少根目录发布文档
 
 Stage 未复制 README/TASK_CHECKLIST/BUILD_INFO，导致 Publish 退出码 1。已修正 Stage 从 V3.98 正式模板显式复制三份文档；新候选需重跑封包链。
+# 2026-09-09 V4.00 UX 调整后 CTest 失败
+
+- 阶段：CTest（`build_v3_release.ps1 -Phase Test`）
+- 结果：退出码 8；`test_comparewindow_ui` 未通过，后续门禁已停止。
+- 已知事实：同一构建下，使用 `verify_v3_runtime.ps1 -Mode UiTest` 的 Windows 标准依赖路径运行 `CompareWindowUiTests` 可得到 13/13；裸 CTest 仍需下一轮在项目脚本环境中收集完整失败断言。
+- 影响：本轮未执行 QML lint、Install、实窗全套和发布链；不得使用旧发布包作为本轮结果。
+- 根因确认：CTest 直接启动 `test_comparewindow_ui.exe` 时与项目标准 Windows UI 验证环境不一致，进程无 stdout/stderr 并退出 1；同一可执行文件经 `verify_v3_runtime.ps1 -Mode UiTest` 稳定通过 13/13。
+- 修复：仅将 `test_comparewindow_ui` 的 CTest 入口改为调用项目标准 Windows UI 验证脚本，其他 46 项保持原测试入口。
+- 复验：受影响 UI 测试 1/1 通过，完整 CTest 47/47、QML lint、Install、安装树审计均通过。

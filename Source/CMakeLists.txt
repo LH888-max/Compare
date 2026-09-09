@@ -340,7 +340,18 @@ function(add_bfc_test directory target source_stem)
     add_executable(${target} "${directory}/test_${source_stem}.cpp")
     target_link_libraries(${target} PRIVATE bfc_core Qt6::Test)
     target_compile_options(${target} PRIVATE /utf-8)
-    add_test(NAME ${target} COMMAND ${target})
+    if(target STREQUAL "test_comparewindow_ui")
+        add_test(NAME ${target}
+            COMMAND pwsh -NoProfile
+                -File "${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_v3_runtime.ps1"
+                -Mode UiTest
+                -ScaleFactor 1
+                -TestExecutable "$<TARGET_FILE:${target}>"
+                -ExpectedVersion V3.99
+                -ExpectedBuild 20260908_000000)
+    else()
+        add_test(NAME ${target} COMMAND ${target})
+    endif()
     set_tests_properties(${target} PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
         ENVIRONMENT_MODIFICATION
@@ -356,6 +367,8 @@ add_bfc_test(cli_process_tests test_cli_process cli_process)
 add_bfc_test(commandline_tests test_commandline commandline)
 add_bfc_test(compare_window_ui_tests test_comparewindow_ui comparewindow)
 target_sources(test_comparewindow_ui PRIVATE compare_app/compare_resources.qrc)
+set_tests_properties(test_comparewindow_ui PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_QUICK_BACKEND=software")
 add_bfc_test(executable_report_tests test_executablereport executablereport)
 add_bfc_test(executable_tests test_executablecomparer executablecomparer)
 add_bfc_test(executable_ui_tests test_executablecomparedialog executablecomparedialog)

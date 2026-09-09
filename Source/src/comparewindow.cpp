@@ -1093,8 +1093,8 @@ CompareWindow::CompareWindow(QWidget* parent)
     connect(sessionTabs_, &QTabBar::tabMoved,
             this, &CompareWindow::moveSession);
 
-    progressBar_->setMinimumWidth(260);
-    progressBar_->setMaximumWidth(520);
+    progressBar_->setMinimumWidth(160);
+    progressBar_->setMaximumWidth(240);
     cancelButton_->setFixedHeight(22);
     binaryStatus->addProgressAction(cancelButton_);
     // Each comparison page owns its status row. The window bar is only
@@ -4438,10 +4438,9 @@ void CompareWindow::cancelCompare()
     binaryCancelAction_->setEnabled(false);
     const QString cancelText = replaceThread_ ? text("正在取消全部替换...")
         : (searchThread_ ? text("正在取消搜索...") : text("正在取消比对..."));
-    progressBar_->setFormat(cancelText + text(" · 进度 %p% · 已处理 ")
-                            + comparedLabel_->text()
-                            + text("，耗时 ") + elapsedLabel_->text());
-    progressBar_->setToolTip(progressBar_->format());
+    progressBar_->setFormat(cancelText + text(" %p%"));
+    progressBar_->setToolTip(cancelText + text("。已比对 ") + comparedLabel_->text()
+                             + text("，耗时 ") + elapsedLabel_->text());
     statusLabel_->setText(cancelText);
 }
 
@@ -5209,7 +5208,8 @@ void CompareWindow::updateCompareProgress(quint64 totalBytes,
     }
     lastProgressUiUpdateMs_ = elapsedMs;
     updateLabels(totalBytes, bytesCompared, differencesFound);
-    statusLabel_->setText(text("正在比较文件，请勿关闭窗口：") + progressBar_->toolTip() + text("。"));
+    statusLabel_->setText(text("正在比较文件，请勿关闭窗口"));
+    statusLabel_->setToolTip(progressBar_->toolTip());
 }
 
 void CompareWindow::compareCompleted(quint64 totalBytes,
