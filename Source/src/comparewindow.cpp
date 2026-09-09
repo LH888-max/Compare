@@ -1093,8 +1093,8 @@ CompareWindow::CompareWindow(QWidget* parent)
     connect(sessionTabs_, &QTabBar::tabMoved,
             this, &CompareWindow::moveSession);
 
-    progressBar_->setMinimumWidth(260);
-    progressBar_->setMaximumWidth(520);
+    progressBar_->setMinimumWidth(160);
+    progressBar_->setMaximumWidth(240);
     cancelButton_->setFixedHeight(22);
     binaryStatus->addProgressAction(cancelButton_);
     // Each comparison page owns its status row. The window bar is only
@@ -1410,10 +1410,36 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
 void CompareWindow::closeEvent(QCloseEvent* event)
 {
     if (hasRunningWorkspaceTask()) {
-        QMessageBox::warning(this,
-                             text("无法关闭窗口"),
-                             text("请先结束当前工作区中的运行任务。"));
+        const QMessageBox::StandardButton choice = QMessageBox::question(
+            this, text("比较仍在进行"),
+            text("当前比较尚未完成，关闭窗口将停止当前比较。要继续比较吗？"),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+        if (choice == QMessageBox::Yes) {
+            event->ignore();
+            return;
+        }
+        bool cancelRequested = false;
+        const int currentIndex = activeSessionIndex();
+        if (currentIndex >= 0 && currentIndex < sessions_.size()) {
+            const QList<QAction*> actions = sessions_.at(currentIndex).page->findChildren<QAction*>();
+            for (QAction* action : actions) {
+                if (action->objectName().endsWith(QStringLiteral("CancelButtonMenuAction"))
+                    && action->isEnabled()) {
+                    action->trigger();
+                    cancelRequested = true;
+                    break;
+                }
+            }
+        }
+        if (!cancelRequested) {
+            cancelCompare();
+        }
         event->ignore();
+        QTimer::singleShot(100, this, [this]() {
+            if (!hasRunningWorkspaceTask()) {
+                close();
+            }
+        });
         return;
     }
     captureSessionState(activeSessionIndex());
@@ -2323,11 +2349,15 @@ void CompareWindow::updateSessionTab(int index)
     }
     const OpenSession& session = sessions_.at(index);
     const bool dirty = session.dirty || sessionHasUnsavedTextEdits(session);
-    const QString label = (session.locked ? text("[锁定] ") : QString())
+    const bool running = sessionHasRunningTask(session);
+    const QString label = (running ? text("[比较中] ") : QString())
+        + (session.locked ? text("[锁定] ") : QString())
         + session.title + (dirty ? QStringLiteral("*") : QString());
     sessionTabs_->setTabText(index, label);
     sessionTabs_->setTabToolTip(
-        index, session.title + (session.locked ? text("（已锁定）") : QString()));
+        index, session.title
+            + (running ? text("（比较中）") : QString())
+            + (session.locked ? text("（已锁定）") : QString()));
     if (index == activeSessionIndex() && lockSessionAction_) {
         saveSessionAction_->setEnabled(true);
         saveSessionAsAction_->setEnabled(true);
@@ -4218,9 +4248,9 @@ void CompareWindow::startCompare()
     progressBar_->setValue(0);
     timer_.restart();
     updateLabels(0, 0, 0);
-    progressBar_->setFormat(text("进度 %p% · 正在比对：准备打开文件..."));
+    progressBar_->setFormat(text("比较中 %p%"));
     progressBar_->setToolTip(progressBar_->format());
-    statusLabel_->setText(text("正在比对..."));
+    statusLabel_->setText(text("正在比较文件，请勿关闭窗口"));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
     saveAutoSession();
     setRunning(true);
@@ -4408,10 +4438,9 @@ void CompareWindow::cancelCompare()
     binaryCancelAction_->setEnabled(false);
     const QString cancelText = replaceThread_ ? text("正在取消全部替换...")
         : (searchThread_ ? text("正在取消搜索...") : text("正在取消比对..."));
-    progressBar_->setFormat(cancelText + text(" · 进度 %p% · 已处理 ")
-                            + comparedLabel_->text()
-                            + text("，耗时 ") + elapsedLabel_->text());
-    progressBar_->setToolTip(progressBar_->format());
+    progressBar_->setFormat(cancelText + text(" %p%"));
+    progressBar_->setToolTip(cancelText + text("。已比对 ") + comparedLabel_->text()
+                             + text("，耗时 ") + elapsedLabel_->text());
     statusLabel_->setText(cancelText);
 }
 
@@ -5179,7 +5208,8 @@ void CompareWindow::updateCompareProgress(quint64 totalBytes,
     }
     lastProgressUiUpdateMs_ = elapsedMs;
     updateLabels(totalBytes, bytesCompared, differencesFound);
-    statusLabel_->setText(text("正在比对：") + progressBar_->toolTip() + text("。"));
+    statusLabel_->setText(text("正在比较文件，请勿关闭窗口"));
+    statusLabel_->setToolTip(progressBar_->toolTip());
 }
 
 void CompareWindow::compareCompleted(quint64 totalBytes,
@@ -5362,6 +5392,9 @@ void CompareWindow::setRunning(bool running)
     previousBookmarkAction_->setEnabled(!running && !bookmarks_.isEmpty());
     nextBookmarkAction_->setEnabled(!running && !bookmarks_.isEmpty());
     clearBookmarksAction_->setEnabled(!running && !bookmarks_.isEmpty());
+    if (currentSessionIndex >= 0) {
+        updateSessionTab(currentSessionIndex);
+    }
 }
 
 bool CompareWindow::buildCompareOptions(bincompare::CompareOptions* options, QString* error) const
@@ -5478,18 +5511,9 @@ void CompareWindow::updateLabels(quint64 totalBytes,
     const int percent = progressBar_->maximum() > 0
         ? progressBar_->value() * 100 / progressBar_->maximum()
         : 0;
-    const QString progressFormat = totalBytes > 0
-        ? text("进度 %p% · 已比对 %1，速度 %2，差异 %3，耗时 %4%5")
-              .arg(comparedLabel_->text())
-              .arg(speedLabel_->text())
-              .arg(diffCountLabel_->text())
-              .arg(elapsedLabel_->text())
-              .arg(lengthDifferenceText)
-        : text("进度 %p% · 已比对 %1，速度 %2，差异 %3，耗时 %4")
-              .arg(formatBytes(bytesCompared))
-              .arg(speedLabel_->text())
-              .arg(diffCountLabel_->text())
-              .arg(elapsedLabel_->text());
+    const QString progressFormat = lastReportStatus_ == binaryreport::Running
+        ? text("比较中 %p%")
+        : text("已完成 %p%");
     const QString progressToolTip = totalBytes > 0
         ? text("进度 %1% · 已比对 %2，速度 %3，差异 %4，耗时 %5%6")
               .arg(percent)

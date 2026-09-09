@@ -14,6 +14,7 @@
 #include <QMenuBar>
 #include <QProgressBar>
 #include <QShortcut>
+#include <QSizePolicy>
 #include <QTabBar>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -50,6 +51,10 @@ CompareShellStatusBar::CompareShellStatusBar(const QString& initialText, QWidget
 {
     auto* contents = new QHBoxLayout(this);
     contents->setContentsMargins(0, 0, 0, 0);
+    contents->setSpacing(4);
+    messageLabel_->setWordWrap(false);
+    messageLabel_->setMinimumWidth(80);
+    messageLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     contents->addWidget(messageLabel_, 1);
     contents->addStretch(1);
     contents->addWidget(progressBar_);
@@ -75,8 +80,15 @@ void CompareShellStatusBar::addProgressAction(QWidget* action)
 QLabel* CompareShellStatusBar::addMetric(const QString& title, const QString& initialValue)
 {
     auto* contents = static_cast<QHBoxLayout*>(layout());
-    contents->addWidget(new QLabel(title, this));
+    auto* titleLabel = new QLabel(title, this);
+    titleLabel->setProperty("compareMetricTitle", true);
+    titleLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    contents->addWidget(titleLabel);
     auto* value = new QLabel(initialValue, this);
+    value->setProperty("compareMetricValue", true);
+    value->setMinimumWidth(0);
+    value->setMaximumWidth(88);
+    value->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     contents->addWidget(value);
     return value;
 }
@@ -434,8 +446,9 @@ void configureSessionStatusBar(QWidget* statusBar)
     statusBar->setProperty("sessionSection", QStringLiteral("statusBar"));
     statusBar->setProperty("compareShellSection", QStringLiteral("status"));
     statusBar->setProperty("compareShellContainer", QStringLiteral("status"));
-    statusBar->setMinimumHeight(20);
-    statusBar->setMaximumHeight(28);
+    const int preferredHeight = qMax(28, statusBar->fontMetrics().height() + 10);
+    statusBar->setMinimumHeight(preferredHeight);
+    statusBar->setMaximumHeight(preferredHeight + 4);
     statusBar->setStyleSheet(QStringLiteral(
         "QWidget#sessionStatusBar { background: #f0f0f0; "
         "border-top: 1px solid #c8ccd1; }"));
