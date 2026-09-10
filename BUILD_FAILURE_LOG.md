@@ -3899,3 +3899,18 @@ Stage 未复制 README/TASK_CHECKLIST/BUILD_INFO，导致 Publish 退出码 1。
 - 根因：发布脚本已完成无 ZIP 迁移，但源码版本元数据尚未切换到 V4.00。
 - 处理：未更新 `LATEST.txt`，删除该无效候选目录；下一轮先统一 CMake、appversion、VERSION 和发布文档，再从全新 Configure 开始。
 - 验证边界：无 ZIP Stage、Package、Audit、Extract、Publish、FormalAudit 流程本身通过；该候选不得作为 V4.00 正式版。
+
+# 2026-09-10 V4.01 右侧拖放专项复现记录
+
+- 阶段：CompareWindow UI 右侧路径栏真实落点测试。
+- 症状：初次新增 Table 右侧区域测试失败；实际测试目标误取 Binary 页同名 `sessionPathBar`，且落点坐标未映射到目标容器。
+- 根因：测试夹具选择了错误页面对象，不能代表产品右侧落点；修正为从 `tableRightPath` 向上获取所属路径栏，并使用 `mapTo` 映射右侧编辑框中心坐标。
+- 相关验证：随后右侧 Table 区域测试通过；此前既有 Binary 焦点测试出现一次瞬态失败，重跑标准 UI 套件通过。
+
+# 2026-09-10 V4.01 UI 验证脚本参数修复
+
+- 阶段：`verify_v3_runtime.ps1 -Mode UiTest`。
+- 症状：`-TestArguments` 原先未生效，且 PowerShell 数组拼接会使 QtTest 无法正确识别单个测试用例。
+- 根因：UiTest 分支固定使用默认数组，并将嵌套数组一次性传入进程参数。
+- 修复：当提供 `-TestArguments` 时使用指定用例，并逐项写入参数列表；默认用例仍保持完整 UI 套件。
+- 验证：右侧 Table 用例单独运行通过，默认 UI 套件通过。
