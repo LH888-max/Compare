@@ -189,7 +189,7 @@ switch ($Mode) {
         $resolvedTest = (Resolve-Path -LiteralPath $TestExecutable).Path
         $resolvedQtBin = (Resolve-Path -LiteralPath $QtBin).Path
         $testLog = Join-Path ([System.IO.Path]::GetTempPath()) ("compare-ui-test-" + [guid]::NewGuid().ToString('N') + '.txt')
-        $arguments = @(
+        $defaultArguments = @(
             'multiTabSessionsSwitchCloseReorderAndRestore',
             'queuedRecompareStaysWithOriginalSession',
             'closingSessionDiscardsQueuedRecompare',
@@ -198,13 +198,19 @@ switch ($Mode) {
             'binarySessionTransitionsAndWindowCloseAreGuarded',
             'binaryEditsDynamicallyRecompareWithoutSaving',
             'binaryDynamicRecompareLimitUsesChineseBoundary',
+            'filesDroppedOnRightTablePathRegionStayOnRight',
             'sessionCountLimitUsesChineseWarning',
             'dirtyWorkspaceReplacementRequiresConfirmation',
-            'allWorkflowSessionsSearchRenameDeleteAndLock',
-            '-o',
-            "$testLog,txt",
-            '-v1'
+            'allWorkflowSessionsSearchRenameDeleteAndLock'
         )
+        $testCases = if ($TestArguments.Count -gt 0) { $TestArguments } else { $defaultArguments }
+        $arguments = [System.Collections.Generic.List[string]]::new()
+        foreach ($testCase in $testCases) {
+            [void]$arguments.Add([string]$testCase)
+        }
+        [void]$arguments.Add('-o')
+        [void]$arguments.Add("$testLog,txt")
+        [void]$arguments.Add('-v1')
         $info = New-ProcessStartInfo -Executable $resolvedTest -WorkingDirectory (Split-Path $resolvedTest -Parent) -Arguments $arguments -DependencyPath $resolvedQtBin -Redirect
         try {
             $result = Invoke-RedirectedProcess -StartInfo $info -TimeoutMilliseconds 300000

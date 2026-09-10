@@ -144,6 +144,7 @@ private slots:
     void filesDroppedIntoMainWindowLoadAndAutoCompare();
     void filesDroppedOnBinaryPathFieldUseRealEvents();
     void filesDroppedOnRightBinaryPathPaneStayOnRight();
+    void filesDroppedOnRightTablePathRegionStayOnRight();
     void filesDroppedOnHexContentUseRealEvents();
     void dragDropRejectsMixedAndExcessiveInputs();
     void filesDroppedOnTextContentUseRealEvents();
@@ -2180,7 +2181,8 @@ void CompareWindowUiTests::filesDroppedIntoMainWindowLoadAndAutoCompare()
 
 namespace {
 
-bool sendLocalFileDrop(QWidget* target, const QStringList& paths)
+bool sendLocalFileDrop(QWidget* target, const QStringList& paths,
+                       const QPoint& dropPoint = QPoint(4, 4))
 {
     if (!target) {
         return false;
@@ -2191,13 +2193,13 @@ bool sendLocalFileDrop(QWidget* target, const QStringList& paths)
     }
     QMimeData mimeData;
     mimeData.setUrls(urls);
-    QDragEnterEvent enterEvent(QPoint(4, 4), Qt::CopyAction, &mimeData,
+    QDragEnterEvent enterEvent(dropPoint, Qt::CopyAction, &mimeData,
                                Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(target, &enterEvent);
     if (!enterEvent.isAccepted()) {
         return false;
     }
-    QDropEvent dropEvent(QPointF(4, 4), Qt::CopyAction, &mimeData,
+    QDropEvent dropEvent(QPointF(dropPoint), Qt::CopyAction, &mimeData,
                          Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(target, &dropEvent);
     return dropEvent.isAccepted();
@@ -2266,6 +2268,29 @@ void CompareWindowUiTests::filesDroppedOnRightBinaryPathPaneStayOnRight()
     QLineEdit* rightEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"));
     QVERIFY(rightPane && leftEdit && rightEdit);
     QVERIFY(sendLocalFileDrop(rightPane, QStringList() << rightPath));
+    QCOMPARE(rightEdit->text(), QDir::toNativeSeparators(rightPath));
+    QCOMPARE(leftEdit->text(), QString());
+}
+
+void CompareWindowUiTests::filesDroppedOnRightTablePathRegionStayOnRight()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString rightPath = directory.filePath(QStringLiteral("right-table.dat"));
+    QVERIFY(writeTestFile(rightPath, QByteArray("right")));
+    CompareWindow window;
+    window.launchWorkflow(QStringLiteral("table"));
+    window.show();
+    QCoreApplication::processEvents();
+    QLineEdit* leftEdit = window.findChild<QLineEdit*>(QStringLiteral("tableLeftPath"));
+    QLineEdit* rightEdit = window.findChild<QLineEdit*>(QStringLiteral("tableRightPath"));
+    QWidget* pathBar = rightEdit;
+    while (pathBar && pathBar->objectName() != QStringLiteral("sessionPathBar")) {
+        pathBar = pathBar->parentWidget();
+    }
+    QVERIFY(pathBar && leftEdit && rightEdit);
+    QVERIFY(sendLocalFileDrop(pathBar, QStringList() << rightPath,
+                              rightEdit->mapTo(pathBar, rightEdit->rect().center())));
     QCOMPARE(rightEdit->text(), QDir::toNativeSeparators(rightPath));
     QCOMPARE(leftEdit->text(), QString());
 }

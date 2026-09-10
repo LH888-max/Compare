@@ -3128,7 +3128,14 @@ void CompareWindow::openDroppedUrlsForTarget(const QVariantList& urls, QWidget* 
 
     if (!hasSide && target && dropPosition.x() >= 0 && dropPosition.y() >= 0) {
         const QPoint globalPoint = target->mapToGlobal(dropPosition.toPoint());
-        QWidget* page = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+        QWidget* page = target;
+        while (page && page != this
+               && !page->objectName().endsWith(QStringLiteral("WorkflowPage"))) {
+            page = page->parentWidget();
+        }
+        if (!page || page == this) {
+            page = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+        }
         if (page) {
             const QList<QWidget*> candidates = page->findChildren<QWidget*>();
             for (QWidget* candidate : candidates) {
