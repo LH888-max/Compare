@@ -8,6 +8,7 @@
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QMainWindow>
+#include <QPointF>
 #include <QStringList>
 #include <QVariant>
 #include <QVector>
@@ -112,7 +113,8 @@ private slots:
     void showSettings();
     void updateFormatActions();
     void openDroppedPath(const QString& path, bool rightSide);
-    void openDroppedUrlsForTarget(const QVariantList& urls, QWidget* target);
+    void openDroppedUrlsForTarget(const QVariantList& urls, QWidget* target,
+                                  const QPointF& dropPosition = QPointF(-1, -1));
     void findBytes();
     void findNext();
     void findPrevious();

@@ -834,7 +834,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     pathLayout->setSpacing(8);
 
     QFrame* leftPathPane = new QFrame(this);
-    leftPathPane->setObjectName(text("pathPane"));
+    leftPathPane->setObjectName(text("leftPathPane"));
     QHBoxLayout* leftPathLayout = new QHBoxLayout(leftPathPane);
     leftPathLayout->setContentsMargins(4, 0, 4, 0);
     QLabel* leftBadge = new QLabel(text("A"), this);
@@ -851,7 +851,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     leftPathLayout->addWidget(leftFileButton_);
 
     QFrame* rightPathPane = new QFrame(this);
-    rightPathPane->setObjectName(text("pathPane"));
+    rightPathPane->setObjectName(text("rightPathPane"));
     QHBoxLayout* rightPathLayout = new QHBoxLayout(rightPathPane);
     rightPathLayout->setContentsMargins(4, 0, 4, 0);
     QLabel* rightBadge = new QLabel(text("B"), this);
@@ -1397,7 +1397,7 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
             for (const QUrl& url : drop->mimeData()->urls()) {
                 urls.append(QVariant::fromValue(url));
             }
-            openDroppedUrlsForTarget(urls, target);
+            openDroppedUrlsForTarget(urls, target, drop->position());
             drop->acceptProposedAction();
             return true;
         }
@@ -2845,17 +2845,6 @@ bool CompareWindow::openStartupArguments(const QStringList& arguments)
 
 bool CompareWindow::openDefaultStartupPage()
 {
-    bincompare::CompareSession session;
-    if (autoSavedSession(&session)) {
-        const QFileInfo leftInfo(QDir::toNativeSeparators(session.leftPath));
-        const QFileInfo rightInfo(QDir::toNativeSeparators(session.rightPath));
-        if (leftInfo.isFile() && rightInfo.isFile()) {
-            return applyBinarySession(
-                session,
-                text("已恢复上次二进制比较，请按 F5 开始比较；需要会话主页可从“会话 > 工作台”打开。"));
-        }
-    }
-
     openNewWorkflowSession(QStringLiteral("binary"));
     statusLabel_->setText(
         text("已打开新的二进制比较页，请选择左右文件后按 F5 开始比较；需要会话主页可从“会话 > 工作台”打开。"));
@@ -3078,7 +3067,8 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
     refreshBinaryViewsForPaths(true);
 }
 
-void CompareWindow::openDroppedUrlsForTarget(const QVariantList& urls, QWidget* target)
+void CompareWindow::openDroppedUrlsForTarget(const QVariantList& urls, QWidget* target,
+                                             const QPointF& dropPosition)
 {
     if (compareThread_ || searchThread_ || replaceThread_) {
         QMessageBox::warning(this,
@@ -3134,6 +3124,28 @@ void CompareWindow::openDroppedUrlsForTarget(const QVariantList& urls, QWidget* 
             break;
         }
         current = current->parentWidget();
+    }
+
+    if (!hasSide && target && dropPosition.x() >= 0 && dropPosition.y() >= 0) {
+        const QPoint globalPoint = target->mapToGlobal(dropPosition.toPoint());
+        QWidget* page = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+        if (page) {
+            const QList<QWidget*> candidates = page->findChildren<QWidget*>();
+            for (QWidget* candidate : candidates) {
+                const QString name = candidate->objectName();
+                if (!name.contains(QStringLiteral("Path"), Qt::CaseInsensitive)
+                    || (!name.contains(QStringLiteral("left"), Qt::CaseInsensitive)
+                        && !name.contains(QStringLiteral("right"), Qt::CaseInsensitive))) {
+                    continue;
+                }
+                const QRect globalRect(candidate->mapToGlobal(QPoint(0, 0)), candidate->size());
+                if (globalRect.contains(globalPoint)) {
+                    rightSide = name.contains(QStringLiteral("right"), Qt::CaseInsensitive);
+                    hasSide = true;
+                    break;
+                }
+            }
+        }
     }
 
     if (paths.size() == 1) {
