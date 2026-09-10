@@ -1,7 +1,7 @@
 # Compare 源码维护说明
 
 当前发布基线：V3.99（`Final_Releases/V3.99_20260915_000000`，公共 Compare Shell 视觉与实际所有权迁移）  
-当前开发目标：V4.00 Beyond Compare 风格视觉、运行状态与使用习惯校准
+当前开发目标：V4.01 Beyond Compare 风格路径输入、会话默认值与视觉校准
 主程序：`Compare.exe`
 
 产品目标、当前发布事实和长期路线以根目录 `README.md` 与 `ITERATION_PLAN.md` 为准。本文件只记录源码侧入口和维护契约。

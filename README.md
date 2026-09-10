@@ -1,7 +1,7 @@
 # Compare
 
 当前发布版：`V3.99_20260918_000000`（公共 Compare Shell 视觉与实际所有权迁移）  
-当前开发目标：V4.00 Beyond Compare 风格视觉、运行状态与使用习惯校准  
+当前开发目标：V4.01 Beyond Compare 风格路径输入、会话默认值与视觉校准  
 平台：Windows 10 / 11 x64  
 作者：李昊
 

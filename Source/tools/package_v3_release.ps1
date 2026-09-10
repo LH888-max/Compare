@@ -182,18 +182,18 @@ switch ($Phase) {
             $documentSource = if ($document -eq 'README.md') {
                 Join-Path $workDir 'README.md'
             } else {
-                Join-Path $sourceDir 'docs\V4.00_PROGRESS_UX_STATUS.md'
+                Join-Path $sourceDir 'docs\V4.01_PATH_DRAG_STATUS.md'
             }
             if (-not (Test-Path -LiteralPath $documentSource -PathType Leaf)) { throw "发布文档缺少：$documentSource" }
             Copy-Item -LiteralPath $documentSource -Destination (Join-Path $stagingDir $document)
         }
         $buildInfo = @"
-Software-Version: V4.0
-Build: 20260909_170000
+Software-Version: V4.1
+Build: 20260910_120000
 Build-Date: 2026-09-09
 Release-Status: candidate
 Formal-Audit: not-run
-Primary-Goal: V4.0 Beyond-style progress, running-state and close-protection UX
+Primary-Goal: V4.01 Beyond-style path input, session defaults and visual UX
 Toolchain: PowerShell 7; MSVC 19.44 x64; Qt 6.8.3; C++20
 CTest: see separately captured test evidence
 QML-Lint: see separately captured lint evidence

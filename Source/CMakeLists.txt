@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 4.0.0.0 LANGUAGES CXX RC)
+project(Compare VERSION 4.1.0.0 LANGUAGES CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -347,8 +347,8 @@ function(add_bfc_test directory target source_stem)
                 -Mode UiTest
                 -ScaleFactor 1
                 -TestExecutable "$<TARGET_FILE:${target}>"
-                -ExpectedVersion V4.0
-                -ExpectedBuild 20260909_170000)
+                -ExpectedVersion V4.1
+                -ExpectedBuild 20260910_120000)
     else()
         add_test(NAME ${target} COMMAND ${target})
     endif()

@@ -143,6 +143,8 @@ private slots:
     void binarySelectingFilesLoadsAndAutoCompares();
     void filesDroppedIntoMainWindowLoadAndAutoCompare();
     void filesDroppedOnBinaryPathFieldUseRealEvents();
+    void filesDroppedOnRightBinaryPathPaneStayOnRight();
+    void filesDroppedOnRightTablePathRegionStayOnRight();
     void filesDroppedOnHexContentUseRealEvents();
     void dragDropRejectsMixedAndExcessiveInputs();
     void filesDroppedOnTextContentUseRealEvents();
@@ -809,28 +811,12 @@ void CompareWindowUiTests::emptyStartupOpensRecentOrNewComparePage()
     QCOMPARE(recentStack->currentWidget()->objectName(),
              QStringLiteral("binaryWorkflowPage"));
     QCOMPARE(recentWindow.findChild<QLineEdit*>(
-                 QStringLiteral("binaryLeftPath"))->text(),
-             leftFile);
+                 QStringLiteral("binaryLeftPath"))->text(), QString());
     QCOMPARE(recentWindow.findChild<QLineEdit*>(
-                 QStringLiteral("binaryRightPath"))->text(),
-             rightFile);
-    QCOMPARE(recentWindow.findChild<QLineEdit*>(
-                 QStringLiteral("binaryStartOffsetA"))->text(),
-             QStringLiteral("7"));
-    QCOMPARE(recentWindow.findChild<QLineEdit*>(
-                 QStringLiteral("binaryStartOffsetB"))->text(),
-             QStringLiteral("9"));
-    QCOMPARE(recentWindow.findChild<QLineEdit*>(
-                 QStringLiteral("binaryCompareLength"))->text(),
-             QStringLiteral("11"));
-    QCOMPARE(recentWindow.findChild<QLineEdit*>(
-                 QStringLiteral("binaryLineBytes"))->text(),
-             QStringLiteral("32"));
+                 QStringLiteral("binaryRightPath"))->text(), QString());
     const QString recentStatus = recentWindow.findChild<QLabel*>(
         QStringLiteral("binaryStatusLabel"))->text();
-    QVERIFY(recentStatus.contains(QString::fromUtf8("当前差异"))
-            || recentStatus.contains(QString::fromUtf8("正在比较文件，请勿关闭窗口"))
-            || recentStatus.contains(QString::fromUtf8("已恢复上次二进制比较")));
+    QVERIFY(recentStatus.contains(QString::fromUtf8("请选择左右文件")));
 }
 
 void CompareWindowUiTests::completeWorkspaceRoundTripsAndRejectsPartialRestore()
@@ -2195,7 +2181,8 @@ void CompareWindowUiTests::filesDroppedIntoMainWindowLoadAndAutoCompare()
 
 namespace {
 
-bool sendLocalFileDrop(QWidget* target, const QStringList& paths)
+bool sendLocalFileDrop(QWidget* target, const QStringList& paths,
+                       const QPoint& dropPoint = QPoint(4, 4))
 {
     if (!target) {
         return false;
@@ -2206,13 +2193,13 @@ bool sendLocalFileDrop(QWidget* target, const QStringList& paths)
     }
     QMimeData mimeData;
     mimeData.setUrls(urls);
-    QDragEnterEvent enterEvent(QPoint(4, 4), Qt::CopyAction, &mimeData,
+    QDragEnterEvent enterEvent(dropPoint, Qt::CopyAction, &mimeData,
                                Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(target, &enterEvent);
     if (!enterEvent.isAccepted()) {
         return false;
     }
-    QDropEvent dropEvent(QPointF(4, 4), Qt::CopyAction, &mimeData,
+    QDropEvent dropEvent(QPointF(dropPoint), Qt::CopyAction, &mimeData,
                          Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(target, &dropEvent);
     return dropEvent.isAccepted();
@@ -2265,6 +2252,47 @@ void CompareWindowUiTests::filesDroppedOnBinaryPathFieldUseRealEvents()
         QStringLiteral("binaryProgressBar"));
     QVERIFY(progress != 0);
     QTRY_COMPARE(progress->value(), progress->maximum());
+}
+
+void CompareWindowUiTests::filesDroppedOnRightBinaryPathPaneStayOnRight()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString rightPath = directory.filePath(QStringLiteral("right-pane.bin"));
+    QVERIFY(writeTestFile(rightPath, QByteArray::fromHex("00112233")));
+    CompareWindow window;
+    window.show();
+    QCoreApplication::processEvents();
+    QWidget* rightPane = window.findChild<QWidget*>(QStringLiteral("rightPathPane"));
+    QLineEdit* leftEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
+    QLineEdit* rightEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"));
+    QVERIFY(rightPane && leftEdit && rightEdit);
+    QVERIFY(sendLocalFileDrop(rightPane, QStringList() << rightPath));
+    QCOMPARE(rightEdit->text(), QDir::toNativeSeparators(rightPath));
+    QCOMPARE(leftEdit->text(), QString());
+}
+
+void CompareWindowUiTests::filesDroppedOnRightTablePathRegionStayOnRight()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString rightPath = directory.filePath(QStringLiteral("right-table.dat"));
+    QVERIFY(writeTestFile(rightPath, QByteArray("right")));
+    CompareWindow window;
+    window.launchWorkflow(QStringLiteral("table"));
+    window.show();
+    QCoreApplication::processEvents();
+    QLineEdit* leftEdit = window.findChild<QLineEdit*>(QStringLiteral("tableLeftPath"));
+    QLineEdit* rightEdit = window.findChild<QLineEdit*>(QStringLiteral("tableRightPath"));
+    QWidget* pathBar = rightEdit;
+    while (pathBar && pathBar->objectName() != QStringLiteral("sessionPathBar")) {
+        pathBar = pathBar->parentWidget();
+    }
+    QVERIFY(pathBar && leftEdit && rightEdit);
+    QVERIFY(sendLocalFileDrop(pathBar, QStringList() << rightPath,
+                              rightEdit->mapTo(pathBar, rightEdit->rect().center())));
+    QCOMPARE(rightEdit->text(), QDir::toNativeSeparators(rightPath));
+    QCOMPARE(leftEdit->text(), QString());
 }
 
 void CompareWindowUiTests::filesDroppedOnHexContentUseRealEvents()
