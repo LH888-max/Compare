@@ -754,3 +754,15 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 3. 三个 `FSpec` 都不是 0 时比较 `FConverted`。左和右相等，选 0。否则中间和右相等，也选 0。否则左和中相等，选 1；不相等，选 2。
 
 选出的侧别交给 `GetConverted`。字节是 0 时，槽返回 0。不是 0 时再调用 `0xa5d244` 和 `0xa2c17c`。前者先调用第 52 节的 `0xa010ec`。后者对返回对象做虚调用 `+0x4c`。这个字节等于 3 时槽返回 1，否则返回 0。`+0x4c` 返回 3 的含义还没有名字。
+
+## 55. 低字节 3 是 `convertDFM`
+
+2026-10-28 05:58。`dumpbin /DISASM` 读 `0xa2c17c`、`0xa003c8` 和 `0xa5d244`，属性记录直接读可执行文件。不是 Ghidra 伪代码。
+
+`0xa2a030` 里的双字是 `0xa2a088`，自指针指向自己，类名是 `TTextFormat`。`0xa5d244` 先调用第 52 节的 `0xa010ec`，再把这个虚表交给 `0x4098f4`。返回对象接着被 `0xa2c17c` 使用。
+
+`0xa2c17c` 只有一条实质指令：`CALL dword ptr [EDX+0x4C]`，`EDX` 是对象自己的虚表。`TTextFormat`、`TLineFileFormat` 和 `TDataFormat` 的槽 `+0x4c` 都是 `0xa003c8`。这个函数是 `MOV EAX, [EAX+0x38]` 后返回。`TLineFileFormat` 的字段表里，`+0x38` 的名字是 `FConvertKindInt`，类型记录是 `Integer`。`TTextFormat` 继承这个字段。
+
+`TTextFormat` 的发布属性 `ConvertKind` 在 `0xa2a4ea` 一带。类型槽 `0xa28904` 指向 `0xa28908`，种类字节 3，短名字 `TTextConvertKind`。取值函数就是 `0xa2c17c`。这个枚举最小值 0，最大值 12。按记录顺序，3 的名字是 `convertDFM`，前后两项是 `convertAppAnsi` 和 `convertMSWord`。
+
+所以第 54 节里“虚调用 `+0x4c` 的低字节等于 3 才返回 1”，比的就是 `FConvertKindInt` 的低字节。枚举第 3 项是 `convertDFM`。字段类型记录仍是 `Integer`，这条指令没有先把整数收成枚举范围。
