@@ -77,7 +77,7 @@ Compare 的 `TextCompareOptions` 只有 `ignoreWhitespace`、`ignoreCase` 和 `l
 
 ## 7. 仍未知
 
-- `TBcQuickIntAlign` 槽 0 `0xa362f8` 的匹配步骤。`FUN_00a35e78` 只负责把结果分成三类记录。
+- 直接调用 `0x6da384` 的匹配步骤。`0xa362f8` 只创建 `TDiff` 并转交。
 - 模式字节 0 是否会进入 `FUN_00a3f02c`。
 - 索引 6 和 9 的语法元素名称。
 - `UseCloseness` 在 Quick 路径里是被忽略还是另有实现。帮助只说 Myers 不支持 similarity，这还不是 Quick 函数体的证据。
@@ -134,7 +134,9 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 
 `0xa3612c`、`0xa36130`、`0xa36134`、`0xa36138` 的自指针都不是自身，不是类的 VMT。
 
-`PTR_LAB_00a3ea00` 的自指针是自身，类名是 `TBcQuickIntAlign`，实例 20 字节，槽 0 在 `0xa362f8`。`FUN_00a35e78` 调用的就是这个槽。`0xa362f8` 的文件字节以 `55 8B EC` 开头，是函数入口，但这次 Ghidra 的函数表里没有这个过程，`analyze_function` 拒绝了它。Quick 的匹配步骤仍然没有伪代码。
+`PTR_LAB_00a3ea00` 的自指针是自身，类名是 `TBcQuickIntAlign`，实例 20 字节，槽 0 在 `0xa362f8`。`FUN_00a35e78` 调用的就是这个槽。`0xa362f8` 的文件字节以 `55 8B EC` 开头，是函数入口，但这次 Ghidra 的函数表里没有这个过程，`analyze_function` 拒绝了它。`resolve_containing_procedure` 在分析完成后返回 `found=false`、`reason=not_in_procedure`，Evidence `ev_262f47a319f1bbd97daac176802d2505aaf3b24501a9d5e9599be38517906eab`。
+
+`0xa362f8` 到 `0xa36368` 的 43 条指令没有循环。它用 `0x6d9f40` 处的 VMT 调用 `0x6da304`，把返回的对象放到 `+8`。这个 VMT 在 `0x6d9f98`，自指针是自身，类名是 `TDiff`，实例 116 字节。`0x6da304` 是它的虚方法槽 14。随后调用 `0xe62fb4`，把两个整数写到 `TDiff` 的 `+0x68` 和 `+0x6c`。再把两个数组指针和两个整数直接调用 `0x6da384`。返回字节为 0 时调用 `FUN_0040b2f0`，两个字符串是 `Assertion failure` 和 `C:\BCBuild\BCompare\Source\Bc\BcAlign.pas`，行号实参是 `0x1c4`。`0x6da384` 不在 `TDiff` 前 40 个虚方法槽中。逐条指令来自同一次 `inspect_native_instruction`，没有单独的 Evidence ID。
 
 `FUN_00a35dfc`，Evidence `ev_08a3d4231f66b4aee9f9fa4542f9d763c1a9ecf9f9fadda5ddd654e5b820d1e9`。长度不是 0 时，它看标签的前两个字节。字节是 0 就把该侧下标写成 -1；字节不是 0 就沿用当前下标并加上长度。然后调用虚方法 `+0x18`。四个标签的前两个字节是：
 
