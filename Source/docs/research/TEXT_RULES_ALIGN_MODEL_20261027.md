@@ -812,3 +812,13 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `0xa33d28` 的发布名字是这个列表的 `GetItems`，代码指针在 `0xa3263a`。它先调用 `0xa33898`。那一段和上一节的折半一样，读的是列表自己的 `FCount`（`+8`）和 `FItems`（`+0xc`）。索引在表里返回 1，不在返回 0。然后 `0xa33d57` 用同一个索引调用 `GetItemsDefault`，再 `XOR AL, DL`。所以返回字节是“在名单里”和默认类别位的异或。6 和 9 的默认值是 0，其余已检查的非负索引默认值是 1。在名单里就把这个默认值翻过来。
 
 `0xa3da70` 把这个字节写到 `[EBP-1]`。`0xa3da73` 先把 `[EBP-2]` 写成 0。`[EBP-1]` 是 0 时直接跳到 `0xa3dae2`，不再调用 `GetElementCaseSigs`。不是 0 时才走第 56 节那个按侧别读 `CaseSig` 的循环，命中就把 `[EBP-2]` 写成 1。函数最后 `MOVZX EAX, word [EBP-2]`。低字节是这个 `CaseSig` 结果，高字节仍是刚才的异或结果。
+
+## 59. 返回字写入 `FHandlings`
+
+2026-10-28 06:05。`dumpbin /DISASM` 读 `0xa3db88`。字段和记录来自类型信息。不是 Ghidra 伪代码。
+
+`TTextContent` 的发布方法 `ProcessNeedRun` 在 `0xa3db88`。第三参数是 3 时，对 `FFormat` 调用 `0x82eff4`，`EDX` 是 `0x1a`。`TTextFormat` 的属性 `TabSize` 就是这个取值函数，`Index` 是 26。结果写入 `FLines` 的 `+0x8c`。第三参数是 4 时，取 `FFormat` 的 `+0x54`，也就是 `FGrammar`，用它的 `FCount` 加 4 再乘 2，调用 `0x406bbc` 分配这块字节，指针写入 `FLines` 的 `+0x88`。
+
+`FLines` 在 `TLineFileContent` 的 `+0x58`，声明类型是 `TLineFileList`。那个类的实例只有 `0x7c` 字节。`TTextContent.LinesClass`（`0xa3de40`）返回 `0xa37668`，这是 `TTextContentLineList` 的自指针。这个子类的实例是 `0x94` 字节，`+0x88` 的名字是 `FHandlings`，类型 `PTextHandlingArray`；`+0x8c` 的名字是 `FTabSize`。上面两个写入偏移和这两个字段一致。
+
+循环从 -4 写到语法项个数减 1。每一项调用 `0xa3d988`，把返回的字写进 `[基址+索引*2+8]`。索引 -4 正好落在分配块的开头。`TTextHandling` 是 2 字节的记录，偏移 0 的字段名是 `CaseSig`，偏移 1 的字段名是 `Sig`，类型记录都是 `Boolean`。返回字的低字节因此对着 `CaseSig`，高字节对着 `Sig`。
