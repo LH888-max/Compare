@@ -260,6 +260,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 06:50 侧别 0 和 1 取 `FSession.FContents` 的 `FLines`。A4 仍为 `executing`。
 - 2026-10-28 06:53 两侧 `FStreamSize` 相加写入 `FProgressTotalSize`。A4 仍为 `executing`。
 - 2026-10-28 06:55 `OrphansAlwaysSig` 非 0 且两侧 `GetIsSig` 不同时，等级直接成为 5。A4 仍为 `executing`。
+- 2026-10-28 06:56 等级未到 5 时，还存在的一侧单独推进。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
