@@ -1117,3 +1117,11 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 没有进入上面的条件时，再把 `FSpec` 和 `0xE047DC` 处的 `clipboard://` 比较。不相等就到 `0xe045ad`。相等时取 `FSession`（`+0x28`），调用虚槽 `+0x16C`。返回字节是 2 也到 `0xe045ad`。不是 2 时调用 `FClipStream` 的虚槽 0，长度在 `EDX:EAX`。不是 0 就离开。是 0 时用同一个标识 `0xDF8C54`，再走 `0x431350` 和 `0x40aaa8`。
 
 `0xe045ad` 本身是这段函数的清理：弹出异常帧，清掉局部字符串和接口，然后返回。第 79 节说其余下标进入这里。那里没有再读 `FSpec`。
+
+## 87. `+0xAD` 是 `TFileSession.FGenerateLevel`
+
+2026-10-28 07:36。字段来自 `TFileSession` 的发布字段表，类型来自 `0xdf5d40` 的枚举记录。父类链沿用第 39 节。不是 Ghidra 伪代码。
+
+`TFileSession` 在 `+0xAC` 放 `FGenerateFromScript`，在 `+0xAD` 放 `FGenerateLevel`，在 `+0xB0` 放 `FOutput`。`FGenerateLevel` 前面的类型指针是 `0xdf5d3c`，它指向 `0xdf5d40`。那里的种类字节是 3，名字是 `TFileGenerateLevel`。最小值是 0，最大值是 3。四个名字依次是 `genCompareFull`、`genCompareInfo`、`genMergeOutput`、`genMergeOutputForce`。类型数据的第一个字节是 1。下一项字段在 `+0xB0`，所以这个值只占 `+0xAD` 的一个字节，后面两个字节是空隙。
+
+第 39 节已经记下 `TTextSession` 的父类链经过 `TLineFileSession`、`TFileSession`。这两个类自己的字段表里没有另一个偏移 `0xAD`。因此第 75 节比较的那个字节就是 `FGenerateLevel`。等于 1 时，枚举名是 `genCompareInfo`。
