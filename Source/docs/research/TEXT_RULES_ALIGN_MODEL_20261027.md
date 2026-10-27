@@ -1027,3 +1027,15 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 每一项先看 `FNeeds` 的对应字节。是 0 就跳过。不是 0 就用 `ECX` 等于这个下标，调用虚槽 `+8`。`TTextContent` 的这个槽是 `0xa3db88`，也就是第 59 节的 `ProcessNeedRun`。`EDX` 是 `0xe03e28` 的第二个参数，即 `0xe06b3c` 新建的 `TSimpleJob`。调用返回后，把这个字节写成 0。
 
 `ProcessNeedRun` 先调用 `0x9ff748`，那是 `TLineFileContent` 的同一个槽。然后把 `ECX` 减 3。结果是 0 才进入下标 3 的分支，再减 1 变成 0 才进入下标 4 的分支。下标 0、1、2 直接到 `0xa3dc5e` 返回，不进入第 59 节那两个分支。
+
+## 79. 父类 `ProcessNeedRun` 按下标 0、1、2 分发
+
+2026-10-28 07:08。`dumpbin /DISASM` 读 `0x9ff748`、`0xe0411c` 和 `0xdf8f4c`。不是 Ghidra 伪代码。
+
+`TLineFileContent` 的槽 `+8` 在 `0x9ff748`。它先调用 `TFileContent` 的同一个槽 `0xe0411c`。那里把下标减 1：减出借位就是下标 0，进入 `0xe04155`；结果为 0 就是下标 1，进入 `0xe0452f`；其余下标进入 `0xe045ad`。这一节没有展开后两个地址。
+
+下标 0 时，`FClipStream`（`+0x38`）不是 0 就用行号 `0x123d` 调用 `0x40b2f0`。然后把 `FSpec` 交给 `0xdf8f4c`。它用 `0x40c950` 和 Unicode 字符串 `clipboard://` 比较，不相等再和 `pipe://` 比较。
+
+回到 `0x9ff748` 后，下标再减 1。结果为 0 是下标 1，进入 `0x9ff790`；再减成 0 是下标 2，进入 `0x9ffa10`。其他下标，包括 0、3、4，直接到 `0x9ffb37` 做清理并返回。
+
+下标 1 在 `0x9ff790` 看 `FStream`（`+0x5c`）。不是 0 就用行号 `0x1d0` 调用 `0x40b2f0`。然后取 `FLines` 的 `+0x74`，也就是 `FTmpStream`。
