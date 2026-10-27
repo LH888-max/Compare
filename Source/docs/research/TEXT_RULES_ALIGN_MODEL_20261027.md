@@ -77,7 +77,7 @@ Compare 的 `TextCompareOptions` 只有 `ignoreWhitespace`、`ignoreCase` 和 `l
 
 ## 7. 仍未知
 
-- `0xa363fc`、`0xa36474`、`0xa3647c`、`0xa36488` 的指令做什么。Ghidra 没有把它们收成过程。
+- `0x6dad14` 和 `0x6dad1c` 的指令做什么。`0xa3647c` 调用前者，`0xa36488` 调用后者。
 - 谁把对象 `+100` 写成非 0。`FUN_006dad3c` 只在 `+0x6a` 非 0 时调用 `+0x68`，自己不写这个字节。
 - 模式字节 0 是否会进入 `FUN_00a3f02c`。
 - 索引 6 和 9 的语法元素名称。
@@ -286,4 +286,27 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 | `0xa3647c` | `8B 40 08 E8 90 48 CA FF C3 8D 40 00 53 56 57 8B` |
 | `0xa36488` | `53 56 57 8B F9 8B F2 8B D8 8B CF 8B D6 8B 43 08` |
 
-这些只是文件字节，还不是指令解码。
+指令解码见第 19 节。
+
+## 19. 四个槽的指令
+
+`resolve_containing_procedure` 对这四个地址都是 `found=false`、`reason=not_in_procedure`。
+
+| 地址 | Evidence |
+|---|---|
+| `0xa363fc` | `ev_5fb8274a9b6ba40eb5af2a1e4ab64952c60d4d3954b3245566d3cfcf38eb8c68` |
+| `0xa36474` | `ev_466483f6dc47014b2311d040313706c9e34013812738f58ee348c88fecd4180d` |
+| `0xa3647c` | `ev_40f026e3980c321835f627268646125aa19c5374fe6ccdf8a60e6be997d03467` |
+| `0xa36488` | `ev_b023bf2decc73ec661bd0b103a14ab79b843ebea7b26ea67f537b5283eb81ef5` |
+
+同一次会话的 `inspect_native_instruction` 逐条结果没有单独的 Evidence ID。
+
+`0xa363fc`，虚表 `+4`：`MOV EAX, [EAX+8]`，`CALL 0x409600`，`RET`。
+
+`0xa36474`，虚表 `+8`：`MOV EAX, 4`，`RET`。EAX 被写成 4。不把 4 叫做记录条数。
+
+`0xa3647c`，虚表 `+0x10`：`MOV EAX, [EAX+8]`，`CALL 0x6dad14`，`RET`。
+
+`0xa36488`，虚表 `+0x14`：先保存 EBX、ESI、EDI。EDI 抄 ECX，ESI 抄 EDX，EBX 抄 EAX，然后把 ECX、EDX 设回原值。接着 `MOV EAX, [EBX+8]`，`CALL 0x6dad1c`，再恢复三个寄存器并 `RET`。
+
+`0x6dad14` 和 `0x6dad1c` 这次没有解码。
