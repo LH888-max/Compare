@@ -1185,3 +1185,13 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `+0x1C` 到 `+0x1F` 还在这 32 个字节里，但字段表没有名字。`+0x20` 已经等于实例长度，不在这个类里面。
 
 第 92 节的 `0xa00f84` 在 `BL` 为 3 时，返回的是 `FOutput+0x1C` 那个没有名字的双字。`0xa01148` 在 `BL` 为 3 时，返回的是 `FOutput+0x20`。那个地址超出 `TFileOutput` 本身。这一节不把它写成字段。
+
+## 94. `0x9ff45c` 取出格式对象，再读 `+0x48`
+
+2026-10-28 07:55。`dumpbin /DISASM` 读 `0x9ff3ba`、`0x9ff45c`、`0xe08d4c` 和 `0xe088e0`。字段沿用 `TFileContent`、`TFileOutput` 和 `TLineFileFormat` 的字段表。不是 Ghidra 伪代码。
+
+`0x9ff45c` 先调用第 92 节的 `0x9ff474`，再把返回值放进 `EDX`，用 `FLines` 的 `FSession` 调用 `0xa010ec`。那个函数只转到 `0xe08d4c`。
+
+`BL` 不是 3 时，`0xe08d4c` 用 `0xe088e0` 取 `FContents[EDX & 0x7F]`，返回内容 `+0x20` 的 `FFormat`。`BL` 是 3 时，返回 `FOutput+4`。`TFileOutput` 的 `+4` 也是 `FFormat`。
+
+回到 `0x9ff390` 后，下一条指令是 `MOVZX EAX, BYTE PTR [EAX+48h]`，然后把这个字节压栈。`TFileFormat` 的实例长度是 `0x34`，自身字段停在 `+0x2f`，所以 `+0x48` 不是它的字段。`TLineFileFormat` 的实例长度是 `0x50`，字段表把 `+0x48` 叫做 `FCtrlZIsEOF`。`TTextFormat` 自己的字段从 `+0x4c` 开始，这个偏移不在它自己的表里。这一节只确定读取的是格式对象的这个字节，没有证明运行时的对象一定是 `TTextFormat`。
