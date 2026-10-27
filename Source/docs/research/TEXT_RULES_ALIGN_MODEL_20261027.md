@@ -1207,3 +1207,13 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 调用点在压入自己的 4 个栈参数之前，先压入虚槽 `+0xF4` 的返回值，再压入第 94 节那个格式字节。按这个压栈顺序，它们分别落到 `FCodePage` 和 `FCtrlZIsEOF`。`FCharPerLine` 和 `FTgtStream` 来自更早的栈值。`FLines` 虚槽 `+0x30` 可能弹掉一个参数，所以这一节不确定那两个更高的参数各是哪一次压栈。
 
 写完字段后，用两个 0 调用 `0x4c26b4` 处理 `FSrcStream`。`FTgtStream` 不是 0 时也对它调用一次。`0x4c268c` 的 `EDX:EAX` 写入 `+0x50` 的 `FStreamPosition`。`FSrcStream` 虚槽 0 的 `EDX:EAX` 写入 `+0x58` 的 `FStreamSize`。然后按 `FCharPerLine` 的两倍调用 `0x406bbc`，结果放到 `+0x44` 的 `FLineBufW`。`0x710a08` 认为代码页是 1200 或 1201 时，把 `+0x22` 的 `FIsMBCS` 写成 0，再分配 `0x8000` 个字节。
+
+## 96. `0x7b8f94` 不读新解析器，只重置 `FRangeCount`
+
+2026-10-28 07:58。`dumpbin /DISASM` 读 `0x9ff3e0` 和 `0x7b8f94`。`+0x60`、`+0x64` 来自父类 `TSsEditLineList` 的字段表。不是 Ghidra 伪代码。
+
+`0x9ff390` 把 `0x7a77d8` 的返回值放进 `EDX`，`EAX` 仍是 `FLines`，然后调用 `0x7b8f94`。`0x7b8f94` 只把 `EAX` 存进 `EBX`，后面没有再读 `EDX`。新解析器没有被这个函数使用。
+
+它先调用 `0x7b6848`。然后 `EDX=0x0A`、`EAX=0` 调用 `0x6fee80`，把返回值压栈。`ECX=1`，`EDX` 取全局 `0x7b7384`，`EAX` 指向 `FLines+0x64`，调用 `0x40de88`，再把刚才压入的值弹出。
+
+`+0x64` 的名字是 `FRanges`。函数把这块里的第一个双字、偏移 4 的字节和偏移 8 的双字都写成 0。然后把 `+0x60` 写成 1。这个字段名是 `FRangeCount`。`0x7b6848` 和 `0x6fee80` 的内部这一节没有展开。
