@@ -77,7 +77,7 @@ Compare 的 `TextCompareOptions` 只有 `ignoreWhitespace`、`ignoreCase` 和 `l
 
 ## 7. 仍未知
 
-- 文件字节 `C6 /0 64` 出现在 `0x6d9430`、`0x6d950c`、`0x6da37c`。还没有确认它们是不是给 `+100` 写立即数的指令。
+- `FUN_006d9438` 从 `0x6d9438` 到 `0x6d950c` 的开头做什么。`0x6d950c` 只看到把 `[EBX+0x64]` 写成 0。
 - 谁把对象 `+100` 写成非 0。`FUN_006dad3c` 只在 `+0x6a` 非 0 时调用 `+0x68`，自己不写这个字节。
 - 模式字节 0 是否会进入 `FUN_00a3f02c`。
 - 索引 6 和 9 的语法元素名称。
@@ -328,3 +328,13 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `FUN_00a35e78` 的伪代码已经在 Evidence `ev_2ed243197a4c4fb75030b1cabfac7d7dfcd6c61d915e6bb1e1b85dd16507da40`。它用虚方法 `+0x10` 取次数，再用虚方法 `+0x14` 把第 i 条写到 `local_28`。循环里没有别的赋值，接着读 `local_28[0]`、`local_24`、`local_1c`。按这些名字里的栈偏移，`local_24` 在 `local_28` 之后 4 字节，`local_1c` 在之后 12 字节。`local_28[0]` 为 0 走 `0xa36130`，为 1 走 `0xa36134`，为 2 走 `0xa36138`。对象 `+4` 的字节非 0 时，2 改成先后走 `0xa36134` 和 `0xa36130`。
 
 因此读到的种类字节就是这条 16 字节记录的首字节。仍不把 0、1、2 叫做插入、删除或修改。
+
+## 21. 三处字节里只有一处是指令
+
+`0x6d9430`，Evidence `ev_3d7f1b4080352f2cbb1829ae37db0ea7a9a6d35468e4c83c81b0f283c9ddd13c`。`found=false`，`reason=not_in_procedure`。`inspect_native_instruction` 返回 undecodable。文件里的 `C6 40 64 01` 不是这条指令。
+
+`0x6da37c`，Evidence `ev_6328d3782ff8eeac71be33fc51f2ed9adcd763f273444ef62f59af2bf30bc70a`。同样 `not_in_procedure`，并且 undecodable。它在 `FUN_006da384` 入口前 8 字节，不能当成给 `+100` 写 1。
+
+`0x6d950c`，Evidence `ev_adf21f395d943681cec6d27b9bca74ab7f58ad27e66d91fa9ee2abf875e753d1`。`found=true`，落在 `FUN_006d9438`，入口 `0x6d9438`。过程体两段：`0x6d9438`–`0x6d95cf` 和 `0x6d95d7`–`0x6d95e3`，共 421 字节。从 `0x6d950c` 起的指令没有单独 Evidence ID。第一条是 `MOV byte ptr [EBX+0x64], 0`。这是把 `+100` 写成 0，不是写成非 0。
+
+同一段后面可见：用 `[EBX+0x5c]` 和 `[EBX+0x60]` 上的字节做相等比较，下标从 1 起，比较式带 `-1`。随后调用 `0x6d95e4`、`0x6d99f0`、`0x6d9a14`。栈上一个字节为 0 时，对 `[EBX+0x44]` 调用虚方法 `+8`。`0x6d9438` 到 `0x6d950c` 这一段不在这次列表里。
