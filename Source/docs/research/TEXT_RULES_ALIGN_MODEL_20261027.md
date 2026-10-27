@@ -702,3 +702,11 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `TTextFormat` 的 +0x54 是 `FGrammar`，类型 `TTextGrammar`。`TTextGrammar` 和父类 `TSsPropPersistentList` 的实例都是 `0x14` 字节，`TTextGrammar` 自己的字段表指针是 0。父类 `FCount` 在 +8，`FItems` 在 +0xc。`0x82e9d0` 先读 +0xc，再取 [EAX+EDX*4]。`0xa2bbd4` 用 +8 做上界，然后调用它。
 
 `TTextGrammarItem`.`FElement` 是 +8 的整数，类型指针 `0x40109c`。它的 `Create` 在 `0xa2b08c`，里面有 `MOV dword ptr [ESI+8], -1`。对齐函数从语法列表项的 +8 取值，交给 `FUN_00a33d28`；局部索引的初值也是 -1，用来走空白路径。6 和 9 仍是这个整数里的两个值，还没有名字。
+
+## 52. 0、1、2 是 `FContents` 的三个指针
+
+2026-10-28 05:20。`0xa010ec` 把会话和索引原样交给 `0xe08d4c`。索引不是 3 时，后者调用 `0xe088e0`，再读返回对象的 +0x20。`0xe088e0` 只有 `AND EDX, 0x7f` 和 `MOV EAX, [EAX+EDX*4+`0x90`]`。
+
+`TFileSession` 的字段表里，`FContents` 的偏移是 `0x90`，下一个字段 `FCritSect` 的偏移是 `0x9c`。中间 12 字节正好是三个指针。所以索引 0、1、2 取出的是这三个指针，不是插入、删除或修改。随后的 +0x20 是 `TFileContent`.`FFormat`。
+
+索引 3 会落到 `0x9c`，`0xe08d4c` 对 3 走另一条，不使用这张表。0、1、2 各自对应哪一侧，这一节还没有名字。
