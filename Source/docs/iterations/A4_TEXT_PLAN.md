@@ -254,6 +254,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 06:20 等级字节写到 `FCompareInfo` 每条记录的偏移 6。A4 仍为 `executing`。
 - 2026-10-28 06:36 `TFileCompareStatus` 的 4 和 3 是 `fcsInsigMod`、`fcsNoMod`。侧别 2 写偏移 6，不是 `Status`。A4 仍为 `executing`。
 - 2026-10-28 06:39 本类 `GetCompareStatus` 的槽 `+0xC0` 在参数为 2 时返回 0，只交回偏移 6。A4 仍为 `executing`。
+- 2026-10-28 06:42 记录偏移 `0x14` 是行内 UTF-16 码元。两个字不同时 `CompareTo` 返回 4。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
