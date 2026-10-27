@@ -1151,3 +1151,11 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `TLineFileList` 自己的虚槽 `+0x30` 指向 `0x7b8ef0`。那里只做 `PUSH EBP`、`MOV EBP, ESP`、`POP EBP`、`RET 4`，不读被丢掉的那个栈参数。第 89 节的调用走的是对象当时的 VMT。这一节没有枚举子类有没有换成别的函数。
 
 这个类自己的字段表从 `+0x68` 开始，名字是 `FHasBOM`。`0x9ff390` 在返回前执行 `MOV EAX, [EBX+38h]`，再把 `[EAX+21h]` 的一个字节写到 `[EBX+68h]`。`EBX` 是第 89 节的 `FLines`。`+0x38` 上的对象这一节没有命名。
+
+## 91. `0x9ff390` 把解析器的 `FHasBOM` 抄到行表
+
+2026-10-28 07:45。字段来自 `TSsLineList` 和 `TStreamLineParser` 的字段表。`dumpbin /DISASM` 读 `0x9ff3e9`。不是 Ghidra 伪代码。
+
+`TLineFileList` 的父类 `TSsEditLineList` 再继承 `TSsLineList`。`TSsLineList` 的实例长度是 68，`+0x38` 的字段名是 `FParser`。`TStreamLineParser` 的 `+0x21` 是 `FHasBOM`，前一个字段 `FCtrlZIsEOF` 在 `+0x20`，后一个 `FIsMBCS` 在 `+0x22`，所以它是一个字节。
+
+`0x9ff390` 的 `EBX` 是 `FLines`。返回前把 `[EBX+38h]` 的 `[+21h]` 写进 `[EBX+68h]`。前者是 `FParser.FHasBOM`，后者是第 90 节行表自己的 `FHasBOM`。
