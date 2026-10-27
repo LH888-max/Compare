@@ -211,6 +211,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 01:38 `FUN_006d9438` 已反编译。它按字节去掉相同前缀和后缀，中间段调用 `FUN_006d95e4`，并把 `+100` 写成 0。A4 仍为 `executing`。
 - 2026-10-28 01:45 `FUN_006d93b0` 取较大值，`FUN_006d93a8` 取较小值。`FUN_006d95e4` 与整数中间段同形，比较改为单字节。A4 仍为 `executing`。
 - 2026-10-28 01:52 `FUN_006d9d28` 按 0、1、2 调用 `FUN_006d9b30` 或 `FUN_006d9c34`。`FUN_006d99f0` 和 `FUN_006d9a14` 把 `+0x48`、`+0x4c` 交给 `FUN_004bdbf0`。A4 仍为 `executing`。
+- 2026-10-28 01:59 `FUN_006d9b30` 与 `FUN_006d9c34` 已反编译。控制与整数版相同，新建记录的调用换成 `FUN_006d9a94`、`FUN_006d9afc`、`FUN_006d9ac8`。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
