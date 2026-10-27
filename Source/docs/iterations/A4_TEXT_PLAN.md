@@ -206,6 +206,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 00:57 `FUN_004bdbf0` 把记录指针按 `+8` 的旧值写进指针数组并让 `+8` 加 1。`FUN_004bddd4` 按下标取回。`FUN_004be084` 改 `+0xc`。A4 仍为 `executing`。
 - 2026-10-28 01:06 `analyze_function` 拒绝 `0xa363fc`、`0xa36474`、`0xa3647c`、`0xa36488`：这些地址没有过程。文件前 16 字节已记录，指令尚未解码。A4 仍为 `executing`。
 - 2026-10-28 01:14 四个槽已逐条解码。`+8` 把 EAX 写成 4。`+0x10` 读取 `EAX+8` 后调用 `0x6dad14`。`+0x14` 读取 `EBX+8` 后调用 `0x6dad1c`。调用目标还没有解码。A4 仍为 `executing`。
+- 2026-10-28 01:22 `FUN_006dad14` 返回记录个数，`FUN_006dad1c` 抄出 16 字节。种类字节 0、1、2 就是记录首字节。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
