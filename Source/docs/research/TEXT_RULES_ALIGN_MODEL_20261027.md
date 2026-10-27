@@ -1195,3 +1195,15 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `BL` 不是 3 时，`0xe08d4c` 用 `0xe088e0` 取 `FContents[EDX & 0x7F]`，返回内容 `+0x20` 的 `FFormat`。`BL` 是 3 时，返回 `FOutput+4`。`TFileOutput` 的 `+4` 也是 `FFormat`。
 
 回到 `0x9ff390` 后，下一条指令是 `MOVZX EAX, BYTE PTR [EAX+48h]`，然后把这个字节压栈。`TFileFormat` 的实例长度是 `0x34`，自身字段停在 `+0x2f`，所以 `+0x48` 不是它的字段。`TLineFileFormat` 的实例长度是 `0x50`，字段表把 `+0x48` 叫做 `FCtrlZIsEOF`。`TTextFormat` 自己的字段从 `+0x4c` 开始，这个偏移不在它自己的表里。这一节只确定读取的是格式对象的这个字节，没有证明运行时的对象一定是 `TTextFormat`。
+
+## 95. `0x7a77d8` 按 `TStreamLineParser` 的字段填入代码页和 `FCtrlZIsEOF`
+
+2026-10-28 07:57。`dumpbin /DISASM` 读 `0x9ff3c6` 和 `0x7a77d8`。字段来自 `TStreamLineParser` 的字段表，VMT 是 `0x7a7154`，实例长度 124。不是 Ghidra 伪代码。
+
+`0x9ff390` 把 `DL` 设成 1，`ECX` 设成一开始放在 `EDX` 里的那个流，再调用 `0x7a77d8`。`EAX` 取自全局 `0x7a7108`，里面的值是 `0x7a7160`，比 `TStreamLineParser` 的 VMT 晚 12 个字节。`DL` 不是 0 时，函数先调用 `0x409c54`。新对象放在 `EBX`。
+
+`ECX` 写到 `+0x48` 的 `FSrcStream`。随后从栈上取值：一个双字写到 `+0x1C` 的 `FCodePage`；一个字节写到 `+0x20` 的 `FCtrlZIsEOF`；另一个双字先和 `0x10000` 比较，不小于就改成 `0x10000`，再写到 `+0x18` 的 `FCharPerLine`；还有一个双字写到 `+0x60` 的 `FTgtStream`。`+0x68` 的 `FOnCopied` 和 `+0x70` 的 `FOnEndingIgnored` 也从栈上抄入。`+0x6C` 和 `+0x74` 同样被写入，字段表没有这两个名字。
+
+调用点在压入自己的 4 个栈参数之前，先压入虚槽 `+0xF4` 的返回值，再压入第 94 节那个格式字节。按这个压栈顺序，它们分别落到 `FCodePage` 和 `FCtrlZIsEOF`。`FCharPerLine` 和 `FTgtStream` 来自更早的栈值。`FLines` 虚槽 `+0x30` 可能弹掉一个参数，所以这一节不确定那两个更高的参数各是哪一次压栈。
+
+写完字段后，用两个 0 调用 `0x4c26b4` 处理 `FSrcStream`。`FTgtStream` 不是 0 时也对它调用一次。`0x4c268c` 的 `EDX:EAX` 写入 `+0x50` 的 `FStreamPosition`。`FSrcStream` 虚槽 0 的 `EDX:EAX` 写入 `+0x58` 的 `FStreamSize`。然后按 `FCharPerLine` 的两倍调用 `0x406bbc`，结果放到 `+0x44` 的 `FLineBufW`。`0x710a08` 认为代码页是 1200 或 1201 时，把 `+0x22` 的 `FIsMBCS` 写成 0，再分配 `0x8000` 个字节。

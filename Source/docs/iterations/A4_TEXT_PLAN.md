@@ -281,6 +281,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 07:51 `0x9ff474` 从低字节 3 往下找同一份 `FLines`。A4 仍为 `executing`。
 - 2026-10-28 07:54 `TFileOutput` 没有 `+0x1C` 和 `+0x20` 的字段名。A4 仍为 `executing`。
 - 2026-10-28 07:55 `0x9ff45c` 取出格式对象后读 `+0x48`。A4 仍为 `executing`。
+- 2026-10-28 07:57 `0x7a77d8` 按 `TStreamLineParser` 写入代码页和 `FCtrlZIsEOF`。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
