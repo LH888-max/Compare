@@ -822,3 +822,11 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `FLines` 在 `TLineFileContent` 的 `+0x58`，声明类型是 `TLineFileList`。那个类的实例只有 `0x7c` 字节。`TTextContent.LinesClass`（`0xa3de40`）返回 `0xa37668`，这是 `TTextContentLineList` 的自指针。这个子类的实例是 `0x94` 字节，`+0x88` 的名字是 `FHandlings`，类型 `PTextHandlingArray`；`+0x8c` 的名字是 `FTabSize`。上面两个写入偏移和这两个字段一致。
 
 循环从 -4 写到语法项个数减 1。每一项调用 `0xa3d988`，把返回的字写进 `[基址+索引*2+8]`。索引 -4 正好落在分配块的开头。`TTextHandling` 是 2 字节的记录，偏移 0 的字段名是 `CaseSig`，偏移 1 的字段名是 `Sig`，类型记录都是 `Boolean`。返回字的低字节因此对着 `CaseSig`，高字节对着 `Sig`。
+
+## 60. `GetIsSig` 按语法项下标读 `FHandlings`
+
+2026-10-28 06:08。`dumpbin /DISASM` 读 `0xa3a050` 和 `0xa3a10f`。不是 Ghidra 伪代码。
+
+`TTextContentLineList` 的发布方法链里有 `GetIsSig`（`0xa3cfe4`）。它把 Self 交给 `0xa3a050`。这个函数没有单独的发布名字。`0xa3a117` 从一张表里取出 `EBX`。`EBX` 不小于 0 时，`0xa3a134` 用它调用 `0xa2bbd4`，再读语法项的 `+8`，也就是 `FElement`。
+
+`0xa3a194` 读 Self 的 `+0x88`，这是 `FHandlings`。`0xa3a19a` 取 `[基址+EBX*2+8]` 的那个字节，`0xa3a1d3` 取 `[基址+EBX*2+9]`。第 59 节的分配把索引 -4 放在块首，所以索引 `EBX` 的字就从 `+8` 开始。低字节是 `CaseSig`，高字节是 `Sig`。这两个字节被抄进 `GetIsSig` 正在填的输出记录。这里还没有看到它们怎样决定一行是否对齐。
