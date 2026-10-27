@@ -830,3 +830,13 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `TTextContentLineList` 的发布方法链里有 `GetIsSig`（`0xa3cfe4`）。它把 Self 交给 `0xa3a050`。这个函数没有单独的发布名字。`0xa3a117` 从一张表里取出 `EBX`。`EBX` 不小于 0 时，`0xa3a134` 用它调用 `0xa2bbd4`，再读语法项的 `+8`，也就是 `FElement`。
 
 `0xa3a194` 读 Self 的 `+0x88`，这是 `FHandlings`。`0xa3a19a` 取 `[基址+EBX*2+8]` 的那个字节，`0xa3a1d3` 取 `[基址+EBX*2+9]`。第 59 节的分配把索引 -4 放在块首，所以索引 `EBX` 的字就从 `+8` 开始。低字节是 `CaseSig`，高字节是 `Sig`。这两个字节被抄进 `GetIsSig` 正在填的输出记录。这里还没有看到它们怎样决定一行是否对齐。
+
+## 61. `GetIsSig` 看的是 `Sig` 字节
+
+2026-10-28 06:11。`dumpbin /DISASM` 读 `0xa3cfe4`、`0xa3a19a` 和 `0xa4a037`。不是 Ghidra 伪代码。
+
+`GetIsSig` 的行号参数小于 0 时断言，行号立即数是 `0x8eb`，源文件是 `TextContent.pas`。它调用 `0xa3a050` 填一张动态数组，再从最后一条记录往前看。每条记录 24 字节。字节 `+0xD` 不是 0 就停，返回 1；一路都是 0 就返回 0。
+
+`0xa3a050` 把 `CaseSig` 写到 `数据指针 + EDI*24 - 0x18`，把 `Sig` 写到 `数据指针 + EDI*24 - 0x0B`。前者是第 `EDI-1` 条记录的偏移 0，后者是同一条记录的偏移 `0xD`。所以 `GetIsSig` 停下来看的那个字节，就是这里写下的 `Sig`。它没有读 `CaseSig` 所在的偏移 0。
+
+`0xa4a042` 和 `0xa4a054` 对两个行号各调用一次 `GetIsSig`。两次返回的字节不同时，`0xa4a07d` 把 `EDX` 设成 2，对 `TTextRules` 调用 `0x82eec8`。这个类的槽 `+0x30` 是 `0x82eec4`，只有 `XOR EAX, EAX` 和 `RET`，所以读的是 `FBools` 下标 2。属性 `OrphansAlwaysSig` 的 `Index` 是 2，取值函数也是 `0x82eec8`。随后调用 `0xa49ef0`。这一节还没有展开那个函数。
