@@ -81,7 +81,7 @@ Compare 的 `TextCompareOptions` 只有 `ignoreWhitespace`、`ignoreCase` 和 `l
 - 谁把 diff 对象的 `+100` 写成非 0。`0x6ebd6f` 写的是 ID3 对象，不是那两个 116 字节的 `TDiff`。见第 35 节。
 - 源字节是 `TTextSession.FRules` 上的 `TTextRules.FAlignKind`。文本类只在 `+4` 放 `FSession`。见第 39 节。
 - 索引 6 和 9 的语法元素名称。
-- 文本类的虚方法 `+0x10` 读的是 `FBools` 下标 1。还不能把这个字节叫做 `UseCloseness`。见第 40 节。
+- 文本类虚方法 `+0x10` 读的是 `FBools` 下标 1。同 getter、下标 1 的布尔属性是 `NeverAlignDiffs`。`UseCloseness` 的下标是 3。见第 41 节。
 
 ## 8. 已反编译的调用者
 
@@ -552,3 +552,20 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `TSsPropListPersistent` 偏移 8 的字段名是 `FBools`。`TTextRules` 继承它。所以文本这条读的是 `FBools` 的第 1 个字节。Quick 的 Run 把行对象虚方法 `+0x10` 的返回字节写到新对齐对象 `+4`。这里还没有名字对上 `UseCloseness`。
 
 `TBcAlignLines` 自己的槽 `+0x10` 是 `0xa3f35c`，只把 EAX 清成 0 后返回。行对象如果不是那五个文本类，Quick 抄到的就是 0。
+
+## 41. 下标 1 是 NeverAlignDiffs
+
+`TTextRules` 的属性记录里，名字前面依次是 `Index`、`Default`、`NameIndex`。`SkewTolerance` 的 `Default` 是 2000，和帮助里的默认歪斜容差相同，用来核对这个布局。
+
+类型名是 `Boolean`、取值函数是 `0x82eec8` 的属性：
+
+| 属性 | Index | Default |
+|---|---|---|
+| `CompareEndings` | 0 | 0 |
+| `NeverAlignDiffs` | 1 | 0 |
+| `OrphansAlwaysSig` | 2 | 0 |
+| `UseCloseness` | 3 | 1 |
+
+第 40 节的指令把 EDX 写成 1 再调用 `0x82eec8`，虚方法 `+0x30` 返回 0，所以读的是下标 1。上表里只有 `NeverAlignDiffs` 是这个下标。`UseCloseness` 不是。
+
+另外一组布尔属性 `CaseSig`、`EmbeddedWSSig`、`LeadWSSig`、`NonWSSig`、`TrailWSSig` 的取值函数是 `0xa3468c`，不走这条。
