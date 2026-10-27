@@ -1159,3 +1159,19 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `TLineFileList` 的父类 `TSsEditLineList` 再继承 `TSsLineList`。`TSsLineList` 的实例长度是 68，`+0x38` 的字段名是 `FParser`。`TStreamLineParser` 的 `+0x21` 是 `FHasBOM`，前一个字段 `FCtrlZIsEOF` 在 `+0x20`，后一个 `FIsMBCS` 在 `+0x22`，所以它是一个字节。
 
 `0x9ff390` 的 `EBX` 是 `FLines`。返回前把 `[EBX+38h]` 的 `[+21h]` 写进 `[EBX+68h]`。前者是 `FParser.FHasBOM`，后者是第 90 节行表自己的 `FHasBOM`。
+
+## 92. `0x9ff474` 从低字节 3 往下找同一份 `FLines`
+
+2026-10-28 07:51。`dumpbin /DISASM` 读 `0x9ff474`、`0xa01148`、`0xa01070`、`0xe088e0`、`0xe0996c` 和 `0xa00f84`。不是 Ghidra 伪代码。
+
+`0x9ff390` 用 `EAX` 等于 `FLines` 调用 `0x9ff474`。函数把这个指针留在 `ESI`，并且只把 `BL` 写成 3。`EBX` 的高字节保持进入时的值；调用前 `EBX` 就是这份 `FLines`，所以数值是原指针的低字节被换成 3，然后每次减 1。
+
+每一步用 `EAX=[FLines+6Ch]`（`FSession`）、`EDX=EBX` 调用 `0xa01148`。返回值等于 `ESI` 才结束，并把当时的整个 `EBX` 当作返回值。`DEC` 后面是 `TEST BL, BL` 和 `JB`。`TEST` 会清掉进位，所以这条 `JB` 不会结束循环。前几次对不上时，低字节会绕回去继续减。
+
+`0xa01148` 先调用会话虚槽 `+0xC0`。`TTextSession` 的这个槽是 `0xe0996c`，指令是 `SUB DL, 2`、`SETB AL`。低字节是 0 或 1 时返回 1，是 2 或更大时返回 0。`TTextMergeSession` 的槽 `0xa5dd7c` 始终返回 1。槽返回 0 时，`0xa01148` 直接返回 0。
+
+槽返回非 0 且 `BL` 是 3 时，`0xa01184` 取会话 `+0xB0` 的 `FOutput`，再返回它 `+0x20` 的双字。否则调用 `0xa01070`。`0xe088e0` 先把 `EDX` 和 `0x7F` 相与，再读 `FContents`（`+0x90`）的对应格。`0xa01148` 返回这格内容的 `+0x58`，也就是 `FLines`。
+
+因此文本会话里，低字节 3 和 2 会被槽挡掉，对不上这份 `FLines`。低字节 1 和 0 才拿 `FContents` 里的 `FLines` 来比。合并会话还会用低字节 3 去比 `FOutput+0x20`。
+
+对上之后，`0x9ff390` 把返回的整个 `EBX` 放进 `EDX`，调用会话虚槽 `+0xF4`。`TTextSession` 和 `TTextMergeSession` 这个槽都是 `0xa00f84`。`BL` 不是 3 时，它仍用 `EDX & 0x7F` 取内容，返回 `+0x4C` 的 `FCodePage`。`BL` 是 3 时，返回 `FOutput+0x1C` 的双字。`+0x1C` 和 `FOutput+0x20` 这一节都没有字段名。
