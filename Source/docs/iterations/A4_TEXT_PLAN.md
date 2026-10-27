@@ -224,6 +224,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 03:17 `0x6ebd6f` 把 ID3 对象的 `+0x64` 写成 1，不是 diff 对象。A4 仍为 `executing`。
 - 2026-10-28 03:21 模式字节来自 `TTextMap2RealignLines` 等类的槽 0。0 不会在进入分发函数前被挡下。A4 仍为 `executing`。
 - 2026-10-28 03:40 槽 0 对源字节 0、1、2、其他分别返回 0、1、2、3。0 和 3 都构造 Smart。A4 仍为 `executing`。
+- 2026-10-28 03:49 源字节是 `TTextRules.FAlignKind`。值 0 返回 0 并构造 Smart。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
