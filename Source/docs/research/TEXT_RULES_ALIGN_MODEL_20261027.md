@@ -1125,3 +1125,13 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `TFileSession` 在 `+0xAC` 放 `FGenerateFromScript`，在 `+0xAD` 放 `FGenerateLevel`，在 `+0xB0` 放 `FOutput`。`FGenerateLevel` 前面的类型指针是 `0xdf5d3c`，它指向 `0xdf5d40`。那里的种类字节是 3，名字是 `TFileGenerateLevel`。最小值是 0，最大值是 3。四个名字依次是 `genCompareFull`、`genCompareInfo`、`genMergeOutput`、`genMergeOutputForce`。类型数据的第一个字节是 1。下一项字段在 `+0xB0`，所以这个值只占 `+0xAD` 的一个字节，后面两个字节是空隙。
 
 第 39 节已经记下 `TTextSession` 的父类链经过 `TLineFileSession`、`TFileSession`。这两个类自己的字段表里没有另一个偏移 `0xAD`。因此第 75 节比较的那个字节就是 `FGenerateLevel`。等于 1 时，枚举名是 `genCompareInfo`。
+
+## 88. `FFormat` 的 `+0x30`、`+0x34` 在子类字段表里
+
+2026-10-28 07:39。`dumpbin /DISASM` 读 `0x9ffa90`。字段表从各类 VMT 减 `0x38` 的指针读出，实例长度在 VMT 减 `0x28`。父类链沿用已有记录。不是 Ghidra 伪代码。
+
+`TFileFormat` 的实例长度是 `0x34`。它自己的字段停在 `+0x2f` 的 `FNeedsReopen`，没有 `+0x30` 或 `+0x34`。
+
+`TLineFileFormat` 的实例长度是 `0x50`。它自己的字段表把 `+0x30` 叫做 `FCodePage`，把 `+0x34` 叫做 `FCodePageDetect`。它的类型记录名字是 `Boolean`。下一项 `FConvertKindInt` 在 `+0x38`。`TTextFormat` 的实例长度是 `0x60`，自己的字段从 `+0x4c` 的 `FCharPerLine` 开始，这两个偏移不在它自己的表里。
+
+`0x9ffd74` 返回 `FFormat` 之后，`0x9ffa98` 用 `cmp byte ptr [eax+34h], 0` 看这一个字节。是 0 就到 `0x9ffb04`，把 `[eax+30h]` 这个双字抄进内容的 `FCodePage`。不是 0 才用 `EDX=0` 调用 `0x710188`。

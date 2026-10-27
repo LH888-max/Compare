@@ -274,6 +274,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 07:29 `0x7b2e28` 在控制字节比例大于 0.02 时返回 1。A4 仍为 `executing`。
 - 2026-10-28 07:31 下标 1 在特殊 `FSpec` 且 `FClipStream` 为 0 时调用 `0xdf90b8`。A4 仍为 `executing`。
 - 2026-10-28 07:36 `+0xAD` 是 `FGenerateLevel`，值 1 的名字是 `genCompareInfo`。A4 仍为 `executing`。
+- 2026-10-28 07:39 `FFormat+0x30/+0x34` 在 `TLineFileFormat` 里叫 `FCodePage`、`FCodePageDetect`。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
