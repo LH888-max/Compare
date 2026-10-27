@@ -907,3 +907,13 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `AValue` 的低字节按 `TFileCompareStatus` 的序数存放。4 是 `fcsInsigMod`，第二处改写后的 3 是 `fcsNoMod`。第一处保持调用时的低字节。这条指令没有把序数 1 或 2 单独写出来。
 
 `GetCompareStatus` 在 `0xe08780`，签名里的返回类型槽也是 `TFileCompareStatus`。它先读 `[Self+EDX低字节*8+0x86]`。`EDX` 低字节是 0 时，读到的就是上面第一处写入的字节；是 1 时，读到的是第二处。
+
+## 67. 本类的 `GetCompareStatus` 只交回偏移 6
+
+2026-10-28 06:39。`dumpbin /DISASM` 读 `0xe08780` 和 `0xe0996c`。VMT 用类型信息核对。不是 Ghidra 伪代码。
+
+`GetCompareStatus` 先把 `[Self+EDX低字节*8+0x86]` 放进栈上的返回字节。接着把 `DL` 写成 2，用对象第一个双字调用槽 `+0xC0`。返回值不是 0 才继续读偏移 4 和偏移 5，并留下较大的那个字节。
+
+`TFileSession` 的类型信息在 `0xdf7f20`，紧跟着的类指针是 `0xdf622c`。这块表自己的自指针也是 `0xdf622c`，所以这就是它的 VMT。槽 `+0xC0` 的代码是 `0xe0996c`：`SUB DL, 2`，然后 `SETB AL`。`DL` 小于 2 时 `AL` 为 1，否则为 0。这次 `DL` 是 2，`AL` 为 0。
+
+`AL` 为 0 时，`GetCompareStatus` 跳到 `0xe087d2`，把刚才那个偏移 6 的字节作为返回值。偏移 4 和偏移 5 的比较不会执行。整个文件里指向 `0xdf622c` 的只有这个自指针和类型信息里的类指针，没有看到另一个 VMT 把父类指到这里。
