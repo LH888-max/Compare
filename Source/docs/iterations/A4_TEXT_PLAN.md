@@ -269,6 +269,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 07:10 下标 2 清掉二进制标志并选择 `FCodePage`。A4 仍为 `executing`。
 - 2026-10-28 07:12 代码页 1200 或 1201 时保留，否则可能置 `FIsBinary`。A4 仍为 `executing`。
 - 2026-10-28 07:13 `0x710188` 按文件头或零字节比例选择代码页。A4 仍为 `executing`。
+- 2026-10-28 07:15 `<?xm` 的 `encoding=` 可以替换默认代码页 65001。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
