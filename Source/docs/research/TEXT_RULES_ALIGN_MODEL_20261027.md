@@ -983,3 +983,15 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 这一侧返回非 0，就用 `AL=1`、`DL=0` 调用 `0xa49ef0`。返回非 0 就去写等级。返回 0 就再查这一侧；还在就重复同一次调用，不在就去写等级。第 69 节里，只有 `AL` 不是 0 时才会推进 `[EBP-8]`。
 
 侧别 0 已经不在时，改用 `[EBP-4]` 对侧别 1 做同样的事，调用参数是 `AL=0`、`DL=1`。这一侧也不在，就不再调用，直接写等级。所以配对循环停下以后，只有还存在的那一侧会继续被单独推进。
+
+## 75. `TTextSession` 在 `+0xAD` 为 1 时调用 `ProcessInfoOnly2Run`
+
+2026-10-28 06:59。`dumpbin /DISASM` 读 `0xa5b1b4`、`0xe06c84` 和 `0xe06b3c`。类和字段来自 VMT 与类型记录。不是 Ghidra 伪代码。
+
+`0xa5b1b4` 是虚方法槽 `+0xE4`。`TTextSession`、`TTextEditSession`、`TTextCompareSession`、`TTextMergeSession` 和 `TTextPatchSession` 的这个槽都指向它。前四个类的实例长度是 `0x194`，`TTextPatchSession` 是 `0x1A4`。
+
+除 `TTextMergeSession` 外，这些类的槽 `+0xC0` 都是 `0xe0996c`。`DL` 为 2 时它返回 0，所以 `0xa5b1e3` 的跳转不会发生。`TTextMergeSession` 的槽 `+0xC0` 是 `0xa5dd7c`，这一节没有展开。
+
+返回 0 之后还要看对象 `+0xAD` 的字节是不是 1。不是 1 就转到 `0xa5b23d`，那里循环的是 0、1、2 三个侧别，不会调用 `ProcessInfoOnly2Run`。是 1 时，只对侧别 0 和 1 调用 `0xa5d0c8` 与 `0xe04a08`。`0xe04a08` 先调用虚槽 `+0x18`；返回值小于 0 就返回 0。否则从对象 `+0x3C` 起检查这个数加 1 个字节，有一个不是 0 才返回 1。返回 1 时再调用 `0xe03ca8`，`CL` 为 1。
+
+然后取 `+0x14C`。这个字段名是 `FMap`，类型是 `TTextMap`。`0xe06b3c` 在 `CL` 为 1 时用 `0xe575c8` 所指的类建立对象，该类是 `TSimpleJob`，父类是 `TJob`。调用前把新对象的 `+0x58` 写成 0，再以 `EAX=FMap`、`EDX=新对象` 调用 `ProcessInfoOnly2Run`。这就是第 72 节的 `Self` 和 `AJob`。
