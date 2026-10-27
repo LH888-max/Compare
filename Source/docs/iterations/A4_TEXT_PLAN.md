@@ -230,6 +230,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 04:04 这个字节对应属性 `NeverAlignDiffs`。`UseCloseness` 的下标是 3。A4 仍为 `executing`。
 - 2026-10-28 04:25 `LeadWSSig` 到 `CaseSig` 读 `FBools` 的 4 到 8。语法元素索引 6 和 9 仍没有名字。A4 仍为 `executing`。
 - 2026-10-28 04:40 索引 -4 到 -1 读四个空白开关。开关为 0 返回 0，否则返回 `CaseSig`。A4 仍为 `executing`。
+- 2026-10-28 04:48 元素索引小于 11 时读 `TTextFormat` 继承的 `FBools`，下标是索引加 6。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
