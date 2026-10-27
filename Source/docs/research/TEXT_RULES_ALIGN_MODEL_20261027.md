@@ -65,7 +65,7 @@ PE32，ImageBase `0x400000`。本轮用节表把虚拟地址换回文件偏移�
 
 RTTI 枚举从 `aaNone` 开始，所以序号 1 是 `aaPatience`，序号 2 是 `aaQuick`，序号 3 是 `aaSmart`。这和上面两个显式比较一致。序号 0 如果也进入 `FUN_00a3f02c`，同样会构造 `TBcSmartAlign`。第 8 节的调用者没有比较这个字节，所以仍不能断定 Unaligned 会不会走到这里。
 
-Delphi 的 parent 槽是指向父 VMT 指针的指针。按这个布局再解一次：`TBcPatienceDiffAlign` 的父目标是 `TBcSmartAlign`；`TBcSmartAlign` 和 `TBcQuickAlign` 的父目标都是 `TBcAlign`。Patience 和 Smart 的槽 0 是同一个地址，Patience 的槽 4 才是 `0xa41a14`，Smart 的槽 4 是 `0xa40724`。Quick 的槽 0 是独立的 `0xa3f3e0`。这三个函数体本记录还没有伪代码。
+Delphi 的 parent 槽是指向父 VMT 指针的指针。按这个布局再解一次：`TBcPatienceDiffAlign` 的父目标是 `TBcSmartAlign`；`TBcSmartAlign` 和 `TBcQuickAlign` 的父目标都是 `TBcAlign`。Patience 和 Smart 的槽 0 是同一个地址，Patience 的槽 4 才是 `0xa41a14`，Smart 的槽 4 是 `0xa40724`。Quick 的槽 0 是独立的 `0xa3f3e0`。槽 0 和它们调用的扫描入口见第 9 节和第 10 节。
 
 ## 5. 和上次规则索引的边界
 
@@ -77,7 +77,7 @@ Compare 的 `TextCompareOptions` 只有 `ignoreWhitespace`、`ignoreCase` 和 `l
 
 ## 7. 仍未知
 
-- `Run` 三个实现的实际匹配步骤。
+- `FUN_00a35e78` 的匹配步骤。Quick 路径只把两侧动态数组交进去。
 - 模式字节 0 是否会进入 `FUN_00a3f02c`。
 - 索引 6 和 9 的语法元素名称。
 - `UseCloseness` 在 Quick 路径里是被忽略还是另有实现。帮助只说 Myers 不支持 similarity，这还不是 Quick 函数体的证据。
@@ -102,3 +102,12 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `FUN_00a3ff10` 是 `TBcSmartAlign` 和 `TBcPatienceDiffAlign` 共用的槽 0，Evidence `ev_97119797c2953ba8eee9a5d3225bc8874cde9bad436e78fb25a587a085ec0ae8`。它再次读取 `FUN_00a3f02c` 用来选择类的那个虚方法槽 0。返回值是 0 时，把 `+0x58` 写成 1，并把 `+0x68` 清零，不读取虚方法 `+0x1c`。返回值不是 0 时，把虚方法 `+0x1c` 的整数抄到 `+0x58`；只有虚方法 `+0x24` 返回 0 且虚方法 `+0x10` 的字节也是 0，才把 `+0x68` 设为 1。两侧如果结束下标是 -1，就改成 `0x7ffffffd`，然后调用 `FUN_00a40530`。
 
 因此模式字节 0 虽然会构造 `TBcSmartAlign`，但这个槽会走单独的初始化：上限固定为 1，并且清掉 `+0x68`。这仍不证明字节 0 就是界面上的 Unaligned，因为调用者没有把枚举值直接传进来。
+## 10. 扫描入口
+
+23:34 的 Ghidra 会话反编译了三个小函数。
+
+`FUN_00a3fe90`，Evidence `ev_1807972b0a2ce5b86d17dacb8fc75729129d2b4b242037e507844c065abf5278`。它只在模式字节不是 0 的初始化里被调用。`+0x58` 小于 4096 时，从 2 开始翻倍，直到不小于 `+0x58`；否则用 4096。结果减 1 存到 `+0x1c`，然后分配两个动态数组，首元素都写成 -1。这是表大小，不是匹配循环。
+
+`FUN_00a40530`，Evidence `ev_ac73979bdc4ede4bfc5a92d00d9e521513c2d4d5bb26e42a26f3fefdf1c1f0f8`。这是 Smart 和 Patience 共用槽 0 最后调用的扫描。两侧都要让 `FUN_00a3f6c8` 返回 1，并且下标没有退回，循环才继续。`FUN_00a3fefc` 判断某一侧当前行。两侧都不是时，比较 `FUN_00a3fe7c` 的返回值；相等就调用 `FUN_00a3f37c` 记一条长度为 1 的对齐，不相等就记住这段差异的起点。只有一侧成立时，对象 `+8` 的虚方法 `+0x14` 为真就停止，否则只推进这一侧。两侧都成立且两个返回值相等时，先用虚方法槽 `+4` 吐出前面记住的差异段，再记一条长度为 1 的对齐。循环结束后，再用虚方法槽 `+4` 吐出剩余范围。
+
+`FUN_00a36408`，Evidence `ev_37e38635cb46eb4647bfabb7087f19a8a331ab96405f35c75c63d37854fbc1af`。它只读取 Quick 槽 0 准备好的两个动态数组的长度和指针，然后调用 `FUN_00a35e78`。Myers/Quick 的比较步骤在 `FUN_00a35e78`，这次没有反编译。
