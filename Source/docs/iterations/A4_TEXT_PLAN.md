@@ -251,6 +251,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 06:13 两个标志都是 0 时等级字节是 5，只有等级为 5 才返回 1。A4 仍为 `executing`。
 - 2026-10-28 06:15 `CompareTo` 发现 `CaseSig` 或 `Sig` 不同就返回 4，等级成为 5。A4 仍为 `executing`。
 - 2026-10-28 06:17 行不存在时 `CompareTo` 经 `Exists` 返回 1。A4 仍为 `executing`。
+- 2026-10-28 06:20 等级字节写到 `FCompareInfo` 每条记录的偏移 6。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
