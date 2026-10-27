@@ -284,6 +284,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 07:57 `0x7a77d8` 按 `TStreamLineParser` 写入代码页和 `FCtrlZIsEOF`。A4 仍为 `executing`。
 - 2026-10-28 07:58 `0x7b8f94` 不读新解析器，只把 `FRangeCount` 写成 1。A4 仍为 `executing`。
 - 2026-10-28 07:59 新解析器经 `0x7b6848` 写到 `FParser`。A4 仍为 `executing`。
+- 2026-10-28 07:59 `0x6fee80` 在这里返回 10。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
