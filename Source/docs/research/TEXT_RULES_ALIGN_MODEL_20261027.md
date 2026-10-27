@@ -995,3 +995,13 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 返回 0 之后还要看对象 `+0xAD` 的字节是不是 1。不是 1 就转到 `0xa5b23d`，那里循环的是 0、1、2 三个侧别，不会调用 `ProcessInfoOnly2Run`。是 1 时，只对侧别 0 和 1 调用 `0xa5d0c8` 与 `0xe04a08`。`0xe04a08` 先调用虚槽 `+0x18`；返回值小于 0 就返回 0。否则从对象 `+0x3C` 起检查这个数加 1 个字节，有一个不是 0 才返回 1。返回 1 时再调用 `0xe03ca8`，`CL` 为 1。
 
 然后取 `+0x14C`。这个字段名是 `FMap`，类型是 `TTextMap`。`0xe06b3c` 在 `CL` 为 1 时用 `0xe575c8` 所指的类建立对象，该类是 `TSimpleJob`，父类是 `TJob`。调用前把新对象的 `+0x58` 写成 0，再以 `EAX=FMap`、`EDX=新对象` 调用 `ProcessInfoOnly2Run`。这就是第 72 节的 `Self` 和 `AJob`。
+
+## 76. `FNeeds` 前 5 个字节有非 0 时，先清空 `FJobErrorMsg`
+
+2026-10-28 07:02。`dumpbin /DISASM` 读 `0xe04a08`、`0xa3de48`、`0xe03ca8` 和 `0x40b4a4`。字段来自 `TFileContent`。不是 Ghidra 伪代码。
+
+`TTextContent` 继承 `TLineFileContent`，再继承 `TFileContent`。`FNeeds` 在 `+0x3C`，类型名是 `TBooleanDynArray`。`TTextContent` 的虚槽 `+0x18` 是 `0xa3de48`，它把 `EAX` 写成 4 后返回。
+
+`0xe04a08` 调用这个槽。返回值小于 0 就返回 0。否则把返回值加 1，从 `FNeeds` 的第 0 个字节查到第 4 个字节。有一个不是 0 就返回 1，五个都是 0 才返回 0。
+
+第 75 节在这个返回值不是 0 时调用 `0xe03ca8`。该函数先取内容对象的 `+0x44`，调用 `0x40b4a4`。这个偏移的字段名是 `FJobErrorMsg`，类型名是 `string`。`0x40b4a4` 把存放字符串的双字写成 0，再把原字符串 `[-8]` 处的引用计数减 1。减到 0 才释放。
