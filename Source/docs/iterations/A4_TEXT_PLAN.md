@@ -240,6 +240,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 05:13 元素索引是 `TTextGrammarItem.FElement`，Create 写成 -1。A4 仍为 `executing`。
 - 2026-10-28 05:20 下标 0、1、2 是 `FContents` 的三个指针，不是增删改。A4 仍为 `executing`。
 - 2026-10-28 05:40 `GetContents` 用 `TFileInSide` 取这三格：`fsLeft`、`fsRight`、`fsCenter`。`fsOutput` 是 `FOutput`。A4 仍为 `executing`。
+- 2026-10-28 05:56 文本会话槽 `+0xc4` 在侧别 3 时按 `FSpec` 和 `FConverted` 选择 0、1、2。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 

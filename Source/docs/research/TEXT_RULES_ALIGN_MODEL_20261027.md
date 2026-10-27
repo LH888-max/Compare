@@ -736,3 +736,21 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `PtrToSide` 先把参数和 `[EAX+0xb0]` 比较，相等就返回 3。否则从 0 起比较 `[EAX+index*4+0x90]`。找到之后如果下标大于 2，就用同一源文件断言，行号立即数是 `0x177d`。能正常返回的内容下标只有 0、1、2。
 
 所以第 52 节的三个指针可以对上名字：0 是 `fsLeft`，1 是 `fsRight`，2 是 `fsCenter`。`fsOutput` 在 `FOutput`，不在这三格里。`AND EDX, 0x7f` 清掉的高位，这一节还没有别的指令说明它是什么。语法元素 6 和 9 仍然没有名字。
+
+## 54. 侧别 3 会先在 0、1、2 里选一格
+
+2026-10-28 05:56。`dumpbin /DISASM` 读 `0xa5aa28` 和 `GetSpecs`，不是 Ghidra 伪代码。
+
+五个文本会话的虚方法槽 `+0xc4` 都是 `0xa5aa28`：`TTextSession`（`0xa562dc`）、`TTextEditSession`（`0xa59510`）、`TTextCompareSession`（`0xa5989c`）、`TTextMergeSession`（`0xa59cf4`）、`TTextPatchSession`（`0xa5a3a4`）。父类 `TFileSession` 和 `TLineFileSession` 的同一槽是 `0xe05528`，只有 `XOR EAX, EAX` 和 `RET`，返回 0。这个槽没有发布方法名。
+
+第二参数的低字节是侧别。不是 3 时，`0xa5aafc` 直接用这个侧别调用 `GetConverted`（`0xe088ec`）。是 3 时先选出 0、1 或 2，再调用它。`GetConverted` 先调用 `GetContents`，再返回对象 `+4` 的字节。字段表里内容 `+4` 的名字是 `FConverted`，类型是 Boolean。
+
+选出用的是 `GetSpecs`（`0xe096e4`）。发布记录里参数名是 `ASide`，类型指针 `0xdf1644` 指向 `TFileSide`；返回类型和第三个参数都指向 `string`（`0x4012b8`）。侧别不是 3 时，它调用 `GetContents`。内容指针是 0 就对第三个参数调用 `0x40b4a4`；否则把内容 `+0x2c` 交给 `0x40b884`，这个字段是 `FSpec`。侧别是 3 时，把 `FOutput`（`+0xb0`）的 `+0x10` 交给同一个函数，`TFileOutput` 的这个字段也叫 `FSpec`。槽 `+0xc4` 随后比较写回去的双字是不是 0。
+
+侧别是 3 时的选择：
+
+1. `fsLeft` 的 `FSpec` 是 0，`fsRight` 的也是 0，选 2。左是 0、右不是 0，选 1。
+2. 左不是 0。`fsCenter` 或 `fsRight` 的 `FSpec` 是 0，选 0。
+3. 三个 `FSpec` 都不是 0 时比较 `FConverted`。左和右相等，选 0。否则中间和右相等，也选 0。否则左和中相等，选 1；不相等，选 2。
+
+选出的侧别交给 `GetConverted`。字节是 0 时，槽返回 0。不是 0 时再调用 `0xa5d244` 和 `0xa2c17c`。前者先调用第 52 节的 `0xa010ec`。后者对返回对象做虚调用 `+0x4c`。这个字节等于 3 时槽返回 1，否则返回 0。`+0x4c` 返回 3 的含义还没有名字。
