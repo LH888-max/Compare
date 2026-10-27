@@ -276,6 +276,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 07:36 `+0xAD` 是 `FGenerateLevel`，值 1 的名字是 `genCompareInfo`。A4 仍为 `executing`。
 - 2026-10-28 07:39 `FFormat+0x30/+0x34` 在 `TLineFileFormat` 里叫 `FCodePage`、`FCodePageDetect`。A4 仍为 `executing`。
 - 2026-10-28 07:42 下标 2 结束时调用 `0x9ff390`，不是会话虚槽 0。A4 仍为 `executing`。
+- 2026-10-28 07:44 `TLineFileList` 虚槽 `+0x30` 空返回，`+0x68` 是 `FHasBOM`。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 

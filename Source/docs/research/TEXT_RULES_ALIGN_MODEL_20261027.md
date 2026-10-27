@@ -1143,3 +1143,11 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `0x9ffa12` 先把 `ESI` 写成 0，再看 `FStream`（`+0x5C`）。是 0 时，`EBX` 只取 `0x9ff510(FLines)`。不是 0 时，`EBX` 就是 `FStream`；随后读 `FSession` 的 `FGenerateLevel`。这个字节不是 1，才把 `0x9ff510(FLines)` 放进 `ESI`。是 1 时 `ESI` 保持 0。
 
 `0x9ffb15` 没有调用会话的虚槽 0。它压入内容对象、`0x9ff65c`、内容对象，以及内容 VMT 的 `+0x1C`。`EAX` 取 `FLines`，`EDX` 取 `EBX`，`ECX` 取 `ESI`，然后调用 `0x9ff390`。`0x9ff390` 先把 `ECX` 里的流压栈，调用 `FLines` 的虚槽 `+0x30`。函数末尾是 `RET 10h`，正好弹掉进入时的 4 个栈参数。
+
+## 90. `TLineFileList` 的虚槽 `+0x30` 是空返回，`+0x68` 叫 `FHasBOM`
+
+2026-10-28 07:44。VMT `0x9fda30` 的类名是 `TLineFileList`，实例长度是 124。虚槽和字段表从这张 VMT 读出。`dumpbin /DISASM` 读 `0x7b8ef0` 和 `0x9ff3e9`。不是 Ghidra 伪代码。
+
+`TLineFileList` 自己的虚槽 `+0x30` 指向 `0x7b8ef0`。那里只做 `PUSH EBP`、`MOV EBP, ESP`、`POP EBP`、`RET 4`，不读被丢掉的那个栈参数。第 89 节的调用走的是对象当时的 VMT。这一节没有枚举子类有没有换成别的函数。
+
+这个类自己的字段表从 `+0x68` 开始，名字是 `FHasBOM`。`0x9ff390` 在返回前执行 `MOV EAX, [EBX+38h]`，再把 `[EAX+21h]` 的一个字节写到 `[EBX+68h]`。`EBX` 是第 89 节的 `FLines`。`+0x38` 上的对象这一节没有命名。
