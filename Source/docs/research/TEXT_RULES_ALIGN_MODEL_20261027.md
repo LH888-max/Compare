@@ -79,7 +79,7 @@ Compare 的 `TextCompareOptions` 只有 `ignoreWhitespace`、`ignoreCase` 和 `l
 
 - 字节外层 `FUN_006d9438` 由 `0xa36148` 在 `0xa36195` 直接调用。整数外层仍由 `0xa362f8` 调用。文本侧一处装入 `TTextContentIntAlign`，十六进制和文件段装入字节类。见第 27 节和第 28 节。
 - 谁把 diff 对象的 `+100` 写成非 0。`0x6ebd6f` 写的是 ID3 对象，不是那两个 116 字节的 `TDiff`。见第 35 节。
-- 模式字节 0 是否会进入 `FUN_00a3f02c`。
+- 模式字节 0 是否会从文本对象的虚方法槽 0 返回。进入 `FUN_00a3f02c` 之后，0 和其他非 1、非 2 的值一样构造 `TBcSmartAlign`。见第 36 节。
 - 索引 6 和 9 的语法元素名称。
 - `FUN_00a3f3e0` 没有读取名为 `UseCloseness` 的字段。它只把行对象虚方法 `+0x10` 的字节抄到新对象 `+4`。这个字节是不是接近匹配，还不知道。见第 33 节。
 
@@ -493,3 +493,13 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 2026-10-28 03:17 从 `0x6ebd24` 逐条解码到 `RET`。入口把 EAX 存进 `[EBP-4]`。它读这个对象的 `+0x6c`；是 0 时用 `+0x68` 作 ECX，装入 `[0x49e424]` 所指的 `TFileStream`，调用 `0x4c4c7c`。然后 EAX 仍取 `[EBP-4]`，调用 `0x6ec3b0`。`0x6ebd6c` 再次把 `[EBP-4]` 放进 EAX，`0x6ebd6f` 把 `[EAX+0x64]` 写成 1。后面还读 `+0x78`。
 
 直接读 VMT，`0x6ebd24` 是 `TJvID3Controller`（`0x6e78e4`，132 字节）和 `TJvID3v2`（`0x6f6768`，172 字节）的槽 14。116 字节的 `TDiff` 放不下 `+0x78`。所以这次写成 1 的 `+0x64` 不是 diff 对象的 `+100`。全文件没有直接 `E8` 调用 `0x6ebd24`。
+
+## 36. 模式字节来自文本对象的槽 0
+
+已有伪代码 Evidence `ev_d68f7894738622df293ebd57690b381ea484e2c106bf495c1d51c04f247d7aaf`。`FUN_00a3f02c` 的第一个参数做槽 0 虚调用。返回字节是 1 就构造 `TBcPatienceDiffAlign`，是 2 就构造 `TBcQuickAlign`，其余值构造 `TBcSmartAlign`。这里没有单独比较 0。0 会落到其余值。
+
+`FUN_00a456e8` 的两处调用都先用 `FUN_00a4c6fc(&PTR_LAB_00a43710, 1, ...)` 造出对象，再把这个对象交给 `FUN_00a3f02c`。`0xa43710` 是 `TTextMap2RealignLines`。它和 `TTextMapAlignLines`、`TTextMap2GlobalAlignLines`、`TTextMap3GlobalAlignLines`、`TTextMap3LocalAlignLines` 的槽 0 都是 `0xa4c540`。这两处调用前面没有比较模式字节。
+
+因此还缺的是 `0xa4c540` 会不会返回 0，不是调用者会不会把 0 挡在函数外面。
+
+同一轮在两个 `TDiff` 虚表槽起的 0x800 字节里找 `+0x64` 的字节写入。非 0 的只有 `0x6d9430` 和 `0x6da37c` 的 `C6 40 64 01`，这两处先前已经不能解码成指令。写成 0 的是 `0x6d950c` 和 `0x6da458` 的 `C6 43 64 00`。这不是全程序搜索。
