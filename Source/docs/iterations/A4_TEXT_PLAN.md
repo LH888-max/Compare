@@ -252,6 +252,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 06:15 `CompareTo` 发现 `CaseSig` 或 `Sig` 不同就返回 4，等级成为 5。A4 仍为 `executing`。
 - 2026-10-28 06:17 行不存在时 `CompareTo` 经 `Exists` 返回 1。A4 仍为 `executing`。
 - 2026-10-28 06:20 等级字节写到 `FCompareInfo` 每条记录的偏移 6。A4 仍为 `executing`。
+- 2026-10-28 06:36 `TFileCompareStatus` 的 4 和 3 是 `fcsInsigMod`、`fcsNoMod`。侧别 2 写偏移 6，不是 `Status`。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 

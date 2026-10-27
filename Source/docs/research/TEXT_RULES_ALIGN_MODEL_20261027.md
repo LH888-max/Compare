@@ -890,3 +890,20 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `0xe087dc` 的发布名字是 `TFileSession.SetCompareStatus`。它先把索引和 `0x7f` 相与。然后把 `CL` 写到 `[Self+索引+0x84]`。`CL` 等于 4 时，第二处改写 3，否则仍写 `CL`，地址是 `[Self+索引+0x8c]`。这次索引是 2，所以两个地址是 `+0x86` 和 `+0x8e`。
 
 `FCompareInfo` 在 `+0x80`，下一项 `FContents` 在 `+0x90`，中间 16 字节。元素类型 `TFileCompareInfo` 的记录长度是 8，所以这是两项。`+0x86` 是第一项的偏移 6，`+0x8e` 是第二项的偏移 6。记录里有名字的字段只有偏移 0 的 `ConflictCount` 和偏移 4 的 `Status`。偏移 6 没有字段名。
+
+
+## 66. 侧别 2 写入的字节是 `TFileCompareStatus`，但不是 `Status` 字段
+
+2026-10-28 06:36。类型记录来自 `BCompare.exe` 的 `TFileCompareStatus`、`TFileSide`、`TFileInSide` 和 `TFileCompareInfo`。`dumpbin /DISASM` 读 `0xe087dc`、`0xe08810` 和 `0xe08780`。不是 Ghidra 伪代码。
+
+`TFileCompareStatus` 在 `0xdf5c00`。种类字节是 3，序数类型字节是 1，最小值 0，最大值 5，基类型槽指向它自己。按序数排列的名字是 `fcsUnknownMod`、`fcsBinaryNoMod`、`fcsBinaryMod`、`fcsNoMod`、`fcsInsigMod`、`fcsSigMod`。单位名是 `BcSession`。
+
+`SetCompareStatus` 的代码在 `0xe087dc`。方法签名紧跟在这个地址后面：结果类型槽是 0；参数 `ASide` 的类型槽指向 `TFileInSide`；参数 `AValue` 的类型槽指向 `TFileCompareStatus`。`TFileInSide` 在 `0xdf16f8`，最小值 0，最大值 2，基类型是 `TFileSide`。`TFileSide` 的 0 到 3 是 `fsLeft`、`fsRight`、`fsCenter`、`fsOutput`，所以侧别 2 是 `fsCenter`。
+
+指令把 `EDX` 和 `0x7f` 相与，把 `CL` 写到 `[Self+侧别+0x84]`。`CL` 等于 4 时先改成 3，再写到 `[Self+侧别+0x8c]`。对齐收尾的 `0xe08810` 把进来的值放进 `ECX`，把侧别写成 2，然后调用它。侧别 2 的两个地址是 `+0x86` 和 `+0x8e`。
+
+`TFileCompareInfo` 长度是 8。字段表有两项：偏移 0 的 `ConflictCount`，类型槽指向 `Integer`；偏移 4 的 `Status`，类型槽是 0。`+0x86` 是第一条的偏移 6，`+0x8e` 是第二条的偏移 6。偏移 6 没有字段名。侧别 0 才会写到偏移 4 那个名叫 `Status` 的字段。这条对齐路径用的是侧别 2，所以没有写那个字段。
+
+`AValue` 的低字节按 `TFileCompareStatus` 的序数存放。4 是 `fcsInsigMod`，第二处改写后的 3 是 `fcsNoMod`。第一处保持调用时的低字节。这条指令没有把序数 1 或 2 单独写出来。
+
+`GetCompareStatus` 在 `0xe08780`，签名里的返回类型槽也是 `TFileCompareStatus`。它先读 `[Self+EDX低字节*8+0x86]`。`EDX` 低字节是 0 时，读到的就是上面第一处写入的字节；是 1 时，读到的是第二处。
