@@ -694,3 +694,11 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 2026-10-28 05:10。第 46 节那个字节来自对象偏移 `0x2c8`。字段记录里，类型指针 `0x88857c` 后面就是这个偏移，短名称是 `FState`。字段表属于类 `TUiProgressBar`，实例大小 `0x2d4`。读它的函数从 `0x894c7c` 开始，方法指针在 `0x888794`。
 
 所以这个字节不是 `FUN_00a33fa0` 使用的语法元素索引。不能凭这张表把 6 叫成 `Comment`，也不能把 9 叫成 `LineNum`。
+
+## 51. 元素索引是语法项的 `FElement`
+
+2026-10-28 05:13。`TFileContent` 的字段里，+0x20 是 `FFormat`，声明类型 `TFileFormat`；+0x28 是 `FSession`，声明类型 `TFileSession`。`0xa3dc64` 只做 `MOV EAX, [EAX+0x20]` 后返回，`0x9ffd78` 只做 `MOV EAX, [EAX+0x28]` 后返回。`TTextContent` 继承这两个字段。第 45 节的虚调用对象，声明类型是 `TFileSession`，还不能据此分成比较会话或合并会话。
+
+`TTextFormat` 的 +0x54 是 `FGrammar`，类型 `TTextGrammar`。`TTextGrammar` 和父类 `TSsPropPersistentList` 的实例都是 `0x14` 字节，`TTextGrammar` 自己的字段表指针是 0。父类 `FCount` 在 +8，`FItems` 在 +0xc。`0x82e9d0` 先读 +0xc，再取 [EAX+EDX*4]。`0xa2bbd4` 用 +8 做上界，然后调用它。
+
+`TTextGrammarItem`.`FElement` 是 +8 的整数，类型指针 `0x40109c`。它的 `Create` 在 `0xa2b08c`，里面有 `MOV dword ptr [ESI+8], -1`。对齐函数从语法列表项的 +8 取值，交给 `FUN_00a33d28`；局部索引的初值也是 -1，用来走空白路径。6 和 9 仍是这个整数里的两个值，还没有名字。

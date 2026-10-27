@@ -237,6 +237,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 05:04 `TDiff` 的 `+100` 字段名是 `fCancelled`，类型是 Boolean。写入点还没有。A4 仍为 `executing`。
 - 2026-10-28 05:07 `TDiff.Cancel` 把 `fCancelled` 写成 1，`Execute` 写成 0。A4 仍为 `executing`。
 - 2026-10-28 05:10 名称表用的是 `TUiProgressBar.FState`，不是语法元素索引。A4 仍为 `executing`。
+- 2026-10-28 05:13 元素索引是 `TTextGrammarItem.FElement`，Create 写成 -1。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
