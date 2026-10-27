@@ -626,3 +626,19 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `0xa2c2b0` 在索引小于 0 时断言。索引小于 11 时把 `EDX` 改成索引加 15，调用 `0x82eec8`。`TTextFormat` 把虚方法 `+0x30` 放在 `0xa2c12c`，指令是 `MOV EAX, 9` 后返回。上面三个父类的这个槽仍是 `0x82eec4`，返回 0。因此这里的下标是索引加 15 再减 9，也就是索引加 6，读的是 `TTextFormat` 从 `TSsPropListPersistent` 继承的 `FBools`。
 
 索引大于等于 11 时进入 `0xa2ae28`。这一节不命名那个函数，也不命名 `EBX` 的 0、1、2。语法元素 6 和 9 仍没有名字。这两个数都小于 11，所以若 `ESI` 就是它们，读到的是 `FBools` 的 12 和 15。这只是下标，不是名称。而且只有某一圈的 `+0xc0` 返回非 0 时才会读。
+
+## 45. 会话槽 `+0xc0` 对 2 返回 0
+
+2026-10-28 04:53。第 44 节调用的是会话对象虚方法 `+0xc0`。槽上的函数按类分开：
+
+| 类 | 地址 |
+|---|---|
+| `TTextSession`、`TTextCompareSession`、`TTextEditSession`、`TLineFileSession`、`TFileSession` | `0xe0996c` |
+| `TTextMergeSession` | `0xa5dd7c` |
+| `TSession` | `0xdfb414` |
+
+`0xe0996c` 只有三条指令：`SUB DL, 2`、`SETB AL`、`RET`。`EDX` 的低字节小于 2 时返回 1，等于 2 时返回 0。第 44 节把 `EBX` 当作这个 `EDX`。所以 `EBX` 是 0 或 1 时会继续去读 `FBools`，`EBX` 是 2 时这一圈被跳过。
+
+`0xa5dd7c` 是 `MOV AL, 1` 后返回。合并会话不会用这个槽挡下 0、1、2 里的任何一圈。`0xdfb414` 是 `XOR EAX, EAX` 后返回，`TSession` 自己的这一圈直接是 0。
+
+对齐对象 `+0x28` 上的会话到底是比较会话还是合并会话，这一节还不能断定。0、1、2 仍然没有名字。
