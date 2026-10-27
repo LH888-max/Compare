@@ -1135,3 +1135,11 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `TLineFileFormat` 的实例长度是 `0x50`。它自己的字段表把 `+0x30` 叫做 `FCodePage`，把 `+0x34` 叫做 `FCodePageDetect`。它的类型记录名字是 `Boolean`。下一项 `FConvertKindInt` 在 `+0x38`。`TTextFormat` 的实例长度是 `0x60`，自己的字段从 `+0x4c` 的 `FCharPerLine` 开始，这两个偏移不在它自己的表里。
 
 `0x9ffd74` 返回 `FFormat` 之后，`0x9ffa98` 用 `cmp byte ptr [eax+34h], 0` 看这一个字节。是 0 就到 `0x9ffb04`，把 `[eax+30h]` 这个双字抄进内容的 `FCodePage`。不是 0 才用 `EDX=0` 调用 `0x710188`。
+
+## 89. 下标 2 结束时调用 `0x9ff390`
+
+2026-10-28 07:42。`dumpbin /DISASM` 读 `0x9ffa10`、`0x9ffb15` 和 `0x9ff390`。`FLines` 来自 `TLineFileContent` 的字段表，偏移 `+0x58`。不是 Ghidra 伪代码。
+
+`0x9ffa12` 先把 `ESI` 写成 0，再看 `FStream`（`+0x5C`）。是 0 时，`EBX` 只取 `0x9ff510(FLines)`。不是 0 时，`EBX` 就是 `FStream`；随后读 `FSession` 的 `FGenerateLevel`。这个字节不是 1，才把 `0x9ff510(FLines)` 放进 `ESI`。是 1 时 `ESI` 保持 0。
+
+`0x9ffb15` 没有调用会话的虚槽 0。它压入内容对象、`0x9ff65c`、内容对象，以及内容 VMT 的 `+0x1C`。`EAX` 取 `FLines`，`EDX` 取 `EBX`，`ECX` 取 `ESI`，然后调用 `0x9ff390`。`0x9ff390` 先把 `ECX` 里的流压栈，调用 `FLines` 的虚槽 `+0x30`。函数末尾是 `RET 10h`，正好弹掉进入时的 4 个栈参数。
