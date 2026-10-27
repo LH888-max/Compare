@@ -766,3 +766,29 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `TTextFormat` 的发布属性 `ConvertKind` 在 `0xa2a4ea` 一带。类型槽 `0xa28904` 指向 `0xa28908`，种类字节 3，短名字 `TTextConvertKind`。取值函数就是 `0xa2c17c`。这个枚举最小值 0，最大值 12。按记录顺序，3 的名字是 `convertDFM`，前后两项是 `convertAppAnsi` 和 `convertMSWord`。
 
 所以第 54 节里“虚调用 `+0x4c` 的低字节等于 3 才返回 1”，比的就是 `FConvertKindInt` 的低字节。枚举第 3 项是 `convertDFM`。字段类型记录仍是 `Integer`，这条指令没有先把整数收成枚举范围。
+
+## 56. 6 是 `CommentCaseSig`，9 是 `LineNumCaseSig`
+
+2026-10-28 06:08。`dumpbin /DISASM` 读 `0xa2c2b0`、`0x82eec8`、`0xa3d988` 和 `0xa33d28`。属性记录直接读 `TTextFormat` 的类型信息。不是 Ghidra 伪代码，也不是第 46 节那张进度条名称表。
+
+`TTextFormat` 有 11 个属性的取值函数都是 `0xa2c2b0`。属性记录里的 `Index` 是：
+
+| `Index` | 属性 |
+|---|---|
+| 0 | `KeywordCaseSig` |
+| 1 | `IdentifierCaseSig` |
+| 2 | `NumberCaseSig` |
+| 3 | `StringCaseSig` |
+| 4 | `DirectiveCaseSig` |
+| 5 | `EnvironVarCaseSig` |
+| 6 | `CommentCaseSig` |
+| 7 | `OperatorCaseSig` |
+| 8 | `LabelCaseSig` |
+| 9 | `LineNumCaseSig` |
+| 10 | `IndentCaseSig` |
+
+`0xa2c2b0` 在索引小于 0 时断言，行号立即数是 `0x4fc`，源文件字符串是 `TextFormat.pas`。索引小于 11 时执行 `LEA EDX, [EBX+0x0F]`，再调用 `0x82eec8`。`0x82eec8` 先调用虚方法 `+0x30`，再用传入的 `EDX` 减去那个返回值，然后读 `FBools` 的这个下标。`TTextFormat` 的槽 `+0x30` 是 `0xa2c12c`，只有 `MOV EAX, 9` 和 `RET`。所以实际下标是索引加 6。索引不小于 11 时改读 `+0x50` 的 `FCustomElementCaseSigs`。
+
+`0xa3d988` 在 `0xa3da53` 把 `MOV ESI, [EAX+8]`。这个 `EAX` 来自 `0xa2bbd4`，第 51 节的 `+8` 是 `FElement`。`0xa3dacb` 把 `ESI` 放进 `EDX`，`0xa3dacd` 调用 `0xa2c2b0`。因此 `FElement` 是 6 时读的是 `CommentCaseSig`，是 9 时读的是 `LineNumCaseSig`。
+
+同一个 `FElement` 还在 `0xa3da69` 交给 `0xa33d28`。`0xa33d53` 把它放进 `EDX`，`0xa33d57` 调用 `0xa33fa0`。发布方法名是 `TTextElementSigList.GetItemsDefault`，代码指针就在 `0xa326be`。它先减 6，相等就返回 0；再减 3，相等也返回 0；其余非负索引返回 1。所以 6 和 9 的默认类别位是 0，这两项就是 `CommentCaseSig` 和 `LineNumCaseSig`。

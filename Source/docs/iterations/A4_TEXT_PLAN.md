@@ -242,6 +242,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 05:40 `GetContents` 用 `TFileInSide` 取这三格：`fsLeft`、`fsRight`、`fsCenter`。`fsOutput` 是 `FOutput`。A4 仍为 `executing`。
 - 2026-10-28 05:56 文本会话槽 `+0xc4` 在侧别 3 时按 `FSpec` 和 `FConverted` 选择 0、1、2。A4 仍为 `executing`。
 - 2026-10-28 05:58 槽 `+0x4c` 读 `FConvertKindInt`。低字节 3 在 `TTextConvertKind` 里叫 `convertDFM`。A4 仍为 `executing`。
+- 2026-10-28 06:08 语法元素 6、9 是 `CommentCaseSig`、`LineNumCaseSig`。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
