@@ -79,7 +79,7 @@ Compare 的 `TextCompareOptions` 只有 `ignoreWhitespace`、`ignoreCase` 和 `l
 
 - 字节外层 `FUN_006d9438` 由 `0xa36148` 在 `0xa36195` 直接调用。整数外层仍由 `0xa362f8` 调用。文本侧一处装入 `TTextContentIntAlign`，十六进制和文件段装入字节类。见第 27 节和第 28 节。
 - 谁把 diff 对象的 `+100` 写成非 0。`0x6ebd6f` 写的是 ID3 对象，不是那两个 116 字节的 `TDiff`。见第 35 节。
-- 源字节是被按 `TTextRules` 检查过的对象的 `+0x1c`，字段表里这是 `FAlignKind`。值 0 返回 0 并构造 Smart。见第 38 节。
+- 源字节是 `TTextSession.FRules` 上的 `TTextRules.FAlignKind`。文本类只在 `+4` 放 `FSession`。见第 39 节。
 - 索引 6 和 9 的语法元素名称。
 - `FUN_00a3f3e0` 没有读取名为 `UseCloseness` 的字段。它只把行对象虚方法 `+0x10` 的字节抄到新对象 `+4`。这个字节是不是接近匹配，还不知道。见第 33 节。
 
@@ -532,3 +532,11 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `TTextRules` 的字段表在名字 `FAlignKind` 前面放着偏移 `0x1c`。类型指针 `0xa324ec` 指向的记录里，种类字节是 3，短字符串是 `TTextAlignKind`。第 3 节已经记下这个枚举从 `alignNone` 开始。值 0 因此对应枚举的第一项，槽 0 返回 0，分发构造 `TBcSmartAlign`。
 
 五个槽 0 为 `0xa4c540` 的类，实例字节分别是 12、12、36、24、16，都小于 `0x48`。指令却读 `[EAX+0x48]`。还不能把这个偏移说成这些小类声明出来的字段。
+
+## 39. +0x48 在会话上，不在小类上
+
+`0xa4c540` 的第一条数据读取是 `[EBX+4]`，然后把这个指针交给 `0xa5d924`。`TTextMapAlignLines` 的字段 `FSession` 偏移是 4，类型记录的名字是 `TTextSession`。`TTextMap2GlobalAlignLines`、`TTextMap2RealignLines`、`TTextMap3GlobalAlignLines`、`TTextMap3LocalAlignLines` 的父类都是它。
+
+`0xa5d924` 读的 `[EAX+0x48]` 是这个会话对象，不是那五个小类。`TTextSession` 实例 404 字节。它的父类链经过 `TLineFileSession`、`TFileSession` 到 `TSession`。`TSession` 的字段 `FRules` 偏移是 `0x48`，类型记录的名字是 `TBaseRules`。`TTextRules` 的父类就是 `TBaseRules`。
+
+因此第 38 节的检查是在会话的 `FRules` 上做的。通过后仍返回这个指针，槽 0 读到的 `+0x1c` 是 `TTextRules.FAlignKind`。五个小类放不下 `+0x48`，是因为那个偏移不在它们身上。
