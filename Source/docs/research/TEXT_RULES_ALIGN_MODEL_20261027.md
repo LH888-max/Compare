@@ -1049,3 +1049,13 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 接着把 `FIsBinary`（`+0x54`）和 `FBinaryEditAllowed`（`+0x48`）都写成 0。`FSpec` 与 Unicode 字符串 `clipboard://` 相等时，`FCodePage`（`+0x4c`）写成 `0xfde9`，也就是 65001，然后跳过后面的选择。
 
 不相等时看 `FCodePageOverride`（`+0x50`）。不是 `-1` 就把这个值抄进 `FCodePage`。是 `-1` 才调用 `0x9ffd74`，它返回 `FFormat`（`+0x20`，类型 `TFileFormat`）。`FFormat` 的 `+0x34` 为 0 时，`FCodePage` 改取 `FFormat` 的 `+0x30`。不是 0 的检测分支这一节没有命名。
+
+## 81. 代码页是 1200 或 1201 时保留，否则可能置 `FIsBinary`
+
+2026-10-28 07:12。`dumpbin /DISASM` 读 `0x9ffa9e` 和 `0x710a08`。不是 Ghidra 伪代码。
+
+`FFormat` 的发布字段停在 `+0x2f` 的 `FNeedsReopen`。`+0x30` 和 `+0x34` 不在这份字段表里。下标 2 在覆盖值是 `-1` 且 `FFormat+0x34` 不是 0 时，用 `EDX=0` 调用 `0x710188`，把返回值写入 `FCodePage`。
+
+`0x710a08` 先把这个代码页减去 `0x4b0`（1200），再减 2。没有借位就返回 0，有借位就返回 1。所以只有代码页等于 1200 或 1201 时返回 1。返回 1 就跳到 `0x9ffb15`，`FIsBinary` 保持刚才写成的 0。
+
+返回 0 时调用 `0x7b2e28`。它再返回 0 也跳到 `0x9ffb15`。不是 0 才把 `FIsBinary` 写成 1，然后继续看 `FSession` 的虚槽 0。`0x710188` 和 `0x7b2e28` 的内部这一节没有展开。
