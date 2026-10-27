@@ -1,0 +1,104 @@
+# Beyond Compare 4.1.9 文本规则模型与三个对齐类
+
+日期：2026-10-27
+文档状态：research
+证据等级：同一可执行文件中的资源、RTTI 和 VMT 字节。不是运行结果，也不是 Ghidra 伪代码。
+
+本记录补 `TEXT_RULES_ALIGN_REA_20261027.md`。那里已经反编译了规则列表和 `FUN_00a3f02c` 的分发，但没有类名。这次直接解析 `BCompare.exe` 的 PE，把三个构造目标认到 Delphi 类，并把界面单选按钮认到枚举名。A4 仍是 `executing`，没有改生产代码，也没有发布。
+
+## 1. 目标
+
+文件、版本、大小和 SHA-256 与 2026-10-27 的 REA 记录相同：`C:\Users\30643\Beyond Compare 4\BCompare.exe`，4.1.9.21719，27,337,488 字节，SHA-256 `fc1d959af6d68d4afef97f7deb31c1c5d41f2801fbb6e6d0f2c08a60ace6a9a0`。
+
+PE32，ImageBase `0x400000`。本轮用节表把虚拟地址换回文件偏移，不启动 Beyond Compare，也不写它的安装文件。
+
+## 2. 界面对齐选项
+
+文件偏移 `0x19ff800` 起的窗体资源里有 `TTextSessionAlignmentFrame`，HelpKeyword 是 `SessionTextAlignment`。控件名和标题是：
+
+| 控件 | 标题 |
+|---|---|
+| NeverAlignDiffsEdit | Never align differences |
+| AlignNoneEdit | Unaligned |
+| AlignSmartEdit | Standard alignment |
+| AlignQuickEdit | Myers O(ND) alignment |
+| AlignPatienceEdit | Patience Diff alignment |
+| SkewToleranceLbl | Skew tolerance |
+| SkewToleranceDescLbl | lines (default 2000) |
+| UseClosenessEdit | Use closeness matching |
+
+同一段资源后面是 Importance 页和 Replacements 页。Importance 页有 unimportant text、grammar elements、`OrphansAlwaysSigEdit`（Orphan lines are always important）和 `CompareEndingsEdit`（Compare line endings）。Replacements 页是左右替换表。
+
+官方帮助同日核对，页面是 <https://www.scootersoftware.com/v4help/sessiontextalignment.html>。帮助把 Standard 描述为逐段缩小的对齐，Myers 描述为一次做完的最长公共子序列，并且不支持 similarity；Patience 写的是 Bram Cohen 的算法。帮助还写了歪斜容差是寻找匹配时最多检查的行数，加大后可能改善大间隙，也会更慢；接近匹配用来对齐剩下的不相似行。这些是帮助说明，不证明内部类的函数体。
+
+## 3. RTTI 名称
+
+文件偏移 `0x63191d` 附近的 TextRules RTTI：
+
+- `TTextAlignKind`：`alignNone`、`alignPatience`、`alignQuick`、`alignSmart`
+- `TTextDefaultSig`：`sigLeadWS`、`sigEmbeddedWS`、`sigTrailWS`、`sigNonWS`、`sigCase`
+- `TTextRules` 属性包括 `AlignKind`、`ElementSigs`、`LeadWSSig`、`EmbeddedWSSig`、`TrailWSSig`、`NonWSSig`、`CaseSig`、`Insigs`、`Replacements`、`NeverAlignDiffs`、`OrphansAlwaysSig`、`SkewTolerance`、`UseCloseness`、`CompareEndings`
+- `TTextInsigItem` 有 `FindText`、`IsRegExp`、`WholeWords`、`CaseSensitive`
+- `TTextReplacementItem` 另有 `ReplaceText`、`LeftIsSrc`
+
+文件偏移 `0x63d392` 附近的 BcAlignLines RTTI：
+
+- `TBcAlignAlgorithm`：`aaNone`、`aaPatience`、`aaQuick`、`aaSmart`
+- `TBcAlign` 有 `Output` 和 `Run`
+- `TBcQuickAlign`、`TBcSmartAlign`、`TBcPatienceDiffAlign` 都有 `Run`
+- `TBcSmartAlign` 字段包括 `FSkewTolerance`、`FNeverAlignDiffs`、`FUseCloseness`、`FClosenessCache`、`FHashes`、`FWeights`、`FRuns`、`FTable`
+- `TBcAlignLines` 字段包括 `AlignAlgorithm`、`SkewTolerance`、`NeverAlignDiffs`、`UseCloseness`、`ClosenessSameOnly`、`OrphansAlwaysSig`
+
+这些名称来自可执行文件里的类型描述，不是从帮助回推的。
+
+## 4. 三个构造目标
+
+`FUN_00a3f02c` 已有伪代码：虚方法槽 0 的返回字节是 1 时构造 `PTR_FUN_00a3efcc`，是 2 时构造 `PTR_FUN_00a3e930`，其他值构造 `LAB_00a3ed30`。这三个地址的 VMT 自指针在 `-88`，类名短字符串在 `-56`：
+
+| 地址 | 类 | 实例字节 | 槽 0 |
+|---|---|---|---|
+| `0xa3efcc` | TBcPatienceDiffAlign | 120 | `0xa3ff10` |
+| `0xa3e930` | TBcQuickAlign | 32 | `0xa3f3e0` |
+| `0xa3ed30` | TBcSmartAlign | 120 | `0xa3ff10` |
+
+因此模式字节 1 构造 Patience Diff 类，模式字节 2 构造 Quick 类。其他字节构造的是 Smart 类，不是一个未命名的第三算法。
+
+RTTI 枚举从 `aaNone` 开始，所以序号 1 是 `aaPatience`，序号 2 是 `aaQuick`，序号 3 是 `aaSmart`。这和上面两个显式比较一致。序号 0 如果也进入 `FUN_00a3f02c`，同样会构造 `TBcSmartAlign`。第 8 节的调用者没有比较这个字节，所以仍不能断定 Unaligned 会不会走到这里。
+
+Delphi 的 parent 槽是指向父 VMT 指针的指针。按这个布局再解一次：`TBcPatienceDiffAlign` 的父目标是 `TBcSmartAlign`；`TBcSmartAlign` 和 `TBcQuickAlign` 的父目标都是 `TBcAlign`。Patience 和 Smart 的槽 0 是同一个地址，Patience 的槽 4 才是 `0xa41a14`，Smart 的槽 4 是 `0xa40724`。Quick 的槽 0 是独立的 `0xa3f3e0`。这三个函数体本记录还没有伪代码。
+
+## 5. 和上次规则索引的边界
+
+`FUN_00a33fa0` 仍然只说明索引 6 和 9 的默认类别位是 0，其他已检查索引是 1。`TTextDefaultSig` 只有五个枚举，对不上 6 和 9。6 和 9 仍是未命名的语法元素索引，不能叫做空白或大小写。空白和大小写在 RTTI 里是 `LeadWSSig`、`EmbeddedWSSig`、`TrailWSSig`、`NonWSSig`、`CaseSig` 这些独立属性。
+
+## 6. Compare 当前差距
+
+Compare 的 `TextCompareOptions` 只有 `ignoreWhitespace`、`ignoreCase` 和 `lookaheadLines`。`ignoreWhitespace` 走 `QString::simplified()`，会同时收掉行首、行中和行尾空白，不能分开开关。Beyond 的文本会话在这个版本里分开保存对齐种类、歪斜行数、接近匹配、四类空白、大小写、孤立行、换行、不重要文本和替换列表。A4 的执行边界仍然是页面和任务所有权，不把这套模型写进比较算法。
+
+## 7. 仍未知
+
+- `Run` 三个实现的实际匹配步骤。
+- 模式字节 0 是否会进入 `FUN_00a3f02c`。
+- 索引 6 和 9 的语法元素名称。
+- `UseCloseness` 在 Quick 路径里是被忽略还是另有实现。帮助只说 Myers 不支持 similarity，这还不是 Quick 函数体的证据。
+
+## 8. 已反编译的调用者
+
+2026-10-27 23:18 的同一次 Ghidra 会话在自动分析结束后反编译了三个调用者。参数边界仍然受关闭的调用约定分析器影响，下面只记调用和常量。
+
+| 函数 | Evidence | 观察 |
+|---|---|---|
+| FUN_01369118 | ev_32cfbeb915f1df82edb02566e69b8201bb64a6aad7a2ba4e51f379bd72a06cb6 | 按索引调用 `FUN_00a33d28`，把返回字节写入缓冲区。随后以 `local_31 != 5` 为结束条件调用 `FUN_00a3468c`。函数栈上有 5 字节的 `local_30`。5 与 `TTextDefaultSig` 的项数相同，但这次没有看到这 5 项的名称字符串。 |
+| FUN_00a456e8 | ev_ac6b2ea3fc43813c648242d1a21ebe012e90b21d41c349f99aa616a57dbcf9c6 | 引用 `TextMap.pas`，调用 `FUN_00a3f02c`。 |
+| FUN_00a4c8e0 | ev_075e0c864697e327947153cb42f5a7943ed650789d9b7be2568ec99e40c1d9c6 | 引用 `TextMap.pas`，断言行号实参是 `0xb00`。它先构造 `PTR_LAB_00a43c1c`，再调用 `FUN_00a3f02c`。 |
+
+这三个调用者没有直接比较模式字节。模式字节仍来自 `FUN_00a3f02c` 里那个对象的虚方法槽 0。
+## 9. 两个槽 0 的伪代码
+
+Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本轮没有把它写成方法。
+
+`FUN_00a3f3e0` 是 `TBcQuickAlign` 的槽 0，Evidence `ev_17660dd68868d3f1ffa8bde1867db20749bfecc85c4a58ab5184f35507aaacde`。它按 0 和 1 两侧循环。结束下标是 -1 时，先调用对象 `+8` 的虚方法 `+0x28` 和 `+0xc`；`+0xc` 为真才取出一个值并返回，否则调用 `FUN_0040ab9c`。结束下标不是 -1 且与起始下标的差值不小于 0 时，取出一个值并返回。两侧都没有从这两个分支返回时，构造 `PTR_LAB_00a3ea00`，把虚方法 `+0x10` 的字节写到新对象 `+4`，再调用 `FUN_00a36408`。Quick 的主要比较不在这个槽里。
+
+`FUN_00a3ff10` 是 `TBcSmartAlign` 和 `TBcPatienceDiffAlign` 共用的槽 0，Evidence `ev_97119797c2953ba8eee9a5d3225bc8874cde9bad436e78fb25a587a085ec0ae8`。它再次读取 `FUN_00a3f02c` 用来选择类的那个虚方法槽 0。返回值是 0 时，把 `+0x58` 写成 1，并把 `+0x68` 清零，不读取虚方法 `+0x1c`。返回值不是 0 时，把虚方法 `+0x1c` 的整数抄到 `+0x58`；只有虚方法 `+0x24` 返回 0 且虚方法 `+0x10` 的字节也是 0，才把 `+0x68` 设为 1。两侧如果结束下标是 -1，就改成 `0x7ffffffd`，然后调用 `FUN_00a40530`。
+
+因此模式字节 0 虽然会构造 `TBcSmartAlign`，但这个槽会走单独的初始化：上限固定为 1，并且清掉 `+0x68`。这仍不证明字节 0 就是界面上的 Unaligned，因为调用者没有把枚举值直接传进来。

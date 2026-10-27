@@ -1,15 +1,17 @@
 # Compare 长期迭代计划
 
-更新日期：2026-09-08  
-当前迭代目标：V4.01 Beyond Compare 风格路径输入、会话默认值与视觉校准（实施中）
+更新日期：2026-10-18
+当前迭代目标：A4 Text 页面逐类迁移执行回合（A4 主记录 `executing`；尚未完成）
 
-本轮已完成并发布 V3.98，`Final_Releases/LATEST.txt` 已指向 `V3.98_20260907_000000`。V3.98 已完成比较页统一拖放输入代码、自动化/三档 Qt Windows 测试及正式发布门禁；资源管理器手工跨窗口拖放受 Computer Use RPC 环境限制未独立采集，已列入发布边界。历史正式目录永久保留。
+2026-10-27 已用 REA 补齐 Beyond Compare 4.1.9 TextRules 与 BcAlignLines 的定向函数证据，记录见 `Source/docs/research/TEXT_RULES_ALIGN_REA_20261027.md`。同日又从可执行文件的窗体资源和 VMT 认出三个对齐类，记录见 `Source/docs/research/TEXT_RULES_ALIGN_MODEL_20261027.md`。这些证据不改变 A4 的 `executing` 状态，也未进入发布。
 
-V3.98 已解决用户确认的直接拖放缺口。根据 2026-09-08 用户要求，后续先完成架构整改和累计旧路径清理，再扩展功能。当前唯一架构路线为 `Source/docs/ARCHITECTURE_RESET_20260908.md` 第 7 节：A1 Binary/Hex 纵向迁移 → A2 统一任务所有权 → A3 有界结果查询 → A4 各既有页面逐类迁移 → A5 构建边界与兼容层清退 → A6 视觉交互验收 → F 功能补齐。每版只完成一个完整主目标。
+当前 Git 基线为 `425ff51`，分支为 `iteration/v4.02-input-session-parity`；代码已完成 A1/A2/A3 Binary 架构收口。`Final_Releases/LATEST.txt` 已切换到正式发布版 `V4.01_20261015_000000`，其 `BUILD_INFO.txt` 标记为 `Release-Status: released`、`Formal-Audit: PASS`。A4 主记录为 `Source/docs/iterations/A4_TEXT_PLAN.md`，实际操作顺序见 `Source/docs/iterations/A4_RUNBOOK.md`；当前仅冻结 Text 页面迁移目标，不作为本版正式发布依据。历史正式目录永久保留。
 
-V3.99 只完成 A1：让 Compare Shell 真正持有菜单、路径、状态、进度和统一视觉规范，优先迁移 Binary/Hex、Text、Folder；删除已迁移页面重复外壳和业务字符串路由。比较算法只做黄金数据回归，不因架构重做。任务执行、结果分页和其他页面分别在后续阶段完成，不混入本版。
+后续先完成架构整改、GUI 事实取证和旧路径清理，再扩展功能。当前架构依据为 `Source/docs/ARCHITECTURE_DIRECTION_20261014.md`，GUI 研究依据为 `Source/docs/GUI_RESEARCH_20261014.md`；原 `ARCHITECTURE_RESET_20260908.md` 保留为历史设计证据。主路线为 A0 基线收口 → A1 Binary/Hex Shell 与会话所有权 → A2 任务生命周期 → A3 有界结果查询 → A4 页面逐类迁移 → A5 构建边界 → A6 视觉/交互验收 → F 功能深度。每个主目标固定分成规划回合和执行回合。
 
-2026-09-08 当前代码、功能、视觉、冗余、GitHub 许可候选和后续门禁审查见 `Source/docs/CURRENT_STATE_AUDIT_20260908.md`。该审查明确区分代码存在、自动测试、实窗证据和正式发布，不把计划目标当成已实现功能。
+规划回合只更新 Markdown、研究和基线证据，不修改生产代码；执行回合只按照已冻结的单轮主记录修改代码和测试。A0 文档执行回合已完成，A1/A2/A3 已完成专项验收并已随 V4.01 正式发布，A4 Text 规划回合已完成并处于 `executing`，当前执行回合尚未完成。执行中发现的新需求或超范围架构分歧进入下一规划回合。
+
+2026-10-15 当前代码、功能、视觉、冗余、GUI 官方资料、Qt 边界和 GitHub Skill 取舍见 `Source/docs/GUI_RESEARCH_20261014.md`、`Source/docs/CURRENT_STATE_AUDIT_20260908.md` 和 `Source/docs/ARCHITECTURE_DIRECTION_20261014.md`。A0 实际基线记录见 `Source/docs/iterations/A0_BASELINE_DOCS_PLAN_20261014.md`，A1 实际记录见 `Source/docs/iterations/A1_BINARY_SHELL_PLAN_20261014.md`，A2/A3 冻结计划见 `Source/docs/iterations/A2_BINARY_TASK_LIFECYCLE_PLAN_20261015.md` 和 `Source/docs/iterations/A3_BINARY_BOUNDED_RESULT_PLAN_20261015.md`。所有记录都区分代码存在、自动测试、实窗证据和正式发布，不把计划目标当成已实现功能。
 
 版本完成定义：任何版本只有在源码目标、自动测试、实窗验证、Install、clean-PATH、Stage、Package、Audit、Extract、Publish、FormalAudit 和发布文档全部通过后，才算本轮完成并正式发布；随后才允许更新 `Final_Releases/LATEST.txt`。未完成版本不得标记为已完成或仅以候选包代替正式发布。
 
@@ -34,6 +36,22 @@ V3.99 只完成 A1：让 Compare Shell 真正持有菜单、路径、状态、�
 5. 仍不明确时，查成熟开源比较工具并明确记录差异，不能把推测写成产品事实。
 
 每轮调研结论写入 `Source/docs/`，必须包含访问日期、来源 URL、可确认事实、无法确认事项和本轮取舍。
+
+## 2.1 REA-first 研究与状态同步闭环
+
+每个新的 Beyond 对标目标先进行定向 REA 取证，再进入 Compare 迭代。已有逆向报告和证据可以复用；本轮只补齐当前目标缺少的运行时、命令行、资源、配置或函数级证据，不重复进行无目标的全量逆向。
+
+每轮固定按以下顺序执行：
+
+1. 锁定 Beyond 版本、构建号、文件路径和 SHA-256；
+2. 使用有效输入取得本轮目标所需的 REA 运行时或静态证据，并记录证据等级、未知项和限制；
+3. 审查 Compare 当前源码、测试、正式发布证据和失败日志，形成“Beyond 已观察行为 / Compare 当前状态 / 本轮差距 / 明确不做”的矩阵；
+4. 在 `Source/docs/iterations/<iteration-id>.md` 冻结唯一主目标、假设、改动边界、验收矩阵和停止条件，将状态设为 `planned`；
+5. 开始修改生产代码或测试后，将主记录状态推进为 `executing`，只按冻结范围执行；
+6. 每完成一个可验证阶段，立即把实际命令、退出码、证据路径、未完成项和状态写回主记录，并同步本文件的当前目标；任一失败立即追加 `BUILD_FAILURE_LOG.md`，停止依赖它的下游步骤；
+7. 代码、专项测试和本轮回归证据全部满足退出条件后，将主记录设为 `implemented`；完整 Stage、Package、Audit、Extract、Publish、FormalAudit 和材料一致性全部通过后，才设为 `released`，再同步根 `README.md`、`Source/README.md`、版本目录和 `Final_Releases/LATEST.txt`。
+
+这套同步是迭代执行的强制动作，不依赖事后记忆，也不把候选包、静态字符串、离屏结果、宿主限制跳过或打印的 PASS 当作完成证据。产品实现始终沿用 `Source/docs/ARCHITECTURE_DIRECTION_20261014.md` 固定的 C++/Qt 技术栈；REA/JDK 只提供研究证据。
 
 ## 3. 每轮开始前强制读取
 
@@ -144,8 +162,8 @@ V3.78 已按 `Source/docs/V3.78_BEYOND_COMPARE_HABIT_RESEARCH.md` 的矩阵完�
 | V3.98 | 比较页统一拖放输入闭环 | 已正式发布；普通双文件工作流和 Folder Compare 在路径区、空态区、正文区及主要子控件接收本地文件；单输入填侧、双输入自动比较、已有输入替换确认和中文边界 | 不迁移公共 Shell；不改变比较算法；三方 Merge/Sync 暂不接入三输入拖放；资源管理器手工跨窗口拖放受 Computer Use RPC 限制未独立采集 | 真实 Qt 事件测试、100%/150%/200% Windows 窗口、完整 CTest、QML lint、Install、clean-PATH 和发布门禁 |
 | V3.99 | 公共 Compare Shell 实际所有权迁移 | 一个 Shell 持有菜单、会话标题、动作槽位、路径/文件信息、状态/进度；Folder/Text/Binary/Hex 只提供正文和专属动作 | 不新增格式；不迁移三方工作流；不通过运行时复制页面 QAction 实现 | `SH-01`–`SH-12` 结构、生命周期、焦点、几何和回归测试；V3.84 性能基线不退化 |
 | V4.00 | 其余工作流接入公共 Shell 与逐页视觉校准 | Table、Picture、Archive、PE、Media、Registry 接入同一外壳；统一空态、载入、运行、取消、完成、失败和进度规则；逐页对齐官方公开层级 | 不宣称复制 Beyond 专有素材；不新增未验证格式 | `VP-01`–`VP-18` 逐类型状态/动作/几何测试；760×520、1200×720 和三档进程缩放 |
-| V4.01 | 三方 Merge/Sync 输入与冲突交互 | Text Merge、Folder Merge、Sync 统一三输入/预览/确认/冲突状态；支持明确落点和可恢复失败 | 不把三方页面强行改成普通双文件自动比较；不改变写入确认语义 | `M-01`–`M-12` 三输入顺序、冲突、取消、恢复、确认和中文提示测试 |
-| V4.02 | 发布与外部验证闭环 | 统一发布材料、系统级 DPI/多屏/辅助技术专项、客户 100GB/300GB 采集与退化门禁 | 不用小文件、稀疏文件或本机结果替代客户证据 | `E-01`–`E-10` 证据链、客户脱敏 JSON、串行 A/B、FormalAudit 和文档一致性通过 |
+| V4.01（历史路线） | 三方 Merge/Sync 输入与冲突交互 | 已被 2026-10-14 架构路线取代；V4.01 现有候选只证明路径输入/会话默认值/视觉修复的一部分 | 不把候选包写成正式版本 | 以 `Final_Releases/V4.01_20260910_130000` 的实际候选材料为准 |
+| V4.02（历史路线） | 发布与外部验证闭环 | 已被 A0→A1→A2→A3→A4→A5→A6→F 路线取代 | 不用小文件、稀疏文件或本机结果替代客户证据 | 后续阶段重新定义证据矩阵 |
 
 上述路线中的 V3.98–V4.01 是产品实现版本，V4.02 是验证与发布闭环版本。若某版的唯一主目标未完成，后续版本顺延，不通过改名或提前发布掩盖未完成项。
 
@@ -266,6 +284,27 @@ V3.75 的响应式硬门禁：普通工作流支持在 `760×520` 到最大化�
 8. 正式目录复验全部通过后才更新 `LATEST.txt`。
 9. 安全清理本轮构建、安装、staging、日志和失败包；历史正式版本永久保留。若为避免覆盖而先移动到工作区外隔离目录，必须在正式版、ZIP、`LATEST.txt` 和正式运行门禁全部复核通过后清除这些隔离目录，不能长期占用磁盘。
 10. 将本轮新出现且已查明根因的失败补充到 `BUILD_FAILURE_LOG.md`。
+
+### 6.1 每轮操作卡
+
+为避免依赖聊天记录，每轮都保留两份互相链接的 Markdown：
+
+- **主记录**：说明唯一主目标、假设、不变语义、允许/禁止修改范围、验收矩阵、证据边界和最终状态。
+- **操作卡**：说明当前剩余事项、严格执行顺序、完整命令、通过条件、失败后的重跑起点、发布顺序和证据模板。
+
+主记录解决“做什么以及什么时候算完成”，操作卡解决“下一步怎么做”。每完成一个阶段，先在操作卡填入命令、退出码、证据路径和边界，再同步主记录和本文件。后续新迭代直接复制上一轮操作卡，替换目标、文件、验收编号和版本元数据；不得只复制计划勾选项。
+
+当前 A4 使用：
+
+- 主记录：`Source/docs/iterations/A4_TEXT_PLAN.md`；
+- 操作卡：`Source/docs/iterations/A4_RUNBOOK.md`；
+- 实窗限制证据：`Source/docs/iterations/A4_UI_GEOMETRY.md`。
+
+### 6.2 效率规则
+
+允许把多个阶段放进一个 PowerShell 7 顺序编排入口，以减少重复启动、路径检查和日志收集；编排入口必须逐阶段检查退出码、遇到失败立即停止，并保留每阶段原始证据。阶段可以统一编排，证据不能合并成一个总的 `PASS`。
+
+可以批处理一次完成：整轮资料/进程/脚本预检、完整命名映射和静态扫描、受影响 CTest 正则、三档运行时验证、发布阶段顺序调用。只改 Markdown 或证据说明时，只做文档和差异检查，不重跑源码门禁。工具链、Configure、完整 CTest、QML lint、Install、clean-PATH、实窗、安装树审计和 Stage/Package/Audit/Extract/Publish/FormalAudit 的实际要求不能删除；代码、测试、CMake、脚本、依赖或发布元数据变化后，从受影响阶段重新执行。
 
 ## 7. 每个正式版本的测试与发布门禁
 

@@ -1,0 +1,240 @@
+# A4 Text 页面逐类迁移计划
+
+计划编号：A4-TEXT-PAGE-20261015  
+规划日期：2026-10-15  
+状态：`executing`（执行回合进行中，尚未完成）  
+前置依据：`ARCHITECTURE_DIRECTION_20261014.md`、`GUI_RESEARCH_20261014.md`、`A3_BINARY_BOUNDED_RESULT_PLAN_20261015.md`、V4.01 正式发布证据。
+
+本文件起源于 A4 规划回合；当前已进入同一主记录的执行回合。规划回合只完成审查、设计和文档冻结，执行回合只实现本文件列出的唯一主目标。当前尚未达到 `implemented` 或 `released`，版本号、正式发布目录和 `LATEST.txt` 保持不变。
+
+## 1. 唯一主目标
+
+把 Text Compare 作为 A4 的第一个页面迁移对象，接入 A1/A2/A3 已建立的公共 Shell、会话、任务和结果契约：
+
+```text
+文件选择/拖放/命令行/会话恢复
+                 ▼
+        TextSessionState / TextRequest
+                 ▼
+SessionController 与 CompareWindow 的 typed 入口
+                 ▼
+CompareShell（公共命令、路径、状态和进度）
+                 ▼
+Text Page（文本正文、差异预览、编辑、书签和手工对齐）
+                 ▼
+Text Task / Text Result ViewModel
+```
+
+迁移完成后，Text 页面应有明确的责任边界：公共 Shell 负责公共命令、路径/信息区、状态/进度和会话外壳；Text 页面负责文本正文、差异段、滚动同步、编辑、书签、手工对齐和 Text 专属命令；任务层负责取消、进度、终态和迟到结果判定；会话层负责 typed 输入、选项、dirty 和持久化状态。
+
+本轮只迁移 Text Compare。Folder、Table、Text Merge、Folder Merge、其他查看器、格式扩展和功能深度扩展继续留在后续规划回合。
+
+## 2. 当前证据与规划假设
+
+### 2.1 已确认的当前事实
+
+- V4.01 `V4.01_20261015_000000` 已正式发布，`BUILD_INFO.txt` 标记为 `Release-Status: released`、`Formal-Audit: PASS`；这些证据只证明 A1/A2/A3 和发布门禁，不证明 A4 已实现。
+- `TextCompareDialog` 仍是一个同时拥有路径控件、Text 专属命令、进度/状态、差异表、正文编辑器、书签、手工对齐和 `TextCompareThread` 指针的页面对象。它内部已经使用 `workflowux::CompareShell` 和 `CompareShellStatusBar`，但页面仍创建并协调一套完整的 Text Shell 组装路径。
+- `TextCompareThread` 仍继承 `QThread`，页面直接创建、取消、等待并接收它的信号；线程有自己的 `std::atomic_bool`，当前 `CompareTaskController::execute` 使用的 `TaskCancellation` 与该回调没有成为同一个取消来源。
+- `CompareWindow` 仍通过 `qobject_cast<TextCompareDialog*>`、`QMetaObject::invokeMethod` 和对象名扫描协调 Text 的重比较、dirty、Workspace 状态和书签。`textLeftPath`、`textRightPath`、`textIgnoreWhitespace`、`textIgnoreCase`、`textMaxDifferences`、`textStopAtMaxDifferences` 是现有工作区状态键。
+- `TextCompareAdapter` 已存在于 `taskframework`，但当前实现使用默认 `TextCompareOptions`，并把差异文本压成通用字节分片；它尚未成为 Text GUI 的生产任务入口，不能把它的存在写成 Text 页面已迁移。
+- 现有 `text_ui_tests`、`compare_window_ui_tests`、`text_tests`、`task_framework_tests` 和 `session_tests` 已覆盖 Text 正文、差异、进度、编辑、书签、手工对齐及部分会话行为；这些是执行回合的回归基线，不是本规划回合的 A4 通过证据。
+
+### 2.2 规划假设
+
+- 保留 `TextCompareDialog` 类名、现有 `text*` 对象名和旧 `.bfcsession`/`.bfcworkspace` 字段作为兼容外形。A4 先迁移所有权和数据流，不以重命名制造进度。
+- 保留 `textcompare::TextCompareOptions`、`TextCompareResult`、差异行号/偏移、最大差异数、停止条件、编码和换行处理、内联编辑边界以及 350 ms 防抖重比较语义。算法实现不属于本轮。
+- 当前通用 `TaskResultSink` 的字节接口不足以表达 `TextDifference` 的字段语义。执行回合应增加 Text 的 typed 任务结果桥接或等价的有界结果适配，不能把 Text 差异继续以未说明格式的 `QByteArray` 作为 GUI 契约。
+- A4 可以在现有 Qt 线程承载上逐步迁移，但 `QThread` 和取消 token 只能归属于任务适配层；页面不再拥有第二套任务生命周期。若要保留兼容线程，它必须是可删除的适配实现，不能与新路径并行成为两个生产入口。
+- 所有面向用户的错误、取消、超限、路径无效、保存保护和任务失败提示继续使用中文；第三方或系统诊断只能作为开发证据并配有中文说明。
+
+## 3. 不变语义
+
+- Text 比较算法、差异类型、行号、字符/偏移信息、最大差异数和“达到上限后停止”语义不变。
+- 左右路径、空会话、单侧输入、双侧输入、替换确认、运行中禁止修改和中文拒绝语义不变。
+- 比较中、完成、无差异、达到上限、取消、失败和进度/耗时显示继续可观察；取消必须关闭任务资源，不强制终止线程。
+- Text 正文的同步滚动、差异筛选、差异导航、缩略概览、行详情、复制差异段、Text Details/Hex Details/Alignment Details 和报告入口不回退。
+- 左右主窗格内联编辑、未保存 dirty、350 ms 自动重比、超过 4 MiB 边界后的中文提示、F5 手动重比、原子保存和外部变化保护不回退。
+- 0–9 文本书签、工作区恢复、手工对齐、隔离选中行、独立撤销/重做/清空和中文冲突拒绝不回退。
+- 旧会话/工作区可以继续读取；现有 Text 状态键和书签 JSON 结构在迁移期间保持兼容。未保存正文内容不因 A4 被错误写入旧会话格式。
+- 不改变 Binary/Hex 的 64 位偏移、有界读取、结果分片、取消和发布基线；不改变 Folder、Table 或其他未迁移页面行为。
+
+## 4. 设计决定与数据流
+
+### 4.1 Typed 会话和输入
+
+执行回合建立 Text 的 typed 会话边界，语义至少包括：
+
+- `leftPath`、`rightPath` 和输入来源/侧别；
+- 完整的 `TextCompareOptions`，不能只传两个路径而丢失高级选项；
+- 文本书签、dirty 摘要、当前任务代数和保存/恢复来源；
+- 空会话、主动打开保存会话、自动保存和 Workspace 恢复之间的来源区别。
+
+文件选择、主窗口拖放、命令行和会话恢复都先形成 `TextRequest`，再由 Text 会话控制器校验。混合文件/文件夹、非本地 URL、超量输入、运行中替换和无效路径由 typed decision 返回中文原因，不由页面对象名推断。
+
+### 4.2 Shell 和页面责任
+
+- `CompareShell` 是 Text 的公共外壳唯一所有者，承载公共菜单/命令、路径区、文件信息、状态/进度和内容插槽。
+- Text 页面保留文本正文和真正 Text 专属能力。过滤、差异导航、复制、书签、编辑、手工对齐和报告等动作可以由页面提供，但进入同一个 Shell 的命令模型。
+- 嵌入 CompareWindow 后不能再保留第二套业务菜单、标题栏、路径/状态所有权或隐藏的重复全局状态栏。现有对象名可以继续给 QtTest、可访问性和样式定位使用，但不能作为生产业务路由或持久化协议。
+- `workflowux` 只补足 Text 所需的明确接口；不新增万能页面基类、全局事件总线、跨页面单例或通过扫描 QWidget 树实现的隐式适配层。
+
+### 4.3 Task 和取消
+
+Text 任务事件必须带有 `TaskId`、`SessionId` 和 generation，至少表达 `Created/Queued/Running/Completed/Failed/Canceled` 及结构化进度。页面关闭、切换、用户取消和运行中替换都通过同一个 `TaskHandle::requestCancel()` 路径。
+
+Text task adapter 负责把 typed request 和 `TextCompareOptions` 交给既有 `textcompare::compareTextFiles`，把 `TextProgress` 转换为任务进度，并把终态结果发送到当前会话。任务事件不得携带 QWidget 指针。迟到结果必须在 Application 层按任务和 generation 丢弃，不能写入新会话。
+
+### 4.4 Result 和正文
+
+Text 的差异结果继续使用带字段的 typed 结果，至少保留 `TextDifference`、`TextProgress`、`equal`、`canceled`、`maxDifferencesReached` 和错误信息。结果数量受现有 Text 选项和页面预览边界约束；正文预览仍按有限窗口读取。
+
+执行回合不得以通用摘要字节代替 Text 差异，也不得在生产 View 路径使用 `readAll()` 把完整结果重新装入页面。若实现证明 Text 需要超出本计划的全新持久化分片格式、无限结果模型或算法改写，立即停止 A4 执行并回到新的规划回合。
+
+### 4.5 持久化和兼容
+
+Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindow` 保留工作区版本校验、损坏文件和失效路径的中文错误边界，但删除 Text 生产路径中按 `findChild` 读写控件的业务分支。其他未迁移页面仍可暂时使用旧兼容路径；A4 不能借机重写全项目 Workspace。
+
+## 5. 允许修改与禁止触碰
+
+### 5.1 执行回合允许修改
+
+- `Source/src/textcomparedialog.h/.cpp`：只保留 Text 正文/编辑/专属动作，接入 typed session、task 和 result contract。
+- `Source/src/textcomparethread.h/.cpp`：仅作为迁移适配的临时承载或删除旧生产入口；不得保留页面直接拥有的第二套取消和终态路径。
+- `Source/src/taskframework.h/.cpp`：补足 Text 所需的 options、typed result、TaskId/generation 或最小任务适配接口；不改变 Binary 已验证语义。
+- `Source/src/comparewindow.h/.cpp`：接入 Text typed session、生命周期、公共动作和持久化桥接；删除 Text 专属的 `qobject_cast`/`invokeMethod` 业务路由和对象名状态读写路径，保留其他页面的兼容逻辑。
+- `Source/src/workflowux.h/.cpp`：只补 Text 迁移必需的公共 Shell/命令接口；不进行全局视觉重构。
+- 必要时新增 `Source/src/textsession.h/.cpp` 或同等职责的 Text 适配文件；新增文件必须只有一个明确的 Text 会话/任务责任。
+- `Source/CMakeLists.txt`：仅登记本轮新增/删除的 Text 适配源文件和测试目标。
+- `Source/text_ui_tests/test_textcomparedialog.cpp`、`Source/compare_window_ui_tests/test_comparewindow.cpp`、`Source/text_tests/test_textcomparer.cpp`、`Source/task_framework_tests/test_taskframework.cpp`、`Source/session_tests/test_comparesession.cpp` 以及必要的新 Text contract 测试：只补本轮契约、生命周期、持久化和回归断言。
+- `Source/docs/iterations/A4_TEXT_PLAN.md`、`BUILD_FAILURE_LOG.md` 和执行证据文件：记录实际范围、退出码、失败根因和未完成项；按顺序执行见同目录 `A4_RUNBOOK.md`。
+
+### 5.2 明确禁止触碰
+
+- `textcomparer.cpp` 的比较算法、差异定义、编码/换行和有界读取实现；除非编译适配无法避免且先回到新的规划回合。
+- Folder、Table、Image、Archive、PE、Media、Registry、Text Merge、Folder Merge 生产代码和测试。
+- Binary/Hex 的比较算法、ResultStore/Reader 格式、64 位偏移和 A1/A2/A3 已验证路径。
+- 新文件格式、新远程/VFS 能力、完整 Settings/插件平台、通用事件总线、全局单例状态中心和与用户需求无关的重构。
+- 版本号、`Source/VERSION.txt`、发布 EXE、`Final_Releases/`、`Final_Releases/LATEST.txt`、候选包和正式发布材料；规划回合不能生成发布包。
+
+## 6. 验收矩阵
+
+| 编号 | 验收内容 | 必须取得的证据 |
+| --- | --- | --- |
+| A4-TEXT-01 | Text 输入、空会话、主动恢复、Workspace 恢复和 typed state 使用同一会话契约；旧字段可读 | Text contract 测试、session/workspace 回归、源码审查 |
+| A4-TEXT-02 | 左侧、右侧、中性区域和正文落点的真实 Qt 拖放结果正确；混合类型、超量、非本地 URL、运行中替换有中文边界 | `test_comparewindow_ui` 真实事件用例、Text UI 用例、中文断言 |
+| A4-TEXT-03 | 一个 Text 会话只有一个公共 Shell；菜单、路径、状态/进度和页面专属动作的所有权清楚，不重复显示或重复触发 | Shell 结构/动作断言、源码搜索、760×520 与 1200×720 实窗证据 |
+| A4-TEXT-04 | Text task 只有一个取消来源；关闭、切换、取消和迟到结果按 TaskId/SessionId/generation 收口 | TaskFramework/CompareWindow 生命周期测试、取消日志、无悬挂退出证据 |
+| A4-TEXT-05 | Text typed result 保留黄金差异、行号、偏移、筛选、导航、最大差异边界、进度和错误；正文不通过全量结果回载 | `text_tests`、Text UI 测试、结果适配单测和诊断 |
+| A4-TEXT-06 | 内联编辑、自动/手动重比、保存保护、外部变化、书签、手工对齐、报告和关闭 dirty 保护保持 | `text_ui_tests`、`compare_window_ui_tests` 和 workspace 回归 |
+| A4-REG-01 | Binary/Hex A1/A2/A3 结果、拖放、取消、结果范围和发布基线不回归 | Binary 专项、完整 CTest、A1/A2/A3 证据复核 |
+| A4-REG-02 | Folder、Table 和其余已发布工作流不受 Text 迁移影响 | 受影响专项测试、完整 CTest、安装树审计 |
+| A4-REG-03 | 760×520、1200×720、最大化及 Windows 100%/150%/200% 实窗下菜单、路径、正文、状态和主要动作可用且不重叠 | 标准 Windows 实窗日志/截图；离屏结果不能替代实窗 |
+| A4-REG-04 | 全新 Configure、Release Build、CTest、QML lint、Install、clean-PATH CLI/GUI/UiTest/WidgetTest 和发布链按项目规则分步通过 | 各步骤独立退出码、日志和 FormalAudit；失败时停止下游 |
+
+## 7. 失败处理和停止条件
+
+- 任一构建、测试、安装、实窗、封包或审计命令失败，立即停止依赖它的下游步骤；保留原始输出，确认根因，追加 `BUILD_FAILURE_LOG.md`，再从受影响层重新执行。
+- Text 结果、取消、关闭、切换或旧会话恢复出现回归时，不以其他页面通过或离屏通过放行；先恢复 Text 的最小可复现证据。
+- 需要修改 Folder/Table/算法、改变持久化格式、增加第三方库或引入第二套任务/结果路径时，停止 A4 执行并建立新的规划回合。
+- 实窗被宿主屏幕物理尺寸限制时，记录原始 QtTest 断言和可达证据；不修改 Windows 全局缩放，不把离屏测试写成实窗通过。
+- 客户 100GB/300GB 数据、跨窗口资源管理器手工拖放和多屏辅助技术矩阵不在本轮本机证据内；只能写“已具备客户验证条件”，不能写“客户验证通过”。
+
+## 7.1 实际执行证据（2026-10-18）
+
+- A4-TEXT-01（部分）：新增 `texttask::TextSessionState`，`TextCompareDialog::sessionState()` 和 `restoreSessionState()` 统一承载左右路径、Text 比较选项和 Text 书签；当前 typed snapshot 还暴露瞬态 `dirty` 和任务 `generation`，并由 Text UI 断言首代/第二代任务代数递增且未保存摘要保持正确；`CompareWindow::workflowState()` / `applyWorkflowState()` 的 Text Workspace/会话路径已改为 typed snapshot/restore，旧 JSON 字段名保持不变。输入来源/侧别和保存/恢复来源已进入运行时 typed state：新建有路径页和直接浏览为 `DirectPage`、Text 单/双文件拖放为 `FileDrop`、保存会话恢复为 `SavedSession`、Workspace 恢复为 `WorkspaceRestore`；来源键已按可选字段写入 Workspace 和 `.bfcsession`，旧 JSON 缺少来源字段时保持 `Unknown`。旧 Text workspace 缺少 `textMaxDifferences` 时沿用已有 10000 默认值，显式非法值仍返回中文范围错误。Text UI 真实页面测试覆盖快照保留、恢复控件和非法最大差异数的中文错误；CompareWindow Workspace/Session round-trip 覆盖来源字段、左右路径、忽略空白、忽略大小写、最大差异数和提前停止。
+- A4-TEXT-02（部分）：`test_comparewindow_ui` 的真实 Qt 拖放用例覆盖 Text 正文落点的双文件载入、混合文件/文件夹、三输入超量和非本地 URL，中文边界均通过；最新候选单独运行 `textRunningDropIsRejectedWithChineseBoundary` 为 3/3，运行中替换保护已有真实事件证据；资源管理器跨窗口手工拖放仍未取得本机独立证据。
+- A4-TEXT-03（部分）：Text UI 与 CompareWindow UI 已验证 `CompareShell`、菜单顺序、公共任务动作父对象和 Text 专属动作数量；Text 的 CompareWindow 生产路由已收口到 typed 页面接口和 workflow 不变量，源码中不再保留 Text 专用 `qobject_cast`/`QMetaObject::invokeMethod` 业务路由；760×520、1200×720、最大化实窗证据仍需补齐。
+- A4-TEXT-04（部分）：`TextTaskRequest`/`TextTaskResult` 保留 TaskId、SessionId、generation 和结构化 `TaskSummary`；`TextCompareThread` 的状态和进度信号现在也携带同一组三元任务身份，页面在更新前校验身份，线程使用共享 `TaskCancellation` 并透传 Queued/Running/Completed/Failed/Canceled 状态。`test_taskframework` 已覆盖完成、失败、提前取消、最大差异终态以及状态/进度身份字段；Text UI 现在覆盖错误 TaskId、错误 SessionId、错误 generation、standalone 页的实际回退 SessionId，以及第二次重比启动后旧 generation 结果被丢弃。CompareWindow UI 的真实 64 MiB Text 切换回归为 3/3，关闭专项 `textSessionCloseCancelsAndDestroysPage`、非活动会话主窗口关闭取消专项和 Text 会话切换取消均为 3/3，新增两个 Text 会话并发运行并分别核对差异/相同结果的回归为 3/3，公共重新比较动作运行中禁用且取消终态恢复专项为 3/3，真实点击 Text 取消按钮并断言 `CancelRequested → Canceled` 和中文取消状态专项为 3/3；新增 `textQueuedRecompareStartsOnce` 真实回归验证 queued 调用在事件循环交付后只创建一个 Text 线程、Queued/Running 各一次、generation 保持为 1，运行中重复公共动作和页面重比均不创建第二任务；新增 `textClosingSessionDiscardsQueuedRecompare` 在 MetaCall 投递前关闭 Text tab，断言页面销毁后无线程、无任务状态；新增重复终态结果回归，验证同一任务身份的第二个 `resultReady` 不会覆盖已完成页面；关闭入口、切换入口和析构入口均统一调用 `requestCancel()`，析构入口先断开页面到主窗口的状态回调以避免标签控件销毁顺序访问冲突。客户级旧结果专项仍待补齐。
+- A4-TEXT-05（部分）：TextCompareAdapter 保留完整 `TextCompareResult`，不再把差异压成通用字节摘要；最新 `test_taskframework` 黄金断言覆盖 `lineA`、`lineB`、`offsetA`、`offsetB`、`textA`、`textB`、两侧原始进度、TaskSummary 进度和中文错误；现有 Text UI 已覆盖差异/相同/上下文筛选、段级和行级导航、差异列表与过滤行书签导航，并验证比较错误为空时使用 `TaskSummary.error` 显示中文失败原因；新增不存在左侧输入的真实 Text 线程回归，断言任务失败、中文“左右输入必须是存在的普通文本文件。”、失败状态和重试动作恢复；新增 Windows 独占文件句柄回归，确认真实 `QFile::open` 共享冲突显示“文本比较失败：无法打开文本内容：”中文诊断、Failed 终态和重试动作恢复；最大差异边界、有限正文预览和当前错误路径已有证据，ACL/权限拒绝和完整错误诊断矩阵仍需补充。正文未引入全量结果回载。
+- A4-TEXT-06、A4-REG-01、A4-REG-02（当前候选回归）：身份化 Text 状态/进度事件、非活动会话主窗口关闭取消、析构回调断开和输入来源持久化完成后，规范 Release Build 通过；完整 CTest 47/47 通过（130.70 秒，CompareWindow UI 100.42 秒），`test_taskframework` 和 `test_textcomparedialog` 定向回归通过。Text/Binary/Folder/Table 逻辑和比较算法未修改。
+- A4-REG-03（部分）：当前候选 `workflowPagesStayInsideMainWorkspace` 在 100% 精确窗口用例为 3/3；宿主主屏工作区记录为 `1707×912`，guarded clean-PATH 100% CompareWindow UiTest 为 31/31（122332 ms），100% WidgetTest 返回 `WIDGET_TEST_READY` 且 stderr 为空。`verify_runtime.ps1` 默认 UiTest 集合已纳入 `originDefaults`、`switchCancel`、`closeCancelsText`、`closeInactive` 四个 Text 来源/关闭生命周期用例；宿主预算预检将 150%/200% UiTest 和 WidgetTest 明确返回 `*_SKIPPED_HOST_LIMIT`，不启动超过当前工作区的窗口；本轮四项跳过为 `ui_1_5,ui_2,widget_1_5,widget_2`，具体记录见 `A4_UI_GEOMETRY.md`。150% 精确 1200×720、最大化和资源管理器跨窗口手工证据仍需在可达宿主上补齐。
+- A4-REG-04（当前候选部分闭合）：规范 Build、完整 CTest 47/47、QML lint、Install 和安装树依赖审计均通过；当前安装树为 2263 文件、185314104 字节，`Compare.exe` 为 3485696 字节。guarded clean-PATH CLI/GUI 三档均通过，UiTest/WidgetTest 100% 实际通过，150%/200% 明确记录为宿主限制跳过。Stage、Package、Audit、Extract、Publish、FormalAudit 尚未执行，不能进入正式发布。
+- 失败证据：本轮已将所有入口、测试夹具、TaskSummary 断言和宿主几何失败及根因写入根目录 `BUILD_FAILURE_LOG.md`，每次均停止依赖下游并从受影响层重跑。
+- REA shipped-artifact evidence：在当前 Install 和 guarded clean-PATH 门禁完成后，使用 `rea inspect-artifact`、`inspect-managed-artifact` 和 `inspect-pe-resources` 对当前安装树 `Compare.exe` 重新采集静态证据；当前 PE SHA-256 为 `8fd2fb2c0b5e48359190ef8814544dbfb658546fcb799963fc4aef711e6a73f0`，文件大小 `3485696` 字节，REA 识别为 x86_64、非托管 PE，资源目录包含 10 个资源，图标组关系和 16/24/32/48/64/128 像素候选均完整。Evidence IDs 为 `ev_215d017a16d6e9bb095ebb097b20de78edc76888ea47e150b2afe72a977bd92a`、`ev_ddcd60b15762e7ff1ab86a009280247e5acf0cc87772639ae479e710e54e8440`、`ev_fb491e7ecb000534deb107da1d8fc1615c9efa989720f4b48ee2f037734fc659`；该证据只确认当前安装文件的静态身份和资源结构，不替代 GUI、客户数据或硬件/跨窗口行为证据。
+- 发布边界：工作树候选元数据已经是 `V4.1 20261015_000000`，但正式 `Final_Releases/LATEST.txt` 和正式发布目录未更新；当前仍不包含客户 100GB/300GB 验证、跨窗口资源管理器手工拖放或正式 Stage/Package/Publish/FormalAudit。
+
+## 7.2 当前执行验证（2026-10-18）
+
+- 规范 Release Build：执行 `pwsh -NoProfile -File .\\tools\\build_release.ps1 -Phase Build`，退出码 0；输出 `RESULT=HEADER_DEPENDENCIES_READY` 和 `RESULT=BUILD_READY`，使用现有 `_build/v3-msvc2022-release`。
+- Text 任务专项：执行 `ctest --test-dir ..\\_build\\v3-msvc2022-release -R '^test_taskframework$' --output-on-failure`，退出码 0，`1/1` 通过，0.26 秒。
+- Text 页面专项：执行 `ctest --test-dir ..\\_build\\v3-msvc2022-release -R '^test_textcomparedialog$' --output-on-failure`，退出码 0，`1/1` 通过，1.10 秒。
+- CompareWindow UI 专项：执行 `ctest --test-dir ..\\_build\\v3-msvc2022-release -R '^test_comparewindow_ui$' --output-on-failure`，退出码 0，`1/1` 通过，108.52 秒；本次未复现此前的 UI 析构回调访问冲突。
+- 完整 CTest：执行 `ctest --test-dir ..\\_build\\v3-msvc2022-release --output-on-failure`，退出码 0，`47/47` 通过，总耗时 143.85 秒；包含 `test_comparewindow_ui`、三档 `test_responsivecommands`、Text、Folder、Table、Binary 及任务框架回归。
+- QML lint：执行 `pwsh -NoProfile -File .\\tools\\build_release.ps1 -Phase QmlLint`，退出码 0，输出 `RESULT=QMLLINT_READY`。
+- Install：执行 `pwsh -NoProfile -File .\\tools\\build_release.ps1 -Phase Install`，退出码 0，输出 `RESULT=INSTALL_READY`，安装树为 `_install/v3-msvc2022-release`。
+- 安装树审计：执行 `pwsh -NoProfile -File .\\tools\\audit_install.ps1 -RuntimeDir ..\\_install\\v3-msvc2022-release`，退出码 0，输出 `RESULT=INSTALL_AUDIT_READY`；审计 2262 个文件、185299495 字节，app-local 依赖 16 个。
+- clean-PATH：先通过 `[ScriptBlock]::Create()` 语法解析 `C:\Users\30643\AppData\Local\Temp\binarycomparer_a4_cleanpath_guarded_20261018.ps1`，输出 `SCRIPT_PARSE_READY`；随后串行执行脚本，退出码 0，输出 `RESULT=CLEAN_PATH_READY_WITH_HOST_SKIPS`。CLI 和 GUI 的 100%/150%/200% 全部通过；UiTest 100% 日志为 `Totals: 27 passed, 0 failed, 0 skipped, 0 blacklisted`，WidgetTest 100% 退出码 0 且 stderr 为空；UiTest/WidgetTest 150%/200% 均记录 `SKIPPED_HOST_LIMIT`。原始日志目录为 `C:\Users\30643\AppData\Local\Temp\binarycomparer_a4_cleanpath_guarded_20261018_logs`。
+- Text typed 拖放路由清理：`CompareWindow` 的单文件/双文件 Text 拖放先通过 `TextPageContract`/`dynamic_cast` 进入 typed 页面接口，删除了 `textWorkflowPage` 对象名分支和 Text 的 `workflowPrefix` 回退分支；`git diff --check` 无空白错误。清理后的规范 Build 退出码 0，三个受影响专项分别退出码 0：`test_taskframework` 0.41 秒、`test_textcomparedialog` 1.19 秒、`test_comparewindow_ui` 117.73 秒。
+- 路由清理后完整 CTest：执行 `ctest --test-dir ..\\_build\\v3-msvc2022-release --output-on-failure`，退出码 0，`47/47` 通过，总耗时 143.57 秒；`test_comparewindow_ui`、三档响应式测试和所有 Text/Folder/Table/Binary/任务测试均通过。
+- 路由清理后的 QML/运行树门禁：`pwsh -NoProfile -File .\\tools\\build_release.ps1 -Phase QmlLint` 退出码 0，输出 `RESULT=QMLLINT_READY`；`pwsh -NoProfile -File .\\tools\\build_release.ps1 -Phase Install` 退出码 0，输出 `RESULT=INSTALL_READY`；`pwsh -NoProfile -File .\\tools\\audit_install.ps1 -RuntimeDir ..\\_install\\v3-msvc2022-release` 退出码 0，输出 `RESULT=INSTALL_AUDIT_READY`，审计 2262 个文件、185300429 字节，app-local 依赖 16 个，Qt6Core 哈希保持 `0CC62E841959FB8F6D366EA116C6F6BBC273E30F0EF90D8AA2E4ADEB81FD63F8`。
+- 路由清理后的 clean-PATH 首次尝试在 `widget_1` 进程退出码 1 处停止，原始日志和根因边界已写入根 `BUILD_FAILURE_LOG.md`；随后单独串行复跑 `verify_runtime.ps1 -Mode WidgetTest -ScaleFactor 1`，退出码 0，输出 `RESULT=WIDGET_TEST_READY`、stderr 为空；再完整重跑 guarded clean-PATH，退出码 0，输出 `RESULT=CLEAN_PATH_READY_WITH_HOST_SKIPS`。首次失败不计入通过证据。
+- 当前安装树几何专项：执行 `pwsh -NoProfile -File .\\tools\\verify_runtime.ps1 -Mode UiTest -TestExecutable ..\\_build\\v3-msvc2022-release\\bin\\test_comparewindow_ui.exe -QtBin C:\\Qt\\6.8.3\\msvc2022_64\\bin -ScaleFactor 1 -TestArguments workflowPagesStayInsideMainWorkspace`，退出码 0，`Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted`；真实窗口覆盖 `760×520`、`920×680`、`1200×720`，无 stderr。
+- 静态边界审查：在 `Source/src/comparewindow.cpp` 中检索 `textWorkflowPage` 和 `workflowPrefix == QLatin1String("text")` 均无匹配，Text 拖放/重比较/会话恢复入口均通过 `TextPageContract` 或 typed 页面接口；`git diff --check` 退出码 0（仅保留既有换行转换提示）。
+- 验证边界：以上证明当前源码的三个受影响专项、完整 CTest、QML lint、Install、安装树审计和 clean-PATH 可达档已通过；150%/200% UiTest/WidgetTest 受当前主屏工作区限制，跨窗口资源管理器拖放、ACL/权限错误矩阵、Stage/Package/Audit/Extract/Publish/FormalAudit 仍未完成，A4 继续保持 `executing`。
+
+## 8. 退出条件
+
+规划回合在以下条件满足后结束：本文件状态为 `planned`，唯一主目标、假设、改动边界、接口/数据流、验收矩阵、失败处理和未完成项齐全；`ITERATION_PLAN.md`、根 README 和 `Source/README.md` 的当前开发目标一致；生产代码、测试代码、CMake、版本号和发布目录没有在规划回合被修改。
+
+执行回合只有在 A4-TEXT-01 至 A4-REG-04 有实际证据、Text 旧路径已删除或明确降为可删除适配、未迁移页面和 Binary 基线无回归后，才能将本记录改为 `implemented`。只有完整 Stage、Package、Audit、Extract、Publish、FormalAudit 和正式材料一致性全部通过，才能改为 `released`；在此之前不得更新 `LATEST.txt`。
+
+## 9. 未完成项
+
+- A4 仍处于 `executing` 执行回合，尚未达到 `implemented`；当前证据只覆盖上述局部纵向路径。
+- Text 的资源管理器跨窗口拖放、客户级旧结果丢弃和客户级 100GB/300GB 证据仍未完成；本机 standalone SessionId、第二代 generation、双会话并发、queued recompare 单任务收口、queued-close 丢弃、关闭/切换取消回归已具备。
+- Text 公共 Shell 的 760×520、1200×720、最大化和三档 DPI 实窗证据仍需补齐；未迁移页面继续使用兼容型控件路由。
+- Text 专项仍需补齐完整 TaskId/SessionId/generation 生命周期矩阵（尤其是客户级旧结果组合）；当前已具备错误三元身份、standalone SessionId、真实第二代旧结果丢弃、queued recompare 单任务收口、queued-close 丢弃和双会话并发的单测/QtTest 证据，TaskSummary 黄金字段、中文不存在输入诊断和本机关闭/切换取消回归也已具备。
+- Folder、Table 及其他页面尚未进入 A4 执行范围。
+- 客户真实 100GB/300GB 验证、多屏/辅助技术和资源管理器手工跨窗口拖放证据仍未取得。
+
+## 2026-10-27 Text 规则与行对齐 REA
+
+- 状态：研究证据已记录，A4 仍为 `executing`。本轮没有修改生产代码、测试、版本号或 Final_Releases。
+- 报告：`Source/docs/research/TEXT_RULES_ALIGN_REA_20261027.md`。
+- 结论边界：模式字节 1 构造 `TBcPatienceDiffAlign`，模式字节 2 构造 `TBcQuickAlign`，其他字节构造 `TBcSmartAlign`。窗体资源把这三个类名对应的单选按钮写成 Patience Diff、Myers O(ND) 和 Standard alignment。字节 0 也会落入 Smart 类，但是不是 Standard 还没有调用者证明。索引 6 和 9 仍没有语法元素名称。详见 `Source/docs/research/TEXT_RULES_ALIGN_MODEL_20261027.md`。
+
+
+## N1 命名改名回归（2026-10-18）
+
+- 首次 Configure 因 `xlsx_table_adapter_tests/test_xlsx_table_adapter.cpp` 的 CMake 残留路径退出码 1，根因和修复已记录于根目录 `BUILD_FAILURE_LOG.md`；修正为 `xlsx_adapter_tests/test_xlsx_adapter xlsx_adapter` 后重新 Configure 退出码 0，输出 `RESULT=CONFIGURE_READY`。
+- N1 改名后的规范 Release Build 退出码 0，输出 `RESULT=HEADER_DEPENDENCIES_READY` 和 `RESULT=BUILD_READY`。
+- 三个受影响专项已按串行顺序通过：`test_taskframework` 1/1（退出码 0）、`test_textcomparedialog` 1/1（退出码 0）、`test_comparewindow_ui` 1/1（退出码 0）。
+- 当前仅确认 N1 改名后的配置、构建和受影响专项回归；完整 CTest、QML lint、Install、安装树审计、clean-PATH 及剩余命名批次仍未完成，A4 保持 `executing`，不进入发布门禁。
+- N1 改名后的完整 CTest：`ctest --test-dir ..\\_build\\v3-msvc2022-release --output-on-failure` 退出码 0，`47/47` 通过，总耗时 135.83 秒；包含 `test_xlsx_adapter`、`test_comparewindow_ui`、Text/Folder/Table/Binary 和三档响应式测试。
+- 当前状态：N1 改名回归已通过 Configure、Build、三个受影响专项和完整 CTest；QML lint、Install、安装树审计、clean-PATH 及剩余命名收口仍未完成，A4 保持 `executing`。
+- N1 改名后的 QML lint：`pwsh -NoProfile -File .\\tools\\build_release.ps1 -Phase QmlLint` 退出码 0，输出 `RESULT=QMLLINT_READY`。
+- 当前状态：N1 已通过 Configure、Build、受影响专项、完整 CTest 和 QML lint；Install、安装树审计、clean-PATH 及剩余命名收口仍待完成。
+- N1 改名后的 Install：`pwsh -NoProfile -File .\\tools\\build_release.ps1 -Phase Install` 退出码 0，输出 `RESULT=INSTALL_READY`，安装树为 `..\\_install\\v3-msvc2022-release`。
+- 当前状态：N1 已通过 Configure、Build、受影响专项、完整 CTest、QML lint 和 Install；安装树审计、clean-PATH 及剩余命名收口仍待完成。
+- N1 改名后的安装树审计：`pwsh -NoProfile -File .\\tools\\audit_install.ps1 -RuntimeDir ..\\_install\\v3-msvc2022-release` 退出码 0，输出 `RESULT=INSTALL_AUDIT_READY`；审计 2263 个文件、185314104 字节，app-local 依赖 16 个，Qt6Core 哈希保持 `0CC62E841959FB8F6D366EA116C6F6BBC273E30F0EF90D8AA2E4ADEB81FD63F8`。
+- 当前状态：N1 已通过 Configure、Build、专项、完整 CTest、QML lint、Install 和安装树审计；clean-PATH 及剩余命名收口仍待完成。
+- N1 改名后的 clean-PATH：先通过 PowerShell 7 `[ScriptBlock]::Create()` 解析 `C:\Users\30643\AppData\Local\Temp\binarycomparer_a4_cleanpath_guarded_20261018.ps1`，再串行执行，退出码 0，输出 `RESULT=CLEAN_PATH_READY_WITH_HOST_SKIPS`。CLI/GUI 100%/150%/200% 通过，UiTest/WidgetTest 100% 通过；UiTest/WidgetTest 150%/200% 记录为 `SKIPPED_HOST_LIMIT`，原始日志目录为 `C:\Users\30643\AppData\Local\Temp\binarycomparer_a4_cleanpath_guarded_20261018_logs`。
+- 当前状态：N1 命名改名的自动回归和安装树可达档已闭合；宿主限制下的 150%/200% 实窗证据、剩余命名批次、A4 其余功能证据和正式发布链仍未完成，A4 保持 `executing`。
+
+## N2 命名与活动入口文件名收口回归（2026-10-18）
+
+- 代码命名批次已完成 227 个自定义标识符映射；Qt/Win32/标准库/第三方 API、持久化键、CLI 参数、协议字段和兼容对象名保持原样。N2 的三个 Qt API 误分类已恢复，记录见根 `BUILD_FAILURE_LOG.md`。
+- 内部 Qt 元对象测试钩子同步为新短名：`saveDifferenceImageToPath` → `saveDiffImage`、`firstVisibleLogicalOffsetChanged` → `firstOffsetChanged`；这两处只影响测试字符串调用，不改变外部协议或持久化格式。
+- 活动脚本文件名已按 N2 文件名映射完成收口：`package_release.ps1`、`audit_install.ps1`、`verify_runtime.ps1`、`build_release.ps1`、`verify_toolchain.ps1`、`test_large_file.ps1`、`run_large_file.ps1`；历史复现脚本和历史失败记录旧路径保留。
+- 验证：7 个活动脚本通过 PowerShell 7 `[ScriptBlock]::Create()` 语法检查；Toolchain 退出码 0；clean Configure 退出码 0；Release Build 退出码 0；完整 Test 47/47、退出码 0；QML lint 退出码 0；Install 退出码 0；安装树审计退出码 0（2263 个文件、185331549 字节、app-local 依赖 16 个）；重命名后的 `verify_runtime.ps1` CLI/GUI 100% 均退出码 0；`git diff --check` 退出码 0。
+- 当前状态：N2 命名和活动入口文件名回归已闭合；A4 仍为 `executing`，尚未进入 Stage、Package、Audit、Extract、Publish、FormalAudit，也未更新版本号或 `Final_Releases/LATEST.txt`。
+## N2 QML 桥接命名补漏（2026-10-18）
+
+- 静态复审发现 `ModernNavigation.qml` 仍访问旧桥接名 `workspace.autoSavedSessionEntries` 和 `setHomeSessionLocked`，与已完成的 C++ `savedEntries`、`lockHome` 不一致；已同步 QML 函数、调用和属性访问。
+- 修复后重新执行 QML lint、Build、完整 CTest、Install、安装树审计以及安装树 CLI/GUI 验证，均退出码 0；完整 CTest `47/47` 通过。A4 仍保持 `executing`，不进入发布门禁。- QML 补漏后的最终安装树审计为 2263 个文件、185333896 字节，app-local 依赖 16 个，Qt6Core 哈希保持 `0CC62E841959FB8F6D366EA116C6F6BBC273E30F0EF90D8AA2E4ADEB81FD63F8`。
+
+## A4 后续执行入口（2026-10-18）
+
+后续不再从聊天记录恢复执行顺序。A4 的实际操作、命令、停止条件、发布顺序和证据模板统一放在同目录的 [A4_RUNBOOK.md](A4_RUNBOOK.md)。本主记录继续负责目标、设计边界、验收矩阵和最终状态；操作卡负责“下一步做什么”。
+
+当前执行顺序固定为：
+
+1. 完成客户级旧结果和 `TaskId/SessionId/generation` 生命周期矩阵；
+2. 补齐 ACL/权限错误的中文诊断矩阵；
+3. 取得资源管理器跨窗口拖放的自动和可见实窗证据；
+4. 在可达宿主上完成 760×520、1200×720、最大化及 100%/150%/200% 实窗验收；
+5. 从受影响层重新执行完整源码门禁和 clean-PATH；
+6. 将本记录改为 `implemented`；
+7. 准备新版本元数据后依次执行 Stage、Package、Audit、Extract、Publish、FormalAudit；
+8. FormalAudit 和材料一致性通过后，才更新 `Final_Releases/LATEST.txt` 并将本记录改为 `released`。
