@@ -244,6 +244,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 05:58 槽 `+0x4c` 读 `FConvertKindInt`。低字节 3 在 `TTextConvertKind` 里叫 `convertDFM`。A4 仍为 `executing`。
 - 2026-10-28 06:08 语法元素 6、9 是 `CommentCaseSig`、`LineNumCaseSig`。A4 仍为 `executing`。
 - 2026-10-28 06:12 自定义语法元素在 `FCustomElementCaseSigs` 里时，大小写位返回 0。A4 仍为 `executing`。
+- 2026-10-28 06:00 元素类别位是名单和默认值的异或，为 0 时不读 `CaseSig`。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
