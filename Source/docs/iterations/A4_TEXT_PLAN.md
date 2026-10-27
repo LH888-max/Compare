@@ -214,6 +214,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 01:59 `FUN_006d9b30` 与 `FUN_006d9c34` 已反编译。控制与整数版相同，新建记录的调用换成 `FUN_006d9a94`、`FUN_006d9afc`、`FUN_006d9ac8`。A4 仍为 `executing`。
 - 2026-10-28 02:06 字节路径的三条新建函数已反编译。16 字节布局和首字节 0、1、2 与整数路径一致。A4 仍为 `executing`。
 - 2026-10-28 02:28 `0xa36148` 已逐条解码，`0xa36195` 调用 `0x6d9438`。该地址是三个字节对齐类的槽 0，不是文本 Quick 的整数槽。A4 仍为 `executing`。
+- 2026-10-28 02:36 `0xa3ae1c` 装入 `TTextContentIntAlign`。`THexMapByteAlign` 和 `TFileSegByteAlign` 由另外两段装入，并调用 `0xa36258`。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
