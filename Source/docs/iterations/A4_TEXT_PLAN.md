@@ -201,6 +201,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - `FUN_006da384`，Evidence `ev_891bdfb9df9d945b483bf65cb9592b0e22270ed85308be799f1db5a0a3276205`：两个数组都非空时先去掉相同整数前缀和后缀。中间为空则成功字节为 1，否则调用 `FUN_006da530`。
 - `FUN_006da530`，Evidence `ev_bea9f5394f5689a6cbf6b926a19b1b83b1c55ecb67690b8c62788ef8dcabcd68`：一侧边界相等时调用 `FUN_006dac70`，第三个整数是 0 或 1。长度差为奇数或偶数时递归。两个区间长度都是 1 时第三个整数是 2。0、1、2 还没有对应到记录标签。
 - 2026-10-28 00:33 同一次 Ghidra 会话继续反编译了七个小函数。`+0x40` 是两侧长度的较大值，上限 `0xffffff`。`FUN_006dac70` 在 0 时循环调用 `FUN_006daa78`，在 1 时循环调用 `FUN_006dab7c`，在 2 时两个各调用一次。`FUN_006dad3c` 不写 `+100`。A4 仍为 `executing`。
+- 2026-10-28 00:42 `FUN_006daa78` 与 `FUN_006dab7c` 已反编译。它们延长 `+0x48`、`+0x4c`、`+0x50` 上的记录，对不上就调用 `FUN_006da938`、`FUN_006da95c` 或 `FUN_006da980`。不把这些记录叫做插入、删除或修改。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
