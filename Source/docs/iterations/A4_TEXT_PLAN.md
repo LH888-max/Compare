@@ -216,6 +216,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 02:28 `0xa36148` 已逐条解码，`0xa36195` 调用 `0x6d9438`。该地址是三个字节对齐类的槽 0，不是文本 Quick 的整数槽。A4 仍为 `executing`。
 - 2026-10-28 02:36 `0xa3ae1c` 装入 `TTextContentIntAlign`。`THexMapByteAlign` 和 `TFileSegByteAlign` 由另外两段装入，并调用 `0xa36258`。A4 仍为 `executing`。
 - 2026-10-28 02:43 `0xa36258` 调用 `FUN_00a35e78`，EAX 是刚装入的字节对齐对象。A4 仍为 `executing`。
+- 2026-10-28 02:47 已有伪代码显示 `FUN_00a35e78` 的虚调用都在第一个参数上。字节对象因此进入 `0xa36148`。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
