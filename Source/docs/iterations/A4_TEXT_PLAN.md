@@ -256,6 +256,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 06:39 本类 `GetCompareStatus` 的槽 `+0xC0` 在参数为 2 时返回 0，只交回偏移 6。A4 仍为 `executing`。
 - 2026-10-28 06:42 记录偏移 `0x14` 是行内 UTF-16 码元。两个字不同时 `CompareTo` 返回 4。A4 仍为 `executing`。
 - 2026-10-28 06:44 等级不是 5 时，`0xa49ef0` 会推进外层的行号双字。A4 仍为 `executing`。
+- 2026-10-28 06:45 对齐开始时等级是 3，两个行号双字是 0。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
