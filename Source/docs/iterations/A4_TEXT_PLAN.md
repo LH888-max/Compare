@@ -228,6 +228,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 03:51 `+0x48` 是 `TTextSession` 继承的 `FRules`，不是那五个小类的字段。A4 仍为 `executing`。
 - 2026-10-28 04:02 Quick 从文本类虚方法 `+0x10` 抄到的是 `FBools` 下标 1。A4 仍为 `executing`。
 - 2026-10-28 04:04 这个字节对应属性 `NeverAlignDiffs`。`UseCloseness` 的下标是 3。A4 仍为 `executing`。
+- 2026-10-28 04:25 `LeadWSSig` 到 `CaseSig` 读 `FBools` 的 4 到 8。语法元素索引 6 和 9 仍没有名字。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 

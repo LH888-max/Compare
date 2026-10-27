@@ -80,7 +80,7 @@ Compare 的 `TextCompareOptions` 只有 `ignoreWhitespace`、`ignoreCase` 和 `l
 - 字节外层 `FUN_006d9438` 由 `0xa36148` 在 `0xa36195` 直接调用。整数外层仍由 `0xa362f8` 调用。文本侧一处装入 `TTextContentIntAlign`，十六进制和文件段装入字节类。见第 27 节和第 28 节。
 - 谁把 diff 对象的 `+100` 写成非 0。`0x6ebd6f` 写的是 ID3 对象，不是那两个 116 字节的 `TDiff`。见第 35 节。
 - 源字节是 `TTextSession.FRules` 上的 `TTextRules.FAlignKind`。文本类只在 `+4` 放 `FSession`。见第 39 节。
-- 索引 6 和 9 的语法元素名称。
+- 索引 6 和 9 的语法元素名称。第 42 节的 `FBools` 下标 6 是 `TrailWSSig`，不是这个语法元素索引。
 - 文本类虚方法 `+0x10` 读的是 `FBools` 下标 1。同 getter、下标 1 的布尔属性是 `NeverAlignDiffs`。`UseCloseness` 的下标是 3。见第 41 节。
 
 ## 8. 已反编译的调用者
@@ -569,3 +569,31 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 第 40 节的指令把 EDX 写成 1 再调用 `0x82eec8`，虚方法 `+0x30` 返回 0，所以读的是下标 1。上表里只有 `NeverAlignDiffs` 是这个下标。`UseCloseness` 不是。
 
 另外一组布尔属性 `CaseSig`、`EmbeddedWSSig`、`LeadWSSig`、`NonWSSig`、`TrailWSSig` 的取值函数是 `0xa3468c`，不走这条。
+
+## 42. 空白和大小写读 `FBools` 的 4 到 8
+
+2026-10-28 04:25 的指令和属性记录对上了。
+
+`0xa3468c` 的四条指令是 `AND EDX, 0x7f`、`ADD EDX, 4`、`CALL 0x82eec8`、`RET`。五个调用点都在 `FUN_00a3d988` 里。这个函数的已记录范围是 `[0xa3d988, 0xa3daea)`，共 355 字节。
+
+| 调用点 | 传入 DL | 写入 |
+|---|---|---|
+| `0xa3d9d6` | 0，`XOR EDX, EDX` | `[EBP-1]` |
+| `0xa3d9f5` | 1 | `[EBP-1]` |
+| `0xa3da11` | 2 | `[EBP-1]` |
+| `0xa3d9b7` | 3 | `[EBP-1]` |
+| `0xa3da92` | 4 | `[EBP-2]` |
+
+同一套属性记录里，名字长度字节前面依次是 `NameIndex`、`Default`、`Index`。`SkewTolerance` 的 `Default` 仍是 2000，`NeverAlignDiffs` 的 `Index` 仍是 1，和第 41 节核对过的布局相同。取值函数是 `0xa3468c` 的五个布尔属性：
+
+| 属性 | `Index` | `Default` | 加 4 后的 `FBools` |
+|---|---|---|---|
+| `LeadWSSig` | 0 | 0 | 4 |
+| `EmbeddedWSSig` | 1 | 0 | 5 |
+| `TrailWSSig` | 2 | 0 | 6 |
+| `NonWSSig` | 3 | 1 | 7 |
+| `CaseSig` | 4 | 0 | 8 |
+
+第 40 节已经看到虚方法 `+0x30` 返回 0，所以 `ADD EDX, 4` 之后的下标没有再被改掉。这五个调用点传入的 DL 就是上表的 `Index`。
+
+`FUN_00a33fa0` 对语法元素索引 6 和 9 返回 0。这里的 6 只是 `TrailWSSig` 调整后的 `FBools` 下标，两边数字相同，没有调用者把这个下标交进 `FUN_00a33fa0`。索引 6 和 9 仍然没有名字。`NonWSSig` 的 `Default` 字段是 1，只说明属性记录里的默认值，还没有看到构造时写入的字节。
