@@ -947,3 +947,11 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `0xa49fe0` 是第 65 节那个在 `0xa4a171` 结束的函数。入口先把 `[EBP-11]` 写成 3，再把 `[EBP-8]` 和 `[EBP-4]` 都写成 0。第 66 节里序数 3 的名字是 `fcsNoMod`。第 62 节只在新等级字节更大时才替换旧值，所以后来的 0 或 3 不会盖掉这个 3，大于 3 的才会盖掉。
 
 接着对 `DL=0` 和 `DL=1` 各调用一次 `0xa4bfbc`，再调用 `0x7b720c`，把两个 64 位返回值相加，写到入口 `EDX` 所指对象的 `+0x40` 和 `+0x44`。`0xa4bfbc` 取 `Self+0x58`，交给 `0xa5d0c8`，再返回那个结果的 `+0x58`；`0xa3dc70` 就是这一条 `MOV EAX, [EAX+0x58]`。`0x7b720c` 在对象 `+0x38` 为 0 时返回 0；不是 0 时返回那个指针所指对象的 `+0x58` 和 `+0x5c`。
+
+## 71. 侧别 0 和 1 取的是 `FSession.FContents` 里的 `FLines`
+
+2026-10-28 06:50。`dumpbin /DISASM` 读 `0xa49fe0`、`0xa4bfbc`、`0xa01070`、`0xe088e0`、`0x4098f4` 和 `0x4099d8`。字段表来自类型记录。不是 Ghidra 伪代码。
+
+`0xa49fe0` 的方法名是 `TTextMap.ProcessInfoOnly2Run`。`TTextMap` 的字段 `FSession` 在 `+0x58`，类型槽指向 `TFileSession`。`0xa4bfbc` 把这个字段和侧别交给 `0xa5d0c8`。`0xa01070` 再调用 `0xe088e0`：侧别和 `0x7f` 相与后，返回 `[对象+侧别*4+0x90]`。这就是 `FContents` 的对应格。入口用的侧别是 0 和 1，也就是 `fsLeft` 和 `fsRight`。
+
+`0x4098f4` 用 `TTextContent` 的 VMT 调用 `0x4098d0`。对象是空就返回空。`0x4099d8` 沿着 `[VMT-0x30]` 再取一次指针去比较；对上了返回原对象，对不上就用 `AL=0x0a` 调用 `0x406d58`。`TTextContent` 的这条父链落到 `TLineFileContent`。该类实例长度是 `0x64`，所以 `+0x58` 还在父类范围内。字段表把这个偏移叫做 `FLines`，类型是 `TLineFileList`。`0xa3dc70` 读的就是这个双字。
