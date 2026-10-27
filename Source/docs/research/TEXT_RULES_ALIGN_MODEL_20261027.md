@@ -81,7 +81,7 @@ Compare 的 `TextCompareOptions` 只有 `ignoreWhitespace`、`ignoreCase` 和 `l
 - 谁把 diff 对象的 `+100` 写成非 0。`0x6ebd6f` 写的是 ID3 对象，不是那两个 116 字节的 `TDiff`。见第 35 节。
 - 源字节是 `TTextSession.FRules` 上的 `TTextRules.FAlignKind`。文本类只在 `+4` 放 `FSession`。见第 39 节。
 - 索引 6 和 9 的语法元素名称。
-- `FUN_00a3f3e0` 没有读取名为 `UseCloseness` 的字段。它只把行对象虚方法 `+0x10` 的字节抄到新对象 `+4`。这个字节是不是接近匹配，还不知道。见第 33 节。
+- 文本类的虚方法 `+0x10` 读的是 `FBools` 下标 1。还不能把这个字节叫做 `UseCloseness`。见第 40 节。
 
 ## 8. 已反编译的调用者
 
@@ -540,3 +540,15 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `0xa5d924` 读的 `[EAX+0x48]` 是这个会话对象，不是那五个小类。`TTextSession` 实例 404 字节。它的父类链经过 `TLineFileSession`、`TFileSession` 到 `TSession`。`TSession` 的字段 `FRules` 偏移是 `0x48`，类型记录的名字是 `TBaseRules`。`TTextRules` 的父类就是 `TBaseRules`。
 
 因此第 38 节的检查是在会话的 `FRules` 上做的。通过后仍返回这个指针，槽 0 读到的 `+0x1c` 是 `TTextRules.FAlignKind`。五个小类放不下 `+0x48`，是因为那个偏移不在它们身上。
+
+## 40. Quick 抄走的字节
+
+2026-10-28 04:02 的会话解码了三个短函数。
+
+五个 `TTextMap` 类的虚方法 `+0x10` 都是 `0xa4c5c0`。它把 `[EAX+4]` 交给 `0xa5d924`，再把 EDX 写成 1，调用 `0x82eec8`。`+4` 是第 39 节的 `FSession`。
+
+`0x82eec8` 用 EDX 作下标。它先调用对象虚方法 `+0x30`，再用原下标减去返回值，然后读 `[EAX+8]` 所指的那个字节。`TTextRules`、`TBaseRules`、`TSsPropListPersistent` 的槽 `+0x30` 都是 `0x82eec4`，指令是 `XOR EAX, EAX` 后返回。没有子类改这个槽。因此下标仍是 1。
+
+`TSsPropListPersistent` 偏移 8 的字段名是 `FBools`。`TTextRules` 继承它。所以文本这条读的是 `FBools` 的第 1 个字节。Quick 的 Run 把行对象虚方法 `+0x10` 的返回字节写到新对齐对象 `+4`。这里还没有名字对上 `UseCloseness`。
+
+`TBcAlignLines` 自己的槽 `+0x10` 是 `0xa3f35c`，只把 EAX 清成 0 后返回。行对象如果不是那五个文本类，Quick 抄到的就是 0。

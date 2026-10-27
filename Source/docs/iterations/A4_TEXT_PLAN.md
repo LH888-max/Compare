@@ -226,6 +226,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 03:40 槽 0 对源字节 0、1、2、其他分别返回 0、1、2、3。0 和 3 都构造 Smart。A4 仍为 `executing`。
 - 2026-10-28 03:49 源字节是 `TTextRules.FAlignKind`。值 0 返回 0 并构造 Smart。A4 仍为 `executing`。
 - 2026-10-28 03:51 `+0x48` 是 `TTextSession` 继承的 `FRules`，不是那五个小类的字段。A4 仍为 `executing`。
+- 2026-10-28 04:02 Quick 从文本类虚方法 `+0x10` 抄到的是 `FBools` 下标 1。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
