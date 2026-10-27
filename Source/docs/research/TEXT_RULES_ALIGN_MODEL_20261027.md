@@ -1175,3 +1175,13 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 因此文本会话里，低字节 3 和 2 会被槽挡掉，对不上这份 `FLines`。低字节 1 和 0 才拿 `FContents` 里的 `FLines` 来比。合并会话还会用低字节 3 去比 `FOutput+0x20`。
 
 对上之后，`0x9ff390` 把返回的整个 `EBX` 放进 `EDX`，调用会话虚槽 `+0xF4`。`TTextSession` 和 `TTextMergeSession` 这个槽都是 `0xa00f84`。`BL` 不是 3 时，它仍用 `EDX & 0x7F` 取内容，返回 `+0x4C` 的 `FCodePage`。`BL` 是 3 时，返回 `FOutput+0x1C` 的双字。`+0x1C` 和 `FOutput+0x20` 这一节都没有字段名。
+
+## 93. `TFileOutput` 没有 `+0x1C` 和 `+0x20` 的字段名
+
+2026-10-28 07:54。类来自 VMT `0xdf58cc`，字段表在 `0xdf590a`。实例长度在 VMT 减 `0x28`。不是 Ghidra 伪代码。
+
+`TFileOutput` 的实例长度是 32，父类是 `TObject`。它自己的字段是 `+4` 的 `FFormat`、`+8` 的 `FNeedsSave`、`+0xC` 的 `FSession`、`+0x10` 的 `FSpec`、`+0x14` 的 `FTitle`、`+0x18` 的 `FVcsSpec`。类型记录分别是 `TFileFormat`、`Boolean`、`TFileSession` 和三个 `string`。
+
+`+0x1C` 到 `+0x1F` 还在这 32 个字节里，但字段表没有名字。`+0x20` 已经等于实例长度，不在这个类里面。
+
+第 92 节的 `0xa00f84` 在 `BL` 为 3 时，返回的是 `FOutput+0x1C` 那个没有名字的双字。`0xa01148` 在 `BL` 为 3 时，返回的是 `FOutput+0x20`。那个地址超出 `TFileOutput` 本身。这一节不把它写成字段。
