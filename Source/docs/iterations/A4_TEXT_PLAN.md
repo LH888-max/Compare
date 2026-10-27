@@ -266,6 +266,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 07:05 右侧内容在 `FSpecRightDetect` 非 0 时可以改写 `FSpec`。A4 仍为 `executing`。
 - 2026-10-28 07:07 `FNeeds` 非 0 字节调用 `ProcessNeedRun` 后被清掉。A4 仍为 `executing`。
 - 2026-10-28 07:08 父类 `ProcessNeedRun` 按下标 0、1、2 分发。A4 仍为 `executing`。
+- 2026-10-28 07:10 下标 2 清掉二进制标志并选择 `FCodePage`。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 

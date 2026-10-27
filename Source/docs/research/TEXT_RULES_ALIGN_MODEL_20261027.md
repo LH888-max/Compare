@@ -1039,3 +1039,13 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 回到 `0x9ff748` 后，下标再减 1。结果为 0 是下标 1，进入 `0x9ff790`；再减成 0 是下标 2，进入 `0x9ffa10`。其他下标，包括 0、3、4，直接到 `0x9ffb37` 做清理并返回。
 
 下标 1 在 `0x9ff790` 看 `FStream`（`+0x5c`）。不是 0 就用行号 `0x1d0` 调用 `0x40b2f0`。然后取 `FLines` 的 `+0x74`，也就是 `FTmpStream`。
+
+## 80. 下标 2 清掉二进制标志，并选择 `FCodePage`
+
+2026-10-28 07:10。`dumpbin /DISASM` 读 `0x9ffa10`。字符串和字段来自 `TLineFileContent` 与字面量。不是 Ghidra 伪代码。
+
+`FStream` 为 0 时，`EBX` 取自 `0x9ff510(FLines)`。不是 0 时，`EBX` 就是 `FStream`；若 `FSession` 的 `+0xAD` 不是 1，再把 `0x9ff510(FLines)` 的结果放进 `ESI`。`0x9ff510` 先看 `FTmpStream`。这一节没有继续展开它建出的对象。
+
+接着把 `FIsBinary`（`+0x54`）和 `FBinaryEditAllowed`（`+0x48`）都写成 0。`FSpec` 与 Unicode 字符串 `clipboard://` 相等时，`FCodePage`（`+0x4c`）写成 `0xfde9`，也就是 65001，然后跳过后面的选择。
+
+不相等时看 `FCodePageOverride`（`+0x50`）。不是 `-1` 就把这个值抄进 `FCodePage`。是 `-1` 才调用 `0x9ffd74`，它返回 `FFormat`（`+0x20`，类型 `TFileFormat`）。`FFormat` 的 `+0x34` 为 0 时，`FCodePage` 改取 `FFormat` 的 `+0x30`。不是 0 的检测分支这一节没有命名。
