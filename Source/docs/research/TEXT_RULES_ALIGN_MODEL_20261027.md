@@ -710,3 +710,29 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `TFileSession` 的字段表里，`FContents` 的偏移是 `0x90`，下一个字段 `FCritSect` 的偏移是 `0x9c`。中间 12 字节正好是三个指针。所以索引 0、1、2 取出的是这三个指针，不是插入、删除或修改。随后的 +0x20 是 `TFileContent`.`FFormat`。
 
 索引 3 会落到 `0x9c`，`0xe08d4c` 对 3 走另一条，不使用这张表。0、1、2 各自对应哪一侧，这一节还没有名字。
+
+## 53. 0、1、2 是 `fsLeft`、`fsRight`、`fsCenter`
+
+2026-10-28 05:40。直接读 `BCompare.exe` 的发布方法表、类型记录和这三处指令，不是 Ghidra 伪代码。
+
+`TFileSession` 的发布方法从 `0xdf69cf` 的 `Create` 起，按每条记录开头的长度字串下去。这条链里有三个和侧别有关的方法：
+
+| 方法 | 代码 | 和第二参数有关的类型 |
+|---|---|---|
+| `GetContents` | `0xe088e0` | 参数 `ASide`，`0xdf16f4` 指向 `TFileInSide` |
+| `SideToPtr` | `0xe08170` | 参数 `ASide`，`0xdf1644` 指向 `TFileSide` |
+| `PtrToSide` | `0xe07c00` | 返回类型同样是 `0xdf1644`；参数名是 `APtr` |
+
+`GetContents` 的返回类型指针 `0xdf5608` 指向 `TFileContent`。`SideToPtr` 的返回类型和 `PtrToSide` 的 `APtr` 都是 `Pointer`（`0x4010e4` 指向 `0x4010e8`）。
+
+`TFileSide` 的类型记录在 `0xdf1648`。种类字节是 3，最小值 0，最大值 3。记录里按这个范围写下的短名字是 `fsLeft`、`fsRight`、`fsCenter`、`fsOutput`，单元名是 `BcSession`。`0xdf1644` 里的指针指回 `0xdf1648`。
+
+`TFileInSide` 的类型记录在 `0xdf16f8`。种类字节也是 3，最小值 0，最大值 2。它的 BaseType 槽就是 `0xdf1644`，所以 0、1、2 用的是上一张表的前三个名字，不含 `fsOutput`。
+
+`GetContents` 只有三条指令：`83 E2 7F`、`8B 84 90 90 00 00 00`、`C3`。先 `AND EDX, 0x7f`，再 `MOV EAX, [EAX+EDX*4+0x90]`。`EDX` 的低字节是这个方法的第二参数。因此 `TFileInSide` 的 0、1、2 分别取 `+0x90`、`+0x94`、`+0x98`。字段表里起点 `+0x90` 的名字是 `FContents`，下一项 `FCritSect` 在 `+0x9c`。`FContents` 的类型指针是 0，这条字段记录没有给出数组类型名。
+
+`SideToPtr` 先 `CMP DL, 3`。相等时读 `[EAX+0xb0]`，字段名是 `FOutput`，类型名是 `TFileOutput`。不相等时同样把 `EDX` 和 `0x7f` 相与，再读 `[EAX+EDX*4+0x90]`。`TFileSide` 里 3 的名字是 `fsOutput`。这条指令没有把 3 当成 `FContents` 的第四格。读到的指针是 0 时调用断言，字符串是 `Assertion failure` 和 `C:\BCBuild\BCompare\Source\Bc\BcSession.pas`，行号立即数是 `0x17e2`。
+
+`PtrToSide` 先把参数和 `[EAX+0xb0]` 比较，相等就返回 3。否则从 0 起比较 `[EAX+index*4+0x90]`。找到之后如果下标大于 2，就用同一源文件断言，行号立即数是 `0x177d`。能正常返回的内容下标只有 0、1、2。
+
+所以第 52 节的三个指针可以对上名字：0 是 `fsLeft`，1 是 `fsRight`，2 是 `fsCenter`。`fsOutput` 在 `FOutput`，不在这三格里。`AND EDX, 0x7f` 清掉的高位，这一节还没有别的指令说明它是什么。语法元素 6 和 9 仍然没有名字。
