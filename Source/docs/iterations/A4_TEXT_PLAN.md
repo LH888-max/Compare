@@ -234,6 +234,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 04:53 文本会话槽 `+0xc0` 在参数为 2 时返回 0。合并会话这个槽总是返回 1。A4 仍为 `executing`。
 - 2026-10-28 04:59 十一项名称表不能直接把索引 6、9 叫成 Comment、LineNum。A4 仍为 `executing`。
 - 2026-10-28 04:59 伪代码确认返回的是一个字：低字节是 `CaseSig` 或 1，高字节仍是标志。A4 仍为 `executing`。
+- 2026-10-28 05:04 `TDiff` 的 `+100` 字段名是 `fCancelled`，类型是 Boolean。写入点还没有。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
