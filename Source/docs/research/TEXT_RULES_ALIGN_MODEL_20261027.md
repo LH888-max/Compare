@@ -78,7 +78,7 @@ Compare 的 `TextCompareOptions` 只有 `ignoreWhitespace`、`ignoreCase` 和 `l
 ## 7. 仍未知
 
 - 字节外层 `FUN_006d9438` 由 `0xa36148` 在 `0xa36195` 直接调用。整数外层仍由 `0xa362f8` 调用。文本侧一处装入 `TTextContentIntAlign`，十六进制和文件段装入字节类。见第 27 节和第 28 节。
-- 谁把 diff 对象的 `+100` 写成非 0。`0x6ebd6f` 会把某个对象的 `+0x64` 写成 1，但还不能说那就是 diff 对象。见第 34 节。
+- 谁把 diff 对象的 `+100` 写成非 0。`0x6ebd6f` 写的是 ID3 对象，不是那两个 116 字节的 `TDiff`。见第 35 节。
 - 模式字节 0 是否会进入 `FUN_00a3f02c`。
 - 索引 6 和 9 的语法元素名称。
 - `FUN_00a3f3e0` 没有读取名为 `UseCloseness` 的字段。它只把行对象虚方法 `+0x10` 的字节抄到新对象 `+4`。这个字节是不是接近匹配，还不知道。见第 33 节。
@@ -487,3 +487,9 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 2026-10-28 03:10 的会话解码了两处调用。`0xa3589f` 和 `0xa35d21` 都是 `MOV EAX, [0xa35488]`，随后分别在 `0xa358a4` 和 `0xa35d26` 调用 `0xa365a0`。`0xa35488` 是 `TBcIntAlignEx` 的自指针，它的槽 0 是 `0xa362f8`。`0xa365a0` 不改 EAX 就把这个类交给 `0x4095d0`，再把返回的对象交给 `FUN_00a36408`。这两处因此也进入整数外层。
 
 `0x6ebd6f` 是 `MOV byte ptr [EAX+0x64], 1`。`resolve_containing_procedure` 返回 `found=false`、`reason=not_in_procedure`，Evidence `ev_0be65311e5dfb4df1688c75874a45b00f276470d2d605fd4db3e3156380847d2`。下一条指令把 EAX 改成 `[EBP-4]`，所以被写入的是这条指令之前的 EAX。这次没有解码前一条，不能把它说成 `FUN_006da384` 那个对象的 `+100`。
+
+## 35. 0x6ebd6f 不是 diff 对象
+
+2026-10-28 03:17 从 `0x6ebd24` 逐条解码到 `RET`。入口把 EAX 存进 `[EBP-4]`。它读这个对象的 `+0x6c`；是 0 时用 `+0x68` 作 ECX，装入 `[0x49e424]` 所指的 `TFileStream`，调用 `0x4c4c7c`。然后 EAX 仍取 `[EBP-4]`，调用 `0x6ec3b0`。`0x6ebd6c` 再次把 `[EBP-4]` 放进 EAX，`0x6ebd6f` 把 `[EAX+0x64]` 写成 1。后面还读 `+0x78`。
+
+直接读 VMT，`0x6ebd24` 是 `TJvID3Controller`（`0x6e78e4`，132 字节）和 `TJvID3v2`（`0x6f6768`，172 字节）的槽 14。116 字节的 `TDiff` 放不下 `+0x78`。所以这次写成 1 的 `+0x64` 不是 diff 对象的 `+100`。全文件没有直接 `E8` 调用 `0x6ebd24`。

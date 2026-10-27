@@ -221,6 +221,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 03:00 `TDataMapIntAlign` 也经 `FUN_00a36408` 进入整数槽。A4 仍为 `executing`。
 - 2026-10-28 03:02 Quick 的 Run 没有读 `FUseCloseness`。该字段在 Smart 的字段表。A4 仍为 `executing`。
 - 2026-10-28 03:10 `TBcIntAlignEx` 由两处调用交给 `0xa365a0`，进入整数槽。A4 仍为 `executing`。
+- 2026-10-28 03:17 `0x6ebd6f` 把 ID3 对象的 `+0x64` 写成 1，不是 diff 对象。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
