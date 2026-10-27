@@ -271,6 +271,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 07:13 `0x710188` 按文件头或零字节比例选择代码页。A4 仍为 `executing`。
 - 2026-10-28 07:15 `<?xm` 的 `encoding=` 可以替换默认代码页 65001。A4 仍为 `executing`。
 - 2026-10-28 07:26 `0x7108a4` 用 `CompareStringW` 在名字表里找代码页。A4 仍为 `executing`。
+- 2026-10-28 07:29 `0x7b2e28` 在控制字节比例大于 0.02 时返回 1。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 
