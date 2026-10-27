@@ -77,7 +77,7 @@ Compare 的 `TextCompareOptions` 只有 `ignoreWhitespace`、`ignoreCase` 和 `l
 
 ## 7. 仍未知
 
-- 谁调用 `FUN_006da384`，谁调用 `FUN_006d9438`。这决定整数路径和字节路径怎么选。
+- 字节外层 `FUN_006d9438` 由 `0xa36148` 在 `0xa36195` 直接调用。整数外层仍由 `0xa362f8` 调用。选择看类的槽 0，见第 27 节。
 - 谁把对象 `+100` 写成非 0。`FUN_006dad3c` 只在 `+0x6a` 非 0 时调用 `+0x68`，自己不写这个字节。
 - 模式字节 0 是否会进入 `FUN_00a3f02c`。
 - 索引 6 和 9 的语法元素名称。
@@ -407,3 +407,17 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `FUN_006d9a54`，Evidence `ev_a78532234f00cabbe8d53db2436ac140dc73fe8ab399a1592ad81dd4fa78727d`。同样释放并清掉 `+0x48`。
 
 字段和整数路径的 `FUN_006da9dc`、`FUN_006daa44`、`FUN_006daa10` 一致。字节路径的首字节同样是 0、1、2。仍不把它们叫做插入、删除或修改。谁选择整数路径、谁选择字节路径，这次没有查调用者。
+
+## 27. 字节外层的调用点
+
+2026-10-28 02:28 的 Ghidra 会话逐条解码了 `0xa36148`。`resolve_containing_procedure` 返回 `found=false`、`reason=not_in_procedure`，Evidence `ev_186cecc84ee598bad2eb02a0c0ef97d956b3773889f22bcce9a8be9a4811f4e4`。因此 `procedure_callers` 不会把这里算进 `FUN_006d9438` 的调用者。下面 43 条指令没有循环，没有单独的 Evidence ID。
+
+`0xa3615f` 是 `MOV EAX, [0x6d8ff0]`，接着 `0xa36164` 调用 `0x6d93b8`，返回值写入 `[EBX+8]`。随后调用 `0xe62fb4`，并把两个整数写到该对象的 `+0x68` 和 `+0x6c`。`0xa36195` 无条件调用 `0x6d9438`。返回字节为 0 时调用 `FUN_0040b2f0`，行号实参是 `0x18b`，两个地址是 `0xa361c8` 和 `0xa36228`。然后 `RET 0xc`。
+
+同一会话里 `0xa3613c` 只有两条指令：`MOV EAX, 1`，然后 `RET`。整数侧对应槽把 EAX 写成 4。这里不把 1 或 4 叫做记录条数。
+
+`0xa362c4` 和 `0xa362d0` 不能解码。不把文件字节写成指令。
+
+直接读同一可执行文件的 VMT，布局与第 4 节相同。槽 0 为 `0xa36148` 的类是 `TBcByteAlign`（`0xa352b0`，16 字节）、`THexMapByteAlign`（`0xd19a20`）和 `TFileSegByteAlign`（`0xe0ad2c`）。`TBcIntAlign`、`TBcIntAlignEx`、`TTextContentIntAlign`、`TDataMapIntAlign` 和 `TBcQuickIntAlign` 的槽 0 仍是 `0xa362f8`。全文件没有别的双字等于 `0xa36148`。文本 Quick 这条已经看过的路径不进入 `FUN_006d9438`。
+
+`0x6d8ff0` 是另一个类名短字符串同为 `TDiff` 的 VMT `0x6d9048` 的自指针，实例也是 116 字节。`0x6d93b8` 是它的槽 14。它和整数路径使用的 `0x6d9f98` 不是同一个 VMT。
