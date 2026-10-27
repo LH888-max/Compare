@@ -264,6 +264,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 06:59 `+0xAD` 为 1 时用 `FMap` 调用 `ProcessInfoOnly2Run`。A4 仍为 `executing`。
 - 2026-10-28 07:02 `FNeeds` 前 5 字节有非 0 时清空 `FJobErrorMsg`。A4 仍为 `executing`。
 - 2026-10-28 07:05 右侧内容在 `FSpecRightDetect` 非 0 时可以改写 `FSpec`。A4 仍为 `executing`。
+- 2026-10-28 07:07 `FNeeds` 非 0 字节调用 `ProcessNeedRun` 后被清掉。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 

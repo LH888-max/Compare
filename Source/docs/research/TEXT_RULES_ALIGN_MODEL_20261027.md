@@ -1017,3 +1017,13 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `FSpec` 在内容的 `+0x2C`。它不是 0 时，用行号 `0x11fd` 调用 `0x40b2f0`。是 0 时，再取 `FContents[0]`。左侧的 `FJobErrorMsg` 不是 0，就把局部字符串清掉；是 0 就调用当前内容的虚槽 `+4` 来填写这个字符串。
 
 局部字符串不是 0 时，`0xe04c10` 用 `0x40c950` 和现有 `FSpec` 比较。不相等就用 `0x40b884` 把新字符串写进 `FSpec`，再对 `FSession` 调用 `0x82f064`，`DL` 为 1。随后把 `FNeedsSpecChecked` 写成 1。最后无论字符串是否为空，都把 `FSpecRightDetect` 写成 0。
+
+## 78. `FNeeds` 的非 0 字节会调用 `ProcessNeedRun`，然后被清掉
+
+2026-10-28 07:07。`dumpbin /DISASM` 读 `0xe03f01` 和 `0xa3db88`。不是 Ghidra 伪代码。
+
+`0xe03e28` 写完 `FSpecRightDetect` 之后，或者前面的条件直接跳过来时，都执行 `0xe03f01`。它调用虚槽 `+0x18`。`TTextContent` 这里返回 4，于是循环下标是 0 到 4。
+
+每一项先看 `FNeeds` 的对应字节。是 0 就跳过。不是 0 就用 `ECX` 等于这个下标，调用虚槽 `+8`。`TTextContent` 的这个槽是 `0xa3db88`，也就是第 59 节的 `ProcessNeedRun`。`EDX` 是 `0xe03e28` 的第二个参数，即 `0xe06b3c` 新建的 `TSimpleJob`。调用返回后，把这个字节写成 0。
+
+`ProcessNeedRun` 先调用 `0x9ff748`，那是 `TLineFileContent` 的同一个槽。然后把 `ECX` 减 3。结果是 0 才进入下标 3 的分支，再减 1 变成 0 才进入下标 4 的分支。下标 0、1、2 直接到 `0xa3dc5e` 返回，不进入第 59 节那两个分支。
