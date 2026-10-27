@@ -219,6 +219,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 02:47 已有伪代码显示 `FUN_00a35e78` 的虚调用都在第一个参数上。字节对象因此进入 `0xa36148`。A4 仍为 `executing`。
 - 2026-10-28 02:52 `0xa3b021` 带着 `TTextContentIntAlign` 调用 `FUN_00a36408`。文本这条进入整数槽。A4 仍为 `executing`。
 - 2026-10-28 03:00 `TDataMapIntAlign` 也经 `FUN_00a36408` 进入整数槽。A4 仍为 `executing`。
+- 2026-10-28 03:02 Quick 的 Run 没有读 `FUseCloseness`。该字段在 Smart 的字段表。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
 

@@ -81,7 +81,7 @@ Compare 的 `TextCompareOptions` 只有 `ignoreWhitespace`、`ignoreCase` 和 `l
 - 谁把对象 `+100` 写成非 0。`FUN_006dad3c` 只在 `+0x6a` 非 0 时调用 `+0x68`，自己不写这个字节。
 - 模式字节 0 是否会进入 `FUN_00a3f02c`。
 - 索引 6 和 9 的语法元素名称。
-- `UseCloseness` 在 Quick 路径里是被忽略还是另有实现。帮助只说 Myers 不支持 similarity，这还不是 Quick 函数体的证据。
+- `FUN_00a3f3e0` 没有读取名为 `UseCloseness` 的字段。它只把行对象虚方法 `+0x10` 的字节抄到新对象 `+4`。这个字节是不是接近匹配，还不知道。见第 33 节。
 
 ## 8. 已反编译的调用者
 
@@ -473,3 +473,11 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 2026-10-28 03:00 的会话从 `0xd0d3f0` 解码到返回。`MOV DL, 1`，`MOV EAX, [0xd0a488]`，调用 `0x4095d0`，返回值写入 `[EBP-0x28]`。`0xd0a488` 是 `TDataMapIntAlign` 的自指针，它的槽 0 是 `0xa362f8`。中间把 `[EBX+4]` 写到对象 `+0xc`，并把一次比较的结果写到对象 `+4`。`0xd0d439` 再把这个对象放进 EAX，`0xd0d43c` 调用 `FUN_00a36408`。`[EBP-0x28]` 在这之前没有第二次写入。因此数据图这条也进入整数外层。
 
 `0xa365a0` 在调用 `0x4095d0` 之前没有改 EAX，类引用是入口时已经在 EAX 里的值。返回值写入 `[EBP-4]`，`0xa365fa` 用它调用 `FUN_00a36408`。这次没有看到是谁调用 `0xa365a0`，所以不给这个对象起类名。
+
+## 33. Quick 的 Run 没有读 UseCloseness 字段
+
+直接读 VMT。`TBcQuickAlign` 的字段表指针是 0。父类 `TBcAlign` 的字段名是 `FJob`、`FLines`、`FStartIndex`、`FStopIndex`。`FUseCloseness` 出现在 `TBcSmartAlign` 的字段表里，地址 `0xa3eedd`。`TBcQuickAlign` 自己的字段表里没有这个名字。
+
+`FUN_00a3f3e0` 仍是 Evidence `ev_17660dd68868d3f1ffa8bde1867db20749bfecc85c4a58ab5184f35507aaacde`。它构造 `TBcQuickIntAlign` 之后，只调用对象 `+8` 的虚方法 `+0x10`，把返回字节写到新对象 `+4`，然后调用 `FUN_00a36408`。这段伪代码里没有第二个标志，也没有 `UseCloseness` 这个名字。
+
+因此只能说这个 Run 本体没有读该字段。虚方法 `+0x10` 返回的字节后来被 `FUN_00a35e78` 当成对象 `+4` 来测，它是不是界面上的接近匹配，这次仍然没有证据。
