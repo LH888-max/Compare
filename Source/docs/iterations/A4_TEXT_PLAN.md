@@ -194,6 +194,12 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 报告：`Source/docs/research/TEXT_RULES_ALIGN_REA_20261027.md`。
 - 结论边界：模式字节 1 构造 `TBcPatienceDiffAlign`，模式字节 2 构造 `TBcQuickAlign`，其他字节构造 `TBcSmartAlign`。窗体资源把这三个类名对应的单选按钮写成 Patience Diff、Myers O(ND) 和 Standard alignment。字节 0 也会落入 Smart 类，但是不是 Standard 还没有调用者证明。索引 6 和 9 仍没有语法元素名称。详见 `Source/docs/research/TEXT_RULES_ALIGN_MODEL_20261027.md`。
 
+## 2026-10-28 TDiff 中间段
+
+- 状态：研究证据已写入模型记录并推送，A4 仍为 `executing`。没有修改生产代码、测试、版本号或 Final_Releases。
+- 提交：`b6a9f0a`，分支 `iteration/v4.02-input-session-parity`，已推到 Gitee 和 GitHub。
+- `FUN_006da384`，Evidence `ev_891bdfb9df9d945b483bf65cb9592b0e22270ed85308be799f1db5a0a3276205`：两个数组都非空时先去掉相同整数前缀和后缀。中间为空则成功字节为 1，否则调用 `FUN_006da530`。
+- `FUN_006da530`，Evidence `ev_bea9f5394f5689a6cbf6b926a19b1b83b1c55ecb67690b8c62788ef8dcabcd68`：一侧边界相等时调用 `FUN_006dac70`，第三个整数是 0 或 1。长度差为奇数或偶数时递归。两个区间长度都是 1 时第三个整数是 2。0、1、2 还没有对应到记录标签。
 
 ## N1 命名改名回归（2026-10-18）
 
