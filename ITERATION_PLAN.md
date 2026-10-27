@@ -7,6 +7,8 @@
 
 2026-10-28 模型记录继续记下 Quick 路径里的 `TDiff`。`FUN_006da384`（Evidence `ev_891bdfb9df9d945b483bf65cb9592b0e22270ed85308be799f1db5a0a3276205`）先去掉两侧相同的整数前缀和后缀。`FUN_006da530`（Evidence `ev_bea9f5394f5689a6cbf6b926a19b1b83b1c55ecb67690b8c62788ef8dcabcd68`）按两侧长度差的奇偶分叉并递归调用自己。提交 `b6a9f0a` 已推送。A4 仍是 `executing`，没有发布。
 
+同日 `FUN_006da2f4` 取较小值，`FUN_006da2fc` 取较大值，所以 `+0x40` 不超过 `0xffffff`。`FUN_006dac70` 把 0、1、2 送到 `FUN_006daa78` 和 `FUN_006dab7c`，这两个函数还没有反编译。A4 仍是 `executing`，没有发布。
+
 当前 Git 基线为 `425ff51`，分支为 `iteration/v4.02-input-session-parity`；代码已完成 A1/A2/A3 Binary 架构收口。`Final_Releases/LATEST.txt` 已切换到正式发布版 `V4.01_20261015_000000`，其 `BUILD_INFO.txt` 标记为 `Release-Status: released`、`Formal-Audit: PASS`。A4 主记录为 `Source/docs/iterations/A4_TEXT_PLAN.md`，实际操作顺序见 `Source/docs/iterations/A4_RUNBOOK.md`；当前仅冻结 Text 页面迁移目标，不作为本版正式发布依据。历史正式目录永久保留。
 
 后续先完成架构整改、GUI 事实取证和旧路径清理，再扩展功能。当前架构依据为 `Source/docs/ARCHITECTURE_DIRECTION_20261014.md`，GUI 研究依据为 `Source/docs/GUI_RESEARCH_20261014.md`；原 `ARCHITECTURE_RESET_20260908.md` 保留为历史设计证据。主路线为 A0 基线收口 → A1 Binary/Hex Shell 与会话所有权 → A2 任务生命周期 → A3 有界结果查询 → A4 页面逐类迁移 → A5 构建边界 → A6 视觉/交互验收 → F 功能深度。每个主目标固定分成规划回合和执行回合。
