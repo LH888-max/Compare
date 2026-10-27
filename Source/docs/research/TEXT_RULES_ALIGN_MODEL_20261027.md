@@ -955,3 +955,11 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `0xa49fe0` 的方法名是 `TTextMap.ProcessInfoOnly2Run`。`TTextMap` 的字段 `FSession` 在 `+0x58`，类型槽指向 `TFileSession`。`0xa4bfbc` 把这个字段和侧别交给 `0xa5d0c8`。`0xa01070` 再调用 `0xe088e0`：侧别和 `0x7f` 相与后，返回 `[对象+侧别*4+0x90]`。这就是 `FContents` 的对应格。入口用的侧别是 0 和 1，也就是 `fsLeft` 和 `fsRight`。
 
 `0x4098f4` 用 `TTextContent` 的 VMT 调用 `0x4098d0`。对象是空就返回空。`0x4099d8` 沿着 `[VMT-0x30]` 再取一次指针去比较；对上了返回原对象，对不上就用 `AL=0x0a` 调用 `0x406d58`。`TTextContent` 的这条父链落到 `TLineFileContent`。该类实例长度是 `0x64`，所以 `+0x58` 还在父类范围内。字段表把这个偏移叫做 `FLines`，类型是 `TLineFileList`。`0xa3dc70` 读的就是这个双字。
+
+## 72. 两侧 `FStreamSize` 相加写入 `AJob.FProgressTotalSize`
+
+2026-10-28 06:53。`dumpbin /DISASM` 读 `0x7b720c`。字段和父类来自类型记录与 VMT。不是 Ghidra 伪代码。
+
+`TLineFileList` 的父类链是 `TSsEditLineList`、`TSsLineList`。`TSsLineList` 的实例长度是 `0x44`，字段 `FParser` 在 `+0x38`，类型是 `TStreamLineParser`。`0x7b720c` 在这个指针为 0 时返回 0。不是 0 时返回 `FParser` 的 `+0x58` 和 `+0x5c`。该字段名是 `FStreamSize`，类型种类字节是 16，名字是 `Int64`。下一项 `FTgtStream` 在 `+0x60`，所以这 8 个字节就是这一个整数。
+
+`ProcessInfoOnly2Run` 的第二个参数名是 `AJob`，类型是 `TJob`。两侧取回的 `Int64` 相加后写到 `AJob` 的 `+0x40` 和 `+0x44`。这个字段名是 `FProgressTotalSize`，类型槽和 `FStreamSize` 相同，也是 `Int64`。下一项 `FResult` 在 `+0x48`。
