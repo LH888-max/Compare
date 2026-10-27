@@ -963,3 +963,13 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `TLineFileList` 的父类链是 `TSsEditLineList`、`TSsLineList`。`TSsLineList` 的实例长度是 `0x44`，字段 `FParser` 在 `+0x38`，类型是 `TStreamLineParser`。`0x7b720c` 在这个指针为 0 时返回 0。不是 0 时返回 `FParser` 的 `+0x58` 和 `+0x5c`。该字段名是 `FStreamSize`，类型种类字节是 16，名字是 `Int64`。下一项 `FTgtStream` 在 `+0x60`，所以这 8 个字节就是这一个整数。
 
 `ProcessInfoOnly2Run` 的第二个参数名是 `AJob`，类型是 `TJob`。两侧取回的 `Int64` 相加后写到 `AJob` 的 `+0x40` 和 `+0x44`。这个字段名是 `FProgressTotalSize`，类型槽和 `FStreamSize` 相同，也是 `Int64`。下一项 `FResult` 在 `+0x48`。
+
+## 73. 两侧 `GetIsSig` 不同且 `OrphansAlwaysSig` 非 0 时，等级直接成为 5
+
+2026-10-28 06:55。`dumpbin /DISASM` 读 `0xa4a037`、`0xa4a0cc` 和 `0xa5d924`。不是 Ghidra 伪代码。
+
+`0xa4a0cc` 用 `[EBP-8]` 对侧别 0 的行列表调用虚槽 `+0x1C`。返回 0 就离开循环。再用 `[EBP-4]` 对侧别 1 调用同一个槽。返回非 0 才回到 `0xa4a037`。
+
+`0xa4a037` 对这两个行号各调用一次 `GetIsSig`。两个返回字节相同就用 `AL=1`、`DL=1` 调用 `0xa49ef0`。返回非 0 就跳到 `0xa4a0f9`；是 0 就回到 `0xa4a0cc`。第 69 节说过，入口两个字节都不是 0 且等级不是 5 时，`[EBP-8]` 和 `[EBP-4]` 都会被推进。
+
+两个返回字节不同时，取 `FSession` 的 `+0x48`。字段名是 `FRules`，类型槽指向 `TBaseRules`。`0xa5d924` 再用 `TTextRules` 的 VMT 做第 71 节那种检查。然后 `EDX=2` 调用 `0x82eec8`，这就是第 61 节的 `OrphansAlwaysSig`。这个字节不是 0 时，用 `AL=0`、`DL=0` 调用 `0xa49ef0`。第 62 节里这两个入口字节都是 0，等级直接写成 5，并且不会调用 `0xa49e88`。随后无条件跳到 `0xa4a0f9`。那里看到等级已是 5，就到 `0xa4a171` 结束。
