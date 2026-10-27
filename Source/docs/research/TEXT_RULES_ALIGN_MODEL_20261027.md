@@ -792,3 +792,13 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `0xa3d988` 在 `0xa3da53` 把 `MOV ESI, [EAX+8]`。这个 `EAX` 来自 `0xa2bbd4`，第 51 节的 `+8` 是 `FElement`。`0xa3dacb` 把 `ESI` 放进 `EDX`，`0xa3dacd` 调用 `0xa2c2b0`。因此 `FElement` 是 6 时读的是 `CommentCaseSig`，是 9 时读的是 `LineNumCaseSig`。
 
 同一个 `FElement` 还在 `0xa3da69` 交给 `0xa33d28`。`0xa33d53` 把它放进 `EDX`，`0xa33d57` 调用 `0xa33fa0`。发布方法名是 `TTextElementSigList.GetItemsDefault`，代码指针就在 `0xa326be`。它先减 6，相等就返回 0；再减 3，相等也返回 0；其余非负索引返回 1。所以 6 和 9 的默认类别位是 0，这两项就是 `CommentCaseSig` 和 `LineNumCaseSig`。
+
+## 57. 索引不小于 11 时，在名单里就返回 0
+
+2026-10-28 06:12。`dumpbin /DISASM` 读 `0xa2ae28` 和 `0xa2a914`。字段名来自 `TTextCustomElementCaseSigList` 的字段表。不是 Ghidra 伪代码。
+
+`GetElementCaseSigs`（`0xa2c2b0`）在索引不小于 11 时，把 `EDX` 保持为这个索引，把 `EAX` 换成 `[ESI+0x50]`，再调用 `0xa2ae28`。`TTextFormat` 的 `+0x50` 是 `FCustomElementCaseSigs`，类型是 `TTextCustomElementCaseSigList`。
+
+`0xa2ae28` 的发布名字是这个列表类的 `GetItems`，代码指针在 `0xa28adc`。索引小于 11 时它先断言，行号立即数是 `0x1de`，源文件是 `TextFormat.pas`。通过之后调用 `0xa2a914`，再执行 `XOR AL, 1`。
+
+`0xa2a914` 读列表的 `FCount`（`+8`）和 `FItems`（`+0xc`，`TIntegerDynArray`）。它按折半把索引和 `FItems` 里的整数比较：大于就往右，小于就往左，相等就把返回字节写成 1。找不到就保持 0。所以索引在这张整数表里时，`GetItems` 返回 0；不在时返回 1。这里没有给大于等于 11 的索引另起名字。
