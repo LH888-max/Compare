@@ -375,3 +375,8 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 
 - 状态：模型记录第 112 节。A4 仍为 `executing`，没有发布。
 - `0x71074c` 不读内存。返回值只由字节区间决定，区间见模型记录。
+
+## 2026-10-28 08:37 代码页分发
+
+- 状态：模型记录第 113 节。A4 仍为 `executing`，没有发布。
+- `0x70fb40` 只根据代码页选择 `0x70fb10` 的第一个参数是 0 还是 8。18 个数见模型记录。
