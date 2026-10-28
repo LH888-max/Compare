@@ -350,3 +350,8 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 
 - 状态：研究证据已写入模型记录第 106 节和第 107 节，A4 仍为 `executing`。没有修改生产代码，没有发布。
 - `0x7a7b94` 旁边的名字字节是 `NextLine`。它调用 `0x7a7c80`。输出字节的取值来自 `0x0A`、`0x0D` 和 `0x1A` 的比较，不另起规则名。
+
+## 2026-10-28 08:31 解析器第一个槽
+
+- 状态：模型记录第 108 节。A4 仍为 `executing`，没有发布。
+- `0x7a82b0` 返回 `EDX:EAX`。`+8` 为 0 时调用 `0x40d7c4`，否则直接减 `FStreamPosition`。不大于 0 的差值写成 0。
