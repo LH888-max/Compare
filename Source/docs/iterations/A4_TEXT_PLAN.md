@@ -288,6 +288,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 08:02 `FRanges` 的块头个数是 10，`FRangeCount` 写成 1。A4 仍为 `executing`。
 - 2026-10-28 08:03 `0x7b8ef8` 按 12 字节走 `FRanges`。A4 仍为 `executing`。
 - 2026-10-28 08:04 `0x7b8fe0` 把 `+0x10` 的 `FCount` 抄到 `+0x40`。A4 仍为 `executing`。
+- 2026-10-28 08:05 读 `FCount` 前，`FIsLoaded` 为 0 就按 127 一组继续装。A4 仍为 `executing`。
 - 2026-10-28 08:03 `0x7bd9dc` 用下一项起点减去当前项起点。A4 仍为 `executing`。
 - 2026-10-28 07:59 `0x6fee80` 在这里返回 10。A4 仍为 `executing`。
 

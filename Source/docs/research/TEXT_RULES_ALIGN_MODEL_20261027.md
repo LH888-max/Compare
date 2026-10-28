@@ -1277,3 +1277,11 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `0x7b8fe0` 先调用 `0x7b6aac`，再调用 `0x7b7030`。后者把 `EDX` 设成 `0x7FFFFFFF`，调用 `0x7b67bc`，然后返回 `+0x10`。`TSsLineList` 的这个字段名是 `FCount`。
 
 返回值写入 `+0x40`。`TSsEditLineList` 的这个字段名也是 `FCount`。值不大于 0 时，用 `ECX=0x197` 调用 `0x40b2f0`。`0x7b6aac` 和 `0x7b67bc` 的内部这一节没有展开。
+
+## 104. 读 `FCount` 之前，未装完就按 127 一组继续装
+
+2026-10-28 08:05。`dumpbin /DISASM` 读 `0x7b7030` 和 `0x7b67bc`。字段来自 `TSsLineList`。不是 Ghidra 伪代码。
+
+`0x7b7030` 把 `EDX` 设成 `0x7FFFFFFF` 后调用 `0x7b67bc`，然后才返回 `+0x10` 的 `FCount`。`0x7b67bc` 的返回值没有被使用。
+
+`0x7b67bc` 在 `+0x24` 的字节是 0，并且 `EDX` 不小于 `FCount` 时，反复调用 `0x7b6c30`。`ECX` 固定是 `0x7F`，`EDX` 取 `+0x0C`。这个字段名是 `FChunkCount`。`+0x24` 的字段名是 `FIsLoaded`。字节变成非 0，或者 `FCount` 已经大于传入的下标，循环才停。随后用 `SETL` 返回下标是否仍小于 `FCount`。`0x7b6c30` 的内部这一节没有展开。
