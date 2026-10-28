@@ -1269,3 +1269,11 @@ Ghidra 在 23:26 反编译了两个槽 0。`0xa40724` 不是函数入口，本�
 `EAX` 是行表，`EDX` 是项下标。它先看下标加 1 是否还小于 `FRangeCount`。小于时，从 `FRanges` 取出下一项的第一个双字。一项仍是 12 字节，所以下一项的起点就是当前项地址加 `0xC`。不小于时，改用 `+0x40`。`TSsEditLineList` 的这个字段名是 `FCount`。
 
 返回值是这个终点减去当前项的第一个双字。第 101 节的 `0x7b8ef8` 没有读这个双字，但 `0x7bd9dc` 会读。它把结果当作内层循环的个数。
+
+## 103. `0x7b8fe0` 把 `+0x10` 的 `FCount` 抄到 `+0x40`
+
+2026-10-28 08:04。`dumpbin /DISASM` 读 `0x7b8fe0` 和 `0x7b7030`。两个 `FCount` 来自 `TSsLineList` 和 `TSsEditLineList` 的字段表。不是 Ghidra 伪代码。
+
+`0x7b8fe0` 先调用 `0x7b6aac`，再调用 `0x7b7030`。后者把 `EDX` 设成 `0x7FFFFFFF`，调用 `0x7b67bc`，然后返回 `+0x10`。`TSsLineList` 的这个字段名是 `FCount`。
+
+返回值写入 `+0x40`。`TSsEditLineList` 的这个字段名也是 `FCount`。值不大于 0 时，用 `ECX=0x197` 调用 `0x40b2f0`。`0x7b6aac` 和 `0x7b67bc` 的内部这一节没有展开。
