@@ -365,3 +365,8 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 
 - 状态：模型记录第 110 节。A4 仍为 `executing`，没有发布。
 - `0x7a7a28` 把 `+10h` 清成 0。`+8` 为 0 时读取 `0x8000`，代码页 `0x4B1` 时交换字中的两个字节。`+8` 不是 0 时读取 `0x4000`。
+
+## 2026-10-28 08:34 Copied
+
+- 状态：模型记录第 111 节。A4 仍为 `executing`，没有发布。
+- `0x7a7a08` 的名字字节是 `Copied`。它不读取行内容。`FTgtStream` 不是 0 时清掉 `FSrcStream`。
