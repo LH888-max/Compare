@@ -286,6 +286,7 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 2026-10-28 07:59 新解析器经 `0x7b6848` 写到 `FParser`。A4 仍为 `executing`。
 - 2026-10-28 08:01 压栈的 10 是元素个数，元素大小是 12。A4 仍为 `executing`。
 - 2026-10-28 08:02 `FRanges` 的块头个数是 10，`FRangeCount` 写成 1。A4 仍为 `executing`。
+- 2026-10-28 08:03 `0x7b8ef8` 按 12 字节走 `FRanges`。A4 仍为 `executing`。
 - 2026-10-28 07:59 `0x6fee80` 在这里返回 10。A4 仍为 `executing`。
 
 ## N1 命名改名回归（2026-10-18）
