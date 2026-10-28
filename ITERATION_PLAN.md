@@ -15,6 +15,8 @@
 
 2026-10-28 08:34 `0x7a7a08` 旁边的名字字节是 `Copied`。`FTgtStream` 不是 0 时把 `FSrcStream` 写成 0，`+0x6Ah` 的字不是 0 时调用 `FOnCopied`。详见模型记录第 111 节。A4 仍是 `executing`，没有发布。
 
+2026-10-28 08:35 `0x71074c` 只看一个字节：`0xC0` 到 `0xDF` 返回 2，`0xE0` 到 `0xEF` 返回 3，`0xF0` 到 `0xF7` 返回 4，`0xF8` 到 `0xFB` 返回 5，`0xFC` 和 `0xFD` 返回 6，其余返回 1。详见模型记录第 112 节。A4 仍是 `executing`，没有发布。
+
 2026-10-27 已用 REA 补齐 Beyond Compare 4.1.9 TextRules 与 BcAlignLines 的定向函数证据，记录见 `Source/docs/research/TEXT_RULES_ALIGN_REA_20261027.md`。同日又从可执行文件的窗体资源和 VMT 认出三个对齐类，记录见 `Source/docs/research/TEXT_RULES_ALIGN_MODEL_20261027.md`。这些证据不改变 A4 的 `executing` 状态，也未进入发布。
 
 2026-10-28 模型记录继续记下 Quick 路径里的 `TDiff`。`FUN_006da384`（Evidence `ev_891bdfb9df9d945b483bf65cb9592b0e22270ed85308be799f1db5a0a3276205`）先去掉两侧相同的整数前缀和后缀。`FUN_006da530`（Evidence `ev_bea9f5394f5689a6cbf6b926a19b1b83b1c55ecb67690b8c62788ef8dcabcd68`）按两侧长度差的奇偶分叉并递归调用自己。提交 `b6a9f0a` 已推送。A4 仍是 `executing`，没有发布。
