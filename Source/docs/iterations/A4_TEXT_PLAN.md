@@ -345,3 +345,8 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 - 安装树审计：退出码 0，`RESULT=INSTALL_AUDIT_READY`，2263 个文件、185333896 字节。
 - clean-PATH：CLI/GUI 的 1、1.5、2 均为退出码 0。UiTest 100% 为 31 passed、0 failed。WidgetTest 100% 退出码 0。150% 与 200% 的 UiTest/WidgetTest 为 `SKIPPED_HOST_LIMIT`，主屏工作区 1707x912。
 - 下一步：150%/200% 实窗在当前主屏放不下。按项目规则，这两档没有通过前不能正式发布，不能更新 LATEST.txt。
+
+## 2026-10-28 08:27 NextLine
+
+- 状态：研究证据已写入模型记录第 106 节和第 107 节，A4 仍为 `executing`。没有修改生产代码，没有发布。
+- `0x7a7b94` 旁边的名字字节是 `NextLine`。它调用 `0x7a7c80`。输出字节的取值来自 `0x0A`、`0x0D` 和 `0x1A` 的比较，不另起规则名。
