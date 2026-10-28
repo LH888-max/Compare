@@ -355,3 +355,8 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 
 - 状态：模型记录第 108 节。A4 仍为 `executing`，没有发布。
 - `0x7a82b0` 返回 `EDX:EAX`。`+8` 为 0 时调用 `0x40d7c4`，否则直接减 `FStreamPosition`。不大于 0 的差值写成 0。
+
+## 2026-10-28 08:32 解析器第二个槽
+
+- 状态：模型记录第 109 节。A4 仍为 `executing`，没有发布。
+- `0x7a83ac` 只有在传入的 64 位值和算出的差值不同时才改 `FStreamPosition`。`+10h` 写成传入高半右移 16 位。
