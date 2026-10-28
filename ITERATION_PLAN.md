@@ -25,6 +25,8 @@
 
 2026-10-28 08:40 `0x7a8578` 用同一张表取出字符串。代码页被 `0x710a08` 认成 1200 或 1201 时，写入长度是字符数乘 2；否则先调用 `0x710070`。详见模型记录第 116 节。A4 仍是 `executing`，没有发布。
 
+2026-10-28 08:41 `0x710d40` 按字符长度交换每个字的两个字节。写回地址来自 `0x40ba70`。详见模型记录第 117 节。A4 仍是 `executing`，没有发布。
+
 2026-10-27 已用 REA 补齐 Beyond Compare 4.1.9 TextRules 与 BcAlignLines 的定向函数证据，记录见 `Source/docs/research/TEXT_RULES_ALIGN_REA_20261027.md`。同日又从可执行文件的窗体资源和 VMT 认出三个对齐类，记录见 `Source/docs/research/TEXT_RULES_ALIGN_MODEL_20261027.md`。这些证据不改变 A4 的 `executing` 状态，也未进入发布。
 
 2026-10-28 模型记录继续记下 Quick 路径里的 `TDiff`。`FUN_006da384`（Evidence `ev_891bdfb9df9d945b483bf65cb9592b0e22270ed85308be799f1db5a0a3276205`）先去掉两侧相同的整数前缀和后缀。`FUN_006da530`（Evidence `ev_bea9f5394f5689a6cbf6b926a19b1b83b1c55ecb67690b8c62788ef8dcabcd68`）按两侧长度差的奇偶分叉并递归调用自己。提交 `b6a9f0a` 已推送。A4 仍是 `executing`，没有发布。
