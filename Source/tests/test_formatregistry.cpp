@@ -9,8 +9,8 @@ class FormatRegistryTests : public QObject {
 
 private slots:
     void initTestCase();
-    void defaultsExposeCurrentBoundaries();
-    void enabledStatePersistsAndResets();
+    void defaults();
+    void stateReset();
 
 private:
     QTemporaryDir settingsDirectory_;
@@ -26,7 +26,7 @@ void FormatRegistryTests::initTestCase()
     formatregistry::reset();
 }
 
-void FormatRegistryTests::defaultsExposeCurrentBoundaries()
+void FormatRegistryTests::defaults()
 {
     const QVector<formatregistry::Rule> defaults = formatregistry::defaultRules();
     QCOMPARE(defaults.size(), 8);
@@ -45,7 +45,7 @@ void FormatRegistryTests::defaultsExposeCurrentBoundaries()
              QStringLiteral("所有文件 (*)"));
 }
 
-void FormatRegistryTests::enabledStatePersistsAndResets()
+void FormatRegistryTests::stateReset()
 {
     QVERIFY(formatregistry::isEnabled(QStringLiteral("archive")));
     formatregistry::setEnabled(QStringLiteral("archive"), false);

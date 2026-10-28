@@ -286,7 +286,7 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     QWidget* sessionStatusBar = new QWidget(this);
     sessionStatusBar->setObjectName(QStringLiteral("sessionStatusBar"));
     sessionStatusBar->setLayout(status);
-    workflowux::configureSessionStatusBar(sessionStatusBar);
+    workflowux::setStatusBar(sessionStatusBar);
 
     ResponsiveCommandBar* previewControls = new ResponsiveCommandBar(
         QStringLiteral("imagePreviewCommandBar"), this);
@@ -427,7 +427,7 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
                                 differenceScroll_});
     updatePreviewState();
     updateRegionState();
-    setPreviewControlsEnabled(false);
+    setPreview(false);
     setRunning(false);
 }
 
@@ -506,7 +506,7 @@ void ImageCompareDialog::startCompare()
     differenceRegionBlockWidth_ = 0;
     differenceRegionBlockHeight_ = 0;
     updateRegionState();
-    setPreviewControlsEnabled(false);
+    setPreview(false);
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在解码并比较图像..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
@@ -572,9 +572,9 @@ void ImageCompareDialog::comparisonCompleted(
     differenceRegions_ = result.differenceRegions;
     currentRegionIndex_ = differenceRegions_.isEmpty() ? -1 : 0;
     differenceRegionBlockWidth_ = result.differenceRegionBlockWidth;
-    differenceRegionBlockHeight_ = result.differenceRegionBlockHeight;
+    differenceRegionBlockHeight_ = result.regionHeight;
     refreshPreviews();
-    setPreviewControlsEnabled(true);
+    setPreview(true);
     const QString bounds = result.differenceBounds.isNull()
         ? text("无")
         : text("(%1,%2) %3×%4")
@@ -617,7 +617,7 @@ void ImageCompareDialog::setRunning(bool running)
     cancelButton_->setEnabled(running);
 }
 
-void ImageCompareDialog::setPreviewControlsEnabled(bool enabled)
+void ImageCompareDialog::setPreview(bool enabled)
 {
     zoomInButton_->setEnabled(enabled);
     zoomOutButton_->setEnabled(enabled);
@@ -812,10 +812,10 @@ void ImageCompareDialog::saveDifferenceImage()
     if (QFileInfo(path).suffix().isEmpty()) {
         path += QStringLiteral(".png");
     }
-    saveDifferenceImageToPath(path);
+    saveDiffImage(path);
 }
 
-void ImageCompareDialog::saveDifferenceImageToPath(const QString& path)
+void ImageCompareDialog::saveDiffImage(const QString& path)
 {
     QString error;
     if (!imagecompare::saveDifferenceImage(path, differencePreviewImage_, &error)) {

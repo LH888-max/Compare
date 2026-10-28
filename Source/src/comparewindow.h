@@ -42,15 +42,15 @@ struct WorkflowSession;
 
 class CompareWindow : public QMainWindow {
     Q_OBJECT
-    Q_PROPERTY(QVariantList savedSessionEntries READ savedSessionEntries NOTIFY homeSessionListsChanged)
-    Q_PROPERTY(QVariantList autoSavedSessionEntries READ autoSavedSessionEntries NOTIFY homeSessionListsChanged)
+    Q_PROPERTY(QVariantList savedSessionEntries READ savedSessionEntries NOTIFY homeListsChanged)
+    Q_PROPERTY(QVariantList savedEntries READ savedEntries NOTIFY homeListsChanged)
 
 public:
     explicit CompareWindow(QWidget* parent = 0);
     ~CompareWindow();
 
     QVariantList savedSessionEntries() const;
-    QVariantList autoSavedSessionEntries() const;
+    QVariantList savedEntries() const;
     bool openStartupArguments(const QStringList& arguments);
     bool openExplorerComparison(const QStringList& paths);
     bool saveCurrentSessionFile(const QString& path,
@@ -59,7 +59,7 @@ public:
     bool loadSessionFile(const QString& path, QString* error);
     bool renameSavedSession(int index, const QString& title, QString* error);
     bool removeSavedSession(int index, QString* error);
-    bool setSavedSessionLocked(int index, bool locked, QString* error);
+    bool lockSaved(int index, bool locked, QString* error);
     bool saveWorkspaceFile(const QString& path, QString* error);
     bool loadWorkspaceFile(const QString& path, QString* error);
     Q_INVOKABLE void launchWorkflow(const QString& workflowId);
@@ -68,11 +68,11 @@ public:
     Q_INVOKABLE void editHomeSession(const QString& group, int index);
     Q_INVOKABLE void renameHomeSession(int index, const QString& title);
     Q_INVOKABLE void removeHomeSession(int index);
-    Q_INVOKABLE void setHomeSessionLocked(int index, bool locked);
+    Q_INVOKABLE void lockHome(int index, bool locked);
     Q_INVOKABLE void showWorkbench();
 
 signals:
-    void homeSessionListsChanged();
+    void homeListsChanged();
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -86,9 +86,9 @@ private slots:
     void saveSession();
     void saveSessionAs();
     void loadSession();
-    void setCurrentSessionLocked(bool locked);
+    void lockSession(bool locked);
     void saveWorkspaceAs();
-    void loadWorkspaceFromDialog();
+    void loadWorkspace();
     void showFolderCompare();
     void showTextCompare();
     void showTextMerge();
@@ -113,13 +113,13 @@ private slots:
     void showSettings();
     void updateFormatActions();
     void openDroppedPath(const QString& path, bool rightSide);
-    void openDroppedUrlsForTarget(const QVariantList& urls, QWidget* target,
+    void handleDrop(const QVariantList& urls, QWidget* target,
                                   const QPointF& dropPosition = QPointF(-1, -1));
     void findBytes();
     void findNext();
     void findPrevious();
     void replaceSearchResult();
-    void replaceAllSearchResults();
+    void replaceSearch();
     void toggleBookmark();
     void previousBookmark();
     void nextBookmark();
@@ -131,7 +131,7 @@ private slots:
     void undoActiveEdit();
     void redoActiveEdit();
     void binaryContentEdited();
-    void startBinaryDynamicRecompare();
+    void startRecompare();
     void updateCompareProgress(quint64 totalBytes,
                                quint64 bytesCompared,
                                quint64 differencesFound);
@@ -166,16 +166,16 @@ private:
 
     void setRunning(bool running);
     bool buildCompareOptions(bincompare::CompareOptions* options, QString* error) const;
-    bool parseUInt64(const QLineEdit* edit, const QString& name, quint64* value, QString* error) const;
+    bool parseU64(const QLineEdit* edit, const QString& name, quint64* value, QString* error) const;
     void updateLabels(quint64 totalBytes, quint64 bytesCompared, quint64 differencesFound);
-    void updateBinaryPaneInfo();
-    void refreshBinaryViewsForPaths(bool autoCompare);
+    void setBinaryInfo();
+    void refreshBinary(bool autoCompare);
     void updateDifferenceOverview(quint64 totalBytes);
-    void updateHexDifferenceRanges();
-    quint64 mapOffsetAToB(quint64 logicalOffset) const;
-    quint64 mapOffsetBToA(quint64 logicalOffset) const;
+    void updateHexDiffs();
+    quint64 mapAtoB(quint64 logicalOffset) const;
+    quint64 mapBtoA(quint64 logicalOffset) const;
     void saveHexEdits(HexViewWidget* view, const QString& sideName);
-    void invalidateBinaryResultForEdit();
+    void invalidateEdit();
     void launchCompareThread(const QString& pathA, const QString& pathB);
     HexViewWidget* activeHexView() const;
     void showBytes(const bincompare::DifferenceRange& range);
@@ -198,7 +198,7 @@ private:
     QString nextSessionTitle(const QString& workflowId) const;
     int sessionIndex(const QString& sessionId) const;
     int activeSessionIndex() const;
-    void openNewWorkflowSession(const QString& workflowId);
+    void openSession(const QString& workflowId);
     void addSession(const QString& sessionId,
                     const QString& workflowId,
                     const QString& title,
@@ -211,16 +211,16 @@ private:
     void closeSession(int index);
     void moveSession(int from, int to);
     void captureSessionState(int index);
-    void installSessionDirtyTracking(const QString& sessionId,
+    void trackDirty(const QString& sessionId,
                                      const QString& workflowId,
                                      QWidget* page);
-    void updateSessionDirtyState(const QString& sessionId);
+    void setSessionDirty(const QString& sessionId);
     void updateSessionTab(int index);
-    bool sessionHasRunningTask(const OpenSession& session) const;
-    bool sessionHasUnsavedTextEdits(const OpenSession& session) const;
+    bool taskRunning(const OpenSession& session) const;
+    bool textDirty(const OpenSession& session) const;
     void focusSession(OpenSession& session);
     void clearOpenSessions();
-    void resetBinaryViewForSession(const OpenSession& session);
+    void resetBinary(const OpenSession& session);
     void activateWorkflowPage(const QString& workflowId,
                               const QString& title,
                               QWidget* page);
@@ -233,17 +233,19 @@ private:
                             QWidget* page,
                             const QJsonObject& state,
                             QString* error);
-    bool validateWorkspaceEntryForWindow(
+    bool validateWorkspaceEntry(
         const bincompare::WorkspaceEntry& entry,
         QString* error) const;
     bool applyWorkspace(const bincompare::CompareWorkspace& workspace, QString* error);
-    bool hasRunningWorkspaceTask() const;
+    bool hasRunningTask() const;
+    void cancelTasks();
+    void finishClose();
     void showBinaryWorkspace();
-    bool openDefaultStartupPage();
+    bool openStartup();
     bool openLocalPaths(const QStringList& paths, const QString& sourceName);
     QStringList rememberedSessionPaths() const;
-    void rememberSavedSessionPath(const QString& path);
-    void forgetSavedSessionPath(const QString& path);
+    void rememberSession(const QString& path);
+    void forgetSession(const QString& path);
     bool currentBinarySession(bincompare::CompareSession* session) const;
     bool autoSavedSession(bincompare::CompareSession* session) const;
     QVariantMap sessionEntry(const bincompare::CompareSession& session,
@@ -263,9 +265,9 @@ private:
                                  bincompare::WorkflowSession* session,
                                  bool* legacy,
                                  QString* error) const;
-    void setBinaryToolbarVisible(bool visible);
-    void setBinaryMenuActionsVisible(bool visible);
-    void updateViewActionModel(const QString& workflowId, QWidget* page);
+    void showBinaryBar(bool visible);
+    void showBinaryMenu(bool visible);
+    void setViewActions(const QString& workflowId, QWidget* page);
     void dispatchViewAction(const QString& commandId);
     void applyStyle();
     binaryreport::Data currentReportData() const;
@@ -359,7 +361,7 @@ private:
     quint64 lastTotalBytes_;
     quint64 lastBytesCompared_;
     quint64 lastElapsedMs_;
-    qint64 lastProgressUiUpdateMs_;
+    qint64 lastProgressMs_;
     bool lastSizeDifferent_;
     bool lastMaxDifferencesReached_;
     QString lastReportError_;
@@ -376,14 +378,15 @@ private:
     quint64 currentLogicalOffset_;
     bool hasCurrentLogicalOffset_;
     bool synchronizingScroll_;
-    bool restoreBookmarksOnNextCompare_;
+    bool restoreBookmarks_;
     bool recompareAfterReplace_;
     bool binaryResultStale_;
-    bool binaryCompareUsesUnsavedEdits_;
+    bool binaryUsesEdits_;
     QVector<OpenSession> sessions_;
     QString activeSessionId_;
     bool synchronizingSessionTabs_;
     bool restoringSessionState_;
+    bool closePending_;
 };
 
 #endif // COMPAREWINDOW_H

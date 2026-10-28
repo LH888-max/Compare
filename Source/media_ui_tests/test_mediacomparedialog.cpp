@@ -48,7 +48,7 @@ QByteArray mp3(const QString& title)
     return data;
 }
 
-QByteArray mp3WithEmptyId3v1(const QString& title)
+QByteArray mp3EmptyTag(const QString& title)
 {
     QByteArray data = mp3(title);
     data += QByteArray("TAG", 3) + QByteArray(125, '\0');
@@ -179,7 +179,7 @@ int main(int argc, char* argv[])
                          "difference-only filter should hide equal metadata fields");
 
     differencesOnly->setChecked(false);
-    failures += !require(writeFile(left, mp3WithEmptyId3v1(QString::fromUtf8("标题 A")))
+    failures += !require(writeFile(left, mp3EmptyTag(QString::fromUtf8("标题 A")))
                          && writeFile(right, mp3(QString::fromUtf8("标题 A"))),
                          "empty-versus-missing media fixtures should be written");
     failures += !require(QMetaObject::invokeMethod(&dialog, "startCompare", Qt::DirectConnection),

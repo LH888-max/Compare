@@ -18,7 +18,7 @@ const int kSessionVersion = 1;
 const qint64 kMaximumSessionBytes = 1024 * 1024;
 const char kWorkflowSessionFormat[] = "CompareWorkflowSession";
 const int kWorkflowSessionVersion = 1;
-const qint64 kMaximumWorkflowSessionBytes = 2 * 1024 * 1024;
+const qint64 kWorkflowBytes = 2 * 1024 * 1024;
 
 bool readUInt64(const QJsonObject& object,
                 const QString& key,
@@ -253,7 +253,7 @@ bool loadWorkflowSession(const QString& path,
 
     const QFileInfo info(path);
     if (!info.exists() || !info.isFile() || info.size() < 0
-        || info.size() > kMaximumWorkflowSessionBytes) {
+        || info.size() > kWorkflowBytes) {
         if (error) {
             *error = QString::fromUtf8("工作流会话文件不存在或超过 2 MiB 安全上限。");
         }

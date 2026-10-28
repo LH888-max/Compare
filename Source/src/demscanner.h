@@ -18,8 +18,8 @@ extern const unsigned char kSyncHeader[kSyncHeaderSize];
 
 enum ExtractMode {
     ExtractModeSearchSync = 0,
-    ExtractModeFixedFrameWithSync = 1,
-    ExtractModeFixedFrameNoSync = 2
+    FixedSync = 1,
+    FixedNoSync = 2
 };
 
 struct ExtractRule {

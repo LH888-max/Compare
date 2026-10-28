@@ -4,14 +4,14 @@
 
 真实 300GB 客户硬件验证尚未完成。本文件规定如何取得证据，不表示当前版本已经在所有 300GB 文件、磁盘和差异场景上通过。
 
-V3.61 起正式包包含 `CompareLargeFileValidation.exe` 和 `validation/run_customer_large_file_validation.ps1`。它们只在本地以只读方式调用与 GUI 相同的二进制比较核心，不联网、不上传，也不把路径、文件名、哈希、差异样本或内容写入 JSON。比较过程本身必须读取输入字节；“脱敏”不能误写成“不读取文件”。
+V3.61 起正式包包含 `CompareLargeFileValidation.exe` 和 `validation/run_large_file.ps1`。它们只在本地以只读方式调用与 GUI 相同的二进制比较核心，不联网、不上传，也不把路径、文件名、哈希、差异样本或内容写入 JSON。比较过程本身必须读取输入字节；“脱敏”不能误写成“不读取文件”。
 
 ## V3.61 工具包用法
 
 先用两个不敏感的小文件验证命令和预期结果，再换成冻结的客户目标文件。运行脚本默认串行执行 3 次，每次保留独立原始 JSON；输出目录必须不存在，避免覆盖证据。
 
 ```powershell
-pwsh -NoProfile -File .\validation\run_customer_large_file_validation.ps1 `
+pwsh -NoProfile -File .\validation\run_large_file.ps1 `
     -LeftFile 'D:\Data\left.bin' `
     -RightFile 'E:\Data\right.bin' `
     -Scenario sparse `

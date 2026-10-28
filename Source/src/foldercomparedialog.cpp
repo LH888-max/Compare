@@ -532,7 +532,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent)
       syncPreviewAccepted_(false),
       operationPaused_(false)
 {
-    auto* sessionStatusBar = new workflowux::CompareShellStatusBar(
+    auto* sessionStatusBar = new workflowux::ShellStatus(
         text("请选择左右两个文件夹。"), this);
     progressBar_ = sessionStatusBar->progressBar();
     statusLabel_ = sessionStatusBar->messageLabel();
@@ -891,13 +891,13 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent)
     connect(exportButton_, &QPushButton::clicked,
             this, &FolderCompareDialog::exportReport);
     connect(copyToLeftButton_, &QPushButton::clicked,
-            this, &FolderCompareDialog::copySelectedToLeft);
+            this, &FolderCompareDialog::copyLeftSide);
     connect(copyToRightButton_, &QPushButton::clicked,
-            this, &FolderCompareDialog::copySelectedToRight);
+            this, &FolderCompareDialog::copyRightSide);
     connect(moveToLeftButton_, &QPushButton::clicked,
-            this, &FolderCompareDialog::moveSelectedToLeft);
+            this, &FolderCompareDialog::moveLeftSide);
     connect(moveToRightButton_, &QPushButton::clicked,
-            this, &FolderCompareDialog::moveSelectedToRight);
+            this, &FolderCompareDialog::moveRightSide);
     connect(deleteLeftButton_, &QPushButton::clicked,
             this, &FolderCompareDialog::deleteSelectedLeft);
     connect(deleteRightButton_, &QPushButton::clicked,
@@ -907,7 +907,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent)
     connect(renameRightButton_, &QPushButton::clicked,
             this, &FolderCompareDialog::renameSelectedRight);
     connect(pauseOperationsButton_, &QPushButton::clicked,
-            this, &FolderCompareDialog::pauseOrResumeOperations);
+            this, &FolderCompareDialog::togglePause);
     connect(retryOperationsButton_, &QPushButton::clicked,
             this, &FolderCompareDialog::retryOperations);
     connect(resumeOperationsButton_, &QPushButton::clicked,
@@ -1164,12 +1164,12 @@ void FolderCompareDialog::comparisonFailed(const QString& error)
     workflowux::setRetryState(startButton_, text("重新比较"), true);
 }
 
-void FolderCompareDialog::copySelectedToLeft()
+void FolderCompareDialog::copyLeftSide()
 {
     startCopy(false);
 }
 
-void FolderCompareDialog::copySelectedToRight()
+void FolderCompareDialog::copyRightSide()
 {
     startCopy(true);
 }
@@ -1373,12 +1373,12 @@ void FolderCompareDialog::startSelectedOperations(folderoperation::OperationType
         true);
 }
 
-void FolderCompareDialog::moveSelectedToLeft()
+void FolderCompareDialog::moveLeftSide()
 {
     startSelectedOperations(folderoperation::MoveFile, true);
 }
 
-void FolderCompareDialog::moveSelectedToRight()
+void FolderCompareDialog::moveRightSide()
 {
     startSelectedOperations(folderoperation::MoveFile, false);
 }
@@ -1559,7 +1559,7 @@ void FolderCompareDialog::startOperationPlan(folderoperation::Plan plan,
     operationThread_->start();
 }
 
-void FolderCompareDialog::pauseOrResumeOperations()
+void FolderCompareDialog::togglePause()
 {
     if (!operationThread_) {
         return;
@@ -1810,7 +1810,7 @@ void FolderCompareDialog::setRunning(bool running)
 void FolderCompareDialog::refreshTable()
 {
     model_->setFilter(filterCombo_->currentIndex());
-    pairedResults_->setEmptyStateText(
+    pairedResults_->setEmptyText(
         !entries_.isEmpty() && filterCombo_->currentIndex() != 0 && model_->rowCount() == 0
             ? text("当前筛选没有匹配结果")
             : text("没有可显示的比较结果"));

@@ -1,62 +1,73 @@
 #include "textcomparethread.h"
 
 TextCompareThread::TextCompareThread(
-    const QString& leftPath,
-    const QString& rightPath,
-    const textcompare::TextCompareOptions& options,
+    const texttask::TextTaskRequest& request,
     QObject* parent)
     : QThread(parent),
-      leftPath_(leftPath),
-      rightPath_(rightPath),
-      options_(options),
-      cancelRequested_(false)
+      request_(request)
 {
+    qRegisterMetaType<comparetask::TaskState>("comparetask::TaskState");
+    qRegisterMetaType<comparetask::TaskSummary>("comparetask::TaskSummary");
+    qRegisterMetaType<texttask::TextTaskResult>("texttask::TextTaskResult");
 }
 
 void TextCompareThread::requestCancel()
 {
-    cancelRequested_.store(true);
+    cancellation_.requestCancel();
+}
+
+void TextCompareThread::emitTaskState(comparetask::TaskState state)
+{
+    emit taskStateChanged(request_.taskId,
+                          request_.sessionId,
+                          request_.generation,
+                          state);
 }
 
 void TextCompareThread::run()
 {
     textcompare::TextCompareResult result;
-    comparetask::TaskCancellation cancellation;
+    comparetask::TaskSummary taskSummary;
     comparetask::TaskMemoryBudget memory(64 * 1024 * 1024);
-    comparetask::InMemoryResultSink sink(&memory);
-    comparetask::CompareTaskController::execute(
+    comparetask::MemorySink sink(&memory);
+    emitTaskState(comparetask::TaskState::Queued);
+    emitTaskState(comparetask::TaskState::Running);
+    QString requestError;
+    if (!texttask::validateRequest(request_, &requestError)) {
+        result.ok = false;
+        result.error = requestError;
+        taskSummary.state = comparetask::TaskState::Failed;
+        taskSummary.error = requestError;
+        emitTaskState(taskSummary.state);
+        emit resultReady({request_.taskId, request_.sessionId, request_.generation,
+                          taskSummary, result});
+        return;
+    }
+    taskSummary = comparetask::CompareTaskController::execute(
         [this, &result](comparetask::TaskContext& context) {
-            result = textcompare::compareTextFiles(
-                leftPath_,
-                rightPath_,
-                options_,
-                [this]() { return cancelRequested_.load(); },
-                [this](const textcompare::TextProgress& progress) {
-                    emit progressUpdated(progress.sizeA,
-                                         progress.sizeB,
-                                         progress.bytesReadA,
-                                         progress.bytesReadB,
-                                         progress.differencesFound);
-                });
-            if (result.ok) {
-                const QByteArray summary = QByteArrayLiteral("differences=")
-                    + QByteArray::number(result.differences.size());
-                if (!context.sink().append(0, summary)) return false;
+            comparetask::TextCompareAdapter adapter;
+            QString error;
+            if (!adapter.open(request_.leftPath, request_.rightPath, &error)) {
+                result.ok = false;
+                result.error = error;
+                return false;
             }
-            return result.ok || result.canceled;
+            adapter.setOptions(request_.options);
+            adapter.setProgressCallback(
+                [this](const textcompare::TextProgress& progress) {
+                    emit progressUpdated(request_.taskId,
+                                         request_.sessionId,
+                                         request_.generation,
+                                         progress);
+                });
+            const bool completed = adapter.run(context);
+            result = adapter.result();
+            return completed || result.canceled;
         },
-        cancellation,
+        cancellation_,
         memory,
         sink);
-
-    if (result.canceled) {
-        emit comparisonCanceled();
-    } else if (!result.ok) {
-        emit comparisonFailed(result.error);
-    } else {
-        emit comparisonCompleted(result.equal,
-                                 result.maxDifferencesReached,
-                                 result.progress.differencesFound,
-                                 result.differences);
-    }
+    emitTaskState(taskSummary.state);
+    emit resultReady({request_.taskId, request_.sessionId, request_.generation,
+                      taskSummary, result});
 }

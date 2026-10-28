@@ -79,6 +79,7 @@ target_link_libraries(bfc_qxlsx PUBLIC Qt6::Core Qt6::Gui Qt6::GuiPrivate)
 
 set(BFC_CORE_SOURCES
     src/comparethread.cpp
+    src/binarysession.cpp
     src/commandline.cpp
     src/explorerintegration.cpp
     src/comparewindow.cpp
@@ -120,6 +121,7 @@ set(BFC_CORE_SOURCES
     src/textmergethread.cpp
     src/textmergedialog.cpp
     src/textcomparethread.cpp
+    src/texttask.cpp
     src/textcomparedialog.cpp
     src/textreport.cpp
     src/imagecomparer.cpp
@@ -150,6 +152,7 @@ set(BFC_CORE_SOURCES
     src/taskframework.cpp
     src/appversion.h
     src/comparethread.h
+    src/binarysession.h
     src/commandline.h
     src/explorerintegration.h
     src/comparewindow.h
@@ -192,6 +195,7 @@ set(BFC_CORE_SOURCES
     src/textmergethread.h
     src/textmergedialog.h
     src/textcomparethread.h
+    src/texttask.h
     src/textcomparedialog.h
     src/textreport.h
     src/imagecomparer.h
@@ -312,14 +316,14 @@ set_target_properties(performance_benchmark PROPERTIES
     OUTPUT_NAME CompareLargeFileValidation
 )
 install(TARGETS performance_benchmark RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES tools/run_customer_large_file_validation.ps1 DESTINATION validation)
+install(FILES tools/run_large_file.ps1 DESTINATION validation)
 install(FILES tools/manage_explorer_integration.ps1 DESTINATION tools)
 
 enable_testing()
 
 add_test(NAME test_large_file_validation_tool
     COMMAND pwsh -NoProfile
-        -File "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_large_file_validation.ps1"
+        -File "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_large_file.ps1"
         -Tool $<TARGET_FILE:performance_benchmark>
 )
 
@@ -343,12 +347,10 @@ function(add_bfc_test directory target source_stem)
     if(target STREQUAL "test_comparewindow_ui")
         add_test(NAME ${target}
             COMMAND pwsh -NoProfile
-                -File "${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_v3_runtime.ps1"
+                -File "${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_runtime.ps1"
                 -Mode UiTest
                 -ScaleFactor 1
-                -TestExecutable "$<TARGET_FILE:${target}>"
-                -ExpectedVersion V4.1
-                -ExpectedBuild 20260910_120000)
+                -TestExecutable "$<TARGET_FILE:${target}>")
     else()
         add_test(NAME ${target} COMMAND ${target})
     endif()
@@ -412,7 +414,7 @@ add_bfc_test(workspace_tests test_compareworkspace compareworkspace)
 add_bfc_test(table_report_tests test_tablereport tablereport)
 add_bfc_test(table_tests test_tablecomparer tablecomparer)
 add_bfc_test(table_ui_tests test_tablecomparedialog tablecomparedialog)
-add_bfc_test(xlsx_table_adapter_tests test_xlsx_table_adapter xlsx_table_adapter)
+add_bfc_test(xlsx_adapter_tests test_xlsx_adapter xlsx_adapter)
 add_bfc_test(tests test_demscanner demscanner)
 target_sources(test_demscanner PRIVATE src/demscanner.cpp src/demscanner.h)
 add_bfc_test(tests test_formatregistry formatregistry)

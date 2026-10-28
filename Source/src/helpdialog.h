@@ -13,7 +13,7 @@ public:
         QuickStartPage = 0,
         FeaturesPage = 1,
         ShortcutsAndCliPage = 2,
-        LargeFilesAndLimitsPage = 3,
+        LimitsPage = 3,
         SoftwareInformationPage = 4
     };
 

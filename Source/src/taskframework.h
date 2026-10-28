@@ -8,6 +8,8 @@
 #include <QString>
 #include <QVector>
 
+#include "textcomparer.h"
+
 #include <functional>
 #include <memory>
 #include <atomic>
@@ -89,7 +91,7 @@ public:
     virtual QString errorString() const = 0;
 };
 
-class TaskResultViewModel final {
+class TaskView final {
 public:
     QVector<TaskResultChunk> chunksInRange(const TaskResultSink &sink,
                                            quint64 offset,
@@ -99,10 +101,10 @@ public:
                            quint64 length) const;
 };
 
-class InMemoryResultSink final : public TaskResultSink {
+class MemorySink final : public TaskResultSink {
 public:
-    explicit InMemoryResultSink(TaskMemoryBudget *budget = nullptr);
-    ~InMemoryResultSink() override;
+    explicit MemorySink(TaskMemoryBudget *budget = nullptr);
+    ~MemorySink() override;
 
     bool append(quint64 offset, const QByteArray &payload) override;
     QByteArray readAll() const override;
@@ -122,9 +124,9 @@ private:
     mutable QString error_;
 };
 
-class SegmentedFileResultSink final : public TaskResultSink {
+class FileSink final : public TaskResultSink {
 public:
-    explicit SegmentedFileResultSink(const QString &path);
+    explicit FileSink(const QString &path);
 
     bool append(quint64 offset, const QByteArray &payload) override;
     QByteArray readAll() const override;
@@ -138,8 +140,15 @@ public:
     QString path() const;
 
 private:
+    struct SparseIndexEntry {
+        quint64 offset = 0;
+        qint64 payloadFileOffset = 0;
+    };
+
     QString path_;
     mutable quint64 bytes_ = 0;
+    QVector<SparseIndexEntry> sparseIndex_;
+    quint64 chunkCount_ = 0;
     bool finalized_ = false;
     mutable QString error_;
 };
@@ -243,10 +252,16 @@ public:
     Kind kind() const override;
     bool open(const QString &left, const QString &right, QString *error = nullptr) override;
     bool run(TaskContext &context) override;
+    void setOptions(const textcompare::TextCompareOptions &options);
+    void setProgressCallback(std::function<void(const textcompare::TextProgress &)> callback);
+    const textcompare::TextCompareResult &result() const;
 
 private:
     QString left_;
     QString right_;
+    textcompare::TextCompareOptions options_;
+    textcompare::TextCompareResult result_;
+    std::function<void(const textcompare::TextProgress &)> progressCallback_;
 };
 
 class FolderCompareAdapter final : public CompareAdapter {

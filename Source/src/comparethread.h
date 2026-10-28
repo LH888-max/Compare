@@ -9,8 +9,6 @@
 #include <QString>
 #include <QVector>
 
-#include <atomic>
-
 class CompareThread : public QThread {
     Q_OBJECT
 
@@ -47,7 +45,7 @@ private:
     QString pathA_;
     QString pathB_;
     bincompare::CompareOptions options_;
-    std::atomic_bool cancelRequested_;
+    comparetask::TaskCancellation cancellation_;
 };
 
 Q_DECLARE_METATYPE(bincompare::DifferenceRange)

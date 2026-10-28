@@ -23,7 +23,7 @@ void FolderCompareThread::run()
     foldercompare::FolderCompareResult result;
     comparetask::TaskCancellation cancellation;
     comparetask::TaskMemoryBudget memory(64 * 1024 * 1024);
-    comparetask::InMemoryResultSink sink(&memory);
+    comparetask::MemorySink sink(&memory);
     comparetask::CompareTaskController::execute(
         [this, &result](comparetask::TaskContext& context) {
             result = foldercompare::compareFolders(

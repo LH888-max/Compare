@@ -40,7 +40,7 @@ bool isInside(const QWidget& container, const QWidget* child)
     return container.rect().contains(childRect);
 }
 
-bool contentHasAtLeast75Percent(const QWidget& window, const QWidget* content)
+bool contentRatio(const QWidget& window, const QWidget* content)
 {
     const bool enough = content
         && content->height() * 100 >= window.contentsRect().height() * 75;
@@ -134,12 +134,12 @@ int main(int argc, char* argv[])
                          && leftPathField->y() == rightPathField->y(),
                          "compact merge paths should keep the official left-center-right row complete");
     failures += !require(!conflicts->isVisible() && !rulesWidget->isVisible()
-                         && contentHasAtLeast75Percent(dialog, contentSplitter),
+                         && contentRatio(dialog, contentSplitter),
                          "default merge layout should hide auxiliary panels and reserve 75 percent for content");
     for (const QSize& size : {QSize(960, 640), QSize(1200, 760)}) {
         dialog.resize(size);
         app.processEvents();
-        failures += !require(contentHasAtLeast75Percent(dialog, contentSplitter)
+        failures += !require(contentRatio(dialog, contentSplitter)
                              && basePathField->y() == leftPathField->y()
                              && leftPathField->y() == rightPathField->y()
                              && isInside(dialog, basePathField)
@@ -357,7 +357,7 @@ int main(int argc, char* argv[])
                          && cleanOutput->toPlainText() == QStringLiteral("alpha\nleft\nomega\n")
                          && cleanConflicts && cleanConflicts->rowCount() == 0
                          && !cleanConflicts->isVisible()
-                         && contentHasAtLeast75Percent(cleanDialog, cleanContent),
+                         && contentRatio(cleanDialog, cleanContent),
                          "clean merge should keep the empty conflict table collapsed and content dominant");
     if (!captureDir.isEmpty()) {
         failures += !require(cleanDialog.grab().save(

@@ -336,3 +336,12 @@ Text 页面向 `SessionController` 提供 typed snapshot/restore。`CompareWindo
 6. 将本记录改为 `implemented`；
 7. 准备新版本元数据后依次执行 Stage、Package、Audit、Extract、Publish、FormalAudit；
 8. FormalAudit 和材料一致性通过后，才更新 `Final_Releases/LATEST.txt` 并将本记录改为 `released`。
+
+## 2026-10-28 08:22 发布门禁重跑
+
+- 状态：本机可执行门禁已重跑，A4 仍为 `executing`。没有修改 Final_Releases，没有把 150%/200% 实窗写成通过。
+- CTest：47 次 Test Passed。日志 `_build/v3-msvc2022-release/Testing/Temporary/LastTest.log`，08:13 至 08:15。
+- QML lint：退出码 0，`RESULT=QMLLINT_READY`。
+- 安装树审计：退出码 0，`RESULT=INSTALL_AUDIT_READY`，2263 个文件、185333896 字节。
+- clean-PATH：CLI/GUI 的 1、1.5、2 均为退出码 0。UiTest 100% 为 31 passed、0 failed。WidgetTest 100% 退出码 0。150% 与 200% 的 UiTest/WidgetTest 为 `SKIPPED_HOST_LIMIT`，主屏工作区 1707x912。
+- 下一步：150%/200% 实窗在当前主屏放不下。按项目规则，这两档没有通过前不能正式发布，不能更新 LATEST.txt。

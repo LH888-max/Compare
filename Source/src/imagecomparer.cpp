@@ -109,7 +109,7 @@ ImageCompareResult::ImageCompareResult()
       differingPixels(0),
       maxChannelDifference(0),
       differenceRegionBlockWidth(0),
-      differenceRegionBlockHeight(0)
+      regionHeight(0)
 {
 }
 
@@ -156,14 +156,14 @@ ImageCompareResult compareImages(const QString& pathA,
     const int maximumBlockRows = 256;
     result.differenceRegionBlockWidth = qMax(1, (width + maximumBlockColumns - 1)
                                                    / maximumBlockColumns);
-    result.differenceRegionBlockHeight = qMax(1, (height + maximumBlockRows - 1)
+    result.regionHeight = qMax(1, (height + maximumBlockRows - 1)
                                                     / maximumBlockRows);
     const int blockColumns = width == 0 ? 0
         : (width + result.differenceRegionBlockWidth - 1)
             / result.differenceRegionBlockWidth;
     const int blockRows = height == 0 ? 0
-        : (height + result.differenceRegionBlockHeight - 1)
-            / result.differenceRegionBlockHeight;
+        : (height + result.regionHeight - 1)
+            / result.regionHeight;
     QVector<quint8> changedBlocks(blockColumns * blockRows, 0);
 
     // A full-size mask is useful for normal images, but would defeat the
@@ -234,7 +234,7 @@ ImageCompareResult compareImages(const QString& pathA,
                     result.maxChannelDifference = qMax(result.maxChannelDifference, difference);
                     if (!hasA || !hasB || difference > options.channelTolerance) {
                         ++result.differingPixels;
-                        changedBlocks[(y / result.differenceRegionBlockHeight) * blockColumns
+                        changedBlocks[(y / result.regionHeight) * blockColumns
                                       + (x / result.differenceRegionBlockWidth)] = 1;
                         minimumX = qMin(minimumX, x);
                         minimumY = qMin(minimumY, y);
@@ -264,7 +264,7 @@ ImageCompareResult compareImages(const QString& pathA,
                                                  blockColumns,
                                                  blockRows,
                                                  result.differenceRegionBlockWidth,
-                                                 result.differenceRegionBlockHeight,
+                                                 result.regionHeight,
                                                  width,
                                                  height);
     result.equal = result.differingPixels == 0;

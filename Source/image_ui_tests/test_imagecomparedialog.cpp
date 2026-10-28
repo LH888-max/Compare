@@ -320,7 +320,7 @@ int main(int argc, char* argv[])
         QStringLiteral("saved-difference.png"));
     failures += !require(QMetaObject::invokeMethod(
                              &dialog,
-                             "saveDifferenceImageToPath",
+                             "saveDiffImage",
                              Qt::DirectConnection,
                              Q_ARG(QString, savedDifferencePath))
                          && dialog.property("imageLastDifferenceSavePath").toString()
@@ -349,7 +349,7 @@ int main(int argc, char* argv[])
                          && saveDifference->isEnabled()
                          && QMetaObject::invokeMethod(
                              &dialog,
-                             "saveDifferenceImageToPath",
+                             "saveDiffImage",
                              Qt::DirectConnection,
                              Q_ARG(QString, equalDifferencePath))
                          && QImage(equalDifferencePath).size() == QSize(800, 600),

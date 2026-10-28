@@ -33,7 +33,7 @@ ReplaceResult replaceAllInFile(const QString& path,
                                CancelCallback shouldCancel = CancelCallback(),
                                ProgressCallback onProgress = ProgressCallback());
 
-ReplaceResult replaceAllInFileMasked(const QString& path,
+ReplaceResult replaceMasked(const QString& path,
                                      const QByteArray& pattern,
                                      const QByteArray& mask,
                                      const QByteArray& replacement,

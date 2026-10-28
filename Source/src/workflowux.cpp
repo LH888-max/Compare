@@ -44,7 +44,7 @@ void installShortcut(QWidget* owner, int key, QAbstractButton* button)
 
 namespace workflowux {
 
-CompareShellStatusBar::CompareShellStatusBar(const QString& initialText, QWidget* parent)
+ShellStatus::ShellStatus(const QString& initialText, QWidget* parent)
     : QWidget(parent),
       messageLabel_(new QLabel(initialText, this)),
       progressBar_(new QProgressBar(this))
@@ -62,22 +62,22 @@ CompareShellStatusBar::CompareShellStatusBar(const QString& initialText, QWidget
     progressBar_->setMaximumWidth(220);
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
-    configureSessionStatusBar(this);
+    setStatusBar(this);
 }
 
-void CompareShellStatusBar::addIndicator(QWidget* indicator, bool beforeMessage)
+void ShellStatus::addIndicator(QWidget* indicator, bool beforeMessage)
 {
     auto* contents = static_cast<QHBoxLayout*>(layout());
     contents->insertWidget(beforeMessage ? 0 : contents->count() - 3, indicator);
 }
 
-void CompareShellStatusBar::addProgressAction(QWidget* action)
+void ShellStatus::addProgressAction(QWidget* action)
 {
     auto* contents = static_cast<QHBoxLayout*>(layout());
     contents->insertWidget(contents->indexOf(progressBar_) + 1, action);
 }
 
-QLabel* CompareShellStatusBar::addMetric(const QString& title, const QString& initialValue)
+QLabel* ShellStatus::addMetric(const QString& title, const QString& initialValue)
 {
     auto* contents = static_cast<QHBoxLayout*>(layout());
     auto* titleLabel = new QLabel(title, this);
@@ -118,14 +118,14 @@ void CompareShellHeader::addExtension(QWidget* extension)
     layout()->addWidget(extension);
 }
 
-CompareShellActionSlot::CompareShellActionSlot()
+ShellAction::ShellAction()
     : id(ShellHome),
       pageSpecific(false)
 {
 }
 
 CompareShell::CompareShell(CompareShellHeader* header, QWidget* content,
-                           CompareShellStatusBar* status, QWidget* parent, QWidget* details)
+                           ShellStatus* status, QWidget* parent, QWidget* details)
     : QWidget(parent)
 {
     setObjectName(QStringLiteral("compareSessionShell"));
@@ -144,15 +144,15 @@ CompareShell::CompareShell(CompareShellHeader* header, QWidget* content,
     contents->addWidget(status);
 }
 
-QList<CompareShellActionSlot> compareShellActionSlots()
+QList<ShellAction> shellSlots()
 {
-    const auto slot = [](CompareShellActionId id,
+    const auto slot = [](ShellActionId id,
                          const QString& name,
                          const QString& displayText,
                          const QString& shortcut,
                          const QString& owner,
                          bool pageSpecific) {
-        CompareShellActionSlot value;
+        ShellAction value;
         value.id = id;
         value.stableName = name;
         value.displayText = displayText;
@@ -181,6 +181,45 @@ QList<CompareShellActionSlot> compareShellActionSlots()
         slot(ShellReload, QStringLiteral("reload"), text("重新比较"), QString("F5"),
              QStringLiteral("CompareShell"), false)
     };
+}
+
+namespace {
+
+void setActionObject(QObject* object,
+                                       ShellActionId id,
+                                       bool pageSpecific)
+{
+    if (!object) {
+        return;
+    }
+    for (const ShellAction& slot : shellSlots()) {
+        if (slot.id != id) {
+            continue;
+        }
+        object->setProperty("compareShellAction", slot.stableName);
+        object->setProperty("compareShellActionId", static_cast<int>(slot.id));
+        object->setProperty("compareShellActionOwner", slot.owner);
+        object->setProperty("compareShellActionPageSpecific",
+                            pageSpecific || slot.pageSpecific);
+        object->setProperty("compareShellActionShortcut", slot.shortcut);
+        return;
+    }
+}
+
+} // namespace
+
+void setShellAction(QAction* action,
+                                 ShellActionId id,
+                                 bool pageSpecific)
+{
+    setActionObject(action, id, pageSpecific);
+}
+
+void setShellAction(QAbstractButton* button,
+                                 ShellActionId id,
+                                 bool pageSpecific)
+{
+    setActionObject(button, id, pageSpecific);
 }
 
 void configureApplicationFont(QApplication& app)
@@ -328,7 +367,7 @@ QMenuBar* createSessionMenuBar(QWidget* parent,
     return menuBar;
 }
 
-QTabBar* createSessionTitleBar(QWidget* parent, const QString& title)
+QTabBar* createTitle(QWidget* parent, const QString& title)
 {
     QTabBar* tabs = new QTabBar(parent);
     tabs->setObjectName(QStringLiteral("sessionTabs"));
@@ -361,11 +400,11 @@ void installSessionShell(QVBoxLayout* layout,
     layout->setSpacing(4);
     parent->setProperty("compareShellPage", true);
     layout->setMenuBar(createSessionMenuBar(parent, commands));
-    layout->insertWidget(0, createSessionTitleBar(parent, title));
-    configureEmbeddedSessionShell(parent);
+    layout->insertWidget(0, createTitle(parent, title));
+    embedShell(parent);
 }
 
-void configureEmbeddedSessionShell(QWidget* page)
+void embedShell(QWidget* page)
 {
     if (!page) {
         return;
@@ -408,6 +447,9 @@ void configureEmbeddedSessionShell(QWidget* page)
 
     const QList<QAbstractButton*> buttons = page->findChildren<QAbstractButton*>();
     for (QAbstractButton* button : buttons) {
+        if (button->property("compareShellAction").isValid()) {
+            continue;
+        }
         const QString objectName = button->objectName().toLower();
         QString actionName;
         if (objectName.contains(QStringLiteral("previous"))) {
@@ -437,7 +479,7 @@ void configureEmbeddedSessionShell(QWidget* page)
     }
 }
 
-void configureSessionStatusBar(QWidget* statusBar)
+void setStatusBar(QWidget* statusBar)
 {
     if (!statusBar) {
         return;

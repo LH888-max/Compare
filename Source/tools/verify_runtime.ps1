@@ -17,11 +17,35 @@ param(
     [ValidateSet('1', '1.5', '2')]
     [string]$ScaleFactor,
 
-    [string]$ExpectedVersion = 'V3.79',
-    [string]$ExpectedBuild = '20260816_125839'
+    [string]$ExpectedVersion,
+    [string]$ExpectedBuild
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($ExpectedVersion) -or
+    [string]::IsNullOrWhiteSpace($ExpectedBuild)) {
+    $versionPath = Join-Path $PSScriptRoot '..\VERSION.txt'
+    if (-not (Test-Path -LiteralPath $versionPath -PathType Leaf)) {
+        throw "找不到当前版本文件：$versionPath"
+    }
+    $versionValues = @{}
+    foreach ($line in Get-Content -LiteralPath $versionPath) {
+        if ($line -match '^([^:]+):\s*(.+)$') {
+            $versionValues[$matches[1].Trim()] = $matches[2].Trim()
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($ExpectedVersion)) {
+        $ExpectedVersion = $versionValues['Software-Version']
+    }
+    if ([string]::IsNullOrWhiteSpace($ExpectedBuild)) {
+        $ExpectedBuild = $versionValues['Build']
+    }
+}
+if ([string]::IsNullOrWhiteSpace($ExpectedVersion) -or
+    [string]::IsNullOrWhiteSpace($ExpectedBuild)) {
+    throw "当前版本文件缺少 Software-Version 或 Build。"
+}
 
 function New-ProcessStartInfo {
     param(
@@ -87,6 +111,39 @@ function Invoke-RedirectedProcess {
         Stderr = $stderr
         ExitCode = $process.ExitCode
     }
+}
+
+function Test-HostUiBudget {
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('UiTest', 'WidgetTest')]
+        [string]$TestKind
+    )
+
+    Add-Type -AssemblyName System.Windows.Forms
+    $screen = [System.Windows.Forms.Screen]::PrimaryScreen
+    if (-not $screen) {
+        throw '无法读取主屏工作区，拒绝启动高 DPI 界面测试。'
+    }
+    $workArea = $screen.WorkingArea
+    $scale = [double]$ScaleFactor
+    $requested = if ($TestKind -eq 'UiTest') {
+        [System.Drawing.Size]::new(1200, 760)
+    } else {
+        [System.Drawing.Size]::new(1200, 720)
+    }
+    $availableWidth = [Math]::Floor($workArea.Width / $scale)
+    $availableHeight = [Math]::Floor($workArea.Height / $scale)
+    if ($requested.Width -gt $availableWidth -or $requested.Height -gt $availableHeight) {
+        $format = 'RESULT={0}_SKIPPED_HOST_LIMIT; scale={1}; workArea={2}x{3}; ' +
+            'requestedMax={4}x{5}; availableLogical={6}x{7}; ' +
+            'reason=宿主主屏工作区不足，未启动超出范围的实窗测试。'
+        $script:HostUiBudgetSkipMessage = $format -f
+            $TestKind.ToUpperInvariant(), $ScaleFactor, $workArea.Width, $workArea.Height,
+            $requested.Width, $requested.Height, $availableWidth, $availableHeight
+        return $false
+    }
+    return $true
 }
 
 switch ($Mode) {
@@ -158,6 +215,10 @@ switch ($Mode) {
         if ([string]::IsNullOrWhiteSpace($TestExecutable)) {
             throw 'WidgetTest 模式必须提供 TestExecutable。'
         }
+        if (-not (Test-HostUiBudget -TestKind 'WidgetTest')) {
+            Write-Output $script:HostUiBudgetSkipMessage
+            return
+        }
         if ($ExpectedSummaryIsRegex.IsPresent -and [string]::IsNullOrWhiteSpace($ExpectedSummary)) {
             throw '使用正则摘要时必须提供 ExpectedSummary。'
         }
@@ -186,22 +247,43 @@ switch ($Mode) {
         if ([string]::IsNullOrWhiteSpace($TestExecutable)) {
             throw 'UiTest 模式必须提供 TestExecutable。'
         }
+        if (-not (Test-HostUiBudget -TestKind 'UiTest')) {
+            Write-Output $script:HostUiBudgetSkipMessage
+            return
+        }
         $resolvedTest = (Resolve-Path -LiteralPath $TestExecutable).Path
         $resolvedQtBin = (Resolve-Path -LiteralPath $QtBin).Path
         $testLog = Join-Path ([System.IO.Path]::GetTempPath()) ("compare-ui-test-" + [guid]::NewGuid().ToString('N') + '.txt')
         $defaultArguments = @(
-            'multiTabSessionsSwitchCloseReorderAndRestore',
-            'queuedRecompareStaysWithOriginalSession',
-            'closingSessionDiscardsQueuedRecompare',
-            'textInlineEditsMarkSessionDirtyAndSave',
-            'binaryTabsIsolateSharedViewState',
-            'binarySessionTransitionsAndWindowCloseAreGuarded',
-            'binaryEditsDynamicallyRecompareWithoutSaving',
-            'binaryDynamicRecompareLimitUsesChineseBoundary',
-            'filesDroppedOnRightTablePathRegionStayOnRight',
-            'sessionCountLimitUsesChineseWarning',
-            'dirtyWorkspaceReplacementRequiresConfirmation',
-            'allWorkflowSessionsSearchRenameDeleteAndLock'
+            'tabRestore',
+            'workspaceRoundTrip',
+            'startupPage',
+            'queuedSession',
+            'closeQueued',
+            'inlineSave',
+            'shellActions',
+            'binaryTabs',
+            'binaryClose',
+            'binaryEdit',
+            'binaryLimit',
+            'dropRejects',
+            'dropConfirm',
+            'dropStatus',
+            'textDropEvents',
+            'originDefaults',
+            'runningDrop',
+            'switchCancel',
+            'closeCancelsText',
+            'closeInactive',
+            'queuedRecompare',
+            'closeQueued',
+            'recompareState',
+            'cancelTask',
+            'sessionIsolation',
+            'tableRightDrop',
+            'sessionLimit',
+            'dirtyReplace',
+            'sessionCrudLock'
         )
         $testCases = if ($TestArguments.Count -gt 0) { $TestArguments } else { $defaultArguments }
         $arguments = [System.Collections.Generic.List[string]]::new()

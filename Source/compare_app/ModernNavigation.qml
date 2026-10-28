@@ -12,7 +12,7 @@ Rectangle {
     readonly property string workflowIds: "binary,folder,text,merge,image,archive,table,executable,media,registry"
     // qmllint disable unqualified
     readonly property var savedSessions: workspace ? workspace.savedSessionEntries : []
-    readonly property var autoSavedSessions: workspace ? workspace.autoSavedSessionEntries : []
+    readonly property var autoSavedSessions: workspace ? workspace.savedEntries : []
     // qmllint enable unqualified
     property string sessionSearchText: ""
     readonly property var filteredSavedSessions: savedSessions.filter(
@@ -80,9 +80,9 @@ Rectangle {
         // qmllint enable unqualified
     }
 
-    function setHomeSessionLocked(index, locked) {
+    function lockHome(index, locked) {
         // qmllint disable unqualified
-        workspace.setHomeSessionLocked(index, locked)
+        workspace.lockHome(index, locked)
         // qmllint enable unqualified
     }
 
@@ -501,7 +501,7 @@ Rectangle {
                                 && root.selectedSessionGroup === "saved"
                                 && root.selectedSessionEntry.available
                                 && !root.selectedSessionEntry.legacy
-                            onClicked: root.setHomeSessionLocked(
+                            onClicked: root.lockHome(
                                 root.selectedSessionEntry.sourceIndex,
                                 !root.selectedSessionEntry.locked)
                         }

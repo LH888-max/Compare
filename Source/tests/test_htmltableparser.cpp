@@ -5,13 +5,13 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-class HtmlTableParserTests : public QObject {
+class HtmlTests : public QObject {
     Q_OBJECT
 
 private slots:
     void recognizesHtmlPaths();
-    void convertsSingleTableForExistingComparer();
-    void rejectsUnsupportedTableShapes();
+    void singleTable();
+    void rejectShapes();
 };
 
 namespace {
@@ -25,14 +25,14 @@ bool writeFile(const QString& path, const QByteArray& data)
 
 }
 
-void HtmlTableParserTests::recognizesHtmlPaths()
+void HtmlTests::recognizesHtmlPaths()
 {
     QVERIFY(htmltable::isHtmlPath(QStringLiteral("report.html")));
     QVERIFY(htmltable::isHtmlPath(QStringLiteral("REPORT.HTM")));
     QVERIFY(!htmltable::isHtmlPath(QStringLiteral("report.csv")));
 }
 
-void HtmlTableParserTests::convertsSingleTableForExistingComparer()
+void HtmlTests::singleTable()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -71,7 +71,7 @@ void HtmlTableParserTests::convertsSingleTableForExistingComparer()
     QCOMPARE(result.differences.first().previewB, QStringLiteral("B | changed"));
 }
 
-void HtmlTableParserTests::rejectsUnsupportedTableShapes()
+void HtmlTests::rejectShapes()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -92,6 +92,6 @@ void HtmlTableParserTests::rejectsUnsupportedTableShapes()
     QVERIFY(error.contains(QStringLiteral("合并单元格")));
 }
 
-QTEST_APPLESS_MAIN(HtmlTableParserTests)
+QTEST_APPLESS_MAIN(HtmlTests)
 
 #include "test_htmltableparser.moc"

@@ -48,12 +48,12 @@ ReplaceResult replaceAllInFile(const QString& path,
                                CancelCallback shouldCancel,
                                ProgressCallback onProgress)
 {
-    return replaceAllInFileMasked(path, pattern, QByteArray(), replacement,
+    return replaceMasked(path, pattern, QByteArray(), replacement,
                                   startOffset, endOffset, blockSize,
                                   shouldCancel, onProgress);
 }
 
-ReplaceResult replaceAllInFileMasked(const QString& path,
+ReplaceResult replaceMasked(const QString& path,
                                      const QByteArray& pattern,
                                      const QByteArray& mask,
                                      const QByteArray& replacement,

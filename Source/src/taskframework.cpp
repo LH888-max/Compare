@@ -9,8 +9,15 @@
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 namespace comparetask {
+
+namespace {
+
+constexpr quint64 kSparseIndexStride = 64;
+
+} // namespace
 
 void TaskCancellation::requestCancel() { cancelRequested_.store(true); }
 void TaskCancellation::requestPause() { pauseRequested_.store(true); }
@@ -55,7 +62,7 @@ void TaskMemoryBudget::release(quint64 bytes)
     while (current != 0 && !usedBytes_.compare_exchange_weak(current, bytes >= current ? 0 : current - bytes)) {}
 }
 
-QVector<TaskResultChunk> TaskResultViewModel::chunksInRange(const TaskResultSink &sink,
+QVector<TaskResultChunk> TaskView::chunksInRange(const TaskResultSink &sink,
                                                             quint64 offset,
                                                             quint64 length) const
 {
@@ -72,22 +79,22 @@ QVector<TaskResultChunk> TaskResultViewModel::chunksInRange(const TaskResultSink
     return result;
 }
 
-QByteArray TaskResultViewModel::dataInRange(const TaskResultSink &sink,
+QByteArray TaskView::dataInRange(const TaskResultSink &sink,
                                             quint64 offset,
                                             quint64 length) const
 {
     return sink.readRange(offset, length);
 }
 
-InMemoryResultSink::InMemoryResultSink(TaskMemoryBudget *budget) : budget_(budget) {}
-InMemoryResultSink::~InMemoryResultSink()
+MemorySink::MemorySink(TaskMemoryBudget *budget) : budget_(budget) {}
+MemorySink::~MemorySink()
 {
     if (budget_ && bytes_ != 0) {
         budget_->release(bytes_);
     }
 }
 
-bool InMemoryResultSink::append(quint64 offset, const QByteArray &payload)
+bool MemorySink::append(quint64 offset, const QByteArray &payload)
 {
     if (finalized_) {
         error_ = QStringLiteral("结果已完成，不能继续写入");
@@ -103,7 +110,7 @@ bool InMemoryResultSink::append(quint64 offset, const QByteArray &payload)
     return true;
 }
 
-QByteArray InMemoryResultSink::readAll() const
+QByteArray MemorySink::readAll() const
 {
     QByteArray result;
     result.reserve(static_cast<int>(std::min<quint64>(bytes_, static_cast<quint64>(std::numeric_limits<int>::max()))));
@@ -113,7 +120,7 @@ QByteArray InMemoryResultSink::readAll() const
     return result;
 }
 
-QVector<TaskResultChunk> InMemoryResultSink::chunks() const
+QVector<TaskResultChunk> MemorySink::chunks() const
 {
     QVector<TaskResultChunk> result;
     result.reserve(entries_.size());
@@ -123,7 +130,7 @@ QVector<TaskResultChunk> InMemoryResultSink::chunks() const
     return result;
 }
 
-QByteArray InMemoryResultSink::readRange(quint64 offset, quint64 length) const
+QByteArray MemorySink::readRange(quint64 offset, quint64 length) const
 {
     const quint64 end = (length > std::numeric_limits<quint64>::max() - offset)
         ? std::numeric_limits<quint64>::max() : offset + length;
@@ -138,12 +145,12 @@ QByteArray InMemoryResultSink::readRange(quint64 offset, quint64 length) const
     return result;
 }
 
-quint64 InMemoryResultSink::sizeBytes() const { return bytes_; }
-bool InMemoryResultSink::finalize() { finalized_ = true; return true; }
-bool InMemoryResultSink::isFinalized() const { return finalized_; }
-QString InMemoryResultSink::errorString() const { return error_; }
+quint64 MemorySink::sizeBytes() const { return bytes_; }
+bool MemorySink::finalize() { finalized_ = true; return true; }
+bool MemorySink::isFinalized() const { return finalized_; }
+QString MemorySink::errorString() const { return error_; }
 
-SegmentedFileResultSink::SegmentedFileResultSink(const QString &path) : path_(path)
+FileSink::FileSink(const QString &path) : path_(path)
 {
     QFile file(path_);
     if (!file.open(QIODevice::ReadOnly)) return;
@@ -153,20 +160,23 @@ SegmentedFileResultSink::SegmentedFileResultSink(const QString &path) : path_(pa
         quint64 offset = 0;
         quint64 length = 0;
         stream >> offset >> length;
-        Q_UNUSED(offset);
         if (stream.status() != QDataStream::Ok || length > static_cast<quint64>(std::numeric_limits<int>::max())) {
             bytes_ = 0;
             return;
+        }
+        if ((chunkCount_ % kSparseIndexStride) == 0) {
+            sparseIndex_.push_back({offset, file.pos()});
         }
         if (!file.seek(file.pos() + static_cast<qint64>(length))) {
             bytes_ = 0;
             return;
         }
         bytes_ += length;
+        ++chunkCount_;
     }
 }
 
-bool SegmentedFileResultSink::append(quint64 offset, const QByteArray &payload)
+bool FileSink::append(quint64 offset, const QByteArray &payload)
 {
     if (finalized_) {
         error_ = QStringLiteral("结果已完成，不能继续写入");
@@ -179,16 +189,22 @@ bool SegmentedFileResultSink::append(quint64 offset, const QByteArray &payload)
     }
     QDataStream stream(&file);
     stream.setByteOrder(QDataStream::LittleEndian);
+    const qint64 recordStart = file.size();
     stream << offset << static_cast<quint64>(payload.size());
+    const qint64 payloadFileOffset = recordStart + static_cast<qint64>(sizeof(quint64) * 2);
     if (stream.writeRawData(payload.constData(), payload.size()) != payload.size()) {
         error_ = QStringLiteral("结果分片写入不完整");
         return false;
     }
+    if ((chunkCount_ % kSparseIndexStride) == 0) {
+        sparseIndex_.push_back({offset, payloadFileOffset});
+    }
+    ++chunkCount_;
     bytes_ += static_cast<quint64>(payload.size());
     return true;
 }
 
-QByteArray SegmentedFileResultSink::readAll() const
+QByteArray FileSink::readAll() const
 {
     QFile file(path_);
     if (!file.open(QIODevice::ReadOnly)) {
@@ -214,7 +230,7 @@ QByteArray SegmentedFileResultSink::readAll() const
     return result;
 }
 
-QVector<TaskResultChunk> SegmentedFileResultSink::chunks() const
+QVector<TaskResultChunk> FileSink::chunks() const
 {
     QVector<TaskResultChunk> result;
     QFile file(path_);
@@ -233,12 +249,19 @@ QVector<TaskResultChunk> SegmentedFileResultSink::chunks() const
     return result;
 }
 
-QByteArray SegmentedFileResultSink::readRange(quint64 offset, quint64 length) const
+QByteArray FileSink::readRange(quint64 offset, quint64 length) const
 {
     const quint64 end = (length > std::numeric_limits<quint64>::max() - offset)
         ? std::numeric_limits<quint64>::max() : offset + length;
     QFile file(path_);
     if (!file.open(QIODevice::ReadOnly)) return {};
+    if (length == 0) return {};
+    qint64 start = 0;
+    for (const SparseIndexEntry &entry : sparseIndex_) {
+        if (entry.offset > offset) break;
+        start = entry.payloadFileOffset - static_cast<qint64>(sizeof(quint64) * 2);
+    }
+    if (!file.seek(start)) return {};
     QDataStream stream(&file);
     stream.setByteOrder(QDataStream::LittleEndian);
     QByteArray result;
@@ -249,6 +272,7 @@ QByteArray SegmentedFileResultSink::readRange(quint64 offset, quint64 length) co
         if (stream.status() != QDataStream::Ok || chunkLength > static_cast<quint64>(std::numeric_limits<int>::max())) {
             break;
         }
+        if (chunkOffset >= end) break;
         const quint64 chunkEnd = (chunkLength > std::numeric_limits<quint64>::max() - chunkOffset)
             ? std::numeric_limits<quint64>::max()
             : chunkOffset + chunkLength;
@@ -264,10 +288,10 @@ QByteArray SegmentedFileResultSink::readRange(quint64 offset, quint64 length) co
     return result;
 }
 
-quint64 SegmentedFileResultSink::sizeBytes() const { return bytes_; }
-bool SegmentedFileResultSink::finalize() { finalized_ = true; return true; }
-bool SegmentedFileResultSink::isFinalized() const { return finalized_; }
-bool SegmentedFileResultSink::validate() const
+quint64 FileSink::sizeBytes() const { return bytes_; }
+bool FileSink::finalize() { finalized_ = true; return true; }
+bool FileSink::isFinalized() const { return finalized_; }
+bool FileSink::validate() const
 {
     QFile file(path_);
     if (!file.exists()) return true;
@@ -300,8 +324,8 @@ bool SegmentedFileResultSink::validate() const
     }
     return true;
 }
-QString SegmentedFileResultSink::errorString() const { return error_; }
-QString SegmentedFileResultSink::path() const { return path_; }
+QString FileSink::errorString() const { return error_; }
+QString FileSink::path() const { return path_; }
 
 TaskContext::TaskContext(TaskCancellation &cancellation,
                          TaskMemoryBudget &memory,
@@ -342,7 +366,7 @@ bool TaskContext::waitIfPaused() { return cancellation_.waitIfPaused(); }
 const TaskProgress &TaskContext::progress() const { return progress_; }
 
 CompareTaskController::CompareTaskController(QObject *parent)
-    : QObject(parent), memory_(std::make_unique<TaskMemoryBudget>(memoryLimit_)), sink_(std::make_unique<InMemoryResultSink>(memory_.get()))
+    : QObject(parent), memory_(std::make_unique<TaskMemoryBudget>(memoryLimit_)), sink_(std::make_unique<MemorySink>(memory_.get()))
 {
     qRegisterMetaType<TaskState>();
     qRegisterMetaType<TaskProgress>();
@@ -448,7 +472,7 @@ bool CompareTaskController::setMemoryLimit(quint64 limitBytes)
     if (state_ != TaskState::Created || limitBytes == 0) return false;
     memoryLimit_ = limitBytes;
     memory_ = std::make_unique<TaskMemoryBudget>(memoryLimit_);
-    sink_ = std::make_unique<InMemoryResultSink>(memory_.get());
+    sink_ = std::make_unique<MemorySink>(memory_.get());
     return true;
 }
 bool CompareTaskController::setResultSink(std::unique_ptr<TaskResultSink> sink)
@@ -531,26 +555,38 @@ bool TextCompareAdapter::open(const QString &left, const QString &right, QString
 bool TextCompareAdapter::run(TaskContext &context)
 {
     if (left_.isEmpty()) return false;
-    bool sinkFailed = false;
-    const textcompare::TextCompareResult result = textcompare::compareTextFiles(
-        left_, right_, textcompare::TextCompareOptions(),
+    result_ = textcompare::compareTextFiles(
+        left_, right_, options_,
         [&context]() { return !context.waitIfPaused(); },
-        [&context](const textcompare::TextProgress &progress) {
+        [this, &context](const textcompare::TextProgress &progress) {
             context.reportProgress(QStringLiteral("比较"),
-                                   std::min(progress.bytesReadA, progress.bytesReadB),
-                                   std::min(progress.sizeA, progress.sizeB));
+                                   std::max(progress.bytesReadA, progress.bytesReadB),
+                                   std::max(progress.sizeA, progress.sizeB));
+            if (progressCallback_) {
+                progressCallback_(progress);
+            }
         });
-    for (const textcompare::TextDifference &difference : result.differences) {
-        if (!context.sink().append(difference.offsetA, difference.textA.toUtf8())) {
-            sinkFailed = true;
-            break;
-        }
-    }
-    if (!result.ok && !result.canceled) return false;
-    if (result.canceled || sinkFailed) return false;
+    if (!result_.ok && !result_.canceled) return false;
+    if (result_.canceled) return false;
     return context.reportProgress(QStringLiteral("完成"),
-                                  std::min(result.progress.bytesReadA, result.progress.bytesReadB),
-                                  std::min(result.progress.sizeA, result.progress.sizeB));
+                                  std::max(result_.progress.bytesReadA, result_.progress.bytesReadB),
+                                  std::max(result_.progress.sizeA, result_.progress.sizeB));
+}
+
+void TextCompareAdapter::setOptions(const textcompare::TextCompareOptions &options)
+{
+    options_ = options;
+}
+
+void TextCompareAdapter::setProgressCallback(
+    std::function<void(const textcompare::TextProgress &)> callback)
+{
+    progressCallback_ = std::move(callback);
+}
+
+const textcompare::TextCompareResult &TextCompareAdapter::result() const
+{
+    return result_;
 }
 
 CompareAdapter::Kind FolderCompareAdapter::kind() const { return Kind::Folder; }

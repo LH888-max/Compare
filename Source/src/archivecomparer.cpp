@@ -10,8 +10,8 @@
 namespace {
 
 const quint32 kEndSignature = 0x06054b50u;
-const quint32 kZip64EndSignature = 0x06064b50u;
-const quint32 kZip64LocatorSignature = 0x07064b50u;
+const quint32 kZip64EndSig = 0x06064b50u;
+const quint32 kZip64LocatorSig = 0x07064b50u;
 const quint32 kCentralSignature = 0x02014b50u;
 // Keep metadata-only archive comparison bounded even when the central
 // directory advertises a very large number of entries.
@@ -117,7 +117,7 @@ bool findDirectory(QFile* file, DirectoryInfo* info, QString* error)
         }
         QByteArray locator;
         if (!readAt(file, endOffset - 20, 20, &locator)
-            || little32(locator, 0) != kZip64LocatorSignature) {
+            || little32(locator, 0) != kZip64LocatorSig) {
             *error = text("ZIP64 定位记录无效。");
             return false;
         }
@@ -128,7 +128,7 @@ bool findDirectory(QFile* file, DirectoryInfo* info, QString* error)
         const quint64 zip64EndOffset = little64(locator, 8);
         QByteArray zip64End;
         if (!readAt(file, zip64EndOffset, 56, &zip64End)
-            || little32(zip64End, 0) != kZip64EndSignature
+            || little32(zip64End, 0) != kZip64EndSig
             || little64(zip64End, 4) < 44) {
             *error = text("ZIP64 中央目录结束记录无效。");
             return false;

@@ -425,7 +425,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     QWidget* sessionStatusBar = new QWidget(this);
     sessionStatusBar->setObjectName(QStringLiteral("sessionStatusBar"));
     sessionStatusBar->setLayout(status);
-    workflowux::configureSessionStatusBar(sessionStatusBar);
+    workflowux::setStatusBar(sessionStatusBar);
 
     timestampsCheck_->setVisible(false);
     filterCombo_->setVisible(false);
@@ -684,7 +684,7 @@ void ArchiveCompareDialog::setRunning(bool running)
 void ArchiveCompareDialog::populateTable()
 {
     model_->setFilter(filterCombo_->currentIndex());
-    pairedResults_->setEmptyStateText(
+    pairedResults_->setEmptyText(
         !differences_.isEmpty() && filterCombo_->currentIndex() != 0 && model_->rowCount() == 0
             ? text("当前筛选没有匹配结果")
             : text("没有可显示的比较结果"));

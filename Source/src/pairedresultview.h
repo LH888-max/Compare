@@ -20,7 +20,7 @@ public:
     void setVisibleColumns(const QList<int>& leftColumns,
                            const QList<int>& rightColumns);
     void setDifferenceRole(int role);
-    void setEmptyStateText(const QString& emptyStateText);
+    void setEmptyText(const QString& emptyStateText);
     void refreshNavigation();
     void selectFirstDifference();
 

@@ -3,43 +3,39 @@
 
 #include "textcomparer.h"
 #include "taskframework.h"
+#include "texttask.h"
 
 #include <QThread>
-
-#include <atomic>
 
 class TextCompareThread : public QThread {
     Q_OBJECT
 
 public:
-    TextCompareThread(const QString& leftPath,
-                      const QString& rightPath,
-                      const textcompare::TextCompareOptions& options,
+    explicit TextCompareThread(const texttask::TextTaskRequest& request,
                       QObject* parent = 0);
 
     void requestCancel();
+    const texttask::TextTaskRequest& request() const { return request_; }
 
 signals:
-    void progressUpdated(quint64 sizeA,
-                         quint64 sizeB,
-                         quint64 bytesReadA,
-                         quint64 bytesReadB,
-                         quint64 differencesFound);
-    void comparisonCompleted(bool equal,
-                             bool maxDifferencesReached,
-                             quint64 differencesFound,
-                             const QVector<textcompare::TextDifference>& differences);
-    void comparisonCanceled();
-    void comparisonFailed(const QString& error);
+    void taskStateChanged(const QString& taskId,
+                          const QString& sessionId,
+                          quint64 generation,
+                          comparetask::TaskState state);
+    void progressUpdated(const QString& taskId,
+                         const QString& sessionId,
+                         quint64 generation,
+                         const textcompare::TextProgress& progress);
+    void resultReady(const texttask::TextTaskResult& result);
 
 protected:
     void run() override;
 
 private:
-    QString leftPath_;
-    QString rightPath_;
-    textcompare::TextCompareOptions options_;
-    std::atomic_bool cancelRequested_;
+    void emitTaskState(comparetask::TaskState state);
+
+    texttask::TextTaskRequest request_;
+    comparetask::TaskCancellation cancellation_;
 };
 
 #endif // TEXTCOMPARETHREAD_H

@@ -27,7 +27,7 @@ struct CompareWorkspace {
     QVector<WorkspaceEntry> entries;
 };
 
-bool isSupportedWorkspaceWorkflow(const QString& workflowId);
+bool supportsWorkspace(const QString& workflowId);
 bool validateWorkspaceEntry(const WorkspaceEntry& entry, QString* error);
 bool validateCompareWorkspace(const CompareWorkspace& workspace, QString* error);
 bool saveCompareWorkspace(const QString& path,

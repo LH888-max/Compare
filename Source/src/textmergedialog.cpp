@@ -279,7 +279,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     QWidget* sessionStatusBar = new QWidget(this);
     sessionStatusBar->setObjectName(QStringLiteral("sessionStatusBar"));
     sessionStatusBar->setLayout(status);
-    workflowux::configureSessionStatusBar(sessionStatusBar);
+    workflowux::setStatusBar(sessionStatusBar);
 
     conflictTable_->setColumnCount(3);
     conflictTable_->setHorizontalHeaderLabels(QStringList()
@@ -399,7 +399,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     loadSourcePreview(basePath, basePreview_);
     loadSourcePreview(leftPath, leftPreview_);
     loadSourcePreview(rightPath, rightPreview_);
-    workflowux::configureEmbeddedSessionShell(this);
+    workflowux::embedShell(this);
 }
 
 TextMergeDialog::~TextMergeDialog()

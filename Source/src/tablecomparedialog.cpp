@@ -539,7 +539,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     QWidget* sessionStatusBar = new QWidget(this);
     sessionStatusBar->setObjectName(QStringLiteral("sessionStatusBar"));
     sessionStatusBar->setLayout(status);
-    workflowux::configureSessionStatusBar(sessionStatusBar);
+    workflowux::setStatusBar(sessionStatusBar);
 
     QVBoxLayout* advancedLayout = new QVBoxLayout(advancedWidget_);
     advancedLayout->setContentsMargins(0, 0, 0, 0);
@@ -607,7 +607,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     connect(xlsxSheetCombo_, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
             this, [this]() { if (!thread_) startCompare(); });
     connect(sortTemporaryButton_, &QPushButton::clicked,
-            this, &TableCompareDialog::browseSortTemporaryDirectory);
+            this, &TableCompareDialog::browseTempDir);
     connect(startButton_, &QPushButton::clicked, this, &TableCompareDialog::startCompare);
     connect(cancelButton_, &QPushButton::clicked, this, &TableCompareDialog::cancelCompare);
     connect(exportButton_, &QPushButton::clicked, this, &TableCompareDialog::exportReport);
@@ -684,7 +684,7 @@ void TableCompareDialog::browseRight()
     }
 }
 
-void TableCompareDialog::browseSortTemporaryDirectory()
+void TableCompareDialog::browseTempDir()
 {
     const QString path = QFileDialog::getExistingDirectory(
         this, text("选择表格排序临时目录"), sortTemporaryEdit_->text().trimmed());
@@ -778,7 +778,7 @@ void TableCompareDialog::startCompare()
     tablecompare::TableCompareOptions options;
     options.keyColumn = keyColumnSpin_->value();
     QString optionsError;
-    if (!parseAdditionalKeyColumns(&options.keyColumns, &optionsError)) {
+    if (!parseKeyColumns(&options.keyColumns, &optionsError)) {
         QMessageBox::warning(this, text("表格规则无效"), optionsError);
         return;
     }
@@ -983,7 +983,7 @@ void TableCompareDialog::setRunning(bool running)
     exportButton_->setEnabled(!running && lastResult_.ok);
 }
 
-bool TableCompareDialog::parseAdditionalKeyColumns(QVector<int>* columns,
+bool TableCompareDialog::parseKeyColumns(QVector<int>* columns,
                                                    QString* error) const
 {
     columns->clear();

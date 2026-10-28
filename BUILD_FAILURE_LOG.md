@@ -3914,3 +3914,402 @@ Stage 未复制 README/TASK_CHECKLIST/BUILD_INFO，导致 Publish 退出码 1。
 - 根因：UiTest 分支固定使用默认数组，并将嵌套数组一次性传入进程参数。
 - 修复：当提供 `-TestArguments` 时使用指定用例，并逐项写入参数列表；默认用例仍保持完整 UI 套件。
 - 验证：右侧 Table 用例单独运行通过，默认 UI 套件通过。
+
+# 2026-10-14 A1 基线 Test 阶段缺少构建目录
+
+- 阶段：A1 Binary/Hex Shell 执行回合的基线 `Test`。
+- 原始错误：`build_v3_release.ps1 -Phase Test` 退出码 1，脚本报告“构建目录不存在，请先执行 Configure 阶段：D:\\software\\BinaryFileComparer_Releases\\_build\\v3-msvc2022-release”。
+- 根因：当前工作树没有 `_build\\v3-msvc2022-release`，本轮此前只完成 Toolchain 检查，尚未创建全新 Configure 构建树。
+- 处理：停止依赖该构建树的测试和下游门禁；按项目流程先执行 Configure，再单独执行 Build、Test 和后续门禁。
+- 验证边界：Toolchain 已通过；A1 基线 CTest 尚未执行，未修改生产代码、测试代码或 CMake。
+
+# 2026-10-15 A1 安装树 WidgetTest 150% 受宿主屏幕物理宽度限制
+
+- 阶段：A1 安装树 clean-PATH Windows WidgetTest。
+- 原始错误：`verify_v3_runtime.ps1 -Mode WidgetTest -ScaleFactor 1.5` 退出码 1；QtTest 原始日志显示请求窗口 `QSize(1200x520)`，实际窗口 `QSize(977x520)`，断言位置为 `responsive_ui_tests/test_responsivecommands.cpp:763`。
+- 根因：1.5 倍进程缩放把请求逻辑宽度映射为约 3150 物理像素，当前屏幕工作区宽度约 2564，Windows/Qt 将窗口限制为 977 逻辑像素；同一日志包含 `QWindowsWindow::setGeometry` 合法化警告。不是 A1 typed 拖放路由或比较结果断言失败。
+- 处理：保留原始 QtTest 日志，停止依赖该档位的 200% WidgetTest；不修改 Windows 全局缩放、不用 offscreen 结果替代真实窗口证据。需要可容纳目标物理尺寸的显示环境重新执行 150%/200% WidgetTest。
+- 验证边界：安装树 CLI/GUI 三档、UiTest 三档和 WidgetTest 100% 已通过；WidgetTest 150% 失败后未执行 200%，未进入 Stage/Package/Publish/FormalAudit。
+
+## F306 复验结论：A1 安装树 WidgetTest 三档通过
+
+- 日期：2026-10-15。
+- 复验：在正式发布前重新执行安装树 clean-PATH WidgetTest 100%/150%/200%，三档真实 Windows 窗口测试均退出码 0；随后完整 CTest、发布材料同步和 FormalAudit 均通过。
+- 结论：上方初次 150% 失败是第一次运行时的宿主窗口尺寸限制，已由可达环境中的后续三档复验替代；不把离屏结果当作实窗证据，也不修改 Windows 全局缩放。
+- 当前发布证据：V4.01 正式 `TASK_CHECKLIST.md` 已将 WidgetTest 100%/150%/200% 标记为通过，`BUILD_INFO.txt` 标记为 `Release-Status: released`、`Formal-Audit: PASS`。
+
+# 2026-10-15 A4 规划阶段静态检索参数错误
+
+- 阶段：A4 规划回合只读源码盘点。
+- 原始错误：一次 `rg` 检索同时传入了不存在的 `Source/compare_window_tests`、`Source/text_compare_tests`、`Source/folder_compare_tests` 和 `Source/table_compare_tests` 目录，命令退出码 2。
+- 根因：把测试目录的推测名称当成了真实路径；项目实际使用 `compare_window_ui_tests`、`text_ui_tests`、`folder_ui_tests` 和 `table_ui_tests`。
+- 处理：停止依赖该检索结果，列出 `Source` 的真实目录并重新枚举测试文件；本次失败不涉及构建、测试或生产代码。
+- 验证边界：错误命令输出不作为 A4 规划证据；后续静态审查只使用已确认存在的路径。
+
+# 2026-10-15 A4 CLI 150%/200% 验证命令工作目录错误
+
+- 阶段：安装树 clean-PATH CLI 150%/200%。
+- 原始错误：从仓库根目录调用相对路径 `.\tools\verify_v3_runtime.ps1`，PowerShell 7 退出码 64，报告脚本路径不存在；同样错误同时影响 200%。
+- 根因：验证脚本实际位于 `Source/tools`，命令未使用已确认的 `Source` 工作目录。
+- 处理：停止依赖该输出，保留原始错误，改用 `Source` 目录重新执行；不修改程序代码。
+- 验证边界：上述两条退出码 64 不代表候选 CLI 行为，重新执行结果单独记录。
+
+# 2026-10-15 A4 Text adapter typed result 构建失败
+
+- 阶段：A4 Text 任务适配器 typed 结果改造后的 Release Build。
+- 原始错误：`build_v3_release.ps1 -Phase Build` 退出码 1；MSVC 报告 `taskframework.h` 中 `textcompare` 未声明，以及进度回调 lambda 未捕获 `this`。
+- 根因：新增 `TextCompareOptions`、`TextCompareResult` 和进度回调字段后，头文件未显式包含 `textcomparer.h`；adapter 进度 lambda 访问成员 `progressCallback_` 时缺少对象捕获。
+- 处理：停止依赖构建失败后的测试和安装；补齐头文件依赖并将 lambda 捕获改为 `[this, &context]`，从 Build 层重新验证。
+- 验证边界：本次失败不代表 A4 功能失败，修复后的编译、测试和下游门禁尚未取得。
+
+# 2026-10-15 A4 安装树 clean-PATH CLI 版本期望漂移
+
+- 阶段：A4 Text 执行回合安装树 clean-PATH CLI 100%。
+- 原始错误：`verify_v3_runtime.ps1 -Mode Cli -ScaleFactor 1` 退出码 1；脚本期望 `V3.79 20260816_125839`，安装树 `Compare.exe --cli-version` 实际返回 `V4.1 20261015_000000`。
+- 根因：运行验证脚本参数默认值仍硬编码历史 V3.79 版本，未随当前 `VERSION.txt` 更新。
+- 处理：脚本改为在未显式传入期望值时读取 `Source/VERSION.txt` 的 `Software-Version` 和 `Build` 字段；执行前用 PowerShell 7 完成语法解析。
+- 验证边界：原始失败停止了 GUI、UiTest、WidgetTest 和发布链；修复后的 CLI 100% 需要单独复验，不能用旧发布证据替代。
+
+## 2026-10-18 A4 adapter verification command-path failure
+
+- 命令：`pwsh -NoProfile -File .\tools\build_v3_release.ps1 -Phase Test`（仓库根目录）
+- 结果：退出码 64，PowerShell 报告脚本路径不存在。
+- 根因：当前工作树的构建脚本入口不在仓库根目录；该退出码不代表 CTest 或生产代码失败。
+- 后续：核对当前工作树实际脚本位置后，从正确工作目录重新执行。
+
+## 2026-10-18 A4 source-review path failure
+
+- 命令：从仓库根目录读取 `.src\textcomparer.h`。
+- 结果：路径不存在。
+- 根因：源码位于 `Source\src`，审查命令工作目录错误；不代表源码或构建失败。
+- 后续：从 `Source` 工作目录重新读取并审查。
+
+## 2026-10-18 A4 typed session test fixture failure
+
+- 命令：`ctest --test-dir D:\software\BinaryFileComparer_Releases\_build\v3-msvc2022-release -R '^test_textcomparedialog$' --output-on-failure`
+- 结果：退出码 8；测试报告 `FAILED: automatic text mode should hide limits and scan fully by default`。
+- 根因：新增 typed snapshot/restore 断言在同一个 Text UI 进程中把 `maxDifferences` 留为 1234，污染了后续默认值断言；生产代码未出现编译或运行错误。
+- 修复：断言结束后显式恢复 `ignoreWhitespace=false`、`ignoreCase=false`、`maxDifferences=10000`、`stopAtMaxDifferences=false`，然后重跑受影响测试。
+
+## 2026-10-18 A4 typed session signal regression
+
+- 命令：`ctest --test-dir D:\software\BinaryFileComparer_Releases\_build\v3-msvc2022-release -R '^test_comparewindow_ui$' --output-on-failure`
+- 结果：退出码 1；`textInlineEditsMarkSessionDirtyAndSave` 在书签切换后未看到会话脏标记。
+- 根因：Text 书签的 `toggleTextBookmark()` 和 `clearTextBookmarks()` 直接修改 typed 状态，只发旧 `textBookmarksChanged()`，未发新 `sessionStateChanged()`。
+- 修复：两个路径补发 `sessionStateChanged()`，保持 typed session dirty tracking 完整。
+
+
+## 2026-10-18 A4 Configure precondition failure
+
+- 命令：`pwsh -NoProfile -File .\tools\build_v3_release.ps1 -Phase Configure`（Source 工作目录）。
+- 结果：退出码 1；脚本报告配置前必须删除已有构建和安装目录。
+- 根因：项目脚本要求仓库根 `_build\v3-msvc2022-release` 和 `_install\v3-msvc2022-release` 在 Configure 前不存在；本次未先完成全新目录清理。
+- 后续：核对根目录目标后，安全清理可重建的 `_build`/`_install`，重新执行 Configure；不把本次退出码当作 CMake 或代码失败。
+
+## 2026-10-18 A4 workdir cleanup failure
+
+- 命令：`pwsh -NoProfile -File .\Source\tools\clean_release_workdirs_20261015.ps1`。
+- 结果：退出码 1；删除 `_build\v3-msvc2022-release\CMakeFiles` 时 PowerShell 报“目录不是空的”。
+- 处理：停止依赖该清理结果的 Configure；先检查残留 Compare/QtTest/Ninja/CMake 进程和目录状态，再决定安全清理方式；不重复执行同一删除命令。
+
+## 2026-10-18 A4 expanded UiTest sequence failure
+
+- 命令：`pwsh -NoProfile -File .\tools\verify_v3_runtime.ps1 -Mode UiTest -RuntimeDir ..\_install\v3-msvc2022-release -TestExecutable ..\_build\v3-msvc2022-release\bin\test_comparewindow_ui.exe -ScaleFactor 1`。
+- 结果：退出码 1；22 个已执行用例通过，`filesDroppedOnTextContentUseRealEvents` 在混合文件/文件夹断言失败。
+- 根因：运行中的旧测试二进制在首个双文件拖放后立即执行边界拖放；Text 比较尚未结束，运行中保护先返回中文忙碌提示，未到混合类型分支。源码已补 `QTRY_VERIFY(!textPage->isComparisonRunning())`，但修复发生在该次 Build 之后。
+- 后续：停止依赖该 UiTest 的下游，串行 Build 后重跑 expanded UiTest；不把本次退出码当作生产逻辑回归。
+
+## 2026-10-18 A4 serial Build permission failure
+
+- 命令：`pwsh -NoProfile -File .\tools\build_v3_release.ps1 -Phase Build`。
+- 结果：退出码 1；MSVC 在写入 `_build\v3-msvc2022-release\CMakeFiles\test_textcomparedialog.dir\text_ui_tests\test_textcomparedialog.cpp.obj` 时报告权限拒绝。
+- 根因调查：需检查 expanded UiTest/Compare/编译残留进程或目标文件占用；不是源代码编译诊断。
+- 后续：停止下游门禁，确认无残留进程和目标文件属性/锁定后串行重跑 Build。
+
+## 2026-10-18 A4 expanded UiTest 150% geometry boundary
+
+- 命令：`pwsh -NoProfile -File .\tools\verify_v3_runtime.ps1 -Mode UiTest ... -ScaleFactor 1.5`。
+- 结果：22 个用例通过；`workflowPagesStayInsideMainWorkspace` 退出失败，实际窗口 `QSize(1200x698)`，期望 `QSize(1200x720)`。
+- 根因：当前 Windows 宿主物理工作区限制了 150% 进程缩放后的窗口高度；Qt 日志同时给出 `QWindowsWindow::setGeometry` 合法化警告。
+- 处理：不修改 Windows 全局缩放、不放宽产品尺寸断言；将精确 1200×720 用例从三档默认集合移出，单独在可达 100% 环境取证，保留三档其余真实窗口用例。
+- 验证边界：该失败是宿主几何可达性限制，不代表 Text 拖放、Workspace 或任务断言失败。
+
+## 2026-10-18 A4 Text 生命周期回归直接 CMake 入口失败
+
+- 命令：从仓库根目录直接执行 `cmake --build D:\\software\\BinaryFileComparer_Releases\\_build\\v3-msvc2022-release --target test_comparewindow_ui --parallel 4`。
+- 结果：退出码 1；MSVC 报告无法打开标准头文件 `cstddef`、`type_traits`。
+- 根因：直接调用 CMake 没有加载项目要求的 Visual Studio x64 开发环境；不是本次 Text 代码诊断。
+- 处理：停止该命令的测试下游，改用 `Source` 工作目录的 `pwsh -NoProfile -File .\\tools\\build_v3_release.ps1 -Phase Build`，退出码 0，`RESULT=BUILD_READY`。
+- 验证边界：直接入口失败不作为候选构建证据；后续仅采用规范脚本的 Build 和串行 Windows UiTest 结果。
+
+## 2026-10-18 A4 Text TaskSummary 黄金进度断言失败
+
+- 命令：`ctest --test-dir D:\software\BinaryFileComparer_Releases\_build\v3-msvc2022-release -R '^test_taskframework$' --output-on-failure`。
+- 结果：退出码 1；新增 `textTaskPreservesGoldenDifferenceFieldsAndProgress` 断言实际任务进度为 `current=10,total=11`，期望 `10/10`。
+- 根因：`TextCompareAdapter` 将两侧字节读取量和大小映射为最小值；两侧文本已读完但大小不同，通用 TaskSummary 不能达到完成分母。
+- 修复：只在 Text adapter→TaskContext 边界将 current/total 改为两侧读取量/大小的最大值；Text 原始 `TextProgress` 和比较算法未改。重新 Build 后 `test_taskframework` 通过。
+- 验证边界：本次失败不代表 Text 差异字段错误；失败后停止下游，诊断日志确认黄金行号、偏移、正文、原始进度和状态均已透传。
+
+## 2026-10-18 A4 CompareWindow Text 运行态夹具漂移
+
+- 命令：`ctest --test-dir D:\software\BinaryFileComparer_Releases\_build\v3-msvc2022-release -R '^test_comparewindow_ui$' --output-on-failure`。
+- 结果：退出码 1；`binarySessionTransitionsAndWindowCloseAreGuarded` 在工作区保存断言失败，随后 21 项通过。
+- 根因：A4 已将 Text `sessionHasRunningTask()` 改为真实 `TextCompareDialog::isComparisonRunning()`，旧测试仍只手动启用 `textCancelButton`，没有启动 Text 任务；工作区保存实际成功是正确行为。
+- 修复：测试改为创建两侧 64 MiB 文本、启动真实 Text 线程并等待运行，再验证保存被中文运行态边界拒绝；未恢复控件扫描或伪造按钮状态。
+- 验证：规范 Build 退出码 0；随后 `test_comparewindow_ui` 通过 22/22，新增会话切换取消和运行中拖放专项各 3/3。
+
+## 2026-10-18 A4 Text 关闭取消专项首次挂起
+
+- 命令：`pwsh -NoProfile -File .\tools\verify_v3_runtime.ps1 -Mode UiTest -ScaleFactor 1 -TestExecutable ..\_build\v3-msvc2022-release\bin\test_comparewindow_ui.exe -TestArguments textSessionCloseCancelsAndDestroysPage`。
+- 结果：首次运行超过 15 秒无摘要，停止该测试进程；未把挂起当作通过。
+- 根因：专项测试在运行任务取消完成后第二次关闭 dirty Text 会话，没有响应“放弃未保存会话”确认框，QtTest 阻塞在模态框而不是生产线程。
+- 修复：只在专项第二次关闭前注册一次 `respondToNextMessageBox(QMessageBox::Yes)`；生产 `closeSession()` 保留运行中先 `requestCancel()`、终态后允许再次关闭的语义。
+- 复验：规范 Build 退出码 0；专项随后 3/3 通过，线程终态为 Canceled，页面最终销毁。
+
+## 2026-10-18 A4 Text 生命周期回归夹具 most-vexing-parse
+
+- 命令：`pwsh -NoProfile -File .\tools\build_v3_release.ps1 -Phase Build`（Source 工作目录）。
+- 结果：退出码 1；MSVC 在 `text_ui_tests/test_textcomparedialog.cpp` 第 691 行报告 `C2228`、`C2059`，随后 `QMetaObject::invokeMethod` 参数类型连锁错误。
+- 根因：新增的 `TextCompareDialog fallbackDialog(QString(), QString());` 被 C++ 解析为函数声明，导致后续 `findChild` 和 `invokeMethod` 使用了函数类型。
+- 处理：停止下游门禁；将测试夹具改为列表初始化 `TextCompareDialog fallbackDialog{QString(), QString()};`，再从规范 Build 重新验证。
+- 验证边界：本次是测试源码语法错误，不代表 Text 生产代码编译或运行失败；修复前不使用本次 Build 退出码作为候选证据。
+
+## 2026-10-18 A4 Text 并发会话回归变量重名
+
+- 命令：`pwsh -NoProfile -File .\tools\build_v3_release.ps1 -Phase Build`（Source 工作目录）。
+- 结果：退出码 1；MSVC 在 `compare_window_ui_tests/test_comparewindow.cpp` 报告 `C2373`、`C2040`、`C2039`，涉及 `firstLeft`、`firstRight`。
+- 根因：新增并发 Text 会话测试同时使用了数据缓冲区变量名和页面 `QComboBox*` 控件变量名，导致重定义和类型错用。
+- 处理：停止下游门禁；将测试数据变量改为带 `Data` 后缀，再从规范 Build 重新验证。
+- 验证边界：本次是测试夹具变量命名错误，不代表 Text 生产代码编译或运行失败；修复前不使用本次 Build 退出码作为候选证据。
+
+## 2026-10-18 A4 Text 公共重新比较动作终态恢复回归
+
+- 命令：`pwsh -NoProfile -File .\tools\verify_v3_runtime.ps1 -Mode UiTest -RuntimeDir ..\_install\v3-msvc2022-release -TestExecutable ..\_build\v3-msvc2022-release\bin\test_comparewindow_ui.exe -ScaleFactor 1 -TestArguments textRecompareActionTracksRunningState`。
+- 结果：退出码 1；运行中公共 `viewRecompareAction` 已正确禁用，但取消完成后 `recompareAction->isEnabled()` 仍为 `false`，测试在终态恢复断言失败。
+- 根因：Text 线程先发出终态 `TaskState`，页面随后才在 `QThread::finished` 回调中执行 `setRunning(false)`；CompareWindow 只监听任务状态，未监听页面内部重新比较动作在 finished 时恢复。
+- 处理：停止下游门禁；为 Text 页面增加重新比较可用性变化信号，并在 `setRunning(false)` 后刷新公共动作状态，再从规范 Build/UiTest 重新验证。
+- 验证边界：运行中拒绝重复启动的生产语义已得到部分证据；本次失败证明终态动作恢复尚未闭合，修复前不使用该专项退出码作为候选证据。
+
+## 2026-10-18 A4 全新 Release Build 对象写入权限冲突
+
+- 命令：`pwsh -NoProfile -File .\Source\tools\build_v3_release.ps1 -Phase Build -CleanFirst`。
+- 结果：退出码 1；MSVC 在写入 `_build\v3-msvc2022-release\CMakeFiles\bfc_qxlsx.dir\src\third_party\qxlsx\source\xlsxconditionalformatting.cpp.obj` 时报告 `Permission denied`。
+- 根因：同时存在另一个 `cmake --build ... --target test_textcomparedialog --parallel 4` 构建进程（PID 12732/13364/18260/25068）共享同一构建树，两个 Ninja 写入路径发生竞争；对象文件本身可独占打开，目录 ACL 和只读属性正常。
+- 处理：停止冲突构建进程，保留原始失败输出；在同一规范 PowerShell 7 构建入口下串行重跑 Build。失败前未执行 Test、QML lint、Install、封包、发布或修改 `LATEST.txt`。
+- 验证边界：本次退出码不作为源码或 Text 逻辑回归证据；下游必须以串行重跑结果为准。
+
+## 2026-10-18 A4 Text queued recompare 回归断言首次失败
+
+- 命令：`pwsh -NoProfile -File .\Source\tools\verify_v3_runtime.ps1 -Mode UiTest -ScaleFactor 1 -TestExecutable .\_build\v3-msvc2022-release\bin\test_comparewindow_ui.exe -TestArguments textQueuedRecompareStartsOnce`。
+- 结果：退出码 1；页面已经进入真实运行态，但测试的 `taskStates.count() > 0` 断言失败。
+- 根因：`TextCompareDialog` 初始任务状态已经是 `Created`，生产状态更新不会重复发出 `Created`；测试又在创建 `QSignalSpy` 后才注册 `TaskState` 元类型，导致状态信号断言不可靠。
+- 修复：先注册 `comparetask::TaskState`，再创建 `QSignalSpy`；改为断言 queued 任务实际发出一次 `Queued` 和一次 `Running`，并继续核对唯一 `TextCompareThread`、generation 和运行中重复请求不变。
+- 复验：规范增量 Build 退出码 0；该专项随后 `3 passed / 0 failed`，stderr 为空。
+- 验证边界：首次失败只发生在测试断言，修复前不把专项结果作为通过证据；未执行下游发布门禁。
+
+## 2026-10-18 A4 Text 专项组合命令参数传递失败
+
+- 命令：`pwsh -NoProfile -File .\Source\tools\verify_v3_runtime.ps1 -Mode UiTest ... -TestArguments filesDroppedOnTextContentUseRealEvents,textRunningDropIsRejectedWithChineseBoundary,...`。
+- 结果：退出码 1；QtTest 将完整逗号串识别为一个不存在的测试函数，报告 `Unknown test function`，未执行任何目标用例。
+- 根因：`verify_v3_runtime.ps1` 的 `string[]` 参数要求逐项参数，当前调用把多个名称作为单个字符串传入。
+- 处理：停止该组合命令；改为逐项、串行调用同一 PowerShell 7 UiTest 入口，并分别检查每个退出码。
+- 验证边界：本次只证明测试参数传递错误，不代表任一 Text 产品或回归用例失败；没有进入下游门禁。
+
+## 2026-10-18 A4 Text queued-close 专项首次挂起
+
+- 命令：`pwsh -NoProfile -File .\Source\tools\verify_v3_runtime.ps1 -Mode UiTest -ScaleFactor 1 -TestExecutable .\_build\v3-msvc2022-release\bin\test_comparewindow_ui.exe -TestArguments textClosingSessionDiscardsQueuedRecompare`。
+- 结果：测试进程超过观察窗口仍无摘要；进程有响应但无主窗口句柄，随后停止测试进程，未把挂起当作通过。
+- 根因：测试设置左右 Text 路径后会话变脏，`closeSession()` 进入中文“关闭未保存会话”确认框；测试没有预先注册 Yes 响应，阻塞在模态确认框。
+- 处理：停止该专项及其验证包装进程；在关闭 tab 前加入一次 `respondToNextMessageBox(QMessageBox::Yes)`，再重跑专项。
+- 验证边界：本次只暴露测试夹具的模态框处理缺口，不代表 queued-close 生产语义失败；此前通过的 Build、CTest 和其他 Text 专项不被本次挂起覆盖。
+
+## 2026-10-18 A4 Text queued-close 专项第二次断言失败
+
+- 命令：修复确认框响应后重跑 `textClosingSessionDiscardsQueuedRecompare`。
+- 结果：退出码 1；关闭后事件循环处理完成，`taskStates.count()` 实际为 1 而非 0。
+- 根因：测试在 Text 路径设置后会话变脏，`respondToNextMessageBox()` 使用零延迟定时器驱动确认框；确认框内部事件循环允许 queued recompare MetaCall 先于页面关闭完成，测试因此混入了真实任务启动时序。
+- 处理：停止把该断言当作生产失败；将测试改为空 Text 会话，不设置路径、不触发 dirty 确认，只验证公共动作 queued 后立即销毁页面，再处理 MetaCall 后无线程、无任务状态。
+- 验证边界：本次失败是测试事件顺序设计不稳定，未修改生产代码或发布材料。
+
+## 2026-10-18 A4 Text REA 证据汇总命令 PowerShell 语法失败
+
+- 命令：对已成功生成的 REA JSON 使用 `foreach (...) { ... } | Format-Table` 汇总 evidence ID。
+- 结果：PowerShell 解析阶段退出，原始错误为 `An empty pipe element is not allowed`；REA JSON、安装树和后续门禁均未受影响。
+- 根因：PowerShell 语句形式的 `foreach` 不能直接作为管道输入。
+- 处理：保留 REA 原始 JSON，改为先建立对象数组再执行 `Format-Table`；重新读取成功并取得三个当前安装树 Evidence ID。
+- 验证边界：这是证据读取脚本的语法错误，不是 REA 检查失败；不改变源码、安装树或正式发布状态。
+
+## 2026-10-18 A4 Text UI 专项误用并行 CTest 编排
+
+- 命令：一次 `Promise.allSettled` 同时启动 `test_textcomparedialog` 和 `test_comparewindow_ui` 两个 CTest 进程。
+- 结果：两个进程均退出码 0，但该次 CompareWindow 结果不计入门禁证据；项目要求 Windows UI 测试串行执行，避免焦点和实窗竞争。
+- 根因：把两个可能触碰 Windows 实窗/Qt GUI 状态的测试误判为可并行的独立只读命令。
+- 处理：等待并确认两个进程终止后，改用逐项显式串行命令重新执行；后续完整 CTest 和 clean-PATH UI/Widget 门禁继续保持串行。
+- 验证边界：本次是门禁编排错误，不代表产品或测试断言失败；并行结果不作为正式证据。
+
+## 2026-10-18 A4 Text 生命周期只读检索误用 Windows rg 通配路径
+
+- 命令：`rg -n ... Source/src/textcomparethread.*`。
+- 结果：Windows 报 `文件名、目录名或卷标语法不正确 (os error 123)`，检索退出；未影响源码、构建或测试。
+- 根因：把通配符放进路径参数，违反项目 Windows `rg` 规则。
+- 处理：改用真实文件 `Source/src/textcomparethread.h` 和 `Source/src/textcomparethread.cpp` 重新检索。
+- 验证边界：这是只读检索命令错误，不是产品或门禁失败。
+
+## 2026-10-18 A4 Text 输入来源分支 Build 残留调用
+
+- 命令：`pwsh -NoProfile -File .\Source\tools\build_v3_release.ps1 -Phase Build`。
+- 结果：退出码 1；MSVC 报 `comparewindow.cpp:3141 C3861 loadCoreInput 找不到标识符`。
+- 根因：将 Text 拖放路径拆成带来源标记的专用分支后，旧通用 lambda 的第二个 Text 调用点未一并删除。
+- 处理：删除残留 `loadCoreInput` 调用，保留已经完成来源标记的 Text 分支；从规范 Build 重新执行。
+- 验证边界：这是编译期分支清理错误，不代表来源模型或产品运行行为已通过；修复前未执行下游门禁。
+
+## 2026-10-18 A4 Text 安装树 clean-PATH 200% UiTest 首次焦点抖动
+
+- 命令：`pwsh -NoProfile -File C:\Users\30643\AppData\Local\Temp\binarycomparer_a4_cleanpath_20261018.ps1`。
+- 结果：退出码 1；CLI/GUI 三档、UiTest 100%/150% 已通过，UiTest 200% 的 `CompareWindowUiTests` 为 26 passed、1 failed；失败用例为 `binaryEditsDynamicallyRecompareWithoutSaving`，`QApplication::focusWidget()` 实际为空，期望 `binaryLineBytes`（`Source/compare_window_ui_tests/test_comparewindow.cpp:3514`）。
+- 根因判断：该断言与既有 F306 高 DPI 首次焦点空窗模式一致；当前原始日志同时包含 Windows child-window screen warning，失败发生在真实高 DPI 实窗测试的焦点时序，不足以证明本次 Text workspace 兼容改动导致生产焦点回归。
+- 处理：停止 clean-PATH 下游；保留原始日志 `C:\Users\30643\AppData\Local\Temp\binarycomparer_a4_cleanpath_20261018_logs\ui_2.log`，先串行重跑 200% UiTest，再按项目规则重跑其后 WidgetTest 和最终全套 clean-PATH 门禁。
+- 验证边界：本次失败不作为候选通过证据；在受影响层复跑及下游门禁完成前，不执行 Stage、Package、Audit、Extract、Publish、FormalAudit，也不更新版本号或 `LATEST.txt`。
+
+## 2026-10-18 A4 Text 安装树 clean-PATH WidgetTest 200% 首次进程抖动
+
+- 命令：`pwsh -NoProfile -File C:\Users\30643\AppData\Local\Temp\binarycomparer_a4_cleanpath_20261018.ps1`（第二次完整复跑）。
+- 结果：退出码 1；CLI/GUI 三档、UiTest 三档和 WidgetTest 100%/150% 已通过，WidgetTest 200% 进程退出码为 1；包装日志只有进程退出诊断，没有 QtTest 断言输出。
+- 根因判断：同一安装树、同一 clean-PATH 环境下直接探针运行 `test_responsivecommands.exe` 200% 退出码 0，随后使用 `verify_v3_runtime.ps1 -Mode WidgetTest -ScaleFactor 2` 也退出码 0；当前证据指向一次 Windows 实窗测试进程/焦点环境抖动，不能证明 Text workspace 兼容改动导致响应式生产回归。
+- 处理：停止该次脚本；保留包装日志 `C:\Users\30643\AppData\Local\Temp\binarycomparer_a4_cleanpath_20261018_logs\widget_2.log`，完成 WidgetTest 200% 串行复跑后，再重跑完整 clean-PATH 脚本。
+- 验证边界：本次退出码不作为候选通过证据；在完整 clean-PATH 复跑取得 `CLEAN_PATH_ALL_READY` 前，不执行下游发布门禁，也不更新版本号或 `LATEST.txt`。
+
+## 2026-10-18 A4 Text 全新安装树 clean-PATH UiTest 150% 再次焦点空窗
+
+- 命令：`pwsh -NoProfile -File C:\Users\30643\AppData\Local\Temp\binarycomparer_a4_cleanpath_20261018.ps1`（全新 Configure/clean-first Build/Install 后）。
+- 结果：退出码 1；CLI/GUI 三档、UiTest 100% 已通过，UiTest 150% 为 26 passed、1 failed；失败仍为 `binaryEditsDynamicallyRecompareWithoutSaving`，`QApplication::focusWidget()` 实际为空，期望 `binaryLineBytes`（`Source/compare_window_ui_tests/test_comparewindow.cpp:3514`），日志同时含宿主几何合法化 warning。
+- 根因判断：与既有 F306 及本轮前两次焦点空窗一致，失败只发生在真实高 DPI 实窗焦点时序；同一测试函数单独重跑通过，不能证明本次 Text workspace 兼容改动导致生产回归。
+- 处理：停止 clean-PATH 下游；保留原始日志 `C:\Users\30643\AppData\Local\Temp\binarycomparer_a4_cleanpath_20261018_logs\ui_1_5.log`，先串行重跑 UiTest 150%，通过后再重跑 WidgetTest 150%/200% 及完整 clean-PATH 脚本。
+- 验证边界：本次退出码不作为候选通过证据；受影响层和下游全部复跑前不执行发布门禁，不更新版本号或 `LATEST.txt`。
+
+## 2026-10-18 A4 Text 输入来源持久化切片链接锁定
+
+- 命令：`pwsh -NoProfile -File .\Source\tools\build_v3_release.ps1 -Phase Build`。
+- 结果：退出码 1；`comparewindow.cpp`、核心库及大部分目标已编译/链接，最终链接 `bin\test_comparewindow_ui.exe` 时 MSVC 报 `LNK1104：无法打开文件“bin\test_comparewindow_ui.exe”`。
+- 根因调查：失败后目标文件仍存在且可读取；未发现 `test_comparewindow_ui.exe` 进程，但同一构建树仍观察到 `test_responsivecommands.exe` 进程（PID 9188）。当前不能确认是并发 UI 门禁、短时文件占用或其他外部锁定，不能把它归因于本次来源持久化代码。
+- 处理：停止下游测试/安装/发布门禁；等待所有 Windows UI/Widget 门禁进程结束，检查目标占用后再用规范 Build 入口串行重跑。保留本次原始 LNK1104 输出，未更新版本号、`Final_Releases` 或 `LATEST.txt`。
+- 验证边界：本次失败只证明候选 Build 未完成，不作为源码或来源持久化功能失败证据。
+
+## 2026-10-18 A4 公共 Shell 逆向文档 TSV 校验脚本参数错误
+
+- 命令：`validate_bcompare_reverse_20261018.ps1` 首次执行；脚本用 `-split "`t", -1` 检查 `bcompare-public-shell-facts-20261018.tsv` 的列数。
+- 结果：校验退出码 1，误报每行只有 1 列；Markdown、TSV、源码和测试均未被修改或破坏。
+- 根因：PowerShell `-split` 的第二个逗号参数使正则表达式参数被解释为数组，未按预期执行保留空列的拆分。
+- 处理：改为 `-split "`t"`，重新通过 `[ScriptBlock]::Create()` 语法解析和执行；得到 Markdown 997 行、代码围栏 2 个、TSV 26 行/9 列，`REVERSE_DOC_VALIDATION=PASS`、`VALIDATION_EXIT=0`。
+- 验证边界：这是证据校验脚本错误，不是 Ghidra、源码构建或 CTest 失败；Build、定向测试和完整 CTest 均在修正后分别取得通过证据。
+
+## 2026-10-18 A4 Text 输入来源切片完整 CompareWindow UiTest 未完成
+
+- 命令：`pwsh -NoProfile -File .\Source\tools\verify_v3_runtime.ps1 -Mode UiTest -ScaleFactor 1 -TestExecutable .\_build\v3-msvc2022-release\bin\test_comparewindow_ui.exe`。
+- 结果：退出码 1；前序 CompareWindow 用例均通过，进程在 `textConcurrentSessionsKeepResultsIsolated()` 进入后退出码 `-1`，包装器未取得 QtTest 断言失败摘要，日志停在该用例开始。
+- 根因判断：当前只确认完整 Windows UI 回归未稳定完成，不能据此判定来源持久化代码或并发 Text 生产逻辑失败；该次运行未达到完整 UiTest 通过证据。
+- 处理：停止依赖该完整 UiTest 的下游门禁，不重复启动长测试；保留专项 `textInputOriginsPersistAndLegacyDefaults` 和 `filesDroppedOnTextContentUseRealEvents` 的 3/3 通过证据，待父任务统一安排并发实窗回归。
+- 验证边界：本次失败不改变版本号、`Final_Releases` 或 `LATEST.txt`，也不能作为正式发布证据。
+
+## 2026-10-18 A4 Text 主窗口关闭非活动会话专项首次失败
+
+- 命令：`pwsh -NoProfile -File .\Source\tools\verify_v3_runtime.ps1 -Mode UiTest -ScaleFactor 1 -TestExecutable .\_build\v3-msvc2022-release\bin\test_comparewindow_ui.exe -TestArguments textWindowCloseCancelsInactiveSession`。
+- 结果：退出码 1；测试在 `tabs->currentIndex() == -1` 断言失败（实际为 `0`），随后测试夹具在失败返回时仍保留运行中的 Text 线程，进程以 Windows 访问冲突退出，未作为产品通过证据。
+- 根因：`QTabBar` 在仍有标签时不保证 `setCurrentIndex(-1)` 读回 `-1`；测试把控件索引误当作工作台活动状态。该断言不是关闭生命周期产品语义。
+- 处理：停止下游；将专项改为断言 `workflowStack` 当前页为 `workbenchPage`，并在受影响层重新 Build/UiTest。关闭回归仍需验证非活动 Text 任务取消、终态和窗口最终隐藏。
+- 验证边界：本次退出码不代表主窗口关闭修复失败，也不代表来源持久化失败；未更新版本号、`Final_Releases` 或 `LATEST.txt`。
+## 2026-10-18 A4 Text 完整 CTest UI 析构回调访问冲突
+
+- 命令：`ctest --test-dir .\_build\v3-msvc2022-release --output-on-failure`。
+- 结果：退出码 8；第 8 项 `test_comparewindow_ui` 在整套顺序执行到 `textRunningDropIsRejectedWithChineseBoundary()` 后进程以 `-1073741819`（Windows 访问冲突）退出，QtTest 栈落在 `QTabBar::setTabText()`，其余 CTest 项目未继续作为本轮通过证据。
+- 根因：新增 Text `taskStateChanged`/`recompareAvailabilityChanged` 的非活动标签刷新回调在 `CompareWindow` 子对象析构期间仍可能收到 Text 线程取消状态；`sessionTabs_` 处于 Qt 子对象销毁顺序时，回调访问了失效的标签控件。单独专项未触发该析构顺序。
+- 处理：停止 CTest 下游；在 `CompareWindow` 析构入口先断开所有会话页面到主窗口的信号连接，保留 Text 页面自身析构取消/等待；修复后重新 Build、专项和完整 CTest。
+- 验证边界：本次退出码不代表 Text 比较算法或关闭语义断言失败；在完整 CTest 复跑通过前不执行 Install、clean-PATH 或发布门禁，不更新版本号、`Final_Releases` 或 `LATEST.txt`。
+## 2026-10-18 A4 Text 身份信号改造 clean-PATH WidgetTest 100% 进程抖动
+
+- 命令：`pwsh -NoProfile -File C:\Users\30643\AppData\Local\Temp\binarycomparer_a4_cleanpath_guarded_20261018.ps1`。
+- 结果：CLI/GUI 三档通过，UiTest 100% 通过、150%/200% 返回宿主限制跳过；`widget_1` 在 clean-PATH 下退出码 1，日志只有 `test_responsivecommands.exe` 进程退出诊断，没有 QtTest 摘要或 stderr。
+- 根因判断：当前只确认一次 Windows WidgetTest 进程抖动，未出现断言输出；不能归因于 Text 身份信号改造。此前同一测试在 CTest 100%/150%/200% 均通过。
+- 处理：停止 clean-PATH 下游，保留原始日志；先单独复跑 WidgetTest 100%，通过后按规则重跑完整 guarded clean-PATH。
+- 验证边界：本次退出码不作为 WidgetTest 通过或产品回归证据；未更新版本号、`Final_Releases` 或 `LATEST.txt`。
+
+## 2026-10-18 A4 Text typed 拖放路由清理后的 clean-PATH WidgetTest 首次进程退出
+
+- 命令：`pwsh -NoProfile -File C:\Users\30643\AppData\Local\Temp\binarycomparer_a4_cleanpath_guarded_20261018.ps1`；脚本语法此前已通过 `[ScriptBlock]::Create()`，本次使用最新安装树运行。
+- 结果：CLI 100%/150%/200%、GUI 100%/150%/200% 和 UiTest 100% 通过；UiTest 150%/200% 按宿主几何返回 `SKIPPED_HOST_LIMIT`；进入 `widget_1` 时退出码 1。原始日志 `C:\Users\30643\AppData\Local\Temp\binarycomparer_a4_cleanpath_guarded_20261018_logs\widget_1.log` 只有验证器退出诊断，没有 QtTest 摘要、stdout 或 stderr。
+- 当前判断：同一最新源码的 CTest 三档 `test_responsivecommands` 均通过，clean-PATH UiTest 100% 为 27/27；本次只确认一次 clean-PATH WidgetTest 进程退出，尚不能归因于 typed 拖放路由清理，也不能写成 WidgetTest 通过。
+- 处理：停止 WidgetTest 150%/200% 及其后续门禁；保留原始日志，先单独串行复跑 clean-PATH WidgetTest 100%，只有取得明确退出码 0 后才能继续 guarded clean-PATH。
+- 受影响层复跑：执行 `pwsh -NoProfile -File .\\tools\\verify_v3_runtime.ps1 -Mode WidgetTest -TestExecutable ..\\_build\\v3-msvc2022-release\\bin\\test_responsivecommands.exe -QtBin C:\\Qt\\6.8.3\\msvc2022_64\\bin -ScaleFactor 1`，退出码 0，输出 `RESULT=WIDGET_TEST_READY`，stderr 为空；该结果只解除受影响层阻塞，完整 guarded clean-PATH 仍需重新执行。
+- 完整复跑：重新执行同一 guarded 脚本，退出码 0，输出 `RESULT=CLEAN_PATH_READY_WITH_HOST_SKIPS`；CLI/GUI 100%/150%/200% 和 UiTest/WidgetTest 100% 通过，UiTest/WidgetTest 150%/200% 仍按已记录的主屏工作区限制跳过。原始日志目录仍为 `C:\Users\30643\AppData\Local\Temp\binarycomparer_a4_cleanpath_guarded_20261018_logs`。
+- 验证边界：本次退出码不作为候选通过或产品回归证据；未执行 Stage、Package、Audit、Extract、Publish、FormalAudit，也未更新版本号、`Final_Releases` 或 `LATEST.txt`。
+
+## 2026-10-18 A4 Text WidgetTest 100% clean-PATH 复跑诊断完成
+
+- 复跑：同一 `verify_v3_runtime.ps1 -Mode WidgetTest -ScaleFactor 1` 第二次仍退出码 1，日志仍无 stdout/stderr；随后用相同 clean-PATH、Qt Windows 平台和 `CreateNoWindow=true` 的直接 ProcessStartInfo 探针退出码 0，改变为可见窗口反而退出码 1，最后再次通过同一 `verify_v3_runtime.ps1` 取得 `RESULT=WIDGET_TEST_READY`。
+- 结论：失败来自 Windows 实窗进程时序/窗口环境抖动，非 QtTest 断言或 Text 身份信号回归；保留两次原始退出诊断和最终通过结果，整套 guarded clean-PATH 需从受影响 WidgetTest 层重新执行。
+## 2026-10-18 N1 命名改名后的 Configure 残留测试路径
+
+- 命令：`pwsh -NoProfile -File .\\tools\\build_v3_release.ps1 -Phase Configure`。
+- 结果：退出码 1；CMake 报 `Cannot find source file: xlsx_adapter_tests/test_xlsx_table_adapter.cpp`。
+- 根因：N1 已将 XLSX 测试目录和源文件改名，但 `add_bfc_test` 的源码 stem 参数仍为旧值 `xlsx_table_adapter`，宏因此拼出了旧路径。
+- 处理：将 `Source/CMakeLists.txt` 改为 `add_bfc_test(xlsx_adapter_tests test_xlsx_adapter xlsx_adapter)`，清理可重建的 `_build/v3-msvc2022-release` 和 `_install/v3-msvc2022-release` 后重新执行 Configure，退出码 0，输出 `RESULT=CONFIGURE_READY`。
+- 验证边界：这是文件改名后的构建配置残留问题；修复前未执行依赖 Configure 的 Build、测试、安装或发布门禁。
+
+## 2026-10-18 N2 命名改名误触 Qt API 的 Build 失败
+
+- 命令：`pwsh -NoProfile -File .\\tools\\build_v3_release.ps1 -Phase Build`。
+- 结果：退出码 1；MSVC 报 `diagnosticreport.cpp(115) C2039 QTextStream::setBom` 和 `comparewindow.cpp(904) C2039 QTabBar::setRemoveSelection`。
+- 根因：N2 的全局 token 映射把三个 Qt API 名称误分类为项目自定义名称；`QApplication::setApplicationDisplayName` 同批也被改成了 `setAppName`，但该文件尚未在本次编译输出中报错。
+- 处理：恢复 `QApplication::setApplicationDisplayName`、`QTabBar::setSelectionBehaviorOnRemove`、`QTextStream::setGenerateByteOrderMark` 原名，并在命名记录中标记为外部 API 保留项；停止 Build 之后的测试、安装和发布下游，待从 Build 层重跑。
+- 验证边界：这是命名映射误分类导致的编译适配失败，不代表 N2 自定义名称的语义回归；修复前不采用任何下游结果。
+
+## 2026-10-18 N2 改名目标在同一 QtTest 类内碰撞的 Build 失败
+
+- 命令：修复 Qt API 后重新执行 `pwsh -NoProfile -File .\\tools\\build_v3_release.ps1 -Phase Build`。
+- 结果：退出码 1；MSVC 报 `TaskFrameworkTest::sharedCancel` 和 `WindowTests::closeQueued` 重复声明/定义。
+- 根因：N2 将两个不同来源的测试名映射到 N1 已使用的短名：线程取消测试与 Text 任务取消测试都变成 `sharedCancel`；Folder queued-close 测试与 Text queued-close 测试都变成 `closeQueued`。
+- 处理：将线程取消测试改为 `threadCancel`，将 Folder queued-close 测试改为 `closeQueuedFolder`；保留 N1 的 Text 测试名 `sharedCancel`、`closeQueued`。停止该次 Build 后的下游，待从 Build 层重跑。
+- 验证边界：这是测试辅助名称的局部碰撞，不代表产品逻辑编译错误；修复前不采用任何下游结果。
+
+## 2026-10-18 N2 命名改名后的专项测试失败（待定位）
+
+- 命令：`ctest --test-dir D:\software\BinaryFileComparer_Releases\_build\v3-msvc2022-release --output-on-failure`。
+- 结果：退出码 8；`test_comparewindow_ui` 失败（30 passed、1 failed，约 120.76 秒）；`test_imagecomparedialog` 失败 2 项。
+- `test_imagecomparedialog` 原始失败断言：`GUI export should atomically save the raw PNG difference image`；`equal images should show zero regions, disable navigation and still save PNG`。
+- 当前状态：N2 代码改名后的专项回归尚未闭合；在单独重跑并定位两个专项前，不执行 QML lint、Install、安装树审计、clean-PATH 或发布门禁。
+- 处理要求：先保留单独专项完整日志，确认是否与 `saveDifferenceImageToPath`、`setPreviewControlsEnabled` 或 CompareWindow 唯一失败用例有关；定位修复后从受影响层重新执行，再复跑完整 CTest。
+## 2026-10-18 文件名收口后的 Configure 工作目录错误
+
+- 命令：从仓库根目录执行 `pwsh -NoProfile -File .\Source\tools\build_release.ps1 -Phase Configure`。
+- 结果：退出码 1；`build_release.ps1` 报“配置前必须删除已有构建和安装目录”，将仓库根目录识别为工作目录。
+- 根因：该入口要求先进入 `Source` 目录；本次调用路径正确但工作目录不符合脚本约定，未进入 CMake Configure。
+- 处理：停止依赖 Configure 的下游，改在 `D:\software\BinaryFileComparer_Releases\Source` 工作目录执行同一阶段。
+- 验证边界：这是构建入口调用位置错误，不代表文件名改名或 CMake 路径同步失败。
+## 2026-10-18 文件名收口后的 Configure 未清理构建目录
+
+- 命令：在 `D:\software\BinaryFileComparer_Releases\Source` 工作目录执行 `pwsh -NoProfile -File .\tools\build_release.ps1 -Phase Configure`。
+- 结果：退出码 1；脚本检测到已有 `D:\software\BinaryFileComparer_Releases\_build` 或 `_install`，按 Configure 前置规则拒绝继续。
+- 根因：Configure 阶段要求先清理可重建构建和安装目录；本次重命名只同步了入口文件名，没有改变该既有门禁。
+- 处理：停止下游，验证绝对路径后删除这两个可重建目录，再从 Configure 重新开始。
+- 验证边界：这是 Configure 前置清理未完成，不代表 CMake 或脚本文件名同步失败。
+## 2026-10-18 N2 专项失败修复完成
+
+- `test_imagecomparedialog`：修正测试内 Qt 元对象字符串 `saveDifferenceImageToPath` → `saveDiffImage` 后，受影响 Build 退出码 0，专项测试退出码 0；完整日志：`C:\Users\30643\AppData\Local\Temp\bfc_n2_test_imagecomparedialog_fixed_20261018.log`。
+- `test_comparewindow_ui`：修正测试内 Qt 元对象字符串 `firstVisibleLogicalOffsetChanged` → `firstOffsetChanged` 后，受影响 Build 退出码 0，专项测试退出码 0；完整日志：`C:\Users\30643\AppData\Local\Temp\bfc_n2_test_comparewindow_ui_fixed_20261018.log`。
+- 两项修复后的完整 CTest：退出码 0，`47/47` 通过；完整日志：`C:\Users\30643\AppData\Local\Temp\bfc_n2_ctest_full_fixed_20261018.log`。
+
+## 2026-10-18 文件名收口验证完成
+
+- 两次 Configure 拒绝分别由错误工作目录和未清理可重建目录造成，已停止下游并记录；验证绝对路径后清理 `_build`/`_install`，从 `Source` 目录重新 Configure，退出码 0。
+- 文件名收口后的 Build、Test、QML lint、Install、安装树审计、Toolchain、CLI 和 GUI 验证均退出码 0；未进入发布门禁，未修改版本号和 `LATEST.txt`。
+## 2026-10-18 N2 QML 桥接残留修复完成
+
+- 静态旧名审查发现 `ModernNavigation.qml` 访问不存在的 `autoSavedSessionEntries` 并调用不存在的 `setHomeSessionLocked`；已改为当前 C++ 暴露的 `savedEntries`、`lockHome`。
+- 修复后重新执行 QML lint、Build、完整 CTest（47/47）、Install、安装树审计和安装树 CLI/GUI，全部退出码 0；此前日志中的 `ModernNavigation.qml` undefined 警告有对应源码修复，未进入发布门禁。
+## 2026-10-18 QML 旧名断言范围误报
+
+- 命令：对整个 `Source` 目录断言 `setHomeSessionLocked`、`autoSavedSessionEntries` 已清零。
+- 结果：验证脚本退出码 1；匹配来自命名映射和 A4 记录中的旧名→新名说明，不是 QML 源码残留。
+- 根因：断言范围包含了应保留旧名作为历史映射的 Markdown 记录。
+- 处理：停止该断言下游，改为只扫描 `Source/compare_app/ModernNavigation.qml` 和相关 QML/C++ 活动源码。
+- 验证边界：这是验证范围错误，不影响 QML 修复、Build、Test、Install 或安装树审计结果。

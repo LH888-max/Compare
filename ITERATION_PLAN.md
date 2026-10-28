@@ -3,6 +3,8 @@
 更新日期：2026-10-28
 当前迭代目标：A4 Text 页面逐类迁移执行回合（A4 主记录 `executing`；尚未完成）
 
+2026-10-28 08:22 按发布门禁重跑了当前 A4 候选，没有发布。Test 阶段的 CTest 日志含 47 次 Test Passed，时间 08:13 至 08:15，日志为 _build/v3-msvc2022-release/Testing/Temporary/LastTest.log。QmlLint 退出码 0，结果 RESULT=QMLLINT_READY。安装树审计退出码 0，结果 RESULT=INSTALL_AUDIT_READY，2263 个文件、185333896 字节。clean-PATH 的 CLI 与 GUI 在 100%、150%、200% 退出码都是 0。UiTest 100% 为 31 passed、0 failed，耗时 109799 ms；WidgetTest 100% 退出码 0。UiTest 与 WidgetTest 的 150% 和 200% 是 SKIPPED_HOST_LIMIT：主屏工作区 1707x912，150% 可用逻辑尺寸 1138x608，200% 为 853x456，小于请求的 1200x760 和 1200x720。因此不能把这两档实窗写成通过，也不能更新 Final_Releases/LATEST.txt。A4 仍是 executing。
+
 2026-10-27 已用 REA 补齐 Beyond Compare 4.1.9 TextRules 与 BcAlignLines 的定向函数证据，记录见 `Source/docs/research/TEXT_RULES_ALIGN_REA_20261027.md`。同日又从可执行文件的窗体资源和 VMT 认出三个对齐类，记录见 `Source/docs/research/TEXT_RULES_ALIGN_MODEL_20261027.md`。这些证据不改变 A4 的 `executing` 状态，也未进入发布。
 
 2026-10-28 模型记录继续记下 Quick 路径里的 `TDiff`。`FUN_006da384`（Evidence `ev_891bdfb9df9d945b483bf65cb9592b0e22270ed85308be799f1db5a0a3276205`）先去掉两侧相同的整数前缀和后缀。`FUN_006da530`（Evidence `ev_bea9f5394f5689a6cbf6b926a19b1b83b1c55ecb67690b8c62788ef8dcabcd68`）按两侧长度差的奇偶分叉并递归调用自己。提交 `b6a9f0a` 已推送。A4 仍是 `executing`，没有发布。

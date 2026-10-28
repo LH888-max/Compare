@@ -112,17 +112,17 @@ void HexViewWidget::clearView()
     viewport()->update();
 }
 
-void HexViewWidget::setBytesPerLine(int bytesPerLine)
+void HexViewWidget::setLineBytes(int bytesPerLine)
 {
     if (bytesPerLine < 1 || bytesPerLine > 256 || bytesPerLine_ == bytesPerLine) {
         return;
     }
-    const quint64 logicalOffset = firstVisibleLogicalOffset();
+    const quint64 logicalOffset = firstOffset();
     bytesPerLine_ = bytesPerLine;
     rebuildDifferenceBands();
     firstLine_ = logicalOffset / static_cast<quint64>(bytesPerLine_);
     if (differencesOnly_) {
-        firstLine_ = displayLineForLogicalLine(firstLine_);
+        firstLine_ = toDisplayLine(firstLine_);
     }
     updateScrollBars();
     viewport()->update();
@@ -133,29 +133,29 @@ int HexViewWidget::bytesPerLine() const
     return bytesPerLine_;
 }
 
-void HexViewWidget::scrollToLogicalOffset(quint64 logicalOffset)
+void HexViewWidget::scrollOffset(quint64 logicalOffset)
 {
     quint64 targetLine = logicalOffset / static_cast<quint64>(bytesPerLine_);
     if (differencesOnly_) {
-        targetLine = displayLineForLogicalLine(targetLine);
+        targetLine = toDisplayLine(targetLine);
     }
     const quint64 pageLines = visibleLines();
     const quint64 first = targetLine > pageLines / 2 ? targetLine - pageLines / 2 : 0;
     setFirstLine(first, true);
 }
 
-void HexViewWidget::setFirstVisibleLogicalOffset(quint64 logicalOffset)
+void HexViewWidget::setFirstOffset(quint64 logicalOffset)
 {
     quint64 line = logicalOffset / static_cast<quint64>(bytesPerLine_);
     if (differencesOnly_) {
-        line = displayLineForLogicalLine(line);
+        line = toDisplayLine(line);
     }
     setFirstLine(line, false);
 }
 
-quint64 HexViewWidget::firstVisibleLogicalOffset() const
+quint64 HexViewWidget::firstOffset() const
 {
-    return logicalLineForDisplayLine(firstLine_) * static_cast<quint64>(bytesPerLine_);
+    return toLogicalLine(firstLine_) * static_cast<quint64>(bytesPerLine_);
 }
 
 quint64 HexViewWidget::visibleByteCount() const
@@ -163,8 +163,8 @@ quint64 HexViewWidget::visibleByteCount() const
     if (differencesOnly_ && totalLines() > 0) {
         const quint64 lastDisplayLine = (std::min)(firstLine_ + visibleLines() - 1,
                                                    totalLines() - 1);
-        const quint64 firstLogicalLine = logicalLineForDisplayLine(firstLine_);
-        const quint64 lastLogicalLine = logicalLineForDisplayLine(lastDisplayLine);
+        const quint64 firstLogicalLine = toLogicalLine(firstLine_);
+        const quint64 lastLogicalLine = toLogicalLine(lastDisplayLine);
         return (lastLogicalLine - firstLogicalLine + 1)
             * static_cast<quint64>(bytesPerLine_);
     }
@@ -185,13 +185,13 @@ void HexViewWidget::setDifferencesOnly(bool enabled)
     if (differencesOnly_ == enabled) {
         return;
     }
-    const quint64 logicalLine = firstVisibleLogicalOffset()
+    const quint64 logicalLine = firstOffset()
         / static_cast<quint64>(bytesPerLine_);
     differencesOnly_ = enabled;
-    firstLine_ = enabled ? displayLineForLogicalLine(logicalLine) : logicalLine;
+    firstLine_ = enabled ? toDisplayLine(logicalLine) : logicalLine;
     updateScrollBars();
     viewport()->update();
-    emit firstVisibleLogicalOffsetChanged(firstVisibleLogicalOffset());
+    emit firstOffsetChanged(firstOffset());
 }
 
 bool HexViewWidget::differencesOnly() const
@@ -340,7 +340,7 @@ void HexViewWidget::selectLogicalOffset(quint64 logicalOffset)
     selectedLogicalOffset_ = logicalOffset;
     hasSelection_ = true;
     pendingHexNibble_ = -1;
-    scrollToLogicalOffset(logicalOffset);
+    scrollOffset(logicalOffset);
     viewport()->update();
 }
 
@@ -396,7 +396,7 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     const int lineHeight = (std::max)(16, metrics.height() + 3);
     const int lines = static_cast<int>((std::min)(visibleLines(),
                                                    static_cast<quint64>((std::numeric_limits<int>::max)())));
-    const quint64 firstLogical = firstVisibleLogicalOffset();
+    const quint64 firstLogical = firstOffset();
     const quint64 requested64 = static_cast<quint64>(lines) * static_cast<quint64>(bytesPerLine_);
     const int requested = requested64 > static_cast<quint64>((std::numeric_limits<int>::max)())
         ? (std::numeric_limits<int>::max)()
@@ -422,7 +422,7 @@ void HexViewWidget::paintEvent(QPaintEvent*)
         if (displayLine >= totalLines()) {
             break;
         }
-        const quint64 logical = logicalLineForDisplayLine(displayLine)
+        const quint64 logical = toLogicalLine(displayLine)
             * static_cast<quint64>(bytesPerLine_);
         if (logical >= totalLogicalBytes_) {
             break;
@@ -435,7 +435,7 @@ void HexViewWidget::paintEvent(QPaintEvent*)
             : otherBytes;
         const int lineBase = differencesOnly_ ? 0 : line * bytesPerLine_;
         if (differencesOnly_ && line > 0) {
-            const quint64 previousLogicalLine = logicalLineForDisplayLine(displayLine - 1);
+            const quint64 previousLogicalLine = toLogicalLine(displayLine - 1);
             if (logical / static_cast<quint64>(bytesPerLine_) > previousLogicalLine + 1) {
                 painter.setPen(QColor(155, 162, 170));
                 painter.drawLine(0, line * lineHeight, viewport()->width(), line * lineHeight);
@@ -591,14 +591,14 @@ void HexViewWidget::keyPressEvent(QKeyEvent* event)
         if (event->key() == Qt::Key_Left && selectedLogicalOffset_ > 0) {
             --selectedLogicalOffset_;
             pendingHexNibble_ = -1;
-            scrollToLogicalOffset(selectedLogicalOffset_);
+            scrollOffset(selectedLogicalOffset_);
             event->accept();
             return;
         }
         if (event->key() == Qt::Key_Right && selectedLogicalOffset_ + 1 < totalLogicalBytes_) {
             ++selectedLogicalOffset_;
             pendingHexNibble_ = -1;
-            scrollToLogicalOffset(selectedLogicalOffset_);
+            scrollOffset(selectedLogicalOffset_);
             event->accept();
             return;
         }
@@ -648,7 +648,7 @@ void HexViewWidget::mousePressEvent(QMouseEvent* event)
         }
     }
     if (column >= 0) {
-        const quint64 logical = logicalLineForDisplayLine(displayLine)
+        const quint64 logical = toLogicalLine(displayLine)
             * static_cast<quint64>(bytesPerLine_) + static_cast<quint64>(column);
         if (logical < totalLogicalBytes_) {
             selectedLogicalOffset_ = logical;
@@ -663,7 +663,7 @@ void HexViewWidget::mousePressEvent(QMouseEvent* event)
 
 void HexViewWidget::verticalValueChanged(int value)
 {
-    setFirstLine(lineForVerticalValue(value), true);
+    setFirstLine(lineAtY(value), true);
 }
 
 QByteArray HexViewWidget::readWindow(const QString& path, quint64 offset, int length,
@@ -731,7 +731,7 @@ quint64 HexViewWidget::totalLines() const
     return last.displayStart + last.lineCount;
 }
 
-quint64 HexViewWidget::logicalLineForDisplayLine(quint64 displayLine) const
+quint64 HexViewWidget::toLogicalLine(quint64 displayLine) const
 {
     if (!differencesOnly_ || displayBands_.isEmpty()) {
         return displayLine;
@@ -746,7 +746,7 @@ quint64 HexViewWidget::logicalLineForDisplayLine(quint64 displayLine) const
     return last.startLine + last.lineCount - 1;
 }
 
-quint64 HexViewWidget::displayLineForLogicalLine(quint64 logicalLine) const
+quint64 HexViewWidget::toDisplayLine(quint64 logicalLine) const
 {
     if (!differencesOnly_ || displayBands_.isEmpty()) {
         return differencesOnly_ ? 0 : logicalLine;
@@ -816,7 +816,7 @@ quint64 HexViewWidget::maximumFirstLine() const
     return lines > page ? lines - page : 0;
 }
 
-int HexViewWidget::verticalValueForLine(quint64 line) const
+int HexViewWidget::yAtLine(quint64 line) const
 {
     const quint64 maximum = maximumFirstLine();
     if (maximum == 0) {
@@ -829,7 +829,7 @@ int HexViewWidget::verticalValueForLine(quint64 line) const
                             * kScrollResolution / maximum);
 }
 
-quint64 HexViewWidget::lineForVerticalValue(int value) const
+quint64 HexViewWidget::lineAtY(int value) const
 {
     const quint64 maximum = maximumFirstLine();
     if (maximum <= static_cast<quint64>((std::numeric_limits<int>::max)())) {
@@ -878,7 +878,7 @@ void HexViewWidget::updateScrollBars()
         verticalScrollBar()->setRange(0, verticalMaximum);
         verticalScrollBar()->setPageStep(pageStep);
         verticalScrollBar()->setSingleStep(1);
-        verticalScrollBar()->setValue(verticalValueForLine(firstLine_));
+        verticalScrollBar()->setValue(yAtLine(firstLine_));
     }
     horizontalScrollBar()->setRange(0, (std::max)(0, contentWidth() - viewport()->width()));
     horizontalScrollBar()->setPageStep(viewport()->width());
@@ -893,10 +893,10 @@ void HexViewWidget::setFirstLine(quint64 line, bool notify)
     firstLine_ = clamped;
     {
         const QSignalBlocker blocker(verticalScrollBar());
-        verticalScrollBar()->setValue(verticalValueForLine(firstLine_));
+        verticalScrollBar()->setValue(yAtLine(firstLine_));
     }
     viewport()->update();
     if (notify) {
-        emit firstVisibleLogicalOffsetChanged(firstVisibleLogicalOffset());
+        emit firstOffsetChanged(firstOffset());
     }
 }

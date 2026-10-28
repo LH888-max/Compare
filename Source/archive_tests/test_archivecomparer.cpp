@@ -124,7 +124,7 @@ QByteArray zip64Archive(const QByteArray& entry)
     return archive;
 }
 
-QByteArray zip64ArchiveWithCount(quint64 count)
+QByteArray zip64Count(quint64 count)
 {
     QByteArray archive;
     const quint64 zip64EndOffset = 0;
@@ -264,7 +264,7 @@ int main(int argc, char* argv[])
 
     const QString tooManyEntriesPath = directory.filePath(QStringLiteral("too-many.zip"));
     failures += !require(writeFile(tooManyEntriesPath,
-                                   zip64ArchiveWithCount(1000001ull)),
+                                   zip64Count(1000001ull)),
                          "over-limit ZIP fixture should be written");
     result = archivecompare::compareArchives(tooManyEntriesPath, rightPath);
     failures += !require(!result.ok && result.error.contains(QStringLiteral("条目数量")),

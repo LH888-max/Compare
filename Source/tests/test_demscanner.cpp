@@ -72,7 +72,7 @@ void requireEqual(const std::vector<unsigned char>& actual,
     }
 }
 
-void testExtractsSingleFramePayload()
+void singlePayload()
 {
     const std::string input = tempPath("single_input");
     const std::string output = tempPath("single_output");
@@ -97,7 +97,7 @@ void testExtractsSingleFramePayload()
     removeFile(output);
 }
 
-void testMergesFramesAndSkipsSyncInsidePayload()
+void mergePayload()
 {
     const std::string input = tempPath("multi_input");
     const std::string output = tempPath("multi_output");
@@ -133,7 +133,7 @@ void testMergesFramesAndSkipsSyncInsidePayload()
     removeFile(output);
 }
 
-void testFindsSyncAcrossBufferBoundary()
+void syncBoundary()
 {
     const std::string input = tempPath("split_input");
     const std::string output = tempPath("split_output");
@@ -157,7 +157,7 @@ void testFindsSyncAcrossBufferBoundary()
     removeFile(output);
 }
 
-void testIgnoresIncompleteTrailingFrame()
+void trailingFrame()
 {
     const std::string input = tempPath("incomplete_input");
     const std::string output = tempPath("incomplete_output");
@@ -184,7 +184,7 @@ void testIgnoresIncompleteTrailingFrame()
     removeFile(output);
 }
 
-void testRejectsSameFileThroughRelativeAlias()
+void rejectAlias()
 {
     const std::string input = tempPath("same_file_alias");
     const std::string output = std::string(".\\") + input;
@@ -203,7 +203,7 @@ void testRejectsSameFileThroughRelativeAlias()
     removeFile(input);
 }
 
-void testFixedFrameWithoutSyncExtractsEveryFrame()
+void fixedNoSync()
 {
     const std::string input = tempPath("fixed_no_sync_input");
     const std::string output = tempPath("fixed_no_sync_output");
@@ -223,7 +223,7 @@ void testFixedFrameWithoutSyncExtractsEveryFrame()
     writeFile(input, data);
 
     dem::ExtractRule rule;
-    rule.mode = dem::ExtractModeFixedFrameNoSync;
+    rule.mode = dem::FixedNoSync;
     rule.startOffset = 5;
     rule.frameLength = 16;
     rule.extractOffset = 4;
@@ -241,7 +241,7 @@ void testFixedFrameWithoutSyncExtractsEveryFrame()
     removeFile(output);
 }
 
-void testFixedFrameWithSyncSkipsMismatchedFrame()
+void fixedSyncMismatch()
 {
     const std::string input = tempPath("fixed_sync_input");
     const std::string output = tempPath("fixed_sync_output");
@@ -263,7 +263,7 @@ void testFixedFrameWithSyncSkipsMismatchedFrame()
     writeFile(input, data);
 
     dem::ExtractRule rule;
-    rule.mode = dem::ExtractModeFixedFrameWithSync;
+    rule.mode = dem::FixedSync;
     rule.startOffset = 3;
     rule.frameLength = 20;
     rule.syncOffset = 2;
@@ -283,7 +283,7 @@ void testFixedFrameWithSyncSkipsMismatchedFrame()
     removeFile(output);
 }
 
-void testSearchSyncUsesSyncOffsetAndStartOffset()
+void searchSync()
 {
     const std::string input = tempPath("search_sync_offset_input");
     const std::string output = tempPath("search_sync_offset_output");
@@ -329,7 +329,7 @@ void testSearchSyncUsesSyncOffsetAndStartOffset()
     removeFile(output);
 }
 
-void runBenchmarkIfRequested()
+void runBench()
 {
     const char* benchMbText = std::getenv("DEM_BENCH_MB");
     if (!benchMbText) {
@@ -393,15 +393,15 @@ void runBenchmarkIfRequested()
 int main()
 {
     requireTrue(dem::kProtocolHeaderSize == 96, "protocol header size should be 96");
-    testExtractsSingleFramePayload();
-    testMergesFramesAndSkipsSyncInsidePayload();
-    testFindsSyncAcrossBufferBoundary();
-    testIgnoresIncompleteTrailingFrame();
-    testRejectsSameFileThroughRelativeAlias();
-    testFixedFrameWithoutSyncExtractsEveryFrame();
-    testFixedFrameWithSyncSkipsMismatchedFrame();
-    testSearchSyncUsesSyncOffsetAndStartOffset();
+    singlePayload();
+    mergePayload();
+    syncBoundary();
+    trailingFrame();
+    rejectAlias();
+    fixedNoSync();
+    fixedSyncMismatch();
+    searchSync();
     std::cout << "All dem scanner tests passed" << std::endl;
-    runBenchmarkIfRequested();
+    runBench();
     return 0;
 }

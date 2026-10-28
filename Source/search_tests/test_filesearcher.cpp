@@ -226,7 +226,7 @@ int main(int argc, char* argv[])
 
     failures += !require(writeFile(maskedPath, maskedData),
                          "masked replacement file should be reset");
-    const binreplace::ReplaceResult maskedReplace = binreplace::replaceAllInFileMasked(
+    const binreplace::ReplaceResult maskedReplace = binreplace::replaceMasked(
         maskedPath, QByteArray::fromHex("A0"), QByteArray::fromHex("F0"),
         QByteArray::fromHex("DEAD"), 0, 0, 2);
     failures += !require(maskedReplace.ok && maskedReplace.replacements == 2
@@ -235,7 +235,7 @@ int main(int argc, char* argv[])
                          "masked replace all should grow every non-overlapping match");
 
     const QByteArray beforeInvalidMask = readFile(maskedPath);
-    const binreplace::ReplaceResult invalidReplaceMask = binreplace::replaceAllInFileMasked(
+    const binreplace::ReplaceResult invalidReplaceMask = binreplace::replaceMasked(
         maskedPath, QByteArray::fromHex("A0FF"), QByteArray(1, char(0xF0)),
         QByteArray::fromHex("00"), 0, 0, 2);
     failures += !require(!invalidReplaceMask.ok && !invalidReplaceMask.error.isEmpty()

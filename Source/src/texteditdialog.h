@@ -42,8 +42,8 @@ private slots:
     void updateModifiedLabels();
     void previousDifference();
     void nextDifference();
-    void copyDifferenceLeftToRight();
-    void copyDifferenceRightToLeft();
+    void copyLeftSide();
+    void copyRightSide();
     void findPrevious();
     void findNext();
     void replaceCurrent();
@@ -84,8 +84,8 @@ private:
     QPushButton* saveBothButton_;
     QPushButton* previousDifferenceButton_;
     QPushButton* nextDifferenceButton_;
-    QPushButton* copyLeftToRightButton_;
-    QPushButton* copyRightToLeftButton_;
+    QPushButton* copyLeftButton_;
+    QPushButton* copyRightButton_;
     QLabel* differenceLabel_;
     QComboBox* searchSideCombo_;
     QSpinBox* goToLineSpin_;

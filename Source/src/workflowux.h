@@ -18,11 +18,15 @@ class QTabBar;
 class QVBoxLayout;
 class QWidget;
 
+namespace texttask {
+struct TextSessionState;
+}
+
 namespace workflowux {
 
-class CompareShellStatusBar final : public QWidget {
+class ShellStatus final : public QWidget {
 public:
-    CompareShellStatusBar(const QString& initialText, QWidget* parent);
+    ShellStatus(const QString& initialText, QWidget* parent);
     QLabel* messageLabel() const { return messageLabel_; }
     QProgressBar* progressBar() const { return progressBar_; }
     void addIndicator(QWidget* indicator, bool beforeMessage = false);
@@ -40,7 +44,7 @@ public:
     void addExtension(QWidget* extension);
 };
 
-enum CompareShellActionId {
+enum ShellActionId {
     ShellHome,
     ShellSessions,
     ShellAll,
@@ -55,19 +59,36 @@ enum CompareShellActionId {
 class CompareShell final : public QWidget {
 public:
     CompareShell(CompareShellHeader* header, QWidget* content,
-                 CompareShellStatusBar* status, QWidget* parent = nullptr,
+                 ShellStatus* status, QWidget* parent = nullptr,
                  QWidget* details = nullptr);
 };
 
-struct CompareShellActionSlot {
-    CompareShellActionSlot();
+struct ShellAction {
+    ShellAction();
 
-    CompareShellActionId id;
+    ShellActionId id;
     QString stableName;
     QString displayText;
     QString shortcut;
     QString owner;
     bool pageSpecific;
+};
+
+// Typed boundary between the public session shell and the Text page.
+// The page keeps its comparison implementation; the host consumes only
+// lifecycle and action capabilities through this contract.
+class TextPageContract {
+public:
+    virtual ~TextPageContract() = default;
+    virtual bool canRecompare() const = 0;
+    virtual bool isComparisonRunning() const = 0;
+    virtual void requestCancel() = 0;
+    virtual void recompare() = 0;
+    virtual bool hasUnsavedChanges() const = 0;
+    virtual void setSession(const QString& sessionId) = 0;
+    virtual texttask::TextSessionState sessionState() const = 0;
+    virtual bool restoreSessionState(const texttask::TextSessionState& state,
+                                     QString* error = nullptr) = 0;
 };
 
 struct SessionMenuCommand {
@@ -85,7 +106,17 @@ struct SessionShellCommands {
     QList<SessionMenuCommand> tools;
 };
 
-QList<CompareShellActionSlot> compareShellActionSlots();
+QList<ShellAction> shellSlots();
+
+// Register a public Shell action explicitly.  The object-name based scan in
+// configureEmbeddedSessionShell remains only as a compatibility fallback for
+// pages that have not migrated yet.
+void setShellAction(QAction* action,
+                                 ShellActionId id,
+                                 bool pageSpecific = false);
+void setShellAction(QAbstractButton* button,
+                                 ShellActionId id,
+                                 bool pageSpecific = false);
 
 void configureApplicationFont(QApplication& app);
 void installStandardShortcuts(QWidget* owner,
@@ -104,13 +135,13 @@ void configurePathField(QLabel* label,
 void configureExport(QAbstractButton* button, const QString& scope);
 QMenuBar* createSessionMenuBar(QWidget* parent,
                                const SessionShellCommands& commands);
-QTabBar* createSessionTitleBar(QWidget* parent, const QString& title);
+QTabBar* createTitle(QWidget* parent, const QString& title);
 void installSessionShell(QVBoxLayout* layout,
                          QWidget* parent,
                          const QString& title,
                          const SessionShellCommands& commands);
-void configureEmbeddedSessionShell(QWidget* page);
-void configureSessionStatusBar(QWidget* statusBar);
+void embedShell(QWidget* page);
+void setStatusBar(QWidget* statusBar);
 void setRetryState(QAbstractButton* button,
                    const QString& normalText,
                    bool retry);

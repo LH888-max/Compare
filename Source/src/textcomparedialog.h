@@ -2,7 +2,9 @@
 #define TEXTCOMPAREDIALOG_H
 
 #include "textcomparer.h"
+#include "texttask.h"
 #include "texteditfile.h"
+#include "workflowux.h"
 
 #include <QDialog>
 #include <QElapsedTimer>
@@ -16,7 +18,7 @@ class TextResultModel;
 class DiffOverviewWidget;
 class TextDiffGutter;
 class TextPreviewEdit;
-class TextCompareTitleBar;
+class TextTitle;
 class TextSyntaxHighlighter;
 class TextEditDialog;
 class QCheckBox;
@@ -55,7 +57,7 @@ struct TextManualAlignment {
     }
 };
 
-class TextCompareDialog : public QDialog {
+class TextCompareDialog : public QDialog, public workflowux::TextPageContract {
     Q_OBJECT
 
 public:
@@ -63,11 +65,21 @@ public:
                       const QString& rightPath,
                       QWidget* parent = 0);
     ~TextCompareDialog();
-    bool canRecompare() const;
-    void recompare();
+    bool canRecompare() const override;
+    bool isComparisonRunning() const override;
+    void requestCancel() override;
+    comparetask::TaskState taskState() const;
+    void setDropStatus(const QString& message);
+    void recompare() override;
     QString inputPath(bool rightSide) const;
     void setInputPath(bool rightSide, const QString& path);
-    bool hasUnsavedChanges() const;
+    void setInputOrigin(bool rightSide, texttask::TextInputOrigin origin);
+    void setSessionOrigin(texttask::TextSessionOrigin origin);
+    void setSession(const QString& sessionId) override;
+    texttask::TextSessionState sessionState() const override;
+    bool restoreSessionState(const texttask::TextSessionState& state,
+                             QString* error = 0) override;
+    bool hasUnsavedChanges() const override;
     QVector<QPair<int, quint64> > textBookmarks() const;
     void setTextBookmarks(const QVector<QPair<int, quint64> >& bookmarks);
     int manualAlignmentCount() const;
@@ -77,8 +89,14 @@ signals:
                               const QString& rightPath,
                               quint64 offsetA,
                               quint64 offsetB);
+    void sessionStateChanged();
     void inlineDirtyChanged(bool dirty);
     void textBookmarksChanged();
+    void taskStateChanged(const QString& taskId,
+                          const QString& sessionId,
+                          quint64 generation,
+                          comparetask::TaskState state);
+    void recompareAvailabilityChanged();
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -94,11 +112,9 @@ private slots:
     void recompareInlineText();
     void startCompare();
     void cancelCompare();
-    void updateProgress(quint64 sizeA,
-                        quint64 sizeB,
-                        quint64 bytesReadA,
-                        quint64 bytesReadB,
-                        quint64 differencesFound);
+    void updateTaskState(comparetask::TaskState state);
+    void updateProgress(const textcompare::TextProgress& progress);
+    void handleTaskResult(const texttask::TextTaskResult& result);
     void comparisonCompleted(bool equal,
                              bool maxDifferencesReached,
                              quint64 differencesFound,
@@ -116,10 +132,10 @@ private:
     void applyDifferenceHighlights(int row);
     void applyPreviewFilter(int filter);
     void updateOverviewViewport();
-    void updateCurrentLineDetails(int row);
+    void setLineDetails(int row);
     QPair<int, int> currentDifferenceSection() const;
     TextEditDialog* createEditor();
-    void openEditorForCurrentSection(bool leftToRight);
+    void openSectionEditor(bool leftToRight);
     void updateCopyActions();
     QString pathText(const QComboBox* combo) const;
     void setPathText(QComboBox* combo, const QString& path);
@@ -130,31 +146,31 @@ private:
     bool saveInlineSide(textedit::TextDocumentSnapshot* snapshot,
                         TextPreviewEdit* editor,
                         const QString& sideName);
-    bool hasInlineUnsavedChanges() const;
+    bool hasInlineChanges() const;
     void scheduleInlineRecompare();
     void invalidateInlineDifferences();
-    void updateInlineModifiedState();
-    void applyDirectDifferenceMapping();
+    void setInlineDirty();
+    void mapDiff();
     void updateInlineOverview();
     quint64 currentBookmarkLine() const;
     void toggleTextBookmark(int number);
-    void goToTextBookmark(int number);
+    void goToBookmark(int number);
     void clearTextBookmarks(bool showStatus);
-    void updateTextBookmarkActions();
-    void updateTextBookmarkMarkers();
-    QPair<quint64, quint64> selectedSourceLineRange(TextPreviewEdit* preview) const;
+    void syncBookmarks();
+    void markBookmarks();
+    QPair<quint64, quint64> selectedRange(TextPreviewEdit* preview) const;
     TextPreviewEdit* focusedPreview() const;
     void beginManualAlignment();
     bool completeManualAlignment(bool targetIsLeft, quint64 targetLine);
     void isolateSelectedLines();
     void undoManualAlignment();
     void redoManualAlignment();
-    void clearAllManualAlignments();
-    void clearManualAlignmentsForNewComparison();
+    void clearAlignAll();
+    void clearAlign();
     bool manualAlignmentConflicts(const TextManualAlignment& alignment) const;
-    void rebuildManualAlignmentPreview();
-    void updateManualAlignmentActions();
-    void updateManualAlignmentMarkers();
+    void buildAlignPreview();
+    void syncAlign();
+    void markAlign();
 
     QComboBox* leftEdit_;
     QComboBox* rightEdit_;
@@ -164,7 +180,7 @@ private:
     QCheckBox* ignoreCaseCheck_;
     QSpinBox* maxDifferencesSpin_;
     QCheckBox* stopAtMaxCheck_;
-    TextCompareTitleBar* titleBar_;
+    TextTitle* titleBar_;
     QToolButton* advancedButton_;
     QWidget* advancedWidget_;
     QToolButton* homeButton_;
@@ -233,6 +249,15 @@ private:
     QTableView* table_;
     TextResultModel* model_;
     TextCompareThread* thread_;
+    QString taskSessionId_;
+    texttask::TextInputOrigin leftInputOrigin_ = texttask::TextInputOrigin::Unknown;
+    texttask::TextInputOrigin rightInputOrigin_ = texttask::TextInputOrigin::Unknown;
+    texttask::TextSessionOrigin sessionOrigin_ = texttask::TextSessionOrigin::Live;
+    QString currentTaskSessionId_;
+    QString currentTaskId_;
+    comparetask::TaskState taskState_ = comparetask::TaskState::Created;
+    bool taskResultHandled_ = false;
+    quint64 taskGeneration_ = 0;
     QTimer* inlineRecompareTimer_;
     textedit::TextDocumentSnapshot inlineLeftSnapshot_;
     textedit::TextDocumentSnapshot inlineRightSnapshot_;
@@ -250,7 +275,7 @@ private:
     QVector<QVector<TextManualAlignment> > manualAlignmentUndo_;
     QVector<QVector<TextManualAlignment> > manualAlignmentRedo_;
     QPair<quint64, quint64> pendingManualAlignmentRange_;
-    bool pendingManualAlignmentFromLeft_;
+    bool pendingAlignLeft_;
     bool manualAlignmentPending_;
     bool comparisonAvailable_;
     bool previewDocumentsLoaded_;

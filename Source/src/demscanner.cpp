@@ -25,7 +25,7 @@ const unsigned char kSyncHeader[kSyncHeaderSize] = {
 namespace {
 
 const std::size_t kDefaultBufferSize = 64u * 1024u * 1024u;
-const std::size_t kDefaultOutputBufferSize = 64u * 1024u * 1024u;
+const std::size_t kOutputBuffer = 64u * 1024u * 1024u;
 const std::uint64_t kDefaultProgressInterval = 256ull * 1024ull * 1024ull;
 const std::size_t kNotFound = static_cast<std::size_t>(-1);
 
@@ -67,7 +67,7 @@ struct FileIdentity {
     DWORD fileIndexLow;
 };
 
-std::wstring utf8ToWide(const std::string& text)
+std::wstring toWide(const std::string& text)
 {
     if (text.empty()) {
         return std::wstring();
@@ -106,7 +106,7 @@ std::FILE* fileFromHandle(HANDLE handle, int flags, const char* mode)
 
 std::FILE* openInputFile(const std::string& path)
 {
-    const std::wstring widePath = utf8ToWide(path);
+    const std::wstring widePath = toWide(path);
     if (widePath.empty()) {
         return 0;
     }
@@ -123,7 +123,7 @@ std::FILE* openInputFile(const std::string& path)
 
 std::FILE* openOutputFile(const std::string& path)
 {
-    const std::wstring widePath = utf8ToWide(path);
+    const std::wstring widePath = toWide(path);
     if (widePath.empty()) {
         return 0;
     }
@@ -170,7 +170,7 @@ bool getFileIdentity(HANDLE file, FileIdentity* identity)
     return true;
 }
 
-bool getOpenFileIdentity(std::FILE* file, FileIdentity* identity)
+bool openFileId(std::FILE* file, FileIdentity* identity)
 {
     const int descriptor = _fileno(file);
     if (descriptor < 0) {
@@ -185,9 +185,9 @@ bool getOpenFileIdentity(std::FILE* file, FileIdentity* identity)
     return getFileIdentity(reinterpret_cast<HANDLE>(osHandle), identity);
 }
 
-bool getExistingPathIdentity(const std::string& path, FileIdentity* identity)
+bool existingPathId(const std::string& path, FileIdentity* identity)
 {
-    const std::wstring widePath = utf8ToWide(path);
+    const std::wstring widePath = toWide(path);
     if (widePath.empty()) {
         return false;
     }
@@ -215,12 +215,12 @@ bool sameIdentity(const FileIdentity& left, const FileIdentity& right)
         && left.fileIndexLow == right.fileIndexLow;
 }
 
-bool outputAlreadyPointsToInput(std::FILE* input, const std::string& outputPath)
+bool outputSelf(std::FILE* input, const std::string& outputPath)
 {
     FileIdentity inputIdentity;
     FileIdentity outputIdentity;
-    return getOpenFileIdentity(input, &inputIdentity)
-        && getExistingPathIdentity(outputPath, &outputIdentity)
+    return openFileId(input, &inputIdentity)
+        && existingPathId(outputPath, &outputIdentity)
         && sameIdentity(inputIdentity, outputIdentity);
 }
 #else
@@ -253,13 +253,13 @@ bool seekFile(std::FILE* file, std::uint64_t offset)
     return std::fseek(file, static_cast<long>(offset), SEEK_SET) == 0;
 }
 
-bool outputAlreadyPointsToInput(std::FILE*, const std::string&)
+bool outputSelf(std::FILE*, const std::string&)
 {
     return false;
 }
 #endif
 
-std::string normalizePathForCompare(const std::string& path)
+std::string normalizePath(const std::string& path)
 {
     std::string normalized = path;
     std::replace(normalized.begin(), normalized.end(), '\\', '/');
@@ -323,7 +323,7 @@ std::string validateRule(const ExtractRule& rule)
         return "Extract range is too large";
     }
 
-    if (rule.mode == ExtractModeSearchSync || rule.mode == ExtractModeFixedFrameWithSync) {
+    if (rule.mode == ExtractModeSearchSync || rule.mode == FixedSync) {
         if (rule.syncHeader.empty()) {
             return "Sync header is empty";
         }
@@ -333,12 +333,12 @@ std::string validateRule(const ExtractRule& rule)
             return "Sync header range is too large";
         }
 
-        if (rule.mode == ExtractModeFixedFrameWithSync && syncEnd > rule.frameLength) {
+        if (rule.mode == FixedSync && syncEnd > rule.frameLength) {
             return "Sync header range exceeds frame length";
         }
     }
 
-    if (rule.mode == ExtractModeFixedFrameWithSync || rule.mode == ExtractModeFixedFrameNoSync) {
+    if (rule.mode == FixedSync || rule.mode == FixedNoSync) {
         if (rule.frameLength == 0) {
             return "Frame length must be greater than 0";
         }
@@ -351,7 +351,7 @@ std::string validateRule(const ExtractRule& rule)
 
     std::size_t unused = 0;
     std::uint64_t required = extractEnd;
-    if (rule.mode != ExtractModeFixedFrameNoSync) {
+    if (rule.mode != FixedNoSync) {
         std::uint64_t syncEnd = 0;
         if (addOverflows(rule.syncOffset, static_cast<std::uint64_t>(rule.syncHeader.size()), &syncEnd)) {
             return "Sync header range is too large";
@@ -388,7 +388,7 @@ ExtractRule::ExtractRule()
 
 ExtractOptions::ExtractOptions()
     : bufferSize(kDefaultBufferSize),
-      outputBufferSize(kDefaultOutputBufferSize),
+      outputBufferSize(kOutputBuffer),
       progressIntervalBytes(kDefaultProgressInterval)
 {
 }
@@ -428,7 +428,7 @@ ExtractResult extractData(const std::string& inputPath,
         result.error = "Output path is empty";
         return result;
     }
-    if (normalizePathForCompare(inputPath) == normalizePathForCompare(outputPath)) {
+    if (normalizePath(inputPath) == normalizePath(outputPath)) {
         result.error = "Input and output paths must be different";
         return result;
     }
@@ -452,7 +452,7 @@ ExtractResult extractData(const std::string& inputPath,
         return result;
     }
 
-    if (outputAlreadyPointsToInput(input.get(), outputPath)) {
+    if (outputSelf(input.get(), outputPath)) {
         result.error = "Input and output paths point to the same file";
         return result;
     }
@@ -465,7 +465,7 @@ ExtractResult extractData(const std::string& inputPath,
     }
 
     const std::size_t outputBufferSize = options.outputBufferSize == 0
-        ? kDefaultOutputBufferSize
+        ? kOutputBuffer
         : options.outputBufferSize;
 
     outputStreamBuffer.resize(outputBufferSize);
@@ -485,11 +485,11 @@ ExtractResult extractData(const std::string& inputPath,
     addOverflows(rule.extractOffset, rule.extractLength, &extractEnd);
 
     std::uint64_t syncEnd = 0;
-    if (rule.mode != ExtractModeFixedFrameNoSync) {
+    if (rule.mode != FixedNoSync) {
         addOverflows(rule.syncOffset, static_cast<std::uint64_t>(rule.syncHeader.size()), &syncEnd);
     }
 
-    const std::uint64_t required64 = rule.mode == ExtractModeFixedFrameNoSync
+    const std::uint64_t required64 = rule.mode == FixedNoSync
         ? extractEnd
         : (std::max)(extractEnd, syncEnd);
 
@@ -502,7 +502,7 @@ ExtractResult extractData(const std::string& inputPath,
     toSize(required64, &requiredBytes);
     toSize(rule.extractOffset, &extractOffsetSize);
     toSize(rule.extractLength, &extractLengthSize);
-    if (rule.mode != ExtractModeFixedFrameNoSync) {
+    if (rule.mode != FixedNoSync) {
         toSize(rule.syncOffset, &syncOffsetSize);
         if (syncEnd > 0) {
             toSize(syncEnd - 1, &retainBytes);
@@ -561,7 +561,7 @@ ExtractResult extractData(const std::string& inputPath,
         return result;
     }
 
-    if (rule.mode == ExtractModeFixedFrameWithSync || rule.mode == ExtractModeFixedFrameNoSync) {
+    if (rule.mode == FixedSync || rule.mode == FixedNoSync) {
         while (true) {
             if (shouldCancel && shouldCancel()) {
                 result.canceled = true;
@@ -601,7 +601,7 @@ ExtractResult extractData(const std::string& inputPath,
             }
 
             bool extractFrame = true;
-            if (rule.mode == ExtractModeFixedFrameWithSync) {
+            if (rule.mode == FixedSync) {
                 extractFrame = std::memcmp(buffer.data() + scanPos + syncOffsetSize,
                                            rule.syncHeader.data(),
                                            rule.syncHeader.size()) == 0;

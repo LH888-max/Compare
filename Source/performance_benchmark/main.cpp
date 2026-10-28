@@ -163,7 +163,7 @@ struct ProcessMemorySample {
     quint64 privateBytes = 0;
 };
 
-quint64 processCpu100ns()
+quint64 cpuTime()
 {
     FILETIME creation = {}, exit = {}, kernel = {}, user = {};
     if (!GetProcessTimes(GetCurrentProcess(), &creation, &exit, &kernel, &user)) return 0;
@@ -193,7 +193,7 @@ quint64 physicalMemoryBytes()
     return GlobalMemoryStatusEx(&status) ? static_cast<quint64>(status.ullTotalPhys) : 0;
 }
 #else
-quint64 processCpu100ns() { return 0; }
+quint64 cpuTime() { return 0; }
 struct ProcessMemorySample {
     quint64 workingSetBytes = 0;
     quint64 privateBytes = 0;
@@ -238,7 +238,7 @@ QJsonObject runScenario(const QString& name,
 
     QElapsedTimer timer;
     timer.start();
-    const quint64 cpuStart = processCpu100ns();
+    const quint64 cpuStart = cpuTime();
     qint64 firstDifferenceMs = -1;
     qint64 cancelRequestedMs = -1;
     const bincompare::CompareResult result = bincompare::compareFiles(
@@ -255,7 +255,7 @@ QJsonObject runScenario(const QString& name,
             }
         });
     const qint64 elapsedMs = timer.elapsed();
-    const quint64 cpuEnd = processCpu100ns();
+    const quint64 cpuEnd = cpuTime();
     stopSampler.store(true);
     sampler.join();
 
