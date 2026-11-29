@@ -1403,6 +1403,53 @@ void TextCompareDialog::setDropStatus(const QString& message)
     statusLabel_->setAccessibleDescription(message);
 }
 
+void TextCompareDialog::dropFiles(const QStringList& paths, QWidget* target, const QPointF& position)
+{
+    if (paths.isEmpty() || paths.size() > 2) return;
+    const bool pair = paths.size() == 2;
+    if (QFileInfo(paths.first()).isDir() || QFileInfo(paths.last()).isDir()) {
+        setDropStatus(pair && QFileInfo(paths.first()).isDir() != QFileInfo(paths.last()).isDir()
+            ? text("拖放的两个项目必须同为文件或同为文件夹。")
+            : text("文本比较只接收文件，不能用文件夹替换文本输入。"));
+        return;
+    }
+    if (inlineEditing_) {
+        setDropStatus(text("当前处于文本编辑模式，不能替换输入。请保存或放弃编辑，或在新会话中打开文件。"));
+        return;
+    }
+    bool right = !inputPath(false).isEmpty() && inputPath(true).isEmpty();
+    if (!pair && target) {
+        QWidget* hit = target->childAt(position.toPoint());
+        if (!hit) hit = target;
+        if (isAncestorOf(hit)) {
+            for (; hit != this; hit = hit->parentWidget()) {
+                const QVariant side = hit->property("textDropRight");
+                if (side.isValid()) {
+                    right = side.toBool();
+                    break;
+                }
+            }
+        }
+    }
+    const auto replaces = [this](bool side, const QString& path) {
+        const QString old = inputPath(side);
+        return !old.isEmpty() && QDir::cleanPath(old) != QDir::cleanPath(path);
+    };
+    if (pair ? replaces(false, paths.first()) || replaces(true, paths.last())
+             : replaces(right, paths.first())) {
+        const QString question = pair ? text("是否用拖入的两个文件替换当前文本输入？")
+            : text("当前%1文件已载入，是否替换为拖入的项目？").arg(right ? text("右侧") : text("左侧"));
+        if (QMessageBox::question(this, text("确认替换输入"), question,
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+    }
+    for (qsizetype index = 0; index < paths.size(); ++index) {
+        const bool side = pair ? index == 1 : right;
+        setInputPath(side, paths.at(index));
+        setInputOrigin(side, texttask::TextInputOrigin::FileDrop);
+    }
+    if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
+}
+
 QString TextCompareDialog::inputPath(bool rightSide) const
 {
     return (rightSide ? rightEdit_ : leftEdit_)->currentText().trimmed();
@@ -1488,7 +1535,8 @@ void TextCompareDialog::recompare()
 
 TextCompareDialog::TextCompareDialog(const QString& leftPath,
                                      const QString& rightPath,
-                                     QWidget* parent)
+                                     QWidget* parent,
+                                     const workflowux::AppMenus& appMenus)
     : QDialog(parent),
       leftEdit_(new QComboBox(this)),
       rightEdit_(new QComboBox(this)),
@@ -1956,6 +2004,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         "QComboBox {"
         " background: #ffffff;"
         " border: 1px solid #b6c7d8;"
+        " min-height: 20px; max-height: 20px; padding-top: 0px; padding-bottom: 0px;"
         " padding-left: 2px;"
         " padding-right: 16px;"
         " selection-background-color: #cce8ff;"
@@ -1970,6 +2019,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         "}"
         "QComboBox QLineEdit {"
         " border: 0px;"
+        " min-height: 0px; padding-top: 0px; padding-bottom: 0px;"
         " padding-left: 0px;"
         " padding-right: 0px;"
         " selection-background-color: #cce8ff;"
@@ -2008,6 +2058,11 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     paths->setColumnStretch(1, 1);
     paths->setColumnStretch(5, 1);
     QWidget* pathContent = new QWidget(this);
+    // Keep the 24x22 browse and 20x22 save buttons even inside a styled main window.
+    pathContent->setStyleSheet(QStringLiteral(
+        "QPushButton, QToolButton { padding: 0px; min-height: 20px; max-height: 20px; border-width: 1px; }"
+        "QPushButton { min-width: 22px; max-width: 22px; }"
+        "QToolButton { min-width: 18px; max-width: 18px; }"));
     pathContent->setLayout(paths);
 
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
@@ -2098,6 +2153,14 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     leftPreviewLayout->addWidget(leftRulerWidget_);
     QFrame* rightPreviewGroup = new QFrame(this);
     rightPreviewGroup->setObjectName(QStringLiteral("textRightPane"));
+    for (auto* widget : QList<QWidget*>{leftEdit_, leftButton_, leftSaveButton_, leftPathLabel,
+                                        leftPreviewGroup, leftMetadataLabel_, leftLineDetailLabel_}) {
+        widget->setProperty("textDropRight", false);
+    }
+    for (auto* widget : QList<QWidget*>{rightEdit_, rightButton_, rightSaveButton_, rightPathLabel,
+                                        rightPreviewGroup, rightMetadataLabel_, rightLineDetailLabel_}) {
+        widget->setProperty("textDropRight", true);
+    }
     rightPreviewGroup->setFrameShape(QFrame::StyledPanel);
     QVBoxLayout* rightPreviewLayout = new QVBoxLayout(rightPreviewGroup);
     rightPreviewLayout->setContentsMargins(0, 0, 0, 0);
@@ -2170,6 +2233,10 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         return action;
     };
     QMenu* sessionMenu = menuBar->addMenu(text("会话(S)"));
+    if (!appMenus.session.isEmpty()) {
+        sessionMenu->addActions(appMenus.session);
+        sessionMenu->addSeparator();
+    }
     recompareAction_ = new QAction(text("重新比较"), this);
     cancelAction_ = new QAction(text("取消"), this);
     recompareAction_->setObjectName(QStringLiteral("textStartButtonMenuAction"));
@@ -2392,8 +2459,10 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     setTopHeight();
     QMenu* toolsMenu = menuBar->addMenu(text("工具(T)"));
     addButtonAction(toolsMenu, text("高级规则"), advancedButton_);
+    if (appMenus.settings) toolsMenu->addAction(appMenus.settings);
     QMenu* helpMenu = menuBar->addMenu(text("帮助(H)"));
     QAction* helpAction = helpMenu->addAction(text("文本比较说明"));
+    helpMenu->addActions(appMenus.help);
     connect(helpAction, &QAction::triggered, this, [this]() {
         QMessageBox::information(
             this, text("文本比较说明"),
@@ -3830,9 +3899,13 @@ void TextCompareDialog::startCompare()
                          const QString& sessionId,
                          quint64 generation,
                          comparetask::TaskState state) {
-        if (taskId != currentTaskId_
+        if (taskResultHandled_ || taskId != currentTaskId_
             || sessionId != currentTaskSessionId_
             || generation != taskGeneration_) {
+            return;
+        }
+        if (taskState_ == comparetask::TaskState::CancelRequested
+            && (state == comparetask::TaskState::Queued || state == comparetask::TaskState::Running)) {
             return;
         }
         updateTaskState(state);
@@ -3842,7 +3915,8 @@ void TextCompareDialog::startCompare()
                          const QString& sessionId,
                          quint64 generation,
                          const textcompare::TextProgress& progress) {
-        if (taskId != currentTaskId_
+        if (taskResultHandled_ || taskState_ == comparetask::TaskState::CancelRequested
+            || taskId != currentTaskId_
             || sessionId != currentTaskSessionId_
             || generation != taskGeneration_) {
             return;
@@ -3885,7 +3959,7 @@ void TextCompareDialog::requestCancel()
 
 void TextCompareDialog::updateTaskState(comparetask::TaskState state)
 {
-    if (taskState_ == state) {
+    if (taskState_ == state && state != comparetask::TaskState::Created) {
         return;
     }
     taskState_ = state;
@@ -3916,7 +3990,7 @@ void TextCompareDialog::handleTaskResult(const texttask::TextTaskResult& taskRes
     if (taskResultHandled_) {
         return;
     }
-    if (!currentTaskId_.isEmpty() && taskResult.taskId != currentTaskId_) {
+    if (currentTaskId_.isEmpty() || taskResult.taskId != currentTaskId_) {
         return;
     }
     if (taskResult.sessionId != currentTaskSessionId_) {

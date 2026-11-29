@@ -62,6 +62,10 @@
 #include <QTextBlock>
 #include <QPushButton>
 #include <QPlainTextEdit>
+#include <QProcess>
+#include <QScopeGuard>
+#include <QScreen>
+#include <QWindow>
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QRegularExpression>
@@ -150,6 +154,7 @@ private slots:
     void hexDropEvents();
     void dropRejects();
     void textDropEvents();
+    void textDropSides();
     void originDefaults();
     void runningDrop();
     void switchCancel();
@@ -160,6 +165,10 @@ private slots:
     void recompareState();
     void cancelTask();
     void sessionIsolation();
+    void textTaskHistory();
+    void textReadErrors();
+    void textViewport_data();
+    void textViewport();
     void folderDropEvents();
     void structuredDropEvents();
     void dropStatus();
@@ -2495,6 +2504,74 @@ void WindowTests::textDropEvents()
     QVERIFY(status->text().contains(QStringLiteral("只支持本地")));
 }
 
+void WindowTests::textDropSides()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString a = QDir::toNativeSeparators(dir.filePath(QStringLiteral("a.txt")));
+    const QString b = QDir::toNativeSeparators(dir.filePath(QStringLiteral("b.txt")));
+    QVERIFY(writeTestFile(a, "one\n"));
+    QVERIFY(writeTestFile(b, "two\n"));
+    CompareWindow window;
+    window.show();
+    window.launchWorkflow(QStringLiteral("text"));
+    auto* page = window.findChild<TextCompareDialog*>(QStringLiteral("textWorkflowPage"));
+    QVERIFY(page);
+    auto* left = page->findChild<QComboBox*>(QStringLiteral("textLeftPath"));
+    auto* right = page->findChild<QComboBox*>(QStringLiteral("textRightPath"));
+    auto* body = page->findChild<QWidget*>(QStringLiteral("textLeftPane"));
+    auto* neutral = page->findChild<QLabel*>(QStringLiteral("textStatus"));
+    QVERIFY(left && right && body && neutral);
+    right->setObjectName(QStringLiteral("inputB"));
+    right->lineEdit()->setObjectName(QStringLiteral("editorB"));
+    QVERIFY(sendDrop(right->lineEdit(), {b}));
+    QCOMPARE(page->inputPath(true), b);
+    QVERIFY(page->inputPath(false).isEmpty());
+    QVERIFY(sendDrop(body, {a}));
+    QTRY_COMPARE(page->taskState(), comparetask::TaskState::Completed);
+    QTRY_VERIFY(!page->isComparisonRunning());
+    QCOMPARE(page->inputPath(false), a);
+
+    page->setInputPath(false, {});
+    page->setInputPath(true, {});
+    QVERIFY(sendDrop(neutral, {a}));
+    QCOMPARE(page->inputPath(false), a);
+    QVERIFY(sendDrop(neutral, {b}));
+    QCOMPARE(page->inputPath(false), a);
+    QCOMPARE(page->inputPath(true), b);
+    QTRY_VERIFY(!page->isComparisonRunning());
+    QCOMPARE(page->sessionState().rightInputOrigin, texttask::TextInputOrigin::FileDrop);
+    QVERIFY(sendDrop(neutral, {dir.filePath(QStringLiteral("private-missing.txt"))}));
+    QVERIFY(neutral->isVisible() && neutral->text().contains(QStringLiteral("不存在")));
+    QVERIFY(!neutral->text().contains(QStringLiteral("private-missing")) && !neutral->text().contains(dir.path()));
+    QVERIFY(sendDrop(neutral, {dir.path(), dir.path()}));
+    QVERIFY(neutral->text().contains(QStringLiteral("文件夹")));
+    QCOMPARE(page->inputPath(false), a);
+    QCOMPARE(page->inputPath(true), b);
+    QString title;
+    nextMessageBox(QMessageBox::No, &title);
+    QVERIFY(sendDrop(body, {b, a}));
+    QCOMPARE(title, QStringLiteral("确认替换输入"));
+    QCOMPARE(page->inputPath(false), a);
+    QCOMPARE(page->inputPath(true), b);
+    nextMessageBox(QMessageBox::Yes);
+    QVERIFY(sendDrop(body, {b, a}));
+    QTRY_VERIFY(!page->isComparisonRunning());
+    QCOMPARE(page->inputPath(false), b);
+    QCOMPARE(page->inputPath(true), a);
+    auto* edit = page->findChild<QAbstractButton*>(QStringLiteral("textEditButton"));
+    auto* buffer = page->findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+    QVERIFY(edit && edit->isEnabled() && buffer);
+    edit->click();
+    QVERIFY(!buffer->isReadOnly());
+    buffer->insertPlainText(QStringLiteral("unsaved"));
+    QVERIFY(page->hasUnsavedChanges());
+    QVERIFY(sendDrop(body, {a}));
+    QVERIFY(neutral->text().contains(QStringLiteral("编辑模式")));
+    QCOMPARE(page->inputPath(false), b);
+    QVERIFY(buffer->toPlainText().contains(QStringLiteral("unsaved")));
+}
+
 void WindowTests::originDefaults()
 {
     QTemporaryDir directory;
@@ -2690,8 +2767,10 @@ void WindowTests::runningDrop()
     QVERIFY(!sendDrop(content, QStringList() << replacementPath));
     QCOMPARE(left->currentText(), QDir::toNativeSeparators(leftPath));
     QCOMPARE(right->currentText(), QDir::toNativeSeparators(rightPath));
-    QVERIFY(window.statusBar()->currentMessage().contains(QStringLiteral("文本比较正在运行")));
-    QVERIFY(window.statusBar()->currentMessage().contains(QStringLiteral("暂不能替换输入")));
+    auto* status = textPage->findChild<QLabel*>(QStringLiteral("textStatus"));
+    QVERIFY(status && status->isVisible());
+    QVERIFY2(status->text().contains(QStringLiteral("文本比较正在运行")), qPrintable(status->text()));
+    QVERIFY(status->text().contains(QStringLiteral("暂不能替换输入")));
 }
 
 void WindowTests::switchCancel()
@@ -2860,6 +2939,232 @@ void WindowTests::closeInactive()
     responseTimer.stop();
 }
 
+void WindowTests::textTaskHistory()
+{
+    using State = comparetask::TaskState;
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString left = dir.filePath(QStringLiteral("left.txt"));
+    const QString right = dir.filePath(QStringLiteral("right.txt"));
+    QVERIFY(writeTestFile(left, "first\n"));
+    QVERIFY(writeTestFile(right, "different\n"));
+    TextCompareDialog page(left, right);
+    TextCompareDialog other(left, right);
+    page.setSession(QStringLiteral("history-a"));
+    other.setSession(QStringLiteral("history-b"));
+    auto* status = page.findChild<QLabel*>(QStringLiteral("textStatus"));
+    auto* otherStatus = other.findChild<QLabel*>(QStringLiteral("textStatus"));
+    auto* bar = page.findChild<QProgressBar*>();
+    QVERIFY(status && otherStatus && bar);
+    const QString idle = status->text();
+    texttask::TextTaskResult unsolicited;
+    unsolicited.taskId = QStringLiteral("closed-task");
+    unsolicited.taskSummary.state = State::Failed;
+    QVERIFY(QMetaObject::invokeMethod(&page, "handleTaskResult",
+                                      Q_ARG(texttask::TextTaskResult, unsolicited)));
+    QCOMPARE(status->text(), idle);
+    QSignalSpy states(&page, &TextCompareDialog::taskStateChanged);
+    page.recompare();
+    other.recompare();
+    auto* first = page.findChild<TextCompareThread*>();
+    auto* foreign = other.findChild<TextCompareThread*>();
+    QVERIFY(first && foreign);
+    const auto firstId = first->request();
+    const auto foreignId = foreign->request();
+    QVERIFY(first->wait(5000) && foreign->wait(5000));
+    QCoreApplication::sendPostedEvents(&page, QEvent::MetaCall);
+    QCoreApplication::sendPostedEvents(&other, QEvent::MetaCall);
+    QVERIFY(status->text().contains(QStringLiteral("差异")));
+    const QString otherDone = otherStatus->text();
+
+    QVERIFY(writeTestFile(right, "first\n"));
+    page.recompare();
+    auto* current = page.findChildren<TextCompareThread*>().last();
+    QVERIFY(current != first);
+    const auto id = current->request();
+    QCOMPARE(id.generation, firstId.generation + 1);
+    QVERIFY(id.taskId != firstId.taskId && id.sessionId != foreignId.sessionId);
+    const QString scanning = status->text();
+    const int progress = bar->value();
+    const qsizetype count = states.count();
+    // Deliver combinations before processing the real worker's queued callbacks.
+    for (int mask = 1; mask < 8; ++mask) {
+        texttask::TextTaskResult late;
+        late.taskId = (mask & 1) ? firstId.taskId : id.taskId;
+        late.sessionId = (mask & 2) ? foreignId.sessionId : id.sessionId;
+        late.generation = (mask & 4) ? firstId.generation : id.generation;
+        late.taskSummary.state = State::Failed;
+        late.comparison.error = QStringLiteral("旧任务错误");
+        current->taskStateChanged(late.taskId, late.sessionId, late.generation, State::Failed);
+        current->progressUpdated(late.taskId, late.sessionId, late.generation, {});
+        current->resultReady(late);
+        QCOMPARE(status->text(), scanning);
+        QCOMPARE(bar->value(), progress);
+        QCOMPARE(states.count(), count);
+    }
+    QVERIFY(current->wait(5000));
+    QCoreApplication::sendPostedEvents(&page, QEvent::MetaCall);
+    const QString done = status->text();
+    const int doneProgress = bar->value();
+    QCOMPARE(page.taskState(), State::Completed);
+    QCOMPARE(done, QStringLiteral("0 个差异段"));
+    current->progressUpdated(id.taskId, id.sessionId, id.generation, {});
+    current->taskStateChanged(id.taskId, id.sessionId, id.generation, State::Running);
+    QCOMPARE(page.taskState(), State::Completed);
+    QCOMPARE(status->text(), done);
+    QCOMPARE(bar->value(), doneProgress);
+    QCOMPARE(otherStatus->text(), otherDone);
+    const QList<State> expected{State::Created, State::Queued, State::Running, State::Completed};
+    QCOMPARE(states.count(), expected.size() * 2);
+    for (qsizetype i = 0; i < states.count(); ++i) {
+        const auto& request = i < expected.size() ? firstId : id;
+        const auto& event = states.at(i);
+        QCOMPARE(event.at(0).toString(), request.taskId);
+        QCOMPARE(event.at(1).toString(), request.sessionId);
+        QCOMPARE(event.at(2).toULongLong(), request.generation);
+        QCOMPARE(qvariant_cast<State>(event.at(3)), expected.at(i % expected.size()));
+    }
+}
+
+void WindowTests::textReadErrors()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString input = dir.filePath(QStringLiteral("private-input.txt"));
+    const QString right = dir.filePath(QStringLiteral("right.txt"));
+    QVERIFY(writeTestFile(right, "sensitive fixture\n"));
+    TextCompareDialog page(dir.path(), right);
+    auto* status = page.findChild<QLabel*>(QStringLiteral("textStatus"));
+    auto* retry = page.findChild<QToolButton*>(QStringLiteral("textStartButton"));
+    QVERIFY(status && retry);
+    page.recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!page.isComparisonRunning(), 5000);
+    QCOMPARE(page.taskState(), comparetask::TaskState::Failed);
+    QVERIFY(status->text().contains(QStringLiteral("普通文本文件")));
+    QVERIFY(!status->text().contains(dir.path()) && retry->isEnabled());
+    QVERIFY(writeTestFile(input, "sensitive fixture\n"));
+    auto snapshot = page.sessionState();
+    snapshot.leftPath = input;
+    QString error;
+    QVERIFY(page.restoreSessionState(snapshot, &error));
+#ifdef Q_OS_WIN
+    const QString acl = QDir(qEnvironmentVariable("SystemRoot")).filePath(QStringLiteral("System32/icacls.exe"));
+    const QString native = QDir::toNativeSeparators(input);
+    const QString sid = QStringLiteral("*S-1-1-0");
+    const auto setAcl = [&](const QString& action, const QString& rule) {
+        QProcess tool;
+        tool.start(acl, {native, action, rule});
+        return tool.waitForFinished(10000) && tool.exitStatus() == QProcess::NormalExit
+            && tool.exitCode() == 0;
+    };
+    QVERIFY(setAcl(QStringLiteral("/deny"), sid + QStringLiteral(":(RD)")));
+    auto restore = qScopeGuard([&] { setAcl(QStringLiteral("/remove:d"), sid); });
+    QFile denied(input);
+    QVERIFY(!denied.open(QIODevice::ReadOnly));
+    page.recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!page.isComparisonRunning(), 5000);
+    QCOMPARE(page.taskState(), comparetask::TaskState::Failed);
+    QVERIFY2(status->text().contains(QStringLiteral("读取权限")), qPrintable(status->text()));
+    QVERIFY(!status->text().contains(dir.path()) && !status->text().contains(native));
+    QVERIFY(!status->text().contains(QStringLiteral("sensitive fixture")));
+    QVERIFY(retry->isEnabled());
+    QVERIFY(setAcl(QStringLiteral("/remove:d"), sid));
+    restore.dismiss();
+#endif
+    retry->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!page.isComparisonRunning(), 5000);
+    QCOMPARE(page.taskState(), comparetask::TaskState::Completed);
+    QCOMPARE(status->text(), QStringLiteral("0 个差异段"));
+}
+
+void WindowTests::textViewport_data()
+{
+    QTest::addColumn<QSize>("requested");
+    QTest::newRow("compact") << QSize(760, 520);
+    QTest::newRow("wide") << QSize(1200, 720);
+    QTest::newRow("maximized") << QSize();
+}
+
+void WindowTests::textViewport()
+{
+    QFETCH(QSize, requested);
+    CompareWindow window;
+    window.launchWorkflow(QStringLiteral("text"));
+    if (requested.isValid()) {
+        window.resize(requested);
+        window.move(window.screen()->availableGeometry().topLeft() + QPoint(12, 12));
+        window.show();
+    } else {
+        window.showMaximized();
+    }
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    if (requested.isValid()) {
+        QCOMPARE(window.size(), requested);
+    } else {
+        QVERIFY(window.isMaximized());
+    }
+    const QRect available = window.screen()->availableGeometry();
+    const QRect client(window.mapToGlobal(QPoint()), window.size());
+    const qreal dpr = window.windowHandle()->devicePixelRatio();
+    qInfo() << "platform" << QGuiApplication::platformName() << "DPR" << dpr
+            << "work" << available << "client" << client;
+    const QString expected = qEnvironmentVariable("BFC_EXPECTED_DEVICE_PIXEL_RATIO");
+    if (!expected.isEmpty()) {
+        QCOMPARE(QGuiApplication::platformName(), QStringLiteral("windows"));
+        QVERIFY(qAbs(dpr - expected.toDouble()) < 0.01);
+    }
+    QVERIFY2(available.contains(client), "Text client exceeds the visible working area");
+
+    auto* page = window.findChild<TextCompareDialog*>(QStringLiteral("textWorkflowPage"));
+    QVERIFY(page);
+    QList<QMenuBar*> menus;
+    for (auto* bar : window.findChildren<QMenuBar*>()) {
+        if (bar->isVisible()) menus.append(bar);
+    }
+    QCOMPARE(menus.size(), 1);
+    QVERIFY(page->isAncestorOf(menus.first()));
+    auto* newSession = window.findChild<QAction*>(QStringLiteral("newSessionRootAction"));
+    QVERIFY(!menus.first()->actions().isEmpty());
+    auto* session = menus.first()->actions().first()->menu();
+    QVERIFY(session && newSession && newSession->isVisible()
+            && session->actions().count(newSession) == 1);
+    QList<QWidget*> controls = {menus.first()};
+    for (const char* name : {"textLeftPath", "textRightPath", "textLeftBrowse", "textRightBrowse",
+                             "textLeftPathSavePlaceholder", "textRightPathSavePlaceholder",
+                             "textLeftPane", "textRightPane", "textStatus"}) {
+        auto* control = page->findChild<QWidget*>(QLatin1String(name));
+        QVERIFY2(control, name);
+        controls.append(control);
+    }
+    QList<QRect> bounds;
+    for (QWidget* control : controls) {
+        const QRect rect(control->mapTo(&window, QPoint()), control->size());
+        QVERIFY2(control->isVisible() && !rect.isEmpty() && window.rect().contains(rect),
+                 qPrintable(control->objectName()));
+        for (auto* owner = control->parentWidget(); owner; owner = owner->parentWidget()) {
+            const QRect local(control->mapTo(owner, QPoint()), control->size());
+            if (!owner->rect().contains(local)) {
+                qInfo() << control->objectName() << local << "in" << owner->metaObject()->className()
+                        << owner->objectName() << owner->rect() << "hint" << owner->sizeHint()
+                        << "control min/max" << control->minimumSize() << control->maximumSize();
+            }
+            QVERIFY2(owner->rect().contains(local),
+                     qPrintable(control->objectName() + " clipped by " + owner->objectName()));
+        }
+        for (const QRect& earlier : bounds) {
+            QVERIFY2(!rect.intersects(earlier), qPrintable(control->objectName()));
+        }
+        bounds.append(rect);
+    }
+    const QString dir = qEnvironmentVariable("BFC_TEXT_CAPTURE_DIR");
+    if (!dir.isEmpty()) {
+        QVERIFY(window.grab().save(QDir(dir).filePath(QString::fromLatin1(QTest::currentDataTag())
+                                                      + QStringLiteral(".png"))));
+    }
+    window.showWorkbench();
+    QVERIFY(window.menuBar()->isVisible());
+}
+
 void WindowTests::queuedRecompare()
 {
     QTemporaryDir directory;
@@ -2902,7 +3207,7 @@ void WindowTests::queuedRecompare()
     QVERIFY(!page->isComparisonRunning());
 
     QTRY_VERIFY_WITH_TIMEOUT(page->isComparisonRunning(), 5000);
-    QTRY_VERIFY_WITH_TIMEOUT(taskStates.count() > 0, 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(page->taskState(), comparetask::TaskState::Running, 5000);
     int queuedCount = 0;
     int runningCount = 0;
     for (int index = 0; index < taskStates.size(); ++index) {
@@ -3764,8 +4069,10 @@ void WindowTests::binaryEdit()
     QVERIFY(parameterToggle->isChecked());
     QVERIFY(status->text().contains(QString::fromUtf8("规则仅包括")));
     QVERIFY(formatAction->toolTip().contains(QString::fromUtf8("1–256 字节")));
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
     formatAction->trigger();
-    QCOMPARE(QApplication::focusWidget(), lineBytes);
+    QTRY_COMPARE(QApplication::focusWidget(), lineBytes);
     QVERIFY(status->text().contains(QString::fromUtf8("格式仅控制")));
 
     QFile unchangedAtEnd(leftPath);

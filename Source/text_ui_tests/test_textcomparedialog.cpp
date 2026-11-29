@@ -9,6 +9,7 @@
 #include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
+#include <QDir>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
@@ -19,6 +20,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QPlainTextEdit>
 #include <QPixmap>
@@ -752,9 +754,16 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    TextCompareDialog fallbackDialog{QString(), QString()};
+    TextCompareDialog fallbackDialog(leftPath, rightPath);
     QLabel* fallbackStatus = fallbackDialog.findChild<QLabel*>(QStringLiteral("textStatus"));
     texttask::TextTaskResult fallbackResult;
+    fallbackDialog.recompare();
+    auto* fallbackThread = fallbackDialog.findChild<TextCompareThread*>();
+    if (!require(fallbackThread != nullptr, "fallback error should use a live task identity")) return 1;
+    const auto fallbackId = fallbackThread->request();
+    fallbackResult.taskId = fallbackId.taskId;
+    fallbackResult.sessionId = fallbackId.sessionId;
+    fallbackResult.generation = fallbackId.generation;
     fallbackResult.taskSummary.state = comparetask::TaskState::Failed;
     fallbackResult.taskSummary.error = QStringLiteral("后台任务未返回文本错误。");
     fallbackResult.comparison.ok = false;
@@ -2554,6 +2563,33 @@ int main(int argc, char* argv[])
                          && inlineNextDifference && inlineNextDifference->isEnabled(),
                          "main-pane debounce should rebuild differences from current unsaved content");
 
+#ifdef Q_OS_WIN
+    const QByteArray beforeSave = readFile(inlineLeftPath);
+    const HANDLE saveLock = CreateFileW(
+        reinterpret_cast<LPCWSTR>(inlineLeftPath.utf16()), GENERIC_READ, FILE_SHARE_READ,
+        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (!require(saveLock != INVALID_HANDLE_VALUE && inlineLeftSave && inlineLeftPreview,
+                 "the save retry fixture requires a shared reader and an edited page")) {
+        if (saveLock != INVALID_HANDLE_VALUE) CloseHandle(saveLock);
+        return 1;
+    }
+    QString saveError;
+    QTimer::singleShot(0, &inlineDialog, [&] {
+        if (auto* box = inlineDialog.findChild<QMessageBox*>()) {
+            saveError = box->text();
+            box->accept();
+        }
+    });
+    inlineLeftSave->click();
+    app.processEvents();
+    CloseHandle(saveLock);
+    failures += !require(saveError.contains(QStringLiteral("保存"))
+                         && !saveError.contains(QFileInfo(inlineLeftPath).absolutePath())
+                         && !saveError.contains(QDir::toNativeSeparators(inlineLeftPath))
+                         && inlineLeftPreview->document()->isModified() && inlineLeftSave->isEnabled()
+                         && readFile(inlineLeftPath) == beforeSave,
+                         "a denied replacement should keep the original file, edits and Chinese retry diagnostic");
+#endif
     if (inlineLeftSave) inlineLeftSave->click();
     app.processEvents();
     failures += !require(inlineLeftPreview && !inlineLeftPreview->document()->isModified()

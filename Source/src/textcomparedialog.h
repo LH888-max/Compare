@@ -63,13 +63,15 @@ class TextCompareDialog : public QDialog, public workflowux::TextPageContract {
 public:
     TextCompareDialog(const QString& leftPath,
                       const QString& rightPath,
-                      QWidget* parent = 0);
+                      QWidget* parent = 0,
+                      const workflowux::AppMenus& appMenus = {});
     ~TextCompareDialog();
     bool canRecompare() const override;
     bool isComparisonRunning() const override;
     void requestCancel() override;
     comparetask::TaskState taskState() const;
-    void setDropStatus(const QString& message);
+    void setDropStatus(const QString& message) override;
+    void dropFiles(const QStringList& paths, QWidget* target, const QPointF& position) override;
     void recompare() override;
     QString inputPath(bool rightSide) const;
     void setInputPath(bool rightSide, const QString& path);

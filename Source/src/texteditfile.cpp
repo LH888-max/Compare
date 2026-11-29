@@ -29,12 +29,12 @@ QByteArray readAll(const QString& path, QString* error)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        if (error) *error = text("无法打开文本文件：") + path;
+        if (error) *error = text("无法打开文本文件。请检查读取权限或关闭占用文件的程序。");
         return QByteArray();
     }
     const QByteArray data = file.readAll();
     if (file.error() != QFile::NoError) {
-        if (error) *error = text("读取文本文件失败：") + path;
+        if (error) *error = text("读取文本文件失败，请重新加载。");
         return QByteArray();
     }
     return data;
@@ -73,11 +73,11 @@ bool loadTextDocument(const QString& path,
     }
     QFileInfo info(path);
     if (!info.exists() || !info.isFile() || info.size() < 0) {
-        if (error) *error = text("文本文件不存在：") + path;
+        if (error) *error = text("所选文本文件不存在。");
         return false;
     }
     if (static_cast<quint64>(info.size()) > maxBytes) {
-        if (error) *error = text("文本文件超过编辑内存上限：") + path;
+        if (error) *error = text("文本文件超过编辑内存上限。");
         return false;
     }
     QString readError;
@@ -87,7 +87,7 @@ bool loadTextDocument(const QString& path,
         return false;
     }
     if (data.size() != info.size()) {
-        if (error) *error = text("读取期间文本文件发生变化：") + path;
+        if (error) *error = text("读取期间文本文件发生变化，请重新加载。");
         return false;
     }
     const bool bom = data.startsWith(QByteArray("\xEF\xBB\xBF", 3));
@@ -96,7 +96,7 @@ bool loadTextDocument(const QString& path,
     const QString decoded = QTextCodec::codecForName("UTF-8")->toUnicode(
         payload.constData(), payload.size(), &state);
     if (state.invalidChars != 0) {
-        if (error) *error = text("文本不是有效 UTF-8：") + path;
+        if (error) *error = text("文本不是有效 UTF-8。");
         return false;
     }
     snapshot->path = path;
@@ -114,11 +114,11 @@ bool documentMatchesSnapshot(const TextDocumentSnapshot& snapshot,
 {
     QFileInfo info(snapshot.path);
     if (!info.exists() || !info.isFile() || info.size() < 0) {
-        if (error) *error = text("文本文件已被删除或替换：") + snapshot.path;
+        if (error) *error = text("文本文件已被删除或替换，请重新加载。");
         return false;
     }
     if (info.size() != snapshot.size) {
-        if (error) *error = text("文本文件已在外部发生变化，请重新加载：") + snapshot.path;
+        if (error) *error = text("文本文件已在外部发生变化，请重新加载。");
         return false;
     }
     QString readError;
@@ -128,7 +128,7 @@ bool documentMatchesSnapshot(const TextDocumentSnapshot& snapshot,
         return false;
     }
     if (QCryptographicHash::hash(data, QCryptographicHash::Sha256) != snapshot.sha256) {
-        if (error) *error = text("文本文件已在外部发生变化，请重新加载：") + snapshot.path;
+        if (error) *error = text("文本文件已在外部发生变化，请重新加载。");
         return false;
     }
     return true;
@@ -148,7 +148,7 @@ bool saveTextDocument(TextDocumentSnapshot* snapshot,
     if (!file.open(QIODevice::WriteOnly)
         || file.write(data) != data.size()
         || !file.commit()) {
-        if (error) *error = text("无法原子保存文本文件：") + snapshot->path;
+        if (error) *error = text("无法保存文本文件。请检查写入权限或关闭占用文件的程序后重试。");
         return false;
     }
     QFileInfo info(snapshot->path);

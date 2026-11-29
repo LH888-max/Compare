@@ -44,7 +44,7 @@ bool saveTextReportCsv(const QString& path,
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         if (error) {
-            *error = text("无法写入文本比较报告：") + file.errorString();
+            *error = text("无法写入文本比较报告。请检查输出目录和写入权限。");
         }
         return false;
     }
@@ -85,7 +85,7 @@ bool saveTextReportCsv(const QString& path,
     stream.flush();
     if (stream.status() != QTextStream::Ok || !file.commit()) {
         if (error) {
-            *error = text("无法保存文本比较报告：") + file.errorString();
+            *error = text("无法保存文本比较报告。请检查可用空间和文件占用情况。");
         }
         return false;
     }

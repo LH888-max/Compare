@@ -47,6 +47,28 @@ if ([string]::IsNullOrWhiteSpace($ExpectedVersion) -or
     throw "当前版本文件缺少 Software-Version 或 Build。"
 }
 
+# Read the physical working area and the DPI of a hidden handle on that same screen.
+# This only changes the verifier process, never the Windows display settings.
+Add-Type -AssemblyName System.Windows.Forms
+if (-not [System.Windows.Forms.Application]::SetHighDpiMode([System.Windows.Forms.HighDpiMode]::PerMonitorV2) -and
+    [System.Windows.Forms.Application]::HighDpiMode -ne [System.Windows.Forms.HighDpiMode]::PerMonitorV2) {
+    throw '当前验证进程不能按显示器读取真实 DPI，请从新的 pwsh 进程运行。'
+}
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen
+if (-not $screen) { throw '无法读取 Windows 主屏，不能验证实窗比例。' }
+$workArea = $screen.WorkingArea
+$probe = [System.Windows.Forms.Form]::new()
+try {
+    $probe.StartPosition = 'Manual'
+    $probe.Location = $workArea.Location
+    $null = $probe.Handle
+    $nativeDpi = $probe.DeviceDpi
+} finally {
+    $probe.Dispose()
+}
+$qtScale = ([double]$ScaleFactor * 96 / $nativeDpi).ToString('R', [cultureinfo]::InvariantCulture)
+Write-Output "DISPLAY requestedDpr=$ScaleFactor; nativeDpi=$nativeDpi; qtFactor=$qtScale; physicalWork=$($workArea.Width)x$($workArea.Height)"
+
 function New-ProcessStartInfo {
     param(
         [Parameter(Mandatory = $true)]
@@ -79,7 +101,8 @@ function New-ProcessStartInfo {
     }
     $info.Environment['PATH'] = $cleanPath
     $info.Environment['QT_QPA_PLATFORM'] = 'windows'
-    $info.Environment['QT_SCALE_FACTOR'] = $ScaleFactor
+    $info.Environment['QT_SCALE_FACTOR'] = $qtScale
+    $info.Environment['BFC_EXPECTED_DEVICE_PIXEL_RATIO'] = $ScaleFactor
     return $info
 }
 
@@ -120,12 +143,6 @@ function Test-HostUiBudget {
         [string]$TestKind
     )
 
-    Add-Type -AssemblyName System.Windows.Forms
-    $screen = [System.Windows.Forms.Screen]::PrimaryScreen
-    if (-not $screen) {
-        throw '无法读取主屏工作区，拒绝启动高 DPI 界面测试。'
-    }
-    $workArea = $screen.WorkingArea
     $scale = [double]$ScaleFactor
     $requested = if ($TestKind -eq 'UiTest') {
         [System.Drawing.Size]::new(1200, 760)
@@ -259,7 +276,7 @@ switch ($Mode) {
             'workspaceRoundTrip',
             'startupPage',
             'queuedSession',
-            'closeQueued',
+            'closeQueuedFolder',
             'inlineSave',
             'shellActions',
             'binaryTabs',
@@ -270,6 +287,7 @@ switch ($Mode) {
             'dropConfirm',
             'dropStatus',
             'textDropEvents',
+            'textDropSides',
             'originDefaults',
             'runningDrop',
             'switchCancel',
@@ -280,6 +298,9 @@ switch ($Mode) {
             'recompareState',
             'cancelTask',
             'sessionIsolation',
+            'textTaskHistory',
+            'textReadErrors',
+            'textViewport',
             'tableRightDrop',
             'sessionLimit',
             'dirtyReplace',
@@ -300,7 +321,7 @@ switch ($Mode) {
                 throw "QtTest 没有生成日志文件：$testLog"
             }
             $testOutput = [System.IO.File]::ReadAllText($testLog)
-            if ($testOutput -notmatch 'Totals:\s+\d+ passed, 0 failed') {
+            if ($testOutput -notmatch 'Totals:\s+\d+ passed, 0 failed, 0 skipped, 0 blacklisted') {
                 throw "QtTest 没有形成全通过摘要：`n$testOutput"
             }
             if (-not [string]::IsNullOrEmpty($result.Stdout)) {

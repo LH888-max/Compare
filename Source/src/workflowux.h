@@ -24,6 +24,12 @@ struct TextSessionState;
 
 namespace workflowux {
 
+struct AppMenus {
+    QList<QAction*> session;
+    QAction* settings = nullptr;
+    QList<QAction*> help;
+};
+
 class ShellStatus final : public QWidget {
 public:
     ShellStatus(const QString& initialText, QWidget* parent);
@@ -84,6 +90,8 @@ public:
     virtual bool isComparisonRunning() const = 0;
     virtual void requestCancel() = 0;
     virtual void recompare() = 0;
+    virtual void setDropStatus(const QString& message) = 0;
+    virtual void dropFiles(const QStringList& paths, QWidget* target, const QPointF& position) = 0;
     virtual bool hasUnsavedChanges() const = 0;
     virtual void setSession(const QString& sessionId) = 0;
     virtual texttask::TextSessionState sessionState() const = 0;

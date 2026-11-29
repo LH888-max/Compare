@@ -58,13 +58,13 @@ QString preview(const QByteArray& data)
 
 class SegmentReader {
 public:
-    SegmentReader(const QString& path,
+    SegmentReader(const QString& path, const QString& name,
                   const textcompare::TextCompareOptions& options)
         : data_(),
           file_(path),
           buffer_(),
           device_(&file_),
-          name_(path),
+          name_(name),
           options_(options),
           lineNumber_(1),
           bytesRead_(0),
@@ -90,7 +90,7 @@ public:
     bool open()
     {
         if (!device_->open(QIODevice::ReadOnly)) {
-            error_ = text("无法打开文本内容：") + name_;
+            error_ = text("无法打开文本内容：%1。请检查读取权限或关闭独占文件的程序。").arg(name_);
             failed_ = true;
             return false;
         }
@@ -589,8 +589,8 @@ TextCompareResult compareTextFiles(const QString& pathA,
         result.error = text("左侧或右侧文本文件不存在。");
         return result;
     }
-    SegmentReader readerA(pathA, options);
-    SegmentReader readerB(pathB, options);
+    SegmentReader readerA(pathA, text("左侧文件"), options);
+    SegmentReader readerB(pathB, text("右侧文件"), options);
     return compareTextReaders(readerA, readerB,
                               static_cast<quint64>(infoA.size()),
                               static_cast<quint64>(infoB.size()),

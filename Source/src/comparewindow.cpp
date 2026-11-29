@@ -128,12 +128,11 @@ bincompare::BinaryInputSide dropTargetSide(QWidget* target,
     return bincompare::BinaryInputSide::Neutral;
 }
 
-TextCompareDialog* textDropPage(QWidget* target,
-                                                 const QWidget* owner)
+workflowux::TextPageContract* textDropPage(QWidget* target, const QWidget* owner)
 {
     QWidget* current = target;
     while (current && current != owner) {
-        if (TextCompareDialog* page = dynamic_cast<TextCompareDialog*>(current)) {
+        if (auto* page = dynamic_cast<workflowux::TextPageContract*>(current)) {
             return page;
         }
         current = current->parentWidget();
@@ -868,6 +867,11 @@ CompareWindow::CompareWindow(QWidget* parent)
     helpMenu->addAction(helpAction);
     helpMenu->addSeparator();
     helpMenu->addAction(aboutAction);
+    appMenus_.session = {newSessionMenu->menuAction(), workbenchAction_, loadSessionAction_,
+                         saveSessionAction_, saveSessionAsAction_, lockSessionAction_,
+                         loadWorkspaceAction_, saveWorkspaceAction_};
+    appMenus_.settings = settingsAction;
+    appMenus_.help = {helpAction, aboutAction};
 
     workbenchAction_->setObjectName(text("workbenchAction"));
     workbenchAction_->setIcon(style()->standardIcon(QStyle::SP_DesktopIcon));
@@ -1153,6 +1157,9 @@ CompareWindow::CompareWindow(QWidget* parent)
     differencesOnlyAction_->setParent(binaryPage_);
     workflowStack_ = new QStackedWidget(this);
     workflowStack_->setObjectName(text("workflowStack"));
+    connect(workflowStack_, &QStackedWidget::currentChanged, this, [this](int index) {
+        menuBar()->setVisible(!textPageContract(workflowStack_->widget(index)));
+    });
     QQuickWidget* navigation = new QQuickWidget(workflowStack_);
     navigation->setObjectName(text("modernNavigation"));
     navigation->setResizeMode(QQuickWidget::SizeRootObjectToView);
@@ -1438,13 +1445,10 @@ CompareWindow::~CompareWindow()
 
 void CompareWindow::dragEnterEvent(QDragEnterEvent* event)
 {
-    TextCompareDialog* textPage = nullptr;
-    if (workflowStack_) {
-        textPage = dynamic_cast<TextCompareDialog*>(workflowStack_->currentWidget());
-    }
+    auto* textPage = textPageContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr);
     if (textPage && textPage->isComparisonRunning()) {
         event->ignore();
-        statusBar()->showMessage(dropBusyText());
+        textPage->setDropStatus(dropBusyText());
         return;
     }
     if (event->mimeData()->hasUrls()) {
@@ -1460,13 +1464,10 @@ void CompareWindow::dropEvent(QDropEvent* event)
         event->ignore();
         return;
     }
-    TextCompareDialog* textPage = nullptr;
-    if (workflowStack_) {
-        textPage = dynamic_cast<TextCompareDialog*>(workflowStack_->currentWidget());
-    }
+    auto* textPage = textPageContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr);
     if (textPage && textPage->isComparisonRunning()) {
         event->ignore();
-        statusBar()->showMessage(dropBusyText());
+        textPage->setDropStatus(dropBusyText());
         return;
     }
     QVariantList urls;
@@ -1491,9 +1492,9 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
         return QMainWindow::eventFilter(watched, event);
     }
 
-    TextCompareDialog* textPage = textDropPage(target, this);
+    auto* textPage = textDropPage(target, this);
     if (!textPage && workflowStack_) {
-        textPage = dynamic_cast<TextCompareDialog*>(workflowStack_->currentWidget());
+        textPage = textPageContract(workflowStack_->currentWidget());
     }
     const bool textComparisonRunning = textPage && textPage->isComparisonRunning();
 
@@ -1502,7 +1503,7 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
         if (drag->mimeData()->hasUrls()) {
             if (textComparisonRunning) {
                 drag->ignore();
-                statusBar()->showMessage(dropBusyText());
+                textPage->setDropStatus(dropBusyText());
                 return true;
             }
             drag->acceptProposedAction();
@@ -1514,7 +1515,7 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
         if (drag->mimeData()->hasUrls()) {
             if (textComparisonRunning) {
                 drag->ignore();
-                statusBar()->showMessage(dropBusyText());
+                textPage->setDropStatus(dropBusyText());
                 return true;
             }
             drag->acceptProposedAction();
@@ -1526,7 +1527,7 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
         if (drop->mimeData()->hasUrls()) {
             if (textComparisonRunning) {
                 drop->ignore();
-                statusBar()->showMessage(dropBusyText());
+                textPage->setDropStatus(dropBusyText());
                 return true;
             }
             QVariantList urls;
@@ -2807,7 +2808,7 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
     if (workflowId == QLatin1String("text")) {
         TextCompareDialog* page = new TextCompareDialog(leftFileEdit_->text().trimmed(),
                                                         rightFileEdit_->text().trimmed(),
-                                                        workflowStack_);
+                                                        workflowStack_, appMenus_);
         connect(page, &TextCompareDialog::openOffsetsRequested,
                 this, &CompareWindow::openTextOffsets);
         return page;
@@ -3168,27 +3169,6 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
     }
 
     QWidget* page = workflowStack_ ? workflowStack_->currentWidget() : 0;
-    if (page && info.isFile() && textPageContract(page)) {
-        TextCompareDialog* textPage = static_cast<TextCompareDialog*>(page);
-        const QString previousPath = textPage->inputPath(rightSide);
-        if (!previousPath.isEmpty()
-            && QDir::cleanPath(previousPath) != QDir::cleanPath(normalized)
-            && QMessageBox::question(
-                   this, text("确认替换输入"),
-                   text("当前%1文件已载入，是否替换为拖入的项目？")
-                       .arg(rightSide ? text("右侧") : text("左侧")),
-                   QMessageBox::Yes | QMessageBox::No,
-                   QMessageBox::No) != QMessageBox::Yes) {
-            return;
-        }
-        textPage->setInputPath(rightSide, normalized);
-        textPage->setInputOrigin(rightSide, texttask::TextInputOrigin::FileDrop);
-        if (!textPage->inputPath(false).isEmpty()
-            && !textPage->inputPath(true).isEmpty()) {
-            textPage->recompare();
-        }
-        return;
-    }
     const QString pageName = page ? page->objectName() : QString();
     QString workflowPrefix;
     if (pageName.endsWith(QStringLiteral("WorkflowPage"))) {
@@ -3323,14 +3303,12 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
 void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
                                              const QPointF& dropPosition)
 {
-    TextCompareDialog* textPage = textDropPage(target, this);
-    if (!textPage) {
-        if (workflowStack_) {
-            textPage = dynamic_cast<TextCompareDialog*>(workflowStack_->currentWidget());
-        }
+    auto* textPage = textDropPage(target, this);
+    if (!textPage && workflowStack_) {
+        textPage = textPageContract(workflowStack_->currentWidget());
     }
     if (textPage && textPage->isComparisonRunning()) {
-        statusBar()->showMessage(dropBusyText());
+        textPage->setDropStatus(dropBusyText());
         return;
     }
     const auto showDropStatus = [this, textPage](const QString& message) {
@@ -3369,12 +3347,17 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
         const QString path = QDir::toNativeSeparators(url.toLocalFile());
         const QFileInfo info(path);
         if (!info.exists() || (!info.isFile() && !info.isDir())) {
-            showDropStatus(text("拖放路径不存在或不是普通文件/文件夹：") + path);
+            showDropStatus(textPage ? text("拖放项目不存在或不是普通文件/文件夹。")
+                                    : text("拖放路径不存在或不是普通文件/文件夹：") + path);
             return;
         }
         paths.append(path);
     }
 
+    if (textPage) {
+        textPage->dropFiles(paths, target, dropPosition);
+        return;
+    }
     const bincompare::BinaryInputSide binarySide =
         dropTargetSide(target, this);
     bool rightSide = binarySide == bincompare::BinaryInputSide::Right;
@@ -3490,15 +3473,6 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
     }
 
     QWidget* page = workflowStack_ ? workflowStack_->currentWidget() : 0;
-    if (page && textPageContract(page)) {
-        TextCompareDialog* textPage = static_cast<TextCompareDialog*>(page);
-        textPage->setInputPath(false, paths.at(0));
-        textPage->setInputPath(true, paths.at(1));
-        textPage->setInputOrigin(false, texttask::TextInputOrigin::FileDrop);
-        textPage->setInputOrigin(true, texttask::TextInputOrigin::FileDrop);
-        textPage->recompare();
-        return;
-    }
     const QString pageName = page ? page->objectName() : QString();
     QString workflowPrefix;
     if (pageName.endsWith(QStringLiteral("WorkflowPage"))) {

@@ -1,5 +1,32 @@
 # Compare 构建与迭代失败经验日志
 
+## 2026-11-29 V4.02：只读大偏移用例查找范围
+
+- 一次 `rg` 查询包含并不存在的 `Source/binary_compare_tests`，原生诊断为路径不存在（os error 2），该次结果作废。实际二进制核心测试目录为 `Source/tests`；先枚举实际目录，再限定其及 CLI 源码查询。不涉及正在独立执行的干净构建。
+- 一次只读回看把结果目录前缀 `range-` 当作完整路径，外层退出 1；没有作为门禁证据。改为先枚举带运行时间的实际目录，再读取四份 JSON，正式比较命令未失败。
+
+## 2026-11-29 A4 预检精确进程名无匹配
+
+- 现场复测单的只读查询分别误传不存在的 `Source/src/main.cpp`、`Source/src/sessionstore.cpp`，rg 退出 2；这两次不作为判断依据。停止依赖该查询的启动验证，改在真实的 `Source`、`Source/src` 目录用 `--glob` 找到启动及会话读写入口后核对；不涉及构建或发布。
+- Windows 进程清点按名称查询多个可选进程时，无匹配使命令退出 1，原始输出只有调用方 pwsh 的 SessionId 2。改为枚举后按目标名称过滤，退出 0、匹配数 0。此处只核对进程，本轮源码门禁另行记录。
+- 静态查询响应式测试时误写目录 responsive_command_tests，rg 报找不到路径。通过 rg --files 找到 Source/responsive_ui_tests/test_responsivecommands.cpp 并以真实路径重查，退出 0。
+- 新回归首次诊断用 QtTest -o -,txt。原生退出码 2，重定向只收到 icacls 输出，不能定位断言。原始记录 work/a4_20261129/20261129-175742-265-BeforeText.log。改为 QtTest 的显式文件日志，再核对同一可执行文件。
+- 本机 qtdiag --help 会弹出模态帮助窗口。已核对该进程退出码 0 且无残留，不再将帮助开关用于屏幕探测。
+- ReproText.qtest.txt（原生退出 2）证实拒绝读取时错误包含临时绝对路径，缺少读取权限提示。另一条是测试误认了标签：状态栏显示“0 个差异段”，比较结论标签才显示“相同”。修正测试定位，进一步复核终态后的通知。
+- ReproCancel.qtest.txt 退出 1。先取消再遇到非法输入时返回 Failed，期望 Canceled。输入校验提前返回，绕开任务控制器对取消的统一判断。在修复前停止正式门禁。
+- ReproIdentity.qtest.txt 退出 2。来自相同任务身份的迟到 Running 通知使已 Completed 的页面退回 Running，且进度可以覆盖完成说明。错误三元身份的七种组合均已被拒绝。修复在处理完结果后拒绝状态与进度，首代重新发出 Created；将请求校验交回统一取消判断，使用临时文件真实 DACL 和独占句柄覆盖拒绝、恢复重试与保存保护。
+- 受影响 CTest 退出 8（work/a4_20261129/20261129-180326-957-TextRegression.log）。五项中四项通过，窗口套件出现 binaryEdit 全应用焦点为空、queuedRecompare 的 queuedCount 尚为 0。新 Created 同步通知早于线程投递 Queued；Windows 焦点已有 F306 记录。先串行定位这两条断言，停止完整 CTest、安装及发布。
+- WindowTiming 独立复现 Queued 计数为 0；同组 binaryEdit 单跑未复现。改为观察页面已获 Running、主动激活本测试窗口再验证编辑框真实焦点。FixedTiming 原生 0（4 passed），WindowRegression 原生 0（5/5），未更改两条业务断言。
+- 旧实窗验证器把目标倍率直接作为 Qt 乘数，且使用了已被 DPI 虚拟化的工作区；原生 150% 桌面不能凭旧标签认定档位。见 Source/docs/research/A4_WINDOW_DPI_20261129.md。改用独立 pwsh 读取主屏物理工作区并以 Qt 实窗断言实际 DPR，各档重新验收。只读关键词查询 rg 无匹配返回 1 不作为门禁或测试证据。
+- 150% 的 compact.png 实际出现两个可见菜单行。早先几何检查仅验证各控件矩形不相交，不能证明 A4-TEXT-03。已记录原图并停止后续安装；增加可见菜单唯一、宿主命令可达、控件不被祖先裁切的回归，修复后重新验收。只读排查时曾误用含星号的 Windows 路径（退出 1）；已改用真实 Source/src 目录与 --glob，失败查询作废。
+- MenuRepro（外层 1 / QtTest 3）在有效 150% 三种尺寸全部重现实际 2 个可见菜单而非 1 个。Text 嵌入后有自己的完整菜单，但宿主只隐藏了 Binary 动作，不隐藏菜单行。仅在 Text 活动时显示页面菜单，复用宿主已有会话/设置/帮助 QAction，不重新连接快捷键；切回其他页面恢复宿主菜单。
+- MenuCheck 的菜单数量和会话命令断言已通过，但三种尺寸都报 textLeftPath 被父控件裁切（退出 1）。保留失败原始输出，补充实际控件几何、父布局和尺寸约束诊断，不能用先前“客户区装得下”的检查替代。
+- PathProbe 在实际 150% 的小窗读到：路径框 y=5、高 32，父控件仅高 32；其 minimumHeight=32、maximumHeight=22。嵌入时继承主窗通用 QSS 的 min-height 和 padding，与 Text 自身 22 的尺寸冲突。保留已定的 Text 行高/按钮尺寸，仅在 Text 路径控件覆盖冲突的样式。
+- DropRepro.qtest.txt 原生退出 2：右路径控件改名后单文件被错送左侧；运行中拒绝虽然写入已隐藏的主窗状态栏，但可见 Text 状态仍是“正在流式比较文本”。新路由用显式侧别和可见的 Text 状态栏；中性落点补空侧、无效输入及拒绝替换不得修改原路径。停止复用改动前的下游证据。
+- RouteAudit（退出 1）把“拖放入口不再转换为具体 Text 页”误写成对整个 CompareWindow 无任何该转换。命中的是 Qt 信号绑定和两种恢复来源写入，不是拖放。保留这些真实依赖，分别检查整文件的隐藏 busy 提示、handleDrop 的具体类型与 typed 分发顺序、和活动脚本入口；不宣称整个 CompareWindow 已消除具体类依赖。
+- CleanWidgetTest100 退出 1；真实 QtTest 日志 work/a4_20261129/widget1/QtTest-184655366.txt 为 3 passed、1 failed（registry closed on idle Escape）。原用例把按键直接发给顶层窗口，却未确认该流程处于前台、子控件具有键盘焦点；该产品快捷键使用 WidgetWithChildrenShortcut。先补该测试前提，用真实焦点重跑，不改变 Registry 或其他产品快捷键的语义，也不把首次失败记为通过。只读 CLI 头文件查询曾漏写 src，已在 Source/src/commandline.h 核对，原查询作废。
+- 安装版文本样例首次用 pwsh 的直接 GUI EXE 调用加文件重定向，未取得进程退出码，两个输出文件为空（InstalledText 外层 1）。不采信；改用与既有验证器相同的 ProcessStartInfo、重定向管道与显式等待原生退出码，再解析 JSON。
+
 ## F274：V3.95 状态审查误用 Windows rg 通配路径
 
 - 日期：2026-09-04

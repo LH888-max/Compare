@@ -1,0 +1,24 @@
+Software-Version: V4.2
+Build: 20261129_192657
+Build-Date: 2026-11-29
+Release-Directory: V4.02_20261129_192657
+Release-Status: released
+Formal-Audit: PASS; Stage -> Package -> Audit -> Extract -> Publish -> FormalAudit, all exit 0; zero ZIP files
+Formal-Runtime: clean-PATH version and GUI at 100/150/200%; text A/A and A/B verified; formal dependency audit passed
+Primary-Goal: A4 Text page: task identity/cancel, Chinese read/save errors, drag/drop routing, menu and viewport
+Platform: Windows x64; PowerShell 7.6.9; MSVC 19.44; Windows SDK 10.0.26100; Qt 6.8.3; CMake 4.3.1; Ninja 1.12.1
+PE-File-Version: 4.2.0.0
+PE-Product-Version: 4.2.0.0
+Compare.exe-SHA256: DA87D971677C9E3D6891613432EEFFB07573C2904FEDCD8B78C30DA0F2C76AB5
+CTest: 47/47, 0 failed (123.42 s)
+QML-Lint: RESULT=QMLLINT_READY
+Install: 2272 files; 185630804 bytes; 19 direct DLL dependencies (16 app-local)
+Clean-PATH: installed CLI and Windows GUI passed at effective 100%, 150% and 200%
+Windows-100/150: per scale, 37 main window and 4 widget tests passed, no skips
+Windows-200: 760x520 and maximized 1280x667 passed; standard and full groups not run (logical workspace 1280x684)
+Text-CLI: A/A exit 0; A/B exit 1, only line 2 differs; stderr empty
+Binary-Range: 2 sparse fixtures of 300000000000 logical bytes; four 4096-byte queries near 100/300 GB; not full-file throughput
+Explorer: isolated menu integration and in-app Qt drop events passed; physical Explorer-to-Compare gesture not verified
+External-Retest: Explorer-to-Compare physical drag; full 200% UI on a sufficiently large desktop
+Customer-100GB/300GB: actual customer input, full scan, memory and performance not verified
+Evidence-Local: D:/software/BinaryFileComparer_Evidence/V4.02_20261129_192657/release

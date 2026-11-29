@@ -94,7 +94,7 @@ int main(int argc, char* argv[])
                              false,
                              QVector<textcompare::TextDifference>(),
                              &error)
-                         && !error.isEmpty(),
+                         && error.contains(QStringLiteral("写入")) && !error.contains(invalidPath),
                          "unwritable report path should return a diagnostic");
 
     if (failures == 0) {

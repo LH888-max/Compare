@@ -46,6 +46,7 @@ private slots:
     void resultFields();
     void invalidInput();
     void sharedCancel();
+    void cancelInvalid();
 };
 
 void TaskFrameworkTest::memoryBound()
@@ -670,6 +671,30 @@ void TaskFrameworkTest::sharedCancel()
     QCOMPARE(stateSpy.last().at(2).toULongLong(), quint64(1));
     QCOMPARE(qvariant_cast<comparetask::TaskState>(stateSpy.last().at(3)),
              comparetask::TaskState::Canceled);
+    QVERIFY(result.comparison.canceled);
+}
+
+void TaskFrameworkTest::cancelInvalid()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    texttask::TextTaskRequest request;
+    request.taskId = QStringLiteral("canceled-read");
+    request.sessionId = QStringLiteral("text-session");
+    request.generation = 2;
+    request.leftPath = dir.filePath(QStringLiteral("missing.txt"));
+    request.rightPath = dir.path();
+    TextCompareThread thread(request);
+    QSignalSpy results(&thread, &TextCompareThread::resultReady);
+    thread.requestCancel();
+    thread.start();
+    QVERIFY(thread.wait(5000));
+    QCOMPARE(results.size(), 1);
+    const auto result = qvariant_cast<texttask::TextTaskResult>(results.first().first());
+    QCOMPARE(result.taskId, request.taskId);
+    QCOMPARE(result.sessionId, request.sessionId);
+    QCOMPARE(result.generation, request.generation);
+    QCOMPARE(result.taskSummary.state, comparetask::TaskState::Canceled);
     QVERIFY(result.comparison.canceled);
 }
 

@@ -2,7 +2,7 @@
 
 Compare 是 Windows 10/11 x64 上的本地文件比较、合并和同步工具。
 
-当前正式版本：**V4.01**（发布目录：`Final_Releases/V4.01_20261015_000000`）。
+当前正式版本：**V4.02**（发布目录：`Final_Releases/V4.02_20261129_192657`；程序版本 V4.2）。
 
 Compare 面向本地文件和文件夹工作流，提供双栏比较、差异导航、合并、同步、会话保存和工作区恢复。它参考公开的常用比较工作流，使用自己的代码和资源；不承诺兼容其他产品的专有格式、脚本或退出码。
 
@@ -26,8 +26,8 @@ Compare 面向本地文件和文件夹工作流，提供双栏比较、差异导
 
 ## 快速开始
 
-1. 将正式目录中的 `Compare.zip` 完整解压到一个本地文件夹。不要只复制 `Compare.exe`，也不要直接在 ZIP 浏览器中运行。
-2. 启动 `Compare.exe`。
+1. 在正式版本目录中打开 `Compare/` 文件夹。本版按目录分发，无需解压；要移到另一台电脑，请复制整个 `Compare/`，不要只复制 EXE。
+2. 启动该文件夹内的 `Compare.exe`。
 3. 通过 `会话 > 新建会话` 选择比较类型，或者把两个本地文件/文件夹拖到比较窗口中。
 4. 比较完成后，可以使用差异导航、过滤、复制/采用、合并或报告功能；需要再次使用时保存会话或工作区。
 
@@ -52,12 +52,12 @@ Compare 面向本地文件和文件夹工作流，提供双栏比较、差异导
 
 ## 发布与验证
 
-V4.01 已完成正式构建、自动测试、安装树检查和 Windows 多 DPI 实窗回归。Binary 的有界大文件设计已完成本机回归，但本 README 不把客户真实 100GB/300GB 文件验证写成已完成。
+V4.02 收口了 Text 比较的任务状态、取消、读取/保存失败保护、拖放侧别和小窗布局。全新构建后 CTest 47/47，QML lint、安装依赖和目录发布审计通过。正式运行包的 CLI / GUI 经 100%、150%、200% 启闭；100% / 150% 的完整主窗和控件测试均通过。200% 仅实测本机可容纳的小窗和最大化，标准大窗及真实 Explorer 跨窗口拖放请按[客户试用步骤](Source/docs/customer/V4.02_TEXT_FIELD_TEST.md)补测。100 GB / 300 GB 大偏移有稀疏文件区间实比，不代表客户真实大文件全量性能验证。
 
 正式版本的构建信息和发布清单见：
 
-- [BUILD_INFO.txt](Final_Releases/V4.01_20261015_000000/BUILD_INFO.txt)
-- [TASK_CHECKLIST.md](Final_Releases/V4.01_20261015_000000/TASK_CHECKLIST.md)
+- [BUILD_INFO.txt（随源码保存）](Source/release/V4.02/BUILD_INFO.txt)
+- [TASK_CHECKLIST.md（随源码保存）](Source/release/V4.02/TASK_CHECKLIST.md)
 - [LATEST.txt](Final_Releases/LATEST.txt)
 
 ## 相关文档

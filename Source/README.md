@@ -1,8 +1,8 @@
 # Compare 源码维护说明
 
-当前正式发布基线：**V4.01**（`Final_Releases/V4.01_20261015_000000`，A1/A2/A3 Binary 架构收口，正式发布）。
+本版本：**V4.02**（程序版本 V4.2，构建 20261129_192657）。本版收口 Text 双栏比较的任务状态、读写失败保护、拖放和多尺寸布局。
 
-当前开发目标：A4 Text 页面逐类迁移执行回合。该状态只属于源码工作区，不代表已经发布到正式版本。
+如果这个说明与 `Compare.exe` 放在一起，直接双击该程序；换电脑要复制**整个 Compare 文件夹**，不能只发 EXE。可按[客户试用步骤](docs/customer/V4.02_TEXT_FIELD_TEST.md)用两个普通文本文件验证。无需安装 Qt 开发工具。
 
 主程序：`Compare.exe`
 
@@ -82,9 +82,8 @@ Configure、Build、Test、QML lint、Install 和审计必须分开执行并分�
 
 ## 当前证据
 
-- `Final_Releases/LATEST.txt` 当前指向 V4.01。
-- V4.01 的正式证据位于对应发布目录中的 `BUILD_INFO.txt` 和 `TASK_CHECKLIST.md`。
-- A4 Text 的主记录位于 `docs/iterations/A4_TEXT_PLAN.md`，实际执行顺序位于 `docs/iterations/A4_RUNBOOK.md`；候选状态不改变 V4.01 的正式发布状态。
+- 正式发布指针是仓库外发目录中的 `Final_Releases/LATEST.txt`；版本归档内的 `BUILD_INFO.txt`、`TASK_CHECKLIST.md` 是该次交付的验收结论。
+- A4 Text 的过程记录位于 `docs/iterations/A4_TEXT_PLAN.md` 和 `docs/iterations/A4_RUNBOOK.md`。运行包随安装保存当时的开发记录快照，不用其中的旧候选指纹判断正式版。
 
 ## 相关文档
 

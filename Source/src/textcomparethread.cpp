@@ -32,22 +32,12 @@ void TextCompareThread::run()
     comparetask::MemorySink sink(&memory);
     emitTaskState(comparetask::TaskState::Queued);
     emitTaskState(comparetask::TaskState::Running);
-    QString requestError;
-    if (!texttask::validateRequest(request_, &requestError)) {
-        result.ok = false;
-        result.error = requestError;
-        taskSummary.state = comparetask::TaskState::Failed;
-        taskSummary.error = requestError;
-        emitTaskState(taskSummary.state);
-        emit resultReady({request_.taskId, request_.sessionId, request_.generation,
-                          taskSummary, result});
-        return;
-    }
     taskSummary = comparetask::CompareTaskController::execute(
         [this, &result](comparetask::TaskContext& context) {
             comparetask::TextCompareAdapter adapter;
             QString error;
-            if (!adapter.open(request_.leftPath, request_.rightPath, &error)) {
+            if (!texttask::validateRequest(request_, &error)
+                || !adapter.open(request_.leftPath, request_.rightPath, &error)) {
                 result.ok = false;
                 result.error = error;
                 return false;
@@ -67,6 +57,13 @@ void TextCompareThread::run()
         cancellation_,
         memory,
         sink);
+    if (taskSummary.state == comparetask::TaskState::Canceled) {
+        result.ok = false;
+        result.canceled = true;
+        result.error.clear();
+    } else if (taskSummary.state == comparetask::TaskState::Failed && !result.error.isEmpty()) {
+        taskSummary.error = result.error;
+    }
     emitTaskState(taskSummary.state);
     emit resultReady({request_.taskId, request_.sessionId, request_.generation,
                       taskSummary, result});

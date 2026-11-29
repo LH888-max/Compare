@@ -4,6 +4,7 @@
 #include "filecomparer.h"
 #include "binaryreport.h"
 #include "compareworkspace.h"
+#include "workflowux.h"
 
 #include <QDateTime>
 #include <QElapsedTimer>
@@ -301,6 +302,7 @@ private:
     HexViewWidget* rightHexEdit_;
     QAction* swapAction_;
     QAction* saveSessionAction_;
+    workflowux::AppMenus appMenus_;
     QAction* saveSessionAsAction_;
     QAction* loadSessionAction_;
     QAction* lockSessionAction_;

@@ -792,7 +792,13 @@ void ResponsiveCommandsTests::keyboardAccess()
             }
         }
         if (workflow.name != QLatin1String("foldermerge")) {
-            QTest::keyClick(workflow.window, Qt::Key_Escape);
+            auto* input = workflow.window->findChild<QWidget*>(workflow.pathNames.first());
+            QVERIFY(input);
+            workflow.window->activateWindow();
+            QVERIFY2(QTest::qWaitForWindowActive(workflow.window), qPrintable(workflow.name));
+            input->setFocus(Qt::OtherFocusReason);
+            QTRY_VERIFY(input->hasFocus() || input->isAncestorOf(QApplication::focusWidget()));
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Escape);
             QVERIFY2(workflow.window->isVisible(),
                      qPrintable(workflow.name + QStringLiteral(" closed on idle Escape")));
         }
