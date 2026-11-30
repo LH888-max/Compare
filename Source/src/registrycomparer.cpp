@@ -279,9 +279,7 @@ bool canonicalizeRegistry(const QString& sourcePath,
             }
             const QString nameSource = trimmed.left(separator).trimmed();
             QString name;
-            if (nameSource == QStringLiteral("@")) {
-                name = QStringLiteral("@");
-            } else if (!decodeQuoted(nameSource, &name)) {
+            if (nameSource != QStringLiteral("@") && !decodeQuoted(nameSource, &name)) {
                 *error = text("注册表值名称无效（第 %1 行）。").arg(lineNumber);
                 return false;
             }
@@ -291,8 +289,8 @@ bool canonicalizeRegistry(const QString& sourcePath,
                 *error = text("注册表值数据无效（第 %1 行）。").arg(lineNumber);
                 return false;
             }
-            const QString identity = QStringLiteral("V:") + currentKey
-                + QLatin1Char('\\') + name.toCaseFolded();
+            const QString identity = name.isEmpty() ? QStringLiteral("D:") + currentKey
+                : QStringLiteral("V:") + currentKey + QLatin1Char('\\') + name.toCaseFolded();
             if (!writeRecord(&output, identity, type, data, error)) {
                 return false;
             }

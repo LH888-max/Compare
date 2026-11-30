@@ -8,52 +8,34 @@ FolderCompareThread::FolderCompareThread(
     : QThread(parent),
       leftRoot_(leftRoot),
       rightRoot_(rightRoot),
-      options_(options),
-      cancelRequested_(false)
+      options_(options)
 {
 }
 
 void FolderCompareThread::requestCancel()
 {
-    cancelRequested_.store(true);
+    cancellation_.requestCancel();
 }
 
 void FolderCompareThread::run()
 {
-    foldercompare::FolderCompareResult result;
-    comparetask::TaskCancellation cancellation;
     comparetask::TaskMemoryBudget memory(64 * 1024 * 1024);
     comparetask::MemorySink sink(&memory);
-    comparetask::CompareTaskController::execute(
-        [this, &result](comparetask::TaskContext& context) {
-            result = foldercompare::compareFolders(
-                leftRoot_,
-                rightRoot_,
-                options_,
-                [this]() { return cancelRequested_.load(); },
-                [this](const foldercompare::FolderProgress& progress) {
-                    emit progressUpdated(progress.enumerating,
-                                         progress.filesTotal,
-                                         progress.filesProcessed,
-                                         progress.bytesTotal,
-                                         progress.bytesCompared);
-                });
-            if (result.ok) {
-                const QByteArray summary = QByteArrayLiteral("entries=")
-                    + QByteArray::number(result.entries.size());
-                if (!context.sink().append(0, summary)) return false;
-            }
-            return result.ok || result.canceled;
+    const auto summary = comparetask::CompareTaskController::execute(
+        [this](comparetask::TaskContext& context) {
+            comparetask::FolderCompareAdapter adapter;
+            if (!adapter.open(leftRoot_, rightRoot_, &result_.error)) return false;
+            result_ = adapter.compare(context, options_, [this](const auto& progress) {
+                emit progressUpdated(progress);
+            });
+            return result_.ok;
         },
-        cancellation,
-        memory,
-        sink);
-
-    if (result.canceled) {
-        emit comparisonCanceled();
-    } else if (!result.ok) {
-        emit comparisonFailed(result.error);
-    } else {
-        emit comparisonCompleted(result.entries);
+        cancellation_, memory, sink);
+    if (summary.state == comparetask::TaskState::Canceled) {
+        result_.ok = false;
+        result_.canceled = true;
+    } else if (summary.state == comparetask::TaskState::Failed) {
+        result_.ok = false;
+        if (result_.error.isEmpty()) result_.error = QStringLiteral("无法完成文件夹比较。");
     }
 }

@@ -128,7 +128,6 @@ private slots:
 
 private:
     void setRunning(bool running);
-    void populateTable(const QVector<textcompare::TextDifference>& differences);
     void showDifferencePreview(int row);
     bool loadPreviewDocuments();
     void applyDifferenceHighlights(int row);

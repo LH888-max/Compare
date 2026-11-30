@@ -4,7 +4,9 @@
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -49,6 +51,11 @@ bool contentRatio(const QWidget& window, const QWidget* content)
                   << " content=" << content->width() << 'x' << content->height()
                   << " contentY=" << content->mapTo(&window, QPoint(0, 0)).y()
                   << std::endl;
+        for (QWidget* child : window.findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+            if (child->isVisible())
+                std::cerr << qPrintable(child->objectName()) << " y=" << child->y()
+                          << " height=" << child->height() << " hint=" << child->sizeHint().height() << '\n';
+        }
     }
     return enough;
 }
@@ -57,6 +64,7 @@ bool contentRatio(const QWidget& window, const QWidget* content)
 
 int main(int argc, char* argv[])
 {
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
     QTemporaryDir directory;
     if (!require(directory.isValid(), "temporary directory should be valid")) return 1;
@@ -237,6 +245,82 @@ int main(int argc, char* argv[])
     }
     failures += !require(mergeButton && mergeButton->isEnabled(),
                          "controls should be restored after background merge");
+
+    const auto restart = [&](QMessageBox::StandardButton choice) {
+        bool seen = false;
+        QTimer answer;
+        answer.setSingleShot(true);
+        QObject::connect(&answer, &QTimer::timeout, [&] {
+            auto* box = qobject_cast<QMessageBox*>(app.activeModalWidget());
+            seen = box && box->text().contains(QStringLiteral("替换当前编辑结果"))
+                && box->defaultButton() == box->button(QMessageBox::Cancel);
+            if (box && box->button(choice)) box->button(choice)->click();
+        });
+        answer.start(0);
+        mergeButton->click();
+        return seen;
+    };
+    const auto waitMerge = [&] {
+        timer.restart();
+        while (!mergeButton->isEnabled() && timer.elapsed() < 5000) {
+            app.processEvents();
+            QThread::msleep(2);
+        }
+        return mergeButton->isEnabled();
+    };
+    output->selectAll();
+    output->insertPlainText(QStringLiteral("MANUAL REVIEW EDIT"));
+    const QString edit = output->toPlainText();
+    failures += !require(restart(QMessageBox::Cancel) && output->toPlainText() == edit
+                         && output->document()->isModified() && mergeButton->isEnabled(),
+                         "canceling a restart must preserve unsaved manual edits");
+
+    auto* rightField = dialog.findChild<QLineEdit*>(QStringLiteral("rightPathEdit"));
+    rightField->setText(directory.filePath("missing.txt"));
+    bool sawFailure = false;
+    QTimer dismissFailure;
+    QObject::connect(&dismissFailure, &QTimer::timeout, [&] {
+        auto* box = qobject_cast<QMessageBox*>(app.activeModalWidget());
+        if (box && box->icon() == QMessageBox::Critical) {
+            sawFailure = true;
+            box->accept();
+        }
+    });
+    dismissFailure.start(10);
+    failures += !require(restart(QMessageBox::Discard) && waitMerge() && sawFailure
+                         && output->toPlainText() == edit && output->document()->isModified()
+                         && saveButton->isEnabled(), "failed restart must preserve the last editable result");
+    dismissFailure.stop();
+    const QString longPath = directory.filePath("cancel-merge.txt");
+    failures += !require(writeFile(longPath, QByteArray("a line of text\n").repeated(120000)),
+                         "write cancelable merge input");
+    rightField->setText(longPath);
+    bool prompted = restart(QMessageBox::Discard);
+    auto* cancelButton = dialog.findChild<QPushButton*>(QStringLiteral("mergeCancelButton"));
+    if (cancelButton) cancelButton->click();
+    failures += !require(prompted && cancelButton && waitMerge() && output->toPlainText() == edit
+                         && output->document()->isModified() && saveButton->isEnabled(),
+                         "canceling an active restart must restore the editable previous result");
+    rightField->setText(right);
+
+    const QString savedPath = directory.filePath("saved-edit.txt");
+    QTimer saveDialog;
+    QObject::connect(&saveDialog, &QTimer::timeout, [&] {
+        if (auto* picker = qobject_cast<QFileDialog*>(app.activeModalWidget())) {
+            picker->selectFile(savedPath);
+            QMetaObject::invokeMethod(picker, "accept", Qt::QueuedConnection);
+            saveDialog.stop();
+        }
+    });
+    saveDialog.start(10);
+    prompted = restart(QMessageBox::Save);
+    saveDialog.stop();
+    QFile savedEdit(savedPath);
+    failures += !require(prompted && waitMerge() && savedEdit.open(QIODevice::ReadOnly)
+                         && savedEdit.readAll() == edit.toUtf8()
+                         && output->toPlainText().contains(QStringLiteral("<<<<<<< LEFT"))
+                         && !output->document()->isModified(),
+                         "save before restart must persist the edited result before replacing it");
 
     const auto resolveSingleConflict = [&](const QString& buttonName,
                                            const QString& expected,

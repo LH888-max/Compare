@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QSet>
+#include <QStringDecoder>
 #include <QTemporaryDir>
 
 #include <limits>
@@ -19,13 +20,21 @@ QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
+QString fieldText(const QByteArray& field)
+{
+    // The reader already consumed the file signature. U+FEFF inside a field is data.
+    QStringDecoder decode(QStringDecoder::Utf8, QStringConverter::Flag::ConvertInitialBom
+                                                | QStringConverter::Flag::Stateless);
+    return decode(field);
+}
+
 QByteArray normalizedField(const QByteArray& field,
                            const tablecompare::TableCompareOptions& options)
 {
     if (!options.ignoreWhitespace && !options.ignoreCase) {
         return field;
     }
-    QString value = QString::fromUtf8(field);
+    QString value = fieldText(field);
     if (options.ignoreWhitespace) {
         value = value.simplified();
     }
@@ -39,7 +48,7 @@ QString fieldsPreview(const QVector<QByteArray>& fields)
 {
     QStringList values;
     for (int i = 0; i < fields.size(); ++i) {
-        values.append(QString::fromUtf8(fields.at(i)));
+        values.append(fieldText(fields.at(i)));
     }
     QString value = values.join(text(" | "));
     value.replace(QLatin1Char('\n'), text("\\n"));
@@ -74,6 +83,14 @@ public:
             error_ = text("无法打开表格文件：") + file_.fileName();
             failed_ = true;
             return false;
+        }
+        if (file_.peek(3) == QByteArrayLiteral("\xef\xbb\xbf")) {
+            if (!file_.seek(3)) {
+                error_ = text("无法读取表格文件的 UTF-8 签名：") + file_.fileName();
+                failed_ = true;
+                return false;
+            }
+            bytesConsumed_ = 3;
         }
         return true;
     }
@@ -228,7 +245,7 @@ struct TableRecord {
 
 QString compactFieldPreview(const QByteArray& field)
 {
-    QString value = QString::fromUtf8(field);
+    QString value = fieldText(field);
     value.replace(QLatin1Char('\n'), text("\\n"));
     value.replace(QLatin1Char('\r'), text("\\r"));
     const int maximumCharacters = 96;
@@ -349,23 +366,23 @@ bool fieldsEquivalent(const QByteArray& left,
     if (options.numericTolerance > 0.0) {
         bool leftOk = false;
         bool rightOk = false;
-        const double leftValue = QString::fromUtf8(left).toDouble(&leftOk);
-        const double rightValue = QString::fromUtf8(right).toDouble(&rightOk);
+        const double leftValue = fieldText(left).toDouble(&leftOk);
+        const double rightValue = fieldText(right).toDouble(&rightOk);
         if (leftOk && rightOk
             && qAbs(leftValue - rightValue) <= options.numericTolerance) {
             return true;
         }
     }
     if (options.dateTimeToleranceSeconds > 0) {
-        QDateTime leftValue = QDateTime::fromString(QString::fromUtf8(left),
+        QDateTime leftValue = QDateTime::fromString(fieldText(left),
                                                     Qt::ISODateWithMs);
-        QDateTime rightValue = QDateTime::fromString(QString::fromUtf8(right),
+        QDateTime rightValue = QDateTime::fromString(fieldText(right),
                                                      Qt::ISODateWithMs);
         if (!leftValue.isValid()) {
-            leftValue = QDateTime::fromString(QString::fromUtf8(left), Qt::ISODate);
+            leftValue = QDateTime::fromString(fieldText(left), Qt::ISODate);
         }
         if (!rightValue.isValid()) {
-            rightValue = QDateTime::fromString(QString::fromUtf8(right), Qt::ISODate);
+            rightValue = QDateTime::fromString(fieldText(right), Qt::ISODate);
         }
         const qint64 toleranceMilliseconds = options.dateTimeToleranceSeconds * 1000ll;
         if (leftValue.isValid() && rightValue.isValid()
@@ -442,7 +459,7 @@ QStringList decodedFields(const QVector<QByteArray>& fields)
 {
     QStringList values;
     for (int i = 0; i < fields.size(); ++i) {
-        values.append(QString::fromUtf8(fields.at(i)));
+        values.append(fieldText(fields.at(i)));
     }
     return values;
 }

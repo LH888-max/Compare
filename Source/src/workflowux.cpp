@@ -44,7 +44,7 @@ void installShortcut(QWidget* owner, int key, QAbstractButton* button)
 
 namespace workflowux {
 
-ShellStatus::ShellStatus(const QString& initialText, QWidget* parent)
+ShellStatus::ShellStatus(const QString& initialText, QWidget* parent, bool centerProgress)
     : QWidget(parent),
       messageLabel_(new QLabel(initialText, this)),
       progressBar_(new QProgressBar(this))
@@ -56,9 +56,9 @@ ShellStatus::ShellStatus(const QString& initialText, QWidget* parent)
     messageLabel_->setMinimumWidth(80);
     messageLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     contents->addWidget(messageLabel_, 1);
-    contents->addStretch(1);
+    contents->addStretch(centerProgress ? 1 : 0);
     contents->addWidget(progressBar_);
-    contents->addStretch(1);
+    contents->addStretch(centerProgress ? 1 : 0);
     progressBar_->setMaximumWidth(220);
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
@@ -306,7 +306,8 @@ void configureExport(QAbstractButton* button, const QString& scope)
 }
 
 QMenuBar* createSessionMenuBar(QWidget* parent,
-                               const SessionShellCommands& commands)
+                               const SessionShellCommands& commands,
+                               const AppMenus& appMenus)
 {
     QMenuBar* menuBar = new QMenuBar(parent);
     menuBar->setObjectName(QStringLiteral("sessionMenuBar"));
@@ -355,15 +356,28 @@ QMenuBar* createSessionMenuBar(QWidget* parent,
             });
         }
         menu->menuAction()->setEnabled(!menu->isEmpty());
+        return menu;
     };
 
-    addMenu(text("会话(S)"), QStringLiteral("sessionMenu"), commands.session);
+    QMenu* session = addMenu(text("会话(S)"), QStringLiteral("sessionMenu"), commands.session);
+    if (!appMenus.session.isEmpty()) {
+        QAction* first = session->actions().value(0);
+        session->insertActions(first, appMenus.session);
+        if (first) session->insertSeparator(first);
+        session->menuAction()->setEnabled(true);
+    }
     addMenu(text("文件(F)"), QStringLiteral("fileMenu"), commands.file);
     addMenu(text("编辑(E)"), QStringLiteral("editMenu"), commands.edit);
     addMenu(text("搜索(R)"), QStringLiteral("searchMenu"), commands.search);
     addMenu(text("视图(V)"), QStringLiteral("viewMenu"), commands.view);
-    addMenu(text("工具(T)"), QStringLiteral("toolsMenu"), commands.tools);
-    addMenu(text("帮助(H)"), QStringLiteral("helpMenu"), {});
+    QMenu* tools = addMenu(text("工具(T)"), QStringLiteral("toolsMenu"), commands.tools);
+    if (appMenus.settings) {
+        tools->addAction(appMenus.settings);
+        tools->menuAction()->setEnabled(true);
+    }
+    QMenu* help = addMenu(text("帮助(H)"), QStringLiteral("helpMenu"), {});
+    help->addActions(appMenus.help);
+    help->menuAction()->setEnabled(!help->isEmpty());
     return menuBar;
 }
 
@@ -391,7 +405,8 @@ QTabBar* createTitle(QWidget* parent, const QString& title)
 void installSessionShell(QVBoxLayout* layout,
                          QWidget* parent,
                          const QString& title,
-                         const SessionShellCommands& commands)
+                         const SessionShellCommands& commands,
+                         const AppMenus& appMenus)
 {
     if (!layout || !parent) {
         return;
@@ -399,8 +414,8 @@ void installSessionShell(QVBoxLayout* layout,
     layout->setContentsMargins(8, 6, 8, 6);
     layout->setSpacing(4);
     parent->setProperty("compareShellPage", true);
-    layout->setMenuBar(createSessionMenuBar(parent, commands));
-    layout->insertWidget(0, createTitle(parent, title));
+    layout->setMenuBar(createSessionMenuBar(parent, commands, appMenus));
+    if (appMenus.session.isEmpty()) layout->insertWidget(0, createTitle(parent, title));
     embedShell(parent);
 }
 

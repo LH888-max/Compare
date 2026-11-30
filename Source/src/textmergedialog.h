@@ -48,7 +48,7 @@ private slots:
                         const QVector<textmerge::TextMergeConflict>& conflicts);
     void mergeCanceled();
     void mergeFailed(const QString& error);
-    void saveResult();
+    bool saveResult();
     void jumpToConflict(int row, int column);
     void previousConflict();
     void nextConflict();
@@ -114,6 +114,7 @@ private:
     QVector<textmerge::TextMergeConflict> conflicts_;
     int currentConflict_;
     bool conflictNavigationValid_;
+    bool choicesModified_ = false;
     bool updatingOutput_;
 };
 

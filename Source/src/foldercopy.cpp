@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
+#include <QTemporaryFile>
 
 namespace {
 
@@ -46,7 +47,8 @@ CopyResult::CopyResult()
 CopyResult copyFilesAtomically(const QVector<CopyOperation>& operations,
                                qint64 blockSize,
                                CancelCallback shouldCancel,
-                               ProgressCallback onProgress)
+                               ProgressCallback onProgress,
+                               std::function<bool(QString*)> beforeCommit)
 {
     CopyResult result;
     if (operations.isEmpty()) {
@@ -98,8 +100,11 @@ CopyResult copyFilesAtomically(const QVector<CopyOperation>& operations,
             result.error = text("无法打开复制源文件：") + operation.sourcePath;
             return result;
         }
-        QSaveFile destination(operation.destinationPath);
-        if (!destination.open(QIODevice::WriteOnly)) {
+        QSaveFile replacement(operation.destinationPath);
+        QTemporaryFile addition(destinationInfo.dir().filePath(QStringLiteral(".compare-XXXXXX")));
+        QFileDevice* destination = operation.createOnly
+            ? static_cast<QFileDevice*>(&addition) : static_cast<QFileDevice*>(&replacement);
+        if (!(operation.createOnly ? addition.open() : replacement.open(QIODevice::WriteOnly))) {
             result.error = text("无法打开复制目标文件：") + operation.destinationPath;
             return result;
         }
@@ -107,14 +112,12 @@ CopyResult copyFilesAtomically(const QVector<CopyOperation>& operations,
         qint64 remaining = sourceSizes.at(i);
         while (remaining > 0) {
             if (shouldCancel && shouldCancel()) {
-                destination.cancelWriting();
                 result.canceled = true;
                 return result;
             }
             const qint64 want = qMin(remaining, blockSize);
             const QByteArray data = source.read(want);
-            if (data.size() != want || destination.write(data) != data.size()) {
-                destination.cancelWriting();
+            if (data.size() != want || destination->write(data) != data.size()) {
                 result.error = text("复制期间读取或写入失败：") + operation.relativePath;
                 return result;
             }
@@ -126,11 +129,17 @@ CopyResult copyFilesAtomically(const QVector<CopyOperation>& operations,
         }
 
         if (QFileInfo(operation.sourcePath).size() != sourceSizes.at(i)) {
-            destination.cancelWriting();
             result.error = text("复制期间源文件大小发生变化：") + operation.sourcePath;
             return result;
         }
-        if (!destination.commit()) {
+        if (beforeCommit && !beforeCommit(&result.error)) return result;
+        if (operation.createOnly) {
+            if (!addition.flush() || !addition.rename(operation.destinationPath)) {
+                result.error = text("无法新建目标文件，请重新预览：") + operation.destinationPath;
+                return result;
+            }
+            addition.setAutoRemove(false);
+        } else if (!replacement.commit()) {
             result.error = text("无法原子替换目标文件：") + operation.destinationPath;
             return result;
         }

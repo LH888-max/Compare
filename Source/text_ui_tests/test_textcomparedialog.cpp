@@ -382,6 +382,15 @@ int main(int argc, char* argv[])
     QToolButton* overflow = dialog.findChild<QToolButton*>(
         QStringLiteral("textCommandBarOverflow"));
     QTableView* table = dialog.findChild<QTableView*>(QStringLiteral("textResults"));
+    QVector<int> beforeRows, afterRows;
+    QObject resetObserver;
+    if (table) {
+        auto* model = table->model();
+        QObject::connect(model, &QAbstractItemModel::modelAboutToBeReset, &resetObserver,
+                         [&, model] { beforeRows.append(model->rowCount()); });
+        QObject::connect(model, &QAbstractItemModel::modelReset, &resetObserver,
+                         [&, model] { afterRows.append(model->rowCount()); });
+    }
     QPlainTextEdit* leftPreview = dialog.findChild<QPlainTextEdit*>(
         QStringLiteral("textLeftPreview"));
     QPlainTextEdit* rightPreview = dialog.findChild<QPlainTextEdit*>(
@@ -1320,6 +1329,9 @@ int main(int argc, char* argv[])
 
     failures += !require(table->model()->rowCount() == 6 && start->isEnabled(),
                          "background text result should reach the table");
+    failures += !require(!beforeRows.isEmpty() && beforeRows.size() == afterRows.size()
+                         && beforeRows.last() == 0 && afterRows.last() == 6,
+                         "model reset must expose old rows before installing comparison results");
     failures += !require(!progress->isVisible()
                          && statusIcon->isVisible()
                          && statusIcon->text() == QString::fromUtf8("≠")
@@ -1662,7 +1674,12 @@ int main(int argc, char* argv[])
     app.processEvents();
     failures += !require(dialog.manualAlignmentCount() == 1,
                          "an opposite-side click should complete the pending manual alignment");
+    beforeRows.clear();
+    afterRows.clear();
     start->click();
+    failures += !require(!beforeRows.isEmpty() && !afterRows.isEmpty()
+                         && beforeRows.first() == 6 && afterRows.first() == 0,
+                         "clearing for reload must notify while old rows are still accessible");
     app.processEvents();
     failures += !require(dialog.manualAlignmentCount() == 0
                          && !dialog.property("textManualAlignmentPending").toBool()
@@ -1849,12 +1866,22 @@ int main(int argc, char* argv[])
     failures += !require(position->text().contains(QString::fromUtf8("差异 1 / 6"))
                          && leftRulerPosition->text() == QStringLiteral("2:1"),
                          "Previous Difference should step back to the previous retained difference row");
+    const QColor keywordColor = leftPreview->palette().color(QPalette::Base).lightnessF() < 0.5
+        ? QColor(125, 211, 252) : QColor(29, 79, 145);
+    const bool keywordMatches = hasFormattedText(leftPreview, QStringLiteral("procedure"),
+                                                  keywordColor, QFont::Bold);
+    if (!keywordMatches) {
+        std::cerr << "syntax preview base=" << qPrintable(leftPreview->palette().color(QPalette::Base).name())
+                  << " app base=" << qPrintable(app.palette().color(QPalette::Base).name())
+                  << " document parent=" << leftPreview->document()->parent()->metaObject()->className()
+                  << " hasDarkKeyword=" << hasFormattedText(leftPreview, QStringLiteral("procedure"),
+                                                              QColor(125, 211, 252), QFont::Bold) << std::endl;
+    }
     failures += !require(hasFormattedText(leftPreview, QStringLiteral("// tracks"),
                                           QColor(128, 96, 0))
                          && hasFormattedText(rightPreview, QStringLiteral("// tracks"),
                                              QColor(128, 96, 0))
-                         && hasFormattedText(leftPreview, QStringLiteral("procedure"),
-                                             QColor(29, 79, 145), QFont::Bold),
+                         && keywordMatches,
                          "Syntax Highlighting should color source comments and bold Pascal keywords");
     syntaxHighlightingAction->setChecked(false);
     app.processEvents();

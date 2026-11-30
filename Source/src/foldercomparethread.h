@@ -6,8 +6,6 @@
 
 #include <QThread>
 
-#include <atomic>
-
 class FolderCompareThread : public QThread {
     Q_OBJECT
 
@@ -18,16 +16,11 @@ public:
                         QObject* parent = 0);
 
     void requestCancel();
+    bool cancelRequested() const { return cancellation_.isCancelRequested(); }
+    const foldercompare::FolderCompareResult& result() const { return result_; }
 
 signals:
-    void progressUpdated(bool enumerating,
-                         quint64 filesTotal,
-                         quint64 filesProcessed,
-                         quint64 bytesTotal,
-                         quint64 bytesCompared);
-    void comparisonCompleted(const QVector<foldercompare::FolderEntry>& entries);
-    void comparisonCanceled();
-    void comparisonFailed(const QString& error);
+    void progressUpdated(const foldercompare::FolderProgress& progress);
 
 protected:
     void run() override;
@@ -36,7 +29,8 @@ private:
     QString leftRoot_;
     QString rightRoot_;
     foldercompare::FolderCompareOptions options_;
-    std::atomic_bool cancelRequested_;
+    comparetask::TaskCancellation cancellation_;
+    foldercompare::FolderCompareResult result_;
 };
 
 #endif // FOLDERCOMPARETHREAD_H

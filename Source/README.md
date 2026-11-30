@@ -1,8 +1,8 @@
 # Compare 源码维护说明
 
-本版本：**V4.02**（程序版本 V4.2，构建 20261129_192657）。本版收口 Text 双栏比较的任务状态、读写失败保护、拖放和多尺寸布局。
+当前源码为 **V5.0 文件夹比较**，构建号 `20261129_224114`。传入两个目录自动比较，扫描、取消与结果交付属于发起任务的页签。目录投放保护和小窗布局的试用步骤见[文件夹比较验证](docs/customer/V5.00_FOLDER_FIELD_TEST.md)。
 
-如果这个说明与 `Compare.exe` 放在一起，直接双击该程序；换电脑要复制**整个 Compare 文件夹**，不能只发 EXE。可按[客户试用步骤](docs/customer/V4.02_TEXT_FIELD_TEST.md)用两个普通文本文件验证。无需安装 Qt 开发工具。
+本版包含此前的文件夹拖放、二进制结束状态及十项审查修复。修订范围分别见[客户反馈复测](docs/customer/V4.03_FIELD_TEST.md)和[审查回归](docs/iterations/REVIEW_FIXES.md)。[V5.0 主记录](docs/iterations/A4_FOLDER.md) · [操作卡](docs/iterations/A4_FOLDER_RUN.md)
 
 主程序：`Compare.exe`
 
@@ -83,7 +83,7 @@ Configure、Build、Test、QML lint、Install 和审计必须分开执行并分�
 ## 当前证据
 
 - 正式发布指针是仓库外发目录中的 `Final_Releases/LATEST.txt`；版本归档内的 `BUILD_INFO.txt`、`TASK_CHECKLIST.md` 是该次交付的验收结论。
-- A4 Text 的过程记录位于 `docs/iterations/A4_TEXT_PLAN.md` 和 `docs/iterations/A4_RUNBOOK.md`。运行包随安装保存当时的开发记录快照，不用其中的旧候选指纹判断正式版。
+- A4 文件夹比较见[迭代记录](docs/iterations/A4_FOLDER.md)和[实跑回执](docs/iterations/A4_FOLDER_RUN.md)。此前 Text 的记录保留在 `docs/iterations/A4_TEXT_PLAN.md` 和 `docs/iterations/A4_RUNBOOK.md`。
 
 ## 相关文档
 

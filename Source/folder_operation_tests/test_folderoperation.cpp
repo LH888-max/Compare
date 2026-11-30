@@ -2,6 +2,7 @@
 #include "folderoperationthread.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
@@ -99,6 +100,59 @@ int main(int argc, char* argv[])
                              && readFile(copyDestination) == QByteArray("copy-data")
                              && !QFileInfo::exists(copyJournal),
                          "copy operation should commit and remove its completed journal");
+
+    const QString target = right + QStringLiteral("/appeared.bin");
+    folderoperation::Plan preview = planFor(left, right);
+    preview.operations.append(operation(folderoperation::CopyFile, copySource, target, "appeared.bin"));
+    folderoperation::Plan resumed;
+    failures += !require(folderoperation::preparePlan(&preview, &error)
+                         && folderoperation::savePlan(copyJournal, preview, &error)
+                         && folderoperation::loadPlan(copyJournal, &resumed, &error)
+                         && writeFile(target, "new owner"), "prepare missing target and restore journal");
+    failures += !require(!folderoperation::preparePlan(&preview, &error)
+                         && error.contains(QStringLiteral("重新比较并预览")),
+                         "accepting an old preview must not take a fresh snapshot");
+    auto blocked = folderoperation::executePlan(&resumed, copyJournal, 2);
+    failures += !require(!blocked.ok && blocked.error.contains(QStringLiteral("预览"))
+                         && readFile(target) == "new owner" && QFileInfo::exists(copyJournal),
+                         "a resumed plan must preserve a target created after preview");
+
+    preview = planFor(left, right);
+    preview.operations.append(operation(folderoperation::MoveFile, copySource, target, "appeared.bin"));
+    failures += !require(folderoperation::preparePlan(&preview, &error)
+                         && folderoperation::savePlan(copyJournal, preview, &error)
+                         && folderoperation::loadPlan(copyJournal, &resumed, &error),
+                         "persist the identity of an existing overwrite target");
+    bool replaced = false;
+    const QDateTime originalTime = QFileInfo(target).lastModified();
+    blocked = folderoperation::executePlan(&resumed, copyJournal, 2, {}, {},
+        [&](const folderoperation::Progress& progress) {
+            if (replaced || !progress.bytesCompleted) return;
+            QFile replacement(target);
+            replaced = QFile::rename(target, target + ".old") && replacement.open(QIODevice::WriteOnly)
+                && replacement.write("different") == 9 && replacement.flush()
+                && replacement.setFileTime(originalTime, QFileDevice::FileModificationTime);
+        });
+    failures += !require(replaced && !blocked.ok && blocked.error.contains(QStringLiteral("预览"))
+                         && readFile(target) == "different" && readFile(copySource) == "copy-data",
+                         "recheck identity at commit and restore a staged move on conflict");
+
+    QFile journal(copyJournal);
+    failures += !require(journal.open(QIODevice::ReadOnly), "read journal for legacy fixture");
+    QJsonObject legacy = QJsonDocument::fromJson(journal.readAll()).object();
+    journal.close();
+    legacy.insert("formatVersion", 1);
+    QJsonObject oldItem = legacy.value("operations").toArray().first().toObject();
+    oldItem.remove("targetSize");
+    oldItem.remove("targetModifiedMs");
+    oldItem.remove("targetId");
+    legacy.insert("operations", QJsonArray{oldItem});
+    failures += !require(writeFile(copyJournal, QJsonDocument(legacy).toJson())
+                         && folderoperation::loadPlan(copyJournal, &resumed, &error),
+                         "old journals still load for inspection and recovery");
+    blocked = folderoperation::executePlan(&resumed, copyJournal, 2);
+    failures += !require(!blocked.ok && blocked.error.contains(QStringLiteral("预览"))
+                         && readFile(target) == "different", "legacy overwrite needs a fresh preview");
 
     const QString moveSource = left + QStringLiteral("/move.bin");
     const QString moveDestination = right + QStringLiteral("/move.bin");

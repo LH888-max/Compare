@@ -75,6 +75,30 @@ int main(int argc, char* argv[])
     failures += !require(result.ok && result.equal && result.differences.isEmpty(),
                          "empty headerless tables should compare equal");
 
+    const QByteArray bom = QByteArray::fromHex("efbbbf");
+    for (const char delimiter : {',', '\t'}) {
+        tablecompare::TableCompareOptions signedOptions;
+        signedOptions.delimiter = delimiter;
+        const QByteArray header = QByteArray("\"id") + delimiter + "part\"" + delimiter + "name\r\n";
+        const QByteArray rows = header + "1" + delimiter + "Alpha\r\n";
+        failures += !require(writeFile(leftPath, bom + rows) && writeFile(rightPath, rows),
+                             "signed and unsigned table fixtures should be written");
+        result = tablecompare::compareTables(leftPath, rightPath, signedOptions);
+        failures += !require(result.ok && result.equal, "BOM must precede quoted CSV and TSV headers");
+        failures += !require(writeFile(rightPath, header + "1" + delimiter + bom + "Alpha\r\n"),
+                             "interior signature fixture should be written");
+        result = tablecompare::compareTables(leftPath, rightPath, signedOptions);
+        failures += !require(result.ok && result.differences.size() == 1
+                             && result.differences.first().offsetA == quint64(header.size() + 3)
+                             && result.differences.first().offsetB == quint64(header.size()),
+                             "only the initial signature is ignored and offsets include its bytes");
+        signedOptions.ignoreCase = true;
+        signedOptions.ignoreWhitespace = true;
+        result = tablecompare::compareTables(leftPath, rightPath, signedOptions);
+        failures += !require(result.ok && !result.equal,
+                             "case and whitespace normalization must preserve an interior U+FEFF");
+    }
+
     const QByteArray quoted = "id,text,tail\r\n1,\"a,b\",\r\n2,\"line 1\nline \"\"2\"\"\",x\r\n";
     failures += !require(writeFile(leftPath, quoted) && writeFile(rightPath, quoted),
                          "quoted CSV fixtures should be written");

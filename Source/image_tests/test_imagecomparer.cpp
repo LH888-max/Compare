@@ -99,6 +99,17 @@ int main(int argc, char* argv[])
                          && result.differenceRegions == QVector<QRect>({QRect(3, 0, 1, 2)}),
                          "missing pixels should remain different and safe at maximum tolerance");
 
+    failures += !require(saveImage(leftPath, left.copy(0, 0, 2, 1))
+                         && saveImage(rightPath, left.copy(0, 0, 1, 2)),
+                         "cross-shaped fixtures should be written");
+    result = imagecompare::compareImages(leftPath, rightPath);
+    failures += !require(result.ok && !result.equal && result.totalPixels == 3
+                         && result.differingPixels == 2
+                         && result.differenceImage.pixel(1, 1) == qRgb(0, 0, 0)
+                         && result.differenceImage.pixel(1, 0) == qRgb(255, 45, 45)
+                         && result.differenceImage.pixel(0, 1) == qRgb(255, 45, 45),
+                         "pixels outside both images must remain background and uncounted");
+
     int cancelChecks = 0;
     result = imagecompare::compareImages(
         leftPath,

@@ -4,8 +4,11 @@
 #include "foldercomparer.h"
 #include "foldercopy.h"
 #include "folderoperation.h"
+#include "workflowux.h"
 
 #include <QDialog>
+#include <QJsonObject>
+#include <optional>
 
 class FolderCompareThread;
 class QAction;
@@ -27,21 +30,30 @@ class FolderCompareDialog : public QDialog {
     Q_OBJECT
 
 public:
-    explicit FolderCompareDialog(QWidget* parent = 0);
+    explicit FolderCompareDialog(QWidget* parent = nullptr, const workflowux::AppMenus& menus = {});
     ~FolderCompareDialog();
     bool canRecompare() const;
     void recompare();
     QString inputPath(bool rightSide) const;
     void setInputPath(bool rightSide, const QString& path);
+    bool busy() const { return thread_ || operationThread_; }
+    bool rejectBusyDrop();
+    void setDropStatus(const QString& message);
+    std::optional<bool> dropSide(const QPoint& globalPos) const;
+    void dropFolders(const QStringList& paths, std::optional<bool> side);
+    QJsonObject sessionState() const;
+    bool restoreState(const QJsonObject& state, QString* error);
+    void cancelCompare();
 
 signals:
+    void busyChanged();
+    void inputsChanged();
     void openFilesRequested(const QString& leftPath, const QString& rightPath);
 
 private slots:
     void browseLeft();
     void browseRight();
     void startCompare();
-    void cancelCompare();
     void updateProgress(bool enumerating,
                         quint64 filesTotal,
                         quint64 filesProcessed,

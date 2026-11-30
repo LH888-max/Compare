@@ -151,7 +151,10 @@ ImageCompareResult compareImages(const QString& pathA,
     result.sameDimensions = sizeA == sizeB;
     const int width = qMax(result.widthA, result.widthB);
     const int height = qMax(result.heightA, result.heightB);
-    result.totalPixels = static_cast<quint64>(width) * static_cast<quint64>(height);
+    const quint64 canvasPixels = quint64(width) * height;
+    result.totalPixels = quint64(sizeA.width()) * sizeA.height()
+        + quint64(sizeB.width()) * sizeB.height()
+        - quint64(qMin(sizeA.width(), sizeB.width())) * qMin(sizeA.height(), sizeB.height());
     const int maximumBlockColumns = 256;
     const int maximumBlockRows = 256;
     result.differenceRegionBlockWidth = qMax(1, (width + maximumBlockColumns - 1)
@@ -169,7 +172,7 @@ ImageCompareResult compareImages(const QString& pathA,
     // A full-size mask is useful for normal images, but would defeat the
     // bounded tile path for very large images.
     const bool createFullDifferenceImage = options.createDifferenceImage
-        && result.totalPixels <= 64ull * 1024ull * 1024ull;
+        && canvasPixels <= 64ull * 1024ull * 1024ull;
     if (createFullDifferenceImage) {
         result.differenceImage = QImage(width, height, QImage::Format_ARGB32);
         if (result.differenceImage.isNull() && width > 0 && height > 0) {
@@ -229,6 +232,7 @@ ImageCompareResult compareImages(const QString& pathA,
                         && x < result.widthA && y < result.heightA;
                     const bool hasB = rowB && localX < imageB.width()
                         && x < result.widthB && y < result.heightB;
+                    if (!hasA && !hasB) continue;
                     const int difference = hasA && hasB
                         ? channelDifference(rowA[localX], rowB[localX], options.includeAlpha) : 255;
                     result.maxChannelDifference = qMax(result.maxChannelDifference, difference);

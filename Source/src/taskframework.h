@@ -9,6 +9,7 @@
 #include <QVector>
 
 #include "textcomparer.h"
+#include "foldercomparer.h"
 
 #include <functional>
 #include <memory>
@@ -269,6 +270,9 @@ public:
     Kind kind() const override;
     bool open(const QString &left, const QString &right, QString *error = nullptr) override;
     bool run(TaskContext &context) override;
+    foldercompare::FolderCompareResult compare(TaskContext &context,
+        const foldercompare::FolderCompareOptions &options,
+        foldercompare::ProgressCallback progress = {}) const;
 
 private:
     QString left_;

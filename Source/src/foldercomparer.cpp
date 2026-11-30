@@ -327,6 +327,9 @@ FolderCompareResult compareFolders(const QString& leftRoot,
             }
         }
 
+        if (entry.status == ReadError && result.error.isEmpty()) {
+            result.error = QString::fromUtf8("读取文件失败：%1（%2）").arg(entry.relativePath, entry.detail);
+        }
         result.entries.append(entry);
         ++result.progress.filesProcessed;
         if (onProgress) {
@@ -334,7 +337,7 @@ FolderCompareResult compareFolders(const QString& leftRoot,
         }
     }
 
-    result.ok = true;
+    result.ok = result.error.isEmpty();
     return result;
 }
 
