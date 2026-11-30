@@ -30,7 +30,7 @@ QString text(const char* value)
 }
 
 const quint64 kMaximumTotalBytes = 64ull * 1024ull * 1024ull;
-const int kMaximumAutomaticRecompareCharacters = 4 * 1024 * 1024;
+const int kAutoRecompareMax = 4 * 1024 * 1024;
 
 bool insertLine(QPlainTextEdit* editor, quint64 beforeLine, const QString& value)
 {
@@ -92,8 +92,8 @@ TextEditDialog::TextEditDialog(const QString& leftPath,
       saveBothButton_(new QPushButton(text("保存两侧（逐文件原子）"), this)),
       previousDifferenceButton_(new QPushButton(text("上一处差异"), this)),
       nextDifferenceButton_(new QPushButton(text("下一处差异"), this)),
-      copyLeftToRightButton_(new QPushButton(text("右侧采用左侧"), this)),
-      copyRightToLeftButton_(new QPushButton(text("左侧采用右侧"), this)),
+      copyLeftButton_(new QPushButton(text("右侧采用左侧"), this)),
+      copyRightButton_(new QPushButton(text("左侧采用右侧"), this)),
       differenceLabel_(new QLabel(this)),
       searchSideCombo_(new QComboBox(this)),
       goToLineSpin_(new QSpinBox(this)),
@@ -130,8 +130,8 @@ TextEditDialog::TextEditDialog(const QString& leftPath,
     saveBothButton_->setObjectName(QStringLiteral("saveBothTextButton"));
     previousDifferenceButton_->setObjectName(QStringLiteral("previousTextDifferenceButton"));
     nextDifferenceButton_->setObjectName(QStringLiteral("nextTextDifferenceButton"));
-    copyLeftToRightButton_->setObjectName(QStringLiteral("copyTextDifferenceLeftToRightButton"));
-    copyRightToLeftButton_->setObjectName(QStringLiteral("copyTextDifferenceRightToLeftButton"));
+    copyLeftButton_->setObjectName(QStringLiteral("copyTextDifferenceLeftToRightButton"));
+    copyRightButton_->setObjectName(QStringLiteral("copyTextDifferenceRightToLeftButton"));
     searchSideCombo_->setObjectName(QStringLiteral("textSearchSide"));
     goToLineSpin_->setObjectName(QStringLiteral("textGoToLine"));
     goToLineButton_->setObjectName(QStringLiteral("goToTextLineButton"));
@@ -186,8 +186,8 @@ TextEditDialog::TextEditDialog(const QString& leftPath,
     controls->addWidget(syncScrollCheck_);
     controls->addWidget(previousDifferenceButton_);
     controls->addWidget(nextDifferenceButton_);
-    controls->addWidget(copyLeftToRightButton_);
-    controls->addWidget(copyRightToLeftButton_);
+    controls->addWidget(copyLeftButton_);
+    controls->addWidget(copyRightButton_);
     controls->addWidget(differenceLabel_);
     controls->addStretch(1);
     controls->addWidget(reloadButton_);
@@ -228,10 +228,10 @@ TextEditDialog::TextEditDialog(const QString& leftPath,
             this, &TextEditDialog::previousDifference);
     connect(nextDifferenceButton_, &QPushButton::clicked,
             this, &TextEditDialog::nextDifference);
-    connect(copyLeftToRightButton_, &QPushButton::clicked,
-            this, &TextEditDialog::copyDifferenceLeftToRight);
-    connect(copyRightToLeftButton_, &QPushButton::clicked,
-            this, &TextEditDialog::copyDifferenceRightToLeft);
+    connect(copyLeftButton_, &QPushButton::clicked,
+            this, &TextEditDialog::copyLeftSide);
+    connect(copyRightButton_, &QPushButton::clicked,
+            this, &TextEditDialog::copyRightSide);
     connect(findPreviousButton_, &QPushButton::clicked, this, &TextEditDialog::findPrevious);
     connect(findNextButton_, &QPushButton::clicked, this, &TextEditDialog::findNext);
     connect(replaceButton_, &QPushButton::clicked, this, &TextEditDialog::replaceCurrent);
@@ -373,12 +373,12 @@ void TextEditDialog::nextDifference()
     navigateDifference(1);
 }
 
-void TextEditDialog::copyDifferenceLeftToRight()
+void TextEditDialog::copyLeftSide()
 {
     copyCurrentDifference(true);
 }
 
-void TextEditDialog::copyDifferenceRightToLeft()
+void TextEditDialog::copyRightSide()
 {
     copyCurrentDifference(false);
 }
@@ -580,8 +580,8 @@ void TextEditDialog::setEditorsEnabled(bool enabled)
     saveBothButton_->setEnabled(enabled);
     previousDifferenceButton_->setEnabled(enabled && !differences_.isEmpty());
     nextDifferenceButton_->setEnabled(enabled && !differences_.isEmpty());
-    copyLeftToRightButton_->setEnabled(false);
-    copyRightToLeftButton_->setEnabled(false);
+    copyLeftButton_->setEnabled(false);
+    copyRightButton_->setEnabled(false);
     searchSideCombo_->setEnabled(enabled);
     goToLineSpin_->setEnabled(enabled);
     goToLineButton_->setEnabled(enabled);
@@ -668,8 +668,8 @@ void TextEditDialog::applyDifferenceHighlights()
     rightEditor_->setExtraSelections(rightSelections);
     previousDifferenceButton_->setEnabled(!differences_.isEmpty());
     nextDifferenceButton_->setEnabled(!differences_.isEmpty());
-    copyLeftToRightButton_->setEnabled(false);
-    copyRightToLeftButton_->setEnabled(false);
+    copyLeftButton_->setEnabled(false);
+    copyRightButton_->setEnabled(false);
     differenceLabel_->setText(differences_.isEmpty()
         ? text("没有可导航的已保留差异")
         : text("已高亮 %1 处已保留差异").arg(differences_.size()));
@@ -697,8 +697,8 @@ void TextEditDialog::navigateDifference(int delta)
                           && difference.lineA > 0 && difference.lineB > 0)
         || (difference.kind == textcompare::LeftOnly && difference.lineA > 0)
         || (difference.kind == textcompare::RightOnly && difference.lineB > 0);
-    copyLeftToRightButton_->setEnabled(canCopy);
-    copyRightToLeftButton_->setEnabled(canCopy);
+    copyLeftButton_->setEnabled(canCopy);
+    copyRightButton_->setEnabled(canCopy);
 }
 
 bool TextEditDialog::copyCurrentDifference(bool leftToRight)
@@ -798,7 +798,7 @@ void TextEditDialog::scheduleDynamicRecompare()
     if (!loaded_) return;
     if (leftEditor_->document()->characterCount()
             + rightEditor_->document()->characterCount()
-        > kMaximumAutomaticRecompareCharacters) {
+        > kAutoRecompareMax) {
         recompareTimer_->stop();
         statusLabel_->setText(text("当前编辑内容较大，为避免界面停顿已暂停自动重比较；按 F5 可手动重比较。"));
         return;
@@ -845,7 +845,7 @@ void TextEditDialog::invalidateDifferences()
     rightEditor_->setExtraSelections(QList<QTextEdit::ExtraSelection>());
     previousDifferenceButton_->setEnabled(false);
     nextDifferenceButton_->setEnabled(false);
-    copyLeftToRightButton_->setEnabled(false);
-    copyRightToLeftButton_->setEnabled(false);
+    copyLeftButton_->setEnabled(false);
+    copyRightButton_->setEnabled(false);
     differenceLabel_->setText(text("文本已修改，旧差异导航已失效"));
 }

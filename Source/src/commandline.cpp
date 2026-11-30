@@ -582,7 +582,7 @@ int invocationError(const QString& message, QTextStream* output, QTextStream* er
 
 namespace commandline {
 
-bool isCommandLineRequest(int argc, char* argv[])
+bool isCliRequest(int argc, char* argv[])
 {
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--binary-compare") == 0

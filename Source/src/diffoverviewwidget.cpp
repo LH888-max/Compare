@@ -72,7 +72,7 @@ void DiffOverviewWidget::setDifferenceColors(const QColor& color,
     update();
 }
 
-void DiffOverviewWidget::setCurrentMarkerVisible(bool visible)
+void DiffOverviewWidget::showMarker(bool visible)
 {
     if (currentMarkerVisible_ == visible) {
         return;
@@ -147,7 +147,7 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
 
     painter.setPen(QPen(colors.color(QPalette::Highlight), 3));
     for (int i = 0; i < bookmarks_.size(); ++i) {
-        const int y = yForLogicalOffset(bookmarks_.at(i));
+        const int y = yAtOffset(bookmarks_.at(i));
         painter.drawLine(lane.left() - 3, y, lane.right() + 3, y);
     }
 
@@ -199,7 +199,7 @@ void DiffOverviewWidget::mousePressEvent(QMouseEvent* event)
     draggingViewport_ = true;
     dragAnchorY_ = indicator.height() / 2;
     setCursor(Qt::ClosedHandCursor);
-    emit logicalOffsetActivated(logicalOffsetForViewportTop(event->pos().y() - dragAnchorY_));
+    emit logicalOffsetActivated(topLogicalOffset(event->pos().y() - dragAnchorY_));
     event->accept();
 }
 
@@ -208,7 +208,7 @@ void DiffOverviewWidget::mouseMoveEvent(QMouseEvent* event)
     if (!draggingViewport_ || !(event->buttons() & Qt::LeftButton)) {
         return;
     }
-    emit logicalOffsetActivated(logicalOffsetForViewportTop(event->pos().y() - dragAnchorY_));
+    emit logicalOffsetActivated(topLogicalOffset(event->pos().y() - dragAnchorY_));
     event->accept();
 }
 
@@ -217,7 +217,7 @@ void DiffOverviewWidget::mouseReleaseEvent(QMouseEvent* event)
     if (event->button() != Qt::LeftButton || !draggingViewport_) {
         return;
     }
-    emit logicalOffsetActivated(logicalOffsetForViewportTop(event->pos().y() - dragAnchorY_));
+    emit logicalOffsetActivated(topLogicalOffset(event->pos().y() - dragAnchorY_));
     draggingViewport_ = false;
     setCursor(Qt::OpenHandCursor);
     event->accept();
@@ -258,7 +258,7 @@ int DiffOverviewWidget::heightForDifference(int index) const
     return static_cast<int>((std::max)(static_cast<quint64>(3), clamped));
 }
 
-int DiffOverviewWidget::yForLogicalOffset(quint64 logicalOffset) const
+int DiffOverviewWidget::yAtOffset(quint64 logicalOffset) const
 {
     const int available = (std::max)(1, height() - 16);
     if (totalBytes_ == 0) {
@@ -314,7 +314,7 @@ QRect DiffOverviewWidget::viewportIndicatorRect() const
     return QRect(lane.left(), top, lane.width(), height);
 }
 
-quint64 DiffOverviewWidget::logicalOffsetForViewportTop(int top) const
+quint64 DiffOverviewWidget::topLogicalOffset(int top) const
 {
     const QRect lane = rect().adjusted(3, 8, -3, -8);
     const int indicatorHeight = viewportIndicatorRect().height();

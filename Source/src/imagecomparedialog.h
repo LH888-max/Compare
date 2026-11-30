@@ -49,11 +49,11 @@ private slots:
     void previousDifferenceRegion();
     void nextDifferenceRegion();
     void saveDifferenceImage();
-    void saveDifferenceImageToPath(const QString& path);
+    void saveDiffImage(const QString& path);
 
 private:
     void setRunning(bool running);
-    void setPreviewControlsEnabled(bool enabled);
+    void setPreview(bool enabled);
     void refreshPreviews();
     void showImagePreview(QLabel* label, QScrollArea* scroll, const QImage& image);
     QImage transformedPreview(const QImage& image) const;

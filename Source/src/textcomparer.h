@@ -115,5 +115,6 @@ InlineAlignment alignInlineText(const QString& textA,
 } // namespace textcompare
 
 Q_DECLARE_METATYPE(QVector<textcompare::TextDifference>)
+Q_DECLARE_METATYPE(textcompare::TextProgress)
 
 #endif // TEXTCOMPARER_H

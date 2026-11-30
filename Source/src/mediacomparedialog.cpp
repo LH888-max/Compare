@@ -319,7 +319,7 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
     QWidget* sessionStatusBar = new QWidget(this);
     sessionStatusBar->setObjectName(QStringLiteral("sessionStatusBar"));
     sessionStatusBar->setLayout(status);
-    workflowux::configureSessionStatusBar(sessionStatusBar);
+    workflowux::setStatusBar(sessionStatusBar);
 
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
@@ -523,7 +523,7 @@ void MediaCompareDialog::comparisonFailed(const QString& error)
 void MediaCompareDialog::populateTable()
 {
     model_->refresh(&result_, differencesOnlyCheck_->isChecked());
-    pairedResults_->setEmptyStateText(
+    pairedResults_->setEmptyText(
         differencesOnlyCheck_->isChecked() && model_->rowCount() == 0
             ? text("当前筛选没有匹配结果")
             : text("没有可显示的比较结果"));

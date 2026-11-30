@@ -33,7 +33,7 @@ public:
 private slots:
     void browseLeft();
     void browseRight();
-    void browseSortTemporaryDirectory();
+    void browseTempDir();
     void refreshXlsxSheets();
     void updateSortControls();
     void startCompare();
@@ -52,7 +52,7 @@ private slots:
 private:
     void setRunning(bool running);
     void populateTable();
-    bool parseAdditionalKeyColumns(QVector<int>* columns, QString* error) const;
+    bool parseKeyColumns(QVector<int>* columns, QString* error) const;
     bool parseIgnoredColumns(const QVector<int>& keyColumns,
                              QSet<int>* columns,
                              QString* error) const;

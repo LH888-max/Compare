@@ -131,7 +131,7 @@ int main(int argc, char* argv[])
                          && result.differenceRegions.at(0) == QRect(1, 1, 2, 2)
                          && result.differenceRegions.at(1) == QRect(7, 5, 1, 1)
                          && result.differenceRegionBlockWidth == 1
-                         && result.differenceRegionBlockHeight == 1,
+                         && result.regionHeight == 1,
                          "eight-connected pixel regions should be ordered by their first scan position");
 
     QImage largeLeft(300, 300, QImage::Format_ARGB32);
@@ -145,7 +145,7 @@ int main(int argc, char* argv[])
     result = imagecompare::compareImages(leftPath, rightPath);
     failures += !require(result.ok && result.differenceRegions.size() == 2
                          && result.differenceRegionBlockWidth == 2
-                         && result.differenceRegionBlockHeight == 2
+                         && result.regionHeight == 2
                          && result.differenceRegions.at(0) == QRect(0, 0, 2, 2)
                          && result.differenceRegions.at(1) == QRect(298, 298, 2, 2),
                          "large images should use a bounded 256 by 256 region grid");

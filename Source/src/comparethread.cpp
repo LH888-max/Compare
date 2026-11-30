@@ -10,14 +10,13 @@ CompareThread::CompareThread(const QString& pathA,
     : QThread(parent),
       pathA_(pathA),
       pathB_(pathB),
-      options_(options),
-      cancelRequested_(false)
+      options_(options)
 {
 }
 
 void CompareThread::requestCancel()
 {
-    cancelRequested_.store(true);
+    cancellation_.requestCancel();
 }
 
 void CompareThread::run()
@@ -26,9 +25,8 @@ void CompareThread::run()
     const QByteArray pathBUtf8 = pathB_.toUtf8();
 
     bincompare::CompareResult result;
-    comparetask::TaskCancellation cancellation;
     comparetask::TaskMemoryBudget memory(64 * 1024 * 1024);
-    comparetask::InMemoryResultSink sink(&memory);
+    comparetask::MemorySink sink(&memory);
     comparetask::CompareTaskController::execute(
         [this, &result, &pathAUtf8, &pathBUtf8](comparetask::TaskContext& context) {
             result = bincompare::compareFiles(
@@ -36,7 +34,7 @@ void CompareThread::run()
                 pathBUtf8.constData(),
                 options_,
                 [this]() {
-                    return cancelRequested_.load();
+                    return cancellation_.isCancelRequested();
                 },
                 [this](const bincompare::CompareProgress& progress) {
                     emit progressUpdated(progress.totalBytes,
@@ -50,7 +48,7 @@ void CompareThread::run()
             }
             return result.ok || result.canceled;
         },
-        cancellation,
+        cancellation_,
         memory,
         sink);
 

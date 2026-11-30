@@ -45,7 +45,7 @@ struct ImageCompareResult {
     QRect differenceBounds;
     QVector<QRect> differenceRegions;
     int differenceRegionBlockWidth;
-    int differenceRegionBlockHeight;
+    int regionHeight;
     QImage differenceImage;
 };
 

@@ -14,7 +14,7 @@ enum ExitCode {
     CanceledExit = 3
 };
 
-bool isCommandLineRequest(int argc, char* argv[]);
+bool isCliRequest(int argc, char* argv[]);
 int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOutput);
 
 } // namespace commandline

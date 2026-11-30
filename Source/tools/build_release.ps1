@@ -106,7 +106,7 @@ Push-Location $sourceDir
 try {
     switch ($Phase) {
         'Toolchain' {
-            & (Join-Path $PSScriptRoot 'verify_v3_toolchain.ps1') -AllowMissingImageFormats
+            & (Join-Path $PSScriptRoot 'verify_toolchain.ps1') -AllowMissingImageFormats
             if ($LASTEXITCODE -ne 0) {
                 throw "工具链验证失败，退出码 $LASTEXITCODE"
             }

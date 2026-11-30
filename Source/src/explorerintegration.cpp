@@ -8,7 +8,7 @@ namespace {
 
 const QString kSelectLeftOption = QStringLiteral("--shell-select-left");
 const QString kCompareToOption = QStringLiteral("--shell-compare-to");
-const QString kSelectedLeftPathKey = QStringLiteral("explorer/selectedLeftPath");
+const QString kLeftPathKey = QStringLiteral("explorer/selectedLeftPath");
 
 QString normalizedExistingPath(const QString& path)
 {
@@ -53,7 +53,7 @@ Result handleStartupArguments(const QStringList& arguments, QSettings* settings)
     }
 
     if (arguments.constFirst() == kSelectLeftOption) {
-        settings->setValue(kSelectedLeftPathKey, currentPath);
+        settings->setValue(kLeftPathKey, currentPath);
         settings->sync();
         if (settings->status() != QSettings::NoError) {
             return errorResult(QStringLiteral("无法保存左侧项目：当前用户设置写入失败。"));
@@ -63,7 +63,7 @@ Result handleStartupArguments(const QStringList& arguments, QSettings* settings)
         return result;
     }
 
-    const QString savedValue = settings->value(kSelectedLeftPathKey).toString();
+    const QString savedValue = settings->value(kLeftPathKey).toString();
     if (savedValue.isEmpty()) {
         return errorResult(QStringLiteral("尚未选择左侧项目。请先右键一个文件或文件夹并选择“Compare：选择为左侧”。"));
     }

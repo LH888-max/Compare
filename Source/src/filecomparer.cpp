@@ -24,21 +24,21 @@ const std::uint64_t kDefaultProgressInterval = 64ull * 1024ull * 1024ull;
 const std::size_t kDefaultMaxDifferences = 2000;
 const std::size_t kDefaultSampleBytes = 64;
 const std::size_t kDefaultAlignmentWindow = 64u * 1024u;
-const std::size_t kDefaultAlignmentAnchorBytes = 32;
-const std::size_t kAlignmentFailureSuppressionThreshold = 4u;
-const std::size_t kAlignmentShortAttemptSuppressionThreshold = 8u;
+const std::size_t kAlignAnchorBytes = 32;
+const std::size_t kAlignFailLimit = 4u;
+const std::size_t kAlignShortLimit = 8u;
 const std::size_t kAlignmentRangeSuppressionThreshold = 64u;
-const std::size_t kEqualPrefixScanBlockSize = 64u * 1024u;
+const std::size_t kEqualScanBlock = 64u * 1024u;
 
 std::size_t equalPrefixLength(const unsigned char* left,
                               const unsigned char* right,
                               std::size_t length)
 {
     std::size_t prefix = 0;
-    while (length - prefix >= kEqualPrefixScanBlockSize
+    while (length - prefix >= kEqualScanBlock
            && std::memcmp(left + prefix, right + prefix,
-                          kEqualPrefixScanBlockSize) == 0) {
-        prefix += kEqualPrefixScanBlockSize;
+                          kEqualScanBlock) == 0) {
+        prefix += kEqualScanBlock;
     }
     while (prefix < length && left[prefix] == right[prefix]) {
         ++prefix;
@@ -78,7 +78,7 @@ private:
 };
 
 #ifdef _WIN32
-std::wstring utf8ToWide(const std::string& text)
+std::wstring toWide(const std::string& text)
 {
     if (text.empty()) {
         return std::wstring();
@@ -117,7 +117,7 @@ std::FILE* fileFromHandle(HANDLE handle, int flags, const char* mode)
 
 std::FILE* openInputFile(const std::string& path)
 {
-    const std::wstring widePath = utf8ToWide(path);
+    const std::wstring widePath = toWide(path);
     if (widePath.empty()) {
         return 0;
     }
@@ -408,7 +408,7 @@ CompareOptions::CompareOptions()
       stopAfterMaxDifferences(true),
       sampleBytes(kDefaultSampleBytes),
       alignmentWindow(kDefaultAlignmentWindow),
-      alignmentAnchorBytes(kDefaultAlignmentAnchorBytes)
+      alignmentAnchorBytes(kAlignAnchorBytes)
 {
 }
 
@@ -660,10 +660,10 @@ CompareResult compareFiles(const std::string& pathA,
                 equalRun = 0;
                 alignmentFailureCount = 0;
                 alignmentShortAttemptCount = (std::min)(
-                    kAlignmentShortAttemptSuppressionThreshold,
+                    kAlignShortLimit,
                     alignmentShortAttemptCount + 1u);
                 if (alignmentShortAttemptCount
-                    >= kAlignmentShortAttemptSuppressionThreshold) {
+                    >= kAlignShortLimit) {
                     alignmentSuppressed = true;
                     alignmentReady = false;
                 }
@@ -680,16 +680,16 @@ CompareResult compareFiles(const std::string& pathA,
             }
             alignmentReady = false;
             alignmentFailureCount = (std::min)(
-                kAlignmentFailureSuppressionThreshold,
+                kAlignFailLimit,
                 alignmentFailureCount + 1u);
             alignmentShortAttemptCount = (std::min)(
-                kAlignmentShortAttemptSuppressionThreshold,
+                kAlignShortLimit,
                 alignmentShortAttemptCount + 1u);
-            if (alignmentFailureCount >= kAlignmentFailureSuppressionThreshold) {
+            if (alignmentFailureCount >= kAlignFailLimit) {
                 alignmentSuppressed = true;
             }
             if (alignmentShortAttemptCount
-                >= kAlignmentShortAttemptSuppressionThreshold) {
+                >= kAlignShortLimit) {
                 alignmentSuppressed = true;
             }
         }

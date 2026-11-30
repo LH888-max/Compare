@@ -133,7 +133,7 @@ QString featuresHtml()
               "<p>Ctrl+Shift+S 互换主窗口左右文件及对应起始偏移；F5 使用当前参数开始或重新执行比较；Esc 只取消正在运行的后台任务，空闲时不会关闭嵌入工作流。失败后开始按钮显示“重试”，修正输入或规则后可按 F5 再试。比较期间不要移动、覆盖或继续写入输入文件。</p>"));
 }
 
-QString shortcutsAndCliHtml()
+QString shortcutsHtml()
 {
     return pageHtml(
         text("快捷键与命令行"),
@@ -178,7 +178,7 @@ QString shortcutsAndCliHtml()
               "<div class='note'>命令行参数较多且会随版本演进，脚本应以本机 <code>--cli-help</code> 的输出为准。</div>"));
 }
 
-QString largeFilesAndLimitsHtml()
+QString limitsHtml()
 {
     return pageHtml(
         text("超大文件建议与已知限制"),
@@ -236,8 +236,8 @@ HelpDialog::HelpDialog(Page page, QWidget* parent)
     tabs_->setObjectName(QStringLiteral("helpTabs"));
     tabs_->addTab(browser(quickStartHtml(), QStringLiteral("quickStartHelp"), tabs_), text("快速开始"));
     tabs_->addTab(browser(featuresHtml(), QStringLiteral("featuresHelp"), tabs_), text("全部功能"));
-    tabs_->addTab(browser(shortcutsAndCliHtml(), QStringLiteral("shortcutsCliHelp"), tabs_), text("快捷键与 CLI"));
-    tabs_->addTab(browser(largeFilesAndLimitsHtml(), QStringLiteral("largeFilesHelp"), tabs_), text("大文件与限制"));
+    tabs_->addTab(browser(shortcutsHtml(), QStringLiteral("shortcutsCliHelp"), tabs_), text("快捷键与 CLI"));
+    tabs_->addTab(browser(limitsHtml(), QStringLiteral("largeFilesHelp"), tabs_), text("大文件与限制"));
     tabs_->addTab(browser(softwareInformationHtml(), QStringLiteral("softwareInformation"), tabs_), text("软件信息"));
     tabs_->setCurrentIndex(static_cast<int>(page));
 

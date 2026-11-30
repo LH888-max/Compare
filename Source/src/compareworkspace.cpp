@@ -18,8 +18,8 @@ const int kLegacyWorkspaceVersion = 1;
 const qint64 kMaximumWorkspaceBytes = 2 * 1024 * 1024;
 const int kMaximumWorkspaceSessions = 64;
 const int kMaximumStateFields = 64;
-const int kMaximumStateStringLength = 32768;
-const int kMaximumStateArrayItems = 4096;
+const int kStateStringMax = 32768;
+const int kStateItemsMax = 4096;
 
 QString text(const char* value)
 {
@@ -58,7 +58,7 @@ bool validStateValue(const QJsonValue& value)
         return true;
     }
     if (value.isString()) {
-        return value.toString().size() <= kMaximumStateStringLength;
+        return value.toString().size() <= kStateStringMax;
     }
     if (value.isDouble()) {
         const double number = value.toDouble();
@@ -70,7 +70,7 @@ bool validStateValue(const QJsonValue& value)
     }
 
     const QJsonArray array = value.toArray();
-    if (array.size() > kMaximumStateArrayItems) {
+    if (array.size() > kStateItemsMax) {
         return false;
     }
     for (const QJsonValue& item : array) {
@@ -153,7 +153,7 @@ CompareWorkspace::CompareWorkspace()
 {
 }
 
-bool isSupportedWorkspaceWorkflow(const QString& workflowId)
+bool supportsWorkspace(const QString& workflowId)
 {
     static const QSet<QString> workflowIds = {
         QStringLiteral("binary"),
@@ -179,7 +179,7 @@ bool validateWorkspaceEntry(const WorkspaceEntry& entry, QString* error)
         }
         return false;
     }
-    if (!isSupportedWorkspaceWorkflow(entry.workflowId)) {
+    if (!supportsWorkspace(entry.workflowId)) {
         if (error) {
             *error = text("工作区包含不支持的工作流：") + entry.workflowId;
         }

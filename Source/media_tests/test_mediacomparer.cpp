@@ -85,7 +85,7 @@ QByteArray waveWithInfo(const QString& title)
     return wave;
 }
 
-QByteArray rf64WithInfo(const QString& title)
+QByteArray rf64Info(const QString& title)
 {
     QByteArray format;
     appendLittleEndian16(&format, 1);
@@ -179,7 +179,7 @@ QByteArray mp4Atom(const QByteArray& type, const QByteArray& payload)
     return atom;
 }
 
-QByteArray mp4ExtendedAtom(const QByteArray& type, const QByteArray& payload)
+QByteArray extAtom(const QByteArray& type, const QByteArray& payload)
 {
     QByteArray atom;
     appendBigEndian32(&atom, 1);
@@ -223,7 +223,7 @@ QByteArray mp4WithTags(const QString& title,
     appendBigEndian32(&ftyp, 0);
     ftyp += QByteArray("M4A isom", 8);
     return mp4Atom("ftyp", ftyp)
-        + mp4ExtendedAtom("mdat", QByteArray(4096, '\x5a'))
+        + extAtom("mdat", QByteArray(4096, '\x5a'))
         + moov;
 }
 
@@ -264,7 +264,7 @@ QByteArray mp3WithTags(const QString& title,
     return data;
 }
 
-QByteArray mp3WithEmptyId3v1(const QString& title, const QString& artist)
+QByteArray mp3EmptyTag(const QString& title, const QString& artist)
 {
     QByteArray data = mp3WithTags(title, artist);
     data += QByteArray("TAG", 3) + QByteArray(125, '\0');
@@ -355,7 +355,7 @@ int main(int argc, char* argv[])
                          && reportFile.read(3) == QByteArray("\xEF\xBB\xBF", 3),
                          "media report should be atomically written as UTF-8 BOM CSV");
 
-    failures += !require(writeFile(left, mp3WithEmptyId3v1(QString::fromUtf8("夜曲"),
+    failures += !require(writeFile(left, mp3EmptyTag(QString::fromUtf8("夜曲"),
                                                            QString::fromUtf8("艺术家")))
                          && writeFile(right, mp3WithTags(QString::fromUtf8("夜曲"),
                                                          QString::fromUtf8("艺术家"))),
@@ -416,8 +416,8 @@ int main(int argc, char* argv[])
 
     const QString rf64Left = directory.filePath(QStringLiteral("left-rf64.wav"));
     const QString rf64Right = directory.filePath(QStringLiteral("right-rf64.wav"));
-    failures += !require(writeFile(rf64Left, rf64WithInfo(QStringLiteral("RF64 title")))
-                         && writeFile(rf64Right, rf64WithInfo(QStringLiteral("RF64 title"))),
+    failures += !require(writeFile(rf64Left, rf64Info(QStringLiteral("RF64 title")))
+                         && writeFile(rf64Right, rf64Info(QStringLiteral("RF64 title"))),
                          "RF64 fixtures should be written");
     result = mediacompare::compareMediaTags(rf64Left, rf64Right);
     failures += !require(result.ok && result.equal

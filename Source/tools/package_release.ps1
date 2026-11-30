@@ -5,11 +5,20 @@ param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('Stage', 'Package', 'Audit', 'Extract', 'Publish', 'FormalAudit')]
     [string]$Phase,
-    [string]$ReleaseName = 'V3.79_20260816_125839'
+    [string]$ReleaseName
 )
 
 $ErrorActionPreference = 'Stop'
 $sourceDir = Split-Path $PSScriptRoot -Parent
+$versionFile = Join-Path $sourceDir 'VERSION.txt'
+$versionText = Get-Content -LiteralPath $versionFile -Raw -Encoding utf8
+if ($versionText -notmatch '(?m)^Software-Version: V(\d+)\.(\d+)\r?$') { throw 'VERSION.txt 版本号无效。' }
+$label = 'V{0}.{1:d2}' -f $Matches[1], [int]$Matches[2]
+if ($versionText -notmatch '(?m)^Build: (\d{8}_\d{6})\r?$') { throw 'VERSION.txt 构建号无效。' }
+$expected = $label + '_' + $Matches[1]
+if (-not $ReleaseName) { $ReleaseName = $expected }
+if ($ReleaseName -cne $expected) { throw "发布目录名和源码版本不一致：$ReleaseName / $expected" }
+$docs = Join-Path $sourceDir "release/$label"
 $workDir = Split-Path $sourceDir -Parent
 $installDir = Join-Path $workDir '_install\v3-msvc2022-release'
 $stagingDir = Join-Path $workDir ("_staging_" + $ReleaseName)
@@ -150,6 +159,20 @@ function Test-TreesEqual {
     return $expected.Count
 }
 
+function Test-Manifest {
+    param([string]$Path, $Tree)
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    foreach ($line in [System.IO.File]::ReadLines($Path)) {
+        if ($line -cnotmatch '^([A-F0-9]{64})  (\d+)  (.+)$') { throw "清单行格式无效：$Path" }
+        $name = $Matches[3]
+        $entry = $Tree[$name]
+        if (-not $entry -or -not $seen.Add($name) -or $entry.Hash -cne $Matches[1] -or $entry.Length -ne [long]$Matches[2]) {
+            throw "清单和目录不符：$Path / $name"
+        }
+    }
+    if ($seen.Count -ne $Tree.Count) { throw "清单没有覆盖完整目录：$Path" }
+}
+
 function Write-TreeManifest {
     param(
         [Parameter(Mandatory = $true)][string]$TreePath,
@@ -178,30 +201,11 @@ switch ($Phase) {
         Copy-Item -LiteralPath $installDir -Destination $runtimeDir -Recurse
         Copy-Item -LiteralPath $sourceDir -Destination $stagedSourceDir -Recurse
         Copy-Item -LiteralPath (Join-Path $sourceDir 'VERSION.txt') -Destination (Join-Path $stagingDir 'VERSION.txt')
-        foreach ($document in @('README.md', 'TASK_CHECKLIST.md')) {
-            $documentSource = if ($document -eq 'README.md') {
-                Join-Path $workDir 'README.md'
-            } else {
-                Join-Path $sourceDir 'docs\V4.01_PATH_DRAG_STATUS.md'
-            }
+        foreach ($document in @('README.md', 'TASK_CHECKLIST.md', 'BUILD_INFO.txt')) {
+            $documentSource = Join-Path $docs $document
             if (-not (Test-Path -LiteralPath $documentSource -PathType Leaf)) { throw "发布文档缺少：$documentSource" }
             Copy-Item -LiteralPath $documentSource -Destination (Join-Path $stagingDir $document)
         }
-        $buildInfo = @"
-Software-Version: V4.1
-Build: 20260910_120000
-Build-Date: 2026-09-09
-Release-Status: candidate
-Formal-Audit: not-run
-Primary-Goal: V4.01 Beyond-style path input, session defaults and visual UX
-Toolchain: PowerShell 7; MSVC 19.44 x64; Qt 6.8.3; C++20
-CTest: see separately captured test evidence
-QML-Lint: see separately captured lint evidence
-Runtime-Dependencies: see separately captured install audit evidence
-Large-File-Evidence: local regression passed; customer real 100GB/300GB validation not obtained
-Candidate-Package: $ReleaseName
-"@
-        Set-Content -LiteralPath (Join-Path $stagingDir 'BUILD_INFO.txt') -Value $buildInfo -Encoding utf8
         Write-Output "RESULT=STAGE_READY; staging=$stagingDir"
     }
     'Package' {
@@ -230,6 +234,8 @@ Candidate-Package: $ReleaseName
             -not (Test-Path -LiteralPath $sourceManifest -PathType Leaf)) {
             throw '发布清单缺失，请先执行 Package。'
         }
+        Test-Manifest -Path $runtimeManifest -Tree $runtime
+        Test-Manifest -Path $sourceManifest -Tree $source
         $zipFiles = Get-ChildItem -LiteralPath $stagingDir -Recurse -File -Filter '*.zip'
         if ($zipFiles.Count -ne 0) { throw "新版本目录不得包含 ZIP：$($zipFiles[0].FullName)" }
         $runtimeBytes = ($runtime.Values | Measure-Object -Property Length -Sum).Sum
@@ -261,6 +267,9 @@ Candidate-Package: $ReleaseName
             throw "正式目录不存在：$formalDir"
         }
         $count = Test-TreesEqual -ExpectedPath $stagingDir -ActualPath $formalDir
+        foreach ($pair in @(@('Compare', 'RUNTIME_MANIFEST.txt'), @('Source', 'SOURCE_MANIFEST.txt'))) {
+            Test-Manifest -Path (Join-Path $formalDir $pair[1]) -Tree (Get-TreeMap -TreePath (Join-Path $formalDir $pair[0]))
+        }
         $zipFiles = Get-ChildItem -LiteralPath $formalDir -Recurse -File -Filter '*.zip'
         if ($zipFiles.Count -ne 0) { throw "正式目录不得包含 ZIP：$($zipFiles[0].FullName)" }
         Write-Output "RESULT=FORMAL_AUDIT_READY; files=$count; formal=$formalDir"

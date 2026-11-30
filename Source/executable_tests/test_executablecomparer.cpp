@@ -16,7 +16,7 @@ bool require(bool condition, const char* message)
     return condition;
 }
 
-QByteArray utf16LittleEndian(const QString& value)
+QByteArray utf16Le(const QString& value)
 {
     QByteArray result;
     result.reserve(value.size() * 2);
@@ -41,9 +41,9 @@ bool patchDescription(const QString& path)
         return false;
     }
     QByteArray data = file.readAll();
-    const QByteArray before = utf16LittleEndian(
+    const QByteArray before = utf16Le(
         QStringLiteral("Executable compare fixture A"));
-    const QByteArray after = utf16LittleEndian(
+    const QByteArray after = utf16Le(
         QStringLiteral("Executable compare fixture B"));
     if (before.size() != after.size()) {
         return false;

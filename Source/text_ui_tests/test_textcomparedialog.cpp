@@ -1,4 +1,5 @@
 #include "textcomparedialog.h"
+#include "textcomparethread.h"
 #include "diffoverviewwidget.h"
 #include "texteditdialog.h"
 #include "workflowux.h"
@@ -8,8 +9,10 @@
 #include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
+#include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QFileInfo>
 #include <QFont>
 #include <QImage>
 #include <QKeySequence>
@@ -17,6 +20,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QPlainTextEdit>
 #include <QPixmap>
@@ -95,7 +99,7 @@ int foldedPlaceholderCount(const QPlainTextEdit* editor)
     return folded;
 }
 
-int blockNumberForExactText(const QPlainTextEdit* editor, const QString& text)
+int exactBlock(const QPlainTextEdit* editor, const QString& text)
 {
     for (QTextBlock block = editor->document()->firstBlock();
          block.isValid(); block = block.next()) {
@@ -104,7 +108,7 @@ int blockNumberForExactText(const QPlainTextEdit* editor, const QString& text)
     return -1;
 }
 
-QPoint firstFoldedPlaceholderPoint(const QPlainTextEdit* editor)
+QPoint firstFoldPoint(const QPlainTextEdit* editor)
 {
     for (QTextBlock block = editor->document()->firstBlock();
          block.isValid(); block = block.next()) {
@@ -115,7 +119,7 @@ QPoint firstFoldedPlaceholderPoint(const QPlainTextEdit* editor)
     return QPoint(-1, -1);
 }
 
-int visibleCopyArrowCount(const QWidget& root, const QString& objectNamePrefix)
+int copyArrowCount(const QWidget& root, const QString& objectNamePrefix)
 {
     int count = 0;
     const QList<QToolButton*> buttons = root.findChildren<QToolButton*>();
@@ -171,7 +175,7 @@ QRect visibleWindowFrame(QWidget& widget)
         : QRect();
 }
 
-bool readDwmColorAttribute(QWidget& widget, DWORD attribute, COLORREF* color)
+bool readDwmColor(QWidget& widget, DWORD attribute, COLORREF* color)
 {
     if (!color) return false;
     typedef HRESULT (WINAPI *DwmGetWindowAttributeFunction)(
@@ -330,6 +334,8 @@ int main(int argc, char* argv[])
     QToolButton* rightPathSave = dialog.findChild<QToolButton*>(
         QStringLiteral("textRightPathSavePlaceholder"));
     QCheckBox* ignoreCase = dialog.findChild<QCheckBox*>(QStringLiteral("textIgnoreCase"));
+    QCheckBox* ignoreWhitespace = dialog.findChild<QCheckBox*>(
+        QStringLiteral("textIgnoreWhitespace"));
     QSpinBox* maxDifferences = dialog.findChild<QSpinBox*>(
         QStringLiteral("textMaxDifferences"));
     QCheckBox* stopAtMax = dialog.findChild<QCheckBox*>(
@@ -421,9 +427,9 @@ int main(int argc, char* argv[])
         QStringLiteral("textCopySectionLeftToRight"));
     QToolButton* copySectionRightToLeft = dialog.findChild<QToolButton*>(
         QStringLiteral("textCopySectionRightToLeft"));
-    QAction* copySectionToRightAction = dialog.findChild<QAction*>(
+    QAction* copyRightAction = dialog.findChild<QAction*>(
         QStringLiteral("textCopySectionToRightAction"));
-    QAction* copySectionToLeftAction = dialog.findChild<QAction*>(
+    QAction* copyLeftAction = dialog.findChild<QAction*>(
         QStringLiteral("textCopySectionToLeftAction"));
     QAction* previousDifferenceAction = dialog.findChild<QAction*>(
         QStringLiteral("textPreviousDifferenceAction"));
@@ -492,7 +498,7 @@ int main(int argc, char* argv[])
     if (!require(leftEdit && rightEdit && leftPathLine && rightPathLine
                  && leftPathSlot && rightPathSlot
                  && leftBrowse && rightBrowse && leftPathSave && rightPathSave
-                 && ignoreCase && maxDifferences && stopAtMax
+                 && ignoreCase && ignoreWhitespace && maxDifferences && stopAtMax
                  && advanced && advancedOptions
                  && customTitleBar && customTitle && customTitleIcon
                  && titleMinimize && titleMaximize && titleClose
@@ -513,7 +519,7 @@ int main(int argc, char* argv[])
                   && toolbarHome && toolbarSessions && filterMinor
                   && toolbarFormat && toolbarCopy && toolbarSwap
                   && copySectionLeftToRight && copySectionRightToLeft
-                  && copySectionToRightAction && copySectionToLeftAction
+                  && copyRightAction && copyLeftAction
                   && previousDifferenceAction && nextDifferenceAction
                   && hexDetailsAction && alignmentDetailsAction
                   && toggleBookmark3Action && goToBookmark3Action
@@ -531,6 +537,327 @@ int main(int argc, char* argv[])
                   "text dialog controls should be discoverable")) {
         return 1;
     }
+
+    TextCompareDialog contractDialog(leftPath, rightPath);
+    QCheckBox* contractIgnoreWhitespace = contractDialog.findChild<QCheckBox*>(
+        QStringLiteral("textIgnoreWhitespace"));
+    QCheckBox* contractIgnoreCase = contractDialog.findChild<QCheckBox*>(
+        QStringLiteral("textIgnoreCase"));
+    QSpinBox* contractMaxDifferences = contractDialog.findChild<QSpinBox*>(
+        QStringLiteral("textMaxDifferences"));
+    QCheckBox* contractStopAtMax = contractDialog.findChild<QCheckBox*>(
+        QStringLiteral("textStopAtMaxDifferences"));
+    if (!require(contractIgnoreWhitespace && contractIgnoreCase
+                     && contractMaxDifferences && contractStopAtMax,
+                 "text typed session controls should be available on a fresh page")) {
+        return 1;
+    }
+    contractIgnoreWhitespace->setChecked(true);
+    contractIgnoreCase->setChecked(true);
+    contractMaxDifferences->setValue(1234);
+    contractStopAtMax->setChecked(true);
+    contractDialog.setTextBookmarks({qMakePair(3, quint64(2))});
+    const texttask::TextSessionState snapshot = contractDialog.sessionState();
+    if (!require(snapshot.leftPath == leftPath
+                     && snapshot.rightPath == rightPath
+                     && snapshot.options.ignoreWhitespace
+                     && snapshot.options.ignoreCase
+                     && snapshot.options.maxDifferences == 1234
+                     && snapshot.options.stopAfterMaxDifferences
+                     && snapshot.bookmarks == QVector<QPair<int, quint64> >{
+                            qMakePair(3, quint64(2))}
+                     && !snapshot.dirty
+                     && snapshot.generation == 0
+                     && snapshot.leftInputOrigin == texttask::TextInputOrigin::DirectPage
+                     && snapshot.rightInputOrigin == texttask::TextInputOrigin::DirectPage
+                     && snapshot.sessionOrigin == texttask::TextSessionOrigin::Live,
+                 "text typed session snapshot should retain paths, options and bookmarks")) {
+        return 1;
+    }
+    contractIgnoreWhitespace->setChecked(false);
+    contractIgnoreCase->setChecked(false);
+    contractMaxDifferences->setValue(1);
+    contractStopAtMax->setChecked(false);
+    contractDialog.setTextBookmarks({});
+    QString restoreError;
+    if (!require(contractDialog.restoreSessionState(snapshot, &restoreError),
+                 "text typed session snapshot should restore through the page contract")) {
+        return 1;
+    }
+    if (!require(contractIgnoreWhitespace->isChecked()
+                     && contractIgnoreCase->isChecked()
+                     && contractMaxDifferences->value() == 1234
+                     && contractStopAtMax->isChecked()
+                     && contractDialog.textBookmarks() == snapshot.bookmarks,
+                 "text typed session restore should update the real page controls")) {
+        return 1;
+    }
+    texttask::TextSessionState invalidSnapshot = snapshot;
+    invalidSnapshot.options.maxDifferences = 0;
+    restoreError.clear();
+    if (!require(!contractDialog.restoreSessionState(invalidSnapshot, &restoreError)
+                     && restoreError.contains(QString::fromUtf8("最大差异数")),
+                 "invalid text typed session state should return a Chinese error")) {
+        return 1;
+    }
+
+    TextCompareDialog routingDialog(leftPath, rightPath);
+    routingDialog.setSession(QStringLiteral("session-current"));
+    QLabel* routingStatus = routingDialog.findChild<QLabel*>(QStringLiteral("textStatus"));
+    if (!require(routingStatus != 0,
+                 "text task routing test should find the page status label")) {
+        return 1;
+    }
+    qRegisterMetaType<texttask::TextTaskResult>();
+    routingDialog.recompare();
+    TextCompareThread* activeThread = routingDialog.findChild<TextCompareThread*>();
+    if (!require(activeThread != 0,
+                 "text task routing test should expose the active typed task")) {
+        return 1;
+    }
+    const texttask::TextTaskRequest activeRequest = activeThread->request();
+    texttask::TextTaskResult staleResult;
+    staleResult.taskId = QStringLiteral("task-wrong");
+    staleResult.sessionId = activeRequest.sessionId;
+    staleResult.generation = activeRequest.generation;
+    staleResult.comparison.ok = true;
+    staleResult.comparison.equal = true;
+    if (!require(QMetaObject::invokeMethod(
+                     &routingDialog, "handleTaskResult", Qt::DirectConnection,
+                     Q_ARG(texttask::TextTaskResult, staleResult))
+                     && routingStatus->text() == QString::fromUtf8("正在流式比较文本..."),
+                 "text result with a wrong task id should be discarded")) {
+        return 1;
+    }
+    staleResult.taskId = activeRequest.taskId;
+    staleResult.sessionId = QStringLiteral("session-wrong");
+    if (!require(QMetaObject::invokeMethod(
+                     &routingDialog, "handleTaskResult", Qt::DirectConnection,
+                     Q_ARG(texttask::TextTaskResult, staleResult))
+                     && routingStatus->text() == QString::fromUtf8("正在流式比较文本..."),
+                 "text result with a wrong session id should be discarded")) {
+        return 1;
+    }
+    staleResult.sessionId = activeRequest.sessionId;
+    staleResult.generation = activeRequest.generation + 1;
+    if (!require(QMetaObject::invokeMethod(
+                     &routingDialog, "handleTaskResult", Qt::DirectConnection,
+                     Q_ARG(texttask::TextTaskResult, staleResult))
+                     && routingStatus->text() == QString::fromUtf8("正在流式比较文本..."),
+                 "text result with a wrong generation should be discarded")) {
+        return 1;
+    }
+    if (!require(activeThread->wait(5000),
+                 "active typed text task should finish during routing test")) {
+        return 1;
+    }
+    QCoreApplication::processEvents();
+    if (!require(routingStatus->text().contains(QString::fromUtf8("差异段")),
+                 "current typed text task result should reach the page")) {
+        return 1;
+    }
+    const texttask::TextSessionState firstTaskState = routingDialog.sessionState();
+    if (!require(firstTaskState.generation == 1 && !firstTaskState.dirty,
+                 "text typed session snapshot should expose the first task generation")) {
+        return 1;
+    }
+
+    routingDialog.recompare();
+    TextCompareThread* secondThread = 0;
+    const QList<TextCompareThread*> routingThreads =
+        routingDialog.findChildren<TextCompareThread*>();
+    for (TextCompareThread* candidate : routingThreads) {
+        if (candidate->isRunning()) {
+            secondThread = candidate;
+            break;
+        }
+    }
+    if (!require(secondThread != 0,
+                 "second typed text task should expose a running generation")) {
+        return 1;
+    }
+    const texttask::TextTaskRequest secondRequest = secondThread->request();
+    texttask::TextTaskResult oldGenerationResult;
+    oldGenerationResult.taskId = secondRequest.taskId;
+    oldGenerationResult.sessionId = secondRequest.sessionId;
+    oldGenerationResult.generation = activeRequest.generation;
+    oldGenerationResult.comparison.ok = true;
+    oldGenerationResult.comparison.equal = true;
+    if (!require(QMetaObject::invokeMethod(
+                     &routingDialog, "handleTaskResult", Qt::DirectConnection,
+                     Q_ARG(texttask::TextTaskResult, oldGenerationResult))
+                     && routingStatus->text() == QString::fromUtf8("正在流式比较文本..."),
+                 "a previous generation result should be discarded after recompare")) {
+        return 1;
+    }
+    if (!require(secondThread->wait(5000),
+                 "second typed text task should finish during generation test")) {
+        return 1;
+    }
+    QCoreApplication::processEvents();
+    const QString completedRoutingStatus = routingStatus->text();
+    texttask::TextTaskResult duplicateResult;
+    duplicateResult.taskId = secondRequest.taskId;
+    duplicateResult.sessionId = secondRequest.sessionId;
+    duplicateResult.generation = secondRequest.generation;
+    duplicateResult.taskSummary.state = comparetask::TaskState::Completed;
+    duplicateResult.comparison.ok = true;
+    duplicateResult.comparison.equal = true;
+    if (!require(QMetaObject::invokeMethod(
+                     &routingDialog, "handleTaskResult", Qt::DirectConnection,
+                     Q_ARG(texttask::TextTaskResult, duplicateResult))
+                     && routingStatus->text() == completedRoutingStatus,
+                 "a duplicate terminal text result should not overwrite the page")) {
+        return 1;
+    }
+    const texttask::TextSessionState secondTaskState = routingDialog.sessionState();
+    if (!require(secondTaskState.generation == 2 && !secondTaskState.dirty,
+                 "text typed session snapshot should advance its task generation")) {
+        return 1;
+    }
+
+    TextCompareDialog standaloneRoutingDialog(leftPath, rightPath);
+    QLabel* standaloneStatus = standaloneRoutingDialog.findChild<QLabel*>(
+        QStringLiteral("textStatus"));
+    if (!require(standaloneStatus != 0,
+                 "standalone text task routing should find the page status label")) {
+        return 1;
+    }
+    standaloneRoutingDialog.recompare();
+    TextCompareThread* standaloneThread =
+        standaloneRoutingDialog.findChild<TextCompareThread*>();
+    if (!require(standaloneThread != 0,
+                 "standalone text task routing should expose the active typed task")) {
+        return 1;
+    }
+    const texttask::TextTaskRequest standaloneRequest = standaloneThread->request();
+    texttask::TextTaskResult standaloneStaleResult;
+    standaloneStaleResult.taskId = standaloneRequest.taskId;
+    standaloneStaleResult.sessionId = QStringLiteral("session-wrong-standalone");
+    standaloneStaleResult.generation = standaloneRequest.generation;
+    standaloneStaleResult.comparison.ok = true;
+    standaloneStaleResult.comparison.equal = true;
+    if (!require(QMetaObject::invokeMethod(
+                     &standaloneRoutingDialog, "handleTaskResult", Qt::DirectConnection,
+                     Q_ARG(texttask::TextTaskResult, standaloneStaleResult))
+                     && standaloneStatus->text() == QString::fromUtf8("正在流式比较文本..."),
+                 "standalone text result with a wrong session id should be discarded")) {
+        return 1;
+    }
+    if (!require(standaloneThread->wait(5000),
+                 "standalone typed text task should finish during routing test")) {
+        return 1;
+    }
+    QCoreApplication::processEvents();
+    if (!require(standaloneStatus->text().contains(QString::fromUtf8("差异段")),
+                 "standalone current typed text task result should reach the page")) {
+        return 1;
+    }
+
+    TextCompareDialog fallbackDialog(leftPath, rightPath);
+    QLabel* fallbackStatus = fallbackDialog.findChild<QLabel*>(QStringLiteral("textStatus"));
+    texttask::TextTaskResult fallbackResult;
+    fallbackDialog.recompare();
+    auto* fallbackThread = fallbackDialog.findChild<TextCompareThread*>();
+    if (!require(fallbackThread != nullptr, "fallback error should use a live task identity")) return 1;
+    const auto fallbackId = fallbackThread->request();
+    fallbackResult.taskId = fallbackId.taskId;
+    fallbackResult.sessionId = fallbackId.sessionId;
+    fallbackResult.generation = fallbackId.generation;
+    fallbackResult.taskSummary.state = comparetask::TaskState::Failed;
+    fallbackResult.taskSummary.error = QStringLiteral("后台任务未返回文本错误。");
+    fallbackResult.comparison.ok = false;
+    if (!require(fallbackStatus != 0
+                     && QMetaObject::invokeMethod(
+                            &fallbackDialog, "handleTaskResult", Qt::DirectConnection,
+                            Q_ARG(texttask::TextTaskResult, fallbackResult))
+                     && fallbackStatus->text().contains(
+                            QStringLiteral("后台任务未返回文本错误。")),
+                 "text task summary error should reach the page when comparison error is empty")) {
+        return 1;
+    }
+
+    const QString missingTextPath = directory.filePath(QStringLiteral("missing-text-input.txt"));
+    QFile::remove(missingTextPath);
+    TextCompareDialog missingInputDialog(missingTextPath, rightPath);
+    QLabel* missingStatus = missingInputDialog.findChild<QLabel*>(QStringLiteral("textStatus"));
+    QLabel* missingState = missingInputDialog.findChild<QLabel*>(
+        QStringLiteral("textComparisonState"));
+    QLabel* missingPosition = missingInputDialog.findChild<QLabel*>(
+        QStringLiteral("textDifferencePosition"));
+    QToolButton* missingStart = missingInputDialog.findChild<QToolButton*>(
+        QStringLiteral("textStartButton"));
+    missingInputDialog.recompare();
+    TextCompareThread* missingThread = missingInputDialog.findChild<TextCompareThread*>();
+    if (!require(!QFileInfo(missingTextPath).exists()
+                     && missingThread != 0
+                     && missingStatus != 0
+                     && missingState != 0
+                     && missingPosition != 0
+                     && missingStart != 0,
+                 "missing text input should start a real typed task with discoverable controls")) {
+        return 1;
+    }
+    if (!require(missingThread->wait(5000),
+                 "missing text input task should finish without hanging")) {
+        return 1;
+    }
+    QCoreApplication::processEvents();
+    if (!require(missingInputDialog.taskState() == comparetask::TaskState::Failed
+                     && !missingInputDialog.isComparisonRunning()
+                     && missingStart->isEnabled()
+                     && missingStatus->text()
+                            == QString::fromUtf8("文本比较失败：左右输入必须是存在的普通文本文件。")
+                     && missingState->text() == QString::fromUtf8("失败")
+                     && missingPosition->text() == QString::fromUtf8("比较失败"),
+                 "missing text input should expose a Chinese failure diagnostic and restore retry")) {
+        return 1;
+    }
+
+#ifdef Q_OS_WIN
+    const QString lockedTextPath = directory.filePath(QStringLiteral("locked-text-input.txt"));
+    if (!require(writeFile(lockedTextPath, QByteArray("locked input\n")),
+                 "locked text fixture should be written")) {
+        return 1;
+    }
+    const HANDLE lockHandle = CreateFileW(
+        reinterpret_cast<LPCWSTR>(lockedTextPath.utf16()),
+        GENERIC_READ,
+        0,
+        nullptr,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr);
+    if (!require(lockHandle != INVALID_HANDLE_VALUE,
+                 "locked text fixture should acquire an exclusive Windows handle")) {
+        return 1;
+    }
+    TextCompareDialog lockedInputDialog(lockedTextPath, rightPath);
+    QLabel* lockedStatus = lockedInputDialog.findChild<QLabel*>(QStringLiteral("textStatus"));
+    QLabel* lockedState = lockedInputDialog.findChild<QLabel*>(
+        QStringLiteral("textComparisonState"));
+    QToolButton* lockedStart = lockedInputDialog.findChild<QToolButton*>(
+        QStringLiteral("textStartButton"));
+    lockedInputDialog.recompare();
+    TextCompareThread* lockedThread = lockedInputDialog.findChild<TextCompareThread*>();
+    const bool lockedFinished = lockedThread != 0 && lockedThread->wait(5000);
+    QCoreApplication::processEvents();
+    CloseHandle(lockHandle);
+    if (!require(lockedFinished
+                     && lockedStatus != 0
+                     && lockedState != 0
+                     && lockedStart != 0
+                     && lockedInputDialog.taskState() == comparetask::TaskState::Failed
+                     && !lockedInputDialog.isComparisonRunning()
+                     && lockedStart->isEnabled()
+                     && lockedStatus->text().startsWith(
+                            QString::fromUtf8("文本比较失败：无法打开文本内容："))
+                     && lockedState->text() == QString::fromUtf8("失败"),
+                 "an exclusively locked text input should expose a Chinese open failure and restore retry")) {
+        return 1;
+    }
+#endif
+
     const QStringList expectedMenuTitles = {
         QString::fromUtf8("会话(S)"),
         QString::fromUtf8("文件(F)"),
@@ -665,9 +992,9 @@ int main(int argc, char* argv[])
                  "Thumbnail should restore the measured default overview width")) {
         return 1;
     }
-    const int viewportWidthWithLineNumbers = leftPreview->viewport()->width()
+    const int viewportWidth = leftPreview->viewport()->width()
         + rightPreview->viewport()->width();
-    const int lineNumberAreaWidth = leftLineNumbers->width()
+    const int lineWidth = leftLineNumbers->width()
         + rightLineNumbers->width();
     lineNumbersAction->setChecked(false);
     app.processEvents();
@@ -676,11 +1003,11 @@ int main(int argc, char* argv[])
     if (!require(lineNumbersAction->isCheckable() && !lineNumbersAction->isChecked()
                      && !leftLineNumbers->property("lineNumbersVisible").toBool()
                      && !rightLineNumbers->property("lineNumbersVisible").toBool()
-                     && compactMarkerAreaWidth < lineNumberAreaWidth
+                     && compactMarkerAreaWidth < lineWidth
                      && leftPreview->viewport()->width()
                             + rightPreview->viewport()->width()
-                         >= viewportWidthWithLineNumbers
-                             + lineNumberAreaWidth - compactMarkerAreaWidth,
+                         >= viewportWidth
+                             + lineWidth - compactMarkerAreaWidth,
                  "Line Numbers should hide both number columns and return their width while preserving the copy-marker strip")) {
         return 1;
     }
@@ -690,10 +1017,10 @@ int main(int argc, char* argv[])
                      && leftLineNumbers->property("lineNumbersVisible").toBool()
                      && rightLineNumbers->property("lineNumbersVisible").toBool()
                      && leftLineNumbers->width() + rightLineNumbers->width()
-                         == lineNumberAreaWidth
+                         == lineWidth
                      && leftPreview->viewport()->width()
                             + rightPreview->viewport()->width()
-                         == viewportWidthWithLineNumbers,
+                         == viewportWidth,
                  "Line Numbers should restore both number columns and the original viewport geometry")) {
         return 1;
     }
@@ -744,14 +1071,14 @@ int main(int argc, char* argv[])
                  "Word Wrap should restore both text panes when disabled")) {
         return 1;
     }
-    const int leftPreviewHeightWithRuler = leftPreview->height();
-    const int rightPreviewHeightWithRuler = rightPreview->height();
+    const int leftPreviewHeight = leftPreview->height();
+    const int rightPreviewHeight = rightPreview->height();
     rulerAction->setChecked(false);
     app.processEvents();
     if (!require(rulerAction->isCheckable() && !rulerAction->isChecked()
                      && !leftRuler->isVisible() && !rightRuler->isVisible()
-                     && leftPreview->height() >= leftPreviewHeightWithRuler + 18
-                     && rightPreview->height() >= rightPreviewHeightWithRuler + 18,
+                     && leftPreview->height() >= leftPreviewHeight + 18
+                     && rightPreview->height() >= rightPreviewHeight + 18,
                  "Ruler should hide both line detail strips and return their height to the text panes")) {
         return 1;
     }
@@ -760,8 +1087,8 @@ int main(int argc, char* argv[])
     if (!require(rulerAction->isChecked()
                      && leftRuler->isVisible() && rightRuler->isVisible()
                      && leftRuler->height() == 18 && rightRuler->height() == 18
-                     && leftPreview->height() == leftPreviewHeightWithRuler
-                     && rightPreview->height() == rightPreviewHeightWithRuler,
+                     && leftPreview->height() == leftPreviewHeight
+                     && rightPreview->height() == rightPreviewHeight,
                  "Ruler should restore the measured default line detail strips")) {
         return 1;
     }
@@ -916,8 +1243,8 @@ int main(int argc, char* argv[])
     COLORREF captionColor = 0;
     COLORREF titleTextColor = 0;
     if (!dialog.windowFlags().testFlag(Qt::FramelessWindowHint)
-        && readDwmColorAttribute(dialog, 35, &captionColor)
-        && readDwmColorAttribute(dialog, 36, &titleTextColor)) {
+        && readDwmColor(dialog, 35, &captionColor)
+        && readDwmColor(dialog, 36, &titleTextColor)) {
         failures += !require(captionColor == RGB(240, 240, 240)
                               && titleTextColor == RGB(0, 0, 0),
                               "text dialog title bar should request the measured light native caption colors");
@@ -1187,17 +1514,17 @@ int main(int argc, char* argv[])
                           && clearManualAlignmentsAction->isEnabled()
                           && leftPreview->document()->blockCount()
                                  == rightPreview->document()->blockCount()
-                          && blockNumberForExactText(leftPreview, manualSourceFirstText)
-                                 == blockNumberForExactText(rightPreview, manualTargetFirstText)
-                          && blockNumberForExactText(leftPreview, manualSourceLastText)
-                                 == blockNumberForExactText(rightPreview, manualTargetSecondText)
+                          && exactBlock(leftPreview, manualSourceFirstText)
+                                 == exactBlock(rightPreview, manualTargetFirstText)
+                          && exactBlock(leftPreview, manualSourceLastText)
+                                 == exactBlock(rightPreview, manualTargetSecondText)
                           && readFile(leftPath) == leftTextFixture
                           && readFile(rightPath) == rightTextFixture
                           && tealManualMarkerPixels > 0
                           && status->text().contains(QString::fromUtf8("已手工对齐"))
                           && status->text().contains(QString::fromUtf8("文件内容未修改")),
                           "manual alignment should remap the bounded preview and paint teal source-line markers");
-    const int alignedSourceBlock = blockNumberForExactText(leftPreview, manualSourceFirstText);
+    const int alignedSourceBlock = exactBlock(leftPreview, manualSourceFirstText);
     leftPreview->setFocus();
     leftPreview->setTextCursor(QTextCursor(
         leftPreview->document()->findBlockByNumber(alignedSourceBlock)));
@@ -1211,8 +1538,8 @@ int main(int argc, char* argv[])
                           && filterDifferences->isChecked()
                           && visibleBlockCount(leftPreview) == visibleBlockCount(rightPreview)
                           && position->text().contains(QString::fromUtf8("差异"))
-                          && (copySectionToRightAction->isEnabled()
-                              || copySectionToLeftAction->isEnabled()),
+                          && (copyRightAction->isEnabled()
+                              || copyLeftAction->isEnabled()),
                           "manual alignment should preserve bookmarks, filtering, difference navigation, and copy actions");
     clearBookmarksAction->trigger();
     filterAll->click();
@@ -1228,7 +1555,7 @@ int main(int argc, char* argv[])
     failures += !require(dialog.manualAlignmentCount() == 1
                           && status->text().contains(QString::fromUtf8("已重做")),
                           "manual alignment redo should restore the rule");
-    const int overlappingSourceBlock = blockNumberForExactText(
+    const int overlappingSourceBlock = exactBlock(
         leftPreview, manualSourceFirstText);
     leftPreview->setFocus();
     leftPreview->setTextCursor(QTextCursor(
@@ -1245,7 +1572,7 @@ int main(int argc, char* argv[])
                           && dialog.property("textManualAlignmentPending").toBool()
                           && status->text().contains(QString::fromUtf8("交叉或重叠")),
                           "overlapping manual alignment rules should be rejected in Chinese");
-    const int laterLeftBlock = blockNumberForExactText(
+    const int laterLeftBlock = exactBlock(
         leftPreview, QStringLiteral("implementation"));
     leftPreview->setFocus();
     leftPreview->setTextCursor(QTextCursor(
@@ -1387,8 +1714,8 @@ int main(int argc, char* argv[])
                           && filterMinor->toolTip().contains(QString::fromUtf8("尚未实现"))
                           && toolbarFormat->toolTip().contains(QStringLiteral("UTF-8"))
                           && toolbarCopy->toolTip().contains(QString::fromUtf8("3 行"))
-                          && copySectionToRightAction->isEnabled()
-                          && copySectionToLeftAction->isEnabled()
+                          && copyRightAction->isEnabled()
+                          && copyLeftAction->isEnabled()
                           && nextDifferenceAction->isEnabled()
                           && previousDifferenceAction->isEnabled(),
                           "920px toolbar should follow the official visible order with real section copy actions");
@@ -1547,9 +1874,9 @@ int main(int argc, char* argv[])
                          && hasFormattedText(leftPreview, QStringLiteral("// tracks"),
                                              QColor(128, 96, 0)),
                          "turning Syntax Highlighting back on should restore lexical colors");
-    failures += !require(visibleCopyArrowCount(dialog,
+    failures += !require(copyArrowCount(dialog,
                                                QStringLiteral("textCopySectionLeftToRight")) == 2
-                         && visibleCopyArrowCount(dialog,
+                         && copyArrowCount(dialog,
                                                   QStringLiteral("textCopySectionRightToLeft")) == 2,
                          "all visible difference sections should expose real gutter copy arrows");
     hexDetailsAction->setChecked(true);
@@ -1796,7 +2123,7 @@ int main(int argc, char* argv[])
         rulerAction->setChecked(true);
         app.processEvents();
     }
-    const QPoint foldedPoint = firstFoldedPlaceholderPoint(leftPreview);
+    const QPoint foldedPoint = firstFoldPoint(leftPreview);
     if (foldedPoint.x() >= 0) {
         QTest::mouseClick(leftPreview->viewport(), Qt::LeftButton,
                           Qt::NoModifier, foldedPoint);
@@ -2204,9 +2531,11 @@ int main(int argc, char* argv[])
         inlineLeftPreview->insertPlainText(inlineAddedText);
     }
     app.processEvents();
+    const texttask::TextSessionState dirtySnapshot = inlineDialog.sessionState();
     failures += !require(inlineLeftSave && inlineLeftSave->isEnabled()
                          && inlineRightSave && !inlineRightSave->isEnabled()
                          && inlineNextDifference && !inlineNextDifference->isEnabled()
+                         && dirtySnapshot.dirty
                          && inlineStatus
                          && inlineStatus->text().contains(QString::fromUtf8("旧差异导航已失效"))
                          && inlineEditMode->text().contains(QString::fromUtf8("左未保存")),
@@ -2234,6 +2563,33 @@ int main(int argc, char* argv[])
                          && inlineNextDifference && inlineNextDifference->isEnabled(),
                          "main-pane debounce should rebuild differences from current unsaved content");
 
+#ifdef Q_OS_WIN
+    const QByteArray beforeSave = readFile(inlineLeftPath);
+    const HANDLE saveLock = CreateFileW(
+        reinterpret_cast<LPCWSTR>(inlineLeftPath.utf16()), GENERIC_READ, FILE_SHARE_READ,
+        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (!require(saveLock != INVALID_HANDLE_VALUE && inlineLeftSave && inlineLeftPreview,
+                 "the save retry fixture requires a shared reader and an edited page")) {
+        if (saveLock != INVALID_HANDLE_VALUE) CloseHandle(saveLock);
+        return 1;
+    }
+    QString saveError;
+    QTimer::singleShot(0, &inlineDialog, [&] {
+        if (auto* box = inlineDialog.findChild<QMessageBox*>()) {
+            saveError = box->text();
+            box->accept();
+        }
+    });
+    inlineLeftSave->click();
+    app.processEvents();
+    CloseHandle(saveLock);
+    failures += !require(saveError.contains(QStringLiteral("保存"))
+                         && !saveError.contains(QFileInfo(inlineLeftPath).absolutePath())
+                         && !saveError.contains(QDir::toNativeSeparators(inlineLeftPath))
+                         && inlineLeftPreview->document()->isModified() && inlineLeftSave->isEnabled()
+                         && readFile(inlineLeftPath) == beforeSave,
+                         "a denied replacement should keep the original file, edits and Chinese retry diagnostic");
+#endif
     if (inlineLeftSave) inlineLeftSave->click();
     app.processEvents();
     failures += !require(inlineLeftPreview && !inlineLeftPreview->document()->isModified()

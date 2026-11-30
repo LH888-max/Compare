@@ -1,6 +1,7 @@
 #include "comparewindow.h"
 
 #include "appversion.h"
+#include "binarysession.h"
 #include "binaryreport.h"
 #include "binaryreportdialog.h"
 #include "comparesession.h"
@@ -103,9 +104,51 @@ QSettings compareSettings()
 
 const int kHomeSessionLimit = 12;
 const int kMaximumOpenSessions = 64;
-const quint64 kBinaryDynamicRecompareLimit = 4ull * 1024ull * 1024ull;
-const int kBinaryDynamicRecompareDelayMs = 350;
-const qint64 kBinaryProgressUiIntervalMs = 100;
+const quint64 kBinaryRecompareLimit = 4ull * 1024ull * 1024ull;
+const int kBinaryRecompareMs = 350;
+const qint64 kBinaryProgressMs = 100;
+
+bincompare::BinaryInputSide dropTargetSide(QWidget* target,
+                                                     const QWidget* owner)
+{
+    QWidget* current = target;
+    while (current && current != owner) {
+        const QVariant value = current->property("binaryInputSide");
+        if (value.isValid()) {
+            const int side = value.toInt();
+            if (side == static_cast<int>(bincompare::BinaryInputSide::Left)) {
+                return bincompare::BinaryInputSide::Left;
+            }
+            if (side == static_cast<int>(bincompare::BinaryInputSide::Right)) {
+                return bincompare::BinaryInputSide::Right;
+            }
+        }
+        current = current->parentWidget();
+    }
+    return bincompare::BinaryInputSide::Neutral;
+}
+
+workflowux::TextPageContract* textDropPage(QWidget* target, const QWidget* owner)
+{
+    QWidget* current = target;
+    while (current && current != owner) {
+        if (auto* page = dynamic_cast<workflowux::TextPageContract*>(current)) {
+            return page;
+        }
+        current = current->parentWidget();
+    }
+    return 0;
+}
+
+workflowux::TextPageContract* textPageContract(QWidget* page)
+{
+    return page ? dynamic_cast<workflowux::TextPageContract*>(page) : nullptr;
+}
+
+QString dropBusyText()
+{
+    return text("文本比较正在运行，暂不能替换输入；请等待当前比较结束。");
+}
 
 enum WorkspaceControlType {
     WorkspaceLineEdit,
@@ -241,7 +284,7 @@ QVector<WorkspaceControl> workspaceControls(const QString& workflowId)
     return {};
 }
 
-bool readWorkspaceUInt64(const QJsonObject& state,
+bool readWorkspace64(const QJsonObject& state,
                          const QString& key,
                          quint64* value)
 {
@@ -257,6 +300,41 @@ bool readWorkspaceUInt64(const QJsonObject& state,
     }
     *value = parsed;
     return true;
+}
+
+QString originName(texttask::TextInputOrigin origin)
+{
+    switch (origin) {
+    case texttask::TextInputOrigin::DirectPage:
+        return QStringLiteral("direct-page");
+    case texttask::TextInputOrigin::FileDrop:
+        return QStringLiteral("file-drop");
+    case texttask::TextInputOrigin::Unknown:
+        break;
+    }
+    return QStringLiteral("unknown");
+}
+
+bool parseTextInputOrigin(const QJsonValue& value,
+                         texttask::TextInputOrigin* origin)
+{
+    if (!origin || !value.isString()) {
+        return false;
+    }
+    const QString raw = value.toString();
+    if (raw == QLatin1String("unknown")) {
+        *origin = texttask::TextInputOrigin::Unknown;
+        return true;
+    }
+    if (raw == QLatin1String("direct-page")) {
+        *origin = texttask::TextInputOrigin::DirectPage;
+        return true;
+    }
+    if (raw == QLatin1String("file-drop")) {
+        *origin = texttask::TextInputOrigin::FileDrop;
+        return true;
+    }
+    return false;
 }
 
 QString compactPathName(const QString& path)
@@ -321,7 +399,7 @@ QStringList visibleSessionPaths(const QString& workflowId,
     return {state.value(leftKey).toString(), state.value(rightKey).toString()};
 }
 
-bool readSettingsUInt64(QSettings* settings, const QString& key, quint64* value)
+bool readSetting64(QSettings* settings, const QString& key, quint64* value)
 {
     bool ok = false;
     const QString raw = settings->value(key).toString();
@@ -425,7 +503,7 @@ CompareWindow::CompareWindow(QWidget* parent)
       lastTotalBytes_(0),
       lastBytesCompared_(0),
       lastElapsedMs_(0),
-      lastProgressUiUpdateMs_(-1),
+      lastProgressMs_(-1),
       lastSizeDifferent_(false),
       lastMaxDifferencesReached_(false),
       searchBaseOffset_(0),
@@ -436,14 +514,15 @@ CompareWindow::CompareWindow(QWidget* parent)
       currentLogicalOffset_(0),
       hasCurrentLogicalOffset_(false),
       synchronizingScroll_(false),
-      restoreBookmarksOnNextCompare_(false),
+      restoreBookmarks_(false),
       recompareAfterReplace_(false),
       binaryResultStale_(false),
-      binaryCompareUsesUnsavedEdits_(false),
+      binaryUsesEdits_(false),
       synchronizingSessionTabs_(false),
-      restoringSessionState_(false)
+      restoringSessionState_(false),
+      closePending_(false)
 {
-    auto* binaryStatus = new workflowux::CompareShellStatusBar(
+    auto* binaryStatus = new workflowux::ShellStatus(
         text("请选择左右两个二进制文件"), this);
     progressBar_ = binaryStatus->progressBar();
     statusLabel_ = binaryStatus->messageLabel();
@@ -788,6 +867,11 @@ CompareWindow::CompareWindow(QWidget* parent)
     helpMenu->addAction(helpAction);
     helpMenu->addSeparator();
     helpMenu->addAction(aboutAction);
+    appMenus_.session = {newSessionMenu->menuAction(), workbenchAction_, loadSessionAction_,
+                         saveSessionAction_, saveSessionAsAction_, lockSessionAction_,
+                         loadWorkspaceAction_, saveWorkspaceAction_};
+    appMenus_.settings = settingsAction;
+    appMenus_.help = {helpAction, aboutAction};
 
     workbenchAction_->setObjectName(text("workbenchAction"));
     workbenchAction_->setIcon(style()->standardIcon(QStyle::SP_DesktopIcon));
@@ -816,7 +900,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     mainToolBar_->addAction(swapAction_);
     mainToolBar_->addAction(reloadAction);
 
-    sessionTabs_ = workflowux::createSessionTitleBar(
+    sessionTabs_ = workflowux::createTitle(
         this, text("二进制比较"));
     sessionTabs_->removeTab(0);
     sessionTabs_->setTabsClosable(true);
@@ -835,6 +919,9 @@ CompareWindow::CompareWindow(QWidget* parent)
 
     QFrame* leftPathPane = new QFrame(this);
     leftPathPane->setObjectName(text("leftPathPane"));
+    leftPathPane->setProperty(
+        "binaryInputSide",
+        static_cast<int>(bincompare::BinaryInputSide::Left));
     QHBoxLayout* leftPathLayout = new QHBoxLayout(leftPathPane);
     leftPathLayout->setContentsMargins(4, 0, 4, 0);
     QLabel* leftBadge = new QLabel(text("A"), this);
@@ -852,6 +939,9 @@ CompareWindow::CompareWindow(QWidget* parent)
 
     QFrame* rightPathPane = new QFrame(this);
     rightPathPane->setObjectName(text("rightPathPane"));
+    rightPathPane->setProperty(
+        "binaryInputSide",
+        static_cast<int>(bincompare::BinaryInputSide::Right));
     QHBoxLayout* rightPathLayout = new QHBoxLayout(rightPathPane);
     rightPathLayout->setContentsMargins(4, 0, 4, 0);
     QLabel* rightBadge = new QLabel(text("B"), this);
@@ -977,6 +1067,12 @@ CompareWindow::CompareWindow(QWidget* parent)
 
     leftHexEdit_->setObjectName(text("leftHexView"));
     rightHexEdit_->setObjectName(text("rightHexView"));
+    leftHexEdit_->setProperty(
+        "binaryInputSide",
+        static_cast<int>(bincompare::BinaryInputSide::Left));
+    rightHexEdit_->setProperty(
+        "binaryInputSide",
+        static_cast<int>(bincompare::BinaryInputSide::Right));
     statusLabel_->setObjectName(text("binaryStatusLabel"));
     leftHexEdit_->setAccessibleName(text("左侧二进制十六进制结果"));
     rightHexEdit_->setAccessibleName(text("右侧二进制十六进制结果"));
@@ -988,7 +1084,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     rightPaneInfoLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     leftPaneInfoLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     rightPaneInfoLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    updateBinaryPaneInfo();
+    setBinaryInfo();
 
     QFrame* legendFrame = new QFrame(this);
     legendFrame->setObjectName(text("legendFrame"));
@@ -1061,6 +1157,9 @@ CompareWindow::CompareWindow(QWidget* parent)
     differencesOnlyAction_->setParent(binaryPage_);
     workflowStack_ = new QStackedWidget(this);
     workflowStack_->setObjectName(text("workflowStack"));
+    connect(workflowStack_, &QStackedWidget::currentChanged, this, [this](int index) {
+        menuBar()->setVisible(!textPageContract(workflowStack_->widget(index)));
+    });
     QQuickWidget* navigation = new QQuickWidget(workflowStack_);
     navigation->setObjectName(text("modernNavigation"));
     navigation->setResizeMode(QQuickWidget::SizeRootObjectToView);
@@ -1111,8 +1210,8 @@ CompareWindow::CompareWindow(QWidget* parent)
     connect(leftFileButton_, &QPushButton::clicked, this, &CompareWindow::browseLeftFile);
     connect(rightFileButton_, &QPushButton::clicked, this, &CompareWindow::browseRightFile);
     const auto discardLoadedBookmarks = [this](const QString&) {
-        if (restoreBookmarksOnNextCompare_) {
-            restoreBookmarksOnNextCompare_ = false;
+        if (restoreBookmarks_) {
+            restoreBookmarks_ = false;
             bookmarks_.clear();
             diffOverview_->clearBookmarks();
             setRunning(false);
@@ -1121,11 +1220,11 @@ CompareWindow::CompareWindow(QWidget* parent)
     connect(leftFileEdit_, &QLineEdit::textEdited, this, discardLoadedBookmarks);
     connect(rightFileEdit_, &QLineEdit::textEdited, this, discardLoadedBookmarks);
     connect(leftFileEdit_, &QLineEdit::textChanged,
-            this, &CompareWindow::updateBinaryPaneInfo);
+            this, &CompareWindow::setBinaryInfo);
     connect(rightFileEdit_, &QLineEdit::textChanged,
-            this, &CompareWindow::updateBinaryPaneInfo);
+            this, &CompareWindow::setBinaryInfo);
     connect(lineBytesEdit_, &QLineEdit::textChanged,
-            this, &CompareWindow::updateBinaryPaneInfo);
+            this, &CompareWindow::setBinaryInfo);
     const auto persistAutoSession = [this]() {
         saveAutoSession();
     };
@@ -1134,13 +1233,13 @@ CompareWindow::CompareWindow(QWidget* parent)
     connect(leftFileEdit_, &QLineEdit::returnPressed, this, [this]() {
         const QFileInfo info(leftFileEdit_->text().trimmed());
         if (info.exists() && info.isFile()) {
-            refreshBinaryViewsForPaths(true);
+            refreshBinary(true);
         }
     });
     connect(rightFileEdit_, &QLineEdit::returnPressed, this, [this]() {
         const QFileInfo info(rightFileEdit_->text().trimmed());
         if (info.exists() && info.isFile()) {
-            refreshBinaryViewsForPaths(true);
+            refreshBinary(true);
         }
     });
     connect(leftStartEdit_, &QLineEdit::editingFinished, this, persistAutoSession);
@@ -1160,16 +1259,16 @@ CompareWindow::CompareWindow(QWidget* parent)
             this, &CompareWindow::saveSessionAs);
     connect(loadSessionAction_, &QAction::triggered, this, &CompareWindow::loadSession);
     connect(lockSessionAction_, &QAction::triggered,
-            this, &CompareWindow::setCurrentSessionLocked);
+            this, &CompareWindow::lockSession);
     connect(saveWorkspaceAction_, &QAction::triggered,
             this, &CompareWindow::saveWorkspaceAs);
     connect(loadWorkspaceAction_, &QAction::triggered,
-            this, &CompareWindow::loadWorkspaceFromDialog);
+            this, &CompareWindow::loadWorkspace);
     connect(folderCompareAction_, &QAction::triggered, this, &CompareWindow::showFolderCompare);
     connect(textCompareAction_, &QAction::triggered, this, &CompareWindow::showTextCompare);
     connect(textMergeAction_, &QAction::triggered, this, &CompareWindow::showTextMerge);
     connect(binaryCompareAction_, &QAction::triggered,
-            this, [this]() { openNewWorkflowSession(QStringLiteral("binary")); });
+            this, [this]() { openSession(QStringLiteral("binary")); });
     connect(folderMergeAction_, &QAction::triggered, this, &CompareWindow::showFolderMerge);
     connect(imageCompareAction_, &QAction::triggered, this, &CompareWindow::showImageCompare);
     connect(archiveCompareAction_, &QAction::triggered,
@@ -1207,7 +1306,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     connect(findPreviousAction_, &QAction::triggered, this, &CompareWindow::findPrevious);
     connect(replaceAction_, &QAction::triggered, this, &CompareWindow::replaceSearchResult);
     connect(replaceAllAction_, &QAction::triggered,
-            this, &CompareWindow::replaceAllSearchResults);
+            this, &CompareWindow::replaceSearch);
     connect(toggleBookmarkAction_, &QAction::triggered, this, &CompareWindow::toggleBookmark);
     connect(previousBookmarkAction_, &QAction::triggered, this, &CompareWindow::previousBookmark);
     connect(nextBookmarkAction_, &QAction::triggered, this, &CompareWindow::nextBookmark);
@@ -1217,7 +1316,7 @@ CompareWindow::CompareWindow(QWidget* parent)
         leftHexEdit_->setDifferencesOnly(checked);
         rightHexEdit_->setDifferencesOnly(checked);
         viewModeLabel->setText(checked ? text("显示：仅差异") : text("显示：全部内容"));
-        diffOverview_->setViewport(leftHexEdit_->firstVisibleLogicalOffset(),
+        diffOverview_->setViewport(leftHexEdit_->firstOffset(),
                                    leftHexEdit_->visibleByteCount());
     });
     connect(saveLeftEditsAction_, &QAction::triggered, this, &CompareWindow::saveLeftEdits);
@@ -1227,9 +1326,9 @@ CompareWindow::CompareWindow(QWidget* parent)
     connect(undoEditAction_, &QAction::triggered, this, &CompareWindow::undoActiveEdit);
     connect(redoEditAction_, &QAction::triggered, this, &CompareWindow::redoActiveEdit);
     binaryRecompareTimer_->setSingleShot(true);
-    binaryRecompareTimer_->setInterval(kBinaryDynamicRecompareDelayMs);
+    binaryRecompareTimer_->setInterval(kBinaryRecompareMs);
     connect(binaryRecompareTimer_, &QTimer::timeout,
-            this, &CompareWindow::startBinaryDynamicRecompare);
+            this, &CompareWindow::startRecompare);
     connect(leftHexEdit_, &HexViewWidget::contentsEdited,
             this, &CompareWindow::binaryContentEdited);
     connect(rightHexEdit_, &HexViewWidget::contentsEdited,
@@ -1271,34 +1370,34 @@ CompareWindow::CompareWindow(QWidget* parent)
     connect(diffOverview_, &DiffOverviewWidget::logicalOffsetActivated,
             this, [this](quint64 logicalOffset) {
         synchronizingScroll_ = true;
-        leftHexEdit_->setFirstVisibleLogicalOffset(logicalOffset);
-        rightHexEdit_->setFirstVisibleLogicalOffset(mapOffsetAToB(logicalOffset));
+        leftHexEdit_->setFirstOffset(logicalOffset);
+        rightHexEdit_->setFirstOffset(mapAtoB(logicalOffset));
         synchronizingScroll_ = false;
-        diffOverview_->setViewport(leftHexEdit_->firstVisibleLogicalOffset(),
+        diffOverview_->setViewport(leftHexEdit_->firstOffset(),
                                    leftHexEdit_->visibleByteCount());
-        currentLogicalOffset_ = leftHexEdit_->firstVisibleLogicalOffset();
+        currentLogicalOffset_ = leftHexEdit_->firstOffset();
         hasCurrentLogicalOffset_ = true;
     });
-    connect(leftHexEdit_, &HexViewWidget::firstVisibleLogicalOffsetChanged,
+    connect(leftHexEdit_, &HexViewWidget::firstOffsetChanged,
             this, [this](quint64 logicalOffset) {
         if (synchronizingScroll_) {
             return;
         }
         synchronizingScroll_ = true;
-        rightHexEdit_->setFirstVisibleLogicalOffset(mapOffsetAToB(logicalOffset));
+        rightHexEdit_->setFirstOffset(mapAtoB(logicalOffset));
         synchronizingScroll_ = false;
         diffOverview_->setViewport(logicalOffset, leftHexEdit_->visibleByteCount());
         currentLogicalOffset_ = logicalOffset;
         hasCurrentLogicalOffset_ = true;
     });
-    connect(rightHexEdit_, &HexViewWidget::firstVisibleLogicalOffsetChanged,
+    connect(rightHexEdit_, &HexViewWidget::firstOffsetChanged,
             this, [this](quint64 logicalOffset) {
         if (synchronizingScroll_) {
             return;
         }
-        const quint64 leftLogicalOffset = mapOffsetBToA(logicalOffset);
+        const quint64 leftLogicalOffset = mapBtoA(logicalOffset);
         synchronizingScroll_ = true;
-        leftHexEdit_->setFirstVisibleLogicalOffset(leftLogicalOffset);
+        leftHexEdit_->setFirstOffset(leftLogicalOffset);
         synchronizingScroll_ = false;
         diffOverview_->setViewport(leftLogicalOffset, rightHexEdit_->visibleByteCount());
         currentLogicalOffset_ = leftLogicalOffset;
@@ -1315,6 +1414,11 @@ CompareWindow::CompareWindow(QWidget* parent)
 CompareWindow::~CompareWindow()
 {
     qApp->removeEventFilter(this);
+    for (const OpenSession& session : sessions_) {
+        if (session.page) {
+            disconnect(session.page, 0, this, 0);
+        }
+    }
     binaryRecompareTimer_->stop();
     disconnect(leftHexEdit_, 0, this, 0);
     disconnect(rightHexEdit_, 0, this, 0);
@@ -1341,6 +1445,12 @@ CompareWindow::~CompareWindow()
 
 void CompareWindow::dragEnterEvent(QDragEnterEvent* event)
 {
+    auto* textPage = textPageContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr);
+    if (textPage && textPage->isComparisonRunning()) {
+        event->ignore();
+        textPage->setDropStatus(dropBusyText());
+        return;
+    }
     if (event->mimeData()->hasUrls()) {
         event->acceptProposedAction();
         return;
@@ -1352,6 +1462,12 @@ void CompareWindow::dropEvent(QDropEvent* event)
 {
     if (!event->mimeData()->hasUrls()) {
         event->ignore();
+        return;
+    }
+    auto* textPage = textPageContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr);
+    if (textPage && textPage->isComparisonRunning()) {
+        event->ignore();
+        textPage->setDropStatus(dropBusyText());
         return;
     }
     QVariantList urls;
@@ -1376,9 +1492,20 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
         return QMainWindow::eventFilter(watched, event);
     }
 
+    auto* textPage = textDropPage(target, this);
+    if (!textPage && workflowStack_) {
+        textPage = textPageContract(workflowStack_->currentWidget());
+    }
+    const bool textComparisonRunning = textPage && textPage->isComparisonRunning();
+
     if (event->type() == QEvent::DragEnter) {
         QDragEnterEvent* drag = static_cast<QDragEnterEvent*>(event);
         if (drag->mimeData()->hasUrls()) {
+            if (textComparisonRunning) {
+                drag->ignore();
+                textPage->setDropStatus(dropBusyText());
+                return true;
+            }
             drag->acceptProposedAction();
             statusBar()->showMessage(text("可以在当前页面释放本地文件或文件夹。"));
             return true;
@@ -1386,6 +1513,11 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
     } else if (event->type() == QEvent::DragMove) {
         QDragMoveEvent* drag = static_cast<QDragMoveEvent*>(event);
         if (drag->mimeData()->hasUrls()) {
+            if (textComparisonRunning) {
+                drag->ignore();
+                textPage->setDropStatus(dropBusyText());
+                return true;
+            }
             drag->acceptProposedAction();
             statusBar()->showMessage(text("松开以载入比较输入。"));
             return true;
@@ -1393,11 +1525,16 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
     } else if (event->type() == QEvent::Drop) {
         QDropEvent* drop = static_cast<QDropEvent*>(event);
         if (drop->mimeData()->hasUrls()) {
+            if (textComparisonRunning) {
+                drop->ignore();
+                textPage->setDropStatus(dropBusyText());
+                return true;
+            }
             QVariantList urls;
             for (const QUrl& url : drop->mimeData()->urls()) {
                 urls.append(QVariant::fromValue(url));
             }
-            openDroppedUrlsForTarget(urls, target, drop->position());
+            handleDrop(urls, target, drop->position());
             drop->acceptProposedAction();
             return true;
         }
@@ -1409,43 +1546,28 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
 
 void CompareWindow::closeEvent(QCloseEvent* event)
 {
-    if (hasRunningWorkspaceTask()) {
-        const QMessageBox::StandardButton choice = QMessageBox::question(
-            this, text("比较仍在进行"),
-            text("当前比较尚未完成，关闭窗口将停止当前比较。要继续比较吗？"),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-        if (choice == QMessageBox::Yes) {
-            event->ignore();
-            return;
-        }
-        bool cancelRequested = false;
-        const int currentIndex = activeSessionIndex();
-        if (currentIndex >= 0 && currentIndex < sessions_.size()) {
-            const QList<QAction*> actions = sessions_.at(currentIndex).page->findChildren<QAction*>();
-            for (QAction* action : actions) {
-                if (action->objectName().endsWith(QStringLiteral("CancelButtonMenuAction"))
-                    && action->isEnabled()) {
-                    action->trigger();
-                    cancelRequested = true;
-                    break;
-                }
+    if (hasRunningTask()) {
+        if (!closePending_) {
+            const QMessageBox::StandardButton choice = QMessageBox::question(
+                this, text("比较仍在进行"),
+                text("当前比较尚未完成，关闭窗口将停止当前比较。要继续比较吗？"),
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+            if (choice == QMessageBox::Yes) {
+                event->ignore();
+                return;
             }
+            closePending_ = true;
         }
-        if (!cancelRequested) {
-            cancelCompare();
-        }
+        cancelTasks();
         event->ignore();
-        QTimer::singleShot(100, this, [this]() {
-            if (!hasRunningWorkspaceTask()) {
-                close();
-            }
-        });
+        QTimer::singleShot(100, this, &CompareWindow::finishClose);
         return;
     }
+    closePending_ = false;
     captureSessionState(activeSessionIndex());
     int dirtyCount = 0;
     for (const OpenSession& session : sessions_) {
-        if (session.dirty || sessionHasUnsavedTextEdits(session)) {
+        if (session.dirty || textDirty(session)) {
             ++dirtyCount;
         }
     }
@@ -1466,6 +1588,60 @@ void CompareWindow::closeEvent(QCloseEvent* event)
     QMainWindow::closeEvent(event);
 }
 
+void CompareWindow::cancelTasks()
+{
+    bool binaryCancelRequested = false;
+    for (const OpenSession& session : sessions_) {
+        if (!taskRunning(session) || !session.page) {
+            continue;
+        }
+        if (session.workflowId == QLatin1String("text")) {
+            static_cast<TextCompareDialog*>(session.page)->requestCancel();
+            continue;
+        }
+        if (session.page == binaryPage_) {
+            if (!binaryCancelRequested) {
+                cancelCompare();
+                binaryCancelRequested = true;
+            }
+            continue;
+        }
+        bool actionTriggered = false;
+        const QList<QAction*> actions = session.page->findChildren<QAction*>();
+        for (QAction* action : actions) {
+            if (action->objectName().endsWith(QStringLiteral("CancelButtonMenuAction"))
+                && action->isEnabled()) {
+                action->trigger();
+                actionTriggered = true;
+                break;
+            }
+        }
+        if (!actionTriggered) {
+            const QList<QPushButton*> buttons = session.page->findChildren<QPushButton*>();
+            for (QPushButton* button : buttons) {
+                if (button->objectName().endsWith(QStringLiteral("CancelButton"))
+                    && button->isEnabled()) {
+                    button->click();
+                    break;
+                }
+            }
+        }
+    }
+}
+
+void CompareWindow::finishClose()
+{
+    if (!closePending_) {
+        return;
+    }
+    if (hasRunningTask()) {
+        cancelTasks();
+        QTimer::singleShot(100, this, &CompareWindow::finishClose);
+        return;
+    }
+    close();
+}
+
 QStringList CompareWindow::rememberedSessionPaths() const
 {
     QSettings settings = compareSettings();
@@ -1483,7 +1659,7 @@ QStringList CompareWindow::rememberedSessionPaths() const
     return uniquePaths;
 }
 
-void CompareWindow::rememberSavedSessionPath(const QString& path)
+void CompareWindow::rememberSession(const QString& path)
 {
     const QString normalized = QDir::toNativeSeparators(path.trimmed());
     if (normalized.isEmpty()) {
@@ -1500,10 +1676,10 @@ void CompareWindow::rememberSavedSessionPath(const QString& path)
     QSettings settings = compareSettings();
     settings.setValue(QStringLiteral("home/savedSessionPaths"), paths);
     settings.sync();
-    emit homeSessionListsChanged();
+    emit homeListsChanged();
 }
 
-void CompareWindow::forgetSavedSessionPath(const QString& path)
+void CompareWindow::forgetSession(const QString& path)
 {
     const QString normalized = QDir::toNativeSeparators(path.trimmed());
     QStringList paths = rememberedSessionPaths();
@@ -1511,7 +1687,7 @@ void CompareWindow::forgetSavedSessionPath(const QString& path)
     QSettings settings = compareSettings();
     settings.setValue(QStringLiteral("home/savedSessionPaths"), paths);
     settings.sync();
-    emit homeSessionListsChanged();
+    emit homeListsChanged();
 }
 
 bool CompareWindow::currentBinarySession(bincompare::CompareSession* session) const
@@ -1533,7 +1709,7 @@ bool CompareWindow::currentBinarySession(bincompare::CompareSession* session) co
     }
 
     quint64 maxDifferences = 0;
-    if (!parseUInt64(maxDiffEdit_, text("最大差异段"), &maxDifferences, &error)
+    if (!parseU64(maxDiffEdit_, text("最大差异段"), &maxDifferences, &error)
         || maxDifferences == 0) {
         return false;
     }
@@ -1569,16 +1745,16 @@ bool CompareWindow::autoSavedSession(bincompare::CompareSession* session) const
     loaded.leftPath = settings.value(QStringLiteral("home/autoSession/leftPath")).toString();
     loaded.rightPath = settings.value(QStringLiteral("home/autoSession/rightPath")).toString();
     if (loaded.leftPath.trimmed().isEmpty() || loaded.rightPath.trimmed().isEmpty()
-        || !readSettingsUInt64(&settings,
+        || !readSetting64(&settings,
                                QStringLiteral("home/autoSession/startOffsetA"),
                                &loaded.startOffsetA)
-        || !readSettingsUInt64(&settings,
+        || !readSetting64(&settings,
                                QStringLiteral("home/autoSession/startOffsetB"),
                                &loaded.startOffsetB)
-        || !readSettingsUInt64(&settings,
+        || !readSetting64(&settings,
                                QStringLiteral("home/autoSession/compareLength"),
                                &loaded.compareLength)
-        || !readSettingsUInt64(&settings,
+        || !readSetting64(&settings,
                                QStringLiteral("home/autoSession/maxDifferences"),
                                &loaded.maxDifferences)) {
         return false;
@@ -1740,7 +1916,7 @@ QVariantList CompareWindow::savedSessionEntries() const
     return entries;
 }
 
-QVariantList CompareWindow::autoSavedSessionEntries() const
+QVariantList CompareWindow::savedEntries() const
 {
     QVariantList entries;
     bincompare::CompareSession session;
@@ -1776,7 +1952,7 @@ bool CompareWindow::applyBinarySession(const bincompare::CompareSession& session
     diffOverview_->clearDifferences();
     bookmarks_ = session.bookmarks;
     diffOverview_->setBookmarks(bookmarks_);
-    restoreBookmarksOnNextCompare_ = true;
+    restoreBookmarks_ = true;
     lastLeftPath_.clear();
     lastRightPath_.clear();
     lastReportStatus_ = binaryreport::Running;
@@ -1829,13 +2005,13 @@ void CompareWindow::saveAutoSession()
                       session.stopAtMaxDifferences);
     settings.setValue(QStringLiteral("home/autoSession/bookmarks"), bookmarkValues);
     settings.sync();
-    emit homeSessionListsChanged();
+    emit homeListsChanged();
 }
 
 void CompareWindow::launchWorkflow(const QString& workflowId)
 {
     if (workflowId == QLatin1String("binary")) {
-        openNewWorkflowSession(QStringLiteral("binary"));
+        openSession(QStringLiteral("binary"));
     } else if (workflowId == QLatin1String("folder")) {
         showFolderCompare();
     } else if (workflowId == QLatin1String("text")) {
@@ -1958,7 +2134,7 @@ bool CompareWindow::renameSavedSession(int index,
             updateSessionTab(openIndex);
         }
     }
-    emit homeSessionListsChanged();
+    emit homeListsChanged();
     return true;
 }
 
@@ -1976,11 +2152,11 @@ bool CompareWindow::removeSavedSession(int index, QString* error)
         if (error) *error = text("会话已锁定，不能删除保存记录；请先解锁。");
         return false;
     }
-    forgetSavedSessionPath(paths.at(index));
+    forgetSession(paths.at(index));
     return true;
 }
 
-bool CompareWindow::setSavedSessionLocked(int index,
+bool CompareWindow::lockSaved(int index,
                                           bool locked,
                                           QString* error)
 {
@@ -2007,7 +2183,7 @@ bool CompareWindow::setSavedSessionLocked(int index,
             updateSessionTab(openIndex);
         }
     }
-    emit homeSessionListsChanged();
+    emit homeListsChanged();
     return true;
 }
 
@@ -2035,10 +2211,10 @@ void CompareWindow::removeHomeSession(int index)
     }
 }
 
-void CompareWindow::setHomeSessionLocked(int index, bool locked)
+void CompareWindow::lockHome(int index, bool locked)
 {
     QString error;
-    if (!setSavedSessionLocked(index, locked, &error)) {
+    if (!lockSaved(index, locked, &error)) {
         QMessageBox::warning(this, text("修改锁定状态失败"), error);
     }
 }
@@ -2050,7 +2226,7 @@ void CompareWindow::showWorkbench()
     }
     const int currentIndex = activeSessionIndex();
     if (currentIndex >= 0 && sessions_.at(currentIndex).page == binaryPage_
-        && (sessionHasRunningTask(sessions_.at(currentIndex))
+        && (taskRunning(sessions_.at(currentIndex))
             || leftHexEdit_->hasEdits() || rightHexEdit_->hasEdits())) {
         QMessageBox::warning(this,
                              text("无法切换到工作台"),
@@ -2128,9 +2304,9 @@ int CompareWindow::activeSessionIndex() const
     return sessionIndex(activeSessionId_);
 }
 
-void CompareWindow::openNewWorkflowSession(const QString& workflowId)
+void CompareWindow::openSession(const QString& workflowId)
 {
-    if (!bincompare::isSupportedWorkspaceWorkflow(workflowId)) {
+    if (!bincompare::supportsWorkspace(workflowId)) {
         return;
     }
     if (sessions_.size() >= kMaximumOpenSessions) {
@@ -2143,7 +2319,7 @@ void CompareWindow::openNewWorkflowSession(const QString& workflowId)
     const int currentIndex = activeSessionIndex();
     if (currentIndex >= 0
         && sessions_.at(currentIndex).workflowId == QLatin1String("binary")
-        && (sessionHasRunningTask(sessions_.at(currentIndex))
+        && (taskRunning(sessions_.at(currentIndex))
             || leftHexEdit_->hasEdits() || rightHexEdit_->hasEdits())) {
         QMessageBox::warning(this,
                              text("无法新建会话"),
@@ -2202,7 +2378,7 @@ void CompareWindow::addSession(const QString& sessionId,
         nestedMenuBar->hide();
         }
     }
-    workflowux::configureEmbeddedSessionShell(page);
+    workflowux::embedShell(page);
     if (workflowStack_->indexOf(page) < 0) {
         workflowStack_->addWidget(page);
     }
@@ -2218,7 +2394,12 @@ void CompareWindow::addSession(const QString& sessionId,
     session.locked = locked;
     session.dirty = false;
     sessions_.append(session);
-    installSessionDirtyTracking(sessionId, workflowId, page);
+    if (workflowId == QLatin1String("text")) {
+        if (workflowux::TextPageContract* textPage = textPageContract(page)) {
+            textPage->setSession(sessionId);
+        }
+    }
+    trackDirty(sessionId, workflowId, page);
 
     synchronizingSessionTabs_ = true;
     const int tabIndex = sessionTabs_->addTab(title);
@@ -2247,7 +2428,7 @@ void CompareWindow::captureSessionState(int index)
     updateSessionTab(index);
 }
 
-void CompareWindow::installSessionDirtyTracking(const QString& sessionId,
+void CompareWindow::trackDirty(const QString& sessionId,
                                                 const QString& workflowId,
                                                 QWidget* page)
 {
@@ -2261,17 +2442,45 @@ void CompareWindow::installSessionDirtyTracking(const QString& sessionId,
     };
 
     if (workflowId == QLatin1String("text")) {
-        if (TextCompareDialog* textPage = qobject_cast<TextCompareDialog*>(page)) {
-            connect(textPage, &TextCompareDialog::inlineDirtyChanged,
-                    this, [this, targetSessionId](bool) {
-                const int index = sessionIndex(targetSessionId());
-                if (index >= 0) updateSessionTab(index);
-            });
-            connect(textPage, &TextCompareDialog::textBookmarksChanged,
-                    this, [this, targetSessionId]() {
-                updateSessionDirtyState(targetSessionId());
-            });
-        }
+        TextCompareDialog* textPage = static_cast<TextCompareDialog*>(page);
+        connect(textPage, &TextCompareDialog::inlineDirtyChanged,
+                this, [this, targetSessionId](bool) {
+            const int index = sessionIndex(targetSessionId());
+            if (index >= 0) updateSessionTab(index);
+        });
+        connect(textPage, &TextCompareDialog::sessionStateChanged,
+                this, [this, targetSessionId]() {
+            setSessionDirty(targetSessionId());
+        });
+        connect(textPage, &TextCompareDialog::taskStateChanged,
+                this, [this, targetSessionId, textPage](const QString& taskId,
+                                                       const QString& sessionId,
+                                                       quint64 generation,
+                                                       comparetask::TaskState) {
+            if (taskId.isEmpty() || sessionId.isEmpty() || generation == 0) {
+                return;
+            }
+            const QString currentSessionId = targetSessionId();
+            const int index = sessionIndex(currentSessionId);
+            if (index >= 0) {
+                updateSessionTab(index);
+                if (index == activeSessionIndex()) {
+                    setViewActions(QStringLiteral("text"), textPage);
+                }
+            }
+        });
+        connect(textPage, &TextCompareDialog::recompareAvailabilityChanged,
+                this, [this, targetSessionId, textPage]() {
+            const QString currentSessionId = targetSessionId();
+            const int index = sessionIndex(currentSessionId);
+            if (index >= 0) {
+                updateSessionTab(index);
+                if (index == activeSessionIndex()) {
+                    setViewActions(QStringLiteral("text"), textPage);
+                }
+            }
+        });
+        return;
     }
 
     for (const WorkspaceControl& control : workspaceControls(workflowId)) {
@@ -2280,28 +2489,28 @@ void CompareWindow::installSessionDirtyTracking(const QString& sessionId,
             if (QLineEdit* edit = page->findChild<QLineEdit*>(objectName)) {
                 connect(edit, &QLineEdit::textChanged, this,
                         [this, targetSessionId](const QString&) {
-                    updateSessionDirtyState(targetSessionId());
+                    setSessionDirty(targetSessionId());
                 });
             }
         } else if (control.type == WorkspaceComboText) {
             if (QComboBox* combo = page->findChild<QComboBox*>(objectName)) {
                 connect(combo, &QComboBox::currentTextChanged, this,
                         [this, targetSessionId](const QString&) {
-                    updateSessionDirtyState(targetSessionId());
+                    setSessionDirty(targetSessionId());
                 });
             }
         } else if (control.type == WorkspaceCheckBox) {
             if (QCheckBox* checkBox = page->findChild<QCheckBox*>(objectName)) {
                 connect(checkBox, &QCheckBox::toggled, this,
                         [this, targetSessionId](bool) {
-                    updateSessionDirtyState(targetSessionId());
+                    setSessionDirty(targetSessionId());
                 });
             }
         } else if (control.type == WorkspaceSpinBox) {
             if (QSpinBox* spinBox = page->findChild<QSpinBox*>(objectName)) {
                 connect(spinBox, QOverload<int>::of(&QSpinBox::valueChanged), this,
                         [this, targetSessionId](int) {
-                    updateSessionDirtyState(targetSessionId());
+                    setSessionDirty(targetSessionId());
                 });
             }
         } else if (control.type == WorkspaceDoubleSpinBox) {
@@ -2310,21 +2519,21 @@ void CompareWindow::installSessionDirtyTracking(const QString& sessionId,
                         QOverload<double>::of(&QDoubleSpinBox::valueChanged),
                         this,
                         [this, targetSessionId](double) {
-                    updateSessionDirtyState(targetSessionId());
+                    setSessionDirty(targetSessionId());
                 });
             }
         } else if (control.type == WorkspaceComboIndex) {
             if (QComboBox* combo = page->findChild<QComboBox*>(objectName)) {
                 connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
                         this, [this, targetSessionId](int) {
-                    updateSessionDirtyState(targetSessionId());
+                    setSessionDirty(targetSessionId());
                 });
             }
         }
     }
 }
 
-void CompareWindow::updateSessionDirtyState(const QString& sessionId)
+void CompareWindow::setSessionDirty(const QString& sessionId)
 {
     if (restoringSessionState_ || sessionId.isEmpty()) {
         return;
@@ -2348,8 +2557,8 @@ void CompareWindow::updateSessionTab(int index)
         return;
     }
     const OpenSession& session = sessions_.at(index);
-    const bool dirty = session.dirty || sessionHasUnsavedTextEdits(session);
-    const bool running = sessionHasRunningTask(session);
+    const bool dirty = session.dirty || textDirty(session);
+    const bool running = taskRunning(session);
     const QString label = (running ? text("[比较中] ") : QString())
         + (session.locked ? text("[锁定] ") : QString())
         + session.title + (dirty ? QStringLiteral("*") : QString());
@@ -2363,14 +2572,17 @@ void CompareWindow::updateSessionTab(int index)
         saveSessionAsAction_->setEnabled(true);
         lockSessionAction_->setChecked(session.locked);
         lockSessionAction_->setEnabled(!session.savedPath.isEmpty()
-                                       && !sessionHasRunningTask(session));
+                                       && !taskRunning(session));
     }
 }
 
-bool CompareWindow::sessionHasRunningTask(const OpenSession& session) const
+bool CompareWindow::taskRunning(const OpenSession& session) const
 {
     if (session.page == binaryPage_) {
         return compareThread_ || searchThread_ || replaceThread_;
+    }
+    if (session.workflowId == QLatin1String("text") && session.page) {
+        return static_cast<const TextCompareDialog*>(session.page)->isComparisonRunning();
     }
     const QList<QPushButton*> buttons = session.page->findChildren<QPushButton*>();
     for (QPushButton* button : buttons) {
@@ -2382,10 +2594,12 @@ bool CompareWindow::sessionHasRunningTask(const OpenSession& session) const
     return false;
 }
 
-bool CompareWindow::sessionHasUnsavedTextEdits(const OpenSession& session) const
+bool CompareWindow::textDirty(const OpenSession& session) const
 {
-    const TextCompareDialog* page = qobject_cast<const TextCompareDialog*>(session.page);
-    return page && page->hasUnsavedChanges();
+    if (session.workflowId != QLatin1String("text") || !session.page) {
+        return false;
+    }
+    return static_cast<const TextCompareDialog*>(session.page)->hasUnsavedChanges();
 }
 
 void CompareWindow::focusSession(OpenSession& session)
@@ -2408,7 +2622,7 @@ void CompareWindow::focusSession(OpenSession& session)
     }
 }
 
-void CompareWindow::resetBinaryViewForSession(const OpenSession& session)
+void CompareWindow::resetBinary(const OpenSession& session)
 {
     restoringSessionState_ = true;
     QString error;
@@ -2422,7 +2636,7 @@ void CompareWindow::resetBinaryViewForSession(const OpenSession& session)
     differences_.clear();
     diffOverview_->clearDifferences();
     diffOverview_->setBookmarks(bookmarks_);
-    restoreBookmarksOnNextCompare_ = true;
+    restoreBookmarks_ = true;
     lastLeftPath_.clear();
     lastRightPath_.clear();
     lastReportStatus_ = binaryreport::Running;
@@ -2455,7 +2669,7 @@ bool CompareWindow::activateSession(int index)
         return true;
     }
     if (previousIndex >= 0 && sessions_.at(previousIndex).page == binaryPage_
-        && (sessionHasRunningTask(sessions_.at(previousIndex))
+        && (taskRunning(sessions_.at(previousIndex))
             || leftHexEdit_->hasEdits() || rightHexEdit_->hasEdits())) {
         synchronizingSessionTabs_ = true;
         sessionTabs_->setCurrentIndex(previousIndex);
@@ -2465,11 +2679,21 @@ bool CompareWindow::activateSession(int index)
         return false;
     }
 
+    if (previousIndex >= 0
+        && sessions_.at(previousIndex).workflowId == QLatin1String("text")
+        && sessions_.at(previousIndex).page) {
+        TextCompareDialog* previousText =
+            static_cast<TextCompareDialog*>(sessions_.at(previousIndex).page);
+        if (previousText->isComparisonRunning()) {
+            previousText->requestCancel();
+        }
+    }
+
     captureSessionState(previousIndex);
     OpenSession& session = sessions_[index];
     activeSessionId_ = session.sessionId;
     if (session.page == binaryPage_) {
-        resetBinaryViewForSession(session);
+        resetBinary(session);
     }
     activateWorkflowPage(session.workflowId, session.title, session.page);
     synchronizingSessionTabs_ = true;
@@ -2489,7 +2713,13 @@ void CompareWindow::closeSession(int index)
         captureSessionState(index);
     }
     const OpenSession session = sessions_.at(index);
-    if (sessionHasRunningTask(session)) {
+    if (taskRunning(session)) {
+        if (session.workflowId == QLatin1String("text") && session.page) {
+            static_cast<TextCompareDialog*>(session.page)->requestCancel();
+            statusBar()->showMessage(
+                text("正在取消文本比较，取消完成后可再次关闭会话。"), 10000);
+            return;
+        }
         QMessageBox::warning(this,
                              text("无法关闭会话"),
                              text("请先结束当前会话中的运行任务。"));
@@ -2498,7 +2728,7 @@ void CompareWindow::closeSession(int index)
     const bool hasBinaryEdits = session.page == binaryPage_
         && session.sessionId == activeSessionId_
         && (leftHexEdit_->hasEdits() || rightHexEdit_->hasEdits());
-    const bool hasTextEdits = sessionHasUnsavedTextEdits(session);
+    const bool hasTextEdits = textDirty(session);
     if ((session.dirty || hasBinaryEdits || hasTextEdits)
         && QMessageBox::question(this,
                                  text("关闭未保存会话"),
@@ -2563,7 +2793,7 @@ void CompareWindow::clearOpenSessions()
     diffOverview_->clearBookmarks();
     leftHexEdit_->clearView();
     rightHexEdit_->clearView();
-    restoreBookmarksOnNextCompare_ = false;
+    restoreBookmarks_ = false;
     setRunning(false);
 }
 
@@ -2578,7 +2808,7 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
     if (workflowId == QLatin1String("text")) {
         TextCompareDialog* page = new TextCompareDialog(leftFileEdit_->text().trimmed(),
                                                         rightFileEdit_->text().trimmed(),
-                                                        workflowStack_);
+                                                        workflowStack_, appMenus_);
         connect(page, &TextCompareDialog::openOffsetsRequested,
                 this, &CompareWindow::openTextOffsets);
         return page;
@@ -2628,7 +2858,7 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
     return 0;
 }
 
-void CompareWindow::setBinaryToolbarVisible(bool visible)
+void CompareWindow::showBinaryBar(bool visible)
 {
     if (!mainToolBar_) {
         return;
@@ -2641,7 +2871,7 @@ void CompareWindow::setBinaryToolbarVisible(bool visible)
     }
 }
 
-void CompareWindow::setBinaryMenuActionsVisible(bool visible)
+void CompareWindow::showBinaryMenu(bool visible)
 {
     const QList<QAction*> actions = findChildren<QAction*>();
     for (QAction* action : actions) {
@@ -2651,7 +2881,7 @@ void CompareWindow::setBinaryMenuActionsVisible(bool visible)
     }
 }
 
-void CompareWindow::updateViewActionModel(const QString& workflowId, QWidget* page)
+void CompareWindow::setViewActions(const QString& workflowId, QWidget* page)
 {
     if (!viewRecompareAction_) {
         return;
@@ -2672,8 +2902,12 @@ void CompareWindow::updateViewActionModel(const QString& workflowId, QWidget* pa
     }
 
     const QString startObjectName = workflowId + QStringLiteral("StartButton");
-    if (auto* textPage = qobject_cast<TextCompareDialog*>(page)) {
-        viewRecompareAction_->setEnabled(textPage->canRecompare());
+    if (workflowId == QLatin1String("text")) {
+        if (workflowux::TextPageContract* textPage = textPageContract(page)) {
+            viewRecompareAction_->setEnabled(textPage->canRecompare());
+        } else {
+            viewRecompareAction_->setEnabled(false);
+        }
         return;
     }
     if (auto* folderPage = qobject_cast<FolderCompareDialog*>(page)) {
@@ -2703,8 +2937,10 @@ void CompareWindow::dispatchViewAction(const QString& commandId)
         return;
     }
     QWidget* page = session.page;
-    if (auto* textPage = qobject_cast<TextCompareDialog*>(page)) {
-        QMetaObject::invokeMethod(textPage, &TextCompareDialog::recompare, Qt::QueuedConnection);
+    if (session.workflowId == QLatin1String("text")) {
+        if (workflowux::TextPageContract* textPage = textPageContract(page)) {
+            QTimer::singleShot(0, page, [textPage]() { textPage->recompare(); });
+        }
         return;
     }
     if (auto* folderPage = qobject_cast<FolderCompareDialog*>(page)) {
@@ -2760,9 +2996,9 @@ void CompareWindow::activateWorkflowPage(const QString& workflowId,
     workflowStack_->setCurrentWidget(page);
     page->show();
     statusBar()->setVisible(page == binaryPage_);
-    setBinaryToolbarVisible(page == binaryPage_);
-    setBinaryMenuActionsVisible(page == binaryPage_);
-    updateViewActionModel(workflowId, page);
+    showBinaryBar(page == binaryPage_);
+    showBinaryMenu(page == binaryPage_);
+    setViewActions(workflowId, page);
     setWindowTitle(text("Compare — ") + title);
     activateWindow();
     page->setFocus(Qt::OtherFocusReason);
@@ -2771,7 +3007,10 @@ void CompareWindow::activateWorkflowPage(const QString& workflowId,
 bool CompareWindow::startWorkflowCompare(QWidget* page)
 {
     if (!page) return false;
-    if (auto* p = qobject_cast<TextCompareDialog*>(page)) { p->recompare(); return true; }
+    if (workflowux::TextPageContract* textPage = textPageContract(page)) {
+        textPage->recompare();
+        return true;
+    }
     if (auto* p = qobject_cast<FolderCompareDialog*>(page)) { p->recompare(); return true; }
     if (auto* p = qobject_cast<ArchiveCompareDialog*>(page)) { p->runCompare(); return true; }
     if (auto* p = qobject_cast<ExecutableCompareDialog*>(page)) { p->runCompare(); return true; }
@@ -2787,7 +3026,7 @@ void CompareWindow::showBinaryWorkspace()
     const int currentIndex = activeSessionIndex();
     if (currentIndex < 0
         || sessions_.at(currentIndex).workflowId != QLatin1String("binary")) {
-        openNewWorkflowSession(QStringLiteral("binary"));
+        openSession(QStringLiteral("binary"));
         return;
     }
     activateSession(currentIndex);
@@ -2797,7 +3036,7 @@ void CompareWindow::showBinaryWorkspace()
 bool CompareWindow::openStartupArguments(const QStringList& arguments)
 {
     if (arguments.isEmpty()) {
-        return openDefaultStartupPage();
+        return openStartup();
     }
     if (compareThread_ || searchThread_ || replaceThread_) {
         statusBar()->show();
@@ -2843,9 +3082,9 @@ bool CompareWindow::openStartupArguments(const QStringList& arguments)
     return openLocalPaths(arguments, text("启动参数"));
 }
 
-bool CompareWindow::openDefaultStartupPage()
+bool CompareWindow::openStartup()
 {
-    openNewWorkflowSession(QStringLiteral("binary"));
+    openSession(QStringLiteral("binary"));
     statusLabel_->setText(
         text("已打开新的二进制比较页，请选择左右文件后按 F5 开始比较；需要会话主页可从“会话 > 工作台”打开。"));
     setRunning(false);
@@ -2901,11 +3140,11 @@ bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sour
         compareLengthEdit_->setText(text("0"));
         bookmarks_.clear();
         diffOverview_->clearBookmarks();
-        restoreBookmarksOnNextCompare_ = false;
+        restoreBookmarks_ = false;
         showBinaryWorkspace();
         statusLabel_->setText(text("已从") + sourceName
                               + text("载入两个文件，正在自动比较。"));
-        refreshBinaryViewsForPaths(true);
+        refreshBinary(true);
         return true;
     }
 
@@ -2916,7 +3155,7 @@ bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sour
 
 void CompareWindow::openDroppedUrls(const QVariantList& urls)
 {
-    openDroppedUrlsForTarget(urls, this);
+    handleDrop(urls, this);
 }
 
 void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
@@ -2950,31 +3189,27 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
             return;
         }
         edit->setText(normalized);
-        refreshBinaryViewsForPaths(true);
+        refreshBinary(true);
         return;
     }
     if (page && !workflowPrefix.isEmpty()) {
-        const auto loadCoreInput = [this, rightSide, &normalized](auto* corePage) {
+        if (auto* corePage = qobject_cast<FolderCompareDialog*>(page); corePage && info.isDir()) {
             const QString previousPath = corePage->inputPath(rightSide);
             if (!previousPath.isEmpty()
                 && QDir::cleanPath(previousPath) != QDir::cleanPath(normalized)
-                && QMessageBox::question(this, text("确认替换输入"),
-                       text("当前%1文件已载入，是否替换为拖入的项目？")
+                && QMessageBox::question(
+                       this, text("确认替换输入"),
+                       text("当前%1文件夹已载入，是否替换为拖入的文件夹？")
                            .arg(rightSide ? text("右侧") : text("左侧")),
-                       QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+                       QMessageBox::Yes | QMessageBox::No,
+                       QMessageBox::No) != QMessageBox::Yes) {
                 return;
             }
             corePage->setInputPath(rightSide, normalized);
-            if (!corePage->inputPath(false).isEmpty() && !corePage->inputPath(true).isEmpty()) {
+            if (!corePage->inputPath(false).isEmpty()
+                && !corePage->inputPath(true).isEmpty()) {
                 corePage->recompare();
             }
-        };
-        if (auto* corePage = qobject_cast<FolderCompareDialog*>(page); corePage && info.isDir()) {
-            loadCoreInput(corePage);
-            return;
-        }
-        if (auto* corePage = qobject_cast<TextCompareDialog*>(page); corePage && info.isFile()) {
-            loadCoreInput(corePage);
             return;
         }
         const bool folderInput = info.isDir();
@@ -3022,9 +3257,7 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
                     || (page->findChild<QComboBox*>(rightName)
                         && !page->findChild<QComboBox*>(rightName)->currentText().trimmed().isEmpty());
                 if (leftReady && rightReady) {
-                    if (auto* textPage = qobject_cast<TextCompareDialog*>(page)) {
-                        textPage->recompare();
-                    } else if (auto* folderPage = qobject_cast<FolderCompareDialog*>(page)) {
+                    if (auto* folderPage = qobject_cast<FolderCompareDialog*>(page)) {
                         folderPage->recompare();
                     } else {
                         startWorkflowCompare(page);
@@ -3064,12 +3297,28 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
 
     showBinaryWorkspace();
     (rightSide ? rightFileEdit_ : leftFileEdit_)->setText(normalized);
-    refreshBinaryViewsForPaths(true);
+    refreshBinary(true);
 }
 
-void CompareWindow::openDroppedUrlsForTarget(const QVariantList& urls, QWidget* target,
+void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
                                              const QPointF& dropPosition)
 {
+    auto* textPage = textDropPage(target, this);
+    if (!textPage && workflowStack_) {
+        textPage = textPageContract(workflowStack_->currentWidget());
+    }
+    if (textPage && textPage->isComparisonRunning()) {
+        textPage->setDropStatus(dropBusyText());
+        return;
+    }
+    const auto showDropStatus = [this, textPage](const QString& message) {
+        if (textPage) {
+            textPage->setDropStatus(message);
+        } else {
+            statusBar()->show();
+            statusLabel_->setText(message);
+        }
+    };
     if (compareThread_ || searchThread_ || replaceThread_) {
         QMessageBox::warning(this,
                              text("任务正在运行"),
@@ -3077,13 +3326,11 @@ void CompareWindow::openDroppedUrlsForTarget(const QVariantList& urls, QWidget* 
         return;
     }
     if (urls.isEmpty()) {
-        statusBar()->show();
-        statusLabel_->setText(text("拖放内容中没有本地文件或文件夹。"));
+        showDropStatus(text("拖放内容中没有本地文件或文件夹。"));
         return;
     }
     if (urls.size() > 2) {
-        statusBar()->show();
-        statusLabel_->setText(text("一次拖放最多只能比较两个本地文件或文件夹。"));
+        showDropStatus(text("一次拖放最多只能比较两个本地文件或文件夹。"));
         return;
     }
 
@@ -3094,36 +3341,43 @@ void CompareWindow::openDroppedUrlsForTarget(const QVariantList& urls, QWidget* 
             url = QUrl(value.toString());
         }
         if (!url.isLocalFile()) {
-            statusBar()->show();
-            statusLabel_->setText(text("拖放只支持本地文件或文件夹。"));
+            showDropStatus(text("拖放只支持本地文件或文件夹。"));
             return;
         }
         const QString path = QDir::toNativeSeparators(url.toLocalFile());
         const QFileInfo info(path);
         if (!info.exists() || (!info.isFile() && !info.isDir())) {
-            statusBar()->show();
-            statusLabel_->setText(text("拖放路径不存在或不是普通文件/文件夹：") + path);
+            showDropStatus(textPage ? text("拖放项目不存在或不是普通文件/文件夹。")
+                                    : text("拖放路径不存在或不是普通文件/文件夹：") + path);
             return;
         }
         paths.append(path);
     }
 
-    bool rightSide = false;
-    bool hasSide = false;
-    QWidget* current = target;
-    while (current && current != this) {
-        const QString name = current->objectName();
-        if (name.contains(QStringLiteral("right"), Qt::CaseInsensitive)) {
-            rightSide = true;
-            hasSide = true;
-            break;
+    if (textPage) {
+        textPage->dropFiles(paths, target, dropPosition);
+        return;
+    }
+    const bincompare::BinaryInputSide binarySide =
+        dropTargetSide(target, this);
+    bool rightSide = binarySide == bincompare::BinaryInputSide::Right;
+    bool hasSide = binarySide != bincompare::BinaryInputSide::Neutral;
+    if (!hasSide) {
+        QWidget* current = target;
+        while (current && current != this) {
+            const QString name = current->objectName();
+            if (name.contains(QStringLiteral("right"), Qt::CaseInsensitive)) {
+                rightSide = true;
+                hasSide = true;
+                break;
+            }
+            if (name.contains(QStringLiteral("left"), Qt::CaseInsensitive)) {
+                rightSide = false;
+                hasSide = true;
+                break;
+            }
+            current = current->parentWidget();
         }
-        if (name.contains(QStringLiteral("left"), Qt::CaseInsensitive)) {
-            rightSide = false;
-            hasSide = true;
-            break;
-        }
-        current = current->parentWidget();
     }
 
     if (!hasSide && target && dropPosition.x() >= 0 && dropPosition.y() >= 0) {
@@ -3156,14 +3410,65 @@ void CompareWindow::openDroppedUrlsForTarget(const QVariantList& urls, QWidget* 
     }
 
     if (paths.size() == 1) {
+        if (binarySide != bincompare::BinaryInputSide::Neutral) {
+            const bincompare::BinaryDropRequest request = {
+                paths,
+                binarySide,
+                false,
+                !leftFileEdit_->text().trimmed().isEmpty(),
+                !rightFileEdit_->text().trimmed().isEmpty()
+            };
+            const bincompare::BinaryDropDecision decision =
+                bincompare::decideBinaryDrop(request);
+            if (!decision.accepted) {
+                showDropStatus(decision.error);
+                return;
+            }
+            QLineEdit* edit = rightSide ? rightFileEdit_ : leftFileEdit_;
+            if (decision.replacementConfirmationRequired
+                && QDir::cleanPath(edit->text().trimmed())
+                       != QDir::cleanPath(paths.constFirst())
+                && QMessageBox::question(
+                       this,
+                       text("确认替换输入"),
+                       text("当前%1文件已载入，是否替换为拖入的文件？")
+                           .arg(rightSide ? text("右侧") : text("左侧")),
+                       QMessageBox::Yes | QMessageBox::No,
+                       QMessageBox::No) != QMessageBox::Yes) {
+                return;
+            }
+            edit->setText(paths.constFirst());
+            refreshBinary(true);
+            return;
+        }
         openDroppedPath(paths.constFirst(), hasSide && rightSide);
         return;
     }
     const QFileInfo first(paths.at(0));
     const QFileInfo second(paths.at(1));
     if (first.isDir() != second.isDir()) {
-        statusBar()->show();
-        statusLabel_->setText(text("拖放的两个项目必须同为文件或同为文件夹。"));
+        showDropStatus(text("拖放的两个项目必须同为文件或同为文件夹。"));
+        return;
+    }
+
+    if (binarySide != bincompare::BinaryInputSide::Neutral
+        && first.isFile() && second.isFile()) {
+        const bincompare::BinaryDropRequest request = {
+            paths,
+            binarySide,
+            false,
+            !leftFileEdit_->text().trimmed().isEmpty(),
+            !rightFileEdit_->text().trimmed().isEmpty()
+        };
+        const bincompare::BinaryDropDecision decision =
+            bincompare::decideBinaryDrop(request);
+        if (!decision.accepted) {
+            showDropStatus(decision.error);
+            return;
+        }
+        leftFileEdit_->setText(paths.at(0));
+        rightFileEdit_->setText(paths.at(1));
+        refreshBinary(decision.compareImmediately);
         return;
     }
 
@@ -3175,12 +3480,6 @@ void CompareWindow::openDroppedUrlsForTarget(const QVariantList& urls, QWidget* 
                                        - QStringLiteral("WorkflowPage").size());
     }
     if (!workflowPrefix.isEmpty() && workflowPrefix != QLatin1String("binary")) {
-        if (auto* textPage = qobject_cast<TextCompareDialog*>(page)) {
-            textPage->setInputPath(false, paths.at(0));
-            textPage->setInputPath(true, paths.at(1));
-            textPage->recompare();
-            return;
-        }
         if (auto* folderPage = qobject_cast<FolderCompareDialog*>(page)) {
             folderPage->setInputPath(false, paths.at(0));
             folderPage->setInputPath(true, paths.at(1));
@@ -3260,7 +3559,7 @@ void CompareWindow::updateFormatActions()
     }
 }
 
-void CompareWindow::refreshBinaryViewsForPaths(bool autoCompare)
+void CompareWindow::refreshBinary(bool autoCompare)
 {
     if (compareThread_ || searchThread_ || replaceThread_) {
         return;
@@ -3303,8 +3602,8 @@ void CompareWindow::refreshBinaryViewsForPaths(bool autoCompare)
     } else {
         rightHexEdit_->clearView();
     }
-    leftHexEdit_->setBytesPerLine(lineBytes > 0 ? lineBytes : 16);
-    rightHexEdit_->setBytesPerLine(lineBytes > 0 ? lineBytes : 16);
+    leftHexEdit_->setLineBytes(lineBytes > 0 ? lineBytes : 16);
+    rightHexEdit_->setLineBytes(lineBytes > 0 ? lineBytes : 16);
     diffOverview_->setViewport(0, (std::max)(leftHexEdit_->visibleByteCount(),
                                              rightHexEdit_->visibleByteCount()));
 
@@ -3330,7 +3629,7 @@ void CompareWindow::browseLeftFile()
     const QString path = QFileDialog::getOpenFileName(this, text("选择左侧文件 A"));
     if (!path.isEmpty()) {
         leftFileEdit_->setText(path);
-        refreshBinaryViewsForPaths(true);
+        refreshBinary(true);
     }
 }
 
@@ -3339,7 +3638,7 @@ void CompareWindow::browseRightFile()
     const QString path = QFileDialog::getOpenFileName(this, text("选择右侧文件 B"));
     if (!path.isEmpty()) {
         rightFileEdit_->setText(path);
-        refreshBinaryViewsForPaths(true);
+        refreshBinary(true);
     }
 }
 
@@ -3352,7 +3651,7 @@ bool CompareWindow::saveCurrentSessionFile(const QString& path,
         if (error) *error = text("当前没有可保存的会话。");
         return false;
     }
-    if (hasRunningWorkspaceTask()) {
+    if (hasRunningTask()) {
         if (error) *error = text("当前任务正在运行，不能保存稳定会话。");
         return false;
     }
@@ -3374,7 +3673,7 @@ bool CompareWindow::saveCurrentSessionFile(const QString& path,
     entry.title = openSession.title;
     entry.state = openSession.state;
     entry.locked = saveAsCopy ? false : openSession.locked;
-    if (!validateWorkspaceEntryForWindow(entry, error)) {
+    if (!validateWorkspaceEntry(entry, error)) {
         return false;
     }
 
@@ -3392,7 +3691,7 @@ bool CompareWindow::saveCurrentSessionFile(const QString& path,
     openSession.locked = session.locked;
     openSession.baselineState = openSession.state;
     openSession.dirty = false;
-    rememberSavedSessionPath(path);
+    rememberSession(path);
     updateSessionTab(index);
     statusBar()->showMessage(text("会话已原子保存：") + path, 10000);
     return true;
@@ -3441,7 +3740,7 @@ void CompareWindow::saveSessionAs()
 
 bool CompareWindow::loadSessionFile(const QString& path, QString* error)
 {
-    if (hasRunningWorkspaceTask()) {
+    if (hasRunningTask()) {
         if (error) *error = text("当前任务正在运行，不能载入会话。");
         return false;
     }
@@ -3471,7 +3770,7 @@ bool CompareWindow::loadSessionFile(const QString& path, QString* error)
     entry.title = saved.title;
     entry.state = saved.state;
     entry.locked = saved.locked;
-    if (!validateWorkspaceEntryForWindow(entry, error)) {
+    if (!validateWorkspaceEntry(entry, error)) {
         return false;
     }
 
@@ -3486,6 +3785,10 @@ bool CompareWindow::loadSessionFile(const QString& path, QString* error)
         delete page;
         return false;
     }
+    if (entry.workflowId == QLatin1String("text")) {
+        static_cast<TextCompareDialog*>(page)->setSessionOrigin(
+            texttask::TextSessionOrigin::SavedSession);
+    }
 
     addSession(entry.sessionId,
                entry.workflowId,
@@ -3495,7 +3798,7 @@ bool CompareWindow::loadSessionFile(const QString& path, QString* error)
                true,
                entry.locked,
                legacy ? QString() : QDir::toNativeSeparators(path));
-    rememberSavedSessionPath(path);
+    rememberSession(path);
     statusBar()->showMessage(
         legacy
             ? text("已载入旧版二进制会话；再次保存时将使用通用会话格式：") + path
@@ -3518,7 +3821,7 @@ void CompareWindow::loadSession()
     }
 }
 
-void CompareWindow::setCurrentSessionLocked(bool locked)
+void CompareWindow::lockSession(bool locked)
 {
     const int index = activeSessionIndex();
     if (index < 0 || sessions_.at(index).savedPath.isEmpty()) {
@@ -3532,7 +3835,7 @@ void CompareWindow::setCurrentSessionLocked(bool locked)
     const int savedIndex = paths.indexOf(sessions_.at(index).savedPath);
     QString error;
     if (savedIndex < 0
-        || !setSavedSessionLocked(savedIndex, locked, &error)) {
+        || !lockSaved(savedIndex, locked, &error)) {
         lockSessionAction_->setChecked(sessions_.at(index).locked);
         QMessageBox::warning(this, text("修改锁定状态失败"), error);
         return;
@@ -3547,6 +3850,36 @@ QJsonObject CompareWindow::workflowState(const QString& workflowId, QWidget* pag
 {
     QJsonObject state;
     if (!page) {
+        return state;
+    }
+
+    if (workflowId == QLatin1String("text")) {
+        const workflowux::TextPageContract* textPage = textPageContract(page);
+        if (!textPage) {
+            return state;
+        }
+        const texttask::TextSessionState snapshot = textPage->sessionState();
+        state.insert(QStringLiteral("textLeftPath"), snapshot.leftPath);
+        state.insert(QStringLiteral("textRightPath"), snapshot.rightPath);
+        state.insert(QStringLiteral("textIgnoreWhitespace"),
+                     snapshot.options.ignoreWhitespace);
+        state.insert(QStringLiteral("textIgnoreCase"), snapshot.options.ignoreCase);
+        state.insert(QStringLiteral("textMaxDifferences"),
+                     static_cast<int>(snapshot.options.maxDifferences));
+        state.insert(QStringLiteral("textStopAtMaxDifferences"),
+                     snapshot.options.stopAfterMaxDifferences);
+        QJsonArray bookmarks;
+        for (const QPair<int, quint64>& bookmark : snapshot.bookmarks) {
+            QJsonObject value;
+            value.insert(QStringLiteral("number"), bookmark.first);
+            value.insert(QStringLiteral("line"), QString::number(bookmark.second));
+            bookmarks.append(value);
+        }
+        state.insert(QStringLiteral("textBookmarks"), bookmarks);
+        state.insert(QStringLiteral("textLeftInputOrigin"),
+                     originName(snapshot.leftInputOrigin));
+        state.insert(QStringLiteral("textRightInputOrigin"),
+                     originName(snapshot.rightInputOrigin));
         return state;
     }
 
@@ -3593,19 +3926,6 @@ QJsonObject CompareWindow::workflowState(const QString& workflowId, QWidget* pag
             bookmarks.append(QString::number(bookmark));
         }
         state.insert(QStringLiteral("binaryBookmarks"), bookmarks);
-    } else if (workflowId == QLatin1String("text")) {
-        QJsonArray bookmarks;
-        if (const TextCompareDialog* textPage =
-                qobject_cast<const TextCompareDialog*>(page)) {
-            for (const QPair<int, quint64>& bookmark : textPage->textBookmarks()) {
-                QJsonObject value;
-                value.insert(QStringLiteral("number"), bookmark.first);
-                value.insert(QStringLiteral("line"),
-                             QString::number(bookmark.second));
-                bookmarks.append(value);
-            }
-        }
-        state.insert(QStringLiteral("textBookmarks"), bookmarks);
     }
     return state;
 }
@@ -3656,8 +3976,17 @@ bool CompareWindow::validateWorkspaceForWindow(
         QSet<QString> expectedKeys;
         for (const WorkspaceControl& control : controls) {
             const QString key = QString::fromLatin1(control.objectName);
-            expectedKeys.insert(key);
             const QJsonValue value = entry.state.value(key);
+            const bool missingLegacyTextMax =
+                entry.workflowId == QLatin1String("text")
+                && key == QLatin1String("textMaxDifferences")
+                && value.isUndefined();
+            if (!missingLegacyTextMax) {
+                expectedKeys.insert(key);
+            }
+            if (missingLegacyTextMax) {
+                continue;
+            }
             if ((control.type == WorkspaceLineEdit || control.type == WorkspaceComboText)
                 && !value.isString()) {
                 if (error) *error = text("工作区文本参数无效：") + key;
@@ -3685,22 +4014,22 @@ bool CompareWindow::validateWorkspaceForWindow(
         if (entry.workflowId == QLatin1String("binary")) {
             expectedKeys.insert(QStringLiteral("binaryBookmarks"));
             quint64 value = 0;
-            if (!readWorkspaceUInt64(entry.state, QStringLiteral("binaryStartOffsetA"), &value)
-                || !readWorkspaceUInt64(entry.state, QStringLiteral("binaryStartOffsetB"), &value)
-                || !readWorkspaceUInt64(entry.state, QStringLiteral("binaryCompareLength"), &value)) {
+            if (!readWorkspace64(entry.state, QStringLiteral("binaryStartOffsetA"), &value)
+                || !readWorkspace64(entry.state, QStringLiteral("binaryStartOffsetB"), &value)
+                || !readWorkspace64(entry.state, QStringLiteral("binaryCompareLength"), &value)) {
                 if (error) *error = text("工作区二进制范围参数无效。");
                 return false;
             }
             quint64 lineBytes = 0;
             quint64 blockSizeMb = 0;
             quint64 maxDifferences = 0;
-            if (!readWorkspaceUInt64(entry.state, QStringLiteral("binaryLineBytes"), &lineBytes)
+            if (!readWorkspace64(entry.state, QStringLiteral("binaryLineBytes"), &lineBytes)
                 || lineBytes < 1 || lineBytes > 256
-                || !readWorkspaceUInt64(entry.state,
+                || !readWorkspace64(entry.state,
                                         QStringLiteral("binaryBlockSizeMb"),
                                         &blockSizeMb)
                 || blockSizeMb < 1 || blockSizeMb > 1024
-                || !readWorkspaceUInt64(entry.state,
+                || !readWorkspace64(entry.state,
                                         QStringLiteral("maxDifferences"),
                                         &maxDifferences)
                 || maxDifferences == 0) {
@@ -3723,6 +4052,29 @@ bool CompareWindow::validateWorkspaceForWindow(
                 }
             }
         } else if (entry.workflowId == QLatin1String("text")) {
+            const auto validateInputOrigin = [&](const QString& key,
+                                                 const QString& sideName) {
+                const QJsonValue value = entry.state.value(key);
+                if (value.isUndefined()) {
+                    return true;
+                }
+                expectedKeys.insert(key);
+                texttask::TextInputOrigin origin;
+                if (!parseTextInputOrigin(value, &origin)) {
+                    if (error) {
+                        *error = text("工作区文本") + sideName
+                            + text("输入来源无效。");
+                    }
+                    return false;
+                }
+                return true;
+            };
+            if (!validateInputOrigin(QStringLiteral("textLeftInputOrigin"),
+                                     text("左侧"))
+                || !validateInputOrigin(QStringLiteral("textRightInputOrigin"),
+                                        text("右侧"))) {
+                return false;
+            }
             const QJsonValue bookmarkValue = entry.state.value(
                 QStringLiteral("textBookmarks"));
             if (!bookmarkValue.isUndefined()) {
@@ -3778,7 +4130,7 @@ bool CompareWindow::validateWorkspaceForWindow(
     return true;
 }
 
-bool CompareWindow::validateWorkspaceEntryForWindow(
+bool CompareWindow::validateWorkspaceEntry(
     const bincompare::WorkspaceEntry& entry,
     QString* error) const
 {
@@ -3796,6 +4148,50 @@ bool CompareWindow::applyWorkflowState(const QString& workflowId,
     if (!page) {
         if (error) *error = text("无法创建工作区页面：") + workflowId;
         return false;
+    }
+
+    if (workflowId == QLatin1String("text")) {
+        workflowux::TextPageContract* textPage = textPageContract(page);
+        if (!textPage) {
+            if (error) *error = text("文本比较页面不支持会话恢复。");
+            return false;
+        }
+        texttask::TextSessionState snapshot;
+        snapshot.leftPath = state.value(QStringLiteral("textLeftPath")).toString();
+        snapshot.rightPath = state.value(QStringLiteral("textRightPath")).toString();
+        snapshot.options.ignoreWhitespace = state.value(
+            QStringLiteral("textIgnoreWhitespace")).toBool();
+        snapshot.options.ignoreCase = state.value(QStringLiteral("textIgnoreCase")).toBool();
+        const QJsonValue maxDifferences = state.value(
+            QStringLiteral("textMaxDifferences"));
+        if (!maxDifferences.isUndefined()) {
+            snapshot.options.maxDifferences = static_cast<quint64>(
+                maxDifferences.toInt());
+        }
+        snapshot.options.stopAfterMaxDifferences = state.value(
+            QStringLiteral("textStopAtMaxDifferences")).toBool();
+        const QJsonValue leftInputOrigin = state.value(
+            QStringLiteral("textLeftInputOrigin"));
+        if (!leftInputOrigin.isUndefined()
+            && !parseTextInputOrigin(leftInputOrigin, &snapshot.leftInputOrigin)) {
+            if (error) *error = text("工作区文本左侧输入来源无效。");
+            return false;
+        }
+        const QJsonValue rightInputOrigin = state.value(
+            QStringLiteral("textRightInputOrigin"));
+        if (!rightInputOrigin.isUndefined()
+            && !parseTextInputOrigin(rightInputOrigin, &snapshot.rightInputOrigin)) {
+            if (error) *error = text("工作区文本右侧输入来源无效。");
+            return false;
+        }
+        for (const QJsonValue& bookmark : state.value(
+                 QStringLiteral("textBookmarks")).toArray()) {
+            const QJsonObject value = bookmark.toObject();
+            snapshot.bookmarks.append(qMakePair(
+                value.value(QStringLiteral("number")).toInt(),
+                value.value(QStringLiteral("line")).toString().toULongLong()));
+        }
+        return textPage->restoreSessionState(snapshot, error);
     }
 
     const QVector<WorkspaceControl> controls = workspaceControls(workflowId);
@@ -3865,18 +4261,6 @@ bool CompareWindow::applyWorkflowState(const QString& workflowId,
         std::sort(bookmarks_.begin(), bookmarks_.end());
         bookmarks_.erase(std::unique(bookmarks_.begin(), bookmarks_.end()),
                          bookmarks_.end());
-    } else if (workflowId == QLatin1String("text")) {
-        QVector<QPair<int, quint64> > bookmarks;
-        for (const QJsonValue& bookmark : state.value(
-                 QStringLiteral("textBookmarks")).toArray()) {
-            const QJsonObject value = bookmark.toObject();
-            bookmarks.append(qMakePair(
-                value.value(QStringLiteral("number")).toInt(),
-                value.value(QStringLiteral("line")).toString().toULongLong()));
-        }
-        if (TextCompareDialog* textPage = qobject_cast<TextCompareDialog*>(page)) {
-            textPage->setTextBookmarks(bookmarks);
-        }
     }
     return true;
 }
@@ -3903,6 +4287,10 @@ bool CompareWindow::applyWorkspace(const bincompare::CompareWorkspace& workspace
                 if (staged.page != binaryPage_) delete staged.page;
             }
             return false;
+        }
+        if (entry.workflowId == QLatin1String("text")) {
+            static_cast<TextCompareDialog*>(page)->setSessionOrigin(
+                texttask::TextSessionOrigin::WorkspaceRestore);
         }
         QJsonObject restoredState = entry.state;
         if (entry.workflowId == QLatin1String("text")
@@ -3954,10 +4342,10 @@ bool CompareWindow::applyWorkspace(const bincompare::CompareWorkspace& workspace
     return true;
 }
 
-bool CompareWindow::hasRunningWorkspaceTask() const
+bool CompareWindow::hasRunningTask() const
 {
     for (const OpenSession& session : sessions_) {
-        if (sessionHasRunningTask(session)) {
+        if (taskRunning(session)) {
             return true;
         }
     }
@@ -3966,7 +4354,7 @@ bool CompareWindow::hasRunningWorkspaceTask() const
 
 bool CompareWindow::saveWorkspaceFile(const QString& path, QString* error)
 {
-    if (hasRunningWorkspaceTask()) {
+    if (hasRunningTask()) {
         if (error) *error = text("当前任务正在运行，不能保存稳定工作区。");
         return false;
     }
@@ -3987,7 +4375,7 @@ bool CompareWindow::saveWorkspaceFile(const QString& path, QString* error)
 
 bool CompareWindow::loadWorkspaceFile(const QString& path, QString* error)
 {
-    if (hasRunningWorkspaceTask()) {
+    if (hasRunningTask()) {
         if (error) *error = text("当前任务正在运行，不能载入工作区。");
         return false;
     }
@@ -3999,7 +4387,7 @@ bool CompareWindow::loadWorkspaceFile(const QString& path, QString* error)
     captureSessionState(activeSessionIndex());
     int dirtyCount = 0;
     for (const OpenSession& session : sessions_) {
-        if (session.dirty || sessionHasUnsavedTextEdits(session)) {
+        if (session.dirty || textDirty(session)) {
             ++dirtyCount;
         }
     }
@@ -4037,7 +4425,7 @@ void CompareWindow::saveWorkspaceAs()
     statusBar()->showMessage(text("完整工作区已原子保存：") + path, 10000);
 }
 
-void CompareWindow::loadWorkspaceFromDialog()
+void CompareWindow::loadWorkspace()
 {
     const QString path = QFileDialog::getOpenFileName(
         this,
@@ -4059,52 +4447,52 @@ void CompareWindow::loadWorkspaceFromDialog()
 
 void CompareWindow::showFolderCompare()
 {
-    openNewWorkflowSession(QStringLiteral("folder"));
+    openSession(QStringLiteral("folder"));
 }
 
 void CompareWindow::showTextCompare()
 {
-    openNewWorkflowSession(QStringLiteral("text"));
+    openSession(QStringLiteral("text"));
 }
 
 void CompareWindow::showTextMerge()
 {
-    openNewWorkflowSession(QStringLiteral("merge"));
+    openSession(QStringLiteral("merge"));
 }
 
 void CompareWindow::showFolderMerge()
 {
-    openNewWorkflowSession(QStringLiteral("foldermerge"));
+    openSession(QStringLiteral("foldermerge"));
 }
 
 void CompareWindow::showImageCompare()
 {
-    openNewWorkflowSession(QStringLiteral("image"));
+    openSession(QStringLiteral("image"));
 }
 
 void CompareWindow::showArchiveCompare()
 {
-    openNewWorkflowSession(QStringLiteral("archive"));
+    openSession(QStringLiteral("archive"));
 }
 
 void CompareWindow::showTableCompare()
 {
-    openNewWorkflowSession(QStringLiteral("table"));
+    openSession(QStringLiteral("table"));
 }
 
 void CompareWindow::showExecutableCompare()
 {
-    openNewWorkflowSession(QStringLiteral("executable"));
+    openSession(QStringLiteral("executable"));
 }
 
 void CompareWindow::showMediaCompare()
 {
-    openNewWorkflowSession(QStringLiteral("media"));
+    openSession(QStringLiteral("media"));
 }
 
 void CompareWindow::showRegistryCompare()
 {
-    openNewWorkflowSession(QStringLiteral("registry"));
+    openSession(QStringLiteral("registry"));
 }
 
 void CompareWindow::openFolderFiles(const QString& leftPath, const QString& rightPath)
@@ -4123,7 +4511,7 @@ void CompareWindow::openFolderFiles(const QString& leftPath, const QString& righ
     compareLengthEdit_->setText(text("0"));
     bookmarks_.clear();
     diffOverview_->clearBookmarks();
-    restoreBookmarksOnNextCompare_ = false;
+    restoreBookmarks_ = false;
     showBinaryWorkspace();
     startCompare();
 }
@@ -4154,7 +4542,7 @@ void CompareWindow::openTextOffsets(const QString& leftPath,
     diffOverview_->clearDifferences();
     bookmarks_.clear();
     diffOverview_->clearBookmarks();
-    restoreBookmarksOnNextCompare_ = false;
+    restoreBookmarks_ = false;
     leftHexEdit_->setFiles(leftPath, rightPath, offsetA, offsetB, 0);
     rightHexEdit_->setFiles(rightPath, leftPath, offsetB, offsetA, 0);
     showBinaryWorkspace();
@@ -4221,7 +4609,7 @@ void CompareWindow::startCompare()
     delete binaryRecompareTempDir_;
     binaryRecompareTempDir_ = 0;
     binaryResultStale_ = false;
-    binaryCompareUsesUnsavedEdits_ = false;
+    binaryUsesEdits_ = false;
 
     lastOptions_ = options;
     lastLeftPath_ = pathA;
@@ -4234,7 +4622,7 @@ void CompareWindow::startCompare()
     lastTotalBytes_ = 0;
     lastBytesCompared_ = 0;
     lastElapsedMs_ = 0;
-    lastProgressUiUpdateMs_ = -1;
+    lastProgressMs_ = -1;
     lastSizeDifferent_ = false;
     lastMaxDifferencesReached_ = false;
     lastReportError_.clear();
@@ -4248,10 +4636,10 @@ void CompareWindow::startCompare()
     diffOverview_->clearBookmarks();
     differencesOnlyAction_->setChecked(false);
     differencesOnlyAction_->setEnabled(false);
-    if (!restoreBookmarksOnNextCompare_) {
+    if (!restoreBookmarks_) {
         bookmarks_.clear();
     }
-    restoreBookmarksOnNextCompare_ = false;
+    restoreBookmarks_ = false;
     diffOverview_->setBookmarks(bookmarks_);
     hasCurrentLogicalOffset_ = false;
     leftHexEdit_->setFiles(pathA, pathB,
@@ -4260,8 +4648,8 @@ void CompareWindow::startCompare()
     rightHexEdit_->setFiles(pathB, pathA,
                             options.startOffsetB, options.startOffsetA,
                             options.compareLength);
-    leftHexEdit_->setBytesPerLine(lineBytesEdit_->text().toInt());
-    rightHexEdit_->setBytesPerLine(lineBytesEdit_->text().toInt());
+    leftHexEdit_->setLineBytes(lineBytesEdit_->text().toInt());
+    rightHexEdit_->setLineBytes(lineBytesEdit_->text().toInt());
     diffOverview_->setViewport(0, leftHexEdit_->visibleByteCount());
 
     progressBar_->setValue(0);
@@ -4302,26 +4690,26 @@ void CompareWindow::launchCompareThread(const QString& pathA, const QString& pat
     compareThread_->start();
 }
 
-void CompareWindow::invalidateBinaryResultForEdit()
+void CompareWindow::invalidateEdit()
 {
     binaryResultStale_ = true;
-    binaryCompareUsesUnsavedEdits_ = false;
+    binaryUsesEdits_ = false;
     lastReportStatus_ = binaryreport::Running;
     lastTotalBytes_ = 0;
     lastBytesCompared_ = 0;
     lastElapsedMs_ = 0;
-    lastProgressUiUpdateMs_ = -1;
+    lastProgressMs_ = -1;
     lastSizeDifferent_ = false;
     lastMaxDifferencesReached_ = false;
     lastReportError_.clear();
-    const quint64 leftOffset = leftHexEdit_->firstVisibleLogicalOffset();
-    const quint64 rightOffset = rightHexEdit_->firstVisibleLogicalOffset();
+    const quint64 leftOffset = leftHexEdit_->firstOffset();
+    const quint64 rightOffset = rightHexEdit_->firstOffset();
     differences_.clear();
     diffOverview_->clearDifferences();
     differencesOnlyAction_->setChecked(false);
-    updateHexDifferenceRanges();
-    leftHexEdit_->setFirstVisibleLogicalOffset(leftOffset);
-    rightHexEdit_->setFirstVisibleLogicalOffset(rightOffset);
+    updateHexDiffs();
+    leftHexEdit_->setFirstOffset(leftOffset);
+    rightHexEdit_->setFirstOffset(rightOffset);
     leftHexEdit_->setCurrentRange(0, 0);
     rightHexEdit_->setCurrentRange(0, 0);
     searchPattern_.clear();
@@ -4346,7 +4734,7 @@ void CompareWindow::binaryContentEdited()
     }
 
     binaryRecompareTimer_->stop();
-    invalidateBinaryResultForEdit();
+    invalidateEdit();
 
     if (leftFileEdit_->text().trimmed() != lastLeftPath_
             || rightFileEdit_->text().trimmed() != lastRightPath_) {
@@ -4356,8 +4744,8 @@ void CompareWindow::binaryContentEdited()
 
     const quint64 leftSize = leftHexEdit_->logicalFileSize();
     const quint64 rightSize = rightHexEdit_->logicalFileSize();
-    if (leftSize > kBinaryDynamicRecompareLimit
-            || rightSize > kBinaryDynamicRecompareLimit - leftSize) {
+    if (leftSize > kBinaryRecompareLimit
+            || rightSize > kBinaryRecompareLimit - leftSize) {
         statusLabel_->setText(text("字节已修改，旧差异已失效；左右未保存内容合计超过 4 MiB，不自动重比。请先保存修改，再按 F5 重新比较。"));
         return;
     }
@@ -4366,7 +4754,7 @@ void CompareWindow::binaryContentEdited()
     binaryRecompareTimer_->start();
 }
 
-void CompareWindow::startBinaryDynamicRecompare()
+void CompareWindow::startRecompare()
 {
     if (!binaryResultStale_ || compareThread_ || searchThread_ || replaceThread_) {
         return;
@@ -4382,8 +4770,8 @@ void CompareWindow::startBinaryDynamicRecompare()
 
     const quint64 leftSize = leftHexEdit_->logicalFileSize();
     const quint64 rightSize = rightHexEdit_->logicalFileSize();
-    if (leftSize > kBinaryDynamicRecompareLimit
-            || rightSize > kBinaryDynamicRecompareLimit - leftSize) {
+    if (leftSize > kBinaryRecompareLimit
+            || rightSize > kBinaryRecompareLimit - leftSize) {
         statusLabel_->setText(text("左右未保存内容合计超过 4 MiB，无法动态重比。请先保存修改，再按 F5 重新比较。"));
         return;
     }
@@ -4424,17 +4812,17 @@ void CompareWindow::startBinaryDynamicRecompare()
     lastTotalBytes_ = 0;
     lastBytesCompared_ = 0;
     lastElapsedMs_ = 0;
-    lastProgressUiUpdateMs_ = -1;
+    lastProgressMs_ = -1;
     lastSizeDifferent_ = false;
     lastMaxDifferencesReached_ = false;
     lastReportError_.clear();
-    binaryCompareUsesUnsavedEdits_ = leftHexEdit_->hasEdits()
+    binaryUsesEdits_ = leftHexEdit_->hasEdits()
         || rightHexEdit_->hasEdits();
 
     progressBar_->setValue(0);
     timer_.restart();
     updateLabels(0, 0, 0);
-    statusLabel_->setText(binaryCompareUsesUnsavedEdits_
+    statusLabel_->setText(binaryUsesEdits_
                               ? text("正在动态重新比较当前未保存的二进制内容…")
                               : text("正在动态恢复原文件的二进制比较结果…"));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
@@ -4493,7 +4881,7 @@ void CompareWindow::swapSides()
     hasSearchResult_ = false;
     bookmarks_.clear();
     diffOverview_->clearBookmarks();
-    restoreBookmarksOnNextCompare_ = false;
+    restoreBookmarks_ = false;
     hasCurrentLogicalOffset_ = false;
     statusLabel_->setText(text("左右文件及起始位置已互换，请重新开始比对。"));
     setRunning(false);
@@ -4697,7 +5085,7 @@ void CompareWindow::replaceSearchResult()
     setRunning(false);
 }
 
-void CompareWindow::replaceAllSearchResults()
+void CompareWindow::replaceSearch()
 {
     if (!hasSearchResult_ || searchPattern_.isEmpty()
             || compareThread_ || searchThread_ || replaceThread_) return;
@@ -4807,7 +5195,7 @@ void CompareWindow::toggleBookmark()
     }
     diffOverview_->setBookmarks(bookmarks_);
     setRunning(false);
-    updateSessionDirtyState(activeSessionId_);
+    setSessionDirty(activeSessionId_);
     saveAutoSession();
 }
 
@@ -4930,10 +5318,10 @@ void CompareWindow::clearBookmarks()
 {
     bookmarks_.clear();
     diffOverview_->clearBookmarks();
-    restoreBookmarksOnNextCompare_ = false;
+    restoreBookmarks_ = false;
     statusLabel_->setText(text("已清空全部书签。"));
     setRunning(false);
-    updateSessionDirtyState(activeSessionId_);
+    setSessionDirty(activeSessionId_);
     saveAutoSession();
 }
 
@@ -5218,14 +5606,14 @@ void CompareWindow::updateCompareProgress(quint64 totalBytes,
     lastTotalBytes_ = totalBytes;
     lastBytesCompared_ = bytesCompared;
     const qint64 elapsedMs = timer_.isValid() ? timer_.elapsed() : 0;
-    const bool firstVisibleProgress = lastProgressUiUpdateMs_ < 0 && bytesCompared > 0;
+    const bool firstVisibleProgress = lastProgressMs_ < 0 && bytesCompared > 0;
     const bool finished = totalBytes > 0 && bytesCompared >= totalBytes;
     if (!firstVisibleProgress && !finished
-        && lastProgressUiUpdateMs_ >= 0
-        && elapsedMs - lastProgressUiUpdateMs_ < kBinaryProgressUiIntervalMs) {
+        && lastProgressMs_ >= 0
+        && elapsedMs - lastProgressMs_ < kBinaryProgressMs) {
         return;
     }
-    lastProgressUiUpdateMs_ = elapsedMs;
+    lastProgressMs_ = elapsedMs;
     updateLabels(totalBytes, bytesCompared, differencesFound);
     statusLabel_->setText(text("正在比较文件，请勿关闭窗口"));
     statusLabel_->setToolTip(progressBar_->toolTip());
@@ -5248,7 +5636,7 @@ void CompareWindow::compareCompleted(quint64 totalBytes,
     lastMaxDifferencesReached_ = maxDifferencesReached;
     lastReportError_.clear();
     differences_ = differences;
-    updateHexDifferenceRanges();
+    updateHexDiffs();
     updateDifferenceOverview(totalBytes);
     updateLabels(totalBytes, bytesCompared, static_cast<quint64>(differences.size()));
     if (!maxDifferencesReached || !lastOptions_.stopAfterMaxDifferences) {
@@ -5276,7 +5664,7 @@ void CompareWindow::compareCompleted(quint64 totalBytes,
     }
 
     if (dynamicResult) {
-        statusLabel_->setText((binaryCompareUsesUnsavedEdits_
+        statusLabel_->setText((binaryUsesEdits_
                                    ? text("动态重比完成（当前未保存内容）：")
                                    : text("动态重比完成："))
                               + statusLabel_->text());
@@ -5305,7 +5693,7 @@ void CompareWindow::compareCanceled(quint64 totalBytes,
     lastMaxDifferencesReached_ = false;
     lastReportError_.clear();
     differences_ = differences;
-    updateHexDifferenceRanges();
+    updateHexDiffs();
     updateDifferenceOverview(totalBytes);
     updateLabels(totalBytes, bytesCompared, static_cast<quint64>(differences.size()));
     statusLabel_->setText(dynamicResult
@@ -5328,7 +5716,7 @@ void CompareWindow::compareFailed(const QString& error,
     lastMaxDifferencesReached_ = false;
     lastReportError_ = error;
     differences_ = differences;
-    updateHexDifferenceRanges();
+    updateHexDiffs();
     updateDifferenceOverview(totalBytes);
     updateLabels(totalBytes, bytesCompared, static_cast<quint64>(differences.size()));
     statusLabel_->setText(dynamicResult
@@ -5419,22 +5807,22 @@ void CompareWindow::setRunning(bool running)
 bool CompareWindow::buildCompareOptions(bincompare::CompareOptions* options, QString* error) const
 {
     quint64 value = 0;
-    if (!parseUInt64(leftStartEdit_, text("A 起始位置"), &value, error)) {
+    if (!parseU64(leftStartEdit_, text("A 起始位置"), &value, error)) {
         return false;
     }
     options->startOffsetA = value;
 
-    if (!parseUInt64(rightStartEdit_, text("B 起始位置"), &value, error)) {
+    if (!parseU64(rightStartEdit_, text("B 起始位置"), &value, error)) {
         return false;
     }
     options->startOffsetB = value;
 
-    if (!parseUInt64(compareLengthEdit_, text("比对长度"), &value, error)) {
+    if (!parseU64(compareLengthEdit_, text("比对长度"), &value, error)) {
         return false;
     }
     options->compareLength = value;
 
-    if (!parseUInt64(lineBytesEdit_, text("每行字节数"), &value, error)) {
+    if (!parseU64(lineBytesEdit_, text("每行字节数"), &value, error)) {
         return false;
     }
     if (value == 0 || value > 256) {
@@ -5442,7 +5830,7 @@ bool CompareWindow::buildCompareOptions(bincompare::CompareOptions* options, QSt
         return false;
     }
 
-    if (!parseUInt64(blockSizeEdit_, text("读取块大小 MB"), &value, error)) {
+    if (!parseU64(blockSizeEdit_, text("读取块大小 MB"), &value, error)) {
         return false;
     }
     if (value == 0 || value > 1024) {
@@ -5459,7 +5847,7 @@ bool CompareWindow::buildCompareOptions(bincompare::CompareOptions* options, QSt
         options->maxDifferences = 0;
         options->stopAfterMaxDifferences = false;
     } else {
-        if (!parseUInt64(maxDiffEdit_, text("最大差异段"), &value, error)) {
+        if (!parseU64(maxDiffEdit_, text("最大差异段"), &value, error)) {
             return false;
         }
         if (value == 0) {
@@ -5478,7 +5866,7 @@ bool CompareWindow::buildCompareOptions(bincompare::CompareOptions* options, QSt
     return true;
 }
 
-bool CompareWindow::parseUInt64(const QLineEdit* edit,
+bool CompareWindow::parseU64(const QLineEdit* edit,
                                 const QString& name,
                                 quint64* value,
                                 QString* error) const
@@ -5551,7 +5939,7 @@ void CompareWindow::updateLabels(quint64 totalBytes,
     progressBar_->setToolTip(progressToolTip);
 }
 
-void CompareWindow::updateBinaryPaneInfo()
+void CompareWindow::setBinaryInfo()
 {
     const auto describeFile = [this](const QString& path, const QString& emptyText) {
         const QString trimmedPath = path.trimmed();
@@ -5586,7 +5974,7 @@ void CompareWindow::updateDifferenceOverview(quint64 totalBytes)
     diffOverview_->setDifferences(differences_, lastOptions_, totalBytes);
 }
 
-void CompareWindow::updateHexDifferenceRanges()
+void CompareWindow::updateHexDiffs()
 {
     QVector<QPair<quint64, quint64> > leftRanges;
     QVector<QPair<quint64, quint64> > rightRanges;
@@ -5611,7 +5999,7 @@ void CompareWindow::updateHexDifferenceRanges()
     }
 }
 
-quint64 CompareWindow::mapOffsetAToB(quint64 logicalOffset) const
+quint64 CompareWindow::mapAtoB(quint64 logicalOffset) const
 {
     quint64 anchorA = 0;
     quint64 anchorB = 0;
@@ -5635,7 +6023,7 @@ quint64 CompareWindow::mapOffsetAToB(quint64 logicalOffset) const
     return anchorB + (logicalOffset - anchorA);
 }
 
-quint64 CompareWindow::mapOffsetBToA(quint64 logicalOffset) const
+quint64 CompareWindow::mapBtoA(quint64 logicalOffset) const
 {
     quint64 anchorA = 0;
     quint64 anchorB = 0;
@@ -5676,17 +6064,17 @@ void CompareWindow::showBytes(const bincompare::DifferenceRange& range)
         ? static_cast<int>(lineBytes64)
         : 16;
 
-    leftHexEdit_->setBytesPerLine(lineBytes);
-    rightHexEdit_->setBytesPerLine(lineBytes);
+    leftHexEdit_->setLineBytes(lineBytes);
+    rightHexEdit_->setLineBytes(lineBytes);
     leftHexEdit_->setCurrentRange(logicalOffsetA, range.lengthA);
     rightHexEdit_->setCurrentRange(logicalOffsetB, range.lengthB);
     leftHexEdit_->setSearchRange(0, 0);
     rightHexEdit_->setSearchRange(0, 0);
     synchronizingScroll_ = true;
-    leftHexEdit_->scrollToLogicalOffset(logicalOffsetA);
-    rightHexEdit_->scrollToLogicalOffset(logicalOffsetB);
+    leftHexEdit_->scrollOffset(logicalOffsetA);
+    rightHexEdit_->scrollOffset(logicalOffsetB);
     synchronizingScroll_ = false;
-    diffOverview_->setViewport(leftHexEdit_->firstVisibleLogicalOffset(),
+    diffOverview_->setViewport(leftHexEdit_->firstOffset(),
                                leftHexEdit_->visibleByteCount());
 
     const quint64 lineLogical = (logicalOffsetA / static_cast<quint64>(lineBytes))
@@ -5719,17 +6107,17 @@ void CompareWindow::showOffset(quint64 logicalOffset,
         ? static_cast<int>(lineBytes64)
         : 16;
 
-    leftHexEdit_->setBytesPerLine(lineBytes);
-    rightHexEdit_->setBytesPerLine(lineBytes);
+    leftHexEdit_->setLineBytes(lineBytes);
+    rightHexEdit_->setLineBytes(lineBytes);
     leftHexEdit_->setCurrentRange(logicalOffset, currentLength);
     rightHexEdit_->setCurrentRange(logicalOffset, currentLength);
     leftHexEdit_->setSearchRange(highlightLeft ? highlightOffset : 0,
                                  highlightLeft ? highlightLength : 0);
     rightHexEdit_->setSearchRange(highlightRight ? highlightOffset : 0,
                                   highlightRight ? highlightLength : 0);
-    leftHexEdit_->scrollToLogicalOffset(logicalOffset);
-    rightHexEdit_->setFirstVisibleLogicalOffset(leftHexEdit_->firstVisibleLogicalOffset());
-    diffOverview_->setViewport(leftHexEdit_->firstVisibleLogicalOffset(),
+    leftHexEdit_->scrollOffset(logicalOffset);
+    rightHexEdit_->setFirstOffset(leftHexEdit_->firstOffset());
+    diffOverview_->setViewport(leftHexEdit_->firstOffset(),
                                leftHexEdit_->visibleByteCount());
 }
 

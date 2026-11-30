@@ -2,21 +2,21 @@
 
 ## 适用版本
 
-本文适用于 Compare V3.3 及后续兼容的 V3.x 便携版。软件作者为李昊，当前发布目标为 Windows x64。
+本文适用于 Compare V4.02 的 Windows x64 便携目录版。软件作者为李昊。旧版如随 ZIP 交付，请使用该版自带说明。
 
 ## 系统与空间要求
 
 - 仅提供 Windows x64 可执行程序；x86、Windows on ARM 原生 ARM64、Linux 和 macOS 均未提供正式包。
 - 当前自动化、离屏 GUI 和打包工作流只证明本开发机 Windows x64 环境通过，正式 Windows 版本兼容矩阵仍未完成。首次交付到新系统时必须先执行本文件的冒烟测试。
-- 运行目录约需 60 MB；解压和回退时建议至少预留两个完整运行目录的空间。
+- 复制前请按实际文件夹大小预留空间；升级并保留回退版本时需要两个完整运行目录。
 - 二进制比较使用有界流式缓冲，不要求内存接近文件大小。默认每侧缓冲 64 MiB，但图像解码、三方文本合并和双栏文本编辑有各自的有界整体内存要求。
 - CSV/TSV 和注册表外部排序的临时空间可能达到或超过两侧输入总大小。
 - 修改、全部替换或文件夹复制会先创建临时文件；目标磁盘必须能够再容纳一个接近输出文件大小的临时副本。
 
 ## 首次安装
 
-1. 校验交付方提供的 `Compare.zip` SHA-256，并与同版本 `BUILD_INFO.txt` 对照。
-2. 将 ZIP 完整解压到新目录，例如 `D:\Tools\Compare_V3.3`。不要直接在 ZIP 浏览器内运行 EXE。
+1. 从交付方取得完整的 `Compare` 文件夹；如提供了 `BUILD_INFO.txt`，可核对其中的 Compare.exe SHA-256。
+2. 将整个文件夹复制到新目录，例如 `D:\Tools\Compare_V4.02`。本版不提供也不需要 ZIP。
 3. 保持 `platforms`、`imageformats`、Qt DLL、VC++ 运行库和 `licenses` 等内容与 EXE 的相对位置不变。
 4. 双击 `Compare.exe`。若 Windows 阻止未知来源程序，只在确认哈希和交付来源后按组织安全流程放行。
 5. 打开“帮助 → 关于 Compare”，核对版本、构建号、作者李昊和 Windows x64。
@@ -25,7 +25,7 @@
 
 ## 可选的资源管理器右键菜单
 
-V3.65 起可为当前用户安装文件和文件夹的经典右键菜单，无需管理员权限。在完整解压后的 Compare 目录中使用 PowerShell 7：
+V3.65 起可为当前用户安装文件和文件夹的经典右键菜单，无需管理员权限。在完整的 Compare 目录中使用 PowerShell 7：
 
 ```powershell
 pwsh -NoProfile -File .\tools\manage_explorer_integration.ps1 -Action Install -ExecutablePath .\Compare.exe
@@ -45,7 +45,7 @@ pwsh -NoProfile -File .\tools\manage_explorer_integration.ps1 -Action Audit -Exe
 
 ## 升级
 
-1. 不要覆盖正在使用的旧目录；把新 ZIP 解压到带版本号的新目录。
+1. 不要覆盖正在使用的旧目录；把新版本的完整文件夹复制到带版本号的新目录。
 2. 校验新版本哈希并执行首次安装中的冒烟测试。
 3. 旧 `.bfcsession` 只能作为路径与参数入口；载入后必须重新比较，不能把旧结果当作新版本验证。
 4. 确认新版本满足需求后再更新桌面快捷方式。至少保留上一正式版本，直到客户测试结束。

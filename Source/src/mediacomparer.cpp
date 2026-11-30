@@ -100,7 +100,7 @@ QString decodeUtf16(const QByteArray& bytes, bool bigEndian)
     return QString::fromUtf16(characters.constData(), characters.size());
 }
 
-QString decodeId3Text(const QByteArray& payload)
+QString decodeText(const QByteArray& payload)
 {
     if (payload.isEmpty()) {
         return QString();
@@ -228,7 +228,7 @@ bool parseId3v2(const QByteArray& header,
         QString value;
         if (id.startsWith(QLatin1Char('T')) || id == QStringLiteral("COMM")
             || id == QStringLiteral("COM")) {
-            value = decodeId3Text(payload);
+            value = decodeText(payload);
         }
         if (value.isEmpty()) {
             value = hashDescription(payload);
@@ -449,7 +449,7 @@ bool parseWave(QFile* file,
     metadata->fields.insert(QStringLiteral("Format"), metadata->format);
     metadata->metadataBytesRead = 12;
     quint64 rf64DataSize = 0;
-    bool rf64DataSizeFound = false;
+    bool rf64SizeFound = false;
     QMap<QString, QStringList> values;
     qint64 position = 12;
     while (position + 8 <= metadata->fileSize) {
@@ -471,7 +471,7 @@ bool parseWave(QFile* file,
         const quint32 size32 = readLittleEndian32(chunkHeader.constData() + 4);
         quint64 chunkSize = size32;
         if (id == QByteArray("data", 4) && size32 == 0xffffffffu) {
-            if (!rf64DataSizeFound) {
+            if (!rf64SizeFound) {
                 *error = text("RF64 data 块缺少有效的 ds64 大小。");
                 return false;
             }
@@ -516,7 +516,7 @@ bool parseWave(QFile* file,
                     return false;
                 }
                 rf64DataSize = readLittleEndian64(chunk.constData() + 8);
-                rf64DataSizeFound = true;
+                rf64SizeFound = true;
                 metadata->fields.insert(QStringLiteral("RF64/RiffSize"),
                                         QString::number(readLittleEndian64(chunk.constData())));
                 metadata->fields.insert(QStringLiteral("RF64/DataSize"),
@@ -706,7 +706,7 @@ bool readMp4Atom(QFile* file,
     return true;
 }
 
-QString mp4TagName(const QByteArray& type)
+QString readTagName(const QByteArray& type)
 {
     if (type == QByteArray::fromHex("a96e616d")) return QStringLiteral("MP4/Title");
     if (type == QByteArray::fromHex("a9415254")) return QStringLiteral("MP4/Artist");
@@ -724,7 +724,7 @@ QString mp4TagName(const QByteArray& type)
     return QStringLiteral("MP4/Tag-") + QString::fromLatin1(type.toHex());
 }
 
-QString mp4DataValue(const QByteArray& tag,
+QString mp4Value(const QByteArray& tag,
                      quint32 dataType,
                      const QByteArray& data)
 {
@@ -804,13 +804,13 @@ bool parseMp4Tag(const QByteArray& tag,
         }
         position += static_cast<int>(size);
     }
-    QString key = mp4TagName(tag);
+    QString key = readTagName(tag);
     if (tag == QByteArray("----", 4) && (!mean.isEmpty() || !name.isEmpty())) {
         key = QStringLiteral("MP4/Freeform/") + mean + QLatin1Char('/') + name;
     }
     for (int i = 0; i < dataValues.size(); ++i) {
         appendValue(values, key,
-                    mp4DataValue(tag, dataValues.at(i).first, dataValues.at(i).second));
+                    mp4Value(tag, dataValues.at(i).first, dataValues.at(i).second));
     }
     if (dataValues.isEmpty()) {
         appendValue(values, key, hashDescription(payload));

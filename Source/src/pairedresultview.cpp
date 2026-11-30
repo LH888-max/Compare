@@ -112,16 +112,16 @@ public:
     }
 };
 
-class EmptyStateTableView : public QTableView {
+class EmptyTable : public QTableView {
 public:
-    explicit EmptyStateTableView(QWidget* parent)
+    explicit EmptyTable(QWidget* parent)
         : QTableView(parent), emptyStateText_(text("尚未开始比较"))
     {
         setProperty("emptyStateText", emptyStateText_);
         setAccessibleDescription(emptyStateText_);
     }
 
-    void setEmptyStateText(const QString& emptyStateText)
+    void setEmptyText(const QString& emptyStateText)
     {
         emptyStateText_ = emptyStateText;
         setProperty("emptyStateText", emptyStateText_);
@@ -272,8 +272,8 @@ PairedResultView::PairedResultView(QWidget* parent)
       navigationLabel_(new QLabel(text("没有差异"), this)),
       previousButton_(new QPushButton(text("← 上一处"), this)),
       nextButton_(new QPushButton(text("下一处 →"), this)),
-      leftView_(new EmptyStateTableView(this)),
-      rightView_(new EmptyStateTableView(this)),
+      leftView_(new EmptyTable(this)),
+      rightView_(new EmptyTable(this)),
       overview_(new RowDifferenceOverview(leftView_, this)),
       model_(0),
       differenceRole_(Qt::UserRole + 1),
@@ -415,11 +415,11 @@ void PairedResultView::setDifferenceRole(int role)
     refreshNavigation();
 }
 
-void PairedResultView::setEmptyStateText(const QString& emptyStateText)
+void PairedResultView::setEmptyText(const QString& emptyStateText)
 {
     resultAvailable_ = true;
-    static_cast<EmptyStateTableView*>(leftView_)->setEmptyStateText(emptyStateText);
-    static_cast<EmptyStateTableView*>(rightView_)->setEmptyStateText(emptyStateText);
+    static_cast<EmptyTable*>(leftView_)->setEmptyText(emptyStateText);
+    static_cast<EmptyTable*>(rightView_)->setEmptyText(emptyStateText);
 }
 
 void PairedResultView::refreshNavigation()

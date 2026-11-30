@@ -67,7 +67,7 @@ bool hasKeyBinding(QWidget* window, int key)
     return false;
 }
 
-QWidget* effectiveNextInFocusChain(QWidget* widget)
+QWidget* nextFocus(QWidget* widget)
 {
     QWidget* next = widget->nextInFocusChain();
     QComboBox* combo = qobject_cast<QComboBox*>(widget);
@@ -90,7 +90,7 @@ QString expectedResponsiveMode(ResponsiveCommandBar* bar, int logicalWidth)
             : QStringLiteral("overflow");
 }
 
-void verifyVisibleChildrenFit(ResponsiveCommandBar* bar)
+void fitChildren(ResponsiveCommandBar* bar)
 {
     const QList<QWidget*> children = bar->findChildren<QWidget*>(
         QString(), Qt::FindDirectChildrenOnly);
@@ -122,7 +122,7 @@ QRect mappedRect(QWidget* widget, QWidget* ancestor)
     return QRect(widget->mapTo(ancestor, QPoint(0, 0)), widget->size());
 }
 
-void verifyVisibleDirectChildrenAreManaged(const Workflow& workflow)
+void childOwnership(const Workflow& workflow)
 {
     if (workflow.name == QLatin1String("binary")) {
         return;
@@ -143,7 +143,7 @@ void verifyVisibleDirectChildrenAreManaged(const Workflow& workflow)
     }
 }
 
-void verifySessionHeaderContract(const Workflow& workflow)
+void checkHeader(const Workflow& workflow)
 {
     QMenuBar* menuBar = workflow.window->findChild<QMenuBar*>(
         QStringLiteral("sessionMenuBar"));
@@ -300,7 +300,7 @@ void verifySessionHeaderContract(const Workflow& workflow)
                                 + QStringLiteral(" overlaps ") + sections.at(earlier).first));
         }
     }
-    verifyVisibleDirectChildrenAreManaged(workflow);
+    childOwnership(workflow);
 }
 
 QJsonObject rectObject(QWidget* widget)
@@ -318,7 +318,7 @@ QJsonObject rectObject(QWidget* widget)
     return object;
 }
 
-void maybeWriteSessionEvidence(const Workflow& workflow)
+void writeSessionEvidence(const Workflow& workflow)
 {
     const QString evidencePath = qEnvironmentVariable("BFC_SESSION_EVIDENCE_DIR");
     if (evidencePath.isEmpty()) {
@@ -391,7 +391,7 @@ void maybeWriteSessionEvidence(const Workflow& workflow)
     file.write(QJsonDocument(evidence).toJson(QJsonDocument::Indented));
 }
 
-void maybeWriteEmbeddedWorkflowEvidence(const QStringList& workflowIds)
+void writeWorkflowEvidence(const QStringList& workflowIds)
 {
     const QString evidencePath = qEnvironmentVariable("BFC_SESSION_EVIDENCE_DIR");
     if (evidencePath.isEmpty()) {
@@ -418,7 +418,7 @@ void maybeWriteEmbeddedWorkflowEvidence(const QStringList& workflowIds)
         Workflow pageWorkflow = {};
         pageWorkflow.name = QStringLiteral("embedded_page_") + workflowId;
         pageWorkflow.window = page;
-        maybeWriteSessionEvidence(pageWorkflow);
+        writeSessionEvidence(pageWorkflow);
         window.hide();
     }
 }
@@ -430,8 +430,8 @@ class ResponsiveCommandsTests : public QObject {
 
 private slots:
     void initTestCase();
-    void publicShellActionSlotsAreStable();
-    void breakpointsAndKeyboardAccessCoverEveryWorkflow();
+    void shellSlots();
+    void keyboardAccess();
 };
 
 void ResponsiveCommandsTests::initTestCase()
@@ -439,13 +439,13 @@ void ResponsiveCommandsTests::initTestCase()
     workflowux::configureApplicationFont(*qApp);
 }
 
-void ResponsiveCommandsTests::publicShellActionSlotsAreStable()
+void ResponsiveCommandsTests::shellSlots()
 {
-    const QList<workflowux::CompareShellActionSlot> actionSlots =
-        workflowux::compareShellActionSlots();
+    const QList<workflowux::ShellAction> actionSlots =
+        workflowux::shellSlots();
     QCOMPARE(actionSlots.size(), 9);
     QStringList names;
-    for (const workflowux::CompareShellActionSlot& actionSlot : actionSlots) {
+    for (const workflowux::ShellAction& actionSlot : actionSlots) {
         QVERIFY(!actionSlot.stableName.isEmpty());
         QVERIFY(!actionSlot.displayText.isEmpty());
         QCOMPARE(actionSlot.owner, QStringLiteral("CompareShell"));
@@ -470,14 +470,14 @@ void ResponsiveCommandsTests::publicShellActionSlotsAreStable()
     };
     for (const QString& name : expectedNames) {
         bool found = false;
-        for (const workflowux::CompareShellActionSlot& actionSlot : actionSlots) {
+        for (const workflowux::ShellAction& actionSlot : actionSlots) {
             found = found || actionSlot.stableName == name;
         }
         QVERIFY(found);
     }
 }
 
-void ResponsiveCommandsTests::breakpointsAndKeyboardAccessCoverEveryWorkflow()
+void ResponsiveCommandsTests::keyboardAccess()
 {
     CompareWindow* binary = new CompareWindow;
     binary->launchWorkflow(QStringLiteral("binary"));
@@ -607,8 +607,8 @@ void ResponsiveCommandsTests::breakpointsAndKeyboardAccessCoverEveryWorkflow()
         workflow.window->resize(1200, 720);
         workflow.window->show();
         QTest::qWait(1);
-        verifySessionHeaderContract(workflow);
-        maybeWriteSessionEvidence(workflow);
+        checkHeader(workflow);
+        writeSessionEvidence(workflow);
         QMenuBar* menuBar = workflow.window->findChild<QMenuBar*>(
             QStringLiteral("sessionMenuBar"));
         QVERIFY(menuBar != 0);
@@ -691,7 +691,7 @@ void ResponsiveCommandsTests::breakpointsAndKeyboardAccessCoverEveryWorkflow()
             QWidget* next = workflow.window->findChild<QWidget*>(
                 workflow.focusNames.at(focusIndex));
             QVERIFY(previous != 0 && next != 0);
-            QCOMPARE(effectiveNextInFocusChain(previous), next);
+            QCOMPARE(nextFocus(previous), next);
         }
         if (!workflow.exportName.isEmpty()) {
             QAbstractButton* exportButton = workflow.window->findChild<QAbstractButton*>(
@@ -765,8 +765,8 @@ void ResponsiveCommandsTests::breakpointsAndKeyboardAccessCoverEveryWorkflow()
                      expectedResponsiveMode(bar, size.width()));
             QVERIFY(essential->isVisible());
             QVERIFY(essential->focusPolicy() != Qt::NoFocus);
-            verifyVisibleChildrenFit(bar);
-            verifySessionHeaderContract(workflow);
+            fitChildren(bar);
+            checkHeader(workflow);
 
             QToolButton* overflow = bar->findChild<QToolButton*>(
                 workflow.barName + QStringLiteral("Overflow"));
@@ -792,7 +792,13 @@ void ResponsiveCommandsTests::breakpointsAndKeyboardAccessCoverEveryWorkflow()
             }
         }
         if (workflow.name != QLatin1String("foldermerge")) {
-            QTest::keyClick(workflow.window, Qt::Key_Escape);
+            auto* input = workflow.window->findChild<QWidget*>(workflow.pathNames.first());
+            QVERIFY(input);
+            workflow.window->activateWindow();
+            QVERIFY2(QTest::qWaitForWindowActive(workflow.window), qPrintable(workflow.name));
+            input->setFocus(Qt::OtherFocusReason);
+            QTRY_VERIFY(input->hasFocus() || input->isAncestorOf(QApplication::focusWidget()));
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Escape);
             QVERIFY2(workflow.window->isVisible(),
                      qPrintable(workflow.name + QStringLiteral(" closed on idle Escape")));
         }
@@ -820,14 +826,14 @@ void ResponsiveCommandsTests::breakpointsAndKeyboardAccessCoverEveryWorkflow()
     workflows.at(5).window->show();
     QApplication::processEvents();
     QCOMPARE(imagePreview->property("responsiveMode").toString(), QStringLiteral("overflow"));
-    verifyVisibleChildrenFit(imagePreview);
+    fitChildren(imagePreview);
 
     QApplication::processEvents();
     for (const Workflow& workflow : workflows) {
         workflow.window->close();
         QApplication::processEvents();
     }
-    maybeWriteEmbeddedWorkflowEvidence({
+    writeWorkflowEvidence({
         QStringLiteral("binary"), QStringLiteral("folder"), QStringLiteral("text"),
         QStringLiteral("merge"), QStringLiteral("foldermerge"), QStringLiteral("image"), QStringLiteral("archive"),
         QStringLiteral("table"), QStringLiteral("executable"), QStringLiteral("media"),

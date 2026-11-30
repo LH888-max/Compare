@@ -29,7 +29,7 @@ void FileReplaceThread::requestCancel()
 
 void FileReplaceThread::run()
 {
-    const binreplace::ReplaceResult result = binreplace::replaceAllInFileMasked(
+    const binreplace::ReplaceResult result = binreplace::replaceMasked(
         path_, pattern_, mask_, replacement_, startOffset_, endOffset_, blockSize_,
         [this]() { return cancelRequested_.load(); },
         [this](quint64 totalBytes, quint64 bytesProcessed, quint64 replacements) {

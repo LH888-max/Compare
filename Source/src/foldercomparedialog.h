@@ -50,10 +50,10 @@ private slots:
     void comparisonCompleted(const QVector<foldercompare::FolderEntry>& entries);
     void comparisonCanceled();
     void comparisonFailed(const QString& error);
-    void copySelectedToLeft();
-    void copySelectedToRight();
-    void moveSelectedToLeft();
-    void moveSelectedToRight();
+    void copyLeftSide();
+    void copyRightSide();
+    void moveLeftSide();
+    void moveRightSide();
     void deleteSelectedLeft();
     void deleteSelectedRight();
     void renameSelectedLeft();
@@ -63,7 +63,7 @@ private slots:
     void acceptSyncPreview();
     void cancelSyncPreview();
     void executeSyncPreview();
-    void pauseOrResumeOperations();
+    void togglePause();
     void retryOperations();
     void resumeOperations();
     void discardOperationRecovery();

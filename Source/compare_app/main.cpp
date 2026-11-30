@@ -18,7 +18,7 @@
 
 namespace {
 
-bool hasExplorerShellOption(int argc, char* argv[])
+bool hasExplorerOption(int argc, char* argv[])
 {
     for (int index = 1; index < argc; ++index) {
         if (std::strcmp(argv[index], "--shell-select-left") == 0
@@ -33,8 +33,8 @@ bool hasExplorerShellOption(int argc, char* argv[])
 
 int main(int argc, char* argv[])
 {
-    const bool explorerShellRequest = hasExplorerShellOption(argc, argv);
-    if (!explorerShellRequest && commandline::isCommandLineRequest(argc, argv)) {
+    const bool explorerShellRequest = hasExplorerOption(argc, argv);
+    if (!explorerShellRequest && commandline::isCliRequest(argc, argv)) {
         QCoreApplication app(argc, argv);
         QCoreApplication::setApplicationName(QStringLiteral("Compare"));
         QCoreApplication::setApplicationVersion(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION));

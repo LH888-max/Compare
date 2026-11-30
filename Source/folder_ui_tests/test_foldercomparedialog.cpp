@@ -239,7 +239,7 @@ int main(int argc, char* argv[])
                   "folder comparison should start through the dialog")) {
         return 1;
     }
-    const bool timestampControlsDisabledWhileRunning = !modifiedTimeCheck->isEnabled()
+    const bool timestampDisabled = !modifiedTimeCheck->isEnabled()
         && !modifiedTimeTolerance->isEnabled();
 
     QEventLoop loop;
@@ -261,7 +261,7 @@ int main(int argc, char* argv[])
     int failures = 0;
     failures += !require(table->model()->rowCount() == 2 && start->isEnabled(),
                          "background folder results should reach the table");
-    failures += !require(timestampControlsDisabledWhileRunning
+    failures += !require(timestampDisabled
                          && modifiedTimeCheck->isEnabled()
                          && modifiedTimeTolerance->isEnabled(),
                          "timestamp controls should be locked only while comparison runs");

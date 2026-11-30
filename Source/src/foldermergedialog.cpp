@@ -165,7 +165,7 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     QHBoxLayout* statusLayout = new QHBoxLayout(sessionStatusBar);
     statusLayout->setContentsMargins(0, 0, 0, 0);
     statusLayout->addWidget(summaryLabel_, 1);
-    workflowux::configureSessionStatusBar(sessionStatusBar);
+    workflowux::setStatusBar(sessionStatusBar);
 
     QWidget* sessionHeader = new QWidget(this);
     sessionHeader->setObjectName(QStringLiteral("sessionHeader"));

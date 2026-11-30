@@ -390,7 +390,7 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     QWidget* sessionStatusBar = new QWidget(this);
     sessionStatusBar->setObjectName(QStringLiteral("sessionStatusBar"));
     sessionStatusBar->setLayout(status);
-    workflowux::configureSessionStatusBar(sessionStatusBar);
+    workflowux::setStatusBar(sessionStatusBar);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);

@@ -24,11 +24,11 @@ public:
                   quint64 otherStartOffset,
                   quint64 compareLength);
     void clearView();
-    void setBytesPerLine(int bytesPerLine);
+    void setLineBytes(int bytesPerLine);
     int bytesPerLine() const;
-    void scrollToLogicalOffset(quint64 logicalOffset);
-    void setFirstVisibleLogicalOffset(quint64 logicalOffset);
-    quint64 firstVisibleLogicalOffset() const;
+    void scrollOffset(quint64 logicalOffset);
+    void setFirstOffset(quint64 logicalOffset);
+    quint64 firstOffset() const;
     quint64 visibleByteCount() const;
     QString offsetText(quint64 absoluteOffset) const;
     void setCurrentRange(quint64 logicalOffset, quint64 length);
@@ -55,7 +55,7 @@ public:
     void setEditingEnabled(bool enabled);
 
 signals:
-    void firstVisibleLogicalOffsetChanged(quint64 logicalOffset);
+    void firstOffsetChanged(quint64 logicalOffset);
     void editStateChanged(bool modified);
     void contentsEdited();
 
@@ -84,13 +84,13 @@ private:
     quint64 totalLines() const;
     quint64 visibleLines() const;
     quint64 maximumFirstLine() const;
-    int verticalValueForLine(quint64 line) const;
-    quint64 lineForVerticalValue(int value) const;
+    int yAtLine(quint64 line) const;
+    quint64 lineAtY(int value) const;
     int offsetDigitsFor(quint64 absoluteOffset) const;
     int offsetDigits() const;
     int contentWidth() const;
-    quint64 logicalLineForDisplayLine(quint64 displayLine) const;
-    quint64 displayLineForLogicalLine(quint64 logicalLine) const;
+    quint64 toLogicalLine(quint64 displayLine) const;
+    quint64 toDisplayLine(quint64 logicalLine) const;
     void rebuildDifferenceBands();
     void updateScrollBars();
     void setFirstLine(quint64 line, bool notify);

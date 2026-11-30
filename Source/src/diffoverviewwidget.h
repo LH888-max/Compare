@@ -20,7 +20,7 @@ public:
     void setBookmarks(const QVector<quint64>& bookmarks);
     void clearBookmarks();
     void setDifferenceColors(const QColor& color, const QColor& selectedColor);
-    void setCurrentMarkerVisible(bool visible);
+    void showMarker(bool visible);
     void setSelectedIndex(int index);
     void setViewport(quint64 logicalOffset, quint64 visibleBytes);
     QColor differenceColor() const;
@@ -43,9 +43,9 @@ private:
     int yForDifference(int index) const;
     int heightForDifference(int index) const;
     int differenceAtY(int y) const;
-    int yForLogicalOffset(quint64 logicalOffset) const;
+    int yAtOffset(quint64 logicalOffset) const;
     QRect viewportIndicatorRect() const;
-    quint64 logicalOffsetForViewportTop(int top) const;
+    quint64 topLogicalOffset(int top) const;
 
     QVector<bincompare::DifferenceRange> differences_;
     QVector<quint64> bookmarks_;

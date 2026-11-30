@@ -17,11 +17,57 @@ param(
     [ValidateSet('1', '1.5', '2')]
     [string]$ScaleFactor,
 
-    [string]$ExpectedVersion = 'V3.79',
-    [string]$ExpectedBuild = '20260816_125839'
+    [string]$ExpectedVersion,
+    [string]$ExpectedBuild
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($ExpectedVersion) -or
+    [string]::IsNullOrWhiteSpace($ExpectedBuild)) {
+    $versionPath = Join-Path $PSScriptRoot '..\VERSION.txt'
+    if (-not (Test-Path -LiteralPath $versionPath -PathType Leaf)) {
+        throw "找不到当前版本文件：$versionPath"
+    }
+    $versionValues = @{}
+    foreach ($line in Get-Content -LiteralPath $versionPath) {
+        if ($line -match '^([^:]+):\s*(.+)$') {
+            $versionValues[$matches[1].Trim()] = $matches[2].Trim()
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($ExpectedVersion)) {
+        $ExpectedVersion = $versionValues['Software-Version']
+    }
+    if ([string]::IsNullOrWhiteSpace($ExpectedBuild)) {
+        $ExpectedBuild = $versionValues['Build']
+    }
+}
+if ([string]::IsNullOrWhiteSpace($ExpectedVersion) -or
+    [string]::IsNullOrWhiteSpace($ExpectedBuild)) {
+    throw "当前版本文件缺少 Software-Version 或 Build。"
+}
+
+# Read the physical working area and the DPI of a hidden handle on that same screen.
+# This only changes the verifier process, never the Windows display settings.
+Add-Type -AssemblyName System.Windows.Forms
+if (-not [System.Windows.Forms.Application]::SetHighDpiMode([System.Windows.Forms.HighDpiMode]::PerMonitorV2) -and
+    [System.Windows.Forms.Application]::HighDpiMode -ne [System.Windows.Forms.HighDpiMode]::PerMonitorV2) {
+    throw '当前验证进程不能按显示器读取真实 DPI，请从新的 pwsh 进程运行。'
+}
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen
+if (-not $screen) { throw '无法读取 Windows 主屏，不能验证实窗比例。' }
+$workArea = $screen.WorkingArea
+$probe = [System.Windows.Forms.Form]::new()
+try {
+    $probe.StartPosition = 'Manual'
+    $probe.Location = $workArea.Location
+    $null = $probe.Handle
+    $nativeDpi = $probe.DeviceDpi
+} finally {
+    $probe.Dispose()
+}
+$qtScale = ([double]$ScaleFactor * 96 / $nativeDpi).ToString('R', [cultureinfo]::InvariantCulture)
+Write-Output "DISPLAY requestedDpr=$ScaleFactor; nativeDpi=$nativeDpi; qtFactor=$qtScale; physicalWork=$($workArea.Width)x$($workArea.Height)"
 
 function New-ProcessStartInfo {
     param(
@@ -55,7 +101,8 @@ function New-ProcessStartInfo {
     }
     $info.Environment['PATH'] = $cleanPath
     $info.Environment['QT_QPA_PLATFORM'] = 'windows'
-    $info.Environment['QT_SCALE_FACTOR'] = $ScaleFactor
+    $info.Environment['QT_SCALE_FACTOR'] = $qtScale
+    $info.Environment['BFC_EXPECTED_DEVICE_PIXEL_RATIO'] = $ScaleFactor
     return $info
 }
 
@@ -87,6 +134,33 @@ function Invoke-RedirectedProcess {
         Stderr = $stderr
         ExitCode = $process.ExitCode
     }
+}
+
+function Test-HostUiBudget {
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('UiTest', 'WidgetTest')]
+        [string]$TestKind
+    )
+
+    $scale = [double]$ScaleFactor
+    $requested = if ($TestKind -eq 'UiTest') {
+        [System.Drawing.Size]::new(1200, 760)
+    } else {
+        [System.Drawing.Size]::new(1200, 720)
+    }
+    $availableWidth = [Math]::Floor($workArea.Width / $scale)
+    $availableHeight = [Math]::Floor($workArea.Height / $scale)
+    if ($requested.Width -gt $availableWidth -or $requested.Height -gt $availableHeight) {
+        $format = 'RESULT={0}_SKIPPED_HOST_LIMIT; scale={1}; workArea={2}x{3}; ' +
+            'requestedMax={4}x{5}; availableLogical={6}x{7}; ' +
+            'reason=宿主主屏工作区不足，未启动超出范围的实窗测试。'
+        $script:HostUiBudgetSkipMessage = $format -f
+            $TestKind.ToUpperInvariant(), $ScaleFactor, $workArea.Width, $workArea.Height,
+            $requested.Width, $requested.Height, $availableWidth, $availableHeight
+        return $false
+    }
+    return $true
 }
 
 switch ($Mode) {
@@ -158,6 +232,10 @@ switch ($Mode) {
         if ([string]::IsNullOrWhiteSpace($TestExecutable)) {
             throw 'WidgetTest 模式必须提供 TestExecutable。'
         }
+        if (-not (Test-HostUiBudget -TestKind 'WidgetTest')) {
+            Write-Output $script:HostUiBudgetSkipMessage
+            return
+        }
         if ($ExpectedSummaryIsRegex.IsPresent -and [string]::IsNullOrWhiteSpace($ExpectedSummary)) {
             throw '使用正则摘要时必须提供 ExpectedSummary。'
         }
@@ -186,22 +264,47 @@ switch ($Mode) {
         if ([string]::IsNullOrWhiteSpace($TestExecutable)) {
             throw 'UiTest 模式必须提供 TestExecutable。'
         }
+        if (-not (Test-HostUiBudget -TestKind 'UiTest')) {
+            Write-Output $script:HostUiBudgetSkipMessage
+            return
+        }
         $resolvedTest = (Resolve-Path -LiteralPath $TestExecutable).Path
         $resolvedQtBin = (Resolve-Path -LiteralPath $QtBin).Path
         $testLog = Join-Path ([System.IO.Path]::GetTempPath()) ("compare-ui-test-" + [guid]::NewGuid().ToString('N') + '.txt')
         $defaultArguments = @(
-            'multiTabSessionsSwitchCloseReorderAndRestore',
-            'queuedRecompareStaysWithOriginalSession',
-            'closingSessionDiscardsQueuedRecompare',
-            'textInlineEditsMarkSessionDirtyAndSave',
-            'binaryTabsIsolateSharedViewState',
-            'binarySessionTransitionsAndWindowCloseAreGuarded',
-            'binaryEditsDynamicallyRecompareWithoutSaving',
-            'binaryDynamicRecompareLimitUsesChineseBoundary',
-            'filesDroppedOnRightTablePathRegionStayOnRight',
-            'sessionCountLimitUsesChineseWarning',
-            'dirtyWorkspaceReplacementRequiresConfirmation',
-            'allWorkflowSessionsSearchRenameDeleteAndLock'
+            'tabRestore',
+            'workspaceRoundTrip',
+            'startupPage',
+            'queuedSession',
+            'closeQueuedFolder',
+            'inlineSave',
+            'shellActions',
+            'binaryTabs',
+            'binaryClose',
+            'binaryEdit',
+            'binaryLimit',
+            'dropRejects',
+            'dropConfirm',
+            'dropStatus',
+            'textDropEvents',
+            'textDropSides',
+            'originDefaults',
+            'runningDrop',
+            'switchCancel',
+            'closeCancelsText',
+            'closeInactive',
+            'queuedRecompare',
+            'closeQueued',
+            'recompareState',
+            'cancelTask',
+            'sessionIsolation',
+            'textTaskHistory',
+            'textReadErrors',
+            'textViewport',
+            'tableRightDrop',
+            'sessionLimit',
+            'dirtyReplace',
+            'sessionCrudLock'
         )
         $testCases = if ($TestArguments.Count -gt 0) { $TestArguments } else { $defaultArguments }
         $arguments = [System.Collections.Generic.List[string]]::new()
@@ -218,7 +321,7 @@ switch ($Mode) {
                 throw "QtTest 没有生成日志文件：$testLog"
             }
             $testOutput = [System.IO.File]::ReadAllText($testLog)
-            if ($testOutput -notmatch 'Totals:\s+\d+ passed, 0 failed') {
+            if ($testOutput -notmatch 'Totals:\s+\d+ passed, 0 failed, 0 skipped, 0 blacklisted') {
                 throw "QtTest 没有形成全通过摘要：`n$testOutput"
             }
             if (-not [string]::IsNullOrEmpty($result.Stdout)) {
