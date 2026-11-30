@@ -13,6 +13,7 @@ struct CopyOperation {
     QString sourcePath;
     QString destinationPath;
     QString relativePath;
+    bool createOnly = false;
 };
 
 struct CopyProgress {
@@ -40,7 +41,8 @@ typedef std::function<void(const CopyProgress&)> ProgressCallback;
 CopyResult copyFilesAtomically(const QVector<CopyOperation>& operations,
                                qint64 blockSize,
                                CancelCallback shouldCancel = CancelCallback(),
-                               ProgressCallback onProgress = ProgressCallback());
+                               ProgressCallback onProgress = ProgressCallback(),
+                               std::function<bool(QString*)> beforeCommit = {});
 
 } // namespace foldercopy
 

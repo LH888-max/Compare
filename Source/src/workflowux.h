@@ -32,7 +32,7 @@ struct AppMenus {
 
 class ShellStatus final : public QWidget {
 public:
-    ShellStatus(const QString& initialText, QWidget* parent);
+    ShellStatus(const QString& initialText, QWidget* parent, bool centerProgress = true);
     QLabel* messageLabel() const { return messageLabel_; }
     QProgressBar* progressBar() const { return progressBar_; }
     void addIndicator(QWidget* indicator, bool beforeMessage = false);
@@ -142,12 +142,14 @@ void configurePathField(QLabel* label,
                         const QString& accessibleName);
 void configureExport(QAbstractButton* button, const QString& scope);
 QMenuBar* createSessionMenuBar(QWidget* parent,
-                               const SessionShellCommands& commands);
+                               const SessionShellCommands& commands,
+                               const AppMenus& appMenus = {});
 QTabBar* createTitle(QWidget* parent, const QString& title);
 void installSessionShell(QVBoxLayout* layout,
                          QWidget* parent,
                          const QString& title,
-                         const SessionShellCommands& commands);
+                         const SessionShellCommands& commands,
+                         const AppMenus& appMenus = {});
 void embedShell(QWidget* page);
 void setStatusBar(QWidget* statusBar);
 void setRetryState(QAbstractButton* button,

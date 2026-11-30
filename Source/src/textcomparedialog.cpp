@@ -75,8 +75,8 @@ class TextPreviewEdit;
 
 class TextSyntaxHighlighter : public QSyntaxHighlighter {
 public:
-    explicit TextSyntaxHighlighter(QTextDocument* document)
-        : QSyntaxHighlighter(document), enabled_(true)
+    explicit TextSyntaxHighlighter(QPlainTextEdit* preview)
+        : QSyntaxHighlighter(preview->document()), preview_(preview), enabled_(true)
     {
         setProperty("syntaxHighlightingEnabled", enabled_);
     }
@@ -95,11 +95,7 @@ protected:
         if (!enabled_) return;
 
         QTextCharFormat keywordFormat;
-        QWidget* preview = document() && document()->parent()
-            ? qobject_cast<QWidget*>(document()->parent()) : 0;
-        const QColor base = preview
-            ? preview->palette().color(QPalette::Base)
-            : QApplication::palette().color(QPalette::Base);
+        const QColor base = preview_->palette().color(QPalette::Base);
         keywordFormat.setForeground(base.lightnessF() < 0.5
             ? QColor(125, 211, 252) : QColor(29, 79, 145));
         keywordFormat.setFontWeight(QFont::Bold);
@@ -141,6 +137,7 @@ protected:
     }
 
 private:
+    QPlainTextEdit* preview_;
     bool enabled_;
 };
 
@@ -1300,7 +1297,7 @@ const int kAutoRecompareMax = 4 * 1024 * 1024;
 
 class TextResultModel : public QAbstractTableModel {
 public:
-    TextResultModel(const QVector<textcompare::TextDifference>* differences,
+    TextResultModel(QVector<textcompare::TextDifference>* differences,
                     QObject* parent)
         : QAbstractTableModel(parent), differences_(differences)
     {
@@ -1371,14 +1368,15 @@ public:
         return section >= 0 && section < 7 ? text(headers[section]) : QVariant();
     }
 
-    void refresh()
+    void setRows(const QVector<textcompare::TextDifference>& rows)
     {
         beginResetModel();
+        *differences_ = rows;
         endResetModel();
     }
 
 private:
-    const QVector<textcompare::TextDifference>* differences_;
+    QVector<textcompare::TextDifference>* differences_;
 };
 
 bool TextCompareDialog::canRecompare() const
@@ -1927,9 +1925,9 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     const QFont fixedFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     leftPreview_->setFont(fixedFont);
     rightPreview_->setFont(fixedFont);
-    leftSyntaxHighlighter_ = new TextSyntaxHighlighter(leftPreview_->document());
+    leftSyntaxHighlighter_ = new TextSyntaxHighlighter(leftPreview_);
     leftSyntaxHighlighter_->setObjectName(QStringLiteral("textLeftSyntaxHighlighter"));
-    rightSyntaxHighlighter_ = new TextSyntaxHighlighter(rightPreview_->document());
+    rightSyntaxHighlighter_ = new TextSyntaxHighlighter(rightPreview_);
     rightSyntaxHighlighter_->setObjectName(QStringLiteral("textRightSyntaxHighlighter"));
     leftLineDetailLabel_->setFont(fixedFont);
     rightLineDetailLabel_->setFont(fixedFont);
@@ -3542,7 +3540,7 @@ void TextCompareDialog::setInlineDirty()
 
 void TextCompareDialog::invalidateInlineDifferences()
 {
-    differences_.clear();
+    model_->setRows({});
     differenceBlockA_.clear();
     differenceBlockB_.clear();
     differencesFound_ = 0;
@@ -3551,7 +3549,6 @@ void TextCompareDialog::invalidateInlineDifferences()
     currentDifference_ = -1;
     overview_->clearDifferences();
     gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
-    model_->refresh();
     showDifferencePreview(-1);
     comparisonStateLabel_->setText(text("待重比"));
     updateCopyActions();
@@ -3637,13 +3634,12 @@ void TextCompareDialog::recompareInlineText()
         return;
     }
 
-    differences_ = result.differences;
     differencesFound_ = result.progress.differencesFound;
     maxDifferencesReached_ = result.maxDifferencesReached;
     comparisonAvailable_ = true;
     previewDocumentsLoaded_ = true;
     currentDifference_ = -1;
-    populateTable(differences_);
+    model_->setRows(result.differences);
     mapDiff();
     updateInlineOverview();
     gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
@@ -3687,12 +3683,11 @@ TextEditDialog* TextCompareDialog::createEditor()
     connect(editor, &TextEditDialog::filesSaved, this, [this]() {
         comparisonAvailable_ = false;
         previewDocumentsLoaded_ = false;
-        differences_.clear();
+        model_->setRows({});
         differenceBlockA_.clear();
         differenceBlockB_.clear();
         overview_->clearDifferences();
         gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
-        model_->refresh();
         showDifferencePreview(-1);
         statusLabel_->setText(text("文本已保存，旧比较结果已失效；请重新开始文本比较。"));
         setRunning(false);
@@ -3853,7 +3848,7 @@ void TextCompareDialog::startCompare()
     comparedOptions_ = options;
     differencesFound_ = 0;
     maxDifferencesReached_ = false;
-    differences_.clear();
+    model_->setRows({});
     differenceBlockA_.clear();
     differenceBlockB_.clear();
     overviewUsesPreviewLines_ = false;
@@ -3865,7 +3860,6 @@ void TextCompareDialog::startCompare()
     previewDocumentsLoaded_ = false;
     currentDifference_ = -1;
     differenceListButton_->setChecked(false);
-    model_->refresh();
     showDifferencePreview(-1);
     progressBar_->setValue(0);
     statusIconLabel_->hide();
@@ -4030,9 +4024,8 @@ void TextCompareDialog::comparisonCompleted(
     updateTaskState(comparetask::TaskState::Completed);
     differencesFound_ = differencesFound;
     maxDifferencesReached_ = maxDifferencesReached;
-    differences_ = differences;
     comparisonAvailable_ = true;
-    populateTable(differences_);
+    model_->setRows(differences);
     previewDocumentsLoaded_ = loadPreviewDocuments();
     QVector<bincompare::DifferenceRange> overviewRanges;
     overviewRanges.reserve(differences_.size());
@@ -4241,12 +4234,6 @@ void TextCompareDialog::setRunning(bool running)
     if (wasRecompareEnabled != isRecompareEnabled) {
         emit recompareAvailabilityChanged();
     }
-}
-
-void TextCompareDialog::populateTable(
-    const QVector<textcompare::TextDifference>&)
-{
-    model_->refresh();
 }
 
 void TextCompareDialog::showDifferencePreview(int row)

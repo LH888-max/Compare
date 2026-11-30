@@ -1,5 +1,58 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.0 文件夹迁移
+
+- 最终复核通过。重新执行的暂存与正式 CLI/GUI 均读到真实 DPI 并正常启闭。封存后 FormalAudit 逐项校验 4,788 个文件，工作区源码与最终清单一致；正式目录的实窗结果和指针分别见 `233005-314-SealFolderGui.log`、`233221-437-Latest.log`。
+
+- 暂存目录 CLI 首次在启动程序前返回 1（`232143-120-StageCli100.log`）。同一 pwsh 7 的独立探针显示 `SetHighDpiMode=False / SystemAware`。临时验证线程采用 Windows 的 `SetThreadDpiAwarenessContext` 后，核验线程和其真实 HWND 均为 PerMonitorV2，得到 144 DPI、物理工作区 2560×1368；原验证器再次读取亦为 PerMonitorV2（`dpi-thread-probe.txt`）。验证线程结束时恢复原上下文。从 StageCli100 重跑，沿用已校验的暂存、还原目录和原项目 CLI/GUI 验证器。
+
+- 两项附加验证均已恢复。文件夹操作使用同一安装树的 DLL 和插件后退出 0（`231724-198-FolderOperations.log`）。UI Automation 实际把关闭确认作为主窗口的子控件公开，中文提示下的肯定按钮为 `Yes`。修正探针后实际显示比较计数、确认关闭和退出码 0 均通过（`gui-231931332/close.txt` 与 `231930-907-InstallFolderGui.log`）。
+
+- `231725-972-InstallFolderGui.log` 已从安装版窗口读到“相同 0，不同或单侧 1”，但关闭验证返回 1。原探针只按完全相等的顶层标题寻找“关闭未保存会话”。对该测试进程记录实际标题、子控件和系统关闭消息，改为按中文关闭提示或含标题识别所属弹窗，再核对肯定按钮和进程退出码。下游发布暂停至此门禁实际通过。
+
+- 附加的 FolderOperations 实窗入口第一次返回 1（`231342-977-FolderOperations.log`）。测试 EXE 在构建树，手动选择安装树 DLL 时没有一起指定同树插件路径。测试自己的错误窗显示 Qt 平台插件无法初始化（`folder-ops-initial-window.txt`）。核对 `plugins/platforms/qwindows.dll` 后仅给该独立测试进程设置安装树插件路径，重跑本阶段。实际 Compare.exe 仍通过运行目录自己的 qt.conf 加载。
+
+- 核对文件夹操作测试时，`rg` 指向不存在的 `Source/folder_compare_ui_tests` 返回 1。改用 `rg --files Source` 定位实际路径 `Source/folder_ui_tests/test_foldercomparedialog.cpp`。其中是直接执行断言的 `main()`，成功摘要为 `All folder compare dialog tests passed`。
+
+- 第一份修正后 100% 小窗截图 `after100/compact.png` 显示底部状态“不同或单…”被裁切。共享状态栏的三个伸缩项只给标签分配约三分之一空闲宽度。Folder 改为右置进度并显示精简摘要，增加标签实际可用宽度断言。文件操作菜单改用现有按按钮状态同步的公共实现，补测空态、完成态和独占读失败。旧候选暂停下游，最终程序须从构建起重新复核。
+
+- 改前实窗 `225001-075-BaselineUi.log` 退出 4。760×520、1200×720 及最大化三次均观察到主窗和页面菜单同时可见。正在运行时投放 B/A 会把原来 A/B 的输入对调。均已在原始截图和 QtTest 的 Actual/Expected 留证，修复后从 Build 和同一专项复测。
+
+- 启动资料核对返回 1。历史 BC4 安装路径已经不存在，Get-FileHash 报找不到路径；另一次检索含不存在的 Source/src/Compare.rc。改为复用当时锁定的 BC4 实窗证据，并从当前 BC5 实际路径单独取版本和哈希。PE 模板实际为 Source/cmake/app_version.rc.in。本轮后续核验使用真实路径。
+
+## 2026-11-29 全源码审查修复
+
+本轮已完成。最终 Release 构建、14 个专项、完整 CTest 47/47、QML lint 和受影响的三个 Windows 窗口均通过。200% 宿主限制作为单独的跳过场景验证。[逐阶段回执](Source/docs/iterations/REVIEW_FIXES.md)
+
+- Windows 颜色探针 220716-664-TextWindow.log 退出 1：预览底色 #ffffff、应用底色 #2d2d2d、文档父对象为 QPlainTextEditControl，实际用了深色主题关键字。高亮器改为直接读取所属预览编辑器的调色板，测试继续核对精确颜色和字重。
+
+- 220450-292-TextWindow.log 返回 1，按预览控件底色断言后仍只报原关键字颜色不符。浅色开关仅说明主题相关，未能证明是测试单方问题。已检查高亮器通过 document()->parent() 获取 QWidget 的分支，进一步记录实际父对象及编辑器、应用两种调色板。
+
+- 对同一组 CSV 仅修改字段开头的 U+FEFF，普通 CLI 返回 different，忽略大小写或空白时误报 equal。Qt 默认从字段解码时再次消费签名。仅文件开头由读取器剥离签名，字段解码显式保留 U+FEFF。原始记录 bom-edge-before.log。
+- 100% 文本比较浅色对照 220131-790-TextWindow.log 退出 0，证实了原断言的主题依赖。测试按预览底色核对对应的精确关键字颜色，仍要求加粗并验证左右注释颜色。
+
+- 原生 Windows 文本比较窗口 100% 首跑退出 1，仅 Pascal 关键字/注释颜色断言失败。测试固定要求浅色主题的蓝色，生产高亮器按底色选浅蓝或深蓝。先用该套件原有的浅色开关做对照，再按实际预览底色检查关键字颜色。原始日志 220033-110-TextWindow.log。
+
+- 追加 Excel 边界实比发现，初次采用 QXlsx readValue 后，1904-01-01 零点和中午、36 小时时长仍返回 different。库按序列数是否小于 1 推断时刻或日期。适配层现按单元格格式区分日历、时刻和累计时长，并按工作簿纪元转换。详见 date-edges-before.log。追加诊断脚本首次补丁含末尾空行被拒绝，修正补丁后才执行。
+- 三方合并小窗的复测日志 215511-509-MergeWindow.log 显示菜单 33、会话页签 21、页头 46、状态栏 28，另有外边距与间距。只收紧高度小于 640 的独立合并窗口的外层竖向留白，保留原断言。
+
+- Windows 100% 三方合并附加实窗首次退出 1。编辑与重新合并回归均未报错，760×520 的默认态和干净结果态均实测内容高度 368，低于原测试要求 390。原始输出 [215223-517-MergeWindow.log](D:/software/BinaryFileComparer_Evidence/ReviewFixes_20261129_work/215223-517-MergeWindow.log)。增加布局诊断，复核失效原因再重跑该层。
+
+- CLI 夹具依赖探测：默认 Python 3.12 导入 openpyxl 退出 1。已找到并实测本机随附 Python 的 openpyxl 3.1.5 与 Pillow 13.0.0（退出 0），夹具脚本改用该解释器。
+
+- 首次 Release Build 退出 1。[MSVC 原始诊断](D:/software/BinaryFileComparer_Evidence/ReviewFixes_20261129_work/214440-580-Build.log)。引入 Windows 文件标识接口后，Windows SDK 的 CopyFile、MoveFile、DeleteFile 宏展开了同名项目枚举。已在该翻译单元包含 SDK 后取消三个宏，再从 Build 开始验证。
+
+## 2026-11-29 V4.03 维护：旧界面的终态及右栏回归
+
+- 生产逻辑未改时，新 QtTest 在 Windows 实窗返回 6（6 失败、6 通过）：右表 fill/keep/replace 三例均选到 A。二进制长短文件、相同文件和空文件三例均已等到实际 CompareThread 销毁，标签/进度仍为“[比较中] … / 比较中 100%”。原始证据 D:/software/BinaryFileComparer_Evidence/V4.03_20261129_203709/before.qtest.txt。停止下游门禁。
+- 原因：Folder 的父窗坐标回退只查路径框；Binary 在登记终态前更新进度，且标签只在清空线程指针前刷新。修复时按实际列表定位左右侧，先登记二进制终态再刷新进度，线程清空后重绘标签。
+- 回归结果：三个倍率的专项各 15 项通过，完整 CTest 47/47；200% 标准大窗整组因显示高度不足未跑，不计通过。见[本轮回执](Source/docs/iterations/V403_UI_FEEDBACK.md)。修复保留在源码中，随下一个大版本一起发布；没有修改 V4.02 正式包。
+
+## 2026-11-29 V4.02 客户反馈：拖到文件夹比较右栏空白处却要求替换左侧
+
+- 用正式源码隔离构建，在 Windows 实窗以 Qt 窗口级拖放事件复现：A 已填、B 为空时，单目录投到 B 路径框正常；投到 B 结果列表空白处则由主窗口接收。父窗口只对路径控件做坐标命中，未识别的单项默认交给左侧。点 No 后 A 不变、B 仍空；点 Yes 后 A 替换、B 仍空。
+- 工具链、配置、构建和观测探针分别退出 0；探针通过表示确认上述缺陷，不是已经修复。既有双目录测试不覆盖这个落点。本轮未修改产品或正式包，未验证 Explorer 人工手势。[本机诊断与原始记录](D:/software/BinaryFileComparer_Evidence/FolderDrop_20261129_202628_063/DIAGNOSIS.md)。
+
 ## 2026-11-29 V4.02：只读大偏移用例查找范围
 
 - 一次 `rg` 查询包含并不存在的 `Source/binary_compare_tests`，原生诊断为路径不存在（os error 2），该次结果作废。实际二进制核心测试目录为 `Source/tests`；先枚举实际目录，再限定其及 CLI 源码查询。不涉及正在独立执行的干净构建。
@@ -4340,3 +4393,7 @@ Stage 未复制 README/TASK_CHECKLIST/BUILD_INFO，导致 Publish 退出码 1。
 - 根因：断言范围包含了应保留旧名作为历史映射的 Markdown 记录。
 - 处理：停止该断言下游，改为只扫描 `Source/compare_app/ModernNavigation.qml` 和相关 QML/C++ 活动源码。
 - 验证边界：这是验证范围错误，不影响 QML 修复、Build、Test、Install 或安装树审计结果。
+- 225001-075 BaselineUi [failed] rc=4 · pwsh -NoProfile -File D:/software/BinaryFileComparer_Evidence/V5.00_20261129_224114/focus.ps1 -Scale 1 -Label before100 · D:\software\BinaryFileComparer_Evidence\V5.00_20261129_224114\225001-075-BaselineUi.log · 改前真实窗口比较菜单与运行时投放。
+- 231342-977 FolderOperations [failed] rc=1 · pwsh -NoProfile -File Source/tools/verify_runtime.ps1 -Mode WidgetTest -ScaleFactor 1.5 -TestExecutable _build/v3-msvc2022-release/bin/test_foldercomparedialog.exe -QtBin _install/v3-msvc2022-release -ExpectedSummary All folder compare dialog tests passed · D:\software\BinaryFileComparer_Evidence\V5.00_20261129_224114\231342-977-FolderOperations.log · 用临时目录实测双栏筛选、操作确认、同步预览、展开和刷新，留存窗口图。
+- 231725-972 InstallFolderGui [failed] rc=1 · pwsh -NoProfile -File D:/software/BinaryFileComparer_Evidence/V5.00_20261129_224114/gui_sample.ps1 -Runtime _install/v3-msvc2022-release · D:\software\BinaryFileComparer_Evidence\V5.00_20261129_224114\231725-972-InstallFolderGui.log · 用安装版双目录启动，独立读取实际窗口结果并正常退出。
+- 232143-120 StageCli100 [failed] rc=1 · pwsh -NoProfile -File Source/tools/verify_runtime.ps1 -Mode Cli -ScaleFactor 1 -RuntimeDir _staging_V5.00_20261129_224114/Compare · D:\software\BinaryFileComparer_Evidence\V5.00_20261129_224114\232143-120-StageCli100.log · 实际分发目录 clean-PATH。

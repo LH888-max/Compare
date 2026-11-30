@@ -171,7 +171,9 @@ private:
         switch (column) {
         case 0: return difference.identity.startsWith(QStringLiteral("K:"))
             ? text("键") : text("值");
-        case 1: return difference.identity.size() > 2
+        case 1: if (difference.identity.startsWith(QStringLiteral("D:")))
+                    return difference.identity.mid(2) + text("\\（默认值）");
+                return difference.identity.size() > 2
             ? difference.identity.mid(2) : difference.identity;
         case 2: return difference.typeA;
         case 3: return difference.valueA;

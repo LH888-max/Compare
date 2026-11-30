@@ -91,6 +91,20 @@ int main(int argc, char* argv[])
                          && result.progress.entriesA == 2 && result.progress.entriesB == 2,
                          "REGEDIT4 system-encoding files should remain supported");
 
+    const QString key = header + QStringLiteral("[HKCU\\Software\\Example]\r\n");
+    const QString unnamed = QStringLiteral("@=\"same\"\r\n");
+    const QString namedAt = QStringLiteral("\"@\"=\"same\"\r\n");
+    failures += !require(writeUtf16(regedit4Left, key + unnamed)
+                         && writeUtf16(regedit4Right, key + namedAt), "write default and named at");
+    result = registrycompare::compareRegistryExports(regedit4Left, regedit4Right, options);
+    failures += !require(result.ok && !result.equal && result.differences.size() == 2
+                         && result.differences[0].identity != result.differences[1].identity,
+                         "default and named @ must be distinct");
+    failures += !require(writeUtf16(regedit4Left, key + namedAt + unnamed)
+                         && writeUtf16(regedit4Right, key + unnamed + namedAt), "write both values");
+    result = registrycompare::compareRegistryExports(regedit4Left, regedit4Right, options);
+    failures += !require(result.ok && result.equal, "both kinds of value can coexist in either order");
+
     const QString changedContents = header
         + QStringLiteral("[HKEY_CURRENT_USER\\Software\\Example]\r\n")
         + QStringLiteral("\"Name\"=\"另一作品\"\r\n")

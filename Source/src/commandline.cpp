@@ -24,6 +24,7 @@
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -35,6 +36,7 @@
 
 #include <atomic>
 #include <cstring>
+#include <filesystem>
 #include <limits>
 
 #ifdef Q_OS_WIN
@@ -60,6 +62,22 @@ BOOL WINAPI consoleControlHandler(DWORD controlType)
 QString text(const char* value)
 {
     return QString::fromUtf8(value);
+}
+
+bool checkOutput(const QFileInfo& destination, const QStringList& inputs, QString* error)
+{
+    if (!destination.exists()) return true;
+    for (const QString& path : inputs) {
+        if (path.isEmpty()) continue;
+        const QFileInfo input(path);
+        std::error_code ec;
+        if (destination == input || std::filesystem::equivalent(
+                destination.filesystemAbsoluteFilePath(), input.filesystemAbsoluteFilePath(), ec)) {
+            *error = text("输出文件与输入文件相同，请选择独立的输出路径：") + path;
+            return false;
+        }
+    }
+    return true;
 }
 
 bool parseUnsigned(const QString& value,
@@ -897,7 +915,8 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         const QString outputPath = parser.value(mergeOutputOption);
         if (mergeResult.ok) {
             QString saveError;
-            if (!textmerge::saveMergedText(outputPath, mergeResult.mergedText, &saveError)) {
+            if (!checkOutput(QFileInfo(outputPath), positional, &saveError)
+                || !textmerge::saveMergedText(outputPath, mergeResult.mergedText, &saveError)) {
                 return invocationError(saveError, output, errorOutput);
             }
         }
@@ -969,7 +988,8 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
 #endif
         if (textResult.ok && parser.isSet(reportOption)) {
             QString reportError;
-            if (!textcompare::saveTextReportCsv(parser.value(reportOption),
+            if (!checkOutput(QFileInfo(parser.value(reportOption)), positional, &reportError)
+                || !textcompare::saveTextReportCsv(parser.value(reportOption),
                                                 positional.at(0),
                                                 positional.at(1),
                                                 textOptions,
@@ -1194,7 +1214,8 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
 #endif
         if (tableResult.ok && parser.isSet(reportOption)) {
             QString reportError;
-            if (!tablecompare::saveTableReportCsv(parser.value(reportOption),
+            if (!checkOutput(QFileInfo(parser.value(reportOption)), positional, &reportError)
+                || !tablecompare::saveTableReportCsv(parser.value(reportOption),
                                                   positional.at(0),
                                                   positional.at(1),
                                                   tableOptions,
@@ -1238,7 +1259,8 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
 #endif
         if (executableResult.ok && parser.isSet(reportOption)) {
             QString reportError;
-            if (!executablecompare::saveExecutableReportCsv(
+            if (!checkOutput(QFileInfo(parser.value(reportOption)), positional, &reportError)
+                || !executablecompare::saveExecutableReportCsv(
                     parser.value(reportOption), executableResult, &reportError)) {
                 return invocationError(reportError, output, errorOutput);
             }
@@ -1276,7 +1298,8 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
 #endif
         if (mediaResult.ok && parser.isSet(reportOption)) {
             QString reportError;
-            if (!mediacompare::saveMediaReportCsv(
+            if (!checkOutput(QFileInfo(parser.value(reportOption)), positional, &reportError)
+                || !mediacompare::saveMediaReportCsv(
                     parser.value(reportOption), mediaResult, &reportError)) {
                 return invocationError(reportError, output, errorOutput);
             }
@@ -1340,7 +1363,8 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
 #endif
         if (registryResult.ok && parser.isSet(reportOption)) {
             QString reportError;
-            if (!registrycompare::saveRegistryReportCsv(
+            if (!checkOutput(QFileInfo(parser.value(reportOption)), positional, &reportError)
+                || !registrycompare::saveRegistryReportCsv(
                     parser.value(reportOption), registryResult, &reportError)) {
                 return invocationError(reportError, output, errorOutput);
             }
@@ -1406,8 +1430,17 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
 #ifdef Q_OS_WIN
         SetConsoleCtrlHandler(consoleControlHandler, FALSE);
 #endif
-        if (folderResult.ok && parser.isSet(reportOption)) {
+        if (!folderResult.canceled && (folderResult.ok || !folderResult.entries.isEmpty())
+            && parser.isSet(reportOption)) {
             QString reportError;
+            const QFileInfo report(parser.value(reportOption));
+            if (report.exists()) {
+                for (const auto& entry : folderResult.entries) {
+                    if (!checkOutput(report, {entry.leftPath, entry.rightPath}, &reportError)) {
+                        return invocationError(reportError, output, errorOutput);
+                    }
+                }
+            }
             if (!foldercompare::saveFolderReportCsv(
                     parser.value(reportOption), positional.at(0), positional.at(1),
                     folderResult.entries, &reportError)) {
@@ -1465,7 +1498,8 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
 #endif
         if (imageResult.ok && parser.isSet(differenceImageOption)) {
             QString saveError;
-            if (!saveDifferenceImage(parser.value(differenceImageOption),
+            if (!checkOutput(QFileInfo(parser.value(differenceImageOption)), positional, &saveError)
+                || !saveDifferenceImage(parser.value(differenceImageOption),
                                      imageResult.differenceImage, &saveError)) {
                 return invocationError(saveError, output, errorOutput);
             }
@@ -1581,7 +1615,8 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
 #endif
     if (result.ok && parser.isSet(reportOption)) {
         QString reportError;
-        if (!saveReport(parser.value(reportOption), positional.at(0), positional.at(1),
+        if (!checkOutput(QFileInfo(parser.value(reportOption)), positional, &reportError)
+            || !saveReport(parser.value(reportOption), positional.at(0), positional.at(1),
                         options, result, &reportError)) {
             return invocationError(reportError, output, errorOutput);
         }

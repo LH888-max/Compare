@@ -576,6 +576,25 @@ int main(int argc, char* argv[])
             syncCancelPreview->click();
             failures += !require(!syncPreview->isVisible() && !syncNow->isEnabled(),
                                  "Cancel preview should close it without executing files");
+            syncPreviewButton->click();
+            syncAccept->click();
+            const QString appeared = QDir(orphanRight).filePath("left-only.bin");
+            failures += !require(writeFile(appeared, "created after preview"), "write late target");
+            bool warned = false;
+            QTimer dismiss;
+            dismiss.setSingleShot(true);
+            QObject::connect(&dismiss, &QTimer::timeout, [&] {
+                if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                    warned = box->text().contains(QStringLiteral("重新比较并预览"));
+                    box->accept();
+                }
+            });
+            dismiss.start(0);
+            syncNow->click();
+            QFile retained(appeared);
+            failures += !require(warned && retained.open(QIODevice::ReadOnly)
+                                 && retained.readAll() == "created after preview",
+                                 "accepted preview may not overwrite a newly created destination");
         }
     }
 

@@ -1158,7 +1158,8 @@ CompareWindow::CompareWindow(QWidget* parent)
     workflowStack_ = new QStackedWidget(this);
     workflowStack_->setObjectName(text("workflowStack"));
     connect(workflowStack_, &QStackedWidget::currentChanged, this, [this](int index) {
-        menuBar()->setVisible(!textPageContract(workflowStack_->widget(index)));
+        QWidget* page = workflowStack_->widget(index);
+        menuBar()->setVisible(!textPageContract(page) && !qobject_cast<FolderCompareDialog*>(page));
     });
     QQuickWidget* navigation = new QQuickWidget(workflowStack_);
     navigation->setObjectName(text("modernNavigation"));
@@ -1498,6 +1499,16 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
     }
     const bool textComparisonRunning = textPage && textPage->isComparisonRunning();
 
+    if (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove ||
+        event->type() == QEvent::Drop) {
+        auto* folder = qobject_cast<FolderCompareDialog*>(workflowStack_ ? workflowStack_->currentWidget() : nullptr);
+        auto* drop = static_cast<QDropEvent*>(event);
+        if (folder && drop->mimeData()->hasUrls() && folder->rejectBusyDrop()) {
+            drop->ignore();
+            return true;
+        }
+    }
+
     if (event->type() == QEvent::DragEnter) {
         QDragEnterEvent* drag = static_cast<QDragEnterEvent*>(event);
         if (drag->mimeData()->hasUrls()) {
@@ -1597,6 +1608,10 @@ void CompareWindow::cancelTasks()
         }
         if (session.workflowId == QLatin1String("text")) {
             static_cast<TextCompareDialog*>(session.page)->requestCancel();
+            continue;
+        }
+        if (auto* folder = qobject_cast<FolderCompareDialog*>(session.page)) {
+            folder->cancelCompare();
             continue;
         }
         if (session.page == binaryPage_) {
@@ -2441,6 +2456,19 @@ void CompareWindow::trackDirty(const QString& sessionId,
         return sharedBinaryPage ? activeSessionId_ : sessionId;
     };
 
+    if (auto* folder = qobject_cast<FolderCompareDialog*>(page)) {
+        connect(folder, &FolderCompareDialog::inputsChanged, this, [this, sessionId]() {
+            setSessionDirty(sessionId);
+        });
+        connect(folder, &FolderCompareDialog::busyChanged, this, [this, sessionId, folder]() {
+            const int index = sessionIndex(sessionId);
+            if (index < 0) return;
+            updateSessionTab(index);
+            if (index == activeSessionIndex()) setViewActions(QStringLiteral("folder"), folder);
+        });
+        return;
+    }
+
     if (workflowId == QLatin1String("text")) {
         TextCompareDialog* textPage = static_cast<TextCompareDialog*>(page);
         connect(textPage, &TextCompareDialog::inlineDirtyChanged,
@@ -2578,6 +2606,7 @@ void CompareWindow::updateSessionTab(int index)
 
 bool CompareWindow::taskRunning(const OpenSession& session) const
 {
+    if (const auto* folder = qobject_cast<FolderCompareDialog*>(session.page)) return folder->busy();
     if (session.page == binaryPage_) {
         return compareThread_ || searchThread_ || replaceThread_;
     }
@@ -2714,6 +2743,10 @@ void CompareWindow::closeSession(int index)
     }
     const OpenSession session = sessions_.at(index);
     if (taskRunning(session)) {
+        if (auto* folder = qobject_cast<FolderCompareDialog*>(session.page)) {
+            folder->cancelCompare();
+            return;
+        }
         if (session.workflowId == QLatin1String("text") && session.page) {
             static_cast<TextCompareDialog*>(session.page)->requestCancel();
             statusBar()->showMessage(
@@ -2800,7 +2833,7 @@ void CompareWindow::clearOpenSessions()
 QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
 {
     if (workflowId == QLatin1String("folder")) {
-        FolderCompareDialog* page = new FolderCompareDialog(workflowStack_);
+        FolderCompareDialog* page = new FolderCompareDialog(workflowStack_, appMenus_);
         connect(page, &FolderCompareDialog::openFilesRequested,
                 this, &CompareWindow::openFolderFiles);
         return page;
@@ -3117,18 +3150,9 @@ bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sour
 
     if (leftInfo.isDir() && rightInfo.isDir()) {
         showFolderCompare();
-        if (QWidget* page = workflowStack_->currentWidget()) {
-            if (QLineEdit* leftEdit = page->findChild<QLineEdit*>(
-                    QStringLiteral("folderLeftPath"))) {
-                leftEdit->setText(leftPath);
-            }
-            if (QLineEdit* rightEdit = page->findChild<QLineEdit*>(
-                    QStringLiteral("folderRightPath"))) {
-                rightEdit->setText(rightPath);
-            }
-        }
-        statusLabel_->setText(text("已从") + sourceName
-                              + text("载入两个文件夹，请按 F5 或点击开始比较。"));
+        auto* folder = qobject_cast<FolderCompareDialog*>(workflowStack_->currentWidget());
+        if (!folder || folder->rejectBusyDrop()) return false;
+        folder->dropFolders({leftPath, rightPath}, std::nullopt);
         return true;
     }
 
@@ -3193,28 +3217,11 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
         return;
     }
     if (page && !workflowPrefix.isEmpty()) {
-        if (auto* corePage = qobject_cast<FolderCompareDialog*>(page); corePage && info.isDir()) {
-            const QString previousPath = corePage->inputPath(rightSide);
-            if (!previousPath.isEmpty()
-                && QDir::cleanPath(previousPath) != QDir::cleanPath(normalized)
-                && QMessageBox::question(
-                       this, text("确认替换输入"),
-                       text("当前%1文件夹已载入，是否替换为拖入的文件夹？")
-                           .arg(rightSide ? text("右侧") : text("左侧")),
-                       QMessageBox::Yes | QMessageBox::No,
-                       QMessageBox::No) != QMessageBox::Yes) {
-                return;
-            }
-            corePage->setInputPath(rightSide, normalized);
-            if (!corePage->inputPath(false).isEmpty()
-                && !corePage->inputPath(true).isEmpty()) {
-                corePage->recompare();
-            }
+        if (auto* folder = qobject_cast<FolderCompareDialog*>(page)) {
+            folder->dropFolders({normalized}, rightSide);
             return;
         }
-        const bool folderInput = info.isDir();
-        const bool folderPage = workflowPrefix == QLatin1String("folder");
-        if (folderInput == folderPage || workflowPrefix == QLatin1String("binary")) {
+        if (!info.isDir()) {
             const QString leftName = workflowPrefix + QStringLiteral("LeftPath");
             const QString rightName = workflowPrefix + QStringLiteral("RightPath");
             auto setPath = [page](const QString& name, const QString& value) {
@@ -3257,11 +3264,7 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
                     || (page->findChild<QComboBox*>(rightName)
                         && !page->findChild<QComboBox*>(rightName)->currentText().trimmed().isEmpty());
                 if (leftReady && rightReady) {
-                    if (auto* folderPage = qobject_cast<FolderCompareDialog*>(page)) {
-                        folderPage->recompare();
-                    } else {
-                        startWorkflowCompare(page);
-                    }
+                    startWorkflowCompare(page);
                 }
                 return;
             }
@@ -3276,22 +3279,7 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
             statusLabel_->setText(text("当前页面无法接收文件夹拖放。"));
             return;
         }
-        const QString previousPath = folderPage->inputPath(rightSide);
-        if (!previousPath.isEmpty()
-            && QDir::cleanPath(previousPath) != QDir::cleanPath(normalized)
-            && QMessageBox::question(
-                   this,
-                   text("确认替换输入"),
-                   text("当前%1文件夹已载入，是否替换为拖入的文件夹？")
-                       .arg(rightSide ? text("右侧") : text("左侧")),
-                   QMessageBox::Yes | QMessageBox::No,
-                   QMessageBox::No) != QMessageBox::Yes) {
-            return;
-        }
-        folderPage->setInputPath(rightSide, normalized);
-        if (!folderPage->inputPath(false).isEmpty() && !folderPage->inputPath(true).isEmpty()) {
-            folderPage->recompare();
-        }
+        folderPage->dropFolders({normalized}, rightSide);
         return;
     }
 
@@ -3311,9 +3299,13 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
         textPage->setDropStatus(dropBusyText());
         return;
     }
-    const auto showDropStatus = [this, textPage](const QString& message) {
+    auto* folder = qobject_cast<FolderCompareDialog*>(workflowStack_ ? workflowStack_->currentWidget() : nullptr);
+    if (folder && folder->rejectBusyDrop()) return;
+    const auto showDropStatus = [this, textPage, folder](const QString& message) {
         if (textPage) {
             textPage->setDropStatus(message);
+        } else if (folder) {
+            folder->setDropStatus(message);
         } else {
             statusBar()->show();
             statusLabel_->setText(message);
@@ -3356,6 +3348,12 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
 
     if (textPage) {
         textPage->dropFiles(paths, target, dropPosition);
+        return;
+    }
+    if (folder) {
+        const auto side = target && dropPosition.x() >= 0 && dropPosition.y() >= 0
+            ? folder->dropSide(target->mapToGlobal(dropPosition.toPoint())) : std::nullopt;
+        folder->dropFolders(paths, side);
         return;
     }
     const bincompare::BinaryInputSide binarySide =
@@ -3480,12 +3478,6 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
                                        - QStringLiteral("WorkflowPage").size());
     }
     if (!workflowPrefix.isEmpty() && workflowPrefix != QLatin1String("binary")) {
-        if (auto* folderPage = qobject_cast<FolderCompareDialog*>(page)) {
-            folderPage->setInputPath(false, paths.at(0));
-            folderPage->setInputPath(true, paths.at(1));
-            folderPage->recompare();
-            return;
-        }
         auto setPath = [page](const QString& name, const QString& path) {
             if (QLineEdit* edit = page->findChild<QLineEdit*>(name)) {
                 edit->setText(path);
@@ -3507,11 +3499,6 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
         }
     }
     openLocalPaths(paths, text("比较页拖放"));
-    if (first.isDir() && workflowStack_) {
-        if (auto* folderPage = qobject_cast<FolderCompareDialog*>(workflowStack_->currentWidget())) {
-            folderPage->recompare();
-        }
-    }
 }
 
 void CompareWindow::showSettings()
@@ -3848,6 +3835,7 @@ void CompareWindow::lockSession(bool locked)
 
 QJsonObject CompareWindow::workflowState(const QString& workflowId, QWidget* page) const
 {
+    if (const auto* folder = qobject_cast<FolderCompareDialog*>(page)) return folder->sessionState();
     QJsonObject state;
     if (!page) {
         return state;
@@ -4145,6 +4133,7 @@ bool CompareWindow::applyWorkflowState(const QString& workflowId,
                                        const QJsonObject& state,
                                        QString* error)
 {
+    if (auto* folder = qobject_cast<FolderCompareDialog*>(page)) return folder->restoreState(state, error);
     if (!page) {
         if (error) *error = text("无法创建工作区页面：") + workflowId;
         return false;
@@ -4660,7 +4649,6 @@ void CompareWindow::startCompare()
     statusLabel_->setText(text("正在比较文件，请勿关闭窗口"));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
     saveAutoSession();
-    setRunning(true);
 
     launchCompareThread(pathA, pathB);
 }
@@ -4682,11 +4670,13 @@ void CompareWindow::launchCompareThread(const QString& pathA, const QString& pat
         runningThread->deleteLater();
         if (compareThread_ == runningThread) {
             compareThread_ = 0;
+            updateSessionTab(activeSessionIndex());
         }
         delete binaryRecompareTempDir_;
         binaryRecompareTempDir_ = 0;
     });
 
+    setRunning(true);
     compareThread_->start();
 }
 
@@ -4826,7 +4816,6 @@ void CompareWindow::startRecompare()
                               ? text("正在动态重新比较当前未保存的二进制内容…")
                               : text("正在动态恢复原文件的二进制比较结果…"));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
-    setRunning(true);
     launchCompareThread(snapshotA, snapshotB);
 }
 
@@ -5638,10 +5627,6 @@ void CompareWindow::compareCompleted(quint64 totalBytes,
     differences_ = differences;
     updateHexDiffs();
     updateDifferenceOverview(totalBytes);
-    updateLabels(totalBytes, bytesCompared, static_cast<quint64>(differences.size()));
-    if (!maxDifferencesReached || !lastOptions_.stopAfterMaxDifferences) {
-        progressBar_->setValue(progressBar_->maximum());
-    }
 
     if (equal) {
         lastReportStatus_ = binaryreport::CompletedEqual;
@@ -5662,6 +5647,7 @@ void CompareWindow::compareCompleted(quint64 totalBytes,
         lastReportStatus_ = binaryreport::CompletedDifferent;
         statusLabel_->setText(text("比对完成：内容不同，已列出差异段。"));
     }
+    updateLabels(totalBytes, bytesCompared, static_cast<quint64>(differences.size()));
 
     if (dynamicResult) {
         statusLabel_->setText((binaryUsesEdits_
@@ -5894,6 +5880,10 @@ void CompareWindow::updateLabels(quint64 totalBytes,
         comparedLabel_->setText(formatBytes(bytesCompared));
     }
 
+    if (lastReportStatus_ == binaryreport::CompletedEqual
+        || lastReportStatus_ == binaryreport::CompletedDifferent) {
+        progressBar_->setValue(progressBar_->maximum());
+    }
     const double elapsedMs = timer_.isValid() ? timer_.elapsed() : 0.0;
     const double seconds = qMax(0.001, elapsedMs / 1000.0);
     const double mbPerSecond = (bytesCompared / 1024.0 / 1024.0) / seconds;
@@ -5901,7 +5891,7 @@ void CompareWindow::updateLabels(quint64 totalBytes,
     diffCountLabel_->setText(QString::number(differencesFound));
     elapsedLabel_->setText(QString::number(seconds, 'f', 1) + text(" s"));
     QString lengthDifferenceText;
-    if (lastOptions_.compareLength == 0) {
+    if (lastOptions_.compareLength == 0 && lastReportStatus_ == binaryreport::Running) {
         const quint64 remainA = lastOptions_.startOffsetA <= lastSizeA_
             ? lastSizeA_ - lastOptions_.startOffsetA
             : 0;
@@ -5918,9 +5908,15 @@ void CompareWindow::updateLabels(quint64 totalBytes,
     const int percent = progressBar_->maximum() > 0
         ? progressBar_->value() * 100 / progressBar_->maximum()
         : 0;
-    const QString progressFormat = lastReportStatus_ == binaryreport::Running
-        ? text("比较中 %p%")
-        : text("已完成 %p%");
+    QString progressFormat;
+    switch (lastReportStatus_) {
+    case binaryreport::Running: progressFormat = text("比较中 %p%"); break;
+    case binaryreport::CompletedEqual:
+    case binaryreport::CompletedDifferent: progressFormat = text("已完成 %p%"); break;
+    case binaryreport::StoppedAtLimit: progressFormat = text("已提前停止 %p%"); break;
+    case binaryreport::Canceled: progressFormat = text("已取消 %p%"); break;
+    case binaryreport::Failed: progressFormat = text("比较失败 %p%"); break;
+    }
     const QString progressToolTip = totalBytes > 0
         ? text("进度 %1% · 已比对 %2，速度 %3，差异 %4，耗时 %5%6")
               .arg(percent)

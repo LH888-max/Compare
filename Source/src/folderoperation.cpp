@@ -14,6 +14,15 @@
 #include <QStandardPaths>
 #include <QRandomGenerator>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#undef CopyFile
+#undef MoveFile
+#undef DeleteFile
+#else
+#include <sys/stat.h>
+#endif
+
 namespace {
 
 const qint64 kMaximumJournalBytes = 2ll * 1024ll * 1024ll;
@@ -51,6 +60,52 @@ bool pathIsInside(const QString& path, const QString& root)
 bool unsupportedLink(const QFileInfo& info)
 {
     return info.isSymLink() || info.isSymbolicLink() || info.isJunction();
+}
+
+QString fileId(const QFileInfo& info)
+{
+#ifdef Q_OS_WIN
+    const auto path = info.filesystemAbsoluteFilePath();
+    HANDLE handle = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return {};
+    BY_HANDLE_FILE_INFORMATION data{};
+    const bool ok = GetFileInformationByHandle(handle, &data);
+    CloseHandle(handle);
+    if (ok) return QStringLiteral("%1:%2:%3:%4:%5").arg(data.dwVolumeSerialNumber)
+        .arg(data.nFileIndexHigh).arg(data.nFileIndexLow)
+        .arg(data.ftLastWriteTime.dwHighDateTime).arg(data.ftLastWriteTime.dwLowDateTime);
+#else
+    struct stat data;
+    if (::stat(QFile::encodeName(info.absoluteFilePath()).constData(), &data) == 0)
+        return QStringLiteral("%1:%2").arg(quint64(data.st_dev)).arg(quint64(data.st_ino));
+#endif
+    return {};
+}
+
+bool checkTarget(const folderoperation::Operation& op, QString* error,
+                 folderoperation::Operation* snapshot = nullptr)
+{
+    if (op.type != folderoperation::CopyFile && op.type != folderoperation::MoveFile) return true;
+    const QFileInfo info(op.destinationPath);
+    const qint64 size = info.exists() ? info.size() : -1;
+    const qint64 modified = size >= 0 ? info.lastModified().toMSecsSinceEpoch() : -1;
+    const QString id = size >= 0 ? fileId(info) : QString();
+    if ((!snapshot && (op.targetSize == -2 || (op.targetSize >= 0 && op.targetId.isEmpty())))
+        || unsupportedLink(info) || (size >= 0 && (!info.isFile() || id.isEmpty()))
+        || (op.targetSize != -2 && size != op.targetSize)
+        || (op.targetModifiedMs != -1 && modified != op.targetModifiedMs)
+        || (!op.targetId.isEmpty() && id != op.targetId)) {
+        if (error) *error = text("目标文件发生变化或无法核对，请重新比较并预览：") + op.destinationPath;
+        return false;
+    }
+    if (snapshot) {
+        snapshot->targetSize = size;
+        snapshot->targetModifiedMs = modified;
+        snapshot->targetId = id;
+    }
+    return true;
 }
 
 bool canonicalRoot(const QString& path, QString* canonical, QString* error)
@@ -316,6 +371,7 @@ bool executeOne(const folderoperation::Operation& operation,
     foldercopy::CopyOperation copy;
     copy.sourcePath = moveStagedSource.isEmpty() ? operation.sourcePath : moveStagedSource;
     copy.destinationPath = operation.destinationPath;
+    copy.createOnly = operation.targetSize == -1;
     copy.relativePath = operation.relativePath;
     const quint64 bytesBefore = progress->bytesCompleted;
     const foldercopy::CopyResult copyResult = foldercopy::copyFilesAtomically(
@@ -325,7 +381,7 @@ bool executeOne(const folderoperation::Operation& operation,
         [progress, bytesBefore, onProgress](const foldercopy::CopyProgress& value) {
             progress->bytesCompleted = bytesBefore + value.bytesCopied;
             if (onProgress) onProgress(*progress);
-        });
+        }, [&operation](QString* reason) { return checkTarget(operation, reason); });
     if (copyResult.canceled) {
         if (!moveStagedSource.isEmpty() && !QFileInfo::exists(operation.sourcePath)) {
             QFile::rename(moveStagedSource, operation.sourcePath);
@@ -370,7 +426,7 @@ Operation::Operation()
 }
 
 Plan::Plan()
-    : formatVersion(1)
+    : formatVersion(2)
 {
 }
 
@@ -433,12 +489,13 @@ bool preparePlan(Plan* plan, QString* error)
     for (int i = 0; i < plan->operations.size(); ++i) {
         Operation& operation = plan->operations[i];
         const QFileInfo source(operation.sourcePath);
-        operation.expectedSize = source.exists() ? source.size() : -1;
-        operation.expectedModifiedMs = source.exists()
-            ? source.lastModified().toMSecsSinceEpoch() : -1;
+        if (operation.expectedSize < 0 && source.exists()) operation.expectedSize = source.size();
+        if (operation.expectedModifiedMs < 0 && source.exists())
+            operation.expectedModifiedMs = source.lastModified().toMSecsSinceEpoch();
         operation.state = Pending;
         operation.error.clear();
-        if (!validateOperation(operation, left, right, error)) {
+        if (!validateOperation(operation, left, right, error)
+            || !checkTarget(operation, error, &operation)) {
             return false;
         }
     }
@@ -472,6 +529,9 @@ bool savePlan(const QString& path, const Plan& plan, QString* error)
         item.insert(QStringLiteral("expectedSize"), QString::number(operation.expectedSize));
         item.insert(QStringLiteral("expectedModifiedMs"),
                     QString::number(operation.expectedModifiedMs));
+        item.insert(QStringLiteral("targetSize"), QString::number(operation.targetSize));
+        item.insert(QStringLiteral("targetModifiedMs"), QString::number(operation.targetModifiedMs));
+        item.insert(QStringLiteral("targetId"), operation.targetId);
         item.insert(QStringLiteral("error"), operation.error);
         operations.append(item);
     }
@@ -519,12 +579,14 @@ bool loadPlan(const QString& path, Plan* plan, QString* error)
         return false;
     }
     const QJsonObject root = document.object();
-    if (root.value(QStringLiteral("formatVersion")).toInt() != 1
+    const int version = root.value(QStringLiteral("formatVersion")).toInt();
+    if ((version != 1 && version != 2)
         || !root.value(QStringLiteral("operations")).isArray()) {
         if (error) *error = text("不支持此文件操作恢复记录版本。");
         return false;
     }
     Plan loaded;
+    loaded.formatVersion = version;
     loaded.leftRoot = root.value(QStringLiteral("leftRoot")).toString();
     loaded.rightRoot = root.value(QStringLiteral("rightRoot")).toString();
     const QJsonArray operations = root.value(QStringLiteral("operations")).toArray();
@@ -550,6 +612,17 @@ bool loadPlan(const QString& path, Plan* plan, QString* error)
             .toString().toLongLong(&sizeOk);
         operation.expectedModifiedMs = item.value(QStringLiteral("expectedModifiedMs"))
             .toString().toLongLong(&modifiedOk);
+        if (version == 2) {
+            bool targetOk = false;
+            bool timeOk = false;
+            operation.targetSize = item.value(QStringLiteral("targetSize")).toString().toLongLong(&targetOk);
+            operation.targetModifiedMs = item.value(QStringLiteral("targetModifiedMs")).toString().toLongLong(&timeOk);
+            operation.targetId = item.value(QStringLiteral("targetId")).toString();
+            if (!targetOk || !timeOk || operation.targetSize < -2) {
+                if (error) *error = text("恢复记录中的目标状态无效，请重新预览。");
+                return false;
+            }
+        }
         operation.error = item.value(QStringLiteral("error")).toString();
         if (!sizeOk || !modifiedOk || operation.sourcePath.isEmpty()
             || operation.relativePath.isEmpty()) {
@@ -634,7 +707,8 @@ Result executePlan(Plan* plan,
             }
             continue;
         }
-        if (!validateOperation(operation, left, right, &result.error)) {
+        if (!validateOperation(operation, left, right, &result.error)
+            || !checkTarget(operation, &result.error)) {
             operation.state = Failed;
             operation.error = result.error;
             result.failedIndex = i;

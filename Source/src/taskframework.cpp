@@ -599,16 +599,29 @@ bool FolderCompareAdapter::open(const QString &left, const QString &right, QStri
     }
     left_ = left; right_ = right; return true;
 }
+foldercompare::FolderCompareResult FolderCompareAdapter::compare(
+    TaskContext &context, const foldercompare::FolderCompareOptions &options,
+    foldercompare::ProgressCallback progress) const
+{
+    QElapsedTimer timer;
+    bool enumerating = true;
+    return foldercompare::compareFolders(left_, right_, options,
+        [&context]() { return !context.waitIfPaused(); },
+        [&](const foldercompare::FolderProgress &value) {
+            if (timer.isValid() && enumerating == value.enumerating && timer.elapsed() < 50)
+                return;
+            timer.start();
+            enumerating = value.enumerating;
+            context.reportProgress(QStringLiteral("扫描文件夹"), value.filesProcessed, value.filesTotal);
+            if (progress) progress(value);
+        });
+}
+
 bool FolderCompareAdapter::run(TaskContext &context)
 {
     if (left_.isEmpty()) return false;
     bool sinkFailed = false;
-    const foldercompare::FolderCompareResult result = foldercompare::compareFolders(
-        left_, right_, foldercompare::FolderCompareOptions(),
-        [&context]() { return !context.waitIfPaused(); },
-        [&context](const foldercompare::FolderProgress &progress) {
-            context.reportProgress(QStringLiteral("扫描文件夹"), progress.filesProcessed, progress.filesTotal);
-        });
+    const auto result = compare(context, {});
     for (const foldercompare::FolderEntry &entry : result.entries) {
         if (entry.status != foldercompare::Equal &&
             !context.sink().append(0, entry.relativePath.toUtf8())) {

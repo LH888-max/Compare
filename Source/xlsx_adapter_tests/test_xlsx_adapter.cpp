@@ -3,6 +3,7 @@
 
 #include "third_party/qxlsx/header/xlsxcellformula.h"
 #include "third_party/qxlsx/header/xlsxdocument.h"
+#include "third_party/qxlsx/header/xlsxworkbook.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -106,6 +107,44 @@ int main(int argc, char* argv[])
         leftTsv, rightTsv, options);
     failures += !require(result.ok && result.equal,
                          "converted equal XLSX sheets should reuse table comparison");
+
+    const auto dateSheet = [&](bool mac, double serial, QByteArray* row,
+                               const QString& code = QStringLiteral("yyyy-mm-dd hh:mm:ss")) {
+        QXlsx::Document book;
+        book.workbook()->setDate1904(mac);
+        QXlsx::Format format;
+        format.setNumberFormat(code);
+        const QString path = directory.filePath("date.xlsx");
+        const QString tsv = directory.filePath("date.tsv");
+        if (!book.write(1, 1, serial, format) || !book.write(1, 2, 42.5)
+            || !book.saveAs(path)
+            || !xlsxcompare::convertSheetToTsv(path, book.currentSheet()->sheetName(), tsv, &error))
+            return false;
+        QFile file(tsv);
+        if (!file.open(QIODevice::ReadOnly)) return false;
+        *row = file.readAll().trimmed();
+        return true;
+    };
+    QByteArray windows, mac, later;
+    failures += !require(dateSheet(false, 45292.5, &windows)
+                         && dateSheet(true, 45292.5 - 1462, &mac)
+                         && dateSheet(true, 45292.5, &later)
+                         && windows.startsWith("2024-01-01T12:00:00")
+                         && windows.endsWith("\t42.5") && windows == mac && windows != later,
+                         "dates in both Excel epochs must compare by calendar value, preserving numbers");
+    for (double day : {0., 0.5}) {
+        failures += !require(dateSheet(false, 1462 + day, &windows) && dateSheet(true, day, &mac)
+                             && mac.startsWith("1904-01-01") && windows == mac,
+                             "the first day in the 1904 calendar must retain its date");
+    }
+    const QString elapsed = QStringLiteral("[h]:mm:ss");
+    failures += !require(dateSheet(false, 1.5, &windows, elapsed)
+                         && dateSheet(true, 1.5, &mac, elapsed)
+                         && dateSheet(true, 2.5, &later, elapsed) && windows == mac && windows != later,
+                         "elapsed times retain whole days independently of the workbook epoch");
+    failures += !require(dateSheet(false, 60, &windows) && dateSheet(false, 61, &mac)
+                         && windows.startsWith("1900-02-29") && mac.startsWith("1900-03-01"),
+                         "Excel's extra day must not collide with a valid calendar date");
 
     QString missingSheetError;
     failures += !require(xlsxcompare::chooseSheet(leftPath, rightPath,

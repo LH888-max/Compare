@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 4.2.0.0 LANGUAGES CXX RC)
+project(Compare VERSION 5.0.0.0 LANGUAGES CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -370,6 +370,7 @@ add_bfc_test(commandline_tests test_commandline commandline)
 add_bfc_test(compare_window_ui_tests test_comparewindow_ui comparewindow)
 target_sources(test_comparewindow_ui PRIVATE compare_app/compare_resources.qrc)
 set_tests_properties(test_comparewindow_ui PROPERTIES
+    SKIP_REGULAR_EXPRESSION "UITEST_SKIPPED_HOST_LIMIT"
     ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_QUICK_BACKEND=software")
 add_bfc_test(executable_report_tests test_executablereport executablereport)
 add_bfc_test(executable_tests test_executablecomparer executablecomparer)

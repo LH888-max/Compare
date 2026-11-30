@@ -128,11 +128,15 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
             operation.type = folderoperation::CopyFile;
             operation.sourcePath = entry.leftPath;
             operation.destinationPath = right.filePath(entry.relativePath);
+            operation.targetSize = entry.rightPath.isEmpty() ? -1 : entry.rightSize;
+            operation.targetModifiedMs = entry.rightModifiedMs;
             ++result.leftToRightCount;
         } else if (action == CopyRightToLeft && !entry.rightPath.isEmpty()) {
             operation.type = folderoperation::CopyFile;
             operation.sourcePath = entry.rightPath;
             operation.destinationPath = left.filePath(entry.relativePath);
+            operation.targetSize = entry.leftPath.isEmpty() ? -1 : entry.leftSize;
+            operation.targetModifiedMs = entry.leftModifiedMs;
             ++result.rightToLeftCount;
         } else if (action == DeleteLeft && !entry.leftPath.isEmpty()) {
             operation.type = folderoperation::DeleteFile;
@@ -146,6 +150,9 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
             ++result.conflictCount;
             continue;
         }
+        const bool sourceLeft = action == CopyLeftToRight || action == DeleteLeft;
+        operation.expectedSize = sourceLeft ? entry.leftSize : entry.rightSize;
+        operation.expectedModifiedMs = sourceLeft ? entry.leftModifiedMs : entry.rightModifiedMs;
         result.plan.operations.append(operation);
     }
     result.plannedCount = result.plan.operations.size();

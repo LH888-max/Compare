@@ -15,6 +15,11 @@
 #include <QVector>
 
 #include <iostream>
+#include <filesystem>
+
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 
 namespace {
 
@@ -230,6 +235,20 @@ int main(int argc, char* argv[])
                          "equal CLI comparison should return exit 0 and machine-readable JSON");
 
     const QString report = directory.filePath(QStringLiteral("report.csv"));
+    const QString alias = directory.filePath("input-link.bin");
+    std::error_code linkError;
+    std::filesystem::create_hard_link(QFileInfo(left).filesystemAbsoluteFilePath(),
+                                      QFileInfo(alias).filesystemAbsoluteFilePath(), linkError);
+    failures += !require(!linkError, "create hard link to temporary input");
+    for (const auto& target : {left, directory.filePath("./right.bin"), alias}) {
+        exitCode = runCommand({"Compare", "--binary-compare", left, right, "--report", target},
+                              &output, &errors);
+        QFile original(target);
+        failures += !require(exitCode == commandline::ErrorExit
+                             && parseJson(output)["status"] == "error" && errors.contains(QStringLiteral("输入文件"))
+                             && original.open(QIODevice::ReadOnly) && original.readAll() == "0123456789",
+                             "refuse a report on either input or its hard link and preserve the bytes");
+    }
     failures += !require(writeFile(right, QByteArray("012X45Y789")),
                          "different CLI fixture should be written");
     exitCode = runCommand(
@@ -538,6 +557,12 @@ int main(int argc, char* argv[])
                          && writeFile(mergeLeft, QByteArray("one\nLEFT\nthree\n"))
                          && writeFile(mergeRight, QByteArray("one\ntwo\nRIGHT\n")),
                          "text merge CLI fixtures should be written");
+    for (const QString& target : {mergeBase, mergeLeft, mergeRight}) {
+        exitCode = runCommand({"Compare", "--text-merge", mergeBase, mergeLeft, mergeRight,
+                               "--merge-output", target}, &output, &errors);
+        failures += !require(exitCode == commandline::ErrorExit && errors.contains(QStringLiteral("独立")),
+                             "merge output must be distinct from all three inputs");
+    }
     exitCode = runCommand(
         QStringList() << QStringLiteral("Compare.exe")
                       << QStringLiteral("--text-merge") << mergeBase << mergeLeft << mergeRight
@@ -948,6 +973,27 @@ int main(int argc, char* argv[])
                          && writeFile(QDir(folderLeft).filePath(QStringLiteral("nested/left-only.bin")), QByteArray("left"))
                          && writeFile(QDir(folderRight).filePath(QStringLiteral("nested/right-only.bin")), QByteArray("right")),
                          "folder CLI fixtures should be written");
+    const QString member = QDir(folderLeft).filePath("same.bin");
+    exitCode = runCommand({"Compare", "--folder-compare", folderLeft, folderRight, "--report", member},
+                          &output, &errors);
+    failures += !require(exitCode == commandline::ErrorExit && errors.contains(QStringLiteral("输入文件")),
+                         "folder reports must not replace a compared member");
+#ifdef Q_OS_WIN
+    const HANDLE lock = CreateFileW(QFileInfo(member).filesystemAbsoluteFilePath().c_str(),
+                                    GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    failures += !require(lock != INVALID_HANDLE_VALUE, "lock a temporary folder member");
+    if (lock != INVALID_HANDLE_VALUE) {
+        exitCode = runCommand({"Compare", "--folder-compare", folderLeft, folderRight}, &output, &errors);
+        CloseHandle(lock);
+        json = parseJson(output);
+        failures += !require(exitCode == commandline::ErrorExit && json["status"] == "error"
+                             && json["error"].toString().contains(QStringLiteral("读取文件失败"))
+                             && json["entries"].toArray().size() == 4
+                             && output.contains(QStringLiteral("读取错误"))
+                             && output.contains(QStringLiteral("文件内容不同")),
+                             "report an error and retain both unreadable and different entries");
+    }
+#endif
     const qint64 folderTimestampBase = QDateTime(QDate(2020, 1, 1),
                                                   QTime(0, 0), Qt::UTC)
         .toMSecsSinceEpoch();
@@ -1081,6 +1127,11 @@ int main(int argc, char* argv[])
     failures += !require(rightImage.save(imageRight, "PNG"),
                          "different image CLI fixture should be saved");
     const QString differenceImage = directory.filePath(QStringLiteral("difference-output.png"));
+    exitCode = runCommand({"Compare", "--image-compare", imageLeft, imageRight,
+                           "--difference-image", imageRight}, &output, &errors);
+    failures += !require(exitCode == commandline::ErrorExit && errors.contains(QStringLiteral("输入文件"))
+                         && QImage(imageRight).pixel(1, 0) == rightImage.pixel(1, 0),
+                         "difference image output must preserve its original input");
     exitCode = runCommand(
         QStringList() << QStringLiteral("Compare.exe")
                       << QStringLiteral("--image-compare") << imageLeft << imageRight

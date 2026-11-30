@@ -95,7 +95,7 @@ public:
         bool directory;
     };
 
-    FolderResultModel(const QVector<foldercompare::FolderEntry>* entries,
+    FolderResultModel(QVector<foldercompare::FolderEntry>* entries,
                       QObject* parent)
         : QAbstractTableModel(parent),
           entries_(entries),
@@ -224,15 +224,17 @@ public:
 
     void setFilter(int filter)
     {
+        if (filter_ == filter) return;
         beginResetModel();
         filter_ = filter;
         rebuildRows();
         endResetModel();
     }
 
-    void refresh()
+    void replaceEntries(const QVector<foldercompare::FolderEntry>& entries)
     {
         beginResetModel();
+        *entries_ = entries;
         rebuildRows();
         endResetModel();
     }
@@ -447,7 +449,7 @@ private:
         });
     }
 
-    const QVector<foldercompare::FolderEntry>* entries_;
+    QVector<foldercompare::FolderEntry>* entries_;
     QVector<Row> rows_;
     int filter_;
     int sortColumn_;
@@ -468,7 +470,88 @@ QString FolderCompareDialog::inputPath(bool rightSide) const
 
 void FolderCompareDialog::setInputPath(bool rightSide, const QString& path)
 {
-    (rightSide ? rightEdit_ : leftEdit_)->setText(path);
+    if (!busy()) (rightSide ? rightEdit_ : leftEdit_)->setText(path);
+}
+
+QJsonObject FolderCompareDialog::sessionState() const
+{
+    return {{QStringLiteral("folderLeftPath"), leftEdit_->text()},
+            {QStringLiteral("folderRightPath"), rightEdit_->text()},
+            {QStringLiteral("folderIncludePatterns"), includeEdit_->text()},
+            {QStringLiteral("folderExcludePatterns"), excludeEdit_->text()},
+            {QStringLiteral("folderExactContent"), exactCheck_->isChecked()},
+            {QStringLiteral("folderCompareModifiedTime"), modifiedTimeCheck_->isChecked()},
+            {QStringLiteral("folderModifiedTimeTolerance"), modifiedTimeToleranceSpin_->value()}};
+}
+
+bool FolderCompareDialog::restoreState(const QJsonObject& state, QString* error)
+{
+    if (busy()) {
+        if (error) *error = text("文件夹任务仍在运行，请等待结束后再恢复会话。");
+        return false;
+    }
+    leftEdit_->setText(state.value(QStringLiteral("folderLeftPath")).toString());
+    rightEdit_->setText(state.value(QStringLiteral("folderRightPath")).toString());
+    includeEdit_->setText(state.value(QStringLiteral("folderIncludePatterns")).toString());
+    excludeEdit_->setText(state.value(QStringLiteral("folderExcludePatterns")).toString());
+    exactCheck_->setChecked(state.value(QStringLiteral("folderExactContent")).toBool());
+    modifiedTimeCheck_->setChecked(state.value(QStringLiteral("folderCompareModifiedTime")).toBool());
+    modifiedTimeToleranceSpin_->setValue(state.value(QStringLiteral("folderModifiedTimeTolerance")).toInt());
+    return true;
+}
+
+void FolderCompareDialog::setDropStatus(const QString& message)
+{
+    statusLabel_->setText(message);
+}
+
+bool FolderCompareDialog::rejectBusyDrop()
+{
+    if (!busy()) return false;
+    setDropStatus(text("文件夹任务正在运行，请等待任务结束后再替换输入。"));
+    return true;
+}
+
+std::optional<bool> FolderCompareDialog::dropSide(const QPoint& globalPos) const
+{
+    const QWidget* hit = childAt(mapFromGlobal(globalPos));
+    if (hit) {
+        for (bool right : {false, true}) {
+            const QWidget* view = right ? pairedResults_->rightView() : table_;
+            const QWidget* edit = right ? rightEdit_ : leftEdit_;
+            const QWidget* browse = right ? rightButton_ : leftButton_;
+            for (const QWidget* widget : {view, edit, browse}) {
+                if (widget == hit || widget->isAncestorOf(hit)) return right;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+void FolderCompareDialog::dropFolders(const QStringList& paths, std::optional<bool> side)
+{
+    if (rejectBusyDrop()) return;
+    if (paths.isEmpty() || paths.size() > 2 ||
+        !std::all_of(paths.cbegin(), paths.cend(), [](const QString& path) {
+            return QFileInfo(path).isDir();
+        })) {
+        setDropStatus(text("请拖入一个或两个本地文件夹。"));
+        return;
+    }
+    if (paths.size() == 2) {
+        setInputPath(false, paths.first());
+        setInputPath(true, paths.last());
+    } else {
+        const bool right = side.value_or(!inputPath(false).isEmpty() && inputPath(true).isEmpty());
+        const QString previous = inputPath(right);
+        if (!previous.isEmpty() && QDir::cleanPath(previous) != QDir::cleanPath(paths.first())
+            && QMessageBox::question(this, text("确认替换输入"),
+                 text("当前%1文件夹已载入，是否替换为拖入的文件夹？").arg(right ? text("右侧") : text("左侧")),
+                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+        if (busy()) return;
+        setInputPath(right, paths.first());
+    }
+    if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
 }
 
 void FolderCompareDialog::recompare()
@@ -476,7 +559,7 @@ void FolderCompareDialog::recompare()
     if (canRecompare()) recompareAction_->trigger();
 }
 
-FolderCompareDialog::FolderCompareDialog(QWidget* parent)
+FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppMenus& menus)
     : QDialog(parent),
       leftEdit_(new QLineEdit(this)),
       rightEdit_(new QLineEdit(this)),
@@ -533,7 +616,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent)
       operationPaused_(false)
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
-        text("请选择左右两个文件夹。"), this);
+        text("请选择左右两个文件夹。"), this, false);
     progressBar_ = sessionStatusBar->progressBar();
     statusLabel_ = sessionStatusBar->messageLabel();
     qRegisterMetaType<QVector<foldercompare::FolderEntry> >(
@@ -800,28 +883,17 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent)
     });
     shellCommands.session = {{text("重新比较"), nullptr, recompareAction_},
                              {text("取消"), nullptr, cancelAction_}};
-    QAction* leftBrowseAction = new QAction(text("选择左侧文件夹..."), shell);
-    QAction* rightBrowseAction = new QAction(text("选择右侧文件夹..."), shell);
-    QAction* exportAction = new QAction(text("导出报告..."), shell);
-    connect(leftBrowseAction, &QAction::triggered, leftButton_, &QPushButton::click);
-    connect(rightBrowseAction, &QAction::triggered, rightButton_, &QPushButton::click);
-    connect(exportAction, &QAction::triggered, exportButton_, &QPushButton::click);
-    shellCommands.file = {{QString(), nullptr, leftBrowseAction},
-                          {QString(), nullptr, rightBrowseAction},
-                          {QString(), nullptr, exportAction}};
-    const auto buttonAction = [shell](const QString& label, QAbstractButton* button) {
-        QAction* action = new QAction(label, shell);
-        QObject::connect(action, &QAction::triggered, button, &QPushButton::click);
-        return action;
-    };
-    shellCommands.edit = {{QString(), nullptr, buttonAction(text("复制到左侧"), copyToLeftButton_)},
-                          {QString(), nullptr, buttonAction(text("复制到右侧"), copyToRightButton_)},
-                          {QString(), nullptr, buttonAction(text("移动到左侧"), moveToLeftButton_)},
-                          {QString(), nullptr, buttonAction(text("移动到右侧"), moveToRightButton_)},
-                          {QString(), nullptr, buttonAction(text("删除左侧"), deleteLeftButton_)},
-                          {QString(), nullptr, buttonAction(text("删除右侧"), deleteRightButton_)},
-                          {QString(), nullptr, buttonAction(text("重命名左侧"), renameLeftButton_)},
-                          {QString(), nullptr, buttonAction(text("重命名右侧"), renameRightButton_)}};
+    shellCommands.file = {{text("选择左侧文件夹..."), leftButton_},
+                          {text("选择右侧文件夹..."), rightButton_},
+                          {text("导出报告..."), exportButton_}};
+    shellCommands.edit = {{text("复制到左侧"), copyToLeftButton_},
+                          {text("复制到右侧"), copyToRightButton_},
+                          {text("移动到左侧"), moveToLeftButton_},
+                          {text("移动到右侧"), moveToRightButton_},
+                          {text("删除左侧"), deleteLeftButton_},
+                          {text("删除右侧"), deleteRightButton_},
+                          {text("重命名左侧"), renameLeftButton_},
+                          {text("重命名右侧"), renameRightButton_}};
     const QList<QPushButton*> shellFilterButtons = {allButton_, differencesButton_, sameButton_};
     for (int i = 0; i < shellFilterButtons.size(); ++i) {
         auto* button = shellFilterButtons.at(i);
@@ -844,24 +916,25 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent)
     shellCommands.view = {{text("全部"), nullptr, filterActions_[0]},
                           {text("差异"), nullptr, filterActions_[1]},
                           {text("相同"), nullptr, filterActions_[2]},
-                          {QString(), nullptr, buttonAction(text("结构"), structureButton_)},
-                          {QString(), nullptr, buttonAction(text("展开全部"), expandButton_)},
-                          {QString(), nullptr, buttonAction(text("折叠全部"), collapseButton_)},
-                          {QString(), nullptr, buttonAction(text("刷新"), refreshButton_)}};
-    shellCommands.tools = {{QString(), nullptr, buttonAction(text("高级规则"), advancedButton_)},
-                           {QString(), nullptr, buttonAction(text("名称过滤"), filtersButton_)},
-                           {QString(), nullptr, buttonAction(text("文件夹同步"), syncButton_)},
-                           {QString(), nullptr, buttonAction(text("暂停/继续操作"), pauseOperationsButton_)},
-                           {QString(), nullptr, buttonAction(text("重试失败项"), retryOperationsButton_)},
-                           {QString(), nullptr, buttonAction(text("恢复未完成任务"), resumeOperationsButton_)},
-                           {QString(), nullptr, buttonAction(text("放弃恢复"), discardRecoveryButton_)}};
+                          {text("结构"), structureButton_}, {text("展开全部"), expandButton_},
+                          {text("折叠全部"), collapseButton_}, {text("刷新"), refreshButton_}};
+    shellCommands.tools = {{text("高级规则"), advancedButton_}, {text("名称过滤"), filtersButton_},
+                           {text("文件夹同步"), syncButton_}, {text("暂停/继续操作"), pauseOperationsButton_},
+                           {text("重试失败项"), retryOperationsButton_}, {text("恢复未完成任务"), resumeOperationsButton_},
+                           {text("放弃恢复"), discardRecoveryButton_}};
 
     QVBoxLayout* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     workflowux::installSessionShell(
-        static_cast<QVBoxLayout*>(shell->layout()), shell, text("递归文件夹比较"), shellCommands);
+        static_cast<QVBoxLayout*>(shell->layout()), shell, text("递归文件夹比较"), shellCommands, menus);
     layout->addWidget(shell, 1);
+
+    for (auto* edit : {leftEdit_, rightEdit_, includeEdit_, excludeEdit_})
+        connect(edit, &QLineEdit::textChanged, this, &FolderCompareDialog::inputsChanged);
+    for (auto* box : {exactCheck_, modifiedTimeCheck_})
+        connect(box, &QCheckBox::toggled, this, &FolderCompareDialog::inputsChanged);
+    connect(modifiedTimeToleranceSpin_, &QSpinBox::valueChanged, this, &FolderCompareDialog::inputsChanged);
 
     connect(leftButton_, &QPushButton::clicked, this, &FolderCompareDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &FolderCompareDialog::browseRight);
@@ -958,8 +1031,8 @@ FolderCompareDialog::~FolderCompareDialog()
 void FolderCompareDialog::browseLeft()
 {
     const QString path = QFileDialog::getExistingDirectory(this, text("选择左侧文件夹 A"));
-    if (!path.isEmpty()) {
-        leftEdit_->setText(path);
+    if (!path.isEmpty() && !busy()) {
+        setInputPath(false, path);
         if (!rightEdit_->text().trimmed().isEmpty()) startCompare();
     }
 }
@@ -967,8 +1040,8 @@ void FolderCompareDialog::browseLeft()
 void FolderCompareDialog::browseRight()
 {
     const QString path = QFileDialog::getExistingDirectory(this, text("选择右侧文件夹 B"));
-    if (!path.isEmpty()) {
-        rightEdit_->setText(path);
+    if (!path.isEmpty() && !busy()) {
+        setInputPath(true, path);
         if (!leftEdit_->text().trimmed().isEmpty()) startCompare();
     }
 }
@@ -999,32 +1072,36 @@ void FolderCompareDialog::startCompare()
     }
     leftRoot_ = left;
     rightRoot_ = right;
-    entries_.clear();
-    model_->refresh();
+    model_->replaceEntries({});
     progressBar_->setRange(0, 0);
     statusLabel_->setText(text("正在枚举文件夹..."));
     logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
                               + text("开始比较：") + left + text(" ↔ ") + right);
     workflowux::setRetryState(startButton_, text("重新比较"), false);
-    setRunning(true);
-
     thread_ = new FolderCompareThread(left, right, options, this);
-    connect(thread_, &FolderCompareThread::progressUpdated,
-            this, &FolderCompareDialog::updateProgress);
-    connect(thread_, &FolderCompareThread::comparisonCompleted,
-            this, &FolderCompareDialog::comparisonCompleted);
-    connect(thread_, &FolderCompareThread::comparisonCanceled,
-            this, &FolderCompareDialog::comparisonCanceled);
-    connect(thread_, &FolderCompareThread::comparisonFailed,
-            this, &FolderCompareDialog::comparisonFailed);
     FolderCompareThread* runningThread = thread_;
+    connect(runningThread, &FolderCompareThread::progressUpdated, this,
+            [this, runningThread](const foldercompare::FolderProgress& p) {
+        if (thread_ == runningThread && !thread_->cancelRequested())
+            updateProgress(p.enumerating, p.filesTotal, p.filesProcessed, p.bytesTotal, p.bytesCompared);
+    });
     connect(runningThread, &QThread::finished, this, [this, runningThread]() {
         runningThread->deleteLater();
-        if (thread_ == runningThread) {
-            thread_ = 0;
+        if (thread_ != runningThread) return;
+        const auto& result = runningThread->result();
+        if (result.canceled) {
+            comparisonCanceled();
+        } else if (!result.ok) {
+            model_->replaceEntries(result.entries);
+            refreshTable();
+            comparisonFailed(result.error);
+        } else {
+            comparisonCompleted(result.entries);
         }
+        thread_ = nullptr;
         setRunning(false);
     });
+    setRunning(true);
     thread_->start();
 }
 
@@ -1074,7 +1151,7 @@ void FolderCompareDialog::updateProgress(bool enumerating,
 void FolderCompareDialog::comparisonCompleted(
     const QVector<foldercompare::FolderEntry>& entries)
 {
-    entries_ = entries;
+    model_->replaceEntries(entries);
     int equalCount = 0;
     int differenceCount = 0;
     for (int i = 0; i < entries_.size(); ++i) {
@@ -1093,7 +1170,8 @@ void FolderCompareDialog::comparisonCompleted(
                           + QString::number(equalCount)
                           + text("，不同或单侧 ")
                           + QString::number(differenceCount)
-                          + text("。双击共同文件可进行二进制细节比较。"));
+                          + text("。"));
+    pairedResults_->setToolTip(text("双击两侧都有的文件可查看二进制差异。"));
     logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
                               + text("比较完成：相同 %1，不同或单侧 %2。")
                                     .arg(equalCount).arg(differenceCount));
@@ -1151,6 +1229,8 @@ void FolderCompareDialog::exportReport()
 
 void FolderCompareDialog::comparisonCanceled()
 {
+    progressBar_->setRange(0, 1000);
+    progressBar_->setValue(0);
     statusLabel_->setText(text("文件夹比较已取消。"));
     logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
                               + text("文件夹比较已取消。"));
@@ -1158,6 +1238,8 @@ void FolderCompareDialog::comparisonCanceled()
 
 void FolderCompareDialog::comparisonFailed(const QString& error)
 {
+    progressBar_->setRange(0, 1000);
+    progressBar_->setValue(0);
     statusLabel_->setText(text("文件夹比较失败：") + error);
     logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
                               + text("比较失败：") + error);
@@ -1195,8 +1277,16 @@ void FolderCompareDialog::updateSyncPreview()
         entries_, leftRoot_, rightRoot_, mode);
     syncPreviewPlan_ = plan.plan;
     syncPreviewAccepted_ = false;
-    syncAcceptButton_->setEnabled(!syncPreviewPlan_.operations.isEmpty());
     syncNowButton_->setEnabled(false);
+    QString error;
+    if (!syncPreviewPlan_.operations.isEmpty()
+        && !folderoperation::preparePlan(&syncPreviewPlan_, &error)) {
+        syncPreviewPlan_.operations.clear();
+        syncAcceptButton_->setEnabled(false);
+        syncSummaryLabel_->setText(error);
+        return;
+    }
+    syncAcceptButton_->setEnabled(!syncPreviewPlan_.operations.isEmpty());
     syncSummaryLabel_->setText(
         text("预览：A → B %1 个，B → A %2 个，删除 A %3 个，删除 B %4 个；"
              "当前模式将执行 %5 个，冲突 %6 个、无需操作 %7 个。"
@@ -1805,6 +1895,7 @@ void FolderCompareDialog::setRunning(bool running)
     } else {
         updateCopyButtons();
     }
+    emit busyChanged();
 }
 
 void FolderCompareDialog::refreshTable()

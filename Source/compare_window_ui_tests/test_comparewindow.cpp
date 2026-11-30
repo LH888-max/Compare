@@ -1,4 +1,5 @@
 #include "comparewindow.h"
+#include "comparethread.h"
 #include "appversion.h"
 #include "binaryreportdialog.h"
 #include "comparesession.h"
@@ -71,6 +72,9 @@
 #include <QRegularExpression>
 #include <QSettings>
 #include <QTextCursor>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 
 namespace {
 
@@ -170,10 +174,18 @@ private slots:
     void textViewport_data();
     void textViewport();
     void folderDropEvents();
+    void folderShell_data();
+    void folderShell();
+    void folderLifecycle();
+    void folderListDrop_data();
+    void folderListDrop();
     void structuredDropEvents();
     void dropStatus();
     void dropConfirm();
     void binaryProgress();
+    void binaryEnd_data();
+    void binaryEnd();
+    void binaryStop();
     void longShortDiff();
     void helpContent();
     void settingsScope();
@@ -2279,7 +2291,7 @@ void WindowTests::dropLoad()
 
 namespace {
 
-bool sendDrop(QWidget* target, const QStringList& paths,
+bool sendDrop(QObject* target, const QStringList& paths,
                        const QPoint& dropPoint = QPoint(4, 4))
 {
     if (!target) {
@@ -3471,6 +3483,212 @@ void WindowTests::folderDropEvents()
     QCOMPARE(right->text(), QDir::toNativeSeparators(rightPath));
 }
 
+void WindowTests::folderShell_data()
+{
+    QTest::addColumn<QSize>("size");
+    QTest::newRow("compact") << QSize(760, 520);
+    QTest::newRow("standard") << QSize(1200, 720);
+    QTest::newRow("maximized") << QSize();
+}
+
+void WindowTests::folderShell()
+{
+    QFETCH(QSize, size);
+    QTemporaryDir dir;
+    const QString left = dir.filePath(QStringLiteral("left"));
+    const QString right = dir.filePath(QStringLiteral("right"));
+    QVERIFY(QDir().mkpath(left) && QDir().mkpath(right));
+    QVERIFY(writeTestFile(left + QStringLiteral("/only.txt"), "left"));
+    CompareWindow window;
+    QVERIFY(window.openStartupArguments({left, right}));
+    if (size.isValid()) {
+        window.resize(size);
+        window.move(window.screen()->availableGeometry().topLeft() + QPoint(6, 6));
+        window.show();
+    } else {
+        window.showMaximized();
+    }
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const QRect client(window.mapToGlobal(QPoint()), window.size());
+    const auto dpr = window.windowHandle()->devicePixelRatio();
+    qInfo() << "Folder client" << client << "work" << window.screen()->availableGeometry()
+            << "DPR" << dpr << "platform" << QGuiApplication::platformName();
+    if (size.isValid()) QCOMPARE(window.size(), size);
+    else QVERIFY(window.isMaximized());
+    const QString scale = qEnvironmentVariable("BFC_EXPECTED_DEVICE_PIXEL_RATIO");
+    if (!scale.isEmpty()) {
+        QCOMPARE(QGuiApplication::platformName(), QStringLiteral("windows"));
+        QVERIFY(qAbs(scale.toDouble() - dpr) < 0.01);
+        QVERIFY(window.screen()->availableGeometry().contains(client));
+    }
+    auto* page = window.findChild<FolderCompareDialog*>();
+    QVERIFY(page);
+    auto* menus = page->findChild<QMenuBar*>();
+    QVERIFY(menus && menus->isVisible() && !window.menuBar()->isVisible());
+    auto* newSession = window.findChild<QAction*>(QStringLiteral("newSessionRootAction"));
+    QVERIFY(newSession && menus->actions().first()->menu()->actions().contains(newSession));
+    auto* results = page->findChild<QTableView*>(QStringLiteral("folderResults"));
+    auto* status = page->findChild<QLabel*>(QStringLiteral("folderStatus"));
+    QVERIFY(results && status);
+    QTRY_VERIFY(status->text().contains(QStringLiteral("比较完成")));
+    QCOMPARE(results->model()->rowCount(), 1);
+    QVERIFY2(status->contentsRect().width() >= status->fontMetrics().horizontalAdvance(status->text()),
+             qPrintable(status->text()));
+    for (const char* name : {"folderLeftPath", "folderRightPath", "folderResults",
+                             "folderRightResults", "folderStatus"}) {
+        auto* control = page->findChild<QWidget*>(QLatin1String(name));
+        QVERIFY2(control && control->isVisible() && !control->visibleRegion().isEmpty(), name);
+        QVERIFY2(window.rect().contains(QRect(control->mapTo(&window, QPoint()), control->size())), name);
+    }
+    const QString evidence = qEnvironmentVariable("BFC_FOLDER_EVIDENCE");
+    if (!evidence.isEmpty()) {
+        QVERIFY(window.grab().save(QDir(evidence).filePath(
+            QString::fromLatin1(QTest::currentDataTag()) + QStringLiteral(".png"))));
+    }
+}
+
+void WindowTests::folderLifecycle()
+{
+    QTemporaryDir dir;
+    const QString left = dir.filePath(QStringLiteral("A"));
+    const QString right = dir.filePath(QStringLiteral("B"));
+    QVERIFY(QDir().mkpath(left) && QDir().mkpath(right));
+    QVERIFY(writeTestFile(left + QStringLiteral("/only.txt"), "left"));
+    CompareWindow window;
+    window.launchWorkflow(QStringLiteral("folder"));
+    window.show();
+    auto* page = window.findChild<FolderCompareDialog*>();
+    QVERIFY(page);
+    auto* status = page->findChild<QLabel*>(QStringLiteral("folderStatus"));
+    auto* results = page->findChild<QTableView*>(QStringLiteral("folderResults"));
+    auto* cancel = page->findChild<QPushButton*>(QStringLiteral("folderCancelButton"));
+    QVERIFY(status && results && cancel);
+    auto* editMenu = page->findChild<QMenu*>(QStringLiteral("editMenu"));
+    auto* copy = page->findChild<QAction*>(QStringLiteral("folderCopyToRightButtonMenuAction"));
+    QVERIFY(editMenu && copy);
+    emit editMenu->aboutToShow();
+    QVERIFY(!copy->isEnabled());
+    page->setInputPath(false, left);
+    page->setInputPath(true, right);
+    page->recompare();
+    // The UI has not yet processed the completion, even for tiny fixtures.
+    QVERIFY(!page->canRecompare());
+    window.openDroppedUrls({QUrl::fromLocalFile(right), QUrl::fromLocalFile(left)});
+    QCOMPARE(page->inputPath(false), left);
+    QCOMPARE(page->inputPath(true), right);
+    QVERIFY(status->text().contains(QStringLiteral("等待")));
+    cancel->click();
+    QVERIFY(!page->canRecompare());
+    auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(tabs);
+    const int count = tabs->count();
+    tabs->tabCloseRequested(tabs->currentIndex());
+    QCOMPARE(tabs->count(), count);
+    QVERIFY(tabs->tabText(tabs->currentIndex()).contains(QStringLiteral("比较中")));
+    QTRY_VERIFY(page->canRecompare());
+    QVERIFY(status->text().contains(QStringLiteral("取消")) ||
+            status->text().contains(QStringLiteral("完成")));
+    page->recompare();
+    QTRY_VERIFY(page->canRecompare());
+    QVERIFY(status->text().contains(QStringLiteral("完成")));
+    QCOMPARE(results->model()->rowCount(), 1);
+    QVERIFY(!tabs->tabText(tabs->currentIndex()).contains(QStringLiteral("比较中")));
+    emit editMenu->aboutToShow();
+    QVERIFY(copy->isEnabled());
+    window.openDroppedUrls({QUrl::fromLocalFile(left + QStringLiteral("/only.txt"))});
+    QVERIFY(status->text().contains(QStringLiteral("本地文件夹")));
+    QCOMPARE(page->inputPath(false), left);
+    page->setInputPath(true, dir.filePath(QStringLiteral("missing")));
+    page->recompare();
+    QTRY_VERIFY(page->canRecompare());
+    QVERIFY(status->text().contains(QStringLiteral("失败")));
+    QCOMPARE(results->model()->rowCount(), 0);
+    page->setInputPath(true, right);
+    page->recompare();
+    QTRY_VERIFY(page->canRecompare());
+    QCOMPARE(results->model()->rowCount(), 1);
+#ifdef Q_OS_WIN
+    const QString locked = left + QStringLiteral("/shared.txt");
+    QVERIFY(writeTestFile(locked, "aa") && writeTestFile(right + QStringLiteral("/shared.txt"), "aa"));
+    const HANDLE file = CreateFileW(QFileInfo(locked).filesystemAbsoluteFilePath().c_str(),
+        GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    QVERIFY(file != INVALID_HANDLE_VALUE);
+    auto release = qScopeGuard([&]() { CloseHandle(file); });
+    page->recompare();
+    QTRY_VERIFY(page->canRecompare());
+    QVERIFY(status->text().contains(QStringLiteral("读取文件失败")));
+    QCOMPARE(results->model()->rowCount(), 2);
+    CloseHandle(file);
+    release.dismiss();
+    page->recompare();
+    QTRY_VERIFY(page->canRecompare());
+    QVERIFY(status->text().contains(QStringLiteral("相同 1")));
+#endif
+}
+
+void WindowTests::folderListDrop_data()
+{
+    QTest::addColumn<bool>("right");
+    QTest::addColumn<bool>("occupied");
+    QTest::addColumn<bool>("confirm");
+    QTest::newRow("fill-B") << true << false << false;
+    QTest::newRow("fill-A") << false << false << false;
+    QTest::newRow("keep-B") << true << true << false;
+    QTest::newRow("replace-B") << true << true << true;
+    QTest::newRow("keep-A") << false << true << false;
+    QTest::newRow("replace-A") << false << true << true;
+}
+
+void WindowTests::folderListDrop()
+{
+    QFETCH(bool, right);
+    QFETCH(bool, occupied);
+    QFETCH(bool, confirm);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString other = QDir::toNativeSeparators(dir.filePath(QStringLiteral("other")));
+    const QString old = QDir::toNativeSeparators(dir.filePath(QStringLiteral("old")));
+    const QString fresh = QDir::toNativeSeparators(dir.filePath(QStringLiteral("new")));
+    QVERIFY(QDir().mkpath(other) && QDir().mkpath(old) && QDir().mkpath(fresh));
+    CompareWindow window;
+    window.resize(900, 560);
+    window.show();
+    window.launchWorkflow(QStringLiteral("folder"));
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto* page = window.findChild<FolderCompareDialog*>();
+    QVERIFY(page);
+    auto* view = page->findChild<QTableView*>(right ? QStringLiteral("folderRightResults")
+                                                   : QStringLiteral("folderResults"));
+    QVERIFY(view && view->isVisible());
+    page->setInputPath(!right, other);
+    if (occupied) page->setInputPath(right, old);
+    auto* body = view->viewport();
+    const QPoint pos = body->mapTo(&window, body->rect().center());
+    QCOMPARE(window.childAt(pos), body);
+    QString message;
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, &window, [&] {
+        if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+            message = box->text();
+            if (auto* button = box->button(confirm ? QMessageBox::Yes : QMessageBox::No)) {
+                button->click();
+            } else {
+                box->reject();
+            }
+        }
+    });
+    answer.start(10);
+    QVERIFY(sendDrop(window.windowHandle(), {fresh}, pos));
+    answer.stop();
+    QCOMPARE(message, occupied
+        ? QStringLiteral("当前%1文件夹已载入，是否替换为拖入的文件夹？")
+              .arg(right ? QStringLiteral("右侧") : QStringLiteral("左侧"))
+        : QString());
+    QCOMPARE(page->inputPath(!right), other);
+    QCOMPARE(page->inputPath(right), occupied && !confirm ? old : fresh);
+    QTRY_VERIFY(page->canRecompare());
+}
+
 void WindowTests::structuredDropEvents()
 {
     QTemporaryDir directory;
@@ -3618,6 +3836,76 @@ void WindowTests::binaryProgress()
     QVERIFY(speed->text().contains(QStringLiteral("MB/s")));
     QCOMPARE(differences->text(), QStringLiteral("3"));
     QVERIFY(elapsed->text().contains(QStringLiteral("s")));
+}
+
+void WindowTests::binaryEnd_data()
+{
+    QTest::addColumn<int>("sizeA");
+    QTest::addColumn<int>("sizeB");
+    QTest::newRow("long-short") << 58720256 << 89600;
+    QTest::newRow("equal") << 89600 << 89600;
+    QTest::newRow("empty") << 0 << 0;
+}
+
+void WindowTests::binaryEnd()
+{
+    QFETCH(int, sizeA);
+    QFETCH(int, sizeB);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QFile a(dir.filePath(QStringLiteral("A.dat"))), b(dir.filePath(QStringLiteral("B.dat")));
+    QVERIFY(a.open(QIODevice::WriteOnly) && a.resize(sizeA));
+    QVERIFY(b.open(QIODevice::WriteOnly) && b.resize(sizeB));
+    a.close();
+    b.close();
+    CompareWindow window;
+    window.resize(900, 560);
+    window.show();
+    window.launchWorkflow(QStringLiteral("binary"));
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    bool hasDpr = false;
+    const double expected = qEnvironmentVariable("BFC_EXPECTED_DEVICE_PIXEL_RATIO").toDouble(&hasDpr);
+    if (hasDpr) QVERIFY(qAbs(window.windowHandle()->devicePixelRatio() - expected) < 0.01);
+    auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    auto* bar = window.findChild<QProgressBar*>(QStringLiteral("binaryProgressBar"));
+    auto* left = window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
+    auto* right = window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"));
+    QVERIFY(tabs && bar && left && right);
+    left->setText(a.fileName());
+    right->setText(b.fileName());
+    QVERIFY(QMetaObject::invokeMethod(&window, "startCompare", Qt::DirectConnection));
+    const int tab = tabs->currentIndex();
+    const QString started = tabs->tabText(tab);
+    QPointer<CompareThread> worker = window.findChild<CompareThread*>();
+    QVERIFY(worker);
+    QTRY_VERIFY_WITH_TIMEOUT(worker.isNull(), 10000);
+    const QString observed = tabs->tabText(tab) + QStringLiteral(" / ") + bar->text();
+    QVERIFY2(!tabs->tabText(tab).contains(QStringLiteral("比较中"))
+             && bar->text() == QStringLiteral("已完成 100%"), qPrintable(observed));
+    QVERIFY(!tabs->tabToolTip(tab).contains(QStringLiteral("比较中")));
+    QVERIFY(bar->toolTip().contains(QStringLiteral("进度 100%")));
+    QVERIFY(!bar->toolTip().contains(QStringLiteral("将在完成时标记")));
+    QVERIFY2(started.contains(QStringLiteral("[比较中]")), qPrintable(started));
+}
+
+void WindowTests::binaryStop()
+{
+    CompareWindow window;
+    window.launchWorkflow(QStringLiteral("binary"));
+    auto* bar = window.findChild<QProgressBar*>(QStringLiteral("binaryProgressBar"));
+    QVERIFY(bar);
+    const QVector<bincompare::DifferenceRange> ranges;
+    QVERIFY(QMetaObject::invokeMethod(&window, "compareCompleted", Qt::DirectConnection,
+            Q_ARG(quint64, 100), Q_ARG(quint64, 25), Q_ARG(bool, false),
+            Q_ARG(bool, false), Q_ARG(bool, true), Q_ARG(QVector<bincompare::DifferenceRange>, ranges)));
+    QCOMPARE(bar->text(), QStringLiteral("已提前停止 25%"));
+    QVERIFY(QMetaObject::invokeMethod(&window, "compareCanceled", Qt::DirectConnection,
+            Q_ARG(quint64, 100), Q_ARG(quint64, 25), Q_ARG(QVector<bincompare::DifferenceRange>, ranges)));
+    QCOMPARE(bar->text(), QStringLiteral("已取消 25%"));
+    QVERIFY(QMetaObject::invokeMethod(&window, "compareFailed", Qt::DirectConnection,
+            Q_ARG(QString, QStringLiteral("读取失败")), Q_ARG(quint64, 100), Q_ARG(quint64, 25),
+            Q_ARG(QVector<bincompare::DifferenceRange>, ranges)));
+    QCOMPARE(bar->text(), QStringLiteral("比较失败 25%"));
 }
 
 void WindowTests::longShortDiff()

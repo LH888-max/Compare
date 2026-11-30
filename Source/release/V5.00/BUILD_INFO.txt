@@ -1,0 +1,33 @@
+Software-Version: V5.0
+Build: 20261129_224114
+Build-Date: 2026-11-29
+Release-Directory: V5.00_20261129_224114
+Release-Status: released
+Formal-Audit: PASS; Stage -> Package -> Audit -> Extract -> Publish -> FormalAudit; all exit 0; zero ZIPs
+Formal-Contents: 2278 runtime files, 2504 source files, 6 top-level documents/manifests, 4788 files total
+Formal-Identity: build, install, restored, staged and formal Compare.exe share the same PE version and SHA256
+Formal-Runtime: clean-PATH CLI and GUI at effective 100/150/200%; four real directory CLI cases verified (232616-032-FormalSamples.log); real two-directory GUI showed equal 0, different/one-sided 1 and exited 0 (232616-776-FormalFolderGui.log)
+Primary-Goal: A4 Folder page (menus, two-directory launch, drop target, lifecycle, cancellation, partial results and workspace restore)
+Included-Maintenance: V4.03 Folder drop and Binary completion state; review D-001 to D-010
+Platform: Windows x64; PowerShell 7.6.9; MSVC 19.44.35228.0; Windows SDK 10.0.26100.0; Qt 6.8.3; CMake 4.3.1; Ninja 1.12.1
+PE-File-Version: 5.0.0.0
+PE-Product-Version: 5.0.0.0
+Compare.exe-Bytes: 3520000
+Compare.exe-SHA256: 61660EBE33795DA92390CC8B005C36303AF019548C9F6A6A9C7BB3EC3C38F87B
+Build-Log: 230158-277-FinalBuild.log (clean-first full Release)
+Affected: 9/9, exit 0
+CTest: 47/47, 0 failed, 156.96 s (230453-444-Test.log)
+CTest-Detail: CTest-LastTest.log (SHA256 7FBB5FD00D247EDAECB58493B7F53BBB977C4AE932B8A36FA31FA1F62300A216)
+QML-Lint: RESULT=QMLLINT_READY
+Install: 2278 files; first 185729627 bytes; repeat 185730579 bytes after appending stage receipts to the two iteration documents
+Dependencies: 19 direct, 16 app-local; official Qt6Core SHA256 0CC62E841959FB8F6D366EA116C6F6BBC273E30F0EF90D8AA2E4ADEB81FD63F8
+Folder-Windows: effective 100% 18/18, 150% 18/18, 200% 17/17; each selected run has 0 failures and 0 skips
+Windows-100/150: per scale 52 main-window and 4 responsive widget checks passed; 0 failed and 0 skipped
+Windows-200: physical work area 2560x1368; logical 1280x684; Folder client 760x520 and maximized 1280x667 verified; standard 1200x720 and full main-window/widget groups host-limited
+Folder-Operations: Windows widget test with installed DLLs/plugins; fixture-based actions and sync target preservation; exit 0
+Installed-Clean-PATH: CLI and GUI at effective 100/150/200%
+Installed-Folder-GUI: two real input directories; on-screen result equal 0, different/one-sided 1; exit 0 (231930-907-InstallFolderGui.log)
+Folder-CLI: equal exit 0 (2 retained), different exit 1 (2), filtered exit 0 (1), invalid path exit 2 (Chinese error)
+Large-Offset: four 4096-byte reads near 100GB/300GB in NTFS sparse files; two equal and two different
+Field-Retest: physical Explorer-to-Compare cross-window drag, 200% standard/full groups on a larger screen, customer 100GB/300GB full-scan throughput and memory
+Evidence-Local: D:/software/BinaryFileComparer_Evidence/V5.00_20261129_224114
