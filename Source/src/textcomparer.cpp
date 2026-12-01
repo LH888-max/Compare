@@ -5,7 +5,9 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QIODevice>
+#include <QPair>
 
+#include <algorithm>
 #include <limits>
 
 namespace {
@@ -221,6 +223,383 @@ void appendInlineRange(QVector<textcompare::InlineDifferenceRange>* ranges,
     ranges->append(range);
 }
 
+struct AlignPair {
+    int a;
+    int b;
+};
+
+constexpr quint64 kMaxAlignBytes = 64ull * 1024ull * 1024ull;
+constexpr int kMaxAlignSegments = 500000;
+
+double lineSimilarity(const QByteArray& left, const QByteArray& right)
+{
+    if (left == right) return 1.0;
+    if (left.isEmpty() || right.isEmpty()) return 0.0;
+    const int nA = left.size();
+    const int nB = right.size();
+    if (nA < 2 || nB < 2) {
+        return left.at(0) == right.at(0) ? 0.5 : 0.0;
+    }
+    const int capA = qMin(nA, 512);
+    const int capB = qMin(nB, 512);
+    QVector<quint16> bigramsA;
+    QVector<quint16> bigramsB;
+    bigramsA.reserve(capA - 1);
+    bigramsB.reserve(capB - 1);
+    for (int i = 0; i + 1 < capA; ++i) {
+        bigramsA.append(static_cast<quint16>(
+            (static_cast<quint8>(left.at(i)) << 8)
+            | static_cast<quint8>(left.at(i + 1))));
+    }
+    for (int j = 0; j + 1 < capB; ++j) {
+        bigramsB.append(static_cast<quint16>(
+            (static_cast<quint8>(right.at(j)) << 8)
+            | static_cast<quint8>(right.at(j + 1))));
+    }
+    std::sort(bigramsA.begin(), bigramsA.end());
+    std::sort(bigramsB.begin(), bigramsB.end());
+    int ia = 0;
+    int ib = 0;
+    int common = 0;
+    while (ia < bigramsA.size() && ib < bigramsB.size()) {
+        if (bigramsA.at(ia) == bigramsB.at(ib)) {
+            ++common;
+            ++ia;
+            ++ib;
+        } else if (bigramsA.at(ia) < bigramsB.at(ib)) {
+            ++ia;
+        } else {
+            ++ib;
+        }
+    }
+    return (2.0 * common) / static_cast<double>(bigramsA.size() + bigramsB.size());
+}
+
+void myersMatches(const QVector<TextSegment>& segsA,
+                  int a0,
+                  int a1,
+                  const QVector<TextSegment>& segsB,
+                  int b0,
+                  int b1,
+                  int maxSteps,
+                  const textcompare::CancelCallback& shouldCancel,
+                  bool* canceled,
+                  QVector<AlignPair>* out)
+{
+    if (*canceled) return;
+    while (a0 < a1 && b0 < b1
+           && segsA.at(a0).normalized == segsB.at(b0).normalized) {
+        out->append({a0, b0});
+        ++a0;
+        ++b0;
+    }
+    QVector<AlignPair> suffix;
+    while (a0 < a1 && b0 < b1
+           && segsA.at(a1 - 1).normalized == segsB.at(b1 - 1).normalized) {
+        suffix.append({a1 - 1, b1 - 1});
+        --a1;
+        --b1;
+    }
+    const auto flushSuffix = [&]() {
+        for (int i = suffix.size() - 1; i >= 0; --i) {
+            out->append(suffix.at(i));
+        }
+    };
+    if (a0 >= a1 || b0 >= b1) {
+        flushSuffix();
+        return;
+    }
+    if (shouldCancel && shouldCancel()) {
+        *canceled = true;
+        return;
+    }
+
+    const int n = a1 - a0;
+    const int m = b1 - b0;
+    const int delta = n - m;
+    const bool odd = (delta & 1) != 0;
+    const int maxD = qMin((n + m + 1) / 2, maxSteps);
+    const int offset = maxD + 1;
+    QVector<int> vf(2 * maxD + 3, 0);
+    QVector<int> vb(2 * maxD + 3, 0);
+
+    bool found = false;
+    int snakeA0 = 0;
+    int snakeB0 = 0;
+    int snakeA1 = 0;
+    int snakeB1 = 0;
+
+    for (int d = 0; d <= maxD && !found; ++d) {
+        if ((d & 63) == 0 && shouldCancel && shouldCancel()) {
+            *canceled = true;
+            return;
+        }
+        // Forward step
+        for (int k = -d; k <= d; k += 2) {
+            int x = 0;
+            if (k == -d || (k != d && vf.at(offset + k - 1) < vf.at(offset + k + 1))) {
+                x = vf.at(offset + k + 1);
+            } else {
+                x = vf.at(offset + k - 1) + 1;
+            }
+            int y = x - k;
+            const int xStart = x;
+            const int yStart = y;
+            while (x < n && y < m
+                   && segsA.at(a0 + x).normalized == segsB.at(b0 + y).normalized) {
+                ++x;
+                ++y;
+            }
+            vf[offset + k] = x;
+            if (odd) {
+                const int c = delta - k;
+                if (c >= -(d - 1) && c <= (d - 1)
+                    && vf.at(offset + k) + vb.at(offset + c) >= n) {
+                    snakeA0 = a0 + xStart;
+                    snakeB0 = b0 + yStart;
+                    snakeA1 = a0 + x;
+                    snakeB1 = b0 + y;
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if (found) break;
+
+        // Backward step
+        for (int c = -d; c <= d; c += 2) {
+            int rx = 0;
+            if (c == -d || (c != d && vb.at(offset + c - 1) < vb.at(offset + c + 1))) {
+                rx = vb.at(offset + c + 1);
+            } else {
+                rx = vb.at(offset + c - 1) + 1;
+            }
+            int ry = rx - c;
+            const int rxStart = rx;
+            const int ryStart = ry;
+            while (rx < n && ry < m
+                   && segsA.at(a1 - 1 - rx).normalized == segsB.at(b1 - 1 - ry).normalized) {
+                ++rx;
+                ++ry;
+            }
+            vb[offset + c] = rx;
+            if (!odd) {
+                const int k = delta - c;
+                if (k >= -d && k <= d
+                    && vf.at(offset + k) + vb.at(offset + c) >= n) {
+                    snakeA0 = a0 + (n - rx);
+                    snakeB0 = b0 + (m - ry);
+                    snakeA1 = a0 + (n - rxStart);
+                    snakeB1 = b0 + (m - ryStart);
+                    found = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (found) {
+        myersMatches(segsA, a0, snakeA0, segsB, b0, snakeB0,
+                     maxSteps, shouldCancel, canceled, out);
+        if (*canceled) return;
+        for (int i = snakeA0, j = snakeB0; i < snakeA1 && j < snakeB1; ++i, ++j) {
+            out->append({i, j});
+        }
+        myersMatches(segsA, snakeA1, a1, segsB, snakeB1, b1,
+                     maxSteps, shouldCancel, canceled, out);
+        if (*canceled) return;
+    }
+    flushSuffix();
+}
+
+void patienceMatches(const QVector<TextSegment>& segsA,
+                     int a0,
+                     int a1,
+                     const QVector<TextSegment>& segsB,
+                     int b0,
+                     int b1,
+                     int maxSteps,
+                     const textcompare::CancelCallback& shouldCancel,
+                     bool* canceled,
+                     QVector<AlignPair>* out)
+{
+    if (*canceled) return;
+    while (a0 < a1 && b0 < b1
+           && segsA.at(a0).normalized == segsB.at(b0).normalized) {
+        out->append({a0, b0});
+        ++a0;
+        ++b0;
+    }
+    QVector<AlignPair> suffix;
+    while (a0 < a1 && b0 < b1
+           && segsA.at(a1 - 1).normalized == segsB.at(b1 - 1).normalized) {
+        suffix.append({a1 - 1, b1 - 1});
+        --a1;
+        --b1;
+    }
+    const auto flushSuffix = [&]() {
+        for (int i = suffix.size() - 1; i >= 0; --i) {
+            out->append(suffix.at(i));
+        }
+    };
+    if (a0 >= a1 || b0 >= b1) {
+        flushSuffix();
+        return;
+    }
+    if (shouldCancel && shouldCancel()) {
+        *canceled = true;
+        return;
+    }
+
+    // Count occurrences of normalized lines in both slices
+    QHash<QByteArray, int> posA;
+    posA.reserve(a1 - a0);
+    for (int i = a0; i < a1; ++i) {
+        const QByteArray& key = segsA.at(i).normalized;
+        auto it = posA.find(key);
+        if (it == posA.end()) {
+            posA.insert(key, i);
+        } else {
+            it.value() = -1; // non-unique in A
+        }
+    }
+
+    QHash<QByteArray, int> posB;
+    posB.reserve(b1 - b0);
+    for (int j = b0; j < b1; ++j) {
+        const QByteArray& key = segsB.at(j).normalized;
+        if (!posA.contains(key)) continue;
+        auto it = posB.find(key);
+        if (it == posB.end()) {
+            posB.insert(key, j);
+        } else {
+            it.value() = -1; // non-unique in B
+        }
+    }
+
+    // Collect unique pairs in ascending A order
+    QVector<AlignPair> uniques;
+    for (int i = a0; i < a1; ++i) {
+        const QByteArray& key = segsA.at(i).normalized;
+        if (posA.value(key, -1) != i) continue;
+        const int j = posB.value(key, -1);
+        if (j >= b0) {
+            uniques.append({i, j});
+        }
+    }
+
+    if (uniques.isEmpty()) {
+        myersMatches(segsA, a0, a1, segsB, b0, b1, maxSteps, shouldCancel, canceled, out);
+        if (*canceled) return;
+        flushSuffix();
+        return;
+    }
+
+    // O(K log K) Longest Increasing Subsequence on uniques[idx].b
+    QVector<int> tails;
+    QVector<int> prev(uniques.size(), -1);
+    tails.reserve(uniques.size());
+    for (int idx = 0; idx < uniques.size(); ++idx) {
+        const int targetB = uniques.at(idx).b;
+        int lo = 0;
+        int hi = tails.size();
+        while (lo < hi) {
+            const int mid = lo + (hi - lo) / 2;
+            if (uniques.at(tails.at(mid)).b < targetB) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        if (lo > 0) prev[idx] = tails.at(lo - 1);
+        if (lo == tails.size()) {
+            tails.append(idx);
+        } else {
+            tails[lo] = idx;
+        }
+    }
+
+    QVector<AlignPair> anchors;
+    anchors.reserve(tails.size());
+    for (int cur = tails.last(); cur >= 0; cur = prev.at(cur)) {
+        anchors.append(uniques.at(cur));
+    }
+    std::reverse(anchors.begin(), anchors.end());
+
+    int curA = a0;
+    int curB = b0;
+    for (const AlignPair& anchor : anchors) {
+        patienceMatches(segsA, curA, anchor.a, segsB, curB, anchor.b,
+                        maxSteps, shouldCancel, canceled, out);
+        if (*canceled) return;
+        out->append(anchor);
+        curA = anchor.a + 1;
+        curB = anchor.b + 1;
+    }
+    patienceMatches(segsA, curA, a1, segsB, curB, b1,
+                    maxSteps, shouldCancel, canceled, out);
+    if (*canceled) return;
+    flushSuffix();
+}
+
+QVector<AlignPair> closenessPairs(const QVector<TextSegment>& segsA,
+                                  int ga0,
+                                  int ga1,
+                                  const QVector<TextSegment>& segsB,
+                                  int gb0,
+                                  int gb1)
+{
+    const int lenA = ga1 - ga0;
+    const int lenB = gb1 - gb0;
+    QVector<AlignPair> pairs;
+    if (lenA <= 0 || lenB <= 0 || lenA * lenB > 4096) {
+        return pairs;
+    }
+    constexpr double kThreshold = 0.45;
+    const int cols = lenB + 1;
+    QVector<double> dp((lenA + 1) * cols, 0.0);
+    QVector<quint8> choice((lenA + 1) * cols, 0); // 1=pair, 2=skipA, 3=skipB
+    for (int i = lenA - 1; i >= 0; --i) {
+        for (int j = lenB - 1; j >= 0; --j) {
+            const int idx = i * cols + j;
+            const double skipA = dp.at((i + 1) * cols + j);
+            const double skipB = dp.at(i * cols + j + 1);
+            double best = skipA;
+            quint8 pick = 2;
+            if (skipB > best) {
+                best = skipB;
+                pick = 3;
+            }
+            const double sim = lineSimilarity(segsA.at(ga0 + i).normalized,
+                                              segsB.at(gb0 + j).normalized);
+            if (sim >= kThreshold) {
+                const double take = sim + dp.at((i + 1) * cols + j + 1);
+                if (take > best) {
+                    best = take;
+                    pick = 1;
+                }
+            }
+            dp[idx] = best;
+            choice[idx] = pick;
+        }
+    }
+    int i = 0;
+    int j = 0;
+    while (i < lenA && j < lenB) {
+        const quint8 pick = choice.at(i * cols + j);
+        if (pick == 1) {
+            pairs.append({ga0 + i, gb0 + j});
+            ++i;
+            ++j;
+        } else if (pick == 2) {
+            ++i;
+        } else {
+            ++j;
+        }
+    }
+    return pairs;
+}
+
 } // namespace
 
 namespace textcompare {
@@ -254,6 +633,10 @@ InlineAlignment::InlineAlignment()
 TextCompareOptions::TextCompareOptions()
     : ignoreWhitespace(false),
       ignoreCase(false),
+      alignMode(AlignMode::Standard),
+      skewTolerance(2000),
+      useCloseness(true),
+      neverAlignDiffs(false),
       lookaheadLines(32),
       maxSegmentBytes(256ll * 1024ll),
       maxDifferences(10000),
@@ -289,6 +672,57 @@ QString differenceKindName(DifferenceKind kind)
         return text("仅右侧");
     }
     return QString();
+}
+
+QString alignModeKey(AlignMode mode)
+{
+    switch (mode) {
+    case AlignMode::Standard:
+        return QStringLiteral("standard");
+    case AlignMode::Myers:
+        return QStringLiteral("myers");
+    case AlignMode::Patience:
+        return QStringLiteral("patience");
+    case AlignMode::Unaligned:
+        return QStringLiteral("unaligned");
+    }
+    return QStringLiteral("standard");
+}
+
+AlignMode parseAlignMode(const QString& key, bool* ok)
+{
+    const QString lowered = key.trimmed().toLower();
+    if (ok) *ok = true;
+    if (lowered.isEmpty() || lowered == QLatin1String("standard")
+        || lowered == QLatin1String("smart")) {
+        return AlignMode::Standard;
+    }
+    if (lowered == QLatin1String("myers") || lowered == QLatin1String("quick")) {
+        return AlignMode::Myers;
+    }
+    if (lowered == QLatin1String("patience")) {
+        return AlignMode::Patience;
+    }
+    if (lowered == QLatin1String("unaligned") || lowered == QLatin1String("none")) {
+        return AlignMode::Unaligned;
+    }
+    if (ok) *ok = false;
+    return AlignMode::Standard;
+}
+
+QString alignModeLabel(AlignMode mode)
+{
+    switch (mode) {
+    case AlignMode::Standard:
+        return text("标准对齐");
+    case AlignMode::Myers:
+        return text("Myers O(ND)");
+    case AlignMode::Patience:
+        return text("Patience Diff");
+    case AlignMode::Unaligned:
+        return text("不对齐");
+    }
+    return text("标准对齐");
 }
 
 InlineDifference compareInlineText(const QString& textA,
@@ -453,6 +887,7 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
 {
     TextCompareResult result;
     if (options.lookaheadLines < 1 || options.lookaheadLines > 4096
+        || options.skewTolerance < 1 || options.skewTolerance > 100000
         || options.maxSegmentBytes < 2 || options.maxSegmentBytes > 16ll * 1024ll * 1024ll
         || options.maxDifferences == 0) {
         result.error = text("文本比较参数超出有效范围。");
@@ -465,10 +900,6 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
         result.error = readerA.failed() ? readerA.error() : readerB.error();
         return result;
     }
-
-    QVector<TextSegment> left;
-    QVector<TextSegment> right;
-    const int bufferSize = options.lookaheadLines + 1;
 
     const auto updateProgress = [&]() {
         result.progress.bytesReadA = readerA.bytesRead();
@@ -509,6 +940,206 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
         }
     };
 
+    if (shouldCancel && shouldCancel()) {
+        result.canceled = true;
+        updateProgress();
+        return result;
+    }
+
+    // Mode 1: Unaligned (strict 1-to-1 streaming, O(1) memory even for 100+ GB files)
+    if (options.alignMode == AlignMode::Unaligned) {
+        while (true) {
+            if (shouldCancel && shouldCancel()) {
+                result.canceled = true;
+                updateProgress();
+                return result;
+            }
+            TextSegment segA;
+            TextSegment segB;
+            const bool hasA = readerA.read(&segA);
+            const bool hasB = readerB.read(&segB);
+            if (readerA.failed() || readerB.failed()) {
+                result.error = readerA.failed() ? readerA.error() : readerB.error();
+                updateProgress();
+                return result;
+            }
+            updateProgress();
+            if (!hasA && !hasB) break;
+            if (hasA && hasB) {
+                if (segA.normalized != segB.normalized) {
+                    if (options.neverAlignDiffs) {
+                        appendDifference(LeftOnly, &segA, 0, 0, segB.lineNumber);
+                        appendDifference(RightOnly, 0, &segB, segA.lineNumber, 0);
+                    } else {
+                        appendDifference(Modified, &segA, &segB, 0, 0);
+                    }
+                }
+            } else if (hasA) {
+                appendDifference(LeftOnly, &segA, 0, 0, 0);
+            } else {
+                appendDifference(RightOnly, 0, &segB, 0, 0);
+            }
+            if (result.maxDifferencesReached && options.stopAfterMaxDifferences) {
+                updateProgress();
+                result.equal = false;
+                result.ok = true;
+                return result;
+            }
+        }
+        updateProgress();
+        result.equal = result.progress.differencesFound == 0;
+        result.ok = true;
+        return result;
+    }
+
+    QVector<TextSegment> left;
+    QVector<TextSegment> right;
+    bool useWholeFileAlign = (sizeA + sizeB <= kMaxAlignBytes);
+
+    // Mode 2: Bounded whole-file alignment (Standard / Myers O(ND) / Patience Diff)
+    if (useWholeFileAlign) {
+        bool overflowed = false;
+        int readTick = 0;
+        while (true) {
+            if ((++readTick & 1023) == 0 && shouldCancel && shouldCancel()) {
+                result.canceled = true;
+                updateProgress();
+                return result;
+            }
+            TextSegment segA;
+            const bool hasA = readerA.read(&segA);
+            if (readerA.failed()) {
+                result.error = readerA.error();
+                updateProgress();
+                return result;
+            }
+            if (!hasA) break;
+            left.append(segA);
+            if (left.size() > kMaxAlignSegments) {
+                overflowed = true;
+                break;
+            }
+        }
+        if (!overflowed) {
+            while (true) {
+                if ((++readTick & 1023) == 0 && shouldCancel && shouldCancel()) {
+                    result.canceled = true;
+                    updateProgress();
+                    return result;
+                }
+                TextSegment segB;
+                const bool hasB = readerB.read(&segB);
+                if (readerB.failed()) {
+                    result.error = readerB.error();
+                    updateProgress();
+                    return result;
+                }
+                if (!hasB) break;
+                right.append(segB);
+                if (right.size() > kMaxAlignSegments) {
+                    overflowed = true;
+                    break;
+                }
+            }
+        }
+        if (!overflowed) {
+            updateProgress();
+            const int maxSteps = qBound(64, options.skewTolerance * 2, 16384);
+            bool canceled = false;
+            QVector<AlignPair> matches;
+            if (options.alignMode == AlignMode::Patience) {
+                patienceMatches(left, 0, left.size(), right, 0, right.size(),
+                                maxSteps, shouldCancel, &canceled, &matches);
+            } else {
+                myersMatches(left, 0, left.size(), right, 0, right.size(),
+                             maxSteps, shouldCancel, &canceled, &matches);
+            }
+            if (canceled) {
+                result.canceled = true;
+                updateProgress();
+                return result;
+            }
+
+            const auto emitPlainGap = [&](int ga0, int ga1, int gb0, int gb1,
+                                          quint64 nextLineA, quint64 nextLineB) {
+                if (options.neverAlignDiffs) {
+                    for (int i = ga0; i < ga1; ++i) {
+                        appendDifference(LeftOnly, &left.at(i), 0, 0, nextLineB);
+                    }
+                    for (int j = gb0; j < gb1; ++j) {
+                        appendDifference(RightOnly, 0, &right.at(j), nextLineA, 0);
+                    }
+                    return;
+                }
+                const int lenA = ga1 - ga0;
+                const int lenB = gb1 - gb0;
+                const int paired = qMin(lenA, lenB);
+                for (int k = 0; k < paired; ++k) {
+                    appendDifference(Modified, &left.at(ga0 + k), &right.at(gb0 + k), 0, 0);
+                }
+                for (int k = paired; k < lenA; ++k) {
+                    appendDifference(LeftOnly, &left.at(ga0 + k), 0, 0, nextLineB);
+                }
+                for (int k = paired; k < lenB; ++k) {
+                    appendDifference(RightOnly, 0, &right.at(gb0 + k), nextLineA, 0);
+                }
+            };
+
+            const auto emitGap = [&](int ga0, int ga1, int gb0, int gb1) {
+                if (ga0 >= ga1 && gb0 >= gb1) return;
+                const quint64 nextLineA = ga1 < left.size() ? left.at(ga1).lineNumber : 0;
+                const quint64 nextLineB = gb1 < right.size() ? right.at(gb1).lineNumber : 0;
+                const int lenA = ga1 - ga0;
+                const int lenB = gb1 - gb0;
+                if (!options.neverAlignDiffs
+                    && options.alignMode == AlignMode::Standard
+                    && options.useCloseness
+                    && lenA > 0 && lenB > 0
+                    && (lenA > 1 || lenB > 1)
+                    && lenA * lenB <= 4096) {
+                    const QVector<AlignPair> close = closenessPairs(
+                        left, ga0, ga1, right, gb0, gb1);
+                    if (!close.isEmpty()) {
+                        int subA = ga0;
+                        int subB = gb0;
+                        for (const AlignPair& pair : close) {
+                            const quint64 subNextA = left.at(pair.a).lineNumber;
+                            const quint64 subNextB = right.at(pair.b).lineNumber;
+                            emitPlainGap(subA, pair.a, subB, pair.b, subNextA, subNextB);
+                            appendDifference(Modified, &left.at(pair.a), &right.at(pair.b), 0, 0);
+                            subA = pair.a + 1;
+                            subB = pair.b + 1;
+                        }
+                        emitPlainGap(subA, ga1, subB, gb1, nextLineA, nextLineB);
+                        return;
+                    }
+                }
+                emitPlainGap(ga0, ga1, gb0, gb1, nextLineA, nextLineB);
+            };
+
+            int curA = 0;
+            int curB = 0;
+            for (const AlignPair& m : matches) {
+                emitGap(curA, m.a, curB, m.b);
+                if (result.maxDifferencesReached && options.stopAfterMaxDifferences) {
+                    updateProgress();
+                    result.equal = false;
+                    result.ok = true;
+                    return result;
+                }
+                curA = m.a + 1;
+                curB = m.b + 1;
+            }
+            emitGap(curA, left.size(), curB, right.size());
+            updateProgress();
+            result.equal = result.progress.differencesFound == 0;
+            result.ok = true;
+            return result;
+        }
+    }
+
+    // Mode 3: Bounded streaming lookahead fallback (> 64 MiB or > 500k lines)
+    const int bufferSize = options.lookaheadLines + 1;
     while (true) {
         if (shouldCancel && shouldCancel()) {
             result.canceled = true;
@@ -540,22 +1171,38 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
             int leftIndex = -1;
             int rightIndex = -1;
             if (findResync(left, right, &leftIndex, &rightIndex)) {
-                const int paired = qMin(leftIndex, rightIndex);
-                for (int i = 0; i < paired; ++i) {
-                    appendDifference(Modified, &left.at(i), &right.at(i), 0, 0);
-                }
-                for (int i = paired; i < leftIndex; ++i) {
-                    appendDifference(LeftOnly, &left.at(i), 0, 0,
-                                     right.at(rightIndex).lineNumber);
-                }
-                for (int i = paired; i < rightIndex; ++i) {
-                    appendDifference(RightOnly, 0, &right.at(i),
-                                     left.at(leftIndex).lineNumber, 0);
+                if (options.neverAlignDiffs) {
+                    for (int i = 0; i < leftIndex; ++i) {
+                        appendDifference(LeftOnly, &left.at(i), 0, 0,
+                                         right.at(rightIndex).lineNumber);
+                    }
+                    for (int i = 0; i < rightIndex; ++i) {
+                        appendDifference(RightOnly, 0, &right.at(i),
+                                         left.at(leftIndex).lineNumber, 0);
+                    }
+                } else {
+                    const int paired = qMin(leftIndex, rightIndex);
+                    for (int i = 0; i < paired; ++i) {
+                        appendDifference(Modified, &left.at(i), &right.at(i), 0, 0);
+                    }
+                    for (int i = paired; i < leftIndex; ++i) {
+                        appendDifference(LeftOnly, &left.at(i), 0, 0,
+                                         right.at(rightIndex).lineNumber);
+                    }
+                    for (int i = paired; i < rightIndex; ++i) {
+                        appendDifference(RightOnly, 0, &right.at(i),
+                                         left.at(leftIndex).lineNumber, 0);
+                    }
                 }
                 left.remove(0, leftIndex);
                 right.remove(0, rightIndex);
             } else {
-                appendDifference(Modified, &left.first(), &right.first(), 0, 0);
+                if (options.neverAlignDiffs) {
+                    appendDifference(LeftOnly, &left.first(), 0, 0, right.first().lineNumber);
+                    appendDifference(RightOnly, 0, &right.first(), left.first().lineNumber, 0);
+                } else {
+                    appendDifference(Modified, &left.first(), &right.first(), 0, 0);
+                }
                 left.removeFirst();
                 right.removeFirst();
             }

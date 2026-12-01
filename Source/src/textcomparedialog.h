@@ -135,6 +135,7 @@ private slots:
 
 private:
     void setRunning(bool running);
+    textcompare::TextCompareOptions currentOptions() const;
     void showDifferencePreview(int row);
     bool loadPreviewDocuments();
     void applyDifferenceHighlights(int row);
@@ -187,6 +188,10 @@ private:
     QPushButton* rightButton_;
     QCheckBox* ignoreWhitespaceCheck_;
     QCheckBox* ignoreCaseCheck_;
+    QComboBox* alignModeCombo_;
+    QSpinBox* skewSpin_;
+    QCheckBox* closenessCheck_;
+    QCheckBox* neverAlignCheck_;
     QSpinBox* maxDifferencesSpin_;
     QCheckBox* stopAtMaxCheck_;
     TextTitle* titleBar_;

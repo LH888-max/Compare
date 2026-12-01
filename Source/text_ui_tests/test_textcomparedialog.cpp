@@ -2700,6 +2700,36 @@ int main(int argc, char* argv[])
                              && hybridRight->toPlainText() == QStringLiteral("alpha\nGamma\n")
                              && hybridState->text().contains(QString::fromUtf8("差异")),
                              "hybrid file-plus-clipboard comparison should load the disk file alongside the clipboard text");
+
+        // F1a-2: Alignment options UI + session state round-trip
+        auto* alignCombo = clipDialog.findChild<QComboBox*>(QStringLiteral("textAlignMode"));
+        auto* skewSpin = clipDialog.findChild<QSpinBox*>(QStringLiteral("textSkewTolerance"));
+        auto* closeCheck = clipDialog.findChild<QCheckBox*>(QStringLiteral("textUseCloseness"));
+        auto* neverCheck = clipDialog.findChild<QCheckBox*>(QStringLiteral("textNeverAlignDiffs"));
+        failures += !require(alignCombo && alignCombo->count() == 4
+                             && skewSpin && skewSpin->value() == 2000
+                             && closeCheck && closeCheck->isChecked()
+                             && neverCheck && !neverCheck->isChecked(),
+                             "alignment rule controls should be present with expected defaults");
+        if (alignCombo) alignCombo->setCurrentIndex(2); // Patience
+        if (skewSpin) skewSpin->setValue(500);
+        if (neverCheck) neverCheck->setChecked(true);
+        app.processEvents();
+        const texttask::TextSessionState alignState = clipDialog.sessionState();
+        failures += !require(alignState.options.alignMode == textcompare::AlignMode::Patience
+                             && alignState.options.skewTolerance == 500
+                             && alignState.options.neverAlignDiffs,
+                             "sessionState should capture alignment mode, skewTolerance, and neverAlignDiffs");
+
+        TextCompareDialog restoredAlign(emptyPath, emptyPath);
+        QString restoreErr;
+        const bool restoredOk = restoredAlign.restoreSessionState(alignState, &restoreErr);
+        const texttask::TextSessionState restoredState = restoredAlign.sessionState();
+        failures += !require(restoredOk
+                             && restoredState.options.alignMode == textcompare::AlignMode::Patience
+                             && restoredState.options.skewTolerance == 500
+                             && restoredState.options.neverAlignDiffs,
+                             "restoreSessionState should round-trip alignment rule controls");
     }
 
     if (failures == 0) {

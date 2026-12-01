@@ -236,6 +236,130 @@ int main(int argc, char* argv[])
     failures += !require(!result.ok && !result.error.isEmpty(),
                          "in-memory comparison should reject invalid options identically");
 
+    // F1a-2: Four alignment modes (Standard, Myers, Patience, Unaligned) + closeness + neverAlignDiffs
+    {
+        bool parseOk = false;
+        failures += !require(textcompare::parseAlignMode(QStringLiteral("standard"), &parseOk)
+                                 == textcompare::AlignMode::Standard && parseOk
+                             && textcompare::parseAlignMode(QStringLiteral("myers"), &parseOk)
+                                 == textcompare::AlignMode::Myers && parseOk
+                             && textcompare::parseAlignMode(QStringLiteral("patience"), &parseOk)
+                                 == textcompare::AlignMode::Patience && parseOk
+                             && textcompare::parseAlignMode(QStringLiteral("unaligned"), &parseOk)
+                                 == textcompare::AlignMode::Unaligned && parseOk
+                             && (textcompare::parseAlignMode(QStringLiteral("bogus"), &parseOk), !parseOk),
+                             "alignMode parser should recognize all four modes and reject invalid keys");
+
+        textcompare::TextCompareOptions badSkew;
+        badSkew.skewTolerance = 0;
+        const auto badSkewResult = textcompare::compareTextContents(
+            QStringLiteral("a\n"), QStringLiteral("b\n"), badSkew);
+        failures += !require(!badSkewResult.ok && !badSkewResult.error.isEmpty(),
+                             "zero skewTolerance should be rejected with Chinese error");
+
+        // 1. Large 60-line insertion (exceeds old 32-line lookahead): Standard, Myers, Patience all resync
+        QString bigBase = QStringLiteral("head-1\nhead-2\n");
+        QString bigRight = bigBase;
+        for (int i = 0; i < 60; ++i) {
+            bigRight += QStringLiteral("inserted-line-%1\n").arg(i);
+        }
+        bigBase += QStringLiteral("tail-1\ntail-2\n");
+        bigRight += QStringLiteral("tail-1\ntail-2\n");
+        for (const auto mode : {textcompare::AlignMode::Standard,
+                                textcompare::AlignMode::Myers,
+                                textcompare::AlignMode::Patience}) {
+            textcompare::TextCompareOptions opts;
+            opts.alignMode = mode;
+            const auto res = textcompare::compareTextContents(bigBase, bigRight, opts);
+            bool allRightOnly = res.ok && res.differences.size() == 60;
+            for (const auto& d : res.differences) {
+                if (d.kind != textcompare::RightOnly || d.insertionLineA != 3) {
+                    allRightOnly = false;
+                }
+            }
+            failures += !require(allRightOnly,
+                                 "Standard/Myers/Patience should cleanly resync across a 60-line insertion");
+        }
+
+        // 2. Unaligned mode should compare strictly 1-to-1 without resyncing
+        textcompare::TextCompareOptions unalignedOpts;
+        unalignedOpts.alignMode = textcompare::AlignMode::Unaligned;
+        const auto unalignedRes = textcompare::compareTextContents(
+            QStringLiteral("a\nb\nc\n"), QStringLiteral("a\nx\nb\nc\n"), unalignedOpts);
+        failures += !require(unalignedRes.ok && unalignedRes.differences.size() == 3
+                             && unalignedRes.differences.at(0).kind == textcompare::Modified
+                             && unalignedRes.differences.at(1).kind == textcompare::Modified
+                             && unalignedRes.differences.at(2).kind == textcompare::RightOnly,
+                             "Unaligned mode should not resynchronize shifted lines");
+
+        // 3. Patience Diff keeps inserted function block intact without mismatching repeated braces
+        const QString codeA = QStringLiteral(
+            "void foo() {\n"
+            "    alpha();\n"
+            "}\n"
+            "\n"
+            "void bar() {\n"
+            "    beta();\n"
+            "}\n");
+        const QString codeB = QStringLiteral(
+            "void helper() {\n"
+            "    gamma();\n"
+            "}\n"
+            "\n"
+            "void foo() {\n"
+            "    alpha();\n"
+            "}\n"
+            "\n"
+            "void bar() {\n"
+            "    beta();\n"
+            "}\n");
+        textcompare::TextCompareOptions patienceOpts;
+        patienceOpts.alignMode = textcompare::AlignMode::Patience;
+        const auto patienceRes = textcompare::compareTextContents(codeA, codeB, patienceOpts);
+        bool cleanInsert = patienceRes.ok && patienceRes.differences.size() == 4;
+        for (int i = 0; i < patienceRes.differences.size(); ++i) {
+            const auto& d = patienceRes.differences.at(i);
+            if (d.kind != textcompare::RightOnly || d.lineB != static_cast<quint64>(i + 1)) {
+                cleanInsert = false;
+            }
+        }
+        failures += !require(cleanInsert,
+                             "Patience Diff should keep a newly inserted function grouped at lines 1..4");
+
+        // 4. Standard closeness matching pairs similar modified line past inserted lines
+        const QString closeA = QStringLiteral(
+            "header\n"
+            "int totalCount = 10;\n"
+            "footer\n");
+        const QString closeB = QStringLiteral(
+            "header\n"
+            "// newly added comment\n"
+            "bool enabled = true;\n"
+            "int totalCount = 11;\n"
+            "footer\n");
+        textcompare::TextCompareOptions closeOpts;
+        closeOpts.alignMode = textcompare::AlignMode::Standard;
+        closeOpts.useCloseness = true;
+        const auto closeRes = textcompare::compareTextContents(closeA, closeB, closeOpts);
+        failures += !require(closeRes.ok && closeRes.differences.size() == 3
+                             && closeRes.differences.at(0).kind == textcompare::RightOnly
+                             && closeRes.differences.at(1).kind == textcompare::RightOnly
+                             && closeRes.differences.at(2).kind == textcompare::Modified
+                             && closeRes.differences.at(2).lineA == 2
+                             && closeRes.differences.at(2).lineB == 4,
+                             "Standard closeness matching should pair similar modified lines instead of comments");
+
+        // 5. neverAlignDiffs splits modified lines into LeftOnly + RightOnly
+        textcompare::TextCompareOptions neverOpts;
+        neverOpts.neverAlignDiffs = true;
+        const auto neverRes = textcompare::compareTextContents(
+            QStringLiteral("alpha\nold\nomega\n"), QStringLiteral("alpha\nnew\nomega\n"), neverOpts);
+        failures += !require(neverRes.ok && neverRes.differences.size() == 2
+                             && neverRes.differences.at(0).kind == textcompare::LeftOnly
+                             && neverRes.differences.at(1).kind == textcompare::RightOnly,
+                             "neverAlignDiffs should emit LeftOnly and RightOnly instead of Modified");
+    }
+
     if (failures == 0) {
         std::cout << "All text comparer tests passed" << std::endl;
     }

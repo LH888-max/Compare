@@ -16,6 +16,13 @@ enum DifferenceKind {
     RightOnly
 };
 
+enum class AlignMode {
+    Standard,
+    Myers,
+    Patience,
+    Unaligned
+};
+
 struct TextDifference {
     TextDifference();
 
@@ -58,6 +65,10 @@ struct TextCompareOptions {
 
     bool ignoreWhitespace;
     bool ignoreCase;
+    AlignMode alignMode;
+    int skewTolerance;
+    bool useCloseness;
+    bool neverAlignDiffs;
     int lookaheadLines;
     qint64 maxSegmentBytes;
     quint64 maxDifferences;
@@ -102,6 +113,9 @@ TextCompareResult compareTextContents(const QString& textA,
                                       ProgressCallback onProgress = ProgressCallback());
 
 QString differenceKindName(DifferenceKind kind);
+QString alignModeKey(AlignMode mode);
+AlignMode parseAlignMode(const QString& key, bool* ok = 0);
+QString alignModeLabel(AlignMode mode);
 
 InlineDifference compareInlineText(const QString& textA,
                                    const QString& textB,

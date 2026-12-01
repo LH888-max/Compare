@@ -57,6 +57,7 @@ bool saveTextReportCsv(const QString& path,
     stream << csvField(text("右侧文件")) << ',' << csvField(rightPath) << '\n';
     stream << csvField(text("忽略空白")) << ',' << csvField(yesNo(options.ignoreWhitespace)) << '\n';
     stream << csvField(text("忽略大小写")) << ',' << csvField(yesNo(options.ignoreCase)) << '\n';
+    stream << csvField(text("对齐算法")) << ',' << csvField(alignModeLabel(options.alignMode)) << '\n';
     stream << csvField(text("发现差异数")) << ',' << differencesFound << '\n';
     stream << csvField(text("导出差异数")) << ',' << differences.size() << '\n';
     stream << csvField(text("达到差异上限")) << ','

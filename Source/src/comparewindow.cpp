@@ -4240,6 +4240,14 @@ QJsonObject CompareWindow::workflowState(const QString& workflowId, QWidget* pag
         state.insert(QStringLiteral("textIgnoreWhitespace"),
                      snapshot.options.ignoreWhitespace);
         state.insert(QStringLiteral("textIgnoreCase"), snapshot.options.ignoreCase);
+        state.insert(QStringLiteral("textAlignMode"),
+                     textcompare::alignModeKey(snapshot.options.alignMode));
+        state.insert(QStringLiteral("textSkewTolerance"),
+                     snapshot.options.skewTolerance);
+        state.insert(QStringLiteral("textUseCloseness"),
+                     snapshot.options.useCloseness);
+        state.insert(QStringLiteral("textNeverAlignDiffs"),
+                     snapshot.options.neverAlignDiffs);
         state.insert(QStringLiteral("textMaxDifferences"),
                      static_cast<int>(snapshot.options.maxDifferences));
         state.insert(QStringLiteral("textStopAtMaxDifferences"),
@@ -4451,6 +4459,46 @@ bool CompareWindow::validateWorkspaceForWindow(
                                         text("右侧"))) {
                 return false;
             }
+            const QJsonValue alignModeValue = entry.state.value(
+                QStringLiteral("textAlignMode"));
+            if (!alignModeValue.isUndefined()) {
+                bool alignOk = false;
+                if (!alignModeValue.isString()
+                    || (textcompare::parseAlignMode(alignModeValue.toString(), &alignOk), !alignOk)) {
+                    if (error) *error = text("工作区文本对齐算法无效。");
+                    return false;
+                }
+                expectedKeys.insert(QStringLiteral("textAlignMode"));
+            }
+            const QJsonValue skewValue = entry.state.value(
+                QStringLiteral("textSkewTolerance"));
+            if (!skewValue.isUndefined()) {
+                const int skew = skewValue.toInt(-1);
+                if (!skewValue.isDouble() || skewValue.toDouble() != skew
+                    || skew < 1 || skew > 100000) {
+                    if (error) *error = text("工作区文本歪斜容差超出有效范围。");
+                    return false;
+                }
+                expectedKeys.insert(QStringLiteral("textSkewTolerance"));
+            }
+            const QJsonValue closeValue = entry.state.value(
+                QStringLiteral("textUseCloseness"));
+            if (!closeValue.isUndefined()) {
+                if (!closeValue.isBool()) {
+                    if (error) *error = text("工作区文本接近匹配参数无效。");
+                    return false;
+                }
+                expectedKeys.insert(QStringLiteral("textUseCloseness"));
+            }
+            const QJsonValue neverAlignValue = entry.state.value(
+                QStringLiteral("textNeverAlignDiffs"));
+            if (!neverAlignValue.isUndefined()) {
+                if (!neverAlignValue.isBool()) {
+                    if (error) *error = text("工作区文本绝不对齐差异行参数无效。");
+                    return false;
+                }
+                expectedKeys.insert(QStringLiteral("textNeverAlignDiffs"));
+            }
             const QJsonValue bookmarkValue = entry.state.value(
                 QStringLiteral("textBookmarks"));
             if (!bookmarkValue.isUndefined()) {
@@ -4547,6 +4595,22 @@ bool CompareWindow::applyWorkflowState(const QString& workflowId,
         snapshot.options.ignoreWhitespace = state.value(
             QStringLiteral("textIgnoreWhitespace")).toBool();
         snapshot.options.ignoreCase = state.value(QStringLiteral("textIgnoreCase")).toBool();
+        const QJsonValue alignMode = state.value(QStringLiteral("textAlignMode"));
+        if (alignMode.isString()) {
+            snapshot.options.alignMode = textcompare::parseAlignMode(alignMode.toString());
+        }
+        const QJsonValue skewTolerance = state.value(QStringLiteral("textSkewTolerance"));
+        if (!skewTolerance.isUndefined()) {
+            snapshot.options.skewTolerance = qBound(1, skewTolerance.toInt(2000), 100000);
+        }
+        const QJsonValue useCloseness = state.value(QStringLiteral("textUseCloseness"));
+        if (!useCloseness.isUndefined()) {
+            snapshot.options.useCloseness = useCloseness.toBool(true);
+        }
+        const QJsonValue neverAlignDiffs = state.value(QStringLiteral("textNeverAlignDiffs"));
+        if (!neverAlignDiffs.isUndefined()) {
+            snapshot.options.neverAlignDiffs = neverAlignDiffs.toBool(false);
+        }
         const QJsonValue maxDifferences = state.value(
             QStringLiteral("textMaxDifferences"));
         if (!maxDifferences.isUndefined()) {

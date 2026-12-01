@@ -1492,17 +1492,29 @@ void TextCompareDialog::setSession(const QString& sessionId)
     taskSessionId_ = sessionId;
 }
 
+textcompare::TextCompareOptions TextCompareDialog::currentOptions() const
+{
+    textcompare::TextCompareOptions options;
+    options.ignoreWhitespace = ignoreWhitespaceCheck_->isChecked();
+    options.ignoreCase = ignoreCaseCheck_->isChecked();
+    options.alignMode = static_cast<textcompare::AlignMode>(
+        alignModeCombo_->currentData().toInt());
+    options.skewTolerance = skewSpin_->value();
+    options.useCloseness = closenessCheck_->isChecked();
+    options.neverAlignDiffs = neverAlignCheck_->isChecked();
+    options.maxDifferences = static_cast<quint64>(maxDifferencesSpin_->value());
+    options.stopAfterMaxDifferences = stopAtMaxCheck_->isChecked();
+    options.lookaheadLines = comparedOptions_.lookaheadLines;
+    options.maxSegmentBytes = comparedOptions_.maxSegmentBytes;
+    return options;
+}
+
 texttask::TextSessionState TextCompareDialog::sessionState() const
 {
     texttask::TextSessionState state;
     state.leftPath = inputPath(false);
     state.rightPath = inputPath(true);
-    state.options.ignoreWhitespace = ignoreWhitespaceCheck_->isChecked();
-    state.options.ignoreCase = ignoreCaseCheck_->isChecked();
-    state.options.maxDifferences = static_cast<quint64>(maxDifferencesSpin_->value());
-    state.options.stopAfterMaxDifferences = stopAtMaxCheck_->isChecked();
-    state.options.lookaheadLines = comparedOptions_.lookaheadLines;
-    state.options.maxSegmentBytes = comparedOptions_.maxSegmentBytes;
+    state.options = currentOptions();
     state.bookmarks = textBookmarks();
     state.dirty = hasUnsavedChanges();
     state.generation = taskGeneration_;
@@ -1528,6 +1540,11 @@ bool TextCompareDialog::restoreSessionState(const texttask::TextSessionState& st
     setInputPath(true, state.rightPath);
     ignoreWhitespaceCheck_->setChecked(state.options.ignoreWhitespace);
     ignoreCaseCheck_->setChecked(state.options.ignoreCase);
+    const int alignIndex = alignModeCombo_->findData(static_cast<int>(state.options.alignMode));
+    if (alignIndex >= 0) alignModeCombo_->setCurrentIndex(alignIndex);
+    skewSpin_->setValue(qBound(1, state.options.skewTolerance, 100000));
+    closenessCheck_->setChecked(state.options.useCloseness);
+    neverAlignCheck_->setChecked(state.options.neverAlignDiffs);
     maxDifferencesSpin_->setValue(static_cast<int>(state.options.maxDifferences));
     stopAtMaxCheck_->setChecked(state.options.stopAfterMaxDifferences);
     comparedOptions_ = state.options;
@@ -1554,6 +1571,10 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
       rightButton_(new QPushButton(text("浏览..."), this)),
       ignoreWhitespaceCheck_(new QCheckBox(text("忽略空白差异"), this)),
       ignoreCaseCheck_(new QCheckBox(text("忽略大小写"), this)),
+      alignModeCombo_(new QComboBox(this)),
+      skewSpin_(new QSpinBox(this)),
+      closenessCheck_(new QCheckBox(text("接近匹配"), this)),
+      neverAlignCheck_(new QCheckBox(text("绝不对齐差异行"), this)),
       maxDifferencesSpin_(new QSpinBox(this)),
       stopAtMaxCheck_(new QCheckBox(text("达到保留上限后提前停止"), this)),
       titleBar_(new TextTitle(this)),
@@ -1700,6 +1721,27 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     rightButton_->setToolTip(text("选择右侧文件"));
     ignoreWhitespaceCheck_->setObjectName(QStringLiteral("textIgnoreWhitespace"));
     ignoreCaseCheck_->setObjectName(QStringLiteral("textIgnoreCase"));
+    alignModeCombo_->setObjectName(QStringLiteral("textAlignMode"));
+    alignModeCombo_->addItem(textcompare::alignModeLabel(textcompare::AlignMode::Standard),
+                             static_cast<int>(textcompare::AlignMode::Standard));
+    alignModeCombo_->addItem(textcompare::alignModeLabel(textcompare::AlignMode::Myers),
+                             static_cast<int>(textcompare::AlignMode::Myers));
+    alignModeCombo_->addItem(textcompare::alignModeLabel(textcompare::AlignMode::Patience),
+                             static_cast<int>(textcompare::AlignMode::Patience));
+    alignModeCombo_->addItem(textcompare::alignModeLabel(textcompare::AlignMode::Unaligned),
+                             static_cast<int>(textcompare::AlignMode::Unaligned));
+    alignModeCombo_->setToolTip(text("选择行对齐算法：标准对齐、Myers O(ND)、Patience Diff 或不对齐"));
+    skewSpin_->setObjectName(QStringLiteral("textSkewTolerance"));
+    skewSpin_->setRange(1, 100000);
+    skewSpin_->setValue(2000);
+    skewSpin_->setSuffix(text(" 行"));
+    skewSpin_->setToolTip(text("歪斜容差：允许搜索匹配的最大行偏移范围（默认 2000 行）"));
+    closenessCheck_->setObjectName(QStringLiteral("textUseCloseness"));
+    closenessCheck_->setChecked(true);
+    closenessCheck_->setToolTip(text("标准对齐时在差异块内优先对齐相似度更高的修改行"));
+    neverAlignCheck_->setObjectName(QStringLiteral("textNeverAlignDiffs"));
+    neverAlignCheck_->setChecked(false);
+    neverAlignCheck_->setToolTip(text("将未完全匹配的行拆分为仅左侧/仅右侧，不对齐为修改行"));
     maxDifferencesSpin_->setObjectName(QStringLiteral("textMaxDifferences"));
     stopAtMaxCheck_->setObjectName(QStringLiteral("textStopAtMaxDifferences"));
     advancedButton_->setObjectName(QStringLiteral("textAdvancedToggle"));
@@ -2127,14 +2169,30 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     QVBoxLayout* sessionAdvancedLayout = new QVBoxLayout(sessionAdvancedRow);
     sessionAdvancedLayout->setContentsMargins(0, 0, 0, 0);
     sessionAdvancedLayout->setSpacing(0);
-    QHBoxLayout* advancedLayout = new QHBoxLayout(advancedWidget_);
-    advancedLayout->setContentsMargins(0, 0, 0, 0);
-    advancedLayout->addWidget(ignoreWhitespaceCheck_);
-    advancedLayout->addWidget(ignoreCaseCheck_);
-    advancedLayout->addWidget(new QLabel(text("最多保留差异"), this));
-    advancedLayout->addWidget(maxDifferencesSpin_);
-    advancedLayout->addWidget(stopAtMaxCheck_);
-    advancedLayout->addStretch(1);
+    QVBoxLayout* advancedRoot = new QVBoxLayout(advancedWidget_);
+    advancedRoot->setContentsMargins(0, 2, 0, 2);
+    advancedRoot->setSpacing(4);
+    QHBoxLayout* advancedRow1 = new QHBoxLayout;
+    advancedRow1->setContentsMargins(0, 0, 0, 0);
+    advancedRow1->setSpacing(8);
+    advancedRow1->addWidget(ignoreWhitespaceCheck_);
+    advancedRow1->addWidget(ignoreCaseCheck_);
+    advancedRow1->addWidget(new QLabel(text("最多保留差异"), this));
+    advancedRow1->addWidget(maxDifferencesSpin_);
+    advancedRow1->addWidget(stopAtMaxCheck_);
+    advancedRow1->addStretch(1);
+    QHBoxLayout* advancedRow2 = new QHBoxLayout;
+    advancedRow2->setContentsMargins(0, 0, 0, 0);
+    advancedRow2->setSpacing(8);
+    advancedRow2->addWidget(new QLabel(text("对齐算法"), this));
+    advancedRow2->addWidget(alignModeCombo_);
+    advancedRow2->addWidget(new QLabel(text("歪斜容差"), this));
+    advancedRow2->addWidget(skewSpin_);
+    advancedRow2->addWidget(closenessCheck_);
+    advancedRow2->addWidget(neverAlignCheck_);
+    advancedRow2->addStretch(1);
+    advancedRoot->addLayout(advancedRow1);
+    advancedRoot->addLayout(advancedRow2);
     sessionAdvancedLayout->addWidget(advancedWidget_);
     advancedWidget_->hide();
     sessionAdvancedRow->hide();
@@ -2483,9 +2541,14 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     const auto setTopHeight = [topArea, metadataPanel, controls,
                                       menuBarHeight, menuBarSpacing,
                                       toolbarHeight, this]() {
-        const bool hasOptionalRow = !metadataPanel->isHidden()
-            || !advancedWidget_->isHidden();
-        topArea->setFixedHeight((hasOptionalRow ? 128 : 110)
+        const bool showMeta = !metadataPanel->isHidden();
+        const bool showAdv = !advancedWidget_->isHidden();
+        int baseHeight = showMeta ? 128 : 110;
+        if (showAdv) {
+            const int advH = qMax(54, advancedWidget_->sizeHint().height());
+            baseHeight = (showMeta ? 128 : 110) + advH + 4;
+        }
+        topArea->setFixedHeight(baseHeight
                                 - menuBarHeight - menuBarSpacing
                                 - (controls->isHidden() ? toolbarHeight : 0));
     };
@@ -2754,6 +2817,27 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
             [this](bool) { emit sessionStateChanged(); });
     connect(ignoreCaseCheck_, &QCheckBox::toggled, this,
             [this](bool) { emit sessionStateChanged(); });
+    connect(alignModeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int) {
+        const auto mode = static_cast<textcompare::AlignMode>(
+            alignModeCombo_->currentData().toInt());
+        closenessCheck_->setEnabled(!thread_ && mode == textcompare::AlignMode::Standard);
+        skewSpin_->setEnabled(!thread_ && mode != textcompare::AlignMode::Unaligned);
+        emit sessionStateChanged();
+        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+    });
+    connect(skewSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int) {
+        emit sessionStateChanged();
+        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+    });
+    connect(closenessCheck_, &QCheckBox::toggled, this, [this](bool) {
+        emit sessionStateChanged();
+        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+    });
+    connect(neverAlignCheck_, &QCheckBox::toggled, this, [this](bool) {
+        emit sessionStateChanged();
+        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+    });
     connect(maxDifferencesSpin_, QOverload<int>::of(&QSpinBox::valueChanged),
             this, [this](int) { emit sessionStateChanged(); });
     connect(stopAtMaxCheck_, &QCheckBox::toggled, this,
@@ -3484,10 +3568,7 @@ void TextCompareDialog::openEditor()
     }
     comparedLeftPath_ = leftPath;
     comparedRightPath_ = rightPath;
-    comparedOptions_.ignoreWhitespace = ignoreWhitespaceCheck_->isChecked();
-    comparedOptions_.ignoreCase = ignoreCaseCheck_->isChecked();
-    comparedOptions_.maxDifferences = static_cast<quint64>(maxDifferencesSpin_->value());
-    comparedOptions_.stopAfterMaxDifferences = stopAtMaxCheck_->isChecked();
+    comparedOptions_ = currentOptions();
     if (loadInlineDocuments()) {
         leftPreview_->setFocus();
     }
@@ -3947,10 +4028,7 @@ void TextCompareDialog::recompareInlineText()
 {
     if (!inlineEditing_) return;
     inlineRecompareTimer_->stop();
-    comparedOptions_.ignoreWhitespace = ignoreWhitespaceCheck_->isChecked();
-    comparedOptions_.ignoreCase = ignoreCaseCheck_->isChecked();
-    comparedOptions_.maxDifferences = static_cast<quint64>(maxDifferencesSpin_->value());
-    comparedOptions_.stopAfterMaxDifferences = stopAtMaxCheck_->isChecked();
+    comparedOptions_ = currentOptions();
     if (inlineLeftSnapshot_.path.isEmpty()) {
         leftMetadataLabel_->setText(bufferMetaText(leftPreview_->toPlainText(), true));
     }
@@ -4166,11 +4244,7 @@ void TextCompareDialog::startCompare()
     clearAlign();
     rememberCurrentPaths();
 
-    textcompare::TextCompareOptions options;
-    options.ignoreWhitespace = ignoreWhitespaceCheck_->isChecked();
-    options.ignoreCase = ignoreCaseCheck_->isChecked();
-    options.maxDifferences = static_cast<quint64>(maxDifferencesSpin_->value());
-    options.stopAfterMaxDifferences = stopAtMaxCheck_->isChecked();
+    const textcompare::TextCompareOptions options = currentOptions();
     advancedButton_->setChecked(false);
     advancedWidget_->hide();
     comparedLeftPath_ = leftPath;
@@ -4540,6 +4614,12 @@ void TextCompareDialog::setRunning(bool running)
     rightButton_->setEnabled(configurationEnabled);
     ignoreWhitespaceCheck_->setEnabled(!running);
     ignoreCaseCheck_->setEnabled(!running);
+    const auto alignMode = static_cast<textcompare::AlignMode>(
+        alignModeCombo_->currentData().toInt());
+    alignModeCombo_->setEnabled(!running);
+    skewSpin_->setEnabled(!running && alignMode != textcompare::AlignMode::Unaligned);
+    closenessCheck_->setEnabled(!running && alignMode == textcompare::AlignMode::Standard);
+    neverAlignCheck_->setEnabled(!running);
     maxDifferencesSpin_->setEnabled(!running);
     stopAtMaxCheck_->setEnabled(!running);
     advancedButton_->setEnabled(!running);

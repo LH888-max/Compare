@@ -674,6 +674,16 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
                                                      text("文本比较时忽略空白差异。"));
     const QCommandLineOption ignoreCaseOption(QStringLiteral("ignore-case"),
                                                text("文本比较时忽略大小写。"));
+    const QCommandLineOption alignOption(QStringLiteral("align"),
+                                         text("文本对齐算法：standard、myers、patience 或 unaligned。"),
+                                         text("模式"), QStringLiteral("standard"));
+    const QCommandLineOption skewOption(QStringLiteral("skew-tolerance"),
+                                        text("文本对齐歪斜容差行数，范围 1..100000。"),
+                                        text("行数"), QStringLiteral("2000"));
+    const QCommandLineOption neverAlignOption(QStringLiteral("never-align-diffs"),
+                                              text("文本比较时绝不将不同行对齐为修改行。"));
+    const QCommandLineOption noClosenessOption(QStringLiteral("no-closeness"),
+                                               text("文本标准对齐时关闭差异块内接近匹配。"));
     const QCommandLineOption lookaheadOption(QStringLiteral("lookahead-lines"),
                                               text("文本重同步前瞻记录数，范围 1..1024。"),
                                               text("数量"), QStringLiteral("32"));
@@ -770,6 +780,10 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     parser.addOption(progressOption);
     parser.addOption(ignoreWhitespaceOption);
     parser.addOption(ignoreCaseOption);
+    parser.addOption(alignOption);
+    parser.addOption(skewOption);
+    parser.addOption(neverAlignOption);
+    parser.addOption(noClosenessOption);
     parser.addOption(lookaheadOption);
     parser.addOption(segmentOption);
     parser.addOption(mergeOutputOption);
@@ -934,8 +948,25 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         textcompare::TextCompareOptions textOptions;
         textOptions.ignoreWhitespace = parser.isSet(ignoreWhitespaceOption);
         textOptions.ignoreCase = parser.isSet(ignoreCaseOption);
+        bool alignOk = true;
+        textOptions.alignMode = textcompare::parseAlignMode(parser.value(alignOption), &alignOk);
+        if (!alignOk) {
+            return invocationError(text("--align 仅支持 standard、myers、patience 或 unaligned。"),
+                                   output, errorOutput);
+        }
+        textOptions.neverAlignDiffs = parser.isSet(neverAlignOption);
+        textOptions.useCloseness = !parser.isSet(noClosenessOption);
         QString textParseError;
         quint64 textValue = 0;
+        if (!parseUnsigned(parser.value(skewOption), text("--skew-tolerance"),
+                           &textValue, &textParseError)
+            || textValue < 1 || textValue > 100000) {
+            return invocationError(textParseError.isEmpty()
+                                       ? text("--skew-tolerance 必须在 1 到 100000 之间。")
+                                       : textParseError,
+                                   output, errorOutput);
+        }
+        textOptions.skewTolerance = static_cast<int>(textValue);
         if (!parseUnsigned(parser.value(lookaheadOption), text("--lookahead-lines"),
                            &textValue, &textParseError)
             || textValue < 1 || textValue > 1024) {
