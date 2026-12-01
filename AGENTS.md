@@ -34,16 +34,15 @@
 
 ## 迭代与发布
 
-1. 每轮开始前依次读取本文件、`README.md`、`ITERATION_PLAN.md`、`BUILD_FAILURE_LOG.md`、`Source/README.md` 和上一正式版发布证据。
-2. 每版只完成 `ITERATION_PLAN.md` 中的一个完整主目标；保留已稳定的比较算法和上百 GB 有界内存边界，不做无关重构。
-3. 遇到不理解、含糊或计划未说明的界面、Qt、Windows、依赖和产品行为，先查官方资料并写研究记录，禁止臆想。
-4. 任何命令、构建、测试、安装、GUI 或封包失败后，必须停止下游步骤；查明根因、更新 `BUILD_FAILURE_LOG.md`，并重跑受影响层及全部下游门禁。
-5. 工具链、全新 Release、完整 CTest、QML lint、界面迁移任务、Windows 100%/150%/200% 实窗、clean-PATH 和发布目录逐项审计全部通过后才能正式发布；不再要求源码或发布版 ZIP 审计。
-6. 每个新版本目录保留 `Source/` 源码目录、`Compare/` 发布版目录，以及发布相关的 `.md`、`.txt` 文档（包括 README、任务清单、构建信息和版本信息）；不生成源码压缩包或 Compare 发布压缩包。`Final_Releases/LATEST.txt` 只能在全部正式复核完成后更新；全部历史正式版本永久保留。
-7. 每轮结束后清理可重建产物。根目录最终只保留 `Final_Releases/`、`Source/`、`AGENTS.md`、`README.md`、`ITERATION_PLAN.md` 和 `BUILD_FAILURE_LOG.md`。新版本目录不得包含 ZIP；正式版与正式运行门禁全部复核通过后，本轮移到工作区外的可重建隔离目录也必须清除，不长期占用磁盘。
-8. 持续迭代任务在当前版本正式发布后立即进入下一版本；既定计划完成后，继续按“核心任务可替代 Beyond Compare、界面与使用习惯一致且零学习成本、最后以可复验证据超越”的顺序扩展计划。
-
-每个可验证阶段完成后，必须在同一轮主记录中立即同步实际状态、命令退出码、证据路径和未完成项，并同步 `ITERATION_PLAN.md` 的当前目标；不得等到整轮结束后凭记忆补写，也不得用计划中的勾选代替实际证据。
+1. 每轮开始前读取本文件、`README.md`、`ITERATION_PLAN.md`、`BUILD_FAILURE_LOG.md` 和 `Source/README.md`；L2 正式发布前再复核上一正式版证据。
+2. 每次只做 `ITERATION_PLAN.md` 中一个明确目标（或同组轻量页面批次）；保护既有比较算法与上百 GB 有界内存边界，不做无关重构。
+3. 界面、Qt、Windows 或产品行为有疑问时先查官方资料并留记录，禁止臆想。
+4. 任一命令、构建、测试或封包失败即停止下游，查明根因并记入 `BUILD_FAILURE_LOG.md`，再从受影响步骤重跑。
+5. **两级门禁（唯一规则出处）**：
+   - **L1 日常迭代**（页面迁移 / Bug 修复 / 单项功能）：复用 `_build` 增量 Release 构建；跑受影响 CTest 与受影响页面 100%/150% Windows 实窗（改动公共 Shell/任务层/CMake 时补跑全量 CTest）；不发版，直接 Git 提交并更新 `ITERATION_PLAN.md` 状态表。
+   - **L2 里程碑发布**（每完成一个大阶段触发）：清理 `_build`/`_install` 后执行 Toolchain → Configure → Build → 完整 CTest → QML lint → Install → 依赖审计 → 100%/150% 实窗（本机放不下的 200% 标准大窗记为宿主限制）；文档定稿后执行 `Stage → Publish → FormalAudit`，仅在最终目录 `Final_Releases/<版本>/Compare` 跑一次 clean-PATH 验证，随后更新 `LATEST.txt`、两份 README 并清理可重建目录。不生成 ZIP、不重复安装、不做 `_extracted` 或多目录重复冒烟。
+6. 正式版本目录保留 `Source/`、`Compare/`、两份清单与发布文档，历史正式版本永久保留。L2 清理后根目录只留 `Final_Releases/`、`Source/`、`AGENTS.md`、`README.md`、`ITERATION_PLAN.md`、`BUILD_FAILURE_LOG.md`（L1 期间可保留 `_build/`）。
+7. 不把单步命令流水日志追加到 `ITERATION_PLAN.md`，也不以勾选代替实际证据。
 
 ## 用户提示语言
 

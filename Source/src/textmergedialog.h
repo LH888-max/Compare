@@ -2,11 +2,15 @@
 #define TEXTMERGEDIALOG_H
 
 #include "textmerger.h"
+#include "workflowux.h"
 
 #include <QDialog>
+#include <QJsonObject>
+#include <optional>
 
 class QCheckBox;
 class QAction;
+class QCloseEvent;
 class QGridLayout;
 class QLabel;
 class QLineEdit;
@@ -28,10 +32,29 @@ public:
     TextMergeDialog(const QString& basePath,
                     const QString& leftPath,
                     const QString& rightPath,
-                    QWidget* parent = 0);
+                    QWidget* parent = 0,
+                    const workflowux::AppMenus& menus = {});
     ~TextMergeDialog();
 
+    bool hasUnsavedChanges() const;
+    bool busy() const { return thread_ != nullptr; }
+    void cancelMerge();
+    QString inputPath(int slot) const;
+    void setInputPath(int slot, const QString& path);
+    bool rejectBusyDrop();
+    void setDropStatus(const QString& message);
+    std::optional<int> dropSlot(const QPoint& globalPos) const;
+    void dropFiles(const QStringList& paths, std::optional<int> slot);
+    QJsonObject sessionState() const;
+    bool restoreState(const QJsonObject& state, QString* error);
+
+signals:
+    void dirtyChanged(bool dirty);
+    void busyChanged();
+    void inputsChanged();
+
 protected:
+    void closeEvent(QCloseEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
 
 private slots:
@@ -39,7 +62,6 @@ private slots:
     void browseLeft();
     void browseRight();
     void startMerge();
-    void cancelMerge();
     void updateProgress(quint64 totalInputBytes,
                         quint64 inputBytesRead,
                         quint64 conflictsFound);
@@ -68,7 +90,11 @@ private:
     void selectConflict(int index);
     void applyConflictChoice(ConflictChoice choice);
     void invalidateConflictNavigation();
+    void notifyDirty();
+    void notifyInputsChanged();
 
+    workflowux::CompareShell* shell_;
+    workflowux::ShellStatus* statusBar_;
     QLineEdit* baseEdit_;
     QLineEdit* leftEdit_;
     QLineEdit* rightEdit_;
@@ -115,7 +141,9 @@ private:
     int currentConflict_;
     bool conflictNavigationValid_;
     bool choicesModified_ = false;
+    bool lastDirty_ = false;
     bool updatingOutput_;
+    bool restoring_ = false;
 };
 
 #endif // TEXTMERGEDIALOG_H

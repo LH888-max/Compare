@@ -115,6 +115,33 @@ QString ResponsiveCommandBar::modeForWidth(int logicalWidth)
     return QStringLiteral("overflow");
 }
 
+int ResponsiveCommandBar::stableHeight() const
+{
+    int height = overflowButton_->sizeHint().height();
+    for (const Item* item : items_) {
+        height = qMax(height, item->button->sizeHint().height());
+    }
+    for (const AuxiliaryItem* item : auxiliaryItems_) {
+        height = qMax(height, item->widget->sizeHint().height());
+    }
+    const QMargins margins = layout_->contentsMargins();
+    return height + margins.top() + margins.bottom();
+}
+
+QSize ResponsiveCommandBar::sizeHint() const
+{
+    QSize hint = QWidget::sizeHint();
+    hint.setHeight(qMax(hint.height(), stableHeight()));
+    return hint;
+}
+
+QSize ResponsiveCommandBar::minimumSizeHint() const
+{
+    QSize hint = QWidget::minimumSizeHint();
+    hint.setHeight(qMax(hint.height(), stableHeight()));
+    return hint;
+}
+
 void ResponsiveCommandBar::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);

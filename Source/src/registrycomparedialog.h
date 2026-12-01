@@ -3,7 +3,11 @@
 
 #include "registrycomparer.h"
 
+#include "workflowux.h"
+
 #include <QDialog>
+#include <QJsonObject>
+#include <optional>
 
 class QLabel;
 class QAction;
@@ -23,16 +27,32 @@ class RegistryCompareDialog : public QDialog {
 public:
     RegistryCompareDialog(const QString& leftPath = QString(),
                           const QString& rightPath = QString(),
-                          QWidget* parent = 0);
+                          QWidget* parent = 0,
+                       const workflowux::AppMenus& menus = {});
     ~RegistryCompareDialog();
     void runCompare();
+    bool canRecompare() const;
+    void recompare();
+    bool busy() const { return thread_ != nullptr; }
+    void cancelCompare();
+    QString inputPath(bool rightSide) const;
+    void setInputPath(bool rightSide, const QString& path);
+    bool rejectBusyDrop();
+    void setDropStatus(const QString& message);
+    std::optional<bool> dropSide(const QPoint& globalPos) const;
+    void dropFiles(const QStringList& paths, std::optional<bool> side);
+    QJsonObject sessionState() const;
+    bool restoreState(const QJsonObject& state, QString* error);
+
+signals:
+    void busyChanged();
+    void inputsChanged();
 
 private slots:
     void browseLeft();
     void browseRight();
     void browseTemporaryDirectory();
     void startCompare();
-    void cancelCompare();
     void swapSides();
     void exportReport();
     void updateProgress(int phase, quint64 bytesReadA, quint64 bytesReadB,
@@ -43,6 +63,7 @@ private slots:
     void comparisonFailed(const QString& error);
 
 private:
+    void notifyInputsChanged();
     void populateTable();
     void setRunning(bool running);
 
@@ -81,6 +102,7 @@ private:
     RegistryResultModel* model_;
     RegistryCompareThread* thread_;
     registrycompare::RegistryCompareResult result_;
+    bool restoring_;
 };
 
 #endif // REGISTRYCOMPAREDIALOG_H

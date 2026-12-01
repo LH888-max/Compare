@@ -51,6 +51,9 @@ HexViewWidget::HexViewWidget(QWidget* parent)
         updateScrollBars();
         viewport()->update();
     });
+    connect(undoStack_, &QUndoStack::cleanChanged, this, [this](bool clean) {
+        emit editStateChanged(!clean);
+    });
     updateScrollBars();
 }
 
@@ -283,7 +286,10 @@ bool HexViewWidget::saveEdits(QString* error)
         return false;
     }
     if (!chunks_->write(output)) {
-        if (error) *error = QString::fromUtf8("流式写入临时保存文件失败：") + output.errorString();
+        const QString detail = output.error() != QFileDevice::NoError
+            ? output.errorString()
+            : QString::fromUtf8("源文件读取不完整或已被外部修改。");
+        if (error) *error = QString::fromUtf8("流式写入临时保存文件失败：") + detail;
         output.cancelWriting();
         return false;
     }
@@ -311,7 +317,10 @@ bool HexViewWidget::writeSnapshot(const QString& path, QString* error) const
         return false;
     }
     if (!chunks_->write(output)) {
-        if (error) *error = QString::fromUtf8("写入动态重比快照失败：") + output.errorString();
+        const QString detail = output.error() != QFileDevice::NoError
+            ? output.errorString()
+            : QString::fromUtf8("源文件读取不完整或已被外部修改。");
+        if (error) *error = QString::fromUtf8("写入动态重比快照失败：") + detail;
         output.cancelWriting();
         return false;
     }
@@ -327,7 +336,7 @@ int HexViewWidget::editedByteCount() const
     return static_cast<int>((std::min)(chunks_->changedByteCount(),
                                        static_cast<qint64>((std::numeric_limits<int>::max)())));
 }
-bool HexViewWidget::hasEdits() const { return undoStack_->index() != 0; }
+bool HexViewWidget::hasEdits() const { return !undoStack_->isClean(); }
 
 quint64 HexViewWidget::logicalFileSize() const
 {

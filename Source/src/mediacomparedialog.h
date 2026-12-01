@@ -3,7 +3,11 @@
 
 #include "mediacomparer.h"
 
+#include "workflowux.h"
+
 #include <QDialog>
+#include <QJsonObject>
+#include <optional>
 
 class MediaCompareThread;
 class MediaResultModel;
@@ -23,15 +27,31 @@ class MediaCompareDialog : public QDialog {
 public:
     MediaCompareDialog(const QString& leftPath,
                        const QString& rightPath,
-                       QWidget* parent = 0);
+                       QWidget* parent = 0,
+                       const workflowux::AppMenus& menus = {});
     ~MediaCompareDialog();
     void runCompare();
+    bool canRecompare() const;
+    void recompare();
+    bool busy() const { return thread_ != nullptr; }
+    void cancelCompare();
+    QString inputPath(bool rightSide) const;
+    void setInputPath(bool rightSide, const QString& path);
+    bool rejectBusyDrop();
+    void setDropStatus(const QString& message);
+    std::optional<bool> dropSide(const QPoint& globalPos) const;
+    void dropFiles(const QStringList& paths, std::optional<bool> side);
+    QJsonObject sessionState() const;
+    bool restoreState(const QJsonObject& state, QString* error);
+
+signals:
+    void busyChanged();
+    void inputsChanged();
 
 private slots:
     void browseLeft();
     void browseRight();
     void startCompare();
-    void cancelCompare();
     void swapSides();
     void exportReport();
     void updateProgress(int filesProcessed, int filesTotal, quint64 metadataBytesRead);
@@ -41,6 +61,7 @@ private slots:
     void populateTable();
 
 private:
+    void notifyInputsChanged();
     void setRunning(bool running);
 
     QLineEdit* leftEdit_;
@@ -74,6 +95,7 @@ private:
     MediaResultModel* model_;
     MediaCompareThread* thread_;
     mediacompare::MediaCompareResult result_;
+    bool restoring_;
 };
 
 #endif // MEDIACOMPAREDIALOG_H

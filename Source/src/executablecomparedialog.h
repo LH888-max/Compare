@@ -3,7 +3,11 @@
 
 #include "executablecomparer.h"
 
+#include "workflowux.h"
+
 #include <QDialog>
+#include <QJsonObject>
+#include <optional>
 
 class ExecutableCompareThread;
 class ExecutableResultModel;
@@ -23,15 +27,31 @@ class ExecutableCompareDialog : public QDialog {
 public:
     ExecutableCompareDialog(const QString& leftPath,
                             const QString& rightPath,
-                            QWidget* parent = 0);
+                            QWidget* parent = 0,
+                       const workflowux::AppMenus& menus = {});
     ~ExecutableCompareDialog();
     void runCompare();
+    bool canRecompare() const;
+    void recompare();
+    bool busy() const { return thread_ != nullptr; }
+    void cancelCompare();
+    QString inputPath(bool rightSide) const;
+    void setInputPath(bool rightSide, const QString& path);
+    bool rejectBusyDrop();
+    void setDropStatus(const QString& message);
+    std::optional<bool> dropSide(const QPoint& globalPos) const;
+    void dropFiles(const QStringList& paths, std::optional<bool> side);
+    QJsonObject sessionState() const;
+    bool restoreState(const QJsonObject& state, QString* error);
+
+signals:
+    void busyChanged();
+    void inputsChanged();
 
 private slots:
     void browseLeft();
     void browseRight();
     void startCompare();
-    void cancelCompare();
     void swapSides();
     void exportReport();
     void updateProgress(int filesProcessed, int filesTotal);
@@ -41,6 +61,7 @@ private slots:
     void populateTable();
 
 private:
+    void notifyInputsChanged();
     void setRunning(bool running);
 
     QLineEdit* leftEdit_;
@@ -73,6 +94,7 @@ private:
     ExecutableResultModel* model_;
     ExecutableCompareThread* thread_;
     executablecompare::ExecutableCompareResult result_;
+    bool restoring_;
 };
 
 #endif // EXECUTABLECOMPAREDIALOG_H

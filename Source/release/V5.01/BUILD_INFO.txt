@@ -1,0 +1,20 @@
+Software-Version: V5.1
+Build: 20261201_074415
+Build-Date: 2026-12-01
+Release-Directory: V5.01_20261201_074415
+Release-Status: released
+Primary-Goal: A4 complete shell/task migration milestone (A4-1 Table + Text Edit, A4-2 five read-only viewers, A4-3 Text Merge + Folder Merge)
+Platform: Windows x64; PowerShell 7.6.4; MSVC 19.44.35228.0; Windows SDK 10.0.26100.0; Qt 6.8.3; CMake 4.3.1; Ninja 1.12.1
+PE-File-Version: 5.1.0.0
+PE-Product-Version: 5.1.0.0
+Compare.exe-Bytes: 3588096
+Compare.exe-SHA256: FD21F9C01CCB81798C046DD971504F6C3AE57F2F764493EAB122F7AAF52F112C
+Build-Mode: Clean Configure + full Release Build (320/320 targets, RESULT=HEADER_DEPENDENCIES_READY, RESULT=BUILD_READY)
+CTest: 47/47 passed, 0 failed, 140.67 s (RESULT=TEST_READY)
+QML-Lint: RESULT=QMLLINT_READY
+Install: 2279 runtime files, 185979708 bytes (RESULT=INSTALL_READY)
+Dependencies: 19 direct, 16 app-local; official Qt6Core.dll SHA256 0CC62E841959FB8F6D366EA116C6F6BBC273E30F0EF90D8AA2E4ADEB81FD63F8; references=excluded
+Windows-100: UiTest 54/54 passed (0 failed, 0 skipped, stderr=empty); WidgetTest test_responsivecommands exitCode=0 (stderr=empty)
+Windows-150: UiTest 54/54 passed (0 failed, 0 skipped, stderr=empty); WidgetTest test_responsivecommands exitCode=0 (stderr=empty)
+Windows-200: host physical work area 2560x1516 (nativeDpi=168); standard 1200x760 and full main-window/widget groups host-limited at 200%
+Packaging-Policy: Stage -> Publish -> FormalAudit, zero ZIPs; clean-PATH CLI and 100%/150% GUI verified in Final_Releases/V5.01_20261201_074415/Compare

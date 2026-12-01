@@ -2,10 +2,9 @@
 #define TABLECOMPARETHREAD_H
 
 #include "tablecomparer.h"
+#include "taskframework.h"
 
 #include <QThread>
-
-#include <atomic>
 
 class TableCompareThread : public QThread {
     Q_OBJECT
@@ -17,17 +16,11 @@ public:
                        QObject* parent = 0);
 
     void requestCancel();
+    bool cancelRequested() const { return cancellation_.isCancelRequested(); }
+    const tablecompare::TableCompareResult& result() const { return result_; }
 
 signals:
-    void progressUpdated(quint64 sizeA,
-                         quint64 sizeB,
-                         quint64 bytesReadA,
-                         quint64 bytesReadB,
-                         quint64 differencesFound,
-                         int phase);
-    void comparisonCompleted(const tablecompare::TableCompareResult& result);
-    void comparisonCanceled();
-    void comparisonFailed(const QString& error);
+    void progressUpdated(const tablecompare::TableProgress& progress);
 
 protected:
     void run() override;
@@ -36,7 +29,8 @@ private:
     QString leftPath_;
     QString rightPath_;
     tablecompare::TableCompareOptions options_;
-    std::atomic_bool cancelRequested_;
+    comparetask::TaskCancellation cancellation_;
+    tablecompare::TableCompareResult result_;
 };
 
 #endif // TABLECOMPARETHREAD_H

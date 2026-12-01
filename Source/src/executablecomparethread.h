@@ -2,10 +2,9 @@
 #define EXECUTABLECOMPARETHREAD_H
 
 #include "executablecomparer.h"
+#include "taskframework.h"
 
 #include <QThread>
-
-#include <atomic>
 
 class ExecutableCompareThread : public QThread {
     Q_OBJECT
@@ -16,12 +15,11 @@ public:
                             QObject* parent = 0);
 
     void requestCancel();
+    bool cancelRequested() const { return cancellation_.isCancelRequested(); }
+    const executablecompare::ExecutableCompareResult& result() const { return result_; }
 
 signals:
     void progressUpdated(int filesProcessed, int filesTotal);
-    void comparisonCompleted(const executablecompare::ExecutableCompareResult& result);
-    void comparisonCanceled();
-    void comparisonFailed(const QString& error);
 
 protected:
     void run() override;
@@ -29,7 +27,8 @@ protected:
 private:
     QString leftPath_;
     QString rightPath_;
-    std::atomic_bool cancelRequested_;
+    comparetask::TaskCancellation cancellation_;
+    executablecompare::ExecutableCompareResult result_;
 };
 
 #endif // EXECUTABLECOMPARETHREAD_H

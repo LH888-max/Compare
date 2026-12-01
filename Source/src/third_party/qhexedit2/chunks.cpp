@@ -85,7 +85,8 @@ QByteArray Chunks::data(qint64 pos, qint64 maxSize, QByteArray *highlighted) con
         if ((pos + maxSize) > _size)
             maxSize = _size - pos;
 
-    _ioDevice->open(QIODevice::ReadOnly);
+    if (!_ioDevice->open(QIODevice::ReadOnly))
+        return buffer;
 
     while (maxSize > 0)
     {
@@ -137,12 +138,15 @@ QByteArray Chunks::data(qint64 pos, qint64 maxSize, QByteArray *highlighted) con
                 byteCount = chunk.absPos - pos;
 
             maxSize -= byteCount;
-            _ioDevice->seek(pos + ioDelta);
+            if (!_ioDevice->seek(pos + ioDelta))
+                break;
             readBuffer = _ioDevice->read(byteCount);
             buffer += readBuffer;
             if (highlighted)
                 *highlighted += QByteArray(readBuffer.size(), NORMAL);
             pos += readBuffer.size();
+            if (readBuffer.size() != byteCount)
+                break;
         }
     }
     _ioDevice->close();
@@ -151,6 +155,8 @@ QByteArray Chunks::data(qint64 pos, qint64 maxSize, QByteArray *highlighted) con
 
 bool Chunks::write(QIODevice &iODevice, qint64 pos, qint64 count) const
 {
+    if (pos < 0 || pos > _size || count < -1)
+        return false;
     if (count == -1)
         count = _size - pos;
     const qint64 end = qMin(_size, pos + count);
@@ -160,8 +166,9 @@ bool Chunks::write(QIODevice &iODevice, qint64 pos, qint64 count) const
     {
         for (qint64 idx=pos; idx < end; idx += BUFFER_SIZE)
         {
-            QByteArray ba = data(idx, qMin<qint64>(BUFFER_SIZE, end - idx));
-            if (iODevice.write(ba) != ba.size())
+            const qint64 expected = qMin<qint64>(BUFFER_SIZE, end - idx);
+            QByteArray ba = data(idx, expected);
+            if (ba.size() != expected || iODevice.write(ba) != expected)
             {
                 ok = false;
                 break;

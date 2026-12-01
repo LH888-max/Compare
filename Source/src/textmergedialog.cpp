@@ -6,9 +6,12 @@
 
 #include <QCheckBox>
 #include <QAction>
+#include <QCloseEvent>
 #include <QColor>
+#include <QDir>
 #include <QFileDialog>
 #include <QFile>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QFrame>
 #include <QGridLayout>
@@ -32,6 +35,8 @@
 #include <QTextEdit>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace {
 
@@ -88,8 +93,11 @@ bool hasConflictMarker(const QByteArray& data)
 TextMergeDialog::TextMergeDialog(const QString& basePath,
                                  const QString& leftPath,
                                  const QString& rightPath,
-                                 QWidget* parent)
+                                 QWidget* parent,
+                                 const workflowux::AppMenus& menus)
     : QDialog(parent),
+      shell_(nullptr),
+      statusBar_(nullptr),
       baseEdit_(new QLineEdit(basePath, this)),
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
@@ -114,8 +122,8 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
       leftBrowseAction_(new QAction(text("选择左侧文件..."), this)),
       rightBrowseAction_(new QAction(text("选择右侧文件..."), this)),
       saveAction_(new QAction(text("保存结果"), this)),
-      progressBar_(new QProgressBar(this)),
-      statusLabel_(new QLabel(text("选择基准、左侧和右侧 UTF-8 文本文件。三个输入总计最多 64 MiB。"), this)),
+      progressBar_(nullptr),
+      statusLabel_(nullptr),
       conflictActionsWidget_(new QWidget(this)),
       previousConflictButton_(new QPushButton(text("上一冲突"), this)),
       nextConflictButton_(new QPushButton(text("下一冲突"), this)),
@@ -135,6 +143,10 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
       conflictNavigationValid_(false),
       updatingOutput_(false)
 {
+    statusBar_ = new workflowux::ShellStatus(
+        text("选择基准、左侧和右侧 UTF-8 文本文件。三个输入总计最多 64 MiB。"), this, false);
+    progressBar_ = statusBar_->progressBar();
+    statusLabel_ = statusBar_->messageLabel();
     connect(mergeAction_, &QAction::triggered, this, &TextMergeDialog::startMerge);
     connect(cancelAction_, &QAction::triggered, this, &TextMergeDialog::cancelMerge);
     connect(baseBrowseAction_, &QAction::triggered, this, &TextMergeDialog::browseBase);
@@ -231,12 +243,6 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     leftPathField_->setObjectName(QStringLiteral("mergeLeftPathField"));
     rightPathField_->setObjectName(QStringLiteral("mergeRightPathField"));
     updatePathLayout();
-    QWidget* sessionPathBar = new QWidget(this);
-    sessionPathBar->setObjectName(QStringLiteral("sessionPathBar"));
-    QVBoxLayout* sessionPathBarLayout = new QVBoxLayout(sessionPathBar);
-    sessionPathBarLayout->setContentsMargins(0, 0, 0, 0);
-    sessionPathBarLayout->setSpacing(0);
-    sessionPathBarLayout->addWidget(paths);
 
     QHBoxLayout* rulesLayout = new QHBoxLayout(rulesWidget_);
     rulesLayout->setContentsMargins(0, 0, 0, 0);
@@ -262,25 +268,6 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     options->addButton(rulesButton_, ResponsiveCommandBar::Secondary, text("规则"));
     options->addStretch(1);
     options->addButton(saveButton_, ResponsiveCommandBar::WideOnly);
-    QWidget* sessionCommandRow = new QWidget(this);
-    sessionCommandRow->setObjectName(QStringLiteral("sessionCommandRow"));
-    QVBoxLayout* sessionCommandLayout = new QVBoxLayout(sessionCommandRow);
-    sessionCommandLayout->setContentsMargins(0, 0, 0, 0);
-    sessionCommandLayout->setSpacing(0);
-    sessionCommandLayout->addWidget(options);
-
-    QHBoxLayout* status = new QHBoxLayout;
-    status->setContentsMargins(0, 0, 0, 0);
-    status->setSpacing(6);
-    status->addWidget(statusLabel_, 1);
-    status->addStretch(1);
-    status->addWidget(progressBar_);
-    status->addStretch(1);
-    progressBar_->setMaximumWidth(220);
-    QWidget* sessionStatusBar = new QWidget(this);
-    sessionStatusBar->setObjectName(QStringLiteral("sessionStatusBar"));
-    sessionStatusBar->setLayout(status);
-    workflowux::setStatusBar(sessionStatusBar);
 
     conflictTable_->setColumnCount(3);
     conflictTable_->setHorizontalHeaderLabels(QStringList()
@@ -320,15 +307,10 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     sessionContentLayout->addWidget(conflictTable_);
     sessionContentLayout->addWidget(contentSplitter_, 1);
 
-    QWidget* sessionHeader = new QWidget(this);
-    sessionHeader->setObjectName(QStringLiteral("sessionHeader"));
+    auto* sessionHeader = new workflowux::CompareShellHeader(options, paths, this);
     sessionHeader->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-    QVBoxLayout* sessionHeaderLayout = new QVBoxLayout(sessionHeader);
-    sessionHeaderLayout->setContentsMargins(0, 0, 0, 0);
-    sessionHeaderLayout->setSpacing(0);
-    sessionHeaderLayout->addWidget(sessionCommandRow);
-    sessionHeaderLayout->addWidget(sessionPathBar);
-    sessionHeaderLayout->addWidget(sessionAdvancedRow);
+    sessionHeader->addExtension(sessionAdvancedRow);
+    shell_ = new workflowux::CompareShell(sessionHeader, sessionContent, statusBar_, this);
 
     workflowux::SessionShellCommands shellCommands;
     shellCommands.session = {{QString(), nullptr, mergeAction_}, {QString(), nullptr, cancelAction_}};
@@ -350,14 +332,20 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     workflowux::installSessionShell(
-        layout, this, text("三方文本合并"), shellCommands);
-    layout->addWidget(sessionHeader);
-    layout->addWidget(sessionContent, 1);
-    layout->addWidget(sessionStatusBar);
+        static_cast<QVBoxLayout*>(shell_->layout()), shell_,
+        text("三方文本合并"), shellCommands, menus);
+    layout->addWidget(shell_, 1);
     statusLabel_->setWordWrap(false);
     statusLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     statusLabel_->setToolTip(statusLabel_->text());
 
+    connect(baseEdit_, &QLineEdit::textChanged, this, &TextMergeDialog::notifyInputsChanged);
+    connect(leftEdit_, &QLineEdit::textChanged, this, &TextMergeDialog::notifyInputsChanged);
+    connect(rightEdit_, &QLineEdit::textChanged, this, &TextMergeDialog::notifyInputsChanged);
+    connect(ignoreWhitespaceCheck_, &QCheckBox::toggled, this, &TextMergeDialog::notifyInputsChanged);
+    connect(ignoreCaseCheck_, &QCheckBox::toggled, this, &TextMergeDialog::notifyInputsChanged);
+    connect(lookaheadSpin_, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
+            this, &TextMergeDialog::notifyInputsChanged);
     connect(baseButton_, &QPushButton::clicked, this, &TextMergeDialog::browseBase);
     connect(leftButton_, &QPushButton::clicked, this, &TextMergeDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &TextMergeDialog::browseRight);
@@ -389,6 +377,10 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
             invalidateConflictNavigation();
         }
     });
+    connect(outputEdit_->document(), &QTextDocument::modificationChanged,
+            this, [this](bool) {
+        notifyDirty();
+    });
     workflowux::configureExport(saveButton_, text("当前可编辑合并结果，原子写入一个目标文件"));
     workflowux::installStandardShortcuts(this, mergeButton_, cancelButton_,
                                          previousConflictButton_, nextConflictButton_);
@@ -400,24 +392,185 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     loadSourcePreview(basePath, basePreview_);
     loadSourcePreview(leftPath, leftPreview_);
     loadSourcePreview(rightPath, rightPreview_);
-    workflowux::embedShell(this);
+    setRunning(false);
 }
 
 TextMergeDialog::~TextMergeDialog()
 {
     if (thread_) {
+        thread_->disconnect(this);
         thread_->requestCancel();
         thread_->wait();
     }
 }
 
+void TextMergeDialog::notifyInputsChanged()
+{
+    if (!restoring_) emit inputsChanged();
+}
+
+QString TextMergeDialog::inputPath(int slot) const
+{
+    if (slot == 0) return baseEdit_->text().trimmed();
+    if (slot == 1) return leftEdit_->text().trimmed();
+    return rightEdit_->text().trimmed();
+}
+
+void TextMergeDialog::setInputPath(int slot, const QString& path)
+{
+    if (busy()) return;
+    if (slot == 0) {
+        baseEdit_->setText(path);
+        loadSourcePreview(path, basePreview_);
+    } else if (slot == 1) {
+        leftEdit_->setText(path);
+        loadSourcePreview(path, leftPreview_);
+    } else {
+        rightEdit_->setText(path);
+        loadSourcePreview(path, rightPreview_);
+    }
+}
+
+bool TextMergeDialog::rejectBusyDrop()
+{
+    if (!busy()) return false;
+    setDropStatus(text("三方合并正在运行，请等待任务结束后再替换输入。"));
+    return true;
+}
+
+void TextMergeDialog::setDropStatus(const QString& message)
+{
+    statusLabel_->setText(message);
+}
+
+std::optional<int> TextMergeDialog::dropSlot(const QPoint& globalPos) const
+{
+    const QWidget* hit = childAt(mapFromGlobal(globalPos));
+    if (!hit) return std::nullopt;
+    const QList<QPair<int, QList<const QWidget*>>> slotsList = {
+        {0, {basePathField_, basePreview_}},
+        {1, {leftPathField_, leftPreview_}},
+        {2, {rightPathField_, rightPreview_}}
+    };
+    for (const auto& entry : slotsList) {
+        for (const QWidget* widget : entry.second) {
+            if (widget && (widget == hit || widget->isAncestorOf(hit))) return entry.first;
+        }
+    }
+    return std::nullopt;
+}
+
+void TextMergeDialog::dropFiles(const QStringList& paths, std::optional<int> slot)
+{
+    if (rejectBusyDrop()) return;
+    if (paths.isEmpty() || paths.size() > 3 ||
+        !std::all_of(paths.cbegin(), paths.cend(), [](const QString& path) {
+            return QFileInfo(path).isFile();
+        })) {
+        setDropStatus(text("请拖入一个至三个本地文本文件。"));
+        return;
+    }
+    if (paths.size() == 3) {
+        setInputPath(1, paths.at(0));
+        setInputPath(0, paths.at(1));
+        setInputPath(2, paths.at(2));
+        return;
+    }
+    if (paths.size() == 2) {
+        setInputPath(1, paths.at(0));
+        setInputPath(2, paths.at(1));
+        return;
+    }
+    int targetSlot = slot.value_or(-1);
+    if (targetSlot < 0) {
+        if (inputPath(1).isEmpty()) targetSlot = 1;
+        else if (inputPath(0).isEmpty()) targetSlot = 0;
+        else targetSlot = 2;
+    }
+    setInputPath(targetSlot, paths.first());
+}
+
+QJsonObject TextMergeDialog::sessionState() const
+{
+    return {{QStringLiteral("basePathEdit"), baseEdit_->text()},
+            {QStringLiteral("leftPathEdit"), leftEdit_->text()},
+            {QStringLiteral("rightPathEdit"), rightEdit_->text()},
+            {QStringLiteral("mergeIgnoreWhitespace"), ignoreWhitespaceCheck_->isChecked()},
+            {QStringLiteral("mergeIgnoreCase"), ignoreCaseCheck_->isChecked()},
+            {QStringLiteral("mergeLookahead"), lookaheadSpin_->value()}};
+}
+
+bool TextMergeDialog::restoreState(const QJsonObject& state, QString* error)
+{
+    if (busy()) {
+        if (error) *error = text("三方合并任务仍在运行，请等待结束后再恢复会话。");
+        return false;
+    }
+    restoring_ = true;
+    const QString base = state.value(QStringLiteral("basePathEdit")).toString();
+    const QString left = state.value(QStringLiteral("leftPathEdit")).toString();
+    const QString right = state.value(QStringLiteral("rightPathEdit")).toString();
+    baseEdit_->setText(base);
+    leftEdit_->setText(left);
+    rightEdit_->setText(right);
+    ignoreWhitespaceCheck_->setChecked(state.value(QStringLiteral("mergeIgnoreWhitespace")).toBool());
+    ignoreCaseCheck_->setChecked(state.value(QStringLiteral("mergeIgnoreCase")).toBool());
+    lookaheadSpin_->setValue(state.value(QStringLiteral("mergeLookahead")).toInt(64));
+    loadSourcePreview(base, basePreview_);
+    loadSourcePreview(left, leftPreview_);
+    loadSourcePreview(right, rightPreview_);
+    restoring_ = false;
+    return true;
+}
+
+bool TextMergeDialog::hasUnsavedChanges() const
+{
+    return outputEdit_->document()->isModified() || choicesModified_;
+}
+
+void TextMergeDialog::notifyDirty()
+{
+    const bool dirty = hasUnsavedChanges();
+    if (dirty == lastDirty_) return;
+    lastDirty_ = dirty;
+    emit dirtyChanged(dirty);
+}
+
+void TextMergeDialog::closeEvent(QCloseEvent* event)
+{
+    if (!isWindow() || !hasUnsavedChanges()) {
+        if (thread_) thread_->requestCancel();
+        QDialog::closeEvent(event);
+        return;
+    }
+    QMessageBox prompt(QMessageBox::Question, text("合并结果尚未保存"),
+                       text("当前合并结果仍有未保存修改。关闭前是否先保存？"),
+                       QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
+    prompt.button(QMessageBox::Save)->setText(text("保存"));
+    prompt.button(QMessageBox::Discard)->setText(text("放弃修改"));
+    prompt.button(QMessageBox::Cancel)->setText(text("取消"));
+    prompt.setDefaultButton(QMessageBox::Cancel);
+    const int choice = prompt.exec();
+    if (choice == QMessageBox::Cancel
+        || (choice == QMessageBox::Save && !saveResult())) {
+        event->ignore();
+        return;
+    }
+    if (thread_) thread_->requestCancel();
+    event->accept();
+}
+
 void TextMergeDialog::resizeEvent(QResizeEvent* event)
 {
     QDialog::resizeEvent(event);
-    if (isWindow() && layout()) {
+    if (isWindow() && shell_ && shell_->layout()) {
         const bool compact = height() < 640;
-        layout()->setContentsMargins(8, compact ? 0 : 6, 8, compact ? 0 : 6);
-        layout()->setSpacing(compact ? 0 : 4);
+        shell_->layout()->setContentsMargins(8, compact ? 0 : 6, 8, compact ? 0 : 6);
+        shell_->layout()->setSpacing(compact ? 0 : 4);
+        if (statusBar_) {
+            const int statusHeight = compact ? qMax(24, statusBar_->sizeHint().height()) : 28;
+            statusBar_->setMinimumHeight(statusHeight);
+        }
     }
     updatePathLayout();
 }
@@ -478,18 +631,21 @@ void TextMergeDialog::startMerge()
     }
     workflowux::setRetryState(mergeButton_, text("开始合并"), false);
     thread_ = new TextMergeThread(basePath, leftPath, rightPath, options, this);
-    connect(thread_, &TextMergeThread::progressUpdated,
-            this, &TextMergeDialog::updateProgress);
-    connect(thread_, &TextMergeThread::mergeCompleted,
-            this, &TextMergeDialog::mergeCompleted);
-    connect(thread_, &TextMergeThread::mergeCanceled,
-            this, &TextMergeDialog::mergeCanceled);
-    connect(thread_, &TextMergeThread::mergeFailed,
-            this, &TextMergeDialog::mergeFailed);
     TextMergeThread* runningThread = thread_;
+    connect(runningThread, &TextMergeThread::progressUpdated, this,
+            [this, runningThread](quint64 total, quint64 read, quint64 conflicts) {
+        if (thread_ == runningThread && !runningThread->cancelRequested()) {
+            updateProgress(total, read, conflicts);
+        }
+    });
     connect(runningThread, &QThread::finished, this, [this, runningThread]() {
         runningThread->deleteLater();
-        if (thread_ == runningThread) thread_ = 0;
+        if (thread_ != runningThread) return;
+        const auto& result = runningThread->result();
+        if (result.canceled) mergeCanceled();
+        else if (!result.ok) mergeFailed(result.error);
+        else mergeCompleted(result.clean, result.mergedText, result.conflicts);
+        thread_ = nullptr;
         setRunning(false);
     });
     setRunning(true);
@@ -500,7 +656,11 @@ void TextMergeDialog::startMerge()
 
 void TextMergeDialog::cancelMerge()
 {
-    if (thread_) thread_->requestCancel();
+    if (!thread_) return;
+    thread_->requestCancel();
+    cancelButton_->setEnabled(false);
+    cancelAction_->setEnabled(false);
+    statusLabel_->setText(text("正在取消三方合并..."));
 }
 
 void TextMergeDialog::updateProgress(quint64 totalInputBytes,
@@ -531,6 +691,7 @@ void TextMergeDialog::mergeCompleted(
     outputEdit_->setPlainText(QString::fromUtf8(mergedText));
     updatingOutput_ = false;
     outputEdit_->document()->setModified(false);
+    notifyDirty();
     rebuildConflictTable();
     updateConflictControls();
     if (!conflicts.isEmpty()) selectConflict(0);
@@ -576,6 +737,7 @@ bool TextMergeDialog::saveResult()
     outputEdit_->document()->setModified(false);
     originalMergedText_ = data;
     choicesModified_ = false;
+    notifyDirty();
     statusLabel_->setText(text("已原子保存合并结果：") + path);
     return true;
 }
@@ -714,6 +876,7 @@ void TextMergeDialog::applyConflictChoice(ConflictChoice choice)
     updatingOutput_ = false;
     outputEdit_->document()->setModified(false);
     choicesModified_ = true;
+    notifyDirty();
     rebuildConflictTable();
     updateConflictControls();
     if (conflicts_.isEmpty()) {
@@ -744,14 +907,21 @@ void TextMergeDialog::setRunning(bool running)
     ignoreWhitespaceCheck_->setEnabled(!running);
     ignoreCaseCheck_->setEnabled(!running);
     lookaheadSpin_->setEnabled(!running);
+    rulesButton_->setEnabled(!running);
     mergeButton_->setEnabled(!running);
     cancelButton_->setEnabled(running);
+    mergeAction_->setEnabled(!running);
+    cancelAction_->setEnabled(running);
+    baseBrowseAction_->setEnabled(!running);
+    leftBrowseAction_->setEnabled(!running);
+    rightBrowseAction_->setEnabled(!running);
     outputEdit_->setReadOnly(running);
     conflictActionsWidget_->setEnabled(!running);
     conflictTable_->setEnabled(!running);
     saveButton_->setEnabled(!running
         && (!originalMergedText_.isNull() || outputEdit_->document()->isModified()));
     saveAction_->setEnabled(saveButton_->isEnabled());
+    emit busyChanged();
 }
 
 void TextMergeDialog::loadSourcePreview(const QString& path, QPlainTextEdit* preview)

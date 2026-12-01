@@ -2,10 +2,9 @@
 #define ARCHIVECOMPARETHREAD_H
 
 #include "archivecomparer.h"
+#include "taskframework.h"
 
 #include <QThread>
-
-#include <atomic>
 
 class ArchiveCompareThread : public QThread {
     Q_OBJECT
@@ -17,15 +16,13 @@ public:
                          QObject* parent = 0);
 
     void requestCancel();
+    bool cancelRequested() const { return cancellation_.isCancelRequested(); }
+    const archivecompare::ArchiveCompareResult& result() const { return result_; }
 
 signals:
     void progressUpdated(const QString& phase,
                          quint64 entriesTotal,
                          quint64 entriesProcessed);
-    void comparisonCompleted(
-        const QVector<archivecompare::ArchiveDifference>& differences);
-    void comparisonCanceled();
-    void comparisonFailed(const QString& error);
 
 protected:
     void run() override;
@@ -34,7 +31,8 @@ private:
     QString leftPath_;
     QString rightPath_;
     archivecompare::ArchiveCompareOptions options_;
-    std::atomic_bool cancelRequested_;
+    comparetask::TaskCancellation cancellation_;
+    archivecompare::ArchiveCompareResult result_;
 };
 
 #endif // ARCHIVECOMPARETHREAD_H

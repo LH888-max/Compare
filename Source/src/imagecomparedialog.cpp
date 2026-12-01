@@ -58,7 +58,8 @@ QWidget* imagePane(const QString& title,
 
 ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
                                        const QString& rightPath,
-                                       QWidget* parent)
+                                       QWidget* parent,
+                                       const workflowux::AppMenus& menus)
     : QDialog(parent),
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
@@ -68,8 +69,8 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
       alphaCheck_(new QCheckBox(text("比较 Alpha 通道"), this)),
       startButton_(new QPushButton(text("开始图像比较"), this)),
       cancelButton_(new QPushButton(text("取消"), this)),
-      progressBar_(new QProgressBar(this)),
-      statusLabel_(new QLabel(text("请选择左右两个图像文件。"), this)),
+      progressBar_(nullptr),
+      statusLabel_(nullptr),
       leftMetadataLabel_(new QLabel(text("等待比较"), this)),
       rightMetadataLabel_(new QLabel(text("等待比较"), this)),
       leftImageLabel_(new QLabel(this)),
@@ -104,8 +105,13 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
       rotationDegrees_(0),
       fitToWindow_(true),
       flipHorizontal_(false),
-      flipVertical_(false)
+      flipVertical_(false),
+      restoring_(false)
 {
+    auto* sessionStatusBar = new workflowux::ShellStatus(
+        text("请选择左右两个图像文件。"), this, false);
+    progressBar_ = sessionStatusBar->progressBar();
+    statusLabel_ = sessionStatusBar->messageLabel();
     connect(startAction_, &QAction::triggered, this, &ImageCompareDialog::startCompare);
     connect(cancelAction_, &QAction::triggered, this, &ImageCompareDialog::cancelCompare);
     connect(leftBrowseAction_, &QAction::triggered, this, &ImageCompareDialog::browseLeft);
@@ -205,9 +211,8 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     paths->addWidget(rightButton_, 0, 5);
     paths->setColumnStretch(1, 1);
     paths->setColumnStretch(4, 1);
-    QWidget* sessionPathBar = new QWidget(this);
-    sessionPathBar->setObjectName(QStringLiteral("sessionPathBar"));
-    sessionPathBar->setLayout(paths);
+    QWidget* pathsWidget = new QWidget(this);
+    pathsWidget->setLayout(paths);
 
     QHBoxLayout* metadata = new QHBoxLayout;
     metadata->setContentsMargins(0, 0, 0, 0);
@@ -258,12 +263,6 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(metadataButton, ResponsiveCommandBar::WideOnly);
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
-    QWidget* sessionCommandRow = new QWidget(this);
-    sessionCommandRow->setObjectName(QStringLiteral("sessionCommandRow"));
-    QVBoxLayout* sessionCommandLayout = new QVBoxLayout(sessionCommandRow);
-    sessionCommandLayout->setContentsMargins(0, 0, 0, 0);
-    sessionCommandLayout->setSpacing(0);
-    sessionCommandLayout->addWidget(controls);
 
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
@@ -276,17 +275,8 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     sessionAdvancedLayout->addStretch(1);
     sessionAdvancedRow->setVisible(false);
 
-    QHBoxLayout* status = new QHBoxLayout;
-    status->setContentsMargins(0, 0, 0, 0);
-    status->addWidget(statusLabel_, 1);
-    status->addStretch(1);
-    status->addWidget(progressBar_);
-    status->addStretch(1);
-    progressBar_->setMaximumWidth(220);
-    QWidget* sessionStatusBar = new QWidget(this);
-    sessionStatusBar->setObjectName(QStringLiteral("sessionStatusBar"));
-    sessionStatusBar->setLayout(status);
-    workflowux::setStatusBar(sessionStatusBar);
+    progressBar_->setRange(0, 1000);
+    progressBar_->setValue(0);
 
     ResponsiveCommandBar* previewControls = new ResponsiveCommandBar(
         QStringLiteral("imagePreviewCommandBar"), this);
@@ -319,15 +309,10 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     sessionContentLayout->addWidget(previewControls);
     sessionContentLayout->addWidget(splitter, 1);
 
-    QWidget* sessionHeader = new QWidget(this);
-    sessionHeader->setObjectName(QStringLiteral("sessionHeader"));
-    QVBoxLayout* sessionHeaderLayout = new QVBoxLayout(sessionHeader);
-    sessionHeaderLayout->setContentsMargins(0, 0, 0, 0);
-    sessionHeaderLayout->setSpacing(4);
-    sessionHeaderLayout->addWidget(sessionCommandRow);
-    sessionHeaderLayout->addWidget(sessionPathBar);
-    sessionHeaderLayout->addWidget(imageMetadataRow);
-    sessionHeaderLayout->addWidget(sessionAdvancedRow);
+    auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathsWidget, this);
+    sessionHeader->addExtension(imageMetadataRow);
+    sessionHeader->addExtension(sessionAdvancedRow);
+    auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, sessionStatusBar, this);
 
     const QList<QScrollArea*> previewScrolls = {
         leftScroll_, rightScroll_, differenceScroll_
@@ -377,15 +362,21 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
                           {QString(), nullptr, buttonAction(text("适合窗口"), fitButton_)}};
 
     QVBoxLayout* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(8, 8, 8, 8);
-    layout->setSpacing(6);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     workflowux::installSessionShell(
-        layout, this, text("图像像素比较"), shellCommands);
-    layout->addWidget(sessionHeader);
-    layout->addWidget(sessionContent, 1);
-    layout->addWidget(sessionStatusBar);
+        static_cast<QVBoxLayout*>(shell->layout()), shell,
+        text("图像像素比较"), shellCommands, menus);
+    layout->addWidget(shell, 1);
     statusLabel_->setWordWrap(true);
 
+    workflowux::setShellAction(swapButton_, workflowux::ShellSwap);
+    workflowux::setShellAction(startButton_, workflowux::ShellReload);
+    connect(leftEdit_, &QLineEdit::textChanged, this, &ImageCompareDialog::notifyInputsChanged);
+    connect(rightEdit_, &QLineEdit::textChanged, this, &ImageCompareDialog::notifyInputsChanged);
+    connect(toleranceSpin_, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
+            this, &ImageCompareDialog::notifyInputsChanged);
+    connect(alphaCheck_, &QCheckBox::toggled, this, &ImageCompareDialog::notifyInputsChanged);
     connect(leftButton_, &QPushButton::clicked, this, &ImageCompareDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &ImageCompareDialog::browseRight);
     connect(startButton_, &QPushButton::clicked, this, &ImageCompareDialog::startCompare);
@@ -404,6 +395,7 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     connect(saveDifferenceButton_, &QPushButton::clicked,
             this, &ImageCompareDialog::saveDifferenceImage);
     connect(swapButton_, &QPushButton::clicked, this, [this]() {
+        if (busy()) return;
         const QString left = leftEdit_->text();
         leftEdit_->setText(rightEdit_->text());
         rightEdit_->setText(left);
@@ -434,9 +426,115 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
 ImageCompareDialog::~ImageCompareDialog()
 {
     if (thread_) {
+        thread_->disconnect(this);
         thread_->requestCancel();
         thread_->wait();
     }
+}
+
+void ImageCompareDialog::notifyInputsChanged()
+{
+    if (!restoring_) emit inputsChanged();
+}
+
+bool ImageCompareDialog::canRecompare() const
+{
+    return !busy();
+}
+
+void ImageCompareDialog::recompare()
+{
+    if (canRecompare()) startCompare();
+}
+
+QString ImageCompareDialog::inputPath(bool rightSide) const
+{
+    return (rightSide ? rightEdit_ : leftEdit_)->text().trimmed();
+}
+
+void ImageCompareDialog::setInputPath(bool rightSide, const QString& path)
+{
+    if (!busy()) (rightSide ? rightEdit_ : leftEdit_)->setText(path);
+}
+
+bool ImageCompareDialog::rejectBusyDrop()
+{
+    if (!busy()) return false;
+    setDropStatus(text("图片比较正在运行，请等待任务结束后再替换输入。"));
+    return true;
+}
+
+void ImageCompareDialog::setDropStatus(const QString& message)
+{
+    statusLabel_->setText(message);
+}
+
+std::optional<bool> ImageCompareDialog::dropSide(const QPoint& globalPos) const
+{
+    const QWidget* hit = childAt(mapFromGlobal(globalPos));
+    if (!hit) return std::nullopt;
+    for (bool right : {false, true}) {
+        const QWidget* scroll = right ? rightScroll_ : leftScroll_;
+        const QWidget* preview = right ? rightImageLabel_ : leftImageLabel_;
+        const QWidget* edit = right ? rightEdit_ : leftEdit_;
+        const QWidget* browse = right ? rightButton_ : leftButton_;
+        for (const QWidget* widget : {scroll, preview, edit, browse}) {
+            if (widget == hit || widget->isAncestorOf(hit)) return right;
+        }
+    }
+    return std::nullopt;
+}
+
+void ImageCompareDialog::dropFiles(const QStringList& paths, std::optional<bool> side)
+{
+    if (rejectBusyDrop()) return;
+    if (paths.isEmpty() || paths.size() > 2 ||
+        !std::all_of(paths.cbegin(), paths.cend(), [](const QString& path) {
+            return QFileInfo(path).isFile();
+        })) {
+        setDropStatus(text("请拖入一个或两个本地图片文件。"));
+        return;
+    }
+    if (paths.size() == 2) {
+        setInputPath(false, paths.first());
+        setInputPath(true, paths.last());
+    } else {
+        const bool right = side.value_or(!inputPath(false).isEmpty() && inputPath(true).isEmpty());
+        const QString previous = inputPath(right);
+        if (!previous.isEmpty() && QDir::cleanPath(previous) != QDir::cleanPath(paths.first())
+            && QMessageBox::question(
+                   this, text("确认替换输入"),
+                   text("当前%1图片已载入，是否替换为拖入的文件？").arg(right ? text("右侧") : text("左侧")),
+                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+            return;
+        }
+        if (busy()) return;
+        setInputPath(right, paths.first());
+    }
+    if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
+}
+
+QJsonObject ImageCompareDialog::sessionState() const
+{
+    return {{QStringLiteral("imageLeftPath"), leftEdit_->text()},
+            {QStringLiteral("imageRightPath"), rightEdit_->text()},
+            {QStringLiteral("imageTolerance"), toleranceSpin_->value()},
+            {QStringLiteral("imageCompareAlpha"), alphaCheck_->isChecked()}};
+}
+
+bool ImageCompareDialog::restoreState(const QJsonObject& state, QString* error)
+{
+    if (busy()) {
+        if (error) *error = text("图片任务仍在运行，请等待结束后再恢复会话。");
+        return false;
+    }
+    restoring_ = true;
+    leftEdit_->setText(state.value(QStringLiteral("imageLeftPath")).toString());
+    rightEdit_->setText(state.value(QStringLiteral("imageRightPath")).toString());
+    toleranceSpin_->setValue(state.value(QStringLiteral("imageTolerance")).toInt());
+    alphaCheck_->setChecked(state.value(QStringLiteral("imageCompareAlpha")).toBool(true));
+    restoring_ = false;
+    return true;
 }
 
 void ImageCompareDialog::resizeEvent(QResizeEvent* event)
@@ -510,25 +608,25 @@ void ImageCompareDialog::startCompare()
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在解码并比较图像..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
-    setRunning(true);
-
     thread_ = new ImageCompareThread(leftPath, rightPath, options, this);
-    connect(thread_, &ImageCompareThread::progressUpdated,
-            this, &ImageCompareDialog::updateProgress);
-    connect(thread_, &ImageCompareThread::comparisonCompleted,
-            this, &ImageCompareDialog::comparisonCompleted);
-    connect(thread_, &ImageCompareThread::comparisonCanceled,
-            this, &ImageCompareDialog::comparisonCanceled);
-    connect(thread_, &ImageCompareThread::comparisonFailed,
-            this, &ImageCompareDialog::comparisonFailed);
     ImageCompareThread* runningThread = thread_;
+    connect(runningThread, &ImageCompareThread::progressUpdated, this,
+            [this, runningThread](int rowsTotal, int rowsProcessed) {
+        if (thread_ == runningThread && !runningThread->cancelRequested()) {
+            updateProgress(rowsTotal, rowsProcessed);
+        }
+    });
     connect(runningThread, &QThread::finished, this, [this, runningThread]() {
         runningThread->deleteLater();
-        if (thread_ == runningThread) {
-            thread_ = 0;
-        }
+        if (thread_ != runningThread) return;
+        const auto& result = runningThread->result();
+        if (result.canceled) comparisonCanceled();
+        else if (!result.ok) comparisonFailed(result.error);
+        else comparisonCompleted(result);
+        thread_ = nullptr;
         setRunning(false);
     });
+    setRunning(true);
     thread_->start();
 }
 
@@ -539,6 +637,7 @@ void ImageCompareDialog::cancelCompare()
     }
     thread_->requestCancel();
     cancelButton_->setEnabled(false);
+    cancelAction_->setEnabled(false);
     statusLabel_->setText(text("正在取消图像比较..."));
 }
 
@@ -613,8 +712,14 @@ void ImageCompareDialog::setRunning(bool running)
     rightButton_->setEnabled(!running);
     toleranceSpin_->setEnabled(!running);
     alphaCheck_->setEnabled(!running);
+    swapButton_->setEnabled(!running);
     startButton_->setEnabled(!running);
     cancelButton_->setEnabled(running);
+    startAction_->setEnabled(!running);
+    cancelAction_->setEnabled(running);
+    leftBrowseAction_->setEnabled(!running);
+    rightBrowseAction_->setEnabled(!running);
+    emit busyChanged();
 }
 
 void ImageCompareDialog::setPreview(bool enabled)
@@ -629,6 +734,7 @@ void ImageCompareDialog::setPreview(bool enabled)
     previousRegionButton_->setEnabled(enabled && !differenceRegions_.isEmpty());
     nextRegionButton_->setEnabled(enabled && !differenceRegions_.isEmpty());
     saveDifferenceButton_->setEnabled(enabled && !differencePreviewImage_.isNull());
+    saveDifferenceAction_->setEnabled(enabled && !differencePreviewImage_.isNull());
 }
 
 void ImageCompareDialog::refreshPreviews()

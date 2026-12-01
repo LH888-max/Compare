@@ -2,10 +2,9 @@
 #define IMAGECOMPARETHREAD_H
 
 #include "imagecomparer.h"
+#include "taskframework.h"
 
 #include <QThread>
-
-#include <atomic>
 
 class ImageCompareThread : public QThread {
     Q_OBJECT
@@ -17,12 +16,11 @@ public:
                        QObject* parent = 0);
 
     void requestCancel();
+    bool cancelRequested() const { return cancellation_.isCancelRequested(); }
+    const imagecompare::ImageCompareResult& result() const { return result_; }
 
 signals:
     void progressUpdated(int rowsTotal, int rowsProcessed);
-    void comparisonCompleted(const imagecompare::ImageCompareResult& result);
-    void comparisonCanceled();
-    void comparisonFailed(const QString& error);
 
 protected:
     void run() override;
@@ -31,7 +29,8 @@ private:
     QString leftPath_;
     QString rightPath_;
     imagecompare::ImageCompareOptions options_;
-    std::atomic_bool cancelRequested_;
+    comparetask::TaskCancellation cancellation_;
+    imagecompare::ImageCompareResult result_;
 };
 
 #endif // IMAGECOMPARETHREAD_H

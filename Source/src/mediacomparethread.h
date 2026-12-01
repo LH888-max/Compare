@@ -2,10 +2,9 @@
 #define MEDIACOMPARETHREAD_H
 
 #include "mediacomparer.h"
+#include "taskframework.h"
 
 #include <QThread>
-
-#include <atomic>
 
 class MediaCompareThread : public QThread {
     Q_OBJECT
@@ -16,12 +15,11 @@ public:
                        QObject* parent = 0);
 
     void requestCancel();
+    bool cancelRequested() const { return cancellation_.isCancelRequested(); }
+    const mediacompare::MediaCompareResult& result() const { return result_; }
 
 signals:
     void progressUpdated(int filesProcessed, int filesTotal, quint64 metadataBytesRead);
-    void comparisonCompleted(const mediacompare::MediaCompareResult& result);
-    void comparisonCanceled();
-    void comparisonFailed(const QString& error);
 
 protected:
     void run() override;
@@ -29,7 +27,8 @@ protected:
 private:
     QString leftPath_;
     QString rightPath_;
-    std::atomic_bool cancelRequested_;
+    comparetask::TaskCancellation cancellation_;
+    mediacompare::MediaCompareResult result_;
 };
 
 #endif // MEDIACOMPARETHREAD_H

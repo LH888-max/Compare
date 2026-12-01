@@ -276,7 +276,11 @@ void checkHeader(const Workflow& workflow)
     QVERIFY2(globalCommandTop + commandRow->height() <= globalPathTop,
              qPrintable(workflow.name + QStringLiteral(" commands should stay above paths at ")
                         + QString::number(workflow.window->width()) + QLatin1Char('x')
-                        + QString::number(workflow.window->height())));
+                        + QString::number(workflow.window->height())
+                        + QStringLiteral(" cmdTop=") + QString::number(globalCommandTop)
+                        + QStringLiteral(" cmdH=") + QString::number(commandRow->height())
+                        + QStringLiteral(" pathTop=") + QString::number(globalPathTop)
+                        + QStringLiteral(" cmdHint=") + QString::number(commandRow->sizeHint().height())));
     QVERIFY2(globalPathTop + pathBar->height() <= contentTop,
              qPrintable(workflow.name + QStringLiteral(" paths should stay above content")));
     QVERIFY2(contentTop + content->height() <= statusTop,

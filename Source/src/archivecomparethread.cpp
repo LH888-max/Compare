@@ -8,33 +8,37 @@ ArchiveCompareThread::ArchiveCompareThread(
     : QThread(parent),
       leftPath_(leftPath),
       rightPath_(rightPath),
-      options_(options),
-      cancelRequested_(false)
+      options_(options)
 {
 }
 
 void ArchiveCompareThread::requestCancel()
 {
-    cancelRequested_.store(true);
+    cancellation_.requestCancel();
 }
 
 void ArchiveCompareThread::run()
 {
-    const archivecompare::ArchiveCompareResult result = archivecompare::compareArchives(
-        leftPath_,
-        rightPath_,
-        options_,
-        [this]() { return cancelRequested_.load(); },
-        [this](const archivecompare::ArchiveProgress& progress) {
-            emit progressUpdated(progress.phase,
-                                 progress.entriesTotal,
-                                 progress.entriesProcessed);
-        });
-    if (result.canceled) {
-        emit comparisonCanceled();
-    } else if (!result.ok) {
-        emit comparisonFailed(result.error);
-    } else {
-        emit comparisonCompleted(result.differences);
+    comparetask::TaskMemoryBudget memory(64 * 1024 * 1024);
+    comparetask::MemorySink sink(&memory);
+    const auto summary = comparetask::CompareTaskController::execute(
+        [this](comparetask::TaskContext&) {
+            result_ = archivecompare::compareArchives(
+                leftPath_, rightPath_, options_,
+                [this]() { return cancellation_.isCancelRequested(); },
+                [this](const archivecompare::ArchiveProgress& progress) {
+                    emit progressUpdated(progress.phase,
+                                         progress.entriesTotal,
+                                         progress.entriesProcessed);
+                });
+            return result_.ok;
+        },
+        cancellation_, memory, sink);
+    if (summary.state == comparetask::TaskState::Canceled) {
+        result_.ok = false;
+        result_.canceled = true;
+    } else if (summary.state == comparetask::TaskState::Failed) {
+        result_.ok = false;
+        if (result_.error.isEmpty()) result_.error = QStringLiteral("无法完成归档比较。");
     }
 }

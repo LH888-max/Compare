@@ -9,6 +9,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QSplitter>
 #include <QTableWidget>
@@ -51,10 +52,19 @@ bool contentRatio(const QWidget& window, const QWidget* content)
                   << " content=" << content->width() << 'x' << content->height()
                   << " contentY=" << content->mapTo(&window, QPoint(0, 0)).y()
                   << std::endl;
-        for (QWidget* child : window.findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+        const QWidget* host = window.findChild<QWidget*>(QStringLiteral("compareSessionShell"));
+        if (!host) host = &window;
+        for (QWidget* child : host->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
             if (child->isVisible())
                 std::cerr << qPrintable(child->objectName()) << " y=" << child->y()
                           << " height=" << child->height() << " hint=" << child->sizeHint().height() << '\n';
+        }
+        if (const QWidget* header = host->findChild<QWidget*>(QStringLiteral("sessionHeader"))) {
+            for (QWidget* child : header->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+                if (child->isVisible())
+                    std::cerr << "  header/" << qPrintable(child->objectName()) << " y=" << child->y()
+                              << " height=" << child->height() << " hint=" << child->sizeHint().height() << '\n';
+            }
         }
     }
     return enough;
@@ -448,6 +458,49 @@ int main(int argc, char* argv[])
                                  captureDir + QStringLiteral("/merge_clean.png")),
                              "clean merge layout capture should be saved");
     }
+
+    QPointer<TextMergeDialog> closeDialog(new TextMergeDialog(base, left, right));
+    closeDialog->resize(760, 520);
+    closeDialog->show();
+    app.processEvents();
+    failures += !require(!closeDialog->hasUnsavedChanges(),
+                         "fresh merge dialog should not report unsaved changes");
+    QPushButton* closeMerge = closeDialog->findChild<QPushButton*>(QStringLiteral("mergeButton"));
+    QPushButton* closeUseLeft = closeDialog->findChild<QPushButton*>(QStringLiteral("useLeftConflictButton"));
+    if (closeMerge) closeMerge->click();
+    timer.restart();
+    while (timer.elapsed() < 5000 && (!closeUseLeft || !closeUseLeft->isEnabled())) {
+        app.processEvents();
+        QThread::msleep(5);
+    }
+    failures += !require(!closeDialog->hasUnsavedChanges(),
+                         "unmodified merge output should remain clean before conflict choices");
+    if (closeUseLeft) closeUseLeft->click();
+    app.processEvents();
+    failures += !require(closeDialog->hasUnsavedChanges(),
+                         "resolving a conflict should mark merge output unsaved");
+
+    const auto tryClose = [&](QMessageBox::StandardButton choice) {
+        bool seen = false;
+        QTimer answer;
+        answer.setSingleShot(true);
+        QObject::connect(&answer, &QTimer::timeout, [&] {
+            auto* box = qobject_cast<QMessageBox*>(app.activeModalWidget());
+            seen = box && box->windowTitle() == QStringLiteral("合并结果尚未保存")
+                && box->text().contains(QStringLiteral("未保存修改"))
+                && box->defaultButton() == box->button(QMessageBox::Cancel);
+            if (box && box->button(choice)) box->button(choice)->click();
+        });
+        answer.start(0);
+        const bool closed = closeDialog && closeDialog->close();
+        app.processEvents();
+        return seen && closed == (choice != QMessageBox::Cancel);
+    };
+    failures += !require(tryClose(QMessageBox::Cancel) && closeDialog && closeDialog->isVisible(),
+                         "canceling close must keep unsaved merge dialog open");
+    failures += !require(tryClose(QMessageBox::Discard) && closeDialog.isNull(),
+                         "discarding on close must allow merge dialog to close");
+    if (closeDialog) delete closeDialog;
 
     if (failures == 0) std::cout << "All text merge dialog tests passed" << std::endl;
     return failures == 0 ? 0 : 1;

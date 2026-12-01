@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 
 [CmdletBinding()]
 param(
@@ -199,26 +199,72 @@ switch ($Mode) {
         if (-not $process.Start()) {
             throw "无法启动 Compare：$executable"
         }
+        if (-not ('CompareRuntimeWindowHelper' -as [type])) {
+            Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class CompareRuntimeWindowHelper {
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    public static IntPtr FindTitledWindow(uint pid, out string title) {
+        IntPtr found = IntPtr.Zero;
+        string foundTitle = string.Empty;
+        EnumWindows((h, l) => {
+            uint wp;
+            GetWindowThreadProcessId(h, out wp);
+            if (wp == pid && IsWindowVisible(h)) {
+                var sb = new StringBuilder(256);
+                if (GetWindowText(h, sb, sb.Capacity) > 0) {
+                    string text = sb.ToString();
+                    if (text.Contains("Compare")) {
+                        found = h;
+                        foundTitle = text;
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }, IntPtr.Zero);
+        title = foundTitle;
+        return found;
+    }
+
+    public static bool RequestClose(IntPtr hWnd) {
+        const uint WM_CLOSE = 0x0010;
+        return PostMessage(hWnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+    }
+}
+"@
+        }
         $deadline = [DateTime]::UtcNow.AddSeconds(15)
+        $targetHwnd = [IntPtr]::Zero
+        $windowTitle = ''
         do {
             Start-Sleep -Milliseconds 100
             $process.Refresh()
-        } while ((-not $process.HasExited) -and ($process.MainWindowHandle -eq 0) -and ([DateTime]::UtcNow -lt $deadline))
+            $targetHwnd = [CompareRuntimeWindowHelper]::FindTitledWindow([uint32]$process.Id, [ref]$windowTitle)
+        } while ((-not $process.HasExited) -and ($targetHwnd -eq [IntPtr]::Zero) -and ([DateTime]::UtcNow -lt $deadline))
 
         if ($process.HasExited) {
             throw "Compare 在形成可见窗口前退出，退出码 $($process.ExitCode)。"
         }
-        if ($process.MainWindowHandle -eq 0) {
+        if ($targetHwnd -eq [IntPtr]::Zero) {
             $process.Kill($true)
-            throw 'Compare 在 15 秒内没有形成 Win32 主窗口句柄。'
+            throw 'Compare 在 15 秒内没有形成带标题的 Win32 主窗口句柄。'
         }
         if (-not $process.Responding) {
             $process.Kill($true)
             throw 'Compare 主窗口没有响应。'
         }
-        $windowHandle = ('0x{0:X}' -f $process.MainWindowHandle.ToInt64())
-        $windowTitle = $process.MainWindowTitle
-        [void]$process.CloseMainWindow()
+        $windowHandle = ('0x{0:X}' -f $targetHwnd.ToInt64())
+        [void][CompareRuntimeWindowHelper]::RequestClose($targetHwnd)
         if (-not $process.WaitForExit(10000)) {
             $process.Kill($true)
             throw 'Compare 未在关闭主窗口后 10 秒内退出。'
@@ -285,6 +331,8 @@ switch ($Mode) {
             'binaryLimit',
             'binaryEnd',
             'binaryStop',
+            'hexSaveGuard',
+            'mergeDirtyGuard',
             'folderDropEvents',
             'folderListDrop',
             'folderShell',

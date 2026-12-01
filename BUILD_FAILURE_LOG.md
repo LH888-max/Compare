@@ -1,5 +1,27 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.1 L2 正式发布（接管与干净重建）
+
+- 接管此前残留的 `_build/v3-msvc2022-release` 执行 `build_release.ps1 -Phase Test` 时，多个 `QT_QPA_PLATFORM=offscreen` 对话框测试（`test_archivecomparedialog`、`test_executablecomparedialog`、`test_foldercomparedialog`、`test_foldermergedialog`、`test_imagecomparedialog`、`test_mediacomparedialog`）全部 300s 超时，`test_comparewindow_ui` 报 `module "QtQuick.Controls" plugin "qtquickcontrols2plugin" not found`，`test_cli_process` 失败。
+- 已确认根因：上一会话于 `2026/12/1 08:16:33` 向 `_build/v3-msvc2022-release/bin/` 部署了不完整的 Qt 运行时文件（`platforms/` 缺少 `qoffscreen.dll`，`qml/` 缺少 `qtquickcontrols2plugin`），覆盖了 CTest 从 `C:\Qt\6.8.3\msvc2022_64` 加载完整插件与 QML 模块的路径；同时该目录本就不符合 L2 发布前必须清理 `_build`/`_install` 的硬门禁。
+- 正确处理：立即终止该轮 CTest，删除被污染的 `_build/` 与 `_install/`，严格按 L2 门禁从头执行干净 `Configure → Build → Test → QmlLint → Install`。
+- 最终目录 clean-PATH GUI 验证（100%/150%）首次遇 Windows 11 窗口竞态：`Compare` 主窗口创建前系统先产生无标题可见顶层窗口（`UAC Input Indicator`，`title=''`），且 `.NET Process.MainWindowHandle` 会持续命中该无标题窗口而非 `Compare` 主窗口。已改为在 `verify_runtime.ps1` 中通过 Win32 `EnumWindows` 精准查找属于目标 PID、可见且标题包含 `Compare` 的主窗口并发送 `WM_CLOSE`，重跑 `Stage → Publish → FormalAudit` 与最终目录 clean-PATH 验证全部通过。
+
+## A4-3 三方工作流迁移（Text Merge / Folder Merge）
+
+- 首次 150% Windows 实窗 `test_textmergedialog.exe` 退出码 1：`MERGE_GEOMETRY window=760x520 content=744x389 contentY=103`，正文高度 389 较 75%（390）少 1 像素（100% 实窗及全部 47 项 CTest 已通过）。
+- 实测几何诊断确认根因：`sessionMenuBar=33`、`sessionTabs=22`、`sessionCommandRow=24`、`sessionPathBar=24`、`sessionStatusBar=28`（而状态栏自身 `hint=23`），总非正文高度 131px 导致正文 389px。先前假设 `rulesButton_` 图标尺寸导致偏高并调整 `setIconSize(12,12)` 后复测仍为 389px，已撤销该无效猜测改动。
+- 正确处理：在 `TextMergeDialog::resizeEvent` 中，当独立窗口 `height() < 640` 时将 `statusBar_` 最小高度收紧为 `qMax(24, statusBar_->sizeHint().height())`（仍高于内容 `hint=23` 且满足 `<=28` 约束），同时保留全部 75% 正文高度断言，不放宽测试。
+- 回归验证：重新 Build 后完整 CTest 47/47 全部通过；Windows 100%/150% 实窗 `UiTest`（`mergeShell`/`mergeLifecycle`/`mergeDirtyGuard`）各 7/7 通过、`test_textmergedialog` 100%/150% 及 `test_responsivecommands` 100%/150% 均退出码 0 且 stderr 为空。
+
+## A4-2 只读查看器迁移审查与修复
+
+- 审查上一轮（GPT）对五个只读查看器（`Archive`、`Executable`、`Image`、`Media`、`Registry`）的 A4-2 迁移改动发现多处缺陷：`archivecomparedialog.cpp`、`executablecomparedialog.cpp`、`mediacomparedialog.cpp`、`registrycomparedialog.cpp` 的 `restoring_(false)` 与 `ShellStatus` 构造被错误插入自由函数 `text()`；`imagecomparedialog.cpp` 缺少 `ShellStatus` 声明与 `restoring_` 初始化；五页残留孤立 `sessionCommandRow` 控件与重复 `sessionPathBar` 对象名，缺少终态 `busyChanged()` 与菜单动作同步；`comparewindow.cpp` 的 `trackDirty()`、`closeSession()` 与 `handleDrop()` 中五个只读查看器分支因嵌套或条件错误全部不可达。
+- 修复并编译通过后，首次全量 CTest 为 44/47，三档 `test_responsivecommands`（100%/150%/200%）失败；实测原始日志显示 `image`、`archive`、`registry` 在 `960x520` 断点处 `cmdTop=45 cmdH=23 pathTop=65 cmdHint=23`（`commands should stay above paths`）。
+- 已确认根因：`ResponsiveCommandBar` 在 959→960 切换 `overflow→compact` 时显示高度更高的 `Secondary` 控件 `advancedButton_`（23px vs 20px），`CompareShellHeader` 采用 0 间距且未固定工具栏稳定高度，导致断点切换瞬间 `commandRow` 高度从 20px 跳到 23px 覆盖 `pathBar`。先尝试在 `updateMode()` 同步 `activate()` 祖先布局因 `QLayout::activate` 重入保护无效（复测仍失败）。
+- 正确处理：在 `ResponsiveCommandBar` 覆写 `sizeHint()` / `minimumSizeHint()`，以所有命令项与溢出按钮的最大高度作为稳定行高，彻底消除 960/1200 断点切换时的工具栏高度跳动与重叠，不放宽断言且不改变既有间距预算。
+- 回归验证：重新 Build 后完整 CTest 47/47 全部通过（含三档 `test_responsivecommands` 及新增 `readonlyShell`/`readonlyLifecycle`）；Windows 100%/150% 实窗 `UiTest` 各 6/6 通过、`WidgetTest` 100%/150% 退出码 0 且 stderr 为空。
+
 ## V5.0 文件夹迁移
 
 - 最终复核通过。重新执行的暂存与正式 CLI/GUI 均读到真实 DPI 并正常启闭。封存后 FormalAudit 逐项校验 4,788 个文件，工作区源码与最终清单一致；正式目录的实窗结果和指针分别见 `233005-314-SealFolderGui.log`、`233221-437-Latest.log`。
