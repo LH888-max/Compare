@@ -1,5 +1,12 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.3 F1a 文本比较与合并里程碑及全简体中文安装包
+
+- **严格工作区 Schema 拒绝新增可选字段**：F1a-2 / F1a-3 / F1a-4 为文本比较和三方合并新增了 `alignMode`、`skewTolerance`、`ignoreComments`、`mergeIgnoreComments` 等配置键，首次运行 `test_comparewindow_ui` 时 `saveWorkspaceFile` 因 `CompareWindow::validateWorkspaceForWindow()` 未登记新键报 `未知字段` 导致 6 项用例失败。已按可选字段条件登记入 `expectedKeys` 并校验类型/范围，既保持严格模式又向后兼容历史 `.bfcworkspace` 文件，重跑 47/47 全绿。
+- **F1a-1 / F1a-4 测试编译与控件名偏差**：`test_textcomparedialog.cpp` 中 `TextCompareDialog clipDialog(QString(), QString());` 触发 C++ 最令人困惑解析（Most Vexing Parse）且误用 `textLeftFileInfo`（真实对象名为 `textLeftMetadata`）；`test_comparewindow_ui::clipboardCompare` 误查 `modernNavigationView`（真实 `QQuickWidget` 对象名为 `workbenchPage`）；`test_textmergedialog.cpp` 漏含 `<QAction>`/`<QCheckBox>`/`<QSpinBox>`。逐一修正并补跑全量 CTest 与 100%/150% 实窗全部通过。
+- **Inno Setup 6.7.3 安装模式选择弹窗残留英文**：V5.2 仅在 `Compare.iss` 中基于 `compiler:Default.isl` 局部覆写 `[Messages]` 且误用键名 `SelectInstallModeTitle`（Inno Setup 6.5+ 实际键名为 `PrivilegesRequiredOverrideTitle` / `PrivilegesRequiredOverrideCurrentUserRecommended`），导致初始安装模式弹窗、准备安装汇总与卸载提示残留英文。V5.3 新增完整 408 行 UTF-8 with BOM 简体中文语言文件 `Source/installer/ChineseSimplified.isl`，覆写全部向导、安装模式弹窗、状态提示、错误弹窗与卸载器文案，并经端到端静默安装/审计/clean-PATH 启动/卸载闭环验证通过。
+- **`test_responsivecommands.exe` 的 `verify_runtime.ps1` 调用方式**：`test_responsivecommands.exe` 是直接断言返回 0 且 stderr 为空的 `main()`，传入 `-ExpectedSummary "0 failed, 0 skipped"` 会导致 `-Mode WidgetTest` 误判失败。改用 `-Mode WidgetTest` 且不指定 `-ExpectedSummary`，100%/150% 均退出 0 且 stderr 为空。
+
 ## V5.2 现代 Fluent UI 与单文件安装包里程碑
 
 - **离屏独立单元测试受宿主深色模式影响**：Windows 11 宿主开启深色模式（`AppsUseLightTheme=0`）时，不经过 `CompareWindow` 初始化的离屏测试（`test_foldercomparedialog`、`test_tablecomparedialog`、`test_textcomparedialog`）按 `apptheme::isDark()` 返回了深色模型行背景，与独立控件实际浅色调色板冲突。已改为依据 `qApp->palette().color(QPalette::Base).lightnessF() < 0.5` 判断深浅行背景，并保留独立测试浅色默认语义。

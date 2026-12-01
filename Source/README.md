@@ -1,6 +1,6 @@
 # Compare 源码维护说明
 
-当前源码为 **V5.2 现代 Fluent UI、深浅双主题与单文件安装包里程碑**，构建号 `20261201_171500`。本版在 V5.1 全页面统一壳体基础上，引入 Win11 Fluent 深浅双主题与 DWM 沉浸式标题栏（`apptheme`）、`Qt6::Svg` 自定义矢量图标引擎、重构现代 QML 主页、精简运行树（剔除内部研发 `docs/`）以及基于 Inno Setup 6 的全中文单文件安装程序（`Compare_V5.2_Setup_x64.exe`）。
+当前源码为 **V5.3 文本比较与合并高频能力里程碑（F1a）**，构建号 `20261201_222000`。本版在 V5.2 现代 Fluent 双主题与单文件安装包基础上，完整交付剪贴板直接比较（F1a-1）、文本四大对齐模式（Standard 接近匹配 / Myers O(ND) / Patience Diff / 不对齐，F1a-2）、精细空白/换行/注释/自定义正则与不重要差异蓝色着色过滤（F1a-3）、三方文本合并手工对齐（F1a-4），并将单文件安装包补齐为全量简体中文向导（`ChineseSimplified.isl`）。
 
 此前阶段修订记录见[V5.0 主记录](docs/iterations/A4_FOLDER.md)、[客户反馈复测](docs/customer/V4.03_FIELD_TEST.md)和[审查回归](docs/iterations/REVIEW_FIXES.md)。
 
