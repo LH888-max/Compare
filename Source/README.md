@@ -1,8 +1,8 @@
 # Compare 源码维护说明
 
-当前源码为 **V5.0 文件夹比较**，构建号 `20261129_224114`。传入两个目录自动比较，扫描、取消与结果交付属于发起任务的页签。目录投放保护和小窗布局的试用步骤见[文件夹比较验证](docs/customer/V5.00_FOLDER_FIELD_TEST.md)。
+当前源码为 **V5.1 全页面统一壳体与任务迁移里程碑**，构建号 `20261201_074415`。本版完成阶段 A4 全部剩余工作流页面迁移（表格、文本编辑、五个只读查看器：Image / Archive / Executable / Media / Registry，以及 Text Merge / Folder Merge 三方合并工作流），全套 11 个工作流页面均已统一接入 `CompareShell`、`CompareShellHeader`、`ShellStatus`、`AppMenus` 与 `TaskCancellation`。
 
-本版包含此前的文件夹拖放、二进制结束状态及十项审查修复。修订范围分别见[客户反馈复测](docs/customer/V4.03_FIELD_TEST.md)和[审查回归](docs/iterations/REVIEW_FIXES.md)。[V5.0 主记录](docs/iterations/A4_FOLDER.md) · [操作卡](docs/iterations/A4_FOLDER_RUN.md)
+此前阶段修订记录见[V5.0 主记录](docs/iterations/A4_FOLDER.md)、[客户反馈复测](docs/customer/V4.03_FIELD_TEST.md)和[审查回归](docs/iterations/REVIEW_FIXES.md)。
 
 主程序：`Compare.exe`
 

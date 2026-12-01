@@ -1,5 +1,12 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.1 L2 正式发布（接管与干净重建）
+
+- 接管此前残留的 `_build/v3-msvc2022-release` 执行 `build_release.ps1 -Phase Test` 时，多个 `QT_QPA_PLATFORM=offscreen` 对话框测试（`test_archivecomparedialog`、`test_executablecomparedialog`、`test_foldercomparedialog`、`test_foldermergedialog`、`test_imagecomparedialog`、`test_mediacomparedialog`）全部 300s 超时，`test_comparewindow_ui` 报 `module "QtQuick.Controls" plugin "qtquickcontrols2plugin" not found`，`test_cli_process` 失败。
+- 已确认根因：上一会话于 `2026/12/1 08:16:33` 向 `_build/v3-msvc2022-release/bin/` 部署了不完整的 Qt 运行时文件（`platforms/` 缺少 `qoffscreen.dll`，`qml/` 缺少 `qtquickcontrols2plugin`），覆盖了 CTest 从 `C:\Qt\6.8.3\msvc2022_64` 加载完整插件与 QML 模块的路径；同时该目录本就不符合 L2 发布前必须清理 `_build`/`_install` 的硬门禁。
+- 正确处理：立即终止该轮 CTest，删除被污染的 `_build/` 与 `_install/`，严格按 L2 门禁从头执行干净 `Configure → Build → Test → QmlLint → Install`。
+- 最终目录 clean-PATH GUI 验证（100%/150%）首次遇 Windows 11 窗口竞态：`Compare` 主窗口创建前系统先产生无标题可见顶层窗口（`UAC Input Indicator`，`title=''`），且 `.NET Process.MainWindowHandle` 会持续命中该无标题窗口而非 `Compare` 主窗口。已改为在 `verify_runtime.ps1` 中通过 Win32 `EnumWindows` 精准查找属于目标 PID、可见且标题包含 `Compare` 的主窗口并发送 `WM_CLOSE`，重跑 `Stage → Publish → FormalAudit` 与最终目录 clean-PATH 验证全部通过。
+
 ## A4-3 三方工作流迁移（Text Merge / Folder Merge）
 
 - 首次 150% Windows 实窗 `test_textmergedialog.exe` 退出码 1：`MERGE_GEOMETRY window=760x520 content=744x389 contentY=103`，正文高度 389 较 75%（390）少 1 像素（100% 实窗及全部 47 项 CTest 已通过）。
