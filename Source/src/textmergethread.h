@@ -2,10 +2,9 @@
 #define TEXTMERGETHREAD_H
 
 #include "textmerger.h"
+#include "taskframework.h"
 
 #include <QThread>
-
-#include <atomic>
 
 class TextMergeThread : public QThread {
     Q_OBJECT
@@ -18,16 +17,13 @@ public:
                     QObject* parent = 0);
 
     void requestCancel();
+    bool cancelRequested() const { return cancellation_.isCancelRequested(); }
+    const textmerge::TextMergeResult& result() const { return result_; }
 
 signals:
     void progressUpdated(quint64 totalInputBytes,
                          quint64 inputBytesRead,
                          quint64 conflictsFound);
-    void mergeCompleted(bool clean,
-                        const QByteArray& mergedText,
-                        const QVector<textmerge::TextMergeConflict>& conflicts);
-    void mergeCanceled();
-    void mergeFailed(const QString& error);
 
 protected:
     void run() override;
@@ -37,7 +33,8 @@ private:
     QString leftPath_;
     QString rightPath_;
     textmerge::TextMergeOptions options_;
-    std::atomic_bool cancelRequested_;
+    comparetask::TaskCancellation cancellation_;
+    textmerge::TextMergeResult result_;
 };
 
 #endif // TEXTMERGETHREAD_H

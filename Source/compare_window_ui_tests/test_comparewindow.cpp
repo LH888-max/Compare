@@ -19,6 +19,8 @@
 #include "executablecomparedialog.h"
 #include "mediacomparedialog.h"
 #include "registrycomparedialog.h"
+#include "textmergedialog.h"
+#include "foldermergedialog.h"
 #include "workflowux.h"
 
 #include <QAbstractButton>
@@ -191,6 +193,9 @@ private slots:
     void readonlyShell_data();
     void readonlyShell();
     void readonlyLifecycle();
+    void mergeShell_data();
+    void mergeShell();
+    void mergeLifecycle();
     void structuredDropEvents();
     void dropStatus();
     void dropConfirm();
@@ -4072,6 +4077,172 @@ void WindowTests::readonlyLifecycle()
     QCOMPARE(rReg->inputPath(false), regA);
     QCOMPARE(rReg->inputPath(true), regB);
     QCOMPARE(rReg->findChild<QSpinBox*>(QStringLiteral("registrySortMemory"))->value(), 32);
+}
+
+void WindowTests::mergeShell_data()
+{
+    QTest::addColumn<QSize>("size");
+    QTest::newRow("compact") << QSize(760, 520);
+    QTest::newRow("standard") << QSize(1200, 720);
+    QTest::newRow("maximized") << QSize();
+}
+
+void WindowTests::mergeShell()
+{
+    QFETCH(QSize, size);
+    CompareWindow window;
+    if (size.isValid()) {
+        window.resize(size);
+        window.move(window.screen()->availableGeometry().topLeft() + QPoint(6, 6));
+        window.show();
+    } else {
+        window.showMaximized();
+    }
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const QRect client(window.mapToGlobal(QPoint()), window.size());
+    const auto dpr = window.windowHandle()->devicePixelRatio();
+    if (size.isValid()) QCOMPARE(window.size(), size);
+    else QVERIFY(window.isMaximized());
+    const QString scale = qEnvironmentVariable("BFC_EXPECTED_DEVICE_PIXEL_RATIO");
+    if (!scale.isEmpty()) {
+        QCOMPARE(QGuiApplication::platformName(), QStringLiteral("windows"));
+        QVERIFY(qAbs(scale.toDouble() - dpr) < 0.01);
+        QVERIFY(window.screen()->availableGeometry().contains(client));
+    }
+
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    auto* newSession = window.findChild<QAction*>(QStringLiteral("newSessionRootAction"));
+    QVERIFY(stack && newSession);
+
+    const QList<QPair<const char*, QStringList>> specs = {
+        {"merge", {QStringLiteral("basePathEdit"), QStringLiteral("leftPathEdit"),
+                   QStringLiteral("rightPathEdit"), QStringLiteral("mergeOutputEdit"),
+                   QStringLiteral("mergeStatus")}},
+        {"foldermerge", {QStringLiteral("folderMergeLeftPath"), QStringLiteral("folderMergeBasePath"),
+                         QStringLiteral("folderMergeRightPath"), QStringLiteral("folderMergeOutputPath"),
+                         QStringLiteral("folderMergeResults"), QStringLiteral("folderMergeStatus")}}
+    };
+    for (const auto& spec : specs) {
+        window.launchWorkflow(QLatin1String(spec.first));
+        QCoreApplication::processEvents();
+        QWidget* page = stack->currentWidget();
+        QVERIFY2(page != nullptr, spec.first);
+        auto* menus = page->findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
+        QVERIFY2(menus && menus->isVisible() && !window.menuBar()->isVisible(), spec.first);
+        QVERIFY2(menus->actions().first()->menu()->actions().contains(newSession), spec.first);
+        QCOMPARE(page->findChildren<QWidget*>(QStringLiteral("sessionCommandRow")).size(), 1);
+        QCOMPARE(page->findChildren<QWidget*>(QStringLiteral("sessionPathBar")).size(), 1);
+        for (const QString& name : spec.second) {
+            auto* control = page->findChild<QWidget*>(name);
+            QVERIFY2(control && control->isVisible() && !control->visibleRegion().isEmpty(), qPrintable(name));
+            QVERIFY2(window.rect().contains(QRect(control->mapTo(&window, QPoint()), control->size())), qPrintable(name));
+        }
+    }
+}
+
+void WindowTests::mergeLifecycle()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString leftTxt = QDir::toNativeSeparators(dir.filePath(QStringLiteral("left.txt")));
+    const QString baseTxt = QDir::toNativeSeparators(dir.filePath(QStringLiteral("base.txt")));
+    const QString rightTxt = QDir::toNativeSeparators(dir.filePath(QStringLiteral("right.txt")));
+    const QString bigTxt = QDir::toNativeSeparators(dir.filePath(QStringLiteral("big.txt")));
+    QVERIFY(writeTestFile(leftTxt, "a\nleft\nz\n"));
+    QVERIFY(writeTestFile(baseTxt, "a\nbase\nz\n"));
+    QVERIFY(writeTestFile(rightTxt, "a\nright\nz\n"));
+    QVERIFY(writeTestFile(bigTxt, QByteArray("line content for merge cancel\n").repeated(120000)));
+
+    const QString leftDir = QDir::toNativeSeparators(dir.filePath(QStringLiteral("f_left")));
+    const QString baseDir = QDir::toNativeSeparators(dir.filePath(QStringLiteral("f_base")));
+    const QString rightDir = QDir::toNativeSeparators(dir.filePath(QStringLiteral("f_right")));
+    const QString outDir = QDir::toNativeSeparators(dir.filePath(QStringLiteral("f_out")));
+    QVERIFY(QDir().mkpath(leftDir) && QDir().mkpath(baseDir) && QDir().mkpath(rightDir));
+    QVERIFY(writeTestFile(baseDir + QStringLiteral("/item.txt"), "base"));
+    QVERIFY(writeTestFile(leftDir + QStringLiteral("/item.txt"), "left"));
+    QVERIFY(writeTestFile(rightDir + QStringLiteral("/item.txt"), "base"));
+
+    CompareWindow window;
+    window.resize(1100, 720);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(stack && tabs);
+
+    // 1. TextMerge: 3-file drop, invalid directory reject, busy drop reject + tab-close cancel.
+    window.launchWorkflow(QStringLiteral("merge"));
+    auto* mergePage = qobject_cast<TextMergeDialog*>(stack->currentWidget());
+    QVERIFY(mergePage);
+    auto* mergeStatus = mergePage->findChild<QLabel*>(QStringLiteral("mergeStatus"));
+    auto* mergeOutput = mergePage->findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
+    auto* mergeStart = mergePage->findChild<QPushButton*>(QStringLiteral("mergeButton"));
+    QVERIFY(mergeStatus && mergeOutput && mergeStart);
+    QVERIFY(sendDrop(mergeOutput, {leftTxt, baseTxt, rightTxt}));
+    QCOMPARE(mergePage->inputPath(1), leftTxt);
+    QCOMPARE(mergePage->inputPath(0), baseTxt);
+    QCOMPARE(mergePage->inputPath(2), rightTxt);
+    QVERIFY(tabs->tabText(tabs->currentIndex()).endsWith(QLatin1Char('*')));
+    QVERIFY(sendDrop(mergeOutput, {leftDir}));
+    QVERIFY2(mergeStatus->text().contains(QStringLiteral("文本文件")), qPrintable(mergeStatus->text()));
+    QCOMPARE(mergePage->inputPath(1), leftTxt);
+    mergePage->findChild<QCheckBox*>(QStringLiteral("mergeIgnoreWhitespace"))->setChecked(true);
+    mergePage->findChild<QCheckBox*>(QStringLiteral("mergeIgnoreCase"))->setChecked(true);
+    mergePage->findChild<QSpinBox*>(QStringLiteral("mergeLookahead"))->setValue(128);
+
+    // 2. FolderMerge: 3-folder drop, invalid file reject, analyze preview & execute enablement.
+    window.launchWorkflow(QStringLiteral("foldermerge"));
+    auto* fmPage = qobject_cast<FolderMergeDialog*>(stack->currentWidget());
+    QVERIFY(fmPage);
+    auto* fmTable = fmPage->findChild<QTableWidget*>(QStringLiteral("folderMergeResults"));
+    auto* fmStatus = fmPage->findChild<QLabel*>(QStringLiteral("folderMergeStatus"));
+    auto* fmExec = fmPage->findChild<QPushButton*>(QStringLiteral("folderMergeExecute"));
+    QVERIFY(fmTable && fmStatus && fmExec);
+    QVERIFY(sendDrop(fmTable, {leftDir, baseDir, rightDir}));
+    QCOMPARE(fmPage->inputPath(0), leftDir);
+    QCOMPARE(fmPage->inputPath(1), baseDir);
+    QCOMPARE(fmPage->inputPath(2), rightDir);
+    QVERIFY(sendDrop(fmTable, {leftTxt}));
+    QVERIFY2(fmStatus->text().contains(QStringLiteral("文件夹")), qPrintable(fmStatus->text()));
+    fmPage->setInputPath(3, outDir);
+    fmPage->analyze();
+    QCOMPARE(fmTable->rowCount(), 1);
+    QVERIFY(fmExec->isEnabled());
+
+    // 3. Multi-tab workspace save & restore roundtrips both merge workflows via typed state API.
+    const QString workspacePath = dir.filePath(QStringLiteral("merge-both.bfcworkspace"));
+    QString error;
+    QVERIFY2(window.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
+    CompareWindow restored;
+    QVERIFY2(restored.loadWorkspaceFile(workspacePath, &error), qPrintable(error));
+    auto* rMerge = restored.findChild<TextMergeDialog*>();
+    auto* rFm = restored.findChild<FolderMergeDialog*>();
+    QVERIFY(rMerge && rFm);
+    QCOMPARE(rMerge->inputPath(0), baseTxt);
+    QCOMPARE(rMerge->inputPath(1), leftTxt);
+    QCOMPARE(rMerge->inputPath(2), rightTxt);
+    QVERIFY(rMerge->findChild<QCheckBox*>(QStringLiteral("mergeIgnoreWhitespace"))->isChecked());
+    QVERIFY(rMerge->findChild<QCheckBox*>(QStringLiteral("mergeIgnoreCase"))->isChecked());
+    QCOMPARE(rMerge->findChild<QSpinBox*>(QStringLiteral("mergeLookahead"))->value(), 128);
+    QCOMPARE(rFm->inputPath(0), leftDir);
+    QCOMPARE(rFm->inputPath(1), baseDir);
+    QCOMPARE(rFm->inputPath(2), rightDir);
+    QCOMPARE(rFm->inputPath(3), outDir);
+
+    // 4. Active TextMerge rejects busy drop and tab-close cancels instead of closing.
+    tabs->setCurrentIndex(tabs->currentIndex() - 1);
+    QCoreApplication::processEvents();
+    QCOMPARE(stack->currentWidget(), static_cast<QWidget*>(mergePage));
+    mergePage->setInputPath(2, bigTxt);
+    mergeStart->click();
+    if (mergePage->busy()) {
+        QVERIFY(!sendDrop(mergeOutput, {leftTxt}));
+        QVERIFY2(mergeStatus->text().contains(QStringLiteral("正在运行")), qPrintable(mergeStatus->text()));
+        const int beforeCount = tabs->count();
+        tabs->tabCloseRequested(tabs->currentIndex());
+        QCOMPARE(tabs->count(), beforeCount);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(!mergePage->busy(), 10000);
 }
 
 void WindowTests::structuredDropEvents()

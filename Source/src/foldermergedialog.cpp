@@ -13,12 +13,15 @@
 #include <QLineEdit>
 #include <QLabel>
 #include <QMessageBox>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QSizePolicy>
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
+
+#include <algorithm>
 
 namespace {
 
@@ -48,7 +51,8 @@ bool pathInside(const QString& path, const QString& root)
 FolderMergeDialog::FolderMergeDialog(const QString& basePath,
                                      const QString& leftPath,
                                      const QString& rightPath,
-                                     QWidget* parent)
+                                     QWidget* parent,
+                                     const workflowux::AppMenus& menus)
     : QDialog(parent),
       leftEdit_(pathEdit(this, leftPath)),
       baseEdit_(pathEdit(this, basePath)),
@@ -56,13 +60,18 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
       outputEdit_(pathEdit(this, QString())),
       analyzeButton_(new QPushButton(text("分析三方差异"), this)),
       executeButton_(new QPushButton(text("确认并执行合并"), this)),
+      executeAction_(new QAction(text("确认并执行合并"), this)),
       leftChoiceButton_(new QPushButton(text("采用左侧"), this)),
       baseChoiceButton_(new QPushButton(text("采用基准"), this)),
       rightChoiceButton_(new QPushButton(text("采用右侧"), this)),
       skipChoiceButton_(new QPushButton(text("跳过"), this)),
-      summaryLabel_(new QLabel(text("请选择三个输入文件夹并分析。"), this)),
+      summaryLabel_(nullptr),
       table_(new QTableWidget(this))
 {
+    auto* sessionStatusBar = new workflowux::ShellStatus(
+        text("请选择三个输入文件夹并分析。"), this, false);
+    summaryLabel_ = sessionStatusBar->messageLabel();
+    sessionStatusBar->progressBar()->hide();
     setWindowTitle(text("三方文件夹合并"));
     leftEdit_->setObjectName(QStringLiteral("folderMergeLeftPath"));
     baseEdit_->setObjectName(QStringLiteral("folderMergeBasePath"));
@@ -121,9 +130,8 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     paths->addWidget(outputBrowse, 1, 5);
     paths->setColumnStretch(1, 1);
     paths->setColumnStretch(4, 1);
-    QWidget* sessionPathBar = new QWidget(this);
-    sessionPathBar->setObjectName(QStringLiteral("sessionPathBar"));
-    sessionPathBar->setLayout(paths);
+    QWidget* pathsWidget = new QWidget(this);
+    pathsWidget->setLayout(paths);
 
     ResponsiveCommandBar* commands = new ResponsiveCommandBar(
         QStringLiteral("folderMergeCommandBar"), this);
@@ -133,12 +141,6 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     commands->addButton(baseChoiceButton_, ResponsiveCommandBar::Secondary);
     commands->addButton(rightChoiceButton_, ResponsiveCommandBar::Secondary);
     commands->addButton(skipChoiceButton_, ResponsiveCommandBar::WideOnly);
-    QWidget* sessionCommandRow = new QWidget(this);
-    sessionCommandRow->setObjectName(QStringLiteral("sessionCommandRow"));
-    QVBoxLayout* sessionCommandLayout = new QVBoxLayout(sessionCommandRow);
-    sessionCommandLayout->setContentsMargins(0, 0, 0, 0);
-    sessionCommandLayout->setSpacing(0);
-    sessionCommandLayout->addWidget(commands);
 
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
@@ -160,30 +162,17 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     sessionContentLayout->setSpacing(0);
     sessionContentLayout->addWidget(table_);
 
-    QWidget* sessionStatusBar = new QWidget(this);
-    sessionStatusBar->setObjectName(QStringLiteral("sessionStatusBar"));
-    QHBoxLayout* statusLayout = new QHBoxLayout(sessionStatusBar);
-    statusLayout->setContentsMargins(0, 0, 0, 0);
-    statusLayout->addWidget(summaryLabel_, 1);
-    workflowux::setStatusBar(sessionStatusBar);
-
-    QWidget* sessionHeader = new QWidget(this);
-    sessionHeader->setObjectName(QStringLiteral("sessionHeader"));
-    QVBoxLayout* sessionHeaderLayout = new QVBoxLayout(sessionHeader);
-    sessionHeaderLayout->setContentsMargins(0, 0, 0, 0);
-    sessionHeaderLayout->setSpacing(4);
-    sessionHeaderLayout->addWidget(sessionCommandRow);
-    sessionHeaderLayout->addWidget(sessionPathBar);
-    sessionHeaderLayout->addWidget(sessionAdvancedRow);
+    auto* sessionHeader = new workflowux::CompareShellHeader(commands, pathsWidget, this);
+    sessionHeader->addExtension(sessionAdvancedRow);
+    auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, sessionStatusBar, this);
 
     QAction* analyzeAction = new QAction(text("分析三方差异"), this);
-    QAction* executeAction = new QAction(text("确认并执行合并"), this);
     QAction* leftBrowseAction = new QAction(text("选择左侧文件夹..."), this);
     QAction* baseBrowseAction = new QAction(text("选择基准文件夹..."), this);
     QAction* rightBrowseAction = new QAction(text("选择右侧文件夹..."), this);
     QAction* outputBrowseAction = new QAction(text("选择输出文件夹..."), this);
     QObject::connect(analyzeAction, &QAction::triggered, analyzeButton_, &QPushButton::click);
-    QObject::connect(executeAction, &QAction::triggered, executeButton_, &QPushButton::click);
+    QObject::connect(executeAction_, &QAction::triggered, executeButton_, &QPushButton::click);
     QObject::connect(leftBrowseAction, &QAction::triggered, leftBrowse, &QPushButton::click);
     QObject::connect(baseBrowseAction, &QAction::triggered, baseBrowse, &QPushButton::click);
     QObject::connect(rightBrowseAction, &QAction::triggered, rightBrowse, &QPushButton::click);
@@ -197,7 +186,7 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     QObject::connect(rightChoiceAction, &QAction::triggered, rightChoiceButton_, &QPushButton::click);
     QObject::connect(skipChoiceAction, &QAction::triggered, skipChoiceButton_, &QPushButton::click);
     workflowux::SessionShellCommands shellCommands;
-    shellCommands.session = {{QString(), nullptr, analyzeAction}, {QString(), nullptr, executeAction}};
+    shellCommands.session = {{QString(), nullptr, analyzeAction}, {QString(), nullptr, executeAction_}};
     shellCommands.file = {{QString(), nullptr, leftBrowseAction}, {QString(), nullptr, baseBrowseAction}, {QString(), nullptr, rightBrowseAction}, {QString(), nullptr, outputBrowseAction}};
     shellCommands.edit = {{QString(), nullptr, leftChoiceAction},
                           {QString(), nullptr, baseChoiceAction},
@@ -205,15 +194,21 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
                           {QString(), nullptr, skipChoiceAction}};
 
     QVBoxLayout* root = new QVBoxLayout(this);
-    root->setContentsMargins(8, 6, 8, 6);
-    root->setSpacing(4);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
     workflowux::installSessionShell(
-        root, this, text("三方文件夹合并"), shellCommands);
-    root->addWidget(sessionHeader);
-    root->addWidget(sessionContent, 1);
-    root->addWidget(sessionStatusBar);
+        static_cast<QVBoxLayout*>(shell->layout()), shell,
+        text("三方文件夹合并"), shellCommands, menus);
+    root->addWidget(shell, 1);
 
     executeButton_->setEnabled(false);
+    executeAction_->setEnabled(false);
+    for (QLineEdit* edit : {leftEdit_, baseEdit_, rightEdit_, outputEdit_}) {
+        connect(edit, &QLineEdit::textChanged, this, &FolderMergeDialog::notifyInputsChanged);
+    }
+    connect(outputEdit_, &QLineEdit::textChanged, this, [this]() {
+        if (!restoring_ && !entries_.isEmpty()) updateSummary();
+    });
     connect(leftBrowse, &QPushButton::clicked, this, &FolderMergeDialog::browseLeft);
     connect(baseBrowse, &QPushButton::clicked, this, &FolderMergeDialog::browseBase);
     connect(rightBrowse, &QPushButton::clicked, this, &FolderMergeDialog::browseRight);
@@ -228,6 +223,95 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     workflowux::setTabSequence({leftEdit_, leftBrowse, baseEdit_, baseBrowse,
                                 rightEdit_, rightBrowse, outputEdit_, outputBrowse,
                                 analyzeButton_});
+}
+
+void FolderMergeDialog::notifyInputsChanged()
+{
+    if (!restoring_) emit inputsChanged();
+}
+
+QString FolderMergeDialog::inputPath(int slot) const
+{
+    if (slot == 0) return leftEdit_->text().trimmed();
+    if (slot == 1) return baseEdit_->text().trimmed();
+    if (slot == 2) return rightEdit_->text().trimmed();
+    return outputEdit_->text().trimmed();
+}
+
+void FolderMergeDialog::setInputPath(int slot, const QString& path)
+{
+    if (slot == 0) leftEdit_->setText(path);
+    else if (slot == 1) baseEdit_->setText(path);
+    else if (slot == 2) rightEdit_->setText(path);
+    else outputEdit_->setText(path);
+}
+
+void FolderMergeDialog::setDropStatus(const QString& message)
+{
+    summaryLabel_->setText(message);
+}
+
+std::optional<int> FolderMergeDialog::dropSlot(const QPoint& globalPos) const
+{
+    const QWidget* hit = childAt(mapFromGlobal(globalPos));
+    if (!hit) return std::nullopt;
+    const QList<QPair<int, const QWidget*>> edits = {
+        {0, leftEdit_}, {1, baseEdit_}, {2, rightEdit_}, {3, outputEdit_}
+    };
+    for (const auto& entry : edits) {
+        if (entry.second == hit || entry.second->isAncestorOf(hit)) return entry.first;
+    }
+    return std::nullopt;
+}
+
+void FolderMergeDialog::dropFolders(const QStringList& paths, std::optional<int> slot)
+{
+    if (paths.isEmpty() || paths.size() > 3 ||
+        !std::all_of(paths.cbegin(), paths.cend(), [](const QString& path) {
+            return QFileInfo(path).isDir();
+        })) {
+        setDropStatus(text("请拖入一个至三个本地文件夹。"));
+        return;
+    }
+    if (paths.size() == 3) {
+        setInputPath(0, paths.at(0));
+        setInputPath(1, paths.at(1));
+        setInputPath(2, paths.at(2));
+        return;
+    }
+    if (paths.size() == 2) {
+        setInputPath(0, paths.at(0));
+        setInputPath(2, paths.at(1));
+        return;
+    }
+    int targetSlot = slot.value_or(-1);
+    if (targetSlot < 0) {
+        if (inputPath(0).isEmpty()) targetSlot = 0;
+        else if (inputPath(1).isEmpty()) targetSlot = 1;
+        else if (inputPath(2).isEmpty()) targetSlot = 2;
+        else targetSlot = 3;
+    }
+    setInputPath(targetSlot, paths.first());
+}
+
+QJsonObject FolderMergeDialog::sessionState() const
+{
+    return {{QStringLiteral("folderMergeLeftPath"), leftEdit_->text()},
+            {QStringLiteral("folderMergeBasePath"), baseEdit_->text()},
+            {QStringLiteral("folderMergeRightPath"), rightEdit_->text()},
+            {QStringLiteral("folderMergeOutputPath"), outputEdit_->text()}};
+}
+
+bool FolderMergeDialog::restoreState(const QJsonObject& state, QString* error)
+{
+    Q_UNUSED(error);
+    restoring_ = true;
+    leftEdit_->setText(state.value(QStringLiteral("folderMergeLeftPath")).toString());
+    baseEdit_->setText(state.value(QStringLiteral("folderMergeBasePath")).toString());
+    rightEdit_->setText(state.value(QStringLiteral("folderMergeRightPath")).toString());
+    outputEdit_->setText(state.value(QStringLiteral("folderMergeOutputPath")).toString());
+    restoring_ = false;
+    return true;
 }
 
 void FolderMergeDialog::browseLeft() { leftEdit_->setText(QFileDialog::getExistingDirectory(this, text("选择左侧文件夹"), leftEdit_->text())); }
@@ -294,11 +378,14 @@ void FolderMergeDialog::updateSummary()
     if (!error.isEmpty()) {
         summaryLabel_->setText(error);
         executeButton_->setEnabled(false);
+        executeAction_->setEnabled(false);
         return;
     }
     summaryLabel_->setText(text("待复制 %1 项；未解决 %2 项；跳过 %3 项")
                           .arg(plan.copies.size()).arg(plan.unresolvedCount).arg(plan.skippedCount));
-    executeButton_->setEnabled(!entries_.isEmpty() && plan.unresolvedCount == 0);
+    const bool ready = !entries_.isEmpty() && plan.unresolvedCount == 0;
+    executeButton_->setEnabled(ready);
+    executeAction_->setEnabled(ready);
 }
 
 void FolderMergeDialog::execute()

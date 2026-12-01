@@ -21,8 +21,8 @@
 | A4 Folder（V5.0） | Folder 页面迁移 + 审查与反馈修复 | L2 | 已发布 | `V5.00_20261129_224114`（当前基线） |
 | **A4-1 Table** | Table 页面迁入统一 Shell/Task/Result | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗 7/7 通过 |
 | **A4-2 只读查看器** | `Picture`/`Archive`/`PE`/`Media`/`Registry` 迁入统一 Shell/Task | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗 UiTest 6/6 & WidgetTest 通过 |
-| **A4-3 三方工作流** | `Text Merge`、`Folder Merge` 迁移 | L1 | **下一步** | 保留预览/确认/独立输出，不增新功能 |
-| **发布 V5.1** | A4 全工作流迁移收口 | **L2** | 待开始 | 完成后打 Git Tag |
+| **A4-3 三方工作流** | `Text Merge`、`Folder Merge` 迁入统一 Shell/Task | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗 UiTest 7/7、MergeDialog & WidgetTest 通过 |
+| **发布 V5.1** | A4 全工作流迁移收口 | **L2** | **下一步** | 完成后打 Git Tag |
 | **A5 + A6** | CMake 分层与兼容层清退 + 零学习总验收 + 评估恢复深色模式 + 本机性能基线（4 GB / 5 万文件） | L1→L2 | 待开始 | 收口发 **V5.2**（日常本地零学习替代基线） |
 | **F1a 文本高 ROI** | 文本三大对齐（复用 145 KB REA）、注释/正则/不重要差异、剪贴板比较、`Text Merge` 手工对齐 | L1×N → L2 | 规划中 | 先交付最高频价值，不含 64 MiB 重构 |
 | **F2a 文件夹与多归档** | 目录树批处理、批量重命名、HTML 报告；多格式归档（7z/RAR/TAR/GZ）**只读**原地展开 | L1×N → L2 | 规划中 | 选型 `libarchive`(BSD) 或动态 `7z.dll`(LGPL+unRAR 仅读) |

@@ -52,10 +52,19 @@ bool contentRatio(const QWidget& window, const QWidget* content)
                   << " content=" << content->width() << 'x' << content->height()
                   << " contentY=" << content->mapTo(&window, QPoint(0, 0)).y()
                   << std::endl;
-        for (QWidget* child : window.findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+        const QWidget* host = window.findChild<QWidget*>(QStringLiteral("compareSessionShell"));
+        if (!host) host = &window;
+        for (QWidget* child : host->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
             if (child->isVisible())
                 std::cerr << qPrintable(child->objectName()) << " y=" << child->y()
                           << " height=" << child->height() << " hint=" << child->sizeHint().height() << '\n';
+        }
+        if (const QWidget* header = host->findChild<QWidget*>(QStringLiteral("sessionHeader"))) {
+            for (QWidget* child : header->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+                if (child->isVisible())
+                    std::cerr << "  header/" << qPrintable(child->objectName()) << " y=" << child->y()
+                              << " height=" << child->height() << " hint=" << child->sizeHint().height() << '\n';
+            }
         }
     }
     return enough;

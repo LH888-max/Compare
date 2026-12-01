@@ -1166,7 +1166,9 @@ CompareWindow::CompareWindow(QWidget* parent)
                               && !qobject_cast<ArchiveCompareDialog*>(page)
                               && !qobject_cast<ExecutableCompareDialog*>(page)
                               && !qobject_cast<MediaCompareDialog*>(page)
-                              && !qobject_cast<RegistryCompareDialog*>(page));
+                              && !qobject_cast<RegistryCompareDialog*>(page)
+                              && !qobject_cast<TextMergeDialog*>(page)
+                              && !qobject_cast<FolderMergeDialog*>(page));
     });
     QQuickWidget* navigation = new QQuickWidget(workflowStack_);
     navigation->setObjectName(text("modernNavigation"));
@@ -1539,6 +1541,10 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
                 drop->ignore();
                 return true;
             }
+            if (auto* textMerge = qobject_cast<TextMergeDialog*>(current); textMerge && textMerge->rejectBusyDrop()) {
+                drop->ignore();
+                return true;
+            }
         }
     }
 
@@ -1669,6 +1675,10 @@ void CompareWindow::cancelTasks()
         }
         if (auto* registry = qobject_cast<RegistryCompareDialog*>(session.page)) {
             registry->cancelCompare();
+            continue;
+        }
+        if (auto* textMerge = qobject_cast<TextMergeDialog*>(session.page)) {
+            textMerge->cancelMerge();
             continue;
         }
         if (session.page == binaryPage_) {
@@ -2646,13 +2656,27 @@ void CompareWindow::trackDirty(const QString& sessionId,
         return;
     }
 
-    if (workflowId == QLatin1String("merge")) {
-        TextMergeDialog* mergePage = static_cast<TextMergeDialog*>(page);
-        connect(mergePage, &TextMergeDialog::dirtyChanged,
-                this, [this, targetSessionId](bool) {
-            const int index = sessionIndex(targetSessionId());
+    if (auto* mergePage = qobject_cast<TextMergeDialog*>(page)) {
+        connect(mergePage, &TextMergeDialog::inputsChanged, this, [this, sessionId]() {
+            setSessionDirty(sessionId);
+        });
+        connect(mergePage, &TextMergeDialog::busyChanged, this, [this, sessionId]() {
+            const int index = sessionIndex(sessionId);
             if (index >= 0) updateSessionTab(index);
         });
+        connect(mergePage, &TextMergeDialog::dirtyChanged,
+                this, [this, sessionId](bool) {
+            const int index = sessionIndex(sessionId);
+            if (index >= 0) updateSessionTab(index);
+        });
+        return;
+    }
+
+    if (auto* folderMerge = qobject_cast<FolderMergeDialog*>(page)) {
+        connect(folderMerge, &FolderMergeDialog::inputsChanged, this, [this, sessionId]() {
+            setSessionDirty(sessionId);
+        });
+        return;
     }
 
     for (const WorkspaceControl& control : workspaceControls(workflowId)) {
@@ -2757,6 +2781,8 @@ bool CompareWindow::taskRunning(const OpenSession& session) const
     if (const auto* executable = qobject_cast<ExecutableCompareDialog*>(session.page)) return executable->busy();
     if (const auto* media = qobject_cast<MediaCompareDialog*>(session.page)) return media->busy();
     if (const auto* registry = qobject_cast<RegistryCompareDialog*>(session.page)) return registry->busy();
+    if (const auto* textMerge = qobject_cast<TextMergeDialog*>(session.page)) return textMerge->busy();
+    if (const auto* folderMerge = qobject_cast<FolderMergeDialog*>(session.page)) return folderMerge->busy();
     if (session.page == binaryPage_) {
         return compareThread_ || searchThread_ || replaceThread_;
     }
@@ -2927,6 +2953,10 @@ void CompareWindow::closeSession(int index)
             registry->cancelCompare();
             return;
         }
+        if (auto* textMerge = qobject_cast<TextMergeDialog*>(session.page)) {
+            textMerge->cancelMerge();
+            return;
+        }
         if (session.workflowId == QLatin1String("text") && session.page) {
             static_cast<TextCompareDialog*>(session.page)->requestCancel();
             statusBar()->showMessage(
@@ -3030,13 +3060,13 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
         return new TextMergeDialog(QString(),
                                    leftFileEdit_->text().trimmed(),
                                    rightFileEdit_->text().trimmed(),
-                                   workflowStack_);
+                                   workflowStack_, appMenus_);
     }
     if (workflowId == QLatin1String("foldermerge")) {
         return new FolderMergeDialog(QString(),
                                      leftFileEdit_->text().trimmed(),
                                      rightFileEdit_->text().trimmed(),
-                                     workflowStack_);
+                                     workflowStack_, appMenus_);
     }
     if (workflowId == QLatin1String("image")) {
         return new ImageCompareDialog(leftFileEdit_->text().trimmed(),
@@ -3551,13 +3581,16 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
     auto* executable = qobject_cast<ExecutableCompareDialog*>(current);
     auto* media = qobject_cast<MediaCompareDialog*>(current);
     auto* registry = qobject_cast<RegistryCompareDialog*>(current);
+    auto* textMerge = qobject_cast<TextMergeDialog*>(current);
+    auto* folderMerge = qobject_cast<FolderMergeDialog*>(current);
     if (table && table->rejectBusyDrop()) return;
     if (image && image->rejectBusyDrop()) return;
     if (archive && archive->rejectBusyDrop()) return;
     if (executable && executable->rejectBusyDrop()) return;
     if (media && media->rejectBusyDrop()) return;
     if (registry && registry->rejectBusyDrop()) return;
-    const auto showDropStatus = [this, textPage, folder, table, image, archive, executable, media, registry](const QString& message) {
+    if (textMerge && textMerge->rejectBusyDrop()) return;
+    const auto showDropStatus = [this, textPage, folder, table, image, archive, executable, media, registry, textMerge, folderMerge](const QString& message) {
         if (textPage) {
             textPage->setDropStatus(message);
         } else if (folder) {
@@ -3574,6 +3607,10 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
             media->setDropStatus(message);
         } else if (registry) {
             registry->setDropStatus(message);
+        } else if (textMerge) {
+            textMerge->setDropStatus(message);
+        } else if (folderMerge) {
+            folderMerge->setDropStatus(message);
         } else {
             statusBar()->show();
             statusLabel_->setText(message);
@@ -3589,8 +3626,11 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
         showDropStatus(text("拖放内容中没有本地文件或文件夹。"));
         return;
     }
-    if (urls.size() > 2) {
-        showDropStatus(text("一次拖放最多只能比较两个本地文件或文件夹。"));
+    const int maxDropCount = (textMerge || folderMerge) ? 3 : 2;
+    if (urls.size() > maxDropCount) {
+        showDropStatus(maxDropCount == 3
+                           ? text("三方合并一次最多拖放三个本地文件或文件夹。")
+                           : text("一次拖放最多只能比较两个本地文件或文件夹。"));
         return;
     }
 
@@ -3654,6 +3694,16 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
     if (registry) {
         const auto side = dropGlobal ? registry->dropSide(*dropGlobal) : std::nullopt;
         registry->dropFiles(paths, side);
+        return;
+    }
+    if (textMerge) {
+        const auto slot = dropGlobal ? textMerge->dropSlot(*dropGlobal) : std::nullopt;
+        textMerge->dropFiles(paths, slot);
+        return;
+    }
+    if (folderMerge) {
+        const auto slot = dropGlobal ? folderMerge->dropSlot(*dropGlobal) : std::nullopt;
+        folderMerge->dropFolders(paths, slot);
         return;
     }
     const bincompare::BinaryInputSide binarySide =
@@ -4142,6 +4192,8 @@ QJsonObject CompareWindow::workflowState(const QString& workflowId, QWidget* pag
     if (const auto* executable = qobject_cast<ExecutableCompareDialog*>(page)) return executable->sessionState();
     if (const auto* media = qobject_cast<MediaCompareDialog*>(page)) return media->sessionState();
     if (const auto* registry = qobject_cast<RegistryCompareDialog*>(page)) return registry->sessionState();
+    if (const auto* textMerge = qobject_cast<TextMergeDialog*>(page)) return textMerge->sessionState();
+    if (const auto* folderMerge = qobject_cast<FolderMergeDialog*>(page)) return folderMerge->sessionState();
     QJsonObject state;
     if (!page) {
         return state;
@@ -4446,6 +4498,8 @@ bool CompareWindow::applyWorkflowState(const QString& workflowId,
     if (auto* executable = qobject_cast<ExecutableCompareDialog*>(page)) return executable->restoreState(state, error);
     if (auto* media = qobject_cast<MediaCompareDialog*>(page)) return media->restoreState(state, error);
     if (auto* registry = qobject_cast<RegistryCompareDialog*>(page)) return registry->restoreState(state, error);
+    if (auto* textMerge = qobject_cast<TextMergeDialog*>(page)) return textMerge->restoreState(state, error);
+    if (auto* folderMerge = qobject_cast<FolderMergeDialog*>(page)) return folderMerge->restoreState(state, error);
     if (!page) {
         if (error) *error = text("无法创建工作区页面：") + workflowId;
         return false;

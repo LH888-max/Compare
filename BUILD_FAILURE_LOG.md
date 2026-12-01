@@ -1,5 +1,12 @@
 # Compare 构建与迭代失败经验日志
 
+## A4-3 三方工作流迁移（Text Merge / Folder Merge）
+
+- 首次 150% Windows 实窗 `test_textmergedialog.exe` 退出码 1：`MERGE_GEOMETRY window=760x520 content=744x389 contentY=103`，正文高度 389 较 75%（390）少 1 像素（100% 实窗及全部 47 项 CTest 已通过）。
+- 实测几何诊断确认根因：`sessionMenuBar=33`、`sessionTabs=22`、`sessionCommandRow=24`、`sessionPathBar=24`、`sessionStatusBar=28`（而状态栏自身 `hint=23`），总非正文高度 131px 导致正文 389px。先前假设 `rulesButton_` 图标尺寸导致偏高并调整 `setIconSize(12,12)` 后复测仍为 389px，已撤销该无效猜测改动。
+- 正确处理：在 `TextMergeDialog::resizeEvent` 中，当独立窗口 `height() < 640` 时将 `statusBar_` 最小高度收紧为 `qMax(24, statusBar_->sizeHint().height())`（仍高于内容 `hint=23` 且满足 `<=28` 约束），同时保留全部 75% 正文高度断言，不放宽测试。
+- 回归验证：重新 Build 后完整 CTest 47/47 全部通过；Windows 100%/150% 实窗 `UiTest`（`mergeShell`/`mergeLifecycle`/`mergeDirtyGuard`）各 7/7 通过、`test_textmergedialog` 100%/150% 及 `test_responsivecommands` 100%/150% 均退出码 0 且 stderr 为空。
+
 ## A4-2 只读查看器迁移审查与修复
 
 - 审查上一轮（GPT）对五个只读查看器（`Archive`、`Executable`、`Image`、`Media`、`Registry`）的 A4-2 迁移改动发现多处缺陷：`archivecomparedialog.cpp`、`executablecomparedialog.cpp`、`mediacomparedialog.cpp`、`registrycomparedialog.cpp` 的 `restoring_(false)` 与 `ShellStatus` 构造被错误插入自由函数 `text()`；`imagecomparedialog.cpp` 缺少 `ShellStatus` 声明与 `restoring_` 初始化；五页残留孤立 `sessionCommandRow` 控件与重复 `sessionPathBar` 对象名，缺少终态 `busyChanged()` 与菜单动作同步；`comparewindow.cpp` 的 `trackDirty()`、`closeSession()` 与 `handleDrop()` 中五个只读查看器分支因嵌套或条件错误全部不可达。
