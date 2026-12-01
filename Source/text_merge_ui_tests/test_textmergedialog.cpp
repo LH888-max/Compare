@@ -1,7 +1,9 @@
 #include "textmergedialog.h"
 
 #include <QAbstractButton>
+#include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileDialog>
@@ -11,6 +13,7 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QSplitter>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -501,6 +504,72 @@ int main(int argc, char* argv[])
     failures += !require(tryClose(QMessageBox::Discard) && closeDialog.isNull(),
                          "discarding on close must allow merge dialog to close");
     if (closeDialog) delete closeDialog;
+
+    // F1a-4: Manual alignment UI actions, anchor highlighting, undo/clear, and ignoreComments persistence
+    {
+        const QString aBase = directory.filePath(QStringLiteral("anchor_base.txt"));
+        const QString aLeft = directory.filePath(QStringLiteral("anchor_left.txt"));
+        const QString aRight = directory.filePath(QStringLiteral("anchor_right.txt"));
+        QByteArray aLeftData = "alpha\n";
+        for (int i = 0; i < 10; ++i) aLeftData += "ins-" + QByteArray::number(i) + "\n";
+        aLeftData += "mark\ntail\n";
+        failures += !require(writeFile(aBase, "alpha\nb1\nb2\nmark\ntail\n")
+                             && writeFile(aLeft, aLeftData)
+                             && writeFile(aRight, "alpha\nb1\nb2\nmark\ntail-r\n"),
+                             "anchor UI fixtures should be written");
+
+        TextMergeDialog anchorDlg(aBase, aLeft, aRight);
+        anchorDlg.show();
+        app.processEvents();
+        auto* pinLeft = anchorDlg.findChild<QAction*>(QStringLiteral("mergePinLeftAction"));
+        auto* pinRight = anchorDlg.findChild<QAction*>(QStringLiteral("mergePinRightAction"));
+        auto* undoAlign = anchorDlg.findChild<QAction*>(QStringLiteral("mergeUndoAlignAction"));
+        auto* clearAlign = anchorDlg.findChild<QAction*>(QStringLiteral("mergeClearAlignAction"));
+        auto* commentCheck = anchorDlg.findChild<QCheckBox*>(QStringLiteral("mergeIgnoreComments"));
+        auto* lookahead = anchorDlg.findChild<QSpinBox*>(QStringLiteral("mergeLookahead"));
+        auto* aBasePreview = anchorDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeBasePreview"));
+        auto* aLeftPreview = anchorDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeLeftPreview"));
+        auto* aMergeBtn = anchorDlg.findChild<QPushButton*>(QStringLiteral("mergeButton"));
+        auto* aOutput = anchorDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
+
+        failures += !require(pinLeft && pinRight && undoAlign && clearAlign && commentCheck
+                             && !undoAlign->isEnabled() && !clearAlign->isEnabled(),
+                             "F1a-4 merge anchor actions and comment toggle should be discoverable");
+
+        QString anchorErr;
+        const bool added1 = anchorDlg.addAnchor(false, 4, 12, &anchorErr);
+        const bool rejectedCross = !anchorDlg.addAnchor(false, 5, 10, &anchorErr);
+        app.processEvents();
+        failures += !require(added1 && rejectedCross
+                             && anchorErr.contains(QString::fromUtf8("交叉"))
+                             && anchorDlg.anchorCount() == 1
+                             && undoAlign->isEnabled() && clearAlign->isEnabled()
+                             && aBasePreview && !aBasePreview->extraSelections().isEmpty()
+                             && aLeftPreview && !aLeftPreview->extraSelections().isEmpty(),
+                             "addAnchor should highlight anchored lines and reject crossing anchors in Chinese");
+
+        if (lookahead) lookahead->setValue(2);
+        if (commentCheck) commentCheck->setChecked(true);
+        const QJsonObject savedState = anchorDlg.sessionState();
+        failures += !require(savedState.value(QStringLiteral("mergeIgnoreComments")).toBool(),
+                             "merge sessionState should persist mergeIgnoreComments");
+
+        if (aMergeBtn) aMergeBtn->click();
+        timer.restart();
+        while (timer.elapsed() < 5000 && (!aMergeBtn || !aMergeBtn->isEnabled()
+                                          || !aOutput || aOutput->toPlainText().isEmpty())) {
+            app.processEvents();
+            QThread::msleep(5);
+        }
+        failures += !require(aOutput
+                             && aOutput->toPlainText().contains(QStringLiteral("ins-9\nmark\ntail-r\n"))
+                             && !aOutput->toPlainText().contains(QStringLiteral("<<<<<<<")),
+                             "running merge with manual anchor should cleanly align and merge without conflict");
+
+        anchorDlg.undoAnchor();
+        failures += !require(anchorDlg.anchorCount() == 0,
+                             "undoAnchor should revert the previous manual anchor");
+    }
 
     if (failures == 0) std::cout << "All text merge dialog tests passed" << std::endl;
     return failures == 0 ? 0 : 1;

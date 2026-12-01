@@ -3,9 +3,11 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStringList>
 
+#include <algorithm>
 #include <limits>
 
 namespace {
@@ -35,14 +37,109 @@ QByteArray stripLineEnding(const QByteArray& data)
     return data.left(length);
 }
 
+bool isMergeCPreprocessor(const QString& value, int hashPos)
+{
+    static const QRegularExpression ppRx(
+        QStringLiteral("^#(include|define|undef|ifdef|ifndef|if|elif|else|endif|pragma|error|line|warning)\\b"));
+    return ppRx.match(value.mid(hashPos)).hasMatch();
+}
+
+QString stripMergeComments(const QString& input)
+{
+    QString out;
+    out.reserve(input.size());
+    const int n = input.size();
+    bool inSingle = false;
+    bool inDouble = false;
+    bool inBlock = false;
+    int i = 0;
+    while (i < n) {
+        const QChar ch = input.at(i);
+        const QChar next = (i + 1 < n) ? input.at(i + 1) : QChar();
+        if (inBlock) {
+            if (ch == QLatin1Char('*') && next == QLatin1Char('/')) {
+                inBlock = false;
+                i += 2;
+            } else {
+                ++i;
+            }
+            continue;
+        }
+        if (inSingle) {
+            out.append(ch);
+            if (ch == QLatin1Char('\\') && i + 1 < n) {
+                out.append(next);
+                i += 2;
+                continue;
+            }
+            if (ch == QLatin1Char('\'')) inSingle = false;
+            ++i;
+            continue;
+        }
+        if (inDouble) {
+            out.append(ch);
+            if (ch == QLatin1Char('\\') && i + 1 < n) {
+                out.append(next);
+                i += 2;
+                continue;
+            }
+            if (ch == QLatin1Char('"')) inDouble = false;
+            ++i;
+            continue;
+        }
+        if (ch == QLatin1Char('\'')) {
+            inSingle = true;
+            out.append(ch);
+            ++i;
+            continue;
+        }
+        if (ch == QLatin1Char('"')) {
+            inDouble = true;
+            out.append(ch);
+            ++i;
+            continue;
+        }
+        if (ch == QLatin1Char('/') && next == QLatin1Char('/')) {
+            while (!out.isEmpty() && (out.back() == QLatin1Char(' ') || out.back() == QLatin1Char('\t'))) {
+                out.chop(1);
+            }
+            break;
+        }
+        if (ch == QLatin1Char('/') && next == QLatin1Char('*')) {
+            inBlock = true;
+            i += 2;
+            continue;
+        }
+        if (ch == QLatin1Char('-') && next == QLatin1Char('-')
+            && (i + 2 == n || input.at(i + 2).isSpace())) {
+            while (!out.isEmpty() && (out.back() == QLatin1Char(' ') || out.back() == QLatin1Char('\t'))) {
+                out.chop(1);
+            }
+            break;
+        }
+        if (ch == QLatin1Char('#') && !isMergeCPreprocessor(input, i)) {
+            while (!out.isEmpty() && (out.back() == QLatin1Char(' ') || out.back() == QLatin1Char('\t'))) {
+                out.chop(1);
+            }
+            break;
+        }
+        out.append(ch);
+        ++i;
+    }
+    return out;
+}
+
 QByteArray normalize(const QByteArray& data,
                      const textmerge::TextMergeOptions& options)
 {
     const QByteArray withoutEnding = stripLineEnding(data);
-    if (!options.ignoreWhitespace && !options.ignoreCase) {
+    if (!options.ignoreWhitespace && !options.ignoreCase && !options.ignoreComments) {
         return withoutEnding;
     }
     QString value = QString::fromUtf8(withoutEnding);
+    if (options.ignoreComments) {
+        value = stripMergeComments(value);
+    }
     if (options.ignoreWhitespace) {
         value = value.simplified();
     }
@@ -110,24 +207,38 @@ bool appendLines(QByteArray* output,
     return true;
 }
 
-QVector<Change> buildChanges(const QVector<QByteArray>& baseLines,
-                             const QVector<QByteArray>& sideLines,
-                             const textmerge::TextMergeOptions& options,
-                             const textmerge::CancelCallback& shouldCancel,
-                             bool* canceled)
+void appendChangeMerged(QVector<Change>* changes, const Change& change)
 {
-    const QVector<QByteArray> baseNormalized = normalizedLines(baseLines, options);
-    const QVector<QByteArray> sideNormalized = normalizedLines(sideLines, options);
-    QVector<Change> changes;
-    int baseIndex = 0;
-    int sideIndex = 0;
+    if (!changes->isEmpty() && changes->last().baseEnd == change.baseStart) {
+        changes->last().baseEnd = change.baseEnd;
+        changes->last().replacement += change.replacement;
+    } else {
+        changes->append(change);
+    }
+}
+
+void buildChangesSlice(const QVector<QByteArray>& baseLines,
+                       const QVector<QByteArray>& baseNormalized,
+                       int baseFrom,
+                       int baseTo,
+                       const QVector<QByteArray>& sideLines,
+                       const QVector<QByteArray>& sideNormalized,
+                       int sideFrom,
+                       int sideTo,
+                       const textmerge::TextMergeOptions& options,
+                       const textmerge::CancelCallback& shouldCancel,
+                       bool* canceled,
+                       QVector<Change>* changes)
+{
+    int baseIndex = baseFrom;
+    int sideIndex = sideFrom;
     quint64 iterations = 0;
-    while (baseIndex < baseLines.size() || sideIndex < sideLines.size()) {
+    while (baseIndex < baseTo || sideIndex < sideTo) {
         if ((++iterations & 0x3ffu) == 0 && shouldCancel && shouldCancel()) {
             *canceled = true;
-            return QVector<Change>();
+            return;
         }
-        if (baseIndex < baseLines.size() && sideIndex < sideLines.size()
+        if (baseIndex < baseTo && sideIndex < sideTo
             && baseNormalized.at(baseIndex) == sideNormalized.at(sideIndex)) {
             ++baseIndex;
             ++sideIndex;
@@ -137,8 +248,8 @@ QVector<Change> buildChanges(const QVector<QByteArray>& baseLines,
         int matchBase = -1;
         int matchSide = -1;
         int bestScore = (std::numeric_limits<int>::max)();
-        const int baseEnd = qMin(baseLines.size(), baseIndex + options.lookaheadLines + 1);
-        const int sideEnd = qMin(sideLines.size(), sideIndex + options.lookaheadLines + 1);
+        const int baseEnd = qMin(baseTo, baseIndex + options.lookaheadLines + 1);
+        const int sideEnd = qMin(sideTo, sideIndex + options.lookaheadLines + 1);
         for (int i = baseIndex; i < baseEnd; ++i) {
             for (int j = sideIndex; j < sideEnd; ++j) {
                 if (i == baseIndex && j == sideIndex) {
@@ -168,28 +279,97 @@ QVector<Change> buildChanges(const QVector<QByteArray>& baseLines,
             }
             baseIndex = matchBase;
             sideIndex = matchSide;
-        } else if (baseIndex >= baseLines.size()) {
+        } else if (baseIndex >= baseTo) {
             change.baseEnd = baseIndex;
-            while (sideIndex < sideLines.size()) {
+            while (sideIndex < sideTo) {
                 change.replacement.append(sideLines.at(sideIndex++));
             }
-        } else if (sideIndex >= sideLines.size()) {
-            change.baseEnd = baseLines.size();
-            baseIndex = baseLines.size();
+        } else if (sideIndex >= sideTo) {
+            change.baseEnd = baseTo;
+            baseIndex = baseTo;
         } else {
             change.baseEnd = baseIndex + 1;
             change.replacement.append(sideLines.at(sideIndex));
             ++baseIndex;
             ++sideIndex;
         }
+        appendChangeMerged(changes, change);
+    }
+}
 
-        if (!changes.isEmpty() && changes.last().baseEnd == change.baseStart) {
-            changes.last().baseEnd = change.baseEnd;
-            changes.last().replacement += change.replacement;
-        } else {
-            changes.append(change);
+bool prepareSideAnchors(const QVector<textmerge::MergeAnchor>& allAnchors,
+                        bool rightSide,
+                        int baseCount,
+                        int sideCount,
+                        QVector<QPair<int, int> >* outAnchors,
+                        QString* error)
+{
+    outAnchors->clear();
+    for (const textmerge::MergeAnchor& anchor : allAnchors) {
+        if (anchor.rightSide != rightSide) continue;
+        if (anchor.baseLine == 0 || anchor.baseLine > static_cast<quint64>(baseCount)
+            || anchor.sideLine == 0 || anchor.sideLine > static_cast<quint64>(sideCount)) {
+            if (error) {
+                *error = text("三方合并手工对齐锚点行号超出文件范围，请检查后重试。");
+            }
+            return false;
+        }
+        outAnchors->append(qMakePair(static_cast<int>(anchor.baseLine - 1),
+                                     static_cast<int>(anchor.sideLine - 1)));
+    }
+    std::sort(outAnchors->begin(), outAnchors->end(),
+              [](const QPair<int, int>& a, const QPair<int, int>& b) {
+                  return a.first != b.first ? a.first < b.first : a.second < b.second;
+              });
+    for (int i = 1; i < outAnchors->size(); ++i) {
+        if (outAnchors->at(i).first <= outAnchors->at(i - 1).first
+            || outAnchors->at(i).second <= outAnchors->at(i - 1).second) {
+            if (error) {
+                *error = text("三方合并手工对齐锚点存在重复或交叉冲突，请检查后重试。");
+            }
+            return false;
         }
     }
+    return true;
+}
+
+QVector<Change> buildChanges(const QVector<QByteArray>& baseLines,
+                             const QVector<QByteArray>& sideLines,
+                             const QVector<QPair<int, int> >& anchors,
+                             const textmerge::TextMergeOptions& options,
+                             const textmerge::CancelCallback& shouldCancel,
+                             bool* canceled)
+{
+    const QVector<QByteArray> baseNormalized = normalizedLines(baseLines, options);
+    const QVector<QByteArray> sideNormalized = normalizedLines(sideLines, options);
+    QVector<Change> changes;
+    if (anchors.isEmpty()) {
+        buildChangesSlice(baseLines, baseNormalized, 0, baseLines.size(),
+                          sideLines, sideNormalized, 0, sideLines.size(),
+                          options, shouldCancel, canceled, &changes);
+        return changes;
+    }
+
+    int curBase = 0;
+    int curSide = 0;
+    for (const QPair<int, int>& anchor : anchors) {
+        buildChangesSlice(baseLines, baseNormalized, curBase, anchor.first,
+                          sideLines, sideNormalized, curSide, anchor.second,
+                          options, shouldCancel, canceled, &changes);
+        if (*canceled) return QVector<Change>();
+        if (baseNormalized.at(anchor.first) != sideNormalized.at(anchor.second)) {
+            Change pinned;
+            pinned.baseStart = anchor.first;
+            pinned.baseEnd = anchor.first + 1;
+            pinned.replacement.append(sideLines.at(anchor.second));
+            changes.append(pinned);
+        }
+        curBase = anchor.first + 1;
+        curSide = anchor.second + 1;
+    }
+    buildChangesSlice(baseLines, baseNormalized, curBase, baseLines.size(),
+                      sideLines, sideNormalized, curSide, sideLines.size(),
+                      options, shouldCancel, canceled, &changes);
     return changes;
 }
 
@@ -276,6 +456,7 @@ namespace textmerge {
 TextMergeOptions::TextMergeOptions()
     : ignoreWhitespace(false),
       ignoreCase(false),
+      ignoreComments(false),
       lookaheadLines(64),
       maxInputBytes(64ull * 1024ull * 1024ull),
       maxOutputBytes(256ull * 1024ull * 1024ull),
@@ -366,15 +547,24 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         return result;
     }
 
+    QVector<QPair<int, int> > leftAnchors;
+    QVector<QPair<int, int> > rightAnchors;
+    if (!prepareSideAnchors(options.anchors, false, baseLines.size(), leftLines.size(),
+                            &leftAnchors, &result.error)
+        || !prepareSideAnchors(options.anchors, true, baseLines.size(), rightLines.size(),
+                               &rightAnchors, &result.error)) {
+        return result;
+    }
+
     bool canceled = false;
     const QVector<Change> leftChanges = buildChanges(
-        baseLines, leftLines, options, shouldCancel, &canceled);
+        baseLines, leftLines, leftAnchors, options, shouldCancel, &canceled);
     if (canceled) {
         result.canceled = true;
         return result;
     }
     const QVector<Change> rightChanges = buildChanges(
-        baseLines, rightLines, options, shouldCancel, &canceled);
+        baseLines, rightLines, rightAnchors, options, shouldCancel, &canceled);
     if (canceled) {
         result.canceled = true;
         return result;

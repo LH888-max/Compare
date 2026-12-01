@@ -11,11 +11,25 @@
 
 namespace textmerge {
 
+struct MergeAnchor {
+    bool rightSide = false;
+    quint64 baseLine = 0;
+    quint64 sideLine = 0;
+
+    bool operator==(const MergeAnchor& other) const
+    {
+        return rightSide == other.rightSide
+            && baseLine == other.baseLine
+            && sideLine == other.sideLine;
+    }
+};
+
 struct TextMergeOptions {
     TextMergeOptions();
 
     bool ignoreWhitespace;
     bool ignoreCase;
+    bool ignoreComments;
     int lookaheadLines;
     quint64 maxInputBytes;
     quint64 maxOutputBytes;
@@ -23,6 +37,7 @@ struct TextMergeOptions {
     QString leftLabel;
     QString baseLabel;
     QString rightLabel;
+    QVector<MergeAnchor> anchors;
 };
 
 struct TextMergeConflict {

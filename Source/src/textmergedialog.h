@@ -47,6 +47,11 @@ public:
     void dropFiles(const QStringList& paths, std::optional<int> slot);
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error);
+    bool addAnchor(bool rightSide, quint64 baseLine, quint64 sideLine, QString* error = nullptr);
+    bool pinCurrentLine(bool rightSide);
+    void undoAnchor();
+    void clearAnchors();
+    int anchorCount() const { return anchors_.size(); }
 
 signals:
     void dirtyChanged(bool dirty);
@@ -92,6 +97,8 @@ private:
     void invalidateConflictNavigation();
     void notifyDirty();
     void notifyInputsChanged();
+    void updateAnchorMarks();
+    void syncAnchorActions();
 
     workflowux::CompareShell* shell_;
     workflowux::ShellStatus* statusBar_;
@@ -107,6 +114,7 @@ private:
     QGridLayout* pathLayout_;
     QCheckBox* ignoreWhitespaceCheck_;
     QCheckBox* ignoreCaseCheck_;
+    QCheckBox* ignoreCommentsCheck_;
     QSpinBox* lookaheadSpin_;
     QToolButton* rulesButton_;
     QWidget* rulesWidget_;
@@ -119,6 +127,10 @@ private:
     QAction* leftBrowseAction_;
     QAction* rightBrowseAction_;
     QAction* saveAction_;
+    QAction* pinLeftAction_;
+    QAction* pinRightAction_;
+    QAction* undoAlignAction_;
+    QAction* clearAlignAction_;
     QProgressBar* progressBar_;
     QLabel* statusLabel_;
     QWidget* conflictActionsWidget_;
@@ -138,6 +150,8 @@ private:
     TextMergeThread* thread_;
     QByteArray originalMergedText_;
     QVector<textmerge::TextMergeConflict> conflicts_;
+    QVector<textmerge::MergeAnchor> anchors_;
+    QVector<QVector<textmerge::MergeAnchor> > anchorUndo_;
     int currentConflict_;
     bool conflictNavigationValid_;
     bool choicesModified_ = false;

@@ -114,6 +114,56 @@ int main(int argc, char* argv[])
     failures += !require(saved.open(QIODevice::ReadOnly) && saved.readAll() == QByteArray("merged\n"),
                          "saved output should match exactly");
 
+    // F1a-4: Manual alignment anchors + ignoreComments in 3-way text merge
+    {
+        QByteArray baseAnchorData = "alpha\nbody-1\nbody-2\nanchor-target\ntail\n";
+        QByteArray leftAnchorData = "alpha\n";
+        for (int i = 0; i < 10; ++i) {
+            leftAnchorData += QByteArray("left-ins-") + QByteArray::number(i) + "\n";
+        }
+        leftAnchorData += "anchor-target\ntail\n";
+        QByteArray rightAnchorData = "alpha\nbody-1\nbody-2\nanchor-target\ntail-right\n";
+        failures += !require(writeFile(base, baseAnchorData)
+                             && writeFile(left, leftAnchorData)
+                             && writeFile(right, rightAnchorData),
+                             "anchor merge fixtures should be written");
+
+        textmerge::TextMergeOptions anchoredOpts;
+        anchoredOpts.lookaheadLines = 2;
+        const auto unanchored = textmerge::mergeTextFiles(base, left, right, anchoredOpts);
+        failures += !require(unanchored.ok && !unanchored.clean,
+                             "without manual anchor, a 10-line shift beyond lookahead=2 should conflict");
+
+        textmerge::MergeAnchor pin;
+        pin.rightSide = false;
+        pin.baseLine = 4;
+        pin.sideLine = 12;
+        anchoredOpts.anchors.append(pin);
+        const auto anchored = textmerge::mergeTextFiles(base, left, right, anchoredOpts);
+        failures += !require(anchored.ok && anchored.clean
+                             && anchored.mergedText.contains("left-ins-9\nanchor-target\ntail-right\n"),
+                             "manual anchor pinning base line 4 to left line 12 should merge cleanly");
+
+        // Crossing anchors must be rejected with Chinese diagnostic
+        textmerge::TextMergeOptions crossOpts;
+        crossOpts.anchors.append(textmerge::MergeAnchor{false, 2, 5});
+        crossOpts.anchors.append(textmerge::MergeAnchor{false, 4, 3});
+        const auto crossRes = textmerge::mergeTextFiles(base, left, right, crossOpts);
+        failures += !require(!crossRes.ok && crossRes.error.contains(QString::fromUtf8("交叉")),
+                             "crossing merge anchors must be rejected with Chinese error");
+
+        // ignoreComments prevents false conflicts on comment-only edits
+        failures += !require(writeFile(base, "int x = 1; // base\n")
+                             && writeFile(left, "int x = 1; // left note\n")
+                             && writeFile(right, "int x = 1; // right note\n"),
+                             "comment merge fixtures should be written");
+        textmerge::TextMergeOptions commentOpts;
+        commentOpts.ignoreComments = true;
+        const auto commentMerge = textmerge::mergeTextFiles(base, left, right, commentOpts);
+        failures += !require(commentMerge.ok && commentMerge.clean,
+                             "ignoreComments should allow comment-only 3-way edits to merge cleanly");
+    }
+
     if (failures == 0) std::cout << "All text merger tests passed" << std::endl;
     return failures == 0 ? 0 : 1;
 }

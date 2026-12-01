@@ -4,6 +4,7 @@
 #include "responsivecommandbar.h"
 #include "workflowux.h"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QAction>
 #include <QCloseEvent>
@@ -18,6 +19,7 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -30,9 +32,11 @@
 #include <QSplitter>
 #include <QTableWidget>
 #include <QTableWidgetItem>
+#include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTextEdit>
+#include <QTextFormat>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -110,6 +114,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
       pathLayout_(0),
       ignoreWhitespaceCheck_(new QCheckBox(text("忽略空白差异"), this)),
       ignoreCaseCheck_(new QCheckBox(text("忽略大小写"), this)),
+      ignoreCommentsCheck_(new QCheckBox(text("忽略注释"), this)),
       lookaheadSpin_(new QSpinBox(this)),
       rulesButton_(new QToolButton(this)),
       rulesWidget_(new QWidget(this)),
@@ -122,6 +127,10 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
       leftBrowseAction_(new QAction(text("选择左侧文件..."), this)),
       rightBrowseAction_(new QAction(text("选择右侧文件..."), this)),
       saveAction_(new QAction(text("保存结果"), this)),
+      pinLeftAction_(new QAction(text("锚定左侧当前行到基准"), this)),
+      pinRightAction_(new QAction(text("锚定右侧当前行到基准"), this)),
+      undoAlignAction_(new QAction(text("撤销手工对齐"), this)),
+      clearAlignAction_(new QAction(text("清空手工对齐"), this)),
       progressBar_(nullptr),
       statusLabel_(nullptr),
       conflictActionsWidget_(new QWidget(this)),
@@ -169,7 +178,23 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     rulesWidget_->setObjectName(QStringLiteral("mergeRulesWidget"));
     ignoreWhitespaceCheck_->setObjectName(QStringLiteral("mergeIgnoreWhitespace"));
     ignoreCaseCheck_->setObjectName(QStringLiteral("mergeIgnoreCase"));
+    ignoreCommentsCheck_->setObjectName(QStringLiteral("mergeIgnoreComments"));
+    ignoreCommentsCheck_->setToolTip(text("合并时忽略常见语言注释差异（//、/* */、#、--）"));
     lookaheadSpin_->setObjectName(QStringLiteral("mergeLookahead"));
+    pinLeftAction_->setObjectName(QStringLiteral("mergePinLeftAction"));
+    pinLeftAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+L")));
+    pinLeftAction_->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    pinLeftAction_->setToolTip(text("将左侧光标所在行与基准光标所在行强制对齐，点击开始合并后生效"));
+    pinRightAction_->setObjectName(QStringLiteral("mergePinRightAction"));
+    pinRightAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+R")));
+    pinRightAction_->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    pinRightAction_->setToolTip(text("将右侧光标所在行与基准光标所在行强制对齐，点击开始合并后生效"));
+    undoAlignAction_->setObjectName(QStringLiteral("mergeUndoAlignAction"));
+    clearAlignAction_->setObjectName(QStringLiteral("mergeClearAlignAction"));
+    connect(pinLeftAction_, &QAction::triggered, this, [this]() { pinCurrentLine(false); });
+    connect(pinRightAction_, &QAction::triggered, this, [this]() { pinCurrentLine(true); });
+    connect(undoAlignAction_, &QAction::triggered, this, &TextMergeDialog::undoAnchor);
+    connect(clearAlignAction_, &QAction::triggered, this, &TextMergeDialog::clearAnchors);
     mergeButton_->setObjectName(QStringLiteral("mergeButton"));
     cancelButton_->setObjectName(QStringLiteral("mergeCancelButton"));
     saveButton_->setObjectName(QStringLiteral("mergeSaveButton"));
@@ -249,6 +274,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     rulesLayout->setSpacing(6);
     rulesLayout->addWidget(ignoreWhitespaceCheck_);
     rulesLayout->addWidget(ignoreCaseCheck_);
+    rulesLayout->addWidget(ignoreCommentsCheck_);
     rulesLayout->addWidget(new QLabel(text("重同步前瞻行"), rulesWidget_));
     rulesLayout->addWidget(lookaheadSpin_);
     rulesLayout->addStretch(1);
@@ -323,7 +349,11 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     shellCommands.edit = {{QString(), nullptr, buttonAction(text("采用基准"), useBaseButton_)},
                           {QString(), nullptr, buttonAction(text("采用左侧"), useLeftButton_)},
                           {QString(), nullptr, buttonAction(text("采用右侧"), useRightButton_)},
-                          {QString(), nullptr, buttonAction(text("采用两侧"), useBothButton_)}};
+                          {QString(), nullptr, buttonAction(text("采用两侧"), useBothButton_)},
+                          {QString(), nullptr, pinLeftAction_},
+                          {QString(), nullptr, pinRightAction_},
+                          {QString(), nullptr, undoAlignAction_},
+                          {QString(), nullptr, clearAlignAction_}};
     shellCommands.search = {{QString(), nullptr, buttonAction(text("上一冲突"), previousConflictButton_)},
                             {QString(), nullptr, buttonAction(text("下一冲突"), nextConflictButton_)}};
     shellCommands.tools = {{QString(), nullptr, buttonAction(text("合并规则"), rulesButton_)}};
@@ -339,11 +369,22 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     statusLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     statusLabel_->setToolTip(statusLabel_->text());
 
-    connect(baseEdit_, &QLineEdit::textChanged, this, &TextMergeDialog::notifyInputsChanged);
-    connect(leftEdit_, &QLineEdit::textChanged, this, &TextMergeDialog::notifyInputsChanged);
-    connect(rightEdit_, &QLineEdit::textChanged, this, &TextMergeDialog::notifyInputsChanged);
+    connect(baseEdit_, &QLineEdit::textChanged, this, [this]() {
+        if (!restoring_ && !anchors_.isEmpty()) clearAnchors();
+        notifyInputsChanged();
+    });
+    connect(leftEdit_, &QLineEdit::textChanged, this, [this]() {
+        if (!restoring_ && !anchors_.isEmpty()) clearAnchors();
+        notifyInputsChanged();
+    });
+    connect(rightEdit_, &QLineEdit::textChanged, this, [this]() {
+        if (!restoring_ && !anchors_.isEmpty()) clearAnchors();
+        notifyInputsChanged();
+    });
     connect(ignoreWhitespaceCheck_, &QCheckBox::toggled, this, &TextMergeDialog::notifyInputsChanged);
     connect(ignoreCaseCheck_, &QCheckBox::toggled, this, &TextMergeDialog::notifyInputsChanged);
+    connect(ignoreCommentsCheck_, &QCheckBox::toggled, this, &TextMergeDialog::notifyInputsChanged);
+    syncAnchorActions();
     connect(lookaheadSpin_, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
             this, &TextMergeDialog::notifyInputsChanged);
     connect(baseButton_, &QPushButton::clicked, this, &TextMergeDialog::browseBase);
@@ -497,6 +538,7 @@ QJsonObject TextMergeDialog::sessionState() const
             {QStringLiteral("rightPathEdit"), rightEdit_->text()},
             {QStringLiteral("mergeIgnoreWhitespace"), ignoreWhitespaceCheck_->isChecked()},
             {QStringLiteral("mergeIgnoreCase"), ignoreCaseCheck_->isChecked()},
+            {QStringLiteral("mergeIgnoreComments"), ignoreCommentsCheck_->isChecked()},
             {QStringLiteral("mergeLookahead"), lookaheadSpin_->value()}};
 }
 
@@ -507,6 +549,8 @@ bool TextMergeDialog::restoreState(const QJsonObject& state, QString* error)
         return false;
     }
     restoring_ = true;
+    anchors_.clear();
+    anchorUndo_.clear();
     const QString base = state.value(QStringLiteral("basePathEdit")).toString();
     const QString left = state.value(QStringLiteral("leftPathEdit")).toString();
     const QString right = state.value(QStringLiteral("rightPathEdit")).toString();
@@ -515,12 +559,136 @@ bool TextMergeDialog::restoreState(const QJsonObject& state, QString* error)
     rightEdit_->setText(right);
     ignoreWhitespaceCheck_->setChecked(state.value(QStringLiteral("mergeIgnoreWhitespace")).toBool());
     ignoreCaseCheck_->setChecked(state.value(QStringLiteral("mergeIgnoreCase")).toBool());
+    ignoreCommentsCheck_->setChecked(state.value(QStringLiteral("mergeIgnoreComments")).toBool(false));
     lookaheadSpin_->setValue(state.value(QStringLiteral("mergeLookahead")).toInt(64));
     loadSourcePreview(base, basePreview_);
     loadSourcePreview(left, leftPreview_);
     loadSourcePreview(right, rightPreview_);
+    updateAnchorMarks();
+    syncAnchorActions();
     restoring_ = false;
     return true;
+}
+
+bool TextMergeDialog::addAnchor(bool rightSide,
+                                quint64 baseLine,
+                                quint64 sideLine,
+                                QString* error)
+{
+    if (thread_) {
+        if (error) *error = text("合并任务正在运行，请等待结束后再添加手工对齐。");
+        return false;
+    }
+    const quint64 baseMax = static_cast<quint64>(basePreview_->document()->blockCount());
+    const QPlainTextEdit* sideEdit = rightSide ? rightPreview_ : leftPreview_;
+    const quint64 sideMax = static_cast<quint64>(sideEdit->document()->blockCount());
+    if (baseLine == 0 || sideLine == 0
+        || (baseMax > 0 && baseLine > baseMax)
+        || (sideMax > 0 && sideLine > sideMax)) {
+        if (error) *error = text("手工对齐行号超出当前预览范围。");
+        return false;
+    }
+    for (const textmerge::MergeAnchor& existing : anchors_) {
+        if (existing.rightSide != rightSide) continue;
+        if (existing.baseLine == baseLine || existing.sideLine == sideLine) {
+            if (error) *error = text("该行已存在手工对齐锚点，请先撤销或清空后重设。");
+            return false;
+        }
+        if ((existing.baseLine < baseLine && existing.sideLine > sideLine)
+            || (existing.baseLine > baseLine && existing.sideLine < sideLine)) {
+            if (error) *error = text("新的手工对齐锚点与已有锚点交叉冲突，已拒绝。");
+            return false;
+        }
+    }
+    anchorUndo_.append(anchors_);
+    textmerge::MergeAnchor anchor;
+    anchor.rightSide = rightSide;
+    anchor.baseLine = baseLine;
+    anchor.sideLine = sideLine;
+    anchors_.append(anchor);
+    updateAnchorMarks();
+    syncAnchorActions();
+    const QString sideLabel = rightSide ? text("右侧") : text("左侧");
+    statusLabel_->setText(
+        text("已锚定%1第 %2 行 ↔ 基准第 %3 行（当前共 %4 处手工对齐），点击“开始合并”重算。")
+            .arg(sideLabel).arg(sideLine).arg(baseLine).arg(anchors_.size()));
+    return true;
+}
+
+bool TextMergeDialog::pinCurrentLine(bool rightSide)
+{
+    const quint64 baseLine = static_cast<quint64>(basePreview_->textCursor().blockNumber() + 1);
+    const QPlainTextEdit* sideEdit = rightSide ? rightPreview_ : leftPreview_;
+    const quint64 sideLine = static_cast<quint64>(sideEdit->textCursor().blockNumber() + 1);
+    QString err;
+    if (!addAnchor(rightSide, baseLine, sideLine, &err)) {
+        statusLabel_->setText(err);
+        return false;
+    }
+    return true;
+}
+
+void TextMergeDialog::undoAnchor()
+{
+    if (thread_ || anchorUndo_.isEmpty()) return;
+    anchors_ = anchorUndo_.takeLast();
+    updateAnchorMarks();
+    syncAnchorActions();
+    statusLabel_->setText(text("已撤销上一步手工对齐，剩余 %1 处锚点。").arg(anchors_.size()));
+}
+
+void TextMergeDialog::clearAnchors()
+{
+    if (thread_) return;
+    if (!anchors_.isEmpty()) {
+        anchorUndo_.append(anchors_);
+        anchors_.clear();
+    }
+    updateAnchorMarks();
+    syncAnchorActions();
+    statusLabel_->setText(text("已清空全部三方合并手工对齐锚点。"));
+}
+
+void TextMergeDialog::updateAnchorMarks()
+{
+    const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const QColor bg = dark ? QColor(20, 68, 82) : QColor(214, 244, 250);
+    const auto buildMarks = [&bg](QPlainTextEdit* editor, const QVector<quint64>& lines) {
+        QList<QTextEdit::ExtraSelection> selections;
+        for (quint64 line : lines) {
+            if (line == 0) continue;
+            const QTextBlock block = editor->document()->findBlockByNumber(
+                static_cast<int>(line - 1));
+            if (!block.isValid()) continue;
+            QTextEdit::ExtraSelection sel;
+            sel.cursor = QTextCursor(block);
+            sel.format.setProperty(QTextFormat::FullWidthSelection, true);
+            sel.format.setBackground(bg);
+            selections.append(sel);
+        }
+        editor->setExtraSelections(selections);
+    };
+    QVector<quint64> baseLines;
+    QVector<quint64> leftLines;
+    QVector<quint64> rightLines;
+    for (const textmerge::MergeAnchor& a : anchors_) {
+        baseLines.append(a.baseLine);
+        if (a.rightSide) rightLines.append(a.sideLine);
+        else leftLines.append(a.sideLine);
+    }
+    buildMarks(basePreview_, baseLines);
+    buildMarks(leftPreview_, leftLines);
+    buildMarks(rightPreview_, rightLines);
+    setProperty("mergeAnchorCount", anchors_.size());
+}
+
+void TextMergeDialog::syncAnchorActions()
+{
+    const bool enabled = !thread_;
+    pinLeftAction_->setEnabled(enabled);
+    pinRightAction_->setEnabled(enabled);
+    undoAlignAction_->setEnabled(enabled && !anchorUndo_.isEmpty());
+    clearAlignAction_->setEnabled(enabled && !anchors_.isEmpty());
 }
 
 bool TextMergeDialog::hasUnsavedChanges() const
@@ -615,7 +783,9 @@ void TextMergeDialog::startMerge()
     textmerge::TextMergeOptions options;
     options.ignoreWhitespace = ignoreWhitespaceCheck_->isChecked();
     options.ignoreCase = ignoreCaseCheck_->isChecked();
+    options.ignoreComments = ignoreCommentsCheck_->isChecked();
     options.lookaheadLines = lookaheadSpin_->value();
+    options.anchors = anchors_;
     if (outputEdit_->document()->isModified() || choicesModified_) {
         QMessageBox prompt(QMessageBox::Question, text("合并结果尚未保存"),
                            text("重新合并会替换当前编辑结果。是否先保存？"),
@@ -906,7 +1076,9 @@ void TextMergeDialog::setRunning(bool running)
     rightButton_->setEnabled(!running);
     ignoreWhitespaceCheck_->setEnabled(!running);
     ignoreCaseCheck_->setEnabled(!running);
+    ignoreCommentsCheck_->setEnabled(!running);
     lookaheadSpin_->setEnabled(!running);
+    syncAnchorActions();
     rulesButton_->setEnabled(!running);
     mergeButton_->setEnabled(!running);
     cancelButton_->setEnabled(running);

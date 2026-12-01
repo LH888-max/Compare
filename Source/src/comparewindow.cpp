@@ -4574,6 +4574,18 @@ bool CompareWindow::validateWorkspaceForWindow(
             }
         }
 
+        if (entry.workflowId == QLatin1String("merge")) {
+            const QJsonValue commentVal = entry.state.value(
+                QStringLiteral("mergeIgnoreComments"));
+            if (!commentVal.isUndefined()) {
+                if (!commentVal.isBool()) {
+                    if (error) *error = text("工作区三方合并注释规则参数无效。");
+                    return false;
+                }
+                expectedKeys.insert(QStringLiteral("mergeIgnoreComments"));
+            }
+        }
+
         const QStringList stateKeys = entry.state.keys();
         const QSet<QString> actualKeys(stateKeys.cbegin(), stateKeys.cend());
         if (actualKeys != expectedKeys) {

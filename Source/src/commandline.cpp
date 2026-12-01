@@ -891,6 +891,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         textmerge::TextMergeOptions mergeOptions;
         mergeOptions.ignoreWhitespace = parser.isSet(ignoreWhitespaceOption);
         mergeOptions.ignoreCase = parser.isSet(ignoreCaseOption);
+        mergeOptions.ignoreComments = parser.isSet(ignoreCommentsOption);
         QString parseError;
         quint64 value = 0;
         if (!parseUnsigned(parser.value(lookaheadOption), text("--lookahead-lines"),
