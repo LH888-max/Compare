@@ -16,6 +16,7 @@
 #include <QButtonGroup>
 #include <QBrush>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QCloseEvent>
 #include <QColor>
 #include <QComboBox>
@@ -1052,6 +1053,13 @@ QString lineEndingText(const QByteArray& sample)
     if (hasLf) return QStringLiteral("Unix");
     if (hasCr) return QStringLiteral("Mac");
     return QStringLiteral("No EOL");
+}
+
+QString bufferMetaText(const QString& content, bool fromClipboard)
+{
+    const int lines = content.isEmpty() ? 0 : content.count(QLatin1Char('\n')) + 1;
+    const QString label = fromClipboard ? text("剪贴板") : text("内存文本");
+    return text("%1 · %2 行 · %3 字符").arg(label).arg(lines).arg(content.size());
 }
 
 QString fileMetadataText(const QString& path)
@@ -2286,6 +2294,28 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     editMenu->addAction(copyToRightAction_);
     editMenu->addAction(copyToLeftAction_);
     editMenu->addSeparator();
+    pasteLeftAction_ = editMenu->addAction(apptheme::icon(apptheme::IconId::Clipboard),
+                                           text("粘贴剪贴板到左侧"));
+    pasteLeftAction_->setObjectName(QStringLiteral("textPasteLeftAction"));
+    pasteLeftAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+L")));
+    pasteLeftAction_->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    pasteLeftAction_->setToolTip(text("将系统剪贴板文本载入左侧窗格并即时比较"));
+    pasteRightAction_ = editMenu->addAction(apptheme::icon(apptheme::IconId::Clipboard),
+                                            text("粘贴剪贴板到右侧"));
+    pasteRightAction_->setObjectName(QStringLiteral("textPasteRightAction"));
+    pasteRightAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+R")));
+    pasteRightAction_->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    pasteRightAction_->setToolTip(text("将系统剪贴板文本载入右侧窗格并即时比较"));
+    compareClipAction_ = editMenu->addAction(apptheme::icon(apptheme::IconId::Clipboard),
+                                             text("与剪贴板比较"));
+    compareClipAction_->setObjectName(QStringLiteral("textCompareClipboardAction"));
+    compareClipAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+V")));
+    compareClipAction_->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    compareClipAction_->setToolTip(text("将剪贴板内容载入空白侧或当前焦点侧并立即比较"));
+    connect(pasteLeftAction_, &QAction::triggered, this, [this]() { pasteClipboard(false); });
+    connect(pasteRightAction_, &QAction::triggered, this, [this]() { pasteClipboard(true); });
+    connect(compareClipAction_, &QAction::triggered, this, &TextCompareDialog::compareClipboard);
+    editMenu->addSeparator();
     editMenu->addAction(alignWithAction_);
     editMenu->addAction(isolateLinesAction_);
     editMenu->addSeparator();
@@ -2610,6 +2640,29 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         openSectionEditor(false);
     });
     connect(swapAction_, &QAction::triggered, this, [this]() {
+        if (inlineEditing_) {
+            if (thread_) return;
+            applyingInlineDocument_ = true;
+            const QString leftText = leftPreview_->toPlainText();
+            const QString rightText = rightPreview_->toPlainText();
+            const bool leftMod = leftPreview_->document()->isModified();
+            const bool rightMod = rightPreview_->document()->isModified();
+            std::swap(inlineLeftSnapshot_, inlineRightSnapshot_);
+            std::swap(comparedLeftPath_, comparedRightPath_);
+            const QString leftPath = pathText(leftEdit_);
+            setPathText(leftEdit_, pathText(rightEdit_));
+            setPathText(rightEdit_, leftPath);
+            leftPreview_->setPlainText(rightText);
+            rightPreview_->setPlainText(leftText);
+            leftPreview_->document()->setModified(rightMod);
+            rightPreview_->document()->setModified(leftMod);
+            applyingInlineDocument_ = false;
+            const QString leftMeta = leftMetadataLabel_->text();
+            leftMetadataLabel_->setText(rightMetadataLabel_->text());
+            rightMetadataLabel_->setText(leftMeta);
+            recompareInlineText();
+            return;
+        }
         const QString leftPath = pathText(leftEdit_);
         setPathText(leftEdit_, pathText(rightEdit_));
         setPathText(rightEdit_, leftPath);
@@ -2619,6 +2672,12 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         if (comparisonAvailable_) {
             startCompare();
         }
+    });
+    connect(ignoreWhitespaceCheck_, &QCheckBox::toggled, this, [this](bool) {
+        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+    });
+    connect(ignoreCaseCheck_, &QCheckBox::toggled, this, [this](bool) {
+        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
     });
     const auto sectionStartForRow = [this](int row) {
         row = qBound(0, row, differences_.size() - 1);
@@ -3466,20 +3525,248 @@ bool TextCompareDialog::loadInlineDocuments()
     rightPreview_->setPlainText(right.text);
     leftPreview_->document()->setModified(false);
     rightPreview_->document()->setModified(false);
+    enterInlineBuffers();
+    applyingInlineDocument_ = false;
+    applyPreviewFilter(0);
+    setInlineDirty();
+    setRunning(false);
+    recompareInlineText();
+    return true;
+}
+
+void TextCompareDialog::enterInlineBuffers()
+{
     leftPreview_->setReadOnly(false);
     rightPreview_->setReadOnly(false);
     inlineEditing_ = true;
-    applyingInlineDocument_ = false;
     setProperty("textInlineEditing", true);
     leftPreview_->setProperty("textInlineEditing", true);
     rightPreview_->setProperty("textInlineEditing", true);
     editButton_->setText(text("主窗格编辑中"));
     editButton_->setToolTip(text("主窗格正在直接编辑；F5 重新比较当前未保存内容。"));
     startButton_->setToolTip(text("重新比较当前未保存内容 (F5)"));
+}
+
+void TextCompareDialog::enterClipboardMode()
+{
+    if (thread_) {
+        statusLabel_->setText(text("请等待当前文本比较结束后再切换到剪贴板比较。"));
+        return;
+    }
+    const QClipboard* clipboard = QApplication::clipboard();
+    const QString clipText = clipboard ? clipboard->text() : QString();
+    if (!clipText.isEmpty()) {
+        if (setBufferText(false, clipText, true)) {
+            rightPreview_->setFocus();
+            statusLabel_->setText(
+                text("已将剪贴板内容载入左侧，请在右侧粘贴（Ctrl+V / Ctrl+Alt+R）或输入对比文本。"));
+        }
+        return;
+    }
+    if (!inlineEditing_) {
+        clearAlign();
+        inlineRecompareTimer_->stop();
+        applyingInlineDocument_ = true;
+        inlineLeftSnapshot_ = textedit::TextDocumentSnapshot();
+        inlineRightSnapshot_ = textedit::TextDocumentSnapshot();
+        inlineLeftSnapshot_.lineEnding = QByteArray("\n");
+        inlineRightSnapshot_.lineEnding = QByteArray("\n");
+        comparedLeftPath_.clear();
+        comparedRightPath_.clear();
+        setPathText(leftEdit_, QString());
+        setPathText(rightEdit_, QString());
+        leftEdit_->lineEdit()->setPlaceholderText(text("[剪贴板 / 内存文本]"));
+        rightEdit_->lineEdit()->setPlaceholderText(text("[剪贴板 / 内存文本]"));
+        leftPreview_->clear();
+        rightPreview_->clear();
+        leftPreview_->document()->setModified(false);
+        rightPreview_->document()->setModified(false);
+        enterInlineBuffers();
+        applyingInlineDocument_ = false;
+    }
+    setProperty("textClipboardMode", true);
+    leftMetadataLabel_->setText(bufferMetaText(leftPreview_->toPlainText(), true));
+    rightMetadataLabel_->setText(bufferMetaText(rightPreview_->toPlainText(), true));
+    applyPreviewFilter(0);
+    setInlineDirty();
+    setRunning(false);
+    leftPreview_->setFocus();
+    statusLabel_->setText(text("剪贴板当前为空；请直接粘贴或输入左右两段文本即可实时比较。"));
+}
+
+bool TextCompareDialog::pasteClipboard(bool rightSide)
+{
+    const QClipboard* clipboard = QApplication::clipboard();
+    const QString clipText = clipboard ? clipboard->text() : QString();
+    if (clipText.isEmpty()) {
+        statusLabel_->setText(text("剪贴板中没有可比较的文本内容。"));
+        return false;
+    }
+    return setBufferText(rightSide, clipText, true);
+}
+
+void TextCompareDialog::compareClipboard()
+{
+    if (thread_) {
+        statusLabel_->setText(text("请等待当前文本比较结束后再载入剪贴板文本。"));
+        return;
+    }
+    const bool leftEmpty = pathText(leftEdit_).trimmed().isEmpty()
+        && leftPreview_->toPlainText().isEmpty();
+    const bool rightEmpty = pathText(rightEdit_).trimmed().isEmpty()
+        && rightPreview_->toPlainText().isEmpty();
+    bool targetRight = true;
+    if (leftEmpty) {
+        targetRight = false;
+    } else if (rightEmpty) {
+        targetRight = true;
+    } else if (focusedPreview() == leftPreview_) {
+        targetRight = false;
+    }
+    pasteClipboard(targetRight);
+}
+
+bool TextCompareDialog::setBufferText(bool rightSide,
+                                      const QString& content,
+                                      bool fromClipboard)
+{
+    if (thread_) {
+        statusLabel_->setText(text("请等待当前文本比较结束后再载入剪贴板文本。"));
+        return false;
+    }
+    const quint64 newBytes = static_cast<quint64>(content.toUtf8().size());
+    const QString otherPath = rightSide ? pathText(leftEdit_).trimmed()
+                                        : pathText(rightEdit_).trimmed();
+    quint64 otherBytes = 0;
+    textedit::TextDocumentSnapshot otherLoaded;
+    bool loadOtherFromDisk = false;
+    if (!inlineEditing_ && !otherPath.isEmpty()) {
+        const QFileInfo otherInfo(otherPath);
+        if (!otherInfo.exists() || !otherInfo.isFile() || otherInfo.size() < 0) {
+            statusLabel_->setText(text("另一侧文件路径无效，无法与剪贴板联合比较。"));
+            return false;
+        }
+        otherBytes = static_cast<quint64>(otherInfo.size());
+        loadOtherFromDisk = true;
+    } else if (inlineEditing_) {
+        TextPreviewEdit* otherPreview = rightSide ? leftPreview_ : rightPreview_;
+        otherBytes = static_cast<quint64>(otherPreview->toPlainText().toUtf8().size());
+    }
+    if (newBytes + otherBytes > kMaximumPreviewBytes) {
+        statusLabel_->setText(
+            text("剪贴板文本与另一侧内容合计超过 64 MiB 内存上限，请改用文件流式比较。"));
+        return false;
+    }
+    if (loadOtherFromDisk) {
+        QString error;
+        if (!textedit::loadTextDocument(otherPath, kMaximumPreviewBytes, &otherLoaded, &error)) {
+            statusLabel_->setText(error);
+            return false;
+        }
+    }
+
+    clearAlign();
+    inlineRecompareTimer_->stop();
+    applyingInlineDocument_ = true;
+    if (!inlineEditing_) {
+        if (loadOtherFromDisk) {
+            if (rightSide) {
+                inlineLeftSnapshot_ = otherLoaded;
+                comparedLeftPath_ = otherPath;
+                leftPreview_->setPlainText(otherLoaded.text);
+                leftPreview_->document()->setModified(false);
+                leftMetadataLabel_->setText(fileMetadataText(otherPath));
+            } else {
+                inlineRightSnapshot_ = otherLoaded;
+                comparedRightPath_ = otherPath;
+                rightPreview_->setPlainText(otherLoaded.text);
+                rightPreview_->document()->setModified(false);
+                rightMetadataLabel_->setText(fileMetadataText(otherPath));
+            }
+        } else {
+            if (rightSide) {
+                inlineLeftSnapshot_ = textedit::TextDocumentSnapshot();
+                inlineLeftSnapshot_.lineEnding = QByteArray("\n");
+                comparedLeftPath_.clear();
+                leftPreview_->clear();
+                leftPreview_->document()->setModified(false);
+                leftEdit_->lineEdit()->setPlaceholderText(text("[剪贴板 / 内存文本]"));
+                leftMetadataLabel_->setText(bufferMetaText(QString(), fromClipboard));
+            } else {
+                inlineRightSnapshot_ = textedit::TextDocumentSnapshot();
+                inlineRightSnapshot_.lineEnding = QByteArray("\n");
+                comparedRightPath_.clear();
+                rightPreview_->clear();
+                rightPreview_->document()->setModified(false);
+                rightEdit_->lineEdit()->setPlaceholderText(text("[剪贴板 / 内存文本]"));
+                rightMetadataLabel_->setText(bufferMetaText(QString(), fromClipboard));
+            }
+        }
+        enterInlineBuffers();
+    }
+
+    textedit::TextDocumentSnapshot targetSnapshot;
+    targetSnapshot.text = content;
+    targetSnapshot.lineEnding = QByteArray("\n");
+    targetSnapshot.size = static_cast<qint64>(newBytes);
+    targetSnapshot.utf8Bom = false;
+    if (rightSide) {
+        inlineRightSnapshot_ = targetSnapshot;
+        comparedRightPath_.clear();
+        setPathText(rightEdit_, QString());
+        rightEdit_->lineEdit()->setPlaceholderText(text("[剪贴板 / 内存文本]"));
+        rightPreview_->setPlainText(content);
+        rightPreview_->document()->setModified(false);
+        rightMetadataLabel_->setText(bufferMetaText(content, fromClipboard));
+    } else {
+        inlineLeftSnapshot_ = targetSnapshot;
+        comparedLeftPath_.clear();
+        setPathText(leftEdit_, QString());
+        leftEdit_->lineEdit()->setPlaceholderText(text("[剪贴板 / 内存文本]"));
+        leftPreview_->setPlainText(content);
+        leftPreview_->document()->setModified(false);
+        leftMetadataLabel_->setText(bufferMetaText(content, fromClipboard));
+    }
+    applyingInlineDocument_ = false;
+    setProperty("textClipboardMode", true);
     applyPreviewFilter(0);
     setInlineDirty();
     setRunning(false);
     recompareInlineText();
+    if (!rightSide && rightPreview_->toPlainText().isEmpty()) {
+        rightPreview_->setFocus();
+    } else if (rightSide && leftPreview_->toPlainText().isEmpty()) {
+        leftPreview_->setFocus();
+    }
+    return true;
+}
+
+bool TextCompareDialog::saveInlineTo(bool rightSide, const QString& path)
+{
+    if (!inlineEditing_ || path.trimmed().isEmpty()) return false;
+    textedit::TextDocumentSnapshot* snapshot = rightSide
+        ? &inlineRightSnapshot_ : &inlineLeftSnapshot_;
+    TextPreviewEdit* editor = rightSide ? rightPreview_ : leftPreview_;
+    const QString sideName = rightSide ? text("右侧") : text("左侧");
+    QString error;
+    if (!textedit::saveTextDocumentAs(path, snapshot, editor->toPlainText(), &error)) {
+        statusLabel_->setText(sideName + text("保存失败：") + error);
+        return false;
+    }
+    editor->document()->setModified(false);
+    if (rightSide) {
+        comparedRightPath_ = path;
+        setPathText(rightEdit_, path);
+        rememberPath(rightEdit_, path);
+        rightMetadataLabel_->setText(fileMetadataText(path));
+    } else {
+        comparedLeftPath_ = path;
+        setPathText(leftEdit_, path);
+        rememberPath(leftEdit_, path);
+        leftMetadataLabel_->setText(fileMetadataText(path));
+    }
+    setInlineDirty();
+    statusLabel_->setText(sideName + text("文本已原子保存：") + path);
     return true;
 }
 
@@ -3498,6 +3785,19 @@ bool TextCompareDialog::saveInlineSide(textedit::TextDocumentSnapshot* snapshot,
                                        const QString& sideName)
 {
     if (!inlineEditing_ || !snapshot || !editor) return false;
+    if (snapshot->path.isEmpty()) {
+        const QString targetPath = QFileDialog::getSaveFileName(
+            this,
+            text("另存") + sideName + text("文本"),
+            QString(),
+            text("文本文件 (*.txt *.md *.cpp *.h *.py *.json *.xml *.log);;所有文件 (*.*)"));
+        if (targetPath.isEmpty()) return false;
+        if (!saveInlineTo(editor == rightPreview_, targetPath)) {
+            QMessageBox::critical(this, text("保存失败"), statusLabel_->text());
+            return false;
+        }
+        return true;
+    }
     if (!editor->document()->isModified()) {
         statusLabel_->setText(sideName + text("没有未保存修改。"));
         return true;
@@ -3535,10 +3835,14 @@ void TextCompareDialog::setInlineDirty()
     }
     const bool leftModified = leftPreview_->document()->isModified();
     const bool rightModified = rightPreview_->document()->isModified();
+    const bool leftCanSaveAs = inlineLeftSnapshot_.path.isEmpty()
+        && !leftPreview_->toPlainText().isEmpty();
+    const bool rightCanSaveAs = inlineRightSnapshot_.path.isEmpty()
+        && !rightPreview_->toPlainText().isEmpty();
     const bool wasDirty = property("textInlineUnsaved").toBool();
     const bool dirty = leftModified || rightModified;
-    leftSaveButton_->setEnabled(!thread_ && leftModified);
-    rightSaveButton_->setEnabled(!thread_ && rightModified);
+    leftSaveButton_->setEnabled(!thread_ && (leftModified || leftCanSaveAs));
+    rightSaveButton_->setEnabled(!thread_ && (rightModified || rightCanSaveAs));
     setProperty("textInlineUnsaved", dirty);
     if (wasDirty != dirty) {
         emit inlineDirtyChanged(dirty);
@@ -3549,6 +3853,8 @@ void TextCompareDialog::setInlineDirty()
         editModeLabel_->setText(text("编辑 · 左未保存"));
     } else if (rightModified) {
         editModeLabel_->setText(text("编辑 · 右未保存"));
+    } else if (inlineLeftSnapshot_.path.isEmpty() || inlineRightSnapshot_.path.isEmpty()) {
+        editModeLabel_->setText(text("编辑 · 剪贴板"));
     } else {
         editModeLabel_->setText(text("编辑 · 已保存"));
     }
@@ -3641,6 +3947,16 @@ void TextCompareDialog::recompareInlineText()
 {
     if (!inlineEditing_) return;
     inlineRecompareTimer_->stop();
+    comparedOptions_.ignoreWhitespace = ignoreWhitespaceCheck_->isChecked();
+    comparedOptions_.ignoreCase = ignoreCaseCheck_->isChecked();
+    comparedOptions_.maxDifferences = static_cast<quint64>(maxDifferencesSpin_->value());
+    comparedOptions_.stopAfterMaxDifferences = stopAtMaxCheck_->isChecked();
+    if (inlineLeftSnapshot_.path.isEmpty()) {
+        leftMetadataLabel_->setText(bufferMetaText(leftPreview_->toPlainText(), true));
+    }
+    if (inlineRightSnapshot_.path.isEmpty()) {
+        rightMetadataLabel_->setText(bufferMetaText(rightPreview_->toPlainText(), true));
+    }
     statusLabel_->setText(text("正在重新比较当前未保存内容…"));
     const textcompare::TextCompareResult result = textcompare::compareTextContents(
         leftPreview_->toPlainText(), rightPreview_->toPlainText(), comparedOptions_);
@@ -4222,12 +4538,15 @@ void TextCompareDialog::setRunning(bool running)
     rightEdit_->setEnabled(configurationEnabled);
     leftButton_->setEnabled(configurationEnabled);
     rightButton_->setEnabled(configurationEnabled);
-    ignoreWhitespaceCheck_->setEnabled(configurationEnabled);
-    ignoreCaseCheck_->setEnabled(configurationEnabled);
-    maxDifferencesSpin_->setEnabled(configurationEnabled);
-    stopAtMaxCheck_->setEnabled(configurationEnabled);
-    advancedButton_->setEnabled(configurationEnabled);
-    swapAction_->setEnabled(configurationEnabled);
+    ignoreWhitespaceCheck_->setEnabled(!running);
+    ignoreCaseCheck_->setEnabled(!running);
+    maxDifferencesSpin_->setEnabled(!running);
+    stopAtMaxCheck_->setEnabled(!running);
+    advancedButton_->setEnabled(!running);
+    swapAction_->setEnabled(!running);
+    if (pasteLeftAction_) pasteLeftAction_->setEnabled(!running);
+    if (pasteRightAction_) pasteRightAction_->setEnabled(!running);
+    if (compareClipAction_) compareClipAction_->setEnabled(!running);
     recompareAction_->setEnabled(!running);
     cancelAction_->setEnabled(running);
     exportButton_->setEnabled(!running && comparisonAvailable_);

@@ -63,7 +63,8 @@ enum class IconId {
     Rules,
     Format,
     Structure,
-    Upload
+    Upload,
+    Clipboard
 };
 
 Mode currentMode();

@@ -143,15 +143,31 @@ bool saveTextDocument(TextDocumentSnapshot* snapshot,
         return false;
     }
     if (!documentMatchesSnapshot(*snapshot, error)) return false;
+    return saveTextDocumentAs(snapshot->path, snapshot, value, error);
+}
+
+bool saveTextDocumentAs(const QString& path,
+                        TextDocumentSnapshot* snapshot,
+                        const QString& value,
+                        QString* error)
+{
+    if (!snapshot || path.trimmed().isEmpty()) {
+        if (error) *error = text("没有可保存的目标文本路径。");
+        return false;
+    }
+    if (snapshot->lineEnding.isEmpty()) {
+        snapshot->lineEnding = QByteArray("\n");
+    }
     const QByteArray data = encode(*snapshot, value);
-    QSaveFile file(snapshot->path);
+    QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)
         || file.write(data) != data.size()
         || !file.commit()) {
         if (error) *error = text("无法保存文本文件。请检查写入权限或关闭占用文件的程序后重试。");
         return false;
     }
-    QFileInfo info(snapshot->path);
+    QFileInfo info(path);
+    snapshot->path = path;
     snapshot->text = value;
     snapshot->sha256 = QCryptographicHash::hash(data, QCryptographicHash::Sha256);
     snapshot->size = data.size();

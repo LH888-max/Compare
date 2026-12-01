@@ -650,11 +650,57 @@ Rectangle {
                             Layout.rightMargin: 24
                             spacing: 10
 
-                            Label {
-                                text: "快速开始"
-                                color: root.textPrimary
-                                font.pixelSize: 15
-                                font.weight: Font.DemiBold
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+
+                                Label {
+                                    text: "快速开始"
+                                    color: root.textPrimary
+                                    font.pixelSize: 15
+                                    font.weight: Font.DemiBold
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                Button {
+                                    id: clipboardCompareBtn
+                                    objectName: "homeClipboardCompareButton"
+                                    Layout.preferredHeight: 30
+                                    implicitWidth: clipBtnContent.implicitWidth + 20
+                                    activeFocusOnTab: true
+                                    Accessible.name: "剪贴板比较"
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: "新建剪贴板文本比较，粘贴两段文本即时对比 (Ctrl+Shift+C)"
+                                    onClicked: root.activateWorkflow("clipboard")
+
+                                    background: Rectangle {
+                                        radius: 7
+                                        color: clipboardCompareBtn.hovered ? root.bgPillActive : root.bgCard
+                                        border.width: 1
+                                        border.color: clipboardCompareBtn.hovered ? root.accent : root.borderControl
+                                    }
+                                    contentItem: RowLayout {
+                                        id: clipBtnContent
+                                        spacing: 6
+                                        Image {
+                                            Layout.preferredWidth: 14
+                                            Layout.preferredHeight: 14
+                                            source: root.iconUrl(
+                                                "clipboard",
+                                                clipboardCompareBtn.hovered ? root.iconAccentHex : root.iconHex)
+                                            sourceSize.width: 28
+                                            sourceSize.height: 28
+                                            smooth: true
+                                        }
+                                        Label {
+                                            text: "剪贴板比较"
+                                            color: clipboardCompareBtn.hovered ? root.accent : root.textPrimary
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                        }
+                                    }
+                                }
                             }
 
                             GridLayout {

@@ -27,6 +27,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QScopeGuard>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QDragEnterEvent>
@@ -218,6 +219,7 @@ private slots:
     void hexSaveGuard();
     void mergeDirtyGuard();
     void overviewDrag();
+    void clipboardCompare();
     void visualShowcase();
 
 private:
@@ -5431,6 +5433,61 @@ void WindowTests::visualShowcase()
     settingsDlg->reject();
 
     window.setThemeMode(QStringLiteral("system"));
+}
+
+void WindowTests::clipboardCompare()
+{
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    window.showWorkbench();
+    QCoreApplication::processEvents();
+
+    auto* navigation = window.findChild<QQuickWidget*>(QStringLiteral("workbenchPage"));
+    QVERIFY(navigation != 0);
+    QTRY_COMPARE(navigation->status(), QQuickWidget::Ready);
+    QVERIFY(navigation->rootObject() != 0);
+    QCOMPARE(navigation->rootObject()->property("workflowCount").toInt(), 10);
+    QObject* homeClipBtn = navigation->rootObject()->findChild<QObject*>(
+        QStringLiteral("homeClipboardCompareButton"));
+    QVERIFY(homeClipBtn != 0);
+
+    QAction* menuClipAction = window.findChild<QAction*>(
+        QStringLiteral("clipboardCompareAction"));
+    QVERIFY(menuClipAction != 0);
+
+    QClipboard* clipboard = QApplication::clipboard();
+    const QString previousClip = clipboard ? clipboard->text() : QString();
+    const auto restoreClipboard = qScopeGuard([clipboard, previousClip]() {
+        if (clipboard) clipboard->setText(previousClip);
+    });
+    if (clipboard) {
+        clipboard->setText(QStringLiteral("line-1\nline-2\n"));
+    }
+
+    window.launchWorkflow(QStringLiteral("clipboard"));
+    QCoreApplication::processEvents();
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != 0);
+    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(textPage != 0);
+    QVERIFY(textPage->property("textClipboardMode").toBool());
+    QVERIFY(textPage->property("textInlineEditing").toBool());
+    auto* leftPreview = textPage->findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+    auto* rightPreview = textPage->findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+    QVERIFY(leftPreview != 0 && rightPreview != 0);
+    QCOMPARE(leftPreview->toPlainText(), QStringLiteral("line-1\nline-2\n"));
+    QVERIFY(rightPreview->toPlainText().isEmpty());
+
+    if (clipboard) {
+        clipboard->setText(QStringLiteral("line-1\nline-2-changed\n"));
+    }
+    textPage->compareClipboard();
+    QCoreApplication::processEvents();
+    QCOMPARE(rightPreview->toPlainText(), QStringLiteral("line-1\nline-2-changed\n"));
+    auto* stateLabel = textPage->findChild<QLabel*>(QStringLiteral("textComparisonState"));
+    QVERIFY(stateLabel != 0);
+    QVERIFY(stateLabel->text().contains(QString::fromUtf8("差异")));
 }
 
 QTEST_MAIN(WindowTests)

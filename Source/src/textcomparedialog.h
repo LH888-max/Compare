@@ -85,6 +85,13 @@ public:
     QVector<QPair<int, quint64> > textBookmarks() const;
     void setTextBookmarks(const QVector<QPair<int, quint64> >& bookmarks);
     int manualAlignmentCount() const;
+    void enterClipboardMode();
+    bool pasteClipboard(bool rightSide);
+    void compareClipboard();
+    bool setBufferText(bool rightSide,
+                       const QString& content,
+                       bool fromClipboard = false);
+    bool saveInlineTo(bool rightSide, const QString& path);
 
 signals:
     void openOffsetsRequested(const QString& leftPath,
@@ -144,6 +151,7 @@ private:
     void rememberPath(QComboBox* combo, const QString& path);
     void rememberCurrentPaths();
     bool loadInlineDocuments();
+    void enterInlineBuffers();
     bool saveInlineSide(textedit::TextDocumentSnapshot* snapshot,
                         TextPreviewEdit* editor,
                         const QString& sideName);
@@ -240,6 +248,9 @@ private:
     QAction* undoManualAlignmentAction_;
     QAction* redoManualAlignmentAction_;
     QAction* clearManualAlignmentsAction_;
+    QAction* pasteLeftAction_ = nullptr;
+    QAction* pasteRightAction_ = nullptr;
+    QAction* compareClipAction_ = nullptr;
     QToolButton* swapButton_;
     TextPreviewEdit* leftPreview_;
     TextPreviewEdit* rightPreview_;

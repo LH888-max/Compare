@@ -32,6 +32,11 @@ bool saveTextDocument(TextDocumentSnapshot* snapshot,
                       const QString& text,
                       QString* error = 0);
 
+bool saveTextDocumentAs(const QString& path,
+                        TextDocumentSnapshot* snapshot,
+                        const QString& text,
+                        QString* error = 0);
+
 } // namespace textedit
 
 #endif // TEXTEDITFILE_H

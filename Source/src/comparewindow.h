@@ -100,6 +100,7 @@ private slots:
     void loadWorkspace();
     void showFolderCompare();
     void showTextCompare();
+    void showClipboardCompare();
     void showTextMerge();
     void showFolderMerge();
     void showImageCompare();
@@ -319,6 +320,7 @@ private:
     QAction* binaryCompareAction_;
     QAction* folderCompareAction_;
     QAction* textCompareAction_;
+    QAction* clipboardCompareAction_;
     QAction* textMergeAction_;
     QAction* folderMergeAction_;
     QAction* imageCompareAction_;

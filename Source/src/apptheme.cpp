@@ -271,6 +271,12 @@ QString svgBodyForName(const QString& name)
             "<path d='M12 16V5M7.5 9.5L12 5l4.5 4.5'/>"
             "<path d='M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16'/>");
     }
+    if (name == QLatin1String("clipboard")) {
+        return QStringLiteral(
+            "<rect x='9' y='3' width='6' height='4' rx='1'/>"
+            "<path d='M9 5H6.5A1.5 1.5 0 0 0 5 6.5v13A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 17.5 5H15'/>"
+            "<path d='M9 12h6M9 16h4'/>");
+    }
     return QStringLiteral("<circle cx='12' cy='12' r='7'/>");
 }
 
@@ -834,6 +840,7 @@ QString iconName(IconId id)
     case IconId::Format: return QStringLiteral("format");
     case IconId::Structure: return QStringLiteral("structure");
     case IconId::Upload: return QStringLiteral("upload");
+    case IconId::Clipboard: return QStringLiteral("clipboard");
     }
     return QStringLiteral("file");
 }

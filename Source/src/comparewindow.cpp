@@ -464,6 +464,8 @@ CompareWindow::CompareWindow(QWidget* parent)
       binaryCompareAction_(new QAction(text("二进制比较"), this)),
       folderCompareAction_(new QAction(text("比较文件夹"), this)),
       textCompareAction_(new QAction(text("比较文本"), this)),
+      clipboardCompareAction_(new QAction(apptheme::icon(apptheme::IconId::Clipboard),
+                                          text("剪贴板比较"), this)),
       textMergeAction_(new QAction(text("三方合并文本"), this)),
       folderMergeAction_(new QAction(text("三方合并文件夹"), this)),
       imageCompareAction_(new QAction(text("比较图像"), this)),
@@ -685,6 +687,8 @@ CompareWindow::CompareWindow(QWidget* parent)
                    text("当前版本请先新建“文件夹比较”，再在页面命令栏打开“文件夹同步”预览；独立同步会话后续版本补齐。"));
     describeAction(textCompareAction_, QStringLiteral("textCompareAction"),
                    text("新建文本比较会话；当前以 UTF-8/兼容文本和有界编辑为边界。"));
+    describeAction(clipboardCompareAction_, QStringLiteral("clipboardCompareAction"),
+                   text("新建剪贴板文本比较会话；直接粘贴两段文本即时对比，无需先保存为文件。"));
     describeAction(textMergeAction_, QStringLiteral("textMergeAction"),
                    text("新建三方文本合并会话；选择基准、左侧和右侧文本。"));
     describeAction(folderMergeAction_, QStringLiteral("folderMergeAction"),
@@ -707,6 +711,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     folderSyncSessionAction->setEnabled(false);
     folderCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+D")));
     textCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+T")));
+    clipboardCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+C")));
     textMergeAction_->setShortcut(QKeySequence(text("Ctrl+Shift+G")));
     folderMergeAction_->setShortcut(QKeySequence(text("Ctrl+Shift+F")));
     imageCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+I")));
@@ -802,6 +807,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     newSessionMenu->addAction(folderMergeAction_);
     newSessionMenu->addSeparator();
     newSessionMenu->addAction(textCompareAction_);
+    newSessionMenu->addAction(clipboardCompareAction_);
     newSessionMenu->addAction(textMergeAction_);
     newSessionMenu->addSeparator();
     newSessionMenu->addAction(tableCompareAction_);
@@ -1292,6 +1298,8 @@ CompareWindow::CompareWindow(QWidget* parent)
             this, &CompareWindow::loadWorkspace);
     connect(folderCompareAction_, &QAction::triggered, this, &CompareWindow::showFolderCompare);
     connect(textCompareAction_, &QAction::triggered, this, &CompareWindow::showTextCompare);
+    connect(clipboardCompareAction_, &QAction::triggered,
+            this, &CompareWindow::showClipboardCompare);
     connect(textMergeAction_, &QAction::triggered, this, &CompareWindow::showTextMerge);
     connect(binaryCompareAction_, &QAction::triggered,
             this, [this]() { openSession(QStringLiteral("binary")); });
@@ -2116,6 +2124,8 @@ void CompareWindow::launchWorkflow(const QString& workflowId)
         showFolderCompare();
     } else if (workflowId == QLatin1String("text")) {
         showTextCompare();
+    } else if (workflowId == QLatin1String("clipboard")) {
+        showClipboardCompare();
     } else if (workflowId == QLatin1String("merge")) {
         showTextMerge();
     } else if (workflowId == QLatin1String("foldermerge")) {
@@ -4828,6 +4838,18 @@ void CompareWindow::showFolderCompare()
 void CompareWindow::showTextCompare()
 {
     openSession(QStringLiteral("text"));
+}
+
+void CompareWindow::showClipboardCompare()
+{
+    openSession(QStringLiteral("text"));
+    const int idx = activeSessionIndex();
+    if (idx < 0 || idx >= sessions_.size()) {
+        return;
+    }
+    if (auto* page = qobject_cast<TextCompareDialog*>(sessions_.at(idx).page)) {
+        page->enterClipboardMode();
+    }
 }
 
 void CompareWindow::showTextMerge()

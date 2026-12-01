@@ -2626,6 +2626,82 @@ int main(int argc, char* argv[])
                              == inlineLeftText + inlineAddedText,
                          "main-pane save should atomically persist only the modified side");
 
+    // F1a-1: Clipboard / in-memory buffer comparison, swap, case rule toggle, save-as, and file+clipboard hybrid
+    {
+        const QString emptyPath;
+        TextCompareDialog clipDialog(emptyPath, emptyPath);
+        clipDialog.show();
+        app.processEvents();
+        auto* clipLeft = clipDialog.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+        auto* clipRight = clipDialog.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+        auto* clipState = clipDialog.findChild<QLabel*>(QStringLiteral("textComparisonState"));
+        auto* clipLeftMeta = clipDialog.findChild<QLabel*>(QStringLiteral("textLeftMetadata"));
+        auto* clipRightMeta = clipDialog.findChild<QLabel*>(QStringLiteral("textRightMetadata"));
+        auto* clipLeftSave = clipDialog.findChild<QToolButton*>(QStringLiteral("textLeftPathSavePlaceholder"));
+        auto* clipIgnoreCase = clipDialog.findChild<QCheckBox*>(QStringLiteral("textIgnoreCase"));
+        auto* clipSwap = clipDialog.findChild<QAction*>(QStringLiteral("textSwapAction"));
+        auto* clipPasteLeft = clipDialog.findChild<QAction*>(QStringLiteral("textPasteLeftAction"));
+        auto* clipPasteRight = clipDialog.findChild<QAction*>(QStringLiteral("textPasteRightAction"));
+        auto* clipSmart = clipDialog.findChild<QAction*>(QStringLiteral("textCompareClipboardAction"));
+
+        const bool loadedLeft = clipDialog.setBufferText(
+            false, QStringLiteral("Alpha\nBeta\n"), true);
+        const bool loadedRight = clipDialog.setBufferText(
+            true, QStringLiteral("alpha\nBeta\n"), true);
+        app.processEvents();
+        failures += !require(loadedLeft && loadedRight
+                             && clipDialog.property("textClipboardMode").toBool()
+                             && clipDialog.property("textInlineEditing").toBool()
+                             && clipPasteLeft && clipPasteRight && clipSmart
+                             && clipLeft && !clipLeft->isReadOnly()
+                             && clipRight && !clipRight->isReadOnly()
+                             && clipLeftMeta && clipLeftMeta->text().contains(QString::fromUtf8("剪贴板"))
+                             && clipRightMeta && clipRightMeta->text().contains(QString::fromUtf8("剪贴板"))
+                             && clipState && clipState->text().contains(QString::fromUtf8("差异"))
+                             && clipLeftSave && clipLeftSave->isEnabled(),
+                             "clipboard buffer compare should enter editable mode, detect differences, and enable save-as");
+
+        if (clipIgnoreCase) clipIgnoreCase->setChecked(true);
+        app.processEvents();
+        failures += !require(clipState && clipState->text() == QString::fromUtf8("相同"),
+                             "toggling ignore-case in clipboard mode should immediately recompare");
+
+        if (clipIgnoreCase) clipIgnoreCase->setChecked(false);
+        app.processEvents();
+        if (clipSwap) clipSwap->trigger();
+        app.processEvents();
+        failures += !require(clipLeft && clipRight
+                             && clipLeft->toPlainText() == QStringLiteral("alpha\nBeta\n")
+                             && clipRight->toPlainText() == QStringLiteral("Alpha\nBeta\n")
+                             && clipState && clipState->text().contains(QString::fromUtf8("差异")),
+                             "swapping in clipboard mode should swap both in-memory buffers and recompare");
+
+        const QString savedClipPath = directory.filePath(QStringLiteral("clipboard_saved_left.txt"));
+        const bool savedClip = clipDialog.saveInlineTo(false, savedClipPath);
+        app.processEvents();
+        failures += !require(savedClip
+                             && QString::fromUtf8(readFile(savedClipPath))
+                                 == QStringLiteral("alpha\nBeta\n")
+                             && clipDialog.inputPath(false) == savedClipPath,
+                             "saving a clipboard buffer to a path should write atomically and bind the path");
+
+        // Hybrid: real file on left + clipboard text on right
+        TextCompareDialog hybridDialog(savedClipPath, emptyPath);
+        hybridDialog.show();
+        app.processEvents();
+        const bool hybridOk = hybridDialog.setBufferText(
+            true, QStringLiteral("alpha\nGamma\n"), true);
+        app.processEvents();
+        auto* hybridLeft = hybridDialog.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+        auto* hybridRight = hybridDialog.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+        auto* hybridState = hybridDialog.findChild<QLabel*>(QStringLiteral("textComparisonState"));
+        failures += !require(hybridOk && hybridLeft && hybridRight && hybridState
+                             && hybridLeft->toPlainText() == QStringLiteral("alpha\nBeta\n")
+                             && hybridRight->toPlainText() == QStringLiteral("alpha\nGamma\n")
+                             && hybridState->text().contains(QString::fromUtf8("差异")),
+                             "hybrid file-plus-clipboard comparison should load the disk file alongside the clipboard text");
+    }
+
     if (failures == 0) {
         std::cout << "All text compare dialog tests passed" << std::endl;
     }
