@@ -7,6 +7,7 @@
 
 class QCheckBox;
 class QAction;
+class QCloseEvent;
 class QGridLayout;
 class QLabel;
 class QLineEdit;
@@ -31,7 +32,13 @@ public:
                     QWidget* parent = 0);
     ~TextMergeDialog();
 
+    bool hasUnsavedChanges() const;
+
+signals:
+    void dirtyChanged(bool dirty);
+
 protected:
+    void closeEvent(QCloseEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
 
 private slots:
@@ -68,6 +75,7 @@ private:
     void selectConflict(int index);
     void applyConflictChoice(ConflictChoice choice);
     void invalidateConflictNavigation();
+    void notifyDirty();
 
     QLineEdit* baseEdit_;
     QLineEdit* leftEdit_;
@@ -115,6 +123,7 @@ private:
     int currentConflict_;
     bool conflictNavigationValid_;
     bool choicesModified_ = false;
+    bool lastDirty_ = false;
     bool updatingOutput_;
 };
 

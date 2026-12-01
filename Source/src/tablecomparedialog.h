@@ -2,8 +2,11 @@
 #define TABLECOMPAREDIALOG_H
 
 #include "tablecomparer.h"
+#include "workflowux.h"
 
 #include <QDialog>
+#include <QJsonObject>
+#include <optional>
 
 class TableCompareThread;
 class TableResultModel;
@@ -26,9 +29,26 @@ class TableCompareDialog : public QDialog {
 public:
     TableCompareDialog(const QString& leftPath,
                        const QString& rightPath,
-                       QWidget* parent = 0);
+                       QWidget* parent = 0,
+                       const workflowux::AppMenus& menus = {});
     ~TableCompareDialog();
     void runCompare();
+    bool canRecompare() const;
+    void recompare();
+    bool busy() const { return thread_ != nullptr; }
+    void cancelCompare();
+    QString inputPath(bool rightSide) const;
+    void setInputPath(bool rightSide, const QString& path);
+    bool rejectBusyDrop();
+    void setDropStatus(const QString& message);
+    std::optional<bool> dropSide(const QPoint& globalPos) const;
+    void dropFiles(const QStringList& paths, std::optional<bool> side);
+    QJsonObject sessionState() const;
+    bool restoreState(const QJsonObject& state, QString* error);
+
+signals:
+    void busyChanged();
+    void inputsChanged();
 
 private slots:
     void browseLeft();
@@ -37,14 +57,8 @@ private slots:
     void refreshXlsxSheets();
     void updateSortControls();
     void startCompare();
-    void cancelCompare();
     void exportReport();
-    void updateProgress(quint64 sizeA,
-                        quint64 sizeB,
-                        quint64 bytesReadA,
-                        quint64 bytesReadB,
-                        quint64 differencesFound,
-                        int phase);
+    void updateProgress(const tablecompare::TableProgress& progress);
     void comparisonCompleted(const tablecompare::TableCompareResult& result);
     void comparisonCanceled();
     void comparisonFailed(const QString& error);
@@ -52,6 +66,7 @@ private slots:
 private:
     void setRunning(bool running);
     void populateTable();
+    void notifyInputsChanged();
     bool parseKeyColumns(QVector<int>* columns, QString* error) const;
     bool parseIgnoredColumns(const QVector<int>& keyColumns,
                              QSet<int>* columns,
@@ -86,6 +101,9 @@ private:
     QProgressBar* progressBar_;
     QLabel* statusLabel_;
     QToolButton* advancedButton_;
+    QToolButton* formatButton_;
+    QToolButton* swapButton_;
+    QToolButton* reloadButton_;
     QAction* startAction_;
     QAction* cancelAction_;
     QAction* leftBrowseAction_;
@@ -101,6 +119,7 @@ private:
     tablecompare::TableCompareResult lastResult_;
     QString lastLeftPath_;
     QString lastRightPath_;
+    bool restoring_;
 };
 
 #endif // TABLECOMPAREDIALOG_H

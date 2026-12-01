@@ -47,6 +47,7 @@ private slots:
     void invalidInput();
     void sharedCancel();
     void cancelInvalid();
+    void runTable();
 };
 
 void TaskFrameworkTest::memoryBound()
@@ -696,6 +697,55 @@ void TaskFrameworkTest::cancelInvalid()
     QCOMPARE(result.generation, request.generation);
     QCOMPARE(result.taskSummary.state, comparetask::TaskState::Canceled);
     QVERIFY(result.comparison.canceled);
+}
+
+void TaskFrameworkTest::runTable()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString leftPath = dir.filePath(QStringLiteral("left.csv"));
+    const QString rightPath = dir.filePath(QStringLiteral("right.csv"));
+    const QString htmlPath = dir.filePath(QStringLiteral("other.html"));
+    const auto write = [](const QString &path, const QByteArray &data) {
+        QFile f(path);
+        return f.open(QIODevice::WriteOnly) && f.write(data) == data.size();
+    };
+    QVERIFY(write(leftPath, "id,name\n1,a\n2,b\n"));
+    QVERIFY(write(rightPath, "id,name\n1,a\n2,c\n"));
+    QVERIFY(write(htmlPath, "<table><tr><td>1</td></tr></table>"));
+
+    TableCompareAdapter adapter;
+    QCOMPARE(adapter.kind(), CompareAdapter::Kind::Table);
+    QString error;
+    QVERIFY(!adapter.open(leftPath, htmlPath, &error));
+    QVERIFY(error.contains(QStringLiteral("不能混用")));
+    error.clear();
+    QVERIFY(!adapter.open(dir.path(), rightPath, &error));
+    QVERIFY(error.contains(QStringLiteral("表格文件")));
+    QVERIFY(adapter.open(leftPath, rightPath, &error));
+
+    CompareTaskController controller;
+    tablecompare::TableCompareResult result;
+    const TaskSummary done = controller.run([&](TaskContext &context) {
+        result = adapter.compare(context, {});
+        return result.ok;
+    });
+    QCOMPARE(done.state, TaskState::Completed);
+    QVERIFY(result.ok && !result.equal);
+    QCOMPARE(result.differences.size(), 1);
+
+    TaskCancellation cancellation;
+    cancellation.requestCancel();
+    TaskMemoryBudget memory(1024 * 1024);
+    MemorySink sink(&memory);
+    tablecompare::TableCompareResult canceledResult;
+    const TaskSummary canceled = CompareTaskController::execute(
+        [&](TaskContext &context) {
+            canceledResult = adapter.compare(context, {});
+            return canceledResult.ok;
+        }, cancellation, memory, sink);
+    QCOMPARE(canceled.state, TaskState::Canceled);
+    QVERIFY(canceledResult.canceled);
 }
 
 QTEST_MAIN(TaskFrameworkTest)

@@ -3,7 +3,11 @@
 
 #include "archivecomparer.h"
 
+#include "workflowux.h"
+
 #include <QDialog>
+#include <QJsonObject>
+#include <optional>
 
 class ArchiveCompareThread;
 class ArchiveResultModel;
@@ -24,16 +28,32 @@ class ArchiveCompareDialog : public QDialog {
 public:
     ArchiveCompareDialog(const QString& leftPath,
                          const QString& rightPath,
-                         QWidget* parent = 0);
+                         QWidget* parent = 0,
+                       const workflowux::AppMenus& menus = {});
     ~ArchiveCompareDialog();
     void runCompare();
+    bool canRecompare() const;
+    void recompare();
+    bool busy() const { return thread_ != nullptr; }
+    void cancelCompare();
+    QString inputPath(bool rightSide) const;
+    void setInputPath(bool rightSide, const QString& path);
+    bool rejectBusyDrop();
+    void setDropStatus(const QString& message);
+    std::optional<bool> dropSide(const QPoint& globalPos) const;
+    void dropFiles(const QStringList& paths, std::optional<bool> side);
+    QJsonObject sessionState() const;
+    bool restoreState(const QJsonObject& state, QString* error);
+
+signals:
+    void busyChanged();
+    void inputsChanged();
 
 private slots:
     void browseLeft();
     void browseRight();
     void exportReport();
     void startCompare();
-    void cancelCompare();
     void swapSides();
     void updateProgress(const QString& phase,
                         quint64 entriesTotal,
@@ -45,6 +65,7 @@ private slots:
     void applyFilter(int index);
 
 private:
+    void notifyInputsChanged();
     void setRunning(bool running);
     void populateTable();
 
@@ -80,6 +101,7 @@ private:
     ArchiveCompareThread* thread_;
     bool comparisonComplete_;
     QVector<archivecompare::ArchiveDifference> differences_;
+    bool restoring_;
 };
 
 #endif // ARCHIVECOMPAREDIALOG_H

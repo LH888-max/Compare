@@ -15,8 +15,10 @@
 #include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
+#include <QDir>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFont>
 #include <QGridLayout>
 #include <QHeaderView>
@@ -83,8 +85,8 @@ QString changedFieldsText(const tablecompare::TableDifference& difference,
 
 class TableResultModel : public QAbstractTableModel {
 public:
-    explicit TableResultModel(QObject* parent)
-        : QAbstractTableModel(parent), differences_(0), sortColumn_(0),
+    TableResultModel(QVector<tablecompare::TableDifference>* differences, QObject* parent)
+        : QAbstractTableModel(parent), differences_(differences), sortColumn_(0),
           sortOrder_(Qt::AscendingOrder)
     {
     }
@@ -171,11 +173,13 @@ public:
         endResetModel();
     }
 
-    void refresh(const QVector<tablecompare::TableDifference>* differences,
-                 const QStringList& headers)
+    void replaceDifferences(const QVector<tablecompare::TableDifference>& differences,
+                            const QStringList& headers)
     {
         beginResetModel();
-        differences_ = differences;
+        if (differences_) {
+            *differences_ = differences;
+        }
         headers_ = headers;
         rows_.clear();
         if (differences_) {
@@ -260,7 +264,7 @@ private:
         });
     }
 
-    const QVector<tablecompare::TableDifference>* differences_;
+    QVector<tablecompare::TableDifference>* differences_;
     QStringList headers_;
     QVector<int> rows_;
     int sortColumn_;
@@ -269,7 +273,8 @@ private:
 
 TableCompareDialog::TableCompareDialog(const QString& leftPath,
                                        const QString& rightPath,
-                                       QWidget* parent)
+                                       QWidget* parent,
+                                       const workflowux::AppMenus& menus)
     : QDialog(parent),
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
@@ -297,9 +302,12 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
       startButton_(new QPushButton(text("重新比较"), this)),
       cancelButton_(new QPushButton(text("取消"), this)),
       exportButton_(new QPushButton(text("导出 CSV"), this)),
-      progressBar_(new QProgressBar(this)),
-      statusLabel_(new QLabel(text("请选择左右两个 CSV、TSV、HTML 或分隔文本文件。"), this)),
+      progressBar_(nullptr),
+      statusLabel_(nullptr),
       advancedButton_(new QToolButton(this)),
+      formatButton_(new QToolButton(this)),
+      swapButton_(new QToolButton(this)),
+      reloadButton_(new QToolButton(this)),
       startAction_(new QAction(text("重新比较"), this)),
       cancelAction_(new QAction(text("取消"), this)),
       leftBrowseAction_(new QAction(text("选择左侧表格..."), this)),
@@ -309,9 +317,14 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
       advancedWidget_(new QWidget(this)),
       pairedResults_(new PairedResultView(this)),
       table_(0),
-      model_(new TableResultModel(this)),
-      thread_(0)
+      model_(new TableResultModel(&lastResult_.differences, this)),
+      thread_(0),
+      restoring_(false)
 {
+    auto* sessionStatusBar = new workflowux::ShellStatus(
+        text("请选择左右两个表格文件。"), this, false);
+    progressBar_ = sessionStatusBar->progressBar();
+    statusLabel_ = sessionStatusBar->messageLabel();
     connect(startAction_, &QAction::triggered, this, &TableCompareDialog::startCompare);
     connect(cancelAction_, &QAction::triggered, this, &TableCompareDialog::cancelCompare);
     connect(leftBrowseAction_, &QAction::triggered, this, &TableCompareDialog::browseLeft);
@@ -320,6 +333,8 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     connect(advancedAction_, &QAction::triggered, advancedButton_, &QToolButton::click);
     qRegisterMetaType<tablecompare::TableCompareResult>(
         "tablecompare::TableCompareResult");
+    qRegisterMetaType<tablecompare::TableProgress>(
+        "tablecompare::TableProgress");
     setWindowTitle(text("CSV / TSV / HTML / XLSX 表格比较"));
     resize(1280, 760);
     setMinimumSize(760, 520);
@@ -430,9 +445,8 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     paths->addWidget(xlsxSheetCombo_, 1, 1, 1, 5);
     paths->setColumnStretch(1, 1);
     paths->setColumnStretch(4, 1);
-    QWidget* sessionPathBar = new QWidget(this);
-    sessionPathBar->setObjectName(QStringLiteral("sessionPathBar"));
-    sessionPathBar->setLayout(paths);
+    QWidget* pathsWidget = new QWidget(this);
+    pathsWidget->setLayout(paths);
 
     QHBoxLayout* structureOptions = new QHBoxLayout;
     structureOptions->addWidget(new QLabel(text("分隔符"), this));
@@ -479,23 +493,20 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     QToolButton* differencesButton = new QToolButton(this);
     QToolButton* sameButton = new QToolButton(this);
     QToolButton* minorButton = new QToolButton(this);
-    QToolButton* formatButton = new QToolButton(this);
     QToolButton* copyButton = new QToolButton(this);
     QToolButton* previousButton = new QToolButton(this);
     QToolButton* nextButton = new QToolButton(this);
-    QToolButton* swapButton = new QToolButton(this);
-    QToolButton* reloadButton = new QToolButton(this);
     const QList<QPair<QToolButton*, QPair<QString, QString>>> tableCommands = {
         {allButton, {QStringLiteral("tableAllButton"), text("全部")}},
         {differencesButton, {QStringLiteral("tableDifferencesButton"), text("仅差异")}},
         {sameButton, {QStringLiteral("tableSameButton"), text("相同")}},
         {minorButton, {QStringLiteral("tableMinorButton"), text("次要")}},
-        {formatButton, {QStringLiteral("tableFormatButton"), text("格式")}},
+        {formatButton_, {QStringLiteral("tableFormatButton"), text("格式")}},
         {copyButton, {QStringLiteral("tableCopyButton"), text("复制")}},
         {previousButton, {QStringLiteral("tablePreviousButton"), text("上一处")}},
         {nextButton, {QStringLiteral("tableNextButton"), text("下一处")}},
-        {swapButton, {QStringLiteral("tableSwapButton"), text("左右互换")}},
-        {reloadButton, {QStringLiteral("tableReloadButton"), text("重载")}}
+        {swapButton_, {QStringLiteral("tableSwapButton"), text("左右互换")}},
+        {reloadButton_, {QStringLiteral("tableReloadButton"), text("重载")}}
     };
     for (const auto& command : tableCommands) {
         command.first->setObjectName(command.second.first);
@@ -513,33 +524,22 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     controls->addButton(sameButton, ResponsiveCommandBar::Secondary);
     controls->addButton(minorButton, ResponsiveCommandBar::Secondary);
     controls->addButton(advancedButton_, ResponsiveCommandBar::Essential, text("规则"));
-    controls->addButton(formatButton, ResponsiveCommandBar::Secondary);
+    controls->addButton(formatButton_, ResponsiveCommandBar::Secondary);
     controls->addButton(copyButton, ResponsiveCommandBar::Secondary);
     controls->addButton(nextButton, ResponsiveCommandBar::Essential);
     controls->addButton(previousButton, ResponsiveCommandBar::Secondary);
-    controls->addButton(swapButton, ResponsiveCommandBar::Secondary);
-    controls->addButton(reloadButton, ResponsiveCommandBar::Secondary);
+    controls->addButton(swapButton_, ResponsiveCommandBar::Secondary);
+    controls->addButton(reloadButton_, ResponsiveCommandBar::Secondary);
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Essential, text("取消"));
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
-    QWidget* sessionCommandRow = new QWidget(this);
-    sessionCommandRow->setObjectName(QStringLiteral("sessionCommandRow"));
-    QVBoxLayout* sessionCommandLayout = new QVBoxLayout(sessionCommandRow);
-    sessionCommandLayout->setContentsMargins(0, 0, 0, 0);
-    sessionCommandLayout->setSpacing(0);
-    sessionCommandLayout->addWidget(controls);
-
-    QHBoxLayout* status = new QHBoxLayout;
-    status->setContentsMargins(0, 0, 0, 0);
-    status->addWidget(statusLabel_, 1);
-    status->addStretch(1);
-    status->addWidget(progressBar_);
-    status->addStretch(1);
-    progressBar_->setMaximumWidth(220);
-    QWidget* sessionStatusBar = new QWidget(this);
-    sessionStatusBar->setObjectName(QStringLiteral("sessionStatusBar"));
-    sessionStatusBar->setLayout(status);
-    workflowux::setStatusBar(sessionStatusBar);
+    workflowux::setShellAction(allButton, workflowux::ShellAll);
+    workflowux::setShellAction(differencesButton, workflowux::ShellDifferences);
+    workflowux::setShellAction(sameButton, workflowux::ShellSame);
+    workflowux::setShellAction(previousButton, workflowux::ShellPreviousDifference);
+    workflowux::setShellAction(nextButton, workflowux::ShellNextDifference);
+    workflowux::setShellAction(swapButton_, workflowux::ShellSwap);
+    workflowux::setShellAction(reloadButton_, workflowux::ShellReload);
 
     QVBoxLayout* advancedLayout = new QVBoxLayout(advancedWidget_);
     advancedLayout->setContentsMargins(0, 0, 0, 0);
@@ -576,14 +576,9 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     sessionContentLayout->setSpacing(0);
     sessionContentLayout->addWidget(pairedResults_);
 
-    QWidget* sessionHeader = new QWidget(this);
-    sessionHeader->setObjectName(QStringLiteral("sessionHeader"));
-    QVBoxLayout* sessionHeaderLayout = new QVBoxLayout(sessionHeader);
-    sessionHeaderLayout->setContentsMargins(0, 0, 0, 0);
-    sessionHeaderLayout->setSpacing(4);
-    sessionHeaderLayout->addWidget(sessionCommandRow);
-    sessionHeaderLayout->addWidget(sessionPathBar);
-    sessionHeaderLayout->addWidget(sessionAdvancedRow);
+    auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathsWidget, this);
+    sessionHeader->addExtension(sessionAdvancedRow);
+    auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, sessionStatusBar, this);
 
     workflowux::SessionShellCommands shellCommands;
     shellCommands.session = {{QString(), nullptr, startAction_},
@@ -594,18 +589,21 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     shellCommands.tools = {{QString(), nullptr, advancedAction_}};
 
     QVBoxLayout* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(8, 6, 8, 6);
-    layout->setSpacing(4);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     workflowux::installSessionShell(
-        layout, this, text("CSV / TSV / HTML / XLSX 表格比较"), shellCommands);
-    layout->addWidget(sessionHeader);
-    layout->addWidget(sessionContent, 1);
-    layout->addWidget(sessionStatusBar);
+        static_cast<QVBoxLayout*>(shell->layout()), shell,
+        text("CSV / TSV / HTML / XLSX 表格比较"), shellCommands, menus);
+    layout->addWidget(shell, 1);
 
     connect(leftButton_, &QPushButton::clicked, this, &TableCompareDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &TableCompareDialog::browseRight);
     connect(xlsxSheetCombo_, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
-            this, [this]() { if (!thread_) startCompare(); });
+            this, [this]() {
+        if (!busy() && !restoring_ && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+            startCompare();
+        }
+    });
     connect(sortTemporaryButton_, &QPushButton::clicked,
             this, &TableCompareDialog::browseTempDir);
     connect(startButton_, &QPushButton::clicked, this, &TableCompareDialog::startCompare);
@@ -616,20 +614,36 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
         if (!checked) {
             alignColumnsCheck_->setChecked(false);
         }
+        notifyInputsChanged();
     });
     connect(keyColumnSpin_, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
-            this, &TableCompareDialog::updateSortControls);
+            this, [this]() { updateSortControls(); notifyInputsChanged(); });
     connect(additionalKeyColumnsEdit_, &QLineEdit::textChanged,
-            this, &TableCompareDialog::updateSortControls);
+            this, [this]() { updateSortControls(); notifyInputsChanged(); });
     connect(sortCheck_, &QCheckBox::toggled,
-            this, &TableCompareDialog::updateSortControls);
+            this, [this]() { updateSortControls(); notifyInputsChanged(); });
+    for (QLineEdit* edit : {leftEdit_, rightEdit_, ignoredColumnsEdit_, sortTemporaryEdit_}) {
+        connect(edit, &QLineEdit::textChanged, this, &TableCompareDialog::notifyInputsChanged);
+    }
+    for (QCheckBox* check : {alignColumnsCheck_, whitespaceCheck_, caseCheck_, stopAtMaxCheck_}) {
+        connect(check, &QCheckBox::toggled, this, &TableCompareDialog::notifyInputsChanged);
+    }
+    connect(delimiterCombo_, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
+            this, &TableCompareDialog::notifyInputsChanged);
+    for (QSpinBox* spin : {dateTimeToleranceSpin_, sortMemorySpin_, lookaheadSpin_,
+                           recordSizeSpin_, maxDifferencesSpin_}) {
+        connect(spin, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
+                this, &TableCompareDialog::notifyInputsChanged);
+    }
+    connect(numericToleranceSpin_, static_cast<void (QDoubleSpinBox::*)(double)>(&QDoubleSpinBox::valueChanged),
+            this, &TableCompareDialog::notifyInputsChanged);
     connect(advancedButton_, &QToolButton::toggled, this,
             [this, sessionAdvancedRow](bool checked) {
         sessionAdvancedRow->setVisible(checked);
         advancedWidget_->setVisible(checked);
         advancedButton_->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
     });
-    connect(formatButton, &QToolButton::clicked, this, [this]() {
+    connect(formatButton_, &QToolButton::clicked, this, [this]() {
         advancedButton_->setChecked(true);
         delimiterCombo_->setFocus();
     });
@@ -639,12 +653,14 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     connect(nextButton, &QToolButton::clicked,
             pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedNextDifference")),
             &QPushButton::click);
-    connect(swapButton, &QToolButton::clicked, this, [this]() {
+    connect(swapButton_, &QToolButton::clicked, this, [this]() {
+        if (busy()) return;
         const QString left = leftEdit_->text();
         leftEdit_->setText(rightEdit_->text());
         rightEdit_->setText(left);
+        refreshXlsxSheets();
     });
-    connect(reloadButton, &QToolButton::clicked, startButton_, &QPushButton::click);
+    connect(reloadButton_, &QToolButton::clicked, startButton_, &QPushButton::click);
     workflowux::configureExport(exportButton_, text("当前有界保留的表格差异及完整性状态"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
@@ -657,9 +673,167 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
 TableCompareDialog::~TableCompareDialog()
 {
     if (thread_) {
+        thread_->disconnect(this);
         thread_->requestCancel();
         thread_->wait();
     }
+}
+
+void TableCompareDialog::notifyInputsChanged()
+{
+    if (!restoring_) emit inputsChanged();
+}
+
+bool TableCompareDialog::canRecompare() const
+{
+    return !busy();
+}
+
+void TableCompareDialog::recompare()
+{
+    if (canRecompare()) startCompare();
+}
+
+QString TableCompareDialog::inputPath(bool rightSide) const
+{
+    return (rightSide ? rightEdit_ : leftEdit_)->text().trimmed();
+}
+
+void TableCompareDialog::setInputPath(bool rightSide, const QString& path)
+{
+    if (!busy()) (rightSide ? rightEdit_ : leftEdit_)->setText(path);
+}
+
+bool TableCompareDialog::rejectBusyDrop()
+{
+    if (!busy()) return false;
+    setDropStatus(text("表格比较正在运行，请等待任务结束后再替换输入。"));
+    return true;
+}
+
+void TableCompareDialog::setDropStatus(const QString& message)
+{
+    statusLabel_->setText(message);
+}
+
+std::optional<bool> TableCompareDialog::dropSide(const QPoint& globalPos) const
+{
+    const QWidget* hit = childAt(mapFromGlobal(globalPos));
+    if (hit) {
+        for (bool right : {false, true}) {
+            const QWidget* view = right ? pairedResults_->rightView() : table_;
+            const QWidget* edit = right ? rightEdit_ : leftEdit_;
+            const QWidget* browse = right ? rightButton_ : leftButton_;
+            for (const QWidget* widget : {view, edit, browse}) {
+                if (widget == hit || widget->isAncestorOf(hit)) return right;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+void TableCompareDialog::dropFiles(const QStringList& paths, std::optional<bool> side)
+{
+    if (rejectBusyDrop()) return;
+    if (paths.isEmpty() || paths.size() > 2 ||
+        !std::all_of(paths.cbegin(), paths.cend(), [](const QString& path) {
+            return QFileInfo(path).isFile();
+        })) {
+        setDropStatus(text("请拖入一个或两个本地表格文件。"));
+        return;
+    }
+    const auto formatsMatch = [](const QString& left, const QString& right) {
+        const bool lh = htmltable::isHtmlPath(left);
+        const bool rh = htmltable::isHtmlPath(right);
+        const bool lx = xlsxcompare::isXlsxPath(left);
+        const bool rx = xlsxcompare::isXlsxPath(right);
+        return lh == rh && lx == rx && !(lh && lx);
+    };
+    if (paths.size() == 2) {
+        if (!formatsMatch(paths.first(), paths.last())) {
+            setDropStatus(text("表格比较要求左右两侧使用相同的输入格式，不能混用 XLSX、HTML 和 CSV/TSV。"));
+            return;
+        }
+        setInputPath(false, paths.first());
+        setInputPath(true, paths.last());
+    } else {
+        const bool right = side.value_or(!inputPath(false).isEmpty() && inputPath(true).isEmpty());
+        const QString previous = inputPath(right);
+        if (!previous.isEmpty() && QDir::cleanPath(previous) != QDir::cleanPath(paths.first())
+            && QMessageBox::question(
+                   this, text("确认替换输入"),
+                   text("当前%1表格已载入，是否替换为拖入的文件？").arg(right ? text("右侧") : text("左侧")),
+                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+            return;
+        }
+        if (busy()) return;
+        setInputPath(right, paths.first());
+    }
+    refreshXlsxSheets();
+    const QString left = inputPath(false);
+    const QString right = inputPath(true);
+    if (!left.isEmpty() && !right.isEmpty()) {
+        if (!formatsMatch(left, right)) {
+            setDropStatus(text("表格比较要求左右两侧使用相同的输入格式，不能混用 XLSX、HTML 和 CSV/TSV。"));
+            return;
+        }
+        recompare();
+    }
+}
+
+QJsonObject TableCompareDialog::sessionState() const
+{
+    return {{QStringLiteral("tableLeftPath"), leftEdit_->text()},
+            {QStringLiteral("tableRightPath"), rightEdit_->text()},
+            {QStringLiteral("tableDelimiter"), delimiterCombo_->currentIndex()},
+            {QStringLiteral("tableHasHeader"), headerCheck_->isChecked()},
+            {QStringLiteral("tableAlignColumns"), alignColumnsCheck_->isChecked()},
+            {QStringLiteral("tableKeyColumn"), keyColumnSpin_->value()},
+            {QStringLiteral("tableAdditionalKeyColumns"), additionalKeyColumnsEdit_->text()},
+            {QStringLiteral("tableIgnoreWhitespace"), whitespaceCheck_->isChecked()},
+            {QStringLiteral("tableIgnoreCase"), caseCheck_->isChecked()},
+            {QStringLiteral("tableIgnoredColumns"), ignoredColumnsEdit_->text()},
+            {QStringLiteral("tableNumericTolerance"), numericToleranceSpin_->value()},
+            {QStringLiteral("tableDateTimeTolerance"), dateTimeToleranceSpin_->value()},
+            {QStringLiteral("tableExternalSort"), sortCheck_->isChecked()},
+            {QStringLiteral("tableSortMemoryMb"), sortMemorySpin_->value()},
+            {QStringLiteral("tableSortTemporaryDirectory"), sortTemporaryEdit_->text()},
+            {QStringLiteral("tableLookahead"), lookaheadSpin_->value()},
+            {QStringLiteral("tableRecordSizeMb"), recordSizeSpin_->value()},
+            {QStringLiteral("tableMaxDifferences"), maxDifferencesSpin_->value()},
+            {QStringLiteral("tableStopAtMaxDifferences"), stopAtMaxCheck_->isChecked()}};
+}
+
+bool TableCompareDialog::restoreState(const QJsonObject& state, QString* error)
+{
+    if (busy()) {
+        if (error) *error = text("表格任务仍在运行，请等待结束后再恢复会话。");
+        return false;
+    }
+    restoring_ = true;
+    leftEdit_->setText(state.value(QStringLiteral("tableLeftPath")).toString());
+    rightEdit_->setText(state.value(QStringLiteral("tableRightPath")).toString());
+    delimiterCombo_->setCurrentIndex(state.value(QStringLiteral("tableDelimiter")).toInt());
+    headerCheck_->setChecked(state.value(QStringLiteral("tableHasHeader")).toBool());
+    alignColumnsCheck_->setChecked(state.value(QStringLiteral("tableAlignColumns")).toBool());
+    keyColumnSpin_->setValue(state.value(QStringLiteral("tableKeyColumn")).toInt(-1));
+    additionalKeyColumnsEdit_->setText(state.value(QStringLiteral("tableAdditionalKeyColumns")).toString());
+    whitespaceCheck_->setChecked(state.value(QStringLiteral("tableIgnoreWhitespace")).toBool());
+    caseCheck_->setChecked(state.value(QStringLiteral("tableIgnoreCase")).toBool());
+    ignoredColumnsEdit_->setText(state.value(QStringLiteral("tableIgnoredColumns")).toString());
+    numericToleranceSpin_->setValue(state.value(QStringLiteral("tableNumericTolerance")).toDouble());
+    dateTimeToleranceSpin_->setValue(state.value(QStringLiteral("tableDateTimeTolerance")).toInt());
+    sortCheck_->setChecked(state.value(QStringLiteral("tableExternalSort")).toBool());
+    sortMemorySpin_->setValue(state.value(QStringLiteral("tableSortMemoryMb")).toInt(64));
+    sortTemporaryEdit_->setText(state.value(QStringLiteral("tableSortTemporaryDirectory")).toString());
+    lookaheadSpin_->setValue(state.value(QStringLiteral("tableLookahead")).toInt(16));
+    recordSizeSpin_->setValue(state.value(QStringLiteral("tableRecordSizeMb")).toInt(1));
+    maxDifferencesSpin_->setValue(state.value(QStringLiteral("tableMaxDifferences")).toInt(10000));
+    stopAtMaxCheck_->setChecked(state.value(QStringLiteral("tableStopAtMaxDifferences")).toBool());
+    updateSortControls();
+    refreshXlsxSheets();
+    restoring_ = false;
+    return true;
 }
 
 void TableCompareDialog::browseLeft()
@@ -820,7 +994,8 @@ void TableCompareDialog::startCompare()
     lastRightPath_ = rightPath;
     lastOptions_ = options;
     lastResult_ = tablecompare::TableCompareResult();
-    model_->refresh(&lastResult_.differences, lastResult_.headerA);
+    model_->replaceDifferences({}, {});
+    progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
     statusLabel_->setText(leftHtml
                               ? text("正在转换 HTML 单表并比较...")
@@ -830,25 +1005,30 @@ void TableCompareDialog::startCompare()
                                       ? text("正在流式读取表格并建立外部排序段...")
                                       : text("正在流式读取并比较表格记录..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
-    setRunning(true);
 
     thread_ = new TableCompareThread(leftPath, rightPath, options, this);
-    connect(thread_, &TableCompareThread::progressUpdated,
-            this, &TableCompareDialog::updateProgress);
-    connect(thread_, &TableCompareThread::comparisonCompleted,
-            this, &TableCompareDialog::comparisonCompleted);
-    connect(thread_, &TableCompareThread::comparisonCanceled,
-            this, &TableCompareDialog::comparisonCanceled);
-    connect(thread_, &TableCompareThread::comparisonFailed,
-            this, &TableCompareDialog::comparisonFailed);
     TableCompareThread* runningThread = thread_;
+    connect(runningThread, &TableCompareThread::progressUpdated, this,
+            [this, runningThread](const tablecompare::TableProgress& progress) {
+        if (thread_ == runningThread && !runningThread->cancelRequested()) {
+            updateProgress(progress);
+        }
+    });
     connect(runningThread, &QThread::finished, this, [this, runningThread]() {
         runningThread->deleteLater();
-        if (thread_ == runningThread) {
-            thread_ = 0;
+        if (thread_ != runningThread) return;
+        const auto& result = runningThread->result();
+        if (result.canceled) {
+            comparisonCanceled();
+        } else if (!result.ok) {
+            comparisonFailed(result.error);
+        } else {
+            comparisonCompleted(result);
         }
+        thread_ = nullptr;
         setRunning(false);
     });
+    setRunning(true);
     thread_->start();
 }
 
@@ -859,6 +1039,7 @@ void TableCompareDialog::cancelCompare()
     }
     thread_->requestCancel();
     cancelButton_->setEnabled(false);
+    cancelAction_->setEnabled(false);
     statusLabel_->setText(text("正在取消表格比较..."));
 }
 
@@ -885,50 +1066,53 @@ void TableCompareDialog::exportReport()
     statusLabel_->setText(text("表格比较报告已保存：") + path);
 }
 
-void TableCompareDialog::updateProgress(quint64 sizeA,
-                                        quint64 sizeB,
-                                        quint64 bytesReadA,
-                                        quint64 bytesReadB,
-                                        quint64 differencesFound,
-                                        int phase)
+void TableCompareDialog::updateProgress(const tablecompare::TableProgress& progress)
 {
-    const quint64 total = sizeA + sizeB;
-    const quint64 done = bytesReadA + bytesReadB;
-    if (phase == tablecompare::ReadingRecords) {
+    const quint64 total = progress.sizeA + progress.sizeB;
+    const quint64 done = progress.bytesReadA + progress.bytesReadB;
+    if (progress.phase == tablecompare::ReadingRecords) {
         progressBar_->setRange(0, 1000);
         progressBar_->setValue(total == 0 ? 1000 : static_cast<int>(done * 1000 / total));
-        statusLabel_->setText(text("正在读取：A %1 / %2 字节，B %3 / %4 字节；发现 %5 处差异。")
-                                  .arg(bytesReadA).arg(sizeA)
-                                  .arg(bytesReadB).arg(sizeB)
-                                  .arg(differencesFound));
+        statusLabel_->setText(text("正在读取：A %1/%2，B %3/%4；差异 %5。")
+                                  .arg(progress.bytesReadA).arg(progress.sizeA)
+                                  .arg(progress.bytesReadB).arg(progress.sizeB)
+                                  .arg(progress.differencesFound));
     } else {
         progressBar_->setRange(0, 0);
-        statusLabel_->setText(phase == tablecompare::SortingRuns
+        statusLabel_->setText(progress.phase == tablecompare::SortingRuns
                                   ? text("源文件读取完成，正在归并外部排序段...")
-                                  : text("外部排序完成，正在按关键列比较记录；发现 %1 处差异。")
-                                        .arg(differencesFound));
+                                  : text("外部排序完成，正在比较记录；差异 %1。")
+                                        .arg(progress.differencesFound));
     }
 }
 
 void TableCompareDialog::comparisonCompleted(
     const tablecompare::TableCompareResult& result)
 {
-    lastResult_ = result;
-    populateTable();
+    tablecompare::TableCompareResult next = result;
+    const auto differences = next.differences;
+    next.differences.clear();
+    lastResult_ = next;
+    table_->setSortingEnabled(false);
+    pairedResults_->rightView()->setSortingEnabled(false);
+    model_->replaceDifferences(differences, lastResult_.headerA);
+    table_->setSortingEnabled(true);
+    pairedResults_->rightView()->setSortingEnabled(true);
+    pairedResults_->refreshNavigation();
     pairedResults_->selectFirstDifference();
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(1000);
     if (result.equal) {
         statusLabel_->setText(text("表格比较完成：内容相同。"));
     } else if (result.maxDifferencesReached && lastOptions_.stopAfterMaxDifferences) {
-        statusLabel_->setText(text("表格比较提前停止：至少发现并保留前 %1 处差异，后续记录尚未扫描。")
+        statusLabel_->setText(text("表格比较提前停止：已保留前 %1 处差异。")
                                   .arg(result.differences.size()));
     } else if (result.maxDifferencesReached) {
-        statusLabel_->setText(text("表格比较完成：已完整扫描，共发现 %1 处差异；当前保留前 %2 处，可在比较规则中调整上限或导出当前结果。")
+        statusLabel_->setText(text("表格比较完成：共 %1 处差异，已保留前 %2 处。")
                                   .arg(result.progress.differencesFound)
                                   .arg(result.differences.size()));
     } else {
-        statusLabel_->setText(text("表格比较完成：已完整扫描，共发现 %1 处差异。")
+        statusLabel_->setText(text("表格比较完成：共 %1 处差异。")
                                   .arg(result.progress.differencesFound));
     }
 }
@@ -936,12 +1120,14 @@ void TableCompareDialog::comparisonCompleted(
 void TableCompareDialog::comparisonCanceled()
 {
     progressBar_->setRange(0, 1000);
+    progressBar_->setValue(0);
     statusLabel_->setText(text("表格比较已取消。"));
 }
 
 void TableCompareDialog::comparisonFailed(const QString& error)
 {
     progressBar_->setRange(0, 1000);
+    progressBar_->setValue(0);
     statusLabel_->setText(text("表格比较失败：") + error);
     workflowux::setRetryState(startButton_, text("重新比较"), true);
 }
@@ -978,9 +1164,19 @@ void TableCompareDialog::setRunning(bool running)
     maxDifferencesSpin_->setEnabled(!running);
     stopAtMaxCheck_->setEnabled(!running);
     advancedButton_->setEnabled(!running);
+    formatButton_->setEnabled(!running);
+    swapButton_->setEnabled(!running);
+    reloadButton_->setEnabled(!running);
     startButton_->setEnabled(!running);
     cancelButton_->setEnabled(running);
     exportButton_->setEnabled(!running && lastResult_.ok);
+    startAction_->setEnabled(!running);
+    cancelAction_->setEnabled(running);
+    leftBrowseAction_->setEnabled(!running);
+    rightBrowseAction_->setEnabled(!running);
+    exportAction_->setEnabled(!running && lastResult_.ok);
+    advancedAction_->setEnabled(!running);
+    emit busyChanged();
 }
 
 bool TableCompareDialog::parseKeyColumns(QVector<int>* columns,
@@ -1033,7 +1229,8 @@ void TableCompareDialog::populateTable()
 {
     table_->setSortingEnabled(false);
     pairedResults_->rightView()->setSortingEnabled(false);
-    model_->refresh(&lastResult_.differences, lastResult_.headerA);
+    const auto differences = lastResult_.differences;
+    model_->replaceDifferences(differences, lastResult_.headerA);
     table_->setSortingEnabled(true);
     pairedResults_->rightView()->setSortingEnabled(true);
     pairedResults_->refreshNavigation();

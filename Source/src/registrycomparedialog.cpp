@@ -11,7 +11,9 @@
 #include <QAction>
 #include <QBrush>
 #include <QColor>
+#include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFont>
 #include <QGridLayout>
 #include <QHeaderView>
@@ -209,7 +211,8 @@ private:
 
 RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
                                              const QString& rightPath,
-                                             QWidget* parent)
+                                             QWidget* parent,
+                                             const workflowux::AppMenus& menus)
     : QDialog(parent),
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
@@ -221,8 +224,8 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
       startButton_(new QPushButton(text("重新比较"), this)),
       cancelButton_(new QPushButton(text("取消"), this)),
       exportButton_(new QPushButton(text("导出 CSV"), this)),
-      progressBar_(new QProgressBar(this)),
-      statusLabel_(new QLabel(text("请选择左右两个 .reg 注册表导出文件。"), this)),
+      progressBar_(nullptr),
+      statusLabel_(nullptr),
       advancedButton_(new QToolButton(this)),
       allButton_(new QToolButton(this)),
       differencesButton_(new QToolButton(this)),
@@ -244,8 +247,13 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
       pairedResults_(new PairedResultView(this)),
       table_(0),
       model_(new RegistryResultModel(this)),
-      thread_(0)
+      thread_(0),
+      restoring_(false)
 {
+    auto* sessionStatusBar = new workflowux::ShellStatus(
+        text("请选择左右两个 .reg 注册表导出文件。"), this, false);
+    progressBar_ = sessionStatusBar->progressBar();
+    statusLabel_ = sessionStatusBar->messageLabel();
     connect(startAction_, &QAction::triggered, this, &RegistryCompareDialog::startCompare);
     connect(cancelAction_, &QAction::triggered, this, &RegistryCompareDialog::cancelCompare);
     connect(leftBrowseAction_, &QAction::triggered, this, &RegistryCompareDialog::browseLeft);
@@ -340,9 +348,8 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     inputs->addWidget(rightButton_, 0, 5);
     inputs->setColumnStretch(1, 1);
     inputs->setColumnStretch(4, 1);
-    QWidget* sessionPathBar = new QWidget(this);
-    sessionPathBar->setObjectName(QStringLiteral("sessionPathBar"));
-    sessionPathBar->setLayout(inputs);
+    QWidget* pathsWidget = new QWidget(this);
+    pathsWidget->setLayout(inputs);
 
     QGridLayout* advanced = new QGridLayout(advancedWidget_);
     advanced->setContentsMargins(0, 0, 0, 0);
@@ -376,23 +383,6 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
-    QWidget* sessionCommandRow = new QWidget(this);
-    sessionCommandRow->setObjectName(QStringLiteral("sessionCommandRow"));
-    QVBoxLayout* sessionCommandLayout = new QVBoxLayout(sessionCommandRow);
-    sessionCommandLayout->setContentsMargins(0, 0, 0, 0);
-    sessionCommandLayout->setSpacing(0);
-    sessionCommandLayout->addWidget(controls);
-    QHBoxLayout* status = new QHBoxLayout;
-    status->setContentsMargins(0, 0, 0, 0);
-    status->addWidget(statusLabel_, 1);
-    status->addStretch(1);
-    status->addWidget(progressBar_);
-    status->addStretch(1);
-    progressBar_->setMaximumWidth(220);
-    QWidget* sessionStatusBar = new QWidget(this);
-    sessionStatusBar->setObjectName(QStringLiteral("sessionStatusBar"));
-    sessionStatusBar->setLayout(status);
-    workflowux::setStatusBar(sessionStatusBar);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
@@ -406,14 +396,9 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     sessionContentLayout->setSpacing(0);
     sessionContentLayout->addWidget(pairedResults_);
 
-    QWidget* sessionHeader = new QWidget(this);
-    sessionHeader->setObjectName(QStringLiteral("sessionHeader"));
-    QVBoxLayout* sessionHeaderLayout = new QVBoxLayout(sessionHeader);
-    sessionHeaderLayout->setContentsMargins(0, 0, 0, 0);
-    sessionHeaderLayout->setSpacing(4);
-    sessionHeaderLayout->addWidget(sessionCommandRow);
-    sessionHeaderLayout->addWidget(sessionPathBar);
-    sessionHeaderLayout->addWidget(sessionAdvancedRow);
+    auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathsWidget, this);
+    sessionHeader->addExtension(sessionAdvancedRow);
+    auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, sessionStatusBar, this);
 
     workflowux::SessionShellCommands shellCommands;
     shellCommands.session = {{QString(), nullptr, startAction_}, {QString(), nullptr, cancelAction_}};
@@ -421,13 +406,23 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     shellCommands.tools = {{QString(), nullptr, advancedAction_}};
 
     QVBoxLayout* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(8, 6, 8, 6);
-    layout->setSpacing(4);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     workflowux::installSessionShell(
-        layout, this, text("注册表导出比较"), shellCommands);
-    layout->addWidget(sessionHeader);
-    layout->addWidget(sessionContent, 1);
-    layout->addWidget(sessionStatusBar);
+        static_cast<QVBoxLayout*>(shell->layout()), shell,
+        text("注册表导出比较"), shellCommands, menus);
+    layout->addWidget(shell, 1);
+    workflowux::setShellAction(allButton_, workflowux::ShellAll);
+    workflowux::setShellAction(differencesButton_, workflowux::ShellDifferences);
+    workflowux::setShellAction(swapButton_, workflowux::ShellSwap);
+    workflowux::setShellAction(reloadButton_, workflowux::ShellReload);
+    workflowux::setShellAction(nextButton_, workflowux::ShellNextDifference);
+    workflowux::setShellAction(previousButton_, workflowux::ShellPreviousDifference);
+    connect(leftEdit_, &QLineEdit::textChanged, this, &RegistryCompareDialog::notifyInputsChanged);
+    connect(rightEdit_, &QLineEdit::textChanged, this, &RegistryCompareDialog::notifyInputsChanged);
+    connect(temporaryEdit_, &QLineEdit::textChanged, this, &RegistryCompareDialog::notifyInputsChanged);
+    connect(memorySpin_, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
+            this, &RegistryCompareDialog::notifyInputsChanged);
     connect(leftButton_, &QPushButton::clicked, this, &RegistryCompareDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &RegistryCompareDialog::browseRight);
     connect(temporaryButton_, &QPushButton::clicked,
@@ -464,9 +459,110 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
 RegistryCompareDialog::~RegistryCompareDialog()
 {
     if (thread_) {
+        thread_->disconnect(this);
         thread_->requestCancel();
         thread_->wait();
     }
+}
+
+void RegistryCompareDialog::notifyInputsChanged()
+{
+    if (!restoring_) emit inputsChanged();
+}
+
+bool RegistryCompareDialog::canRecompare() const
+{
+    return !busy();
+}
+
+void RegistryCompareDialog::recompare()
+{
+    if (canRecompare()) startCompare();
+}
+
+QString RegistryCompareDialog::inputPath(bool rightSide) const
+{
+    return (rightSide ? rightEdit_ : leftEdit_)->text().trimmed();
+}
+
+void RegistryCompareDialog::setInputPath(bool rightSide, const QString& path)
+{
+    if (!busy()) (rightSide ? rightEdit_ : leftEdit_)->setText(path);
+}
+
+bool RegistryCompareDialog::rejectBusyDrop()
+{
+    if (!busy()) return false;
+    setDropStatus(text("注册表比较正在运行，请等待任务结束后再替换输入。"));
+    return true;
+}
+
+void RegistryCompareDialog::setDropStatus(const QString& message)
+{
+    statusLabel_->setText(message);
+}
+
+std::optional<bool> RegistryCompareDialog::dropSide(const QPoint& globalPos) const
+{
+    const QWidget* hit = childAt(mapFromGlobal(globalPos));
+    if (!hit) return std::nullopt;
+    for (bool right : {false, true}) {
+        const QWidget* view = right ? pairedResults_->rightView() : table_;
+        const QWidget* edit = right ? rightEdit_ : leftEdit_;
+        const QWidget* browse = right ? rightButton_ : leftButton_;
+        for (const QWidget* widget : {view, edit, browse}) {
+            if (widget == hit || widget->isAncestorOf(hit)) return right;
+        }
+    }
+    return std::nullopt;
+}
+
+void RegistryCompareDialog::dropFiles(const QStringList& paths, std::optional<bool> side)
+{
+    if (rejectBusyDrop()) return;
+    if (paths.isEmpty() || paths.size() > 2 ||
+        !std::all_of(paths.cbegin(), paths.cend(), [](const QString& path) {
+            return QFileInfo(path).isFile();
+        })) {
+        setDropStatus(text("请拖入一个或两个本地注册表导出文件。"));
+        return;
+    }
+    if (paths.size() == 2) {
+        setInputPath(false, paths.first());
+        setInputPath(true, paths.last());
+    } else {
+        const bool right = side.value_or(!inputPath(false).isEmpty() && inputPath(true).isEmpty());
+        const QString previous = inputPath(right);
+        if (!previous.isEmpty() && QDir::cleanPath(previous) != QDir::cleanPath(paths.first())
+            && QMessageBox::question(
+                   this, text("确认替换输入"),
+                   text("当前%1注册表已载入，是否替换为拖入的文件？").arg(right ? text("右侧") : text("左侧")),
+                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+            return;
+        }
+        if (busy()) return;
+        setInputPath(right, paths.first());
+    }
+    if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
+}
+
+QJsonObject RegistryCompareDialog::sessionState() const
+{
+    return {
+        {QStringLiteral("registryLeftPath"), leftEdit_->text()},         {QStringLiteral("registryRightPath"), rightEdit_->text()},         {QStringLiteral("registryTemporaryPath"), temporaryEdit_->text()},         {QStringLiteral("registrySortMemory"), memorySpin_->value()}
+    };
+}
+
+bool RegistryCompareDialog::restoreState(const QJsonObject& state, QString* error)
+{
+    if (busy()) {
+        if (error) *error = text("注册表任务仍在运行，请等待结束后再恢复会话。");
+        return false;
+    }
+    restoring_ = true;
+    leftEdit_->setText(state.value(QStringLiteral("registryLeftPath")).toString());     rightEdit_->setText(state.value(QStringLiteral("registryRightPath")).toString());     temporaryEdit_->setText(state.value(QStringLiteral("registryTemporaryPath")).toString());     memorySpin_->setValue(state.value(QStringLiteral("registrySortMemory")).toInt(64));
+    restoring_ = false;
+    return true;
 }
 
 void RegistryCompareDialog::browseLeft()
@@ -514,25 +610,29 @@ void RegistryCompareDialog::startCompare()
     result_ = registrycompare::RegistryCompareResult();
     model_->refresh(&result_.differences);
     progressBar_->setValue(0);
-    workflowux::setRetryState(startButton_, text("重新比较"), false);
-    setRunning(true);
     statusLabel_->setText(text("正在流式读取并外部排序注册表条目..."));
+    workflowux::setRetryState(startButton_, text("重新比较"), false);
     thread_ = new RegistryCompareThread(leftEdit_->text().trimmed(),
                                         rightEdit_->text().trimmed(), options, this);
-    connect(thread_, &RegistryCompareThread::progressUpdated,
-            this, &RegistryCompareDialog::updateProgress);
-    connect(thread_, &RegistryCompareThread::comparisonCompleted,
-            this, &RegistryCompareDialog::comparisonCompleted);
-    connect(thread_, &RegistryCompareThread::comparisonCanceled,
-            this, &RegistryCompareDialog::comparisonCanceled);
-    connect(thread_, &RegistryCompareThread::comparisonFailed,
-            this, &RegistryCompareDialog::comparisonFailed);
-    RegistryCompareThread* running = thread_;
-    connect(thread_, &QThread::finished, this, [this, running]() {
-        if (thread_ == running) thread_ = 0;
-        running->deleteLater();
+    RegistryCompareThread* runningThread = thread_;
+    connect(runningThread, &RegistryCompareThread::progressUpdated, this,
+            [this, runningThread](int phase, quint64 a, quint64 b, quint64 sizeA,
+                                  quint64 sizeB, quint64 entries, quint64 differences) {
+        if (thread_ == runningThread && !runningThread->cancelRequested()) {
+            updateProgress(phase, a, b, sizeA, sizeB, entries, differences);
+        }
+    });
+    connect(runningThread, &QThread::finished, this, [this, runningThread]() {
+        runningThread->deleteLater();
+        if (thread_ != runningThread) return;
+        const auto& result = runningThread->result();
+        if (result.canceled) comparisonCanceled();
+        else if (!result.ok) comparisonFailed(result.error);
+        else comparisonCompleted(result);
+        thread_ = nullptr;
         setRunning(false);
     });
+    setRunning(true);
     thread_->start();
 }
 
@@ -540,12 +640,15 @@ void RegistryCompareDialog::cancelCompare()
 {
     if (thread_) {
         thread_->requestCancel();
+        cancelButton_->setEnabled(false);
+        cancelAction_->setEnabled(false);
         statusLabel_->setText(text("正在取消注册表比较..."));
     }
 }
 
 void RegistryCompareDialog::swapSides()
 {
+    if (busy()) return;
     const QString left = leftEdit_->text();
     leftEdit_->setText(rightEdit_->text());
     rightEdit_->setText(left);
@@ -633,4 +736,11 @@ void RegistryCompareDialog::setRunning(bool running)
     startButton_->setEnabled(!running);
     cancelButton_->setEnabled(running);
     exportButton_->setEnabled(!running && result_.ok);
+    startAction_->setEnabled(!running);
+    cancelAction_->setEnabled(running);
+    leftBrowseAction_->setEnabled(!running);
+    rightBrowseAction_->setEnabled(!running);
+    exportAction_->setEnabled(!running && result_.ok);
+    advancedAction_->setEnabled(!running);
+    emit busyChanged();
 }

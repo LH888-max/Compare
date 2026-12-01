@@ -29,6 +29,8 @@ public:
     void addStretch(int stretch = 1);
 
     static QString modeForWidth(int logicalWidth);
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
@@ -41,6 +43,7 @@ private:
     struct Item;
     struct AuxiliaryItem;
     void updateMode();
+    int stableHeight() const;
 
     QHBoxLayout* layout_;
     QToolButton* overflowButton_;

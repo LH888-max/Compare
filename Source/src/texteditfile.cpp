@@ -95,7 +95,7 @@ bool loadTextDocument(const QString& path,
     QTextCodec::ConverterState state;
     const QString decoded = QTextCodec::codecForName("UTF-8")->toUnicode(
         payload.constData(), payload.size(), &state);
-    if (state.invalidChars != 0) {
+    if (state.invalidChars != 0 || state.remainingChars != 0) {
         if (error) *error = text("文本不是有效 UTF-8。");
         return false;
     }

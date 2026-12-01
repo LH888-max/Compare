@@ -1,5 +1,13 @@
 # Compare 构建与迭代失败经验日志
 
+## A4-2 只读查看器迁移审查与修复
+
+- 审查上一轮（GPT）对五个只读查看器（`Archive`、`Executable`、`Image`、`Media`、`Registry`）的 A4-2 迁移改动发现多处缺陷：`archivecomparedialog.cpp`、`executablecomparedialog.cpp`、`mediacomparedialog.cpp`、`registrycomparedialog.cpp` 的 `restoring_(false)` 与 `ShellStatus` 构造被错误插入自由函数 `text()`；`imagecomparedialog.cpp` 缺少 `ShellStatus` 声明与 `restoring_` 初始化；五页残留孤立 `sessionCommandRow` 控件与重复 `sessionPathBar` 对象名，缺少终态 `busyChanged()` 与菜单动作同步；`comparewindow.cpp` 的 `trackDirty()`、`closeSession()` 与 `handleDrop()` 中五个只读查看器分支因嵌套或条件错误全部不可达。
+- 修复并编译通过后，首次全量 CTest 为 44/47，三档 `test_responsivecommands`（100%/150%/200%）失败；实测原始日志显示 `image`、`archive`、`registry` 在 `960x520` 断点处 `cmdTop=45 cmdH=23 pathTop=65 cmdHint=23`（`commands should stay above paths`）。
+- 已确认根因：`ResponsiveCommandBar` 在 959→960 切换 `overflow→compact` 时显示高度更高的 `Secondary` 控件 `advancedButton_`（23px vs 20px），`CompareShellHeader` 采用 0 间距且未固定工具栏稳定高度，导致断点切换瞬间 `commandRow` 高度从 20px 跳到 23px 覆盖 `pathBar`。先尝试在 `updateMode()` 同步 `activate()` 祖先布局因 `QLayout::activate` 重入保护无效（复测仍失败）。
+- 正确处理：在 `ResponsiveCommandBar` 覆写 `sizeHint()` / `minimumSizeHint()`，以所有命令项与溢出按钮的最大高度作为稳定行高，彻底消除 960/1200 断点切换时的工具栏高度跳动与重叠，不放宽断言且不改变既有间距预算。
+- 回归验证：重新 Build 后完整 CTest 47/47 全部通过（含三档 `test_responsivecommands` 及新增 `readonlyShell`/`readonlyLifecycle`）；Windows 100%/150% 实窗 `UiTest` 各 6/6 通过、`WidgetTest` 100%/150% 退出码 0 且 stderr 为空。
+
 ## V5.0 文件夹迁移
 
 - 最终复核通过。重新执行的暂存与正式 CLI/GUI 均读到真实 DPI 并正常启闭。封存后 FormalAudit 逐项校验 4,788 个文件，工作区源码与最终清单一致；正式目录的实窗结果和指针分别见 `233005-314-SealFolderGui.log`、`233221-437-Latest.log`。

@@ -12,7 +12,9 @@
 #include <QBrush>
 #include <QCheckBox>
 #include <QColor>
+#include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QGridLayout>
 #include <QHeaderView>
 #include <QHBoxLayout>
@@ -180,7 +182,8 @@ private:
 
 MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
                                        const QString& rightPath,
-                                       QWidget* parent)
+                                       QWidget* parent,
+                                       const workflowux::AppMenus& menus)
     : QDialog(parent),
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
@@ -201,13 +204,18 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
       rightBrowseAction_(new QAction(text("选择右侧媒体文件..."), this)),
       exportAction_(new QAction(text("导出 CSV..."), this)),
       differencesAction_(new QAction(text("仅显示差异"), this)),
-      progressBar_(new QProgressBar(this)),
-      statusLabel_(new QLabel(text("请选择左右两个 MP3、FLAC、WAV、Ogg、Opus 或 MP4/M4A 文件。"), this)),
+      progressBar_(nullptr),
+      statusLabel_(nullptr),
       pairedResults_(new PairedResultView(this)),
       table_(0),
       model_(new MediaResultModel(this)),
-      thread_(0)
+      thread_(0),
+      restoring_(false)
 {
+    auto* sessionStatusBar = new workflowux::ShellStatus(
+        text("请选择左右两个 MP3、FLAC、WAV、Ogg、Opus 或 MP4/M4A 文件。"), this, false);
+    progressBar_ = sessionStatusBar->progressBar();
+    statusLabel_ = sessionStatusBar->messageLabel();
     connect(startAction_, &QAction::triggered, this, &MediaCompareDialog::startCompare);
     connect(cancelAction_, &QAction::triggered, this, &MediaCompareDialog::cancelCompare);
     connect(leftBrowseAction_, &QAction::triggered, this, &MediaCompareDialog::browseLeft);
@@ -278,9 +286,8 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
     paths->addWidget(rightButton_, 0, 5);
     paths->setColumnStretch(1, 1);
     paths->setColumnStretch(4, 1);
-    QWidget* sessionPathBar = new QWidget(this);
-    sessionPathBar->setObjectName(QStringLiteral("sessionPathBar"));
-    sessionPathBar->setLayout(paths);
+    QWidget* pathsWidget = new QWidget(this);
+    pathsWidget->setLayout(paths);
 
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("mediaCommandBar"), this);
@@ -297,29 +304,12 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
     controls->addButton(playButton_, ResponsiveCommandBar::WideOnly);
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
-    QWidget* sessionCommandRow = new QWidget(this);
-    sessionCommandRow->setObjectName(QStringLiteral("sessionCommandRow"));
-    QVBoxLayout* sessionCommandLayout = new QVBoxLayout(sessionCommandRow);
-    sessionCommandLayout->setContentsMargins(0, 0, 0, 0);
-    sessionCommandLayout->setSpacing(0);
-    sessionCommandLayout->addWidget(controls);
 
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
     sessionAdvancedRow->setVisible(false);
     differencesOnlyCheck_->setVisible(false);
 
-    QHBoxLayout* status = new QHBoxLayout;
-    status->setContentsMargins(0, 0, 0, 0);
-    status->addWidget(statusLabel_, 1);
-    status->addStretch(1);
-    status->addWidget(progressBar_);
-    status->addStretch(1);
-    progressBar_->setMaximumWidth(220);
-    QWidget* sessionStatusBar = new QWidget(this);
-    sessionStatusBar->setObjectName(QStringLiteral("sessionStatusBar"));
-    sessionStatusBar->setLayout(status);
-    workflowux::setStatusBar(sessionStatusBar);
 
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
@@ -335,14 +325,9 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
     sessionContentLayout->setSpacing(0);
     sessionContentLayout->addWidget(pairedResults_);
 
-    QWidget* sessionHeader = new QWidget(this);
-    sessionHeader->setObjectName(QStringLiteral("sessionHeader"));
-    QVBoxLayout* sessionHeaderLayout = new QVBoxLayout(sessionHeader);
-    sessionHeaderLayout->setContentsMargins(0, 0, 0, 0);
-    sessionHeaderLayout->setSpacing(4);
-    sessionHeaderLayout->addWidget(sessionCommandRow);
-    sessionHeaderLayout->addWidget(sessionPathBar);
-    sessionHeaderLayout->addWidget(sessionAdvancedRow);
+    auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathsWidget, this);
+    sessionHeader->addExtension(sessionAdvancedRow);
+    auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, sessionStatusBar, this);
 
     workflowux::SessionShellCommands shellCommands;
     shellCommands.session = {{QString(), nullptr, startAction_}, {QString(), nullptr, cancelAction_}};
@@ -350,14 +335,22 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
     shellCommands.view = {{QString(), nullptr, differencesAction_}};
 
     QVBoxLayout* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(8, 6, 8, 6);
-    layout->setSpacing(4);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     workflowux::installSessionShell(
-        layout, this, text("媒体标签比较"), shellCommands);
-    layout->addWidget(sessionHeader);
-    layout->addWidget(sessionContent, 1);
-    layout->addWidget(sessionStatusBar);
+        static_cast<QVBoxLayout*>(shell->layout()), shell,
+        text("媒体标签比较"), shellCommands, menus);
+    layout->addWidget(shell, 1);
 
+    workflowux::setShellAction(allButton_, workflowux::ShellAll);
+    workflowux::setShellAction(differencesButton_, workflowux::ShellDifferences);
+    workflowux::setShellAction(swapButton_, workflowux::ShellSwap);
+    workflowux::setShellAction(reloadButton_, workflowux::ShellReload);
+    workflowux::setShellAction(nextButton_, workflowux::ShellNextDifference);
+    workflowux::setShellAction(previousButton_, workflowux::ShellPreviousDifference);
+    connect(leftEdit_, &QLineEdit::textChanged, this, &MediaCompareDialog::notifyInputsChanged);
+    connect(rightEdit_, &QLineEdit::textChanged, this, &MediaCompareDialog::notifyInputsChanged);
+    connect(differencesOnlyCheck_, &QCheckBox::toggled, this, &MediaCompareDialog::notifyInputsChanged);
     connect(leftButton_, &QPushButton::clicked, this, &MediaCompareDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &MediaCompareDialog::browseRight);
     connect(startButton_, &QPushButton::clicked, this, &MediaCompareDialog::startCompare);
@@ -383,9 +376,110 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
 MediaCompareDialog::~MediaCompareDialog()
 {
     if (thread_) {
+        thread_->disconnect(this);
         thread_->requestCancel();
         thread_->wait();
     }
+}
+
+void MediaCompareDialog::notifyInputsChanged()
+{
+    if (!restoring_) emit inputsChanged();
+}
+
+bool MediaCompareDialog::canRecompare() const
+{
+    return !busy();
+}
+
+void MediaCompareDialog::recompare()
+{
+    if (canRecompare()) startCompare();
+}
+
+QString MediaCompareDialog::inputPath(bool rightSide) const
+{
+    return (rightSide ? rightEdit_ : leftEdit_)->text().trimmed();
+}
+
+void MediaCompareDialog::setInputPath(bool rightSide, const QString& path)
+{
+    if (!busy()) (rightSide ? rightEdit_ : leftEdit_)->setText(path);
+}
+
+bool MediaCompareDialog::rejectBusyDrop()
+{
+    if (!busy()) return false;
+    setDropStatus(text("媒体比较正在运行，请等待任务结束后再替换输入。"));
+    return true;
+}
+
+void MediaCompareDialog::setDropStatus(const QString& message)
+{
+    statusLabel_->setText(message);
+}
+
+std::optional<bool> MediaCompareDialog::dropSide(const QPoint& globalPos) const
+{
+    const QWidget* hit = childAt(mapFromGlobal(globalPos));
+    if (!hit) return std::nullopt;
+    for (bool right : {false, true}) {
+        const QWidget* view = right ? pairedResults_->rightView() : table_;
+        const QWidget* edit = right ? rightEdit_ : leftEdit_;
+        const QWidget* browse = right ? rightButton_ : leftButton_;
+        for (const QWidget* widget : {view, edit, browse}) {
+            if (widget == hit || widget->isAncestorOf(hit)) return right;
+        }
+    }
+    return std::nullopt;
+}
+
+void MediaCompareDialog::dropFiles(const QStringList& paths, std::optional<bool> side)
+{
+    if (rejectBusyDrop()) return;
+    if (paths.isEmpty() || paths.size() > 2 ||
+        !std::all_of(paths.cbegin(), paths.cend(), [](const QString& path) {
+            return QFileInfo(path).isFile();
+        })) {
+        setDropStatus(text("请拖入一个或两个本地媒体文件。"));
+        return;
+    }
+    if (paths.size() == 2) {
+        setInputPath(false, paths.first());
+        setInputPath(true, paths.last());
+    } else {
+        const bool right = side.value_or(!inputPath(false).isEmpty() && inputPath(true).isEmpty());
+        const QString previous = inputPath(right);
+        if (!previous.isEmpty() && QDir::cleanPath(previous) != QDir::cleanPath(paths.first())
+            && QMessageBox::question(
+                   this, text("确认替换输入"),
+                   text("当前%1媒体已载入，是否替换为拖入的文件？").arg(right ? text("右侧") : text("左侧")),
+                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+            return;
+        }
+        if (busy()) return;
+        setInputPath(right, paths.first());
+    }
+    if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
+}
+
+QJsonObject MediaCompareDialog::sessionState() const
+{
+    return {
+        {QStringLiteral("mediaLeftPath"), leftEdit_->text()},         {QStringLiteral("mediaRightPath"), rightEdit_->text()},         {QStringLiteral("mediaDifferencesOnly"), differencesOnlyCheck_->isChecked()}
+    };
+}
+
+bool MediaCompareDialog::restoreState(const QJsonObject& state, QString* error)
+{
+    if (busy()) {
+        if (error) *error = text("媒体任务仍在运行，请等待结束后再恢复会话。");
+        return false;
+    }
+    restoring_ = true;
+    leftEdit_->setText(state.value(QStringLiteral("mediaLeftPath")).toString());     rightEdit_->setText(state.value(QStringLiteral("mediaRightPath")).toString());     differencesOnlyCheck_->setChecked(state.value(QStringLiteral("mediaDifferencesOnly")).toBool());
+    restoring_ = false;
+    return true;
 }
 
 void MediaCompareDialog::browseLeft()
@@ -401,6 +495,7 @@ void MediaCompareDialog::browseLeft()
 
 void MediaCompareDialog::swapSides()
 {
+    if (busy()) return;
     const QString left = leftEdit_->text(); leftEdit_->setText(rightEdit_->text());
     rightEdit_->setText(left); if (result_.ok) startCompare();
 }
@@ -438,25 +533,23 @@ void MediaCompareDialog::startCompare()
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在读取有界媒体元数据..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
-    setRunning(true);
-
     thread_ = new MediaCompareThread(leftPath, rightPath, this);
-    connect(thread_, &MediaCompareThread::progressUpdated,
-            this, &MediaCompareDialog::updateProgress);
-    connect(thread_, &MediaCompareThread::comparisonCompleted,
-            this, &MediaCompareDialog::comparisonCompleted);
-    connect(thread_, &MediaCompareThread::comparisonCanceled,
-            this, &MediaCompareDialog::comparisonCanceled);
-    connect(thread_, &MediaCompareThread::comparisonFailed,
-            this, &MediaCompareDialog::comparisonFailed);
     MediaCompareThread* runningThread = thread_;
+    connect(runningThread, &MediaCompareThread::progressUpdated, this,
+            [this, runningThread](int done, int total, quint64 bytes) {
+        if (thread_ == runningThread && !runningThread->cancelRequested()) updateProgress(done, total, bytes);
+    });
     connect(runningThread, &QThread::finished, this, [this, runningThread]() {
         runningThread->deleteLater();
-        if (thread_ == runningThread) {
-            thread_ = 0;
-        }
+        if (thread_ != runningThread) return;
+        const auto& result = runningThread->result();
+        if (result.canceled) comparisonCanceled();
+        else if (!result.ok) comparisonFailed(result.error);
+        else comparisonCompleted(result);
+        thread_ = nullptr;
         setRunning(false);
     });
+    setRunning(true);
     thread_->start();
 }
 
@@ -465,6 +558,7 @@ void MediaCompareDialog::cancelCompare()
     if (thread_) {
         thread_->requestCancel();
         cancelButton_->setEnabled(false);
+        cancelAction_->setEnabled(false);
         statusLabel_->setText(text("正在取消媒体标签比较..."));
     }
 }
@@ -536,8 +630,17 @@ void MediaCompareDialog::setRunning(bool running)
     rightEdit_->setEnabled(!running);
     leftButton_->setEnabled(!running);
     rightButton_->setEnabled(!running);
+    swapButton_->setEnabled(!running);
+    reloadButton_->setEnabled(!running);
     startButton_->setEnabled(!running);
     cancelButton_->setEnabled(running);
     differencesOnlyCheck_->setEnabled(!running);
     exportButton_->setEnabled(!running && result_.ok);
+    startAction_->setEnabled(!running);
+    cancelAction_->setEnabled(running);
+    leftBrowseAction_->setEnabled(!running);
+    rightBrowseAction_->setEnabled(!running);
+    exportAction_->setEnabled(!running && result_.ok);
+    differencesAction_->setEnabled(!running);
+    emit busyChanged();
 }

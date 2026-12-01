@@ -6,6 +6,7 @@
 
 #include <QCheckBox>
 #include <QAction>
+#include <QCloseEvent>
 #include <QColor>
 #include <QFileDialog>
 #include <QFile>
@@ -389,6 +390,10 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
             invalidateConflictNavigation();
         }
     });
+    connect(outputEdit_->document(), &QTextDocument::modificationChanged,
+            this, [this](bool) {
+        notifyDirty();
+    });
     workflowux::configureExport(saveButton_, text("当前可编辑合并结果，原子写入一个目标文件"));
     workflowux::installStandardShortcuts(this, mergeButton_, cancelButton_,
                                          previousConflictButton_, nextConflictButton_);
@@ -409,6 +414,43 @@ TextMergeDialog::~TextMergeDialog()
         thread_->requestCancel();
         thread_->wait();
     }
+}
+
+bool TextMergeDialog::hasUnsavedChanges() const
+{
+    return outputEdit_->document()->isModified() || choicesModified_;
+}
+
+void TextMergeDialog::notifyDirty()
+{
+    const bool dirty = hasUnsavedChanges();
+    if (dirty == lastDirty_) return;
+    lastDirty_ = dirty;
+    emit dirtyChanged(dirty);
+}
+
+void TextMergeDialog::closeEvent(QCloseEvent* event)
+{
+    if (!isWindow() || !hasUnsavedChanges()) {
+        if (thread_) thread_->requestCancel();
+        QDialog::closeEvent(event);
+        return;
+    }
+    QMessageBox prompt(QMessageBox::Question, text("合并结果尚未保存"),
+                       text("当前合并结果仍有未保存修改。关闭前是否先保存？"),
+                       QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
+    prompt.button(QMessageBox::Save)->setText(text("保存"));
+    prompt.button(QMessageBox::Discard)->setText(text("放弃修改"));
+    prompt.button(QMessageBox::Cancel)->setText(text("取消"));
+    prompt.setDefaultButton(QMessageBox::Cancel);
+    const int choice = prompt.exec();
+    if (choice == QMessageBox::Cancel
+        || (choice == QMessageBox::Save && !saveResult())) {
+        event->ignore();
+        return;
+    }
+    if (thread_) thread_->requestCancel();
+    event->accept();
 }
 
 void TextMergeDialog::resizeEvent(QResizeEvent* event)
@@ -531,6 +573,7 @@ void TextMergeDialog::mergeCompleted(
     outputEdit_->setPlainText(QString::fromUtf8(mergedText));
     updatingOutput_ = false;
     outputEdit_->document()->setModified(false);
+    notifyDirty();
     rebuildConflictTable();
     updateConflictControls();
     if (!conflicts.isEmpty()) selectConflict(0);
@@ -576,6 +619,7 @@ bool TextMergeDialog::saveResult()
     outputEdit_->document()->setModified(false);
     originalMergedText_ = data;
     choicesModified_ = false;
+    notifyDirty();
     statusLabel_->setText(text("已原子保存合并结果：") + path);
     return true;
 }
@@ -714,6 +758,7 @@ void TextMergeDialog::applyConflictChoice(ConflictChoice choice)
     updatingOutput_ = false;
     outputEdit_->document()->setModified(false);
     choicesModified_ = true;
+    notifyDirty();
     rebuildConflictTable();
     updateConflictControls();
     if (conflicts_.isEmpty()) {

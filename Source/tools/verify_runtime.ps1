@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 
 [CmdletBinding()]
 param(
@@ -285,6 +285,8 @@ switch ($Mode) {
             'binaryLimit',
             'binaryEnd',
             'binaryStop',
+            'hexSaveGuard',
+            'mergeDirtyGuard',
             'folderDropEvents',
             'folderListDrop',
             'folderShell',

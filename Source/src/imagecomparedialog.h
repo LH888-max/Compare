@@ -3,7 +3,11 @@
 
 #include "imagecomparer.h"
 
+#include "workflowux.h"
+
 #include <QDialog>
+#include <QJsonObject>
+#include <optional>
 #include <QImage>
 
 class ImageCompareThread;
@@ -23,9 +27,26 @@ class ImageCompareDialog : public QDialog {
 public:
     ImageCompareDialog(const QString& leftPath,
                        const QString& rightPath,
-                       QWidget* parent = 0);
+                       QWidget* parent = 0,
+                       const workflowux::AppMenus& menus = {});
     ~ImageCompareDialog();
     void runCompare();
+    bool canRecompare() const;
+    void recompare();
+    bool busy() const { return thread_ != nullptr; }
+    void cancelCompare();
+    QString inputPath(bool rightSide) const;
+    void setInputPath(bool rightSide, const QString& path);
+    bool rejectBusyDrop();
+    void setDropStatus(const QString& message);
+    std::optional<bool> dropSide(const QPoint& globalPos) const;
+    void dropFiles(const QStringList& paths, std::optional<bool> side);
+    QJsonObject sessionState() const;
+    bool restoreState(const QJsonObject& state, QString* error);
+
+signals:
+    void busyChanged();
+    void inputsChanged();
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
@@ -34,7 +55,6 @@ private slots:
     void browseLeft();
     void browseRight();
     void startCompare();
-    void cancelCompare();
     void updateProgress(int rowsTotal, int rowsProcessed);
     void comparisonCompleted(const imagecompare::ImageCompareResult& result);
     void comparisonCanceled();
@@ -52,6 +72,7 @@ private slots:
     void saveDiffImage(const QString& path);
 
 private:
+    void notifyInputsChanged();
     void setRunning(bool running);
     void setPreview(bool enabled);
     void refreshPreviews();
@@ -113,6 +134,7 @@ private:
     bool fitToWindow_;
     bool flipHorizontal_;
     bool flipVertical_;
+    bool restoring_;
 };
 
 #endif // IMAGECOMPAREDIALOG_H

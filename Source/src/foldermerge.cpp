@@ -216,8 +216,9 @@ MergeChoice recommendedChoice(MergeStatus status)
 {
     switch (status) {
     case Equal:
-    case DeletedByBoth:
         return UseBase;
+    case DeletedByBoth:
+        return Skip;
     case LeftChanged:
     case LeftOnly:
         return UseLeft;

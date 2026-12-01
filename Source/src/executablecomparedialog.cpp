@@ -12,7 +12,9 @@
 #include <QBrush>
 #include <QCheckBox>
 #include <QColor>
+#include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QGridLayout>
 #include <QHeaderView>
 #include <QHBoxLayout>
@@ -183,7 +185,8 @@ private:
 
 ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
                                                  const QString& rightPath,
-                                                 QWidget* parent)
+                                                 QWidget* parent,
+                                                 const workflowux::AppMenus& menus)
     : QDialog(parent),
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
@@ -204,13 +207,18 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
       rightBrowseAction_(new QAction(text("选择右侧文件..."), this)),
       exportAction_(new QAction(text("导出 CSV..."), this)),
       differencesAction_(new QAction(text("仅显示差异"), this)),
-      progressBar_(new QProgressBar(this)),
-      statusLabel_(new QLabel(text("请选择左右两个 Windows EXE、DLL 或其他 PE 文件。"), this)),
+      progressBar_(nullptr),
+      statusLabel_(nullptr),
       pairedResults_(new PairedResultView(this)),
       table_(0),
       model_(new ExecutableResultModel(this)),
-      thread_(0)
+      thread_(0),
+      restoring_(false)
 {
+    auto* sessionStatusBar = new workflowux::ShellStatus(
+        text("请选择左右两个 Windows EXE、DLL 或其他 PE 文件。"), this, false);
+    progressBar_ = sessionStatusBar->progressBar();
+    statusLabel_ = sessionStatusBar->messageLabel();
     connect(startAction_, &QAction::triggered, this, &ExecutableCompareDialog::startCompare);
     connect(cancelAction_, &QAction::triggered, this, &ExecutableCompareDialog::cancelCompare);
     connect(leftBrowseAction_, &QAction::triggered, this, &ExecutableCompareDialog::browseLeft);
@@ -289,9 +297,8 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     paths->addWidget(rightButton_, 0, 5);
     paths->setColumnStretch(1, 1);
     paths->setColumnStretch(4, 1);
-    QWidget* sessionPathBar = new QWidget(this);
-    sessionPathBar->setObjectName(QStringLiteral("sessionPathBar"));
-    sessionPathBar->setLayout(paths);
+    QWidget* pathsWidget = new QWidget(this);
+    pathsWidget->setLayout(paths);
 
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("executableCommandBar"), this);
@@ -307,29 +314,12 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
-    QWidget* sessionCommandRow = new QWidget(this);
-    sessionCommandRow->setObjectName(QStringLiteral("sessionCommandRow"));
-    QVBoxLayout* sessionCommandLayout = new QVBoxLayout(sessionCommandRow);
-    sessionCommandLayout->setContentsMargins(0, 0, 0, 0);
-    sessionCommandLayout->setSpacing(0);
-    sessionCommandLayout->addWidget(controls);
 
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
     sessionAdvancedRow->setVisible(false);
     differencesOnlyCheck_->setVisible(false);
 
-    QHBoxLayout* status = new QHBoxLayout;
-    status->setContentsMargins(0, 0, 0, 0);
-    status->addWidget(statusLabel_, 1);
-    status->addStretch(1);
-    status->addWidget(progressBar_);
-    status->addStretch(1);
-    progressBar_->setMaximumWidth(220);
-    QWidget* sessionStatusBar = new QWidget(this);
-    sessionStatusBar->setObjectName(QStringLiteral("sessionStatusBar"));
-    sessionStatusBar->setLayout(status);
-    workflowux::setStatusBar(sessionStatusBar);
 
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
@@ -345,14 +335,9 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     sessionContentLayout->setSpacing(0);
     sessionContentLayout->addWidget(pairedResults_);
 
-    QWidget* sessionHeader = new QWidget(this);
-    sessionHeader->setObjectName(QStringLiteral("sessionHeader"));
-    QVBoxLayout* sessionHeaderLayout = new QVBoxLayout(sessionHeader);
-    sessionHeaderLayout->setContentsMargins(0, 0, 0, 0);
-    sessionHeaderLayout->setSpacing(4);
-    sessionHeaderLayout->addWidget(sessionCommandRow);
-    sessionHeaderLayout->addWidget(sessionPathBar);
-    sessionHeaderLayout->addWidget(sessionAdvancedRow);
+    auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathsWidget, this);
+    sessionHeader->addExtension(sessionAdvancedRow);
+    auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, sessionStatusBar, this);
 
     workflowux::SessionShellCommands shellCommands;
     shellCommands.session = {{QString(), nullptr, startAction_},
@@ -363,14 +348,22 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     shellCommands.view = {{QString(), nullptr, differencesAction_}};
 
     QVBoxLayout* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(8, 6, 8, 6);
-    layout->setSpacing(4);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     workflowux::installSessionShell(
-        layout, this, text("Windows 可执行文件版本信息比较"), shellCommands);
-    layout->addWidget(sessionHeader);
-    layout->addWidget(sessionContent, 1);
-    layout->addWidget(sessionStatusBar);
+        static_cast<QVBoxLayout*>(shell->layout()), shell,
+        text("Windows 可执行文件版本信息比较"), shellCommands, menus);
+    layout->addWidget(shell, 1);
 
+    workflowux::setShellAction(allButton_, workflowux::ShellAll);
+    workflowux::setShellAction(differencesButton_, workflowux::ShellDifferences);
+    workflowux::setShellAction(swapButton_, workflowux::ShellSwap);
+    workflowux::setShellAction(reloadButton_, workflowux::ShellReload);
+    workflowux::setShellAction(nextButton_, workflowux::ShellNextDifference);
+    workflowux::setShellAction(previousButton_, workflowux::ShellPreviousDifference);
+    connect(leftEdit_, &QLineEdit::textChanged, this, &ExecutableCompareDialog::notifyInputsChanged);
+    connect(rightEdit_, &QLineEdit::textChanged, this, &ExecutableCompareDialog::notifyInputsChanged);
+    connect(differencesOnlyCheck_, &QCheckBox::toggled, this, &ExecutableCompareDialog::notifyInputsChanged);
     connect(leftButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::browseRight);
     connect(startButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::startCompare);
@@ -402,9 +395,110 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
 ExecutableCompareDialog::~ExecutableCompareDialog()
 {
     if (thread_) {
+        thread_->disconnect(this);
         thread_->requestCancel();
         thread_->wait();
     }
+}
+
+void ExecutableCompareDialog::notifyInputsChanged()
+{
+    if (!restoring_) emit inputsChanged();
+}
+
+bool ExecutableCompareDialog::canRecompare() const
+{
+    return !busy();
+}
+
+void ExecutableCompareDialog::recompare()
+{
+    if (canRecompare()) startCompare();
+}
+
+QString ExecutableCompareDialog::inputPath(bool rightSide) const
+{
+    return (rightSide ? rightEdit_ : leftEdit_)->text().trimmed();
+}
+
+void ExecutableCompareDialog::setInputPath(bool rightSide, const QString& path)
+{
+    if (!busy()) (rightSide ? rightEdit_ : leftEdit_)->setText(path);
+}
+
+bool ExecutableCompareDialog::rejectBusyDrop()
+{
+    if (!busy()) return false;
+    setDropStatus(text("可执行文件比较正在运行，请等待任务结束后再替换输入。"));
+    return true;
+}
+
+void ExecutableCompareDialog::setDropStatus(const QString& message)
+{
+    statusLabel_->setText(message);
+}
+
+std::optional<bool> ExecutableCompareDialog::dropSide(const QPoint& globalPos) const
+{
+    const QWidget* hit = childAt(mapFromGlobal(globalPos));
+    if (!hit) return std::nullopt;
+    for (bool right : {false, true}) {
+        const QWidget* view = right ? pairedResults_->rightView() : table_;
+        const QWidget* edit = right ? rightEdit_ : leftEdit_;
+        const QWidget* browse = right ? rightButton_ : leftButton_;
+        for (const QWidget* widget : {view, edit, browse}) {
+            if (widget == hit || widget->isAncestorOf(hit)) return right;
+        }
+    }
+    return std::nullopt;
+}
+
+void ExecutableCompareDialog::dropFiles(const QStringList& paths, std::optional<bool> side)
+{
+    if (rejectBusyDrop()) return;
+    if (paths.isEmpty() || paths.size() > 2 ||
+        !std::all_of(paths.cbegin(), paths.cend(), [](const QString& path) {
+            return QFileInfo(path).isFile();
+        })) {
+        setDropStatus(text("请拖入一个或两个本地 PE 文件。"));
+        return;
+    }
+    if (paths.size() == 2) {
+        setInputPath(false, paths.first());
+        setInputPath(true, paths.last());
+    } else {
+        const bool right = side.value_or(!inputPath(false).isEmpty() && inputPath(true).isEmpty());
+        const QString previous = inputPath(right);
+        if (!previous.isEmpty() && QDir::cleanPath(previous) != QDir::cleanPath(paths.first())
+            && QMessageBox::question(
+                   this, text("确认替换输入"),
+                   text("当前%1可执行文件已载入，是否替换为拖入的文件？").arg(right ? text("右侧") : text("左侧")),
+                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+            return;
+        }
+        if (busy()) return;
+        setInputPath(right, paths.first());
+    }
+    if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
+}
+
+QJsonObject ExecutableCompareDialog::sessionState() const
+{
+    return {
+        {QStringLiteral("executableLeftPath"), leftEdit_->text()},         {QStringLiteral("executableRightPath"), rightEdit_->text()},         {QStringLiteral("executableDifferencesOnly"), differencesOnlyCheck_->isChecked()}
+    };
+}
+
+bool ExecutableCompareDialog::restoreState(const QJsonObject& state, QString* error)
+{
+    if (busy()) {
+        if (error) *error = text("可执行文件任务仍在运行，请等待结束后再恢复会话。");
+        return false;
+    }
+    restoring_ = true;
+    leftEdit_->setText(state.value(QStringLiteral("executableLeftPath")).toString());     rightEdit_->setText(state.value(QStringLiteral("executableRightPath")).toString());     differencesOnlyCheck_->setChecked(state.value(QStringLiteral("executableDifferencesOnly")).toBool());
+    restoring_ = false;
+    return true;
 }
 
 void ExecutableCompareDialog::browseLeft()
@@ -420,6 +514,7 @@ void ExecutableCompareDialog::browseLeft()
 
 void ExecutableCompareDialog::swapSides()
 {
+    if (busy()) return;
     const QString left = leftEdit_->text(); leftEdit_->setText(rightEdit_->text());
     rightEdit_->setText(left); if (result_.ok) startCompare();
 }
@@ -456,25 +551,23 @@ void ExecutableCompareDialog::startCompare()
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在读取 PE 头和版本资源..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
-    setRunning(true);
-
     thread_ = new ExecutableCompareThread(leftPath, rightPath, this);
-    connect(thread_, &ExecutableCompareThread::progressUpdated,
-            this, &ExecutableCompareDialog::updateProgress);
-    connect(thread_, &ExecutableCompareThread::comparisonCompleted,
-            this, &ExecutableCompareDialog::comparisonCompleted);
-    connect(thread_, &ExecutableCompareThread::comparisonCanceled,
-            this, &ExecutableCompareDialog::comparisonCanceled);
-    connect(thread_, &ExecutableCompareThread::comparisonFailed,
-            this, &ExecutableCompareDialog::comparisonFailed);
     ExecutableCompareThread* runningThread = thread_;
+    connect(runningThread, &ExecutableCompareThread::progressUpdated, this,
+            [this, runningThread](int done, int total) {
+        if (thread_ == runningThread && !runningThread->cancelRequested()) updateProgress(done, total);
+    });
     connect(runningThread, &QThread::finished, this, [this, runningThread]() {
         runningThread->deleteLater();
-        if (thread_ == runningThread) {
-            thread_ = 0;
-        }
+        if (thread_ != runningThread) return;
+        const auto& result = runningThread->result();
+        if (result.canceled) comparisonCanceled();
+        else if (!result.ok) comparisonFailed(result.error);
+        else comparisonCompleted(result);
+        thread_ = nullptr;
         setRunning(false);
     });
+    setRunning(true);
     thread_->start();
 }
 
@@ -485,6 +578,7 @@ void ExecutableCompareDialog::cancelCompare()
     }
     thread_->requestCancel();
     cancelButton_->setEnabled(false);
+    cancelAction_->setEnabled(false);
     statusLabel_->setText(text("正在取消版本信息比较..."));
 }
 
@@ -554,8 +648,17 @@ void ExecutableCompareDialog::setRunning(bool running)
     rightEdit_->setEnabled(!running);
     leftButton_->setEnabled(!running);
     rightButton_->setEnabled(!running);
+    swapButton_->setEnabled(!running);
+    reloadButton_->setEnabled(!running);
     startButton_->setEnabled(!running);
     cancelButton_->setEnabled(running);
     differencesOnlyCheck_->setEnabled(!running);
     exportButton_->setEnabled(!running && result_.ok);
+    startAction_->setEnabled(!running);
+    cancelAction_->setEnabled(running);
+    leftBrowseAction_->setEnabled(!running);
+    rightBrowseAction_->setEnabled(!running);
+    exportAction_->setEnabled(!running && result_.ok);
+    differencesAction_->setEnabled(!running);
+    emit busyChanged();
 }

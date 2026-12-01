@@ -84,6 +84,13 @@ int main(int argc, char* argv[])
                          && error.contains(QStringLiteral("UTF-8")),
                          "invalid UTF-8 should be rejected explicitly");
 
+    const QByteArray truncatedUtf8("\x41\xE4\xB8", 3);
+    failures += !require(writeFile(path, truncatedUtf8)
+                         && !textedit::loadTextDocument(path, 1024, &snapshot, &error)
+                         && error.contains(QStringLiteral("UTF-8"))
+                         && readFile(path) == truncatedUtf8,
+                         "truncated trailing UTF-8 sequence should be rejected without losing bytes");
+
     if (failures == 0) std::cout << "All text edit file tests passed" << std::endl;
     return failures == 0 ? 0 : 1;
 }

@@ -1,7 +1,11 @@
 #include "taskframework.h"
 #include "filecomparer.h"
 #include "foldercomparer.h"
+#include "htmltableparser.h"
 #include "textcomparer.h"
+#include "xlsx_table_adapter.h"
+
+#include <QTemporaryDir>
 
 #include <QDataStream>
 #include <QFileInfo>
@@ -632,6 +636,117 @@ bool FolderCompareAdapter::run(TaskContext &context)
     if (!result.ok && !result.canceled) return false;
     if (result.canceled || sinkFailed) return false;
     return context.reportProgress(QStringLiteral("完成"), result.progress.filesProcessed, result.progress.filesTotal);
+}
+
+CompareAdapter::Kind TableCompareAdapter::kind() const { return Kind::Table; }
+
+bool TableCompareAdapter::open(const QString &left, const QString &right, QString *error)
+{
+    const QFileInfo a(left), b(right);
+    if (!a.exists() || !b.exists() || !a.isFile() || !b.isFile()) {
+        if (error) *error = QStringLiteral("左右输入必须是存在的普通表格文件");
+        return false;
+    }
+    const bool leftHtml = htmltable::isHtmlPath(left);
+    const bool rightHtml = htmltable::isHtmlPath(right);
+    const bool leftXlsx = xlsxcompare::isXlsxPath(left);
+    const bool rightXlsx = xlsxcompare::isXlsxPath(right);
+    if (leftHtml != rightHtml || leftXlsx != rightXlsx || (leftHtml && leftXlsx)) {
+        if (error) {
+            *error = QStringLiteral("表格比较要求左右两侧使用相同的输入格式，不能混用 XLSX、HTML 和 CSV/TSV。");
+        }
+        return false;
+    }
+    left_ = left;
+    right_ = right;
+    return true;
+}
+
+tablecompare::TableCompareResult TableCompareAdapter::compare(
+    TaskContext &context, const tablecompare::TableCompareOptions &inputOptions,
+    tablecompare::ProgressCallback progress) const
+{
+    tablecompare::TableCompareResult result;
+    if (!context.waitIfPaused()) {
+        result.canceled = true;
+        return result;
+    }
+    QString leftPath = left_;
+    QString rightPath = right_;
+    tablecompare::TableCompareOptions options = inputOptions;
+    const bool leftHtml = htmltable::isHtmlPath(leftPath);
+    const bool leftXlsx = xlsxcompare::isXlsxPath(leftPath);
+    QTemporaryDir tempDir;
+    if (leftXlsx) {
+        if (!tempDir.isValid()) {
+            result.error = QStringLiteral("无法创建 XLSX 转换临时目录。");
+            return result;
+        }
+        QString error;
+        const QString sheet = xlsxcompare::chooseSheet(left_, right_, options.xlsxSheetName, &error);
+        if (sheet.isEmpty()) {
+            result.error = error;
+            return result;
+        }
+        leftPath = tempDir.filePath(QStringLiteral("left.tsv"));
+        rightPath = tempDir.filePath(QStringLiteral("right.tsv"));
+        const xlsxcompare::CancelCallback shouldCancel = [&context]() { return !context.waitIfPaused(); };
+        if (!xlsxcompare::convertSheetToTsv(left_, sheet, leftPath, &error, shouldCancel)
+            || !xlsxcompare::convertSheetToTsv(right_, sheet, rightPath, &error, shouldCancel)) {
+            if (context.cancellation().isCancelRequested()) result.canceled = true;
+            else result.error = error;
+            return result;
+        }
+        options.delimiter = '\t';
+        options.xlsxSheetName = sheet;
+    } else if (leftHtml) {
+        if (!tempDir.isValid()) {
+            result.error = QStringLiteral("无法创建 HTML 表格转换临时目录。");
+            return result;
+        }
+        leftPath = tempDir.filePath(QStringLiteral("left.tsv"));
+        rightPath = tempDir.filePath(QStringLiteral("right.tsv"));
+        QString error;
+        if (!htmltable::convertToTabSeparated(left_, leftPath, options.hasHeader, &error)
+            || !context.waitIfPaused()
+            || !htmltable::convertToTabSeparated(right_, rightPath, options.hasHeader, &error)) {
+            if (context.cancellation().isCancelRequested()) result.canceled = true;
+            else result.error = error;
+            return result;
+        }
+        options.delimiter = '\t';
+    }
+    QElapsedTimer timer;
+    int lastPhase = -1;
+    return tablecompare::compareTables(
+        leftPath, rightPath, options,
+        [&context]() { return !context.waitIfPaused(); },
+        [&](const tablecompare::TableProgress &value) {
+            const int phase = static_cast<int>(value.phase);
+            if (timer.isValid() && lastPhase == phase && timer.elapsed() < 50) return;
+            timer.start();
+            lastPhase = phase;
+            context.reportProgress(QStringLiteral("比较表格"),
+                value.bytesReadA + value.bytesReadB, value.sizeA + value.sizeB);
+            if (progress) progress(value);
+        });
+}
+
+bool TableCompareAdapter::run(TaskContext &context)
+{
+    if (left_.isEmpty()) return false;
+    bool sinkFailed = false;
+    const auto result = compare(context, {});
+    for (const tablecompare::TableDifference &diff : result.differences) {
+        if (!context.sink().append(diff.offsetA, diff.key.toUtf8())) {
+            sinkFailed = true;
+            break;
+        }
+    }
+    if (!result.ok || result.canceled || sinkFailed) return false;
+    return context.reportProgress(QStringLiteral("完成"),
+        result.progress.bytesReadA + result.progress.bytesReadB,
+        result.progress.sizeA + result.progress.sizeB);
 }
 
 } // namespace comparetask
