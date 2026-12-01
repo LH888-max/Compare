@@ -187,7 +187,14 @@ private:
     QPushButton* leftButton_;
     QPushButton* rightButton_;
     QCheckBox* ignoreWhitespaceCheck_;
+    QCheckBox* ignoreLeadWsCheck_;
+    QCheckBox* ignoreInnerWsCheck_;
+    QCheckBox* ignoreTrailWsCheck_;
     QCheckBox* ignoreCaseCheck_;
+    QCheckBox* compareEolCheck_;
+    QCheckBox* ignoreCommentsCheck_;
+    QCheckBox* orphansImportantCheck_;
+    QLineEdit* ignoreRegexEdit_;
     QComboBox* alignModeCombo_;
     QSpinBox* skewSpin_;
     QCheckBox* closenessCheck_;

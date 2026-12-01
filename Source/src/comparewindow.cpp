@@ -4239,7 +4239,16 @@ QJsonObject CompareWindow::workflowState(const QString& workflowId, QWidget* pag
         state.insert(QStringLiteral("textRightPath"), snapshot.rightPath);
         state.insert(QStringLiteral("textIgnoreWhitespace"),
                      snapshot.options.ignoreWhitespace);
+        state.insert(QStringLiteral("textIgnoreLeadWs"), snapshot.options.ignoreLeadWs);
+        state.insert(QStringLiteral("textIgnoreInnerWs"), snapshot.options.ignoreInnerWs);
+        state.insert(QStringLiteral("textIgnoreTrailWs"), snapshot.options.ignoreTrailWs);
         state.insert(QStringLiteral("textIgnoreCase"), snapshot.options.ignoreCase);
+        state.insert(QStringLiteral("textCompareEol"), snapshot.options.compareEol);
+        state.insert(QStringLiteral("textIgnoreComments"), snapshot.options.ignoreComments);
+        state.insert(QStringLiteral("textOrphansImportant"), snapshot.options.orphansImportant);
+        state.insert(QStringLiteral("textHideMinor"), snapshot.options.hideMinor);
+        state.insert(QStringLiteral("textIgnoreRegex"),
+                     snapshot.options.ignorePatterns.join(QStringLiteral("; ")));
         state.insert(QStringLiteral("textAlignMode"),
                      textcompare::alignModeKey(snapshot.options.alignMode));
         state.insert(QStringLiteral("textSkewTolerance"),
@@ -4459,6 +4468,29 @@ bool CompareWindow::validateWorkspaceForWindow(
                                         text("右侧"))) {
                 return false;
             }
+            for (const char* optBoolKey : {"textIgnoreLeadWs", "textIgnoreInnerWs",
+                                           "textIgnoreTrailWs", "textCompareEol",
+                                           "textIgnoreComments", "textOrphansImportant",
+                                           "textHideMinor"}) {
+                const QString key = QString::fromLatin1(optBoolKey);
+                const QJsonValue val = entry.state.value(key);
+                if (!val.isUndefined()) {
+                    if (!val.isBool()) {
+                        if (error) *error = text("工作区文本规则开关参数无效：") + key;
+                        return false;
+                    }
+                    expectedKeys.insert(key);
+                }
+            }
+            const QJsonValue ignoreRegexValue = entry.state.value(
+                QStringLiteral("textIgnoreRegex"));
+            if (!ignoreRegexValue.isUndefined()) {
+                if (!ignoreRegexValue.isString() || ignoreRegexValue.toString().size() > 4096) {
+                    if (error) *error = text("工作区文本不重要正则参数无效。");
+                    return false;
+                }
+                expectedKeys.insert(QStringLiteral("textIgnoreRegex"));
+            }
             const QJsonValue alignModeValue = entry.state.value(
                 QStringLiteral("textAlignMode"));
             if (!alignModeValue.isUndefined()) {
@@ -4594,7 +4626,28 @@ bool CompareWindow::applyWorkflowState(const QString& workflowId,
         snapshot.rightPath = state.value(QStringLiteral("textRightPath")).toString();
         snapshot.options.ignoreWhitespace = state.value(
             QStringLiteral("textIgnoreWhitespace")).toBool();
+        snapshot.options.ignoreLeadWs = state.value(
+            QStringLiteral("textIgnoreLeadWs")).toBool(false);
+        snapshot.options.ignoreInnerWs = state.value(
+            QStringLiteral("textIgnoreInnerWs")).toBool(false);
+        snapshot.options.ignoreTrailWs = state.value(
+            QStringLiteral("textIgnoreTrailWs")).toBool(false);
         snapshot.options.ignoreCase = state.value(QStringLiteral("textIgnoreCase")).toBool();
+        snapshot.options.compareEol = state.value(
+            QStringLiteral("textCompareEol")).toBool(false);
+        snapshot.options.ignoreComments = state.value(
+            QStringLiteral("textIgnoreComments")).toBool(false);
+        snapshot.options.orphansImportant = state.value(
+            QStringLiteral("textOrphansImportant")).toBool(true);
+        snapshot.options.hideMinor = state.value(
+            QStringLiteral("textHideMinor")).toBool(true);
+        const QString rawRegex = state.value(QStringLiteral("textIgnoreRegex")).toString();
+        if (!rawRegex.trimmed().isEmpty()) {
+            for (const QString& part : rawRegex.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+                const QString trimmed = part.trimmed();
+                if (!trimmed.isEmpty()) snapshot.options.ignorePatterns.append(trimmed);
+            }
+        }
         const QJsonValue alignMode = state.value(QStringLiteral("textAlignMode"));
         if (alignMode.isString()) {
             snapshot.options.alignMode = textcompare::parseAlignMode(alignMode.toString());

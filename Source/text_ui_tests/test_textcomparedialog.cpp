@@ -1725,10 +1725,11 @@ int main(int argc, char* argv[])
         previousToolbarX = x;
     }
     failures += !require(toolbarOrderMatches
-                          && filterMinor->isEnabled() == false
+                          && filterMinor->isEnabled()
+                          && filterMinor->isCheckable()
                           && toolbarFormat->isEnabled() == false
                           && toolbarCopy->isEnabled()
-                          && filterMinor->toolTip().contains(QString::fromUtf8("尚未实现"))
+                          && filterMinor->toolTip().contains(QString::fromUtf8("不重要差异"))
                           && toolbarFormat->toolTip().contains(QStringLiteral("UTF-8"))
                           && toolbarCopy->toolTip().contains(QString::fromUtf8("3 行"))
                           && copyRightAction->isEnabled()
@@ -2730,6 +2731,57 @@ int main(int argc, char* argv[])
                              && restoredState.options.skewTolerance == 500
                              && restoredState.options.neverAlignDiffs,
                              "restoreSessionState should round-trip alignment rule controls");
+
+        // F1a-3: Granular whitespace/EOL/comments/regex controls + minor difference filter toggle
+        TextCompareDialog minorDialog(emptyPath, emptyPath);
+        minorDialog.show();
+        app.processEvents();
+        auto* leadCheck = minorDialog.findChild<QCheckBox*>(QStringLiteral("textIgnoreLeadWs"));
+        auto* innerCheck = minorDialog.findChild<QCheckBox*>(QStringLiteral("textIgnoreInnerWs"));
+        auto* trailCheck = minorDialog.findChild<QCheckBox*>(QStringLiteral("textIgnoreTrailWs"));
+        auto* eolCheck = minorDialog.findChild<QCheckBox*>(QStringLiteral("textCompareEol"));
+        auto* commentCheck = minorDialog.findChild<QCheckBox*>(QStringLiteral("textIgnoreComments"));
+        auto* orphanCheck = minorDialog.findChild<QCheckBox*>(QStringLiteral("textOrphansImportant"));
+        auto* regexEdit = minorDialog.findChild<QLineEdit*>(QStringLiteral("textIgnoreRegex"));
+        auto* minorBtn = minorDialog.findChild<QToolButton*>(QStringLiteral("textFilterMinor"));
+        auto* minorState = minorDialog.findChild<QLabel*>(QStringLiteral("textComparisonState"));
+
+        failures += !require(leadCheck && innerCheck && trailCheck && eolCheck
+                             && commentCheck && orphanCheck && regexEdit && minorBtn && minorState
+                             && minorBtn->isEnabled() && minorBtn->isCheckable() && minorBtn->isChecked()
+                             && orphanCheck->isChecked(),
+                             "F1a-3 granular rules controls and minor toggle should exist with safe defaults");
+
+        minorDialog.setBufferText(
+            false, QStringLiteral("2026-12-01 int x = 1; // old\n"), true);
+        minorDialog.setBufferText(
+            true, QStringLiteral("2026-12-02 int x = 1; // new\n"), true);
+        if (commentCheck) commentCheck->setChecked(true);
+        if (regexEdit) {
+            regexEdit->setText(QStringLiteral("\\d{4}-\\d{2}-\\d{2}"));
+            QMetaObject::invokeMethod(regexEdit, "editingFinished");
+        }
+        app.processEvents();
+        failures += !require(minorState && minorState->text() == QString::fromUtf8("相同"),
+                             "comments + regex rules with minor hidden should compare equal");
+
+        if (minorBtn) minorBtn->setChecked(false);
+        app.processEvents();
+        failures += !require(minorState && minorState->text() == QString::fromUtf8("仅次要差异"),
+                             "unchecking minor filter should reveal unimportant differences as minor-only");
+
+        const texttask::TextSessionState minorSession = minorDialog.sessionState();
+        TextCompareDialog minorRestored(emptyPath, emptyPath);
+        QString minorErr;
+        const bool minorRestoredOk = minorRestored.restoreSessionState(minorSession, &minorErr);
+        const texttask::TextSessionState minorRoundTrip = minorRestored.sessionState();
+        failures += !require(minorRestoredOk
+                             && minorRoundTrip.options.ignoreComments
+                             && !minorRoundTrip.options.hideMinor
+                             && minorRoundTrip.options.ignorePatterns.size() == 1
+                             && minorRoundTrip.options.ignorePatterns.first()
+                                 == QStringLiteral("\\d{4}-\\d{2}-\\d{2}"),
+                             "sessionState should round-trip F1a-3 comment, regex, and hideMinor rules");
     }
 
     if (failures == 0) {

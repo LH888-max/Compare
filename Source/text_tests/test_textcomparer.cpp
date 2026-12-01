@@ -360,6 +360,140 @@ int main(int argc, char* argv[])
                              "neverAlignDiffs should emit LeftOnly and RightOnly instead of Modified");
     }
 
+    // F1a-3: Granular whitespace, EOL, comments, custom regex, and minor difference classification
+    {
+        // Granular whitespace: lead / inner / trail independently
+        textcompare::TextCompareOptions leadOpts;
+        leadOpts.ignoreLeadWs = true;
+        failures += !require(
+            textcompare::compareTextContents(
+                QStringLiteral("    int a = 1;\n"), QStringLiteral("int a = 1;\n"), leadOpts).equal
+            && !textcompare::compareTextContents(
+                QStringLiteral("int a  =  1;\n"), QStringLiteral("int a = 1;\n"), leadOpts).equal,
+            "ignoreLeadWs should ignore leading indent without hiding inner whitespace changes");
+
+        textcompare::TextCompareOptions innerOpts;
+        innerOpts.ignoreInnerWs = true;
+        failures += !require(
+            textcompare::compareTextContents(
+                QStringLiteral("int a   =   1;\n"), QStringLiteral("int a = 1;\n"), innerOpts).equal
+            && !textcompare::compareTextContents(
+                QStringLiteral("  int a = 1;\n"), QStringLiteral("int a = 1;\n"), innerOpts).equal,
+            "ignoreInnerWs should collapse internal whitespace while keeping leading indent");
+
+        textcompare::TextCompareOptions trailOpts;
+        trailOpts.ignoreTrailWs = true;
+        failures += !require(
+            textcompare::compareTextContents(
+                QStringLiteral("value   \n"), QStringLiteral("value\n"), trailOpts).equal
+            && !textcompare::compareTextContents(
+                QStringLiteral("  value\n"), QStringLiteral("value\n"), trailOpts).equal,
+            "ignoreTrailWs should ignore trailing whitespace while keeping leading indent");
+
+        // Line ending comparison (CRLF vs LF)
+        textcompare::TextCompareOptions eolOpts;
+        eolOpts.compareEol = true;
+        failures += !require(
+            !textcompare::compareTextContents(
+                QStringLiteral("alpha\r\n"), QStringLiteral("alpha\n"), eolOpts).equal
+            && textcompare::compareTextContents(
+                QStringLiteral("alpha\r\n"), QStringLiteral("alpha\n")).equal,
+            "compareEol should distinguish CRLF vs LF only when enabled");
+
+        // Comments ignoring + string literal preservation + C #include preservation + minor classification
+        const QString commentA = QStringLiteral(
+            "#include <stdio.h>\n"
+            "const char* url = \"https://example.com//keep\"; // old note\n"
+            "/* block old */ int v = 1;\n"
+            "# python old comment\n"
+            "SELECT 1; -- sql old\n");
+        const QString commentB = QStringLiteral(
+            "#include <stdio.h>\n"
+            "const char* url = \"https://example.com//keep\"; // new note\n"
+            "/* block new */ int v = 1;\n"
+            "# python new comment\n"
+            "SELECT 1; -- sql new\n");
+        textcompare::TextCompareOptions commentHideOpts;
+        commentHideOpts.ignoreComments = true;
+        commentHideOpts.hideMinor = true;
+        const auto commentHidden = textcompare::compareTextContents(
+            commentA, commentB, commentHideOpts);
+        failures += !require(commentHidden.ok && commentHidden.equal
+                             && commentHidden.differences.isEmpty(),
+                             "ignoreComments with hideMinor=true should treat comment-only edits as equal");
+
+        textcompare::TextCompareOptions commentShowOpts = commentHideOpts;
+        commentShowOpts.hideMinor = false;
+        const auto commentShown = textcompare::compareTextContents(
+            commentA, commentB, commentShowOpts);
+        bool allMinor = commentShown.ok && commentShown.differences.size() == 4
+            && commentShown.progress.minorFound == 4;
+        for (const auto& d : commentShown.differences) {
+            if (!d.minor) allMinor = false;
+        }
+        failures += !require(allMinor,
+                             "ignoreComments with hideMinor=false should classify all 4 comment edits as minor");
+
+        // String literal inside quotes containing // must NOT be stripped as comment
+        const auto urlChanged = textcompare::compareTextContents(
+            QStringLiteral("const char* u = \"https://a.com\";\n"),
+            QStringLiteral("const char* u = \"https://b.com\";\n"),
+            commentHideOpts);
+        failures += !require(urlChanged.ok && !urlChanged.equal && urlChanged.differences.size() == 1
+                             && !urlChanged.differences.first().minor,
+                             "ignoreComments must not strip // inside quoted string literals");
+
+        // Orphan comment-only line with orphansImportant = false
+        textcompare::TextCompareOptions orphanOpts;
+        orphanOpts.ignoreComments = true;
+        orphanOpts.orphansImportant = false;
+        orphanOpts.hideMinor = true;
+        failures += !require(
+            textcompare::compareTextContents(
+                QStringLiteral("int x = 1;\n// extra comment line\nint y = 2;\n"),
+                QStringLiteral("int x = 1;\nint y = 2;\n"),
+                orphanOpts).equal,
+            "comment-only orphan line should be ignored when orphansImportant=false and hideMinor=true");
+
+        orphanOpts.hideMinor = false;
+        const auto orphanMinor = textcompare::compareTextContents(
+            QStringLiteral("int x = 1;\n// extra comment line\nint y = 2;\n"),
+            QStringLiteral("int x = 1;\nint y = 2;\n"),
+            orphanOpts);
+        failures += !require(orphanMinor.ok && orphanMinor.differences.size() == 1
+                             && orphanMinor.differences.first().kind == textcompare::LeftOnly
+                             && orphanMinor.differences.first().minor,
+                             "comment-only orphan line should be classified minor when hideMinor=false");
+
+        // Custom regex unimportant text + invalid regex Chinese diagnostic
+        textcompare::TextCompareOptions regexOpts;
+        regexOpts.ignorePatterns = QStringList{QStringLiteral("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}")};
+        regexOpts.hideMinor = true;
+        failures += !require(
+            textcompare::compareTextContents(
+                QStringLiteral("2026-12-01 10:00:00 INFO ready\n"),
+                QStringLiteral("2026-12-01 21:55:12 INFO ready\n"),
+                regexOpts).equal,
+            "custom regex should ignore matching timestamps when hideMinor=true");
+
+        regexOpts.hideMinor = false;
+        const auto regexMinor = textcompare::compareTextContents(
+            QStringLiteral("2026-12-01 10:00:00 INFO ready\n"),
+            QStringLiteral("2026-12-01 21:55:12 INFO ready\n"),
+            regexOpts);
+        failures += !require(regexMinor.ok && regexMinor.differences.size() == 1
+                             && regexMinor.differences.first().minor,
+                             "custom regex with hideMinor=false should emit a minor difference");
+
+        textcompare::TextCompareOptions badRegex;
+        badRegex.ignorePatterns = QStringList{QStringLiteral("[unclosed")};
+        const auto badRegexRes = textcompare::compareTextContents(
+            QStringLiteral("a\n"), QStringLiteral("b\n"), badRegex);
+        failures += !require(!badRegexRes.ok
+                             && badRegexRes.error.contains(QString::fromUtf8("正则")),
+                             "invalid ignore regex should fail with Chinese diagnostic");
+    }
+
     if (failures == 0) {
         std::cout << "All text comparer tests passed" << std::endl;
     }

@@ -828,6 +828,7 @@ public:
         int lastB;
         int firstRow;
         int lastRow;
+        bool minor;
     };
 
     TextDiffGutter(TextPreviewEdit* left, TextPreviewEdit* right, QWidget* parent)
@@ -858,11 +859,15 @@ public:
                 section.lastB = section.firstB;
                 section.firstRow = row;
                 section.lastRow = row;
+                section.minor = differences.at(row).minor;
                 sections_.append(section);
             } else {
                 sections_.last().lastA = blocksA_.value(row, -1);
                 sections_.last().lastB = blocksB_.value(row, -1);
                 sections_.last().lastRow = row;
+                if (!differences.at(row).minor) {
+                    sections_.last().minor = false;
+                }
             }
         }
         setProperty("textDifferenceRowCount", count);
@@ -892,8 +897,10 @@ protected:
             if ((bottomA < 0 && bottomB < 0) || (topA > height() && topB > height())) continue;
             if (topA < 0 || bottomA < 0 || topB < 0 || bottomB < 0) continue;
             const bool current = currentRow_ >= section.firstRow && currentRow_ <= section.lastRow;
-            const QColor color = current ? QColor(237, 137, 54) : QColor(215, 74, 94);
-            QColor fill = current ? QColor(252, 226, 190) : QColor(252, 230, 230);
+            const QColor color = current ? QColor(237, 137, 54)
+                : (section.minor ? QColor(59, 130, 246) : QColor(215, 74, 94));
+            QColor fill = current ? QColor(252, 226, 190)
+                : (section.minor ? QColor(219, 234, 254) : QColor(252, 230, 230));
             fill.setAlpha(current ? 115 : 95);
 
             const QPolygon sectionBand = QPolygon()
@@ -1349,7 +1356,9 @@ public:
         }
         switch (index.column()) {
         case 0:
-            return textcompare::differenceKindName(difference.kind);
+            return difference.minor
+                ? textcompare::differenceKindName(difference.kind) + text("（次要）")
+                : textcompare::differenceKindName(difference.kind);
         case 1:
             return lineText(difference.lineA);
         case 2:
@@ -1496,7 +1505,21 @@ textcompare::TextCompareOptions TextCompareDialog::currentOptions() const
 {
     textcompare::TextCompareOptions options;
     options.ignoreWhitespace = ignoreWhitespaceCheck_->isChecked();
+    options.ignoreLeadWs = ignoreLeadWsCheck_->isChecked();
+    options.ignoreInnerWs = ignoreInnerWsCheck_->isChecked();
+    options.ignoreTrailWs = ignoreTrailWsCheck_->isChecked();
     options.ignoreCase = ignoreCaseCheck_->isChecked();
+    options.compareEol = compareEolCheck_->isChecked();
+    options.ignoreComments = ignoreCommentsCheck_->isChecked();
+    options.orphansImportant = orphansImportantCheck_->isChecked();
+    options.hideMinor = minorDifferencesButton_->isChecked();
+    const QString rawRegex = ignoreRegexEdit_->text().trimmed();
+    if (!rawRegex.isEmpty()) {
+        for (const QString& part : rawRegex.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+            const QString trimmed = part.trimmed();
+            if (!trimmed.isEmpty()) options.ignorePatterns.append(trimmed);
+        }
+    }
     options.alignMode = static_cast<textcompare::AlignMode>(
         alignModeCombo_->currentData().toInt());
     options.skewTolerance = skewSpin_->value();
@@ -1539,7 +1562,15 @@ bool TextCompareDialog::restoreSessionState(const texttask::TextSessionState& st
     setInputPath(false, state.leftPath);
     setInputPath(true, state.rightPath);
     ignoreWhitespaceCheck_->setChecked(state.options.ignoreWhitespace);
+    ignoreLeadWsCheck_->setChecked(state.options.ignoreLeadWs);
+    ignoreInnerWsCheck_->setChecked(state.options.ignoreInnerWs);
+    ignoreTrailWsCheck_->setChecked(state.options.ignoreTrailWs);
     ignoreCaseCheck_->setChecked(state.options.ignoreCase);
+    compareEolCheck_->setChecked(state.options.compareEol);
+    ignoreCommentsCheck_->setChecked(state.options.ignoreComments);
+    orphansImportantCheck_->setChecked(state.options.orphansImportant);
+    minorDifferencesButton_->setChecked(state.options.hideMinor);
+    ignoreRegexEdit_->setText(state.options.ignorePatterns.join(QStringLiteral("; ")));
     const int alignIndex = alignModeCombo_->findData(static_cast<int>(state.options.alignMode));
     if (alignIndex >= 0) alignModeCombo_->setCurrentIndex(alignIndex);
     skewSpin_->setValue(qBound(1, state.options.skewTolerance, 100000));
@@ -1570,7 +1601,14 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
       leftButton_(new QPushButton(text("浏览..."), this)),
       rightButton_(new QPushButton(text("浏览..."), this)),
       ignoreWhitespaceCheck_(new QCheckBox(text("忽略空白差异"), this)),
+      ignoreLeadWsCheck_(new QCheckBox(text("行首空白"), this)),
+      ignoreInnerWsCheck_(new QCheckBox(text("行中空白"), this)),
+      ignoreTrailWsCheck_(new QCheckBox(text("行尾空白"), this)),
       ignoreCaseCheck_(new QCheckBox(text("忽略大小写"), this)),
+      compareEolCheck_(new QCheckBox(text("比较换行"), this)),
+      ignoreCommentsCheck_(new QCheckBox(text("忽略注释"), this)),
+      orphansImportantCheck_(new QCheckBox(text("孤立行重要"), this)),
+      ignoreRegexEdit_(new QLineEdit(this)),
       alignModeCombo_(new QComboBox(this)),
       skewSpin_(new QSpinBox(this)),
       closenessCheck_(new QCheckBox(text("接近匹配"), this)),
@@ -1720,7 +1758,24 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     leftButton_->setToolTip(text("选择左侧文件"));
     rightButton_->setToolTip(text("选择右侧文件"));
     ignoreWhitespaceCheck_->setObjectName(QStringLiteral("textIgnoreWhitespace"));
+    ignoreLeadWsCheck_->setObjectName(QStringLiteral("textIgnoreLeadWs"));
+    ignoreLeadWsCheck_->setToolTip(text("忽略每行开头的缩进与前导空白"));
+    ignoreInnerWsCheck_->setObjectName(QStringLiteral("textIgnoreInnerWs"));
+    ignoreInnerWsCheck_->setToolTip(text("将行内连续空白（空格/制表符）归一为单个空格"));
+    ignoreTrailWsCheck_->setObjectName(QStringLiteral("textIgnoreTrailWs"));
+    ignoreTrailWsCheck_->setToolTip(text("忽略每行末尾的尾随空白"));
     ignoreCaseCheck_->setObjectName(QStringLiteral("textIgnoreCase"));
+    compareEolCheck_->setObjectName(QStringLiteral("textCompareEol"));
+    compareEolCheck_->setToolTip(text("将 CRLF / LF / CR 换行符差异计入比较结果"));
+    ignoreCommentsCheck_->setObjectName(QStringLiteral("textIgnoreComments"));
+    ignoreCommentsCheck_->setToolTip(text("忽略常见语言注释（//、/* */、#、--），自动跳过字符串字面量内符号"));
+    orphansImportantCheck_->setObjectName(QStringLiteral("textOrphansImportant"));
+    orphansImportantCheck_->setChecked(true);
+    orphansImportantCheck_->setToolTip(text("取消勾选后，仅含空白/注释/被正则忽略内容的单侧行将归类为不重要差异"));
+    ignoreRegexEdit_->setObjectName(QStringLiteral("textIgnoreRegex"));
+    ignoreRegexEdit_->setPlaceholderText(text("不重要文本正则（多条用 ; 分隔，如 \\d{4}-\\d{2}-\\d{2}）"));
+    ignoreRegexEdit_->setToolTip(text("匹配的文本在比较时视为不重要内容；多条正则使用英文分号 ; 分隔"));
+    ignoreRegexEdit_->setMinimumWidth(200);
     alignModeCombo_->setObjectName(QStringLiteral("textAlignMode"));
     alignModeCombo_->addItem(textcompare::alignModeLabel(textcompare::AlignMode::Standard),
                              static_cast<int>(textcompare::AlignMode::Standard));
@@ -1935,7 +1990,10 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     differencesFilterButton_->setToolTip(text("只显示差异行"));
     sameFilterButton_->setToolTip(text("只显示相同行"));
     contextFilterButton_->setToolTip(text("显示差异及前后各三行上下文"));
-    minorDifferencesButton_->setToolTip(text("当前版本尚未实现次要差异分类"));
+    minorDifferencesButton_->setToolTip(
+        text("忽略不重要差异：开启后隐藏空白/大小写/注释/正则等次要差异；关闭后以蓝色高亮展示次要差异"));
+    minorDifferencesButton_->setCheckable(true);
+    minorDifferencesButton_->setChecked(true);
     advancedButton_->setToolTip(text("打开文本比较规则"));
     formatButton_->setToolTip(text("当前文本预览仅支持 UTF-8，不提供完整文件格式规则"));
     copyButton_->setToolTip(text("选择当前差异段的复制方向"));
@@ -1944,7 +2002,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     swapButton_->setToolTip(text("交换左右文本并重新比较"));
     startButton_->setToolTip(text("重新比较左右文本 (F5)"));
     editButton_->setToolTip(text("在当前左右主窗格中直接编辑，并动态重新比较未保存内容。"));
-    minorDifferencesButton_->setEnabled(false);
+    minorDifferencesButton_->setEnabled(true);
     formatButton_->setEnabled(false);
     QMenu* copyMenu = new QMenu(copyButton_);
     copyMenu->addAction(copyToRightAction_);
@@ -2191,8 +2249,19 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     advancedRow2->addWidget(closenessCheck_);
     advancedRow2->addWidget(neverAlignCheck_);
     advancedRow2->addStretch(1);
+    QHBoxLayout* advancedRow3 = new QHBoxLayout;
+    advancedRow3->setContentsMargins(0, 0, 0, 0);
+    advancedRow3->setSpacing(6);
+    advancedRow3->addWidget(ignoreLeadWsCheck_);
+    advancedRow3->addWidget(ignoreInnerWsCheck_);
+    advancedRow3->addWidget(ignoreTrailWsCheck_);
+    advancedRow3->addWidget(compareEolCheck_);
+    advancedRow3->addWidget(ignoreCommentsCheck_);
+    advancedRow3->addWidget(orphansImportantCheck_);
+    advancedRow3->addWidget(ignoreRegexEdit_, 1);
     advancedRoot->addLayout(advancedRow1);
     advancedRoot->addLayout(advancedRow2);
+    advancedRoot->addLayout(advancedRow3);
     sessionAdvancedLayout->addWidget(advancedWidget_);
     advancedWidget_->hide();
     sessionAdvancedRow->hide();
@@ -2837,6 +2906,26 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     connect(neverAlignCheck_, &QCheckBox::toggled, this, [this](bool) {
         emit sessionStateChanged();
         if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+    });
+    for (QCheckBox* ruleCheck : {ignoreLeadWsCheck_, ignoreInnerWsCheck_, ignoreTrailWsCheck_,
+                                 compareEolCheck_, ignoreCommentsCheck_, orphansImportantCheck_}) {
+        connect(ruleCheck, &QCheckBox::toggled, this, [this](bool) {
+            emit sessionStateChanged();
+            if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+        });
+    }
+    connect(ignoreRegexEdit_, &QLineEdit::editingFinished, this, [this]() {
+        emit sessionStateChanged();
+        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+    });
+    connect(minorDifferencesButton_, &QToolButton::toggled, this, [this](bool) {
+        emit sessionStateChanged();
+        if (thread_) return;
+        if (inlineEditing_ && !applyingInlineDocument_) {
+            recompareInlineText();
+        } else if (comparisonAvailable_) {
+            startCompare();
+        }
     });
     connect(maxDifferencesSpin_, QOverload<int>::of(&QSpinBox::valueChanged),
             this, [this](int) { emit sessionStateChanged(); });
@@ -4072,9 +4161,20 @@ void TextCompareDialog::recompareInlineText()
     } else {
         statusIconLabel_->setText(QString::fromUtf8("≠"));
         statusIconLabel_->show();
-        statusLabel_->setText(text("动态重比较完成：当前编辑内容有 %1 处差异。")
-                                  .arg(result.progress.differencesFound));
-        comparisonStateLabel_->setText(text("差异"));
+        const quint64 minorCount = result.progress.minorFound;
+        const quint64 importantCount = result.progress.differencesFound >= minorCount
+            ? result.progress.differencesFound - minorCount : 0;
+        if (minorCount > 0) {
+            statusLabel_->setText(
+                text("动态重比较完成：重要差异 %1 处，不重要差异 %2 处。")
+                    .arg(importantCount).arg(minorCount));
+            comparisonStateLabel_->setText(
+                importantCount == 0 ? text("仅次要差异") : text("差异"));
+        } else {
+            statusLabel_->setText(text("动态重比较完成：当前编辑内容有 %1 处差异。")
+                                      .arg(result.progress.differencesFound));
+            comparisonStateLabel_->setText(text("差异"));
+        }
     }
     statusLabel_->setToolTip(statusLabel_->text());
     statusLabel_->setAccessibleDescription(statusLabel_->text());
@@ -4505,10 +4605,23 @@ void TextCompareDialog::comparisonCompleted(
     } else {
         statusIconLabel_->setText(QString::fromUtf8("≠"));
         statusIconLabel_->show();
+        int minorCount = 0;
+        for (const textcompare::TextDifference& d : differences) {
+            if (d.minor) ++minorCount;
+        }
+        const int importantCount = differences.size() - minorCount;
         statusLabel_->setText(text("%1 个差异段").arg(sectionCount));
-        comparisonStateLabel_->setText(text("差异"));
-        statusLabel_->setToolTip(text("比较结论：左右文本存在差异，共发现 %1 处；F7/F8 可定位上一差异区段或下一差异区段。")
-                                     .arg(differencesFound));
+        if (minorCount > 0) {
+            comparisonStateLabel_->setText(
+                importantCount == 0 ? text("仅次要差异") : text("差异"));
+            statusLabel_->setToolTip(
+                text("比较结论：共发现 %1 处差异（重要 %2 处，不重要 %3 处）；点击工具栏“次要”可一键忽略或显示不重要差异。")
+                    .arg(differencesFound).arg(importantCount).arg(minorCount));
+        } else {
+            comparisonStateLabel_->setText(text("差异"));
+            statusLabel_->setToolTip(text("比较结论：左右文本存在差异，共发现 %1 处；F7/F8 可定位上一差异区段或下一差异区段。")
+                                         .arg(differencesFound));
+        }
     }
     statusIconLabel_->setToolTip(statusLabel_->toolTip());
     statusIconLabel_->setAccessibleDescription(statusLabel_->toolTip());
@@ -4613,7 +4726,15 @@ void TextCompareDialog::setRunning(bool running)
     leftButton_->setEnabled(configurationEnabled);
     rightButton_->setEnabled(configurationEnabled);
     ignoreWhitespaceCheck_->setEnabled(!running);
+    ignoreLeadWsCheck_->setEnabled(!running);
+    ignoreInnerWsCheck_->setEnabled(!running);
+    ignoreTrailWsCheck_->setEnabled(!running);
     ignoreCaseCheck_->setEnabled(!running);
+    compareEolCheck_->setEnabled(!running);
+    ignoreCommentsCheck_->setEnabled(!running);
+    orphansImportantCheck_->setEnabled(!running);
+    ignoreRegexEdit_->setEnabled(!running);
+    minorDifferencesButton_->setEnabled(!running);
     const auto alignMode = static_cast<textcompare::AlignMode>(
         alignModeCombo_->currentData().toInt());
     alignModeCombo_->setEnabled(!running);
@@ -4910,6 +5031,8 @@ void TextCompareDialog::applyDifferenceHighlights(int row)
     const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
     const QColor differenceBackground = dark ? QColor(68, 30, 36) : QColor(252, 230, 230);
     const QColor differenceText = dark ? QColor(255, 138, 138) : QColor(252, 48, 48);
+    const QColor minorBackground = dark ? QColor(27, 49, 75) : QColor(232, 242, 252);
+    const QColor minorText = dark ? QColor(125, 211, 252) : QColor(29, 78, 216);
     const auto addSelection = [](QPlainTextEdit* preview,
                                  int blockNumber,
                                  const QColor& color,
@@ -4932,22 +5055,26 @@ void TextCompareDialog::applyDifferenceHighlights(int row)
     if (previewDocumentsLoaded_) {
         for (int i = 0; i < differences_.size(); ++i) {
             const textcompare::TextDifference& difference = differences_.at(i);
+            const QColor bg = difference.minor ? minorBackground : differenceBackground;
+            const QColor fgBase = difference.minor ? minorText : differenceText;
             const QColor foreground = difference.kind == textcompare::Modified
-                ? QColor() : differenceText;
+                ? QColor() : fgBase;
             addSelection(leftPreview_, differenceBlockA_.value(i, -1),
-                         differenceBackground, foreground,
+                         bg, foreground,
                          difference.lineA == 0, &leftSelections);
             addSelection(rightPreview_, differenceBlockB_.value(i, -1),
-                         differenceBackground, foreground,
+                         bg, foreground,
                          difference.lineB == 0, &rightSelections);
         }
     } else if (row >= 0 && row < differences_.size()) {
         const textcompare::TextDifference& difference = differences_.at(row);
+        const QColor bg = difference.minor ? minorBackground : differenceBackground;
+        const QColor fgBase = difference.minor ? minorText : differenceText;
         const QColor foreground = difference.kind == textcompare::Modified
-            ? QColor() : differenceText;
-        addSelection(leftPreview_, 0, differenceBackground, foreground,
+            ? QColor() : fgBase;
+        addSelection(leftPreview_, 0, bg, foreground,
                      difference.lineA == 0, &leftSelections);
-        addSelection(rightPreview_, 0, differenceBackground, foreground,
+        addSelection(rightPreview_, 0, bg, foreground,
                      difference.lineB == 0, &rightSelections);
     }
     if (row >= 0 && row < differences_.size()) {
@@ -4961,8 +5088,12 @@ void TextCompareDialog::applyDifferenceHighlights(int row)
                 : rightPreview_->document()->firstBlock();
             const QString leftText = leftBlock.isValid() ? leftBlock.text() : current.textA;
             const QString rightText = rightBlock.isValid() ? rightBlock.text() : current.textB;
+            const textcompare::TextCompareOptions inlineOpts = current.minor
+                ? textcompare::TextCompareOptions() : comparedOptions_;
             const textcompare::InlineDifference inlineDifference = textcompare::compareInlineText(
-                leftText, rightText, comparedOptions_);
+                leftText, rightText, inlineOpts);
+            const QColor inlineBg = current.minor ? minorBackground : differenceBackground;
+            const QColor inlineFg = current.minor ? minorText : differenceText;
             const auto addInline = [](QPlainTextEdit* preview,
                                       const QTextBlock& block,
                                       const QVector<textcompare::InlineDifferenceRange>& ranges,
@@ -4982,9 +5113,9 @@ void TextCompareDialog::applyDifferenceHighlights(int row)
                 }
             };
             addInline(leftPreview_, leftBlock, inlineDifference.rangesA,
-                      differenceBackground, differenceText, &leftSelections);
+                      inlineBg, inlineFg, &leftSelections);
             addInline(rightPreview_, rightBlock, inlineDifference.rangesB,
-                      differenceBackground, differenceText, &rightSelections);
+                      inlineBg, inlineFg, &rightSelections);
             if (!inlineDifference.rangesA.isEmpty()) {
                 inlineStartA = inlineDifference.rangesA.first().start;
             }

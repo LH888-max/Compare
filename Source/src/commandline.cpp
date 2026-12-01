@@ -672,8 +672,23 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
                                             text("向标准错误输出流式进度。"));
     const QCommandLineOption ignoreWhitespaceOption(QStringLiteral("ignore-whitespace"),
                                                      text("文本比较时忽略空白差异。"));
+    const QCommandLineOption ignoreLeadWsOption(QStringLiteral("ignore-lead-ws"),
+                                                text("文本比较时忽略行首空白。"));
+    const QCommandLineOption ignoreInnerWsOption(QStringLiteral("ignore-inner-ws"),
+                                                 text("文本比较时忽略行中空白变化。"));
+    const QCommandLineOption ignoreTrailWsOption(QStringLiteral("ignore-trail-ws"),
+                                                 text("文本比较时忽略行尾空白。"));
     const QCommandLineOption ignoreCaseOption(QStringLiteral("ignore-case"),
                                                text("文本比较时忽略大小写。"));
+    const QCommandLineOption compareEolOption(QStringLiteral("compare-eol"),
+                                              text("文本比较时区分行尾换行符（CRLF/LF/CR）。"));
+    const QCommandLineOption ignoreCommentsOption(QStringLiteral("ignore-comments"),
+                                                  text("文本比较时忽略常见语言注释。"));
+    const QCommandLineOption ignoreRegexOption(QStringLiteral("ignore-regex"),
+                                               text("文本比较时按正则表达式标记不重要内容（可重复）。"),
+                                               text("正则"));
+    const QCommandLineOption showMinorOption(QStringLiteral("show-minor"),
+                                             text("在文本比较结果中保留并标记不重要差异。"));
     const QCommandLineOption alignOption(QStringLiteral("align"),
                                          text("文本对齐算法：standard、myers、patience 或 unaligned。"),
                                          text("模式"), QStringLiteral("standard"));
@@ -779,7 +794,14 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     parser.addOption(reportOption);
     parser.addOption(progressOption);
     parser.addOption(ignoreWhitespaceOption);
+    parser.addOption(ignoreLeadWsOption);
+    parser.addOption(ignoreInnerWsOption);
+    parser.addOption(ignoreTrailWsOption);
     parser.addOption(ignoreCaseOption);
+    parser.addOption(compareEolOption);
+    parser.addOption(ignoreCommentsOption);
+    parser.addOption(ignoreRegexOption);
+    parser.addOption(showMinorOption);
     parser.addOption(alignOption);
     parser.addOption(skewOption);
     parser.addOption(neverAlignOption);
@@ -947,7 +969,14 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         }
         textcompare::TextCompareOptions textOptions;
         textOptions.ignoreWhitespace = parser.isSet(ignoreWhitespaceOption);
+        textOptions.ignoreLeadWs = parser.isSet(ignoreLeadWsOption);
+        textOptions.ignoreInnerWs = parser.isSet(ignoreInnerWsOption);
+        textOptions.ignoreTrailWs = parser.isSet(ignoreTrailWsOption);
         textOptions.ignoreCase = parser.isSet(ignoreCaseOption);
+        textOptions.compareEol = parser.isSet(compareEolOption);
+        textOptions.ignoreComments = parser.isSet(ignoreCommentsOption);
+        textOptions.ignorePatterns = parser.values(ignoreRegexOption);
+        textOptions.hideMinor = !parser.isSet(showMinorOption);
         bool alignOk = true;
         textOptions.alignMode = textcompare::parseAlignMode(parser.value(alignOption), &alignOk);
         if (!alignOk) {

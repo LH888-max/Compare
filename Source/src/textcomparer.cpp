@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QIODevice>
 #include <QPair>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <limits>
@@ -20,9 +21,21 @@ QString text(const char* value)
 struct TextSegment {
     quint64 lineNumber;
     quint64 offset;
+    QByteArray rawBody;
+    QByteArray rawEol;
     QByteArray normalized;
     QString preview;
 };
+
+void splitLineEnding(const QByteArray& data, QByteArray* body, QByteArray* eol)
+{
+    int length = data.size();
+    while (length > 0 && (data.at(length - 1) == '\n' || data.at(length - 1) == '\r')) {
+        --length;
+    }
+    *body = data.left(length);
+    *eol = data.mid(length);
+}
 
 QByteArray stripLineEnding(const QByteArray& data)
 {
@@ -33,20 +46,205 @@ QByteArray stripLineEnding(const QByteArray& data)
     return data.left(length);
 }
 
-QByteArray normalize(const QByteArray& data, const textcompare::TextCompareOptions& options)
+bool isCPreprocessorHash(const QString& value, int hashPos)
 {
-    const QByteArray withoutEnding = stripLineEnding(data);
-    if (!options.ignoreWhitespace && !options.ignoreCase) {
-        return withoutEnding;
+    static const QRegularExpression ppRx(
+        QStringLiteral("^#(include|define|undef|ifdef|ifndef|if|elif|else|endif|pragma|error|line|warning)\\b"));
+    return ppRx.match(value.mid(hashPos)).hasMatch();
+}
+
+QString stripComments(const QString& input)
+{
+    QString out;
+    out.reserve(input.size());
+    const int n = input.size();
+    bool inSingle = false;
+    bool inDouble = false;
+    bool inBlock = false;
+    int i = 0;
+    while (i < n) {
+        const QChar ch = input.at(i);
+        const QChar next = (i + 1 < n) ? input.at(i + 1) : QChar();
+        if (inBlock) {
+            if (ch == QLatin1Char('*') && next == QLatin1Char('/')) {
+                inBlock = false;
+                i += 2;
+            } else {
+                ++i;
+            }
+            continue;
+        }
+        if (inSingle) {
+            out.append(ch);
+            if (ch == QLatin1Char('\\') && i + 1 < n) {
+                out.append(next);
+                i += 2;
+                continue;
+            }
+            if (ch == QLatin1Char('\'')) inSingle = false;
+            ++i;
+            continue;
+        }
+        if (inDouble) {
+            out.append(ch);
+            if (ch == QLatin1Char('\\') && i + 1 < n) {
+                out.append(next);
+                i += 2;
+                continue;
+            }
+            if (ch == QLatin1Char('"')) inDouble = false;
+            ++i;
+            continue;
+        }
+        if (ch == QLatin1Char('\'')) {
+            inSingle = true;
+            out.append(ch);
+            ++i;
+            continue;
+        }
+        if (ch == QLatin1Char('"')) {
+            inDouble = true;
+            out.append(ch);
+            ++i;
+            continue;
+        }
+        if (ch == QLatin1Char('/') && next == QLatin1Char('/')) {
+            while (!out.isEmpty() && (out.back() == QLatin1Char(' ') || out.back() == QLatin1Char('\t'))) {
+                out.chop(1);
+            }
+            break;
+        }
+        if (ch == QLatin1Char('/') && next == QLatin1Char('*')) {
+            inBlock = true;
+            i += 2;
+            continue;
+        }
+        if (ch == QLatin1Char('-') && next == QLatin1Char('-')
+            && (i + 2 == n || input.at(i + 2).isSpace())) {
+            while (!out.isEmpty() && (out.back() == QLatin1Char(' ') || out.back() == QLatin1Char('\t'))) {
+                out.chop(1);
+            }
+            break;
+        }
+        if (ch == QLatin1Char('#') && !isCPreprocessorHash(input, i)) {
+            while (!out.isEmpty() && (out.back() == QLatin1Char(' ') || out.back() == QLatin1Char('\t'))) {
+                out.chop(1);
+            }
+            break;
+        }
+        out.append(ch);
+        ++i;
     }
-    QString value = QString::fromUtf8(withoutEnding);
-    if (options.ignoreWhitespace) {
-        value = value.simplified();
+    return out;
+}
+
+bool compileIgnorePatterns(const QStringList& patterns,
+                           QVector<QRegularExpression>* compiled,
+                           QString* error)
+{
+    compiled->clear();
+    compiled->reserve(patterns.size());
+    for (const QString& raw : patterns) {
+        const QString pattern = raw.trimmed();
+        if (pattern.isEmpty()) continue;
+        QRegularExpression rx(pattern);
+        if (!rx.isValid()) {
+            if (error) {
+                *error = text("不重要文本正则表达式无效（%1）：%2")
+                             .arg(pattern, rx.errorString());
+            }
+            return false;
+        }
+        compiled->append(rx);
     }
-    if (options.ignoreCase) {
-        value = value.toCaseFolded();
+    return true;
+}
+
+QString normalizeWhitespace(const QString& input,
+                            bool ignoreLead,
+                            bool ignoreInner,
+                            bool ignoreTrail)
+{
+    if (!ignoreLead && !ignoreInner && !ignoreTrail) return input;
+    const int n = input.size();
+    int start = 0;
+    while (start < n && input.at(start).isSpace()) ++start;
+    int end = n;
+    while (end > start && input.at(end - 1).isSpace()) --end;
+
+    const QString lead = ignoreLead ? QString() : input.left(start);
+    const QString trail = ignoreTrail ? QString() : input.mid(end);
+    QString middle = input.mid(start, end - start);
+    if (ignoreInner && !middle.isEmpty()) {
+        QString collapsed;
+        collapsed.reserve(middle.size());
+        bool prevSpace = false;
+        for (const QChar ch : middle) {
+            if (ch.isSpace()) {
+                if (!prevSpace) {
+                    collapsed.append(QLatin1Char(' '));
+                    prevSpace = true;
+                }
+            } else {
+                collapsed.append(ch);
+                prevSpace = false;
+            }
+        }
+        middle = collapsed;
     }
-    return value.toUtf8();
+    return lead + middle + trail;
+}
+
+QByteArray normalize(const QByteArray& rawBody,
+                     const QByteArray& rawEol,
+                     const textcompare::TextCompareOptions& options,
+                     const QVector<QRegularExpression>& ignoreRegexes)
+{
+    const bool leadWs = options.ignoreWhitespace || options.ignoreLeadWs;
+    const bool innerWs = options.ignoreWhitespace || options.ignoreInnerWs;
+    const bool trailWs = options.ignoreWhitespace || options.ignoreTrailWs;
+    const bool needsTransform = leadWs || innerWs || trailWs
+        || options.ignoreCase || options.ignoreComments || !ignoreRegexes.isEmpty();
+    QByteArray out = rawBody;
+    if (needsTransform) {
+        QString value = QString::fromUtf8(rawBody);
+        if (options.ignoreComments) {
+            value = stripComments(value);
+        }
+        for (const QRegularExpression& rx : ignoreRegexes) {
+            value.remove(rx);
+        }
+        if (leadWs || innerWs || trailWs) {
+            value = normalizeWhitespace(value, leadWs, innerWs, trailWs);
+        }
+        if (options.ignoreCase) {
+            value = value.toCaseFolded();
+        }
+        out = value.toUtf8();
+    }
+    if (options.compareEol && !rawEol.isEmpty()) {
+        out.append('\0');
+        out.append(rawEol);
+    }
+    return out;
+}
+
+bool rawSegmentsDiffer(const TextSegment& a,
+                       const TextSegment& b,
+                       const textcompare::TextCompareOptions& options)
+{
+    return a.rawBody != b.rawBody || (options.compareEol && a.rawEol != b.rawEol);
+}
+
+bool isMinorOrphan(const TextSegment& seg,
+                   const textcompare::TextCompareOptions& options)
+{
+    if (options.orphansImportant) return false;
+    if (options.compareEol) {
+        const int sep = seg.normalized.indexOf('\0');
+        return sep == 0 || (sep < 0 && seg.normalized.isEmpty());
+    }
+    return seg.normalized.isEmpty();
 }
 
 QString preview(const QByteArray& data)
@@ -61,13 +259,15 @@ QString preview(const QByteArray& data)
 class SegmentReader {
 public:
     SegmentReader(const QString& path, const QString& name,
-                  const textcompare::TextCompareOptions& options)
+                  const textcompare::TextCompareOptions& options,
+                  const QVector<QRegularExpression>& ignoreRegexes)
         : data_(),
           file_(path),
           buffer_(),
           device_(&file_),
           name_(name),
           options_(options),
+          ignoreRegexes_(ignoreRegexes),
           lineNumber_(1),
           bytesRead_(0),
           failed_(false)
@@ -76,13 +276,15 @@ public:
 
     SegmentReader(const QByteArray& data,
                   const QString& name,
-                  const textcompare::TextCompareOptions& options)
+                  const textcompare::TextCompareOptions& options,
+                  const QVector<QRegularExpression>& ignoreRegexes)
         : data_(data),
           file_(),
           buffer_(&data_),
           device_(&buffer_),
           name_(name),
           options_(options),
+          ignoreRegexes_(ignoreRegexes),
           lineNumber_(1),
           bytesRead_(0),
           failed_(false)
@@ -113,7 +315,9 @@ public:
         }
         segment->lineNumber = lineNumber_;
         segment->offset = static_cast<quint64>(offset);
-        segment->normalized = normalize(data, options_);
+        splitLineEnding(data, &segment->rawBody, &segment->rawEol);
+        segment->normalized = normalize(segment->rawBody, segment->rawEol,
+                                        options_, ignoreRegexes_);
         segment->preview = ::preview(data);
         bytesRead_ = static_cast<quint64>(device_->pos());
         if (data.endsWith('\n')) {
@@ -133,6 +337,7 @@ private:
     QIODevice* device_;
     QString name_;
     textcompare::TextCompareOptions options_;
+    QVector<QRegularExpression> ignoreRegexes_;
     quint64 lineNumber_;
     quint64 bytesRead_;
     bool failed_;
@@ -611,7 +816,8 @@ TextDifference::TextDifference()
       insertionLineA(0),
       insertionLineB(0),
       offsetA(0),
-      offsetB(0)
+      offsetB(0),
+      minor(false)
 {
 }
 
@@ -632,7 +838,14 @@ InlineAlignment::InlineAlignment()
 
 TextCompareOptions::TextCompareOptions()
     : ignoreWhitespace(false),
+      ignoreLeadWs(false),
+      ignoreInnerWs(false),
+      ignoreTrailWs(false),
       ignoreCase(false),
+      compareEol(false),
+      ignoreComments(false),
+      orphansImportant(true),
+      hideMinor(true),
       alignMode(AlignMode::Standard),
       skewTolerance(2000),
       useCloseness(true),
@@ -649,7 +862,8 @@ TextProgress::TextProgress()
       sizeB(0),
       bytesReadA(0),
       bytesReadB(0),
-      differencesFound(0)
+      differencesFound(0),
+      minorFound(0)
 {
 }
 
@@ -912,17 +1126,32 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
                                       const TextSegment* segmentA,
                                       const TextSegment* segmentB,
                                       quint64 insertionLineA,
-                                      quint64 insertionLineB) {
+                                      quint64 insertionLineB,
+                                      bool minor = false) {
+        if (!minor) {
+            if (kind == LeftOnly && segmentA && isMinorOrphan(*segmentA, options)) {
+                minor = true;
+            } else if (kind == RightOnly && segmentB && isMinorOrphan(*segmentB, options)) {
+                minor = true;
+            }
+        }
+        if (minor && options.hideMinor) {
+            return;
+        }
         if (result.maxDifferencesReached && options.stopAfterMaxDifferences) {
             return;
         }
         ++result.progress.differencesFound;
+        if (minor) {
+            ++result.progress.minorFound;
+        }
         if (static_cast<quint64>(result.differences.size()) < options.maxDifferences
             && result.differences.size() < (std::numeric_limits<int>::max)()) {
             TextDifference difference;
             difference.kind = kind;
             difference.insertionLineA = insertionLineA;
             difference.insertionLineB = insertionLineB;
+            difference.minor = minor;
             if (segmentA) {
                 difference.lineA = segmentA->lineNumber;
                 difference.offsetA = segmentA->offset;
@@ -973,6 +1202,8 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
                     } else {
                         appendDifference(Modified, &segA, &segB, 0, 0);
                     }
+                } else if (!options.hideMinor && rawSegmentsDiffer(segA, segB, options)) {
+                    appendDifference(Modified, &segA, &segB, 0, 0, true);
                 }
             } else if (hasA) {
                 appendDifference(LeftOnly, &segA, 0, 0, 0);
@@ -1121,6 +1352,10 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
             int curB = 0;
             for (const AlignPair& m : matches) {
                 emitGap(curA, m.a, curB, m.b);
+                if (!options.hideMinor
+                    && rawSegmentsDiffer(left.at(m.a), right.at(m.b), options)) {
+                    appendDifference(Modified, &left.at(m.a), &right.at(m.b), 0, 0, true);
+                }
                 if (result.maxDifferencesReached && options.stopAfterMaxDifferences) {
                     updateProgress();
                     result.equal = false;
@@ -1165,6 +1400,9 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
             appendDifference(LeftOnly, &left.first(), 0, 0, 0);
             left.removeFirst();
         } else if (left.first().normalized == right.first().normalized) {
+            if (!options.hideMinor && rawSegmentsDiffer(left.first(), right.first(), options)) {
+                appendDifference(Modified, &left.first(), &right.first(), 0, 0, true);
+            }
             left.removeFirst();
             right.removeFirst();
         } else {
@@ -1236,8 +1474,15 @@ TextCompareResult compareTextFiles(const QString& pathA,
         result.error = text("左侧或右侧文本文件不存在。");
         return result;
     }
-    SegmentReader readerA(pathA, text("左侧文件"), options);
-    SegmentReader readerB(pathB, text("右侧文件"), options);
+    QVector<QRegularExpression> ignoreRegexes;
+    QString regexError;
+    if (!compileIgnorePatterns(options.ignorePatterns, &ignoreRegexes, &regexError)) {
+        TextCompareResult result;
+        result.error = regexError;
+        return result;
+    }
+    SegmentReader readerA(pathA, text("左侧文件"), options, ignoreRegexes);
+    SegmentReader readerB(pathB, text("右侧文件"), options, ignoreRegexes);
     return compareTextReaders(readerA, readerB,
                               static_cast<quint64>(infoA.size()),
                               static_cast<quint64>(infoB.size()),
@@ -1250,10 +1495,17 @@ TextCompareResult compareTextContents(const QString& textA,
                                       CancelCallback shouldCancel,
                                       ProgressCallback onProgress)
 {
+    QVector<QRegularExpression> ignoreRegexes;
+    QString regexError;
+    if (!compileIgnorePatterns(options.ignorePatterns, &ignoreRegexes, &regexError)) {
+        TextCompareResult result;
+        result.error = regexError;
+        return result;
+    }
     const QByteArray dataA = textA.toUtf8();
     const QByteArray dataB = textB.toUtf8();
-    SegmentReader readerA(dataA, text("左侧未保存文本"), options);
-    SegmentReader readerB(dataB, text("右侧未保存文本"), options);
+    SegmentReader readerA(dataA, text("左侧未保存文本"), options, ignoreRegexes);
+    SegmentReader readerB(dataB, text("右侧未保存文本"), options, ignoreRegexes);
     return compareTextReaders(readerA, readerB,
                               static_cast<quint64>(dataA.size()),
                               static_cast<quint64>(dataB.size()),

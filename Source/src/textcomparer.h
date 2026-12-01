@@ -2,6 +2,7 @@
 #define TEXTCOMPARER_H
 
 #include <QString>
+#include <QStringList>
 #include <QVector>
 #include <QMetaType>
 #include <QtGlobal>
@@ -35,6 +36,7 @@ struct TextDifference {
     quint64 offsetB;
     QString textA;
     QString textB;
+    bool minor;
 };
 
 struct InlineDifferenceRange {
@@ -64,7 +66,15 @@ struct TextCompareOptions {
     TextCompareOptions();
 
     bool ignoreWhitespace;
+    bool ignoreLeadWs;
+    bool ignoreInnerWs;
+    bool ignoreTrailWs;
     bool ignoreCase;
+    bool compareEol;
+    bool ignoreComments;
+    bool orphansImportant;
+    bool hideMinor;
+    QStringList ignorePatterns;
     AlignMode alignMode;
     int skewTolerance;
     bool useCloseness;
@@ -83,6 +93,7 @@ struct TextProgress {
     quint64 bytesReadA;
     quint64 bytesReadB;
     quint64 differencesFound;
+    quint64 minorFound;
 };
 
 struct TextCompareResult {
