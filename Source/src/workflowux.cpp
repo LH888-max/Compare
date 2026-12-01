@@ -393,12 +393,6 @@ QTabBar* createTitle(QWidget* parent, const QString& title)
     tabs->setTabToolTip(0, text("当前单会话视图；多会话管理将在后续版本提供。"));
     tabs->setAccessibleName(text("当前会话"));
     tabs->setMaximumHeight(24);
-    tabs->setStyleSheet(QStringLiteral(
-        "QTabBar#sessionTabs { background: #dfe3e8; border-bottom: 1px solid #aeb5bd; }"
-        "QTabBar#sessionTabs::tab { background: #ffffff; border: 1px solid #aeb5bd; "
-        "border-bottom: 0; min-width: 150px; padding: 2px 14px; margin-left: 4px; }"
-        "QTabBar#sessionTabs::tab:selected { color: #174f86; border-top: 3px solid #2f78b7; "
-        "padding-top: 1px; font-weight: 600; }"));
     return tabs;
 }
 
@@ -506,9 +500,6 @@ void setStatusBar(QWidget* statusBar)
     const int preferredHeight = qMax(28, statusBar->fontMetrics().height() + 10);
     statusBar->setMinimumHeight(preferredHeight);
     statusBar->setMaximumHeight(preferredHeight + 4);
-    statusBar->setStyleSheet(QStringLiteral(
-        "QWidget#sessionStatusBar { background: #f0f0f0; "
-        "border-top: 1px solid #c8ccd1; }"));
 }
 
 void setRetryState(QAbstractButton* button,

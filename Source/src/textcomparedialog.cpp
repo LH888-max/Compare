@@ -1,5 +1,6 @@
 #include "textcomparedialog.h"
 
+#include "apptheme.h"
 #include "diffoverviewwidget.h"
 #include "textcomparethread.h"
 #include "responsivecommandbar.h"
@@ -111,7 +112,8 @@ protected:
         }
 
         QTextCharFormat stringFormat;
-        stringFormat.setForeground(QColor(0, 128, 0));
+        stringFormat.setForeground(base.lightnessF() < 0.5
+            ? QColor(134, 239, 172) : QColor(0, 128, 0));
         static const QRegularExpression quotedString(QStringLiteral("'[^']*'"));
         QRegularExpressionMatchIterator string = quotedString.globalMatch(value);
         while (string.hasNext()) {
@@ -120,7 +122,8 @@ protected:
         }
 
         QTextCharFormat commentFormat;
-        commentFormat.setForeground(QColor(128, 96, 0));
+        commentFormat.setForeground(base.lightnessF() < 0.5
+            ? QColor(217, 179, 108) : QColor(128, 96, 0));
         const int slashComment = value.indexOf(QStringLiteral("//"));
         if (slashComment >= 0) {
             setFormat(slashComment, value.size() - slashComment, commentFormat);
@@ -712,9 +715,10 @@ protected:
         while (block.isValid() && top <= event->rect().bottom()) {
             const int foldedLines = foldedCount(blockNumber);
             if (block.isVisible() && foldedLines > 0 && bottom >= event->rect().top()) {
+                const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
                 const QRect rowRect(0, top, viewport()->width(), bottom - top);
-                painter.fillRect(rowRect, QColor(240, 240, 240));
-                painter.setPen(QColor(192, 192, 192));
+                painter.fillRect(rowRect, dark ? QColor(34, 39, 48) : QColor(240, 240, 240));
+                painter.setPen(dark ? QColor(56, 65, 80) : QColor(192, 192, 192));
                 painter.drawLine(rowRect.topLeft(), rowRect.topRight());
                 painter.drawLine(rowRect.bottomLeft(), rowRect.bottomRight());
                 const int boxSize = (std::min)(9, rowRect.height() - 6);
@@ -725,7 +729,7 @@ protected:
                                  plusRect.right() - 2, plusRect.center().y());
                 painter.drawLine(plusRect.center().x(), plusRect.top() + 2,
                                  plusRect.center().x(), plusRect.bottom() - 2);
-                painter.setPen(QColor(105, 105, 105));
+                painter.setPen(dark ? QColor(154, 164, 178) : QColor(105, 105, 105));
                 QFont filteredFont = painter.font();
                 filteredFont.setPixelSize(9);
                 painter.setFont(filteredFont);
@@ -1634,14 +1638,16 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     qRegisterMetaType<comparetask::TaskSummary>("comparetask::TaskSummary");
     qRegisterMetaType<texttask::TextTaskResult>("texttask::TextTaskResult");
 
-    QPalette textPalette = palette();
-    textPalette.setColor(QPalette::Window, QColor(240, 240, 240));
-    textPalette.setColor(QPalette::Button, QColor(240, 240, 240));
-    textPalette.setColor(QPalette::Base, Qt::white);
-    textPalette.setColor(QPalette::AlternateBase, QColor(252, 252, 252));
-    textPalette.setColor(QPalette::Highlight, QColor(204, 232, 255));
-    textPalette.setColor(QPalette::HighlightedText, Qt::black);
-    setPalette(textPalette);
+    if (appMenus.session.isEmpty()) {
+        QPalette textPalette = palette();
+        textPalette.setColor(QPalette::Window, QColor(240, 240, 240));
+        textPalette.setColor(QPalette::Button, QColor(240, 240, 240));
+        textPalette.setColor(QPalette::Base, Qt::white);
+        textPalette.setColor(QPalette::AlternateBase, QColor(252, 252, 252));
+        textPalette.setColor(QPalette::Highlight, QColor(204, 232, 255));
+        textPalette.setColor(QPalette::HighlightedText, Qt::black);
+        setPalette(textPalette);
+    }
 
     setWindowIcon(QIcon(QStringLiteral(":/app/app_icon.ico")));
     setWindowTitle(text("文本比较 - Compare"));
@@ -1678,7 +1684,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     rememberCurrentPaths();
     for (QPushButton* button : {leftButton_, rightButton_}) {
         button->setText(QString());
-        button->setIcon(style()->standardIcon(QStyle::SP_DirOpenIcon));
+        button->setIcon(apptheme::icon(apptheme::IconId::Open));
         button->setFlat(true);
         button->setFixedSize(24, 22);
     }
@@ -1757,10 +1763,17 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     overview_->setToolTip(text("差异概览：点击差异跳转；白色视口框表示当前可见范围，蓝色小三角表示当前行"));
     overview_->setFixedWidth(40);
     QPalette overviewPalette = overview_->palette();
-    overviewPalette.setColor(QPalette::Base, QColor(240, 240, 240));
-    overviewPalette.setColor(QPalette::AlternateBase, QColor(252, 252, 252));
-    overviewPalette.setColor(QPalette::Mid, QColor(158, 158, 158));
-    overviewPalette.setColor(QPalette::Highlight, Qt::white);
+    if (!appMenus.session.isEmpty() && apptheme::isDark()) {
+        overviewPalette.setColor(QPalette::Base, QColor(QStringLiteral("#181c22")));
+        overviewPalette.setColor(QPalette::AlternateBase, QColor(QStringLiteral("#232934")));
+        overviewPalette.setColor(QPalette::Mid, QColor(QStringLiteral("#343c4a")));
+        overviewPalette.setColor(QPalette::Highlight, QColor(QStringLiteral("#4cc2ff")));
+    } else {
+        overviewPalette.setColor(QPalette::Base, QColor(240, 240, 240));
+        overviewPalette.setColor(QPalette::AlternateBase, QColor(252, 252, 252));
+        overviewPalette.setColor(QPalette::Mid, QColor(158, 158, 158));
+        overviewPalette.setColor(QPalette::Highlight, Qt::white);
+    }
     overview_->setPalette(overviewPalette);
     overview_->setDifferenceColors(QColor(252, 100, 100), QColor(255, 65, 65));
     overview_->showMarker(true);
@@ -1773,8 +1786,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     cancelButton_->setProperty("dangerAction", true);
     statusLabel_->setProperty("statusRole", true);
     for (QLabel* label : {comparisonStateLabel_, editModeLabel_, loadTimeLabel_}) {
-        label->setStyleSheet(QStringLiteral(
-            "QLabel { border-left: 1px solid #d0d0d0; padding-left: 6px; }"));
+        label->setProperty("textStatusSegment", true);
     }
     statusIconLabel_->setFixedSize(14, 18);
     statusIconLabel_->setAlignment(Qt::AlignCenter);
@@ -1840,20 +1852,20 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     previousDifferenceButton_->setText(text("上一段"));
     swapButton_->setText(text("交换"));
     startButton_->setText(text("重新比较"));
-    homeButton_->setIcon(style()->standardIcon(QStyle::SP_DirHomeIcon));
-    sessionsButton_->setIcon(style()->standardIcon(QStyle::SP_DirIcon));
-    allFilterButton_->setIcon(style()->standardIcon(QStyle::SP_DialogApplyButton));
-    differencesFilterButton_->setIcon(style()->standardIcon(QStyle::SP_MessageBoxCritical));
-    sameFilterButton_->setIcon(style()->standardIcon(QStyle::SP_DialogYesButton));
-    contextFilterButton_->setIcon(style()->standardIcon(QStyle::SP_FileDialogContentsView));
-    minorDifferencesButton_->setIcon(style()->standardIcon(QStyle::SP_MessageBoxInformation));
-    advancedButton_->setIcon(style()->standardIcon(QStyle::SP_FileDialogDetailedView));
-    formatButton_->setIcon(style()->standardIcon(QStyle::SP_FileIcon));
-    copyButton_->setIcon(style()->standardIcon(QStyle::SP_ArrowRight));
-    nextDifferenceButton_->setIcon(style()->standardIcon(QStyle::SP_ArrowDown));
-    previousDifferenceButton_->setIcon(style()->standardIcon(QStyle::SP_ArrowUp));
-    swapButton_->setIcon(style()->standardIcon(QStyle::SP_ArrowBack));
-    startButton_->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
+    homeButton_->setIcon(apptheme::icon(apptheme::IconId::Home));
+    sessionsButton_->setIcon(apptheme::icon(apptheme::IconId::Sessions));
+    allFilterButton_->setIcon(apptheme::icon(apptheme::IconId::FilterAll));
+    differencesFilterButton_->setIcon(apptheme::icon(apptheme::IconId::FilterDiff));
+    sameFilterButton_->setIcon(apptheme::icon(apptheme::IconId::FilterSame));
+    contextFilterButton_->setIcon(apptheme::icon(apptheme::IconId::FilterContext));
+    minorDifferencesButton_->setIcon(apptheme::icon(apptheme::IconId::FilterMinor));
+    advancedButton_->setIcon(apptheme::icon(apptheme::IconId::Rules));
+    formatButton_->setIcon(apptheme::icon(apptheme::IconId::Format));
+    copyButton_->setIcon(apptheme::icon(apptheme::IconId::CopyRight));
+    nextDifferenceButton_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
+    previousDifferenceButton_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
+    swapButton_->setIcon(apptheme::icon(apptheme::IconId::Swap));
+    startButton_->setIcon(apptheme::icon(apptheme::IconId::Reload));
     const QList<QToolButton*> toolbarButtons = {
         homeButton_, sessionsButton_, allFilterButton_, differencesFilterButton_,
         sameFilterButton_, contextFilterButton_, minorDifferencesButton_, advancedButton_,
@@ -1892,20 +1904,22 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     copyButton_->setAccessibleName(text("复制当前差异段"));
     leftPreview_->setCopyName(text("将当前差异段复制到右侧"));
     rightPreview_->setCopyName(text("将当前差异段复制到左侧"));
-    const QString selectedToolButtonStyle = QStringLiteral(
-        "QToolButton { background: #f7f9fb; color: #1f2933; "
-        "border: 1px solid #c7d3df; border-radius: 3px; padding: 2px 7px; }"
-        "QToolButton:hover:enabled { background: #eef6fc; "
-        "border-color: #7cb7e3; color: #075985; }"
-        "QToolButton:pressed:enabled { background: #dcecf8; }"
-        "QToolButton:checked { background-color: #cce8ff; "
-        "border-color: #99d1ff; color: #000000; }"
-        "QToolButton:checked:hover { background-color: #b8dcf8; "
-        "border-color: #66bfff; }"
-        "QToolButton:disabled { background: #f1f4f7; color: #8794a1; "
-        "border-color: #d7dee6; }");
-    for (QToolButton* button : toolbarButtons) {
-        button->setStyleSheet(selectedToolButtonStyle);
+    if (appMenus.session.isEmpty()) {
+        const QString selectedToolButtonStyle = QStringLiteral(
+            "QToolButton { background: #f7f9fb; color: #1f2933; "
+            "border: 1px solid #c7d3df; border-radius: 3px; padding: 2px 7px; }"
+            "QToolButton:hover:enabled { background: #eef6fc; "
+            "border-color: #7cb7e3; color: #075985; }"
+            "QToolButton:pressed:enabled { background: #dcecf8; }"
+            "QToolButton:checked { background-color: #cce8ff; "
+            "border-color: #99d1ff; color: #000000; }"
+            "QToolButton:checked:hover { background-color: #b8dcf8; "
+            "border-color: #66bfff; }"
+            "QToolButton:disabled { background: #f1f4f7; color: #8794a1; "
+            "border-color: #d7dee6; }");
+        for (QToolButton* button : toolbarButtons) {
+            button->setStyleSheet(selectedToolButtonStyle);
+        }
     }
     advancedButton_->setProperty("sectionToggle", true);
     advancedButton_->setCheckable(true);
@@ -1939,10 +1953,6 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         widget->setFixedHeight(18);
         widget->setAccessibleName(text("文本行详情标尺"));
         widget->setToolTip(text("显示当前光标行:列；Default text 表示当前仍使用默认文本规则"));
-        widget->setStyleSheet(QStringLiteral(
-            "QWidget#textLeftRuler, QWidget#textRightRuler {"
-            " background: #f0f0f0; border-top: 1px solid #c0c0c0; }"
-            "QLabel { background: transparent; color: #000000; }"));
     }
     for (QLabel* label : {leftRulerLabel_, rightRulerLabel_}) {
         label->setFixedWidth(64);
@@ -1958,9 +1968,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     for (QLabel* label : {leftLineDetailLabel_, rightLineDetailLabel_}) {
         label->setFixedHeight(22);
         label->setAlignment(Qt::AlignVCenter | Qt::AlignLeft);
-        label->setStyleSheet(QStringLiteral(
-            "QLabel { background: #f0f0f0; border-top: 1px solid #c0c0c0;"
-            " padding-left: 42px; color: #000000; }"));
+        label->setProperty("textLineDetail", true);
     }
     differenceDetailLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     differencePositionLabel_->hide();
@@ -1988,9 +1996,6 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     for (QLabel* label : {leftPathLabel, rightPathLabel}) {
         label->setAlignment(Qt::AlignCenter);
         label->setFixedWidth(24);
-        label->setStyleSheet(QStringLiteral(
-            "QLabel { background: #356f9f; color: #ffffff; border-radius: 2px; "
-            "font-weight: 700; }"));
         label->setToolTip(text("路径侧标识"));
         label->setAccessibleName(text("文本路径侧标识"));
     }
@@ -1998,46 +2003,55 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
                                    text("左侧文本路径"));
     workflowux::configurePathField(rightPathLabel, rightEdit_, rightButton_,
                                    text("右侧文本路径"));
-    const QString pathEditStyle = QStringLiteral(
-        "QComboBox {"
-        " background: #ffffff;"
-        " border: 1px solid #b6c7d8;"
-        " min-height: 20px; max-height: 20px; padding-top: 0px; padding-bottom: 0px;"
-        " padding-left: 2px;"
-        " padding-right: 16px;"
-        " selection-background-color: #cce8ff;"
-        " selection-color: #000000;"
-        "}"
-        "QComboBox:focus {"
-        " border: 1px solid #7aaad6;"
-        "}"
-        "QComboBox::drop-down {"
-        " width: 14px;"
-        " border-left: 0px;"
-        "}"
-        "QComboBox QLineEdit {"
-        " border: 0px;"
-        " min-height: 0px; padding-top: 0px; padding-bottom: 0px;"
-        " padding-left: 0px;"
-        " padding-right: 0px;"
-        " selection-background-color: #cce8ff;"
-        " selection-color: #000000;"
-        "}"
-        "QComboBox QAbstractItemView {"
-        " background: #ffffff;"
-        " border: 1px solid #b6c7d8;"
-        " selection-background-color: #cce8ff;"
-        " selection-color: #000000;"
-        "}");
     leftEdit_->setFixedHeight(22);
     rightEdit_->setFixedHeight(22);
-    leftEdit_->setStyleSheet(pathEditStyle);
-    rightEdit_->setStyleSheet(pathEditStyle);
+    if (appMenus.session.isEmpty()) {
+        const QString pathEditStyle = QStringLiteral(
+            "QComboBox {"
+            " background: #ffffff;"
+            " border: 1px solid #b6c7d8;"
+            " min-height: 20px; max-height: 20px; padding-top: 0px; padding-bottom: 0px;"
+            " padding-left: 2px;"
+            " padding-right: 16px;"
+            " selection-background-color: #cce8ff;"
+            " selection-color: #000000;"
+            "}"
+            "QComboBox:focus {"
+            " border: 1px solid #7aaad6;"
+            "}"
+            "QComboBox::drop-down {"
+            " width: 14px;"
+            " border-left: 0px;"
+            "}"
+            "QComboBox QLineEdit {"
+            " border: 0px;"
+            " min-height: 0px; padding-top: 0px; padding-bottom: 0px;"
+            " padding-left: 0px;"
+            " padding-right: 0px;"
+            " selection-background-color: #cce8ff;"
+            " selection-color: #000000;"
+            "}"
+            "QComboBox QAbstractItemView {"
+            " background: #ffffff;"
+            " border: 1px solid #b6c7d8;"
+            " selection-background-color: #cce8ff;"
+            " selection-color: #000000;"
+            "}");
+        leftEdit_->setStyleSheet(pathEditStyle);
+        rightEdit_->setStyleSheet(pathEditStyle);
+    } else {
+        const QString compactPathEditStyle = QStringLiteral(
+            "QComboBox { min-height: 20px; max-height: 20px; padding-top: 0px; padding-bottom: 0px; padding-left: 4px; padding-right: 16px; }"
+            "QComboBox::drop-down { width: 14px; border-left: 0px; }"
+            "QComboBox QLineEdit { border: 0px; min-height: 0px; padding: 0px; }");
+        leftEdit_->setStyleSheet(compactPathEditStyle);
+        rightEdit_->setStyleSheet(compactPathEditStyle);
+    }
     for (QToolButton* button : {leftSaveButton_, rightSaveButton_}) {
         button->setFixedSize(20, 22);
         button->setAutoRaise(true);
         button->setEnabled(false);
-        button->setIcon(style()->standardIcon(QStyle::SP_DialogSaveButton));
+        button->setIcon(apptheme::icon(apptheme::IconId::Save));
         button->setToolTip(text("进入主窗格编辑后，可原子保存这一侧的未保存内容。"));
         button->setAccessibleDescription(button->toolTip());
     }
@@ -2215,9 +2229,11 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     topLayout->setSpacing(2);
     QMenuBar* menuBar = new QMenuBar(this);
     menuBar->setObjectName(QStringLiteral("sessionMenuBar"));
-    menuBar->setStyleSheet(QStringLiteral(
-        "QMenuBar { background-color: #ffffff; }"
-        "QMenuBar::item:selected { background-color: #cce8ff; }"));
+    if (appMenus.session.isEmpty()) {
+        menuBar->setStyleSheet(QStringLiteral(
+            "QMenuBar { background-color: #ffffff; }"
+            "QMenuBar::item:selected { background-color: #cce8ff; }"));
+    }
     const auto addButtonAction = [menuBar](QMenu* menu,
                                            const QString& title,
                                            QAbstractButton* button) {
@@ -4492,8 +4508,9 @@ void TextCompareDialog::applyDifferenceHighlights(int row)
     QList<QTextEdit::ExtraSelection> rightSelections;
     int inlineStartA = -1;
     int inlineStartB = -1;
-    const QColor differenceBackground(252, 230, 230);
-    const QColor differenceText(252, 48, 48);
+    const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const QColor differenceBackground = dark ? QColor(68, 30, 36) : QColor(252, 230, 230);
+    const QColor differenceText = dark ? QColor(255, 138, 138) : QColor(252, 48, 48);
     const auto addSelection = [](QPlainTextEdit* preview,
                                  int blockNumber,
                                  const QColor& color,

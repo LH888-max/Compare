@@ -1,5 +1,6 @@
 #include "tablecomparedialog.h"
 
+#include "apptheme.h"
 #include "formatregistry.h"
 #include "htmltableparser.h"
 #include "tablecomparethread.h"
@@ -11,6 +12,7 @@
 
 #include <QAbstractTableModel>
 #include <QAction>
+#include <QApplication>
 #include <QBrush>
 #include <QCheckBox>
 #include <QColor>
@@ -111,6 +113,7 @@ public:
         const tablecompare::TableDifference& difference =
             differences_->at(rows_.at(index.row()));
         if (role == Qt::BackgroundRole) {
+            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
             const bool missingLeft = difference.rowA == 0
                 && (index.column() == 1 || index.column() == 3
                     || index.column() == 7 || index.column() == 9);
@@ -118,17 +121,17 @@ public:
                 && (index.column() == 2 || index.column() == 4
                     || index.column() == 8 || index.column() == 10);
             if (missingLeft || missingRight) {
-                return QBrush(QColor(226, 232, 240), Qt::BDiagPattern);
+                return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
             }
             if (difference.kind == tablecompare::Modified && index.column() == 7) {
-                return QColor(255, 205, 210);
+                return dark ? QColor(68, 30, 36) : QColor(255, 205, 210);
             }
             if (difference.kind == tablecompare::Modified && index.column() == 8) {
-                return QColor(210, 240, 220);
+                return dark ? QColor(24, 54, 38) : QColor(210, 240, 220);
             }
             return difference.kind == tablecompare::HeaderDifferent
-                ? QColor(255, 242, 204)
-                : QColor(255, 225, 228);
+                ? (dark ? QColor(62, 50, 22) : QColor(255, 242, 204))
+                : (dark ? QColor(62, 30, 36) : QColor(255, 225, 228));
         }
         if (role == Qt::UserRole + 1) {
             return true;

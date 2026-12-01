@@ -12,8 +12,9 @@ $ErrorActionPreference = 'Stop'
 $sourceDir = Split-Path $PSScriptRoot -Parent
 $versionFile = Join-Path $sourceDir 'VERSION.txt'
 $versionText = Get-Content -LiteralPath $versionFile -Raw -Encoding utf8
-if ($versionText -notmatch '(?m)^Software-Version: V(\d+)\.(\d+)\r?$') { throw 'VERSION.txt 版本号无效。' }
-$label = 'V{0}.{1:d2}' -f $Matches[1], [int]$Matches[2]
+if ($versionText -notmatch '(?m)^Software-Version: (V(\d+)\.(\d+))\r?$') { throw 'VERSION.txt 版本号无效。' }
+$versionLabel = $Matches[1]
+$label = 'V{0}.{1:d2}' -f $Matches[2], [int]$Matches[3]
 if ($versionText -notmatch '(?m)^Build: (\d{8}_\d{6})\r?$') { throw 'VERSION.txt 构建号无效。' }
 $expected = $label + '_' + $Matches[1]
 if (-not $ReleaseName) { $ReleaseName = $expected }
@@ -28,8 +29,9 @@ $runtimeDir = Join-Path $stagingDir 'Compare'
 $stagedSourceDir = Join-Path $stagingDir 'Source'
 $runtimeManifest = Join-Path $stagingDir 'RUNTIME_MANIFEST.txt'
 $sourceManifest = Join-Path $stagingDir 'SOURCE_MANIFEST.txt'
+$installerName = "Compare_${versionLabel}_Setup_x64.exe"
 $requiredDocs = @('README.md', 'TASK_CHECKLIST.md', 'BUILD_INFO.txt')
-$requiredItems = @('Compare', 'Source', 'RUNTIME_MANIFEST.txt', 'SOURCE_MANIFEST.txt', 'VERSION.txt') + $requiredDocs
+$requiredItems = @('Compare', 'Source', $installerName, 'INSTALLER_SHA256.txt', 'RUNTIME_MANIFEST.txt', 'SOURCE_MANIFEST.txt', 'VERSION.txt') + $requiredDocs
 
 function Get-RelPath {
     param(
@@ -147,9 +149,14 @@ switch ($Phase) {
             Copy-Item -LiteralPath $docPath -Destination (Join-Path $stagingDir $doc)
         }
         Assert-CleanTrees -ComparePath $runtimeDir -SourcePath $stagedSourceDir -RootPath $stagingDir
+        & (Join-Path $PSScriptRoot 'build_installer.ps1') -RuntimeDir $runtimeDir -OutputDir $stagingDir
+        if ($LASTEXITCODE -ne 0) {
+            throw "生成单文件安装包失败，退出码 $LASTEXITCODE"
+        }
+        $installerItem = Get-Item -LiteralPath (Join-Path $stagingDir $installerName)
         $runtimeStats = Write-TreeManifest -TreePath $runtimeDir -ManifestPath $runtimeManifest
         $sourceStats = Write-TreeManifest -TreePath $stagedSourceDir -ManifestPath $sourceManifest
-        Write-Output "RESULT=STAGE_READY; staging=$stagingDir; runtimeFiles=$($runtimeStats.Count); runtimeBytes=$($runtimeStats.Bytes); sourceFiles=$($sourceStats.Count); sourceBytes=$($sourceStats.Bytes); zipFiles=0"
+        Write-Output "RESULT=STAGE_READY; staging=$stagingDir; installer=$($installerItem.Name); installerBytes=$($installerItem.Length); runtimeFiles=$($runtimeStats.Count); runtimeBytes=$($runtimeStats.Bytes); sourceFiles=$($sourceStats.Count); sourceBytes=$($sourceStats.Bytes); zipFiles=0"
     }
     'Publish' {
         foreach ($item in $requiredItems) {
@@ -174,10 +181,24 @@ switch ($Phase) {
         }
         $formalCompare = Join-Path $formalDir 'Compare'
         $formalSource = Join-Path $formalDir 'Source'
+        $formalInstaller = Join-Path $formalDir $installerName
+        $formalInstallerHashFile = Join-Path $formalDir 'INSTALLER_SHA256.txt'
         Assert-CleanTrees -ComparePath $formalCompare -SourcePath $formalSource -RootPath $formalDir
+        $hashLine = (Get-Content -LiteralPath $formalInstallerHashFile -Raw -Encoding utf8).Trim()
+        if ($hashLine -cnotmatch '^([A-F0-9]{64})  (\d+)  (.+)$') {
+            throw "安装包校验文件格式无效：$formalInstallerHashFile"
+        }
+        $installerFile = Get-Item -LiteralPath $formalInstaller
+        if ($Matches[3] -cne $installerName -or [long]$Matches[2] -ne $installerFile.Length) {
+            throw "安装包名称或长度与校验文件不符：$formalInstaller"
+        }
+        $actualInstallerHash = (Get-FileHash -LiteralPath $formalInstaller -Algorithm SHA256).Hash
+        if ($actualInstallerHash -cne $Matches[1]) {
+            throw "安装包 SHA-256 与校验文件不符：$formalInstaller"
+        }
         $runtimeStats = Test-TreeManifest -TreePath $formalCompare -ManifestPath (Join-Path $formalDir 'RUNTIME_MANIFEST.txt')
         $sourceStats = Test-TreeManifest -TreePath $formalSource -ManifestPath (Join-Path $formalDir 'SOURCE_MANIFEST.txt')
-        $totalFiles = $runtimeStats.Count + $sourceStats.Count + 6
-        Write-Output "RESULT=FORMAL_AUDIT_READY; runtimeFiles=$($runtimeStats.Count); runtimeBytes=$($runtimeStats.Bytes); sourceFiles=$($sourceStats.Count); sourceBytes=$($sourceStats.Bytes); totalFiles=$totalFiles; zipFiles=0; formal=$formalDir"
+        $totalFiles = $runtimeStats.Count + $sourceStats.Count + 8
+        Write-Output "RESULT=FORMAL_AUDIT_READY; installer=$installerName; installerBytes=$($installerFile.Length); installerSha256=$actualInstallerHash; runtimeFiles=$($runtimeStats.Count); runtimeBytes=$($runtimeStats.Bytes); sourceFiles=$($sourceStats.Count); sourceBytes=$($sourceStats.Bytes); totalFiles=$totalFiles; zipFiles=0; formal=$formalDir"
     }
 }

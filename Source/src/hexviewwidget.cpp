@@ -481,44 +481,53 @@ void HexViewWidget::paintEvent(QPaintEvent*)
             const int x = hexX + column * 3 * charWidth + gap;
             const QRect tokenRect(x - 1, line * lineHeight, 2 * charWidth + 2, lineHeight);
 
+            const bool dark = backgroundColor.lightnessF() < 0.5;
+            const QColor editBg = dark ? QColor(28, 58, 92) : QColor(202, 228, 255);
+            const QColor searchBg = dark ? QColor(88, 68, 22) : QColor(255, 224, 138);
+            const QColor currentBg = dark ? QColor(98, 62, 18) : QColor(255, 210, 115);
+            const QColor diffBg = dark ? QColor(78, 30, 38) : QColor(255, 215, 220);
+            const QColor diffFg = dark ? QColor(255, 148, 146) : QColor(176, 18, 43);
+            const QColor hiFg = dark ? QColor(240, 246, 252) : QColor(28, 33, 38);
+            const QColor selectBorder = dark ? QColor(76, 194, 255) : QColor(0, 103, 192);
+
             if (edited) {
-                painter.fillRect(tokenRect, QColor(202, 228, 255));
+                painter.fillRect(tokenRect, editBg);
             } else if (search) {
-                painter.fillRect(tokenRect, QColor(255, 224, 138));
+                painter.fillRect(tokenRect, searchBg);
             } else if (current) {
-                painter.fillRect(tokenRect, QColor(255, 210, 115));
+                painter.fillRect(tokenRect, currentBg);
             } else if (different) {
-                painter.fillRect(tokenRect, QColor(255, 215, 220));
+                painter.fillRect(tokenRect, diffBg);
             }
 
             const bool highlighted = edited || search || current || different;
             painter.setPen(hasByte
-                ? (different ? QColor(176, 18, 43)
-                             : (highlighted ? QColor(28, 33, 38) : textColor))
+                ? (different ? diffFg
+                             : (highlighted ? hiFg : textColor))
                 : mutedTextColor);
             const QString token = hasByte
                 ? QString::number(value, 16).rightJustified(2, QLatin1Char('0')).toUpper()
                 : QStringLiteral("--");
             painter.drawText(x, baseline, token);
             if (selected) {
-                painter.setPen(QColor(28, 105, 180));
+                painter.setPen(selectBorder);
                 painter.drawRect(tokenRect.adjusted(0, 0, -1, -1));
             }
 
             const int asciiCellX = asciiX + column * charWidth;
             const QRect asciiRect(asciiCellX - 1, line * lineHeight, charWidth + 2, lineHeight);
             if (edited) {
-                painter.fillRect(asciiRect, QColor(202, 228, 255));
+                painter.fillRect(asciiRect, editBg);
             } else if (search) {
-                painter.fillRect(asciiRect, QColor(255, 224, 138));
+                painter.fillRect(asciiRect, searchBg);
             } else if (current) {
-                painter.fillRect(asciiRect, QColor(255, 210, 115));
+                painter.fillRect(asciiRect, currentBg);
             } else if (different) {
-                painter.fillRect(asciiRect, QColor(255, 215, 220));
+                painter.fillRect(asciiRect, diffBg);
             }
             painter.setPen(hasByte
-                ? (different ? QColor(176, 18, 43)
-                             : (highlighted ? QColor(28, 33, 38) : textColor))
+                ? (different ? diffFg
+                             : (highlighted ? hiFg : textColor))
                 : mutedTextColor);
             const QChar ascii = hasByte && value >= 32 && value <= 126
                 ? QChar(static_cast<char>(value))

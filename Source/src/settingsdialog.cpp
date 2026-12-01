@@ -1,10 +1,14 @@
 #include "settingsdialog.h"
 
+#include "apptheme.h"
 #include "formatregistry.h"
 
 #include <QAbstractItemView>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QGroupBox>
 #include <QHeaderView>
 #include <QLabel>
 #include <QPushButton>
@@ -37,7 +41,8 @@ QTextBrowser* informationPage(const QString& html,
 } // namespace
 
 SettingsDialog::SettingsDialog(QWidget* parent)
-    : QDialog(parent)
+    : QDialog(parent),
+      themeCombo_(new QComboBox(this))
 {
     setObjectName(QStringLiteral("settingsDialog"));
     setWindowTitle(text("设置 - Compare"));
@@ -56,10 +61,32 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     QWidget* appearancePage = new QWidget(this);
     appearancePage->setObjectName(QStringLiteral("settingsAppearancePage"));
     QVBoxLayout* appearanceLayout = new QVBoxLayout(appearancePage);
+    appearanceLayout->setContentsMargins(16, 16, 16, 16);
+    appearanceLayout->setSpacing(12);
+
+    QGroupBox* themeGroup = new QGroupBox(text("界面主题"), appearancePage);
+    QFormLayout* themeForm = new QFormLayout(themeGroup);
+    themeForm->setSpacing(10);
+    themeCombo_->setObjectName(QStringLiteral("settingsThemeMode"));
+    themeCombo_->addItem(text("跟随 Windows 系统（自动）"), QStringLiteral("system"));
+    themeCombo_->addItem(text("现代浅色（Fluent Light）"), QStringLiteral("light"));
+    themeCombo_->addItem(text("现代深色（Fluent Dark）"), QStringLiteral("dark"));
+    const QString savedMode = apptheme::modeKey(apptheme::currentMode());
+    const int modeIndex = themeCombo_->findData(savedMode);
+    themeCombo_->setCurrentIndex(modeIndex >= 0 ? modeIndex : 0);
+    themeCombo_->setAccessibleName(text("界面主题模式"));
+    themeCombo_->setToolTip(text("切换浅色、深色或跟随系统主题，保存后立即生效。"));
+    themeForm->addRow(text("主题模式："), themeCombo_);
+    QLabel* themeHint = new QLabel(
+        text("支持 Windows 11 原生深浅标题栏、高分屏矢量图标和主比较区双主题适配。"),
+        themeGroup);
+    themeHint->setWordWrap(true);
+    themeForm->addRow(QString(), themeHint);
+    appearanceLayout->addWidget(themeGroup);
+
     QLabel* appearanceBoundary = new QLabel(
         text("应用字体：Microsoft YaHei UI / Segoe UI 回退。\n"
-             "差异颜色：固定使用 Compare 内置浅色方案。\n\n"
-             "主题切换不属于当前产品功能；自定义字体与差异颜色编辑器尚未实现，因此本页不提供无效控件。"),
+             "自定义字体与逐项差异颜色编辑器尚未实现，因此本页不提供无效控件。"),
         appearancePage);
     appearanceBoundary->setObjectName(QStringLiteral("settingsAppearanceBoundary"));
     appearanceBoundary->setWordWrap(true);
@@ -82,7 +109,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     QHBoxLayout* formatCommands = new QHBoxLayout();
     QPushButton* resetFormatsButton = new QPushButton(text("恢复默认"), formatPage);
     resetFormatsButton->setObjectName(QStringLiteral("settingsFormatReset"));
-    resetFormatsButton->setIcon(style()->standardIcon(QStyle::SP_DialogResetButton));
+    resetFormatsButton->setIcon(apptheme::icon(apptheme::IconId::Reset));
     resetFormatsButton->setToolTip(text("将格式启用状态恢复为内置默认值，保存后生效。"));
     resetFormatsButton->setAccessibleDescription(
         text("将格式启用状态恢复为内置默认值，保存后生效。"));
@@ -181,6 +208,14 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 }
 
+void SettingsDialog::saveAppearanceSettings()
+{
+    if (!themeCombo_) {
+        return;
+    }
+    apptheme::setMode(apptheme::parseMode(themeCombo_->currentData().toString()));
+}
+
 void SettingsDialog::saveFormatSettings()
 {
     for (int index = 0; index < formatChecks_.size() && index < formatIds_.size(); ++index) {
@@ -203,6 +238,7 @@ void SettingsDialog::resetFormatChecks()
 
 void SettingsDialog::accept()
 {
+    saveAppearanceSettings();
     saveFormatSettings();
     QDialog::accept();
 }

@@ -29,6 +29,7 @@ class QLabel;
 class QLineEdit;
 class QProgressBar;
 class QPushButton;
+class QShowEvent;
 class QStackedWidget;
 class QTabBar;
 class QTemporaryDir;
@@ -45,6 +46,8 @@ class CompareWindow : public QMainWindow {
     Q_OBJECT
     Q_PROPERTY(QVariantList savedSessionEntries READ savedSessionEntries NOTIFY homeListsChanged)
     Q_PROPERTY(QVariantList savedEntries READ savedEntries NOTIFY homeListsChanged)
+    Q_PROPERTY(bool darkTheme READ isDarkTheme NOTIFY themeChanged)
+    Q_PROPERTY(QString themeMode READ themeMode NOTIFY themeChanged)
 
 public:
     explicit CompareWindow(QWidget* parent = 0);
@@ -52,6 +55,9 @@ public:
 
     QVariantList savedSessionEntries() const;
     QVariantList savedEntries() const;
+    bool isDarkTheme() const;
+    QString themeMode() const;
+    Q_INVOKABLE void setThemeMode(const QString& mode);
     bool openStartupArguments(const QStringList& arguments);
     bool openExplorerComparison(const QStringList& paths);
     bool saveCurrentSessionFile(const QString& path,
@@ -74,8 +80,10 @@ public:
 
 signals:
     void homeListsChanged();
+    void themeChanged();
 
 protected:
+    void showEvent(QShowEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;

@@ -5,6 +5,7 @@
 #include <QVector>
 
 class QCheckBox;
+class QComboBox;
 
 class SettingsDialog : public QDialog {
     Q_OBJECT
@@ -16,9 +17,11 @@ public slots:
     void accept() override;
 
 private:
+    void saveAppearanceSettings();
     void saveFormatSettings();
     void resetFormatChecks();
 
+    QComboBox* themeCombo_;
     QVector<QCheckBox*> formatChecks_;
     QVector<QString> formatIds_;
 };

@@ -7,13 +7,42 @@ import QtQuick.Layouts
 Rectangle {
     id: root
     objectName: "modernNavigationRoot"
-    color: "#f4f7fa"
-    readonly property int workflowCount: workflows.length
-    readonly property string workflowIds: "binary,folder,text,merge,image,archive,table,executable,media,registry"
+
     // qmllint disable unqualified
+    readonly property bool darkMode: workspace ? workspace.darkTheme : false
+    readonly property string themeMode: workspace ? workspace.themeMode : "system"
     readonly property var savedSessions: workspace ? workspace.savedSessionEntries : []
     readonly property var autoSavedSessions: workspace ? workspace.savedEntries : []
+    readonly property string versionText: applicationVersion + " · 会话主页"
+    readonly property string shortVersion: applicationVersion
     // qmllint enable unqualified
+
+    readonly property color bgCanvas: darkMode ? "#16191e" : "#f3f4f6"
+    readonly property color bgHeader: darkMode ? "#1b1f26" : "#ffffff"
+    readonly property color bgRail: darkMode ? "#191d24" : "#f8f9fb"
+    readonly property color bgCard: darkMode ? "#1e222a" : "#ffffff"
+    readonly property color bgCardHover: darkMode ? "#252b36" : "#f8fbff"
+    readonly property color bgSubtle: darkMode ? "#222731" : "#f3f5f8"
+    readonly property color bgPillActive: darkMode ? "#1c3147" : "#e6f0fb"
+    readonly property color borderHairline: darkMode ? "#2a303b" : "#e2e6ec"
+    readonly property color borderControl: darkMode ? "#353e4c" : "#d0d7e2"
+    readonly property color textPrimary: darkMode ? "#e6edf3" : "#111827"
+    readonly property color textSecondary: darkMode ? "#9aa4b2" : "#525e6c"
+    readonly property color textMuted: darkMode ? "#6c7685" : "#8792a2"
+    readonly property color accent: darkMode ? "#4cc2ff" : "#0067c0"
+    readonly property color accentSolid: darkMode ? "#0078d4" : "#0067c0"
+    readonly property color accentSolidHover: darkMode ? "#1084dc" : "#005a9e"
+    readonly property color dangerText: darkMode ? "#ff8a8a" : "#c42b1c"
+    readonly property color dangerBorder: darkMode ? "#6e3036" : "#f0b9b4"
+    readonly property color dangerBgHover: darkMode ? "#3b2328" : "#fef2f2"
+    readonly property string iconHex: darkMode ? "dce3ec" : "2c3440"
+    readonly property string iconMutedHex: darkMode ? "8b949e" : "64748b"
+    readonly property string iconAccentHex: darkMode ? "4cc2ff" : "0067c0"
+
+    color: bgCanvas
+
+    readonly property int workflowCount: workflows.length
+    readonly property string workflowIds: "binary,folder,text,merge,image,archive,table,executable,media,registry"
     property string sessionSearchText: ""
     readonly property var filteredSavedSessions: savedSessions.filter(
         entry => root.sessionMatches(entry))
@@ -38,9 +67,6 @@ Rectangle {
             ? "auto" : (savedSessionCount > 0 ? "saved" : "")
         selectedSessionIndex = 0
     }
-    // qmllint disable unqualified
-    readonly property string versionText: applicationVersion + " · 会话主页"
-    // qmllint enable unqualified
     signal workflowActivated(string workflowId)
 
     function activateWorkflow(workflowId) {
@@ -86,6 +112,12 @@ Rectangle {
         // qmllint enable unqualified
     }
 
+    function setTheme(mode) {
+        // qmllint disable unqualified
+        if (workspace) workspace.setThemeMode(mode)
+        // qmllint enable unqualified
+    }
+
     function sessionMatches(entry) {
         const needle = sessionSearchText.trim().toLocaleLowerCase()
         if (needle.length === 0)
@@ -101,122 +133,256 @@ Rectangle {
         selectedSessionIndex = index
     }
 
+    function iconUrl(name, hex) {
+        return "image://themeicon/" + name + "/" + hex
+    }
+
     readonly property var workflows: [
-        { id: "binary", title: "二进制比较", description: "实时查看左右文件的十六进制内容与差异", glyph: "01", accent: "#0284c7" },
-        { id: "folder", title: "文件夹比较", description: "递归比较目录结构、大小、时间和文件内容", glyph: "DIR", accent: "#16a34a" },
-        { id: "text", title: "文本比较", description: "逐行查看文本差异并跳转到对应位置", glyph: "TXT", accent: "#7c3aed" },
-        { id: "merge", title: "三方文本合并", description: "根据基准文件合并左右修改并处理冲突", glyph: "3W", accent: "#9333ea" },
-        { id: "image", title: "图像比较", description: "并排查看原图、像素变化和差异图", glyph: "IMG", accent: "#db2777" },
-        { id: "archive", title: "ZIP / ZIP64", description: "比较压缩包目录、大小、CRC 和时间", glyph: "ZIP", accent: "#d97706" },
-        { id: "table", title: "CSV / TSV 表格", description: "按关键列匹配记录并突出字段差异", glyph: "TAB", accent: "#0891b2" },
-        { id: "executable", title: "EXE / DLL 信息", description: "比较 Windows PE 版本、架构和元数据", glyph: "PE", accent: "#475569" },
-        { id: "media", title: "媒体标签", description: "比较音视频编码、尺寸、时长和标签", glyph: "TAG", accent: "#e11d48" },
-        { id: "registry", title: "注册表导出", description: "比较两个 .reg 文件的键、值和数据", glyph: "REG", accent: "#4f46e5" }
+        { id: "binary", icon: "binary", title: "二进制比较", description: "64 位流式十六进制差异浏览与编辑", accent: "0284c7", accentDark: "38bdf8" },
+        { id: "folder", icon: "foldercompare", title: "文件夹比较", description: "递归目录树对比、过滤与安全同步", accent: "15803d", accentDark: "4ade80" },
+        { id: "text", icon: "text", title: "文本比较", description: "双栏行级与字符级差异、书签与编辑", accent: "7c3aed", accentDark: "a78bfa" },
+        { id: "merge", icon: "merge", title: "三方文本合并", description: "基于基准文件解决左右冲突并输出", accent: "9333ea", accentDark: "c084fc" },
+        { id: "image", icon: "image", title: "图像比较", description: "并排原图、差异叠加与容差分析", accent: "db2777", accentDark: "f472b6" },
+        { id: "archive", icon: "archive", title: "ZIP / ZIP64", description: "只读比对压缩包条目、大小与校验", accent: "d97706", accentDark: "fbbf24" },
+        { id: "table", icon: "table", title: "表格比较", description: "CSV / TSV / HTML / XLSX 关键列比对", accent: "0891b2", accentDark: "22d3ee" },
+        { id: "executable", icon: "executable", title: "EXE / DLL 信息", description: "比对 Windows PE 架构与版本资源", accent: "475569", accentDark: "94a3b8" },
+        { id: "media", icon: "media", title: "媒体标签", description: "比对音视频编码参数与元数据标签", accent: "e11d48", accentDark: "fb7185" },
+        { id: "registry", icon: "registry", title: "注册表导出", description: "比对两个 .reg 文件的键、值与数据", accent: "4f46e5", accentDark: "818cf8" }
     ]
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 58
-            Layout.leftMargin: 14
-            Layout.rightMargin: 14
-            spacing: 10
-
-            Image {
-                objectName: "brandIcon"
-                Layout.preferredWidth: 30
-                Layout.preferredHeight: 30
-                source: "qrc:/app/app_icon_1024.png"
-                sourceSize.width: 88
-                sourceSize.height: 88
-                fillMode: Image.PreserveAspectFit
-                smooth: true
-                mipmap: true
-            }
-
-            ColumnLayout {
-                spacing: 0
-                Label {
-                    text: "Compare"
-                    color: "#0f172a"
-                    font.pixelSize: 15
-                    font.weight: Font.DemiBold
-                }
-                Label {
-                    text: root.versionText
-                    color: "#64748b"
-                    font.pixelSize: 10
-                }
-            }
-
-            Item { Layout.fillWidth: true }
-
-            Button {
-                id: helpButton
-                objectName: "nav_help"
-                text: "使用帮助"
-                onClicked: root.activateWorkflow("help")
-            }
-            Button {
-                id: settingsButton
-                objectName: "nav_settings"
-                text: "设置"
-                onClicked: root.activateWorkflow("settings")
-            }
-            Button {
-                id: aboutButton
-                objectName: "nav_about"
-                text: "软件信息"
-                onClicked: root.activateWorkflow("about")
-            }
-        }
-
+        // Top Fluent header bar
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: "#dbe3ea"
+            Layout.preferredHeight: 56
+            color: root.bgHeader
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 18
+                anchors.rightMargin: 18
+                spacing: 10
+
+                Image {
+                    objectName: "brandIcon"
+                    Layout.preferredWidth: 28
+                    Layout.preferredHeight: 28
+                    source: "qrc:/app/app_icon_1024.png"
+                    sourceSize.width: 64
+                    sourceSize.height: 64
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    mipmap: true
+                }
+
+                Label {
+                    text: "Compare"
+                    color: root.textPrimary
+                    font.pixelSize: 16
+                    font.weight: Font.DemiBold
+                }
+
+                Rectangle {
+                    Layout.preferredHeight: 22
+                    Layout.preferredWidth: versionPillLabel.implicitWidth + 16
+                    radius: 11
+                    color: root.bgPillActive
+
+                    Label {
+                        id: versionPillLabel
+                        anchors.centerIn: parent
+                        text: root.shortVersion
+                        color: root.accent
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                // Theme mode segmented control
+                Rectangle {
+                    objectName: "themeModeSwitcher"
+                    Layout.preferredHeight: 32
+                    Layout.preferredWidth: themeRow.implicitWidth + 6
+                    radius: 8
+                    color: root.bgSubtle
+                    border.width: 1
+                    border.color: root.borderHairline
+
+                    RowLayout {
+                        id: themeRow
+                        anchors.centerIn: parent
+                        spacing: 2
+
+                        Repeater {
+                            model: [
+                                { mode: "system", icon: "monitor", label: "系统", tip: "跟随 Windows 系统浅/深主题" },
+                                { mode: "light", icon: "sun", label: "浅色", tip: "切换到现代浅色主题" },
+                                { mode: "dark", icon: "moon", label: "深色", tip: "切换到现代深色主题" }
+                            ]
+
+                            delegate: Button {
+                                id: themeBtn
+                                required property var modelData
+                                readonly property bool active: root.themeMode === modelData.mode
+                                objectName: "themeMode_" + modelData.mode
+                                Layout.preferredHeight: 26
+                                implicitWidth: themeBtnContent.implicitWidth + 16
+                                activeFocusOnTab: true
+                                Accessible.name: modelData.tip
+                                ToolTip.visible: hovered
+                                ToolTip.text: modelData.tip
+                                onClicked: root.setTheme(modelData.mode)
+
+                                background: Rectangle {
+                                    radius: 6
+                                    color: themeBtn.active
+                                        ? root.bgCard
+                                        : (themeBtn.hovered ? root.bgCardHover : "transparent")
+                                    border.width: themeBtn.active ? 1 : 0
+                                    border.color: root.borderHairline
+                                }
+                                contentItem: RowLayout {
+                                    id: themeBtnContent
+                                    spacing: 4
+                                    Image {
+                                        Layout.preferredWidth: 13
+                                        Layout.preferredHeight: 13
+                                        source: root.iconUrl(
+                                            themeBtn.modelData.icon,
+                                            themeBtn.active ? root.iconAccentHex : root.iconMutedHex)
+                                        sourceSize.width: 26
+                                        sourceSize.height: 26
+                                        smooth: true
+                                    }
+                                    Label {
+                                        text: themeBtn.modelData.label
+                                        color: themeBtn.active ? root.textPrimary : root.textSecondary
+                                        font.pixelSize: 11
+                                        font.weight: themeBtn.active ? Font.DemiBold : Font.Normal
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Header utility ghost buttons
+                Repeater {
+                    model: [
+                        { id: "help", icon: "help", text: "使用帮助" },
+                        { id: "settings", icon: "settings", text: "设置" },
+                        { id: "about", icon: "info", text: "软件信息" }
+                    ]
+
+                    delegate: Button {
+                        id: headerBtn
+                        required property var modelData
+                        objectName: "nav_" + modelData.id
+                        Layout.preferredHeight: 32
+                        implicitWidth: headerBtnRow.implicitWidth + 18
+                        activeFocusOnTab: true
+                        Accessible.name: modelData.text
+                        onClicked: root.activateWorkflow(modelData.id)
+
+                        background: Rectangle {
+                            radius: 7
+                            color: headerBtn.down
+                                ? root.bgPillActive
+                                : (headerBtn.hovered ? root.bgSubtle : "transparent")
+                            border.width: headerBtn.hovered ? 1 : 0
+                            border.color: root.borderHairline
+                        }
+                        contentItem: RowLayout {
+                            id: headerBtnRow
+                            spacing: 6
+                            Image {
+                                Layout.preferredWidth: 14
+                                Layout.preferredHeight: 14
+                                source: root.iconUrl(headerBtn.modelData.icon, root.iconMutedHex)
+                                sourceSize.width: 28
+                                sourceSize.height: 28
+                                smooth: true
+                            }
+                            Label {
+                                text: headerBtn.modelData.text
+                                color: root.textPrimary
+                                font.pixelSize: 12
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+                color: root.borderHairline
+            }
         }
 
+        // Main two-column workspace
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 0
 
+            // Left sidebar rail
             Rectangle {
                 id: homeSessionRail
                 objectName: "homeSessionRail"
-                Layout.preferredWidth: Math.max(230, Math.min(292, root.width * 0.25))
+                Layout.preferredWidth: Math.max(236, Math.min(284, root.width * 0.24))
                 Layout.fillHeight: true
-                color: "#e8edf3"
-                border.color: "#bcc5cf"
+                color: root.bgRail
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 5
+                    anchors.margins: 12
+                    spacing: 8
 
-                    Label {
-                        text: "会话"
-                        color: "#172434"
-                        font.pixelSize: 14
-                        font.weight: Font.DemiBold
+                    // Rounded search box
+                    TextField {
+                        id: sessionSearchField
+                        objectName: "homeSessionSearch"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 32
+                        placeholderText: "搜索会话或路径..."
+                        placeholderTextColor: root.textMuted
+                        color: root.textPrimary
+                        font.pixelSize: 12
+                        text: root.sessionSearchText
+                        leftPadding: 10
+                        rightPadding: 10
+                        onTextEdited: root.sessionSearchText = text
+                        Accessible.name: "搜索会话"
+                        background: Rectangle {
+                            radius: 7
+                            color: root.bgCard
+                            border.width: sessionSearchField.activeFocus ? 2 : 1
+                            border.color: sessionSearchField.activeFocus ? root.accent : root.borderControl
+                        }
                     }
 
                     Label {
-                        text: "▾  新建"
-                        color: "#263746"
-                        font.pixelSize: 12
+                        text: "新建比较"
+                        color: root.textMuted
+                        font.pixelSize: 11
                         font.weight: Font.DemiBold
+                        Layout.topMargin: 2
+                        Layout.leftMargin: 6
                     }
 
                     ScrollView {
                         objectName: "homeStartList"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        Layout.minimumHeight: 170
+                        Layout.minimumHeight: 160
                         clip: true
                         contentWidth: availableWidth
 
@@ -232,17 +398,9 @@ Rectangle {
                                     required property var modelData
                                     objectName: "workflowCard_" + modelData.id
                                     Layout.fillWidth: true
-                                    text: "    " + modelData.title
-                                    flat: true
+                                    Layout.preferredHeight: 32
                                     activeFocusOnTab: true
                                     Accessible.name: "新建" + modelData.title + "会话"
-                                    contentItem: Label {
-                                        text: sessionButton.text
-                                        color: sessionButton.enabled ? "#263746" : "#9aa4af"
-                                        font.pixelSize: 11
-                                        elide: Text.ElideRight
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
                                     onClicked: root.activateWorkflow(modelData.id)
                                     Keys.onPressed: event => {
                                         if (event.key === Qt.Key_Return
@@ -252,24 +410,64 @@ Rectangle {
                                             event.accepted = true
                                         }
                                     }
+
+                                    background: Rectangle {
+                                        radius: 6
+                                        color: sessionButton.down
+                                            ? root.bgPillActive
+                                            : (sessionButton.hovered ? root.bgSubtle : "transparent")
+                                    }
+
+                                    contentItem: RowLayout {
+                                        spacing: 9
+                                        Image {
+                                            Layout.leftMargin: 4
+                                            Layout.preferredWidth: 16
+                                            Layout.preferredHeight: 16
+                                            source: root.iconUrl(
+                                                sessionButton.modelData.icon,
+                                                root.darkMode
+                                                    ? sessionButton.modelData.accentDark
+                                                    : sessionButton.modelData.accent)
+                                            sourceSize.width: 32
+                                            sourceSize.height: 32
+                                            smooth: true
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: sessionButton.modelData.title
+                                            color: sessionButton.enabled ? root.textPrimary : root.textMuted
+                                            font.pixelSize: 12
+                                            elide: Text.ElideRight
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
 
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 1
+                        color: root.borderHairline
+                    }
+
                     Label {
-                        text: "▸  自动保存"
-                        color: "#172434"
-                        font.pixelSize: 12
+                        text: "自动保存"
+                        color: root.textMuted
+                        font.pixelSize: 11
                         font.weight: Font.DemiBold
+                        Layout.leftMargin: 6
                     }
                     Label {
                         objectName: "homeAutoSavedSessionsEmpty"
                         Layout.fillWidth: true
+                        Layout.leftMargin: 8
                         visible: root.autoSavedSessionCount === 0
                         text: root.totalAutoSavedSessionCount > 0
-                            ? "    没有匹配的自动保存会话" : "    无可恢复会话"
-                        color: "#64748b"
+                            ? "没有匹配的自动保存会话" : "无可恢复会话"
+                        color: root.textMuted
                         font.pixelSize: 11
                     }
                     ColumnLayout {
@@ -285,12 +483,12 @@ Rectangle {
                                 id: autoSessionButton
                                 required property int index
                                 required property var modelData
+                                readonly property bool selected: root.selectedSessionGroup === "auto"
+                                    && root.selectedSessionIndex === index
                                 objectName: "homeAutoSavedSession_" + index
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 30
-                                flat: true
-                                highlighted: root.selectedSessionGroup === "auto"
-                                    && root.selectedSessionIndex === index
+                                highlighted: selected
                                 activeFocusOnTab: true
                                 Accessible.name: "选择自动保存会话 " + modelData.title
                                 ToolTip.visible: hovered
@@ -305,10 +503,27 @@ Rectangle {
                                     }
                                 }
 
+                                background: Rectangle {
+                                    radius: 6
+                                    color: autoSessionButton.selected
+                                        ? root.bgPillActive
+                                        : (autoSessionButton.hovered ? root.bgSubtle : "transparent")
+                                    Rectangle {
+                                        visible: autoSessionButton.selected
+                                        anchors.left: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 3
+                                        height: 16
+                                        radius: 2
+                                        color: root.accent
+                                    }
+                                }
                                 contentItem: Label {
-                                    text: "    " + autoSessionButton.modelData.title
-                                    color: autoSessionButton.highlighted ? "#ffffff" : "#172434"
-                                    font.pixelSize: 11
+                                    leftPadding: 10
+                                    text: autoSessionButton.modelData.title
+                                    color: autoSessionButton.selected ? root.accent : root.textPrimary
+                                    font.pixelSize: 12
+                                    font.weight: autoSessionButton.selected ? Font.DemiBold : Font.Normal
                                     elide: Text.ElideMiddle
                                     verticalAlignment: Text.AlignVCenter
                                 }
@@ -317,18 +532,21 @@ Rectangle {
                     }
 
                     Label {
-                        text: "▸  保存的会话"
-                        color: "#172434"
-                        font.pixelSize: 12
+                        text: "保存的会话"
+                        color: root.textMuted
+                        font.pixelSize: 11
                         font.weight: Font.DemiBold
+                        Layout.topMargin: 2
+                        Layout.leftMargin: 6
                     }
                     Label {
                         objectName: "homeSavedSessionsEmpty"
                         Layout.fillWidth: true
+                        Layout.leftMargin: 8
                         visible: root.savedSessionCount === 0
                         text: root.totalSavedSessionCount > 0
-                            ? "    没有匹配的保存会话" : "    尚无保存的会话"
-                        color: "#64748b"
+                            ? "没有匹配的保存会话" : "尚无保存的会话"
+                        color: root.textMuted
                         font.pixelSize: 11
                     }
                     ColumnLayout {
@@ -339,16 +557,17 @@ Rectangle {
 
                         Repeater {
                             model: root.filteredSavedSessions
+
                             delegate: Button {
                                 id: savedSessionButton
                                 required property int index
                                 required property var modelData
+                                readonly property bool selected: root.selectedSessionGroup === "saved"
+                                    && root.selectedSessionIndex === index
                                 objectName: "homeSavedSession_" + index
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 30
-                                flat: true
-                                highlighted: root.selectedSessionGroup === "saved"
-                                    && root.selectedSessionIndex === index
+                                highlighted: selected
                                 enabled: modelData.available
                                 activeFocusOnTab: true
                                 Accessible.name: "选择保存的会话 " + modelData.title
@@ -363,234 +582,503 @@ Rectangle {
                                         event.accepted = true
                                     }
                                 }
+
+                                background: Rectangle {
+                                    radius: 6
+                                    color: savedSessionButton.selected
+                                        ? root.bgPillActive
+                                        : (savedSessionButton.hovered ? root.bgSubtle : "transparent")
+                                    Rectangle {
+                                        visible: savedSessionButton.selected
+                                        anchors.left: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 3
+                                        height: 16
+                                        radius: 2
+                                        color: root.accent
+                                    }
+                                }
                                 contentItem: Label {
-                                    text: (savedSessionButton.modelData.locked
-                                           ? "    [锁定] " : "    ")
+                                    leftPadding: 10
+                                    text: (savedSessionButton.modelData.locked ? "[锁定] " : "")
                                         + savedSessionButton.modelData.title
-                                    color: savedSessionButton.enabled ? "#172434" : "#9aa4af"
-                                    font.pixelSize: 11
+                                    color: !savedSessionButton.enabled
+                                        ? root.textMuted
+                                        : (savedSessionButton.selected ? root.accent : root.textPrimary)
+                                    font.pixelSize: 12
+                                    font.weight: savedSessionButton.selected ? Font.DemiBold : Font.Normal
                                     elide: Text.ElideMiddle
                                     verticalAlignment: Text.AlignVCenter
                                 }
                             }
                         }
                     }
+                }
 
-                    TextField {
-                        objectName: "homeSessionSearch"
-                        Layout.fillWidth: true
-                        placeholderText: "搜索会话"
-                        text: root.sessionSearchText
-                        onTextEdited: root.sessionSearchText = text
-                        Accessible.name: "搜索会话"
-                    }
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.right
+                    width: 1
+                    color: root.borderHairline
                 }
             }
 
+            // Right primary workspace
             Rectangle {
                 id: homePrimaryArea
                 objectName: "homePrimaryArea"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                color: "#ffffff"
-                border.color: "#c7cdd4"
+                color: root.bgCanvas
 
-                ColumnLayout {
+                ScrollView {
                     anchors.fill: parent
-                    anchors.margins: 14
-                    spacing: 8
+                    clip: true
+                    contentWidth: availableWidth
 
-                    Label {
-                        objectName: "homeSelectedSessionTitle"
-                        text: root.hasSelectedSession
-                            ? root.selectedSessionEntry.title : "选择或新建会话"
-                        color: "#172434"
-                        font.pixelSize: 18
-                        font.weight: Font.DemiBold
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        objectName: "homeSelectedSessionType"
-                        text: root.hasSelectedSession
-                            ? root.selectedSessionEntry.type : "从左侧新建工作流，或选择可恢复的会话。"
-                        color: "#64748b"
-                        font.pixelSize: 12
-                        wrapMode: Text.WordWrap
-                    }
+                    ColumnLayout {
+                        width: parent.width
+                        spacing: 16
 
-                    Label {
-                        objectName: "homeSelectedLeftPath"
-                        Layout.fillWidth: true
-                        text: root.hasSelectedSession
-                            ? "左：" + root.selectedSessionEntry.leftPath : "左：—"
-                        color: "#263746"
-                        font.pixelSize: 12
-                        elide: Text.ElideMiddle
-                    }
-                    Label {
-                        objectName: "homeSelectedRightPath"
-                        Layout.fillWidth: true
-                        text: root.hasSelectedSession
-                            ? "右：" + root.selectedSessionEntry.rightPath : "右：—"
-                        color: "#263746"
-                        font.pixelSize: 12
-                        elide: Text.ElideMiddle
-                    }
+                        Item { Layout.preferredHeight: 6 }
 
-                    RowLayout {
-                        spacing: 8
-                        Button {
-                            objectName: "homeOpenSelectedSession"
-                            text: "打开"
-                            enabled: root.hasSelectedSession
-                                && root.selectedSessionEntry.available
-                            activeFocusOnTab: true
-                            Accessible.name: "打开所选会话"
-                            onClicked: root.openHomeSession(root.selectedSessionGroup,
-                                root.selectedSessionEntry.sourceIndex)
-                        }
-                        Button {
-                            objectName: "homeEditSelectedSession"
-                            text: "编辑"
-                            enabled: root.hasSelectedSession
-                                && root.selectedSessionGroup === "saved"
-                                && root.selectedSessionEntry.available
-                            activeFocusOnTab: true
-                            Accessible.name: "编辑所选保存会话"
-                            onClicked: root.editHomeSession(root.selectedSessionGroup,
-                                root.selectedSessionEntry.sourceIndex)
-                            ToolTip.visible: hovered
-                            ToolTip.text: enabled
-                                ? "载入参数页，修改后按 Ctrl+S 保存"
-                                : "请选择可用的保存会话"
-                        }
-                    }
-
-                    RowLayout {
-                        visible: root.selectedSessionGroup === "saved"
-                            && root.hasSelectedSession
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        TextField {
-                            id: sessionNameEdit
-                            objectName: "homeSessionNameEdit"
+                        // Quick Start cards section
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            text: root.hasSelectedSession
-                                ? root.selectedSessionEntry.title : ""
-                            maximumLength: 128
-                            Accessible.name: "保存会话名称"
-                        }
-                        Button {
-                            objectName: "homeRenameSelectedSession"
-                            text: "重命名"
-                            enabled: root.hasSelectedSession
-                                && root.selectedSessionGroup === "saved"
-                                && root.selectedSessionEntry.available
-                                && !root.selectedSessionEntry.legacy
-                                && !root.selectedSessionEntry.locked
-                            onClicked: root.renameHomeSession(
-                                root.selectedSessionEntry.sourceIndex,
-                                sessionNameEdit.text)
-                        }
-                        Button {
-                            objectName: "homeLockSelectedSession"
-                            text: root.hasSelectedSession
-                                && root.selectedSessionEntry.locked ? "解锁" : "锁定"
-                            enabled: root.hasSelectedSession
-                                && root.selectedSessionGroup === "saved"
-                                && root.selectedSessionEntry.available
-                                && !root.selectedSessionEntry.legacy
-                            onClicked: root.lockHome(
-                                root.selectedSessionEntry.sourceIndex,
-                                !root.selectedSessionEntry.locked)
-                        }
-                        Button {
-                            objectName: "homeDeleteSelectedSession"
-                            text: "删除"
-                            enabled: root.hasSelectedSession
-                                && root.selectedSessionGroup === "saved"
-                                && !root.selectedSessionEntry.locked
-                            onClicked: root.removeHomeSession(
-                                root.selectedSessionEntry.sourceIndex)
-                        }
-                    }
+                            Layout.leftMargin: 24
+                            Layout.rightMargin: 24
+                            spacing: 10
 
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 1
-                        color: "#d5dbe2"
-                    }
+                            Label {
+                                text: "快速开始"
+                                color: root.textPrimary
+                                font.pixelSize: 15
+                                font.weight: Font.DemiBold
+                            }
 
-                    Label {
-                        text: "新建比较"
-                        color: "#172434"
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
-                    }
-
-                    GridLayout {
-                        objectName: "homePrimaryActions"
-                        Layout.fillWidth: true
-                        columns: width >= 620 ? 3 : 2
-                        columnSpacing: 8
-                        rowSpacing: 8
-
-                        Repeater {
-                            model: [
-                                root.workflows[2],
-                                root.workflows[0],
-                                root.workflows[1],
-                                root.workflows[6]
-                            ]
-
-                            delegate: Button {
-                                id: primaryButton
-                                required property var modelData
-                                objectName: "homePrimaryAction_" + modelData.id
+                            GridLayout {
+                                objectName: "homePrimaryActions"
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 56
-                                text: modelData.title
-                                activeFocusOnTab: true
-                                Accessible.name: "打开" + modelData.title
-                                onClicked: root.activateWorkflow(modelData.id)
-                            }
-                        }
-                    }
+                                columns: root.width >= 960 ? 4 : 2
+                                columnSpacing: 12
+                                rowSpacing: 12
 
-                    Rectangle {
-                        objectName: "homeDropHint"
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 64
-                        color: "#f4f7fa"
-                        border.color: "#a8b6c4"
+                                Repeater {
+                                    model: [
+                                        root.workflows[2],
+                                        root.workflows[0],
+                                        root.workflows[1],
+                                        root.workflows[6]
+                                    ]
 
-                        Label {
-                            anchors.fill: parent
-                            anchors.margins: 14
-                            text: "拖放两个文件或两个文件夹开始比较"
-                            color: "#64748b"
-                            font.pixelSize: 12
-                            wrapMode: Text.WordWrap
-                            verticalAlignment: Text.AlignVCenter
-                            horizontalAlignment: Text.AlignHCenter
-                        }
-                        DropArea {
-                            anchors.fill: parent
-                            onEntered: drag => {
-                                if (drag.hasUrls) drag.acceptProposedAction()
-                                else drag.accepted = false
-                            }
-                            onDropped: drop => {
-                                if (drop.hasUrls) {
-                                    root.openDroppedUrls(drop.urls)
-                                    drop.acceptProposedAction()
+                                    delegate: Button {
+                                        id: primaryCard
+                                        required property var modelData
+                                        readonly property string cardAccent: root.darkMode
+                                            ? modelData.accentDark : modelData.accent
+                                        objectName: "homePrimaryAction_" + modelData.id
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 96
+                                        activeFocusOnTab: true
+                                        Accessible.name: "打开" + modelData.title
+                                        onClicked: root.activateWorkflow(modelData.id)
+
+                                        background: Rectangle {
+                                            radius: 10
+                                            color: primaryCard.down
+                                                ? root.bgPillActive
+                                                : (primaryCard.hovered ? root.bgCardHover : root.bgCard)
+                                            border.width: primaryCard.hovered || primaryCard.activeFocus ? 1.5 : 1
+                                            border.color: primaryCard.hovered || primaryCard.activeFocus
+                                                ? "#" + primaryCard.cardAccent
+                                                : root.borderHairline
+                                        }
+
+                                        contentItem: RowLayout {
+                                            spacing: 12
+
+                                            Rectangle {
+                                                Layout.leftMargin: 4
+                                                Layout.preferredWidth: 40
+                                                Layout.preferredHeight: 40
+                                                radius: 10
+                                                color: Qt.rgba(
+                                                    parseInt(primaryCard.cardAccent.substring(0, 2), 16) / 255.0,
+                                                    parseInt(primaryCard.cardAccent.substring(2, 4), 16) / 255.0,
+                                                    parseInt(primaryCard.cardAccent.substring(4, 6), 16) / 255.0,
+                                                    root.darkMode ? 0.18 : 0.11)
+
+                                                Image {
+                                                    anchors.centerIn: parent
+                                                    width: 20
+                                                    height: 20
+                                                    source: root.iconUrl(primaryCard.modelData.icon, primaryCard.cardAccent)
+                                                    sourceSize.width: 40
+                                                    sourceSize.height: 40
+                                                    smooth: true
+                                                }
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 3
+                                                Label {
+                                                    Layout.fillWidth: true
+                                                    text: primaryCard.modelData.title
+                                                    color: root.textPrimary
+                                                    font.pixelSize: 13
+                                                    font.weight: Font.DemiBold
+                                                    elide: Text.ElideRight
+                                                }
+                                                Label {
+                                                    Layout.fillWidth: true
+                                                    text: primaryCard.modelData.description
+                                                    color: root.textSecondary
+                                                    font.pixelSize: 11
+                                                    wrapMode: Text.WordWrap
+                                                    maximumLineCount: 2
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    Item { Layout.fillHeight: true }
+                        // Selected Session Detail Card
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 24
+                            Layout.rightMargin: 24
+                            Layout.preferredHeight: sessionCardCol.implicitHeight + 32
+                            radius: 10
+                            color: root.bgCard
+                            border.width: 1
+                            border.color: root.borderHairline
+
+                            ColumnLayout {
+                                id: sessionCardCol
+                                anchors.fill: parent
+                                anchors.margins: 16
+                                spacing: 10
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 10
+
+                                    Label {
+                                        objectName: "homeSelectedSessionTitle"
+                                        text: root.hasSelectedSession
+                                            ? root.selectedSessionEntry.title : "选择或新建会话"
+                                        color: root.textPrimary
+                                        font.pixelSize: 16
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    Rectangle {
+                                        visible: root.hasSelectedSession
+                                        Layout.preferredHeight: 22
+                                        Layout.preferredWidth: sessionTypeBadge.implicitWidth + 14
+                                        radius: 6
+                                        color: root.bgSubtle
+                                        Label {
+                                            id: sessionTypeBadge
+                                            anchors.centerIn: parent
+                                            text: root.hasSelectedSession ? root.selectedSessionEntry.type : ""
+                                            color: root.textSecondary
+                                            font.pixelSize: 11
+                                        }
+                                    }
+
+                                    Item { Layout.fillWidth: true }
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    objectName: "homeSelectedSessionType"
+                                    visible: !root.hasSelectedSession
+                                    text: root.hasSelectedSession
+                                        ? root.selectedSessionEntry.type : "从左侧列表或上方卡片发起比较，也可以选择最近会话继续。"
+                                    color: root.textSecondary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.WordWrap
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: pathInfoCol.implicitHeight + 16
+                                    radius: 8
+                                    color: root.bgSubtle
+
+                                    ColumnLayout {
+                                        id: pathInfoCol
+                                        anchors.fill: parent
+                                        anchors.margins: 8
+                                        spacing: 4
+
+                                        Label {
+                                            objectName: "homeSelectedLeftPath"
+                                            Layout.fillWidth: true
+                                            text: root.hasSelectedSession
+                                                ? "左：" + root.selectedSessionEntry.leftPath : "左：—"
+                                            color: root.textPrimary
+                                            font.pixelSize: 12
+                                            elide: Text.ElideMiddle
+                                        }
+                                        Label {
+                                            objectName: "homeSelectedRightPath"
+                                            Layout.fillWidth: true
+                                            text: root.hasSelectedSession
+                                                ? "右：" + root.selectedSessionEntry.rightPath : "右：—"
+                                            color: root.textPrimary
+                                            font.pixelSize: 12
+                                            elide: Text.ElideMiddle
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    spacing: 8
+
+                                    Button {
+                                        id: openSessionBtn
+                                        objectName: "homeOpenSelectedSession"
+                                        Layout.preferredHeight: 32
+                                        implicitWidth: 86
+                                        text: "打开"
+                                        enabled: root.hasSelectedSession
+                                            && root.selectedSessionEntry.available
+                                        activeFocusOnTab: true
+                                        Accessible.name: "打开所选会话"
+                                        onClicked: root.openHomeSession(root.selectedSessionGroup,
+                                            root.selectedSessionEntry.sourceIndex)
+
+                                        background: Rectangle {
+                                            radius: 7
+                                            color: !openSessionBtn.enabled
+                                                ? root.bgSubtle
+                                                : (openSessionBtn.hovered ? root.accentSolidHover : root.accentSolid)
+                                        }
+                                        contentItem: Label {
+                                            text: openSessionBtn.text
+                                            color: openSessionBtn.enabled ? "#ffffff" : root.textMuted
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                    }
+
+                                    Button {
+                                        id: editSessionBtn
+                                        objectName: "homeEditSelectedSession"
+                                        Layout.preferredHeight: 32
+                                        implicitWidth: 86
+                                        text: "编辑"
+                                        enabled: root.hasSelectedSession
+                                            && root.selectedSessionGroup === "saved"
+                                            && root.selectedSessionEntry.available
+                                        activeFocusOnTab: true
+                                        Accessible.name: "编辑所选保存会话"
+                                        onClicked: root.editHomeSession(root.selectedSessionGroup,
+                                            root.selectedSessionEntry.sourceIndex)
+                                        ToolTip.visible: hovered
+                                        ToolTip.text: enabled
+                                            ? "载入参数页，修改后按 Ctrl+S 保存"
+                                            : "请选择可用的保存会话"
+
+                                        background: Rectangle {
+                                            radius: 7
+                                            color: editSessionBtn.hovered && editSessionBtn.enabled
+                                                ? root.bgSubtle : root.bgCard
+                                            border.width: 1
+                                            border.color: editSessionBtn.enabled ? root.borderControl : root.borderHairline
+                                        }
+                                        contentItem: Label {
+                                            text: editSessionBtn.text
+                                            color: editSessionBtn.enabled ? root.textPrimary : root.textMuted
+                                            font.pixelSize: 12
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    visible: root.selectedSessionGroup === "saved"
+                                        && root.hasSelectedSession
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    TextField {
+                                        id: sessionNameEdit
+                                        objectName: "homeSessionNameEdit"
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 32
+                                        color: root.textPrimary
+                                        font.pixelSize: 12
+                                        leftPadding: 10
+                                        rightPadding: 10
+                                        text: root.hasSelectedSession
+                                            ? root.selectedSessionEntry.title : ""
+                                        maximumLength: 128
+                                        Accessible.name: "保存会话名称"
+                                        background: Rectangle {
+                                            radius: 7
+                                            color: root.bgSubtle
+                                            border.width: sessionNameEdit.activeFocus ? 2 : 1
+                                            border.color: sessionNameEdit.activeFocus ? root.accent : root.borderControl
+                                        }
+                                    }
+                                    Button {
+                                        id: renameBtn
+                                        objectName: "homeRenameSelectedSession"
+                                        Layout.preferredHeight: 32
+                                        implicitWidth: 74
+                                        text: "重命名"
+                                        enabled: root.hasSelectedSession
+                                            && root.selectedSessionGroup === "saved"
+                                            && root.selectedSessionEntry.available
+                                            && !root.selectedSessionEntry.legacy
+                                            && !root.selectedSessionEntry.locked
+                                        onClicked: root.renameHomeSession(
+                                            root.selectedSessionEntry.sourceIndex,
+                                            sessionNameEdit.text)
+                                        background: Rectangle {
+                                            radius: 7
+                                            color: renameBtn.hovered && renameBtn.enabled ? root.bgSubtle : root.bgCard
+                                            border.width: 1
+                                            border.color: renameBtn.enabled ? root.borderControl : root.borderHairline
+                                        }
+                                        contentItem: Label {
+                                            text: renameBtn.text
+                                            color: renameBtn.enabled ? root.textPrimary : root.textMuted
+                                            font.pixelSize: 12
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                    }
+                                    Button {
+                                        id: lockBtn
+                                        objectName: "homeLockSelectedSession"
+                                        Layout.preferredHeight: 32
+                                        implicitWidth: 66
+                                        text: root.hasSelectedSession
+                                            && root.selectedSessionEntry.locked ? "解锁" : "锁定"
+                                        enabled: root.hasSelectedSession
+                                            && root.selectedSessionGroup === "saved"
+                                            && root.selectedSessionEntry.available
+                                            && !root.selectedSessionEntry.legacy
+                                        onClicked: root.lockHome(
+                                            root.selectedSessionEntry.sourceIndex,
+                                            !root.selectedSessionEntry.locked)
+                                        background: Rectangle {
+                                            radius: 7
+                                            color: lockBtn.hovered && lockBtn.enabled ? root.bgSubtle : root.bgCard
+                                            border.width: 1
+                                            border.color: lockBtn.enabled ? root.borderControl : root.borderHairline
+                                        }
+                                        contentItem: Label {
+                                            text: lockBtn.text
+                                            color: lockBtn.enabled ? root.textPrimary : root.textMuted
+                                            font.pixelSize: 12
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                    }
+                                    Button {
+                                        id: deleteBtn
+                                        objectName: "homeDeleteSelectedSession"
+                                        Layout.preferredHeight: 32
+                                        implicitWidth: 66
+                                        text: "删除"
+                                        enabled: root.hasSelectedSession
+                                            && root.selectedSessionGroup === "saved"
+                                            && !root.selectedSessionEntry.locked
+                                        onClicked: root.removeHomeSession(
+                                            root.selectedSessionEntry.sourceIndex)
+                                        background: Rectangle {
+                                            radius: 7
+                                            color: deleteBtn.hovered && deleteBtn.enabled ? root.dangerBgHover : root.bgCard
+                                            border.width: 1
+                                            border.color: deleteBtn.enabled ? root.dangerBorder : root.borderHairline
+                                        }
+                                        contentItem: Label {
+                                            text: deleteBtn.text
+                                            color: deleteBtn.enabled ? root.dangerText : root.textMuted
+                                            font.pixelSize: 12
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Modern Drag & Drop zone
+                        Rectangle {
+                            id: dropZone
+                            objectName: "homeDropHint"
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 24
+                            Layout.rightMargin: 24
+                            Layout.preferredHeight: 82
+                            radius: 10
+                            color: homeDropArea.containsDrag ? root.bgPillActive : root.bgCard
+                            border.width: homeDropArea.containsDrag ? 2 : 1
+                            border.color: homeDropArea.containsDrag ? root.accent : root.borderControl
+
+                            RowLayout {
+                                anchors.centerIn: parent
+                                spacing: 12
+
+                                Image {
+                                    Layout.preferredWidth: 22
+                                    Layout.preferredHeight: 22
+                                    source: root.iconUrl(
+                                        "upload",
+                                        homeDropArea.containsDrag ? root.iconAccentHex : root.iconMutedHex)
+                                    sourceSize.width: 44
+                                    sourceSize.height: 44
+                                    smooth: true
+                                }
+
+                                ColumnLayout {
+                                    spacing: 2
+                                    Label {
+                                        text: "拖放两个文件或两个文件夹开始比较"
+                                        color: homeDropArea.containsDrag ? root.accent : root.textPrimary
+                                        font.pixelSize: 13
+                                        font.weight: Font.Medium
+                                    }
+                                    Label {
+                                        text: "自动识别文本、文件夹、表格、图片、归档或二进制类型"
+                                        color: root.textSecondary
+                                        font.pixelSize: 11
+                                    }
+                                }
+                            }
+
+                            DropArea {
+                                id: homeDropArea
+                                anchors.fill: parent
+                                onEntered: drag => {
+                                    if (drag.hasUrls) drag.acceptProposedAction()
+                                    else drag.accepted = false
+                                }
+                                onDropped: drop => {
+                                    if (drop.hasUrls) {
+                                        root.openDroppedUrls(drop.urls)
+                                        drop.acceptProposedAction()
+                                    }
+                                }
+                            }
+                        }
+
+                        Item { Layout.preferredHeight: 16 }
+                    }
                 }
             }
         }

@@ -51,15 +51,15 @@ public:
         }
         const bool current = selected && view && view->currentIndex().row() == index.row();
         if (selected || background.style() != Qt::NoBrush) {
-            const QColor darkText(24, 33, 47);
-            const QColor textColor = selected && !current
-                ? adjusted.palette.color(QPalette::HighlightedText)
-                : darkText;
-            adjusted.palette.setColor(QPalette::Text, textColor);
-            adjusted.palette.setColor(QPalette::HighlightedText, textColor);
             const QBrush fill = current ? QBrush(QColor(246, 173, 85))
                 : selected ? adjusted.palette.highlight()
                            : background;
+            const bool fillIsDark = fill.color().isValid() && fill.color().lightnessF() < 0.45;
+            const QColor textColor = selected && !current
+                ? adjusted.palette.color(QPalette::HighlightedText)
+                : (fillIsDark ? QColor(235, 240, 247) : QColor(24, 33, 47));
+            adjusted.palette.setColor(QPalette::Text, textColor);
+            adjusted.palette.setColor(QPalette::HighlightedText, textColor);
             painter->fillRect(option.rect, fill);
             adjusted.backgroundBrush = Qt::NoBrush;
             adjusted.state &= ~QStyle::State_Selected;

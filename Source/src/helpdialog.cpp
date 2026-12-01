@@ -1,5 +1,6 @@
 #include "helpdialog.h"
 
+#include "apptheme.h"
 #include "appversion.h"
 #include "diagnosticreport.h"
 
@@ -26,13 +27,21 @@ QString text(const char* value)
 
 QString pageHtml(const QString& title, const QString& introduction, const QString& body)
 {
-    const QString colors = text("body{background:#ffffff;color:#20252b;}"
-                "h1{color:#153a5b;}h2{color:#1d5683;border-color:#d8e1e8;}h3{color:#263f54;}"
-                "code{background:#eef2f5;color:#20252b;}"
-                ".note{background:#eef6fc;color:#20252b;border-color:#2f80b7;}"
-                ".warn{background:#fff6df;color:#20252b;border-color:#d79416;}"
-                "table,td{background:#ffffff;color:#20252b;border-color:#ccd6df;}"
-                "th{background:#edf3f7;color:#20252b;border-color:#ccd6df;}");
+    const QString colors = apptheme::isDark()
+        ? text("body{background:#1e222a;color:#e6edf3;}"
+               "h1{color:#f0f6fc;}h2{color:#60cdff;border-color:#2d3440;}h3{color:#cbd5e1;}"
+               "code{background:#28303d;color:#e6edf3;}"
+               ".note{background:#1c2b3d;color:#d8ecff;border-color:#4cc2ff;}"
+               ".warn{background:#332814;color:#fde68a;border-color:#eab308;}"
+               "table,td{background:#1e222a;color:#e6edf3;border-color:#303846;}"
+               "th{background:#242a35;color:#e6edf3;border-color:#303846;}")
+        : text("body{background:#ffffff;color:#20252b;}"
+               "h1{color:#153a5b;}h2{color:#1d5683;border-color:#d8e1e8;}h3{color:#263f54;}"
+               "code{background:#eef2f5;color:#20252b;}"
+               ".note{background:#eef6fc;color:#20252b;border-color:#2f80b7;}"
+               ".warn{background:#fff6df;color:#20252b;border-color:#d79416;}"
+               "table,td{background:#ffffff;color:#20252b;border-color:#ccd6df;}"
+               "th{background:#edf3f7;color:#20252b;border-color:#ccd6df;}");
     return text("<html><head><style>%1"
                 "body{font-family:'Microsoft YaHei UI','Segoe UI';font-size:10pt;line-height:1.55;margin:18px;}"
                 "h1{font-size:19pt;margin:0 0 8px 0;}"

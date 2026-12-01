@@ -40,8 +40,8 @@
 4. 任一命令、构建、测试或封包失败即停止下游，查明根因并记入 `BUILD_FAILURE_LOG.md`，再从受影响步骤重跑。
 5. **两级门禁（唯一规则出处）**：
    - **L1 日常迭代**（页面迁移 / Bug 修复 / 单项功能）：复用 `_build` 增量 Release 构建；跑受影响 CTest 与受影响页面 100%/150% Windows 实窗（改动公共 Shell/任务层/CMake 时补跑全量 CTest）；不发版，直接 Git 提交并更新 `ITERATION_PLAN.md` 状态表。
-   - **L2 里程碑发布**（每完成一个大阶段触发）：清理 `_build`/`_install` 后执行 Toolchain → Configure → Build → 完整 CTest → QML lint → Install → 依赖审计 → 100%/150% 实窗（本机放不下的 200% 标准大窗记为宿主限制）；文档定稿后执行 `Stage → Publish → FormalAudit`，仅在最终目录 `Final_Releases/<版本>/Compare` 跑一次 clean-PATH 验证，随后更新 `LATEST.txt`、两份 README 并清理可重建目录。不生成 ZIP、不重复安装、不做 `_extracted` 或多目录重复冒烟。
-6. 正式版本目录保留 `Source/`、`Compare/`、两份清单与发布文档，历史正式版本永久保留。L2 清理后根目录只留 `Final_Releases/`、`Source/`、`AGENTS.md`、`README.md`、`ITERATION_PLAN.md`、`BUILD_FAILURE_LOG.md`（L1 期间可保留 `_build/`）。
+   - **L2 里程碑发布**（每完成一个大阶段触发）：清理 `_build`/`_install` 后执行 Toolchain → Configure → Build → 完整 CTest → QML lint → Install → 依赖审计 → 100%/150% 实窗（本机放不下的 200% 标准大窗记为宿主限制）；文档定稿后执行 `Stage → Publish → FormalAudit`（由 Inno Setup 6 生成单文件安装包 `Compare_V<版本>_Setup_x64.exe` 及 `INSTALLER_SHA256.txt`，并完成安装包静默安装/运行/卸载验证），仅在最终目录 `Final_Releases/<版本>/Compare` 跑一次 clean-PATH 验证，随后更新 `LATEST.txt`、两份 README 并清理可重建目录。不生成 ZIP、不重复安装、不做 `_extracted` 或多目录重复冒烟。
+6. 正式版本目录保留单文件安装包 `Compare_V<版本>_Setup_x64.exe`、`INSTALLER_SHA256.txt`、精简纯净运行目录 `Compare/`（不含内部研发 `docs/`）、`Source/`、两份清单与发布文档，历史正式版本永久保留。L2 清理后根目录只留 `Final_Releases/`、`Source/`、`AGENTS.md`、`README.md`、`ITERATION_PLAN.md`、`BUILD_FAILURE_LOG.md`（L1 期间可保留 `_build/`）。
 7. 不把单步命令流水日志追加到 `ITERATION_PLAN.md`，也不以勾选代替实际证据。
 
 ## 用户提示语言

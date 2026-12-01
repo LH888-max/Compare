@@ -1,6 +1,6 @@
 # Compare 源码维护说明
 
-当前源码为 **V5.1 全页面统一壳体与任务迁移里程碑**，构建号 `20261201_074415`。本版完成阶段 A4 全部剩余工作流页面迁移（表格、文本编辑、五个只读查看器：Image / Archive / Executable / Media / Registry，以及 Text Merge / Folder Merge 三方合并工作流），全套 11 个工作流页面均已统一接入 `CompareShell`、`CompareShellHeader`、`ShellStatus`、`AppMenus` 与 `TaskCancellation`。
+当前源码为 **V5.2 现代 Fluent UI、深浅双主题与单文件安装包里程碑**，构建号 `20261201_171500`。本版在 V5.1 全页面统一壳体基础上，引入 Win11 Fluent 深浅双主题与 DWM 沉浸式标题栏（`apptheme`）、`Qt6::Svg` 自定义矢量图标引擎、重构现代 QML 主页、精简运行树（剔除内部研发 `docs/`）以及基于 Inno Setup 6 的全中文单文件安装程序（`Compare_V5.2_Setup_x64.exe`）。
 
 此前阶段修订记录见[V5.0 主记录](docs/iterations/A4_FOLDER.md)、[客户反馈复测](docs/customer/V4.03_FIELD_TEST.md)和[审查回归](docs/iterations/REVIEW_FIXES.md)。
 
@@ -28,7 +28,8 @@
 | `compare_app/` | Qt Quick Home、导航入口和资源 |
 | `src/` | Qt Widgets 窗口、工作流、比较核心、会话、工作区和报告 |
 | `*_tests/` | CTest 自动测试和界面回归 |
-| `tools/` | 工具链检查、构建、安装和审计脚本 |
+| `tools/` | 工具链检查、构建、安装、安装包打包和审计脚本 |
+| `installer/` | Inno Setup 6 全中文单文件安装包脚本（`Compare.iss`） |
 | `docs/` | 研究记录、迭代主记录、性能和客户测试说明 |
 | `assets/` | Compare 自有图标和资源 |
 | `BEYOND_COMPARE_PARITY.md` | Beyond Compare 对标矩阵；使用前必须以当前源码和测试复核状态 |
@@ -36,7 +37,7 @@
 ## 技术基线
 
 - Qt 6.8.3、MSVC 19.44 x64、Windows SDK 10.0.26100。
-- CMake 4.3.1、Ninja 1.12.1、C++20。
+- CMake 4.3.1、Ninja 1.12.1、C++20、Inno Setup 6（仅构建期封包依赖，非运行时依赖）。
 - REA/Ghidra 使用用户级 Temurin JDK 21 作为研究旁路；Java 不属于 Compare 的编译、运行或发布依赖，Compare 构建不得依赖 `JAVA_HOME`、`JDK_HOME` 或 Java 命令。
 - Binary 使用 64 位偏移和有界流式读取；已稳定的比较结果、报告数据和取消语义默认不变。
 - 大文件和客户目标机性能只能按实际数据和目标环境单独验证，不能用小文件或离屏测试替代。

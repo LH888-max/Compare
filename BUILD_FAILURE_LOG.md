@@ -1,5 +1,13 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.2 现代 Fluent UI 与单文件安装包里程碑
+
+- **离屏独立单元测试受宿主深色模式影响**：Windows 11 宿主开启深色模式（`AppsUseLightTheme=0`）时，不经过 `CompareWindow` 初始化的离屏测试（`test_foldercomparedialog`、`test_tablecomparedialog`、`test_textcomparedialog`）按 `apptheme::isDark()` 返回了深色模型行背景，与独立控件实际浅色调色板冲突。已改为依据 `qApp->palette().color(QPalette::Base).lightnessF() < 0.5` 判断深浅行背景，并保留独立测试浅色默认语义。
+- **`WindowTests::sessionIsolation` 时序竞态**：改用自定义 `Qt6::Svg` 矢量图标引擎后界面初始化变快，`launchWorkflow("text")` 在前一个 8 MB 二进制比较尚未结束时触发 `activateSession` 并合法取消了前次比较。已在用例中改为等待 `!firstPage->isComparisonRunning()` 后再切出第二个标签页。
+- **视觉实窗复核发现三处 UI 缺陷**：深色模式下 `PairedResultView` 硬编码深色前景 `(24,33,47)` 导致文字对比不足；`sessionMenu->menuAction()` 附带图标导致 Windows 菜单栏隐藏 `会话(S)` 文字；浅色模式 `QProgressBar` 深蓝进度块上文字偏暗且 Folder 紧凑命令栏“高级选项”被省略。三处均已修复并在 9 张实窗浅/深截图中复核通过。
+- **Inno Setup `Compare.iss` 版本字段报错（ISCC 退出码 2）**：`VersionInfoProductVersion` 在 Inno Setup 6.7.3 中必须为四段数字格式（`5.2.0.0`），传入 `V5.2` 触发语法错误。已改为 `VersionInfoProductVersion=5.2.0.0` 并将 `V5.2` 写入 `VersionInfoProductTextVersion`；同时确认脚本需以 UTF-8 with BOM 保存以正确显示全中文界面。
+- **安装包 E2E 脚本首次卡住**：`Compare.exe` 为 `WIN32` GUI 入口，不支持 `--version`，CLI 版本参数为 `--cli-version`；传入 `--version` 会拉起 GUI 窗口并阻塞重定向管道。已终止残留测试进程、静默卸载清理临时安装与注册表，并改为直接调用官方 `verify_runtime.ps1`（`-Mode Cli` 与 `-Mode Gui -ScaleFactor 1`），重跑后全闭环退出 0（`RESULT=INSTALLER_E2E_VERIFIED`）。
+
 ## V5.1 L2 正式发布（接管与干净重建）
 
 - 接管此前残留的 `_build/v3-msvc2022-release` 执行 `build_release.ps1 -Phase Test` 时，多个 `QT_QPA_PLATFORM=offscreen` 对话框测试（`test_archivecomparedialog`、`test_executablecomparedialog`、`test_foldercomparedialog`、`test_foldermergedialog`、`test_imagecomparedialog`、`test_mediacomparedialog`）全部 300s 超时，`test_comparewindow_ui` 报 `module "QtQuick.Controls" plugin "qtquickcontrols2plugin" not found`，`test_cli_process` 失败。

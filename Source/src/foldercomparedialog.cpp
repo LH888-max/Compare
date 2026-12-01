@@ -1,5 +1,6 @@
 #include "foldercomparedialog.h"
 
+#include "apptheme.h"
 #include "foldercomparethread.h"
 #include "folderoperationthread.h"
 #include "folderreport.h"
@@ -161,24 +162,25 @@ public:
             return lines.join(QLatin1Char('\n'));
         }
         if (role == Qt::BackgroundRole) {
+            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
             const bool missingLeft = entry.leftPath.isEmpty()
                 && (index.column() == 2 || index.column() == 4);
             const bool missingRight = entry.rightPath.isEmpty()
                 && (index.column() == 3 || index.column() == 5);
             if (missingLeft || missingRight) {
-                return QBrush(QColor(226, 232, 240), Qt::BDiagPattern);
+                return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
             }
             if (entry.status == foldercompare::Equal) {
-                return QColor(225, 245, 230);
+                return dark ? QColor(24, 48, 36) : QColor(225, 245, 230);
             }
             if (entry.status == foldercompare::ReadError) {
-                return QColor(255, 230, 190);
+                return dark ? QColor(58, 42, 22) : QColor(255, 230, 190);
             }
             if (entry.status == foldercompare::LeftOnly
                 || entry.status == foldercompare::RightOnly) {
-                return QColor(242, 232, 255);
+                return dark ? QColor(42, 33, 60) : QColor(242, 232, 255);
             }
-            return QColor(255, 225, 228);
+            return dark ? QColor(62, 30, 36) : QColor(255, 225, 228);
         }
         if (role == Qt::UserRole) {
             return entryIndex;
@@ -746,9 +748,11 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     syncPreviewLayout->addWidget(syncNowButton_, 0, 4);
     syncPreviewLayout->addWidget(syncSummaryLabel_, 1, 0, 1, 5);
     syncPreviewLayout->setColumnStretch(1, 1);
-    syncPanel_->setStyleSheet(QStringLiteral(
-        "QWidget#folderSyncPreview { background: #eef5fb; border: 1px solid #a9bfd2; }"
-        "QWidget#folderSyncPreview QLabel { color: #183247; background: transparent; }"));
+    if (menus.session.isEmpty()) {
+        syncPanel_->setStyleSheet(QStringLiteral(
+            "QWidget#folderSyncPreview { background: #eef5fb; border: 1px solid #a9bfd2; }"
+            "QWidget#folderSyncPreview QLabel { color: #183247; background: transparent; }"));
+    }
     syncPanel_->setVisible(false);
 
     QGridLayout* paths = new QGridLayout;
@@ -761,9 +765,6 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     for (QLabel* label : {leftPathLabel, rightPathLabel}) {
         label->setAlignment(Qt::AlignCenter);
         label->setFixedWidth(24);
-        label->setStyleSheet(QStringLiteral(
-            "QLabel { background: #356f9f; color: #ffffff; border-radius: 2px; "
-            "font-weight: 700; }"));
     }
     workflowux::configurePathField(leftPathLabel, leftEdit_, leftButton_,
                                    text("左侧文件夹路径"));
@@ -803,30 +804,30 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
 
     // Set icons before the buttons enter ResponsiveCommandBar so its
     // size-hints and overflow breakpoints include the icon width.
-    const auto setCommandIcon = [this](QAbstractButton* button,
-                                       QStyle::StandardPixmap standardPixmap) {
+    const auto setCommandIcon = [](QAbstractButton* button,
+                                   apptheme::IconId iconId) {
         if (!button) {
             return;
         }
-        button->setIcon(style()->standardIcon(standardPixmap));
+        button->setIcon(apptheme::icon(iconId));
         button->setIconSize(QSize(16, 16));
     };
-    setCommandIcon(leftButton_, QStyle::SP_DirOpenIcon);
-    setCommandIcon(rightButton_, QStyle::SP_DirOpenIcon);
-    setCommandIcon(startButton_, QStyle::SP_BrowserReload);
-    setCommandIcon(cancelButton_, QStyle::SP_DialogCancelButton);
-    setCommandIcon(allButton_, QStyle::SP_DialogApplyButton);
-    setCommandIcon(differencesButton_, QStyle::SP_FileDialogListView);
-    setCommandIcon(sameButton_, QStyle::SP_DialogApplyButton);
-    setCommandIcon(structureButton_, QStyle::SP_DirIcon);
-    setCommandIcon(filtersButton_, QStyle::SP_FileDialogDetailedView);
-    setCommandIcon(expandButton_, QStyle::SP_ArrowDown);
-    setCommandIcon(collapseButton_, QStyle::SP_ArrowUp);
-    setCommandIcon(refreshButton_, QStyle::SP_BrowserReload);
-    setCommandIcon(exportButton_, QStyle::SP_DialogSaveButton);
-    setCommandIcon(copyToLeftButton_, QStyle::SP_ArrowLeft);
-    setCommandIcon(copyToRightButton_, QStyle::SP_ArrowRight);
-    setCommandIcon(syncButton_, QStyle::SP_BrowserReload);
+    setCommandIcon(leftButton_, apptheme::IconId::Open);
+    setCommandIcon(rightButton_, apptheme::IconId::Open);
+    setCommandIcon(startButton_, apptheme::IconId::Reload);
+    setCommandIcon(cancelButton_, apptheme::IconId::Cancel);
+    setCommandIcon(allButton_, apptheme::IconId::FilterAll);
+    setCommandIcon(differencesButton_, apptheme::IconId::FilterDiff);
+    setCommandIcon(sameButton_, apptheme::IconId::FilterSame);
+    setCommandIcon(structureButton_, apptheme::IconId::Structure);
+    setCommandIcon(filtersButton_, apptheme::IconId::Rules);
+    setCommandIcon(expandButton_, apptheme::IconId::ExpandAll);
+    setCommandIcon(collapseButton_, apptheme::IconId::CollapseAll);
+    setCommandIcon(refreshButton_, apptheme::IconId::Reload);
+    setCommandIcon(exportButton_, apptheme::IconId::Save);
+    setCommandIcon(copyToLeftButton_, apptheme::IconId::CopyLeft);
+    setCommandIcon(copyToRightButton_, apptheme::IconId::CopyRight);
+    setCommandIcon(syncButton_, apptheme::IconId::Sync);
 
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("folderCommandBar"), this);

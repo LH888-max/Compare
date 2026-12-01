@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 5.1.0.0 LANGUAGES CXX RC)
+project(Compare VERSION 5.2.0.0 LANGUAGES CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -52,7 +52,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_INSTALL_BINDIR ".")
 set(QT_DEPLOY_BIN_DIR ".")
 find_package(Qt6 6.8...<6.9 REQUIRED COMPONENTS
-    Core Core5Compat Gui Qml Quick QuickControls2 QuickWidgets Test Widgets)
+    Core Core5Compat Gui Qml Quick QuickControls2 QuickWidgets Svg Test Widgets)
 qt_standard_project_setup()
 message(STATUS "V3 toolchain: MSVC=${MSVC_VERSION}; compiler=${CMAKE_CXX_COMPILER}; pointer=${CMAKE_SIZEOF_VOID_P} bytes")
 message(STATUS "V3 framework: Qt=${Qt6_VERSION}; generator=${CMAKE_GENERATOR}; C++=${CMAKE_CXX_STANDARD}")
@@ -78,6 +78,7 @@ endif()
 target_link_libraries(bfc_qxlsx PUBLIC Qt6::Core Qt6::Gui Qt6::GuiPrivate)
 
 set(BFC_CORE_SOURCES
+    src/apptheme.cpp
     src/comparethread.cpp
     src/binarysession.cpp
     src/commandline.cpp
@@ -150,6 +151,7 @@ set(BFC_CORE_SOURCES
     src/registrycomparedialog.cpp
     src/registryreport.cpp
     src/taskframework.cpp
+    src/apptheme.h
     src/appversion.h
     src/comparethread.h
     src/binarysession.h
@@ -235,6 +237,7 @@ target_link_libraries(bfc_core PUBLIC
     Qt6::Qml
     Qt6::QuickControls2
     Qt6::QuickWidgets
+    Qt6::Svg
     Qt6::Widgets
 )
 target_link_libraries(bfc_core PUBLIC bfc_qxlsx)
@@ -277,16 +280,9 @@ set(CMAKE_INSTALL_UCRT_LIBRARIES TRUE)
 include(InstallRequiredSystemLibraries)
 install(TARGETS Compare RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES
-    README.md
-    BEYOND_COMPARE_PARITY.md
-    OPEN_SOURCE_REFERENCES.md
     THIRD_PARTY_NOTICES.md
     VERSION.txt
     DESTINATION .
-)
-install(FILES assets/app_icon_1024.png DESTINATION . RENAME icon_preview.png)
-install(DIRECTORY docs DESTINATION .
-    PATTERN "references" EXCLUDE
 )
 install(FILES src/third_party/qhexedit2/LICENSE.txt
     DESTINATION licenses

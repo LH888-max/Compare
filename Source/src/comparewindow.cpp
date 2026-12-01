@@ -1,5 +1,6 @@
 #include "comparewindow.h"
 
+#include "apptheme.h"
 #include "appversion.h"
 #include "binarysession.h"
 #include "binaryreport.h"
@@ -45,6 +46,7 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QGroupBox>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QInputDialog>
@@ -57,21 +59,25 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QMap>
+#include <QPixmapCache>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QDropEvent>
 #include <QQmlContext>
+#include <QQmlEngine>
 #include <QQuickStyle>
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QSettings>
 #include <QSet>
+#include <QShowEvent>
 #include <QSizePolicy>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QStackedWidget>
 #include <QSpinBox>
 #include <QStyle>
+#include <QStyleHints>
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -544,6 +550,14 @@ CompareWindow::CompareWindow(QWidget* parent)
     resize(1360, 860);
     setMinimumSize(760, 520);
     applyStyle();
+    if (QGuiApplication::styleHints()) {
+        connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged,
+                this, [this](Qt::ColorScheme) {
+            if (apptheme::currentMode() == apptheme::Mode::System) {
+                applyStyle();
+            }
+        });
+    }
 
     leftFileEdit_->setPlaceholderText(text("选择左侧文件 A"));
     rightFileEdit_->setPlaceholderText(text("选择右侧文件 B"));
@@ -744,36 +758,36 @@ CompareWindow::CompareWindow(QWidget* parent)
     allAction->setChecked(true);
     sameAction->setEnabled(false);
     copySectionAction->setEnabled(false);
-    openLeftAction->setIcon(style()->standardIcon(QStyle::SP_DialogOpenButton));
-    openRightAction->setIcon(style()->standardIcon(QStyle::SP_DialogOpenButton));
-    saveSessionAction_->setIcon(style()->standardIcon(QStyle::SP_DialogSaveButton));
-    loadSessionAction_->setIcon(style()->standardIcon(QStyle::SP_DialogOpenButton));
-    binaryCompareAction_->setIcon(style()->standardIcon(QStyle::SP_FileIcon));
-    folderCompareAction_->setIcon(style()->standardIcon(QStyle::SP_DirOpenIcon));
-    textCompareAction_->setIcon(style()->standardIcon(QStyle::SP_FileDialogDetailedView));
-    folderMergeAction_->setIcon(style()->standardIcon(QStyle::SP_DirOpenIcon));
-    imageCompareAction_->setIcon(style()->standardIcon(QStyle::SP_FileIcon));
-    archiveCompareAction_->setIcon(style()->standardIcon(QStyle::SP_DriveHDIcon));
-    tableCompareAction_->setIcon(style()->standardIcon(QStyle::SP_FileDialogListView));
-    executableCompareAction_->setIcon(style()->standardIcon(QStyle::SP_ComputerIcon));
-    mediaCompareAction_->setIcon(style()->standardIcon(QStyle::SP_MediaVolume));
-    registryCompareAction_->setIcon(style()->standardIcon(QStyle::SP_FileDialogContentsView));
-    startAction->setIcon(style()->standardIcon(QStyle::SP_MediaPlay));
-    cancelAction->setIcon(style()->standardIcon(QStyle::SP_DialogCancelButton));
-    previousAction->setIcon(style()->standardIcon(QStyle::SP_ArrowUp));
-    nextAction->setIcon(style()->standardIcon(QStyle::SP_ArrowDown));
-    reloadAction->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
-    allAction->setIcon(style()->standardIcon(QStyle::SP_DialogApplyButton));
-    differencesOnlyAction_->setIcon(style()->standardIcon(QStyle::SP_FileDialogListView));
-    sameAction->setIcon(style()->standardIcon(QStyle::SP_DialogApplyButton));
-    rulesAction->setIcon(style()->standardIcon(QStyle::SP_FileDialogDetailedView));
-    formatAction->setIcon(style()->standardIcon(QStyle::SP_FileDialogInfoView));
-    copySectionAction->setIcon(style()->standardIcon(QStyle::SP_ArrowRight));
-    swapAction_->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
+    openLeftAction->setIcon(apptheme::icon(apptheme::IconId::Open));
+    openRightAction->setIcon(apptheme::icon(apptheme::IconId::Open));
+    saveSessionAction_->setIcon(apptheme::icon(apptheme::IconId::Save));
+    loadSessionAction_->setIcon(apptheme::icon(apptheme::IconId::Open));
+    binaryCompareAction_->setIcon(apptheme::icon(apptheme::IconId::Binary));
+    folderCompareAction_->setIcon(apptheme::icon(apptheme::IconId::FolderCompare));
+    textCompareAction_->setIcon(apptheme::icon(apptheme::IconId::TextCompare));
+    textMergeAction_->setIcon(apptheme::icon(apptheme::IconId::TextMerge));
+    folderMergeAction_->setIcon(apptheme::icon(apptheme::IconId::FolderMerge));
+    imageCompareAction_->setIcon(apptheme::icon(apptheme::IconId::ImageCompare));
+    archiveCompareAction_->setIcon(apptheme::icon(apptheme::IconId::ArchiveCompare));
+    tableCompareAction_->setIcon(apptheme::icon(apptheme::IconId::TableCompare));
+    executableCompareAction_->setIcon(apptheme::icon(apptheme::IconId::ExecutableCompare));
+    mediaCompareAction_->setIcon(apptheme::icon(apptheme::IconId::MediaCompare));
+    registryCompareAction_->setIcon(apptheme::icon(apptheme::IconId::RegistryCompare));
+    startAction->setIcon(apptheme::icon(apptheme::IconId::Play));
+    cancelAction->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+    previousAction->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
+    nextAction->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
+    reloadAction->setIcon(apptheme::icon(apptheme::IconId::Reload));
+    allAction->setIcon(apptheme::icon(apptheme::IconId::FilterAll));
+    differencesOnlyAction_->setIcon(apptheme::icon(apptheme::IconId::FilterDiff));
+    sameAction->setIcon(apptheme::icon(apptheme::IconId::FilterSame));
+    rulesAction->setIcon(apptheme::icon(apptheme::IconId::Rules));
+    formatAction->setIcon(apptheme::icon(apptheme::IconId::Format));
+    copySectionAction->setIcon(apptheme::icon(apptheme::IconId::CopyRight));
+    swapAction_->setIcon(apptheme::icon(apptheme::IconId::Swap));
 
     menuBar()->setObjectName(QStringLiteral("sessionMenuBar"));
     QMenu* sessionMenu = menuBar()->addMenu(text("会话(S)"));
-    sessionMenu->menuAction()->setIcon(style()->standardIcon(QStyle::SP_DirIcon));
     QMenu* newSessionMenu = sessionMenu->addMenu(text("新建会话(N)"));
     newSessionMenu->setObjectName(QStringLiteral("newSessionMenu"));
     newSessionMenu->menuAction()->setObjectName(QStringLiteral("newSessionRootAction"));
@@ -874,7 +888,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     appMenus_.help = {helpAction, aboutAction};
 
     workbenchAction_->setObjectName(text("workbenchAction"));
-    workbenchAction_->setIcon(style()->standardIcon(QStyle::SP_DesktopIcon));
+    workbenchAction_->setIcon(apptheme::icon(apptheme::IconId::Home));
     mainToolBar_ = addToolBar(text("比对工具栏"));
     mainToolBar_->setObjectName(text("mainToolBar"));
     mainToolBar_->setMovable(false);
@@ -1174,6 +1188,8 @@ CompareWindow::CompareWindow(QWidget* parent)
     navigation->setObjectName(text("modernNavigation"));
     navigation->setResizeMode(QQuickWidget::SizeRootObjectToView);
     navigation->setClearColor(Qt::transparent);
+    navigation->engine()->addImageProvider(
+        QStringLiteral("themeicon"), apptheme::createIconProvider());
     navigation->rootContext()->setContextProperty(QStringLiteral("workspace"), this);
     navigation->rootContext()->setContextProperty(
         QStringLiteral("applicationVersion"),
@@ -1296,10 +1312,12 @@ CompareWindow::CompareWindow(QWidget* parent)
     connect(helpAction, &QAction::triggered, this, [this]() {
         HelpDialog* dialog = new HelpDialog(HelpDialog::QuickStartPage, this);
         dialog->show();
+        apptheme::applyWindowFrame(dialog, apptheme::isDark());
     });
     connect(aboutAction, &QAction::triggered, this, [this]() {
         HelpDialog* dialog = new HelpDialog(HelpDialog::SoftwareInformationPage, this);
         dialog->show();
+        apptheme::applyWindowFrame(dialog, apptheme::isDark());
     });
     connect(startAction, &QAction::triggered, this, &CompareWindow::startCompare);
     connect(viewRecompareAction_, &QAction::triggered, this, [this]() {
@@ -3856,9 +3874,11 @@ void CompareWindow::showSettings()
     SettingsDialog* dialog = new SettingsDialog(this);
     connect(dialog, &QDialog::accepted, this, [this, dialog]() {
         updateFormatActions();
+        applyStyle();
         statusLabel_->setText(text("设置已保存并应用。"));
     });
     dialog->show();
+    apptheme::applyWindowFrame(dialog, apptheme::isDark());
 }
 
 void CompareWindow::updateFormatActions()
@@ -6502,114 +6522,59 @@ QString CompareWindow::formatBytes(quint64 bytes) const
         + QLatin1String(units[unit]);
 }
 
+bool CompareWindow::isDarkTheme() const
+{
+    return apptheme::isDark();
+}
+
+QString CompareWindow::themeMode() const
+{
+    return apptheme::modeKey(apptheme::currentMode());
+}
+
+void CompareWindow::setThemeMode(const QString& mode)
+{
+    apptheme::setMode(apptheme::parseMode(mode));
+    applyStyle();
+}
+
+void CompareWindow::showEvent(QShowEvent* event)
+{
+    QMainWindow::showEvent(event);
+    apptheme::applyWindowFrame(this, apptheme::isDark());
+}
+
 void CompareWindow::applyStyle()
 {
-    const QString lightStyle = text(
-        "QWidget { font-family: 'Microsoft YaHei UI', 'Segoe UI'; font-size: 9pt; color: #20252b; }"
-        "QMainWindow { background: #f0f1f3; }"
-        "QMenuBar { background: #ffffff; border-bottom: 1px solid #c8ccd1; padding: 1px 3px; }"
-        "QMenuBar::item { padding: 4px 7px; background: transparent; }"
-        "QMenuBar::item:selected { background: #dceaf8; }"
-        "QMenu { background: #ffffff; color: #20252b; border: 1px solid #bfc4ca; padding: 3px; }"
-        "QMenu::item { padding: 5px 28px 5px 10px; }"
-        "QMenu::item:selected { background: #dceaf8; color: #174f86; }"
-        "QMenu::separator { height: 1px; background: #d5dbe2; margin: 3px 6px; }"
-        "QDialog { background: #f0f1f3; color: #20252b; }"
-        "QTabWidget::pane { background: #ffffff; border: 1px solid #bfc4ca; }"
-        "QTabBar::tab { background: #e9edf1; color: #263746; border: 1px solid #bfc4ca; padding: 6px 12px; }"
-        "QTabBar::tab:selected { background: #ffffff; color: #174f86; }"
-        "QTextEdit, QPlainTextEdit, QTextBrowser { background: #ffffff; color: #20252b; border: 1px solid #d4dde8; border-radius: 6px; padding: 5px; }"
-        "QToolBar#mainToolBar { background: #f8fafc; border: 0; border-bottom: 1px solid #d7e0e8; spacing: 2px; padding: 2px 5px; }"
-        "QToolBar#mainToolBar QToolButton { min-height: 24px; border: 1px solid transparent; border-radius: 5px; padding: 2px 5px; font-size: 8pt; }"
-        "QToolBar#mainToolBar QToolButton:hover:enabled { background: #e4eef8; border-color: #a8bfd6; }"
-        "QToolBar#mainToolBar QToolButton:pressed:enabled { background: #c9dff2; border-color: #7899b9; }"
-        "QToolBar#mainToolBar QToolButton:checked:enabled { background: #d5e8f7; color: #174f86; border-color: #8eacc8; }"
-        "QToolBar#mainToolBar QToolButton:disabled { background: transparent; color: #9aa4af; border-color: transparent; }"
-        "QTabBar#sessionTabs { background: #dfe3e8; border-bottom: 1px solid #aeb5bd; }"
-        "QTabBar#sessionTabs::tab { background: #d5d9de; border: 1px solid #aeb5bd; border-bottom: 0; min-width: 150px; padding: 6px 16px; margin-left: 4px; }"
-        "QTabBar#sessionTabs::tab:selected { background: #ffffff; color: #174f86; border-top: 3px solid #2f78b7; padding-top: 4px; font-weight: 600; }"
-        "QFrame#pathFrame { background: #ffffff; border-bottom: 1px solid #bfc4ca; }"
-        "QFrame#pathPane { background: #fffbe6; border: 1px solid #c5b96f; }"
-        "QWidget[compareShellSection=\"header\"] { background: #f0f1f3; }"
-        "QWidget[compareShellSection=\"command\"] { background: #f3f4f5; border-bottom: 1px solid #c5c9ce; }"
-        "QWidget[compareShellSection=\"path\"] { background: #ffffff; border-bottom: 1px solid #bfc4ca; }"
-        "QWidget[compareShellSection=\"content\"] { background: #ffffff; }"
-        "QWidget[compareShellSection=\"status\"] { background: #f0f1f3; border-top: 1px solid #c8ccd1; }"
-        "QFrame#textStatusBar { background: #f0f1f3; border-top: 1px solid #c8ccd1; border-left: 0; border-right: 0; border-bottom: 0; }"
-        "QLabel[sessionPathLabel=\"true\"] { color: #263746; font-weight: 600; }"
-        "QLineEdit[sessionPathEdit=\"true\"], QComboBox[sessionPathEdit=\"true\"] { border-radius: 4px; padding-left: 6px; padding-right: 6px; }"
-        "QAbstractButton[sessionPathBrowse=\"true\"] { min-height: 24px; padding-left: 9px; padding-right: 9px; }"
-        "QLabel#sideBadge { background: #356f9f; color: #ffffff; border-radius: 2px; font-weight: 700; min-width: 21px; max-width: 21px; qproperty-alignment: AlignCenter; }"
-        "QFrame#ruleFrame { background: #f3f4f5; border-bottom: 1px solid #c5c9ce; }"
-        "QWidget[sessionSection=\"commandBar\"] QPushButton, QWidget[sessionSection=\"commandBar\"] QToolButton { min-height: 24px; border-radius: 3px; padding: 2px 7px; }"
-        "QFrame#legendFrame { background: #ffffff; border-bottom: 1px solid #c5c9ce; }"
-        "QLabel#viewModeLabel { color: #4e5965; font-weight: 600; }"
-        "QLabel#paneInfoLabel { color: #1f2933; background: #f7f7f2; border: 1px solid #c7c1a0; border-bottom: 0; font-size: 8pt; padding: 2px 6px; }"
-        "QGroupBox { background: #ffffff; border: 1px solid #d4dde8; border-radius: 8px; margin-top: 14px; padding: 16px; font-weight: 600; }"
-        "QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 5px; color: #182533; }"
-        "QLabel { color: #314052; }"
-        "QLineEdit { min-height: 24px; background: #ffffff; border: 1px solid #c4ced8; border-radius: 6px; padding: 3px 8px; selection-background-color: #0284c7; }"
-        "QLineEdit:hover:enabled { border-color: #94a8bb; }"
-        "QLineEdit:focus:enabled { border: 2px solid #0284c7; padding: 2px 7px; }"
-        "QLineEdit:disabled { background: #edf1f5; color: #7d8996; border-color: #d5dce4; }"
-        "QComboBox, QSpinBox { min-height: 24px; background: #ffffff; color: #20252b; border: 1px solid #c4ced8; border-radius: 6px; padding: 3px 8px; }"
-        "QComboBox:hover:enabled, QSpinBox:hover:enabled { border-color: #94a8bb; }"
-        "QComboBox:focus:enabled, QSpinBox:focus:enabled { border: 2px solid #0284c7; padding: 2px 7px; }"
-        "QComboBox:disabled, QSpinBox:disabled { background: #edf1f5; color: #7d8996; border-color: #d5dce4; }"
-        "QWidget QToolButton { min-height: 24px; border: 1px solid #c4ced8; border-radius: 6px; padding: 2px 8px; background: #ffffff; color: #1f2933; }"
-        "QWidget QToolButton:hover:enabled { background: #eef6fc; border-color: #7cb7e3; color: #075985; }"
-        "QWidget QToolButton:pressed:enabled { background: #dcecf8; color: #075985; }"
-        "QWidget QToolButton:checked:enabled { background: #dceaf8; color: #174f86; border-color: #8eacc8; }"
-        "QWidget QToolButton:disabled { color: #9aa4af; background: #edf1f5; border-color: #d5dce4; }"
-        "QToolButton[sectionToggle=\"true\"] { min-height: 24px; background: transparent; color: #314052; border: 1px solid transparent; border-radius: 5px; padding: 2px 7px; }"
-        "QToolButton[sectionToggle=\"true\"]:hover:enabled { background: #e8f2fb; color: #174f86; border-color: #a8bfd6; }"
-        "QToolButton[sectionToggle=\"true\"]:pressed:enabled { background: #c8def2; color: #174f86; border-color: #7899b9; }"
-        "QToolButton[sectionToggle=\"true\"]:checked:enabled { background: #dceaf8; color: #174f86; border-color: #a8bfd6; }"
-        "QToolButton[sectionToggle=\"true\"]:disabled { background: transparent; color: #9aa4af; border-color: transparent; }"
-        "QAbstractItemView { background: #ffffff; color: #20252b; alternate-background-color: #f3f6f9; gridline-color: #d5dbe2; border: 1px solid #d7e0e8; border-radius: 6px; selection-background-color: #dceaf8; selection-color: #174f86; }"
-        "QHeaderView::section { background: #e9edf1; color: #263746; border: 0; border-right: 1px solid #d5dce4; border-bottom: 1px solid #c6d0da; padding: 4px 6px; font-weight: 600; }"
-        "QCheckBox { color: #314052; spacing: 5px; }"
-        "QCheckBox:hover:enabled { color: #075985; }"
-        "QCheckBox:focus:enabled { color: #075985; }"
-        "QCheckBox:disabled { color: #9aa4af; }"
-        "QPushButton { min-width: 72px; min-height: 28px; border: 1px solid #c4ced8; border-radius: 6px; padding: 2px 9px; background: #ffffff; color: #1f2933; }"
-        "QPushButton[compactAction=\"true\"] { min-width: 48px; padding-left: 6px; padding-right: 6px; }"
-        "QPushButton:hover:enabled { background: #eef6fc; border-color: #7cb7e3; color: #075985; }"
-        "QPushButton:pressed:enabled { background: #dcecf8; }"
-        "QPushButton#primaryButton:enabled { background: #1f66bd; color: white; border-color: #1f66bd; font-weight: 600; }"
-        "QPushButton#primaryButton:hover:enabled { background: #1a5aa9; }"
-        "QPushButton#primaryButton:pressed:enabled { background: #034f86; }"
-        "QPushButton#cancelButton:enabled { background: #b33a3a; color: white; border-color: #b33a3a; }"
-        "QPushButton#cancelButton:pressed:enabled { background: #8f2727; }"
-        "QPushButton[primaryAction=\"true\"]:enabled { background: #0284c7; color: #ffffff; border-color: #0284c7; font-weight: 600; }"
-        "QPushButton[primaryAction=\"true\"]:hover:enabled { background: #0369a1; border-color: #0369a1; color: #ffffff; }"
-        "QPushButton[primaryAction=\"true\"]:pressed:enabled { background: #075985; }"
-        "QPushButton[dangerAction=\"true\"]:enabled { background: #ffffff; color: #b91c1c; border-color: #efb4b4; }"
-        "QPushButton[dangerAction=\"true\"]:enabled:hover { background: #fff1f1; border-color: #dc2626; }"
-        "QPushButton[dangerAction=\"true\"]:pressed:enabled { background: #fee2e2; }"
-        "QPushButton:disabled { color: #9aa4af; background: #edf1f5; }"
-        "QLabel[statusRole=\"true\"] { background: #eef6fc; color: #37536b; border: 1px solid #d7e8f5; border-radius: 6px; padding: 6px 9px; }"
-        "QLabel#reportTitle { color: #173b5e; font-size: 18pt; font-weight: 700; }"
-        "QFrame#reportSummary, QFrame#reportFiles { background: #ffffff; border: 1px solid #d7e0e8; border-radius: 9px; }"
-        "QLabel[reportValue=\"true\"] { color: #173b5e; font-weight: 600; }"
-        "QProgressBar { height: 22px; border: 1px solid #d1dbe5; border-radius: 6px; background: #edf2f7; text-align: center; color: #1f2933; }"
-        "QProgressBar::chunk { background: #16a34a; border-radius: 5px; }"
-        "HexViewWidget { background: #ffffff; border: 1px solid #b9c0c8; border-radius: 0; color: #172434; }"
-        "QSplitter::handle { background: #d7e0e8; }"
-        "QSplitter::handle:horizontal { width: 2px; }"
-        "QSplitter::handle:vertical { height: 2px; }"
-        "QSplitter#comparisonSplitter::handle { background: #b8bec5; width: 3px; }"
-        "QStatusBar { background: #f4f4f4; border-top: 1px solid #bfc4ca; }"
-    );
-    setStyleSheet(lightStyle);
+    const bool dark = apptheme::isDark();
+    QPixmapCache::clear();
+    if (qApp) {
+        qApp->setPalette(apptheme::buildPalette(dark));
+    }
+    setStyleSheet(apptheme::buildStyleSheet(dark));
+    apptheme::applyWindowFrame(this, dark);
 
     QPalette overviewPalette = diffOverview_->palette();
-    overviewPalette.setColor(QPalette::Base, QColor(244, 247, 251));
-    overviewPalette.setColor(QPalette::AlternateBase, QColor(232, 238, 245));
-    overviewPalette.setColor(QPalette::Mid, QColor(199, 211, 223));
-    overviewPalette.setColor(QPalette::Highlight, QColor(24, 144, 205));
+    if (dark) {
+        overviewPalette.setColor(QPalette::Base, QColor(QStringLiteral("#181c22")));
+        overviewPalette.setColor(QPalette::AlternateBase, QColor(QStringLiteral("#232934")));
+        overviewPalette.setColor(QPalette::Mid, QColor(QStringLiteral("#343c4a")));
+        overviewPalette.setColor(QPalette::Highlight, QColor(QStringLiteral("#4cc2ff")));
+    } else {
+        overviewPalette.setColor(QPalette::Base, QColor(QStringLiteral("#f4f6f9")));
+        overviewPalette.setColor(QPalette::AlternateBase, QColor(QStringLiteral("#e8edf3")));
+        overviewPalette.setColor(QPalette::Mid, QColor(QStringLiteral("#cfd7e2")));
+        overviewPalette.setColor(QPalette::Highlight, QColor(QStringLiteral("#0067c0")));
+    }
     diffOverview_->setPalette(overviewPalette);
     diffOverview_->update();
+
+    if (leftHexEdit_) {
+        leftHexEdit_->viewport()->update();
+    }
+    if (rightHexEdit_) {
+        rightHexEdit_->viewport()->update();
+    }
 
     startButton_->setObjectName(text("primaryButton"));
     cancelButton_->setObjectName(text("cancelButton"));
@@ -6617,4 +6582,5 @@ void CompareWindow::applyStyle()
     startButton_->style()->polish(startButton_);
     cancelButton_->style()->unpolish(cancelButton_);
     cancelButton_->style()->polish(cancelButton_);
+    emit themeChanged();
 }

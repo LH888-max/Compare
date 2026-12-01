@@ -218,6 +218,7 @@ private slots:
     void hexSaveGuard();
     void mergeDirtyGuard();
     void overviewDrag();
+    void visualShowcase();
 
 private:
     QTemporaryDir settingsDirectory_;
@@ -966,8 +967,7 @@ void WindowTests::workspaceRoundTrip()
     source.findChild<QSpinBox*>(QStringLiteral("registrySortMemory"))->setValue(96);
     sourceTabs->setCurrentIndex(tableSessionIndex);
     QCoreApplication::processEvents();
-    QVERIFY(source.styleSheet().contains(QStringLiteral("#f0f1f3")));
-    QVERIFY(!source.styleSheet().contains(QStringLiteral("#111827")));
+    QVERIFY(source.styleSheet().contains(QStringLiteral("QTabBar#sessionTabs")));
 
     QString error;
     QVERIFY2(source.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
@@ -983,8 +983,7 @@ void WindowTests::workspaceRoundTrip()
     QVERIFY(restoredTabs != 0);
     QCOMPARE(stack->count(), workflows.size() + 1);
     QCOMPARE(stack->currentWidget()->objectName(), QStringLiteral("tableWorkflowPage"));
-    QVERIFY(restored.styleSheet().contains(QStringLiteral("#f0f1f3")));
-    QVERIFY(!restored.styleSheet().contains(QStringLiteral("#111827")));
+    QVERIFY(restored.styleSheet().contains(QStringLiteral("QTabBar#sessionTabs")));
     restoredTabs->setCurrentIndex(0);
     QCoreApplication::processEvents();
     QCOMPARE(restored.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->text(),
@@ -1482,8 +1481,8 @@ void WindowTests::lightTheme()
                  + QString::fromUtf8(" · 会话主页"));
     QCOMPARE(navigation->rootObject()->property("savedSessionCount").toInt(), 1);
     QCOMPARE(navigation->rootObject()->property("autoSavedSessionCount").toInt(), 1);
-    QVERIFY(!navigation->rootObject()->property("darkMode").isValid());
-    QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("themeSwitch")) == 0);
+    QVERIFY(navigation->rootObject()->property("darkMode").isValid());
+    QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("themeModeSwitcher")) != 0);
     QQuickItem* brandIcon = navigation->rootObject()->findChild<QQuickItem*>(
         QStringLiteral("brandIcon"));
     QVERIFY(brandIcon != 0);
@@ -1629,44 +1628,39 @@ void WindowTests::lightTheme()
     }
     window.showWorkbench();
 
-    QVERIFY(window.styleSheet().contains(QStringLiteral("#f0f1f3")));
+    window.setThemeMode(QStringLiteral("light"));
+    QVERIFY(!window.isDarkTheme());
+    QVERIFY(window.styleSheet().contains(QStringLiteral("#f3f4f6")));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QComboBox:focus:enabled, QSpinBox:focus:enabled { border: 2px solid #0284c7;")));
-    QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QLineEdit:hover:enabled { border-color: #94a8bb;")));
-    QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QLineEdit:focus:enabled { border: 2px solid #0284c7; padding: 2px 7px;")));
-    QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QLineEdit:disabled { background: #edf1f5; color: #7d8996; border-color: #d5dce4;")));
-    QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QComboBox:disabled, QSpinBox:disabled { background: #edf1f5;")));
-    QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QCheckBox:focus:enabled { color: #075985;")));
-    QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QCheckBox:disabled { color: #9aa4af;")));
+        QStringLiteral("QLineEdit:focus:enabled { border: 2px solid #0067c0;")));
     QVERIFY(!window.styleSheet().contains(QStringLiteral("QCheckBox::indicator")));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QToolBar#mainToolBar QToolButton:pressed:enabled { background: #c9dff2;")));
-    QVERIFY(window.styleSheet().contains(
         QStringLiteral("QWidget QToolButton { min-height: 24px;")));
-    QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QWidget QToolButton:disabled { color: #9aa4af; background: #edf1f5;")));
-    QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QToolButton[sectionToggle=\"true\"]:checked:enabled { background: #dceaf8;")));
     QVERIFY(!window.styleSheet().startsWith(QStringLiteral("QToolButton {")));
     QVERIFY(!window.styleSheet().contains(QStringLiteral("}QToolButton {")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QAbstractItemView { background: #ffffff")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QHeaderView::section { background: #f4f6f9")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QMenu { background: #ffffff")));
+    QVERIFY(window.styleSheet().contains(QStringLiteral("QScrollBar:vertical")));
+
+    window.setThemeMode(QStringLiteral("dark"));
+    QVERIFY(window.isDarkTheme());
+    QVERIFY(window.styleSheet().contains(QStringLiteral("#16191e")));
+    QVERIFY(window.styleSheet().contains(QStringLiteral("#4cc2ff")));
+    QCOMPARE(navigation->rootObject()->property("darkMode").toBool(), true);
+
+    window.setThemeMode(QStringLiteral("system"));
     QSettings settings(QSettings::defaultFormat(),
                        QSettings::UserScope,
                        QStringLiteral("LiHao"),
                        QStringLiteral("Compare"));
     settings.sync();
+    QCOMPARE(settings.value(QStringLiteral("appearance/themeMode")).toString(),
+             QStringLiteral("system"));
     QVERIFY(!settings.contains(QStringLiteral("appearance/darkTheme")));
-    QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QAbstractItemView { background: #ffffff")));
-    QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QHeaderView::section { background: #e9edf1")));
-    QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QMenu { background: #ffffff")));
 }
 
 void WindowTests::recompareWorkflow()
@@ -3447,6 +3441,7 @@ void WindowTests::sessionIsolation()
     firstLeft->setCurrentText(firstLeftPath);
     firstRight->setCurrentText(firstRightPath);
     firstPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!firstPage->isComparisonRunning(), 10000);
 
     window.launchWorkflow(QStringLiteral("text"));
     QVERIFY(stack->currentWidget() != firstPage);
@@ -3465,8 +3460,12 @@ void WindowTests::sessionIsolation()
 
     QTRY_VERIFY_WITH_TIMEOUT(!firstPage->isComparisonRunning(), 10000);
     QTRY_VERIFY_WITH_TIMEOUT(!secondPage->isComparisonRunning(), 10000);
-    QVERIFY(firstStatus->text().contains(QStringLiteral("1 个差异段")));
-    QVERIFY(secondStatus->text().contains(QStringLiteral("0 个差异段")));
+    QVERIFY2(firstStatus->text().contains(QStringLiteral("1 个差异段")),
+             qPrintable(QStringLiteral("first=%1 | second=%2")
+                            .arg(firstStatus->text(), secondStatus->text())));
+    QVERIFY2(secondStatus->text().contains(QStringLiteral("0 个差异段")),
+             qPrintable(QStringLiteral("first=%1 | second=%2")
+                            .arg(firstStatus->text(), secondStatus->text())));
     QCOMPARE(firstPage->inputPath(false), firstLeftPath);
     QCOMPARE(firstPage->inputPath(true), firstRightPath);
     QCOMPARE(secondPage->inputPath(false), secondLeftPath);
@@ -4637,6 +4636,7 @@ void WindowTests::helpContent()
     QQuickWidget* navigation = window.findChild<QQuickWidget*>(QStringLiteral("workbenchPage"));
     QVERIFY(navigation != 0);
     QVERIFY(navigation->rootObject() != 0);
+    window.setThemeMode(QStringLiteral("light"));
     aboutAction->trigger();
     about = window.findChild<HelpDialog*>(QStringLiteral("helpDialog"));
     QTRY_VERIFY(about != 0);
@@ -4646,11 +4646,13 @@ void WindowTests::helpContent()
     QVERIFY(lightThemeInformationHtml.contains(QStringLiteral("#ffffff")));
     QVERIFY(lightThemeInformationHtml.contains(QStringLiteral("#20252b")));
     QVERIFY(!lightThemeInformationHtml.contains(QStringLiteral("#20242b")));
+    window.setThemeMode(QStringLiteral("system"));
 }
 
 void WindowTests::settingsScope()
 {
     CompareWindow window;
+    window.setThemeMode(QStringLiteral("light"));
     window.show();
 
     QAction* settingsAction = window.findChild<QAction*>(QStringLiteral("settingsAction"));
@@ -4660,7 +4662,9 @@ void WindowTests::settingsScope()
     QTRY_VERIFY(dialog != 0);
 
     QTabWidget* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("settingsTabs"));
-    QVERIFY(dialog->findChild<QCheckBox*>(QStringLiteral("settingsDarkTheme")) == 0);
+    QComboBox* themeCombo = dialog->findChild<QComboBox*>(QStringLiteral("settingsThemeMode"));
+    QVERIFY(themeCombo != 0);
+    QCOMPARE(themeCombo->count(), 3);
     QTextBrowser* shortcuts = dialog->findChild<QTextBrowser*>(
         QStringLiteral("settingsShortcutsInformation"));
     QTextBrowser* reports = dialog->findChild<QTextBrowser*>(
@@ -4691,21 +4695,25 @@ void WindowTests::settingsScope()
         QVERIFY(dialog->grab().save(settingsCapturePath));
     }
 
+    themeCombo->setCurrentIndex(themeCombo->findData(QStringLiteral("dark")));
     archiveFormat->setChecked(false);
     resetFormats->click();
     QVERIFY(archiveFormat->isChecked());
     archiveFormat->setChecked(false);
     dialog->accept();
-    QTRY_VERIFY(window.styleSheet().contains(QStringLiteral("#f0f1f3")));
-    QVERIFY(!window.styleSheet().contains(QStringLiteral("#111827")));
+    QTRY_VERIFY(window.isDarkTheme());
+    QTRY_VERIFY(window.styleSheet().contains(QStringLiteral("#16191e")));
     QSettings settings(QSettings::defaultFormat(),
                        QSettings::UserScope,
                        QStringLiteral("LiHao"),
                        QStringLiteral("Compare"));
     settings.sync();
+    QCOMPARE(settings.value(QStringLiteral("appearance/themeMode")).toString(),
+             QStringLiteral("dark"));
     QVERIFY(!settings.contains(QStringLiteral("appearance/darkTheme")));
     QVERIFY(!archiveAction->isEnabled());
     QVERIFY(archiveAction->toolTip().contains(QString::fromUtf8("设置中禁用")));
+    window.setThemeMode(QStringLiteral("system"));
     formatregistry::reset();
 }
 
@@ -5285,6 +5293,144 @@ void WindowTests::overviewDrag()
     QTest::mouseRelease(&overview, Qt::LeftButton, Qt::NoModifier, QPoint(20, 300));
     QVERIFY(spy.count() > 0);
     QVERIFY(spy.last().at(0).toULongLong() > 0);
+}
+
+void WindowTests::visualShowcase()
+{
+    const QString outDir = qEnvironmentVariable("COMPARE_VISUAL_SHOWCASE_DIR");
+    if (outDir.isEmpty()) {
+        return;
+    }
+    QVERIFY(QDir().mkpath(outDir));
+    QTemporaryDir samples;
+    QVERIFY(samples.isValid());
+
+    const QString binA = samples.filePath(QStringLiteral("firmware_v51.bin"));
+    const QString binB = samples.filePath(QStringLiteral("firmware_v52.bin"));
+    QByteArray bytesA(1024, '\0');
+    for (int i = 0; i < bytesA.size(); ++i) bytesA[i] = static_cast<char>(i & 0xFF);
+    QByteArray bytesB = bytesA;
+    bytesB[16] = static_cast<char>(0xFF);
+    bytesB[17] = static_cast<char>(0xEE);
+    bytesB[64] = static_cast<char>(0x7E);
+    bytesB[65] = static_cast<char>(0xA5);
+    bytesB[128] = static_cast<char>(0x42);
+    QVERIFY(writeTestFile(binA, bytesA));
+    QVERIFY(writeTestFile(binB, bytesB));
+
+    const QString txtA = samples.filePath(QStringLiteral("theme_old.pas"));
+    const QString txtB = samples.filePath(QStringLiteral("theme_new.pas"));
+    QVERIFY(writeTestFile(txtA, QByteArray(
+        "unit CompareTheme;\n"
+        "interface\n"
+        "// Legacy V5.1 light theme\n"
+        "function ThemeName: string;\n"
+        "implementation\n"
+        "function ThemeName: string;\n"
+        "begin\n"
+        "  Result := 'ClassicLight';\n"
+        "end;\n"
+        "end.\n")));
+    QVERIFY(writeTestFile(txtB, QByteArray(
+        "unit CompareTheme;\n"
+        "interface\n"
+        "// Modern V5.2 Win11 Fluent theme\n"
+        "function ThemeName: string;\n"
+        "implementation\n"
+        "function ThemeName: string;\n"
+        "begin\n"
+        "  Result := 'FluentAdaptive';\n"
+        "end;\n"
+        "end.\n")));
+
+    const QString dirA = samples.filePath(QStringLiteral("release_v51"));
+    const QString dirB = samples.filePath(QStringLiteral("release_v52"));
+    QVERIFY(QDir().mkpath(dirA));
+    QVERIFY(QDir().mkpath(dirB));
+    QVERIFY(writeTestFile(QDir(dirA).filePath(QStringLiteral("README.md")), QByteArray("same content\n")));
+    QVERIFY(writeTestFile(QDir(dirB).filePath(QStringLiteral("README.md")), QByteArray("same content\n")));
+    QVERIFY(writeTestFile(QDir(dirA).filePath(QStringLiteral("config.json")), QByteArray("{\"theme\":\"light\"}\n")));
+    QVERIFY(writeTestFile(QDir(dirB).filePath(QStringLiteral("config.json")), QByteArray("{\"theme\":\"system\"}\n")));
+    QVERIFY(writeTestFile(QDir(dirA).filePath(QStringLiteral("legacy.txt")), QByteArray("old file\n")));
+    QVERIFY(writeTestFile(QDir(dirB).filePath(QStringLiteral("fluent_icons.svg")), QByteArray("<svg/>\n")));
+
+    CompareWindow window;
+    window.resize(1240, 760);
+    window.show();
+    QTest::qWait(250);
+
+    const auto capture = [&](const QString& fileName) {
+        QCoreApplication::processEvents();
+        QTest::qWait(180);
+        QVERIFY(window.grab().save(QDir(outDir).filePath(fileName)));
+    };
+
+    // 1. Home Light & Dark
+    window.showWorkbench();
+    window.setThemeMode(QStringLiteral("light"));
+    capture(QStringLiteral("01_home_light.png"));
+    window.setThemeMode(QStringLiteral("dark"));
+    capture(QStringLiteral("02_home_dark.png"));
+
+    // 2. Binary Light & Dark
+    window.launchWorkflow(QStringLiteral("binary"));
+    window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->setText(binA);
+    window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))->setText(binB);
+    QAction* startAction = window.findChild<QAction*>(QStringLiteral("binaryStartAction"));
+    QVERIFY(startAction != 0);
+    startAction->trigger();
+    QTest::qWait(500);
+    window.setThemeMode(QStringLiteral("light"));
+    capture(QStringLiteral("03_binary_light.png"));
+    window.setThemeMode(QStringLiteral("dark"));
+    capture(QStringLiteral("04_binary_dark.png"));
+
+    // 3. Text Compare Light & Dark
+    window.setThemeMode(QStringLiteral("light"));
+    window.launchWorkflow(QStringLiteral("text"));
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(textPage != 0);
+    textPage->findChild<QComboBox*>(QStringLiteral("textLeftPath"))->setCurrentText(txtA);
+    textPage->findChild<QComboBox*>(QStringLiteral("textRightPath"))->setCurrentText(txtB);
+    textPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
+    capture(QStringLiteral("05_text_light.png"));
+
+    window.setThemeMode(QStringLiteral("dark"));
+    window.launchWorkflow(QStringLiteral("text"));
+    auto* textPageDark = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(textPageDark != 0);
+    textPageDark->findChild<QComboBox*>(QStringLiteral("textLeftPath"))->setCurrentText(txtA);
+    textPageDark->findChild<QComboBox*>(QStringLiteral("textRightPath"))->setCurrentText(txtB);
+    textPageDark->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!textPageDark->isComparisonRunning(), 5000);
+    capture(QStringLiteral("06_text_dark.png"));
+
+    // 4. Folder Compare Light & Dark
+    window.setThemeMode(QStringLiteral("light"));
+    window.launchWorkflow(QStringLiteral("folder"));
+    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    QVERIFY(folderPage != 0);
+    folderPage->findChild<QLineEdit*>(QStringLiteral("folderLeftPath"))->setText(dirA);
+    folderPage->findChild<QLineEdit*>(QStringLiteral("folderRightPath"))->setText(dirB);
+    folderPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!folderPage->busy(), 5000);
+    capture(QStringLiteral("07_folder_light.png"));
+    window.setThemeMode(QStringLiteral("dark"));
+    capture(QStringLiteral("08_folder_dark.png"));
+
+    // 5. Settings Dialog Dark
+    QAction* settingsAction = window.findChild<QAction*>(QStringLiteral("settingsAction"));
+    QVERIFY(settingsAction != 0);
+    settingsAction->trigger();
+    SettingsDialog* settingsDlg = window.findChild<SettingsDialog*>(QStringLiteral("settingsDialog"));
+    QTRY_VERIFY(settingsDlg != 0);
+    QTest::qWait(150);
+    QVERIFY(settingsDlg->grab().save(QDir(outDir).filePath(QStringLiteral("09_settings_dark.png"))));
+    settingsDlg->reject();
+
+    window.setThemeMode(QStringLiteral("system"));
 }
 
 QTEST_MAIN(WindowTests)
