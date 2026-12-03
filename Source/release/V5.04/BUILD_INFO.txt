@@ -1,0 +1,24 @@
+Software-Version: V5.4
+Build: 20261203_142500
+Build-Date: 2026-12-03
+Release-Directory: V5.04_20261203_142500
+Release-Status: released
+Primary-Goal: Usability & legacy P0/P1 cleanup milestone (XLSX merge/formula/multi-sheet & HTML/CSV cross-format tables, UTF-8/UTF-16/GB18030 & GBK ZIP encoding support, smart formatregistry routing for Explorer/CLI/folder double-click, hidden files & empty dirs, single-pass image decode, and .reg comment continuation fix)
+Platform: Windows x64; PowerShell 7.7.0; MSVC 19.44.35228.0; Windows SDK 10.0.26100.0; Qt 6.8.3; CMake 4.3.1; Ninja 1.12.1; Inno Setup 6.7.3 (build-time packaging)
+PE-File-Version: 5.4.0.0
+PE-Product-Version: 5.4.0.0
+Compare.exe-Bytes: 3989504
+Compare.exe-SHA256: 52E341649221882575CCE62BF5358EEFD90DAE564DD79FB99C4CA86B2F465CC0
+Installer-File: Compare_V5.4_Setup_x64.exe
+Installer-Checksum-File: INSTALLER_SHA256.txt
+Installer-Language: Simplified Chinese (Source/installer/ChineseSimplified.isl, UTF-8 with BOM, Microsoft YaHei UI)
+Installer-E2E: RESULT=INSTALLER_E2E_VERIFIED (Per-User silent install + SHA256 match + Explorer audit + .bfcsession check + clean-PATH CLI & 100% GUI + silent uninstall clean)
+Build-Mode: Clean Configure + full Release Build (322/322 targets, RESULT=HEADER_DEPENDENCIES_READY, RESULT=BUILD_READY)
+CTest: 47/47 passed, 0 failed, 90.97 s (RESULT=TEST_READY)
+QML-Lint: RESULT=QMLLINT_READY
+Install: 210 runtime files, 121554770 bytes (RESULT=INSTALL_READY)
+Dependencies: 21 direct, 18 app-local; official Qt6Core.dll SHA256 0CC62E841959FB8F6D366EA116C6F6BBC273E30F0EF90D8AA2E4ADEB81FD63F8; references=excluded
+Windows-100: UiTest 54/54 passed (0 failed, 0 skipped, stderr=empty); WidgetTest test_responsivecommands exitCode=0 (stderr=empty)
+Windows-150: UiTest 54/54 passed (0 failed, 0 skipped, stderr=empty); WidgetTest test_responsivecommands exitCode=0 (stderr=empty)
+Windows-200: host physical work area 2560x1516 (nativeDpi=168); standard 1200x760 and full main-window/widget groups host-limited at 200%
+Packaging-Policy: Stage -> Publish -> FormalAudit, zero ZIPs; 100% Simplified Chinese single-file installer + slimmed portable Compare/ + clean-PATH CLI and 100%/150% GUI verified in Final_Releases/V5.04_20261203_142500/Compare

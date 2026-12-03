@@ -1,6 +1,6 @@
 # Compare 源码维护说明
 
-当前源码为 **V5.3 文本比较与合并高频能力里程碑（F1a）**，构建号 `20261201_222000`。本版在 V5.2 现代 Fluent 双主题与单文件安装包基础上，完整交付剪贴板直接比较（F1a-1）、文本四大对齐模式（Standard 接近匹配 / Myers O(ND) / Patience Diff / 不对齐，F1a-2）、精细空白/换行/注释/自定义正则与不重要差异蓝色着色过滤（F1a-3）、三方文本合并手工对齐（F1a-4），并将单文件安装包补齐为全量简体中文向导（`ChineseSimplified.isl`）。
+当前源码为 **V5.4 实战可用性与历史 P0/P1 清剿里程碑**，构建号 `20261203_142500`。本版在 V5.3 基础上彻底打通 XLSX 合并单元格/公式/异名工作表与跨格式表格、HTML 多表与 `rowspan`/`colspan`、UTF-8/UTF-16/GB18030 中文 Windows 编码与 GBK ZIP 文件名、Explorer/CLI/文件夹双击智能按类型路由、文件夹隐藏文件与空目录、常规图像单次解码及 `.reg` 注释续行修复。
 
 此前阶段修订记录见[V5.0 主记录](docs/iterations/A4_FOLDER.md)、[客户反馈复测](docs/customer/V4.03_FIELD_TEST.md)和[审查回归](docs/iterations/REVIEW_FIXES.md)。
 
