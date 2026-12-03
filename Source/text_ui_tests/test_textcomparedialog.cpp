@@ -1390,13 +1390,16 @@ int main(int argc, char* argv[])
     failures += !require(statusBackgroundPixels
                               > statusImage.width() * statusImage.height() / 2,
                           "text status bar should use the measured light-gray segmented background");
+    const bool darkMainPalette = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const QColor expectedDiffBg = darkMainPalette ? QColor(68, 30, 36) : QColor(252, 230, 230);
+    const QColor expectedDiffFg = darkMainPalette ? QColor(255, 138, 138) : QColor(252, 48, 48);
     bool leftDifferenceFullWidth = false;
     for (const QTextEdit::ExtraSelection& selection : leftPreview->extraSelections()) {
         leftDifferenceFullWidth = leftDifferenceFullWidth
             || (selection.cursor.blockNumber() == 1
                 && selection.format.property(QTextFormat::FullWidthSelection).toBool()
-                && selection.format.background().color() == QColor(252, 230, 230)
-                && selection.format.foreground().color() == QColor(252, 48, 48));
+                && selection.format.background().color() == expectedDiffBg
+                && selection.format.foreground().color() == expectedDiffFg);
     }
     bool rightMissingHatched = false;
     for (const QTextEdit::ExtraSelection& selection : rightPreview->extraSelections()) {
@@ -2465,20 +2468,23 @@ int main(int argc, char* argv[])
     inlinePoll.start();
     inlineLoop.exec();
 
+    const bool darkInlinePalette = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const QColor expectedInlineBg = darkInlinePalette ? QColor(68, 30, 36) : QColor(252, 230, 230);
+    const QColor expectedInlineFg = darkInlinePalette ? QColor(255, 138, 138) : QColor(252, 48, 48);
     bool leftCharacterHighlight = false;
     bool rightCharacterHighlight = false;
     if (inlineLeftPreview && inlineRightPreview) {
         for (const QTextEdit::ExtraSelection& selection : inlineLeftPreview->extraSelections()) {
             leftCharacterHighlight = leftCharacterHighlight
                 || (selection.cursor.selectedText() == QStringLiteral("0")
-                    && selection.format.background().color() == QColor(252, 230, 230)
-                    && selection.format.foreground().color() == QColor(252, 48, 48));
+                    && selection.format.background().color() == expectedInlineBg
+                    && selection.format.foreground().color() == expectedInlineFg);
         }
         for (const QTextEdit::ExtraSelection& selection : inlineRightPreview->extraSelections()) {
             rightCharacterHighlight = rightCharacterHighlight
                 || (selection.cursor.selectedText() == QStringLiteral("1")
-                    && selection.format.background().color() == QColor(252, 230, 230)
-                    && selection.format.foreground().color() == QColor(252, 48, 48));
+                    && selection.format.background().color() == expectedInlineBg
+                    && selection.format.foreground().color() == expectedInlineFg);
         }
     }
     failures += !require(inlineTable && inlineTable->model()->rowCount() == 1

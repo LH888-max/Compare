@@ -1,4 +1,5 @@
 #include "textcomparer.h"
+#include "textcodec.h"
 
 #include <QBuffer>
 #include <QFile>
@@ -268,6 +269,7 @@ public:
           name_(name),
           options_(options),
           ignoreRegexes_(ignoreRegexes),
+          encoding_(textcodec::Encoding::Utf8),
           lineNumber_(1),
           bytesRead_(0),
           failed_(false)
@@ -285,6 +287,7 @@ public:
           name_(name),
           options_(options),
           ignoreRegexes_(ignoreRegexes),
+          encoding_(textcodec::Encoding::Utf8),
           lineNumber_(1),
           bytesRead_(0),
           failed_(false)
@@ -298,6 +301,19 @@ public:
             failed_ = true;
             return false;
         }
+        const QByteArray probe = device_->peek(65536);
+        bool hasBom = false;
+        if (!textcodec::detectEncoding(probe, &encoding_, &hasBom, true)) {
+            encoding_ = textcodec::Encoding::Utf8;
+            hasBom = false;
+        }
+        if (hasBom) {
+            const int bom = textcodec::bomLength(probe, encoding_);
+            if (bom > 0) {
+                device_->read(bom);
+                bytesRead_ = static_cast<quint64>(device_->pos());
+            }
+        }
         return true;
     }
 
@@ -307,18 +323,47 @@ public:
             return false;
         }
         const qint64 offset = device_->pos();
-        const QByteArray data = device_->readLine(options_.maxSegmentBytes);
-        if (data.isEmpty() && !device_->atEnd()) {
-            error_ = text("读取文本内容失败：") + name_;
-            failed_ = true;
-            return false;
+        QByteArray data;
+        if (encoding_ == textcodec::Encoding::Utf16Le
+            || encoding_ == textcodec::Encoding::Utf16Be) {
+            QByteArray rawUtf16;
+            const qint64 limit = qMax<qint64>(2, options_.maxSegmentBytes & ~qint64(1));
+            char pair[2];
+            while (rawUtf16.size() < limit && !device_->atEnd()) {
+                const qint64 got = device_->read(pair, 2);
+                if (got <= 0) break;
+                rawUtf16.append(pair, static_cast<int>(got));
+                if (got < 2) break;
+                const quint16 ch = encoding_ == textcodec::Encoding::Utf16Le
+                    ? static_cast<quint16>(static_cast<unsigned char>(pair[0])
+                                           | (static_cast<unsigned char>(pair[1]) << 8))
+                    : static_cast<quint16>((static_cast<unsigned char>(pair[0]) << 8)
+                                           | static_cast<unsigned char>(pair[1]));
+                if (ch == 0x000Au) break;
+            }
+            if (rawUtf16.isEmpty() && !device_->atEnd()) {
+                error_ = text("读取文本内容失败：") + name_;
+                failed_ = true;
+                return false;
+            }
+            data = textcodec::decodeLine(rawUtf16, encoding_).toUtf8();
+        } else {
+            data = device_->readLine(options_.maxSegmentBytes);
+            if (data.isEmpty() && !device_->atEnd()) {
+                error_ = text("读取文本内容失败：") + name_;
+                failed_ = true;
+                return false;
+            }
         }
         segment->lineNumber = lineNumber_;
         segment->offset = static_cast<quint64>(offset);
         splitLineEnding(data, &segment->rawBody, &segment->rawEol);
+        if (encoding_ == textcodec::Encoding::Gb18030 && !segment->rawBody.isEmpty()) {
+            segment->rawBody = textcodec::decodeLine(segment->rawBody, encoding_).toUtf8();
+        }
         segment->normalized = normalize(segment->rawBody, segment->rawEol,
                                         options_, ignoreRegexes_);
-        segment->preview = ::preview(data);
+        segment->preview = ::preview(segment->rawBody);
         bytesRead_ = static_cast<quint64>(device_->pos());
         if (data.endsWith('\n')) {
             ++lineNumber_;
@@ -338,6 +383,7 @@ private:
     QString name_;
     textcompare::TextCompareOptions options_;
     QVector<QRegularExpression> ignoreRegexes_;
+    textcodec::Encoding encoding_;
     quint64 lineNumber_;
     quint64 bytesRead_;
     bool failed_;

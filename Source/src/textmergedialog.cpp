@@ -1,4 +1,5 @@
 #include "textmergedialog.h"
+#include "textcodec.h"
 
 #include "textmergethread.h"
 #include "responsivecommandbar.h"
@@ -1113,7 +1114,7 @@ void TextMergeDialog::loadSourcePreview(const QString& path, QPlainTextEdit* pre
     if (truncated) {
         bytes.truncate(previewLimit);
     }
-    QString content = QString::fromUtf8(bytes);
+    QString content = textcodec::decodePreview(bytes, truncated);
     if (truncated) {
         content += text("\n\n—— 预览仅显示前 1 MiB ——");
     }

@@ -1,4 +1,5 @@
 #include "archivecomparer.h"
+#include "textcodec.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -215,11 +216,7 @@ bool readZip64Extra(const QByteArray& extra,
 
 QString decodePath(const QByteArray& bytes, quint16 flags)
 {
-    if (flags & 0x0800u) {
-        return QString::fromUtf8(bytes);
-    }
-    QTextCodec* codec = QTextCodec::codecForName("IBM 437");
-    return codec ? codec->toUnicode(bytes) : QString::fromLocal8Bit(bytes);
+    return textcodec::decodeZipName(bytes, flags);
 }
 
 bool readEntries(const QString& path,

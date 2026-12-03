@@ -1,4 +1,5 @@
 #include "tablecomparer.h"
+#include "textcodec.h"
 
 #include <QDateTime>
 #include <QDataStream>
@@ -69,6 +70,7 @@ public:
           delimiter_(delimiter),
           maxRecordBytes_(maxRecordBytes),
           shouldCancel_(shouldCancel),
+          encoding_(textcodec::Encoding::Utf8),
           bufferPosition_(0),
           bytesConsumed_(0),
           recordNumber_(0),
@@ -84,13 +86,22 @@ public:
             failed_ = true;
             return false;
         }
-        if (file_.peek(3) == QByteArrayLiteral("\xef\xbb\xbf")) {
-            if (!file_.seek(3)) {
-                error_ = text("无法读取表格文件的 UTF-8 签名：") + file_.fileName();
-                failed_ = true;
-                return false;
+        const QByteArray probe = file_.peek(65536);
+        bool hasBom = false;
+        if (!textcodec::detectEncoding(probe, &encoding_, &hasBom, true)) {
+            encoding_ = textcodec::Encoding::Utf8;
+            hasBom = false;
+        }
+        if (hasBom) {
+            const int bom = textcodec::bomLength(probe, encoding_);
+            if (bom > 0) {
+                if (!file_.seek(bom)) {
+                    error_ = text("无法读取表格文件的编码签名：") + file_.fileName();
+                    failed_ = true;
+                    return false;
+                }
+                bytesConsumed_ = static_cast<quint64>(bom);
             }
-            bytesConsumed_ = 3;
         }
         return true;
     }
@@ -179,13 +190,27 @@ public:
                 fieldStarted = true;
             }
         }
+        if (encoding_ == textcodec::Encoding::Gb18030) {
+            for (int i = 0; i < fields->size(); ++i) {
+                if (!fields->at(i).isEmpty()) {
+                    (*fields)[i] = textcodec::decodeLine(fields->at(i), encoding_).toUtf8();
+                }
+            }
+        }
         ++recordNumber_;
         *rowNumber = recordNumber_;
         *offset = startOffset;
         return true;
     }
 
-    quint64 bytesRead() const { return bytesConsumed_; }
+    quint64 bytesRead() const
+    {
+        if (encoding_ == textcodec::Encoding::Utf16Le
+            || encoding_ == textcodec::Encoding::Utf16Be) {
+            return static_cast<quint64>(file_.pos());
+        }
+        return bytesConsumed_;
+    }
     bool failed() const { return failed_; }
     bool canceled() const { return canceled_; }
     QString error() const { return error_; }
@@ -193,7 +218,20 @@ public:
 private:
     bool refill()
     {
-        buffer_ = file_.read(1024 * 1024);
+        if (encoding_ == textcodec::Encoding::Utf16Le
+            || encoding_ == textcodec::Encoding::Utf16Be) {
+            QByteArray raw = pendingUtf16_ + file_.read(1024 * 1024);
+            pendingUtf16_.clear();
+            if (!raw.isEmpty() && (raw.size() % 2) != 0 && !file_.atEnd()) {
+                pendingUtf16_ = raw.right(1);
+                raw.chop(1);
+            }
+            buffer_ = raw.isEmpty()
+                ? QByteArray()
+                : textcodec::decodeLine(raw, encoding_).toUtf8();
+        } else {
+            buffer_ = file_.read(1024 * 1024);
+        }
         bufferPosition_ = 0;
         if (!buffer_.isEmpty()) {
             return true;
@@ -228,6 +266,8 @@ private:
     char delimiter_;
     qint64 maxRecordBytes_;
     tablecompare::CancelCallback shouldCancel_;
+    textcodec::Encoding encoding_;
+    QByteArray pendingUtf16_;
     QByteArray buffer_;
     int bufferPosition_;
     quint64 bytesConsumed_;

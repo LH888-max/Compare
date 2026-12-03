@@ -4,25 +4,12 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
-#include <QTextCodec>
 
 namespace {
 
 QString text(const char* value)
 {
     return QString::fromUtf8(value);
-}
-
-QByteArray detectLineEnding(const QByteArray& data)
-{
-    const int lf = data.indexOf('\n');
-    const int cr = data.indexOf('\r');
-    if (lf >= 0 && (cr < 0 || lf < cr)) return QByteArray("\n");
-    if (cr >= 0 && cr + 1 < data.size() && data.at(cr + 1) == '\n') {
-        return QByteArray("\r\n");
-    }
-    if (cr >= 0) return QByteArray("\r");
-    return QByteArray("\n");
 }
 
 QByteArray readAll(const QString& path, QString* error)
@@ -43,14 +30,16 @@ QByteArray readAll(const QString& path, QString* error)
 QByteArray encode(const textedit::TextDocumentSnapshot& snapshot,
                   const QString& value)
 {
-    QString normalized = value;
-    normalized.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
-    normalized.replace(QChar('\r'), QChar('\n'));
-    QByteArray data = normalized.toUtf8();
-    if (snapshot.lineEnding == QByteArray("\r\n")) data.replace("\n", "\r\n");
-    else if (snapshot.lineEnding == QByteArray("\r")) data.replace("\n", "\r");
-    if (snapshot.utf8Bom) data.prepend(QByteArray("\xEF\xBB\xBF", 3));
-    return data;
+    textcodec::Encoding enc = snapshot.encoding;
+    bool bom = snapshot.hasBom;
+    if (enc == textcodec::Encoding::Utf8 && snapshot.utf8Bom) {
+        enc = textcodec::Encoding::Utf8Bom;
+        bom = true;
+    } else if (enc == textcodec::Encoding::Utf8Bom && !snapshot.utf8Bom) {
+        enc = textcodec::Encoding::Utf8;
+        bom = false;
+    }
+    return textcodec::encodeText(value, enc, bom, snapshot.lineEnding);
 }
 
 } // namespace
@@ -58,7 +47,7 @@ QByteArray encode(const textedit::TextDocumentSnapshot& snapshot,
 namespace textedit {
 
 TextDocumentSnapshot::TextDocumentSnapshot()
-    : size(0), utf8Bom(false)
+    : size(0), utf8Bom(false), encoding(textcodec::Encoding::Utf8), hasBom(false)
 {
 }
 
@@ -90,22 +79,21 @@ bool loadTextDocument(const QString& path,
         if (error) *error = text("读取期间文本文件发生变化，请重新加载。");
         return false;
     }
-    const bool bom = data.startsWith(QByteArray("\xEF\xBB\xBF", 3));
-    const QByteArray payload = bom ? data.mid(3) : data;
-    QTextCodec::ConverterState state;
-    const QString decoded = QTextCodec::codecForName("UTF-8")->toUnicode(
-        payload.constData(), payload.size(), &state);
-    if (state.invalidChars != 0 || state.remainingChars != 0) {
-        if (error) *error = text("文本不是有效 UTF-8。");
+    QString decoded;
+    textcodec::Encoding enc = textcodec::Encoding::Utf8;
+    bool bom = false;
+    if (!textcodec::decodeBytes(data, &decoded, &enc, &bom, error)) {
         return false;
     }
     snapshot->path = path;
     snapshot->text = decoded;
-    snapshot->lineEnding = detectLineEnding(payload);
+    snapshot->lineEnding = textcodec::detectLineEnding(decoded);
     snapshot->sha256 = QCryptographicHash::hash(data, QCryptographicHash::Sha256);
     snapshot->size = info.size();
     snapshot->modified = info.lastModified();
-    snapshot->utf8Bom = bom;
+    snapshot->encoding = enc;
+    snapshot->hasBom = bom;
+    snapshot->utf8Bom = (enc == textcodec::Encoding::Utf8Bom);
     return true;
 }
 

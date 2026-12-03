@@ -7,6 +7,8 @@
   2. `test_taskframework::runTable`：历史断言要求 `TableCompareAdapter::open(csv, html)` 返回假并包含 `"不能混用"`，与 V5.4-1 放开跨格式比对冲突；已更新为验证 CSV 与 HTML 跨格式打开并完成比对。
   3. `test_responsivecommands`（100%/150%/200%）：全部布局与防重叠断言通过，仅 Tab 焦序校验仍期望 `tableXlsxSheet → tableStartButton`，未包含新增的独立右侧工作表下拉框 `tableRightSheet`；已同步焦序列表为 `tableXlsxSheet → tableRightSheet → tableStartButton`。
 - **V5.4-1 首次 Windows 实窗 `test_tablecomparedialog` 100% 失败（深色宿主调色板）**：宿主 Windows 11 深色模式下 `QT_QPA_PLATFORM=windows` 返回深色调色板，`TableResultModel` 正确输出深色背景色，但 `test_tablecomparedialog.cpp` 断言硬编码浅色 RGB；已按 `qApp->palette().color(QPalette::Base).lightnessF() < 0.5` 精确校验浅/深双色调色板。
+- **V5.4-2 首次 Build `test_archivecomparer` 字段名笔误**：新增 ZIP GB18030 文件名用例误写 `ArchiveDifference::path`（真实字段为 `left.path` / `right.path`），已修正并清理重复测试块后重新 Build。
+- **V5.4-2 首次 Windows 实窗 `test_textcomparedialog` 100% 失败（深色宿主调色板）**：与 `test_tablecomparedialog` 同类，Windows 11 深色宿主下 `TextCompareDialog` 正确输出深色差异高亮 `(68,30,36)` / `(255,138,138)`，原测试硬编码浅色 `(252,230,230)` / `(252,48,48)`；已改为按 `qApp->palette()` 亮度精确校验浅/深双色。
 
 ## V5.3 F1a 文本比较与合并里程碑及全简体中文安装包
 

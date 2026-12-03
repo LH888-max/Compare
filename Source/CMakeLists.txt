@@ -115,6 +115,7 @@ set(BFC_CORE_SOURCES
     src/foldersync.cpp
     src/foldermerge.cpp
     src/foldermergedialog.cpp
+    src/textcodec.cpp
     src/textcomparer.cpp
     src/texteditfile.cpp
     src/texteditdialog.cpp

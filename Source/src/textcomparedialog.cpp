@@ -1,4 +1,5 @@
 #include "textcomparedialog.h"
+#include "textcodec.h"
 
 #include "apptheme.h"
 #include "diffoverviewwidget.h"
@@ -1031,26 +1032,29 @@ QByteArray metadataSample(const QString& path)
 
 QString encodingText(const QByteArray& sample)
 {
-    return sample.startsWith(QByteArray("\xEF\xBB\xBF", 3))
-        ? QStringLiteral("UTF-8 BOM")
-        : QStringLiteral("UTF-8");
+    textcodec::Encoding enc = textcodec::Encoding::Utf8;
+    if (textcodec::detectEncoding(sample, &enc, nullptr, true)) {
+        return textcodec::encodingName(enc);
+    }
+    return QStringLiteral("UTF-8");
 }
 
 QString lineEndingText(const QByteArray& sample)
 {
+    const QString decoded = textcodec::decodePreview(sample, true);
     bool hasCrLf = false;
     bool hasLf = false;
     bool hasCr = false;
-    for (int i = 0; i < sample.size(); ++i) {
-        const char ch = sample.at(i);
-        if (ch == '\r') {
-            if (i + 1 < sample.size() && sample.at(i + 1) == '\n') {
+    for (int i = 0; i < decoded.size(); ++i) {
+        const QChar ch = decoded.at(i);
+        if (ch == QLatin1Char('\r')) {
+            if (i + 1 < decoded.size() && decoded.at(i + 1) == QLatin1Char('\n')) {
                 hasCrLf = true;
                 ++i;
             } else {
                 hasCr = true;
             }
-        } else if (ch == '\n') {
+        } else if (ch == QLatin1Char('\n')) {
             hasLf = true;
         }
     }
@@ -1995,7 +1999,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     minorDifferencesButton_->setCheckable(true);
     minorDifferencesButton_->setChecked(true);
     advancedButton_->setToolTip(text("打开文本比较规则"));
-    formatButton_->setToolTip(text("当前文本预览仅支持 UTF-8，不提供完整文件格式规则"));
+    formatButton_->setToolTip(text("当前支持 UTF-8 / UTF-16 / GB18030 自动探测与无损回写"));
     copyButton_->setToolTip(text("选择当前差异段的复制方向"));
     nextDifferenceButton_->setToolTip(text("下一差异区段 (F8)"));
     previousDifferenceButton_->setToolTip(text("上一差异区段 (F7)"));
@@ -3670,7 +3674,7 @@ bool TextCompareDialog::loadInlineDocuments()
     if (!leftInfo.exists() || !rightInfo.exists() || leftInfo.size() < 0 || rightInfo.size() < 0
         || static_cast<quint64>(leftInfo.size()) + static_cast<quint64>(rightInfo.size())
             > kMaximumPreviewBytes) {
-        const QString error = text("主窗格编辑要求两个 UTF-8 文件存在且总计不超过 64 MiB。");
+        const QString error = text("主窗格编辑要求两个文本文件存在且总计不超过 64 MiB。");
         statusLabel_->setText(error);
         QMessageBox::warning(this, text("无法进入主窗格编辑"), error);
         return false;
@@ -3879,6 +3883,8 @@ bool TextCompareDialog::setBufferText(bool rightSide,
     targetSnapshot.text = content;
     targetSnapshot.lineEnding = QByteArray("\n");
     targetSnapshot.size = static_cast<qint64>(newBytes);
+    targetSnapshot.encoding = textcodec::Encoding::Utf8;
+    targetSnapshot.hasBom = false;
     targetSnapshot.utf8Bom = false;
     if (rightSide) {
         inlineRightSnapshot_ = targetSnapshot;

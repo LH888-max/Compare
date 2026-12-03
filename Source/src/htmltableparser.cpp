@@ -1,4 +1,5 @@
 #include "htmltableparser.h"
+#include "textcodec.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -65,26 +66,11 @@ QVector<QTextTable*> findTables(QTextFrame* frame)
 
 QString decodeHtml(const QByteArray& raw)
 {
-    if (raw.startsWith(QByteArray::fromHex("EFBBBF"))) {
-        return QString::fromUtf8(raw.constData() + 3, raw.size() - 3);
-    }
-    if (raw.startsWith(QByteArray::fromHex("FFFE"))) {
-        QStringDecoder decoder(QStringDecoder::Utf16LE);
-        return decoder(raw.mid(2));
-    }
-    if (raw.startsWith(QByteArray::fromHex("FEFF"))) {
-        QStringDecoder decoder(QStringDecoder::Utf16BE);
-        return decoder(raw.mid(2));
-    }
-    QStringDecoder utf8(QStringDecoder::Utf8);
-    const QString decoded = utf8(raw);
-    if (!utf8.hasError()) {
+    QString decoded;
+    if (textcodec::decodeBytes(raw, &decoded)) {
         return decoded;
     }
-    if (QTextCodec* gb = QTextCodec::codecForName("GB18030")) {
-        return gb->toUnicode(raw);
-    }
-    return QString::fromLocal8Bit(raw);
+    return textcodec::decodePreview(raw, false);
 }
 
 bool readHtmlDocument(const QString& htmlPath, QTextDocument* document, QString* error)

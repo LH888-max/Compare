@@ -1,4 +1,5 @@
 #include "textmerger.h"
+#include "textcodec.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -527,13 +528,21 @@ TextMergeResult mergeTextFiles(const QString& basePath,
             result.error = text("无法打开文本文件：") + paths.at(i);
             return result;
         }
-        const QByteArray content = file.readAll();
-        if (file.error() != QFile::NoError || content.size() != snapshots.at(i).size) {
+        const QByteArray raw = file.readAll();
+        if (file.error() != QFile::NoError || raw.size() != snapshots.at(i).size) {
             result.error = text("读取文本文件失败：") + paths.at(i);
             return result;
         }
+        QByteArray content = raw;
+        QString decoded;
+        textcodec::Encoding enc = textcodec::Encoding::Utf8;
+        bool hasBom = false;
+        if (textcodec::decodeBytes(raw, &decoded, &enc, &hasBom)
+            && (enc != textcodec::Encoding::Utf8 || hasBom)) {
+            content = decoded.toUtf8();
+        }
         contents.append(content);
-        result.progress.inputBytesRead += static_cast<quint64>(content.size());
+        result.progress.inputBytesRead += static_cast<quint64>(raw.size());
         if (onProgress) onProgress(result.progress);
     }
 

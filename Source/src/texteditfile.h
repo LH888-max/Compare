@@ -1,6 +1,8 @@
 #ifndef TEXTEDITFILE_H
 #define TEXTEDITFILE_H
 
+#include "textcodec.h"
+
 #include <QByteArray>
 #include <QDateTime>
 #include <QString>
@@ -18,6 +20,8 @@ struct TextDocumentSnapshot {
     qint64 size;
     QDateTime modified;
     bool utf8Bom;
+    textcodec::Encoding encoding;
+    bool hasBom;
 };
 
 bool loadTextDocument(const QString& path,

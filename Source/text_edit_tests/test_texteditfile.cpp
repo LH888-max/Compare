@@ -79,17 +79,73 @@ int main(int argc, char* argv[])
                          && QFileInfo(path).size() == 2 * 1024 * 1024,
                          "external size growth should be rejected before readAll");
 
-    failures += !require(writeFile(path, QByteArray("\xff\xfe", 2))
-                         && !textedit::loadTextDocument(path, 1024, &snapshot, &error)
-                         && error.contains(QStringLiteral("UTF-8")),
-                         "invalid UTF-8 should be rejected explicitly");
+    // GB18030 lossless load and atomic save round-trip
+    const QString gbText = QString::fromUtf8("中文配置=开启\r\n第二行=测试\r\n");
+    const QByteArray gbBytes = textcodec::encodeText(
+        gbText, textcodec::Encoding::Gb18030, false, QByteArray("\r\n"));
+    failures += !require(writeFile(path, gbBytes)
+                         && textedit::loadTextDocument(path, 1024, &snapshot, &error)
+                         && snapshot.encoding == textcodec::Encoding::Gb18030
+                         && !snapshot.utf8Bom
+                         && snapshot.lineEnding == QByteArray("\r\n")
+                         && snapshot.text == gbText,
+                         "loader should decode GB18030 files and preserve metadata");
+    const QString gbEdited = QString::fromUtf8("中文配置=关闭\n第二行=测试\n");
+    const QByteArray gbEditedExpected = textcodec::encodeText(
+        gbEdited, textcodec::Encoding::Gb18030, false, QByteArray("\r\n"));
+    failures += !require(textedit::saveTextDocument(&snapshot, gbEdited, &error)
+                         && readFile(path) == gbEditedExpected,
+                         "atomic save should preserve GB18030 encoding and CRLF");
 
-    const QByteArray truncatedUtf8("\x41\xE4\xB8", 3);
-    failures += !require(writeFile(path, truncatedUtf8)
+    // UTF-16 LE BOM lossless load and atomic save round-trip
+    const QString u16LeText = QString::fromUtf8("标题\r\n内容\r\n");
+    const QByteArray u16LeBytes = textcodec::encodeText(
+        u16LeText, textcodec::Encoding::Utf16Le, true, QByteArray("\r\n"));
+    failures += !require(writeFile(path, u16LeBytes)
+                         && textedit::loadTextDocument(path, 1024, &snapshot, &error)
+                         && snapshot.encoding == textcodec::Encoding::Utf16Le
+                         && snapshot.hasBom
+                         && snapshot.lineEnding == QByteArray("\r\n")
+                         && snapshot.text == u16LeText,
+                         "loader should decode UTF-16 LE BOM files");
+    const QString u16LeEdited = QString::fromUtf8("标题\n更新\n");
+    failures += !require(textedit::saveTextDocument(&snapshot, u16LeEdited, &error)
+                         && readFile(path) == textcodec::encodeText(
+                             u16LeEdited, textcodec::Encoding::Utf16Le, true, QByteArray("\r\n")),
+                         "atomic save should preserve UTF-16 LE BOM and CRLF");
+
+    // UTF-16 BE BOM lossless load and save round-trip
+    const QString u16BeText = QString::fromUtf8("头部\n正文\n");
+    const QByteArray u16BeBytes = textcodec::encodeText(
+        u16BeText, textcodec::Encoding::Utf16Be, true, QByteArray("\n"));
+    failures += !require(writeFile(path, u16BeBytes)
+                         && textedit::loadTextDocument(path, 1024, &snapshot, &error)
+                         && snapshot.encoding == textcodec::Encoding::Utf16Be
+                         && snapshot.hasBom
+                         && snapshot.text == u16BeText,
+                         "loader should decode UTF-16 BE BOM files");
+
+    // Invalid binary / truncated bytes must still be rejected in Chinese without data loss
+    const QByteArray binaryBytes("\x00\x01\x02\x80\xFF", 5);
+    failures += !require(writeFile(path, binaryBytes)
                          && !textedit::loadTextDocument(path, 1024, &snapshot, &error)
-                         && error.contains(QStringLiteral("UTF-8"))
-                         && readFile(path) == truncatedUtf8,
-                         "truncated trailing UTF-8 sequence should be rejected without losing bytes");
+                         && error.contains(QString::fromUtf8("编码"))
+                         && readFile(path) == binaryBytes,
+                         "binary bytes should be rejected with a Chinese encoding message");
+
+    const QByteArray oddUtf16("\xFF\xFE\x41", 3);
+    failures += !require(writeFile(path, oddUtf16)
+                         && !textedit::loadTextDocument(path, 1024, &snapshot, &error)
+                         && error.contains(QString::fromUtf8("编码"))
+                         && readFile(path) == oddUtf16,
+                         "truncated odd-length UTF-16 should be rejected without losing bytes");
+
+    const QByteArray loneTrail("\x41\xE4", 2);
+    failures += !require(writeFile(path, loneTrail)
+                         && !textedit::loadTextDocument(path, 1024, &snapshot, &error)
+                         && error.contains(QString::fromUtf8("编码"))
+                         && readFile(path) == loneTrail,
+                         "truncated trailing multi-byte sequence should be rejected without losing bytes");
 
     if (failures == 0) std::cout << "All text edit file tests passed" << std::endl;
     return failures == 0 ? 0 : 1;
