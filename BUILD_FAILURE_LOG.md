@@ -9,6 +9,9 @@
 - **V5.4-1 首次 Windows 实窗 `test_tablecomparedialog` 100% 失败（深色宿主调色板）**：宿主 Windows 11 深色模式下 `QT_QPA_PLATFORM=windows` 返回深色调色板，`TableResultModel` 正确输出深色背景色，但 `test_tablecomparedialog.cpp` 断言硬编码浅色 RGB；已按 `qApp->palette().color(QPalette::Base).lightnessF() < 0.5` 精确校验浅/深双色调色板。
 - **V5.4-2 首次 Build `test_archivecomparer` 字段名笔误**：新增 ZIP GB18030 文件名用例误写 `ArchiveDifference::path`（真实字段为 `left.path` / `right.path`），已修正并清理重复测试块后重新 Build。
 - **V5.4-2 首次 Windows 实窗 `test_textcomparedialog` 100% 失败（深色宿主调色板）**：与 `test_tablecomparedialog` 同类，Windows 11 深色宿主下 `TextCompareDialog` 正确输出深色差异高亮 `(68,30,36)` / `(255,138,138)`，原测试硬编码浅色 `(252,230,230)` / `(252,48,48)`；已改为按 `qApp->palette()` 亮度精确校验浅/深双色。
+- **V5.4-3 首次 Build/CTest `test_registrycomparer` 断言修正**：新增 `.reg` 注释续行用例首次误写 `valueName`/`status`/`Different`，二次断言对小写归一化的 `identity` 使用了区分大小写的 `"Key"`；已修正为 `kind == Modified` + 大小写不敏感匹配并验证 `valueA`/`valueB`。
+- **V5.4-3 首次 Build `test_registrycomparer` 字段名笔误与大小写折叠**：新增 `.reg` 注释续行回归用例先误写字段名（已改 `identity`/`kind`/`Modified`），首次 CTest 46/47 时因 `registrycomparer.cpp` 将值名 `toCaseFolded()` 折叠为小写导致 `contains("Key")` 失败；已改为不区分大小写匹配并校验 `valueA=="Old"` / `valueB=="New"`。
+- **V5.4-3 首次 Windows 实窗 `test_foldercomparedialog` 100% 失败（深色宿主调色板）**：与 `test_tablecomparedialog`/`test_textcomparedialog` 同类，Windows 11 深色宿主实窗下 `FolderResultModel` 正确返回深色背景 `(24,48,36)` / `(62,30,36)` / `(42,33,60)`，原测试硬编码浅色期望；已改为按 `qApp->palette()` 亮度精确校验浅/深双色。
 
 ## V5.3 F1a 文本比较与合并里程碑及全简体中文安装包
 

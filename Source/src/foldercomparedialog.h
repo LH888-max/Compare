@@ -117,6 +117,8 @@ private:
     QPushButton* leftButton_;
     QPushButton* rightButton_;
     QCheckBox* exactCheck_;
+    QCheckBox* hiddenCheck_;
+    QCheckBox* emptyDirsCheck_;
     QCheckBox* modifiedTimeCheck_;
     QSpinBox* modifiedTimeToleranceSpin_;
     QPushButton* startButton_;

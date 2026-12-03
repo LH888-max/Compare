@@ -284,16 +284,18 @@ int main(int argc, char* argv[])
                          && !table->model()->index(0, 4).data().toString().isEmpty()
                          && !table->model()->index(0, 6).data().toString().isEmpty(),
                          "folder results should show timestamps and synchronization advice");
+    const bool darkPalette = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const QColor expectedEqualBg = darkPalette ? QColor(24, 48, 36) : QColor(225, 245, 230);
+    const QColor expectedDiffBg = darkPalette ? QColor(62, 30, 36) : QColor(255, 225, 228);
     bool sawEqualColor = false;
     bool sawDifferentColor = false;
     for (int row = 0; row < table->model()->rowCount(); ++row) {
         const QString statusText = table->model()->index(row, 0).data().toString();
         const QColor statusColor = backgroundColor(table->model()->index(row, 0));
         if (statusText == QString::fromUtf8("相同")) {
-            sawEqualColor = sawEqualColor || statusColor == QColor(225, 245, 230);
+            sawEqualColor = sawEqualColor || statusColor == expectedEqualBg;
         } else if (statusText == QString::fromUtf8("不同")) {
-            sawDifferentColor = sawDifferentColor
-                || statusColor == QColor(255, 225, 228);
+            sawDifferentColor = sawDifferentColor || statusColor == expectedDiffBg;
         }
     }
     failures += !require(sawEqualColor && sawDifferentColor,
@@ -495,7 +497,8 @@ int main(int argc, char* argv[])
 
         bool sawLeftOnlyColor = false;
         bool sawRightOnlyColor = false;
-        const QColor orphanColor(242, 232, 255);
+        const bool darkOrphanPalette = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const QColor orphanColor = darkOrphanPalette ? QColor(42, 33, 60) : QColor(242, 232, 255);
         for (int row = 0; row < orphanTable->model()->rowCount(); ++row) {
             const QString statusText =
                 orphanTable->model()->index(row, 0).data().toString();

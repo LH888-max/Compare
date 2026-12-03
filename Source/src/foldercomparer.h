@@ -31,6 +31,7 @@ struct FolderEntry {
     qint64 rightModifiedMs;
     EntryStatus status;
     QString detail;
+    bool isDirectory;
 };
 
 struct FolderProgress {
@@ -52,6 +53,8 @@ struct FolderCompareOptions {
     qint64 blockSize;
     QStringList includePatterns;
     QStringList excludePatterns;
+    bool includeHidden;
+    bool compareEmptyDirs;
 };
 
 struct FolderCompareResult {

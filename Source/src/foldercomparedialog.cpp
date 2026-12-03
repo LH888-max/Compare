@@ -482,6 +482,8 @@ QJsonObject FolderCompareDialog::sessionState() const
             {QStringLiteral("folderIncludePatterns"), includeEdit_->text()},
             {QStringLiteral("folderExcludePatterns"), excludeEdit_->text()},
             {QStringLiteral("folderExactContent"), exactCheck_->isChecked()},
+            {QStringLiteral("folderIncludeHidden"), hiddenCheck_->isChecked()},
+            {QStringLiteral("folderCompareEmptyDirs"), emptyDirsCheck_->isChecked()},
             {QStringLiteral("folderCompareModifiedTime"), modifiedTimeCheck_->isChecked()},
             {QStringLiteral("folderModifiedTimeTolerance"), modifiedTimeToleranceSpin_->value()}};
 }
@@ -497,6 +499,10 @@ bool FolderCompareDialog::restoreState(const QJsonObject& state, QString* error)
     includeEdit_->setText(state.value(QStringLiteral("folderIncludePatterns")).toString());
     excludeEdit_->setText(state.value(QStringLiteral("folderExcludePatterns")).toString());
     exactCheck_->setChecked(state.value(QStringLiteral("folderExactContent")).toBool());
+    hiddenCheck_->setChecked(state.contains(QStringLiteral("folderIncludeHidden"))
+                                 ? state.value(QStringLiteral("folderIncludeHidden")).toBool()
+                                 : true);
+    emptyDirsCheck_->setChecked(state.value(QStringLiteral("folderCompareEmptyDirs")).toBool(false));
     modifiedTimeCheck_->setChecked(state.value(QStringLiteral("folderCompareModifiedTime")).toBool());
     modifiedTimeToleranceSpin_->setValue(state.value(QStringLiteral("folderModifiedTimeTolerance")).toInt());
     return true;
@@ -570,6 +576,8 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
       leftButton_(new QPushButton(text("浏览..."), this)),
       rightButton_(new QPushButton(text("浏览..."), this)),
       exactCheck_(new QCheckBox(text("精确比较文件内容（流式读取）"), this)),
+      hiddenCheck_(new QCheckBox(text("包含隐藏文件"), this)),
+      emptyDirsCheck_(new QCheckBox(text("比较空目录"), this)),
       modifiedTimeCheck_(new QCheckBox(text("比较修改时间"), this)),
       modifiedTimeToleranceSpin_(new QSpinBox(this)),
       startButton_(new QPushButton(text("重新比较"), this)),
@@ -638,6 +646,8 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     includeEdit_->setObjectName(QStringLiteral("folderIncludePatterns"));
     excludeEdit_->setObjectName(QStringLiteral("folderExcludePatterns"));
     exactCheck_->setObjectName(QStringLiteral("folderExactContent"));
+    hiddenCheck_->setObjectName(QStringLiteral("folderIncludeHidden"));
+    emptyDirsCheck_->setObjectName(QStringLiteral("folderCompareEmptyDirs"));
     startButton_->setObjectName(QStringLiteral("folderStartButton"));
     cancelButton_->setObjectName(QStringLiteral("folderCancelButton"));
     filterCombo_->setObjectName(QStringLiteral("folderFilter"));
@@ -702,6 +712,8 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     modifiedTimeToleranceSpin_->setRange(0, 315360000);
     modifiedTimeToleranceSpin_->setSuffix(text(" 秒"));
     exactCheck_->setChecked(true);
+    hiddenCheck_->setChecked(true);
+    emptyDirsCheck_->setChecked(false);
     filterCombo_->addItem(text("全部"));
     filterCombo_->addItem(text("仅差异和单侧"));
     filterCombo_->addItem(text("仅相同"));
@@ -790,6 +802,8 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     advanced->addWidget(excludeEdit_, 1, 1);
     advanced->addWidget(new QLabel(text("例如 *.tmp;cache/*"), this), 1, 2);
     advanced->addWidget(exactCheck_, 2, 1);
+    advanced->addWidget(hiddenCheck_, 2, 2);
+    advanced->addWidget(emptyDirsCheck_, 2, 3);
     advanced->addWidget(modifiedTimeCheck_, 3, 1);
     advanced->addWidget(new QLabel(text("修改时间容差"), this), 3, 2);
     advanced->addWidget(modifiedTimeToleranceSpin_, 3, 3);
@@ -933,7 +947,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
 
     for (auto* edit : {leftEdit_, rightEdit_, includeEdit_, excludeEdit_})
         connect(edit, &QLineEdit::textChanged, this, &FolderCompareDialog::inputsChanged);
-    for (auto* box : {exactCheck_, modifiedTimeCheck_})
+    for (auto* box : {exactCheck_, hiddenCheck_, emptyDirsCheck_, modifiedTimeCheck_})
         connect(box, &QCheckBox::toggled, this, &FolderCompareDialog::inputsChanged);
     connect(modifiedTimeToleranceSpin_, &QSpinBox::valueChanged, this, &FolderCompareDialog::inputsChanged);
 
@@ -1064,6 +1078,8 @@ void FolderCompareDialog::startCompare()
 
     foldercompare::FolderCompareOptions options;
     options.compareContent = exactCheck_->isChecked();
+    options.includeHidden = hiddenCheck_->isChecked();
+    options.compareEmptyDirs = emptyDirsCheck_->isChecked();
     options.compareModifiedTimes = modifiedTimeCheck_->isChecked();
     options.modifiedTimeToleranceSeconds = modifiedTimeToleranceSpin_->value();
     options.includePatterns = splitPatterns(includeEdit_->text());
@@ -1848,7 +1864,7 @@ void FolderCompareDialog::openSelectedFile(int row, int)
         return;
     }
     const foldercompare::FolderEntry& entry = entries_.at(entryIndex);
-    if (entry.leftPath.isEmpty() || entry.rightPath.isEmpty()) {
+    if (entry.isDirectory || entry.leftPath.isEmpty() || entry.rightPath.isEmpty()) {
         return;
     }
     emit openFilesRequested(entry.leftPath, entry.rightPath);
@@ -1863,6 +1879,8 @@ void FolderCompareDialog::setRunning(bool running)
     includeEdit_->setEnabled(!running);
     excludeEdit_->setEnabled(!running);
     exactCheck_->setEnabled(!running);
+    hiddenCheck_->setEnabled(!running);
+    emptyDirsCheck_->setEnabled(!running);
     modifiedTimeCheck_->setEnabled(!running);
     modifiedTimeToleranceSpin_->setEnabled(!running);
     recompareAction_->setEnabled(!running);
