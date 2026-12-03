@@ -1,6 +1,7 @@
 #include "xlsx_table_adapter.h"
 
 #include "third_party/qxlsx/header/xlsxcell.h"
+#include "third_party/qxlsx/header/xlsxcellformula.h"
 #include "third_party/qxlsx/header/xlsxcellrange.h"
 #include "third_party/qxlsx/header/xlsxdocument.h"
 #include "third_party/qxlsx/header/xlsxworkbook.h"
@@ -9,6 +10,7 @@
 #include <QDate>
 #include <QDateTime>
 #include <QFileInfo>
+#include <QHash>
 #include <QLocale>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -119,6 +121,36 @@ QString cellText(const QXlsx::Cell& cell, bool macEpoch)
     return time == QTime(0, 0) ? date : date + QLatin1Char('T') + time.toString(Qt::ISODateWithMs);
 }
 
+QString formatFormulaText(const QXlsx::Cell& cell)
+{
+    QString raw = cell.formula().formulaText().trimmed();
+    if (!raw.isEmpty() && !raw.startsWith(QLatin1Char('='))) {
+        raw.prepend(QLatin1Char('='));
+    }
+    return raw;
+}
+
+QString formatCellValue(const QXlsx::Cell& cell,
+                        bool macEpoch,
+                        xlsxcompare::FormulaMode formulaMode)
+{
+    if (!cell.hasFormula()) {
+        return cellText(cell, macEpoch);
+    }
+    const QString formula = formatFormulaText(cell);
+    const QString cached = cellText(cell, macEpoch);
+    if (formulaMode == xlsxcompare::FormulaMode::FormulaText) {
+        return !formula.isEmpty() ? formula : cached;
+    }
+    return !cached.isEmpty() ? cached : formula;
+}
+
+quint64 cellKey(int row, int column)
+{
+    return (static_cast<quint64>(static_cast<quint32>(row)) << 32)
+        | static_cast<quint64>(static_cast<quint32>(column));
+}
+
 std::unique_ptr<QXlsx::Document> loadDocument(const QString& path, QString* error)
 {
     const QFileInfo info(path);
@@ -162,6 +194,30 @@ QStringList sheetNames(const QString& path, QString* error)
     return document->sheetNames();
 }
 
+QString chooseSingleSheet(const QString& xlsxPath,
+                          const QString& requestedSheet,
+                          QString* error)
+{
+    const QStringList sheets = sheetNames(xlsxPath, error);
+    if (sheets.isEmpty()) {
+        if (error && error->isEmpty()) {
+            *error = text("XLSX 工作簿没有可用的工作表：") + xlsxPath;
+        }
+        return QString();
+    }
+    const QString trimmed = requestedSheet.trimmed();
+    if (!trimmed.isEmpty()) {
+        if (!sheets.contains(trimmed)) {
+            if (error) {
+                *error = text("XLSX 工作簿不包含指定工作表：") + trimmed;
+            }
+            return QString();
+        }
+        return trimmed;
+    }
+    return sheets.first();
+}
+
 QString chooseSheet(const QString& leftPath,
                     const QString& rightPath,
                     const QString& requestedSheet,
@@ -196,11 +252,73 @@ QString chooseSheet(const QString& leftPath,
     return QString();
 }
 
+bool chooseSheetPair(const QString& leftPath,
+                     const QString& rightPath,
+                     const QString& requestedLeft,
+                     const QString& requestedRight,
+                     QString* leftSheet,
+                     QString* rightSheet,
+                     QString* error)
+{
+    const QStringList leftSheets = sheetNames(leftPath, error);
+    if (leftSheets.isEmpty()) {
+        if (error && error->isEmpty()) {
+            *error = text("左侧 XLSX 工作簿没有可用的工作表：") + leftPath;
+        }
+        return false;
+    }
+    const QStringList rightSheets = sheetNames(rightPath, error);
+    if (rightSheets.isEmpty()) {
+        if (error && error->isEmpty()) {
+            *error = text("右侧 XLSX 工作簿没有可用的工作表：") + rightPath;
+        }
+        return false;
+    }
+
+    QString chosenLeft = requestedLeft.trimmed();
+    QString chosenRight = requestedRight.trimmed();
+    if (!chosenLeft.isEmpty() && !leftSheets.contains(chosenLeft)) {
+        if (error) {
+            *error = text("左侧 XLSX 工作簿不包含工作表：") + chosenLeft;
+        }
+        return false;
+    }
+    if (!chosenRight.isEmpty() && !rightSheets.contains(chosenRight)) {
+        if (error) {
+            *error = text("右侧 XLSX 工作簿不包含工作表：") + chosenRight;
+        }
+        return false;
+    }
+
+    if (chosenLeft.isEmpty() && chosenRight.isEmpty()) {
+        for (const QString& candidate : leftSheets) {
+            if (rightSheets.contains(candidate)) {
+                chosenLeft = candidate;
+                chosenRight = candidate;
+                break;
+            }
+        }
+        if (chosenLeft.isEmpty()) {
+            chosenLeft = leftSheets.first();
+            chosenRight = rightSheets.first();
+        }
+    } else if (chosenLeft.isEmpty()) {
+        chosenLeft = leftSheets.contains(chosenRight) ? chosenRight : leftSheets.first();
+    } else if (chosenRight.isEmpty()) {
+        chosenRight = rightSheets.contains(chosenLeft) ? chosenLeft : rightSheets.first();
+    }
+
+    if (leftSheet) *leftSheet = chosenLeft;
+    if (rightSheet) *rightSheet = chosenRight;
+    return true;
+}
+
 bool convertSheetToTsv(const QString& xlsxPath,
                        const QString& sheetName,
                        const QString& tsvPath,
                        QString* error,
-                       CancelCallback shouldCancel)
+                       CancelCallback shouldCancel,
+                       const ReadOptions& options)
 {
     const std::unique_ptr<QXlsx::Document> document = loadDocument(xlsxPath, error);
     if (!document) {
@@ -216,13 +334,6 @@ bool convertSheetToTsv(const QString& xlsxPath,
     if (!worksheet) {
         if (error) {
             *error = text("无法打开 XLSX 工作表：") + sheetName;
-        }
-        return false;
-    }
-    const QList<QXlsx::CellRange> mergedCells = worksheet->mergedCells();
-    if (!mergedCells.isEmpty()) {
-        if (error) {
-            *error = text("XLSX 工作表包含合并单元格，当前版本暂不支持：") + sheetName;
         }
         return false;
     }
@@ -247,6 +358,51 @@ bool convertSheetToTsv(const QString& xlsxPath,
         return false;
     }
 
+    const bool macEpoch = document->workbook()->isDate1904();
+    QHash<quint64, QString> mergedFill;
+    if (options.mergeMode == MergeMode::ExpandFill && range.isValid()) {
+        const QList<QXlsx::CellRange> mergedCells = worksheet->mergedCells();
+        quint64 expandedCells = 0;
+        for (const QXlsx::CellRange& merged : mergedCells) {
+            if (!merged.isValid()) {
+                continue;
+            }
+            const auto anchor = worksheet->cellAt(merged.firstRow(), merged.firstColumn());
+            if (!anchor) {
+                continue;
+            }
+            const QString anchorText = formatCellValue(*anchor, macEpoch, options.formulaMode);
+            if (anchorText.isEmpty()) {
+                continue;
+            }
+            const int r1 = qMax(firstRow, merged.firstRow());
+            const int r2 = qMin(lastRow, merged.lastRow());
+            const int c1 = qMax(firstColumn, merged.firstColumn());
+            const int c2 = qMin(lastColumn, merged.lastColumn());
+            for (int row = r1; row <= r2; ++row) {
+                if (shouldCancel && shouldCancel()) {
+                    if (error) {
+                        *error = text("XLSX 工作表读取已取消：") + sheetName;
+                    }
+                    return false;
+                }
+                for (int column = c1; column <= c2; ++column) {
+                    if (row == merged.firstRow() && column == merged.firstColumn()) {
+                        continue;
+                    }
+                    if (++expandedCells > kMaxCells) {
+                        if (error) {
+                            *error = text("XLSX 合并单元格展开超过 1000000 个单元格上限：")
+                                + sheetName;
+                        }
+                        return false;
+                    }
+                    mergedFill.insert(cellKey(row, column), anchorText);
+                }
+            }
+        }
+    }
+
     QSaveFile output(tsvPath);
     if (!output.open(QIODevice::WriteOnly | QIODevice::Text)) {
         if (error) {
@@ -256,7 +412,6 @@ bool convertSheetToTsv(const QString& xlsxPath,
     }
     QTextStream stream(&output);
     stream.setEncoding(QStringConverter::Utf8);
-    const bool macEpoch = document->workbook()->isDate1904();
     for (int row = firstRow; row <= lastRow; ++row) {
         if (shouldCancel && shouldCancel()) {
             if (error) {
@@ -268,16 +423,16 @@ bool convertSheetToTsv(const QString& xlsxPath,
             if (column > firstColumn) {
                 stream << QLatin1Char('\t');
             }
+            QString value;
             const auto cell = worksheet->cellAt(row, column);
             if (cell) {
-                if (cell->hasFormula()) {
-                    if (error) {
-                        *error = text("XLSX 工作表包含公式单元格，当前版本不计算公式：")
-                            + sheetName;
-                    }
-                    return false;
-                }
-                stream << tsvField(cellText(*cell, macEpoch));
+                value = formatCellValue(*cell, macEpoch, options.formulaMode);
+            }
+            if (value.isEmpty() && !mergedFill.isEmpty()) {
+                value = mergedFill.value(cellKey(row, column));
+            }
+            if (!value.isEmpty()) {
+                stream << tsvField(value);
             }
         }
         stream << QLatin1Char('\n');

@@ -4574,6 +4574,32 @@ bool CompareWindow::validateWorkspaceForWindow(
             }
         }
 
+        if (entry.workflowId == QLatin1String("table")) {
+            for (const char* sheetKey : {"tableLeftSheet", "tableRightSheet"}) {
+                const QString key = QString::fromLatin1(sheetKey);
+                const QJsonValue val = entry.state.value(key);
+                if (!val.isUndefined()) {
+                    if (!val.isString() || val.toString().size() > 512) {
+                        if (error) *error = text("工作区表格工作表参数无效。");
+                        return false;
+                    }
+                    expectedKeys.insert(key);
+                }
+            }
+            for (const char* modeKey : {"tableMergeMode", "tableFormulaMode"}) {
+                const QString key = QString::fromLatin1(modeKey);
+                const QJsonValue val = entry.state.value(key);
+                if (!val.isUndefined()) {
+                    const int v = val.toInt(-1);
+                    if (!val.isDouble() || val.toDouble() != v || v < 0 || v > 1) {
+                        if (error) *error = text("工作区表格合并或公式模式参数无效。");
+                        return false;
+                    }
+                    expectedKeys.insert(key);
+                }
+            }
+        }
+
         if (entry.workflowId == QLatin1String("merge")) {
             const QJsonValue commentVal = entry.state.value(
                 QStringLiteral("mergeIgnoreComments"));

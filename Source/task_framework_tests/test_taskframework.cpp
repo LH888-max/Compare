@@ -717,8 +717,17 @@ void TaskFrameworkTest::runTable()
     TableCompareAdapter adapter;
     QCOMPARE(adapter.kind(), CompareAdapter::Kind::Table);
     QString error;
-    QVERIFY(!adapter.open(leftPath, htmlPath, &error));
-    QVERIFY(error.contains(QStringLiteral("不能混用")));
+    QVERIFY(adapter.open(leftPath, htmlPath, &error));
+    {
+        CompareTaskController crossCtrl;
+        tablecompare::TableCompareResult crossRes;
+        const TaskSummary crossDone = crossCtrl.run([&](TaskContext &context) {
+            crossRes = adapter.compare(context, {});
+            return crossRes.ok;
+        });
+        QCOMPARE(crossDone.state, TaskState::Completed);
+        QVERIFY(crossRes.ok && !crossRes.equal);
+    }
     error.clear();
     QVERIFY(!adapter.open(dir.path(), rightPath, &error));
     QVERIFY(error.contains(QStringLiteral("表格文件")));

@@ -2,16 +2,25 @@
 #define HTMLTABLEPARSER_H
 
 #include <QString>
+#include <QStringList>
 
 namespace htmltable {
 
 constexpr qint64 kMaximumHtmlBytes = 64ll * 1024ll * 1024ll;
+constexpr quint64 kMaxCells = 1000000ull;
+
+struct ParseOptions {
+    int tableIndex = 0;
+    bool expandMerged = true;
+};
 
 bool isHtmlPath(const QString& path);
+QStringList tableNames(const QString& htmlPath, QString* error);
 bool convertToTabSeparated(const QString& htmlPath,
                            const QString& outputPath,
                            bool hasHeader,
-                           QString* error);
+                           QString* error,
+                           const ParseOptions& options = ParseOptions());
 
 } // namespace htmltable
 

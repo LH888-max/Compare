@@ -683,13 +683,26 @@ int main(int argc, char* argv[])
                          && json.value(QStringLiteral("differencesRetained")).toInt() == 1,
                          "HTML table CLI should preserve table differences in JSON");
 
+    failures += !require(writeFile(tableLeft, QByteArray("Name,Value\nA,1\n")),
+                         "CSV fixture matching HTML table should be written");
     exitCode = runCommand(QStringList() << QStringLiteral("Compare.exe")
                                         << QStringLiteral("--table-compare")
                                         << htmlLeft << tableLeft,
                           &output, &errors);
-    failures += !require(exitCode == commandline::ErrorExit
-                         && errors.contains(QStringLiteral("不能混用 XLSX、HTML 和 CSV/TSV")),
-                         "HTML table CLI should reject mixing HTML with CSV or TSV");
+    json = parseJson(output);
+    failures += !require(exitCode == commandline::EqualExit
+                         && json.value(QStringLiteral("equal")).toBool(),
+                         "table CLI should allow cross-format HTML and CSV comparison");
+
+    const QString htmlReportPath = directory.filePath(QStringLiteral("table_diff.html"));
+    exitCode = runCommand(QStringList() << QStringLiteral("Compare.exe")
+                                        << QStringLiteral("--table-compare")
+                                        << htmlLeft << htmlRight
+                                        << QStringLiteral("--report") << htmlReportPath,
+                          &output, &errors);
+    failures += !require(exitCode == commandline::DifferentExit
+                         && QFile::exists(htmlReportPath),
+                         "table CLI should export HTML report when report path ends with .html");
 
     failures += !require(writeFile(tableLeft, QByteArray("id,name,amount,time,note\n1,Alice,10.00,2026-08-07T00:00:00,x\n"))
                          && writeFile(tableRight, QByteArray("name,id,time,amount,note\nalice,1,2026-08-07T00:00:30,10.05,y\n")),

@@ -150,6 +150,9 @@ public:
             }
             if (quoteClosed
                 && value != delimiter_ && value != '\r' && value != '\n') {
+                if (value == ' ' || value == '\t') {
+                    continue;
+                }
                 error_ = text("引号字段闭合后存在无效字符：") + file_.fileName();
                 failed_ = true;
                 return false;
@@ -855,6 +858,7 @@ TableDifference::TableDifference()
 
 TableCompareOptions::TableCompareOptions()
     : delimiter(','),
+      delimiterB(0),
       hasHeader(true),
       keyColumn(-1),
       ignoreWhitespace(false),
@@ -863,11 +867,18 @@ TableCompareOptions::TableCompareOptions()
       numericTolerance(0.0),
       dateTimeToleranceSeconds(0),
       xlsxSheetName(),
+      leftSheetName(),
+      rightSheetName(),
+      leftHtmlTable(0),
+      rightHtmlTable(0),
+      mergeMode(0),
+      formulaMode(0),
       sortByKeyColumns(false),
       sortMemoryBytes(64ll * 1024ll * 1024ll),
       lookaheadRecords(16),
       maxRecordBytes(1024ll * 1024ll),
       maxDifferences(10000),
+      maxEqualRows(0),
       stopAfterMaxDifferences(true)
 {
 }
@@ -886,7 +897,8 @@ TableCompareResult::TableCompareResult()
     : ok(false),
       canceled(false),
       equal(false),
-      maxDifferencesReached(false)
+      maxDifferencesReached(false),
+      equalRowsFound(0)
 {
 }
 
@@ -901,6 +913,8 @@ QString differenceKindName(DifferenceKind kind)
         return text("仅右侧");
     case HeaderDifferent:
         return text("表头不同");
+    case Equal:
+        return text("相同");
     }
     return QString();
 }
@@ -918,7 +932,9 @@ TableCompareResult compareTables(const QString& pathA,
         result.error = text("左侧或右侧表格文件不存在。");
         return result;
     }
+    const char rightDelimiter = options.delimiterB != 0 ? options.delimiterB : options.delimiter;
     if (options.delimiter == '"' || options.delimiter == '\r' || options.delimiter == '\n'
+        || rightDelimiter == '"' || rightDelimiter == '\r' || rightDelimiter == '\n'
         || options.keyColumn < -1 || options.keyColumn > 4095
         || options.keyColumns.size() > 4096
         || options.numericTolerance < 0.0
@@ -972,7 +988,7 @@ TableCompareResult compareTables(const QString& pathA,
                                   options.maxRecordBytes,
                                   shouldCancel);
     DelimitedRecordReader readerB(pathB,
-                                  options.delimiter,
+                                  rightDelimiter,
                                   options.maxRecordBytes,
                                   shouldCancel);
     if (!readerA.open() || !readerB.open()) {
@@ -1037,6 +1053,34 @@ TableCompareResult compareTables(const QString& pathA,
         if (result.progress.differencesFound >= options.maxDifferences) {
             result.maxDifferencesReached = true;
         }
+    };
+    const auto appendEqual = [&](const TableRecord* left,
+                                 const TableRecord* right) {
+        ++result.equalRowsFound;
+        if (options.maxEqualRows == 0
+            || static_cast<quint64>(result.equalRows.size()) >= options.maxEqualRows
+            || result.equalRows.size() >= (std::numeric_limits<int>::max)()) {
+            return;
+        }
+        TableDifference row;
+        row.kind = Equal;
+        if (left) {
+            row.rowA = left->rowNumber;
+            row.offsetA = left->offset;
+            row.previewA = left->preview;
+            row.key = left->key;
+            row.fieldCountA = left->fields.size();
+        }
+        if (right) {
+            row.rowB = right->rowNumber;
+            row.offsetB = right->offset;
+            row.previewB = right->preview;
+            if (row.key.isEmpty()) {
+                row.key = right->key;
+            }
+            row.fieldCountB = right->fields.size();
+        }
+        result.equalRows.append(row);
     };
 
     QVector<int> rightColumnOrder;
@@ -1253,6 +1297,8 @@ TableCompareResult compareTables(const QString& pathA,
             } else if (leftRecord.matchKey == rightRecord.matchKey) {
                 if (!fieldsEqual(leftRecord.fields, rightRecord.fields, options)) {
                     appendDifference(Modified, &leftRecord, &rightRecord);
+                } else {
+                    appendEqual(&leftRecord, &rightRecord);
                 }
                 if (!leftRun->read(&leftRecord, &leftAtEnd, &result.error)
                     || !rightRun->read(&rightRecord, &rightAtEnd, &result.error)) {
@@ -1344,6 +1390,8 @@ TableCompareResult compareTables(const QString& pathA,
                    || left.first().matchKey == right.first().matchKey) {
             if (!fieldsEqual(left.first().fields, right.first().fields, options)) {
                 appendDifference(Modified, &left.first(), &right.first());
+            } else {
+                appendEqual(&left.first(), &right.first());
             }
             left.removeFirst();
             right.removeFirst();

@@ -81,9 +81,22 @@ bool saveTableReportCsv(const QString& path,
     stream << csvField(text("项目")) << ',' << csvField(text("值")) << '\n';
     stream << csvField(text("左侧文件")) << ',' << csvField(leftPath) << '\n';
     stream << csvField(text("右侧文件")) << ',' << csvField(rightPath) << '\n';
-    if (!options.xlsxSheetName.isEmpty()) {
+    const QString leftSheet = !options.leftSheetName.isEmpty()
+        ? options.leftSheetName : options.xlsxSheetName;
+    const QString rightSheet = !options.rightSheetName.isEmpty()
+        ? options.rightSheetName : options.xlsxSheetName;
+    if (!leftSheet.isEmpty() && leftSheet == rightSheet) {
         stream << csvField(text("XLSX 工作表")) << ','
-               << csvField(options.xlsxSheetName) << '\n';
+               << csvField(leftSheet) << '\n';
+    } else {
+        if (!leftSheet.isEmpty()) {
+            stream << csvField(text("左侧 XLSX 工作表")) << ','
+                   << csvField(leftSheet) << '\n';
+        }
+        if (!rightSheet.isEmpty()) {
+            stream << csvField(text("右侧 XLSX 工作表")) << ','
+                   << csvField(rightSheet) << '\n';
+        }
     }
     stream << csvField(text("分隔符字节")) << ','
            << csvField(QString::number(static_cast<unsigned char>(options.delimiter))) << '\n';
@@ -140,6 +153,97 @@ bool saveTableReportCsv(const QString& path,
     if (stream.status() != QTextStream::Ok || !file.commit()) {
         if (error) {
             *error = text("无法保存表格比较报告：") + file.errorString();
+        }
+        return false;
+    }
+    return true;
+}
+
+bool saveTableReportHtml(const QString& path,
+                         const QString& leftPath,
+                         const QString& rightPath,
+                         const TableCompareOptions& options,
+                         const TableCompareResult& result,
+                         QString* error)
+{
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        if (error) {
+            *error = text("无法写入 HTML 表格比较报告：") + file.errorString();
+        }
+        return false;
+    }
+
+    const auto esc = [](const QString& value) { return value.toHtmlEscaped(); };
+    const QString leftSheet = !options.leftSheetName.isEmpty()
+        ? options.leftSheetName : options.xlsxSheetName;
+    const QString rightSheet = !options.rightSheetName.isEmpty()
+        ? options.rightSheetName : options.xlsxSheetName;
+
+    QTextStream stream(&file);
+    stream.setEncoding(QStringConverter::Utf8);
+    stream << QStringLiteral("<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">")
+           << QStringLiteral("<title>") << esc(text("Compare 表格比较报告")) << QStringLiteral("</title>")
+           << QStringLiteral("<style>"
+                             "body{font-family:'Segoe UI','Microsoft YaHei UI',sans-serif;margin:24px;color:#111827;background:#f8fafc;}"
+                             "h1{font-size:20px;margin:0 0 12px;}h2{font-size:15px;margin:20px 0 8px;}"
+                             "table{border-collapse:collapse;width:100%;background:#fff;border:1px solid #d8dee6;font-size:13px;}"
+                             "th,td{border:1px solid #e2e8f0;padding:6px 10px;text-align:left;vertical-align:top;}"
+                             "th{background:#f1f5f9;font-weight:600;}"
+                             "tr.mod td{background:#fff7ed;}tr.left td{background:#fef2f2;}tr.right td{background:#ecfdf5;}tr.hdr td{background:#fefce8;}"
+                             ".mono{font-family:'Cascadia Mono','Consolas',monospace;white-space:pre-wrap;word-break:break-all;}"
+                             "</style></head><body>");
+    stream << QStringLiteral("<h1>") << esc(text("Compare 表格差异报告")) << QStringLiteral("</h1>");
+    stream << QStringLiteral("<table><tbody>");
+    const auto addMeta = [&](const QString& k, const QString& v) {
+        stream << QStringLiteral("<tr><th style=\"width:180px\">") << esc(k)
+               << QStringLiteral("</th><td class=\"mono\">") << esc(v)
+               << QStringLiteral("</td></tr>");
+    };
+    addMeta(text("左侧文件"), leftPath);
+    addMeta(text("右侧文件"), rightPath);
+    if (!leftSheet.isEmpty()) addMeta(text("左侧工作表"), leftSheet);
+    if (!rightSheet.isEmpty()) addMeta(text("右侧工作表"), rightSheet);
+    addMeta(text("关键列"), keyColumnList(options).isEmpty() ? text("按行顺序") : keyColumnList(options));
+    addMeta(text("发现差异数"), QString::number(result.progress.differencesFound));
+    addMeta(text("相同行数"), QString::number(result.equalRowsFound));
+    addMeta(text("导出差异数"), QString::number(result.differences.size()));
+    addMeta(text("扫描完整性"),
+            result.maxDifferencesReached && options.stopAfterMaxDifferences
+                ? text("达到保留上限后提前停止，后续记录未扫描")
+                : text("已完整扫描输入范围"));
+    stream << QStringLiteral("</tbody></table>");
+
+    stream << QStringLiteral("<h2>") << esc(text("差异明细")) << QStringLiteral("</h2>");
+    stream << QStringLiteral("<table><thead><tr>")
+           << QStringLiteral("<th>") << esc(text("类型")) << QStringLiteral("</th>")
+           << QStringLiteral("<th>") << esc(text("A 行")) << QStringLiteral("</th>")
+           << QStringLiteral("<th>") << esc(text("B 行")) << QStringLiteral("</th>")
+           << QStringLiteral("<th>") << esc(text("键")) << QStringLiteral("</th>")
+           << QStringLiteral("<th>") << esc(text("变化列")) << QStringLiteral("</th>")
+           << QStringLiteral("<th>") << esc(text("左侧内容 A")) << QStringLiteral("</th>")
+           << QStringLiteral("<th>") << esc(text("右侧内容 B")) << QStringLiteral("</th>")
+           << QStringLiteral("</tr></thead><tbody>");
+    for (const TableDifference& diff : result.differences) {
+        const QString rowClass = diff.kind == Modified ? QStringLiteral("mod")
+            : diff.kind == LeftOnly ? QStringLiteral("left")
+            : diff.kind == RightOnly ? QStringLiteral("right")
+            : QStringLiteral("hdr");
+        stream << QStringLiteral("<tr class=\"") << rowClass << QStringLiteral("\">")
+               << QStringLiteral("<td>") << esc(differenceKindName(diff.kind)) << QStringLiteral("</td>")
+               << QStringLiteral("<td class=\"mono\">") << esc(optionalNumber(diff.rowA, diff.rowA)) << QStringLiteral("</td>")
+               << QStringLiteral("<td class=\"mono\">") << esc(optionalNumber(diff.rowB, diff.rowB)) << QStringLiteral("</td>")
+               << QStringLiteral("<td class=\"mono\">") << esc(diff.key) << QStringLiteral("</td>")
+               << QStringLiteral("<td class=\"mono\">") << esc(columnList(diff.changedColumns)) << QStringLiteral("</td>")
+               << QStringLiteral("<td class=\"mono\">") << esc(diff.previewA) << QStringLiteral("</td>")
+               << QStringLiteral("<td class=\"mono\">") << esc(diff.previewB) << QStringLiteral("</td>")
+               << QStringLiteral("</tr>");
+    }
+    stream << QStringLiteral("</tbody></table></body></html>\n");
+    stream.flush();
+    if (stream.status() != QTextStream::Ok || !file.commit()) {
+        if (error) {
+            *error = text("无法保存 HTML 表格比较报告：") + file.errorString();
         }
         return false;
     }

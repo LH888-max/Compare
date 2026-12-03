@@ -66,6 +66,7 @@ private slots:
 private:
     void setRunning(bool running);
     void populateTable();
+    void applyFilter(int filter);
     void notifyInputsChanged();
     bool parseKeyColumns(QVector<int>* columns, QString* error) const;
     bool parseIgnoredColumns(const QVector<int>& keyColumns,
@@ -77,6 +78,9 @@ private:
     QPushButton* leftButton_;
     QPushButton* rightButton_;
     QComboBox* xlsxSheetCombo_;
+    QComboBox* rightSheetCombo_;
+    QComboBox* mergeModeCombo_;
+    QComboBox* formulaModeCombo_;
     QComboBox* delimiterCombo_;
     QCheckBox* headerCheck_;
     QCheckBox* alignColumnsCheck_;
@@ -100,6 +104,9 @@ private:
     QPushButton* exportButton_;
     QProgressBar* progressBar_;
     QLabel* statusLabel_;
+    QToolButton* allButton_;
+    QToolButton* differencesButton_;
+    QToolButton* sameButton_;
     QToolButton* advancedButton_;
     QToolButton* formatButton_;
     QToolButton* swapButton_;

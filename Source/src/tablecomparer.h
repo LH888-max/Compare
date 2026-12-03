@@ -16,7 +16,8 @@ enum DifferenceKind {
     Modified,
     LeftOnly,
     RightOnly,
-    HeaderDifferent
+    HeaderDifferent,
+    Equal
 };
 
 enum TableProgressPhase {
@@ -48,6 +49,7 @@ struct TableCompareOptions {
     TableCompareOptions();
 
     char delimiter;
+    char delimiterB;
     bool hasHeader;
     int keyColumn;
     QVector<int> keyColumns;
@@ -58,12 +60,19 @@ struct TableCompareOptions {
     double numericTolerance;
     qint64 dateTimeToleranceSeconds;
     QString xlsxSheetName;
+    QString leftSheetName;
+    QString rightSheetName;
+    int leftHtmlTable;
+    int rightHtmlTable;
+    int mergeMode;
+    int formulaMode;
     bool sortByKeyColumns;
     qint64 sortMemoryBytes;
     QString sortTemporaryDirectory;
     int lookaheadRecords;
     qint64 maxRecordBytes;
     quint64 maxDifferences;
+    quint64 maxEqualRows;
     bool stopAfterMaxDifferences;
 };
 
@@ -85,11 +94,13 @@ struct TableCompareResult {
     bool canceled;
     bool equal;
     bool maxDifferencesReached;
+    quint64 equalRowsFound;
     QString error;
     QStringList headerA;
     QStringList headerB;
     TableProgress progress;
     QVector<TableDifference> differences;
+    QVector<TableDifference> equalRows;
 };
 
 typedef std::function<bool()> CancelCallback;

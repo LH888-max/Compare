@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QColor>
+#include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QEventLoop>
 #include <QFile>
@@ -143,10 +144,13 @@ int main(int argc, char* argv[])
                  "table comparison should support the compact window width")) {
         return 1;
     }
-    if (!require(allButton->isChecked() && !differencesButton->isEnabled()
-                     && !sameButton->isEnabled() && !minorButton->isEnabled()
-                     && formatButton->isEnabled() && !copyButton->isEnabled(),
-                 "table command states should expose the official hierarchy without faking unavailable filters or copying")) {
+    if (!require(allButton->isChecked() && differencesButton->isEnabled()
+                     && sameButton->isEnabled() && !minorButton->isEnabled()
+                     && formatButton->isEnabled() && !copyButton->isEnabled()
+                     && dialog.findChild<QComboBox*>(QStringLiteral("tableRightSheet")) != nullptr
+                     && dialog.findChild<QComboBox*>(QStringLiteral("tableMergeMode")) != nullptr
+                     && dialog.findChild<QComboBox*>(QStringLiteral("tableFormulaMode")) != nullptr,
+                 "table command states should enable all/diff/same filters and expose sheet/merge/formula controls")) {
         return 1;
     }
     const QString originalLeft = leftEdit->text();
@@ -213,7 +217,7 @@ int main(int argc, char* argv[])
     QTimer poll;
     poll.setInterval(20);
     QObject::connect(&poll, &QTimer::timeout, [&]() {
-        if (start->isEnabled() && table->model()->rowCount() == 2) {
+        if (start->isEnabled() && table->model()->rowCount() == 9) {
             loop.quit();
         }
     });
@@ -221,6 +225,23 @@ int main(int argc, char* argv[])
     poll.start();
     loop.exec();
 
+    const bool dark = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const QColor sameBg = dark ? QColor(24, 48, 36) : QColor(225, 245, 230);
+    const QColor modLeftBg = dark ? QColor(68, 30, 36) : QColor(255, 205, 210);
+    const QColor modRightBg = dark ? QColor(24, 54, 38) : QColor(210, 240, 220);
+    const QColor diffRowBg = dark ? QColor(62, 30, 36) : QColor(255, 225, 228);
+    failures += !require(start->isEnabled() && !cancel->isEnabled()
+                         && table->model()->rowCount() == 9,
+                         "table all filter should display both differing and identical rows");
+    sameButton->click();
+    QApplication::processEvents();
+    failures += !require(table->model()->rowCount() == 7
+                         && table->model()->index(0, 0).data().toString() == QString::fromUtf8("相同")
+                         && table->model()->index(0, 0).data(Qt::BackgroundRole).value<QColor>()
+                                == sameBg,
+                         "table same filter should display only identical rows with green background");
+    differencesButton->click();
+    QApplication::processEvents();
     failures += !require(start->isEnabled() && !cancel->isEnabled()
                          && table->model()->rowCount() == 2
                          && table->model()->index(0, 0).data().toString() == QString::fromUtf8("修改")
@@ -235,11 +256,11 @@ int main(int argc, char* argv[])
                          && table->model()->index(0, 8).data().toString()
                                 == QStringLiteral("name [5] = B")
                          && table->model()->index(0, 7).data(Qt::BackgroundRole).value<QColor>()
-                                == QColor(255, 205, 210)
+                                == modLeftBg
                          && table->model()->index(0, 8).data(Qt::BackgroundRole).value<QColor>()
-                                == QColor(210, 240, 220)
+                                == modRightBg
                          && table->model()->index(0, 0).data(Qt::BackgroundRole).value<QColor>()
-                                == QColor(255, 225, 228)
+                                == diffRowBg
                          && table->isSortingEnabled(),
                          "dialog rules should align columns and suppress tolerated or ignored differences");
     failures += !require(table->isColumnHidden(2) && table->isColumnHidden(4)
@@ -273,7 +294,7 @@ int main(int argc, char* argv[])
         QPainter painter(&paintedCell);
         table->itemDelegate()->paint(&painter, paintOption, table->model()->index(0, 0));
     }
-    failures += !require(paintedCell.pixelColor(0, 0) == QColor(255, 225, 228),
+    failures += !require(paintedCell.pixelColor(0, 0) == diffRowBg,
                          "difference backgrounds should fill the complete cell without rounded gaps");
     paintedCell.fill(Qt::transparent);
     paintOption.state |= QStyle::State_Selected;

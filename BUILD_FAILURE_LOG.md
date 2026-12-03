@@ -1,5 +1,13 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.4 历史遗留清剿与实用性打通
+
+- **V5.4-1 首次全量 CTest 42/47（3 处测试期望待同步）**：
+  1. `test_xlsx_adapter`：Windows 上 `QSaveFile::open(WriteOnly | Text)` 写入 `\r\n`，新增断言直接比较 `"merged\t\n"` 失败；改为规范化去除 `\r` 后校验。
+  2. `test_taskframework::runTable`：历史断言要求 `TableCompareAdapter::open(csv, html)` 返回假并包含 `"不能混用"`，与 V5.4-1 放开跨格式比对冲突；已更新为验证 CSV 与 HTML 跨格式打开并完成比对。
+  3. `test_responsivecommands`（100%/150%/200%）：全部布局与防重叠断言通过，仅 Tab 焦序校验仍期望 `tableXlsxSheet → tableStartButton`，未包含新增的独立右侧工作表下拉框 `tableRightSheet`；已同步焦序列表为 `tableXlsxSheet → tableRightSheet → tableStartButton`。
+- **V5.4-1 首次 Windows 实窗 `test_tablecomparedialog` 100% 失败（深色宿主调色板）**：宿主 Windows 11 深色模式下 `QT_QPA_PLATFORM=windows` 返回深色调色板，`TableResultModel` 正确输出深色背景色，但 `test_tablecomparedialog.cpp` 断言硬编码浅色 RGB；已按 `qApp->palette().color(QPalette::Base).lightnessF() < 0.5` 精确校验浅/深双色调色板。
+
 ## V5.3 F1a 文本比较与合并里程碑及全简体中文安装包
 
 - **严格工作区 Schema 拒绝新增可选字段**：F1a-2 / F1a-3 / F1a-4 为文本比较和三方合并新增了 `alignMode`、`skewTolerance`、`ignoreComments`、`mergeIgnoreComments` 等配置键，首次运行 `test_comparewindow_ui` 时 `saveWorkspaceFile` 因 `CompareWindow::validateWorkspaceForWindow()` 未登记新键报 `未知字段` 导致 6 项用例失败。已按可选字段条件登记入 `expectedKeys` 并校验类型/范围，既保持严格模式又向后兼容历史 `.bfcworkspace` 文件，重跑 47/47 全绿。

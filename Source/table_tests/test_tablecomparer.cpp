@@ -523,6 +523,22 @@ int main(int argc, char* argv[])
     failures += !require(!result.ok && !result.error.isEmpty(),
                          "duplicate primary and additional key columns should be rejected");
 
+    // Trailing space after closing quote tolerance + cross-delimiter + bounded equal rows
+    failures += !require(writeFile(leftPath, QByteArray("id,name\n\"1\" ,\"Alice\" \n\"2\",\"Bob\"\n"))
+                         && writeFile(rightPath, QByteArray("id\tname\n1\tAlice\n2\tChanged\n")),
+                         "tolerant CSV and TSV fixtures should be written");
+    tablecompare::TableCompareOptions crossOpts;
+    crossOpts.delimiter = ',';
+    crossOpts.delimiterB = '\t';
+    crossOpts.maxEqualRows = 100;
+    result = tablecompare::compareTables(leftPath, rightPath, crossOpts);
+    failures += !require(result.ok && !result.equal
+                             && result.differences.size() == 1
+                             && result.equalRowsFound == 1
+                             && result.equalRows.size() == 1
+                             && result.equalRows.first().kind == tablecompare::Equal,
+                         "trailing spaces after closing quote, cross-delimiter, and equal-row retention should work");
+
     if (failures == 0) {
         std::cout << "All table comparer tests passed" << std::endl;
     }

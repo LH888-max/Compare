@@ -2,7 +2,9 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QStringDecoder>
+#include <QTextCodec>
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTextTable>
@@ -61,28 +63,38 @@ QVector<QTextTable*> findTables(QTextFrame* frame)
     return tables;
 }
 
-} // namespace
-
-namespace htmltable {
-
-bool isHtmlPath(const QString& path)
+QString decodeHtml(const QByteArray& raw)
 {
-    const QString suffix = QFileInfo(path).suffix().toLower();
-    return suffix == QStringLiteral("html") || suffix == QStringLiteral("htm");
+    if (raw.startsWith(QByteArray::fromHex("EFBBBF"))) {
+        return QString::fromUtf8(raw.constData() + 3, raw.size() - 3);
+    }
+    if (raw.startsWith(QByteArray::fromHex("FFFE"))) {
+        QStringDecoder decoder(QStringDecoder::Utf16LE);
+        return decoder(raw.mid(2));
+    }
+    if (raw.startsWith(QByteArray::fromHex("FEFF"))) {
+        QStringDecoder decoder(QStringDecoder::Utf16BE);
+        return decoder(raw.mid(2));
+    }
+    QStringDecoder utf8(QStringDecoder::Utf8);
+    const QString decoded = utf8(raw);
+    if (!utf8.hasError()) {
+        return decoded;
+    }
+    if (QTextCodec* gb = QTextCodec::codecForName("GB18030")) {
+        return gb->toUnicode(raw);
+    }
+    return QString::fromLocal8Bit(raw);
 }
 
-bool convertToTabSeparated(const QString& htmlPath,
-                           const QString& outputPath,
-                           bool hasHeader,
-                           QString* error)
+bool readHtmlDocument(const QString& htmlPath, QTextDocument* document, QString* error)
 {
-    Q_UNUSED(hasHeader);
     const QFileInfo inputInfo(htmlPath);
     if (!inputInfo.exists() || !inputInfo.isFile()) {
         if (error) *error = text("HTML 表格文件不存在：") + htmlPath;
         return false;
     }
-    if (inputInfo.size() > kMaximumHtmlBytes) {
+    if (inputInfo.size() > htmltable::kMaximumHtmlBytes) {
         if (error) {
             *error = text("HTML 表格文件超过 64 MiB 读取上限：") + htmlPath;
         }
@@ -94,8 +106,8 @@ bool convertToTabSeparated(const QString& htmlPath,
         if (error) *error = text("无法打开 HTML 表格文件：") + htmlPath;
         return false;
     }
-    QByteArray data = input.read(kMaximumHtmlBytes + 1);
-    if (data.size() > kMaximumHtmlBytes) {
+    const QByteArray data = input.read(htmltable::kMaximumHtmlBytes + 1);
+    if (data.size() > htmltable::kMaximumHtmlBytes) {
         if (error) {
             *error = text("HTML 表格文件超过 64 MiB 读取上限：") + htmlPath;
         }
@@ -105,55 +117,97 @@ bool convertToTabSeparated(const QString& htmlPath,
         if (error) *error = text("读取 HTML 表格文件失败：") + htmlPath;
         return false;
     }
-    if (data.startsWith(QByteArray::fromHex("EFBBBF"))) {
-        data.remove(0, 3);
+    document->setHtml(decodeHtml(data));
+    return true;
+}
+
+} // namespace
+
+namespace htmltable {
+
+bool isHtmlPath(const QString& path)
+{
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    return suffix == QStringLiteral("html") || suffix == QStringLiteral("htm");
+}
+
+QStringList tableNames(const QString& htmlPath, QString* error)
+{
+    QTextDocument document;
+    if (!readHtmlDocument(htmlPath, &document, error)) {
+        return QStringList();
     }
-    QStringDecoder decoder(QStringDecoder::Utf8);
-    const QString html = decoder(data);
-    if (decoder.hasError()) {
-        if (error) *error = text("当前 HTML 表格只支持 UTF-8 编码：") + htmlPath;
+    const QVector<QTextTable*> tables = findTables(document.rootFrame());
+    QStringList names;
+    names.reserve(tables.size());
+    for (int i = 0; i < tables.size(); ++i) {
+        const QTextTable* table = tables.at(i);
+        names.append(text("表格 %1 (%2 行 × %3 列)")
+                         .arg(i + 1)
+                         .arg(table->rows())
+                         .arg(table->columns()));
+    }
+    return names;
+}
+
+bool convertToTabSeparated(const QString& htmlPath,
+                           const QString& outputPath,
+                           bool hasHeader,
+                           QString* error,
+                           const ParseOptions& options)
+{
+    Q_UNUSED(hasHeader);
+    QTextDocument document;
+    if (!readHtmlDocument(htmlPath, &document, error)) {
         return false;
     }
-
-    QTextDocument document;
-    document.setHtml(html);
     const QVector<QTextTable*> tables = findTables(document.rootFrame());
     if (tables.isEmpty()) {
         if (error) *error = text("HTML 文件中没有找到表格：") + htmlPath;
         return false;
     }
-    if (tables.size() != 1) {
+    if (options.tableIndex < 0 || options.tableIndex >= tables.size()) {
         if (error) {
-            *error = text("HTML 文件包含多个表格，当前版本只支持单个表格：") + htmlPath;
+            *error = text("HTML 表格序号超出范围（共 %1 个表格）：")
+                         .arg(tables.size()) + htmlPath;
         }
         return false;
     }
 
-    const QTextTable* table = tables.first();
+    const QTextTable* table = tables.at(options.tableIndex);
     if (table->rows() <= 0 || table->columns() <= 0) {
         if (error) *error = text("HTML 表格没有可比较的行或列：") + htmlPath;
         return false;
     }
+    const quint64 cellCount = static_cast<quint64>(table->rows())
+        * static_cast<quint64>(table->columns());
+    if (cellCount > kMaxCells) {
+        if (error) {
+            *error = text("HTML 表格超过 1000000 个单元格读取上限：") + htmlPath;
+        }
+        return false;
+    }
+
     QByteArray converted;
     for (int row = 0; row < table->rows(); ++row) {
         if (row > 0) converted.append('\n');
         for (int column = 0; column < table->columns(); ++column) {
             if (column > 0) converted.append('\t');
             const QTextTableCell cell = table->cellAt(row, column);
-            if (!cell.isValid() || cell.rowSpan() != 1 || cell.columnSpan() != 1) {
-                if (error) {
-                    *error = text("HTML 表格包含合并单元格，当前版本只支持普通单元格：")
-                        + htmlPath;
-                }
-                return false;
+            if (!cell.isValid()) {
+                continue;
+            }
+            if (!options.expandMerged && (cell.row() != row || cell.column() != column)) {
+                continue;
             }
             converted.append(encodedField(cellText(cell)));
         }
     }
 
-    QFile output(outputPath);
+    QSaveFile output(outputPath);
     if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate)
-        || output.write(converted) != converted.size()) {
+        || output.write(converted) != converted.size()
+        || !output.commit()) {
         if (error) *error = text("无法写入 HTML 表格转换临时文件：") + outputPath;
         return false;
     }

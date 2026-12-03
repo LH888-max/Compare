@@ -164,22 +164,74 @@ int main(int argc, char* argv[])
     const QString formulaPath = directory.filePath(QStringLiteral("formula.xlsx"));
     failures += !require(saveFormulaWorkbook(formulaPath), "formula fixture should be written");
     QString formulaError;
-    failures += !require(!xlsxcompare::convertSheetToTsv(
-                              formulaPath, QStringLiteral("Data"),
-                              directory.filePath(QStringLiteral("formula.tsv")),
-                              &formulaError)
-                             && formulaError.contains(QStringLiteral("公式")),
-                         "formula cells should be rejected in Chinese");
+    const QString formulaValTsv = directory.filePath(QStringLiteral("formula_val.tsv"));
+    const QString formulaTxtTsv = directory.filePath(QStringLiteral("formula_txt.tsv"));
+    xlsxcompare::ReadOptions valueOpts;
+    valueOpts.formulaMode = xlsxcompare::FormulaMode::CachedValue;
+    xlsxcompare::ReadOptions textOpts;
+    textOpts.formulaMode = xlsxcompare::FormulaMode::FormulaText;
+    failures += !require(xlsxcompare::convertSheetToTsv(
+                             formulaPath, QStringLiteral("Data"), formulaValTsv,
+                             &formulaError, xlsxcompare::CancelCallback(), valueOpts),
+                         "formula cells should convert in cached-value mode");
+    failures += !require(xlsxcompare::convertSheetToTsv(
+                             formulaPath, QStringLiteral("Data"), formulaTxtTsv,
+                             &formulaError, xlsxcompare::CancelCallback(), textOpts),
+                         "formula cells should convert in formula-text mode");
+    {
+        QFile fVal(formulaValTsv), fTxt(formulaTxtTsv);
+        failures += !require(fVal.open(QIODevice::ReadOnly) && fVal.readAll().trimmed() == "1\t2",
+                             "cached formula mode should emit cached value 2");
+        failures += !require(fTxt.open(QIODevice::ReadOnly) && fTxt.readAll().trimmed() == "1\t=A1+1",
+                             "formula text mode should emit =A1+1");
+    }
 
     const QString mergedPath = directory.filePath(QStringLiteral("merged.xlsx"));
     failures += !require(saveMergedWorkbook(mergedPath), "merged fixture should be written");
     QString mergedError;
-    failures += !require(!xlsxcompare::convertSheetToTsv(
-                              mergedPath, QStringLiteral("Data"),
-                              directory.filePath(QStringLiteral("merged.tsv")),
-                              &mergedError)
-                             && mergedError.contains(QStringLiteral("合并")),
-                         "merged cells should be rejected in Chinese");
+    const QString mergedExpandTsv = directory.filePath(QStringLiteral("merged_expand.tsv"));
+    const QString mergedTopLeftTsv = directory.filePath(QStringLiteral("merged_topleft.tsv"));
+    xlsxcompare::ReadOptions expandOpts;
+    expandOpts.mergeMode = xlsxcompare::MergeMode::ExpandFill;
+    xlsxcompare::ReadOptions topLeftOpts;
+    topLeftOpts.mergeMode = xlsxcompare::MergeMode::TopLeft;
+    failures += !require(xlsxcompare::convertSheetToTsv(
+                             mergedPath, QStringLiteral("Data"), mergedExpandTsv,
+                             &mergedError, xlsxcompare::CancelCallback(), expandOpts),
+                         "merged cells should convert in expand-fill mode");
+    failures += !require(xlsxcompare::convertSheetToTsv(
+                             mergedPath, QStringLiteral("Data"), mergedTopLeftTsv,
+                             &mergedError, xlsxcompare::CancelCallback(), topLeftOpts),
+                         "merged cells should convert in top-left mode");
+    {
+        QFile fExp(mergedExpandTsv), fTop(mergedTopLeftTsv);
+        failures += !require(fExp.open(QIODevice::ReadOnly) && fExp.readAll().trimmed() == "merged\tmerged",
+                             "expand-fill merge mode should fill merged cells");
+        failures += !require(fTop.open(QIODevice::ReadOnly)
+                                 && fTop.readAll().replace("\r", "") == "merged\t\n",
+                             "top-left merge mode should leave covered cells empty");
+    }
+
+    // Independent sheet pairing across differently-named sheets
+    const QString leftRenamed = directory.filePath(QStringLiteral("renamed_left.xlsx"));
+    const QString rightRenamed = directory.filePath(QStringLiteral("renamed_right.xlsx"));
+    {
+        QXlsx::Document dL, dR;
+        dL.addSheet(QStringLiteral("清单_旧"));
+        dL.selectSheet(QStringLiteral("清单_旧"));
+        dL.write(1, 1, QStringLiteral("k"));
+        dR.addSheet(QStringLiteral("清单_新"));
+        dR.selectSheet(QStringLiteral("清单_新"));
+        dR.write(1, 1, QStringLiteral("k"));
+        failures += !require(dL.saveAs(leftRenamed) && dR.saveAs(rightRenamed),
+                             "renamed-sheet workbooks should be written");
+    }
+    QString pairL, pairR, pairErr;
+    failures += !require(xlsxcompare::chooseSheetPair(leftRenamed, rightRenamed, QString(), QString(),
+                                                      &pairL, &pairR, &pairErr)
+                             && pairL == QStringLiteral("清单_旧")
+                             && pairR == QStringLiteral("清单_新"),
+                         "chooseSheetPair should pair first sheets when names differ");
 
     return failures == 0 ? 0 : 1;
 }

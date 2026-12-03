@@ -3,6 +3,7 @@
 
 #include <QFile>
 #include <QTemporaryDir>
+#include <QTextCodec>
 #include <QtTest>
 
 class HtmlTests : public QObject {
@@ -79,17 +80,64 @@ void HtmlTests::rejectShapes()
     const QString outputPath = directory.filePath(QStringLiteral("output.tsv"));
     QString error;
 
+    // Multi-table selection + out-of-range diagnostic
     QVERIFY(writeFile(inputPath,
                       "<table><tr><td>A</td></tr></table>"
-                      "<table><tr><td>B</td></tr></table>"));
-    QVERIFY(!htmltable::convertToTabSeparated(inputPath, outputPath, false, &error));
-    QVERIFY(error.contains(QStringLiteral("多个表格")));
+                      "<table><tr><td>B</td><td>2</td></tr></table>"));
+    const QStringList names = htmltable::tableNames(inputPath, &error);
+    QCOMPARE(names.size(), 2);
+    htmltable::ParseOptions secondTable;
+    secondTable.tableIndex = 1;
+    QVERIFY2(htmltable::convertToTabSeparated(inputPath, outputPath, false, &error, secondTable),
+             qPrintable(error));
+    {
+        QFile f(outputPath);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll().trimmed(), QByteArray("B\t2"));
+    }
+    htmltable::ParseOptions badIndex;
+    badIndex.tableIndex = 5;
+    QVERIFY(!htmltable::convertToTabSeparated(inputPath, outputPath, false, &error, badIndex));
+    QVERIFY(error.contains(QStringLiteral("序号超出范围")));
 
+    // Merged cells (rowspan / colspan): expand and top-left modes
     QVERIFY(writeFile(inputPath,
                       "<table><tr><td rowspan='2'>A</td><td>B</td></tr>"
                       "<tr><td>C</td></tr></table>"));
-    QVERIFY(!htmltable::convertToTabSeparated(inputPath, outputPath, false, &error));
-    QVERIFY(error.contains(QStringLiteral("合并单元格")));
+    htmltable::ParseOptions expandOpts;
+    expandOpts.expandMerged = true;
+    QVERIFY2(htmltable::convertToTabSeparated(inputPath, outputPath, false, &error, expandOpts),
+             qPrintable(error));
+    {
+        QFile f(outputPath);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), QByteArray("A\tB\nA\tC"));
+    }
+    htmltable::ParseOptions topLeftOpts;
+    topLeftOpts.expandMerged = false;
+    QVERIFY2(htmltable::convertToTabSeparated(inputPath, outputPath, false, &error, topLeftOpts),
+             qPrintable(error));
+    {
+        QFile f(outputPath);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), QByteArray("A\tB\n\tC"));
+    }
+
+    // GB18030 Chinese HTML table fallback
+    QTextCodec* gb = QTextCodec::codecForName("GB18030");
+    QVERIFY(gb != nullptr);
+    const QByteArray gbHtml = gb->fromUnicode(
+        QStringLiteral("<html><body><table><tr><th>名称</th><th>数量</th></tr>"
+                       "<tr><td>中文测试</td><td>42</td></tr></table></body></html>"));
+    QVERIFY(writeFile(inputPath, gbHtml));
+    QVERIFY2(htmltable::convertToTabSeparated(inputPath, outputPath, true, &error),
+             qPrintable(error));
+    {
+        QFile f(outputPath);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString textOut = QString::fromUtf8(f.readAll());
+        QVERIFY(textOut.contains(QStringLiteral("中文测试")));
+    }
 }
 
 QTEST_APPLESS_MAIN(HtmlTests)
