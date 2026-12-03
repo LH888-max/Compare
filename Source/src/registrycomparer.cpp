@@ -219,6 +219,15 @@ bool canonicalizeRegistry(const QString& sourcePath,
         if (lineNumber == 1 && !line.isEmpty() && line.at(0) == QChar(0xfeff)) {
             line.remove(0, 1);
         }
+        const QString initialTrimmed = line.trimmed();
+        if (initialTrimmed.isEmpty() || initialTrimmed.startsWith(QLatin1Char(';'))) {
+            if (line.toUtf8().size() > maxLogicalLineBytes) {
+                *error = text("注册表逻辑行超过安全上限（第 %1 行）。").arg(lineNumber);
+                return false;
+            }
+            updateProgress(static_cast<quint64>(source.pos()), *entries);
+            continue;
+        }
         while (line.trimmed().endsWith(QLatin1Char('\\'))) {
             QString trimmed = line.trimmed();
             trimmed.chop(1);

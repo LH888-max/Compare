@@ -1,11 +1,11 @@
 ﻿#ifndef MyAppVersion
-  #define MyAppVersion "5.3"
+  #define MyAppVersion "5.4"
 #endif
 #ifndef MyAppVersionLabel
-  #define MyAppVersionLabel "V5.3"
+  #define MyAppVersionLabel "V5.4"
 #endif
 #ifndef MyAppBuild
-  #define MyAppBuild "20261201_222000"
+  #define MyAppBuild "20261203_142500"
 #endif
 #ifndef MyRuntimeDir
   #error "MyRuntimeDir must be defined"
@@ -17,7 +17,7 @@
   #error "MyOutputDir must be defined"
 #endif
 #ifndef MyOutputBaseFilename
-  #define MyOutputBaseFilename "Compare_V5.3_Setup_x64"
+  #define MyOutputBaseFilename "Compare_V5.4_Setup_x64"
 #endif
 
 [Setup]

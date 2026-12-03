@@ -145,6 +145,30 @@ int main(int argc, char* argv[])
     failures += !require(!result.ok && !result.error.isEmpty(),
                          "malformed registry exports should return clear diagnostics");
 
+    // V5.4-3: Comment ending with backslash must not swallow the next key/value or fail at EOF
+    {
+        const QString commentLeft = directory.filePath(QStringLiteral("comment_left.reg"));
+        const QString commentRight = directory.filePath(QStringLiteral("comment_right.reg"));
+        const QString leftBody = header
+            + QStringLiteral("; exported from C:\\Program Files\\\r\n")
+            + QStringLiteral("[HKEY_CURRENT_USER\\Software\\CompareTest]\r\n")
+            + QStringLiteral("\"Key\"=\"Old\"\r\n")
+            + QStringLiteral("; trailing backslash at EOF\\\r\n");
+        const QString rightBody = header
+            + QStringLiteral("[HKEY_CURRENT_USER\\Software\\CompareTest]\r\n")
+            + QStringLiteral("\"Key\"=\"New\"\r\n");
+        failures += !require(writeUtf16(commentLeft, leftBody) && writeUtf16(commentRight, rightBody),
+                             "comment backslash registry fixtures should be written");
+        const auto commentRes = registrycompare::compareRegistryExports(commentLeft, commentRight, options);
+        failures += !require(commentRes.ok && commentRes.differences.size() == 1
+                                 && commentRes.differences.first().kind == registrycompare::Modified
+                                 && commentRes.differences.first().identity.contains(
+                                        QStringLiteral("key"), Qt::CaseInsensitive)
+                                 && commentRes.differences.first().valueA == QStringLiteral("Old")
+                                 && commentRes.differences.first().valueB == QStringLiteral("New"),
+                             "comment line ending with backslash must not swallow following registry key/value");
+    }
+
     if (failures == 0) {
         std::cout << "All registry comparer tests passed" << std::endl;
     }

@@ -57,6 +57,31 @@ void FormatRegistryTests::stateReset()
 
     formatregistry::reset();
     QVERIFY(formatregistry::isEnabled(QStringLiteral("archive")));
+
+    // V5.4-3: Smart file-type workflow routing
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.xlsx"), QStringLiteral("b.csv")),
+             QStringLiteral("table"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.txt"), QStringLiteral("b.cpp")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.png"), QStringLiteral("b.jpg")),
+             QStringLiteral("image"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.zip"), QStringLiteral("b.zip")),
+             QStringLiteral("archive"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.exe"), QStringLiteral("b.dll")),
+             QStringLiteral("executable"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.mp3"), QStringLiteral("b.wav")),
+             QStringLiteral("media"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.reg"), QStringLiteral("b.reg")),
+             QStringLiteral("registry"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.bin"), QStringLiteral("b.bin")),
+             QStringLiteral("binary"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.txt"), QStringLiteral("b.bin")),
+             QStringLiteral("binary"));
+
+    formatregistry::setEnabled(QStringLiteral("table"), false);
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.xlsx"), QStringLiteral("b.xlsx")),
+             QStringLiteral("binary"));
+    formatregistry::reset();
 }
 
 QTEST_APPLESS_MAIN(FormatRegistryTests)

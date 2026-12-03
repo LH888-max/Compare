@@ -1,5 +1,7 @@
 #include "formatregistry.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QSettings>
 
 namespace {
@@ -27,15 +29,15 @@ QVector<Rule> defaultRules()
         {QStringLiteral("binary"), QStringLiteral("文件格式"), QStringLiteral("二进制 / 十六进制"),
          {QStringLiteral("*")}, QStringLiteral("Binary / Hex"), 10, true, true,
          QStringLiteral("手动指定：是；64 位偏移和有界流式读取；无内容转换。")},
-        {QStringLiteral("text"), QStringLiteral("文件格式"), QStringLiteral("文本（UTF-8）"),
+        {QStringLiteral("text"), QStringLiteral("文件格式"), QStringLiteral("文本（UTF-8 / UTF-16 / GB18030）"),
          {QStringLiteral("*")}, QStringLiteral("Text"), 20, true, true,
-         QStringLiteral("手动指定：是；UTF-8/兼容文本；编辑总量 64 MiB；无 Word/PDF/RTF 转换。")},
+         QStringLiteral("手动指定：是；支持 UTF-8 / UTF-16 / GB18030 自动探测与无损回写；编辑总量 64 MiB；无 Word/PDF/RTF 转换。")},
         {QStringLiteral("table"), QStringLiteral("文件格式"), QStringLiteral("CSV / TSV / HTML / XLSX 表格"),
          {QStringLiteral("*.csv"), QStringLiteral("*.tsv"), QStringLiteral("*.tab"),
           QStringLiteral("*.txt"), QStringLiteral("*.html"), QStringLiteral("*.htm"),
           QStringLiteral("*.xlsx")},
          QStringLiteral("Table"), 30, true, true,
-         QStringLiteral("手动指定：是；支持分隔文本、HTML 单表、XLSX 工作表和外部排序；XLSX 不计算公式且不支持合并单元格。")},
+         QStringLiteral("手动指定：是；支持 CSV/TSV、HTML 多表、XLSX 工作表（含合并单元格与公式）、跨格式比较与外部排序。")},
         {QStringLiteral("picture"), QStringLiteral("文件格式"), QStringLiteral("图像（Qt 可解码）"),
          {QStringLiteral("*.png"), QStringLiteral("*.jpg"), QStringLiteral("*.jpeg"),
           QStringLiteral("*.bmp"), QStringLiteral("*.gif"), QStringLiteral("*.tif"),
@@ -111,6 +113,97 @@ QString fileDialogFilter(const QString& id)
         }
     }
     return QStringLiteral("所有文件 (*)");
+}
+
+namespace {
+
+QString classifySingleFile(const QString& path)
+{
+    const QFileInfo info(path);
+    const QString fileName = info.fileName();
+    const QString ext = info.suffix().toLower();
+    if (ext == QLatin1String("xlsx") || ext == QLatin1String("csv")
+        || ext == QLatin1String("tsv") || ext == QLatin1String("tab")
+        || ext == QLatin1String("html") || ext == QLatin1String("htm")) {
+        return QStringLiteral("table");
+    }
+    if (ext == QLatin1String("png") || ext == QLatin1String("jpg")
+        || ext == QLatin1String("jpeg") || ext == QLatin1String("bmp")
+        || ext == QLatin1String("gif") || ext == QLatin1String("tif")
+        || ext == QLatin1String("tiff") || ext == QLatin1String("webp")) {
+        return QStringLiteral("image");
+    }
+    if (ext == QLatin1String("zip")) {
+        return QStringLiteral("archive");
+    }
+    if (ext == QLatin1String("exe") || ext == QLatin1String("dll")
+        || ext == QLatin1String("sys") || ext == QLatin1String("ocx")
+        || ext == QLatin1String("cpl")) {
+        return QStringLiteral("executable");
+    }
+    if (ext == QLatin1String("mp3") || ext == QLatin1String("flac")
+        || ext == QLatin1String("wav") || ext == QLatin1String("wave")
+        || ext == QLatin1String("ogg") || ext == QLatin1String("opus")
+        || ext == QLatin1String("mp4") || ext == QLatin1String("m4a")
+        || ext == QLatin1String("m4b")) {
+        return QStringLiteral("media");
+    }
+    if (ext == QLatin1String("reg")) {
+        return QStringLiteral("registry");
+    }
+    static const QStringList kTextExts = {
+        QStringLiteral("txt"), QStringLiteral("md"), QStringLiteral("markdown"),
+        QStringLiteral("log"), QStringLiteral("ini"), QStringLiteral("cfg"),
+        QStringLiteral("conf"), QStringLiteral("toml"), QStringLiteral("yaml"),
+        QStringLiteral("yml"), QStringLiteral("json"), QStringLiteral("xml"),
+        QStringLiteral("sql"), QStringLiteral("sh"), QStringLiteral("bat"),
+        QStringLiteral("cmd"), QStringLiteral("ps1"), QStringLiteral("psm1"),
+        QStringLiteral("c"), QStringLiteral("h"), QStringLiteral("cc"),
+        QStringLiteral("cpp"), QStringLiteral("cxx"), QStringLiteral("hpp"),
+        QStringLiteral("hh"), QStringLiteral("cs"), QStringLiteral("java"),
+        QStringLiteral("kt"), QStringLiteral("py"), QStringLiteral("js"),
+        QStringLiteral("mjs"), QStringLiteral("cjs"), QStringLiteral("ts"),
+        QStringLiteral("tsx"), QStringLiteral("jsx"), QStringLiteral("css"),
+        QStringLiteral("scss"), QStringLiteral("less"), QStringLiteral("vue"),
+        QStringLiteral("svelte"), QStringLiteral("go"), QStringLiteral("rs"),
+        QStringLiteral("rb"), QStringLiteral("php"), QStringLiteral("swift"),
+        QStringLiteral("lua"), QStringLiteral("qml"), QStringLiteral("qss"),
+        QStringLiteral("cmake"), QStringLiteral("gradle"), QStringLiteral("properties"),
+        QStringLiteral("env"), QStringLiteral("gitignore"), QStringLiteral("gitattributes"),
+        QStringLiteral("editorconfig"), QStringLiteral("iss"), QStringLiteral("isl"),
+        QStringLiteral("rc"), QStringLiteral("def")
+    };
+    static const QStringList kTextNames = {
+        QStringLiteral("cmakelists.txt"), QStringLiteral("makefile"),
+        QStringLiteral("dockerfile"), QStringLiteral("license"),
+        QStringLiteral("readme")
+    };
+    if (kTextExts.contains(ext) || kTextNames.contains(fileName.toLower())) {
+        return QStringLiteral("text");
+    }
+    return QStringLiteral("binary");
+}
+
+QString ruleIdForWorkflow(const QString& workflowId)
+{
+    if (workflowId == QLatin1String("image")) {
+        return QStringLiteral("picture");
+    }
+    return workflowId;
+}
+
+} // namespace
+
+QString routeWorkflow(const QString& leftPath, const QString& rightPath)
+{
+    const QString leftKind = classifySingleFile(leftPath);
+    const QString rightKind = classifySingleFile(rightPath);
+    if (leftKind == rightKind && leftKind != QLatin1String("binary")) {
+        if (isEnabled(ruleIdForWorkflow(leftKind))) {
+            return leftKind;
+        }
+    }
+    return QStringLiteral("binary");
 }
 
 } // namespace formatregistry

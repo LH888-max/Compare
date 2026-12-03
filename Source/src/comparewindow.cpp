@@ -3434,24 +3434,58 @@ bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sour
     }
 
     if (leftInfo.isFile() && rightInfo.isFile()) {
-        leftFileEdit_->setText(leftPath);
-        rightFileEdit_->setText(rightPath);
-        leftStartEdit_->setText(text("0"));
-        rightStartEdit_->setText(text("0"));
-        compareLengthEdit_->setText(text("0"));
-        bookmarks_.clear();
-        diffOverview_->clearBookmarks();
-        restoreBookmarks_ = false;
-        showBinaryWorkspace();
-        statusLabel_->setText(text("已从") + sourceName
-                              + text("载入两个文件，正在自动比较。"));
-        refreshBinary(true);
-        return true;
+        return openRoutedFiles(leftPath, rightPath, sourceName);
     }
 
     statusBar()->show();
     statusLabel_->setText(sourceName + text("项目类型不一致：请使用两个文件，或两个文件夹。"));
     return false;
+}
+
+bool CompareWindow::openRoutedFiles(const QString& leftPath,
+                                    const QString& rightPath,
+                                    const QString& sourceName)
+{
+    const QString workflowId = formatregistry::routeWorkflow(leftPath, rightPath);
+    if (workflowId != QLatin1String("binary")) {
+        openSession(workflowId);
+        QWidget* page = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+        if (page) {
+            auto setPath = [page](const QString& name, const QString& path) {
+                if (QLineEdit* edit = page->findChild<QLineEdit*>(name)) {
+                    edit->setText(path);
+                    return true;
+                }
+                if (QComboBox* combo = page->findChild<QComboBox*>(name)) {
+                    combo->setCurrentText(path);
+                    return true;
+                }
+                return false;
+            };
+            const bool leftSet = setPath(workflowId + QStringLiteral("LeftPath"), leftPath);
+            const bool rightSet = setPath(workflowId + QStringLiteral("RightPath"), rightPath);
+            if (leftSet && rightSet) {
+                startWorkflowCompare(page);
+                statusLabel_->setText(text("已从") + sourceName
+                                      + text("按类型自动打开两个文件并开始比较。"));
+                return true;
+            }
+        }
+    }
+
+    leftFileEdit_->setText(leftPath);
+    rightFileEdit_->setText(rightPath);
+    leftStartEdit_->setText(text("0"));
+    rightStartEdit_->setText(text("0"));
+    compareLengthEdit_->setText(text("0"));
+    bookmarks_.clear();
+    diffOverview_->clearBookmarks();
+    restoreBookmarks_ = false;
+    showBinaryWorkspace();
+    statusLabel_->setText(text("已从") + sourceName
+                          + text("载入两个文件，正在自动比较。"));
+    refreshBinary(true);
+    return true;
 }
 
 void CompareWindow::openDroppedUrls(const QVariantList& urls)
@@ -4574,6 +4608,46 @@ bool CompareWindow::validateWorkspaceForWindow(
             }
         }
 
+        if (entry.workflowId == QLatin1String("folder")) {
+            for (const char* optKey : {"folderIncludeHidden", "folderCompareEmptyDirs"}) {
+                const QString key = QString::fromLatin1(optKey);
+                const QJsonValue val = entry.state.value(key);
+                if (!val.isUndefined()) {
+                    if (!val.isBool()) {
+                        if (error) *error = text("工作区文件夹隐藏/空目录选项参数无效。");
+                        return false;
+                    }
+                    expectedKeys.insert(key);
+                }
+            }
+        }
+
+        if (entry.workflowId == QLatin1String("table")) {
+            for (const char* sheetKey : {"tableLeftSheet", "tableRightSheet"}) {
+                const QString key = QString::fromLatin1(sheetKey);
+                const QJsonValue val = entry.state.value(key);
+                if (!val.isUndefined()) {
+                    if (!val.isString() || val.toString().size() > 512) {
+                        if (error) *error = text("工作区表格工作表参数无效。");
+                        return false;
+                    }
+                    expectedKeys.insert(key);
+                }
+            }
+            for (const char* modeKey : {"tableMergeMode", "tableFormulaMode"}) {
+                const QString key = QString::fromLatin1(modeKey);
+                const QJsonValue val = entry.state.value(key);
+                if (!val.isUndefined()) {
+                    const int v = val.toInt(-1);
+                    if (!val.isDouble() || val.toDouble() != v || v < 0 || v > 1) {
+                        if (error) *error = text("工作区表格合并或公式模式参数无效。");
+                        return false;
+                    }
+                    expectedKeys.insert(key);
+                }
+            }
+        }
+
         if (entry.workflowId == QLatin1String("merge")) {
             const QJsonValue commentVal = entry.state.value(
                 QStringLiteral("mergeIgnoreComments"));
@@ -5030,16 +5104,7 @@ void CompareWindow::openFolderFiles(const QString& leftPath, const QString& righ
         return;
     }
 
-    leftFileEdit_->setText(leftPath);
-    rightFileEdit_->setText(rightPath);
-    leftStartEdit_->setText(text("0"));
-    rightStartEdit_->setText(text("0"));
-    compareLengthEdit_->setText(text("0"));
-    bookmarks_.clear();
-    diffOverview_->clearBookmarks();
-    restoreBookmarks_ = false;
-    showBinaryWorkspace();
-    startCompare();
+    openRoutedFiles(leftPath, rightPath, text("文件夹比较"));
 }
 
 void CompareWindow::openTextOffsets(const QString& leftPath,

@@ -1,5 +1,7 @@
 #include "archivecomparer.h"
 #include "archivereport.h"
+#include "textcodec.h"
+#include "textcodec.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -283,6 +285,43 @@ int main(int argc, char* argv[])
     failures += !require(!result.ok
                          && result.error.contains(QString::fromUtf8("条目数量超过")),
                          "ZIP central-directory entry limit should reject oversized input");
+
+    // V5.4-2: Non-UTF-8 flag (0x0000) GB18030 Chinese ZIP entry name should decode cleanly
+    {
+        const QString chinesePath = QString::fromUtf8("中文目录/测试说明.txt");
+        const QByteArray gbName = textcodec::encodeText(
+            chinesePath, textcodec::Encoding::Gb18030, false, QByteArray("\n"));
+        QByteArray gbEntry;
+        append32(&gbEntry, 0x02014b50u);
+        append16(&gbEntry, 20);
+        append16(&gbEntry, 20);
+        append16(&gbEntry, 0x0000u); // No UTF-8 flag (classic Windows GBK ZIP)
+        append16(&gbEntry, 0);
+        append16(&gbEntry, 0);
+        append16(&gbEntry, 0);
+        append32(&gbEntry, 0x12345678u);
+        append32(&gbEntry, 10);
+        append32(&gbEntry, 10);
+        append16(&gbEntry, static_cast<quint16>(gbName.size()));
+        append16(&gbEntry, 0);
+        append16(&gbEntry, 0);
+        append16(&gbEntry, 0);
+        append16(&gbEntry, 0);
+        append32(&gbEntry, 0);
+        append32(&gbEntry, 0);
+        gbEntry += gbName;
+
+        const QByteArray utf8Entry = centralEntry(chinesePath, 0x12345678u, 10, 0, false);
+        failures += !require(writeFile(leftPath, classicArchive({gbEntry}))
+                             && writeFile(rightPath, classicArchive({utf8Entry})),
+                             "GB18030 and UTF-8 Chinese ZIP fixtures should be written");
+        const auto zipEncRes = archivecompare::compareArchives(leftPath, rightPath);
+        failures += !require(zipEncRes.ok && zipEncRes.differences.size() == 1
+                                 && zipEncRes.differences.first().status == archivecompare::Equal
+                                 && zipEncRes.differences.first().left.path == chinesePath
+                                 && zipEncRes.differences.first().right.path == chinesePath,
+                             "non-UTF-8 flag GB18030 ZIP entry name should decode as Chinese and match UTF-8 entry");
+    }
 
     if (failures == 0) {
         std::cout << "All archive comparer tests passed" << std::endl;

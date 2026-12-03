@@ -169,10 +169,12 @@ ImageCompareResult compareImages(const QString& pathA,
             / result.regionHeight;
     QVector<quint8> changedBlocks(blockColumns * blockRows, 0);
 
-    // A full-size mask is useful for normal images, but would defeat the
-    // bounded tile path for very large images.
+    // A full-size mask and single-pass decode avoid re-decoding PNG/JPG/WebP
+    // once per 512x512 tile for normal images while preserving bounded tiled
+    // decoding for oversized (>64M px) images.
+    constexpr quint64 kFullDecodePixelLimit = 64ull * 1024ull * 1024ull;
     const bool createFullDifferenceImage = options.createDifferenceImage
-        && canvasPixels <= 64ull * 1024ull * 1024ull;
+        && canvasPixels <= kFullDecodePixelLimit;
     if (createFullDifferenceImage) {
         result.differenceImage = QImage(width, height, QImage::Format_ARGB32);
         if (result.differenceImage.isNull() && width > 0 && height > 0) {
@@ -180,6 +182,37 @@ ImageCompareResult compareImages(const QString& pathA,
             return result;
         }
         result.differenceImage.fill(qRgba(0, 0, 0, 255));
+    }
+
+    const quint64 pixelsA = quint64(result.widthA) * result.heightA;
+    const quint64 pixelsB = quint64(result.widthB) * result.heightB;
+    const bool decodeOnce = pixelsA <= kFullDecodePixelLimit
+        && pixelsB <= kFullDecodePixelLimit;
+    QImage fullA;
+    QImage fullB;
+    if (decodeOnce) {
+        if (shouldCancel && shouldCancel()) {
+            result.canceled = true;
+            return result;
+        }
+        QImageReader fullReaderA(pathA);
+        fullReaderA.setAutoTransform(true);
+        fullA = fullReaderA.read().convertToFormat(QImage::Format_ARGB32);
+        if (result.widthA > 0 && result.heightA > 0 && fullA.isNull()) {
+            result.error = text("无法读取左侧图像：") + fullReaderA.errorString();
+            return result;
+        }
+        if (shouldCancel && shouldCancel()) {
+            result.canceled = true;
+            return result;
+        }
+        QImageReader fullReaderB(pathB);
+        fullReaderB.setAutoTransform(true);
+        fullB = fullReaderB.read().convertToFormat(QImage::Format_ARGB32);
+        if (result.widthB > 0 && result.heightB > 0 && fullB.isNull()) {
+            result.error = text("无法读取右侧图像：") + fullReaderB.errorString();
+            return result;
+        }
     }
 
     ImageProgress progress;
@@ -198,43 +231,52 @@ ImageCompareResult compareImages(const QString& pathA,
             const QRect tile(tileLeft, tileTop,
                              qMin(tileSize, width - tileLeft),
                              qMin(tileSize, height - tileTop));
-            QImageReader readerA(pathA);
-            QImageReader readerB(pathB);
-            readerA.setAutoTransform(true);
-            readerB.setAutoTransform(true);
-            readerA.setClipRect(tile);
-            readerB.setClipRect(tile);
-            QImage imageA = readerA.read().convertToFormat(QImage::Format_ARGB32);
-            QImage imageB = readerB.read().convertToFormat(QImage::Format_ARGB32);
-            if (shouldCancel && shouldCancel()) {
-                result.canceled = true;
-                return result;
-            }
-            if ((tile.left() < result.widthA && tile.top() < result.heightA
-                 && imageA.isNull())
-                || (tile.left() < result.widthB && tile.top() < result.heightB
-                    && imageB.isNull())) {
-                result.error = text("无法分块读取图像：")
-                    + (imageA.isNull() ? readerA.errorString() : readerB.errorString());
-                return result;
+            QImage tileA;
+            QImage tileB;
+            if (!decodeOnce) {
+                QImageReader readerA(pathA);
+                QImageReader readerB(pathB);
+                readerA.setAutoTransform(true);
+                readerB.setAutoTransform(true);
+                readerA.setClipRect(tile);
+                readerB.setClipRect(tile);
+                tileA = readerA.read().convertToFormat(QImage::Format_ARGB32);
+                tileB = readerB.read().convertToFormat(QImage::Format_ARGB32);
+                if (shouldCancel && shouldCancel()) {
+                    result.canceled = true;
+                    return result;
+                }
+                if ((tile.left() < result.widthA && tile.top() < result.heightA
+                     && tileA.isNull())
+                    || (tile.left() < result.widthB && tile.top() < result.heightB
+                        && tileB.isNull())) {
+                    result.error = text("无法分块读取图像：")
+                        + (tileA.isNull() ? readerA.errorString() : readerB.errorString());
+                    return result;
+                }
             }
             for (int localY = 0; localY < tile.height(); ++localY) {
-                const QRgb* rowA = localY < imageA.height()
-                    ? reinterpret_cast<const QRgb*>(imageA.constScanLine(localY)) : 0;
-                const QRgb* rowB = localY < imageB.height()
-                    ? reinterpret_cast<const QRgb*>(imageB.constScanLine(localY)) : 0;
+                const int y = tile.top() + localY;
+                const QRgb* rowA = decodeOnce
+                    ? (y < fullA.height() ? reinterpret_cast<const QRgb*>(fullA.constScanLine(y)) : 0)
+                    : (localY < tileA.height() ? reinterpret_cast<const QRgb*>(tileA.constScanLine(localY)) : 0);
+                const QRgb* rowB = decodeOnce
+                    ? (y < fullB.height() ? reinterpret_cast<const QRgb*>(fullB.constScanLine(y)) : 0)
+                    : (localY < tileB.height() ? reinterpret_cast<const QRgb*>(tileB.constScanLine(localY)) : 0);
                 QRgb* differenceRow = createFullDifferenceImage
-                    ? reinterpret_cast<QRgb*>(result.differenceImage.scanLine(tile.top() + localY)) : 0;
+                    ? reinterpret_cast<QRgb*>(result.differenceImage.scanLine(y)) : 0;
                 for (int localX = 0; localX < tile.width(); ++localX) {
                     const int x = tile.left() + localX;
-                    const int y = tile.top() + localY;
-                    const bool hasA = rowA && localX < imageA.width()
+                    const int srcX = decodeOnce ? x : localX;
+                    const int srcW_A = decodeOnce ? fullA.width() : tileA.width();
+                    const int srcW_B = decodeOnce ? fullB.width() : tileB.width();
+                    const bool hasA = rowA && srcX < srcW_A
                         && x < result.widthA && y < result.heightA;
-                    const bool hasB = rowB && localX < imageB.width()
+                    const bool hasB = rowB && srcX < srcW_B
                         && x < result.widthB && y < result.heightB;
                     if (!hasA && !hasB) continue;
                     const int difference = hasA && hasB
-                        ? channelDifference(rowA[localX], rowB[localX], options.includeAlpha) : 255;
+                        ? channelDifference(rowA[srcX], rowB[srcX], options.includeAlpha) : 255;
                     result.maxChannelDifference = qMax(result.maxChannelDifference, difference);
                     if (!hasA || !hasB || difference > options.channelTolerance) {
                         ++result.differingPixels;
@@ -246,7 +288,7 @@ ImageCompareResult compareImages(const QString& pathA,
                         maximumY = qMax(maximumY, y);
                         if (differenceRow) differenceRow[x] = qRgba(255, 45, 45, 255);
                     } else if (differenceRow) {
-                        const int gray = qGray(rowA[localX]);
+                        const int gray = qGray(rowA[srcX]);
                         differenceRow[x] = qRgba(gray / 4, gray / 4, gray / 4, 255);
                     }
                 }

@@ -1,4 +1,5 @@
 #include "tablecomparer.h"
+#include "textcodec.h"
 
 #include <QDateTime>
 #include <QDataStream>
@@ -69,6 +70,7 @@ public:
           delimiter_(delimiter),
           maxRecordBytes_(maxRecordBytes),
           shouldCancel_(shouldCancel),
+          encoding_(textcodec::Encoding::Utf8),
           bufferPosition_(0),
           bytesConsumed_(0),
           recordNumber_(0),
@@ -84,13 +86,22 @@ public:
             failed_ = true;
             return false;
         }
-        if (file_.peek(3) == QByteArrayLiteral("\xef\xbb\xbf")) {
-            if (!file_.seek(3)) {
-                error_ = text("无法读取表格文件的 UTF-8 签名：") + file_.fileName();
-                failed_ = true;
-                return false;
+        const QByteArray probe = file_.peek(65536);
+        bool hasBom = false;
+        if (!textcodec::detectEncoding(probe, &encoding_, &hasBom, true)) {
+            encoding_ = textcodec::Encoding::Utf8;
+            hasBom = false;
+        }
+        if (hasBom) {
+            const int bom = textcodec::bomLength(probe, encoding_);
+            if (bom > 0) {
+                if (!file_.seek(bom)) {
+                    error_ = text("无法读取表格文件的编码签名：") + file_.fileName();
+                    failed_ = true;
+                    return false;
+                }
+                bytesConsumed_ = static_cast<quint64>(bom);
             }
-            bytesConsumed_ = 3;
         }
         return true;
     }
@@ -150,6 +161,9 @@ public:
             }
             if (quoteClosed
                 && value != delimiter_ && value != '\r' && value != '\n') {
+                if (value == ' ' || value == '\t') {
+                    continue;
+                }
                 error_ = text("引号字段闭合后存在无效字符：") + file_.fileName();
                 failed_ = true;
                 return false;
@@ -176,13 +190,27 @@ public:
                 fieldStarted = true;
             }
         }
+        if (encoding_ == textcodec::Encoding::Gb18030) {
+            for (int i = 0; i < fields->size(); ++i) {
+                if (!fields->at(i).isEmpty()) {
+                    (*fields)[i] = textcodec::decodeLine(fields->at(i), encoding_).toUtf8();
+                }
+            }
+        }
         ++recordNumber_;
         *rowNumber = recordNumber_;
         *offset = startOffset;
         return true;
     }
 
-    quint64 bytesRead() const { return bytesConsumed_; }
+    quint64 bytesRead() const
+    {
+        if (encoding_ == textcodec::Encoding::Utf16Le
+            || encoding_ == textcodec::Encoding::Utf16Be) {
+            return static_cast<quint64>(file_.pos());
+        }
+        return bytesConsumed_;
+    }
     bool failed() const { return failed_; }
     bool canceled() const { return canceled_; }
     QString error() const { return error_; }
@@ -190,7 +218,20 @@ public:
 private:
     bool refill()
     {
-        buffer_ = file_.read(1024 * 1024);
+        if (encoding_ == textcodec::Encoding::Utf16Le
+            || encoding_ == textcodec::Encoding::Utf16Be) {
+            QByteArray raw = pendingUtf16_ + file_.read(1024 * 1024);
+            pendingUtf16_.clear();
+            if (!raw.isEmpty() && (raw.size() % 2) != 0 && !file_.atEnd()) {
+                pendingUtf16_ = raw.right(1);
+                raw.chop(1);
+            }
+            buffer_ = raw.isEmpty()
+                ? QByteArray()
+                : textcodec::decodeLine(raw, encoding_).toUtf8();
+        } else {
+            buffer_ = file_.read(1024 * 1024);
+        }
         bufferPosition_ = 0;
         if (!buffer_.isEmpty()) {
             return true;
@@ -225,6 +266,8 @@ private:
     char delimiter_;
     qint64 maxRecordBytes_;
     tablecompare::CancelCallback shouldCancel_;
+    textcodec::Encoding encoding_;
+    QByteArray pendingUtf16_;
     QByteArray buffer_;
     int bufferPosition_;
     quint64 bytesConsumed_;
@@ -855,6 +898,7 @@ TableDifference::TableDifference()
 
 TableCompareOptions::TableCompareOptions()
     : delimiter(','),
+      delimiterB(0),
       hasHeader(true),
       keyColumn(-1),
       ignoreWhitespace(false),
@@ -863,11 +907,18 @@ TableCompareOptions::TableCompareOptions()
       numericTolerance(0.0),
       dateTimeToleranceSeconds(0),
       xlsxSheetName(),
+      leftSheetName(),
+      rightSheetName(),
+      leftHtmlTable(0),
+      rightHtmlTable(0),
+      mergeMode(0),
+      formulaMode(0),
       sortByKeyColumns(false),
       sortMemoryBytes(64ll * 1024ll * 1024ll),
       lookaheadRecords(16),
       maxRecordBytes(1024ll * 1024ll),
       maxDifferences(10000),
+      maxEqualRows(0),
       stopAfterMaxDifferences(true)
 {
 }
@@ -886,7 +937,8 @@ TableCompareResult::TableCompareResult()
     : ok(false),
       canceled(false),
       equal(false),
-      maxDifferencesReached(false)
+      maxDifferencesReached(false),
+      equalRowsFound(0)
 {
 }
 
@@ -901,6 +953,8 @@ QString differenceKindName(DifferenceKind kind)
         return text("仅右侧");
     case HeaderDifferent:
         return text("表头不同");
+    case Equal:
+        return text("相同");
     }
     return QString();
 }
@@ -918,7 +972,9 @@ TableCompareResult compareTables(const QString& pathA,
         result.error = text("左侧或右侧表格文件不存在。");
         return result;
     }
+    const char rightDelimiter = options.delimiterB != 0 ? options.delimiterB : options.delimiter;
     if (options.delimiter == '"' || options.delimiter == '\r' || options.delimiter == '\n'
+        || rightDelimiter == '"' || rightDelimiter == '\r' || rightDelimiter == '\n'
         || options.keyColumn < -1 || options.keyColumn > 4095
         || options.keyColumns.size() > 4096
         || options.numericTolerance < 0.0
@@ -972,7 +1028,7 @@ TableCompareResult compareTables(const QString& pathA,
                                   options.maxRecordBytes,
                                   shouldCancel);
     DelimitedRecordReader readerB(pathB,
-                                  options.delimiter,
+                                  rightDelimiter,
                                   options.maxRecordBytes,
                                   shouldCancel);
     if (!readerA.open() || !readerB.open()) {
@@ -1037,6 +1093,34 @@ TableCompareResult compareTables(const QString& pathA,
         if (result.progress.differencesFound >= options.maxDifferences) {
             result.maxDifferencesReached = true;
         }
+    };
+    const auto appendEqual = [&](const TableRecord* left,
+                                 const TableRecord* right) {
+        ++result.equalRowsFound;
+        if (options.maxEqualRows == 0
+            || static_cast<quint64>(result.equalRows.size()) >= options.maxEqualRows
+            || result.equalRows.size() >= (std::numeric_limits<int>::max)()) {
+            return;
+        }
+        TableDifference row;
+        row.kind = Equal;
+        if (left) {
+            row.rowA = left->rowNumber;
+            row.offsetA = left->offset;
+            row.previewA = left->preview;
+            row.key = left->key;
+            row.fieldCountA = left->fields.size();
+        }
+        if (right) {
+            row.rowB = right->rowNumber;
+            row.offsetB = right->offset;
+            row.previewB = right->preview;
+            if (row.key.isEmpty()) {
+                row.key = right->key;
+            }
+            row.fieldCountB = right->fields.size();
+        }
+        result.equalRows.append(row);
     };
 
     QVector<int> rightColumnOrder;
@@ -1253,6 +1337,8 @@ TableCompareResult compareTables(const QString& pathA,
             } else if (leftRecord.matchKey == rightRecord.matchKey) {
                 if (!fieldsEqual(leftRecord.fields, rightRecord.fields, options)) {
                     appendDifference(Modified, &leftRecord, &rightRecord);
+                } else {
+                    appendEqual(&leftRecord, &rightRecord);
                 }
                 if (!leftRun->read(&leftRecord, &leftAtEnd, &result.error)
                     || !rightRun->read(&rightRecord, &rightAtEnd, &result.error)) {
@@ -1344,6 +1430,8 @@ TableCompareResult compareTables(const QString& pathA,
                    || left.first().matchKey == right.first().matchKey) {
             if (!fieldsEqual(left.first().fields, right.first().fields, options)) {
                 appendDifference(Modified, &left.first(), &right.first());
+            } else {
+                appendEqual(&left.first(), &right.first());
             }
             left.removeFirst();
             right.removeFirst();

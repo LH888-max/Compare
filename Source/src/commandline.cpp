@@ -738,8 +738,20 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     const QCommandLineOption sortTempOption(QStringLiteral("sort-temp"),
                                              text("外部排序临时目录。"), text("路径"));
     const QCommandLineOption xlsxSheetOption(QStringLiteral("xlsx-sheet"),
-                                             text("XLSX 工作表名称；留空时选择两侧第一个同名工作表。"),
+                                             text("XLSX 工作表名称（或左侧工作表名称）；留空时优先同名或首表。"),
                                              text("名称"));
+    const QCommandLineOption xlsxRightSheetOption(QStringLiteral("xlsx-right-sheet"),
+                                                  text("右侧 XLSX 工作表名称，支持与左侧异名工作表比对。"),
+                                                  text("名称"));
+    const QCommandLineOption xlsxMergeModeOption(QStringLiteral("xlsx-merge-mode"),
+                                                 text("合并单元格模式：expand（展开填充，默认）或 top-left（仅左上角）。"),
+                                                 text("模式"), QStringLiteral("expand"));
+    const QCommandLineOption xlsxFormulaModeOption(QStringLiteral("xlsx-formula-mode"),
+                                                   text("XLSX 公式比较模式：value（缓存值，默认）或 formula（公式文本）。"),
+                                                   text("模式"), QStringLiteral("value"));
+    const QCommandLineOption htmlTableOption(QStringLiteral("html-table"),
+                                             text("HTML 表格序号（从 0 开始，默认 0）。"),
+                                             text("序号"), QStringLiteral("0"));
     const QCommandLineOption tableLookaheadOption(QStringLiteral("table-lookahead"),
                                                    text("表格关键列重同步窗口，范围 1..1024。"),
                                                    text("数量"), QStringLiteral("16"));
@@ -823,6 +835,10 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     parser.addOption(sortMemoryOption);
     parser.addOption(sortTempOption);
     parser.addOption(xlsxSheetOption);
+    parser.addOption(xlsxRightSheetOption);
+    parser.addOption(xlsxMergeModeOption);
+    parser.addOption(xlsxFormulaModeOption);
+    parser.addOption(htmlTableOption);
     parser.addOption(tableLookaheadOption);
     parser.addOption(recordSizeOption);
     parser.addOption(sizeOnlyOption);
@@ -1194,60 +1210,122 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         const bool rightXlsx = xlsxcompare::isXlsxPath(positional.at(1));
         const bool leftHtml = htmltable::isHtmlPath(positional.at(0));
         const bool rightHtml = htmltable::isHtmlPath(positional.at(1));
-        if (leftHtml != rightHtml || leftXlsx != rightXlsx || (leftHtml && leftXlsx)) {
-            return invocationError(
-                text("表格比较要求左右两侧使用相同的输入格式，不能混用 XLSX、HTML 和 CSV/TSV。"),
-                output, errorOutput);
-        }
-        if (parser.isSet(xlsxSheetOption) && !leftXlsx) {
-            return invocationError(text("--xlsx-sheet 仅适用于左右两侧都是 XLSX 文件。"),
+        if ((parser.isSet(xlsxSheetOption) || parser.isSet(xlsxRightSheetOption))
+            && !leftXlsx && !rightXlsx) {
+            return invocationError(text("--xlsx-sheet / --xlsx-right-sheet 仅适用于包含 XLSX 的比较。"),
                                    output, errorOutput);
         }
+        const QString mergeModeRaw = parser.value(xlsxMergeModeOption).trimmed().toLower();
+        if (mergeModeRaw == QLatin1String("expand")) {
+            tableOptions.mergeMode = 0;
+        } else if (mergeModeRaw == QLatin1String("top-left")) {
+            tableOptions.mergeMode = 1;
+        } else {
+            return invocationError(text("--xlsx-merge-mode 仅支持 expand 或 top-left。"),
+                                   output, errorOutput);
+        }
+        const QString formulaModeRaw = parser.value(xlsxFormulaModeOption).trimmed().toLower();
+        if (formulaModeRaw == QLatin1String("value")) {
+            tableOptions.formulaMode = 0;
+        } else if (formulaModeRaw == QLatin1String("formula")) {
+            tableOptions.formulaMode = 1;
+        } else {
+            return invocationError(text("--xlsx-formula-mode 仅支持 value 或 formula。"),
+                                   output, errorOutput);
+        }
+        if (parser.isSet(htmlTableOption)) {
+            quint64 htmlIdx = 0;
+            if (!parseUnsigned(parser.value(htmlTableOption), text("--html-table"),
+                               &htmlIdx, &tableParseError)
+                || htmlIdx > 10000) {
+                return invocationError(tableParseError.isEmpty()
+                                           ? text("--html-table 必须是非负整数。")
+                                           : tableParseError,
+                                       output, errorOutput);
+            }
+            tableOptions.leftHtmlTable = static_cast<int>(htmlIdx);
+            tableOptions.rightHtmlTable = static_cast<int>(htmlIdx);
+        }
+
         QString leftPath = positional.at(0);
         QString rightPath = positional.at(1);
-        QTemporaryDir htmlTemporaryDirectory;
-        QTemporaryDir xlsxTemporaryDirectory;
-        if (leftXlsx) {
-            if (!xlsxTemporaryDirectory.isValid()) {
-                return invocationError(text("无法创建 XLSX 转换临时目录。"),
-                                       output, errorOutput);
-            }
-            QString xlsxError;
-            const QString sheet = xlsxcompare::chooseSheet(
-                leftPath, rightPath, parser.value(xlsxSheetOption), &xlsxError);
-            if (sheet.isEmpty()) {
-                return invocationError(xlsxError, output, errorOutput);
-            }
-            leftPath = xlsxTemporaryDirectory.filePath(QStringLiteral("left.tsv"));
-            rightPath = xlsxTemporaryDirectory.filePath(QStringLiteral("right.tsv"));
-            const xlsxcompare::CancelCallback shouldCancel =
-                []() { return cancelRequested.load(); };
-            if (!xlsxcompare::convertSheetToTsv(positional.at(0), sheet, leftPath,
-                                                &xlsxError, shouldCancel)
-                || !xlsxcompare::convertSheetToTsv(positional.at(1), sheet, rightPath,
-                                                   &xlsxError, shouldCancel)) {
-                if (cancelRequested.load()) {
-                    return CanceledExit;
-                }
-                return invocationError(xlsxError, output, errorOutput);
-            }
-            tableOptions.delimiter = '\t';
-            tableOptions.xlsxSheetName = sheet;
+        char leftDelim = tableOptions.delimiter;
+        char rightDelim = tableOptions.delimiter;
+        QTemporaryDir tableTempDir;
+        if ((leftXlsx || rightXlsx || leftHtml || rightHtml) && !tableTempDir.isValid()) {
+            return invocationError(text("无法创建表格转换临时目录。"), output, errorOutput);
         }
-        if (leftHtml) {
-            if (!htmlTemporaryDirectory.isValid()) {
-                return invocationError(text("无法创建 HTML 表格转换临时目录。"),
-                                       output, errorOutput);
+
+        xlsxcompare::ReadOptions xlsxOpts;
+        xlsxOpts.mergeMode = tableOptions.mergeMode == 1
+            ? xlsxcompare::MergeMode::TopLeft : xlsxcompare::MergeMode::ExpandFill;
+        xlsxOpts.formulaMode = tableOptions.formulaMode == 1
+            ? xlsxcompare::FormulaMode::FormulaText : xlsxcompare::FormulaMode::CachedValue;
+        const xlsxcompare::CancelCallback shouldCancel =
+            []() { return cancelRequested.load(); };
+
+        QString leftSheet = parser.value(xlsxSheetOption).trimmed();
+        QString rightSheet = parser.isSet(xlsxRightSheetOption)
+            ? parser.value(xlsxRightSheetOption).trimmed()
+            : leftSheet;
+        QString xlsxError;
+        if (leftXlsx && rightXlsx) {
+            if (!xlsxcompare::chooseSheetPair(leftPath, rightPath, leftSheet, rightSheet,
+                                              &leftSheet, &rightSheet, &xlsxError)) {
+                return invocationError(xlsxError, output, errorOutput);
             }
-            leftPath = htmlTemporaryDirectory.filePath(QStringLiteral("left.tsv"));
-            rightPath = htmlTemporaryDirectory.filePath(QStringLiteral("right.tsv"));
+        } else if (leftXlsx) {
+            leftSheet = xlsxcompare::chooseSingleSheet(leftPath, leftSheet, &xlsxError);
+            if (leftSheet.isEmpty()) return invocationError(xlsxError, output, errorOutput);
+        } else if (rightXlsx) {
+            rightSheet = xlsxcompare::chooseSingleSheet(rightPath, rightSheet, &xlsxError);
+            if (rightSheet.isEmpty()) return invocationError(xlsxError, output, errorOutput);
+        }
+
+        if (leftXlsx) {
+            leftPath = tableTempDir.filePath(QStringLiteral("left.tsv"));
+            if (!xlsxcompare::convertSheetToTsv(positional.at(0), leftSheet, leftPath,
+                                                &xlsxError, shouldCancel, xlsxOpts)) {
+                if (cancelRequested.load()) return CanceledExit;
+                return invocationError(xlsxError, output, errorOutput);
+            }
+            leftDelim = '\t';
+            tableOptions.leftSheetName = leftSheet;
+        } else if (leftHtml) {
+            leftPath = tableTempDir.filePath(QStringLiteral("left.tsv"));
+            htmltable::ParseOptions htmlOpts;
+            htmlOpts.tableIndex = tableOptions.leftHtmlTable;
+            htmlOpts.expandMerged = tableOptions.mergeMode != 1;
             if (!htmltable::convertToTabSeparated(positional.at(0), leftPath,
-                                                  tableOptions.hasHeader, &tableParseError)
-                || !htmltable::convertToTabSeparated(positional.at(1), rightPath,
-                                                     tableOptions.hasHeader, &tableParseError)) {
+                                                  tableOptions.hasHeader, &tableParseError, htmlOpts)) {
                 return invocationError(tableParseError, output, errorOutput);
             }
-            tableOptions.delimiter = '\t';
+            leftDelim = '\t';
+        }
+        if (rightXlsx) {
+            rightPath = tableTempDir.filePath(QStringLiteral("right.tsv"));
+            if (!xlsxcompare::convertSheetToTsv(positional.at(1), rightSheet, rightPath,
+                                                &xlsxError, shouldCancel, xlsxOpts)) {
+                if (cancelRequested.load()) return CanceledExit;
+                return invocationError(xlsxError, output, errorOutput);
+            }
+            rightDelim = '\t';
+            tableOptions.rightSheetName = rightSheet;
+        } else if (rightHtml) {
+            rightPath = tableTempDir.filePath(QStringLiteral("right.tsv"));
+            htmltable::ParseOptions htmlOpts;
+            htmlOpts.tableIndex = tableOptions.rightHtmlTable;
+            htmlOpts.expandMerged = tableOptions.mergeMode != 1;
+            if (!htmltable::convertToTabSeparated(positional.at(1), rightPath,
+                                                  tableOptions.hasHeader, &tableParseError, htmlOpts)) {
+                return invocationError(tableParseError, output, errorOutput);
+            }
+            rightDelim = '\t';
+        }
+        tableOptions.delimiter = leftDelim;
+        tableOptions.delimiterB = rightDelim;
+        if (leftXlsx && rightXlsx && leftSheet == rightSheet) {
+            tableOptions.xlsxSheetName = leftSheet;
         }
 
         cancelRequested.store(false);
@@ -1274,14 +1352,17 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         SetConsoleCtrlHandler(consoleControlHandler, FALSE);
 #endif
         if (tableResult.ok && parser.isSet(reportOption)) {
+            const QString reportPath = parser.value(reportOption);
+            const bool htmlReport = reportPath.endsWith(QStringLiteral(".html"), Qt::CaseInsensitive)
+                || reportPath.endsWith(QStringLiteral(".htm"), Qt::CaseInsensitive);
             QString reportError;
-            if (!checkOutput(QFileInfo(parser.value(reportOption)), positional, &reportError)
-                || !tablecompare::saveTableReportCsv(parser.value(reportOption),
-                                                  positional.at(0),
-                                                  positional.at(1),
-                                                  tableOptions,
-                                                  tableResult,
-                                                  &reportError)) {
+            const bool saved = checkOutput(QFileInfo(reportPath), positional, &reportError)
+                && (htmlReport
+                    ? tablecompare::saveTableReportHtml(reportPath, positional.at(0), positional.at(1),
+                                                        tableOptions, tableResult, &reportError)
+                    : tablecompare::saveTableReportCsv(reportPath, positional.at(0), positional.at(1),
+                                                       tableOptions, tableResult, &reportError));
+            if (!saved) {
                 return invocationError(reportError, output, errorOutput);
             }
         }

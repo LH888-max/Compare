@@ -7,6 +7,9 @@
 #include <QTemporaryDir>
 
 #include <iostream>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 namespace {
 
@@ -181,6 +184,48 @@ int main(int argc, char* argv[])
         directory.filePath(QStringLiteral("missing")), right, options);
     failures += !require(!invalid.ok && !invalid.error.isEmpty(),
                          "missing folder should be rejected");
+
+    // V5.4-3: Hidden files and empty directories
+    {
+        const QString hLeft = directory.filePath(QStringLiteral("hleft"));
+        const QString hRight = directory.filePath(QStringLiteral("hright"));
+        QDir().mkpath(hLeft + QStringLiteral("/empty_left_only"));
+        QDir().mkpath(hLeft + QStringLiteral("/empty_both"));
+        QDir().mkpath(hRight + QStringLiteral("/empty_both"));
+        const QString hiddenLeft = hLeft + QStringLiteral("/.env");
+        const QString hiddenRight = hRight + QStringLiteral("/.env");
+        failures += !require(writeFile(hiddenLeft, "KEY=1\n")
+                             && writeFile(hiddenRight, "KEY=2\n"),
+                             "hidden fixtures should be written");
+#ifdef Q_OS_WIN
+        SetFileAttributesW(reinterpret_cast<LPCWSTR>(hiddenLeft.utf16()), FILE_ATTRIBUTE_HIDDEN);
+        SetFileAttributesW(reinterpret_cast<LPCWSTR>(hiddenRight.utf16()), FILE_ATTRIBUTE_HIDDEN);
+#endif
+        foldercompare::FolderCompareOptions hiddenOn;
+        hiddenOn.includeHidden = true;
+        hiddenOn.compareEmptyDirs = true;
+        const auto resOn = foldercompare::compareFolders(hLeft, hRight, hiddenOn);
+        const foldercompare::FolderEntry* envEntry = findEntry(resOn.entries, QStringLiteral(".env"));
+        const foldercompare::FolderEntry* leftEmpty = findEntry(resOn.entries, QStringLiteral("empty_left_only/"));
+        const foldercompare::FolderEntry* bothEmpty = findEntry(resOn.entries, QStringLiteral("empty_both/"));
+        failures += !require(resOn.ok && envEntry && envEntry->status == foldercompare::Different
+                                 && leftEmpty && leftEmpty->isDirectory && leftEmpty->status == foldercompare::LeftOnly
+                                 && bothEmpty && bothEmpty->isDirectory && bothEmpty->status == foldercompare::Equal,
+                             "includeHidden and compareEmptyDirs should detect hidden files and empty subdirectories");
+
+        foldercompare::FolderCompareOptions hiddenOff;
+        hiddenOff.includeHidden = false;
+        hiddenOff.compareEmptyDirs = false;
+        const auto resOff = foldercompare::compareFolders(hLeft, hRight, hiddenOff);
+#ifdef Q_OS_WIN
+        failures += !require(resOff.ok && !findEntry(resOff.entries, QStringLiteral(".env"))
+                                 && !findEntry(resOff.entries, QStringLiteral("empty_left_only/")),
+                             "disabling includeHidden and compareEmptyDirs should skip hidden files and empty dirs");
+#else
+        failures += !require(resOff.ok && !findEntry(resOff.entries, QStringLiteral("empty_left_only/")),
+                             "disabling compareEmptyDirs should skip empty dirs");
+#endif
+    }
 
     if (failures == 0) {
         std::cout << "All folder comparer tests passed" << std::endl;

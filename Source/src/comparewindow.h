@@ -253,6 +253,7 @@ private:
     void showBinaryWorkspace();
     bool openStartup();
     bool openLocalPaths(const QStringList& paths, const QString& sourceName);
+    bool openRoutedFiles(const QString& leftPath, const QString& rightPath, const QString& sourceName);
     QStringList rememberedSessionPaths() const;
     void rememberSession(const QString& path);
     void forgetSession(const QString& path);

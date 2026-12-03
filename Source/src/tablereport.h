@@ -12,6 +12,13 @@ bool saveTableReportCsv(const QString& path,
                         const TableCompareResult& result,
                         QString* error);
 
+bool saveTableReportHtml(const QString& path,
+                         const QString& leftPath,
+                         const QString& rightPath,
+                         const TableCompareOptions& options,
+                         const TableCompareResult& result,
+                         QString* error);
+
 } // namespace tablecompare
 
 #endif // TABLEREPORT_H

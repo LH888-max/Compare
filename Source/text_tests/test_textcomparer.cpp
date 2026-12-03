@@ -1,4 +1,5 @@
 #include "textcomparer.h"
+#include "textcodec.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -492,6 +493,29 @@ int main(int argc, char* argv[])
         failures += !require(!badRegexRes.ok
                              && badRegexRes.error.contains(QString::fromUtf8("正则")),
                              "invalid ignore regex should fail with Chinese diagnostic");
+        // V5.4-2: GB18030 and UTF-16 LE cross-encoding text comparison
+        const QString cnLeft = QString::fromUtf8("第一行：中文配置\r\n第二行：旧值\r\n");
+        const QString cnSame = QString::fromUtf8("第一行：中文配置\r\n第二行：旧值\r\n");
+        const QString cnDiff = QString::fromUtf8("第一行：中文配置\r\n第二行：新值\r\n");
+        const QByteArray gbLeft = textcodec::encodeText(
+            cnLeft, textcodec::Encoding::Gb18030, false, QByteArray("\r\n"));
+        const QByteArray u16Same = textcodec::encodeText(
+            cnSame, textcodec::Encoding::Utf16Le, true, QByteArray("\r\n"));
+        failures += !require(writeFile(leftPath, gbLeft)
+                             && writeFile(rightPath, cnSame.toUtf8()),
+                             "GB18030 vs UTF-8 fixtures should be written");
+        const auto gbEq = textcompare::compareTextFiles(leftPath, rightPath);
+        failures += !require(gbEq.ok && gbEq.equal && gbEq.differences.isEmpty(),
+                             "identical GB18030 and UTF-8 Chinese files should compare equal");
+
+        failures += !require(writeFile(leftPath, u16Same)
+                             && writeFile(rightPath, cnDiff.toUtf8()),
+                             "UTF-16 LE vs UTF-8 diff fixtures should be written");
+        const auto u16Diff = textcompare::compareTextFiles(leftPath, rightPath);
+        failures += !require(u16Diff.ok && !u16Diff.equal && u16Diff.differences.size() == 1
+                             && u16Diff.differences.first().textA == QString::fromUtf8("第二行：旧值")
+                             && u16Diff.differences.first().textB == QString::fromUtf8("第二行：新值"),
+                             "UTF-16 LE diff preview should decode Chinese without mojibake");
     }
 
     if (failures == 0) {

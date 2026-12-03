@@ -177,6 +177,21 @@ int main(int argc, char* argv[])
                          && savedDifference.readAll() == savedBytes,
                          "a failed atomic save should preserve the existing target");
 
+    // V5.4-3: Multi-tile normal-sized image (>512px) via single-pass decode
+    {
+        QImage multiA(640, 600, QImage::Format_ARGB32);
+        multiA.fill(qRgba(15, 25, 35, 255));
+        QImage multiB = multiA;
+        multiB.setPixel(600, 550, qRgba(240, 25, 35, 255));
+        failures += !require(saveImage(leftPath, multiA) && saveImage(rightPath, multiB),
+                             "multi-tile single-pass image fixtures should be saved");
+        const auto multiRes = imagecompare::compareImages(leftPath, rightPath);
+        failures += !require(multiRes.ok && multiRes.differingPixels == 1
+                                 && multiRes.differenceBounds == QRect(600, 550, 1, 1)
+                                 && !multiRes.differenceImage.isNull(),
+                             "single-pass decode should compare multi-tile normal images accurately");
+    }
+
     if (failures == 0) {
         std::cout << "All image comparer tests passed" << std::endl;
     }

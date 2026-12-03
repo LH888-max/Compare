@@ -13,6 +13,7 @@ struct FilePair {
     FilePair()
         : hasLeft(false),
           hasRight(false),
+          isDirectory(false),
           leftSize(-1),
           rightSize(-1),
           leftModifiedMs(-1),
@@ -22,6 +23,7 @@ struct FilePair {
 
     bool hasLeft;
     bool hasRight;
+    bool isDirectory;
     QString relativePath;
     QString leftPath;
     QString rightPath;
@@ -62,8 +64,12 @@ bool addFiles(const QString& rootPath,
               foldercompare::ProgressCallback onProgress)
 {
     const QDir root(rootPath);
+    QDir::Filters fileFilters = QDir::Files | QDir::NoDotAndDotDot;
+    if (options.includeHidden) {
+        fileFilters |= QDir::Hidden;
+    }
     QDirIterator iterator(rootPath,
-                          QDir::Files | QDir::NoDotAndDotDot,
+                          fileFilters,
                           QDirIterator::Subdirectories);
     while (iterator.hasNext()) {
         if (shouldCancel && shouldCancel()) {
@@ -98,6 +104,49 @@ bool addFiles(const QString& rootPath,
         ++result->progress.filesProcessed;
         if (onProgress) {
             onProgress(result->progress);
+        }
+    }
+    if (options.compareEmptyDirs) {
+        QDir::Filters dirFilters = QDir::Dirs | QDir::NoDotAndDotDot;
+        QDir::Filters childFilters = QDir::AllEntries | QDir::NoDotAndDotDot;
+        if (options.includeHidden) {
+            dirFilters |= QDir::Hidden;
+            childFilters |= QDir::Hidden;
+        }
+        QDirIterator dirIt(rootPath, dirFilters, QDirIterator::Subdirectories);
+        while (dirIt.hasNext()) {
+            if (shouldCancel && shouldCancel()) {
+                result->canceled = true;
+                return false;
+            }
+            const QString absoluteDir = dirIt.next();
+            const QDir subDir(absoluteDir);
+            if (!subDir.entryList(childFilters).isEmpty()) {
+                continue;
+            }
+            const QString relDir = QDir::cleanPath(root.relativeFilePath(absoluteDir))
+                + QLatin1Char('/');
+            if (!shouldInclude(options, relDir)) {
+                continue;
+            }
+            const QString key = QStringLiteral("dir:") + relDir.toCaseFolded();
+            FilePair& pair = (*pairs)[key];
+            pair.isDirectory = true;
+            if (pair.relativePath.isEmpty()) {
+                pair.relativePath = relDir;
+            }
+            if (left) {
+                pair.hasLeft = true;
+                pair.leftPath = absoluteDir;
+                pair.relativePath = relDir;
+            } else {
+                pair.hasRight = true;
+                pair.rightPath = absoluteDir;
+            }
+            ++result->progress.filesProcessed;
+            if (onProgress) {
+                onProgress(result->progress);
+            }
         }
     }
     return true;
@@ -154,7 +203,8 @@ FolderEntry::FolderEntry()
       rightSize(-1),
       leftModifiedMs(-1),
       rightModifiedMs(-1),
-      status(Equal)
+      status(Equal),
+      isDirectory(false)
 {
 }
 
@@ -171,7 +221,9 @@ FolderCompareOptions::FolderCompareOptions()
     : compareContent(true),
       compareModifiedTimes(false),
       modifiedTimeToleranceSeconds(0),
-      blockSize(8ll * 1024ll * 1024ll)
+      blockSize(8ll * 1024ll * 1024ll),
+      includeHidden(true),
+      compareEmptyDirs(false)
 {
     includePatterns << QStringLiteral("*");
 }
@@ -262,8 +314,20 @@ FolderCompareResult compareFolders(const QString& leftRoot,
         entry.rightSize = pair.rightSize;
         entry.leftModifiedMs = pair.leftModifiedMs;
         entry.rightModifiedMs = pair.rightModifiedMs;
+        entry.isDirectory = pair.isDirectory;
 
-        if (!pair.hasRight) {
+        if (pair.isDirectory) {
+            entry.detail = QString::fromUtf8("空目录");
+            if (!pair.hasRight) {
+                entry.status = LeftOnly;
+            } else if (!pair.hasLeft) {
+                entry.status = RightOnly;
+                entry.relativePath = QDir::cleanPath(QDir(rightRoot).relativeFilePath(pair.rightPath))
+                    + QLatin1Char('/');
+            } else {
+                entry.status = Equal;
+            }
+        } else if (!pair.hasRight) {
             entry.status = LeftOnly;
         } else if (!pair.hasLeft) {
             entry.status = RightOnly;
@@ -315,7 +379,7 @@ FolderCompareResult compareFolders(const QString& leftRoot,
             }
         }
 
-        if (entry.status == Equal && options.compareModifiedTimes) {
+        if (!pair.isDirectory && entry.status == Equal && options.compareModifiedTimes) {
             const qint64 modifiedDifferenceMs = pair.leftModifiedMs >= pair.rightModifiedMs
                 ? pair.leftModifiedMs - pair.rightModifiedMs
                 : pair.rightModifiedMs - pair.leftModifiedMs;

@@ -105,6 +105,28 @@ int main(int argc, char* argv[])
                          && !error.isEmpty(),
                          "unwritable table report path should return a diagnostic");
 
+    const QString htmlPath = directory.filePath(QStringLiteral("table-report.html"));
+    options.leftSheetName = QStringLiteral("清单_旧");
+    options.rightSheetName = QStringLiteral("清单_新");
+    result.equalRowsFound = 12;
+    failures += !require(tablecompare::saveTableReportHtml(
+                             htmlPath,
+                             QString::fromUtf8("C:/左/a.xlsx"),
+                             QString::fromUtf8("D:/右/b.csv"),
+                             options,
+                             result,
+                             &error),
+                         "HTML table report should save atomically");
+    QFile htmlFile(htmlPath);
+    failures += !require(htmlFile.open(QIODevice::ReadOnly), "HTML report should be readable");
+    const QString htmlContent = QString::fromUtf8(htmlFile.readAll());
+    failures += !require(htmlContent.contains(QStringLiteral("<!DOCTYPE html>"))
+                             && htmlContent.contains(QStringLiteral("清单_旧"))
+                             && htmlContent.contains(QStringLiteral("清单_新"))
+                             && htmlContent.contains(QStringLiteral("Compare 表格差异报告"))
+                             && htmlContent.contains(QStringLiteral("12")),
+                         "HTML table report should contain Chinese metadata, sheets, and equal row count");
+
     if (failures == 0) {
         std::cout << "All table report tests passed" << std::endl;
     }

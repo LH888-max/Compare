@@ -647,16 +647,6 @@ bool TableCompareAdapter::open(const QString &left, const QString &right, QStrin
         if (error) *error = QStringLiteral("左右输入必须是存在的普通表格文件");
         return false;
     }
-    const bool leftHtml = htmltable::isHtmlPath(left);
-    const bool rightHtml = htmltable::isHtmlPath(right);
-    const bool leftXlsx = xlsxcompare::isXlsxPath(left);
-    const bool rightXlsx = xlsxcompare::isXlsxPath(right);
-    if (leftHtml != rightHtml || leftXlsx != rightXlsx || (leftHtml && leftXlsx)) {
-        if (error) {
-            *error = QStringLiteral("表格比较要求左右两侧使用相同的输入格式，不能混用 XLSX、HTML 和 CSV/TSV。");
-        }
-        return false;
-    }
     left_ = left;
     right_ = right;
     return true;
@@ -675,46 +665,105 @@ tablecompare::TableCompareResult TableCompareAdapter::compare(
     QString rightPath = right_;
     tablecompare::TableCompareOptions options = inputOptions;
     const bool leftHtml = htmltable::isHtmlPath(leftPath);
+    const bool rightHtml = htmltable::isHtmlPath(rightPath);
     const bool leftXlsx = xlsxcompare::isXlsxPath(leftPath);
+    const bool rightXlsx = xlsxcompare::isXlsxPath(rightPath);
+    const char rawLeftDelim = options.delimiter;
+    const char rawRightDelim = options.delimiterB != 0 ? options.delimiterB : options.delimiter;
+    char leftDelim = rawLeftDelim;
+    char rightDelim = rawRightDelim;
+
     QTemporaryDir tempDir;
-    if (leftXlsx) {
-        if (!tempDir.isValid()) {
-            result.error = QStringLiteral("无法创建 XLSX 转换临时目录。");
-            return result;
-        }
-        QString error;
-        const QString sheet = xlsxcompare::chooseSheet(left_, right_, options.xlsxSheetName, &error);
-        if (sheet.isEmpty()) {
+    if ((leftXlsx || rightXlsx || leftHtml || rightHtml) && !tempDir.isValid()) {
+        result.error = QStringLiteral("无法创建表格转换临时目录。");
+        return result;
+    }
+
+    xlsxcompare::ReadOptions xlsxOpts;
+    xlsxOpts.mergeMode = options.mergeMode == 1
+        ? xlsxcompare::MergeMode::TopLeft : xlsxcompare::MergeMode::ExpandFill;
+    xlsxOpts.formulaMode = options.formulaMode == 1
+        ? xlsxcompare::FormulaMode::FormulaText : xlsxcompare::FormulaMode::CachedValue;
+    const xlsxcompare::CancelCallback shouldCancel = [&context]() { return !context.waitIfPaused(); };
+
+    QString leftSheet = !options.leftSheetName.isEmpty()
+        ? options.leftSheetName : options.xlsxSheetName;
+    QString rightSheet = !options.rightSheetName.isEmpty()
+        ? options.rightSheetName : options.xlsxSheetName;
+    QString error;
+    if (leftXlsx && rightXlsx) {
+        if (!xlsxcompare::chooseSheetPair(left_, right_, leftSheet, rightSheet,
+                                          &leftSheet, &rightSheet, &error)) {
             result.error = error;
             return result;
         }
+    } else if (leftXlsx) {
+        leftSheet = xlsxcompare::chooseSingleSheet(left_, leftSheet, &error);
+        if (leftSheet.isEmpty()) {
+            result.error = error;
+            return result;
+        }
+    } else if (rightXlsx) {
+        rightSheet = xlsxcompare::chooseSingleSheet(right_, rightSheet, &error);
+        if (rightSheet.isEmpty()) {
+            result.error = error;
+            return result;
+        }
+    }
+
+    if (leftXlsx) {
         leftPath = tempDir.filePath(QStringLiteral("left.tsv"));
-        rightPath = tempDir.filePath(QStringLiteral("right.tsv"));
-        const xlsxcompare::CancelCallback shouldCancel = [&context]() { return !context.waitIfPaused(); };
-        if (!xlsxcompare::convertSheetToTsv(left_, sheet, leftPath, &error, shouldCancel)
-            || !xlsxcompare::convertSheetToTsv(right_, sheet, rightPath, &error, shouldCancel)) {
+        if (!xlsxcompare::convertSheetToTsv(left_, leftSheet, leftPath,
+                                            &error, shouldCancel, xlsxOpts)) {
             if (context.cancellation().isCancelRequested()) result.canceled = true;
             else result.error = error;
             return result;
         }
-        options.delimiter = '\t';
-        options.xlsxSheetName = sheet;
+        leftDelim = '\t';
+        options.leftSheetName = leftSheet;
     } else if (leftHtml) {
-        if (!tempDir.isValid()) {
-            result.error = QStringLiteral("无法创建 HTML 表格转换临时目录。");
+        leftPath = tempDir.filePath(QStringLiteral("left.tsv"));
+        htmltable::ParseOptions htmlOpts;
+        htmlOpts.tableIndex = options.leftHtmlTable;
+        htmlOpts.expandMerged = options.mergeMode != 1;
+        if (!htmltable::convertToTabSeparated(left_, leftPath, options.hasHeader, &error, htmlOpts)) {
+            result.error = error;
             return result;
         }
-        leftPath = tempDir.filePath(QStringLiteral("left.tsv"));
+        leftDelim = '\t';
+    }
+
+    if (!context.waitIfPaused()) {
+        result.canceled = true;
+        return result;
+    }
+
+    if (rightXlsx) {
         rightPath = tempDir.filePath(QStringLiteral("right.tsv"));
-        QString error;
-        if (!htmltable::convertToTabSeparated(left_, leftPath, options.hasHeader, &error)
-            || !context.waitIfPaused()
-            || !htmltable::convertToTabSeparated(right_, rightPath, options.hasHeader, &error)) {
+        if (!xlsxcompare::convertSheetToTsv(right_, rightSheet, rightPath,
+                                            &error, shouldCancel, xlsxOpts)) {
             if (context.cancellation().isCancelRequested()) result.canceled = true;
             else result.error = error;
             return result;
         }
-        options.delimiter = '\t';
+        rightDelim = '\t';
+        options.rightSheetName = rightSheet;
+    } else if (rightHtml) {
+        rightPath = tempDir.filePath(QStringLiteral("right.tsv"));
+        htmltable::ParseOptions htmlOpts;
+        htmlOpts.tableIndex = options.rightHtmlTable;
+        htmlOpts.expandMerged = options.mergeMode != 1;
+        if (!htmltable::convertToTabSeparated(right_, rightPath, options.hasHeader, &error, htmlOpts)) {
+            result.error = error;
+            return result;
+        }
+        rightDelim = '\t';
+    }
+
+    options.delimiter = leftDelim;
+    options.delimiterB = rightDelim;
+    if (leftXlsx && rightXlsx && leftSheet == rightSheet) {
+        options.xlsxSheetName = leftSheet;
     }
     QElapsedTimer timer;
     int lastPhase = -1;

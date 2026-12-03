@@ -822,6 +822,30 @@ void WindowTests::startupRestore()
     QVERIFY(!window.openStartupArguments(QStringList() << leftFile << leftFolder));
     QVERIFY(!window.openStartupArguments(QStringList()
                                          << leftFile << rightFile << sessionPath));
+
+    // V5.4-3: Explorer / CLI two-file smart routing by extension
+    const QString leftTxt = directory.filePath(QStringLiteral("route_left.txt"));
+    const QString rightTxt = directory.filePath(QStringLiteral("route_right.txt"));
+    const QString leftCsv = directory.filePath(QStringLiteral("route_left.csv"));
+    const QString rightCsv = directory.filePath(QStringLiteral("route_right.csv"));
+    for (const QString& p : {leftTxt, rightTxt}) {
+        QFile f(p);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("hello\n");
+    }
+    for (const QString& p : {leftCsv, rightCsv}) {
+        QFile f(p);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("id,v\n1,a\n");
+    }
+    QVERIFY(window.openExplorerComparison(QStringList() << leftTxt << rightTxt));
+    QCOMPARE(window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"))
+                 ->currentWidget()->objectName(),
+             QStringLiteral("textWorkflowPage"));
+    QVERIFY(window.openExplorerComparison(QStringList() << leftCsv << rightCsv));
+    QCOMPARE(window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"))
+                 ->currentWidget()->objectName(),
+             QStringLiteral("tableWorkflowPage"));
 }
 
 void WindowTests::startupPage()

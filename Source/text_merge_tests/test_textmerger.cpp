@@ -1,4 +1,5 @@
 #include "textmerger.h"
+#include "textcodec.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -162,6 +163,25 @@ int main(int argc, char* argv[])
         const auto commentMerge = textmerge::mergeTextFiles(base, left, right, commentOpts);
         failures += !require(commentMerge.ok && commentMerge.clean,
                              "ignoreComments should allow comment-only 3-way edits to merge cleanly");
+        // V5.4-2: 3-way merge of GB18030 and UTF-16 LE Chinese files
+        const QByteArray gbBase = textcodec::encodeText(
+            QString::fromUtf8("第一行\r\n基准内容\r\n第三行\r\n"),
+            textcodec::Encoding::Gb18030, false, QByteArray("\r\n"));
+        const QByteArray gbLeft = textcodec::encodeText(
+            QString::fromUtf8("第一行\r\n左侧修改\r\n第三行\r\n"),
+            textcodec::Encoding::Gb18030, false, QByteArray("\r\n"));
+        const QByteArray u16Right = textcodec::encodeText(
+            QString::fromUtf8("第一行\r\n基准内容\r\n右侧新增\r\n"),
+            textcodec::Encoding::Utf16Le, true, QByteArray("\r\n"));
+        failures += !require(writeFile(base, gbBase)
+                             && writeFile(left, gbLeft)
+                             && writeFile(right, u16Right),
+                             "multi-encoding merge fixtures should be written");
+        const auto multiMerge = textmerge::mergeTextFiles(base, left, right);
+        failures += !require(multiMerge.ok && multiMerge.clean
+                             && QString::fromUtf8(multiMerge.mergedText).contains(QString::fromUtf8("左侧修改"))
+                             && QString::fromUtf8(multiMerge.mergedText).contains(QString::fromUtf8("右侧新增")),
+                             "GB18030 and UTF-16 LE files should merge cleanly without mojibake");
     }
 
     if (failures == 0) std::cout << "All text merger tests passed" << std::endl;

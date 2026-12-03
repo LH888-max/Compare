@@ -1,4 +1,6 @@
 #include "tablecomparer.h"
+#include "textcodec.h"
+#include "textcodec.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -522,6 +524,74 @@ int main(int argc, char* argv[])
     result = tablecompare::compareTables(leftPath, rightPath, invalid);
     failures += !require(!result.ok && !result.error.isEmpty(),
                          "duplicate primary and additional key columns should be rejected");
+
+    // Trailing space after closing quote tolerance + cross-delimiter + bounded equal rows
+    failures += !require(writeFile(leftPath, QByteArray("id,name\n\"1\" ,\"Alice\" \n\"2\",\"Bob\"\n"))
+                         && writeFile(rightPath, QByteArray("id\tname\n1\tAlice\n2\tChanged\n")),
+                         "tolerant CSV and TSV fixtures should be written");
+    tablecompare::TableCompareOptions crossOpts;
+    crossOpts.delimiter = ',';
+    crossOpts.delimiterB = '\t';
+    crossOpts.maxEqualRows = 100;
+    result = tablecompare::compareTables(leftPath, rightPath, crossOpts);
+    failures += !require(result.ok && !result.equal
+                             && result.differences.size() == 1
+                             && result.equalRowsFound == 1
+                             && result.equalRows.size() == 1
+                             && result.equalRows.first().kind == tablecompare::Equal,
+                         "trailing spaces after closing quote, cross-delimiter, and equal-row retention should work");
+
+    // V5.4-2: GB18030 CSV vs UTF-8 CSV and UTF-16 LE TSV
+    {
+        const QByteArray gbCsv = textcodec::encodeText(
+            QString::fromUtf8("编号,名称\n1,中文产品\n2,旧描述\n"),
+            textcodec::Encoding::Gb18030, false, QByteArray("\n"));
+        const QByteArray u8Csv = QString::fromUtf8("编号,名称\n1,中文产品\n2,新描述\n").toUtf8();
+        failures += !require(writeFile(leftPath, gbCsv) && writeFile(rightPath, u8Csv),
+                             "GB18030 vs UTF-8 CSV fixtures should be written");
+        const auto gbRes = tablecompare::compareTables(leftPath, rightPath);
+        failures += !require(gbRes.ok && !gbRes.equal && gbRes.differences.size() == 1
+                                 && gbRes.differences.first().previewA.contains(QString::fromUtf8("旧描述"))
+                                 && gbRes.differences.first().previewB.contains(QString::fromUtf8("新描述")),
+                             "GB18030 CSV should decode Chinese cleanly when compared with UTF-8 CSV");
+
+        const QByteArray u16Tsv = textcodec::encodeText(
+            QString::fromUtf8("编号\t名称\r\n1\t中文产品\r\n"),
+            textcodec::Encoding::Utf16Le, true, QByteArray("\r\n"));
+        const QByteArray u8Tsv = QString::fromUtf8("编号\t名称\n1\t中文产品\n").toUtf8();
+        failures += !require(writeFile(leftPath, u16Tsv) && writeFile(rightPath, u8Tsv),
+                             "UTF-16 LE TSV fixture should be written");
+        tablecompare::TableCompareOptions tsvOpts;
+        tsvOpts.delimiter = '\t';
+        const auto u16Res = tablecompare::compareTables(leftPath, rightPath, tsvOpts);
+        failures += !require(u16Res.ok && u16Res.equal,
+                             "UTF-16 LE TSV and UTF-8 TSV with identical Chinese text should compare equal");
+    }
+
+    // V5.4-2: GB18030 CSV and UTF-16 LE TSV comparison with Chinese cells
+    const QByteArray gbCsv = textcodec::encodeText(
+        QString::fromUtf8("编号,名称\r\n1,中文产品\r\n2,旧描述\r\n"),
+        textcodec::Encoding::Gb18030, false, QByteArray("\r\n"));
+    const QByteArray utf8Csv = QString::fromUtf8("编号,名称\r\n1,中文产品\r\n2,新描述\r\n").toUtf8();
+    failures += !require(writeFile(leftPath, gbCsv) && writeFile(rightPath, utf8Csv),
+                         "GB18030 vs UTF-8 CSV fixtures should be written");
+    result = tablecompare::compareTables(leftPath, rightPath);
+    failures += !require(result.ok && !result.equal && result.differences.size() == 1
+                         && result.differences.first().previewA.contains(QString::fromUtf8("旧描述"))
+                         && result.differences.first().previewB.contains(QString::fromUtf8("新描述")),
+                         "GB18030 CSV should compare cleanly against UTF-8 CSV without mojibake");
+
+    const QByteArray u16Tsv = textcodec::encodeText(
+        QString::fromUtf8("编号\t名称\r\n1\t中文产品\r\n2\t新描述\r\n"),
+        textcodec::Encoding::Utf16Le, true, QByteArray("\r\n"));
+    failures += !require(writeFile(leftPath, u16Tsv) && writeFile(rightPath, utf8Csv),
+                         "UTF-16 LE TSV vs UTF-8 CSV fixtures should be written");
+    tablecompare::TableCompareOptions u16Cross;
+    u16Cross.delimiter = '\t';
+    u16Cross.delimiterB = ',';
+    result = tablecompare::compareTables(leftPath, rightPath, u16Cross);
+    failures += !require(result.ok && result.equal && result.differences.isEmpty(),
+                         "UTF-16 LE TSV should compare equal against equivalent UTF-8 CSV");
 
     if (failures == 0) {
         std::cout << "All table comparer tests passed" << std::endl;

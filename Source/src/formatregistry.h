@@ -25,6 +25,7 @@ bool isEnabled(const QString& id);
 void setEnabled(const QString& id, bool enabled);
 void reset();
 QString fileDialogFilter(const QString& id);
+QString routeWorkflow(const QString& leftPath, const QString& rightPath);
 
 } // namespace formatregistry
 
