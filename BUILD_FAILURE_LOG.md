@@ -1,5 +1,11 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.5 L2：`audit_install.ps1` 报缺少 app-local 依赖 `USER32.dll`
+
+- **症状和原始错误**：L2 执行 `audit_install.ps1 -RuntimeDir _install\v3-msvc2022-release` 报错 `运行包缺少 app-local 直接依赖：USER32.dll`。
+- **已确认根因**：V5.5-U2 引入 Win32 原生一体化标题栏与 `WM_NCCALCSIZE` / `HTMAXBUTTON` 处理后，`Compare.exe` 新增了对 Windows 核心系统库 `USER32.dll` 的直接导入，而 `audit_install.ps1` 系统 DLL 白名单仅含 `KERNEL32.dll`、`SHELL32.dll`、`VERSION.dll`。
+- **正确处理**：将 `USER32.dll` 加入 `Source/tools/audit_install.ps1` 的 `$systemDependencies` 系统核心 DLL 白名单并重跑 `audit_install.ps1`。
+
 ## V5.5-U4：Windows 实窗 `settingsScope` 中 `fontPreview->font().pointSize()` 返回 `9`（被全局 QSS `font-size` 覆盖）
 
 - **症状和原始错误**：47/47 离屏 CTest 全绿，但 100% Windows 实窗 `settingsScope` 报 `Actual (fontPreview->font().pointSize()): 9, Expected: 12`（其余 `commandPalette`/`u2ShellSkeletonRegression`/`clipboardCompare` 全绿）。
