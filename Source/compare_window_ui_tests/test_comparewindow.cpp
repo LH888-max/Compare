@@ -65,6 +65,9 @@
 #include <QStatusBar>
 #include <QSpinBox>
 #include <QSplitter>
+#include <QListWidget>
+#include <QPlainTextEdit>
+#include <QSlider>
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTest>
@@ -214,6 +217,7 @@ private slots:
     void longShortDiff();
     void helpContent();
     void settingsScope();
+    void commandPalette();
     void binaryReport();
     void hexViewport();
     void diffOnly();
@@ -4721,6 +4725,16 @@ void WindowTests::helpContent()
 
 void WindowTests::settingsScope()
 {
+    const auto restoreSettings = qScopeGuard([]() {
+        apptheme::setMode(apptheme::Mode::System);
+        apptheme::setAccentMode(apptheme::AccentMode::Brand);
+        apptheme::setStartupPage(QStringLiteral("home"));
+        apptheme::setClassicMenu(false);
+        apptheme::setMonoFontFamily(QString());
+        apptheme::setMonoFontSize(10);
+        formatregistry::reset();
+    });
+
     CompareWindow window;
     window.setThemeMode(QStringLiteral("light"));
     window.show();
@@ -4731,18 +4745,20 @@ void WindowTests::settingsScope()
     SettingsDialog* dialog = window.findChild<SettingsDialog*>(QStringLiteral("settingsDialog"));
     QTRY_VERIFY(dialog != 0);
 
-    QTabWidget* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("settingsTabs"));
+    QListWidget* nav = dialog->findChild<QListWidget*>(QStringLiteral("settingsNav"));
+    QStackedWidget* pages = dialog->findChild<QStackedWidget*>(QStringLiteral("settingsPages"));
     QComboBox* themeCombo = dialog->findChild<QComboBox*>(QStringLiteral("settingsThemeMode"));
-    QVERIFY(themeCombo != 0);
+    QComboBox* accentCombo = dialog->findChild<QComboBox*>(QStringLiteral("settingsAccentMode"));
+    QComboBox* startupCombo = dialog->findChild<QComboBox*>(QStringLiteral("settingsStartupPage"));
+    QComboBox* monoFamily = dialog->findChild<QComboBox*>(QStringLiteral("settingsMonoFamily"));
+    QSlider* monoSize = dialog->findChild<QSlider*>(QStringLiteral("settingsMonoSize"));
+    QPlainTextEdit* fontPreview = dialog->findChild<QPlainTextEdit*>(QStringLiteral("settingsFontPreview"));
+    QVERIFY(nav != 0 && pages != 0);
+    QCOMPARE(nav->count(), 5);
+    QCOMPARE(pages->count(), 5);
+    QVERIFY(themeCombo != 0 && accentCombo != 0 && startupCombo != 0);
+    QVERIFY(monoFamily != 0 && monoSize != 0 && fontPreview != 0);
     QCOMPARE(themeCombo->count(), 3);
-    QTextBrowser* shortcuts = dialog->findChild<QTextBrowser*>(
-        QStringLiteral("settingsShortcutsInformation"));
-    QTextBrowser* reports = dialog->findChild<QTextBrowser*>(
-        QStringLiteral("settingsReportInformation"));
-    QVERIFY(tabs != 0);
-    QCOMPARE(tabs->count(), 4);
-    QVERIFY(shortcuts != 0);
-    QVERIFY(reports != 0);
     QTableWidget* formatTable = dialog->findChild<QTableWidget*>(
         QStringLiteral("settingsFormatTable"));
     QCheckBox* archiveFormat = dialog->findChild<QCheckBox*>(
@@ -4757,8 +4773,6 @@ void WindowTests::settingsScope()
     QVERIFY(archiveFormat->isChecked());
     QVERIFY(resetFormats != 0);
     QVERIFY(archiveAction != 0);
-    QVERIFY(shortcuts->toPlainText().contains(QString::fromUtf8("快捷键编辑与冲突检测尚未实现")));
-    QVERIFY(reports->toPlainText().contains(QString::fromUtf8("当前没有统一打印总线")));
     const QString settingsCapturePath = qEnvironmentVariable("COMPARE_SETTINGS_CAPTURE");
     if (!settingsCapturePath.isEmpty()) {
         QCoreApplication::processEvents();
@@ -4766,13 +4780,18 @@ void WindowTests::settingsScope()
     }
 
     themeCombo->setCurrentIndex(themeCombo->findData(QStringLiteral("dark")));
+    accentCombo->setCurrentIndex(accentCombo->findData(QStringLiteral("system")));
+    startupCombo->setCurrentIndex(startupCombo->findData(QStringLiteral("text")));
+    monoSize->setValue(12);
+    QCOMPARE(fontPreview->font().pointSize(), 12);
     archiveFormat->setChecked(false);
     resetFormats->click();
     QVERIFY(archiveFormat->isChecked());
     archiveFormat->setChecked(false);
     dialog->accept();
     QTRY_VERIFY(window.isDarkTheme());
-    QTRY_VERIFY(window.styleSheet().contains(QStringLiteral("#16191e")));
+    QTRY_VERIFY(window.styleSheet().contains(
+        apptheme::tokens(true).canvas.name(), Qt::CaseInsensitive));
     QSettings settings(QSettings::defaultFormat(),
                        QSettings::UserScope,
                        QStringLiteral("LiHao"),
@@ -4780,11 +4799,54 @@ void WindowTests::settingsScope()
     settings.sync();
     QCOMPARE(settings.value(QStringLiteral("appearance/themeMode")).toString(),
              QStringLiteral("dark"));
+    QCOMPARE(settings.value(QStringLiteral("appearance/accentMode")).toString(),
+             QStringLiteral("system"));
+    QCOMPARE(settings.value(QStringLiteral("appearance/startupPage")).toString(),
+             QStringLiteral("text"));
+    QCOMPARE(settings.value(QStringLiteral("appearance/monoFontSize")).toInt(), 12);
     QVERIFY(!settings.contains(QStringLiteral("appearance/darkTheme")));
     QVERIFY(!archiveAction->isEnabled());
     QVERIFY(archiveAction->toolTip().contains(QString::fromUtf8("设置中禁用")));
     window.setThemeMode(QStringLiteral("system"));
-    formatregistry::reset();
+}
+
+void WindowTests::commandPalette()
+{
+    CompareWindow window;
+    window.resize(1024, 680);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    QAction* cmdAction = window.findChild<QAction*>(QStringLiteral("cmdPaletteAction"));
+    QVERIFY(cmdAction != nullptr);
+    QCOMPARE(cmdAction->shortcut(), QKeySequence(QStringLiteral("Ctrl+K")));
+
+    // 1. Trigger and dismiss via Esc
+    cmdAction->trigger();
+    QDialog* palette = window.findChild<QDialog*>(QStringLiteral("cmdPaletteDialog"));
+    QTRY_VERIFY(palette != nullptr && palette->isVisible());
+    QLineEdit* search = palette->findChild<QLineEdit*>(QStringLiteral("cmdPaletteSearch"));
+    QListWidget* list = palette->findChild<QListWidget*>(QStringLiteral("cmdPaletteList"));
+    QVERIFY(search != nullptr && list != nullptr);
+    QVERIFY(list->count() >= 12);
+    QTest::keyClick(search, Qt::Key_Escape);
+    QTRY_VERIFY(window.findChild<QDialog*>(QStringLiteral("cmdPaletteDialog")) == nullptr);
+
+    // 2. Trigger, filter "文本比较" and execute with Enter
+    cmdAction->trigger();
+    palette = window.findChild<QDialog*>(QStringLiteral("cmdPaletteDialog"));
+    QTRY_VERIFY(palette != nullptr && palette->isVisible());
+    search = palette->findChild<QLineEdit*>(QStringLiteral("cmdPaletteSearch"));
+    list = palette->findChild<QListWidget*>(QStringLiteral("cmdPaletteList"));
+    QVERIFY(search != nullptr && list != nullptr);
+    search->setText(QStringLiteral("wb"));
+    QCoreApplication::processEvents();
+    QVERIFY(list->count() >= 1);
+    QTest::keyClick(search, Qt::Key_Return);
+    QTRY_VERIFY(window.findChild<QDialog*>(QStringLiteral("cmdPaletteDialog")) == nullptr);
+    QStackedWidget* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QTRY_VERIFY(stack != nullptr && stack->currentWidget() != nullptr
+                && stack->currentWidget()->objectName() != QStringLiteral("workbenchPage"));
 }
 
 void WindowTests::binaryReport()

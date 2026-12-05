@@ -38,8 +38,8 @@
 | **V5.5-U3-a 文本与合并视口升级** | 40px 平滑贝塞尔差异连接带（`DiffRibbon`）+ hover 轻量双向复制胶囊 + 共享多语言语法高亮器（C++/JS/Python/JSON/XML/Markdown/INI/SQL/Pascal，同步接入 `TextMergeDialog`）+ 轻盈可点击折叠分隔条 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（`TextCompare`/`TextMerge`/`ResponsiveCommands`/`textViewport`）全部通过（`stderr=empty`） |
 | **V5.5-U3-b 文件夹与表格视口升级** | `PairedResultView` 圆角状态胶囊徽标 + 文件夹矢量文件/文件夹图标 + 等宽对齐大小/时间列 + 文件夹底部日志抽屉默认收起与状态栏计数切换 | L1 | 已完成 (L1) | 9/9 受影响 CTest + 100%/150% 实窗（`Folder`/`Table`/`ResponsiveCommands`）全部通过（`stderr=empty`） |
 | **V5.5-U3-c 图像与 Hex 视口升级** | 图像棋盘格透明底 + 实时卷帘滑块（Split Slider）/ 洋葱皮叠透（Onion Skin）/ 并排热力图三模式切换；Hex 8+8 字节分组参考线与 ASCII 联动选框、`DiffOverviewWidget` 圆角胶囊滑块精修 | L1 | 已完成 (L1) | 受影响 6/6 CTest + 100%/150% 实窗（`Image`/`Text`/`ResponsiveCommands`/`hexViewport`）全部通过（`stderr=empty`） |
-| **V5.5-U4 主页、命令面板与设置页** | QML 主页层次与 Hero 拖放升级 + `Ctrl+K` 全局命令面板 + Win11 卡片式设置页（主题/强调色/菜单模式/默认启动页/对比等宽字体字号） | L1 | 规划中 | 收口门面与实用外观配置；多窗口、快捷键编辑与逐项调色留给 F4 |
-| **发布 V5.5** | 2026 Win11 Fluent 2 现代旗舰版封版 | **L2** | 规划中 | 全量 CTest + QML lint + 100%/150% 浅/深实窗 + `Compare_V5.5_Setup_x64.exe` |
+| **V5.5-U4 主页、命令面板与设置页** | QML 主页动态强调色与 Hero 拖放区升级 + `Ctrl+K` 全局命令面板（`CmdPalette`）+ Win11 左侧导航轨五分区卡片式设置页（主题/强调色/经典菜单/默认启动页/等宽字体字号实时预览与持久化） | L1 | 已完成 (L1) | 47/47 CTest + QML lint + 100%/150% 实窗（`settingsScope`/`commandPalette`/`u2ShellSkeletonRegression`/`clipboardCompare`/`ResponsiveCommands`）全部通过（`stderr=empty`） |
+| **发布 V5.5** | 2026 Win11 Fluent 2 现代旗舰版封版 | **L2** | 进行中 | 全量 CTest + QML lint + 100%/150% 浅/深实窗 + `Compare_V5.5_Setup_x64.exe` |
 | **A5 + A6** | CMake 分层与兼容层清退 + 零学习总验收 + 本机性能基线（4 GB / 5 万文件） | L1→L2 | 规划中 | V5.5 后收口架构清退与本机性能基线 |
 | **F2a 文件夹与多归档** | 目录树批处理、批量重命名、HTML 报告；多格式归档（7z/RAR/TAR/GZ）**只读**原地展开 | L1×N → L2 | 规划中 | 选型 `libarchive`(BSD) 或动态 `7z.dll`(LGPL+unRAR 仅读) |
 | **F3a 表格与图片** | 高级表格/图片增强（如 `Picture` 像素详情/忽略色）、打印总线 | L1×N → L2 | 规划中 | 承接 V5.4 表格与 V5.5 图像升级后的进阶能力 |

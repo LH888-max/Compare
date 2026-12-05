@@ -696,6 +696,49 @@ void setStartupPage(const QString& page)
     settings.sync();
 }
 
+QString monoFontFamily()
+{
+    const QSettings settings(QSettings::defaultFormat(),
+                             QSettings::UserScope,
+                             QString::fromLatin1(kSettingsOrg),
+                             QString::fromLatin1(kSettingsApp));
+    return settings.value(QString::fromLatin1(kMonoFontKey)).toString().trimmed();
+}
+
+void setMonoFontFamily(const QString& family)
+{
+    QSettings settings(QSettings::defaultFormat(),
+                       QSettings::UserScope,
+                       QString::fromLatin1(kSettingsOrg),
+                       QString::fromLatin1(kSettingsApp));
+    if (family.trimmed().isEmpty()) {
+        settings.remove(QString::fromLatin1(kMonoFontKey));
+    } else {
+        settings.setValue(QString::fromLatin1(kMonoFontKey), family.trimmed());
+    }
+    settings.sync();
+}
+
+int monoFontSize()
+{
+    const QSettings settings(QSettings::defaultFormat(),
+                             QSettings::UserScope,
+                             QString::fromLatin1(kSettingsOrg),
+                             QString::fromLatin1(kSettingsApp));
+    const int val = settings.value(QString::fromLatin1(kMonoSizeKey), 10).toInt();
+    return qBound(9, val, 14);
+}
+
+void setMonoFontSize(int pointSize)
+{
+    QSettings settings(QSettings::defaultFormat(),
+                       QSettings::UserScope,
+                       QString::fromLatin1(kSettingsOrg),
+                       QString::fromLatin1(kSettingsApp));
+    settings.setValue(QString::fromLatin1(kMonoSizeKey), qBound(9, pointSize, 14));
+    settings.sync();
+}
+
 Tokens tokens(bool dark)
 {
     Tokens tk;

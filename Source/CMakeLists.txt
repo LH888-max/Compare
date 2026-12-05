@@ -79,6 +79,7 @@ target_link_libraries(bfc_qxlsx PUBLIC Qt6::Core Qt6::Gui Qt6::GuiPrivate)
 
 set(BFC_CORE_SOURCES
     src/apptheme.cpp
+    src/cmdpalette.cpp
     src/comparethread.cpp
     src/binarysession.cpp
     src/commandline.cpp
@@ -155,6 +156,7 @@ set(BFC_CORE_SOURCES
     src/registryreport.cpp
     src/taskframework.cpp
     src/apptheme.h
+    src/cmdpalette.h
     src/appversion.h
     src/comparethread.h
     src/binarysession.h

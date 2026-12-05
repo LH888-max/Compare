@@ -51,6 +51,9 @@ class CompareWindow : public QMainWindow {
     Q_PROPERTY(QVariantList savedEntries READ savedEntries NOTIFY homeListsChanged)
     Q_PROPERTY(bool darkTheme READ isDarkTheme NOTIFY themeChanged)
     Q_PROPERTY(QString themeMode READ themeMode NOTIFY themeChanged)
+    Q_PROPERTY(QString accentHex READ accentHex NOTIFY themeChanged)
+    Q_PROPERTY(QString accentSoftHex READ accentSoftHex NOTIFY themeChanged)
+    Q_PROPERTY(QString accentFgHex READ accentFgHex NOTIFY themeChanged)
 
 public:
     explicit CompareWindow(QWidget* parent = 0);
@@ -60,7 +63,11 @@ public:
     QVariantList savedEntries() const;
     bool isDarkTheme() const;
     QString themeMode() const;
+    QString accentHex() const;
+    QString accentSoftHex() const;
+    QString accentFgHex() const;
     Q_INVOKABLE void setThemeMode(const QString& mode);
+    Q_INVOKABLE void openCmdPalette();
     bool openStartupArguments(const QStringList& arguments);
     bool openExplorerComparison(const QStringList& paths);
     bool saveCurrentSessionFile(const QString& path,
@@ -166,6 +173,7 @@ private slots:
                        quint64 bytesCompared,
                        const QVector<bincompare::DifferenceRange>& differences);
     void showDifference(int index);
+    void showCmdPalette();
 
 private:
     struct OpenSession {

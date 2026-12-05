@@ -2,6 +2,7 @@
 
 #include "apptheme.h"
 #include "appversion.h"
+#include "cmdpalette.h"
 #include "binarysession.h"
 #include "binaryreport.h"
 #include "binaryreportdialog.h"
@@ -53,6 +54,7 @@
 #include <QJsonArray>
 #include <QKeyEvent>
 #include <QKeySequence>
+#include <QPlainTextEdit>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -667,6 +669,12 @@ CompareWindow::CompareWindow(QWidget* parent)
     helpAction->setObjectName(QStringLiteral("helpAction"));
     aboutAction->setObjectName(QStringLiteral("aboutAction"));
     settingsAction->setObjectName(QStringLiteral("settingsAction"));
+    QAction* cmdPaletteAction = new QAction(text("命令面板"), this);
+    cmdPaletteAction->setObjectName(QStringLiteral("cmdPaletteAction"));
+    cmdPaletteAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+K")));
+    cmdPaletteAction->setShortcutContext(Qt::WindowShortcut);
+    addAction(cmdPaletteAction);
+    connect(cmdPaletteAction, &QAction::triggered, this, &CompareWindow::showCmdPalette);
     helpAction->setShortcut(QKeySequence::HelpContents);
     saveSessionAction_->setShortcut(QKeySequence(text("Ctrl+S")));
     loadSessionAction_->setShortcut(QKeySequence(text("Ctrl+O")));
@@ -7207,6 +7215,119 @@ QString CompareWindow::themeMode() const
     return apptheme::modeKey(apptheme::currentMode());
 }
 
+QString CompareWindow::accentHex() const
+{
+    return apptheme::accentColor(apptheme::isDark()).name();
+}
+
+QString CompareWindow::accentSoftHex() const
+{
+    return apptheme::accentSoftColor(apptheme::isDark()).name();
+}
+
+QString CompareWindow::accentFgHex() const
+{
+    QString hex = apptheme::accentColor(apptheme::isDark()).name();
+    if (hex.startsWith(QLatin1Char('#'))) hex.remove(0, 1);
+    return hex;
+}
+
+void CompareWindow::openCmdPalette()
+{
+    showCmdPalette();
+}
+
+void CompareWindow::showCmdPalette()
+{
+    QVector<CmdItem> items;
+    const auto addWorkflow = [&](const QString& id, const QString& title,
+                                 const QString& kw, apptheme::IconId icon,
+                                 const QString& shortcut = QString()) {
+        items.append({id, title, text("新建会话"), kw, shortcut, icon,
+                      [this, id]() { launchWorkflow(id); }});
+    };
+    addWorkflow(QStringLiteral("text"), text("文本比较"), QStringLiteral("wb text txt code"),
+                apptheme::IconId::TextCompare, QStringLiteral("Ctrl+Shift+T"));
+    addWorkflow(QStringLiteral("clipboard"), text("剪贴板即时比较"), QStringLiteral("jtb clip clipboard"),
+                apptheme::IconId::Clipboard, QStringLiteral("Ctrl+Shift+C"));
+    addWorkflow(QStringLiteral("folder"), text("文件夹比较"), QStringLiteral("wjj dir folder"),
+                apptheme::IconId::FolderCompare, QStringLiteral("Ctrl+Shift+D"));
+    addWorkflow(QStringLiteral("binary"), text("二进制比较"), QStringLiteral("ejz bin hex binary"),
+                apptheme::IconId::Binary);
+    addWorkflow(QStringLiteral("image"), text("图像比较"), QStringLiteral("tx tp image png jpg"),
+                apptheme::IconId::ImageCompare, QStringLiteral("Ctrl+Shift+I"));
+    addWorkflow(QStringLiteral("table"), text("表格比较"), QStringLiteral("bg csv xlsx html table"),
+                apptheme::IconId::TableCompare, QStringLiteral("Ctrl+Shift+B"));
+    addWorkflow(QStringLiteral("merge"), text("三方文本合并"), QStringLiteral("hb merge 3way"),
+                apptheme::IconId::TextMerge, QStringLiteral("Ctrl+Shift+G"));
+    addWorkflow(QStringLiteral("foldermerge"), text("文件夹合并"), QStringLiteral("wjjhb folder merge"),
+                apptheme::IconId::FolderMerge, QStringLiteral("Ctrl+Shift+F"));
+    addWorkflow(QStringLiteral("archive"), text("ZIP / ZIP64 比较"), QStringLiteral("ysb zip archive"),
+                apptheme::IconId::ArchiveCompare, QStringLiteral("Ctrl+Shift+Z"));
+    addWorkflow(QStringLiteral("executable"), text("EXE / DLL 版本比较"), QStringLiteral("exe dll pe"),
+                apptheme::IconId::ExecutableCompare, QStringLiteral("Ctrl+Shift+V"));
+    addWorkflow(QStringLiteral("media"), text("媒体标签比较"), QStringLiteral("mt media audio video"),
+                apptheme::IconId::MediaCompare, QStringLiteral("Ctrl+Shift+M"));
+    addWorkflow(QStringLiteral("registry"), text("注册表导出比较"), QStringLiteral("zcb reg registry"),
+                apptheme::IconId::RegistryCompare, QStringLiteral("Ctrl+Shift+R"));
+
+    const QVariantList saved = savedSessionEntries();
+    for (int i = 0; i < saved.size() && i < 8; ++i) {
+        const QVariantMap entry = saved.at(i).toMap();
+        const QString title = entry.value(QStringLiteral("title")).toString();
+        items.append({QStringLiteral("saved_%1").arg(i), title, text("已保存会话"),
+                      entry.value(QStringLiteral("leftPath")).toString() + QLatin1Char(' ')
+                          + entry.value(QStringLiteral("rightPath")).toString(),
+                      QString(), apptheme::IconId::Sessions,
+                      [this, i]() { openHomeSession(QStringLiteral("saved"), i); }});
+    }
+    const QVariantList autoSaved = savedEntries();
+    for (int i = 0; i < autoSaved.size() && i < 5; ++i) {
+        const QVariantMap entry = autoSaved.at(i).toMap();
+        const QString title = entry.value(QStringLiteral("title")).toString();
+        items.append({QStringLiteral("auto_%1").arg(i), title, text("最近会话"),
+                      entry.value(QStringLiteral("leftPath")).toString() + QLatin1Char(' ')
+                          + entry.value(QStringLiteral("rightPath")).toString(),
+                      QString(), apptheme::IconId::Sessions,
+                      [this, i]() { openHomeSession(QStringLiteral("auto"), i); }});
+    }
+
+    items.append({QStringLiteral("home"), text("返回现代主页"), text("导航"),
+                  QStringLiteral("zy home start"), QString(), apptheme::IconId::Home,
+                  [this]() { showWorkbench(); }});
+    items.append({QStringLiteral("settings"), text("打开设置"), text("外观与配置"),
+                  QStringLiteral("sz settings font theme"), QString(), apptheme::IconId::Settings,
+                  [this]() { showSettings(); }});
+    items.append({QStringLiteral("theme_system"), text("主题：跟随 Windows 系统"), text("外观与配置"),
+                  QStringLiteral("zt xt theme system"), QString(), apptheme::IconId::Monitor,
+                  [this]() { setThemeMode(QStringLiteral("system")); }});
+    items.append({QStringLiteral("theme_light"), text("主题：切换为现代浅色"), text("外观与配置"),
+                  QStringLiteral("zt qs light"), QString(), apptheme::IconId::Sun,
+                  [this]() { setThemeMode(QStringLiteral("light")); }});
+    items.append({QStringLiteral("theme_dark"), text("主题：切换为现代深色"), text("外观与配置"),
+                  QStringLiteral("zt ss dark"), QString(), apptheme::IconId::Moon,
+                  [this]() { setThemeMode(QStringLiteral("dark")); }});
+    items.append({QStringLiteral("toggle_menu"), text("切换常驻经典菜单栏"), text("外观与配置"),
+                  QStringLiteral("cd menu bar"), QStringLiteral("Alt"), apptheme::IconId::Menu,
+                  [this]() {
+                      const bool next = !apptheme::classicMenu();
+                      apptheme::setClassicMenu(next);
+                      setClassicMenu(next);
+                  }});
+
+    if (viewRecompareAction_ && viewRecompareAction_->isEnabled()) {
+        items.append({QStringLiteral("recompare"), text("重新比较当前会话"), text("当前页命令"),
+                      QStringLiteral("cx recompare refresh"), QStringLiteral("F5"),
+                      apptheme::IconId::Reload,
+                      [this]() { viewRecompareAction_->trigger(); }});
+    }
+
+    CmdPalette* palette = new CmdPalette(this);
+    palette->setAttribute(Qt::WA_DeleteOnClose);
+    palette->setItems(items);
+    palette->openCentered(this);
+}
+
 void CompareWindow::setThemeMode(const QString& mode)
 {
     apptheme::setMode(apptheme::parseMode(mode));
@@ -7260,11 +7381,21 @@ void CompareWindow::applyStyle()
         sessionTabs_->update();
     }
 
+    const QFont mono = apptheme::monoFont();
     if (leftHexEdit_) {
+        leftHexEdit_->setFont(mono);
         leftHexEdit_->viewport()->update();
     }
     if (rightHexEdit_) {
+        rightHexEdit_->setFont(mono);
         rightHexEdit_->viewport()->update();
+    }
+    const QList<QPlainTextEdit*> editors = findChildren<QPlainTextEdit*>();
+    for (QPlainTextEdit* ed : editors) {
+        if (ed->objectName().contains(QStringLiteral("Preview"))
+            || ed->objectName().contains(QStringLiteral("Output"))) {
+            ed->setFont(mono);
+        }
     }
 
     startButton_->setObjectName(text("primaryButton"));

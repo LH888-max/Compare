@@ -113,6 +113,10 @@ bool classicMenu();
 void setClassicMenu(bool enabled);
 QString startupPage();
 void setStartupPage(const QString& page);
+QString monoFontFamily();
+void setMonoFontFamily(const QString& family);
+int monoFontSize();
+void setMonoFontSize(int pointSize);
 
 Tokens tokens(bool dark);
 QColor accentColor(bool dark);

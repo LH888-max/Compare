@@ -1,0 +1,49 @@
+#ifndef CMDPALETTE_H
+#define CMDPALETTE_H
+
+#include "apptheme.h"
+
+#include <QDialog>
+#include <QString>
+#include <QVector>
+
+#include <functional>
+
+class QEvent;
+class QLineEdit;
+class QListWidget;
+class QListWidgetItem;
+
+struct CmdItem {
+    QString id;
+    QString title;
+    QString category;
+    QString keywords;
+    QString shortcut;
+    apptheme::IconId icon = apptheme::IconId::Search;
+    std::function<void()> run;
+};
+
+class CmdPalette : public QDialog {
+    Q_OBJECT
+
+public:
+    explicit CmdPalette(QWidget* parent = nullptr);
+
+    void setItems(const QVector<CmdItem>& items);
+    void openCentered(QWidget* anchor);
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+private:
+    void rebuildList(const QString& query);
+    void runCurrent();
+
+    QLineEdit* searchEdit_;
+    QListWidget* listWidget_;
+    QVector<CmdItem> items_;
+    QVector<int> visibleIndices_;
+};
+
+#endif // CMDPALETTE_H

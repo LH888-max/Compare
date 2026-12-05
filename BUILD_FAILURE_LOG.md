@@ -1,5 +1,11 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.5-U4：Windows 实窗 `settingsScope` 中 `fontPreview->font().pointSize()` 返回 `9`（被全局 QSS `font-size` 覆盖）
+
+- **症状和原始错误**：47/47 离屏 CTest 全绿，但 100% Windows 实窗 `settingsScope` 报 `Actual (fontPreview->font().pointSize()): 9, Expected: 12`（其余 `commandPalette`/`u2ShellSkeletonRegression`/`clipboardCompare` 全绿）。
+- **已确认根因**：主窗口全局样式表包含 `font-size: 9pt` 规则，Qt 样式表优先级高于 `QWidget::setFont()`，导致 `fontPreview_` 在真实窗口抛光后 `font().pointSize()` 仍解析为 9pt。
+- **正确处理**：在 `SettingsDialog::updateFontPreview()` 中同步为 `fontPreview_` 设置局部 `font-family` 与 `font-size: %2pt` 样式规则，确保实时预览字号在任意主题 QSS 下都即时生效，随后重跑 Build 与实窗验证。
+
 ## V5.5-U3c：`DiffOverviewWidget` 半透明蓝色视口滑块遮盖差异红刻度导致 `overviewRedTickPixels` 偏低
 
 - **症状和原始错误**：U3c 受影响 CTest 5/6 通过，`46 - test_textcomparedialog` 失败（`overviewRedTickPixels` 低于阈值）。
