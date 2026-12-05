@@ -1,5 +1,11 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.5-U3a：首轮全量 CTest 46/47（`test_textcomparedialog` 仍断言旧 12px 沟槽与旧灰色折叠条色值）
+
+- **症状和原始错误**：首轮全量 CTest 46/47 通过（退出码 8），仅 `46 - test_textcomparedialog` 失败，报错 `gutter->width() == 12` 及 `filtered summary pixels: background=0 border=0 text=0`。
+- **已确认根因**：U3a 按计划将中间贝塞尔差异连接带沟槽从 `12px` 扩宽至 `40px`，并将折叠分隔条从硬编码旧灰色 `(240,240,240)`/`(192,192,192)`/`(105,105,105)` 升级为 `apptheme::tokens(dark)` 浅/深双主题柔和分隔带与居中展开胶囊，测试中遗留了旧尺寸与旧色值断言。
+- **正确处理**：将 `test_textcomparedialog.cpp` 中两处断言同步更新为 `gutter->width() == 40` 与 `apptheme::tokens(dark)` 的 `sunken`/`elevated` 像素校验，随后重跑 Build 与受影响/全量验证。
+
 ## V5.5-U2：三轮 CTest 44/47（`offscreen` 下 `folderCommandBar` 960px 紧凑档溢出）
 
 - **症状和原始错误**：三轮全量 CTest 44/47 通过（退出码 8），仅 `27/28/29 - test_responsivecommands(_150/_200)` 失败；复现显示 `windows` QPA 下 5/5 通过，但在 `QT_QPA_PLATFORM=offscreen` 下报 `folderCommandBarOverflow exceeds command bar bounds`。

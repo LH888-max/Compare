@@ -1,5 +1,6 @@
 #include "textcomparedialog.h"
 #include "textcodec.h"
+#include "textsyntax.h"
 
 #include "apptheme.h"
 #include "diffoverviewwidget.h"
@@ -39,6 +40,7 @@
 #include <QMouseEvent>
 #include <QUuid>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
@@ -74,76 +76,6 @@
 #endif
 
 class TextPreviewEdit;
-
-class TextSyntaxHighlighter : public QSyntaxHighlighter {
-public:
-    explicit TextSyntaxHighlighter(QPlainTextEdit* preview)
-        : QSyntaxHighlighter(preview->document()), preview_(preview), enabled_(true)
-    {
-        setProperty("syntaxHighlightingEnabled", enabled_);
-    }
-
-    void setHighlightingEnabled(bool enabled)
-    {
-        if (enabled_ == enabled) return;
-        enabled_ = enabled;
-        setProperty("syntaxHighlightingEnabled", enabled_);
-        rehighlight();
-    }
-
-protected:
-    void highlightBlock(const QString& value) override
-    {
-        if (!enabled_) return;
-
-        QTextCharFormat keywordFormat;
-        const QColor base = preview_->palette().color(QPalette::Base);
-        keywordFormat.setForeground(base.lightnessF() < 0.5
-            ? QColor(125, 211, 252) : QColor(29, 79, 145));
-        keywordFormat.setFontWeight(QFont::Bold);
-        static const QRegularExpression keywords(
-            QStringLiteral("\\b(begin|end|class|constructor|destructor|function|implementation|"
-                           "interface|private|procedure|property|public|read|type|unit|"
-                           "Boolean|Integer|Int64|string|Result)\\b"),
-            QRegularExpression::CaseInsensitiveOption);
-        QRegularExpressionMatchIterator keyword = keywords.globalMatch(value);
-        while (keyword.hasNext()) {
-            const QRegularExpressionMatch match = keyword.next();
-            setFormat(match.capturedStart(), match.capturedLength(), keywordFormat);
-        }
-
-        QTextCharFormat stringFormat;
-        stringFormat.setForeground(base.lightnessF() < 0.5
-            ? QColor(134, 239, 172) : QColor(0, 128, 0));
-        static const QRegularExpression quotedString(QStringLiteral("'[^']*'"));
-        QRegularExpressionMatchIterator string = quotedString.globalMatch(value);
-        while (string.hasNext()) {
-            const QRegularExpressionMatch match = string.next();
-            setFormat(match.capturedStart(), match.capturedLength(), stringFormat);
-        }
-
-        QTextCharFormat commentFormat;
-        commentFormat.setForeground(base.lightnessF() < 0.5
-            ? QColor(217, 179, 108) : QColor(128, 96, 0));
-        const int slashComment = value.indexOf(QStringLiteral("//"));
-        if (slashComment >= 0) {
-            setFormat(slashComment, value.size() - slashComment, commentFormat);
-        }
-        int braceStart = value.indexOf(QLatin1Char('{'));
-        while (braceStart >= 0) {
-            const int braceEnd = value.indexOf(QLatin1Char('}'), braceStart + 1);
-            const int length = braceEnd >= 0
-                ? braceEnd - braceStart + 1 : value.size() - braceStart;
-            setFormat(braceStart, length, commentFormat);
-            braceStart = braceEnd >= 0
-                ? value.indexOf(QLatin1Char('{'), braceEnd + 1) : -1;
-        }
-    }
-
-private:
-    QPlainTextEdit* preview_;
-    bool enabled_;
-};
 
 class TextTitle : public QWidget {
 public:
@@ -694,25 +626,32 @@ protected:
             const int foldedLines = foldedCount(blockNumber);
             if (block.isVisible() && foldedLines > 0 && bottom >= event->rect().top()) {
                 const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+                const apptheme::Tokens tk = apptheme::tokens(dark);
                 const QRect rowRect(0, top, viewport()->width(), bottom - top);
-                painter.fillRect(rowRect, dark ? QColor(34, 39, 48) : QColor(240, 240, 240));
-                painter.setPen(dark ? QColor(56, 65, 80) : QColor(192, 192, 192));
-                painter.drawLine(rowRect.topLeft(), rowRect.topRight());
-                painter.drawLine(rowRect.bottomLeft(), rowRect.bottomRight());
-                const int boxSize = (std::min)(9, rowRect.height() - 6);
-                const QRect plusRect(4, rowRect.center().y() - boxSize / 2,
-                                     boxSize, boxSize);
-                painter.drawRect(plusRect);
-                painter.drawLine(plusRect.left() + 2, plusRect.center().y(),
-                                 plusRect.right() - 2, plusRect.center().y());
-                painter.drawLine(plusRect.center().x(), plusRect.top() + 2,
-                                 plusRect.center().x(), plusRect.bottom() - 2);
-                painter.setPen(dark ? QColor(154, 164, 178) : QColor(105, 105, 105));
-                QFont filteredFont = painter.font();
-                filteredFont.setPixelSize(9);
-                painter.setFont(filteredFont);
-                painter.drawText(rowRect.adjusted(20, 0, -4, 0), Qt::AlignCenter,
-                                 QString::fromUtf8("已过滤 %1 行").arg(foldedLines));
+                painter.save();
+                painter.setRenderHint(QPainter::Antialiasing, true);
+                painter.fillRect(rowRect, tk.sunken);
+                QPen linePen(tk.border, 1.0, Qt::DashLine);
+                painter.setPen(linePen);
+                painter.drawLine(rowRect.left(), rowRect.top(), rowRect.right(), rowRect.top());
+                painter.drawLine(rowRect.left(), rowRect.bottom(), rowRect.right(), rowRect.bottom());
+
+                QFont foldFont = painter.font();
+                foldFont.setPixelSize(11);
+                painter.setFont(foldFont);
+                const QString label = QString::fromUtf8("↕ 展开 %1 行相同代码").arg(foldedLines);
+                const int textWidth = painter.fontMetrics().horizontalAdvance(label);
+                const int pillW = (std::min)(rowRect.width() - 16, textWidth + 22);
+                const int pillH = (std::max)(14, rowRect.height() - 2);
+                const QRect pillRect(rowRect.center().x() - pillW / 2,
+                                     rowRect.center().y() - pillH / 2,
+                                     pillW, pillH);
+                painter.setPen(QPen(tk.borderStrong, 1.0));
+                painter.setBrush(tk.elevated);
+                painter.drawRoundedRect(pillRect, pillH / 2.0, pillH / 2.0);
+                painter.setPen(tk.textSecondary);
+                painter.drawText(pillRect, Qt::AlignCenter, label);
+                painter.restore();
             }
             block = block.next();
             ++blockNumber;
@@ -809,11 +748,71 @@ public:
     };
 
     TextDiffGutter(TextPreviewEdit* left, TextPreviewEdit* right, QWidget* parent)
-        : QWidget(parent), left_(left), right_(right), currentRow_(-1)
+        : QWidget(parent),
+          left_(left),
+          right_(right),
+          copyRightBtn_(new QToolButton(this)),
+          copyLeftBtn_(new QToolButton(this)),
+          currentRow_(-1),
+          hoveredSection_(-1),
+          copyEnabled_(false)
     {
         setObjectName(QStringLiteral("textCenterGutter"));
         setAccessibleName(QString::fromUtf8("左右文本差异对应沟槽"));
-        setFixedWidth(12);
+        setFixedWidth(40);
+        setMouseTracking(true);
+        setProperty("hoveredSection", -1);
+
+        const auto initCapsule = [this](QToolButton* btn, const QString& objName,
+                                        apptheme::IconId iconId, const QString& tip,
+                                        bool leftToRight) {
+            btn->setObjectName(objName);
+            btn->setIcon(apptheme::icon(iconId));
+            btn->setIconSize(QSize(12, 12));
+            btn->setFixedSize(17, 17);
+            btn->setAutoRaise(true);
+            btn->setCursor(Qt::PointingHandCursor);
+            btn->setToolTip(tip);
+            btn->setAccessibleName(tip);
+            btn->setStyleSheet(QStringLiteral(
+                "QToolButton { background: rgba(148, 163, 184, 38); "
+                "border: 1px solid rgba(148, 163, 184, 96); border-radius: 8px; padding: 0; }"
+                "QToolButton:hover { background: rgba(37, 99, 235, 56); "
+                "border-color: rgba(37, 99, 235, 160); }"));
+            btn->hide();
+            connect(btn, &QToolButton::clicked, this, [this, leftToRight]() {
+                if (hoveredSection_ >= 0 && hoveredSection_ < sections_.size() && copyHandler_) {
+                    copyHandler_(sections_.at(hoveredSection_).firstRow, leftToRight);
+                }
+            });
+        };
+        initCapsule(copyRightBtn_, QStringLiteral("textGutterCopyRight"),
+                    apptheme::IconId::CopyRight,
+                    QString::fromUtf8("将此差异段复制到右侧"), true);
+        initCapsule(copyLeftBtn_, QStringLiteral("textGutterCopyLeft"),
+                    apptheme::IconId::CopyLeft,
+                    QString::fromUtf8("将此差异段复制到左侧"), false);
+    }
+
+    void setCopyHandler(const std::function<void(int, bool)>& handler)
+    {
+        copyHandler_ = handler;
+    }
+
+    void setCopyEnabled(bool enabled)
+    {
+        copyEnabled_ = enabled;
+        placeHoverButtons();
+    }
+
+    void setHoveredSection(int index)
+    {
+        const int normalized = (index >= 0 && index < sections_.size()) ? index : -1;
+        if (hoveredSection_ == normalized) return;
+        hoveredSection_ = normalized;
+        setProperty("hoveredSection", hoveredSection_);
+        placeHoverButtons();
+        update();
     }
 
     void setRows(const QVector<textcompare::TextDifference>& differences,
@@ -847,8 +846,11 @@ public:
                 }
             }
         }
+        hoveredSection_ = -1;
+        setProperty("hoveredSection", -1);
         setProperty("textDifferenceRowCount", count);
         setProperty("textDifferenceSectionCount", sections_.size());
+        placeHoverButtons();
         update();
     }
 
@@ -858,56 +860,159 @@ public:
         update();
     }
 
+    void refreshLayout()
+    {
+        placeHoverButtons();
+        update();
+    }
+
 protected:
+    void mouseMoveEvent(QMouseEvent* event) override
+    {
+        setHoveredSection(sectionAtY(qRound(event->position().y())));
+        QWidget::mouseMoveEvent(event);
+    }
+
+    void leaveEvent(QEvent* event) override
+    {
+        setHoveredSection(-1);
+        QWidget::leaveEvent(event);
+    }
+
+    void resizeEvent(QResizeEvent* event) override
+    {
+        QWidget::resizeEvent(event);
+        placeHoverButtons();
+    }
+
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        painter.fillRect(rect(), palette().color(QPalette::AlternateBase));
-        painter.setPen(palette().color(QPalette::Mid));
-        painter.drawLine(width() / 2, 0, width() / 2, height());
-        painter.setRenderHint(QPainter::Antialiasing);
-        for (const Section& section : sections_) {
+        const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+        const apptheme::Tokens tk = apptheme::tokens(dark);
+        painter.fillRect(rect(), tk.sunken);
+        painter.setPen(tk.border);
+        painter.drawLine(0, 0, 0, height());
+        painter.drawLine(width() - 1, 0, width() - 1, height());
+
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        const qreal xLeft = 1.5;
+        const qreal xRight = static_cast<qreal>(width()) - 1.5;
+        const qreal span = xRight - xLeft;
+        const qreal cx1 = xLeft + span * 0.48;
+        const qreal cx2 = xRight - span * 0.48;
+
+        for (int i = 0; i < sections_.size(); ++i) {
+            const Section& section = sections_.at(i);
             const int topA = left_->blockTopY(section.firstA);
             const int bottomA = left_->blockBottomY(section.lastA);
             const int topB = right_->blockTopY(section.firstB);
             const int bottomB = right_->blockBottomY(section.lastB);
             if ((bottomA < 0 && bottomB < 0) || (topA > height() && topB > height())) continue;
             if (topA < 0 || bottomA < 0 || topB < 0 || bottomB < 0) continue;
+
             const bool current = currentRow_ >= section.firstRow && currentRow_ <= section.lastRow;
-            const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+            const bool hovered = (i == hoveredSection_);
             const QColor accent = apptheme::accentColor(dark);
             const QColor accentSoft = apptheme::accentSoftColor(dark);
-            const QColor color = current ? accent
-                : (section.minor ? QColor(59, 130, 246) : QColor(225, 75, 92));
+            QColor stroke = current ? accent
+                : (section.minor
+                    ? (dark ? QColor(96, 165, 250) : QColor(59, 130, 246))
+                    : (dark ? QColor(248, 113, 113) : QColor(225, 75, 92)));
             QColor fill = current ? accentSoft
-                : (section.minor ? QColor(219, 234, 254) : QColor(252, 230, 230));
-            fill.setAlpha(current ? 150 : 95);
+                : (section.minor
+                    ? (dark ? QColor(30, 58, 138) : QColor(219, 234, 254))
+                    : (dark ? QColor(127, 29, 29) : QColor(252, 230, 230)));
+            fill.setAlpha(current ? 175 : (hovered ? 165 : (dark ? 120 : 115)));
 
-            const QPolygon sectionBand = QPolygon()
-                << QPoint(1, topA)
-                << QPoint(width() - 2, topB)
-                << QPoint(width() - 2, bottomB)
-                << QPoint(1, bottomA);
+            QPainterPath ribbon;
+            ribbon.moveTo(xLeft, topA);
+            ribbon.cubicTo(cx1, topA, cx2, topB, xRight, topB);
+            ribbon.lineTo(xRight, bottomB);
+            ribbon.cubicTo(cx2, bottomB, cx1, bottomA, xLeft, bottomA);
+            ribbon.closeSubpath();
+
             painter.setPen(Qt::NoPen);
             painter.setBrush(fill);
-            painter.drawPolygon(sectionBand);
+            painter.drawPath(ribbon);
+
+            QPainterPath topEdge;
+            topEdge.moveTo(xLeft, topA);
+            topEdge.cubicTo(cx1, topA, cx2, topB, xRight, topB);
+            QPainterPath bottomEdge;
+            bottomEdge.moveTo(xLeft, bottomA);
+            bottomEdge.cubicTo(cx1, bottomA, cx2, bottomB, xRight, bottomB);
 
             painter.setBrush(Qt::NoBrush);
-            painter.setPen(QPen(color, current ? 3 : 2));
-            painter.drawLine(1, topA, 1, bottomA);
-            painter.drawLine(width() - 2, topB, width() - 2, bottomB);
-            painter.drawLine(1, topA, width() - 2, topB);
-            painter.drawLine(1, bottomA, width() - 2, bottomB);
+            QColor edgeColor = stroke;
+            edgeColor.setAlpha(current || hovered ? 230 : 155);
+            painter.setPen(QPen(edgeColor, current || hovered ? 1.5 : 1.0));
+            painter.drawPath(topEdge);
+            painter.drawPath(bottomEdge);
+
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(stroke);
+            painter.drawRoundedRect(QRectF(0.5, topA, 2.5, (std::max)(2, bottomA - topA)), 1.0, 1.0);
+            painter.drawRoundedRect(QRectF(width() - 3.0, topB, 2.5, (std::max)(2, bottomB - topB)), 1.0, 1.0);
         }
     }
 
 private:
+    int sectionAtY(int y) const
+    {
+        for (int i = 0; i < sections_.size(); ++i) {
+            const Section& section = sections_.at(i);
+            const int topA = left_->blockTopY(section.firstA);
+            const int bottomA = left_->blockBottomY(section.lastA);
+            const int topB = right_->blockTopY(section.firstB);
+            const int bottomB = right_->blockBottomY(section.lastB);
+            if (topA < 0 || bottomA < 0 || topB < 0 || bottomB < 0) continue;
+            const int minTop = (std::min)(topA, topB) - 3;
+            const int maxBottom = (std::max)(bottomA, bottomB) + 3;
+            if (y >= minTop && y <= maxBottom) return i;
+        }
+        return -1;
+    }
+
+    void placeHoverButtons()
+    {
+        if (!copyEnabled_ || hoveredSection_ < 0 || hoveredSection_ >= sections_.size()) {
+            copyRightBtn_->hide();
+            copyLeftBtn_->hide();
+            return;
+        }
+        const Section& section = sections_.at(hoveredSection_);
+        const int topA = left_->blockTopY(section.firstA);
+        const int bottomA = left_->blockBottomY(section.lastA);
+        const int topB = right_->blockTopY(section.firstB);
+        const int bottomB = right_->blockBottomY(section.lastB);
+        if (topA < 0 || bottomA < 0 || topB < 0 || bottomB < 0) {
+            copyRightBtn_->hide();
+            copyLeftBtn_->hide();
+            return;
+        }
+        const int midY = ((topA + bottomA) / 2 + (topB + bottomB) / 2) / 2;
+        const int btnY = qBound(2, midY - copyRightBtn_->height() / 2,
+                                (std::max)(2, height() - copyRightBtn_->height() - 2));
+        copyRightBtn_->move(2, btnY);
+        copyLeftBtn_->move(width() - copyLeftBtn_->width() - 2, btnY);
+        copyRightBtn_->show();
+        copyLeftBtn_->show();
+        copyRightBtn_->raise();
+        copyLeftBtn_->raise();
+    }
+
     TextPreviewEdit* left_;
     TextPreviewEdit* right_;
+    QToolButton* copyRightBtn_;
+    QToolButton* copyLeftBtn_;
     QVector<int> blocksA_;
     QVector<int> blocksB_;
     QVector<Section> sections_;
+    std::function<void(int, bool)> copyHandler_;
     int currentRow_;
+    int hoveredSection_;
+    bool copyEnabled_;
 };
 
 namespace {
@@ -2998,6 +3103,13 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     };
     leftPreview_->setFoldHandler(expandFilteredLines);
     rightPreview_->setFoldHandler(expandFilteredLines);
+    gutter_->setCopyHandler([this](int row, bool leftToRight) {
+        if (row >= 0 && row < differences_.size()) {
+            table_->selectRow(row);
+            showDifferencePreview(row);
+        }
+        openSectionEditor(leftToRight);
+    });
     connect(overview_, &DiffOverviewWidget::differenceActivated, this, [this](int row) {
         if (row < 0 || row >= differences_.size()) return;
         table_->selectRow(row);
@@ -3038,7 +3150,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         rightPreview_->verticalScrollBar()->setValue(
             sourceMaximum == 0 ? 0 : value * targetMaximum / sourceMaximum);
         synchronizingPreviewScroll_ = false;
-        gutter_->update();
+        gutter_->refreshLayout();
         updateOverviewViewport();
         leftPreview_->placeCopy();
         rightPreview_->placeCopy();
@@ -3052,7 +3164,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         leftPreview_->verticalScrollBar()->setValue(
             sourceMaximum == 0 ? 0 : value * targetMaximum / sourceMaximum);
         synchronizingPreviewScroll_ = false;
-        gutter_->update();
+        gutter_->refreshLayout();
         updateOverviewViewport();
         leftPreview_->placeCopy();
         rightPreview_->placeCopy();
@@ -4375,6 +4487,8 @@ void TextCompareDialog::updateCopyActions()
     }
     leftPreview_->setCopyActions(leftMarkers);
     rightPreview_->setCopyActions(rightMarkers);
+    gutter_->setCopyEnabled(comparisonAvailable_ && previewDocumentsLoaded_
+                            && !maxDifferencesReached_ && !thread_ && !inlineEditing_);
 }
 
 void TextCompareDialog::startCompare()
@@ -4880,6 +4994,8 @@ void TextCompareDialog::showDifferencePreview(int row)
 
 bool TextCompareDialog::loadPreviewDocuments()
 {
+    if (leftSyntaxHighlighter_) leftSyntaxHighlighter_->setFilePath(comparedLeftPath_);
+    if (rightSyntaxHighlighter_) rightSyntaxHighlighter_->setFilePath(comparedRightPath_);
     differenceBlockA_.fill(-1, differences_.size());
     differenceBlockB_.fill(-1, differences_.size());
     const QFileInfo leftInfo(comparedLeftPath_);

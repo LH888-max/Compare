@@ -117,6 +117,7 @@ set(BFC_CORE_SOURCES
     src/foldermerge.cpp
     src/foldermergedialog.cpp
     src/textcodec.cpp
+    src/textsyntax.cpp
     src/textcomparer.cpp
     src/texteditfile.cpp
     src/texteditdialog.cpp
@@ -194,6 +195,7 @@ set(BFC_CORE_SOURCES
     src/foldermerge.h
     src/foldermergedialog.h
     src/textcomparer.h
+    src/textsyntax.h
     src/texteditfile.h
     src/texteditdialog.h
     src/textmerger.h

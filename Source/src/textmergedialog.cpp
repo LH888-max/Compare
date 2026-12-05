@@ -1,5 +1,6 @@
 #include "textmergedialog.h"
 #include "textcodec.h"
+#include "textsyntax.h"
 
 #include "textmergethread.h"
 #include "apptheme.h"
@@ -246,6 +247,14 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
         preview->setFont(fixedFont);
     }
     outputEdit_->setFont(fixedFont);
+    baseSyntax_ = new TextSyntaxHighlighter(basePreview_);
+    baseSyntax_->setObjectName(QStringLiteral("mergeBaseSyntaxHighlighter"));
+    leftSyntax_ = new TextSyntaxHighlighter(leftPreview_);
+    leftSyntax_->setObjectName(QStringLiteral("mergeLeftSyntaxHighlighter"));
+    rightSyntax_ = new TextSyntaxHighlighter(rightPreview_);
+    rightSyntax_->setObjectName(QStringLiteral("mergeRightSyntaxHighlighter"));
+    outputSyntax_ = new TextSyntaxHighlighter(outputEdit_);
+    outputSyntax_->setObjectName(QStringLiteral("mergeOutputSyntaxHighlighter"));
     useBothButton_->setToolTip(text("采用左侧内容，随后接右侧内容"));
 
     QHBoxLayout* conflictActionsLayout = new QHBoxLayout(conflictActionsWidget_);
@@ -761,6 +770,21 @@ void TextMergeDialog::resizeEvent(QResizeEvent* event)
     updatePathLayout();
 }
 
+void TextMergeDialog::changeEvent(QEvent* event)
+{
+    QDialog::changeEvent(event);
+    if (event && event->type() == QEvent::PaletteChange) {
+        if (baseSyntax_) baseSyntax_->rehighlight();
+        if (leftSyntax_) leftSyntax_->rehighlight();
+        if (rightSyntax_) rightSyntax_->rehighlight();
+        if (outputSyntax_) outputSyntax_->rehighlight();
+        if (conflictNavigationValid_ && currentConflict_ >= 0
+            && currentConflict_ < conflicts_.size()) {
+            selectConflict(currentConflict_);
+        }
+    }
+}
+
 void TextMergeDialog::browseBase()
 {
     const QString path = QFileDialog::getOpenFileName(this, text("选择基准文本"), baseEdit_->text());
@@ -876,6 +900,13 @@ void TextMergeDialog::mergeCompleted(
     conflictNavigationValid_ = !conflicts.isEmpty();
     updatingOutput_ = true;
     outputEdit_->setExtraSelections({});
+    if (outputSyntax_) {
+        const QString langPath = !baseEdit_->text().trimmed().isEmpty()
+            ? baseEdit_->text().trimmed()
+            : (!leftEdit_->text().trimmed().isEmpty()
+                ? leftEdit_->text().trimmed() : rightEdit_->text().trimmed());
+        outputSyntax_->setFilePath(langPath);
+    }
     outputEdit_->setPlainText(QString::fromUtf8(mergedText));
     updatingOutput_ = false;
     outputEdit_->document()->setModified(false);
@@ -1117,6 +1148,9 @@ void TextMergeDialog::setRunning(bool running)
 
 void TextMergeDialog::loadSourcePreview(const QString& path, QPlainTextEdit* preview)
 {
+    if (preview == basePreview_ && baseSyntax_) baseSyntax_->setFilePath(path);
+    else if (preview == leftPreview_ && leftSyntax_) leftSyntax_->setFilePath(path);
+    else if (preview == rightPreview_ && rightSyntax_) rightSyntax_->setFilePath(path);
     preview->clear();
     if (path.trimmed().isEmpty()) {
         return;

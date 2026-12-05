@@ -1,4 +1,5 @@
 #include "textcomparedialog.h"
+#include "textsyntax.h"
 #include "apptheme.h"
 #include "textcomparethread.h"
 #include "diffoverviewwidget.h"
@@ -1792,7 +1793,7 @@ int main(int argc, char* argv[])
                               > static_cast<qulonglong>(overview->differenceCount())
                           && overviewRedTickPixels >= minimumOverviewRedPixels
                           && overviewRedTickPixels <= maximumOverviewRedPixels
-                          && gutter->width() == 12
+                          && gutter->width() == 40
                          && gutter->property("textDifferenceRowCount").toInt() == 6
                          && gutter->property("textDifferenceSectionCount").toInt() == 2
                          && menuBar->height() + topArea->height() + 2 == 128
@@ -1870,8 +1871,9 @@ int main(int argc, char* argv[])
     failures += !require(position->text().contains(QString::fromUtf8("差异 1 / 6"))
                          && leftRulerPosition->text() == QStringLiteral("2:1"),
                          "Previous Difference should step back to the previous retained difference row");
-    const QColor keywordColor = leftPreview->palette().color(QPalette::Base).lightnessF() < 0.5
-        ? QColor(125, 211, 252) : QColor(29, 79, 145);
+    const bool darkPreview = leftPreview->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const QColor keywordColor = TextSyntaxHighlighter::keywordColor(darkPreview);
+    const QColor commentColor = TextSyntaxHighlighter::commentColor(darkPreview);
     const bool keywordMatches = hasFormattedText(leftPreview, QStringLiteral("procedure"),
                                                   keywordColor, QFont::Bold);
     if (!keywordMatches) {
@@ -1879,12 +1881,12 @@ int main(int argc, char* argv[])
                   << " app base=" << qPrintable(app.palette().color(QPalette::Base).name())
                   << " document parent=" << leftPreview->document()->parent()->metaObject()->className()
                   << " hasDarkKeyword=" << hasFormattedText(leftPreview, QStringLiteral("procedure"),
-                                                              QColor(125, 211, 252), QFont::Bold) << std::endl;
+                                                              TextSyntaxHighlighter::keywordColor(true), QFont::Bold) << std::endl;
     }
     failures += !require(hasFormattedText(leftPreview, QStringLiteral("// tracks"),
-                                          QColor(128, 96, 0))
+                                          commentColor)
                          && hasFormattedText(rightPreview, QStringLiteral("// tracks"),
-                                             QColor(128, 96, 0))
+                                             commentColor)
                          && keywordMatches,
                          "Syntax Highlighting should color source comments and bold Pascal keywords");
     syntaxHighlightingAction->setChecked(false);
@@ -1894,7 +1896,7 @@ int main(int argc, char* argv[])
                          && !rightSyntaxHighlighter->property(
                               "syntaxHighlightingEnabled").toBool()
                          && !hasFormattedText(leftPreview, QStringLiteral("// tracks"),
-                                              QColor(128, 96, 0)),
+                                              commentColor),
                          "turning off Syntax Highlighting should remove lexical colors");
     syntaxHighlightingAction->setChecked(true);
     app.processEvents();
@@ -1903,8 +1905,16 @@ int main(int argc, char* argv[])
                          && rightSyntaxHighlighter->property(
                              "syntaxHighlightingEnabled").toBool()
                          && hasFormattedText(leftPreview, QStringLiteral("// tracks"),
-                                             QColor(128, 96, 0)),
+                                             commentColor),
                          "turning Syntax Highlighting back on should restore lexical colors");
+    QToolButton* gutterCopyRight = gutter->findChild<QToolButton*>(
+        QStringLiteral("textGutterCopyRight"));
+    QToolButton* gutterCopyLeft = gutter->findChild<QToolButton*>(
+        QStringLiteral("textGutterCopyLeft"));
+    failures += !require(gutter->width() >= 36
+                         && gutterCopyRight && gutterCopyLeft
+                         && !gutterCopyRight->isVisible() && !gutterCopyLeft->isVisible(),
+                         "Bezier diff ribbon gutter should be 36-44px wide with hover copy capsules hidden while idle");
     failures += !require(copyArrowCount(dialog,
                                                QStringLiteral("textCopySectionLeftToRight")) == 2
                          && copyArrowCount(dialog,
@@ -2043,30 +2053,26 @@ int main(int argc, char* argv[])
                           "differences filter should show aligned differences and filtered-line summaries");
     const QImage filteredSummaryImage = leftPreview->viewport()->grab().toImage().convertToFormat(
         QImage::Format_ARGB32);
+    const bool darkFold = leftPreview->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const apptheme::Tokens foldTk = apptheme::tokens(darkFold);
     int filteredBackgroundPixels = 0;
-    int filteredBorderPixels = 0;
-    int filteredTextPixels = 0;
+    int filteredPillPixels = 0;
     for (int y = 0; y < filteredSummaryImage.height(); ++y) {
         const QRgb* pixels = reinterpret_cast<const QRgb*>(
             filteredSummaryImage.constScanLine(y));
         for (int x = 0; x < filteredSummaryImage.width(); ++x) {
-            if (pixels[x] == qRgb(240, 240, 240)) ++filteredBackgroundPixels;
-            if (pixels[x] == qRgb(192, 192, 192)) ++filteredBorderPixels;
-            if (pixels[x] == qRgb(105, 105, 105)) ++filteredTextPixels;
+            if (pixels[x] == foldTk.sunken.rgb()) ++filteredBackgroundPixels;
+            if (pixels[x] == foldTk.elevated.rgb()) ++filteredPillPixels;
         }
     }
     if (!captureWindowFrame) {
-        if (filteredBackgroundPixels <= 1000
-            || filteredBorderPixels <= 100
-            || filteredTextPixels <= 20) {
+        if (filteredBackgroundPixels <= 500 || filteredPillPixels <= 100) {
             std::cerr << "filtered summary pixels: background=" << filteredBackgroundPixels
-                      << " border=" << filteredBorderPixels
-                      << " text=" << filteredTextPixels << std::endl;
+                      << " pill=" << filteredPillPixels << std::endl;
         }
-        failures += !require(filteredBackgroundPixels > 1000
-                              && filteredBorderPixels > 100
-                              && filteredTextPixels > 20,
-                              "filtered-line summaries should use the measured neutral Beyond Compare colors");
+        failures += !require(filteredBackgroundPixels > 500
+                              && filteredPillPixels > 100,
+                              "filtered-line summaries should render modern Fluent 2 fold strip and pill");
     }
     if (!textCaptureDir.isEmpty()) {
         failures += !require(saveParityCapture(
@@ -2789,6 +2795,18 @@ int main(int argc, char* argv[])
                                  == QStringLiteral("\\d{4}-\\d{2}-\\d{2}"),
                              "sessionState should round-trip F1a-3 comment, regex, and hideMinor rules");
     }
+
+    // V5.5-U3a: Multi-language syntax detection across C++, Python, JS/TS, JSON, XML, Markdown, INI, SQL, Pascal
+    failures += !require(TextSyntaxHighlighter::detectLang(QStringLiteral("main.cpp")) == SyntaxLang::Cpp
+                         && TextSyntaxHighlighter::detectLang(QStringLiteral("app.ts")) == SyntaxLang::Js
+                         && TextSyntaxHighlighter::detectLang(QStringLiteral("script.py")) == SyntaxLang::Python
+                         && TextSyntaxHighlighter::detectLang(QStringLiteral("data.json")) == SyntaxLang::Json
+                         && TextSyntaxHighlighter::detectLang(QStringLiteral("page.html")) == SyntaxLang::Xml
+                         && TextSyntaxHighlighter::detectLang(QStringLiteral("README.md")) == SyntaxLang::Markdown
+                         && TextSyntaxHighlighter::detectLang(QStringLiteral("config.yaml")) == SyntaxLang::Ini
+                         && TextSyntaxHighlighter::detectLang(QStringLiteral("query.sql")) == SyntaxLang::Sql
+                         && TextSyntaxHighlighter::detectLang(QStringLiteral("unit1.pas")) == SyntaxLang::Pascal,
+                         "multi-language syntax highlighter should detect all V5.5-U3a languages");
 
     if (failures == 0) {
         std::cout << "All text compare dialog tests passed" << std::endl;

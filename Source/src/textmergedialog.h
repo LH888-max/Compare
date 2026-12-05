@@ -24,6 +24,7 @@ class QTableWidget;
 class QToolButton;
 class QWidget;
 class TextMergeThread;
+class TextSyntaxHighlighter;
 
 class TextMergeDialog : public QDialog {
     Q_OBJECT
@@ -61,6 +62,7 @@ signals:
 protected:
     void closeEvent(QCloseEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    void changeEvent(QEvent* event) override;
 
 private slots:
     void browseBase();
@@ -146,6 +148,10 @@ private:
     QPlainTextEdit* leftPreview_;
     QPlainTextEdit* rightPreview_;
     QPlainTextEdit* outputEdit_;
+    TextSyntaxHighlighter* baseSyntax_ = nullptr;
+    TextSyntaxHighlighter* leftSyntax_ = nullptr;
+    TextSyntaxHighlighter* rightSyntax_ = nullptr;
+    TextSyntaxHighlighter* outputSyntax_ = nullptr;
     QSplitter* contentSplitter_;
     TextMergeThread* thread_;
     QByteArray originalMergedText_;
