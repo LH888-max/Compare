@@ -14,6 +14,16 @@ class PairedResultView : public QWidget {
     Q_OBJECT
 
 public:
+    static constexpr int BadgeRole = Qt::UserRole + 10;
+    enum StatusBadge {
+        NoBadge = 0,
+        DiffBadge = 1,
+        EqualBadge = 2,
+        LeftBadge = 3,
+        RightBadge = 4,
+        WarnBadge = 5
+    };
+
     explicit PairedResultView(QWidget* parent = 0);
 
     void setModel(QAbstractItemModel* model);

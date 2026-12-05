@@ -157,6 +157,7 @@ private:
     QPushButton* refreshButton_;
     QProgressBar* progressBar_;
     QLabel* statusLabel_;
+    QToolButton* logToggleButton_ = nullptr;
     QPlainTextEdit* logView_;
     QToolButton* advancedButton_;
     QWidget* advancedWidget_;

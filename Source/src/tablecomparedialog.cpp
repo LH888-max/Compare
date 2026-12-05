@@ -151,6 +151,21 @@ public:
         if (role == Qt::UserRole + 1) {
             return !entry.isEqual && difference.kind != tablecompare::Equal;
         }
+        if (role == PairedResultView::BadgeRole && index.column() == 0) {
+            if (entry.isEqual || difference.kind == tablecompare::Equal) {
+                return PairedResultView::EqualBadge;
+            }
+            if (difference.kind == tablecompare::LeftOnly) return PairedResultView::LeftBadge;
+            if (difference.kind == tablecompare::RightOnly) return PairedResultView::RightBadge;
+            if (difference.kind == tablecompare::HeaderDifferent) return PairedResultView::WarnBadge;
+            return PairedResultView::DiffBadge;
+        }
+        if (role == Qt::FontRole && index.column() >= 1 && index.column() <= 4) {
+            return apptheme::monoFont(9);
+        }
+        if (role == Qt::TextAlignmentRole && index.column() >= 1 && index.column() <= 4) {
+            return static_cast<int>(Qt::AlignVCenter | Qt::AlignRight);
+        }
         if (role == Qt::FontRole && !entry.isEqual && index.column() >= 6 && index.column() <= 8) {
             QFont font;
             font.setBold(true);

@@ -76,6 +76,73 @@ public:
             adjusted.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus);
             adjusted.features &= ~QStyleOptionViewItem::Alternate;
         }
+        const int badgeKind = index.data(PairedResultView::BadgeRole).toInt();
+        if (badgeKind > PairedResultView::NoBadge && !adjusted.text.isEmpty()) {
+            const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
+            QColor pillBg;
+            QColor pillBorder;
+            QColor dotColor;
+            QColor pillText;
+            QString prefix = QString::fromUtf8("● ");
+            switch (badgeKind) {
+            case PairedResultView::EqualBadge:
+                pillBg = dark ? QColor(22, 62, 44) : QColor(220, 252, 231);
+                pillBorder = dark ? QColor(34, 120, 78) : QColor(134, 239, 172);
+                dotColor = dark ? QColor(74, 222, 128) : QColor(22, 163, 74);
+                pillText = dark ? QColor(187, 247, 208) : QColor(21, 128, 61);
+                prefix = QString::fromUtf8("✓ ");
+                break;
+            case PairedResultView::LeftBadge:
+                pillBg = dark ? QColor(28, 52, 86) : QColor(219, 234, 254);
+                pillBorder = dark ? QColor(59, 108, 176) : QColor(147, 197, 253);
+                dotColor = dark ? QColor(96, 165, 250) : QColor(37, 99, 235);
+                pillText = dark ? QColor(191, 219, 254) : QColor(29, 78, 216);
+                break;
+            case PairedResultView::RightBadge:
+                pillBg = dark ? QColor(54, 38, 86) : QColor(243, 232, 255);
+                pillBorder = dark ? QColor(109, 76, 176) : QColor(216, 180, 254);
+                dotColor = dark ? QColor(192, 132, 252) : QColor(147, 51, 234);
+                pillText = dark ? QColor(233, 213, 255) : QColor(107, 33, 168);
+                break;
+            case PairedResultView::WarnBadge:
+                pillBg = dark ? QColor(74, 54, 20) : QColor(254, 243, 199);
+                pillBorder = dark ? QColor(146, 102, 28) : QColor(252, 211, 77);
+                dotColor = dark ? QColor(251, 191, 36) : QColor(217, 119, 6);
+                pillText = dark ? QColor(253, 230, 138) : QColor(146, 64, 14);
+                break;
+            case PairedResultView::DiffBadge:
+            default:
+                pillBg = dark ? QColor(82, 32, 40) : QColor(254, 226, 226);
+                pillBorder = dark ? QColor(168, 62, 74) : QColor(252, 165, 165);
+                dotColor = dark ? QColor(248, 113, 113) : QColor(220, 38, 38);
+                pillText = dark ? QColor(254, 202, 202) : QColor(185, 28, 28);
+                break;
+            }
+            const QRect pillRect = option.rect.adjusted(6, 3, -5, -3);
+            if (pillRect.width() > 16 && pillRect.height() >= 12) {
+                painter->save();
+                painter->setRenderHint(QPainter::Antialiasing, true);
+                const qreal radius = pillRect.height() / 2.0;
+                painter->setPen(QPen(pillBorder, 1.0));
+                painter->setBrush(pillBg);
+                painter->drawRoundedRect(pillRect, radius, radius);
+
+                QFont badgeFont = adjusted.font;
+                if (badgeFont.pointSize() > 8) {
+                    badgeFont.setPointSize(badgeFont.pointSize() - 1);
+                }
+                badgeFont.setWeight(QFont::Medium);
+                painter->setFont(badgeFont);
+                const QString label = painter->fontMetrics().elidedText(
+                    prefix + adjusted.text, Qt::ElideRight, pillRect.width() - 8);
+                painter->setPen(pillText);
+                painter->drawText(pillRect.adjusted(4, 0, -4, 0), Qt::AlignCenter, label);
+                Q_UNUSED(dotColor);
+                painter->restore();
+                return;
+            }
+        }
+
         QStyle* style = adjusted.widget ? adjusted.widget->style() : QApplication::style();
         style->drawControl(QStyle::CE_ItemViewItem, &adjusted, painter, adjusted.widget);
 

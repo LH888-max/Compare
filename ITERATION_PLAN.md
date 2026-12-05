@@ -36,7 +36,8 @@
 | **V5.5-U1 2026 图标与视觉底座** | 全新去底板 Win11 Fluent 2 立体双面板应用图标（含 16/24/32px 精调版）+ Fluent 2 双态 SVG 图标集 + 2026 浅/深 Design Tokens（品牌湛蓝/柔天蓝 + 可选系统强调色 + 石墨炭黑）+ `Cascadia Mono` 字体栈；清零橙红 `×`、黄底箭头、亮橙选中条、`QGroupBox`、宽屏按钮拉伸、重复标题、Hex ASCII 重叠与右侧误黄 Bug | L1 | 已完成 (L1) | 47/47 CTest + QML lint + 100%/150% 实窗 UiTest 54/54 及受影响控件测试全部通过（`stderr=empty`） |
 | **V5.5-U2 窗口骨架革命** | Win11 一体化标题栏（会话标签入顶栏 + Mica/Mica Alt，Win10 自动纯色降级 + 原生 Snap Layouts）+ 主菜单收为紧凑 `≡`（支持 `Alt` 唤出/设置常驻）+ 全工作流统一 2 层极简顶栏（顺带彻底清剿全部 P2 永久置灰僵尸按钮）+ 单层 26px 状态栏 + 默认启动进现代主页 | L1 | 已完成 (L1) | 47/47 CTest + QML lint + 100%/150% 实窗（默认 UiTest 54/54、U2 专项 26/26、ResponsiveCommands 与 8 个对话页套件）全部通过（`stderr=empty`） |
 | **V5.5-U3-a 文本与合并视口升级** | 40px 平滑贝塞尔差异连接带（`DiffRibbon`）+ hover 轻量双向复制胶囊 + 共享多语言语法高亮器（C++/JS/Python/JSON/XML/Markdown/INI/SQL/Pascal，同步接入 `TextMergeDialog`）+ 轻盈可点击折叠分隔条 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（`TextCompare`/`TextMerge`/`ResponsiveCommands`/`textViewport`）全部通过（`stderr=empty`） |
-| **V5.5-U3-b/c 文件夹、表格、图像与 Hex 视口升级** | U3-b 文件夹/表格胶囊状态+文件图标+默认收起日志抽屉；U3-c 图像卷帘滑块/洋葱皮叠透/棋盘格底+Hex 视口精修 | L1×2 | 进行中 | 基于 V5.4-3 图像单次解码与 V5.5-U2 新骨架实施 |
+| **V5.5-U3-b 文件夹与表格视口升级** | `PairedResultView` 圆角状态胶囊徽标 + 文件夹矢量文件/文件夹图标 + 等宽对齐大小/时间列 + 文件夹底部日志抽屉默认收起与状态栏计数切换 | L1 | 已完成 (L1) | 9/9 受影响 CTest + 100%/150% 实窗（`Folder`/`Table`/`ResponsiveCommands`）全部通过（`stderr=empty`） |
+| **V5.5-U3-c 图像与 Hex 视口升级** | 图像棋盘格透明底 + 实时卷帘滑块（Split Slider）/ 洋葱皮叠透（Onion Skin）/ 并排热力图三模式切换；Hex 8+8 字节分组间距与 `DiffOverviewWidget` 圆角胶囊滑块精修 | L1 | 进行中 | 基于 V5.4-3 图像单次解码与 V5.5-U2 新骨架实施 |
 | **V5.5-U4 主页、命令面板与设置页** | QML 主页层次与 Hero 拖放升级 + `Ctrl+K` 全局命令面板 + Win11 卡片式设置页（主题/强调色/菜单模式/默认启动页/对比等宽字体字号） | L1 | 规划中 | 收口门面与实用外观配置；多窗口、快捷键编辑与逐项调色留给 F4 |
 | **发布 V5.5** | 2026 Win11 Fluent 2 现代旗舰版封版 | **L2** | 规划中 | 全量 CTest + QML lint + 100%/150% 浅/深实窗 + `Compare_V5.5_Setup_x64.exe` |
 | **A5 + A6** | CMake 分层与兼容层清退 + 零学习总验收 + 本机性能基线（4 GB / 5 万文件） | L1→L2 | 规划中 | V5.5 后收口架构清退与本机性能基线 |
