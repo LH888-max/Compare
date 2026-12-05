@@ -429,8 +429,8 @@ int main(int argc, char* argv[])
         QStringLiteral("textToolbarSessions"));
     QToolButton* filterMinor = dialog.findChild<QToolButton*>(
         QStringLiteral("textFilterMinor"));
-    QToolButton* toolbarFormat = dialog.findChild<QToolButton*>(
-        QStringLiteral("textToolbarFormat"));
+    QLabel* encodingCapsule = dialog.findChild<QLabel*>(
+        QStringLiteral("textEncodingCapsule"));
     QToolButton* toolbarCopy = dialog.findChild<QToolButton*>(
         QStringLiteral("textToolbarCopy"));
     QToolButton* copySectionLeftToRight = dialog.findChild<QToolButton*>(
@@ -527,7 +527,7 @@ int main(int argc, char* argv[])
                  && detailArea && statusBar
                   && filterAll && filterDifferences && filterSame && filterContext
                   && toolbarHome && toolbarSessions && filterMinor
-                  && toolbarFormat && toolbarCopy && toolbarSwap
+                  && encodingCapsule && toolbarCopy && toolbarSwap
                   && copySectionLeftToRight && copySectionRightToLeft
                   && copyRightAction && copyLeftAction
                   && previousDifferenceAction && nextDifferenceAction
@@ -1713,7 +1713,7 @@ int main(int argc, char* argv[])
     app.processEvents();
     const QList<QToolButton*> officialToolbarOrder = {
         toolbarHome, toolbarSessions, filterAll, filterDifferences, filterSame,
-        filterContext, filterMinor, advanced, toolbarFormat, toolbarCopy,
+        filterContext, filterMinor, advanced, toolbarCopy,
         nextDifference, previousDifference, toolbarSwap, start
     };
     bool toolbarOrderMatches = true;
@@ -1730,10 +1730,10 @@ int main(int argc, char* argv[])
     failures += !require(toolbarOrderMatches
                           && filterMinor->isEnabled()
                           && filterMinor->isCheckable()
-                          && toolbarFormat->isEnabled() == false
+                          && encodingCapsule->isVisible()
                           && toolbarCopy->isEnabled()
                           && filterMinor->toolTip().contains(QString::fromUtf8("不重要差异"))
-                          && toolbarFormat->toolTip().contains(QStringLiteral("UTF-8"))
+                          && encodingCapsule->text().contains(QStringLiteral("UTF-8"))
                           && toolbarCopy->toolTip().contains(QString::fromUtf8("3 行"))
                           && copyRightAction->isEnabled()
                           && copyLeftAction->isEnabled()
@@ -1797,7 +1797,7 @@ int main(int argc, char* argv[])
                          && gutter->property("textDifferenceSectionCount").toInt() == 2
                          && menuBar->height() + topArea->height() + 2 == 128
                          && detailArea->height() == 50
-                         && statusBar->height() == 25
+                         && statusBar->height() == 26
                          && isInside(*statusBar, status)
                          && isInside(*statusBar, comparisonState)
                          && isInside(*statusBar, editMode)

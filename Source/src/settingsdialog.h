@@ -23,6 +23,8 @@ private:
 
     QComboBox* themeCombo_;
     QComboBox* accentCombo_;
+    QComboBox* startupCombo_;
+    QCheckBox* classicMenuCheck_;
     QVector<QCheckBox*> formatChecks_;
     QVector<QString> formatIds_;
 };

@@ -239,34 +239,15 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("imageCommandBar"), this);
     QPushButton* differenceModeButton = new QPushButton(text("差异图"), this);
-    QPushButton* rangeModeButton = new QPushButton(text("范围"), this);
-    QPushButton* blendModeButton = new QPushButton(text("混合"), this);
-    QPushButton* minorButton = new QPushButton(text("次要"), this);
-    QPushButton* metadataButton = new QPushButton(text("元数据"), this);
     differenceModeButton->setObjectName(QStringLiteral("imageDifferenceMode"));
-    rangeModeButton->setObjectName(QStringLiteral("imageRangeMode"));
-    blendModeButton->setObjectName(QStringLiteral("imageBlendMode"));
-    minorButton->setObjectName(QStringLiteral("imageMinor"));
-    metadataButton->setObjectName(QStringLiteral("imageMetadata"));
     differenceModeButton->setCheckable(true);
     differenceModeButton->setChecked(true);
-    rangeModeButton->setEnabled(false);
-    blendModeButton->setEnabled(false);
-    minorButton->setEnabled(false);
-    metadataButton->setEnabled(false);
-    rangeModeButton->setToolTip(text("当前版本尚无独立范围比较底座"));
-    blendModeButton->setToolTip(text("当前版本尚无独立混合比较底座"));
-    minorButton->setToolTip(text("当前版本尚无次要差异分类底座"));
-    metadataButton->setToolTip(text("当前仅显示基础尺寸与字节信息"));
+    differenceModeButton->setProperty("filterPill", true);
     controls->addButton(differenceModeButton, ResponsiveCommandBar::Essential);
-    controls->addButton(rangeModeButton, ResponsiveCommandBar::WideOnly);
-    controls->addButton(blendModeButton, ResponsiveCommandBar::WideOnly);
-    controls->addButton(minorButton, ResponsiveCommandBar::WideOnly);
     controls->addButton(advancedButton, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(swapButton_, ResponsiveCommandBar::Essential, text("交换"));
     startButton_->setText(text("重新比较"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
-    controls->addButton(metadataButton, ResponsiveCommandBar::WideOnly);
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
 
     QWidget* sessionAdvancedRow = new QWidget(this);

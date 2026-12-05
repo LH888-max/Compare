@@ -26,6 +26,7 @@
 #include "registrycomparedialog.h"
 #include "responsivecommandbar.h"
 #include "settingsdialog.h"
+#include "titlebar.h"
 #include "workflowux.h"
 
 #include <QAction>
@@ -50,6 +51,7 @@
 #include <QIcon>
 #include <QInputDialog>
 #include <QJsonArray>
+#include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
@@ -69,7 +71,9 @@
 #include <QQuickWidget>
 #include <QSettings>
 #include <QSet>
+#include <QShortcut>
 #include <QShowEvent>
+#include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QSplitter>
 #include <QStatusBar>
@@ -80,7 +84,6 @@
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTimer>
-#include <QToolBar>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -91,6 +94,11 @@
 
 #include <algorithm>
 #include <limits>
+
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#include <windowsx.h>
+#endif
 
 namespace {
 
@@ -494,7 +502,6 @@ CompareWindow::CompareWindow(QWidget* parent)
       redoEditAction_(new QAction(text("重做字节修改"), this)),
       workbenchAction_(new QAction(text("工作台"), this)),
       viewRecompareAction_(new QAction(text("重新比较"), this)),
-      mainToolBar_(0),
       sessionTabs_(0),
       workflowStack_(0),
       workbenchPage_(0),
@@ -527,7 +534,9 @@ CompareWindow::CompareWindow(QWidget* parent)
       binaryUsesEdits_(false),
       synchronizingSessionTabs_(false),
       restoringSessionState_(false),
-      closePending_(false)
+      closePending_(false),
+      classicMenuEnabled_(apptheme::classicMenu()),
+      statusRestoreTimer_(new QTimer(this))
 {
     auto* binaryStatus = new workflowux::ShellStatus(
         text("请选择左右两个二进制文件"), this);
@@ -545,11 +554,14 @@ CompareWindow::CompareWindow(QWidget* parent)
     }();
     Q_UNUSED(quickStyleConfigured);
 
+    setWindowFlags(windowFlags() | Qt::FramelessWindowHint);
     setWindowIcon(QIcon(QStringLiteral(":/app/app_icon.ico")));
     setWindowTitle(QCoreApplication::applicationVersion());
     setAcceptDrops(true);
     resize(1360, 860);
     setMinimumSize(760, 520);
+    statusRestoreTimer_->setSingleShot(true);
+    connect(statusRestoreTimer_, &QTimer::timeout, this, &CompareWindow::clearStatus);
     applyStyle();
     if (QGuiApplication::styleHints()) {
         connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged,
@@ -599,19 +611,17 @@ CompareWindow::CompareWindow(QWidget* parent)
     QAction* nextAction = new QAction(text("下一处"), this);
     QAction* previousAction = new QAction(text("上一处"), this);
     QAction* reloadAction = new QAction(text("重新比较"), this);
+    connect(startAction, &QAction::enabledChanged, reloadAction, &QAction::setEnabled);
     QAction* allAction = new QAction(text("全部"), this);
-    QAction* sameAction = new QAction(text("相同"), this);
     QAction* rulesAction = new QAction(text("规则"), this);
     QAction* formatAction = new QAction(text("格式"), this);
-    QAction* copySectionAction = new QAction(text("复制"), this);
     QAction* helpAction = new QAction(text("使用帮助"), this);
     QAction* aboutAction = new QAction(text("关于 Compare"), this);
     QAction* settingsAction = new QAction(text("设置"), this);
-    QAction* folderSyncSessionAction = new QAction(text("文件夹同步（在文件夹比较内）"), this);
     for (QAction* binaryAction : {openLeftAction, openRightAction, startAction,
                                   cancelAction, nextAction, previousAction, reloadAction,
-                                  allAction, sameAction, rulesAction, formatAction,
-                                  copySectionAction, swapAction_, jumpAction_,
+                                  allAction, rulesAction, formatAction,
+                                  swapAction_, jumpAction_,
                                   viewReportAction_, exportAction_, findAction_,
                                   findNextAction_, findPreviousAction_, replaceAction_,
                                   replaceAllAction_, toggleBookmarkAction_,
@@ -645,14 +655,10 @@ CompareWindow::CompareWindow(QWidget* parent)
                    text("重新比较当前左右文件；也可按 F5。"));
     describeAction(allAction, QStringLiteral("binaryAllAction"),
                    text("显示全部已保留的二进制比较内容。"));
-    describeAction(sameAction, QStringLiteral("binarySameAction"),
-                   text("当前版本不伪造“仅相同”视图。"));
     describeAction(rulesAction, QStringLiteral("binaryRulesAction"),
                    text("规则仅包括比较范围、读取块和差异保留策略；不提供内容转换或完整文件格式表达式。"));
     describeAction(formatAction, QStringLiteral("binaryFormatAction"),
                    text("设置每行显示 1–256 字节；不改变文件内容或比较语义。"));
-    describeAction(copySectionAction, QStringLiteral("binaryCopySectionAction"),
-                   text("当前有界编辑器尚不支持安全的整段复制。"));
     describeAction(viewRecompareAction_, QStringLiteral("viewRecompareAction"),
                    text("按当前 View 的输入和规则重新比较；三方合并/同步保留各自确认流程。"));
     viewRecompareAction_->setProperty("viewActionModel", true);
@@ -682,8 +688,6 @@ CompareWindow::CompareWindow(QWidget* parent)
                    text("新建二进制/十六进制比较会话；支持任意本地文件和有界流式读取。"));
     describeAction(folderCompareAction_, QStringLiteral("folderCompareAction"),
                    text("新建递归文件夹比较会话；文件夹同步预览在此页面内打开。"));
-    describeAction(folderSyncSessionAction, QStringLiteral("folderSyncSessionAction"),
-                   text("当前版本请先新建“文件夹比较”，再在页面命令栏打开“文件夹同步”预览；独立同步会话后续版本补齐。"));
     describeAction(textCompareAction_, QStringLiteral("textCompareAction"),
                    text("新建文本比较会话；当前以 UTF-8/兼容文本和有界编辑为边界。"));
     describeAction(clipboardCompareAction_, QStringLiteral("clipboardCompareAction"),
@@ -707,7 +711,6 @@ CompareWindow::CompareWindow(QWidget* parent)
     updateFormatActions();
     lockSessionAction_->setCheckable(true);
     lockSessionAction_->setEnabled(false);
-    folderSyncSessionAction->setEnabled(false);
     folderCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+D")));
     textCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+T")));
     clipboardCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+C")));
@@ -760,8 +763,6 @@ CompareWindow::CompareWindow(QWidget* parent)
     nextAction->setShortcut(QKeySequence(Qt::Key_F8));
     allAction->setCheckable(true);
     allAction->setChecked(true);
-    sameAction->setEnabled(false);
-    copySectionAction->setEnabled(false);
     openLeftAction->setIcon(apptheme::icon(apptheme::IconId::Open));
     openRightAction->setIcon(apptheme::icon(apptheme::IconId::Open));
     saveSessionAction_->setIcon(apptheme::icon(apptheme::IconId::Save));
@@ -784,37 +785,39 @@ CompareWindow::CompareWindow(QWidget* parent)
     reloadAction->setIcon(apptheme::icon(apptheme::IconId::Reload));
     allAction->setIcon(apptheme::icon(apptheme::IconId::FilterAll));
     differencesOnlyAction_->setIcon(apptheme::icon(apptheme::IconId::FilterDiff));
-    sameAction->setIcon(apptheme::icon(apptheme::IconId::FilterSame));
     rulesAction->setIcon(apptheme::icon(apptheme::IconId::Rules));
     formatAction->setIcon(apptheme::icon(apptheme::IconId::Format));
-    copySectionAction->setIcon(apptheme::icon(apptheme::IconId::CopyRight));
     swapAction_->setIcon(apptheme::icon(apptheme::IconId::Swap));
 
-    menuBar()->setObjectName(QStringLiteral("sessionMenuBar"));
-    QMenu* sessionMenu = menuBar()->addMenu(text("会话(S)"));
-    QMenu* newSessionMenu = sessionMenu->addMenu(text("新建会话(N)"));
-    newSessionMenu->setObjectName(QStringLiteral("newSessionMenu"));
-    newSessionMenu->menuAction()->setObjectName(QStringLiteral("newSessionRootAction"));
-    newSessionMenu->menuAction()->setToolTip(
+    menuBar()->setObjectName(QStringLiteral("unusedNativeMenuBar"));
+    menuBar()->hide();
+    menuBar()->setMaximumHeight(0);
+    classicMenuBar_ = new QMenuBar(this);
+    classicMenuBar_->setObjectName(QStringLiteral("sessionMenuBar"));
+    QMenu* sessionMenu = new QMenu(text("会话(S)"), this);
+    sessionMenu->setObjectName(QStringLiteral("sessionMenu"));
+    newSessionMenu_ = sessionMenu->addMenu(text("新建会话(N)"));
+    newSessionMenu_->setObjectName(QStringLiteral("newSessionMenu"));
+    newSessionMenu_->menuAction()->setObjectName(QStringLiteral("newSessionRootAction"));
+    newSessionMenu_->menuAction()->setToolTip(
         text("按比较类型新建会话，入口与成熟比较工具习惯保持一致。"));
-    newSessionMenu->menuAction()->setStatusTip(newSessionMenu->menuAction()->toolTip());
-    newSessionMenu->menuAction()->setWhatsThis(newSessionMenu->menuAction()->toolTip());
-    newSessionMenu->addAction(binaryCompareAction_);
-    newSessionMenu->addSeparator();
-    newSessionMenu->addAction(folderCompareAction_);
-    newSessionMenu->addAction(folderSyncSessionAction);
-    newSessionMenu->addAction(folderMergeAction_);
-    newSessionMenu->addSeparator();
-    newSessionMenu->addAction(textCompareAction_);
-    newSessionMenu->addAction(clipboardCompareAction_);
-    newSessionMenu->addAction(textMergeAction_);
-    newSessionMenu->addSeparator();
-    newSessionMenu->addAction(tableCompareAction_);
-    newSessionMenu->addAction(imageCompareAction_);
-    newSessionMenu->addAction(archiveCompareAction_);
-    newSessionMenu->addAction(executableCompareAction_);
-    newSessionMenu->addAction(mediaCompareAction_);
-    newSessionMenu->addAction(registryCompareAction_);
+    newSessionMenu_->menuAction()->setStatusTip(newSessionMenu_->menuAction()->toolTip());
+    newSessionMenu_->menuAction()->setWhatsThis(newSessionMenu_->menuAction()->toolTip());
+    newSessionMenu_->addAction(binaryCompareAction_);
+    newSessionMenu_->addSeparator();
+    newSessionMenu_->addAction(folderCompareAction_);
+    newSessionMenu_->addAction(folderMergeAction_);
+    newSessionMenu_->addSeparator();
+    newSessionMenu_->addAction(textCompareAction_);
+    newSessionMenu_->addAction(clipboardCompareAction_);
+    newSessionMenu_->addAction(textMergeAction_);
+    newSessionMenu_->addSeparator();
+    newSessionMenu_->addAction(tableCompareAction_);
+    newSessionMenu_->addAction(imageCompareAction_);
+    newSessionMenu_->addAction(archiveCompareAction_);
+    newSessionMenu_->addAction(executableCompareAction_);
+    newSessionMenu_->addAction(mediaCompareAction_);
+    newSessionMenu_->addAction(registryCompareAction_);
     sessionMenu->addSeparator();
     sessionMenu->addAction(workbenchAction_);
     sessionMenu->addSeparator();
@@ -828,7 +831,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     sessionMenu->addSeparator();
     sessionMenu->addAction(saveWorkspaceAction_);
     sessionMenu->addAction(loadWorkspaceAction_);
-    QMenu* fileMenu = menuBar()->addMenu(text("文件(F)"));
+    QMenu* fileMenu = new QMenu(text("文件(F)"), this);
     fileMenu->addAction(loadSessionAction_);
     fileMenu->addAction(saveSessionAction_);
     fileMenu->addAction(loadWorkspaceAction_);
@@ -853,13 +856,13 @@ CompareWindow::CompareWindow(QWidget* parent)
     fileMenu->addAction(saveRightEditsAction_);
     fileMenu->addSeparator();
     fileMenu->addAction(reloadAction);
-    QMenu* editMenu = menuBar()->addMenu(text("编辑(E)"));
+    QMenu* editMenu = new QMenu(text("编辑(E)"), this);
     editMenu->addAction(undoEditAction_);
     editMenu->addAction(redoEditAction_);
     editMenu->addSeparator();
     editMenu->addAction(insertByteAction_);
     editMenu->addAction(deleteByteAction_);
-    QMenu* searchMenu = menuBar()->addMenu(text("搜索(R)"));
+    QMenu* searchMenu = new QMenu(text("搜索(R)"), this);
     searchMenu->addAction(nextAction);
     searchMenu->addAction(previousAction);
     searchMenu->addSeparator();
@@ -875,18 +878,44 @@ CompareWindow::CompareWindow(QWidget* parent)
     searchMenu->addAction(previousBookmarkAction_);
     searchMenu->addAction(nextBookmarkAction_);
     searchMenu->addAction(clearBookmarksAction_);
-    QMenu* viewMenu = menuBar()->addMenu(text("视图(V)"));
+    QMenu* viewMenu = new QMenu(text("视图(V)"), this);
     viewMenu->addAction(differencesOnlyAction_);
     viewMenu->addAction(viewReportAction_);
-    QMenu* toolsMenu = menuBar()->addMenu(text("工具(T)"));
+    QMenu* toolsMenu = new QMenu(text("工具(T)"), this);
     toolsMenu->addAction(swapAction_);
     toolsMenu->addSeparator();
     toolsMenu->addAction(settingsAction);
-    QMenu* helpMenu = menuBar()->addMenu(text("帮助(H)"));
+    QMenu* helpMenu = new QMenu(text("帮助(H)"), this);
     helpMenu->addAction(helpAction);
     helpMenu->addSeparator();
     helpMenu->addAction(aboutAction);
-    appMenus_.session = {newSessionMenu->menuAction(), workbenchAction_, loadSessionAction_,
+    defaultMenus_ = {sessionMenu, fileMenu, editMenu, searchMenu, viewMenu, toolsMenu, helpMenu};
+    for (QMenu* menu : defaultMenus_) {
+        classicMenuBar_->addMenu(menu);
+    }
+    const auto registerMenuShortcuts = [this](auto& self, QMenu* menu) -> void {
+        if (!menu) return;
+        for (QAction* act : menu->actions()) {
+            if (!act) continue;
+            if (QMenu* sub = act->menu()) {
+                self(self, sub);
+            } else if (!act->property("binaryOnlyAction").toBool()
+                       && !act->shortcut().isEmpty()
+                       && !actions().contains(act)) {
+                addAction(act);
+            }
+        }
+    };
+    for (QMenu* menu : defaultMenus_) {
+        registerMenuShortcuts(registerMenuShortcuts, menu);
+    }
+    connect(classicMenuBar_, &QMenuBar::triggered, this, [this](QAction*) {
+        if (altMenuVisible_ && !classicMenuEnabled_) {
+            altMenuVisible_ = false;
+            syncMenus();
+        }
+    });
+    appMenus_.session = {newSessionMenu_->menuAction(), workbenchAction_, loadSessionAction_,
                          saveSessionAction_, saveSessionAsAction_, lockSessionAction_,
                          loadWorkspaceAction_, saveWorkspaceAction_};
     appMenus_.settings = settingsAction;
@@ -894,30 +923,6 @@ CompareWindow::CompareWindow(QWidget* parent)
 
     workbenchAction_->setObjectName(text("workbenchAction"));
     workbenchAction_->setIcon(apptheme::icon(apptheme::IconId::Home));
-    mainToolBar_ = addToolBar(text("比对工具栏"));
-    mainToolBar_->setObjectName(text("mainToolBar"));
-    mainToolBar_->setMovable(false);
-    mainToolBar_->setIconSize(QSize(16, 16));
-    mainToolBar_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    mainToolBar_->addAction(workbenchAction_);
-    mainToolBar_->addAction(sessionMenu->menuAction());
-    mainToolBar_->addSeparator();
-    mainToolBar_->addAction(loadSessionAction_);
-    mainToolBar_->addAction(saveSessionAction_);
-    mainToolBar_->addSeparator();
-    mainToolBar_->addAction(allAction);
-    mainToolBar_->addAction(differencesOnlyAction_);
-    mainToolBar_->addAction(sameAction);
-    mainToolBar_->addSeparator();
-    mainToolBar_->addAction(rulesAction);
-    mainToolBar_->addAction(formatAction);
-    mainToolBar_->addSeparator();
-    mainToolBar_->addAction(copySectionAction);
-    mainToolBar_->addAction(nextAction);
-    mainToolBar_->addAction(previousAction);
-    mainToolBar_->addSeparator();
-    mainToolBar_->addAction(swapAction_);
-    mainToolBar_->addAction(reloadAction);
 
     sessionTabs_ = workflowux::createTitle(
         this, text("二进制比较"));
@@ -927,6 +932,47 @@ CompareWindow::CompareWindow(QWidget* parent)
     sessionTabs_->setSelectionBehaviorOnRemove(QTabBar::SelectPreviousTab);
     sessionTabs_->setAccessibleName(text("会话标签"));
     sessionTabs_->setToolTip(text("选择、关闭或拖动重排当前会话"));
+    titleBar_ = new TitleBar(sessionTabs_, this);
+    titleBar_->addButton()->setMenu(newSessionMenu_);
+    mainMenuPopup_ = new QMenu(this);
+    mainMenuPopup_->setObjectName(QStringLiteral("mainMenuPopup"));
+    menuPopupSep_ = mainMenuPopup_->addSeparator();
+    classicMenuAction_ = new QAction(text("常驻经典菜单栏"), this);
+    classicMenuAction_->setObjectName(QStringLiteral("classicMenuToggleAction"));
+    classicMenuAction_->setCheckable(true);
+    classicMenuAction_->setChecked(classicMenuEnabled_);
+    classicMenuAction_->setToolTip(text("在标题栏下方始终固定显示完整菜单栏；按 Alt 也可临时呼出"));
+    connect(classicMenuAction_, &QAction::toggled, this, &CompareWindow::setClassicMenu);
+    connect(mainMenuPopup_, &QMenu::aboutToShow, this, [this]() {
+        const QList<QAction*> old = mainMenuPopup_->actions();
+        for (QAction* a : old) {
+            mainMenuPopup_->removeAction(a);
+        }
+        for (QAction* top : classicMenuBar_->actions()) {
+            mainMenuPopup_->addAction(top);
+        }
+        mainMenuPopup_->addAction(menuPopupSep_);
+        classicMenuAction_->setChecked(classicMenuEnabled_);
+        mainMenuPopup_->addAction(classicMenuAction_);
+    });
+    titleBar_->menuButton()->setMenu(mainMenuPopup_);
+    connect(titleBar_, &TitleBar::homeClicked, this, &CompareWindow::showWorkbench);
+    connect(titleBar_, &TitleBar::searchClicked, this, &CompareWindow::openQuickSwitch);
+    connect(titleBar_, &TitleBar::themeToggled, this, [this]() {
+        setThemeMode(isDarkTheme() ? QStringLiteral("light") : QStringLiteral("dark"));
+    });
+    connect(titleBar_, &TitleBar::minClicked, this, &QWidget::showMinimized);
+    connect(titleBar_, &TitleBar::maxClicked, this, [this]() {
+        if (isMaximized()) {
+            showNormal();
+        } else {
+            showMaximized();
+        }
+    });
+    connect(titleBar_, &TitleBar::closeClicked, this, &QWidget::close);
+    QShortcut* quickSwitchShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+K")), this);
+    quickSwitchShortcut->setContext(Qt::WindowShortcut);
+    connect(quickSwitchShortcut, &QShortcut::activated, this, &CompareWindow::openQuickSwitch);
 
     QFrame* pathFrame = new QFrame(this);
     pathFrame->setObjectName(text("pathFrame"));
@@ -949,7 +995,6 @@ CompareWindow::CompareWindow(QWidget* parent)
     leftFileEdit_->setObjectName(text("binaryLeftPath"));
     leftFileButton_->setObjectName(text("binaryLeftBrowse"));
     leftFileEdit_->setFixedHeight(24);
-    leftFileButton_->setFixedHeight(26);
     workflowux::configurePathField(leftBadge, leftFileEdit_, leftFileButton_,
                                    text("左侧二进制文件路径"));
     leftPathLayout->addWidget(leftBadge);
@@ -969,7 +1014,6 @@ CompareWindow::CompareWindow(QWidget* parent)
     rightFileEdit_->setObjectName(text("binaryRightPath"));
     rightFileButton_->setObjectName(text("binaryRightBrowse"));
     rightFileEdit_->setFixedHeight(24);
-    rightFileButton_->setFixedHeight(26);
     workflowux::configurePathField(rightBadge, rightFileEdit_, rightFileButton_,
                                    text("右侧二进制文件路径"));
     rightPathLayout->addWidget(rightBadge);
@@ -987,6 +1031,27 @@ CompareWindow::CompareWindow(QWidget* parent)
 
     ResponsiveCommandBar* commandLayout = new ResponsiveCommandBar(
         QStringLiteral("binaryCommandBar"), this);
+    const auto makeBarButton = [this](const QString& objectName,
+                                      QAction* action,
+                                      bool filterPill = false) {
+        QToolButton* btn = new QToolButton(this);
+        btn->setObjectName(objectName);
+        btn->setDefaultAction(action);
+        btn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        btn->setIconSize(QSize(15, 15));
+        if (filterPill) {
+            btn->setProperty("filterPill", true);
+        }
+        return btn;
+    };
+    QToolButton* allBtn = makeBarButton(QStringLiteral("binaryAllButton"), allAction, true);
+    QToolButton* diffsBtn = makeBarButton(QStringLiteral("binaryDiffsButton"), differencesOnlyAction_, true);
+    QToolButton* nextBtn = makeBarButton(QStringLiteral("binaryNextButton"), nextAction);
+    QToolButton* prevBtn = makeBarButton(QStringLiteral("binaryPrevButton"), previousAction);
+    QToolButton* rulesBtn = makeBarButton(QStringLiteral("binaryRulesButton"), rulesAction);
+    QToolButton* formatBtn = makeBarButton(QStringLiteral("binaryFormatButton"), formatAction);
+    QToolButton* swapBtn = makeBarButton(QStringLiteral("binarySwapButton"), swapAction_);
+    QToolButton* reloadBtn = makeBarButton(QStringLiteral("binaryReloadButton"), reloadAction);
     QToolButton* parameterToggle = new QToolButton(this);
     parameterToggle->setObjectName(text("parameterToggle"));
     parameterToggle->setText(text("参数"));
@@ -1000,8 +1065,16 @@ CompareWindow::CompareWindow(QWidget* parent)
     parameterSummary->setMinimumWidth(0);
     parameterSummary->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     parameterSummary->setToolTip(parameterSummary->text());
+    commandLayout->addButton(allBtn, ResponsiveCommandBar::Essential, text("全部"));
+    commandLayout->addButton(diffsBtn, ResponsiveCommandBar::Essential, text("仅差异"));
+    commandLayout->addButton(nextBtn, ResponsiveCommandBar::Essential, text("下一处"));
+    commandLayout->addButton(prevBtn, ResponsiveCommandBar::Essential, text("上一处"));
+    commandLayout->addButton(rulesBtn, ResponsiveCommandBar::Secondary, text("规则"));
+    commandLayout->addButton(formatBtn, ResponsiveCommandBar::Secondary, text("格式"));
     commandLayout->addButton(parameterToggle, ResponsiveCommandBar::Essential, text("参数"));
-    commandLayout->addAuxiliaryWidget(parameterSummary, ResponsiveCommandBar::Secondary);
+    commandLayout->addButton(swapBtn, ResponsiveCommandBar::Secondary, text("互换"));
+    commandLayout->addButton(reloadBtn, ResponsiveCommandBar::Essential, text("重新比较"));
+    commandLayout->addAuxiliaryWidget(parameterSummary, ResponsiveCommandBar::WideOnly);
     startButton_->hide();
     cancelButton_->hide();
     ruleLayout->addWidget(commandLayout);
@@ -1172,22 +1245,28 @@ CompareWindow::CompareWindow(QWidget* parent)
     swapAction_->setParent(binaryPage_);
     swapAction_->setObjectName(QStringLiteral("binarySwapAction"));
     allAction->setParent(binaryPage_);
-    sameAction->setParent(binaryPage_);
     differencesOnlyAction_->setParent(binaryPage_);
+    const auto attachBinaryShortcuts = [this](auto& self, QMenu* menu) -> void {
+        if (!menu || !binaryPage_) return;
+        for (QAction* act : menu->actions()) {
+            if (!act) continue;
+            if (QMenu* sub = act->menu()) {
+                self(self, sub);
+            } else if (act->property("binaryOnlyAction").toBool()
+                       && !act->shortcut().isEmpty()
+                       && !binaryPage_->actions().contains(act)) {
+                act->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+                binaryPage_->addAction(act);
+            }
+        }
+    };
+    for (QMenu* menu : defaultMenus_) {
+        attachBinaryShortcuts(attachBinaryShortcuts, menu);
+    }
     workflowStack_ = new QStackedWidget(this);
     workflowStack_->setObjectName(text("workflowStack"));
-    connect(workflowStack_, &QStackedWidget::currentChanged, this, [this](int index) {
-        QWidget* page = workflowStack_->widget(index);
-        menuBar()->setVisible(!textPageContract(page)
-                              && !qobject_cast<FolderCompareDialog*>(page)
-                              && !qobject_cast<TableCompareDialog*>(page)
-                              && !qobject_cast<ImageCompareDialog*>(page)
-                              && !qobject_cast<ArchiveCompareDialog*>(page)
-                              && !qobject_cast<ExecutableCompareDialog*>(page)
-                              && !qobject_cast<MediaCompareDialog*>(page)
-                              && !qobject_cast<RegistryCompareDialog*>(page)
-                              && !qobject_cast<TextMergeDialog*>(page)
-                              && !qobject_cast<FolderMergeDialog*>(page));
+    connect(workflowStack_, &QStackedWidget::currentChanged, this, [this](int) {
+        syncMenus();
     });
     QQuickWidget* navigation = new QQuickWidget(workflowStack_);
     navigation->setObjectName(text("modernNavigation"));
@@ -1209,7 +1288,8 @@ CompareWindow::CompareWindow(QWidget* parent)
     QVBoxLayout* workspaceShellLayout = new QVBoxLayout(workspaceShell);
     workspaceShellLayout->setContentsMargins(0, 0, 0, 0);
     workspaceShellLayout->setSpacing(0);
-    workspaceShellLayout->addWidget(sessionTabs_);
+    workspaceShellLayout->addWidget(titleBar_);
+    workspaceShellLayout->addWidget(classicMenuBar_);
     workspaceShellLayout->addWidget(workflowStack_, 1);
     setCentralWidget(workspaceShell);
 
@@ -1227,15 +1307,17 @@ CompareWindow::CompareWindow(QWidget* parent)
     progressBar_->setMaximumWidth(240);
     cancelButton_->setFixedHeight(22);
     binaryStatus->addProgressAction(cancelButton_);
-    // Each comparison page owns its status row. The window bar is only
-    // for transient workspace messages and must not reserve an empty row.
+    // Each comparison page owns its single 26px ShellStatus row.
+    // The window statusBar stays collapsed unless transient Home messages need it.
     statusBar()->setObjectName(QStringLiteral("workspaceMessageBar"));
     statusBar()->setSizeGripEnabled(false);
     statusBar()->setMinimumHeight(0);
     statusBar()->setMaximumHeight(0);
     connect(statusBar(), &QStatusBar::messageChanged, this, [this](const QString& message) {
-        statusBar()->setMaximumHeight(message.isEmpty() ? 0 : 28);
-        statusBar()->setVisible(!message.isEmpty());
+        const bool homeActive = workflowStack_ && workflowStack_->currentWidget() == workbenchPage_;
+        const bool showWorkspaceBar = homeActive && !message.isEmpty();
+        statusBar()->setMaximumHeight(showWorkspaceBar ? 26 : 0);
+        statusBar()->setVisible(showWorkspaceBar);
     });
 
     connect(leftFileButton_, &QPushButton::clicked, this, &CompareWindow::browseLeftFile);
@@ -1442,6 +1524,10 @@ CompareWindow::CompareWindow(QWidget* parent)
     workflowux::setTabSequence({leftFileEdit_, leftFileButton_, rightFileEdit_,
                                 rightFileButton_, parameterToggle,
                                 leftHexEdit_, rightHexEdit_});
+    if (titleBar_) {
+        titleBar_->setDark(apptheme::isDark());
+    }
+    syncMenus();
     showWorkbench();
     setRunning(false);
 }
@@ -1530,6 +1616,32 @@ void CompareWindow::dropEvent(QDropEvent* event)
 
 bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
 {
+    if (event && (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease)) {
+        if (isActiveWindow() && !QApplication::activeModalWidget() && !classicMenuEnabled_) {
+            auto* keyEvent = static_cast<QKeyEvent*>(event);
+            if (event->type() == QEvent::KeyPress) {
+                if (keyEvent->key() == Qt::Key_Alt && !keyEvent->isAutoRepeat()
+                    && keyEvent->modifiers() == Qt::AltModifier) {
+                    altMenuArmed_ = true;
+                } else {
+                    altMenuArmed_ = false;
+                    if (keyEvent->key() == Qt::Key_Escape && altMenuVisible_) {
+                        altMenuVisible_ = false;
+                        syncMenus();
+                    }
+                }
+            } else if (keyEvent->key() == Qt::Key_Alt && altMenuArmed_) {
+                altMenuArmed_ = false;
+                altMenuVisible_ = !altMenuVisible_;
+                syncMenus();
+                if (altMenuVisible_ && classicMenuBar_) {
+                    classicMenuBar_->setFocus(Qt::MenuBarFocusReason);
+                }
+            }
+        } else {
+            altMenuArmed_ = false;
+        }
+    }
     QWidget* target = qobject_cast<QWidget*>(watched);
     if (!target || !event) {
         return QMainWindow::eventFilter(watched, event);
@@ -1597,7 +1709,7 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
                 return true;
             }
             drag->acceptProposedAction();
-            statusBar()->showMessage(text("可以在当前页面释放本地文件或文件夹。"));
+            showStatus(text("可以在当前页面释放本地文件或文件夹。"));
             return true;
         }
     } else if (event->type() == QEvent::DragMove) {
@@ -1609,7 +1721,7 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
                 return true;
             }
             drag->acceptProposedAction();
-            statusBar()->showMessage(text("松开以载入比较输入。"));
+            showStatus(text("松开以载入比较输入。"));
             return true;
         }
     } else if (event->type() == QEvent::Drop) {
@@ -1629,7 +1741,7 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
             return true;
         }
     } else if (event->type() == QEvent::DragLeave) {
-        statusBar()->clearMessage();
+        clearStatus();
     }
     return QMainWindow::eventFilter(watched, event);
 }
@@ -2369,10 +2481,11 @@ void CompareWindow::showWorkbench()
     saveSessionAsAction_->setEnabled(false);
     lockSessionAction_->setChecked(false);
     lockSessionAction_->setEnabled(false);
-    if (mainToolBar_) {
-        mainToolBar_->hide();
-    }
+    clearStatus();
+    statusBar()->clearMessage();
     statusBar()->hide();
+    showBinaryMenu(false);
+    syncMenus();
     setWindowTitle(text("工作台"));
 }
 
@@ -2496,11 +2609,9 @@ void CompareWindow::addSession(const QString& sessionId,
             QStringLiteral("textCustomTitleBar"))) {
         nestedTitleBar->hide();
     }
-    if (!page->findChild<QWidget*>(QStringLiteral("compareSessionShell"))) {
-        if (QMenuBar* nestedMenuBar = page->findChild<QMenuBar*>(
-                QStringLiteral("sessionMenuBar"))) {
+    for (QMenuBar* nestedMenuBar : page->findChildren<QMenuBar*>(
+             QStringLiteral("sessionMenuBar"))) {
         nestedMenuBar->hide();
-        }
     }
     workflowux::embedShell(page);
     if (workflowStack_->indexOf(page) < 0) {
@@ -2947,7 +3058,7 @@ bool CompareWindow::activateSession(int index)
         synchronizingSessionTabs_ = true;
         sessionTabs_->setCurrentIndex(previousIndex);
         synchronizingSessionTabs_ = false;
-        statusBar()->showMessage(
+        showStatus(
             text("请先结束二进制任务并保存或放弃字节修改，再切换会话。"), 10000);
         return false;
     }
@@ -3021,7 +3132,7 @@ void CompareWindow::closeSession(int index)
         }
         if (session.workflowId == QLatin1String("text") && session.page) {
             static_cast<TextCompareDialog*>(session.page)->requestCancel();
-            statusBar()->showMessage(
+            showStatus(
                 text("正在取消文本比较，取消完成后可再次关闭会话。"), 10000);
             return;
         }
@@ -3049,6 +3160,12 @@ void CompareWindow::closeSession(int index)
     sessionTabs_->removeTab(index);
     synchronizingSessionTabs_ = false;
     if (session.page != binaryPage_) {
+        if (classicMenuBar_) {
+            const QList<QAction*> oldActions = classicMenuBar_->actions();
+            for (QAction* action : oldActions) {
+                classicMenuBar_->removeAction(action);
+            }
+        }
         workflowStack_->removeWidget(session.page);
         delete session.page;
     }
@@ -3065,6 +3182,7 @@ void CompareWindow::closeSession(int index)
         synchronizingSessionTabs_ = true;
         sessionTabs_->setCurrentIndex(currentIndex);
         synchronizingSessionTabs_ = false;
+        syncMenus();
     }
 }
 
@@ -3079,6 +3197,12 @@ void CompareWindow::moveSession(int from, int to)
 
 void CompareWindow::clearOpenSessions()
 {
+    if (classicMenuBar_) {
+        const QList<QAction*> oldActions = classicMenuBar_->actions();
+        for (QAction* action : oldActions) {
+            classicMenuBar_->removeAction(action);
+        }
+    }
     for (const OpenSession& session : sessions_) {
         if (session.page != binaryPage_) {
             workflowStack_->removeWidget(session.page);
@@ -3100,6 +3224,7 @@ void CompareWindow::clearOpenSessions()
     rightHexEdit_->clearView();
     restoreBookmarks_ = false;
     setRunning(false);
+    syncMenus();
 }
 
 QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
@@ -3163,19 +3288,6 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
     return 0;
 }
 
-void CompareWindow::showBinaryBar(bool visible)
-{
-    if (!mainToolBar_) {
-        return;
-    }
-    mainToolBar_->setVisible(visible);
-    mainToolBar_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    const QList<QAction*> actions = mainToolBar_->actions();
-    for (QAction* action : actions) {
-        action->setVisible(visible);
-    }
-}
-
 void CompareWindow::showBinaryMenu(bool visible)
 {
     const QList<QAction*> actions = findChildren<QAction*>();
@@ -3184,6 +3296,309 @@ void CompareWindow::showBinaryMenu(bool visible)
             action->setVisible(visible);
         }
     }
+}
+
+void CompareWindow::ensureNativeFrame()
+{
+#ifdef Q_OS_WIN
+    if (!testAttribute(Qt::WA_WState_Created)
+        || QGuiApplication::platformName() != QLatin1String("windows")) {
+        return;
+    }
+    const HWND hwnd = reinterpret_cast<HWND>(winId());
+    if (!hwnd) {
+        return;
+    }
+    if (!nativeStyleApplied_) {
+        const LONG_PTR current = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        const LONG_PTR wanted = current | WS_CAPTION | WS_THICKFRAME
+            | WS_MAXIMIZEBOX | WS_MINIMIZEBOX | WS_SYSMENU;
+        if (wanted != current) {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, wanted);
+            SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                         SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE
+                             | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        nativeStyleApplied_ = true;
+    }
+    apptheme::applyMainChrome(this, apptheme::isDark());
+#endif
+}
+
+bool CompareWindow::event(QEvent* event)
+{
+    const bool handled = QMainWindow::event(event);
+    if (event && event->type() == QEvent::WinIdChange) {
+        nativeStyleApplied_ = false;
+        ensureNativeFrame();
+    }
+    return handled;
+}
+
+void CompareWindow::changeEvent(QEvent* event)
+{
+    QMainWindow::changeEvent(event);
+    if (event && event->type() == QEvent::WindowStateChange && titleBar_) {
+        titleBar_->setMaximized(isMaximized());
+    }
+}
+
+bool CompareWindow::nativeEvent(const QByteArray& eventType, void* message, qintptr* result)
+{
+#ifdef Q_OS_WIN
+    if (eventType == QByteArrayLiteral("windows_generic_MSG")
+        && QGuiApplication::platformName() == QLatin1String("windows")
+        && message && result) {
+        MSG* msg = static_cast<MSG*>(message);
+        if (msg->message == WM_NCCALCSIZE) {
+            if (msg->wParam == TRUE) {
+                auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(msg->lParam);
+                if (IsZoomed(msg->hwnd)) {
+                    HMONITOR monitor = MonitorFromWindow(msg->hwnd, MONITOR_DEFAULTTONEAREST);
+                    MONITORINFO mi = {};
+                    mi.cbSize = sizeof(mi);
+                    if (monitor && GetMonitorInfoW(monitor, &mi)) {
+                        params->rgrc[0] = mi.rcWork;
+                    }
+                }
+            }
+            *result = 0;
+            return true;
+        }
+        if (msg->message == WM_NCHITTEST) {
+            RECT wr = {};
+            if (!GetWindowRect(msg->hwnd, &wr)) {
+                return false;
+            }
+            const int x = GET_X_LPARAM(msg->lParam);
+            const int y = GET_Y_LPARAM(msg->lParam);
+            if (!IsZoomed(msg->hwnd)) {
+                const int border = qMax(5, qRound(6.0 * devicePixelRatioF()));
+                const bool onLeft = x >= wr.left && x < wr.left + border;
+                const bool onRight = x <= wr.right && x > wr.right - border;
+                const bool onTop = y >= wr.top && y < wr.top + border;
+                const bool onBottom = y <= wr.bottom && y > wr.bottom - border;
+                if (onTop && onLeft) { *result = HTTOPLEFT; return true; }
+                if (onTop && onRight) { *result = HTTOPRIGHT; return true; }
+                if (onBottom && onLeft) { *result = HTBOTTOMLEFT; return true; }
+                if (onBottom && onRight) { *result = HTBOTTOMRIGHT; return true; }
+                if (onLeft) { *result = HTLEFT; return true; }
+                if (onRight) { *result = HTRIGHT; return true; }
+                if (onTop) { *result = HTTOP; return true; }
+                if (onBottom) { *result = HTBOTTOM; return true; }
+            }
+            const int physW = wr.right - wr.left;
+            const int physH = wr.bottom - wr.top;
+            if (titleBar_ && titleBar_->isVisible() && physW > 0 && physH > 0) {
+                const int lx = qRound(double(x - wr.left) * double(width()) / double(physW));
+                const int ly = qRound(double(y - wr.top) * double(height()) / double(physH));
+                const QPoint barPos = titleBar_->mapFrom(this, QPoint(lx, ly));
+                const TitleBar::HitZone zone = titleBar_->hitTestLocal(barPos);
+                if (zone == TitleBar::HitZone::MaxButton) {
+                    *result = HTMAXBUTTON;
+                    return true;
+                }
+                if (zone == TitleBar::HitZone::Caption) {
+                    *result = HTCAPTION;
+                    return true;
+                }
+            }
+            *result = HTCLIENT;
+            return true;
+        }
+        if (msg->message == WM_NCMOUSEMOVE) {
+            if (titleBar_) {
+                titleBar_->setMaxHovered(msg->wParam == HTMAXBUTTON);
+            }
+            TRACKMOUSEEVENT tme = {};
+            tme.cbSize = sizeof(tme);
+            tme.dwFlags = TME_NONCLIENT | TME_LEAVE;
+            tme.hwndTrack = msg->hwnd;
+            TrackMouseEvent(&tme);
+            return false;
+        }
+        if (msg->message == WM_NCMOUSELEAVE) {
+            if (titleBar_) {
+                titleBar_->setMaxHovered(false);
+                titleBar_->setMaxPressed(false);
+            }
+            return false;
+        }
+        if (msg->message == WM_NCLBUTTONDOWN && msg->wParam == HTMAXBUTTON) {
+            if (titleBar_) {
+                titleBar_->setMaxPressed(true);
+            }
+            *result = 0;
+            return true;
+        }
+        if (msg->message == WM_NCLBUTTONUP && msg->wParam == HTMAXBUTTON) {
+            if (titleBar_) {
+                titleBar_->setMaxPressed(false);
+                titleBar_->setMaxHovered(false);
+            }
+            if (isMaximized()) {
+                showNormal();
+            } else {
+                showMaximized();
+            }
+            *result = 0;
+            return true;
+        }
+    }
+#endif
+    return QMainWindow::nativeEvent(eventType, message, result);
+}
+
+void CompareWindow::syncMenus()
+{
+    if (!classicMenuBar_) {
+        return;
+    }
+    const QList<QAction*> oldActions = classicMenuBar_->actions();
+    for (QAction* action : oldActions) {
+        classicMenuBar_->removeAction(action);
+    }
+    QWidget* current = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+    QMenuBar* embeddedMenus = nullptr;
+    if (current && current != workbenchPage_ && current != binaryPage_) {
+        embeddedMenus = current->findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
+        for (QMenuBar* bar : current->findChildren<QMenuBar*>(QStringLiteral("sessionMenuBar"))) {
+            bar->hide();
+        }
+    }
+    if (embeddedMenus) {
+        for (QAction* action : embeddedMenus->actions()) {
+            classicMenuBar_->addAction(action);
+        }
+    } else {
+        for (QMenu* menu : defaultMenus_) {
+            classicMenuBar_->addMenu(menu);
+        }
+    }
+    classicMenuBar_->setVisible(classicMenuEnabled_ || altMenuVisible_);
+    if (classicMenuAction_) {
+        const QSignalBlocker blocker(classicMenuAction_);
+        classicMenuAction_->setChecked(classicMenuEnabled_);
+    }
+    if (titleBar_) {
+        titleBar_->setHomeActive(!current || current == workbenchPage_);
+    }
+}
+
+void CompareWindow::setClassicMenu(bool enabled)
+{
+    classicMenuEnabled_ = enabled;
+    altMenuVisible_ = false;
+    apptheme::setClassicMenu(enabled);
+    syncMenus();
+}
+
+void CompareWindow::openQuickSwitch()
+{
+    QMenu* menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("quickSwitchMenu"));
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+
+    if (!sessions_.isEmpty()) {
+        for (int i = 0; i < sessions_.size(); ++i) {
+            const OpenSession& session = sessions_.at(i);
+            const QString prefix = (i == activeSessionIndex()) ? text("● ") : text("○ ");
+            QAction* tabAction = menu->addAction(prefix + session.title);
+            connect(tabAction, &QAction::triggered, this, [this, i]() {
+                activateSession(i);
+            });
+        }
+        menu->addSeparator();
+    }
+    QAction* homeAction = menu->addAction(apptheme::icon(apptheme::IconId::Home), text("返回现代主页"));
+    connect(homeAction, &QAction::triggered, this, &CompareWindow::showWorkbench);
+    if (newSessionMenu_) {
+        menu->addMenu(newSessionMenu_);
+    }
+    menu->addSeparator();
+    QAction* toggleThemeAction = menu->addAction(
+        apptheme::icon(isDarkTheme() ? apptheme::IconId::Sun : apptheme::IconId::Moon),
+        isDarkTheme() ? text("切换到现代浅色") : text("切换到石墨深色"));
+    connect(toggleThemeAction, &QAction::triggered, this, [this]() {
+        setThemeMode(isDarkTheme() ? QStringLiteral("light") : QStringLiteral("dark"));
+    });
+    if (classicMenuAction_) {
+        menu->addAction(classicMenuAction_);
+    }
+    if (appMenus_.settings) {
+        menu->addAction(appMenus_.settings);
+    }
+
+    QPoint popupPos;
+    if (titleBar_ && titleBar_->searchButton() && titleBar_->searchButton()->isVisible()) {
+        QToolButton* btn = titleBar_->searchButton();
+        popupPos = btn->mapToGlobal(QPoint(0, btn->height() + 4));
+    } else if (titleBar_) {
+        popupPos = mapToGlobal(QPoint(qMax(12, width() / 2 - 120), titleBar_->height() + 4));
+    } else {
+        popupPos = mapToGlobal(QPoint(24, 42));
+    }
+    menu->popup(popupPos);
+}
+
+QLabel* CompareWindow::activeStatusLabel() const
+{
+    QWidget* current = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+    if (!current || current == workbenchPage_) {
+        return nullptr;
+    }
+    if (current == binaryPage_) {
+        return statusLabel_;
+    }
+    for (QLabel* label : current->findChildren<QLabel*>()) {
+        if (label->property("statusRole").toBool()) {
+            return label;
+        }
+    }
+    return nullptr;
+}
+
+void CompareWindow::showStatus(const QString& message, int timeoutMs)
+{
+    if (statusRestoreTimer_) {
+        statusRestoreTimer_->stop();
+    }
+    if (QLabel* label = activeStatusLabel()) {
+        statusBar()->clearMessage();
+        statusBar()->setMaximumHeight(0);
+        statusBar()->hide();
+        if (savedStatusLabel_ != label) {
+            savedStatusLabel_ = label;
+            savedStatusText_ = label->text();
+        }
+        transientStatusText_ = message;
+        label->setText(message);
+        if (timeoutMs > 0 && statusRestoreTimer_) {
+            statusRestoreTimer_->start(timeoutMs);
+        }
+        return;
+    }
+    savedStatusLabel_.clear();
+    transientStatusText_.clear();
+    statusBar()->showMessage(message, timeoutMs);
+}
+
+void CompareWindow::clearStatus()
+{
+    if (statusRestoreTimer_) {
+        statusRestoreTimer_->stop();
+    }
+    if (savedStatusLabel_) {
+        if (!transientStatusText_.isEmpty()
+            && savedStatusLabel_->text() == transientStatusText_) {
+            savedStatusLabel_->setText(savedStatusText_);
+        }
+        savedStatusLabel_.clear();
+    }
+    transientStatusText_.clear();
+    statusBar()->clearMessage();
+    statusBar()->setMaximumHeight(0);
+    statusBar()->hide();
 }
 
 void CompareWindow::setViewActions(const QString& workflowId, QWidget* page)
@@ -3301,8 +3716,8 @@ void CompareWindow::dispatchViewAction(const QString& commandId)
         return;
     }
     const QString commandText = text("重新比较");
-    statusBar()->showMessage(text("当前比较页暂不支持从公共菜单")
-                                 + commandText + text("。"), 5000);
+    showStatus(text("当前比较页暂不支持从公共菜单")
+                   + commandText + text("。"), 5000);
 }
 
 void CompareWindow::activateWorkflowPage(const QString& workflowId,
@@ -3328,20 +3743,20 @@ void CompareWindow::activateWorkflowPage(const QString& workflowId,
             QStringLiteral("textCustomTitleBar"))) {
         nestedTitleBar->hide();
     }
-    if (!page->findChild<QWidget*>(QStringLiteral("compareSessionShell"))) {
-        if (QMenuBar* nestedMenuBar = page->findChild<QMenuBar*>(
-                QStringLiteral("sessionMenuBar"))) {
-            nestedMenuBar->hide();
-        }
+    for (QMenuBar* nestedMenuBar : page->findChildren<QMenuBar*>(
+             QStringLiteral("sessionMenuBar"))) {
+        nestedMenuBar->hide();
     }
     if (workflowStack_->indexOf(page) < 0) {
         workflowStack_->addWidget(page);
     }
     workflowStack_->setCurrentWidget(page);
     page->show();
-    statusBar()->setVisible(page == binaryPage_);
-    showBinaryBar(page == binaryPage_);
+    clearStatus();
+    statusBar()->setMaximumHeight(0);
+    statusBar()->hide();
     showBinaryMenu(page == binaryPage_);
+    syncMenus();
     setViewActions(workflowId, page);
     setWindowTitle(title);
     activateWindow();
@@ -3383,8 +3798,9 @@ bool CompareWindow::openStartupArguments(const QStringList& arguments)
         return openStartup();
     }
     if (compareThread_ || searchThread_ || replaceThread_) {
-        statusBar()->show();
-        statusLabel_->setText(text("当前任务正在运行，无法处理新的启动参数。"));
+        const QString busyMessage = text("当前任务正在运行，无法处理新的启动参数。");
+        statusLabel_->setText(busyMessage);
+        showStatus(busyMessage);
         return false;
     }
 
@@ -3393,33 +3809,34 @@ bool CompareWindow::openStartupArguments(const QStringList& arguments)
         if (path.endsWith(QStringLiteral(".bfcworkspace"), Qt::CaseInsensitive)) {
             QString error;
             if (!loadWorkspaceFile(path, &error)) {
-                statusBar()->showMessage(text("无法从启动参数载入工作区：") + error);
+                showStatus(text("无法从启动参数载入工作区：") + error);
                 return false;
             }
-            statusBar()->showMessage(text("已从启动参数恢复完整工作区：") + path,
-                                     10000);
+            showStatus(text("已从启动参数恢复完整工作区：") + path, 10000);
             return true;
         }
         if (!path.endsWith(QStringLiteral(".bfcsession"), Qt::CaseInsensitive)) {
-            statusBar()->show();
-            statusLabel_->setText(text("启动参数需要一个 .bfcworkspace 工作区、一个 .bfcsession 会话，或两个本地文件/文件夹。"));
+            const QString invalidArg = text("启动参数需要一个 .bfcworkspace 工作区、一个 .bfcsession 会话，或两个本地文件/文件夹。");
+            statusLabel_->setText(invalidArg);
+            showStatus(invalidArg);
             return false;
         }
 
         QString error;
         if (!loadSessionFile(path, &error)) {
-            statusBar()->show();
-            statusLabel_->setText(text("无法从启动参数载入会话：") + error);
+            const QString loadError = text("无法从启动参数载入会话：") + error;
+            statusLabel_->setText(loadError);
+            showStatus(loadError);
             return false;
         }
-        statusBar()->showMessage(text("已从启动参数载入会话：") + path,
-                                 10000);
+        showStatus(text("已从启动参数载入会话：") + path, 10000);
         return true;
     }
 
     if (arguments.size() != 2) {
-        statusBar()->show();
-        statusLabel_->setText(text("启动参数只支持一个 .bfcworkspace、一个 .bfcsession，或两个本地文件/文件夹。"));
+        const QString invalidCount = text("启动参数只支持一个 .bfcworkspace、一个 .bfcsession，或两个本地文件/文件夹。");
+        statusLabel_->setText(invalidCount);
+        showStatus(invalidCount);
         return false;
     }
 
@@ -3428,12 +3845,22 @@ bool CompareWindow::openStartupArguments(const QStringList& arguments)
 
 bool CompareWindow::openStartup()
 {
-    openSession(QStringLiteral("binary"));
-    statusLabel_->setText(
-        text("已打开新的二进制比较页，请选择左右文件后按 F5 开始比较；需要会话主页可从“会话 > 工作台”打开。"));
-    setRunning(false);
-    return activeSessionIndex() >= 0
-        && sessions_.at(activeSessionIndex()).workflowId == QLatin1String("binary");
+    const QString page = apptheme::startupPage();
+    if (page == QLatin1String("binary")) {
+        openSession(QStringLiteral("binary"));
+        statusLabel_->setText(
+            text("已打开新的二进制比较页，请选择左右文件后按 F5 开始比较；需要会话主页可点击左上角“主页”。"));
+        setRunning(false);
+        return activeSessionIndex() >= 0
+            && sessions_.at(activeSessionIndex()).workflowId == QLatin1String("binary");
+    }
+    if (page == QLatin1String("text") || page == QLatin1String("folder")) {
+        openSession(page);
+        return activeSessionIndex() >= 0
+            && sessions_.at(activeSessionIndex()).workflowId == page;
+    }
+    showWorkbench();
+    return workflowStack_ && workflowStack_->currentWidget() == workbenchPage_;
 }
 
 bool CompareWindow::openExplorerComparison(const QStringList& paths)
@@ -3444,8 +3871,9 @@ bool CompareWindow::openExplorerComparison(const QStringList& paths)
 bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sourceName)
 {
     if (paths.size() != 2) {
-        statusBar()->show();
-        statusLabel_->setText(sourceName + text("需要两个本地文件或两个本地文件夹。"));
+        const QString msg = sourceName + text("需要两个本地文件或两个本地文件夹。");
+        statusLabel_->setText(msg);
+        showStatus(msg);
         return false;
     }
 
@@ -3454,8 +3882,9 @@ bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sour
     const QFileInfo leftInfo(leftPath);
     const QFileInfo rightInfo(rightPath);
     if (!leftInfo.exists() || !rightInfo.exists()) {
-        statusBar()->show();
-        statusLabel_->setText(sourceName + text("路径不存在，请重新选择两个本地项目。"));
+        const QString msg = sourceName + text("路径不存在，请重新选择两个本地项目。");
+        statusLabel_->setText(msg);
+        showStatus(msg);
         return false;
     }
 
@@ -3471,8 +3900,9 @@ bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sour
         return openRoutedFiles(leftPath, rightPath, sourceName);
     }
 
-    statusBar()->show();
-    statusLabel_->setText(sourceName + text("项目类型不一致：请使用两个文件，或两个文件夹。"));
+    const QString mismatch = sourceName + text("项目类型不一致：请使用两个文件，或两个文件夹。");
+    statusLabel_->setText(mismatch);
+    showStatus(mismatch);
     return false;
 }
 
@@ -3532,8 +3962,9 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
     const QString normalized = QDir::toNativeSeparators(path);
     const QFileInfo info(normalized);
     if (!info.exists() || (!info.isFile() && !info.isDir())) {
-        statusBar()->show();
-        statusLabel_->setText(text("拖放路径不存在或不是普通文件/文件夹：") + normalized);
+        const QString msg = text("拖放路径不存在或不是普通文件/文件夹：") + normalized;
+        statusLabel_->setText(msg);
+        showStatus(msg);
         return;
     }
 
@@ -3708,8 +4139,8 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
         } else if (folderMerge) {
             folderMerge->setDropStatus(message);
         } else {
-            statusBar()->show();
             statusLabel_->setText(message);
+            showStatus(message);
         }
     };
     if (compareThread_ || searchThread_ || replaceThread_) {
@@ -3941,8 +4372,9 @@ void CompareWindow::showSettings()
     SettingsDialog* dialog = new SettingsDialog(this);
     connect(dialog, &QDialog::accepted, this, [this, dialog]() {
         updateFormatActions();
+        setClassicMenu(apptheme::classicMenu());
         applyStyle();
-        statusLabel_->setText(text("设置已保存并应用。"));
+        showStatus(text("设置已保存并应用。"), 8000);
     });
     dialog->show();
     apptheme::applyWindowFrame(dialog, apptheme::isDark());
@@ -4117,7 +4549,7 @@ bool CompareWindow::saveCurrentSessionFile(const QString& path,
     openSession.dirty = false;
     rememberSession(path);
     updateSessionTab(index);
-    statusBar()->showMessage(text("会话已原子保存：") + path, 10000);
+    showStatus(text("会话已原子保存：") + path, 10000);
     return true;
 }
 
@@ -4223,7 +4655,7 @@ bool CompareWindow::loadSessionFile(const QString& path, QString* error)
                entry.locked,
                legacy ? QString() : QDir::toNativeSeparators(path));
     rememberSession(path);
-    statusBar()->showMessage(
+    showStatus(
         legacy
             ? text("已载入旧版二进制会话；再次保存时将使用通用会话格式：") + path
             : text("已载入保存的会话：") + path,
@@ -4266,7 +4698,7 @@ void CompareWindow::lockSession(bool locked)
     }
     sessions_[index].locked = locked;
     updateSessionTab(index);
-    statusBar()->showMessage(
+    showStatus(
         locked ? text("会话已锁定。") : text("会话已解锁。"), 10000);
 }
 
@@ -5033,7 +5465,7 @@ void CompareWindow::saveWorkspaceAs()
         QMessageBox::warning(this, text("保存工作区失败"), error);
         return;
     }
-    statusBar()->showMessage(text("完整工作区已原子保存：") + path, 10000);
+    showStatus(text("完整工作区已原子保存：") + path, 10000);
 }
 
 void CompareWindow::loadWorkspace()
@@ -5053,7 +5485,7 @@ void CompareWindow::loadWorkspace()
         }
         return;
     }
-    statusBar()->showMessage(text("完整工作区已恢复：") + path, 10000);
+    showStatus(text("完整工作区已恢复：") + path, 10000);
 }
 
 void CompareWindow::showFolderCompare()
@@ -6784,7 +7216,10 @@ void CompareWindow::setThemeMode(const QString& mode)
 void CompareWindow::showEvent(QShowEvent* event)
 {
     QMainWindow::showEvent(event);
-    apptheme::applyWindowFrame(this, apptheme::isDark());
+    ensureNativeFrame();
+    if (titleBar_) {
+        titleBar_->setMaximized(isMaximized());
+    }
 }
 
 void CompareWindow::applyStyle()
@@ -6795,7 +7230,14 @@ void CompareWindow::applyStyle()
         qApp->setPalette(apptheme::buildPalette(dark));
     }
     setStyleSheet(apptheme::buildStyleSheet(dark));
-    apptheme::applyWindowFrame(this, dark);
+    ensureNativeFrame();
+    if (titleBar_) {
+        titleBar_->setDark(dark);
+        titleBar_->setMaximized(isMaximized());
+    }
+    if (classicMenuBar_) {
+        classicMenuBar_->update();
+    }
 
     const apptheme::Tokens tk = apptheme::tokens(dark);
     QPalette overviewPalette = diffOverview_->palette();

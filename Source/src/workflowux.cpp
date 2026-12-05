@@ -1,4 +1,5 @@
 #include "workflowux.h"
+#include "apptheme.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -40,6 +41,50 @@ void installShortcut(QWidget* owner, int key, QAbstractButton* button)
             button->click();
         }
     });
+}
+
+void configureBrowseButton(QAbstractButton* browse, const QString& accessibleName)
+{
+    browse->setProperty("sessionPathBrowse", true);
+    browse->setIcon(apptheme::icon(apptheme::IconId::Folder));
+    browse->setIconSize(QSize(14, 14));
+    browse->setText(QString());
+    if (browse->maximumWidth() > 26 || browse->maximumHeight() > 24) {
+        browse->setFixedSize(26, 24);
+    }
+    const QString labelText = text("浏览") + accessibleName;
+    browse->setToolTip(labelText);
+    browse->setAccessibleName(labelText);
+    browse->setAccessibleDescription(text("使用文件选择器选择") + accessibleName + text("。"));
+}
+
+void attachMenuShortcuts(QWidget* host, QMenu* menu)
+{
+    if (!host || !menu) {
+        return;
+    }
+    for (QAction* action : menu->actions()) {
+        if (!action) {
+            continue;
+        }
+        if (QMenu* sub = action->menu()) {
+            attachMenuShortcuts(host, sub);
+            continue;
+        }
+        bool owned = false;
+        for (QObject* p = action->parent(); p; p = p->parent()) {
+            if (p == host) {
+                owned = true;
+                break;
+            }
+        }
+        if (owned && !action->shortcut().isEmpty()) {
+            action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+            if (!host->actions().contains(action)) {
+                host->addAction(action);
+            }
+        }
+    }
 }
 
 } // namespace
@@ -266,11 +311,9 @@ void configurePathField(QLabel* label,
     label->setBuddy(edit);
     label->setProperty("sessionPathLabel", true);
     edit->setProperty("sessionPathEdit", true);
-    browse->setProperty("sessionPathBrowse", true);
     edit->setAccessibleName(accessibleName);
     edit->setAccessibleDescription(text("输入路径，或使用旁边的浏览按钮选择。"));
-    browse->setAccessibleName(text("浏览") + accessibleName);
-    browse->setAccessibleDescription(text("使用文件选择器选择") + accessibleName + text("。"));
+    configureBrowseButton(browse, accessibleName);
 }
 
 void configurePathField(QLabel* label,
@@ -281,15 +324,13 @@ void configurePathField(QLabel* label,
     label->setBuddy(combo);
     label->setProperty("sessionPathLabel", true);
     combo->setProperty("sessionPathEdit", true);
-    browse->setProperty("sessionPathBrowse", true);
     combo->setAccessibleName(accessibleName);
     combo->setAccessibleDescription(text("输入路径，或使用路径历史和旁边的浏览按钮。"));
     if (combo->lineEdit()) {
         combo->lineEdit()->setAccessibleName(accessibleName);
         combo->lineEdit()->setAccessibleDescription(combo->accessibleDescription());
     }
-    browse->setAccessibleName(text("浏览") + accessibleName);
-    browse->setAccessibleDescription(text("使用文件选择器选择") + accessibleName + text("。"));
+    configureBrowseButton(browse, accessibleName);
 }
 
 void configureExport(QAbstractButton* button, const QString& scope)
@@ -485,6 +526,11 @@ void embedShell(QWidget* page)
             button->setProperty("compareShellActionPageSpecific", false);
         }
     }
+    if (QMenuBar* menuBar = page->findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"))) {
+        for (QAction* top : menuBar->actions()) {
+            attachMenuShortcuts(page, top->menu());
+        }
+    }
     if (QLayout* layout = page->layout()) {
         layout->setProperty("compareShellLayout", true);
     }
@@ -499,9 +545,9 @@ void setStatusBar(QWidget* statusBar)
     statusBar->setProperty("sessionSection", QStringLiteral("statusBar"));
     statusBar->setProperty("compareShellSection", QStringLiteral("status"));
     statusBar->setProperty("compareShellContainer", QStringLiteral("status"));
-    const int preferredHeight = qMax(28, statusBar->fontMetrics().height() + 10);
+    const int preferredHeight = qBound(26, statusBar->fontMetrics().height() + 8, 28);
     statusBar->setMinimumHeight(preferredHeight);
-    statusBar->setMaximumHeight(preferredHeight + 4);
+    statusBar->setMaximumHeight(preferredHeight);
 }
 
 void setRetryState(QAbstractButton* button,
@@ -546,6 +592,7 @@ bool isNeutralDropTarget(const QWidget* container, const QWidget* hit)
         }
         const QString name = cur->objectName();
         if (name == QLatin1String("sessionStatusBar")
+            || name == QLatin1String("mainTitleBar")
             || name == QLatin1String("textStatusBar")
             || name == QLatin1String("textStatus")
             || name == QLatin1String("workspaceMessageBar")

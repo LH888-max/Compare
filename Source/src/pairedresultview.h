@@ -8,6 +8,7 @@ class QAbstractItemModel;
 class QLabel;
 class QPushButton;
 class QTableView;
+class ResponsiveCommandBar;
 
 class PairedResultView : public QWidget {
     Q_OBJECT
@@ -23,7 +24,11 @@ public:
     void setEmptyText(const QString& emptyStateText);
     void refreshNavigation();
     void selectFirstDifference();
+    void attachNav(ResponsiveCommandBar* bar);
 
+    QPushButton* nextButton() const { return nextButton_; }
+    QPushButton* previousButton() const { return previousButton_; }
+    QLabel* positionLabel() const { return navigationLabel_; }
     QTableView* leftView() const;
     QTableView* rightView() const;
 
@@ -39,6 +44,8 @@ private:
     void selectDifference(int direction);
     QList<int> differenceRows() const;
 
+    QWidget* navRow_;
+    QWidget* titleRow_;
     QLabel* leftTitle_;
     QLabel* rightTitle_;
     QLabel* navigationLabel_;

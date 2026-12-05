@@ -97,10 +97,6 @@ int main(int argc, char* argv[])
         QStringLiteral("imageSaveDifference"));
     QPushButton* differenceMode = dialog.findChild<QPushButton*>(
         QStringLiteral("imageDifferenceMode"));
-    QPushButton* rangeMode = dialog.findChild<QPushButton*>(QStringLiteral("imageRangeMode"));
-    QPushButton* blendMode = dialog.findChild<QPushButton*>(QStringLiteral("imageBlendMode"));
-    QPushButton* minor = dialog.findChild<QPushButton*>(QStringLiteral("imageMinor"));
-    QPushButton* metadata = dialog.findChild<QPushButton*>(QStringLiteral("imageMetadata"));
     QPushButton* swap = dialog.findChild<QPushButton*>(QStringLiteral("imageSwap"));
     QLabel* regionState = dialog.findChild<QLabel*>(QStringLiteral("imageRegionState"));
     QToolButton* overflow = dialog.findChild<QToolButton*>(
@@ -115,8 +111,7 @@ int main(int argc, char* argv[])
                  && leftPreview && rightPreview && differencePreview
                  && zoomIn && fit && rotateRight && flipHorizontal && flipVertical && previewState
                  && previousRegion && nextRegion && saveDifference && regionState
-                 && differenceMode && rangeMode && blendMode && minor && metadata && swap
-                 && overflow
+                 && differenceMode && swap && overflow
                  && leftScroll && rightScroll && differenceScroll,
                  "image dialog controls should be discoverable")) {
         return 1;
@@ -128,9 +123,7 @@ int main(int argc, char* argv[])
     int failures = 0;
     failures += !require(dialog.width() == 760 && dialog.height() == 520,
                          "image dialog should keep the requested compact size");
-    failures += !require(differenceMode->isChecked() && differenceMode->isEnabled()
-                         && !rangeMode->isEnabled() && !blendMode->isEnabled()
-                         && !minor->isEnabled() && !metadata->isEnabled(),
+    failures += !require(differenceMode->isChecked() && differenceMode->isEnabled(),
                          "picture task modes should expose honest enabled boundaries");
     QMetaObject::invokeMethod(overflow->parent(), "syncOverflowActions", Qt::DirectConnection);
     bool hasHorizontalFlip = false;

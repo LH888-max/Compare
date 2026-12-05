@@ -1,5 +1,32 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.5-U2：三轮 CTest 44/47（`offscreen` 下 `folderCommandBar` 960px 紧凑档溢出）
+
+- **症状和原始错误**：三轮全量 CTest 44/47 通过（退出码 8），仅 `27/28/29 - test_responsivecommands(_150/_200)` 失败；复现显示 `windows` QPA 下 5/5 通过，但在 `QT_QPA_PLATFORM=offscreen` 下报 `folderCommandBarOverflow exceeds command bar bounds`。
+- **已确认根因**：`folderCommandBar` 收拢差异导航后在默认 `compact` 阈值 `960px` 包含 10 个按钮 + 导航标签 + 溢出按钮，在 `offscreen` 较宽回退字体下总宽略超 `960px`。
+- **正确处理**：为 `folderCommandBar` 增设 `responsiveCompactWidth = 1040`（与 `responsiveWideWidth = 1360` 配套），使 `960px` 进入 `overflow` 档避免任何按钮越界，随后重跑 Build → 完整 CTest。
+
+## V5.5-U2：二轮全量 CTest 42/47（`textViewport` 嵌入原生句柄、`folderCommandBar` 1200px 拥挤、`textStatus` 26px）
+
+- **症状和原始错误**：二轮全量 CTest 42/47 通过（退出码 8），3 处根因导致 5 项失败：`8 - test_comparewindow_ui` 中 `textViewport(compact|wide)` 报 `qWaitForWindowExposed(&window)` 返回 FALSE；`27/28/29 - test_responsivecommands(_150/_200)` 报 `folderCopyToLeftButton clips its label`；`46 - test_textcomparedialog` 报 `statusBar->height() == 25` 不匹配。
+- **已确认根因**：
+  1. `TextCompareDialog` 构造函数在嵌入态（`!appMenus.session.isEmpty()`）仍无条件调用 `setWindowFlag(Qt::FramelessWindowHint, true)` 与 `applyCaption(this)`（内含 `winId()` 及 `QTimer::singleShot(0)` 二次触发），强制为嵌入式子页创建原生子 HWND，干扰无边框主窗 `WM_NCCALCSIZE` 暴露追踪。
+  2. `FolderCompareDialog` 通过 `pairedResults_->attachNav(controls)` 收拢差异导航后，`folderCommandBar` 在默认 `1200px` 宽档同时展开 16 个按钮与导航标签，导致 `folderCopyToLeftButton` 宽度被挤压。
+  3. `workflowux::setStatusBar()` 统一将底部单行状态栏固定为 `26px`，`test_textcomparedialog.cpp` 仍断言旧值 `25`。
+- **正确处理**：仅在独立弹窗模式（`appMenus.session.isEmpty()` 且 `isWindow()`）设置 `TextCompareDialog` 无边框与 DWM 标题栏颜色；为 `folderCommandBar` 设置 `responsiveWideWidth = 1360`；将 `test_textcomparedialog.cpp` 状态栏高度断言同步为 `26`，随后重跑 Build → 完整 CTest。
+
+## V5.5-U2：UI 测试编译遗漏 `toolbarFormat` 与 `<QStackedWidget>`/`<QStatusBar>`
+
+- **症状和原始错误**：`build_release.ps1 -Phase Build` 在编译 `Source/text_ui_tests/test_textcomparedialog.cpp`（第 1716/1733/1736 行 `error C2065: "toolbarFormat": 未声明的标识符`）与 `Source/responsive_ui_tests/test_responsivecommands.cpp`（第 879/910 行 `error C2027: 使用了未定义类型 "QStackedWidget"/"QStatusBar"`）时失败（退出码 1）。
+- **已确认根因**：`test_textcomparedialog.cpp` 底部 920px 工具栏顺序检查仍引用已移除的 `toolbarFormat`；`test_responsivecommands.cpp` 新增 `embeddedShellsFitSizes` 用到 `QStackedWidget` 与 `QStatusBar` 却未显式包含头文件。
+- **正确处理**：将 `test_textcomparedialog.cpp` 改为校验 `encodingCapsule` 可见且含 `"UTF-8"`，在 `test_responsivecommands.cpp` 补充 `<QStackedWidget>` 与 `<QStatusBar>`，随后重新执行 `Build`。
+
+## V5.5-U2：`titlebar.cpp` 匿名命名空间辅助函数 `text()` 被 `QAbstractButton::text()` 遮蔽
+
+- **症状和原始错误**：`build_release.ps1 -Phase Build` 在编译 `Source/src/titlebar.cpp`（第 54、152、155、157 行）时失败：`error C2660: "QAbstractButton::text": 函数不接受 1 个参数`（退出码 1）。
+- **已确认根因**：`CaptionButton` 继承自 `QToolButton`（间接继承 `QAbstractButton`），成员函数作用域内的非限定调用 `text("...")` 优先匹配基类无参成员 `QAbstractButton::text()`，而非文件顶部匿名命名空间中的中文字符串辅助函数 `text(const char*)`。
+- **正确处理**：将 `Source/src/titlebar.cpp` 匿名命名空间辅助函数重命名为语义无歧义的 `zh(const char*)` 并同步更新文件内调用点，然后从 `Build` 阶段重新执行。
+
 ## V5.5-U1：`QWindowsVistaStyle` 的 `State_HasFocus` 焦点框覆盖第 0 列着色
 
 - **症状和原始错误**：三轮 CTest 46/47 通过，仅 `19 - test_foldercomparedialog`（`batch selection should distinguish the accent current row from additional selections`）失败（退出码 8）。

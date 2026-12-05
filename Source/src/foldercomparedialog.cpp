@@ -835,14 +835,21 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     setCommandIcon(copyToRightButton_, apptheme::IconId::CopyRight);
     setCommandIcon(syncButton_, apptheme::IconId::Sync);
 
+    for (QPushButton* button : {allButton_, differencesButton_, sameButton_}) {
+        button->setProperty("filterPill", true);
+    }
+
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("folderCommandBar"), this);
     controls->setProperty("sessionSection", QStringLiteral("commandBar"));
+    controls->setProperty("responsiveCompactWidth", 1040);
+    controls->setProperty("responsiveWideWidth", 1360);
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Essential, text("取消"));
     controls->addButton(allButton_, ResponsiveCommandBar::Essential);
     controls->addButton(differencesButton_, ResponsiveCommandBar::Essential);
     controls->addButton(sameButton_, ResponsiveCommandBar::Essential);
+    pairedResults_->attachNav(controls);
     controls->addButton(structureButton_, ResponsiveCommandBar::Secondary);
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(filtersButton_, ResponsiveCommandBar::Secondary);

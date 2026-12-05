@@ -1070,6 +1070,20 @@ QString fileMetadataText(const QString& path)
         .arg(lineEndingText(sample));
 }
 
+QString encodingCapsuleText(const QString& leftPath, const QString& rightPath)
+{
+    const QString leftEnc = (!leftPath.trimmed().isEmpty() && QFileInfo::exists(leftPath))
+        ? encodingText(metadataSample(leftPath)) : QString();
+    const QString rightEnc = (!rightPath.trimmed().isEmpty() && QFileInfo::exists(rightPath))
+        ? encodingText(metadataSample(rightPath)) : QString();
+    if (!leftEnc.isEmpty() && !rightEnc.isEmpty()) {
+        return leftEnc == rightEnc ? leftEnc : (leftEnc + QStringLiteral(" / ") + rightEnc);
+    }
+    if (!leftEnc.isEmpty()) return leftEnc;
+    if (!rightEnc.isEmpty()) return rightEnc;
+    return QStringLiteral("UTF-8");
+}
+
 QStringList normalizedLines(const QString& value)
 {
     QStringList lines = value.split(QLatin1Char('\n'), Qt::KeepEmptyParts);
@@ -1628,6 +1642,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
       statusLabel_(nullptr),
       comparisonStateLabel_(new QLabel(text("未比较"), this)),
       editModeLabel_(new QLabel(text("只读"), this)),
+      encodingLabel_(new QLabel(QStringLiteral("UTF-8"), this)),
       loadTimeLabel_(new QLabel(text("用时 -"), this)),
       differencePositionLabel_(new QLabel(text("尚未比较"), this)),
       differenceDetailLabel_(new QLabel(this)),
@@ -1646,7 +1661,6 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
       sameFilterButton_(new QToolButton(this)),
       contextFilterButton_(new QToolButton(this)),
       minorDifferencesButton_(new QToolButton(this)),
-      formatButton_(new QToolButton(this)),
       copyButton_(new QToolButton(this)),
       copyToRightAction_(new QAction(this)),
       copyToLeftAction_(new QAction(this)),
@@ -1712,11 +1726,17 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
 
     setWindowIcon(QIcon(QStringLiteral(":/app/app_icon.ico")));
     setWindowTitle(text("文本比较 - Compare"));
-    setWindowFlag(Qt::FramelessWindowHint, true);
+    if (appMenus.session.isEmpty()) {
+        setWindowFlag(Qt::FramelessWindowHint, true);
 #ifdef Q_OS_WIN
-    applyCaption(this);
-    QTimer::singleShot(0, this, [this]() { applyCaption(this); });
+        applyCaption(this);
+        QTimer::singleShot(0, this, [this]() {
+            if (isWindow()) {
+                applyCaption(this);
+            }
+        });
 #endif
+    }
     resize(1180, 720);
     setMinimumSize(760, 480);
     setAttribute(Qt::WA_DeleteOnClose);
@@ -1836,7 +1856,16 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     sameFilterButton_->setObjectName(QStringLiteral("textFilterSame"));
     contextFilterButton_->setObjectName(QStringLiteral("textFilterContext"));
     minorDifferencesButton_->setObjectName(QStringLiteral("textFilterMinor"));
-    formatButton_->setObjectName(QStringLiteral("textToolbarFormat"));
+    encodingLabel_->setObjectName(QStringLiteral("textEncodingCapsule"));
+    encodingLabel_->setToolTip(text("自动探测文本编码；当前支持 UTF-8 / UTF-16 / GB18030 无损回写"));
+    encodingLabel_->setAccessibleName(text("文本编码格式"));
+    encodingLabel_->setAccessibleDescription(encodingLabel_->toolTip());
+    encodingLabel_->setProperty("textStatusSegment", true);
+    encodingLabel_->setText(encodingCapsuleText(leftPath, rightPath));
+    for (QToolButton* pill : {allFilterButton_, differencesFilterButton_, sameFilterButton_,
+                              contextFilterButton_, minorDifferencesButton_}) {
+        pill->setProperty("filterPill", true);
+    }
     copyButton_->setObjectName(QStringLiteral("textToolbarCopy"));
     copyToRightAction_->setObjectName(QStringLiteral("textCopySectionToRightAction"));
     copyToLeftAction_->setObjectName(QStringLiteral("textCopySectionToLeftAction"));
@@ -1916,7 +1945,6 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     contextFilterButton_->setText(text("上下文"));
     minorDifferencesButton_->setText(text("次要"));
     advancedButton_->setText(text("规则"));
-    formatButton_->setText(text("格式"));
     copyButton_->setText(text("复制"));
     copyToRightAction_->setText(text("复制当前段到右侧"));
     copyToLeftAction_->setText(text("复制当前段到左侧"));
@@ -1963,22 +1991,22 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     contextFilterButton_->setIcon(apptheme::icon(apptheme::IconId::FilterContext));
     minorDifferencesButton_->setIcon(apptheme::icon(apptheme::IconId::FilterMinor));
     advancedButton_->setIcon(apptheme::icon(apptheme::IconId::Rules));
-    formatButton_->setIcon(apptheme::icon(apptheme::IconId::Format));
     copyButton_->setIcon(apptheme::icon(apptheme::IconId::CopyRight));
     nextDifferenceButton_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
     previousDifferenceButton_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
     swapButton_->setIcon(apptheme::icon(apptheme::IconId::Swap));
     startButton_->setIcon(apptheme::icon(apptheme::IconId::Reload));
+    const bool embeddedMode = !appMenus.session.isEmpty();
     const QList<QToolButton*> toolbarButtons = {
         homeButton_, sessionsButton_, allFilterButton_, differencesFilterButton_,
         sameFilterButton_, contextFilterButton_, minorDifferencesButton_, advancedButton_,
-        formatButton_, copyButton_, nextDifferenceButton_, previousDifferenceButton_,
+        copyButton_, nextDifferenceButton_, previousDifferenceButton_,
         swapButton_, startButton_
     };
     for (QToolButton* button : toolbarButtons) {
         button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         button->setIconSize(QSize(16, 16));
-        button->setFixedHeight(44);
+        button->setFixedHeight(embeddedMode ? 28 : 44);
         button->setMinimumWidth(48);
         button->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
     }
@@ -1993,7 +2021,6 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     minorDifferencesButton_->setCheckable(true);
     minorDifferencesButton_->setChecked(true);
     advancedButton_->setToolTip(text("打开文本比较规则"));
-    formatButton_->setToolTip(text("当前支持 UTF-8 / UTF-16 / GB18030 自动探测与无损回写"));
     copyButton_->setToolTip(text("选择当前差异段的复制方向"));
     nextDifferenceButton_->setToolTip(text("下一差异区段 (F8)"));
     previousDifferenceButton_->setToolTip(text("上一差异区段 (F7)"));
@@ -2001,7 +2028,6 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     startButton_->setToolTip(text("重新比较左右文本 (F5)"));
     editButton_->setToolTip(text("在当前左右主窗格中直接编辑，并动态重新比较未保存内容。"));
     minorDifferencesButton_->setEnabled(true);
-    formatButton_->setEnabled(false);
     QMenu* copyMenu = new QMenu(copyButton_);
     copyMenu->addAction(copyToRightAction_);
     copyMenu->addAction(copyToLeftAction_);
@@ -2195,9 +2221,14 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         separator->setFixedWidth(2);
         controls->addAuxiliaryWidget(separator, priority);
     };
-    controls->addButton(homeButton_, ResponsiveCommandBar::Secondary);
-    controls->addButton(sessionsButton_, ResponsiveCommandBar::Secondary);
-    addSeparator(ResponsiveCommandBar::Secondary);
+    if (!embeddedMode) {
+        controls->addButton(homeButton_, ResponsiveCommandBar::Secondary);
+        controls->addButton(sessionsButton_, ResponsiveCommandBar::Secondary);
+        addSeparator(ResponsiveCommandBar::Secondary);
+    } else {
+        homeButton_->hide();
+        sessionsButton_->hide();
+    }
     controls->addButton(allFilterButton_, ResponsiveCommandBar::Essential);
     controls->addButton(differencesFilterButton_, ResponsiveCommandBar::Essential);
     controls->addButton(sameFilterButton_, ResponsiveCommandBar::Essential);
@@ -2205,7 +2236,6 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     controls->addButton(minorDifferencesButton_, ResponsiveCommandBar::Secondary);
     addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary);
-    controls->addButton(formatButton_, ResponsiveCommandBar::Secondary);
     addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(copyButton_, ResponsiveCommandBar::WideOnly);
     controls->addButton(nextDifferenceButton_, ResponsiveCommandBar::Essential);
@@ -2600,14 +2630,25 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     toolbarAction->setCheckable(true);
     toolbarAction->setChecked(true);
     toolbarAction->setToolTip(text("显示或隐藏文本比较工具栏"));
-    const int menuBarHeight = menuBar->sizeHint().height();
+    const int menuBarHeight = embeddedMode ? 0 : menuBar->sizeHint().height();
     const int menuBarSpacing = topLayout->spacing();
-    menuBar->setFixedHeight(menuBarHeight);
-    topArea->setFixedHeight(128 - menuBarHeight - menuBarSpacing);
+    if (!embeddedMode) {
+        menuBar->setFixedHeight(menuBarHeight);
+        topArea->setFixedHeight(128 - menuBarHeight - menuBarSpacing);
+    } else {
+        menuBar->hide();
+        titleBar_->hide();
+        topArea->setMinimumHeight(0);
+        topArea->setMaximumHeight(QWIDGETSIZE_MAX);
+        topArea->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    }
     const int toolbarHeight = controls->sizeHint().height();
     const auto setTopHeight = [topArea, metadataPanel, controls,
                                       menuBarHeight, menuBarSpacing,
-                                      toolbarHeight, this]() {
+                                      toolbarHeight, embeddedMode, this]() {
+        if (embeddedMode) {
+            return;
+        }
         const bool showMeta = !metadataPanel->isHidden();
         const bool showAdv = !advancedWidget_->isHidden();
         int baseHeight = showMeta ? 128 : 110;
@@ -2674,10 +2715,10 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     lineDetailLayout->addWidget(rightLineDetailLabel_);
     detailLayout->addLayout(lineDetailLayout);
 
-    sessionStatusBar->setFixedHeight(25);
     sessionStatusBar->addIndicator(statusIconLabel_, true);
     sessionStatusBar->addIndicator(comparisonStateLabel_);
     sessionStatusBar->addIndicator(editModeLabel_);
+    sessionStatusBar->addIndicator(encodingLabel_);
     sessionStatusBar->addIndicator(loadTimeLabel_);
     progressBar_->setMaximumWidth(180);
 
@@ -2687,12 +2728,18 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     QVBoxLayout* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    layout->addWidget(titleBar_);
+    if (!embeddedMode) {
+        layout->addWidget(titleBar_);
+    }
     auto* shell = new workflowux::CompareShell(
         topArea, sessionContent, sessionStatusBar, this, detailArea);
     auto* shellLayout = static_cast<QVBoxLayout*>(shell->layout());
     shellLayout->insertWidget(0, sessionTabs);
-    shellLayout->insertSpacing(0, menuBarSpacing);
+    if (!embeddedMode) {
+        shellLayout->insertSpacing(0, menuBarSpacing);
+    } else {
+        sessionTabs->hide();
+    }
     shellLayout->insertWidget(0, menuBar);
     recompareAction_->setParent(shell);
     cancelAction_->setParent(shell);
@@ -2790,6 +2837,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
             const QString leftMeta = leftMetadataLabel_->text();
             leftMetadataLabel_->setText(rightMetadataLabel_->text());
             rightMetadataLabel_->setText(leftMeta);
+            encodingLabel_->setText(encodingCapsuleText(pathText(leftEdit_), pathText(rightEdit_)));
             recompareInlineText();
             return;
         }
@@ -2799,6 +2847,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         rememberCurrentPaths();
         leftMetadataLabel_->setText(fileMetadataText(pathText(leftEdit_)));
         rightMetadataLabel_->setText(fileMetadataText(pathText(rightEdit_)));
+        encodingLabel_->setText(encodingCapsuleText(pathText(leftEdit_), pathText(rightEdit_)));
         if (comparisonAvailable_) {
             startCompare();
         }
@@ -3549,10 +3598,12 @@ void TextCompareDialog::closeEvent(QCloseEvent* event)
 void TextCompareDialog::showEvent(QShowEvent* event)
 {
     QDialog::showEvent(event);
-    titleBar_->updateMaximizeButton();
+    if (isWindow()) {
+        titleBar_->updateMaximizeButton();
 #ifdef Q_OS_WIN
-    applyCaption(this);
+        applyCaption(this);
 #endif
+    }
 }
 
 QString TextCompareDialog::pathText(const QComboBox* combo) const
@@ -3935,6 +3986,7 @@ bool TextCompareDialog::saveInlineTo(bool rightSide, const QString& path)
         rememberPath(leftEdit_, path);
         leftMetadataLabel_->setText(fileMetadataText(path));
     }
+    encodingLabel_->setText(encodingCapsuleText(pathText(leftEdit_), pathText(rightEdit_)));
     setInlineDirty();
     statusLabel_->setText(sideName + text("文本已原子保存：") + path);
     return true;
@@ -4351,6 +4403,7 @@ void TextCompareDialog::startCompare()
     comparedRightPath_ = rightPath;
     leftMetadataLabel_->setText(fileMetadataText(leftPath));
     rightMetadataLabel_->setText(fileMetadataText(rightPath));
+    encodingLabel_->setText(encodingCapsuleText(leftPath, rightPath));
     comparedOptions_ = options;
     differencesFound_ = 0;
     maxDifferencesReached_ = false;

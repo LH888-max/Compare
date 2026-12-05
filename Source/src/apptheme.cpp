@@ -27,8 +27,42 @@ constexpr const char* kSettingsOrg = "LiHao";
 constexpr const char* kSettingsApp = "Compare";
 constexpr const char* kThemeModeKey = "appearance/themeMode";
 constexpr const char* kAccentModeKey = "appearance/accentMode";
+constexpr const char* kClassicMenuKey = "appearance/classicMenu";
+constexpr const char* kStartupPageKey = "appearance/startupPage";
 constexpr const char* kMonoFontKey = "appearance/monoFontFamily";
 constexpr const char* kMonoSizeKey = "appearance/monoFontSize";
+
+QString normalizeStartupPage(const QString& page)
+{
+    const QString lowered = page.trimmed().toLower();
+    if (lowered == QLatin1String("binary")
+        || lowered == QLatin1String("text")
+        || lowered == QLatin1String("folder")) {
+        return lowered;
+    }
+    return QStringLiteral("home");
+}
+
+#ifdef Q_OS_WIN
+quint32 windowsBuildNumber()
+{
+    static const quint32 build = []() -> quint32 {
+        using RtlGetVersionFn = LONG(WINAPI*)(OSVERSIONINFOEXW*);
+        QLibrary ntdll(QStringLiteral("ntdll"));
+        auto* getVer = reinterpret_cast<RtlGetVersionFn>(ntdll.resolve("RtlGetVersion"));
+        if (!getVer) {
+            return 0;
+        }
+        OSVERSIONINFOEXW info = {};
+        info.dwOSVersionInfoSize = sizeof(info);
+        if (getVer(&info) == 0) {
+            return static_cast<quint32>(info.dwBuildNumber);
+        }
+        return 0;
+    }();
+    return build;
+}
+#endif
 
 QColor blendColors(const QColor& base, const QColor& overlay, qreal ratio)
 {
@@ -377,6 +411,14 @@ QString svgBodyForName(const QString& name)
     if (name == QLatin1String("menu")) {
         return QStringLiteral("<path d='M4 7h16M4 12h16M4 17h16'/>");
     }
+    if (name == QLatin1String("plus")) {
+        return QStringLiteral("<path d='M12 5v14M5 12h14'/>");
+    }
+    if (name == QLatin1String("search")) {
+        return QStringLiteral(
+            "<circle cx='10.5' cy='10.5' r='6.5'/>"
+            "<path d='M15.5 15.5L20 20'/>");
+    }
     return QStringLiteral("<circle cx='12' cy='12' r='7'/>");
 }
 
@@ -615,6 +657,45 @@ void setAccentMode(AccentMode mode)
     QPixmapCache::clear();
 }
 
+bool classicMenu()
+{
+    const QSettings settings(QSettings::defaultFormat(),
+                             QSettings::UserScope,
+                             QString::fromLatin1(kSettingsOrg),
+                             QString::fromLatin1(kSettingsApp));
+    return settings.value(QString::fromLatin1(kClassicMenuKey), false).toBool();
+}
+
+void setClassicMenu(bool enabled)
+{
+    QSettings settings(QSettings::defaultFormat(),
+                       QSettings::UserScope,
+                       QString::fromLatin1(kSettingsOrg),
+                       QString::fromLatin1(kSettingsApp));
+    settings.setValue(QString::fromLatin1(kClassicMenuKey), enabled);
+    settings.sync();
+}
+
+QString startupPage()
+{
+    const QSettings settings(QSettings::defaultFormat(),
+                             QSettings::UserScope,
+                             QString::fromLatin1(kSettingsOrg),
+                             QString::fromLatin1(kSettingsApp));
+    return normalizeStartupPage(settings.value(QString::fromLatin1(kStartupPageKey),
+                                               QStringLiteral("home")).toString());
+}
+
+void setStartupPage(const QString& page)
+{
+    QSettings settings(QSettings::defaultFormat(),
+                       QSettings::UserScope,
+                       QString::fromLatin1(kSettingsOrg),
+                       QString::fromLatin1(kSettingsApp));
+    settings.setValue(QString::fromLatin1(kStartupPageKey), normalizeStartupPage(page));
+    settings.sync();
+}
+
 Tokens tokens(bool dark)
 {
     Tokens tk;
@@ -768,7 +849,9 @@ QString buildStyleSheet(bool dark)
         "QMainWindow, QDialog { background: {{CANVAS}}; color: {{TEXT_PRIMARY}}; }"
         "QToolTip { background: {{ELEVATED}}; color: {{TEXT_PRIMARY}}; border: 1px solid {{BORDER_STRONG}}; border-radius: 6px; padding: 4px 8px; }"
         "QMenuBar { background: {{CANVAS}}; color: {{TEXT_PRIMARY}}; border-bottom: 1px solid {{BORDER}}; padding: 2px 6px; }"
+        "QMenuBar#sessionMenuBar { padding: 1px 6px; }"
         "QMenuBar::item { padding: 4px 9px; border-radius: 5px; background: transparent; }"
+        "QMenuBar#sessionMenuBar::item { padding: 3px 9px; border-radius: 5px; }"
         "QMenuBar::item:selected { background: {{HOVER}}; color: {{TEXT_PRIMARY}}; }"
         "QMenu { background: {{ELEVATED}}; color: {{TEXT_PRIMARY}}; border: 1px solid {{BORDER_STRONG}}; border-radius: 8px; padding: 4px; }"
         "QMenu::item { padding: 6px 28px 6px 12px; border-radius: 5px; }"
@@ -787,8 +870,18 @@ QString buildStyleSheet(bool dark)
         "QToolBar#mainToolBar QToolButton:pressed:enabled { background: {{PRESSED}}; border-color: {{BORDER_STRONG}}; }"
         "QToolBar#mainToolBar QToolButton:checked:enabled { background: {{ACCENT_SOFT}}; color: {{ACCENT}}; border-color: {{ACCENT_BORDER}}; }"
         "QToolBar#mainToolBar QToolButton:disabled { background: transparent; color: {{TEXT_DISABLED}}; border-color: transparent; }"
-        "QTabBar#sessionTabs { background: {{TAB_BG}}; border-bottom: 1px solid {{BORDER}}; }"
-        "QTabBar#sessionTabs::tab { background: transparent; color: {{TEXT_MUTED}}; border: 1px solid transparent; border-bottom: 0; border-top-left-radius: 7px; border-top-right-radius: 7px; min-width: 144px; padding: 4px 10px; margin-left: 4px; margin-top: 2px; }"
+        "QWidget#mainTitleBar { background: {{TAB_BG}}; border-bottom: 1px solid {{BORDER}}; }"
+        "QToolButton#mainMenuButton, QToolButton#newTabButton, QToolButton#titleThemeButton { border: 1px solid transparent; border-radius: 6px; background: transparent; padding: 0px; min-height: 0px; }"
+        "QToolButton#mainMenuButton:hover:enabled, QToolButton#newTabButton:hover:enabled, QToolButton#titleThemeButton:hover:enabled { background: {{HOVER}}; border-color: {{BORDER}}; }"
+        "QToolButton#mainMenuButton:pressed:enabled, QToolButton#newTabButton:pressed:enabled, QToolButton#titleThemeButton:pressed:enabled { background: {{PRESSED}}; }"
+        "QToolButton#mainMenuButton::menu-indicator, QToolButton#newTabButton::menu-indicator { width: 0px; height: 0px; }"
+        "QToolButton#homeTabButton { border: 1px solid transparent; border-bottom: 0; border-top-left-radius: 7px; border-top-right-radius: 7px; background: transparent; color: {{TEXT_MUTED}}; padding: 3px 10px; margin-top: 4px; min-height: 28px; }"
+        "QToolButton#homeTabButton:hover:!checked { background: {{HOVER}}; color: {{TEXT_PRIMARY}}; }"
+        "QToolButton#homeTabButton:checked { background: {{SURFACE}}; color: {{ACCENT}}; border-color: {{BORDER}}; border-top: 2px solid {{ACCENT}}; padding-top: 2px; font-weight: 600; }"
+        "QToolButton#titleSearchButton { background: {{SURFACE}}; color: {{TEXT_MUTED}}; border: 1px solid {{BORDER}}; border-radius: 6px; padding: 2px 8px; min-height: 22px; max-height: 24px; font-size: 8.5pt; }"
+        "QToolButton#titleSearchButton:hover { background: {{HOVER}}; border-color: {{BORDER_STRONG}}; color: {{TEXT_PRIMARY}}; }"
+        "QTabBar#sessionTabs { background: transparent; border-bottom: 0; }"
+        "QTabBar#sessionTabs::tab { background: transparent; color: {{TEXT_MUTED}}; border: 1px solid transparent; border-bottom: 0; border-top-left-radius: 7px; border-top-right-radius: 7px; min-width: 96px; max-width: 220px; padding: 4px 8px; margin-left: 2px; margin-top: 4px; }"
         "QTabBar#sessionTabs::tab:hover:!selected { background: {{HOVER}}; color: {{TEXT_PRIMARY}}; }"
         "QTabBar#sessionTabs::tab:selected { background: {{SURFACE}}; color: {{ACCENT}}; border-color: {{BORDER}}; border-top: 2px solid {{ACCENT}}; padding-top: 3px; font-weight: 600; }"
         "QToolButton#sessionTabCloseButton { min-width: 18px; max-width: 18px; min-height: 18px; max-height: 18px; padding: 0px; margin: 0px; border: 1px solid transparent; border-radius: 4px; background: transparent; }"
@@ -801,16 +894,20 @@ QString buildStyleSheet(bool dark)
         "QWidget[compareShellSection=\"path\"] { background: {{SURFACE}}; border-bottom: 1px solid {{BORDER}}; }"
         "QWidget[compareShellSection=\"content\"] { background: {{CANVAS}}; }"
         "QWidget[compareShellSection=\"status\"], QWidget#sessionStatusBar { background: {{ELEVATED}}; border-top: 1px solid {{BORDER}}; }"
+        "QWidget#sessionStatusBar QLabel[statusRole=\"true\"] { background: transparent; border: none; border-radius: 0; padding: 0 6px; color: {{TEXT_SECONDARY}}; font-size: 12px; }"
         "QFrame#textStatusBar { background: {{ELEVATED}}; border-top: 1px solid {{BORDER}}; border-left: 0; border-right: 0; border-bottom: 0; }"
         "QWidget[surfacePane=\"true\"] { background: {{SURFACE}}; border: 1px solid {{BORDER}}; border-radius: 8px; }"
         "QLabel[paneHeader=\"true\"] { color: {{TEXT_PRIMARY}}; font-weight: 600; }"
         "QLabel[sessionPathLabel=\"true\"] { color: {{TEXT_SECONDARY}}; font-weight: 600; }"
         "QLineEdit[sessionPathEdit=\"true\"], QComboBox[sessionPathEdit=\"true\"] { border-radius: 6px; padding-left: 7px; padding-right: 7px; }"
-        "QAbstractButton[sessionPathBrowse=\"true\"] { min-height: 24px; padding-left: 9px; padding-right: 9px; }"
+        "QAbstractButton[sessionPathBrowse=\"true\"] { min-width: 22px; min-height: 20px; padding: 0px; border-radius: 5px; }"
+        "QLabel#pairedDifferencePosition, QLabel#textEncodingCapsule { color: {{TEXT_MUTED}}; font-size: 8.5pt; padding: 1px 6px; }"
+        "QAbstractButton[filterPill=\"true\"] { border-radius: 6px; padding: 2px 9px; }"
+        "QAbstractButton[filterPill=\"true\"]:checked:enabled { background: {{ACCENT_SOFT}}; color: {{ACCENT}}; border-color: {{ACCENT_BORDER}}; font-weight: 600; }"
         "QLabel#sideBadge, QLabel#folderLeftPathSideBadge, QLabel#textLeftPathSideBadge { background: {{ACCENT_FILL}}; color: #ffffff; border-radius: 5px; font-weight: 700; min-width: 22px; max-width: 22px; qproperty-alignment: AlignCenter; }"
         "QLabel#folderRightPathSideBadge, QLabel#textRightPathSideBadge { background: {{RIGHT_BADGE}}; color: #ffffff; border-radius: 5px; font-weight: 700; min-width: 22px; max-width: 22px; qproperty-alignment: AlignCenter; }"
         "QFrame#ruleFrame { background: {{ELEVATED}}; border-bottom: 1px solid {{BORDER}}; }"
-        "QWidget[sessionSection=\"commandBar\"] QPushButton, QWidget[sessionSection=\"commandBar\"] QToolButton { min-width: 0px; min-height: 24px; border-radius: 6px; padding: 2px 8px; }"
+        "QWidget[sessionSection=\"commandBar\"] QPushButton, QWidget[sessionSection=\"commandBar\"] QToolButton, ResponsiveCommandBar QPushButton, ResponsiveCommandBar QToolButton { min-width: 0px; min-height: 24px; border-radius: 6px; padding: 2px 8px; }"
         "QFrame#legendFrame { background: {{ELEVATED}}; border-bottom: 1px solid {{BORDER}}; }"
         "QLabel#viewModeLabel { color: {{TEXT_MUTED}}; font-weight: 600; }"
         "QLabel#paneInfoLabel { color: {{TEXT_MUTED}}; background: {{ELEVATED}}; border: 1px solid {{BORDER}}; border-bottom: 0; font-size: 8pt; padding: 3px 8px; }"
@@ -953,6 +1050,68 @@ void applyWindowFrame(QWidget* window, bool dark)
     if (FAILED(setAttr(hwnd, kDwmwaUseImmersiveDarkMode, &value, sizeof(value)))) {
         setAttr(hwnd, kDwmwaUseImmersiveDarkModeLegacy, &value, sizeof(value));
     }
+    if (windowsBuildNumber() >= 22000) {
+        constexpr DWORD kDwmwaWindowCornerPreference = 33;
+        constexpr DWORD kDwmwcpRound = 2;
+        const DWORD corner = kDwmwcpRound;
+        setAttr(hwnd, kDwmwaWindowCornerPreference, &corner, sizeof(corner));
+    }
+#else
+    Q_UNUSED(window);
+    Q_UNUSED(dark);
+#endif
+}
+
+void applyMainChrome(QWidget* window, bool dark)
+{
+    applyWindowFrame(window, dark);
+#ifdef Q_OS_WIN
+    if (!window || !window->testAttribute(Qt::WA_WState_Created)
+        || QGuiApplication::platformName() != QLatin1String("windows")) {
+        return;
+    }
+    const HWND hwnd = reinterpret_cast<HWND>(window->winId());
+    if (!hwnd) {
+        return;
+    }
+    const quint32 build = windowsBuildNumber();
+    if (build < 22000) {
+        return;
+    }
+    using DwmSetWindowAttributeFn = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+    struct DwmMargins {
+        int cxLeftWidth;
+        int cxRightWidth;
+        int cyTopHeight;
+        int cyBottomHeight;
+    };
+    using DwmExtendFrameFn = HRESULT(WINAPI*)(HWND, const DwmMargins*);
+    static DwmSetWindowAttributeFn setAttr = []() -> DwmSetWindowAttributeFn {
+        QLibrary dwm(QStringLiteral("dwmapi"));
+        return reinterpret_cast<DwmSetWindowAttributeFn>(
+            dwm.resolve("DwmSetWindowAttribute"));
+    }();
+    static DwmExtendFrameFn extendFrame = []() -> DwmExtendFrameFn {
+        QLibrary dwm(QStringLiteral("dwmapi"));
+        return reinterpret_cast<DwmExtendFrameFn>(
+            dwm.resolve("DwmExtendFrameIntoClientArea"));
+    }();
+    if (setAttr) {
+        const Tokens tk = tokens(dark);
+        constexpr DWORD kDwmwaBorderColor = 34;
+        const COLORREF borderColor = RGB(tk.border.red(), tk.border.green(), tk.border.blue());
+        setAttr(hwnd, kDwmwaBorderColor, &borderColor, sizeof(borderColor));
+        if (build >= 22621) {
+            constexpr DWORD kDwmwaSystemBackdropType = 38;
+            constexpr DWORD kDwmsbtTabbedWindow = 4;
+            const DWORD backdrop = kDwmsbtTabbedWindow;
+            setAttr(hwnd, kDwmwaSystemBackdropType, &backdrop, sizeof(backdrop));
+        }
+    }
+    if (extendFrame) {
+        const DwmMargins margins{0, 0, 1, 0};
+        extendFrame(hwnd, &margins);
+    }
 #else
     Q_UNUSED(window);
     Q_UNUSED(dark);
@@ -1009,6 +1168,8 @@ QString iconName(IconId id)
     case IconId::Clipboard: return QStringLiteral("clipboard");
     case IconId::Close: return QStringLiteral("close");
     case IconId::Menu: return QStringLiteral("menu");
+    case IconId::Plus: return QStringLiteral("plus");
+    case IconId::Search: return QStringLiteral("search");
     }
     return QStringLiteral("file");
 }

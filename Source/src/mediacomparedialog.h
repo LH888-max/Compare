@@ -74,14 +74,7 @@ private:
     QCheckBox* differencesOnlyCheck_;
     QToolButton* allButton_;
     QToolButton* differencesButton_;
-    QToolButton* sameButton_;
-    QToolButton* minorButton_;
-    QToolButton* rulesButton_;
-    QToolButton* nextButton_;
-    QToolButton* previousButton_;
     QToolButton* swapButton_;
-    QToolButton* reloadButton_;
-    QToolButton* playButton_;
     QAction* startAction_;
     QAction* cancelAction_;
     QAction* leftBrowseAction_;

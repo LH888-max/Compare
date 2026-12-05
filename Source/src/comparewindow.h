@@ -9,6 +9,7 @@
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QMainWindow>
+#include <QPointer>
 #include <QPointF>
 #include <QStringList>
 #include <QVariant>
@@ -27,6 +28,8 @@ class QDropEvent;
 class QEvent;
 class QLabel;
 class QLineEdit;
+class QMenu;
+class QMenuBar;
 class QProgressBar;
 class QPushButton;
 class QShowEvent;
@@ -34,8 +37,8 @@ class QStackedWidget;
 class QTabBar;
 class QTemporaryDir;
 class QTimer;
-class QToolBar;
 class QWidget;
+class TitleBar;
 
 namespace bincompare {
 struct CompareSession;
@@ -83,6 +86,9 @@ signals:
     void themeChanged();
 
 protected:
+    bool event(QEvent* event) override;
+    void changeEvent(QEvent* event) override;
+    bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
     void showEvent(QShowEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -277,8 +283,14 @@ private:
                                  bincompare::WorkflowSession* session,
                                  bool* legacy,
                                  QString* error) const;
-    void showBinaryBar(bool visible);
     void showBinaryMenu(bool visible);
+    void ensureNativeFrame();
+    void syncMenus();
+    void setClassicMenu(bool enabled);
+    void openQuickSwitch();
+    void showStatus(const QString& message, int timeoutMs = 0);
+    void clearStatus();
+    QLabel* activeStatusLabel() const;
     void setViewActions(const QString& workflowId, QWidget* page);
     void dispatchViewAction(const QString& commandId);
     void applyStyle();
@@ -352,7 +364,13 @@ private:
     QAction* redoEditAction_;
     QAction* workbenchAction_;
     QAction* viewRecompareAction_;
-    QToolBar* mainToolBar_;
+    TitleBar* titleBar_ = nullptr;
+    QMenuBar* classicMenuBar_ = nullptr;
+    QMenu* mainMenuPopup_ = nullptr;
+    QMenu* newSessionMenu_ = nullptr;
+    QAction* menuPopupSep_ = nullptr;
+    QAction* classicMenuAction_ = nullptr;
+    QVector<QMenu*> defaultMenus_;
     QTabBar* sessionTabs_;
     QStackedWidget* workflowStack_;
     QWidget* workbenchPage_;
@@ -401,6 +419,14 @@ private:
     bool synchronizingSessionTabs_;
     bool restoringSessionState_;
     bool closePending_;
+    bool classicMenuEnabled_ = false;
+    bool altMenuVisible_ = false;
+    bool altMenuArmed_ = false;
+    bool nativeStyleApplied_ = false;
+    QTimer* statusRestoreTimer_ = nullptr;
+    QPointer<QLabel> savedStatusLabel_;
+    QString savedStatusText_;
+    QString transientStatusText_;
 };
 
 #endif // COMPAREWINDOW_H

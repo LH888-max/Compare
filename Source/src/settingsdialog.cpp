@@ -43,7 +43,9 @@ QTextBrowser* informationPage(const QString& html,
 SettingsDialog::SettingsDialog(QWidget* parent)
     : QDialog(parent),
       themeCombo_(new QComboBox(this)),
-      accentCombo_(new QComboBox(this))
+      accentCombo_(new QComboBox(this)),
+      startupCombo_(new QComboBox(this)),
+      classicMenuCheck_(new QCheckBox(text("常驻经典菜单栏（在标题栏下方始终显示完整菜单）"), this))
 {
     setObjectName(QStringLiteral("settingsDialog"));
     setWindowTitle(text("设置"));
@@ -96,6 +98,23 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     accentCombo_->setAccessibleName(text("强调色模式"));
     accentCombo_->setToolTip(text("选择品牌湛蓝或跟随 Windows 11 系统强调色。"));
     themeForm->addRow(text("强调色："), accentCombo_);
+
+    startupCombo_->setObjectName(QStringLiteral("settingsStartupPage"));
+    startupCombo_->addItem(text("现代主页（默认）"), QStringLiteral("home"));
+    startupCombo_->addItem(text("二进制比较"), QStringLiteral("binary"));
+    startupCombo_->addItem(text("文本比较"), QStringLiteral("text"));
+    startupCombo_->addItem(text("文件夹比较"), QStringLiteral("folder"));
+    const int startupIndex = startupCombo_->findData(apptheme::startupPage());
+    startupCombo_->setCurrentIndex(startupIndex >= 0 ? startupIndex : 0);
+    startupCombo_->setAccessibleName(text("默认启动页"));
+    startupCombo_->setToolTip(text("无命令行参数直接打开 Compare 时进入的默认页面。"));
+    themeForm->addRow(text("启动页："), startupCombo_);
+
+    classicMenuCheck_->setObjectName(QStringLiteral("settingsClassicMenu"));
+    classicMenuCheck_->setChecked(apptheme::classicMenu());
+    classicMenuCheck_->setAccessibleName(text("常驻经典菜单栏"));
+    classicMenuCheck_->setToolTip(text("默认在标题栏左上角提供紧凑 ≡ 菜单，按 Alt 可临时呼出，勾选后始终固定显示完整菜单栏。"));
+    themeForm->addRow(text("菜单栏："), classicMenuCheck_);
 
     QLabel* themeHint = new QLabel(
         text("支持 Windows 11 原生深浅标题栏、高分屏矢量图标、系统强调色与主比较区双主题适配。"),
@@ -236,6 +255,12 @@ void SettingsDialog::saveAppearanceSettings()
     }
     if (accentCombo_) {
         apptheme::setAccentMode(apptheme::parseAccentMode(accentCombo_->currentData().toString()));
+    }
+    if (startupCombo_) {
+        apptheme::setStartupPage(startupCombo_->currentData().toString());
+    }
+    if (classicMenuCheck_) {
+        apptheme::setClassicMenu(classicMenuCheck_->isChecked());
     }
 }
 

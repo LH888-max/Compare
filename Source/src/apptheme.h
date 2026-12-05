@@ -91,7 +91,9 @@ enum class IconId {
     Upload,
     Clipboard,
     Close,
-    Menu
+    Menu,
+    Plus,
+    Search
 };
 
 Mode currentMode();
@@ -107,6 +109,11 @@ void setAccentMode(AccentMode mode);
 QString accentModeKey(AccentMode mode);
 AccentMode parseAccentMode(const QString& key);
 
+bool classicMenu();
+void setClassicMenu(bool enabled);
+QString startupPage();
+void setStartupPage(const QString& page);
+
 Tokens tokens(bool dark);
 QColor accentColor(bool dark);
 QColor accentSoftColor(bool dark);
@@ -115,6 +122,7 @@ QFont monoFont(int pointSize = -1);
 QPalette buildPalette(bool dark);
 QString buildStyleSheet(bool dark);
 void applyWindowFrame(QWidget* window, bool dark);
+void applyMainChrome(QWidget* window, bool dark);
 
 QString iconName(IconId id);
 QIcon icon(IconId id, const QColor& tint = QColor());

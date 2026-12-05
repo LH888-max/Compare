@@ -1,0 +1,360 @@
+#include "titlebar.h"
+
+#include "apptheme.h"
+
+#include <QEnterEvent>
+#include <QEvent>
+#include <QHBoxLayout>
+#include <QIcon>
+#include <QLabel>
+#include <QPainter>
+#include <QPaintEvent>
+#include <QResizeEvent>
+#include <QSizePolicy>
+#include <QTabBar>
+#include <QToolButton>
+
+namespace {
+
+QString zh(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+
+class CaptionButton final : public QToolButton {
+public:
+    enum Kind {
+        Minimize,
+        Maximize,
+        Close
+    };
+
+    CaptionButton(Kind kind, QWidget* parent)
+        : QToolButton(parent),
+          kind_(kind)
+    {
+        setFixedSize(46, 38);
+        setAutoRaise(false);
+        setFocusPolicy(Qt::NoFocus);
+        setAttribute(Qt::WA_Hover, true);
+    }
+
+    void setDark(bool dark)
+    {
+        if (dark_ != dark) {
+            dark_ = dark;
+            update();
+        }
+    }
+
+    void setMaximized(bool maximized)
+    {
+        if (maximized_ != maximized) {
+            maximized_ = maximized;
+            setToolTip(maximized ? zh("向下还原") : zh("最大化"));
+            setAccessibleName(setTitleText());
+            update();
+        }
+    }
+
+    void setExtHovered(bool hovered)
+    {
+        if (extHovered_ != hovered) {
+            extHovered_ = hovered;
+            update();
+        }
+    }
+
+    void setExtPressed(bool pressed)
+    {
+        if (extPressed_ != pressed) {
+            extPressed_ = pressed;
+            update();
+        }
+    }
+
+protected:
+    void enterEvent(QEnterEvent* event) override
+    {
+        hovered_ = true;
+        update();
+        QToolButton::enterEvent(event);
+    }
+
+    void leaveEvent(QEvent* event) override
+    {
+        hovered_ = false;
+        update();
+        QToolButton::leaveEvent(event);
+    }
+
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, false);
+
+        const apptheme::Tokens tk = apptheme::tokens(dark_);
+        const bool hovered = hovered_ || extHovered_;
+        const bool pressed = isDown() || extPressed_;
+
+        QColor bg(Qt::transparent);
+        QColor fg = tk.textPrimary;
+        if (kind_ == Close) {
+            if (pressed) {
+                bg = QColor(179, 38, 30);
+                fg = Qt::white;
+            } else if (hovered) {
+                bg = QColor(196, 43, 28);
+                fg = Qt::white;
+            }
+        } else {
+            if (pressed) {
+                bg = dark_ ? QColor(255, 255, 255, 28) : QColor(15, 23, 42, 22);
+            } else if (hovered) {
+                bg = dark_ ? QColor(255, 255, 255, 16) : QColor(15, 23, 42, 12);
+            }
+        }
+        if (bg.alpha() > 0) {
+            painter.fillRect(rect(), bg);
+        }
+
+        const QPoint c = rect().center();
+        QPen pen(fg, 1.15);
+        pen.setCapStyle(Qt::SquareCap);
+        pen.setJoinStyle(Qt::MiterJoin);
+        painter.setPen(pen);
+        painter.setBrush(Qt::NoBrush);
+
+        if (kind_ == Minimize) {
+            painter.drawLine(c.x() - 5, c.y(), c.x() + 5, c.y());
+            return;
+        }
+        if (kind_ == Maximize) {
+            if (maximized_) {
+                painter.drawRect(c.x() - 5, c.y() - 3, 8, 8);
+                painter.drawLine(c.x() - 3, c.y() - 5, c.x() + 5, c.y() - 5);
+                painter.drawLine(c.x() + 5, c.y() - 5, c.x() + 5, c.y() + 3);
+            } else {
+                painter.drawRect(c.x() - 5, c.y() - 5, 10, 10);
+            }
+            return;
+        }
+
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.drawLine(QPointF(c.x() - 4.5, c.y() - 4.5), QPointF(c.x() + 4.5, c.y() + 4.5));
+        painter.drawLine(QPointF(c.x() + 4.5, c.y() - 4.5), QPointF(c.x() - 4.5, c.y() + 4.5));
+    }
+
+private:
+    QString setTitleText() const
+    {
+        if (kind_ == Minimize) {
+            return zh("最小化");
+        }
+        if (kind_ == Maximize) {
+            return maximized_ ? zh("向下还原") : zh("最大化");
+        }
+        return zh("关闭");
+    }
+
+    Kind kind_;
+    bool dark_ = false;
+    bool maximized_ = false;
+    bool hovered_ = false;
+    bool extHovered_ = false;
+    bool extPressed_ = false;
+};
+
+} // namespace
+
+TitleBar::TitleBar(QTabBar* tabs, QWidget* parent)
+    : QWidget(parent),
+      brandIcon_(new QLabel(this)),
+      menuButton_(new QToolButton(this)),
+      homeButton_(new QToolButton(this)),
+      tabs_(tabs),
+      addButton_(new QToolButton(this)),
+      searchButton_(new QToolButton(this)),
+      themeButton_(new QToolButton(this)),
+      minButton_(new CaptionButton(CaptionButton::Minimize, this)),
+      maxButton_(new CaptionButton(CaptionButton::Maximize, this)),
+      closeButton_(new CaptionButton(CaptionButton::Close, this)),
+      dark_(apptheme::isDark())
+{
+    setObjectName(QStringLiteral("mainTitleBar"));
+    setFixedHeight(38);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+
+    brandIcon_->setObjectName(QStringLiteral("titleBrandIcon"));
+    brandIcon_->setFixedSize(16, 16);
+    brandIcon_->setPixmap(QIcon(QStringLiteral(":/app/app_icon.ico")).pixmap(16, 16));
+    brandIcon_->setScaledContents(true);
+    brandIcon_->setAttribute(Qt::WA_TransparentForMouseEvents);
+
+    menuButton_->setObjectName(QStringLiteral("mainMenuButton"));
+    menuButton_->setFixedSize(28, 28);
+    menuButton_->setIconSize(QSize(16, 16));
+    menuButton_->setPopupMode(QToolButton::InstantPopup);
+    menuButton_->setToolTip(zh("主菜单 (Alt)"));
+    menuButton_->setAccessibleName(zh("主菜单"));
+
+    homeButton_->setObjectName(QStringLiteral("homeTabButton"));
+    homeButton_->setText(zh("主页"));
+    homeButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    homeButton_->setIconSize(QSize(14, 14));
+    homeButton_->setCheckable(true);
+    homeButton_->setChecked(true);
+    homeButton_->setFixedHeight(34);
+    homeButton_->setToolTip(zh("返回现代主页"));
+    homeButton_->setAccessibleName(zh("主页"));
+    homeButton_->setAccessibleDescription(zh("切换到 Compare 现代主页与最近会话列表"));
+
+    if (tabs_) {
+        tabs_->setParent(this);
+        tabs_->setFixedHeight(34);
+        tabs_->setUsesScrollButtons(true);
+        tabs_->setElideMode(Qt::ElideRight);
+        tabs_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    }
+
+    addButton_->setObjectName(QStringLiteral("newTabButton"));
+    addButton_->setFixedSize(26, 26);
+    addButton_->setIconSize(QSize(14, 14));
+    addButton_->setPopupMode(QToolButton::InstantPopup);
+    addButton_->setToolTip(zh("新建比较会话"));
+    addButton_->setAccessibleName(zh("新建会话"));
+
+    searchButton_->setObjectName(QStringLiteral("titleSearchButton"));
+    searchButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    searchButton_->setIconSize(QSize(14, 14));
+    searchButton_->setToolTip(zh("命令面板与快速跳转 (Ctrl+K)"));
+    searchButton_->setAccessibleName(zh("命令面板"));
+    searchButton_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+
+    themeButton_->setObjectName(QStringLiteral("titleThemeButton"));
+    themeButton_->setFixedSize(28, 28);
+    themeButton_->setIconSize(QSize(15, 15));
+    themeButton_->setToolTip(zh("切换浅色 / 深色主题"));
+    themeButton_->setAccessibleName(zh("切换主题"));
+
+    minButton_->setObjectName(QStringLiteral("titleMinButton"));
+    minButton_->setToolTip(zh("最小化"));
+    minButton_->setAccessibleName(zh("最小化"));
+    maxButton_->setObjectName(QStringLiteral("titleMaxButton"));
+    maxButton_->setToolTip(zh("最大化"));
+    maxButton_->setAccessibleName(zh("最大化"));
+    closeButton_->setObjectName(QStringLiteral("titleCloseButton"));
+    closeButton_->setToolTip(zh("关闭"));
+    closeButton_->setAccessibleName(zh("关闭"));
+
+    auto* layout = new QHBoxLayout(this);
+    layout->setContentsMargins(10, 0, 0, 0);
+    layout->setSpacing(3);
+    layout->addWidget(brandIcon_, 0, Qt::AlignVCenter);
+    layout->addSpacing(3);
+    layout->addWidget(menuButton_, 0, Qt::AlignVCenter);
+    layout->addSpacing(2);
+    layout->addWidget(homeButton_, 0, Qt::AlignBottom);
+    if (tabs_) {
+        layout->addWidget(tabs_, 0, Qt::AlignBottom);
+    }
+    layout->addWidget(addButton_, 0, Qt::AlignVCenter);
+    layout->addSpacing(12);
+    layout->addStretch(1);
+    layout->addWidget(searchButton_, 0, Qt::AlignVCenter);
+    layout->addSpacing(2);
+    layout->addWidget(themeButton_, 0, Qt::AlignVCenter);
+    layout->addSpacing(4);
+    layout->addWidget(minButton_, 0, Qt::AlignVCenter);
+    layout->addWidget(maxButton_, 0, Qt::AlignVCenter);
+    layout->addWidget(closeButton_, 0, Qt::AlignVCenter);
+
+    connect(homeButton_, &QToolButton::clicked, this, &TitleBar::homeClicked);
+    connect(searchButton_, &QToolButton::clicked, this, &TitleBar::searchClicked);
+    connect(themeButton_, &QToolButton::clicked, this, &TitleBar::themeToggled);
+    connect(minButton_, &QToolButton::clicked, this, &TitleBar::minClicked);
+    connect(maxButton_, &QToolButton::clicked, this, &TitleBar::maxClicked);
+    connect(closeButton_, &QToolButton::clicked, this, &TitleBar::closeClicked);
+
+    refreshIcons();
+    syncSearchLabel();
+}
+
+TitleBar::HitZone TitleBar::hitTestLocal(const QPoint& pos) const
+{
+    if (!rect().contains(pos)) {
+        return HitZone::Client;
+    }
+    if (maxButton_->isVisible() && maxButton_->geometry().contains(pos)) {
+        return HitZone::MaxButton;
+    }
+    for (QToolButton* button : {menuButton_, homeButton_, addButton_,
+                                searchButton_, themeButton_, minButton_, closeButton_}) {
+        if (button->isVisible() && button->geometry().contains(pos)) {
+            return HitZone::Client;
+        }
+    }
+    if (tabs_ && tabs_->isVisible() && tabs_->geometry().contains(pos)) {
+        const QPoint tabPos = pos - tabs_->pos();
+        if (tabs_->tabAt(tabPos) >= 0 || tabs_->childAt(tabPos) != nullptr) {
+            return HitZone::Client;
+        }
+    }
+    return HitZone::Caption;
+}
+
+void TitleBar::setHomeActive(bool active)
+{
+    homeButton_->setChecked(active);
+}
+
+void TitleBar::setDark(bool dark)
+{
+    dark_ = dark;
+    static_cast<CaptionButton*>(minButton_)->setDark(dark);
+    static_cast<CaptionButton*>(maxButton_)->setDark(dark);
+    static_cast<CaptionButton*>(closeButton_)->setDark(dark);
+    refreshIcons();
+}
+
+void TitleBar::setMaximized(bool maximized)
+{
+    static_cast<CaptionButton*>(maxButton_)->setMaximized(maximized);
+}
+
+void TitleBar::setMaxHovered(bool hovered)
+{
+    static_cast<CaptionButton*>(maxButton_)->setExtHovered(hovered);
+}
+
+void TitleBar::setMaxPressed(bool pressed)
+{
+    static_cast<CaptionButton*>(maxButton_)->setExtPressed(pressed);
+}
+
+void TitleBar::refreshIcons()
+{
+    menuButton_->setIcon(apptheme::icon(apptheme::IconId::Menu));
+    homeButton_->setIcon(apptheme::icon(apptheme::IconId::Home));
+    addButton_->setIcon(apptheme::icon(apptheme::IconId::Plus));
+    searchButton_->setIcon(apptheme::icon(apptheme::IconId::Search));
+    themeButton_->setIcon(apptheme::icon(dark_ ? apptheme::IconId::Sun : apptheme::IconId::Moon));
+}
+
+void TitleBar::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    syncSearchLabel();
+}
+
+void TitleBar::syncSearchLabel()
+{
+    searchButton_->setText(width() >= 920 ? zh("搜索  Ctrl+K") : QStringLiteral("Ctrl+K"));
+    if (tabs_ && width() > 0) {
+        const int reserved = 10 + 16 + 3 + 28 + 2 + homeButton_->sizeHint().width()
+            + addButton_->width() + 12 + searchButton_->sizeHint().width() + 2
+            + themeButton_->width() + 4 + minButton_->width()
+            + maxButton_->width() + closeButton_->width() + 28;
+        tabs_->setMaximumWidth(qMax(120, width() - reserved));
+    }
+}

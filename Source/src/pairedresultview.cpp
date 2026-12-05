@@ -1,5 +1,7 @@
 #include "pairedresultview.h"
 #include "apptheme.h"
+#include "responsivecommandbar.h"
+#include "workflowux.h"
 
 #include <QAbstractItemModel>
 #include <QAbstractItemView>
@@ -277,11 +279,13 @@ private:
 
 PairedResultView::PairedResultView(QWidget* parent)
     : QWidget(parent),
+      navRow_(new QWidget(this)),
+      titleRow_(new QWidget(this)),
       leftTitle_(new QLabel(text("左侧 A"), this)),
       rightTitle_(new QLabel(text("右侧 B"), this)),
-      navigationLabel_(new QLabel(text("没有差异"), this)),
-      previousButton_(new QPushButton(text("← 上一处"), this)),
-      nextButton_(new QPushButton(text("下一处 →"), this)),
+      navigationLabel_(new QLabel(text("尚未开始比较"), this)),
+      previousButton_(new QPushButton(text("上一处"), this)),
+      nextButton_(new QPushButton(text("下一处"), this)),
       leftView_(new EmptyTable(this)),
       rightView_(new EmptyTable(this)),
       overview_(new RowDifferenceOverview(leftView_, this)),
@@ -298,6 +302,12 @@ PairedResultView::PairedResultView(QWidget* parent)
     leftView_->setObjectName(QStringLiteral("pairedLeftResults"));
     rightView_->setObjectName(QStringLiteral("pairedRightResults"));
     overview_->setObjectName(QStringLiteral("pairedDifferenceOverview"));
+    previousButton_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
+    previousButton_->setIconSize(QSize(14, 14));
+    nextButton_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
+    nextButton_->setIconSize(QSize(14, 14));
+    previousButton_->setProperty("compactAction", true);
+    nextButton_->setProperty("compactAction", true);
     previousButton_->setShortcut(Qt::Key_F7);
     nextButton_->setShortcut(Qt::Key_F8);
     previousButton_->setToolTip(text("上一处差异 (F7)"));
@@ -315,7 +325,7 @@ PairedResultView::PairedResultView(QWidget* parent)
     configureTable(leftView_);
     configureTable(rightView_);
 
-    QHBoxLayout* titles = new QHBoxLayout;
+    QHBoxLayout* titles = new QHBoxLayout(titleRow_);
     titles->setContentsMargins(21, 0, 0, 0);
     titles->addWidget(leftTitle_, 1);
     titles->addWidget(rightTitle_, 1);
@@ -329,7 +339,9 @@ PairedResultView::PairedResultView(QWidget* parent)
     splitter->setStretchFactor(0, 1);
     splitter->setStretchFactor(1, 1);
 
-    QHBoxLayout* navigation = new QHBoxLayout;
+    QHBoxLayout* navigation = new QHBoxLayout(navRow_);
+    navigation->setContentsMargins(0, 0, 0, 0);
+    navigation->setSpacing(4);
     navigation->addWidget(nextButton_);
     navigation->addWidget(previousButton_);
     navigation->addWidget(navigationLabel_);
@@ -338,8 +350,8 @@ PairedResultView::PairedResultView(QWidget* parent)
     QVBoxLayout* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(4);
-    layout->addLayout(navigation);
-    layout->addLayout(titles);
+    layout->addWidget(navRow_);
+    layout->addWidget(titleRow_);
     QHBoxLayout* content = new QHBoxLayout;
     content->setContentsMargins(0, 0, 0, 0);
     content->setSpacing(3);
@@ -449,6 +461,25 @@ void PairedResultView::selectFirstDifference()
     leftView_->selectRow(rows.first());
     leftView_->scrollTo(index, QAbstractItemView::PositionAtCenter);
     rightView_->scrollTo(index, QAbstractItemView::PositionAtCenter);
+}
+
+void PairedResultView::attachNav(ResponsiveCommandBar* bar)
+{
+    if (!bar) {
+        return;
+    }
+    if (QLayout* navLayout = navRow_->layout()) {
+        navLayout->removeWidget(nextButton_);
+        navLayout->removeWidget(previousButton_);
+        navLayout->removeWidget(navigationLabel_);
+    }
+    navRow_->hide();
+    titleRow_->hide();
+    bar->addButton(nextButton_, ResponsiveCommandBar::Essential, text("下一处"));
+    bar->addButton(previousButton_, ResponsiveCommandBar::Essential, text("上一处"));
+    bar->addAuxiliaryWidget(navigationLabel_, ResponsiveCommandBar::Secondary);
+    workflowux::setShellAction(nextButton_, workflowux::ShellNextDifference);
+    workflowux::setShellAction(previousButton_, workflowux::ShellPreviousDifference);
 }
 
 QTableView* PairedResultView::leftView() const

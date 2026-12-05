@@ -110,7 +110,6 @@ private:
     QToolButton* advancedButton_;
     QToolButton* formatButton_;
     QToolButton* swapButton_;
-    QToolButton* reloadButton_;
     QAction* startAction_;
     QAction* cancelAction_;
     QAction* leftBrowseAction_;

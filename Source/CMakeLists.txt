@@ -93,6 +93,7 @@ set(BFC_CORE_SOURCES
     src/diffoverviewwidget.cpp
     src/pairedresultview.cpp
     src/responsivecommandbar.cpp
+    src/titlebar.cpp
     src/workflowux.cpp
     src/filesearcher.cpp
     src/filesearchthread.cpp
@@ -168,6 +169,7 @@ set(BFC_CORE_SOURCES
     src/diffoverviewwidget.h
     src/pairedresultview.h
     src/responsivecommandbar.h
+    src/titlebar.h
     src/workflowux.h
     src/filesearcher.h
     src/filesearchthread.h
