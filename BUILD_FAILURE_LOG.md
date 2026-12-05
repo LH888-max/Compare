@@ -1,5 +1,11 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.4 收口（Phase 0）：全工作流侧边拖放修复导致 `textDropSides` 超时
+
+- **症状和原始错误**：增量 Build 通过后，完整 CTest 运行至 `8/47 test_comparewindow_ui` 超时 300.02 秒（退出码 8，其余 46 项均通过）；临时 QtTest 日志显示停留在 `WindowTests::textDropSides()`。
+- **已确认根因**：工作区原有未提交补丁在 `workflowux::resolveDropSide()` 未命中明确左右控件时直接按容器水平中线（`local.x() >= width() / 2`）判定左右侧，且未排除状态栏/命令栏等中性区域；`textDropSides()` 向位于窗口左半侧的中性状态标签 `textStatus` 投放第二份文件时，被误判为覆盖左侧，触发阻塞式 `确认替换输入` 模态弹窗并挂起测试进程。
+- **正确处理**：在 `workflowux` 中新增 `isNeutralDropTarget()` 识别状态栏、命令栏、高级规则区、菜单/标签栏及差异概览沟槽等中性区域并保持返回 `std::nullopt`（不覆盖中性自动补空侧逻辑）；同步修正 `TextMergeDialog::dropSlot()` 的中性区拦截与左(1)/中(0)/右(2) 槽位映射；同时在新增的 `WindowTests::allWorkflowSideDrops()` 中补齐每轮自动比较结束等待，避免 `binary` 后台线程未结束即切出新会话弹出 `无法新建会话` 模态框，随后从受影响的构建与全量 CTest 重新验证。
+
 ## V5.4 历史遗留清剿与实用性打通
 
 - **V5.4-1 首次全量 CTest 42/47（3 处测试期望待同步）**：

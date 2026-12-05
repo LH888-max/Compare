@@ -471,18 +471,10 @@ void ImageCompareDialog::setDropStatus(const QString& message)
 
 std::optional<bool> ImageCompareDialog::dropSide(const QPoint& globalPos) const
 {
-    const QWidget* hit = childAt(mapFromGlobal(globalPos));
-    if (!hit) return std::nullopt;
-    for (bool right : {false, true}) {
-        const QWidget* scroll = right ? rightScroll_ : leftScroll_;
-        const QWidget* preview = right ? rightImageLabel_ : leftImageLabel_;
-        const QWidget* edit = right ? rightEdit_ : leftEdit_;
-        const QWidget* browse = right ? rightButton_ : leftButton_;
-        for (const QWidget* widget : {scroll, preview, edit, browse}) {
-            if (widget == hit || widget->isAncestorOf(hit)) return right;
-        }
-    }
-    return std::nullopt;
+    return workflowux::resolveDropSide(
+        this, globalPos,
+        {leftScroll_, leftImageLabel_, leftEdit_, leftButton_},
+        {rightScroll_, rightImageLabel_, rightEdit_, rightButton_});
 }
 
 void ImageCompareDialog::dropFiles(const QStringList& paths, std::optional<bool> side)

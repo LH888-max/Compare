@@ -15,7 +15,9 @@
 #include <QProgressBar>
 #include <QShortcut>
 #include <QSizePolicy>
+#include <QStatusBar>
 #include <QTabBar>
+#include <QToolBar>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -520,6 +522,77 @@ void setTabSequence(const QList<QWidget*>& widgets)
             QWidget::setTabOrder(widgets.at(index - 1), widgets.at(index));
         }
     }
+}
+
+bool isNeutralDropTarget(const QWidget* container, const QWidget* hit)
+{
+    for (const QWidget* cur = hit; cur; cur = cur->parentWidget()) {
+        if (qobject_cast<const QStatusBar*>(cur)
+            || qobject_cast<const QToolBar*>(cur)
+            || qobject_cast<const QMenuBar*>(cur)
+            || qobject_cast<const QTabBar*>(cur)) {
+            return true;
+        }
+        const QString shellSection = cur->property("compareShellSection").toString();
+        if (shellSection == QLatin1String("status")
+            || shellSection == QLatin1String("command")) {
+            return true;
+        }
+        const QString sessionSection = cur->property("sessionSection").toString();
+        if (sessionSection == QLatin1String("statusBar")
+            || sessionSection == QLatin1String("commandBar")
+            || sessionSection == QLatin1String("advancedArea")) {
+            return true;
+        }
+        const QString name = cur->objectName();
+        if (name == QLatin1String("sessionStatusBar")
+            || name == QLatin1String("textStatusBar")
+            || name == QLatin1String("textStatus")
+            || name == QLatin1String("workspaceMessageBar")
+            || name == QLatin1String("sessionCommandRow")
+            || name == QLatin1String("sessionAdvancedRow")
+            || name == QLatin1String("legendFrame")
+            || name == QLatin1String("textDifferenceOverview")
+            || name == QLatin1String("binaryDifferenceOverview")
+            || name == QLatin1String("pairedDifferenceOverview")
+            || name == QLatin1String("textCenterGutter")) {
+            return true;
+        }
+        if (cur == container) {
+            break;
+        }
+    }
+    return false;
+}
+
+std::optional<bool> resolveDropSide(const QWidget* container,
+                                    const QPoint& globalPos,
+                                    const QList<const QWidget*>& leftWidgets,
+                                    const QList<const QWidget*>& rightWidgets)
+{
+    if (!container || container->width() <= 0) {
+        return std::nullopt;
+    }
+    const QPoint local = container->mapFromGlobal(globalPos);
+    if (!container->rect().contains(local)) {
+        return std::nullopt;
+    }
+    if (const QWidget* hit = container->childAt(local)) {
+        for (const QWidget* widget : leftWidgets) {
+            if (widget && (widget == hit || widget->isAncestorOf(hit))) {
+                return false;
+            }
+        }
+        for (const QWidget* widget : rightWidgets) {
+            if (widget && (widget == hit || widget->isAncestorOf(hit))) {
+                return true;
+            }
+        }
+        if (isNeutralDropTarget(container, hit)) {
+            return std::nullopt;
+        }
+    }
+    return local.x() >= (container->width() / 2);
 }
 
 } // namespace workflowux

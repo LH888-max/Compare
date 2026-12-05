@@ -487,19 +487,31 @@ void TextMergeDialog::setDropStatus(const QString& message)
 
 std::optional<int> TextMergeDialog::dropSlot(const QPoint& globalPos) const
 {
-    const QWidget* hit = childAt(mapFromGlobal(globalPos));
-    if (!hit) return std::nullopt;
-    const QList<QPair<int, QList<const QWidget*>>> slotsList = {
-        {0, {basePathField_, basePreview_}},
-        {1, {leftPathField_, leftPreview_}},
-        {2, {rightPathField_, rightPreview_}}
-    };
-    for (const auto& entry : slotsList) {
-        for (const QWidget* widget : entry.second) {
-            if (widget && (widget == hit || widget->isAncestorOf(hit))) return entry.first;
+    const QPoint local = mapFromGlobal(globalPos);
+    if (!rect().contains(local) || width() <= 0) return std::nullopt;
+    if (const QWidget* hit = childAt(local)) {
+        const QList<QPair<int, QList<const QWidget*>>> slotsList = {
+            {0, {basePathField_, basePreview_}},
+            {1, {leftPathField_, leftPreview_}},
+            {2, {rightPathField_, rightPreview_}}
+        };
+        for (const auto& entry : slotsList) {
+            for (const QWidget* widget : entry.second) {
+                if (widget && (widget == hit || widget->isAncestorOf(hit))) return entry.first;
+            }
+        }
+        if (workflowux::isNeutralDropTarget(this, hit)
+            || outputEdit_ == hit || outputEdit_->isAncestorOf(hit)
+            || conflictTable_ == hit || conflictTable_->isAncestorOf(hit)
+            || conflictActionsWidget_ == hit || conflictActionsWidget_->isAncestorOf(hit)) {
+            return std::nullopt;
         }
     }
-    return std::nullopt;
+    const int third = qBound(0, local.x() * 3 / width(), 2);
+    // Source splitter order is Left(1), Base(0), Right(2).
+    if (third == 0) return 1;
+    if (third == 1) return 0;
+    return 2;
 }
 
 void TextMergeDialog::dropFiles(const QStringList& paths, std::optional<int> slot)

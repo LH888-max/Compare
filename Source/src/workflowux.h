@@ -2,7 +2,9 @@
 #define WORKFLOWUX_H
 
 #include <QList>
+#include <QPoint>
 #include <QString>
+#include <optional>
 #include <QWidget>
 
 class QAbstractButton;
@@ -156,6 +158,11 @@ void setRetryState(QAbstractButton* button,
                    const QString& normalText,
                    bool retry);
 void setTabSequence(const QList<QWidget*>& widgets);
+bool isNeutralDropTarget(const QWidget* container, const QWidget* hit);
+std::optional<bool> resolveDropSide(const QWidget* container,
+                                    const QPoint& globalPos,
+                                    const QList<const QWidget*>& leftWidgets,
+                                    const QList<const QWidget*>& rightWidgets);
 
 } // namespace workflowux
 

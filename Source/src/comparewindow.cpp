@@ -1494,6 +1494,21 @@ void CompareWindow::dragEnterEvent(QDragEnterEvent* event)
     event->ignore();
 }
 
+void CompareWindow::dragMoveEvent(QDragMoveEvent* event)
+{
+    auto* textPage = textPageContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr);
+    if (textPage && textPage->isComparisonRunning()) {
+        event->ignore();
+        textPage->setDropStatus(dropBusyText());
+        return;
+    }
+    if (event->mimeData()->hasUrls()) {
+        event->acceptProposedAction();
+        return;
+    }
+    event->ignore();
+}
+
 void CompareWindow::dropEvent(QDropEvent* event)
 {
     if (!event->mimeData()->hasUrls()) {
@@ -1511,7 +1526,7 @@ void CompareWindow::dropEvent(QDropEvent* event)
         urls.append(QVariant::fromValue(url));
     }
     event->acceptProposedAction();
-    openDroppedUrls(urls);
+    handleDrop(urls, this, event->position());
 }
 
 bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
@@ -3801,20 +3816,9 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
             page = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
         }
         if (page) {
-            const QList<QWidget*> candidates = page->findChildren<QWidget*>();
-            for (QWidget* candidate : candidates) {
-                const QString name = candidate->objectName();
-                if (!name.contains(QStringLiteral("Path"), Qt::CaseInsensitive)
-                    || (!name.contains(QStringLiteral("left"), Qt::CaseInsensitive)
-                        && !name.contains(QStringLiteral("right"), Qt::CaseInsensitive))) {
-                    continue;
-                }
-                const QRect globalRect(candidate->mapToGlobal(QPoint(0, 0)), candidate->size());
-                if (globalRect.contains(globalPoint)) {
-                    rightSide = name.contains(QStringLiteral("right"), Qt::CaseInsensitive);
-                    hasSide = true;
-                    break;
-                }
+            if (const auto resolved = workflowux::resolveDropSide(page, globalPoint, {}, {})) {
+                rightSide = *resolved;
+                hasSide = true;
             }
         }
     }

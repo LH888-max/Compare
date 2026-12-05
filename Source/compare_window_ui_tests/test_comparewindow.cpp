@@ -220,6 +220,7 @@ private slots:
     void mergeDirtyGuard();
     void overviewDrag();
     void clipboardCompare();
+    void allWorkflowSideDrops();
     void visualShowcase();
 
 private:
@@ -5512,6 +5513,85 @@ void WindowTests::clipboardCompare()
     auto* stateLabel = textPage->findChild<QLabel*>(QStringLiteral("textComparisonState"));
     QVERIFY(stateLabel != 0);
     QVERIFY(stateLabel->text().contains(QString::fromUtf8("差异")));
+}
+
+void WindowTests::allWorkflowSideDrops()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString leftFile = dir.filePath(QStringLiteral("left.txt"));
+    const QString rightFile = dir.filePath(QStringLiteral("right.txt"));
+    QVERIFY(writeTestFile(leftFile, "left-line\n"));
+    QVERIFY(writeTestFile(rightFile, "right-line\n"));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    QCoreApplication::processEvents();
+
+    const QPoint leftHalf(window.width() / 4, (window.height() * 3) / 4);
+    const QPoint rightHalf((window.width() * 3) / 4, (window.height() * 3) / 4);
+
+    struct Case {
+        const char* workflow;
+        const char* leftObj;
+        const char* rightObj;
+    };
+    const Case cases[] = {
+        {"text", "textLeftPath", "textRightPath"},
+        {"table", "tableLeftPath", "tableRightPath"},
+        {"image", "imageLeftPath", "imageRightPath"},
+        {"archive", "archiveLeftPath", "archiveRightPath"},
+        {"executable", "executableLeftPath", "executableRightPath"},
+        {"media", "mediaLeftPath", "mediaRightPath"},
+        {"registry", "registryLeftPath", "registryRightPath"},
+        {"binary", "binaryLeftPath", "binaryRightPath"}
+    };
+
+    auto readInput = [](QWidget* root, const char* name) {
+        if (auto* edit = root->findChild<QLineEdit*>(QString::fromLatin1(name))) {
+            return edit->text();
+        }
+        if (auto* combo = root->findChild<QComboBox*>(QString::fromLatin1(name))) {
+            return combo->currentText();
+        }
+        return QString();
+    };
+
+    for (const Case& c : cases) {
+        window.launchWorkflow(QString::fromLatin1(c.workflow));
+        QCoreApplication::processEvents();
+        QWidget* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+        QVERIFY(stack != nullptr);
+        QWidget* page = qobject_cast<QStackedWidget*>(stack)->currentWidget();
+        QVERIFY(page != nullptr);
+
+        QVERIFY2(sendDrop(&window, {rightFile}, rightHalf), c.workflow);
+        QTRY_COMPARE(readInput(page, c.rightObj), QDir::toNativeSeparators(rightFile));
+        QVERIFY2(readInput(page, c.leftObj).isEmpty(), c.workflow);
+
+        QVERIFY2(sendDrop(&window, {leftFile}, leftHalf), c.workflow);
+        QTRY_COMPARE(readInput(page, c.leftObj), QDir::toNativeSeparators(leftFile));
+        QCOMPARE(readInput(page, c.rightObj), QDir::toNativeSeparators(rightFile));
+
+        if (QString::fromLatin1(c.workflow) == QLatin1String("binary")) {
+            QTRY_VERIFY_WITH_TIMEOUT(window.findChild<CompareThread*>() == nullptr, 10000);
+        } else if (auto* text = qobject_cast<TextCompareDialog*>(page)) {
+            QTRY_VERIFY_WITH_TIMEOUT(!text->isComparisonRunning(), 10000);
+        } else if (auto* table = qobject_cast<TableCompareDialog*>(page)) {
+            QTRY_VERIFY_WITH_TIMEOUT(!table->busy(), 10000);
+        } else if (auto* image = qobject_cast<ImageCompareDialog*>(page)) {
+            QTRY_VERIFY_WITH_TIMEOUT(!image->busy(), 10000);
+        } else if (auto* archive = qobject_cast<ArchiveCompareDialog*>(page)) {
+            QTRY_VERIFY_WITH_TIMEOUT(!archive->busy(), 10000);
+        } else if (auto* executable = qobject_cast<ExecutableCompareDialog*>(page)) {
+            QTRY_VERIFY_WITH_TIMEOUT(!executable->busy(), 10000);
+        } else if (auto* media = qobject_cast<MediaCompareDialog*>(page)) {
+            QTRY_VERIFY_WITH_TIMEOUT(!media->busy(), 10000);
+        } else if (auto* registry = qobject_cast<RegistryCompareDialog*>(page)) {
+            QTRY_VERIFY_WITH_TIMEOUT(!registry->busy(), 10000);
+        }
+    }
 }
 
 QTEST_MAIN(WindowTests)

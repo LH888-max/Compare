@@ -52,15 +52,15 @@ Compare 面向本地文件和文件夹工作流，提供双栏比较、差异导
 
 ## 发布与验证
 
-V5.3 完成了 F1a 文本比较与合并高频能力里程碑（剪贴板直接比较与文件/剪贴板混比、Standard 接近匹配 / Myers O(ND) / Patience Diff / 不对齐算法与歪斜容差、行首/行中/行尾空白/换行符/注释/自定义正则精细规则与 Fluent 蓝色不重要差异过滤、三方文本合并手工锚定对齐），并补齐了覆盖安装模式选择、向导全流程与卸载器的完整简体中文安装包语言定义（`ChineseSimplified.isl`）。
+V5.4 完成了正式里程碑发布与安装链路验收（`210` 个运行目录文件，共 `121,554,770` 字节），包含完整的 `V5.04_20261203_142500` 正式包、`INSTALLER_SHA256.txt`、纯净运行目录 `Compare/` 与源码归档。
 
-完整 CTest 47/47 全部通过，QML lint 与依赖审计通过，100%/150% Windows 实窗主窗测试（各 54/54）、`test_responsivecommands` 与 `test_textmergedialog` 控件测试全部通过，安装包静默安装、资源管理器菜单审计、`.bfcsession` 关联、clean-PATH CLI/GUI 启动与静默卸载全清理均已实跑验证；最终目录 `Final_Releases/V5.03_20261201_222000/Compare` 的 clean-PATH CLI 与 100%/150% GUI 均通过。200% 标准大窗受限于本机工作区尺寸，100 GB / 300 GB 真实非稀疏大文件全量性能留待目标机实测。
+完整 CTest 47/47（`90.97s`）全部通过，QML lint 与依赖审计通过，100%/150% Windows 实窗主窗测试（各 54/54）及控件测试全部通过，安装包静默安装、clean-PATH GUI/CLI 启动与静默卸载全清理均已实跑验证（`RESULT=INSTALLER_E2E_VERIFIED`）。
 
 正式版本的构建信息、校验与发布清单见：
 
-- [正式构建信息](Final_Releases/V5.03_20261201_222000/BUILD_INFO.txt)
-- [正式发布与验收清单](Final_Releases/V5.03_20261201_222000/TASK_CHECKLIST.md)
-- [安装包 SHA-256 校验](Final_Releases/V5.03_20261201_222000/INSTALLER_SHA256.txt)
+- [正式构建信息](Final_Releases/V5.04_20261203_142500/BUILD_INFO.txt)
+- [正式发布与验收清单](Final_Releases/V5.04_20261203_142500/TASK_CHECKLIST.md)
+- [安装包 SHA-256 校验](Final_Releases/V5.04_20261203_142500/INSTALLER_SHA256.txt)
 - [LATEST.txt](Final_Releases/LATEST.txt)
 
 ## 相关文档

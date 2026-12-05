@@ -1442,15 +1442,26 @@ void TextCompareDialog::dropFiles(const QStringList& paths, QWidget* target, con
     }
     bool right = !inputPath(false).isEmpty() && inputPath(true).isEmpty();
     if (!pair && target) {
+        bool resolvedByProperty = false;
         QWidget* hit = target->childAt(position.toPoint());
         if (!hit) hit = target;
         if (isAncestorOf(hit)) {
-            for (; hit != this; hit = hit->parentWidget()) {
+            for (; hit && hit != this; hit = hit->parentWidget()) {
                 const QVariant side = hit->property("textDropRight");
                 if (side.isValid()) {
                     right = side.toBool();
+                    resolvedByProperty = true;
                     break;
                 }
+            }
+        }
+        if (!resolvedByProperty && position.x() >= 0 && position.y() >= 0) {
+            const QPoint globalPos = target->mapToGlobal(position.toPoint());
+            if (const auto resolved = workflowux::resolveDropSide(
+                    this, globalPos,
+                    {leftEdit_, leftButton_, leftPreview_},
+                    {rightEdit_, rightButton_, rightPreview_})) {
+                right = *resolved;
             }
         }
     }

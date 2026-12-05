@@ -546,17 +546,10 @@ void ArchiveCompareDialog::setDropStatus(const QString& message)
 
 std::optional<bool> ArchiveCompareDialog::dropSide(const QPoint& globalPos) const
 {
-    const QWidget* hit = childAt(mapFromGlobal(globalPos));
-    if (!hit) return std::nullopt;
-    for (bool right : {false, true}) {
-        const QWidget* view = right ? pairedResults_->rightView() : table_;
-        const QWidget* edit = right ? rightEdit_ : leftEdit_;
-        const QWidget* browse = right ? rightButton_ : leftButton_;
-        for (const QWidget* widget : {view, edit, browse}) {
-            if (widget == hit || widget->isAncestorOf(hit)) return right;
-        }
-    }
-    return std::nullopt;
+    return workflowux::resolveDropSide(
+        this, globalPos,
+        {table_, leftEdit_, leftButton_},
+        {pairedResults_->rightView(), rightEdit_, rightButton_});
 }
 
 void ArchiveCompareDialog::dropFiles(const QStringList& paths, std::optional<bool> side)
