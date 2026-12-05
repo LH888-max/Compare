@@ -1,21 +1,23 @@
 #include "imagecomparedialog.h"
 
+#include "apptheme.h"
 #include "formatregistry.h"
 #include "imagecomparethread.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
 
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QAction>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGridLayout>
-#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
 #include <QProgressBar>
@@ -24,12 +26,16 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QSpinBox>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QTransform>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+#include <functional>
 
 namespace {
 
@@ -38,23 +44,235 @@ QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
+void drawCheckerboard(QPainter* painter, const QRect& rect, bool dark)
+{
+    const QColor c1 = dark ? QColor(39, 43, 53) : QColor(241, 245, 249);
+    const QColor c2 = dark ? QColor(30, 34, 43) : QColor(226, 232, 240);
+    const int tile = 8;
+    painter->fillRect(rect, c1);
+    for (int y = rect.top(); y <= rect.bottom(); y += tile) {
+        const int row = (y - rect.top()) / tile;
+        for (int x = rect.left(); x <= rect.right(); x += tile) {
+            const int col = (x - rect.left()) / tile;
+            if (((row + col) & 1) != 0) {
+                painter->fillRect(
+                    QRect(x, y,
+                          qMin(tile, rect.right() - x + 1),
+                          qMin(tile, rect.bottom() - y + 1)),
+                    c2);
+            }
+        }
+    }
+}
+
+QImage compositeOnCheckerboard(const QImage& image, bool dark)
+{
+    if (image.isNull() || !image.hasAlphaChannel()) return image;
+    QImage out(image.size(), QImage::Format_ARGB32_Premultiplied);
+    QPainter p(&out);
+    drawCheckerboard(&p, out.rect(), dark);
+    p.drawImage(0, 0, image);
+    return out;
+}
+
 QWidget* imagePane(const QString& title,
                    QLabel* label,
                    QScrollArea* scroll,
                    QWidget* parent)
 {
-    QGroupBox* group = new QGroupBox(title, parent);
-    QVBoxLayout* layout = new QVBoxLayout(group);
+    QFrame* pane = new QFrame(parent);
+    pane->setProperty("surfacePane", true);
+    QVBoxLayout* layout = new QVBoxLayout(pane);
+    layout->setContentsMargins(8, 6, 8, 8);
+    layout->setSpacing(4);
+    QLabel* header = new QLabel(title, pane);
+    header->setProperty("paneHeader", true);
     scroll->setWidgetResizable(false);
     scroll->setAlignment(Qt::AlignCenter);
     label->setAlignment(Qt::AlignCenter);
     label->resize(280, 280);
     scroll->setWidget(label);
+    layout->addWidget(header);
     layout->addWidget(scroll);
-    return group;
+    return pane;
 }
 
 } // namespace
+
+class ImageBlendCanvas : public QWidget {
+public:
+    explicit ImageBlendCanvas(QWidget* parent = nullptr)
+        : QWidget(parent)
+    {
+        setObjectName(QStringLiteral("imageInteractiveCanvas"));
+        setMinimumSize(240, 180);
+        setMouseTracking(true);
+    }
+
+    void setImages(const QImage& left, const QImage& right)
+    {
+        left_ = left;
+        right_ = right;
+        update();
+    }
+
+    void setMode(int mode)
+    {
+        mode_ = mode;
+        setCursor(mode_ == 1 ? Qt::SplitHCursor : Qt::ArrowCursor);
+        update();
+    }
+
+    void setRatio(int percent)
+    {
+        const int clamped = qBound(mode_ == 1 ? 5 : 0, percent, mode_ == 1 ? 95 : 100);
+        if (ratio_ == clamped) return;
+        ratio_ = clamped;
+        update();
+    }
+
+    int ratio() const { return ratio_; }
+
+    void setRatioChangedHandler(const std::function<void(int)>& handler)
+    {
+        ratioChanged_ = handler;
+    }
+
+protected:
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        if (mode_ == 1 && event->button() == Qt::LeftButton) {
+            dragging_ = true;
+            updateSplitFromX(qRound(event->position().x()));
+            event->accept();
+            return;
+        }
+        QWidget::mousePressEvent(event);
+    }
+
+    void mouseMoveEvent(QMouseEvent* event) override
+    {
+        if (mode_ == 1 && dragging_) {
+            updateSplitFromX(qRound(event->position().x()));
+            event->accept();
+            return;
+        }
+        QWidget::mouseMoveEvent(event);
+    }
+
+    void mouseReleaseEvent(QMouseEvent* event) override
+    {
+        if (dragging_ && event->button() == Qt::LeftButton) {
+            dragging_ = false;
+            event->accept();
+            return;
+        }
+        QWidget::mouseReleaseEvent(event);
+    }
+
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+        const apptheme::Tokens tk = apptheme::tokens(dark);
+        painter.fillRect(rect(), tk.sunken);
+
+        if (left_.isNull() && right_.isNull()) {
+            painter.setPen(tk.textMuted);
+            painter.drawText(rect(), Qt::AlignCenter, text("比较后可在此使用卷帘滑块或洋葱皮叠加对比"));
+            return;
+        }
+
+        const QSize baseSize = !left_.isNull() ? left_.size() : right_.size();
+        const QSize avail = size() - QSize(24, 24);
+        if (avail.width() <= 0 || avail.height() <= 0 || baseSize.isEmpty()) return;
+        const QSize scaled = baseSize.scaled(avail, Qt::KeepAspectRatio);
+        targetRect_ = QRect(
+            (width() - scaled.width()) / 2,
+            (height() - scaled.height()) / 2,
+            scaled.width(),
+            scaled.height());
+
+        drawCheckerboard(&painter, targetRect_, dark);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+        if (mode_ == 1) {
+            const int splitX = targetRect_.left() + targetRect_.width() * ratio_ / 100;
+            if (!left_.isNull()) {
+                painter.save();
+                painter.setClipRect(QRect(targetRect_.left(), targetRect_.top(),
+                                          splitX - targetRect_.left(), targetRect_.height()));
+                painter.drawImage(targetRect_, left_);
+                painter.restore();
+            }
+            if (!right_.isNull()) {
+                painter.save();
+                painter.setClipRect(QRect(splitX, targetRect_.top(),
+                                          targetRect_.right() - splitX + 1, targetRect_.height()));
+                painter.drawImage(targetRect_, right_);
+                painter.restore();
+            }
+            painter.setRenderHint(QPainter::Antialiasing, true);
+            const QColor accent = apptheme::accentColor(dark);
+            painter.setPen(QPen(Qt::white, 3.0));
+            painter.drawLine(splitX, targetRect_.top(), splitX, targetRect_.bottom());
+            painter.setPen(QPen(accent, 1.5));
+            painter.drawLine(splitX, targetRect_.top(), splitX, targetRect_.bottom());
+
+            const QPoint center(splitX, targetRect_.center().y());
+            painter.setPen(QPen(accent, 1.5));
+            painter.setBrush(tk.elevated);
+            painter.drawEllipse(center, 11, 11);
+            painter.setPen(accent);
+            painter.drawText(QRect(center.x() - 10, center.y() - 9, 20, 18),
+                             Qt::AlignCenter, QString::fromUtf8("↔"));
+
+            const auto drawBadge = [&](const QRect& r, const QString& label) {
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(QColor(15, 23, 42, 175));
+                painter.drawRoundedRect(r, 4, 4);
+                painter.setPen(Qt::white);
+                painter.drawText(r, Qt::AlignCenter, label);
+            };
+            drawBadge(QRect(targetRect_.left() + 8, targetRect_.top() + 8, 26, 18),
+                      QStringLiteral("A"));
+            drawBadge(QRect(targetRect_.right() - 34, targetRect_.top() + 8, 26, 18),
+                      QStringLiteral("B"));
+        } else {
+            if (!left_.isNull()) {
+                painter.drawImage(targetRect_, left_);
+            }
+            if (!right_.isNull()) {
+                painter.save();
+                painter.setOpacity(static_cast<qreal>(ratio_) / 100.0);
+                painter.drawImage(targetRect_, right_);
+                painter.restore();
+            }
+        }
+        painter.setPen(tk.border);
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRect(targetRect_);
+    }
+
+private:
+    void updateSplitFromX(int x)
+    {
+        if (targetRect_.width() <= 0) return;
+        const int pct = qBound(5, (x - targetRect_.left()) * 100 / targetRect_.width(), 95);
+        if (pct == ratio_) return;
+        ratio_ = pct;
+        if (ratioChanged_) ratioChanged_(ratio_);
+        update();
+    }
+
+    QImage left_;
+    QImage right_;
+    QRect targetRect_;
+    std::function<void(int)> ratioChanged_;
+    int mode_ = 1;
+    int ratio_ = 50;
+    bool dragging_ = false;
+};
 
 ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
                                        const QString& rightPath,
@@ -190,7 +408,7 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     alphaCheck_->setChecked(true);
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
-    differenceImageLabel_->setStyleSheet(text("background:#181818;"));
+    differenceImageLabel_->setStyleSheet(QString());
 
     QGridLayout* paths = new QGridLayout;
     paths->setContentsMargins(0, 0, 0, 0);
@@ -234,34 +452,33 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("imageCommandBar"), this);
     QPushButton* differenceModeButton = new QPushButton(text("差异图"), this);
-    QPushButton* rangeModeButton = new QPushButton(text("范围"), this);
-    QPushButton* blendModeButton = new QPushButton(text("混合"), this);
-    QPushButton* minorButton = new QPushButton(text("次要"), this);
-    QPushButton* metadataButton = new QPushButton(text("元数据"), this);
     differenceModeButton->setObjectName(QStringLiteral("imageDifferenceMode"));
-    rangeModeButton->setObjectName(QStringLiteral("imageRangeMode"));
-    blendModeButton->setObjectName(QStringLiteral("imageBlendMode"));
-    minorButton->setObjectName(QStringLiteral("imageMinor"));
-    metadataButton->setObjectName(QStringLiteral("imageMetadata"));
     differenceModeButton->setCheckable(true);
     differenceModeButton->setChecked(true);
-    rangeModeButton->setEnabled(false);
-    blendModeButton->setEnabled(false);
-    minorButton->setEnabled(false);
-    metadataButton->setEnabled(false);
-    rangeModeButton->setToolTip(text("当前版本尚无独立范围比较底座"));
-    blendModeButton->setToolTip(text("当前版本尚无独立混合比较底座"));
-    minorButton->setToolTip(text("当前版本尚无次要差异分类底座"));
-    metadataButton->setToolTip(text("当前仅显示基础尺寸与字节信息"));
+    differenceModeButton->setProperty("filterPill", true);
+    splitModeButton_ = new QPushButton(text("卷帘"), this);
+    splitModeButton_->setObjectName(QStringLiteral("imageSplitMode"));
+    splitModeButton_->setCheckable(true);
+    splitModeButton_->setProperty("filterPill", true);
+    splitModeButton_->setToolTip(text("卷帘滑块对比：左右拖动分隔线实时对比原图 A 与 B"));
+    onionModeButton_ = new QPushButton(text("洋葱皮"), this);
+    onionModeButton_->setObjectName(QStringLiteral("imageOnionMode"));
+    onionModeButton_->setCheckable(true);
+    onionModeButton_->setProperty("filterPill", true);
+    onionModeButton_->setToolTip(text("洋葱皮叠透对比：调节透明度叠加查看像素偏差"));
+    QButtonGroup* viewModeGroup = new QButtonGroup(this);
+    viewModeGroup->setExclusive(true);
+    viewModeGroup->addButton(differenceModeButton, 0);
+    viewModeGroup->addButton(splitModeButton_, 1);
+    viewModeGroup->addButton(onionModeButton_, 2);
+    connect(viewModeGroup, &QButtonGroup::idClicked, this, &ImageCompareDialog::setViewMode);
     controls->addButton(differenceModeButton, ResponsiveCommandBar::Essential);
-    controls->addButton(rangeModeButton, ResponsiveCommandBar::WideOnly);
-    controls->addButton(blendModeButton, ResponsiveCommandBar::WideOnly);
-    controls->addButton(minorButton, ResponsiveCommandBar::WideOnly);
+    controls->addButton(splitModeButton_, ResponsiveCommandBar::Essential);
+    controls->addButton(onionModeButton_, ResponsiveCommandBar::Essential);
     controls->addButton(advancedButton, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(swapButton_, ResponsiveCommandBar::Essential, text("交换"));
     startButton_->setText(text("重新比较"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
-    controls->addButton(metadataButton, ResponsiveCommandBar::WideOnly);
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
 
     QWidget* sessionAdvancedRow = new QWidget(this);
@@ -301,13 +518,59 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     splitter->setStretchFactor(0, 1);
     splitter->setStretchFactor(1, 1);
     splitter->setStretchFactor(2, 1);
+
+    QWidget* blendPane = new QWidget(this);
+    blendPane->setObjectName(QStringLiteral("imageBlendPane"));
+    QVBoxLayout* blendLayout = new QVBoxLayout(blendPane);
+    blendLayout->setContentsMargins(0, 0, 0, 0);
+    blendLayout->setSpacing(6);
+    blendCanvas_ = new ImageBlendCanvas(blendPane);
+    QHBoxLayout* sliderRow = new QHBoxLayout;
+    sliderRow->setContentsMargins(8, 2, 8, 2);
+    sliderRow->setSpacing(8);
+    blendSliderLabel_ = new QLabel(text("卷帘位置：50%"), blendPane);
+    blendSliderLabel_->setObjectName(QStringLiteral("imageBlendLabel"));
+    blendSlider_ = new QSlider(Qt::Horizontal, blendPane);
+    blendSlider_->setObjectName(QStringLiteral("imageBlendSlider"));
+    blendSlider_->setRange(5, 95);
+    blendSlider_->setValue(50);
+    sliderRow->addWidget(blendSliderLabel_);
+    sliderRow->addWidget(blendSlider_, 1);
+    blendLayout->addWidget(blendCanvas_, 1);
+    blendLayout->addLayout(sliderRow);
+
+    connect(blendSlider_, &QSlider::valueChanged, this, [this](int val) {
+        if (blendCanvas_) blendCanvas_->setRatio(val);
+        if (blendSliderLabel_) {
+            blendSliderLabel_->setText(viewMode_ == 1
+                ? text("卷帘位置：%1%").arg(val)
+                : text("洋葱皮透明度：%1%").arg(val));
+        }
+    });
+    blendCanvas_->setRatioChangedHandler([this](int val) {
+        if (blendSlider_) {
+            const QSignalBlocker blocker(blendSlider_);
+            blendSlider_->setValue(val);
+        }
+        if (blendSliderLabel_) {
+            blendSliderLabel_->setText(text("卷帘位置：%1%").arg(val));
+        }
+    });
+
+    viewportStack_ = new QStackedWidget(this);
+    viewportStack_->setObjectName(QStringLiteral("imageViewportStack"));
+    viewportStack_->addWidget(splitter);
+    viewportStack_->addWidget(blendPane);
+    viewportStack_->setCurrentIndex(0);
+    setProperty("imageViewMode", 0);
+
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(4);
     sessionContentLayout->addWidget(previewControls);
-    sessionContentLayout->addWidget(splitter, 1);
+    sessionContentLayout->addWidget(viewportStack_, 1);
 
     auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathsWidget, this);
     sessionHeader->addExtension(imageMetadataRow);
@@ -734,9 +997,42 @@ void ImageCompareDialog::refreshPreviews()
     showImagePreview(leftImageLabel_, leftScroll_, leftPreviewImage_);
     showImagePreview(rightImageLabel_, rightScroll_, rightPreviewImage_);
     showImagePreview(differenceImageLabel_, differenceScroll_, differencePreviewImage_);
+    refreshBlendCanvas();
     updatePreviewState();
     updateRegionState();
     centerCurrentRegion();
+}
+
+void ImageCompareDialog::setViewMode(int mode)
+{
+    viewMode_ = qBound(0, mode, 2);
+    setProperty("imageViewMode", viewMode_);
+    if (!viewportStack_ || !blendCanvas_ || !blendSlider_) return;
+    if (viewMode_ == 0) {
+        viewportStack_->setCurrentIndex(0);
+        return;
+    }
+    viewportStack_->setCurrentIndex(1);
+    blendCanvas_->setMode(viewMode_);
+    const QSignalBlocker blocker(blendSlider_);
+    if (viewMode_ == 1) {
+        blendSlider_->setRange(5, 95);
+        blendSlider_->setValue(qBound(5, blendSlider_->value(), 95));
+        blendSliderLabel_->setText(text("卷帘位置：%1%").arg(blendSlider_->value()));
+    } else {
+        blendSlider_->setRange(0, 100);
+        blendSlider_->setValue(50);
+        blendSliderLabel_->setText(text("洋葱皮透明度：50%"));
+    }
+    blendCanvas_->setRatio(blendSlider_->value());
+    refreshBlendCanvas();
+}
+
+void ImageCompareDialog::refreshBlendCanvas()
+{
+    if (!blendCanvas_) return;
+    blendCanvas_->setImages(transformedPreview(leftPreviewImage_),
+                            transformedPreview(rightPreviewImage_));
 }
 
 QImage ImageCompareDialog::transformedPreview(const QImage& image) const
@@ -826,7 +1122,8 @@ void ImageCompareDialog::showImagePreview(QLabel* label,
             painter.drawRect(renderedRegion.adjusted(1.5, 1.5, -1.5, -1.5));
         }
     }
-    const QPixmap pixmap = QPixmap::fromImage(rendered);
+    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const QPixmap pixmap = QPixmap::fromImage(compositeOnCheckerboard(rendered, dark));
     label->setText(QString());
     label->setPixmap(pixmap);
     label->resize(qMax(scroll->viewport()->width(), pixmap.width()),

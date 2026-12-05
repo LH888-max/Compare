@@ -1,6 +1,6 @@
 # Compare 长期迭代计划
 
-更新日期：2026-12-03 · 当前正式基线：**V5.4**（`Final_Releases/V5.04_20261203_142500`，实战可用性与历史 P0/P1 清剿里程碑已发布）。
+更新日期：2026-12-05 · 当前正式基线：**V5.5**（`Final_Releases/V5.05_20261205_194500`，2026 Win11 Fluent 2 现代旗舰版已发布）。
 
 历史完整计划与原始日志已归档：[HISTORY_ITERATION_PLAN_20261129.md](Source/docs/iterations/HISTORY_ITERATION_PLAN_20261129.md)。
 
@@ -33,11 +33,13 @@
 | **V5.4-2 中文编码打通** | 统一编码探测与无损回写（UTF-8 / BOM / UTF-16LE/BE / GB18030）接入文本比较/预览/编辑/合并、CSV/TSV、HTML；修复 ZIP 非 UTF-8 中文文件名（优先校验 UTF-8，否则按 GB18030/本地编码解码） | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% Windows 实窗（TextDialog/TextMergeDialog/CompareWindow）全部通过 |
 | **V5.4-3 智能路由与 P1 清扫** | 右键菜单、命令行双文件、文件夹双击文件统一按 `formatregistry` 自动路由；文件夹可选包含隐藏文件与空目录；图像常规尺寸单次解码提速；修复 `.reg` 注释末尾 `\` 吞行 Bug | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% Windows 实窗（Folder/Image/Registry/CompareWindow）全部通过 |
 | **发布 V5.4** | 实战可用性与历史 P0/P1 清剿里程碑（表格可用 + 中文编码 + 智能路由 + P1 性能/缺陷清扫） | **L2** | 已发布 | `V5.04_20261203_142500`（当前基线，已打 Tag `v5.04`；全简体中文安装包 `Compare_V5.4_Setup_x64.exe` 约 48.6 MB） |
-| **V5.5-U1 2026 图标与视觉底座** | 全新去底板 Win11 Fluent 2 立体双面板应用图标（含 16/24/32px 精调版）+ Fluent 2 双态 SVG 图标集 + 2026 浅/深 Design Tokens（品牌湛蓝/柔天蓝 + 可选系统强调色 + 石墨炭黑）+ `Cascadia Mono` 字体栈；清零橙红 `×`、黄底箭头、亮橙选中条、`QGroupBox`、宽屏按钮拉伸、重复标题、Hex ASCII 重叠与右侧误黄 Bug | L1 | 准备就绪 | 方案 1 棱镜双板图标与交互式浅/深 UI 样板已确认，下一步按定稿实施 |
-| **V5.5-U2 窗口骨架革命** | Win11 一体化标题栏（会话标签入顶栏 + Mica/Mica Alt，Win10 自动纯色降级 + 原生 Snap Layouts）+ 主菜单收为紧凑 `≡`（支持 `Alt` 唤出/设置常驻）+ 全工作流统一 2 层极简顶栏（顺带彻底清剿全部 P2 永久置灰僵尸按钮）+ 单层 26px 状态栏 + 默认启动进现代主页 | L1 | 规划中 | 顶部从 5–6 层压缩到 2 层，正文视野增加 120px+ |
-| **V5.5-U3 核心视口升级** | 分三小批（U3-a 文本/合并贝塞尔差异连接带+hover轻量复制+多语言高亮+轻盈折叠条；U3-b 文件夹/表格胶囊状态+文件图标+默认收起日志抽屉；U3-c 图像卷帘滑块/洋葱皮叠透/棋盘格底+Hex 视口精修） | L1×3 | 规划中 | 基于 V5.4-3 图像单次解码与 V5.5-U2 新骨架实施 |
-| **V5.5-U4 主页、命令面板与设置页** | QML 主页层次与 Hero 拖放升级 + `Ctrl+K` 全局命令面板 + Win11 卡片式设置页（主题/强调色/菜单模式/默认启动页/对比等宽字体字号） | L1 | 规划中 | 收口门面与实用外观配置；多窗口、快捷键编辑与逐项调色留给 F4 |
-| **发布 V5.5** | 2026 Win11 Fluent 2 现代旗舰版封版 | **L2** | 规划中 | 全量 CTest + QML lint + 100%/150% 浅/深实窗 + `Compare_V5.5_Setup_x64.exe` |
+| **V5.5-U1 2026 图标与视觉底座** | 全新去底板 Win11 Fluent 2 立体双面板应用图标（含 16/24/32px 精调版）+ Fluent 2 双态 SVG 图标集 + 2026 浅/深 Design Tokens（品牌湛蓝/柔天蓝 + 可选系统强调色 + 石墨炭黑）+ `Cascadia Mono` 字体栈；清零橙红 `×`、黄底箭头、亮橙选中条、`QGroupBox`、宽屏按钮拉伸、重复标题、Hex ASCII 重叠与右侧误黄 Bug | L1 | 已完成 (L1) | 47/47 CTest + QML lint + 100%/150% 实窗 UiTest 54/54 及受影响控件测试全部通过（`stderr=empty`） |
+| **V5.5-U2 窗口骨架革命** | Win11 一体化标题栏（会话标签入顶栏 + Mica/Mica Alt，Win10 自动纯色降级 + 原生 Snap Layouts）+ 主菜单收为紧凑 `≡`（支持 `Alt` 唤出/设置常驻）+ 全工作流统一 2 层极简顶栏（顺带彻底清剿全部 P2 永久置灰僵尸按钮）+ 单层 26px 状态栏 + 默认启动进现代主页 | L1 | 已完成 (L1) | 47/47 CTest + QML lint + 100%/150% 实窗（默认 UiTest 54/54、U2 专项 26/26、ResponsiveCommands 与 8 个对话页套件）全部通过（`stderr=empty`） |
+| **V5.5-U3-a 文本与合并视口升级** | 40px 平滑贝塞尔差异连接带（`DiffRibbon`）+ hover 轻量双向复制胶囊 + 共享多语言语法高亮器（C++/JS/Python/JSON/XML/Markdown/INI/SQL/Pascal，同步接入 `TextMergeDialog`）+ 轻盈可点击折叠分隔条 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（`TextCompare`/`TextMerge`/`ResponsiveCommands`/`textViewport`）全部通过（`stderr=empty`） |
+| **V5.5-U3-b 文件夹与表格视口升级** | `PairedResultView` 圆角状态胶囊徽标 + 文件夹矢量文件/文件夹图标 + 等宽对齐大小/时间列 + 文件夹底部日志抽屉默认收起与状态栏计数切换 | L1 | 已完成 (L1) | 9/9 受影响 CTest + 100%/150% 实窗（`Folder`/`Table`/`ResponsiveCommands`）全部通过（`stderr=empty`） |
+| **V5.5-U3-c 图像与 Hex 视口升级** | 图像棋盘格透明底 + 实时卷帘滑块（Split Slider）/ 洋葱皮叠透（Onion Skin）/ 并排热力图三模式切换；Hex 8+8 字节分组参考线与 ASCII 联动选框、`DiffOverviewWidget` 圆角胶囊滑块精修 | L1 | 已完成 (L1) | 受影响 6/6 CTest + 100%/150% 实窗（`Image`/`Text`/`ResponsiveCommands`/`hexViewport`）全部通过（`stderr=empty`） |
+| **V5.5-U4 主页、命令面板与设置页** | QML 主页动态强调色与 Hero 拖放区升级 + `Ctrl+K` 全局命令面板（`CmdPalette`）+ Win11 左侧导航轨五分区卡片式设置页（主题/强调色/经典菜单/默认启动页/等宽字体字号实时预览与持久化） | L1 | 已完成 (L1) | 47/47 CTest + QML lint + 100%/150% 实窗（`settingsScope`/`commandPalette`/`u2ShellSkeletonRegression`/`clipboardCompare`/`ResponsiveCommands`）全部通过（`stderr=empty`） |
+| **发布 V5.5** | 2026 Win11 Fluent 2 现代旗舰版封版 | **L2** | 已发布 | `V5.05_20261205_194500`（当前基线，已打 Tag `v5.05`；全简体中文安装包 `Compare_V5.5_Setup_x64.exe` 约 49.1 MB） |
 | **A5 + A6** | CMake 分层与兼容层清退 + 零学习总验收 + 本机性能基线（4 GB / 5 万文件） | L1→L2 | 规划中 | V5.5 后收口架构清退与本机性能基线 |
 | **F2a 文件夹与多归档** | 目录树批处理、批量重命名、HTML 报告；多格式归档（7z/RAR/TAR/GZ）**只读**原地展开 | L1×N → L2 | 规划中 | 选型 `libarchive`(BSD) 或动态 `7z.dll`(LGPL+unRAR 仅读) |
 | **F3a 表格与图片** | 高级表格/图片增强（如 `Picture` 像素详情/忽略色）、打印总线 | L1×N → L2 | 规划中 | 承接 V5.4 表格与 V5.5 图像升级后的进阶能力 |

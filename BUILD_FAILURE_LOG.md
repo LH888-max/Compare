@@ -1,5 +1,80 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.5 L2：`audit_install.ps1` 报缺少 app-local 依赖 `USER32.dll`
+
+- **症状和原始错误**：L2 执行 `audit_install.ps1 -RuntimeDir _install\v3-msvc2022-release` 报错 `运行包缺少 app-local 直接依赖：USER32.dll`。
+- **已确认根因**：V5.5-U2 引入 Win32 原生一体化标题栏与 `WM_NCCALCSIZE` / `HTMAXBUTTON` 处理后，`Compare.exe` 新增了对 Windows 核心系统库 `USER32.dll` 的直接导入，而 `audit_install.ps1` 系统 DLL 白名单仅含 `KERNEL32.dll`、`SHELL32.dll`、`VERSION.dll`。
+- **正确处理**：将 `USER32.dll` 加入 `Source/tools/audit_install.ps1` 的 `$systemDependencies` 系统核心 DLL 白名单并重跑 `audit_install.ps1`。
+
+## V5.5-U4：Windows 实窗 `settingsScope` 中 `fontPreview->font().pointSize()` 返回 `9`（被全局 QSS `font-size` 覆盖）
+
+- **症状和原始错误**：47/47 离屏 CTest 全绿，但 100% Windows 实窗 `settingsScope` 报 `Actual (fontPreview->font().pointSize()): 9, Expected: 12`（其余 `commandPalette`/`u2ShellSkeletonRegression`/`clipboardCompare` 全绿）。
+- **已确认根因**：主窗口全局样式表包含 `font-size: 9pt` 规则，Qt 样式表优先级高于 `QWidget::setFont()`，导致 `fontPreview_` 在真实窗口抛光后 `font().pointSize()` 仍解析为 9pt。
+- **正确处理**：在 `SettingsDialog::updateFontPreview()` 中同步为 `fontPreview_` 设置局部 `font-family` 与 `font-size: %2pt` 样式规则，确保实时预览字号在任意主题 QSS 下都即时生效，随后重跑 Build 与实窗验证。
+
+## V5.5-U3c：`DiffOverviewWidget` 半透明蓝色视口滑块遮盖差异红刻度导致 `overviewRedTickPixels` 偏低
+
+- **症状和原始错误**：U3c 受影响 CTest 5/6 通过，`46 - test_textcomparedialog` 失败（`overviewRedTickPixels` 低于阈值）。
+- **已确认根因**：`DiffOverviewWidget::paintEvent` 将半透明强调蓝视口滑块底色画在红色差异刻度上方，Alpha 混合把红通道从 `239` 压低至约 `197`（低于测试阈值 `230`），视觉上也让红刻度发灰。
+- **正确处理**：将圆角视口滑块底色先绘制在轨道之上、差异刻度之下，差异刻度绘制后再单独描边圆角滑块外框，既保持差异刻度鲜明不发灰，又恢复 `overviewRedTickPixels` 精确计数。
+
+## V5.5-U3a：首轮全量 CTest 46/47（`test_textcomparedialog` 仍断言旧 12px 沟槽与旧灰色折叠条色值）
+
+- **症状和原始错误**：首轮全量 CTest 46/47 通过（退出码 8），仅 `46 - test_textcomparedialog` 失败，报错 `gutter->width() == 12` 及 `filtered summary pixels: background=0 border=0 text=0`。
+- **已确认根因**：U3a 按计划将中间贝塞尔差异连接带沟槽从 `12px` 扩宽至 `40px`，并将折叠分隔条从硬编码旧灰色 `(240,240,240)`/`(192,192,192)`/`(105,105,105)` 升级为 `apptheme::tokens(dark)` 浅/深双主题柔和分隔带与居中展开胶囊，测试中遗留了旧尺寸与旧色值断言。
+- **正确处理**：将 `test_textcomparedialog.cpp` 中两处断言同步更新为 `gutter->width() == 40` 与 `apptheme::tokens(dark)` 的 `sunken`/`elevated` 像素校验，随后重跑 Build 与受影响/全量验证。
+
+## V5.5-U2：三轮 CTest 44/47（`offscreen` 下 `folderCommandBar` 960px 紧凑档溢出）
+
+- **症状和原始错误**：三轮全量 CTest 44/47 通过（退出码 8），仅 `27/28/29 - test_responsivecommands(_150/_200)` 失败；复现显示 `windows` QPA 下 5/5 通过，但在 `QT_QPA_PLATFORM=offscreen` 下报 `folderCommandBarOverflow exceeds command bar bounds`。
+- **已确认根因**：`folderCommandBar` 收拢差异导航后在默认 `compact` 阈值 `960px` 包含 10 个按钮 + 导航标签 + 溢出按钮，在 `offscreen` 较宽回退字体下总宽略超 `960px`。
+- **正确处理**：为 `folderCommandBar` 增设 `responsiveCompactWidth = 1040`（与 `responsiveWideWidth = 1360` 配套），使 `960px` 进入 `overflow` 档避免任何按钮越界，随后重跑 Build → 完整 CTest。
+
+## V5.5-U2：二轮全量 CTest 42/47（`textViewport` 嵌入原生句柄、`folderCommandBar` 1200px 拥挤、`textStatus` 26px）
+
+- **症状和原始错误**：二轮全量 CTest 42/47 通过（退出码 8），3 处根因导致 5 项失败：`8 - test_comparewindow_ui` 中 `textViewport(compact|wide)` 报 `qWaitForWindowExposed(&window)` 返回 FALSE；`27/28/29 - test_responsivecommands(_150/_200)` 报 `folderCopyToLeftButton clips its label`；`46 - test_textcomparedialog` 报 `statusBar->height() == 25` 不匹配。
+- **已确认根因**：
+  1. `TextCompareDialog` 构造函数在嵌入态（`!appMenus.session.isEmpty()`）仍无条件调用 `setWindowFlag(Qt::FramelessWindowHint, true)` 与 `applyCaption(this)`（内含 `winId()` 及 `QTimer::singleShot(0)` 二次触发），强制为嵌入式子页创建原生子 HWND，干扰无边框主窗 `WM_NCCALCSIZE` 暴露追踪。
+  2. `FolderCompareDialog` 通过 `pairedResults_->attachNav(controls)` 收拢差异导航后，`folderCommandBar` 在默认 `1200px` 宽档同时展开 16 个按钮与导航标签，导致 `folderCopyToLeftButton` 宽度被挤压。
+  3. `workflowux::setStatusBar()` 统一将底部单行状态栏固定为 `26px`，`test_textcomparedialog.cpp` 仍断言旧值 `25`。
+- **正确处理**：仅在独立弹窗模式（`appMenus.session.isEmpty()` 且 `isWindow()`）设置 `TextCompareDialog` 无边框与 DWM 标题栏颜色；为 `folderCommandBar` 设置 `responsiveWideWidth = 1360`；将 `test_textcomparedialog.cpp` 状态栏高度断言同步为 `26`，随后重跑 Build → 完整 CTest。
+
+## V5.5-U2：UI 测试编译遗漏 `toolbarFormat` 与 `<QStackedWidget>`/`<QStatusBar>`
+
+- **症状和原始错误**：`build_release.ps1 -Phase Build` 在编译 `Source/text_ui_tests/test_textcomparedialog.cpp`（第 1716/1733/1736 行 `error C2065: "toolbarFormat": 未声明的标识符`）与 `Source/responsive_ui_tests/test_responsivecommands.cpp`（第 879/910 行 `error C2027: 使用了未定义类型 "QStackedWidget"/"QStatusBar"`）时失败（退出码 1）。
+- **已确认根因**：`test_textcomparedialog.cpp` 底部 920px 工具栏顺序检查仍引用已移除的 `toolbarFormat`；`test_responsivecommands.cpp` 新增 `embeddedShellsFitSizes` 用到 `QStackedWidget` 与 `QStatusBar` 却未显式包含头文件。
+- **正确处理**：将 `test_textcomparedialog.cpp` 改为校验 `encodingCapsule` 可见且含 `"UTF-8"`，在 `test_responsivecommands.cpp` 补充 `<QStackedWidget>` 与 `<QStatusBar>`，随后重新执行 `Build`。
+
+## V5.5-U2：`titlebar.cpp` 匿名命名空间辅助函数 `text()` 被 `QAbstractButton::text()` 遮蔽
+
+- **症状和原始错误**：`build_release.ps1 -Phase Build` 在编译 `Source/src/titlebar.cpp`（第 54、152、155、157 行）时失败：`error C2660: "QAbstractButton::text": 函数不接受 1 个参数`（退出码 1）。
+- **已确认根因**：`CaptionButton` 继承自 `QToolButton`（间接继承 `QAbstractButton`），成员函数作用域内的非限定调用 `text("...")` 优先匹配基类无参成员 `QAbstractButton::text()`，而非文件顶部匿名命名空间中的中文字符串辅助函数 `text(const char*)`。
+- **正确处理**：将 `Source/src/titlebar.cpp` 匿名命名空间辅助函数重命名为语义无歧义的 `zh(const char*)` 并同步更新文件内调用点，然后从 `Build` 阶段重新执行。
+
+## V5.5-U1：`QWindowsVistaStyle` 的 `State_HasFocus` 焦点框覆盖第 0 列着色
+
+- **症状和原始错误**：三轮 CTest 46/47 通过，仅 `19 - test_foldercomparedialog`（`batch selection should distinguish the accent current row from additional selections`）失败（退出码 8）。
+- **已确认根因**：检查 `folder_batch_selection.png` 实绘像素发现，`ResultItemDelegate::paint()` 仅清除了 `QStyle::State_Selected` 而保留了 `QStyle::State_HasFocus`；在 Windows 原生样式下，`CE_ItemViewItem` 会在聚焦的第 `(row, 0)` 单元格上方额外叠加半透明 Aero 焦点矩形（边框 `(162, 190, 215)`、底色 `(211, 230, 251)`），将左侧 `3px` 强调指示条与软强调背景改写为 `(40, 107, 235)` / `(211, 230, 251)`。
+- **正确处理**：在 `Source/src/pairedresultview.cpp` 的 `ResultItemDelegate::paint()` 中同步清除 `QStyle::State_HasFocus`，由自定义委托独占绘制当前行与焦点强调表现，随后重新执行 Build → 完整 CTest。
+
+## V5.5-U1：Qt 6 `QColor::fromRgbF` 16 位高精度色值与 8 位像素比较不等
+
+- **症状和原始错误**：二次 CTest 运行 45/47 通过，`19 - test_foldercomparedialog`（`batch selection should distinguish the accent current row from additional selections`）与 `35 - test_tablecomparedialog`（`the current difference should use one continuous soft accent row background`）仍失败（退出码 8）。
+- **已确认根因**：`apptheme::blendColors()` 与 `clampAccentContrast()` 使用 `QColor::fromRgbF()` / `fromHslF()` 生成 16 位高精度 `QColor`，而 `QPainter` 在 32 位 `QImage` 上绘制后经 `pixelColor()` 读出的是 8 位量化色值（`r * 257`），Qt 6 的 `QColor::operator==` 按 16 位通道比较导致 `accentSoftColor()` 与实绘像素判等失败。
+- **正确处理**：将 `blendColors()` 改为 `QColor(qRound(... * 255.0), ...)` 并让 `clampAccentContrast()` 统一归一化为 `QColor(c.red(), c.green(), c.blue())`，随后重新执行 Build → 完整 CTest。
+
+## V5.5-U1：构建编译错用不存在的 `QColor::hslLightnessF()`
+
+- **症状和原始错误**：`build_release.ps1 -Phase Build` 在编译 `Source/src/apptheme.cpp`（第 101、110 行）时失败：`error C2039: "hslLightnessF": 不是 "QColor" 的成员`（退出码 1）。
+- **已确认根因**：Qt 6.8 的 HSL 亮度查询接口名为 `QColor::lightnessF()`（非 `hslLightnessF()`）。
+- **正确处理**：在 `clampAccentContrast()` 中改用局部变量 `curL` 迭代衰减后重新调用 `QColor::fromHslF(h, s, curL)`，并从 `Build` 阶段重新执行。
+
+## V5.5-U1：首次 CTest 44/47（3 项 UI 测试仍断言旧版橙色与硬编码标题栏）
+
+- **症状和原始错误**：首轮 CTest 44/47 通过，`19 - test_foldercomparedialog`（断言 `currentLooksOrange`）、`35 - test_tablecomparedialog`（采样点 `(8, 0)` 落在 `"修改"` 文字首字笔画内）、`46 - test_textcomparedialog`（仍断言 `TextTitle` 硬编码 `"×"`/`"#e8eef4"` 及旧概览栏红色 `(252, 100, 100)` / `(255, 65, 65)`）失败（退出码 8）。
+- **已确认根因**：三项测试均沿用 U1 之前的旧硬编码色值或纯字符 `"×"`；`test_tablecomparedialog` 在去除 `(0, 0)` 亮橙色改用 `3px` 左侧指示条后，对背景样本误取了落在单元格文本绘制区内的 `(8, 0)`。
+- **正确处理**：同步更新三项测试改为校验 `apptheme::accentColor` / `accentSoftColor`（在无文字覆盖的尾部区域采样）、主题自适应 `TextTitle` 矢量关闭图标及 `QColor(239, 68, 68)` 新语义红，然后从 Build → Test 重新执行。
+
 ## V5.4 收口（Phase 0）：全工作流侧边拖放修复导致 `textDropSides` 超时
 
 - **症状和原始错误**：增量 Build 通过后，完整 CTest 运行至 `8/47 test_comparewindow_ui` 超时 300.02 秒（退出码 8，其余 46 项均通过）；临时 QtTest 日志显示停留在 `WindowTests::textDropSides()`。

@@ -11,6 +11,9 @@ Rectangle {
     // qmllint disable unqualified
     readonly property bool darkMode: workspace ? workspace.darkTheme : false
     readonly property string themeMode: workspace ? workspace.themeMode : "system"
+    readonly property color dynAccent: workspace && workspace.accentHex ? workspace.accentHex : (darkMode ? "#60a5fa" : "#2563eb")
+    readonly property color dynAccentSoft: workspace && workspace.accentSoftHex ? workspace.accentSoftHex : (darkMode ? "#1c3147" : "#dbeafe")
+    readonly property string dynAccentFg: workspace && workspace.accentFgHex ? workspace.accentFgHex : (darkMode ? "60a5fa" : "2563eb")
     readonly property var savedSessions: workspace ? workspace.savedSessionEntries : []
     readonly property var autoSavedSessions: workspace ? workspace.savedEntries : []
     readonly property string versionText: applicationVersion + " · 会话主页"
@@ -23,21 +26,21 @@ Rectangle {
     readonly property color bgCard: darkMode ? "#1e222a" : "#ffffff"
     readonly property color bgCardHover: darkMode ? "#252b36" : "#f8fbff"
     readonly property color bgSubtle: darkMode ? "#222731" : "#f3f5f8"
-    readonly property color bgPillActive: darkMode ? "#1c3147" : "#e6f0fb"
+    readonly property color bgPillActive: dynAccentSoft
     readonly property color borderHairline: darkMode ? "#2a303b" : "#e2e6ec"
     readonly property color borderControl: darkMode ? "#353e4c" : "#d0d7e2"
     readonly property color textPrimary: darkMode ? "#e6edf3" : "#111827"
     readonly property color textSecondary: darkMode ? "#9aa4b2" : "#525e6c"
     readonly property color textMuted: darkMode ? "#6c7685" : "#8792a2"
-    readonly property color accent: darkMode ? "#4cc2ff" : "#0067c0"
-    readonly property color accentSolid: darkMode ? "#0078d4" : "#0067c0"
-    readonly property color accentSolidHover: darkMode ? "#1084dc" : "#005a9e"
+    readonly property color accent: dynAccent
+    readonly property color accentSolid: dynAccent
+    readonly property color accentSolidHover: darkMode ? "#93c5fd" : "#1d4ed8"
     readonly property color dangerText: darkMode ? "#ff8a8a" : "#c42b1c"
     readonly property color dangerBorder: darkMode ? "#6e3036" : "#f0b9b4"
     readonly property color dangerBgHover: darkMode ? "#3b2328" : "#fef2f2"
     readonly property string iconHex: darkMode ? "dce3ec" : "2c3440"
     readonly property string iconMutedHex: darkMode ? "8b949e" : "64748b"
-    readonly property string iconAccentHex: darkMode ? "4cc2ff" : "0067c0"
+    readonly property string iconAccentHex: dynAccentFg
 
     color: bgCanvas
 
@@ -154,25 +157,25 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        // Top Fluent header bar
+        // Compact utility strip (brand/tabs live in the unified Win11 TitleBar)
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 56
+            Layout.preferredHeight: 44
             color: root.bgHeader
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 18
-                anchors.rightMargin: 18
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
                 spacing: 10
 
                 Image {
                     objectName: "brandIcon"
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: 22
+                    Layout.preferredHeight: 22
                     source: "qrc:/app/app_icon_1024.png"
-                    sourceSize.width: 64
-                    sourceSize.height: 64
+                    sourceSize.width: 44
+                    sourceSize.height: 44
                     fillMode: Image.PreserveAspectFit
                     smooth: true
                     mipmap: true
@@ -181,14 +184,14 @@ Rectangle {
                 Label {
                     text: "Compare"
                     color: root.textPrimary
-                    font.pixelSize: 16
+                    font.pixelSize: 14
                     font.weight: Font.DemiBold
                 }
 
                 Rectangle {
-                    Layout.preferredHeight: 22
-                    Layout.preferredWidth: versionPillLabel.implicitWidth + 16
-                    radius: 11
+                    Layout.preferredHeight: 20
+                    Layout.preferredWidth: versionPillLabel.implicitWidth + 14
+                    radius: 10
                     color: root.bgPillActive
 
                     Label {
@@ -198,6 +201,43 @@ Rectangle {
                         color: root.accent
                         font.pixelSize: 11
                         font.weight: Font.DemiBold
+                    }
+                }
+
+                Button {
+                    id: cmdPaletteBtn
+                    objectName: "homeCmdPaletteButton"
+                    Layout.preferredHeight: 28
+                    implicitWidth: cmdBtnRow.implicitWidth + 18
+                    activeFocusOnTab: true
+                    Accessible.name: "打开全局命令面板"
+                    onClicked: {
+                        // qmllint disable unqualified
+                        if (workspace) workspace.openCmdPalette()
+                        // qmllint enable unqualified
+                    }
+                    background: Rectangle {
+                        radius: 7
+                        color: cmdPaletteBtn.hovered ? root.bgPillActive : root.bgSubtle
+                        border.width: 1
+                        border.color: cmdPaletteBtn.hovered ? root.accent : root.borderHairline
+                    }
+                    contentItem: RowLayout {
+                        id: cmdBtnRow
+                        spacing: 6
+                        Image {
+                            Layout.preferredWidth: 13
+                            Layout.preferredHeight: 13
+                            source: root.iconUrl("search", cmdPaletteBtn.hovered ? root.iconAccentHex : root.iconMutedHex)
+                            sourceSize.width: 26
+                            sourceSize.height: 26
+                            smooth: true
+                        }
+                        Label {
+                            text: "快速命令  Ctrl+K"
+                            color: cmdPaletteBtn.hovered ? root.accent : root.textSecondary
+                            font.pixelSize: 11
+                        }
                     }
                 }
 
@@ -1063,44 +1103,49 @@ Rectangle {
                             }
                         }
 
-                        // Modern Drag & Drop zone
+                        // Hero Drag & Drop zone
                         Rectangle {
                             id: dropZone
                             objectName: "homeDropHint"
                             Layout.fillWidth: true
                             Layout.leftMargin: 24
                             Layout.rightMargin: 24
-                            Layout.preferredHeight: 82
-                            radius: 10
+                            Layout.preferredHeight: 96
+                            radius: 12
                             color: homeDropArea.containsDrag ? root.bgPillActive : root.bgCard
                             border.width: homeDropArea.containsDrag ? 2 : 1
-                            border.color: homeDropArea.containsDrag ? root.accent : root.borderControl
+                            border.color: homeDropArea.containsDrag ? root.accent : root.accent
 
                             RowLayout {
                                 anchors.centerIn: parent
-                                spacing: 12
+                                spacing: 14
 
-                                Image {
-                                    Layout.preferredWidth: 22
-                                    Layout.preferredHeight: 22
-                                    source: root.iconUrl(
-                                        "upload",
-                                        homeDropArea.containsDrag ? root.iconAccentHex : root.iconMutedHex)
-                                    sourceSize.width: 44
-                                    sourceSize.height: 44
-                                    smooth: true
+                                Rectangle {
+                                    Layout.preferredWidth: 40
+                                    Layout.preferredHeight: 40
+                                    radius: 10
+                                    color: root.bgPillActive
+                                    Image {
+                                        anchors.centerIn: parent
+                                        width: 20
+                                        height: 20
+                                        source: root.iconUrl("upload", root.iconAccentHex)
+                                        sourceSize.width: 40
+                                        sourceSize.height: 40
+                                        smooth: true
+                                    }
                                 }
 
                                 ColumnLayout {
-                                    spacing: 2
+                                    spacing: 3
                                     Label {
                                         text: "拖放两个文件或两个文件夹开始比较"
                                         color: homeDropArea.containsDrag ? root.accent : root.textPrimary
-                                        font.pixelSize: 13
-                                        font.weight: Font.Medium
+                                        font.pixelSize: 14
+                                        font.weight: Font.DemiBold
                                     }
                                     Label {
-                                        text: "自动识别文本、文件夹、表格、图片、归档或二进制类型"
+                                        text: "自动识别文本、文件夹、表格、图片、归档或二进制类型，或按 Ctrl+K 快速检索命令"
                                         color: root.textSecondary
                                         font.pixelSize: 11
                                     }

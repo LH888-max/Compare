@@ -27,8 +27,11 @@
 #include <QMenuBar>
 #include <QPixmap>
 #include <QShortcut>
+#include <QStackedWidget>
+#include <QStatusBar>
 #include <QTabBar>
 #include <QTest>
+#include <QToolBar>
 #include <QToolButton>
 #include <QWidget>
 
@@ -263,14 +266,25 @@ void checkHeader(const Workflow& workflow)
     QVERIFY2(commandTop <= pathTop,
              qPrintable(workflow.name + QStringLiteral(" commands should stay above paths")));
 
-    const int menuTop = menuBar->mapTo(workflow.window, QPoint(0, 0)).y();
     const int tabsTop = tabs->mapTo(workflow.window, QPoint(0, 0)).y();
     const int globalPathTop = pathBar->mapTo(workflow.window, QPoint(0, 0)).y();
     const int globalCommandTop = commandRow->mapTo(workflow.window, QPoint(0, 0)).y();
     const int contentTop = content->mapTo(workflow.window, QPoint(0, 0)).y();
     const int statusTop = statusBar->mapTo(workflow.window, QPoint(0, 0)).y();
-    QVERIFY2(menuTop <= tabsTop,
-             qPrintable(workflow.name + QStringLiteral(" menu should stay above session title")));
+    if (workflow.name == QLatin1String("binary")) {
+        QWidget* titleBar = workflow.window->findChild<QWidget*>(QStringLiteral("mainTitleBar"));
+        QVERIFY2(titleBar != 0 && titleBar->isVisible(),
+                 "CompareWindow mainTitleBar should be visible");
+        QCOMPARE(titleBar->height(), 38);
+        QVERIFY2(!menuBar->isVisible(),
+                 "CompareWindow classic menu bar should stay collapsed by default");
+        QVERIFY2(workflow.window->findChild<QToolBar*>(QStringLiteral("mainToolBar")) == 0,
+                 "CompareWindow legacy mainToolBar should be removed");
+    } else {
+        const int menuTop = menuBar->mapTo(workflow.window, QPoint(0, 0)).y();
+        QVERIFY2(menuTop <= tabsTop,
+                 qPrintable(workflow.name + QStringLiteral(" menu should stay above session title")));
+    }
     QVERIFY2(tabsTop + tabs->height() <= globalCommandTop,
              qPrintable(workflow.name + QStringLiteral(" session title should stay above commands")));
     QVERIFY2(globalCommandTop + commandRow->height() <= globalPathTop,
@@ -436,6 +450,7 @@ private slots:
     void initTestCase();
     void shellSlots();
     void keyboardAccess();
+    void embeddedShellsFitSizes();
 };
 
 void ResponsiveCommandsTests::initTestCase()
@@ -547,10 +562,9 @@ void ResponsiveCommandsTests::keyboardAccess()
          {QStringLiteral("archiveLeftPath"), QStringLiteral("archiveLeftBrowse"),
           QStringLiteral("archiveRightPath"), QStringLiteral("archiveRightBrowse"),
           QStringLiteral("archiveAll"), QStringLiteral("archiveDiffs"),
-          QStringLiteral("archiveSame"), QStringLiteral("archiveNext"),
-          QStringLiteral("archivePrevious"), QStringLiteral("archiveSwap"),
-          QStringLiteral("archiveReload"), QStringLiteral("archiveAdvancedToggle"),
-          QStringLiteral("archiveStartButton")}, QStringLiteral("archiveExportButton"),
+          QStringLiteral("archiveSame"), QStringLiteral("archiveSwap"),
+          QStringLiteral("archiveAdvancedToggle"), QStringLiteral("archiveStartButton")},
+         QStringLiteral("archiveExportButton"),
          QStringLiteral("comparisonFailed")},
         {QStringLiteral("table"), new TableCompareDialog(QString(), QString()),
          QStringLiteral("tableCommandBar"), QStringLiteral("tableStartButton"),
@@ -562,16 +576,15 @@ void ResponsiveCommandsTests::keyboardAccess()
           QStringLiteral("tableStartButton")},
          QStringLiteral("tableExportButton"),
          QStringLiteral("comparisonFailed")},
-        {QStringLiteral("executable"), new ExecutableCompareDialog(QString(), QString()),
+         {QStringLiteral("executable"), new ExecutableCompareDialog(QString(), QString()),
          QStringLiteral("executableCommandBar"), QStringLiteral("executableStartButton"),
          {QStringLiteral("executableLeftPath"), QStringLiteral("executableRightPath")},
          {QStringLiteral("executableLeftBrowse"), QStringLiteral("executableRightBrowse")},
          {QStringLiteral("executableLeftPath"), QStringLiteral("executableLeftBrowse"),
           QStringLiteral("executableRightPath"), QStringLiteral("executableRightBrowse"),
           QStringLiteral("executableAll"), QStringLiteral("executableDiffs"),
-          QStringLiteral("executableNext"), QStringLiteral("executablePrevious"),
-          QStringLiteral("executableSwap"), QStringLiteral("executableReload"),
-          QStringLiteral("executableStartButton")}, QStringLiteral("executableExportButton"),
+          QStringLiteral("executableSwap"), QStringLiteral("executableStartButton")},
+         QStringLiteral("executableExportButton"),
          QStringLiteral("comparisonFailed")},
         {QStringLiteral("media"), new MediaCompareDialog(QString(), QString()),
          QStringLiteral("mediaCommandBar"), QStringLiteral("mediaStartButton"),
@@ -580,9 +593,8 @@ void ResponsiveCommandsTests::keyboardAccess()
          {QStringLiteral("mediaLeftPath"), QStringLiteral("mediaLeftBrowse"),
           QStringLiteral("mediaRightPath"), QStringLiteral("mediaRightBrowse"),
           QStringLiteral("mediaAll"), QStringLiteral("mediaDiffs"),
-          QStringLiteral("mediaNext"), QStringLiteral("mediaPrevious"),
-          QStringLiteral("mediaSwap"), QStringLiteral("mediaReload"),
-          QStringLiteral("mediaStartButton")}, QStringLiteral("mediaExportButton"),
+          QStringLiteral("mediaSwap"), QStringLiteral("mediaStartButton")},
+         QStringLiteral("mediaExportButton"),
          QStringLiteral("comparisonFailed")},
         {QStringLiteral("registry"), new RegistryCompareDialog,
          QStringLiteral("registryCommandBar"), QStringLiteral("registryStartButton"),
@@ -590,10 +602,9 @@ void ResponsiveCommandsTests::keyboardAccess()
          {QStringLiteral("registryLeftBrowse"), QStringLiteral("registryRightBrowse")},
          {QStringLiteral("registryLeftPath"), QStringLiteral("registryLeftBrowse"),
           QStringLiteral("registryRightPath"), QStringLiteral("registryRightBrowse"),
-          QStringLiteral("registryDifferences"), QStringLiteral("registryNextDifference"),
-          QStringLiteral("registryPreviousDifference"), QStringLiteral("registrySwap"),
-          QStringLiteral("registryReload"), QStringLiteral("registryAdvancedToggle"),
-          QStringLiteral("registryStartButton")}, QStringLiteral("registryExportButton"),
+          QStringLiteral("registryDifferences"), QStringLiteral("registrySwap"),
+          QStringLiteral("registryAdvancedToggle"), QStringLiteral("registryStartButton")},
+         QStringLiteral("registryExportButton"),
          QStringLiteral("comparisonFailed")}
     };
 
@@ -844,6 +855,69 @@ void ResponsiveCommandsTests::keyboardAccess()
         QStringLiteral("table"), QStringLiteral("executable"), QStringLiteral("media"),
         QStringLiteral("registry")
     });
+}
+
+void ResponsiveCommandsTests::embeddedShellsFitSizes()
+{
+    struct CaseSpec {
+        QString kind;
+        QString barName;
+    };
+    const QList<CaseSpec> specs = {
+        {QStringLiteral("binary"), QStringLiteral("binaryCommandBar")},
+        {QStringLiteral("folder"), QStringLiteral("folderCommandBar")},
+        {QStringLiteral("text"), QStringLiteral("textCommandBar")},
+        {QStringLiteral("table"), QStringLiteral("tableCommandBar")},
+        {QStringLiteral("image"), QStringLiteral("imageCommandBar")},
+        {QStringLiteral("archive"), QStringLiteral("archiveCommandBar")},
+        {QStringLiteral("executable"), QStringLiteral("executableCommandBar")},
+        {QStringLiteral("media"), QStringLiteral("mediaCommandBar")},
+        {QStringLiteral("registry"), QStringLiteral("registryCommandBar")}
+    };
+    for (const CaseSpec& spec : specs) {
+        CompareWindow window;
+        window.launchWorkflow(spec.kind);
+        auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+        QVERIFY(stack != 0);
+        QWidget* page = stack->currentWidget();
+        QVERIFY(page != 0);
+        for (const QSize& size : {QSize(760, 520), QSize(1200, 720)}) {
+            window.resize(size);
+            window.show();
+            QApplication::processEvents();
+            QTest::qWait(1);
+            QApplication::processEvents();
+            QWidget* mainTitle = window.findChild<QWidget*>(QStringLiteral("mainTitleBar"));
+            QVERIFY2(mainTitle && mainTitle->isVisible() && mainTitle->height() == 38,
+                     qPrintable(spec.kind + QStringLiteral(" mainTitleBar check failed")));
+            QMenuBar* classicMenus = window.findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
+            QVERIFY(classicMenus != 0 && !classicMenus->isVisible());
+            if (spec.kind != QLatin1String("binary")) {
+                for (QTabBar* nestedTabs : page->findChildren<QTabBar*>(QStringLiteral("sessionTabs"))) {
+                    QVERIFY(!nestedTabs->isVisible());
+                }
+                for (QMenuBar* nestedMenus : page->findChildren<QMenuBar*>(QStringLiteral("sessionMenuBar"))) {
+                    QVERIFY(!nestedMenus->isVisible());
+                }
+                if (QWidget* nestedTitle = page->findChild<QWidget*>(QStringLiteral("textCustomTitleBar"))) {
+                    QVERIFY(!nestedTitle->isVisible());
+                }
+            }
+            ResponsiveCommandBar* bar = page->findChild<ResponsiveCommandBar*>(spec.barName);
+            QVERIFY2(bar != 0 && bar->isVisible(),
+                     qPrintable(spec.kind + QStringLiteral(" embedded command bar missing")));
+            fitChildren(bar);
+            QWidget* statusBar = page->findChild<QWidget*>(QStringLiteral("sessionStatusBar"));
+            QVERIFY2(statusBar && statusBar->isVisible() && statusBar->height() <= 28,
+                     qPrintable(spec.kind + QStringLiteral(" embedded status bar height mismatch")));
+            QVERIFY(!window.statusBar()->isVisible());
+            const QRect statusRect = mappedRect(statusBar, &window);
+            QVERIFY2(statusRect.bottom() <= window.height(),
+                     qPrintable(spec.kind + QStringLiteral(" status overflows window bottom")));
+        }
+        window.close();
+        QApplication::processEvents();
+    }
 }
 
 QTEST_MAIN(ResponsiveCommandsTests)

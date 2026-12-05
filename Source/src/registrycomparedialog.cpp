@@ -227,16 +227,8 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
       progressBar_(nullptr),
       statusLabel_(nullptr),
       advancedButton_(new QToolButton(this)),
-      allButton_(new QToolButton(this)),
       differencesButton_(new QToolButton(this)),
-      sameButton_(new QToolButton(this)),
-      copyButton_(new QToolButton(this)),
-      nextButton_(new QToolButton(this)),
-      previousButton_(new QToolButton(this)),
       swapButton_(new QToolButton(this)),
-      reloadButton_(new QToolButton(this)),
-      expandButton_(new QToolButton(this)),
-      collapseButton_(new QToolButton(this)),
       startAction_(new QAction(text("重新比较"), this)),
       cancelAction_(new QAction(text("取消"), this)),
       leftBrowseAction_(new QAction(text("选择左侧注册表导出..."), this)),
@@ -284,16 +276,8 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     advancedButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     advancedButton_->setArrowType(Qt::RightArrow);
     const QList<QPair<QToolButton*, QPair<QString, QString>>> taskButtons = {
-        {allButton_, {QStringLiteral("registryAll"), text("全部")}},
         {differencesButton_, {QStringLiteral("registryDifferences"), text("差异")}},
-        {sameButton_, {QStringLiteral("registrySame"), text("相同")}},
-        {copyButton_, {QStringLiteral("registryCopy"), text("复制")}},
-        {nextButton_, {QStringLiteral("registryNextDifference"), text("下一处")}},
-        {previousButton_, {QStringLiteral("registryPreviousDifference"), text("上一处")}},
-        {swapButton_, {QStringLiteral("registrySwap"), text("交换")}},
-        {reloadButton_, {QStringLiteral("registryReload"), text("重新比较")}},
-        {expandButton_, {QStringLiteral("registryExpand"), text("展开")}},
-        {collapseButton_, {QStringLiteral("registryCollapse"), text("折叠")}}
+        {swapButton_, {QStringLiteral("registrySwap"), text("交换")}}
     };
     for (const auto& taskButton : taskButtons) {
         taskButton.first->setObjectName(taskButton.second.first);
@@ -302,16 +286,7 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     }
     differencesButton_->setCheckable(true);
     differencesButton_->setChecked(true);
-    allButton_->setEnabled(false);
-    sameButton_->setEnabled(false);
-    copyButton_->setEnabled(false);
-    expandButton_->setEnabled(false);
-    collapseButton_->setEnabled(false);
-    allButton_->setToolTip(text("当前 .reg 比较器仅保留差异结果，全部视图尚不可用。"));
-    sameButton_->setToolTip(text("当前结果不保留相同条目。"));
-    copyButton_->setToolTip(text(".reg 导出比较为只读，不能写入注册表。"));
-    expandButton_->setToolTip(text("当前结果是扁平差异列表，不伪造递归注册表树。"));
-    collapseButton_->setToolTip(expandButton_->toolTip());
+    differencesButton_->setProperty("filterPill", true);
     advancedWidget_->setObjectName(QStringLiteral("registryAdvancedOptions"));
     pairedResults_->setObjectName(QStringLiteral("registryPairedResults"));
     pairedResults_->setSideTitles(text("左侧注册表 A"), text("右侧注册表 B"));
@@ -369,16 +344,9 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
 
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("registryCommandBar"), this);
-    controls->addButton(allButton_, ResponsiveCommandBar::WideOnly);
     controls->addButton(differencesButton_, ResponsiveCommandBar::Essential, text("差异"));
-    controls->addButton(sameButton_, ResponsiveCommandBar::WideOnly);
-    controls->addButton(copyButton_, ResponsiveCommandBar::WideOnly);
-    controls->addButton(nextButton_, ResponsiveCommandBar::Essential, text("下一处"));
-    controls->addButton(previousButton_, ResponsiveCommandBar::Secondary);
-    controls->addButton(swapButton_, ResponsiveCommandBar::Essential, text("交换"));
-    controls->addButton(reloadButton_, ResponsiveCommandBar::Essential, text("重新比较"));
-    controls->addButton(expandButton_, ResponsiveCommandBar::WideOnly);
-    controls->addButton(collapseButton_, ResponsiveCommandBar::WideOnly);
+    pairedResults_->attachNav(controls);
+    controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
@@ -412,12 +380,9 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
         static_cast<QVBoxLayout*>(shell->layout()), shell,
         text("注册表导出比较"), shellCommands, menus);
     layout->addWidget(shell, 1);
-    workflowux::setShellAction(allButton_, workflowux::ShellAll);
     workflowux::setShellAction(differencesButton_, workflowux::ShellDifferences);
     workflowux::setShellAction(swapButton_, workflowux::ShellSwap);
-    workflowux::setShellAction(reloadButton_, workflowux::ShellReload);
-    workflowux::setShellAction(nextButton_, workflowux::ShellNextDifference);
-    workflowux::setShellAction(previousButton_, workflowux::ShellPreviousDifference);
+    workflowux::setShellAction(startButton_, workflowux::ShellReload);
     connect(leftEdit_, &QLineEdit::textChanged, this, &RegistryCompareDialog::notifyInputsChanged);
     connect(rightEdit_, &QLineEdit::textChanged, this, &RegistryCompareDialog::notifyInputsChanged);
     connect(temporaryEdit_, &QLineEdit::textChanged, this, &RegistryCompareDialog::notifyInputsChanged);
@@ -431,13 +396,6 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     connect(cancelButton_, &QPushButton::clicked, this, &RegistryCompareDialog::cancelCompare);
     connect(exportButton_, &QPushButton::clicked, this, &RegistryCompareDialog::exportReport);
     connect(swapButton_, &QToolButton::clicked, this, &RegistryCompareDialog::swapSides);
-    connect(reloadButton_, &QToolButton::clicked, this, &RegistryCompareDialog::startCompare);
-    connect(nextButton_, &QToolButton::clicked,
-            pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedNextDifference")),
-            &QPushButton::click);
-    connect(previousButton_, &QToolButton::clicked,
-            pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedPreviousDifference")),
-            &QPushButton::click);
     connect(differencesButton_, &QToolButton::clicked, this, [this]() {
         differencesButton_->setChecked(true);
     });
@@ -450,8 +408,8 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     workflowux::configureExport(exportButton_, text("当前有界保留的注册表差异"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
-                                differencesButton_, nextButton_, previousButton_, swapButton_,
-                                reloadButton_, advancedButton_, startButton_, cancelButton_,
+                                differencesButton_, swapButton_,
+                                advancedButton_, startButton_, cancelButton_,
                                 exportButton_, pairedResults_->leftView()});
     setRunning(false);
 }
@@ -690,8 +648,6 @@ void RegistryCompareDialog::comparisonCompleted(
                                        : text("注册表比较完成：发现 %1 项差异。")
                                              .arg(result.progress.differencesFound));
     exportButton_->setEnabled(true);
-    nextButton_->setEnabled(!result_.differences.isEmpty());
-    previousButton_->setEnabled(!result_.differences.isEmpty());
 }
 
 void RegistryCompareDialog::comparisonCanceled()
@@ -722,10 +678,6 @@ void RegistryCompareDialog::setRunning(bool running)
     temporaryButton_->setEnabled(!running);
     advancedButton_->setEnabled(!running);
     swapButton_->setEnabled(!running);
-    reloadButton_->setEnabled(!running && !leftEdit_->text().trimmed().isEmpty()
-                              && !rightEdit_->text().trimmed().isEmpty());
-    nextButton_->setEnabled(!running && !result_.differences.isEmpty());
-    previousButton_->setEnabled(!running && !result_.differences.isEmpty());
     startButton_->setEnabled(!running);
     cancelButton_->setEnabled(running);
     exportButton_->setEnabled(!running && result_.ok);

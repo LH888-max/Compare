@@ -67,23 +67,15 @@ int main(int argc, char* argv[])
     QPushButton* start = dialog.findChild<QPushButton*>(QStringLiteral("registryStartButton"));
     QPushButton* cancel = dialog.findChild<QPushButton*>(QStringLiteral("registryCancelButton"));
     QPushButton* exportButton = dialog.findChild<QPushButton*>(QStringLiteral("registryExportButton"));
-    QToolButton* allButton = dialog.findChild<QToolButton*>(QStringLiteral("registryAll"));
     QToolButton* differencesButton = dialog.findChild<QToolButton*>(
         QStringLiteral("registryDifferences"));
-    QToolButton* sameButton = dialog.findChild<QToolButton*>(QStringLiteral("registrySame"));
-    QToolButton* copyButton = dialog.findChild<QToolButton*>(QStringLiteral("registryCopy"));
-    QToolButton* taskNext = dialog.findChild<QToolButton*>(
-        QStringLiteral("registryNextDifference"));
-    QToolButton* taskPrevious = dialog.findChild<QToolButton*>(
-        QStringLiteral("registryPreviousDifference"));
     QToolButton* swapButton = dialog.findChild<QToolButton*>(QStringLiteral("registrySwap"));
-    QToolButton* reloadButton = dialog.findChild<QToolButton*>(QStringLiteral("registryReload"));
-    QToolButton* expandButton = dialog.findChild<QToolButton*>(QStringLiteral("registryExpand"));
-    QToolButton* collapseButton = dialog.findChild<QToolButton*>(QStringLiteral("registryCollapse"));
     QLabel* status = dialog.findChild<QLabel*>(QStringLiteral("registryStatus"));
     QTableView* table = dialog.findChild<QTableView*>(QStringLiteral("registryResults"));
     QTableView* rightTable = dialog.findChild<QTableView*>(
         QStringLiteral("registryRightResults"));
+    QPushButton* previousDifference = dialog.findChild<QPushButton*>(
+        QStringLiteral("pairedPreviousDifference"));
     QPushButton* nextDifference = dialog.findChild<QPushButton*>(
         QStringLiteral("pairedNextDifference"));
     QLabel* differencePosition = dialog.findChild<QLabel*>(
@@ -91,18 +83,14 @@ int main(int argc, char* argv[])
     QWidget* pairedResults = dialog.findChild<QWidget*>(
         QStringLiteral("registryPairedResults"));
     if (!require(leftEdit && rightEdit && leftPathLabel && rightPathLabel && rightBrowse
-                  && memory && start && cancel && exportButton && allButton
-                  && differencesButton && sameButton && copyButton && taskNext
-                  && taskPrevious && swapButton && reloadButton && expandButton
-                  && collapseButton
-                 && status && table && rightTable && nextDifference && differencePosition
-                 && pairedResults,
+                  && memory && start && cancel && exportButton
+                  && differencesButton && swapButton
+                 && status && table && rightTable && previousDifference && nextDifference
+                 && differencePosition && pairedResults,
                  "registry dialog controls should be discoverable")) return 1;
-    if (!require(!allButton->isEnabled() && differencesButton->isEnabled()
-                     && differencesButton->isChecked() && !sameButton->isEnabled()
-                     && !copyButton->isEnabled() && !expandButton->isEnabled()
-                     && !collapseButton->isEnabled() && !taskNext->isEnabled()
-                     && !taskPrevious->isEnabled() && reloadButton->isEnabled(),
+    if (!require(differencesButton->isEnabled() && differencesButton->isChecked()
+                     && !previousDifference->isEnabled() && !nextDifference->isEnabled()
+                     && start->isEnabled(),
                  "registry task layer should expose only capabilities backed by the .reg model")) {
         return 1;
     }
@@ -184,8 +172,7 @@ int main(int argc, char* argv[])
                          && rightTable->isColumnHidden(2)
                           && rightTable->isColumnHidden(3)
                           && rightTable->isColumnHidden(6)
-                          && nextDifference->isEnabled()
-                          && taskNext->isEnabled() && taskPrevious->isEnabled()
+                          && nextDifference->isEnabled() && previousDifference->isEnabled()
                           && table->currentIndex().row() == rightTable->currentIndex().row()
                           && differencePosition->text().contains(QString::fromUtf8("差异 1 / 4")),
                           "registry views should open on the first difference without repeated columns");
@@ -212,7 +199,7 @@ int main(int argc, char* argv[])
     failures += !require(table->currentIndex().row() == rightTable->currentIndex().row()
                           && differencePosition->text().contains(QString::fromUtf8("差异 2 / 4")),
                           "registry navigation should synchronize both sides");
-    taskNext->click();
+    nextDifference->click();
     QApplication::processEvents();
     failures += !require(differencePosition->text().contains(QString::fromUtf8("差异 3 / 4")),
                          "registry task-layer navigation should use the real paired navigation");

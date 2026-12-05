@@ -1,4 +1,5 @@
 #include "texteditdialog.h"
+#include "apptheme.h"
 
 #include <QCheckBox>
 #include <QCloseEvent>
@@ -153,6 +154,9 @@ TextEditDialog::TextEditDialog(const QString& leftPath,
     recompareTimer_->setInterval(350);
     leftEditor_->setLineWrapMode(QPlainTextEdit::NoWrap);
     rightEditor_->setLineWrapMode(QPlainTextEdit::NoWrap);
+    const QFont mono = apptheme::monoFont();
+    leftEditor_->setFont(mono);
+    rightEditor_->setFont(mono);
     syncScrollCheck_->setChecked(true);
     searchSideCombo_->addItem(text("左侧"));
     searchSideCombo_->addItem(text("右侧"));

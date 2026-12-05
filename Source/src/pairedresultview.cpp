@@ -1,4 +1,7 @@
 #include "pairedresultview.h"
+#include "apptheme.h"
+#include "responsivecommandbar.h"
+#include "workflowux.h"
 
 #include <QAbstractItemModel>
 #include <QAbstractItemView>
@@ -51,20 +54,95 @@ public:
         }
         const bool current = selected && view && view->currentIndex().row() == index.row();
         if (selected || background.style() != Qt::NoBrush) {
-            const QBrush fill = current ? QBrush(QColor(246, 173, 85))
+            const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
+            const QBrush fill = current ? QBrush(apptheme::accentSoftColor(dark))
                 : selected ? adjusted.palette.highlight()
                            : background;
             const bool fillIsDark = fill.color().isValid() && fill.color().lightnessF() < 0.45;
-            const QColor textColor = selected && !current
-                ? adjusted.palette.color(QPalette::HighlightedText)
-                : (fillIsDark ? QColor(235, 240, 247) : QColor(24, 33, 47));
+            const QColor textColor = current
+                ? (dark ? QColor(232, 236, 244) : QColor(30, 41, 59))
+                : selected
+                    ? adjusted.palette.color(QPalette::HighlightedText)
+                    : (fillIsDark ? QColor(235, 240, 247) : QColor(24, 33, 47));
             adjusted.palette.setColor(QPalette::Text, textColor);
             adjusted.palette.setColor(QPalette::HighlightedText, textColor);
             painter->fillRect(option.rect, fill);
+            if (current && option.rect.left() <= 1) {
+                painter->fillRect(QRect(option.rect.left(), option.rect.top(),
+                                        3, option.rect.height()),
+                                  apptheme::accentColor(dark));
+            }
             adjusted.backgroundBrush = Qt::NoBrush;
-            adjusted.state &= ~QStyle::State_Selected;
+            adjusted.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus);
             adjusted.features &= ~QStyleOptionViewItem::Alternate;
         }
+        const int badgeKind = index.data(PairedResultView::BadgeRole).toInt();
+        if (badgeKind > PairedResultView::NoBadge && !adjusted.text.isEmpty()) {
+            const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
+            QColor pillBg;
+            QColor pillBorder;
+            QColor dotColor;
+            QColor pillText;
+            QString prefix = QString::fromUtf8("● ");
+            switch (badgeKind) {
+            case PairedResultView::EqualBadge:
+                pillBg = dark ? QColor(22, 62, 44) : QColor(220, 252, 231);
+                pillBorder = dark ? QColor(34, 120, 78) : QColor(134, 239, 172);
+                dotColor = dark ? QColor(74, 222, 128) : QColor(22, 163, 74);
+                pillText = dark ? QColor(187, 247, 208) : QColor(21, 128, 61);
+                prefix = QString::fromUtf8("✓ ");
+                break;
+            case PairedResultView::LeftBadge:
+                pillBg = dark ? QColor(28, 52, 86) : QColor(219, 234, 254);
+                pillBorder = dark ? QColor(59, 108, 176) : QColor(147, 197, 253);
+                dotColor = dark ? QColor(96, 165, 250) : QColor(37, 99, 235);
+                pillText = dark ? QColor(191, 219, 254) : QColor(29, 78, 216);
+                break;
+            case PairedResultView::RightBadge:
+                pillBg = dark ? QColor(54, 38, 86) : QColor(243, 232, 255);
+                pillBorder = dark ? QColor(109, 76, 176) : QColor(216, 180, 254);
+                dotColor = dark ? QColor(192, 132, 252) : QColor(147, 51, 234);
+                pillText = dark ? QColor(233, 213, 255) : QColor(107, 33, 168);
+                break;
+            case PairedResultView::WarnBadge:
+                pillBg = dark ? QColor(74, 54, 20) : QColor(254, 243, 199);
+                pillBorder = dark ? QColor(146, 102, 28) : QColor(252, 211, 77);
+                dotColor = dark ? QColor(251, 191, 36) : QColor(217, 119, 6);
+                pillText = dark ? QColor(253, 230, 138) : QColor(146, 64, 14);
+                break;
+            case PairedResultView::DiffBadge:
+            default:
+                pillBg = dark ? QColor(82, 32, 40) : QColor(254, 226, 226);
+                pillBorder = dark ? QColor(168, 62, 74) : QColor(252, 165, 165);
+                dotColor = dark ? QColor(248, 113, 113) : QColor(220, 38, 38);
+                pillText = dark ? QColor(254, 202, 202) : QColor(185, 28, 28);
+                break;
+            }
+            const QRect pillRect = option.rect.adjusted(6, 3, -5, -3);
+            if (pillRect.width() > 16 && pillRect.height() >= 12) {
+                painter->save();
+                painter->setRenderHint(QPainter::Antialiasing, true);
+                const qreal radius = pillRect.height() / 2.0;
+                painter->setPen(QPen(pillBorder, 1.0));
+                painter->setBrush(pillBg);
+                painter->drawRoundedRect(pillRect, radius, radius);
+
+                QFont badgeFont = adjusted.font;
+                if (badgeFont.pointSize() > 8) {
+                    badgeFont.setPointSize(badgeFont.pointSize() - 1);
+                }
+                badgeFont.setWeight(QFont::Medium);
+                painter->setFont(badgeFont);
+                const QString label = painter->fontMetrics().elidedText(
+                    prefix + adjusted.text, Qt::ElideRight, pillRect.width() - 8);
+                painter->setPen(pillText);
+                painter->drawText(pillRect.adjusted(4, 0, -4, 0), Qt::AlignCenter, label);
+                Q_UNUSED(dotColor);
+                painter->restore();
+                return;
+            }
+        }
+
         QStyle* style = adjusted.widget ? adjusted.widget->style() : QApplication::style();
         style->drawControl(QStyle::CE_ItemViewItem, &adjusted, painter, adjusted.widget);
 
@@ -209,10 +287,11 @@ protected:
             }
             const int y = lane.top() + row * lane.height() / rows;
             const int nextY = lane.top() + (row + 1) * lane.height() / rows;
+            const bool dark = colors.color(QPalette::Base).lightnessF() < 0.5;
             painter.fillRect(lane.left(), y, lane.width(),
                              (std::max)(2, nextY - y),
-                             row == current ? QColor(237, 137, 54)
-                                            : QColor(239, 100, 112));
+                             row == current ? apptheme::accentColor(dark)
+                                            : (dark ? QColor(248, 113, 113) : QColor(239, 68, 68)));
         }
         QScrollBar* scroll = view_->verticalScrollBar();
         const int range = scroll->maximum() - scroll->minimum() + scroll->pageStep();
@@ -267,11 +346,13 @@ private:
 
 PairedResultView::PairedResultView(QWidget* parent)
     : QWidget(parent),
+      navRow_(new QWidget(this)),
+      titleRow_(new QWidget(this)),
       leftTitle_(new QLabel(text("左侧 A"), this)),
       rightTitle_(new QLabel(text("右侧 B"), this)),
-      navigationLabel_(new QLabel(text("没有差异"), this)),
-      previousButton_(new QPushButton(text("← 上一处"), this)),
-      nextButton_(new QPushButton(text("下一处 →"), this)),
+      navigationLabel_(new QLabel(text("尚未开始比较"), this)),
+      previousButton_(new QPushButton(text("上一处"), this)),
+      nextButton_(new QPushButton(text("下一处"), this)),
       leftView_(new EmptyTable(this)),
       rightView_(new EmptyTable(this)),
       overview_(new RowDifferenceOverview(leftView_, this)),
@@ -288,6 +369,12 @@ PairedResultView::PairedResultView(QWidget* parent)
     leftView_->setObjectName(QStringLiteral("pairedLeftResults"));
     rightView_->setObjectName(QStringLiteral("pairedRightResults"));
     overview_->setObjectName(QStringLiteral("pairedDifferenceOverview"));
+    previousButton_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
+    previousButton_->setIconSize(QSize(14, 14));
+    nextButton_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
+    nextButton_->setIconSize(QSize(14, 14));
+    previousButton_->setProperty("compactAction", true);
+    nextButton_->setProperty("compactAction", true);
     previousButton_->setShortcut(Qt::Key_F7);
     nextButton_->setShortcut(Qt::Key_F8);
     previousButton_->setToolTip(text("上一处差异 (F7)"));
@@ -305,7 +392,7 @@ PairedResultView::PairedResultView(QWidget* parent)
     configureTable(leftView_);
     configureTable(rightView_);
 
-    QHBoxLayout* titles = new QHBoxLayout;
+    QHBoxLayout* titles = new QHBoxLayout(titleRow_);
     titles->setContentsMargins(21, 0, 0, 0);
     titles->addWidget(leftTitle_, 1);
     titles->addWidget(rightTitle_, 1);
@@ -319,7 +406,9 @@ PairedResultView::PairedResultView(QWidget* parent)
     splitter->setStretchFactor(0, 1);
     splitter->setStretchFactor(1, 1);
 
-    QHBoxLayout* navigation = new QHBoxLayout;
+    QHBoxLayout* navigation = new QHBoxLayout(navRow_);
+    navigation->setContentsMargins(0, 0, 0, 0);
+    navigation->setSpacing(4);
     navigation->addWidget(nextButton_);
     navigation->addWidget(previousButton_);
     navigation->addWidget(navigationLabel_);
@@ -328,8 +417,8 @@ PairedResultView::PairedResultView(QWidget* parent)
     QVBoxLayout* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(4);
-    layout->addLayout(navigation);
-    layout->addLayout(titles);
+    layout->addWidget(navRow_);
+    layout->addWidget(titleRow_);
     QHBoxLayout* content = new QHBoxLayout;
     content->setContentsMargins(0, 0, 0, 0);
     content->setSpacing(3);
@@ -439,6 +528,25 @@ void PairedResultView::selectFirstDifference()
     leftView_->selectRow(rows.first());
     leftView_->scrollTo(index, QAbstractItemView::PositionAtCenter);
     rightView_->scrollTo(index, QAbstractItemView::PositionAtCenter);
+}
+
+void PairedResultView::attachNav(ResponsiveCommandBar* bar)
+{
+    if (!bar) {
+        return;
+    }
+    if (QLayout* navLayout = navRow_->layout()) {
+        navLayout->removeWidget(nextButton_);
+        navLayout->removeWidget(previousButton_);
+        navLayout->removeWidget(navigationLabel_);
+    }
+    navRow_->hide();
+    titleRow_->hide();
+    bar->addButton(nextButton_, ResponsiveCommandBar::Essential, text("下一处"));
+    bar->addButton(previousButton_, ResponsiveCommandBar::Essential, text("上一处"));
+    bar->addAuxiliaryWidget(navigationLabel_, ResponsiveCommandBar::Secondary);
+    workflowux::setShellAction(nextButton_, workflowux::ShellNextDifference);
+    workflowux::setShellAction(previousButton_, workflowux::ShellPreviousDifference);
 }
 
 QTableView* PairedResultView::leftView() const

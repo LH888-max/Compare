@@ -1,7 +1,9 @@
 #include "textmergedialog.h"
 #include "textcodec.h"
+#include "textsyntax.h"
 
 #include "textmergethread.h"
+#include "apptheme.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
 
@@ -14,10 +16,8 @@
 #include <QFileDialog>
 #include <QFile>
 #include <QFileInfo>
-#include <QFontDatabase>
 #include <QFrame>
 #include <QGridLayout>
-#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeySequence>
@@ -72,10 +72,16 @@ QWidget* pathField(const QString& badge, const QString& toolTip,
 
 QWidget* sourcePane(const QString& title, QPlainTextEdit* editor, QWidget* parent)
 {
-    QGroupBox* group = new QGroupBox(title, parent);
-    QVBoxLayout* layout = new QVBoxLayout(group);
+    QFrame* pane = new QFrame(parent);
+    pane->setProperty("surfacePane", true);
+    QVBoxLayout* layout = new QVBoxLayout(pane);
+    layout->setContentsMargins(8, 6, 8, 8);
+    layout->setSpacing(4);
+    QLabel* header = new QLabel(title, pane);
+    header->setProperty("paneHeader", true);
+    layout->addWidget(header);
     layout->addWidget(editor);
-    return group;
+    return pane;
 }
 
 bool hasConflictMarker(const QByteArray& data)
@@ -233,7 +239,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     saveAction_->setEnabled(false);
     outputEdit_->setPlaceholderText(text("合并结果将在这里显示；可以直接编辑后保存。"));
     outputEdit_->setLineWrapMode(QPlainTextEdit::NoWrap);
-    const QFont fixedFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    const QFont fixedFont = apptheme::monoFont();
     const QList<QPlainTextEdit*> sourcePreviews = {basePreview_, leftPreview_, rightPreview_};
     for (QPlainTextEdit* preview : sourcePreviews) {
         preview->setReadOnly(true);
@@ -241,6 +247,14 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
         preview->setFont(fixedFont);
     }
     outputEdit_->setFont(fixedFont);
+    baseSyntax_ = new TextSyntaxHighlighter(basePreview_);
+    baseSyntax_->setObjectName(QStringLiteral("mergeBaseSyntaxHighlighter"));
+    leftSyntax_ = new TextSyntaxHighlighter(leftPreview_);
+    leftSyntax_->setObjectName(QStringLiteral("mergeLeftSyntaxHighlighter"));
+    rightSyntax_ = new TextSyntaxHighlighter(rightPreview_);
+    rightSyntax_->setObjectName(QStringLiteral("mergeRightSyntaxHighlighter"));
+    outputSyntax_ = new TextSyntaxHighlighter(outputEdit_);
+    outputSyntax_->setObjectName(QStringLiteral("mergeOutputSyntaxHighlighter"));
     useBothButton_->setToolTip(text("采用左侧内容，随后接右侧内容"));
 
     QHBoxLayout* conflictActionsLayout = new QHBoxLayout(conflictActionsWidget_);
@@ -756,6 +770,21 @@ void TextMergeDialog::resizeEvent(QResizeEvent* event)
     updatePathLayout();
 }
 
+void TextMergeDialog::changeEvent(QEvent* event)
+{
+    QDialog::changeEvent(event);
+    if (event && event->type() == QEvent::PaletteChange) {
+        if (baseSyntax_) baseSyntax_->rehighlight();
+        if (leftSyntax_) leftSyntax_->rehighlight();
+        if (rightSyntax_) rightSyntax_->rehighlight();
+        if (outputSyntax_) outputSyntax_->rehighlight();
+        if (conflictNavigationValid_ && currentConflict_ >= 0
+            && currentConflict_ < conflicts_.size()) {
+            selectConflict(currentConflict_);
+        }
+    }
+}
+
 void TextMergeDialog::browseBase()
 {
     const QString path = QFileDialog::getOpenFileName(this, text("选择基准文本"), baseEdit_->text());
@@ -871,6 +900,13 @@ void TextMergeDialog::mergeCompleted(
     conflictNavigationValid_ = !conflicts.isEmpty();
     updatingOutput_ = true;
     outputEdit_->setExtraSelections({});
+    if (outputSyntax_) {
+        const QString langPath = !baseEdit_->text().trimmed().isEmpty()
+            ? baseEdit_->text().trimmed()
+            : (!leftEdit_->text().trimmed().isEmpty()
+                ? leftEdit_->text().trimmed() : rightEdit_->text().trimmed());
+        outputSyntax_->setFilePath(langPath);
+    }
     outputEdit_->setPlainText(QString::fromUtf8(mergedText));
     updatingOutput_ = false;
     outputEdit_->document()->setModified(false);
@@ -1015,8 +1051,9 @@ void TextMergeDialog::selectConflict(int index)
     selection.cursor.setPosition(
         qMin(characterEnd, outputEdit_->document()->characterCount() - 1),
         QTextCursor::KeepAnchor);
-    selection.format.setBackground(QColor(255, 238, 128));
-    selection.format.setForeground(QColor(32, 32, 32));
+    const bool darkOutput = outputEdit_->palette().color(QPalette::Base).lightnessF() < 0.5;
+    selection.format.setBackground(darkOutput ? QColor(74, 58, 22) : QColor(254, 243, 199));
+    selection.format.setForeground(darkOutput ? QColor(248, 250, 252) : QColor(30, 41, 59));
     outputEdit_->setExtraSelections(QList<QTextEdit::ExtraSelection>() << selection);
     conflictTable_->selectRow(index);
     updateConflictControls();
@@ -1111,6 +1148,9 @@ void TextMergeDialog::setRunning(bool running)
 
 void TextMergeDialog::loadSourcePreview(const QString& path, QPlainTextEdit* preview)
 {
+    if (preview == basePreview_ && baseSyntax_) baseSyntax_->setFilePath(path);
+    else if (preview == leftPreview_ && leftSyntax_) leftSyntax_->setFilePath(path);
+    else if (preview == rightPreview_ && rightSyntax_) rightSyntax_->setFilePath(path);
     preview->clear();
     if (path.trimmed().isEmpty()) {
         return;

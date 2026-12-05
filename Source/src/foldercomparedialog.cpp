@@ -125,6 +125,9 @@ public:
         }
         const Row row = rows_.at(index.row());
         if (row.directory) {
+            if (role == Qt::DecorationRole && index.column() == 1) {
+                return apptheme::icon(apptheme::IconId::Folder);
+            }
             if (role == Qt::DisplayRole && index.column() == 1) {
                 const QString marker = collapsedDirectories_.contains(row.path)
                     ? text("▸ ") : text("▾ ");
@@ -187,6 +190,36 @@ public:
         }
         if (role == Qt::UserRole + 1) {
             return entry.status != foldercompare::Equal;
+        }
+        if (role == PairedResultView::BadgeRole && index.column() == 0) {
+            if (entry.status == foldercompare::Equal) return PairedResultView::EqualBadge;
+            if (entry.status == foldercompare::LeftOnly) return PairedResultView::LeftBadge;
+            if (entry.status == foldercompare::RightOnly) return PairedResultView::RightBadge;
+            if (entry.status == foldercompare::ReadError) return PairedResultView::WarnBadge;
+            return PairedResultView::DiffBadge;
+        }
+        if (role == Qt::DecorationRole && index.column() == 1) {
+            const QString ext = QFileInfo(entry.relativePath).suffix().toLower();
+            if (ext == QLatin1String("png") || ext == QLatin1String("jpg")
+                || ext == QLatin1String("jpeg") || ext == QLatin1String("bmp")
+                || ext == QLatin1String("webp") || ext == QLatin1String("svg")) {
+                return apptheme::icon(apptheme::IconId::ImageCompare);
+            }
+            if (ext == QLatin1String("csv") || ext == QLatin1String("tsv")
+                || ext == QLatin1String("xlsx")) {
+                return apptheme::icon(apptheme::IconId::TableCompare);
+            }
+            if (ext == QLatin1String("zip") || ext == QLatin1String("7z")
+                || ext == QLatin1String("tar") || ext == QLatin1String("gz")) {
+                return apptheme::icon(apptheme::IconId::ArchiveCompare);
+            }
+            return apptheme::icon(apptheme::IconId::File);
+        }
+        if (role == Qt::FontRole && index.column() >= 2 && index.column() <= 5) {
+            return apptheme::monoFont(9);
+        }
+        if (role == Qt::TextAlignmentRole && (index.column() == 2 || index.column() == 3)) {
+            return static_cast<int>(Qt::AlignVCenter | Qt::AlignRight);
         }
         if (role != Qt::DisplayRole) {
             return QVariant();
@@ -675,6 +708,28 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     logView_->setReadOnly(true);
     logView_->setMaximumHeight(82);
     logView_->setPlaceholderText(text("比较与文件操作日志"));
+    logView_->hide();
+    logToggleButton_ = new QToolButton(this);
+    logToggleButton_->setObjectName(QStringLiteral("folderLogToggle"));
+    logToggleButton_->setCheckable(true);
+    logToggleButton_->setAutoRaise(true);
+    logToggleButton_->setText(text("日志 (0) ▴"));
+    logToggleButton_->setToolTip(text("展开或收起底部操作日志抽屉"));
+    sessionStatusBar->addIndicator(logToggleButton_);
+    const auto updateLogToggle = [this]() {
+        const QString plain = logView_->toPlainText().trimmed();
+        const int count = plain.isEmpty() ? 0 : logView_->document()->blockCount();
+        const bool open = logView_->isVisible();
+        logToggleButton_->setChecked(open);
+        logToggleButton_->setText(open
+            ? text("日志 (%1) ▾").arg(count)
+            : text("日志 (%1) ▴").arg(count));
+    };
+    connect(logToggleButton_, &QToolButton::toggled, this, [this, updateLogToggle](bool checked) {
+        logView_->setVisible(checked);
+        updateLogToggle();
+    });
+    connect(logView_, &QPlainTextEdit::textChanged, this, updateLogToggle);
     statusLabel_->setObjectName(QStringLiteral("folderStatus"));
     advancedButton_->setObjectName(QStringLiteral("folderAdvancedToggle"));
     advancedButton_->setText(text("高级选项"));
@@ -835,14 +890,21 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     setCommandIcon(copyToRightButton_, apptheme::IconId::CopyRight);
     setCommandIcon(syncButton_, apptheme::IconId::Sync);
 
+    for (QPushButton* button : {allButton_, differencesButton_, sameButton_}) {
+        button->setProperty("filterPill", true);
+    }
+
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("folderCommandBar"), this);
     controls->setProperty("sessionSection", QStringLiteral("commandBar"));
+    controls->setProperty("responsiveCompactWidth", 1040);
+    controls->setProperty("responsiveWideWidth", 1360);
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Essential, text("取消"));
     controls->addButton(allButton_, ResponsiveCommandBar::Essential);
     controls->addButton(differencesButton_, ResponsiveCommandBar::Essential);
     controls->addButton(sameButton_, ResponsiveCommandBar::Essential);
+    pairedResults_->attachNav(controls);
     controls->addButton(structureButton_, ResponsiveCommandBar::Secondary);
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(filtersButton_, ResponsiveCommandBar::Secondary);
@@ -859,7 +921,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
         view->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
-        view->setColumnWidth(0, 64);
+        view->setColumnWidth(0, 82);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     }
 

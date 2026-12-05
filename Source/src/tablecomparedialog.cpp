@@ -151,6 +151,21 @@ public:
         if (role == Qt::UserRole + 1) {
             return !entry.isEqual && difference.kind != tablecompare::Equal;
         }
+        if (role == PairedResultView::BadgeRole && index.column() == 0) {
+            if (entry.isEqual || difference.kind == tablecompare::Equal) {
+                return PairedResultView::EqualBadge;
+            }
+            if (difference.kind == tablecompare::LeftOnly) return PairedResultView::LeftBadge;
+            if (difference.kind == tablecompare::RightOnly) return PairedResultView::RightBadge;
+            if (difference.kind == tablecompare::HeaderDifferent) return PairedResultView::WarnBadge;
+            return PairedResultView::DiffBadge;
+        }
+        if (role == Qt::FontRole && index.column() >= 1 && index.column() <= 4) {
+            return apptheme::monoFont(9);
+        }
+        if (role == Qt::TextAlignmentRole && index.column() >= 1 && index.column() <= 4) {
+            return static_cast<int>(Qt::AlignVCenter | Qt::AlignRight);
+        }
         if (role == Qt::FontRole && !entry.isEqual && index.column() >= 6 && index.column() <= 8) {
             QFont font;
             font.setBold(true);
@@ -361,7 +376,6 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
       advancedButton_(new QToolButton(this)),
       formatButton_(new QToolButton(this)),
       swapButton_(new QToolButton(this)),
-      reloadButton_(new QToolButton(this)),
       startAction_(new QAction(text("重新比较"), this)),
       cancelAction_(new QAction(text("取消"), this)),
       leftBrowseAction_(new QAction(text("选择左侧表格..."), this)),
@@ -563,21 +577,12 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     QToolButton* allButton = allButton_;
     QToolButton* differencesButton = differencesButton_;
     QToolButton* sameButton = sameButton_;
-    QToolButton* minorButton = new QToolButton(this);
-    QToolButton* copyButton = new QToolButton(this);
-    QToolButton* previousButton = new QToolButton(this);
-    QToolButton* nextButton = new QToolButton(this);
     const QList<QPair<QToolButton*, QPair<QString, QString>>> tableCommands = {
         {allButton, {QStringLiteral("tableAllButton"), text("全部")}},
         {differencesButton, {QStringLiteral("tableDifferencesButton"), text("仅差异")}},
         {sameButton, {QStringLiteral("tableSameButton"), text("相同")}},
-        {minorButton, {QStringLiteral("tableMinorButton"), text("次要")}},
         {formatButton_, {QStringLiteral("tableFormatButton"), text("格式")}},
-        {copyButton, {QStringLiteral("tableCopyButton"), text("复制")}},
-        {previousButton, {QStringLiteral("tablePreviousButton"), text("上一处")}},
-        {nextButton, {QStringLiteral("tableNextButton"), text("下一处")}},
-        {swapButton_, {QStringLiteral("tableSwapButton"), text("左右互换")}},
-        {reloadButton_, {QStringLiteral("tableReloadButton"), text("重载")}}
+        {swapButton_, {QStringLiteral("tableSwapButton"), text("左右互换")}}
     };
     for (const auto& command : tableCommands) {
         command.first->setObjectName(command.second.first);
@@ -590,6 +595,9 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     differencesButton->setCheckable(true);
     sameButton->setCheckable(true);
     allButton->setChecked(true);
+    for (QToolButton* pill : {allButton, differencesButton, sameButton}) {
+        pill->setProperty("filterPill", true);
+    }
     allButton->setToolTip(text("显示保留的全部行（差异行与相同行）"));
     differencesButton->setToolTip(text("仅显示存在差异的行"));
     sameButton->setToolTip(text("仅显示内容相同的行"));
@@ -597,31 +605,21 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     filterGroup->addButton(differencesButton, 1);
     filterGroup->addButton(sameButton, 2);
     connect(filterGroup, &QButtonGroup::idClicked, this, &TableCompareDialog::applyFilter);
-    for (QToolButton* unavailable : {minorButton, copyButton}) {
-        unavailable->setEnabled(false);
-        unavailable->setToolTip(text("当前版本未伪造此表格工作流"));
-    }
     controls->addButton(allButton, ResponsiveCommandBar::Essential);
     controls->addButton(differencesButton, ResponsiveCommandBar::Secondary, text("差异"));
     controls->addButton(sameButton, ResponsiveCommandBar::Secondary);
-    controls->addButton(minorButton, ResponsiveCommandBar::Secondary);
+    pairedResults_->attachNav(controls);
     controls->addButton(advancedButton_, ResponsiveCommandBar::Essential, text("规则"));
     controls->addButton(formatButton_, ResponsiveCommandBar::Secondary);
-    controls->addButton(copyButton, ResponsiveCommandBar::Secondary);
-    controls->addButton(nextButton, ResponsiveCommandBar::Essential);
-    controls->addButton(previousButton, ResponsiveCommandBar::Secondary);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary);
-    controls->addButton(reloadButton_, ResponsiveCommandBar::Secondary);
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Essential, text("取消"));
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
     workflowux::setShellAction(allButton, workflowux::ShellAll);
     workflowux::setShellAction(differencesButton, workflowux::ShellDifferences);
     workflowux::setShellAction(sameButton, workflowux::ShellSame);
-    workflowux::setShellAction(previousButton, workflowux::ShellPreviousDifference);
-    workflowux::setShellAction(nextButton, workflowux::ShellNextDifference);
     workflowux::setShellAction(swapButton_, workflowux::ShellSwap);
-    workflowux::setShellAction(reloadButton_, workflowux::ShellReload);
+    workflowux::setShellAction(startButton_, workflowux::ShellReload);
 
     QVBoxLayout* advancedLayout = new QVBoxLayout(advancedWidget_);
     advancedLayout->setContentsMargins(0, 0, 0, 0);
@@ -737,12 +735,6 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
         advancedButton_->setChecked(true);
         delimiterCombo_->setFocus();
     });
-    connect(previousButton, &QToolButton::clicked,
-            pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedPreviousDifference")),
-            &QPushButton::click);
-    connect(nextButton, &QToolButton::clicked,
-            pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedNextDifference")),
-            &QPushButton::click);
     connect(swapButton_, &QToolButton::clicked, this, [this]() {
         if (busy()) return;
         const QString left = leftEdit_->text();
@@ -750,7 +742,6 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
         rightEdit_->setText(left);
         refreshXlsxSheets();
     });
-    connect(reloadButton_, &QToolButton::clicked, startButton_, &QPushButton::click);
     workflowux::configureExport(exportButton_, text("当前有界保留的表格差异及完整性状态"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
@@ -1308,7 +1299,6 @@ void TableCompareDialog::setRunning(bool running)
     advancedButton_->setEnabled(!running);
     formatButton_->setEnabled(!running);
     swapButton_->setEnabled(!running);
-    reloadButton_->setEnabled(!running);
     startButton_->setEnabled(!running);
     cancelButton_->setEnabled(running);
     exportButton_->setEnabled(!running && lastResult_.ok);

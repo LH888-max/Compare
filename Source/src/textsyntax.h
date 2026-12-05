@@ -1,0 +1,51 @@
+#ifndef TEXTSYNTAX_H
+#define TEXTSYNTAX_H
+
+#include <QColor>
+#include <QString>
+#include <QSyntaxHighlighter>
+
+class QPlainTextEdit;
+
+enum class SyntaxLang {
+    Plain,
+    Cpp,
+    Js,
+    Python,
+    Json,
+    Xml,
+    Markdown,
+    Ini,
+    Pascal,
+    Sql
+};
+
+class TextSyntaxHighlighter : public QSyntaxHighlighter {
+public:
+    explicit TextSyntaxHighlighter(QPlainTextEdit* preview);
+
+    void setHighlightingEnabled(bool enabled);
+    bool isHighlightingEnabled() const { return enabled_; }
+
+    void setFilePath(const QString& path);
+    SyntaxLang language() const { return lang_; }
+
+    static SyntaxLang detectLang(const QString& path);
+    static QString langName(SyntaxLang lang);
+    static QColor keywordColor(bool dark);
+    static QColor typeColor(bool dark);
+    static QColor stringColor(bool dark);
+    static QColor numberColor(bool dark);
+    static QColor commentColor(bool dark);
+    static QColor accentTokenColor(bool dark);
+
+protected:
+    void highlightBlock(const QString& value) override;
+
+private:
+    QPlainTextEdit* preview_;
+    bool enabled_;
+    SyntaxLang lang_;
+};
+
+#endif // TEXTSYNTAX_H

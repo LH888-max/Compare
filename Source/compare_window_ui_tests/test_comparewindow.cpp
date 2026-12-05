@@ -1,4 +1,5 @@
 #include "comparewindow.h"
+#include "apptheme.h"
 #include "comparethread.h"
 #include "appversion.h"
 #include "binaryreportdialog.h"
@@ -9,6 +10,8 @@
 #include "hexviewwidget.h"
 #include "formatregistry.h"
 #include "settingsdialog.h"
+#include "titlebar.h"
+#include "responsivecommandbar.h"
 #include "textcomparedialog.h"
 #include "textcomparethread.h"
 #include "taskframework.h"
@@ -42,6 +45,10 @@
 #include <QFrame>
 #include <QImage>
 #include <QJsonArray>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#include <windowsx.h>
+#endif
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -58,6 +65,9 @@
 #include <QStatusBar>
 #include <QSpinBox>
 #include <QSplitter>
+#include <QListWidget>
+#include <QPlainTextEdit>
+#include <QSlider>
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTest>
@@ -207,6 +217,7 @@ private slots:
     void longShortDiff();
     void helpContent();
     void settingsScope();
+    void commandPalette();
     void binaryReport();
     void hexViewport();
     void diffOnly();
@@ -221,6 +232,8 @@ private slots:
     void overviewDrag();
     void clipboardCompare();
     void allWorkflowSideDrops();
+    void u1VisualPolishRegression();
+    void u2ShellSkeletonRegression();
     void visualShowcase();
 
 private:
@@ -851,6 +864,12 @@ void WindowTests::startupRestore()
 
 void WindowTests::startupPage()
 {
+    const QString prevStartup = apptheme::startupPage();
+    auto restoreStartup = qScopeGuard([prevStartup]() {
+        apptheme::setStartupPage(prevStartup);
+    });
+    apptheme::setStartupPage(QStringLiteral("home"));
+
     QSettings settings(QSettings::defaultFormat(),
                        QSettings::UserScope,
                        QStringLiteral("LiHao"),
@@ -867,6 +886,10 @@ void WindowTests::startupPage()
         QStringLiteral("sessionTabs"));
     QVERIFY(freshStack != 0);
     QVERIFY(freshTabs != 0);
+    QCOMPARE(freshStack->currentWidget()->objectName(),
+             QStringLiteral("workbenchPage"));
+    QCOMPARE(freshTabs->count(), 0);
+    freshWindow.launchWorkflow(QStringLiteral("binary"));
     QCOMPARE(freshStack->currentWidget()->objectName(),
              QStringLiteral("binaryWorkflowPage"));
     QCOMPARE(freshTabs->count(), 1);
@@ -907,6 +930,7 @@ void WindowTests::startupPage()
     settings.setValue(QStringLiteral("home/autoSession/stopAtMaxDifferences"), true);
     settings.sync();
 
+    apptheme::setStartupPage(QStringLiteral("binary"));
     CompareWindow recentWindow;
     recentWindow.show();
     QVERIFY(recentWindow.openStartupArguments(QStringList()));
@@ -1250,12 +1274,14 @@ void WindowTests::exposesComparisonWorkspace()
     QCOMPARE(tabs->tabText(0), QString::fromUtf8("二进制比较"));
     QVERIFY(tabs->isVisible());
 
-    QToolBar* toolBar = window.findChild<QToolBar*>(QStringLiteral("mainToolBar"));
+    QCOMPARE(window.findChild<QToolBar*>(QStringLiteral("mainToolBar")), nullptr);
+    TitleBar* titleBar = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
     QMenuBar* menuBar = window.findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
-    QVERIFY(toolBar != 0);
+    ResponsiveCommandBar* binaryBar = window.findChild<ResponsiveCommandBar*>(
+        QStringLiteral("binaryCommandBar"));
+    QVERIFY(titleBar != 0 && titleBar->isVisible() && titleBar->height() == 38);
     QVERIFY(menuBar != 0);
-    QCOMPARE(toolBar->iconSize(), QSize(16, 16));
-    QCOMPARE(toolBar->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
+    QVERIFY(binaryBar != 0 && binaryBar->isVisible());
 
     QVERIFY(window.findChild<QFrame*>(QStringLiteral("legendFrame")) != 0);
     QVERIFY(window.findChild<QFrame*>(QStringLiteral("legendFrame"))->maximumHeight() <= 22);
@@ -1310,21 +1336,21 @@ void WindowTests::exposesComparisonWorkspace()
             > window.styleSheet().lastIndexOf(
                 QStringLiteral("QComboBox:focus:enabled, QSpinBox:focus:enabled")));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QToolBar#mainToolBar QToolButton:pressed:enabled")));
+        QStringLiteral("QWidget#mainTitleBar")));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QToolBar#mainToolBar QToolButton:checked:enabled")));
+        QStringLiteral("QAbstractButton[filterPill=\"true\"]:checked:enabled")));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QToolBar#mainToolBar QToolButton:disabled")));
+        QStringLiteral("QWidget#sessionStatusBar QLabel[statusRole=\"true\"]")));
     QVERIFY(window.styleSheet().contains(
         QStringLiteral("QWidget QToolButton { min-height: 24px;")));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QWidget QToolButton:hover:enabled { background: #eef6fc;")));
+        QStringLiteral("QWidget QToolButton:hover:enabled")));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QWidget QToolButton:pressed:enabled { background: #dcecf8;")));
+        QStringLiteral("QWidget QToolButton:pressed:enabled")));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QWidget QToolButton:checked:enabled { background: #dceaf8;")));
+        QStringLiteral("QWidget QToolButton:checked:enabled")));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QWidget QToolButton:disabled { color: #9aa4af; background: #edf1f5;")));
+        QStringLiteral("QWidget QToolButton:disabled")));
     QVERIFY(window.styleSheet().contains(
         QStringLiteral("QToolButton[sectionToggle=\"true\"]:pressed:enabled")));
     QVERIFY(window.styleSheet().contains(
@@ -1333,10 +1359,6 @@ void WindowTests::exposesComparisonWorkspace()
         QStringLiteral("QToolButton[sectionToggle=\"true\"]:disabled")));
     QVERIFY(!window.styleSheet().startsWith(QStringLiteral("QToolButton {")));
     QVERIFY(!window.styleSheet().contains(QStringLiteral("}QToolButton {")));
-    QVERIFY(window.styleSheet().lastIndexOf(
-                QStringLiteral("QToolBar#mainToolBar QToolButton:disabled"))
-            > window.styleSheet().lastIndexOf(
-                QStringLiteral("QToolBar#mainToolBar QToolButton:checked:enabled")));
     QVERIFY(window.styleSheet().lastIndexOf(
                 QStringLiteral("QWidget QToolButton:disabled"))
             > window.styleSheet().lastIndexOf(
@@ -1364,28 +1386,24 @@ void WindowTests::exposesComparisonWorkspace()
     QVERIFY(differencesOnly != 0);
     QVERIFY(differencesOnly->isCheckable());
     QAction* allAction = window.findChild<QAction*>(QStringLiteral("binaryAllAction"));
-    QAction* sameAction = window.findChild<QAction*>(QStringLiteral("binarySameAction"));
     QAction* rulesAction = window.findChild<QAction*>(QStringLiteral("binaryRulesAction"));
     QAction* formatAction = window.findChild<QAction*>(QStringLiteral("binaryFormatAction"));
-    QAction* copyAction = window.findChild<QAction*>(QStringLiteral("binaryCopySectionAction"));
     QVERIFY(allAction != 0 && allAction->isChecked());
-    QVERIFY(sameAction != 0 && !sameAction->isEnabled());
+    QCOMPARE(window.findChild<QAction*>(QStringLiteral("binarySameAction")), nullptr);
     QVERIFY(rulesAction != 0 && rulesAction->isEnabled());
     QVERIFY(formatAction != 0 && formatAction->isEnabled());
-    QVERIFY(copyAction != 0 && !copyAction->isEnabled());
-    const QList<QAction*> toolbarActions = toolBar->actions();
+    QCOMPARE(window.findChild<QAction*>(QStringLiteral("binaryCopySectionAction")), nullptr);
     QAction* workbenchAction = window.findChild<QAction*>(
         QStringLiteral("workbenchAction"));
     QVERIFY(workbenchAction != 0);
-    QVERIFY(toolbarActions.contains(workbenchAction));
-    QCOMPARE(toolbarActions.indexOf(workbenchAction), 0);
-    QVERIFY(toolbarActions.indexOf(menuBar->actions().at(0)) >
-            toolbarActions.indexOf(workbenchAction));
-    QVERIFY(toolbarActions.indexOf(allAction) < toolbarActions.indexOf(differencesOnly));
-    QVERIFY(toolbarActions.indexOf(differencesOnly) < toolbarActions.indexOf(sameAction));
-    QVERIFY(toolbarActions.indexOf(sameAction) < toolbarActions.indexOf(rulesAction));
-    QVERIFY(toolbarActions.indexOf(rulesAction) < toolbarActions.indexOf(formatAction));
-    QVERIFY(toolbarActions.indexOf(formatAction) < toolbarActions.indexOf(copyAction));
+    QVERIFY(titleBar->homeButton() != 0 && titleBar->menuButton() != 0);
+    QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryAllButton")) != 0);
+    QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryDiffsButton")) != 0);
+    QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryNextButton")) != 0);
+    QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryPrevButton")) != 0);
+    QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryRulesButton")) != 0);
+    QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryFormatButton")) != 0);
+    QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryReloadButton")) != 0);
     QVERIFY(window.findChild<QAction*>(QStringLiteral("replaceAction")) != 0);
     QVERIFY(window.findChild<QAction*>(QStringLiteral("replaceAllAction")) != 0);
     QVERIFY(window.findChild<QStackedWidget*>(QStringLiteral("workflowStack")) != 0);
@@ -1761,16 +1779,23 @@ void WindowTests::recompareWorkflow()
 void WindowTests::messageBar()
 {
     CompareWindow window;
-    window.launchWorkflow(QStringLiteral("binary"));
+    window.showWorkbench();
     window.show();
     QStatusBar* messages = window.statusBar();
     QTRY_COMPARE(messages->height(), 0);
     messages->showMessage(QStringLiteral("工作区已保存"));
-    QTRY_VERIFY(messages->isVisible() && messages->height() > 0);
+    QTRY_VERIFY(messages->isVisible() && messages->height() > 0 && messages->height() <= 26);
     QCOMPARE(messages->currentMessage(), QStringLiteral("工作区已保存"));
     messages->clearMessage();
     QTRY_VERIFY(!messages->isVisible());
     QCOMPARE(messages->maximumHeight(), 0);
+
+    window.launchWorkflow(QStringLiteral("binary"));
+    QCoreApplication::processEvents();
+    QVERIFY(!messages->isVisible());
+    QCOMPARE(messages->height(), 0);
+    QLabel* binaryStatus = window.findChild<QLabel*>(QStringLiteral("binaryStatusLabel"));
+    QVERIFY(binaryStatus != 0 && binaryStatus->isVisible());
 }
 
 void WindowTests::shellActions()
@@ -1788,7 +1813,7 @@ void WindowTests::shellActions()
             ? QStringList{QStringLiteral("binaryStartAction"), QStringLiteral("binaryCancelAction"),
                           QStringLiteral("binaryPreviousDifferenceAction"), QStringLiteral("binaryNextDifferenceAction"),
                           QStringLiteral("binarySwapAction"), QStringLiteral("binaryAllAction"),
-                          QStringLiteral("binarySameAction"), QStringLiteral("differencesOnlyAction")}
+                          QStringLiteral("differencesOnlyAction")}
             : QStringList{kind + QStringLiteral("StartButtonMenuAction"), kind + QStringLiteral("CancelButtonMenuAction")};
         if (kind == QStringLiteral("text")) {
             names << QStringLiteral("textSwapAction")
@@ -2027,14 +2052,12 @@ void WindowTests::pagesFit()
             QVERIFY(window.grab().save(compactCaptureDir + QStringLiteral("/")
                                        + workflowId + QStringLiteral(".png")));
         }
-        QToolBar* embeddedToolBar = window.findChild<QToolBar*>(
-            QStringLiteral("mainToolBar"));
-        QVERIFY(embeddedToolBar != 0);
-        QVERIFY(!embeddedToolBar->isVisible());
+        QCOMPARE(window.findChild<QToolBar*>(QStringLiteral("mainToolBar")), nullptr);
+        TitleBar* titleBar = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
+        QVERIFY(titleBar != 0 && titleBar->isVisible() && titleBar->height() == 38);
         QStatusBar* globalStatusBar = window.findChild<QStatusBar*>();
         QVERIFY(globalStatusBar != 0);
         QVERIFY(!globalStatusBar->isVisible());
-        QCOMPARE(embeddedToolBar->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
         int primaryActions = 0;
         int dangerActions = 0;
         for (QAbstractButton* button : page->findChildren<QAbstractButton*>()) {
@@ -2073,9 +2096,9 @@ void WindowTests::pagesFit()
     window.launchWorkflow(QStringLiteral("binary"));
     QCOMPARE(stack->currentWidget(),
              window.findChild<QWidget*>(QStringLiteral("binaryWorkflowPage")));
-    QCOMPARE(window.findChild<QToolBar*>(QStringLiteral("mainToolBar"))->toolButtonStyle(),
-             Qt::ToolButtonTextBesideIcon);
-    QToolBar* toolBar = window.findChild<QToolBar*>(QStringLiteral("mainToolBar"));
+    QCOMPARE(window.findChild<QToolBar*>(QStringLiteral("mainToolBar")), nullptr);
+    ResponsiveCommandBar* binaryBar = window.findChild<ResponsiveCommandBar*>(
+        QStringLiteral("binaryCommandBar"));
     QFrame* ruleFrame = window.findChild<QFrame*>(QStringLiteral("ruleFrame"));
     QFrame* parameterFrame = window.findChild<QFrame*>(QStringLiteral("parameterFrame"));
     QToolButton* parameterToggle = window.findChild<QToolButton*>(
@@ -2083,14 +2106,14 @@ void WindowTests::pagesFit()
     QLabel* parameterSummary = window.findChild<QLabel*>(QStringLiteral("parameterSummary"));
     QCheckBox* stopAtMax = window.findChild<QCheckBox*>(
         QStringLiteral("stopAtMaxDifferences"));
-    QVERIFY(toolBar != 0);
-    QVERIFY(toolBar->isVisible());
+    QVERIFY(binaryBar != 0);
+    QVERIFY(binaryBar->isVisible());
     QVERIFY(ruleFrame != 0);
     QVERIFY(parameterFrame != 0);
     QVERIFY(parameterToggle != 0);
     QVERIFY(parameterSummary != 0);
     QVERIFY(stopAtMax != 0);
-    QVERIFY(toolBar->height() <= 42);
+    QVERIFY(binaryBar->height() <= 42);
     QVERIFY(ruleFrame->height() <= 42);
     QVERIFY(!parameterFrame->isVisible());
     QVERIFY(parameterSummary->text().contains(QString::fromUtf8("自动显示差异")));
@@ -2119,9 +2142,10 @@ void WindowTests::shellHabits()
     QCoreApplication::processEvents();
 
     QMenuBar* menuBar = window.findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
-    QToolBar* toolBar = window.findChild<QToolBar*>(QStringLiteral("mainToolBar"));
+    QCOMPARE(window.findChild<QToolBar*>(QStringLiteral("mainToolBar")), nullptr);
+    TitleBar* titleBar = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
     QVERIFY(menuBar != 0);
-    QVERIFY(toolBar != 0);
+    QVERIFY(titleBar != 0 && titleBar->isVisible());
 
     const QStringList expectedMenus = {
         QString::fromUtf8("会话"), QString::fromUtf8("文件"),
@@ -2151,7 +2175,6 @@ void WindowTests::shellHabits()
     const QStringList expectedNewSessionActions = {
         QStringLiteral("binaryCompareAction"),
         QStringLiteral("folderCompareAction"),
-        QStringLiteral("folderSyncSessionAction"),
         QStringLiteral("folderMergeAction"),
         QStringLiteral("textCompareAction"),
         QStringLiteral("textMergeAction"),
@@ -2174,11 +2197,7 @@ void WindowTests::shellHabits()
         QVERIFY2(action->toolTip().contains(QRegularExpression(QStringLiteral("[\\x{4e00}-\\x{9fff}]"))),
                  qPrintable(name + QStringLiteral(" tooltip should be Chinese")));
     }
-    QAction* folderSyncAction = window.findChild<QAction*>(
-        QStringLiteral("folderSyncSessionAction"));
-    QVERIFY(folderSyncAction != 0);
-    QVERIFY(!folderSyncAction->isEnabled());
-    QVERIFY(folderSyncAction->toolTip().contains(QString::fromUtf8("文件夹比较")));
+    QCOMPARE(window.findChild<QAction*>(QStringLiteral("folderSyncSessionAction")), nullptr);
     QAction* workbenchAction = window.findChild<QAction*>(
         QStringLiteral("workbenchAction"));
     QVERIFY(workbenchAction != 0);
@@ -2191,7 +2210,6 @@ void WindowTests::shellHabits()
         QStringLiteral("loadWorkspaceAction"),
         QStringLiteral("binaryAllAction"),
         QStringLiteral("differencesOnlyAction"),
-        QStringLiteral("binarySameAction"),
         QStringLiteral("binaryNextDifferenceAction"),
         QStringLiteral("binaryPreviousDifferenceAction"),
         QStringLiteral("binaryRecompareAction"),
@@ -2224,19 +2242,15 @@ void WindowTests::shellHabits()
     QCOMPARE(searchMenu->actions().at(1),
              window.findChild<QAction*>(QStringLiteral("binaryPreviousDifferenceAction")));
 
-    const QList<QAction*> toolbarActions = toolBar->actions();
-    QVERIFY(toolbarActions.contains(workbenchAction));
-    QCOMPARE(toolbarActions.indexOf(workbenchAction), 0);
-    QVERIFY(toolbarActions.contains(window.findChild<QAction*>(
-        QStringLiteral("loadSessionAction"))));
-    QVERIFY(toolbarActions.contains(window.findChild<QAction*>(
-        QStringLiteral("saveSessionAction"))));
-    QVERIFY(toolbarActions.contains(window.findChild<QAction*>(
-        QStringLiteral("binaryNextDifferenceAction"))));
-    QVERIFY(toolbarActions.contains(window.findChild<QAction*>(
-        QStringLiteral("binaryPreviousDifferenceAction"))));
-    QVERIFY(toolbarActions.contains(window.findChild<QAction*>(
-        QStringLiteral("binaryRecompareAction"))));
+    QCOMPARE(window.findChild<QAction*>(QStringLiteral("binarySameAction")), nullptr);
+    QVERIFY(titleBar->findChild<QToolButton*>(QStringLiteral("homeTabButton")) != 0);
+    QVERIFY(titleBar->findChild<QToolButton*>(QStringLiteral("mainMenuButton")) != 0);
+    QVERIFY(titleBar->findChild<QToolButton*>(QStringLiteral("newTabButton")) != 0);
+    QVERIFY(titleBar->findChild<QToolButton*>(QStringLiteral("titleSearchButton")) != 0);
+    QVERIFY(titleBar->findChild<QToolButton*>(QStringLiteral("titleThemeButton")) != 0);
+    QVERIFY(window.findChild<QToolButton*>(QStringLiteral("binaryReloadButton")) != 0);
+    QVERIFY(window.findChild<QToolButton*>(QStringLiteral("binaryNextButton")) != 0);
+    QVERIFY(window.findChild<QToolButton*>(QStringLiteral("binaryPrevButton")) != 0);
 }
 
 void WindowTests::binaryAutoCompare()
@@ -3169,18 +3183,20 @@ void WindowTests::textViewport()
 
     auto* page = window.findChild<TextCompareDialog*>(QStringLiteral("textWorkflowPage"));
     QVERIFY(page);
-    QList<QMenuBar*> menus;
+    auto* mainTitle = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
+    QVERIFY(mainTitle && mainTitle->isVisible() && mainTitle->height() == 38);
+    QMenuBar* classicMenus = window.centralWidget()->findChild<QMenuBar*>(
+        QStringLiteral("sessionMenuBar"), Qt::FindDirectChildrenOnly);
+    QVERIFY(classicMenus && !classicMenus->isVisible());
     for (auto* bar : window.findChildren<QMenuBar*>()) {
-        if (bar->isVisible()) menus.append(bar);
+        QVERIFY(!bar->isVisible());
     }
-    QCOMPARE(menus.size(), 1);
-    QVERIFY(page->isAncestorOf(menus.first()));
     auto* newSession = window.findChild<QAction*>(QStringLiteral("newSessionRootAction"));
-    QVERIFY(!menus.first()->actions().isEmpty());
-    auto* session = menus.first()->actions().first()->menu();
+    QVERIFY(!classicMenus->actions().isEmpty());
+    auto* session = classicMenus->actions().first()->menu();
     QVERIFY(session && newSession && newSession->isVisible()
             && session->actions().count(newSession) == 1);
-    QList<QWidget*> controls = {menus.first()};
+    QList<QWidget*> controls = {mainTitle};
     for (const char* name : {"textLeftPath", "textRightPath", "textLeftBrowse", "textRightBrowse",
                              "textLeftPathSavePlaceholder", "textRightPathSavePlaceholder",
                              "textLeftPane", "textRightPane", "textStatus"}) {
@@ -3214,7 +3230,7 @@ void WindowTests::textViewport()
                                                       + QStringLiteral(".png"))));
     }
     window.showWorkbench();
-    QVERIFY(window.menuBar()->isVisible());
+    QVERIFY(mainTitle->isVisible() && !classicMenus->isVisible());
 }
 
 void WindowTests::queuedRecompare()
@@ -3568,10 +3584,15 @@ void WindowTests::folderShell()
     }
     auto* page = window.findChild<FolderCompareDialog*>();
     QVERIFY(page);
-    auto* menus = page->findChild<QMenuBar*>();
-    QVERIFY(menus && menus->isVisible() && !window.menuBar()->isVisible());
+    auto* mainTitle = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
+    QVERIFY(mainTitle && mainTitle->isVisible() && mainTitle->height() == 38);
+    auto* nestedMenus = page->findChild<QMenuBar*>();
+    QVERIFY(!nestedMenus || !nestedMenus->isVisible());
+    auto* classicMenus = window.centralWidget()->findChild<QMenuBar*>(
+        QStringLiteral("sessionMenuBar"), Qt::FindDirectChildrenOnly);
+    QVERIFY(classicMenus && !classicMenus->isVisible());
     auto* newSession = window.findChild<QAction*>(QStringLiteral("newSessionRootAction"));
-    QVERIFY(newSession && menus->actions().first()->menu()->actions().contains(newSession));
+    QVERIFY(newSession && classicMenus->actions().first()->menu()->actions().contains(newSession));
     auto* results = page->findChild<QTableView*>(QStringLiteral("folderResults"));
     auto* status = page->findChild<QLabel*>(QStringLiteral("folderStatus"));
     QVERIFY(results && status);
@@ -3775,10 +3796,15 @@ void WindowTests::tableShell()
 
     auto* page = window.findChild<TableCompareDialog*>();
     QVERIFY(page);
-    auto* menus = page->findChild<QMenuBar*>();
-    QVERIFY(menus && menus->isVisible() && !window.menuBar()->isVisible());
+    auto* mainTitle = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
+    QVERIFY(mainTitle && mainTitle->isVisible() && mainTitle->height() == 38);
+    auto* nestedMenus = page->findChild<QMenuBar*>();
+    QVERIFY(!nestedMenus || !nestedMenus->isVisible());
+    auto* classicMenus = window.centralWidget()->findChild<QMenuBar*>(
+        QStringLiteral("sessionMenuBar"), Qt::FindDirectChildrenOnly);
+    QVERIFY(classicMenus && !classicMenus->isVisible());
     auto* newSession = window.findChild<QAction*>(QStringLiteral("newSessionRootAction"));
-    QVERIFY(newSession && menus->actions().first()->menu()->actions().contains(newSession));
+    QVERIFY(newSession && classicMenus->actions().first()->menu()->actions().contains(newSession));
 
     auto* leftResults = page->findChild<QTableView*>(QStringLiteral("tableResults"));
     auto* status = page->findChild<QLabel*>(QStringLiteral("tableStatus"));
@@ -3786,6 +3812,11 @@ void WindowTests::tableShell()
     QVERIFY(sendDrop(leftResults, {left, right}));
     QTRY_VERIFY_WITH_TIMEOUT(status->text().contains(QStringLiteral("表格比较完成")), 5000);
     QTRY_VERIFY(!page->busy());
+    QCOMPARE(leftResults->model()->rowCount(), 2);
+    auto* diffFilter = page->findChild<QToolButton*>(QStringLiteral("tableDifferencesButton"));
+    QVERIFY(diffFilter != 0);
+    diffFilter->click();
+    QCoreApplication::processEvents();
     QCOMPARE(leftResults->model()->rowCount(), 1);
     QVERIFY2(status->contentsRect().width() >= status->fontMetrics().horizontalAdvance(status->text()),
              qPrintable(status->text()));
@@ -3953,9 +3984,14 @@ void WindowTests::readonlyShell()
         QCoreApplication::processEvents();
         QWidget* page = stack->currentWidget();
         QVERIFY2(page != nullptr, spec.workflow);
-        auto* menus = page->findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
-        QVERIFY2(menus && menus->isVisible() && !window.menuBar()->isVisible(), spec.workflow);
-        QVERIFY2(menus->actions().first()->menu()->actions().contains(newSession), spec.workflow);
+        auto* mainTitle = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
+        QVERIFY2(mainTitle && mainTitle->isVisible() && mainTitle->height() == 38, spec.workflow);
+        auto* nestedMenus = page->findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
+        QVERIFY2(!nestedMenus || !nestedMenus->isVisible(), spec.workflow);
+        auto* classicMenus = window.centralWidget()->findChild<QMenuBar*>(
+            QStringLiteral("sessionMenuBar"), Qt::FindDirectChildrenOnly);
+        QVERIFY2(classicMenus && !classicMenus->isVisible(), spec.workflow);
+        QVERIFY2(classicMenus->actions().first()->menu()->actions().contains(newSession), spec.workflow);
         QCOMPARE(page->findChildren<QWidget*>(QStringLiteral("sessionCommandRow")).size(), 1);
         QCOMPARE(page->findChildren<QWidget*>(QStringLiteral("sessionPathBar")).size(), 1);
         for (const char* name : {spec.leftPath, spec.rightPath, spec.leftView, spec.rightView, spec.status}) {
@@ -4153,9 +4189,14 @@ void WindowTests::mergeShell()
         QCoreApplication::processEvents();
         QWidget* page = stack->currentWidget();
         QVERIFY2(page != nullptr, spec.first);
-        auto* menus = page->findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
-        QVERIFY2(menus && menus->isVisible() && !window.menuBar()->isVisible(), spec.first);
-        QVERIFY2(menus->actions().first()->menu()->actions().contains(newSession), spec.first);
+        auto* mainTitle = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
+        QVERIFY2(mainTitle && mainTitle->isVisible() && mainTitle->height() == 38, spec.first);
+        auto* nestedMenus = page->findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
+        QVERIFY2(!nestedMenus || !nestedMenus->isVisible(), spec.first);
+        auto* classicMenus = window.centralWidget()->findChild<QMenuBar*>(
+            QStringLiteral("sessionMenuBar"), Qt::FindDirectChildrenOnly);
+        QVERIFY2(classicMenus && !classicMenus->isVisible(), spec.first);
+        QVERIFY2(classicMenus->actions().first()->menu()->actions().contains(newSession), spec.first);
         QCOMPARE(page->findChildren<QWidget*>(QStringLiteral("sessionCommandRow")).size(), 1);
         QCOMPARE(page->findChildren<QWidget*>(QStringLiteral("sessionPathBar")).size(), 1);
         for (const QString& name : spec.second) {
@@ -4321,10 +4362,13 @@ void WindowTests::dropStatus()
 
     CompareWindow window;
     window.resize(1000, 680);
+    window.launchWorkflow(QStringLiteral("binary"));
     window.show();
     QCoreApplication::processEvents();
     HexViewWidget* content = window.findChild<HexViewWidget*>(QStringLiteral("leftHexView"));
+    QLabel* binaryStatus = window.findChild<QLabel*>(QStringLiteral("binaryStatusLabel"));
     QVERIFY(content != 0);
+    QVERIFY(binaryStatus != 0);
 
     QMimeData mimeData;
     mimeData.setUrls(QList<QUrl>() << QUrl::fromLocalFile(path));
@@ -4332,17 +4376,20 @@ void WindowTests::dropStatus()
                                Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(content, &enterEvent);
     QVERIFY(enterEvent.isAccepted());
-    QVERIFY(window.statusBar()->currentMessage().contains(QStringLiteral("可以")));
+    QVERIFY(binaryStatus->text().contains(QStringLiteral("可以")));
+    QVERIFY(!window.statusBar()->isVisible());
 
     QDragMoveEvent moveEvent(QPoint(4, 4), Qt::CopyAction, &mimeData,
                              Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(content, &moveEvent);
     QVERIFY(moveEvent.isAccepted());
-    QVERIFY(window.statusBar()->currentMessage().contains(QStringLiteral("松开")));
+    QVERIFY(binaryStatus->text().contains(QStringLiteral("松开")));
+    QVERIFY(!window.statusBar()->isVisible());
 
     QDragLeaveEvent leaveEvent;
     QApplication::sendEvent(content, &leaveEvent);
-    QVERIFY(window.statusBar()->currentMessage().isEmpty());
+    QVERIFY(!binaryStatus->text().contains(QStringLiteral("松开")));
+    QVERIFY(!window.statusBar()->isVisible());
 }
 
 void WindowTests::dropConfirm()
@@ -4678,6 +4725,16 @@ void WindowTests::helpContent()
 
 void WindowTests::settingsScope()
 {
+    const auto restoreSettings = qScopeGuard([]() {
+        apptheme::setMode(apptheme::Mode::System);
+        apptheme::setAccentMode(apptheme::AccentMode::Brand);
+        apptheme::setStartupPage(QStringLiteral("home"));
+        apptheme::setClassicMenu(false);
+        apptheme::setMonoFontFamily(QString());
+        apptheme::setMonoFontSize(10);
+        formatregistry::reset();
+    });
+
     CompareWindow window;
     window.setThemeMode(QStringLiteral("light"));
     window.show();
@@ -4688,18 +4745,20 @@ void WindowTests::settingsScope()
     SettingsDialog* dialog = window.findChild<SettingsDialog*>(QStringLiteral("settingsDialog"));
     QTRY_VERIFY(dialog != 0);
 
-    QTabWidget* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("settingsTabs"));
+    QListWidget* nav = dialog->findChild<QListWidget*>(QStringLiteral("settingsNav"));
+    QStackedWidget* pages = dialog->findChild<QStackedWidget*>(QStringLiteral("settingsPages"));
     QComboBox* themeCombo = dialog->findChild<QComboBox*>(QStringLiteral("settingsThemeMode"));
-    QVERIFY(themeCombo != 0);
+    QComboBox* accentCombo = dialog->findChild<QComboBox*>(QStringLiteral("settingsAccentMode"));
+    QComboBox* startupCombo = dialog->findChild<QComboBox*>(QStringLiteral("settingsStartupPage"));
+    QComboBox* monoFamily = dialog->findChild<QComboBox*>(QStringLiteral("settingsMonoFamily"));
+    QSlider* monoSize = dialog->findChild<QSlider*>(QStringLiteral("settingsMonoSize"));
+    QPlainTextEdit* fontPreview = dialog->findChild<QPlainTextEdit*>(QStringLiteral("settingsFontPreview"));
+    QVERIFY(nav != 0 && pages != 0);
+    QCOMPARE(nav->count(), 5);
+    QCOMPARE(pages->count(), 5);
+    QVERIFY(themeCombo != 0 && accentCombo != 0 && startupCombo != 0);
+    QVERIFY(monoFamily != 0 && monoSize != 0 && fontPreview != 0);
     QCOMPARE(themeCombo->count(), 3);
-    QTextBrowser* shortcuts = dialog->findChild<QTextBrowser*>(
-        QStringLiteral("settingsShortcutsInformation"));
-    QTextBrowser* reports = dialog->findChild<QTextBrowser*>(
-        QStringLiteral("settingsReportInformation"));
-    QVERIFY(tabs != 0);
-    QCOMPARE(tabs->count(), 4);
-    QVERIFY(shortcuts != 0);
-    QVERIFY(reports != 0);
     QTableWidget* formatTable = dialog->findChild<QTableWidget*>(
         QStringLiteral("settingsFormatTable"));
     QCheckBox* archiveFormat = dialog->findChild<QCheckBox*>(
@@ -4714,8 +4773,6 @@ void WindowTests::settingsScope()
     QVERIFY(archiveFormat->isChecked());
     QVERIFY(resetFormats != 0);
     QVERIFY(archiveAction != 0);
-    QVERIFY(shortcuts->toPlainText().contains(QString::fromUtf8("快捷键编辑与冲突检测尚未实现")));
-    QVERIFY(reports->toPlainText().contains(QString::fromUtf8("当前没有统一打印总线")));
     const QString settingsCapturePath = qEnvironmentVariable("COMPARE_SETTINGS_CAPTURE");
     if (!settingsCapturePath.isEmpty()) {
         QCoreApplication::processEvents();
@@ -4723,13 +4780,18 @@ void WindowTests::settingsScope()
     }
 
     themeCombo->setCurrentIndex(themeCombo->findData(QStringLiteral("dark")));
+    accentCombo->setCurrentIndex(accentCombo->findData(QStringLiteral("system")));
+    startupCombo->setCurrentIndex(startupCombo->findData(QStringLiteral("text")));
+    monoSize->setValue(12);
+    QCOMPARE(fontPreview->font().pointSize(), 12);
     archiveFormat->setChecked(false);
     resetFormats->click();
     QVERIFY(archiveFormat->isChecked());
     archiveFormat->setChecked(false);
     dialog->accept();
     QTRY_VERIFY(window.isDarkTheme());
-    QTRY_VERIFY(window.styleSheet().contains(QStringLiteral("#16191e")));
+    QTRY_VERIFY(window.styleSheet().contains(
+        apptheme::tokens(true).canvas.name(), Qt::CaseInsensitive));
     QSettings settings(QSettings::defaultFormat(),
                        QSettings::UserScope,
                        QStringLiteral("LiHao"),
@@ -4737,11 +4799,54 @@ void WindowTests::settingsScope()
     settings.sync();
     QCOMPARE(settings.value(QStringLiteral("appearance/themeMode")).toString(),
              QStringLiteral("dark"));
+    QCOMPARE(settings.value(QStringLiteral("appearance/accentMode")).toString(),
+             QStringLiteral("system"));
+    QCOMPARE(settings.value(QStringLiteral("appearance/startupPage")).toString(),
+             QStringLiteral("text"));
+    QCOMPARE(settings.value(QStringLiteral("appearance/monoFontSize")).toInt(), 12);
     QVERIFY(!settings.contains(QStringLiteral("appearance/darkTheme")));
     QVERIFY(!archiveAction->isEnabled());
     QVERIFY(archiveAction->toolTip().contains(QString::fromUtf8("设置中禁用")));
     window.setThemeMode(QStringLiteral("system"));
-    formatregistry::reset();
+}
+
+void WindowTests::commandPalette()
+{
+    CompareWindow window;
+    window.resize(1024, 680);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    QAction* cmdAction = window.findChild<QAction*>(QStringLiteral("cmdPaletteAction"));
+    QVERIFY(cmdAction != nullptr);
+    QCOMPARE(cmdAction->shortcut(), QKeySequence(QStringLiteral("Ctrl+K")));
+
+    // 1. Trigger and dismiss via Esc
+    cmdAction->trigger();
+    QDialog* palette = window.findChild<QDialog*>(QStringLiteral("cmdPaletteDialog"));
+    QTRY_VERIFY(palette != nullptr && palette->isVisible());
+    QLineEdit* search = palette->findChild<QLineEdit*>(QStringLiteral("cmdPaletteSearch"));
+    QListWidget* list = palette->findChild<QListWidget*>(QStringLiteral("cmdPaletteList"));
+    QVERIFY(search != nullptr && list != nullptr);
+    QVERIFY(list->count() >= 12);
+    QTest::keyClick(search, Qt::Key_Escape);
+    QTRY_VERIFY(window.findChild<QDialog*>(QStringLiteral("cmdPaletteDialog")) == nullptr);
+
+    // 2. Trigger, filter "文本比较" and execute with Enter
+    cmdAction->trigger();
+    palette = window.findChild<QDialog*>(QStringLiteral("cmdPaletteDialog"));
+    QTRY_VERIFY(palette != nullptr && palette->isVisible());
+    search = palette->findChild<QLineEdit*>(QStringLiteral("cmdPaletteSearch"));
+    list = palette->findChild<QListWidget*>(QStringLiteral("cmdPaletteList"));
+    QVERIFY(search != nullptr && list != nullptr);
+    search->setText(QStringLiteral("wb"));
+    QCoreApplication::processEvents();
+    QVERIFY(list->count() >= 1);
+    QTest::keyClick(search, Qt::Key_Return);
+    QTRY_VERIFY(window.findChild<QDialog*>(QStringLiteral("cmdPaletteDialog")) == nullptr);
+    QStackedWidget* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QTRY_VERIFY(stack != nullptr && stack->currentWidget() != nullptr
+                && stack->currentWidget()->objectName() != QStringLiteral("workbenchPage"));
 }
 
 void WindowTests::binaryReport()
@@ -4786,12 +4891,10 @@ void WindowTests::binaryReport()
     QVERIFY(dialog.findChild<QLabel*>(QStringLiteral("reportSpeedValue"))
                 ->text().contains(QStringLiteral("MiB/s")));
     QLabel* scope = dialog.findChild<QLabel*>(QStringLiteral("reportExportScope"));
-    QPushButton* printButton = dialog.findChild<QPushButton*>(
-        QStringLiteral("printReportButton"));
     QVERIFY(scope != 0);
     QVERIFY(scope->text().contains(QString::fromUtf8("当前有界保留")));
-    QVERIFY(printButton != 0);
-    QVERIFY(!printButton->isEnabled());
+    QVERIFY(scope->text().contains(QString::fromUtf8("浏览器")));
+    QCOMPARE(dialog.findChild<QPushButton*>(QStringLiteral("printReportButton")), nullptr);
 
     filter->setCurrentText(QString::fromUtf8("替换"));
     QCOMPARE(table->model()->rowCount(), 1);
@@ -5590,6 +5693,169 @@ void WindowTests::allWorkflowSideDrops()
             QTRY_VERIFY_WITH_TIMEOUT(!media->busy(), 10000);
         } else if (auto* registry = qobject_cast<RegistryCompareDialog*>(page)) {
             QTRY_VERIFY_WITH_TIMEOUT(!registry->busy(), 10000);
+        }
+    }
+}
+
+void WindowTests::u1VisualPolishRegression()
+{
+    const apptheme::AccentMode previousAccent = apptheme::currentAccentMode();
+    auto restoreAccent = qScopeGuard([previousAccent]() {
+        apptheme::setAccentMode(previousAccent);
+    });
+
+    QVERIFY(apptheme::monoFont().fixedPitch());
+    apptheme::setAccentMode(apptheme::AccentMode::System);
+    QCOMPARE(apptheme::currentAccentMode(), apptheme::AccentMode::System);
+    QVERIFY(apptheme::tokens(false).accent.isValid());
+    QVERIFY(apptheme::tokens(true).accent.isValid());
+    apptheme::setAccentMode(apptheme::AccentMode::Brand);
+    QCOMPARE(apptheme::currentAccentMode(), apptheme::AccentMode::Brand);
+
+    CompareWindow window;
+    window.launchWorkflow(QStringLiteral("folder"));
+    QCOMPARE(window.windowTitle(), QString::fromUtf8("文件夹比较"));
+    QVERIFY(!window.windowTitle().contains(QStringLiteral("Compare")));
+
+    QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(tabs != nullptr);
+    QVERIFY(tabs->count() >= 1);
+    auto* tabClose = qobject_cast<QToolButton*>(tabs->tabButton(0, QTabBar::RightSide));
+    QVERIFY(tabClose != nullptr);
+    QCOMPARE(tabClose->objectName(), QStringLiteral("sessionTabCloseButton"));
+
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString leftFile = tempDir.filePath(QStringLiteral("left.bin"));
+    const QString rightFile = tempDir.filePath(QStringLiteral("right.bin"));
+    {
+        QFile f(leftFile);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QByteArray(16, 'A'));
+    }
+    {
+        QFile f(rightFile);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QByteArray(4, 'A'));
+    }
+    HexViewWidget hexView;
+    QPalette pal = hexView.palette();
+    pal.setColor(QPalette::Base, Qt::white);
+    hexView.setPalette(pal);
+    hexView.resize(680, 180);
+    hexView.setFiles(rightFile, leftFile, 0, 0, 0);
+    hexView.setCurrentRange(0, 16);
+    const QImage rendered = hexView.grab().toImage();
+    for (int y = 0; y < rendered.height(); ++y) {
+        for (int x = 0; x < rendered.width(); ++x) {
+            const QColor px = rendered.pixelColor(x, y);
+            QVERIFY2(px != QColor(255, 210, 115) && px != QColor(98, 62, 18),
+                     "HexViewWidget must not flood missing tail cells with legacy yellow");
+        }
+    }
+}
+
+void WindowTests::u2ShellSkeletonRegression()
+{
+    const bool prevClassic = apptheme::classicMenu();
+    const QString prevStartup = apptheme::startupPage();
+    auto restore = qScopeGuard([prevClassic, prevStartup]() {
+        apptheme::setClassicMenu(prevClassic);
+        apptheme::setStartupPage(prevStartup);
+    });
+    apptheme::setClassicMenu(false);
+    apptheme::setStartupPage(QStringLiteral("home"));
+
+    CompareWindow window;
+    window.resize(1120, 700);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    TitleBar* titleBar = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
+    QVERIFY(titleBar != 0 && titleBar->isVisible() && titleBar->height() == 38);
+    QCOMPARE(window.findChild<QToolBar*>(QStringLiteral("mainToolBar")), nullptr);
+    QMenuBar* classicMenus = window.centralWidget()->findChild<QMenuBar*>(
+        QStringLiteral("sessionMenuBar"), Qt::FindDirectChildrenOnly);
+    QVERIFY(classicMenus != 0 && !classicMenus->isVisible());
+
+    QToolButton* maxBtn = titleBar->maxButton();
+    QVERIFY(maxBtn != 0 && maxBtn->isVisible());
+    const QPoint maxCenter = maxBtn->geometry().center();
+    QCOMPARE(titleBar->hitTestLocal(maxCenter), TitleBar::HitZone::MaxButton);
+    QCOMPARE(titleBar->hitTestLocal(titleBar->homeButton()->geometry().center()),
+             TitleBar::HitZone::Client);
+    const QPoint blankCaption(
+        (titleBar->addButton()->geometry().right() + titleBar->searchButton()->geometry().left()) / 2,
+        titleBar->height() / 2);
+    if (titleBar->searchButton()->geometry().left() - titleBar->addButton()->geometry().right() > 12) {
+        QCOMPARE(titleBar->hitTestLocal(blankCaption), TitleBar::HitZone::Caption);
+    }
+
+#ifdef Q_OS_WIN
+    if (QGuiApplication::platformName() == QLatin1String("windows")) {
+        const qreal dpr = window.devicePixelRatioF();
+        const QPoint globalLogical = maxBtn->mapToGlobal(maxBtn->rect().center());
+        const int physX = qRound(globalLogical.x() * dpr);
+        const int physY = qRound(globalLogical.y() * dpr);
+        const LRESULT hit = ::SendMessageW(
+            reinterpret_cast<HWND>(window.winId()),
+            WM_NCHITTEST,
+            0,
+            MAKELPARAM(physX, physY));
+        QCOMPARE(hit, static_cast<LRESULT>(HTMAXBUTTON));
+    }
+#endif
+
+    QAction* toggleClassic = window.findChild<QAction*>(QStringLiteral("classicMenuToggleAction"));
+    QVERIFY(toggleClassic != 0 && !toggleClassic->isChecked());
+    toggleClassic->trigger();
+    QCoreApplication::processEvents();
+    QVERIFY(classicMenus->isVisible());
+    QVERIFY(apptheme::classicMenu());
+    toggleClassic->trigger();
+    QCoreApplication::processEvents();
+    QVERIFY(!classicMenus->isVisible());
+    QVERIFY(!apptheme::classicMenu());
+
+    SettingsDialog settingsDialog;
+    auto* startupCombo = settingsDialog.findChild<QComboBox*>(QStringLiteral("settingsStartupPage"));
+    auto* classicCheck = settingsDialog.findChild<QCheckBox*>(QStringLiteral("settingsClassicMenu"));
+    QVERIFY(startupCombo != 0 && classicCheck != 0);
+    QCOMPARE(startupCombo->count(), 4);
+    QVERIFY(!classicCheck->isChecked());
+
+    const QStringList zombies = {
+        QStringLiteral("binarySameAction"),
+        QStringLiteral("binaryCopySectionAction"),
+        QStringLiteral("folderSyncSessionAction"),
+        QStringLiteral("textToolbarFormat"),
+        QStringLiteral("imageRangeMode"),
+        QStringLiteral("imageBlendMode"),
+        QStringLiteral("imageMinor"),
+        QStringLiteral("imageMetadata"),
+        QStringLiteral("tableMinorButton"),
+        QStringLiteral("tableCopyButton"),
+        QStringLiteral("archiveCopy"),
+        QStringLiteral("executableSame"),
+        QStringLiteral("executableCopy"),
+        QStringLiteral("mediaSame"),
+        QStringLiteral("mediaCopy"),
+        QStringLiteral("registryAll"),
+        QStringLiteral("registrySame"),
+        QStringLiteral("registryCopy"),
+        QStringLiteral("printReportButton")
+    };
+    const QStringList workflows = {
+        QStringLiteral("binary"), QStringLiteral("text"), QStringLiteral("folder"),
+        QStringLiteral("table"), QStringLiteral("image"), QStringLiteral("archive"),
+        QStringLiteral("executable"), QStringLiteral("media"), QStringLiteral("registry")
+    };
+    for (const QString& wf : workflows) {
+        window.launchWorkflow(wf);
+        QCoreApplication::processEvents();
+        for (const QString& z : zombies) {
+            QVERIFY2(window.findChild<QObject*>(z) == nullptr,
+                     qPrintable(wf + QStringLiteral(" still exposes zombie ") + z));
         }
     }
 }

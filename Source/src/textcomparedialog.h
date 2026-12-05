@@ -226,6 +226,7 @@ private:
     QLabel* statusLabel_;
     QLabel* comparisonStateLabel_;
     QLabel* editModeLabel_;
+    QLabel* encodingLabel_;
     QLabel* loadTimeLabel_;
     QLabel* differencePositionLabel_;
     QLabel* differenceDetailLabel_;
@@ -244,7 +245,6 @@ private:
     QToolButton* sameFilterButton_;
     QToolButton* contextFilterButton_;
     QToolButton* minorDifferencesButton_;
-    QToolButton* formatButton_;
     QToolButton* copyButton_;
     QAction* copyToRightAction_;
     QAction* copyToLeftAction_;

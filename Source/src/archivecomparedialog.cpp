@@ -295,9 +295,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
       statusLabel_(nullptr),
       advancedButton_(new QToolButton(this)),
       allButton_(new QToolButton(this)), differencesButton_(new QToolButton(this)),
-      sameButton_(new QToolButton(this)), copyButton_(new QToolButton(this)),
-      nextButton_(new QToolButton(this)), previousButton_(new QToolButton(this)),
-      swapButton_(new QToolButton(this)), reloadButton_(new QToolButton(this)),
+      sameButton_(new QToolButton(this)), swapButton_(new QToolButton(this)),
       startAction_(new QAction(text("重新比较"), this)),
       cancelAction_(new QAction(text("取消"), this)),
       leftBrowseAction_(new QAction(text("选择左侧压缩包..."), this)),
@@ -349,16 +347,13 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
         {allButton_, {QStringLiteral("archiveAll"), text("全部")}},
         {differencesButton_, {QStringLiteral("archiveDiffs"), text("差异")}},
         {sameButton_, {QStringLiteral("archiveSame"), text("相同")}},
-        {copyButton_, {QStringLiteral("archiveCopy"), text("复制")}},
-        {nextButton_, {QStringLiteral("archiveNext"), text("下一处")}},
-        {previousButton_, {QStringLiteral("archivePrevious"), text("上一处")}},
-        {swapButton_, {QStringLiteral("archiveSwap"), text("交换")}},
-        {reloadButton_, {QStringLiteral("archiveReload"), text("重新比较")}}
+        {swapButton_, {QStringLiteral("archiveSwap"), text("交换")}}
     };
     for (const auto& taskButton : taskButtons) { taskButton.first->setObjectName(taskButton.second.first); taskButton.first->setText(taskButton.second.second); }
     allButton_->setCheckable(true); differencesButton_->setCheckable(true); sameButton_->setCheckable(true); allButton_->setChecked(true);
-    copyButton_->setEnabled(false);
-    copyButton_->setToolTip(text("当前 ZIP 比较器为只读，不能原位修改归档。"));
+    for (QToolButton* pill : {allButton_, differencesButton_, sameButton_}) {
+        pill->setProperty("filterPill", true);
+    }
     pairedResults_->setObjectName(QStringLiteral("archivePairedResults"));
     pairedResults_->setSideTitles(text("左侧 ZIP A"), text("右侧 ZIP B"));
     table_ = pairedResults_->leftView();
@@ -406,11 +401,8 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     controls->addButton(allButton_, ResponsiveCommandBar::Essential, text("全部"));
     controls->addButton(differencesButton_, ResponsiveCommandBar::Essential, text("差异"));
     controls->addButton(sameButton_, ResponsiveCommandBar::Secondary);
-    controls->addButton(copyButton_, ResponsiveCommandBar::WideOnly);
-    controls->addButton(nextButton_, ResponsiveCommandBar::Essential, text("下一处"));
-    controls->addButton(previousButton_, ResponsiveCommandBar::Secondary);
-    controls->addButton(swapButton_, ResponsiveCommandBar::Essential, text("交换"));
-    controls->addButton(reloadButton_, ResponsiveCommandBar::Essential, text("重新比较"));
+    pairedResults_->attachNav(controls);
+    controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
@@ -462,9 +454,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     workflowux::setShellAction(allButton_, workflowux::ShellAll);
     workflowux::setShellAction(differencesButton_, workflowux::ShellDifferences);
     workflowux::setShellAction(swapButton_, workflowux::ShellSwap);
-    workflowux::setShellAction(reloadButton_, workflowux::ShellReload);
-    workflowux::setShellAction(nextButton_, workflowux::ShellNextDifference);
-    workflowux::setShellAction(previousButton_, workflowux::ShellPreviousDifference);
+    workflowux::setShellAction(startButton_, workflowux::ShellReload);
     connect(leftEdit_, &QLineEdit::textChanged, this, &ArchiveCompareDialog::notifyInputsChanged);
     connect(rightEdit_, &QLineEdit::textChanged, this, &ArchiveCompareDialog::notifyInputsChanged);
     connect(timestampsCheck_, &QCheckBox::toggled, this, &ArchiveCompareDialog::notifyInputsChanged);
@@ -478,10 +468,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     connect(allButton_, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(0); allButton_->setChecked(true); differencesButton_->setChecked(false); sameButton_->setChecked(false); });
     connect(differencesButton_, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(1); allButton_->setChecked(false); differencesButton_->setChecked(true); sameButton_->setChecked(false); });
     connect(sameButton_, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(2); allButton_->setChecked(false); differencesButton_->setChecked(false); sameButton_->setChecked(true); });
-    connect(nextButton_, &QToolButton::clicked, pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedNextDifference")), &QPushButton::click);
-    connect(previousButton_, &QToolButton::clicked, pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedPreviousDifference")), &QPushButton::click);
     connect(swapButton_, &QToolButton::clicked, this, &ArchiveCompareDialog::swapSides);
-    connect(reloadButton_, &QToolButton::clicked, this, &ArchiveCompareDialog::startCompare);
     connect(advancedButton_, &QToolButton::toggled, this,
             [this, sessionAdvancedRow](bool checked) {
         sessionAdvancedRow->setVisible(checked);
@@ -491,9 +478,8 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
     workflowux::configureExport(exportButton_, text("本次成功比较的全部 ZIP 条目，不受显示筛选影响"));
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
-                                allButton_, differencesButton_, sameButton_, nextButton_,
-                                previousButton_, swapButton_, reloadButton_, advancedButton_,
-                                startButton_, cancelButton_,
+                                allButton_, differencesButton_, sameButton_,
+                                swapButton_, advancedButton_, startButton_, cancelButton_,
                                 filterCombo_, exportButton_, pairedResults_->leftView()});
     setRunning(false);
 }
@@ -762,7 +748,6 @@ void ArchiveCompareDialog::setRunning(bool running)
     rightButton_->setEnabled(!running);
     timestampsCheck_->setEnabled(!running);
     swapButton_->setEnabled(!running);
-    reloadButton_->setEnabled(!running);
     advancedButton_->setEnabled(!running);
     startButton_->setEnabled(!running);
     cancelButton_->setEnabled(running);

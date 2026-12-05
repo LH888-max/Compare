@@ -197,10 +197,7 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
       exportButton_(new QPushButton(text("导出 CSV"), this)),
       differencesOnlyCheck_(new QCheckBox(text("仅显示不同属性"), this)),
       allButton_(new QToolButton(this)), differencesButton_(new QToolButton(this)),
-      sameButton_(new QToolButton(this)), minorButton_(new QToolButton(this)),
-      rulesButton_(new QToolButton(this)), nextButton_(new QToolButton(this)),
-      previousButton_(new QToolButton(this)), swapButton_(new QToolButton(this)),
-      reloadButton_(new QToolButton(this)),
+      swapButton_(new QToolButton(this)),
       startAction_(new QAction(text("重新比较"), this)),
       cancelAction_(new QAction(text("取消"), this)),
       leftBrowseAction_(new QAction(text("选择左侧文件..."), this)),
@@ -243,13 +240,7 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     const QList<QPair<QToolButton*, QPair<QString, QString>>> taskButtons = {
         {allButton_, {QStringLiteral("executableAll"), text("全部")}},
         {differencesButton_, {QStringLiteral("executableDiffs"), text("差异")}},
-        {sameButton_, {QStringLiteral("executableSame"), text("相同")}},
-        {minorButton_, {QStringLiteral("executableMinor"), text("次要")}},
-        {rulesButton_, {QStringLiteral("executableRules"), text("规则")}},
-        {nextButton_, {QStringLiteral("executableNext"), text("下一处")}},
-        {previousButton_, {QStringLiteral("executablePrevious"), text("上一处")}},
-        {swapButton_, {QStringLiteral("executableSwap"), text("交换")}},
-        {reloadButton_, {QStringLiteral("executableReload"), text("重新比较")}}
+        {swapButton_, {QStringLiteral("executableSwap"), text("交换")}}
     };
     for (const auto& taskButton : taskButtons) {
         taskButton.first->setObjectName(taskButton.second.first);
@@ -257,10 +248,9 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     }
     allButton_->setCheckable(true); allButton_->setChecked(true);
     differencesButton_->setCheckable(true);
-    sameButton_->setEnabled(false); minorButton_->setEnabled(false); rulesButton_->setEnabled(false);
-    sameButton_->setToolTip(text("当前字段模型不提供仅相同视图。"));
-    minorButton_->setToolTip(text("当前没有可验证的次要差异规则。"));
-    rulesButton_->setToolTip(text("当前 PE 字段比较没有独立规则编辑器。"));
+    for (QToolButton* pill : {allButton_, differencesButton_}) {
+        pill->setProperty("filterPill", true);
+    }
     progressBar_->setObjectName(QStringLiteral("executableProgress"));
     statusLabel_->setObjectName(QStringLiteral("executableStatus"));
     pairedResults_->setObjectName(QStringLiteral("executablePairedResults"));
@@ -304,13 +294,8 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
         QStringLiteral("executableCommandBar"), this);
     controls->addButton(allButton_, ResponsiveCommandBar::Essential, text("全部"));
     controls->addButton(differencesButton_, ResponsiveCommandBar::Essential, text("差异"));
-    controls->addButton(sameButton_, ResponsiveCommandBar::WideOnly);
-    controls->addButton(minorButton_, ResponsiveCommandBar::WideOnly);
-    controls->addButton(rulesButton_, ResponsiveCommandBar::Secondary);
-    controls->addButton(nextButton_, ResponsiveCommandBar::Essential, text("下一处"));
-    controls->addButton(previousButton_, ResponsiveCommandBar::Secondary);
-    controls->addButton(swapButton_, ResponsiveCommandBar::Essential, text("交换"));
-    controls->addButton(reloadButton_, ResponsiveCommandBar::Essential, text("重新比较"));
+    pairedResults_->attachNav(controls);
+    controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
@@ -358,9 +343,7 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     workflowux::setShellAction(allButton_, workflowux::ShellAll);
     workflowux::setShellAction(differencesButton_, workflowux::ShellDifferences);
     workflowux::setShellAction(swapButton_, workflowux::ShellSwap);
-    workflowux::setShellAction(reloadButton_, workflowux::ShellReload);
-    workflowux::setShellAction(nextButton_, workflowux::ShellNextDifference);
-    workflowux::setShellAction(previousButton_, workflowux::ShellPreviousDifference);
+    workflowux::setShellAction(startButton_, workflowux::ShellReload);
     connect(leftEdit_, &QLineEdit::textChanged, this, &ExecutableCompareDialog::notifyInputsChanged);
     connect(rightEdit_, &QLineEdit::textChanged, this, &ExecutableCompareDialog::notifyInputsChanged);
     connect(differencesOnlyCheck_, &QCheckBox::toggled, this, &ExecutableCompareDialog::notifyInputsChanged);
@@ -379,15 +362,12 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
         differencesOnlyCheck_->setChecked(true); differencesButton_->setChecked(true);
         allButton_->setChecked(false);
     });
-    connect(nextButton_, &QToolButton::clicked, pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedNextDifference")), &QPushButton::click);
-    connect(previousButton_, &QToolButton::clicked, pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedPreviousDifference")), &QPushButton::click);
     connect(swapButton_, &QToolButton::clicked, this, &ExecutableCompareDialog::swapSides);
-    connect(reloadButton_, &QToolButton::clicked, this, &ExecutableCompareDialog::startCompare);
     workflowux::configureExport(exportButton_, text("全部已读取的版本和 PE 字段"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
-                                allButton_, differencesButton_, nextButton_, previousButton_,
-                                swapButton_, reloadButton_, startButton_, cancelButton_,
+                                allButton_, differencesButton_,
+                                swapButton_, startButton_, cancelButton_,
                                 exportButton_, pairedResults_->leftView()});
     setRunning(false);
 }
@@ -642,7 +622,6 @@ void ExecutableCompareDialog::setRunning(bool running)
     leftButton_->setEnabled(!running);
     rightButton_->setEnabled(!running);
     swapButton_->setEnabled(!running);
-    reloadButton_->setEnabled(!running);
     startButton_->setEnabled(!running);
     cancelButton_->setEnabled(running);
     differencesOnlyCheck_->setEnabled(!running);

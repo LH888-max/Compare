@@ -80,16 +80,8 @@ private:
     QProgressBar* progressBar_;
     QLabel* statusLabel_;
     QToolButton* advancedButton_;
-    QToolButton* allButton_;
     QToolButton* differencesButton_;
-    QToolButton* sameButton_;
-    QToolButton* copyButton_;
-    QToolButton* nextButton_;
-    QToolButton* previousButton_;
     QToolButton* swapButton_;
-    QToolButton* reloadButton_;
-    QToolButton* expandButton_;
-    QToolButton* collapseButton_;
     QAction* startAction_;
     QAction* cancelAction_;
     QAction* leftBrowseAction_;

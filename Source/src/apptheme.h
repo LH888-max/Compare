@@ -2,6 +2,7 @@
 #define APPTHEME_H
 
 #include <QColor>
+#include <QFont>
 #include <QIcon>
 #include <QPalette>
 #include <QPixmap>
@@ -17,6 +18,30 @@ enum class Mode {
     System,
     Light,
     Dark
+};
+
+enum class AccentMode {
+    Brand,
+    System
+};
+
+struct Tokens {
+    QColor canvas;
+    QColor surface;
+    QColor elevated;
+    QColor sunken;
+    QColor border;
+    QColor borderStrong;
+    QColor textPrimary;
+    QColor textSecondary;
+    QColor textMuted;
+    QColor textDisabled;
+    QColor accent;
+    QColor accentFill;
+    QColor accentHover;
+    QColor accentPressed;
+    QColor accentSoft;
+    QColor accentBorder;
 };
 
 enum class IconId {
@@ -64,7 +89,11 @@ enum class IconId {
     Format,
     Structure,
     Upload,
-    Clipboard
+    Clipboard,
+    Close,
+    Menu,
+    Plus,
+    Search
 };
 
 Mode currentMode();
@@ -75,9 +104,29 @@ bool isDark(Mode mode);
 QString modeKey(Mode mode);
 Mode parseMode(const QString& key);
 
+AccentMode currentAccentMode();
+void setAccentMode(AccentMode mode);
+QString accentModeKey(AccentMode mode);
+AccentMode parseAccentMode(const QString& key);
+
+bool classicMenu();
+void setClassicMenu(bool enabled);
+QString startupPage();
+void setStartupPage(const QString& page);
+QString monoFontFamily();
+void setMonoFontFamily(const QString& family);
+int monoFontSize();
+void setMonoFontSize(int pointSize);
+
+Tokens tokens(bool dark);
+QColor accentColor(bool dark);
+QColor accentSoftColor(bool dark);
+QFont monoFont(int pointSize = -1);
+
 QPalette buildPalette(bool dark);
 QString buildStyleSheet(bool dark);
 void applyWindowFrame(QWidget* window, bool dark);
+void applyMainChrome(QWidget* window, bool dark);
 
 QString iconName(IconId id);
 QIcon icon(IconId id, const QColor& tint = QColor());

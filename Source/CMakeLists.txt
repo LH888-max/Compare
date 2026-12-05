@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 5.4.0.0 LANGUAGES CXX RC)
+project(Compare VERSION 5.5.0.0 LANGUAGES CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -79,6 +79,7 @@ target_link_libraries(bfc_qxlsx PUBLIC Qt6::Core Qt6::Gui Qt6::GuiPrivate)
 
 set(BFC_CORE_SOURCES
     src/apptheme.cpp
+    src/cmdpalette.cpp
     src/comparethread.cpp
     src/binarysession.cpp
     src/commandline.cpp
@@ -93,6 +94,7 @@ set(BFC_CORE_SOURCES
     src/diffoverviewwidget.cpp
     src/pairedresultview.cpp
     src/responsivecommandbar.cpp
+    src/titlebar.cpp
     src/workflowux.cpp
     src/filesearcher.cpp
     src/filesearchthread.cpp
@@ -116,6 +118,7 @@ set(BFC_CORE_SOURCES
     src/foldermerge.cpp
     src/foldermergedialog.cpp
     src/textcodec.cpp
+    src/textsyntax.cpp
     src/textcomparer.cpp
     src/texteditfile.cpp
     src/texteditdialog.cpp
@@ -153,6 +156,7 @@ set(BFC_CORE_SOURCES
     src/registryreport.cpp
     src/taskframework.cpp
     src/apptheme.h
+    src/cmdpalette.h
     src/appversion.h
     src/comparethread.h
     src/binarysession.h
@@ -168,6 +172,7 @@ set(BFC_CORE_SOURCES
     src/diffoverviewwidget.h
     src/pairedresultview.h
     src/responsivecommandbar.h
+    src/titlebar.h
     src/workflowux.h
     src/filesearcher.h
     src/filesearchthread.h
@@ -192,6 +197,7 @@ set(BFC_CORE_SOURCES
     src/foldermerge.h
     src/foldermergedialog.h
     src/textcomparer.h
+    src/textsyntax.h
     src/texteditfile.h
     src/texteditdialog.h
     src/textmerger.h

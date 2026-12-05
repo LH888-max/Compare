@@ -208,7 +208,7 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     typeSummary->setObjectName(QStringLiteral("reportTypeSummary"));
 
     QLabel* scope = new QLabel(
-        text("导出范围：当前有界保留的二进制差异及完整性状态。HTML、JSON、CSV 可用；打印尚未提供。"),
+        text("导出范围：当前有界保留的二进制差异及完整性状态。HTML、JSON、CSV 可用；如需打印，请先导出 HTML 后在浏览器中打印。"),
         this);
     scope->setObjectName(QStringLiteral("reportExportScope"));
     scope->setWordWrap(true);
@@ -231,13 +231,9 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     QPushButton* exportHtmlButton = new QPushButton(text("导出 HTML"), this);
     QPushButton* exportJsonButton = new QPushButton(text("导出 JSON"), this);
     QPushButton* exportCsvButton = new QPushButton(text("导出 CSV"), this);
-    QPushButton* printButton = new QPushButton(text("打印"), this);
     exportHtmlButton->setObjectName(QStringLiteral("exportHtmlButton"));
     exportJsonButton->setObjectName(QStringLiteral("exportJsonButton"));
     exportCsvButton->setObjectName(QStringLiteral("exportCsvButton"));
-    printButton->setObjectName(QStringLiteral("printReportButton"));
-    printButton->setEnabled(false);
-    printButton->setToolTip(text("当前版本没有统一打印总线；请先导出 HTML 后使用浏览器打印。"));
     exportHtmlButton->setToolTip(scope->text());
     exportJsonButton->setToolTip(scope->text());
     exportCsvButton->setToolTip(scope->text());
@@ -255,7 +251,6 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     buttonLayout->addWidget(exportHtmlButton);
     buttonLayout->addWidget(exportJsonButton);
     buttonLayout->addWidget(exportCsvButton);
-    buttonLayout->addWidget(printButton);
     buttonLayout->addStretch();
     buttonLayout->addWidget(buttons);
 

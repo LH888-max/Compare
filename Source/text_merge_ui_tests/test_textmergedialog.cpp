@@ -569,6 +569,11 @@ int main(int argc, char* argv[])
         anchorDlg.undoAnchor();
         failures += !require(anchorDlg.anchorCount() == 0,
                              "undoAnchor should revert the previous manual anchor");
+        failures += !require(anchorDlg.findChild<QObject*>(QStringLiteral("mergeBaseSyntaxHighlighter")) != nullptr
+                             && anchorDlg.findChild<QObject*>(QStringLiteral("mergeLeftSyntaxHighlighter")) != nullptr
+                             && anchorDlg.findChild<QObject*>(QStringLiteral("mergeRightSyntaxHighlighter")) != nullptr
+                             && anchorDlg.findChild<QObject*>(QStringLiteral("mergeOutputSyntaxHighlighter")) != nullptr,
+                             "TextMergeDialog should mount syntax highlighters on all four text panes");
     }
 
     if (failures == 0) std::cout << "All text merge dialog tests passed" << std::endl;

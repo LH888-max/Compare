@@ -7,6 +7,7 @@ class QAbstractButton;
 class QHBoxLayout;
 class QMenu;
 class QResizeEvent;
+class QSpacerItem;
 class QToolButton;
 
 class ResponsiveCommandBar : public QWidget {
@@ -48,6 +49,8 @@ private:
     QHBoxLayout* layout_;
     QToolButton* overflowButton_;
     QMenu* overflowMenu_;
+    QSpacerItem* trailingSpacer_;
+    bool hasExplicitStretch_;
     QList<Item*> items_;
     QList<AuxiliaryItem*> auxiliaryItems_;
     QString currentMode_;

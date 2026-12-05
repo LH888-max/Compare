@@ -1,4 +1,5 @@
 #include "tablecomparedialog.h"
+#include "apptheme.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -118,9 +119,7 @@ int main(int argc, char* argv[])
     QToolButton* allButton = dialog.findChild<QToolButton*>(QStringLiteral("tableAllButton"));
     QToolButton* differencesButton = dialog.findChild<QToolButton*>(QStringLiteral("tableDifferencesButton"));
     QToolButton* sameButton = dialog.findChild<QToolButton*>(QStringLiteral("tableSameButton"));
-    QToolButton* minorButton = dialog.findChild<QToolButton*>(QStringLiteral("tableMinorButton"));
     QToolButton* formatButton = dialog.findChild<QToolButton*>(QStringLiteral("tableFormatButton"));
-    QToolButton* copyButton = dialog.findChild<QToolButton*>(QStringLiteral("tableCopyButton"));
     QToolButton* swapButton = dialog.findChild<QToolButton*>(QStringLiteral("tableSwapButton"));
     if (!require(leftEdit && rightEdit && keyColumn && additionalKeyColumns && alignColumns
                  && ignoredColumns && numericTolerance && dateTimeTolerance
@@ -128,8 +127,8 @@ int main(int argc, char* argv[])
                  && sortMemory && sortTemporaryDirectory && sortBrowse
                  && start && cancel && exportButton && status && table && rightTable
                  && nextDifference && differencePosition && pairedResults
-                 && allButton && differencesButton && sameButton && minorButton
-                 && formatButton && copyButton && swapButton,
+                 && allButton && differencesButton && sameButton
+                 && formatButton && swapButton,
                  "table dialog controls should be discoverable")) {
         return 1;
     }
@@ -145,8 +144,7 @@ int main(int argc, char* argv[])
         return 1;
     }
     if (!require(allButton->isChecked() && differencesButton->isEnabled()
-                     && sameButton->isEnabled() && !minorButton->isEnabled()
-                     && formatButton->isEnabled() && !copyButton->isEnabled()
+                     && sameButton->isEnabled() && formatButton->isEnabled()
                      && dialog.findChild<QComboBox*>(QStringLiteral("tableRightSheet")) != nullptr
                      && dialog.findChild<QComboBox*>(QStringLiteral("tableMergeMode")) != nullptr
                      && dialog.findChild<QComboBox*>(QStringLiteral("tableFormulaMode")) != nullptr,
@@ -302,8 +300,11 @@ int main(int argc, char* argv[])
         QPainter painter(&paintedCell);
         table->itemDelegate()->paint(&painter, paintOption, table->model()->index(0, 0));
     }
-    failures += !require(paintedCell.pixelColor(0, 0) == QColor(246, 173, 85),
-                         "the current difference should use one continuous orange row background");
+    const bool cellDark = table->palette().color(QPalette::Base).lightnessF() < 0.5;
+    failures += !require(paintedCell.pixelColor(0, 0) == apptheme::accentColor(cellDark),
+                         "the current difference should draw an accent bar on the left edge");
+    failures += !require(paintedCell.pixelColor(90, 2) == apptheme::accentSoftColor(cellDark),
+                         "the current difference should use one continuous soft accent row background");
     table->horizontalHeader()->setSectionResizeMode(9, QHeaderView::Fixed);
     table->setColumnWidth(9, 72);
     QApplication::processEvents();

@@ -1,4 +1,6 @@
 #include "foldercomparedialog.h"
+#include "apptheme.h"
+#include "pairedresultview.h"
 
 #include <QApplication>
 #include <QAction>
@@ -267,11 +269,29 @@ int main(int argc, char* argv[])
                          "timestamp controls should be locked only while comparison runs");
     failures += !require(status->text().contains(QString::fromUtf8("文件夹比较完成")),
                          "dialog should report completion");
+    QToolButton* logToggle = dialog.findChild<QToolButton*>(
+        QStringLiteral("folderLogToggle"));
+    failures += !require(logToggle && !logView->isVisible()
+                         && logToggle->text().contains(QString::fromUtf8("日志 (")),
+                         "V5.5-U3b folder log drawer should start collapsed with a status bar toggle");
+    if (logToggle) {
+        logToggle->click();
+        QApplication::processEvents();
+        failures += !require(logView->isVisible() && logToggle->isChecked(),
+                             "clicking folder log toggle should expand the log drawer");
+        logToggle->click();
+        QApplication::processEvents();
+        failures += !require(!logView->isVisible() && !logToggle->isChecked(),
+                             "clicking folder log toggle again should collapse the log drawer");
+    }
     failures += !require(logView->toPlainText().contains(QString::fromUtf8("开始比较"))
                          && logView->toPlainText().contains(QString::fromUtf8("比较完成"))
                          && expandButton->isEnabled() && collapseButton->isEnabled()
                          && refreshButton->isEnabled(),
                          "folder log and structure commands should become available after comparison");
+    failures += !require(table->model()->index(0, 0).data(PairedResultView::BadgeRole).toInt() > 0
+                         && !table->model()->index(0, 1).data(Qt::DecorationRole).isNull(),
+                         "V5.5-U3b folder rows should provide status badge role and file/folder icons");
     failures += !require(filter->isEnabled() && exportButton->isEnabled(),
                          "filter and report export should enable after completion");
     failures += !require(syncButton->isEnabled(),
@@ -368,15 +388,17 @@ int main(int argc, char* argv[])
     table->viewport()->render(&selectionImage);
     const QRect currentRect = table->visualRect(table->model()->index(0, 0));
     const QRect additionalRect = table->visualRect(table->model()->index(1, 0));
-    const QColor currentColor = selectionImage.pixelColor(currentRect.topLeft() + QPoint(3, 3));
+    const bool selDark = table->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const QColor currentBarColor = selectionImage.pixelColor(currentRect.topLeft() + QPoint(1, 3));
+    const QColor currentColor = selectionImage.pixelColor(
+        QPoint(currentRect.right() - 2, currentRect.top() + 2));
     const QColor additionalColor = selectionImage.pixelColor(
         additionalRect.topLeft() + QPoint(3, 3));
-    const bool currentLooksOrange = currentColor.red() > currentColor.green()
-        && currentColor.green() > currentColor.blue();
-    failures += !require(currentLooksOrange
+    failures += !require(currentBarColor == apptheme::accentColor(selDark)
+                          && currentColor == apptheme::accentSoftColor(selDark)
                           && additionalColor == table->palette().color(QPalette::Highlight)
                           && additionalColor != currentColor,
-                          "batch selection should distinguish the orange current row from additional selections");
+                          "batch selection should distinguish the accent current row from additional selections");
     if (!captureDir.isEmpty()) {
         failures += !require(dialog.grab().save(
                                  captureDir + QStringLiteral("/folder_batch_selection.png")),
