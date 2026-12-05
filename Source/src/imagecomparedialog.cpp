@@ -11,7 +11,6 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGridLayout>
-#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -43,15 +42,21 @@ QWidget* imagePane(const QString& title,
                    QScrollArea* scroll,
                    QWidget* parent)
 {
-    QGroupBox* group = new QGroupBox(title, parent);
-    QVBoxLayout* layout = new QVBoxLayout(group);
+    QFrame* pane = new QFrame(parent);
+    pane->setProperty("surfacePane", true);
+    QVBoxLayout* layout = new QVBoxLayout(pane);
+    layout->setContentsMargins(8, 6, 8, 8);
+    layout->setSpacing(4);
+    QLabel* header = new QLabel(title, pane);
+    header->setProperty("paneHeader", true);
     scroll->setWidgetResizable(false);
     scroll->setAlignment(Qt::AlignCenter);
     label->setAlignment(Qt::AlignCenter);
     label->resize(280, 280);
     scroll->setWidget(label);
+    layout->addWidget(header);
     layout->addWidget(scroll);
-    return group;
+    return pane;
 }
 
 } // namespace

@@ -1,4 +1,5 @@
 #include "comparewindow.h"
+#include "apptheme.h"
 #include "comparethread.h"
 #include "appversion.h"
 #include "binaryreportdialog.h"
@@ -221,6 +222,7 @@ private slots:
     void overviewDrag();
     void clipboardCompare();
     void allWorkflowSideDrops();
+    void u1VisualPolishRegression();
     void visualShowcase();
 
 private:
@@ -5590,6 +5592,64 @@ void WindowTests::allWorkflowSideDrops()
             QTRY_VERIFY_WITH_TIMEOUT(!media->busy(), 10000);
         } else if (auto* registry = qobject_cast<RegistryCompareDialog*>(page)) {
             QTRY_VERIFY_WITH_TIMEOUT(!registry->busy(), 10000);
+        }
+    }
+}
+
+void WindowTests::u1VisualPolishRegression()
+{
+    const apptheme::AccentMode previousAccent = apptheme::currentAccentMode();
+    auto restoreAccent = qScopeGuard([previousAccent]() {
+        apptheme::setAccentMode(previousAccent);
+    });
+
+    QVERIFY(apptheme::monoFont().fixedPitch());
+    apptheme::setAccentMode(apptheme::AccentMode::System);
+    QCOMPARE(apptheme::currentAccentMode(), apptheme::AccentMode::System);
+    QVERIFY(apptheme::tokens(false).accent.isValid());
+    QVERIFY(apptheme::tokens(true).accent.isValid());
+    apptheme::setAccentMode(apptheme::AccentMode::Brand);
+    QCOMPARE(apptheme::currentAccentMode(), apptheme::AccentMode::Brand);
+
+    CompareWindow window;
+    window.launchWorkflow(QStringLiteral("folder"));
+    QCOMPARE(window.windowTitle(), QString::fromUtf8("文件夹比较"));
+    QVERIFY(!window.windowTitle().contains(QStringLiteral("Compare")));
+
+    QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(tabs != nullptr);
+    QVERIFY(tabs->count() >= 1);
+    auto* tabClose = qobject_cast<QToolButton*>(tabs->tabButton(0, QTabBar::RightSide));
+    QVERIFY(tabClose != nullptr);
+    QCOMPARE(tabClose->objectName(), QStringLiteral("sessionTabCloseButton"));
+
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString leftFile = tempDir.filePath(QStringLiteral("left.bin"));
+    const QString rightFile = tempDir.filePath(QStringLiteral("right.bin"));
+    {
+        QFile f(leftFile);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QByteArray(16, 'A'));
+    }
+    {
+        QFile f(rightFile);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QByteArray(4, 'A'));
+    }
+    HexViewWidget hexView;
+    QPalette pal = hexView.palette();
+    pal.setColor(QPalette::Base, Qt::white);
+    hexView.setPalette(pal);
+    hexView.resize(680, 180);
+    hexView.setFiles(rightFile, leftFile, 0, 0, 0);
+    hexView.setCurrentRange(0, 16);
+    const QImage rendered = hexView.grab().toImage();
+    for (int y = 0; y < rendered.height(); ++y) {
+        for (int x = 0; x < rendered.width(); ++x) {
+            const QColor px = rendered.pixelColor(x, y);
+            QVERIFY2(px != QColor(255, 210, 115) && px != QColor(98, 62, 18),
+                     "HexViewWidget must not flood missing tail cells with legacy yellow");
         }
     }
 }

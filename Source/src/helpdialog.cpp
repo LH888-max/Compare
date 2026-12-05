@@ -48,7 +48,7 @@ QString pageHtml(const QString& title, const QString& introduction, const QStrin
                 "h2{font-size:13pt;margin:20px 0 6px 0;border-bottom:1px solid;padding-bottom:4px;}"
                 "h3{font-size:11pt;margin:15px 0 4px 0;}"
                 "p{margin:5px 0;} ol,ul{margin-top:4px;margin-bottom:8px;} li{margin:3px 0;}"
-                "code{font-family:Consolas,monospace;padding:1px 4px;}"
+                "code{font-family:'Cascadia Mono','JetBrains Mono',Consolas,monospace;padding:1px 4px;}"
                 ".note,.warn{border-left:4px solid;padding:8px 10px;margin:10px 0;white-space:normal;}"
                 "table{border-collapse:collapse;width:100%;table-layout:fixed;}td,th{border:1px solid;padding:6px;vertical-align:top;white-space:normal;}"
                 "th{text-align:left;}"

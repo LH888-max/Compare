@@ -38,7 +38,6 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QUuid>
-#include <QFontDatabase>
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QProgressBar>
@@ -160,14 +159,6 @@ public:
         setObjectName(QStringLiteral("textCustomTitleBar"));
         setFixedHeight(30);
         setAutoFillBackground(true);
-        setStyleSheet(QStringLiteral(
-            "QWidget#textCustomTitleBar { background-color: #e8eef4; "
-            "border: 1px solid #b8c6d4; border-bottom: 0; }"
-            "QLabel#textCustomTitle { color: #000000; padding-left: 4px; }"
-            "QToolButton[titleButton=\"true\"] { border: 0; background: transparent; "
-            "color: #000000; font-size: 12px; }"
-            "QToolButton[titleButton=\"true\"]:hover { background-color: #dbe7f2; }"
-            "QToolButton#textTitleClose:hover { background-color: #c42b1c; color: white; }"));
         iconLabel_->setObjectName(QStringLiteral("textCustomTitleIcon"));
         titleLabel_->setObjectName(QStringLiteral("textCustomTitle"));
         minimizeButton_->setObjectName(QStringLiteral("textTitleMinimize"));
@@ -184,7 +175,9 @@ public:
         }
         minimizeButton_->setText(QString::fromUtf8("─"));
         maximizeButton_->setText(QString::fromUtf8("□"));
-        closeButton_->setText(QString::fromUtf8("×"));
+        closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close));
+        closeButton_->setIconSize(QSize(12, 12));
+        closeButton_->setAccessibleName(QString::fromUtf8("关闭"));
         minimizeButton_->setToolTip(QString::fromUtf8("最小化"));
         maximizeButton_->setToolTip(QString::fromUtf8("最大化/还原"));
         closeButton_->setToolTip(QString::fromUtf8("关闭"));
@@ -314,36 +307,19 @@ public:
           copyName_(copyButtonObjectName)
     {
         copyButton_->setObjectName(copyButtonObjectName);
-        QPixmap arrowPixmap(16, 16);
-        arrowPixmap.fill(Qt::transparent);
-        QPainter arrowPainter(&arrowPixmap);
-        arrowPainter.setRenderHint(QPainter::Antialiasing);
-        arrowPainter.setPen(QPen(QColor(132, 86, 0), 1));
-        arrowPainter.setBrush(QColor(246, 196, 69));
-        QPolygon arrow;
-        if (copyArrow == Qt::RightArrow) {
-            arrow << QPoint(1, 5) << QPoint(8, 5) << QPoint(8, 2)
-                  << QPoint(15, 8) << QPoint(8, 14) << QPoint(8, 11)
-                  << QPoint(1, 11);
-        } else {
-            arrow << QPoint(15, 5) << QPoint(8, 5) << QPoint(8, 2)
-                  << QPoint(1, 8) << QPoint(8, 14) << QPoint(8, 11)
-                  << QPoint(15, 11);
-        }
-        arrowPainter.drawPolygon(arrow);
-        arrowPainter.end();
-        copyIcon_ = QIcon(arrowPixmap);
+        copyIcon_ = apptheme::icon(
+            copyArrow == Qt::RightArrow ? apptheme::IconId::CopyRight : apptheme::IconId::CopyLeft);
         copyButton_->setIcon(copyIcon_);
-        copyButton_->setIconSize(QSize(16, 16));
+        copyButton_->setIconSize(QSize(14, 14));
         copyButton_->setAutoRaise(true);
         copyButton_->setFixedSize(18, 18);
         copyButton_->setFocusPolicy(Qt::StrongFocus);
         copyButton_->setStyleSheet(QStringLiteral(
             "QToolButton { background: transparent; border: 1px solid transparent; "
-            "padding: 0; }"
-            "QToolButton:hover { background: rgba(246, 196, 69, 45); "
-            "border-color: #a66a00; }"
-            "QToolButton:focus { border: 1px solid #2f6fbd; }"));
+            "border-radius: 5px; padding: 0; }"
+            "QToolButton:hover { background: rgba(37, 99, 235, 34); "
+            "border-color: rgba(37, 99, 235, 115); }"
+            "QToolButton:focus { border: 1px solid #2563EB; }"));
         copyButton_->setProperty("textDifferenceRow", -1);
         copyButton_->hide();
         connect(copyButton_, &QToolButton::clicked, this, [this]() {
@@ -898,11 +874,14 @@ protected:
             if ((bottomA < 0 && bottomB < 0) || (topA > height() && topB > height())) continue;
             if (topA < 0 || bottomA < 0 || topB < 0 || bottomB < 0) continue;
             const bool current = currentRow_ >= section.firstRow && currentRow_ <= section.lastRow;
-            const QColor color = current ? QColor(237, 137, 54)
-                : (section.minor ? QColor(59, 130, 246) : QColor(215, 74, 94));
-            QColor fill = current ? QColor(252, 226, 190)
+            const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+            const QColor accent = apptheme::accentColor(dark);
+            const QColor accentSoft = apptheme::accentSoftColor(dark);
+            const QColor color = current ? accent
+                : (section.minor ? QColor(59, 130, 246) : QColor(225, 75, 92));
+            QColor fill = current ? accentSoft
                 : (section.minor ? QColor(219, 234, 254) : QColor(252, 230, 230));
-            fill.setAlpha(current ? 115 : 95);
+            fill.setAlpha(current ? 150 : 95);
 
             const QPolygon sectionBand = QPolygon()
                 << QPoint(1, topA)
@@ -1883,11 +1862,13 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     overview_->setToolTip(text("差异概览：点击差异跳转；白色视口框表示当前可见范围，蓝色小三角表示当前行"));
     overview_->setFixedWidth(40);
     QPalette overviewPalette = overview_->palette();
-    if (!appMenus.session.isEmpty() && apptheme::isDark()) {
-        overviewPalette.setColor(QPalette::Base, QColor(QStringLiteral("#181c22")));
-        overviewPalette.setColor(QPalette::AlternateBase, QColor(QStringLiteral("#232934")));
-        overviewPalette.setColor(QPalette::Mid, QColor(QStringLiteral("#343c4a")));
-        overviewPalette.setColor(QPalette::Highlight, QColor(QStringLiteral("#4cc2ff")));
+    const bool darkOverview = !appMenus.session.isEmpty() && apptheme::isDark();
+    if (darkOverview) {
+        const apptheme::Tokens tk = apptheme::tokens(true);
+        overviewPalette.setColor(QPalette::Base, tk.surface);
+        overviewPalette.setColor(QPalette::AlternateBase, tk.elevated);
+        overviewPalette.setColor(QPalette::Mid, tk.border);
+        overviewPalette.setColor(QPalette::Highlight, tk.accent);
     } else {
         overviewPalette.setColor(QPalette::Base, QColor(240, 240, 240));
         overviewPalette.setColor(QPalette::AlternateBase, QColor(252, 252, 252));
@@ -1895,7 +1876,9 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         overviewPalette.setColor(QPalette::Highlight, Qt::white);
     }
     overview_->setPalette(overviewPalette);
-    overview_->setDifferenceColors(QColor(252, 100, 100), QColor(255, 65, 65));
+    overview_->setDifferenceColors(
+        darkOverview ? QColor(248, 113, 113) : QColor(239, 68, 68),
+        apptheme::accentColor(darkOverview));
     overview_->showMarker(true);
     table_->setObjectName(QStringLiteral("textResults"));
     titleBar_->setIcon(windowIcon());
@@ -2059,7 +2042,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     rightPreview_->setToolTip(text("已过滤行以带加号的摘要条显示；单击摘要条可在左右两侧同步展开"));
     leftPreview_->setAccessibleDescription(leftPreview_->toolTip());
     rightPreview_->setAccessibleDescription(rightPreview_->toolTip());
-    const QFont fixedFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    const QFont fixedFont = apptheme::monoFont();
     leftPreview_->setFont(fixedFont);
     rightPreview_->setFont(fixedFont);
     leftSyntaxHighlighter_ = new TextSyntaxHighlighter(leftPreview_);

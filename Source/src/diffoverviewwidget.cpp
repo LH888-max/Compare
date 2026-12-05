@@ -1,4 +1,5 @@
 #include "diffoverviewwidget.h"
+#include "apptheme.h"
 
 #include <QMouseEvent>
 #include <QPainter>
@@ -15,8 +16,8 @@ DiffOverviewWidget::DiffOverviewWidget(QWidget* parent)
       totalBytes_(0),
       viewportOffset_(0),
       viewportBytes_(0),
-      differenceColor_(255, 107, 123),
-      selectedDifferenceColor_(237, 137, 54),
+      differenceColor_(239, 68, 68),
+      selectedDifferenceColor_(apptheme::accentColor(false)),
       selectedIndex_(-1),
       dragAnchorY_(0),
       draggingViewport_(false),

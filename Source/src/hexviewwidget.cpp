@@ -1,10 +1,10 @@
 #include "hexviewwidget.h"
+#include "apptheme.h"
 #include "third_party/qhexedit2/chunks.h"
 #include "third_party/qhexedit2/commands.h"
 
 #include <QFile>
 #include <QFileInfo>
-#include <QFontDatabase>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -15,7 +15,25 @@
 #include <QWheelEvent>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
+
+namespace {
+
+int hexCellStep(const QFont& font)
+{
+    const QFontMetricsF metricsF(font);
+    const qreal advance = qMax(metricsF.horizontalAdvance(QLatin1Char('0')),
+                               metricsF.horizontalAdvance(QLatin1Char('W')));
+    return qMax(1, static_cast<int>(std::ceil(advance)));
+}
+
+int asciiSeparatorGap(int cellStep)
+{
+    return qMax(10, cellStep + (cellStep + 1) / 2);
+}
+
+} // namespace
 
 HexViewWidget::HexViewWidget(QWidget* parent)
     : QAbstractScrollArea(parent),
@@ -39,7 +57,7 @@ HexViewWidget::HexViewWidget(QWidget* parent)
       pendingHexNibble_(-1),
       editingEnabled_(true)
 {
-    setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    setFont(apptheme::monoFont());
     setFocusPolicy(Qt::StrongFocus);
     setFrameShape(QFrame::NoFrame);
     verticalScrollBar()->setTracking(true);
@@ -401,7 +419,7 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     }
 
     const QFontMetrics metrics(font());
-    const int charWidth = (std::max)(1, metrics.horizontalAdvance(QLatin1Char('0')));
+    const int charWidth = hexCellStep(font());
     const int lineHeight = (std::max)(16, metrics.height() + 3);
     const int lines = static_cast<int>((std::min)(visibleLines(),
                                                    static_cast<quint64>((std::numeric_limits<int>::max)())));
@@ -421,10 +439,12 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     const int offsetX = 7 - scrollX;
     const int hexX = offsetX + (digits + 2) * charWidth;
     const int groupGap = bytesPerLine_ > 8 ? charWidth : 0;
-    const int asciiX = hexX + bytesPerLine_ * 3 * charWidth + groupGap + charWidth;
+    const int sepGap = asciiSeparatorGap(charWidth);
+    const int dividerX = hexX + bytesPerLine_ * 3 * charWidth + groupGap + sepGap / 2;
+    const int asciiX = dividerX + (sepGap + 1) / 2;
 
     painter.setPen(currentPalette.color(QPalette::Mid));
-    painter.drawLine(asciiX - charWidth, 0, asciiX - charWidth, viewport()->height());
+    painter.drawLine(dividerX, 0, dividerX, viewport()->height());
 
     for (int line = 0; line < lines; ++line) {
         const quint64 displayLine = firstLine_ + static_cast<quint64>(line);
@@ -483,24 +503,40 @@ void HexViewWidget::paintEvent(QPaintEvent*)
 
             const bool dark = backgroundColor.lightnessF() < 0.5;
             const QColor editBg = dark ? QColor(28, 58, 92) : QColor(202, 228, 255);
-            const QColor searchBg = dark ? QColor(88, 68, 22) : QColor(255, 224, 138);
-            const QColor currentBg = dark ? QColor(98, 62, 18) : QColor(255, 210, 115);
-            const QColor diffBg = dark ? QColor(78, 30, 38) : QColor(255, 215, 220);
-            const QColor diffFg = dark ? QColor(255, 148, 146) : QColor(176, 18, 43);
-            const QColor hiFg = dark ? QColor(240, 246, 252) : QColor(28, 33, 38);
-            const QColor selectBorder = dark ? QColor(76, 194, 255) : QColor(0, 103, 192);
+            const QColor searchBg = dark ? QColor(66, 54, 20) : QColor(254, 243, 199);
+            const QColor currentDiffBg = dark ? QColor(88, 36, 48) : QColor(253, 214, 220);
+            const QColor currentFocusBg = apptheme::accentSoftColor(dark);
+            const QColor diffBg = dark ? QColor(64, 28, 36) : QColor(254, 234, 236);
+            const QColor missingBg = dark ? QColor(36, 26, 30) : QColor(253, 244, 245);
+            const QColor diffFg = dark ? QColor(252, 165, 165) : QColor(185, 28, 28);
+            const QColor hiFg = dark ? QColor(240, 246, 252) : QColor(30, 41, 59);
+            const QColor selectBorder = apptheme::accentColor(dark);
+            QColor focusEdge = selectBorder;
+            focusEdge.setAlpha(140);
 
-            if (edited) {
+            if (!hasByte) {
+                if (different) {
+                    painter.fillRect(tokenRect, missingBg);
+                }
+            } else if (edited) {
                 painter.fillRect(tokenRect, editBg);
             } else if (search) {
                 painter.fillRect(tokenRect, searchBg);
-            } else if (current) {
-                painter.fillRect(tokenRect, currentBg);
+            } else if (current && different) {
+                painter.fillRect(tokenRect, currentDiffBg);
             } else if (different) {
                 painter.fillRect(tokenRect, diffBg);
+            } else if (current) {
+                painter.fillRect(tokenRect, currentFocusBg);
             }
 
-            const bool highlighted = edited || search || current || different;
+            if (hasByte && current) {
+                painter.setPen(focusEdge);
+                painter.drawLine(tokenRect.topLeft(), tokenRect.topRight());
+                painter.drawLine(tokenRect.bottomLeft(), tokenRect.bottomRight());
+            }
+
+            const bool highlighted = hasByte && (edited || search || current || different);
             painter.setPen(hasByte
                 ? (different ? diffFg
                              : (highlighted ? hiFg : textColor))
@@ -508,22 +544,35 @@ void HexViewWidget::paintEvent(QPaintEvent*)
             const QString token = hasByte
                 ? QString::number(value, 16).rightJustified(2, QLatin1Char('0')).toUpper()
                 : QStringLiteral("--");
-            painter.drawText(x, baseline, token);
+            painter.drawText(QRect(x, line * lineHeight, 2 * charWidth, lineHeight),
+                             Qt::AlignHCenter | Qt::AlignVCenter,
+                             token);
             if (selected) {
                 painter.setPen(selectBorder);
                 painter.drawRect(tokenRect.adjusted(0, 0, -1, -1));
             }
 
             const int asciiCellX = asciiX + column * charWidth;
-            const QRect asciiRect(asciiCellX - 1, line * lineHeight, charWidth + 2, lineHeight);
-            if (edited) {
+            const QRect asciiRect(asciiCellX, line * lineHeight, charWidth, lineHeight);
+            if (!hasByte) {
+                if (different) {
+                    painter.fillRect(asciiRect, missingBg);
+                }
+            } else if (edited) {
                 painter.fillRect(asciiRect, editBg);
             } else if (search) {
                 painter.fillRect(asciiRect, searchBg);
-            } else if (current) {
-                painter.fillRect(asciiRect, currentBg);
+            } else if (current && different) {
+                painter.fillRect(asciiRect, currentDiffBg);
             } else if (different) {
                 painter.fillRect(asciiRect, diffBg);
+            } else if (current) {
+                painter.fillRect(asciiRect, currentFocusBg);
+            }
+            if (hasByte && current) {
+                painter.setPen(focusEdge);
+                painter.drawLine(asciiRect.topLeft(), asciiRect.topRight());
+                painter.drawLine(asciiRect.bottomLeft(), asciiRect.bottomRight());
             }
             painter.setPen(hasByte
                 ? (different ? diffFg
@@ -532,7 +581,7 @@ void HexViewWidget::paintEvent(QPaintEvent*)
             const QChar ascii = hasByte && value >= 32 && value <= 126
                 ? QChar(static_cast<char>(value))
                 : QLatin1Char('.');
-            painter.drawText(asciiCellX, baseline, QString(ascii));
+            painter.drawText(asciiRect, Qt::AlignHCenter | Qt::AlignVCenter, QString(ascii));
         }
     }
 }
@@ -650,7 +699,7 @@ void HexViewWidget::mousePressEvent(QMouseEvent* event)
         return;
     }
     const QFontMetrics metrics(font());
-    const int charWidth = (std::max)(1, metrics.horizontalAdvance(QLatin1Char('0')));
+    const int charWidth = hexCellStep(font());
     const int lineHeight = (std::max)(16, metrics.height() + 3);
     const quint64 displayLine = firstLine_ + static_cast<quint64>(event->pos().y() / lineHeight);
     if (displayLine >= totalLines()) return;
@@ -874,11 +923,12 @@ int HexViewWidget::offsetDigitsFor(quint64 absoluteOffset) const
 
 int HexViewWidget::contentWidth() const
 {
-    const int charWidth = (std::max)(1, QFontMetrics(font()).horizontalAdvance(QLatin1Char('0')));
+    const int charWidth = hexCellStep(font());
     const int groupGap = bytesPerLine_ > 8 ? charWidth : 0;
+    const int sepGap = asciiSeparatorGap(charWidth);
     return 14 + (offsetDigits() + 2) * charWidth
         + bytesPerLine_ * 3 * charWidth + groupGap
-        + charWidth + bytesPerLine_ * charWidth;
+        + sepGap + bytesPerLine_ * charWidth + charWidth;
 }
 
 void HexViewWidget::updateScrollBars()

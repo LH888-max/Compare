@@ -2,6 +2,7 @@
 #include "textcodec.h"
 
 #include "textmergethread.h"
+#include "apptheme.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
 
@@ -14,10 +15,8 @@
 #include <QFileDialog>
 #include <QFile>
 #include <QFileInfo>
-#include <QFontDatabase>
 #include <QFrame>
 #include <QGridLayout>
-#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeySequence>
@@ -72,10 +71,16 @@ QWidget* pathField(const QString& badge, const QString& toolTip,
 
 QWidget* sourcePane(const QString& title, QPlainTextEdit* editor, QWidget* parent)
 {
-    QGroupBox* group = new QGroupBox(title, parent);
-    QVBoxLayout* layout = new QVBoxLayout(group);
+    QFrame* pane = new QFrame(parent);
+    pane->setProperty("surfacePane", true);
+    QVBoxLayout* layout = new QVBoxLayout(pane);
+    layout->setContentsMargins(8, 6, 8, 8);
+    layout->setSpacing(4);
+    QLabel* header = new QLabel(title, pane);
+    header->setProperty("paneHeader", true);
+    layout->addWidget(header);
     layout->addWidget(editor);
-    return group;
+    return pane;
 }
 
 bool hasConflictMarker(const QByteArray& data)
@@ -233,7 +238,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     saveAction_->setEnabled(false);
     outputEdit_->setPlaceholderText(text("合并结果将在这里显示；可以直接编辑后保存。"));
     outputEdit_->setLineWrapMode(QPlainTextEdit::NoWrap);
-    const QFont fixedFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    const QFont fixedFont = apptheme::monoFont();
     const QList<QPlainTextEdit*> sourcePreviews = {basePreview_, leftPreview_, rightPreview_};
     for (QPlainTextEdit* preview : sourcePreviews) {
         preview->setReadOnly(true);
@@ -1015,8 +1020,9 @@ void TextMergeDialog::selectConflict(int index)
     selection.cursor.setPosition(
         qMin(characterEnd, outputEdit_->document()->characterCount() - 1),
         QTextCursor::KeepAnchor);
-    selection.format.setBackground(QColor(255, 238, 128));
-    selection.format.setForeground(QColor(32, 32, 32));
+    const bool darkOutput = outputEdit_->palette().color(QPalette::Base).lightnessF() < 0.5;
+    selection.format.setBackground(darkOutput ? QColor(74, 58, 22) : QColor(254, 243, 199));
+    selection.format.setForeground(darkOutput ? QColor(248, 250, 252) : QColor(30, 41, 59));
     outputEdit_->setExtraSelections(QList<QTextEdit::ExtraSelection>() << selection);
     conflictTable_->selectRow(index);
     updateConflictControls();

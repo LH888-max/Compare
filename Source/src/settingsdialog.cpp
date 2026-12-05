@@ -8,7 +8,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
-#include <QGroupBox>
+#include <QFrame>
 #include <QHeaderView>
 #include <QLabel>
 #include <QPushButton>
@@ -42,10 +42,11 @@ QTextBrowser* informationPage(const QString& html,
 
 SettingsDialog::SettingsDialog(QWidget* parent)
     : QDialog(parent),
-      themeCombo_(new QComboBox(this))
+      themeCombo_(new QComboBox(this)),
+      accentCombo_(new QComboBox(this))
 {
     setObjectName(QStringLiteral("settingsDialog"));
-    setWindowTitle(text("设置 - Compare"));
+    setWindowTitle(text("设置"));
     resize(960, 560);
     setMinimumSize(760, 460);
     setAttribute(Qt::WA_DeleteOnClose);
@@ -64,8 +65,16 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     appearanceLayout->setContentsMargins(16, 16, 16, 16);
     appearanceLayout->setSpacing(12);
 
-    QGroupBox* themeGroup = new QGroupBox(text("界面主题"), appearancePage);
-    QFormLayout* themeForm = new QFormLayout(themeGroup);
+    QFrame* themeCard = new QFrame(appearancePage);
+    themeCard->setObjectName(QStringLiteral("settingsThemeCard"));
+    themeCard->setProperty("surfacePane", true);
+    QVBoxLayout* themeCardLayout = new QVBoxLayout(themeCard);
+    themeCardLayout->setContentsMargins(14, 12, 14, 14);
+    themeCardLayout->setSpacing(10);
+    QLabel* themeHeader = new QLabel(text("界面主题"), themeCard);
+    themeHeader->setProperty("paneHeader", true);
+    themeCardLayout->addWidget(themeHeader);
+    QFormLayout* themeForm = new QFormLayout();
     themeForm->setSpacing(10);
     themeCombo_->setObjectName(QStringLiteral("settingsThemeMode"));
     themeCombo_->addItem(text("跟随 Windows 系统（自动）"), QStringLiteral("system"));
@@ -77,16 +86,28 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     themeCombo_->setAccessibleName(text("界面主题模式"));
     themeCombo_->setToolTip(text("切换浅色、深色或跟随系统主题，保存后立即生效。"));
     themeForm->addRow(text("主题模式："), themeCombo_);
+
+    accentCombo_->setObjectName(QStringLiteral("settingsAccentMode"));
+    accentCombo_->addItem(text("品牌湛蓝（默认）"), QStringLiteral("brand"));
+    accentCombo_->addItem(text("跟随 Windows 系统强调色"), QStringLiteral("system"));
+    const QString savedAccent = apptheme::accentModeKey(apptheme::currentAccentMode());
+    const int accentIndex = accentCombo_->findData(savedAccent);
+    accentCombo_->setCurrentIndex(accentIndex >= 0 ? accentIndex : 0);
+    accentCombo_->setAccessibleName(text("强调色模式"));
+    accentCombo_->setToolTip(text("选择品牌湛蓝或跟随 Windows 11 系统强调色。"));
+    themeForm->addRow(text("强调色："), accentCombo_);
+
     QLabel* themeHint = new QLabel(
-        text("支持 Windows 11 原生深浅标题栏、高分屏矢量图标和主比较区双主题适配。"),
-        themeGroup);
+        text("支持 Windows 11 原生深浅标题栏、高分屏矢量图标、系统强调色与主比较区双主题适配。"),
+        themeCard);
     themeHint->setWordWrap(true);
     themeForm->addRow(QString(), themeHint);
-    appearanceLayout->addWidget(themeGroup);
+    themeCardLayout->addLayout(themeForm);
+    appearanceLayout->addWidget(themeCard);
 
     QLabel* appearanceBoundary = new QLabel(
-        text("应用字体：Microsoft YaHei UI / Segoe UI 回退。\n"
-             "自定义字体与逐项差异颜色编辑器尚未实现，因此本页不提供无效控件。"),
+        text("界面字体：Microsoft YaHei UI / Segoe UI；等宽代码与 Hex 字体：Cascadia Mono / JetBrains Mono / Consolas 回退。\n"
+             "逐项差异配色微调面板将在后续外观卡片更新中提供。"),
         appearancePage);
     appearanceBoundary->setObjectName(QStringLiteral("settingsAppearanceBoundary"));
     appearanceBoundary->setWordWrap(true);
@@ -210,10 +231,12 @@ SettingsDialog::SettingsDialog(QWidget* parent)
 
 void SettingsDialog::saveAppearanceSettings()
 {
-    if (!themeCombo_) {
-        return;
+    if (themeCombo_) {
+        apptheme::setMode(apptheme::parseMode(themeCombo_->currentData().toString()));
     }
-    apptheme::setMode(apptheme::parseMode(themeCombo_->currentData().toString()));
+    if (accentCombo_) {
+        apptheme::setAccentMode(apptheme::parseAccentMode(accentCombo_->currentData().toString()));
+    }
 }
 
 void SettingsDialog::saveFormatSettings()

@@ -6,6 +6,8 @@
 #include <QMenu>
 #include <QResizeEvent>
 #include <QShowEvent>
+#include <QSizePolicy>
+#include <QSpacerItem>
 #include <QToolButton>
 #include <QtAlgorithms>
 
@@ -36,7 +38,9 @@ ResponsiveCommandBar::ResponsiveCommandBar(const QString& objectName, QWidget* p
     : QWidget(parent),
       layout_(new QHBoxLayout(this)),
       overflowButton_(new QToolButton(this)),
-      overflowMenu_(new QMenu(overflowButton_))
+      overflowMenu_(new QMenu(overflowButton_)),
+      trailingSpacer_(new QSpacerItem(0, 0, QSizePolicy::Expanding, QSizePolicy::Minimum)),
+      hasExplicitStretch_(false)
 {
     setObjectName(objectName);
     layout_->setContentsMargins(0, 0, 0, 0);
@@ -48,7 +52,10 @@ ResponsiveCommandBar::ResponsiveCommandBar(const QString& objectName, QWidget* p
     overflowButton_->setPopupMode(QToolButton::InstantPopup);
     overflowButton_->setMenu(overflowMenu_);
     overflowButton_->setFocusPolicy(Qt::StrongFocus);
+    overflowButton_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     overflowButton_->hide();
+    layout_->addWidget(overflowButton_);
+    layout_->addItem(trailingSpacer_);
     connect(overflowMenu_, &QMenu::aboutToShow,
             this, &ResponsiveCommandBar::syncOverflowActions);
 }
@@ -74,6 +81,7 @@ void ResponsiveCommandBar::addButton(QAbstractButton* button, Priority priority,
     connect(item->overflowAction, &QAction::triggered, button, [button]() {
         button->click();
     });
+    button->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     items_.append(item);
     const int overflowIndex = layout_->indexOf(overflowButton_);
     layout_->insertWidget(overflowIndex >= 0 ? overflowIndex : layout_->count(), button);
@@ -100,6 +108,8 @@ void ResponsiveCommandBar::addAuxiliaryWidget(QWidget* widget, Priority priority
 
 void ResponsiveCommandBar::addStretch(int stretch)
 {
+    hasExplicitStretch_ = true;
+    trailingSpacer_->changeSize(0, 0, QSizePolicy::Fixed, QSizePolicy::Minimum);
     const int overflowIndex = layout_->indexOf(overflowButton_);
     layout_->insertStretch(overflowIndex >= 0 ? overflowIndex : layout_->count(), stretch);
 }
@@ -211,8 +221,5 @@ void ResponsiveCommandBar::updateMode()
         item->widget->setVisible(visible);
     }
     overflowButton_->setVisible(hasOverflow);
-    if (layout_->indexOf(overflowButton_) < 0) {
-        layout_->addWidget(overflowButton_);
-    }
     syncOverflowActions();
 }

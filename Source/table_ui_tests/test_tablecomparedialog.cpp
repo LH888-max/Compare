@@ -1,4 +1,5 @@
 #include "tablecomparedialog.h"
+#include "apptheme.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -302,8 +303,11 @@ int main(int argc, char* argv[])
         QPainter painter(&paintedCell);
         table->itemDelegate()->paint(&painter, paintOption, table->model()->index(0, 0));
     }
-    failures += !require(paintedCell.pixelColor(0, 0) == QColor(246, 173, 85),
-                         "the current difference should use one continuous orange row background");
+    const bool cellDark = table->palette().color(QPalette::Base).lightnessF() < 0.5;
+    failures += !require(paintedCell.pixelColor(0, 0) == apptheme::accentColor(cellDark),
+                         "the current difference should draw an accent bar on the left edge");
+    failures += !require(paintedCell.pixelColor(90, 2) == apptheme::accentSoftColor(cellDark),
+                         "the current difference should use one continuous soft accent row background");
     table->horizontalHeader()->setSectionResizeMode(9, QHeaderView::Fixed);
     table->setColumnWidth(9, 72);
     QApplication::processEvents();

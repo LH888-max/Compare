@@ -45,7 +45,6 @@
 #include <QFileInfo>
 #include <QFrame>
 #include <QGridLayout>
-#include <QGroupBox>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -2374,7 +2373,7 @@ void CompareWindow::showWorkbench()
         mainToolBar_->hide();
     }
     statusBar()->hide();
-    setWindowTitle(text("Compare — 工作台"));
+    setWindowTitle(text("工作台"));
 }
 
 QString CompareWindow::workflowTitle(const QString& workflowId) const
@@ -2530,6 +2529,26 @@ void CompareWindow::addSession(const QString& sessionId,
     const int tabIndex = sessionTabs_->addTab(title);
     sessionTabs_->setTabData(tabIndex, sessionId);
     sessionTabs_->setTabToolTip(tabIndex, title);
+    QToolButton* closeButton = new QToolButton(sessionTabs_);
+    closeButton->setObjectName(QStringLiteral("sessionTabCloseButton"));
+    closeButton->setIcon(apptheme::icon(apptheme::IconId::Close));
+    closeButton->setIconSize(QSize(12, 12));
+    closeButton->setAutoRaise(true);
+    closeButton->setFocusPolicy(Qt::NoFocus);
+    closeButton->setToolTip(text("关闭会话"));
+    closeButton->setAccessibleName(text("关闭会话"));
+    connect(closeButton, &QToolButton::clicked, this, [this, sessionId]() {
+        if (!sessionTabs_) {
+            return;
+        }
+        for (int i = 0; i < sessionTabs_->count(); ++i) {
+            if (sessionTabs_->tabData(i).toString() == sessionId) {
+                emit sessionTabs_->tabCloseRequested(i);
+                return;
+            }
+        }
+    });
+    sessionTabs_->setTabButton(tabIndex, QTabBar::RightSide, closeButton);
     synchronizingSessionTabs_ = false;
     updateSessionTab(tabIndex);
     if (activate) {
@@ -3324,7 +3343,7 @@ void CompareWindow::activateWorkflowPage(const QString& workflowId,
     showBinaryBar(page == binaryPage_);
     showBinaryMenu(page == binaryPage_);
     setViewActions(workflowId, page);
-    setWindowTitle(text("Compare — ") + title);
+    setWindowTitle(title);
     activateWindow();
     page->setFocus(Qt::OtherFocusReason);
 }
@@ -6709,16 +6728,20 @@ void CompareWindow::showOffset(quint64 logicalOffset,
         ? static_cast<int>(lineBytes64)
         : 16;
 
+    const quint64 leftLogical = highlightRight ? mapBtoA(logicalOffset) : logicalOffset;
+    const quint64 rightLogical = highlightRight ? logicalOffset : mapAtoB(logicalOffset);
     leftHexEdit_->setLineBytes(lineBytes);
     rightHexEdit_->setLineBytes(lineBytes);
-    leftHexEdit_->setCurrentRange(logicalOffset, currentLength);
-    rightHexEdit_->setCurrentRange(logicalOffset, currentLength);
+    leftHexEdit_->setCurrentRange(leftLogical, currentLength);
+    rightHexEdit_->setCurrentRange(rightLogical, currentLength);
     leftHexEdit_->setSearchRange(highlightLeft ? highlightOffset : 0,
                                  highlightLeft ? highlightLength : 0);
     rightHexEdit_->setSearchRange(highlightRight ? highlightOffset : 0,
                                   highlightRight ? highlightLength : 0);
-    leftHexEdit_->scrollOffset(logicalOffset);
-    rightHexEdit_->setFirstOffset(leftHexEdit_->firstOffset());
+    synchronizingScroll_ = true;
+    leftHexEdit_->scrollOffset(leftLogical);
+    rightHexEdit_->scrollOffset(rightLogical);
+    synchronizingScroll_ = false;
     diffOverview_->setViewport(leftHexEdit_->firstOffset(),
                                leftHexEdit_->visibleByteCount());
 }
@@ -6774,20 +6797,26 @@ void CompareWindow::applyStyle()
     setStyleSheet(apptheme::buildStyleSheet(dark));
     apptheme::applyWindowFrame(this, dark);
 
+    const apptheme::Tokens tk = apptheme::tokens(dark);
     QPalette overviewPalette = diffOverview_->palette();
-    if (dark) {
-        overviewPalette.setColor(QPalette::Base, QColor(QStringLiteral("#181c22")));
-        overviewPalette.setColor(QPalette::AlternateBase, QColor(QStringLiteral("#232934")));
-        overviewPalette.setColor(QPalette::Mid, QColor(QStringLiteral("#343c4a")));
-        overviewPalette.setColor(QPalette::Highlight, QColor(QStringLiteral("#4cc2ff")));
-    } else {
-        overviewPalette.setColor(QPalette::Base, QColor(QStringLiteral("#f4f6f9")));
-        overviewPalette.setColor(QPalette::AlternateBase, QColor(QStringLiteral("#e8edf3")));
-        overviewPalette.setColor(QPalette::Mid, QColor(QStringLiteral("#cfd7e2")));
-        overviewPalette.setColor(QPalette::Highlight, QColor(QStringLiteral("#0067c0")));
-    }
+    overviewPalette.setColor(QPalette::Base, tk.surface);
+    overviewPalette.setColor(QPalette::AlternateBase, tk.elevated);
+    overviewPalette.setColor(QPalette::Mid, tk.border);
+    overviewPalette.setColor(QPalette::Highlight, tk.accent);
     diffOverview_->setPalette(overviewPalette);
+    diffOverview_->setDifferenceColors(
+        dark ? QColor(248, 113, 113) : QColor(239, 68, 68),
+        tk.accent);
     diffOverview_->update();
+
+    if (sessionTabs_) {
+        for (int i = 0; i < sessionTabs_->count(); ++i) {
+            if (QWidget* btn = sessionTabs_->tabButton(i, QTabBar::RightSide)) {
+                btn->update();
+            }
+        }
+        sessionTabs_->update();
+    }
 
     if (leftHexEdit_) {
         leftHexEdit_->viewport()->update();

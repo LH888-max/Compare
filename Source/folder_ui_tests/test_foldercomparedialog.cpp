@@ -1,4 +1,5 @@
 #include "foldercomparedialog.h"
+#include "apptheme.h"
 
 #include <QApplication>
 #include <QAction>
@@ -368,15 +369,17 @@ int main(int argc, char* argv[])
     table->viewport()->render(&selectionImage);
     const QRect currentRect = table->visualRect(table->model()->index(0, 0));
     const QRect additionalRect = table->visualRect(table->model()->index(1, 0));
-    const QColor currentColor = selectionImage.pixelColor(currentRect.topLeft() + QPoint(3, 3));
+    const bool selDark = table->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const QColor currentBarColor = selectionImage.pixelColor(currentRect.topLeft() + QPoint(1, 3));
+    const QColor currentColor = selectionImage.pixelColor(
+        QPoint(currentRect.right() - 2, currentRect.top() + 2));
     const QColor additionalColor = selectionImage.pixelColor(
         additionalRect.topLeft() + QPoint(3, 3));
-    const bool currentLooksOrange = currentColor.red() > currentColor.green()
-        && currentColor.green() > currentColor.blue();
-    failures += !require(currentLooksOrange
+    failures += !require(currentBarColor == apptheme::accentColor(selDark)
+                          && currentColor == apptheme::accentSoftColor(selDark)
                           && additionalColor == table->palette().color(QPalette::Highlight)
                           && additionalColor != currentColor,
-                          "batch selection should distinguish the orange current row from additional selections");
+                          "batch selection should distinguish the accent current row from additional selections");
     if (!captureDir.isEmpty()) {
         failures += !require(dialog.grab().save(
                                  captureDir + QStringLiteral("/folder_batch_selection.png")),

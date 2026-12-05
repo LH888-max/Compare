@@ -1,5 +1,29 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.5-U1：`QWindowsVistaStyle` 的 `State_HasFocus` 焦点框覆盖第 0 列着色
+
+- **症状和原始错误**：三轮 CTest 46/47 通过，仅 `19 - test_foldercomparedialog`（`batch selection should distinguish the accent current row from additional selections`）失败（退出码 8）。
+- **已确认根因**：检查 `folder_batch_selection.png` 实绘像素发现，`ResultItemDelegate::paint()` 仅清除了 `QStyle::State_Selected` 而保留了 `QStyle::State_HasFocus`；在 Windows 原生样式下，`CE_ItemViewItem` 会在聚焦的第 `(row, 0)` 单元格上方额外叠加半透明 Aero 焦点矩形（边框 `(162, 190, 215)`、底色 `(211, 230, 251)`），将左侧 `3px` 强调指示条与软强调背景改写为 `(40, 107, 235)` / `(211, 230, 251)`。
+- **正确处理**：在 `Source/src/pairedresultview.cpp` 的 `ResultItemDelegate::paint()` 中同步清除 `QStyle::State_HasFocus`，由自定义委托独占绘制当前行与焦点强调表现，随后重新执行 Build → 完整 CTest。
+
+## V5.5-U1：Qt 6 `QColor::fromRgbF` 16 位高精度色值与 8 位像素比较不等
+
+- **症状和原始错误**：二次 CTest 运行 45/47 通过，`19 - test_foldercomparedialog`（`batch selection should distinguish the accent current row from additional selections`）与 `35 - test_tablecomparedialog`（`the current difference should use one continuous soft accent row background`）仍失败（退出码 8）。
+- **已确认根因**：`apptheme::blendColors()` 与 `clampAccentContrast()` 使用 `QColor::fromRgbF()` / `fromHslF()` 生成 16 位高精度 `QColor`，而 `QPainter` 在 32 位 `QImage` 上绘制后经 `pixelColor()` 读出的是 8 位量化色值（`r * 257`），Qt 6 的 `QColor::operator==` 按 16 位通道比较导致 `accentSoftColor()` 与实绘像素判等失败。
+- **正确处理**：将 `blendColors()` 改为 `QColor(qRound(... * 255.0), ...)` 并让 `clampAccentContrast()` 统一归一化为 `QColor(c.red(), c.green(), c.blue())`，随后重新执行 Build → 完整 CTest。
+
+## V5.5-U1：构建编译错用不存在的 `QColor::hslLightnessF()`
+
+- **症状和原始错误**：`build_release.ps1 -Phase Build` 在编译 `Source/src/apptheme.cpp`（第 101、110 行）时失败：`error C2039: "hslLightnessF": 不是 "QColor" 的成员`（退出码 1）。
+- **已确认根因**：Qt 6.8 的 HSL 亮度查询接口名为 `QColor::lightnessF()`（非 `hslLightnessF()`）。
+- **正确处理**：在 `clampAccentContrast()` 中改用局部变量 `curL` 迭代衰减后重新调用 `QColor::fromHslF(h, s, curL)`，并从 `Build` 阶段重新执行。
+
+## V5.5-U1：首次 CTest 44/47（3 项 UI 测试仍断言旧版橙色与硬编码标题栏）
+
+- **症状和原始错误**：首轮 CTest 44/47 通过，`19 - test_foldercomparedialog`（断言 `currentLooksOrange`）、`35 - test_tablecomparedialog`（采样点 `(8, 0)` 落在 `"修改"` 文字首字笔画内）、`46 - test_textcomparedialog`（仍断言 `TextTitle` 硬编码 `"×"`/`"#e8eef4"` 及旧概览栏红色 `(252, 100, 100)` / `(255, 65, 65)`）失败（退出码 8）。
+- **已确认根因**：三项测试均沿用 U1 之前的旧硬编码色值或纯字符 `"×"`；`test_tablecomparedialog` 在去除 `(0, 0)` 亮橙色改用 `3px` 左侧指示条后，对背景样本误取了落在单元格文本绘制区内的 `(8, 0)`。
+- **正确处理**：同步更新三项测试改为校验 `apptheme::accentColor` / `accentSoftColor`（在无文字覆盖的尾部区域采样）、主题自适应 `TextTitle` 矢量关闭图标及 `QColor(239, 68, 68)` 新语义红，然后从 Build → Test 重新执行。
+
 ## V5.4 收口（Phase 0）：全工作流侧边拖放修复导致 `textDropSides` 超时
 
 - **症状和原始错误**：增量 Build 通过后，完整 CTest 运行至 `8/47 test_comparewindow_ui` 超时 300.02 秒（退出码 8，其余 46 项均通过）；临时 QtTest 日志显示停留在 `WindowTests::textDropSides()`。

@@ -1,4 +1,5 @@
 #include "textcomparedialog.h"
+#include "apptheme.h"
 #include "textcomparethread.h"
 #include "diffoverviewwidget.h"
 #include "texteditdialog.h"
@@ -1237,7 +1238,7 @@ int main(int argc, char* argv[])
                           && customTitle->toolTip() == dialog.windowTitle()
                           && !customTitleIcon->pixmap().isNull()
                           && titleMinimize->text() == QString::fromUtf8("─")
-                          && titleClose->text() == QString::fromUtf8("×")
+                          && !titleClose->icon().isNull()
                           && titleMinimize->size() == QSize(46, 30)
                           && titleMaximize->size() == QSize(46, 30)
                           && titleClose->size() == QSize(46, 30)
@@ -1245,9 +1246,8 @@ int main(int argc, char* argv[])
                               < titleMaximize->geometry().left()
                           && titleMaximize->geometry().left()
                               < titleClose->geometry().left()
-                          && customTitleBar->styleSheet().contains(
-                              QStringLiteral("#e8eef4")),
-                          "text dialog should replace the blue native caption with a measured light custom title bar");
+                          && customTitleBar->styleSheet().isEmpty(),
+                          "text dialog should replace the blue native caption with a themed custom title bar");
 #ifdef Q_OS_WIN
     COLORREF captionColor = 0;
     COLORREF titleTextColor = 0;
@@ -1780,8 +1780,8 @@ int main(int argc, char* argv[])
                               == QColor(240, 240, 240)
                           && overview->palette().color(QPalette::AlternateBase)
                               == QColor(252, 252, 252)
-                          && overview->differenceColor() == QColor(252, 100, 100)
-                          && overview->selectedDifferenceColor() == QColor(255, 65, 65)
+                          && overview->differenceColor() == QColor(239, 68, 68)
+                          && overview->selectedDifferenceColor() == apptheme::accentColor(false)
                           && overview->currentMarkerVisible()
                           && overview->toolTip().contains(QString::fromUtf8("蓝色小三角"))
                           && overview->property("textOverviewLineBased").toBool()

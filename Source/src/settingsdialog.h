@@ -22,6 +22,7 @@ private:
     void resetFormatChecks();
 
     QComboBox* themeCombo_;
+    QComboBox* accentCombo_;
     QVector<QCheckBox*> formatChecks_;
     QVector<QString> formatIds_;
 };

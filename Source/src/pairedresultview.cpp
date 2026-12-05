@@ -1,4 +1,5 @@
 #include "pairedresultview.h"
+#include "apptheme.h"
 
 #include <QAbstractItemModel>
 #include <QAbstractItemView>
@@ -51,18 +52,26 @@ public:
         }
         const bool current = selected && view && view->currentIndex().row() == index.row();
         if (selected || background.style() != Qt::NoBrush) {
-            const QBrush fill = current ? QBrush(QColor(246, 173, 85))
+            const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
+            const QBrush fill = current ? QBrush(apptheme::accentSoftColor(dark))
                 : selected ? adjusted.palette.highlight()
                            : background;
             const bool fillIsDark = fill.color().isValid() && fill.color().lightnessF() < 0.45;
-            const QColor textColor = selected && !current
-                ? adjusted.palette.color(QPalette::HighlightedText)
-                : (fillIsDark ? QColor(235, 240, 247) : QColor(24, 33, 47));
+            const QColor textColor = current
+                ? (dark ? QColor(232, 236, 244) : QColor(30, 41, 59))
+                : selected
+                    ? adjusted.palette.color(QPalette::HighlightedText)
+                    : (fillIsDark ? QColor(235, 240, 247) : QColor(24, 33, 47));
             adjusted.palette.setColor(QPalette::Text, textColor);
             adjusted.palette.setColor(QPalette::HighlightedText, textColor);
             painter->fillRect(option.rect, fill);
+            if (current && option.rect.left() <= 1) {
+                painter->fillRect(QRect(option.rect.left(), option.rect.top(),
+                                        3, option.rect.height()),
+                                  apptheme::accentColor(dark));
+            }
             adjusted.backgroundBrush = Qt::NoBrush;
-            adjusted.state &= ~QStyle::State_Selected;
+            adjusted.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus);
             adjusted.features &= ~QStyleOptionViewItem::Alternate;
         }
         QStyle* style = adjusted.widget ? adjusted.widget->style() : QApplication::style();
@@ -209,10 +218,11 @@ protected:
             }
             const int y = lane.top() + row * lane.height() / rows;
             const int nextY = lane.top() + (row + 1) * lane.height() / rows;
+            const bool dark = colors.color(QPalette::Base).lightnessF() < 0.5;
             painter.fillRect(lane.left(), y, lane.width(),
                              (std::max)(2, nextY - y),
-                             row == current ? QColor(237, 137, 54)
-                                            : QColor(239, 100, 112));
+                             row == current ? apptheme::accentColor(dark)
+                                            : (dark ? QColor(248, 113, 113) : QColor(239, 68, 68)));
         }
         QScrollBar* scroll = view_->verticalScrollBar();
         const int range = scroll->maximum() - scroll->minimum() + scroll->pageStep();
