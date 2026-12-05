@@ -347,6 +347,29 @@ int main(int argc, char* argv[])
                              Q_ARG(QString, equalDifferencePath))
                          && QImage(equalDifferencePath).size() == QSize(800, 600),
                          "equal images should show zero regions, disable navigation and still save PNG");
+    QPushButton* splitMode = dialog.findChild<QPushButton*>(QStringLiteral("imageSplitMode"));
+    QPushButton* onionMode = dialog.findChild<QPushButton*>(QStringLiteral("imageOnionMode"));
+    QWidget* blendCanvas = dialog.findChild<QWidget*>(QStringLiteral("imageInteractiveCanvas"));
+    failures += !require(splitMode && onionMode && blendCanvas,
+                         "V5.5-U3c image compare should expose split slider and onion skin modes");
+    if (splitMode && onionMode && blendCanvas) {
+        splitMode->click();
+        app.processEvents();
+        failures += !require(dialog.property("imageViewMode").toInt() == 1
+                             && blendCanvas->isVisible(),
+                             "clicking Split mode should activate the interactive split slider canvas");
+        onionMode->click();
+        app.processEvents();
+        failures += !require(dialog.property("imageViewMode").toInt() == 2
+                             && blendCanvas->isVisible(),
+                             "clicking Onion Skin mode should activate the translucent overlay canvas");
+        differenceMode->click();
+        app.processEvents();
+        failures += !require(dialog.property("imageViewMode").toInt() == 0
+                             && !blendCanvas->isVisible(),
+                             "clicking Difference mode should return to side-by-side heat map view");
+    }
+
     dialog.hide();
     app.processEvents();
 

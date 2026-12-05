@@ -445,6 +445,11 @@ void HexViewWidget::paintEvent(QPaintEvent*)
 
     painter.setPen(currentPalette.color(QPalette::Mid));
     painter.drawLine(dividerX, 0, dividerX, viewport()->height());
+    if (bytesPerLine_ > 8) {
+        const int midGroupX = hexX + 8 * 3 * charWidth + groupGap / 2;
+        painter.setPen(QColor(148, 163, 184, 55));
+        painter.drawLine(midGroupX, 0, midGroupX, viewport()->height());
+    }
 
     for (int line = 0; line < lines; ++line) {
         const quint64 displayLine = firstLine_ + static_cast<quint64>(line);
@@ -582,6 +587,10 @@ void HexViewWidget::paintEvent(QPaintEvent*)
                 ? QChar(static_cast<char>(value))
                 : QLatin1Char('.');
             painter.drawText(asciiRect, Qt::AlignHCenter | Qt::AlignVCenter, QString(ascii));
+            if (selected) {
+                painter.setPen(selectBorder);
+                painter.drawRect(asciiRect.adjusted(0, 0, -1, -1));
+            }
         }
     }
 }

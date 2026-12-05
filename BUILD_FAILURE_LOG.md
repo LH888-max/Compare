@@ -1,5 +1,11 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.5-U3c：`DiffOverviewWidget` 半透明蓝色视口滑块遮盖差异红刻度导致 `overviewRedTickPixels` 偏低
+
+- **症状和原始错误**：U3c 受影响 CTest 5/6 通过，`46 - test_textcomparedialog` 失败（`overviewRedTickPixels` 低于阈值）。
+- **已确认根因**：`DiffOverviewWidget::paintEvent` 将半透明强调蓝视口滑块底色画在红色差异刻度上方，Alpha 混合把红通道从 `239` 压低至约 `197`（低于测试阈值 `230`），视觉上也让红刻度发灰。
+- **正确处理**：将圆角视口滑块底色先绘制在轨道之上、差异刻度之下，差异刻度绘制后再单独描边圆角滑块外框，既保持差异刻度鲜明不发灰，又恢复 `overviewRedTickPixels` 精确计数。
+
 ## V5.5-U3a：首轮全量 CTest 46/47（`test_textcomparedialog` 仍断言旧 12px 沟槽与旧灰色折叠条色值）
 
 - **症状和原始错误**：首轮全量 CTest 46/47 通过（退出码 8），仅 `46 - test_textcomparedialog` 失败，报错 `gutter->width() == 12` 及 `filtered summary pixels: background=0 border=0 text=0`。

@@ -133,9 +133,24 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
     painter.fillRect(rect(), colors.color(QPalette::Base));
 
     const QRect lane = rect().adjusted(10, 8, -10, -8);
-    painter.fillRect(lane, colors.color(QPalette::AlternateBase));
-    painter.setPen(colors.color(QPalette::Mid));
-    painter.drawRect(lane.adjusted(0, 0, -1, -1));
+    const bool dark = colors.color(QPalette::Base).lightnessF() < 0.5;
+    const apptheme::Tokens tk = apptheme::tokens(dark);
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setPen(tk.border);
+    painter.setBrush(tk.sunken);
+    painter.drawRoundedRect(lane.adjusted(0, 0, -1, -1), 4.0, 4.0);
+    painter.restore();
+
+    const QRect indicator = viewportIndicatorRect();
+    QColor indicatorColor = apptheme::accentColor(dark);
+    indicatorColor.setAlpha(dark ? 54 : 38);
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(indicatorColor);
+    painter.drawRoundedRect(indicator.adjusted(0, 0, -1, -1), 4.0, 4.0);
+    painter.restore();
 
     for (int i = 0; i < differences_.size(); ++i) {
         const int y = yForDifference(i);
@@ -152,12 +167,12 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
         painter.drawLine(lane.left() - 3, y, lane.right() + 3, y);
     }
 
-    const QRect indicator = viewportIndicatorRect();
-    QColor indicatorColor = colors.color(QPalette::Highlight);
-    indicatorColor.setAlpha(70);
-    painter.fillRect(indicator, indicatorColor);
-    painter.setPen(QPen(colors.color(QPalette::Mid), 1));
-    painter.drawRect(indicator.adjusted(0, 0, -1, -1));
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(apptheme::accentColor(dark), 1.0));
+    painter.drawRoundedRect(indicator.adjusted(0, 0, -1, -1), 4.0, 4.0);
+    painter.restore();
 
     if (currentMarkerVisible_ && selectedIndex_ >= 0 && selectedIndex_ < differences_.size()) {
         const int centerY = yForDifference(selectedIndex_)

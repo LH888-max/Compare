@@ -11,6 +11,7 @@
 #include <QImage>
 
 class ImageCompareThread;
+class ImageBlendCanvas;
 class QCheckBox;
 class QAction;
 class QLabel;
@@ -19,7 +20,9 @@ class QProgressBar;
 class QPushButton;
 class QResizeEvent;
 class QScrollArea;
+class QSlider;
 class QSpinBox;
+class QStackedWidget;
 
 class ImageCompareDialog : public QDialog {
     Q_OBJECT
@@ -82,6 +85,8 @@ private:
     void centerCurrentRegion();
     void updateRegionState();
     void updatePreviewState();
+    void setViewMode(int mode);
+    void refreshBlendCanvas();
 
     QLineEdit* leftEdit_;
     QLineEdit* rightEdit_;
@@ -112,6 +117,13 @@ private:
     QPushButton* nextRegionButton_;
     QPushButton* saveDifferenceButton_;
     QPushButton* swapButton_;
+    QPushButton* splitModeButton_ = nullptr;
+    QPushButton* onionModeButton_ = nullptr;
+    QStackedWidget* viewportStack_ = nullptr;
+    ImageBlendCanvas* blendCanvas_ = nullptr;
+    QSlider* blendSlider_ = nullptr;
+    QLabel* blendSliderLabel_ = nullptr;
+    int viewMode_ = 0;
     QAction* startAction_;
     QAction* cancelAction_;
     QAction* leftBrowseAction_;
