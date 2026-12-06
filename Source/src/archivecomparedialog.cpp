@@ -9,6 +9,7 @@
 
 #include <QAbstractTableModel>
 #include <QAction>
+#include <QApplication>
 #include <QBrush>
 #include <QCheckBox>
 #include <QColor>
@@ -82,16 +83,18 @@ public:
         const archivecompare::ArchiveDifference& difference =
             differences_->at(rows_.at(index.row()));
         if (role == Qt::BackgroundRole) {
+            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
             const bool missingLeft = !difference.hasLeft
                 && (index.column() == 2 || index.column() == 4 || index.column() == 6);
             const bool missingRight = !difference.hasRight
                 && (index.column() == 3 || index.column() == 5 || index.column() == 7);
             if (missingLeft || missingRight) {
-                return QBrush(QColor(226, 232, 240), Qt::BDiagPattern);
+                return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
             }
-            return difference.status == archivecompare::Equal
-                ? QColor(225, 245, 230)
-                : QColor(255, 225, 228);
+            if (difference.status == archivecompare::Equal) {
+                return dark ? QColor(24, 48, 36) : QColor(225, 245, 230);
+            }
+            return dark ? QColor(62, 30, 36) : QColor(255, 225, 228);
         }
         if (role == Qt::UserRole) {
             return rows_.at(index.row());

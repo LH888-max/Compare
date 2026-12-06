@@ -131,7 +131,7 @@ void UndoStack::insert(qint64 pos, const QByteArray &ba)
 {
     if ((pos >= 0) && (pos <= _chunks->size()))
     {
-        QString txt = QString(tr("Inserting %1 bytes")).arg(ba.size());
+        QString txt = QString::fromUtf8("插入 %1 字节").arg(ba.size());
         beginMacro(txt);
         for (int idx=0; idx < ba.size(); idx++)
         {
@@ -153,7 +153,7 @@ void UndoStack::removeAt(qint64 pos, qint64 len)
         }
         else
         {
-            QString txt = QString(tr("Delete %1 chars")).arg(len);
+            QString txt = QString::fromUtf8("删除 %1 字节").arg(len);
             beginMacro(txt);
             for (qint64 cnt=0; cnt<len; cnt++)
             {
@@ -178,7 +178,7 @@ void UndoStack::overwrite(qint64 pos, const QByteArray &ba)
 {
     if (ba.isEmpty() || pos < 0 || pos > _chunks->size() - ba.size())
         return;
-    QString txt = QString(tr("Overwrite %1 chars")).arg(ba.size());
+    QString txt = QString::fromUtf8("覆写 %1 字节").arg(ba.size());
     beginMacro(txt);
     for (int idx=0; idx < ba.size(); ++idx)
     {
@@ -193,7 +193,7 @@ void UndoStack::overwrite(qint64 pos, int len, const QByteArray &ba)
 {
     if ((pos >= 0) && (pos < _chunks->size()))
     {
-        QString txt = QString(tr("Overwrite %1 chars")).arg(len);
+        QString txt = QString::fromUtf8("覆写 %1 字节").arg(len);
         beginMacro(txt);
         removeAt(pos, len);
         insert(pos, ba);

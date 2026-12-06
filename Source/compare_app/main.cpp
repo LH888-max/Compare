@@ -8,10 +8,12 @@
 #include <QCoreApplication>
 #include <QIcon>
 #include <QIODevice>
+#include <QLibraryInfo>
 #include <QMessageBox>
 #include <QSettings>
 #include <QStringConverter>
 #include <QTextStream>
+#include <QTranslator>
 
 #include <cstdio>
 #include <cstring>
@@ -49,6 +51,21 @@ int main(int argc, char* argv[])
     QApplication::setApplicationName(QStringLiteral("Compare"));
     QApplication::setApplicationDisplayName(QStringLiteral("Compare"));
     QApplication::setApplicationVersion(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION));
+
+    QTranslator qtTranslator;
+    QTranslator qtBaseTranslator;
+    const QStringList transDirs = {
+        QCoreApplication::applicationDirPath() + QStringLiteral("/translations"),
+        QLibraryInfo::path(QLibraryInfo::TranslationsPath)
+    };
+    for (const QString& dir : transDirs) {
+        if (qtTranslator.isEmpty() && qtTranslator.load(QStringLiteral("qt_zh_CN"), dir)) {
+            app.installTranslator(&qtTranslator);
+        }
+        if (qtBaseTranslator.isEmpty() && qtBaseTranslator.load(QStringLiteral("qtbase_zh_CN"), dir)) {
+            app.installTranslator(&qtBaseTranslator);
+        }
+    }
 
     explorerintegration::Result explorerResult;
     if (explorerShellRequest) {

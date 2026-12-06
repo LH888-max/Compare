@@ -82,6 +82,7 @@ public:
     bool restoreSessionState(const texttask::TextSessionState& state,
                              QString* error = 0) override;
     bool hasUnsavedChanges() const override;
+    bool saveDirty();
     QVector<QPair<int, quint64> > textBookmarks() const;
     void setTextBookmarks(const QVector<QPair<int, quint64> >& bookmarks);
     int manualAlignmentCount() const;

@@ -4126,6 +4126,21 @@ void TextCompareDialog::saveInlineRight()
     saveInlineSide(&inlineRightSnapshot_, rightPreview_, text("右侧"));
 }
 
+bool TextCompareDialog::saveDirty()
+{
+    if (!hasInlineChanges()) {
+        return true;
+    }
+    bool ok = true;
+    if (leftPreview_->document()->isModified()) {
+        ok = saveInlineSide(&inlineLeftSnapshot_, leftPreview_, text("左侧")) && ok;
+    }
+    if (rightPreview_->document()->isModified()) {
+        ok = saveInlineSide(&inlineRightSnapshot_, rightPreview_, text("右侧")) && ok;
+    }
+    return ok && !hasInlineChanges();
+}
+
 bool TextCompareDialog::saveInlineSide(textedit::TextDocumentSnapshot* snapshot,
                                        TextPreviewEdit* editor,
                                        const QString& sideName)
@@ -4425,6 +4440,7 @@ void TextCompareDialog::openSectionEditor(bool leftToRight)
         statusLabel_->setText(text("当前差异段无法完整复制；源文件未修改。"));
     }
     editor->show();
+    apptheme::applyWindowFrame(editor, apptheme::isDark());
     editor->raise();
     editor->activateWindow();
 }

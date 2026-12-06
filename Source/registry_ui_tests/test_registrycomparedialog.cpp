@@ -134,6 +134,9 @@ int main(int argc, char* argv[])
     int failures = 0;
     failures += !require(locked && start->isEnabled() && !cancel->isEnabled(),
                          "registry controls should lock only while the worker runs");
+    const bool darkHost = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const QColor expectedLeftBg = darkHost ? QColor(74, 30, 38) : QColor(255, 205, 210);
+    const QColor expectedRightBg = darkHost ? QColor(24, 56, 40) : QColor(210, 240, 220);
     const bool semanticFieldsVisible = table->model()->columnCount() == 7
                          && table->model()->rowCount() == 4
                          && table->model()->index(0, 0).data().toString()
@@ -148,9 +151,9 @@ int main(int argc, char* argv[])
                          && table->model()->index(0, 6).data().toString()
                                 == QString::fromUtf8("数据已修改")
                          && table->model()->index(0, 3).data(Qt::BackgroundRole).value<QColor>()
-                                == QColor(255, 205, 210)
+                                == expectedLeftBg
                          && table->model()->index(0, 5).data(Qt::BackgroundRole).value<QColor>()
-                                == QColor(210, 240, 220)
+                                == expectedRightBg
                           && status->text().contains(QString::fromUtf8("发现"))
                          && exportButton->isEnabled();
     failures += !require(semanticFieldsVisible,

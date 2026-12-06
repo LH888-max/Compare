@@ -108,6 +108,7 @@ private slots:
     void browseRightFile();
     void saveSession();
     void saveSessionAs();
+    void saveActiveOrSession();
     void loadSession();
     void lockSession(bool locked);
     void saveWorkspaceAs();

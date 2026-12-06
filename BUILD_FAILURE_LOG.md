@@ -1,5 +1,11 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.6-2：Windows 11 深色宿主实窗下 `test_registrycomparedialog` 断言旧浅色 RGB
+
+- **症状和原始错误**：47/47 离屏 CTest 全绿，但 100% Windows 实窗运行 `test_registrycomparedialog.exe` 退出码 1：`FAILED: registry differences should populate the table and enable export`。
+- **已确认根因**：V5.6-2 将 `RegistryCompareDialog` 单元格背景升级为按 `qApp->palette().color(QPalette::Base).lightnessF() < 0.5` 自适应浅/深双色；在 Windows 11 深色宿主下返回深色 `(74,30,38)` / `(24,56,40)`，而 `test_registrycomparedialog.cpp` 仍硬编码断言旧浅色 `(255,205,210)` / `(210,240,220)`。
+- **正确处理**：同步将 `test_registrycomparedialog.cpp` 更新为按当前 `qApp->palette()` 亮度精确校验浅/深双色，并从 Build 与实窗重跑验证。
+
 ## V5.6-1：首轮 CTest 45/47（`test_foldercomparedialog` 树形排序与 `test_imagecomparedialog` 40ms 防抖）
 
 - **症状和原始错误**：首轮 CTest 45/47 通过（退出码 8），`19 - test_foldercomparedialog` 报 `folder sizes should sort by byte count rather than formatted text`，`22 - test_imagecomparedialog` 报 `fit mode should rerender all previews for the resized window`。

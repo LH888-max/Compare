@@ -9,6 +9,7 @@
 
 #include <QAbstractTableModel>
 #include <QAction>
+#include <QApplication>
 #include <QBrush>
 #include <QCheckBox>
 #include <QColor>
@@ -70,13 +71,14 @@ public:
         const QString leftValue = result_->left.fields.value(field);
         const QString rightValue = result_->right.fields.value(field);
         const bool equal = hasLeft && hasRight && leftValue == rightValue;
-        if (role == Qt::BackgroundRole
-            && ((index.column() == 1 && !hasLeft)
-                || (index.column() == 2 && !hasRight))) {
-            return QBrush(QColor(226, 232, 240), Qt::BDiagPattern);
-        }
-        if (role == Qt::BackgroundRole && !equal) {
-            return QColor(255, 225, 228);
+        if (role == Qt::BackgroundRole) {
+            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+            if ((index.column() == 1 && !hasLeft) || (index.column() == 2 && !hasRight)) {
+                return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
+            }
+            if (!equal) {
+                return dark ? QColor(62, 30, 36) : QColor(255, 225, 228);
+            }
         }
         if (role == Qt::UserRole + 1) {
             return !equal;

@@ -281,7 +281,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     formatTable->setFrameShape(QFrame::NoFrame);
     formatTable->setColumnCount(7);
     formatTable->setHorizontalHeaderLabels({
-        text("启用"), text("分类"), text("格式"), text("后缀 mask"),
+        text("启用"), text("分类"), text("格式"), text("后缀匹配"),
         text("目标视图"), text("优先级"), text("实际能力")
     });
     formatTable->setRowCount(0);
