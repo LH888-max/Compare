@@ -1627,8 +1627,8 @@ void FolderCompareDialog::exportReport()
     }
     const QString path = QFileDialog::getSaveFileName(this,
                                                        text("导出文件夹比较报告"),
-                                                       text("folder-comparison.csv"),
-                                                       text("CSV 文件 (*.csv)"));
+                                                       text("folder-comparison.html"),
+                                                       text("HTML 报告 (*.html);;CSV 文件 (*.csv)"));
     if (path.isEmpty()) {
         return;
     }
@@ -1640,11 +1640,13 @@ void FolderCompareDialog::exportReport()
         }
     }
     QString error;
-    if (!foldercompare::saveFolderReportCsv(path,
-                                            leftRoot_,
-                                            rightRoot_,
-                                            filtered,
-                                            &error)) {
+    const QString lowerPath = path.toLower();
+    const bool isHtml = lowerPath.endsWith(QLatin1String(".html"))
+        || lowerPath.endsWith(QLatin1String(".htm"));
+    const bool ok = isHtml
+        ? foldercompare::saveFolderReportHtml(path, leftRoot_, rightRoot_, filtered, &error)
+        : foldercompare::saveFolderReportCsv(path, leftRoot_, rightRoot_, filtered, &error);
+    if (!ok) {
         QMessageBox::warning(this, text("导出失败"), error);
         return;
     }

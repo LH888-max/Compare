@@ -14,6 +14,12 @@ bool saveFolderReportCsv(const QString& path,
                          const QVector<FolderEntry>& entries,
                          QString* error);
 
+bool saveFolderReportHtml(const QString& path,
+                          const QString& leftRoot,
+                          const QString& rightRoot,
+                          const QVector<FolderEntry>& entries,
+                          QString* error);
+
 } // namespace foldercompare
 
 #endif // FOLDERREPORT_H

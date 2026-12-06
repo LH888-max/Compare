@@ -88,6 +88,45 @@ int main(int argc, char* argv[])
                          && !error.isEmpty(),
                          "unwritable report path should return a diagnostic");
 
+    // HTML report export & XSS escaping verification (F2a-2).
+    foldercompare::FolderEntry xssEntry;
+    xssEntry.relativePath = QString::fromUtf8("目录/<script>alert(1)</script>&\"'.txt");
+    xssEntry.leftPath = QStringLiteral("C:/left/xss.txt");
+    xssEntry.rightPath = QStringLiteral("D:/right/xss.txt");
+    xssEntry.leftSize = 2048;
+    xssEntry.rightSize = 4096;
+    xssEntry.status = foldercompare::Different;
+    xssEntry.detail = QString::fromUtf8("内容<不同>&\"");
+    const QString htmlPath = directory.filePath(QStringLiteral("folder-report.html"));
+    failures += !require(foldercompare::saveFolderReportHtml(
+                             htmlPath,
+                             QString::fromUtf8("C:/左<根>"),
+                             QString::fromUtf8("D:/右&根"),
+                             QVector<foldercompare::FolderEntry>() << equal << leftOnly << xssEntry,
+                             &error),
+                         "HTML folder report should save atomically");
+    QFile htmlFile(htmlPath);
+    failures += !require(htmlFile.open(QIODevice::ReadOnly),
+                         "saved HTML report should be readable");
+    const QString html = QString::fromUtf8(htmlFile.readAll());
+    failures += !require(html.startsWith(QStringLiteral("<!DOCTYPE html>"))
+                         && html.contains(QString::fromUtf8("Compare 文件夹比较报告"))
+                         && html.contains(QStringLiteral("&lt;script&gt;alert(1)&lt;/script&gt;&amp;&quot;&#39;.txt"))
+                         && !html.contains(QStringLiteral("<script>alert(1)</script>"))
+                         && html.contains(QString::fromUtf8("C:/左&lt;根&gt;"))
+                         && html.contains(QString::fromUtf8("D:/右&amp;根"))
+                         && html.contains(QStringLiteral("2.00 KiB"))
+                         && html.contains(QString::fromUtf8("仅左侧")),
+                         "HTML folder report should escape special chars and render summary/table");
+    failures += !require(!foldercompare::saveFolderReportHtml(
+                             directory.filePath(QStringLiteral("missing/report.html")),
+                             QString(),
+                             QString(),
+                             QVector<foldercompare::FolderEntry>(),
+                             &error)
+                         && error.contains(QString::fromUtf8("无法写入文件夹 HTML 报告")),
+                         "unwritable HTML report path should return Chinese diagnostic");
+
     if (failures == 0) {
         std::cout << "All folder report tests passed" << std::endl;
     }

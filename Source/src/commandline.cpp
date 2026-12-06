@@ -1583,9 +1583,17 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
                     }
                 }
             }
-            if (!foldercompare::saveFolderReportCsv(
-                    parser.value(reportOption), positional.at(0), positional.at(1),
-                    folderResult.entries, &reportError)) {
+            const QString reportPath = parser.value(reportOption);
+            const bool isHtml = reportPath.endsWith(QLatin1String(".html"), Qt::CaseInsensitive)
+                || reportPath.endsWith(QLatin1String(".htm"), Qt::CaseInsensitive);
+            const bool saved = isHtml
+                ? foldercompare::saveFolderReportHtml(
+                      reportPath, positional.at(0), positional.at(1),
+                      folderResult.entries, &reportError)
+                : foldercompare::saveFolderReportCsv(
+                      reportPath, positional.at(0), positional.at(1),
+                      folderResult.entries, &reportError);
+            if (!saved) {
                 return invocationError(reportError, output, errorOutput);
             }
         }
