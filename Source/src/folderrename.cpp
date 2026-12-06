@@ -70,10 +70,9 @@ bool isValidName(const QString& name, QString* error)
             return false;
         }
     }
-    QString stem;
-    QString ext;
-    splitName(name, &stem, &ext);
-    if (isReservedDeviceName(stem)) {
+    const int firstDot = name.indexOf(QLatin1Char('.'));
+    const QString firstStem = (firstDot >= 0 ? name.left(firstDot) : name).trimmed();
+    if (isReservedDeviceName(firstStem)) {
         if (error) *error = text("文件名不能使用 Windows 保留设备名。");
         return false;
     }

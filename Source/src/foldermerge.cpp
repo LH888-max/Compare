@@ -40,31 +40,45 @@ bool addFiles(const QString& root, QMap<QString, FileState>* files, QString* err
     return true;
 }
 
-bool sameFile(const FileState& left, const FileState& right, qint64 blockSize,
-              foldermerge::CancelCallback shouldCancel, bool* canceled)
+enum class CompareOutcome {
+    Same,
+    Different,
+    ReadError,
+    Canceled
+};
+
+CompareOutcome compareFileState(const FileState& left, const FileState& right, qint64 blockSize,
+                                foldermerge::CancelCallback shouldCancel)
 {
-    if (!left.present || !right.present) return left.present == right.present;
-    if (left.size < 0 || right.size < 0 || left.size != right.size) return false;
+    if (!left.present || !right.present) {
+        return left.present == right.present ? CompareOutcome::Same : CompareOutcome::Different;
+    }
+    if (left.size < 0 || right.size < 0) return CompareOutcome::ReadError;
+    if (left.size != right.size) return CompareOutcome::Different;
     QFile leftFile(left.path);
     QFile rightFile(right.path);
     if (!leftFile.open(QIODevice::ReadOnly) || !rightFile.open(QIODevice::ReadOnly)) {
-        return false;
+        return CompareOutcome::ReadError;
     }
     qint64 remaining = left.size;
     const qint64 chunk = qMax<qint64>(1, blockSize);
     while (remaining > 0) {
         if (shouldCancel && shouldCancel()) {
-            *canceled = true;
-            return false;
+            return CompareOutcome::Canceled;
         }
         const qint64 amount = qMin(remaining, chunk);
         const QByteArray leftData = leftFile.read(amount);
         const QByteArray rightData = rightFile.read(amount);
-        if (leftData.size() != amount || rightData.size() != amount) return false;
-        if (leftData != rightData) return false;
+        if (leftData.size() != amount || rightData.size() != amount) {
+            return CompareOutcome::ReadError;
+        }
+        if (leftData != rightData) return CompareOutcome::Different;
         remaining -= amount;
     }
-    return true;
+    if (!leftFile.atEnd() || !rightFile.atEnd()) {
+        return CompareOutcome::ReadError;
+    }
+    return CompareOutcome::Same;
 }
 
 bool isMissing(const FileState& state)
@@ -145,15 +159,30 @@ MergeResult analyzeFolders(const QString& leftRoot,
         entry.leftSize = left.size;
         entry.baseSize = base.size;
         entry.rightSize = right.size;
-        bool canceled = false;
-        const bool leftBase = sameFile(left, base, blockSize, shouldCancel, &canceled);
-        const bool rightBase = sameFile(right, base, blockSize, shouldCancel, &canceled);
-        const bool leftRight = sameFile(left, right, blockSize, shouldCancel, &canceled);
-        if (canceled) {
+        const CompareOutcome leftBaseRes = compareFileState(left, base, blockSize, shouldCancel);
+        if (leftBaseRes == CompareOutcome::Canceled) {
             result.canceled = true;
             return result;
         }
-        if (!left.present && !base.present && right.present) {
+        const CompareOutcome rightBaseRes = compareFileState(right, base, blockSize, shouldCancel);
+        if (rightBaseRes == CompareOutcome::Canceled) {
+            result.canceled = true;
+            return result;
+        }
+        const CompareOutcome leftRightRes = compareFileState(left, right, blockSize, shouldCancel);
+        if (leftRightRes == CompareOutcome::Canceled) {
+            result.canceled = true;
+            return result;
+        }
+        const bool anyReadError = leftBaseRes == CompareOutcome::ReadError
+            || rightBaseRes == CompareOutcome::ReadError
+            || leftRightRes == CompareOutcome::ReadError;
+        const bool leftBase = leftBaseRes == CompareOutcome::Same;
+        const bool rightBase = rightBaseRes == CompareOutcome::Same;
+        const bool leftRight = leftRightRes == CompareOutcome::Same;
+        if (anyReadError) {
+            entry.status = ReadError;
+        } else if (!left.present && !base.present && right.present) {
             entry.status = RightOnly;
         } else if (left.present && !base.present && !right.present) {
             entry.status = LeftOnly;

@@ -104,8 +104,16 @@ bool pathInside(const QString& path, const QString& root)
 {
     const QString cleanPath = QDir::fromNativeSeparators(QDir::cleanPath(path));
     const QString cleanRoot = QDir::fromNativeSeparators(QDir::cleanPath(root));
-    return cleanPath.compare(cleanRoot, Qt::CaseInsensitive) == 0
-        || cleanPath.startsWith(cleanRoot + QLatin1Char('/'), Qt::CaseInsensitive);
+    if (cleanPath.isEmpty() || cleanRoot.isEmpty()) {
+        return false;
+    }
+    if (cleanPath.compare(cleanRoot, Qt::CaseInsensitive) == 0) {
+        return true;
+    }
+    const QString prefix = cleanRoot.endsWith(QLatin1Char('/'))
+        ? cleanRoot
+        : (cleanRoot + QLatin1Char('/'));
+    return cleanPath.startsWith(prefix, Qt::CaseInsensitive);
 }
 
 } // namespace
@@ -286,6 +294,16 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
         connect(edit, &QLineEdit::textChanged, this, &FolderMergeDialog::notifyInputsChanged);
     }
     for (QLineEdit* edit : {leftEdit_, baseEdit_, rightEdit_}) {
+        connect(edit, &QLineEdit::textChanged, this, [this]() {
+            if (restoring_) return;
+            if (!entries_.isEmpty()) {
+                entries_.clear();
+                table_->setRowCount(0);
+                executeButton_->setEnabled(false);
+                executeAction_->setEnabled(false);
+                summaryLabel_->setText(text("输入文件夹路径已变更，请重新分析三方差异。"));
+            }
+        });
         connect(edit, &QLineEdit::returnPressed, this, [this]() {
             if (!leftEdit_->text().trimmed().isEmpty()
                 && !baseEdit_->text().trimmed().isEmpty()
@@ -591,9 +609,9 @@ void FolderMergeDialog::execute()
         return;
     }
     const QFileInfo outputInfo(output);
-    const QString left = QFileInfo(leftEdit_->text()).canonicalFilePath();
-    const QString base = QFileInfo(baseEdit_->text()).canonicalFilePath();
-    const QString right = QFileInfo(rightEdit_->text()).canonicalFilePath();
+    const QString left = QFileInfo(leftEdit_->text().trimmed()).canonicalFilePath();
+    const QString base = QFileInfo(baseEdit_->text().trimmed()).canonicalFilePath();
+    const QString right = QFileInfo(rightEdit_->text().trimmed()).canonicalFilePath();
     const QString outputCanonical = outputInfo.exists() ? outputInfo.canonicalFilePath() : QDir::cleanPath(outputInfo.absoluteFilePath());
     if (outputCanonical.isEmpty() || pathInside(outputCanonical, left) || pathInside(outputCanonical, base) || pathInside(outputCanonical, right)) {
         QMessageBox::warning(this, text("输出路径不安全"), text("输出文件夹不能位于三个输入文件夹内。"));
@@ -603,7 +621,7 @@ void FolderMergeDialog::execute()
         QMessageBox::warning(this, text("输出路径无效"), text("输出路径不是文件夹。"));
         return;
     }
-    if (outputInfo.exists() && !QDir(output).entryList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot).isEmpty()) {
+    if (outputInfo.exists() && !QDir(output).entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot).isEmpty()) {
         QMessageBox::warning(this, text("输出文件夹非空"), text("为避免覆盖未纳入本次计划的文件，输出文件夹必须为空。"));
         return;
     }
@@ -611,6 +629,11 @@ void FolderMergeDialog::execute()
     if (busy()) return;
     if (!QDir().mkpath(output)) {
         QMessageBox::warning(this, text("创建输出失败"), text("无法创建输出文件夹。"));
+        return;
+    }
+    if (plan.copies.isEmpty()) {
+        summaryLabel_->setText(text("三方文件夹合并已完成（所有项均已跳过）。"));
+        QMessageBox::information(this, text("合并完成"), text("三方文件夹合并已完成（所有项均已跳过，未复制文件）。"));
         return;
     }
     summaryLabel_->setText(text("正在后台执行三方合并..."));

@@ -192,6 +192,28 @@ int main(int argc, char* argv[])
                              == QByteArray("right-data"),
                          "bidirectional sync should copy each one-sided file to the opposite root");
 
+    // Fix-1 regression: empty directory entries must be skipped instead of breaking sync plans
+    foldercompare::FolderEntry emptyDir = entry(foldercompare::LeftOnly, QStringLiteral("empty_sub/"));
+    emptyDir.isDirectory = true;
+    emptyDir.leftPath = actualLeft + QStringLiteral("/empty_sub");
+    failures += !require(foldersync::recommendedAction(emptyDir) == foldersync::NoAction,
+                         "directory entries should recommend NoAction");
+    const foldersync::OperationPlan dirMirror = foldersync::buildOperationPlan(
+        QVector<foldercompare::FolderEntry>() << emptyDir << actualLeftOnly,
+        actualLeft,
+        actualRight,
+        foldersync::MirrorLeftToRight);
+    failures += !require(dirMirror.canExecute && dirMirror.plannedCount == 1
+                             && dirMirror.skippedCount == 1
+                             && dirMirror.plan.operations.at(0).relativePath == QStringLiteral("from-left.bin"),
+                         "buildOperationPlan should skip directory entries cleanly");
+    const foldersync::SyncPlan dirBi = foldersync::buildBidirectionalPlan(
+        QVector<foldercompare::FolderEntry>() << emptyDir << actualLeftOnly,
+        actualLeft,
+        actualRight);
+    failures += !require(dirBi.canExecute && dirBi.plannedCount == 1 && dirBi.skippedCount == 1,
+                         "buildBidirectionalPlan should skip directory entries cleanly");
+
     if (failures == 0) {
         std::cout << "All folder sync tests passed" << std::endl;
     }

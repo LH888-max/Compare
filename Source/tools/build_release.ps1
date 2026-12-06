@@ -5,7 +5,9 @@ param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('Toolchain', 'Configure', 'Build', 'Test', 'QmlLint', 'Install')]
     [string]$Phase,
-    [switch]$CleanFirst
+    [switch]$CleanFirst,
+    [string[]]$Targets = @(),
+    [string]$TestRegex = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -118,25 +120,36 @@ try {
             }
         }
         'Build' {
+            $buildArgs = @('--build', '--preset', 'v3-msvc2022-release')
             if ($CleanFirst) {
-                & cmake.exe --build --preset v3-msvc2022-release --clean-first
-            } else {
-                & cmake.exe --build --preset v3-msvc2022-release
+                $buildArgs += '--clean-first'
             }
+            $resolvedTargets = @($Targets | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+            if ($resolvedTargets.Count -gt 0) {
+                $buildArgs += '--target'
+                $buildArgs += $resolvedTargets
+            }
+            & cmake.exe @buildArgs
             if ($LASTEXITCODE -ne 0) {
                 throw "CMake 构建失败，退出码 $LASTEXITCODE"
             }
-            $headerDependencies = & ninja.exe -C $buildDir -t deps 'CMakeFiles/bfc_ui.dir/src/textcomparedialog.cpp.obj'
-            if ($LASTEXITCODE -ne 0) {
-                throw "Ninja 头文件依赖检查失败，退出码 $LASTEXITCODE"
+            if ($resolvedTargets.Count -eq 0) {
+                $headerDependencies = & ninja.exe -C $buildDir -t deps 'CMakeFiles/bfc_ui.dir/src/textcomparedialog.cpp.obj'
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Ninja 头文件依赖检查失败，退出码 $LASTEXITCODE"
+                }
+                if (-not ($headerDependencies -match '[/\\]workflowux\.h$')) {
+                    throw 'Ninja 未记录 Text 对 workflowux.h 的依赖，禁止将本次构建视为有效'
+                }
+                Write-Output 'RESULT=HEADER_DEPENDENCIES_READY'
             }
-            if (-not ($headerDependencies -match '[/\\]workflowux\.h$')) {
-                throw 'Ninja 未记录 Text 对 workflowux.h 的依赖，禁止将本次构建视为有效'
-            }
-            Write-Output 'RESULT=HEADER_DEPENDENCIES_READY'
         }
         'Test' {
-            & ctest.exe --preset v3-msvc2022-release
+            $testArgs = @('--preset', 'v3-msvc2022-release')
+            if (-not [string]::IsNullOrWhiteSpace($TestRegex)) {
+                $testArgs += @('-R', $TestRegex, '--output-on-failure')
+            }
+            & ctest.exe @testArgs
             if ($LASTEXITCODE -ne 0) {
                 throw "CTest 失败，退出码 $LASTEXITCODE"
             }

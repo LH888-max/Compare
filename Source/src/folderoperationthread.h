@@ -17,6 +17,7 @@ public:
                           const QString& journalPath,
                           qint64 blockSize,
                           QObject* parent = 0);
+    ~FolderOperationThread() override;
 
     void requestCancel();
     void requestPause();

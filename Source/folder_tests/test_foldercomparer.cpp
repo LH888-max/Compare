@@ -213,6 +213,13 @@ int main(int argc, char* argv[])
                                  && bothEmpty && bothEmpty->isDirectory && bothEmpty->status == foldercompare::Equal,
                              "includeHidden and compareEmptyDirs should detect hidden files and empty subdirectories");
 
+        foldercompare::FolderCompareOptions emptyExcluded = hiddenOn;
+        emptyExcluded.excludePatterns << QStringLiteral("empty_left_*");
+        const auto resEx = foldercompare::compareFolders(hLeft, hRight, emptyExcluded);
+        failures += !require(resEx.ok && !findEntry(resEx.entries, QStringLiteral("empty_left_only/"))
+                                 && findEntry(resEx.entries, QStringLiteral("empty_both/")),
+                             "exclude patterns should match empty directories without trailing slash interference");
+
         foldercompare::FolderCompareOptions hiddenOff;
         hiddenOff.includeHidden = false;
         hiddenOff.compareEmptyDirs = false;

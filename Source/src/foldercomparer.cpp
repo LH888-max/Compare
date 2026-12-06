@@ -124,11 +124,11 @@ bool addFiles(const QString& rootPath,
             if (!subDir.entryList(childFilters).isEmpty()) {
                 continue;
             }
-            const QString relDir = QDir::cleanPath(root.relativeFilePath(absoluteDir))
-                + QLatin1Char('/');
-            if (!shouldInclude(options, relDir)) {
+            const QString cleanRelDir = QDir::cleanPath(root.relativeFilePath(absoluteDir));
+            if (!shouldInclude(options, cleanRelDir)) {
                 continue;
             }
+            const QString relDir = cleanRelDir + QLatin1Char('/');
             const QString key = QStringLiteral("dir:") + relDir.toCaseFolded();
             FilePair& pair = (*pairs)[key];
             pair.isDirectory = true;
@@ -190,6 +190,10 @@ foldercompare::EntryStatus compareContents(const FilePair& pair,
             return foldercompare::Different;
         }
         remaining -= want;
+    }
+    if (!left.atEnd() || !right.atEnd()) {
+        *detail = QString::fromUtf8("读取失败或比较期间文件发生变化");
+        return foldercompare::ReadError;
     }
     return foldercompare::Equal;
 }

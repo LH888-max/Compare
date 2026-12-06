@@ -204,12 +204,15 @@ int main(int argc, char* argv[])
                          "move should retain a source replaced during the copy");
 
     const QString oversizedJournal = directory.filePath(QStringLiteral("oversized-plan.json"));
-    failures += !require(writeFile(oversizedJournal,
-                                   QByteArray(2 * 1024 * 1024 + 1, '\0')),
-                         "oversized journal fixture should be written");
+    {
+        QFile oversizedFile(oversizedJournal);
+        failures += !require(oversizedFile.open(QIODevice::WriteOnly)
+                                 && oversizedFile.resize(32ll * 1024ll * 1024ll + 1),
+                             "oversized journal fixture should be written");
+    }
     folderoperation::Plan ignoredPlan;
     failures += !require(!folderoperation::loadPlan(oversizedJournal, &ignoredPlan, &error)
-                             && error.contains(QString::fromUtf8("2 MiB")),
+                             && error.contains(QString::fromUtf8("32 MiB")),
                          "oversized recovery journals should be rejected before parsing");
 
     const QString renameSource = left + QStringLiteral("/before.bin");
@@ -398,6 +401,63 @@ int main(int argc, char* argv[])
                              && readFile(right + QStringLiteral("/pause-b.bin"))
                                     == QByteArray("b"),
                          "operation thread should pause at a file boundary and resume safely");
+
+    // Fix-1 regressions: Windows case-only rename, MoveFile equal-size staged recovery, case-folded journalPath
+    {
+        const QString caseSrc = left + QStringLiteral("/CaseOnly.txt");
+        const QString caseDst = left + QStringLiteral("/caseonly.txt");
+        failures += !require(writeFile(caseSrc, QByteArray("case")),
+                             "case-only rename fixture should be written");
+        folderoperation::Plan casePlan = planFor(left, right);
+        casePlan.operations.append(operation(folderoperation::RenameFile,
+                                             caseSrc,
+                                             caseDst,
+                                             QStringLiteral("CaseOnly.txt")));
+        QString caseErr;
+        failures += !require(folderoperation::preparePlan(&casePlan, &caseErr),
+                             "case-only rename plan should validate");
+        const folderoperation::Result caseRes = folderoperation::executePlan(&casePlan, QString(), 4);
+        failures += !require(caseRes.ok
+                                 && QDir(left).entryList(QDir::Files).contains(QStringLiteral("caseonly.txt")),
+                             "case-only rename should succeed and update filename casing");
+    }
+    {
+        const QString moveSrc = left + QStringLiteral("/eqmove.bin");
+        const QString moveDst = right + QStringLiteral("/eqmove.bin");
+        failures += !require(writeFile(moveSrc, QByteArray("NEW!"))
+                                 && writeFile(moveDst, QByteArray("OLD!")),
+                             "equal-size move recovery fixtures should be written");
+        folderoperation::Plan movePlan = planFor(left, right);
+        movePlan.operations.append(operation(folderoperation::MoveFile,
+                                             moveSrc,
+                                             moveDst,
+                                             QStringLiteral("eqmove.bin")));
+        QString moveErr;
+        failures += !require(folderoperation::preparePlan(&movePlan, &moveErr),
+                             "equal-size move plan should prepare");
+        const QString staged = moveSrc + QStringLiteral(".compare-move-test.pending");
+        movePlan.operations[0].stagedSourcePath = staged;
+        failures += !require(QFile::rename(moveSrc, staged),
+                             "staged move source should be simulated");
+        const QString moveJournal = directory.filePath(QStringLiteral("eqmove-plan.json"));
+        failures += !require(folderoperation::savePlan(moveJournal, movePlan, &moveErr),
+                             "equal-size move journal should save with stagedSourcePath");
+        folderoperation::Plan reloaded;
+        failures += !require(folderoperation::loadPlan(moveJournal, &reloaded, &moveErr)
+                                 && reloaded.operations.at(0).stagedSourcePath == staged,
+                             "reloaded move journal should preserve stagedSourcePath");
+        const folderoperation::Result moveRes = folderoperation::executePlan(&reloaded, moveJournal, 4);
+        failures += !require(moveRes.ok
+                                 && !QFileInfo::exists(staged)
+                                 && !QFileInfo::exists(moveSrc)
+                                 && readFile(moveDst) == QByteArray("NEW!"),
+                             "move recovery with equal-size old destination must restore staged source and overwrite destination");
+    }
+#ifdef Q_OS_WIN
+    failures += !require(folderoperation::journalPath(left, right)
+                             == folderoperation::journalPath(left.toUpper(), right.toUpper()),
+                         "journalPath should be case-insensitive on Windows");
+#endif
 
     if (failures == 0) {
         std::cout << "All folder operation tests passed" << std::endl;

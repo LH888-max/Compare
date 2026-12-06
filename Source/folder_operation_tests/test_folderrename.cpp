@@ -39,6 +39,9 @@ int main(int argc, char* argv[])
     failures += !require(!folderrename::isValidName(QStringLiteral("CON.txt"), &err)
                              && err.contains(QStringLiteral("保留设备名")),
                          "Windows device name should be rejected");
+    failures += !require(!folderrename::isValidName(QStringLiteral("CON.tar.gz"), &err)
+                             && err.contains(QStringLiteral("保留设备名")),
+                         "multi-extension Windows device name should be rejected");
     failures += !require(!folderrename::isValidName(QStringLiteral("trail."), &err)
                              && err.contains(QStringLiteral("末尾")),
                          "trailing dot should be rejected");

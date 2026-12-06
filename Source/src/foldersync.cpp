@@ -31,7 +31,8 @@ OperationPlan::OperationPlan()
 SyncAction recommendedAction(const foldercompare::FolderEntry& entry,
                              qint64 timestampToleranceMs)
 {
-    if (entry.status == foldercompare::Equal
+    if (entry.isDirectory
+        || entry.status == foldercompare::Equal
         || entry.status == foldercompare::ReadError) {
         return NoAction;
     }
@@ -89,6 +90,10 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
     const QDir left(leftRoot);
     const QDir right(rightRoot);
     for (const foldercompare::FolderEntry& entry : entries) {
+        if (entry.isDirectory) {
+            ++result.skippedCount;
+            continue;
+        }
         SyncAction action = NoAction;
         if (mode == MirrorLeftToRight) {
             if (entry.status == foldercompare::LeftOnly
@@ -171,6 +176,10 @@ SyncPlan buildBidirectionalPlan(const QVector<foldercompare::FolderEntry>& entri
     const QDir right(rightRoot);
     for (int i = 0; i < entries.size(); ++i) {
         const foldercompare::FolderEntry& entry = entries.at(i);
+        if (entry.isDirectory) {
+            ++plan.skippedCount;
+            continue;
+        }
         const SyncAction action = recommendedAction(entry, timestampToleranceMs);
         if (action == Conflict) {
             ++plan.conflictCount;

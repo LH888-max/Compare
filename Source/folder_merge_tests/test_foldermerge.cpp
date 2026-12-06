@@ -93,5 +93,14 @@ int main()
     const foldermerge::MergePlan restored = foldermerge::buildPlan(entries, temp.filePath("out"), &error);
     if (!require(restored.plannedCount == 5 && restored.skippedCount == 0,
                  "explicit UseBase on DeletedByBoth should still copy base")) return 1;
+
+    // Fix-1 regression: all-skipped merge plan is valid and executable with 0 copies
+    for (int i = 0; i < entries.size(); ++i) {
+        if (!require(foldermerge::setChoice(&entries, i, foldermerge::Skip, &error), "skip all")) return 1;
+    }
+    const foldermerge::MergePlan allSkipped = foldermerge::buildPlan(entries, temp.filePath("out"), &error);
+    if (!require(allSkipped.canExecute && allSkipped.plannedCount == 0
+                 && allSkipped.skippedCount == entries.size(),
+                 "all-skipped merge plan should remain executable")) return 1;
     return 0;
 }

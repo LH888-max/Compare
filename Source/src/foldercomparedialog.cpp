@@ -447,8 +447,12 @@ public:
             return QVariant();
         }
         if (index.column() == 1 && structured_) {
-            const int slash = entry.relativePath.lastIndexOf(QLatin1Char('/'));
-            const QString name = slash >= 0 ? entry.relativePath.mid(slash + 1) : entry.relativePath;
+            QString rel = entry.relativePath;
+            const bool trailingSlash = rel.endsWith(QLatin1Char('/'));
+            if (trailingSlash) rel.chop(1);
+            const int slash = rel.lastIndexOf(QLatin1Char('/'));
+            QString name = slash >= 0 ? rel.mid(slash + 1) : rel;
+            if (trailingSlash) name += QLatin1Char('/');
             return QString(row.depth * 2, QLatin1Char(' ')) + text("  ") + name;
         }
         return value(entry, index.column());
@@ -953,6 +957,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     refreshButton_->setObjectName(QStringLiteral("folderRefreshButton"));
     logView_->setObjectName(QStringLiteral("folderLog"));
     logView_->setReadOnly(true);
+    logView_->setMaximumBlockCount(1000);
     logView_->setMaximumHeight(82);
     logView_->setPlaceholderText(text("比较与文件操作日志"));
     logView_->hide();
@@ -964,8 +969,9 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     logToggleButton_->setToolTip(text("展开或收起底部操作日志抽屉"));
     sessionStatusBar->addIndicator(logToggleButton_);
     const auto updateLogToggle = [this]() {
-        const QString plain = logView_->toPlainText().trimmed();
-        const int count = plain.isEmpty() ? 0 : logView_->document()->blockCount();
+        const int count = logView_->document()->isEmpty()
+            ? 0
+            : logView_->document()->blockCount();
         const bool open = logView_->isVisible();
         logToggleButton_->setChecked(open);
         logToggleButton_->setText(open
@@ -1298,6 +1304,11 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
             pairedResults_->refreshNavigation();
         }
     });
+    connect(pairedResults_->rightView(), &QTableView::clicked, this, [this](const QModelIndex& index) {
+        if (model_->toggleDirectory(index.row())) {
+            pairedResults_->refreshNavigation();
+        }
+    });
     connect(exportButton_, &QPushButton::clicked,
             this, &FolderCompareDialog::exportReport);
     connect(copyToLeftButton_, &QPushButton::clicked,
@@ -1428,7 +1439,8 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
         });
         QAction* renAct = menu.addAction(viewSide == 2 ? text("重命名右侧...") : text("重命名左侧..."));
         renAct->setEnabled(!busy() && (viewSide == 2 ? !entry.rightPath.isEmpty() : !entry.leftPath.isEmpty()));
-        connect(renAct, &QAction::triggered, this, [this, viewSide]() {
+        connect(renAct, &QAction::triggered, this, [this, row, viewSide]() {
+            pairedResults_->selectRow(row);
             renameSelected(viewSide == 2);
         });
         const QString revealPath = (viewSide == 2 && !entry.rightPath.isEmpty())
@@ -1524,6 +1536,7 @@ void FolderCompareDialog::startCompare()
     connect(runningThread, &QThread::finished, this, [this, runningThread]() {
         runningThread->deleteLater();
         if (thread_ != runningThread) return;
+        thread_ = nullptr;
         const auto& result = runningThread->result();
         if (result.canceled) {
             comparisonCanceled();
@@ -1534,8 +1547,8 @@ void FolderCompareDialog::startCompare()
         } else {
             comparisonCompleted(result.entries);
         }
-        thread_ = nullptr;
         setRunning(false);
+        updateRecoveryButtons();
     });
     setRunning(true);
     thread_->start();
@@ -1602,11 +1615,17 @@ void FolderCompareDialog::comparisonCompleted(
     pairedResults_->selectFirstDifference();
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(1000);
-    statusLabel_->setText(text("文件夹比较完成：相同 ")
-                          + QString::number(equalCount)
-                          + text("，不同或单侧 ")
-                          + QString::number(differenceCount)
-                          + text("。"));
+    const QString summary = text("文件夹比较完成：相同 ")
+        + QString::number(equalCount)
+        + text("，不同或单侧 ")
+        + QString::number(differenceCount)
+        + text("。");
+    if (!pendingPostRefreshStatus_.isEmpty()) {
+        statusLabel_->setText(pendingPostRefreshStatus_ + text(" | ") + summary);
+        pendingPostRefreshStatus_.clear();
+    } else {
+        statusLabel_->setText(summary);
+    }
     pairedResults_->setToolTip(
         text("双击文件可打开子会话查看内容或差异（支持在子会话内按 Ctrl+M 连续切换）。"));
     logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
@@ -1909,33 +1928,50 @@ void FolderCompareDialog::startCopy(bool toRight)
     if (thread_ || operationThread_) {
         return;
     }
-    QVector<foldercopy::CopyOperation> operations;
+    folderoperation::Plan plan;
+    plan.leftRoot = leftRoot_;
+    plan.rightRoot = rightRoot_;
     for (int entryIndex : selectedIndices()) {
         const foldercompare::FolderEntry& entry = entries_.at(entryIndex);
+        if (entry.isDirectory) {
+            continue;
+        }
         const QString source = toRight ? entry.leftPath : entry.rightPath;
         if (source.isEmpty()) {
             continue;
         }
-        foldercopy::CopyOperation operation;
+        folderoperation::Operation operation;
+        operation.type = folderoperation::CopyFile;
         operation.sourcePath = source;
         operation.destinationPath = QDir(toRight ? rightRoot_ : leftRoot_)
                                         .filePath(entry.relativePath);
         operation.relativePath = entry.relativePath;
-        operations.append(operation);
+        operation.expectedSize = toRight ? entry.leftSize : entry.rightSize;
+        operation.expectedModifiedMs = toRight ? entry.leftModifiedMs : entry.rightModifiedMs;
+        if (toRight) {
+            operation.targetSize = entry.rightPath.isEmpty() ? -1 : entry.rightSize;
+            operation.targetModifiedMs = entry.rightModifiedMs;
+        } else {
+            operation.targetSize = entry.leftPath.isEmpty() ? -1 : entry.leftSize;
+            operation.targetModifiedMs = entry.leftModifiedMs;
+        }
+        plan.operations.append(operation);
     }
-    if (operations.isEmpty()) {
+    if (plan.operations.isEmpty()) {
         QMessageBox::information(this,
                                  text("没有可复制文件"),
                                  text("所选结果在该方向没有可用的源文件。"));
         return;
     }
 
-    startCopyOperations(
-        operations,
-        text("将原子复制 ")
-            + QString::number(operations.size())
+    startOperationPlan(
+        plan,
+        text("将安全复制 ")
+            + QString::number(plan.operations.size())
             + (toRight ? text(" 个文件到右侧。") : text(" 个文件到左侧。"))
-            + text("\n已存在的目标文件会被替换。是否继续？"));
+            + text("\n已存在的目标文件会被替换。是否继续？"),
+        true,
+        true);
 }
 
 void FolderCompareDialog::startCopyOperations(
@@ -1968,6 +2004,9 @@ void FolderCompareDialog::startSelectedOperations(folderoperation::OperationType
     plan.rightRoot = rightRoot_;
     for (int entryIndex : selectedIndices()) {
         const foldercompare::FolderEntry& entry = entries_.at(entryIndex);
+        if (entry.isDirectory) {
+            continue;
+        }
         const QString source = onRight ? entry.rightPath : entry.leftPath;
         if (source.isEmpty()) {
             continue;
@@ -1976,9 +2015,18 @@ void FolderCompareDialog::startSelectedOperations(folderoperation::OperationType
         operation.type = type;
         operation.sourcePath = source;
         operation.relativePath = entry.relativePath;
+        operation.expectedSize = onRight ? entry.rightSize : entry.leftSize;
+        operation.expectedModifiedMs = onRight ? entry.rightModifiedMs : entry.leftModifiedMs;
         if (type == folderoperation::MoveFile) {
             operation.destinationPath = QDir(onRight ? leftRoot_ : rightRoot_)
                 .filePath(entry.relativePath);
+            if (onRight) {
+                operation.targetSize = entry.leftPath.isEmpty() ? -1 : entry.leftSize;
+                operation.targetModifiedMs = entry.leftModifiedMs;
+            } else {
+                operation.targetSize = entry.rightPath.isEmpty() ? -1 : entry.rightSize;
+                operation.targetModifiedMs = entry.rightModifiedMs;
+            }
         }
         plan.operations.append(operation);
     }
@@ -2140,7 +2188,7 @@ void FolderCompareDialog::startOperationPlan(folderoperation::Plan plan,
             confirmationText,
             QMessageBox::Yes | QMessageBox::No,
             QMessageBox::No);
-        if (answer != QMessageBox::Yes) {
+        if (answer != QMessageBox::Yes || busy()) {
             return;
         }
     }
@@ -2150,6 +2198,7 @@ void FolderCompareDialog::startOperationPlan(folderoperation::Plan plan,
     }
 
     refreshAfterOperation_ = false;
+    pendingPostRefreshStatus_.clear();
     operationPaused_ = false;
     pauseOperationsButton_->setText(text("暂停操作"));
     progressBar_->setRange(0, 1000);
@@ -2160,12 +2209,22 @@ void FolderCompareDialog::startOperationPlan(folderoperation::Plan plan,
         + text("开始文件操作计划：%1 个待处理项，恢复记录 %2。")
               .arg(folderoperation::pendingOperationCount(plan))
               .arg(path));
+    int loggedItems = 0;
+    int suppressedItems = 0;
     for (const folderoperation::Operation& operation : plan.operations) {
         if (operation.state != folderoperation::Completed) {
-            logView_->appendPlainText(text("  %1：%2")
-                                          .arg(folderoperation::operationName(operation.type),
-                                               operation.relativePath));
+            if (loggedItems < 50) {
+                logView_->appendPlainText(text("  %1：%2")
+                                              .arg(folderoperation::operationName(operation.type),
+                                                   operation.relativePath));
+                ++loggedItems;
+            } else {
+                ++suppressedItems;
+            }
         }
+    }
+    if (suppressedItems > 0) {
+        logView_->appendPlainText(text("  ... 其余 %1 项已省略显示").arg(suppressedItems));
     }
     operationThread_ = new FolderOperationThread(
         plan, path, 8ll * 1024ll * 1024ll, this);
@@ -2258,7 +2317,9 @@ void FolderCompareDialog::operationsCompleted()
 void FolderCompareDialog::operationsCanceled()
 {
     refreshAfterOperation_ = true;
-    statusLabel_->setText(text("文件操作已取消；已提交项保留，未完成项可恢复。"));
+    const QString msg = text("文件操作已取消；已提交项保留，未完成项可恢复。");
+    pendingPostRefreshStatus_ = msg;
+    statusLabel_->setText(msg);
     logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
                               + text("文件操作已取消，恢复记录已保留。"));
 }
@@ -2266,7 +2327,9 @@ void FolderCompareDialog::operationsCanceled()
 void FolderCompareDialog::operationsFailed(const QString& error)
 {
     refreshAfterOperation_ = true;
-    statusLabel_->setText(text("文件操作失败：") + error + text("；失败项可重试。"));
+    const QString msg = text("文件操作失败：") + error + text("；失败项可重试。");
+    pendingPostRefreshStatus_ = msg;
+    statusLabel_->setText(msg);
     logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
                               + text("文件操作失败：") + error);
 }
@@ -2360,7 +2423,6 @@ void FolderCompareDialog::updateCopyButtons()
     renameLeftButton_->setEnabled(selectedLeft > 0);
     renameRightButton_->setEnabled(selectedRight > 0);
     updateSyncButton();
-    updateRecoveryButtons();
 }
 
 void FolderCompareDialog::updateSyncButton()
@@ -2570,19 +2632,24 @@ bool FolderCompareDialog::copyRel(const QString& relPath, bool toRight, QString*
     op.sourcePath = source;
     op.destinationPath = dest;
     op.relativePath = entry.relativePath;
+    op.expectedSize = toRight ? entry.leftSize : entry.rightSize;
+    op.expectedModifiedMs = toRight ? entry.leftModifiedMs : entry.rightModifiedMs;
+    if (toRight) {
+        op.targetSize = entry.rightPath.isEmpty() ? -1 : entry.rightSize;
+        op.targetModifiedMs = entry.rightModifiedMs;
+    } else {
+        op.targetSize = entry.leftPath.isEmpty() ? -1 : entry.leftSize;
+        op.targetModifiedMs = entry.leftModifiedMs;
+    }
     plan.operations.append(op);
     QString planError;
     if (!folderoperation::preparePlan(&plan, &planError)) {
         if (error) *error = planError;
         return false;
     }
-    foldercopy::CopyOperation copyOp;
-    copyOp.sourcePath = source;
-    copyOp.destinationPath = dest;
-    copyOp.relativePath = entry.relativePath;
-    const foldercopy::CopyResult res = foldercopy::copyFilesAtomically({copyOp}, 1024 * 1024);
+    const folderoperation::Result res = folderoperation::executePlan(&plan, QString(), 1024 * 1024);
     if (!res.ok) {
-        if (error) *error = res.error.isEmpty() ? text("原子复制失败。") : res.error;
+        if (error) *error = res.error.isEmpty() ? text("复制失败。") : res.error;
         return false;
     }
     const QFileInfo dstInfo(dest);

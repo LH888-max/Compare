@@ -35,6 +35,7 @@ struct Operation {
     qint64 targetSize = -2; // -2: no preview, -1: absent
     qint64 targetModifiedMs = -1;
     QString targetId;
+    QString stagedSourcePath;
     QString error;
 };
 

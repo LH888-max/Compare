@@ -194,6 +194,7 @@ private:
     folderoperation::Plan syncPreviewPlan_;
     QString leftRoot_;
     QString rightRoot_;
+    QString pendingPostRefreshStatus_;
     bool refreshAfterOperation_;
     bool syncPreviewAccepted_;
     bool operationPaused_;

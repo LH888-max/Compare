@@ -15,19 +15,28 @@ FolderOperationThread::FolderOperationThread(const folderoperation::Plan& plan,
 {
 }
 
+FolderOperationThread::~FolderOperationThread()
+{
+    requestCancel();
+    wait();
+}
+
 void FolderOperationThread::requestCancel()
 {
+    QMutexLocker locker(&pauseMutex_);
     cancelRequested_.store(true);
     pauseCondition_.wakeAll();
 }
 
 void FolderOperationThread::requestPause()
 {
+    QMutexLocker locker(&pauseMutex_);
     pauseRequested_.store(true);
 }
 
 void FolderOperationThread::resumeOperations()
 {
+    QMutexLocker locker(&pauseMutex_);
     pauseRequested_.store(false);
     pauseCondition_.wakeAll();
 }
@@ -44,16 +53,20 @@ void FolderOperationThread::run()
         journalPath_,
         blockSize_,
         [this]() {
+            QMutexLocker locker(&pauseMutex_);
             if (!pauseRequested_.load()) {
                 return !cancelRequested_.load();
             }
+            locker.unlock();
             emit pauseStateChanged(true);
-            QMutexLocker locker(&pauseMutex_);
+            locker.relock();
             while (pauseRequested_.load() && !cancelRequested_.load()) {
                 pauseCondition_.wait(&pauseMutex_);
             }
+            const bool shouldContinue = !cancelRequested_.load();
+            locker.unlock();
             emit pauseStateChanged(false);
-            return !cancelRequested_.load();
+            return shouldContinue;
         },
         [this]() { return cancelRequested_.load(); },
         [this](const folderoperation::Progress& progress) {
