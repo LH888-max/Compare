@@ -4,9 +4,11 @@
 #include "foldercomparer.h"
 #include "foldercopy.h"
 #include "folderoperation.h"
+#include "foldersync.h"
 #include "workflowux.h"
 
 #include <QDialog>
+#include <QHash>
 #include <QJsonObject>
 #include <optional>
 
@@ -25,6 +27,7 @@ class QPushButton;
 class QSpinBox;
 class QTableView;
 class QToolButton;
+class QTreeWidget;
 
 class FolderCompareDialog : public QDialog {
     Q_OBJECT
@@ -90,6 +93,7 @@ private slots:
     void deleteSelectedRight();
     void renameSelectedLeft();
     void renameSelectedRight();
+    void touchSelected();
     void syncSuggested();
     void updateSyncPreview();
     void acceptSyncPreview();
@@ -142,7 +146,10 @@ private:
     QCheckBox* hiddenCheck_;
     QCheckBox* emptyDirsCheck_;
     QCheckBox* modifiedTimeCheck_;
+    QCheckBox* ignoreDstCheck_;
+    QCheckBox* rulesCompareCheck_;
     QSpinBox* modifiedTimeToleranceSpin_;
+    QLineEdit* quickFilterEdit_;
     QPushButton* startButton_;
     QAction* recompareAction_ = nullptr;
     QAction* cancelAction_ = nullptr;
@@ -160,6 +167,7 @@ private:
     QPushButton* deleteRightButton_;
     QPushButton* renameLeftButton_;
     QPushButton* renameRightButton_;
+    QPushButton* touchButton_;
     QPushButton* pauseOperationsButton_;
     QPushButton* retryOperationsButton_;
     QPushButton* resumeOperationsButton_;
@@ -171,6 +179,9 @@ private:
     QPushButton* syncAcceptButton_;
     QPushButton* syncCancelPreviewButton_;
     QPushButton* syncNowButton_;
+    QTreeWidget* syncDecisionTree_;
+    QWidget* syncConflictBar_;
+    QHash<QString, foldersync::SyncAction> syncOverrides_;
     QPushButton* allButton_;
     QPushButton* differencesButton_;
     QPushButton* sameButton_;

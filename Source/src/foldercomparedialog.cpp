@@ -19,6 +19,7 @@
 #include <QComboBox>
 #include <QDir>
 #include <QDateTime>
+#include <QDateTimeEdit>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -35,12 +36,14 @@
 #include <QProgressBar>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QSet>
 #include <QStyle>
 #include <QSpinBox>
 #include <QTableView>
 #include <QTableWidget>
 #include <QToolButton>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -398,6 +401,20 @@ public:
                 || entry.status == foldercompare::RightOnly) {
                 return dark ? QColor(42, 33, 60) : QColor(242, 232, 255);
             }
+            if (entry.status == foldercompare::LeftNewer) {
+                const bool leftCol = (index.column() == 0 || index.column() == 1
+                                      || index.column() == 2 || index.column() == 4);
+                return leftCol
+                    ? (dark ? QColor(68, 46, 22) : QColor(255, 234, 206))
+                    : (dark ? QColor(36, 41, 52) : QColor(241, 245, 249));
+            }
+            if (entry.status == foldercompare::RightNewer) {
+                const bool rightCol = (index.column() == 0 || index.column() == 1
+                                       || index.column() == 3 || index.column() == 5);
+                return rightCol
+                    ? (dark ? QColor(24, 52, 76) : QColor(216, 237, 255))
+                    : (dark ? QColor(36, 41, 52) : QColor(241, 245, 249));
+            }
             return dark ? QColor(62, 30, 36) : QColor(255, 225, 228);
         }
         if (role == Qt::UserRole) {
@@ -411,8 +428,10 @@ public:
         }
         if (role == PairedResultView::BadgeRole && index.column() == 0) {
             if (entry.status == foldercompare::Equal) return PairedResultView::EqualBadge;
-            if (entry.status == foldercompare::LeftOnly) return PairedResultView::LeftBadge;
-            if (entry.status == foldercompare::RightOnly) return PairedResultView::RightBadge;
+            if (entry.status == foldercompare::LeftOnly || entry.status == foldercompare::LeftNewer)
+                return PairedResultView::LeftBadge;
+            if (entry.status == foldercompare::RightOnly || entry.status == foldercompare::RightNewer)
+                return PairedResultView::RightBadge;
             if (entry.status == foldercompare::ReadError) return PairedResultView::WarnBadge;
             return PairedResultView::DiffBadge;
         }
@@ -497,6 +516,16 @@ public:
         endResetModel();
     }
 
+    void setQuickFilter(const QString& pattern)
+    {
+        const QString trimmed = pattern.trimmed();
+        if (quickFilter_ == trimmed) return;
+        beginResetModel();
+        quickFilter_ = trimmed;
+        rebuildRows();
+        endResetModel();
+    }
+
     void replaceEntries(const QVector<foldercompare::FolderEntry>& entries)
     {
         beginResetModel();
@@ -571,6 +600,15 @@ public:
 
     bool matchesEntry(const foldercompare::FolderEntry& entry) const
     {
+        if (!quickFilter_.isEmpty()) {
+            const bool isGlob = quickFilter_.contains(QLatin1Char('*'))
+                || quickFilter_.contains(QLatin1Char('?'));
+            const QString fileName = QFileInfo(entry.relativePath).fileName();
+            const bool matched = isGlob
+                ? (QDir::match(quickFilter_, entry.relativePath) || QDir::match(quickFilter_, fileName))
+                : entry.relativePath.contains(quickFilter_, Qt::CaseInsensitive);
+            if (!matched) return false;
+        }
         switch (filter_) {
         case 1:
             return entry.status != foldercompare::Equal;
@@ -582,6 +620,10 @@ public:
             return entry.status == foldercompare::RightOnly;
         case 5:
             return entry.status == foldercompare::ReadError;
+        case 6:
+            return entry.status == foldercompare::LeftNewer;
+        case 7:
+            return entry.status == foldercompare::RightNewer;
         default:
             return true;
         }
@@ -743,6 +785,7 @@ private:
     QVector<foldercompare::FolderEntry>* entries_;
     QVector<Row> rows_;
     int filter_;
+    QString quickFilter_;
     int sortColumn_;
     Qt::SortOrder sortOrder_;
     bool structured_;
@@ -774,6 +817,8 @@ QJsonObject FolderCompareDialog::sessionState() const
             {QStringLiteral("folderIncludeHidden"), hiddenCheck_->isChecked()},
             {QStringLiteral("folderCompareEmptyDirs"), emptyDirsCheck_->isChecked()},
             {QStringLiteral("folderCompareModifiedTime"), modifiedTimeCheck_->isChecked()},
+            {QStringLiteral("folderIgnoreDstHour"), ignoreDstCheck_->isChecked()},
+            {QStringLiteral("folderCompareRules"), rulesCompareCheck_->isChecked()},
             {QStringLiteral("folderModifiedTimeTolerance"), modifiedTimeToleranceSpin_->value()}};
 }
 
@@ -793,6 +838,8 @@ bool FolderCompareDialog::restoreState(const QJsonObject& state, QString* error)
                                  : true);
     emptyDirsCheck_->setChecked(state.value(QStringLiteral("folderCompareEmptyDirs")).toBool(false));
     modifiedTimeCheck_->setChecked(state.value(QStringLiteral("folderCompareModifiedTime")).toBool());
+    ignoreDstCheck_->setChecked(state.value(QStringLiteral("folderIgnoreDstHour")).toBool(false));
+    rulesCompareCheck_->setChecked(state.value(QStringLiteral("folderCompareRules")).toBool(false));
     modifiedTimeToleranceSpin_->setValue(state.value(QStringLiteral("folderModifiedTimeTolerance")).toInt());
     return true;
 }
@@ -851,11 +898,14 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
       excludeEdit_(new QLineEdit(this)),
       leftButton_(new QPushButton(text("浏览..."), this)),
       rightButton_(new QPushButton(text("浏览..."), this)),
-      exactCheck_(new QCheckBox(text("精确比较文件内容（流式读取）"), this)),
+      exactCheck_(new QCheckBox(text("精确比较文件内容"), this)),
       hiddenCheck_(new QCheckBox(text("包含隐藏文件"), this)),
       emptyDirsCheck_(new QCheckBox(text("比较空目录"), this)),
       modifiedTimeCheck_(new QCheckBox(text("比较修改时间"), this)),
+      ignoreDstCheck_(new QCheckBox(text("忽略夏令时 1 小时时差"), this)),
+      rulesCompareCheck_(new QCheckBox(text("按文本规则比较内容（忽略行尾与空白）"), this)),
       modifiedTimeToleranceSpin_(new QSpinBox(this)),
+      quickFilterEdit_(new QLineEdit(this)),
       startButton_(new QPushButton(text("重新比较"), this)),
       cancelButton_(new QPushButton(text("取消"), this)),
       filterCombo_(new QComboBox(this)),
@@ -868,6 +918,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
       deleteRightButton_(new QPushButton(text("删除右侧"), this)),
       renameLeftButton_(new QPushButton(text("重命名左侧"), this)),
       renameRightButton_(new QPushButton(text("重命名右侧"), this)),
+      touchButton_(new QPushButton(text("修改时间..."), this)),
       pauseOperationsButton_(new QPushButton(text("暂停操作"), this)),
       retryOperationsButton_(new QPushButton(text("重试失败项"), this)),
       resumeOperationsButton_(new QPushButton(text("恢复未完成任务"), this)),
@@ -879,6 +930,8 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
       syncAcceptButton_(new QPushButton(text("接受预览"), this)),
       syncCancelPreviewButton_(new QPushButton(text("取消预览"), this)),
       syncNowButton_(new QPushButton(text("立即同步"), this)),
+      syncDecisionTree_(new QTreeWidget(this)),
+      syncConflictBar_(new QWidget(this)),
       allButton_(new QPushButton(text("全部"), this)),
       differencesButton_(new QPushButton(text("差异"), this)),
       sameButton_(new QPushButton(text("相同"), this)),
@@ -1008,7 +1061,15 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     pairedResults_->setVisibleColumns({0, 1, 2, 4},
                                       {1, 3, 5, 6});
     modifiedTimeCheck_->setObjectName(QStringLiteral("folderCompareModifiedTime"));
+    ignoreDstCheck_->setObjectName(QStringLiteral("folderIgnoreDstHour"));
+    rulesCompareCheck_->setObjectName(QStringLiteral("folderCompareRules"));
     modifiedTimeToleranceSpin_->setObjectName(QStringLiteral("folderModifiedTimeTolerance"));
+    quickFilterEdit_->setObjectName(QStringLiteral("folderQuickFilter"));
+    quickFilterEdit_->setPlaceholderText(text("实时过滤文件名或通配符（如 *.cpp）..."));
+    quickFilterEdit_->setClearButtonEnabled(true);
+    quickFilterEdit_->setMaximumWidth(240);
+    touchButton_->setObjectName(QStringLiteral("folderTouchButton"));
+    touchButton_->setVisible(false);
     modifiedTimeToleranceSpin_->setRange(0, 315360000);
     modifiedTimeToleranceSpin_->setSuffix(text(" 秒"));
     exactCheck_->setChecked(true);
@@ -1020,6 +1081,8 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     filterCombo_->addItem(text("仅左侧"));
     filterCombo_->addItem(text("仅右侧"));
     filterCombo_->addItem(text("仅读取错误"));
+    filterCombo_->addItem(text("左侧较新"));
+    filterCombo_->addItem(text("右侧较新"));
     filterCombo_->setVisible(false);
     for (QPushButton* button : {allButton_, differencesButton_, sameButton_}) {
         button->setCheckable(true);
@@ -1050,6 +1113,57 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
         menuCommand->setVisible(false);
     }
 
+    syncDecisionTree_->setObjectName(QStringLiteral("folderSyncDecisions"));
+    syncDecisionTree_->setColumnCount(3);
+    syncDecisionTree_->setHeaderLabels({text("冲突文件"), text("状态"), text("裁决方式")});
+    syncDecisionTree_->setRootIsDecorated(false);
+    syncDecisionTree_->setMaximumHeight(130);
+    syncDecisionTree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    syncDecisionTree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    syncDecisionTree_->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    syncDecisionTree_->setVisible(false);
+
+    QHBoxLayout* conflictBarLayout = new QHBoxLayout(syncConflictBar_);
+    conflictBarLayout->setContentsMargins(0, 0, 0, 0);
+    conflictBarLayout->setSpacing(6);
+    QLabel* conflictHint = new QLabel(text("冲突逐项裁决："), syncConflictBar_);
+    QPushButton* allLeftBtn = new QPushButton(text("冲突全用左侧 (A → B)"), syncConflictBar_);
+    QPushButton* allRightBtn = new QPushButton(text("冲突全用右侧 (B → A)"), syncConflictBar_);
+    QPushButton* allSkipBtn = new QPushButton(text("冲突全部跳过"), syncConflictBar_);
+    conflictBarLayout->addWidget(conflictHint);
+    conflictBarLayout->addWidget(allLeftBtn);
+    conflictBarLayout->addWidget(allRightBtn);
+    conflictBarLayout->addWidget(allSkipBtn);
+    conflictBarLayout->addStretch();
+    syncConflictBar_->setVisible(false);
+    connect(allLeftBtn, &QPushButton::clicked, this, [this]() {
+        const auto mode = static_cast<foldersync::SyncMode>(syncOperationCombo_->currentIndex());
+        const auto base = foldersync::buildOperationPlan(entries_, leftRoot_, rightRoot_, mode);
+        for (const auto& item : base.items) {
+            if (item.defaultAction == foldersync::Conflict)
+                syncOverrides_.insert(item.relativePath.toCaseFolded(), foldersync::CopyLeftToRight);
+        }
+        updateSyncPreview();
+    });
+    connect(allRightBtn, &QPushButton::clicked, this, [this]() {
+        const auto mode = static_cast<foldersync::SyncMode>(syncOperationCombo_->currentIndex());
+        const auto base = foldersync::buildOperationPlan(entries_, leftRoot_, rightRoot_, mode);
+        for (const auto& item : base.items) {
+            if (item.defaultAction == foldersync::Conflict)
+                syncOverrides_.insert(item.relativePath.toCaseFolded(), foldersync::CopyRightToLeft);
+        }
+        updateSyncPreview();
+    });
+    connect(allSkipBtn, &QPushButton::clicked, this, [this]() {
+        const auto mode = static_cast<foldersync::SyncMode>(syncOperationCombo_->currentIndex());
+        const auto base = foldersync::buildOperationPlan(entries_, leftRoot_, rightRoot_, mode);
+        for (const auto& item : base.items) {
+            if (item.defaultAction == foldersync::Conflict)
+                syncOverrides_.insert(item.relativePath.toCaseFolded(), foldersync::NoAction);
+        }
+        updateSyncPreview();
+    });
+
     QGridLayout* syncPreviewLayout = new QGridLayout(syncPanel_);
     syncPreviewLayout->setContentsMargins(8, 6, 8, 6);
     syncPreviewLayout->setHorizontalSpacing(8);
@@ -1059,6 +1173,8 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     syncPreviewLayout->addWidget(syncCancelPreviewButton_, 0, 3);
     syncPreviewLayout->addWidget(syncNowButton_, 0, 4);
     syncPreviewLayout->addWidget(syncSummaryLabel_, 1, 0, 1, 5);
+    syncPreviewLayout->addWidget(syncConflictBar_, 2, 0, 1, 5);
+    syncPreviewLayout->addWidget(syncDecisionTree_, 3, 0, 1, 5);
     syncPreviewLayout->setColumnStretch(1, 1);
     if (menus.session.isEmpty()) {
         syncPanel_->setStyleSheet(QStringLiteral(
@@ -1088,6 +1204,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     paths->addWidget(rightPathLabel, 0, 3);
     paths->addWidget(rightEdit_, 0, 4);
     paths->addWidget(rightButton_, 0, 5);
+    paths->addWidget(quickFilterEdit_, 0, 6);
     paths->setColumnStretch(1, 1);
     paths->setColumnStretch(4, 1);
     QWidget* pathContent = new QWidget(this);
@@ -1107,6 +1224,8 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     advanced->addWidget(modifiedTimeCheck_, 3, 1);
     advanced->addWidget(new QLabel(text("修改时间容差"), this), 3, 2);
     advanced->addWidget(modifiedTimeToleranceSpin_, 3, 3);
+    advanced->addWidget(ignoreDstCheck_, 4, 1);
+    advanced->addWidget(rulesCompareCheck_, 4, 2, 1, 2);
     advancedWidget_->setVisible(false);
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
@@ -1231,7 +1350,8 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
                           {text("删除左侧"), deleteLeftButton_},
                           {text("删除右侧"), deleteRightButton_},
                           {text("重命名左侧"), renameLeftButton_},
-                          {text("重命名右侧"), renameRightButton_}};
+                          {text("重命名右侧"), renameRightButton_},
+                          {text("修改时间 (Touch)..."), touchButton_}};
     const QList<QPushButton*> shellFilterButtons = {allButton_, differencesButton_, sameButton_};
     for (int i = 0; i < shellFilterButtons.size(); ++i) {
         auto* button = shellFilterButtons.at(i);
@@ -1251,9 +1371,15 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
             else filterCombo_->setCurrentIndex(i);
         });
     }
+    auto* leftNewerAct = new QAction(text("仅左侧较新"), shell);
+    connect(leftNewerAct, &QAction::triggered, this, [this]() { filterCombo_->setCurrentIndex(6); });
+    auto* rightNewerAct = new QAction(text("仅右侧较新"), shell);
+    connect(rightNewerAct, &QAction::triggered, this, [this]() { filterCombo_->setCurrentIndex(7); });
     shellCommands.view = {{text("全部"), nullptr, filterActions_[0]},
                           {text("差异"), nullptr, filterActions_[1]},
                           {text("相同"), nullptr, filterActions_[2]},
+                          {QString(), nullptr, leftNewerAct},
+                          {QString(), nullptr, rightNewerAct},
                           {text("结构"), structureButton_}, {text("展开全部"), expandButton_},
                           {text("折叠全部"), collapseButton_}, {text("刷新"), refreshButton_}};
     shellCommands.tools = {{text("高级规则"), advancedButton_}, {text("名称过滤"), filtersButton_},
@@ -1270,9 +1396,19 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
 
     for (auto* edit : {leftEdit_, rightEdit_, includeEdit_, excludeEdit_})
         connect(edit, &QLineEdit::textChanged, this, &FolderCompareDialog::inputsChanged);
-    for (auto* box : {exactCheck_, hiddenCheck_, emptyDirsCheck_, modifiedTimeCheck_})
+    for (auto* box : {exactCheck_, hiddenCheck_, emptyDirsCheck_, modifiedTimeCheck_,
+                      ignoreDstCheck_, rulesCompareCheck_})
         connect(box, &QCheckBox::toggled, this, &FolderCompareDialog::inputsChanged);
     connect(modifiedTimeToleranceSpin_, &QSpinBox::valueChanged, this, &FolderCompareDialog::inputsChanged);
+    connect(quickFilterEdit_, &QLineEdit::textChanged, this, [this](const QString& pattern) {
+        model_->setQuickFilter(pattern);
+        pairedResults_->refreshNavigation();
+        if (!entries_.isEmpty()) {
+            statusLabel_->setText(text("当前显示 %1 / %2 个结果。")
+                                      .arg(model_->visibleFileCount()).arg(entries_.size()));
+        }
+    });
+    connect(touchButton_, &QPushButton::clicked, this, &FolderCompareDialog::touchSelected);
 
     connect(leftButton_, &QPushButton::clicked, this, &FolderCompareDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &FolderCompareDialog::browseRight);
@@ -1443,6 +1579,12 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
             pairedResults_->selectRow(row);
             renameSelected(viewSide == 2);
         });
+        QAction* touchAct = menu.addAction(text("修改时间 (Touch)..."));
+        touchAct->setEnabled(!busy());
+        connect(touchAct, &QAction::triggered, this, [this, row]() {
+            pairedResults_->selectRow(row);
+            touchSelected();
+        });
         const QString revealPath = (viewSide == 2 && !entry.rightPath.isEmpty())
             ? entry.rightPath
             : (!entry.leftPath.isEmpty() ? entry.leftPath : entry.rightPath);
@@ -1512,6 +1654,8 @@ void FolderCompareDialog::startCompare()
     options.includeHidden = hiddenCheck_->isChecked();
     options.compareEmptyDirs = emptyDirsCheck_->isChecked();
     options.compareModifiedTimes = modifiedTimeCheck_->isChecked();
+    options.ignoreDstHour = ignoreDstCheck_->isChecked();
+    options.compareRules = rulesCompareCheck_->isChecked();
     options.modifiedTimeToleranceSeconds = modifiedTimeToleranceSpin_->value();
     options.includePatterns = splitPatterns(includeEdit_->text());
     options.excludePatterns = splitPatterns(excludeEdit_->text());
@@ -1785,6 +1929,7 @@ void FolderCompareDialog::syncSuggested()
     if (thread_ || operationThread_ || entries_.isEmpty()) {
         return;
     }
+    syncOverrides_.clear();
     syncPanel_->setVisible(true);
     syncPreviewAccepted_ = false;
     syncNowButton_->setEnabled(false);
@@ -1798,10 +1943,42 @@ void FolderCompareDialog::updateSyncPreview()
     const foldersync::SyncMode mode = static_cast<foldersync::SyncMode>(
         syncOperationCombo_->currentIndex());
     const foldersync::OperationPlan plan = foldersync::buildOperationPlan(
-        entries_, leftRoot_, rightRoot_, mode);
+        entries_, leftRoot_, rightRoot_, mode, 2000, syncOverrides_, true);
     syncPreviewPlan_ = plan.plan;
     syncPreviewAccepted_ = false;
     syncNowButton_->setEnabled(false);
+
+    // Populate conflict decision tree for any items whose default action is Conflict
+    syncDecisionTree_->clear();
+    int conflictItemsCount = 0;
+    for (const foldersync::SyncDecisionItem& item : plan.items) {
+        if (item.defaultAction != foldersync::Conflict) {
+            continue;
+        }
+        ++conflictItemsCount;
+        auto* row = new QTreeWidgetItem(syncDecisionTree_);
+        row->setText(0, item.relativePath);
+        row->setText(1, foldercompare::statusName(item.status));
+        auto* combo = new QComboBox(syncDecisionTree_);
+        combo->addItem(text("跳过"), static_cast<int>(foldersync::NoAction));
+        combo->addItem(text("采用左侧 (A → B)"), static_cast<int>(foldersync::CopyLeftToRight));
+        combo->addItem(text("采用右侧 (B → A)"), static_cast<int>(foldersync::CopyRightToLeft));
+        const int targetVal = item.overridden
+            ? static_cast<int>(item.effectiveAction)
+            : static_cast<int>(foldersync::NoAction);
+        const int idx = combo->findData(targetVal);
+        combo->setCurrentIndex(idx >= 0 ? idx : 0);
+        const QString key = item.relativePath.toCaseFolded();
+        connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+                [this, combo, key](int) {
+            syncOverrides_.insert(key, static_cast<foldersync::SyncAction>(combo->currentData().toInt()));
+            updateSyncPreview();
+        });
+        syncDecisionTree_->setItemWidget(row, 2, combo);
+    }
+    syncConflictBar_->setVisible(conflictItemsCount > 0);
+    syncDecisionTree_->setVisible(conflictItemsCount > 0);
+
     QString error;
     if (!syncPreviewPlan_.operations.isEmpty()
         && !folderoperation::preparePlan(&syncPreviewPlan_, &error)) {
@@ -1813,8 +1990,8 @@ void FolderCompareDialog::updateSyncPreview()
     syncAcceptButton_->setEnabled(!syncPreviewPlan_.operations.isEmpty());
     syncSummaryLabel_->setText(
         text("预览：A → B %1 个，B → A %2 个，删除 A %3 个，删除 B %4 个；"
-             "当前模式将执行 %5 个，冲突 %6 个、无需操作 %7 个。"
-             "复制使用原子替换；删除仅尝试移入系统回收站。")
+             "当前将执行 %5 个，待裁决冲突 %6 个、跳过 %7 个。"
+             "复制会安全写入目标文件；删除仅尝试移入系统回收站。")
             .arg(plan.leftToRightCount)
             .arg(plan.rightToLeftCount)
             .arg(plan.deleteLeftCount)
@@ -2088,6 +2265,92 @@ void FolderCompareDialog::renameSelectedLeft()
 void FolderCompareDialog::renameSelectedRight()
 {
     renameSelected(true);
+}
+
+void FolderCompareDialog::touchSelected()
+{
+    if (busy()) return;
+    const QVector<int> indices = selectedIndices();
+    if (indices.isEmpty()) {
+        QMessageBox::information(this, text("修改时间"), text("请先选择至少一个文件。"));
+        return;
+    }
+
+    QDialog dlg(this);
+    dlg.setWindowTitle(text("修改文件时间戳 (Touch)"));
+    auto* lay = new QVBoxLayout(&dlg);
+    auto* infoLbl = new QLabel(text("已选 %1 个条目，请选择修改方式：").arg(indices.size()), &dlg);
+    auto* rbNow = new QRadioButton(text("设为当前时间（双侧存在的文件）"), &dlg);
+    auto* rbCopyL2R = new QRadioButton(text("复制左侧时间到右侧 (A → B)"), &dlg);
+    auto* rbCopyR2L = new QRadioButton(text("复制右侧时间到左侧 (B → A)"), &dlg);
+    auto* rbCustom = new QRadioButton(text("设为指定时间："), &dlg);
+    auto* dtEdit = new QDateTimeEdit(QDateTime::currentDateTime(), &dlg);
+    dtEdit->setDisplayFormat(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+    dtEdit->setCalendarPopup(true);
+    dtEdit->setEnabled(false);
+    rbNow->setChecked(true);
+    connect(rbCustom, &QRadioButton::toggled, dtEdit, &QDateTimeEdit::setEnabled);
+
+    lay->addWidget(infoLbl);
+    lay->addWidget(rbNow);
+    lay->addWidget(rbCopyL2R);
+    lay->addWidget(rbCopyR2L);
+    auto* customRow = new QHBoxLayout;
+    customRow->addWidget(rbCustom);
+    customRow->addWidget(dtEdit, 1);
+    lay->addLayout(customRow);
+
+    auto* btnRow = new QHBoxLayout;
+    btnRow->addStretch();
+    auto* okBtn = new QPushButton(text("应用"), &dlg);
+    auto* cancelBtn = new QPushButton(text("取消"), &dlg);
+    okBtn->setDefault(true);
+    connect(okBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
+    connect(cancelBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
+    btnRow->addWidget(okBtn);
+    btnRow->addWidget(cancelBtn);
+    lay->addLayout(btnRow);
+
+    if (dlg.exec() != QDialog::Accepted) return;
+
+    int updated = 0;
+    QStringList errors;
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    const qint64 customMs = dtEdit->dateTime().toMSecsSinceEpoch();
+    for (int idx : indices) {
+        if (idx < 0 || idx >= entries_.size()) continue;
+        const foldercompare::FolderEntry& e = entries_.at(idx);
+        if (e.isDirectory) continue;
+        QString err;
+        if (rbCopyL2R->isChecked()) {
+            if (!e.leftPath.isEmpty() && !e.rightPath.isEmpty() && e.leftModifiedMs >= 0) {
+                if (foldercompare::touchFile(e.rightPath, e.leftModifiedMs, &err)) ++updated;
+                else errors << err;
+            }
+        } else if (rbCopyR2L->isChecked()) {
+            if (!e.leftPath.isEmpty() && !e.rightPath.isEmpty() && e.rightModifiedMs >= 0) {
+                if (foldercompare::touchFile(e.leftPath, e.rightModifiedMs, &err)) ++updated;
+                else errors << err;
+            }
+        } else {
+            const qint64 targetMs = rbCustom->isChecked() ? customMs : nowMs;
+            if (!e.leftPath.isEmpty()) {
+                if (foldercompare::touchFile(e.leftPath, targetMs, &err)) ++updated;
+                else errors << err;
+            }
+            if (!e.rightPath.isEmpty()) {
+                if (foldercompare::touchFile(e.rightPath, targetMs, &err)) ++updated;
+                else errors << err;
+            }
+        }
+    }
+    if (!errors.isEmpty()) {
+        QMessageBox::warning(this, text("部分时间修改失败"), errors.mid(0, 5).join(QLatin1Char('\n')));
+    }
+    if (updated > 0) {
+        pendingPostRefreshStatus_ = text("已修改 %1 个文件的时间戳").arg(updated);
+        startCompare();
+    }
 }
 
 void FolderCompareDialog::renameSelected(bool onRight)

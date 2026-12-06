@@ -5,6 +5,7 @@
 #include "foldercopy.h"
 #include "folderoperation.h"
 
+#include <QHash>
 #include <QString>
 #include <QVector>
 
@@ -40,10 +41,19 @@ struct SyncPlan {
     bool canExecute;
 };
 
+struct SyncDecisionItem {
+    QString relativePath;
+    foldercompare::EntryStatus status = foldercompare::Equal;
+    SyncAction defaultAction = NoAction;
+    SyncAction effectiveAction = NoAction;
+    bool overridden = false;
+};
+
 struct OperationPlan {
     OperationPlan();
 
     folderoperation::Plan plan;
+    QVector<SyncDecisionItem> items;
     int totalCount;
     int plannedCount;
     int leftToRightCount;
@@ -66,7 +76,9 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
                                  const QString& leftRoot,
                                  const QString& rightRoot,
                                  SyncMode mode,
-                                 qint64 timestampToleranceMs = 2000);
+                                 qint64 timestampToleranceMs = 2000,
+                                 const QHash<QString, SyncAction>& overrides = {},
+                                 bool skipUnresolvedConflicts = false);
 
 } // namespace foldersync
 

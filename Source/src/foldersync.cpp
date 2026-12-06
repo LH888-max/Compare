@@ -81,7 +81,9 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
                                  const QString& leftRoot,
                                  const QString& rightRoot,
                                  SyncMode mode,
-                                 qint64 timestampToleranceMs)
+                                 qint64 timestampToleranceMs,
+                                 const QHash<QString, SyncAction>& overrides,
+                                 bool skipUnresolvedConflicts)
 {
     OperationPlan result;
     result.totalCount = entries.size();
@@ -94,28 +96,41 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
             ++result.skippedCount;
             continue;
         }
-        SyncAction action = NoAction;
+        SyncAction defaultAction = NoAction;
         if (mode == MirrorLeftToRight) {
             if (entry.status == foldercompare::LeftOnly
-                || entry.status == foldercompare::Different) {
-                action = CopyLeftToRight;
+                || foldercompare::isDifferentStatus(entry.status)) {
+                defaultAction = CopyLeftToRight;
             } else if (entry.status == foldercompare::RightOnly) {
-                action = DeleteRight;
+                defaultAction = DeleteRight;
             }
         } else if (mode == MirrorRightToLeft) {
             if (entry.status == foldercompare::RightOnly
-                || entry.status == foldercompare::Different) {
-                action = CopyRightToLeft;
+                || foldercompare::isDifferentStatus(entry.status)) {
+                defaultAction = CopyRightToLeft;
             } else if (entry.status == foldercompare::LeftOnly) {
-                action = DeleteLeft;
+                defaultAction = DeleteLeft;
             }
         } else {
-            action = recommendedAction(entry, timestampToleranceMs);
-            if (mode == UpdateLeftToRight && action == CopyRightToLeft) {
-                action = NoAction;
-            } else if (mode == UpdateRightToLeft && action == CopyLeftToRight) {
-                action = NoAction;
+            defaultAction = recommendedAction(entry, timestampToleranceMs);
+            if (mode == UpdateLeftToRight && defaultAction == CopyRightToLeft) {
+                defaultAction = NoAction;
+            } else if (mode == UpdateRightToLeft && defaultAction == CopyLeftToRight) {
+                defaultAction = NoAction;
             }
+        }
+
+        const QString key = entry.relativePath.toCaseFolded();
+        const bool hasOverride = overrides.contains(key);
+        const SyncAction action = hasOverride ? overrides.value(key) : defaultAction;
+        if (defaultAction != NoAction || hasOverride) {
+            SyncDecisionItem item;
+            item.relativePath = entry.relativePath;
+            item.status = entry.status;
+            item.defaultAction = defaultAction;
+            item.effectiveAction = action;
+            item.overridden = hasOverride;
+            result.items.append(item);
         }
 
         if (action == Conflict) {
@@ -161,7 +176,9 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
         result.plan.operations.append(operation);
     }
     result.plannedCount = result.plan.operations.size();
-    result.canExecute = result.conflictCount == 0;
+    result.canExecute = skipUnresolvedConflicts
+        ? (result.plannedCount > 0)
+        : (result.conflictCount == 0);
     return result;
 }
 

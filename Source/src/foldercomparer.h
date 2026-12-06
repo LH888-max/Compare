@@ -16,8 +16,15 @@ enum EntryStatus {
     Different,
     LeftOnly,
     RightOnly,
-    ReadError
+    ReadError,
+    LeftNewer,
+    RightNewer
 };
+
+inline bool isDifferentStatus(EntryStatus status)
+{
+    return status == Different || status == LeftNewer || status == RightNewer;
+}
 
 struct FolderEntry {
     FolderEntry();
@@ -55,6 +62,11 @@ struct FolderCompareOptions {
     QStringList excludePatterns;
     bool includeHidden;
     bool compareEmptyDirs;
+    bool ignoreDstHour;
+    bool compareRules;
+    bool rulesIgnoreWhitespace;
+    bool rulesIgnoreCase;
+    bool rulesIgnoreEol;
 };
 
 struct FolderCompareResult {
@@ -77,6 +89,7 @@ FolderCompareResult compareFolders(const QString& leftRoot,
                                    ProgressCallback onProgress = ProgressCallback());
 
 QString statusName(EntryStatus status);
+bool touchFile(const QString& path, qint64 modifiedMs, QString* error = nullptr);
 
 } // namespace foldercompare
 

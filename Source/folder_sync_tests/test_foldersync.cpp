@@ -214,6 +214,27 @@ int main(int argc, char* argv[])
     failures += !require(dirBi.canExecute && dirBi.plannedCount == 1 && dirBi.skippedCount == 1,
                          "buildBidirectionalPlan should skip directory entries cleanly");
 
+    // V5.8-1: Per-item conflict resolution overrides and non-blocking partial sync
+    {
+        QHash<QString, foldersync::SyncAction> overrides;
+        overrides.insert(QStringLiteral("conflict.bin"), foldersync::CopyLeftToRight);
+        overrides.insert(QStringLiteral("missing-time.bin"), foldersync::NoAction);
+        const foldersync::OperationPlan resolved = foldersync::buildOperationPlan(
+            entries, QStringLiteral("C:/left"), QStringLiteral("D:/right"),
+            foldersync::UpdateBoth, 2000, overrides, true);
+        failures += !require(resolved.canExecute && resolved.conflictCount == 0
+                             && resolved.leftToRightCount == 3 && resolved.rightToLeftCount == 2
+                             && resolved.plannedCount == 5,
+                             "per-item overrides should resolve conflicts into executable plan");
+
+        const foldersync::OperationPlan partial = foldersync::buildOperationPlan(
+            entries, QStringLiteral("C:/left"), QStringLiteral("D:/right"),
+            foldersync::UpdateBoth, 2000, {}, true);
+        failures += !require(partial.canExecute && partial.conflictCount == 2
+                             && partial.plannedCount == 4,
+                             "skipUnresolvedConflicts should allow executing non-conflicting items");
+    }
+
     if (failures == 0) {
         std::cout << "All folder sync tests passed" << std::endl;
     }

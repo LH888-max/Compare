@@ -141,9 +141,66 @@ int main(int argc, char* argv[])
         foldercompare::compareFolders(left, right, timestampOptions);
     same = findEntry(timestampDifferent.entries, QStringLiteral("same.bin"));
     failures += !require(timestampDifferent.ok && same
-                         && same->status == foldercompare::Different
+                         && same->status == foldercompare::RightNewer
                          && same->detail.contains(QString::fromUtf8("修改时间不同")),
-                         "enabled timestamp comparison should detect a timestamp-only difference");
+                         "enabled timestamp comparison should detect a timestamp-only difference as RightNewer");
+
+    // V5.8-1: Timestamp difference must NOT early-exit and skip content comparison
+    failures += !require(setModifiedTime(left + QStringLiteral("/different.bin"), timestampBase + 10000)
+                         && setModifiedTime(right + QStringLiteral("/different.bin"), timestampBase),
+                         "different.bin timestamps should be configured");
+    const foldercompare::FolderCompareResult bothTimeAndContent =
+        foldercompare::compareFolders(left, right, timestampOptions);
+    different = findEntry(bothTimeAndContent.entries, QStringLiteral("different.bin"));
+    failures += !require(bothTimeAndContent.ok && different
+                         && different->status == foldercompare::LeftNewer
+                         && different->detail.contains(QString::fromUtf8("文件内容不同")),
+                         "timestamp comparison must still compare contents and classify LeftNewer");
+
+    // V5.8-1: DST 1-hour ignore
+    failures += !require(setModifiedTime(left + QStringLiteral("/same.bin"), timestampBase)
+                         && setModifiedTime(right + QStringLiteral("/same.bin"), timestampBase + 3600000),
+                         "DST 1h fixtures should be configured");
+    foldercompare::FolderCompareOptions dstOptions;
+    dstOptions.compareModifiedTimes = true;
+    dstOptions.ignoreDstHour = true;
+    const foldercompare::FolderCompareResult dstRes =
+        foldercompare::compareFolders(left, right, dstOptions);
+    same = findEntry(dstRes.entries, QStringLiteral("same.bin"));
+    failures += !require(dstRes.ok && same && same->status == foldercompare::Equal,
+                         "ignoreDstHour should treat 1-hour timestamp difference as equal");
+    // Restore 6s difference for tolerance test below
+    failures += !require(setModifiedTime(right + QStringLiteral("/same.bin"), timestampBase + 6000),
+                         "restore 6s diff for tolerance test");
+
+    // V5.8-1: Rule-based text content comparison (different byte sizes due to CRLF vs LF)
+    {
+        const QString rLeft = directory.filePath(QStringLiteral("rleft"));
+        const QString rRight = directory.filePath(QStringLiteral("rright"));
+        failures += !require(writeFile(rLeft + QStringLiteral("/doc.txt"), "hello world\r\nline 2  \r\n")
+                             && writeFile(rRight + QStringLiteral("/doc.txt"), "hello world\nline 2\n"),
+                             "rule-based text fixtures should be written");
+        foldercompare::FolderCompareOptions ruleOpts;
+        ruleOpts.compareContent = true;
+        ruleOpts.compareRules = true;
+        const auto ruleRes = foldercompare::compareFolders(rLeft, rRight, ruleOpts);
+        const auto* doc = findEntry(ruleRes.entries, QStringLiteral("doc.txt"));
+        failures += !require(ruleRes.ok && doc && doc->status == foldercompare::Equal,
+                             "rule-based content comparison should treat CRLF/trailing-ws differences as equal");
+    }
+
+    // V5.8-1: touchFile helper
+    {
+        const qint64 targetMs = timestampBase + 123000;
+        QString touchErr;
+        failures += !require(foldercompare::touchFile(left + QStringLiteral("/same.bin"), targetMs, &touchErr),
+                             "touchFile should update modification time");
+        const qint64 actualMs = QFileInfo(left + QStringLiteral("/same.bin")).lastModified().toMSecsSinceEpoch();
+        failures += !require(qAbs(actualMs - targetMs) <= 2000,
+                             "touchFile should persist target modification time");
+        failures += !require(setModifiedTime(left + QStringLiteral("/same.bin"), timestampBase),
+                             "restore same.bin timestamp");
+    }
 
     timestampOptions.modifiedTimeToleranceSeconds = 10;
     const foldercompare::FolderCompareResult timestampWithinTolerance =

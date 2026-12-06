@@ -1,4 +1,5 @@
 #include "foldercomparer.h"
+#include "textcomparer.h"
 
 #include <QDir>
 #include <QDirIterator>
@@ -198,6 +199,105 @@ foldercompare::EntryStatus compareContents(const FilePair& pair,
     return foldercompare::Equal;
 }
 
+bool looksBinaryFile(const QString& path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+    const QByteArray sample = file.read(8192);
+    if (sample.size() >= 2) {
+        const unsigned char b0 = static_cast<unsigned char>(sample.at(0));
+        const unsigned char b1 = static_cast<unsigned char>(sample.at(1));
+        if ((b0 == 0xFF && b1 == 0xFE) || (b0 == 0xFE && b1 == 0xFF)) {
+            return false; // UTF-16 BOM text
+        }
+    }
+    return sample.contains('\0');
+}
+
+foldercompare::EntryStatus compareContentsByRules(const FilePair& pair,
+                                                  const foldercompare::FolderCompareOptions& options,
+                                                  foldercompare::FolderProgress* progress,
+                                                  QString* detail,
+                                                  foldercompare::CancelCallback shouldCancel,
+                                                  foldercompare::ProgressCallback onProgress,
+                                                  bool* canceled)
+{
+    if (looksBinaryFile(pair.leftPath) || looksBinaryFile(pair.rightPath)) {
+        if (pair.leftSize != pair.rightSize) {
+            *detail = QString::fromUtf8("文件大小不同");
+            return foldercompare::Different;
+        }
+        return compareContents(pair, options.blockSize, progress, detail,
+                               shouldCancel, onProgress, canceled);
+    }
+    textcompare::TextCompareOptions textOpts;
+    textOpts.ignoreWhitespace = options.rulesIgnoreWhitespace;
+    textOpts.ignoreCase = options.rulesIgnoreCase;
+    textOpts.compareEol = !options.rulesIgnoreEol;
+    textOpts.maxDifferences = 1;
+    textOpts.stopAfterMaxDifferences = true;
+    const textcompare::TextCompareResult res = textcompare::compareTextFiles(
+        pair.leftPath, pair.rightPath, textOpts, shouldCancel);
+    if (res.canceled) {
+        *canceled = true;
+        return foldercompare::ReadError;
+    }
+    if (!res.ok) {
+        *detail = res.error.isEmpty() ? QString::fromUtf8("文本规则比较失败") : res.error;
+        return foldercompare::ReadError;
+    }
+    if (pair.leftSize > 0) {
+        progress->bytesCompared += static_cast<quint64>(pair.leftSize);
+        if (onProgress) {
+            onProgress(*progress);
+        }
+    }
+    if (!res.equal) {
+        *detail = QString::fromUtf8("文件内容不同（规则比对）");
+        return foldercompare::Different;
+    }
+    *detail = QString::fromUtf8("按文本规则相同");
+    return foldercompare::Equal;
+}
+
+qint64 effectiveTimeDeltaMs(qint64 leftMs,
+                            qint64 rightMs,
+                            qint64 toleranceMs,
+                            bool ignoreDstHour)
+{
+    if (leftMs < 0 || rightMs < 0) {
+        return 0;
+    }
+    const qint64 delta = leftMs - rightMs;
+    if (ignoreDstHour) {
+        const qint64 absDelta = qAbs(delta);
+        const qint64 dstDiff = qAbs(absDelta - 3600000ll);
+        if (dstDiff <= qMax(toleranceMs, 2000ll)) {
+            return 0;
+        }
+    }
+    return delta;
+}
+
+foldercompare::EntryStatus classifyNewerStatus(qint64 leftMs,
+                                               qint64 rightMs,
+                                               qint64 toleranceMs,
+                                               bool ignoreDstHour,
+                                               bool timestampOnly)
+{
+    const qint64 delta = effectiveTimeDeltaMs(leftMs, rightMs, toleranceMs, ignoreDstHour);
+    const qint64 threshold = timestampOnly ? toleranceMs : qMax(toleranceMs, 2000ll);
+    if (delta > threshold) {
+        return foldercompare::LeftNewer;
+    }
+    if (delta < -threshold) {
+        return foldercompare::RightNewer;
+    }
+    return foldercompare::Different;
+}
+
 } // namespace
 
 namespace foldercompare {
@@ -227,7 +327,12 @@ FolderCompareOptions::FolderCompareOptions()
       modifiedTimeToleranceSeconds(0),
       blockSize(8ll * 1024ll * 1024ll),
       includeHidden(true),
-      compareEmptyDirs(false)
+      compareEmptyDirs(false),
+      ignoreDstHour(false),
+      compareRules(false),
+      rulesIgnoreWhitespace(true),
+      rulesIgnoreCase(false),
+      rulesIgnoreEol(true)
 {
     includePatterns << QStringLiteral("*");
 }
@@ -251,8 +356,32 @@ QString statusName(EntryStatus status)
         return QString::fromUtf8("仅右侧");
     case ReadError:
         return QString::fromUtf8("读取错误");
+    case LeftNewer:
+        return QString::fromUtf8("左侧较新");
+    case RightNewer:
+        return QString::fromUtf8("右侧较新");
     }
     return QString();
+}
+
+bool touchFile(const QString& path, qint64 modifiedMs, QString* error)
+{
+    if (path.isEmpty() || !QFileInfo::exists(path)) {
+        if (error) *error = QString::fromUtf8("文件不存在：%1").arg(path);
+        return false;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::ReadWrite | QIODevice::ExistingOnly)) {
+        if (error) *error = QString::fromUtf8("无法打开文件修改时间：%1（%2）").arg(path, file.errorString());
+        return false;
+    }
+    const QDateTime dt = QDateTime::fromMSecsSinceEpoch(modifiedMs, Qt::UTC);
+    if (!file.setFileTime(dt, QFileDevice::FileModificationTime)) {
+        if (error) *error = QString::fromUtf8("设置修改时间失败：%1（%2）").arg(path, file.errorString());
+        return false;
+    }
+    file.close();
+    return true;
 }
 
 FolderCompareResult compareFolders(const QString& leftRoot,
@@ -292,8 +421,8 @@ FolderCompareResult compareFolders(const QString& leftRoot,
          it != pairs.constEnd();
          ++it) {
         const FilePair& pair = it.value();
-        if (options.compareContent && pair.hasLeft && pair.hasRight
-            && pair.leftSize >= 0 && pair.leftSize == pair.rightSize) {
+        if (options.compareContent && pair.hasLeft && pair.hasRight && pair.leftSize >= 0
+            && (pair.leftSize == pair.rightSize || options.compareRules)) {
             result.progress.bytesTotal += static_cast<quint64>(pair.leftSize);
         }
     }
@@ -339,59 +468,45 @@ FolderCompareResult compareFolders(const QString& leftRoot,
         } else if (pair.leftSize < 0 || pair.rightSize < 0) {
             entry.status = ReadError;
             entry.detail = QString::fromUtf8("无法读取文件大小");
-        } else if (pair.leftSize != pair.rightSize) {
-            entry.status = Different;
+        } else if (pair.leftSize != pair.rightSize && !(options.compareContent && options.compareRules)) {
+            const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
+            entry.status = classifyNewerStatus(pair.leftModifiedMs, pair.rightModifiedMs,
+                                               toleranceMs, options.ignoreDstHour, false);
             entry.detail = QString::fromUtf8("文件大小不同");
         } else if (!options.compareContent) {
             entry.status = Equal;
             entry.detail = QString::fromUtf8("文件大小相同");
-        } else if (options.compareModifiedTimes) {
-            const qint64 modifiedDifferenceMs = pair.leftModifiedMs >= pair.rightModifiedMs
-                ? pair.leftModifiedMs - pair.rightModifiedMs
-                : pair.rightModifiedMs - pair.leftModifiedMs;
-            const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
-            if (modifiedDifferenceMs > toleranceMs) {
-                entry.status = Different;
-                entry.detail = QString::fromUtf8("修改时间不同（相差 %1 秒）")
-                                   .arg(modifiedDifferenceMs / 1000.0, 0, 'f', 3);
-            } else {
-                bool canceled = false;
-                entry.status = compareContents(pair,
-                                               options.blockSize,
-                                               &result.progress,
-                                               &entry.detail,
-                                               shouldCancel,
-                                               onProgress,
-                                               &canceled);
-                if (canceled) {
-                    result.canceled = true;
-                    return result;
-                }
-            }
         } else {
             bool canceled = false;
-            entry.status = compareContents(pair,
-                                           options.blockSize,
-                                           &result.progress,
-                                           &entry.detail,
-                                           shouldCancel,
-                                           onProgress,
-                                           &canceled);
+            entry.status = options.compareRules
+                ? compareContentsByRules(pair, options, &result.progress, &entry.detail,
+                                         shouldCancel, onProgress, &canceled)
+                : compareContents(pair, options.blockSize, &result.progress, &entry.detail,
+                                  shouldCancel, onProgress, &canceled);
             if (canceled) {
                 result.canceled = true;
                 return result;
             }
+            if (entry.status == Different) {
+                const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
+                entry.status = classifyNewerStatus(pair.leftModifiedMs, pair.rightModifiedMs,
+                                                   toleranceMs, options.ignoreDstHour, false);
+            }
         }
 
         if (!pair.isDirectory && entry.status == Equal && options.compareModifiedTimes) {
-            const qint64 modifiedDifferenceMs = pair.leftModifiedMs >= pair.rightModifiedMs
-                ? pair.leftModifiedMs - pair.rightModifiedMs
-                : pair.rightModifiedMs - pair.leftModifiedMs;
             const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
-            if (modifiedDifferenceMs > toleranceMs) {
-                entry.status = Different;
-                entry.detail = QString::fromUtf8("修改时间不同（相差 %1 秒）")
-                                   .arg(modifiedDifferenceMs / 1000.0, 0, 'f', 3);
+            const qint64 effectiveDelta = effectiveTimeDeltaMs(
+                pair.leftModifiedMs, pair.rightModifiedMs, toleranceMs, options.ignoreDstHour);
+            const qint64 absDelta = qAbs(effectiveDelta);
+            if (absDelta > toleranceMs) {
+                entry.status = classifyNewerStatus(pair.leftModifiedMs, pair.rightModifiedMs,
+                                                   toleranceMs, options.ignoreDstHour, true);
+                entry.detail = options.compareContent
+                    ? QString::fromUtf8("内容相同，修改时间不同（相差 %1 秒）")
+                          .arg(absDelta / 1000.0, 0, 'f', 3)
+                    : QString::fromUtf8("修改时间不同（相差 %1 秒）")
+                          .arg(absDelta / 1000.0, 0, 'f', 3);
             }
         }
 

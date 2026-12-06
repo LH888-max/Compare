@@ -5789,7 +5789,8 @@ bool CompareWindow::validateWorkspaceForWindow(
         }
 
         if (entry.workflowId == QLatin1String("folder")) {
-            for (const char* optKey : {"folderIncludeHidden", "folderCompareEmptyDirs"}) {
+            for (const char* optKey : {"folderIncludeHidden", "folderCompareEmptyDirs",
+                                       "folderIgnoreDstHour", "folderCompareRules"}) {
                 const QString key = QString::fromLatin1(optKey);
                 const QJsonValue val = entry.state.value(key);
                 if (!val.isUndefined()) {

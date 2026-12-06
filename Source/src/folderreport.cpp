@@ -55,6 +55,8 @@ QString statusClass(foldercompare::EntryStatus status)
     switch (status) {
     case foldercompare::Equal: return QStringLiteral("eq");
     case foldercompare::Different: return QStringLiteral("diff");
+    case foldercompare::LeftNewer: return QStringLiteral("left");
+    case foldercompare::RightNewer: return QStringLiteral("right");
     case foldercompare::LeftOnly: return QStringLiteral("left");
     case foldercompare::RightOnly: return QStringLiteral("right");
     case foldercompare::ReadError: return QStringLiteral("err");
@@ -141,7 +143,9 @@ QString buildFolderReportHtml(const QString& leftRoot,
     for (const FolderEntry& entry : entries) {
         switch (entry.status) {
         case Equal: ++countEqual; break;
-        case Different: ++countDiff; break;
+        case Different:
+        case LeftNewer:
+        case RightNewer: ++countDiff; break;
         case LeftOnly: ++countLeft; break;
         case RightOnly: ++countRight; break;
         case ReadError: ++countErr; break;
