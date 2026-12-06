@@ -3428,9 +3428,12 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
                                       workflowStack_, appMenus_);
     }
     if (workflowId == QLatin1String("archive")) {
-        return new ArchiveCompareDialog(leftFileEdit_->text().trimmed(),
-                                        rightFileEdit_->text().trimmed(),
-                                        workflowStack_, appMenus_);
+        ArchiveCompareDialog* page = new ArchiveCompareDialog(leftFileEdit_->text().trimmed(),
+                                                              rightFileEdit_->text().trimmed(),
+                                                              workflowStack_, appMenus_);
+        connect(page, &ArchiveCompareDialog::openFilesRequested,
+                this, &CompareWindow::openArchiveFiles);
+        return page;
     }
     if (workflowId == QLatin1String("table")) {
         return new TableCompareDialog(leftFileEdit_->text().trimmed(),
@@ -4077,7 +4080,40 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath,
                                     const QString& rightPath,
                                     const QString& sourceName)
 {
-    const QString workflowId = formatregistry::routeWorkflow(leftPath, rightPath);
+    const bool singleSide = leftPath.isEmpty() != rightPath.isEmpty();
+    const QString routeLeft = leftPath.isEmpty() ? rightPath : leftPath;
+    const QString routeRight = rightPath.isEmpty() ? leftPath : rightPath;
+    const QString workflowId = formatregistry::routeWorkflow(routeLeft, routeRight);
+    if (singleSide) {
+        const bool isRight = leftPath.isEmpty();
+        const QString& targetPath = isRight ? rightPath : leftPath;
+        if (workflowId == QLatin1String("text")) {
+            openSession(QStringLiteral("text"));
+            if (auto* td = qobject_cast<TextCompareDialog*>(workflowStack_->currentWidget())) {
+                td->previewSingleSide(isRight, targetPath);
+                statusLabel_->setText(text("已从") + sourceName + text("打开单侧文本内容预览。"));
+                return true;
+            }
+        }
+        if (workflowId == QLatin1String("image")) {
+            openSession(QStringLiteral("image"));
+            if (auto* id = qobject_cast<ImageCompareDialog*>(workflowStack_->currentWidget())) {
+                id->previewSingleSide(isRight, targetPath);
+                statusLabel_->setText(text("已从") + sourceName + text("打开单侧图像预览。"));
+                return true;
+            }
+        }
+        leftFileEdit_->setText(leftPath);
+        rightFileEdit_->setText(rightPath);
+        leftStartEdit_->setText(text("0"));
+        rightStartEdit_->setText(text("0"));
+        compareLengthEdit_->setText(text("0"));
+        showBinaryWorkspace();
+        leftHexEdit_->setFiles(leftPath, rightPath, 0, 0, 0);
+        rightHexEdit_->setFiles(rightPath, leftPath, 0, 0, 0);
+        statusLabel_->setText(text("已从") + sourceName + text("打开单侧二进制预览。"));
+        return true;
+    }
     if (workflowId != QLatin1String("binary")) {
         openSession(workflowId);
         QWidget* page = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
@@ -5709,6 +5745,18 @@ void CompareWindow::openFolderFiles(const QString& leftPath, const QString& righ
     }
 
     openRoutedFiles(leftPath, rightPath, text("文件夹比较"));
+}
+
+void CompareWindow::openArchiveFiles(const QString& leftPath, const QString& rightPath)
+{
+    if (compareThread_ || searchThread_ || replaceThread_) {
+        QMessageBox::warning(this,
+                             text("任务正在运行"),
+                             text("请等待当前比对或搜索任务结束。"));
+        return;
+    }
+
+    openRoutedFiles(leftPath, rightPath, text("压缩包比较"));
 }
 
 void CompareWindow::openTextOffsets(const QString& leftPath,

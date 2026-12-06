@@ -43,8 +43,8 @@
 | **V5.6-1 性能与拖拽丝滑化** | `apptheme` 令牌/字体/SVG 缓存化、`FolderResultModel` $O(N)$ 建树去卡顿、8 表去无界 `ResizeToContents`、`RowDifferenceOverview` 差异缓存、`HexViewWidget` 持久文件句柄、`ImageCompareDialog` 防抖去拷贝、`QSplitter` 6px 易抓热区与文本水平分栏、`FolderMergeDialog` 扫描/执行后台化 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（Folder/Image/FolderMerge/Text/Responsive + UiTest 12/12）全部通过（`stderr=empty`） |
 | **V5.6-2 P0 安全、快捷键与深色可读性** | 修复 `Ctrl+K` 冲突与顶栏搜索入口、`Ctrl+S` 优先保存活动文件、收窄 Binary 快捷键作用域、修复 `FolderMerge` 取消清空路径与脏标签保存确认、`qt_zh_CN` 加载与残余英文清零、5 视图深色背景与 3 弹窗原生边框补齐 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（TextEdit/Registry/Archive/Executable/Media/Responsive + UiTest 7/7）全部通过（`stderr=empty`） |
 | **V5.6-3 2026 主页重构与 BC 肌肉记忆** | 移除 `ModernNavigation.qml` 冗余第 3 顶栏、960px 居中平衡布局、左侧专注会话、补齐第 11 工作流、深色主按钮高对比、`CmdPalette` 透明圆角、28px 舒适行高、11 页回车重比、`Ctrl+W`/`Ctrl+Tab`/`Ctrl+R`/`Ctrl+L`、`Hex`/`PairedResultView` `Ctrl+C` 与右键菜单、干净态无缝拖放替换、切离 Binary 保现场 | L1 | 已完成 (L1) | 47/47 CTest + `QmlLint` 0 警告 + 100%/150% 实窗（`ResponsiveCommands` + `UiTest` 19/19）全部通过（`stderr=empty`） |
-| **V5.6-4 内容下钻预览与安装包无缝升级** | 文件夹单侧双击打开内容、ZIP 条目临时解压下钻比较、文本就地采纳单差异块（`Ctrl+Z`/`Ctrl+S`）与窗格内 `Ctrl+F`/`Ctrl+G`、`Compare.iss` 自动检测并静默卸载旧版 + `[InstallDelete]` + `CloseApplications` + `.bfcworkspace` 关联 | L1 | 进行中 | 分支 `iteration/v5.06-ux-perf-overhaul` |
-| **发布 V5.6** | 丝滑体验、全链路安全与无缝升级里程碑封版（含旧版覆盖升级实测） | **L2** | 计划中 | V5.6-4 完成后触发完整 L2 门禁 |
+| **V5.6-4 内容下钻预览与安装包无缝升级** | 文件夹单侧双击打开内容、ZIP 条目临时解压下钻比较、文本就地采纳单差异块（`Ctrl+Z`/`Ctrl+S`）与窗格内 `Ctrl+F`/`Ctrl+G`、`Compare.iss` 自动检测并静默卸载旧版 + `[InstallDelete]` + `CloseApplications` + `.bfcworkspace` 关联 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（Archive/Folder/Text/Image/Responsive + UiTest 12/12）全部通过（`stderr=empty`） |
+| **发布 V5.6** | 丝滑体验、全链路安全与无缝升级里程碑封版（含旧版覆盖升级实测） | **L2** | 进行中 | 正在执行干净 L2 门禁与封包发布 |
 | **A5 + A6** | CMake 分层与兼容层清退 + 零学习总验收 + 本机性能基线（4 GB / 5 万文件） | L1→L2 | 规划中 | V5.5 后收口架构清退与本机性能基线 |
 | **F2a 文件夹与多归档** | 目录树批处理、批量重命名、HTML 报告；多格式归档（7z/RAR/TAR/GZ）**只读**原地展开 | L1×N → L2 | 规划中 | 选型 `libarchive`(BSD) 或动态 `7z.dll`(LGPL+unRAR 仅读) |
 | **F3a 表格与图片** | 高级表格/图片增强（如 `Picture` 像素详情/忽略色）、打印总线 | L1×N → L2 | 规划中 | 承接 V5.4 表格与 V5.5 图像升级后的进阶能力 |

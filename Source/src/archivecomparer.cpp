@@ -1,9 +1,12 @@
 #include "archivecomparer.h"
 #include "textcodec.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QTextCodec>
+#include <private/qzipreader_p.h>
 
 #include <algorithm>
 #include <limits>
@@ -466,6 +469,63 @@ ArchiveCompareResult compareArchives(const QString& leftPath,
     }
     result.ok = true;
     return result;
+}
+
+bool extractEntry(const QString& archivePath,
+                  const QString& entryPath,
+                  const QString& outputPath,
+                  quint64 maxBytes,
+                  QString* error)
+{
+    if (archivePath.isEmpty() || entryPath.isEmpty() || outputPath.isEmpty()) {
+        if (error) *error = text("压缩包或条目路径为空。");
+        return false;
+    }
+    QZipReader reader(archivePath, QIODevice::ReadOnly);
+    if (!reader.exists() || !reader.isReadable()) {
+        if (error) *error = text("无法打开压缩包进行提取：") + archivePath;
+        return false;
+    }
+    const QString targetNorm = QDir::fromNativeSeparators(entryPath);
+    QZipReader::FileInfo matched;
+    bool found = false;
+    const QList<QZipReader::FileInfo> infos = reader.fileInfoList();
+    for (const QZipReader::FileInfo& info : infos) {
+        if (QDir::fromNativeSeparators(info.filePath) == targetNorm) {
+            matched = info;
+            found = true;
+            break;
+        }
+    }
+    if (!found) {
+        if (error) *error = text("压缩包中未找到条目：") + entryPath;
+        return false;
+    }
+    if (matched.isDir) {
+        if (error) *error = text("所选压缩包条目是目录，无法按文件内容打开。");
+        return false;
+    }
+    if (matched.size < 0 || static_cast<quint64>(matched.size) > maxBytes) {
+        if (error) *error = text("压缩包条目超过 64 MiB 预览上限，无法展开比较。");
+        return false;
+    }
+    const QByteArray bytes = reader.fileData(matched.filePath);
+    if (matched.size > 0 && bytes.isEmpty()) {
+        if (error) *error = text("提取压缩包条目失败（可能已加密或采用不支持的压缩方式）。");
+        return false;
+    }
+    if (!QDir().mkpath(QFileInfo(outputPath).absolutePath())) {
+        if (error) *error = text("无法创建临时预览目录。");
+        return false;
+    }
+    QSaveFile out(outputPath);
+    if (!out.open(QIODevice::WriteOnly)
+        || out.write(bytes) != bytes.size()
+        || !out.commit()) {
+        if (error) *error = text("写入临时预览文件失败：") + out.errorString();
+        return false;
+    }
+    return true;
 }
 
 } // namespace archivecompare

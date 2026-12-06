@@ -831,6 +831,32 @@ void ImageCompareDialog::runCompare()
     startCompare();
 }
 
+void ImageCompareDialog::previewSingleSide(bool rightSide, const QString& path)
+{
+    if (busy() || path.isEmpty()) return;
+    setInputPath(rightSide, path);
+    setInputPath(!rightSide, QString());
+    QImage img(path);
+    if (img.isNull()) {
+        statusLabel_->setText(text("无法解码单侧图像：") + QFileInfo(path).fileName());
+        return;
+    }
+    comparedLeftPath_ = rightSide ? QString() : path;
+    comparedRightPath_ = rightSide ? path : QString();
+    leftPreviewImage_ = rightSide ? QImage() : img;
+    rightPreviewImage_ = rightSide ? img : QImage();
+    differencePreviewImage_ = QImage();
+    differenceRegions_.clear();
+    currentRegionIndex_ = -1;
+    const QString meta = text("%1 × %2；%3")
+        .arg(img.width()).arg(img.height()).arg(QFileInfo(path).fileName());
+    leftMetadataLabel_->setText(rightSide ? text("左侧：空") : (text("左侧：") + meta));
+    rightMetadataLabel_->setText(rightSide ? (text("右侧：") + meta) : text("右侧：空"));
+    setPreview(true);
+    refreshPreviews();
+    statusLabel_->setText(text("单侧图像预览：%1（另一侧为空）").arg(QFileInfo(path).fileName()));
+}
+
 void ImageCompareDialog::startCompare()
 {
     if (thread_) {

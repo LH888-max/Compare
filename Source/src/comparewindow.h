@@ -125,6 +125,7 @@ private slots:
     void showMediaCompare();
     void showRegistryCompare();
     void openFolderFiles(const QString& leftPath, const QString& rightPath);
+    void openArchiveFiles(const QString& leftPath, const QString& rightPath);
     void openTextOffsets(const QString& leftPath,
                          const QString& rightPath,
                          quint64 offsetA,

@@ -47,6 +47,7 @@ public:
     void dropFiles(const QStringList& paths, std::optional<bool> side);
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error);
+    void previewSingleSide(bool rightSide, const QString& path);
 
 signals:
     void busyChanged();

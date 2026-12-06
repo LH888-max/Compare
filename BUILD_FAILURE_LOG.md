@@ -1,5 +1,11 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.6-4：首轮增量编译 `textcomparedialog.{h,cpp}` 缺前向声明与方法签名笔误
+
+- **症状和原始错误**：`build_release.ps1 -Phase Build` 在 `textcomparedialog.{h,cpp}` 报缺少 `QFrame` 前向声明、误写 `leftHighlighter_->setLanguage(detectFromPath)`、对 `void` 返回的 `openEditor()` 取反以及 `QTextCursor::insertText(QLatin1Char)` 参数不匹配（退出码 1）。
+- **已确认根因**：新增单侧预览与就地采纳差异段时未核对既有字段名 `leftSyntaxHighlighter_->setFilePath()` 与 `openEditor()` 返回类型。
+- **正确处理**：补齐 `class QFrame;` 前向声明，修正 `leftSyntaxHighlighter_->setFilePath()`、`openEditor()` 判断与 `QStringLiteral("\n")`，随后重新执行 Build。
+
 ## V5.6-3：实窗专项运行 `WindowTests::lightTheme` 命中 V5.2 遗留硬编码色值
 
 - **症状和原始错误**：100% Windows 实窗运行 `test_comparewindow_ui.exe lightTheme` 报 `window.styleSheet().contains("#f3f4f6") returned FALSE`。

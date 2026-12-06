@@ -26,6 +26,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QTableView>
+#include <QTemporaryDir>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -483,6 +484,8 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     connect(differencesButton_, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(1); allButton_->setChecked(false); differencesButton_->setChecked(true); sameButton_->setChecked(false); });
     connect(sameButton_, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(2); allButton_->setChecked(false); differencesButton_->setChecked(false); sameButton_->setChecked(true); });
     connect(swapButton_, &QToolButton::clicked, this, &ArchiveCompareDialog::swapSides);
+    connect(pairedResults_, &PairedResultView::rowActivated,
+            this, &ArchiveCompareDialog::openSelectedEntry);
     connect(advancedButton_, &QToolButton::toggled, this,
             [this, sessionAdvancedRow](bool checked) {
         sessionAdvancedRow->setVisible(checked);
@@ -505,6 +508,54 @@ ArchiveCompareDialog::~ArchiveCompareDialog()
         thread_->requestCancel();
         thread_->wait();
     }
+    delete extractDir_;
+}
+
+void ArchiveCompareDialog::openSelectedEntry(int row, int)
+{
+    if (busy() || !model_) return;
+    const QModelIndex idx = model_->index(row, 0);
+    const int diffIndex = idx.isValid() ? idx.data(Qt::UserRole).toInt() : -1;
+    if (diffIndex < 0 || diffIndex >= differences_.size()) return;
+    const archivecompare::ArchiveDifference& diff = differences_.at(diffIndex);
+    if ((diff.hasLeft && diff.left.directory) || (diff.hasRight && diff.right.directory)) {
+        return;
+    }
+    if (!diff.hasLeft && !diff.hasRight) return;
+    if (!extractDir_) {
+        extractDir_ = new QTemporaryDir();
+    }
+    if (!extractDir_->isValid()) {
+        statusLabel_->setText(text("无法创建压缩包条目临时预览目录。"));
+        return;
+    }
+    const quint64 kMaxExtractBytes = 64ull * 1024ull * 1024ull;
+    const int seq = ++extractSeq_;
+    QString leftOut;
+    QString rightOut;
+    QString error;
+    if (diff.hasLeft) {
+        const QString name = QFileInfo(diff.left.path).fileName();
+        leftOut = extractDir_->filePath(
+            QStringLiteral("left_%1/%2").arg(seq).arg(name.isEmpty() ? QStringLiteral("entry.bin") : name));
+        if (!archivecompare::extractEntry(leftEdit_->text().trimmed(), diff.left.path,
+                                          leftOut, kMaxExtractBytes, &error)) {
+            statusLabel_->setText(text("提取左侧压缩包条目失败：") + error);
+            return;
+        }
+    }
+    if (diff.hasRight) {
+        const QString name = QFileInfo(diff.right.path).fileName();
+        rightOut = extractDir_->filePath(
+            QStringLiteral("right_%1/%2").arg(seq).arg(name.isEmpty() ? QStringLiteral("entry.bin") : name));
+        if (!archivecompare::extractEntry(rightEdit_->text().trimmed(), diff.right.path,
+                                          rightOut, kMaxExtractBytes, &error)) {
+            statusLabel_->setText(text("提取右侧压缩包条目失败：") + error);
+            return;
+        }
+    }
+    statusLabel_->setText(text("已提取压缩包条目内容并在新标签页打开。"));
+    emit openFilesRequested(leftOut, rightOut);
 }
 
 void ArchiveCompareDialog::notifyInputsChanged()

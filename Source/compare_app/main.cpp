@@ -18,6 +18,10 @@
 #include <cstdio>
 #include <cstring>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
 namespace {
 
 bool hasExplorerOption(int argc, char* argv[])
@@ -51,6 +55,10 @@ int main(int argc, char* argv[])
     QApplication::setApplicationName(QStringLiteral("Compare"));
     QApplication::setApplicationDisplayName(QStringLiteral("Compare"));
     QApplication::setApplicationVersion(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION));
+
+#ifdef Q_OS_WIN
+    HANDLE appMutex = CreateMutexW(nullptr, FALSE, L"CompareAppMutex_7E8E6F2B");
+#endif
 
     QTranslator qtTranslator;
     QTranslator qtBaseTranslator;
@@ -97,5 +105,11 @@ int main(int argc, char* argv[])
         window.openStartupArguments(QCoreApplication::arguments().mid(1));
     }
 
-    return app.exec();
+    const int exitCode = app.exec();
+#ifdef Q_OS_WIN
+    if (appMutex) {
+        CloseHandle(appMutex);
+    }
+#endif
+    return exitCode;
 }

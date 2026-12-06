@@ -43,6 +43,9 @@ SolidCompression=yes
 WizardStyle=modern dynamic
 DisableProgramGroupPage=yes
 ChangesAssociations=yes
+AppMutex=CompareAppMutex_7E8E6F2B
+CloseApplications=yes
+RestartApplications=yes
 VersionInfoVersion={#MyAppVersion}.0.0
 VersionInfoProductName=Compare
 VersionInfoProductVersion={#MyAppVersion}.0.0
@@ -68,13 +71,20 @@ AdditionalIconsGroup=快捷方式：
 CreateDesktopIcon=创建桌面快捷方式(&D)
 IntegrationGroup=系统集成（推荐）：
 AddExplorerMenu=注册 Windows 资源管理器右键菜单（选择为左侧 / 与已选左侧比较）
-AssociateSession=关联 .bfcsession 会话文件（双击直接打开）
+AssociateSession=关联 .bfcsession 会话文件与 .bfcworkspace 工作区文件（双击直接打开）
 LaunchProgram=安装完成后立即启动 Compare
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIconsGroup}"
 Name: "explorermenu"; Description: "{cm:AddExplorerMenu}"; GroupDescription: "{cm:IntegrationGroup}"
 Name: "associate"; Description: "{cm:AssociateSession}"; GroupDescription: "{cm:IntegrationGroup}"
+
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\qml"
+Type: filesandordirs; Name: "{app}\plugins"
+Type: filesandordirs; Name: "{app}\translations"
+Type: files; Name: "{app}\*.dll"
+Type: files; Name: "{app}\Compare.exe"
 
 [Files]
 Source: "{#MyRuntimeDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -113,5 +123,54 @@ Root: HKA; Subkey: "Software\Classes\Compare.SessionFile"; ValueType: string; Va
 Root: HKA; Subkey: "Software\Classes\Compare.SessionFile\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\Compare.exe"",0"; Tasks: associate
 Root: HKA; Subkey: "Software\Classes\Compare.SessionFile\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Compare.exe"" ""%1"""; Tasks: associate
 
+; .bfcworkspace 工作区文件关联
+Root: HKA; Subkey: "Software\Classes\.bfcworkspace"; ValueType: string; ValueName: ""; ValueData: "Compare.WorkspaceFile"; Flags: uninsdeletevalue; Tasks: associate
+Root: HKA; Subkey: "Software\Classes\Compare.WorkspaceFile"; ValueType: string; ValueName: ""; ValueData: "Compare 工作区文件"; Flags: uninsdeletekey; Tasks: associate
+Root: HKA; Subkey: "Software\Classes\Compare.WorkspaceFile\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\Compare.exe"",0"; Tasks: associate
+Root: HKA; Subkey: "Software\Classes\Compare.WorkspaceFile\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Compare.exe"" ""%1"""; Tasks: associate
+
 [Run]
 Filename: "{app}\Compare.exe"; Description: "{cm:LaunchProgram}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function GetUninstallStringForRoot(RootKey: Integer): String;
+var
+  KeyPath: String;
+  UninstStr: String;
+begin
+  Result := '';
+  KeyPath := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7E8E6F2B-3F5D-4F10-A8C4-6B3E5E9F1D52}_is1';
+  if RegQueryStringValue(RootKey, KeyPath, 'UninstallString', UninstStr) then
+    Result := UninstStr;
+end;
+
+procedure RunSilentUninstall(UninstStr: String);
+var
+  ExePath: String;
+  ResultCode: Integer;
+begin
+  ExePath := RemoveQuotes(UninstStr);
+  if (ExePath <> '') and FileExists(ExePath) then
+  begin
+    Exec(ExePath, '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  UninstHKCU: String;
+  UninstHKLM: String;
+begin
+  if CurStep = ssInstall then
+  begin
+    UninstHKCU := GetUninstallStringForRoot(HKCU);
+    if UninstHKCU <> '' then
+      RunSilentUninstall(UninstHKCU);
+    if IsAdminInstallMode then
+    begin
+      UninstHKLM := GetUninstallStringForRoot(HKLM);
+      if (UninstHKLM <> '') and (UninstHKLM <> UninstHKCU) then
+        RunSilentUninstall(UninstHKLM);
+    end;
+  end;
+end;

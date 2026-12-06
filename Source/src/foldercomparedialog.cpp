@@ -1951,7 +1951,7 @@ void FolderCompareDialog::openSelectedFile(int row, int)
         return;
     }
     const foldercompare::FolderEntry& entry = entries_.at(entryIndex);
-    if (entry.isDirectory || entry.leftPath.isEmpty() || entry.rightPath.isEmpty()) {
+    if (entry.isDirectory || (entry.leftPath.isEmpty() && entry.rightPath.isEmpty())) {
         return;
     }
     emit openFilesRequested(entry.leftPath, entry.rightPath);

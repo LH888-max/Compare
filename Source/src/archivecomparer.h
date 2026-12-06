@@ -76,6 +76,12 @@ ArchiveCompareResult compareArchives(
 
 QString statusName(DifferenceStatus status);
 
+bool extractEntry(const QString& archivePath,
+                  const QString& entryPath,
+                  const QString& outputPath,
+                  quint64 maxBytes,
+                  QString* error);
+
 } // namespace archivecompare
 
 Q_DECLARE_METATYPE(QVector<archivecompare::ArchiveDifference>)
