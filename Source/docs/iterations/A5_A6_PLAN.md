@@ -2,7 +2,7 @@
 
 - **迭代编号**：`A5 + A6`
 - **日期**：2026-12-06
-- **状态**：`executing`
+- **状态**：`implemented`
 - **架构依据**：[ARCHITECTURE_DIRECTION_20261014.md](../ARCHITECTURE_DIRECTION_20261014.md) §6、§7、§8、§8.1
 - **计划依据**：[ITERATION_PLAN.md](../../../ITERATION_PLAN.md)
 
@@ -120,4 +120,16 @@ bfc_ui              (PUBLIC bfc_application Qt6::Widgets; PRIVATE Qt6::Qml Qt6::
   - 扩展 18 项零学习/子会话/Hex/报告/合并/命令面板/设置/剪贴板/侧别拖放专项（修正 `mergeLifecycle`/`tableLifecycle`/`clipboardCompare` 3 处历史滞后断言后复验）：100%（`10.1s`）与 150%（`10.5s`）均为 **20 passed / 0 failed**（`stderr=empty`）。
   - 8 项零学习核心任务实窗覆盖矩阵全部闭环：（1）新建/恢复文件夹比较（`folderLifecycle`/`sessionCrudLock`/`legacyRestore`）；（2）过滤展开打开差异文件（`test_foldercomparedialog`/`folderChildLifecycle`）；（3）差异导航/复制/刷新（`folderChildStepNavigation`/`folderChildOrphanCopyAndNext`/`recompareWorkflow`）；（4）文本比较/编辑保存（`test_textcomparedialog`/`test_texteditdialog`/`inlineSave`/`clipboardCompare`）；（5）三方文本合并（`test_textmergedialog`/`mergeLifecycle`/`mergeDirtyGuard`）；（6）二进制跳转/搜索/编辑/报告（`hexViewport`/`hexEdit`/`hexInsert`/`hexReplace`/`hexSaveGuard`/`binaryReport`）；（7）文件夹同步预览执行（`test_foldercomparedialog`）；（8）工作区保存与恢复（`workspaceRoundTrip`/`legacyRestore`）。
   - 宿主限制记录：`nativeDpi=144`、`physicalWork=2560x1368`，200% 标准大窗记为宿主限制（`test_responsivecommands_200` offscreen 200% 通过）。
+  - Git 提交：`8ef0f97`。
+- **A6-2 实测证据（本机中规模性能基线，Windows 11 26H2 / x64 / 18 逻辑核 / 31.6 GiB RAM）**：
+  - 口径声明：**本机回归通过、已具备客户验证条件**；不代表或外推至客户目标机真实 100 GB / 300 GB 非稀疏大文件数据。
+  - **4 GB 非稀疏文件基线**（每侧 4,294,967,296 字节，64 MiB 固定流式缓冲，`CompareLargeFileValidation --size-mib 4096 --buffer-mib 64`）：
+    - `same`（全等）：耗时 `3,576 ms`，吞吐 **`1,145.4 MiB/s`**，峰值 `Private Bytes` **`130.1 MiB`**（136,425,472 B），峰值 `Working Set` **`138.1 MiB`**（144,809,984 B）。
+    - `sparse`（3 处稀疏差异）：耗时 `3,524 ms`，吞吐 **`1,162.3 MiB/s`**，首差异延迟 **`970 ms`**（1 GiB 偏移处），峰值 `Private Bytes` **`130.1 MiB`**（136,454,144 B），峰值 `Working Set` **`138.2 MiB`**（144,941,056 B）。
+    - `cancel`（中途取消）：取消延迟 **`4 ms`**，峰值 `Private Bytes` **`130.3 MiB`**（136,593,408 B），峰值 `Working Set` **`138.2 MiB`**（144,957,440 B）。
+  - **50,000 小文件目录基线**（每侧 50,000 个真实小文件分布于 100 个子目录，共 100,005 个文件，`CompareLargeFileValidation --folder-files 50000`）：
+    - `folder_quick`（元数据快速比对，50,005 项 / 5 单侧差异）：耗时 `15,215 ms`，吞吐 **`3,286.6 文件/秒`**，峰值 `Private Bytes` **`45.6 MiB`**（47,857,664 B），峰值 `Working Set` **`51.7 MiB`**（54,235,136 B）。
+    - `folder_exact`（逐字节精确比对，50,005 项 / 505 处差异）：耗时 `23,305 ms`，吞吐 **`2,145.7 文件/秒`**，峰值 `Private Bytes` **`44.0 MiB`**（46,120,960 B），峰值 `Working Set` **`50.4 MiB`**（52,822,016 B）。
+    - `folder_cancel`（比对满 5,000 文件取消）：取消延迟 **`11 ms`**，峰值 `Private Bytes` **`36.9 MiB`**（38,723,584 B），峰值 `Working Set` **`44.2 MiB`**（46,342,144 B）。
+  - 回归验证：`test_large_file_validation_tool` 通过（`1.01s`），PE 导入表审计 30/30 通过（`RESULT=PE_BOUNDARY_VERIFIED; checked=30; forbidden_imports=0`），所有临时性能样本已彻底清理。
 - **未完成项**：统一 L2 里程碑封包（按用户要求待后续迭代全部完成后执行）；客户目标机真实 100 GB / 300 GB 非稀疏大文件验证与 200% 标准大窗（受宿主限制，留待客户真机）。

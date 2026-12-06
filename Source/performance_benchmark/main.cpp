@@ -1,4 +1,5 @@
 #include "filecomparer.h"
+#include "foldercomparer.h"
 #include "appversion.h"
 
 #include <QCommandLineOption>
@@ -434,6 +435,115 @@ bool prepareScenario(const QString& name,
     return true;
 }
 
+bool createSmallFiles(const QString& root, int count, int diffStride, int orphanCount, QString* error)
+{
+    const int buckets = 100;
+    QDir rootDir(root);
+    for (int b = 0; b < buckets; ++b) {
+        if (!rootDir.mkpath(QStringLiteral("d%1").arg(b, 2, 10, QLatin1Char('0')))) {
+            if (error) *error = QStringLiteral("无法创建测试子目录");
+            return false;
+        }
+    }
+    const QByteArray baseBody(128, 'A');
+    const QByteArray diffBody(128, 'B');
+    for (int i = 0; i < count; ++i) {
+        const QString sub = QStringLiteral("d%1/f%2.txt")
+            .arg(i % buckets, 2, 10, QLatin1Char('0'))
+            .arg(i, 6, 10, QLatin1Char('0'));
+        QFile file(rootDir.filePath(sub));
+        if (!file.open(QIODevice::WriteOnly)) {
+            if (error) *error = file.errorString();
+            return false;
+        }
+        const QByteArray& payload = (diffStride > 0 && (i % diffStride == 0)) ? diffBody : baseBody;
+        if (file.write(payload) != payload.size()) {
+            if (error) *error = file.errorString();
+            return false;
+        }
+    }
+    for (int j = 0; j < orphanCount; ++j) {
+        QFile file(rootDir.filePath(QStringLiteral("d00/orphan_%1.txt").arg(j)));
+        if (!file.open(QIODevice::WriteOnly) || file.write(baseBody) != baseBody.size()) {
+            if (error) *error = file.errorString();
+            return false;
+        }
+    }
+    return true;
+}
+
+QJsonObject runFolderScenario(const QString& name,
+                              const QString& leftRoot,
+                              const QString& rightRoot,
+                              bool compareContent,
+                              quint64 cancelAfterFiles)
+{
+    foldercompare::FolderCompareOptions options;
+    options.compareContent = compareContent;
+    options.compareModifiedTimes = false;
+
+    std::atomic_bool stopSampler(false);
+    std::atomic_bool cancel(false);
+    const ProcessMemorySample initialMemory = processMemorySample();
+    std::atomic<quint64> peakWorkingSet(initialMemory.workingSetBytes);
+    std::atomic<quint64> peakPrivateBytes(initialMemory.privateBytes);
+    std::thread sampler([&]() {
+        while (!stopSampler.load()) {
+            const ProcessMemorySample current = processMemorySample();
+            quint64 peak = peakWorkingSet.load();
+            while (current.workingSetBytes > peak
+                   && !peakWorkingSet.compare_exchange_weak(peak, current.workingSetBytes)) {}
+            peak = peakPrivateBytes.load();
+            while (current.privateBytes > peak
+                   && !peakPrivateBytes.compare_exchange_weak(peak, current.privateBytes)) {}
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    });
+
+    QElapsedTimer timer;
+    timer.start();
+    qint64 cancelRequestedMs = -1;
+    const foldercompare::FolderCompareResult result = foldercompare::compareFolders(
+        leftRoot, rightRoot, options,
+        [&]() { return cancel.load(); },
+        [&](const foldercompare::FolderProgress& progress) {
+            if (cancelAfterFiles > 0 && !cancel.load()
+                && !progress.enumerating
+                && progress.filesProcessed >= cancelAfterFiles) {
+                cancelRequestedMs = timer.elapsed();
+                cancel.store(true);
+            }
+        });
+    const qint64 elapsedMs = timer.elapsed();
+    stopSampler.store(true);
+    sampler.join();
+
+    int diffCount = 0;
+    for (const foldercompare::FolderEntry& entry : result.entries) {
+        if (entry.status != foldercompare::Equal) ++diffCount;
+    }
+    const double seconds = elapsedMs > 0 ? static_cast<double>(elapsedMs) / 1000.0 : 0.0;
+    const double filesPerSec = seconds > 0.0
+        ? static_cast<double>(result.progress.filesProcessed) / seconds
+        : 0.0;
+
+    QJsonObject json;
+    json.insert(QStringLiteral("scenario"), name);
+    json.insert(QStringLiteral("ok"), result.ok);
+    json.insert(QStringLiteral("canceled"), result.canceled);
+    json.insert(QStringLiteral("filesTotal"), QString::number(result.progress.filesTotal));
+    json.insert(QStringLiteral("filesProcessed"), QString::number(result.progress.filesProcessed));
+    json.insert(QStringLiteral("entriesCount"), static_cast<int>(result.entries.size()));
+    json.insert(QStringLiteral("differencesCount"), diffCount);
+    json.insert(QStringLiteral("elapsedMs"), QString::number(elapsedMs));
+    json.insert(QStringLiteral("filesPerSecond"), filesPerSec);
+    json.insert(QStringLiteral("peakWorkingSetBytes"), QString::number(peakWorkingSet.load()));
+    json.insert(QStringLiteral("peakPrivateBytes"), QString::number(peakPrivateBytes.load()));
+    json.insert(QStringLiteral("cancelLatencyMs"),
+                QString::number(cancelRequestedMs >= 0 ? elapsedMs - cancelRequestedMs : -1));
+    return json;
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -480,6 +590,9 @@ int main(int argc, char* argv[])
                                             QStringLiteral("count"), QStringLiteral("2000"));
     QCommandLineOption stopAfterLimitOption(QStringLiteral("stop-after-limit"),
                                             QStringLiteral("Stop scanning after the difference limit"));
+    QCommandLineOption folderFilesOption(QStringLiteral("folder-files"),
+                                         QStringLiteral("Run local small-file folder benchmark with N files per side"),
+                                         QStringLiteral("count"));
     parser.addOption(sizeOption);
     parser.addOption(bufferOption);
     parser.addOption(outputOption);
@@ -494,7 +607,73 @@ int main(int argc, char* argv[])
     parser.addOption(cancelAfterOption);
     parser.addOption(maxDifferencesOption);
     parser.addOption(stopAfterLimitOption);
+    parser.addOption(folderFilesOption);
     parser.process(app);
+
+    if (parser.isSet(folderFilesOption)) {
+        bool countOk = false;
+        const int fileCount = parser.value(folderFilesOption).toInt(&countOk);
+        if (!countOk || fileCount < 100 || fileCount > 200000) {
+            qCritical("folder-files must be 100..200000");
+            return 2;
+        }
+        QDir outDir(QFileInfo(parser.value(outputOption)).absoluteFilePath());
+        if (!outDir.exists() && !outDir.mkpath(QStringLiteral("."))) {
+            qCritical("Cannot create folder benchmark output directory");
+            return 2;
+        }
+        const QString leftDir = outDir.filePath(QStringLiteral("folder_left"));
+        const QString rightDir = outDir.filePath(QStringLiteral("folder_right"));
+        QDir(leftDir).removeRecursively();
+        QDir(rightDir).removeRecursively();
+        QString prepError;
+        QElapsedTimer prepTimer;
+        prepTimer.start();
+        if (!createSmallFiles(leftDir, fileCount, 0, 5, &prepError)
+            || !createSmallFiles(rightDir, fileCount, 100, 0, &prepError)) {
+            qCritical("Cannot prepare folder benchmark data: %s", qPrintable(prepError));
+            return 2;
+        }
+        const qint64 prepMs = prepTimer.elapsed();
+
+        const QJsonObject quickRes = runFolderScenario(
+            QStringLiteral("folder_quick"), leftDir, rightDir, false, 0);
+        const QJsonObject exactRes = runFolderScenario(
+            QStringLiteral("folder_exact"), leftDir, rightDir, true, 0);
+        const QJsonObject cancelRes = runFolderScenario(
+            QStringLiteral("folder_cancel"), leftDir, rightDir, true,
+            static_cast<quint64>(qMax(10, fileCount / 10)));
+
+        const bool allValid = quickRes.value(QStringLiteral("ok")).toBool()
+            && exactRes.value(QStringLiteral("ok")).toBool()
+            && cancelRes.value(QStringLiteral("canceled")).toBool();
+
+        QJsonObject report;
+        report.insert(QStringLiteral("schemaVersion"), 1);
+        report.insert(QStringLiteral("evidenceBoundary"),
+                      QStringLiteral("Repeatable local small-file folder benchmark"));
+        report.insert(QStringLiteral("os"), QSysInfo::prettyProductName());
+        report.insert(QStringLiteral("cpuArchitecture"), QSysInfo::currentCpuArchitecture());
+        report.insert(QStringLiteral("logicalProcessorCount"), qMax(1, QThread::idealThreadCount()));
+        report.insert(QStringLiteral("physicalMemoryBytes"), QString::number(physicalMemoryBytes()));
+        report.insert(QStringLiteral("fileCountPerSide"), fileCount);
+        report.insert(QStringLiteral("prepareElapsedMs"), QString::number(prepMs));
+        report.insert(QStringLiteral("allResultsValid"), allValid);
+        report.insert(QStringLiteral("scenarios"), QJsonArray{quickRes, exactRes, cancelRes});
+
+        const bool saved = writeJsonReport(outDir.filePath(QStringLiteral("folder_baseline.json")), report);
+        if (!parser.isSet(keepOption)) {
+            QDir(leftDir).removeRecursively();
+            QDir(rightDir).removeRecursively();
+        }
+        if (!saved) {
+            qCritical("Cannot save folder benchmark report");
+            return 2;
+        }
+        const QByteArray json = QJsonDocument(report).toJson(QJsonDocument::Indented);
+        fwrite(json.constData(), 1, static_cast<std::size_t>(json.size()), stdout);
+        return allValid ? 0 : 1;
+    }
 
     bool sizeOk = false;
     bool bufferOk = false;
