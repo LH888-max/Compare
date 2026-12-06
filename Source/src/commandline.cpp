@@ -1252,6 +1252,10 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         char leftDelim = tableOptions.delimiter;
         char rightDelim = tableOptions.delimiter;
         QTemporaryDir tableTempDir;
+        cancelRequested.store(false);
+#ifdef Q_OS_WIN
+        SetConsoleCtrlHandler(consoleControlHandler, TRUE);
+#endif
         if ((leftXlsx || rightXlsx || leftHtml || rightHtml) && !tableTempDir.isValid()) {
             return invocationError(text("无法创建表格转换临时目录。"), output, errorOutput);
         }
@@ -1328,10 +1332,6 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
             tableOptions.xlsxSheetName = leftSheet;
         }
 
-        cancelRequested.store(false);
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, TRUE);
-#endif
         const bool showTableProgress = parser.isSet(progressOption);
         const tablecompare::TableCompareResult tableResult = tablecompare::compareTables(
             leftPath,

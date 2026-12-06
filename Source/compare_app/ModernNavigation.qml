@@ -326,7 +326,7 @@ Rectangle {
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: 32
                                     highlighted: selected
-                                    enabled: modelData.available
+                                    enabled: true
                                     activeFocusOnTab: true
                                     Accessible.name: "选择保存的会话 " + modelData.title
                                     ToolTip.visible: hovered
@@ -487,7 +487,7 @@ Rectangle {
                             }
 
                             Label {
-                                text: "Compare"
+                                text: "Compare 对比大师"
                                 color: root.textPrimary
                                 font.pixelSize: 17
                                 font.weight: Font.DemiBold
@@ -971,7 +971,7 @@ Rectangle {
                                         Label {
                                             objectName: "homeSelectedLeftPath"
                                             Layout.fillWidth: true
-                                            text: root.hasSelectedSession
+                                            text: root.hasSelectedSession && root.selectedSessionEntry.leftPath
                                                 ? "左：" + root.selectedSessionEntry.leftPath : "左：—"
                                             color: root.textPrimary
                                             font.pixelSize: 12
@@ -980,7 +980,7 @@ Rectangle {
                                         Label {
                                             objectName: "homeSelectedRightPath"
                                             Layout.fillWidth: true
-                                            text: root.hasSelectedSession
+                                            text: root.hasSelectedSession && root.selectedSessionEntry.rightPath
                                                 ? "右：" + root.selectedSessionEntry.rightPath : "右：—"
                                             color: root.textPrimary
                                             font.pixelSize: 12
@@ -1073,6 +1073,17 @@ Rectangle {
                                         rightPadding: 10
                                         text: root.hasSelectedSession
                                             ? root.selectedSessionEntry.title : ""
+                                        Connections {
+                                            target: root
+                                            function onSelectedSessionIndexChanged() {
+                                                sessionNameEdit.text = root.hasSelectedSession
+                                                    ? root.selectedSessionEntry.title : ""
+                                            }
+                                            function onSelectedSessionGroupChanged() {
+                                                sessionNameEdit.text = root.hasSelectedSession
+                                                    ? root.selectedSessionEntry.title : ""
+                                            }
+                                        }
                                         maximumLength: 128
                                         Accessible.name: "保存会话名称"
                                         background: Rectangle {

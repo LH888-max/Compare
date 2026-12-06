@@ -22,12 +22,12 @@
 
 [Setup]
 AppId={{7E8E6F2B-3F5D-4F10-A8C4-6B3E5E9F1D52}
-AppName=Compare
+AppName=Compare 对比大师
 AppVersion={#MyAppVersionLabel}
-AppVerName=Compare {#MyAppVersionLabel}
+AppVerName=Compare 对比大师 {#MyAppVersionLabel}
 AppPublisher=李昊
 DefaultDirName={autopf}\Compare
-DefaultGroupName=Compare
+DefaultGroupName=Compare 对比大师
 AllowNoIcons=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
@@ -37,7 +37,7 @@ OutputDir={#MyOutputDir}
 OutputBaseFilename={#MyOutputBaseFilename}
 SetupIconFile={#MyIconFile}
 UninstallDisplayIcon={app}\Compare.exe
-UninstallDisplayName=Compare {#MyAppVersionLabel}
+UninstallDisplayName=Compare 对比大师 {#MyAppVersionLabel}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern dynamic
@@ -174,24 +174,42 @@ begin
     ExistingDir := '（目录未记录）';
 end;
 
-procedure RunSilentUninstall(UninstStr: String);
+function RunSilentUninstall(UninstStr: String): Boolean;
 var
   ExePath: String;
   ResultCode: Integer;
 begin
+  Result := False;
   ExePath := RemoveQuotes(UninstStr);
   if (ExePath <> '') and FileExists(ExePath) then
   begin
-    Exec(ExePath, '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    if Exec(ExePath, '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      Result := (ResultCode = 0);
   end;
 end;
 
-procedure UninstallAllExisting;
+function UninstallAllExisting: Boolean;
 begin
+  Result := True;
   if ExistingUninstHKCU <> '' then
-    RunSilentUninstall(ExistingUninstHKCU);
-  if IsAdminInstallMode and (ExistingUninstHKLM <> '') and (ExistingUninstHKLM <> ExistingUninstHKCU) then
-    RunSilentUninstall(ExistingUninstHKLM);
+  begin
+    if not RunSilentUninstall(ExistingUninstHKCU) then
+      Result := False;
+  end;
+  if (ExistingUninstHKLM <> '') and (ExistingUninstHKLM <> ExistingUninstHKCU) then
+  begin
+    if IsAdminInstallMode then
+    begin
+      if not RunSilentUninstall(ExistingUninstHKLM) then
+        Result := False;
+    end
+    else
+    begin
+      MsgBox('检测到系统级（所有用户）旧版本安装，当前非管理员模式无法卸载。请右键以管理员身份运行安装程序后再试。',
+             mbError, MB_OK);
+      Result := False;
+    end;
+  end;
 end;
 
 procedure InitializeWizard;
@@ -235,10 +253,17 @@ begin
       if MsgBox('确认立即卸载已安装的 Compare ' + ExistingVer + ' 并退出本次安装向导吗？',
                 mbConfirmation, MB_YESNO) = IDYES then
       begin
-        UninstallAllExisting;
-        MsgBox('旧版本 Compare ' + ExistingVer + ' 已卸载完成。请重新运行安装包安装 Compare {#MyAppVersionLabel}。',
-               mbInformation, MB_OK);
-        WizardForm.Close;
+        if UninstallAllExisting then
+        begin
+          MsgBox('旧版本 Compare ' + ExistingVer + ' 已卸载完成。请重新运行安装包安装 Compare 对比大师 {#MyAppVersionLabel}。',
+                 mbInformation, MB_OK);
+          WizardForm.Close;
+        end
+        else
+        begin
+          MsgBox('未能完整卸载旧版本 Compare ' + ExistingVer + '，请检查权限或关闭正在运行的程序后重试。',
+                 mbError, MB_OK);
+        end;
       end;
       Result := False;
     end;

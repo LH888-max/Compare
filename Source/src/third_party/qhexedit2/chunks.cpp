@@ -301,6 +301,8 @@ bool Chunks::removeAt(qint64 pos)
         return false;
     int chunkIdx = getChunkIndex(pos);
     qint64 posInBa = pos - _chunks[chunkIdx].absPos;
+    if (posInBa < 0 || posInBa >= _chunks[chunkIdx].data.size())
+        return false;
     _chunks[chunkIdx].data.remove(posInBa, 1);
     _chunks[chunkIdx].dataChanged.remove(posInBa, 1);
     for (int idx=chunkIdx+1; idx < _chunks.size(); idx++)
@@ -315,7 +317,8 @@ bool Chunks::removeAt(qint64 pos)
 
 char Chunks::operator[](qint64 pos) const
 {
-    return data(pos, 1).at(0);
+    const QByteArray bytes = data(pos, 1);
+    return bytes.isEmpty() ? char(0) : bytes.at(0);
 }
 
 qint64 Chunks::pos() const
@@ -361,10 +364,12 @@ int Chunks::getChunkIndex(qint64 absPos) const
         Chunk newChunk;
         qint64 readAbsPos = absPos - ioDelta;
         qint64 readPos = (readAbsPos & READ_CHUNK_MASK);
-        _ioDevice->open(QIODevice::ReadOnly);
-        _ioDevice->seek(readPos);
-        newChunk.data = _ioDevice->read(CHUNK_SIZE);
-        _ioDevice->close();
+        if (_ioDevice->open(QIODevice::ReadOnly))
+        {
+            if (_ioDevice->seek(readPos))
+                newChunk.data = _ioDevice->read(CHUNK_SIZE);
+            _ioDevice->close();
+        }
         newChunk.absPos = absPos - (readAbsPos - readPos);
         newChunk.dataChanged = QByteArray(newChunk.data.size(), char(0));
         _chunks.insert(insertIdx, newChunk);

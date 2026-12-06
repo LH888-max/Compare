@@ -13,6 +13,7 @@
 #include <QPrintPreviewDialog>
 #include <QPrinter>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QTextDocument>
 
 namespace {
@@ -164,8 +165,10 @@ bool exportPdf(const PrintJob& job, const QString& pdfPath, QString* error)
         return false;
     }
 
+    const QString tempPath = trimmed + QStringLiteral(".compare-pdf-tmp");
+    QFile::remove(tempPath);
     {
-        QPdfWriter writer(trimmed);
+        QPdfWriter writer(tempPath);
         writer.setPageSize(QPageSize(QPageSize::A4));
         writer.setPageOrientation(job.landscape ? QPageLayout::Landscape : QPageLayout::Portrait);
         writer.setPageMargins(QMarginsF(10.0, 10.0, 10.0, 10.0), QPageLayout::Millimeter);
@@ -182,14 +185,46 @@ bool exportPdf(const PrintJob& job, const QString& pdfPath, QString* error)
         }
     }
 
-    QFile check(trimmed);
+    QFile check(tempPath);
     if (!check.exists() || check.size() < 16 || !check.open(QIODevice::ReadOnly)) {
+        QFile::remove(tempPath);
         if (error) *error = text("无法写入 PDF 文件，请检查目录权限或文件是否被占用。");
         return false;
     }
     const QByteArray head = check.read(5);
+    check.close();
     if (head != "%PDF-") {
+        QFile::remove(tempPath);
         if (error) *error = text("生成的 PDF 文件头异常，导出未成功。");
+        return false;
+    }
+    QSaveFile target(trimmed);
+    if (!target.open(QIODevice::WriteOnly)) {
+        QFile::remove(tempPath);
+        if (error) *error = text("无法写入目标 PDF 文件，请确认文件未被其他程序占用。");
+        return false;
+    }
+    QFile tempIn(tempPath);
+    if (!tempIn.open(QIODevice::ReadOnly)) {
+        target.cancelWriting();
+        QFile::remove(tempPath);
+        if (error) *error = text("无法读取临时 PDF 文件。");
+        return false;
+    }
+    while (!tempIn.atEnd()) {
+        const QByteArray chunk = tempIn.read(256 * 1024);
+        if (chunk.isEmpty() || target.write(chunk) != chunk.size()) {
+            target.cancelWriting();
+            tempIn.close();
+            QFile::remove(tempPath);
+            if (error) *error = text("写入目标 PDF 文件失败。");
+            return false;
+        }
+    }
+    tempIn.close();
+    QFile::remove(tempPath);
+    if (!target.commit()) {
+        if (error) *error = text("无法替换目标 PDF 文件，请确认文件未被其他程序占用。");
         return false;
     }
     return true;

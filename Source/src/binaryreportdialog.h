@@ -16,6 +16,7 @@ class BinaryReportDialog : public QDialog {
 
 public:
     explicit BinaryReportDialog(const binaryreport::Data& data, QWidget* parent = 0);
+    ~BinaryReportDialog() override;
 
 signals:
     void differenceActivated(int index);

@@ -689,7 +689,9 @@ ExtractResult extractData(const std::string& inputPath,
                 if (keepFrom > 0) {
                     buffer.erase(buffer.begin(), buffer.begin() + keepFrom);
                     bufferFileOffset += keepFrom;
-                    scanPos = 0;
+                    const std::size_t overlap = rule.syncHeader.size() > 1
+                        ? (rule.syncHeader.size() - 1) : 0;
+                    scanPos = buffer.size() > overlap ? (buffer.size() - overlap) : 0;
                     publishProgress(bufferFileOffset, false);
                 }
 

@@ -257,10 +257,13 @@ QByteArray FileSink::readRange(quint64 offset, quint64 length) const
     if (!file.open(QIODevice::ReadOnly)) return {};
     if (length == 0) return {};
     qint64 start = 0;
+    qint64 prevStart = 0;
     for (const SparseIndexEntry &entry : sparseIndex_) {
         if (entry.offset > offset) break;
+        prevStart = start;
         start = entry.payloadFileOffset - static_cast<qint64>(sizeof(quint64) * 2);
     }
+    start = prevStart;
     if (!file.seek(start)) return {};
     QDataStream stream(&file);
     stream.setByteOrder(QDataStream::LittleEndian);
@@ -453,7 +456,9 @@ TaskSummary CompareTaskController::run(const TaskWork &work)
 void CompareTaskController::requestCancel()
 {
     cancellation_.requestCancel();
-    if (state_ == TaskState::Running || state_ == TaskState::Paused) setState(TaskState::CancelRequested);
+    if (state_ == TaskState::Running || state_ == TaskState::Pausing || state_ == TaskState::Paused) {
+        setState(TaskState::CancelRequested);
+    }
 }
 void CompareTaskController::requestPause()
 {
@@ -471,8 +476,14 @@ bool CompareTaskController::setMemoryLimit(quint64 limitBytes)
 {
     if (state_ != TaskState::Created || limitBytes == 0) return false;
     memoryLimit_ = limitBytes;
+    const bool usingDefaultMemorySink = dynamic_cast<MemorySink*>(sink_.get()) != nullptr;
+    if (usingDefaultMemorySink) {
+        sink_.reset();
+    }
     memory_ = std::make_unique<TaskMemoryBudget>(memoryLimit_);
-    sink_ = std::make_unique<MemorySink>(memory_.get());
+    if (usingDefaultMemorySink) {
+        sink_ = std::make_unique<MemorySink>(memory_.get());
+    }
     return true;
 }
 bool CompareTaskController::setResultSink(std::unique_ptr<TaskResultSink> sink)

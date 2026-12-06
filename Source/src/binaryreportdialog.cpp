@@ -293,6 +293,16 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     applyFilter(0);
 }
 
+BinaryReportDialog::~BinaryReportDialog()
+{
+    if (table_) {
+        table_->setModel(nullptr);
+    }
+    if (proxyModel_) {
+        proxyModel_->setSourceModel(nullptr);
+    }
+}
+
 void BinaryReportDialog::applyFilter(int index)
 {
     const QString kind = index > 0 ? filterCombo_->itemText(index) : QString();

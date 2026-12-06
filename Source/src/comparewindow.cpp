@@ -480,7 +480,7 @@ CompareWindow::CompareWindow(QWidget* parent)
       folderMergeAction_(new QAction(text("三方合并文件夹"), this)),
       imageCompareAction_(new QAction(text("比较图像"), this)),
       archiveCompareAction_(new QAction(text("比较压缩包 (ZIP/TAR/GZ/7z/RAR)"), this)),
-      tableCompareAction_(new QAction(text("比较 CSV/TSV/HTML 表格"), this)),
+      tableCompareAction_(new QAction(text("比较 CSV / TSV / HTML / XLSX 表格"), this)),
       executableCompareAction_(new QAction(text("比较 EXE/DLL 版本信息"), this)),
       mediaCompareAction_(new QAction(text("比较音频媒体标签"), this)),
       registryCompareAction_(new QAction(text("比较 .reg 注册表导出"), this)),
@@ -2006,6 +2006,10 @@ void CompareWindow::cancelTasks()
             textMerge->cancelMerge();
             continue;
         }
+        if (auto* folderMerge = qobject_cast<FolderMergeDialog*>(session.page)) {
+            folderMerge->cancelTask();
+            continue;
+        }
         if (session.page == binaryPage_) {
             if (!binaryCancelRequested) {
                 cancelCompare();
@@ -3360,6 +3364,9 @@ void CompareWindow::closeSession(int index)
     const bool wasActive = session.sessionId == activeSessionId_;
     if (session.sessionId == activeBinId_) {
         activeBinId_.clear();
+        binaryRecompareTimer_->stop();
+        leftHexEdit_->clearView();
+        rightHexEdit_->clearView();
     }
     sessions_.removeAt(index);
     synchronizingSessionTabs_ = true;
@@ -3418,6 +3425,8 @@ void CompareWindow::clearOpenSessions()
     }
     sessions_.clear();
     activeSessionId_.clear();
+    activeBinId_.clear();
+    binaryRecompareTimer_->stop();
     synchronizingSessionTabs_ = true;
     while (sessionTabs_->count() > 0) {
         sessionTabs_->removeTab(sessionTabs_->count() - 1);
@@ -4249,6 +4258,11 @@ bool CompareWindow::confirmLeaveEdits(const OpenSession& session,
         }
         return saved;
     }
+    if (chosen == QMessageBox::Yes && hasBinaryEdits) {
+        binaryRecompareTimer_->stop();
+        leftHexEdit_->clearView();
+        rightHexEdit_->clearView();
+    }
     return true;
 }
 
@@ -5041,6 +5055,15 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
             showDropStatus(decision.error);
             return;
         }
+        if ((leftHexEdit_->hasEdits() || rightHexEdit_->hasEdits())
+            && QMessageBox::question(
+                   this,
+                   text("放弃未保存字节修改"),
+                   text("当前二进制视图包含未保存的字节修改，替换为新文件将丢失这些修改。是否继续？"),
+                   QMessageBox::Yes | QMessageBox::No,
+                   QMessageBox::No) != QMessageBox::Yes) {
+            return;
+        }
         leftFileEdit_->setText(paths.at(0));
         rightFileEdit_->setText(paths.at(1));
         refreshBinary(decision.compareImmediately);
@@ -5193,6 +5216,15 @@ void CompareWindow::refreshBinary(bool autoCompare)
 
 void CompareWindow::browseLeftFile()
 {
+    if (leftHexEdit_->hasEdits()
+        && QMessageBox::question(
+               this,
+               text("放弃未保存字节修改"),
+               text("当前左侧文件包含未保存的字节修改，更换文件将丢失这些修改。是否继续？"),
+               QMessageBox::Yes | QMessageBox::No,
+               QMessageBox::No) != QMessageBox::Yes) {
+        return;
+    }
     const QString path = QFileDialog::getOpenFileName(this, text("选择左侧文件 A"));
     if (!path.isEmpty()) {
         leftFileEdit_->setText(path);
@@ -5202,6 +5234,15 @@ void CompareWindow::browseLeftFile()
 
 void CompareWindow::browseRightFile()
 {
+    if (rightHexEdit_->hasEdits()
+        && QMessageBox::question(
+               this,
+               text("放弃未保存字节修改"),
+               text("当前右侧文件包含未保存的字节修改，更换文件将丢失这些修改。是否继续？"),
+               QMessageBox::Yes | QMessageBox::No,
+               QMessageBox::No) != QMessageBox::Yes) {
+        return;
+    }
     const QString path = QFileDialog::getOpenFileName(this, text("选择右侧文件 B"));
     if (!path.isEmpty()) {
         rightFileEdit_->setText(path);
@@ -6330,6 +6371,7 @@ void CompareWindow::openTextOffsets(const QString& leftPath,
         return;
     }
 
+    showBinaryWorkspace();
     leftFileEdit_->setText(leftPath);
     rightFileEdit_->setText(rightPath);
     leftStartEdit_->setText(QString::number(offsetA));
@@ -6347,7 +6389,6 @@ void CompareWindow::openTextOffsets(const QString& leftPath,
     restoreBookmarks_ = false;
     leftHexEdit_->setFiles(leftPath, rightPath, offsetA, offsetB, 0);
     rightHexEdit_->setFiles(rightPath, leftPath, offsetB, offsetA, 0);
-    showBinaryWorkspace();
     showOffset(0, false, false, 0, 0, 1);
     statusLabel_->setText(text("已从文本差异跳转到二进制偏移：A %1，B %2")
                               .arg(formatHexOffset(offsetA))
@@ -7607,6 +7648,9 @@ void CompareWindow::setRunning(bool running)
     executableCompareAction_->setEnabled(!running);
     mediaCompareAction_->setEnabled(!running);
     registryCompareAction_->setEnabled(!running);
+    if (!running) {
+        updateFormatActions();
+    }
     swapAction_->setEnabled(!running);
     jumpAction_->setEnabled(!running && !lastLeftPath_.isEmpty());
     const bool hasCurrentResult = !binaryResultStale_

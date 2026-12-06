@@ -99,15 +99,23 @@ void CharCommand::redo()
             _chunks->insert(_charPos, _newChar);
             break;
         case overwrite:
-            _oldChar = (*_chunks)[_charPos];
+        {
+            const QByteArray cur = _chunks->data(_charPos, 1);
+            if (cur.isEmpty()) break;
+            _oldChar = cur.at(0);
             _wasChanged = _chunks->dataChanged(_charPos);
             _chunks->overwrite(_charPos, _newChar);
             break;
+        }
         case removeAt:
-            _oldChar = (*_chunks)[_charPos];
+        {
+            const QByteArray cur = _chunks->data(_charPos, 1);
+            if (cur.isEmpty()) break;
+            _oldChar = cur.at(0);
             _wasChanged = _chunks->dataChanged(_charPos);
             _chunks->removeAt(_charPos);
             break;
+        }
     }
 }
 

@@ -335,15 +335,17 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     scGrid->setSpacing(12);
     scGrid->addWidget(shortcutCard(text("全局与导航"), {
         {QStringLiteral("Ctrl+K"), text("打开全局命令面板（检索命令、会话与主题）")},
-        {QStringLiteral("Alt"), text("临时呼出或收起顶部经典菜单栏")},
+        {QStringLiteral("Ctrl+Tab / Ctrl+W"), text("切换 / 关闭当前比较标签页")},
         {QStringLiteral("F5 / Esc"), text("开始或重新比较 / 取消当前运行任务")},
-        {QStringLiteral("F7 / F8"), text("跳转到上一处 / 下一处差异")}
+        {QStringLiteral("F7 / F8"), text("跳转到上一处 / 下一处差异")},
+        {QStringLiteral("Ctrl+M / Alt+Up"), text("在文件夹子会话中切换下一文件 / 返回上级文件夹")}
     }, shortcutsPage), 0, 0);
-    scGrid->addWidget(shortcutCard(text("文本、书签与报告"), {
-        {QStringLiteral("Ctrl+F"), text("在当前比较视口中查找内容")},
+    scGrid->addWidget(shortcutCard(text("编辑、书签与导出"), {
+        {QStringLiteral("Ctrl+F / Ctrl+G"), text("查找内容 / 跳转到指定行或偏移")},
+        {QStringLiteral("Ctrl+S / Ctrl+P"), text("保存当前修改或会话 / 打印预览与导出 PDF")},
         {QStringLiteral("Ctrl+Shift+0…9"), text("切换文本比较编号书签")},
         {QStringLiteral("Ctrl+0…9"), text("跳转到对应编号书签")},
-        {QStringLiteral("Ctrl+Shift+P"), text("查看二进制差异报告（支持 HTML 导出打印）")}
+        {QStringLiteral("Alt"), text("临时呼出或收起顶部经典菜单栏")}
     }, shortcutsPage), 0, 1);
     scGrid->setRowStretch(1, 1);
     addNav(text("快捷键参考"), apptheme::IconId::Search, shortcutsPage);

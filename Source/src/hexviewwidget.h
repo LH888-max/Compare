@@ -122,6 +122,8 @@ private:
     bool hasSelection_;
     int pendingHexNibble_;
     bool editingEnabled_;
+    qint64 loadedFileSize_ = -1;
+    qint64 loadedFileMtimeMs_ = -1;
 };
 
 #endif // HEXVIEWWIDGET_H

@@ -567,6 +567,11 @@ CompareResult compareFiles(const std::string& pathA,
         }
     };
 
+    std::uint64_t bufPosA = 0;
+    std::size_t bufLenA = 0;
+    std::uint64_t bufPosB = 0;
+    std::size_t bufLenB = 0;
+
     while (positionA < endA && positionB < endB) {
         if (shouldCancel && shouldCancel()) {
             result.canceled = true;
@@ -578,16 +583,41 @@ CompareResult compareFiles(const std::string& pathA,
         const std::uint64_t remaining = (std::min)(endA - positionA, endB - positionB);
         const std::uint64_t chunkLimit = (std::min)(
             static_cast<std::uint64_t>(bufferSize), progressInterval);
-        const std::size_t want = static_cast<std::size_t>(
-            (std::min)(remaining, chunkLimit));
-        if (!readAt(fileA.get(), positionA, endA, want, &bufferA)
-            || !readAt(fileB.get(), positionB, endB, want, &bufferB)) {
-            result.error = "Error while reading input files";
-            return result;
+        const bool hasCachedA = bufLenA > 0 && positionA >= bufPosA
+            && positionA < bufPosA + bufLenA;
+        const bool hasCachedB = bufLenB > 0 && positionB >= bufPosB
+            && positionB < bufPosB + bufLenB;
+        if (!hasCachedA) {
+            const std::size_t wantA = static_cast<std::size_t>(
+                (std::min)(endA - positionA, chunkLimit));
+            if (!readAt(fileA.get(), positionA, endA, wantA, &bufferA)) {
+                result.error = "读取输入文件时发生错误";
+                return result;
+            }
+            bufPosA = positionA;
+            bufLenA = bufferA.size();
+            ++result.readOperations;
         }
-        result.readOperations += 2;
+        if (!hasCachedB) {
+            const std::size_t wantB = static_cast<std::size_t>(
+                (std::min)(endB - positionB, chunkLimit));
+            if (!readAt(fileB.get(), positionB, endB, wantB, &bufferB)) {
+                result.error = "读取输入文件时发生错误";
+                return result;
+            }
+            bufPosB = positionB;
+            bufLenB = bufferB.size();
+            ++result.readOperations;
+        }
         result.peakBufferBytes = (std::max)(result.peakBufferBytes,
                                             static_cast<std::uint64_t>(bufferA.size() + bufferB.size()));
+        const std::size_t offA = static_cast<std::size_t>(positionA - bufPosA);
+        const std::size_t offB = static_cast<std::size_t>(positionB - bufPosB);
+        const std::size_t want = static_cast<std::size_t>(
+            (std::min)(remaining,
+                       static_cast<std::uint64_t>((std::min)(bufLenA - offA, bufLenB - offB))));
+        const unsigned char* sliceA = bufferA.data() + offA;
+        const unsigned char* sliceB = bufferB.data() + offB;
 
         if (coalesceAfterLimit) {
             positionA += want;
@@ -597,7 +627,7 @@ CompareResult compareFiles(const std::string& pathA,
             continue;
         }
 
-        if (std::memcmp(bufferA.data(), bufferB.data(), want) == 0) {
+        if (std::memcmp(sliceA, sliceB, want) == 0) {
             closeRange();
             positionA += want;
             positionB += want;
@@ -614,8 +644,7 @@ CompareResult compareFiles(const std::string& pathA,
             continue;
         }
 
-        const std::size_t prefix = equalPrefixLength(
-            bufferA.data(), bufferB.data(), want);
+        const std::size_t prefix = equalPrefixLength(sliceA, sliceB, want);
         if (prefix > 0) {
             closeRange();
             positionA += prefix;
@@ -675,7 +704,7 @@ CompareResult compareFiles(const std::string& pathA,
                 continue;
             }
             if (alignmentReadError) {
-                result.error = "Error while reading alignment window";
+                result.error = "读取对齐窗口时发生错误";
                 return result;
             }
             alignmentReady = false;
@@ -696,7 +725,7 @@ CompareResult compareFiles(const std::string& pathA,
 
         std::size_t differentBytes = 0;
         while (differentBytes < want
-               && bufferA[differentBytes] != bufferB[differentBytes]) {
+               && sliceA[differentBytes] != sliceB[differentBytes]) {
             ++differentBytes;
         }
         if (!inRange) {
@@ -707,15 +736,15 @@ CompareResult compareFiles(const std::string& pathA,
         }
         currentRange.lengthA += differentBytes;
         currentRange.lengthB += differentBytes;
-        appendSampleBytes(&currentRange.sampleA, bufferA.data(), differentBytes, sampleBytes);
-        appendSampleBytes(&currentRange.sampleB, bufferB.data(), differentBytes, sampleBytes);
+        appendSampleBytes(&currentRange.sampleA, sliceA, differentBytes, sampleBytes);
+        appendSampleBytes(&currentRange.sampleB, sliceB, differentBytes, sampleBytes);
         positionA += differentBytes;
         positionB += differentBytes;
         equalRun = 0;
 
         const std::size_t equalSuffix = equalPrefixLength(
-            bufferA.data() + differentBytes,
-            bufferB.data() + differentBytes,
+            sliceA + differentBytes,
+            sliceB + differentBytes,
             want - differentBytes);
         if (equalSuffix > 0) {
             closeRange();

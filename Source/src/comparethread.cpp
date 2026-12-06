@@ -27,7 +27,7 @@ void CompareThread::run()
     bincompare::CompareResult result;
     comparetask::TaskMemoryBudget memory(64 * 1024 * 1024);
     comparetask::MemorySink sink(&memory);
-    comparetask::CompareTaskController::execute(
+    const comparetask::TaskSummary taskSummary = comparetask::CompareTaskController::execute(
         [this, &result, &pathAUtf8, &pathBUtf8](comparetask::TaskContext& context) {
             result = bincompare::compareFiles(
                 pathAUtf8.constData(),
@@ -63,7 +63,10 @@ void CompareThread::run()
                              result.bytesCompared,
                              differences);
     } else if (!result.ok) {
-        emit compareFailed(QString::fromUtf8(result.error.c_str()),
+        QString errMsg = QString::fromUtf8(result.error.c_str());
+        if (errMsg.isEmpty()) errMsg = taskSummary.error;
+        if (errMsg.isEmpty()) errMsg = QString::fromUtf8("比较过程中发生未知错误");
+        emit compareFailed(errMsg,
                            result.totalBytes,
                            result.bytesCompared,
                            differences);

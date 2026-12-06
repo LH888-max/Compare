@@ -99,6 +99,9 @@ void HexViewWidget::setFiles(const QString& path,
     sourceDevice_->close();
     sourceDevice_->setFileName(path_);
     chunks_->setIODevice(*sourceDevice_);
+    const QFileInfo srcInfo(path_);
+    loadedFileSize_ = srcInfo.exists() ? srcInfo.size() : -1;
+    loadedFileMtimeMs_ = srcInfo.exists() ? srcInfo.lastModified().toMSecsSinceEpoch() : -1;
 
     const qint64 otherSize = QFileInfo(otherPath_).size();
     otherAvailableBytes_ = otherSize > 0
@@ -123,6 +126,8 @@ void HexViewWidget::clearView()
     path_.clear();
     otherPath_.clear();
     sourceDevice_->close();
+    loadedFileSize_ = -1;
+    loadedFileMtimeMs_ = -1;
     totalLogicalBytes_ = 0;
     otherAvailableBytes_ = 0;
     compareLengthLimit_ = 0;
@@ -302,6 +307,14 @@ bool HexViewWidget::canRedoEdit() const { return undoStack_->canRedo(); }
 bool HexViewWidget::saveEdits(QString* error)
 {
     if (!hasEdits()) return true;
+    const QFileInfo currentInfo(path_);
+    if (!currentInfo.exists() || !currentInfo.isFile()
+        || (loadedFileSize_ >= 0 && currentInfo.size() != loadedFileSize_)
+        || (loadedFileMtimeMs_ >= 0
+            && currentInfo.lastModified().toMSecsSinceEpoch() != loadedFileMtimeMs_)) {
+        if (error) *error = QString::fromUtf8("源文件读取不完整或已被外部程序修改，请重新加载后再保存。");
+        return false;
+    }
     QSaveFile output(path_);
     if (!output.open(QIODevice::WriteOnly)) {
         if (error) *error = QString::fromUtf8("无法创建临时保存文件：") + output.errorString();
@@ -311,17 +324,20 @@ bool HexViewWidget::saveEdits(QString* error)
         const QString detail = output.error() != QFileDevice::NoError
             ? output.errorString()
             : QString::fromUtf8("源文件读取不完整或已被外部修改。");
-        if (error) *error = QString::fromUtf8("流式写入临时保存文件失败：") + detail;
+        if (error) *error = QString::fromUtf8("写入临时保存文件失败：") + detail;
         output.cancelWriting();
         return false;
     }
     if (!output.commit()) {
-        if (error) *error = QString::fromUtf8("原子替换文件失败：") + output.errorString();
+        if (error) *error = QString::fromUtf8("保存文件失败：") + output.errorString();
         return false;
     }
     sourceDevice_->close();
     sourceDevice_->setFileName(path_);
     chunks_->setIODevice(*sourceDevice_);
+    const QFileInfo savedInfo(path_);
+    loadedFileSize_ = savedInfo.exists() ? savedInfo.size() : -1;
+    loadedFileMtimeMs_ = savedInfo.exists() ? savedInfo.lastModified().toMSecsSinceEpoch() : -1;
     clearEditState();
     refreshLogicalSize();
     return true;
