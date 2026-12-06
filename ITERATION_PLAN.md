@@ -1,6 +1,6 @@
 # Compare 长期迭代计划
 
-更新日期：2026-12-05 · 当前正式基线：**V5.5**（`Final_Releases/V5.05_20261205_194500`，2026 Win11 Fluent 2 现代旗舰版已发布）。
+更新日期：2026-12-06 · 当前正式基线：**V5.6**（`Final_Releases/V5.06_20261206_140500`，丝滑体验、全链路安全与无缝升级里程碑已发布）；下一规划阶段：**A5 + A6**。
 
 历史完整计划与原始日志已归档：[HISTORY_ITERATION_PLAN_20261129.md](Source/docs/iterations/HISTORY_ITERATION_PLAN_20261129.md)。
 
@@ -39,7 +39,12 @@
 | **V5.5-U3-b 文件夹与表格视口升级** | `PairedResultView` 圆角状态胶囊徽标 + 文件夹矢量文件/文件夹图标 + 等宽对齐大小/时间列 + 文件夹底部日志抽屉默认收起与状态栏计数切换 | L1 | 已完成 (L1) | 9/9 受影响 CTest + 100%/150% 实窗（`Folder`/`Table`/`ResponsiveCommands`）全部通过（`stderr=empty`） |
 | **V5.5-U3-c 图像与 Hex 视口升级** | 图像棋盘格透明底 + 实时卷帘滑块（Split Slider）/ 洋葱皮叠透（Onion Skin）/ 并排热力图三模式切换；Hex 8+8 字节分组参考线与 ASCII 联动选框、`DiffOverviewWidget` 圆角胶囊滑块精修 | L1 | 已完成 (L1) | 受影响 6/6 CTest + 100%/150% 实窗（`Image`/`Text`/`ResponsiveCommands`/`hexViewport`）全部通过（`stderr=empty`） |
 | **V5.5-U4 主页、命令面板与设置页** | QML 主页动态强调色与 Hero 拖放区升级 + `Ctrl+K` 全局命令面板（`CmdPalette`）+ Win11 左侧导航轨五分区卡片式设置页（主题/强调色/经典菜单/默认启动页/等宽字体字号实时预览与持久化） | L1 | 已完成 (L1) | 47/47 CTest + QML lint + 100%/150% 实窗（`settingsScope`/`commandPalette`/`u2ShellSkeletonRegression`/`clipboardCompare`/`ResponsiveCommands`）全部通过（`stderr=empty`） |
-| **发布 V5.5** | 2026 Win11 Fluent 2 现代旗舰版封版 | **L2** | 已发布 | `V5.05_20261205_194500`（当前基线，已打 Tag `v5.05`；全简体中文安装包 `Compare_V5.5_Setup_x64.exe` 约 49.1 MB） |
+| **发布 V5.5** | 2026 Win11 Fluent 2 现代旗舰版封版 | **L2** | 已发布 | `V5.05_20261205_194500`（已打 Tag `v5.05`；全简体中文安装包 `Compare_V5.5_Setup_x64.exe` 约 49.1 MB） |
+| **V5.6-1 性能与拖拽丝滑化** | `apptheme` 令牌/字体/SVG 缓存化、`FolderResultModel` $O(N)$ 建树去卡顿、8 表去无界 `ResizeToContents`、`RowDifferenceOverview` 差异缓存、`HexViewWidget` 持久文件句柄、`ImageCompareDialog` 防抖去拷贝、`QSplitter` 6px 易抓热区与文本水平分栏、`FolderMergeDialog` 扫描/执行后台化 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（Folder/Image/FolderMerge/Text/Responsive + UiTest 12/12）全部通过（`stderr=empty`） |
+| **V5.6-2 P0 安全、快捷键与深色可读性** | 修复 `Ctrl+K` 冲突与顶栏搜索入口、`Ctrl+S` 优先保存活动文件、收窄 Binary 快捷键作用域、修复 `FolderMerge` 取消清空路径与脏标签保存确认、`qt_zh_CN` 加载与残余英文清零、5 视图深色背景与 3 弹窗原生边框补齐 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（TextEdit/Registry/Archive/Executable/Media/Responsive + UiTest 7/7）全部通过（`stderr=empty`） |
+| **V5.6-3 2026 主页重构与 BC 肌肉记忆** | 移除 `ModernNavigation.qml` 冗余第 3 顶栏、960px 居中平衡布局、左侧专注会话、补齐第 11 工作流、深色主按钮高对比、`CmdPalette` 透明圆角、28px 舒适行高、11 页回车重比、`Ctrl+W`/`Ctrl+Tab`/`Ctrl+R`/`Ctrl+L`、`Hex`/`PairedResultView` `Ctrl+C` 与右键菜单、干净态无缝拖放替换、切离 Binary 保现场 | L1 | 已完成 (L1) | 47/47 CTest + `QmlLint` 0 警告 + 100%/150% 实窗（`ResponsiveCommands` + `UiTest` 19/19）全部通过（`stderr=empty`） |
+| **V5.6-4 内容下钻预览与安装包无缝升级** | 文件夹单侧双击打开内容、ZIP 条目临时解压下钻比较、文本就地采纳单差异块（`Ctrl+Z`/`Ctrl+S`）与窗格内 `Ctrl+F`/`Ctrl+G`、`Compare.iss` 自动检测并静默卸载旧版 + `[InstallDelete]` + `CloseApplications` + `.bfcworkspace` 关联 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（Archive/Folder/Text/Image/Responsive + UiTest 12/12）全部通过（`stderr=empty`） |
+| **发布 V5.6** | 丝滑体验、全链路安全与无缝升级里程碑封版（含旧版覆盖升级实测） | **L2** | 已发布 | `V5.06_20261206_140500`（当前基线，已打 Tag `v5.06`；全简体中文安装包 `Compare_V5.6_Setup_x64.exe` 约 49.1 MB，实测 V5.5→V5.6 自动静默卸载旧版升级与卸载全闭环 `RESULT=INSTALLER_UPGRADE_E2E_VERIFIED`） |
 | **A5 + A6** | CMake 分层与兼容层清退 + 零学习总验收 + 本机性能基线（4 GB / 5 万文件） | L1→L2 | 规划中 | V5.5 后收口架构清退与本机性能基线 |
 | **F2a 文件夹与多归档** | 目录树批处理、批量重命名、HTML 报告；多格式归档（7z/RAR/TAR/GZ）**只读**原地展开 | L1×N → L2 | 规划中 | 选型 `libarchive`(BSD) 或动态 `7z.dll`(LGPL+unRAR 仅读) |
 | **F3a 表格与图片** | 高级表格/图片增强（如 `Picture` 像素详情/忽略色）、打印总线 | L1×N → L2 | 规划中 | 承接 V5.4 表格与 V5.5 图像升级后的进阶能力 |

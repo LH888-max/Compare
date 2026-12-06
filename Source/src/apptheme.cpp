@@ -3,11 +3,13 @@
 #include <QApplication>
 #include <QFontDatabase>
 #include <QGuiApplication>
+#include <QHash>
 #include <QIconEngine>
 #include <QLibrary>
 #include <QPainter>
 #include <QPixmapCache>
 #include <QQuickImageProvider>
+#include <QSet>
 #include <QSettings>
 #include <QStyleHints>
 #include <QSvgRenderer>
@@ -31,6 +33,52 @@ constexpr const char* kClassicMenuKey = "appearance/classicMenu";
 constexpr const char* kStartupPageKey = "appearance/startupPage";
 constexpr const char* kMonoFontKey = "appearance/monoFontFamily";
 constexpr const char* kMonoSizeKey = "appearance/monoFontSize";
+
+struct ThemeCache {
+    bool modeValid = false;
+    Mode mode = Mode::System;
+    bool accentModeValid = false;
+    AccentMode accentMode = AccentMode::Brand;
+    bool sysAccentValid = false;
+    QColor sysAccent;
+    bool tokensValid[2] = {false, false};
+    Tokens tkCache[2];
+    bool monoMetaValid = false;
+    QString monoFamily;
+    int monoSize = -1;
+    QString resolvedMono;
+    QHash<int, QFont> monoFonts;
+};
+
+ThemeCache& themeCache()
+{
+    static ThemeCache cache;
+    return cache;
+}
+
+void clearThemeCache()
+{
+    ThemeCache& c = themeCache();
+    c.modeValid = false;
+    c.accentModeValid = false;
+    c.sysAccentValid = false;
+    c.tokensValid[0] = false;
+    c.tokensValid[1] = false;
+    c.monoMetaValid = false;
+    c.monoFonts.clear();
+}
+
+const QSet<QString>& fontFamilySet()
+{
+    static const QSet<QString> families = []() {
+        QSet<QString> set;
+        for (const QString& f : QFontDatabase::families()) {
+            set.insert(f.toLower());
+        }
+        return set;
+    }();
+    return families;
+}
 
 QString normalizeStartupPage(const QString& page)
 {
@@ -475,7 +523,18 @@ QPixmap renderSvgPixmap(const QString& name,
     const QSize logicalSize = size.isValid() && !size.isEmpty() ? size : QSize(16, 16);
     const QSize pixelSize(qMax(1, qRound(logicalSize.width() * safeDpr)),
                           qMax(1, qRound(logicalSize.height() * safeDpr)));
-    QPixmap pixmap(pixelSize);
+    const QString cacheKey = QStringLiteral("svg:%1:%2x%3:%4:%5:%6")
+        .arg(name)
+        .arg(pixelSize.width())
+        .arg(pixelSize.height())
+        .arg(color.rgba(), 0, 16)
+        .arg(qRound(safeDpr * 100.0))
+        .arg(active ? 1 : 0);
+    QPixmap pixmap;
+    if (QPixmapCache::find(cacheKey, &pixmap)) {
+        return pixmap;
+    }
+    pixmap = QPixmap(pixelSize);
     pixmap.fill(Qt::transparent);
     pixmap.setDevicePixelRatio(safeDpr);
 
@@ -485,6 +544,7 @@ QPixmap renderSvgPixmap(const QString& name,
         painter.setRenderHint(QPainter::Antialiasing, true);
         renderer.render(&painter, QRectF(0, 0, logicalSize.width(), logicalSize.height()));
     }
+    QPixmapCache::insert(cacheKey, pixmap);
     return pixmap;
 }
 
@@ -588,12 +648,17 @@ Mode parseMode(const QString& key)
 
 Mode currentMode()
 {
-    const QSettings settings(QSettings::defaultFormat(),
-                             QSettings::UserScope,
-                             QString::fromLatin1(kSettingsOrg),
-                             QString::fromLatin1(kSettingsApp));
-    return parseMode(settings.value(QString::fromLatin1(kThemeModeKey),
-                                    QStringLiteral("system")).toString());
+    ThemeCache& c = themeCache();
+    if (!c.modeValid) {
+        const QSettings settings(QSettings::defaultFormat(),
+                                 QSettings::UserScope,
+                                 QString::fromLatin1(kSettingsOrg),
+                                 QString::fromLatin1(kSettingsApp));
+        c.mode = parseMode(settings.value(QString::fromLatin1(kThemeModeKey),
+                                          QStringLiteral("system")).toString());
+        c.modeValid = true;
+    }
+    return c.mode;
 }
 
 void setMode(Mode mode)
@@ -605,6 +670,7 @@ void setMode(Mode mode)
     settings.setValue(QString::fromLatin1(kThemeModeKey), modeKey(mode));
     settings.remove(QStringLiteral("appearance/darkTheme"));
     settings.sync();
+    clearThemeCache();
     QPixmapCache::clear();
 }
 
@@ -638,12 +704,17 @@ AccentMode parseAccentMode(const QString& key)
 
 AccentMode currentAccentMode()
 {
-    const QSettings settings(QSettings::defaultFormat(),
-                             QSettings::UserScope,
-                             QString::fromLatin1(kSettingsOrg),
-                             QString::fromLatin1(kSettingsApp));
-    return parseAccentMode(settings.value(QString::fromLatin1(kAccentModeKey),
-                                          QStringLiteral("brand")).toString());
+    ThemeCache& c = themeCache();
+    if (!c.accentModeValid) {
+        const QSettings settings(QSettings::defaultFormat(),
+                                 QSettings::UserScope,
+                                 QString::fromLatin1(kSettingsOrg),
+                                 QString::fromLatin1(kSettingsApp));
+        c.accentMode = parseAccentMode(settings.value(QString::fromLatin1(kAccentModeKey),
+                                                      QStringLiteral("brand")).toString());
+        c.accentModeValid = true;
+    }
+    return c.accentMode;
 }
 
 void setAccentMode(AccentMode mode)
@@ -654,6 +725,7 @@ void setAccentMode(AccentMode mode)
                        QString::fromLatin1(kSettingsApp));
     settings.setValue(QString::fromLatin1(kAccentModeKey), accentModeKey(mode));
     settings.sync();
+    clearThemeCache();
     QPixmapCache::clear();
 }
 
@@ -717,6 +789,7 @@ void setMonoFontFamily(const QString& family)
         settings.setValue(QString::fromLatin1(kMonoFontKey), family.trimmed());
     }
     settings.sync();
+    clearThemeCache();
 }
 
 int monoFontSize()
@@ -737,13 +810,27 @@ void setMonoFontSize(int pointSize)
                        QString::fromLatin1(kSettingsApp));
     settings.setValue(QString::fromLatin1(kMonoSizeKey), qBound(9, pointSize, 14));
     settings.sync();
+    clearThemeCache();
 }
 
 Tokens tokens(bool dark)
 {
+    ThemeCache& c = themeCache();
+    const int slot = dark ? 1 : 0;
+    if (c.tokensValid[slot]) {
+        return c.tkCache[slot];
+    }
+
     Tokens tk;
     const bool useSystemAccent = (currentAccentMode() == AccentMode::System);
-    const QColor sysAccent = useSystemAccent ? rawSystemAccentColor() : QColor();
+    QColor sysAccent;
+    if (useSystemAccent) {
+        if (!c.sysAccentValid) {
+            c.sysAccent = rawSystemAccentColor();
+            c.sysAccentValid = true;
+        }
+        sysAccent = c.sysAccent;
+    }
 
     if (dark) {
         tk.canvas = QColor(QStringLiteral("#0F1115"));
@@ -788,6 +875,8 @@ Tokens tokens(bool dark)
         tk.accentSoft = blendColors(tk.surface, tk.accent, 0.11);
         tk.accentBorder = blendColors(tk.borderStrong, tk.accent, 0.45);
     }
+    c.tkCache[slot] = tk;
+    c.tokensValid[slot] = true;
     return tk;
 }
 
@@ -803,37 +892,47 @@ QColor accentSoftColor(bool dark)
 
 QFont monoFont(int pointSize)
 {
-    const QSettings settings(QSettings::defaultFormat(),
-                             QSettings::UserScope,
-                             QString::fromLatin1(kSettingsOrg),
-                             QString::fromLatin1(kSettingsApp));
-    const QString customFamily = settings.value(QString::fromLatin1(kMonoFontKey)).toString().trimmed();
-    const int customSize = settings.value(QString::fromLatin1(kMonoSizeKey), -1).toInt();
+    ThemeCache& c = themeCache();
+    if (!c.monoMetaValid) {
+        const QSettings settings(QSettings::defaultFormat(),
+                                 QSettings::UserScope,
+                                 QString::fromLatin1(kSettingsOrg),
+                                 QString::fromLatin1(kSettingsApp));
+        c.monoFamily = settings.value(QString::fromLatin1(kMonoFontKey)).toString().trimmed();
+        c.monoSize = settings.value(QString::fromLatin1(kMonoSizeKey), -1).toInt();
 
-    const QFont systemFixed = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    QString chosenFamily = systemFixed.family();
-    const QStringList families = QFontDatabase::families();
-    const QStringList preferred = {
-        customFamily,
-        QStringLiteral("Cascadia Mono"),
-        QStringLiteral("JetBrains Mono"),
-        QStringLiteral("Consolas")
-    };
-    for (const QString& candidate : preferred) {
-        if (!candidate.isEmpty() && families.contains(candidate, Qt::CaseInsensitive)) {
-            chosenFamily = candidate;
-            break;
+        const QFont systemFixed = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+        QString chosenFamily = systemFixed.family();
+        const QSet<QString>& families = fontFamilySet();
+        const QStringList preferred = {
+            c.monoFamily,
+            QStringLiteral("Cascadia Mono"),
+            QStringLiteral("JetBrains Mono"),
+            QStringLiteral("Consolas")
+        };
+        for (const QString& candidate : preferred) {
+            if (!candidate.isEmpty() && families.contains(candidate.toLower())) {
+                chosenFamily = candidate;
+                break;
+            }
         }
+        c.resolvedMono = chosenFamily;
+        c.monoMetaValid = true;
     }
 
-    int targetSize = pointSize > 0 ? pointSize : (customSize > 0 ? customSize : systemFixed.pointSize());
+    int targetSize = pointSize > 0 ? pointSize : c.monoSize;
     if (targetSize <= 0) {
-        targetSize = 10;
+        const QFont systemFixed = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+        targetSize = systemFixed.pointSize() > 0 ? systemFixed.pointSize() : 10;
+    }
+    auto it = c.monoFonts.constFind(targetSize);
+    if (it != c.monoFonts.constEnd()) {
+        return it.value();
     }
 
-    QFont font(chosenFamily, targetSize);
+    QFont font(c.resolvedMono, targetSize);
     font.setFamilies(QStringList{
-        chosenFamily,
+        c.resolvedMono,
         QStringLiteral("Cascadia Mono"),
         QStringLiteral("JetBrains Mono"),
         QStringLiteral("Consolas"),
@@ -841,11 +940,13 @@ QFont monoFont(int pointSize)
     });
     font.setStyleHint(QFont::Monospace);
     font.setFixedPitch(true);
+    c.monoFonts.insert(targetSize, font);
     return font;
 }
 
 QPalette buildPalette(bool dark)
 {
+    clearThemeCache();
     const Tokens tk = tokens(dark);
     QPalette palette;
     palette.setColor(QPalette::Window, tk.canvas);
@@ -1018,9 +1119,10 @@ QString buildStyleSheet(bool dark)
         "QProgressBar::chunk { background: {{PROGRESS_CHUNK}}; border-radius: 5px; }"
         "HexViewWidget { background: {{SURFACE}}; border: 1px solid {{BORDER}}; border-radius: 6px; color: {{TEXT_PRIMARY}}; }"
         "QSplitter::handle { background: {{BORDER}}; }"
-        "QSplitter::handle:horizontal { width: 2px; }"
-        "QSplitter::handle:vertical { height: 2px; }"
-        "QSplitter#comparisonSplitter::handle { background: {{BORDER_STRONG}}; width: 3px; }"
+        "QSplitter::handle:horizontal { width: 6px; border-left: 2px solid {{CANVAS}}; border-right: 3px solid {{CANVAS}}; }"
+        "QSplitter::handle:vertical { height: 6px; border-top: 2px solid {{CANVAS}}; border-bottom: 3px solid {{CANVAS}}; }"
+        "QSplitter::handle:hover, QSplitter::handle:pressed { background: {{ACCENT}}; border-color: {{ACCENT_SOFT}}; }"
+        "QSplitter#comparisonSplitter::handle { background: {{BORDER_STRONG}}; width: 6px; border-left: 2px solid {{CANVAS}}; border-right: 2px solid {{CANVAS}}; }"
         "QStatusBar { background: {{ELEVATED}}; border-top: 1px solid {{BORDER}}; color: {{TEXT_MUTED}}; }"
         "QScrollBar:vertical { background: transparent; width: 9px; margin: 2px 1px; }"
         "QScrollBar::handle:vertical { background: {{SCROLL_HANDLE}}; min-height: 28px; border-radius: 4px; }"

@@ -23,6 +23,7 @@ class QScrollArea;
 class QSlider;
 class QSpinBox;
 class QStackedWidget;
+class QTimer;
 
 class ImageCompareDialog : public QDialog {
     Q_OBJECT
@@ -46,6 +47,7 @@ public:
     void dropFiles(const QStringList& paths, std::optional<bool> side);
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error);
+    void previewSingleSide(bool rightSide, const QString& path);
 
 signals:
     void busyChanged();
@@ -147,6 +149,7 @@ private:
     bool flipHorizontal_;
     bool flipVertical_;
     bool restoring_;
+    QTimer* resizeTimer_ = nullptr;
 };
 
 #endif // IMAGECOMPAREDIALOG_H

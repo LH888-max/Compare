@@ -11,8 +11,11 @@
 class QAction;
 class QLineEdit;
 class QLabel;
+class QProgressBar;
 class QPushButton;
 class QTableWidget;
+class MergeScanThread;
+class MergeCopyThread;
 
 class FolderMergeDialog : public QDialog {
     Q_OBJECT
@@ -23,8 +26,9 @@ public:
                                const QString& rightPath = QString(),
                                QWidget* parent = 0,
                                const workflowux::AppMenus& menus = {});
+    ~FolderMergeDialog() override;
 
-    bool busy() const { return false; }
+    bool busy() const;
     QString inputPath(int slot) const;
     void setInputPath(int slot, const QString& path);
     void setDropStatus(const QString& message);
@@ -35,9 +39,11 @@ public:
 
 signals:
     void inputsChanged();
+    void busyChanged();
 
 public slots:
     void analyze();
+    void cancelTask();
 
 private slots:
     void browseLeft();
@@ -52,6 +58,7 @@ private slots:
 
 private:
     void notifyInputsChanged();
+    void setRunning(bool running);
     void choose(foldermerge::MergeChoice choice);
     void rebuildTable();
     void updateSummary();
@@ -60,16 +67,26 @@ private:
     QLineEdit* baseEdit_;
     QLineEdit* rightEdit_;
     QLineEdit* outputEdit_;
+    QPushButton* leftBrowse_;
+    QPushButton* baseBrowse_;
+    QPushButton* rightBrowse_;
+    QPushButton* outputBrowse_;
     QPushButton* analyzeButton_;
     QPushButton* executeButton_;
+    QPushButton* cancelButton_;
+    QAction* analyzeAction_;
     QAction* executeAction_;
+    QAction* cancelAction_;
     QPushButton* leftChoiceButton_;
     QPushButton* baseChoiceButton_;
     QPushButton* rightChoiceButton_;
     QPushButton* skipChoiceButton_;
     QLabel* summaryLabel_;
+    QProgressBar* progressBar_;
     QTableWidget* table_;
     QVector<foldermerge::MergeEntry> entries_;
+    MergeScanThread* scanThread_ = nullptr;
+    MergeCopyThread* copyThread_ = nullptr;
     bool restoring_ = false;
 };
 

@@ -9,6 +9,7 @@
 
 #include <QAbstractTableModel>
 #include <QAction>
+#include <QApplication>
 #include <QBrush>
 #include <QColor>
 #include <QDir>
@@ -86,22 +87,25 @@ public:
         const registrycompare::RegistryDifference& difference =
             differences_->at(rows_.at(index.row()));
         if (role == Qt::BackgroundRole) {
+            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
             const bool missingLeft = difference.kind == registrycompare::RightOnly
                 && (index.column() == 2 || index.column() == 3);
             const bool missingRight = difference.kind == registrycompare::LeftOnly
                 && (index.column() == 4 || index.column() == 5);
             if (missingLeft || missingRight) {
-                return QBrush(QColor(226, 232, 240), Qt::BDiagPattern);
+                return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
             }
             const bool typeChanged = difference.kind == registrycompare::Modified
                 && difference.typeA != difference.typeB;
             const bool valueChanged = difference.kind == registrycompare::Modified
                 && difference.valueA != difference.valueB;
-            if (typeChanged && index.column() == 2) return QColor(255, 205, 210);
-            if (typeChanged && index.column() == 4) return QColor(210, 240, 220);
-            if (valueChanged && index.column() == 3) return QColor(255, 205, 210);
-            if (valueChanged && index.column() == 5) return QColor(210, 240, 220);
-            return QColor(255, 225, 228);
+            const QColor changedRed = dark ? QColor(74, 30, 38) : QColor(255, 205, 210);
+            const QColor changedGreen = dark ? QColor(24, 56, 40) : QColor(210, 240, 220);
+            if (typeChanged && index.column() == 2) return changedRed;
+            if (typeChanged && index.column() == 4) return changedGreen;
+            if (valueChanged && index.column() == 3) return changedRed;
+            if (valueChanged && index.column() == 5) return changedGreen;
+            return dark ? QColor(62, 30, 36) : QColor(255, 225, 228);
         }
         if (role == Qt::UserRole + 1) {
             return true;
@@ -355,7 +359,8 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
-        view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+        view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Interactive);
+        view->setColumnWidth(3, 96);
     }
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
@@ -385,6 +390,11 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     workflowux::setShellAction(startButton_, workflowux::ShellReload);
     connect(leftEdit_, &QLineEdit::textChanged, this, &RegistryCompareDialog::notifyInputsChanged);
     connect(rightEdit_, &QLineEdit::textChanged, this, &RegistryCompareDialog::notifyInputsChanged);
+    for (QLineEdit* edit : {leftEdit_, rightEdit_}) {
+        connect(edit, &QLineEdit::returnPressed, this, [this]() {
+            if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
+        });
+    }
     connect(temporaryEdit_, &QLineEdit::textChanged, this, &RegistryCompareDialog::notifyInputsChanged);
     connect(memorySpin_, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
             this, &RegistryCompareDialog::notifyInputsChanged);
@@ -483,14 +493,6 @@ void RegistryCompareDialog::dropFiles(const QStringList& paths, std::optional<bo
         setInputPath(true, paths.last());
     } else {
         const bool right = side.value_or(!inputPath(false).isEmpty() && inputPath(true).isEmpty());
-        const QString previous = inputPath(right);
-        if (!previous.isEmpty() && QDir::cleanPath(previous) != QDir::cleanPath(paths.first())
-            && QMessageBox::question(
-                   this, text("确认替换输入"),
-                   text("当前%1注册表已载入，是否替换为拖入的文件？").arg(right ? text("右侧") : text("左侧")),
-                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
-            return;
-        }
         if (busy()) return;
         setInputPath(right, paths.first());
     }

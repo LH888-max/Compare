@@ -6,16 +6,19 @@
 #include <QAbstractItemModel>
 #include <QAbstractItemView>
 #include <QApplication>
+#include <QClipboard>
 #include <QHeaderView>
 #include <QHelpEvent>
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
 #include <QLabel>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPaintEvent>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QShortcut>
 #include <QSplitter>
 #include <QStyledItemDelegate>
 #include <QTableView>
@@ -235,7 +238,7 @@ void configureTable(QTableView* table)
     table->setWordWrap(false);
     table->setTextElideMode(Qt::ElideMiddle);
     table->verticalHeader()->setVisible(false);
-    table->verticalHeader()->setDefaultSectionSize(24);
+    table->verticalHeader()->setDefaultSectionSize(28);
     table->horizontalHeader()->setMinimumSectionSize(48);
     table->horizontalHeader()->setStretchLastSection(true);
     table->setItemDelegate(new ResultItemDelegate(table));
@@ -259,12 +262,26 @@ public:
     void setModel(QAbstractItemModel* model)
     {
         model_ = model;
-        update();
+        rebuildCache();
     }
 
     void setRole(int role)
     {
         role_ = role;
+        rebuildCache();
+    }
+
+    void rebuildCache()
+    {
+        diffRows_.clear();
+        totalRows_ = model_ ? model_->rowCount() : 0;
+        if (model_ && totalRows_ > 0) {
+            for (int row = 0; row < totalRows_; ++row) {
+                if (model_->index(row, 0).data(role_).toBool()) {
+                    diffRows_.append(row);
+                }
+            }
+        }
         update();
     }
 
@@ -276,22 +293,34 @@ protected:
         painter.fillRect(rect(), colors.color(QPalette::Base));
         const QRect lane = rect().adjusted(5, 2, -5, -2);
         painter.fillRect(lane, colors.color(QPalette::AlternateBase));
-        if (!model_ || model_->rowCount() == 0) {
+        if (!model_ || totalRows_ <= 0) {
             return;
         }
-        const int rows = model_->rowCount();
+        const int rows = totalRows_;
         const int current = view_->currentIndex().row();
-        for (int row = 0; row < rows; ++row) {
-            if (!model_->index(row, 0).data(role_).toBool()) {
-                continue;
-            }
+        const bool dark = colors.color(QPalette::Base).lightnessF() < 0.5;
+        const QColor curColor = apptheme::accentColor(dark);
+        const QColor diffColor = dark ? QColor(248, 113, 113) : QColor(239, 68, 68);
+        int lastY = -1;
+        int currentY = -1;
+        int currentH = 2;
+        for (int row : diffRows_) {
             const int y = lane.top() + row * lane.height() / rows;
             const int nextY = lane.top() + (row + 1) * lane.height() / rows;
-            const bool dark = colors.color(QPalette::Base).lightnessF() < 0.5;
-            painter.fillRect(lane.left(), y, lane.width(),
-                             (std::max)(2, nextY - y),
-                             row == current ? apptheme::accentColor(dark)
-                                            : (dark ? QColor(248, 113, 113) : QColor(239, 68, 68)));
+            const int h = (std::max)(2, nextY - y);
+            if (row == current) {
+                currentY = y;
+                currentH = h;
+                continue;
+            }
+            if (y == lastY && h <= 2) {
+                continue;
+            }
+            lastY = y;
+            painter.fillRect(lane.left(), y, lane.width(), h, diffColor);
+        }
+        if (currentY >= 0) {
+            painter.fillRect(lane.left(), currentY, lane.width(), currentH, curColor);
         }
         QScrollBar* scroll = view_->verticalScrollBar();
         const int range = scroll->maximum() - scroll->minimum() + scroll->pageStep();
@@ -308,25 +337,24 @@ protected:
 
     void mousePressEvent(QMouseEvent* event) override
     {
-        if (!model_ || event->button() != Qt::LeftButton || model_->rowCount() == 0) {
+        if (!model_ || event->button() != Qt::LeftButton || totalRows_ <= 0 || diffRows_.isEmpty()) {
             return;
         }
         const QRect lane = rect().adjusted(5, 2, -5, -2);
         const int approximate = qBound(0,
-            (event->position().toPoint().y() - lane.top()) * model_->rowCount()
+            (event->position().toPoint().y() - lane.top()) * totalRows_
                 / (std::max)(1, lane.height()),
-            model_->rowCount() - 1);
+            totalRows_ - 1);
+        auto it = std::lower_bound(diffRows_.cbegin(), diffRows_.cend(), approximate);
         int bestRow = -1;
-        int bestDistance = model_->rowCount() + 1;
-        for (int row = 0; row < model_->rowCount(); ++row) {
-            if (!model_->index(row, 0).data(role_).toBool()) {
-                continue;
-            }
-            const int distance = std::abs(row - approximate);
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                bestRow = row;
-            }
+        if (it == diffRows_.cbegin()) {
+            bestRow = *it;
+        } else if (it == diffRows_.cend()) {
+            bestRow = diffRows_.last();
+        } else {
+            const int hi = *it;
+            const int lo = *(it - 1);
+            bestRow = (approximate - lo <= hi - approximate) ? lo : hi;
         }
         if (bestRow >= 0) {
             const QModelIndex index = model_->index(bestRow, 0);
@@ -340,6 +368,8 @@ private:
     QTableView* view_;
     QAbstractItemModel* model_;
     int role_;
+    QVector<int> diffRows_;
+    int totalRows_ = 0;
 };
 
 } // namespace
@@ -400,7 +430,8 @@ PairedResultView::PairedResultView(QWidget* parent)
     QSplitter* splitter = new QSplitter(Qt::Horizontal, this);
     splitter->setObjectName(QStringLiteral("pairedResultSplitter"));
     splitter->setChildrenCollapsible(false);
-    splitter->setHandleWidth(1);
+    splitter->setHandleWidth(6);
+    splitter->setOpaqueResize(true);
     splitter->addWidget(leftView_);
     splitter->addWidget(rightView_);
     splitter->setStretchFactor(0, 1);
@@ -442,6 +473,54 @@ PairedResultView::PairedResultView(QWidget* parent)
             rightView_->verticalScrollBar(), &QScrollBar::setValue);
     connect(rightView_->verticalScrollBar(), &QScrollBar::valueChanged,
             leftView_->verticalScrollBar(), &QScrollBar::setValue);
+
+    const auto copyRowText = [this](QTableView* view) {
+        if (!model_ || !view) return;
+        const QModelIndex cur = view->currentIndex();
+        if (!cur.isValid()) return;
+        QStringList cells;
+        for (int col = 0; col < model_->columnCount(); ++col) {
+            if (view->isColumnHidden(col)) continue;
+            cells.append(model_->index(cur.row(), col).data(Qt::DisplayRole).toString());
+        }
+        if (QClipboard* cb = QApplication::clipboard()) {
+            cb->setText(cells.join(QLatin1Char('\t')));
+        }
+    };
+    for (QTableView* view : {leftView_, rightView_}) {
+        view->setContextMenuPolicy(Qt::CustomContextMenu);
+        QShortcut* copySc = new QShortcut(QKeySequence::Copy, view);
+        copySc->setContext(Qt::WidgetWithChildrenShortcut);
+        connect(copySc, &QShortcut::activated, this, [view, copyRowText]() {
+            copyRowText(view);
+        });
+        connect(view, &QWidget::customContextMenuRequested, this,
+                [this, view, copyRowText](const QPoint& pos) {
+            if (!model_) return;
+            const QModelIndex idx = view->indexAt(pos);
+            QMenu menu(view);
+            if (idx.isValid()) {
+                QAction* copyCell = menu.addAction(text("复制单元格"));
+                connect(copyCell, &QAction::triggered, this, [idx]() {
+                    if (QClipboard* cb = QApplication::clipboard()) {
+                        cb->setText(idx.data(Qt::DisplayRole).toString());
+                    }
+                });
+                QAction* copyRow = menu.addAction(text("复制整行 (Ctrl+C)"));
+                connect(copyRow, &QAction::triggered, this, [view, copyRowText]() {
+                    copyRowText(view);
+                });
+                menu.addSeparator();
+            }
+            QAction* prevAct = menu.addAction(text("上一处差异 (F7)"));
+            prevAct->setEnabled(previousButton_->isEnabled());
+            connect(prevAct, &QAction::triggered, this, &PairedResultView::selectPreviousDifference);
+            QAction* nextAct = menu.addAction(text("下一处差异 (F8)"));
+            nextAct->setEnabled(nextButton_->isEnabled());
+            connect(nextAct, &QAction::triggered, this, &PairedResultView::selectNextDifference);
+            menu.exec(view->viewport()->mapToGlobal(pos));
+        });
+    }
     refreshNavigation();
 }
 
@@ -513,7 +592,7 @@ void PairedResultView::setEmptyText(const QString& emptyStateText)
 
 void PairedResultView::refreshNavigation()
 {
-    overview_->update();
+    static_cast<RowDifferenceOverview*>(overview_)->rebuildCache();
     updateNavigationLabel();
 }
 

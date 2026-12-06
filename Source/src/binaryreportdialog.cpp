@@ -224,7 +224,11 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     table_->setSelectionMode(QAbstractItemView::SingleSelection);
     table_->setAlternatingRowColors(true);
     table_->verticalHeader()->setVisible(false);
-    table_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+    const int colWidths[6] = {60, 76, 112, 112, 112, 84};
+    for (int col = 0; col < 6; ++col) {
+        table_->setColumnWidth(col, colWidths[col]);
+    }
     table_->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Stretch);
     table_->horizontalHeader()->setSectionResizeMode(7, QHeaderView::Stretch);
 

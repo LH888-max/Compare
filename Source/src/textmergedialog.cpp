@@ -313,8 +313,10 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     conflictTable_->setColumnCount(3);
     conflictTable_->setHorizontalHeaderLabels(QStringList()
         << text("冲突") << text("基准行范围") << text("结果字节偏移"));
-    conflictTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    conflictTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    conflictTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
+    conflictTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
+    conflictTable_->setColumnWidth(0, 88);
+    conflictTable_->setColumnWidth(1, 132);
     conflictTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
     conflictTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
     conflictTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -396,6 +398,15 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
         if (!restoring_ && !anchors_.isEmpty()) clearAnchors();
         notifyInputsChanged();
     });
+    for (QLineEdit* edit : {baseEdit_, leftEdit_, rightEdit_}) {
+        connect(edit, &QLineEdit::returnPressed, this, [this]() {
+            if (!baseEdit_->text().trimmed().isEmpty()
+                && !leftEdit_->text().trimmed().isEmpty()
+                && !rightEdit_->text().trimmed().isEmpty()) {
+                startMerge();
+            }
+        });
+    }
     connect(ignoreWhitespaceCheck_, &QCheckBox::toggled, this, &TextMergeDialog::notifyInputsChanged);
     connect(ignoreCaseCheck_, &QCheckBox::toggled, this, &TextMergeDialog::notifyInputsChanged);
     connect(ignoreCommentsCheck_, &QCheckBox::toggled, this, &TextMergeDialog::notifyInputsChanged);

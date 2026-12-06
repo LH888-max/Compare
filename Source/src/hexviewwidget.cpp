@@ -3,9 +3,13 @@
 #include "third_party/qhexedit2/chunks.h"
 #include "third_party/qhexedit2/commands.h"
 
+#include <QApplication>
+#include <QClipboard>
+#include <QContextMenuEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QKeyEvent>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QResizeEvent>
@@ -431,9 +435,21 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     const QByteArray bytes = differencesOnly_
         ? QByteArray()
         : readWindow(path_, startOffset_ + firstLogical, requested, true);
+    QFile otherFile(otherPath_);
+    const bool otherReady = !otherPath_.isEmpty() && otherFile.open(QIODevice::ReadOnly);
+    const auto readOther = [&](quint64 off, int len) -> QByteArray {
+        if (!otherReady || len <= 0
+            || off > static_cast<quint64>((std::numeric_limits<qint64>::max)())) {
+            return QByteArray();
+        }
+        if (!otherFile.seek(static_cast<qint64>(off))) {
+            return QByteArray();
+        }
+        return otherFile.read(len);
+    };
     const QByteArray otherBytes = differencesOnly_
         ? QByteArray()
-        : readWindow(otherPath_, otherStartOffset_ + firstLogical, requested);
+        : readOther(otherStartOffset_ + firstLogical, requested);
     const int digits = offsetDigits();
     const int scrollX = horizontalScrollBar()->value();
     const int offsetX = 7 - scrollX;
@@ -442,6 +458,19 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     const int sepGap = asciiSeparatorGap(charWidth);
     const int dividerX = hexX + bytesPerLine_ * 3 * charWidth + groupGap + sepGap / 2;
     const int asciiX = dividerX + (sepGap + 1) / 2;
+
+    const bool dark = backgroundColor.lightnessF() < 0.5;
+    const QColor editBg = dark ? QColor(28, 58, 92) : QColor(202, 228, 255);
+    const QColor searchBg = dark ? QColor(66, 54, 20) : QColor(254, 243, 199);
+    const QColor currentDiffBg = dark ? QColor(88, 36, 48) : QColor(253, 214, 220);
+    const QColor currentFocusBg = apptheme::accentSoftColor(dark);
+    const QColor diffBg = dark ? QColor(64, 28, 36) : QColor(254, 234, 236);
+    const QColor missingBg = dark ? QColor(36, 26, 30) : QColor(253, 244, 245);
+    const QColor diffFg = dark ? QColor(252, 165, 165) : QColor(185, 28, 28);
+    const QColor hiFg = dark ? QColor(240, 246, 252) : QColor(30, 41, 59);
+    const QColor selectBorder = apptheme::accentColor(dark);
+    QColor focusEdge = selectBorder;
+    focusEdge.setAlpha(140);
 
     painter.setPen(currentPalette.color(QPalette::Mid));
     painter.drawLine(dividerX, 0, dividerX, viewport()->height());
@@ -465,7 +494,7 @@ void HexViewWidget::paintEvent(QPaintEvent*)
             ? readWindow(path_, startOffset_ + logical, bytesPerLine_, true)
             : bytes;
         const QByteArray visibleOtherBytes = differencesOnly_
-            ? readWindow(otherPath_, otherStartOffset_ + logical, bytesPerLine_)
+            ? readOther(otherStartOffset_ + logical, bytesPerLine_)
             : otherBytes;
         const int lineBase = differencesOnly_ ? 0 : line * bytesPerLine_;
         if (differencesOnly_ && line > 0) {
@@ -505,19 +534,6 @@ void HexViewWidget::paintEvent(QPaintEvent*)
             const int gap = column >= 8 ? groupGap : 0;
             const int x = hexX + column * 3 * charWidth + gap;
             const QRect tokenRect(x - 1, line * lineHeight, 2 * charWidth + 2, lineHeight);
-
-            const bool dark = backgroundColor.lightnessF() < 0.5;
-            const QColor editBg = dark ? QColor(28, 58, 92) : QColor(202, 228, 255);
-            const QColor searchBg = dark ? QColor(66, 54, 20) : QColor(254, 243, 199);
-            const QColor currentDiffBg = dark ? QColor(88, 36, 48) : QColor(253, 214, 220);
-            const QColor currentFocusBg = apptheme::accentSoftColor(dark);
-            const QColor diffBg = dark ? QColor(64, 28, 36) : QColor(254, 234, 236);
-            const QColor missingBg = dark ? QColor(36, 26, 30) : QColor(253, 244, 245);
-            const QColor diffFg = dark ? QColor(252, 165, 165) : QColor(185, 28, 28);
-            const QColor hiFg = dark ? QColor(240, 246, 252) : QColor(30, 41, 59);
-            const QColor selectBorder = apptheme::accentColor(dark);
-            QColor focusEdge = selectBorder;
-            focusEdge.setAlpha(140);
 
             if (!hasByte) {
                 if (different) {
@@ -622,6 +638,28 @@ void HexViewWidget::wheelEvent(QWheelEvent* event)
 
 void HexViewWidget::keyPressEvent(QKeyEvent* event)
 {
+    if (event->matches(QKeySequence::Copy)) {
+        if (!path_.isEmpty() && totalLogicalBytes_ > 0) {
+            const quint64 target = hasSelection_ ? selectedLogicalOffset_ : firstOffset();
+            const quint64 lineStart = (target / static_cast<quint64>(bytesPerLine_))
+                * static_cast<quint64>(bytesPerLine_);
+            const QByteArray bytes = hasSelection_
+                ? readWindow(path_, startOffset_ + target, 1, true)
+                : readWindow(path_, startOffset_ + lineStart, bytesPerLine_, true);
+            QStringList tokens;
+            for (char ch : bytes) {
+                tokens.append(QString::number(static_cast<unsigned char>(ch), 16)
+                                  .rightJustified(2, QLatin1Char('0')).toUpper());
+            }
+            if (!tokens.isEmpty()) {
+                if (QClipboard* cb = QApplication::clipboard()) {
+                    cb->setText(tokens.join(QLatin1Char(' ')));
+                }
+            }
+        }
+        event->accept();
+        return;
+    }
     if (event->matches(QKeySequence::Undo)) {
         undoEdit();
         event->accept();
@@ -735,6 +773,66 @@ void HexViewWidget::mousePressEvent(QMouseEvent* event)
         }
     }
     event->accept();
+}
+
+void HexViewWidget::contextMenuEvent(QContextMenuEvent* event)
+{
+    if (path_.isEmpty() || totalLogicalBytes_ == 0) {
+        return;
+    }
+    const quint64 target = hasSelection_ ? selectedLogicalOffset_ : firstOffset();
+    const quint64 absOff = startOffset_ + target;
+    const quint64 lineStart = (target / static_cast<quint64>(bytesPerLine_))
+        * static_cast<quint64>(bytesPerLine_);
+
+    QMenu menu(this);
+    QAction* copyOff = menu.addAction(QString::fromUtf8("复制当前偏移 (0x%1)").arg(offsetText(absOff)));
+    connect(copyOff, &QAction::triggered, this, [this, absOff]() {
+        if (QClipboard* cb = QApplication::clipboard()) {
+            cb->setText(QStringLiteral("0x") + offsetText(absOff));
+        }
+    });
+    if (hasSelection_) {
+        QAction* copyByte = menu.addAction(QString::fromUtf8("复制选中字节 (Hex)"));
+        connect(copyByte, &QAction::triggered, this, [this, target]() {
+            const QByteArray b = readWindow(path_, startOffset_ + target, 1, true);
+            if (!b.isEmpty()) {
+                if (QClipboard* cb = QApplication::clipboard()) {
+                    cb->setText(QString::number(static_cast<unsigned char>(b.at(0)), 16)
+                                    .rightJustified(2, QLatin1Char('0')).toUpper());
+                }
+            }
+        });
+    }
+    QAction* copyLine = menu.addAction(QString::fromUtf8("复制当前行 (Hex + ASCII)"));
+    connect(copyLine, &QAction::triggered, this, [this, lineStart]() {
+        const QByteArray rowBytes = readWindow(path_, startOffset_ + lineStart, bytesPerLine_, true);
+        QStringList hexes;
+        QString ascii;
+        for (char ch : rowBytes) {
+            const unsigned char v = static_cast<unsigned char>(ch);
+            hexes.append(QString::number(v, 16).rightJustified(2, QLatin1Char('0')).toUpper());
+            ascii.append((v >= 32 && v <= 126) ? QChar(ch) : QLatin1Char('.'));
+        }
+        const QString line = offsetText(startOffset_ + lineStart)
+            + QStringLiteral("  ") + hexes.join(QLatin1Char(' '))
+            + QStringLiteral("  ") + ascii;
+        if (QClipboard* cb = QApplication::clipboard()) {
+            cb->setText(line);
+        }
+    });
+    if (editingEnabled_ && hasSelection_) {
+        menu.addSeparator();
+        QAction* insAct = menu.addAction(QString::fromUtf8("插入 00 字节 (Insert)"));
+        connect(insAct, &QAction::triggered, this, [this]() {
+            insertBytes(selectedLogicalOffset_, QByteArray(1, char(0)));
+        });
+        QAction* delAct = menu.addAction(QString::fromUtf8("删除当前字节 (Delete)"));
+        connect(delAct, &QAction::triggered, this, [this]() {
+            removeBytes(selectedLogicalOffset_, 1);
+        });
+    }
+    menu.exec(event->globalPos());
 }
 
 void HexViewWidget::verticalValueChanged(int value)

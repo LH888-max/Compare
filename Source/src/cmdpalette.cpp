@@ -38,6 +38,7 @@ CmdPalette::CmdPalette(QWidget* parent)
       listWidget_(new QListWidget(this))
 {
     setObjectName(QStringLiteral("cmdPaletteDialog"));
+    setAttribute(Qt::WA_TranslucentBackground, true);
     setModal(false);
     setMinimumWidth(520);
     setMaximumWidth(640);

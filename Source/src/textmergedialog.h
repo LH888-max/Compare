@@ -53,6 +53,7 @@ public:
     void undoAnchor();
     void clearAnchors();
     int anchorCount() const { return anchors_.size(); }
+    bool saveResult();
 
 signals:
     void dirtyChanged(bool dirty);
@@ -77,7 +78,6 @@ private slots:
                         const QVector<textmerge::TextMergeConflict>& conflicts);
     void mergeCanceled();
     void mergeFailed(const QString& error);
-    bool saveResult();
     void jumpToConflict(int row, int column);
     void previousConflict();
     void nextConflict();

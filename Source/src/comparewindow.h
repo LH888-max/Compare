@@ -108,6 +108,7 @@ private slots:
     void browseRightFile();
     void saveSession();
     void saveSessionAs();
+    void saveActiveOrSession();
     void loadSession();
     void lockSession(bool locked);
     void saveWorkspaceAs();
@@ -124,6 +125,7 @@ private slots:
     void showMediaCompare();
     void showRegistryCompare();
     void openFolderFiles(const QString& leftPath, const QString& rightPath);
+    void openArchiveFiles(const QString& leftPath, const QString& rightPath);
     void openTextOffsets(const QString& leftPath,
                          const QString& rightPath,
                          quint64 offsetA,
@@ -383,6 +385,7 @@ private:
     QStackedWidget* workflowStack_;
     QWidget* workbenchPage_;
     QWidget* binaryPage_;
+    QString activeBinId_;
     QTimer* binaryRecompareTimer_;
     QTemporaryDir* binaryRecompareTempDir_;
     CompareThread* compareThread_;

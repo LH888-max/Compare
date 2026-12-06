@@ -637,6 +637,11 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     workflowux::setShellAction(startButton_, workflowux::ShellReload);
     connect(leftEdit_, &QLineEdit::textChanged, this, &ImageCompareDialog::notifyInputsChanged);
     connect(rightEdit_, &QLineEdit::textChanged, this, &ImageCompareDialog::notifyInputsChanged);
+    for (QLineEdit* edit : {leftEdit_, rightEdit_}) {
+        connect(edit, &QLineEdit::returnPressed, this, [this]() {
+            if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
+        });
+    }
     connect(toleranceSpin_, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
             this, &ImageCompareDialog::notifyInputsChanged);
     connect(alphaCheck_, &QCheckBox::toggled, this, &ImageCompareDialog::notifyInputsChanged);
@@ -684,6 +689,14 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     updateRegionState();
     setPreview(false);
     setRunning(false);
+    resizeTimer_ = new QTimer(this);
+    resizeTimer_->setSingleShot(true);
+    resizeTimer_->setInterval(0);
+    connect(resizeTimer_, &QTimer::timeout, this, [this]() {
+        if (fitToWindow_ && !leftPreviewImage_.isNull()) {
+            refreshPreviews();
+        }
+    });
 }
 
 ImageCompareDialog::~ImageCompareDialog()
@@ -755,14 +768,6 @@ void ImageCompareDialog::dropFiles(const QStringList& paths, std::optional<bool>
         setInputPath(true, paths.last());
     } else {
         const bool right = side.value_or(!inputPath(false).isEmpty() && inputPath(true).isEmpty());
-        const QString previous = inputPath(right);
-        if (!previous.isEmpty() && QDir::cleanPath(previous) != QDir::cleanPath(paths.first())
-            && QMessageBox::question(
-                   this, text("确认替换输入"),
-                   text("当前%1图片已载入，是否替换为拖入的文件？").arg(right ? text("右侧") : text("左侧")),
-                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
-            return;
-        }
         if (busy()) return;
         setInputPath(right, paths.first());
     }
@@ -795,14 +800,10 @@ bool ImageCompareDialog::restoreState(const QJsonObject& state, QString* error)
 void ImageCompareDialog::resizeEvent(QResizeEvent* event)
 {
     QDialog::resizeEvent(event);
-    if (!fitToWindow_ || leftPreviewImage_.isNull()) {
+    if (!fitToWindow_ || leftPreviewImage_.isNull() || !resizeTimer_) {
         return;
     }
-    QTimer::singleShot(0, this, [this]() {
-        if (fitToWindow_) {
-            refreshPreviews();
-        }
-    });
+    resizeTimer_->start();
 }
 
 void ImageCompareDialog::browseLeft()
@@ -828,6 +829,32 @@ void ImageCompareDialog::browseRight()
 void ImageCompareDialog::runCompare()
 {
     startCompare();
+}
+
+void ImageCompareDialog::previewSingleSide(bool rightSide, const QString& path)
+{
+    if (busy() || path.isEmpty()) return;
+    setInputPath(rightSide, path);
+    setInputPath(!rightSide, QString());
+    QImage img(path);
+    if (img.isNull()) {
+        statusLabel_->setText(text("无法解码单侧图像：") + QFileInfo(path).fileName());
+        return;
+    }
+    comparedLeftPath_ = rightSide ? QString() : path;
+    comparedRightPath_ = rightSide ? path : QString();
+    leftPreviewImage_ = rightSide ? QImage() : img;
+    rightPreviewImage_ = rightSide ? img : QImage();
+    differencePreviewImage_ = QImage();
+    differenceRegions_.clear();
+    currentRegionIndex_ = -1;
+    const QString meta = text("%1 × %2；%3")
+        .arg(img.width()).arg(img.height()).arg(QFileInfo(path).fileName());
+    leftMetadataLabel_->setText(rightSide ? text("左侧：空") : (text("左侧：") + meta));
+    rightMetadataLabel_->setText(rightSide ? (text("右侧：") + meta) : text("右侧：空"));
+    setPreview(true);
+    refreshPreviews();
+    statusLabel_->setText(text("单侧图像预览：%1（另一侧为空）").arg(QFileInfo(path).fileName()));
 }
 
 void ImageCompareDialog::startCompare()
@@ -1040,7 +1067,9 @@ QImage ImageCompareDialog::transformedPreview(const QImage& image) const
     if (image.isNull()) {
         return image;
     }
-    QImage transformed = image.mirrored(flipHorizontal_, flipVertical_);
+    QImage transformed = (flipHorizontal_ || flipVertical_)
+        ? image.mirrored(flipHorizontal_, flipVertical_)
+        : image;
     if (rotationDegrees_ != 0) {
         QTransform transform;
         transform.rotate(rotationDegrees_);

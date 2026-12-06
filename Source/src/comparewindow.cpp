@@ -662,7 +662,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     describeAction(formatAction, QStringLiteral("binaryFormatAction"),
                    text("设置每行显示 1–256 字节；不改变文件内容或比较语义。"));
     describeAction(viewRecompareAction_, QStringLiteral("viewRecompareAction"),
-                   text("按当前 View 的输入和规则重新比较；三方合并/同步保留各自确认流程。"));
+                   text("按当前视图的输入和规则重新比较；三方合并/同步保留各自确认流程。"));
     viewRecompareAction_->setProperty("viewActionModel", true);
     viewRecompareAction_->setProperty("commandId", QStringLiteral("recompare"));
     viewRecompareAction_->setVisible(false);
@@ -676,7 +676,73 @@ CompareWindow::CompareWindow(QWidget* parent)
     addAction(cmdPaletteAction);
     connect(cmdPaletteAction, &QAction::triggered, this, &CompareWindow::showCmdPalette);
     helpAction->setShortcut(QKeySequence::HelpContents);
-    saveSessionAction_->setShortcut(QKeySequence(text("Ctrl+S")));
+    QShortcut* saveShortcut = new QShortcut(QKeySequence::Save, this);
+    saveShortcut->setContext(Qt::WindowShortcut);
+    connect(saveShortcut, &QShortcut::activated, this, &CompareWindow::saveActiveOrSession);
+    QShortcut* closeTabSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+W")), this);
+    closeTabSc->setContext(Qt::WindowShortcut);
+    connect(closeTabSc, &QShortcut::activated, this, [this]() {
+        const int idx = activeSessionIndex();
+        if (idx >= 0 && workflowStack_->currentWidget() != workbenchPage_) {
+            closeSession(idx);
+        }
+    });
+    QShortcut* nextTabSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Tab")), this);
+    nextTabSc->setContext(Qt::WindowShortcut);
+    connect(nextTabSc, &QShortcut::activated, this, [this]() {
+        if (sessions_.size() > 1) {
+            const int cur = activeSessionIndex();
+            activateSession((cur + 1) % sessions_.size());
+        }
+    });
+    QShortcut* prevTabSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Tab")), this);
+    prevTabSc->setContext(Qt::WindowShortcut);
+    connect(prevTabSc, &QShortcut::activated, this, [this]() {
+        if (sessions_.size() > 1) {
+            const int cur = activeSessionIndex();
+            activateSession((cur - 1 + sessions_.size()) % sessions_.size());
+        }
+    });
+    QShortcut* recompareSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+R")), this);
+    recompareSc->setContext(Qt::WindowShortcut);
+    connect(recompareSc, &QShortcut::activated, this, [this]() {
+        QWidget* current = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+        if (!current || current == workbenchPage_) return;
+        if (current == binaryPage_) {
+            startCompare();
+        } else {
+            startWorkflowCompare(current);
+        }
+    });
+    QShortcut* focusPathSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+L")), this);
+    focusPathSc->setContext(Qt::WindowShortcut);
+    connect(focusPathSc, &QShortcut::activated, this, [this]() {
+        QWidget* current = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+        if (!current || current == workbenchPage_) return;
+        if (current == binaryPage_) {
+            leftFileEdit_->setFocus(Qt::ShortcutFocusReason);
+            leftFileEdit_->selectAll();
+            return;
+        }
+        const QList<QLineEdit*> edits = current->findChildren<QLineEdit*>();
+        for (QLineEdit* edit : edits) {
+            if (edit->isVisible() && edit->isEnabled()
+                && edit->objectName().contains(QStringLiteral("Left"), Qt::CaseInsensitive)) {
+                edit->setFocus(Qt::ShortcutFocusReason);
+                edit->selectAll();
+                return;
+            }
+        }
+        const QList<QComboBox*> combos = current->findChildren<QComboBox*>();
+        for (QComboBox* combo : combos) {
+            if (combo->isVisible() && combo->isEditable() && combo->lineEdit()
+                && combo->objectName().contains(QStringLiteral("Left"), Qt::CaseInsensitive)) {
+                combo->lineEdit()->setFocus(Qt::ShortcutFocusReason);
+                combo->lineEdit()->selectAll();
+                return;
+            }
+        }
+    });
     loadSessionAction_->setShortcut(QKeySequence(text("Ctrl+O")));
     saveWorkspaceAction_->setShortcut(QKeySequence(text("Ctrl+Alt+S")));
     loadWorkspaceAction_->setShortcut(QKeySequence(text("Ctrl+Alt+O")));
@@ -761,6 +827,11 @@ CompareWindow::CompareWindow(QWidget* parent)
     deleteByteAction_->setShortcut(QKeySequence(Qt::Key_Delete));
     undoEditAction_->setShortcut(QKeySequence::Undo);
     redoEditAction_->setShortcut(QKeySequence::Redo);
+    for (QAction* hexAction : {insertByteAction_, deleteByteAction_, undoEditAction_, redoEditAction_}) {
+        hexAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+        leftHexEdit_->addAction(hexAction);
+        rightHexEdit_->addAction(hexAction);
+    }
     insertByteAction_->setObjectName(text("insertByteAction"));
     deleteByteAction_->setObjectName(text("deleteByteAction"));
     undoEditAction_->setObjectName(text("undoEditAction"));
@@ -965,7 +1036,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     });
     titleBar_->menuButton()->setMenu(mainMenuPopup_);
     connect(titleBar_, &TitleBar::homeClicked, this, &CompareWindow::showWorkbench);
-    connect(titleBar_, &TitleBar::searchClicked, this, &CompareWindow::openQuickSwitch);
+    connect(titleBar_, &TitleBar::searchClicked, this, &CompareWindow::showCmdPalette);
     connect(titleBar_, &TitleBar::themeToggled, this, [this]() {
         setThemeMode(isDarkTheme() ? QStringLiteral("light") : QStringLiteral("dark"));
     });
@@ -978,9 +1049,6 @@ CompareWindow::CompareWindow(QWidget* parent)
         }
     });
     connect(titleBar_, &TitleBar::closeClicked, this, &QWidget::close);
-    QShortcut* quickSwitchShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+K")), this);
-    quickSwitchShortcut->setContext(Qt::WindowShortcut);
-    connect(quickSwitchShortcut, &QShortcut::activated, this, &CompareWindow::openQuickSwitch);
 
     QFrame* pathFrame = new QFrame(this);
     pathFrame->setObjectName(text("pathFrame"));
@@ -1776,21 +1844,66 @@ void CompareWindow::closeEvent(QCloseEvent* event)
     closePending_ = false;
     captureSessionState(activeSessionIndex());
     int dirtyCount = 0;
+    bool hasTextEdits = false;
     for (const OpenSession& session : sessions_) {
-        if (session.dirty || textDirty(session)) {
+        const bool tDirty = textDirty(session);
+        if (tDirty) {
+            hasTextEdits = true;
+        }
+        if (session.dirty || tDirty) {
             ++dirtyCount;
         }
     }
     const bool hasBinaryEdits = leftHexEdit_->hasEdits() || rightHexEdit_->hasEdits();
-    if ((dirtyCount > 0 || hasBinaryEdits)
-        && QMessageBox::question(
-               this,
-               text("关闭未保存会话"),
-               text("当前有 %1 个未保存会话（参数或文本修改）%2。关闭并放弃这些修改吗？")
-                   .arg(dirtyCount)
-                   .arg(hasBinaryEdits ? text("，并包含未保存的字节修改") : QString()),
-               QMessageBox::Yes | QMessageBox::No,
-               QMessageBox::No) != QMessageBox::Yes) {
+    if (hasBinaryEdits || hasTextEdits) {
+        QMessageBox box(QMessageBox::Question,
+                        text("关闭未保存会话"),
+                        text("当前有 %1 个未保存会话（含未保存的文本或字节修改）。是否先保存再关闭？")
+                            .arg(qMax(1, dirtyCount)),
+                        QMessageBox::Save | QMessageBox::Yes | QMessageBox::No,
+                        this);
+        box.setDefaultButton(QMessageBox::No);
+        if (auto* btn = box.button(QMessageBox::Save)) btn->setText(text("保存并关闭"));
+        if (auto* btn = box.button(QMessageBox::Yes)) btn->setText(text("放弃并关闭"));
+        if (auto* btn = box.button(QMessageBox::No)) btn->setText(text("取消"));
+        const int chosen = box.exec();
+        if (chosen == QMessageBox::No) {
+            event->ignore();
+            return;
+        }
+        if (chosen == QMessageBox::Save) {
+            bool allSaved = true;
+            for (const OpenSession& session : sessions_) {
+                if (!session.page) continue;
+                if (session.workflowId == QLatin1String("text")) {
+                    auto* td = static_cast<TextCompareDialog*>(session.page);
+                    if (td->hasUnsavedChanges() && !td->saveDirty()) allSaved = false;
+                } else if (session.workflowId == QLatin1String("merge")) {
+                    auto* md = static_cast<TextMergeDialog*>(session.page);
+                    if (md->hasUnsavedChanges() && !md->saveResult()) allSaved = false;
+                }
+            }
+            if (leftHexEdit_->hasEdits()) {
+                saveLeftEdits();
+                if (leftHexEdit_->hasEdits()) allSaved = false;
+            }
+            if (rightHexEdit_->hasEdits()) {
+                saveRightEdits();
+                if (rightHexEdit_->hasEdits()) allSaved = false;
+            }
+            if (!allSaved) {
+                event->ignore();
+                return;
+            }
+        }
+    } else if (dirtyCount > 0
+               && QMessageBox::question(
+                      this,
+                      text("关闭未保存会话"),
+                      text("当前有 %1 个未保存会话（参数或文本修改）。关闭并放弃这些修改吗？")
+                          .arg(dirtyCount),
+                      QMessageBox::Yes | QMessageBox::No,
+                      QMessageBox::No) != QMessageBox::Yes) {
         event->ignore();
         return;
     }
@@ -2279,9 +2392,11 @@ void CompareWindow::launchWorkflow(const QString& workflowId)
     } else if (workflowId == QLatin1String("help")) {
         HelpDialog* dialog = new HelpDialog(HelpDialog::QuickStartPage, this);
         dialog->show();
+        apptheme::applyWindowFrame(dialog, apptheme::isDark());
     } else if (workflowId == QLatin1String("about")) {
         HelpDialog* dialog = new HelpDialog(HelpDialog::SoftwareInformationPage, this);
         dialog->show();
+        apptheme::applyWindowFrame(dialog, apptheme::isDark());
     } else if (workflowId == QLatin1String("settings")) {
         showSettings();
     }
@@ -2857,6 +2972,10 @@ void CompareWindow::trackDirty(const QString& sessionId,
         connect(folderMerge, &FolderMergeDialog::inputsChanged, this, [this, sessionId]() {
             setSessionDirty(sessionId);
         });
+        connect(folderMerge, &FolderMergeDialog::busyChanged, this, [this, sessionId]() {
+            const int index = sessionIndex(sessionId);
+            if (index >= 0) updateSessionTab(index);
+        });
         return;
     }
 
@@ -3085,7 +3204,10 @@ bool CompareWindow::activateSession(int index)
     OpenSession& session = sessions_[index];
     activeSessionId_ = session.sessionId;
     if (session.page == binaryPage_) {
-        resetBinary(session);
+        if (activeBinId_ != session.sessionId) {
+            resetBinary(session);
+            activeBinId_ = session.sessionId;
+        }
     }
     activateWorkflowPage(session.workflowId, session.title, session.page);
     synchronizingSessionTabs_ = true;
@@ -3153,16 +3275,53 @@ void CompareWindow::closeSession(int index)
         && session.sessionId == activeSessionId_
         && (leftHexEdit_->hasEdits() || rightHexEdit_->hasEdits());
     const bool hasTextEdits = textDirty(session);
-    if ((session.dirty || hasBinaryEdits || hasTextEdits)
-        && QMessageBox::question(this,
-                                 text("关闭未保存会话"),
-                                 text("该会话包含未保存的参数、文本或字节修改。关闭并放弃这些修改吗？"),
-                                 QMessageBox::Yes | QMessageBox::No,
-                                 QMessageBox::No) != QMessageBox::Yes) {
+    if (hasBinaryEdits || hasTextEdits) {
+        QMessageBox box(QMessageBox::Question,
+                        text("关闭未保存会话"),
+                        text("该会话包含未保存的文本或字节修改。是否先保存再关闭？"),
+                        QMessageBox::Save | QMessageBox::Yes | QMessageBox::No,
+                        this);
+        box.setDefaultButton(QMessageBox::No);
+        if (auto* btn = box.button(QMessageBox::Save)) btn->setText(text("保存并关闭"));
+        if (auto* btn = box.button(QMessageBox::Yes)) btn->setText(text("放弃并关闭"));
+        if (auto* btn = box.button(QMessageBox::No)) btn->setText(text("取消"));
+        const int chosen = box.exec();
+        if (chosen == QMessageBox::No) {
+            return;
+        }
+        if (chosen == QMessageBox::Save) {
+            bool saved = true;
+            if (session.workflowId == QLatin1String("text") && session.page) {
+                saved = static_cast<TextCompareDialog*>(session.page)->saveDirty();
+            } else if (session.workflowId == QLatin1String("merge") && session.page) {
+                saved = static_cast<TextMergeDialog*>(session.page)->saveResult();
+            } else if (hasBinaryEdits) {
+                if (leftHexEdit_->hasEdits()) {
+                    saveLeftEdits();
+                    if (leftHexEdit_->hasEdits()) saved = false;
+                }
+                if (rightHexEdit_->hasEdits()) {
+                    saveRightEdits();
+                    if (rightHexEdit_->hasEdits()) saved = false;
+                }
+            }
+            if (!saved) {
+                return;
+            }
+        }
+    } else if (session.dirty
+               && QMessageBox::question(this,
+                                        text("关闭未保存会话"),
+                                        text("该会话包含未保存的参数修改。关闭并放弃这些修改吗？"),
+                                        QMessageBox::Yes | QMessageBox::No,
+                                        QMessageBox::No) != QMessageBox::Yes) {
         return;
     }
 
     const bool wasActive = session.sessionId == activeSessionId_;
+    if (session.sessionId == activeBinId_) {
+        activeBinId_.clear();
+    }
     sessions_.removeAt(index);
     synchronizingSessionTabs_ = true;
     sessionTabs_->removeTab(index);
@@ -3269,9 +3428,12 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
                                       workflowStack_, appMenus_);
     }
     if (workflowId == QLatin1String("archive")) {
-        return new ArchiveCompareDialog(leftFileEdit_->text().trimmed(),
-                                        rightFileEdit_->text().trimmed(),
-                                        workflowStack_, appMenus_);
+        ArchiveCompareDialog* page = new ArchiveCompareDialog(leftFileEdit_->text().trimmed(),
+                                                              rightFileEdit_->text().trimmed(),
+                                                              workflowStack_, appMenus_);
+        connect(page, &ArchiveCompareDialog::openFilesRequested,
+                this, &CompareWindow::openArchiveFiles);
+        return page;
     }
     if (workflowId == QLatin1String("table")) {
         return new TableCompareDialog(leftFileEdit_->text().trimmed(),
@@ -3918,7 +4080,40 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath,
                                     const QString& rightPath,
                                     const QString& sourceName)
 {
-    const QString workflowId = formatregistry::routeWorkflow(leftPath, rightPath);
+    const bool singleSide = leftPath.isEmpty() != rightPath.isEmpty();
+    const QString routeLeft = leftPath.isEmpty() ? rightPath : leftPath;
+    const QString routeRight = rightPath.isEmpty() ? leftPath : rightPath;
+    const QString workflowId = formatregistry::routeWorkflow(routeLeft, routeRight);
+    if (singleSide) {
+        const bool isRight = leftPath.isEmpty();
+        const QString& targetPath = isRight ? rightPath : leftPath;
+        if (workflowId == QLatin1String("text")) {
+            openSession(QStringLiteral("text"));
+            if (auto* td = qobject_cast<TextCompareDialog*>(workflowStack_->currentWidget())) {
+                td->previewSingleSide(isRight, targetPath);
+                statusLabel_->setText(text("已从") + sourceName + text("打开单侧文本内容预览。"));
+                return true;
+            }
+        }
+        if (workflowId == QLatin1String("image")) {
+            openSession(QStringLiteral("image"));
+            if (auto* id = qobject_cast<ImageCompareDialog*>(workflowStack_->currentWidget())) {
+                id->previewSingleSide(isRight, targetPath);
+                statusLabel_->setText(text("已从") + sourceName + text("打开单侧图像预览。"));
+                return true;
+            }
+        }
+        leftFileEdit_->setText(leftPath);
+        rightFileEdit_->setText(rightPath);
+        leftStartEdit_->setText(text("0"));
+        rightStartEdit_->setText(text("0"));
+        compareLengthEdit_->setText(text("0"));
+        showBinaryWorkspace();
+        leftHexEdit_->setFiles(leftPath, rightPath, 0, 0, 0);
+        rightHexEdit_->setFiles(rightPath, leftPath, 0, 0, 0);
+        statusLabel_->setText(text("已从") + sourceName + text("打开单侧二进制预览。"));
+        return true;
+    }
     if (workflowId != QLatin1String("binary")) {
         openSession(workflowId);
         QWidget* page = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
@@ -3984,18 +4179,18 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
                                        - QStringLiteral("WorkflowPage").size());
     }
     if (workflowPrefix == QLatin1String("binary")) {
-        QLineEdit* edit = rightSide ? rightFileEdit_ : leftFileEdit_;
-        if (!edit->text().trimmed().isEmpty()
-            && QDir::cleanPath(edit->text().trimmed()) != QDir::cleanPath(normalized)
+        HexViewWidget* sideHex = rightSide ? rightHexEdit_ : leftHexEdit_;
+        if (sideHex && sideHex->hasEdits()
             && QMessageBox::question(
                    this,
-                   text("确认替换输入"),
-                   text("当前%1文件已载入，是否替换为拖入的文件？")
+                   text("放弃未保存字节修改"),
+                   text("当前%1文件包含未保存的字节修改，替换为新文件将丢失这些修改。是否继续？")
                        .arg(rightSide ? text("右侧") : text("左侧")),
                    QMessageBox::Yes | QMessageBox::No,
                    QMessageBox::No) != QMessageBox::Yes) {
             return;
         }
+        QLineEdit* edit = rightSide ? rightFileEdit_ : leftFileEdit_;
         edit->setText(normalized);
         refreshBinary(true);
         return;
@@ -4044,23 +4239,6 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
                 return false;
             };
             const QString sideName = rightSide ? rightName : leftName;
-            QString previousPath;
-            if (QLineEdit* edit = page->findChild<QLineEdit*>(sideName)) {
-                previousPath = edit->text().trimmed();
-            } else if (QComboBox* combo = page->findChild<QComboBox*>(sideName)) {
-                previousPath = combo->currentText().trimmed();
-            }
-            if (!previousPath.isEmpty()
-                && QDir::cleanPath(previousPath) != QDir::cleanPath(normalized)
-                && QMessageBox::question(
-                       this,
-                       text("确认替换输入"),
-                       text("当前%1文件已载入，是否替换为拖入的项目？")
-                           .arg(rightSide ? text("右侧") : text("左侧")),
-                       QMessageBox::Yes | QMessageBox::No,
-                       QMessageBox::No) != QMessageBox::Yes) {
-                return;
-            }
             const bool pathSet = setPath(sideName, normalized);
             if (pathSet) {
                 const bool leftReady = (page->findChild<QLineEdit*>(leftName)
@@ -4296,19 +4474,18 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
                 showDropStatus(decision.error);
                 return;
             }
-            QLineEdit* edit = rightSide ? rightFileEdit_ : leftFileEdit_;
-            if (decision.replacementConfirmationRequired
-                && QDir::cleanPath(edit->text().trimmed())
-                       != QDir::cleanPath(paths.constFirst())
+            HexViewWidget* sideHex = rightSide ? rightHexEdit_ : leftHexEdit_;
+            if (sideHex && sideHex->hasEdits()
                 && QMessageBox::question(
                        this,
-                       text("确认替换输入"),
-                       text("当前%1文件已载入，是否替换为拖入的文件？")
+                       text("放弃未保存字节修改"),
+                       text("当前%1文件包含未保存的字节修改，替换为新文件将丢失这些修改。是否继续？")
                            .arg(rightSide ? text("右侧") : text("左侧")),
                        QMessageBox::Yes | QMessageBox::No,
                        QMessageBox::No) != QMessageBox::Yes) {
                 return;
             }
+            QLineEdit* edit = rightSide ? rightFileEdit_ : leftFileEdit_;
             edit->setText(paths.constFirst());
             refreshBinary(true);
             return;
@@ -5570,6 +5747,18 @@ void CompareWindow::openFolderFiles(const QString& leftPath, const QString& righ
     openRoutedFiles(leftPath, rightPath, text("文件夹比较"));
 }
 
+void CompareWindow::openArchiveFiles(const QString& leftPath, const QString& rightPath)
+{
+    if (compareThread_ || searchThread_ || replaceThread_) {
+        QMessageBox::warning(this,
+                             text("任务正在运行"),
+                             text("请等待当前比对或搜索任务结束。"));
+        return;
+    }
+
+    openRoutedFiles(leftPath, rightPath, text("压缩包比较"));
+}
+
 void CompareWindow::openTextOffsets(const QString& leftPath,
                                     const QString& rightPath,
                                     quint64 offsetA,
@@ -6033,6 +6222,33 @@ void CompareWindow::showReport()
                 dialog->close();
             });
     dialog->show();
+    apptheme::applyWindowFrame(dialog, apptheme::isDark());
+}
+
+void CompareWindow::saveActiveOrSession()
+{
+    QWidget* current = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+    if (auto* td = qobject_cast<TextCompareDialog*>(current)) {
+        if (td->hasUnsavedChanges()) {
+            td->saveDirty();
+            return;
+        }
+    } else if (auto* md = qobject_cast<TextMergeDialog*>(current)) {
+        if (md->hasUnsavedChanges()) {
+            md->saveResult();
+            return;
+        }
+    } else if (current == binaryPage_
+               && (leftHexEdit_->hasEdits() || rightHexEdit_->hasEdits())) {
+        if (leftHexEdit_->hasEdits()) {
+            saveLeftEdits();
+        }
+        if (rightHexEdit_->hasEdits()) {
+            saveRightEdits();
+        }
+        return;
+    }
+    saveSession();
 }
 
 void CompareWindow::exportReport()

@@ -24,6 +24,7 @@ class TextEditDialog;
 class QCheckBox;
 class QCloseEvent;
 class QComboBox;
+class QFrame;
 class QLabel;
 class QLineEdit;
 class QProgressBar;
@@ -82,6 +83,8 @@ public:
     bool restoreSessionState(const texttask::TextSessionState& state,
                              QString* error = 0) override;
     bool hasUnsavedChanges() const override;
+    bool saveDirty();
+    void previewSingleSide(bool rightSide, const QString& path);
     QVector<QPair<int, quint64> > textBookmarks() const;
     void setTextBookmarks(const QVector<QPair<int, quint64> >& bookmarks);
     int manualAlignmentCount() const;
@@ -145,6 +148,10 @@ private:
     QPair<int, int> currentDifferenceSection() const;
     TextEditDialog* createEditor();
     void openSectionEditor(bool leftToRight);
+    void applyHunkInline(int row, bool leftToRight);
+    void showFindBar();
+    void runFind(bool backwards);
+    void goToLinePrompt();
     void updateCopyActions();
     QString pathText(const QComboBox* combo) const;
     void setPathText(QComboBox* combo, const QString& path);
@@ -218,6 +225,10 @@ private:
     QPushButton* editButton_;
     QToolButton* leftSaveButton_;
     QToolButton* rightSaveButton_;
+    QFrame* findBar_ = nullptr;
+    QLineEdit* findEdit_ = nullptr;
+    QCheckBox* findCaseCheck_ = nullptr;
+    QLabel* findStatus_ = nullptr;
     QToolButton* previousDifferenceButton_;
     QToolButton* nextDifferenceButton_;
     QPushButton* differenceListButton_;

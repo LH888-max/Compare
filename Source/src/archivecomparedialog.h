@@ -20,6 +20,7 @@ class QLineEdit;
 class QProgressBar;
 class QPushButton;
 class QTableView;
+class QTemporaryDir;
 class QToolButton;
 
 class ArchiveCompareDialog : public QDialog {
@@ -48,8 +49,10 @@ public:
 signals:
     void busyChanged();
     void inputsChanged();
+    void openFilesRequested(const QString& leftPath, const QString& rightPath);
 
 private slots:
+    void openSelectedEntry(int row, int column);
     void browseLeft();
     void browseRight();
     void exportReport();
@@ -97,6 +100,8 @@ private:
     ArchiveCompareThread* thread_;
     bool comparisonComplete_;
     QVector<archivecompare::ArchiveDifference> differences_;
+    QTemporaryDir* extractDir_ = nullptr;
+    int extractSeq_ = 0;
     bool restoring_;
 };
 

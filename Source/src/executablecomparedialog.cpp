@@ -9,6 +9,7 @@
 
 #include <QAbstractTableModel>
 #include <QAction>
+#include <QApplication>
 #include <QBrush>
 #include <QCheckBox>
 #include <QColor>
@@ -70,13 +71,14 @@ public:
         const QString leftValue = result_->left.fields.value(field);
         const QString rightValue = result_->right.fields.value(field);
         const bool equal = hasLeft && hasRight && leftValue == rightValue;
-        if (role == Qt::BackgroundRole
-            && ((index.column() == 1 && !hasLeft)
-                || (index.column() == 2 && !hasRight))) {
-            return QBrush(QColor(226, 232, 240), Qt::BDiagPattern);
-        }
-        if (role == Qt::BackgroundRole && !equal) {
-            return QColor(255, 225, 228);
+        if (role == Qt::BackgroundRole) {
+            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+            if ((index.column() == 1 && !hasLeft) || (index.column() == 2 && !hasRight)) {
+                return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
+            }
+            if (!equal) {
+                return dark ? QColor(62, 30, 36) : QColor(255, 225, 228);
+            }
         }
         if (role == Qt::UserRole + 1) {
             return !equal;
@@ -311,7 +313,8 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
         view->setColumnWidth(0, 128);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
-        view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+        view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Interactive);
+        view->setColumnWidth(3, 96);
     }
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
@@ -346,6 +349,11 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     workflowux::setShellAction(startButton_, workflowux::ShellReload);
     connect(leftEdit_, &QLineEdit::textChanged, this, &ExecutableCompareDialog::notifyInputsChanged);
     connect(rightEdit_, &QLineEdit::textChanged, this, &ExecutableCompareDialog::notifyInputsChanged);
+    for (QLineEdit* edit : {leftEdit_, rightEdit_}) {
+        connect(edit, &QLineEdit::returnPressed, this, [this]() {
+            if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
+        });
+    }
     connect(differencesOnlyCheck_, &QCheckBox::toggled, this, &ExecutableCompareDialog::notifyInputsChanged);
     connect(leftButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::browseRight);
@@ -441,14 +449,6 @@ void ExecutableCompareDialog::dropFiles(const QStringList& paths, std::optional<
         setInputPath(true, paths.last());
     } else {
         const bool right = side.value_or(!inputPath(false).isEmpty() && inputPath(true).isEmpty());
-        const QString previous = inputPath(right);
-        if (!previous.isEmpty() && QDir::cleanPath(previous) != QDir::cleanPath(paths.first())
-            && QMessageBox::question(
-                   this, text("确认替换输入"),
-                   text("当前%1可执行文件已载入，是否替换为拖入的文件？").arg(right ? text("右侧") : text("左侧")),
-                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
-            return;
-        }
         if (busy()) return;
         setInputPath(right, paths.first());
     }

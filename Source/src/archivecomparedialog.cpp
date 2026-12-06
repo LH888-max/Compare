@@ -9,6 +9,7 @@
 
 #include <QAbstractTableModel>
 #include <QAction>
+#include <QApplication>
 #include <QBrush>
 #include <QCheckBox>
 #include <QColor>
@@ -25,6 +26,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QTableView>
+#include <QTemporaryDir>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -82,16 +84,18 @@ public:
         const archivecompare::ArchiveDifference& difference =
             differences_->at(rows_.at(index.row()));
         if (role == Qt::BackgroundRole) {
+            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
             const bool missingLeft = !difference.hasLeft
                 && (index.column() == 2 || index.column() == 4 || index.column() == 6);
             const bool missingRight = !difference.hasRight
                 && (index.column() == 3 || index.column() == 5 || index.column() == 7);
             if (missingLeft || missingRight) {
-                return QBrush(QColor(226, 232, 240), Qt::BDiagPattern);
+                return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
             }
-            return difference.status == archivecompare::Equal
-                ? QColor(225, 245, 230)
-                : QColor(255, 225, 228);
+            if (difference.status == archivecompare::Equal) {
+                return dark ? QColor(24, 48, 36) : QColor(225, 245, 230);
+            }
+            return dark ? QColor(62, 30, 36) : QColor(255, 225, 228);
         }
         if (role == Qt::UserRole) {
             return rows_.at(index.row());
@@ -419,10 +423,16 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     sessionAdvancedLayout->addStretch(1);
     sessionAdvancedRow->setVisible(false);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
-        view->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
         view->setColumnWidth(0, 64);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+        view->setColumnWidth(2, 92);
+        view->setColumnWidth(3, 92);
+        view->setColumnWidth(4, 100);
+        view->setColumnWidth(5, 100);
+        view->setColumnWidth(6, 136);
+        view->setColumnWidth(7, 136);
     }
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
@@ -457,6 +467,11 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     workflowux::setShellAction(startButton_, workflowux::ShellReload);
     connect(leftEdit_, &QLineEdit::textChanged, this, &ArchiveCompareDialog::notifyInputsChanged);
     connect(rightEdit_, &QLineEdit::textChanged, this, &ArchiveCompareDialog::notifyInputsChanged);
+    for (QLineEdit* edit : {leftEdit_, rightEdit_}) {
+        connect(edit, &QLineEdit::returnPressed, this, [this]() {
+            if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
+        });
+    }
     connect(timestampsCheck_, &QCheckBox::toggled, this, &ArchiveCompareDialog::notifyInputsChanged);
     connect(leftButton_, &QPushButton::clicked, this, &ArchiveCompareDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &ArchiveCompareDialog::browseRight);
@@ -469,6 +484,8 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     connect(differencesButton_, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(1); allButton_->setChecked(false); differencesButton_->setChecked(true); sameButton_->setChecked(false); });
     connect(sameButton_, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(2); allButton_->setChecked(false); differencesButton_->setChecked(false); sameButton_->setChecked(true); });
     connect(swapButton_, &QToolButton::clicked, this, &ArchiveCompareDialog::swapSides);
+    connect(pairedResults_, &PairedResultView::rowActivated,
+            this, &ArchiveCompareDialog::openSelectedEntry);
     connect(advancedButton_, &QToolButton::toggled, this,
             [this, sessionAdvancedRow](bool checked) {
         sessionAdvancedRow->setVisible(checked);
@@ -491,6 +508,54 @@ ArchiveCompareDialog::~ArchiveCompareDialog()
         thread_->requestCancel();
         thread_->wait();
     }
+    delete extractDir_;
+}
+
+void ArchiveCompareDialog::openSelectedEntry(int row, int)
+{
+    if (busy() || !model_) return;
+    const QModelIndex idx = model_->index(row, 0);
+    const int diffIndex = idx.isValid() ? idx.data(Qt::UserRole).toInt() : -1;
+    if (diffIndex < 0 || diffIndex >= differences_.size()) return;
+    const archivecompare::ArchiveDifference& diff = differences_.at(diffIndex);
+    if ((diff.hasLeft && diff.left.directory) || (diff.hasRight && diff.right.directory)) {
+        return;
+    }
+    if (!diff.hasLeft && !diff.hasRight) return;
+    if (!extractDir_) {
+        extractDir_ = new QTemporaryDir();
+    }
+    if (!extractDir_->isValid()) {
+        statusLabel_->setText(text("无法创建压缩包条目临时预览目录。"));
+        return;
+    }
+    const quint64 kMaxExtractBytes = 64ull * 1024ull * 1024ull;
+    const int seq = ++extractSeq_;
+    QString leftOut;
+    QString rightOut;
+    QString error;
+    if (diff.hasLeft) {
+        const QString name = QFileInfo(diff.left.path).fileName();
+        leftOut = extractDir_->filePath(
+            QStringLiteral("left_%1/%2").arg(seq).arg(name.isEmpty() ? QStringLiteral("entry.bin") : name));
+        if (!archivecompare::extractEntry(leftEdit_->text().trimmed(), diff.left.path,
+                                          leftOut, kMaxExtractBytes, &error)) {
+            statusLabel_->setText(text("提取左侧压缩包条目失败：") + error);
+            return;
+        }
+    }
+    if (diff.hasRight) {
+        const QString name = QFileInfo(diff.right.path).fileName();
+        rightOut = extractDir_->filePath(
+            QStringLiteral("right_%1/%2").arg(seq).arg(name.isEmpty() ? QStringLiteral("entry.bin") : name));
+        if (!archivecompare::extractEntry(rightEdit_->text().trimmed(), diff.right.path,
+                                          rightOut, kMaxExtractBytes, &error)) {
+            statusLabel_->setText(text("提取右侧压缩包条目失败：") + error);
+            return;
+        }
+    }
+    statusLabel_->setText(text("已提取压缩包条目内容并在新标签页打开。"));
+    emit openFilesRequested(leftOut, rightOut);
 }
 
 void ArchiveCompareDialog::notifyInputsChanged()
@@ -553,14 +618,6 @@ void ArchiveCompareDialog::dropFiles(const QStringList& paths, std::optional<boo
         setInputPath(true, paths.last());
     } else {
         const bool right = side.value_or(!inputPath(false).isEmpty() && inputPath(true).isEmpty());
-        const QString previous = inputPath(right);
-        if (!previous.isEmpty() && QDir::cleanPath(previous) != QDir::cleanPath(paths.first())
-            && QMessageBox::question(
-                   this, text("确认替换输入"),
-                   text("当前%1归档已载入，是否替换为拖入的文件？").arg(right ? text("右侧") : text("左侧")),
-                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
-            return;
-        }
         if (busy()) return;
         setInputPath(right, paths.first());
     }

@@ -1517,10 +1517,10 @@ void WindowTests::lightTheme()
     QVERIFY(navigation->rootObject() != 0);
     QCOMPARE(navigation->rootObject()->objectName(),
              QStringLiteral("modernNavigationRoot"));
-    QCOMPARE(navigation->rootObject()->property("workflowCount").toInt(), 10);
+    QCOMPARE(navigation->rootObject()->property("workflowCount").toInt(), 11);
     QCOMPARE(navigation->rootObject()->property("workflowIds").toString(),
              QStringLiteral(
-                 "binary,folder,text,merge,image,archive,table,executable,media,registry"));
+                 "binary,folder,text,merge,foldermerge,image,archive,table,executable,media,registry"));
     QCOMPARE(navigation->rootObject()->property("versionText").toString(),
              QStringLiteral(BINARY_FILE_COMPARER_VERSION)
                  + QString::fromUtf8(" · 会话主页"));
@@ -1675,26 +1675,27 @@ void WindowTests::lightTheme()
 
     window.setThemeMode(QStringLiteral("light"));
     QVERIFY(!window.isDarkTheme());
-    QVERIFY(window.styleSheet().contains(QStringLiteral("#f3f4f6")));
-    QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QLineEdit:focus:enabled { border: 2px solid #0067c0;")));
+    const apptheme::Tokens lightTk = apptheme::tokens(false);
+    QVERIFY(window.styleSheet().contains(lightTk.canvas.name(), Qt::CaseInsensitive));
+    QVERIFY(window.styleSheet().contains(lightTk.accent.name(), Qt::CaseInsensitive));
     QVERIFY(!window.styleSheet().contains(QStringLiteral("QCheckBox::indicator")));
     QVERIFY(window.styleSheet().contains(
         QStringLiteral("QWidget QToolButton { min-height: 24px;")));
     QVERIFY(!window.styleSheet().startsWith(QStringLiteral("QToolButton {")));
     QVERIFY(!window.styleSheet().contains(QStringLiteral("}QToolButton {")));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QAbstractItemView { background: #ffffff")));
+        QStringLiteral("QAbstractItemView { background: ") + lightTk.surface.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QHeaderView::section { background: #f4f6f9")));
+        QStringLiteral("QHeaderView::section { background: ") + lightTk.elevated.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QMenu { background: #ffffff")));
+        QStringLiteral("QMenu { background: ") + lightTk.elevated.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(QStringLiteral("QScrollBar:vertical")));
 
     window.setThemeMode(QStringLiteral("dark"));
     QVERIFY(window.isDarkTheme());
-    QVERIFY(window.styleSheet().contains(QStringLiteral("#16191e")));
-    QVERIFY(window.styleSheet().contains(QStringLiteral("#4cc2ff")));
+    const apptheme::Tokens darkTk = apptheme::tokens(true);
+    QVERIFY(window.styleSheet().contains(darkTk.canvas.name(), Qt::CaseInsensitive));
+    QVERIFY(window.styleSheet().contains(darkTk.accent.name(), Qt::CaseInsensitive));
     QCOMPARE(navigation->rootObject()->property("darkMode").toBool(), true);
 
     window.setThemeMode(QStringLiteral("system"));
@@ -2614,13 +2615,6 @@ void WindowTests::textDropSides()
     QVERIFY(neutral->text().contains(QStringLiteral("文件夹")));
     QCOMPARE(page->inputPath(false), a);
     QCOMPARE(page->inputPath(true), b);
-    QString title;
-    nextMessageBox(QMessageBox::No, &title);
-    QVERIFY(sendDrop(body, {b, a}));
-    QCOMPARE(title, QStringLiteral("确认替换输入"));
-    QCOMPARE(page->inputPath(false), a);
-    QCOMPARE(page->inputPath(true), b);
-    nextMessageBox(QMessageBox::Yes);
     QVERIFY(sendDrop(body, {b, a}));
     QTRY_VERIFY(!page->isComparisonRunning());
     QCOMPARE(page->inputPath(false), b);
@@ -3746,12 +3740,9 @@ void WindowTests::folderListDrop()
     answer.start(10);
     QVERIFY(sendDrop(window.windowHandle(), {fresh}, pos));
     answer.stop();
-    QCOMPARE(message, occupied
-        ? QStringLiteral("当前%1文件夹已载入，是否替换为拖入的文件夹？")
-              .arg(right ? QStringLiteral("右侧") : QStringLiteral("左侧"))
-        : QString());
+    QVERIFY(message.isEmpty());
     QCOMPARE(page->inputPath(!right), other);
-    QCOMPARE(page->inputPath(right), occupied && !confirm ? old : fresh);
+    QCOMPARE(page->inputPath(right), fresh);
     QTRY_VERIFY(page->canRecompare());
 }
 
@@ -3864,14 +3855,7 @@ void WindowTests::tableLifecycle()
     QTRY_VERIFY_WITH_TIMEOUT(!page->busy() && status->text().contains(QStringLiteral("表格比较完成")), 5000);
     QCOMPARE(leftView->model()->rowCount(), 1);
 
-    // 2. Occupied right-side drop confirms before replacing.
-    QString title;
-    nextMessageBox(QMessageBox::No, &title);
-    QVERIFY(sendDrop(rightView, {c}));
-    QCOMPARE(title, QStringLiteral("确认替换输入"));
-    QCOMPARE(page->inputPath(true), b);
-
-    nextMessageBox(QMessageBox::Yes);
+    // 2. Occupied right-side drop replaces immediately and auto-recompares when clean.
     QVERIFY(sendDrop(rightView, {c}));
     QTRY_VERIFY_WITH_TIMEOUT(!page->busy() && status->text().contains(QStringLiteral("内容相同")), 5000);
     QCOMPARE(page->inputPath(true), c);
@@ -4051,12 +4035,6 @@ void WindowTests::readonlyLifecycle()
     QVERIFY(sendDrop(imgRight, {pngB}));
     QCOMPARE(imagePage->inputPath(true), pngB);
     QTRY_VERIFY_WITH_TIMEOUT(!imagePage->busy() && imgStatus->text().contains(QStringLiteral("图像比较完成")), 5000);
-    QString title;
-    nextMessageBox(QMessageBox::No, &title);
-    QVERIFY(sendDrop(imgRight, {pngC}));
-    QCOMPARE(title, QStringLiteral("确认替换输入"));
-    QCOMPARE(imagePage->inputPath(true), pngB);
-    nextMessageBox(QMessageBox::Yes);
     QVERIFY(sendDrop(imgRight, {pngC}));
     QTRY_VERIFY_WITH_TIMEOUT(!imagePage->busy() && imgStatus->text().contains(QStringLiteral("差异像素 0")), 5000);
     QVERIFY(sendDrop(imgLeft, {dir.path()}));
@@ -4412,9 +4390,8 @@ void WindowTests::dropConfirm()
     QVERIFY(sendDrop(content, QStringList() << firstPath));
     QCOMPARE(left->text(), QDir::toNativeSeparators(firstPath));
 
-    nextMessageBox(QMessageBox::No);
     QVERIFY(sendDrop(content, QStringList() << secondPath));
-    QCOMPARE(left->text(), QDir::toNativeSeparators(firstPath));
+    QCOMPARE(left->text(), QDir::toNativeSeparators(secondPath));
 }
 
 void WindowTests::binaryProgress()

@@ -643,12 +643,14 @@ bool TextEditDialog::findText(bool backward)
 
 void TextEditDialog::applyDifferenceHighlights()
 {
+    const bool dark = leftEditor_->palette().color(QPalette::Base).lightnessF() < 0.5;
     QList<QTextEdit::ExtraSelection> leftSelections;
     QList<QTextEdit::ExtraSelection> rightSelections;
     for (int i = 0; i < differences_.size(); ++i) {
         const textcompare::TextDifference& difference = differences_.at(i);
         const QColor color = difference.kind == textcompare::Modified
-            ? QColor(255, 214, 214) : QColor(255, 239, 180);
+            ? (dark ? QColor(72, 32, 40) : QColor(255, 214, 214))
+            : (dark ? QColor(68, 56, 24) : QColor(255, 239, 180));
         if (difference.lineA > 0
             && difference.lineA <= static_cast<quint64>(leftEditor_->document()->blockCount())) {
             QTextEdit::ExtraSelection selection;

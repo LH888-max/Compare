@@ -8,13 +8,19 @@
 #include <QCoreApplication>
 #include <QIcon>
 #include <QIODevice>
+#include <QLibraryInfo>
 #include <QMessageBox>
 #include <QSettings>
 #include <QStringConverter>
 #include <QTextStream>
+#include <QTranslator>
 
 #include <cstdio>
 #include <cstring>
+
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 
 namespace {
 
@@ -50,6 +56,25 @@ int main(int argc, char* argv[])
     QApplication::setApplicationDisplayName(QStringLiteral("Compare"));
     QApplication::setApplicationVersion(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION));
 
+#ifdef Q_OS_WIN
+    HANDLE appMutex = CreateMutexW(nullptr, FALSE, L"CompareAppMutex_7E8E6F2B");
+#endif
+
+    QTranslator qtTranslator;
+    QTranslator qtBaseTranslator;
+    const QStringList transDirs = {
+        QCoreApplication::applicationDirPath() + QStringLiteral("/translations"),
+        QLibraryInfo::path(QLibraryInfo::TranslationsPath)
+    };
+    for (const QString& dir : transDirs) {
+        if (qtTranslator.isEmpty() && qtTranslator.load(QStringLiteral("qt_zh_CN"), dir)) {
+            app.installTranslator(&qtTranslator);
+        }
+        if (qtBaseTranslator.isEmpty() && qtBaseTranslator.load(QStringLiteral("qtbase_zh_CN"), dir)) {
+            app.installTranslator(&qtBaseTranslator);
+        }
+    }
+
     explorerintegration::Result explorerResult;
     if (explorerShellRequest) {
         QSettings settings(QSettings::defaultFormat(),
@@ -80,5 +105,11 @@ int main(int argc, char* argv[])
         window.openStartupArguments(QCoreApplication::arguments().mid(1));
     }
 
-    return app.exec();
+    const int exitCode = app.exec();
+#ifdef Q_OS_WIN
+    if (appMutex) {
+        CloseHandle(appMutex);
+    }
+#endif
+    return exitCode;
 }
