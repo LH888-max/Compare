@@ -290,7 +290,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
       rightEdit_(new QLineEdit(rightPath, this)),
       leftButton_(new QPushButton(text("浏览..."), this)),
       rightButton_(new QPushButton(text("浏览..."), this)),
-      timestampsCheck_(new QCheckBox(text("同时比较 ZIP 时间戳"), this)),
+      timestampsCheck_(new QCheckBox(text("同时比较压缩包时间戳"), this)),
       startButton_(new QPushButton(text("重新比较"), this)),
       cancelButton_(new QPushButton(text("取消"), this)),
       exportButton_(new QPushButton(text("导出 JSON"), this)),
@@ -314,7 +314,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
       restoring_(false)
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
-        text("请选择左右两个 ZIP 或 ZIP64 文件。"), this, false);
+        text("请选择左右两个压缩包文件（支持 ZIP / TAR / GZ / 7z / RAR）。"), this, false);
     progressBar_ = sessionStatusBar->progressBar();
     statusLabel_ = sessionStatusBar->messageLabel();
     connect(startAction_, &QAction::triggered, this, &ArchiveCompareDialog::startCompare);
@@ -325,7 +325,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     connect(advancedAction_, &QAction::triggered, advancedButton_, &QToolButton::click);
     qRegisterMetaType<QVector<archivecompare::ArchiveDifference> >(
         "QVector<archivecompare::ArchiveDifference>");
-    setWindowTitle(text("ZIP / ZIP64 压缩包比较"));
+    setWindowTitle(text("压缩包比较（ZIP / ZIP64 / TAR / GZ / 7z / RAR）"));
     resize(1180, 720);
     setMinimumSize(760, 520);
     setAttribute(Qt::WA_DeleteOnClose);

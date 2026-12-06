@@ -1,5 +1,17 @@
 # Compare 构建与迭代失败经验日志
 
+## F2a-3：`TarPipeStream::finish()` 捕获损坏 7z/RAR 退出码时错误前缀与 `read()` 不一致
+
+- **症状和原始错误**：`test_archivecomparer` 全部 TAR/TAR.GZ/GZ/7z/跨格式与提取测试通过，仅最后一条损坏 7z/RAR 断言报 `FAILED: corrupted 7z and rar archives should return Chinese diagnostics`（退出码 1）。
+- **已确认根因**：`bsdtar -cf - --format=pax @corrupt.7z` 在报错退出前已写出空 TAR 结束零块，因此 `readTarStreamEntries()` 正常 `break` 后由 `TarPipeStream::finish()` 捕获非零退出码并返回 `"读取归档未正常结束：..."`，未统一为 `"无法读取归档（可能已损坏、已加密或当前系统归档组件不支持该格式）：..."`。
+- **正确处理**：统一 `TarPipeStream::finish()` 的中文诊断文案与 `read()` 一致，重编后重跑 `test_archivecomparer` 与全量 CTest。
+
+## F2a-3：`QtZlib/zlib.h` 开启 `Z_PREFIX` 宏将 `ArchiveEntry::crc32` 展开为 `z_crc32`
+
+- **症状和原始错误**：`build_release.ps1 -Phase Build` 编译 `archivecomparer.cpp` 报 `error C2039: "z_crc32": 不是 "archivecompare::ArchiveEntry" 的成员`（退出码 1）。
+- **已确认根因**：Qt 6.8 内置 `QtZlib/zlib.h` 启用了 `Z_PREFIX`（`#define crc32 z_crc32`），污染了同名结构体成员 `ArchiveEntry::crc32`。
+- **正确处理**：在 `#include <QtZlib/zlib.h>` 后封装内联辅助 `calcCrc32(...)` 并 `#undef crc32`，避免宏污染成员名，随后重跑增量 Build。
+
 ## A6-1：扩展 18 项零学习实窗验收发现 3 处历史测试断言滞后（`mergeLifecycle`、`tableLifecycle`、`clipboardCompare`）
 
 - **症状和原始错误**：100% Windows 实窗运行 18 项扩展 `WindowTests` 套件时 17 passed / 3 failed（退出码 3）：

@@ -44,9 +44,12 @@ QVector<Rule> defaultRules()
           QStringLiteral("*.tiff"), QStringLiteral("*.webp")},
          QStringLiteral("Picture"), 40, true, true,
          QStringLiteral("手动指定：是；依赖 Qt 解码器；当前不承诺 PDF/RAW/PSD 等额外格式。")},
-        {QStringLiteral("archive"), QStringLiteral("归档类型"), QStringLiteral("ZIP / ZIP64"),
-         {QStringLiteral("*.zip")}, QStringLiteral("Archive"), 50, true, true,
-         QStringLiteral("手动指定：是；读取中央目录、只读条目比较；不展开为文件夹，不支持跨卷、7z、RAR、TAR。")},
+        {QStringLiteral("archive"), QStringLiteral("归档类型"), QStringLiteral("ZIP / ZIP64 / TAR / GZ / 7z / RAR"),
+         {QStringLiteral("*.zip"), QStringLiteral("*.tar"), QStringLiteral("*.tar.gz"),
+          QStringLiteral("*.tgz"), QStringLiteral("*.gz"), QStringLiteral("*.7z"),
+          QStringLiteral("*.rar")},
+         QStringLiteral("Archive"), 50, true, true,
+         QStringLiteral("手动指定：是；只读比较与条目下钻（支持 ZIP/ZIP64、TAR、TAR.GZ/TGZ、GZ、7z、RAR）；不修改归档，不支持跨卷。")},
         {QStringLiteral("executable"), QStringLiteral("文件格式"), QStringLiteral("Windows PE 文件"),
          {QStringLiteral("*.exe"), QStringLiteral("*.dll"), QStringLiteral("*.sys"),
           QStringLiteral("*.ocx"), QStringLiteral("*.cpl")},
@@ -133,7 +136,13 @@ QString classifySingleFile(const QString& path)
         || ext == QLatin1String("tiff") || ext == QLatin1String("webp")) {
         return QStringLiteral("image");
     }
-    if (ext == QLatin1String("zip")) {
+    const QString lowerName = fileName.toLower();
+    if (ext == QLatin1String("zip") || ext == QLatin1String("tar")
+        || ext == QLatin1String("tgz") || ext == QLatin1String("gz")
+        || ext == QLatin1String("7z") || ext == QLatin1String("rar")
+        || lowerName.endsWith(QLatin1String(".tar.gz"))
+        || lowerName.endsWith(QLatin1String(".tar.bz2"))
+        || lowerName.endsWith(QLatin1String(".tar.xz"))) {
         return QStringLiteral("archive");
     }
     if (ext == QLatin1String("exe") || ext == QLatin1String("dll")

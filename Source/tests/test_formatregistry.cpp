@@ -35,7 +35,14 @@ void FormatRegistryTests::defaults()
 
     const formatregistry::Rule archive = defaults.at(4);
     QCOMPARE(archive.id, QStringLiteral("archive"));
-    QCOMPARE(archive.masks, QStringList() << QStringLiteral("*.zip"));
+    QCOMPARE(archive.masks, QStringList()
+                                << QStringLiteral("*.zip")
+                                << QStringLiteral("*.tar")
+                                << QStringLiteral("*.tar.gz")
+                                << QStringLiteral("*.tgz")
+                                << QStringLiteral("*.gz")
+                                << QStringLiteral("*.7z")
+                                << QStringLiteral("*.rar"));
     QVERIFY(archive.capability.contains(QStringLiteral("只读")));
     QVERIFY(archive.capability.contains(QStringLiteral("不支持跨卷")));
 
@@ -66,6 +73,10 @@ void FormatRegistryTests::stateReset()
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.png"), QStringLiteral("b.jpg")),
              QStringLiteral("image"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.zip"), QStringLiteral("b.zip")),
+             QStringLiteral("archive"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.tar.gz"), QStringLiteral("b.7z")),
+             QStringLiteral("archive"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.rar"), QStringLiteral("b.tar")),
              QStringLiteral("archive"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.exe"), QStringLiteral("b.dll")),
              QStringLiteral("executable"));

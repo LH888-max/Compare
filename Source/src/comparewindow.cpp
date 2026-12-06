@@ -478,7 +478,7 @@ CompareWindow::CompareWindow(QWidget* parent)
       textMergeAction_(new QAction(text("三方合并文本"), this)),
       folderMergeAction_(new QAction(text("三方合并文件夹"), this)),
       imageCompareAction_(new QAction(text("比较图像"), this)),
-      archiveCompareAction_(new QAction(text("比较 ZIP/ZIP64"), this)),
+      archiveCompareAction_(new QAction(text("比较压缩包 (ZIP/TAR/GZ/7z/RAR)"), this)),
       tableCompareAction_(new QAction(text("比较 CSV/TSV/HTML 表格"), this)),
       executableCompareAction_(new QAction(text("比较 EXE/DLL 版本信息"), this)),
       mediaCompareAction_(new QAction(text("比较音频媒体标签"), this)),
@@ -778,7 +778,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     describeAction(imageCompareAction_, QStringLiteral("imageCompareAction"),
                    text("新建图像像素比较会话；支持当前 Qt 可解码图片格式。"));
     describeAction(archiveCompareAction_, QStringLiteral("archiveCompareAction"),
-                   text("新建 ZIP/ZIP64 压缩包比较会话；当前比较中央目录，不冒充完整归档系统。"));
+                   text("新建压缩包比较会话（只读支持 ZIP/ZIP64、TAR、TAR.GZ/GZ、7z、RAR 条目比较与内容下钻）。"));
     describeAction(tableCompareAction_, QStringLiteral("tableCompareAction"),
                    text("新建 CSV/TSV/HTML 表格比较会话；当前 HTML 只支持 UTF-8 单表。"));
     describeAction(executableCompareAction_, QStringLiteral("executableCompareAction"),
@@ -8005,7 +8005,7 @@ void CompareWindow::showCmdPalette()
                 apptheme::IconId::TextMerge, QStringLiteral("Ctrl+Shift+G"));
     addWorkflow(QStringLiteral("foldermerge"), text("文件夹合并"), QStringLiteral("wjjhb folder merge"),
                 apptheme::IconId::FolderMerge, QStringLiteral("Ctrl+Shift+F"));
-    addWorkflow(QStringLiteral("archive"), text("ZIP / ZIP64 比较"), QStringLiteral("ysb zip archive"),
+    addWorkflow(QStringLiteral("archive"), text("ZIP / ZIP64 比较"), QStringLiteral("ysb zip tar gz 7z rar archive"),
                 apptheme::IconId::ArchiveCompare, QStringLiteral("Ctrl+Shift+Z"));
     addWorkflow(QStringLiteral("executable"), text("EXE / DLL 版本比较"), QStringLiteral("exe dll pe"),
                 apptheme::IconId::ExecutableCompare, QStringLiteral("Ctrl+Shift+V"));

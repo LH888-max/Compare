@@ -52,7 +52,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_INSTALL_BINDIR ".")
 set(QT_DEPLOY_BIN_DIR ".")
 find_package(Qt6 6.8...<6.9 REQUIRED COMPONENTS
-    Core Core5Compat Gui Qml Quick QuickControls2 QuickWidgets Svg Test Widgets)
+    Core Core5Compat Gui Qml Quick QuickControls2 QuickWidgets Svg Test Widgets ZlibPrivate)
 qt_standard_project_setup()
 message(STATUS "V3 toolchain: MSVC=${MSVC_VERSION}; compiler=${CMAKE_CXX_COMPILER}; pointer=${CMAKE_SIZEOF_VOID_P} bytes")
 message(STATUS "V3 framework: Qt=${Qt6_VERSION}; generator=${CMAKE_GENERATOR}; C++=${CMAKE_CXX_STANDARD}")
@@ -150,7 +150,7 @@ add_library(bfc_algorithms STATIC
 target_compile_options(bfc_algorithms PRIVATE /utf-8)
 target_link_libraries(bfc_algorithms
     PUBLIC bfc_domain Qt6::Gui
-    PRIVATE Qt6::Core5Compat Qt6::GuiPrivate version
+    PRIVATE Qt6::Core5Compat Qt6::GuiPrivate Qt6::ZlibPrivate version
 )
 
 # --- Layer 3: bfc_execution (task lifecycle, cancellation, workers, sinks) ---
