@@ -57,12 +57,14 @@ public:
     FileItem stepDiffFile(const QString& currentRel, int dir) const;
     bool selectRel(const QString& relPath);
     void diffPos(const QString& currentRel, int* pos, int* total) const;
+    bool copyRel(const QString& relPath, bool toRight, QString* error = nullptr);
 
 signals:
     void busyChanged();
     void inputsChanged();
     void resultsReset();
     void openFilesRequested(const QString& leftPath, const QString& rightPath);
+    void openAsTextRequested(const QString& leftPath, const QString& rightPath);
 
 private slots:
     void browseLeft();

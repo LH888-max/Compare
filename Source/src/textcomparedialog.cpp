@@ -278,6 +278,14 @@ public:
         setLineWidth();
     }
 
+    void setEmptySide(bool empty)
+    {
+        if (emptySide_ == empty) return;
+        emptySide_ = empty;
+        setProperty("emptySide", empty);
+        viewport()->update();
+    }
+
     int lineWidth() const
     {
         if (!lineNumbersVisible_) {
@@ -620,6 +628,18 @@ protected:
     {
         QPlainTextEdit::paintEvent(event);
         QPainter painter(viewport());
+        if (emptySide_) {
+            const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+            painter.save();
+            painter.setClipRect(event->rect());
+            painter.setPen(QColor(100, 116, 139, dark ? 42 : 34));
+            const QRect r = viewport()->rect();
+            for (int x = r.left() - r.height(); x < r.right(); x += 10) {
+                painter.drawLine(x, r.bottom(), x + r.height(), r.top());
+            }
+            painter.restore();
+            return;
+        }
         QTextBlock block = firstVisibleBlock();
         int blockNumber = block.blockNumber();
         int top = qRound(blockBoundingGeometry(block).translated(contentOffset()).top());
@@ -716,6 +736,7 @@ private:
     std::function<void(int)> copyActivated_;
     std::function<bool(quint64)> manualAlignmentTargetActivated_;
     bool lineNumbersVisible_ = true;
+    bool emptySide_ = false;
 };
 
 LineArea::LineArea(TextPreviewEdit* editor,
@@ -3945,6 +3966,8 @@ bool TextCompareDialog::loadInlineDocuments()
 
 void TextCompareDialog::enterInlineBuffers()
 {
+    leftPreview_->setEmptySide(false);
+    rightPreview_->setEmptySide(false);
     leftPreview_->setReadOnly(false);
     rightPreview_->setReadOnly(false);
     inlineEditing_ = true;
@@ -3985,6 +4008,10 @@ void TextCompareDialog::openPair(const QString& leftPath, const QString& rightPa
         return;
     }
     leaveInline();
+    leftPreview_->setEmptySide(false);
+    rightPreview_->setEmptySide(false);
+    leftPreview_->setPlaceholderText(text("选择一处差异后显示左侧内容"));
+    rightPreview_->setPlaceholderText(text("选择一处差异后显示右侧内容"));
     setInputPath(false, leftPath);
     setInputPath(true, rightPath);
     startCompare();
@@ -4567,6 +4594,11 @@ void TextCompareDialog::previewSingleSide(bool rightSide, const QString& path)
         inlineRightSnapshot_ = loaded;
         leftPreview_->clear();
         rightPreview_->setPlainText(loaded.text);
+        leftPreview_->setEmptySide(true);
+        rightPreview_->setEmptySide(false);
+        leftPreview_->setPlaceholderText(
+            text("左侧不存在此文件（按 Alt+Shift+L 可将右侧文件复制到左侧）"));
+        rightPreview_->setPlaceholderText(text("选择一处差异后显示右侧内容"));
         leftMetadataLabel_->setText(text("左侧：空"));
         rightMetadataLabel_->setText(fileMetadataText(path));
     } else {
@@ -4576,6 +4608,11 @@ void TextCompareDialog::previewSingleSide(bool rightSide, const QString& path)
         inlineRightSnapshot_ = textedit::TextDocumentSnapshot();
         leftPreview_->setPlainText(loaded.text);
         rightPreview_->clear();
+        leftPreview_->setEmptySide(false);
+        rightPreview_->setEmptySide(true);
+        leftPreview_->setPlaceholderText(text("选择一处差异后显示左侧内容"));
+        rightPreview_->setPlaceholderText(
+            text("右侧不存在此文件（按 Alt+Shift+R 可将左侧文件复制到右侧）"));
         leftMetadataLabel_->setText(fileMetadataText(path));
         rightMetadataLabel_->setText(text("右侧：空"));
     }
@@ -4837,6 +4874,8 @@ void TextCompareDialog::startCompare()
     if (thread_) {
         return;
     }
+    leftPreview_->setEmptySide(false);
+    rightPreview_->setEmptySide(false);
     if (inlineEditing_) {
         recompareInlineText();
         return;

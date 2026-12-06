@@ -519,6 +519,8 @@ int main(int argc, char* argv[])
 
         bool sawLeftOnlyColor = false;
         bool sawRightOnlyColor = false;
+        bool sawLeftMissingRole = false;
+        bool sawRightMissingRole = false;
         const bool darkOrphanPalette = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
         const QColor orphanColor = darkOrphanPalette ? QColor(42, 33, 60) : QColor(242, 232, 255);
         for (int row = 0; row < orphanTable->model()->rowCount(); ++row) {
@@ -526,14 +528,20 @@ int main(int argc, char* argv[])
                 orphanTable->model()->index(row, 0).data().toString();
             const QColor statusColor =
                 backgroundColor(orphanTable->model()->index(row, 0));
+            const int missingSide =
+                orphanTable->model()->index(row, 1).data(PairedResultView::MissingSideRole).toInt();
             if (statusText == QString::fromUtf8("仅左侧")) {
                 sawLeftOnlyColor = statusColor == orphanColor;
+                sawRightMissingRole = (missingSide == 2);
             } else if (statusText == QString::fromUtf8("仅右侧")) {
                 sawRightOnlyColor = statusColor == orphanColor;
+                sawLeftMissingRole = (missingSide == 1);
             }
         }
         failures += !require(sawLeftOnlyColor && sawRightOnlyColor,
                              "folder result colors should distinguish orphan rows");
+        failures += !require(sawLeftMissingRole && sawRightMissingRole,
+                             "folder model should expose MissingSideRole for blank-side orphan rendering");
 
         QPushButton* syncPreviewButton = orphanDialog.findChild<QPushButton*>(
             QStringLiteral("folderSyncButton"));

@@ -25,7 +25,9 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
+#include <QProcess>
 #include <QProgressBar>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -191,6 +193,9 @@ public:
         if (role == Qt::UserRole + 1) {
             return entry.status != foldercompare::Equal;
         }
+        if (role == PairedResultView::MissingSideRole) {
+            return entry.leftPath.isEmpty() ? 1 : (entry.rightPath.isEmpty() ? 2 : 0);
+        }
         if (role == PairedResultView::BadgeRole && index.column() == 0) {
             if (entry.status == foldercompare::Equal) return PairedResultView::EqualBadge;
             if (entry.status == foldercompare::LeftOnly) return PairedResultView::LeftBadge;
@@ -279,6 +284,13 @@ public:
     {
         beginResetModel();
         *entries_ = entries;
+        rebuildRows();
+        endResetModel();
+    }
+
+    void refreshModel()
+    {
+        beginResetModel();
         rebuildRows();
         endResetModel();
     }
@@ -1110,6 +1122,48 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
             this, &FolderCompareDialog::updateCopyButtons);
     connect(pairedResults_, &PairedResultView::rowActivated,
             this, &FolderCompareDialog::openSelectedFile);
+    pairedResults_->setMenuHook([this](QMenu& menu, int row, int viewSide) {
+        const QModelIndex idx = model_->index(row, 0);
+        const int entryIndex = idx.isValid() ? idx.data(Qt::UserRole).toInt() : -1;
+        if (entryIndex < 0 || entryIndex >= entries_.size()) {
+            return;
+        }
+        const foldercompare::FolderEntry entry = entries_.at(entryIndex);
+        if (entry.isDirectory || (entry.leftPath.isEmpty() && entry.rightPath.isEmpty())) {
+            return;
+        }
+        QAction* openAct = menu.addAction(text("打开比较 / 查看内容"));
+        connect(openAct, &QAction::triggered, this, [this, row]() {
+            openSelectedFile(row, 1);
+        });
+        QAction* openTextAct = menu.addAction(text("以文本方式打开"));
+        connect(openTextAct, &QAction::triggered, this, [this, entry]() {
+            emit openAsTextRequested(entry.leftPath, entry.rightPath);
+        });
+        menu.addSeparator();
+        QAction* toRightAct = menu.addAction(text("复制到右侧"));
+        toRightAct->setEnabled(!busy() && !entry.leftPath.isEmpty());
+        connect(toRightAct, &QAction::triggered, this, [this, row]() {
+            pairedResults_->selectRow(row);
+            copyLeftSide();
+        });
+        QAction* toLeftAct = menu.addAction(text("复制到左侧"));
+        toLeftAct->setEnabled(!busy() && !entry.rightPath.isEmpty());
+        connect(toLeftAct, &QAction::triggered, this, [this, row]() {
+            pairedResults_->selectRow(row);
+            copyRightSide();
+        });
+        const QString revealPath = (viewSide == 2 && !entry.rightPath.isEmpty())
+            ? entry.rightPath
+            : (!entry.leftPath.isEmpty() ? entry.leftPath : entry.rightPath);
+        QAction* revealAct = menu.addAction(text("在资源管理器中显示"));
+        revealAct->setEnabled(!revealPath.isEmpty());
+        connect(revealAct, &QAction::triggered, this, [revealPath]() {
+            const QString native = QDir::toNativeSeparators(revealPath);
+            QProcess::startDetached(QStringLiteral("explorer.exe"),
+                                    {QStringLiteral("/select,") + native});
+        });
+    });
     workflowux::configureExport(exportButton_, text("当前筛选后可见的文件夹结果"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
@@ -2097,6 +2151,79 @@ void FolderCompareDialog::diffPos(const QString& currentRel, int* pos, int* tota
     }
     if (pos) *pos = p;
     if (total) *total = t;
+}
+
+bool FolderCompareDialog::copyRel(const QString& relPath, bool toRight, QString* error)
+{
+    if (thread_ || operationThread_) {
+        if (error) *error = text("父文件夹正在运行任务，请稍后再试。");
+        return false;
+    }
+    const QString normRel = QDir::fromNativeSeparators(relPath.trimmed());
+    int entryIndex = -1;
+    for (int i = 0; i < entries_.size(); ++i) {
+        if (!entries_.at(i).isDirectory
+            && QString::compare(QDir::fromNativeSeparators(entries_.at(i).relativePath),
+                                normRel, Qt::CaseInsensitive) == 0) {
+            entryIndex = i;
+            break;
+        }
+    }
+    if (entryIndex < 0) {
+        if (error) *error = text("未在当前文件夹结果中找到目标文件。");
+        return false;
+    }
+    foldercompare::FolderEntry& entry = entries_[entryIndex];
+    const QString source = toRight ? entry.leftPath : entry.rightPath;
+    if (source.isEmpty()) {
+        if (error) {
+            *error = toRight ? text("左侧不存在该文件，无法复制到右侧。")
+                             : text("右侧不存在该文件，无法复制到左侧。");
+        }
+        return false;
+    }
+    const QString dest = QDir(toRight ? rightRoot_ : leftRoot_).filePath(entry.relativePath);
+    folderoperation::Plan plan;
+    plan.leftRoot = leftRoot_;
+    plan.rightRoot = rightRoot_;
+    folderoperation::Operation op;
+    op.type = folderoperation::CopyFile;
+    op.sourcePath = source;
+    op.destinationPath = dest;
+    op.relativePath = entry.relativePath;
+    plan.operations.append(op);
+    QString planError;
+    if (!folderoperation::preparePlan(&plan, &planError)) {
+        if (error) *error = planError;
+        return false;
+    }
+    foldercopy::CopyOperation copyOp;
+    copyOp.sourcePath = source;
+    copyOp.destinationPath = dest;
+    copyOp.relativePath = entry.relativePath;
+    const foldercopy::CopyResult res = foldercopy::copyFilesAtomically({copyOp}, 1024 * 1024);
+    if (!res.ok) {
+        if (error) *error = res.error.isEmpty() ? text("原子复制失败。") : res.error;
+        return false;
+    }
+    const QFileInfo dstInfo(dest);
+    if (toRight) {
+        entry.rightPath = dest;
+        entry.rightSize = dstInfo.size();
+        entry.rightModifiedMs = dstInfo.lastModified().toMSecsSinceEpoch();
+    } else {
+        entry.leftPath = dest;
+        entry.leftSize = dstInfo.size();
+        entry.leftModifiedMs = dstInfo.lastModified().toMSecsSinceEpoch();
+    }
+    entry.status = foldercompare::Equal;
+    entry.detail.clear();
+    model_->refreshModel();
+    refreshTable();
+    logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
+                              + (toRight ? text("子会话已复制到右侧：") : text("子会话已复制到左侧："))
+                              + entry.relativePath);
+    return true;
 }
 
 void FolderCompareDialog::setRunning(bool running)

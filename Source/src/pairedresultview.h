@@ -4,8 +4,11 @@
 #include <QList>
 #include <QWidget>
 
+#include <functional>
+
 class QAbstractItemModel;
 class QLabel;
+class QMenu;
 class QPushButton;
 class QTableView;
 class ResponsiveCommandBar;
@@ -15,6 +18,8 @@ class PairedResultView : public QWidget {
 
 public:
     static constexpr int BadgeRole = Qt::UserRole + 10;
+    static constexpr int MissingSideRole = Qt::UserRole + 11;
+    using MenuHook = std::function<void(QMenu&, int row, int viewSide)>;
     enum StatusBadge {
         NoBadge = 0,
         DiffBadge = 1,
@@ -35,6 +40,7 @@ public:
     void refreshNavigation();
     void selectFirstDifference();
     bool selectRow(int row);
+    void setMenuHook(MenuHook hook);
     void attachNav(ResponsiveCommandBar* bar);
 
     QPushButton* nextButton() const { return nextButton_; }
@@ -66,6 +72,7 @@ private:
     QTableView* rightView_;
     QWidget* overview_;
     QAbstractItemModel* model_;
+    MenuHook menuHook_;
     int differenceRole_;
     bool resultAvailable_;
 };

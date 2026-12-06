@@ -236,6 +236,7 @@ private slots:
     void u2ShellSkeletonRegression();
     void folderChildLifecycle();
     void folderChildStepNavigation();
+    void folderChildOrphanCopyAndNext();
     void visualShowcase();
 
 private:
@@ -6040,6 +6041,86 @@ void WindowTests::folderChildStepNavigation()
     const QModelIndex cur = results->currentIndex();
     QVERIFY(cur.isValid());
     QVERIFY(results->model()->index(cur.row(), 1).data(Qt::DisplayRole).toString().contains(QStringLiteral("02_only.png")));
+}
+
+void WindowTests::folderChildOrphanCopyAndNext()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString leftDir = dir.filePath(QStringLiteral("left"));
+    const QString rightDir = dir.filePath(QStringLiteral("right"));
+    QVERIFY(QDir().mkpath(leftDir));
+    QVERIFY(QDir().mkpath(rightDir));
+    const QByteArray regBody = "Windows Registry Editor Version 5.00\r\n[HKEY_CURRENT_USER\\Software\\CompareTest]\r\n\"K\"=\"V\"\r\n";
+    QVERIFY(writeTestFile(QDir(rightDir).filePath(QStringLiteral("01_only_right.reg")), regBody));
+    QVERIFY(writeTestFile(QDir(leftDir).filePath(QStringLiteral("02_only_left.txt")), "left-orphan-text\n"));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    window.launchWorkflow(QStringLiteral("folder"));
+    QCoreApplication::processEvents();
+
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    auto* copyRightNext = window.findChild<QAction*>(QStringLiteral("copyToRightNextAction"));
+    auto* copyLeftNext = window.findChild<QAction*>(QStringLiteral("copyToLeftNextAction"));
+    QVERIFY(stack != 0 && tabs != 0 && copyRightNext != 0 && copyLeftNext != 0);
+
+    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    QVERIFY(folderPage != 0);
+    folderPage->setInputPath(false, leftDir);
+    folderPage->setInputPath(true, rightDir);
+    folderPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!folderPage->busy(), 5000);
+
+    auto* results = folderPage->findChild<QTableView*>(QStringLiteral("folderResults"));
+    QVERIFY(results != 0 && results->model() != 0);
+    results->sortByColumn(1, Qt::AscendingOrder);
+    QCoreApplication::processEvents();
+
+    int rowReg = -1;
+    for (int r = 0; r < results->model()->rowCount(); ++r) {
+        if (results->model()->index(r, 1).data(Qt::DisplayRole).toString().contains(QStringLiteral("01_only_right.reg"))) {
+            rowReg = r;
+            break;
+        }
+    }
+    QVERIFY(rowReg >= 0);
+
+    // Single-side .reg routes to readable TextCompareDialog with hatched empty left side.
+    emit results->doubleClicked(results->model()->index(rowReg, 1));
+    QCoreApplication::processEvents();
+    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(textPage != 0);
+    QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("01_only_right.reg"));
+    auto* leftPreview = textPage->findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+    auto* rightPreview = textPage->findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+    QVERIFY(leftPreview != 0 && rightPreview != 0);
+    QVERIFY(leftPreview->property("emptySide").toBool());
+    QVERIFY(!rightPreview->property("emptySide").toBool());
+    QVERIFY(rightPreview->toPlainText().contains(QStringLiteral("CompareTest")));
+    QVERIFY(copyLeftNext->isEnabled());
+    QVERIFY(!copyRightNext->isEnabled());
+
+    // Copy to left and open next difference file (02_only_left.txt).
+    copyLeftNext->trigger();
+    QCoreApplication::processEvents();
+    QVERIFY(QFileInfo::exists(QDir(leftDir).filePath(QStringLiteral("01_only_right.reg"))));
+    QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("02_only_left.txt"));
+    QVERIFY(!leftPreview->property("emptySide").toBool());
+    QVERIFY(rightPreview->property("emptySide").toBool());
+    QVERIFY(leftPreview->toPlainText().contains(QStringLiteral("left-orphan-text")));
+    QVERIFY(copyRightNext->isEnabled());
+    QVERIFY(!copyLeftNext->isEnabled());
+
+    // Copy to right on last diff file creates right file and reloads paired comparison.
+    copyRightNext->trigger();
+    QCoreApplication::processEvents();
+    QVERIFY(QFileInfo::exists(QDir(rightDir).filePath(QStringLiteral("02_only_left.txt"))));
+    QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
+    QVERIFY(!leftPreview->property("emptySide").toBool());
+    QVERIFY(!rightPreview->property("emptySide").toBool());
 }
 
 QTEST_MAIN(WindowTests)

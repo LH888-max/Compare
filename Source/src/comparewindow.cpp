@@ -507,6 +507,8 @@ CompareWindow::CompareWindow(QWidget* parent)
       nextFileAction_(new QAction(text("下一差异文件"), this)),
       prevFileAction_(new QAction(text("上一差异文件"), this)),
       parentDirAction_(new QAction(text("返回父文件夹"), this)),
+      copyRightNextAction_(new QAction(text("复制到右侧并打开下一差异文件"), this)),
+      copyLeftNextAction_(new QAction(text("复制到左侧并打开下一差异文件"), this)),
       sessionTabs_(0),
       workflowStack_(0),
       workbenchPage_(0),
@@ -791,21 +793,35 @@ CompareWindow::CompareWindow(QWidget* parent)
                    text("在当前子会话中原地切换到父文件夹的上一个差异或单侧文件。"));
     describeAction(parentDirAction_, QStringLiteral("parentFolderAction"),
                    text("返回当前子会话所属的父文件夹比较并定位到当前文件。"));
+    describeAction(copyRightNextAction_, QStringLiteral("copyToRightNextAction"),
+                   text("安全复制当前文件到右侧，并自动打开父文件夹的下一差异文件。"));
+    describeAction(copyLeftNextAction_, QStringLiteral("copyToLeftNextAction"),
+                   text("安全复制当前文件到左侧，并自动打开父文件夹的下一差异文件。"));
     nextFileAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+M")));
     prevFileAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+M")));
     parentDirAction_->setShortcut(QKeySequence(QStringLiteral("Alt+Up")));
+    copyRightNextAction_->setShortcut(QKeySequence(QStringLiteral("Alt+Shift+R")));
+    copyLeftNextAction_->setShortcut(QKeySequence(QStringLiteral("Alt+Shift+L")));
     nextFileAction_->setShortcutContext(Qt::WindowShortcut);
     prevFileAction_->setShortcutContext(Qt::WindowShortcut);
     parentDirAction_->setShortcutContext(Qt::WindowShortcut);
+    copyRightNextAction_->setShortcutContext(Qt::WindowShortcut);
+    copyLeftNextAction_->setShortcutContext(Qt::WindowShortcut);
     nextFileAction_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
     prevFileAction_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
     parentDirAction_->setIcon(apptheme::icon(apptheme::IconId::FolderCompare));
+    copyRightNextAction_->setIcon(apptheme::icon(apptheme::IconId::CopyRight));
+    copyLeftNextAction_->setIcon(apptheme::icon(apptheme::IconId::CopyLeft));
     nextFileAction_->setEnabled(false);
     prevFileAction_->setEnabled(false);
     parentDirAction_->setEnabled(false);
+    copyRightNextAction_->setEnabled(false);
+    copyLeftNextAction_->setEnabled(false);
     connect(nextFileAction_, &QAction::triggered, this, [this]() { stepChildFile(1); });
     connect(prevFileAction_, &QAction::triggered, this, [this]() { stepChildFile(-1); });
     connect(parentDirAction_, &QAction::triggered, this, &CompareWindow::gotoParentFolder);
+    connect(copyRightNextAction_, &QAction::triggered, this, [this]() { copyChildAndNext(true); });
+    connect(copyLeftNextAction_, &QAction::triggered, this, [this]() { copyChildAndNext(false); });
     updateFormatActions();
     lockSessionAction_->setCheckable(true);
     lockSessionAction_->setEnabled(false);
@@ -927,6 +943,8 @@ CompareWindow::CompareWindow(QWidget* parent)
     sessionMenu->addAction(nextFileAction_);
     sessionMenu->addAction(prevFileAction_);
     sessionMenu->addAction(parentDirAction_);
+    sessionMenu->addAction(copyRightNextAction_);
+    sessionMenu->addAction(copyLeftNextAction_);
     sessionMenu->addSeparator();
     sessionMenu->addAction(startAction);
     sessionMenu->addAction(viewRecompareAction_);
@@ -1024,6 +1042,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     });
     appMenus_.session = {newSessionMenu_->menuAction(), workbenchAction_,
                          nextFileAction_, prevFileAction_, parentDirAction_,
+                         copyRightNextAction_, copyLeftNextAction_,
                          loadSessionAction_, saveSessionAction_, saveSessionAsAction_,
                          lockSessionAction_, loadWorkspaceAction_, saveWorkspaceAction_};
     appMenus_.settings = settingsAction;
@@ -3443,6 +3462,8 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
         FolderCompareDialog* page = new FolderCompareDialog(workflowStack_, appMenus_);
         connect(page, &FolderCompareDialog::openFilesRequested,
                 this, &CompareWindow::openFolderFiles);
+        connect(page, &FolderCompareDialog::openAsTextRequested,
+                this, &CompareWindow::openFolderAsText);
         return page;
     }
     if (workflowId == QLatin1String("text")) {
@@ -4172,6 +4193,15 @@ QString CompareWindow::routeForFiles(const QString& leftPath,
         if (wf == QLatin1String("text") || wf == QLatin1String("image")) {
             return wf;
         }
+        if (wf == QLatin1String("registry")) {
+            return QStringLiteral("text");
+        }
+        if (wf == QLatin1String("table")) {
+            const QString ext = QFileInfo(routeLeft).suffix().toLower();
+            if (ext != QLatin1String("xlsx")) {
+                return QStringLiteral("text");
+            }
+        }
         return QStringLiteral("binary");
     }
     return wf;
@@ -4180,17 +4210,29 @@ QString CompareWindow::routeForFiles(const QString& leftPath,
 void CompareWindow::syncChildActions()
 {
     bool hasParent = false;
+    bool canCopyRight = false;
+    bool canCopyLeft = false;
     const int idx = activeSessionIndex();
     if (idx >= 0 && workflowStack_ && workflowStack_->currentWidget() != workbenchPage_) {
         const OpenSession& s = sessions_.at(idx);
         if (!s.parentId.isEmpty()) {
             const int pIdx = sessionIndex(s.parentId);
-            hasParent = pIdx >= 0 && qobject_cast<FolderCompareDialog*>(sessions_.at(pIdx).page);
+            auto* folder = pIdx >= 0
+                ? qobject_cast<FolderCompareDialog*>(sessions_.at(pIdx).page)
+                : nullptr;
+            if (folder) {
+                hasParent = true;
+                const FolderCompareDialog::FileItem item = folder->findByRel(s.relPath);
+                canCopyRight = !item.leftPath.isEmpty();
+                canCopyLeft = !item.rightPath.isEmpty();
+            }
         }
     }
     if (nextFileAction_) nextFileAction_->setEnabled(hasParent);
     if (prevFileAction_) prevFileAction_->setEnabled(hasParent);
     if (parentDirAction_) parentDirAction_->setEnabled(hasParent);
+    if (copyRightNextAction_) copyRightNextAction_->setEnabled(canCopyRight);
+    if (copyLeftNextAction_) copyLeftNextAction_->setEnabled(canCopyLeft);
 }
 
 bool CompareWindow::confirmLeaveEdits(const OpenSession& session,
@@ -4461,6 +4503,77 @@ void CompareWindow::gotoParentFolder()
     }
 }
 
+void CompareWindow::copyChildAndNext(bool toRight)
+{
+    const int idx = activeSessionIndex();
+    if (idx < 0 || !workflowStack_ || workflowStack_->currentWidget() == workbenchPage_) {
+        return;
+    }
+    const QString parentId = sessions_.at(idx).parentId;
+    const QString curRel = sessions_.at(idx).relPath;
+    if (parentId.isEmpty() || curRel.isEmpty()) {
+        return;
+    }
+    const int parentIdx = sessionIndex(parentId);
+    auto* folder = parentIdx >= 0
+        ? qobject_cast<FolderCompareDialog*>(sessions_.at(parentIdx).page)
+        : nullptr;
+    if (!folder) {
+        detachChildren(parentId);
+        return;
+    }
+    if (folder->busy()) {
+        showStatus(text("父文件夹正在运行任务，请等待完成后再复制文件。"), 6000);
+        return;
+    }
+    if (taskRunning(sessions_.at(idx))) {
+        showStatus(text("请先结束当前子会话中的比较任务再复制文件。"), 6000);
+        return;
+    }
+    if (!confirmLeaveEdits(sessions_.at(idx),
+                           text("复制文件并切换"),
+                           text("当前文件包含未保存的文本或字节修改。是否先保存再复制？"),
+                           text("保存并复制"),
+                           text("放弃并复制"))) {
+        return;
+    }
+    const FolderCompareDialog::FileItem next = folder->stepDiffFile(curRel, 1);
+    QString error;
+    if (!folder->copyRel(curRel, toRight, &error)) {
+        showStatus(error, 8000);
+        QMessageBox::warning(this, text("复制文件失败"), error);
+        return;
+    }
+    if (next.valid()) {
+        const int existing = childIndex(parentId, next.relPath);
+        if (existing >= 0 && existing != idx) {
+            activateSession(existing);
+            folder->selectRel(next.relPath);
+            showStatus((toRight ? text("已复制到右侧，已切换到下一差异文件：")
+                                : text("已复制到左侧，已切换到下一差异文件："))
+                           + sessions_.at(existing).title, 5000);
+            return;
+        }
+        if (loadChildFile(idx, parentId, next.relPath, next.leftPath, next.rightPath)) {
+            folder->selectRel(next.relPath);
+            int pos = 0;
+            int total = 0;
+            folder->diffPos(next.relPath, &pos, &total);
+            showStatus((toRight ? text("已复制到右侧；子会话 %1/%2：%3")
+                                : text("已复制到左侧；子会话 %1/%2：%3"))
+                           .arg(pos).arg(total).arg(sessions_.at(idx).title), 5000);
+        }
+        return;
+    }
+    const FolderCompareDialog::FileItem updated = folder->findByRel(curRel);
+    if (updated.valid()) {
+        loadChildFile(idx, parentId, updated.relPath, updated.leftPath, updated.rightPath);
+        folder->selectRel(updated.relPath);
+    }
+    showStatus(toRight ? text("已复制到右侧；已到达父文件夹最后一个差异文件。")
+                       : text("已复制到左侧；已到达父文件夹最后一个差异文件。"), 6000);
+}
+
 void CompareWindow::bindChild(int index,
                               const QString& parentId,
                               const QString& relPath,
@@ -4518,9 +4631,7 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath,
         }
     };
     const bool singleSide = leftPath.isEmpty() != rightPath.isEmpty();
-    const QString routeLeft = leftPath.isEmpty() ? rightPath : leftPath;
-    const QString routeRight = rightPath.isEmpty() ? leftPath : rightPath;
-    const QString workflowId = formatregistry::routeWorkflow(routeLeft, routeRight);
+    const QString workflowId = routeForFiles(leftPath, rightPath);
     if (singleSide) {
         const bool isRight = leftPath.isEmpty();
         const QString& targetPath = isRight ? rightPath : leftPath;
@@ -6216,6 +6327,49 @@ void CompareWindow::openFolderFiles(const QString& leftPath, const QString& righ
     }
 
     openRoutedFiles(leftPath, rightPath, text("文件夹比较"), parentId, relPath);
+}
+
+void CompareWindow::openFolderAsText(const QString& leftPath, const QString& rightPath)
+{
+    if (compareThread_ || searchThread_ || replaceThread_) {
+        QMessageBox::warning(this,
+                             text("任务正在运行"),
+                             text("请等待当前比对或搜索任务结束。"));
+        return;
+    }
+    FolderCompareDialog* folder = qobject_cast<FolderCompareDialog*>(sender());
+    if (!folder && workflowStack_) {
+        folder = qobject_cast<FolderCompareDialog*>(workflowStack_->currentWidget());
+    }
+    QString parentId;
+    QString relPath;
+    if (folder) {
+        for (const OpenSession& s : sessions_) {
+            if (s.page == folder) {
+                parentId = s.sessionId;
+                break;
+            }
+        }
+        relPath = folder->findFile(leftPath, rightPath).relPath;
+    }
+    if (relPath.isEmpty()) {
+        const QString p = !leftPath.isEmpty() ? leftPath : rightPath;
+        relPath = QFileInfo(p).fileName();
+    }
+    openSession(QStringLiteral("text"));
+    auto* td = qobject_cast<TextCompareDialog*>(workflowStack_->currentWidget());
+    if (!td) {
+        return;
+    }
+    if (leftPath.isEmpty() != rightPath.isEmpty()) {
+        const bool isRight = leftPath.isEmpty();
+        td->previewSingleSide(isRight, isRight ? rightPath : leftPath);
+    } else {
+        td->openPair(leftPath, rightPath);
+    }
+    if (!parentId.isEmpty()) {
+        bindChild(activeSessionIndex(), parentId, relPath, leftPath, rightPath);
+    }
 }
 
 void CompareWindow::openArchiveFiles(const QString& leftPath, const QString& rightPath)
@@ -8015,6 +8169,18 @@ void CompareWindow::showCmdPalette()
                       QStringLiteral("fh parent folder back"), QStringLiteral("Alt+Up"),
                       apptheme::IconId::FolderCompare,
                       [this]() { gotoParentFolder(); }});
+    }
+    if (copyRightNextAction_ && copyRightNextAction_->isEnabled()) {
+        items.append({QStringLiteral("child_copy_right"), text("复制到右侧并打开下一差异文件"), text("子会话导航"),
+                      QStringLiteral("fz copy right next"), QStringLiteral("Alt+Shift+R"),
+                      apptheme::IconId::CopyRight,
+                      [this]() { copyChildAndNext(true); }});
+    }
+    if (copyLeftNextAction_ && copyLeftNextAction_->isEnabled()) {
+        items.append({QStringLiteral("child_copy_left"), text("复制到左侧并打开下一差异文件"), text("子会话导航"),
+                      QStringLiteral("fz copy left next"), QStringLiteral("Alt+Shift+L"),
+                      apptheme::IconId::CopyLeft,
+                      [this]() { copyChildAndNext(false); }});
     }
     if (viewRecompareAction_ && viewRecompareAction_->isEnabled()) {
         items.append({QStringLiteral("recompare"), text("重新比较当前会话"), text("当前页命令"),

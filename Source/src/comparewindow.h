@@ -126,6 +126,7 @@ private slots:
     void showMediaCompare();
     void showRegistryCompare();
     void openFolderFiles(const QString& leftPath, const QString& rightPath);
+    void openFolderAsText(const QString& leftPath, const QString& rightPath);
     void openArchiveFiles(const QString& leftPath, const QString& rightPath);
     void openTextOffsets(const QString& leftPath,
                          const QString& rightPath,
@@ -179,6 +180,7 @@ private slots:
     void showCmdPalette();
     void stepChildFile(int dir);
     void gotoParentFolder();
+    void copyChildAndNext(bool toRight);
 
 private:
     struct OpenSession {
@@ -409,6 +411,8 @@ private:
     QAction* nextFileAction_ = nullptr;
     QAction* prevFileAction_ = nullptr;
     QAction* parentDirAction_ = nullptr;
+    QAction* copyRightNextAction_ = nullptr;
+    QAction* copyLeftNextAction_ = nullptr;
     TitleBar* titleBar_ = nullptr;
     QMenuBar* classicMenuBar_ = nullptr;
     QMenu* mainMenuPopup_ = nullptr;

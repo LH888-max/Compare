@@ -56,6 +56,37 @@ public:
             view = qobject_cast<const QAbstractItemView*>(option.widget->parentWidget());
         }
         const bool current = selected && view && view->currentIndex().row() == index.row();
+        const int missingSide = index.data(PairedResultView::MissingSideRole).toInt();
+        const int viewSide = view ? view->property("pairedSide").toInt() : 0;
+        const bool blankMissingPath = missingSide != 0 && missingSide == viewSide
+            && index.column() == 1;
+        if (blankMissingPath) {
+            const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
+            if (selected) {
+                painter->fillRect(option.rect,
+                                  current ? QBrush(apptheme::accentSoftColor(dark))
+                                          : adjusted.palette.highlight());
+                if (current && option.rect.left() <= 1) {
+                    painter->fillRect(QRect(option.rect.left(), option.rect.top(),
+                                            3, option.rect.height()),
+                                      apptheme::accentColor(dark));
+                }
+                painter->save();
+                painter->setClipRect(option.rect);
+                painter->setPen(QColor(71, 85, 105, 140));
+                for (int x = option.rect.left() - option.rect.height();
+                     x < option.rect.right(); x += 6) {
+                    painter->drawLine(x, option.rect.bottom(),
+                                      x + option.rect.height(), option.rect.top());
+                }
+                painter->restore();
+            } else {
+                painter->fillRect(
+                    option.rect,
+                    QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern));
+            }
+            return;
+        }
         if (selected || background.style() != Qt::NoBrush) {
             const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
             const QBrush fill = current ? QBrush(apptheme::accentSoftColor(dark))
@@ -421,6 +452,8 @@ PairedResultView::PairedResultView(QWidget* parent)
 
     configureTable(leftView_);
     configureTable(rightView_);
+    leftView_->setProperty("pairedSide", 1);
+    rightView_->setProperty("pairedSide", 2);
 
     QHBoxLayout* titles = new QHBoxLayout(titleRow_);
     titles->setContentsMargins(21, 0, 0, 0);
@@ -478,10 +511,17 @@ PairedResultView::PairedResultView(QWidget* parent)
         if (!model_ || !view) return;
         const QModelIndex cur = view->currentIndex();
         if (!cur.isValid()) return;
+        const int viewSide = view->property("pairedSide").toInt();
         QStringList cells;
         for (int col = 0; col < model_->columnCount(); ++col) {
             if (view->isColumnHidden(col)) continue;
-            cells.append(model_->index(cur.row(), col).data(Qt::DisplayRole).toString());
+            const QModelIndex cellIdx = model_->index(cur.row(), col);
+            const int missingSide = cellIdx.data(PairedResultView::MissingSideRole).toInt();
+            if (col == 1 && missingSide != 0 && missingSide == viewSide) {
+                cells.append(QString());
+            } else {
+                cells.append(cellIdx.data(Qt::DisplayRole).toString());
+            }
         }
         if (QClipboard* cb = QApplication::clipboard()) {
             cb->setText(cells.join(QLatin1Char('\t')));
@@ -498,12 +538,23 @@ PairedResultView::PairedResultView(QWidget* parent)
                 [this, view, copyRowText](const QPoint& pos) {
             if (!model_) return;
             const QModelIndex idx = view->indexAt(pos);
+            const int viewSide = view->property("pairedSide").toInt();
             QMenu menu(view);
+            if (idx.isValid() && menuHook_) {
+                menuHook_(menu, idx.row(), viewSide);
+                if (!menu.actions().isEmpty()) {
+                    menu.addSeparator();
+                }
+            }
             if (idx.isValid()) {
+                const int missingSide = idx.data(PairedResultView::MissingSideRole).toInt();
+                const QString cellText = (idx.column() == 1 && missingSide != 0 && missingSide == viewSide)
+                    ? QString() : idx.data(Qt::DisplayRole).toString();
                 QAction* copyCell = menu.addAction(text("复制单元格"));
-                connect(copyCell, &QAction::triggered, this, [idx]() {
+                copyCell->setEnabled(!cellText.isEmpty());
+                connect(copyCell, &QAction::triggered, this, [cellText]() {
                     if (QClipboard* cb = QApplication::clipboard()) {
-                        cb->setText(idx.data(Qt::DisplayRole).toString());
+                        cb->setText(cellText);
                     }
                 });
                 QAction* copyRow = menu.addAction(text("复制整行 (Ctrl+C)"));
@@ -617,6 +668,11 @@ bool PairedResultView::selectRow(int row)
     rightView_->scrollTo(index, QAbstractItemView::PositionAtCenter);
     updateNavigationLabel();
     return true;
+}
+
+void PairedResultView::setMenuHook(MenuHook hook)
+{
+    menuHook_ = std::move(hook);
 }
 
 void PairedResultView::attachNav(ResponsiveCommandBar* bar)
