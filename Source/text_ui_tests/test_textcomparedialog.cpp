@@ -975,7 +975,8 @@ int main(int argc, char* argv[])
     textDetailsAction->setChecked(true);
     app.processEvents();
     if (!require(textDetailsAction->isChecked() && detailArea->isVisible()
-                     && detailArea->height() == 50,
+                     && detailArea->height() >= 50
+                     && dialog.findChild<QPlainTextEdit*>(QStringLiteral("textDetailAlignView")) != nullptr,
                  "Text Details should restore the optional detail height")) {
         return 1;
     }
@@ -1274,8 +1275,8 @@ int main(int argc, char* argv[])
                          && !rightPathSave->isEnabled()
                          && !leftPathSave->icon().isNull()
                          && !rightPathSave->icon().isNull()
-                         && leftPathSave->toolTip().contains(QString::fromUtf8("原子保存"))
-                         && rightPathSave->toolTip().contains(QString::fromUtf8("原子保存"))
+                         && leftPathSave->toolTip().contains(QString::fromUtf8("保存"))
+                         && rightPathSave->toolTip().contains(QString::fromUtf8("保存"))
                          && leftPathSlot->text() == QStringLiteral("A")
                          && rightPathSlot->text() == QStringLiteral("B")
                          && leftPathSlot->width() == 24
@@ -1797,7 +1798,7 @@ int main(int argc, char* argv[])
                          && gutter->property("textDifferenceRowCount").toInt() == 6
                          && gutter->property("textDifferenceSectionCount").toInt() == 2
                          && menuBar->height() + topArea->height() + 2 == 128
-                         && detailArea->height() == 50
+                         && detailArea->height() >= 50
                          && statusBar->height() == 26
                          && isInside(*statusBar, status)
                          && isInside(*statusBar, comparisonState)

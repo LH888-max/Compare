@@ -25,6 +25,7 @@
 #include <QComboBox>
 #include <QFile>
 #include <QFileDialog>
+#include <QFormLayout>
 #include <QFileInfo>
 #include <QFrame>
 #include <QGridLayout>
@@ -2299,11 +2300,11 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         button->setAutoRaise(true);
         button->setEnabled(false);
         button->setIcon(apptheme::icon(apptheme::IconId::Save));
-        button->setToolTip(text("进入主窗格编辑后，可原子保存这一侧的未保存内容。"));
+        button->setToolTip(text("进入主窗格编辑后，可保存这一侧的未保存内容。"));
         button->setAccessibleDescription(button->toolTip());
     }
-    leftSaveButton_->setAccessibleName(text("原子保存左侧文本"));
-    rightSaveButton_->setAccessibleName(text("原子保存右侧文本"));
+    leftSaveButton_->setAccessibleName(text("保存左侧文本"));
+    rightSaveButton_->setAccessibleName(text("保存右侧文本"));
     paths->addWidget(leftPathLabel, 0, 0);
     paths->addWidget(leftEdit_, 0, 1);
     paths->addWidget(leftButton_, 0, 2);
@@ -2505,8 +2506,11 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
 
     findBar_ = new QFrame(sessionContent);
     findBar_->setObjectName(QStringLiteral("textFindBar"));
-    QHBoxLayout* findLayout = new QHBoxLayout(findBar_);
-    findLayout->setContentsMargins(8, 4, 8, 4);
+    QVBoxLayout* findBarRoot = new QVBoxLayout(findBar_);
+    findBarRoot->setContentsMargins(8, 4, 8, 4);
+    findBarRoot->setSpacing(4);
+    QHBoxLayout* findLayout = new QHBoxLayout;
+    findLayout->setContentsMargins(0, 0, 0, 0);
     findLayout->setSpacing(6);
     QLabel* findLabel = new QLabel(text("查找："), findBar_);
     findEdit_ = new QLineEdit(findBar_);
@@ -2520,6 +2524,8 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     findNextBtn->setText(text("下一个"));
     findNextBtn->setAutoRaise(true);
     findCaseCheck_ = new QCheckBox(text("区分大小写"), findBar_);
+    findRegexCheck_ = new QCheckBox(text("正则"), findBar_);
+    findRegexCheck_->setObjectName(QStringLiteral("textFindRegex"));
     findStatus_ = new QLabel(findBar_);
     findStatus_->setObjectName(QStringLiteral("textFindStatus"));
     QToolButton* findCloseBtn = new QToolButton(findBar_);
@@ -2531,8 +2537,32 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     findLayout->addWidget(findPrevBtn);
     findLayout->addWidget(findNextBtn);
     findLayout->addWidget(findCaseCheck_);
+    findLayout->addWidget(findRegexCheck_);
     findLayout->addWidget(findStatus_);
     findLayout->addWidget(findCloseBtn);
+    findBarRoot->addLayout(findLayout);
+
+    replaceRow_ = new QWidget(findBar_);
+    replaceRow_->setObjectName(QStringLiteral("textReplaceRow"));
+    QHBoxLayout* replaceLayout = new QHBoxLayout(replaceRow_);
+    replaceLayout->setContentsMargins(0, 0, 0, 0);
+    replaceLayout->setSpacing(6);
+    QLabel* replaceLabel = new QLabel(text("替换："), replaceRow_);
+    replaceEdit_ = new QLineEdit(replaceRow_);
+    replaceEdit_->setObjectName(QStringLiteral("textReplaceEdit"));
+    replaceEdit_->setPlaceholderText(text("替换为（支持正则分组 \\1 或普通文本）"));
+    replaceEdit_->setClearButtonEnabled(true);
+    QPushButton* replaceOneBtn = new QPushButton(text("替换"), replaceRow_);
+    replaceOneBtn->setObjectName(QStringLiteral("textReplaceOneButton"));
+    QPushButton* replaceAllBtn = new QPushButton(text("全部替换"), replaceRow_);
+    replaceAllBtn->setObjectName(QStringLiteral("textReplaceAllButton"));
+    replaceLayout->addWidget(replaceLabel);
+    replaceLayout->addWidget(replaceEdit_, 1);
+    replaceLayout->addWidget(replaceOneBtn);
+    replaceLayout->addWidget(replaceAllBtn);
+    replaceRow_->hide();
+    findBarRoot->addWidget(replaceRow_);
+
     findBar_->hide();
     sessionContentLayout->addWidget(findBar_);
 
@@ -2541,14 +2571,21 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     });
     connect(findPrevBtn, &QToolButton::clicked, this, [this]() { runFind(true); });
     connect(findNextBtn, &QToolButton::clicked, this, [this]() { runFind(false); });
+    connect(replaceOneBtn, &QPushButton::clicked, this, [this]() { runReplace(false); });
+    connect(replaceAllBtn, &QPushButton::clicked, this, [this]() { runReplace(true); });
+    connect(replaceEdit_, &QLineEdit::returnPressed, this, [this]() { runReplace(false); });
     connect(findCloseBtn, &QToolButton::clicked, this, [this]() {
         findBar_->hide();
+        replaceRow_->hide();
         if (TextPreviewEdit* ed = focusedPreview()) ed->setFocus();
         else leftPreview_->setFocus();
     });
     QShortcut* findSc = new QShortcut(QKeySequence::Find, this);
     findSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(findSc, &QShortcut::activated, this, &TextCompareDialog::showFindBar);
+    connect(findSc, &QShortcut::activated, this, [this]() { showFindBar(false); });
+    QShortcut* replaceSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+H")), this);
+    replaceSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(replaceSc, &QShortcut::activated, this, [this]() { showFindBar(true); });
     QShortcut* findNextSc = new QShortcut(QKeySequence(Qt::Key_F3), this);
     findNextSc->setContext(Qt::WidgetWithChildrenShortcut);
     connect(findNextSc, &QShortcut::activated, this, [this]() {
@@ -2635,6 +2672,12 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     addButtonAction(fileMenu, text("选择右侧文件..."), rightButton_);
     addButtonAction(fileMenu, text("保存左侧文本"), leftSaveButton_);
     addButtonAction(fileMenu, text("保存右侧文本"), rightSaveButton_);
+    QAction* saveLeftFormatAct = fileMenu->addAction(text("另存左侧（转换编码/换行）..."));
+    saveLeftFormatAct->setObjectName(QStringLiteral("textSaveLeftFormatAction"));
+    connect(saveLeftFormatAct, &QAction::triggered, this, [this]() { saveInlineWithFormat(false); });
+    QAction* saveRightFormatAct = fileMenu->addAction(text("另存右侧（转换编码/换行）..."));
+    saveRightFormatAct->setObjectName(QStringLiteral("textSaveRightFormatAction"));
+    connect(saveRightFormatAct, &QAction::triggered, this, [this]() { saveInlineWithFormat(true); });
     addButtonAction(fileMenu, text("导出报告..."), exportButton_);
     fileMenu->addSeparator();
     printPreviewAction_ = fileMenu->addAction(text("打印预览..."));
@@ -2647,8 +2690,53 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     connect(exportPdfAction_, &QAction::triggered, this, &TextCompareDialog::promptExportPdf);
     QMenu* editMenu = menuBar->addMenu(text("编辑(E)"));
     addButtonAction(editMenu, text("主窗格编辑"), editButton_);
+    undoEditAction_ = editMenu->addAction(text("撤销编辑 (Ctrl+Z)"));
+    undoEditAction_->setObjectName(QStringLiteral("textUndoEditAction"));
+    connect(undoEditAction_, &QAction::triggered, this, [this]() {
+        if (!inlineEditing_) return;
+        TextPreviewEdit* ed = focusedPreview();
+        if (!ed) ed = leftPreview_;
+        if (ed && ed->document()->isUndoAvailable()) {
+            ed->undo();
+            setInlineDirty();
+            scheduleInlineRecompare();
+        }
+    });
+    redoEditAction_ = editMenu->addAction(text("重做编辑 (Ctrl+Y)"));
+    redoEditAction_->setObjectName(QStringLiteral("textRedoEditAction"));
+    connect(redoEditAction_, &QAction::triggered, this, [this]() {
+        if (!inlineEditing_) return;
+        TextPreviewEdit* ed = focusedPreview();
+        if (!ed) ed = leftPreview_;
+        if (ed && ed->document()->isRedoAvailable()) {
+            ed->redo();
+            setInlineDirty();
+            scheduleInlineRecompare();
+        }
+    });
+    connect(editMenu, &QMenu::aboutToShow, this, [this]() {
+        TextPreviewEdit* ed = focusedPreview();
+        if (!ed) ed = leftPreview_;
+        undoEditAction_->setEnabled(inlineEditing_ && ed && ed->document()->isUndoAvailable());
+        redoEditAction_->setEnabled(inlineEditing_ && ed && ed->document()->isRedoAvailable());
+        const bool canCopySel = !thread_ && previewDocumentsLoaded_;
+        if (copySelectionToRightAction_) copySelectionToRightAction_->setEnabled(canCopySel);
+        if (copySelectionToLeftAction_) copySelectionToLeftAction_->setEnabled(canCopySel);
+    });
+    editMenu->addSeparator();
     editMenu->addAction(copyToRightAction_);
     editMenu->addAction(copyToLeftAction_);
+    copySelectionToRightAction_ = editMenu->addAction(text("复制当前行/选区到右侧"));
+    copySelectionToRightAction_->setObjectName(QStringLiteral("textCopySelectionToRightAction"));
+    connect(copySelectionToRightAction_, &QAction::triggered, this,
+            [this]() { copySelectedLinesInline(true); });
+    copySelectionToLeftAction_ = editMenu->addAction(text("复制当前行/选区到左侧"));
+    copySelectionToLeftAction_->setObjectName(QStringLiteral("textCopySelectionToLeftAction"));
+    connect(copySelectionToLeftAction_, &QAction::triggered, this,
+            [this]() { copySelectedLinesInline(false); });
+    QAction* replaceMenuAct = editMenu->addAction(text("查找与替换 (Ctrl+H)..."));
+    replaceMenuAct->setObjectName(QStringLiteral("textFindReplaceAction"));
+    connect(replaceMenuAct, &QAction::triggered, this, [this]() { showFindBar(true); });
     editMenu->addSeparator();
     pasteLeftAction_ = editMenu->addAction(apptheme::icon(apptheme::IconId::Clipboard),
                                            text("粘贴剪贴板到左侧"));
@@ -2896,13 +2984,13 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     QFrame* detailArea = new QFrame(this);
     detailArea->setObjectName(QStringLiteral("textDetailArea"));
     detailArea->setFrameShape(QFrame::StyledPanel);
-    detailArea->setFixedHeight(50);
+    detailArea->setFixedHeight(104);
     connect(textDetailsAction, &QAction::toggled,
             detailArea, &QWidget::setVisible);
     detailArea->setVisible(textDetailsAction->isChecked());
     QVBoxLayout* detailLayout = new QVBoxLayout(detailArea);
     detailLayout->setContentsMargins(0, 2, 0, 2);
-    detailLayout->setSpacing(0);
+    detailLayout->setSpacing(1);
     QHBoxLayout* detailHeaderLayout = new QHBoxLayout;
     detailHeaderLayout->setContentsMargins(0, 0, 0, 0);
     detailHeaderLayout->setSpacing(8);
@@ -2915,6 +3003,16 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     lineDetailLayout->addWidget(leftLineDetailLabel_);
     lineDetailLayout->addWidget(rightLineDetailLabel_);
     detailLayout->addLayout(lineDetailLayout);
+    detailAlignView_ = new QPlainTextEdit(detailArea);
+    detailAlignView_->setObjectName(QStringLiteral("textDetailAlignView"));
+    detailAlignView_->setReadOnly(true);
+    detailAlignView_->setLineWrapMode(QPlainTextEdit::NoWrap);
+    detailAlignView_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    detailAlignView_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    detailAlignView_->setFont(apptheme::monoFont(9));
+    detailAlignView_->setFixedHeight(48);
+    detailAlignView_->setFrameShape(QFrame::NoFrame);
+    detailLayout->addWidget(detailAlignView_);
 
     sessionStatusBar->addIndicator(statusIconLabel_, true);
     sessionStatusBar->addIndicator(comparisonStateLabel_);
@@ -4246,7 +4344,7 @@ bool TextCompareDialog::saveInlineTo(bool rightSide, const QString& path)
     }
     encodingLabel_->setText(encodingCapsuleText(pathText(leftEdit_), pathText(rightEdit_)));
     setInlineDirty();
-    statusLabel_->setText(sideName + text("文本已原子保存：") + path);
+    statusLabel_->setText(sideName + text("文本已保存：") + path);
     return true;
 }
 
@@ -4310,7 +4408,7 @@ bool TextCompareDialog::saveInlineSide(textedit::TextDocumentSnapshot* snapshot,
         rightMetadataLabel_->setText(fileMetadataText(comparedRightPath_));
     }
     setInlineDirty();
-    statusLabel_->setText(sideName + text("文本已原子保存。"));
+    statusLabel_->setText(sideName + text("文本已保存。"));
     return true;
 }
 
@@ -4762,10 +4860,97 @@ void TextCompareDialog::applyHunkInline(int row, bool leftToRight)
         : text("已就地采纳差异段到左侧（Ctrl+Z 撤销，Ctrl+S 保存）。"));
 }
 
-void TextCompareDialog::showFindBar()
+void TextCompareDialog::copySelectedLinesInline(bool leftToRight)
+{
+    if (thread_ || !previewDocumentsLoaded_) return;
+    TextPreviewEdit* source = leftToRight ? leftPreview_ : rightPreview_;
+    TextPreviewEdit* target = leftToRight ? rightPreview_ : leftPreview_;
+    if (!source || !target) return;
+
+    QTextCursor srcCur = source->textCursor();
+    const int selStart = srcCur.selectionStart();
+    const int selEnd = srcCur.selectionEnd();
+    const int startBlock = source->document()->findBlock(selStart).blockNumber();
+    int endBlock = source->document()->findBlock(selEnd).blockNumber();
+    if (selEnd > selStart && endBlock > startBlock
+        && source->document()->findBlockByNumber(endBlock).position() == selEnd) {
+        --endBlock;
+    }
+    if (startBlock < 0 || endBlock < startBlock) return;
+
+    QStringList chosenLines;
+    quint64 tgtStart = 0;
+    quint64 tgtEnd = 0;
+    for (int b = startBlock; b <= endBlock; ++b) {
+        const quint64 sLine = source->sourceLineAt(b);
+        if (sLine > 0) {
+            chosenLines.append(source->document()->findBlockByNumber(b).text());
+        }
+        const quint64 tLine = target->sourceLineAt(b);
+        if (tLine > 0) {
+            if (tgtStart == 0) tgtStart = tLine;
+            tgtEnd = tLine;
+        }
+    }
+    if (chosenLines.isEmpty() && tgtStart == 0) return;
+
+    if (!inlineEditing_) {
+        openEditor();
+        if (!inlineEditing_) return;
+    }
+
+    QTextDocument* doc = target->document();
+    const int totalBlocks = doc->blockCount();
+    QTextCursor cur(doc);
+    cur.beginEditBlock();
+    if (tgtStart > 0 && tgtEnd >= tgtStart) {
+        const int sIdx = qBound(0, static_cast<int>(tgtStart - 1), totalBlocks - 1);
+        const int eIdx = qBound(sIdx, static_cast<int>(tgtEnd - 1), totalBlocks - 1);
+        const QTextBlock sb = doc->findBlockByNumber(sIdx);
+        const QTextBlock eb = doc->findBlockByNumber(eIdx);
+        cur.setPosition(sb.position());
+        if (chosenLines.isEmpty()) {
+            if (eIdx + 1 < totalBlocks) {
+                cur.setPosition(doc->findBlockByNumber(eIdx + 1).position(), QTextCursor::KeepAnchor);
+            } else if (sIdx > 0) {
+                cur.setPosition(doc->findBlockByNumber(sIdx - 1).position()
+                                + doc->findBlockByNumber(sIdx - 1).length() - 1);
+                cur.setPosition(eb.position() + eb.length() - 1, QTextCursor::KeepAnchor);
+            } else {
+                cur.setPosition(eb.position() + eb.length() - 1, QTextCursor::KeepAnchor);
+            }
+            cur.removeSelectedText();
+        } else {
+            cur.setPosition(eb.position() + eb.length() - 1, QTextCursor::KeepAnchor);
+            cur.insertText(chosenLines.join(QLatin1Char('\n')));
+        }
+    } else if (!chosenLines.isEmpty()) {
+        const int insIdx = qBound(0, startBlock, totalBlocks);
+        if (insIdx < totalBlocks) {
+            cur.setPosition(doc->findBlockByNumber(insIdx).position());
+            cur.insertText(chosenLines.join(QLatin1Char('\n')) + QLatin1Char('\n'));
+        } else {
+            cur.movePosition(QTextCursor::End);
+            if (!doc->isEmpty() && !doc->toPlainText().endsWith(QLatin1Char('\n'))) {
+                cur.insertText(QStringLiteral("\n"));
+            }
+            cur.insertText(chosenLines.join(QLatin1Char('\n')));
+        }
+    }
+    cur.endEditBlock();
+    target->setTextCursor(cur);
+    setInlineDirty();
+    recompareInlineText();
+    statusLabel_->setText(leftToRight
+        ? text("已复制所选 %1 行到右侧（Ctrl+Z 撤销，Ctrl+S 保存）。").arg(chosenLines.size())
+        : text("已复制所选 %1 行到左侧（Ctrl+Z 撤销，Ctrl+S 保存）。").arg(chosenLines.size()));
+}
+
+void TextCompareDialog::showFindBar(bool withReplace)
 {
     if (!findBar_ || !findEdit_) return;
     findBar_->show();
+    if (replaceRow_) replaceRow_->setVisible(withReplace);
     findEdit_->setFocus(Qt::ShortcutFocusReason);
     findEdit_->selectAll();
 }
@@ -4783,12 +4968,37 @@ void TextCompareDialog::runFind(bool backwards)
     QTextDocument::FindFlags flags;
     if (backwards) flags |= QTextDocument::FindBackward;
     if (findCaseCheck_ && findCaseCheck_->isChecked()) flags |= QTextDocument::FindCaseSensitively;
-    bool found = target->find(needle, flags);
-    if (!found) {
-        QTextCursor wrap = target->textCursor();
-        wrap.movePosition(backwards ? QTextCursor::End : QTextCursor::Start);
-        target->setTextCursor(wrap);
+
+    const bool useRegex = findRegexCheck_ && findRegexCheck_->isChecked();
+    bool found = false;
+    if (useRegex) {
+        QRegularExpression::PatternOptions opts = QRegularExpression::NoPatternOption;
+        if (!(findCaseCheck_ && findCaseCheck_->isChecked())) {
+            opts |= QRegularExpression::CaseInsensitiveOption;
+        }
+        const QRegularExpression re(needle, opts);
+        if (!re.isValid()) {
+            findStatus_->setText(text("正则无效：") + re.errorString());
+            return;
+        }
+        QTextCursor foundCur = target->document()->find(re, target->textCursor(), flags);
+        if (foundCur.isNull()) {
+            QTextCursor wrap = target->textCursor();
+            wrap.movePosition(backwards ? QTextCursor::End : QTextCursor::Start);
+            foundCur = target->document()->find(re, wrap, flags);
+        }
+        if (!foundCur.isNull()) {
+            target->setTextCursor(foundCur);
+            found = true;
+        }
+    } else {
         found = target->find(needle, flags);
+        if (!found) {
+            QTextCursor wrap = target->textCursor();
+            wrap.movePosition(backwards ? QTextCursor::End : QTextCursor::Start);
+            target->setTextCursor(wrap);
+            found = target->find(needle, flags);
+        }
     }
     if (found) {
         target->centerCursor();
@@ -4796,6 +5006,174 @@ void TextCompareDialog::runFind(bool backwards)
         findStatus_->setText(text("第 %1 行").arg(line));
     } else {
         findStatus_->setText(text("未找到匹配项"));
+    }
+}
+
+void TextCompareDialog::runReplace(bool replaceAll)
+{
+    if (!findEdit_ || !replaceEdit_) return;
+    const QString needle = findEdit_->text();
+    if (needle.isEmpty()) {
+        findStatus_->setText(text("请输入查找内容"));
+        return;
+    }
+    if (!inlineEditing_) {
+        openEditor();
+        if (!inlineEditing_) return;
+    }
+    TextPreviewEdit* target = focusedPreview();
+    if (!target) target = leftPreview_;
+    const QString replacement = replaceEdit_->text();
+    const bool caseSensitive = findCaseCheck_ && findCaseCheck_->isChecked();
+    const bool useRegex = findRegexCheck_ && findRegexCheck_->isChecked();
+
+    QRegularExpression re;
+    if (useRegex) {
+        re = QRegularExpression(needle,
+            caseSensitive ? QRegularExpression::NoPatternOption
+                          : QRegularExpression::CaseInsensitiveOption);
+        if (!re.isValid()) {
+            findStatus_->setText(text("正则无效：") + re.errorString());
+            return;
+        }
+    }
+
+    QTextDocument::FindFlags flags;
+    if (caseSensitive) flags |= QTextDocument::FindCaseSensitively;
+
+    int replaced = 0;
+    if (!replaceAll) {
+        QTextCursor cur = target->textCursor();
+        bool matchesSelection = false;
+        if (cur.hasSelection()) {
+            const QString sel = cur.selectedText();
+            if (useRegex) {
+                const QRegularExpressionMatch m = re.match(sel);
+                matchesSelection = m.hasMatch() && m.capturedLength() == sel.size();
+            } else {
+                matchesSelection = (sel.compare(needle, caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0);
+            }
+        }
+        if (matchesSelection) {
+            cur.beginEditBlock();
+            if (useRegex) {
+                QString out = cur.selectedText();
+                out.replace(re, replacement);
+                cur.insertText(out);
+            } else {
+                cur.insertText(replacement);
+            }
+            cur.endEditBlock();
+            target->setTextCursor(cur);
+            replaced = 1;
+        }
+        runFind(false);
+    } else {
+        QTextCursor cur(target->document());
+        cur.movePosition(QTextCursor::Start);
+        QTextCursor editCur(target->document());
+        editCur.beginEditBlock();
+        while (true) {
+            QTextCursor found = useRegex
+                ? target->document()->find(re, cur, flags)
+                : target->document()->find(needle, cur, flags);
+            if (found.isNull()) break;
+            if (found.selectedText().isEmpty()) {
+                if (!found.movePosition(QTextCursor::NextCharacter)) break;
+                cur = found;
+                continue;
+            }
+            if (useRegex) {
+                QString out = found.selectedText();
+                out.replace(re, replacement);
+                found.insertText(out);
+            } else {
+                found.insertText(replacement);
+            }
+            cur = found;
+            ++replaced;
+        }
+        editCur.endEditBlock();
+    }
+
+    if (replaced > 0) {
+        setInlineDirty();
+        scheduleInlineRecompare();
+        findStatus_->setText(text("已替换 %1 处").arg(replaced));
+    } else if (replaceAll) {
+        findStatus_->setText(text("未找到匹配项"));
+    }
+}
+
+void TextCompareDialog::saveInlineWithFormat(bool rightSide)
+{
+    if (!inlineEditing_) {
+        openEditor();
+        if (!inlineEditing_) return;
+    }
+    textedit::TextDocumentSnapshot* snapshot = rightSide ? &inlineRightSnapshot_ : &inlineLeftSnapshot_;
+    TextPreviewEdit* editor = rightSide ? rightPreview_ : leftPreview_;
+    const QString sideName = rightSide ? text("右侧") : text("左侧");
+
+    QDialog dlg(this);
+    dlg.setWindowTitle(text("保存%1文本（编码与换行格式）").arg(sideName));
+    auto* lay = new QVBoxLayout(&dlg);
+    auto* form = new QFormLayout;
+    auto* pathEdit = new QLineEdit(snapshot->path, &dlg);
+    auto* browseBtn = new QPushButton(text("浏览..."), &dlg);
+    auto* pathRow = new QHBoxLayout;
+    pathRow->addWidget(pathEdit, 1);
+    pathRow->addWidget(browseBtn);
+    connect(browseBtn, &QPushButton::clicked, &dlg, [&dlg, pathEdit, sideName]() {
+        const QString p = QFileDialog::getSaveFileName(
+            &dlg, text("选择%1保存路径").arg(sideName), pathEdit->text());
+        if (!p.isEmpty()) pathEdit->setText(p);
+    });
+
+    auto* encCombo = new QComboBox(&dlg);
+    encCombo->addItem(text("UTF-8（无 BOM）"), static_cast<int>(textcodec::Encoding::Utf8));
+    encCombo->addItem(text("UTF-8（带 BOM）"), static_cast<int>(textcodec::Encoding::Utf8Bom));
+    encCombo->addItem(text("UTF-16 LE"), static_cast<int>(textcodec::Encoding::Utf16Le));
+    encCombo->addItem(text("UTF-16 BE"), static_cast<int>(textcodec::Encoding::Utf16Be));
+    encCombo->addItem(text("GB18030"), static_cast<int>(textcodec::Encoding::Gb18030));
+    const int curEncIdx = encCombo->findData(static_cast<int>(snapshot->encoding));
+    if (curEncIdx >= 0) encCombo->setCurrentIndex(curEncIdx);
+
+    auto* eolCombo = new QComboBox(&dlg);
+    eolCombo->addItem(text("CRLF (Windows \\r\\n)"), QByteArray("\r\n"));
+    eolCombo->addItem(text("LF (Unix \\n)"), QByteArray("\n"));
+    eolCombo->setCurrentIndex(snapshot->lineEnding == "\n" ? 1 : 0);
+
+    form->addRow(text("目标文件"), pathRow);
+    form->addRow(text("字符编码"), encCombo);
+    form->addRow(text("换行格式"), eolCombo);
+    lay->addLayout(form);
+
+    auto* btnRow = new QHBoxLayout;
+    btnRow->addStretch();
+    auto* okBtn = new QPushButton(text("保存"), &dlg);
+    auto* cancelBtn = new QPushButton(text("取消"), &dlg);
+    okBtn->setDefault(true);
+    connect(okBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
+    connect(cancelBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
+    btnRow->addWidget(okBtn);
+    btnRow->addWidget(cancelBtn);
+    lay->addLayout(btnRow);
+
+    if (dlg.exec() != QDialog::Accepted) return;
+    const QString targetPath = pathEdit->text().trimmed();
+    if (targetPath.isEmpty()) return;
+
+    const auto chosenEnc = static_cast<textcodec::Encoding>(encCombo->currentData().toInt());
+    snapshot->encoding = chosenEnc;
+    snapshot->hasBom = (chosenEnc == textcodec::Encoding::Utf8Bom
+                        || chosenEnc == textcodec::Encoding::Utf16Le
+                        || chosenEnc == textcodec::Encoding::Utf16Be);
+    snapshot->utf8Bom = (chosenEnc == textcodec::Encoding::Utf8Bom);
+    snapshot->lineEnding = eolCombo->currentData().toByteArray();
+
+    if (!saveInlineTo(rightSide, targetPath)) {
+        QMessageBox::critical(this, text("保存失败"), statusLabel_->text());
     }
 }
 
@@ -5630,6 +6008,10 @@ void TextCompareDialog::setLineDetails(int row)
         rightLineDetailLabel_->setText(text("» -"));
         leftRulerLabel_->setText(text("-:-"));
         rightRulerLabel_->setText(text("-:-"));
+        if (detailAlignView_) {
+            detailAlignView_->clear();
+            detailAlignView_->setExtraSelections({});
+        }
         return;
     }
     const textcompare::TextDifference& difference = differences_.at(row);
@@ -5677,6 +6059,46 @@ void TextCompareDialog::setLineDetails(int row)
     rightLineDetailLabel_->setToolTip(showAlignment ? detailToolTip
         : text("B 行 %1：%2").arg(lineText(difference.lineB),
                                 showHex ? rightValue : rightText));
+    if (detailAlignView_) {
+        const QString fullA = difference.lineA == 0 ? text("<缺失>") : leftText;
+        const QString fullB = difference.lineB == 0 ? text("<缺失>") : rightText;
+        const QString prefixA = text("A %1 | ").arg(lineText(difference.lineA));
+        const QString prefixB = text("B %1 | ").arg(lineText(difference.lineB));
+        detailAlignView_->setPlainText(prefixA + fullA + QLatin1Char('\n') + prefixB + fullB);
+        QList<QTextEdit::ExtraSelection> sels;
+        if (difference.lineA > 0 && difference.lineB > 0) {
+            const textcompare::InlineDifference inl = textcompare::compareInlineText(
+                leftText, rightText, comparedOptions_);
+            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+            QTextCharFormat redFmt;
+            redFmt.setBackground(dark ? QColor(110, 38, 42) : QColor(255, 200, 204));
+            redFmt.setForeground(dark ? QColor(255, 210, 210) : QColor(150, 20, 25));
+            QTextCharFormat blueFmt;
+            blueFmt.setBackground(dark ? QColor(30, 62, 108) : QColor(198, 226, 255));
+            blueFmt.setForeground(dark ? QColor(208, 232, 255) : QColor(18, 70, 145));
+            const QTextBlock b0 = detailAlignView_->document()->findBlockByNumber(0);
+            const QTextBlock b1 = detailAlignView_->document()->findBlockByNumber(1);
+            for (const auto& r : inl.rangesA) {
+                QTextEdit::ExtraSelection s;
+                s.format = redFmt;
+                s.cursor = QTextCursor(b0);
+                s.cursor.setPosition(b0.position() + prefixA.size() + r.start);
+                s.cursor.setPosition(b0.position() + prefixA.size() + r.start + r.length,
+                                     QTextCursor::KeepAnchor);
+                sels.append(s);
+            }
+            for (const auto& r : inl.rangesB) {
+                QTextEdit::ExtraSelection s;
+                s.format = blueFmt;
+                s.cursor = QTextCursor(b1);
+                s.cursor.setPosition(b1.position() + prefixB.size() + r.start);
+                s.cursor.setPosition(b1.position() + prefixB.size() + r.start + r.length,
+                                     QTextCursor::KeepAnchor);
+                sels.append(s);
+            }
+        }
+        detailAlignView_->setExtraSelections(sels);
+    }
 }
 
 void TextCompareDialog::applyDifferenceHighlights(int row)

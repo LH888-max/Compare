@@ -125,6 +125,28 @@ int main(int argc, char* argv[])
                          && snapshot.text == u16BeText,
                          "loader should decode UTF-16 BE BOM files");
 
+    // V5.8-2: Cross-encoding & line-ending conversion save (UTF-8 -> GB18030 + CRLF -> UTF-16LE + LF)
+    {
+        const QString convPath = directory.filePath(QStringLiteral("convert.txt"));
+        textedit::TextDocumentSnapshot convSnap;
+        convSnap.encoding = textcodec::Encoding::Gb18030;
+        convSnap.hasBom = false;
+        convSnap.utf8Bom = false;
+        convSnap.lineEnding = QByteArray("\r\n");
+        const QString sample = QString::fromUtf8("编码转换测试\n第二行\n");
+        failures += !require(textedit::saveTextDocumentAs(convPath, &convSnap, sample, &error)
+                             && readFile(convPath) == textcodec::encodeText(
+                                 sample, textcodec::Encoding::Gb18030, false, QByteArray("\r\n")),
+                             "saveTextDocumentAs should convert to GB18030 + CRLF");
+        convSnap.encoding = textcodec::Encoding::Utf16Le;
+        convSnap.hasBom = true;
+        convSnap.lineEnding = QByteArray("\n");
+        failures += !require(textedit::saveTextDocumentAs(convPath, &convSnap, sample, &error)
+                             && readFile(convPath) == textcodec::encodeText(
+                                 sample, textcodec::Encoding::Utf16Le, true, QByteArray("\n")),
+                             "saveTextDocumentAs should convert to UTF-16LE BOM + LF");
+    }
+
     // Invalid binary / truncated bytes must still be rejected in Chinese without data loss
     const QByteArray binaryBytes("\x00\x01\x02\x80\xFF", 5);
     failures += !require(writeFile(path, binaryBytes)
