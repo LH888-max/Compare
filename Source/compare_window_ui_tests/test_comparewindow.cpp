@@ -3864,13 +3864,14 @@ void WindowTests::tableLifecycle()
     QTRY_VERIFY_WITH_TIMEOUT(!page->busy() && status->text().contains(QStringLiteral("内容相同")), 5000);
     QCOMPARE(page->inputPath(true), c);
 
-    // 3. Invalid directory or mixed format drop shows Chinese status and keeps current inputs.
+    // 3. Invalid directory drop shows Chinese status; CSV + HTML cross-format drop compares directly.
     QVERIFY(sendDrop(leftView, {dir.path()}));
     QVERIFY2(status->text().contains(QStringLiteral("表格文件")), qPrintable(status->text()));
     QCOMPARE(page->inputPath(false), a);
     QVERIFY(sendDrop(leftView, {a, html}));
-    QVERIFY2(status->text().contains(QStringLiteral("不能混用")), qPrintable(status->text()));
-    QCOMPARE(page->inputPath(true), c);
+    QTRY_VERIFY_WITH_TIMEOUT(!page->busy() && status->text().contains(QStringLiteral("表格比较完成")), 5000);
+    QCOMPARE(page->inputPath(false), a);
+    QCOMPARE(page->inputPath(true), html);
 
     // 4. Workspace save & restore roundtrips table options through TableCompareDialog state API.
     auto* keySpin = page->findChild<QSpinBox*>(QStringLiteral("tableKeyColumn"));
@@ -3886,7 +3887,7 @@ void WindowTests::tableLifecycle()
     auto* restoredPage = restored.findChild<TableCompareDialog*>();
     QVERIFY(restoredPage);
     QCOMPARE(restoredPage->inputPath(false), a);
-    QCOMPARE(restoredPage->inputPath(true), c);
+    QCOMPARE(restoredPage->inputPath(true), html);
     QCOMPARE(restoredPage->findChild<QSpinBox*>(QStringLiteral("tableKeyColumn"))->value(), 0);
     QVERIFY(restoredPage->findChild<QCheckBox*>(QStringLiteral("tableIgnoreCase"))->isChecked());
 
@@ -4255,7 +4256,7 @@ void WindowTests::mergeLifecycle()
     QVERIFY2(fmStatus->text().contains(QStringLiteral("文件夹")), qPrintable(fmStatus->text()));
     fmPage->setInputPath(3, outDir);
     fmPage->analyze();
-    QCOMPARE(fmTable->rowCount(), 1);
+    QTRY_VERIFY_WITH_TIMEOUT(!fmPage->busy() && fmTable->rowCount() == 1, 5000);
     QVERIFY(fmExec->isEnabled());
 
     // 3. Multi-tab workspace save & restore roundtrips both merge workflows via typed state API.
@@ -5556,7 +5557,7 @@ void WindowTests::clipboardCompare()
     QVERIFY(navigation != 0);
     QTRY_COMPARE(navigation->status(), QQuickWidget::Ready);
     QVERIFY(navigation->rootObject() != 0);
-    QCOMPARE(navigation->rootObject()->property("workflowCount").toInt(), 10);
+    QCOMPARE(navigation->rootObject()->property("workflowCount").toInt(), 11);
     QObject* homeClipBtn = navigation->rootObject()->findChild<QObject*>(
         QStringLiteral("homeClipboardCompareButton"));
     QVERIFY(homeClipBtn != 0);

@@ -113,4 +113,11 @@ bfc_ui              (PUBLIC bfc_application Qt6::Widgets; PRIVATE Qt6::Qml Qt6::
   - `build_release.ps1 -Phase Build`：增量构建 46 步全绿（`RESULT=HEADER_DEPENDENCIES_READY`, `RESULT=BUILD_READY`）。
   - 100% & 150% Windows 实窗（`legacyRestore`, `workspaceRoundTrip`, `sessionCrudLock`, `recompareWorkflow`）：各 6 passed / 0 failed（`stderr=empty`）。
   - `build_release.ps1 -Phase Test`：**47/47 全部通过**（`91.35s`, `RESULT=TEST_READY`）。
+  - Git 提交：`7b0f2f0`。
+- **A6-1 实测证据（零学习 8 项任务与全 11 工作流 100%/150% 视觉/交互/DPI/状态总验收）**：
+  - 全部 11 个工作流对话页（`Folder`、`FolderMerge`、`Text`、`TextEdit`、`TextMerge`、`Table`、`Image`、`Archive`、`Executable`、`Media`、`Registry`）+ `ResponsiveCommands` 在 100% 和 150% Windows 真实窗口下 **24/24 全部通过**（`RESULT=A6_WIDGET_REALWINDOW_ALL_PASSED; count=24`, 全部 `stderr=empty`）。
+  - 主窗口 `test_comparewindow_ui` 默认全套 54 用例：100%（CTest `#34`）与 150%（`76.2s`）均为 **54 passed / 0 failed**（`stderr=empty`）。
+  - 扩展 18 项零学习/子会话/Hex/报告/合并/命令面板/设置/剪贴板/侧别拖放专项（修正 `mergeLifecycle`/`tableLifecycle`/`clipboardCompare` 3 处历史滞后断言后复验）：100%（`10.1s`）与 150%（`10.5s`）均为 **20 passed / 0 failed**（`stderr=empty`）。
+  - 8 项零学习核心任务实窗覆盖矩阵全部闭环：（1）新建/恢复文件夹比较（`folderLifecycle`/`sessionCrudLock`/`legacyRestore`）；（2）过滤展开打开差异文件（`test_foldercomparedialog`/`folderChildLifecycle`）；（3）差异导航/复制/刷新（`folderChildStepNavigation`/`folderChildOrphanCopyAndNext`/`recompareWorkflow`）；（4）文本比较/编辑保存（`test_textcomparedialog`/`test_texteditdialog`/`inlineSave`/`clipboardCompare`）；（5）三方文本合并（`test_textmergedialog`/`mergeLifecycle`/`mergeDirtyGuard`）；（6）二进制跳转/搜索/编辑/报告（`hexViewport`/`hexEdit`/`hexInsert`/`hexReplace`/`hexSaveGuard`/`binaryReport`）；（7）文件夹同步预览执行（`test_foldercomparedialog`）；（8）工作区保存与恢复（`workspaceRoundTrip`/`legacyRestore`）。
+  - 宿主限制记录：`nativeDpi=144`、`physicalWork=2560x1368`，200% 标准大窗记为宿主限制（`test_responsivecommands_200` offscreen 200% 通过）。
 - **未完成项**：统一 L2 里程碑封包（按用户要求待后续迭代全部完成后执行）；客户目标机真实 100 GB / 300 GB 非稀疏大文件验证与 200% 标准大窗（受宿主限制，留待客户真机）。

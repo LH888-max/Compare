@@ -1,5 +1,14 @@
 # Compare 构建与迭代失败经验日志
 
+## A6-1：扩展 18 项零学习实窗验收发现 3 处历史测试断言滞后（`mergeLifecycle`、`tableLifecycle`、`clipboardCompare`）
+
+- **症状和原始错误**：100% Windows 实窗运行 18 项扩展 `WindowTests` 套件时 17 passed / 3 failed（退出码 3）：
+  1. `mergeLifecycle` (line 4258)：`Actual (fmTable->rowCount()): 0, Expected: 1`。
+  2. `tableLifecycle` (line 3872)：`status->text().contains("不能混用")` 返回 FALSE（实际为 `"正在转换 HTML 表格并比较..."`）。
+  3. `clipboardCompare` (line 5559)：`Actual (workflowCount): 11, Expected: 10`。
+- **已确认根因**：上述 3 个用例不在 CTest 默认 41 项清单内，遗留了早期版本的旧预期——V5.6-1 已将 `FolderMergeDialog::analyze()` 改为后台线程异步扫描、V5.4-1 已支持 CSV↔HTML/XLSX 跨格式表格比对、V5.6-3 已在主页补齐第 11 个工作流卡片。
+- **正确处理**：同步更新 `test_comparewindow.cpp` 中三处断言以匹配真实产品行为（异步 `QTRY_VERIFY_WITH_TIMEOUT`、CSV↔HTML 跨格式比对与恢复、11 个主页工作流），随后重跑增量 Build 及 100%/150% 实窗复验。
+
 ## A5-1：`build_release.ps1` 的 Ninja 头文件依赖检查仍引用旧单体目标 `bfc_core.dir`
 
 - **症状和原始错误**：157/157 全部目标编译链接成功后，`build_release.ps1 -Phase Build` 在 Ninja 依赖抽检时报 `ninja: error: unknown target 'CMakeFiles/bfc_core.dir/src/textcomparedialog.cpp.obj'`（退出码 1）。
