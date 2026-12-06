@@ -419,10 +419,16 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     sessionAdvancedLayout->addStretch(1);
     sessionAdvancedRow->setVisible(false);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
-        view->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
         view->setColumnWidth(0, 64);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+        view->setColumnWidth(2, 92);
+        view->setColumnWidth(3, 92);
+        view->setColumnWidth(4, 100);
+        view->setColumnWidth(5, 100);
+        view->setColumnWidth(6, 136);
+        view->setColumnWidth(7, 136);
     }
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));

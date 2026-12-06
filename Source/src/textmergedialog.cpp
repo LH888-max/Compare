@@ -313,8 +313,10 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     conflictTable_->setColumnCount(3);
     conflictTable_->setHorizontalHeaderLabels(QStringList()
         << text("冲突") << text("基准行范围") << text("结果字节偏移"));
-    conflictTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    conflictTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    conflictTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
+    conflictTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
+    conflictTable_->setColumnWidth(0, 88);
+    conflictTable_->setColumnWidth(1, 132);
     conflictTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
     conflictTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
     conflictTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);

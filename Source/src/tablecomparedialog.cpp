@@ -637,9 +637,12 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     sessionAdvancedRow->setVisible(false);
 
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
-        view->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
         view->setColumnWidth(0, 64);
+        for (int col = 1; col <= 6; ++col) {
+            view->setColumnWidth(col, 112);
+        }
         view->horizontalHeader()->setSectionResizeMode(7, QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(8, QHeaderView::Interactive);
         view->setColumnWidth(7, 120);

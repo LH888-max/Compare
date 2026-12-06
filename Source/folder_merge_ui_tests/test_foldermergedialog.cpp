@@ -2,10 +2,12 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QLineEdit>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QThread>
 
 namespace {
 bool writeFile(const QString& path, const QByteArray& data)
@@ -33,6 +35,14 @@ int main(int argc, char** argv)
     FolderMergeDialog dialog(base, left, right);
     dialog.findChild<QLineEdit*>(QStringLiteral("folderMergeOutputPath"))->setText(temp.filePath("out"));
     if (!QMetaObject::invokeMethod(&dialog, "analyze", Qt::DirectConnection)) return 1;
+    QElapsedTimer timer;
+    timer.start();
+    while (dialog.busy() && timer.elapsed() < 5000) {
+        QCoreApplication::processEvents();
+        QThread::msleep(10);
+    }
+    QCoreApplication::processEvents();
+    if (dialog.busy()) return 1;
     QTableWidget* table = dialog.findChild<QTableWidget*>();
     return table && table->rowCount() == 1 ? 0 : 1;
 }

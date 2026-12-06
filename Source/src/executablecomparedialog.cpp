@@ -311,7 +311,8 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
         view->setColumnWidth(0, 128);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
-        view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+        view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Interactive);
+        view->setColumnWidth(3, 96);
     }
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));

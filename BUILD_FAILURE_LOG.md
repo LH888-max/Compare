@@ -1,5 +1,13 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.6-1：首轮 CTest 45/47（`test_foldercomparedialog` 树形排序与 `test_imagecomparedialog` 40ms 防抖）
+
+- **症状和原始错误**：首轮 CTest 45/47 通过（退出码 8），`19 - test_foldercomparedialog` 报 `folder sizes should sort by byte count rather than formatted text`，`22 - test_imagecomparedialog` 报 `fit mode should rerender all previews for the resized window`。
+- **已确认根因**：
+  1. `FolderResultModel::appendTree()` 在结构化模式下按哈希桶追加 `childFiles` 时未按 `sortColumn_`/`sortOrder_` 排序。
+  2. `ImageCompareDialog` 将 `resizeTimer_` 设为 `40ms` 延迟，而 `test_imagecomparedialog` 在 `resize()` 后立即调用两次 `app.processEvents()` 断言重绘完成。
+- **正确处理**：提取 `FolderResultModel::entryLess()` 在 `appendTree()` 与 `sortRows()` 共用排序规则；将 `resizeTimer_` 改为 `singleShot(0)` 合并单轮事件循环中的高频 `resizeEvent` 而不引入 40ms 延迟，随后从增量 Build 起重跑验证。
+
 ## V5.5 L2：`audit_install.ps1` 报缺少 app-local 依赖 `USER32.dll`
 
 - **症状和原始错误**：L2 执行 `audit_install.ps1 -RuntimeDir _install\v3-msvc2022-release` 报错 `运行包缺少 app-local 直接依赖：USER32.dll`。

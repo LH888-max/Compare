@@ -431,9 +431,21 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     const QByteArray bytes = differencesOnly_
         ? QByteArray()
         : readWindow(path_, startOffset_ + firstLogical, requested, true);
+    QFile otherFile(otherPath_);
+    const bool otherReady = !otherPath_.isEmpty() && otherFile.open(QIODevice::ReadOnly);
+    const auto readOther = [&](quint64 off, int len) -> QByteArray {
+        if (!otherReady || len <= 0
+            || off > static_cast<quint64>((std::numeric_limits<qint64>::max)())) {
+            return QByteArray();
+        }
+        if (!otherFile.seek(static_cast<qint64>(off))) {
+            return QByteArray();
+        }
+        return otherFile.read(len);
+    };
     const QByteArray otherBytes = differencesOnly_
         ? QByteArray()
-        : readWindow(otherPath_, otherStartOffset_ + firstLogical, requested);
+        : readOther(otherStartOffset_ + firstLogical, requested);
     const int digits = offsetDigits();
     const int scrollX = horizontalScrollBar()->value();
     const int offsetX = 7 - scrollX;
@@ -442,6 +454,19 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     const int sepGap = asciiSeparatorGap(charWidth);
     const int dividerX = hexX + bytesPerLine_ * 3 * charWidth + groupGap + sepGap / 2;
     const int asciiX = dividerX + (sepGap + 1) / 2;
+
+    const bool dark = backgroundColor.lightnessF() < 0.5;
+    const QColor editBg = dark ? QColor(28, 58, 92) : QColor(202, 228, 255);
+    const QColor searchBg = dark ? QColor(66, 54, 20) : QColor(254, 243, 199);
+    const QColor currentDiffBg = dark ? QColor(88, 36, 48) : QColor(253, 214, 220);
+    const QColor currentFocusBg = apptheme::accentSoftColor(dark);
+    const QColor diffBg = dark ? QColor(64, 28, 36) : QColor(254, 234, 236);
+    const QColor missingBg = dark ? QColor(36, 26, 30) : QColor(253, 244, 245);
+    const QColor diffFg = dark ? QColor(252, 165, 165) : QColor(185, 28, 28);
+    const QColor hiFg = dark ? QColor(240, 246, 252) : QColor(30, 41, 59);
+    const QColor selectBorder = apptheme::accentColor(dark);
+    QColor focusEdge = selectBorder;
+    focusEdge.setAlpha(140);
 
     painter.setPen(currentPalette.color(QPalette::Mid));
     painter.drawLine(dividerX, 0, dividerX, viewport()->height());
@@ -465,7 +490,7 @@ void HexViewWidget::paintEvent(QPaintEvent*)
             ? readWindow(path_, startOffset_ + logical, bytesPerLine_, true)
             : bytes;
         const QByteArray visibleOtherBytes = differencesOnly_
-            ? readWindow(otherPath_, otherStartOffset_ + logical, bytesPerLine_)
+            ? readOther(otherStartOffset_ + logical, bytesPerLine_)
             : otherBytes;
         const int lineBase = differencesOnly_ ? 0 : line * bytesPerLine_;
         if (differencesOnly_ && line > 0) {
@@ -505,19 +530,6 @@ void HexViewWidget::paintEvent(QPaintEvent*)
             const int gap = column >= 8 ? groupGap : 0;
             const int x = hexX + column * 3 * charWidth + gap;
             const QRect tokenRect(x - 1, line * lineHeight, 2 * charWidth + 2, lineHeight);
-
-            const bool dark = backgroundColor.lightnessF() < 0.5;
-            const QColor editBg = dark ? QColor(28, 58, 92) : QColor(202, 228, 255);
-            const QColor searchBg = dark ? QColor(66, 54, 20) : QColor(254, 243, 199);
-            const QColor currentDiffBg = dark ? QColor(88, 36, 48) : QColor(253, 214, 220);
-            const QColor currentFocusBg = apptheme::accentSoftColor(dark);
-            const QColor diffBg = dark ? QColor(64, 28, 36) : QColor(254, 234, 236);
-            const QColor missingBg = dark ? QColor(36, 26, 30) : QColor(253, 244, 245);
-            const QColor diffFg = dark ? QColor(252, 165, 165) : QColor(185, 28, 28);
-            const QColor hiFg = dark ? QColor(240, 246, 252) : QColor(30, 41, 59);
-            const QColor selectBorder = apptheme::accentColor(dark);
-            QColor focusEdge = selectBorder;
-            focusEdge.setAlpha(140);
 
             if (!hasByte) {
                 if (different) {

@@ -23,6 +23,7 @@ class QScrollArea;
 class QSlider;
 class QSpinBox;
 class QStackedWidget;
+class QTimer;
 
 class ImageCompareDialog : public QDialog {
     Q_OBJECT
@@ -147,6 +148,7 @@ private:
     bool flipHorizontal_;
     bool flipVertical_;
     bool restoring_;
+    QTimer* resizeTimer_ = nullptr;
 };
 
 #endif // IMAGECOMPAREDIALOG_H

@@ -684,6 +684,14 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     updateRegionState();
     setPreview(false);
     setRunning(false);
+    resizeTimer_ = new QTimer(this);
+    resizeTimer_->setSingleShot(true);
+    resizeTimer_->setInterval(0);
+    connect(resizeTimer_, &QTimer::timeout, this, [this]() {
+        if (fitToWindow_ && !leftPreviewImage_.isNull()) {
+            refreshPreviews();
+        }
+    });
 }
 
 ImageCompareDialog::~ImageCompareDialog()
@@ -795,14 +803,10 @@ bool ImageCompareDialog::restoreState(const QJsonObject& state, QString* error)
 void ImageCompareDialog::resizeEvent(QResizeEvent* event)
 {
     QDialog::resizeEvent(event);
-    if (!fitToWindow_ || leftPreviewImage_.isNull()) {
+    if (!fitToWindow_ || leftPreviewImage_.isNull() || !resizeTimer_) {
         return;
     }
-    QTimer::singleShot(0, this, [this]() {
-        if (fitToWindow_) {
-            refreshPreviews();
-        }
-    });
+    resizeTimer_->start();
 }
 
 void ImageCompareDialog::browseLeft()
@@ -1040,7 +1044,9 @@ QImage ImageCompareDialog::transformedPreview(const QImage& image) const
     if (image.isNull()) {
         return image;
     }
-    QImage transformed = image.mirrored(flipHorizontal_, flipVertical_);
+    QImage transformed = (flipHorizontal_ || flipVertical_)
+        ? image.mirrored(flipHorizontal_, flipVertical_)
+        : image;
     if (rotationDegrees_ != 0) {
         QTransform transform;
         transform.rotate(rotationDegrees_);

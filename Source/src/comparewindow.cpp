@@ -2857,6 +2857,10 @@ void CompareWindow::trackDirty(const QString& sessionId,
         connect(folderMerge, &FolderMergeDialog::inputsChanged, this, [this, sessionId]() {
             setSessionDirty(sessionId);
         });
+        connect(folderMerge, &FolderMergeDialog::busyChanged, this, [this, sessionId]() {
+            const int index = sessionIndex(sessionId);
+            if (index >= 0) updateSessionTab(index);
+        });
         return;
     }
 

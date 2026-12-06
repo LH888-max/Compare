@@ -199,7 +199,11 @@ public:
             return PairedResultView::DiffBadge;
         }
         if (role == Qt::DecorationRole && index.column() == 1) {
-            const QString ext = QFileInfo(entry.relativePath).suffix().toLower();
+            const int dot = entry.relativePath.lastIndexOf(QLatin1Char('.'));
+            const int slash = entry.relativePath.lastIndexOf(QLatin1Char('/'));
+            const QString ext = (dot > slash && dot >= 0)
+                ? entry.relativePath.mid(dot + 1).toLower()
+                : QString();
             if (ext == QLatin1String("png") || ext == QLatin1String("jpg")
                 || ext == QLatin1String("jpeg") || ext == QLatin1String("bmp")
                 || ext == QLatin1String("webp") || ext == QLatin1String("svg")) {
@@ -225,8 +229,9 @@ public:
             return QVariant();
         }
         if (index.column() == 1 && structured_) {
-            return QString(row.depth * 2, QLatin1Char(' ')) + text("  ")
-                + QFileInfo(entry.relativePath).fileName();
+            const int slash = entry.relativePath.lastIndexOf(QLatin1Char('/'));
+            const QString name = slash >= 0 ? entry.relativePath.mid(slash + 1) : entry.relativePath;
+            return QString(row.depth * 2, QLatin1Char(' ')) + text("  ") + name;
         }
         return value(entry, index.column());
     }
@@ -253,7 +258,11 @@ public:
         beginResetModel();
         sortColumn_ = column;
         sortOrder_ = order;
-        sortRows();
+        if (structured_) {
+            rebuildRows();
+        } else {
+            sortRows();
+        }
         endResetModel();
     }
 
@@ -374,19 +383,10 @@ private:
         }
     }
 
-    void rebuildRows()
+    static QString parentDir(const QString& relPath)
     {
-        rows_.clear();
-        if (!structured_) {
-            for (int i = 0; i < entries_->size(); ++i) {
-                if (matchesEntry(entries_->at(i))) {
-                    rows_.append({i, entries_->at(i).relativePath, 0, false});
-                }
-            }
-            sortRows();
-            return;
-        }
-        appendChildren(QString(), 0);
+        const int slash = relPath.lastIndexOf(QLatin1Char('/'));
+        return slash > 0 ? relPath.left(slash) : QString();
     }
 
     QSet<QString> directoryPaths() const
@@ -396,91 +396,118 @@ private:
             if (!matchesEntry(entries_->at(i))) {
                 continue;
             }
-            QString parent = QFileInfo(entries_->at(i).relativePath).path();
-            while (!parent.isEmpty() && parent != QStringLiteral(".")) {
-                directories.insert(QDir::fromNativeSeparators(parent));
-                parent = QFileInfo(parent).path();
+            QString cur = parentDir(QDir::fromNativeSeparators(entries_->at(i).relativePath));
+            while (!cur.isEmpty() && !directories.contains(cur)) {
+                directories.insert(cur);
+                cur = parentDir(cur);
             }
         }
         return directories;
     }
 
-    void appendChildren(const QString& parent, int depth)
+    void rebuildRows()
     {
-        const QSet<QString> directories = directoryPaths();
-        QStringList childDirectories;
-        QVector<int> childFiles;
-        for (const QString& directory : directories) {
-            QString directoryParent = QFileInfo(directory).path();
-            if (directoryParent == QStringLiteral(".")) {
-                directoryParent.clear();
+        rows_.clear();
+        if (!structured_) {
+            rows_.reserve(entries_->size());
+            for (int i = 0; i < entries_->size(); ++i) {
+                if (matchesEntry(entries_->at(i))) {
+                    rows_.append({i, entries_->at(i).relativePath, 0, false});
+                }
             }
-            if (directoryParent == parent) {
-                childDirectories.append(directory);
-            }
+            sortRows();
+            return;
         }
+        QHash<QString, QStringList> childDirs;
+        QHash<QString, QVector<int>> childFiles;
+        QSet<QString> seenDirs;
         for (int i = 0; i < entries_->size(); ++i) {
             if (!matchesEntry(entries_->at(i))) {
                 continue;
             }
-            QString fileParent = QFileInfo(entries_->at(i).relativePath).path();
-            if (fileParent == QStringLiteral(".")) {
-                fileParent.clear();
-            }
-            if (QDir::fromNativeSeparators(fileParent) == parent) {
-                childFiles.append(i);
-            }
-        }
-        std::sort(childDirectories.begin(), childDirectories.end(),
-                  [](const QString& left, const QString& right) {
-            return QString::localeAwareCompare(left, right) < 0;
-        });
-        for (const QString& directory : childDirectories) {
-            rows_.append({-1, directory, depth, true});
-            if (!collapsedDirectories_.contains(directory)) {
-                appendChildren(directory, depth + 1);
+            const QString norm = QDir::fromNativeSeparators(entries_->at(i).relativePath);
+            QString dir = parentDir(norm);
+            childFiles[dir].append(i);
+            while (!dir.isEmpty() && !seenDirs.contains(dir)) {
+                seenDirs.insert(dir);
+                const QString up = parentDir(dir);
+                childDirs[up].append(dir);
+                dir = up;
             }
         }
-        for (int entryIndex : childFiles) {
-            rows_.append({entryIndex, entries_->at(entryIndex).relativePath, depth, false});
+        rows_.reserve(entries_->size() + seenDirs.size());
+        appendTree(QString(), 0, childDirs, childFiles);
+    }
+
+    void appendTree(const QString& parent,
+                    int depth,
+                    QHash<QString, QStringList>& childDirs,
+                    QHash<QString, QVector<int>>& childFiles)
+    {
+        auto dirIt = childDirs.find(parent);
+        if (dirIt != childDirs.end()) {
+            QStringList& dirs = dirIt.value();
+            std::sort(dirs.begin(), dirs.end(),
+                      [](const QString& left, const QString& right) {
+                return QString::localeAwareCompare(left, right) < 0;
+            });
+            for (const QString& dir : dirs) {
+                rows_.append({-1, dir, depth, true});
+                if (!collapsedDirectories_.contains(dir)) {
+                    appendTree(dir, depth + 1, childDirs, childFiles);
+                }
+            }
         }
+        auto fileIt = childFiles.find(parent);
+        if (fileIt != childFiles.end()) {
+            QVector<int>& files = fileIt.value();
+            std::stable_sort(files.begin(), files.end(),
+                             [this](int leftIdx, int rightIdx) {
+                return entryLess(leftIdx, rightIdx);
+            });
+            for (int entryIndex : files) {
+                rows_.append({entryIndex, entries_->at(entryIndex).relativePath, depth, false});
+            }
+        }
+    }
+
+    bool entryLess(int leftIndex, int rightIndex) const
+    {
+        const foldercompare::FolderEntry& leftEntry = entries_->at(leftIndex);
+        const foldercompare::FolderEntry& rightEntry = entries_->at(rightIndex);
+        int comparison = 0;
+        const auto compareInteger = [](qint64 leftValue, qint64 rightValue) {
+            return leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : 0;
+        };
+        switch (sortColumn_) {
+        case 2:
+            comparison = compareInteger(leftEntry.leftSize, rightEntry.leftSize);
+            break;
+        case 3:
+            comparison = compareInteger(leftEntry.rightSize, rightEntry.rightSize);
+            break;
+        case 4:
+            comparison = compareInteger(leftEntry.leftModifiedMs,
+                                        rightEntry.leftModifiedMs);
+            break;
+        case 5:
+            comparison = compareInteger(leftEntry.rightModifiedMs,
+                                        rightEntry.rightModifiedMs);
+            break;
+        default:
+            comparison = QString::localeAwareCompare(
+                value(leftEntry, sortColumn_).toString(),
+                value(rightEntry, sortColumn_).toString());
+            break;
+        }
+        return sortOrder_ == Qt::AscendingOrder ? comparison < 0 : comparison > 0;
     }
 
     void sortRows()
     {
-        const int column = sortColumn_;
-        const Qt::SortOrder order = sortOrder_;
-        const QVector<foldercompare::FolderEntry>* entries = entries_;
         std::stable_sort(rows_.begin(), rows_.end(),
-                         [this, entries, column, order](const Row& left, const Row& right) {
-            const foldercompare::FolderEntry& leftEntry = entries->at(left.entryIndex);
-            const foldercompare::FolderEntry& rightEntry = entries->at(right.entryIndex);
-            int comparison = 0;
-            const auto compareInteger = [](qint64 leftValue, qint64 rightValue) {
-                return leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : 0;
-            };
-            switch (column) {
-            case 2:
-                comparison = compareInteger(leftEntry.leftSize, rightEntry.leftSize);
-                break;
-            case 3:
-                comparison = compareInteger(leftEntry.rightSize, rightEntry.rightSize);
-                break;
-            case 4:
-                comparison = compareInteger(leftEntry.leftModifiedMs,
-                                            rightEntry.leftModifiedMs);
-                break;
-            case 5:
-                comparison = compareInteger(leftEntry.rightModifiedMs,
-                                            rightEntry.rightModifiedMs);
-                break;
-            default:
-                comparison = QString::localeAwareCompare(
-                    value(leftEntry, column).toString(),
-                    value(rightEntry, column).toString());
-                break;
-            }
-            return order == Qt::AscendingOrder ? comparison < 0 : comparison > 0;
+                         [this](const Row& left, const Row& right) {
+            return entryLess(left.entryIndex, right.entryIndex);
         });
     }
 
@@ -919,10 +946,16 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     pairedResults_->setProperty("sessionSection", QStringLiteral("content"));
 
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
-        view->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
         view->setColumnWidth(0, 82);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+        view->setColumnWidth(2, 92);
+        view->setColumnWidth(3, 92);
+        view->setColumnWidth(4, 140);
+        view->setColumnWidth(5, 140);
+        view->setColumnWidth(6, 104);
+        view->setColumnWidth(7, 150);
     }
 
     auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathContent, this);

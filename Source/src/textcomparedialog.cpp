@@ -2404,8 +2404,10 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     table_->setAlternatingRowColors(true);
     table_->verticalHeader()->setVisible(false);
     table_->horizontalHeader()->setStretchLastSection(true);
+    const int colWidths[5] = {76, 84, 84, 84, 84};
     for (int column = 0; column < 5; ++column) {
-        table_->horizontalHeader()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
+        table_->horizontalHeader()->setSectionResizeMode(column, QHeaderView::Interactive);
+        table_->setColumnWidth(column, colWidths[column]);
     }
     table_->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
     table_->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Stretch);
@@ -2458,14 +2460,24 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     QFrame* mainContent = new QFrame(this);
     mainContent->setObjectName(QStringLiteral("textMainContent"));
     mainContent->setProperty("sessionSection", QStringLiteral("content"));
+    QSplitter* paneSplitter = new QSplitter(Qt::Horizontal, mainContent);
+    paneSplitter->setObjectName(QStringLiteral("textPaneSplitter"));
+    paneSplitter->setChildrenCollapsible(false);
+    paneSplitter->setHandleWidth(4);
+    paneSplitter->setOpaqueResize(true);
+    paneSplitter->addWidget(leftPreviewGroup);
+    paneSplitter->addWidget(gutter_);
+    paneSplitter->addWidget(rightPreviewGroup);
+    paneSplitter->setStretchFactor(0, 1);
+    paneSplitter->setStretchFactor(1, 0);
+    paneSplitter->setStretchFactor(2, 1);
+
     QHBoxLayout* mainContentLayout = new QHBoxLayout(mainContent);
     mainContentLayout->setContentsMargins(0, 0, 0, 0);
     mainContentLayout->setSpacing(0);
     mainContentLayout->addWidget(overview_);
     mainContentLayout->addSpacing(1);
-    mainContentLayout->addWidget(leftPreviewGroup, 1);
-    mainContentLayout->addWidget(gutter_);
-    mainContentLayout->addWidget(rightPreviewGroup, 1);
+    mainContentLayout->addWidget(paneSplitter, 1);
 
     QSplitter* contentSplitter = new QSplitter(Qt::Vertical, this);
     contentSplitter->setObjectName(QStringLiteral("textContentSplitter"));
