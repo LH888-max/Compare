@@ -1,3 +1,3 @@
-Software-Version: V5.6
-Build: 20261206_140500
+Software-Version: V5.7
+Build: 20261206_163500
 Version-Policy: V主版本.次版本

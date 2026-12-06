@@ -1,11 +1,11 @@
 ﻿#ifndef MyAppVersion
-  #define MyAppVersion "5.6"
+  #define MyAppVersion "5.7"
 #endif
 #ifndef MyAppVersionLabel
-  #define MyAppVersionLabel "V5.6"
+  #define MyAppVersionLabel "V5.7"
 #endif
 #ifndef MyAppBuild
-  #define MyAppBuild "20261206_140500"
+  #define MyAppBuild "20261206_163500"
 #endif
 #ifndef MyRuntimeDir
   #error "MyRuntimeDir must be defined"
@@ -17,7 +17,7 @@
   #error "MyOutputDir must be defined"
 #endif
 #ifndef MyOutputBaseFilename
-  #define MyOutputBaseFilename "Compare_V5.6_Setup_x64"
+  #define MyOutputBaseFilename "Compare_V5.7_Setup_x64"
 #endif
 
 [Setup]
@@ -133,15 +133,45 @@ Root: HKA; Subkey: "Software\Classes\Compare.WorkspaceFile\shell\open\command"; 
 Filename: "{app}\Compare.exe"; Description: "{cm:LaunchProgram}"; Flags: nowait postinstall skipifsilent
 
 [Code]
-function GetUninstallStringForRoot(RootKey: Integer): String;
+var
+  UpgradePage: TInputOptionWizardPage;
+  ExistingVer: String;
+  ExistingDir: String;
+  ExistingUninstHKCU: String;
+  ExistingUninstHKLM: String;
+  DetectedExisting: Boolean;
+  UpgradeMode: Integer;
+
+function GetUninstallValue(RootKey: Integer; const ValueName: String): String;
 var
   KeyPath: String;
-  UninstStr: String;
+  Val: String;
 begin
   Result := '';
   KeyPath := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7E8E6F2B-3F5D-4F10-A8C4-6B3E5E9F1D52}_is1';
-  if RegQueryStringValue(RootKey, KeyPath, 'UninstallString', UninstStr) then
-    Result := UninstStr;
+  if RegQueryStringValue(RootKey, KeyPath, ValueName, Val) then
+    Result := Val;
+end;
+
+procedure DetectExistingInstall;
+begin
+  ExistingUninstHKCU := GetUninstallValue(HKCU, 'UninstallString');
+  ExistingUninstHKLM := GetUninstallValue(HKLM, 'UninstallString');
+  DetectedExisting := (ExistingUninstHKCU <> '') or (ExistingUninstHKLM <> '');
+  if ExistingUninstHKCU <> '' then
+  begin
+    ExistingVer := GetUninstallValue(HKCU, 'DisplayVersion');
+    ExistingDir := RemoveBackslashUnlessRoot(GetUninstallValue(HKCU, 'InstallLocation'));
+  end
+  else if ExistingUninstHKLM <> '' then
+  begin
+    ExistingVer := GetUninstallValue(HKLM, 'DisplayVersion');
+    ExistingDir := RemoveBackslashUnlessRoot(GetUninstallValue(HKLM, 'InstallLocation'));
+  end;
+  if ExistingVer = '' then
+    ExistingVer := '未知版本';
+  if ExistingDir = '' then
+    ExistingDir := '（目录未记录）';
 end;
 
 procedure RunSilentUninstall(UninstStr: String);
@@ -156,21 +186,109 @@ begin
   end;
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+procedure UninstallAllExisting;
+begin
+  if ExistingUninstHKCU <> '' then
+    RunSilentUninstall(ExistingUninstHKCU);
+  if IsAdminInstallMode and (ExistingUninstHKLM <> '') and (ExistingUninstHKLM <> ExistingUninstHKCU) then
+    RunSilentUninstall(ExistingUninstHKLM);
+end;
+
+procedure InitializeWizard;
+begin
+  DetectExistingInstall;
+  UpgradeMode := 0;
+  UpgradePage := CreateInputOptionPage(
+    wpWelcome,
+    '检测到已安装的 Compare',
+    '系统中已安装 Compare ' + ExistingVer + '，请选择安装方式',
+    '已安装版本：Compare ' + ExistingVer + #13#10 +
+    '已安装目录：' + ExistingDir + #13#10 +
+    '待安装版本：Compare {#MyAppVersionLabel}' + #13#10#13#10 +
+    '为避免新旧版本文件混杂，建议先卸载旧版本再安装新版（不会删除您的个人会话与工作区文件）。',
+    True,
+    False
+  );
+  UpgradePage.Add('先自动卸载旧版，再升级安装 Compare {#MyAppVersionLabel}（推荐）');
+  UpgradePage.Add('仅卸载已安装的旧版本并退出向导（稍后手动重新安装）');
+  UpgradePage.SelectedValueIndex := 0;
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  if PageID = UpgradePage.ID then
+    Result := (not DetectedExisting) or WizardSilent;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
 var
-  UninstHKCU: String;
-  UninstHKLM: String;
+  TargetExe: String;
+  Choice: Integer;
+begin
+  Result := True;
+  if CurPageID = UpgradePage.ID then
+  begin
+    UpgradeMode := UpgradePage.SelectedValueIndex;
+    if UpgradeMode = 1 then
+    begin
+      if MsgBox('确认立即卸载已安装的 Compare ' + ExistingVer + ' 并退出本次安装向导吗？',
+                mbConfirmation, MB_YESNO) = IDYES then
+      begin
+        UninstallAllExisting;
+        MsgBox('旧版本 Compare ' + ExistingVer + ' 已卸载完成。请重新运行安装包安装 Compare {#MyAppVersionLabel}。',
+               mbInformation, MB_OK);
+        WizardForm.Close;
+      end;
+      Result := False;
+    end;
+    Exit;
+  end;
+
+  if (CurPageID = wpSelectDir) and (not DetectedExisting) and (not WizardSilent) then
+  begin
+    TargetExe := AddBackslash(WizardDirValue) + 'Compare.exe';
+    if FileExists(TargetExe) then
+    begin
+      Choice := MsgBox(
+        '目标目录中已存在 Compare 程序文件：' + #13#10 +
+        WizardDirValue + #13#10#13#10 +
+        '继续安装将清理该目录中的旧版程序与运行时文件，并升级替换为 Compare {#MyAppVersionLabel}（不会删除您保存到其他位置的会话/工作区文件）。' + #13#10#13#10 +
+        '是否继续升级安装到此目录？选择“否”可返回重新选择安装目录。',
+        mbConfirmation, MB_YESNO);
+      if Choice <> IDYES then
+        Result := False;
+    end;
+  end;
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+var
+  S: String;
+begin
+  S := '';
+  if DetectedExisting then
+  begin
+    S := S + '升级与旧版处理：' + NewLine +
+         Space + '已检测到 Compare ' + ExistingVer + '（' + ExistingDir + '）' + NewLine +
+         Space + '安装前将先自动卸载旧版并清理旧运行时文件，再全新写入 Compare {#MyAppVersionLabel}' + NewLine + NewLine;
+  end;
+  if MemoDirInfo <> '' then S := S + MemoDirInfo + NewLine + NewLine;
+  if MemoGroupInfo <> '' then S := S + MemoGroupInfo + NewLine + NewLine;
+  if MemoTasksInfo <> '' then S := S + MemoTasksInfo + NewLine + NewLine;
+  Result := S;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then
   begin
-    UninstHKCU := GetUninstallStringForRoot(HKCU);
-    if UninstHKCU <> '' then
-      RunSilentUninstall(UninstHKCU);
-    if IsAdminInstallMode then
+    if DetectedExisting then
     begin
-      UninstHKLM := GetUninstallStringForRoot(HKLM);
-      if (UninstHKLM <> '') and (UninstHKLM <> UninstHKCU) then
-        RunSilentUninstall(UninstHKLM);
+      if not WizardSilent then
+        WizardForm.StatusLabel.Caption := '正在卸载旧版本 Compare ' + ExistingVer + '，请稍候...';
+      UninstallAllExisting;
     end;
   end;
 end;
