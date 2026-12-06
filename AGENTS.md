@@ -36,15 +36,17 @@
 - 实窗测试仅操作本轮候选构建与测试进程；**不得修改 Windows 系统显示缩放或全局用户设置**，也**不得在未经明确同意前静默卸载或覆盖 `D:\software\Compare\` 的既有用户安装**。
 - 不执行需要人工授权、登录或点击“允许”的门禁操作；联网调研优先用命令行或无需登录的公开官方资料。
 
-## 4. 两级交付门禁（唯一规则出处）
+## 4. 效率与速度平衡：分级精准验证（唯一规则出处）
 
-- **L1 日常迭代**（Bug 修复批次 / 单项功能）：
-  1. 复用 `_build` 增量 Release 构建；
-  2. 跑受影响 CTest（改动公共 Shell / 任务框架 / 核心库 / CMake 时跑全量 CTest）；
-  3. 跑受影响页面的 Windows **100% 与 150% 实窗验证**（`stderr=empty`）；
-  4. 通过后即刻 Git 提交并更新 `ITERATION_PLAN.md`（不在中间批次打安装包）。
-- **L2 里程碑发布**（阶段全部完成时统一执行）：
-  1. 清理 `_build` / `_install` 后执行：`Toolchain → Configure → Build → 完整 CTest → QmlLint → Install → 依赖审计 → 100%/150% 实窗`；
-  2. 文档定稿后执行 `package_release.ps1`（`Stage → Publish → FormalAudit`，生成单文件安装包 `Compare_V<版本>_Setup_x64.exe` 与 `INSTALLER_SHA256.txt`，零 ZIP）；
-  3. 在最终目录 `Final_Releases/<版本>/Compare` 执行一次 clean-PATH CLI/GUI 实窗验证；
-  4. 更新 `Final_Releases/LATEST.txt`、两份 `README.md` 与 Git Tag，清理 `_build` / `_install` / 临时暂存目录。
+> 核心原则：**严守安全底线，拒绝无效等待**。禁止“改几行就全量编译/全量跑测”，按改动影响面精确匹配最小闭环验证：
+
+| 改动类型 | 编译策略 | 测试与实窗范围 |
+| --- | --- | --- |
+| **纯文档 / `.gitignore`** | 免编译 | 免 CTest（若改了 `Source/tools/*.ps1` 仅跑 `Toolchain` 校验） |
+| **批次内局部修复（单 `.cpp`/单模块测试）** | 攒齐本轮关联修改再编；仅编受影响目标 `--target <test> Compare`（通常数秒） | 只跑 `ctest -R "<对应模块>"`；**未改 UI 布局/控件/渲染时免跑实窗** |
+| **L1 批次提交门禁（单模块）** | 复用 `_build` 增量 Release 构建（不清理 `_build`） | 跑本模块及直接调用方 CTest；仅当涉及界面交互/视觉改动时跑该页面 100%/150% 实窗（`stderr=empty`） |
+| **L1 批次提交门禁（公共层）**<br/>*（改 `comparewindow` / `taskframework` / `CMakeLists.txt` / 跨模块公共头）* | 复用 `_build` 增量 Release 构建 | 跑全量 CTest + 受影响实窗与 `UiTest` 核心集 |
+| **L2 里程碑发布（阶段收官统一执行一次）** | 清理 `_build` / `_install` 后全量清洁构建 | `Toolchain → Configure → Build → 完整 CTest → QmlLint → Install → 依赖审计 → 100%/150% 全量实窗` → `package_release.ps1`（`Stage → Publish → FormalAudit`，零 ZIP）→ 最终目录 clean-PATH CLI/GUI 实窗 → 更新 `LATEST.txt`、两份 README 与 Git Tag 并清理可重建目录 |
+
+- **批次合并节奏**：同批内算法/逻辑修复与回归单测一起编写完再统一编译验证；不在中间批次打安装包。
+- **通过即提交**：L1 验收通过后立即 Git 提交并更新 `ITERATION_PLAN.md`。
