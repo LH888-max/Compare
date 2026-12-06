@@ -237,6 +237,7 @@ private slots:
     void folderChildLifecycle();
     void folderChildStepNavigation();
     void folderChildOrphanCopyAndNext();
+    void legacyRestore();
     void visualShowcase();
 
 private:
@@ -6121,6 +6122,103 @@ void WindowTests::folderChildOrphanCopyAndNext()
     QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
     QVERIFY(!leftPreview->property("emptySide").toBool());
     QVERIFY(!rightPreview->property("emptySide").toBool());
+}
+
+void WindowTests::legacyRestore()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString binA = dir.filePath(QStringLiteral("legacy_a.bin"));
+    const QString binB = dir.filePath(QStringLiteral("legacy_b.bin"));
+    const QString txtA = dir.filePath(QStringLiteral("legacy_a.txt"));
+    const QString txtB = dir.filePath(QStringLiteral("legacy_b.txt"));
+    QVERIFY(writeTestFile(binA, "ABCD1234"));
+    QVERIFY(writeTestFile(binB, "ABXD1234"));
+    QVERIFY(writeTestFile(txtA, "line1\nline2\n"));
+    QVERIFY(writeTestFile(txtB, "line1\nLINE2\n"));
+
+    // 1. Legacy v2 workspace with Binary + Text (omitting textMaxDifferences) restores directly.
+    QJsonObject binState;
+    binState.insert(QStringLiteral("binaryLeftPath"), binA);
+    binState.insert(QStringLiteral("binaryRightPath"), binB);
+    binState.insert(QStringLiteral("binaryStartOffsetA"), QStringLiteral("0"));
+    binState.insert(QStringLiteral("binaryStartOffsetB"), QStringLiteral("0"));
+    binState.insert(QStringLiteral("binaryCompareLength"), QStringLiteral("0"));
+    binState.insert(QStringLiteral("binaryLineBytes"), QStringLiteral("16"));
+    binState.insert(QStringLiteral("binaryBlockSizeMb"), QStringLiteral("64"));
+    binState.insert(QStringLiteral("maxDifferences"), QStringLiteral("2000"));
+    binState.insert(QStringLiteral("showAllDifferences"), true);
+    binState.insert(QStringLiteral("stopAtMaxDifferences"), false);
+    binState.insert(QStringLiteral("binaryBookmarks"), QJsonArray{QStringLiteral("64"), QStringLiteral("16")});
+
+    QJsonObject txtState;
+    txtState.insert(QStringLiteral("textLeftPath"), txtA);
+    txtState.insert(QStringLiteral("textRightPath"), txtB);
+    txtState.insert(QStringLiteral("textIgnoreWhitespace"), false);
+    txtState.insert(QStringLiteral("textIgnoreCase"), true);
+    txtState.insert(QStringLiteral("textStopAtMaxDifferences"), false);
+
+    QJsonObject winObj;
+    winObj.insert(QStringLiteral("x"), 60);
+    winObj.insert(QStringLiteral("y"), 60);
+    winObj.insert(QStringLiteral("width"), 1180);
+    winObj.insert(QStringLiteral("height"), 740);
+    winObj.insert(QStringLiteral("maximized"), false);
+
+    QJsonObject binEntry;
+    binEntry.insert(QStringLiteral("sessionId"), QStringLiteral("binary-legacy"));
+    binEntry.insert(QStringLiteral("workflowId"), QStringLiteral("binary"));
+    binEntry.insert(QStringLiteral("title"), QStringLiteral("旧版二进制"));
+    binEntry.insert(QStringLiteral("state"), binState);
+
+    QJsonObject txtEntry;
+    txtEntry.insert(QStringLiteral("sessionId"), QStringLiteral("text-legacy"));
+    txtEntry.insert(QStringLiteral("workflowId"), QStringLiteral("text"));
+    txtEntry.insert(QStringLiteral("title"), QStringLiteral("旧版文本"));
+    txtEntry.insert(QStringLiteral("state"), txtState);
+
+    QJsonObject wsRoot;
+    wsRoot.insert(QStringLiteral("format"), QStringLiteral("BinaryFileComparerWorkspace"));
+    wsRoot.insert(QStringLiteral("version"), 2);
+    wsRoot.insert(QStringLiteral("window"), winObj);
+    wsRoot.insert(QStringLiteral("activeSessionId"), QStringLiteral("binary-legacy"));
+    wsRoot.insert(QStringLiteral("workflows"), QJsonArray{binEntry, txtEntry});
+
+    const QString wsPath = dir.filePath(QStringLiteral("legacy-v2.bfcworkspace"));
+    QVERIFY(writeTestFile(wsPath, QJsonDocument(wsRoot).toJson()));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    QString error;
+    QVERIFY2(window.loadWorkspaceFile(wsPath, &error), qPrintable(error));
+    auto* leftEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
+    auto* rightEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"));
+    auto* showAll = window.findChild<QCheckBox*>(QStringLiteral("showAllDifferences"));
+    QVERIFY(leftEdit != 0 && rightEdit != 0 && showAll != 0);
+    QCOMPARE(leftEdit->text(), binA);
+    QCOMPARE(rightEdit->text(), binB);
+    QVERIFY(showAll->isChecked());
+
+    // 2. Legacy v1 standalone Binary .bfcsession also loads into CompareWindow cleanly.
+    bincompare::CompareSession legacySession;
+    legacySession.leftPath = binB;
+    legacySession.rightPath = binA;
+    legacySession.lineBytes = 32;
+    legacySession.blockSizeMb = 128;
+    legacySession.maxDifferences = 1234;
+    legacySession.showAllDifferences = false;
+    legacySession.stopAtMaxDifferences = true;
+    const QString sessPath = dir.filePath(QStringLiteral("legacy-bin.bfcsession"));
+    QVERIFY2(bincompare::saveCompareSession(sessPath, legacySession, &error), qPrintable(error));
+    QVERIFY2(window.loadSessionFile(sessPath, &error), qPrintable(error));
+    QCOMPARE(leftEdit->text(), binB);
+    QCOMPARE(rightEdit->text(), binA);
+    auto* lineBytesEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryLineBytes"));
+    auto* stopCheck = window.findChild<QCheckBox*>(QStringLiteral("stopAtMaxDifferences"));
+    QVERIFY(lineBytesEdit != 0 && stopCheck != 0);
+    QCOMPARE(lineBytesEdit->text(), QStringLiteral("32"));
+    QVERIFY(stopCheck->isChecked());
 }
 
 QTEST_MAIN(WindowTests)

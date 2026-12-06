@@ -118,9 +118,8 @@ struct SessionShellCommands {
 
 QList<ShellAction> shellSlots();
 
-// Register a public Shell action explicitly.  The object-name based scan in
-// configureEmbeddedSessionShell remains only as a compatibility fallback for
-// pages that have not migrated yet.
+// Register a public Shell action explicitly for QSS styling and shell ownership.
+// embedShell only annotates container/role properties and attaches menu shortcuts.
 void setShellAction(QAction* action,
                                  ShellActionId id,
                                  bool pageSpecific = false);

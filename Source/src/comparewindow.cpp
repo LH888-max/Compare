@@ -3030,49 +3030,23 @@ void CompareWindow::trackDirty(const QString& sessionId,
         return;
     }
 
-    for (const WorkspaceControl& control : workspaceControls(workflowId)) {
-        const QString objectName = QString::fromLatin1(control.objectName);
-        if (control.type == WorkspaceLineEdit) {
-            if (QLineEdit* edit = page->findChild<QLineEdit*>(objectName)) {
+    if (page == binaryPage_) {
+        const QList<QLineEdit*> edits = {
+            leftFileEdit_, rightFileEdit_, leftStartEdit_, rightStartEdit_,
+            compareLengthEdit_, lineBytesEdit_, blockSizeEdit_, maxDiffEdit_
+        };
+        for (QLineEdit* edit : edits) {
+            if (edit) {
                 connect(edit, &QLineEdit::textChanged, this,
                         [this, targetSessionId](const QString&) {
                     setSessionDirty(targetSessionId());
                 });
             }
-        } else if (control.type == WorkspaceComboText) {
-            if (QComboBox* combo = page->findChild<QComboBox*>(objectName)) {
-                connect(combo, &QComboBox::currentTextChanged, this,
-                        [this, targetSessionId](const QString&) {
-                    setSessionDirty(targetSessionId());
-                });
-            }
-        } else if (control.type == WorkspaceCheckBox) {
-            if (QCheckBox* checkBox = page->findChild<QCheckBox*>(objectName)) {
-                connect(checkBox, &QCheckBox::toggled, this,
+        }
+        for (QCheckBox* box : {showAllDiffCheck_, stopAtMaxCheck_}) {
+            if (box) {
+                connect(box, &QCheckBox::toggled, this,
                         [this, targetSessionId](bool) {
-                    setSessionDirty(targetSessionId());
-                });
-            }
-        } else if (control.type == WorkspaceSpinBox) {
-            if (QSpinBox* spinBox = page->findChild<QSpinBox*>(objectName)) {
-                connect(spinBox, QOverload<int>::of(&QSpinBox::valueChanged), this,
-                        [this, targetSessionId](int) {
-                    setSessionDirty(targetSessionId());
-                });
-            }
-        } else if (control.type == WorkspaceDoubleSpinBox) {
-            if (QDoubleSpinBox* spinBox = page->findChild<QDoubleSpinBox*>(objectName)) {
-                connect(spinBox,
-                        QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-                        this,
-                        [this, targetSessionId](double) {
-                    setSessionDirty(targetSessionId());
-                });
-            }
-        } else if (control.type == WorkspaceComboIndex) {
-            if (QComboBox* combo = page->findChild<QComboBox*>(objectName)) {
-                connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-                        this, [this, targetSessionId](int) {
                     setSessionDirty(targetSessionId());
                 });
             }
@@ -3856,7 +3830,6 @@ void CompareWindow::setViewActions(const QString& workflowId, QWidget* page)
         return;
     }
 
-    const QString startObjectName = workflowId + QStringLiteral("StartButton");
     if (workflowId == QLatin1String("text")) {
         if (workflowux::TextPageContract* textPage = textPageContract(page)) {
             viewRecompareAction_->setEnabled(textPage->canRecompare());
@@ -3893,11 +3866,7 @@ void CompareWindow::setViewActions(const QString& workflowId, QWidget* page)
         viewRecompareAction_->setEnabled(registryPage->canRecompare());
         return;
     }
-    if (QAbstractButton* startButton = page->findChild<QAbstractButton*>(startObjectName)) {
-        viewRecompareAction_->setEnabled(startButton->isEnabled());
-    } else {
-        viewRecompareAction_->setEnabled(false);
-    }
+    viewRecompareAction_->setEnabled(false);
 }
 
 void CompareWindow::dispatchViewAction(const QString& commandId)
@@ -5503,44 +5472,17 @@ QJsonObject CompareWindow::workflowState(const QString& workflowId, QWidget* pag
         return state;
     }
 
-    const QVector<WorkspaceControl> controls = workspaceControls(workflowId);
-    for (const WorkspaceControl& control : controls) {
-        const QString objectName = QString::fromLatin1(control.objectName);
-        switch (control.type) {
-        case WorkspaceLineEdit:
-            if (QLineEdit* widget = page->findChild<QLineEdit*>(objectName)) {
-                state.insert(objectName, widget->text());
-            }
-            break;
-        case WorkspaceComboText:
-            if (QComboBox* widget = page->findChild<QComboBox*>(objectName)) {
-                state.insert(objectName, widget->currentText());
-            }
-            break;
-        case WorkspaceCheckBox:
-            if (QCheckBox* widget = page->findChild<QCheckBox*>(objectName)) {
-                state.insert(objectName, widget->isChecked());
-            }
-            break;
-        case WorkspaceSpinBox:
-            if (QSpinBox* widget = page->findChild<QSpinBox*>(objectName)) {
-                state.insert(objectName, widget->value());
-            }
-            break;
-        case WorkspaceDoubleSpinBox:
-            if (QDoubleSpinBox* widget = page->findChild<QDoubleSpinBox*>(objectName)) {
-                state.insert(objectName, widget->value());
-            }
-            break;
-        case WorkspaceComboIndex:
-            if (QComboBox* widget = page->findChild<QComboBox*>(objectName)) {
-                state.insert(objectName, widget->currentIndex());
-            }
-            break;
-        }
-    }
-
     if (workflowId == QLatin1String("binary")) {
+        if (leftFileEdit_) state.insert(QStringLiteral("binaryLeftPath"), leftFileEdit_->text());
+        if (rightFileEdit_) state.insert(QStringLiteral("binaryRightPath"), rightFileEdit_->text());
+        if (leftStartEdit_) state.insert(QStringLiteral("binaryStartOffsetA"), leftStartEdit_->text());
+        if (rightStartEdit_) state.insert(QStringLiteral("binaryStartOffsetB"), rightStartEdit_->text());
+        if (compareLengthEdit_) state.insert(QStringLiteral("binaryCompareLength"), compareLengthEdit_->text());
+        if (lineBytesEdit_) state.insert(QStringLiteral("binaryLineBytes"), lineBytesEdit_->text());
+        if (blockSizeEdit_) state.insert(QStringLiteral("binaryBlockSizeMb"), blockSizeEdit_->text());
+        if (maxDiffEdit_) state.insert(QStringLiteral("maxDifferences"), maxDiffEdit_->text());
+        if (showAllDiffCheck_) state.insert(QStringLiteral("showAllDifferences"), showAllDiffCheck_->isChecked());
+        if (stopAtMaxCheck_) state.insert(QStringLiteral("stopAtMaxDifferences"), stopAtMaxCheck_->isChecked());
         QJsonArray bookmarks;
         for (quint64 bookmark : bookmarks_) {
             bookmarks.append(QString::number(bookmark));
@@ -5975,65 +5917,23 @@ bool CompareWindow::applyWorkflowState(const QString& workflowId,
         return textPage->restoreSessionState(snapshot, error);
     }
 
-    const QVector<WorkspaceControl> controls = workspaceControls(workflowId);
-    for (const WorkspaceControl& control : controls) {
-        const QString objectName = QString::fromLatin1(control.objectName);
-        bool found = false;
-        switch (control.type) {
-        case WorkspaceLineEdit:
-            found = page->findChild<QLineEdit*>(objectName) != 0;
-            break;
-        case WorkspaceComboText:
-        case WorkspaceComboIndex:
-            found = page->findChild<QComboBox*>(objectName) != 0;
-            break;
-        case WorkspaceCheckBox:
-            found = page->findChild<QCheckBox*>(objectName) != 0;
-            break;
-        case WorkspaceSpinBox:
-            found = page->findChild<QSpinBox*>(objectName) != 0;
-            break;
-        case WorkspaceDoubleSpinBox:
-            found = page->findChild<QDoubleSpinBox*>(objectName) != 0;
-            break;
-        }
-        if (!found) {
-            if (error) *error = text("工作区恢复控件不存在：") + objectName;
+    if (workflowId == QLatin1String("binary")) {
+        if (!leftFileEdit_ || !rightFileEdit_ || !leftStartEdit_ || !rightStartEdit_
+            || !compareLengthEdit_ || !lineBytesEdit_ || !blockSizeEdit_ || !maxDiffEdit_
+            || !showAllDiffCheck_ || !stopAtMaxCheck_) {
+            if (error) *error = text("二进制比较页面控件尚未初始化。");
             return false;
         }
-    }
-
-    for (const WorkspaceControl& control : controls) {
-        const QString objectName = QString::fromLatin1(control.objectName);
-        switch (control.type) {
-        case WorkspaceLineEdit:
-            page->findChild<QLineEdit*>(objectName)->setText(
-                state.value(objectName).toString());
-            break;
-        case WorkspaceComboText:
-            page->findChild<QComboBox*>(objectName)->setCurrentText(
-                state.value(objectName).toString());
-            break;
-        case WorkspaceCheckBox:
-            page->findChild<QCheckBox*>(objectName)->setChecked(
-                state.value(objectName).toBool());
-            break;
-        case WorkspaceSpinBox:
-            page->findChild<QSpinBox*>(objectName)->setValue(
-                state.value(objectName).toInt());
-            break;
-        case WorkspaceDoubleSpinBox:
-            page->findChild<QDoubleSpinBox*>(objectName)->setValue(
-                state.value(objectName).toDouble());
-            break;
-        case WorkspaceComboIndex:
-            page->findChild<QComboBox*>(objectName)->setCurrentIndex(
-                state.value(objectName).toInt());
-            break;
-        }
-    }
-
-    if (workflowId == QLatin1String("binary")) {
+        leftFileEdit_->setText(state.value(QStringLiteral("binaryLeftPath")).toString());
+        rightFileEdit_->setText(state.value(QStringLiteral("binaryRightPath")).toString());
+        leftStartEdit_->setText(state.value(QStringLiteral("binaryStartOffsetA")).toString());
+        rightStartEdit_->setText(state.value(QStringLiteral("binaryStartOffsetB")).toString());
+        compareLengthEdit_->setText(state.value(QStringLiteral("binaryCompareLength")).toString());
+        lineBytesEdit_->setText(state.value(QStringLiteral("binaryLineBytes")).toString());
+        blockSizeEdit_->setText(state.value(QStringLiteral("binaryBlockSizeMb")).toString());
+        maxDiffEdit_->setText(state.value(QStringLiteral("maxDifferences")).toString());
+        showAllDiffCheck_->setChecked(state.value(QStringLiteral("showAllDifferences")).toBool());
+        stopAtMaxCheck_->setChecked(state.value(QStringLiteral("stopAtMaxDifferences")).toBool());
         bookmarks_.clear();
         for (const QJsonValue& bookmark : state.value(
                  QStringLiteral("binaryBookmarks")).toArray()) {
@@ -6042,8 +5942,10 @@ bool CompareWindow::applyWorkflowState(const QString& workflowId,
         std::sort(bookmarks_.begin(), bookmarks_.end());
         bookmarks_.erase(std::unique(bookmarks_.begin(), bookmarks_.end()),
                          bookmarks_.end());
+        return true;
     }
-    return true;
+    if (error) *error = text("不支持恢复工作流：") + workflowId;
+    return false;
 }
 
 bool CompareWindow::applyWorkspace(const bincompare::CompareWorkspace& workspace,

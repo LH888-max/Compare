@@ -106,4 +106,11 @@ bfc_ui              (PUBLIC bfc_application Qt6::Widgets; PRIVATE Qt6::Qml Qt6::
   - `build_release.ps1 -Phase QmlLint`：0 警告（`RESULT=QMLLINT_READY`）。
   - PE 导入表 `dumpbin /dependents` 审计：全部 30 个非 UI 测试 EXE 及 `CompareLargeFileValidation.exe` 导入 `Qt6Widgets.dll` / `Qt6Qml.dll` / `Qt6Quick*.dll` / `Qt6Svg.dll` 数量为 **0**（`RESULT=PE_BOUNDARY_VERIFIED; checked=30; forbidden_imports=0`）。
   - 150% Windows 实窗冒烟（`u2ShellSkeletonRegression`, `folderChildLifecycle`, `workspaceRoundTrip`）：5 passed / 0 failed（`stderr=empty`, `RESULT=UI_TEST_READY`）。
+  - Git 提交：`fcb3cd1`。
+- **A5-2 实测证据（兼容层清退与旧工作区/会话恢复回归加固）**：
+  - `CompareWindow` 清退 4 处已淘汰的 `findChild` 反射兼容层（`trackDirty`、`setViewActions`、`workflowState`、`applyWorkflowState`），净减 98 行；更新 `workflowux.h` 过时注释。
+  - 新增 `WindowTests::legacyRestore` 实窗用例，验证 V2 `.bfcworkspace`（含 Binary 书签与缺省 `textMaxDifferences` 的老 Text 会话）及 V1 Binary 独立 `.bfcsession` 无损恢复。
+  - `build_release.ps1 -Phase Build`：增量构建 46 步全绿（`RESULT=HEADER_DEPENDENCIES_READY`, `RESULT=BUILD_READY`）。
+  - 100% & 150% Windows 实窗（`legacyRestore`, `workspaceRoundTrip`, `sessionCrudLock`, `recompareWorkflow`）：各 6 passed / 0 failed（`stderr=empty`）。
+  - `build_release.ps1 -Phase Test`：**47/47 全部通过**（`91.35s`, `RESULT=TEST_READY`）。
 - **未完成项**：统一 L2 里程碑封包（按用户要求待后续迭代全部完成后执行）；客户目标机真实 100 GB / 300 GB 非稀疏大文件验证与 200% 标准大窗（受宿主限制，留待客户真机）。
