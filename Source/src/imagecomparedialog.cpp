@@ -13,6 +13,7 @@
 #include <QCheckBox>
 #include <QClipboard>
 #include <QColorDialog>
+#include <QComboBox>
 #include <QContextMenuEvent>
 #include <QDir>
 #include <QEvent>
@@ -124,6 +125,26 @@ public:
         update();
     }
 
+    void setZoom(bool fit, int percent)
+    {
+        fitToWindow_ = fit;
+        zoomPercent_ = qBound(25, percent, 800);
+        if (fitToWindow_) panOffset_ = QPoint(0, 0);
+        update();
+    }
+
+    void setRightOffset(const QPoint& offset)
+    {
+        if (rightOffset_ == offset) return;
+        rightOffset_ = offset;
+        update();
+    }
+
+    void setZoomStepHandler(const std::function<void(int)>& handler)
+    {
+        zoomStep_ = handler;
+    }
+
     void setMode(int mode)
     {
         mode_ = mode;
@@ -157,19 +178,58 @@ public:
     }
 
 protected:
+    void wheelEvent(QWheelEvent* event) override
+    {
+        if (event->modifiers().testFlag(Qt::ControlModifier) && zoomStep_) {
+            const int dy = event->angleDelta().y();
+            if (dy != 0) {
+                zoomStep_(dy > 0 ? 1 : -1);
+                event->accept();
+                return;
+            }
+        }
+        QWidget::wheelEvent(event);
+    }
+
     void mousePressEvent(QMouseEvent* event) override
     {
-        if (mode_ == 1 && event->button() == Qt::LeftButton) {
-            dragging_ = true;
-            updateSplitFromX(qRound(event->position().x()));
-            event->accept();
-            return;
+        if (event->button() == Qt::LeftButton) {
+            if (mode_ == 1 && targetRect_.width() > 0) {
+                const int splitX = targetRect_.left() + targetRect_.width() * ratio_ / 100;
+                if (qAbs(qRound(event->position().x()) - splitX) <= 18) {
+                    dragging_ = true;
+                    updateSplitFromX(qRound(event->position().x()));
+                    event->accept();
+                    return;
+                }
+            }
+            if (!fitToWindow_) {
+                panning_ = true;
+                panStart_ = event->position().toPoint();
+                setCursor(Qt::ClosedHandCursor);
+                event->accept();
+                return;
+            }
+            if (mode_ == 1) {
+                dragging_ = true;
+                updateSplitFromX(qRound(event->position().x()));
+                event->accept();
+                return;
+            }
         }
         QWidget::mousePressEvent(event);
     }
 
     void mouseMoveEvent(QMouseEvent* event) override
     {
+        if (panning_) {
+            const QPoint cur = event->position().toPoint();
+            panOffset_ += (cur - panStart_);
+            panStart_ = cur;
+            update();
+            event->accept();
+            return;
+        }
         if (mode_ == 1 && dragging_) {
             updateSplitFromX(qRound(event->position().x()));
             event->accept();
@@ -187,6 +247,12 @@ protected:
 
     void mouseReleaseEvent(QMouseEvent* event) override
     {
+        if (panning_ && event->button() == Qt::LeftButton) {
+            panning_ = false;
+            setCursor(mode_ == 1 ? Qt::SplitHCursor : Qt::ArrowCursor);
+            event->accept();
+            return;
+        }
         if (dragging_ && event->button() == Qt::LeftButton) {
             dragging_ = false;
             event->accept();
@@ -211,12 +277,19 @@ protected:
         const QSize baseSize = !left_.isNull() ? left_.size() : right_.size();
         const QSize avail = size() - QSize(24, 24);
         if (avail.width() <= 0 || avail.height() <= 0 || baseSize.isEmpty()) return;
-        const QSize scaled = baseSize.scaled(avail, Qt::KeepAspectRatio);
+        const QSize scaled = fitToWindow_
+            ? baseSize.scaled(avail, Qt::KeepAspectRatio)
+            : QSize(qMax(1, baseSize.width() * zoomPercent_ / 100),
+                    qMax(1, baseSize.height() * zoomPercent_ / 100));
         targetRect_ = QRect(
-            (width() - scaled.width()) / 2,
-            (height() - scaled.height()) / 2,
+            (width() - scaled.width()) / 2 + panOffset_.x(),
+            (height() - scaled.height()) / 2 + panOffset_.y(),
             scaled.width(),
             scaled.height());
+        const double scaleX = static_cast<double>(targetRect_.width()) / baseSize.width();
+        const double scaleY = static_cast<double>(targetRect_.height()) / baseSize.height();
+        const QRect rightRect = targetRect_.translated(
+            qRound(rightOffset_.x() * scaleX), qRound(rightOffset_.y() * scaleY));
 
         drawCheckerboard(&painter, targetRect_, dark);
         painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
@@ -234,7 +307,7 @@ protected:
                 painter.save();
                 painter.setClipRect(QRect(splitX, targetRect_.top(),
                                           targetRect_.right() - splitX + 1, targetRect_.height()));
-                painter.drawImage(targetRect_, right_);
+                painter.drawImage(rightRect, right_);
                 painter.restore();
             }
             painter.setRenderHint(QPainter::Antialiasing, true);
@@ -270,7 +343,7 @@ protected:
             if (!right_.isNull()) {
                 painter.save();
                 painter.setOpacity(static_cast<qreal>(ratio_) / 100.0);
-                painter.drawImage(targetRect_, right_);
+                painter.drawImage(rightRect, right_);
                 painter.restore();
             }
         }
@@ -316,9 +389,16 @@ private:
     std::function<void(int)> ratioChanged_;
     std::function<void(const QPoint&, const QSize&)> hoverChanged_;
     std::function<void()> hoverLeft_;
+    std::function<void(int)> zoomStep_;
     int mode_ = 1;
     int ratio_ = 50;
     bool dragging_ = false;
+    bool panning_ = false;
+    bool fitToWindow_ = true;
+    int zoomPercent_ = 100;
+    QPoint panStart_;
+    QPoint panOffset_;
+    QPoint rightOffset_;
 };
 
 ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
@@ -536,7 +616,10 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
 
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
-    QHBoxLayout* sessionAdvancedLayout = new QHBoxLayout(sessionAdvancedRow);
+    QVBoxLayout* sessionAdvancedRoot = new QVBoxLayout(sessionAdvancedRow);
+    sessionAdvancedRoot->setContentsMargins(0, 0, 0, 0);
+    sessionAdvancedRoot->setSpacing(4);
+    QHBoxLayout* sessionAdvancedLayout = new QHBoxLayout;
     sessionAdvancedLayout->setContentsMargins(0, 0, 0, 0);
     sessionAdvancedLayout->setSpacing(6);
     ignoreColorCheck_ = new QCheckBox(text("忽略颜色"), sessionAdvancedRow);
@@ -553,6 +636,18 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     ignoreTolSpin_->setSuffix(text(" / 255"));
     ignoreTolSpin_->setToolTip(text("忽略颜色的通道匹配容差（0 为精确匹配）"));
     updateIgnoreColorBtn();
+    diffModeCombo_ = new QComboBox(sessionAdvancedRow);
+    diffModeCombo_->setObjectName(QStringLiteral("imageDiffModeCombo"));
+    diffModeCombo_->addItem(text("差异高亮"));
+    diffModeCombo_->addItem(text("强度热图 (Mismatch)"));
+    diffModeCombo_->addItem(text("像素异或 (XOR)"));
+    channelCombo_ = new QComboBox(sessionAdvancedRow);
+    channelCombo_->setObjectName(QStringLiteral("imageChannelCombo"));
+    channelCombo_->addItem(text("RGBA 全通道"));
+    channelCombo_->addItem(text("仅 R 通道"));
+    channelCombo_->addItem(text("仅 G 通道"));
+    channelCombo_->addItem(text("仅 B 通道"));
+    channelCombo_->addItem(text("仅 Alpha 通道"));
     sessionAdvancedLayout->addWidget(new QLabel(text("通道容差"), sessionAdvancedRow));
     sessionAdvancedLayout->addWidget(toleranceSpin_);
     sessionAdvancedLayout->addWidget(alphaCheck_);
@@ -560,8 +655,71 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     sessionAdvancedLayout->addWidget(ignoreColorBtn_);
     sessionAdvancedLayout->addWidget(new QLabel(text("忽略容差"), sessionAdvancedRow));
     sessionAdvancedLayout->addWidget(ignoreTolSpin_);
+    sessionAdvancedLayout->addWidget(new QLabel(text("差异模式"), sessionAdvancedRow));
+    sessionAdvancedLayout->addWidget(diffModeCombo_);
+    sessionAdvancedLayout->addWidget(new QLabel(text("显示通道"), sessionAdvancedRow));
+    sessionAdvancedLayout->addWidget(channelCombo_);
     sessionAdvancedLayout->addStretch(1);
+    sessionAdvancedRoot->addLayout(sessionAdvancedLayout);
+
+    QHBoxLayout* offsetRow = new QHBoxLayout;
+    offsetRow->setContentsMargins(0, 0, 0, 0);
+    offsetRow->setSpacing(4);
+    offsetXSpin_ = new QSpinBox(sessionAdvancedRow);
+    offsetXSpin_->setObjectName(QStringLiteral("imageOffsetX"));
+    offsetXSpin_->setRange(-4096, 4096);
+    offsetXSpin_->setSuffix(text(" px"));
+    offsetYSpin_ = new QSpinBox(sessionAdvancedRow);
+    offsetYSpin_->setObjectName(QStringLiteral("imageOffsetY"));
+    offsetYSpin_->setRange(-4096, 4096);
+    offsetYSpin_->setSuffix(text(" px"));
+    const auto makeNudge = [this, sessionAdvancedRow](const QString& lbl, int dx, int dy) {
+        auto* btn = new QPushButton(lbl, sessionAdvancedRow);
+        btn->setProperty("compactAction", true);
+        connect(btn, &QPushButton::clicked, this, [this, dx, dy]() {
+            if (dx == 0 && dy == 0) {
+                offsetXSpin_->setValue(0);
+                offsetYSpin_->setValue(0);
+            } else {
+                offsetXSpin_->setValue(offsetXSpin_->value() + dx);
+                offsetYSpin_->setValue(offsetYSpin_->value() + dy);
+            }
+            if (!comparedLeftPath_.isEmpty() && !comparedRightPath_.isEmpty() && !busy()) {
+                startCompare();
+            }
+        });
+        return btn;
+    };
+    offsetRow->addWidget(new QLabel(text("右侧像素偏移 X"), sessionAdvancedRow));
+    offsetRow->addWidget(offsetXSpin_);
+    offsetRow->addWidget(makeNudge(text("-10"), -10, 0));
+    offsetRow->addWidget(makeNudge(text("-1"), -1, 0));
+    offsetRow->addWidget(makeNudge(text("+1"), 1, 0));
+    offsetRow->addWidget(makeNudge(text("+10"), 10, 0));
+    offsetRow->addSpacing(8);
+    offsetRow->addWidget(new QLabel(text("Y"), sessionAdvancedRow));
+    offsetRow->addWidget(offsetYSpin_);
+    offsetRow->addWidget(makeNudge(text("-10"), 0, -10));
+    offsetRow->addWidget(makeNudge(text("-1"), 0, -1));
+    offsetRow->addWidget(makeNudge(text("+1"), 0, 1));
+    offsetRow->addWidget(makeNudge(text("+10"), 0, 10));
+    offsetRow->addWidget(makeNudge(text("归零"), 0, 0));
+    offsetRow->addStretch(1);
+    sessionAdvancedRoot->addLayout(offsetRow);
     sessionAdvancedRow->setVisible(false);
+
+    connect(diffModeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        if (!comparedLeftPath_.isEmpty() && !comparedRightPath_.isEmpty() && !busy()) startCompare();
+    });
+    connect(channelCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        refreshPreviews();
+    });
+    connect(offsetXSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int) {
+        if (blendCanvas_) blendCanvas_->setRightOffset(QPoint(offsetXSpin_->value(), offsetYSpin_->value()));
+    });
+    connect(offsetYSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int) {
+        if (blendCanvas_) blendCanvas_->setRightOffset(QPoint(offsetXSpin_->value(), offsetYSpin_->value()));
+    });
 
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
@@ -681,6 +839,13 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     blendCanvas_->setLeaveHandler([this]() {
         resetPixelInfo();
     });
+    blendCanvas_->setZoomStepHandler([this](int step) {
+        if (step > 0) zoomIn();
+        else zoomOut();
+    });
+    for (QScrollArea* area : {leftScroll_, rightScroll_, differenceScroll_}) {
+        area->viewport()->installEventFilter(this);
+    }
 
     auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathsWidget, this);
     sessionHeader->addExtension(imageMetadataRow);
@@ -726,10 +891,34 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
         connect(action, &QAction::triggered, button, &QPushButton::click);
         return action;
     };
+    auto* copyLeftImgAct = new QAction(text("复制左侧图像到剪贴板"), this);
+    connect(copyLeftImgAct, &QAction::triggered, this, [this]() {
+        if (!leftPreviewImage_.isNull()) {
+            QApplication::clipboard()->setImage(transformedPreview(leftPreviewImage_));
+            statusLabel_->setText(text("已复制左侧图像到剪贴板。"));
+        }
+    });
+    auto* copyRightImgAct = new QAction(text("复制右侧图像到剪贴板"), this);
+    connect(copyRightImgAct, &QAction::triggered, this, [this]() {
+        if (!rightPreviewImage_.isNull()) {
+            QApplication::clipboard()->setImage(transformedPreview(rightPreviewImage_));
+            statusLabel_->setText(text("已复制右侧图像到剪贴板。"));
+        }
+    });
+    auto* copyDiffImgAct = new QAction(text("复制差异图到剪贴板"), this);
+    connect(copyDiffImgAct, &QAction::triggered, this, [this]() {
+        if (!differencePreviewImage_.isNull()) {
+            QApplication::clipboard()->setImage(transformedPreview(differencePreviewImage_));
+            statusLabel_->setText(text("已复制差异图到剪贴板。"));
+        }
+    });
     shellCommands.edit = {{QString(), nullptr, buttonAction(text("向左旋转"), rotateLeftButton_)},
                           {QString(), nullptr, buttonAction(text("向右旋转"), rotateRightButton_)},
                           {QString(), nullptr, buttonAction(text("水平翻转"), flipHorizontalButton_)},
-                          {QString(), nullptr, buttonAction(text("垂直翻转"), flipVerticalButton_)}};
+                          {QString(), nullptr, buttonAction(text("垂直翻转"), flipVerticalButton_)},
+                          {QString(), nullptr, copyLeftImgAct},
+                          {QString(), nullptr, copyRightImgAct},
+                          {QString(), nullptr, copyDiffImgAct}};
     shellCommands.search = {{QString(), nullptr, buttonAction(text("上一区域"), previousRegionButton_)},
                             {QString(), nullptr, buttonAction(text("下一区域"), nextRegionButton_)}};
     shellCommands.view = {{QString(), nullptr, buttonAction(text("放大"), zoomInButton_)},
@@ -942,6 +1131,11 @@ imagecompare::ImageCompareOptions ImageCompareDialog::currentOptions() const
     options.ignoreColorEnabled = ignoreColorCheck_ && ignoreColorCheck_->isChecked();
     options.ignoreColor = ignoreColor_.rgba();
     options.ignoreTolerance = ignoreTolSpin_ ? ignoreTolSpin_->value() : 0;
+    options.offsetX = offsetXSpin_ ? offsetXSpin_->value() : 0;
+    options.offsetY = offsetYSpin_ ? offsetYSpin_->value() : 0;
+    options.diffMode = diffModeCombo_
+        ? static_cast<imagecompare::DiffMode>(diffModeCombo_->currentIndex())
+        : imagecompare::DiffMode::Highlight;
     return options;
 }
 
@@ -1133,21 +1327,62 @@ void ImageCompareDialog::showPixelContextMenu(const QPoint& globalPos, int x, in
 
 bool ImageCompareDialog::eventFilter(QObject* watched, QEvent* event)
 {
+    if (event->type() == QEvent::Wheel) {
+        auto* we = static_cast<QWheelEvent*>(event);
+        if (we->modifiers().testFlag(Qt::ControlModifier)) {
+            const int dy = we->angleDelta().y();
+            if (dy > 0) zoomIn();
+            else if (dy < 0) zoomOut();
+            we->accept();
+            return true;
+        }
+    }
     const QLabel* targetLabel = nullptr;
+    QScrollArea* targetScroll = nullptr;
     QSize origSize;
     if (watched == leftImageLabel_) {
         targetLabel = leftImageLabel_;
+        targetScroll = leftScroll_;
         origSize = leftPreviewImage_.size();
     } else if (watched == rightImageLabel_) {
         targetLabel = rightImageLabel_;
+        targetScroll = rightScroll_;
         origSize = rightPreviewImage_.size();
     } else if (watched == differenceImageLabel_) {
         targetLabel = differenceImageLabel_;
+        targetScroll = differenceScroll_;
         origSize = differencePreviewImage_.size();
     }
     if (targetLabel) {
-        if (event->type() == QEvent::MouseMove) {
+        if (event->type() == QEvent::MouseButtonPress) {
             auto* me = static_cast<QMouseEvent*>(event);
+            if (me->button() == Qt::LeftButton && !fitToWindow_ && targetScroll) {
+                panDragging_ = true;
+                panLastPos_ = me->globalPosition().toPoint();
+                panSourceScroll_ = targetScroll;
+                const_cast<QLabel*>(targetLabel)->setCursor(Qt::ClosedHandCursor);
+                return true;
+            }
+        } else if (event->type() == QEvent::MouseButtonRelease) {
+            auto* me = static_cast<QMouseEvent*>(event);
+            if (panDragging_ && me->button() == Qt::LeftButton) {
+                panDragging_ = false;
+                panSourceScroll_ = nullptr;
+                const_cast<QLabel*>(targetLabel)->unsetCursor();
+                return true;
+            }
+        } else if (event->type() == QEvent::MouseMove) {
+            auto* me = static_cast<QMouseEvent*>(event);
+            if (panDragging_ && panSourceScroll_) {
+                const QPoint cur = me->globalPosition().toPoint();
+                const QPoint delta = cur - panLastPos_;
+                panLastPos_ = cur;
+                panSourceScroll_->horizontalScrollBar()->setValue(
+                    panSourceScroll_->horizontalScrollBar()->value() - delta.x());
+                panSourceScroll_->verticalScrollBar()->setValue(
+                    panSourceScroll_->verticalScrollBar()->value() - delta.y());
+                return true;
+            }
             const QPoint pt = mapPreviewPos(targetLabel, me->position().toPoint(), origSize);
             if (pt.x() >= 0) inspectPixel(pt.x(), pt.y());
             else resetPixelInfo();
@@ -1517,6 +1752,10 @@ void ImageCompareDialog::setViewMode(int mode)
 void ImageCompareDialog::refreshBlendCanvas()
 {
     if (!blendCanvas_) return;
+    blendCanvas_->setZoom(fitToWindow_, zoomPercent_);
+    if (offsetXSpin_ && offsetYSpin_) {
+        blendCanvas_->setRightOffset(QPoint(offsetXSpin_->value(), offsetYSpin_->value()));
+    }
     blendCanvas_->setImages(transformedPreview(leftPreviewImage_),
                             transformedPreview(rightPreviewImage_));
 }
@@ -1533,6 +1772,24 @@ QImage ImageCompareDialog::transformedPreview(const QImage& image) const
         QTransform transform;
         transform.rotate(rotationDegrees_);
         transformed = transformed.transformed(transform, Qt::SmoothTransformation);
+    }
+    const int channel = channelCombo_ ? channelCombo_->currentIndex() : 0;
+    if (channel > 0 && channel <= 4) {
+        QImage filtered = transformed.convertToFormat(QImage::Format_ARGB32);
+        for (int y = 0; y < filtered.height(); ++y) {
+            QRgb* line = reinterpret_cast<QRgb*>(filtered.scanLine(y));
+            for (int x = 0; x < filtered.width(); ++x) {
+                const QRgb px = line[x];
+                if (channel == 1) line[x] = qRgba(qRed(px), 0, 0, 255);
+                else if (channel == 2) line[x] = qRgba(0, qGreen(px), 0, 255);
+                else if (channel == 3) line[x] = qRgba(0, 0, qBlue(px), 255);
+                else {
+                    const int a = qAlpha(px);
+                    line[x] = qRgba(a, a, a, 255);
+                }
+            }
+        }
+        return filtered;
     }
     return transformed;
 }

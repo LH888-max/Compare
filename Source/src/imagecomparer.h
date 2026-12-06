@@ -12,6 +12,12 @@
 
 namespace imagecompare {
 
+enum class DiffMode {
+    Highlight = 0,
+    MismatchIntensity = 1,
+    Xor = 2
+};
+
 struct ImageCompareOptions {
     ImageCompareOptions();
 
@@ -21,6 +27,9 @@ struct ImageCompareOptions {
     bool ignoreColorEnabled;
     QRgb ignoreColor;
     int ignoreTolerance;
+    int offsetX;
+    int offsetY;
+    DiffMode diffMode;
 };
 
 struct PixelSample {

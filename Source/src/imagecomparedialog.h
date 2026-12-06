@@ -14,6 +14,7 @@
 class ImageCompareThread;
 class ImageBlendCanvas;
 class QCheckBox;
+class QComboBox;
 class QAction;
 class QLabel;
 class QLineEdit;
@@ -114,6 +115,10 @@ private:
     QCheckBox* ignoreColorCheck_ = nullptr;
     QPushButton* ignoreColorBtn_ = nullptr;
     QSpinBox* ignoreTolSpin_ = nullptr;
+    QSpinBox* offsetXSpin_ = nullptr;
+    QSpinBox* offsetYSpin_ = nullptr;
+    QComboBox* diffModeCombo_ = nullptr;
+    QComboBox* channelCombo_ = nullptr;
     QColor ignoreColor_ = QColor(255, 0, 255, 255);
     QLabel* leftSwatch_ = nullptr;
     QLabel* rightSwatch_ = nullptr;
@@ -174,6 +179,9 @@ private:
     bool flipHorizontal_;
     bool flipVertical_;
     bool restoring_;
+    bool panDragging_ = false;
+    QPoint panLastPos_;
+    QScrollArea* panSourceScroll_ = nullptr;
     QTimer* resizeTimer_ = nullptr;
 };
 

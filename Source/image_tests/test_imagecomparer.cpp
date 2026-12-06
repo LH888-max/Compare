@@ -240,6 +240,46 @@ int main(int argc, char* argv[])
                              "samplePixel should handle out-of-bounds coordinates safely");
     }
 
+    // V5.8-3: Pixel X/Y offset alignment, Mismatch intensity map, and XOR mode
+    {
+        QImage baseImg(8, 8, QImage::Format_ARGB32);
+        baseImg.fill(qRgba(20, 20, 20, 255));
+        baseImg.setPixel(3, 3, qRgba(200, 100, 50, 255));
+        QImage shiftedImg(8, 8, QImage::Format_ARGB32);
+        shiftedImg.fill(qRgba(20, 20, 20, 255));
+        shiftedImg.setPixel(1, 2, qRgba(200, 100, 50, 255));
+        failures += !require(saveImage(leftPath, baseImg) && saveImage(rightPath, shiftedImg),
+                             "offset fixtures should be saved");
+
+        imagecompare::ImageCompareOptions noOff;
+        const auto resNoOff = imagecompare::compareImages(leftPath, rightPath, noOff);
+        failures += !require(resNoOff.ok && resNoOff.differingPixels == 2,
+                             "without offset, shifted marker should produce 2 differing pixels");
+
+        imagecompare::ImageCompareOptions withOff;
+        withOff.offsetX = 2;
+        withOff.offsetY = 1;
+        const auto resWithOff = imagecompare::compareImages(leftPath, rightPath, withOff);
+        const auto sampleAligned = imagecompare::samplePixel(baseImg, shiftedImg, 3, 3, withOff);
+        failures += !require(resWithOff.ok && !sampleAligned.different
+                             && sampleAligned.colorA == sampleAligned.colorB,
+                             "offsetX=2, offsetY=1 should align marker pixel (3,3) with (1,2)");
+
+        imagecompare::ImageCompareOptions xorOpts;
+        xorOpts.diffMode = imagecompare::DiffMode::Xor;
+        const auto resXor = imagecompare::compareImages(leftPath, rightPath, xorOpts);
+        failures += !require(resXor.ok && resXor.differenceImage.pixel(0, 0) == qRgba(0, 0, 0, 255)
+                             && resXor.differenceImage.pixel(3, 3) == qRgba(200 ^ 20, 100 ^ 20, 50 ^ 20, 255),
+                             "XOR diff mode should produce exact bitwise channel XOR");
+
+        imagecompare::ImageCompareOptions heatOpts;
+        heatOpts.diffMode = imagecompare::DiffMode::MismatchIntensity;
+        const auto resHeat = imagecompare::compareImages(leftPath, rightPath, heatOpts);
+        failures += !require(resHeat.ok && resHeat.differenceImage.pixel(0, 0) == qRgba(12, 16, 26, 255)
+                             && qRed(resHeat.differenceImage.pixel(3, 3)) == 255,
+                             "Mismatch intensity mode should render dark equal pixels and bright differing pixels");
+    }
+
     if (failures == 0) {
         std::cout << "All image comparer tests passed" << std::endl;
     }

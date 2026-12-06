@@ -31,6 +31,22 @@ bool matchesIgnoreColor(QRgb pixel,
         <= options.ignoreTolerance;
 }
 
+QRgb mismatchHeatColor(int diff)
+{
+    const int d = qBound(0, diff, 255);
+    if (d == 0) return qRgba(12, 16, 26, 255);
+    if (d < 85) {
+        const int t = d * 3;
+        return qRgba(0, t, 255 - t / 2, 255);
+    }
+    if (d < 170) {
+        const int t = (d - 85) * 3;
+        return qRgba(t, 255, 128 - t / 2, 255);
+    }
+    const int t = (d - 170) * 3;
+    return qRgba(255, qMax(0, 255 - t), 0, 255);
+}
+
 QVector<QRect> differenceRegions(QVector<quint8>* changedBlocks,
                                  int blockColumns,
                                  int blockRows,
@@ -99,7 +115,10 @@ ImageCompareOptions::ImageCompareOptions()
       createDifferenceImage(true),
       ignoreColorEnabled(false),
       ignoreColor(qRgba(255, 0, 255, 255)),
-      ignoreTolerance(0)
+      ignoreTolerance(0),
+      offsetX(0),
+      offsetY(0),
+      diffMode(DiffMode::Highlight)
 {
 }
 
@@ -277,23 +296,27 @@ ImageCompareResult compareImages(const QString& pathA,
                              qMin(tileSize, height - tileTop));
             QImage tileA;
             QImage tileB;
+            QRect tileBRect;
             if (!decodeOnce) {
                 QImageReader readerA(pathA);
                 QImageReader readerB(pathB);
                 readerA.setAutoTransform(true);
                 readerB.setAutoTransform(true);
                 readerA.setClipRect(tile);
-                readerB.setClipRect(tile);
+                tileBRect = tile.translated(-options.offsetX, -options.offsetY)
+                    .intersected(QRect(0, 0, result.widthB, result.heightB));
+                if (!tileBRect.isEmpty()) {
+                    readerB.setClipRect(tileBRect);
+                    tileB = readerB.read().convertToFormat(QImage::Format_ARGB32);
+                }
                 tileA = readerA.read().convertToFormat(QImage::Format_ARGB32);
-                tileB = readerB.read().convertToFormat(QImage::Format_ARGB32);
                 if (shouldCancel && shouldCancel()) {
                     result.canceled = true;
                     return result;
                 }
                 if ((tile.left() < result.widthA && tile.top() < result.heightA
                      && tileA.isNull())
-                    || (tile.left() < result.widthB && tile.top() < result.heightB
-                        && tileB.isNull())) {
+                    || (!tileBRect.isEmpty() && tileB.isNull())) {
                     result.error = text("无法分块读取图像：")
                         + (tileA.isNull() ? readerA.errorString() : readerB.errorString());
                     return result;
@@ -301,27 +324,40 @@ ImageCompareResult compareImages(const QString& pathA,
             }
             for (int localY = 0; localY < tile.height(); ++localY) {
                 const int y = tile.top() + localY;
+                const int by = y - options.offsetY;
                 const QRgb* rowA = decodeOnce
                     ? (y < fullA.height() ? reinterpret_cast<const QRgb*>(fullA.constScanLine(y)) : 0)
                     : (localY < tileA.height() ? reinterpret_cast<const QRgb*>(tileA.constScanLine(localY)) : 0);
-                const QRgb* rowB = decodeOnce
-                    ? (y < fullB.height() ? reinterpret_cast<const QRgb*>(fullB.constScanLine(y)) : 0)
-                    : (localY < tileB.height() ? reinterpret_cast<const QRgb*>(tileB.constScanLine(localY)) : 0);
+                const QRgb* rowB = nullptr;
+                if (by >= 0 && by < result.heightB) {
+                    if (decodeOnce) {
+                        rowB = by < fullB.height() ? reinterpret_cast<const QRgb*>(fullB.constScanLine(by)) : nullptr;
+                    } else if (!tileB.isNull() && by >= tileBRect.top() && by <= tileBRect.bottom()) {
+                        const int localBY = by - tileBRect.top();
+                        if (localBY >= 0 && localBY < tileB.height()) {
+                            rowB = reinterpret_cast<const QRgb*>(tileB.constScanLine(localBY));
+                        }
+                    }
+                }
                 QRgb* differenceRow = createFullDifferenceImage
                     ? reinterpret_cast<QRgb*>(result.differenceImage.scanLine(y)) : 0;
                 for (int localX = 0; localX < tile.width(); ++localX) {
                     const int x = tile.left() + localX;
-                    const int srcX = decodeOnce ? x : localX;
+                    const int bx = x - options.offsetX;
+                    const int srcXA = decodeOnce ? x : localX;
+                    const int srcXB = decodeOnce ? bx : (bx - tileBRect.left());
                     const int srcW_A = decodeOnce ? fullA.width() : tileA.width();
                     const int srcW_B = decodeOnce ? fullB.width() : tileB.width();
-                    const bool hasA = rowA && srcX < srcW_A
+                    const bool hasA = rowA && srcXA >= 0 && srcXA < srcW_A
                         && x < result.widthA && y < result.heightA;
-                    const bool hasB = rowB && srcX < srcW_B
-                        && x < result.widthB && y < result.heightB;
+                    const bool hasB = rowB && bx >= 0 && bx < result.widthB
+                        && srcXB >= 0 && srcXB < srcW_B;
                     if (!hasA && !hasB) continue;
+                    const QRgb pixelA = hasA ? rowA[srcXA] : 0;
+                    const QRgb pixelB = hasB ? rowB[srcXB] : 0;
                     const bool isIgnored = options.ignoreColorEnabled
-                        && ((hasA && matchesIgnoreColor(rowA[srcX], options))
-                            || (hasB && matchesIgnoreColor(rowB[srcX], options)));
+                        && ((hasA && matchesIgnoreColor(pixelA, options))
+                            || (hasB && matchesIgnoreColor(pixelB, options)));
                     if (isIgnored) {
                         ++result.ignoredPixels;
                         if (differenceRow) {
@@ -330,9 +366,10 @@ ImageCompareResult compareImages(const QString& pathA,
                         continue;
                     }
                     const int difference = hasA && hasB
-                        ? channelDifference(rowA[srcX], rowB[srcX], options.includeAlpha) : 255;
+                        ? channelDifference(pixelA, pixelB, options.includeAlpha) : 255;
                     result.maxChannelDifference = qMax(result.maxChannelDifference, difference);
-                    if (!hasA || !hasB || difference > options.channelTolerance) {
+                    const bool isDiff = !hasA || !hasB || difference > options.channelTolerance;
+                    if (isDiff) {
                         ++result.differingPixels;
                         changedBlocks[(y / result.regionHeight) * blockColumns
                                       + (x / result.differenceRegionBlockWidth)] = 1;
@@ -340,10 +377,22 @@ ImageCompareResult compareImages(const QString& pathA,
                         minimumY = qMin(minimumY, y);
                         maximumX = qMax(maximumX, x);
                         maximumY = qMax(maximumY, y);
-                        if (differenceRow) differenceRow[x] = qRgba(255, 45, 45, 255);
-                    } else if (differenceRow) {
-                        const int gray = qGray(rowA[srcX]);
-                        differenceRow[x] = qRgba(gray / 4, gray / 4, gray / 4, 255);
+                    }
+                    if (differenceRow) {
+                        if (options.diffMode == DiffMode::MismatchIntensity) {
+                            differenceRow[x] = mismatchHeatColor(isDiff ? difference : 0);
+                        } else if (options.diffMode == DiffMode::Xor) {
+                            const QRgb a = hasA ? pixelA : 0;
+                            const QRgb b = hasB ? pixelB : 0;
+                            differenceRow[x] = qRgba(qRed(a) ^ qRed(b),
+                                                     qGreen(a) ^ qGreen(b),
+                                                     qBlue(a) ^ qBlue(b), 255);
+                        } else if (isDiff) {
+                            differenceRow[x] = qRgba(255, 45, 45, 255);
+                        } else {
+                            const int gray = qGray(pixelA);
+                            differenceRow[x] = qRgba(gray / 4, gray / 4, gray / 4, 255);
+                        }
                     }
                 }
             }
@@ -385,7 +434,9 @@ PixelSample samplePixel(const QImage& left,
         return sample;
     }
     sample.hasA = !left.isNull() && x < left.width() && y < left.height();
-    sample.hasB = !right.isNull() && x < right.width() && y < right.height();
+    const int bx = x - options.offsetX;
+    const int by = y - options.offsetY;
+    sample.hasB = !right.isNull() && bx >= 0 && by >= 0 && bx < right.width() && by < right.height();
     if (!sample.hasA && !sample.hasB) {
         return sample;
     }
@@ -393,7 +444,7 @@ PixelSample samplePixel(const QImage& left,
         sample.colorA = left.pixel(x, y);
     }
     if (sample.hasB) {
-        sample.colorB = right.pixel(x, y);
+        sample.colorB = right.pixel(bx, by);
     }
     if (sample.hasA && sample.hasB) {
         sample.diffR = qAbs(qRed(sample.colorA) - qRed(sample.colorB));
