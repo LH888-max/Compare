@@ -128,6 +128,8 @@ add_library(bfc_algorithms STATIC
     src/foldermerge.h
     src/folderoperation.cpp
     src/folderoperation.h
+    src/folderrename.cpp
+    src/folderrename.h
     src/foldersync.cpp
     src/foldersync.h
     src/imagecomparer.cpp
@@ -492,6 +494,7 @@ add_bfc_test(executable_tests test_executablecomparer executablecomparer bfc_alg
 target_sources(test_executablecomparer PRIVATE executable_tests/test_version.rc)
 add_bfc_test(folder_copy_tests test_foldercopy foldercopy bfc_algorithms)
 add_bfc_test(folder_merge_tests test_foldermerge foldermerge bfc_algorithms)
+add_bfc_test(folder_operation_tests test_folderrename folderrename bfc_algorithms)
 add_bfc_test(folder_sync_tests test_foldersync foldersync bfc_algorithms)
 add_bfc_test(folder_tests test_foldercomparer foldercomparer bfc_algorithms)
 add_bfc_test(image_tests test_imagecomparer imagecomparer bfc_algorithms)

@@ -3,6 +3,7 @@
 #include "apptheme.h"
 #include "foldercomparethread.h"
 #include "folderoperationthread.h"
+#include "folderrename.h"
 #include "folderreport.h"
 #include "foldersync.h"
 #include "pairedresultview.h"
@@ -19,7 +20,9 @@
 #include <QDateTime>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFormLayout>
 #include <QGridLayout>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QItemSelectionModel>
 #include <QInputDialog>
@@ -35,6 +38,7 @@
 #include <QStyle>
 #include <QSpinBox>
 #include <QTableView>
+#include <QTableWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -86,6 +90,214 @@ QString formatTime(qint64 modifiedMs)
         : QDateTime::fromMSecsSinceEpoch(modifiedMs)
               .toString(text("yyyy-MM-dd HH:mm:ss"));
 }
+
+class BatchRenameDialog final : public QDialog {
+public:
+    BatchRenameDialog(const QVector<foldercompare::FolderEntry>& entries,
+                      bool onRight,
+                      const QString& leftRoot,
+                      const QString& rightRoot,
+                      QWidget* parent)
+        : QDialog(parent),
+          entries_(entries),
+          onRight_(onRight),
+          leftRoot_(leftRoot),
+          rightRoot_(rightRoot)
+    {
+        setObjectName(QStringLiteral("batchRenameDialog"));
+        setWindowTitle(onRight ? text("批量重命名右侧文件") : text("批量重命名左侧文件"));
+        resize(720, 480);
+
+        auto* root = new QVBoxLayout(this);
+        root->setContentsMargins(12, 12, 12, 12);
+        root->setSpacing(8);
+
+        auto* form = new QGridLayout();
+        form->setHorizontalSpacing(8);
+        form->setVerticalSpacing(6);
+
+        findEdit_ = new QLineEdit(this);
+        findEdit_->setObjectName(QStringLiteral("batchRenameFind"));
+        findEdit_->setPlaceholderText(text("要查找的文本或正则"));
+        replaceEdit_ = new QLineEdit(this);
+        replaceEdit_->setObjectName(QStringLiteral("batchRenameReplace"));
+        replaceEdit_->setPlaceholderText(text("替换为"));
+        regexCheck_ = new QCheckBox(text("使用正则"), this);
+        regexCheck_->setObjectName(QStringLiteral("batchRenameRegex"));
+        caseCheck_ = new QCheckBox(text("区分大小写"), this);
+        caseCheck_->setObjectName(QStringLiteral("batchRenameCaseSensitive"));
+
+        prefixEdit_ = new QLineEdit(this);
+        prefixEdit_->setObjectName(QStringLiteral("batchRenamePrefix"));
+        prefixEdit_->setPlaceholderText(text("前缀"));
+        suffixEdit_ = new QLineEdit(this);
+        suffixEdit_->setObjectName(QStringLiteral("batchRenameSuffix"));
+        suffixEdit_->setPlaceholderText(text("后缀（扩展名前）"));
+
+        caseCombo_ = new QComboBox(this);
+        caseCombo_->setObjectName(QStringLiteral("batchRenameCase"));
+        caseCombo_->addItems({text("保持大小写"), text("全部小写"), text("全部大写")});
+        includeExtCheck_ = new QCheckBox(text("包含扩展名"), this);
+        includeExtCheck_->setObjectName(QStringLiteral("batchRenameIncludeExt"));
+
+        numberCheck_ = new QCheckBox(text("追加序号"), this);
+        numberCheck_->setObjectName(QStringLiteral("batchRenameNumber"));
+        startSpin_ = new QSpinBox(this);
+        startSpin_->setObjectName(QStringLiteral("batchRenameStart"));
+        startSpin_->setRange(0, 999999);
+        startSpin_->setValue(1);
+        startSpin_->setPrefix(text("起始 "));
+        widthSpin_ = new QSpinBox(this);
+        widthSpin_->setObjectName(QStringLiteral("batchRenameWidth"));
+        widthSpin_->setRange(1, 6);
+        widthSpin_->setValue(3);
+        widthSpin_->setPrefix(text("位数 "));
+
+        form->addWidget(new QLabel(text("查找："), this), 0, 0);
+        form->addWidget(findEdit_, 0, 1);
+        form->addWidget(new QLabel(text("替换："), this), 0, 2);
+        form->addWidget(replaceEdit_, 0, 3);
+        form->addWidget(regexCheck_, 0, 4);
+        form->addWidget(caseCheck_, 0, 5);
+
+        form->addWidget(new QLabel(text("前缀："), this), 1, 0);
+        form->addWidget(prefixEdit_, 1, 1);
+        form->addWidget(new QLabel(text("后缀："), this), 1, 2);
+        form->addWidget(suffixEdit_, 1, 3);
+        form->addWidget(caseCombo_, 1, 4);
+        form->addWidget(includeExtCheck_, 1, 5);
+
+        auto* seqRow = new QHBoxLayout();
+        seqRow->setSpacing(8);
+        seqRow->addWidget(numberCheck_);
+        seqRow->addWidget(startSpin_);
+        seqRow->addWidget(widthSpin_);
+        seqRow->addStretch();
+        form->addLayout(seqRow, 2, 0, 1, 6);
+        root->addLayout(form);
+
+        previewTable_ = new QTableWidget(0, 4, this);
+        previewTable_->setObjectName(QStringLiteral("batchRenamePreview"));
+        previewTable_->setHorizontalHeaderLabels(
+            {text("相对路径"), text("原文件名"), text("新文件名"), text("状态")});
+        previewTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        previewTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+        previewTable_->verticalHeader()->setVisible(false);
+        previewTable_->horizontalHeader()->setStretchLastSection(true);
+        previewTable_->setColumnWidth(0, 220);
+        previewTable_->setColumnWidth(1, 160);
+        previewTable_->setColumnWidth(2, 180);
+        root->addWidget(previewTable_, 1);
+
+        statusLabel_ = new QLabel(this);
+        statusLabel_->setObjectName(QStringLiteral("batchRenameStatus"));
+        statusLabel_->setWordWrap(true);
+        root->addWidget(statusLabel_);
+
+        auto* btnRow = new QHBoxLayout();
+        btnRow->addStretch();
+        cancelBtn_ = new QPushButton(text("取消"), this);
+        acceptBtn_ = new QPushButton(text("执行重命名"), this);
+        acceptBtn_->setObjectName(QStringLiteral("batchRenameAccept"));
+        acceptBtn_->setDefault(true);
+        btnRow->addWidget(cancelBtn_);
+        btnRow->addWidget(acceptBtn_);
+        root->addLayout(btnRow);
+
+        const auto refresh = [this]() { updatePreview(); };
+        connect(findEdit_, &QLineEdit::textChanged, this, refresh);
+        connect(replaceEdit_, &QLineEdit::textChanged, this, refresh);
+        connect(prefixEdit_, &QLineEdit::textChanged, this, refresh);
+        connect(suffixEdit_, &QLineEdit::textChanged, this, refresh);
+        connect(regexCheck_, &QCheckBox::toggled, this, refresh);
+        connect(caseCheck_, &QCheckBox::toggled, this, refresh);
+        connect(includeExtCheck_, &QCheckBox::toggled, this, refresh);
+        connect(numberCheck_, &QCheckBox::toggled, this, refresh);
+        connect(caseCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, refresh);
+        connect(startSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, refresh);
+        connect(widthSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, refresh);
+        connect(cancelBtn_, &QPushButton::clicked, this, &QDialog::reject);
+        connect(acceptBtn_, &QPushButton::clicked, this, &QDialog::accept);
+        updatePreview();
+    }
+
+    const folderoperation::Plan& plan() const { return plan_; }
+
+private:
+    void updatePreview()
+    {
+        folderrename::Rule rule;
+        rule.find = findEdit_->text();
+        rule.replace = replaceEdit_->text();
+        rule.useRegex = regexCheck_->isChecked();
+        rule.caseSensitive = caseCheck_->isChecked();
+        rule.prefix = prefixEdit_->text();
+        rule.suffix = suffixEdit_->text();
+        rule.caseMode = static_cast<folderrename::CaseMode>(caseCombo_->currentIndex());
+        rule.addNumber = numberCheck_->isChecked();
+        rule.startNumber = startSpin_->value();
+        rule.numberWidth = widthSpin_->value();
+        rule.includeExt = includeExtCheck_->isChecked();
+
+        startSpin_->setEnabled(rule.addNumber);
+        widthSpin_->setEnabled(rule.addNumber);
+
+        QVector<folderrename::Item> items;
+        QString error;
+        const bool valid = folderrename::buildPlan(
+            entries_, onRight_, leftRoot_, rightRoot_, rule, &items, &plan_, &error);
+
+        previewTable_->setRowCount(items.size());
+        const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+        for (int i = 0; i < items.size(); ++i) {
+            const folderrename::Item& item = items.at(i);
+            previewTable_->setItem(i, 0, new QTableWidgetItem(item.relativePath));
+            previewTable_->setItem(i, 1, new QTableWidgetItem(item.oldName));
+            previewTable_->setItem(i, 2, new QTableWidgetItem(item.newName));
+            const QString state = !item.error.isEmpty()
+                ? item.error
+                : (item.changed ? text("待重命名") : text("无变化"));
+            auto* stateItem = new QTableWidgetItem(state);
+            if (!item.error.isEmpty()) {
+                stateItem->setForeground(dark ? QColor(248, 113, 113) : QColor(185, 28, 28));
+            } else if (item.changed) {
+                stateItem->setForeground(dark ? QColor(96, 165, 250) : QColor(15, 108, 189));
+            }
+            previewTable_->setItem(i, 3, stateItem);
+        }
+
+        if (valid) {
+            statusLabel_->setText(
+                text("共 %1 个文件，其中 %2 个将被重命名；目标已存在时会停止，不会覆盖。")
+                    .arg(items.size()).arg(plan_.operations.size()));
+            acceptBtn_->setEnabled(true);
+        } else {
+            statusLabel_->setText(error);
+            acceptBtn_->setEnabled(false);
+        }
+    }
+
+    QVector<foldercompare::FolderEntry> entries_;
+    bool onRight_ = false;
+    QString leftRoot_;
+    QString rightRoot_;
+    folderoperation::Plan plan_;
+    QLineEdit* findEdit_ = nullptr;
+    QLineEdit* replaceEdit_ = nullptr;
+    QLineEdit* prefixEdit_ = nullptr;
+    QLineEdit* suffixEdit_ = nullptr;
+    QCheckBox* regexCheck_ = nullptr;
+    QCheckBox* caseCheck_ = nullptr;
+    QCheckBox* includeExtCheck_ = nullptr;
+    QCheckBox* numberCheck_ = nullptr;
+    QComboBox* caseCombo_ = nullptr;
+    QSpinBox* startSpin_ = nullptr;
+    QSpinBox* widthSpin_ = nullptr;
+    QTableWidget* previewTable_ = nullptr;
+    QLabel* statusLabel_ = nullptr;
+    QPushButton* cancelBtn_ = nullptr;
+    QPushButton* acceptBtn_ = nullptr;
+};
 
 } // namespace
 
@@ -1125,7 +1337,57 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     pairedResults_->setMenuHook([this](QMenu& menu, int row, int viewSide) {
         const QModelIndex idx = model_->index(row, 0);
         const int entryIndex = idx.isValid() ? idx.data(Qt::UserRole).toInt() : -1;
-        if (entryIndex < 0 || entryIndex >= entries_.size()) {
+        if (entryIndex < 0) {
+            const QString dirRel = idx.isValid() ? idx.data(Qt::UserRole + 2).toString() : QString();
+            if (dirRel.isEmpty()) {
+                return;
+            }
+            const QVector<int> dirEntries = indicesUnderDir(dirRel);
+            int leftCount = 0;
+            int rightCount = 0;
+            for (int ei : dirEntries) {
+                if (!entries_.at(ei).leftPath.isEmpty()) ++leftCount;
+                if (!entries_.at(ei).rightPath.isEmpty()) ++rightCount;
+            }
+            QAction* toRightAct = menu.addAction(text("复制目录到右侧"));
+            toRightAct->setEnabled(!busy() && leftCount > 0);
+            connect(toRightAct, &QAction::triggered, this, [this, row]() {
+                pairedResults_->selectRow(row);
+                copyLeftSide();
+            });
+            QAction* toLeftAct = menu.addAction(text("复制目录到左侧"));
+            toLeftAct->setEnabled(!busy() && rightCount > 0);
+            connect(toLeftAct, &QAction::triggered, this, [this, row]() {
+                pairedResults_->selectRow(row);
+                copyRightSide();
+            });
+            menu.addSeparator();
+            QAction* renLeftAct = menu.addAction(text("批量重命名左侧目录文件..."));
+            renLeftAct->setEnabled(!busy() && leftCount > 0);
+            connect(renLeftAct, &QAction::triggered, this, [this, row]() {
+                pairedResults_->selectRow(row);
+                renameSelectedLeft();
+            });
+            QAction* renRightAct = menu.addAction(text("批量重命名右侧目录文件..."));
+            renRightAct->setEnabled(!busy() && rightCount > 0);
+            connect(renRightAct, &QAction::triggered, this, [this, row]() {
+                pairedResults_->selectRow(row);
+                renameSelectedRight();
+            });
+            const QString leftDir = QDir(leftRoot_).filePath(dirRel);
+            const QString rightDir = QDir(rightRoot_).filePath(dirRel);
+            const QString revealDir = (viewSide == 2 && QFileInfo::exists(rightDir))
+                ? rightDir
+                : (QFileInfo::exists(leftDir) ? leftDir : rightDir);
+            QAction* revealAct = menu.addAction(text("在资源管理器中显示"));
+            revealAct->setEnabled(!revealDir.isEmpty() && QFileInfo::exists(revealDir));
+            connect(revealAct, &QAction::triggered, this, [revealDir]() {
+                QProcess::startDetached(QStringLiteral("explorer.exe"),
+                                        {QDir::toNativeSeparators(revealDir)});
+            });
+            return;
+        }
+        if (entryIndex >= entries_.size()) {
             return;
         }
         const foldercompare::FolderEntry entry = entries_.at(entryIndex);
@@ -1152,6 +1414,11 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
         connect(toLeftAct, &QAction::triggered, this, [this, row]() {
             pairedResults_->selectRow(row);
             copyRightSide();
+        });
+        QAction* renAct = menu.addAction(viewSide == 2 ? text("重命名右侧...") : text("重命名左侧..."));
+        renAct->setEnabled(!busy() && (viewSide == 2 ? !entry.rightPath.isEmpty() : !entry.leftPath.isEmpty()));
+        connect(renAct, &QAction::triggered, this, [this, viewSide]() {
+            renameSelected(viewSide == 2);
         });
         const QString revealPath = (viewSide == 2 && !entry.rightPath.isEmpty())
             ? entry.rightPath
@@ -1500,19 +1767,72 @@ void FolderCompareDialog::executeSyncPreview()
     startOperationPlan(plan, QString(), false, true);
 }
 
+QVector<int> FolderCompareDialog::indicesUnderDir(const QString& dirRel) const
+{
+    QVector<int> matched;
+    const QString norm = QDir::fromNativeSeparators(dirRel.trimmed());
+    if (norm.isEmpty()) {
+        return matched;
+    }
+    const QString prefix = norm.endsWith(QLatin1Char('/')) ? norm : (norm + QLatin1Char('/'));
+    for (int i = 0; i < entries_.size(); ++i) {
+        const foldercompare::FolderEntry& entry = entries_.at(i);
+        if (entry.isDirectory || !model_->matchesEntry(entry)) {
+            continue;
+        }
+        const QString rel = QDir::fromNativeSeparators(entry.relativePath);
+        if (rel.startsWith(prefix, Qt::CaseInsensitive)) {
+            matched.append(i);
+        }
+    }
+    return matched;
+}
+
+QVector<int> FolderCompareDialog::selectedIndices() const
+{
+    QVector<int> result;
+    if (!table_->selectionModel()) {
+        return result;
+    }
+    QSet<int> seen;
+    const QModelIndexList selectedRows = table_->selectionModel()->selectedRows();
+    for (const QModelIndex& index : selectedRows) {
+        const int entryIndex = index.data(Qt::UserRole).toInt();
+        if (entryIndex >= 0 && entryIndex < entries_.size()) {
+            const foldercompare::FolderEntry& entry = entries_.at(entryIndex);
+            if (entry.isDirectory) {
+                for (int childIdx : indicesUnderDir(entry.relativePath)) {
+                    if (!seen.contains(childIdx)) {
+                        seen.insert(childIdx);
+                        result.append(childIdx);
+                    }
+                }
+            } else if (!seen.contains(entryIndex)) {
+                seen.insert(entryIndex);
+                result.append(entryIndex);
+            }
+            continue;
+        }
+        const QString dirRel = index.data(Qt::UserRole + 2).toString();
+        if (!dirRel.isEmpty()) {
+            for (int childIdx : indicesUnderDir(dirRel)) {
+                if (!seen.contains(childIdx)) {
+                    seen.insert(childIdx);
+                    result.append(childIdx);
+                }
+            }
+        }
+    }
+    return result;
+}
+
 void FolderCompareDialog::startCopy(bool toRight)
 {
     if (thread_ || operationThread_) {
         return;
     }
-    const QModelIndexList selectedRows = table_->selectionModel()->selectedRows();
     QVector<foldercopy::CopyOperation> operations;
-    QSet<int> addedEntries;
-    for (int i = 0; i < selectedRows.size(); ++i) {
-        const int entryIndex = selectedRows.at(i).data(Qt::UserRole).toInt();
-        if (entryIndex < 0 || entryIndex >= entries_.size() || addedEntries.contains(entryIndex)) {
-            continue;
-        }
+    for (int entryIndex : selectedIndices()) {
         const foldercompare::FolderEntry& entry = entries_.at(entryIndex);
         const QString source = toRight ? entry.leftPath : entry.rightPath;
         if (source.isEmpty()) {
@@ -1524,7 +1844,6 @@ void FolderCompareDialog::startCopy(bool toRight)
                                         .filePath(entry.relativePath);
         operation.relativePath = entry.relativePath;
         operations.append(operation);
-        addedEntries.insert(entryIndex);
     }
     if (operations.isEmpty()) {
         QMessageBox::information(this,
@@ -1569,14 +1888,7 @@ void FolderCompareDialog::startSelectedOperations(folderoperation::OperationType
     folderoperation::Plan plan;
     plan.leftRoot = leftRoot_;
     plan.rightRoot = rightRoot_;
-    QSet<int> addedEntries;
-    const QModelIndexList selectedRows = table_->selectionModel()->selectedRows();
-    for (const QModelIndex& index : selectedRows) {
-        const int entryIndex = index.data(Qt::UserRole).toInt();
-        if (entryIndex < 0 || entryIndex >= entries_.size()
-            || addedEntries.contains(entryIndex)) {
-            continue;
-        }
+    for (int entryIndex : selectedIndices()) {
         const foldercompare::FolderEntry& entry = entries_.at(entryIndex);
         const QString source = onRight ? entry.rightPath : entry.leftPath;
         if (source.isEmpty()) {
@@ -1591,7 +1903,6 @@ void FolderCompareDialog::startSelectedOperations(folderoperation::OperationType
                 .filePath(entry.relativePath);
         }
         plan.operations.append(operation);
-        addedEntries.insert(entryIndex);
     }
     if (plan.operations.isEmpty()) {
         QMessageBox::information(this,
@@ -1658,25 +1969,30 @@ void FolderCompareDialog::renameSelected(bool onRight)
     if (thread_ || operationThread_ || !table_->selectionModel()) {
         return;
     }
-    const QModelIndexList selectedRows = table_->selectionModel()->selectedRows();
-    if (selectedRows.size() != 1) {
-        QMessageBox::information(this,
-                                 text("请选择一个文件"),
-                                 text("单项重命名要求只选择一个结果。"));
-        return;
+    QVector<foldercompare::FolderEntry> targets;
+    for (int entryIndex : selectedIndices()) {
+        const foldercompare::FolderEntry& entry = entries_.at(entryIndex);
+        const QString source = onRight ? entry.rightPath : entry.leftPath;
+        if (!source.isEmpty()) {
+            targets.append(entry);
+        }
     }
-    const int entryIndex = selectedRows.first().data(Qt::UserRole).toInt();
-    if (entryIndex < 0 || entryIndex >= entries_.size()) {
-        return;
-    }
-    const foldercompare::FolderEntry& entry = entries_.at(entryIndex);
-    const QString source = onRight ? entry.rightPath : entry.leftPath;
-    if (source.isEmpty()) {
+    if (targets.isEmpty()) {
         QMessageBox::information(this,
                                  text("没有可重命名文件"),
                                  text("所选结果在指定侧没有普通文件。"));
         return;
     }
+    if (targets.size() > 1) {
+        BatchRenameDialog dialog(targets, onRight, leftRoot_, rightRoot_, this);
+        if (dialog.exec() != QDialog::Accepted) {
+            return;
+        }
+        startOperationPlan(dialog.plan(), QString(), false, true);
+        return;
+    }
+    const foldercompare::FolderEntry& entry = targets.first();
+    const QString source = onRight ? entry.rightPath : entry.leftPath;
     bool accepted = false;
     const QString currentName = QFileInfo(source).fileName();
     const QString newName = QInputDialog::getText(
@@ -1689,16 +2005,11 @@ void FolderCompareDialog::renameSelected(bool onRight)
     if (!accepted) {
         return;
     }
-    if (newName.isEmpty() || newName == QStringLiteral(".")
-        || newName == QStringLiteral("..")
-        || newName.contains(QLatin1Char('/')) || newName.contains(QLatin1Char('\\'))
-        || newName.contains(QLatin1Char(':')) || newName.contains(QLatin1Char('*'))
-        || newName.contains(QLatin1Char('?')) || newName.contains(QLatin1Char('"'))
-        || newName.contains(QLatin1Char('<')) || newName.contains(QLatin1Char('>'))
-        || newName.contains(QLatin1Char('|'))) {
+    QString nameError;
+    if (!folderrename::isValidName(newName, &nameError)) {
         QMessageBox::warning(this,
                              text("文件名无效"),
-                             text("请输入不含路径和 Windows 保留字符的文件名。"));
+                             nameError);
         return;
     }
     if (newName == currentName) {
@@ -1953,33 +2264,23 @@ void FolderCompareDialog::updateRecoveryButtons()
 
 void FolderCompareDialog::updateCopyButtons()
 {
-    bool canCopyToLeft = false;
-    bool canCopyToRight = false;
     int selectedLeft = 0;
     int selectedRight = 0;
     if (!thread_ && !operationThread_ && table_->selectionModel()) {
-        const QModelIndexList selectedRows = table_->selectionModel()->selectedRows();
-        for (int i = 0; i < selectedRows.size(); ++i) {
-            const int entryIndex = selectedRows.at(i).data(Qt::UserRole).toInt();
-            if (entryIndex < 0 || entryIndex >= entries_.size()) {
-                continue;
-            }
-            canCopyToLeft = canCopyToLeft || !entries_.at(entryIndex).rightPath.isEmpty();
-            canCopyToRight = canCopyToRight || !entries_.at(entryIndex).leftPath.isEmpty();
-            selectedLeft += entries_.at(entryIndex).leftPath.isEmpty() ? 0 : 1;
-            selectedRight += entries_.at(entryIndex).rightPath.isEmpty() ? 0 : 1;
+        for (int entryIndex : selectedIndices()) {
+            const foldercompare::FolderEntry& entry = entries_.at(entryIndex);
+            if (!entry.leftPath.isEmpty()) ++selectedLeft;
+            if (!entry.rightPath.isEmpty()) ++selectedRight;
         }
     }
-    copyToLeftButton_->setEnabled(canCopyToLeft);
-    copyToRightButton_->setEnabled(canCopyToRight);
-    moveToLeftButton_->setEnabled(canCopyToLeft);
-    moveToRightButton_->setEnabled(canCopyToRight);
+    copyToLeftButton_->setEnabled(selectedRight > 0);
+    copyToRightButton_->setEnabled(selectedLeft > 0);
+    moveToLeftButton_->setEnabled(selectedRight > 0);
+    moveToRightButton_->setEnabled(selectedLeft > 0);
     deleteLeftButton_->setEnabled(selectedLeft > 0);
     deleteRightButton_->setEnabled(selectedRight > 0);
-    renameLeftButton_->setEnabled(selectedLeft == 1
-                                  && table_->selectionModel()->selectedRows().size() == 1);
-    renameRightButton_->setEnabled(selectedRight == 1
-                                   && table_->selectionModel()->selectedRows().size() == 1);
+    renameLeftButton_->setEnabled(selectedLeft > 0);
+    renameRightButton_->setEnabled(selectedRight > 0);
     updateSyncButton();
     updateRecoveryButtons();
 }

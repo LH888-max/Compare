@@ -125,6 +125,8 @@ private:
     void updateRecoveryButtons();
     void updateSyncButton();
     void refreshTable();
+    QVector<int> indicesUnderDir(const QString& dirRel) const;
+    QVector<int> selectedIndices() const;
 
     QLineEdit* leftEdit_;
     QLineEdit* rightEdit_;

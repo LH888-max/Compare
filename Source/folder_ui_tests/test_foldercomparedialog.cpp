@@ -382,8 +382,8 @@ int main(int argc, char* argv[])
                           && copyToLeftButton->isEnabled() && copyToRightButton->isEnabled()
                           && moveToLeftButton->isEnabled() && moveToRightButton->isEnabled()
                           && deleteLeftButton->isEnabled() && deleteRightButton->isEnabled()
-                          && !renameLeftButton->isEnabled() && !renameRightButton->isEnabled(),
-                          "batch selection should enable copy, move and delete but not single rename");
+                          && renameLeftButton->isEnabled() && renameRightButton->isEnabled(),
+                          "batch selection should enable copy, move, delete and batch rename");
     QImage selectionImage(table->viewport()->size(), QImage::Format_RGB32);
     table->viewport()->render(&selectionImage);
     const QRect currentRect = table->visualRect(table->model()->index(0, 0));
@@ -686,6 +686,116 @@ int main(int argc, char* argv[])
                          && treeView->model()->index(0, 1).data().toString()
                                 == QStringLiteral("src/core/value.bin"),
                          "Structure off should show the complete relative-path list");
+
+    // Directory-tree batch copy and batch rename tests (F2a-1).
+    {
+        QTemporaryDir batchDir;
+        const QString bLeft = batchDir.filePath(QStringLiteral("left"));
+        const QString bRight = batchDir.filePath(QStringLiteral("right"));
+        QDir().mkpath(bLeft + QStringLiteral("/pkg/sub"));
+        QDir().mkpath(bRight);
+        failures += !require(writeFile(bLeft + QStringLiteral("/pkg/sub/a.txt"), "A1")
+                             && writeFile(bLeft + QStringLiteral("/pkg/sub/b.txt"), "B2"),
+                             "directory batch fixtures should be written");
+        FolderCompareDialog batchDialog;
+        auto* blEdit = batchDialog.findChild<QLineEdit*>(QStringLiteral("folderLeftPath"));
+        auto* brEdit = batchDialog.findChild<QLineEdit*>(QStringLiteral("folderRightPath"));
+        auto* bStart = batchDialog.findChild<QPushButton*>(QStringLiteral("folderStartButton"));
+        auto* bTable = batchDialog.findChild<QTableView*>(QStringLiteral("folderResults"));
+        auto* bCopyR = batchDialog.findChild<QPushButton*>(QStringLiteral("folderCopyToRightButton"));
+        auto* bRenL = batchDialog.findChild<QPushButton*>(QStringLiteral("folderRenameLeftButton"));
+        blEdit->setText(bLeft);
+        brEdit->setText(bRight);
+        QMetaObject::invokeMethod(&batchDialog, "startCompare", Qt::DirectConnection);
+        QEventLoop loop;
+        QTimer poll;
+        poll.setInterval(20);
+        QObject::connect(&poll, &QTimer::timeout, [&]() {
+            if (bStart->isEnabled() && bTable->model()->rowCount() == 4) loop.quit();
+        });
+        QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+        poll.start();
+        loop.exec();
+
+        // Select top-level folder row "pkg" (row 0, UserRole == -1): batch actions must enable.
+        bTable->selectRow(0);
+        QApplication::processEvents();
+        failures += !require(bTable->model()->index(0, 0).data(Qt::UserRole).toInt() == -1
+                             && bCopyR->isEnabled() && bRenL->isEnabled(),
+                             "selecting a folder tree node should enable batch copy and batch rename");
+
+        // Trigger directory batch copy to right and auto-accept confirmation dialog.
+        QTimer confirmTimer;
+        QObject::connect(&confirmTimer, &QTimer::timeout, [&]() {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                if (auto* yesBtn = box->button(QMessageBox::Yes)) yesBtn->click();
+            }
+        });
+        confirmTimer.start(25);
+        bCopyR->click();
+        QEventLoop copyLoop;
+        QTimer copyPoll;
+        copyPoll.setInterval(25);
+        QObject::connect(&copyPoll, &QTimer::timeout, [&]() {
+            if (!batchDialog.busy()
+                && QFileInfo::exists(bRight + QStringLiteral("/pkg/sub/a.txt"))
+                && QFileInfo::exists(bRight + QStringLiteral("/pkg/sub/b.txt"))) {
+                copyLoop.quit();
+            }
+        });
+        QTimer::singleShot(5000, &copyLoop, &QEventLoop::quit);
+        copyPoll.start();
+        copyLoop.exec();
+        confirmTimer.stop();
+        failures += !require(QFileInfo::exists(bRight + QStringLiteral("/pkg/sub/a.txt"))
+                             && QFileInfo::exists(bRight + QStringLiteral("/pkg/sub/b.txt")),
+                             "folder tree batch copy should copy all files under selected directory");
+
+        // Trigger batch rename on folder node "pkg" (2 files on left) with prefix "ren_".
+        bTable->selectRow(0);
+        QApplication::processEvents();
+        QTimer renameTimer;
+        bool previewSeen = false;
+        QObject::connect(&renameTimer, &QTimer::timeout, [&]() {
+            if (auto* dlg = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+                if (dlg->objectName() == QLatin1String("batchRenameDialog")) {
+                    auto* prefix = dlg->findChild<QLineEdit*>(QStringLiteral("batchRenamePrefix"));
+                    auto* accept = dlg->findChild<QPushButton*>(QStringLiteral("batchRenameAccept"));
+                    if (prefix && accept) {
+                        if (prefix->text() != QLatin1String("ren_")) {
+                            prefix->setText(QStringLiteral("ren_"));
+                            QApplication::processEvents();
+                        }
+                        if (accept->isEnabled()) {
+                            previewSeen = true;
+                            accept->click();
+                        }
+                    }
+                }
+            }
+        });
+        renameTimer.start(25);
+        bRenL->click();
+        QEventLoop renLoop;
+        QTimer renPoll;
+        renPoll.setInterval(25);
+        QObject::connect(&renPoll, &QTimer::timeout, [&]() {
+            if (!batchDialog.busy()
+                && QFileInfo::exists(bLeft + QStringLiteral("/pkg/sub/ren_a.txt"))
+                && QFileInfo::exists(bLeft + QStringLiteral("/pkg/sub/ren_b.txt"))) {
+                renLoop.quit();
+            }
+        });
+        QTimer::singleShot(5000, &renLoop, &QEventLoop::quit);
+        renPoll.start();
+        renLoop.exec();
+        renameTimer.stop();
+        failures += !require(previewSeen
+                             && QFileInfo::exists(bLeft + QStringLiteral("/pkg/sub/ren_a.txt"))
+                             && QFileInfo::exists(bLeft + QStringLiteral("/pkg/sub/ren_b.txt"))
+                             && !QFileInfo::exists(bLeft + QStringLiteral("/pkg/sub/a.txt")),
+                             "batch rename dialog should preview and rename all files under folder node");
+    }
 
     if (failures == 0) {
         std::cout << "All folder compare dialog tests passed" << std::endl;
