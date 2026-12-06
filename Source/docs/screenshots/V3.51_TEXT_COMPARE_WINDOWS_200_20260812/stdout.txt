@@ -1,1 +1,0 @@
-All text compare dialog tests passed

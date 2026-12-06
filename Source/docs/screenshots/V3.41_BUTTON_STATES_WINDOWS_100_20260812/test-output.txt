@@ -1,8 +1,0 @@
-********* Start testing of ResponsiveCommandsTests *********
-Config: Using QtTest library 6.8.3, Qt 6.8.3 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2022), windows 11
-PASS   : ResponsiveCommandsTests::initTestCase()
-QWARN  : ResponsiveCommandsTests::breakpointsAndKeyboardAccessCoverEveryWorkflow() Unknown key "software" for QSG_RHI_BACKEND, falling back to default backend.
-PASS   : ResponsiveCommandsTests::breakpointsAndKeyboardAccessCoverEveryWorkflow()
-PASS   : ResponsiveCommandsTests::cleanupTestCase()
-Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 4651ms
-********* Finished testing of ResponsiveCommandsTests *********

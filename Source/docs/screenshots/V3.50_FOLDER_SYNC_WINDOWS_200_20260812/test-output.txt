@@ -1,1 +1,0 @@
-﻿All folder compare dialog tests passed

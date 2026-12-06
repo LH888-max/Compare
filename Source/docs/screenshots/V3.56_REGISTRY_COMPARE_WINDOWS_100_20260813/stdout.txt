@@ -1,2 +1,0 @@
-﻿All registry compare dialog tests passed
-

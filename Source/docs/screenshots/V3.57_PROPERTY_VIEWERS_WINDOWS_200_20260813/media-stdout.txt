@@ -1,2 +1,0 @@
-﻿All media compare dialog tests passed
-

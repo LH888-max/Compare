@@ -1,65 +1,53 @@
-# Compare 长期迭代计划
+# Compare 迭代总计划（V5.7 → V5.8 → V5.9 → V6.0）
 
-更新日期：2026-12-06 · 当前正式基线：**V5.7**（`Final_Releases/V5.07_20261206_163500`，全能本地对标里程碑已发布，汇总 V5.7 父子会话联动 + A5/A6 6 层架构与性能基线 + F2a 目录/多归档 + F3a 图像/表格/打印 PDF 总线）；下一推进阶段：**F4（桌面体验：多窗口、逐项差异调色盘、快捷键编辑器）**。
+更新日期：2026-12-06 · 当前基线：**V5.7**（`Final_Releases/V5.07_20261206_163500`，Tag `v5.07`） · 工程规则：[AGENTS.md](AGENTS.md)
 
-历史完整计划与原始日志已归档：[HISTORY_ITERATION_PLAN_20261129.md](Source/docs/iterations/HISTORY_ITERATION_PLAN_20261129.md)。
+## 1. 产品定位与边界
 
-## 1. 产品目标与边界
+- **目标**：立足本地文件/文件夹比较、合并与同步，**先清零已发现的高危源码隐患，再补齐高频日常体验与专业深度能力，最终以大文件流式性能与现代 Fluent 体验超越 Beyond Compare 5 / WinMerge / FreeFileSync**。
+- **范围**：本地文件、文件夹、表格、图片、归档、注册表导出、PE/版本、媒体标签、三方合并与文件夹同步；**不做**远程、FTP/SFTP/WebDAV、VFS、云存储和 VCS。
+- **底线**：保护 >100 GB 有界流式内存边界、`.bfcworkspace` / `.bfcsession` 向后兼容、回收站安全删除与全中文用户提示。
 
-- **目标**：先做到原 Beyond Compare 用户打开即可零学习完成本地比较、合并与同步；再以真实上百 GB 文件能力、更低内存、更快扫描与任务恢复实现超越。
-- **范围**：聚焦本地文件、文件夹、表格、图片、归档、注册表导出、PE/版本、媒体标签、合并与同步；**不做**远程、FTP/SFTP/WebDAV、VFS、云存储和 VCS。
-- **实现**：干净实现，自有代码与资源；流程门禁（L1 日常迭代 / L2 里程碑发布）以 [AGENTS.md](AGENTS.md) 为准，常规任务单回合推进，高风险架构变更先规划再执行。
+---
 
-## 2. 路线与当前进度
+## 2. 第一阶段：源码 Bug 清零专项（L1×4，优先执行）
 
-架构依据：[ARCHITECTURE_DIRECTION_20261014.md](Source/docs/ARCHITECTURE_DIRECTION_20261014.md) · 对标矩阵：[BEYOND_COMPARE_PARITY.md](Source/BEYOND_COMPARE_PARITY.md)
+> 目标：彻底解决 V5.7 全库代码审查定位的 **100 项真实缺陷（14 个 P0 + 52 个 P1 + 34 个 P2）**，每项 P0/P1 均配防回归自动测试，筑牢商业级底座。
 
-| 阶段 / 里程碑 | 主目标 | 门禁 | 状态 | 备注 |
+| 批次 | 范围 | 清零目标 | 门禁 | 状态 |
 | --- | --- | --- | --- | --- |
-| A0–A3（V4.01） | 基线收口 + Binary/Hex Shell、任务层、有界结果 | L2 | 已发布 | `V4.01_20261015_000000` |
-| A4 Text（V4.02） | Text 页面迁移 | L2 | 已发布 | `V4.02_20261129_192657` |
-| A4 Folder（V5.0） | Folder 页面迁移 + 审查与反馈修复 | L2 | 已发布 | `V5.00_20261129_224114` |
-| **A4-1 Table** | Table 页面迁入统一 Shell/Task/Result | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗 7/7 通过 |
-| **A4-2 只读查看器** | `Picture`/`Archive`/`PE`/`Media`/`Registry` 迁入统一 Shell/Task | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗 UiTest 6/6 & WidgetTest 通过 |
-| **A4-3 三方工作流** | `Text Merge`、`Folder Merge` 迁入统一 Shell/Task | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗 UiTest 7/7、MergeDialog & WidgetTest 通过 |
-| **发布 V5.1** | A4 全工作流迁移收口 | **L2** | 已发布 | `V5.01_20261201_074415`（已打 Tag `v5.01`） |
-| **发布 V5.2** | 2026 现代 Fluent UI（浅/深双主题 + Win32 DWM 标题栏 + `Qt6::Svg` 矢量图标 + 现代 QML 主页）+ 精简运行树 + Inno Setup 6 单文件安装包 | **L2** | 已发布 | `V5.02_20261201_171500`（已打 Tag `v5.02`；安装包 `Compare_V5.2_Setup_x64.exe` 约 48.6 MB） |
-| **F1a-1 剪贴板比较** | 剪贴板直接比较（主页入口、新建菜单、左右/智能粘贴、文件+剪贴板混比、交换、另存与实时规则重比） | L1 | 已完成 (L1) | 47/47 CTest + QML lint + 100%/150% 实窗 `UiTest` 8/8 通过 |
-| **F1a-2 三大对齐算法** | Standard（接近匹配）/ Myers O(ND) / Patience Diff / 不对齐 + 歪斜容差 + 绝不对齐差异行 + 规则面板/会话/CLI | L1 | 已完成 (L1) | 47/47 CTest + 100% 实窗 55/55 + 150% 实窗 8/8 通过 |
-| **F1a-3 规则与不重要差异** | 行首/行中/行尾空白、换行符、注释、自定义正则、不重要差异蓝色着色与工具栏一键忽略过滤 | L1 | 已完成 (L1) | 47/47 CTest + 100% 实窗 55/55 + 150% 实窗 8/8 通过 |
-| **F1a-4 三方合并手工对齐** | `Text Merge` 左侧/右侧到基准手工锚定对齐、撤销/清空与重算冲突 + 注释规则复用 | L1 | 已完成 (L1) | `test_textmerger` + 100%/150% `test_textmergedialog` + 150% `UiTest` 8/8 通过 |
-| **发布 V5.3** | F1a 文本比较与合并高频能力里程碑（剪贴板比较、三大对齐算法、精细规则与不重要差异、三方合并手工对齐）+ 全简体中文安装包 | **L2** | 已发布 | `V5.03_20261201_222000`（当前基线，已打 Tag `v5.03`；全简体中文安装包 `Compare_V5.3_Setup_x64.exe` 约 48.6 MB） |
-| **V5.4-1 表格彻底可用** | XLSX 合并单元格（左上角/展开双模式）+ 公式（缓存值/公式文本双模式）+ 左右独立异名工作表 + XLSX↔CSV 跨格式；HTML 多表/`rowspan`/`colspan`/多编码；CSV 引号容错；点亮表格 `仅差异`/`相同` 过滤与 HTML 差异报告 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% Windows 实窗（TableDialog/ResponsiveCommands/CompareWindow）全部通过 |
-| **V5.4-2 中文编码打通** | 统一编码探测与无损回写（UTF-8 / BOM / UTF-16LE/BE / GB18030）接入文本比较/预览/编辑/合并、CSV/TSV、HTML；修复 ZIP 非 UTF-8 中文文件名（优先校验 UTF-8，否则按 GB18030/本地编码解码） | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% Windows 实窗（TextDialog/TextMergeDialog/CompareWindow）全部通过 |
-| **V5.4-3 智能路由与 P1 清扫** | 右键菜单、命令行双文件、文件夹双击文件统一按 `formatregistry` 自动路由；文件夹可选包含隐藏文件与空目录；图像常规尺寸单次解码提速；修复 `.reg` 注释末尾 `\` 吞行 Bug | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% Windows 实窗（Folder/Image/Registry/CompareWindow）全部通过 |
-| **发布 V5.4** | 实战可用性与历史 P0/P1 清剿里程碑（表格可用 + 中文编码 + 智能路由 + P1 性能/缺陷清扫） | **L2** | 已发布 | `V5.04_20261203_142500`（当前基线，已打 Tag `v5.04`；全简体中文安装包 `Compare_V5.4_Setup_x64.exe` 约 48.6 MB） |
-| **V5.5-U1 2026 图标与视觉底座** | 全新去底板 Win11 Fluent 2 立体双面板应用图标（含 16/24/32px 精调版）+ Fluent 2 双态 SVG 图标集 + 2026 浅/深 Design Tokens（品牌湛蓝/柔天蓝 + 可选系统强调色 + 石墨炭黑）+ `Cascadia Mono` 字体栈；清零橙红 `×`、黄底箭头、亮橙选中条、`QGroupBox`、宽屏按钮拉伸、重复标题、Hex ASCII 重叠与右侧误黄 Bug | L1 | 已完成 (L1) | 47/47 CTest + QML lint + 100%/150% 实窗 UiTest 54/54 及受影响控件测试全部通过（`stderr=empty`） |
-| **V5.5-U2 窗口骨架革命** | Win11 一体化标题栏（会话标签入顶栏 + Mica/Mica Alt，Win10 自动纯色降级 + 原生 Snap Layouts）+ 主菜单收为紧凑 `≡`（支持 `Alt` 唤出/设置常驻）+ 全工作流统一 2 层极简顶栏（顺带彻底清剿全部 P2 永久置灰僵尸按钮）+ 单层 26px 状态栏 + 默认启动进现代主页 | L1 | 已完成 (L1) | 47/47 CTest + QML lint + 100%/150% 实窗（默认 UiTest 54/54、U2 专项 26/26、ResponsiveCommands 与 8 个对话页套件）全部通过（`stderr=empty`） |
-| **V5.5-U3-a 文本与合并视口升级** | 40px 平滑贝塞尔差异连接带（`DiffRibbon`）+ hover 轻量双向复制胶囊 + 共享多语言语法高亮器（C++/JS/Python/JSON/XML/Markdown/INI/SQL/Pascal，同步接入 `TextMergeDialog`）+ 轻盈可点击折叠分隔条 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（`TextCompare`/`TextMerge`/`ResponsiveCommands`/`textViewport`）全部通过（`stderr=empty`） |
-| **V5.5-U3-b 文件夹与表格视口升级** | `PairedResultView` 圆角状态胶囊徽标 + 文件夹矢量文件/文件夹图标 + 等宽对齐大小/时间列 + 文件夹底部日志抽屉默认收起与状态栏计数切换 | L1 | 已完成 (L1) | 9/9 受影响 CTest + 100%/150% 实窗（`Folder`/`Table`/`ResponsiveCommands`）全部通过（`stderr=empty`） |
-| **V5.5-U3-c 图像与 Hex 视口升级** | 图像棋盘格透明底 + 实时卷帘滑块（Split Slider）/ 洋葱皮叠透（Onion Skin）/ 并排热力图三模式切换；Hex 8+8 字节分组参考线与 ASCII 联动选框、`DiffOverviewWidget` 圆角胶囊滑块精修 | L1 | 已完成 (L1) | 受影响 6/6 CTest + 100%/150% 实窗（`Image`/`Text`/`ResponsiveCommands`/`hexViewport`）全部通过（`stderr=empty`） |
-| **V5.5-U4 主页、命令面板与设置页** | QML 主页动态强调色与 Hero 拖放区升级 + `Ctrl+K` 全局命令面板（`CmdPalette`）+ Win11 左侧导航轨五分区卡片式设置页（主题/强调色/经典菜单/默认启动页/等宽字体字号实时预览与持久化） | L1 | 已完成 (L1) | 47/47 CTest + QML lint + 100%/150% 实窗（`settingsScope`/`commandPalette`/`u2ShellSkeletonRegression`/`clipboardCompare`/`ResponsiveCommands`）全部通过（`stderr=empty`） |
-| **发布 V5.5** | 2026 Win11 Fluent 2 现代旗舰版封版 | **L2** | 已发布 | `V5.05_20261205_194500`（已打 Tag `v5.05`；全简体中文安装包 `Compare_V5.5_Setup_x64.exe` 约 49.1 MB） |
-| **V5.6-1 性能与拖拽丝滑化** | `apptheme` 令牌/字体/SVG 缓存化、`FolderResultModel` $O(N)$ 建树去卡顿、8 表去无界 `ResizeToContents`、`RowDifferenceOverview` 差异缓存、`HexViewWidget` 持久文件句柄、`ImageCompareDialog` 防抖去拷贝、`QSplitter` 6px 易抓热区与文本水平分栏、`FolderMergeDialog` 扫描/执行后台化 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（Folder/Image/FolderMerge/Text/Responsive + UiTest 12/12）全部通过（`stderr=empty`） |
-| **V5.6-2 P0 安全、快捷键与深色可读性** | 修复 `Ctrl+K` 冲突与顶栏搜索入口、`Ctrl+S` 优先保存活动文件、收窄 Binary 快捷键作用域、修复 `FolderMerge` 取消清空路径与脏标签保存确认、`qt_zh_CN` 加载与残余英文清零、5 视图深色背景与 3 弹窗原生边框补齐 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（TextEdit/Registry/Archive/Executable/Media/Responsive + UiTest 7/7）全部通过（`stderr=empty`） |
-| **V5.6-3 2026 主页重构与 BC 肌肉记忆** | 移除 `ModernNavigation.qml` 冗余第 3 顶栏、960px 居中平衡布局、左侧专注会话、补齐第 11 工作流、深色主按钮高对比、`CmdPalette` 透明圆角、28px 舒适行高、11 页回车重比、`Ctrl+W`/`Ctrl+Tab`/`Ctrl+R`/`Ctrl+L`、`Hex`/`PairedResultView` `Ctrl+C` 与右键菜单、干净态无缝拖放替换、切离 Binary 保现场 | L1 | 已完成 (L1) | 47/47 CTest + `QmlLint` 0 警告 + 100%/150% 实窗（`ResponsiveCommands` + `UiTest` 19/19）全部通过（`stderr=empty`） |
-| **V5.6-4 内容下钻预览与安装包无缝升级** | 文件夹单侧双击打开内容、ZIP 条目临时解压下钻比较、文本就地采纳单差异块（`Ctrl+Z`/`Ctrl+S`）与窗格内 `Ctrl+F`/`Ctrl+G`、`Compare.iss` 自动检测并静默卸载旧版 + `[InstallDelete]` + `CloseApplications` + `.bfcworkspace` 关联 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（Archive/Folder/Text/Image/Responsive + UiTest 12/12）全部通过（`stderr=empty`） |
-| **发布 V5.6** | 丝滑体验、全链路安全与无缝升级里程碑封版（含旧版覆盖升级实测） | **L2** | 已发布 | `V5.06_20261206_140500`（当前基线，已打 Tag `v5.06`；全简体中文安装包 `Compare_V5.6_Setup_x64.exe` 约 49.1 MB，实测 V5.5→V5.6 自动静默卸载旧版升级与卸载全闭环 `RESULT=INSTALLER_UPGRADE_E2E_VERIFIED`） |
-| **V5.7-1 父子会话绑定与子标签管理** | 文件夹双击打开建立父子会话绑定、子标签语义化文件名标题与悬停路径提示、同文件去重激活、父页刷新/关闭安全解绑 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（`folderChildLifecycle`/`folderLifecycle` & `FolderDialog`，`stderr=empty`）全部通过 |
-| **V5.7-2 子会话原地连续翻页导航** | 子会话内 `Ctrl+M` / `Ctrl+Alt+M` 原地切换父目录下一/上一差异或单侧文件（含跨类型原地换页与父行同步）、`Alt+Up` 返回父目录、脏编辑三态保护与 `Ctrl+K` 接入 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（`UiTest` 5/5 & `Responsive`，`stderr=empty`）全部通过 |
-| **V5.7-3 单侧孤立文件视觉与操作对齐** | 文件夹列表缺失侧真实留空不再重复画文件名、子会话 `Alt+Shift+R`/`Alt+Shift+L` 安全复制到对侧并前进、单侧文本斜线占位与全类型路由、文件夹右键常用入口 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（`UiTest` 6/6、`FolderDialog`、`TextDialog`，`stderr=empty`）全部通过 |
-| **发布 V5.7** | 全能本地对标里程碑封版（统一汇总 **V5.7** + **A5/A6** + **F2a** + **F3a** + 安装向导显式升级提示） | **L2** | 已发布 | `V5.07_20261206_163500`（当前基线，已打 Tag `v5.07`；全简体中文安装包 `Compare_V5.7_Setup_x64.exe` `51,709,066` 字节，211 运行文件，49/49 CTest `107.42s`，100%/150% 主窗 54/54 与响应式实窗全通过，clean-PATH CLI/100%/150% GUI 通过） |
-| **A5 + A6** | CMake 6 层单向拆分与兼容层清退 + 零学习总验收 + 本机性能基线（4 GB / 5 万文件） | L1→L2 | 已随 V5.7 发布 | 6 层拆分+构建期守卫+30 非 UI PE 零越界+4 GB（1.15 GiB/s、130.1 MiB 峰值、4 ms 取消）与 5 万小文件（3,287/2,146 files/s、45 MiB 峰值、11 ms 取消）实测通过；记录见 [A5_A6_PLAN.md](Source/docs/iterations/A5_A6_PLAN.md) |
-| **F2a 文件夹与多归档** | 目录树批处理、批量重命名（实时预览+冲突检测）、独立 HTML 差异报告（GUI/CLI）；多格式归档（TAR/TAR.GZ/TGZ/GZ/7z/RAR）只读比较、跨格式比对与条目下钻 | L1×3 | 已随 V5.7 发布 | 零新增外部 DLL/许可证污染，已并入 `V5.07_20261206_163500` 正式封包 |
-| **F3a 表格与图片** | `Picture` 实时像素详情面板 + 忽略色/容差掩码；`Table` 单元格级差异详情 + 列显示/拖拽重排 + 快速过滤；统一打印与 PDF 导出总线（`PrintBus` + `Ctrl+P` / `Ctrl+K` 接入 5 大工作流） | L1×3 | 已随 V5.7 发布 | 49/49 CTest（`107.42s`，`test_printbus` `0.16s`）+ A5 守卫与 30 非 UI PE 零越界 + 100%/150% Windows 实窗全通过；已并入 `V5.07_20261206_163500` 正式封包 |
-| **F4 桌面体验** | 多窗口、逐项差异调色盘、快捷键编辑器；Win11 顶层右键（`IExplorerCommand`） | L1×N → L2 | 规划中 | `IExplorerCommand` 需以安装器 + 受信任代码签名 / Sparse Package 为前置 |
-| **Backlog（按需）** | 突破 64 MiB 文本编辑、选择级合并、`Text Patch`、`Registry` 本地 Hive、符号链接/ACL/字节级断点续传、XLSX 公式/写回、ZIP/7z 归档写回 | 按需立项 | 挂起 | 仅在真实需求明确且不拖慢主线时单独立项 |
-| **超越实测** | 客户目标机真实 100 GB / 300 GB（非稀疏）串行 A/B、200% 大窗/Explorer 拖放、真人 5 秒迁移复核 | 现场实测 | 待真机数据 | V5.1/V5.2 后可与 F 并行 |
+| **Fix-1** | **Folder / Sync / Merge** | 修复 **4 个 P0**（驱动器根 `E://` 双斜杠绕过安全守卫、`MoveFile` 崩溃遗弃与等长跳过覆盖、手动操作/子复制缺 TOCTOU 快照、`FolderMerge` 脏输入框与隐藏文件漏检）+ **8 个 P1**（暂停/恢复/取消丢唤醒死锁、Windows 仅改大小写重命名失效、空目录瘫痪同步与空白行、`FolderMerge` 吞读错与全跳过报错、右键重命名误改旧选中行、自动重比冲掉报错、Journal 2 MiB 限与 $O(N^2)$ 重写、`logView_` GUI $O(N^2)$ 卡死）+ 同文件 4 个 P2 | L1 | 待开始 |
+| **Fix-2** | **Text / TextMerge / Codec** | 修复 **4 个 P0**（中心沟槽复制截断超 240 字并插错行、默认对齐 32 位 `int` 溢出越界、`TextMergeDialog` 报错 UAF 崩溃、无尾换行拼行破坏冲突检测）+ **11 个 P1**（Mode 2→3 `removeFirst()` $O(N^2)$、合并丢编码/BOM 与 CRLF、CRLF 冲突跳转漂移、`UseBoth` 缺换行、`neverAlignDiffs` 断对齐、取消/完成竞态卡死、滚动条 `int` 溢出、`--` 误杀 C++/JS、CR-only 未分行、CSV 导出写 HTML、`TextEditDialog` EOF 丢换行）+ 同文件 9 个 P2 | L1 | 待开始 |
+| **Fix-3** | **Binary / Hex / Shell / CLI / Installer** | 修复 **1 个 P0**（Hex 外部截断/删除 `Q_ASSERT` 崩溃与 chunk 损坏）+ **19 个 P1**（`filecomparer` 64 MiB 磁盘 I/O 放大、`BinaryReportDialog` 析构 UAF、`HexViewWidget::saveEdits` 缺外部修改检测、`CompareThread` 丢异常摘要、Binary/Search/Replace 英文错误直出、`dem::extractData` 块边界回卷、`CompareWindow` 共享 `binaryPage_` 关闭残留与幽灵定时器、`openTextOffsets` 被 `resetBinary()` 清空、`clearOpenSessions()` 漏清 `activeBinId_`、浏览/互换/拖放静默丢 Hex 编辑、`FolderMergeDialog` 漏接取消/关闭死循环、脏子会话切换锁死、`setRunning(false)` 覆写禁用格式、`openSession()` 64 标签满后覆写当前页、`Compare.iss` 非管理员跳过 HKLM 却报已卸载、`printbus` 非原子写 PDF 占用误报成功、`ModernNavigation.qml` 单向绑定断裂与失效会话显示 `undefined`、CLI XLSX Ctrl+C 时序、`taskframework` UAF/数据竞争）+ 同文件 16 个 P2 | L1 | 待开始 |
+| **Fix-4** | **Image / Table / Archive / Media / PE / Registry** | 修复 **5 个 P0**（EXIF 90°/270° 旋转漏比与预览歪斜、短 `"ID3"` 越界读、MP4 嵌套 `udta` 栈溢出、TAR 64 位整数溢出与 base-256 截断、GB18030 `|` 切坏多字节汉字）+ **14 个 P1**（Image 打印/PDF 菜单置灰、32M–64M px 撞 128 MiB 上限与 >64M px 主线程解码、索引色 `QPainter` 失败、Registry 无界 `readLine()` 与续行 $O(N^2)$、96 字截断丢状态高亮、重复键假 diff 与无 BOM UTF-16LE、多段 GZIP 截断、`QZipReader` 缺 ZIP64/GBK 解压、ID3v2 扩展头与 `COMM` 语言码偏移乱码、PE/Media `仅显示差异` 菜单死键、后台 `QThread` 调 `QTextDocument::setHtml()`、手动输入 `.xlsx` 拒绝比较、XLSX 转 TSV `\n→\r\n` 假差异、Model 重置前先清 `QVector`）+ 同文件 5 个 P2 | L1 | 待开始 |
 
-## 3. 验收与查证要点
+> 注：Fix-1 ~ Fix-4 全部通过 49+ CTest 与 100%/150% 实窗验收后，再决定立即发一版高稳定里程碑或顺接进入 V5.8。
 
-- **查证顺序**：Beyond Compare 官方 [Gallery](https://www.scootersoftware.com/home/gallery) / [Feature List](https://www.scootersoftware.com/kb/feature_compare) / 帮助 → 已有 REA 文档（`Source/docs/research/`）→ Qt 6.8 与 Windows 官方文档 → 必要时小范围定向 REA 取证（不进入产品构建依赖）。
-- **版本纪律**：每个 L1 目标验收通过后即刻 Git 提交并更新本表；每个 L2 里程碑发布后打 Git Tag，避免跨多轮堆积未提交变更。
-- **界面底线**：菜单与快捷键一致、工作台不挤占正文、`760×520` 到最大化连续缩放不重叠、耗时任务实时进度可取消、100%/150% 实窗验证通过。
-- **A6 零学习 8 项任务**（完成率 100%、关键命令无需口头提示、首次寻找中位时间 ≤ 5 秒）：新建/恢复文件夹比较 → 过滤展开打开差异文件 → 差异导航/复制/刷新 → 文本比较/编辑保存 → 三方文本合并 → 二进制跳转/搜索/编辑/报告 → 文件夹同步预览执行 → 工作区保存与恢复。
-- **大文件与性能口径**：每个 L2 里程碑补充本机中规模基线（固定 4 GB 非稀疏文件与 5 万小文件目录，记录吞吐、峰值 Private Bytes 与取消延迟）以防架构重构退化；本机不建真实 100/300 GB 样本，不用稀疏文件或小文件外推，严格区分 `本机回归通过`、`已具备客户验证条件`、`客户真实大文件验证通过`。
+---
+
+## 3. 第二阶段：竞品超越迭代（V5.8 → V5.9 → V6.0）
+
+### V5.8 — 高频痛点清零与核心交互升级（L1×6 → L2 里程碑发布）
+| 批次 | 主题 | 核心交付 | 状态 |
+| --- | --- | --- | --- |
+| **V5.8-1** | Folder 较新/较旧、规则内容比对与同步冲突裁决 | 修复时间戳早退跳过内容比对；区分 `LeftNewer`/`RightNewer` 颜色与过滤；顶部实时文件名快滤框；夏令时 1h 忽略；Touch 改时间；基于文本规则的内容比对；同步预览支持逐项裁决（左/右/跳过）不再单冲突锁死全量同步。 | 规划中 |
+| **V5.8-2** | Text 底部详情栏、主窗替换与编码转换 | 底部 `Text Details` 升级为全宽可滚动、红蓝字符高亮对齐栏；主窗 `Ctrl+H` 查找替换与正则；暴露 Undo/Redo；保存支持转换 `UTF-8 / UTF-16 / GB18030` 与 `CRLF / LF`；多行块支持单行/选区复制。 | 规划中 |
+| **V5.8-3** | Picture 缩放平移与像素偏移微调 | `Ctrl+滚轮` 缩放与拖拽平移；卷帘/洋葱皮联动缩放平移；X/Y 像素偏移微调（±1px/±10px/归零）；Mismatch 强度图 / XOR 模式；R/G/B/A 单通道切换；复制图像到剪贴板。 | 规划中 |
+| **V5.8-4** | Hex 独立标签现场与专业编辑 | 取消共享 `binaryPage_`，每标签独立实例与现场；多字节拖选/`Shift+方向键`、粘贴、ASCII 栏编辑；底部 Data Inspector 数值解码；同长度原位覆写快路径。 | 规划中 |
+| **V5.8-5** | 右键双选直比、多窗口与会话分组 | 资源管理器选中 2 个文件/目录直接对比（保留两步法）；`Ctrl+N` 新建独立窗口与标签拖出新窗口；主页会话文件夹分组。 | 规划中 |
+| **V5.8-6** | 调色盘、快捷键编辑器与打印/CLI 全覆盖 | 设置页新增逐项差异调色盘与快捷键编辑器（冲突检测+重置）；`PrintBus` 补齐剩余 6 类工作流达 11/11 全覆盖；CLI 统一支持 `--report *.html`。 | 规划中 |
+
+### V5.9 — 专业深度超越（L1×4 → L2）
+- **V5.9-1**：Folder 归档原地展开（`.zip`/`.tar`/`.7z`/`.rar`）、带 CRC32 的 `.bfcsnap` 目录快照、独立 Folder Sync 主页卡片（支持覆盖前版本化备份）。
+- **V5.9-2**：Text 移动代码块检测、等价替换规则、`.docx`/`.pdf` 只读纯文本提取对比、`FolderMergeDialog` 冲突行双击直达三方 `TextMergeDialog`。
+- **V5.9-3**：Table 真正可编辑电子表格视图（列级跨名映射、每列独立类型/容差、单元格编辑与 CSV 写回）。
+- **V5.9-4**：PE 导入/导出表与数字签名、Registry 相同项与 `.reg` 补丁导出、Archive 树形视图与加密包提示、4 个只读查看器统一快滤框。
+
+### V6.0 — 旗舰验证与结构化代码比对（按需立项）
+- JSON/XML/INI 结构化格式化预处理比对；Text Merge 两方输出与选区合并；Win11 原生顶层右键菜单（`IExplorerCommand` + Sparse Package，需受信任代码签名）；本机真实大文件/大目录（100 GB 级流式 + 5 万/10 万文件）基准实测与 L2 发布。
+
+---
+
+## 4. 历史发布基线归档
+- **V4.01 – V5.6**：全部历史归档包保留在 `Final_Releases/`，对应源码记录已由 Git Tag（`v5.01` ~ `v5.07`）永久留存。
+- **V5.7 (`V5.07_20261206_163500`)**：Tag `v5.07`；CMake 6 层单向架构、49/49 CTest、100%/150% 实窗、4 GB (`1.15 GiB/s`) 与 5 万文件 (`15.22s`) 性能基线见 [PERFORMANCE_BASELINE.md](Source/docs/PERFORMANCE_BASELINE.md)。
