@@ -9,6 +9,7 @@
 #include <atomic>
 
 #include "taskframework.h"
+#include "tableadapter.h"
 #include "filecomparer.h"
 #include "binarysession.h"
 #include "comparethread.h"

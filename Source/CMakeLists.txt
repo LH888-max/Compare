@@ -57,6 +57,8 @@ qt_standard_project_setup()
 message(STATUS "V3 toolchain: MSVC=${MSVC_VERSION}; compiler=${CMAKE_CXX_COMPILER}; pointer=${CMAKE_SIZEOF_VOID_P} bytes")
 message(STATUS "V3 framework: Qt=${Qt6_VERSION}; generator=${CMAKE_GENERATOR}; C++=${CMAKE_CXX_STANDARD}")
 
+# --- Third-party adapter libraries (strictly isolated to specific layers) ---
+
 file(GLOB BFC_QXLSX_SOURCES CONFIGURE_DEPENDS
     src/third_party/qxlsx/source/*.cpp
     src/third_party/qxlsx/header/*.h)
@@ -77,179 +79,291 @@ if(MSVC)
 endif()
 target_link_libraries(bfc_qxlsx PUBLIC Qt6::Core Qt6::Gui Qt6::GuiPrivate)
 
-set(BFC_CORE_SOURCES
-    src/apptheme.cpp
-    src/cmdpalette.cpp
-    src/comparethread.cpp
-    src/binarysession.cpp
-    src/commandline.cpp
-    src/explorerintegration.cpp
-    src/comparewindow.cpp
-    src/binaryreport.cpp
-    src/binaryreportdialog.cpp
-    src/diagnosticreport.cpp
-    src/settingsdialog.cpp
-    src/comparesession.cpp
-    src/compareworkspace.cpp
-    src/diffoverviewwidget.cpp
-    src/pairedresultview.cpp
-    src/responsivecommandbar.cpp
-    src/titlebar.cpp
-    src/workflowux.cpp
-    src/filesearcher.cpp
-    src/filesearchthread.cpp
-    src/filereplacer.cpp
-    src/filereplacethread.cpp
-    src/filecomparer.cpp
-    src/foldercomparer.cpp
-    src/foldercomparethread.cpp
-    src/foldercomparedialog.cpp
-    src/helpdialog.cpp
-    src/hexviewwidget.cpp
+add_library(bfc_qhexedit2 STATIC
     src/third_party/qhexedit2/chunks.cpp
-    src/third_party/qhexedit2/commands.cpp
-    src/folderreport.cpp
-    src/foldercopy.cpp
-    src/htmltableparser.cpp
-    src/foldercopythread.cpp
-    src/folderoperation.cpp
-    src/folderoperationthread.cpp
-    src/foldersync.cpp
-    src/foldermerge.cpp
-    src/foldermergedialog.cpp
-    src/textcodec.cpp
-    src/textsyntax.cpp
-    src/textcomparer.cpp
-    src/texteditfile.cpp
-    src/texteditdialog.cpp
-    src/textmerger.cpp
-    src/textmergethread.cpp
-    src/textmergedialog.cpp
-    src/textcomparethread.cpp
-    src/texttask.cpp
-    src/textcomparedialog.cpp
-    src/textreport.cpp
-    src/imagecomparer.cpp
-    src/imagecomparethread.cpp
-    src/imagecomparedialog.cpp
-    src/archivecomparer.cpp
-    src/archivereport.cpp
-    src/archivecomparethread.cpp
-    src/archivecomparedialog.cpp
-    src/tablecomparer.cpp
-    src/xlsx_table_adapter.cpp
-    src/tablecomparethread.cpp
-    src/tablecomparedialog.cpp
-    src/tablereport.cpp
-    src/executablecomparer.cpp
-    src/executablecomparethread.cpp
-    src/executablecomparedialog.cpp
-    src/executablereport.cpp
-    src/formatregistry.cpp
-    src/mediacomparer.cpp
-    src/mediacomparethread.cpp
-    src/mediacomparedialog.cpp
-    src/mediareport.cpp
-    src/registrycomparer.cpp
-    src/registrycomparethread.cpp
-    src/registrycomparedialog.cpp
-    src/registryreport.cpp
-    src/taskframework.cpp
-    src/apptheme.h
-    src/cmdpalette.h
-    src/appversion.h
-    src/comparethread.h
-    src/binarysession.h
-    src/commandline.h
-    src/explorerintegration.h
-    src/comparewindow.h
-    src/binaryreport.h
-    src/binaryreportdialog.h
-    src/diagnosticreport.h
-    src/settingsdialog.h
-    src/comparesession.h
-    src/compareworkspace.h
-    src/diffoverviewwidget.h
-    src/pairedresultview.h
-    src/responsivecommandbar.h
-    src/titlebar.h
-    src/workflowux.h
-    src/filesearcher.h
-    src/filesearchthread.h
-    src/filereplacer.h
-    src/filereplacethread.h
-    src/maskedpattern.h
-    src/filecomparer.h
-    src/foldercomparer.h
-    src/foldercomparethread.h
-    src/foldercomparedialog.h
-    src/helpdialog.h
-    src/hexviewwidget.h
     src/third_party/qhexedit2/chunks.h
+    src/third_party/qhexedit2/commands.cpp
     src/third_party/qhexedit2/commands.h
-    src/folderreport.h
-    src/foldercopy.h
-    src/htmltableparser.h
-    src/foldercopythread.h
-    src/folderoperation.h
-    src/folderoperationthread.h
-    src/foldersync.h
-    src/foldermerge.h
-    src/foldermergedialog.h
-    src/textcomparer.h
-    src/textsyntax.h
-    src/texteditfile.h
-    src/texteditdialog.h
-    src/textmerger.h
-    src/textmergethread.h
-    src/textmergedialog.h
-    src/textcomparethread.h
-    src/texttask.h
-    src/textcomparedialog.h
-    src/textreport.h
-    src/imagecomparer.h
-    src/imagecomparethread.h
-    src/imagecomparedialog.h
-    src/archivecomparer.h
-    src/archivereport.h
-    src/archivecomparethread.h
-    src/archivecomparedialog.h
-    src/tablecomparer.h
-    src/xlsx_table_adapter.h
-    src/tablecomparethread.h
-    src/tablecomparedialog.h
-    src/tablereport.h
-    src/executablecomparer.h
-    src/executablecomparethread.h
-    src/executablecomparedialog.h
-    src/executablereport.h
+)
+target_include_directories(bfc_qhexedit2 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(bfc_qhexedit2 PUBLIC Qt6::Core Qt6::Gui)
+
+# --- Layer 1: bfc_domain (contracts, codecs, format registry, drop decisions) ---
+
+add_library(bfc_domain STATIC
+    src/appversion.h
+    src/maskedpattern.h
+    src/binarysession.cpp
+    src/binarysession.h
+    src/formatregistry.cpp
     src/formatregistry.h
-    src/mediacomparer.h
-    src/mediacomparethread.h
-    src/mediacomparedialog.h
-    src/mediareport.h
-    src/registrycomparer.h
-    src/registrycomparethread.h
-    src/registrycomparedialog.h
-    src/registryreport.h
-    src/taskframework.h
+    src/textcodec.cpp
+    src/textcodec.h
+)
+target_include_directories(bfc_domain PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_compile_options(bfc_domain PRIVATE /utf-8)
+target_link_libraries(bfc_domain
+    PUBLIC Qt6::Core
+    PRIVATE Qt6::Core5Compat
 )
 
-add_library(bfc_core STATIC ${BFC_CORE_SOURCES})
-target_include_directories(bfc_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_link_libraries(bfc_core PUBLIC
-    Qt6::Core
-    Qt6::Core5Compat
-    Qt6::Gui
-    Qt6::Qml
-    Qt6::QuickControls2
-    Qt6::QuickWidgets
-    Qt6::Svg
-    Qt6::Widgets
+# --- Layer 2: bfc_algorithms (comparison, merge, sync, search, file ops) ---
+
+add_library(bfc_algorithms STATIC
+    src/archivecomparer.cpp
+    src/archivecomparer.h
+    src/executablecomparer.cpp
+    src/executablecomparer.h
+    src/filecomparer.cpp
+    src/filecomparer.h
+    src/filereplacer.cpp
+    src/filereplacer.h
+    src/filesearcher.cpp
+    src/filesearcher.h
+    src/foldercomparer.cpp
+    src/foldercomparer.h
+    src/foldercopy.cpp
+    src/foldercopy.h
+    src/foldermerge.cpp
+    src/foldermerge.h
+    src/folderoperation.cpp
+    src/folderoperation.h
+    src/foldersync.cpp
+    src/foldersync.h
+    src/imagecomparer.cpp
+    src/imagecomparer.h
+    src/mediacomparer.cpp
+    src/mediacomparer.h
+    src/registrycomparer.cpp
+    src/registrycomparer.h
+    src/tablecomparer.cpp
+    src/tablecomparer.h
+    src/textcomparer.cpp
+    src/textcomparer.h
+    src/texteditfile.cpp
+    src/texteditfile.h
+    src/textmerger.cpp
+    src/textmerger.h
 )
-target_link_libraries(bfc_core PUBLIC bfc_qxlsx)
-target_compile_options(bfc_core PRIVATE /utf-8)
-target_link_libraries(bfc_core PUBLIC version)
+target_compile_options(bfc_algorithms PRIVATE /utf-8)
+target_link_libraries(bfc_algorithms
+    PUBLIC bfc_domain Qt6::Gui
+    PRIVATE Qt6::Core5Compat Qt6::GuiPrivate version
+)
+
+# --- Layer 3: bfc_execution (task lifecycle, cancellation, workers, sinks) ---
+
+add_library(bfc_execution STATIC
+    src/archivecomparethread.cpp
+    src/archivecomparethread.h
+    src/comparethread.cpp
+    src/comparethread.h
+    src/executablecomparethread.cpp
+    src/executablecomparethread.h
+    src/filereplacethread.cpp
+    src/filereplacethread.h
+    src/filesearchthread.cpp
+    src/filesearchthread.h
+    src/foldercomparethread.cpp
+    src/foldercomparethread.h
+    src/folderoperationthread.cpp
+    src/folderoperationthread.h
+    src/imagecomparethread.cpp
+    src/imagecomparethread.h
+    src/mediacomparethread.cpp
+    src/mediacomparethread.h
+    src/registrycomparethread.cpp
+    src/registrycomparethread.h
+    src/taskframework.cpp
+    src/taskframework.h
+    src/textcomparethread.cpp
+    src/textcomparethread.h
+    src/textmergethread.cpp
+    src/textmergethread.h
+    src/texttask.cpp
+    src/texttask.h
+)
+target_compile_options(bfc_execution PRIVATE /utf-8)
+target_link_libraries(bfc_execution PUBLIC bfc_algorithms)
+
+# --- Layer 4: bfc_infrastructure (persistence, reports, format & OS adapters) ---
+
+add_library(bfc_infrastructure STATIC
+    src/archivereport.cpp
+    src/archivereport.h
+    src/binaryreport.cpp
+    src/binaryreport.h
+    src/comparesession.cpp
+    src/comparesession.h
+    src/compareworkspace.cpp
+    src/compareworkspace.h
+    src/diagnosticreport.cpp
+    src/diagnosticreport.h
+    src/executablereport.cpp
+    src/executablereport.h
+    src/explorerintegration.cpp
+    src/explorerintegration.h
+    src/folderreport.cpp
+    src/folderreport.h
+    src/htmltableparser.cpp
+    src/htmltableparser.h
+    src/mediareport.cpp
+    src/mediareport.h
+    src/registryreport.cpp
+    src/registryreport.h
+    src/tableadapter.cpp
+    src/tableadapter.h
+    src/tablecomparethread.cpp
+    src/tablecomparethread.h
+    src/tablereport.cpp
+    src/tablereport.h
+    src/textreport.cpp
+    src/textreport.h
+    src/xlsx_table_adapter.cpp
+    src/xlsx_table_adapter.h
+)
+target_compile_options(bfc_infrastructure PRIVATE /utf-8)
+target_link_libraries(bfc_infrastructure
+    PUBLIC bfc_execution
+    PRIVATE bfc_qxlsx Qt6::Core5Compat
+)
+
+# --- Layer 5: bfc_application (headless CLI & workflow orchestration) ---
+
+add_library(bfc_application STATIC
+    src/commandline.cpp
+    src/commandline.h
+)
+target_compile_options(bfc_application PRIVATE /utf-8)
+target_link_libraries(bfc_application PUBLIC bfc_infrastructure)
+
+# --- Layer 6: bfc_ui (Shell, workflow pages, views, QML Home adapter) ---
+
+add_library(bfc_ui STATIC
+    src/apptheme.cpp
+    src/apptheme.h
+    src/archivecomparedialog.cpp
+    src/archivecomparedialog.h
+    src/binaryreportdialog.cpp
+    src/binaryreportdialog.h
+    src/cmdpalette.cpp
+    src/cmdpalette.h
+    src/comparewindow.cpp
+    src/comparewindow.h
+    src/diffoverviewwidget.cpp
+    src/diffoverviewwidget.h
+    src/executablecomparedialog.cpp
+    src/executablecomparedialog.h
+    src/foldercomparedialog.cpp
+    src/foldercomparedialog.h
+    src/foldermergedialog.cpp
+    src/foldermergedialog.h
+    src/helpdialog.cpp
+    src/helpdialog.h
+    src/hexviewwidget.cpp
+    src/hexviewwidget.h
+    src/imagecomparedialog.cpp
+    src/imagecomparedialog.h
+    src/mediacomparedialog.cpp
+    src/mediacomparedialog.h
+    src/pairedresultview.cpp
+    src/pairedresultview.h
+    src/registrycomparedialog.cpp
+    src/registrycomparedialog.h
+    src/responsivecommandbar.cpp
+    src/responsivecommandbar.h
+    src/settingsdialog.cpp
+    src/settingsdialog.h
+    src/tablecomparedialog.cpp
+    src/tablecomparedialog.h
+    src/textcomparedialog.cpp
+    src/textcomparedialog.h
+    src/texteditdialog.cpp
+    src/texteditdialog.h
+    src/textmergedialog.cpp
+    src/textmergedialog.h
+    src/textsyntax.cpp
+    src/textsyntax.h
+    src/titlebar.cpp
+    src/titlebar.h
+    src/workflowux.cpp
+    src/workflowux.h
+)
+target_compile_options(bfc_ui PRIVATE /utf-8)
+target_link_libraries(bfc_ui
+    PUBLIC bfc_application Qt6::Widgets
+    PRIVATE Qt6::Qml Qt6::QuickControls2 Qt6::QuickWidgets Qt6::Svg bfc_qhexedit2
+)
+
+# --- Build-time dependency boundary guard ---
+
+function(bfc_collect_deps target out_var visited_var)
+    set(visited "${${visited_var}}")
+    list(FIND visited "${target}" seen_idx)
+    if(NOT seen_idx EQUAL -1)
+        return()
+    endif()
+    list(APPEND visited "${target}")
+    set(collected "${${out_var}}")
+    if(TARGET "${target}")
+        get_target_property(direct_libs "${target}" LINK_LIBRARIES)
+        get_target_property(iface_libs "${target}" INTERFACE_LINK_LIBRARIES)
+        set(all_libs)
+        if(direct_libs)
+            list(APPEND all_libs ${direct_libs})
+        endif()
+        if(iface_libs)
+            list(APPEND all_libs ${iface_libs})
+        endif()
+        foreach(item IN LISTS all_libs)
+            string(REGEX REPLACE "^\\$<LINK_ONLY:(.+)>$" "\\1" clean_item "${item}")
+            if(clean_item MATCHES "^\\$<")
+                continue()
+            endif()
+            list(APPEND collected "${clean_item}")
+            if(TARGET "${clean_item}" AND clean_item MATCHES "^bfc_")
+                bfc_collect_deps("${clean_item}" collected visited)
+            endif()
+        endforeach()
+    endif()
+    list(REMOVE_DUPLICATES collected)
+    set(${out_var} "${collected}" PARENT_SCOPE)
+    set(${visited_var} "${visited}" PARENT_SCOPE)
+endfunction()
+
+function(bfc_assert_no_forbidden_deps target)
+    cmake_parse_arguments(ARG "" "" "FORBIDDEN" ${ARGN})
+    set(deps)
+    set(visited)
+    bfc_collect_deps("${target}" deps visited)
+    foreach(bad IN LISTS ARG_FORBIDDEN)
+        list(FIND deps "${bad}" found_idx)
+        if(NOT found_idx EQUAL -1)
+            message(FATAL_ERROR
+                "Architecture boundary violation: target '${target}' transitively links forbidden dependency '${bad}'.")
+        endif()
+    endforeach()
+endfunction()
+
+set(BFC_UI_AND_QML_DEPS
+    Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickWidgets Qt6::Svg
+    bfc_ui bfc_qhexedit2
+)
+bfc_assert_no_forbidden_deps(bfc_domain FORBIDDEN
+    Qt6::Gui Qt6::GuiPrivate ${BFC_UI_AND_QML_DEPS}
+    bfc_qxlsx bfc_algorithms bfc_execution bfc_infrastructure bfc_application)
+bfc_assert_no_forbidden_deps(bfc_algorithms FORBIDDEN
+    ${BFC_UI_AND_QML_DEPS}
+    bfc_qxlsx bfc_execution bfc_infrastructure bfc_application)
+bfc_assert_no_forbidden_deps(bfc_execution FORBIDDEN
+    ${BFC_UI_AND_QML_DEPS}
+    bfc_qxlsx bfc_infrastructure bfc_application)
+bfc_assert_no_forbidden_deps(bfc_infrastructure FORBIDDEN
+    ${BFC_UI_AND_QML_DEPS}
+    bfc_application)
+bfc_assert_no_forbidden_deps(bfc_application FORBIDDEN
+    ${BFC_UI_AND_QML_DEPS})
+message(STATUS "A5 architecture guard: 6-layer unidirectional dependency boundaries verified.")
 
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/app_version.rc.in"
@@ -262,8 +376,8 @@ qt_add_executable(Compare WIN32
     compare_app/compare_resources.qrc
     "${CMAKE_CURRENT_BINARY_DIR}/app_version.rc"
 )
-target_link_libraries(Compare PRIVATE bfc_core)
 target_link_libraries(Compare PRIVATE
+    bfc_ui
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2
@@ -313,11 +427,12 @@ qt_generate_deploy_qml_app_script(
 install(SCRIPT ${deploy_script})
 
 add_executable(performance_benchmark performance_benchmark/main.cpp)
-target_link_libraries(performance_benchmark PRIVATE bfc_core)
+target_link_libraries(performance_benchmark PRIVATE bfc_algorithms)
 target_compile_options(performance_benchmark PRIVATE /utf-8)
 set_target_properties(performance_benchmark PROPERTIES
     OUTPUT_NAME CompareLargeFileValidation
 )
+bfc_assert_no_forbidden_deps(performance_benchmark FORBIDDEN ${BFC_UI_AND_QML_DEPS} bfc_qxlsx)
 install(TARGETS performance_benchmark RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES tools/run_large_file.ps1 DESTINATION validation)
 install(FILES tools/manage_explorer_integration.ps1 DESTINATION tools)
@@ -343,10 +458,13 @@ set_tests_properties(test_large_file_validation_tool PROPERTIES
     TIMEOUT 300
 )
 
-function(add_bfc_test directory target source_stem)
+function(add_bfc_test directory target source_stem layer)
     add_executable(${target} "${directory}/test_${source_stem}.cpp")
-    target_link_libraries(${target} PRIVATE bfc_core Qt6::Test)
+    target_link_libraries(${target} PRIVATE ${layer} Qt6::Test)
     target_compile_options(${target} PRIVATE /utf-8)
+    if(NOT layer STREQUAL "bfc_ui")
+        bfc_assert_no_forbidden_deps(${target} FORBIDDEN ${BFC_UI_AND_QML_DEPS})
+    endif()
     if(target STREQUAL "test_comparewindow_ui")
         add_test(NAME ${target}
             COMMAND pwsh -NoProfile
@@ -365,37 +483,65 @@ function(add_bfc_test directory target source_stem)
     )
 endfunction()
 
-add_bfc_test(archive_tests test_archivecomparer archivecomparer)
-add_bfc_test(archive_ui_tests test_archivecomparedialog archivecomparedialog)
-add_bfc_test(binary_report_tests test_binaryreport binaryreport)
-add_bfc_test(cli_process_tests test_cli_process cli_process)
-add_bfc_test(commandline_tests test_commandline commandline)
-add_bfc_test(compare_window_ui_tests test_comparewindow_ui comparewindow)
+# Domain & Algorithm tests (verified zero Widgets/QML/QXlsx linkage)
+add_bfc_test(tests test_demscanner demscanner bfc_domain)
+target_sources(test_demscanner PRIVATE src/demscanner.cpp src/demscanner.h)
+add_bfc_test(tests test_formatregistry formatregistry bfc_domain)
+
+add_bfc_test(executable_tests test_executablecomparer executablecomparer bfc_algorithms)
+target_sources(test_executablecomparer PRIVATE executable_tests/test_version.rc)
+add_bfc_test(folder_copy_tests test_foldercopy foldercopy bfc_algorithms)
+add_bfc_test(folder_merge_tests test_foldermerge foldermerge bfc_algorithms)
+add_bfc_test(folder_sync_tests test_foldersync foldersync bfc_algorithms)
+add_bfc_test(folder_tests test_foldercomparer foldercomparer bfc_algorithms)
+add_bfc_test(image_tests test_imagecomparer imagecomparer bfc_algorithms)
+add_bfc_test(search_tests test_filesearcher filesearcher bfc_algorithms)
+add_bfc_test(table_tests test_tablecomparer tablecomparer bfc_algorithms)
+add_bfc_test(text_edit_tests test_texteditfile texteditfile bfc_algorithms)
+add_bfc_test(text_merge_tests test_textmerger textmerger bfc_algorithms)
+add_bfc_test(text_tests test_textcomparer textcomparer bfc_algorithms)
+
+# Execution tests (verified zero Widgets/QML/QXlsx linkage)
+add_bfc_test(folder_operation_tests test_folderoperation folderoperation bfc_execution)
+
+# Infrastructure tests (verified zero Widgets/QML linkage)
+add_bfc_test(archive_tests test_archivecomparer archivecomparer bfc_infrastructure)
+add_bfc_test(binary_report_tests test_binaryreport binaryreport bfc_infrastructure)
+add_bfc_test(executable_report_tests test_executablereport executablereport bfc_infrastructure)
+add_bfc_test(explorer_integration_tests test_explorerintegration explorerintegration bfc_infrastructure)
+add_bfc_test(folder_report_tests test_folderreport folderreport bfc_infrastructure)
+add_bfc_test(media_tests test_mediacomparer mediacomparer bfc_infrastructure)
+add_bfc_test(registry_tests test_registrycomparer registrycomparer bfc_infrastructure)
+add_bfc_test(session_tests test_comparesession comparesession bfc_infrastructure)
+add_bfc_test(workspace_tests test_compareworkspace compareworkspace bfc_infrastructure)
+add_bfc_test(table_report_tests test_tablereport tablereport bfc_infrastructure)
+add_bfc_test(tests test_htmltableparser htmltableparser bfc_infrastructure)
+target_link_libraries(test_htmltableparser PRIVATE Qt6::Core5Compat)
+add_bfc_test(text_report_tests test_textreport textreport bfc_infrastructure)
+add_bfc_test(task_framework_tests test_taskframework taskframework bfc_infrastructure)
+add_bfc_test(xlsx_adapter_tests test_xlsx_adapter xlsx_adapter bfc_infrastructure)
+target_link_libraries(test_xlsx_adapter PRIVATE bfc_qxlsx)
+
+# Application / CLI tests (verified zero Widgets/QML linkage)
+add_bfc_test(commandline_tests test_commandline commandline bfc_application)
+add_bfc_test(cli_process_tests test_cli_process cli_process bfc_application)
+
+# UI tests (layer 6: bfc_ui)
+add_bfc_test(archive_ui_tests test_archivecomparedialog archivecomparedialog bfc_ui)
+add_bfc_test(compare_window_ui_tests test_comparewindow_ui comparewindow bfc_ui)
 target_sources(test_comparewindow_ui PRIVATE compare_app/compare_resources.qrc)
+target_link_libraries(test_comparewindow_ui PRIVATE Qt6::QuickWidgets Qt6::Quick Qt6::Qml)
 set_tests_properties(test_comparewindow_ui PROPERTIES
     SKIP_REGULAR_EXPRESSION "UITEST_SKIPPED_HOST_LIMIT"
     ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_QUICK_BACKEND=software")
-add_bfc_test(executable_report_tests test_executablereport executablereport)
-add_bfc_test(executable_tests test_executablecomparer executablecomparer)
-add_bfc_test(executable_ui_tests test_executablecomparedialog executablecomparedialog)
-add_bfc_test(explorer_integration_tests test_explorerintegration explorerintegration)
-target_sources(test_executablecomparer PRIVATE executable_tests/test_version.rc)
+add_bfc_test(executable_ui_tests test_executablecomparedialog executablecomparedialog bfc_ui)
 target_sources(test_executablecomparedialog PRIVATE executable_ui_tests/test_version.rc)
-add_bfc_test(folder_copy_tests test_foldercopy foldercopy)
-add_bfc_test(folder_operation_tests test_folderoperation folderoperation)
-add_bfc_test(folder_report_tests test_folderreport folderreport)
-add_bfc_test(folder_sync_tests test_foldersync foldersync)
-add_bfc_test(folder_merge_tests test_foldermerge foldermerge)
-add_bfc_test(folder_tests test_foldercomparer foldercomparer)
-add_bfc_test(folder_ui_tests test_foldercomparedialog foldercomparedialog)
-add_bfc_test(folder_merge_ui_tests test_foldermergedialog foldermergedialog)
-add_bfc_test(image_tests test_imagecomparer imagecomparer)
-add_bfc_test(image_ui_tests test_imagecomparedialog imagecomparedialog)
-add_bfc_test(media_tests test_mediacomparer mediacomparer)
-add_bfc_test(media_ui_tests test_mediacomparedialog mediacomparedialog)
-add_bfc_test(registry_tests test_registrycomparer registrycomparer)
-add_bfc_test(registry_ui_tests test_registrycomparedialog registrycomparedialog)
-add_bfc_test(responsive_ui_tests test_responsivecommands responsivecommands)
+add_bfc_test(folder_ui_tests test_foldercomparedialog foldercomparedialog bfc_ui)
+add_bfc_test(folder_merge_ui_tests test_foldermergedialog foldermergedialog bfc_ui)
+add_bfc_test(image_ui_tests test_imagecomparedialog imagecomparedialog bfc_ui)
+add_bfc_test(media_ui_tests test_mediacomparedialog mediacomparedialog bfc_ui)
+add_bfc_test(registry_ui_tests test_registrycomparedialog registrycomparedialog bfc_ui)
+add_bfc_test(responsive_ui_tests test_responsivecommands responsivecommands bfc_ui)
 target_sources(test_responsivecommands PRIVATE compare_app/compare_resources.qrc)
 set_tests_properties(test_responsivecommands PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_SCALE_FACTOR=1"
@@ -412,26 +558,11 @@ foreach(scale IN ITEMS 150 200)
         TIMEOUT 300
     )
 endforeach()
-add_bfc_test(search_tests test_filesearcher filesearcher)
-add_bfc_test(session_tests test_comparesession comparesession)
-add_bfc_test(workspace_tests test_compareworkspace compareworkspace)
-add_bfc_test(table_report_tests test_tablereport tablereport)
-add_bfc_test(table_tests test_tablecomparer tablecomparer)
-add_bfc_test(table_ui_tests test_tablecomparedialog tablecomparedialog)
-add_bfc_test(xlsx_adapter_tests test_xlsx_adapter xlsx_adapter)
-add_bfc_test(tests test_demscanner demscanner)
-target_sources(test_demscanner PRIVATE src/demscanner.cpp src/demscanner.h)
-add_bfc_test(tests test_formatregistry formatregistry)
-add_bfc_test(tests test_htmltableparser htmltableparser)
-add_bfc_test(text_edit_tests test_texteditfile texteditfile)
-add_bfc_test(text_edit_ui_tests test_texteditdialog texteditdialog)
-add_bfc_test(text_merge_tests test_textmerger textmerger)
-add_bfc_test(text_merge_ui_tests test_textmergedialog textmergedialog)
-add_bfc_test(text_report_tests test_textreport textreport)
-add_bfc_test(text_tests test_textcomparer textcomparer)
-add_bfc_test(text_ui_tests test_textcomparedialog textcomparedialog)
+add_bfc_test(table_ui_tests test_tablecomparedialog tablecomparedialog bfc_ui)
+add_bfc_test(text_edit_ui_tests test_texteditdialog texteditdialog bfc_ui)
+add_bfc_test(text_merge_ui_tests test_textmergedialog textmergedialog bfc_ui)
+add_bfc_test(text_ui_tests test_textcomparedialog textcomparedialog bfc_ui)
 target_sources(test_textcomparedialog PRIVATE compare_app/compare_resources.qrc)
-add_bfc_test(task_framework_tests test_taskframework taskframework)
 
 set_target_properties(test_cli_process PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/cli_process_tests/release"

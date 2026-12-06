@@ -1,4 +1,5 @@
 #include "tablecomparethread.h"
+#include "tableadapter.h"
 
 TableCompareThread::TableCompareThread(
     const QString& leftPath,

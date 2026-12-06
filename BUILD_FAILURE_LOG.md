@@ -1,5 +1,17 @@
 # Compare 构建与迭代失败经验日志
 
+## A5-1：`build_release.ps1` 的 Ninja 头文件依赖检查仍引用旧单体目标 `bfc_core.dir`
+
+- **症状和原始错误**：157/157 全部目标编译链接成功后，`build_release.ps1 -Phase Build` 在 Ninja 依赖抽检时报 `ninja: error: unknown target 'CMakeFiles/bfc_core.dir/src/textcomparedialog.cpp.obj'`（退出码 1）。
+- **已确认根因**：6 层拆分后 `textcomparedialog.cpp` 已迁入 `bfc_ui` 静态库，`build_release.ps1` 第 129 行硬编码路径尚未同步更新。
+- **正确处理**：将 `build_release.ps1` 中 Ninja `-t deps` 目标更新为 `CMakeFiles/bfc_ui.dir/src/textcomparedialog.cpp.obj`，经 `pwsh` 语法解析校验后重新执行 Build。
+
+## A5-1：6 层拆分收紧 `Qt6::Core5Compat` 为 `PRIVATE` 后 `test_htmltableparser` 缺 `<QTextCodec>` 头文件
+
+- **症状和原始错误**：`build_release.ps1 -Phase Build` 编译到 `[217/343]` 时报 `Source\tests\test_htmltableparser.cpp(6): fatal error C1083: 无法打开包括文件: “QTextCodec”: No such file or directory`（退出码 1）。
+- **已确认根因**：拆分 6 层静态库后，`bfc_domain`/`bfc_infrastructure` 将 `Qt6::Core5Compat` 收敛为 `PRIVATE` 依赖，而 `test_htmltableparser.cpp` 直接 `#include <QTextCodec>` 构造 GBK HTML 测试样本。
+- **正确处理**：在 `Source/CMakeLists.txt` 为 `test_htmltableparser` 显式链接 `PRIVATE Qt6::Core5Compat`（并核查 `test_comparewindow_ui` 补全 `Qt6::Quick`），不放宽底层库传递依赖，随后重新执行 Build。
+
 ## V5.7-1：`closeSession()` 在 `sessionTabs_->removeTab(index)` 之前调用 `detachChildren()` 导致子标签索引错位
 
 - **症状和原始错误**：Windows 100%/150% 实窗运行 `WindowTests::folderChildLifecycle` 失败，`!tabs->tabToolTip(i).contains("来自")` 返回 FALSE（退出码 1）。

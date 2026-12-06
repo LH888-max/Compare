@@ -10,7 +10,6 @@
 
 #include "textcomparer.h"
 #include "foldercomparer.h"
-#include "tablecomparer.h"
 
 #include <functional>
 #include <memory>
@@ -274,20 +273,6 @@ public:
     foldercompare::FolderCompareResult compare(TaskContext &context,
         const foldercompare::FolderCompareOptions &options,
         foldercompare::ProgressCallback progress = {}) const;
-
-private:
-    QString left_;
-    QString right_;
-};
-
-class TableCompareAdapter final : public CompareAdapter {
-public:
-    Kind kind() const override;
-    bool open(const QString &left, const QString &right, QString *error = nullptr) override;
-    bool run(TaskContext &context) override;
-    tablecompare::TableCompareResult compare(TaskContext &context,
-        const tablecompare::TableCompareOptions &options,
-        tablecompare::ProgressCallback progress = {}) const;
 
 private:
     QString left_;
