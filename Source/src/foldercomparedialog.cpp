@@ -1275,13 +1275,15 @@ void FolderCompareDialog::comparisonCompleted(
                           + text("，不同或单侧 ")
                           + QString::number(differenceCount)
                           + text("。"));
-    pairedResults_->setToolTip(text("双击两侧都有的文件可查看二进制差异。"));
+    pairedResults_->setToolTip(
+        text("双击文件可打开子会话查看内容或差异（支持在子会话内按 Ctrl+M 连续切换）。"));
     logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
                               + text("比较完成：相同 %1，不同或单侧 %2。")
                                     .arg(equalCount).arg(differenceCount));
     if (syncPanel_->isVisible()) {
         updateSyncPreview();
     }
+    emit resultsReset();
 }
 
 void FolderCompareDialog::applyFilter(int)
@@ -1955,6 +1957,45 @@ void FolderCompareDialog::openSelectedFile(int row, int)
         return;
     }
     emit openFilesRequested(entry.leftPath, entry.rightPath);
+}
+
+FolderCompareDialog::FileItem FolderCompareDialog::findFile(const QString& leftPath,
+                                                            const QString& rightPath) const
+{
+    const QString normLeft = QDir::fromNativeSeparators(leftPath.trimmed());
+    const QString normRight = QDir::fromNativeSeparators(rightPath.trimmed());
+    for (const foldercompare::FolderEntry& entry : entries_) {
+        if (entry.isDirectory) {
+            continue;
+        }
+        const QString eLeft = QDir::fromNativeSeparators(entry.leftPath.trimmed());
+        const QString eRight = QDir::fromNativeSeparators(entry.rightPath.trimmed());
+        if (QString::compare(eLeft, normLeft, Qt::CaseInsensitive) == 0
+            && QString::compare(eRight, normRight, Qt::CaseInsensitive) == 0) {
+            return {QDir::fromNativeSeparators(entry.relativePath),
+                    entry.leftPath, entry.rightPath, entry.status};
+        }
+    }
+    return {};
+}
+
+FolderCompareDialog::FileItem FolderCompareDialog::findByRel(const QString& relPath) const
+{
+    const QString normRel = QDir::fromNativeSeparators(relPath.trimmed());
+    if (normRel.isEmpty()) {
+        return {};
+    }
+    for (const foldercompare::FolderEntry& entry : entries_) {
+        if (entry.isDirectory) {
+            continue;
+        }
+        if (QString::compare(QDir::fromNativeSeparators(entry.relativePath),
+                             normRel, Qt::CaseInsensitive) == 0) {
+            return {QDir::fromNativeSeparators(entry.relativePath),
+                    entry.leftPath, entry.rightPath, entry.status};
+        }
+    }
+    return {};
 }
 
 void FolderCompareDialog::setRunning(bool running)

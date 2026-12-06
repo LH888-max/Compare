@@ -234,6 +234,7 @@ private slots:
     void allWorkflowSideDrops();
     void u1VisualPolishRegression();
     void u2ShellSkeletonRegression();
+    void folderChildLifecycle();
     void visualShowcase();
 
 private:
@@ -5834,6 +5835,97 @@ void WindowTests::u2ShellSkeletonRegression()
             QVERIFY2(window.findChild<QObject*>(z) == nullptr,
                      qPrintable(wf + QStringLiteral(" still exposes zombie ") + z));
         }
+    }
+}
+
+void WindowTests::folderChildLifecycle()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString leftDir = dir.filePath(QStringLiteral("left"));
+    const QString rightDir = dir.filePath(QStringLiteral("right"));
+    QVERIFY(QDir().mkpath(leftDir));
+    QVERIFY(QDir().mkpath(rightDir));
+    QVERIFY(writeTestFile(QDir(leftDir).filePath(QStringLiteral("a.txt")), "alpha-left\n"));
+    QVERIFY(writeTestFile(QDir(rightDir).filePath(QStringLiteral("a.txt")), "alpha-right\n"));
+    QVERIFY(writeTestFile(QDir(rightDir).filePath(QStringLiteral("only_right.txt")), "orphan-body\n"));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    window.launchWorkflow(QStringLiteral("folder"));
+    QCoreApplication::processEvents();
+
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(stack != 0 && tabs != 0);
+    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    QVERIFY(folderPage != 0);
+    folderPage->setInputPath(false, leftDir);
+    folderPage->setInputPath(true, rightDir);
+    folderPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!folderPage->busy(), 5000);
+
+    const int folderTabIdx = tabs->currentIndex();
+    auto* results = folderPage->findChild<QTableView*>(QStringLiteral("folderResults"));
+    QVERIFY(results != 0 && results->model() != 0);
+
+    auto findRow = [&](const QString& name) {
+        for (int r = 0; r < results->model()->rowCount(); ++r) {
+            if (results->model()->index(r, 1).data(Qt::DisplayRole).toString().contains(name)) {
+                return r;
+            }
+        }
+        return -1;
+    };
+    const int rowA = findRow(QStringLiteral("a.txt"));
+    const int rowOrphan = findRow(QStringLiteral("only_right.txt"));
+    QVERIFY(rowA >= 0 && rowOrphan >= 0);
+
+    const int baseTabs = tabs->count();
+    emit results->doubleClicked(results->model()->index(rowA, 1));
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->count(), baseTabs + 1);
+    const int childAIdx = tabs->currentIndex();
+    auto* textA = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(textA != 0);
+    QTRY_VERIFY_WITH_TIMEOUT(!textA->isComparisonRunning(), 5000);
+    QTRY_COMPARE(tabs->tabText(childAIdx), QStringLiteral("a.txt"));
+    QVERIFY(tabs->tabToolTip(childAIdx).contains(QString::fromUtf8("来自")));
+    QVERIFY(tabs->tabToolTip(childAIdx).contains(QStringLiteral("a.txt")));
+
+    // Re-activating same file from parent folder reuses existing child tab.
+    tabs->setCurrentIndex(folderTabIdx);
+    QCoreApplication::processEvents();
+    emit results->doubleClicked(results->model()->index(rowA, 1));
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->count(), baseTabs + 1);
+    QCOMPARE(tabs->currentIndex(), childAIdx);
+
+    // Activating single-side orphan file opens semantic child tab with right content.
+    tabs->setCurrentIndex(folderTabIdx);
+    QCoreApplication::processEvents();
+    emit results->doubleClicked(results->model()->index(rowOrphan, 1));
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->count(), baseTabs + 2);
+    const int childOrphanIdx = tabs->currentIndex();
+    QCOMPARE(tabs->tabText(childOrphanIdx), QStringLiteral("only_right.txt"));
+    QVERIFY(tabs->tabToolTip(childOrphanIdx).contains(QString::fromUtf8("来自")));
+    auto* textOrphan = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(textOrphan != 0);
+    auto* rightPreview = textOrphan->findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+    auto* leftPreview = textOrphan->findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+    QVERIFY(leftPreview != 0 && rightPreview != 0);
+    QVERIFY(leftPreview->toPlainText().isEmpty());
+    QVERIFY(rightPreview->toPlainText().contains(QStringLiteral("orphan-body")));
+
+    // Closing parent folder detaches child tabs safely.
+    nextMessageBox(QMessageBox::Yes);
+    emit tabs->tabCloseRequested(folderTabIdx);
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->count(), baseTabs + 1);
+    for (int i = 0; i < tabs->count(); ++i) {
+        QVERIFY(!tabs->tabToolTip(i).contains(QString::fromUtf8("来自")));
     }
 }
 

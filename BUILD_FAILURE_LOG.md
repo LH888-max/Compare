@@ -1,5 +1,17 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.7-1：`closeSession()` 在 `sessionTabs_->removeTab(index)` 之前调用 `detachChildren()` 导致子标签索引错位
+
+- **症状和原始错误**：Windows 100%/150% 实窗运行 `WindowTests::folderChildLifecycle` 失败，`!tabs->tabToolTip(i).contains("来自")` 返回 FALSE（退出码 1）。
+- **已确认根因**：`closeSession()` 在 `sessions_.removeAt(index)` 之后、`sessionTabs_->removeTab(index)` 之前调用了 `detachChildren()`，导致 `updateSessionTab(i)` 写入 `sessionTabs_` 时数组长度与标签栏错位 1 格，最后一个子标签未刷新 tooltip。
+- **正确处理**：将 `detachChildren(session.sessionId)` 移到 `sessionTabs_->removeTab(index)` 之后，使 `sessions_` 与 `sessionTabs_` 索引严格对齐后统一刷新子标签，随后重新增量构建并重跑验证。
+
+## V5.7-1：私有成员函数 `CompareWindow::findChild()` 遮蔽 `QObject::findChild<T>()`
+
+- **症状和原始错误**：`build_release.ps1 -Phase Build` 编译 `test_responsivecommands.cpp` 与 `test_comparewindow.cpp` 时在所有 `window.findChild<T>(...)` 处报 `error C2059: 语法错误:“>”`（退出码 1）。
+- **已确认根因**：在 `CompareWindow` 中新增的非模板私有成员函数 `findChild(const QString&, const QString&)` 遮蔽了基类模板函数 `QObject::findChild<T>()`。
+- **正确处理**：将 `CompareWindow::findChild` 重命名为无遮蔽且更简短的 `CompareWindow::childIndex`，随后重新执行增量 `Build`。
+
 ## V5.6-4：首轮增量编译 `textcomparedialog.{h,cpp}` 缺前向声明与方法签名笔误
 
 - **症状和原始错误**：`build_release.ps1 -Phase Build` 在 `textcomparedialog.{h,cpp}` 报缺少 `QFrame` 前向声明、误写 `leftHighlighter_->setLanguage(detectFromPath)`、对 `void` 返回的 `openEditor()` 取反以及 `QTextCursor::insertText(QLatin1Char)` 参数不匹配（退出码 1）。

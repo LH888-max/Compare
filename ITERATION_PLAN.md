@@ -1,6 +1,6 @@
 # Compare 长期迭代计划
 
-更新日期：2026-12-06 · 当前正式基线：**V5.6**（`Final_Releases/V5.06_20261206_140500`，丝滑体验、全链路安全与无缝升级里程碑已发布）；下一规划阶段：**A5 + A6**。
+更新日期：2026-12-06 · 当前正式基线：**V5.6**（`Final_Releases/V5.06_20261206_140500`，丝滑体验、全链路安全与无缝升级里程碑已发布）；当前推进里程碑：**V5.7**（Beyond Compare 文件夹子会话联动与单侧孤立文件体验对齐），随后衔接 **A5 + A6**。
 
 历史完整计划与原始日志已归档：[HISTORY_ITERATION_PLAN_20261129.md](Source/docs/iterations/HISTORY_ITERATION_PLAN_20261129.md)。
 
@@ -45,7 +45,11 @@
 | **V5.6-3 2026 主页重构与 BC 肌肉记忆** | 移除 `ModernNavigation.qml` 冗余第 3 顶栏、960px 居中平衡布局、左侧专注会话、补齐第 11 工作流、深色主按钮高对比、`CmdPalette` 透明圆角、28px 舒适行高、11 页回车重比、`Ctrl+W`/`Ctrl+Tab`/`Ctrl+R`/`Ctrl+L`、`Hex`/`PairedResultView` `Ctrl+C` 与右键菜单、干净态无缝拖放替换、切离 Binary 保现场 | L1 | 已完成 (L1) | 47/47 CTest + `QmlLint` 0 警告 + 100%/150% 实窗（`ResponsiveCommands` + `UiTest` 19/19）全部通过（`stderr=empty`） |
 | **V5.6-4 内容下钻预览与安装包无缝升级** | 文件夹单侧双击打开内容、ZIP 条目临时解压下钻比较、文本就地采纳单差异块（`Ctrl+Z`/`Ctrl+S`）与窗格内 `Ctrl+F`/`Ctrl+G`、`Compare.iss` 自动检测并静默卸载旧版 + `[InstallDelete]` + `CloseApplications` + `.bfcworkspace` 关联 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（Archive/Folder/Text/Image/Responsive + UiTest 12/12）全部通过（`stderr=empty`） |
 | **发布 V5.6** | 丝滑体验、全链路安全与无缝升级里程碑封版（含旧版覆盖升级实测） | **L2** | 已发布 | `V5.06_20261206_140500`（当前基线，已打 Tag `v5.06`；全简体中文安装包 `Compare_V5.6_Setup_x64.exe` 约 49.1 MB，实测 V5.5→V5.6 自动静默卸载旧版升级与卸载全闭环 `RESULT=INSTALLER_UPGRADE_E2E_VERIFIED`） |
-| **A5 + A6** | CMake 分层与兼容层清退 + 零学习总验收 + 本机性能基线（4 GB / 5 万文件） | L1→L2 | 规划中 | V5.5 后收口架构清退与本机性能基线 |
+| **V5.7-1 父子会话绑定与子标签管理** | 文件夹双击打开建立父子会话绑定、子标签语义化文件名标题与悬停路径提示、同文件去重激活、父页刷新/关闭安全解绑 | L1 | 已完成 (L1) | 47/47 CTest + 100%/150% 实窗（`folderChildLifecycle`/`folderLifecycle` & `FolderDialog`，`stderr=empty`）全部通过 |
+| **V5.7-2 子会话原地连续翻页导航** | 子会话内 `Ctrl+M` / `Ctrl+Alt+M` 原地切换父目录下一/上一差异或单侧文件（含跨类型原地换页与父行同步）、`Alt+Up` 返回父目录、脏编辑三态保护与 `Ctrl+K` 接入 | L1 | 进行中 | 对齐 Beyond Compare Next/Previous Difference Files |
+| **V5.7-3 单侧孤立文件视觉与操作对齐** | 文件夹列表缺失侧真实留空不再重复画文件名、子会话 `Alt+Shift+R`/`Alt+Shift+L` 安全复制到对侧并前进、单侧文本斜线占位与全类型路由、文件夹右键常用入口 | L1 | 规划中 | 解决 `仅右侧`/`仅左侧` 视觉干扰与连续处理闭环 |
+| **发布 V5.7** | Beyond Compare 文件夹子会话联动与孤立文件体验对齐里程碑封版 | **L2** | 规划中 | 含 V5.6→V5.7 自动覆盖升级实测 |
+| **A5 + A6** | CMake 分层与兼容层清退 + 零学习总验收 + 本机性能基线（4 GB / 5 万文件） | L1→L2 | 规划中 | V5.7 后收口架构清退与本机性能基线（V5.8） |
 | **F2a 文件夹与多归档** | 目录树批处理、批量重命名、HTML 报告；多格式归档（7z/RAR/TAR/GZ）**只读**原地展开 | L1×N → L2 | 规划中 | 选型 `libarchive`(BSD) 或动态 `7z.dll`(LGPL+unRAR 仅读) |
 | **F3a 表格与图片** | 高级表格/图片增强（如 `Picture` 像素详情/忽略色）、打印总线 | L1×N → L2 | 规划中 | 承接 V5.4 表格与 V5.5 图像升级后的进阶能力 |
 | **F4 桌面体验** | 多窗口、逐项差异调色盘、快捷键编辑器；Win11 顶层右键（`IExplorerCommand`） | L1×N → L2 | 规划中 | `IExplorerCommand` 需以安装器 + 受信任代码签名 / Sparse Package 为前置 |

@@ -19,6 +19,7 @@ class CompareThread;
 class DiffOverviewWidget;
 class FileReplaceThread;
 class FileSearchThread;
+class FolderCompareDialog;
 class HexViewWidget;
 class QAction;
 class QCheckBox;
@@ -187,6 +188,8 @@ private:
         QJsonObject baselineState;
         QString focusObjectName;
         QString savedPath;
+        QString parentId;
+        QString relPath;
         bool locked;
         bool dirty;
     };
@@ -270,7 +273,22 @@ private:
     void showBinaryWorkspace();
     bool openStartup();
     bool openLocalPaths(const QStringList& paths, const QString& sourceName);
-    bool openRoutedFiles(const QString& leftPath, const QString& rightPath, const QString& sourceName);
+    bool openRoutedFiles(const QString& leftPath,
+                         const QString& rightPath,
+                         const QString& sourceName,
+                         const QString& parentId = QString(),
+                         const QString& relPath = QString());
+    int childIndex(const QString& parentId, const QString& relPath) const;
+    QString childTitle(const QString& leftPath,
+                       const QString& rightPath,
+                       const QString& relPath) const;
+    void bindChild(int index,
+                   const QString& parentId,
+                   const QString& relPath,
+                   const QString& leftPath,
+                   const QString& rightPath);
+    void detachChildren(const QString& parentId,
+                        const FolderCompareDialog* keepExisting = nullptr);
     QStringList rememberedSessionPaths() const;
     void rememberSession(const QString& path);
     void forgetSession(const QString& path);

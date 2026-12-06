@@ -2829,6 +2829,9 @@ void CompareWindow::trackDirty(const QString& sessionId,
             updateSessionTab(index);
             if (index == activeSessionIndex()) setViewActions(QStringLiteral("folder"), folder);
         });
+        connect(folder, &FolderCompareDialog::resultsReset, this, [this, sessionId, folder]() {
+            detachChildren(sessionId, folder);
+        });
         return;
     }
 
@@ -3059,10 +3062,20 @@ void CompareWindow::updateSessionTab(int index)
         + (session.locked ? text("[锁定] ") : QString())
         + session.title + (dirty ? QStringLiteral("*") : QString());
     sessionTabs_->setTabText(index, label);
-    sessionTabs_->setTabToolTip(
-        index, session.title
-            + (running ? text("（比较中）") : QString())
-            + (session.locked ? text("（已锁定）") : QString()));
+    QString tooltip = session.title
+        + (running ? text("（比较中）") : QString())
+        + (session.locked ? text("（已锁定）") : QString());
+    if (!session.parentId.isEmpty()) {
+        const int parentIdx = sessionIndex(session.parentId);
+        const QString parentTitle = parentIdx >= 0
+            ? sessions_.at(parentIdx).title
+            : text("文件夹比较");
+        tooltip += text(" — 来自 ") + parentTitle;
+        if (!session.relPath.isEmpty()) {
+            tooltip += text(" / ") + session.relPath;
+        }
+    }
+    sessionTabs_->setTabToolTip(index, tooltip);
     if (index == activeSessionIndex() && lockSessionAction_) {
         saveSessionAction_->setEnabled(true);
         saveSessionAsAction_->setEnabled(true);
@@ -3326,6 +3339,7 @@ void CompareWindow::closeSession(int index)
     synchronizingSessionTabs_ = true;
     sessionTabs_->removeTab(index);
     synchronizingSessionTabs_ = false;
+    detachChildren(session.sessionId);
     if (session.page != binaryPage_) {
         if (classicMenuBar_) {
             const QList<QAction*> oldActions = classicMenuBar_->actions();
@@ -4076,10 +4090,101 @@ bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sour
     return false;
 }
 
+int CompareWindow::childIndex(const QString& parentId, const QString& relPath) const
+{
+    if (parentId.isEmpty() || relPath.isEmpty()) {
+        return -1;
+    }
+    const QString normRel = QDir::fromNativeSeparators(relPath.trimmed());
+    for (int i = 0; i < sessions_.size(); ++i) {
+        const OpenSession& s = sessions_.at(i);
+        if (s.parentId == parentId
+            && QString::compare(QDir::fromNativeSeparators(s.relPath),
+                                normRel, Qt::CaseInsensitive) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+QString CompareWindow::childTitle(const QString& leftPath,
+                                  const QString& rightPath,
+                                  const QString& relPath) const
+{
+    const QString leftName = leftPath.trimmed().isEmpty()
+        ? QString()
+        : QFileInfo(leftPath.trimmed()).fileName();
+    const QString rightName = rightPath.trimmed().isEmpty()
+        ? QString()
+        : QFileInfo(rightPath.trimmed()).fileName();
+    if (!leftName.isEmpty() && !rightName.isEmpty()
+        && QString::compare(leftName, rightName, Qt::CaseInsensitive) != 0) {
+        return leftName + QString::fromUtf8(" ↔ ") + rightName;
+    }
+    if (!leftName.isEmpty()) {
+        return leftName;
+    }
+    if (!rightName.isEmpty()) {
+        return rightName;
+    }
+    const QString relName = QFileInfo(QDir::fromNativeSeparators(relPath.trimmed())).fileName();
+    return relName.isEmpty() ? text("文件比较") : relName;
+}
+
+void CompareWindow::bindChild(int index,
+                              const QString& parentId,
+                              const QString& relPath,
+                              const QString& leftPath,
+                              const QString& rightPath)
+{
+    if (index < 0 || index >= sessions_.size() || parentId.isEmpty()) {
+        return;
+    }
+    OpenSession& s = sessions_[index];
+    s.parentId = parentId;
+    s.relPath = QDir::fromNativeSeparators(relPath.trimmed());
+    s.title = childTitle(leftPath, rightPath, s.relPath);
+    s.state = workflowState(s.workflowId, s.page);
+    s.baselineState = s.state;
+    s.dirty = false;
+    updateSessionTab(index);
+    if (index == activeSessionIndex()) {
+        setWindowTitle(s.title);
+    }
+}
+
+void CompareWindow::detachChildren(const QString& parentId,
+                                   const FolderCompareDialog* keepExisting)
+{
+    if (parentId.isEmpty()) {
+        return;
+    }
+    for (int i = 0; i < sessions_.size(); ++i) {
+        OpenSession& s = sessions_[i];
+        if (s.parentId != parentId) {
+            continue;
+        }
+        if (keepExisting && !s.relPath.isEmpty() && keepExisting->findByRel(s.relPath).valid()) {
+            updateSessionTab(i);
+            continue;
+        }
+        s.parentId.clear();
+        s.relPath.clear();
+        updateSessionTab(i);
+    }
+}
+
 bool CompareWindow::openRoutedFiles(const QString& leftPath,
                                     const QString& rightPath,
-                                    const QString& sourceName)
+                                    const QString& sourceName,
+                                    const QString& parentId,
+                                    const QString& relPath)
 {
+    const auto finishChild = [this, &parentId, &relPath, &leftPath, &rightPath]() {
+        if (!parentId.isEmpty()) {
+            bindChild(activeSessionIndex(), parentId, relPath, leftPath, rightPath);
+        }
+    };
     const bool singleSide = leftPath.isEmpty() != rightPath.isEmpty();
     const QString routeLeft = leftPath.isEmpty() ? rightPath : leftPath;
     const QString routeRight = rightPath.isEmpty() ? leftPath : rightPath;
@@ -4091,6 +4196,7 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath,
             openSession(QStringLiteral("text"));
             if (auto* td = qobject_cast<TextCompareDialog*>(workflowStack_->currentWidget())) {
                 td->previewSingleSide(isRight, targetPath);
+                finishChild();
                 statusLabel_->setText(text("已从") + sourceName + text("打开单侧文本内容预览。"));
                 return true;
             }
@@ -4099,6 +4205,7 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath,
             openSession(QStringLiteral("image"));
             if (auto* id = qobject_cast<ImageCompareDialog*>(workflowStack_->currentWidget())) {
                 id->previewSingleSide(isRight, targetPath);
+                finishChild();
                 statusLabel_->setText(text("已从") + sourceName + text("打开单侧图像预览。"));
                 return true;
             }
@@ -4111,6 +4218,7 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath,
         showBinaryWorkspace();
         leftHexEdit_->setFiles(leftPath, rightPath, 0, 0, 0);
         rightHexEdit_->setFiles(rightPath, leftPath, 0, 0, 0);
+        finishChild();
         statusLabel_->setText(text("已从") + sourceName + text("打开单侧二进制预览。"));
         return true;
     }
@@ -4133,6 +4241,7 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath,
             const bool rightSet = setPath(workflowId + QStringLiteral("RightPath"), rightPath);
             if (leftSet && rightSet) {
                 startWorkflowCompare(page);
+                finishChild();
                 statusLabel_->setText(text("已从") + sourceName
                                       + text("按类型自动打开两个文件并开始比较。"));
                 return true;
@@ -4149,6 +4258,7 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath,
     diffOverview_->clearBookmarks();
     restoreBookmarks_ = false;
     showBinaryWorkspace();
+    finishChild();
     statusLabel_->setText(text("已从") + sourceName
                           + text("载入两个文件，正在自动比较。"));
     refreshBinary(true);
@@ -5744,7 +5854,36 @@ void CompareWindow::openFolderFiles(const QString& leftPath, const QString& righ
         return;
     }
 
-    openRoutedFiles(leftPath, rightPath, text("文件夹比较"));
+    FolderCompareDialog* folder = qobject_cast<FolderCompareDialog*>(sender());
+    if (!folder && workflowStack_) {
+        folder = qobject_cast<FolderCompareDialog*>(workflowStack_->currentWidget());
+    }
+    QString parentId;
+    QString relPath;
+    if (folder) {
+        for (const OpenSession& s : sessions_) {
+            if (s.page == folder) {
+                parentId = s.sessionId;
+                break;
+            }
+        }
+        const FolderCompareDialog::FileItem item = folder->findFile(leftPath, rightPath);
+        relPath = item.relPath;
+    }
+    if (relPath.isEmpty()) {
+        const QString p = !leftPath.isEmpty() ? leftPath : rightPath;
+        relPath = QFileInfo(p).fileName();
+    }
+    if (!parentId.isEmpty() && !relPath.isEmpty()) {
+        const int existing = childIndex(parentId, relPath);
+        if (existing >= 0) {
+            activateSession(existing);
+            showStatus(text("已切换到已打开的子会话：%1").arg(sessions_.at(existing).title), 5000);
+            return;
+        }
+    }
+
+    openRoutedFiles(leftPath, rightPath, text("文件夹比较"), parentId, relPath);
 }
 
 void CompareWindow::openArchiveFiles(const QString& leftPath, const QString& rightPath)

@@ -30,6 +30,14 @@ class FolderCompareDialog : public QDialog {
     Q_OBJECT
 
 public:
+    struct FileItem {
+        QString relPath;
+        QString leftPath;
+        QString rightPath;
+        foldercompare::EntryStatus status = foldercompare::Equal;
+        bool valid() const { return !leftPath.isEmpty() || !rightPath.isEmpty(); }
+    };
+
     explicit FolderCompareDialog(QWidget* parent = nullptr, const workflowux::AppMenus& menus = {});
     ~FolderCompareDialog();
     bool canRecompare() const;
@@ -44,10 +52,13 @@ public:
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error);
     void cancelCompare();
+    FileItem findFile(const QString& leftPath, const QString& rightPath) const;
+    FileItem findByRel(const QString& relPath) const;
 
 signals:
     void busyChanged();
     void inputsChanged();
+    void resultsReset();
     void openFilesRequested(const QString& leftPath, const QString& rightPath);
 
 private slots:
