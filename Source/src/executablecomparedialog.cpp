@@ -349,6 +349,11 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     workflowux::setShellAction(startButton_, workflowux::ShellReload);
     connect(leftEdit_, &QLineEdit::textChanged, this, &ExecutableCompareDialog::notifyInputsChanged);
     connect(rightEdit_, &QLineEdit::textChanged, this, &ExecutableCompareDialog::notifyInputsChanged);
+    for (QLineEdit* edit : {leftEdit_, rightEdit_}) {
+        connect(edit, &QLineEdit::returnPressed, this, [this]() {
+            if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
+        });
+    }
     connect(differencesOnlyCheck_, &QCheckBox::toggled, this, &ExecutableCompareDialog::notifyInputsChanged);
     connect(leftButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::browseRight);
@@ -444,14 +449,6 @@ void ExecutableCompareDialog::dropFiles(const QStringList& paths, std::optional<
         setInputPath(true, paths.last());
     } else {
         const bool right = side.value_or(!inputPath(false).isEmpty() && inputPath(true).isEmpty());
-        const QString previous = inputPath(right);
-        if (!previous.isEmpty() && QDir::cleanPath(previous) != QDir::cleanPath(paths.first())
-            && QMessageBox::question(
-                   this, text("确认替换输入"),
-                   text("当前%1可执行文件已载入，是否替换为拖入的文件？").arg(right ? text("右侧") : text("左侧")),
-                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
-            return;
-        }
         if (busy()) return;
         setInputPath(right, paths.first());
     }

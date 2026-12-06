@@ -716,6 +716,11 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     for (QLineEdit* edit : {leftEdit_, rightEdit_, ignoredColumnsEdit_, sortTemporaryEdit_}) {
         connect(edit, &QLineEdit::textChanged, this, &TableCompareDialog::notifyInputsChanged);
     }
+    for (QLineEdit* edit : {leftEdit_, rightEdit_}) {
+        connect(edit, &QLineEdit::returnPressed, this, [this]() {
+            if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
+        });
+    }
     for (QCheckBox* check : {alignColumnsCheck_, whitespaceCheck_, caseCheck_, stopAtMaxCheck_}) {
         connect(check, &QCheckBox::toggled, this, &TableCompareDialog::notifyInputsChanged);
     }
@@ -823,14 +828,6 @@ void TableCompareDialog::dropFiles(const QStringList& paths, std::optional<bool>
         setInputPath(true, paths.last());
     } else {
         const bool right = side.value_or(!inputPath(false).isEmpty() && inputPath(true).isEmpty());
-        const QString previous = inputPath(right);
-        if (!previous.isEmpty() && QDir::cleanPath(previous) != QDir::cleanPath(paths.first())
-            && QMessageBox::question(
-                   this, text("确认替换输入"),
-                   text("当前%1表格已载入，是否替换为拖入的文件？").arg(right ? text("右侧") : text("左侧")),
-                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
-            return;
-        }
         if (busy()) return;
         setInputPath(right, paths.first());
     }

@@ -679,6 +679,70 @@ CompareWindow::CompareWindow(QWidget* parent)
     QShortcut* saveShortcut = new QShortcut(QKeySequence::Save, this);
     saveShortcut->setContext(Qt::WindowShortcut);
     connect(saveShortcut, &QShortcut::activated, this, &CompareWindow::saveActiveOrSession);
+    QShortcut* closeTabSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+W")), this);
+    closeTabSc->setContext(Qt::WindowShortcut);
+    connect(closeTabSc, &QShortcut::activated, this, [this]() {
+        const int idx = activeSessionIndex();
+        if (idx >= 0 && workflowStack_->currentWidget() != workbenchPage_) {
+            closeSession(idx);
+        }
+    });
+    QShortcut* nextTabSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Tab")), this);
+    nextTabSc->setContext(Qt::WindowShortcut);
+    connect(nextTabSc, &QShortcut::activated, this, [this]() {
+        if (sessions_.size() > 1) {
+            const int cur = activeSessionIndex();
+            activateSession((cur + 1) % sessions_.size());
+        }
+    });
+    QShortcut* prevTabSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Tab")), this);
+    prevTabSc->setContext(Qt::WindowShortcut);
+    connect(prevTabSc, &QShortcut::activated, this, [this]() {
+        if (sessions_.size() > 1) {
+            const int cur = activeSessionIndex();
+            activateSession((cur - 1 + sessions_.size()) % sessions_.size());
+        }
+    });
+    QShortcut* recompareSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+R")), this);
+    recompareSc->setContext(Qt::WindowShortcut);
+    connect(recompareSc, &QShortcut::activated, this, [this]() {
+        QWidget* current = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+        if (!current || current == workbenchPage_) return;
+        if (current == binaryPage_) {
+            startCompare();
+        } else {
+            startWorkflowCompare(current);
+        }
+    });
+    QShortcut* focusPathSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+L")), this);
+    focusPathSc->setContext(Qt::WindowShortcut);
+    connect(focusPathSc, &QShortcut::activated, this, [this]() {
+        QWidget* current = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+        if (!current || current == workbenchPage_) return;
+        if (current == binaryPage_) {
+            leftFileEdit_->setFocus(Qt::ShortcutFocusReason);
+            leftFileEdit_->selectAll();
+            return;
+        }
+        const QList<QLineEdit*> edits = current->findChildren<QLineEdit*>();
+        for (QLineEdit* edit : edits) {
+            if (edit->isVisible() && edit->isEnabled()
+                && edit->objectName().contains(QStringLiteral("Left"), Qt::CaseInsensitive)) {
+                edit->setFocus(Qt::ShortcutFocusReason);
+                edit->selectAll();
+                return;
+            }
+        }
+        const QList<QComboBox*> combos = current->findChildren<QComboBox*>();
+        for (QComboBox* combo : combos) {
+            if (combo->isVisible() && combo->isEditable() && combo->lineEdit()
+                && combo->objectName().contains(QStringLiteral("Left"), Qt::CaseInsensitive)) {
+                combo->lineEdit()->setFocus(Qt::ShortcutFocusReason);
+                combo->lineEdit()->selectAll();
+                return;
+            }
+        }
+    });
     loadSessionAction_->setShortcut(QKeySequence(text("Ctrl+O")));
     saveWorkspaceAction_->setShortcut(QKeySequence(text("Ctrl+Alt+S")));
     loadWorkspaceAction_->setShortcut(QKeySequence(text("Ctrl+Alt+O")));
@@ -3140,7 +3204,10 @@ bool CompareWindow::activateSession(int index)
     OpenSession& session = sessions_[index];
     activeSessionId_ = session.sessionId;
     if (session.page == binaryPage_) {
-        resetBinary(session);
+        if (activeBinId_ != session.sessionId) {
+            resetBinary(session);
+            activeBinId_ = session.sessionId;
+        }
     }
     activateWorkflowPage(session.workflowId, session.title, session.page);
     synchronizingSessionTabs_ = true;
@@ -3252,6 +3319,9 @@ void CompareWindow::closeSession(int index)
     }
 
     const bool wasActive = session.sessionId == activeSessionId_;
+    if (session.sessionId == activeBinId_) {
+        activeBinId_.clear();
+    }
     sessions_.removeAt(index);
     synchronizingSessionTabs_ = true;
     sessionTabs_->removeTab(index);
@@ -4085,17 +4155,6 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
             return;
         }
         QLineEdit* edit = rightSide ? rightFileEdit_ : leftFileEdit_;
-        if (!edit->text().trimmed().isEmpty()
-            && QDir::cleanPath(edit->text().trimmed()) != QDir::cleanPath(normalized)
-            && QMessageBox::question(
-                   this,
-                   text("确认替换输入"),
-                   text("当前%1文件已载入，是否替换为拖入的文件？")
-                       .arg(rightSide ? text("右侧") : text("左侧")),
-                   QMessageBox::Yes | QMessageBox::No,
-                   QMessageBox::No) != QMessageBox::Yes) {
-            return;
-        }
         edit->setText(normalized);
         refreshBinary(true);
         return;
@@ -4144,23 +4203,6 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
                 return false;
             };
             const QString sideName = rightSide ? rightName : leftName;
-            QString previousPath;
-            if (QLineEdit* edit = page->findChild<QLineEdit*>(sideName)) {
-                previousPath = edit->text().trimmed();
-            } else if (QComboBox* combo = page->findChild<QComboBox*>(sideName)) {
-                previousPath = combo->currentText().trimmed();
-            }
-            if (!previousPath.isEmpty()
-                && QDir::cleanPath(previousPath) != QDir::cleanPath(normalized)
-                && QMessageBox::question(
-                       this,
-                       text("确认替换输入"),
-                       text("当前%1文件已载入，是否替换为拖入的项目？")
-                           .arg(rightSide ? text("右侧") : text("左侧")),
-                       QMessageBox::Yes | QMessageBox::No,
-                       QMessageBox::No) != QMessageBox::Yes) {
-                return;
-            }
             const bool pathSet = setPath(sideName, normalized);
             if (pathSet) {
                 const bool leftReady = (page->findChild<QLineEdit*>(leftName)
@@ -4396,19 +4438,18 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
                 showDropStatus(decision.error);
                 return;
             }
-            QLineEdit* edit = rightSide ? rightFileEdit_ : leftFileEdit_;
-            if (decision.replacementConfirmationRequired
-                && QDir::cleanPath(edit->text().trimmed())
-                       != QDir::cleanPath(paths.constFirst())
+            HexViewWidget* sideHex = rightSide ? rightHexEdit_ : leftHexEdit_;
+            if (sideHex && sideHex->hasEdits()
                 && QMessageBox::question(
                        this,
-                       text("确认替换输入"),
-                       text("当前%1文件已载入，是否替换为拖入的文件？")
+                       text("放弃未保存字节修改"),
+                       text("当前%1文件包含未保存的字节修改，替换为新文件将丢失这些修改。是否继续？")
                            .arg(rightSide ? text("右侧") : text("左侧")),
                        QMessageBox::Yes | QMessageBox::No,
                        QMessageBox::No) != QMessageBox::Yes) {
                 return;
             }
+            QLineEdit* edit = rightSide ? rightFileEdit_ : leftFileEdit_;
             edit->setText(paths.constFirst());
             refreshBinary(true);
             return;

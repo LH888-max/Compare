@@ -1,5 +1,17 @@
 # Compare 构建与迭代失败经验日志
 
+## V5.6-3：实窗专项运行 `WindowTests::lightTheme` 命中 V5.2 遗留硬编码色值
+
+- **症状和原始错误**：100% Windows 实窗运行 `test_comparewindow_ui.exe lightTheme` 报 `window.styleSheet().contains("#f3f4f6") returned FALSE`。
+- **已确认根因**：`lightTheme()` 仍硬编码 V5.2 旧调色板色值（`#f3f4f6`、`#0067c0`、`#f4f6f9`、`#16191e`、`#4cc2ff`），而 V5.5+ 已升级为 `apptheme::tokens()` 2026 令牌色值；同时此前主页项校验（11 工作流、新布局、键盘聚焦）在失败行之前已全部通过。
+- **正确处理**：将 `lightTheme()` 的色值断言同步为直接校验 `apptheme::tokens(false)` / `apptheme::tokens(true)`，重新编译并重跑 100%/150% 实窗与 CTest。
+
+## V5.6-3：首轮 CTest 46/47（`WindowTests::folderListDrop` 仍断言旧替换确认弹窗）
+
+- **症状和原始错误**：首轮 CTest 46/47 通过（退出码 8），仅 `8 - test_comparewindow_ui` 中 `folderListDrop(keep-B|replace-B|keep-A|replace-A)` 4 个数据行失败，报 `Actual (message): ""`，期望旧提示 `"当前左侧/右侧文件夹已载入，是否替换为拖入的文件夹？"`。
+- **已确认根因**：V5.6-3 按用户需求实现了干净态拖放无缝替换并自动重比，漏改了 `folderListDrop` 的旧弹窗断言。
+- **正确处理**：同步更新 `folderListDrop` 断言无多余弹窗且目标侧直接替换为新文件夹并完成重比，随后重跑 Build、`folderListDrop`、完整 CTest 与 100%/150% 实窗。
+
 ## V5.6-2：Windows 11 深色宿主实窗下 `test_registrycomparedialog` 断言旧浅色 RGB
 
 - **症状和原始错误**：47/47 离屏 CTest 全绿，但 100% Windows 实窗运行 `test_registrycomparedialog.exe` 退出码 1：`FAILED: registry differences should populate the table and enable export`。

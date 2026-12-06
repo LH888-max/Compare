@@ -1563,17 +1563,6 @@ void TextCompareDialog::dropFiles(const QStringList& paths, QWidget* target, con
             }
         }
     }
-    const auto replaces = [this](bool side, const QString& path) {
-        const QString old = inputPath(side);
-        return !old.isEmpty() && QDir::cleanPath(old) != QDir::cleanPath(path);
-    };
-    if (pair ? replaces(false, paths.first()) || replaces(true, paths.last())
-             : replaces(right, paths.first())) {
-        const QString question = pair ? text("是否用拖入的两个文件替换当前文本输入？")
-            : text("当前%1文件已载入，是否替换为拖入的项目？").arg(right ? text("右侧") : text("左侧"));
-        if (QMessageBox::question(this, text("确认替换输入"), question,
-                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
-    }
     for (qsizetype index = 0; index < paths.size(); ++index) {
         const bool side = pair ? index == 1 : right;
         setInputPath(side, paths.at(index));
@@ -2871,6 +2860,16 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
 
     connect(leftButton_, &QPushButton::clicked, this, &TextCompareDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &TextCompareDialog::browseRight);
+    if (QLineEdit* le = leftEdit_->lineEdit()) {
+        connect(le, &QLineEdit::returnPressed, this, [this]() {
+            if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
+        });
+    }
+    if (QLineEdit* re = rightEdit_->lineEdit()) {
+        connect(re, &QLineEdit::returnPressed, this, [this]() {
+            if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
+        });
+    }
     connect(homeButton_, &QToolButton::clicked, this, &TextCompareDialog::close);
     connect(startButton_, &QToolButton::clicked, recompareAction_, &QAction::trigger);
     connect(cancelButton_, &QPushButton::clicked, cancelAction_, &QAction::trigger);

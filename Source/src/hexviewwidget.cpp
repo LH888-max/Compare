@@ -3,9 +3,13 @@
 #include "third_party/qhexedit2/chunks.h"
 #include "third_party/qhexedit2/commands.h"
 
+#include <QApplication>
+#include <QClipboard>
+#include <QContextMenuEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QKeyEvent>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QResizeEvent>
@@ -634,6 +638,28 @@ void HexViewWidget::wheelEvent(QWheelEvent* event)
 
 void HexViewWidget::keyPressEvent(QKeyEvent* event)
 {
+    if (event->matches(QKeySequence::Copy)) {
+        if (!path_.isEmpty() && totalLogicalBytes_ > 0) {
+            const quint64 target = hasSelection_ ? selectedLogicalOffset_ : firstOffset();
+            const quint64 lineStart = (target / static_cast<quint64>(bytesPerLine_))
+                * static_cast<quint64>(bytesPerLine_);
+            const QByteArray bytes = hasSelection_
+                ? readWindow(path_, startOffset_ + target, 1, true)
+                : readWindow(path_, startOffset_ + lineStart, bytesPerLine_, true);
+            QStringList tokens;
+            for (char ch : bytes) {
+                tokens.append(QString::number(static_cast<unsigned char>(ch), 16)
+                                  .rightJustified(2, QLatin1Char('0')).toUpper());
+            }
+            if (!tokens.isEmpty()) {
+                if (QClipboard* cb = QApplication::clipboard()) {
+                    cb->setText(tokens.join(QLatin1Char(' ')));
+                }
+            }
+        }
+        event->accept();
+        return;
+    }
     if (event->matches(QKeySequence::Undo)) {
         undoEdit();
         event->accept();
@@ -747,6 +773,66 @@ void HexViewWidget::mousePressEvent(QMouseEvent* event)
         }
     }
     event->accept();
+}
+
+void HexViewWidget::contextMenuEvent(QContextMenuEvent* event)
+{
+    if (path_.isEmpty() || totalLogicalBytes_ == 0) {
+        return;
+    }
+    const quint64 target = hasSelection_ ? selectedLogicalOffset_ : firstOffset();
+    const quint64 absOff = startOffset_ + target;
+    const quint64 lineStart = (target / static_cast<quint64>(bytesPerLine_))
+        * static_cast<quint64>(bytesPerLine_);
+
+    QMenu menu(this);
+    QAction* copyOff = menu.addAction(QString::fromUtf8("复制当前偏移 (0x%1)").arg(offsetText(absOff)));
+    connect(copyOff, &QAction::triggered, this, [this, absOff]() {
+        if (QClipboard* cb = QApplication::clipboard()) {
+            cb->setText(QStringLiteral("0x") + offsetText(absOff));
+        }
+    });
+    if (hasSelection_) {
+        QAction* copyByte = menu.addAction(QString::fromUtf8("复制选中字节 (Hex)"));
+        connect(copyByte, &QAction::triggered, this, [this, target]() {
+            const QByteArray b = readWindow(path_, startOffset_ + target, 1, true);
+            if (!b.isEmpty()) {
+                if (QClipboard* cb = QApplication::clipboard()) {
+                    cb->setText(QString::number(static_cast<unsigned char>(b.at(0)), 16)
+                                    .rightJustified(2, QLatin1Char('0')).toUpper());
+                }
+            }
+        });
+    }
+    QAction* copyLine = menu.addAction(QString::fromUtf8("复制当前行 (Hex + ASCII)"));
+    connect(copyLine, &QAction::triggered, this, [this, lineStart]() {
+        const QByteArray rowBytes = readWindow(path_, startOffset_ + lineStart, bytesPerLine_, true);
+        QStringList hexes;
+        QString ascii;
+        for (char ch : rowBytes) {
+            const unsigned char v = static_cast<unsigned char>(ch);
+            hexes.append(QString::number(v, 16).rightJustified(2, QLatin1Char('0')).toUpper());
+            ascii.append((v >= 32 && v <= 126) ? QChar(ch) : QLatin1Char('.'));
+        }
+        const QString line = offsetText(startOffset_ + lineStart)
+            + QStringLiteral("  ") + hexes.join(QLatin1Char(' '))
+            + QStringLiteral("  ") + ascii;
+        if (QClipboard* cb = QApplication::clipboard()) {
+            cb->setText(line);
+        }
+    });
+    if (editingEnabled_ && hasSelection_) {
+        menu.addSeparator();
+        QAction* insAct = menu.addAction(QString::fromUtf8("插入 00 字节 (Insert)"));
+        connect(insAct, &QAction::triggered, this, [this]() {
+            insertBytes(selectedLogicalOffset_, QByteArray(1, char(0)));
+        });
+        QAction* delAct = menu.addAction(QString::fromUtf8("删除当前字节 (Delete)"));
+        connect(delAct, &QAction::triggered, this, [this]() {
+            removeBytes(selectedLogicalOffset_, 1);
+        });
+    }
+    menu.exec(event->globalPos());
 }
 
 void HexViewWidget::verticalValueChanged(int value)

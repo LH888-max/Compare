@@ -384,6 +384,7 @@ private:
     QStackedWidget* workflowStack_;
     QWidget* workbenchPage_;
     QWidget* binaryPage_;
+    QString activeBinId_;
     QTimer* binaryRecompareTimer_;
     QTemporaryDir* binaryRecompareTempDir_;
     CompareThread* compareThread_;

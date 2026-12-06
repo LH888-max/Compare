@@ -390,6 +390,11 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     workflowux::setShellAction(startButton_, workflowux::ShellReload);
     connect(leftEdit_, &QLineEdit::textChanged, this, &RegistryCompareDialog::notifyInputsChanged);
     connect(rightEdit_, &QLineEdit::textChanged, this, &RegistryCompareDialog::notifyInputsChanged);
+    for (QLineEdit* edit : {leftEdit_, rightEdit_}) {
+        connect(edit, &QLineEdit::returnPressed, this, [this]() {
+            if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
+        });
+    }
     connect(temporaryEdit_, &QLineEdit::textChanged, this, &RegistryCompareDialog::notifyInputsChanged);
     connect(memorySpin_, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
             this, &RegistryCompareDialog::notifyInputsChanged);
@@ -488,14 +493,6 @@ void RegistryCompareDialog::dropFiles(const QStringList& paths, std::optional<bo
         setInputPath(true, paths.last());
     } else {
         const bool right = side.value_or(!inputPath(false).isEmpty() && inputPath(true).isEmpty());
-        const QString previous = inputPath(right);
-        if (!previous.isEmpty() && QDir::cleanPath(previous) != QDir::cleanPath(paths.first())
-            && QMessageBox::question(
-                   this, text("确认替换输入"),
-                   text("当前%1注册表已载入，是否替换为拖入的文件？").arg(right ? text("右侧") : text("左侧")),
-                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
-            return;
-        }
         if (busy()) return;
         setInputPath(right, paths.first());
     }

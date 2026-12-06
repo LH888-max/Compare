@@ -285,6 +285,15 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     for (QLineEdit* edit : {leftEdit_, baseEdit_, rightEdit_, outputEdit_}) {
         connect(edit, &QLineEdit::textChanged, this, &FolderMergeDialog::notifyInputsChanged);
     }
+    for (QLineEdit* edit : {leftEdit_, baseEdit_, rightEdit_}) {
+        connect(edit, &QLineEdit::returnPressed, this, [this]() {
+            if (!leftEdit_->text().trimmed().isEmpty()
+                && !baseEdit_->text().trimmed().isEmpty()
+                && !rightEdit_->text().trimmed().isEmpty()) {
+                analyze();
+            }
+        });
+    }
     connect(outputEdit_, &QLineEdit::textChanged, this, [this]() {
         if (!restoring_ && !entries_.isEmpty()) updateSummary();
     });

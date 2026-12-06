@@ -6,16 +6,19 @@
 #include <QAbstractItemModel>
 #include <QAbstractItemView>
 #include <QApplication>
+#include <QClipboard>
 #include <QHeaderView>
 #include <QHelpEvent>
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
 #include <QLabel>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPaintEvent>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QShortcut>
 #include <QSplitter>
 #include <QStyledItemDelegate>
 #include <QTableView>
@@ -235,7 +238,7 @@ void configureTable(QTableView* table)
     table->setWordWrap(false);
     table->setTextElideMode(Qt::ElideMiddle);
     table->verticalHeader()->setVisible(false);
-    table->verticalHeader()->setDefaultSectionSize(24);
+    table->verticalHeader()->setDefaultSectionSize(28);
     table->horizontalHeader()->setMinimumSectionSize(48);
     table->horizontalHeader()->setStretchLastSection(true);
     table->setItemDelegate(new ResultItemDelegate(table));
@@ -470,6 +473,54 @@ PairedResultView::PairedResultView(QWidget* parent)
             rightView_->verticalScrollBar(), &QScrollBar::setValue);
     connect(rightView_->verticalScrollBar(), &QScrollBar::valueChanged,
             leftView_->verticalScrollBar(), &QScrollBar::setValue);
+
+    const auto copyRowText = [this](QTableView* view) {
+        if (!model_ || !view) return;
+        const QModelIndex cur = view->currentIndex();
+        if (!cur.isValid()) return;
+        QStringList cells;
+        for (int col = 0; col < model_->columnCount(); ++col) {
+            if (view->isColumnHidden(col)) continue;
+            cells.append(model_->index(cur.row(), col).data(Qt::DisplayRole).toString());
+        }
+        if (QClipboard* cb = QApplication::clipboard()) {
+            cb->setText(cells.join(QLatin1Char('\t')));
+        }
+    };
+    for (QTableView* view : {leftView_, rightView_}) {
+        view->setContextMenuPolicy(Qt::CustomContextMenu);
+        QShortcut* copySc = new QShortcut(QKeySequence::Copy, view);
+        copySc->setContext(Qt::WidgetWithChildrenShortcut);
+        connect(copySc, &QShortcut::activated, this, [view, copyRowText]() {
+            copyRowText(view);
+        });
+        connect(view, &QWidget::customContextMenuRequested, this,
+                [this, view, copyRowText](const QPoint& pos) {
+            if (!model_) return;
+            const QModelIndex idx = view->indexAt(pos);
+            QMenu menu(view);
+            if (idx.isValid()) {
+                QAction* copyCell = menu.addAction(text("复制单元格"));
+                connect(copyCell, &QAction::triggered, this, [idx]() {
+                    if (QClipboard* cb = QApplication::clipboard()) {
+                        cb->setText(idx.data(Qt::DisplayRole).toString());
+                    }
+                });
+                QAction* copyRow = menu.addAction(text("复制整行 (Ctrl+C)"));
+                connect(copyRow, &QAction::triggered, this, [view, copyRowText]() {
+                    copyRowText(view);
+                });
+                menu.addSeparator();
+            }
+            QAction* prevAct = menu.addAction(text("上一处差异 (F7)"));
+            prevAct->setEnabled(previousButton_->isEnabled());
+            connect(prevAct, &QAction::triggered, this, &PairedResultView::selectPreviousDifference);
+            QAction* nextAct = menu.addAction(text("下一处差异 (F8)"));
+            nextAct->setEnabled(nextButton_->isEnabled());
+            connect(nextAct, &QAction::triggered, this, &PairedResultView::selectNextDifference);
+            menu.exec(view->viewport()->mapToGlobal(pos));
+        });
+    }
     refreshNavigation();
 }
 
