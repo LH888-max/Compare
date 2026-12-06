@@ -1,6 +1,7 @@
 #include "archivecomparedialog.h"
 
 #include "formatregistry.h"
+#include "printbus.h"
 #include "archivecomparethread.h"
 #include "archivereport.h"
 #include "pairedresultview.h"
@@ -834,4 +835,89 @@ void ArchiveCompareDialog::populateTable()
             ? text("当前筛选没有匹配结果")
             : text("没有可显示的比较结果"));
     pairedResults_->refreshNavigation();
+}
+
+bool ArchiveCompareDialog::exportPdfReport(const QString& path, QString* error) const
+{
+    if (!canPrint()) {
+        if (error) *error = text("当前没有可导出的归档比较结果。");
+        return false;
+    }
+    QVector<QStringList> rows;
+    rows.reserve(differences_.size());
+    for (const auto& d : differences_) {
+        const QString p = d.hasLeft ? d.left.path : d.right.path;
+        rows.append(QStringList{archivecompare::statusName(d.status), p,
+                     d.hasLeft ? QString::number(d.left.uncompressedSize) : QStringLiteral("-"),
+                     d.hasRight ? QString::number(d.right.uncompressedSize) : QStringLiteral("-"),
+                     d.hasLeft && d.hasRight
+                         ? QStringLiteral("CRC32: %1 / %2").arg(d.left.crc32, 8, 16, QLatin1Char('0'))
+                                                           .arg(d.right.crc32, 8, 16, QLatin1Char('0'))
+                         : QString()});
+    }
+    printbus::PrintJob job;
+    job.title = text("归档比较报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("左侧归档"), leftEdit_->text()}, {text("右侧归档"), rightEdit_->text()},
+         {text("条目数"), QString::number(differences_.size())}},
+        {text("状态"), text("条目路径"), text("左侧大小"), text("右侧大小"), text("说明")},
+        rows);
+    job.suggestedPdfName = QStringLiteral("Compare_Archive_Report.pdf");
+    return printbus::exportPdf(job, path, error);
+}
+
+void ArchiveCompareDialog::printPreview()
+{
+    if (!canPrint()) {
+        QMessageBox::information(this, text("打印预览"), text("请先完成归档比较。"));
+        return;
+    }
+    QVector<QStringList> rows;
+    for (const auto& d : differences_) {
+        const QString p = d.hasLeft ? d.left.path : d.right.path;
+        rows.append(QStringList{archivecompare::statusName(d.status), p,
+                     d.hasLeft ? QString::number(d.left.uncompressedSize) : QStringLiteral("-"),
+                     d.hasRight ? QString::number(d.right.uncompressedSize) : QStringLiteral("-"),
+                     d.hasLeft && d.hasRight
+                         ? QStringLiteral("CRC32: %1 / %2").arg(d.left.crc32, 8, 16, QLatin1Char('0'))
+                                                           .arg(d.right.crc32, 8, 16, QLatin1Char('0'))
+                         : QString()});
+    }
+    printbus::PrintJob job;
+    job.title = text("归档比较报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("左侧归档"), leftEdit_->text()}, {text("右侧归档"), rightEdit_->text()}},
+        {text("状态"), text("条目路径"), text("左侧大小"), text("右侧大小"), text("说明")},
+        rows);
+    printbus::preview(this, job);
+}
+
+void ArchiveCompareDialog::promptExportPdf()
+{
+    if (!canPrint()) {
+        QMessageBox::information(this, text("导出 PDF"), text("请先完成归档比较。"));
+        return;
+    }
+    QVector<QStringList> rows;
+    for (const auto& d : differences_) {
+        const QString p = d.hasLeft ? d.left.path : d.right.path;
+        rows.append(QStringList{archivecompare::statusName(d.status), p,
+                     d.hasLeft ? QString::number(d.left.uncompressedSize) : QStringLiteral("-"),
+                     d.hasRight ? QString::number(d.right.uncompressedSize) : QStringLiteral("-"),
+                     d.hasLeft && d.hasRight
+                         ? QStringLiteral("CRC32: %1 / %2").arg(d.left.crc32, 8, 16, QLatin1Char('0'))
+                                                           .arg(d.right.crc32, 8, 16, QLatin1Char('0'))
+                         : QString()});
+    }
+    printbus::PrintJob job;
+    job.title = text("归档比较报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("左侧归档"), leftEdit_->text()}, {text("右侧归档"), rightEdit_->text()}},
+        {text("状态"), text("条目路径"), text("左侧大小"), text("右侧大小"), text("说明")},
+        rows);
+    job.suggestedPdfName = QStringLiteral("Compare_Archive_Report.pdf");
+    printbus::promptExportPdf(this, job);
 }

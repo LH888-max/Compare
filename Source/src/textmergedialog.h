@@ -54,6 +54,10 @@ public:
     void clearAnchors();
     int anchorCount() const { return anchors_.size(); }
     bool saveResult();
+    bool canPrint() const;
+    void printPreview();
+    void promptExportPdf();
+    Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
 
 signals:
     void dirtyChanged(bool dirty);

@@ -1,6 +1,7 @@
 #include "registrycomparedialog.h"
 
 #include "formatregistry.h"
+#include "printbus.h"
 #include "registrycomparethread.h"
 #include "registryreport.h"
 #include "pairedresultview.h"
@@ -691,4 +692,73 @@ void RegistryCompareDialog::setRunning(bool running)
     exportAction_->setEnabled(!running && result_.ok);
     advancedAction_->setEnabled(!running);
     emit busyChanged();
+}
+
+bool RegistryCompareDialog::exportPdfReport(const QString& path, QString* error) const
+{
+    if (!canPrint()) {
+        if (error) *error = text("当前没有可导出的注册表比较结果。");
+        return false;
+    }
+    QVector<QStringList> rows;
+    for (const auto& d : result_.differences) {
+        const QString kind = d.kind == registrycompare::LeftOnly ? text("仅左侧")
+            : (d.kind == registrycompare::RightOnly ? text("仅右侧") : text("已修改"));
+        rows.append(QStringList{kind, d.identity, d.typeA, d.valueA, d.valueB});
+    }
+    printbus::PrintJob job;
+    job.title = text("注册表导出比较报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()},
+         {text("差异数"), QString::number(result_.differences.size())}},
+        {text("状态"), text("键路径"), text("值名"), text("左侧值"), text("右侧值")},
+        rows);
+    job.suggestedPdfName = QStringLiteral("Compare_Registry_Report.pdf");
+    return printbus::exportPdf(job, path, error);
+}
+
+void RegistryCompareDialog::printPreview()
+{
+    if (!canPrint()) {
+        QMessageBox::information(this, text("打印预览"), text("请先完成注册表比较。"));
+        return;
+    }
+    QVector<QStringList> rows;
+    for (const auto& d : result_.differences) {
+        const QString kind = d.kind == registrycompare::LeftOnly ? text("仅左侧")
+            : (d.kind == registrycompare::RightOnly ? text("仅右侧") : text("已修改"));
+        rows.append(QStringList{kind, d.identity, d.typeA, d.valueA, d.valueB});
+    }
+    printbus::PrintJob job;
+    job.title = text("注册表导出比较报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()}},
+        {text("状态"), text("键路径"), text("值名"), text("左侧值"), text("右侧值")},
+        rows);
+    printbus::preview(this, job);
+}
+
+void RegistryCompareDialog::promptExportPdf()
+{
+    if (!canPrint()) {
+        QMessageBox::information(this, text("导出 PDF"), text("请先完成注册表比较。"));
+        return;
+    }
+    QVector<QStringList> rows;
+    for (const auto& d : result_.differences) {
+        const QString kind = d.kind == registrycompare::LeftOnly ? text("仅左侧")
+            : (d.kind == registrycompare::RightOnly ? text("仅右侧") : text("已修改"));
+        rows.append(QStringList{kind, d.identity, d.typeA, d.valueA, d.valueB});
+    }
+    printbus::PrintJob job;
+    job.title = text("注册表导出比较报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()}},
+        {text("状态"), text("键路径"), text("值名"), text("左侧值"), text("右侧值")},
+        rows);
+    job.suggestedPdfName = QStringLiteral("Compare_Registry_Report.pdf");
+    printbus::promptExportPdf(this, job);
 }

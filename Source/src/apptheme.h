@@ -4,10 +4,13 @@
 #include <QColor>
 #include <QFont>
 #include <QIcon>
+#include <QMap>
 #include <QPalette>
+#include <QPair>
 #include <QPixmap>
 #include <QSize>
 #include <QString>
+#include <QVector>
 
 class QQmlImageProviderBase;
 class QWidget;
@@ -115,6 +118,31 @@ QString startupPage();
 void setStartupPage(const QString& page);
 QString monoFontFamily();
 void setMonoFontFamily(const QString& family);
+enum class DiffColorRole {
+    Equal = 0,
+    Different = 1,
+    LeftOnly = 2,
+    RightOnly = 3,
+    Conflict = 4,
+    MinorDiff = 5
+};
+
+QColor defaultDiffColor(DiffColorRole role, bool dark);
+QColor diffColor(DiffColorRole role, bool dark = isDark());
+void setDiffColor(DiffColorRole role, const QColor& color, bool dark);
+void resetDiffColors();
+
+struct ShortcutEntry {
+    QString id;
+    QString label;
+    QString defaultSequence;
+};
+
+QVector<ShortcutEntry> shortcutDefinitions();
+QString customShortcut(const QString& id);
+void setCustomShortcut(const QString& id, const QString& sequence);
+void resetCustomShortcuts();
+
 int monoFontSize();
 void setMonoFontSize(int pointSize);
 

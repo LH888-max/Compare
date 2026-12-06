@@ -1255,6 +1255,41 @@ int main(int argc, char* argv[])
     failures += !require(exitCode == commandline::ErrorExit,
                          "archive CLI should reject malformed ZIP input");
 
+    // V5.8-6: Unified CLI --report *.html support across binary & text modes
+    {
+        const QString hBinA = directory.filePath(QStringLiteral("html_a.bin"));
+        const QString hBinB = directory.filePath(QStringLiteral("html_b.bin"));
+        const QString hTxtA = directory.filePath(QStringLiteral("html_a.txt"));
+        const QString hTxtB = directory.filePath(QStringLiteral("html_b.txt"));
+        writeFile(hBinA, QByteArray("AAAA"));
+        writeFile(hBinB, QByteArray("AAAB"));
+        writeFile(hTxtA, QByteArray("line1\nline2\n"));
+        writeFile(hTxtB, QByteArray("line1\nline2-changed\n"));
+        const QString binHtml = directory.filePath(QStringLiteral("bin_report.html"));
+        const QString txtHtml = directory.filePath(QStringLiteral("txt_report.html"));
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe")
+                          << QStringLiteral("--binary-compare")
+                          << QStringLiteral("--report") << binHtml
+                          << hBinA << hBinB,
+            &output, &errors);
+        QFile bf(binHtml);
+        failures += !require(exitCode == commandline::DifferentExit && bf.open(QIODevice::ReadOnly)
+                                 && QString::fromUtf8(bf.readAll()).contains(QStringLiteral("<!DOCTYPE html>")),
+                             "binary CLI --report *.html should write a standalone HTML report");
+
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe")
+                          << QStringLiteral("--text-compare")
+                          << QStringLiteral("--report") << txtHtml
+                          << hTxtA << hTxtB,
+            &output, &errors);
+        QFile tf(txtHtml);
+        failures += !require(exitCode == commandline::DifferentExit && tf.open(QIODevice::ReadOnly)
+                                 && QString::fromUtf8(tf.readAll()).contains(QStringLiteral("<!DOCTYPE html>")),
+                             "text CLI --report *.html should write a standalone HTML report");
+    }
+
     if (failures == 0) {
         std::cout << "All command line tests passed" << std::endl;
     }

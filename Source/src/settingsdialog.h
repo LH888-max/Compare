@@ -6,11 +6,14 @@
 
 class QCheckBox;
 class QComboBox;
+class QKeySequenceEdit;
 class QLabel;
 class QListWidget;
 class QPlainTextEdit;
+class QPushButton;
 class QSlider;
 class QStackedWidget;
+class QTableWidget;
 
 class SettingsDialog : public QDialog {
     Q_OBJECT
@@ -24,8 +27,10 @@ public slots:
 private:
     void saveAppearanceSettings();
     void saveFormatSettings();
+    void savePaletteAndShortcuts();
     void resetFormatChecks();
     void updateFontPreview();
+    void checkShortcutConflicts();
 
     QListWidget* navList_;
     QStackedWidget* pageStack_;
@@ -39,6 +44,12 @@ private:
     QPlainTextEdit* fontPreview_;
     QVector<QCheckBox*> formatChecks_;
     QVector<QString> formatIds_;
+    QVector<QColor> pendingDiffColors_;
+    QVector<QPushButton*> paletteSwatches_;
+    QTableWidget* shortcutTable_ = nullptr;
+    QVector<QKeySequenceEdit*> shortcutEdits_;
+    QVector<QString> shortcutIds_;
+    QLabel* shortcutConflictLabel_ = nullptr;
 };
 
 #endif // SETTINGSDIALOG_H

@@ -43,6 +43,10 @@ public:
     void dropFiles(const QStringList& paths, std::optional<bool> side);
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error);
+    bool canPrint() const { return result_.ok; }
+    void printPreview();
+    void promptExportPdf();
+    Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
 
 signals:
     void busyChanged();

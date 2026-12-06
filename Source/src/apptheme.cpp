@@ -1342,4 +1342,109 @@ QQmlImageProviderBase* createIconProvider()
     return new ThemeIconProvider();
 }
 
+static QString diffRoleKey(DiffColorRole role)
+{
+    switch (role) {
+    case DiffColorRole::Equal: return QStringLiteral("equal");
+    case DiffColorRole::Different: return QStringLiteral("different");
+    case DiffColorRole::LeftOnly: return QStringLiteral("leftOnly");
+    case DiffColorRole::RightOnly: return QStringLiteral("rightOnly");
+    case DiffColorRole::Conflict: return QStringLiteral("conflict");
+    case DiffColorRole::MinorDiff: return QStringLiteral("minorDiff");
+    }
+    return QStringLiteral("different");
+}
+
+QColor defaultDiffColor(DiffColorRole role, bool dark)
+{
+    switch (role) {
+    case DiffColorRole::Equal:     return dark ? QColor(24, 48, 36) : QColor(225, 245, 230);
+    case DiffColorRole::Different: return dark ? QColor(68, 32, 38) : QColor(255, 224, 228);
+    case DiffColorRole::LeftOnly:  return dark ? QColor(58, 42, 24) : QColor(255, 236, 208);
+    case DiffColorRole::RightOnly: return dark ? QColor(26, 48, 72) : QColor(218, 238, 255);
+    case DiffColorRole::Conflict:  return dark ? QColor(82, 34, 58) : QColor(255, 214, 236);
+    case DiffColorRole::MinorDiff: return dark ? QColor(42, 46, 56) : QColor(238, 242, 248);
+    }
+    return dark ? QColor(68, 32, 38) : QColor(255, 224, 228);
+}
+
+QColor diffColor(DiffColorRole role, bool dark)
+{
+    QSettings s(QSettings::defaultFormat(), QSettings::UserScope,
+                QStringLiteral("LiHao"), QStringLiteral("Compare"));
+    const QString key = QStringLiteral("diffPalette/%1/%2")
+                            .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"),
+                                 diffRoleKey(role));
+    const QString hex = s.value(key).toString().trimmed();
+    const QColor c(hex);
+    return c.isValid() ? c : defaultDiffColor(role, dark);
+}
+
+void setDiffColor(DiffColorRole role, const QColor& color, bool dark)
+{
+    if (!color.isValid()) return;
+    QSettings s(QSettings::defaultFormat(), QSettings::UserScope,
+                QStringLiteral("LiHao"), QStringLiteral("Compare"));
+    const QString key = QStringLiteral("diffPalette/%1/%2")
+                            .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"),
+                                 diffRoleKey(role));
+    s.setValue(key, color.name(QColor::HexRgb));
+    s.sync();
+}
+
+void resetDiffColors()
+{
+    QSettings s(QSettings::defaultFormat(), QSettings::UserScope,
+                QStringLiteral("LiHao"), QStringLiteral("Compare"));
+    s.remove(QStringLiteral("diffPalette"));
+    s.sync();
+}
+
+QVector<ShortcutEntry> shortcutDefinitions()
+{
+    return {
+        {QStringLiteral("cmdPalette"), QString::fromUtf8("打开全局命令面板"), QStringLiteral("Ctrl+Shift+P")},
+        {QStringLiteral("newWindow"), QString::fromUtf8("新建独立窗口"), QStringLiteral("Ctrl+N")},
+        {QStringLiteral("recompare"), QString::fromUtf8("开始 / 重新比较"), QStringLiteral("F5")},
+        {QStringLiteral("cancelTask"), QString::fromUtf8("取消当前比较任务"), QStringLiteral("Esc")},
+        {QStringLiteral("nextDiff"), QString::fromUtf8("跳转到下一处差异"), QStringLiteral("F8")},
+        {QStringLiteral("prevDiff"), QString::fromUtf8("跳转到上一处差异"), QStringLiteral("F7")},
+        {QStringLiteral("find"), QString::fromUtf8("查找内容"), QStringLiteral("Ctrl+F")},
+        {QStringLiteral("replace"), QString::fromUtf8("查找与替换"), QStringLiteral("Ctrl+H")},
+        {QStringLiteral("goToLine"), QString::fromUtf8("跳转到行 / 偏移"), QStringLiteral("Ctrl+G")},
+        {QStringLiteral("printPreview"), QString::fromUtf8("打印预览 / 导出 PDF"), QStringLiteral("Ctrl+P")},
+        {QStringLiteral("folderCompare"), QString::fromUtf8("新建文件夹比较"), QStringLiteral("Ctrl+Shift+D")},
+        {QStringLiteral("textCompare"), QString::fromUtf8("新建文本比较"), QStringLiteral("Ctrl+Shift+T")},
+        {QStringLiteral("clipboardCompare"), QString::fromUtf8("新建剪贴板比较"), QStringLiteral("Ctrl+Shift+C")}
+    };
+}
+
+QString customShortcut(const QString& id)
+{
+    QSettings s(QSettings::defaultFormat(), QSettings::UserScope,
+                QStringLiteral("LiHao"), QStringLiteral("Compare"));
+    const QString val = s.value(QStringLiteral("shortcuts/") + id).toString().trimmed();
+    if (!val.isEmpty()) return val;
+    for (const auto& def : shortcutDefinitions()) {
+        if (def.id == id) return def.defaultSequence;
+    }
+    return QString();
+}
+
+void setCustomShortcut(const QString& id, const QString& sequence)
+{
+    QSettings s(QSettings::defaultFormat(), QSettings::UserScope,
+                QStringLiteral("LiHao"), QStringLiteral("Compare"));
+    s.setValue(QStringLiteral("shortcuts/") + id, sequence.trimmed());
+    s.sync();
+}
+
+void resetCustomShortcuts()
+{
+    QSettings s(QSettings::defaultFormat(), QSettings::UserScope,
+                QStringLiteral("LiHao"), QStringLiteral("Compare"));
+    s.remove(QStringLiteral("shortcuts"));
+    s.sync();
+}
+
 } // namespace apptheme

@@ -1,6 +1,7 @@
 #include "foldermergedialog.h"
 
 #include "foldercopy.h"
+#include "printbus.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
 
@@ -667,4 +668,69 @@ void FolderMergeDialog::execute()
     });
     setRunning(true);
     copyThread_->start();
+}
+
+bool FolderMergeDialog::exportPdfReport(const QString& path, QString* error) const
+{
+    if (!canPrint()) {
+        if (error) *error = text("当前没有可导出的文件夹合并分析结果。");
+        return false;
+    }
+    QVector<QStringList> rows;
+    for (const auto& e : entries_) {
+        rows.append(QStringList{e.relativePath, foldermerge::statusName(e.status), foldermerge::choiceName(e.choice)});
+    }
+    printbus::PrintJob job;
+    job.title = text("三方文件夹合并报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("左侧文件夹"), leftEdit_->text()}, {text("基准文件夹"), baseEdit_->text()},
+         {text("右侧文件夹"), rightEdit_->text()}, {text("条目数"), QString::number(entries_.size())}},
+        {text("相对路径"), text("状态"), text("裁决")},
+        rows);
+    job.suggestedPdfName = QStringLiteral("Compare_FolderMerge_Report.pdf");
+    return printbus::exportPdf(job, path, error);
+}
+
+void FolderMergeDialog::printPreview()
+{
+    if (!canPrint()) {
+        QMessageBox::information(this, text("打印预览"), text("请先分析三方文件夹合并。"));
+        return;
+    }
+    QVector<QStringList> rows;
+    for (const auto& e : entries_) {
+        rows.append(QStringList{e.relativePath, foldermerge::statusName(e.status), foldermerge::choiceName(e.choice)});
+    }
+    printbus::PrintJob job;
+    job.title = text("三方文件夹合并报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("左侧文件夹"), leftEdit_->text()}, {text("基准文件夹"), baseEdit_->text()},
+         {text("右侧文件夹"), rightEdit_->text()}},
+        {text("相对路径"), text("状态"), text("裁决")},
+        rows);
+    printbus::preview(this, job);
+}
+
+void FolderMergeDialog::promptExportPdf()
+{
+    if (!canPrint()) {
+        QMessageBox::information(this, text("导出 PDF"), text("请先分析三方文件夹合并。"));
+        return;
+    }
+    QVector<QStringList> rows;
+    for (const auto& e : entries_) {
+        rows.append(QStringList{e.relativePath, foldermerge::statusName(e.status), foldermerge::choiceName(e.choice)});
+    }
+    printbus::PrintJob job;
+    job.title = text("三方文件夹合并报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("左侧文件夹"), leftEdit_->text()}, {text("基准文件夹"), baseEdit_->text()},
+         {text("右侧文件夹"), rightEdit_->text()}},
+        {text("相对路径"), text("状态"), text("裁决")},
+        rows);
+    job.suggestedPdfName = QStringLiteral("Compare_FolderMerge_Report.pdf");
+    printbus::promptExportPdf(this, job);
 }

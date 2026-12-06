@@ -111,6 +111,68 @@ QString csvField(const QString& value)
     return QLatin1Char('"') + escaped + QLatin1Char('"');
 }
 
+bool isHtmlReportPath(const QString& path)
+{
+    return path.endsWith(QLatin1String(".html"), Qt::CaseInsensitive)
+        || path.endsWith(QLatin1String(".htm"), Qt::CaseInsensitive);
+}
+
+QString cliHtmlEscape(const QString& s)
+{
+    QString out;
+    out.reserve(s.size() + 8);
+    for (QChar ch : s) {
+        if (ch == QLatin1Char('&')) out += QLatin1String("&amp;");
+        else if (ch == QLatin1Char('<')) out += QLatin1String("&lt;");
+        else if (ch == QLatin1Char('>')) out += QLatin1String("&gt;");
+        else if (ch == QLatin1Char('"')) out += QLatin1String("&quot;");
+        else out += ch;
+    }
+    return out;
+}
+
+bool saveCliHtmlReport(const QString& path,
+                       const QString& title,
+                       const QVector<QPair<QString, QString>>& summary,
+                       const QStringList& headers,
+                       const QVector<QStringList>& rows,
+                       QString* error)
+{
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        if (error) *error = text("无法写入 HTML 比较报告：") + file.errorString();
+        return false;
+    }
+    QTextStream s(&file);
+    s.setEncoding(QStringConverter::Utf8);
+    s << "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>"
+      << cliHtmlEscape(title)
+      << "</title><style>body{font-family:'Microsoft YaHei UI',sans-serif;font-size:13px;color:#1e293b;margin:20px;}"
+         "h1{font-size:18px;margin:0 0 10px;}table{border-collapse:collapse;width:100%;margin-top:12px;}"
+         "th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;vertical-align:top;}"
+         "th{background:#f1f5f9;}tr:nth-child(even) td{background:#f8fafc;}"
+         ".meta{color:#475569;margin-bottom:8px;}</style></head><body><h1>"
+      << cliHtmlEscape(title) << "</h1><div class=\"meta\">";
+    for (const auto& kv : summary) {
+        s << "<div><b>" << cliHtmlEscape(kv.first) << "：</b>" << cliHtmlEscape(kv.second) << "</div>";
+    }
+    s << "</div><table><thead><tr>";
+    for (const QString& h : headers) s << "<th>" << cliHtmlEscape(h) << "</th>";
+    s << "</tr></thead><tbody>";
+    for (const QStringList& row : rows) {
+        s << "<tr>";
+        for (const QString& cell : row) s << "<td>" << cliHtmlEscape(cell) << "</td>";
+        s << "</tr>";
+    }
+    s << "</tbody></table></body></html>\n";
+    s.flush();
+    if (s.status() != QTextStream::Ok || !file.commit()) {
+        if (error) *error = text("无法保存 HTML 比较报告：") + file.errorString();
+        return false;
+    }
+    return true;
+}
+
 bool saveReport(const QString& path,
                 const QString& leftPath,
                 const QString& rightPath,
@@ -118,6 +180,24 @@ bool saveReport(const QString& path,
                 const bincompare::CompareResult& result,
                 QString* error)
 {
+    if (isHtmlReportPath(path)) {
+        QVector<QStringList> rows;
+        rows.reserve(static_cast<int>(result.differences.size()));
+        for (std::size_t i = 0; i < result.differences.size(); ++i) {
+            const bincompare::DifferenceRange& d = result.differences[i];
+            rows.append(QStringList{QString::number(i + 1), QString::number(d.offsetA), QString::number(d.offsetB),
+                         QString::number(d.length),
+                         QString::fromLatin1(sampleBytes(d.sampleA).toHex(' ').toUpper()),
+                         QString::fromLatin1(sampleBytes(d.sampleB).toHex(' ').toUpper())});
+        }
+        return saveCliHtmlReport(
+            path, text("二进制比较报告"),
+            {{text("左侧文件"), leftPath}, {text("右侧文件"), rightPath},
+             {text("比较字节数"), QString::number(result.bytesCompared)},
+             {text("结果"), result.equal ? text("相同") : text("不同")}},
+            {text("序号"), text("A 偏移"), text("B 偏移"), text("长度"), text("A 样本"), text("B 样本")},
+            rows, error);
+    }
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         *error = text("无法写入命令行比较报告：") + file.errorString();
@@ -1064,16 +1144,29 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         SetConsoleCtrlHandler(consoleControlHandler, FALSE);
 #endif
         if (textResult.ok && parser.isSet(reportOption)) {
+            const QString reportPath = parser.value(reportOption);
             QString reportError;
-            if (!checkOutput(QFileInfo(parser.value(reportOption)), positional, &reportError)
-                || !textcompare::saveTextReportCsv(parser.value(reportOption),
-                                                positional.at(0),
-                                                positional.at(1),
-                                                textOptions,
-                                                textResult.progress.differencesFound,
-                                                textResult.maxDifferencesReached,
-                                                textResult.differences,
-                                                &reportError)) {
+            bool saved = checkOutput(QFileInfo(reportPath), positional, &reportError);
+            if (saved) {
+                if (isHtmlReportPath(reportPath)) {
+                    QVector<QStringList> rows;
+                    for (const auto& d : textResult.differences) {
+                        rows.append(QStringList{QString::number(d.lineA), QString::number(d.lineB), d.textA, d.textB});
+                    }
+                    saved = saveCliHtmlReport(
+                        reportPath, text("文本比较报告"),
+                        {{text("左侧文件"), positional.at(0)}, {text("右侧文件"), positional.at(1)},
+                         {text("差异数"), QString::number(textResult.progress.differencesFound)}},
+                        {text("左侧行"), text("右侧行"), text("左侧内容"), text("右侧内容")},
+                        rows, &reportError);
+                } else {
+                    saved = textcompare::saveTextReportCsv(
+                        reportPath, positional.at(0), positional.at(1), textOptions,
+                        textResult.progress.differencesFound, textResult.maxDifferencesReached,
+                        textResult.differences, &reportError);
+                }
+            }
+            if (!saved) {
                 return invocationError(reportError, output, errorOutput);
             }
         }
@@ -1400,10 +1493,26 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         SetConsoleCtrlHandler(consoleControlHandler, FALSE);
 #endif
         if (executableResult.ok && parser.isSet(reportOption)) {
+            const QString reportPath = parser.value(reportOption);
             QString reportError;
-            if (!checkOutput(QFileInfo(parser.value(reportOption)), positional, &reportError)
-                || !executablecompare::saveExecutableReportCsv(
-                    parser.value(reportOption), executableResult, &reportError)) {
+            bool saved = checkOutput(QFileInfo(reportPath), positional, &reportError);
+            if (saved) {
+                if (isHtmlReportPath(reportPath)) {
+                    QVector<QStringList> rows;
+                    for (const auto& f : executableResult.differences) {
+                        rows.append(QStringList{text("不同"), f.field, f.leftValue, f.rightValue});
+                    }
+                    saved = saveCliHtmlReport(
+                        reportPath, text("PE / 版本比较报告"),
+                        {{text("左侧文件"), positional.at(0)}, {text("右侧文件"), positional.at(1)}},
+                        {text("状态"), text("字段"), text("左侧值"), text("右侧值")},
+                        rows, &reportError);
+                } else {
+                    saved = executablecompare::saveExecutableReportCsv(
+                        reportPath, executableResult, &reportError);
+                }
+            }
+            if (!saved) {
                 return invocationError(reportError, output, errorOutput);
             }
         }
@@ -1439,10 +1548,26 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         SetConsoleCtrlHandler(consoleControlHandler, FALSE);
 #endif
         if (mediaResult.ok && parser.isSet(reportOption)) {
+            const QString reportPath = parser.value(reportOption);
             QString reportError;
-            if (!checkOutput(QFileInfo(parser.value(reportOption)), positional, &reportError)
-                || !mediacompare::saveMediaReportCsv(
-                    parser.value(reportOption), mediaResult, &reportError)) {
+            bool saved = checkOutput(QFileInfo(reportPath), positional, &reportError);
+            if (saved) {
+                if (isHtmlReportPath(reportPath)) {
+                    QVector<QStringList> rows;
+                    for (const auto& f : mediaResult.differences) {
+                        rows.append(QStringList{text("不同"), f.field, f.leftValue, f.rightValue});
+                    }
+                    saved = saveCliHtmlReport(
+                        reportPath, text("媒体标签比较报告"),
+                        {{text("左侧文件"), positional.at(0)}, {text("右侧文件"), positional.at(1)}},
+                        {text("状态"), text("标签"), text("左侧值"), text("右侧值")},
+                        rows, &reportError);
+                } else {
+                    saved = mediacompare::saveMediaReportCsv(
+                        reportPath, mediaResult, &reportError);
+                }
+            }
+            if (!saved) {
                 return invocationError(reportError, output, errorOutput);
             }
         }
@@ -1504,10 +1629,28 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         SetConsoleCtrlHandler(consoleControlHandler, FALSE);
 #endif
         if (registryResult.ok && parser.isSet(reportOption)) {
+            const QString reportPath = parser.value(reportOption);
             QString reportError;
-            if (!checkOutput(QFileInfo(parser.value(reportOption)), positional, &reportError)
-                || !registrycompare::saveRegistryReportCsv(
-                    parser.value(reportOption), registryResult, &reportError)) {
+            bool saved = checkOutput(QFileInfo(reportPath), positional, &reportError);
+            if (saved) {
+                if (isHtmlReportPath(reportPath)) {
+                    QVector<QStringList> rows;
+                    for (const auto& d : registryResult.differences) {
+                        const QString kind = d.kind == registrycompare::LeftOnly ? text("仅左侧")
+                            : (d.kind == registrycompare::RightOnly ? text("仅右侧") : text("已修改"));
+                        rows.append(QStringList{kind, d.identity, d.typeA, d.valueA, d.valueB});
+                    }
+                    saved = saveCliHtmlReport(
+                        reportPath, text("注册表导出比较报告"),
+                        {{text("左侧文件"), positional.at(0)}, {text("右侧文件"), positional.at(1)}},
+                        {text("状态"), text("键路径"), text("值名"), text("左侧值"), text("右侧值")},
+                        rows, &reportError);
+                } else {
+                    saved = registrycompare::saveRegistryReportCsv(
+                        reportPath, registryResult, &reportError);
+                }
+            }
+            if (!saved) {
                 return invocationError(reportError, output, errorOutput);
             }
         }

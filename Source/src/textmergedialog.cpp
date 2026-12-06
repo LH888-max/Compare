@@ -4,6 +4,7 @@
 
 #include "textmergethread.h"
 #include "apptheme.h"
+#include "printbus.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
 
@@ -1227,4 +1228,78 @@ void TextMergeDialog::updatePathLayout()
         pathLayout_->setColumnStretch(2, 0);
     }
     pathLayout_->invalidate();
+}
+
+bool TextMergeDialog::canPrint() const
+{
+    return outputEdit_ && !outputEdit_->toPlainText().isEmpty();
+}
+
+bool TextMergeDialog::exportPdfReport(const QString& path, QString* error) const
+{
+    if (!canPrint()) {
+        if (error) *error = text("当前没有可导出的三方合并结果。");
+        return false;
+    }
+    QVector<QStringList> rows;
+    const QStringList lines = outputEdit_->toPlainText().split(QLatin1Char('\n'));
+    const int limit = qMin(lines.size(), 1500);
+    for (int i = 0; i < limit; ++i) {
+        rows.append(QStringList{QString::number(i + 1), lines.at(i)});
+    }
+    printbus::PrintJob job;
+    job.title = text("三方文本合并报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("基准文件"), baseEdit_->text()}, {text("左侧文件"), leftEdit_->text()},
+         {text("右侧文件"), rightEdit_->text()}, {text("冲突数"), QString::number(conflicts_.size())}},
+        {text("行号"), text("合并输出内容")},
+        rows);
+    job.suggestedPdfName = QStringLiteral("Compare_TextMerge_Report.pdf");
+    return printbus::exportPdf(job, path, error);
+}
+
+void TextMergeDialog::printPreview()
+{
+    if (!canPrint()) {
+        QMessageBox::information(this, text("打印预览"), text("请先执行三方文本合并。"));
+        return;
+    }
+    QVector<QStringList> rows;
+    const QStringList lines = outputEdit_->toPlainText().split(QLatin1Char('\n'));
+    for (int i = 0; i < qMin(lines.size(), 1500); ++i) {
+        rows.append(QStringList{QString::number(i + 1), lines.at(i)});
+    }
+    printbus::PrintJob job;
+    job.title = text("三方文本合并报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("基准文件"), baseEdit_->text()}, {text("左侧文件"), leftEdit_->text()},
+         {text("右侧文件"), rightEdit_->text()}},
+        {text("行号"), text("合并输出内容")},
+        rows);
+    printbus::preview(this, job);
+}
+
+void TextMergeDialog::promptExportPdf()
+{
+    if (!canPrint()) {
+        QMessageBox::information(this, text("导出 PDF"), text("请先执行三方文本合并。"));
+        return;
+    }
+    QVector<QStringList> rows;
+    const QStringList lines = outputEdit_->toPlainText().split(QLatin1Char('\n'));
+    for (int i = 0; i < qMin(lines.size(), 1500); ++i) {
+        rows.append(QStringList{QString::number(i + 1), lines.at(i)});
+    }
+    printbus::PrintJob job;
+    job.title = text("三方文本合并报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("基准文件"), baseEdit_->text()}, {text("左侧文件"), leftEdit_->text()},
+         {text("右侧文件"), rightEdit_->text()}},
+        {text("行号"), text("合并输出内容")},
+        rows);
+    job.suggestedPdfName = QStringLiteral("Compare_TextMerge_Report.pdf");
+    printbus::promptExportPdf(this, job);
 }

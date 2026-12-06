@@ -8641,6 +8641,30 @@ void CompareWindow::printActivePage(bool exportPdf)
         exportPdf ? page->promptExportPdf() : page->printPreview();
         return;
     }
+    if (auto* page = qobject_cast<ArchiveCompareDialog*>(current)) {
+        exportPdf ? page->promptExportPdf() : page->printPreview();
+        return;
+    }
+    if (auto* page = qobject_cast<ExecutableCompareDialog*>(current)) {
+        exportPdf ? page->promptExportPdf() : page->printPreview();
+        return;
+    }
+    if (auto* page = qobject_cast<MediaCompareDialog*>(current)) {
+        exportPdf ? page->promptExportPdf() : page->printPreview();
+        return;
+    }
+    if (auto* page = qobject_cast<RegistryCompareDialog*>(current)) {
+        exportPdf ? page->promptExportPdf() : page->printPreview();
+        return;
+    }
+    if (auto* page = qobject_cast<TextMergeDialog*>(current)) {
+        exportPdf ? page->promptExportPdf() : page->printPreview();
+        return;
+    }
+    if (auto* page = qobject_cast<FolderMergeDialog*>(current)) {
+        exportPdf ? page->promptExportPdf() : page->printPreview();
+        return;
+    }
     QMessageBox::information(this, text(exportPdf ? "导出 PDF" : "打印预览"),
                              text("当前视图暂不支持直接打印或导出 PDF，可使用页面内的报告导出功能。"));
 }

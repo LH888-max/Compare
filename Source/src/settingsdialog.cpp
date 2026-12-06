@@ -5,6 +5,7 @@
 
 #include <QAbstractItemView>
 #include <QCheckBox>
+#include <QColorDialog>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFontDatabase>
@@ -13,6 +14,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QKeySequenceEdit>
 #include <QLabel>
 #include <QListWidget>
 #include <QPlainTextEdit>
@@ -150,6 +152,66 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     themeForm->addRow(text("菜单栏："), classicMenuCheck_);
     themeCardLayout->addLayout(themeForm);
     appearanceLayout->addWidget(themeCard);
+
+    // Diff Color Palette Card (V5.8-6)
+    QVBoxLayout* paletteCardLayout = nullptr;
+    QFrame* paletteCard = makeCard(text("差异调色盘（当前浅/深模式）"), appearancePage, &paletteCardLayout);
+    paletteCard->setObjectName(QStringLiteral("settingsDiffPaletteCard"));
+    QGridLayout* paletteGrid = new QGridLayout();
+    paletteGrid->setHorizontalSpacing(12);
+    paletteGrid->setVerticalSpacing(8);
+    const bool curDark = apptheme::isDark();
+    const QVector<QPair<apptheme::DiffColorRole, QString>> paletteRoles = {
+        {apptheme::DiffColorRole::Equal, text("相同项")},
+        {apptheme::DiffColorRole::Different, text("差异项")},
+        {apptheme::DiffColorRole::LeftOnly, text("仅左侧 / 左侧较新")},
+        {apptheme::DiffColorRole::RightOnly, text("仅右侧 / 右侧较新")},
+        {apptheme::DiffColorRole::Conflict, text("冲突项")},
+        {apptheme::DiffColorRole::MinorDiff, text("次要差异")}
+    };
+    const auto styleSwatch = [](QPushButton* btn, const QColor& c) {
+        const QColor fg = c.lightnessF() < 0.5 ? Qt::white : QColor(24, 32, 46);
+        btn->setText(c.name(QColor::HexRgb).toUpper());
+        btn->setStyleSheet(QStringLiteral(
+            "QPushButton { background: %1; color: %2; border: 1px solid #94a3b8; border-radius: 5px; font-weight: 600; }")
+            .arg(c.name(QColor::HexRgb), fg.name()));
+    };
+    for (int i = 0; i < paletteRoles.size(); ++i) {
+        const QColor col = apptheme::diffColor(paletteRoles.at(i).first, curDark);
+        pendingDiffColors_.append(col);
+        QLabel* lbl = new QLabel(paletteRoles.at(i).second, paletteCard);
+        QPushButton* sw = new QPushButton(paletteCard);
+        sw->setObjectName(QStringLiteral("settingsDiffColor_%1").arg(i));
+        sw->setFixedWidth(96);
+        styleSwatch(sw, col);
+        connect(sw, &QPushButton::clicked, this, [this, i, sw, styleSwatch]() {
+            const QColor picked = QColorDialog::getColor(pendingDiffColors_.at(i), this, text("选择差异高亮色"));
+            if (picked.isValid()) {
+                pendingDiffColors_[i] = picked;
+                styleSwatch(sw, picked);
+            }
+        });
+        paletteSwatches_.append(sw);
+        const int r = i / 2;
+        const int c = (i % 2) * 2;
+        paletteGrid->addWidget(lbl, r, c);
+        paletteGrid->addWidget(sw, r, c + 1);
+    }
+    paletteCardLayout->addLayout(paletteGrid);
+    QPushButton* resetPaletteBtn = new QPushButton(text("恢复默认调色盘"), paletteCard);
+    resetPaletteBtn->setObjectName(QStringLiteral("settingsResetPaletteButton"));
+    connect(resetPaletteBtn, &QPushButton::clicked, this, [this, curDark, paletteRoles, styleSwatch]() {
+        for (int i = 0; i < paletteRoles.size() && i < pendingDiffColors_.size(); ++i) {
+            pendingDiffColors_[i] = apptheme::defaultDiffColor(paletteRoles.at(i).first, curDark);
+            styleSwatch(paletteSwatches_.at(i), pendingDiffColors_.at(i));
+        }
+    });
+    QHBoxLayout* palResetRow = new QHBoxLayout;
+    palResetRow->addStretch(1);
+    palResetRow->addWidget(resetPaletteBtn);
+    paletteCardLayout->addLayout(palResetRow);
+    appearanceLayout->addWidget(paletteCard);
+
     appearanceLayout->addStretch(1);
     addNav(text("外观与主题"), apptheme::IconId::Sun, appearancePage);
 
@@ -327,28 +389,61 @@ SettingsDialog::SettingsDialog(QWidget* parent)
             this, &SettingsDialog::resetFormatChecks);
     addNav(text("格式与归档规则"), apptheme::IconId::ArchiveCompare, formatPage);
 
-    // 5. 快捷键参考
+    // 5. 快捷键编辑器（冲突检测 + 重置）
     QWidget* shortcutsPage = new QWidget(this);
     shortcutsPage->setObjectName(QStringLiteral("settingsShortcutsPage"));
-    QGridLayout* scGrid = new QGridLayout(shortcutsPage);
-    scGrid->setContentsMargins(16, 12, 16, 12);
-    scGrid->setSpacing(12);
-    scGrid->addWidget(shortcutCard(text("全局与导航"), {
-        {QStringLiteral("Ctrl+K"), text("打开全局命令面板（检索命令、会话与主题）")},
-        {QStringLiteral("Ctrl+Tab / Ctrl+W"), text("切换 / 关闭当前比较标签页")},
-        {QStringLiteral("F5 / Esc"), text("开始或重新比较 / 取消当前运行任务")},
-        {QStringLiteral("F7 / F8"), text("跳转到上一处 / 下一处差异")},
-        {QStringLiteral("Ctrl+M / Alt+Up"), text("在文件夹子会话中切换下一文件 / 返回上级文件夹")}
-    }, shortcutsPage), 0, 0);
-    scGrid->addWidget(shortcutCard(text("编辑、书签与导出"), {
-        {QStringLiteral("Ctrl+F / Ctrl+G"), text("查找内容 / 跳转到指定行或偏移")},
-        {QStringLiteral("Ctrl+S / Ctrl+P"), text("保存当前修改或会话 / 打印预览与导出 PDF")},
-        {QStringLiteral("Ctrl+Shift+0…9"), text("切换文本比较编号书签")},
-        {QStringLiteral("Ctrl+0…9"), text("跳转到对应编号书签")},
-        {QStringLiteral("Alt"), text("临时呼出或收起顶部经典菜单栏")}
-    }, shortcutsPage), 0, 1);
-    scGrid->setRowStretch(1, 1);
-    addNav(text("快捷键参考"), apptheme::IconId::Search, shortcutsPage);
+    QVBoxLayout* scLayout = new QVBoxLayout(shortcutsPage);
+    scLayout->setContentsMargins(16, 12, 16, 12);
+    scLayout->setSpacing(10);
+
+    QHBoxLayout* scHeader = new QHBoxLayout;
+    QLabel* scTitle = new QLabel(text("快捷键编辑器（点击单元格录入新按键，自动检测冲突）"), shortcutsPage);
+    scTitle->setProperty("paneHeader", true);
+    QPushButton* resetScBtn = new QPushButton(text("恢复默认快捷键"), shortcutsPage);
+    resetScBtn->setObjectName(QStringLiteral("settingsResetShortcutsButton"));
+    scHeader->addWidget(scTitle, 1);
+    scHeader->addWidget(resetScBtn);
+    scLayout->addLayout(scHeader);
+
+    shortcutConflictLabel_ = new QLabel(shortcutsPage);
+    shortcutConflictLabel_->setObjectName(QStringLiteral("settingsShortcutConflictLabel"));
+    shortcutConflictLabel_->setStyleSheet(QStringLiteral("color: #dc2626; font-weight: 600;"));
+    shortcutConflictLabel_->setVisible(false);
+    scLayout->addWidget(shortcutConflictLabel_);
+
+    shortcutTable_ = new QTableWidget(shortcutsPage);
+    shortcutTable_->setObjectName(QStringLiteral("settingsShortcutTable"));
+    shortcutTable_->setColumnCount(3);
+    shortcutTable_->setHorizontalHeaderLabels({text("功能"), text("当前快捷键"), text("默认值")});
+    shortcutTable_->verticalHeader()->setVisible(false);
+    shortcutTable_->setSelectionMode(QAbstractItemView::NoSelection);
+    shortcutTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    shortcutTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    shortcutTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    shortcutTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+
+    const QVector<apptheme::ShortcutEntry> scDefs = apptheme::shortcutDefinitions();
+    shortcutTable_->setRowCount(scDefs.size());
+    for (int i = 0; i < scDefs.size(); ++i) {
+        const auto& def = scDefs.at(i);
+        shortcutTable_->setItem(i, 0, new QTableWidgetItem(def.label));
+        auto* edit = new QKeySequenceEdit(QKeySequence(apptheme::customShortcut(def.id)), shortcutTable_);
+        edit->setObjectName(QStringLiteral("shortcutEdit_") + def.id);
+        connect(edit, &QKeySequenceEdit::keySequenceChanged, this, &SettingsDialog::checkShortcutConflicts);
+        shortcutTable_->setCellWidget(i, 1, edit);
+        shortcutTable_->setItem(i, 2, new QTableWidgetItem(def.defaultSequence));
+        shortcutEdits_.append(edit);
+        shortcutIds_.append(def.id);
+    }
+    scLayout->addWidget(shortcutTable_, 1);
+    connect(resetScBtn, &QPushButton::clicked, this, [this, scDefs]() {
+        for (int i = 0; i < scDefs.size() && i < shortcutEdits_.size(); ++i) {
+            shortcutEdits_.at(i)->setKeySequence(QKeySequence(scDefs.at(i).defaultSequence));
+        }
+        checkShortcutConflicts();
+    });
+    checkShortcutConflicts();
+    addNav(text("快捷键"), apptheme::IconId::Search, shortcutsPage);
 
     connect(navList_, &QListWidget::currentRowChanged,
             pageStack_, &QStackedWidget::setCurrentIndex);
@@ -437,9 +532,64 @@ void SettingsDialog::resetFormatChecks()
     }
 }
 
+void SettingsDialog::checkShortcutConflicts()
+{
+    if (!shortcutTable_ || !shortcutConflictLabel_) return;
+    QMap<QString, QVector<int>> bySeq;
+    for (int i = 0; i < shortcutEdits_.size(); ++i) {
+        const QString seq = shortcutEdits_.at(i)->keySequence().toString(QKeySequence::PortableText).trimmed();
+        if (!seq.isEmpty()) bySeq[seq].append(i);
+    }
+    QStringList conflicts;
+    for (int i = 0; i < shortcutEdits_.size(); ++i) {
+        if (QTableWidgetItem* item = shortcutTable_->item(i, 0)) {
+            item->setBackground(QBrush());
+        }
+    }
+    for (auto it = bySeq.constBegin(); it != bySeq.constEnd(); ++it) {
+        if (it.value().size() > 1) {
+            conflicts << it.key();
+            for (int row : it.value()) {
+                if (QTableWidgetItem* item = shortcutTable_->item(row, 0)) {
+                    item->setBackground(QColor(254, 226, 226));
+                }
+            }
+        }
+    }
+    if (conflicts.isEmpty()) {
+        shortcutConflictLabel_->setVisible(false);
+    } else {
+        shortcutConflictLabel_->setText(text("检测到快捷键冲突：%1（请调整后再保存）").arg(conflicts.join(QStringLiteral("、"))));
+        shortcutConflictLabel_->setVisible(true);
+    }
+}
+
+void SettingsDialog::savePaletteAndShortcuts()
+{
+    const bool curDark = apptheme::isDark();
+    const QVector<apptheme::DiffColorRole> roles = {
+        apptheme::DiffColorRole::Equal,
+        apptheme::DiffColorRole::Different,
+        apptheme::DiffColorRole::LeftOnly,
+        apptheme::DiffColorRole::RightOnly,
+        apptheme::DiffColorRole::Conflict,
+        apptheme::DiffColorRole::MinorDiff
+    };
+    for (int i = 0; i < roles.size() && i < pendingDiffColors_.size(); ++i) {
+        apptheme::setDiffColor(roles.at(i), pendingDiffColors_.at(i), curDark);
+    }
+    for (int i = 0; i < shortcutIds_.size() && i < shortcutEdits_.size(); ++i) {
+        const QString seq = shortcutEdits_.at(i)->keySequence().toString(QKeySequence::PortableText).trimmed();
+        if (!seq.isEmpty()) {
+            apptheme::setCustomShortcut(shortcutIds_.at(i), seq);
+        }
+    }
+}
+
 void SettingsDialog::accept()
 {
     saveAppearanceSettings();
     saveFormatSettings();
+    savePaletteAndShortcuts();
     QDialog::accept();
 }

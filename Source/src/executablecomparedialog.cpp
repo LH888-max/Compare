@@ -1,6 +1,7 @@
 #include "executablecomparedialog.h"
 
 #include "formatregistry.h"
+#include "printbus.h"
 #include "executablecomparethread.h"
 #include "executablereport.h"
 #include "pairedresultview.h"
@@ -634,4 +635,66 @@ void ExecutableCompareDialog::setRunning(bool running)
     exportAction_->setEnabled(!running && result_.ok);
     differencesAction_->setEnabled(!running);
     emit busyChanged();
+}
+
+bool ExecutableCompareDialog::exportPdfReport(const QString& path, QString* error) const
+{
+    if (!canPrint()) {
+        if (error) *error = text("当前没有可导出的 PE 版本比较结果。");
+        return false;
+    }
+    QVector<QStringList> rows;
+    for (const auto& f : result_.differences) {
+        rows.append(QStringList{text("不同"), f.field, f.leftValue, f.rightValue});
+    }
+    printbus::PrintJob job;
+    job.title = text("PE / 版本比较报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()}},
+        {text("状态"), text("字段"), text("左侧值"), text("右侧值")},
+        rows);
+    job.suggestedPdfName = QStringLiteral("Compare_PE_Report.pdf");
+    return printbus::exportPdf(job, path, error);
+}
+
+void ExecutableCompareDialog::printPreview()
+{
+    if (!canPrint()) {
+        QMessageBox::information(this, text("打印预览"), text("请先完成 PE 版本比较。"));
+        return;
+    }
+    QVector<QStringList> rows;
+    for (const auto& f : result_.differences) {
+        rows.append(QStringList{text("不同"), f.field, f.leftValue, f.rightValue});
+    }
+    printbus::PrintJob job;
+    job.title = text("PE / 版本比较报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()}},
+        {text("状态"), text("字段"), text("左侧值"), text("右侧值")},
+        rows);
+    printbus::preview(this, job);
+}
+
+void ExecutableCompareDialog::promptExportPdf()
+{
+    if (!canPrint()) {
+        QMessageBox::information(this, text("导出 PDF"), text("请先完成 PE 版本比较。"));
+        return;
+    }
+    QVector<QStringList> rows;
+    for (const auto& f : result_.differences) {
+        rows.append(QStringList{text("不同"), f.field, f.leftValue, f.rightValue});
+    }
+    printbus::PrintJob job;
+    job.title = text("PE / 版本比较报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()}},
+        {text("状态"), text("字段"), text("左侧值"), text("右侧值")},
+        rows);
+    job.suggestedPdfName = QStringLiteral("Compare_PE_Report.pdf");
+    printbus::promptExportPdf(this, job);
 }

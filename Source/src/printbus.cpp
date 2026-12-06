@@ -275,4 +275,53 @@ bool promptExportPdf(QWidget* parent, const PrintJob& job, QString* savedPath)
     return true;
 }
 
+QString buildTableHtml(const QString& title,
+                       const QVector<QPair<QString, QString>>& summary,
+                       const QStringList& headers,
+                       const QVector<QStringList>& rows)
+{
+    const auto esc = [](const QString& s) {
+        QString out;
+        out.reserve(s.size() + 8);
+        for (QChar ch : s) {
+            if (ch == QLatin1Char('&')) out += QLatin1String("&amp;");
+            else if (ch == QLatin1Char('<')) out += QLatin1String("&lt;");
+            else if (ch == QLatin1Char('>')) out += QLatin1String("&gt;");
+            else if (ch == QLatin1Char('"')) out += QLatin1String("&quot;");
+            else out += ch;
+        }
+        return out;
+    };
+    QString html;
+    html += QStringLiteral("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>"
+                           "body{font-family:'Microsoft YaHei UI',sans-serif;font-size:10pt;color:#1e293b;margin:16px;}"
+                           "h1{font-size:14pt;margin:0 0 8px 0;color:#0f172a;}"
+                           "table{border-collapse:collapse;width:100%;margin-top:10px;}"
+                           "th,td{border:1px solid #cbd5e1;padding:4px 7px;text-align:left;vertical-align:top;}"
+                           "th{background:#f1f5f9;font-weight:600;}"
+                           "tr:nth-child(even) td{background:#f8fafc;}"
+                           ".meta{font-size:9pt;color:#475569;margin-bottom:8px;}"
+                           "</style></head><body><h1>")
+        + esc(title) + QStringLiteral("</h1><div class=\"meta\">");
+    for (const auto& kv : summary) {
+        html += QStringLiteral("<div><b>") + esc(kv.first) + QStringLiteral("：</b>")
+            + esc(kv.second) + QStringLiteral("</div>");
+    }
+    html += QStringLiteral("</div><table><thead><tr>");
+    for (const QString& h : headers) {
+        html += QStringLiteral("<th>") + esc(h) + QStringLiteral("</th>");
+    }
+    html += QStringLiteral("</tr></thead><tbody>");
+    const int maxRows = qMin(rows.size(), 2000);
+    for (int i = 0; i < maxRows; ++i) {
+        html += QStringLiteral("<tr>");
+        for (const QString& cell : rows.at(i)) {
+            html += QStringLiteral("<td>") + esc(cell) + QStringLiteral("</td>");
+        }
+        html += QStringLiteral("</tr>");
+    }
+    html += QStringLiteral("</tbody></table></body></html>");
+    return html;
+}
+
 } // namespace printbus

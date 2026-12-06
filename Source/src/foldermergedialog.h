@@ -36,6 +36,10 @@ public:
     void dropFolders(const QStringList& paths, std::optional<int> slot);
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error);
+    bool canPrint() const { return !entries_.isEmpty(); }
+    void printPreview();
+    void promptExportPdf();
+    Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
 
 signals:
     void inputsChanged();

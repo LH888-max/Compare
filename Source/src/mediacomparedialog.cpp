@@ -1,6 +1,7 @@
 #include "mediacomparedialog.h"
 
 #include "formatregistry.h"
+#include "printbus.h"
 #include "mediacomparethread.h"
 #include "mediareport.h"
 #include "pairedresultview.h"
@@ -616,4 +617,66 @@ void MediaCompareDialog::setRunning(bool running)
     exportAction_->setEnabled(!running && result_.ok);
     differencesAction_->setEnabled(!running);
     emit busyChanged();
+}
+
+bool MediaCompareDialog::exportPdfReport(const QString& path, QString* error) const
+{
+    if (!canPrint()) {
+        if (error) *error = text("当前没有可导出的媒体标签比较结果。");
+        return false;
+    }
+    QVector<QStringList> rows;
+    for (const auto& f : result_.differences) {
+        rows.append(QStringList{text("不同"), f.field, f.leftValue, f.rightValue});
+    }
+    printbus::PrintJob job;
+    job.title = text("媒体标签比较报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()}},
+        {text("状态"), text("标签"), text("左侧值"), text("右侧值")},
+        rows);
+    job.suggestedPdfName = QStringLiteral("Compare_Media_Report.pdf");
+    return printbus::exportPdf(job, path, error);
+}
+
+void MediaCompareDialog::printPreview()
+{
+    if (!canPrint()) {
+        QMessageBox::information(this, text("打印预览"), text("请先完成媒体标签比较。"));
+        return;
+    }
+    QVector<QStringList> rows;
+    for (const auto& f : result_.differences) {
+        rows.append(QStringList{text("不同"), f.field, f.leftValue, f.rightValue});
+    }
+    printbus::PrintJob job;
+    job.title = text("媒体标签比较报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()}},
+        {text("状态"), text("标签"), text("左侧值"), text("右侧值")},
+        rows);
+    printbus::preview(this, job);
+}
+
+void MediaCompareDialog::promptExportPdf()
+{
+    if (!canPrint()) {
+        QMessageBox::information(this, text("导出 PDF"), text("请先完成媒体标签比较。"));
+        return;
+    }
+    QVector<QStringList> rows;
+    for (const auto& f : result_.differences) {
+        rows.append(QStringList{text("不同"), f.field, f.leftValue, f.rightValue});
+    }
+    printbus::PrintJob job;
+    job.title = text("媒体标签比较报告");
+    job.html = printbus::buildTableHtml(
+        job.title,
+        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()}},
+        {text("状态"), text("标签"), text("左侧值"), text("右侧值")},
+        rows);
+    job.suggestedPdfName = QStringLiteral("Compare_Media_Report.pdf");
+    printbus::promptExportPdf(this, job);
 }
