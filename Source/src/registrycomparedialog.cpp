@@ -560,6 +560,7 @@ void RegistryCompareDialog::startCompare()
     registrycompare::RegistryCompareOptions options;
     options.sortMemoryBytes = static_cast<qint64>(memorySpin_->value()) * 1024ll * 1024ll;
     options.sortTemporaryDirectory = temporaryEdit_->text().trimmed();
+    model_->refresh(nullptr);
     result_ = registrycompare::RegistryCompareResult();
     model_->refresh(&result_.differences);
     progressBar_->setValue(0);

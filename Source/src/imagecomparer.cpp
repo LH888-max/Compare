@@ -164,8 +164,14 @@ ImageCompareResult compareImages(const QString& pathA,
     QImageReader sizeReaderB(pathB);
     sizeReaderA.setAutoTransform(true);
     sizeReaderB.setAutoTransform(true);
-    const QSize sizeA = sizeReaderA.size();
-    const QSize sizeB = sizeReaderB.size();
+    QSize sizeA = sizeReaderA.size();
+    QSize sizeB = sizeReaderB.size();
+    if (sizeA.isValid() && (sizeReaderA.transformation() & QImageIOHandler::TransformationRotate90)) {
+        sizeA.transpose();
+    }
+    if (sizeB.isValid() && (sizeReaderB.transformation() & QImageIOHandler::TransformationRotate90)) {
+        sizeB.transpose();
+    }
     if (!sizeA.isValid()) {
         result.error = text("无法读取左侧图像尺寸：") + sizeReaderA.errorString();
         return result;
@@ -226,6 +232,9 @@ ImageCompareResult compareImages(const QString& pathA,
     QImage fullA;
     QImage fullB;
     if (decodeOnce) {
+        if (QImageReader::allocationLimit() > 0 && QImageReader::allocationLimit() < 512) {
+            QImageReader::setAllocationLimit(512);
+        }
         if (shouldCancel && shouldCancel()) {
             result.canceled = true;
             return result;

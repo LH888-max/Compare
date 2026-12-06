@@ -501,6 +501,34 @@ int main(int argc, char* argv[])
     failures += !require(result.canceled && !result.ok,
                          "media metadata comparison should support cancellation");
 
+    // Fix-4 regressions: truncated 4-byte ID3 header and deeply nested MP4 udta atoms must fail safely
+    const QString shortId3 = directory.filePath(QStringLiteral("short.mp3"));
+    failures += !require(writeFile(shortId3, QByteArray("ID3\3", 4)),
+                         "truncated ID3 fixture should be written");
+    result = mediacompare::compareMediaTags(shortId3, right);
+    failures += !require(!result.ok && result.error.contains(QString::fromUtf8("截断")),
+                         "3-9 byte ID3 header must be rejected safely without OOB read");
+
+    QByteArray deepUdta;
+    const int depth = 64;
+    for (int i = 0; i < depth; ++i) {
+        const quint32 sz = static_cast<quint32>((depth - i) * 8);
+        appendBigEndian32(&deepUdta, sz);
+        deepUdta.append("udta", 4);
+    }
+    QByteArray deepMp4;
+    appendBigEndian32(&deepMp4, 16);
+    deepMp4.append("ftypisom\0\0\0\0", 12);
+    appendBigEndian32(&deepMp4, static_cast<quint32>(8 + deepUdta.size()));
+    deepMp4.append("moov", 4);
+    deepMp4.append(deepUdta);
+    const QString deepMp4Path = directory.filePath(QStringLiteral("deep.mp4"));
+    failures += !require(writeFile(deepMp4Path, deepMp4),
+                         "deeply nested MP4 fixture should be written");
+    result = mediacompare::compareMediaTags(deepMp4Path, mp4Right);
+    failures += !require(!result.ok && result.error.contains(QString::fromUtf8("嵌套层级")),
+                         "deeply nested MP4 udta atoms must hit depth limit instead of overflowing stack");
+
     if (failures == 0) {
         std::cout << "All media comparer tests passed" << std::endl;
     }

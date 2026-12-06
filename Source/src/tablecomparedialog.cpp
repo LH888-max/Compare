@@ -1242,6 +1242,10 @@ void TableCompareDialog::startCompare()
     options.dateTimeToleranceSeconds = dateTimeToleranceSpin_->value();
     options.mergeMode = mergeModeCombo_->currentData().toInt();
     options.formulaMode = formulaModeCombo_->currentData().toInt();
+    if ((leftXlsx && (!xlsxSheetCombo_->isEnabled() || !xlsxSheetCombo_->currentData().isValid()))
+        || (rightXlsx && (!rightSheetCombo_->isEnabled() || !rightSheetCombo_->currentData().isValid()))) {
+        refreshXlsxSheets();
+    }
     if (leftXlsx) {
         if (!xlsxSheetCombo_->isEnabled() || !xlsxSheetCombo_->currentData().isValid()) {
             QMessageBox::warning(this, text("XLSX 工作表无效"),

@@ -164,6 +164,10 @@ bool parseId3v2(const QByteArray& header,
                 mediacompare::MediaMetadata* metadata,
                 QString* error)
 {
+    if (header.size() < 10) {
+        *error = text("ID3v2 标签头被截断。");
+        return false;
+    }
     const int majorVersion = static_cast<unsigned char>(header.at(3));
     if (majorVersion < 2 || majorVersion > 4) {
         *error = text("不支持的 ID3v2 版本：%1。").arg(majorVersion);
@@ -190,6 +194,24 @@ bool parseId3v2(const QByteArray& header,
 
     QMap<QString, QStringList> values;
     int position = 0;
+    const unsigned char flags = static_cast<unsigned char>(header.at(5));
+    if ((flags & 0x40u) != 0 && majorVersion >= 3 && tag.size() >= 4) {
+        quint32 extSize = 0;
+        if (majorVersion == 4) {
+            if (!readSynchsafe32(tag.constData(), &extSize) || extSize < 6 || extSize > static_cast<quint32>(tag.size())) {
+                *error = text("ID3v2.4 扩展头大小无效。");
+                return false;
+            }
+            position = static_cast<int>(extSize);
+        } else {
+            extSize = readBigEndian32(tag.constData());
+            if (extSize > static_cast<quint32>(tag.size() - 4)) {
+                *error = text("ID3v2.3 扩展头大小无效。");
+                return false;
+            }
+            position = 4 + static_cast<int>(extSize);
+        }
+    }
     while (position < tag.size()) {
         const int headerSize = majorVersion == 2 ? 6 : 10;
         if (position + headerSize > tag.size()) {
@@ -226,8 +248,15 @@ bool parseId3v2(const QByteArray& header,
         }
         const QByteArray payload = tag.mid(position, frameSize);
         QString value;
-        if (id.startsWith(QLatin1Char('T')) || id == QStringLiteral("COMM")
-            || id == QStringLiteral("COM")) {
+        if (id == QStringLiteral("COMM") || id == QStringLiteral("COM")) {
+            if (payload.size() > 4) {
+                QByteArray commText;
+                commText.reserve(payload.size() - 3);
+                commText.append(payload.at(0));
+                commText.append(payload.mid(4));
+                value = decodeText(commText);
+            }
+        } else if (id.startsWith(QLatin1Char('T'))) {
             value = decodeText(payload);
         }
         if (value.isEmpty()) {
@@ -862,8 +891,13 @@ bool parseMp4Container(QFile* file,
                        bool fullBox,
                        mediacompare::MediaMetadata* metadata,
                        QMap<QString, QStringList>* values,
-                       QString* error)
+                       QString* error,
+                       int depth = 0)
 {
+    if (depth > 32) {
+        *error = text("MP4 容器嵌套层级超过安全上限。");
+        return false;
+    }
     qint64 position = start;
     if (fullBox) {
         if (end - position < 4 || !file->seek(position)
@@ -887,7 +921,7 @@ bool parseMp4Container(QFile* file,
                    || atom.type == QByteArray("meta", 4)) {
             if (!parseMp4Container(file, atom.payloadPosition, atom.endPosition,
                                    atom.type == QByteArray("meta", 4),
-                                   metadata, values, error)) {
+                                   metadata, values, error, depth + 1)) {
                 return false;
             }
         }

@@ -220,6 +220,7 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
     connect(leftBrowseAction_, &QAction::triggered, this, &MediaCompareDialog::browseLeft);
     connect(rightBrowseAction_, &QAction::triggered, this, &MediaCompareDialog::browseRight);
     connect(exportAction_, &QAction::triggered, this, &MediaCompareDialog::exportReport);
+    differencesAction_->setCheckable(true);
     connect(differencesAction_, &QAction::toggled, differencesOnlyCheck_, &QCheckBox::setChecked);
     qRegisterMetaType<mediacompare::MediaCompareResult>("mediacompare::MediaCompareResult");
     setWindowTitle(text("媒体标签比较"));

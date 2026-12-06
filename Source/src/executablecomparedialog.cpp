@@ -223,6 +223,7 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     connect(leftBrowseAction_, &QAction::triggered, this, &ExecutableCompareDialog::browseLeft);
     connect(rightBrowseAction_, &QAction::triggered, this, &ExecutableCompareDialog::browseRight);
     connect(exportAction_, &QAction::triggered, this, &ExecutableCompareDialog::exportReport);
+    differencesAction_->setCheckable(true);
     connect(differencesAction_, &QAction::toggled, differencesOnlyCheck_, &QCheckBox::setChecked);
     qRegisterMetaType<executablecompare::ExecutableCompareResult>(
         "executablecompare::ExecutableCompareResult");

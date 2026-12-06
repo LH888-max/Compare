@@ -372,9 +372,16 @@ bool parseTarOctal(const char* field, int len, quint64* out)
 {
     if (!out || len <= 0) return false;
     if ((static_cast<unsigned char>(field[0]) & 0x80u) != 0) {
+        if (static_cast<unsigned char>(field[0]) != 0x80u) {
+            return false;
+        }
         quint64 val = 0;
         for (int i = 1; i < len; ++i) {
-            val = (val << 8) | static_cast<unsigned char>(field[i]);
+            const unsigned char byte = static_cast<unsigned char>(field[i]);
+            if (val > ((std::numeric_limits<quint64>::max)() >> 8)) {
+                return false;
+            }
+            val = (val << 8) | byte;
         }
         *out = val;
         return true;
@@ -562,12 +569,8 @@ public:
                     return -1;
                 }
                 if (r == 0) {
-                    if (producedAny_) {
-                        if (error) *error = text("GZIP 归档数据截断或格式损坏。");
-                        return -1;
-                    }
-                    eof_ = true;
-                    break;
+                    if (error) *error = text("GZIP 归档数据截断或格式损坏。");
+                    return -1;
                 }
                 zs_.next_in = reinterpret_cast<Bytef*>(inBuf_.data());
                 zs_.avail_in = static_cast<uInt>(r);
@@ -576,11 +579,15 @@ public:
             const int rc = inflate(&zs_, Z_NO_FLUSH);
             if (zs_.avail_out < before) producedAny_ = true;
             if (rc == Z_STREAM_END) {
-                if (zs_.avail_in == 0 && !file_.atEnd()) {
-                    const qint64 r = file_.read(inBuf_.data(), inBuf_.size());
+                if (zs_.avail_in < 2 && !file_.atEnd()) {
+                    const uInt carry = zs_.avail_in;
+                    if (carry > 0) {
+                        std::memmove(inBuf_.data(), zs_.next_in, carry);
+                    }
+                    const qint64 r = file_.read(inBuf_.data() + carry, inBuf_.size() - static_cast<int>(carry));
                     if (r > 0) {
                         zs_.next_in = reinterpret_cast<Bytef*>(inBuf_.data());
-                        zs_.avail_in = static_cast<uInt>(r);
+                        zs_.avail_in = carry + static_cast<uInt>(r);
                     }
                 }
                 if (zs_.avail_in >= 2 && zs_.next_in[0] == 0x1f && zs_.next_in[1] == 0x8b) {
@@ -867,8 +874,15 @@ bool readTarStreamEntries(ByteStream& stream,
 
         quint64 size = 0;
         quint64 mtime = 0;
-        parseTarOctal(header + 124, 12, &size);
+        if (!parseTarOctal(header + 124, 12, &size)) {
+            *error = text("TAR 条目大小超出有效范围。");
+            return false;
+        }
         parseTarOctal(header + 136, 12, &mtime);
+        if (size > (std::numeric_limits<quint64>::max)() - 511ull) {
+            *error = text("TAR 条目大小超出有效范围。");
+            return false;
+        }
         const char typeFlag = header[156];
         const quint64 paddedSize = ((size + 511ull) / 512ull) * 512ull;
 
@@ -905,6 +919,10 @@ bool readTarStreamEntries(ByteStream& stream,
 
         if (hasPaxSize) size = nextPaxSize;
         if (hasPaxMtime) mtime = static_cast<quint64>(qMax<qint64>(0, nextPaxMtime));
+        if (size > (std::numeric_limits<quint64>::max)() - 511ull) {
+            *error = text("TAR 条目大小超出有效范围。");
+            return false;
+        }
         const quint64 effectivePadded = ((size + 511ull) / 512ull) * 512ull;
 
         QString entryPath;

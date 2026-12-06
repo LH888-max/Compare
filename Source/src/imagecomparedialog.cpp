@@ -20,6 +20,7 @@
 #include <QFileInfo>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -1266,12 +1267,12 @@ void ImageCompareDialog::startCompare()
     connect(runningThread, &QThread::finished, this, [this, runningThread]() {
         runningThread->deleteLater();
         if (thread_ != runningThread) return;
-        const auto& result = runningThread->result();
+        thread_ = nullptr;
+        const auto result = runningThread->result();
+        setRunning(false);
         if (result.canceled) comparisonCanceled();
         else if (!result.ok) comparisonFailed(result.error);
         else comparisonCompleted(result);
-        thread_ = nullptr;
-        setRunning(false);
     });
     setRunning(true);
     thread_->start();
@@ -1302,8 +1303,30 @@ void ImageCompareDialog::comparisonCompleted(
     const imagecompare::ImageCompareResult& result)
 {
     progressBar_->setValue(1000);
-    leftPreviewImage_ = QImage(comparedLeftPath_);
-    rightPreviewImage_ = QImage(comparedRightPath_);
+    const auto loadPreviewImage = [](const QString& path) -> QImage {
+        QImageReader reader(path);
+        reader.setAutoTransform(true);
+        QSize sz = reader.size();
+        if (sz.isValid() && (reader.transformation() & QImageIOHandler::TransformationRotate90)) {
+            sz.transpose();
+        }
+        constexpr quint64 kMaxPreviewPixels = 16ull * 1024ull * 1024ull;
+        if (sz.isValid() && static_cast<quint64>(sz.width()) * static_cast<quint64>(sz.height()) > kMaxPreviewPixels) {
+            QSize rawSz = reader.size();
+            rawSz.scale(4096, 4096, Qt::KeepAspectRatio);
+            reader.setScaledSize(rawSz);
+        }
+        QImage img = reader.read();
+        if (!img.isNull()
+            && (img.format() == QImage::Format_Indexed8
+                || img.format() == QImage::Format_Mono
+                || img.format() == QImage::Format_MonoLSB)) {
+            img = img.convertToFormat(QImage::Format_ARGB32);
+        }
+        return img;
+    };
+    leftPreviewImage_ = loadPreviewImage(comparedLeftPath_);
+    rightPreviewImage_ = loadPreviewImage(comparedRightPath_);
     leftMetadataLabel_->setText(
         text("%1 × %2；%3 字节")
             .arg(result.widthA)
@@ -1579,6 +1602,11 @@ void ImageCompareDialog::showImagePreview(QLabel* label,
                               / transformedSize.width()),
                 qMax(1.0, region.height() * static_cast<double>(rendered.height())
                               / transformedSize.height()));
+            if (rendered.format() == QImage::Format_Indexed8
+                || rendered.format() == QImage::Format_Mono
+                || rendered.format() == QImage::Format_MonoLSB) {
+                rendered = rendered.convertToFormat(QImage::Format_ARGB32);
+            }
             QPainter painter(&rendered);
             painter.fillRect(renderedRegion, QColor(255, 210, 0, 45));
             QPen pen(QColor(255, 210, 0));

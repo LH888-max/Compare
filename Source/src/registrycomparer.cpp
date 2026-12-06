@@ -202,8 +202,16 @@ bool canonicalizeRegistry(const QString& sourcePath,
     const QByteArray prefix = source.peek(16);
     QTextStream stream(&source);
     stream.setAutoDetectUnicode(true);
-    stream.setEncoding(prefix.startsWith("REGEDIT4") ? QStringConverter::System
-                                                     : QStringConverter::Utf8);
+    const bool looksUtf16Le = prefix.size() >= 6
+        && prefix.at(0) == 'W' && prefix.at(1) == '\0'
+        && prefix.at(2) == 'i' && prefix.at(3) == '\0'
+        && prefix.at(4) == 'n' && prefix.at(5) == '\0';
+    if (looksUtf16Le) {
+        stream.setEncoding(QStringConverter::Utf16LE);
+    } else {
+        stream.setEncoding(prefix.startsWith("REGEDIT4") ? QStringConverter::System
+                                                         : QStringConverter::Utf8);
+    }
 
     QString currentKey;
     bool headerSeen = false;
@@ -214,7 +222,7 @@ bool canonicalizeRegistry(const QString& sourcePath,
             *canceled = true;
             return false;
         }
-        QString line = stream.readLine();
+        QString line = stream.readLine(maxLogicalLineBytes + 1);
         ++lineNumber;
         if (lineNumber == 1 && !line.isEmpty() && line.at(0) == QChar(0xfeff)) {
             line.remove(0, 1);
@@ -228,25 +236,26 @@ bool canonicalizeRegistry(const QString& sourcePath,
             updateProgress(static_cast<quint64>(source.pos()), *entries);
             continue;
         }
-        while (line.trimmed().endsWith(QLatin1Char('\\'))) {
-            QString trimmed = line.trimmed();
-            trimmed.chop(1);
+        QString logical = initialTrimmed;
+        while (logical.endsWith(QLatin1Char('\\'))) {
+            logical.chop(1);
             if (stream.atEnd()) {
                 *error = text("注册表续行在文件末尾被截断（第 %1 行）。").arg(lineNumber);
                 return false;
             }
-            line = trimmed + stream.readLine().trimmed();
+            const QString cont = stream.readLine(maxLogicalLineBytes + 1).trimmed();
             ++lineNumber;
-            if (line.toUtf8().size() > maxLogicalLineBytes) {
+            logical.append(cont);
+            if (logical.size() > maxLogicalLineBytes || logical.toUtf8().size() > maxLogicalLineBytes) {
                 *error = text("注册表逻辑行超过安全上限（第 %1 行）。").arg(lineNumber);
                 return false;
             }
         }
-        if (line.toUtf8().size() > maxLogicalLineBytes) {
+        if (logical.size() > maxLogicalLineBytes || logical.toUtf8().size() > maxLogicalLineBytes) {
             *error = text("注册表逻辑行超过安全上限（第 %1 行）。").arg(lineNumber);
             return false;
         }
-        const QString trimmed = line.trimmed();
+        const QString trimmed = logical;
         if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char(';'))) {
             updateProgress(static_cast<quint64>(source.pos()), *entries);
             continue;

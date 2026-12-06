@@ -190,13 +190,6 @@ public:
                 fieldStarted = true;
             }
         }
-        if (encoding_ == textcodec::Encoding::Gb18030) {
-            for (int i = 0; i < fields->size(); ++i) {
-                if (!fields->at(i).isEmpty()) {
-                    (*fields)[i] = textcodec::decodeLine(fields->at(i), encoding_).toUtf8();
-                }
-            }
-        }
         ++recordNumber_;
         *rowNumber = recordNumber_;
         *offset = startOffset;
@@ -206,7 +199,8 @@ public:
     quint64 bytesRead() const
     {
         if (encoding_ == textcodec::Encoding::Utf16Le
-            || encoding_ == textcodec::Encoding::Utf16Be) {
+            || encoding_ == textcodec::Encoding::Utf16Be
+            || encoding_ == textcodec::Encoding::Gb18030) {
             return static_cast<quint64>(file_.pos());
         }
         return bytesConsumed_;
@@ -225,6 +219,19 @@ private:
             if (!raw.isEmpty() && (raw.size() % 2) != 0 && !file_.atEnd()) {
                 pendingUtf16_ = raw.right(1);
                 raw.chop(1);
+            }
+            buffer_ = raw.isEmpty()
+                ? QByteArray()
+                : textcodec::decodeLine(raw, encoding_).toUtf8();
+        } else if (encoding_ == textcodec::Encoding::Gb18030) {
+            QByteArray raw = pendingGb18030_ + file_.read(1024 * 1024);
+            pendingGb18030_.clear();
+            if (!raw.isEmpty() && !file_.atEnd()) {
+                const int lastNl = raw.lastIndexOf('\n');
+                if (lastNl >= 0 && lastNl + 1 < raw.size()) {
+                    pendingGb18030_ = raw.mid(lastNl + 1);
+                    raw.truncate(lastNl + 1);
+                }
             }
             buffer_ = raw.isEmpty()
                 ? QByteArray()
@@ -268,6 +275,7 @@ private:
     tablecompare::CancelCallback shouldCancel_;
     textcodec::Encoding encoding_;
     QByteArray pendingUtf16_;
+    QByteArray pendingGb18030_;
     QByteArray buffer_;
     int bufferPosition_;
     quint64 bytesConsumed_;

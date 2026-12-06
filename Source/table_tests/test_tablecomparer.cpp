@@ -593,6 +593,19 @@ int main(int argc, char* argv[])
     failures += !require(result.ok && result.equal && result.differences.isEmpty(),
                          "UTF-16 LE TSV should compare equal against equivalent UTF-8 CSV");
 
+    // Fix-4 regression: GB18030 pipe-delimited table with Hanzi whose trail byte is 0x7C ('|')
+    const QString pipeText = QString::fromUtf8("编号|名称\r\n1|伂倓\r\n");
+    const QByteArray gbPipe = textcodec::encodeText(
+        pipeText, textcodec::Encoding::Gb18030, false, QByteArray("\r\n"));
+    failures += !require(writeFile(leftPath, gbPipe) && writeFile(rightPath, pipeText.toUtf8()),
+                         "GB18030 pipe-delimited fixtures should be written");
+    tablecompare::TableCompareOptions pipeOpts;
+    pipeOpts.delimiter = '|';
+    pipeOpts.delimiterB = '|';
+    result = tablecompare::compareTables(leftPath, rightPath, pipeOpts);
+    failures += !require(result.ok && result.equal && result.differences.isEmpty(),
+                         "GB18030 pipe-delimited file must not split inside multibyte Hanzi containing 0x7C");
+
     if (failures == 0) {
         std::cout << "All table comparer tests passed" << std::endl;
     }

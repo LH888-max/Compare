@@ -404,7 +404,7 @@ bool convertSheetToTsv(const QString& xlsxPath,
     }
 
     QSaveFile output(tsvPath);
-    if (!output.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    if (!output.open(QIODevice::WriteOnly)) {
         if (error) {
             *error = text("无法写入 XLSX 转换临时文件：") + tsvPath;
         }

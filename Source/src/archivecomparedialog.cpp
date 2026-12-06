@@ -143,6 +143,14 @@ public:
         endResetModel();
     }
 
+    void clearAndReset(QVector<archivecompare::ArchiveDifference>* target)
+    {
+        beginResetModel();
+        if (target) target->clear();
+        rebuildRows();
+        endResetModel();
+    }
+
     void refresh()
     {
         beginResetModel();
@@ -707,11 +715,10 @@ void ArchiveCompareDialog::startCompare()
     }
     archivecompare::ArchiveCompareOptions options;
     options.compareTimestamps = timestampsCheck_->isChecked();
-    differences_.clear();
     comparisonComplete_ = false;
-    model_->refresh();
+    model_->clearAndReset(&differences_);
     progressBar_->setValue(0);
-    statusLabel_->setText(text("正在读取 ZIP 中央目录..."));
+    statusLabel_->setText(text("正在读取压缩包目录..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
     thread_ = new ArchiveCompareThread(leftPath, rightPath, options, this);
     ArchiveCompareThread* runningThread = thread_;
