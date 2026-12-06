@@ -84,6 +84,7 @@ public:
                              QString* error = 0) override;
     bool hasUnsavedChanges() const override;
     bool saveDirty();
+    void openPair(const QString& leftPath, const QString& rightPath);
     void previewSingleSide(bool rightSide, const QString& path);
     QVector<QPair<int, quint64> > textBookmarks() const;
     void setTextBookmarks(const QVector<QPair<int, quint64> >& bookmarks);
@@ -160,6 +161,7 @@ private:
     void rememberCurrentPaths();
     bool loadInlineDocuments();
     void enterInlineBuffers();
+    void leaveInline();
     bool saveInlineSide(textedit::TextDocumentSnapshot* snapshot,
                         TextPreviewEdit* editor,
                         const QString& sideName);

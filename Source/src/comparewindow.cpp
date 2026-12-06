@@ -504,6 +504,9 @@ CompareWindow::CompareWindow(QWidget* parent)
       redoEditAction_(new QAction(text("重做字节修改"), this)),
       workbenchAction_(new QAction(text("工作台"), this)),
       viewRecompareAction_(new QAction(text("重新比较"), this)),
+      nextFileAction_(new QAction(text("下一差异文件"), this)),
+      prevFileAction_(new QAction(text("上一差异文件"), this)),
+      parentDirAction_(new QAction(text("返回父文件夹"), this)),
       sessionTabs_(0),
       workflowStack_(0),
       workbenchPage_(0),
@@ -782,6 +785,27 @@ CompareWindow::CompareWindow(QWidget* parent)
                    text("新建媒体标签比较会话；比较标签和流信息，不比较音频波形。"));
     describeAction(registryCompareAction_, QStringLiteral("registryCompareAction"),
                    text("新建 .reg 注册表导出比较会话；不读取或修改系统注册表。"));
+    describeAction(nextFileAction_, QStringLiteral("nextDiffFileAction"),
+                   text("在当前子会话中原地切换到父文件夹的下一个差异或单侧文件。"));
+    describeAction(prevFileAction_, QStringLiteral("prevDiffFileAction"),
+                   text("在当前子会话中原地切换到父文件夹的上一个差异或单侧文件。"));
+    describeAction(parentDirAction_, QStringLiteral("parentFolderAction"),
+                   text("返回当前子会话所属的父文件夹比较并定位到当前文件。"));
+    nextFileAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+M")));
+    prevFileAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+M")));
+    parentDirAction_->setShortcut(QKeySequence(QStringLiteral("Alt+Up")));
+    nextFileAction_->setShortcutContext(Qt::WindowShortcut);
+    prevFileAction_->setShortcutContext(Qt::WindowShortcut);
+    parentDirAction_->setShortcutContext(Qt::WindowShortcut);
+    nextFileAction_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
+    prevFileAction_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
+    parentDirAction_->setIcon(apptheme::icon(apptheme::IconId::FolderCompare));
+    nextFileAction_->setEnabled(false);
+    prevFileAction_->setEnabled(false);
+    parentDirAction_->setEnabled(false);
+    connect(nextFileAction_, &QAction::triggered, this, [this]() { stepChildFile(1); });
+    connect(prevFileAction_, &QAction::triggered, this, [this]() { stepChildFile(-1); });
+    connect(parentDirAction_, &QAction::triggered, this, &CompareWindow::gotoParentFolder);
     updateFormatActions();
     lockSessionAction_->setCheckable(true);
     lockSessionAction_->setEnabled(false);
@@ -900,6 +924,10 @@ CompareWindow::CompareWindow(QWidget* parent)
     sessionMenu->addSeparator();
     sessionMenu->addAction(workbenchAction_);
     sessionMenu->addSeparator();
+    sessionMenu->addAction(nextFileAction_);
+    sessionMenu->addAction(prevFileAction_);
+    sessionMenu->addAction(parentDirAction_);
+    sessionMenu->addSeparator();
     sessionMenu->addAction(startAction);
     sessionMenu->addAction(viewRecompareAction_);
     sessionMenu->addSeparator();
@@ -994,9 +1022,10 @@ CompareWindow::CompareWindow(QWidget* parent)
             syncMenus();
         }
     });
-    appMenus_.session = {newSessionMenu_->menuAction(), workbenchAction_, loadSessionAction_,
-                         saveSessionAction_, saveSessionAsAction_, lockSessionAction_,
-                         loadWorkspaceAction_, saveWorkspaceAction_};
+    appMenus_.session = {newSessionMenu_->menuAction(), workbenchAction_,
+                         nextFileAction_, prevFileAction_, parentDirAction_,
+                         loadSessionAction_, saveSessionAction_, saveSessionAsAction_,
+                         lockSessionAction_, loadWorkspaceAction_, saveWorkspaceAction_};
     appMenus_.settings = settingsAction;
     appMenus_.help = {helpAction, aboutAction};
 
@@ -3667,6 +3696,7 @@ void CompareWindow::syncMenus()
     if (titleBar_) {
         titleBar_->setHomeActive(!current || current == workbenchPage_);
     }
+    syncChildActions();
 }
 
 void CompareWindow::setClassicMenu(bool enabled)
@@ -4131,6 +4161,306 @@ QString CompareWindow::childTitle(const QString& leftPath,
     return relName.isEmpty() ? text("文件比较") : relName;
 }
 
+QString CompareWindow::routeForFiles(const QString& leftPath,
+                                     const QString& rightPath) const
+{
+    const bool singleSide = leftPath.isEmpty() != rightPath.isEmpty();
+    const QString routeLeft = leftPath.isEmpty() ? rightPath : leftPath;
+    const QString routeRight = rightPath.isEmpty() ? leftPath : rightPath;
+    const QString wf = formatregistry::routeWorkflow(routeLeft, routeRight);
+    if (singleSide) {
+        if (wf == QLatin1String("text") || wf == QLatin1String("image")) {
+            return wf;
+        }
+        return QStringLiteral("binary");
+    }
+    return wf;
+}
+
+void CompareWindow::syncChildActions()
+{
+    bool hasParent = false;
+    const int idx = activeSessionIndex();
+    if (idx >= 0 && workflowStack_ && workflowStack_->currentWidget() != workbenchPage_) {
+        const OpenSession& s = sessions_.at(idx);
+        if (!s.parentId.isEmpty()) {
+            const int pIdx = sessionIndex(s.parentId);
+            hasParent = pIdx >= 0 && qobject_cast<FolderCompareDialog*>(sessions_.at(pIdx).page);
+        }
+    }
+    if (nextFileAction_) nextFileAction_->setEnabled(hasParent);
+    if (prevFileAction_) prevFileAction_->setEnabled(hasParent);
+    if (parentDirAction_) parentDirAction_->setEnabled(hasParent);
+}
+
+bool CompareWindow::confirmLeaveEdits(const OpenSession& session,
+                                      const QString& title,
+                                      const QString& prompt,
+                                      const QString& saveText,
+                                      const QString& discardText)
+{
+    const bool hasBinaryEdits = session.page == binaryPage_
+        && session.sessionId == activeSessionId_
+        && (leftHexEdit_->hasEdits() || rightHexEdit_->hasEdits());
+    const bool hasTextEdits = textDirty(session);
+    if (!hasBinaryEdits && !hasTextEdits) {
+        return true;
+    }
+    QMessageBox box(QMessageBox::Question, title, prompt,
+                    QMessageBox::Save | QMessageBox::Yes | QMessageBox::No, this);
+    box.setDefaultButton(QMessageBox::No);
+    if (auto* btn = box.button(QMessageBox::Save)) btn->setText(saveText);
+    if (auto* btn = box.button(QMessageBox::Yes)) btn->setText(discardText);
+    if (auto* btn = box.button(QMessageBox::No)) btn->setText(text("取消"));
+    const int chosen = box.exec();
+    if (chosen == QMessageBox::No) {
+        return false;
+    }
+    if (chosen == QMessageBox::Save) {
+        bool saved = true;
+        if (session.workflowId == QLatin1String("text") && session.page) {
+            saved = static_cast<TextCompareDialog*>(session.page)->saveDirty();
+        } else if (session.workflowId == QLatin1String("merge") && session.page) {
+            saved = static_cast<TextMergeDialog*>(session.page)->saveResult();
+        } else if (hasBinaryEdits) {
+            if (leftHexEdit_->hasEdits()) {
+                saveLeftEdits();
+                if (leftHexEdit_->hasEdits()) saved = false;
+            }
+            if (rightHexEdit_->hasEdits()) {
+                saveRightEdits();
+                if (rightHexEdit_->hasEdits()) saved = false;
+            }
+        }
+        return saved;
+    }
+    return true;
+}
+
+bool CompareWindow::loadChildFile(int index,
+                                  const QString& parentId,
+                                  const QString& relPath,
+                                  const QString& leftPath,
+                                  const QString& rightPath)
+{
+    if (index < 0 || index >= sessions_.size()) {
+        return false;
+    }
+    const QString targetWf = routeForFiles(leftPath, rightPath);
+    const bool singleSide = leftPath.isEmpty() != rightPath.isEmpty();
+    const bool isRight = leftPath.isEmpty();
+    const QString& singlePath = isRight ? rightPath : leftPath;
+
+    if (targetWf == QLatin1String("binary")
+        && (compareThread_ || searchThread_ || replaceThread_)) {
+        QMessageBox::warning(this, text("任务正在运行"),
+                             text("请等待当前二进制比对或搜索任务结束。"));
+        return false;
+    }
+
+    OpenSession& s = sessions_[index];
+    if (s.workflowId != targetWf) {
+        if (targetWf == QLatin1String("binary")
+            && (leftHexEdit_->hasEdits() || rightHexEdit_->hasEdits())) {
+            QMessageBox::warning(this, text("无法切换文件"),
+                                 text("另一个二进制会话存在未保存的字节修改，请先保存或放弃。"));
+            return false;
+        }
+        QWidget* newPage = targetWf == QLatin1String("binary")
+            ? binaryPage_
+            : createWorkflowPage(targetWf);
+        if (!newPage) {
+            return false;
+        }
+        QWidget* oldPage = s.page;
+        if (oldPage == binaryPage_) {
+            if (activeBinId_ == s.sessionId) {
+                activeBinId_.clear();
+            }
+        } else if (oldPage) {
+            if (classicMenuBar_) {
+                for (QAction* act : classicMenuBar_->actions()) {
+                    classicMenuBar_->removeAction(act);
+                }
+            }
+            workflowStack_->removeWidget(oldPage);
+            oldPage->deleteLater();
+        }
+        newPage->setObjectName(targetWf + QStringLiteral("WorkflowPage"));
+        newPage->setAttribute(Qt::WA_DeleteOnClose, false);
+        if (newPage->isWindow()) {
+            newPage->setWindowFlags(Qt::Widget);
+        }
+        newPage->setMinimumSize(0, 0);
+        for (QTabBar* tab : newPage->findChildren<QTabBar*>(QStringLiteral("sessionTabs"))) {
+            tab->setObjectName(QStringLiteral("embeddedSessionTitle"));
+            tab->hide();
+        }
+        if (QWidget* nestedTitle = newPage->findChild<QWidget*>(QStringLiteral("textCustomTitleBar"))) {
+            nestedTitle->hide();
+        }
+        for (QMenuBar* bar : newPage->findChildren<QMenuBar*>(QStringLiteral("sessionMenuBar"))) {
+            bar->hide();
+        }
+        workflowux::embedShell(newPage);
+        if (workflowStack_->indexOf(newPage) < 0) {
+            workflowStack_->addWidget(newPage);
+        }
+        s.workflowId = targetWf;
+        s.page = newPage;
+        if (targetWf == QLatin1String("text")) {
+            if (workflowux::TextPageContract* tc = textPageContract(newPage)) {
+                tc->setSession(s.sessionId);
+            }
+        }
+        trackDirty(s.sessionId, targetWf, newPage);
+        if (newPage == binaryPage_) {
+            activeBinId_ = s.sessionId;
+        }
+        activateWorkflowPage(targetWf, s.title, newPage);
+    }
+
+    QWidget* page = sessions_.at(index).page;
+    if (singleSide) {
+        if (targetWf == QLatin1String("text")) {
+            if (auto* td = qobject_cast<TextCompareDialog*>(page)) {
+                td->previewSingleSide(isRight, singlePath);
+            }
+        } else if (targetWf == QLatin1String("image")) {
+            if (auto* id = qobject_cast<ImageCompareDialog*>(page)) {
+                id->previewSingleSide(isRight, singlePath);
+            }
+        } else {
+            leftFileEdit_->setText(leftPath);
+            rightFileEdit_->setText(rightPath);
+            leftStartEdit_->setText(text("0"));
+            rightStartEdit_->setText(text("0"));
+            compareLengthEdit_->setText(text("0"));
+            differences_.clear();
+            diffOverview_->clearDifferences();
+            bookmarks_.clear();
+            diffOverview_->clearBookmarks();
+            restoreBookmarks_ = false;
+            leftHexEdit_->setFiles(leftPath, rightPath, 0, 0, 0);
+            rightHexEdit_->setFiles(rightPath, leftPath, 0, 0, 0);
+        }
+    } else if (targetWf == QLatin1String("text")) {
+        if (auto* td = qobject_cast<TextCompareDialog*>(page)) {
+            td->openPair(leftPath, rightPath);
+        }
+    } else if (targetWf != QLatin1String("binary")) {
+        auto setPath = [page](const QString& name, const QString& path) {
+            if (QLineEdit* edit = page->findChild<QLineEdit*>(name)) {
+                edit->setText(path);
+                return true;
+            }
+            if (QComboBox* combo = page->findChild<QComboBox*>(name)) {
+                combo->setCurrentText(path);
+                return true;
+            }
+            return false;
+        };
+        setPath(targetWf + QStringLiteral("LeftPath"), leftPath);
+        setPath(targetWf + QStringLiteral("RightPath"), rightPath);
+        startWorkflowCompare(page);
+    } else {
+        leftFileEdit_->setText(leftPath);
+        rightFileEdit_->setText(rightPath);
+        leftStartEdit_->setText(text("0"));
+        rightStartEdit_->setText(text("0"));
+        compareLengthEdit_->setText(text("0"));
+        bookmarks_.clear();
+        diffOverview_->clearBookmarks();
+        restoreBookmarks_ = false;
+        refreshBinary(true);
+    }
+
+    bindChild(index, parentId, relPath, leftPath, rightPath);
+    return true;
+}
+
+void CompareWindow::stepChildFile(int dir)
+{
+    const int idx = activeSessionIndex();
+    if (idx < 0 || !workflowStack_ || workflowStack_->currentWidget() == workbenchPage_) {
+        return;
+    }
+    const QString parentId = sessions_.at(idx).parentId;
+    const QString curRel = sessions_.at(idx).relPath;
+    if (parentId.isEmpty()) {
+        return;
+    }
+    const int parentIdx = sessionIndex(parentId);
+    auto* folder = parentIdx >= 0
+        ? qobject_cast<FolderCompareDialog*>(sessions_.at(parentIdx).page)
+        : nullptr;
+    if (!folder) {
+        detachChildren(parentId);
+        return;
+    }
+    if (folder->busy()) {
+        showStatus(text("父文件夹正在运行任务，请等待完成后再切换差异文件。"), 6000);
+        return;
+    }
+    if (taskRunning(sessions_.at(idx))) {
+        showStatus(text("请先结束当前子会话中的比较任务再切换文件。"), 6000);
+        return;
+    }
+    const FolderCompareDialog::FileItem next = folder->stepDiffFile(curRel, dir);
+    if (!next.valid()) {
+        showStatus(dir > 0 ? text("已到达父文件夹最后一个差异文件。")
+                           : text("已到达父文件夹第一个差异文件。"), 5000);
+        return;
+    }
+    if (!confirmLeaveEdits(sessions_.at(idx),
+                           text("切换差异文件"),
+                           text("当前文件包含未保存的文本或字节修改。是否先保存再切换？"),
+                           text("保存并切换"),
+                           text("放弃并切换"))) {
+        return;
+    }
+    const int existing = childIndex(parentId, next.relPath);
+    if (existing >= 0 && existing != idx) {
+        activateSession(existing);
+        folder->selectRel(next.relPath);
+        int pos = 0;
+        int total = 0;
+        folder->diffPos(next.relPath, &pos, &total);
+        showStatus(text("子会话 %1/%2：%3").arg(pos).arg(total).arg(sessions_.at(existing).title), 5000);
+        return;
+    }
+    if (loadChildFile(idx, parentId, next.relPath, next.leftPath, next.rightPath)) {
+        folder->selectRel(next.relPath);
+        int pos = 0;
+        int total = 0;
+        folder->diffPos(next.relPath, &pos, &total);
+        showStatus(text("子会话 %1/%2：%3").arg(pos).arg(total).arg(sessions_.at(idx).title), 5000);
+    }
+}
+
+void CompareWindow::gotoParentFolder()
+{
+    const int idx = activeSessionIndex();
+    if (idx < 0 || !workflowStack_ || workflowStack_->currentWidget() == workbenchPage_) {
+        return;
+    }
+    const QString parentId = sessions_.at(idx).parentId;
+    const QString curRel = sessions_.at(idx).relPath;
+    if (parentId.isEmpty()) {
+        return;
+    }
+    const int parentIdx = sessionIndex(parentId);
+    if (parentIdx < 0) {
+        detachChildren(parentId);
+        return;
+    }
+    if (activateSession(parentIdx)) {
+        if (auto* folder = qobject_cast<FolderCompareDialog*>(sessions_.at(parentIdx).page)) {
+            folder->selectRel(curRel);
+        }
+    }
+}
+
 void CompareWindow::bindChild(int index,
                               const QString& parentId,
                               const QString& relPath,
@@ -4151,6 +4481,7 @@ void CompareWindow::bindChild(int index,
     if (index == activeSessionIndex()) {
         setWindowTitle(s.title);
     }
+    syncChildActions();
 }
 
 void CompareWindow::detachChildren(const QString& parentId,
@@ -4172,6 +4503,7 @@ void CompareWindow::detachChildren(const QString& parentId,
         s.relPath.clear();
         updateSessionTab(i);
     }
+    syncChildActions();
 }
 
 bool CompareWindow::openRoutedFiles(const QString& leftPath,
@@ -7670,6 +8002,20 @@ void CompareWindow::showCmdPalette()
                       setClassicMenu(next);
                   }});
 
+    if (nextFileAction_ && nextFileAction_->isEnabled()) {
+        items.append({QStringLiteral("child_next"), text("下一差异文件（父文件夹）"), text("子会话导航"),
+                      QStringLiteral("xy next file diff folder"), QStringLiteral("Ctrl+M"),
+                      apptheme::IconId::NextDiff,
+                      [this]() { stepChildFile(1); }});
+        items.append({QStringLiteral("child_prev"), text("上一差异文件（父文件夹）"), text("子会话导航"),
+                      QStringLiteral("sy prev file diff folder"), QStringLiteral("Ctrl+Alt+M"),
+                      apptheme::IconId::PrevDiff,
+                      [this]() { stepChildFile(-1); }});
+        items.append({QStringLiteral("child_parent"), text("返回父文件夹"), text("子会话导航"),
+                      QStringLiteral("fh parent folder back"), QStringLiteral("Alt+Up"),
+                      apptheme::IconId::FolderCompare,
+                      [this]() { gotoParentFolder(); }});
+    }
     if (viewRecompareAction_ && viewRecompareAction_->isEnabled()) {
         items.append({QStringLiteral("recompare"), text("重新比较当前会话"), text("当前页命令"),
                       QStringLiteral("cx recompare refresh"), QStringLiteral("F5"),

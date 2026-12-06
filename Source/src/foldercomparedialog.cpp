@@ -1998,6 +1998,107 @@ FolderCompareDialog::FileItem FolderCompareDialog::findByRel(const QString& relP
     return {};
 }
 
+FolderCompareDialog::FileItem FolderCompareDialog::stepDiffFile(const QString& currentRel,
+                                                                int dir) const
+{
+    if (!model_ || dir == 0) {
+        return {};
+    }
+    const QString normCur = QDir::fromNativeSeparators(currentRel.trimmed());
+    int curRow = -1;
+    QVector<QPair<int, FileItem>> diffs;
+    for (int r = 0; r < model_->rowCount(); ++r) {
+        const int entryIndex = model_->index(r, 0).data(Qt::UserRole).toInt();
+        if (entryIndex < 0 || entryIndex >= entries_.size()) {
+            continue;
+        }
+        const foldercompare::FolderEntry& e = entries_.at(entryIndex);
+        if (e.isDirectory || (e.leftPath.isEmpty() && e.rightPath.isEmpty())) {
+            continue;
+        }
+        const QString eRel = QDir::fromNativeSeparators(e.relativePath);
+        if (!normCur.isEmpty()
+            && QString::compare(eRel, normCur, Qt::CaseInsensitive) == 0) {
+            curRow = r;
+        }
+        if (e.status != foldercompare::Equal) {
+            diffs.append({r, {eRel, e.leftPath, e.rightPath, e.status}});
+        }
+    }
+    if (diffs.isEmpty()) {
+        return {};
+    }
+    if (curRow < 0) {
+        return dir > 0 ? diffs.first().second : diffs.last().second;
+    }
+    if (dir > 0) {
+        for (const auto& pair : diffs) {
+            if (pair.first > curRow) {
+                return pair.second;
+            }
+        }
+        return {};
+    }
+    for (int i = diffs.size() - 1; i >= 0; --i) {
+        if (diffs.at(i).first < curRow) {
+            return diffs.at(i).second;
+        }
+    }
+    return {};
+}
+
+bool FolderCompareDialog::selectRel(const QString& relPath)
+{
+    if (!model_ || !pairedResults_) {
+        return false;
+    }
+    const QString normRel = QDir::fromNativeSeparators(relPath.trimmed());
+    if (normRel.isEmpty()) {
+        return false;
+    }
+    for (int r = 0; r < model_->rowCount(); ++r) {
+        const int entryIndex = model_->index(r, 0).data(Qt::UserRole).toInt();
+        if (entryIndex < 0 || entryIndex >= entries_.size()) {
+            continue;
+        }
+        const foldercompare::FolderEntry& e = entries_.at(entryIndex);
+        if (!e.isDirectory
+            && QString::compare(QDir::fromNativeSeparators(e.relativePath),
+                                normRel, Qt::CaseInsensitive) == 0) {
+            return pairedResults_->selectRow(r);
+        }
+    }
+    return false;
+}
+
+void FolderCompareDialog::diffPos(const QString& currentRel, int* pos, int* total) const
+{
+    int p = 0;
+    int t = 0;
+    const QString normCur = QDir::fromNativeSeparators(currentRel.trimmed());
+    if (model_) {
+        for (int r = 0; r < model_->rowCount(); ++r) {
+            const int entryIndex = model_->index(r, 0).data(Qt::UserRole).toInt();
+            if (entryIndex < 0 || entryIndex >= entries_.size()) {
+                continue;
+            }
+            const foldercompare::FolderEntry& e = entries_.at(entryIndex);
+            if (e.isDirectory || e.status == foldercompare::Equal
+                || (e.leftPath.isEmpty() && e.rightPath.isEmpty())) {
+                continue;
+            }
+            ++t;
+            if (!normCur.isEmpty()
+                && QString::compare(QDir::fromNativeSeparators(e.relativePath),
+                                    normCur, Qt::CaseInsensitive) == 0) {
+                p = t;
+            }
+        }
+    }
+    if (pos) *pos = p;
+    if (total) *total = t;
+}
+
 void FolderCompareDialog::setRunning(bool running)
 {
     leftEdit_->setEnabled(!running);

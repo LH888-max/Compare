@@ -235,6 +235,7 @@ private slots:
     void u1VisualPolishRegression();
     void u2ShellSkeletonRegression();
     void folderChildLifecycle();
+    void folderChildStepNavigation();
     void visualShowcase();
 
 private:
@@ -5927,6 +5928,118 @@ void WindowTests::folderChildLifecycle()
     for (int i = 0; i < tabs->count(); ++i) {
         QVERIFY(!tabs->tabToolTip(i).contains(QString::fromUtf8("来自")));
     }
+}
+
+void WindowTests::folderChildStepNavigation()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString leftDir = dir.filePath(QStringLiteral("left"));
+    const QString rightDir = dir.filePath(QStringLiteral("right"));
+    QVERIFY(QDir().mkpath(leftDir));
+    QVERIFY(QDir().mkpath(rightDir));
+    QVERIFY(writeTestFile(QDir(leftDir).filePath(QStringLiteral("00_same.txt")), "same\n"));
+    QVERIFY(writeTestFile(QDir(rightDir).filePath(QStringLiteral("00_same.txt")), "same\n"));
+    QVERIFY(writeTestFile(QDir(leftDir).filePath(QStringLiteral("01_a.txt")), "a-left\n"));
+    QVERIFY(writeTestFile(QDir(rightDir).filePath(QStringLiteral("01_a.txt")), "a-right\n"));
+    QImage png(16, 16, QImage::Format_ARGB32);
+    png.fill(Qt::red);
+    QVERIFY(png.save(QDir(rightDir).filePath(QStringLiteral("02_only.png"))));
+    QVERIFY(writeTestFile(QDir(leftDir).filePath(QStringLiteral("03_b.txt")), "b-left\n"));
+    QVERIFY(writeTestFile(QDir(rightDir).filePath(QStringLiteral("03_b.txt")), "b-right\n"));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    window.launchWorkflow(QStringLiteral("folder"));
+    QCoreApplication::processEvents();
+
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    auto* nextAct = window.findChild<QAction*>(QStringLiteral("nextDiffFileAction"));
+    auto* prevAct = window.findChild<QAction*>(QStringLiteral("prevDiffFileAction"));
+    auto* parentAct = window.findChild<QAction*>(QStringLiteral("parentFolderAction"));
+    QVERIFY(stack != 0 && tabs != 0 && nextAct != 0 && prevAct != 0 && parentAct != 0);
+    QVERIFY(!nextAct->isEnabled() && !prevAct->isEnabled() && !parentAct->isEnabled());
+
+    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    QVERIFY(folderPage != 0);
+    folderPage->setInputPath(false, leftDir);
+    folderPage->setInputPath(true, rightDir);
+    folderPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!folderPage->busy(), 5000);
+
+    auto* results = folderPage->findChild<QTableView*>(QStringLiteral("folderResults"));
+    QVERIFY(results != 0 && results->model() != 0);
+    results->sortByColumn(1, Qt::AscendingOrder);
+    QCoreApplication::processEvents();
+
+    int rowA = -1;
+    for (int r = 0; r < results->model()->rowCount(); ++r) {
+        if (results->model()->index(r, 1).data(Qt::DisplayRole).toString().contains(QStringLiteral("01_a.txt"))) {
+            rowA = r;
+            break;
+        }
+    }
+    QVERIFY(rowA >= 0);
+
+    const int folderTabIdx = tabs->currentIndex();
+    const int baseTabs = tabs->count();
+    emit results->doubleClicked(results->model()->index(rowA, 1));
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->count(), baseTabs + 1);
+    QVERIFY(nextAct->isEnabled() && prevAct->isEnabled() && parentAct->isEnabled());
+    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(textPage != 0);
+    QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
+    QTRY_COMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("01_a.txt"));
+
+    // Ctrl+M steps in-place across types: Text -> Image (same tab count!).
+    nextAct->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->count(), baseTabs + 1);
+    QVERIFY(qobject_cast<ImageCompareDialog*>(stack->currentWidget()) != 0);
+    QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("02_only.png"));
+
+    // Ctrl+M steps in-place Image -> Text.
+    nextAct->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->count(), baseTabs + 1);
+    auto* textB = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(textB != 0);
+    QTRY_VERIFY_WITH_TIMEOUT(!textB->isComparisonRunning(), 5000);
+    QTRY_COMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("03_b.txt"));
+
+    // Dirty edit guard: edit textB, Cancel keeps 03_b.txt, Discard steps back to 02_only.png.
+    auto* editBtn = textB->findChild<QPushButton*>(QStringLiteral("textEditButton"));
+    auto* leftPreview = textB->findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+    QVERIFY(editBtn != 0 && leftPreview != 0);
+    editBtn->click();
+    QCoreApplication::processEvents();
+    leftPreview->insertPlainText(QStringLiteral("unsaved-"));
+    QCoreApplication::processEvents();
+    QVERIFY(textB->hasUnsavedChanges());
+
+    nextMessageBox(QMessageBox::No);
+    prevAct->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(qobject_cast<TextCompareDialog*>(stack->currentWidget()), textB);
+    QVERIFY(tabs->tabText(tabs->currentIndex()).contains(QStringLiteral("03_b.txt")));
+
+    nextMessageBox(QMessageBox::Yes);
+    prevAct->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->count(), baseTabs + 1);
+    QVERIFY(qobject_cast<ImageCompareDialog*>(stack->currentWidget()) != 0);
+    QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("02_only.png"));
+
+    // Alt+Up returns to parent folder tab with 02_only.png selected.
+    parentAct->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->currentIndex(), folderTabIdx);
+    const QModelIndex cur = results->currentIndex();
+    QVERIFY(cur.isValid());
+    QVERIFY(results->model()->index(cur.row(), 1).data(Qt::DisplayRole).toString().contains(QStringLiteral("02_only.png")));
 }
 
 QTEST_MAIN(WindowTests)

@@ -3956,6 +3956,40 @@ void TextCompareDialog::enterInlineBuffers()
     startButton_->setToolTip(text("重新比较当前未保存内容 (F5)"));
 }
 
+void TextCompareDialog::leaveInline()
+{
+    inlineRecompareTimer_->stop();
+    if (!inlineEditing_) {
+        return;
+    }
+    inlineEditing_ = false;
+    applyingInlineDocument_ = true;
+    leftPreview_->setReadOnly(true);
+    rightPreview_->setReadOnly(true);
+    leftPreview_->document()->setModified(false);
+    rightPreview_->document()->setModified(false);
+    applyingInlineDocument_ = false;
+    setProperty("textInlineEditing", false);
+    leftPreview_->setProperty("textInlineEditing", false);
+    rightPreview_->setProperty("textInlineEditing", false);
+    editButton_->setText(text("编辑"));
+    editButton_->setToolTip(text("在主窗格中直接编辑文本"));
+    startButton_->setToolTip(text("重新比较 (F5)"));
+    setInlineDirty();
+    setRunning(false);
+}
+
+void TextCompareDialog::openPair(const QString& leftPath, const QString& rightPath)
+{
+    if (thread_) {
+        return;
+    }
+    leaveInline();
+    setInputPath(false, leftPath);
+    setInputPath(true, rightPath);
+    startCompare();
+}
+
 void TextCompareDialog::enterClipboardMode()
 {
     if (thread_) {
@@ -4514,6 +4548,7 @@ void TextCompareDialog::openSectionEditor(bool leftToRight)
 void TextCompareDialog::previewSingleSide(bool rightSide, const QString& path)
 {
     if (thread_ || path.trimmed().isEmpty()) return;
+    leaveInline();
     setInputPath(rightSide, path);
     setInputPath(!rightSide, QString());
     textedit::TextDocumentSnapshot loaded;

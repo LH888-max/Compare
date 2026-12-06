@@ -34,6 +34,7 @@ public:
     void setEmptyText(const QString& emptyStateText);
     void refreshNavigation();
     void selectFirstDifference();
+    bool selectRow(int row);
     void attachNav(ResponsiveCommandBar* bar);
 
     QPushButton* nextButton() const { return nextButton_; }

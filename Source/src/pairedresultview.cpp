@@ -602,11 +602,21 @@ void PairedResultView::selectFirstDifference()
     if (rows.isEmpty()) {
         return;
     }
-    const QModelIndex index = model_->index(rows.first(), 0);
+    selectRow(rows.first());
+}
+
+bool PairedResultView::selectRow(int row)
+{
+    if (!model_ || row < 0 || row >= model_->rowCount()) {
+        return false;
+    }
+    const QModelIndex index = model_->index(row, 0);
     leftView_->setCurrentIndex(index);
-    leftView_->selectRow(rows.first());
+    leftView_->selectRow(row);
     leftView_->scrollTo(index, QAbstractItemView::PositionAtCenter);
     rightView_->scrollTo(index, QAbstractItemView::PositionAtCenter);
+    updateNavigationLabel();
+    return true;
 }
 
 void PairedResultView::attachNav(ResponsiveCommandBar* bar)

@@ -54,6 +54,9 @@ public:
     void cancelCompare();
     FileItem findFile(const QString& leftPath, const QString& rightPath) const;
     FileItem findByRel(const QString& relPath) const;
+    FileItem stepDiffFile(const QString& currentRel, int dir) const;
+    bool selectRel(const QString& relPath);
+    void diffPos(const QString& currentRel, int* pos, int* total) const;
 
 signals:
     void busyChanged();

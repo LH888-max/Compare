@@ -177,6 +177,8 @@ private slots:
                        const QVector<bincompare::DifferenceRange>& differences);
     void showDifference(int index);
     void showCmdPalette();
+    void stepChildFile(int dir);
+    void gotoParentFolder();
 
 private:
     struct OpenSession {
@@ -279,6 +281,7 @@ private:
                          const QString& parentId = QString(),
                          const QString& relPath = QString());
     int childIndex(const QString& parentId, const QString& relPath) const;
+    QString routeForFiles(const QString& leftPath, const QString& rightPath) const;
     QString childTitle(const QString& leftPath,
                        const QString& rightPath,
                        const QString& relPath) const;
@@ -289,6 +292,17 @@ private:
                    const QString& rightPath);
     void detachChildren(const QString& parentId,
                         const FolderCompareDialog* keepExisting = nullptr);
+    void syncChildActions();
+    bool confirmLeaveEdits(const OpenSession& session,
+                           const QString& title,
+                           const QString& prompt,
+                           const QString& saveText,
+                           const QString& discardText);
+    bool loadChildFile(int index,
+                       const QString& parentId,
+                       const QString& relPath,
+                       const QString& leftPath,
+                       const QString& rightPath);
     QStringList rememberedSessionPaths() const;
     void rememberSession(const QString& path);
     void forgetSession(const QString& path);
@@ -392,6 +406,9 @@ private:
     QAction* redoEditAction_;
     QAction* workbenchAction_;
     QAction* viewRecompareAction_;
+    QAction* nextFileAction_ = nullptr;
+    QAction* prevFileAction_ = nullptr;
+    QAction* parentDirAction_ = nullptr;
     TitleBar* titleBar_ = nullptr;
     QMenuBar* classicMenuBar_ = nullptr;
     QMenu* mainMenuPopup_ = nullptr;
