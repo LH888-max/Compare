@@ -350,8 +350,11 @@ int main(int argc, char* argv[])
     QPushButton* splitMode = dialog.findChild<QPushButton*>(QStringLiteral("imageSplitMode"));
     QPushButton* onionMode = dialog.findChild<QPushButton*>(QStringLiteral("imageOnionMode"));
     QWidget* blendCanvas = dialog.findChild<QWidget*>(QStringLiteral("imageInteractiveCanvas"));
-    failures += !require(splitMode && onionMode && blendCanvas,
-                         "V5.5-U3c image compare should expose split slider and onion skin modes");
+    QLabel* pixelInfo = dialog.findChild<QLabel*>(QStringLiteral("imagePixelInfo"));
+    QCheckBox* ignoreColorCheck = dialog.findChild<QCheckBox*>(QStringLiteral("imageIgnoreColorCheck"));
+    QPushButton* ignoreColorBtn = dialog.findChild<QPushButton*>(QStringLiteral("imageIgnoreColorButton"));
+    failures += !require(splitMode && onionMode && blendCanvas && pixelInfo && ignoreColorCheck && ignoreColorBtn,
+                         "V5.5/F3a-1 image compare should expose blend modes, pixel inspector, and ignore color controls");
     if (splitMode && onionMode && blendCanvas) {
         splitMode->click();
         app.processEvents();
@@ -369,6 +372,45 @@ int main(int argc, char* argv[])
                              && !blendCanvas->isVisible(),
                              "clicking Difference mode should return to side-by-side heat map view");
     }
+
+    // F3a-1: Pixel inspector + ignore color mask + session persistence
+    rightEdit->setText(rightPath);
+    failures += !require(QMetaObject::invokeMethod(&dialog, "startCompare", Qt::DirectConnection),
+                         "image comparison with diff should restart for F3a-1 checks");
+    timeout.start();
+    poll.start();
+    loop.exec();
+    timeout.stop();
+    poll.stop();
+    dialog.inspectPixel(100, 80);
+    failures += !require(pixelInfo && pixelInfo->text().contains(QStringLiteral("(100, 80)"))
+                             && pixelInfo->text().contains(QStringLiteral("180"))
+                             && pixelInfo->text().contains(QString::fromUtf8("差异")),
+                         "pixel inspector should show exact coordinates, delta, and diff state");
+    dialog.setIgnoreColor(QColor(200, 30, 40, 255), true);
+    const QJsonObject savedState = dialog.sessionState();
+    failures += !require(savedState.value(QStringLiteral("imageIgnoreColorEnabled")).toBool()
+                             && savedState.value(QStringLiteral("imageIgnoreColor")).toString().toLower() == QStringLiteral("#ffc81e28"),
+                         "sessionState should persist ignore color settings");
+    failures += !require(QMetaObject::invokeMethod(&dialog, "startCompare", Qt::DirectConnection),
+                         "ignore color comparison should run through the dialog");
+    timeout.start();
+    poll.start();
+    loop.exec();
+    timeout.stop();
+    poll.stop();
+    dialog.inspectPixel(100, 80);
+    failures += !require(dialog.property("imageDifferenceRegionCount").toInt() == 0
+                             && dialog.property("imageIgnoredPixels").toULongLong() == 5800
+                             && status->text().contains(QString::fromUtf8("已忽略像素 5800"))
+                             && pixelInfo && pixelInfo->text().contains(QString::fromUtf8("已忽略")),
+                         "ignore color mask should exclude matching changed pixels and report ignored count");
+    QString restoreErr;
+    dialog.setIgnoreColor(QColor(0, 0, 0, 255), false);
+    failures += !require(dialog.restoreState(savedState, &restoreErr)
+                             && ignoreColorCheck && ignoreColorCheck->isChecked()
+                             && ignoreColorBtn && ignoreColorBtn->text() == QStringLiteral("#C81E28"),
+                         "restoreState should round-trip ignore color settings");
 
     dialog.hide();
     app.processEvents();

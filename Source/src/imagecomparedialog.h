@@ -5,6 +5,7 @@
 
 #include "workflowux.h"
 
+#include <QColor>
 #include <QDialog>
 #include <QJsonObject>
 #include <optional>
@@ -48,12 +49,15 @@ public:
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error);
     void previewSingleSide(bool rightSide, const QString& path);
+    Q_INVOKABLE void inspectPixel(int x, int y);
+    Q_INVOKABLE void setIgnoreColor(const QColor& color, bool enable = true);
 
 signals:
     void busyChanged();
     void inputsChanged();
 
 protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
 
 private slots:
@@ -75,6 +79,7 @@ private slots:
     void nextDifferenceRegion();
     void saveDifferenceImage();
     void saveDiffImage(const QString& path);
+    void pickIgnoreColor();
 
 private:
     void notifyInputsChanged();
@@ -89,6 +94,12 @@ private:
     void updatePreviewState();
     void setViewMode(int mode);
     void refreshBlendCanvas();
+    void updateIgnoreColorBtn();
+    void resetPixelInfo();
+    void showPixelContextMenu(const QPoint& globalPos, int x, int y);
+    imagecompare::ImageCompareOptions currentOptions() const;
+    QPoint mapPreviewPos(const QLabel* label, const QPoint& pos, const QSize& origSize) const;
+    QPoint inverseTransformPos(const QPoint& transPos, const QSize& origSize) const;
 
     QLineEdit* leftEdit_;
     QLineEdit* rightEdit_;
@@ -96,6 +107,14 @@ private:
     QPushButton* rightButton_;
     QSpinBox* toleranceSpin_;
     QCheckBox* alphaCheck_;
+    QCheckBox* ignoreColorCheck_ = nullptr;
+    QPushButton* ignoreColorBtn_ = nullptr;
+    QSpinBox* ignoreTolSpin_ = nullptr;
+    QColor ignoreColor_ = QColor(255, 0, 255, 255);
+    QLabel* leftSwatch_ = nullptr;
+    QLabel* rightSwatch_ = nullptr;
+    QLabel* pixelInfoLabel_ = nullptr;
+    QPoint lastInspectedPos_ = QPoint(-1, -1);
     QPushButton* startButton_;
     QPushButton* cancelButton_;
     QProgressBar* progressBar_;

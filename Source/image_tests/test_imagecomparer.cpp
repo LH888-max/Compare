@@ -192,6 +192,54 @@ int main(int argc, char* argv[])
                              "single-pass decode should compare multi-tile normal images accurately");
     }
 
+    // F3a-1: Ignore color mask, tolerance, invalid tolerance Chinese error, and samplePixel
+    {
+        QImage imgA(4, 2, QImage::Format_ARGB32);
+        imgA.fill(qRgba(10, 20, 30, 255));
+        QImage imgB = imgA;
+        imgB.setPixel(1, 0, qRgba(255, 0, 255, 255)); // exact ignore color
+        imgB.setPixel(2, 0, qRgba(250, 4, 252, 255)); // near ignore color (max delta 5)
+        imgB.setPixel(3, 1, qRgba(10, 200, 30, 255)); // real diff
+        failures += !require(saveImage(leftPath, imgA) && saveImage(rightPath, imgB),
+                             "ignore color fixtures should be saved");
+
+        imagecompare::ImageCompareOptions igOpts;
+        igOpts.ignoreColorEnabled = true;
+        igOpts.ignoreColor = qRgba(255, 0, 255, 255);
+        igOpts.ignoreTolerance = 0;
+        const auto resExact = imagecompare::compareImages(leftPath, rightPath, igOpts);
+        failures += !require(resExact.ok && resExact.ignoredPixels == 1
+                                 && resExact.differingPixels == 2
+                                 && resExact.differenceImage.pixel(1, 0) == qRgba(48, 128, 152, 255),
+                             "exact ignore color should exclude matching pixel and tint diff map");
+
+        igOpts.ignoreTolerance = 5;
+        const auto resTol = imagecompare::compareImages(leftPath, rightPath, igOpts);
+        failures += !require(resTol.ok && resTol.ignoredPixels == 2
+                                 && resTol.differingPixels == 1
+                                 && resTol.differenceBounds == QRect(3, 1, 1, 1),
+                             "ignore tolerance should mask near-matching pixels");
+
+        imagecompare::ImageCompareOptions badIg = igOpts;
+        badIg.ignoreTolerance = 256;
+        const auto resBad = imagecompare::compareImages(leftPath, rightPath, badIg);
+        failures += !require(!resBad.ok && resBad.error.contains(QString::fromUtf8("忽略色通道容差")),
+                             "out-of-range ignore tolerance should return Chinese error");
+
+        const auto sSame = imagecompare::samplePixel(imgA, imgB, 0, 0, igOpts);
+        const auto sIg = imagecompare::samplePixel(imgA, imgB, 2, 0, igOpts);
+        const auto sDiff = imagecompare::samplePixel(imgA, imgB, 3, 1, igOpts);
+        const auto sOut = imagecompare::samplePixel(imgA, imgB, 9, 9, igOpts);
+        failures += !require(sSame.hasA && sSame.hasB && !sSame.different && !sSame.ignored && sSame.maxDiff == 0,
+                             "samplePixel should report equal pixels accurately");
+        failures += !require(sIg.ignored && !sIg.different,
+                             "samplePixel should mark pixels matching ignore color as ignored");
+        failures += !require(sDiff.different && !sDiff.ignored && sDiff.diffG == 180 && sDiff.maxDiff == 180,
+                             "samplePixel should report exact per-channel deltas for changed pixels");
+        failures += !require(!sOut.hasA && !sOut.hasB,
+                             "samplePixel should handle out-of-bounds coordinates safely");
+    }
+
     if (failures == 0) {
         std::cout << "All image comparer tests passed" << std::endl;
     }

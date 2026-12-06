@@ -21,6 +21,16 @@ int channelDifference(QRgb left, QRgb right, bool includeAlpha)
     return difference;
 }
 
+bool matchesIgnoreColor(QRgb pixel,
+                        const imagecompare::ImageCompareOptions& options)
+{
+    if (!options.ignoreColorEnabled) {
+        return false;
+    }
+    return channelDifference(pixel, options.ignoreColor, options.includeAlpha)
+        <= options.ignoreTolerance;
+}
+
 QVector<QRect> differenceRegions(QVector<quint8>* changedBlocks,
                                  int blockColumns,
                                  int blockRows,
@@ -86,7 +96,27 @@ namespace imagecompare {
 ImageCompareOptions::ImageCompareOptions()
     : channelTolerance(0),
       includeAlpha(true),
-      createDifferenceImage(true)
+      createDifferenceImage(true),
+      ignoreColorEnabled(false),
+      ignoreColor(qRgba(255, 0, 255, 255)),
+      ignoreTolerance(0)
+{
+}
+
+PixelSample::PixelSample()
+    : x(-1),
+      y(-1),
+      hasA(false),
+      hasB(false),
+      colorA(0),
+      colorB(0),
+      diffR(0),
+      diffG(0),
+      diffB(0),
+      diffA(0),
+      maxDiff(0),
+      ignored(false),
+      different(false)
 {
 }
 
@@ -107,6 +137,7 @@ ImageCompareResult::ImageCompareResult()
       heightB(0),
       totalPixels(0),
       differingPixels(0),
+      ignoredPixels(0),
       maxChannelDifference(0),
       differenceRegionBlockWidth(0),
       regionHeight(0)
@@ -122,6 +153,10 @@ ImageCompareResult compareImages(const QString& pathA,
     ImageCompareResult result;
     if (options.channelTolerance < 0 || options.channelTolerance > 255) {
         result.error = text("图像通道容差必须在 0 到 255 之间。");
+        return result;
+    }
+    if (options.ignoreTolerance < 0 || options.ignoreTolerance > 255) {
+        result.error = text("忽略色通道容差必须在 0 到 255 之间。");
         return result;
     }
 
@@ -275,6 +310,16 @@ ImageCompareResult compareImages(const QString& pathA,
                     const bool hasB = rowB && srcX < srcW_B
                         && x < result.widthB && y < result.heightB;
                     if (!hasA && !hasB) continue;
+                    const bool isIgnored = options.ignoreColorEnabled
+                        && ((hasA && matchesIgnoreColor(rowA[srcX], options))
+                            || (hasB && matchesIgnoreColor(rowB[srcX], options)));
+                    if (isIgnored) {
+                        ++result.ignoredPixels;
+                        if (differenceRow) {
+                            differenceRow[x] = qRgba(48, 128, 152, 255);
+                        }
+                        continue;
+                    }
                     const int difference = hasA && hasB
                         ? channelDifference(rowA[srcX], rowB[srcX], options.includeAlpha) : 255;
                     result.maxChannelDifference = qMax(result.maxChannelDifference, difference);
@@ -316,6 +361,50 @@ ImageCompareResult compareImages(const QString& pathA,
     result.equal = result.differingPixels == 0;
     result.ok = true;
     return result;
+}
+
+PixelSample samplePixel(const QImage& left,
+                        const QImage& right,
+                        int x,
+                        int y,
+                        const ImageCompareOptions& options)
+{
+    PixelSample sample;
+    sample.x = x;
+    sample.y = y;
+    if (x < 0 || y < 0) {
+        return sample;
+    }
+    sample.hasA = !left.isNull() && x < left.width() && y < left.height();
+    sample.hasB = !right.isNull() && x < right.width() && y < right.height();
+    if (!sample.hasA && !sample.hasB) {
+        return sample;
+    }
+    if (sample.hasA) {
+        sample.colorA = left.pixel(x, y);
+    }
+    if (sample.hasB) {
+        sample.colorB = right.pixel(x, y);
+    }
+    if (sample.hasA && sample.hasB) {
+        sample.diffR = qAbs(qRed(sample.colorA) - qRed(sample.colorB));
+        sample.diffG = qAbs(qGreen(sample.colorA) - qGreen(sample.colorB));
+        sample.diffB = qAbs(qBlue(sample.colorA) - qBlue(sample.colorB));
+        sample.diffA = qAbs(qAlpha(sample.colorA) - qAlpha(sample.colorB));
+        sample.maxDiff = channelDifference(sample.colorA, sample.colorB, options.includeAlpha);
+    } else {
+        sample.diffR = 255;
+        sample.diffG = 255;
+        sample.diffB = 255;
+        sample.diffA = options.includeAlpha ? 255 : 0;
+        sample.maxDiff = 255;
+    }
+    sample.ignored = options.ignoreColorEnabled
+        && ((sample.hasA && matchesIgnoreColor(sample.colorA, options))
+            || (sample.hasB && matchesIgnoreColor(sample.colorB, options)));
+    sample.different = !sample.ignored
+        && (!sample.hasA || !sample.hasB || sample.maxDiff > options.channelTolerance);
+    return sample;
 }
 
 bool saveDifferenceImage(const QString& path,

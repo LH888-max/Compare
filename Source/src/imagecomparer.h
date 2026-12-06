@@ -18,6 +18,27 @@ struct ImageCompareOptions {
     int channelTolerance;
     bool includeAlpha;
     bool createDifferenceImage;
+    bool ignoreColorEnabled;
+    QRgb ignoreColor;
+    int ignoreTolerance;
+};
+
+struct PixelSample {
+    PixelSample();
+
+    int x;
+    int y;
+    bool hasA;
+    bool hasB;
+    QRgb colorA;
+    QRgb colorB;
+    int diffR;
+    int diffG;
+    int diffB;
+    int diffA;
+    int maxDiff;
+    bool ignored;
+    bool different;
 };
 
 struct ImageProgress {
@@ -41,6 +62,7 @@ struct ImageCompareResult {
     int heightB;
     quint64 totalPixels;
     quint64 differingPixels;
+    quint64 ignoredPixels;
     int maxChannelDifference;
     QRect differenceBounds;
     QVector<QRect> differenceRegions;
@@ -57,6 +79,12 @@ ImageCompareResult compareImages(const QString& pathA,
                                  const ImageCompareOptions& options = ImageCompareOptions(),
                                  CancelCallback shouldCancel = CancelCallback(),
                                  ProgressCallback onProgress = ProgressCallback());
+
+PixelSample samplePixel(const QImage& left,
+                        const QImage& right,
+                        int x,
+                        int y,
+                        const ImageCompareOptions& options = ImageCompareOptions());
 
 bool saveDifferenceImage(const QString& path,
                          const QImage& image,

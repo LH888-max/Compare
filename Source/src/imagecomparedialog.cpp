@@ -6,16 +6,22 @@
 #include "responsivecommandbar.h"
 #include "workflowux.h"
 
+#include <QAction>
+#include <QApplication>
 #include <QButtonGroup>
 #include <QCheckBox>
-#include <QAction>
+#include <QClipboard>
+#include <QColorDialog>
+#include <QContextMenuEvent>
 #include <QDir>
+#include <QEvent>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
@@ -138,6 +144,16 @@ public:
         ratioChanged_ = handler;
     }
 
+    void setHoverHandler(const std::function<void(const QPoint&, const QSize&)>& handler)
+    {
+        hoverChanged_ = handler;
+    }
+
+    void setLeaveHandler(const std::function<void()>& handler)
+    {
+        hoverLeft_ = handler;
+    }
+
 protected:
     void mousePressEvent(QMouseEvent* event) override
     {
@@ -157,7 +173,14 @@ protected:
             event->accept();
             return;
         }
+        emitHoverAt(event->position().toPoint());
         QWidget::mouseMoveEvent(event);
+    }
+
+    void leaveEvent(QEvent* event) override
+    {
+        if (hoverLeft_) hoverLeft_();
+        QWidget::leaveEvent(event);
     }
 
     void mouseReleaseEvent(QMouseEvent* event) override
@@ -265,10 +288,32 @@ private:
         update();
     }
 
+    void emitHoverAt(const QPoint& pos)
+    {
+        if (!hoverChanged_ || targetRect_.width() <= 0 || targetRect_.height() <= 0) {
+            return;
+        }
+        if (!targetRect_.contains(pos)) {
+            if (hoverLeft_) hoverLeft_();
+            return;
+        }
+        const QSize baseSize = !left_.isNull() ? left_.size() : right_.size();
+        if (baseSize.isEmpty()) return;
+        const int tx = qBound(0,
+            (pos.x() - targetRect_.left()) * baseSize.width() / targetRect_.width(),
+            baseSize.width() - 1);
+        const int ty = qBound(0,
+            (pos.y() - targetRect_.top()) * baseSize.height() / targetRect_.height(),
+            baseSize.height() - 1);
+        hoverChanged_(QPoint(tx, ty), baseSize);
+    }
+
     QImage left_;
     QImage right_;
     QRect targetRect_;
     std::function<void(int)> ratioChanged_;
+    std::function<void(const QPoint&, const QSize&)> hoverChanged_;
+    std::function<void()> hoverLeft_;
     int mode_ = 1;
     int ratio_ = 50;
     bool dragging_ = false;
@@ -486,9 +531,27 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     QHBoxLayout* sessionAdvancedLayout = new QHBoxLayout(sessionAdvancedRow);
     sessionAdvancedLayout->setContentsMargins(0, 0, 0, 0);
     sessionAdvancedLayout->setSpacing(6);
+    ignoreColorCheck_ = new QCheckBox(text("忽略颜色"), sessionAdvancedRow);
+    ignoreColorCheck_->setObjectName(QStringLiteral("imageIgnoreColorCheck"));
+    ignoreColorCheck_->setToolTip(text("忽略匹配指定颜色的像素，不计入差异统计与差异区域"));
+    ignoreColorBtn_ = new QPushButton(sessionAdvancedRow);
+    ignoreColorBtn_->setObjectName(QStringLiteral("imageIgnoreColorButton"));
+    ignoreColorBtn_->setProperty("compactAction", true);
+    ignoreColorBtn_->setToolTip(text("点击选择忽略颜色；也可在图像预览区右键拾取当前像素颜色"));
+    ignoreTolSpin_ = new QSpinBox(sessionAdvancedRow);
+    ignoreTolSpin_->setObjectName(QStringLiteral("imageIgnoreTolerance"));
+    ignoreTolSpin_->setRange(0, 255);
+    ignoreTolSpin_->setValue(0);
+    ignoreTolSpin_->setSuffix(text(" / 255"));
+    ignoreTolSpin_->setToolTip(text("忽略颜色的通道匹配容差（0 为精确匹配）"));
+    updateIgnoreColorBtn();
     sessionAdvancedLayout->addWidget(new QLabel(text("通道容差"), sessionAdvancedRow));
     sessionAdvancedLayout->addWidget(toleranceSpin_);
     sessionAdvancedLayout->addWidget(alphaCheck_);
+    sessionAdvancedLayout->addWidget(ignoreColorCheck_);
+    sessionAdvancedLayout->addWidget(ignoreColorBtn_);
+    sessionAdvancedLayout->addWidget(new QLabel(text("忽略容差"), sessionAdvancedRow));
+    sessionAdvancedLayout->addWidget(ignoreTolSpin_);
     sessionAdvancedLayout->addStretch(1);
     sessionAdvancedRow->setVisible(false);
 
@@ -572,6 +635,45 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     sessionContentLayout->addWidget(previewControls);
     sessionContentLayout->addWidget(viewportStack_, 1);
 
+    QWidget* pixelBar = new QWidget(sessionContent);
+    pixelBar->setObjectName(QStringLiteral("imagePixelBar"));
+    pixelBar->setFixedHeight(24);
+    QHBoxLayout* pixelLayout = new QHBoxLayout(pixelBar);
+    pixelLayout->setContentsMargins(8, 2, 8, 2);
+    pixelLayout->setSpacing(6);
+    leftSwatch_ = new QLabel(pixelBar);
+    leftSwatch_->setObjectName(QStringLiteral("imageLeftPixelSwatch"));
+    leftSwatch_->setFixedSize(14, 14);
+    rightSwatch_ = new QLabel(pixelBar);
+    rightSwatch_->setObjectName(QStringLiteral("imageRightPixelSwatch"));
+    rightSwatch_->setFixedSize(14, 14);
+    pixelInfoLabel_ = new QLabel(pixelBar);
+    pixelInfoLabel_->setObjectName(QStringLiteral("imagePixelInfo"));
+    pixelInfoLabel_->setFont(apptheme::monoFont(8));
+    pixelInfoLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    pixelLayout->addWidget(new QLabel(text("A"), pixelBar));
+    pixelLayout->addWidget(leftSwatch_);
+    pixelLayout->addWidget(new QLabel(text("B"), pixelBar));
+    pixelLayout->addWidget(rightSwatch_);
+    pixelLayout->addWidget(pixelInfoLabel_, 1);
+    sessionContentLayout->addWidget(pixelBar);
+    resetPixelInfo();
+
+    for (QLabel* previewLabel : {leftImageLabel_, rightImageLabel_, differenceImageLabel_}) {
+        previewLabel->setMouseTracking(true);
+        previewLabel->installEventFilter(this);
+    }
+    blendCanvas_->setHoverHandler([this](const QPoint& transPos, const QSize&) {
+        const QSize origSize = !leftPreviewImage_.isNull()
+            ? leftPreviewImage_.size() : rightPreviewImage_.size();
+        if (origSize.isEmpty()) return;
+        const QPoint orig = inverseTransformPos(transPos, origSize);
+        inspectPixel(orig.x(), orig.y());
+    });
+    blendCanvas_->setLeaveHandler([this]() {
+        resetPixelInfo();
+    });
+
     auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathsWidget, this);
     sessionHeader->addExtension(imageMetadataRow);
     sessionHeader->addExtension(sessionAdvancedRow);
@@ -645,6 +747,20 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     connect(toleranceSpin_, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
             this, &ImageCompareDialog::notifyInputsChanged);
     connect(alphaCheck_, &QCheckBox::toggled, this, &ImageCompareDialog::notifyInputsChanged);
+    connect(ignoreColorCheck_, &QCheckBox::toggled, this, [this]() {
+        notifyInputsChanged();
+        if (lastInspectedPos_.x() >= 0) {
+            inspectPixel(lastInspectedPos_.x(), lastInspectedPos_.y());
+        }
+    });
+    connect(ignoreTolSpin_, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
+            this, [this]() {
+        notifyInputsChanged();
+        if (lastInspectedPos_.x() >= 0) {
+            inspectPixel(lastInspectedPos_.x(), lastInspectedPos_.y());
+        }
+    });
+    connect(ignoreColorBtn_, &QPushButton::clicked, this, &ImageCompareDialog::pickIgnoreColor);
     connect(leftButton_, &QPushButton::clicked, this, &ImageCompareDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &ImageCompareDialog::browseRight);
     connect(startButton_, &QPushButton::clicked, this, &ImageCompareDialog::startCompare);
@@ -779,7 +895,10 @@ QJsonObject ImageCompareDialog::sessionState() const
     return {{QStringLiteral("imageLeftPath"), leftEdit_->text()},
             {QStringLiteral("imageRightPath"), rightEdit_->text()},
             {QStringLiteral("imageTolerance"), toleranceSpin_->value()},
-            {QStringLiteral("imageCompareAlpha"), alphaCheck_->isChecked()}};
+            {QStringLiteral("imageCompareAlpha"), alphaCheck_->isChecked()},
+            {QStringLiteral("imageIgnoreColorEnabled"), ignoreColorCheck_->isChecked()},
+            {QStringLiteral("imageIgnoreColor"), ignoreColor_.name(QColor::HexArgb)},
+            {QStringLiteral("imageIgnoreTolerance"), ignoreTolSpin_->value()}};
 }
 
 bool ImageCompareDialog::restoreState(const QJsonObject& state, QString* error)
@@ -793,8 +912,248 @@ bool ImageCompareDialog::restoreState(const QJsonObject& state, QString* error)
     rightEdit_->setText(state.value(QStringLiteral("imageRightPath")).toString());
     toleranceSpin_->setValue(state.value(QStringLiteral("imageTolerance")).toInt());
     alphaCheck_->setChecked(state.value(QStringLiteral("imageCompareAlpha")).toBool(true));
+    ignoreColorCheck_->setChecked(
+        state.value(QStringLiteral("imageIgnoreColorEnabled")).toBool(false));
+    const QColor restoredColor(
+        state.value(QStringLiteral("imageIgnoreColor")).toString(QStringLiteral("#ffff00ff")));
+    ignoreColor_ = restoredColor.isValid() ? restoredColor : QColor(255, 0, 255, 255);
+    ignoreTolSpin_->setValue(state.value(QStringLiteral("imageIgnoreTolerance")).toInt(0));
+    updateIgnoreColorBtn();
     restoring_ = false;
     return true;
+}
+
+imagecompare::ImageCompareOptions ImageCompareDialog::currentOptions() const
+{
+    imagecompare::ImageCompareOptions options;
+    options.channelTolerance = toleranceSpin_->value();
+    options.includeAlpha = alphaCheck_->isChecked();
+    options.createDifferenceImage = true;
+    options.ignoreColorEnabled = ignoreColorCheck_ && ignoreColorCheck_->isChecked();
+    options.ignoreColor = ignoreColor_.rgba();
+    options.ignoreTolerance = ignoreTolSpin_ ? ignoreTolSpin_->value() : 0;
+    return options;
+}
+
+void ImageCompareDialog::updateIgnoreColorBtn()
+{
+    if (!ignoreColorBtn_) return;
+    QPixmap swatch(12, 12);
+    swatch.fill(ignoreColor_);
+    QPainter p(&swatch);
+    p.setPen(QColor(120, 128, 140));
+    p.drawRect(0, 0, 11, 11);
+    ignoreColorBtn_->setIcon(QIcon(swatch));
+    ignoreColorBtn_->setText(ignoreColor_.name(QColor::HexRgb).toUpper());
+}
+
+void ImageCompareDialog::setIgnoreColor(const QColor& color, bool enable)
+{
+    if (!color.isValid()) return;
+    ignoreColor_ = color;
+    if (ignoreColorCheck_) {
+        ignoreColorCheck_->setChecked(enable);
+    }
+    updateIgnoreColorBtn();
+    notifyInputsChanged();
+    if (lastInspectedPos_.x() >= 0) {
+        inspectPixel(lastInspectedPos_.x(), lastInspectedPos_.y());
+    }
+}
+
+void ImageCompareDialog::pickIgnoreColor()
+{
+    if (busy()) return;
+    const QColor chosen = QColorDialog::getColor(
+        ignoreColor_, this, text("选择忽略颜色"), QColorDialog::ShowAlphaChannel);
+    if (!chosen.isValid()) return;
+    setIgnoreColor(chosen, true);
+}
+
+void ImageCompareDialog::resetPixelInfo()
+{
+    lastInspectedPos_ = QPoint(-1, -1);
+    setProperty("imageLastInspectedPixel", QPoint(-1, -1));
+    if (leftSwatch_) {
+        leftSwatch_->setStyleSheet(QStringLiteral("border:1px solid #888;border-radius:3px;"));
+    }
+    if (rightSwatch_) {
+        rightSwatch_->setStyleSheet(QStringLiteral("border:1px solid #888;border-radius:3px;"));
+    }
+    if (pixelInfoLabel_) {
+        pixelInfoLabel_->setText(
+            text("移动鼠标至图像查看坐标与 RGBA 差值（右键可将当前像素设为忽略色）"));
+        pixelInfoLabel_->setToolTip(pixelInfoLabel_->text());
+    }
+}
+
+void ImageCompareDialog::inspectPixel(int x, int y)
+{
+    if (leftPreviewImage_.isNull() && rightPreviewImage_.isNull()) {
+        resetPixelInfo();
+        return;
+    }
+    const imagecompare::PixelSample s = imagecompare::samplePixel(
+        leftPreviewImage_, rightPreviewImage_, x, y, currentOptions());
+    if (!s.hasA && !s.hasB) {
+        resetPixelInfo();
+        return;
+    }
+    lastInspectedPos_ = QPoint(x, y);
+    setProperty("imageLastInspectedPixel", lastInspectedPos_);
+    const auto formatColor = [](bool has, QRgb rgb) -> QString {
+        if (!has) return text("<无>");
+        const QColor c = QColor::fromRgba(rgb);
+        return text("%1 (%2,%3,%4,%5)")
+            .arg(c.name(QColor::HexRgb).toUpper())
+            .arg(c.red()).arg(c.green()).arg(c.blue()).arg(c.alpha());
+    };
+    const auto applySwatch = [](QLabel* swatch, bool has, QRgb rgb) {
+        if (!swatch) return;
+        if (!has) {
+            swatch->setStyleSheet(QStringLiteral("border:1px dashed #888;border-radius:3px;"));
+            return;
+        }
+        const QColor c = QColor::fromRgba(rgb);
+        swatch->setStyleSheet(
+            QStringLiteral("background:rgba(%1,%2,%3,%4);border:1px solid #888;border-radius:3px;")
+                .arg(c.red()).arg(c.green()).arg(c.blue()).arg(c.alpha()));
+    };
+    applySwatch(leftSwatch_, s.hasA, s.colorA);
+    applySwatch(rightSwatch_, s.hasB, s.colorB);
+    const QString state = s.ignored
+        ? text("已忽略")
+        : (s.different ? text("差异") : text("相同"));
+    const QString info = text("(%1, %2)  A %3  |  B %4  |  Δ(%5,%6,%7,%8) 最大 %9 · %10")
+        .arg(x).arg(y)
+        .arg(formatColor(s.hasA, s.colorA))
+        .arg(formatColor(s.hasB, s.colorB))
+        .arg(s.diffR).arg(s.diffG).arg(s.diffB).arg(s.diffA)
+        .arg(s.maxDiff)
+        .arg(state);
+    if (pixelInfoLabel_) {
+        pixelInfoLabel_->setText(info);
+        pixelInfoLabel_->setToolTip(info);
+    }
+}
+
+QPoint ImageCompareDialog::inverseTransformPos(const QPoint& transPos,
+                                               const QSize& origSize) const
+{
+    if (origSize.isEmpty()) return QPoint(-1, -1);
+    const int w = origSize.width();
+    const int h = origSize.height();
+    int fx = transPos.x();
+    int fy = transPos.y();
+    if (rotationDegrees_ == 90) {
+        fx = transPos.y();
+        fy = h - 1 - transPos.x();
+    } else if (rotationDegrees_ == 180) {
+        fx = w - 1 - transPos.x();
+        fy = h - 1 - transPos.y();
+    } else if (rotationDegrees_ == 270) {
+        fx = w - 1 - transPos.y();
+        fy = transPos.x();
+    }
+    const int x = flipHorizontal_ ? (w - 1 - fx) : fx;
+    const int y = flipVertical_ ? (h - 1 - fy) : fy;
+    return QPoint(qBound(0, x, w - 1), qBound(0, y, h - 1));
+}
+
+QPoint ImageCompareDialog::mapPreviewPos(const QLabel* label,
+                                         const QPoint& pos,
+                                         const QSize& origSize) const
+{
+    if (!label || origSize.isEmpty()) return QPoint(-1, -1);
+    const QPixmap pm = label->pixmap();
+    if (pm.isNull() || pm.width() <= 0 || pm.height() <= 0) return QPoint(-1, -1);
+    const int ox = (label->width() - pm.width()) / 2;
+    const int oy = (label->height() - pm.height()) / 2;
+    const int rx = pos.x() - ox;
+    const int ry = pos.y() - oy;
+    if (rx < 0 || rx >= pm.width() || ry < 0 || ry >= pm.height()) {
+        return QPoint(-1, -1);
+    }
+    const QSize transSize = (rotationDegrees_ == 90 || rotationDegrees_ == 270)
+        ? QSize(origSize.height(), origSize.width())
+        : origSize;
+    const int tx = qBound(0, rx * transSize.width() / pm.width(), transSize.width() - 1);
+    const int ty = qBound(0, ry * transSize.height() / pm.height(), transSize.height() - 1);
+    return inverseTransformPos(QPoint(tx, ty), origSize);
+}
+
+void ImageCompareDialog::showPixelContextMenu(const QPoint& globalPos, int x, int y)
+{
+    const imagecompare::PixelSample s = imagecompare::samplePixel(
+        leftPreviewImage_, rightPreviewImage_, x, y, currentOptions());
+    if (!s.hasA && !s.hasB) return;
+    QMenu menu(this);
+    QAction* ignoreLeft = nullptr;
+    QAction* ignoreRight = nullptr;
+    if (s.hasA) {
+        ignoreLeft = menu.addAction(
+            text("将左侧像素 %1 设为忽略色并重比")
+                .arg(QColor::fromRgba(s.colorA).name(QColor::HexRgb).toUpper()));
+        ignoreLeft->setEnabled(!busy());
+    }
+    if (s.hasB) {
+        ignoreRight = menu.addAction(
+            text("将右侧像素 %1 设为忽略色并重比")
+                .arg(QColor::fromRgba(s.colorB).name(QColor::HexRgb).toUpper()));
+        ignoreRight->setEnabled(!busy());
+    }
+    menu.addSeparator();
+    QAction* copyInfo = menu.addAction(text("复制当前像素详情"));
+    QAction* picked = menu.exec(globalPos);
+    if (!picked) return;
+    if (picked == ignoreLeft) {
+        setIgnoreColor(QColor::fromRgba(s.colorA), true);
+        if (canRecompare() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+            startCompare();
+        }
+    } else if (picked == ignoreRight) {
+        setIgnoreColor(QColor::fromRgba(s.colorB), true);
+        if (canRecompare() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+            startCompare();
+        }
+    } else if (picked == copyInfo && pixelInfoLabel_) {
+        QApplication::clipboard()->setText(pixelInfoLabel_->text());
+    }
+}
+
+bool ImageCompareDialog::eventFilter(QObject* watched, QEvent* event)
+{
+    const QLabel* targetLabel = nullptr;
+    QSize origSize;
+    if (watched == leftImageLabel_) {
+        targetLabel = leftImageLabel_;
+        origSize = leftPreviewImage_.size();
+    } else if (watched == rightImageLabel_) {
+        targetLabel = rightImageLabel_;
+        origSize = rightPreviewImage_.size();
+    } else if (watched == differenceImageLabel_) {
+        targetLabel = differenceImageLabel_;
+        origSize = differencePreviewImage_.size();
+    }
+    if (targetLabel) {
+        if (event->type() == QEvent::MouseMove) {
+            auto* me = static_cast<QMouseEvent*>(event);
+            const QPoint pt = mapPreviewPos(targetLabel, me->position().toPoint(), origSize);
+            if (pt.x() >= 0) inspectPixel(pt.x(), pt.y());
+            else resetPixelInfo();
+        } else if (event->type() == QEvent::Leave) {
+            resetPixelInfo();
+        } else if (event->type() == QEvent::ContextMenu) {
+            auto* ce = static_cast<QContextMenuEvent*>(event);
+            const QPoint pt = mapPreviewPos(targetLabel, ce->pos(), origSize);
+            if (pt.x() >= 0) {
+                inspectPixel(pt.x(), pt.y());
+                showPixelContextMenu(ce->globalPos(), pt.x(), pt.y());
+                return true;
+            }
+        }
+    }
+    return QDialog::eventFilter(watched, event);
 }
 
 void ImageCompareDialog::resizeEvent(QResizeEvent* event)
@@ -869,10 +1228,7 @@ void ImageCompareDialog::startCompare()
         return;
     }
 
-    imagecompare::ImageCompareOptions options;
-    options.channelTolerance = toleranceSpin_->value();
-    options.includeAlpha = alphaCheck_->isChecked();
-    options.createDifferenceImage = true;
+    const imagecompare::ImageCompareOptions options = currentOptions();
     comparedLeftPath_ = leftPath;
     comparedRightPath_ = rightPath;
     leftImageLabel_->clear();
@@ -956,6 +1312,8 @@ void ImageCompareDialog::comparisonCompleted(
     differenceRegionBlockHeight_ = result.regionHeight;
     refreshPreviews();
     setPreview(true);
+    setProperty("imageIgnoredPixels", static_cast<qulonglong>(result.ignoredPixels));
+    resetPixelInfo();
     const QString bounds = result.differenceBounds.isNull()
         ? text("无")
         : text("(%1,%2) %3×%4")
@@ -963,8 +1321,11 @@ void ImageCompareDialog::comparisonCompleted(
               .arg(result.differenceBounds.y())
               .arg(result.differenceBounds.width())
               .arg(result.differenceBounds.height());
+    const QString ignoredText = result.ignoredPixels > 0
+        ? text("；已忽略像素 %1").arg(result.ignoredPixels)
+        : QString();
     statusLabel_->setText(
-        text("图像比较完成：A %1×%2，B %3×%4；差异像素 %5 / %6；最大通道差 %7；差异边界 %8。")
+        text("图像比较完成：A %1×%2，B %3×%4；差异像素 %5 / %6%9；最大通道差 %7；差异边界 %8。")
             .arg(result.widthA)
             .arg(result.heightA)
             .arg(result.widthB)
@@ -972,7 +1333,8 @@ void ImageCompareDialog::comparisonCompleted(
             .arg(result.differingPixels)
             .arg(result.totalPixels)
             .arg(result.maxChannelDifference)
-            .arg(bounds));
+            .arg(bounds)
+            .arg(ignoredText));
 }
 
 void ImageCompareDialog::comparisonCanceled()
@@ -994,6 +1356,9 @@ void ImageCompareDialog::setRunning(bool running)
     rightButton_->setEnabled(!running);
     toleranceSpin_->setEnabled(!running);
     alphaCheck_->setEnabled(!running);
+    if (ignoreColorCheck_) ignoreColorCheck_->setEnabled(!running);
+    if (ignoreColorBtn_) ignoreColorBtn_->setEnabled(!running);
+    if (ignoreTolSpin_) ignoreTolSpin_->setEnabled(!running);
     swapButton_->setEnabled(!running);
     startButton_->setEnabled(!running);
     cancelButton_->setEnabled(running);
