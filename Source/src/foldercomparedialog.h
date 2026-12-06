@@ -58,6 +58,10 @@ public:
     bool selectRel(const QString& relPath);
     void diffPos(const QString& currentRel, int* pos, int* total) const;
     bool copyRel(const QString& relPath, bool toRight, QString* error = nullptr);
+    bool canPrint() const;
+    void printPreview();
+    void promptExportPdf();
+    Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
 
 signals:
     void busyChanged();
@@ -142,6 +146,8 @@ private:
     QPushButton* startButton_;
     QAction* recompareAction_ = nullptr;
     QAction* cancelAction_ = nullptr;
+    QAction* printPreviewAction_ = nullptr;
+    QAction* exportPdfAction_ = nullptr;
     QAction* filterActions_[3] = {};
     QPushButton* cancelButton_;
     QComboBox* filterCombo_;

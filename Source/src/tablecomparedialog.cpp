@@ -3,6 +3,7 @@
 #include "apptheme.h"
 #include "formatregistry.h"
 #include "htmltableparser.h"
+#include "printbus.h"
 #include "tablecomparethread.h"
 #include "tablereport.h"
 #include "xlsx_table_adapter.h"
@@ -446,6 +447,8 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
       leftBrowseAction_(new QAction(text("选择左侧表格..."), this)),
       rightBrowseAction_(new QAction(text("选择右侧表格..."), this)),
       exportAction_(new QAction(text("导出报告 (CSV / HTML)..."), this)),
+      printPreviewAction_(new QAction(text("打印预览..."), this)),
+      exportPdfAction_(new QAction(text("导出 PDF..."), this)),
       advancedAction_(new QAction(text("高级规则"), this)),
       advancedWidget_(new QWidget(this)),
       pairedResults_(new PairedResultView(this)),
@@ -463,6 +466,10 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     connect(leftBrowseAction_, &QAction::triggered, this, &TableCompareDialog::browseLeft);
     connect(rightBrowseAction_, &QAction::triggered, this, &TableCompareDialog::browseRight);
     connect(exportAction_, &QAction::triggered, this, &TableCompareDialog::exportReport);
+    printPreviewAction_->setObjectName(QStringLiteral("tablePrintPreviewAction"));
+    exportPdfAction_->setObjectName(QStringLiteral("tableExportPdfAction"));
+    connect(printPreviewAction_, &QAction::triggered, this, &TableCompareDialog::printPreview);
+    connect(exportPdfAction_, &QAction::triggered, this, &TableCompareDialog::promptExportPdf);
     connect(advancedAction_, &QAction::triggered, advancedButton_, &QToolButton::click);
     qRegisterMetaType<tablecompare::TableCompareResult>(
         "tablecompare::TableCompareResult");
@@ -806,7 +813,9 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
                              {QString(), nullptr, cancelAction_}};
     shellCommands.file = {{QString(), nullptr, leftBrowseAction_},
                           {QString(), nullptr, rightBrowseAction_},
-                          {QString(), nullptr, exportAction_}};
+                          {QString(), nullptr, exportAction_},
+                          {QString(), nullptr, printPreviewAction_},
+                          {QString(), nullptr, exportPdfAction_}};
     shellCommands.tools = {{QString(), nullptr, advancedAction_}};
 
     QVBoxLayout* layout = new QVBoxLayout(this);
@@ -1462,8 +1471,60 @@ void TableCompareDialog::setRunning(bool running)
     leftBrowseAction_->setEnabled(!running);
     rightBrowseAction_->setEnabled(!running);
     exportAction_->setEnabled(!running && lastResult_.ok);
+    if (printPreviewAction_) printPreviewAction_->setEnabled(canPrint());
+    if (exportPdfAction_) exportPdfAction_->setEnabled(canPrint());
     advancedAction_->setEnabled(!running);
     emit busyChanged();
+}
+
+bool TableCompareDialog::canPrint() const
+{
+    return !busy() && lastResult_.ok;
+}
+
+bool TableCompareDialog::exportPdfReport(const QString& path, QString* error) const
+{
+    if (!canPrint()) {
+        if (error) *error = text("当前没有可导出的表格比较结果。");
+        return false;
+    }
+    printbus::PrintJob job;
+    job.title = text("表格比较报告");
+    job.html = tablecompare::buildTableReportHtml(
+        lastLeftPath_, lastRightPath_, lastOptions_, lastResult_);
+    job.suggestedPdfName = QStringLiteral("Compare_Table_Report.pdf");
+    return printbus::exportPdf(job, path, error);
+}
+
+void TableCompareDialog::printPreview()
+{
+    if (!canPrint()) {
+        statusLabel_->setText(text("请先完成表格比较再进行打印预览。"));
+        return;
+    }
+    printbus::PrintJob job;
+    job.title = text("表格比较报告");
+    job.html = tablecompare::buildTableReportHtml(
+        lastLeftPath_, lastRightPath_, lastOptions_, lastResult_);
+    job.suggestedPdfName = QStringLiteral("Compare_Table_Report.pdf");
+    printbus::preview(this, job);
+}
+
+void TableCompareDialog::promptExportPdf()
+{
+    if (!canPrint()) {
+        statusLabel_->setText(text("请先完成表格比较再导出 PDF。"));
+        return;
+    }
+    printbus::PrintJob job;
+    job.title = text("表格比较报告");
+    job.html = tablecompare::buildTableReportHtml(
+        lastLeftPath_, lastRightPath_, lastOptions_, lastResult_);
+    job.suggestedPdfName = QStringLiteral("Compare_Table_Report.pdf");
+    QString savedPath;
+    if (printbus::promptExportPdf(this, job, &savedPath)) {
+        statusLabel_->setText(text("表格比较 PDF 已保存：") + QDir::toNativeSeparators(savedPath));
+    }
 }
 
 bool TableCompareDialog::parseKeyColumns(QVector<int>* columns,

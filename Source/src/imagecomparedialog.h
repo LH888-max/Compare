@@ -51,6 +51,10 @@ public:
     void previewSingleSide(bool rightSide, const QString& path);
     Q_INVOKABLE void inspectPixel(int x, int y);
     Q_INVOKABLE void setIgnoreColor(const QColor& color, bool enable = true);
+    bool canPrint() const;
+    void printPreview();
+    void promptExportPdf();
+    Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
 
 signals:
     void busyChanged();
@@ -150,6 +154,8 @@ private:
     QAction* leftBrowseAction_;
     QAction* rightBrowseAction_;
     QAction* saveDifferenceAction_;
+    QAction* printPreviewAction_ = nullptr;
+    QAction* exportPdfAction_ = nullptr;
     QLabel* regionStateLabel_;
     QLabel* previewStateLabel_;
     ImageCompareThread* thread_;

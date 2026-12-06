@@ -52,7 +52,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_INSTALL_BINDIR ".")
 set(QT_DEPLOY_BIN_DIR ".")
 find_package(Qt6 6.8...<6.9 REQUIRED COMPONENTS
-    Core Core5Compat Gui Qml Quick QuickControls2 QuickWidgets Svg Test Widgets ZlibPrivate)
+    Core Core5Compat Gui PrintSupport Qml Quick QuickControls2 QuickWidgets Svg Test Widgets ZlibPrivate)
 qt_standard_project_setup()
 message(STATUS "V3 toolchain: MSVC=${MSVC_VERSION}; compiler=${CMAKE_CXX_COMPILER}; pointer=${CMAKE_SIZEOF_VOID_P} bytes")
 message(STATUS "V3 framework: Qt=${Qt6_VERSION}; generator=${CMAKE_GENERATOR}; C++=${CMAKE_CXX_STANDARD}")
@@ -270,6 +270,8 @@ add_library(bfc_ui STATIC
     src/mediacomparedialog.h
     src/pairedresultview.cpp
     src/pairedresultview.h
+    src/printbus.cpp
+    src/printbus.h
     src/registrycomparedialog.cpp
     src/registrycomparedialog.h
     src/responsivecommandbar.cpp
@@ -294,7 +296,7 @@ add_library(bfc_ui STATIC
 target_compile_options(bfc_ui PRIVATE /utf-8)
 target_link_libraries(bfc_ui
     PUBLIC bfc_application Qt6::Widgets
-    PRIVATE Qt6::Qml Qt6::QuickControls2 Qt6::QuickWidgets Qt6::Svg bfc_qhexedit2
+    PRIVATE Qt6::PrintSupport Qt6::Qml Qt6::QuickControls2 Qt6::QuickWidgets Qt6::Svg bfc_qhexedit2
 )
 
 # --- Build-time dependency boundary guard ---
@@ -348,7 +350,7 @@ function(bfc_assert_no_forbidden_deps target)
 endfunction()
 
 set(BFC_UI_AND_QML_DEPS
-    Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickWidgets Qt6::Svg
+    Qt6::Widgets Qt6::PrintSupport Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickWidgets Qt6::Svg
     bfc_ui bfc_qhexedit2
 )
 bfc_assert_no_forbidden_deps(bfc_domain FORBIDDEN
@@ -566,6 +568,7 @@ add_bfc_test(text_edit_ui_tests test_texteditdialog texteditdialog bfc_ui)
 add_bfc_test(text_merge_ui_tests test_textmergedialog textmergedialog bfc_ui)
 add_bfc_test(text_ui_tests test_textcomparedialog textcomparedialog bfc_ui)
 target_sources(test_textcomparedialog PRIVATE compare_app/compare_resources.qrc)
+add_bfc_test(tests test_printbus printbus bfc_ui)
 
 set_target_properties(test_cli_process PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/cli_process_tests/release"

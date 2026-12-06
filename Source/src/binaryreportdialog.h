@@ -26,6 +26,8 @@ private slots:
     void exportHtml();
     void exportJson();
     void exportCsv();
+    void printPreview();
+    void exportPdf();
 
 private:
     void exportReport(const QString& extension, const QString& filter);

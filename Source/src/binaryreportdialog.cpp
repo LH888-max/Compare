@@ -1,4 +1,5 @@
 #include "binaryreportdialog.h"
+#include "printbus.h"
 
 #include <QAbstractTableModel>
 #include <QComboBox>
@@ -208,7 +209,7 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     typeSummary->setObjectName(QStringLiteral("reportTypeSummary"));
 
     QLabel* scope = new QLabel(
-        text("导出范围：当前有界保留的二进制差异及完整性状态。HTML、JSON、CSV 可用；如需打印，请先导出 HTML 后在浏览器中打印。"),
+        text("导出范围：当前有界保留的二进制差异及完整性状态。支持 HTML、JSON、CSV、PDF 导出与直接打印预览。"),
         this);
     scope->setObjectName(QStringLiteral("reportExportScope"));
     scope->setWordWrap(true);
@@ -235,12 +236,18 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     QPushButton* exportHtmlButton = new QPushButton(text("导出 HTML"), this);
     QPushButton* exportJsonButton = new QPushButton(text("导出 JSON"), this);
     QPushButton* exportCsvButton = new QPushButton(text("导出 CSV"), this);
+    QPushButton* printPreviewButton = new QPushButton(text("打印预览..."), this);
+    QPushButton* exportPdfButton = new QPushButton(text("导出 PDF..."), this);
     exportHtmlButton->setObjectName(QStringLiteral("exportHtmlButton"));
     exportJsonButton->setObjectName(QStringLiteral("exportJsonButton"));
     exportCsvButton->setObjectName(QStringLiteral("exportCsvButton"));
+    printPreviewButton->setObjectName(QStringLiteral("printPreviewButton"));
+    exportPdfButton->setObjectName(QStringLiteral("exportPdfButton"));
     exportHtmlButton->setToolTip(scope->text());
     exportJsonButton->setToolTip(scope->text());
     exportCsvButton->setToolTip(scope->text());
+    printPreviewButton->setToolTip(text("打开打印预览对话框并支持直接打印"));
+    exportPdfButton->setToolTip(text("将当前二进制差异报告直接导出为 PDF 文档"));
     exportHtmlButton->setProperty("primaryAction", true);
     QDialogButtonBox* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     buttons->button(QDialogButtonBox::Close)->setText(text("关闭"));
@@ -255,6 +262,8 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     buttonLayout->addWidget(exportHtmlButton);
     buttonLayout->addWidget(exportJsonButton);
     buttonLayout->addWidget(exportCsvButton);
+    buttonLayout->addWidget(printPreviewButton);
+    buttonLayout->addWidget(exportPdfButton);
     buttonLayout->addStretch();
     buttonLayout->addWidget(buttons);
 
@@ -277,6 +286,8 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     connect(exportHtmlButton, &QPushButton::clicked, this, &BinaryReportDialog::exportHtml);
     connect(exportJsonButton, &QPushButton::clicked, this, &BinaryReportDialog::exportJson);
     connect(exportCsvButton, &QPushButton::clicked, this, &BinaryReportDialog::exportCsv);
+    connect(printPreviewButton, &QPushButton::clicked, this, &BinaryReportDialog::printPreview);
+    connect(exportPdfButton, &QPushButton::clicked, this, &BinaryReportDialog::exportPdf);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::close);
 
     applyFilter(0);
@@ -311,6 +322,28 @@ void BinaryReportDialog::exportJson()
 void BinaryReportDialog::exportCsv()
 {
     exportReport(QStringLiteral("csv"), text("CSV 报告 (*.csv)"));
+}
+
+void BinaryReportDialog::printPreview()
+{
+    printbus::PrintJob job;
+    job.title = text("二进制差异报告");
+    job.html = binaryreport::buildHtml(data_);
+    job.suggestedPdfName = QStringLiteral("Compare_Binary_Report.pdf");
+    printbus::preview(this, job);
+}
+
+void BinaryReportDialog::exportPdf()
+{
+    printbus::PrintJob job;
+    job.title = text("二进制差异报告");
+    job.html = binaryreport::buildHtml(data_);
+    job.suggestedPdfName = QStringLiteral("Compare_Binary_Report.pdf");
+    QString savedPath;
+    if (printbus::promptExportPdf(this, job, &savedPath)) {
+        QMessageBox::information(this, text("导出完成"),
+                                 text("PDF 差异报告已保存：\n") + QDir::toNativeSeparators(savedPath));
+    }
 }
 
 void BinaryReportDialog::exportReport(const QString& extension, const QString& filter)

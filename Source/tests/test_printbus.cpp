@@ -1,0 +1,192 @@
+#include "binaryreport.h"
+#include "binaryreportdialog.h"
+#include "folderreport.h"
+#include "imagecomparedialog.h"
+#include "printbus.h"
+#include "tablereport.h"
+#include "textreport.h"
+
+#include <QApplication>
+#include <QFile>
+#include <QImage>
+#include <QPushButton>
+#include <QTemporaryDir>
+
+#include <iostream>
+
+namespace {
+
+bool require(bool condition, const char* message)
+{
+    if (!condition) {
+        std::cerr << "FAILED: " << message << std::endl;
+    }
+    return condition;
+}
+
+bool isValidPdf(const QString& path)
+{
+    QFile f(path);
+    if (!f.exists() || f.size() < 200 || !f.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+    return f.read(5) == "%PDF-";
+}
+
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    QApplication app(argc, argv);
+    QTemporaryDir dir;
+    if (!require(dir.isValid(), "temporary directory should be valid")) {
+        return 1;
+    }
+    int failures = 0;
+
+    // 1. Text HTML builder + save + PDF export
+    {
+        textcompare::TextCompareOptions opts;
+        textcompare::TextDifference diff;
+        diff.kind = textcompare::Modified;
+        diff.lineA = 1;
+        diff.lineB = 1;
+        diff.textA = QString::fromUtf8("中文旧行 <script>x</script>");
+        diff.textB = QString::fromUtf8("中文新行 & 校验");
+        const QString html = textcompare::buildTextReportHtml(
+            QStringLiteral("left.txt"), QStringLiteral("right.txt"), opts, 1, false, {diff});
+        failures += !require(html.contains(QString::fromUtf8("Compare 文本比较报告"))
+                                 && html.contains(QStringLiteral("&lt;script&gt;"))
+                                 && !html.contains(QStringLiteral("<script>x</script>")),
+                             "text HTML report should escape content and contain Chinese header");
+        const QString htmlPath = dir.filePath(QStringLiteral("text_report.html"));
+        QString err;
+        failures += !require(textcompare::saveTextReportHtml(
+                                 htmlPath, QStringLiteral("left.txt"), QStringLiteral("right.txt"),
+                                 opts, 1, false, {diff}, &err),
+                             "saveTextReportHtml should write valid HTML file");
+
+        printbus::PrintJob job;
+        job.title = QString::fromUtf8("文本比较报告");
+        job.html = html;
+        const QString pdfPath = dir.filePath(QStringLiteral("text_report.pdf"));
+        failures += !require(printbus::exportPdf(job, pdfPath, &err) && isValidPdf(pdfPath),
+                             "printbus should export valid PDF from text HTML report");
+    }
+
+    // 2. Folder HTML report -> PDF export
+    {
+        foldercompare::FolderEntry entry;
+        entry.relativePath = QString::fromUtf8("子目录/测试.txt");
+        entry.status = foldercompare::Different;
+        entry.leftSize = 128;
+        entry.rightSize = 256;
+        const QString html = foldercompare::buildFolderReportHtml(
+            QStringLiteral("C:/A"), QStringLiteral("C:/B"), {entry});
+        printbus::PrintJob job;
+        job.title = QString::fromUtf8("文件夹比较报告");
+        job.html = html;
+        QString err;
+        const QString pdfPath = dir.filePath(QStringLiteral("folder_report.pdf"));
+        failures += !require(printbus::exportPdf(job, pdfPath, &err) && isValidPdf(pdfPath),
+                             "printbus should export valid PDF from folder HTML report");
+    }
+
+    // 3. Table HTML report -> PDF export
+    {
+        tablecompare::TableCompareOptions opts;
+        tablecompare::TableCompareResult res;
+        res.ok = true;
+        res.progress.differencesFound = 1;
+        tablecompare::TableDifference d;
+        d.kind = tablecompare::Modified;
+        d.rowA = 2;
+        d.rowB = 2;
+        d.key = QStringLiteral("ID-1");
+        d.changedColumns = {1};
+        d.previewA = QStringLiteral("10.0");
+        d.previewB = QStringLiteral("12.5");
+        res.differences.append(d);
+        printbus::PrintJob job;
+        job.title = QString::fromUtf8("表格比较报告");
+        job.html = tablecompare::buildTableReportHtml(
+            QStringLiteral("a.csv"), QStringLiteral("b.csv"), opts, res);
+        QString err;
+        const QString pdfPath = dir.filePath(QStringLiteral("table_report.pdf"));
+        failures += !require(printbus::exportPdf(job, pdfPath, &err) && isValidPdf(pdfPath),
+                             "printbus should export valid PDF from table HTML report");
+    }
+
+    // 4. Binary HTML report + BinaryReportDialog print/PDF buttons
+    {
+        binaryreport::Data data;
+        data.status = binaryreport::CompletedDifferent;
+        data.leftPath = QStringLiteral("a.bin");
+        data.rightPath = QStringLiteral("b.bin");
+        data.sizeA = 64;
+        data.sizeB = 64;
+        data.totalBytes = 64;
+        data.bytesCompared = 64;
+        bincompare::DifferenceRange r;
+        r.offsetA = 8;
+        r.offsetB = 8;
+        r.lengthA = 2;
+        r.lengthB = 2;
+        r.sampleA = {0xAA, 0xBB};
+        r.sampleB = {0xCC, 0xDD};
+        data.differences.append(r);
+
+        printbus::PrintJob job;
+        job.title = QString::fromUtf8("二进制差异报告");
+        job.html = binaryreport::buildHtml(data);
+        QString err;
+        const QString pdfPath = dir.filePath(QStringLiteral("binary_report.pdf"));
+        failures += !require(printbus::exportPdf(job, pdfPath, &err) && isValidPdf(pdfPath),
+                             "printbus should export valid PDF from binary HTML report");
+
+        BinaryReportDialog dlg(data);
+        QPushButton* previewBtn = dlg.findChild<QPushButton*>(QStringLiteral("printPreviewButton"));
+        QPushButton* pdfBtn = dlg.findChild<QPushButton*>(QStringLiteral("exportPdfButton"));
+        failures += !require(previewBtn && pdfBtn && previewBtn->isEnabled() && pdfBtn->isEnabled(),
+                             "BinaryReportDialog should expose enabled print preview and PDF export buttons");
+    }
+
+    // 5. Image compare job -> PDF export + Chinese error validation
+    {
+        QImage imgA(120, 80, QImage::Format_ARGB32);
+        imgA.fill(qRgba(20, 40, 60, 255));
+        QImage imgB = imgA;
+        imgB.setPixel(10, 10, qRgba(220, 40, 60, 255));
+        QImage diffImg(120, 80, QImage::Format_ARGB32);
+        diffImg.fill(qRgba(10, 10, 10, 255));
+        diffImg.setPixel(10, 10, qRgba(255, 45, 45, 255));
+
+        printbus::PrintJob job;
+        job.title = QString::fromUtf8("图像像素比较报告");
+        job.leftImage = imgA;
+        job.rightImage = imgB;
+        job.diffImage = diffImg;
+        job.imageSummary = QString::fromUtf8("差异像素 1 / 9600");
+        QString err;
+        const QString pdfPath = dir.filePath(QStringLiteral("image_report.pdf"));
+        failures += !require(printbus::exportPdf(job, pdfPath, &err) && isValidPdf(pdfPath),
+                             "printbus should export valid PDF for image compare job");
+
+        // Error paths should return clear Chinese messages
+        printbus::PrintJob emptyJob;
+        QString emptyErr;
+        failures += !require(!printbus::exportPdf(emptyJob, pdfPath, &emptyErr)
+                                 && emptyErr.contains(QString::fromUtf8("没有可打印")),
+                             "empty print job should return Chinese error");
+        QString missingDirErr;
+        const QString badPath = dir.filePath(QStringLiteral("no_such_dir/out.pdf"));
+        failures += !require(!printbus::exportPdf(job, badPath, &missingDirErr)
+                                 && missingDirErr.contains(QString::fromUtf8("目录不存在")),
+                             "missing output directory should return Chinese error");
+    }
+
+    if (failures == 0) {
+        std::cout << "All print bus tests passed" << std::endl;
+    }
+    return failures == 0 ? 0 : 1;
+}

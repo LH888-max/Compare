@@ -3,6 +3,7 @@
 #include "apptheme.h"
 #include "formatregistry.h"
 #include "imagecomparethread.h"
+#include "printbus.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
 
@@ -358,6 +359,8 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
       leftBrowseAction_(new QAction(text("选择左侧图像..."), this)),
       rightBrowseAction_(new QAction(text("选择右侧图像..."), this)),
       saveDifferenceAction_(new QAction(text("保存差异图..."), this)),
+      printPreviewAction_(new QAction(text("打印预览..."), this)),
+      exportPdfAction_(new QAction(text("导出 PDF..."), this)),
       regionStateLabel_(new QLabel(this)),
       previewStateLabel_(new QLabel(this)),
       thread_(0),
@@ -380,6 +383,10 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     connect(leftBrowseAction_, &QAction::triggered, this, &ImageCompareDialog::browseLeft);
     connect(rightBrowseAction_, &QAction::triggered, this, &ImageCompareDialog::browseRight);
     connect(saveDifferenceAction_, &QAction::triggered, saveDifferenceButton_, &QPushButton::click);
+    printPreviewAction_->setObjectName(QStringLiteral("imagePrintPreviewAction"));
+    exportPdfAction_->setObjectName(QStringLiteral("imageExportPdfAction"));
+    connect(printPreviewAction_, &QAction::triggered, this, &ImageCompareDialog::printPreview);
+    connect(exportPdfAction_, &QAction::triggered, this, &ImageCompareDialog::promptExportPdf);
     qRegisterMetaType<imagecompare::ImageCompareResult>(
         "imagecompare::ImageCompareResult");
     setWindowTitle(text("图像像素比较"));
@@ -710,7 +717,9 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
                              {QString(), nullptr, cancelAction_}};
     shellCommands.file = {{QString(), nullptr, leftBrowseAction_},
                           {QString(), nullptr, rightBrowseAction_},
-                          {QString(), nullptr, saveDifferenceAction_}};
+                          {QString(), nullptr, saveDifferenceAction_},
+                          {QString(), nullptr, printPreviewAction_},
+                          {QString(), nullptr, exportPdfAction_}};
     const auto buttonAction = [this](const QString& label, QPushButton* button) {
         QAction* action = new QAction(label, this);
         connect(action, &QAction::triggered, button, &QPushButton::click);
@@ -1382,6 +1391,68 @@ void ImageCompareDialog::setPreview(bool enabled)
     nextRegionButton_->setEnabled(enabled && !differenceRegions_.isEmpty());
     saveDifferenceButton_->setEnabled(enabled && !differencePreviewImage_.isNull());
     saveDifferenceAction_->setEnabled(enabled && !differencePreviewImage_.isNull());
+    if (printPreviewAction_) printPreviewAction_->setEnabled(canPrint());
+    if (exportPdfAction_) exportPdfAction_->setEnabled(canPrint());
+}
+
+bool ImageCompareDialog::canPrint() const
+{
+    return !busy() && (!leftPreviewImage_.isNull() || !rightPreviewImage_.isNull()
+                       || !differencePreviewImage_.isNull());
+}
+
+bool ImageCompareDialog::exportPdfReport(const QString& path, QString* error) const
+{
+    if (!canPrint()) {
+        if (error) *error = text("当前没有可导出的图像比较结果。");
+        return false;
+    }
+    printbus::PrintJob job;
+    job.title = text("图像像素比较报告");
+    job.suggestedPdfName = QStringLiteral("Compare_Image_Report.pdf");
+    job.leftImage = transformedPreview(leftPreviewImage_);
+    job.rightImage = transformedPreview(rightPreviewImage_);
+    job.diffImage = transformedPreview(differencePreviewImage_);
+    job.imageSummary = text("左侧：%1\n右侧：%2\n%3")
+        .arg(comparedLeftPath_, comparedRightPath_, statusLabel_ ? statusLabel_->text() : QString());
+    return printbus::exportPdf(job, path, error);
+}
+
+void ImageCompareDialog::printPreview()
+{
+    if (!canPrint()) {
+        statusLabel_->setText(text("请先完成图像比较再进行打印预览。"));
+        return;
+    }
+    printbus::PrintJob job;
+    job.title = text("图像像素比较报告");
+    job.suggestedPdfName = QStringLiteral("Compare_Image_Report.pdf");
+    job.leftImage = transformedPreview(leftPreviewImage_);
+    job.rightImage = transformedPreview(rightPreviewImage_);
+    job.diffImage = transformedPreview(differencePreviewImage_);
+    job.imageSummary = text("左侧：%1\n右侧：%2\n%3")
+        .arg(comparedLeftPath_, comparedRightPath_, statusLabel_ ? statusLabel_->text() : QString());
+    printbus::preview(this, job);
+}
+
+void ImageCompareDialog::promptExportPdf()
+{
+    if (!canPrint()) {
+        statusLabel_->setText(text("请先完成图像比较再导出 PDF。"));
+        return;
+    }
+    printbus::PrintJob job;
+    job.title = text("图像像素比较报告");
+    job.suggestedPdfName = QStringLiteral("Compare_Image_Report.pdf");
+    job.leftImage = transformedPreview(leftPreviewImage_);
+    job.rightImage = transformedPreview(rightPreviewImage_);
+    job.diffImage = transformedPreview(differencePreviewImage_);
+    job.imageSummary = text("左侧：%1\n右侧：%2\n%3")
+        .arg(comparedLeftPath_, comparedRightPath_, statusLabel_ ? statusLabel_->text() : QString());
+    QString savedPath;
+    if (printbus::promptExportPdf(this, job, &savedPath)) {
+        statusLabel_->setText(text("图像比较 PDF 已保存：") + QDir::toNativeSeparators(savedPath));
+    }
 }
 
 void ImageCompareDialog::refreshPreviews()

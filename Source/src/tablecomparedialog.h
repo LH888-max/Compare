@@ -50,6 +50,10 @@ public:
     Q_INVOKABLE void setSearchFilter(const QString& keyword);
     Q_INVOKABLE void resetColumnLayout();
     Q_INVOKABLE bool ignoreDataColumn(int columnIndex, bool triggerRecompare = true);
+    bool canPrint() const;
+    void printPreview();
+    void promptExportPdf();
+    Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
 
 signals:
     void busyChanged();
@@ -125,6 +129,8 @@ private:
     QAction* leftBrowseAction_;
     QAction* rightBrowseAction_;
     QAction* exportAction_;
+    QAction* printPreviewAction_ = nullptr;
+    QAction* exportPdfAction_ = nullptr;
     QAction* advancedAction_;
     QWidget* advancedWidget_;
     QLineEdit* searchEdit_ = nullptr;

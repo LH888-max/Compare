@@ -159,29 +159,19 @@ bool saveTableReportCsv(const QString& path,
     return true;
 }
 
-bool saveTableReportHtml(const QString& path,
-                         const QString& leftPath,
-                         const QString& rightPath,
-                         const TableCompareOptions& options,
-                         const TableCompareResult& result,
-                         QString* error)
+QString buildTableReportHtml(const QString& leftPath,
+                             const QString& rightPath,
+                             const TableCompareOptions& options,
+                             const TableCompareResult& result)
 {
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        if (error) {
-            *error = text("无法写入 HTML 表格比较报告：") + file.errorString();
-        }
-        return false;
-    }
-
     const auto esc = [](const QString& value) { return value.toHtmlEscaped(); };
     const QString leftSheet = !options.leftSheetName.isEmpty()
         ? options.leftSheetName : options.xlsxSheetName;
     const QString rightSheet = !options.rightSheetName.isEmpty()
         ? options.rightSheetName : options.xlsxSheetName;
 
-    QTextStream stream(&file);
-    stream.setEncoding(QStringConverter::Utf8);
+    QString html;
+    QTextStream stream(&html);
     stream << QStringLiteral("<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">")
            << QStringLiteral("<title>") << esc(text("Compare 表格比较报告")) << QStringLiteral("</title>")
            << QStringLiteral("<style>"
@@ -240,8 +230,25 @@ bool saveTableReportHtml(const QString& path,
                << QStringLiteral("</tr>");
     }
     stream << QStringLiteral("</tbody></table></body></html>\n");
-    stream.flush();
-    if (stream.status() != QTextStream::Ok || !file.commit()) {
+    return html;
+}
+
+bool saveTableReportHtml(const QString& path,
+                         const QString& leftPath,
+                         const QString& rightPath,
+                         const TableCompareOptions& options,
+                         const TableCompareResult& result,
+                         QString* error)
+{
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        if (error) {
+            *error = text("无法写入 HTML 表格比较报告：") + file.errorString();
+        }
+        return false;
+    }
+    const QByteArray bytes = buildTableReportHtml(leftPath, rightPath, options, result).toUtf8();
+    if (file.write(bytes) != bytes.size() || !file.commit()) {
         if (error) {
             *error = text("无法保存 HTML 表格比较报告：") + file.errorString();
         }

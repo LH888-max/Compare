@@ -14,6 +14,10 @@ bool saveFolderReportCsv(const QString& path,
                          const QVector<FolderEntry>& entries,
                          QString* error);
 
+QString buildFolderReportHtml(const QString& leftRoot,
+                              const QString& rightRoot,
+                              const QVector<FolderEntry>& entries);
+
 bool saveFolderReportHtml(const QString& path,
                           const QString& leftRoot,
                           const QString& rightRoot,

@@ -12,6 +12,11 @@ bool saveTableReportCsv(const QString& path,
                         const TableCompareResult& result,
                         QString* error);
 
+QString buildTableReportHtml(const QString& leftPath,
+                             const QString& rightPath,
+                             const TableCompareOptions& options,
+                             const TableCompareResult& result);
+
 bool saveTableReportHtml(const QString& path,
                          const QString& leftPath,
                          const QString& rightPath,

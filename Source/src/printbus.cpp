@@ -1,0 +1,243 @@
+#include "printbus.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QMessageBox>
+#include <QPageLayout>
+#include <QPageSize>
+#include <QPagedPaintDevice>
+#include <QPainter>
+#include <QPdfWriter>
+#include <QPrintPreviewDialog>
+#include <QPrinter>
+#include <QRegularExpression>
+#include <QTextDocument>
+
+namespace {
+
+QString text(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+
+QString sanitizeHtmlForPrint(const QString& raw)
+{
+    QString cleaned = raw;
+    static const QRegularExpression scriptRe(
+        QStringLiteral("<script\\b[^>]*>.*?</script>"),
+        QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
+    static const QRegularExpression filterDivRe(
+        QStringLiteral("<div\\s+class=['\"]filters['\"][^>]*>.*?</div>"),
+        QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
+    cleaned.remove(scriptRe);
+    cleaned.remove(filterDivRe);
+    return cleaned;
+}
+
+void paintImageToDevice(const printbus::PrintJob& job,
+                        QPagedPaintDevice* device,
+                        const QRectF& pageRectPx,
+                        qreal dpi)
+{
+    QPainter painter(device);
+    if (!painter.isActive()) {
+        return;
+    }
+    const QRectF page = pageRectPx;
+    const qreal safeDpi = qMax(72.0, dpi);
+    const qreal margin = safeDpi * 0.25;
+    QRectF content = page.adjusted(margin, margin, -margin, -margin);
+
+    QFont titleFont(QStringLiteral("Microsoft YaHei UI"));
+    titleFont.setPointSize(14);
+    titleFont.setBold(true);
+    painter.setFont(titleFont);
+    painter.setPen(QColor(17, 24, 39));
+    const qreal titleH = painter.fontMetrics().height() * 1.4;
+    painter.drawText(QRectF(content.left(), content.top(), content.width(), titleH),
+                     Qt::AlignLeft | Qt::AlignVCenter,
+                     job.title.isEmpty() ? text("Compare 图像比较报告") : job.title);
+
+    QFont bodyFont(QStringLiteral("Microsoft YaHei UI"));
+    bodyFont.setPointSize(9);
+    painter.setFont(bodyFont);
+    painter.setPen(QColor(51, 65, 85));
+    const qreal summaryH = painter.fontMetrics().height() * 2.4;
+    painter.drawText(QRectF(content.left(), content.top() + titleH, content.width(), summaryH),
+                     Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
+                     job.imageSummary);
+
+    const qreal gridTop = content.top() + titleH + summaryH + safeDpi * 0.12;
+    const qreal gridH = qMax(100.0, content.bottom() - gridTop);
+    const qreal gap = safeDpi * 0.15;
+    const qreal cellW = (content.width() - gap * 2.0) / 3.0;
+    const qreal captionH = painter.fontMetrics().height() * 1.4;
+
+    const struct Panel {
+        QString label;
+        QImage image;
+    } panels[3] = {
+        {text("左侧图像 A"), job.leftImage},
+        {text("右侧图像 B"), job.rightImage},
+        {text("差异图"), job.diffImage}
+    };
+
+    for (int i = 0; i < 3; ++i) {
+        const qreal x = content.left() + i * (cellW + gap);
+        const QRectF box(x, gridTop, cellW, gridH);
+        painter.setPen(QPen(QColor(203, 213, 225), 1.0));
+        painter.setBrush(QColor(248, 250, 252));
+        painter.drawRect(box);
+
+        painter.setPen(QColor(15, 23, 42));
+        painter.drawText(QRectF(box.left() + 6, box.top() + 4, box.width() - 12, captionH),
+                         Qt::AlignLeft | Qt::AlignVCenter, panels[i].label);
+
+        const QRectF imgArea(box.left() + 8, box.top() + captionH + 6,
+                             qMax(10.0, box.width() - 16),
+                             qMax(10.0, box.height() - captionH - 14));
+        if (panels[i].image.isNull()) {
+            painter.setPen(QColor(100, 116, 139));
+            painter.drawText(imgArea, Qt::AlignCenter, text("无图像"));
+        } else {
+            const QSizeF scaled = QSizeF(panels[i].image.size())
+                .scaled(imgArea.size(), Qt::KeepAspectRatio);
+            const QRectF target(
+                imgArea.left() + (imgArea.width() - scaled.width()) / 2.0,
+                imgArea.top() + (imgArea.height() - scaled.height()) / 2.0,
+                scaled.width(), scaled.height());
+            painter.drawImage(target, panels[i].image);
+        }
+    }
+}
+
+void paintImageJob(const printbus::PrintJob& job, QPrinter* printer)
+{
+    paintImageToDevice(job, printer, printer->pageRect(QPrinter::DevicePixel),
+                       static_cast<qreal>(printer->resolution()));
+}
+
+} // namespace
+
+namespace printbus {
+
+void configurePrinter(QPrinter* printer, bool landscape)
+{
+    if (!printer) return;
+    printer->setPageSize(QPageSize(QPageSize::A4));
+    printer->setPageOrientation(landscape ? QPageLayout::Landscape : QPageLayout::Portrait);
+    printer->setPageMargins(QMarginsF(10.0, 10.0, 10.0, 10.0), QPageLayout::Millimeter);
+}
+
+void paintJob(const PrintJob& job, QPrinter* printer)
+{
+    if (!printer) return;
+    if (!job.leftImage.isNull() || !job.rightImage.isNull() || !job.diffImage.isNull()) {
+        paintImageJob(job, printer);
+        return;
+    }
+    QTextDocument doc;
+    doc.setDefaultFont(QFont(QStringLiteral("Microsoft YaHei UI"), 9));
+    doc.setHtml(sanitizeHtmlForPrint(job.html));
+    doc.setPageSize(printer->pageRect(QPrinter::Point).size());
+    doc.print(printer);
+}
+
+bool exportPdf(const PrintJob& job, const QString& pdfPath, QString* error)
+{
+    const QString trimmed = pdfPath.trimmed();
+    if (trimmed.isEmpty()) {
+        if (error) *error = text("PDF 输出路径不能为空。");
+        return false;
+    }
+    const bool hasContent = !job.html.trimmed().isEmpty()
+        || !job.leftImage.isNull() || !job.rightImage.isNull() || !job.diffImage.isNull();
+    if (!hasContent) {
+        if (error) *error = text("当前没有可打印或导出的比较结果。");
+        return false;
+    }
+    const QFileInfo fi(trimmed);
+    if (!fi.dir().exists()) {
+        if (error) *error = text("PDF 输出目录不存在：") + QDir::toNativeSeparators(fi.dir().path());
+        return false;
+    }
+
+    {
+        QPdfWriter writer(trimmed);
+        writer.setPageSize(QPageSize(QPageSize::A4));
+        writer.setPageOrientation(job.landscape ? QPageLayout::Landscape : QPageLayout::Portrait);
+        writer.setPageMargins(QMarginsF(10.0, 10.0, 10.0, 10.0), QPageLayout::Millimeter);
+        writer.setResolution(150);
+        if (!job.leftImage.isNull() || !job.rightImage.isNull() || !job.diffImage.isNull()) {
+            const QRectF pagePx = writer.pageLayout().paintRectPixels(writer.resolution());
+            paintImageToDevice(job, &writer, pagePx, static_cast<qreal>(writer.resolution()));
+        } else {
+            QTextDocument doc;
+            doc.setDefaultFont(QFont(QStringLiteral("Microsoft YaHei UI"), 9));
+            doc.setHtml(sanitizeHtmlForPrint(job.html));
+            doc.setPageSize(writer.pageLayout().paintRectPoints().size());
+            doc.print(&writer);
+        }
+    }
+
+    QFile check(trimmed);
+    if (!check.exists() || check.size() < 16 || !check.open(QIODevice::ReadOnly)) {
+        if (error) *error = text("无法写入 PDF 文件，请检查目录权限或文件是否被占用。");
+        return false;
+    }
+    const QByteArray head = check.read(5);
+    if (head != "%PDF-") {
+        if (error) *error = text("生成的 PDF 文件头异常，导出未成功。");
+        return false;
+    }
+    return true;
+}
+
+void preview(QWidget* parent, const PrintJob& job)
+{
+    const bool hasContent = !job.html.trimmed().isEmpty()
+        || !job.leftImage.isNull() || !job.rightImage.isNull() || !job.diffImage.isNull();
+    if (!hasContent) {
+        QMessageBox::information(parent, text("打印预览"), text("当前没有可打印的比较结果，请先完成比较。"));
+        return;
+    }
+    QPrinter printer(QPrinter::HighResolution);
+    configurePrinter(&printer, job.landscape);
+    QPrintPreviewDialog dialog(&printer, parent);
+    dialog.setWindowTitle(text("打印预览 - ") + (job.title.isEmpty() ? text("Compare") : job.title));
+    dialog.resize(1024, 720);
+    QObject::connect(&dialog, &QPrintPreviewDialog::paintRequested,
+                     [job](QPrinter* target) { paintJob(job, target); });
+    dialog.exec();
+}
+
+bool promptExportPdf(QWidget* parent, const PrintJob& job, QString* savedPath)
+{
+    const bool hasContent = !job.html.trimmed().isEmpty()
+        || !job.leftImage.isNull() || !job.rightImage.isNull() || !job.diffImage.isNull();
+    if (!hasContent) {
+        QMessageBox::information(parent, text("导出 PDF"), text("当前没有可导出的比较结果，请先完成比较。"));
+        return false;
+    }
+    const QString suggested = job.suggestedPdfName.isEmpty()
+        ? QStringLiteral("Compare_Report.pdf") : job.suggestedPdfName;
+    QString path = QFileDialog::getSaveFileName(
+        parent, text("导出 PDF 报告"), suggested, text("PDF 文档 (*.pdf)"));
+    if (path.isEmpty()) {
+        return false;
+    }
+    if (!path.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive)) {
+        path += QStringLiteral(".pdf");
+    }
+    QString error;
+    if (!exportPdf(job, path, &error)) {
+        QMessageBox::warning(parent, text("导出 PDF 失败"), error);
+        return false;
+    }
+    if (savedPath) *savedPath = path;
+    return true;
+}
+
+} // namespace printbus

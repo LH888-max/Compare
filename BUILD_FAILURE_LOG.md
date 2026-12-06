@@ -1,5 +1,19 @@
 # Compare 构建与迭代失败经验日志
 
+## F3a-3：全量 CTest `WindowTests::workspaceRoundTrip` 拒绝新增图像忽略色字段（未知字段校验）
+
+- **症状和原始错误**：49 项 CTest 中 48/49 通过，仅 `35 - test_comparewindow_ui` 中 `WindowTests::workspaceRoundTrip` 失败：`source.saveWorkspaceFile(workspacePath, &error)` 返回 FALSE，错误为 `工作区页面参数缺失或包含未知字段：image`（同时观察到 `test_printbus` 使用 `QPrinter(HighResolution)` 导出 PDF 受系统打印后台影响耗时 81s）。
+- **已确认根因**：
+  1. `F3a-1` 在 `ImageCompareDialog::sessionState()` 新增了 `imageIgnoreColorEnabled`、`imageIgnoreColor`、`imageIgnoreTolerance` 三个持久化字段，但未在 `CompareWindow::validateWorkspaceForWindow()` 的 `image` 工作流白名单中登记为可选字段。
+  2. `printbus::exportPdf()` 实例化 `QPrinter` 触发 Windows Print Spooler 驱动查询导致慢速导出。
+- **正确处理**：在 `CompareWindow::validateWorkspaceForWindow()` 中为 `image` 工作流登记上述 3 个可选字段（带类型与 `0..255` 范围校验，向后兼容旧工作区）；并将 `printbus::exportPdf()` 切换为纯软件 `QPdfWriter` 渲染（零触碰 Print Spooler），随后重跑 Build 与全量 CTest。
+
+## F3a-3：`comparewindow.cpp` 引用未声明枚举 `apptheme::IconId::Export` 与成员 `reportAvailable_`
+
+- **症状和原始错误**：`build_release.ps1 -Phase Build` 编译 `comparewindow.cpp` 报 `error C2065: “Export”: 未声明的标识符` 与 `error C2065: “reportAvailable_”: 未声明的标识符`（退出码 1）。
+- **已确认根因**：接入打印与 PDF 命令面板项时未先核对 `apptheme.h` 枚举项及 `CompareWindow` 二进制报告可用性字段。
+- **正确处理**：改用已有图标枚举 `apptheme::IconId::File` / `apptheme::IconId::Save`，并用 `viewReportAction_->isEnabled()` 判定二进制报告可用性，随后重跑增量 Build。
+
 ## F2a-3：`TarPipeStream::finish()` 捕获损坏 7z/RAR 退出码时错误前缀与 `read()` 不一致
 
 - **症状和原始错误**：`test_archivecomparer` 全部 TAR/TAR.GZ/GZ/7z/跨格式与提取测试通过，仅最后一条损坏 7z/RAR 断言报 `FAILED: corrupted 7z and rar archives should return Chinese diagnostics`（退出码 1）。

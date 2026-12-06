@@ -42,6 +42,7 @@ struct Data {
 
 QString statusName(Status status);
 QString completenessWarning(const Data& data);
+QString buildHtml(const Data& data);
 bool saveHtml(const QString& path, const Data& data, QString* error);
 bool saveJson(const QString& path, const Data& data, QString* error);
 bool saveCsv(const QString& path, const Data& data, QString* error);

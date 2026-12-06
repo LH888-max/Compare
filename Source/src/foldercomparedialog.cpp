@@ -7,6 +7,7 @@
 #include "folderreport.h"
 #include "foldersync.h"
 #include "pairedresultview.h"
+#include "printbus.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
 
@@ -1204,9 +1205,19 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     });
     shellCommands.session = {{text("重新比较"), nullptr, recompareAction_},
                              {text("取消"), nullptr, cancelAction_}};
+    printPreviewAction_ = new QAction(text("打印预览..."), shell);
+    printPreviewAction_->setObjectName(QStringLiteral("folderPrintPreviewAction"));
+    printPreviewAction_->setEnabled(false);
+    connect(printPreviewAction_, &QAction::triggered, this, &FolderCompareDialog::printPreview);
+    exportPdfAction_ = new QAction(text("导出 PDF..."), shell);
+    exportPdfAction_->setObjectName(QStringLiteral("folderExportPdfAction"));
+    exportPdfAction_->setEnabled(false);
+    connect(exportPdfAction_, &QAction::triggered, this, &FolderCompareDialog::promptExportPdf);
     shellCommands.file = {{text("选择左侧文件夹..."), leftButton_},
                           {text("选择右侧文件夹..."), rightButton_},
-                          {text("导出报告..."), exportButton_}};
+                          {text("导出报告..."), exportButton_},
+                          {QString(), nullptr, printPreviewAction_},
+                          {QString(), nullptr, exportPdfAction_}};
     shellCommands.edit = {{text("复制到左侧"), copyToLeftButton_},
                           {text("复制到右侧"), copyToRightButton_},
                           {text("移动到左侧"), moveToLeftButton_},
@@ -1654,6 +1665,71 @@ void FolderCompareDialog::exportReport()
                           + QString::number(filtered.size())
                           + text(" 个文件夹比较结果：")
                           + path);
+}
+
+bool FolderCompareDialog::canPrint() const
+{
+    return !busy() && !entries_.isEmpty();
+}
+
+bool FolderCompareDialog::exportPdfReport(const QString& path, QString* error) const
+{
+    if (!canPrint()) {
+        if (error) *error = text("当前没有可导出的文件夹比较结果。");
+        return false;
+    }
+    QVector<foldercompare::FolderEntry> filtered;
+    for (int i = 0; i < entries_.size(); ++i) {
+        if (model_->matchesEntry(entries_.at(i))) {
+            filtered.append(entries_.at(i));
+        }
+    }
+    printbus::PrintJob job;
+    job.title = text("文件夹比较报告");
+    job.html = foldercompare::buildFolderReportHtml(leftRoot_, rightRoot_, filtered);
+    job.suggestedPdfName = QStringLiteral("Compare_Folder_Report.pdf");
+    return printbus::exportPdf(job, path, error);
+}
+
+void FolderCompareDialog::printPreview()
+{
+    if (!canPrint()) {
+        statusLabel_->setText(text("请先完成文件夹比较再进行打印预览。"));
+        return;
+    }
+    QVector<foldercompare::FolderEntry> filtered;
+    for (int i = 0; i < entries_.size(); ++i) {
+        if (model_->matchesEntry(entries_.at(i))) {
+            filtered.append(entries_.at(i));
+        }
+    }
+    printbus::PrintJob job;
+    job.title = text("文件夹比较报告");
+    job.html = foldercompare::buildFolderReportHtml(leftRoot_, rightRoot_, filtered);
+    job.suggestedPdfName = QStringLiteral("Compare_Folder_Report.pdf");
+    printbus::preview(this, job);
+}
+
+void FolderCompareDialog::promptExportPdf()
+{
+    if (!canPrint()) {
+        statusLabel_->setText(text("请先完成文件夹比较再导出 PDF。"));
+        return;
+    }
+    QVector<foldercompare::FolderEntry> filtered;
+    for (int i = 0; i < entries_.size(); ++i) {
+        if (model_->matchesEntry(entries_.at(i))) {
+            filtered.append(entries_.at(i));
+        }
+    }
+    printbus::PrintJob job;
+    job.title = text("文件夹比较报告");
+    job.html = foldercompare::buildFolderReportHtml(leftRoot_, rightRoot_, filtered);
+    job.suggestedPdfName = QStringLiteral("Compare_Folder_Report.pdf");
+    QString savedPath;
+    if (printbus::promptExportPdf(this, job, &savedPath)) {
+        statusLabel_->setText(text("文件夹比较 PDF 已保存：") + QDir::toNativeSeparators(savedPath));
+    }
 }
 
 void FolderCompareDialog::comparisonCanceled()
@@ -2553,6 +2629,8 @@ void FolderCompareDialog::setRunning(bool running)
                                         || !entries_.isEmpty()));
     }
     exportButton_->setEnabled(!running && !entries_.isEmpty());
+    if (printPreviewAction_) printPreviewAction_->setEnabled(canPrint());
+    if (exportPdfAction_) exportPdfAction_->setEnabled(canPrint());
     syncOperationCombo_->setEnabled(!running);
     syncAcceptButton_->setEnabled(!running && !syncPreviewPlan_.operations.isEmpty());
     syncCancelPreviewButton_->setEnabled(!running);

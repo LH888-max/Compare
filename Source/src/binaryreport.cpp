@@ -264,7 +264,7 @@ bool saveJson(const QString& path, const Data& data, QString* error)
     return saveBytes(path, QJsonDocument(root).toJson(QJsonDocument::Indented), text(" JSON "), error);
 }
 
-bool saveHtml(const QString& path, const Data& data, QString* error)
+QString buildHtml(const Data& data)
 {
     const Summary summary = summarize(data.differences);
     const QString warning = completenessWarning(data);
@@ -311,7 +311,12 @@ bool saveHtml(const QString& path, const Data& data, QString* error)
         + text("<footer>Compare %1 · 构建 %2 · 作者 李昊 · 报告格式 1<br>本报告为静态结果，不会连接网络；样本只包含比较时保留的有限字节。</footer></main>")
               .arg(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION), QString::fromLatin1(BINARY_FILE_COMPARER_BUILD));
     html += text("<script>document.querySelectorAll('[data-filter]').forEach(function(button){button.addEventListener('click',function(){var filter=button.getAttribute('data-filter');document.querySelectorAll('[data-filter]').forEach(function(item){item.classList.remove('active')});button.classList.add('active');document.querySelectorAll('tbody tr[data-kind]').forEach(function(row){row.hidden=filter!=='all'&&row.getAttribute('data-kind')!==filter})})});</script></body></html>");
-    return saveBytes(path, html.toUtf8(), text(" HTML "), error);
+    return html;
+}
+
+bool saveHtml(const QString& path, const Data& data, QString* error)
+{
+    return saveBytes(path, buildHtml(data).toUtf8(), text(" HTML "), error);
 }
 
 bool saveCsv(const QString& path, const Data& data, QString* error)

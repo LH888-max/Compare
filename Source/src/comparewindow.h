@@ -181,6 +181,7 @@ private slots:
     void stepChildFile(int dir);
     void gotoParentFolder();
     void copyChildAndNext(bool toRight);
+    void printActivePage(bool exportPdf = false);
 
 private:
     struct OpenSession {

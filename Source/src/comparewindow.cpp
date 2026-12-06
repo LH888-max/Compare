@@ -24,6 +24,7 @@
 #include "executablecomparedialog.h"
 #include "formatregistry.h"
 #include "mediacomparedialog.h"
+#include "printbus.h"
 #include "registrycomparedialog.h"
 #include "responsivecommandbar.h"
 #include "settingsdialog.h"
@@ -684,6 +685,9 @@ CompareWindow::CompareWindow(QWidget* parent)
     QShortcut* saveShortcut = new QShortcut(QKeySequence::Save, this);
     saveShortcut->setContext(Qt::WindowShortcut);
     connect(saveShortcut, &QShortcut::activated, this, &CompareWindow::saveActiveOrSession);
+    QShortcut* printShortcut = new QShortcut(QKeySequence::Print, this);
+    printShortcut->setContext(Qt::WindowShortcut);
+    connect(printShortcut, &QShortcut::activated, this, [this]() { printActivePage(false); });
     QShortcut* closeTabSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+W")), this);
     closeTabSc->setContext(Qt::WindowShortcut);
     connect(closeTabSc, &QShortcut::activated, this, [this]() {
@@ -5795,6 +5799,34 @@ bool CompareWindow::validateWorkspaceForWindow(
             }
         }
 
+        if (entry.workflowId == QLatin1String("image")) {
+            const QJsonValue igEnVal = entry.state.value(QStringLiteral("imageIgnoreColorEnabled"));
+            if (!igEnVal.isUndefined()) {
+                if (!igEnVal.isBool()) {
+                    if (error) *error = text("工作区图像忽略色开关参数无效。");
+                    return false;
+                }
+                expectedKeys.insert(QStringLiteral("imageIgnoreColorEnabled"));
+            }
+            const QJsonValue igColorVal = entry.state.value(QStringLiteral("imageIgnoreColor"));
+            if (!igColorVal.isUndefined()) {
+                if (!igColorVal.isString()) {
+                    if (error) *error = text("工作区图像忽略色值参数无效。");
+                    return false;
+                }
+                expectedKeys.insert(QStringLiteral("imageIgnoreColor"));
+            }
+            const QJsonValue igTolVal = entry.state.value(QStringLiteral("imageIgnoreTolerance"));
+            if (!igTolVal.isUndefined()) {
+                const double v = igTolVal.toDouble(-1.0);
+                if (!igTolVal.isDouble() || v != std::floor(v) || v < 0.0 || v > 255.0) {
+                    if (error) *error = text("工作区图像忽略色容差参数无效。");
+                    return false;
+                }
+                expectedKeys.insert(QStringLiteral("imageIgnoreTolerance"));
+            }
+        }
+
         const QStringList stateKeys = entry.state.keys();
         const QSet<QString> actualKeys(stateKeys.cbegin(), stateKeys.cend());
         if (actualKeys != expectedKeys) {
@@ -8090,6 +8122,16 @@ void CompareWindow::showCmdPalette()
                       apptheme::IconId::Reload,
                       [this]() { viewRecompareAction_->trigger(); }});
     }
+    if (workflowStack_ && workflowStack_->currentWidget() != workbenchPage_) {
+        items.append({QStringLiteral("print_preview"), text("打印预览当前比较结果"), text("打印与导出"),
+                      QStringLiteral("dy print preview report"), QStringLiteral("Ctrl+P"),
+                      apptheme::IconId::File,
+                      [this]() { printActivePage(false); }});
+        items.append({QStringLiteral("export_pdf"), text("导出当前比较结果为 PDF"), text("打印与导出"),
+                      QStringLiteral("dc pdf export report"), QString(),
+                      apptheme::IconId::Save,
+                      [this]() { printActivePage(true); }});
+    }
 
     CmdPalette* palette = new CmdPalette(this);
     palette->setAttribute(Qt::WA_DeleteOnClose);
@@ -8101,6 +8143,52 @@ void CompareWindow::setThemeMode(const QString& mode)
 {
     apptheme::setMode(apptheme::parseMode(mode));
     applyStyle();
+}
+
+void CompareWindow::printActivePage(bool exportPdf)
+{
+    QWidget* current = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+    if (!current || current == workbenchPage_) {
+        return;
+    }
+    if (current == binaryPage_) {
+        if (!viewReportAction_ || !viewReportAction_->isEnabled()) {
+            QMessageBox::information(this, text(exportPdf ? "导出 PDF" : "打印预览"),
+                                     text("当前二进制会话暂无可打印的比较结果，请先完成比较。"));
+            return;
+        }
+        printbus::PrintJob job;
+        job.title = text("二进制差异报告");
+        job.html = binaryreport::buildHtml(currentReportData());
+        job.suggestedPdfName = QStringLiteral("Compare_Binary_Report.pdf");
+        if (exportPdf) {
+            QString savedPath;
+            if (printbus::promptExportPdf(this, job, &savedPath)) {
+                statusLabel_->setText(text("二进制差异 PDF 已保存：") + QDir::toNativeSeparators(savedPath));
+            }
+        } else {
+            printbus::preview(this, job);
+        }
+        return;
+    }
+    if (auto* page = qobject_cast<TextCompareDialog*>(current)) {
+        exportPdf ? page->promptExportPdf() : page->printPreview();
+        return;
+    }
+    if (auto* page = qobject_cast<FolderCompareDialog*>(current)) {
+        exportPdf ? page->promptExportPdf() : page->printPreview();
+        return;
+    }
+    if (auto* page = qobject_cast<TableCompareDialog*>(current)) {
+        exportPdf ? page->promptExportPdf() : page->printPreview();
+        return;
+    }
+    if (auto* page = qobject_cast<ImageCompareDialog*>(current)) {
+        exportPdf ? page->promptExportPdf() : page->printPreview();
+        return;
+    }
+    QMessageBox::information(this, text(exportPdf ? "导出 PDF" : "打印预览"),
+                             text("当前视图暂不支持直接打印或导出 PDF，可使用页面内的报告导出功能。"));
 }
 
 void CompareWindow::showEvent(QShowEvent* event)

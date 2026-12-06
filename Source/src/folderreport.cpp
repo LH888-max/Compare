@@ -129,20 +129,10 @@ bool saveFolderReportCsv(const QString& path,
     return true;
 }
 
-bool saveFolderReportHtml(const QString& path,
-                          const QString& leftRoot,
-                          const QString& rightRoot,
-                          const QVector<FolderEntry>& entries,
-                          QString* error)
+QString buildFolderReportHtml(const QString& leftRoot,
+                              const QString& rightRoot,
+                              const QVector<FolderEntry>& entries)
 {
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        if (error) {
-            *error = text("无法写入文件夹 HTML 报告：") + file.errorString();
-        }
-        return false;
-    }
-
     int countEqual = 0;
     int countDiff = 0;
     int countLeft = 0;
@@ -158,8 +148,8 @@ bool saveFolderReportHtml(const QString& path,
         }
     }
 
-    QTextStream stream(&file);
-    stream.setEncoding(QStringConverter::Utf8);
+    QString html;
+    QTextStream stream(&html);
     stream << QStringLiteral("<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">")
            << QStringLiteral("<title>") << htmlEscape(text("Compare 文件夹比较报告")) << QStringLiteral("</title>")
            << QStringLiteral("<style>"
@@ -253,9 +243,24 @@ bool saveFolderReportHtml(const QString& path,
                              "tr.style.display=(mode==='all'||(mode==='changed'&&k!=='eq')||mode===k)?'':'none';"
                              "});}"
                              "</script></body></html>");
+    return html;
+}
 
-    stream.flush();
-    if (stream.status() != QTextStream::Ok || !file.commit()) {
+bool saveFolderReportHtml(const QString& path,
+                          const QString& leftRoot,
+                          const QString& rightRoot,
+                          const QVector<FolderEntry>& entries,
+                          QString* error)
+{
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        if (error) {
+            *error = text("无法写入文件夹 HTML 报告：") + file.errorString();
+        }
+        return false;
+    }
+    const QByteArray bytes = buildFolderReportHtml(leftRoot, rightRoot, entries).toUtf8();
+    if (file.write(bytes) != bytes.size() || !file.commit()) {
         if (error) {
             *error = text("无法保存文件夹 HTML 报告：") + file.errorString();
         }

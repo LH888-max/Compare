@@ -96,6 +96,10 @@ public:
                        const QString& content,
                        bool fromClipboard = false);
     bool saveInlineTo(bool rightSide, const QString& path);
+    bool canPrint() const;
+    void printPreview();
+    void promptExportPdf();
+    Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
 
 signals:
     void openOffsetsRequested(const QString& leftPath,
@@ -322,6 +326,8 @@ private:
     bool applyingInlineDocument_;
     int currentDifference_;
     int previewFilter_;
+    QAction* printPreviewAction_ = nullptr;
+    QAction* exportPdfAction_ = nullptr;
 };
 
 #endif // TEXTCOMPAREDIALOG_H

@@ -10,6 +10,7 @@
 #include "texteditdialog.h"
 #include "texteditfile.h"
 #include "textreport.h"
+#include "printbus.h"
 
 #include <QAbstractTableModel>
 #include <QAction>
@@ -2638,6 +2639,15 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     addButtonAction(fileMenu, text("保存左侧文本"), leftSaveButton_);
     addButtonAction(fileMenu, text("保存右侧文本"), rightSaveButton_);
     addButtonAction(fileMenu, text("导出报告..."), exportButton_);
+    fileMenu->addSeparator();
+    printPreviewAction_ = fileMenu->addAction(text("打印预览..."));
+    printPreviewAction_->setObjectName(QStringLiteral("textPrintPreviewAction"));
+    printPreviewAction_->setEnabled(false);
+    connect(printPreviewAction_, &QAction::triggered, this, &TextCompareDialog::printPreview);
+    exportPdfAction_ = fileMenu->addAction(text("导出 PDF..."));
+    exportPdfAction_->setObjectName(QStringLiteral("textExportPdfAction"));
+    exportPdfAction_->setEnabled(false);
+    connect(exportPdfAction_, &QAction::triggered, this, &TextCompareDialog::promptExportPdf);
     QMenu* editMenu = menuBar->addMenu(text("编辑(E)"));
     addButtonAction(editMenu, text("主窗格编辑"), editButton_);
     editMenu->addAction(copyToRightAction_);
@@ -5222,26 +5232,94 @@ void TextCompareDialog::exportReport()
     if (!comparisonAvailable_) {
         return;
     }
+    QString selectedFilter;
     const QString path = QFileDialog::getSaveFileName(this,
                                                       text("导出文本比较报告"),
-                                                      text("text-comparison.csv"),
-                                                      text("CSV 文件 (*.csv)"));
+                                                      text("text-comparison.html"),
+                                                      text("HTML 差异报告 (*.html *.htm);;CSV 文件 (*.csv)"),
+                                                      &selectedFilter);
     if (path.isEmpty()) {
         return;
     }
+    const bool isHtml = path.endsWith(QStringLiteral(".html"), Qt::CaseInsensitive)
+        || path.endsWith(QStringLiteral(".htm"), Qt::CaseInsensitive)
+        || selectedFilter.contains(QStringLiteral("HTML"));
     QString error;
-    if (!textcompare::saveTextReportCsv(path,
-                                        comparedLeftPath_,
-                                        comparedRightPath_,
-                                        comparedOptions_,
-                                        differencesFound_,
-                                        maxDifferencesReached_,
-                                        differences_,
-                                        &error)) {
+    const bool saved = isHtml
+        ? textcompare::saveTextReportHtml(path,
+                                          comparedLeftPath_,
+                                          comparedRightPath_,
+                                          comparedOptions_,
+                                          differencesFound_,
+                                          maxDifferencesReached_,
+                                          differences_,
+                                          &error)
+        : textcompare::saveTextReportCsv(path,
+                                         comparedLeftPath_,
+                                         comparedRightPath_,
+                                         comparedOptions_,
+                                         differencesFound_,
+                                         maxDifferencesReached_,
+                                         differences_,
+                                         &error);
+    if (!saved) {
         QMessageBox::critical(this, text("导出失败"), error);
         return;
     }
     statusLabel_->setText(text("文本比较报告已导出：") + path);
+}
+
+bool TextCompareDialog::canPrint() const
+{
+    return !isComparisonRunning() && comparisonAvailable_;
+}
+
+bool TextCompareDialog::exportPdfReport(const QString& path, QString* error) const
+{
+    if (!canPrint()) {
+        if (error) *error = text("当前没有可导出的文本比较结果。");
+        return false;
+    }
+    printbus::PrintJob job;
+    job.title = text("文本比较报告");
+    job.html = textcompare::buildTextReportHtml(
+        comparedLeftPath_, comparedRightPath_, comparedOptions_,
+        differencesFound_, maxDifferencesReached_, differences_);
+    job.suggestedPdfName = QStringLiteral("Compare_Text_Report.pdf");
+    return printbus::exportPdf(job, path, error);
+}
+
+void TextCompareDialog::printPreview()
+{
+    if (!canPrint()) {
+        statusLabel_->setText(text("请先完成文本比较再进行打印预览。"));
+        return;
+    }
+    printbus::PrintJob job;
+    job.title = text("文本比较报告");
+    job.html = textcompare::buildTextReportHtml(
+        comparedLeftPath_, comparedRightPath_, comparedOptions_,
+        differencesFound_, maxDifferencesReached_, differences_);
+    job.suggestedPdfName = QStringLiteral("Compare_Text_Report.pdf");
+    printbus::preview(this, job);
+}
+
+void TextCompareDialog::promptExportPdf()
+{
+    if (!canPrint()) {
+        statusLabel_->setText(text("请先完成文本比较再导出 PDF。"));
+        return;
+    }
+    printbus::PrintJob job;
+    job.title = text("文本比较报告");
+    job.html = textcompare::buildTextReportHtml(
+        comparedLeftPath_, comparedRightPath_, comparedOptions_,
+        differencesFound_, maxDifferencesReached_, differences_);
+    job.suggestedPdfName = QStringLiteral("Compare_Text_Report.pdf");
+    QString savedPath;
+    if (printbus::promptExportPdf(this, job, &savedPath)) {
+        statusLabel_->setText(text("文本比较 PDF 已保存：") + savedPath);
+    }
 }
 
 void TextCompareDialog::openSelectedOffset(int row, int column)
@@ -5298,6 +5376,8 @@ void TextCompareDialog::setRunning(bool running)
     recompareAction_->setEnabled(!running);
     cancelAction_->setEnabled(running);
     exportButton_->setEnabled(!running && comparisonAvailable_);
+    if (printPreviewAction_) printPreviewAction_->setEnabled(canPrint());
+    if (exportPdfAction_) exportPdfAction_->setEnabled(canPrint());
     editButton_->setEnabled(!running);
     previousSectionAction_->setEnabled(!running && !differences_.isEmpty());
     nextSectionAction_->setEnabled(!running && !differences_.isEmpty());
