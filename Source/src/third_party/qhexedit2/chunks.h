@@ -58,6 +58,7 @@ public:
     // Getting data out of Chunks
     QByteArray data(qint64 pos=0, qint64 count=-1, QByteArray *highlighted=0) const;
     bool write(QIODevice &iODevice, qint64 pos=0, qint64 count=-1) const;
+    bool writeInPlace(QIODevice &iODevice) const;
 
     // Set and get highlighting infos
     void setDataChanged(qint64 pos, bool dataChanged);

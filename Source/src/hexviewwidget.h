@@ -52,12 +52,18 @@ public:
     void selectLogicalOffset(quint64 logicalOffset);
     bool hasSelection() const;
     quint64 selectedLogicalOffset() const;
+    quint64 selectionStart() const;
+    quint64 selectionEnd() const;
+    quint64 selectionLength() const;
+    QByteArray readBytesAt(quint64 logicalOffset, int maxLength) const;
+    bool lastSaveUsedInPlaceFastPath() const { return lastSaveInPlace_; }
     void setEditingEnabled(bool enabled);
 
 signals:
     void firstOffsetChanged(quint64 logicalOffset);
     void editStateChanged(bool modified);
     void contentsEdited();
+    void selectionChanged(quint64 logicalOffset, quint64 length);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -65,6 +71,8 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
 
 private slots:
@@ -98,6 +106,8 @@ private:
     void clearEditState();
     void refreshLogicalSize();
     bool byteEdited(quint64 logicalOffset) const;
+    bool hitTestByte(const QPoint& pos, quint64* logicalOut, bool* isAsciiOut) const;
+    void emitSelectionChanged();
 
     QString path_;
     QString otherPath_;
@@ -119,7 +129,12 @@ private:
     Chunks* chunks_;
     UndoStack* undoStack_;
     quint64 selectedLogicalOffset_;
+    quint64 selectionAnchorOffset_ = 0;
     bool hasSelection_;
+    bool asciiColumnActive_ = false;
+    bool mouseSelecting_ = false;
+    bool lengthMutated_ = false;
+    bool lastSaveInPlace_ = false;
     int pendingHexNibble_;
     bool editingEnabled_;
     qint64 loadedFileSize_ = -1;

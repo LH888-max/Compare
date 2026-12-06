@@ -180,6 +180,36 @@ bool Chunks::write(QIODevice &iODevice, qint64 pos, qint64 count) const
     return ok;
 }
 
+bool Chunks::writeInPlace(QIODevice &iODevice) const
+{
+    if (!iODevice.isOpen() || !iODevice.isWritable())
+        return false;
+    for (const Chunk &chunk : _chunks)
+    {
+        const int len = qMin(chunk.data.size(), chunk.dataChanged.size());
+        int i = 0;
+        while (i < len)
+        {
+            while (i < len && chunk.dataChanged.at(i) == 0)
+                ++i;
+            if (i >= len)
+                break;
+            const int runStart = i;
+            while (i < len && chunk.dataChanged.at(i) != 0)
+                ++i;
+            const int runLen = i - runStart;
+            const qint64 targetPos = chunk.absPos + runStart;
+            if (targetPos < 0 || targetPos + runLen > _size)
+                return false;
+            if (!iODevice.seek(targetPos))
+                return false;
+            if (iODevice.write(chunk.data.constData() + runStart, runLen) != runLen)
+                return false;
+        }
+    }
+    return true;
+}
+
 
 // ***************************************** Set and get highlighting infos
 

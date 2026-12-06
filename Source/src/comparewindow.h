@@ -256,6 +256,11 @@ private:
     void focusSession(OpenSession& session);
     void clearOpenSessions();
     void resetBinary(const OpenSession& session);
+    void wireHexViewPair(HexViewWidget* left, HexViewWidget* right);
+    void saveBinaryTabContext(const QString& sessionId);
+    void switchBinaryTabContext(const OpenSession& session);
+    void destroyBinaryTabContext(const QString& sessionId);
+    void updateHexDataInspector(HexViewWidget* source = nullptr);
     void activateWorkflowPage(const QString& workflowId,
                               const QString& title,
                               QWidget* page);
@@ -366,8 +371,34 @@ private:
     QLabel* leftPaneInfoLabel_;
     QLabel* rightPaneInfoLabel_;
     DiffOverviewWidget* diffOverview_;
+    QStackedWidget* leftHexStack_ = nullptr;
+    QStackedWidget* rightHexStack_ = nullptr;
     HexViewWidget* leftHexEdit_;
     HexViewWidget* rightHexEdit_;
+    HexViewWidget* defaultLeftHexEdit_ = nullptr;
+    HexViewWidget* defaultRightHexEdit_ = nullptr;
+    HexViewWidget* lastInspectedHex_ = nullptr;
+    QWidget* hexInspectorBar_ = nullptr;
+    QToolButton* hexInspectorEndianBtn_ = nullptr;
+    QLabel* hexInspectorLabel_ = nullptr;
+    bool hexInspectorBigEndian_ = false;
+
+    struct BinaryTabContext {
+        HexViewWidget* leftHex = nullptr;
+        HexViewWidget* rightHex = nullptr;
+        QVector<bincompare::DifferenceRange> differences;
+        QString lastLeftPath;
+        QString lastRightPath;
+        QString statusText;
+        binaryreport::Status lastReportStatus = binaryreport::Running;
+        quint64 currentLogicalOffset = 0;
+        quint64 lastTotalBytes = 0;
+        bool hasCurrentLogicalOffset = false;
+        bool differencesOnly = false;
+        bool lastMaxDifferencesReached = false;
+        QVector<quint64> bookmarks;
+    };
+    QHash<QString, BinaryTabContext> binaryTabs_;
     QAction* swapAction_;
     QAction* saveSessionAction_;
     workflowux::AppMenus appMenus_;

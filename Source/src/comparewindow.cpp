@@ -1325,15 +1325,21 @@ CompareWindow::CompareWindow(QWidget* parent)
     leftPane->setObjectName(QStringLiteral("binaryLeftContentPane"));
     QVBoxLayout* leftLayout = new QVBoxLayout(leftPane);
     leftLayout->setContentsMargins(0, 0, 0, 0);
+    leftHexStack_ = new QStackedWidget(leftPane);
+    leftHexStack_->addWidget(leftHexEdit_);
     leftLayout->addWidget(leftPaneInfoLabel_);
-    leftLayout->addWidget(leftHexEdit_, 1);
+    leftLayout->addWidget(leftHexStack_, 1);
 
     QWidget* rightPane = new QWidget(this);
     rightPane->setObjectName(QStringLiteral("binaryRightContentPane"));
     QVBoxLayout* rightLayout = new QVBoxLayout(rightPane);
     rightLayout->setContentsMargins(0, 0, 0, 0);
+    rightHexStack_ = new QStackedWidget(rightPane);
+    rightHexStack_->addWidget(rightHexEdit_);
     rightLayout->addWidget(rightPaneInfoLabel_);
-    rightLayout->addWidget(rightHexEdit_, 1);
+    rightLayout->addWidget(rightHexStack_, 1);
+    defaultLeftHexEdit_ = leftHexEdit_;
+    defaultRightHexEdit_ = rightHexEdit_;
 
     QSplitter* hexSplitter = new QSplitter(Qt::Horizontal, this);
     hexSplitter->setObjectName(text("comparisonSplitter"));
@@ -1359,7 +1365,35 @@ CompareWindow::CompareWindow(QWidget* parent)
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(0);
-    sessionContentLayout->addWidget(mainSplitter);
+    sessionContentLayout->addWidget(mainSplitter, 1);
+
+    hexInspectorBar_ = new QFrame(sessionContent);
+    hexInspectorBar_->setObjectName(QStringLiteral("hexDataInspector"));
+    hexInspectorBar_->setFixedHeight(26);
+    QHBoxLayout* inspLayout = new QHBoxLayout(hexInspectorBar_);
+    inspLayout->setContentsMargins(8, 2, 8, 2);
+    inspLayout->setSpacing(8);
+    QLabel* inspTitle = new QLabel(text("数据解析"), hexInspectorBar_);
+    inspTitle->setStyleSheet(QStringLiteral("font-weight: 600;"));
+    hexInspectorEndianBtn_ = new QToolButton(hexInspectorBar_);
+    hexInspectorEndianBtn_->setObjectName(QStringLiteral("hexInspectorEndianButton"));
+    hexInspectorEndianBtn_->setText(QStringLiteral("LE"));
+    hexInspectorEndianBtn_->setToolTip(text("切换小端 (LE) / 大端 (BE) 字节序"));
+    hexInspectorEndianBtn_->setAutoRaise(true);
+    connect(hexInspectorEndianBtn_, &QToolButton::clicked, this, [this]() {
+        hexInspectorBigEndian_ = !hexInspectorBigEndian_;
+        hexInspectorEndianBtn_->setText(hexInspectorBigEndian_ ? QStringLiteral("BE") : QStringLiteral("LE"));
+        updateHexDataInspector(lastInspectedHex_);
+    });
+    hexInspectorLabel_ = new QLabel(text("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8 解析值"), hexInspectorBar_);
+    hexInspectorLabel_->setObjectName(QStringLiteral("hexInspectorValues"));
+    hexInspectorLabel_->setFont(apptheme::monoFont(8));
+    hexInspectorLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    hexInspectorLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    inspLayout->addWidget(inspTitle);
+    inspLayout->addWidget(hexInspectorEndianBtn_);
+    inspLayout->addWidget(hexInspectorLabel_, 1);
+    sessionContentLayout->addWidget(hexInspectorBar_);
 
     auto* sessionHeader = new workflowux::CompareShellHeader(ruleFrame, pathFrame, this);
 
@@ -1574,26 +1608,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     binaryRecompareTimer_->setInterval(kBinaryRecompareMs);
     connect(binaryRecompareTimer_, &QTimer::timeout,
             this, &CompareWindow::startRecompare);
-    connect(leftHexEdit_, &HexViewWidget::contentsEdited,
-            this, &CompareWindow::binaryContentEdited);
-    connect(rightHexEdit_, &HexViewWidget::contentsEdited,
-            this, &CompareWindow::binaryContentEdited);
-    connect(leftHexEdit_, &HexViewWidget::editStateChanged,
-            this, [this](bool modified) {
-        saveLeftEditsAction_->setEnabled(modified && !compareThread_);
-        undoEditAction_->setEnabled(!compareThread_
-                                    && (leftHexEdit_->canUndoEdit() || rightHexEdit_->canUndoEdit()));
-        redoEditAction_->setEnabled(!compareThread_
-                                    && (leftHexEdit_->canRedoEdit() || rightHexEdit_->canRedoEdit()));
-    });
-    connect(rightHexEdit_, &HexViewWidget::editStateChanged,
-            this, [this](bool modified) {
-        saveRightEditsAction_->setEnabled(modified && !compareThread_);
-        undoEditAction_->setEnabled(!compareThread_
-                                    && (leftHexEdit_->canUndoEdit() || rightHexEdit_->canUndoEdit()));
-        redoEditAction_->setEnabled(!compareThread_
-                                    && (leftHexEdit_->canRedoEdit() || rightHexEdit_->canRedoEdit()));
-    });
+    wireHexViewPair(leftHexEdit_, rightHexEdit_);
     connect(showAllDiffCheck_, &QCheckBox::toggled, this, [this](bool checked) {
         maxDiffEdit_->setEnabled(!checked && !compareThread_);
         stopAtMaxCheck_->setEnabled(!checked && !compareThread_);
@@ -1621,31 +1636,6 @@ CompareWindow::CompareWindow(QWidget* parent)
         diffOverview_->setViewport(leftHexEdit_->firstOffset(),
                                    leftHexEdit_->visibleByteCount());
         currentLogicalOffset_ = leftHexEdit_->firstOffset();
-        hasCurrentLogicalOffset_ = true;
-    });
-    connect(leftHexEdit_, &HexViewWidget::firstOffsetChanged,
-            this, [this](quint64 logicalOffset) {
-        if (synchronizingScroll_) {
-            return;
-        }
-        synchronizingScroll_ = true;
-        rightHexEdit_->setFirstOffset(mapAtoB(logicalOffset));
-        synchronizingScroll_ = false;
-        diffOverview_->setViewport(logicalOffset, leftHexEdit_->visibleByteCount());
-        currentLogicalOffset_ = logicalOffset;
-        hasCurrentLogicalOffset_ = true;
-    });
-    connect(rightHexEdit_, &HexViewWidget::firstOffsetChanged,
-            this, [this](quint64 logicalOffset) {
-        if (synchronizingScroll_) {
-            return;
-        }
-        const quint64 leftLogicalOffset = mapBtoA(logicalOffset);
-        synchronizingScroll_ = true;
-        leftHexEdit_->setFirstOffset(leftLogicalOffset);
-        synchronizingScroll_ = false;
-        diffOverview_->setViewport(leftLogicalOffset, rightHexEdit_->visibleByteCount());
-        currentLogicalOffset_ = leftLogicalOffset;
         hasCurrentLogicalOffset_ = true;
     });
 
@@ -3176,6 +3166,272 @@ void CompareWindow::focusSession(OpenSession& session)
     }
 }
 
+void CompareWindow::wireHexViewPair(HexViewWidget* left, HexViewWidget* right)
+{
+    if (!left || !right) return;
+    left->setProperty("binaryInputSide", static_cast<int>(bincompare::BinaryInputSide::Left));
+    right->setProperty("binaryInputSide", static_cast<int>(bincompare::BinaryInputSide::Right));
+    left->setAccessibleName(text("左侧二进制十六进制结果"));
+    right->setAccessibleName(text("右侧二进制十六进制结果"));
+    connect(left, &HexViewWidget::contentsEdited, this, [this, left]() {
+        if (left == leftHexEdit_) {
+            binaryContentEdited();
+            updateHexDataInspector(left);
+        }
+    });
+    connect(right, &HexViewWidget::contentsEdited, this, [this, right]() {
+        if (right == rightHexEdit_) {
+            binaryContentEdited();
+            updateHexDataInspector(right);
+        }
+    });
+    connect(left, &HexViewWidget::editStateChanged, this, [this, left](bool modified) {
+        if (left != leftHexEdit_) return;
+        saveLeftEditsAction_->setEnabled(modified && !compareThread_);
+        undoEditAction_->setEnabled(!compareThread_
+                                    && (leftHexEdit_->canUndoEdit() || rightHexEdit_->canUndoEdit()));
+        redoEditAction_->setEnabled(!compareThread_
+                                    && (leftHexEdit_->canRedoEdit() || rightHexEdit_->canRedoEdit()));
+    });
+    connect(right, &HexViewWidget::editStateChanged, this, [this, right](bool modified) {
+        if (right != rightHexEdit_) return;
+        saveRightEditsAction_->setEnabled(modified && !compareThread_);
+        undoEditAction_->setEnabled(!compareThread_
+                                    && (leftHexEdit_->canUndoEdit() || rightHexEdit_->canUndoEdit()));
+        redoEditAction_->setEnabled(!compareThread_
+                                    && (leftHexEdit_->canRedoEdit() || rightHexEdit_->canRedoEdit()));
+    });
+    connect(left, &HexViewWidget::firstOffsetChanged, this, [this, left](quint64 logicalOffset) {
+        if (left != leftHexEdit_ || synchronizingScroll_) return;
+        synchronizingScroll_ = true;
+        rightHexEdit_->setFirstOffset(mapAtoB(logicalOffset));
+        synchronizingScroll_ = false;
+        diffOverview_->setViewport(logicalOffset, leftHexEdit_->visibleByteCount());
+        currentLogicalOffset_ = logicalOffset;
+        hasCurrentLogicalOffset_ = true;
+    });
+    connect(right, &HexViewWidget::firstOffsetChanged, this, [this, right](quint64 logicalOffset) {
+        if (right != rightHexEdit_ || synchronizingScroll_) return;
+        const quint64 leftLogicalOffset = mapBtoA(logicalOffset);
+        synchronizingScroll_ = true;
+        leftHexEdit_->setFirstOffset(leftLogicalOffset);
+        synchronizingScroll_ = false;
+        diffOverview_->setViewport(leftLogicalOffset, rightHexEdit_->visibleByteCount());
+        currentLogicalOffset_ = leftLogicalOffset;
+        hasCurrentLogicalOffset_ = true;
+    });
+    connect(left, &HexViewWidget::selectionChanged, this, [this, left](quint64, quint64) {
+        if (left == leftHexEdit_) updateHexDataInspector(left);
+    });
+    connect(right, &HexViewWidget::selectionChanged, this, [this, right](quint64, quint64) {
+        if (right == rightHexEdit_) updateHexDataInspector(right);
+    });
+}
+
+void CompareWindow::updateHexDataInspector(HexViewWidget* source)
+{
+    if (!hexInspectorLabel_) return;
+    HexViewWidget* view = source ? source : lastInspectedHex_;
+    if (view != leftHexEdit_ && view != rightHexEdit_) {
+        view = leftHexEdit_;
+    }
+    lastInspectedHex_ = view;
+    if (!view || !view->hasSelection()) {
+        hexInspectorLabel_->setText(text("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8 解析值"));
+        return;
+    }
+    const quint64 pos = view->selectionStart();
+    const quint64 selLen = view->selectionLength();
+    const QByteArray raw = view->readBytesAt(pos, 8);
+    if (raw.isEmpty()) {
+        hexInspectorLabel_->setText(text("当前位置无可读字节"));
+        return;
+    }
+    const auto readU16 = [&](const uchar* p) -> quint16 {
+        return hexInspectorBigEndian_
+            ? static_cast<quint16>((quint16(p[0]) << 8) | p[1])
+            : static_cast<quint16>((quint16(p[1]) << 8) | p[0]);
+    };
+    const auto readU32 = [&](const uchar* p) -> quint32 {
+        return hexInspectorBigEndian_
+            ? ((quint32(p[0]) << 24) | (quint32(p[1]) << 16) | (quint32(p[2]) << 8) | p[3])
+            : ((quint32(p[3]) << 24) | (quint32(p[2]) << 16) | (quint32(p[1]) << 8) | p[0]);
+    };
+    const auto readU64 = [&](const uchar* p) -> quint64 {
+        quint64 v = 0;
+        if (hexInspectorBigEndian_) {
+            for (int i = 0; i < 8; ++i) v = (v << 8) | p[i];
+        } else {
+            for (int i = 7; i >= 0; --i) v = (v << 8) | p[i];
+        }
+        return v;
+    };
+    const uchar* p = reinterpret_cast<const uchar*>(raw.constData());
+    const qint8 i8 = static_cast<qint8>(p[0]);
+    const quint8 u8 = p[0];
+    QStringList parts;
+    parts << QStringLiteral("%1 0x%2%3")
+                 .arg(view == rightHexEdit_ ? QStringLiteral("B") : QStringLiteral("A"),
+                      view->offsetText(pos),
+                      selLen > 1 ? text(" [%1B]").arg(selLen) : QString());
+    parts << QStringLiteral("i8:%1 u8:%2").arg(i8).arg(u8);
+    if (raw.size() >= 2) {
+        const quint16 u16 = readU16(p);
+        parts << QStringLiteral("i16:%1 u16:%2").arg(static_cast<qint16>(u16)).arg(u16);
+    }
+    if (raw.size() >= 4) {
+        const quint32 u32 = readU32(p);
+        float f32 = 0.0f;
+        std::memcpy(&f32, &u32, sizeof(float));
+        parts << QStringLiteral("i32:%1 u32:%2 f32:%3")
+                     .arg(static_cast<qint32>(u32)).arg(u32).arg(f32, 0, 'g', 5);
+    }
+    if (raw.size() >= 8) {
+        const quint64 u64 = readU64(p);
+        double f64 = 0.0;
+        std::memcpy(&f64, &u64, sizeof(double));
+        parts << QStringLiteral("i64:%1 f64:%2")
+                     .arg(static_cast<qint64>(u64)).arg(f64, 0, 'g', 6);
+    }
+    QString ascii;
+    for (int i = 0; i < qMin(raw.size(), 4); ++i) {
+        const uchar c = p[i];
+        ascii.append((c >= 32 && c <= 126) ? QChar(c) : QLatin1Char('.'));
+    }
+    parts << QStringLiteral("ASCII:\"%1\"").arg(ascii);
+    hexInspectorLabel_->setText(parts.join(QStringLiteral(" | ")));
+}
+
+void CompareWindow::saveBinaryTabContext(const QString& sessionId)
+{
+    if (sessionId.isEmpty() || !leftHexEdit_ || !rightHexEdit_) return;
+    BinaryTabContext& ctx = binaryTabs_[sessionId];
+    ctx.leftHex = leftHexEdit_;
+    ctx.rightHex = rightHexEdit_;
+    ctx.differences = differences_;
+    ctx.lastLeftPath = lastLeftPath_;
+    ctx.lastRightPath = lastRightPath_;
+    ctx.statusText = statusLabel_->text();
+    ctx.lastReportStatus = lastReportStatus_;
+    ctx.currentLogicalOffset = currentLogicalOffset_;
+    ctx.lastTotalBytes = lastTotalBytes_;
+    ctx.hasCurrentLogicalOffset = hasCurrentLogicalOffset_;
+    ctx.differencesOnly = differencesOnlyAction_->isChecked();
+    ctx.lastMaxDifferencesReached = lastMaxDifferencesReached_;
+    ctx.bookmarks = bookmarks_;
+}
+
+void CompareWindow::switchBinaryTabContext(const OpenSession& session)
+{
+    if (!activeBinId_.isEmpty() && activeBinId_ != session.sessionId) {
+        saveBinaryTabContext(activeBinId_);
+    }
+    if (binaryTabs_.contains(session.sessionId)) {
+        const BinaryTabContext& ctx = binaryTabs_[session.sessionId];
+        restoringSessionState_ = true;
+        QString error;
+        applyWorkflowState(QStringLiteral("binary"), binaryPage_, session.state, &error);
+        restoringSessionState_ = false;
+        if (leftHexEdit_ && leftHexEdit_ != ctx.leftHex) {
+            leftHexEdit_->setObjectName(QString());
+        }
+        if (rightHexEdit_ && rightHexEdit_ != ctx.rightHex) {
+            rightHexEdit_->setObjectName(QString());
+        }
+        leftHexEdit_ = ctx.leftHex;
+        rightHexEdit_ = ctx.rightHex;
+        leftHexEdit_->setObjectName(text("leftHexView"));
+        rightHexEdit_->setObjectName(text("rightHexView"));
+        leftHexStack_->setCurrentWidget(leftHexEdit_);
+        rightHexStack_->setCurrentWidget(rightHexEdit_);
+        differences_ = ctx.differences;
+        lastLeftPath_ = ctx.lastLeftPath;
+        lastRightPath_ = ctx.lastRightPath;
+        lastReportStatus_ = ctx.lastReportStatus;
+        currentLogicalOffset_ = ctx.currentLogicalOffset;
+        lastTotalBytes_ = ctx.lastTotalBytes;
+        hasCurrentLogicalOffset_ = ctx.hasCurrentLogicalOffset;
+        lastMaxDifferencesReached_ = ctx.lastMaxDifferencesReached;
+        bookmarks_ = ctx.bookmarks;
+        diffOverview_->setDifferences(differences_, lastOptions_, lastTotalBytes_);
+        diffOverview_->setBookmarks(bookmarks_);
+        diffOverview_->setViewport(leftHexEdit_->firstOffset(), leftHexEdit_->visibleByteCount());
+        differencesOnlyAction_->setChecked(ctx.differencesOnly);
+        differencesOnlyAction_->setEnabled(!differences_.isEmpty());
+        saveLeftEditsAction_->setEnabled(leftHexEdit_->hasEdits() && !compareThread_);
+        saveRightEditsAction_->setEnabled(rightHexEdit_->hasEdits() && !compareThread_);
+        undoEditAction_->setEnabled(!compareThread_
+                                    && (leftHexEdit_->canUndoEdit() || rightHexEdit_->canUndoEdit()));
+        redoEditAction_->setEnabled(!compareThread_
+                                    && (leftHexEdit_->canRedoEdit() || rightHexEdit_->canRedoEdit()));
+        statusLabel_->setText(ctx.statusText);
+        setBinaryInfo();
+        updateHexDataInspector(leftHexEdit_);
+        setRunning(false);
+        return;
+    }
+
+    // Allocate dedicated HexViewWidget pair for this new binary tab (reuse default pair if unused)
+    bool defaultInUse = false;
+    for (auto it = binaryTabs_.constBegin(); it != binaryTabs_.constEnd(); ++it) {
+        if (it.value().leftHex == defaultLeftHexEdit_) {
+            defaultInUse = true;
+            break;
+        }
+    }
+    HexViewWidget* newLeft = nullptr;
+    HexViewWidget* newRight = nullptr;
+    if (!defaultInUse && defaultLeftHexEdit_ && defaultRightHexEdit_) {
+        newLeft = defaultLeftHexEdit_;
+        newRight = defaultRightHexEdit_;
+    } else {
+        newLeft = new HexViewWidget(leftHexStack_);
+        newRight = new HexViewWidget(rightHexStack_);
+        leftHexStack_->addWidget(newLeft);
+        rightHexStack_->addWidget(newRight);
+        wireHexViewPair(newLeft, newRight);
+    }
+    if (leftHexEdit_ && leftHexEdit_ != newLeft) leftHexEdit_->setObjectName(QString());
+    if (rightHexEdit_ && rightHexEdit_ != newRight) rightHexEdit_->setObjectName(QString());
+    leftHexEdit_ = newLeft;
+    rightHexEdit_ = newRight;
+    leftHexEdit_->setObjectName(text("leftHexView"));
+    rightHexEdit_->setObjectName(text("rightHexView"));
+    leftHexStack_->setCurrentWidget(leftHexEdit_);
+    rightHexStack_->setCurrentWidget(rightHexEdit_);
+    resetBinary(session);
+    saveBinaryTabContext(session.sessionId);
+    updateHexDataInspector(leftHexEdit_);
+}
+
+void CompareWindow::destroyBinaryTabContext(const QString& sessionId)
+{
+    if (!binaryTabs_.contains(sessionId)) return;
+    BinaryTabContext ctx = binaryTabs_.take(sessionId);
+    if (ctx.leftHex && ctx.leftHex != defaultLeftHexEdit_) {
+        if (leftHexEdit_ == ctx.leftHex) {
+            leftHexEdit_ = defaultLeftHexEdit_;
+            leftHexEdit_->setObjectName(text("leftHexView"));
+            leftHexStack_->setCurrentWidget(leftHexEdit_);
+        }
+        leftHexStack_->removeWidget(ctx.leftHex);
+        ctx.leftHex->deleteLater();
+    } else if (ctx.leftHex) {
+        ctx.leftHex->clearView();
+    }
+    if (ctx.rightHex && ctx.rightHex != defaultRightHexEdit_) {
+        if (rightHexEdit_ == ctx.rightHex) {
+            rightHexEdit_ = defaultRightHexEdit_;
+            rightHexEdit_->setObjectName(text("rightHexView"));
+            rightHexStack_->setCurrentWidget(rightHexEdit_);
+        }
+        rightHexStack_->removeWidget(ctx.rightHex);
+        ctx.rightHex->deleteLater();
+    } else if (ctx.rightHex) {
+        ctx.rightHex->clearView();
+    }
+}
+
 void CompareWindow::resetBinary(const OpenSession& session)
 {
     restoringSessionState_ = true;
@@ -3223,13 +3479,12 @@ bool CompareWindow::activateSession(int index)
         return true;
     }
     if (previousIndex >= 0 && sessions_.at(previousIndex).page == binaryPage_
-        && (taskRunning(sessions_.at(previousIndex))
-            || leftHexEdit_->hasEdits() || rightHexEdit_->hasEdits())) {
+        && taskRunning(sessions_.at(previousIndex))) {
         synchronizingSessionTabs_ = true;
         sessionTabs_->setCurrentIndex(previousIndex);
         synchronizingSessionTabs_ = false;
         showStatus(
-            text("请先结束二进制任务并保存或放弃字节修改，再切换会话。"), 10000);
+            text("请先等待当前二进制比较或搜索任务结束，再切换会话。"), 10000);
         return false;
     }
 
@@ -3248,7 +3503,7 @@ bool CompareWindow::activateSession(int index)
     activeSessionId_ = session.sessionId;
     if (session.page == binaryPage_) {
         if (activeBinId_ != session.sessionId) {
-            resetBinary(session);
+            switchBinaryTabContext(session);
             activeBinId_ = session.sessionId;
         }
     }
@@ -3365,9 +3620,8 @@ void CompareWindow::closeSession(int index)
     if (session.sessionId == activeBinId_) {
         activeBinId_.clear();
         binaryRecompareTimer_->stop();
-        leftHexEdit_->clearView();
-        rightHexEdit_->clearView();
     }
+    destroyBinaryTabContext(session.sessionId);
     sessions_.removeAt(index);
     synchronizingSessionTabs_ = true;
     sessionTabs_->removeTab(index);
@@ -3426,6 +3680,10 @@ void CompareWindow::clearOpenSessions()
     sessions_.clear();
     activeSessionId_.clear();
     activeBinId_.clear();
+    const QStringList allBinIds = binaryTabs_.keys();
+    for (const QString& bid : allBinIds) {
+        destroyBinaryTabContext(bid);
+    }
     binaryRecompareTimer_->stop();
     synchronizingSessionTabs_ = true;
     while (sessionTabs_->count() > 0) {

@@ -262,6 +262,7 @@ bool HexViewWidget::insertBytes(quint64 logicalOffset, const QByteArray& bytes)
         return false;
     const qint64 absolute = static_cast<qint64>(startOffset_ + logicalOffset);
     if (absolute < 0 || absolute > chunks_->size()) return false;
+    lengthMutated_ = true;
     undoStack_->insert(absolute, bytes);
     selectedLogicalOffset_ = logicalOffset + static_cast<quint64>(bytes.size());
     hasSelection_ = totalLogicalBytes_ > 0;
@@ -278,6 +279,7 @@ bool HexViewWidget::removeBytes(quint64 logicalOffset, quint64 length)
     if (absolute < 0 || absolute >= chunks_->size()) return false;
     const qint64 available = chunks_->size() - absolute;
     const qint64 count = static_cast<qint64>((std::min)(length, static_cast<quint64>(available)));
+    lengthMutated_ = true;
     undoStack_->removeAt(absolute, count);
     if (selectedLogicalOffset_ >= totalLogicalBytes_ && totalLogicalBytes_ > 0)
         selectedLogicalOffset_ = totalLogicalBytes_ - 1;
@@ -315,22 +317,41 @@ bool HexViewWidget::saveEdits(QString* error)
         if (error) *error = QString::fromUtf8("源文件读取不完整或已被外部程序修改，请重新加载后再保存。");
         return false;
     }
-    QSaveFile output(path_);
-    if (!output.open(QIODevice::WriteOnly)) {
-        if (error) *error = QString::fromUtf8("无法创建临时保存文件：") + output.errorString();
-        return false;
+    lastSaveInPlace_ = false;
+    const bool canInPlace = !lengthMutated_
+        && loadedFileSize_ >= 0
+        && chunks_->size() == loadedFileSize_;
+    bool savedOk = false;
+    if (canInPlace) {
+        QFile inPlace(path_);
+        if (inPlace.open(QIODevice::ReadWrite | QIODevice::ExistingOnly)) {
+            if (chunks_->writeInPlace(inPlace) && inPlace.flush()) {
+                inPlace.close();
+                savedOk = true;
+                lastSaveInPlace_ = true;
+            } else {
+                inPlace.close();
+            }
+        }
     }
-    if (!chunks_->write(output)) {
-        const QString detail = output.error() != QFileDevice::NoError
-            ? output.errorString()
-            : QString::fromUtf8("源文件读取不完整或已被外部修改。");
-        if (error) *error = QString::fromUtf8("写入临时保存文件失败：") + detail;
-        output.cancelWriting();
-        return false;
-    }
-    if (!output.commit()) {
-        if (error) *error = QString::fromUtf8("保存文件失败：") + output.errorString();
-        return false;
+    if (!savedOk) {
+        QSaveFile output(path_);
+        if (!output.open(QIODevice::WriteOnly)) {
+            if (error) *error = QString::fromUtf8("无法创建临时保存文件：") + output.errorString();
+            return false;
+        }
+        if (!chunks_->write(output)) {
+            const QString detail = output.error() != QFileDevice::NoError
+                ? output.errorString()
+                : QString::fromUtf8("源文件读取不完整或已被外部修改。");
+            if (error) *error = QString::fromUtf8("写入临时保存文件失败：") + detail;
+            output.cancelWriting();
+            return false;
+        }
+        if (!output.commit()) {
+            if (error) *error = QString::fromUtf8("保存文件失败：") + output.errorString();
+            return false;
+        }
     }
     sourceDevice_->close();
     sourceDevice_->setFileName(path_);
@@ -385,14 +406,47 @@ void HexViewWidget::selectLogicalOffset(quint64 logicalOffset)
 {
     if (logicalOffset >= totalLogicalBytes_) return;
     selectedLogicalOffset_ = logicalOffset;
+    selectionAnchorOffset_ = logicalOffset;
     hasSelection_ = true;
     pendingHexNibble_ = -1;
     scrollOffset(logicalOffset);
     viewport()->update();
+    emitSelectionChanged();
 }
 
 bool HexViewWidget::hasSelection() const { return hasSelection_; }
 quint64 HexViewWidget::selectedLogicalOffset() const { return selectedLogicalOffset_; }
+quint64 HexViewWidget::selectionStart() const
+{
+    return hasSelection_ ? (std::min)(selectionAnchorOffset_, selectedLogicalOffset_) : 0;
+}
+quint64 HexViewWidget::selectionEnd() const
+{
+    return hasSelection_ ? (std::max)(selectionAnchorOffset_, selectedLogicalOffset_) : 0;
+}
+quint64 HexViewWidget::selectionLength() const
+{
+    return hasSelection_ ? (selectionEnd() - selectionStart() + 1) : 0;
+}
+
+QByteArray HexViewWidget::readBytesAt(quint64 logicalOffset, int maxLength) const
+{
+    if (path_.isEmpty() || maxLength <= 0 || logicalOffset >= totalLogicalBytes_) {
+        return QByteArray();
+    }
+    const quint64 avail = totalLogicalBytes_ - logicalOffset;
+    const int want = static_cast<int>((std::min)(avail, static_cast<quint64>(maxLength)));
+    return readWindow(path_, startOffset_ + logicalOffset, want, true);
+}
+
+void HexViewWidget::emitSelectionChanged()
+{
+    if (hasSelection_) {
+        emit selectionChanged(selectionStart(), selectionLength());
+    } else {
+        emit selectionChanged(firstOffset(), 0);
+    }
+}
 
 void HexViewWidget::setEditingEnabled(bool enabled)
 {
@@ -546,15 +600,21 @@ void HexViewWidget::paintEvent(QPaintEvent*)
                 && absoluteByte >= searchOffset_
                 && absoluteByte - searchOffset_ < searchLength_;
             const bool edited = byteEdited(logicalByte);
-            const bool selected = hasSelection_ && logicalByte == selectedLogicalOffset_;
+            const quint64 selStart = selectionStart();
+            const quint64 selEnd = selectionEnd();
+            const bool selected = hasSelection_ && logicalByte >= selStart && logicalByte <= selEnd;
+            const bool isCursor = hasSelection_ && logicalByte == selectedLogicalOffset_;
             const int gap = column >= 8 ? groupGap : 0;
             const int x = hexX + column * 3 * charWidth + gap;
             const QRect tokenRect(x - 1, line * lineHeight, 2 * charWidth + 2, lineHeight);
+            const QColor multiSelBg = dark ? QColor(36, 72, 118, 160) : QColor(186, 220, 255, 180);
 
             if (!hasByte) {
                 if (different) {
                     painter.fillRect(tokenRect, missingBg);
                 }
+            } else if (selected && selectionLength() > 1) {
+                painter.fillRect(tokenRect, multiSelBg);
             } else if (edited) {
                 painter.fillRect(tokenRect, editBg);
             } else if (search) {
@@ -584,8 +644,8 @@ void HexViewWidget::paintEvent(QPaintEvent*)
             painter.drawText(QRect(x, line * lineHeight, 2 * charWidth, lineHeight),
                              Qt::AlignHCenter | Qt::AlignVCenter,
                              token);
-            if (selected) {
-                painter.setPen(selectBorder);
+            if (isCursor) {
+                painter.setPen(QPen(selectBorder, asciiColumnActive_ ? 1 : 2));
                 painter.drawRect(tokenRect.adjusted(0, 0, -1, -1));
             }
 
@@ -595,6 +655,8 @@ void HexViewWidget::paintEvent(QPaintEvent*)
                 if (different) {
                     painter.fillRect(asciiRect, missingBg);
                 }
+            } else if (selected && selectionLength() > 1) {
+                painter.fillRect(asciiRect, multiSelBg);
             } else if (edited) {
                 painter.fillRect(asciiRect, editBg);
             } else if (search) {
@@ -619,8 +681,8 @@ void HexViewWidget::paintEvent(QPaintEvent*)
                 ? QChar(static_cast<char>(value))
                 : QLatin1Char('.');
             painter.drawText(asciiRect, Qt::AlignHCenter | Qt::AlignVCenter, QString(ascii));
-            if (selected) {
-                painter.setPen(selectBorder);
+            if (isCursor) {
+                painter.setPen(QPen(selectBorder, asciiColumnActive_ ? 2 : 1));
                 painter.drawRect(asciiRect.adjusted(0, 0, -1, -1));
             }
         }
@@ -656,20 +718,65 @@ void HexViewWidget::keyPressEvent(QKeyEvent* event)
 {
     if (event->matches(QKeySequence::Copy)) {
         if (!path_.isEmpty() && totalLogicalBytes_ > 0) {
-            const quint64 target = hasSelection_ ? selectedLogicalOffset_ : firstOffset();
+            const quint64 target = hasSelection_ ? selectionStart() : firstOffset();
+            const quint64 len = hasSelection_
+                ? (std::min)(selectionLength(), static_cast<quint64>(65536))
+                : static_cast<quint64>(bytesPerLine_);
             const quint64 lineStart = (target / static_cast<quint64>(bytesPerLine_))
                 * static_cast<quint64>(bytesPerLine_);
             const QByteArray bytes = hasSelection_
-                ? readWindow(path_, startOffset_ + target, 1, true)
+                ? readWindow(path_, startOffset_ + target, static_cast<int>(len), true)
                 : readWindow(path_, startOffset_ + lineStart, bytesPerLine_, true);
-            QStringList tokens;
-            for (char ch : bytes) {
-                tokens.append(QString::number(static_cast<unsigned char>(ch), 16)
-                                  .rightJustified(2, QLatin1Char('0')).toUpper());
+            if (QClipboard* cb = QApplication::clipboard()) {
+                if (asciiColumnActive_ && hasSelection_) {
+                    cb->setText(QString::fromLatin1(bytes));
+                } else {
+                    QStringList tokens;
+                    for (char ch : bytes) {
+                        tokens.append(QString::number(static_cast<unsigned char>(ch), 16)
+                                          .rightJustified(2, QLatin1Char('0')).toUpper());
+                    }
+                    if (!tokens.isEmpty()) cb->setText(tokens.join(QLatin1Char(' ')));
+                }
             }
-            if (!tokens.isEmpty()) {
-                if (QClipboard* cb = QApplication::clipboard()) {
-                    cb->setText(tokens.join(QLatin1Char(' ')));
+        }
+        event->accept();
+        return;
+    }
+    if (event->matches(QKeySequence::Paste) && hasSelection_ && editingEnabled_) {
+        if (QClipboard* cb = QApplication::clipboard()) {
+            const QString clip = cb->text().trimmed();
+            if (!clip.isEmpty()) {
+                QByteArray parsed;
+                if (!asciiColumnActive_) {
+                    QString compact = clip;
+                    compact.remove(QLatin1Char(' '));
+                    compact.remove(QLatin1Char('\t'));
+                    compact.remove(QLatin1Char('\r'));
+                    compact.remove(QLatin1Char('\n'));
+                    bool allHex = !compact.isEmpty() && (compact.size() % 2 == 0);
+                    for (QChar c : compact) {
+                        if (!((c >= QLatin1Char('0') && c <= QLatin1Char('9'))
+                              || (c >= QLatin1Char('a') && c <= QLatin1Char('f'))
+                              || (c >= QLatin1Char('A') && c <= QLatin1Char('F')))) {
+                            allHex = false;
+                            break;
+                        }
+                    }
+                    if (allHex) parsed = QByteArray::fromHex(compact.toLatin1());
+                }
+                if (parsed.isEmpty()) parsed = clip.toUtf8();
+                if (!parsed.isEmpty()) {
+                    const quint64 pos = selectionStart();
+                    const quint64 avail = totalLogicalBytes_ > pos ? (totalLogicalBytes_ - pos) : 0;
+                    if (avail > 0) {
+                        const int n = static_cast<int>((std::min)(avail, static_cast<quint64>(parsed.size())));
+                        replaceBytes(pos, parsed.left(n));
+                        selectedLogicalOffset_ = (std::min)(pos + static_cast<quint64>(n), totalLogicalBytes_ - 1);
+                        selectionAnchorOffset_ = selectedLogicalOffset_;
+                        pendingHexNibble_ = -1;
+                        emitSelectionChanged();
+                    }
                 }
             }
         }
@@ -678,59 +785,112 @@ void HexViewWidget::keyPressEvent(QKeyEvent* event)
     }
     if (event->matches(QKeySequence::Undo)) {
         undoEdit();
+        emitSelectionChanged();
         event->accept();
         return;
     }
     if (event->matches(QKeySequence::Redo)) {
         redoEdit();
+        emitSelectionChanged();
         event->accept();
         return;
+    }
+    if (event->key() == Qt::Key_Tab && hasSelection_) {
+        asciiColumnActive_ = !asciiColumnActive_;
+        pendingHexNibble_ = -1;
+        viewport()->update();
+        event->accept();
+        return;
+    }
+    if (hasSelection_ && totalLogicalBytes_ > 0) {
+        const bool shift = event->modifiers().testFlag(Qt::ShiftModifier);
+        bool moved = false;
+        if (event->key() == Qt::Key_Left && selectedLogicalOffset_ > 0) {
+            --selectedLogicalOffset_;
+            moved = true;
+        } else if (event->key() == Qt::Key_Right && selectedLogicalOffset_ + 1 < totalLogicalBytes_) {
+            ++selectedLogicalOffset_;
+            moved = true;
+        } else if (shift && event->key() == Qt::Key_Up) {
+            selectedLogicalOffset_ = selectedLogicalOffset_ >= static_cast<quint64>(bytesPerLine_)
+                ? selectedLogicalOffset_ - static_cast<quint64>(bytesPerLine_) : 0;
+            moved = true;
+        } else if (shift && event->key() == Qt::Key_Down) {
+            selectedLogicalOffset_ = (std::min)(
+                selectedLogicalOffset_ + static_cast<quint64>(bytesPerLine_),
+                totalLogicalBytes_ - 1);
+            moved = true;
+        }
+        if (moved) {
+            if (!shift) selectionAnchorOffset_ = selectedLogicalOffset_;
+            pendingHexNibble_ = -1;
+            scrollOffset(selectedLogicalOffset_);
+            viewport()->update();
+            emitSelectionChanged();
+            event->accept();
+            return;
+        }
     }
     if (hasSelection_ && editingEnabled_) {
         if (event->key() == Qt::Key_Insert) {
             insertBytes(selectedLogicalOffset_, QByteArray(1, char(0)));
             pendingHexNibble_ = -1;
+            emitSelectionChanged();
             event->accept();
             return;
         }
         if (event->key() == Qt::Key_Delete) {
-            removeBytes(selectedLogicalOffset_, 1);
+            const quint64 start = selectionStart();
+            const quint64 len = selectionLength();
+            removeBytes(start, len);
+            if (totalLogicalBytes_ > 0) {
+                selectedLogicalOffset_ = (std::min)(start, totalLogicalBytes_ - 1);
+                selectionAnchorOffset_ = selectedLogicalOffset_;
+            } else {
+                hasSelection_ = false;
+            }
             pendingHexNibble_ = -1;
+            emitSelectionChanged();
             event->accept();
             return;
         }
-        const QString input = event->text().toUpper();
-        if (input.size() == 1 && input.at(0).isDigit()
+        if (asciiColumnActive_) {
+            const QString txt = event->text();
+            if (txt.size() == 1 && txt.at(0).unicode() >= 32 && txt.at(0).unicode() <= 126) {
+                replaceByte(selectedLogicalOffset_, static_cast<unsigned char>(txt.at(0).toLatin1()));
+                if (selectedLogicalOffset_ + 1 < totalLogicalBytes_) {
+                    ++selectedLogicalOffset_;
+                    selectionAnchorOffset_ = selectedLogicalOffset_;
+                }
+                viewport()->update();
+                emitSelectionChanged();
+                event->accept();
+                return;
+            }
+        } else {
+            const QString input = event->text().toUpper();
+            if ((input.size() == 1 && input.at(0).isDigit())
                 || (input.size() == 1 && input.at(0) >= QLatin1Char('A')
                     && input.at(0) <= QLatin1Char('F'))) {
-            const int nibble = input.at(0).isDigit()
-                ? input.at(0).digitValue()
-                : input.at(0).unicode() - QLatin1Char('A').unicode() + 10;
-            if (pendingHexNibble_ < 0) {
-                pendingHexNibble_ = nibble;
-            } else {
-                replaceByte(selectedLogicalOffset_,
-                            static_cast<unsigned char>((pendingHexNibble_ << 4) | nibble));
-                pendingHexNibble_ = -1;
-                if (selectedLogicalOffset_ + 1 < totalLogicalBytes_) ++selectedLogicalOffset_;
-                viewport()->update();
+                const int nibble = input.at(0).isDigit()
+                    ? input.at(0).digitValue()
+                    : input.at(0).unicode() - QLatin1Char('A').unicode() + 10;
+                if (pendingHexNibble_ < 0) {
+                    pendingHexNibble_ = nibble;
+                } else {
+                    replaceByte(selectedLogicalOffset_,
+                                static_cast<unsigned char>((pendingHexNibble_ << 4) | nibble));
+                    pendingHexNibble_ = -1;
+                    if (selectedLogicalOffset_ + 1 < totalLogicalBytes_) {
+                        ++selectedLogicalOffset_;
+                        selectionAnchorOffset_ = selectedLogicalOffset_;
+                    }
+                    viewport()->update();
+                    emitSelectionChanged();
+                }
+                event->accept();
+                return;
             }
-            event->accept();
-            return;
-        }
-        if (event->key() == Qt::Key_Left && selectedLogicalOffset_ > 0) {
-            --selectedLogicalOffset_;
-            pendingHexNibble_ = -1;
-            scrollOffset(selectedLogicalOffset_);
-            event->accept();
-            return;
-        }
-        if (event->key() == Qt::Key_Right && selectedLogicalOffset_ + 1 < totalLogicalBytes_) {
-            ++selectedLogicalOffset_;
-            pendingHexNibble_ = -1;
-            scrollOffset(selectedLogicalOffset_);
-            event->accept();
-            return;
         }
     }
     quint64 line = firstLine_;
@@ -755,21 +915,19 @@ void HexViewWidget::keyPressEvent(QKeyEvent* event)
     event->accept();
 }
 
-void HexViewWidget::mousePressEvent(QMouseEvent* event)
+bool HexViewWidget::hitTestByte(const QPoint& pos, quint64* logicalOut, bool* isAsciiOut) const
 {
-    if (event->button() != Qt::LeftButton || totalLines() == 0) {
-        QAbstractScrollArea::mousePressEvent(event);
-        return;
-    }
+    if (totalLines() == 0 || totalLogicalBytes_ == 0) return false;
     const QFontMetrics metrics(font());
     const int charWidth = hexCellStep(font());
     const int lineHeight = (std::max)(16, metrics.height() + 3);
-    const quint64 displayLine = firstLine_ + static_cast<quint64>(event->pos().y() / lineHeight);
-    if (displayLine >= totalLines()) return;
-    const int contentX = event->pos().x() + horizontalScrollBar()->value();
+    const quint64 displayLine = firstLine_ + static_cast<quint64>(qMax(0, pos.y()) / lineHeight);
+    if (displayLine >= totalLines()) return false;
+    const int contentX = pos.x() + horizontalScrollBar()->value();
     const int hexX = 7 + (offsetDigits() + 2) * charWidth;
     const int groupGap = bytesPerLine_ > 8 ? charWidth : 0;
     int column = -1;
+    bool inAscii = false;
     for (int i = 0; i < bytesPerLine_; ++i) {
         const int x = hexX + i * 3 * charWidth + (i >= 8 ? groupGap : 0);
         if (contentX >= x - 1 && contentX <= x + 2 * charWidth + 1) {
@@ -777,18 +935,72 @@ void HexViewWidget::mousePressEvent(QMouseEvent* event)
             break;
         }
     }
-    if (column >= 0) {
-        const quint64 logical = toLogicalLine(displayLine)
-            * static_cast<quint64>(bytesPerLine_) + static_cast<quint64>(column);
-        if (logical < totalLogicalBytes_) {
-            selectedLogicalOffset_ = logical;
-            hasSelection_ = true;
-            pendingHexNibble_ = -1;
-            setFocus();
-            viewport()->update();
+    if (column < 0) {
+        const int asciiX = hexX + bytesPerLine_ * 3 * charWidth + groupGap + asciiSeparatorGap(charWidth);
+        if (contentX >= asciiX && contentX < asciiX + bytesPerLine_ * charWidth) {
+            column = (contentX - asciiX) / charWidth;
+            inAscii = true;
         }
     }
+    if (column < 0) return false;
+    const quint64 logical = toLogicalLine(displayLine)
+        * static_cast<quint64>(bytesPerLine_) + static_cast<quint64>(column);
+    if (logical >= totalLogicalBytes_) return false;
+    if (logicalOut) *logicalOut = logical;
+    if (isAsciiOut) *isAsciiOut = inAscii;
+    return true;
+}
+
+void HexViewWidget::mousePressEvent(QMouseEvent* event)
+{
+    if (event->button() != Qt::LeftButton || totalLines() == 0) {
+        QAbstractScrollArea::mousePressEvent(event);
+        return;
+    }
+    quint64 logical = 0;
+    bool inAscii = false;
+    if (hitTestByte(event->pos(), &logical, &inAscii)) {
+        asciiColumnActive_ = inAscii;
+        selectedLogicalOffset_ = logical;
+        if (!event->modifiers().testFlag(Qt::ShiftModifier) || !hasSelection_) {
+            selectionAnchorOffset_ = logical;
+        }
+        hasSelection_ = true;
+        mouseSelecting_ = true;
+        pendingHexNibble_ = -1;
+        setFocus();
+        viewport()->update();
+        emitSelectionChanged();
+    }
     event->accept();
+}
+
+void HexViewWidget::mouseMoveEvent(QMouseEvent* event)
+{
+    if (mouseSelecting_ && (event->buttons() & Qt::LeftButton)) {
+        quint64 logical = 0;
+        bool inAscii = false;
+        if (hitTestByte(event->pos(), &logical, &inAscii)) {
+            if (selectedLogicalOffset_ != logical) {
+                selectedLogicalOffset_ = logical;
+                viewport()->update();
+                emitSelectionChanged();
+            }
+        }
+        event->accept();
+        return;
+    }
+    QAbstractScrollArea::mouseMoveEvent(event);
+}
+
+void HexViewWidget::mouseReleaseEvent(QMouseEvent* event)
+{
+    if (mouseSelecting_ && event->button() == Qt::LeftButton) {
+        mouseSelecting_ = false;
+        event->accept();
+        return;
+    }
+    QAbstractScrollArea::mouseReleaseEvent(event);
 }
 
 void HexViewWidget::contextMenuEvent(QContextMenuEvent* event)
@@ -878,6 +1090,7 @@ void HexViewWidget::clearEditState()
     undoStack_->clear();
     hasSelection_ = false;
     pendingHexNibble_ = -1;
+    lengthMutated_ = false;
 }
 
 void HexViewWidget::refreshLogicalSize()
