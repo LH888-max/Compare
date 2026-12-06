@@ -42,7 +42,8 @@
 
 | 改动类型 | 编译策略 | 测试与实窗范围 |
 | --- | --- | --- |
-| **纯文档 / `.gitignore`** | 免编译 | 免 CTest（若改了 `Source/tools/*.ps1` 仅跑 `Toolchain` 校验） |
+| **纯文档 / `.gitignore`** | 免编译 | **免测**（仅改 `Source/tools/*.ps1` 时跑 `Toolchain` 静态校验） |
+| **纯注释 / 排版 / 文案微调**<br/>*（不改逻辑、信号槽、布局与 `objectName`）* | 随当前批次顺带增量编译确认过编即可 | **免跑 CTest、免跑实窗** |
 | **批次内局部修复（单 `.cpp`/单模块测试）** | 攒齐本轮关联修改再编；仅编受影响目标 `--target <test> Compare`（通常数秒） | 只跑 `ctest -R "<对应模块>"`；**未改 UI 布局/控件/渲染时免跑实窗** |
 | **L1 批次提交门禁（单模块）** | 复用 `_build` 增量 Release 构建（不清理 `_build`） | 跑本模块及直接调用方 CTest；仅当涉及界面交互/视觉改动时跑该页面 100%/150% 实窗（`stderr=empty`） |
 | **L1 批次提交门禁（公共层）**<br/>*（改 `comparewindow` / `taskframework` / `CMakeLists.txt` / 跨模块公共头）* | 复用 `_build` 增量 Release 构建 | 跑全量 CTest + 受影响实窗与 `UiTest` 核心集 |
