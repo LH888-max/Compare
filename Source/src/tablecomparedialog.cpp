@@ -16,6 +16,7 @@
 #include <QBrush>
 #include <QButtonGroup>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QColor>
 #include <QComboBox>
 #include <QDir>
@@ -23,17 +24,21 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFont>
+#include <QFrame>
 #include <QGridLayout>
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QSplitter>
 #include <QTableView>
 #include <QToolButton>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -217,6 +222,40 @@ public:
         endResetModel();
     }
 
+    void setSearchText(const QString& query)
+    {
+        const QString trimmed = query.trimmed();
+        if (searchText_ == trimmed) {
+            return;
+        }
+        beginResetModel();
+        searchText_ = trimmed;
+        rebuildRows();
+        endResetModel();
+    }
+
+    int totalRowsForMode() const
+    {
+        int total = 0;
+        if (differences_ && (filter_ == 0 || filter_ == 1)) {
+            total += differences_->size();
+        }
+        if (equalRows_ && (filter_ == 0 || filter_ == 2)) {
+            total += equalRows_->size();
+        }
+        return total;
+    }
+
+    const tablecompare::TableDifference* differenceAtRow(int row) const
+    {
+        if (row < 0 || row >= rows_.size()) {
+            return nullptr;
+        }
+        return &rowAt(rows_.at(row));
+    }
+
+    const QStringList& headers() const { return headers_; }
+
     void replaceResults(const QVector<tablecompare::TableDifference>& differences,
                         const QVector<tablecompare::TableDifference>& equalRows,
                         const QStringList& headers)
@@ -239,17 +278,42 @@ private:
         return entry.isEqual ? equalRows_->at(entry.index) : differences_->at(entry.index);
     }
 
+    bool matchesSearch(const tablecompare::TableDifference& diff) const
+    {
+        if (searchText_.isEmpty()) {
+            return true;
+        }
+        if (diff.key.contains(searchText_, Qt::CaseInsensitive)
+            || diff.previewA.contains(searchText_, Qt::CaseInsensitive)
+            || diff.previewB.contains(searchText_, Qt::CaseInsensitive)
+            || tablecompare::differenceKindName(diff.kind).contains(searchText_, Qt::CaseInsensitive)
+            || columnsText(diff.changedColumns, headers_).contains(searchText_, Qt::CaseInsensitive)) {
+            return true;
+        }
+        for (const QString& field : diff.fieldPreviewsA) {
+            if (field.contains(searchText_, Qt::CaseInsensitive)) return true;
+        }
+        for (const QString& field : diff.fieldPreviewsB) {
+            if (field.contains(searchText_, Qt::CaseInsensitive)) return true;
+        }
+        return false;
+    }
+
     void rebuildRows()
     {
         rows_.clear();
         if (differences_ && (filter_ == 0 || filter_ == 1)) {
             for (int i = 0; i < differences_->size(); ++i) {
-                rows_.append({false, i});
+                if (matchesSearch(differences_->at(i))) {
+                    rows_.append({false, i});
+                }
             }
         }
         if (equalRows_ && (filter_ == 0 || filter_ == 2)) {
             for (int i = 0; i < equalRows_->size(); ++i) {
-                rows_.append({true, i});
+                if (matchesSearch(equalRows_->at(i))) {
+                    rows_.append({true, i});
+                }
             }
         }
         sortRows();
@@ -330,6 +394,7 @@ private:
     QStringList headers_;
     QVector<Entry> rows_;
     int filter_;
+    QString searchText_;
     int sortColumn_;
     Qt::SortOrder sortOrder_;
 };
@@ -638,6 +703,8 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
 
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
         view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+        view->horizontalHeader()->setSectionsMovable(true);
+        view->horizontalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
         view->setColumnWidth(0, 64);
         for (int col = 1; col <= 6; ++col) {
@@ -652,12 +719,83 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
         view->setColumnWidth(9, 72);
         view->setColumnWidth(10, 72);
     }
+    connect(pairedResults_->leftView()->horizontalHeader(), &QHeaderView::customContextMenuRequested,
+            this, [this](const QPoint& pos) {
+        showColumnsMenu(pairedResults_->leftView()->horizontalHeader()->mapToGlobal(pos), false);
+    });
+    connect(pairedResults_->rightView()->horizontalHeader(), &QHeaderView::customContextMenuRequested,
+            this, [this](const QPoint& pos) {
+        showColumnsMenu(pairedResults_->rightView()->horizontalHeader()->mapToGlobal(pos), true);
+    });
+
+    QWidget* filterBar = new QWidget(this);
+    filterBar->setObjectName(QStringLiteral("tableFilterBar"));
+    QHBoxLayout* filterLayout = new QHBoxLayout(filterBar);
+    filterLayout->setContentsMargins(6, 2, 6, 2);
+    filterLayout->setSpacing(6);
+    searchEdit_ = new QLineEdit(filterBar);
+    searchEdit_->setObjectName(QStringLiteral("tableSearchEdit"));
+    searchEdit_->setPlaceholderText(text("快速过滤键、变化列或字段值..."));
+    searchEdit_->setClearButtonEnabled(true);
+    filterCountLabel_ = new QLabel(text("显示 0 / 0 行"), filterBar);
+    filterCountLabel_->setObjectName(QStringLiteral("tableFilterCount"));
+    columnsButton_ = new QToolButton(filterBar);
+    columnsButton_->setObjectName(QStringLiteral("tableColumnsButton"));
+    columnsButton_->setText(text("列显示"));
+    columnsButton_->setProperty("compactAction", true);
+    columnsButton_->setToolTip(text("切换显示/隐藏列或恢复默认列顺序（也可右键点击表头）"));
+    detailButton_ = new QToolButton(filterBar);
+    detailButton_->setObjectName(QStringLiteral("tableDetailButton"));
+    detailButton_->setText(text("单元格详情"));
+    detailButton_->setCheckable(true);
+    detailButton_->setChecked(true);
+    detailButton_->setProperty("compactAction", true);
+    detailButton_->setToolTip(text("显示或隐藏底部逐列单元格差异对比面板"));
+    filterLayout->addWidget(searchEdit_, 1);
+    filterLayout->addWidget(filterCountLabel_);
+    filterLayout->addWidget(columnsButton_);
+    filterLayout->addWidget(detailButton_);
+
+    detailPane_ = new QFrame(this);
+    detailPane_->setObjectName(QStringLiteral("tableCellDetailPane"));
+    detailPane_->setProperty("surfacePane", true);
+    QVBoxLayout* detailLayout = new QVBoxLayout(detailPane_);
+    detailLayout->setContentsMargins(8, 4, 8, 6);
+    detailLayout->setSpacing(4);
+    detailTitleLabel_ = new QLabel(text("单元格详情：选择一行查看逐列差异"), detailPane_);
+    detailTitleLabel_->setObjectName(QStringLiteral("tableCellDetailTitle"));
+    detailTitleLabel_->setProperty("paneHeader", true);
+    detailTree_ = new QTreeWidget(detailPane_);
+    detailTree_->setObjectName(QStringLiteral("tableCellDetailTree"));
+    detailTree_->setColumnCount(4);
+    detailTree_->setHeaderLabels({text("列"), text("左侧 A 值"), text("右侧 B 值"), text("差异说明")});
+    detailTree_->setRootIsDecorated(false);
+    detailTree_->setAlternatingRowColors(true);
+    detailTree_->setUniformRowHeights(true);
+    detailTree_->setSelectionMode(QAbstractItemView::SingleSelection);
+    detailTree_->setContextMenuPolicy(Qt::CustomContextMenu);
+    detailTree_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    detailTree_->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+    detailTree_->header()->setSectionResizeMode(2, QHeaderView::Stretch);
+    detailTree_->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    detailLayout->addWidget(detailTitleLabel_);
+    detailLayout->addWidget(detailTree_, 1);
+    detailPane_->setVisible(false);
+
+    contentSplitter_ = new QSplitter(Qt::Vertical, this);
+    contentSplitter_->setObjectName(QStringLiteral("tableContentSplitter"));
+    contentSplitter_->addWidget(pairedResults_);
+    contentSplitter_->addWidget(detailPane_);
+    contentSplitter_->setStretchFactor(0, 4);
+    contentSplitter_->setStretchFactor(1, 1);
+
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
-    sessionContentLayout->setSpacing(0);
-    sessionContentLayout->addWidget(pairedResults_);
+    sessionContentLayout->setSpacing(2);
+    sessionContentLayout->addWidget(filterBar);
+    sessionContentLayout->addWidget(contentSplitter_, 1);
 
     auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathsWidget, this);
     sessionHeader->addExtension(sessionAdvancedRow);
@@ -750,6 +888,19 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
         rightEdit_->setText(left);
         refreshXlsxSheets();
     });
+    connect(searchEdit_, &QLineEdit::textChanged, this, &TableCompareDialog::applySearchFilter);
+    connect(columnsButton_, &QToolButton::clicked, this, [this]() {
+        showColumnsMenu(columnsButton_->mapToGlobal(QPoint(0, columnsButton_->height())), false);
+    });
+    connect(detailButton_, &QToolButton::toggled, this, [this](bool) {
+        updateCellDetail();
+    });
+    connect(table_->selectionModel(), &QItemSelectionModel::currentRowChanged,
+            this, [this](const QModelIndex&, const QModelIndex&) {
+        updateCellDetail();
+    });
+    connect(detailTree_, &QTreeWidget::customContextMenuRequested,
+            this, &TableCompareDialog::showDetailContextMenu);
     workflowux::configureExport(exportButton_, text("当前有界保留的表格差异及完整性状态"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
@@ -1119,6 +1270,8 @@ void TableCompareDialog::startCompare()
     lastOptions_ = options;
     lastResult_ = tablecompare::TableCompareResult();
     model_->replaceResults({}, {}, {});
+    updateFilterCount();
+    updateCellDetail();
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
     statusLabel_->setText((leftXlsx || rightXlsx)
@@ -1232,6 +1385,8 @@ void TableCompareDialog::comparisonCompleted(
     pairedResults_->rightView()->setSortingEnabled(true);
     pairedResults_->refreshNavigation();
     pairedResults_->selectFirstDifference();
+    updateFilterCount();
+    updateCellDetail();
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(1000);
     if (result.equal) {
@@ -1366,6 +1521,244 @@ void TableCompareDialog::applyFilter(int filter)
     pairedResults_->rightView()->setSortingEnabled(true);
     pairedResults_->refreshNavigation();
     pairedResults_->selectFirstDifference();
+    updateFilterCount();
+    updateCellDetail();
+}
+
+void TableCompareDialog::setSearchFilter(const QString& keyword)
+{
+    if (searchEdit_) {
+        searchEdit_->setText(keyword);
+    } else {
+        applySearchFilter(keyword);
+    }
+}
+
+void TableCompareDialog::applySearchFilter(const QString& keyword)
+{
+    table_->setSortingEnabled(false);
+    pairedResults_->rightView()->setSortingEnabled(false);
+    model_->setSearchText(keyword);
+    table_->setSortingEnabled(true);
+    pairedResults_->rightView()->setSortingEnabled(true);
+    pairedResults_->refreshNavigation();
+    pairedResults_->selectFirstDifference();
+    updateFilterCount();
+    updateCellDetail();
+}
+
+void TableCompareDialog::updateFilterCount()
+{
+    if (!filterCountLabel_) return;
+    filterCountLabel_->setText(
+        text("显示 %1 / %2 行").arg(model_->rowCount()).arg(model_->totalRowsForMode()));
+}
+
+void TableCompareDialog::resetColumnLayout()
+{
+    const auto resetHeaderOrder = [](QHeaderView* header) {
+        for (int logical = 0; logical < header->count(); ++logical) {
+            const int visual = header->visualIndex(logical);
+            if (visual != logical) {
+                header->moveSection(visual, logical);
+            }
+        }
+    };
+    resetHeaderOrder(pairedResults_->leftView()->horizontalHeader());
+    resetHeaderOrder(pairedResults_->rightView()->horizontalHeader());
+    pairedResults_->setVisibleColumns({0, 1, 3, 5, 6, 7, 9},
+                                      {2, 4, 6, 8, 10});
+    for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
+        view->setColumnWidth(0, 64);
+        for (int col = 1; col <= 6; ++col) view->setColumnWidth(col, 112);
+        view->setColumnWidth(7, 120);
+        view->setColumnWidth(8, 120);
+        view->setColumnWidth(9, 72);
+        view->setColumnWidth(10, 72);
+    }
+}
+
+void TableCompareDialog::showColumnsMenu(const QPoint& globalPos, bool rightPane)
+{
+    QTableView* view = rightPane ? pairedResults_->rightView() : pairedResults_->leftView();
+    const QList<int> columns = rightPane ? QList<int>{2, 4, 6, 8, 10}
+                                         : QList<int>{0, 1, 3, 5, 6, 7, 9};
+    QMenu menu(this);
+    menu.addAction(text(rightPane ? "右侧面板显示列" : "左侧面板显示列"))->setEnabled(false);
+    menu.addSeparator();
+    for (int col : columns) {
+        const QString title = model_->headerData(col, Qt::Horizontal).toString();
+        QAction* act = menu.addAction(title);
+        act->setCheckable(true);
+        act->setChecked(!view->isColumnHidden(col));
+        connect(act, &QAction::toggled, this, [view, col](bool visible) {
+            view->setColumnHidden(col, !visible);
+        });
+    }
+    menu.addSeparator();
+    QAction* resetAct = menu.addAction(text("恢复默认列顺序与显示"));
+    connect(resetAct, &QAction::triggered, this, &TableCompareDialog::resetColumnLayout);
+    menu.exec(globalPos);
+}
+
+bool TableCompareDialog::ignoreDataColumn(int columnIndex, bool triggerRecompare)
+{
+    if (busy() || columnIndex < 0 || columnIndex > 4095) {
+        return false;
+    }
+    QVector<int> keys;
+    QString err;
+    if (!parseKeyColumns(&keys, &err)) {
+        statusLabel_->setText(err);
+        return false;
+    }
+    if (keyColumnSpin_->value() >= 0) {
+        keys.prepend(keyColumnSpin_->value());
+    }
+    if (keys.contains(columnIndex)) {
+        statusLabel_->setText(text("关键列不能同时设为忽略列。"));
+        return false;
+    }
+    QSet<int> ignored;
+    if (!parseIgnoredColumns(keys, &ignored, &err)) {
+        statusLabel_->setText(err);
+        return false;
+    }
+    if (!ignored.contains(columnIndex)) {
+        ignored.insert(columnIndex);
+        QList<int> sorted(ignored.begin(), ignored.end());
+        std::sort(sorted.begin(), sorted.end());
+        QStringList parts;
+        for (int c : sorted) parts.append(QString::number(c));
+        ignoredColumnsEdit_->setText(parts.join(QLatin1Char(',')));
+    }
+    if (triggerRecompare && canRecompare()
+        && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+        startCompare();
+    }
+    return true;
+}
+
+void TableCompareDialog::updateCellDetail()
+{
+    if (!detailPane_ || !detailTree_ || !detailTitleLabel_) {
+        return;
+    }
+    const bool showPanel = detailButton_ && detailButton_->isChecked() && model_->rowCount() > 0;
+    detailPane_->setVisible(showPanel);
+    if (!showPanel) {
+        detailTree_->clear();
+        return;
+    }
+    const QModelIndex cur = table_->currentIndex();
+    const int row = cur.isValid() ? cur.row() : 0;
+    const tablecompare::TableDifference* diff = model_->differenceAtRow(row);
+    detailTree_->clear();
+    if (!diff) {
+        detailTitleLabel_->setText(text("单元格详情：未选中行"));
+        return;
+    }
+    const QString keyInfo = diff->key.isEmpty() ? text("-") : diff->key;
+    detailTitleLabel_->setText(
+        text("单元格详情 · %1 · 左侧行 %2 / 右侧行 %3 · 键 %4")
+            .arg(tablecompare::differenceKindName(diff->kind))
+            .arg(rowText(diff->rowA))
+            .arg(rowText(diff->rowB))
+            .arg(keyInfo));
+
+    const QStringList& headers = model_->headers();
+    const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const QColor leftTint = dark ? QColor(68, 30, 36) : QColor(255, 224, 228);
+    const QColor rightTint = dark ? QColor(24, 54, 38) : QColor(220, 245, 228);
+
+    const QVector<int>& cols = !diff->changedColumns.isEmpty()
+        ? diff->changedColumns
+        : diff->fieldPreviewColumns;
+    if (cols.isEmpty()) {
+        auto* item = new QTreeWidgetItem(detailTree_);
+        item->setText(0, text("整行"));
+        item->setText(1, diff->previewA.isEmpty() ? text("<无>") : diff->previewA);
+        item->setText(2, diff->previewB.isEmpty() ? text("<无>") : diff->previewB);
+        item->setText(3, tablecompare::differenceKindName(diff->kind));
+        item->setData(0, Qt::UserRole, -1);
+    } else {
+        for (int col : cols) {
+            const int pos = diff->fieldPreviewColumns.indexOf(col);
+            const bool hasA = diff->rowA > 0 && col < diff->fieldCountA;
+            const bool hasB = diff->rowB > 0 && col < diff->fieldCountB;
+            const QString valA = !hasA ? text("<缺失>")
+                : (pos >= 0 && pos < diff->fieldPreviewsA.size()
+                    ? diff->fieldPreviewsA.at(pos) : QString(QChar(0x2026)));
+            const QString valB = !hasB ? text("<缺失>")
+                : (pos >= 0 && pos < diff->fieldPreviewsB.size()
+                    ? diff->fieldPreviewsB.at(pos) : QString(QChar(0x2026)));
+            QString note;
+            if (!hasA && hasB) {
+                note = text("仅右侧存在");
+            } else if (hasA && !hasB) {
+                note = text("仅左侧存在");
+            } else if (valA == valB) {
+                note = text("相同");
+            } else {
+                bool okA = false;
+                bool okB = false;
+                const double numA = valA.trimmed().toDouble(&okA);
+                const double numB = valB.trimmed().toDouble(&okB);
+                if (okA && okB) {
+                    const double delta = numB - numA;
+                    note = text("数值差 %1%2")
+                        .arg(delta >= 0.0 ? QStringLiteral("+") : QString())
+                        .arg(QString::number(delta, 'g', 10));
+                } else {
+                    note = text("内容不同");
+                }
+            }
+            auto* item = new QTreeWidgetItem(detailTree_);
+            item->setText(0, columnLabel(col, headers));
+            item->setText(1, valA);
+            item->setText(2, valB);
+            item->setText(3, note);
+            item->setData(0, Qt::UserRole, col);
+            if (diff->changedColumns.contains(col)) {
+                item->setBackground(1, leftTint);
+                item->setBackground(2, rightTint);
+            }
+        }
+    }
+    if (contentSplitter_ && contentSplitter_->sizes().value(1) == 0) {
+        const int totalH = qMax(240, contentSplitter_->height());
+        const int detailH = qBound(88, totalH / 4, 140);
+        contentSplitter_->setSizes({totalH - detailH, detailH});
+    }
+}
+
+void TableCompareDialog::showDetailContextMenu(const QPoint& pos)
+{
+    QTreeWidgetItem* item = detailTree_ ? detailTree_->itemAt(pos) : nullptr;
+    if (!item) return;
+    const int colIndex = item->data(0, Qt::UserRole).toInt();
+    QMenu menu(this);
+    QAction* copyLeft = menu.addAction(text("复制左侧值"));
+    QAction* copyRight = menu.addAction(text("复制右侧值"));
+    QAction* copyRow = menu.addAction(text("复制该列对比"));
+    QAction* ignoreCol = nullptr;
+    if (colIndex >= 0) {
+        menu.addSeparator();
+        ignoreCol = menu.addAction(text("忽略此列 (%1) 并重比").arg(item->text(0)));
+        ignoreCol->setEnabled(!busy());
+    }
+    QAction* picked = menu.exec(detailTree_->viewport()->mapToGlobal(pos));
+    if (!picked) return;
+    if (picked == copyLeft) {
+        QApplication::clipboard()->setText(item->text(1));
+    } else if (picked == copyRight) {
+        QApplication::clipboard()->setText(item->text(2));
+    } else if (picked == copyRow) {
+        QApplication::clipboard()->setText(
+            text("%1\t%2\t%3\t%4").arg(item->text(0), item->text(1), item->text(2), item->text(3)));
+    } else if (picked == ignoreCol) {
+        ignoreDataColumn(colIndex, true);
+    }
 }
 
 void TableCompareDialog::populateTable()
@@ -1378,4 +1771,6 @@ void TableCompareDialog::populateTable()
     table_->setSortingEnabled(true);
     pairedResults_->rightView()->setSortingEnabled(true);
     pairedResults_->refreshNavigation();
+    updateFilterCount();
+    updateCellDetail();
 }

@@ -23,6 +23,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QToolTip>
+#include <QTreeWidget>
 
 #include <iostream>
 
@@ -364,6 +365,45 @@ int main(int argc, char* argv[])
                          "table descending row sort should reverse the numeric order");
     failures += !require(status->text().contains(QString::fromUtf8("表格比较完成")),
                          "table dialog should report completion");
+
+    // F3a-2: Cell diff detail panel, column reorder/reset, quick keyword search, and ignore column helper
+    QLineEdit* searchEdit = dialog.findChild<QLineEdit*>(QStringLiteral("tableSearchEdit"));
+    QLabel* filterCount = dialog.findChild<QLabel*>(QStringLiteral("tableFilterCount"));
+    QToolButton* detailButton = dialog.findChild<QToolButton*>(QStringLiteral("tableDetailButton"));
+    QTreeWidget* detailTree = dialog.findChild<QTreeWidget*>(QStringLiteral("tableCellDetailTree"));
+    failures += !require(searchEdit && filterCount && detailButton && detailTree,
+                         "F3a-2 table controls (search, filter count, detail toggle, detail tree) should exist");
+    if (detailTree) {
+        failures += !require(detailTree->topLevelItemCount() >= 1
+                                 && detailTree->topLevelItem(0)->text(0) == QStringLiteral("name [5]")
+                                 && detailTree->topLevelItem(0)->text(1) == QStringLiteral("C")
+                                 && detailTree->topLevelItem(0)->text(2) == QStringLiteral("D"),
+                             "cell detail inspector should list changed column name and A/B values for current row");
+    }
+    failures += !require(table->horizontalHeader()->sectionsMovable()
+                             && rightTable->horizontalHeader()->sectionsMovable(),
+                         "table headers should allow user column reordering");
+    table->setColumnHidden(3, true);
+    dialog.resetColumnLayout();
+    failures += !require(!table->isColumnHidden(3) && table->isColumnHidden(2),
+                         "resetColumnLayout should restore default visible columns");
+    dialog.setSearchFilter(QStringLiteral("C | 2"));
+    QApplication::processEvents();
+    failures += !require(table->model()->rowCount() == 1
+                             && table->model()->index(0, 5).data().toString() == QStringLiteral("C | 2")
+                             && filterCount && filterCount->text().contains(QStringLiteral("1 / 2")),
+                         "quick keyword search should filter rows in-place without rerunning compare");
+    dialog.setSearchFilter(QString());
+    QApplication::processEvents();
+    failures += !require(table->model()->rowCount() == 2,
+                         "clearing keyword search should restore all filtered rows");
+    failures += !require(!dialog.ignoreDataColumn(0, false)
+                             && status->text().contains(QString::fromUtf8("关键列不能同时设为忽略列")),
+                         "ignoreDataColumn should reject key columns with Chinese diagnostic");
+    failures += !require(dialog.ignoreDataColumn(5, false)
+                             && ignoredColumns->text().contains(QStringLiteral("5")),
+                         "ignoreDataColumn should append non-key column to ignoredColumnsEdit");
+
     dialog.hide();
     QApplication::processEvents();
 

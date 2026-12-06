@@ -20,8 +20,10 @@ class QLineEdit;
 class QProgressBar;
 class QPushButton;
 class QSpinBox;
+class QSplitter;
 class QTableView;
 class QToolButton;
+class QTreeWidget;
 
 class TableCompareDialog : public QDialog {
     Q_OBJECT
@@ -45,6 +47,9 @@ public:
     void dropFiles(const QStringList& paths, std::optional<bool> side);
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error);
+    Q_INVOKABLE void setSearchFilter(const QString& keyword);
+    Q_INVOKABLE void resetColumnLayout();
+    Q_INVOKABLE bool ignoreDataColumn(int columnIndex, bool triggerRecompare = true);
 
 signals:
     void busyChanged();
@@ -67,6 +72,11 @@ private:
     void setRunning(bool running);
     void populateTable();
     void applyFilter(int filter);
+    void applySearchFilter(const QString& keyword);
+    void updateFilterCount();
+    void updateCellDetail();
+    void showColumnsMenu(const QPoint& globalPos, bool rightPane);
+    void showDetailContextMenu(const QPoint& pos);
     void notifyInputsChanged();
     bool parseKeyColumns(QVector<int>* columns, QString* error) const;
     bool parseIgnoredColumns(const QVector<int>& keyColumns,
@@ -117,6 +127,14 @@ private:
     QAction* exportAction_;
     QAction* advancedAction_;
     QWidget* advancedWidget_;
+    QLineEdit* searchEdit_ = nullptr;
+    QLabel* filterCountLabel_ = nullptr;
+    QToolButton* columnsButton_ = nullptr;
+    QToolButton* detailButton_ = nullptr;
+    QSplitter* contentSplitter_ = nullptr;
+    QWidget* detailPane_ = nullptr;
+    QLabel* detailTitleLabel_ = nullptr;
+    QTreeWidget* detailTree_ = nullptr;
     PairedResultView* pairedResults_;
     QTableView* table_;
     TableResultModel* model_;
