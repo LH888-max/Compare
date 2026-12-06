@@ -1,0 +1,23 @@
+﻿Software-Version: V5.8
+Build: 20261206_213000
+Build-Date: 2026-12-06
+Release-Directory: V5.08_20261206_213000
+Release-Status: released
+Primary-Goal: Fix-1~Fix-4 P0/P1/P2 zero-defect hardening + Compare 2026 UI polish + V5.8-1 Folder newer/rules/DST/Touch/per-item sync resolution + V5.8-2 Text full-width diff details/Ctrl+H regex replace/Undo-Redo/encoding-EOL save/selection copy + V5.8-3 Picture wheel zoom-pan/blend sync/XY pixel nudge/Mismatch-XOR/RGBA channels/clipboard copy + V5.8-4 Hex per-tab independent state/multi-byte select-paste-ASCII/Data Inspector/in-place overwrite fast path + V5.8-5 Explorer 2-item direct compare/Ctrl+N multi-window & tab tear-off/Command Palette/session folder groups + V5.8-6 Diff color palette/shortcut editor with conflict detection/PrintBus 11-of-11 coverage/CLI HTML reports
+Platform: Windows x64; PowerShell 7.6.4; MSVC 19.44.35228.0; Windows SDK 10.0.26100.0; Qt 6.8.3; CMake 4.3.1; Ninja 1.12.1; Inno Setup 6.7.3 (build-time packaging)
+PE-File-Version: 5.8.0.0
+PE-Product-Version: 5.8.0.0
+Compare.exe-Bytes: 5085184
+Compare.exe-SHA256: D906D297A0244D22E327B02DE8ADF43B1D77CC70B3BC96F977D03644322B0F27
+Installer-File: Compare_V5.8_Setup_x64.exe
+Installer-Checksum-File: INSTALLER_SHA256.txt
+Installer-Language: Simplified Chinese (Source/installer/ChineseSimplified.isl, UTF-8 with BOM, Microsoft YaHei UI)
+Build-Mode: Clean Configure (4.2s, A5 6-layer unidirectional guard verified) + full Release Build (353/353 targets, RESULT=HEADER_DEPENDENCIES_READY, RESULT=BUILD_READY)
+CTest: 49/49 passed, 0 failed (RESULT=TEST_READY)
+QML-Lint: RESULT=QMLLINT_READY
+Install: 211 runtime files, 123188755 bytes (RESULT=INSTALL_READY)
+Dependencies: 23 direct, 19 app-local; official Qt6Core.dll SHA256 0CC62E841959FB8F6D366EA116C6F6BBC273E30F0EF90D8AA2E4ADEB81FD63F8; references=excluded
+Windows-100: UiTest 54/54 passed (0 failed, 0 skipped, stderr=empty); WidgetTest test_responsivecommands exitCode=0 (stderr=empty)
+Windows-150: UiTest 54/54 passed (0 failed, 0 skipped, 89954 ms, stderr=empty); WidgetTest test_responsivecommands exitCode=0 (stderr=empty)
+Windows-200: host physical work area 2560x1368 (nativeDpi=144); standard 1200x760 and full main-window/widget groups host-limited at 200%
+Packaging-Policy: Stage -> Publish -> FormalAudit, zero ZIPs; 100% Simplified Chinese single-file installer + slimmed portable Compare/ + clean-PATH CLI/GUI verified against Final_Releases/V5.08_20261206_213000
