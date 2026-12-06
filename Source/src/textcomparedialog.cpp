@@ -1215,13 +1215,10 @@ QString encodingCapsuleText(const QString& leftPath, const QString& rightPath)
 
 QStringList normalizedLines(const QString& value)
 {
-    QStringList lines = value.split(QLatin1Char('\n'), Qt::KeepEmptyParts);
-    for (QString& line : lines) {
-        if (line.endsWith(QLatin1Char('\r'))) {
-            line.chop(1);
-        }
-    }
-    return lines;
+    QString normalized = value;
+    normalized.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    normalized.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    return normalized.split(QLatin1Char('\n'), Qt::KeepEmptyParts);
 }
 
 QString boundedLineDetail(const QString& value)
@@ -3257,7 +3254,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         const int sourceMaximum = leftPreview_->verticalScrollBar()->maximum();
         const int targetMaximum = rightPreview_->verticalScrollBar()->maximum();
         rightPreview_->verticalScrollBar()->setValue(
-            sourceMaximum == 0 ? 0 : value * targetMaximum / sourceMaximum);
+            sourceMaximum == 0 ? 0 : static_cast<int>((static_cast<qint64>(value) * targetMaximum) / sourceMaximum));
         synchronizingPreviewScroll_ = false;
         gutter_->refreshLayout();
         updateOverviewViewport();
@@ -3271,7 +3268,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         const int sourceMaximum = rightPreview_->verticalScrollBar()->maximum();
         const int targetMaximum = leftPreview_->verticalScrollBar()->maximum();
         leftPreview_->verticalScrollBar()->setValue(
-            sourceMaximum == 0 ? 0 : value * targetMaximum / sourceMaximum);
+            sourceMaximum == 0 ? 0 : static_cast<int>((static_cast<qint64>(value) * targetMaximum) / sourceMaximum));
         synchronizingPreviewScroll_ = false;
         gutter_->refreshLayout();
         updateOverviewViewport();
@@ -3285,7 +3282,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         const int sourceMaximum = leftPreview_->horizontalScrollBar()->maximum();
         const int targetMaximum = rightPreview_->horizontalScrollBar()->maximum();
         rightPreview_->horizontalScrollBar()->setValue(
-            sourceMaximum == 0 ? 0 : value * targetMaximum / sourceMaximum);
+            sourceMaximum == 0 ? 0 : static_cast<int>((static_cast<qint64>(value) * targetMaximum) / sourceMaximum));
         synchronizingPreviewScroll_ = false;
     });
     connect(rightPreview_->horizontalScrollBar(), &QScrollBar::valueChanged,
@@ -3295,7 +3292,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         const int sourceMaximum = rightPreview_->horizontalScrollBar()->maximum();
         const int targetMaximum = leftPreview_->horizontalScrollBar()->maximum();
         leftPreview_->horizontalScrollBar()->setValue(
-            sourceMaximum == 0 ? 0 : value * targetMaximum / sourceMaximum);
+            sourceMaximum == 0 ? 0 : static_cast<int>((static_cast<qint64>(value) * targetMaximum) / sourceMaximum));
         synchronizingPreviewScroll_ = false;
     });
     workflowux::configureExport(exportButton_, text("当前有界保留的文本差异及完整性状态"));
@@ -4660,30 +4657,41 @@ void TextCompareDialog::applyHunkInline(int row, bool leftToRight)
     const int first = section.first;
     const int last = first + section.second - 1;
 
-    QStringList srcLines;
+    QVector<quint64> srcLineNums;
+    QStringList fallbackSrcLines;
     quint64 tgtStart = 0;
     quint64 tgtEnd = 0;
     quint64 srcStart = 0;
+    quint64 explicitInsertAt = 0;
     for (int i = first; i <= last; ++i) {
         const textcompare::TextDifference& d = differences_.at(i);
         const quint64 sLine = leftToRight ? d.lineA : d.lineB;
         const quint64 tLine = leftToRight ? d.lineB : d.lineA;
+        const quint64 insLine = leftToRight ? d.insertionLineB : d.insertionLineA;
         if (sLine > 0) {
             if (srcStart == 0) srcStart = sLine;
-            srcLines.append(leftToRight ? d.textA : d.textB);
+            srcLineNums.append(sLine);
+            fallbackSrcLines.append(leftToRight ? d.textA : d.textB);
         }
         if (tLine > 0) {
             if (tgtStart == 0) tgtStart = tLine;
             tgtEnd = tLine;
         }
+        if (explicitInsertAt == 0 && insLine > 0) {
+            explicitInsertAt = insLine;
+        }
     }
     quint64 insertAt = tgtStart;
     if (insertAt == 0) {
-        for (int i = first - 1; i >= 0; --i) {
-            const quint64 prevT = leftToRight ? differences_.at(i).lineB : differences_.at(i).lineA;
-            if (prevT > 0) { insertAt = prevT + 1; break; }
+        if (explicitInsertAt > 0) {
+            insertAt = explicitInsertAt;
+        } else {
+            for (int i = first - 1; i >= 0; --i) {
+                const quint64 prevT = leftToRight ? differences_.at(i).lineB : differences_.at(i).lineA;
+                if (prevT > 0) { insertAt = prevT + 1; break; }
+            }
+            if (insertAt == 0) insertAt = (std::max)(quint64(1), srcStart);
         }
-        if (insertAt == 0) insertAt = (std::max)(quint64(1), srcStart);
     }
 
     if (!inlineEditing_) {
@@ -4692,7 +4700,20 @@ void TextCompareDialog::applyHunkInline(int row, bool leftToRight)
             return;
         }
     }
+    TextPreviewEdit* source = leftToRight ? leftPreview_ : rightPreview_;
     TextPreviewEdit* target = leftToRight ? rightPreview_ : leftPreview_;
+    QStringList srcLines;
+    srcLines.reserve(srcLineNums.size());
+    QTextDocument* srcDoc = source->document();
+    const int srcBlockCount = srcDoc->blockCount();
+    for (int i = 0; i < srcLineNums.size(); ++i) {
+        const quint64 ln = srcLineNums.at(i);
+        if (ln >= 1 && ln <= static_cast<quint64>(srcBlockCount)) {
+            srcLines.append(srcDoc->findBlockByNumber(static_cast<int>(ln - 1)).text());
+        } else {
+            srcLines.append(fallbackSrcLines.at(i));
+        }
+    }
     QTextDocument* doc = target->document();
     const int totalBlocks = doc->blockCount();
     QTextCursor cur(doc);
@@ -4988,6 +5009,11 @@ void TextCompareDialog::startCompare()
         if (thread_ == runningThread) {
             thread_ = 0;
         }
+        if (!taskResultHandled_ && taskState_ == comparetask::TaskState::CancelRequested) {
+            taskResultHandled_ = true;
+            updateTaskState(comparetask::TaskState::Canceled);
+            comparisonCanceled();
+        }
         setRunning(false);
     });
     thread_->start();
@@ -5056,12 +5082,13 @@ void TextCompareDialog::handleTaskResult(const texttask::TextTaskResult& taskRes
     if (taskResult.generation != taskGeneration_) {
         return;
     }
+    taskResultHandled_ = true;
     if (taskState_ == comparetask::TaskState::CancelRequested
-        && taskResult.taskSummary.state != comparetask::TaskState::Canceled
-        && !(thread_ && thread_->isFinished())) {
+        && taskResult.taskSummary.state != comparetask::TaskState::Canceled) {
+        updateTaskState(comparetask::TaskState::Canceled);
+        comparisonCanceled();
         return;
     }
-    taskResultHandled_ = true;
     updateTaskState(taskResult.taskSummary.state);
     const textcompare::TextCompareResult& result = taskResult.comparison;
     if (result.canceled) {
@@ -5241,9 +5268,10 @@ void TextCompareDialog::exportReport()
     if (path.isEmpty()) {
         return;
     }
-    const bool isHtml = path.endsWith(QStringLiteral(".html"), Qt::CaseInsensitive)
+    const bool isCsv = path.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive);
+    const bool isHtml = !isCsv && (path.endsWith(QStringLiteral(".html"), Qt::CaseInsensitive)
         || path.endsWith(QStringLiteral(".htm"), Qt::CaseInsensitive)
-        || selectedFilter.contains(QStringLiteral("HTML"));
+        || selectedFilter.contains(QStringLiteral("HTML")));
     QString error;
     const bool saved = isHtml
         ? textcompare::saveTextReportHtml(path,

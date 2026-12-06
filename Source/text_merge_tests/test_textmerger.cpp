@@ -179,9 +179,31 @@ int main(int argc, char* argv[])
                              "multi-encoding merge fixtures should be written");
         const auto multiMerge = textmerge::mergeTextFiles(base, left, right);
         failures += !require(multiMerge.ok && multiMerge.clean
+                             && multiMerge.detectedEncoding == textcodec::Encoding::Gb18030
+                             && multiMerge.detectedLineEnding == QByteArray("\r\n")
                              && QString::fromUtf8(multiMerge.mergedText).contains(QString::fromUtf8("左侧修改"))
                              && QString::fromUtf8(multiMerge.mergedText).contains(QString::fromUtf8("右侧新增")),
-                             "GB18030 and UTF-16 LE files should merge cleanly without mojibake");
+                             "GB18030 and UTF-16 LE files should merge cleanly and report detected encoding/EOL");
+
+        // Fix-2 regression: base missing trailing newline must not fuse lines or break conflict marker
+        const QString noNlBase = directory.filePath(QStringLiteral("nonl-base.txt"));
+        const QString noNlLeft = directory.filePath(QStringLiteral("nonl-left.txt"));
+        const QString noNlRight = directory.filePath(QStringLiteral("nonl-right.txt"));
+        failures += !require(writeFile(noNlBase, "a\nb")
+                             && writeFile(noNlLeft, "a\nb\nc")
+                             && writeFile(noNlRight, "a\nb"),
+                             "no-trailing-newline fixtures should be written");
+        const auto noNlClean = textmerge::mergeTextFiles(noNlBase, noNlLeft, noNlRight);
+        failures += !require(noNlClean.ok && noNlClean.clean
+                             && noNlClean.mergedText == QByteArray("a\nb\nc"),
+                             "merging append onto base without trailing newline must not fuse lines");
+
+        failures += !require(writeFile(noNlRight, "a\nb\nd"),
+                             "no-trailing-newline conflict right fixture should be written");
+        const auto noNlConflict = textmerge::mergeTextFiles(noNlBase, noNlLeft, noNlRight);
+        failures += !require(noNlConflict.ok && !noNlConflict.clean
+                             && noNlConflict.mergedText.contains("\n<<<<<<< "),
+                             "conflict at EOF without trailing newline must place marker on a new line");
     }
 
     if (failures == 0) std::cout << "All text merger tests passed" << std::endl;

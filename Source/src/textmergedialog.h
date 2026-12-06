@@ -155,6 +155,9 @@ private:
     QSplitter* contentSplitter_;
     TextMergeThread* thread_;
     QByteArray originalMergedText_;
+    textcodec::Encoding detectedEncoding_ = textcodec::Encoding::Utf8;
+    bool detectedBom_ = false;
+    QByteArray detectedLineEnding_ = QByteArray("\n");
     QVector<textmerge::TextMergeConflict> conflicts_;
     QVector<textmerge::MergeAnchor> anchors_;
     QVector<QVector<textmerge::MergeAnchor> > anchorUndo_;

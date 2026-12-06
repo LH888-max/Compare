@@ -112,6 +112,7 @@ QString stripMergeComments(const QString& input)
             continue;
         }
         if (ch == QLatin1Char('-') && next == QLatin1Char('-')
+            && (i == 0 || input.at(i - 1).isSpace() || input.at(i - 1) == QLatin1Char(';') || input.at(i - 1) == QLatin1Char(','))
             && (i + 2 == n || input.at(i + 2).isSpace())) {
             while (!out.isEmpty() && (out.back() == QLatin1Char(' ') || out.back() == QLatin1Char('\t'))) {
                 out.chop(1);
@@ -156,6 +157,12 @@ QVector<QByteArray> splitLines(const QByteArray& data)
     int start = 0;
     for (int i = 0; i < data.size(); ++i) {
         if (data.at(i) == '\n') {
+            lines.append(data.mid(start, i - start + 1));
+            start = i + 1;
+        } else if (data.at(i) == '\r') {
+            if (i + 1 < data.size() && data.at(i + 1) == '\n') {
+                ++i;
+            }
             lines.append(data.mid(start, i - start + 1));
             start = i + 1;
         }
@@ -537,9 +544,15 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         QString decoded;
         textcodec::Encoding enc = textcodec::Encoding::Utf8;
         bool hasBom = false;
-        if (textcodec::decodeBytes(raw, &decoded, &enc, &hasBom)
-            && (enc != textcodec::Encoding::Utf8 || hasBom)) {
-            content = decoded.toUtf8();
+        if (textcodec::decodeBytes(raw, &decoded, &enc, &hasBom)) {
+            if (i == 0 || (contents.at(0).isEmpty() && !raw.isEmpty()
+                           && result.detectedEncoding == textcodec::Encoding::Utf8 && !result.detectedBom)) {
+                result.detectedEncoding = enc;
+                result.detectedBom = hasBom;
+            }
+            if (enc != textcodec::Encoding::Utf8 || hasBom) {
+                content = decoded.toUtf8();
+            }
         }
         contents.append(content);
         result.progress.inputBytesRead += static_cast<quint64>(raw.size());
@@ -584,6 +597,14 @@ TextMergeResult mergeTextFiles(const QString& basePath,
     int rightIndex = 0;
     int basePosition = 0;
     const QByteArray lineEnding = lineEndingFor(baseLines, leftLines, rightLines);
+    result.detectedLineEnding = lineEnding;
+    const auto ensureLineBreakBeforeAppend = [&](bool incomingNonEmpty) -> bool {
+        if (incomingNonEmpty && !output.isEmpty()
+            && !output.endsWith('\n') && !output.endsWith('\r')) {
+            return appendBytes(&output, lineEnding, options.maxOutputBytes, &result.error);
+        }
+        return true;
+    };
     while (leftIndex < leftChanges.size() || rightIndex < rightChanges.size()) {
         if (shouldCancel && shouldCancel()) {
             result.canceled = true;
@@ -593,6 +614,7 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         const Change* right = rightIndex < rightChanges.size() ? &rightChanges.at(rightIndex) : 0;
         const int nextStart = qMin(left ? left->baseStart : baseLines.size(),
                                    right ? right->baseStart : baseLines.size());
+        if (nextStart > basePosition && !ensureLineBreakBeforeAppend(true)) return result;
         if (!appendLines(&output, baseLines, basePosition, nextStart,
                          options.maxOutputBytes, &result.error)) return result;
         basePosition = nextStart;
@@ -602,6 +624,7 @@ TextMergeResult mergeTextFiles(const QString& basePath,
                          && left->baseEnd == left->baseStart
                          && right->baseEnd > right->baseStart))) {
             if (!right || left->baseEnd <= right->baseStart) {
+                if (!ensureLineBreakBeforeAppend(!left->replacement.isEmpty())) return result;
                 if (!appendLines(&output, left->replacement, 0, left->replacement.size(),
                                  options.maxOutputBytes, &result.error)) return result;
                 basePosition = left->baseEnd;
@@ -614,6 +637,7 @@ TextMergeResult mergeTextFiles(const QString& basePath,
                           && right->baseEnd == right->baseStart
                           && left->baseEnd > left->baseStart))) {
             if (!left || right->baseEnd <= left->baseStart) {
+                if (!ensureLineBreakBeforeAppend(!right->replacement.isEmpty())) return result;
                 if (!appendLines(&output, right->replacement, 0, right->replacement.size(),
                                  options.maxOutputBytes, &result.error)) return result;
                 basePosition = right->baseEnd;
@@ -650,12 +674,16 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         for (int i = clusterStart; i < clusterEnd; ++i) baseOutput.append(baseLines.at(i));
 
         if (equivalent(leftOutput, rightOutput, options)) {
+            if (!ensureLineBreakBeforeAppend(!leftOutput.isEmpty())) return result;
             if (!appendBytes(&output, leftOutput, options.maxOutputBytes, &result.error)) return result;
         } else if (equivalent(leftOutput, baseOutput, options)) {
+            if (!ensureLineBreakBeforeAppend(!rightOutput.isEmpty())) return result;
             if (!appendBytes(&output, rightOutput, options.maxOutputBytes, &result.error)) return result;
         } else if (equivalent(rightOutput, baseOutput, options)) {
+            if (!ensureLineBreakBeforeAppend(!leftOutput.isEmpty())) return result;
             if (!appendBytes(&output, leftOutput, options.maxOutputBytes, &result.error)) return result;
         } else {
+            if (!ensureLineBreakBeforeAppend(true)) return result;
             TextMergeConflict conflict;
             conflict.baseStartLine = static_cast<quint64>(clusterStart) + 1;
             conflict.baseEndLine = static_cast<quint64>(clusterEnd);

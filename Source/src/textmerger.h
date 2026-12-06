@@ -1,6 +1,8 @@
 #ifndef TEXTMERGER_H
 #define TEXTMERGER_H
 
+#include "textcodec.h"
+
 #include <QByteArray>
 #include <QMetaType>
 #include <QString>
@@ -68,6 +70,9 @@ struct TextMergeResult {
     bool clean;
     QString error;
     QByteArray mergedText;
+    textcodec::Encoding detectedEncoding = textcodec::Encoding::Utf8;
+    bool detectedBom = false;
+    QByteArray detectedLineEnding = QByteArray("\n");
     QVector<TextMergeConflict> conflicts;
     TextMergeProgress progress;
 };

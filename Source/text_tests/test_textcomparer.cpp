@@ -516,6 +516,36 @@ int main(int argc, char* argv[])
                              && u16Diff.differences.first().textA == QString::fromUtf8("第二行：旧值")
                              && u16Diff.differences.first().textB == QString::fromUtf8("第二行：新值"),
                              "UTF-16 LE diff preview should decode Chinese without mojibake");
+
+        // Fix-2 regressions: C++ decrement '--' not stripped as SQL comment, CR-only line splitting, neverAlignDiffs monotonic insertionLineB
+        textcompare::TextCompareOptions cppCommentOpts;
+        cppCommentOpts.ignoreComments = true;
+        cppCommentOpts.hideMinor = true;
+        const auto cppDec = textcompare::compareTextContents(
+            QStringLiteral("if (n-- > 0) return 1;\n"),
+            QStringLiteral("if (n-- > 5) return 2;\n"),
+            cppCommentOpts);
+        failures += !require(cppDec.ok && !cppDec.equal && cppDec.differences.size() == 1,
+                             "ignoreComments must not strip C++/JS decrement operator '--'");
+
+        const auto crOnly = textcompare::compareTextContents(
+            QStringLiteral("line1\rline2\rline3\r"),
+            QStringLiteral("line1\rLINE2\rline3\r"));
+        failures += !require(crOnly.ok && !crOnly.equal && crOnly.differences.size() == 1
+                             && crOnly.differences.first().lineA == 2
+                             && crOnly.differences.first().lineB == 2,
+                             "classic Mac CR-only files should split into individual lines");
+
+        textcompare::TextCompareOptions neverOpts2;
+        neverOpts2.neverAlignDiffs = true;
+        const auto neverRes2 = textcompare::compareTextContents(
+            QStringLiteral("a\nold\nc\n"), QStringLiteral("a\nnew\nc\n"), neverOpts2);
+        failures += !require(neverRes2.ok && neverRes2.differences.size() == 2
+                             && neverRes2.differences.at(0).kind == textcompare::LeftOnly
+                             && neverRes2.differences.at(0).insertionLineB == 2
+                             && neverRes2.differences.at(1).kind == textcompare::RightOnly
+                             && neverRes2.differences.at(1).lineB == 2,
+                             "neverAlignDiffs LeftOnly insertionLineB must point to start of B gap for valid preview alignment");
     }
 
     if (failures == 0) {

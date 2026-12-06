@@ -864,12 +864,16 @@ void TextMergeDialog::startMerge()
     connect(runningThread, &QThread::finished, this, [this, runningThread]() {
         runningThread->deleteLater();
         if (thread_ != runningThread) return;
-        const auto& result = runningThread->result();
+        thread_ = nullptr;
+        const auto result = runningThread->result();
+        detectedEncoding_ = result.detectedEncoding;
+        detectedBom_ = result.detectedBom;
+        detectedLineEnding_ = result.detectedLineEnding.isEmpty()
+            ? QByteArray("\n") : result.detectedLineEnding;
+        setRunning(false);
         if (result.canceled) mergeCanceled();
         else if (!result.ok) mergeFailed(result.error);
         else mergeCompleted(result.clean, result.mergedText, result.conflicts);
-        thread_ = nullptr;
-        setRunning(false);
     });
     setRunning(true);
     progressBar_->setValue(0);
@@ -947,9 +951,11 @@ void TextMergeDialog::mergeFailed(const QString& error)
 
 bool TextMergeDialog::saveResult()
 {
-    const QByteArray data = outputEdit_->document()->isModified()
-        ? outputEdit_->toPlainText().toUtf8() : originalMergedText_;
-    if (hasConflictMarker(data)
+    const QString textToSave = outputEdit_->document()->isModified()
+        ? outputEdit_->toPlainText()
+        : QString::fromUtf8(originalMergedText_);
+    const QByteArray utf8Check = textToSave.toUtf8();
+    if (hasConflictMarker(utf8Check)
         && QMessageBox::question(
                this, text("仍有冲突标记"),
                text("合并结果中仍有冲突标记。确定仍要保存吗？"),
@@ -959,16 +965,18 @@ bool TextMergeDialog::saveResult()
     }
     const QString path = QFileDialog::getSaveFileName(this, text("保存合并结果"));
     if (path.isEmpty()) return false;
+    const QByteArray encoded = textcodec::encodeText(
+        textToSave, detectedEncoding_, detectedBom_, detectedLineEnding_);
     QString error;
-    if (!textmerge::saveMergedText(path, data, &error)) {
+    if (!textmerge::saveMergedText(path, encoded, &error)) {
         QMessageBox::critical(this, text("保存失败"), error);
         return false;
     }
     outputEdit_->document()->setModified(false);
-    originalMergedText_ = data;
+    originalMergedText_ = utf8Check;
     choicesModified_ = false;
     notifyDirty();
-    statusLabel_->setText(text("已原子保存合并结果：") + path);
+    statusLabel_->setText(text("已保存合并结果：") + path);
     return true;
 }
 
@@ -1052,8 +1060,14 @@ void TextMergeDialog::selectConflict(int index)
     const int byteEnd = static_cast<int>(qMin<quint64>(
         conflict.outputOffset + conflict.outputLength,
         static_cast<quint64>(originalMergedText_.size())));
-    const int characterOffset = QString::fromUtf8(originalMergedText_.left(byteOffset)).size();
-    const int characterEnd = QString::fromUtf8(originalMergedText_.left(byteEnd)).size();
+    QString prefixStart = QString::fromUtf8(originalMergedText_.left(byteOffset));
+    prefixStart.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    prefixStart.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    QString prefixEnd = QString::fromUtf8(originalMergedText_.left(byteEnd));
+    prefixEnd.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    prefixEnd.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    const int characterOffset = prefixStart.size();
+    const int characterEnd = prefixEnd.size();
     QTextCursor cursor(outputEdit_->document());
     cursor.setPosition(qMin(characterOffset, outputEdit_->document()->characterCount() - 1));
     outputEdit_->setTextCursor(cursor);
@@ -1085,7 +1099,14 @@ void TextMergeDialog::applyConflictChoice(ConflictChoice choice)
     if (choice == UseBase) replacement = conflict.baseText;
     else if (choice == UseLeft) replacement = conflict.leftText;
     else if (choice == UseRight) replacement = conflict.rightText;
-    else replacement = conflict.leftText + conflict.rightText;
+    else {
+        replacement = conflict.leftText;
+        if (!replacement.isEmpty() && !conflict.rightText.isEmpty()
+            && !replacement.endsWith('\n') && !replacement.endsWith('\r')) {
+            replacement += detectedLineEnding_;
+        }
+        replacement += conflict.rightText;
+    }
 
     const qint64 delta = static_cast<qint64>(replacement.size())
         - static_cast<qint64>(conflict.outputLength);

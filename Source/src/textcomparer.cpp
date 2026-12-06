@@ -10,6 +10,7 @@
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <deque>
 #include <limits>
 
 namespace {
@@ -121,6 +122,7 @@ QString stripComments(const QString& input)
             continue;
         }
         if (ch == QLatin1Char('-') && next == QLatin1Char('-')
+            && (i == 0 || input.at(i - 1).isSpace() || input.at(i - 1) == QLatin1Char(';') || input.at(i - 1) == QLatin1Char(','))
             && (i + 2 == n || input.at(i + 2).isSpace())) {
             while (!out.isEmpty() && (out.back() == QLatin1Char(' ') || out.back() == QLatin1Char('\t'))) {
                 out.chop(1);
@@ -340,6 +342,22 @@ public:
                     : static_cast<quint16>((static_cast<unsigned char>(pair[0]) << 8)
                                            | static_cast<unsigned char>(pair[1]));
                 if (ch == 0x000Au) break;
+                if (ch == 0x000Du) {
+                    char nextPair[2];
+                    const qint64 peeked = device_->peek(nextPair, 2);
+                    if (peeked == 2) {
+                        const quint16 nextCh = encoding_ == textcodec::Encoding::Utf16Le
+                            ? static_cast<quint16>(static_cast<unsigned char>(nextPair[0])
+                                                   | (static_cast<unsigned char>(nextPair[1]) << 8))
+                            : static_cast<quint16>((static_cast<unsigned char>(nextPair[0]) << 8)
+                                                   | static_cast<unsigned char>(nextPair[1]));
+                        if (nextCh == 0x000Au && rawUtf16.size() + 2 <= limit) {
+                            device_->read(nextPair, 2);
+                            rawUtf16.append(nextPair, 2);
+                        }
+                    }
+                    break;
+                }
             }
             if (rawUtf16.isEmpty() && !device_->atEnd()) {
                 error_ = text("读取文本内容失败：") + name_;
@@ -348,7 +366,37 @@ public:
             }
             data = textcodec::decodeLine(rawUtf16, encoding_).toUtf8();
         } else {
-            data = device_->readLine(options_.maxSegmentBytes);
+            const qint64 limit = qMax<qint64>(1, options_.maxSegmentBytes);
+            const QByteArray peeked = device_->peek(limit);
+            if (peeked.isEmpty() && !device_->atEnd()) {
+                error_ = text("读取文本内容失败：") + name_;
+                failed_ = true;
+                return false;
+            }
+            qint64 take = peeked.size();
+            for (int k = 0; k < peeked.size(); ++k) {
+                const char c = peeked.at(k);
+                if (c == '\n') {
+                    take = k + 1;
+                    break;
+                }
+                if (c == '\r') {
+                    if (k + 1 < peeked.size() && peeked.at(k + 1) == '\n') {
+                        take = k + 2;
+                    } else {
+                        take = k + 1;
+                    }
+                    break;
+                }
+            }
+            data = device_->read(take);
+            if (data.size() == 1 && data.at(0) == '\r' && take == limit && !device_->atEnd()) {
+                char nextByte = 0;
+                if (device_->peek(&nextByte, 1) == 1 && nextByte == '\n') {
+                    device_->read(&nextByte, 1);
+                    data.append(nextByte);
+                }
+            }
             if (data.isEmpty() && !device_->atEnd()) {
                 error_ = text("读取文本内容失败：") + name_;
                 failed_ = true;
@@ -365,7 +413,7 @@ public:
                                         options_, ignoreRegexes_);
         segment->preview = ::preview(segment->rawBody);
         bytesRead_ = static_cast<quint64>(device_->pos());
-        if (data.endsWith('\n')) {
+        if (data.endsWith('\n') || data.endsWith('\r')) {
             ++lineNumber_;
         }
         return true;
@@ -390,21 +438,21 @@ private:
     QString error_;
 };
 
-void fillBuffer(QVector<TextSegment>* buffer,
+void fillBuffer(std::deque<TextSegment>* buffer,
                 SegmentReader* reader,
                 int targetSize)
 {
-    while (buffer->size() < targetSize) {
+    while (static_cast<int>(buffer->size()) < targetSize) {
         TextSegment segment;
         if (!reader->read(&segment)) {
             break;
         }
-        buffer->append(segment);
+        buffer->push_back(std::move(segment));
     }
 }
 
-bool findResync(const QVector<TextSegment>& left,
-                const QVector<TextSegment>& right,
+bool findResync(const std::deque<TextSegment>& left,
+                const std::deque<TextSegment>& right,
                 int* leftIndex,
                 int* rightIndex)
 {
@@ -412,16 +460,18 @@ bool findResync(const QVector<TextSegment>& left,
     int bestLeft = -1;
     int bestRight = -1;
     QHash<QByteArray, QVector<int>> rightCandidates;
-    for (int j = 0; j < right.size(); ++j) {
-        rightCandidates[right.at(j).normalized].append(j);
+    const int rSize = static_cast<int>(right.size());
+    const int lSize = static_cast<int>(left.size());
+    for (int j = 0; j < rSize; ++j) {
+        rightCandidates[right[j].normalized].append(j);
     }
-    for (int i = 0; i < left.size(); ++i) {
-        const QVector<int> candidates = rightCandidates.value(left.at(i).normalized);
+    for (int i = 0; i < lSize; ++i) {
+        const QVector<int> candidates = rightCandidates.value(left[i].normalized);
         for (int j : candidates) {
             if (i == 0 && j == 0) {
                 continue;
             }
-            if (left.at(i).normalized != right.at(j).normalized) {
+            if (left[i].normalized != right[j].normalized) {
                 continue;
             }
             const int score = i + j;
@@ -803,7 +853,8 @@ QVector<AlignPair> closenessPairs(const QVector<TextSegment>& segsA,
     const int lenA = ga1 - ga0;
     const int lenB = gb1 - gb0;
     QVector<AlignPair> pairs;
-    if (lenA <= 0 || lenB <= 0 || lenA * lenB > 4096) {
+    if (lenA <= 0 || lenB <= 0
+        || static_cast<qint64>(lenA) * static_cast<qint64>(lenB) > 4096) {
         return pairs;
     }
     constexpr double kThreshold = 0.45;
@@ -1244,7 +1295,7 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
                 if (segA.normalized != segB.normalized) {
                     if (options.neverAlignDiffs) {
                         appendDifference(LeftOnly, &segA, 0, 0, segB.lineNumber);
-                        appendDifference(RightOnly, 0, &segB, segA.lineNumber, 0);
+                        appendDifference(RightOnly, 0, &segB, 0, 0);
                     } else {
                         appendDifference(Modified, &segA, &segB, 0, 0);
                     }
@@ -1340,8 +1391,10 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
             const auto emitPlainGap = [&](int ga0, int ga1, int gb0, int gb1,
                                           quint64 nextLineA, quint64 nextLineB) {
                 if (options.neverAlignDiffs) {
+                    const quint64 gapStartB = gb0 < right.size()
+                        ? right.at(gb0).lineNumber : nextLineB;
                     for (int i = ga0; i < ga1; ++i) {
-                        appendDifference(LeftOnly, &left.at(i), 0, 0, nextLineB);
+                        appendDifference(LeftOnly, &left.at(i), 0, 0, gapStartB);
                     }
                     for (int j = gb0; j < gb1; ++j) {
                         appendDifference(RightOnly, 0, &right.at(j), nextLineA, 0);
@@ -1373,7 +1426,7 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
                     && options.useCloseness
                     && lenA > 0 && lenB > 0
                     && (lenA > 1 || lenB > 1)
-                    && lenA * lenB <= 4096) {
+                    && static_cast<qint64>(lenA) * static_cast<qint64>(lenB) <= 4096) {
                     const QVector<AlignPair> close = closenessPairs(
                         left, ga0, ga1, right, gb0, gb1);
                     if (!close.isEmpty()) {
@@ -1420,6 +1473,12 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
     }
 
     // Mode 3: Bounded streaming lookahead fallback (> 64 MiB or > 500k lines)
+    std::deque<TextSegment> qLeft;
+    std::deque<TextSegment> qRight;
+    for (int i = 0; i < left.size(); ++i) qLeft.push_back(std::move(left[i]));
+    for (int i = 0; i < right.size(); ++i) qRight.push_back(std::move(right[i]));
+    left.clear();
+    right.clear();
     const int bufferSize = options.lookaheadLines + 1;
     while (true) {
         if (shouldCancel && shouldCancel()) {
@@ -1427,8 +1486,8 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
             updateProgress();
             return result;
         }
-        fillBuffer(&left, &readerA, bufferSize);
-        fillBuffer(&right, &readerB, bufferSize);
+        fillBuffer(&qLeft, &readerA, bufferSize);
+        fillBuffer(&qRight, &readerB, bufferSize);
         if (readerA.failed() || readerB.failed()) {
             result.error = readerA.failed() ? readerA.error() : readerB.error();
             updateProgress();
@@ -1436,59 +1495,59 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
         }
         updateProgress();
 
-        if (left.isEmpty() && right.isEmpty()) {
+        if (qLeft.empty() && qRight.empty()) {
             break;
         }
-        if (left.isEmpty()) {
-            appendDifference(RightOnly, 0, &right.first(), 0, 0);
-            right.removeFirst();
-        } else if (right.isEmpty()) {
-            appendDifference(LeftOnly, &left.first(), 0, 0, 0);
-            left.removeFirst();
-        } else if (left.first().normalized == right.first().normalized) {
-            if (!options.hideMinor && rawSegmentsDiffer(left.first(), right.first(), options)) {
-                appendDifference(Modified, &left.first(), &right.first(), 0, 0, true);
+        if (qLeft.empty()) {
+            appendDifference(RightOnly, 0, &qRight.front(), 0, 0);
+            qRight.pop_front();
+        } else if (qRight.empty()) {
+            appendDifference(LeftOnly, &qLeft.front(), 0, 0, 0);
+            qLeft.pop_front();
+        } else if (qLeft.front().normalized == qRight.front().normalized) {
+            if (!options.hideMinor && rawSegmentsDiffer(qLeft.front(), qRight.front(), options)) {
+                appendDifference(Modified, &qLeft.front(), &qRight.front(), 0, 0, true);
             }
-            left.removeFirst();
-            right.removeFirst();
+            qLeft.pop_front();
+            qRight.pop_front();
         } else {
             int leftIndex = -1;
             int rightIndex = -1;
-            if (findResync(left, right, &leftIndex, &rightIndex)) {
+            if (findResync(qLeft, qRight, &leftIndex, &rightIndex)) {
                 if (options.neverAlignDiffs) {
+                    const quint64 gapStartB = qRight.front().lineNumber;
                     for (int i = 0; i < leftIndex; ++i) {
-                        appendDifference(LeftOnly, &left.at(i), 0, 0,
-                                         right.at(rightIndex).lineNumber);
+                        appendDifference(LeftOnly, &qLeft[i], 0, 0, gapStartB);
                     }
                     for (int i = 0; i < rightIndex; ++i) {
-                        appendDifference(RightOnly, 0, &right.at(i),
-                                         left.at(leftIndex).lineNumber, 0);
+                        appendDifference(RightOnly, 0, &qRight[i],
+                                         qLeft[leftIndex].lineNumber, 0);
                     }
                 } else {
                     const int paired = qMin(leftIndex, rightIndex);
                     for (int i = 0; i < paired; ++i) {
-                        appendDifference(Modified, &left.at(i), &right.at(i), 0, 0);
+                        appendDifference(Modified, &qLeft[i], &qRight[i], 0, 0);
                     }
                     for (int i = paired; i < leftIndex; ++i) {
-                        appendDifference(LeftOnly, &left.at(i), 0, 0,
-                                         right.at(rightIndex).lineNumber);
+                        appendDifference(LeftOnly, &qLeft[i], 0, 0,
+                                         qRight[rightIndex].lineNumber);
                     }
                     for (int i = paired; i < rightIndex; ++i) {
-                        appendDifference(RightOnly, 0, &right.at(i),
-                                         left.at(leftIndex).lineNumber, 0);
+                        appendDifference(RightOnly, 0, &qRight[i],
+                                         qLeft[leftIndex].lineNumber, 0);
                     }
                 }
-                left.remove(0, leftIndex);
-                right.remove(0, rightIndex);
+                qLeft.erase(qLeft.begin(), qLeft.begin() + leftIndex);
+                qRight.erase(qRight.begin(), qRight.begin() + rightIndex);
             } else {
                 if (options.neverAlignDiffs) {
-                    appendDifference(LeftOnly, &left.first(), 0, 0, right.first().lineNumber);
-                    appendDifference(RightOnly, 0, &right.first(), left.first().lineNumber, 0);
+                    appendDifference(LeftOnly, &qLeft.front(), 0, 0, qRight.front().lineNumber);
+                    appendDifference(RightOnly, 0, &qRight.front(), 0, 0);
                 } else {
-                    appendDifference(Modified, &left.first(), &right.first(), 0, 0);
+                    appendDifference(Modified, &qLeft.front(), &qRight.front(), 0, 0);
                 }
-                left.removeFirst();
-                right.removeFirst();
+                qLeft.pop_front();
+                qRight.pop_front();
             }
         }
 

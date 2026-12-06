@@ -44,10 +44,15 @@ bool insertLine(QPlainTextEdit* editor, quint64 beforeLine, const QString& value
         cursor.insertText(value + QLatin1Char('\n'));
     } else {
         cursor.movePosition(QTextCursor::End);
-        if (!editor->toPlainText().isEmpty() && !editor->document()->lastBlock().text().isEmpty()) {
-            cursor.insertText(QStringLiteral("\n"));
+        QTextDocument* doc = editor->document();
+        const bool hasContent = doc->blockCount() > 1 || !doc->firstBlock().text().isEmpty();
+        if (hasContent && !doc->lastBlock().text().isEmpty()) {
+            cursor.insertText(QStringLiteral("\n") + value);
+        } else if (hasContent) {
+            cursor.insertText(value + QStringLiteral("\n"));
+        } else {
+            cursor.insertText(value);
         }
-        cursor.insertText(value);
     }
     editor->setTextCursor(cursor);
     return true;
@@ -293,7 +298,7 @@ TextEditDialog::TextEditDialog(const QString& leftPath,
         const int sourceMaximum = leftEditor_->verticalScrollBar()->maximum();
         const int targetMaximum = rightEditor_->verticalScrollBar()->maximum();
         rightEditor_->verticalScrollBar()->setValue(
-            sourceMaximum == 0 ? 0 : value * targetMaximum / sourceMaximum);
+            sourceMaximum == 0 ? 0 : static_cast<int>((static_cast<qint64>(value) * targetMaximum) / sourceMaximum));
         syncingScroll_ = false;
     });
     connect(rightEditor_->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
@@ -302,7 +307,7 @@ TextEditDialog::TextEditDialog(const QString& leftPath,
         const int sourceMaximum = rightEditor_->verticalScrollBar()->maximum();
         const int targetMaximum = leftEditor_->verticalScrollBar()->maximum();
         leftEditor_->verticalScrollBar()->setValue(
-            sourceMaximum == 0 ? 0 : value * targetMaximum / sourceMaximum);
+            sourceMaximum == 0 ? 0 : static_cast<int>((static_cast<qint64>(value) * targetMaximum) / sourceMaximum));
         syncingScroll_ = false;
     });
 
