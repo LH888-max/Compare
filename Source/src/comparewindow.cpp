@@ -36,6 +36,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QCryptographicHash>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDateTime>
@@ -1062,8 +1063,31 @@ CompareWindow::CompareWindow(QWidget* parent)
     sessionTabs_->setMovable(true);
     sessionTabs_->setSelectionBehaviorOnRemove(QTabBar::SelectPreviousTab);
     sessionTabs_->setAccessibleName(text("会话标签"));
-    sessionTabs_->setToolTip(text("选择、关闭或拖动重排当前会话"));
+    sessionTabs_->setToolTip(text("选择、关闭、拖动重排或向下拖出到独立新窗口"));
+    sessionTabs_->setContextMenuPolicy(Qt::CustomContextMenu);
+    sessionTabs_->installEventFilter(this);
+    connect(sessionTabs_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+        const int idx = sessionTabs_->tabAt(pos);
+        if (idx < 0 || idx >= sessions_.size()) return;
+        QMenu menu(this);
+        QAction* detachAct = menu.addAction(text("在独立新窗口中打开"));
+        connect(detachAct, &QAction::triggered, this, [this, idx]() {
+            detachSessionToNewWindow(idx);
+        });
+        QAction* closeAct = menu.addAction(text("关闭此标签"));
+        connect(closeAct, &QAction::triggered, this, [this, idx]() {
+            closeSession(idx);
+        });
+        menu.exec(sessionTabs_->mapToGlobal(pos));
+    });
     titleBar_ = new TitleBar(sessionTabs_, this);
+
+    auto* newWinSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+N")), this);
+    newWinSc->setContext(Qt::WindowShortcut);
+    connect(newWinSc, &QShortcut::activated, this, &CompareWindow::openNewWindow);
+    auto* cmdPalSc2 = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+P")), this);
+    cmdPalSc2->setContext(Qt::WindowShortcut);
+    connect(cmdPalSc2, &QShortcut::activated, this, &CompareWindow::openCmdPalette);
     titleBar_->addButton()->setMenu(newSessionMenu_);
     mainMenuPopup_ = new QMenu(this);
     mainMenuPopup_->setObjectName(QStringLiteral("mainMenuPopup"));
@@ -1734,6 +1758,34 @@ void CompareWindow::dropEvent(QDropEvent* event)
 
 bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == sessionTabs_ && event) {
+        if (event->type() == QEvent::MouseButtonPress) {
+            auto* me = static_cast<QMouseEvent*>(event);
+            if (me->button() == Qt::LeftButton) {
+                tabTearIndex_ = sessionTabs_->tabAt(me->position().toPoint());
+                tabTearPressPos_ = me->globalPosition().toPoint();
+                tabTearDragging_ = (tabTearIndex_ >= 0);
+            }
+        } else if (event->type() == QEvent::MouseMove && tabTearDragging_) {
+            auto* me = static_cast<QMouseEvent*>(event);
+            if (!(me->buttons() & Qt::LeftButton)) {
+                tabTearDragging_ = false;
+            } else {
+                const QPoint gp = me->globalPosition().toPoint();
+                const QRect barGlobal(sessionTabs_->mapToGlobal(QPoint(0, 0)), sessionTabs_->size());
+                if (gp.y() > barGlobal.bottom() + 36 || gp.y() < barGlobal.top() - 36) {
+                    const int idx = tabTearIndex_;
+                    tabTearDragging_ = false;
+                    tabTearIndex_ = -1;
+                    detachSessionToNewWindow(idx, gp);
+                    return true;
+                }
+            }
+        } else if (event->type() == QEvent::MouseButtonRelease) {
+            tabTearDragging_ = false;
+            tabTearIndex_ = -1;
+        }
+    }
     if (event && (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease)) {
         if (isActiveWindow() && !QApplication::activeModalWidget() && !classicMenuEnabled_) {
             auto* keyEvent = static_cast<QKeyEvent*>(event);
@@ -2279,15 +2331,25 @@ QVariantList CompareWindow::savedSessionEntries() const
 {
     QVariantList entries;
     const QStringList paths = rememberedSessionPaths();
+    QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+                       QStringLiteral("LiHao"), QStringLiteral("Compare"));
+    const auto folderFor = [&settings](const QString& path) -> QString {
+        const QString key = QStringLiteral("savedSessionFolders/")
+            + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
+        const QString f = settings.value(key).toString().trimmed();
+        return f.isEmpty() ? QString::fromUtf8("默认") : f;
+    };
     for (int index = 0; index < paths.size(); ++index) {
         const QString path = paths.at(index);
+        const QString folder = folderFor(path);
         bincompare::WorkflowSession workflowSession;
         QString workflowError;
         if (bincompare::loadWorkflowSession(path,
                                             &workflowSession,
                                             &workflowError)) {
-            entries.append(workflowSessionEntry(
-                workflowSession, path, true, index));
+            QVariantMap m = workflowSessionEntry(workflowSession, path, true, index);
+            m.insert(QStringLiteral("folder"), folder);
+            entries.append(m);
             continue;
         }
 
@@ -2300,7 +2362,9 @@ QVariantList CompareWindow::savedSessionEntries() const
             ? info.fileName()
             : info.completeBaseName();
         if (loaded) {
-            entries.append(sessionEntry(session, title, path, true, index));
+            QVariantMap m = sessionEntry(session, title, path, true, index);
+            m.insert(QStringLiteral("folder"), folder);
+            entries.append(m);
         } else {
             QVariantMap entry;
             entry.insert(QStringLiteral("title"), title.isEmpty() ? path : title);
@@ -2311,6 +2375,7 @@ QVariantList CompareWindow::savedSessionEntries() const
             entry.insert(QStringLiteral("locked"), false);
             entry.insert(QStringLiteral("legacy"), false);
             entry.insert(QStringLiteral("sourceIndex"), index);
+            entry.insert(QStringLiteral("folder"), folder);
             entries.append(entry);
         }
     }
@@ -2598,6 +2663,76 @@ void CompareWindow::renameHomeSession(int index, const QString& title)
     if (!renameSavedSession(index, title, &error)) {
         QMessageBox::warning(this, text("重命名会话失败"), error);
     }
+}
+
+void CompareWindow::promptHomeSessionFolder(int index)
+{
+    const QStringList paths = rememberedSessionPaths();
+    if (index < 0 || index >= paths.size()) return;
+    const QString path = paths.at(index);
+    QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+                       QStringLiteral("LiHao"), QStringLiteral("Compare"));
+    const QString key = QStringLiteral("savedSessionFolders/")
+        + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
+    const QString current = settings.value(key).toString().trimmed();
+    bool ok = false;
+    const QString folder = QInputDialog::getText(
+        this, text("设置会话分组"),
+        text("请输入分组文件夹名称（留空则归入“默认”）："),
+        QLineEdit::Normal, current, &ok).trimmed();
+    if (!ok) return;
+    if (folder.isEmpty() || folder == text("默认")) {
+        settings.remove(key);
+    } else {
+        settings.setValue(key, folder);
+    }
+    settings.sync();
+    emit homeListsChanged();
+}
+
+CompareWindow* CompareWindow::openNewWindow()
+{
+    auto* win = new CompareWindow();
+    win->setAttribute(Qt::WA_DeleteOnClose);
+    const QPoint offset = pos() + QPoint(28, 28);
+    win->move(offset);
+    win->show();
+    win->raise();
+    win->activateWindow();
+    return win;
+}
+
+bool CompareWindow::detachSessionToNewWindow(int index, const QPoint& globalPos)
+{
+    if (index < 0 || index >= sessions_.size()) return false;
+    if (taskRunning(sessions_.at(index))) {
+        showStatus(text("当前标签任务仍在运行，请等待结束后再移出到新窗口。"), 6000);
+        return false;
+    }
+    captureSessionState(index);
+    const OpenSession snapshot = sessions_.at(index);
+    auto* win = new CompareWindow();
+    win->setAttribute(Qt::WA_DeleteOnClose);
+    if (!globalPos.isNull()) {
+        win->move(globalPos - QPoint(120, 24));
+    } else {
+        win->move(pos() + QPoint(32, 32));
+    }
+    win->show();
+    QString error;
+    QWidget* newPage = win->createWorkflowPage(snapshot.workflowId);
+    if (newPage) {
+        win->applyWorkflowState(snapshot.workflowId, newPage, snapshot.state, &error);
+        win->addSession(QUuid::createUuid().toString(QUuid::WithoutBraces),
+                        snapshot.workflowId, snapshot.title, newPage,
+                        snapshot.state, true, snapshot.locked, snapshot.savedPath);
+    }
+    win->raise();
+    win->activateWindow();
+    if (sessions_.size() > 1) {
+        closeSession(index);
+    }
+    return true;
 }
 
 void CompareWindow::removeHomeSession(int index)
@@ -8373,6 +8508,22 @@ void CompareWindow::showCmdPalette()
     items.append({QStringLiteral("home"), text("返回现代主页"), text("导航"),
                   QStringLiteral("zy home start"), QString(), apptheme::IconId::Home,
                   [this]() { showWorkbench(); }});
+    items.append({QStringLiteral("new_window"), text("新建独立窗口"), text("窗口"),
+                  QStringLiteral("xjck new window"), QStringLiteral("Ctrl+N"), apptheme::IconId::Sessions,
+                  [this]() { openNewWindow(); }});
+    if (activeSessionIndex() >= 0) {
+        const int curIdx = activeSessionIndex();
+        items.append({QStringLiteral("detach_tab"), text("将当前标签移出到独立新窗口"), text("窗口"),
+                      QStringLiteral("bq detach tear out window"), QString(), apptheme::IconId::Sessions,
+                      [this, curIdx]() { detachSessionToNewWindow(curIdx); }});
+    }
+    for (int i = 0; i < sessions_.size(); ++i) {
+        const OpenSession& s = sessions_.at(i);
+        items.append({QStringLiteral("tab_%1").arg(i),
+                      text("切换标签：%1").arg(s.title), text("已打开标签"),
+                      s.workflowId + QLatin1Char(' ') + s.title, QString(), apptheme::IconId::Sessions,
+                      [this, i]() { activateSession(i); }});
+    }
     items.append({QStringLiteral("settings"), text("打开设置"), text("外观与配置"),
                   QStringLiteral("sz settings font theme"), QString(), apptheme::IconId::Settings,
                   [this]() { showSettings(); }});

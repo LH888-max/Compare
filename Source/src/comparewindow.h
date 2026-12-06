@@ -85,9 +85,12 @@ public:
     Q_INVOKABLE void openHomeSession(const QString& group, int index);
     Q_INVOKABLE void editHomeSession(const QString& group, int index);
     Q_INVOKABLE void renameHomeSession(int index, const QString& title);
+    Q_INVOKABLE void promptHomeSessionFolder(int index);
     Q_INVOKABLE void removeHomeSession(int index);
     Q_INVOKABLE void lockHome(int index, bool locked);
     Q_INVOKABLE void showWorkbench();
+    Q_INVOKABLE CompareWindow* openNewWindow();
+    bool detachSessionToNewWindow(int index, const QPoint& globalPos = QPoint());
 
 signals:
     void homeListsChanged();
@@ -399,6 +402,9 @@ private:
         QVector<quint64> bookmarks;
     };
     QHash<QString, BinaryTabContext> binaryTabs_;
+    bool tabTearDragging_ = false;
+    int tabTearIndex_ = -1;
+    QPoint tabTearPressPos_;
     QAction* swapAction_;
     QAction* saveSessionAction_;
     workflowux::AppMenus appMenus_;

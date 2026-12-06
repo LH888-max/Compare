@@ -46,8 +46,23 @@ Rectangle {
     readonly property int workflowCount: workflows.length
     readonly property string workflowIds: "binary,folder,text,merge,foldermerge,image,archive,table,executable,media,registry"
     property string sessionSearchText: ""
+    property string selectedFolderFilter: ""
+    readonly property var savedFolders: {
+        let seen = {}
+        let out = []
+        for (let i = 0; i < savedSessions.length; ++i) {
+            const f = savedSessions[i].folder ? String(savedSessions[i].folder) : "默认"
+            if (!seen[f]) {
+                seen[f] = true
+                out.push(f)
+            }
+        }
+        return out
+    }
     readonly property var filteredSavedSessions: savedSessions.filter(
-        entry => root.sessionMatches(entry))
+        entry => root.sessionMatches(entry)
+                 && (root.selectedFolderFilter.length === 0
+                     || (entry.folder ? String(entry.folder) : "默认") === root.selectedFolderFilter))
     readonly property var filteredAutoSavedSessions: autoSavedSessions.filter(
         entry => root.sessionMatches(entry))
     readonly property int totalSavedSessionCount: savedSessions.length
@@ -99,6 +114,12 @@ Rectangle {
     function renameHomeSession(index, title) {
         // qmllint disable unqualified
         workspace.renameHomeSession(index, title)
+        // qmllint enable unqualified
+    }
+
+    function promptHomeSessionFolder(index) {
+        // qmllint disable unqualified
+        workspace.promptHomeSessionFolder(index)
         // qmllint enable unqualified
     }
 
@@ -290,12 +311,56 @@ Rectangle {
                             color: root.borderHairline
                         }
 
-                        Label {
-                            text: "保存的会话"
-                            color: root.textMuted
-                            font.pixelSize: 11
-                            font.weight: Font.DemiBold
+                        RowLayout {
+                            Layout.fillWidth: true
                             Layout.leftMargin: 6
+                            Layout.rightMargin: 4
+                            spacing: 4
+                            Label {
+                                text: "保存的会话"
+                                color: root.textMuted
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                Layout.fillWidth: true
+                            }
+                            Button {
+                                objectName: "homeSessionFolderButton"
+                                visible: root.selectedSessionGroup === "saved" && root.selectedSessionEntry !== null
+                                Layout.preferredHeight: 20
+                                text: "分组"
+                                font.pixelSize: 10
+                                onClicked: {
+                                    if (root.selectedSessionEntry) {
+                                        root.promptHomeSessionFolder(root.selectedSessionEntry.sourceIndex)
+                                    }
+                                }
+                            }
+                        }
+                        Flow {
+                            objectName: "homeSessionFolderFilterBar"
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 6
+                            Layout.rightMargin: 4
+                            spacing: 4
+                            visible: root.savedFolders.length > 1
+                            Button {
+                                height: 20
+                                text: "全部"
+                                font.pixelSize: 10
+                                checked: root.selectedFolderFilter.length === 0
+                                onClicked: root.selectedFolderFilter = ""
+                            }
+                            Repeater {
+                                model: root.savedFolders
+                                delegate: Button {
+                                    required property string modelData
+                                    height: 20
+                                    text: modelData
+                                    font.pixelSize: 10
+                                    checked: root.selectedFolderFilter === modelData
+                                    onClicked: root.selectedFolderFilter = modelData
+                                }
+                            }
                         }
                         Label {
                             objectName: "homeSavedSessionsEmpty"

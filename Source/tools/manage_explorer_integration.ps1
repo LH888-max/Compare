@@ -33,28 +33,46 @@ function Get-VerbDefinitions {
 
     return @(
         [pscustomobject]@{
+            RelativeKey = '*\shell\Compare.CompareSelected'
+            DisplayName = 'Compare 对比大师：直接比较所选'
+            Command = '"{0}" --shell-compare-selected "%1"' -f $FullExecutablePath
+            Icon = '"{0}",0' -f $FullExecutablePath
+            MultiSelectModel = 'Player'
+        }
+        [pscustomobject]@{
             RelativeKey = '*\shell\Compare.SelectLeft'
             DisplayName = 'Compare：选择为左侧'
             Command = '"{0}" --shell-select-left "%1"' -f $FullExecutablePath
             Icon = '"{0}",0' -f $FullExecutablePath
+            MultiSelectModel = $null
         }
         [pscustomobject]@{
             RelativeKey = '*\shell\Compare.CompareToLeft'
             DisplayName = 'Compare：与已选左侧比较'
             Command = '"{0}" --shell-compare-to "%1"' -f $FullExecutablePath
             Icon = '"{0}",0' -f $FullExecutablePath
+            MultiSelectModel = $null
+        }
+        [pscustomobject]@{
+            RelativeKey = 'Directory\shell\Compare.CompareSelected'
+            DisplayName = 'Compare 对比大师：直接比较所选'
+            Command = '"{0}" --shell-compare-selected "%1"' -f $FullExecutablePath
+            Icon = '"{0}",0' -f $FullExecutablePath
+            MultiSelectModel = 'Player'
         }
         [pscustomobject]@{
             RelativeKey = 'Directory\shell\Compare.SelectLeft'
             DisplayName = 'Compare：选择为左侧'
             Command = '"{0}" --shell-select-left "%1"' -f $FullExecutablePath
             Icon = '"{0}",0' -f $FullExecutablePath
+            MultiSelectModel = $null
         }
         [pscustomobject]@{
             RelativeKey = 'Directory\shell\Compare.CompareToLeft'
             DisplayName = 'Compare：与已选左侧比较'
             Command = '"{0}" --shell-compare-to "%1"' -f $FullExecutablePath
             Icon = '"{0}",0' -f $FullExecutablePath
+            MultiSelectModel = $null
         }
     )
 }
@@ -118,6 +136,10 @@ try {
                                   [Microsoft.Win32.RegistryValueKind]::String)
                 $verbKey.SetValue('Icon', $definition.Icon,
                                   [Microsoft.Win32.RegistryValueKind]::String)
+                if ($definition.MultiSelectModel) {
+                    $verbKey.SetValue('MultiSelectModel', $definition.MultiSelectModel,
+                                      [Microsoft.Win32.RegistryValueKind]::String)
+                }
                 $verbKey.SetValue('MultiSelectModel', 'Single',
                                   [Microsoft.Win32.RegistryValueKind]::String)
                 $commandKey = $verbKey.CreateSubKey('command', $true)

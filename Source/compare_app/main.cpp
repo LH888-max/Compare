@@ -28,7 +28,8 @@ bool hasExplorerOption(int argc, char* argv[])
 {
     for (int index = 1; index < argc; ++index) {
         if (std::strcmp(argv[index], "--shell-select-left") == 0
-            || std::strcmp(argv[index], "--shell-compare-to") == 0) {
+            || std::strcmp(argv[index], "--shell-compare-to") == 0
+            || std::strcmp(argv[index], "--shell-compare-selected") == 0) {
             return true;
         }
     }
@@ -77,12 +78,22 @@ int main(int argc, char* argv[])
 
     explorerintegration::Result explorerResult;
     if (explorerShellRequest) {
+#ifdef Q_OS_WIN
+        HANDLE shellMutex = CreateMutexW(nullptr, FALSE, L"CompareShellPairMutex_7E8E6F2B");
+        if (shellMutex) WaitForSingleObject(shellMutex, 3000);
+#endif
         QSettings settings(QSettings::defaultFormat(),
                            QSettings::UserScope,
                            QStringLiteral("LiHao"),
                            QStringLiteral("Compare"));
         explorerResult = explorerintegration::handleStartupArguments(
             QCoreApplication::arguments().mid(1), &settings);
+#ifdef Q_OS_WIN
+        if (shellMutex) {
+            ReleaseMutex(shellMutex);
+            CloseHandle(shellMutex);
+        }
+#endif
         if (explorerResult.outcome == explorerintegration::Outcome::Error) {
             QMessageBox::critical(nullptr,
                                   QStringLiteral("资源管理器命令错误"),

@@ -1,5 +1,6 @@
 #include "explorerintegration.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
@@ -8,7 +9,11 @@ namespace {
 
 const QString kSelectLeftOption = QStringLiteral("--shell-select-left");
 const QString kCompareToOption = QStringLiteral("--shell-compare-to");
+const QString kCompareSelectedOption = QStringLiteral("--shell-compare-selected");
 const QString kLeftPathKey = QStringLiteral("explorer/selectedLeftPath");
+const QString kPendingPairPathKey = QStringLiteral("explorer/pendingPairPath");
+const QString kPendingPairMsKey = QStringLiteral("explorer/pendingPairMs");
+constexpr qint64 kPairWindowMs = 3000;
 
 QString normalizedExistingPath(const QString& path)
 {
@@ -34,13 +39,70 @@ namespace explorerintegration {
 Result handleStartupArguments(const QStringList& arguments, QSettings* settings)
 {
     const bool containsShellOption = arguments.contains(kSelectLeftOption)
-                                     || arguments.contains(kCompareToOption);
+                                     || arguments.contains(kCompareToOption)
+                                     || arguments.contains(kCompareSelectedOption);
     if (!containsShellOption) {
         return Result();
     }
     if (!settings) {
         return errorResult(QStringLiteral("资源管理器命令无法访问当前用户设置。"));
     }
+
+    // Direct 2-item compare: --shell-compare-selected <path1> [<path2>]
+    if (!arguments.isEmpty() && arguments.constFirst() == kCompareSelectedOption) {
+        if (arguments.size() == 3) {
+            const QString p1 = normalizedExistingPath(arguments.at(1));
+            const QString p2 = normalizedExistingPath(arguments.at(2));
+            if (p1.isEmpty() || p2.isEmpty()) {
+                return errorResult(QStringLiteral("资源管理器命令失败：所选本地路径不存在或类型不受支持。"));
+            }
+            if (QFileInfo(p1).isDir() != QFileInfo(p2).isDir()) {
+                return errorResult(QStringLiteral("项目类型不一致：请选择两个文件，或两个文件夹。"));
+            }
+            Result result;
+            result.outcome = Outcome::ReadyToCompare;
+            result.comparisonPaths << p1 << p2;
+            return result;
+        }
+        if (arguments.size() != 2) {
+            return errorResult(QStringLiteral("资源管理器直接比较命令需要一个或两个本地文件或文件夹路径。"));
+        }
+        const QString currentPath = normalizedExistingPath(arguments.at(1));
+        if (currentPath.isEmpty()) {
+            return errorResult(QStringLiteral("资源管理器命令失败：所选本地路径不存在或类型不受支持。"));
+        }
+        settings->sync();
+        const QString pendingRaw = settings->value(kPendingPairPathKey).toString();
+        const qint64 pendingMs = settings->value(kPendingPairMsKey, 0).toLongLong();
+        const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+        const QString pendingPath = pendingRaw.isEmpty() ? QString() : normalizedExistingPath(pendingRaw);
+        if (!pendingPath.isEmpty()
+            && pendingMs > 0
+            && (nowMs - pendingMs) >= 0
+            && (nowMs - pendingMs) <= kPairWindowMs
+            && pendingPath.compare(currentPath, Qt::CaseInsensitive) != 0) {
+            settings->remove(kPendingPairPathKey);
+            settings->remove(kPendingPairMsKey);
+            settings->sync();
+            if (QFileInfo(pendingPath).isDir() != QFileInfo(currentPath).isDir()) {
+                return errorResult(QStringLiteral("项目类型不一致：请选择两个文件，或两个文件夹。"));
+            }
+            Result result;
+            result.outcome = Outcome::ReadyToCompare;
+            result.comparisonPaths << pendingPath << currentPath;
+            return result;
+        }
+        settings->setValue(kPendingPairPathKey, currentPath);
+        settings->setValue(kPendingPairMsKey, nowMs);
+        settings->sync();
+        if (settings->status() != QSettings::NoError) {
+            return errorResult(QStringLiteral("无法保存所选项目：当前用户设置写入失败。"));
+        }
+        Result result;
+        result.outcome = Outcome::SelectedLeft;
+        return result;
+    }
+
     if (arguments.size() != 2
         || (arguments.constFirst() != kSelectLeftOption
             && arguments.constFirst() != kCompareToOption)) {

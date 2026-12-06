@@ -182,6 +182,27 @@ int main(int argc, char* argv[])
     failures += !requireChineseError(nullSettings,
                                      "missing settings should return Chinese error");
 
+    // V5.8-5: Direct 2-item compare (--shell-compare-selected) both direct 2-arg and rapid 2-process pairing
+    {
+        const auto directPair = explorerintegration::handleStartupArguments(
+            QStringList() << QStringLiteral("--shell-compare-selected") << leftFile << rightFile,
+            &settings);
+        failures += !require(directPair.outcome == explorerintegration::Outcome::ReadyToCompare
+                                 && directPair.comparisonPaths.size() == 2,
+                             "direct 2-arg --shell-compare-selected should launch comparison immediately");
+
+        const auto firstProc = explorerintegration::handleStartupArguments(
+            QStringList() << QStringLiteral("--shell-compare-selected") << leftFile,
+            &settings);
+        const auto secondProc = explorerintegration::handleStartupArguments(
+            QStringList() << QStringLiteral("--shell-compare-selected") << rightFile,
+            &settings);
+        failures += !require(firstProc.outcome == explorerintegration::Outcome::SelectedLeft
+                                 && secondProc.outcome == explorerintegration::Outcome::ReadyToCompare
+                                 && secondProc.comparisonPaths.size() == 2,
+                             "rapid 2-process --shell-compare-selected should pair two selected items directly");
+    }
+
     if (failures == 0) {
         std::cout << "All Explorer integration tests passed." << std::endl;
     }
