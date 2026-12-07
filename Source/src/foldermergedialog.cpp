@@ -337,6 +337,7 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     connect(rightChoiceButton_, &QPushButton::clicked, this, &FolderMergeDialog::chooseRight);
     connect(skipChoiceButton_, &QPushButton::clicked, this, &FolderMergeDialog::chooseSkip);
     workflowux::installStandardShortcuts(this, analyzeButton_, cancelButton_);
+    workflowux::installLinkedFontZoom(this, {table_});
     workflowux::setTabSequence({leftEdit_, leftBrowse, baseEdit_, baseBrowse,
                                 rightEdit_, rightBrowse, outputEdit_, outputBrowse,
                                 analyzeButton_});

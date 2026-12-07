@@ -396,6 +396,7 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     connect(swapButton_, &QToolButton::clicked, this, &ExecutableCompareDialog::swapSides);
     workflowux::configureExport(exportButton_, text("全部已读取的版本和 PE 字段"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
+    workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView()});
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
                                 allButton_, differencesButton_,
                                 swapButton_, startButton_, cancelButton_,

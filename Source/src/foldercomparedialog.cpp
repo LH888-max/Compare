@@ -1631,6 +1631,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     });
     workflowux::configureExport(exportButton_, text("当前筛选后可见的文件夹结果"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
+    workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView()});
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
                                 startButton_, cancelButton_, advancedButton_, filterCombo_,
                                 exportButton_, pairedResults_->leftView()});

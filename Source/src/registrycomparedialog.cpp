@@ -471,6 +471,7 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     });
     workflowux::configureExport(exportButton_, text("当前有界保留的注册表差异"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
+    workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView()});
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
                                 differencesButton_, swapButton_,
                                 advancedButton_, startButton_, cancelButton_,

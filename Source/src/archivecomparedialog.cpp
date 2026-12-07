@@ -564,6 +564,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
         advancedButton_->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
     });
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
+    workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView()});
     workflowux::configureExport(exportButton_, text("本次成功比较的全部压缩包条目，不受显示筛选影响"));
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
                                 allButton_, differencesButton_, sameButton_,

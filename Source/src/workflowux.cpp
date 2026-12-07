@@ -2,6 +2,7 @@
 #include "apptheme.h"
 
 #include <QAbstractButton>
+#include <QAbstractItemView>
 #include <QAbstractScrollArea>
 #include <QAction>
 #include <QApplication>
@@ -16,6 +17,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
+#include <QPlainTextEdit>
 #include <QPointer>
 #include <QProgressBar>
 #include <QShortcut>
@@ -76,7 +78,16 @@ protected:
         if (event->type() == QEvent::Wheel) {
             auto* we = static_cast<QWheelEvent*>(event);
             if ((we->modifiers() & Qt::ControlModifier) && we->angleDelta().y() != 0) {
-                applyZoom(we->angleDelta().y() > 0 ? 1 : -1);
+                wheelRemainder_ += we->angleDelta().y();
+                const int steps = wheelRemainder_ / 120;
+                if (steps != 0) {
+                    wheelRemainder_ -= steps * 120;
+                    applyZoom(steps > 0 ? 1 : -1);
+                } else if (qAbs(wheelRemainder_) >= 60) {
+                    const int dir = wheelRemainder_ > 0 ? 1 : -1;
+                    wheelRemainder_ = 0;
+                    applyZoom(dir);
+                }
                 we->accept();
                 return true;
             }
@@ -121,10 +132,18 @@ private:
             QFont f = ptr->font();
             f.setPointSize(nextSize);
             ptr->setFont(f);
+            if (auto* plain = qobject_cast<QPlainTextEdit*>(ptr.data())) {
+                plain->document()->setDefaultFont(f);
+                if (plain->viewport()) plain->viewport()->update();
+            } else if (auto* view = qobject_cast<QAbstractItemView*>(ptr.data())) {
+                view->updateGeometry();
+                if (view->viewport()) view->viewport()->update();
+            }
         }
     }
 
     QList<QPointer<QWidget>> targets_;
+    int wheelRemainder_ = 0;
 };
 
 void configureBrowseButton(QAbstractButton* browse, const QString& accessibleName)
@@ -367,6 +386,7 @@ void configureApplicationFont(QApplication& app)
         }
         QFont font = app.font();
         font.setFamily(family);
+        font.setPointSize(9);
         app.setFont(font);
         return;
     }

@@ -378,6 +378,7 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
     connect(swapButton_, &QToolButton::clicked, this, &MediaCompareDialog::swapSides);
     workflowux::configureExport(exportButton_, text("全部已读取的媒体标签和流字段"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
+    workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView()});
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
                                 allButton_, differencesButton_,
                                 swapButton_, startButton_, cancelButton_,

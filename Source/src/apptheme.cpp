@@ -989,7 +989,7 @@ QString buildStyleSheet(bool dark)
     const QColor dangerBorder = dark ? QColor(QStringLiteral("#7F1D1D")) : QColor(QStringLiteral("#FECACA"));
 
     QString qss = QStringLiteral(
-        "QWidget { font-family: 'Microsoft YaHei UI', 'Segoe UI'; font-size: 9pt; color: {{TEXT_PRIMARY}}; }"
+        "QWidget { color: {{TEXT_PRIMARY}}; }"
         "QMainWindow, QDialog { background: {{CANVAS}}; color: {{TEXT_PRIMARY}}; }"
         "QToolTip { background: {{ELEVATED}}; color: {{TEXT_PRIMARY}}; border: 1px solid {{BORDER_STRONG}}; border-radius: 6px; padding: 4px 8px; }"
         "QMenuBar { background: {{CANVAS}}; color: {{TEXT_PRIMARY}}; border-bottom: 1px solid {{BORDER}}; padding: 2px 6px; }"

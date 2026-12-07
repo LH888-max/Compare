@@ -51,6 +51,12 @@
 - **v6.0.0-3（已完成，`da72f38`）**：主窗口几何记忆与多屏校验、文本比较接入差异调色盘、补齐 GPLv3 `LICENSE`、`CONTRIBUTING.md`、`.github/workflows/ci.yml` 与 `THIRD_PARTY_NOTICES.md` 更新。
 - **v6.0.0-4（已完成，`v6.0.0_20261207_152000`，Tag `v6.0.0`）**：本机 4 GB 非稀疏流式（`6.56s` / `624.6 MiB/s` / `258.4 MiB` 峰值）与 5 万文件/侧目录树（快速 `5.14s` / `9,738 files/s`，精确 `11.54s` / `4,334 files/s`）刷新 [PERFORMANCE_BASELINE.md](Source/docs/PERFORMANCE_BASELINE.md)，完成全量 L2 验证封包、打 Tag `v6.0.0` 并推送双远程仓库。
 
+### v6.1.0 — 全工作流缩放与高频效率精进（下一迭代，含 v6.0.1 源码热修）
+- **v6.0.1 源码补丁（已合入主干，随 v6.1.0 统一封包推送）**：移除全局 `QWidget` QSS 中的 `font-family`/`font-size` 锁死（交回 `QApplication::setFont()`），彻底修复 `Ctrl+滚轮` 与设置页等宽字号被 QSS 吞掉的缺陷，并将 `Ctrl+滚轮` 缩放补齐至全部 11 类工作流（含文件夹、文件夹合并、归档、注册表、PE、媒体）及补齐真实 QSS 回归单测。
+- **v6.1.0-1（文件夹预设过滤与规则体验）**：内置常用忽略预设（如 `.git` / `node_modules` / `_build` / `bin` / `obj`）与自定义过滤历史保存。
+- **v6.1.0-2（文本比较行内跳转与结构化导出）**：支持同行内多处字符差异跳转，以及 JSON/XML/INI 结构化预处理后的状态标识与规范化结果导出。
+- **v6.1.0-3（开源社区与 CI 收官）**：验证 GitHub Actions Windows CI 绿灯，补齐双语项目简介与 GitHub Release 发行说明，执行 `v6.1.0` L2 正式封包与双远端同步推送。
+
 ---
 
 ## 4. 版本发布 Git 分支与远程同步规范

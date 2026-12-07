@@ -2809,6 +2809,30 @@ int main(int argc, char* argv[])
                          && TextSyntaxHighlighter::detectLang(QStringLiteral("unit1.pas")) == SyntaxLang::Pascal,
                          "multi-language syntax highlighter should detect all V5.5-U3a languages");
 
+    // v6.0.1 regression: Ctrl+Wheel font zoom must work even under global QSS stylesheet
+    {
+        app.setStyleSheet(apptheme::buildStyleSheet(false));
+        TextCompareDialog zoomDlg(leftPath, rightPath);
+        zoomDlg.resize(900, 600);
+        zoomDlg.show();
+        app.processEvents();
+        auto* leftP = zoomDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+        auto* rightP = zoomDlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+        const int beforePt = leftP ? leftP->font().pointSize() : -1;
+        if (leftP && leftP->viewport()) {
+            QWheelEvent wheelUp(QPointF(20, 20), QPointF(20, 20), QPoint(0, 0), QPoint(0, 120),
+                                Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+            QApplication::sendEvent(leftP->viewport(), &wheelUp);
+            app.processEvents();
+        }
+        const int afterPt = leftP ? leftP->font().pointSize() : -1;
+        const int rightAfterPt = rightP ? rightP->font().pointSize() : -1;
+        failures += !require(leftP && rightP && beforePt > 0
+                             && afterPt == beforePt + 1
+                             && rightAfterPt == afterPt,
+                             "Ctrl+Wheel zoom should increase font pointSize in sync on both panes under global QSS");
+    }
+
     if (failures == 0) {
         std::cout << "All text compare dialog tests passed" << std::endl;
     }
