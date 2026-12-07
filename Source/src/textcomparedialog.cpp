@@ -2719,6 +2719,17 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     saveRightFormatAct->setObjectName(QStringLiteral("textSaveRightFormatAction"));
     connect(saveRightFormatAct, &QAction::triggered, this, [this]() { saveInlineWithFormat(true); });
     addButtonAction(fileMenu, text("导出报告..."), exportButton_);
+    QAction* mergeOutputAct = fileMenu->addAction(text("两方合并输出到新文件..."));
+    mergeOutputAct->setObjectName(QStringLiteral("textMergeOutputAction"));
+    connect(mergeOutputAct, &QAction::triggered, this, [this]() {
+        const QString left = inputPath(false);
+        const QString right = inputPath(true);
+        if (left.isEmpty() || right.isEmpty()) {
+            QMessageBox::information(this, text("两方合并输出"), text("请先选择左侧和右侧文本文件。"));
+            return;
+        }
+        emit openTextMergeRequested(left, right);
+    });
     fileMenu->addSeparator();
     printPreviewAction_ = fileMenu->addAction(text("打印预览..."));
     printPreviewAction_->setObjectName(QStringLiteral("textPrintPreviewAction"));

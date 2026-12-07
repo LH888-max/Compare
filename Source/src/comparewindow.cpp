@@ -3853,6 +3853,14 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
                                                         workflowStack_, appMenus_);
         connect(page, &TextCompareDialog::openOffsetsRequested,
                 this, &CompareWindow::openTextOffsets);
+        connect(page, &TextCompareDialog::openTextMergeRequested, this,
+                [this](const QString& leftPath, const QString& rightPath) {
+                    openSession(QStringLiteral("merge"));
+                    QWidget* cur = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+                    if (auto* tm = qobject_cast<TextMergeDialog*>(cur)) {
+                        tm->startTwoWayMerge(leftPath, rightPath);
+                    }
+                });
         return page;
     }
     if (workflowId == QLatin1String("merge")) {

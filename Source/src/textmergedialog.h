@@ -54,6 +54,8 @@ public:
     void clearAnchors();
     int anchorCount() const { return anchors_.size(); }
     bool saveResult();
+    void startTwoWayMerge(const QString& leftPath, const QString& rightPath);
+    bool adoptSelectionFrom(bool rightSide);
     bool canPrint() const;
     void printPreview();
     void promptExportPdf();
@@ -147,6 +149,8 @@ private:
     QPushButton* useLeftButton_;
     QPushButton* useRightButton_;
     QPushButton* useBothButton_;
+    QPushButton* adoptLeftSelectionButton_;
+    QPushButton* adoptRightSelectionButton_;
     QTableWidget* conflictTable_;
     QPlainTextEdit* basePreview_;
     QPlainTextEdit* leftPreview_;

@@ -107,6 +107,8 @@ signals:
                               const QString& rightPath,
                               quint64 offsetA,
                               quint64 offsetB);
+    void openTextMergeRequested(const QString& leftPath,
+                                const QString& rightPath);
     void sessionStateChanged();
     void inlineDirtyChanged(bool dirty);
     void textBookmarksChanged();

@@ -204,6 +204,28 @@ int main(int argc, char* argv[])
         failures += !require(noNlConflict.ok && !noNlConflict.clean
                              && noNlConflict.mergedText.contains("\n<<<<<<< "),
                              "conflict at EOF without trailing newline must place marker on a new line");
+
+        // v6.0.0-2: 2-way merge (empty basePath)
+        const QString twoL = directory.filePath(QStringLiteral("two-left.txt"));
+        const QString twoR = directory.filePath(QStringLiteral("two-right.txt"));
+        failures += !require(writeFile(twoL, "keep1\nleft-only\nkeep2\n")
+                             && writeFile(twoR, "keep1\nright-only\nkeep2\n"),
+                             "2-way merge fixtures should be written");
+        const auto twoMerge = textmerge::mergeTextFiles(QString(), twoL, twoR);
+        failures += !require(twoMerge.ok && !twoMerge.clean
+                             && twoMerge.conflicts.size() == 1
+                             && twoMerge.conflicts.first().leftText == QByteArray("left-only\n")
+                             && twoMerge.conflicts.first().rightText == QByteArray("right-only\n")
+                             && twoMerge.mergedText.startsWith("keep1\n<<<<<<< ")
+                             && twoMerge.mergedText.endsWith("keep2\n"),
+                             "2-way merge with empty basePath should preserve common lines and mark diffs as conflicts");
+
+        failures += !require(writeFile(twoR, "keep1\nleft-only\nkeep2\n"),
+                             "2-way identical fixture should be written");
+        const auto twoClean = textmerge::mergeTextFiles(QString(), twoL, twoR);
+        failures += !require(twoClean.ok && twoClean.clean
+                             && twoClean.mergedText == QByteArray("keep1\nleft-only\nkeep2\n"),
+                             "2-way merge of identical files should succeed cleanly");
     }
 
     if (failures == 0) std::cout << "All text merger tests passed" << std::endl;

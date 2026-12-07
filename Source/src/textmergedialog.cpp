@@ -128,7 +128,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
       rulesWidget_(new QWidget(this)),
       mergeButton_(new QPushButton(text("开始合并"), this)),
       cancelButton_(new QPushButton(text("取消"), this)),
-      saveButton_(new QPushButton(text("原子保存结果"), this)),
+      saveButton_(new QPushButton(text("保存结果"), this)),
       mergeAction_(new QAction(text("开始合并"), this)),
       cancelAction_(new QAction(text("取消"), this)),
       baseBrowseAction_(new QAction(text("选择基准文件..."), this)),
@@ -149,6 +149,8 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
       useLeftButton_(new QPushButton(text("采用左侧"), this)),
       useRightButton_(new QPushButton(text("采用右侧"), this)),
       useBothButton_(new QPushButton(text("采用两侧"), this)),
+      adoptLeftSelectionButton_(new QPushButton(text("采用左侧选区"), this)),
+      adoptRightSelectionButton_(new QPushButton(text("采用右侧选区"), this)),
       conflictTable_(new QTableWidget(this)),
       basePreview_(new QPlainTextEdit(this)),
       leftPreview_(new QPlainTextEdit(this)),
@@ -177,6 +179,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     setMinimumSize(760, 520);
     setAttribute(Qt::WA_DeleteOnClose);
     baseEdit_->setObjectName(QStringLiteral("basePathEdit"));
+    baseEdit_->setPlaceholderText(text("可选：留空则按两方文件直接合并"));
     leftEdit_->setObjectName(QStringLiteral("leftPathEdit"));
     rightEdit_->setObjectName(QStringLiteral("rightPathEdit"));
     baseButton_->setObjectName(QStringLiteral("mergeBaseBrowse"));
@@ -217,6 +220,10 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     useLeftButton_->setObjectName(QStringLiteral("useLeftConflictButton"));
     useRightButton_->setObjectName(QStringLiteral("useRightConflictButton"));
     useBothButton_->setObjectName(QStringLiteral("useBothConflictButton"));
+    adoptLeftSelectionButton_->setObjectName(QStringLiteral("mergeAdoptLeftSelectionButton"));
+    adoptRightSelectionButton_->setObjectName(QStringLiteral("mergeAdoptRightSelectionButton"));
+    adoptLeftSelectionButton_->setToolTip(text("将左侧预览中选中的文本（未选则取当前行）采用到当前冲突或合并结果光标处"));
+    adoptRightSelectionButton_->setToolTip(text("将右侧预览中选中的文本（未选则取当前行）采用到当前冲突或合并结果光标处"));
     conflictTable_->setObjectName(QStringLiteral("conflictTable"));
     basePreview_->setObjectName(QStringLiteral("mergeBasePreview"));
     leftPreview_->setObjectName(QStringLiteral("mergeLeftPreview"));
@@ -265,6 +272,8 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     conflictActionsLayout->addWidget(useBaseButton_);
     conflictActionsLayout->addWidget(useRightButton_);
     conflictActionsLayout->addWidget(useBothButton_);
+    conflictActionsLayout->addWidget(adoptLeftSelectionButton_);
+    conflictActionsLayout->addWidget(adoptRightSelectionButton_);
     conflictActionsLayout->addStretch(1);
     conflictActionsLayout->addWidget(conflictPositionLabel_);
     conflictActionsLayout->addWidget(nextConflictButton_);
@@ -440,6 +449,10 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
             this, &TextMergeDialog::useRightConflict);
     connect(useBothButton_, &QPushButton::clicked,
             this, &TextMergeDialog::useBothConflict);
+    connect(adoptLeftSelectionButton_, &QPushButton::clicked,
+            this, [this]() { adoptSelectionFrom(false); });
+    connect(adoptRightSelectionButton_, &QPushButton::clicked,
+            this, [this]() { adoptSelectionFrom(true); });
     connect(outputEdit_, &QPlainTextEdit::textChanged, this, [this]() {
         if (!updatingOutput_ && conflictNavigationValid_ && !conflicts_.isEmpty()) {
             invalidateConflictNavigation();
@@ -831,8 +844,8 @@ void TextMergeDialog::startMerge()
     const QString basePath = baseEdit_->text().trimmed();
     const QString leftPath = leftEdit_->text().trimmed();
     const QString rightPath = rightEdit_->text().trimmed();
-    if (basePath.isEmpty() || leftPath.isEmpty() || rightPath.isEmpty()) {
-        QMessageBox::warning(this, text("缺少文件"), text("请选择基准、左侧和右侧文本文件。"));
+    if (leftPath.isEmpty() || rightPath.isEmpty()) {
+        QMessageBox::warning(this, text("缺少文件"), text("请至少选择左侧和右侧文本文件（基准留空将按两方合并）。"));
         return;
     }
     textmerge::TextMergeOptions options;
@@ -934,9 +947,83 @@ void TextMergeDialog::mergeCompleted(
     progressBar_->setValue(1000);
     saveButton_->setEnabled(true);
     statusLabel_->setText(clean
-        ? text("自动合并完成，没有冲突；可编辑并原子保存结果。")
-        : text("合并完成，存在 %1 个冲突；可导航并采用基准、左侧、右侧或两侧内容。")
+        ? text("自动合并完成，没有冲突；可自由编辑、采用选区并保存结果。")
+        : text("合并完成，存在 %1 个冲突；可导航采用基准/左/右/两侧，或在源窗格选中局部内容采纳。")
               .arg(conflicts.size()));
+}
+
+void TextMergeDialog::startTwoWayMerge(const QString& leftPath, const QString& rightPath)
+{
+    setInputPath(0, QString());
+    setInputPath(1, leftPath);
+    setInputPath(2, rightPath);
+    startMerge();
+}
+
+bool TextMergeDialog::adoptSelectionFrom(bool rightSide)
+{
+    if (thread_) return false;
+    QPlainTextEdit* source = rightSide ? rightPreview_ : leftPreview_;
+    if (!source) return false;
+    QTextCursor srcCursor = source->textCursor();
+    QString snippet;
+    if (srcCursor.hasSelection()) {
+        snippet = srcCursor.selectedText().replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
+    } else {
+        snippet = srcCursor.block().text();
+        if (!snippet.isEmpty()) snippet.append(QLatin1Char('\n'));
+    }
+    if (snippet.isEmpty()) {
+        statusLabel_->setText(text("请先在左侧或右侧预览中选中内容或将光标置于目标行。"));
+        return false;
+    }
+    const QString sideLabel = rightSide ? text("右侧") : text("左侧");
+    if (conflictNavigationValid_ && currentConflict_ >= 0
+        && currentConflict_ < conflicts_.size()
+        && !outputEdit_->textCursor().hasSelection()) {
+        const textmerge::TextMergeConflict conflict = conflicts_.at(currentConflict_);
+        if (conflict.outputOffset + conflict.outputLength
+            <= static_cast<quint64>(originalMergedText_.size())) {
+            const QByteArray replacement = snippet.toUtf8();
+            const qint64 delta = static_cast<qint64>(replacement.size())
+                - static_cast<qint64>(conflict.outputLength);
+            originalMergedText_.replace(static_cast<int>(conflict.outputOffset),
+                                        static_cast<int>(conflict.outputLength), replacement);
+            for (int i = currentConflict_ + 1; i < conflicts_.size(); ++i) {
+                conflicts_[i].outputOffset = static_cast<quint64>(
+                    static_cast<qint64>(conflicts_.at(i).outputOffset) + delta);
+            }
+            conflicts_.removeAt(currentConflict_);
+            if (conflicts_.isEmpty()) {
+                currentConflict_ = -1;
+                conflictNavigationValid_ = false;
+            } else if (currentConflict_ >= conflicts_.size()) {
+                currentConflict_ = conflicts_.size() - 1;
+            }
+            updatingOutput_ = true;
+            outputEdit_->setPlainText(QString::fromUtf8(originalMergedText_));
+            updatingOutput_ = false;
+            outputEdit_->document()->setModified(false);
+            choicesModified_ = true;
+            notifyDirty();
+            rebuildConflictTable();
+            updateConflictControls();
+            if (conflicts_.isEmpty()) {
+                outputEdit_->setExtraSelections(QList<QTextEdit::ExtraSelection>());
+                statusLabel_->setText(text("已采用%1选区解决全部冲突；可检查结果并保存。").arg(sideLabel));
+            } else {
+                selectConflict(currentConflict_);
+                statusLabel_->setText(text("已采用%1选区，剩余 %2 个冲突。").arg(sideLabel).arg(conflicts_.size()));
+            }
+            return true;
+        }
+    }
+    QTextCursor outCursor = outputEdit_->textCursor();
+    outCursor.insertText(snippet);
+    outputEdit_->setTextCursor(outCursor);
+    outputEdit_->setFocus();
+    statusLabel_->setText(text("已将%1选区插入合并结果光标处。").arg(sideLabel));
+    return true;
 }
 
 void TextMergeDialog::mergeCanceled()
@@ -1036,12 +1123,15 @@ void TextMergeDialog::rebuildConflictTable()
 void TextMergeDialog::updateConflictControls()
 {
     const bool enabled = conflictNavigationValid_ && !conflicts_.isEmpty();
+    const bool hasBase = !baseEdit_->text().trimmed().isEmpty();
     previousConflictButton_->setEnabled(enabled && conflicts_.size() > 1);
     nextConflictButton_->setEnabled(enabled && conflicts_.size() > 1);
-    useBaseButton_->setEnabled(enabled);
+    useBaseButton_->setEnabled(enabled && hasBase);
     useLeftButton_->setEnabled(enabled);
     useRightButton_->setEnabled(enabled);
     useBothButton_->setEnabled(enabled);
+    adoptLeftSelectionButton_->setEnabled(!thread_ && !leftPreview_->toPlainText().isEmpty());
+    adoptRightSelectionButton_->setEnabled(!thread_ && !rightPreview_->toPlainText().isEmpty());
     conflictActionsWidget_->setVisible(!conflicts_.isEmpty());
     if (!conflictNavigationValid_ && !conflicts_.isEmpty()) {
         conflictPositionLabel_->setText(text("内容已编辑；重新合并以恢复冲突导航"));
@@ -1135,7 +1225,7 @@ void TextMergeDialog::applyConflictChoice(ConflictChoice choice)
     updateConflictControls();
     if (conflicts_.isEmpty()) {
         outputEdit_->setExtraSelections(QList<QTextEdit::ExtraSelection>());
-        statusLabel_->setText(text("所有冲突均已处理；可检查结果并原子保存。"));
+        statusLabel_->setText(text("所有冲突均已处理；可检查结果并保存。"));
     } else {
         selectConflict(currentConflict_);
         statusLabel_->setText(text("已采用当前选择，剩余 %1 个冲突。").arg(conflicts_.size()));

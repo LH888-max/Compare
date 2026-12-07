@@ -508,20 +508,23 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         return result;
     }
 
-    const QStringList paths = QStringList() << basePath << leftPath << rightPath;
+    const bool twoWay = basePath.trimmed().isEmpty();
+    const QStringList paths = twoWay ? (QStringList() << leftPath << rightPath)
+                                     : (QStringList() << basePath << leftPath << rightPath);
     QVector<FileSnapshot> snapshots;
     QVector<QByteArray> contents;
     for (int i = 0; i < paths.size(); ++i) {
         QFileInfo info(paths.at(i));
         if (!info.exists() || !info.isFile() || info.size() < 0) {
-            result.error = text("基准、左侧或右侧文本文件不存在。");
+            result.error = twoWay ? text("左侧或右侧文本文件不存在。")
+                                  : text("基准、左侧或右侧文本文件不存在。");
             return result;
         }
         result.progress.totalInputBytes += static_cast<quint64>(info.size());
         snapshots.append(FileSnapshot{info.size(), info.lastModified()});
     }
     if (result.progress.totalInputBytes > options.maxInputBytes) {
-        result.error = text("三个输入文件总大小超过文本合并内存上限。");
+        result.error = text("输入文件总大小超过文本合并内存上限。");
         return result;
     }
 
@@ -557,6 +560,86 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         contents.append(content);
         result.progress.inputBytesRead += static_cast<quint64>(raw.size());
         if (onProgress) onProgress(result.progress);
+    }
+
+    if (twoWay) {
+        const QVector<QByteArray> leftLines = splitLines(contents.at(0));
+        const QVector<QByteArray> rightLines = splitLines(contents.at(1));
+        if (static_cast<quint64>(leftLines.size()) > options.maxLines
+            || static_cast<quint64>(rightLines.size()) > options.maxLines) {
+            result.error = text("文本行数超过合并上限。");
+            return result;
+        }
+        bool canceled = false;
+        const QVector<Change> changes = buildChanges(
+            leftLines, rightLines, QVector<QPair<int, int> >(), options, shouldCancel, &canceled);
+        if (canceled) {
+            result.canceled = true;
+            return result;
+        }
+        QByteArray output;
+        const QByteArray lineEnding = lineEndingFor(leftLines, rightLines, QVector<QByteArray>());
+        result.detectedLineEnding = lineEnding;
+        const auto ensureBreak = [&](bool incomingNonEmpty) -> bool {
+            if (incomingNonEmpty && !output.isEmpty()
+                && !output.endsWith('\n') && !output.endsWith('\r')) {
+                return appendBytes(&output, lineEnding, options.maxOutputBytes, &result.error);
+            }
+            return true;
+        };
+        int pos = 0;
+        for (const Change& ch : changes) {
+            if (shouldCancel && shouldCancel()) {
+                result.canceled = true;
+                return result;
+            }
+            if (ch.baseStart > pos && !ensureBreak(true)) return result;
+            if (!appendLines(&output, leftLines, pos, ch.baseStart,
+                             options.maxOutputBytes, &result.error)) return result;
+            pos = ch.baseEnd;
+            QByteArray leftOut;
+            for (int i = ch.baseStart; i < ch.baseEnd; ++i) leftOut.append(leftLines.at(i));
+            QByteArray rightOut;
+            for (const QByteArray& ln : ch.replacement) rightOut.append(ln);
+            if (equivalent(leftOut, rightOut, options)) {
+                if (!ensureBreak(!leftOut.isEmpty())) return result;
+                if (!appendBytes(&output, leftOut, options.maxOutputBytes, &result.error)) return result;
+            } else {
+                if (!ensureBreak(true)) return result;
+                TextMergeConflict conflict;
+                conflict.baseStartLine = static_cast<quint64>(ch.baseStart) + 1;
+                conflict.baseEndLine = static_cast<quint64>(ch.baseEnd);
+                conflict.outputOffset = static_cast<quint64>(output.size());
+                conflict.leftText = leftOut;
+                conflict.rightText = rightOut;
+                if (!appendConflictSection(&output, QByteArray("<<<<<<< ") + options.leftLabel.toUtf8(),
+                                           leftOut, lineEnding, options.maxOutputBytes, &result.error)
+                    || !appendConflictSection(&output, QByteArray("======="),
+                                               rightOut, lineEnding, options.maxOutputBytes, &result.error)
+                    || !appendBytes(&output, QByteArray(">>>>>>> ") + options.rightLabel.toUtf8()
+                                    + lineEnding, options.maxOutputBytes, &result.error)) {
+                    return result;
+                }
+                conflict.outputLength = static_cast<quint64>(output.size()) - conflict.outputOffset;
+                result.conflicts.append(conflict);
+                result.progress.conflictsFound = static_cast<quint64>(result.conflicts.size());
+            }
+            if (onProgress) onProgress(result.progress);
+        }
+        if (pos < leftLines.size() && !ensureBreak(true)) return result;
+        if (!appendLines(&output, leftLines, pos, leftLines.size(),
+                         options.maxOutputBytes, &result.error)) return result;
+        for (int i = 0; i < paths.size(); ++i) {
+            if (!sameSnapshot(paths.at(i), snapshots.at(i))) {
+                result.error = text("合并期间输入文件发生变化，请重新执行。");
+                return result;
+            }
+        }
+        result.mergedText = output;
+        result.clean = result.conflicts.isEmpty();
+        result.ok = true;
+        if (onProgress) onProgress(result.progress);
+        return result;
     }
 
     const QVector<QByteArray> baseLines = splitLines(contents.at(0));

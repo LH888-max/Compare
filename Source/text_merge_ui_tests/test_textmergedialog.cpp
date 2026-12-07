@@ -576,6 +576,43 @@ int main(int argc, char* argv[])
                              "TextMergeDialog should mount syntax highlighters on all four text panes");
     }
 
+    // v6.0.0-2: 2-way merge + granular selection adoption
+    {
+        const QString twoL = directory.filePath(QStringLiteral("ui-two-left.txt"));
+        const QString twoR = directory.filePath(QStringLiteral("ui-two-right.txt"));
+        failures += !require(writeFile(twoL, "head\nalpha-left\nbeta-left\ntail\n")
+                             && writeFile(twoR, "head\nalpha-right\nbeta-right\ntail\n"),
+                             "2-way UI fixtures should be written");
+        TextMergeDialog twoDlg{QString(), QString(), QString()};
+        twoDlg.resize(760, 520);
+        twoDlg.show();
+        app.processEvents();
+        twoDlg.startTwoWayMerge(twoL, twoR);
+        auto* twoOutput = twoDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
+        auto* twoLeftPreview = twoDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeLeftPreview"));
+        auto* twoAdoptLeft = twoDlg.findChild<QPushButton*>(QStringLiteral("mergeAdoptLeftSelectionButton"));
+        auto* twoUseBase = twoDlg.findChild<QPushButton*>(QStringLiteral("useBaseConflictButton"));
+        timer.restart();
+        while (timer.elapsed() < 5000 && (!twoOutput || !twoOutput->toPlainText().contains(QStringLiteral("<<<<<<<")))) {
+            app.processEvents();
+            QThread::msleep(5);
+        }
+        failures += !require(twoOutput && twoOutput->toPlainText().contains(QStringLiteral("<<<<<<<"))
+                             && twoUseBase && !twoUseBase->isEnabled()
+                             && twoAdoptLeft && twoAdoptLeft->isEnabled(),
+                             "2-way merge UI should disable useBase and enable selection adoption");
+        // Select just "alpha-left\n" in left preview and adopt it into the active conflict
+        QTextCursor c = twoLeftPreview->textCursor();
+        const int idx = twoLeftPreview->toPlainText().indexOf(QStringLiteral("alpha-left\n"));
+        c.setPosition(idx);
+        c.setPosition(idx + 11, QTextCursor::KeepAnchor);
+        twoLeftPreview->setTextCursor(c);
+        twoAdoptLeft->click();
+        app.processEvents();
+        failures += !require(twoOutput->toPlainText() == QStringLiteral("head\nalpha-left\ntail\n"),
+                             "adopting left selection should replace active conflict with exact selected text");
+    }
+
     if (failures == 0) std::cout << "All text merge dialog tests passed" << std::endl;
     return failures == 0 ? 0 : 1;
 }
