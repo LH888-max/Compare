@@ -606,6 +606,44 @@ int main(int argc, char* argv[])
     failures += !require(result.ok && result.equal && result.differences.isEmpty(),
                          "GB18030 pipe-delimited file must not split inside multibyte Hanzi containing 0x7C");
 
+    // V5.9-3: Cross-name column mapping, per-column type/tolerance rules, and atomic CSV cell writeback
+    {
+        const QString mapLeft = directory.filePath(QStringLiteral("map_left.csv"));
+        const QString mapRight = directory.filePath(QStringLiteral("map_right.csv"));
+        failures += !require(
+            writeFile(mapLeft, QByteArray("id,price,code\n1,10.005,001\n2,20.000,002\n"))
+                && writeFile(mapRight, QByteArray("code,amount,id\n001,10.000,1\n2,20.000,2\n")),
+            "V5.9-3 mapping fixtures should be written");
+        tablecompare::TableCompareOptions mapOpts;
+        mapOpts.hasHeader = true;
+        mapOpts.alignColumnsByHeader = true;
+        mapOpts.keyColumn = 0;
+        mapOpts.columnNameMapping.insert(QStringLiteral("price"), QStringLiteral("amount"));
+        // Col 1 (price/amount): Number with tolerance 0.01; Col 2 (code): strict Text ("002" != "2")
+        tablecompare::ColumnRule numRule;
+        numRule.type = tablecompare::ColumnDataType::Number;
+        numRule.numericTolerance = 0.01;
+        tablecompare::ColumnRule textRule;
+        textRule.type = tablecompare::ColumnDataType::Text;
+        mapOpts.columnRules.insert(1, numRule);
+        mapOpts.columnRules.insert(2, textRule);
+        const auto mapRes = tablecompare::compareTables(mapLeft, mapRight, mapOpts);
+        failures += !require(
+            mapRes.ok && !mapRes.equal && mapRes.differences.size() == 1
+                && mapRes.differences.first().key == QStringLiteral("2")
+                && mapRes.differences.first().changedColumns.contains(2),
+            "V5.9-3 cross-name mapping + per-column Number tolerance + strict Text rule should match row 1 and flag row 2 code");
+
+        // Atomic CSV cell writeback
+        QString editErr;
+        failures += !require(
+            tablecompare::updateCsvCellAtomically(mapRight, ',', 3, 0, QStringLiteral("002"), &editErr),
+            "updateCsvCellAtomically should update cell (row 3, col 0) atomically");
+        const auto afterEdit = tablecompare::compareTables(mapLeft, mapRight, mapOpts);
+        failures += !require(afterEdit.ok && afterEdit.equal,
+                             "tables should compare equal after atomic CSV cell writeback");
+    }
+
     if (failures == 0) {
         std::cout << "All table comparer tests passed" << std::endl;
     }

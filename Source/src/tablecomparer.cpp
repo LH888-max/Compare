@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QSaveFile>
 #include <QSet>
 #include <QStringDecoder>
 #include <QTemporaryDir>
@@ -414,17 +415,34 @@ bool fieldsEquivalent(const QByteArray& left,
     if (isIgnoredColumn(column, options) || left == right) {
         return true;
     }
-    if (options.numericTolerance > 0.0) {
+    const auto ruleIt = options.columnRules.constFind(column);
+    const tablecompare::ColumnDataType colType = (ruleIt != options.columnRules.constEnd())
+        ? ruleIt.value().type
+        : tablecompare::ColumnDataType::Auto;
+    if (colType == tablecompare::ColumnDataType::Text) {
+        return false;
+    }
+    const double effNumTol = (ruleIt != options.columnRules.constEnd() && ruleIt.value().numericTolerance >= 0.0)
+        ? ruleIt.value().numericTolerance
+        : options.numericTolerance;
+    const qint64 effDtTol = (ruleIt != options.columnRules.constEnd() && ruleIt.value().dateTimeToleranceSeconds >= 0)
+        ? ruleIt.value().dateTimeToleranceSeconds
+        : options.dateTimeToleranceSeconds;
+
+    if (colType == tablecompare::ColumnDataType::Number || (colType == tablecompare::ColumnDataType::Auto && effNumTol > 0.0)) {
         bool leftOk = false;
         bool rightOk = false;
         const double leftValue = fieldText(left).toDouble(&leftOk);
         const double rightValue = fieldText(right).toDouble(&rightOk);
         if (leftOk && rightOk
-            && qAbs(leftValue - rightValue) <= options.numericTolerance) {
+            && qAbs(leftValue - rightValue) <= qMax(0.0, effNumTol)) {
             return true;
         }
+        if (colType == tablecompare::ColumnDataType::Number) {
+            return false;
+        }
     }
-    if (options.dateTimeToleranceSeconds > 0) {
+    if (colType == tablecompare::ColumnDataType::DateTime || (colType == tablecompare::ColumnDataType::Auto && effDtTol > 0)) {
         QDateTime leftValue = QDateTime::fromString(fieldText(left),
                                                     Qt::ISODateWithMs);
         QDateTime rightValue = QDateTime::fromString(fieldText(right),
@@ -435,7 +453,7 @@ bool fieldsEquivalent(const QByteArray& left,
         if (!rightValue.isValid()) {
             rightValue = QDateTime::fromString(fieldText(right), Qt::ISODate);
         }
-        const qint64 toleranceMilliseconds = options.dateTimeToleranceSeconds * 1000ll;
+        const qint64 toleranceMilliseconds = qMax<qint64>(0, effDtTol) * 1000ll;
         if (leftValue.isValid() && rightValue.isValid()
             && qAbs(leftValue.msecsTo(rightValue)) <= toleranceMilliseconds) {
             return true;
@@ -553,17 +571,38 @@ bool buildColumnOrder(const QVector<QByteArray>& left,
     if (left.size() != right.size()) {
         return true;
     }
+    QHash<QString, QString> foldedMap;
+    for (auto it = options.columnNameMapping.constBegin();
+         it != options.columnNameMapping.constEnd(); ++it) {
+        foldedMap.insert(it.key().trimmed().toCaseFolded(), it.value().trimmed());
+    }
+    QHash<QString, int> rightFoldedIndexes;
+    for (int i = 0; i < right.size(); ++i) {
+        rightFoldedIndexes.insert(fieldText(right.at(i)).trimmed().toCaseFolded(), i);
+    }
+
     QSet<int> usedRightColumns;
     for (int i = 0; i < left.size(); ++i) {
         if (isIgnoredColumn(i, options)) {
             rightColumnOrder->append(-1);
             continue;
         }
-        if (!rightIndexes.contains(left.at(i))) {
+        int rightIndex = -1;
+        if (rightIndexes.contains(left.at(i))) {
+            rightIndex = rightIndexes.value(left.at(i));
+        } else if (!foldedMap.isEmpty()) {
+            const QString leftKey = fieldText(left.at(i)).trimmed().toCaseFolded();
+            if (foldedMap.contains(leftKey)) {
+                const QString mappedRight = foldedMap.value(leftKey).toCaseFolded();
+                if (rightFoldedIndexes.contains(mappedRight)) {
+                    rightIndex = rightFoldedIndexes.value(mappedRight);
+                }
+            }
+        }
+        if (rightIndex < 0 || usedRightColumns.contains(rightIndex)) {
             rightColumnOrder->clear();
             return true;
         }
-        const int rightIndex = rightIndexes.value(left.at(i));
         rightColumnOrder->append(rightIndex);
         usedRightColumns.insert(rightIndex);
     }
@@ -1188,7 +1227,11 @@ TableCompareResult compareTables(const QString& pathA,
             comparableB.clear();
             comparableB.reserve(rightColumnOrder.size());
             for (int i = 0; i < rightColumnOrder.size(); ++i) {
-                comparableB.append(normalizedB.at(rightColumnOrder.at(i)));
+                if (!options.columnNameMapping.isEmpty() && i < normalizedA.size()) {
+                    comparableB.append(normalizedA.at(i));
+                } else {
+                    comparableB.append(normalizedB.at(rightColumnOrder.at(i)));
+                }
             }
         } else if (options.alignColumnsByHeader) {
             rightColumnOrder.clear();
@@ -1475,6 +1518,134 @@ TableCompareResult compareTables(const QString& pathA,
     result.equal = result.progress.differencesFound == 0;
     result.ok = true;
     return result;
+}
+
+bool updateCsvCellAtomically(const QString& filePath,
+                             char delimiter,
+                             quint64 oneBasedRow,
+                             int zeroBasedCol,
+                             const QString& newValue,
+                             QString* error)
+{
+    if (filePath.isEmpty() || oneBasedRow == 0 || zeroBasedCol < 0) {
+        if (error) *error = text("单元格编辑参数无效。");
+        return false;
+    }
+    const QString lower = filePath.toLower();
+    if (lower.endsWith(QLatin1String(".xlsx")) || lower.endsWith(QLatin1String(".html"))
+        || lower.endsWith(QLatin1String(".htm"))) {
+        if (error) *error = text("当前仅支持直接写回 CSV / TSV / 文本分隔表格文件，XLSX 与 HTML 请先导出再编辑。");
+        return false;
+    }
+    const QFileInfo info(filePath);
+    if (!info.exists() || !info.isFile()) {
+        if (error) *error = text("目标表格文件不存在：") + filePath;
+        return false;
+    }
+    constexpr qint64 kMaxEditableCsvBytes = 64ll * 1024ll * 1024ll;
+    if (info.size() > kMaxEditableCsvBytes) {
+        if (error) *error = text("表格文件超过 64 MiB 直接编辑安全上限，已保护原文件不修改。");
+        return false;
+    }
+    QFile inFile(filePath);
+    if (!inFile.open(QIODevice::ReadOnly)) {
+        if (error) *error = text("无法读取表格文件：") + filePath;
+        return false;
+    }
+    const QByteArray raw = inFile.readAll();
+    inFile.close();
+
+    const bool hasUtf8Bom = raw.startsWith("\xEF\xBB\xBF");
+    const QByteArray body = hasUtf8Bom ? raw.mid(3) : raw;
+    const QByteArray eol = body.contains("\r\n") ? QByteArray("\r\n") : QByteArray("\n");
+    const QString content = QString::fromUtf8(body);
+    const QChar delimChar = QLatin1Char(delimiter == '\0' ? ',' : delimiter);
+
+    QVector<QStringList> rows;
+    QStringList currentRow;
+    QString field;
+    bool inQuotes = false;
+    const int n = content.size();
+    for (int i = 0; i < n; ++i) {
+        const QChar ch = content.at(i);
+        if (inQuotes) {
+            if (ch == QLatin1Char('"')) {
+                if (i + 1 < n && content.at(i + 1) == QLatin1Char('"')) {
+                    field.append(QLatin1Char('"'));
+                    ++i;
+                } else {
+                    inQuotes = false;
+                }
+            } else {
+                field.append(ch);
+            }
+        } else {
+            if (ch == QLatin1Char('"') && field.isEmpty()) {
+                inQuotes = true;
+            } else if (ch == delimChar) {
+                currentRow.append(field);
+                field.clear();
+            } else if (ch == QLatin1Char('\r') || ch == QLatin1Char('\n')) {
+                if (ch == QLatin1Char('\r') && i + 1 < n && content.at(i + 1) == QLatin1Char('\n')) {
+                    ++i;
+                }
+                currentRow.append(field);
+                field.clear();
+                rows.append(currentRow);
+                currentRow.clear();
+            } else {
+                field.append(ch);
+            }
+        }
+    }
+    if (!field.isEmpty() || !currentRow.isEmpty()) {
+        currentRow.append(field);
+        rows.append(currentRow);
+    }
+
+    if (oneBasedRow > static_cast<quint64>(rows.size())) {
+        if (error) *error = text("目标行号超出表格总行数。");
+        return false;
+    }
+    QStringList& targetRow = rows[static_cast<int>(oneBasedRow - 1)];
+    while (targetRow.size() <= zeroBasedCol) {
+        targetRow.append(QString());
+    }
+    targetRow[zeroBasedCol] = newValue;
+
+    auto escapeCsvField = [delimChar](const QString& s) -> QString {
+        if (s.contains(delimChar) || s.contains(QLatin1Char('"'))
+            || s.contains(QLatin1Char('\n')) || s.contains(QLatin1Char('\r'))) {
+            QString quoted = s;
+            quoted.replace(QLatin1Char('"'), QStringLiteral("\"\""));
+            return QLatin1Char('"') + quoted + QLatin1Char('"');
+        }
+        return s;
+    };
+
+    QByteArray outBytes;
+    if (hasUtf8Bom) outBytes.append("\xEF\xBB\xBF");
+    for (int r = 0; r < rows.size(); ++r) {
+        QStringList encoded;
+        encoded.reserve(rows.at(r).size());
+        for (const QString& cell : rows.at(r)) {
+            encoded.append(escapeCsvField(cell));
+        }
+        outBytes.append(encoded.join(delimChar).toUtf8());
+        outBytes.append(eol);
+    }
+
+    QSaveFile saveFile(filePath);
+    if (!saveFile.open(QIODevice::WriteOnly)) {
+        if (error) *error = text("无法写入表格文件（可能被占用）：") + filePath;
+        return false;
+    }
+    if (saveFile.write(outBytes) != outBytes.size() || !saveFile.commit()) {
+        saveFile.cancelWriting();
+        if (error) *error = text("无法保存表格修改（可能被其他程序占用）：") + filePath;
+        return false;
+    }
+    return true;
 }
 
 } // namespace tablecompare

@@ -1,6 +1,7 @@
 #ifndef TABLECOMPARER_H
 #define TABLECOMPARER_H
 
+#include <QHash>
 #include <QMetaType>
 #include <QSet>
 #include <QString>
@@ -45,6 +46,19 @@ struct TableDifference {
     QString previewB;
 };
 
+enum class ColumnDataType {
+    Auto,
+    Text,
+    Number,
+    DateTime
+};
+
+struct ColumnRule {
+    ColumnDataType type = ColumnDataType::Auto;
+    double numericTolerance = -1.0;
+    qint64 dateTimeToleranceSeconds = -1;
+};
+
 struct TableCompareOptions {
     TableCompareOptions();
 
@@ -56,6 +70,8 @@ struct TableCompareOptions {
     bool ignoreWhitespace;
     bool ignoreCase;
     bool alignColumnsByHeader;
+    QHash<QString, QString> columnNameMapping;
+    QHash<int, ColumnRule> columnRules;
     QSet<int> ignoredColumns;
     double numericTolerance;
     qint64 dateTimeToleranceSeconds;
@@ -114,6 +130,13 @@ TableCompareResult compareTables(
     ProgressCallback onProgress = ProgressCallback());
 
 QString differenceKindName(DifferenceKind kind);
+
+bool updateCsvCellAtomically(const QString& filePath,
+                             char delimiter,
+                             quint64 oneBasedRow,
+                             int zeroBasedCol,
+                             const QString& newValue,
+                             QString* error = nullptr);
 
 } // namespace tablecompare
 

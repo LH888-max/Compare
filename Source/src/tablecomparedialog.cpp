@@ -28,6 +28,7 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -421,6 +422,8 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
       whitespaceCheck_(new QCheckBox(text("忽略空白差异"), this)),
       caseCheck_(new QCheckBox(text("忽略大小写"), this)),
       ignoredColumnsEdit_(new QLineEdit(this)),
+      columnMappingEdit_(new QLineEdit(this)),
+      columnRulesEdit_(new QLineEdit(this)),
       numericToleranceSpin_(new QDoubleSpinBox(this)),
       dateTimeToleranceSpin_(new QSpinBox(this)),
       sortCheck_(new QCheckBox(text("按关键列外部排序"), this)),
@@ -506,6 +509,8 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     whitespaceCheck_->setObjectName(QStringLiteral("tableIgnoreWhitespace"));
     caseCheck_->setObjectName(QStringLiteral("tableIgnoreCase"));
     ignoredColumnsEdit_->setObjectName(QStringLiteral("tableIgnoredColumns"));
+    columnMappingEdit_->setObjectName(QStringLiteral("tableColumnMapping"));
+    columnRulesEdit_->setObjectName(QStringLiteral("tableColumnRules"));
     numericToleranceSpin_->setObjectName(QStringLiteral("tableNumericTolerance"));
     dateTimeToleranceSpin_->setObjectName(QStringLiteral("tableDateTimeTolerance"));
     sortCheck_->setObjectName(QStringLiteral("tableExternalSort"));
@@ -554,6 +559,12 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     additionalKeyColumnsEdit_->setMaximumWidth(100);
     ignoredColumnsEdit_->setPlaceholderText(text("例如 2,4,7"));
     ignoredColumnsEdit_->setMaximumWidth(120);
+    columnMappingEdit_->setPlaceholderText(text("跨名列映射，如 price=amount; uid=id"));
+    columnMappingEdit_->setToolTip(text("按表头对齐时将左侧列名映射到右侧不同列名（分号分隔）"));
+    columnMappingEdit_->setMaximumWidth(200);
+    columnRulesEdit_->setPlaceholderText(text("单列规则，如 2:number:0.01; 3:text"));
+    columnRulesEdit_->setToolTip(text("为指定列（1起始）设置独立类型与容差：列号:text|number|datetime[:容差]"));
+    columnRulesEdit_->setMaximumWidth(200);
     numericToleranceSpin_->setRange(0.0, 1.0e12);
     numericToleranceSpin_->setDecimals(6);
     numericToleranceSpin_->setValue(0.0);
@@ -614,6 +625,10 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     structureOptions->addWidget(additionalKeyColumnsEdit_);
     structureOptions->addWidget(new QLabel(text("忽略列"), this));
     structureOptions->addWidget(ignoredColumnsEdit_);
+    structureOptions->addWidget(new QLabel(text("列映射"), this));
+    structureOptions->addWidget(columnMappingEdit_);
+    structureOptions->addWidget(new QLabel(text("列规则"), this));
+    structureOptions->addWidget(columnRulesEdit_);
     structureOptions->addWidget(new QLabel(text("重同步窗口"), this));
     structureOptions->addWidget(lookaheadSpin_);
 
@@ -860,7 +875,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
             this, [this]() { updateSortControls(); notifyInputsChanged(); });
     connect(sortCheck_, &QCheckBox::toggled,
             this, [this]() { updateSortControls(); notifyInputsChanged(); });
-    for (QLineEdit* edit : {leftEdit_, rightEdit_, ignoredColumnsEdit_, sortTemporaryEdit_}) {
+    for (QLineEdit* edit : {leftEdit_, rightEdit_, ignoredColumnsEdit_, columnMappingEdit_, columnRulesEdit_, sortTemporaryEdit_}) {
         connect(edit, &QLineEdit::textChanged, this, &TableCompareDialog::notifyInputsChanged);
     }
     for (QLineEdit* edit : {leftEdit_, rightEdit_}) {
@@ -910,6 +925,12 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     });
     connect(detailTree_, &QTreeWidget::customContextMenuRequested,
             this, &TableCompareDialog::showDetailContextMenu);
+    connect(detailTree_, &QTreeWidget::itemDoubleClicked,
+            this, [this](QTreeWidgetItem* item, int column) {
+        if (!item || busy()) return;
+        if (column == 1) editDetailCell(item, false);
+        else if (column == 2) editDetailCell(item, true);
+    });
     workflowux::configureExport(exportButton_, text("当前有界保留的表格差异及完整性状态"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
@@ -1054,6 +1075,12 @@ bool TableCompareDialog::restoreState(const QJsonObject& state, QString* error)
     whitespaceCheck_->setChecked(state.value(QStringLiteral("tableIgnoreWhitespace")).toBool());
     caseCheck_->setChecked(state.value(QStringLiteral("tableIgnoreCase")).toBool());
     ignoredColumnsEdit_->setText(state.value(QStringLiteral("tableIgnoredColumns")).toString());
+    if (state.contains(QStringLiteral("tableColumnMapping"))) {
+        columnMappingEdit_->setText(state.value(QStringLiteral("tableColumnMapping")).toString());
+    }
+    if (state.contains(QStringLiteral("tableColumnRules"))) {
+        columnRulesEdit_->setText(state.value(QStringLiteral("tableColumnRules")).toString());
+    }
     numericToleranceSpin_->setValue(state.value(QStringLiteral("tableNumericTolerance")).toDouble());
     dateTimeToleranceSpin_->setValue(state.value(QStringLiteral("tableDateTimeTolerance")).toInt());
     sortCheck_->setChecked(state.value(QStringLiteral("tableExternalSort")).toBool());
@@ -1269,6 +1296,45 @@ void TableCompareDialog::startCompare()
     if (leftXlsx && rightXlsx && options.leftSheetName == options.rightSheetName) {
         options.xlsxSheetName = options.leftSheetName;
     }
+    const QString mapRaw = columnMappingEdit_->text().trimmed();
+    if (!mapRaw.isEmpty()) {
+        for (const QString& part : mapRaw.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+            const int eq = part.indexOf(QLatin1Char('='));
+            if (eq > 0) {
+                const QString k = part.left(eq).trimmed();
+                const QString v = part.mid(eq + 1).trimmed();
+                if (!k.isEmpty() && !v.isEmpty()) {
+                    options.columnNameMapping.insert(k, v);
+                }
+            }
+        }
+    }
+    const QString rulesRaw = columnRulesEdit_->text().trimmed();
+    if (!rulesRaw.isEmpty()) {
+        for (const QString& part : rulesRaw.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+            const QStringList segs = part.trimmed().split(QLatin1Char(':'), Qt::SkipEmptyParts);
+            if (segs.size() < 2) continue;
+            bool okCol = false;
+            const int colOne = segs.at(0).trimmed().toInt(&okCol);
+            if (!okCol || colOne <= 0) continue;
+            tablecompare::ColumnRule rule;
+            const QString kind = segs.at(1).trimmed().toLower();
+            if (kind == QLatin1String("text")) rule.type = tablecompare::ColumnDataType::Text;
+            else if (kind == QLatin1String("number")) rule.type = tablecompare::ColumnDataType::Number;
+            else if (kind == QLatin1String("datetime")) rule.type = tablecompare::ColumnDataType::DateTime;
+            if (segs.size() >= 3) {
+                bool okTol = false;
+                if (rule.type == tablecompare::ColumnDataType::DateTime) {
+                    const qint64 t = segs.at(2).trimmed().toLongLong(&okTol);
+                    if (okTol && t >= 0) rule.dateTimeToleranceSeconds = t;
+                } else {
+                    const double t = segs.at(2).trimmed().toDouble(&okTol);
+                    if (okTol && t >= 0.0) rule.numericTolerance = t;
+                }
+            }
+            options.columnRules.insert(colOne - 1, rule);
+        }
+    }
     options.sortByKeyColumns = sortCheck_->isChecked();
     options.sortMemoryBytes = static_cast<qint64>(sortMemorySpin_->value()) * 1024ll * 1024ll;
     options.sortTemporaryDirectory = sortTemporaryEdit_->text().trimmed();
@@ -1452,6 +1518,8 @@ void TableCompareDialog::setRunning(bool running)
     whitespaceCheck_->setEnabled(!running);
     caseCheck_->setEnabled(!running);
     ignoredColumnsEdit_->setEnabled(!running);
+    columnMappingEdit_->setEnabled(!running);
+    columnRulesEdit_->setEnabled(!running);
     numericToleranceSpin_->setEnabled(!running);
     dateTimeToleranceSpin_->setEnabled(!running);
     const bool hasKey = keyColumnSpin_->value() >= 0
@@ -1806,8 +1874,21 @@ void TableCompareDialog::showDetailContextMenu(const QPoint& pos)
     QAction* copyLeft = menu.addAction(text("复制左侧值"));
     QAction* copyRight = menu.addAction(text("复制右侧值"));
     QAction* copyRow = menu.addAction(text("复制该列对比"));
+    QAction* editLeft = nullptr;
+    QAction* editRight = nullptr;
+    QAction* syncLtoR = nullptr;
+    QAction* syncRtoL = nullptr;
     QAction* ignoreCol = nullptr;
     if (colIndex >= 0) {
+        menu.addSeparator();
+        editLeft = menu.addAction(text("编辑左侧单元格..."));
+        editRight = menu.addAction(text("编辑右侧单元格..."));
+        syncLtoR = menu.addAction(text("用左侧值覆写右侧单元格"));
+        syncRtoL = menu.addAction(text("用右侧值覆写左侧单元格"));
+        editLeft->setEnabled(!busy());
+        editRight->setEnabled(!busy());
+        syncLtoR->setEnabled(!busy());
+        syncRtoL->setEnabled(!busy());
         menu.addSeparator();
         ignoreCol = menu.addAction(text("忽略此列 (%1) 并重比").arg(item->text(0)));
         ignoreCol->setEnabled(!busy());
@@ -1821,9 +1902,59 @@ void TableCompareDialog::showDetailContextMenu(const QPoint& pos)
     } else if (picked == copyRow) {
         QApplication::clipboard()->setText(
             text("%1\t%2\t%3\t%4").arg(item->text(0), item->text(1), item->text(2), item->text(3)));
+    } else if (picked == editLeft) {
+        editDetailCell(item, false);
+    } else if (picked == editRight) {
+        editDetailCell(item, true);
+    } else if (picked == syncLtoR) {
+        writeDetailCell(item, true, item->text(1));
+    } else if (picked == syncRtoL) {
+        writeDetailCell(item, false, item->text(2));
     } else if (picked == ignoreCol) {
         ignoreDataColumn(colIndex, true);
     }
+}
+
+void TableCompareDialog::editDetailCell(QTreeWidgetItem* item, bool rightSide)
+{
+    if (!item || busy()) return;
+    const QString oldVal = item->text(rightSide ? 2 : 1);
+    bool ok = false;
+    const QString newVal = QInputDialog::getText(
+        this,
+        rightSide ? text("编辑右侧单元格") : text("编辑左侧单元格"),
+        text("列：%1").arg(item->text(0)),
+        QLineEdit::Normal,
+        oldVal,
+        &ok);
+    if (!ok || newVal == oldVal) return;
+    writeDetailCell(item, rightSide, newVal);
+}
+
+void TableCompareDialog::writeDetailCell(QTreeWidgetItem* item, bool rightSide, const QString& newValue)
+{
+    if (!item || busy() || !table_ || !model_) return;
+    const int colIndex = item->data(0, Qt::UserRole).toInt();
+    if (colIndex < 0) return;
+    const QModelIndex cur = table_->currentIndex();
+    if (!cur.isValid()) return;
+    const tablecompare::TableDifference* diff = model_->differenceAtRow(cur.row());
+    if (!diff) return;
+    const quint64 targetRow = rightSide ? diff->rowB : diff->rowA;
+    const QString targetPath = rightSide ? lastRightPath_ : lastLeftPath_;
+    const char delim = rightSide ? (lastOptions_.delimiterB ? lastOptions_.delimiterB : lastOptions_.delimiter)
+                                 : lastOptions_.delimiter;
+    if (targetRow == 0 || targetPath.isEmpty()) {
+        QMessageBox::warning(this, text("无法编辑单元格"), text("当前行在该侧不存在对应记录。"));
+        return;
+    }
+    QString err;
+    if (!tablecompare::updateCsvCellAtomically(targetPath, delim, targetRow, colIndex, newValue, &err)) {
+        QMessageBox::warning(this, text("写回表格失败"), err);
+        return;
+    }
+    statusLabel_->setText(text("已写回第 %1 行第 %2 列，正在重新比较...").arg(targetRow).arg(colIndex + 1));
+    startCompare();
 }
 
 void TableCompareDialog::populateTable()

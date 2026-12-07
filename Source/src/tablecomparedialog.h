@@ -24,6 +24,7 @@ class QSplitter;
 class QTableView;
 class QToolButton;
 class QTreeWidget;
+class QTreeWidgetItem;
 
 class TableCompareDialog : public QDialog {
     Q_OBJECT
@@ -81,6 +82,8 @@ private:
     void updateCellDetail();
     void showColumnsMenu(const QPoint& globalPos, bool rightPane);
     void showDetailContextMenu(const QPoint& pos);
+    void editDetailCell(QTreeWidgetItem* item, bool rightSide);
+    void writeDetailCell(QTreeWidgetItem* item, bool rightSide, const QString& newValue);
     void notifyInputsChanged();
     bool parseKeyColumns(QVector<int>* columns, QString* error) const;
     bool parseIgnoredColumns(const QVector<int>& keyColumns,
@@ -103,6 +106,8 @@ private:
     QCheckBox* whitespaceCheck_;
     QCheckBox* caseCheck_;
     QLineEdit* ignoredColumnsEdit_;
+    QLineEdit* columnMappingEdit_;
+    QLineEdit* columnRulesEdit_;
     QDoubleSpinBox* numericToleranceSpin_;
     QSpinBox* dateTimeToleranceSpin_;
     QCheckBox* sortCheck_;
