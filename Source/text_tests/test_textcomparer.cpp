@@ -548,6 +548,119 @@ int main(int argc, char* argv[])
                              "neverAlignDiffs LeftOnly insertionLineB must point to start of B gap for valid preview alignment");
     }
 
+    // V5.9-2: Moved block detection, equivalence replacement rules, and .docx/.pdf text extraction
+    {
+        // 1. Moved block detection
+        const QString moveA = QStringLiteral(
+            "header\n"
+            "int movedFuncA() {\n"
+            "    return 42;\n"
+            "}\n"
+            "anchor_line_1();\n"
+            "anchor_line_2();\n"
+            "anchor_line_3();\n"
+            "anchor_line_4();\n"
+            "footer\n");
+        const QString moveB = QStringLiteral(
+            "header\n"
+            "anchor_line_1();\n"
+            "anchor_line_2();\n"
+            "anchor_line_3();\n"
+            "anchor_line_4();\n"
+            "int movedFuncA() {\n"
+            "    return 42;\n"
+            "}\n"
+            "footer\n");
+        textcompare::TextCompareOptions moveOpts;
+        moveOpts.detectMovedBlocks = true;
+        const auto moveRes = textcompare::compareTextContents(moveA, moveB, moveOpts);
+        int movedCount = 0;
+        for (const auto& d : moveRes.differences) {
+            if (d.moved && d.movedPairLine > 0) ++movedCount;
+        }
+        failures += !require(moveRes.ok && movedCount >= 4,
+                             "detectMovedBlocks should flag moved code blocks with paired line numbers");
+
+        // 2. Equivalence replacement rules
+        textcompare::TextCompareOptions repOpts;
+        repOpts.replacementRules << QStringLiteral("^v1_ => v2_") << QStringLiteral("old_host => new_host");
+        repOpts.hideMinor = true;
+        const auto repRes = textcompare::compareTextContents(
+            QStringLiteral("v1_api = old_host\n"),
+            QStringLiteral("v2_api = new_host\n"),
+            repOpts);
+        failures += !require(repRes.ok && repRes.equal,
+                             "replacementRules should treat equivalent lines as equal when hideMinor is enabled");
+
+        // 3. .docx read-only plain text extraction and compare
+        auto writeStoredZip = [](const QString& zipPath, const QByteArray& name, const QByteArray& data) -> bool {
+            auto append16 = [](QByteArray& out, quint16 v) {
+                out.append(static_cast<char>(v & 0xff));
+                out.append(static_cast<char>((v >> 8) & 0xff));
+            };
+            auto append32 = [](QByteArray& out, quint32 v) {
+                out.append(static_cast<char>(v & 0xff));
+                out.append(static_cast<char>((v >> 8) & 0xff));
+                out.append(static_cast<char>((v >> 16) & 0xff));
+                out.append(static_cast<char>((v >> 24) & 0xff));
+            };
+            quint32 c = 0xffffffffu;
+            for (unsigned char b : data) {
+                c ^= b;
+                for (int k = 0; k < 8; ++k) c = (c & 1u) ? (0xedb88320u ^ (c >> 1)) : (c >> 1);
+            }
+            const quint32 crc = ~c;
+            QByteArray body;
+            append32(body, 0x04034b50u); append16(body, 20); append16(body, 0); append16(body, 0);
+            append16(body, 0); append16(body, 0); append32(body, crc);
+            append32(body, static_cast<quint32>(data.size())); append32(body, static_cast<quint32>(data.size()));
+            append16(body, static_cast<quint16>(name.size())); append16(body, 0);
+            body.append(name); body.append(data);
+            const quint32 cdOff = static_cast<quint32>(body.size());
+            QByteArray central;
+            append32(central, 0x02014b50u); append16(central, 20); append16(central, 20);
+            append16(central, 0); append16(central, 0); append16(central, 0); append16(central, 0);
+            append32(central, crc); append32(central, static_cast<quint32>(data.size()));
+            append32(central, static_cast<quint32>(data.size())); append16(central, static_cast<quint16>(name.size()));
+            append16(central, 0); append16(central, 0); append16(central, 0); append16(central, 0);
+            append32(central, 0); append32(central, 0); central.append(name);
+            body.append(central);
+            append32(body, 0x06054b50u); append16(body, 0); append16(body, 0);
+            append16(body, 1); append16(body, 1);
+            append32(body, static_cast<quint32>(central.size())); append32(body, cdOff); append16(body, 0);
+            return writeFile(zipPath, body);
+        };
+        const QString docxA = directory.filePath(QStringLiteral("docA.docx"));
+        const QString docxB = directory.filePath(QStringLiteral("docB.docx"));
+        const QByteArray xmlA =
+            "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">"
+            "<w:body><w:p><w:r><w:t>Hello World</w:t></w:r></w:p><w:p><w:r><w:t>Line Two A</w:t></w:r></w:p></w:body></w:document>";
+        const QByteArray xmlB =
+            "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">"
+            "<w:body><w:p><w:r><w:t>Hello World</w:t></w:r></w:p><w:p><w:r><w:t>Line Two B</w:t></w:r></w:p></w:body></w:document>";
+        failures += !require(writeStoredZip(docxA, "word/document.xml", xmlA)
+                             && writeStoredZip(docxB, "word/document.xml", xmlB),
+                             "docx fixtures should be written");
+        const auto docxCmp = textcompare::compareTextFiles(docxA, docxB);
+        failures += !require(docxCmp.ok && !docxCmp.equal && docxCmp.differences.size() == 1
+                             && docxCmp.differences.first().lineA == 2,
+                             "compareTextFiles should extract and compare .docx paragraphs");
+
+        // 4. .pdf read-only plain text extraction and malformed guard
+        const QString pdfA = directory.filePath(QStringLiteral("docA.pdf"));
+        const QString pdfB = directory.filePath(QStringLiteral("docB.pdf"));
+        const QString badPdf = directory.filePath(QStringLiteral("bad.pdf"));
+        writeFile(pdfA, "%PDF-1.4\n1 0 obj\n<< /Length 36 >>\nstream\nBT (First line) Tj T* (Alpha) Tj ET\nendstream\nendobj\n%%EOF\n");
+        writeFile(pdfB, "%PDF-1.4\n1 0 obj\n<< /Length 35 >>\nstream\nBT (First line) Tj T* (Beta) Tj ET\nendstream\nendobj\n%%EOF\n");
+        writeFile(badPdf, "NOT A PDF FILE");
+        const auto pdfCmp = textcompare::compareTextFiles(pdfA, pdfB);
+        failures += !require(pdfCmp.ok && !pdfCmp.equal && pdfCmp.differences.size() == 1,
+                             "compareTextFiles should extract and compare .pdf text streams");
+        QString badOut, badErr;
+        failures += !require(!textcompare::extractDocumentText(badPdf, &badOut, &badErr),
+                             "extractDocumentText should reject invalid PDF header");
+    }
+
     if (failures == 0) {
         std::cout << "All text comparer tests passed" << std::endl;
     }

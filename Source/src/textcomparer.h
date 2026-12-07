@@ -37,6 +37,8 @@ struct TextDifference {
     QString textA;
     QString textB;
     bool minor;
+    bool moved;
+    quint64 movedPairLine;
 };
 
 struct InlineDifferenceRange {
@@ -75,6 +77,8 @@ struct TextCompareOptions {
     bool orphansImportant;
     bool hideMinor;
     QStringList ignorePatterns;
+    QStringList replacementRules;
+    bool detectMovedBlocks;
     AlignMode alignMode;
     int skewTolerance;
     bool useCloseness;
@@ -127,6 +131,8 @@ QString differenceKindName(DifferenceKind kind);
 QString alignModeKey(AlignMode mode);
 AlignMode parseAlignMode(const QString& key, bool* ok = 0);
 QString alignModeLabel(AlignMode mode);
+bool isDocumentTextPath(const QString& path);
+bool extractDocumentText(const QString& path, QString* textOut, QString* error = nullptr);
 
 InlineDifference compareInlineText(const QString& textA,
                                    const QString& textB,

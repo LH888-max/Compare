@@ -240,6 +240,15 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table_->setObjectName(QStringLiteral("folderMergeResults"));
+    table_->setToolTip(text("双击冲突行可直达三方文本合并查看与裁决"));
+    QObject::connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
+        if (row < 0 || row >= entries_.size()) return;
+        const foldermerge::MergeEntry& e = entries_.at(row);
+        if (e.leftPath.isEmpty() && e.rightPath.isEmpty() && e.basePath.isEmpty()) return;
+        const QString outRoot = outputEdit_->text().trimmed();
+        const QString outFile = outRoot.isEmpty() ? QString() : QDir(outRoot).filePath(e.relativePath);
+        emit openTextMergeRequested(e.basePath, e.leftPath, e.rightPath, outFile);
+    });
 
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));

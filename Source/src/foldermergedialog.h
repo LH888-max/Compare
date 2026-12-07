@@ -44,6 +44,10 @@ public:
 signals:
     void inputsChanged();
     void busyChanged();
+    void openTextMergeRequested(const QString& basePath,
+                                const QString& leftPath,
+                                const QString& rightPath,
+                                const QString& outputPath);
 
 public slots:
     void analyze();

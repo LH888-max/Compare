@@ -8,6 +8,9 @@
 #include <QIODevice>
 #include <QPair>
 #include <QRegularExpression>
+#include <QXmlStreamReader>
+#include <QtZlib/zlib.h>
+#include <private/qzipreader_p.h>
 
 #include <algorithm>
 #include <deque>
@@ -198,21 +201,61 @@ QString normalizeWhitespace(const QString& input,
     return lead + middle + trail;
 }
 
+struct CompiledReplacement {
+    QRegularExpression pattern;
+    QString replacement;
+};
+
+bool compileReplacementRules(const QStringList& rules,
+                             QVector<CompiledReplacement>* compiled,
+                             QString* error)
+{
+    compiled->clear();
+    for (const QString& raw : rules) {
+        const QString trimmed = raw.trimmed();
+        if (trimmed.isEmpty()) continue;
+        int sep = trimmed.indexOf(QLatin1String("=>"));
+        int sepLen = 2;
+        if (sep < 0) {
+            sep = trimmed.indexOf(QLatin1Char('='));
+            sepLen = 1;
+        }
+        if (sep <= 0) {
+            if (error) *error = text("等价替换规则格式无效（应为“原模式 => 目标文本”）：") + trimmed;
+            return false;
+        }
+        const QString pat = trimmed.left(sep).trimmed();
+        const QString rep = trimmed.mid(sep + sepLen).trimmed();
+        QRegularExpression rx(pat);
+        if (!rx.isValid()) {
+            if (error) *error = text("等价替换规则正则无效：") + pat + text("（") + rx.errorString() + text("）");
+            return false;
+        }
+        compiled->append({rx, rep});
+    }
+    return true;
+}
+
 QByteArray normalize(const QByteArray& rawBody,
                      const QByteArray& rawEol,
                      const textcompare::TextCompareOptions& options,
-                     const QVector<QRegularExpression>& ignoreRegexes)
+                     const QVector<QRegularExpression>& ignoreRegexes,
+                     const QVector<CompiledReplacement>& replacementRules)
 {
     const bool leadWs = options.ignoreWhitespace || options.ignoreLeadWs;
     const bool innerWs = options.ignoreWhitespace || options.ignoreInnerWs;
     const bool trailWs = options.ignoreWhitespace || options.ignoreTrailWs;
     const bool needsTransform = leadWs || innerWs || trailWs
-        || options.ignoreCase || options.ignoreComments || !ignoreRegexes.isEmpty();
+        || options.ignoreCase || options.ignoreComments
+        || !ignoreRegexes.isEmpty() || !replacementRules.isEmpty();
     QByteArray out = rawBody;
     if (needsTransform) {
         QString value = QString::fromUtf8(rawBody);
         if (options.ignoreComments) {
             value = stripComments(value);
+        }
+        for (const CompiledReplacement& rule : replacementRules) {
+            value.replace(rule.pattern, rule.replacement);
         }
         for (const QRegularExpression& rx : ignoreRegexes) {
             value.remove(rx);
@@ -263,7 +306,8 @@ class SegmentReader {
 public:
     SegmentReader(const QString& path, const QString& name,
                   const textcompare::TextCompareOptions& options,
-                  const QVector<QRegularExpression>& ignoreRegexes)
+                  const QVector<QRegularExpression>& ignoreRegexes,
+                  const QVector<CompiledReplacement>& replacementRules)
         : data_(),
           file_(path),
           buffer_(),
@@ -271,6 +315,7 @@ public:
           name_(name),
           options_(options),
           ignoreRegexes_(ignoreRegexes),
+          replacementRules_(replacementRules),
           encoding_(textcodec::Encoding::Utf8),
           lineNumber_(1),
           bytesRead_(0),
@@ -281,7 +326,8 @@ public:
     SegmentReader(const QByteArray& data,
                   const QString& name,
                   const textcompare::TextCompareOptions& options,
-                  const QVector<QRegularExpression>& ignoreRegexes)
+                  const QVector<QRegularExpression>& ignoreRegexes,
+                  const QVector<CompiledReplacement>& replacementRules)
         : data_(data),
           file_(),
           buffer_(&data_),
@@ -289,6 +335,7 @@ public:
           name_(name),
           options_(options),
           ignoreRegexes_(ignoreRegexes),
+          replacementRules_(replacementRules),
           encoding_(textcodec::Encoding::Utf8),
           lineNumber_(1),
           bytesRead_(0),
@@ -410,7 +457,7 @@ public:
             segment->rawBody = textcodec::decodeLine(segment->rawBody, encoding_).toUtf8();
         }
         segment->normalized = normalize(segment->rawBody, segment->rawEol,
-                                        options_, ignoreRegexes_);
+                                        options_, ignoreRegexes_, replacementRules_);
         segment->preview = ::preview(segment->rawBody);
         bytesRead_ = static_cast<quint64>(device_->pos());
         if (data.endsWith('\n') || data.endsWith('\r')) {
@@ -431,6 +478,7 @@ private:
     QString name_;
     textcompare::TextCompareOptions options_;
     QVector<QRegularExpression> ignoreRegexes_;
+    QVector<CompiledReplacement> replacementRules_;
     textcodec::Encoding encoding_;
     quint64 lineNumber_;
     quint64 bytesRead_;
@@ -902,6 +950,77 @@ QVector<AlignPair> closenessPairs(const QVector<TextSegment>& segsA,
     return pairs;
 }
 
+void annotateMovedBlocks(QVector<textcompare::TextDifference>* differences)
+{
+    if (!differences || differences->size() < 2) {
+        return;
+    }
+    struct Run {
+        int startIdx;
+        int count;
+        QString signature;
+        quint64 firstLine;
+        bool matched = false;
+    };
+    auto collectRuns = [&](textcompare::DifferenceKind kind) {
+        QVector<Run> runs;
+        int i = 0;
+        const int n = differences->size();
+        while (i < n) {
+            if (differences->at(i).kind != kind) {
+                ++i;
+                continue;
+            }
+            const int start = i;
+            QStringList sigLines;
+            quint64 prevLine = (kind == textcompare::LeftOnly) ? differences->at(i).lineA
+                                                               : differences->at(i).lineB;
+            const quint64 firstLine = prevLine;
+            while (i < n && differences->at(i).kind == kind) {
+                const auto& d = differences->at(i);
+                const quint64 curLine = (kind == textcompare::LeftOnly) ? d.lineA : d.lineB;
+                if (i > start && curLine != prevLine + 1) {
+                    break;
+                }
+                prevLine = curLine;
+                const QString t = ((kind == textcompare::LeftOnly) ? d.textA : d.textB).trimmed();
+                if (!t.isEmpty()) sigLines.append(t);
+                ++i;
+            }
+            const int count = i - start;
+            const QString sig = sigLines.join(QLatin1Char('\n'));
+            if (!sig.isEmpty() && (sigLines.size() >= 2 || sig.size() >= 6)) {
+                runs.append({start, count, sig, firstLine, false});
+            }
+        }
+        return runs;
+    };
+    QVector<Run> leftRuns = collectRuns(textcompare::LeftOnly);
+    QVector<Run> rightRuns = collectRuns(textcompare::RightOnly);
+    QHash<QString, QVector<int>> rightBySig;
+    for (int r = 0; r < rightRuns.size(); ++r) {
+        rightBySig[rightRuns.at(r).signature].append(r);
+    }
+    for (Run& lr : leftRuns) {
+        auto it = rightBySig.find(lr.signature);
+        if (it == rightBySig.end()) continue;
+        for (int rIdx : it.value()) {
+            if (rightRuns[rIdx].matched) continue;
+            lr.matched = true;
+            rightRuns[rIdx].matched = true;
+            for (int k = 0; k < lr.count; ++k) {
+                (*differences)[lr.startIdx + k].moved = true;
+                (*differences)[lr.startIdx + k].movedPairLine = rightRuns[rIdx].firstLine;
+            }
+            for (int k = 0; k < rightRuns[rIdx].count; ++k) {
+                (*differences)[rightRuns[rIdx].startIdx + k].moved = true;
+                (*differences)[rightRuns[rIdx].startIdx + k].movedPairLine = lr.firstLine;
+            }
+            break;
+        }
+    }
+}
+
 } // namespace
 
 namespace textcompare {
@@ -914,7 +1033,9 @@ TextDifference::TextDifference()
       insertionLineB(0),
       offsetA(0),
       offsetB(0),
-      minor(false)
+      minor(false),
+      moved(false),
+      movedPairLine(0)
 {
 }
 
@@ -943,6 +1064,7 @@ TextCompareOptions::TextCompareOptions()
       ignoreComments(false),
       orphansImportant(true),
       hideMinor(true),
+      detectMovedBlocks(true),
       alignMode(AlignMode::Standard),
       skewTolerance(2000),
       useCloseness(true),
@@ -1465,6 +1587,9 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
                 curB = m.b + 1;
             }
             emitGap(curA, left.size(), curB, right.size());
+            if (options.detectMovedBlocks) {
+                annotateMovedBlocks(&result.differences);
+            }
             updateProgress();
             result.equal = result.progress.differencesFound == 0;
             result.ok = true;
@@ -1559,10 +1684,304 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
         }
     }
 
+    if (options.detectMovedBlocks) {
+        annotateMovedBlocks(&result.differences);
+    }
+
     updateProgress();
     result.equal = result.progress.differencesFound == 0;
     result.ok = true;
     return result;
+}
+
+bool isDocumentTextPath(const QString& path)
+{
+    const QString lower = path.toLower();
+    return lower.endsWith(QLatin1String(".docx")) || lower.endsWith(QLatin1String(".pdf"));
+}
+
+namespace {
+
+constexpr qint64 kMaxDocFileBytes = 32ll * 1024ll * 1024ll;
+
+bool extractDocxText(const QString& path, QString* textOut, QString* error)
+{
+    QZipReader zip(path, QIODevice::ReadOnly);
+    if (!zip.exists() || zip.status() != QZipReader::NoError) {
+        if (error) *error = text("无法打开 DOCX 文档（不是有效的 ZIP/OOXML 包）：") + path;
+        return false;
+    }
+    const QByteArray xmlBytes = zip.fileData(QStringLiteral("word/document.xml"));
+    if (xmlBytes.isEmpty()) {
+        if (error) *error = text("DOCX 文档缺少 word/document.xml 正文内容：");
+        return false;
+    }
+    if (xmlBytes.size() > kMaxDocFileBytes) {
+        if (error) *error = text("DOCX 正文 XML 超过 32 MiB 安全上限。");
+        return false;
+    }
+    QXmlStreamReader xml(xmlBytes);
+    QString out;
+    out.reserve(xmlBytes.size() / 3);
+    bool inParagraph = false;
+    bool paraHasText = false;
+    while (!xml.atEnd()) {
+        const auto token = xml.readNext();
+        if (token == QXmlStreamReader::StartElement) {
+            const QStringView name = xml.name();
+            if (name == u"p") {
+                inParagraph = true;
+                paraHasText = false;
+            } else if (name == u"t") {
+                const QString chunk = xml.readElementText(QXmlStreamReader::IncludeChildElements);
+                out.append(chunk);
+                if (!chunk.isEmpty()) paraHasText = true;
+            } else if (name == u"tab") {
+                out.append(QLatin1Char('\t'));
+                paraHasText = true;
+            } else if (name == u"br" || name == u"cr") {
+                out.append(QLatin1Char('\n'));
+            }
+        } else if (token == QXmlStreamReader::EndElement) {
+            if (xml.name() == u"p" && inParagraph) {
+                if (paraHasText || !out.endsWith(QLatin1Char('\n'))) {
+                    out.append(QLatin1Char('\n'));
+                }
+                inParagraph = false;
+            }
+        }
+    }
+    if (xml.hasError()) {
+        if (error) *error = text("解析 DOCX 正文 XML 失败：") + xml.errorString();
+        return false;
+    }
+    *textOut = out;
+    return true;
+}
+
+QByteArray inflatePdfStream(const QByteArray& compressed)
+{
+    z_stream strm;
+    std::memset(&strm, 0, sizeof(strm));
+    if (inflateInit(&strm) != Z_OK) {
+        return QByteArray();
+    }
+    strm.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(compressed.constData()));
+    strm.avail_in = static_cast<uInt>(compressed.size());
+    QByteArray out;
+    QByteArray chunk(65536, Qt::Uninitialized);
+    int ret = Z_OK;
+    while (ret == Z_OK) {
+        strm.next_out = reinterpret_cast<Bytef*>(chunk.data());
+        strm.avail_out = static_cast<uInt>(chunk.size());
+        ret = inflate(&strm, Z_NO_FLUSH);
+        const int produced = chunk.size() - static_cast<int>(strm.avail_out);
+        if (produced > 0) {
+            if (out.size() + produced > kMaxDocFileBytes) {
+                inflateEnd(&strm);
+                return QByteArray();
+            }
+            out.append(chunk.constData(), produced);
+        }
+        if (ret == Z_STREAM_END) break;
+        if (ret != Z_OK) {
+            inflateEnd(&strm);
+            return QByteArray();
+        }
+    }
+    inflateEnd(&strm);
+    return out;
+}
+
+QString decodePdfStringBytes(const QByteArray& raw)
+{
+    if (raw.size() >= 2
+        && static_cast<unsigned char>(raw.at(0)) == 0xFE
+        && static_cast<unsigned char>(raw.at(1)) == 0xFF) {
+        QString out;
+        for (int i = 2; i + 1 < raw.size(); i += 2) {
+            const ushort code = (static_cast<unsigned char>(raw.at(i)) << 8)
+                | static_cast<unsigned char>(raw.at(i + 1));
+            out.append(QChar(code));
+        }
+        return out;
+    }
+    return QString::fromLatin1(raw);
+}
+
+void extractPdfTextOps(const QByteArray& content, QString* out)
+{
+    const int n = content.size();
+    int i = 0;
+    bool inText = false;
+    QString currentLine;
+    auto flushLine = [&]() {
+        if (!currentLine.isEmpty()) {
+            out->append(currentLine);
+            out->append(QLatin1Char('\n'));
+            currentLine.clear();
+        }
+    };
+    while (i < n) {
+        const char ch = content.at(i);
+        if (!inText) {
+            if (ch == 'B' && i + 1 < n && content.at(i + 1) == 'T'
+                && (i == 0 || std::isspace(static_cast<unsigned char>(content.at(i - 1))))
+                && (i + 2 >= n || std::isspace(static_cast<unsigned char>(content.at(i + 2))))) {
+                inText = true;
+                i += 2;
+                continue;
+            }
+            ++i;
+            continue;
+        }
+        if (ch == 'E' && i + 1 < n && content.at(i + 1) == 'T'
+            && (i == 0 || std::isspace(static_cast<unsigned char>(content.at(i - 1))))
+            && (i + 2 >= n || std::isspace(static_cast<unsigned char>(content.at(i + 2))))) {
+            flushLine();
+            inText = false;
+            i += 2;
+            continue;
+        }
+        if (ch == '(') {
+            ++i;
+            QByteArray raw;
+            int depth = 1;
+            while (i < n && depth > 0) {
+                const char c = content.at(i++);
+                if (c == '\\' && i < n) {
+                    const char esc = content.at(i++);
+                    switch (esc) {
+                    case 'n': raw.append('\n'); break;
+                    case 'r': raw.append('\r'); break;
+                    case 't': raw.append('\t'); break;
+                    case 'b': raw.append('\b'); break;
+                    case 'f': raw.append('\f'); break;
+                    case '(': case ')': case '\\': raw.append(esc); break;
+                    default:
+                        if (esc >= '0' && esc <= '7') {
+                            int val = esc - '0';
+                            for (int d = 0; d < 2 && i < n && content.at(i) >= '0' && content.at(i) <= '7'; ++d) {
+                                val = val * 8 + (content.at(i++) - '0');
+                            }
+                            raw.append(static_cast<char>(val & 0xff));
+                        } else {
+                            raw.append(esc);
+                        }
+                        break;
+                    }
+                } else if (c == '(') {
+                    ++depth;
+                    raw.append(c);
+                } else if (c == ')') {
+                    --depth;
+                    if (depth > 0) raw.append(c);
+                } else {
+                    raw.append(c);
+                }
+            }
+            currentLine.append(decodePdfStringBytes(raw));
+            continue;
+        }
+        if (ch == '<' && (i + 1 >= n || content.at(i + 1) != '<')) {
+            ++i;
+            QByteArray hex;
+            while (i < n && content.at(i) != '>') {
+                if (!std::isspace(static_cast<unsigned char>(content.at(i)))) {
+                    hex.append(content.at(i));
+                }
+                ++i;
+            }
+            if (i < n) ++i;
+            if (hex.size() % 2 == 1) hex.append('0');
+            currentLine.append(decodePdfStringBytes(QByteArray::fromHex(hex)));
+            continue;
+        }
+        if (ch == 'T' && i + 1 < n) {
+            const char c2 = content.at(i + 1);
+            if (c2 == '*' || c2 == 'd' || c2 == 'D') {
+                flushLine();
+                i += 2;
+                continue;
+            }
+        }
+        ++i;
+    }
+    flushLine();
+}
+
+bool extractPdfText(const QString& path, QString* textOut, QString* error)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error) *error = text("无法打开 PDF 文件：") + path;
+        return false;
+    }
+    if (file.size() > kMaxDocFileBytes) {
+        if (error) *error = text("PDF 文件超过 32 MiB 纯文本提取安全上限。");
+        return false;
+    }
+    const QByteArray bytes = file.readAll();
+    if (!bytes.startsWith("%PDF-")) {
+        if (error) *error = text("不是有效的 PDF 文件头：") + path;
+        return false;
+    }
+    QString out;
+    int pos = 0;
+    while (pos < bytes.size()) {
+        const int sIdx = bytes.indexOf("stream", pos);
+        if (sIdx < 0) break;
+        int dataStart = sIdx + 6;
+        if (dataStart < bytes.size() && bytes.at(dataStart) == '\r') ++dataStart;
+        if (dataStart < bytes.size() && bytes.at(dataStart) == '\n') ++dataStart;
+        const int eIdx = bytes.indexOf("endstream", dataStart);
+        if (eIdx < 0) break;
+        const QByteArray dictHeader = bytes.mid(qMax(0, sIdx - 512), qMin(sIdx, 512));
+        QByteArray streamData = bytes.mid(dataStart, eIdx - dataStart);
+        while (!streamData.isEmpty() && (streamData.endsWith('\n') || streamData.endsWith('\r'))) {
+            streamData.chop(1);
+        }
+        if (dictHeader.contains("/FlateDecode")) {
+            const QByteArray inflated = inflatePdfStream(streamData);
+            if (!inflated.isEmpty()) {
+                extractPdfTextOps(inflated, &out);
+            }
+        } else {
+            extractPdfTextOps(streamData, &out);
+        }
+        pos = eIdx + 9;
+    }
+    if (out.isEmpty()) {
+        // Fallback for uncompressed inline BT..ET outside streams
+        extractPdfTextOps(bytes, &out);
+    }
+    *textOut = out;
+    return true;
+}
+
+} // namespace
+
+bool extractDocumentText(const QString& path, QString* textOut, QString* error)
+{
+    if (!textOut) {
+        if (error) *error = text("文档纯文本输出目标为空。");
+        return false;
+    }
+    textOut->clear();
+    const QFileInfo info(path);
+    if (!info.exists() || !info.isFile()) {
+        if (error) *error = text("文档文件不存在：") + path;
+        return false;
+    }
+    const QString lower = path.toLower();
+    if (lower.endsWith(QLatin1String(".docx"))) {
+        return extractDocxText(path, textOut, error);
+    }
+    if (lower.endsWith(QLatin1String(".pdf"))) {
+        return extractPdfText(path, textOut, error);
+    }
+    if (error) *error = text("不支持的文档提取格式：") + path;
+    return false;
 }
 
 TextCompareResult compareTextFiles(const QString& pathA,
@@ -1579,6 +1998,42 @@ TextCompareResult compareTextFiles(const QString& pathA,
         result.error = text("左侧或右侧文本文件不存在。");
         return result;
     }
+    if (isDocumentTextPath(pathA) || isDocumentTextPath(pathB)) {
+        QString docA;
+        QString docB;
+        QString docErr;
+        if (isDocumentTextPath(pathA)) {
+            if (!extractDocumentText(pathA, &docA, &docErr)) {
+                TextCompareResult res;
+                res.error = docErr;
+                return res;
+            }
+        } else {
+            QFile f(pathA);
+            if (!f.open(QIODevice::ReadOnly)) {
+                TextCompareResult res;
+                res.error = text("无法读取左侧文件：") + pathA;
+                return res;
+            }
+            docA = textcodec::decodePreview(f.readAll(), true);
+        }
+        if (isDocumentTextPath(pathB)) {
+            if (!extractDocumentText(pathB, &docB, &docErr)) {
+                TextCompareResult res;
+                res.error = docErr;
+                return res;
+            }
+        } else {
+            QFile f(pathB);
+            if (!f.open(QIODevice::ReadOnly)) {
+                TextCompareResult res;
+                res.error = text("无法读取右侧文件：") + pathB;
+                return res;
+            }
+            docB = textcodec::decodePreview(f.readAll(), true);
+        }
+        return compareTextContents(docA, docB, options, shouldCancel, onProgress);
+    }
     QVector<QRegularExpression> ignoreRegexes;
     QString regexError;
     if (!compileIgnorePatterns(options.ignorePatterns, &ignoreRegexes, &regexError)) {
@@ -1586,8 +2041,14 @@ TextCompareResult compareTextFiles(const QString& pathA,
         result.error = regexError;
         return result;
     }
-    SegmentReader readerA(pathA, text("左侧文件"), options, ignoreRegexes);
-    SegmentReader readerB(pathB, text("右侧文件"), options, ignoreRegexes);
+    QVector<CompiledReplacement> replacementRules;
+    if (!compileReplacementRules(options.replacementRules, &replacementRules, &regexError)) {
+        TextCompareResult result;
+        result.error = regexError;
+        return result;
+    }
+    SegmentReader readerA(pathA, text("左侧文件"), options, ignoreRegexes, replacementRules);
+    SegmentReader readerB(pathB, text("右侧文件"), options, ignoreRegexes, replacementRules);
     return compareTextReaders(readerA, readerB,
                               static_cast<quint64>(infoA.size()),
                               static_cast<quint64>(infoB.size()),
@@ -1607,10 +2068,16 @@ TextCompareResult compareTextContents(const QString& textA,
         result.error = regexError;
         return result;
     }
+    QVector<CompiledReplacement> replacementRules;
+    if (!compileReplacementRules(options.replacementRules, &replacementRules, &regexError)) {
+        TextCompareResult result;
+        result.error = regexError;
+        return result;
+    }
     const QByteArray dataA = textA.toUtf8();
     const QByteArray dataB = textB.toUtf8();
-    SegmentReader readerA(dataA, text("左侧未保存文本"), options, ignoreRegexes);
-    SegmentReader readerB(dataB, text("右侧未保存文本"), options, ignoreRegexes);
+    SegmentReader readerA(dataA, text("左侧未保存文本"), options, ignoreRegexes, replacementRules);
+    SegmentReader readerB(dataB, text("右侧未保存文本"), options, ignoreRegexes, replacementRules);
     return compareTextReaders(readerA, readerB,
                               static_cast<quint64>(dataA.size()),
                               static_cast<quint64>(dataB.size()),

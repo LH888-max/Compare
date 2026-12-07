@@ -3842,10 +3842,23 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
                                    workflowStack_, appMenus_);
     }
     if (workflowId == QLatin1String("foldermerge")) {
-        return new FolderMergeDialog(QString(),
-                                     leftFileEdit_->text().trimmed(),
-                                     rightFileEdit_->text().trimmed(),
-                                     workflowStack_, appMenus_);
+        auto* page = new FolderMergeDialog(QString(),
+                                           leftFileEdit_->text().trimmed(),
+                                           rightFileEdit_->text().trimmed(),
+                                           workflowStack_, appMenus_);
+        connect(page, &FolderMergeDialog::openTextMergeRequested, this,
+                [this](const QString& basePath, const QString& leftPath,
+                       const QString& rightPath, const QString& outputPath) {
+                    Q_UNUSED(outputPath);
+                    openSession(QStringLiteral("merge"));
+                    QWidget* cur = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+                    if (auto* tm = qobject_cast<TextMergeDialog*>(cur)) {
+                        if (!basePath.isEmpty()) tm->setInputPath(0, basePath);
+                        if (!leftPath.isEmpty()) tm->setInputPath(1, leftPath);
+                        if (!rightPath.isEmpty()) tm->setInputPath(2, rightPath);
+                    }
+                });
+        return page;
     }
     if (workflowId == QLatin1String("image")) {
         return new ImageCompareDialog(leftFileEdit_->text().trimmed(),

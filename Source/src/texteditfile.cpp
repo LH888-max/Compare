@@ -1,4 +1,5 @@
 #include "texteditfile.h"
+#include "textcomparer.h"
 
 #include <QCryptographicHash>
 #include <QFile>
@@ -68,6 +69,24 @@ bool loadTextDocument(const QString& path,
     if (static_cast<quint64>(info.size()) > maxBytes) {
         if (error) *error = text("文本文件超过编辑内存上限。");
         return false;
+    }
+    if (textcompare::isDocumentTextPath(path)) {
+        QString extracted;
+        QString docError;
+        if (!textcompare::extractDocumentText(path, &extracted, &docError)) {
+            if (error) *error = docError;
+            return false;
+        }
+        snapshot->path = info.absoluteFilePath();
+        snapshot->size = info.size();
+        snapshot->modified = info.lastModified();
+        snapshot->encoding = textcodec::Encoding::Utf8;
+        snapshot->hasBom = false;
+        snapshot->utf8Bom = false;
+        snapshot->lineEnding = QByteArray("\n");
+        snapshot->text = extracted;
+        snapshot->sha256 = QCryptographicHash::hash(extracted.toUtf8(), QCryptographicHash::Sha256);
+        return true;
     }
     QString readError;
     QByteArray data = readAll(path, &readError);

@@ -1644,6 +1644,14 @@ textcompare::TextCompareOptions TextCompareDialog::currentOptions() const
             if (!trimmed.isEmpty()) options.ignorePatterns.append(trimmed);
         }
     }
+    const QString rawRep = replacementRulesEdit_->text().trimmed();
+    if (!rawRep.isEmpty()) {
+        for (const QString& part : rawRep.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+            const QString trimmed = part.trimmed();
+            if (!trimmed.isEmpty()) options.replacementRules.append(trimmed);
+        }
+    }
+    options.detectMovedBlocks = detectMovedCheck_->isChecked();
     options.alignMode = static_cast<textcompare::AlignMode>(
         alignModeCombo_->currentData().toInt());
     options.skewTolerance = skewSpin_->value();
@@ -1695,6 +1703,8 @@ bool TextCompareDialog::restoreSessionState(const texttask::TextSessionState& st
     orphansImportantCheck_->setChecked(state.options.orphansImportant);
     minorDifferencesButton_->setChecked(state.options.hideMinor);
     ignoreRegexEdit_->setText(state.options.ignorePatterns.join(QStringLiteral("; ")));
+    replacementRulesEdit_->setText(state.options.replacementRules.join(QStringLiteral("; ")));
+    detectMovedCheck_->setChecked(state.options.detectMovedBlocks);
     const int alignIndex = alignModeCombo_->findData(static_cast<int>(state.options.alignMode));
     if (alignIndex >= 0) alignModeCombo_->setCurrentIndex(alignIndex);
     skewSpin_->setValue(qBound(1, state.options.skewTolerance, 100000));
@@ -1733,6 +1743,8 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
       ignoreCommentsCheck_(new QCheckBox(text("忽略注释"), this)),
       orphansImportantCheck_(new QCheckBox(text("孤立行重要"), this)),
       ignoreRegexEdit_(new QLineEdit(this)),
+      replacementRulesEdit_(new QLineEdit(this)),
+      detectMovedCheck_(new QCheckBox(text("检测移动块"), this)),
       alignModeCombo_(new QComboBox(this)),
       skewSpin_(new QSpinBox(this)),
       closenessCheck_(new QCheckBox(text("接近匹配"), this)),
@@ -1906,6 +1918,13 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     ignoreRegexEdit_->setPlaceholderText(text("不重要文本正则（多条用 ; 分隔，如 \\d{4}-\\d{2}-\\d{2}）"));
     ignoreRegexEdit_->setToolTip(text("匹配的文本在比较时视为不重要内容；多条正则使用英文分号 ; 分隔"));
     ignoreRegexEdit_->setMinimumWidth(200);
+    replacementRulesEdit_->setObjectName(QStringLiteral("textReplacementRules"));
+    replacementRulesEdit_->setPlaceholderText(text("等价替换规则（如 foo=>bar; ^v1_=>v2_）"));
+    replacementRulesEdit_->setToolTip(text("比对前按规则做等价替换（多条用 ; 分隔，支持正则表达式）"));
+    replacementRulesEdit_->setMinimumWidth(180);
+    detectMovedCheck_->setObjectName(QStringLiteral("textDetectMovedBlocks"));
+    detectMovedCheck_->setChecked(true);
+    detectMovedCheck_->setToolTip(text("自动识别左右两侧位置移动的相同代码块并在详情栏标注"));
     alignModeCombo_->setObjectName(QStringLiteral("textAlignMode"));
     alignModeCombo_->addItem(textcompare::alignModeLabel(textcompare::AlignMode::Standard),
                              static_cast<int>(textcompare::AlignMode::Standard));
@@ -2403,6 +2422,8 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     advancedRow3->addWidget(ignoreCommentsCheck_);
     advancedRow3->addWidget(orphansImportantCheck_);
     advancedRow3->addWidget(ignoreRegexEdit_, 1);
+    advancedRow3->addWidget(replacementRulesEdit_, 1);
+    advancedRow3->addWidget(detectMovedCheck_);
     advancedRoot->addLayout(advancedRow1);
     advancedRoot->addLayout(advancedRow2);
     advancedRoot->addLayout(advancedRow3);
@@ -3271,6 +3292,14 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         });
     }
     connect(ignoreRegexEdit_, &QLineEdit::editingFinished, this, [this]() {
+        emit sessionStateChanged();
+        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+    });
+    connect(replacementRulesEdit_, &QLineEdit::editingFinished, this, [this]() {
+        emit sessionStateChanged();
+        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+    });
+    connect(detectMovedCheck_, &QCheckBox::toggled, this, [this](bool) {
         emit sessionStateChanged();
         if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
     });
@@ -5765,6 +5794,8 @@ void TextCompareDialog::setRunning(bool running)
     ignoreCommentsCheck_->setEnabled(!running);
     orphansImportantCheck_->setEnabled(!running);
     ignoreRegexEdit_->setEnabled(!running);
+    replacementRulesEdit_->setEnabled(!running);
+    detectMovedCheck_->setEnabled(!running);
     minorDifferencesButton_->setEnabled(!running);
     const auto alignMode = static_cast<textcompare::AlignMode>(
         alignModeCombo_->currentData().toInt());
@@ -6062,8 +6093,11 @@ void TextCompareDialog::setLineDetails(int row)
     if (detailAlignView_) {
         const QString fullA = difference.lineA == 0 ? text("<缺失>") : leftText;
         const QString fullB = difference.lineB == 0 ? text("<缺失>") : rightText;
-        const QString prefixA = text("A %1 | ").arg(lineText(difference.lineA));
-        const QString prefixB = text("B %1 | ").arg(lineText(difference.lineB));
+        const QString movedTag = difference.moved
+            ? text("[已移动↔L%1] ").arg(difference.movedPairLine)
+            : QString();
+        const QString prefixA = movedTag + text("A %1 | ").arg(lineText(difference.lineA));
+        const QString prefixB = movedTag + text("B %1 | ").arg(lineText(difference.lineB));
         detailAlignView_->setPlainText(prefixA + fullA + QLatin1Char('\n') + prefixB + fullB);
         QList<QTextEdit::ExtraSelection> sels;
         if (difference.lineA > 0 && difference.lineB > 0) {
