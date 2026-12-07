@@ -1,0 +1,17 @@
+Software-Version: v6.0.0
+Build: 20261207_152000
+Release-Dir: Final_Releases/v6.0.0_20261207_152000
+Installer: Compare_v6.0.0_Setup_x64.exe
+License: GPL-3.0-only (third-party notices in Source/THIRD_PARTY_NOTICES.md)
+Toolchain: MSVC 19.44.35228.0 (VS 2022 x64) / CMake 4.3.1 / Ninja 1.12.1 / Qt 6.8.3 (win32-msvc) / C++20
+Configure: 4.7s (A5 6-layer unidirectional dependency guard passed)
+Build: 348/348 Release targets (HEADER_DEPENDENCIES_READY)
+CTest: 48/48 passed (120.51s)
+QmlLint: QMLLINT_READY
+Install-Audit: 211 files, 123548268 bytes, 23 direct / 19 app-local deps, references=excluded
+RealWindow-UiTest-100: 54/54 passed (101.14s, stderr=empty)
+RealWindow-UiTest-150: 54/54 passed (83.04s, stderr=empty)
+RealWindow-WidgetTest: test_textcomparedialog & test_textmergedialog 100%/150% passed (stderr=empty)
+Benchmark-4GB-Streaming: 6.56s (624.6 MiB/s), peakPrivate=258.4 MiB, cancelLatency=36ms
+Benchmark-50k-Folder-Quick: 5.14s (9738.1 files/s), peakPrivate=40.2 MiB
+Benchmark-50k-Folder-Exact: 11.54s (4334.7 files/s), peakPrivate=41.6 MiB, cancelLatency=9ms
