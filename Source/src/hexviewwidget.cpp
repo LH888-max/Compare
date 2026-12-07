@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QKeyEvent>
 #include <QMenu>
+#include <QMetaMethod>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QResizeEvent>
@@ -27,14 +28,28 @@ namespace {
 int hexCellStep(const QFont& font)
 {
     const QFontMetricsF metricsF(font);
-    const qreal advance = qMax(metricsF.horizontalAdvance(QLatin1Char('0')),
-                               metricsF.horizontalAdvance(QLatin1Char('W')));
-    return qMax(1, static_cast<int>(std::ceil(advance)));
+    const qreal advance = metricsF.horizontalAdvance(QLatin1Char('0'));
+    return qMax(5, static_cast<int>(std::ceil(advance)));
+}
+
+int hexBytePitch(int charWidth)
+{
+    return 2 * charWidth + qMax(4, (charWidth + 1) / 2);
+}
+
+int hexAddressGap(int charWidth)
+{
+    return qMax(8, charWidth);
+}
+
+int hexGroupGap(int bytesPerLine, int charWidth)
+{
+    return bytesPerLine > 8 ? qMax(6, charWidth) : 0;
 }
 
 int asciiSeparatorGap(int cellStep)
 {
-    return qMax(10, cellStep + (cellStep + 1) / 2);
+    return qMax(8, cellStep);
 }
 
 } // namespace
@@ -522,19 +537,20 @@ void HexViewWidget::paintEvent(QPaintEvent*)
         : readOther(otherStartOffset_ + firstLogical, requested);
     const int digits = offsetDigits();
     const int scrollX = horizontalScrollBar()->value();
-    const int offsetX = 7 - scrollX;
-    const int hexX = offsetX + (digits + 2) * charWidth;
-    const int groupGap = bytesPerLine_ > 8 ? charWidth : 0;
+    const int offsetX = 6 - scrollX;
+    const int bytePitch = hexBytePitch(charWidth);
+    const int hexX = offsetX + digits * charWidth + hexAddressGap(charWidth);
+    const int groupGap = hexGroupGap(bytesPerLine_, charWidth);
     const int sepGap = asciiSeparatorGap(charWidth);
-    const int dividerX = hexX + bytesPerLine_ * 3 * charWidth + groupGap + sepGap / 2;
+    const int dividerX = hexX + bytesPerLine_ * bytePitch + groupGap + sepGap / 2;
     const int asciiX = dividerX + (sepGap + 1) / 2;
 
     const bool dark = backgroundColor.lightnessF() < 0.5;
     const QColor editBg = dark ? QColor(28, 58, 92) : QColor(202, 228, 255);
     const QColor searchBg = dark ? QColor(66, 54, 20) : QColor(254, 243, 199);
-    const QColor currentDiffBg = dark ? QColor(88, 36, 48) : QColor(253, 214, 220);
+    const QColor diffBg = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
+    const QColor currentDiffBg = dark ? diffBg.lighter(130) : diffBg.darker(108);
     const QColor currentFocusBg = apptheme::accentSoftColor(dark);
-    const QColor diffBg = dark ? QColor(64, 28, 36) : QColor(254, 234, 236);
     const QColor missingBg = dark ? QColor(36, 26, 30) : QColor(253, 244, 245);
     const QColor diffFg = dark ? QColor(252, 165, 165) : QColor(185, 28, 28);
     const QColor hiFg = dark ? QColor(240, 246, 252) : QColor(30, 41, 59);
@@ -545,7 +561,7 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     painter.setPen(currentPalette.color(QPalette::Mid));
     painter.drawLine(dividerX, 0, dividerX, viewport()->height());
     if (bytesPerLine_ > 8) {
-        const int midGroupX = hexX + 8 * 3 * charWidth + groupGap / 2;
+        const int midGroupX = hexX + 8 * bytePitch + groupGap / 2;
         painter.setPen(QColor(148, 163, 184, 55));
         painter.drawLine(midGroupX, 0, midGroupX, viewport()->height());
     }
@@ -605,7 +621,7 @@ void HexViewWidget::paintEvent(QPaintEvent*)
             const bool selected = hasSelection_ && logicalByte >= selStart && logicalByte <= selEnd;
             const bool isCursor = hasSelection_ && logicalByte == selectedLogicalOffset_;
             const int gap = column >= 8 ? groupGap : 0;
-            const int x = hexX + column * 3 * charWidth + gap;
+            const int x = hexX + column * bytePitch + gap;
             const QRect tokenRect(x - 1, line * lineHeight, 2 * charWidth + 2, lineHeight);
             const QColor multiSelBg = dark ? QColor(36, 72, 118, 160) : QColor(186, 220, 255, 180);
 
@@ -695,13 +711,42 @@ void HexViewWidget::resizeEvent(QResizeEvent* event)
     updateScrollBars();
 }
 
+void HexViewWidget::changeEvent(QEvent* event)
+{
+    QAbstractScrollArea::changeEvent(event);
+    if (event && event->type() == QEvent::FontChange) {
+        updateScrollBars();
+        viewport()->update();
+    }
+}
+
 void HexViewWidget::wheelEvent(QWheelEvent* event)
 {
-    const int steps = event->angleDelta().y() / 120;
-    if (steps == 0) {
+    const int deltaY = event->angleDelta().y();
+    if (deltaY == 0) {
         event->ignore();
         return;
     }
+    if (event->modifiers() & Qt::ControlModifier) {
+        const int step = deltaY > 0 ? 1 : -1;
+        if (isSignalConnected(QMetaMethod::fromSignal(&HexViewWidget::fontZoomRequested))) {
+            emit fontZoomRequested(step);
+        } else {
+            QFont f = font();
+            const int pt = f.pointSize() > 0 ? f.pointSize() : 10;
+            f.setPointSize(qBound(8, pt + step, 24));
+            setFont(f);
+        }
+        event->accept();
+        return;
+    }
+    wheelDeltaRemainder_ += deltaY;
+    const int steps = wheelDeltaRemainder_ / 120;
+    if (steps == 0) {
+        event->accept();
+        return;
+    }
+    wheelDeltaRemainder_ -= steps * 120;
     const qint64 delta = static_cast<qint64>(steps) * 3;
     quint64 line = firstLine_;
     if (delta > 0) {
@@ -716,6 +761,39 @@ void HexViewWidget::wheelEvent(QWheelEvent* event)
 
 void HexViewWidget::keyPressEvent(QKeyEvent* event)
 {
+    if ((event->modifiers() & Qt::ControlModifier) && !(event->modifiers() & Qt::AltModifier)) {
+        if (event->key() == Qt::Key_Plus || event->key() == Qt::Key_Equal) {
+            if (isSignalConnected(QMetaMethod::fromSignal(&HexViewWidget::fontZoomRequested))) {
+                emit fontZoomRequested(1);
+            } else {
+                QFont f = font();
+                f.setPointSize(qBound(8, (f.pointSize() > 0 ? f.pointSize() : 10) + 1, 24));
+                setFont(f);
+            }
+            event->accept();
+            return;
+        }
+        if (event->key() == Qt::Key_Minus) {
+            if (isSignalConnected(QMetaMethod::fromSignal(&HexViewWidget::fontZoomRequested))) {
+                emit fontZoomRequested(-1);
+            } else {
+                QFont f = font();
+                f.setPointSize(qBound(8, (f.pointSize() > 0 ? f.pointSize() : 10) - 1, 24));
+                setFont(f);
+            }
+            event->accept();
+            return;
+        }
+        if (event->key() == Qt::Key_0) {
+            if (isSignalConnected(QMetaMethod::fromSignal(&HexViewWidget::fontZoomRequested))) {
+                emit fontZoomRequested(0);
+            } else {
+                setFont(apptheme::monoFont());
+            }
+            event->accept();
+            return;
+        }
+    }
     if (event->matches(QKeySequence::Copy)) {
         if (!path_.isEmpty() && totalLogicalBytes_ > 0) {
             const quint64 target = hasSelection_ ? selectionStart() : firstOffset();
@@ -924,19 +1002,20 @@ bool HexViewWidget::hitTestByte(const QPoint& pos, quint64* logicalOut, bool* is
     const quint64 displayLine = firstLine_ + static_cast<quint64>(qMax(0, pos.y()) / lineHeight);
     if (displayLine >= totalLines()) return false;
     const int contentX = pos.x() + horizontalScrollBar()->value();
-    const int hexX = 7 + (offsetDigits() + 2) * charWidth;
-    const int groupGap = bytesPerLine_ > 8 ? charWidth : 0;
+    const int bytePitch = hexBytePitch(charWidth);
+    const int hexX = 6 + offsetDigits() * charWidth + hexAddressGap(charWidth);
+    const int groupGap = hexGroupGap(bytesPerLine_, charWidth);
     int column = -1;
     bool inAscii = false;
     for (int i = 0; i < bytesPerLine_; ++i) {
-        const int x = hexX + i * 3 * charWidth + (i >= 8 ? groupGap : 0);
+        const int x = hexX + i * bytePitch + (i >= 8 ? groupGap : 0);
         if (contentX >= x - 1 && contentX <= x + 2 * charWidth + 1) {
             column = i;
             break;
         }
     }
     if (column < 0) {
-        const int asciiX = hexX + bytesPerLine_ * 3 * charWidth + groupGap + asciiSeparatorGap(charWidth);
+        const int asciiX = hexX + bytesPerLine_ * bytePitch + groupGap + asciiSeparatorGap(charWidth);
         if (contentX >= asciiX && contentX < asciiX + bytesPerLine_ * charWidth) {
             column = (contentX - asciiX) / charWidth;
             inAscii = true;
@@ -1260,11 +1339,12 @@ int HexViewWidget::offsetDigitsFor(quint64 absoluteOffset) const
 int HexViewWidget::contentWidth() const
 {
     const int charWidth = hexCellStep(font());
-    const int groupGap = bytesPerLine_ > 8 ? charWidth : 0;
+    const int bytePitch = hexBytePitch(charWidth);
+    const int groupGap = hexGroupGap(bytesPerLine_, charWidth);
     const int sepGap = asciiSeparatorGap(charWidth);
-    return 14 + (offsetDigits() + 2) * charWidth
-        + bytesPerLine_ * 3 * charWidth + groupGap
-        + sepGap + bytesPerLine_ * charWidth + charWidth;
+    return 12 + offsetDigits() * charWidth + hexAddressGap(charWidth)
+        + bytesPerLine_ * bytePitch + groupGap
+        + sepGap + bytesPerLine_ * charWidth + 6;
 }
 
 void HexViewWidget::updateScrollBars()

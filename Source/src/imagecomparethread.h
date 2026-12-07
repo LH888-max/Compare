@@ -14,6 +14,7 @@ public:
                        const QString& rightPath,
                        const imagecompare::ImageCompareOptions& options,
                        QObject* parent = 0);
+    ~ImageCompareThread() override { requestCancel(); wait(); }
 
     void requestCancel();
     bool cancelRequested() const { return cancellation_.isCancelRequested(); }

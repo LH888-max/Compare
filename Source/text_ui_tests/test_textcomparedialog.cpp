@@ -1840,8 +1840,8 @@ int main(int argc, char* argv[])
                          && rightLineDetail->text().contains(QString::fromUtf8("<缺失>"))
                          && leftRulerPosition->text() == QStringLiteral("2:1")
                          && rightRulerPosition->text() == QStringLiteral("-:-")
-                         && leftRulerFormat->text() == QStringLiteral("Default text")
-                         && rightRulerFormat->text() == QStringLiteral("Default text")
+                         && leftRulerFormat->text() == QString::fromUtf8("默认文本")
+                         && rightRulerFormat->text() == QString::fromUtf8("默认文本")
                          && leftRuler->height() == 18 && rightRuler->height() == 18,
                          "text workspace should expose the measured overview, aligned panes, gutter, line numbers, ruler and Beyond Compare style compact line details");
     const auto centeredIn = [](const QWidget* container, const QWidget* child) {

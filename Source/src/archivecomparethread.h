@@ -14,6 +14,7 @@ public:
                          const QString& rightPath,
                          const archivecompare::ArchiveCompareOptions& options,
                          QObject* parent = 0);
+    ~ArchiveCompareThread() override { requestCancel(); wait(); }
 
     void requestCancel();
     bool cancelRequested() const { return cancellation_.isCancelRequested(); }

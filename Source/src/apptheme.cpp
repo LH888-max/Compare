@@ -799,7 +799,7 @@ int monoFontSize()
                              QString::fromLatin1(kSettingsOrg),
                              QString::fromLatin1(kSettingsApp));
     const int val = settings.value(QString::fromLatin1(kMonoSizeKey), 10).toInt();
-    return qBound(9, val, 14);
+    return qBound(8, val, 24);
 }
 
 void setMonoFontSize(int pointSize)
@@ -808,7 +808,7 @@ void setMonoFontSize(int pointSize)
                        QSettings::UserScope,
                        QString::fromLatin1(kSettingsOrg),
                        QString::fromLatin1(kSettingsApp));
-    settings.setValue(QString::fromLatin1(kMonoSizeKey), qBound(9, pointSize, 14));
+    settings.setValue(QString::fromLatin1(kMonoSizeKey), qBound(8, pointSize, 24));
     settings.sync();
     clearThemeCache();
 }
@@ -993,9 +993,7 @@ QString buildStyleSheet(bool dark)
         "QMainWindow, QDialog { background: {{CANVAS}}; color: {{TEXT_PRIMARY}}; }"
         "QToolTip { background: {{ELEVATED}}; color: {{TEXT_PRIMARY}}; border: 1px solid {{BORDER_STRONG}}; border-radius: 6px; padding: 4px 8px; }"
         "QMenuBar { background: {{CANVAS}}; color: {{TEXT_PRIMARY}}; border-bottom: 1px solid {{BORDER}}; padding: 2px 6px; }"
-        "QMenuBar#sessionMenuBar { padding: 1px 6px; }"
         "QMenuBar::item { padding: 4px 9px; border-radius: 5px; background: transparent; }"
-        "QMenuBar#sessionMenuBar::item { padding: 3px 9px; border-radius: 5px; }"
         "QMenuBar::item:selected { background: {{HOVER}}; color: {{TEXT_PRIMARY}}; }"
         "QMenu { background: {{ELEVATED}}; color: {{TEXT_PRIMARY}}; border: 1px solid {{BORDER_STRONG}}; border-radius: 8px; padding: 4px; }"
         "QMenu::item { padding: 6px 28px 6px 12px; border-radius: 5px; }"
@@ -1368,8 +1366,20 @@ QColor defaultDiffColor(DiffColorRole role, bool dark)
     return dark ? QColor(68, 32, 38) : QColor(255, 224, 228);
 }
 
+static QHash<int, QColor>& diffColorCache()
+{
+    static QHash<int, QColor> cache;
+    return cache;
+}
+
 QColor diffColor(DiffColorRole role, bool dark)
 {
+    const int cacheKey = (static_cast<int>(role) << 1) | (dark ? 1 : 0);
+    auto& cache = diffColorCache();
+    const auto it = cache.constFind(cacheKey);
+    if (it != cache.constEnd()) {
+        return it.value();
+    }
     QSettings s(QSettings::defaultFormat(), QSettings::UserScope,
                 QStringLiteral("LiHao"), QStringLiteral("Compare"));
     const QString key = QStringLiteral("diffPalette/%1/%2")
@@ -1377,7 +1387,9 @@ QColor diffColor(DiffColorRole role, bool dark)
                                  diffRoleKey(role));
     const QString hex = s.value(key).toString().trimmed();
     const QColor c(hex);
-    return c.isValid() ? c : defaultDiffColor(role, dark);
+    const QColor resolved = c.isValid() ? c : defaultDiffColor(role, dark);
+    cache.insert(cacheKey, resolved);
+    return resolved;
 }
 
 void setDiffColor(DiffColorRole role, const QColor& color, bool dark)
@@ -1390,6 +1402,7 @@ void setDiffColor(DiffColorRole role, const QColor& color, bool dark)
                                  diffRoleKey(role));
     s.setValue(key, color.name(QColor::HexRgb));
     s.sync();
+    diffColorCache().clear();
 }
 
 void resetDiffColors()
@@ -1398,12 +1411,13 @@ void resetDiffColors()
                 QStringLiteral("LiHao"), QStringLiteral("Compare"));
     s.remove(QStringLiteral("diffPalette"));
     s.sync();
+    diffColorCache().clear();
 }
 
 QVector<ShortcutEntry> shortcutDefinitions()
 {
     return {
-        {QStringLiteral("cmdPalette"), QString::fromUtf8("打开全局命令面板"), QStringLiteral("Ctrl+Shift+P")},
+        {QStringLiteral("cmdPalette"), QString::fromUtf8("打开全局命令面板"), QStringLiteral("Ctrl+K")},
         {QStringLiteral("newWindow"), QString::fromUtf8("新建独立窗口"), QStringLiteral("Ctrl+N")},
         {QStringLiteral("recompare"), QString::fromUtf8("开始 / 重新比较"), QStringLiteral("F5")},
         {QStringLiteral("cancelTask"), QString::fromUtf8("取消当前比较任务"), QStringLiteral("Esc")},

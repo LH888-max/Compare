@@ -124,7 +124,7 @@ std::FILE* openInputFile(const std::string& path)
 
     HANDLE handle = CreateFileW(widePath.c_str(),
                                 GENERIC_READ,
-                                FILE_SHARE_READ,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                 0,
                                 OPEN_EXISTING,
                                 FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN,
@@ -443,23 +443,23 @@ CompareResult compareFiles(const std::string& pathA,
     CompareResult result;
 
     if (pathA.empty()) {
-        result.error = "File A path is empty";
+        result.error = "左侧文件路径为空。";
         return result;
     }
     if (pathB.empty()) {
-        result.error = "File B path is empty";
+        result.error = "右侧文件路径为空。";
         return result;
     }
 
     FileHandle fileA(openInputFile(pathA));
     if (!fileA.isOpen()) {
-        result.error = "Cannot open file A";
+        result.error = "无法打开左侧文件。";
         return result;
     }
 
     FileHandle fileB(openInputFile(pathB));
     if (!fileB.isOpen()) {
-        result.error = "Cannot open file B";
+        result.error = "无法打开右侧文件。";
         return result;
     }
 
@@ -467,11 +467,11 @@ CompareResult compareFiles(const std::string& pathA,
     result.sizeB = getFileSize(fileB.get());
 
     if (options.startOffsetA > result.sizeA) {
-        result.error = "File A start offset exceeds file size";
+        result.error = "左侧起始偏移超出文件大小。";
         return result;
     }
     if (options.startOffsetB > result.sizeB) {
-        result.error = "File B start offset exceeds file size";
+        result.error = "右侧起始偏移超出文件大小。";
         return result;
     }
 
@@ -487,7 +487,7 @@ CompareResult compareFiles(const std::string& pathA,
             || addOverflows(options.startOffsetB, options.compareLength, &endB)
             || endA > result.sizeA
             || endB > result.sizeB) {
-            result.error = "Compare range exceeds file size";
+            result.error = "比较范围超出文件大小。";
             return result;
         }
         result.totalBytes = options.compareLength;
@@ -575,7 +575,7 @@ CompareResult compareFiles(const std::string& pathA,
     while (positionA < endA && positionB < endB) {
         if (shouldCancel && shouldCancel()) {
             result.canceled = true;
-            result.error = "Canceled";
+            result.error = "比较已取消。";
             publishProgress(true);
             return result;
         }

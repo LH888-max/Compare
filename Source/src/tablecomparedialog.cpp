@@ -134,7 +134,7 @@ public:
         if (role == Qt::BackgroundRole) {
             const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
             if (entry.isEqual || difference.kind == tablecompare::Equal) {
-                return dark ? QColor(24, 48, 36) : QColor(225, 245, 230);
+                return apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
             }
             const bool missingLeft = difference.rowA == 0
                 && (index.column() == 1 || index.column() == 3
@@ -146,14 +146,14 @@ public:
                 return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
             }
             if (difference.kind == tablecompare::Modified && index.column() == 7) {
-                return dark ? QColor(68, 30, 36) : QColor(255, 205, 210);
+                return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
             }
             if (difference.kind == tablecompare::Modified && index.column() == 8) {
-                return dark ? QColor(24, 54, 38) : QColor(210, 240, 220);
+                return apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
             }
             return difference.kind == tablecompare::HeaderDifferent
                 ? (dark ? QColor(62, 50, 22) : QColor(255, 242, 204))
-                : (dark ? QColor(62, 30, 36) : QColor(255, 225, 228));
+                : apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
         }
         if (role == Qt::UserRole + 1) {
             return !entry.isEqual && difference.kind != tablecompare::Equal;
@@ -931,8 +931,9 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
         if (column == 1) editDetailCell(item, false);
         else if (column == 2) editDetailCell(item, true);
     });
-    workflowux::configureExport(exportButton_, text("当前有界保留的表格差异及完整性状态"));
+    workflowux::configureExport(exportButton_, text("当前表格差异及完整比较结果"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
+    workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView()});
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
                                 xlsxSheetCombo_, rightSheetCombo_, startButton_, cancelButton_,
                                 advancedButton_, exportButton_, pairedResults_->leftView()});

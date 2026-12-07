@@ -1,5 +1,6 @@
 #include "texteditdialog.h"
 #include "apptheme.h"
+#include "workflowux.h"
 
 #include <QCheckBox>
 #include <QCloseEvent>
@@ -93,9 +94,9 @@ TextEditDialog::TextEditDialog(const QString& leftPath,
       rightEditor_(new QPlainTextEdit(this)),
       syncScrollCheck_(new QCheckBox(text("同步垂直滚动"), this)),
       reloadButton_(new QPushButton(text("重新加载"), this)),
-      saveLeftButton_(new QPushButton(text("原子保存左侧"), this)),
-      saveRightButton_(new QPushButton(text("原子保存右侧"), this)),
-      saveBothButton_(new QPushButton(text("保存两侧（逐文件原子）"), this)),
+      saveLeftButton_(new QPushButton(text("保存左侧"), this)),
+      saveRightButton_(new QPushButton(text("保存右侧"), this)),
+      saveBothButton_(new QPushButton(text("保存两侧"), this)),
       previousDifferenceButton_(new QPushButton(text("上一处差异"), this)),
       nextDifferenceButton_(new QPushButton(text("下一处差异"), this)),
       copyLeftButton_(new QPushButton(text("右侧采用左侧"), this)),
@@ -162,6 +163,7 @@ TextEditDialog::TextEditDialog(const QString& leftPath,
     const QFont mono = apptheme::monoFont();
     leftEditor_->setFont(mono);
     rightEditor_->setFont(mono);
+    workflowux::installLinkedFontZoom(this, {leftEditor_, rightEditor_});
     syncScrollCheck_->setChecked(true);
     searchSideCombo_->addItem(text("左侧"));
     searchSideCombo_->addItem(text("右侧"));

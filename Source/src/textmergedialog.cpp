@@ -449,9 +449,10 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
             this, [this](bool) {
         notifyDirty();
     });
-    workflowux::configureExport(saveButton_, text("当前可编辑合并结果，原子写入一个目标文件"));
+    workflowux::configureExport(saveButton_, text("将当前可编辑合并结果保存到目标文件"));
     workflowux::installStandardShortcuts(this, mergeButton_, cancelButton_,
                                          previousConflictButton_, nextConflictButton_);
+    workflowux::installLinkedFontZoom(this, {basePreview_, leftPreview_, rightPreview_, outputEdit_});
     workflowux::setTabSequence({baseEdit_, baseButton_, leftEdit_, leftButton_,
                                 rightEdit_, rightButton_, mergeButton_, cancelButton_,
                                 rulesButton_, saveButton_, previousConflictButton_,

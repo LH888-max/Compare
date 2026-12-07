@@ -13,6 +13,7 @@ public:
     MediaCompareThread(const QString& leftPath,
                        const QString& rightPath,
                        QObject* parent = 0);
+    ~MediaCompareThread() override { requestCancel(); wait(); }
 
     void requestCancel();
     bool cancelRequested() const { return cancellation_.isCancelRequested(); }

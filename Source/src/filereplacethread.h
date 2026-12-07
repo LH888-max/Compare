@@ -19,6 +19,7 @@ public:
                       quint64 endOffset,
                       qint64 blockSize,
                       QObject* parent = 0);
+    ~FileReplaceThread() override { requestCancel(); wait(); }
 
     void requestCancel();
 

@@ -14,6 +14,7 @@ public:
                           const QString& rightPath,
                           const registrycompare::RegistryCompareOptions& options,
                           QObject* parent = 0);
+    ~RegistryCompareThread() override { requestCancel(); wait(); }
 
     void requestCancel();
     bool cancelRequested() const { return cancellation_.isCancelRequested(); }

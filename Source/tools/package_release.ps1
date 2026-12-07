@@ -12,9 +12,9 @@ $ErrorActionPreference = 'Stop'
 $sourceDir = Split-Path $PSScriptRoot -Parent
 $versionFile = Join-Path $sourceDir 'VERSION.txt'
 $versionText = Get-Content -LiteralPath $versionFile -Raw -Encoding utf8
-if ($versionText -notmatch '(?m)^Software-Version: (V(\d+)\.(\d+))\r?$') { throw 'VERSION.txt 版本号无效。' }
+if ($versionText -notmatch '(?m)^Software-Version: (v(\d+)\.(\d+)\.(\d+))\r?$') { throw 'VERSION.txt 版本号无效（需符合 SemVer 格式，如 v6.0.0）。' }
 $versionLabel = $Matches[1]
-$label = 'V{0}.{1:d2}' -f $Matches[2], [int]$Matches[3]
+$label = $versionLabel
 if ($versionText -notmatch '(?m)^Build: (\d{8}_\d{6})\r?$') { throw 'VERSION.txt 构建号无效。' }
 $expected = $label + '_' + $Matches[1]
 if (-not $ReleaseName) { $ReleaseName = $expected }

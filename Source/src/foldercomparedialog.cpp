@@ -392,14 +392,16 @@ public:
                 return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
             }
             if (entry.status == foldercompare::Equal) {
-                return dark ? QColor(24, 48, 36) : QColor(225, 245, 230);
+                return apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
             }
             if (entry.status == foldercompare::ReadError) {
                 return dark ? QColor(58, 42, 22) : QColor(255, 230, 190);
             }
-            if (entry.status == foldercompare::LeftOnly
-                || entry.status == foldercompare::RightOnly) {
-                return dark ? QColor(42, 33, 60) : QColor(242, 232, 255);
+            if (entry.status == foldercompare::LeftOnly) {
+                return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
+            }
+            if (entry.status == foldercompare::RightOnly) {
+                return apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark);
             }
             if (entry.status == foldercompare::LeftNewer) {
                 const bool leftCol = (index.column() == 0 || index.column() == 1

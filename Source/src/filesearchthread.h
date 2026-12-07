@@ -19,6 +19,7 @@ public:
                      qint64 blockSize,
                      bool backwards,
                      QObject* parent = 0);
+    ~FileSearchThread() override { requestCancel(); wait(); }
 
     void requestCancel();
 

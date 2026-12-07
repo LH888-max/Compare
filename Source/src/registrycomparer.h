@@ -28,6 +28,8 @@ struct RegistryDifference {
 
     DifferenceKind kind;
     QString identity;
+    QString keyPath;
+    QString valueName;
     QString typeA;
     QString valueA;
     QString typeB;

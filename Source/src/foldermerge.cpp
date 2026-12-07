@@ -81,11 +81,6 @@ CompareOutcome compareFileState(const FileState& left, const FileState& right, q
     return CompareOutcome::Same;
 }
 
-bool isMissing(const FileState& state)
-{
-    return !state.present;
-}
-
 } // namespace
 
 namespace foldermerge {

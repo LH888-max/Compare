@@ -515,7 +515,7 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     };
     for (QPushButton* button : previewButtons) {
         button->setProperty("compactAction", true);
-        button->setFixedWidth(64);
+        button->setMinimumWidth(64);
     }
     fitButton_->setToolTip(text("适应窗口"));
     rotateLeftButton_->setToolTip(text("向左旋转 90°"));
@@ -524,13 +524,13 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     flipVerticalButton_->setToolTip(text("垂直翻转"));
     previousRegionButton_->setToolTip(text("循环定位到上一个差异区域"));
     nextRegionButton_->setToolTip(text("循环定位到下一个差异区域"));
-    saveDifferenceButton_->setToolTip(text("原子保存未叠加导航框的 PNG 差异图"));
+    saveDifferenceButton_->setToolTip(text("保存未叠加导航框的 PNG 差异图"));
     previousRegionButton_->setProperty("compactAction", true);
     nextRegionButton_->setProperty("compactAction", true);
     saveDifferenceButton_->setProperty("compactAction", true);
     swapButton_->setProperty("compactAction", true);
-    previousRegionButton_->setFixedWidth(76);
-    nextRegionButton_->setFixedWidth(76);
+    previousRegionButton_->setMinimumWidth(76);
+    nextRegionButton_->setMinimumWidth(76);
     startButton_->setProperty("primaryAction", false);
     cancelButton_->setProperty("dangerAction", true);
     statusLabel_->setProperty("statusRole", true);

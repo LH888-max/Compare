@@ -4,17 +4,6 @@
 
 namespace foldersync {
 
-SyncPlan::SyncPlan()
-    : totalCount(0),
-      plannedCount(0),
-      leftToRightCount(0),
-      rightToLeftCount(0),
-      conflictCount(0),
-      skippedCount(0),
-      canExecute(false)
-{
-}
-
 OperationPlan::OperationPlan()
     : totalCount(0),
       plannedCount(0),
@@ -180,52 +169,6 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
         ? (result.plannedCount > 0)
         : (result.conflictCount == 0);
     return result;
-}
-
-SyncPlan buildBidirectionalPlan(const QVector<foldercompare::FolderEntry>& entries,
-                                const QString& leftRoot,
-                                const QString& rightRoot,
-                                qint64 timestampToleranceMs)
-{
-    SyncPlan plan;
-    plan.totalCount = entries.size();
-    const QDir left(leftRoot);
-    const QDir right(rightRoot);
-    for (int i = 0; i < entries.size(); ++i) {
-        const foldercompare::FolderEntry& entry = entries.at(i);
-        if (entry.isDirectory) {
-            ++plan.skippedCount;
-            continue;
-        }
-        const SyncAction action = recommendedAction(entry, timestampToleranceMs);
-        if (action == Conflict) {
-            ++plan.conflictCount;
-            continue;
-        }
-        if (action == NoAction) {
-            ++plan.skippedCount;
-            continue;
-        }
-
-        foldercopy::CopyOperation operation;
-        operation.relativePath = entry.relativePath;
-        if (action == CopyLeftToRight && !entry.leftPath.isEmpty()) {
-            operation.sourcePath = entry.leftPath;
-            operation.destinationPath = right.filePath(entry.relativePath);
-            ++plan.leftToRightCount;
-        } else if (action == CopyRightToLeft && !entry.rightPath.isEmpty()) {
-            operation.sourcePath = entry.rightPath;
-            operation.destinationPath = left.filePath(entry.relativePath);
-            ++plan.rightToLeftCount;
-        } else {
-            ++plan.conflictCount;
-            continue;
-        }
-        plan.operations.append(operation);
-    }
-    plan.plannedCount = plan.operations.size();
-    plan.canExecute = plan.conflictCount == 0;
-    return plan;
 }
 
 } // namespace foldersync

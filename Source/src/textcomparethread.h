@@ -13,6 +13,7 @@ class TextCompareThread : public QThread {
 public:
     explicit TextCompareThread(const texttask::TextTaskRequest& request,
                       QObject* parent = 0);
+    ~TextCompareThread() override { requestCancel(); wait(); }
 
     void requestCancel();
     const texttask::TextTaskRequest& request() const { return request_; }

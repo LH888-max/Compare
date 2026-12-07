@@ -14,6 +14,7 @@ public:
                         const QString& rightRoot,
                         const foldercompare::FolderCompareOptions& options,
                         QObject* parent = 0);
+    ~FolderCompareThread() override { requestCancel(); wait(); }
 
     void requestCancel();
     bool cancelRequested() const { return cancellation_.isCancelRequested(); }

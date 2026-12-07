@@ -1,5 +1,6 @@
 #include "tablecomparedialog.h"
 #include "apptheme.h"
+#include "apptheme.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -225,10 +226,10 @@ int main(int argc, char* argv[])
     loop.exec();
 
     const bool dark = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-    const QColor sameBg = dark ? QColor(24, 48, 36) : QColor(225, 245, 230);
-    const QColor modLeftBg = dark ? QColor(68, 30, 36) : QColor(255, 205, 210);
-    const QColor modRightBg = dark ? QColor(24, 54, 38) : QColor(210, 240, 220);
-    const QColor diffRowBg = dark ? QColor(62, 30, 36) : QColor(255, 225, 228);
+    const QColor sameBg = apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
+    const QColor modLeftBg = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
+    const QColor modRightBg = apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
+    const QColor diffRowBg = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
     failures += !require(start->isEnabled() && !cancel->isEnabled()
                          && table->model()->rowCount() == 9,
                          "table all filter should display both differing and identical rows");

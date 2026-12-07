@@ -14,6 +14,7 @@ public:
                        const QString& rightPath,
                        const tablecompare::TableCompareOptions& options,
                        QObject* parent = 0);
+    ~TableCompareThread() override { requestCancel(); wait(); }
 
     void requestCancel();
     bool cancelRequested() const { return cancellation_.isCancelRequested(); }

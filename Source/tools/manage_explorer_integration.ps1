@@ -136,11 +136,8 @@ try {
                                   [Microsoft.Win32.RegistryValueKind]::String)
                 $verbKey.SetValue('Icon', $definition.Icon,
                                   [Microsoft.Win32.RegistryValueKind]::String)
-                if ($definition.MultiSelectModel) {
-                    $verbKey.SetValue('MultiSelectModel', $definition.MultiSelectModel,
-                                      [Microsoft.Win32.RegistryValueKind]::String)
-                }
-                $verbKey.SetValue('MultiSelectModel', 'Single',
+                $multiModel = if ($definition.MultiSelectModel) { $definition.MultiSelectModel } else { 'Single' }
+                $verbKey.SetValue('MultiSelectModel', $multiModel,
                                   [Microsoft.Win32.RegistryValueKind]::String)
                 $commandKey = $verbKey.CreateSubKey('command', $true)
                 if ($null -eq $commandKey) {
@@ -187,7 +184,8 @@ try {
             }
             Assert-RegistryValue -Key $verbKey -Name '' -Expected $definition.DisplayName -Description '显示名称'
             Assert-RegistryValue -Key $verbKey -Name 'Icon' -Expected $definition.Icon -Description '图标路径'
-            Assert-RegistryValue -Key $verbKey -Name 'MultiSelectModel' -Expected 'Single' -Description '单选模型'
+            $expectedMultiModel = if ($definition.MultiSelectModel) { $definition.MultiSelectModel } else { 'Single' }
+            Assert-RegistryValue -Key $verbKey -Name 'MultiSelectModel' -Expected $expectedMultiModel -Description '多选模型'
             $commandKey = $verbKey.OpenSubKey('command', $false)
             if ($null -eq $commandKey) {
                 throw "资源管理器集成审计失败：缺少 $($definition.RelativeKey)\command。"

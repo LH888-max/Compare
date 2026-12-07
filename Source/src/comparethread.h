@@ -17,6 +17,7 @@ public:
                   const QString& pathB,
                   const bincompare::CompareOptions& options,
                   QObject* parent = 0);
+    ~CompareThread() override { requestCancel(); wait(); }
 
     void requestCancel();
 

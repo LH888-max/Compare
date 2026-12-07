@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QMap>
 #include <QSaveFile>
 #include <QTemporaryDir>
@@ -189,7 +190,8 @@ bool canonicalizeRegistry(const QString& sourcePath,
                           const std::function<void(quint64, quint64)>& updateProgress,
                           quint64* entries,
                           QString* error,
-                          bool* canceled)
+                          bool* canceled,
+                          QHash<QString, QPair<QString, QString>>* slashValueSplits = nullptr)
 {
     QFile source(sourcePath);
     if (!source.open(QIODevice::ReadOnly)) {
@@ -311,6 +313,10 @@ bool canonicalizeRegistry(const QString& sourcePath,
             }
             const QString identity = name.isEmpty() ? QStringLiteral("D:") + currentKey
                 : QStringLiteral("V:") + currentKey + QLatin1Char('\\') + name.toCaseFolded();
+            if (slashValueSplits && !name.isEmpty() && name.contains(QLatin1Char('\\'))
+                && slashValueSplits->size() < 100000) {
+                slashValueSplits->insert(identity, qMakePair(currentKey, name));
+            }
             if (!writeRecord(&output, identity, type, data, error)) {
                 return false;
             }
@@ -409,6 +415,7 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
     bool canceled = false;
     const QString canonicalA = QDir(temporaryDirectory.path()).filePath(QStringLiteral("left.tsv"));
     const QString canonicalB = QDir(temporaryDirectory.path()).filePath(QStringLiteral("right.tsv"));
+    QHash<QString, QPair<QString, QString>> slashValueSplits;
     result.progress.phase = ReadingLeft;
     if (!canonicalizeRegistry(pathA, canonicalA, options.maxLogicalLineBytes,
                               shouldCancel,
@@ -417,7 +424,8 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
                                   result.progress.entriesA = entries;
                                   emitProgress();
                               },
-                              &result.progress.entriesA, &result.error, &canceled)) {
+                              &result.progress.entriesA, &result.error, &canceled,
+                              &slashValueSplits)) {
         result.canceled = canceled;
         return result;
     }
@@ -429,7 +437,8 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
                                   result.progress.entriesB = entries;
                                   emitProgress();
                               },
-                              &result.progress.entriesB, &result.error, &canceled)) {
+                              &result.progress.entriesB, &result.error, &canceled,
+                              &slashValueSplits)) {
         result.canceled = canceled;
         return result;
     }
@@ -463,6 +472,11 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
         difference.kind = source.kind == tablecompare::LeftOnly ? LeftOnly
             : source.kind == tablecompare::RightOnly ? RightOnly : Modified;
         difference.identity = source.key;
+        const auto splitIt = slashValueSplits.constFind(source.key);
+        if (splitIt != slashValueSplits.constEnd()) {
+            difference.keyPath = splitIt.value().first;
+            difference.valueName = splitIt.value().second;
+        }
         difference.typeA = capturedField(source, true, 1);
         difference.valueA = capturedField(source, true, 2);
         difference.typeB = capturedField(source, false, 1);
@@ -612,13 +626,20 @@ bool exportRegistryPatch(const QVector<RegistryDifference>& differences,
                                              : QStringLiteral("-");
             keyLines[key].append(QStringLiteral("@=") + rhs);
         } else if (diff.identity.startsWith(QStringLiteral("V:"))) {
-            const QString body = diff.identity.mid(2);
-            const int slash = body.lastIndexOf(QLatin1Char('\\'));
-            if (slash <= 0 || slash + 1 >= body.size()) {
-                continue;
+            QString key;
+            QString valName;
+            if (!diff.keyPath.isEmpty() && !diff.valueName.isEmpty()) {
+                key = restoreHiveCasing(diff.keyPath);
+                valName = diff.valueName;
+            } else {
+                const QString body = diff.identity.mid(2);
+                const int slash = body.lastIndexOf(QLatin1Char('\\'));
+                if (slash <= 0 || slash + 1 >= body.size()) {
+                    continue;
+                }
+                key = restoreHiveCasing(body.left(slash));
+                valName = body.mid(slash + 1);
             }
-            const QString key = restoreHiveCasing(body.left(slash));
-            const QString valName = body.mid(slash + 1);
             const QString rhs = targetExists ? formatRegValue(targetType, targetValue)
                                              : QStringLiteral("-");
             keyLines[key].append(quoteRegString(valName) + QLatin1Char('=') + rhs);

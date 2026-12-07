@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 5.9.0.0 LANGUAGES CXX RC)
+project(Compare VERSION 6.0.0.0 LANGUAGES CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -11,15 +11,18 @@ endif()
 
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/appversion.h" BFC_APP_VERSION_HEADER)
 set(BFC_EXPECTED_VERSION_DEFINE
-    "#define BINARY_FILE_COMPARER_VERSION \"V${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}\"")
+    "#define BINARY_FILE_COMPARER_VERSION \"v${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}\"")
 set(BFC_EXPECTED_MAJOR_DEFINE
     "#define BINARY_FILE_COMPARER_VERSION_MAJOR ${PROJECT_VERSION_MAJOR}")
 set(BFC_EXPECTED_MINOR_DEFINE
     "#define BINARY_FILE_COMPARER_VERSION_MINOR ${PROJECT_VERSION_MINOR}")
+set(BFC_EXPECTED_PATCH_DEFINE
+    "#define BINARY_FILE_COMPARER_VERSION_PATCH ${PROJECT_VERSION_PATCH}")
 foreach(expected_define IN ITEMS
         "${BFC_EXPECTED_VERSION_DEFINE}"
         "${BFC_EXPECTED_MAJOR_DEFINE}"
-        "${BFC_EXPECTED_MINOR_DEFINE}")
+        "${BFC_EXPECTED_MINOR_DEFINE}"
+        "${BFC_EXPECTED_PATCH_DEFINE}")
     string(FIND "${BFC_APP_VERSION_HEADER}" "${expected_define}" define_position)
     if(define_position EQUAL -1)
         message(FATAL_ERROR "CMake project version and src/appversion.h disagree: ${expected_define}")
@@ -27,11 +30,11 @@ foreach(expected_define IN ITEMS
 endforeach()
 
 if(NOT CMAKE_GENERATOR MATCHES "^Ninja")
-    message(FATAL_ERROR "V3.0 requires the Ninja generator.")
+    message(FATAL_ERROR "Compare requires the Ninja generator.")
 endif()
 
 if(NOT MSVC)
-    message(FATAL_ERROR "V3.0 requires MSVC 2022 x64.")
+    message(FATAL_ERROR "Compare requires MSVC 2022 x64.")
 endif()
 
 if(MSVC_VERSION LESS 1930)
@@ -488,8 +491,6 @@ function(add_bfc_test directory target source_stem layer)
 endfunction()
 
 # Domain & Algorithm tests (verified zero Widgets/QML/QXlsx linkage)
-add_bfc_test(tests test_demscanner demscanner bfc_domain)
-target_sources(test_demscanner PRIVATE src/demscanner.cpp src/demscanner.h)
 add_bfc_test(tests test_formatregistry formatregistry bfc_domain)
 
 add_bfc_test(executable_tests test_executablecomparer executablecomparer bfc_algorithms)

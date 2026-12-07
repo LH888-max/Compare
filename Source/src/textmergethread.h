@@ -15,6 +15,7 @@ public:
                     const QString& rightPath,
                     const textmerge::TextMergeOptions& options,
                     QObject* parent = 0);
+    ~TextMergeThread() override { requestCancel(); wait(); }
 
     void requestCancel();
     bool cancelRequested() const { return cancellation_.isCancelRequested(); }

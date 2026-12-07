@@ -102,9 +102,10 @@ int main(int argc, char* argv[])
         QVector<foldercompare::FolderEntry>()
             << leftOnly << rightOnly << leftNewer << rightNewer
             << conflict << missingTime << equal;
-    const foldersync::SyncPlan plan = foldersync::buildBidirectionalPlan(
-        entries, QStringLiteral("C:/left"), QStringLiteral("D:/right"));
-    failures += !require(plan.operations.size() == 4
+    const foldersync::OperationPlan plan = foldersync::buildOperationPlan(
+        entries, QStringLiteral("C:/left"), QStringLiteral("D:/right"),
+        foldersync::UpdateBoth);
+    failures += !require(plan.plan.operations.size() == 4
                          && plan.totalCount == 7
                          && plan.plannedCount == 4
                          && plan.leftToRightCount == 2
@@ -113,9 +114,9 @@ int main(int argc, char* argv[])
                          && plan.skippedCount == 1
                          && !plan.canExecute,
                          "plan should expose a non-executable conflict summary");
-    failures += !require(plan.operations.at(0).destinationPath
+    failures += !require(plan.plan.operations.at(0).destinationPath
                              == QStringLiteral("D:/right/left-only.bin")
-                         && plan.operations.at(1).destinationPath
+                         && plan.plan.operations.at(1).destinationPath
                              == QStringLiteral("C:/left/right-only.bin"),
                          "plan should preserve relative paths under the opposite root");
 
@@ -174,14 +175,19 @@ int main(int argc, char* argv[])
     foldercompare::FolderEntry actualRightOnly = entry(
         foldercompare::RightOnly, QStringLiteral("from-right.bin"));
     actualRightOnly.rightPath = rightSource;
-    const foldersync::SyncPlan actualPlan = foldersync::buildBidirectionalPlan(
+    foldersync::OperationPlan actualPlan = foldersync::buildOperationPlan(
         QVector<foldercompare::FolderEntry>() << actualLeftOnly << actualRightOnly,
         actualLeft,
-        actualRight);
-    const foldercopy::CopyResult copyResult = foldercopy::copyFilesAtomically(
-        actualPlan.operations, 3);
-    failures += !require(copyResult.ok && !copyResult.canceled,
-                         "planned bidirectional sync should execute through atomic copying");
+        actualRight,
+        foldersync::UpdateBoth);
+    const QString syncJournal = directory.filePath(QStringLiteral("sync.journal"));
+    QString prepError;
+    failures += !require(folderoperation::preparePlan(&actualPlan.plan, &prepError),
+                         "sync plan should prepare cleanly");
+    const folderoperation::Result execResult = folderoperation::executePlan(
+        &actualPlan.plan, syncJournal, 4096);
+    failures += !require(execResult.ok && !execResult.canceled,
+                         "planned bidirectional sync should execute through folderoperation");
     failures += !require(actualPlan.totalCount == 2
                              && actualPlan.plannedCount == 2
                              && actualPlan.canExecute,
@@ -207,12 +213,13 @@ int main(int argc, char* argv[])
                              && dirMirror.skippedCount == 1
                              && dirMirror.plan.operations.at(0).relativePath == QStringLiteral("from-left.bin"),
                          "buildOperationPlan should skip directory entries cleanly");
-    const foldersync::SyncPlan dirBi = foldersync::buildBidirectionalPlan(
+    const foldersync::OperationPlan dirBi = foldersync::buildOperationPlan(
         QVector<foldercompare::FolderEntry>() << emptyDir << actualLeftOnly,
         actualLeft,
-        actualRight);
+        actualRight,
+        foldersync::UpdateBoth);
     failures += !require(dirBi.canExecute && dirBi.plannedCount == 1 && dirBi.skippedCount == 1,
-                         "buildBidirectionalPlan should skip directory entries cleanly");
+                         "buildOperationPlan UpdateBoth should skip directory entries cleanly");
 
     // V5.8-1: Per-item conflict resolution overrides and non-blocking partial sync
     {

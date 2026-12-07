@@ -32,6 +32,7 @@
 #include "workflowux.h"
 
 #include <QAction>
+#include <QAbstractItemView>
 #include <QAbstractButton>
 #include <QApplication>
 #include <QCheckBox>
@@ -504,7 +505,7 @@ CompareWindow::CompareWindow(QWidget* parent)
       deleteByteAction_(new QAction(text("删除当前字节"), this)),
       undoEditAction_(new QAction(text("撤销字节修改"), this)),
       redoEditAction_(new QAction(text("重做字节修改"), this)),
-      workbenchAction_(new QAction(text("工作台"), this)),
+      workbenchAction_(new QAction(text("主页"), this)),
       viewRecompareAction_(new QAction(text("重新比较"), this)),
       nextFileAction_(new QAction(text("下一差异文件"), this)),
       prevFileAction_(new QAction(text("上一差异文件"), this)),
@@ -564,7 +565,7 @@ CompareWindow::CompareWindow(QWidget* parent)
 
     setWindowFlags(windowFlags() | Qt::FramelessWindowHint);
     setWindowIcon(QIcon(QStringLiteral(":/app/app_icon.ico")));
-    setWindowTitle(QCoreApplication::applicationVersion());
+    setWindowTitle(text("Compare 对比大师"));
     setAcceptDrops(true);
     resize(1360, 860);
     setMinimumSize(760, 520);
@@ -677,7 +678,9 @@ CompareWindow::CompareWindow(QWidget* parent)
     settingsAction->setObjectName(QStringLiteral("settingsAction"));
     QAction* cmdPaletteAction = new QAction(text("命令面板"), this);
     cmdPaletteAction->setObjectName(QStringLiteral("cmdPaletteAction"));
-    cmdPaletteAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+K")));
+    cmdPaletteAction->setProperty("customShortcutId", QStringLiteral("cmdPalette"));
+    const QString cmdPaletteSeq = apptheme::customShortcut(QStringLiteral("cmdPalette"));
+    cmdPaletteAction->setShortcut(QKeySequence(cmdPaletteSeq.isEmpty() ? QStringLiteral("Ctrl+K") : cmdPaletteSeq));
     cmdPaletteAction->setShortcutContext(Qt::WindowShortcut);
     addAction(cmdPaletteAction);
     connect(cmdPaletteAction, &QAction::triggered, this, &CompareWindow::showCmdPalette);
@@ -685,7 +688,9 @@ CompareWindow::CompareWindow(QWidget* parent)
     QShortcut* saveShortcut = new QShortcut(QKeySequence::Save, this);
     saveShortcut->setContext(Qt::WindowShortcut);
     connect(saveShortcut, &QShortcut::activated, this, &CompareWindow::saveActiveOrSession);
-    QShortcut* printShortcut = new QShortcut(QKeySequence::Print, this);
+    const QString printSeq = apptheme::customShortcut(QStringLiteral("printPreview"));
+    QShortcut* printShortcut = new QShortcut(printSeq.isEmpty() ? QKeySequence(QKeySequence::Print) : QKeySequence(printSeq), this);
+    printShortcut->setProperty("customShortcutId", QStringLiteral("printPreview"));
     printShortcut->setContext(Qt::WindowShortcut);
     connect(printShortcut, &QShortcut::activated, this, [this]() { printActivePage(false); });
     QShortcut* closeTabSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+W")), this);
@@ -2746,7 +2751,7 @@ void CompareWindow::showWorkbench()
         && (taskRunning(sessions_.at(currentIndex))
             || leftHexEdit_->hasEdits() || rightHexEdit_->hasEdits())) {
         QMessageBox::warning(this,
-                             text("无法切换到工作台"),
+                             text("无法切换到主页"),
                              text("请先结束当前二进制任务并保存或放弃字节修改。"));
         return;
     }
@@ -2767,7 +2772,7 @@ void CompareWindow::showWorkbench()
     statusBar()->hide();
     showBinaryMenu(false);
     syncMenus();
-    setWindowTitle(text("工作台"));
+    setWindowTitle(text("主页 - Compare 对比大师"));
 }
 
 QString CompareWindow::workflowTitle(const QString& workflowId) const
@@ -2779,8 +2784,8 @@ QString CompareWindow::workflowTitle(const QString& workflowId) const
     if (workflowId == QLatin1String("merge")) return text("三方文本合并");
     if (workflowId == QLatin1String("foldermerge")) return text("三方文件夹合并");
     if (workflowId == QLatin1String("image")) return text("图像比较");
-    if (workflowId == QLatin1String("archive")) return text("ZIP / ZIP64 比较");
-    if (workflowId == QLatin1String("table")) return text("CSV / TSV / HTML 表格比较");
+    if (workflowId == QLatin1String("archive")) return text("压缩包比较");
+    if (workflowId == QLatin1String("table")) return text("表格比较");
     if (workflowId == QLatin1String("executable")) return text("EXE / DLL 信息比较");
     if (workflowId == QLatin1String("media")) return text("媒体标签比较");
     if (workflowId == QLatin1String("registry")) return text("注册表比较");
@@ -3286,6 +3291,21 @@ void CompareWindow::wireHexViewPair(HexViewWidget* left, HexViewWidget* right)
     right->setProperty("binaryInputSide", static_cast<int>(bincompare::BinaryInputSide::Right));
     left->setAccessibleName(text("左侧二进制十六进制结果"));
     right->setAccessibleName(text("右侧二进制十六进制结果"));
+    auto zoomPair = [left, right](int delta) {
+        int nextSize = apptheme::monoFontSize();
+        if (delta != 0) {
+            const int cur = left->font().pointSize() > 0 ? left->font().pointSize() : apptheme::monoFontSize();
+            nextSize = qBound(8, cur + delta, 24);
+        }
+        QFont lf = left->font();
+        lf.setPointSize(nextSize);
+        left->setFont(lf);
+        QFont rf = right->font();
+        rf.setPointSize(nextSize);
+        right->setFont(rf);
+    };
+    connect(left, &HexViewWidget::fontZoomRequested, this, zoomPair);
+    connect(right, &HexViewWidget::fontZoomRequested, this, zoomPair);
     connect(left, &HexViewWidget::contentsEdited, this, [this, left]() {
         if (left == leftHexEdit_) {
             binaryContentEdited();
@@ -8709,13 +8729,10 @@ void CompareWindow::applyStyle()
     }
 
     const QFont mono = apptheme::monoFont();
-    if (leftHexEdit_) {
-        leftHexEdit_->setFont(mono);
-        leftHexEdit_->viewport()->update();
-    }
-    if (rightHexEdit_) {
-        rightHexEdit_->setFont(mono);
-        rightHexEdit_->viewport()->update();
+    const QList<HexViewWidget*> hexViews = findChildren<HexViewWidget*>();
+    for (HexViewWidget* hv : hexViews) {
+        hv->setFont(mono);
+        hv->viewport()->update();
     }
     const QList<QPlainTextEdit*> editors = findChildren<QPlainTextEdit*>();
     for (QPlainTextEdit* ed : editors) {
@@ -8723,6 +8740,17 @@ void CompareWindow::applyStyle()
             || ed->objectName().contains(QStringLiteral("Output"))) {
             ed->setFont(mono);
         }
+    }
+    workflowux::refreshCustomShortcuts(this);
+    if (QAction* cmdAct = findChild<QAction*>(QStringLiteral("cmdPaletteAction"))) {
+        const QString seq = apptheme::customShortcut(QStringLiteral("cmdPalette"));
+        if (!seq.isEmpty()) {
+            cmdAct->setShortcut(QKeySequence(seq));
+        }
+    }
+    const QList<QAbstractItemView*> itemViews = findChildren<QAbstractItemView*>();
+    for (QAbstractItemView* iv : itemViews) {
+        if (iv->viewport()) iv->viewport()->update();
     }
 
     startButton_->setObjectName(text("primaryButton"));

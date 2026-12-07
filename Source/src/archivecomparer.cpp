@@ -577,7 +577,6 @@ public:
             }
             const uInt before = zs_.avail_out;
             const int rc = inflate(&zs_, Z_NO_FLUSH);
-            if (zs_.avail_out < before) producedAny_ = true;
             if (rc == Z_STREAM_END) {
                 if (zs_.avail_in < 2 && !file_.atEnd()) {
                     const uInt carry = zs_.avail_in;
@@ -616,7 +615,6 @@ private:
     z_stream zs_ = {};
     bool initialized_ = false;
     bool eof_ = false;
-    bool producedAny_ = false;
     QByteArray inBuf_;
 };
 
@@ -1032,7 +1030,11 @@ bool extractTarStreamEntry(ByteStream& stream,
             return false;
         }
         quint64 size = 0;
-        parseTarOctal(header + 124, 12, &size);
+        if (!parseTarOctal(header + 124, 12, &size)
+            || size > (std::numeric_limits<quint64>::max)() - 511ull) {
+            if (error) *error = text("归档 TAR 条目大小字段无效或超出上限。");
+            return false;
+        }
         const char typeFlag = header[156];
         const quint64 paddedSize = ((size + 511ull) / 512ull) * 512ull;
 
@@ -1065,6 +1067,10 @@ bool extractTarStreamEntry(ByteStream& stream,
         }
 
         if (hasPaxSize) size = nextPaxSize;
+        if (size > (std::numeric_limits<quint64>::max)() - 511ull) {
+            if (error) *error = text("归档 TAR/PAX 条目大小超出安全上限。");
+            return false;
+        }
         const quint64 effectivePadded = ((size + 511ull) / 512ull) * 512ull;
 
         QString entryPath;

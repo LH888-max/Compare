@@ -1,5 +1,6 @@
 #include "registrycomparedialog.h"
 
+#include "apptheme.h"
 #include "formatregistry.h"
 #include "printbus.h"
 #include "registrycomparethread.h"
@@ -104,13 +105,13 @@ public:
                 && difference.typeA != difference.typeB;
             const bool valueChanged = difference.kind == registrycompare::Modified
                 && difference.valueA != difference.valueB;
-            const QColor changedRed = dark ? QColor(74, 30, 38) : QColor(255, 205, 210);
-            const QColor changedGreen = dark ? QColor(24, 56, 40) : QColor(210, 240, 220);
+            const QColor changedRed = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
+            const QColor changedGreen = apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
             if (typeChanged && index.column() == 2) return changedRed;
             if (typeChanged && index.column() == 4) return changedGreen;
             if (valueChanged && index.column() == 3) return changedRed;
             if (valueChanged && index.column() == 5) return changedGreen;
-            return dark ? QColor(62, 30, 36) : QColor(255, 225, 228);
+            return changedRed;
         }
         if (role == Qt::UserRole + 1) {
             return difference.kind != registrycompare::Equal;

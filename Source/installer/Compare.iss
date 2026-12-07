@@ -1,11 +1,11 @@
 ﻿#ifndef MyAppVersion
-  #define MyAppVersion "5.9"
+  #define MyAppVersion "6.0.0"
 #endif
 #ifndef MyAppVersionLabel
-  #define MyAppVersionLabel "V5.9"
+  #define MyAppVersionLabel "v6.0.0"
 #endif
 #ifndef MyAppBuild
-  #define MyAppBuild "20261207_132000"
+  #define MyAppBuild "20261207_143000"
 #endif
 #ifndef MyRuntimeDir
   #error "MyRuntimeDir must be defined"
@@ -17,7 +17,7 @@
   #error "MyOutputDir must be defined"
 #endif
 #ifndef MyOutputBaseFilename
-  #define MyOutputBaseFilename "Compare_V5.9_Setup_x64"
+  #define MyOutputBaseFilename "Compare_v6.0.0_Setup_x64"
 #endif
 
 [Setup]
@@ -46,9 +46,9 @@ ChangesAssociations=yes
 AppMutex=CompareAppMutex_7E8E6F2B
 CloseApplications=yes
 RestartApplications=yes
-VersionInfoVersion={#MyAppVersion}.0.0
+VersionInfoVersion={#MyAppVersion}.0
 VersionInfoProductName=Compare
-VersionInfoProductVersion={#MyAppVersion}.0.0
+VersionInfoProductVersion={#MyAppVersion}.0
 VersionInfoProductTextVersion={#MyAppVersionLabel}
 VersionInfoDescription=Compare {#MyAppVersionLabel} ({#MyAppBuild}) Windows x64 安装程序
 VersionInfoCopyright=Copyright (C) 李昊
@@ -106,6 +106,11 @@ Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareToLeft"; ValueType: 
 Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareToLeft"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Single"; Tasks: explorermenu
 Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareToLeft\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Compare.exe"" --shell-compare-to ""%1"""; Tasks: explorermenu
 
+Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareSelected"; ValueType: string; ValueName: ""; ValueData: "Compare：直接比较所选"; Flags: uninsdeletekey; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareSelected"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Compare.exe"",0"; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareSelected"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareSelected\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Compare.exe"" --shell-compare-selected ""%1"""; Tasks: explorermenu
+
 ; Windows 资源管理器文件夹右键菜单
 Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.SelectLeft"; ValueType: string; ValueName: ""; ValueData: "Compare：选择为左侧"; Flags: uninsdeletekey; Tasks: explorermenu
 Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.SelectLeft"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Compare.exe"",0"; Tasks: explorermenu
@@ -116,6 +121,11 @@ Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareToLeft"; Val
 Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareToLeft"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Compare.exe"",0"; Tasks: explorermenu
 Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareToLeft"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Single"; Tasks: explorermenu
 Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareToLeft\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Compare.exe"" --shell-compare-to ""%1"""; Tasks: explorermenu
+
+Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareSelected"; ValueType: string; ValueName: ""; ValueData: "Compare：直接比较所选"; Flags: uninsdeletekey; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareSelected"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Compare.exe"",0"; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareSelected"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareSelected\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Compare.exe"" --shell-compare-selected ""%1"""; Tasks: explorermenu
 
 ; .bfcsession 会话文件关联
 Root: HKA; Subkey: "Software\Classes\.bfcsession"; ValueType: string; ValueName: ""; ValueData: "Compare.SessionFile"; Flags: uninsdeletevalue; Tasks: associate

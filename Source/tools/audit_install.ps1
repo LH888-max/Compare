@@ -6,10 +6,32 @@ param(
     [string]$RuntimeDir,
 
     [string]$QtRoot = 'C:\Qt\6.8.3\msvc2022_64',
-    [string]$Dumpbin = 'C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\dumpbin.exe'
+    [string]$Dumpbin = ''
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($Dumpbin)) {
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    if (Test-Path -LiteralPath $vswhere -PathType Leaf) {
+        $vsPath = (& $vswhere -latest -version '[17.0,18.0)' -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
+        if (-not [string]::IsNullOrWhiteSpace($vsPath)) {
+            $msvcBase = Join-Path $vsPath 'VC\Tools\MSVC'
+            if (Test-Path -LiteralPath $msvcBase -PathType Container) {
+                $latestTool = Get-ChildItem -LiteralPath $msvcBase -Directory | Sort-Object Name -Descending | Select-Object -First 1
+                if ($null -ne $latestTool) {
+                    $candidate = Join-Path $latestTool.FullName 'bin\Hostx64\x64\dumpbin.exe'
+                    if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                        $Dumpbin = $candidate
+                    }
+                }
+            }
+        }
+    }
+}
+if ([string]::IsNullOrWhiteSpace($Dumpbin)) {
+    throw '找不到 dumpbin.exe，请安装 Visual Studio 2022 C++ 工具链或显式传入 -Dumpbin。'
+}
 
 $resolvedRuntime = (Resolve-Path -LiteralPath $RuntimeDir).Path
 $resolvedQtRoot = (Resolve-Path -LiteralPath $QtRoot).Path

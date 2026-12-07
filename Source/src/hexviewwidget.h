@@ -64,10 +64,12 @@ signals:
     void editStateChanged(bool modified);
     void contentsEdited();
     void selectionChanged(quint64 logicalOffset, quint64 length);
+    void fontZoomRequested(int deltaSteps);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    void changeEvent(QEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
@@ -139,6 +141,7 @@ private:
     bool editingEnabled_;
     qint64 loadedFileSize_ = -1;
     qint64 loadedFileMtimeMs_ = -1;
+    int wheelDeltaRemainder_ = 0;
 };
 
 #endif // HEXVIEWWIDGET_H

@@ -13,6 +13,7 @@ public:
     ExecutableCompareThread(const QString& leftPath,
                             const QString& rightPath,
                             QObject* parent = 0);
+    ~ExecutableCompareThread() override { requestCancel(); wait(); }
 
     void requestCancel();
     bool cancelRequested() const { return cancellation_.isCancelRequested(); }

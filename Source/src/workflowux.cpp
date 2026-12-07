@@ -2,17 +2,21 @@
 #include "apptheme.h"
 
 #include <QAbstractButton>
+#include <QAbstractScrollArea>
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QEvent>
 #include <QFont>
 #include <QFontDatabase>
+#include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
+#include <QPointer>
 #include <QProgressBar>
 #include <QShortcut>
 #include <QSizePolicy>
@@ -20,6 +24,7 @@
 #include <QTabBar>
 #include <QToolBar>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #include <QWidget>
 
 namespace {
@@ -29,12 +34,15 @@ QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
-void installShortcut(QWidget* owner, int key, QAbstractButton* button)
+void installShortcut(QWidget* owner, const QString& shortcutId, int fallbackKey, QAbstractButton* button)
 {
     if (!owner || !button) {
         return;
     }
-    QShortcut* shortcut = new QShortcut(QKeySequence(key), owner);
+    const QString custom = apptheme::customShortcut(shortcutId);
+    const QKeySequence seq = custom.isEmpty() ? QKeySequence(fallbackKey) : QKeySequence(custom);
+    QShortcut* shortcut = new QShortcut(seq, owner);
+    shortcut->setProperty("customShortcutId", shortcutId);
     shortcut->setContext(Qt::WidgetWithChildrenShortcut);
     QObject::connect(shortcut, &QShortcut::activated, button, [button]() {
         if (button->isEnabled()) {
@@ -42,6 +50,82 @@ void installShortcut(QWidget* owner, int key, QAbstractButton* button)
         }
     });
 }
+
+class LinkedFontZoomFilter : public QObject {
+public:
+    LinkedFontZoomFilter(QObject* parent, const QList<QWidget*>& targets)
+        : QObject(parent)
+    {
+        for (QWidget* target : targets) {
+            if (!target) continue;
+            targets_.append(QPointer<QWidget>(target));
+            target->installEventFilter(this);
+            if (auto* area = qobject_cast<QAbstractScrollArea*>(target)) {
+                if (area->viewport()) {
+                    area->viewport()->installEventFilter(this);
+                }
+            }
+        }
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        Q_UNUSED(watched);
+        if (!event) return false;
+        if (event->type() == QEvent::Wheel) {
+            auto* we = static_cast<QWheelEvent*>(event);
+            if ((we->modifiers() & Qt::ControlModifier) && we->angleDelta().y() != 0) {
+                applyZoom(we->angleDelta().y() > 0 ? 1 : -1);
+                we->accept();
+                return true;
+            }
+        } else if (event->type() == QEvent::KeyPress) {
+            auto* ke = static_cast<QKeyEvent*>(event);
+            if ((ke->modifiers() & Qt::ControlModifier) && !(ke->modifiers() & Qt::AltModifier)) {
+                if (ke->key() == Qt::Key_Plus || ke->key() == Qt::Key_Equal) {
+                    applyZoom(1);
+                    ke->accept();
+                    return true;
+                }
+                if (ke->key() == Qt::Key_Minus) {
+                    applyZoom(-1);
+                    ke->accept();
+                    return true;
+                }
+                if (ke->key() == Qt::Key_0) {
+                    applyZoom(0);
+                    ke->accept();
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+private:
+    void applyZoom(int delta)
+    {
+        int nextSize = apptheme::monoFontSize();
+        if (delta != 0) {
+            for (const QPointer<QWidget>& ptr : targets_) {
+                if (ptr) {
+                    const int cur = ptr->font().pointSize() > 0 ? ptr->font().pointSize() : apptheme::monoFontSize();
+                    nextSize = qBound(8, cur + delta, 24);
+                    break;
+                }
+            }
+        }
+        for (const QPointer<QWidget>& ptr : targets_) {
+            if (!ptr) continue;
+            QFont f = ptr->font();
+            f.setPointSize(nextSize);
+            ptr->setFont(f);
+        }
+    }
+
+    QList<QPointer<QWidget>> targets_;
+};
 
 void configureBrowseButton(QAbstractButton* browse, const QString& accessibleName)
 {
@@ -297,10 +381,33 @@ void installStandardShortcuts(QWidget* owner,
                               QAbstractButton* previous,
                               QAbstractButton* next)
 {
-    installShortcut(owner, Qt::Key_F5, start);
-    installShortcut(owner, Qt::Key_Escape, cancel);
-    installShortcut(owner, Qt::Key_F7, previous);
-    installShortcut(owner, Qt::Key_F8, next);
+    installShortcut(owner, QStringLiteral("recompare"), Qt::Key_F5, start);
+    installShortcut(owner, QStringLiteral("cancelTask"), Qt::Key_Escape, cancel);
+    installShortcut(owner, QStringLiteral("prevDiff"), Qt::Key_F7, previous);
+    installShortcut(owner, QStringLiteral("nextDiff"), Qt::Key_F8, next);
+}
+
+void refreshCustomShortcuts(QWidget* root)
+{
+    if (!root) return;
+    const QList<QShortcut*> shortcuts = root->findChildren<QShortcut*>();
+    for (QShortcut* sc : shortcuts) {
+        const QString id = sc->property("customShortcutId").toString();
+        if (!id.isEmpty()) {
+            const QString seq = apptheme::customShortcut(id);
+            if (!seq.isEmpty()) {
+                sc->setKey(QKeySequence(seq));
+            }
+        }
+    }
+}
+
+void installLinkedFontZoom(QWidget* owner, const QList<QWidget*>& targets)
+{
+    if (!owner || targets.isEmpty()) {
+        return;
+    }
+    new LinkedFontZoomFilter(owner, targets);
 }
 
 void configurePathField(QLabel* label,

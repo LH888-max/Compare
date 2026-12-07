@@ -1,5 +1,7 @@
 #include "printbus.h"
 
+#include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -165,7 +167,9 @@ bool exportPdf(const PrintJob& job, const QString& pdfPath, QString* error)
         return false;
     }
 
-    const QString tempPath = trimmed + QStringLiteral(".compare-pdf-tmp");
+    const QString tempPath = trimmed + QStringLiteral(".compare-pdf-%1-%2.tmp")
+        .arg(QCoreApplication::applicationPid())
+        .arg(QDateTime::currentMSecsSinceEpoch());
     QFile::remove(tempPath);
     {
         QPdfWriter writer(tempPath);

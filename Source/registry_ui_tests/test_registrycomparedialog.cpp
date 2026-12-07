@@ -1,4 +1,5 @@
 #include "registrycomparedialog.h"
+#include "apptheme.h"
 
 #include <QApplication>
 #include <QColor>
@@ -135,8 +136,8 @@ int main(int argc, char* argv[])
     failures += !require(locked && start->isEnabled() && !cancel->isEnabled(),
                          "registry controls should lock only while the worker runs");
     const bool darkHost = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-    const QColor expectedLeftBg = darkHost ? QColor(74, 30, 38) : QColor(255, 205, 210);
-    const QColor expectedRightBg = darkHost ? QColor(24, 56, 40) : QColor(210, 240, 220);
+    const QColor expectedLeftBg = apptheme::diffColor(apptheme::DiffColorRole::Different, darkHost);
+    const QColor expectedRightBg = apptheme::diffColor(apptheme::DiffColorRole::Equal, darkHost);
     const bool semanticFieldsVisible = table->model()->columnCount() == 7
                          && table->model()->rowCount() == 4
                          && table->model()->index(0, 0).data().toString()

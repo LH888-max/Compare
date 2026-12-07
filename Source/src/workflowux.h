@@ -133,6 +133,8 @@ void installStandardShortcuts(QWidget* owner,
                               QAbstractButton* cancel,
                               QAbstractButton* previous = 0,
                               QAbstractButton* next = 0);
+void refreshCustomShortcuts(QWidget* root);
+void installLinkedFontZoom(QWidget* owner, const QList<QWidget*>& targets);
 void configurePathField(QLabel* label,
                         QLineEdit* edit,
                         QAbstractButton* browse,

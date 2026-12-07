@@ -16,6 +16,7 @@
 #include <QHeaderView>
 #include <QKeySequenceEdit>
 #include <QLabel>
+#include <QMessageBox>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -246,7 +247,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
 
     QHBoxLayout* sizeRow = new QHBoxLayout();
     monoSizeSlider_->setObjectName(QStringLiteral("settingsMonoSize"));
-    monoSizeSlider_->setRange(9, 14);
+    monoSizeSlider_->setRange(8, 24);
     monoSizeSlider_->setValue(apptheme::monoFontSize());
     monoSizeSlider_->setTickPosition(QSlider::TicksBelow);
     monoSizeSlider_->setTickInterval(1);
@@ -577,6 +578,11 @@ void SettingsDialog::savePaletteAndShortcuts()
 
 void SettingsDialog::accept()
 {
+    checkShortcutConflicts();
+    if (shortcutConflictLabel_ && shortcutConflictLabel_->isVisible()) {
+        QMessageBox::warning(this, text("快捷键冲突"), shortcutConflictLabel_->text());
+        return;
+    }
     saveAppearanceSettings();
     saveFormatSettings();
     savePaletteAndShortcuts();

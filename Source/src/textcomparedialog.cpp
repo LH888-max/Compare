@@ -1782,8 +1782,8 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
       rightRulerWidget_(new QWidget(this)),
       leftRulerLabel_(new QLabel(text("-:-"), leftRulerWidget_)),
       rightRulerLabel_(new QLabel(text("-:-"), rightRulerWidget_)),
-      leftRulerFormatLabel_(new QLabel(text("Default text"), leftRulerWidget_)),
-      rightRulerFormatLabel_(new QLabel(text("Default text"), rightRulerWidget_)),
+      leftRulerFormatLabel_(new QLabel(text("默认文本"), leftRulerWidget_)),
+      rightRulerFormatLabel_(new QLabel(text("默认文本"), rightRulerWidget_)),
       allFilterButton_(new QToolButton(this)),
       differencesFilterButton_(new QToolButton(this)),
       sameFilterButton_(new QToolButton(this)),
@@ -2219,10 +2219,10 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     for (QWidget* widget : {leftRulerWidget_, rightRulerWidget_}) {
         widget->setFixedHeight(18);
         widget->setAccessibleName(text("文本行详情标尺"));
-        widget->setToolTip(text("显示当前光标行:列；Default text 表示当前仍使用默认文本规则"));
+        widget->setToolTip(text("显示当前光标行:列；默认文本表示当前使用默认文本规则"));
     }
     for (QLabel* label : {leftRulerLabel_, rightRulerLabel_}) {
-        label->setFixedWidth(64);
+        label->setMinimumWidth(64);
         label->setAlignment(Qt::AlignVCenter | Qt::AlignLeft);
     }
     for (QLabel* label : {leftRulerFormatLabel_, rightRulerFormatLabel_}) {
@@ -3422,9 +3422,10 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
             sourceMaximum == 0 ? 0 : static_cast<int>((static_cast<qint64>(value) * targetMaximum) / sourceMaximum));
         synchronizingPreviewScroll_ = false;
     });
-    workflowux::configureExport(exportButton_, text("当前有界保留的文本差异及完整性状态"));
+    workflowux::configureExport(exportButton_, text("当前文本差异及完整比较结果"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_,
                                          previousDifferenceButton_, nextDifferenceButton_);
+    workflowux::installLinkedFontZoom(this, {leftPreview_, rightPreview_, detailAlignView_});
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
                                 startButton_, cancelButton_, previousDifferenceButton_,
                                 nextDifferenceButton_, advancedButton_, exportButton_,

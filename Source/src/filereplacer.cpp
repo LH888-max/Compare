@@ -65,41 +65,41 @@ ReplaceResult replaceMasked(const QString& path,
 {
     ReplaceResult result;
     if (path.isEmpty()) {
-        result.error = QStringLiteral("Replacement file path is empty");
+        result.error = QString::fromUtf8("替换文件路径为空。");
         return result;
     }
     if (pattern.isEmpty()) {
-        result.error = QStringLiteral("Replacement pattern is empty");
+        result.error = QString::fromUtf8("查找内容为空。");
         return result;
     }
     if (!mask.isEmpty() && mask.size() != pattern.size()) {
-        result.error = QStringLiteral("Replacement mask length differs from pattern length");
+        result.error = QString::fromUtf8("通配掩码长度与查找内容不一致。");
         return result;
     }
     if (pattern.size() > kMaximumPatternSize) {
-        result.error = QStringLiteral("Replacement pattern exceeds 1 MiB");
+        result.error = QString::fromUtf8("查找内容超过 1 MiB 上限。");
         return result;
     }
     if (replacement.size() > kMaximumPatternSize) {
-        result.error = QStringLiteral("Replacement data exceeds 1 MiB");
+        result.error = QString::fromUtf8("替换数据超过 1 MiB 上限。");
         return result;
     }
 
     QFile input(path);
     if (!input.open(QIODevice::ReadOnly)) {
-        result.error = QStringLiteral("Cannot open replacement file");
+        result.error = QString::fromUtf8("无法打开待替换文件。");
         return result;
     }
     const qint64 signedSize = input.size();
     if (signedSize < 0) {
-        result.error = QStringLiteral("Cannot read replacement file size");
+        result.error = QString::fromUtf8("无法读取待替换文件大小。");
         return result;
     }
     result.fileSize = static_cast<quint64>(signedSize);
     const quint64 rangeEnd = endOffset == 0 ? result.fileSize
                                             : qMin(endOffset, result.fileSize);
     if (startOffset > rangeEnd) {
-        result.error = QStringLiteral("Replacement start offset exceeds replacement range");
+        result.error = QString::fromUtf8("替换起始偏移超出替换范围。");
         return result;
     }
 
@@ -108,14 +108,14 @@ ReplaceResult replaceMasked(const QString& path,
     const qint64 ioBlockSize = blockSize > 0 ? blockSize : kDefaultBlockSize;
     QSaveFile output(path);
     if (!output.open(QIODevice::WriteOnly)) {
-        result.error = QStringLiteral("Cannot create atomic replacement file");
+        result.error = QString::fromUtf8("无法创建替换临时文件。");
         return result;
     }
 
     const auto canceled = [&]() {
         if (shouldCancel && shouldCancel()) {
             result.canceled = true;
-            result.error = QStringLiteral("Canceled");
+            result.error = QString::fromUtf8("替换已取消。");
             output.cancelWriting();
             return true;
         }
@@ -133,7 +133,7 @@ ReplaceResult replaceMasked(const QString& path,
                 qMin(remaining, static_cast<quint64>(ioBlockSize)));
             const QByteArray data = input.read(want);
             if (data.size() != want || !writeAll(&output, data)) {
-                result.error = QStringLiteral("Error while copying replacement file");
+                result.error = QString::fromUtf8("复制待替换文件内容时发生错误。");
                 output.cancelWriting();
                 return false;
             }
@@ -155,7 +155,7 @@ ReplaceResult replaceMasked(const QString& path,
             qMin(remaining, static_cast<quint64>(ioBlockSize)));
         const QByteArray chunk = input.read(want);
         if (chunk.size() != want) {
-            result.error = QStringLiteral("Error while reading replacement range");
+            result.error = QString::fromUtf8("读取替换范围数据时发生错误。");
             output.cancelWriting();
             return result;
         }
@@ -173,7 +173,7 @@ ReplaceResult replaceMasked(const QString& path,
             if (match < 0 || match >= startLimit) break;
             if (!writeAll(&output, pending.mid(cursor, match - cursor))
                     || !writeAll(&output, replacement)) {
-                result.error = QStringLiteral("Error while writing replacement range");
+                result.error = QString::fromUtf8("写入替换数据时发生错误。");
                 output.cancelWriting();
                 return result;
             }
@@ -183,7 +183,7 @@ ReplaceResult replaceMasked(const QString& path,
 
         const int consume = finalChunk ? pending.size() : (std::max)(startLimit, cursor);
         if (!writeAll(&output, pending.mid(cursor, consume - cursor))) {
-            result.error = QStringLiteral("Error while writing replacement range");
+            result.error = QString::fromUtf8("写入替换数据时发生错误。");
             output.cancelWriting();
             return result;
         }
@@ -203,12 +203,12 @@ ReplaceResult replaceMasked(const QString& path,
     input.close();
     const QFileInfo currentInfo(path);
     if (currentInfo.size() != signedSize || currentInfo.lastModified() != initialModified) {
-        result.error = QStringLiteral("Replacement file changed during processing");
+        result.error = QString::fromUtf8("文件在替换过程中已被外部修改。");
         output.cancelWriting();
         return result;
     }
     if (!output.commit()) {
-        result.error = QStringLiteral("Cannot commit atomic replacement file: ")
+        result.error = QString::fromUtf8("保存替换结果失败：")
             + output.errorString();
         return result;
     }

@@ -1,5 +1,6 @@
 #include "foldercomparedialog.h"
 #include "apptheme.h"
+#include "apptheme.h"
 #include "pairedresultview.h"
 
 #include <QApplication>
@@ -522,7 +523,8 @@ int main(int argc, char* argv[])
         bool sawLeftMissingRole = false;
         bool sawRightMissingRole = false;
         const bool darkOrphanPalette = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-        const QColor orphanColor = darkOrphanPalette ? QColor(42, 33, 60) : QColor(242, 232, 255);
+        const QColor leftOnlyColor = apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, darkOrphanPalette);
+        const QColor rightOnlyColor = apptheme::diffColor(apptheme::DiffColorRole::RightOnly, darkOrphanPalette);
         for (int row = 0; row < orphanTable->model()->rowCount(); ++row) {
             const QString statusText =
                 orphanTable->model()->index(row, 0).data().toString();
@@ -531,10 +533,10 @@ int main(int argc, char* argv[])
             const int missingSide =
                 orphanTable->model()->index(row, 1).data(PairedResultView::MissingSideRole).toInt();
             if (statusText == QString::fromUtf8("仅左侧")) {
-                sawLeftOnlyColor = statusColor == orphanColor;
+                sawLeftOnlyColor = statusColor == leftOnlyColor;
                 sawRightMissingRole = (missingSide == 2);
             } else if (statusText == QString::fromUtf8("仅右侧")) {
-                sawRightOnlyColor = statusColor == orphanColor;
+                sawRightOnlyColor = statusColor == rightOnlyColor;
                 sawLeftMissingRole = (missingSide == 1);
             }
         }
