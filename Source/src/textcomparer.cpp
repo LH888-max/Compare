@@ -6,9 +6,15 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QIODevice>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QJsonValue>
 #include <QPair>
 #include <QRegularExpression>
 #include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 #include <QtZlib/zlib.h>
 #include <private/qzipreader_p.h>
 
@@ -1065,6 +1071,7 @@ TextCompareOptions::TextCompareOptions()
       orphansImportant(true),
       hideMinor(true),
       detectMovedBlocks(true),
+      structuredFormat(StructuredFormat::None),
       alignMode(AlignMode::Standard),
       skewTolerance(2000),
       useCloseness(true),
@@ -1156,6 +1163,404 @@ QString alignModeLabel(AlignMode mode)
         return text("不对齐");
     }
     return text("标准对齐");
+}
+
+QString structuredFormatKey(StructuredFormat format)
+{
+    switch (format) {
+    case StructuredFormat::None:
+        return QStringLiteral("none");
+    case StructuredFormat::Auto:
+        return QStringLiteral("auto");
+    case StructuredFormat::Json:
+        return QStringLiteral("json");
+    case StructuredFormat::Xml:
+        return QStringLiteral("xml");
+    case StructuredFormat::Ini:
+        return QStringLiteral("ini");
+    }
+    return QStringLiteral("none");
+}
+
+StructuredFormat parseStructuredFormat(const QString& key, bool* ok)
+{
+    const QString lowered = key.trimmed().toLower();
+    if (ok) *ok = true;
+    if (lowered.isEmpty() || lowered == QLatin1String("none") || lowered == QLatin1String("off")) {
+        return StructuredFormat::None;
+    }
+    if (lowered == QLatin1String("auto")) return StructuredFormat::Auto;
+    if (lowered == QLatin1String("json")) return StructuredFormat::Json;
+    if (lowered == QLatin1String("xml")) return StructuredFormat::Xml;
+    if (lowered == QLatin1String("ini")) return StructuredFormat::Ini;
+    if (ok) *ok = false;
+    return StructuredFormat::None;
+}
+
+QString structuredFormatLabel(StructuredFormat format)
+{
+    switch (format) {
+    case StructuredFormat::None:
+        return text("关闭");
+    case StructuredFormat::Auto:
+        return text("自动 (JSON/XML/INI)");
+    case StructuredFormat::Json:
+        return text("JSON 规范化");
+    case StructuredFormat::Xml:
+        return text("XML 规范化");
+    case StructuredFormat::Ini:
+        return text("INI 规范化");
+    }
+    return text("关闭");
+}
+
+StructuredFormat detectStructuredFormat(const QString& path)
+{
+    const QString ext = QFileInfo(path).suffix().toLower();
+    if (ext == QLatin1String("json") || ext == QLatin1String("jsonc")) {
+        return StructuredFormat::Json;
+    }
+    if (ext == QLatin1String("xml") || ext == QLatin1String("xhtml")
+        || ext == QLatin1String("svg") || ext == QLatin1String("xaml")
+        || ext == QLatin1String("csproj") || ext == QLatin1String("vcxproj")
+        || ext == QLatin1String("plist") || ext == QLatin1String("config")) {
+        return StructuredFormat::Xml;
+    }
+    if (ext == QLatin1String("ini") || ext == QLatin1String("cfg")
+        || ext == QLatin1String("conf") || ext == QLatin1String("inf")
+        || ext == QLatin1String("desktop")) {
+        return StructuredFormat::Ini;
+    }
+    return StructuredFormat::None;
+}
+
+namespace {
+
+constexpr int kMaxStructuredInputChars = 16 * 1024 * 1024;
+constexpr int kMaxStructuredOutputChars = 32 * 1024 * 1024;
+constexpr int kMaxStructuredDepth = 128;
+
+QString jsonEscapeString(const QString& s)
+{
+    QString out;
+    out.reserve(s.size() + 2);
+    out.append(QLatin1Char('"'));
+    for (const QChar ch : s) {
+        switch (ch.unicode()) {
+        case '"': out.append(QLatin1String("\\\"")); break;
+        case '\\': out.append(QLatin1String("\\\\")); break;
+        case '\b': out.append(QLatin1String("\\b")); break;
+        case '\f': out.append(QLatin1String("\\f")); break;
+        case '\n': out.append(QLatin1String("\\n")); break;
+        case '\r': out.append(QLatin1String("\\r")); break;
+        case '\t': out.append(QLatin1String("\\t")); break;
+        default:
+            if (ch.unicode() < 0x20) {
+                out.append(QStringLiteral("\\u%1").arg(ch.unicode(), 4, 16, QLatin1Char('0')));
+            } else {
+                out.append(ch);
+            }
+            break;
+        }
+    }
+    out.append(QLatin1Char('"'));
+    return out;
+}
+
+bool formatJsonValue(const QJsonValue& val, int indent, int depth, QString* out, QString* warningOut)
+{
+    if (depth > kMaxStructuredDepth) {
+        if (warningOut) *warningOut = text("JSON 嵌套层级过深，已回退为原始文本");
+        return false;
+    }
+    if (out->size() > kMaxStructuredOutputChars) {
+        if (warningOut) *warningOut = text("JSON 展开体积超过上限，已回退为原始文本");
+        return false;
+    }
+    if (val.isObject()) {
+        const QJsonObject obj = val.toObject();
+        if (obj.isEmpty()) {
+            out->append(QLatin1String("{}"));
+            return true;
+        }
+        QStringList keys = obj.keys();
+        std::sort(keys.begin(), keys.end());
+        out->append(QLatin1String("{\n"));
+        const QString childPad(indent + 2, QLatin1Char(' '));
+        for (int i = 0; i < keys.size(); ++i) {
+            out->append(childPad);
+            out->append(jsonEscapeString(keys.at(i)));
+            out->append(QLatin1String(": "));
+            if (!formatJsonValue(obj.value(keys.at(i)), indent + 2, depth + 1, out, warningOut)) {
+                return false;
+            }
+            if (i + 1 < keys.size()) out->append(QLatin1Char(','));
+            out->append(QLatin1Char('\n'));
+        }
+        out->append(QString(indent, QLatin1Char(' ')));
+        out->append(QLatin1Char('}'));
+        return true;
+    }
+    if (val.isArray()) {
+        const QJsonArray arr = val.toArray();
+        if (arr.isEmpty()) {
+            out->append(QLatin1String("[]"));
+            return true;
+        }
+        out->append(QLatin1String("[\n"));
+        const QString childPad(indent + 2, QLatin1Char(' '));
+        for (int i = 0; i < arr.size(); ++i) {
+            out->append(childPad);
+            if (!formatJsonValue(arr.at(i), indent + 2, depth + 1, out, warningOut)) {
+                return false;
+            }
+            if (i + 1 < arr.size()) out->append(QLatin1Char(','));
+            out->append(QLatin1Char('\n'));
+        }
+        out->append(QString(indent, QLatin1Char(' ')));
+        out->append(QLatin1Char(']'));
+        return true;
+    }
+    if (val.isString()) {
+        out->append(jsonEscapeString(val.toString()));
+    } else if (val.isBool()) {
+        out->append(val.toBool() ? QLatin1String("true") : QLatin1String("false"));
+    } else if (val.isNull() || val.isUndefined()) {
+        out->append(QLatin1String("null"));
+    } else if (val.isDouble()) {
+        const double d = val.toDouble();
+        const qint64 iv = static_cast<qint64>(d);
+        if (static_cast<double>(iv) == d && d > -9007199254740992.0 && d < 9007199254740992.0) {
+            out->append(QString::number(iv));
+        } else {
+            out->append(QString::number(d, 'g', 15));
+        }
+    }
+    return true;
+}
+
+bool canonicalizeJson(const QString& input, QString* formattedOut, QString* warningOut)
+{
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(input.toUtf8(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || doc.isNull()) {
+        if (warningOut) {
+            *warningOut = text("JSON 解析失败（偏移 %1），已回退为原始文本").arg(parseError.offset);
+        }
+        return false;
+    }
+    QString out;
+    out.reserve(input.size() + 256);
+    const QJsonValue root = doc.isObject() ? QJsonValue(doc.object())
+                                           : QJsonValue(doc.array());
+    if (!formatJsonValue(root, 0, 0, &out, warningOut)) return false;
+    out.append(QLatin1Char('\n'));
+    *formattedOut = out;
+    return true;
+}
+
+bool canonicalizeXml(const QString& input, QString* formattedOut, QString* warningOut)
+{
+    QXmlStreamReader reader(input);
+    QString out;
+    out.reserve(input.size() + 256);
+    QXmlStreamWriter writer(&out);
+    writer.setAutoFormatting(true);
+    writer.setAutoFormattingIndent(2);
+
+    int depth = 0;
+    while (!reader.atEnd()) {
+        const QXmlStreamReader::TokenType token = reader.readNext();
+        if (out.size() > kMaxStructuredOutputChars) {
+            if (warningOut) *warningOut = text("XML 展开体积超过上限，已回退为原始文本");
+            return false;
+        }
+        switch (token) {
+        case QXmlStreamReader::StartDocument:
+            if (!reader.documentVersion().isEmpty()) {
+                writer.writeStartDocument(reader.documentVersion().toString(),
+                                          reader.isStandaloneDocument());
+            }
+            break;
+        case QXmlStreamReader::EndDocument:
+            writer.writeEndDocument();
+            break;
+        case QXmlStreamReader::StartElement: {
+            ++depth;
+            if (depth > kMaxStructuredDepth) {
+                if (warningOut) *warningOut = text("XML 嵌套层级过深，已回退为原始文本");
+                return false;
+            }
+            writer.writeStartElement(reader.qualifiedName().toString());
+            const QXmlStreamNamespaceDeclarations ns = reader.namespaceDeclarations();
+            QVector<QPair<QString, QString>> sortedNs;
+            sortedNs.reserve(ns.size());
+            for (const QXmlStreamNamespaceDeclaration& decl : ns) {
+                sortedNs.append({decl.prefix().toString(), decl.namespaceUri().toString()});
+            }
+            std::sort(sortedNs.begin(), sortedNs.end());
+            for (const auto& pair : sortedNs) {
+                if (pair.first.isEmpty()) {
+                    writer.writeDefaultNamespace(pair.second);
+                } else {
+                    writer.writeNamespace(pair.second, pair.first);
+                }
+            }
+            const QXmlStreamAttributes attrs = reader.attributes();
+            QVector<QPair<QString, QString>> sortedAttrs;
+            sortedAttrs.reserve(attrs.size());
+            for (const QXmlStreamAttribute& attr : attrs) {
+                sortedAttrs.append({attr.qualifiedName().toString(), attr.value().toString()});
+            }
+            std::sort(sortedAttrs.begin(), sortedAttrs.end());
+            for (const auto& pair : sortedAttrs) {
+                writer.writeAttribute(pair.first, pair.second);
+            }
+            break;
+        }
+        case QXmlStreamReader::EndElement:
+            if (depth > 0) --depth;
+            writer.writeEndElement();
+            break;
+        case QXmlStreamReader::Characters:
+            if (reader.isCDATA()) {
+                writer.writeCDATA(reader.text().toString());
+            } else if (!reader.isWhitespace()) {
+                writer.writeCharacters(reader.text().toString().trimmed());
+            }
+            break;
+        case QXmlStreamReader::Comment:
+            writer.writeComment(reader.text().toString().trimmed());
+            break;
+        case QXmlStreamReader::ProcessingInstruction:
+            writer.writeProcessingInstruction(reader.processingInstructionTarget().toString(),
+                                              reader.processingInstructionData().toString());
+            break;
+        case QXmlStreamReader::DTD:
+            writer.writeDTD(reader.text().toString());
+            break;
+        default:
+            break;
+        }
+    }
+    if (reader.hasError()) {
+        if (warningOut) {
+            *warningOut = text("XML 解析失败（第 %1 行第 %2 列），已回退为原始文本")
+                              .arg(reader.lineNumber())
+                              .arg(reader.columnNumber());
+        }
+        return false;
+    }
+    if (!out.endsWith(QLatin1Char('\n'))) out.append(QLatin1Char('\n'));
+    *formattedOut = out;
+    return true;
+}
+
+bool canonicalizeIni(const QString& input, QString* formattedOut, QString* warningOut)
+{
+    Q_UNUSED(warningOut);
+    struct IniSection {
+        QString name;
+        QVector<QPair<QString, QString>> entries;
+    };
+    QVector<IniSection> sections;
+    QHash<QString, int> sectionIndex;
+    auto ensureSection = [&](const QString& name) -> int {
+        const QString key = name.toLower();
+        auto it = sectionIndex.constFind(key);
+        if (it != sectionIndex.constEnd()) return it.value();
+        const int idx = sections.size();
+        sections.append(IniSection{name, {}});
+        sectionIndex.insert(key, idx);
+        return idx;
+    };
+    int currentIdx = ensureSection(QString());
+    const QStringList lines = input.split(QLatin1Char('\n'));
+    for (QString line : lines) {
+        if (line.endsWith(QLatin1Char('\r'))) line.chop(1);
+        const QString trimmed = line.trimmed();
+        if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char(';')) || trimmed.startsWith(QLatin1Char('#'))) {
+            continue;
+        }
+        if (trimmed.startsWith(QLatin1Char('[')) && trimmed.endsWith(QLatin1Char(']')) && trimmed.size() >= 2) {
+            const QString secName = trimmed.mid(1, trimmed.size() - 2).trimmed();
+            currentIdx = ensureSection(secName);
+            continue;
+        }
+        const int eqPos = trimmed.indexOf(QLatin1Char('='));
+        if (eqPos > 0) {
+            const QString k = trimmed.left(eqPos).trimmed();
+            const QString v = trimmed.mid(eqPos + 1).trimmed();
+            sections[currentIdx].entries.append({k, v});
+        } else {
+            sections[currentIdx].entries.append({trimmed, QString()});
+        }
+    }
+    std::stable_sort(sections.begin(), sections.end(), [](const IniSection& a, const IniSection& b) {
+        if (a.name.isEmpty() != b.name.isEmpty()) return a.name.isEmpty();
+        const int cmp = QString::compare(a.name, b.name, Qt::CaseInsensitive);
+        return cmp != 0 ? (cmp < 0) : (a.name < b.name);
+    });
+    QString out;
+    out.reserve(input.size() + 64);
+    bool firstBlock = true;
+    for (IniSection& sec : sections) {
+        if (sec.name.isEmpty() && sec.entries.isEmpty()) continue;
+        std::stable_sort(sec.entries.begin(), sec.entries.end(),
+                         [](const QPair<QString, QString>& a, const QPair<QString, QString>& b) {
+                             const int cmp = QString::compare(a.first, b.first, Qt::CaseInsensitive);
+                             return cmp != 0 ? (cmp < 0) : (a.first < b.first);
+                         });
+        if (!firstBlock) out.append(QLatin1Char('\n'));
+        firstBlock = false;
+        if (!sec.name.isEmpty()) {
+            out.append(QLatin1Char('['));
+            out.append(sec.name);
+            out.append(QLatin1String("]\n"));
+        }
+        for (const auto& entry : sec.entries) {
+            if (entry.second.isEmpty() && !entry.first.contains(QLatin1Char('='))) {
+                out.append(entry.first);
+                out.append(QLatin1Char('\n'));
+            } else {
+                out.append(entry.first);
+                out.append(QLatin1String(" = "));
+                out.append(entry.second);
+                out.append(QLatin1Char('\n'));
+            }
+        }
+    }
+    *formattedOut = out;
+    return true;
+}
+
+} // namespace
+
+bool preprocessStructuredText(const QString& input,
+                              StructuredFormat format,
+                              QString* formattedOut,
+                              QString* warningOut)
+{
+    if (!formattedOut) return false;
+    if (format == StructuredFormat::None || format == StructuredFormat::Auto) {
+        *formattedOut = input;
+        return true;
+    }
+    if (input.size() > kMaxStructuredInputChars) {
+        if (warningOut) *warningOut = text("文件超过 16 MiB，已回退为原始文本比较");
+        return false;
+    }
+    switch (format) {
+    case StructuredFormat::Json:
+        return canonicalizeJson(input, formattedOut, warningOut);
+    case StructuredFormat::Xml:
+        return canonicalizeXml(input, formattedOut, warningOut);
+    case StructuredFormat::Ini:
+        return canonicalizeIni(input, formattedOut, warningOut);
+    default:
+        *formattedOut = input;
+        return true;
+    }
 }
 
 InlineDifference compareInlineText(const QString& textA,
@@ -2034,6 +2439,33 @@ TextCompareResult compareTextFiles(const QString& pathA,
         }
         return compareTextContents(docA, docB, options, shouldCancel, onProgress);
     }
+    if (options.structuredFormat != StructuredFormat::None) {
+        StructuredFormat effFormat = options.structuredFormat;
+        if (effFormat == StructuredFormat::Auto) {
+            effFormat = detectStructuredFormat(pathA);
+            if (effFormat == StructuredFormat::None) effFormat = detectStructuredFormat(pathB);
+        }
+        if (effFormat != StructuredFormat::None) {
+            constexpr qint64 kMaxStructuredFileBytes = 16ll * 1024ll * 1024ll;
+            if (infoA.size() <= kMaxStructuredFileBytes && infoB.size() <= kMaxStructuredFileBytes) {
+                QFile fA(pathA);
+                QFile fB(pathB);
+                if (fA.open(QIODevice::ReadOnly) && fB.open(QIODevice::ReadOnly)) {
+                    const QString rawA = textcodec::decodePreview(fA.readAll(), true);
+                    const QString rawB = textcodec::decodePreview(fB.readAll(), true);
+                    TextCompareOptions effectiveOpts = options;
+                    effectiveOpts.structuredFormat = effFormat;
+                    return compareTextContents(rawA, rawB, effectiveOpts, shouldCancel, onProgress);
+                }
+            } else {
+                TextCompareOptions rawOpts = options;
+                rawOpts.structuredFormat = StructuredFormat::None;
+                TextCompareResult res = compareTextFiles(pathA, pathB, rawOpts, shouldCancel, onProgress);
+                res.notice = text("文件超过 16 MiB，已回退为原始文本比较");
+                return res;
+            }
+        }
+    }
     QVector<QRegularExpression> ignoreRegexes;
     QString regexError;
     if (!compileIgnorePatterns(options.ignorePatterns, &ignoreRegexes, &regexError)) {
@@ -2074,14 +2506,37 @@ TextCompareResult compareTextContents(const QString& textA,
         result.error = regexError;
         return result;
     }
-    const QByteArray dataA = textA.toUtf8();
-    const QByteArray dataB = textB.toUtf8();
+    QString effectiveA = textA;
+    QString effectiveB = textB;
+    QString structuredNotice;
+    if (options.structuredFormat != StructuredFormat::None
+        && options.structuredFormat != StructuredFormat::Auto) {
+        QString fmtA;
+        QString warnA;
+        if (preprocessStructuredText(textA, options.structuredFormat, &fmtA, &warnA)) {
+            effectiveA = fmtA;
+        } else if (!warnA.isEmpty()) {
+            structuredNotice = text("左侧") + warnA;
+        }
+        QString fmtB;
+        QString warnB;
+        if (preprocessStructuredText(textB, options.structuredFormat, &fmtB, &warnB)) {
+            effectiveB = fmtB;
+        } else if (!warnB.isEmpty()) {
+            if (!structuredNotice.isEmpty()) structuredNotice.append(text("；"));
+            structuredNotice.append(text("右侧") + warnB);
+        }
+    }
+    const QByteArray dataA = effectiveA.toUtf8();
+    const QByteArray dataB = effectiveB.toUtf8();
     SegmentReader readerA(dataA, text("左侧未保存文本"), options, ignoreRegexes, replacementRules);
     SegmentReader readerB(dataB, text("右侧未保存文本"), options, ignoreRegexes, replacementRules);
-    return compareTextReaders(readerA, readerB,
-                              static_cast<quint64>(dataA.size()),
-                              static_cast<quint64>(dataB.size()),
-                              options, shouldCancel, onProgress);
+    TextCompareResult res = compareTextReaders(readerA, readerB,
+                                               static_cast<quint64>(dataA.size()),
+                                               static_cast<quint64>(dataB.size()),
+                                               options, shouldCancel, onProgress);
+    if (!structuredNotice.isEmpty()) res.notice = structuredNotice;
+    return res;
 }
 
 } // namespace textcompare

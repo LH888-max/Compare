@@ -659,6 +659,67 @@ int main(int argc, char* argv[])
         QString badOut, badErr;
         failures += !require(!textcompare::extractDocumentText(badPdf, &badOut, &badErr),
                              "extractDocumentText should reject invalid PDF header");
+
+        // 5. Structured config preprocessing (JSON / XML / INI + Auto + malformed fallback)
+        {
+            textcompare::TextCompareOptions jsonOpts;
+            jsonOpts.structuredFormat = textcompare::StructuredFormat::Json;
+            const auto jsonEq = textcompare::compareTextContents(
+                QStringLiteral("{\"b\":2,\"a\":{\"y\":true,\"x\":[1,2]}}"),
+                QStringLiteral("{\n  \"a\": {\n    \"x\": [1, 2],\n    \"y\": true\n  },\n  \"b\": 2\n}\n"),
+                jsonOpts);
+            failures += !require(jsonEq.ok && jsonEq.equal && jsonEq.differences.isEmpty(),
+                                 "JSON structured compare should ignore key order and formatting");
+
+            const auto jsonDiff = textcompare::compareTextContents(
+                QStringLiteral("{\"b\":2,\"a\":1}"),
+                QStringLiteral("{\"a\":1,\"b\":3}"),
+                jsonOpts);
+            failures += !require(jsonDiff.ok && !jsonDiff.equal && jsonDiff.differences.size() == 1,
+                                 "JSON structured compare should detect real value differences");
+
+            const auto badJson = textcompare::compareTextContents(
+                QStringLiteral("{broken json"),
+                QStringLiteral("{\"a\":1}"),
+                jsonOpts);
+            failures += !require(badJson.ok && !badJson.equal && !badJson.notice.isEmpty(),
+                                 "malformed JSON should fall back cleanly with a Chinese notice");
+
+            textcompare::TextCompareOptions xmlOpts;
+            xmlOpts.structuredFormat = textcompare::StructuredFormat::Xml;
+            const auto xmlEq = textcompare::compareTextContents(
+                QStringLiteral("<root b=\"2\" a=\"1\"><item>Hello</item></root>"),
+                QStringLiteral("<root a=\"1\" b=\"2\">\n  <item>Hello</item>\n</root>"),
+                xmlOpts);
+            failures += !require(xmlEq.ok && xmlEq.equal && xmlEq.differences.isEmpty(),
+                                 "XML structured compare should ignore attribute order and formatting");
+
+            const auto badXml = textcompare::compareTextContents(
+                QStringLiteral("<root><unclosed></root>"),
+                QStringLiteral("<root/>"),
+                xmlOpts);
+            failures += !require(badXml.ok && !badXml.notice.isEmpty(),
+                                 "malformed XML should fall back cleanly with a Chinese notice");
+
+            textcompare::TextCompareOptions iniOpts;
+            iniOpts.structuredFormat = textcompare::StructuredFormat::Ini;
+            const auto iniEq = textcompare::compareTextContents(
+                QStringLiteral("; comment\n[SecB]\nk2=2\nk1=1\n\n[SecA]\nfoo = bar\n"),
+                QStringLiteral("[SecA]\nfoo=bar\n[SecB]\nk1 = 1\nk2 = 2\n"),
+                iniOpts);
+            failures += !require(iniEq.ok && iniEq.equal && iniEq.differences.isEmpty(),
+                                 "INI structured compare should normalize sections, keys, and spacing");
+
+            const QString jA = directory.filePath(QStringLiteral("cfgA.json"));
+            const QString jB = directory.filePath(QStringLiteral("cfgB.json"));
+            writeFile(jA, "{\"z\":1,\"a\":2}");
+            writeFile(jB, "{\n  \"a\": 2,\n  \"z\": 1\n}\n");
+            textcompare::TextCompareOptions autoOpts;
+            autoOpts.structuredFormat = textcompare::StructuredFormat::Auto;
+            const auto autoCmp = textcompare::compareTextFiles(jA, jB, autoOpts);
+            failures += !require(autoCmp.ok && autoCmp.equal,
+                                 "Auto structured format should detect .json files");
+        }
     }
 
     if (failures == 0) {

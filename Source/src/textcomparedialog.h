@@ -214,6 +214,7 @@ private:
     QLineEdit* ignoreRegexEdit_;
     QLineEdit* replacementRulesEdit_;
     QCheckBox* detectMovedCheck_;
+    QComboBox* structuredFormatCombo_;
     QComboBox* alignModeCombo_;
     QSpinBox* skewSpin_;
     QCheckBox* closenessCheck_;

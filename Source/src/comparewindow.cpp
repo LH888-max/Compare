@@ -5902,6 +5902,8 @@ QJsonObject CompareWindow::workflowState(const QString& workflowId, QWidget* pag
                      snapshot.options.ignorePatterns.join(QStringLiteral("; ")));
         state.insert(QStringLiteral("textAlignMode"),
                      textcompare::alignModeKey(snapshot.options.alignMode));
+        state.insert(QStringLiteral("textStructuredFormat"),
+                     textcompare::structuredFormatKey(snapshot.options.structuredFormat));
         state.insert(QStringLiteral("textSkewTolerance"),
                      snapshot.options.skewTolerance);
         state.insert(QStringLiteral("textUseCloseness"),
@@ -6125,6 +6127,18 @@ bool CompareWindow::validateWorkspaceForWindow(
                     return false;
                 }
                 expectedKeys.insert(QStringLiteral("textAlignMode"));
+            }
+            const QJsonValue structuredValue = entry.state.value(
+                QStringLiteral("textStructuredFormat"));
+            if (!structuredValue.isUndefined()) {
+                bool structuredOk = false;
+                if (!structuredValue.isString()
+                    || (textcompare::parseStructuredFormat(structuredValue.toString(), &structuredOk),
+                        !structuredOk)) {
+                    if (error) *error = text("工作区文本结构化预处理模式无效。");
+                    return false;
+                }
+                expectedKeys.insert(QStringLiteral("textStructuredFormat"));
             }
             const QJsonValue skewValue = entry.state.value(
                 QStringLiteral("textSkewTolerance"));
@@ -6358,6 +6372,11 @@ bool CompareWindow::applyWorkflowState(const QString& workflowId,
         const QJsonValue alignMode = state.value(QStringLiteral("textAlignMode"));
         if (alignMode.isString()) {
             snapshot.options.alignMode = textcompare::parseAlignMode(alignMode.toString());
+        }
+        const QJsonValue structuredFormat = state.value(QStringLiteral("textStructuredFormat"));
+        if (structuredFormat.isString()) {
+            snapshot.options.structuredFormat =
+                textcompare::parseStructuredFormat(structuredFormat.toString());
         }
         const QJsonValue skewTolerance = state.value(QStringLiteral("textSkewTolerance"));
         if (!skewTolerance.isUndefined()) {

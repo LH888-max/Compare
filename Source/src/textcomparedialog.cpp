@@ -1652,6 +1652,8 @@ textcompare::TextCompareOptions TextCompareDialog::currentOptions() const
         }
     }
     options.detectMovedBlocks = detectMovedCheck_->isChecked();
+    options.structuredFormat = static_cast<textcompare::StructuredFormat>(
+        structuredFormatCombo_->currentData().toInt());
     options.alignMode = static_cast<textcompare::AlignMode>(
         alignModeCombo_->currentData().toInt());
     options.skewTolerance = skewSpin_->value();
@@ -1705,6 +1707,9 @@ bool TextCompareDialog::restoreSessionState(const texttask::TextSessionState& st
     ignoreRegexEdit_->setText(state.options.ignorePatterns.join(QStringLiteral("; ")));
     replacementRulesEdit_->setText(state.options.replacementRules.join(QStringLiteral("; ")));
     detectMovedCheck_->setChecked(state.options.detectMovedBlocks);
+    const int structuredIndex = structuredFormatCombo_->findData(
+        static_cast<int>(state.options.structuredFormat));
+    if (structuredIndex >= 0) structuredFormatCombo_->setCurrentIndex(structuredIndex);
     const int alignIndex = alignModeCombo_->findData(static_cast<int>(state.options.alignMode));
     if (alignIndex >= 0) alignModeCombo_->setCurrentIndex(alignIndex);
     skewSpin_->setValue(qBound(1, state.options.skewTolerance, 100000));
@@ -1745,6 +1750,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
       ignoreRegexEdit_(new QLineEdit(this)),
       replacementRulesEdit_(new QLineEdit(this)),
       detectMovedCheck_(new QCheckBox(text("检测移动块"), this)),
+      structuredFormatCombo_(new QComboBox(this)),
       alignModeCombo_(new QComboBox(this)),
       skewSpin_(new QSpinBox(this)),
       closenessCheck_(new QCheckBox(text("接近匹配"), this)),
@@ -1925,6 +1931,17 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     detectMovedCheck_->setObjectName(QStringLiteral("textDetectMovedBlocks"));
     detectMovedCheck_->setChecked(true);
     detectMovedCheck_->setToolTip(text("自动识别左右两侧位置移动的相同代码块并在详情栏标注"));
+    structuredFormatCombo_->setObjectName(QStringLiteral("textStructuredFormatCombo"));
+    for (const auto fmt : {textcompare::StructuredFormat::None,
+                           textcompare::StructuredFormat::Auto,
+                           textcompare::StructuredFormat::Json,
+                           textcompare::StructuredFormat::Xml,
+                           textcompare::StructuredFormat::Ini}) {
+        structuredFormatCombo_->addItem(textcompare::structuredFormatLabel(fmt),
+                                        static_cast<int>(fmt));
+    }
+    structuredFormatCombo_->setToolTip(
+        text("比较前自动规范化 JSON / XML / INI（键排序与统一缩进），消除纯格式噪音差异"));
     alignModeCombo_->setObjectName(QStringLiteral("textAlignMode"));
     alignModeCombo_->addItem(textcompare::alignModeLabel(textcompare::AlignMode::Standard),
                              static_cast<int>(textcompare::AlignMode::Standard));
@@ -2407,6 +2424,8 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     advancedRow2->setSpacing(8);
     advancedRow2->addWidget(new QLabel(text("对齐算法"), this));
     advancedRow2->addWidget(alignModeCombo_);
+    advancedRow2->addWidget(new QLabel(text("结构化预处理"), this));
+    advancedRow2->addWidget(structuredFormatCombo_);
     advancedRow2->addWidget(new QLabel(text("歪斜容差"), this));
     advancedRow2->addWidget(skewSpin_);
     advancedRow2->addWidget(closenessCheck_);
@@ -3263,6 +3282,16 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
             [this](bool) { emit sessionStateChanged(); });
     connect(ignoreCaseCheck_, &QCheckBox::toggled, this,
             [this](bool) { emit sessionStateChanged(); });
+    connect(structuredFormatCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int) {
+        emit sessionStateChanged();
+        if (thread_) return;
+        if (inlineEditing_ && !applyingInlineDocument_) {
+            recompareInlineText();
+        } else if (comparisonAvailable_) {
+            startCompare();
+        }
+    });
     connect(alignModeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this](int) {
         const auto mode = static_cast<textcompare::AlignMode>(
@@ -5510,6 +5539,14 @@ void TextCompareDialog::handleTaskResult(const texttask::TextTaskResult& taskRes
                             result.maxDifferencesReached,
                             result.progress.differencesFound,
                             result.differences);
+        if (!result.notice.isEmpty()) {
+            const QString tip = statusLabel_->toolTip().isEmpty()
+                ? result.notice
+                : (statusLabel_->toolTip() + QLatin1String("\n") + result.notice);
+            statusLabel_->setToolTip(tip);
+            comparisonStateLabel_->setText(comparisonStateLabel_->text() + text(" · ") + result.notice);
+            comparisonStateLabel_->setToolTip(tip);
+        }
     }
 }
 
@@ -5797,6 +5834,7 @@ void TextCompareDialog::setRunning(bool running)
     ignoreRegexEdit_->setEnabled(!running);
     replacementRulesEdit_->setEnabled(!running);
     detectMovedCheck_->setEnabled(!running);
+    structuredFormatCombo_->setEnabled(!running);
     minorDifferencesButton_->setEnabled(!running);
     const auto alignMode = static_cast<textcompare::AlignMode>(
         alignModeCombo_->currentData().toInt());
@@ -5911,6 +5949,24 @@ bool TextCompareDialog::loadPreviewDocuments()
     if (!textedit::loadTextDocument(comparedLeftPath_, kMaximumPreviewBytes, &left, &error)
         || !textedit::loadTextDocument(comparedRightPath_, kMaximumPreviewBytes, &right, &error)) {
         return false;
+    }
+    if (comparedOptions_.structuredFormat != textcompare::StructuredFormat::None) {
+        textcompare::StructuredFormat effFormat = comparedOptions_.structuredFormat;
+        if (effFormat == textcompare::StructuredFormat::Auto) {
+            effFormat = textcompare::detectStructuredFormat(comparedLeftPath_);
+            if (effFormat == textcompare::StructuredFormat::None) {
+                effFormat = textcompare::detectStructuredFormat(comparedRightPath_);
+            }
+        }
+        if (effFormat != textcompare::StructuredFormat::None) {
+            QString formatted;
+            if (textcompare::preprocessStructuredText(left.text, effFormat, &formatted)) {
+                left.text = formatted;
+            }
+            if (textcompare::preprocessStructuredText(right.text, effFormat, &formatted)) {
+                right.text = formatted;
+            }
+        }
     }
     if (!maxDifferencesReached_) {
         AlignedTextPreview aligned = alignTextPreview(left.text, right.text, differences_);

@@ -24,6 +24,14 @@ enum class AlignMode {
     Unaligned
 };
 
+enum class StructuredFormat {
+    None,
+    Auto,
+    Json,
+    Xml,
+    Ini
+};
+
 struct TextDifference {
     TextDifference();
 
@@ -79,6 +87,7 @@ struct TextCompareOptions {
     QStringList ignorePatterns;
     QStringList replacementRules;
     bool detectMovedBlocks;
+    StructuredFormat structuredFormat;
     AlignMode alignMode;
     int skewTolerance;
     bool useCloseness;
@@ -108,6 +117,7 @@ struct TextCompareResult {
     bool equal;
     bool maxDifferencesReached;
     QString error;
+    QString notice;
     TextProgress progress;
     QVector<TextDifference> differences;
 };
@@ -131,6 +141,14 @@ QString differenceKindName(DifferenceKind kind);
 QString alignModeKey(AlignMode mode);
 AlignMode parseAlignMode(const QString& key, bool* ok = 0);
 QString alignModeLabel(AlignMode mode);
+QString structuredFormatKey(StructuredFormat format);
+StructuredFormat parseStructuredFormat(const QString& key, bool* ok = 0);
+QString structuredFormatLabel(StructuredFormat format);
+StructuredFormat detectStructuredFormat(const QString& path);
+bool preprocessStructuredText(const QString& input,
+                              StructuredFormat format,
+                              QString* formattedOut,
+                              QString* warningOut = nullptr);
 bool isDocumentTextPath(const QString& path);
 bool extractDocumentText(const QString& path, QString* textOut, QString* error = nullptr);
 
