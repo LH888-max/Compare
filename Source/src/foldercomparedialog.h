@@ -65,6 +65,8 @@ public:
     void printPreview();
     void promptExportPdf();
     Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
+    void setSyncFocusedMode(bool enabled);
+    bool isSyncFocusedMode() const { return syncFocusedMode_; }
 
 signals:
     void busyChanged();
@@ -94,6 +96,8 @@ private slots:
     void renameSelectedLeft();
     void renameSelectedRight();
     void touchSelected();
+    void saveSnapshot(bool rightSide);
+    void loadSnapshot(bool rightSide);
     void syncSuggested();
     void updateSyncPreview();
     void acceptSyncPreview();
@@ -148,6 +152,7 @@ private:
     QCheckBox* modifiedTimeCheck_;
     QCheckBox* ignoreDstCheck_;
     QCheckBox* rulesCompareCheck_;
+    QCheckBox* expandArchivesCheck_;
     QSpinBox* modifiedTimeToleranceSpin_;
     QLineEdit* quickFilterEdit_;
     QPushButton* startButton_;
@@ -181,6 +186,7 @@ private:
     QPushButton* syncNowButton_;
     QTreeWidget* syncDecisionTree_;
     QWidget* syncConflictBar_;
+    QCheckBox* syncBackupCheck_;
     QHash<QString, foldersync::SyncAction> syncOverrides_;
     QPushButton* allButton_;
     QPushButton* differencesButton_;
@@ -209,6 +215,7 @@ private:
     bool refreshAfterOperation_;
     bool syncPreviewAccepted_;
     bool operationPaused_;
+    bool syncFocusedMode_ = false;
 };
 
 #endif // FOLDERCOMPAREDIALOG_H

@@ -819,6 +819,8 @@ QJsonObject FolderCompareDialog::sessionState() const
             {QStringLiteral("folderCompareModifiedTime"), modifiedTimeCheck_->isChecked()},
             {QStringLiteral("folderIgnoreDstHour"), ignoreDstCheck_->isChecked()},
             {QStringLiteral("folderCompareRules"), rulesCompareCheck_->isChecked()},
+            {QStringLiteral("folderExpandArchives"), expandArchivesCheck_->isChecked()},
+            {QStringLiteral("folderSyncBackup"), syncBackupCheck_->isChecked()},
             {QStringLiteral("folderModifiedTimeTolerance"), modifiedTimeToleranceSpin_->value()}};
 }
 
@@ -840,6 +842,8 @@ bool FolderCompareDialog::restoreState(const QJsonObject& state, QString* error)
     modifiedTimeCheck_->setChecked(state.value(QStringLiteral("folderCompareModifiedTime")).toBool());
     ignoreDstCheck_->setChecked(state.value(QStringLiteral("folderIgnoreDstHour")).toBool(false));
     rulesCompareCheck_->setChecked(state.value(QStringLiteral("folderCompareRules")).toBool(false));
+    expandArchivesCheck_->setChecked(state.value(QStringLiteral("folderExpandArchives")).toBool(false));
+    syncBackupCheck_->setChecked(state.value(QStringLiteral("folderSyncBackup")).toBool(syncFocusedMode_));
     modifiedTimeToleranceSpin_->setValue(state.value(QStringLiteral("folderModifiedTimeTolerance")).toInt());
     return true;
 }
@@ -904,6 +908,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
       modifiedTimeCheck_(new QCheckBox(text("比较修改时间"), this)),
       ignoreDstCheck_(new QCheckBox(text("忽略夏令时 1 小时时差"), this)),
       rulesCompareCheck_(new QCheckBox(text("按文本规则比较内容（忽略行尾与空白）"), this)),
+      expandArchivesCheck_(new QCheckBox(text("原地展开归档（.zip / .tar / .7z / .rar）"), this)),
       modifiedTimeToleranceSpin_(new QSpinBox(this)),
       quickFilterEdit_(new QLineEdit(this)),
       startButton_(new QPushButton(text("重新比较"), this)),
@@ -932,6 +937,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
       syncNowButton_(new QPushButton(text("立即同步"), this)),
       syncDecisionTree_(new QTreeWidget(this)),
       syncConflictBar_(new QWidget(this)),
+      syncBackupCheck_(new QCheckBox(text("覆盖或删除前自动版本化备份（.compare_backup）"), this)),
       allButton_(new QPushButton(text("全部"), this)),
       differencesButton_(new QPushButton(text("差异"), this)),
       sameButton_(new QPushButton(text("相同"), this)),
@@ -1063,6 +1069,8 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     modifiedTimeCheck_->setObjectName(QStringLiteral("folderCompareModifiedTime"));
     ignoreDstCheck_->setObjectName(QStringLiteral("folderIgnoreDstHour"));
     rulesCompareCheck_->setObjectName(QStringLiteral("folderCompareRules"));
+    expandArchivesCheck_->setObjectName(QStringLiteral("folderExpandArchives"));
+    syncBackupCheck_->setObjectName(QStringLiteral("folderSyncBackup"));
     modifiedTimeToleranceSpin_->setObjectName(QStringLiteral("folderModifiedTimeTolerance"));
     quickFilterEdit_->setObjectName(QStringLiteral("folderQuickFilter"));
     quickFilterEdit_->setPlaceholderText(text("实时过滤文件名或通配符（如 *.cpp）..."));
@@ -1173,8 +1181,9 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     syncPreviewLayout->addWidget(syncCancelPreviewButton_, 0, 3);
     syncPreviewLayout->addWidget(syncNowButton_, 0, 4);
     syncPreviewLayout->addWidget(syncSummaryLabel_, 1, 0, 1, 5);
-    syncPreviewLayout->addWidget(syncConflictBar_, 2, 0, 1, 5);
-    syncPreviewLayout->addWidget(syncDecisionTree_, 3, 0, 1, 5);
+    syncPreviewLayout->addWidget(syncBackupCheck_, 2, 0, 1, 5);
+    syncPreviewLayout->addWidget(syncConflictBar_, 3, 0, 1, 5);
+    syncPreviewLayout->addWidget(syncDecisionTree_, 4, 0, 1, 5);
     syncPreviewLayout->setColumnStretch(1, 1);
     if (menus.session.isEmpty()) {
         syncPanel_->setStyleSheet(QStringLiteral(
@@ -1226,6 +1235,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     advanced->addWidget(modifiedTimeToleranceSpin_, 3, 3);
     advanced->addWidget(ignoreDstCheck_, 4, 1);
     advanced->addWidget(rulesCompareCheck_, 4, 2, 1, 2);
+    advanced->addWidget(expandArchivesCheck_, 5, 1, 1, 3);
     advancedWidget_->setVisible(false);
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
@@ -1338,8 +1348,24 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     exportPdfAction_->setObjectName(QStringLiteral("folderExportPdfAction"));
     exportPdfAction_->setEnabled(false);
     connect(exportPdfAction_, &QAction::triggered, this, &FolderCompareDialog::promptExportPdf);
+    auto* saveLeftSnapAct = new QAction(text("保存左侧目录快照 (.bfcsnap)..."), this);
+    saveLeftSnapAct->setObjectName(QStringLiteral("folderSaveLeftSnapshotAction"));
+    connect(saveLeftSnapAct, &QAction::triggered, this, [this]() { saveSnapshot(false); });
+    auto* saveRightSnapAct = new QAction(text("保存右侧目录快照 (.bfcsnap)..."), this);
+    saveRightSnapAct->setObjectName(QStringLiteral("folderSaveRightSnapshotAction"));
+    connect(saveRightSnapAct, &QAction::triggered, this, [this]() { saveSnapshot(true); });
+    auto* loadLeftSnapAct = new QAction(text("加载快照到左侧 (.bfcsnap)..."), this);
+    loadLeftSnapAct->setObjectName(QStringLiteral("folderLoadLeftSnapshotAction"));
+    connect(loadLeftSnapAct, &QAction::triggered, this, [this]() { loadSnapshot(false); });
+    auto* loadRightSnapAct = new QAction(text("加载快照到右侧 (.bfcsnap)..."), this);
+    loadRightSnapAct->setObjectName(QStringLiteral("folderLoadRightSnapshotAction"));
+    connect(loadRightSnapAct, &QAction::triggered, this, [this]() { loadSnapshot(true); });
     shellCommands.file = {{text("选择左侧文件夹..."), leftButton_},
                           {text("选择右侧文件夹..."), rightButton_},
+                          {QString(), nullptr, saveLeftSnapAct},
+                          {QString(), nullptr, saveRightSnapAct},
+                          {QString(), nullptr, loadLeftSnapAct},
+                          {QString(), nullptr, loadRightSnapAct},
                           {text("导出报告..."), exportButton_},
                           {QString(), nullptr, printPreviewAction_},
                           {QString(), nullptr, exportPdfAction_}};
@@ -1397,8 +1423,13 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     for (auto* edit : {leftEdit_, rightEdit_, includeEdit_, excludeEdit_})
         connect(edit, &QLineEdit::textChanged, this, &FolderCompareDialog::inputsChanged);
     for (auto* box : {exactCheck_, hiddenCheck_, emptyDirsCheck_, modifiedTimeCheck_,
-                      ignoreDstCheck_, rulesCompareCheck_})
+                      ignoreDstCheck_, rulesCompareCheck_, expandArchivesCheck_, syncBackupCheck_})
         connect(box, &QCheckBox::toggled, this, &FolderCompareDialog::inputsChanged);
+    connect(syncBackupCheck_, &QCheckBox::toggled, this, [this]() {
+        if (syncPanel_->isVisible()) {
+            updateSyncPreview();
+        }
+    });
     connect(modifiedTimeToleranceSpin_, &QSpinBox::valueChanged, this, &FolderCompareDialog::inputsChanged);
     connect(quickFilterEdit_, &QLineEdit::textChanged, this, [this](const QString& pattern) {
         model_->setQuickFilter(pattern);
@@ -1656,6 +1687,7 @@ void FolderCompareDialog::startCompare()
     options.compareModifiedTimes = modifiedTimeCheck_->isChecked();
     options.ignoreDstHour = ignoreDstCheck_->isChecked();
     options.compareRules = rulesCompareCheck_->isChecked();
+    options.expandArchives = expandArchivesCheck_->isChecked();
     options.modifiedTimeToleranceSeconds = modifiedTimeToleranceSpin_->value();
     options.includePatterns = splitPatterns(includeEdit_->text());
     options.excludePatterns = splitPatterns(excludeEdit_->text());
@@ -1758,6 +1790,9 @@ void FolderCompareDialog::comparisonCompleted(
     refreshTable();
     pairedResults_->selectFirstDifference();
     progressBar_->setRange(0, 1000);
+    if (syncFocusedMode_ && !entries_.isEmpty()) {
+        syncSuggested();
+    }
     progressBar_->setValue(1000);
     const QString summary = text("文件夹比较完成：相同 ")
         + QString::number(equalCount)
@@ -1979,6 +2014,7 @@ void FolderCompareDialog::updateSyncPreview()
     syncConflictBar_->setVisible(conflictItemsCount > 0);
     syncDecisionTree_->setVisible(conflictItemsCount > 0);
 
+    syncPreviewPlan_.backupBeforeOverwrite = syncBackupCheck_->isChecked();
     QString error;
     if (!syncPreviewPlan_.operations.isEmpty()
         && !folderoperation::preparePlan(&syncPreviewPlan_, &error)) {
@@ -2012,6 +2048,63 @@ void FolderCompareDialog::acceptSyncPreview()
     logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
                               + text("已接受同步预览：%1 个文件。")
                                     .arg(syncPreviewPlan_.operations.size()));
+}
+
+void FolderCompareDialog::setSyncFocusedMode(bool enabled)
+{
+    syncFocusedMode_ = enabled;
+    if (enabled) {
+        setWindowTitle(text("文件夹同步"));
+        syncBackupCheck_->setChecked(true);
+        statusLabel_->setText(text("请选择左右两个文件夹，比对后自动打开同步预览与覆盖前版本备份。"));
+    }
+}
+
+void FolderCompareDialog::saveSnapshot(bool rightSide)
+{
+    if (busy()) {
+        return;
+    }
+    const QString root = (rightSide ? rightEdit_ : leftEdit_)->text().trimmed();
+    if (root.isEmpty() || !QFileInfo(root).isDir()) {
+        QMessageBox::warning(this, text("无法生成快照"),
+                             text("请先在%1选择一个有效的本地文件夹。").arg(rightSide ? text("右侧") : text("左侧")));
+        return;
+    }
+    const QString defaultName = QDir(root).dirName() + QStringLiteral(".bfcsnap");
+    const QString outPath = QFileDialog::getSaveFileName(
+        this, text("保存目录快照"), defaultName, text("目录快照 (*.bfcsnap);;所有文件 (*.*)"));
+    if (outPath.isEmpty()) {
+        return;
+    }
+    foldercompare::FolderCompareOptions opts;
+    opts.includeHidden = hiddenCheck_->isChecked();
+    opts.compareEmptyDirs = emptyDirsCheck_->isChecked();
+    opts.includePatterns = splitPatterns(includeEdit_->text());
+    opts.excludePatterns = splitPatterns(excludeEdit_->text());
+    if (opts.includePatterns.isEmpty()) opts.includePatterns << text("*");
+    QString err;
+    if (!foldercompare::saveFolderSnapshot(root, outPath, opts, &err)) {
+        QMessageBox::warning(this, text("保存快照失败"), err);
+        return;
+    }
+    statusLabel_->setText(text("已保存目录快照（含 CRC32）：") + outPath);
+}
+
+void FolderCompareDialog::loadSnapshot(bool rightSide)
+{
+    if (busy()) {
+        return;
+    }
+    const QString snapPath = QFileDialog::getOpenFileName(
+        this, text("选择目录快照 (.bfcsnap)"), QString(), text("目录快照 (*.bfcsnap);;所有文件 (*.*)"));
+    if (snapPath.isEmpty()) {
+        return;
+    }
+    setInputPath(rightSide, snapPath);
+    if (!leftEdit_->text().trimmed().isEmpty() && !rightEdit_->text().trimmed().isEmpty()) {
+        startCompare();
+    }
 }
 
 void FolderCompareDialog::cancelSyncPreview()

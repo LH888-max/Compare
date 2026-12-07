@@ -1524,7 +1524,7 @@ void WindowTests::lightTheme()
     QCOMPARE(navigation->rootObject()->property("workflowCount").toInt(), 11);
     QCOMPARE(navigation->rootObject()->property("workflowIds").toString(),
              QStringLiteral(
-                 "binary,folder,text,merge,foldermerge,image,archive,table,executable,media,registry"));
+                 "binary,folder,foldersync,text,merge,foldermerge,image,archive,table,executable,media,registry"));
     QCOMPARE(navigation->rootObject()->property("versionText").toString(),
              QStringLiteral(BINARY_FILE_COMPARER_VERSION)
                  + QString::fromUtf8(" · 会话主页"));
@@ -5788,23 +5788,31 @@ void WindowTests::u2ShellSkeletonRegression()
     }
 #endif
 
-    QAction* toggleClassic = window.findChild<QAction*>(QStringLiteral("classicMenuToggleAction"));
-    QVERIFY(toggleClassic != 0 && !toggleClassic->isChecked());
-    toggleClassic->trigger();
-    QCoreApplication::processEvents();
-    QVERIFY(classicMenus->isVisible());
-    QVERIFY(apptheme::classicMenu());
-    toggleClassic->trigger();
-    QCoreApplication::processEvents();
+    QCOMPARE(window.findChild<QAction*>(QStringLiteral("classicMenuToggleAction")), nullptr);
+    QMenu* mainPopup = window.findChild<QMenu*>(QStringLiteral("mainMenuPopup"));
+    QVERIFY(mainPopup != 0);
+    QMetaObject::invokeMethod(mainPopup, "aboutToShow");
+    QVERIFY(!mainPopup->actions().isEmpty());
+    for (QAction* topAct : mainPopup->actions()) {
+        QVERIFY(topAct && topAct->isVisible());
+        if (QMenu* sub = topAct->menu()) {
+            bool anyVisible = false;
+            for (QAction* subAct : sub->actions()) {
+                if (subAct && !subAct->isSeparator() && subAct->isVisible()) {
+                    anyVisible = true;
+                    break;
+                }
+            }
+            QVERIFY2(anyVisible, qPrintable(QStringLiteral("Empty menu exposed: %1").arg(topAct->text())));
+        }
+    }
     QVERIFY(!classicMenus->isVisible());
-    QVERIFY(!apptheme::classicMenu());
 
     SettingsDialog settingsDialog;
     auto* startupCombo = settingsDialog.findChild<QComboBox*>(QStringLiteral("settingsStartupPage"));
-    auto* classicCheck = settingsDialog.findChild<QCheckBox*>(QStringLiteral("settingsClassicMenu"));
-    QVERIFY(startupCombo != 0 && classicCheck != 0);
+    QVERIFY(startupCombo != 0);
+    QCOMPARE(settingsDialog.findChild<QCheckBox*>(QStringLiteral("settingsClassicMenu")), nullptr);
     QCOMPARE(startupCombo->count(), 4);
-    QVERIFY(!classicCheck->isChecked());
 
     const QStringList zombies = {
         QStringLiteral("binarySameAction"),

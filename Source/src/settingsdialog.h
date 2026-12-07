@@ -37,7 +37,6 @@ private:
     QComboBox* themeCombo_;
     QComboBox* accentCombo_;
     QComboBox* startupCombo_;
-    QCheckBox* classicMenuCheck_;
     QComboBox* monoFamilyCombo_;
     QSlider* monoSizeSlider_;
     QLabel* monoSizeLabel_;

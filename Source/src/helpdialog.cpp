@@ -117,7 +117,6 @@ QString shortcutsHtml()
              "<tr><td><code>Ctrl+P</code></td><td>打印预览或导出 PDF 报告</td></tr>"
              "<tr><td><code>Ctrl+Shift+0…9</code> / <code>Ctrl+0…9</code></td><td>设置 / 跳转到文本编号书签</td></tr>"
              "<tr><td><code>Ctrl+B</code> / <code>Ctrl+Alt+Up/Down</code></td><td>切换 / 跳转到二进制书签</td></tr>"
-             "<tr><td><code>Alt</code></td><td>临时呼出或收起顶部经典菜单栏</td></tr>"
              "</table>"
              "<h2>命令行自动化</h2>"
              "<p>在终端中进入安装目录后，可运行 <code>Compare.exe --cli-help</code> 查看全部命令行参数。支持 <code>--binary-compare</code>、<code>--folder-compare</code>、<code>--text-compare</code>、<code>--text-merge</code>、<code>--table-compare</code>、<code>--image-compare</code>、<code>--archive-compare</code>、<code>--executable-compare</code>、<code>--media-compare</code>、<code>--registry-compare</code> 等模式；返回码 <code>0</code> 表示相同，<code>1</code> 表示不同，<code>2</code> 表示错误，<code>3</code> 表示已取消。</p>"));

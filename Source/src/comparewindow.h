@@ -339,7 +339,6 @@ private:
     void showBinaryMenu(bool visible);
     void ensureNativeFrame();
     void syncMenus();
-    void setClassicMenu(bool enabled);
     void openQuickSwitch();
     void showStatus(const QString& message, int timeoutMs = 0);
     void clearStatus();
@@ -455,8 +454,6 @@ private:
     QMenuBar* classicMenuBar_ = nullptr;
     QMenu* mainMenuPopup_ = nullptr;
     QMenu* newSessionMenu_ = nullptr;
-    QAction* menuPopupSep_ = nullptr;
-    QAction* classicMenuAction_ = nullptr;
     QVector<QMenu*> defaultMenus_;
     QTabBar* sessionTabs_;
     QStackedWidget* workflowStack_;
@@ -507,9 +504,6 @@ private:
     bool synchronizingSessionTabs_;
     bool restoringSessionState_;
     bool closePending_;
-    bool classicMenuEnabled_ = false;
-    bool altMenuVisible_ = false;
-    bool altMenuArmed_ = false;
     bool nativeStyleApplied_ = false;
     QTimer* statusRestoreTimer_ = nullptr;
     QPointer<QLabel> savedStatusLabel_;

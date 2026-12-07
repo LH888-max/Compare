@@ -45,6 +45,9 @@ struct Plan {
     int formatVersion;
     QString leftRoot;
     QString rightRoot;
+    bool backupBeforeOverwrite;
+    QString backupRootDir;
+    QString backupStamp;
     QVector<Operation> operations;
 };
 

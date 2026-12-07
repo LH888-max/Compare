@@ -199,7 +199,7 @@ QVector<WorkspaceControl> workspaceControls(const QString& workflowId)
             {"stopAtMaxDifferences", WorkspaceCheckBox, 0, 0}
         };
     }
-    if (workflowId == QLatin1String("folder")) {
+    if (workflowId == QLatin1String("folder") || workflowId == QLatin1String("foldersync")) {
         return {
             {"folderLeftPath", WorkspaceLineEdit, 0, 0},
             {"folderRightPath", WorkspaceLineEdit, 0, 0},
@@ -544,7 +544,6 @@ CompareWindow::CompareWindow(QWidget* parent)
       synchronizingSessionTabs_(false),
       restoringSessionState_(false),
       closePending_(false),
-      classicMenuEnabled_(apptheme::classicMenu()),
       statusRestoreTimer_(new QTimer(this))
 {
     auto* binaryStatus = new workflowux::ShellStatus(
@@ -918,6 +917,8 @@ CompareWindow::CompareWindow(QWidget* parent)
     menuBar()->setMaximumHeight(0);
     classicMenuBar_ = new QMenuBar(this);
     classicMenuBar_->setObjectName(QStringLiteral("sessionMenuBar"));
+    classicMenuBar_->hide();
+    classicMenuBar_->setMaximumHeight(0);
     QMenu* sessionMenu = new QMenu(text("会话(S)"), this);
     sessionMenu->setObjectName(QStringLiteral("sessionMenu"));
     newSessionMenu_ = sessionMenu->addMenu(text("新建会话(N)"));
@@ -1039,12 +1040,6 @@ CompareWindow::CompareWindow(QWidget* parent)
     for (QMenu* menu : defaultMenus_) {
         registerMenuShortcuts(registerMenuShortcuts, menu);
     }
-    connect(classicMenuBar_, &QMenuBar::triggered, this, [this](QAction*) {
-        if (altMenuVisible_ && !classicMenuEnabled_) {
-            altMenuVisible_ = false;
-            syncMenus();
-        }
-    });
     appMenus_.session = {newSessionMenu_->menuAction(), workbenchAction_,
                          nextFileAction_, prevFileAction_, parentDirAction_,
                          copyRightNextAction_, copyLeftNextAction_,
@@ -1091,24 +1086,30 @@ CompareWindow::CompareWindow(QWidget* parent)
     titleBar_->addButton()->setMenu(newSessionMenu_);
     mainMenuPopup_ = new QMenu(this);
     mainMenuPopup_->setObjectName(QStringLiteral("mainMenuPopup"));
-    menuPopupSep_ = mainMenuPopup_->addSeparator();
-    classicMenuAction_ = new QAction(text("常驻经典菜单栏"), this);
-    classicMenuAction_->setObjectName(QStringLiteral("classicMenuToggleAction"));
-    classicMenuAction_->setCheckable(true);
-    classicMenuAction_->setChecked(classicMenuEnabled_);
-    classicMenuAction_->setToolTip(text("在标题栏下方始终固定显示完整菜单栏；按 Alt 也可临时呼出"));
-    connect(classicMenuAction_, &QAction::toggled, this, &CompareWindow::setClassicMenu);
     connect(mainMenuPopup_, &QMenu::aboutToShow, this, [this]() {
+        const auto hasVisibleAction = [](auto& self, const QMenu* menu) -> bool {
+            if (!menu) return false;
+            for (QAction* act : menu->actions()) {
+                if (!act || act->isSeparator() || !act->isVisible()) continue;
+                if (QMenu* sub = act->menu()) {
+                    if (self(self, sub)) return true;
+                } else {
+                    return true;
+                }
+            }
+            return false;
+        };
         const QList<QAction*> old = mainMenuPopup_->actions();
         for (QAction* a : old) {
             mainMenuPopup_->removeAction(a);
         }
         for (QAction* top : classicMenuBar_->actions()) {
+            if (!top || !top->isVisible()) continue;
+            if (QMenu* sub = top->menu()) {
+                if (!hasVisibleAction(hasVisibleAction, sub)) continue;
+            }
             mainMenuPopup_->addAction(top);
         }
-        mainMenuPopup_->addAction(menuPopupSep_);
-        classicMenuAction_->setChecked(classicMenuEnabled_);
-        mainMenuPopup_->addAction(classicMenuAction_);
     });
     titleBar_->menuButton()->setMenu(mainMenuPopup_);
     connect(titleBar_, &TitleBar::homeClicked, this, &CompareWindow::showWorkbench);
@@ -1786,32 +1787,6 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
             tabTearIndex_ = -1;
         }
     }
-    if (event && (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease)) {
-        if (isActiveWindow() && !QApplication::activeModalWidget() && !classicMenuEnabled_) {
-            auto* keyEvent = static_cast<QKeyEvent*>(event);
-            if (event->type() == QEvent::KeyPress) {
-                if (keyEvent->key() == Qt::Key_Alt && !keyEvent->isAutoRepeat()
-                    && keyEvent->modifiers() == Qt::AltModifier) {
-                    altMenuArmed_ = true;
-                } else {
-                    altMenuArmed_ = false;
-                    if (keyEvent->key() == Qt::Key_Escape && altMenuVisible_) {
-                        altMenuVisible_ = false;
-                        syncMenus();
-                    }
-                }
-            } else if (keyEvent->key() == Qt::Key_Alt && altMenuArmed_) {
-                altMenuArmed_ = false;
-                altMenuVisible_ = !altMenuVisible_;
-                syncMenus();
-                if (altMenuVisible_ && classicMenuBar_) {
-                    classicMenuBar_->setFocus(Qt::MenuBarFocusReason);
-                }
-            }
-        } else {
-            altMenuArmed_ = false;
-        }
-    }
     QWidget* target = qobject_cast<QWidget*>(watched);
     if (!target || !event) {
         return QMainWindow::eventFilter(watched, event);
@@ -2480,6 +2455,8 @@ void CompareWindow::launchWorkflow(const QString& workflowId)
         openSession(QStringLiteral("binary"));
     } else if (workflowId == QLatin1String("folder")) {
         showFolderCompare();
+    } else if (workflowId == QLatin1String("foldersync")) {
+        openSession(QStringLiteral("foldersync"));
     } else if (workflowId == QLatin1String("text")) {
         showTextCompare();
     } else if (workflowId == QLatin1String("clipboard")) {
@@ -2797,6 +2774,7 @@ QString CompareWindow::workflowTitle(const QString& workflowId) const
 {
     if (workflowId == QLatin1String("binary")) return text("二进制比较");
     if (workflowId == QLatin1String("folder")) return text("文件夹比较");
+    if (workflowId == QLatin1String("foldersync")) return text("文件夹同步");
     if (workflowId == QLatin1String("text")) return text("文本比较");
     if (workflowId == QLatin1String("merge")) return text("三方文本合并");
     if (workflowId == QLatin1String("foldermerge")) return text("三方文件夹合并");
@@ -3838,8 +3816,11 @@ void CompareWindow::clearOpenSessions()
 
 QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
 {
-    if (workflowId == QLatin1String("folder")) {
+    if (workflowId == QLatin1String("folder") || workflowId == QLatin1String("foldersync")) {
         FolderCompareDialog* page = new FolderCompareDialog(workflowStack_, appMenus_);
+        if (workflowId == QLatin1String("foldersync")) {
+            page->setSyncFocusedMode(true);
+        }
         connect(page, &FolderCompareDialog::openFilesRequested,
                 this, &CompareWindow::openFolderFiles);
         connect(page, &FolderCompareDialog::openAsTextRequested,
@@ -4068,6 +4049,18 @@ void CompareWindow::syncMenus()
     if (!classicMenuBar_) {
         return;
     }
+    const auto hasVisibleAction = [](auto& self, const QMenu* menu) -> bool {
+        if (!menu) return false;
+        for (QAction* act : menu->actions()) {
+            if (!act || act->isSeparator() || !act->isVisible()) continue;
+            if (QMenu* sub = act->menu()) {
+                if (self(self, sub)) return true;
+            } else {
+                return true;
+            }
+        }
+        return false;
+    };
     const QList<QAction*> oldActions = classicMenuBar_->actions();
     for (QAction* action : oldActions) {
         classicMenuBar_->removeAction(action);
@@ -4082,30 +4075,24 @@ void CompareWindow::syncMenus()
     }
     if (embeddedMenus) {
         for (QAction* action : embeddedMenus->actions()) {
+            if (!action || !action->isVisible()) continue;
+            if (QMenu* sub = action->menu()) {
+                if (!hasVisibleAction(hasVisibleAction, sub)) continue;
+            }
             classicMenuBar_->addAction(action);
         }
     } else {
         for (QMenu* menu : defaultMenus_) {
+            if (!hasVisibleAction(hasVisibleAction, menu)) continue;
             classicMenuBar_->addMenu(menu);
         }
     }
-    classicMenuBar_->setVisible(classicMenuEnabled_ || altMenuVisible_);
-    if (classicMenuAction_) {
-        const QSignalBlocker blocker(classicMenuAction_);
-        classicMenuAction_->setChecked(classicMenuEnabled_);
-    }
+    classicMenuBar_->hide();
+    classicMenuBar_->setMaximumHeight(0);
     if (titleBar_) {
         titleBar_->setHomeActive(!current || current == workbenchPage_);
     }
     syncChildActions();
-}
-
-void CompareWindow::setClassicMenu(bool enabled)
-{
-    classicMenuEnabled_ = enabled;
-    altMenuVisible_ = false;
-    apptheme::setClassicMenu(enabled);
-    syncMenus();
 }
 
 void CompareWindow::openQuickSwitch()
@@ -4137,9 +4124,6 @@ void CompareWindow::openQuickSwitch()
     connect(toggleThemeAction, &QAction::triggered, this, [this]() {
         setThemeMode(isDarkTheme() ? QStringLiteral("light") : QStringLiteral("dark"));
     });
-    if (classicMenuAction_) {
-        menu->addAction(classicMenuAction_);
-    }
     if (appMenus_.settings) {
         menu->addAction(appMenus_.settings);
     }
@@ -4223,6 +4207,7 @@ void CompareWindow::setViewActions(const QString& workflowId, QWidget* page)
     }
 
     const bool ordinaryTwoFileView = workflowId == QLatin1String("folder")
+        || workflowId == QLatin1String("foldersync")
         || workflowId == QLatin1String("text")
         || workflowId == QLatin1String("image")
         || workflowId == QLatin1String("archive")
@@ -5499,7 +5484,6 @@ void CompareWindow::showSettings()
     SettingsDialog* dialog = new SettingsDialog(this);
     connect(dialog, &QDialog::accepted, this, [this, dialog]() {
         updateFormatActions();
-        setClassicMenu(apptheme::classicMenu());
         applyStyle();
         showStatus(text("设置已保存并应用。"), 8000);
     });
@@ -6181,9 +6165,11 @@ bool CompareWindow::validateWorkspaceForWindow(
             }
         }
 
-        if (entry.workflowId == QLatin1String("folder")) {
+        if (entry.workflowId == QLatin1String("folder")
+            || entry.workflowId == QLatin1String("foldersync")) {
             for (const char* optKey : {"folderIncludeHidden", "folderCompareEmptyDirs",
-                                       "folderIgnoreDstHour", "folderCompareRules"}) {
+                                       "folderIgnoreDstHour", "folderCompareRules",
+                                       "folderExpandArchives", "folderSyncBackup"}) {
                 const QString key = QString::fromLatin1(optKey);
                 const QJsonValue val = entry.state.value(key);
                 if (!val.isUndefined()) {
@@ -8536,13 +8522,6 @@ void CompareWindow::showCmdPalette()
     items.append({QStringLiteral("theme_dark"), text("主题：切换为现代深色"), text("外观与配置"),
                   QStringLiteral("zt ss dark"), QString(), apptheme::IconId::Moon,
                   [this]() { setThemeMode(QStringLiteral("dark")); }});
-    items.append({QStringLiteral("toggle_menu"), text("切换常驻经典菜单栏"), text("外观与配置"),
-                  QStringLiteral("cd menu bar"), QStringLiteral("Alt"), apptheme::IconId::Menu,
-                  [this]() {
-                      const bool next = !apptheme::classicMenu();
-                      apptheme::setClassicMenu(next);
-                      setClassicMenu(next);
-                  }});
 
     if (nextFileAction_ && nextFileAction_->isEnabled()) {
         items.append({QStringLiteral("child_next"), text("下一差异文件（父文件夹）"), text("子会话导航"),

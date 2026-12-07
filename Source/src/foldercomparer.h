@@ -67,6 +67,15 @@ struct FolderCompareOptions {
     bool rulesIgnoreWhitespace;
     bool rulesIgnoreCase;
     bool rulesIgnoreEol;
+    bool expandArchives;
+};
+
+struct SnapshotEntry {
+    QString relativePath;
+    qint64 size = 0;
+    qint64 modifiedMs = -1;
+    quint32 crc32 = 0;
+    bool isDirectory = false;
 };
 
 struct FolderCompareResult {
@@ -90,6 +99,19 @@ FolderCompareResult compareFolders(const QString& leftRoot,
 
 QString statusName(EntryStatus status);
 bool touchFile(const QString& path, qint64 modifiedMs, QString* error = nullptr);
+bool isSnapshotPath(const QString& path);
+bool computeFileCrc32(const QString& filePath,
+                      quint32* crcOut,
+                      QString* error = nullptr,
+                      CancelCallback shouldCancel = CancelCallback());
+bool saveFolderSnapshot(const QString& rootDir,
+                        const QString& snapshotPath,
+                        const FolderCompareOptions& options = FolderCompareOptions(),
+                        QString* error = nullptr,
+                        CancelCallback shouldCancel = CancelCallback());
+bool loadFolderSnapshot(const QString& snapshotPath,
+                        QVector<SnapshotEntry>* entries,
+                        QString* error = nullptr);
 
 } // namespace foldercompare
 

@@ -385,6 +385,68 @@ bool renameFilePreservingCase(const QString& sourcePath, const QString& destinat
     return true;
 }
 
+bool backupExistingFile(const QString& targetPath,
+                        const QString& relativePath,
+                        const folderoperation::Plan* plan,
+                        QString* error)
+{
+    if (!plan || !plan->backupBeforeOverwrite) {
+        return true;
+    }
+    const QFileInfo targetInfo(targetPath);
+    if (!targetInfo.exists() || !targetInfo.isFile()) {
+        return true;
+    }
+    QString baseDir = plan->backupRootDir.trimmed();
+    if (baseDir.isEmpty()) {
+        const QString leftCanon = QFileInfo(plan->leftRoot).absoluteFilePath();
+        const QString rightCanon = QFileInfo(plan->rightRoot).absoluteFilePath();
+        const QString absTarget = targetInfo.absoluteFilePath();
+        if (!rightCanon.isEmpty() && absTarget.startsWith(rightCanon, Qt::CaseInsensitive)) {
+            baseDir = QDir(rightCanon).filePath(QStringLiteral(".compare_backup"));
+        } else if (!leftCanon.isEmpty() && absTarget.startsWith(leftCanon, Qt::CaseInsensitive)) {
+            baseDir = QDir(leftCanon).filePath(QStringLiteral(".compare_backup"));
+        } else {
+            baseDir = QDir(targetInfo.absolutePath()).filePath(QStringLiteral(".compare_backup"));
+        }
+    }
+    const QString stamp = plan->backupStamp.isEmpty()
+        ? QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"))
+        : plan->backupStamp;
+    const QString cleanRel = QDir::cleanPath(QDir::fromNativeSeparators(relativePath));
+    const QString safeRel = cleanRel.isEmpty() ? targetInfo.fileName() : cleanRel;
+    const QString backupPath = QDir(QDir(baseDir).filePath(stamp)).filePath(safeRel);
+    if (!QDir().mkpath(QFileInfo(backupPath).absolutePath())) {
+        *error = text("无法创建版本备份目录：") + QFileInfo(backupPath).absolutePath();
+        return false;
+    }
+    QFile src(targetPath);
+    if (!src.open(QIODevice::ReadOnly)) {
+        *error = text("覆盖前备份失败，无法读取原文件：") + targetPath;
+        return false;
+    }
+    QSaveFile dst(backupPath);
+    if (!dst.open(QIODevice::WriteOnly)) {
+        *error = text("覆盖前备份失败，无法写入备份文件：") + backupPath;
+        return false;
+    }
+    QByteArray buf(256 * 1024, Qt::Uninitialized);
+    while (!src.atEnd()) {
+        const qint64 n = src.read(buf.data(), buf.size());
+        if (n < 0 || (n > 0 && dst.write(buf.constData(), n) != n)) {
+            dst.cancelWriting();
+            *error = text("覆盖前备份失败，写入中断：") + backupPath;
+            return false;
+        }
+    }
+    if (!dst.commit()) {
+        dst.cancelWriting();
+        *error = text("覆盖前备份失败，无法提交备份文件：") + backupPath;
+        return false;
+    }
+    return true;
+}
+
 bool executeOne(folderoperation::Operation* operationPtr,
                 folderoperation::Plan* plan,
                 const QString& journalFilePath,
@@ -398,6 +460,9 @@ bool executeOne(folderoperation::Operation* operationPtr,
 {
     folderoperation::Operation& operation = *operationPtr;
     if (operation.type == folderoperation::DeleteFile) {
+        if (!backupExistingFile(operation.sourcePath, operation.relativePath, plan, error)) {
+            return false;
+        }
         const bool removed = deleteFile
             ? deleteFile(operation.sourcePath)
             : QFile::moveToTrash(operation.sourcePath);
@@ -413,6 +478,10 @@ bool executeOne(folderoperation::Operation* operationPtr,
             return false;
         }
         return true;
+    }
+
+    if (!backupExistingFile(operation.destinationPath, operation.relativePath, plan, error)) {
+        return false;
     }
 
     QString moveStagedSource;
@@ -504,7 +573,8 @@ Operation::Operation()
 }
 
 Plan::Plan()
-    : formatVersion(2)
+    : formatVersion(2),
+      backupBeforeOverwrite(false)
 {
 }
 
@@ -599,6 +669,15 @@ bool savePlan(const QString& path, const Plan& plan, QString* error)
     root.insert(QStringLiteral("formatVersion"), plan.formatVersion);
     root.insert(QStringLiteral("leftRoot"), plan.leftRoot);
     root.insert(QStringLiteral("rightRoot"), plan.rightRoot);
+    if (plan.backupBeforeOverwrite) {
+        root.insert(QStringLiteral("backupBeforeOverwrite"), true);
+        if (!plan.backupRootDir.isEmpty()) {
+            root.insert(QStringLiteral("backupRootDir"), plan.backupRootDir);
+        }
+        if (!plan.backupStamp.isEmpty()) {
+            root.insert(QStringLiteral("backupStamp"), plan.backupStamp);
+        }
+    }
     root.insert(QStringLiteral("updatedAt"),
                 QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
     QJsonArray operations;
@@ -675,6 +754,9 @@ bool loadPlan(const QString& path, Plan* plan, QString* error)
     loaded.formatVersion = version;
     loaded.leftRoot = root.value(QStringLiteral("leftRoot")).toString();
     loaded.rightRoot = root.value(QStringLiteral("rightRoot")).toString();
+    loaded.backupBeforeOverwrite = root.value(QStringLiteral("backupBeforeOverwrite")).toBool(false);
+    loaded.backupRootDir = root.value(QStringLiteral("backupRootDir")).toString();
+    loaded.backupStamp = root.value(QStringLiteral("backupStamp")).toString();
     const QJsonArray operations = root.value(QStringLiteral("operations")).toArray();
     if (operations.size() > kMaximumJournalOperations) {
         if (error) *error = text("文件操作恢复记录条目超过 100000 项安全上限：") + path;
@@ -758,6 +840,9 @@ Result executePlan(Plan* plan,
         return result;
     }
 
+    if (plan->backupBeforeOverwrite && plan->backupStamp.isEmpty()) {
+        plan->backupStamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"));
+    }
     result.progress.operationsTotal = static_cast<quint64>(plan->operations.size());
     for (const Operation& operation : plan->operations) {
         if (operation.state == Completed) {

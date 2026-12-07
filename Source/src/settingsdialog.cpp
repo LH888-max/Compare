@@ -85,7 +85,6 @@ SettingsDialog::SettingsDialog(QWidget* parent)
       themeCombo_(new QComboBox(this)),
       accentCombo_(new QComboBox(this)),
       startupCombo_(new QComboBox(this)),
-      classicMenuCheck_(new QCheckBox(text("常驻经典菜单栏（在标题栏下方始终显示完整菜单）"), this)),
       monoFamilyCombo_(new QComboBox(this)),
       monoSizeSlider_(new QSlider(Qt::Horizontal, this)),
       monoSizeLabel_(new QLabel(this)),
@@ -143,13 +142,6 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     accentCombo_->setAccessibleName(text("强调色模式"));
     accentCombo_->setToolTip(text("选择品牌湛蓝或跟随 Windows 11 系统强调色。"));
     themeForm->addRow(text("强调色："), accentCombo_);
-
-    classicMenuCheck_->setObjectName(QStringLiteral("settingsClassicMenu"));
-    classicMenuCheck_->setChecked(apptheme::classicMenu());
-    classicMenuCheck_->setAccessibleName(text("常驻经典菜单栏"));
-    classicMenuCheck_->setToolTip(
-        text("默认在标题栏左上角提供紧凑 ≡ 菜单，按 Alt 可临时呼出，勾选后始终固定显示完整菜单栏。"));
-    themeForm->addRow(text("菜单栏："), classicMenuCheck_);
     themeCardLayout->addLayout(themeForm);
     appearanceLayout->addWidget(themeCard);
 
@@ -500,9 +492,6 @@ void SettingsDialog::saveAppearanceSettings()
     }
     if (startupCombo_) {
         apptheme::setStartupPage(startupCombo_->currentData().toString());
-    }
-    if (classicMenuCheck_) {
-        apptheme::setClassicMenu(classicMenuCheck_->isChecked());
     }
     if (monoFamilyCombo_) {
         apptheme::setMonoFontFamily(monoFamilyCombo_->currentData().toString());

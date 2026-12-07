@@ -1,4 +1,5 @@
 #include "foldercomparer.h"
+#include "folderoperation.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -289,6 +290,168 @@ int main(int argc, char* argv[])
         failures += !require(resOff.ok && !findEntry(resOff.entries, QStringLiteral("empty_left_only/")),
                              "disabling compareEmptyDirs should skip empty dirs");
 #endif
+    }
+
+    // V5.9-1: In-place archive expansion (.zip), .bfcsnap snapshots with CRC32,
+    // and versioned backup before overwrite
+    {
+        auto writeStoredZip = [](const QString& zipPath,
+                                 const QVector<QPair<QByteArray, QByteArray>>& items) -> bool {
+            QByteArray body;
+            QByteArray central;
+            auto append16 = [](QByteArray& out, quint16 v) {
+                out.append(static_cast<char>(v & 0xff));
+                out.append(static_cast<char>((v >> 8) & 0xff));
+            };
+            auto append32 = [](QByteArray& out, quint32 v) {
+                out.append(static_cast<char>(v & 0xff));
+                out.append(static_cast<char>((v >> 8) & 0xff));
+                out.append(static_cast<char>((v >> 16) & 0xff));
+                out.append(static_cast<char>((v >> 24) & 0xff));
+            };
+            auto crc32Simple = [](const QByteArray& d) -> quint32 {
+                quint32 c = 0xffffffffu;
+                for (unsigned char b : d) {
+                    c ^= b;
+                    for (int k = 0; k < 8; ++k) c = (c & 1u) ? (0xedb88320u ^ (c >> 1)) : (c >> 1);
+                }
+                return ~c;
+            };
+            for (const auto& item : items) {
+                const QByteArray& name = item.first;
+                const QByteArray& data = item.second;
+                const quint32 crc = crc32Simple(data);
+                const quint32 localOff = static_cast<quint32>(body.size());
+                append32(body, 0x04034b50u);
+                append16(body, 20);
+                append16(body, 0);
+                append16(body, 0); // store
+                append16(body, 0);
+                append16(body, 0);
+                append32(body, crc);
+                append32(body, static_cast<quint32>(data.size()));
+                append32(body, static_cast<quint32>(data.size()));
+                append16(body, static_cast<quint16>(name.size()));
+                append16(body, 0);
+                body.append(name);
+                body.append(data);
+
+                append32(central, 0x02014b50u);
+                append16(central, 20);
+                append16(central, 20);
+                append16(central, 0);
+                append16(central, 0);
+                append16(central, 0);
+                append16(central, 0);
+                append32(central, crc);
+                append32(central, static_cast<quint32>(data.size()));
+                append32(central, static_cast<quint32>(data.size()));
+                append16(central, static_cast<quint16>(name.size()));
+                append16(central, 0);
+                append16(central, 0);
+                append16(central, 0);
+                append16(central, 0);
+                append32(central, 0);
+                append32(central, localOff);
+                central.append(name);
+            }
+            const quint32 cdOffset = static_cast<quint32>(body.size());
+            const quint32 cdSize = static_cast<quint32>(central.size());
+            body.append(central);
+            append32(body, 0x06054b50u);
+            append16(body, 0);
+            append16(body, 0);
+            append16(body, static_cast<quint16>(items.size()));
+            append16(body, static_cast<quint16>(items.size()));
+            append32(body, cdSize);
+            append32(body, cdOffset);
+            append16(body, 0);
+            return writeFile(zipPath, body);
+        };
+
+        const QString zLeft = directory.filePath(QStringLiteral("zleft"));
+        const QString zRight = directory.filePath(QStringLiteral("zright"));
+        failures += !require(
+            writeStoredZip(zLeft + QStringLiteral("/pack.zip"),
+                           {{"a.txt", "hello"}, {"b.txt", "1111"}})
+                && writeStoredZip(zRight + QStringLiteral("/pack.zip"),
+                                  {{"a.txt", "hello"}, {"b.txt", "2222"}, {"c.txt", "new"}}),
+            "V5.9-1 zip fixtures should be written");
+        foldercompare::FolderCompareOptions archOpts;
+        archOpts.expandArchives = true;
+        const auto archRes = foldercompare::compareFolders(zLeft, zRight, archOpts);
+        const auto* aEntry = findEntry(archRes.entries, QStringLiteral("pack.zip/a.txt"));
+        const auto* bEntry = findEntry(archRes.entries, QStringLiteral("pack.zip/b.txt"));
+        const auto* cEntry = findEntry(archRes.entries, QStringLiteral("pack.zip/c.txt"));
+        failures += !require(
+            archRes.ok && aEntry && aEntry->status == foldercompare::Equal
+                && bEntry && foldercompare::isDifferentStatus(bEntry->status)
+                && cEntry && cEntry->status == foldercompare::RightOnly,
+            "expandArchives should expand .zip entries in-place and compare by CRC32");
+
+        // .bfcsnap snapshot save/load/compare + malformed path traversal guard
+        const QString snapDirA = directory.filePath(QStringLiteral("snapA"));
+        const QString snapDirB = directory.filePath(QStringLiteral("snapB"));
+        failures += !require(
+            writeFile(snapDirA + QStringLiteral("/same.txt"), "abcdef")
+                && writeFile(snapDirA + QStringLiteral("/diff.txt"), "123456")
+                && writeFile(snapDirB + QStringLiteral("/same.txt"), "abcdef")
+                && writeFile(snapDirB + QStringLiteral("/diff.txt"), "654321"),
+            "V5.9-1 snapshot fixture files should be written");
+        const QString snapFile = directory.filePath(QStringLiteral("snapA.bfcsnap"));
+        QString snapErr;
+        failures += !require(
+            foldercompare::saveFolderSnapshot(snapDirA, snapFile, foldercompare::FolderCompareOptions(), &snapErr)
+                && foldercompare::isSnapshotPath(snapFile),
+            "saveFolderSnapshot should create a valid .bfcsnap file");
+        const auto snapCmp = foldercompare::compareFolders(snapFile, snapDirB);
+        const auto* snapSame = findEntry(snapCmp.entries, QStringLiteral("same.txt"));
+        const auto* snapDiff = findEntry(snapCmp.entries, QStringLiteral("diff.txt"));
+        failures += !require(
+            snapCmp.ok && snapSame && snapSame->status == foldercompare::Equal
+                && snapDiff && foldercompare::isDifferentStatus(snapDiff->status),
+            "compareFolders should compare .bfcsnap snapshot against live folder using CRC32");
+
+        const QString badSnap = directory.filePath(QStringLiteral("bad.bfcsnap"));
+        writeFile(badSnap, "{\"format\":\"compare-folder-snapshot\",\"version\":1,\"entries\":[{\"relativePath\":\"../evil.txt\",\"size\":\"1\",\"modifiedMs\":\"0\",\"crc32\":\"0\",\"isDirectory\":false}]}");
+        QVector<foldercompare::SnapshotEntry> badEntries;
+        QString badErr;
+        failures += !require(!foldercompare::loadFolderSnapshot(badSnap, &badEntries, &badErr),
+                             "loadFolderSnapshot should reject path traversal entries");
+
+        // Versioned backup before overwrite
+        const QString bkLeft = directory.filePath(QStringLiteral("bkLeft"));
+        const QString bkRight = directory.filePath(QStringLiteral("bkRight"));
+        failures += !require(
+            writeFile(bkLeft + QStringLiteral("/doc.txt"), "new-version")
+                && writeFile(bkRight + QStringLiteral("/doc.txt"), "old-version"),
+            "V5.9-1 backup fixture files should be written");
+        folderoperation::Plan bkPlan;
+        bkPlan.leftRoot = bkLeft;
+        bkPlan.rightRoot = bkRight;
+        bkPlan.backupBeforeOverwrite = true;
+        bkPlan.backupStamp = QStringLiteral("20261207_test");
+        folderoperation::Operation bkOp;
+#ifdef CopyFile
+#undef CopyFile
+#endif
+        bkOp.type = folderoperation::CopyFile;
+        bkOp.sourcePath = bkLeft + QStringLiteral("/doc.txt");
+        bkOp.destinationPath = bkRight + QStringLiteral("/doc.txt");
+        bkOp.relativePath = QStringLiteral("doc.txt");
+        bkPlan.operations.append(bkOp);
+        QString prepErr;
+        failures += !require(folderoperation::preparePlan(&bkPlan, &prepErr),
+                             "preparePlan should succeed for versioned backup test");
+        const auto execRes = folderoperation::executePlan(&bkPlan, QString(), 64 * 1024);
+        QFile backedUp(bkRight + QStringLiteral("/.compare_backup/20261207_test/doc.txt"));
+        QFile overwritten(bkRight + QStringLiteral("/doc.txt"));
+        failures += !require(
+            execRes.ok && backedUp.open(QIODevice::ReadOnly)
+                && backedUp.readAll() == QByteArray("old-version")
+                && overwritten.open(QIODevice::ReadOnly)
+                && overwritten.readAll() == QByteArray("new-version"),
+            "executePlan with backupBeforeOverwrite should archive old target before overwriting");
     }
 
     if (failures == 0) {

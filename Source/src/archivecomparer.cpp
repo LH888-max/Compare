@@ -1294,6 +1294,67 @@ QString statusName(DifferenceStatus status)
     return QString();
 }
 
+bool isSupportedArchivePath(const QString& path)
+{
+    const QString lower = path.toLower();
+    return lower.endsWith(QLatin1String(".zip"))
+        || lower.endsWith(QLatin1String(".tar"))
+        || lower.endsWith(QLatin1String(".tgz"))
+        || lower.endsWith(QLatin1String(".tar.gz"))
+        || lower.endsWith(QLatin1String(".gz"))
+        || lower.endsWith(QLatin1String(".7z"))
+        || lower.endsWith(QLatin1String(".rar"));
+}
+
+qint64 dosTimestampToMs(quint32 dosTimestamp)
+{
+    if (dosTimestamp == 0) {
+        return -1;
+    }
+    const quint16 dosDate = static_cast<quint16>((dosTimestamp >> 16) & 0xffffu);
+    const quint16 dosTime = static_cast<quint16>(dosTimestamp & 0xffffu);
+    const int year = 1980 + ((dosDate >> 9) & 0x7f);
+    const int month = (dosDate >> 5) & 0x0f;
+    const int day = dosDate & 0x1f;
+    const int hour = (dosTime >> 11) & 0x1f;
+    const int minute = (dosTime >> 5) & 0x3f;
+    const int second = (dosTime & 0x1f) * 2;
+    const QDate date(year, month, day);
+    const QTime time(hour, minute, second);
+    if (!date.isValid() || !time.isValid()) {
+        return -1;
+    }
+    return QDateTime(date, time, QTimeZone::utc()).toMSecsSinceEpoch();
+}
+
+bool listArchiveEntries(const QString& archivePath,
+                        QVector<ArchiveEntry>* entries,
+                        QString* error,
+                        CancelCallback shouldCancel,
+                        bool* canceled)
+{
+    if (!entries) {
+        if (error) *error = text("归档条目输出目标为空。");
+        return false;
+    }
+    entries->clear();
+    bool localCanceled = false;
+    QString localError;
+    const bool ok = readEntries(archivePath,
+                                text("读取归档条目"),
+                                entries,
+                                &localError,
+                                shouldCancel,
+                                ProgressCallback(),
+                                &localCanceled);
+    if (canceled) *canceled = localCanceled;
+    if (!ok) {
+        if (error) *error = localError;
+        return false;
+    }
+    return true;
+}
+
 ArchiveCompareResult compareArchives(const QString& leftPath,
                                      const QString& rightPath,
                                      const ArchiveCompareOptions& options,

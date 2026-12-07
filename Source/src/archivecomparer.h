@@ -76,6 +76,14 @@ ArchiveCompareResult compareArchives(
 
 QString statusName(DifferenceStatus status);
 
+bool isSupportedArchivePath(const QString& path);
+qint64 dosTimestampToMs(quint32 dosTimestamp);
+bool listArchiveEntries(const QString& archivePath,
+                        QVector<ArchiveEntry>* entries,
+                        QString* error,
+                        CancelCallback shouldCancel = CancelCallback(),
+                        bool* canceled = nullptr);
+
 bool extractEntry(const QString& archivePath,
                   const QString& entryPath,
                   const QString& outputPath,

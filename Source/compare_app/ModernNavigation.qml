@@ -44,7 +44,7 @@ Rectangle {
     color: bgCanvas
 
     readonly property int workflowCount: workflows.length
-    readonly property string workflowIds: "binary,folder,text,merge,foldermerge,image,archive,table,executable,media,registry"
+    readonly property string workflowIds: "binary,folder,foldersync,text,merge,foldermerge,image,archive,table,executable,media,registry"
     property string sessionSearchText: ""
     property string selectedFolderFilter: ""
     readonly property var savedFolders: {
@@ -162,7 +162,8 @@ Rectangle {
 
     readonly property var workflows: [
         { id: "binary", icon: "binary", title: "二进制比较", description: "64 位流式十六进制浏览与编辑", accent: "0284c7", accentDark: "38bdf8" },
-        { id: "folder", icon: "foldercompare", title: "文件夹比较", description: "递归目录树对比、过滤与同步", accent: "15803d", accentDark: "4ade80" },
+        { id: "folder", icon: "foldercompare", title: "文件夹比较", description: "递归目录树对比、过滤与快照", accent: "15803d", accentDark: "4ade80" },
+        { id: "foldersync", icon: "sync", title: "文件夹同步", description: "双向/镜像同步预览、冲突裁决与覆盖前备份", accent: "059669", accentDark: "34d399" },
         { id: "text", icon: "text", title: "文本比较", description: "行级与字符级差异、语法高亮与编辑", accent: "7c3aed", accentDark: "a78bfa" },
         { id: "merge", icon: "merge", title: "三方文本合并", description: "基于基准文件解决左右冲突并输出", accent: "9333ea", accentDark: "c084fc" },
         { id: "foldermerge", icon: "foldermerge", title: "三方文件夹合并", description: "分析三方目录差异并安全输出", accent: "0d9488", accentDark: "2dd4bf" },

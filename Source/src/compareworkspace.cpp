@@ -158,6 +158,7 @@ bool supportsWorkspace(const QString& workflowId)
     static const QSet<QString> workflowIds = {
         QStringLiteral("binary"),
         QStringLiteral("folder"),
+        QStringLiteral("foldersync"),
         QStringLiteral("text"),
         QStringLiteral("merge"),
         QStringLiteral("foldermerge"),
