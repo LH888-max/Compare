@@ -1,0 +1,52 @@
+name: Windows MSVC CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: windows-2022
+    env:
+      QT_VERSION: 6.8.3
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt ${{ env.QT_VERSION }}
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: qt5compat qtdeclarative qtimageformats qtsvg
+          install-deps: 'false'
+
+      - name: Setup Ninja
+        shell: pwsh
+        run: |
+          choco install ninja -y --no-progress
+
+      - name: Configure (Release)
+        shell: pwsh
+        run: |
+          $vcvars = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cmd /c "`"$vcvars`" && cmake -S Source -B _build/ci-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$env:Qt6_DIR"
+
+      - name: Build (Release)
+        shell: pwsh
+        run: |
+          $vcvars = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cmd /c "`"$vcvars`" && cmake --build _build/ci-release"
+
+      - name: Run CTest (offscreen)
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $env:PATH = "$env:Qt6_DIR\bin;$env:PATH"
+          ctest --test-dir _build/ci-release --output-on-failure --timeout 120

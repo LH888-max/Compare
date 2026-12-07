@@ -1678,6 +1678,22 @@ CompareWindow::CompareWindow(QWidget* parent)
     syncMenus();
     showWorkbench();
     setRunning(false);
+    if (QCoreApplication::applicationName().compare(QLatin1String("Compare"), Qt::CaseInsensitive) == 0) {
+        QSettings geoSettings(QSettings::defaultFormat(), QSettings::UserScope,
+                              QStringLiteral("LiHao"), QStringLiteral("Compare"));
+        const QByteArray savedGeo = geoSettings.value(QStringLiteral("mainWindow/geometry")).toByteArray();
+        if (!savedGeo.isEmpty() && restoreGeometry(savedGeo)) {
+            const QRect fg = frameGeometry();
+            bool visibleOnScreen = false;
+            for (const QScreen* scr : QGuiApplication::screens()) {
+                if (scr && scr->availableGeometry().intersects(fg)) {
+                    visibleOnScreen = true;
+                    break;
+                }
+            }
+            if (!visibleOnScreen) resize(1240, 820);
+        }
+    }
 }
 
 CompareWindow::~CompareWindow()
@@ -1980,6 +1996,11 @@ void CompareWindow::closeEvent(QCloseEvent* event)
                       QMessageBox::No) != QMessageBox::Yes) {
         event->ignore();
         return;
+    }
+    if (QCoreApplication::applicationName().compare(QLatin1String("Compare"), Qt::CaseInsensitive) == 0) {
+        QSettings geoSettings(QSettings::defaultFormat(), QSettings::UserScope,
+                              QStringLiteral("LiHao"), QStringLiteral("Compare"));
+        geoSettings.setValue(QStringLiteral("mainWindow/geometry"), saveGeometry());
     }
     saveAutoSession();
     QMainWindow::closeEvent(event);

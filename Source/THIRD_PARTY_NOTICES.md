@@ -36,7 +36,7 @@
 - 来源：[QtExcel/QXlsx](https://github.com/QtExcel/QXlsx)，集成提交 `4e82d6c0726dcc39020cc5491d0de77f787c18ef`
 - 许可证：MIT License
 - 用途：只读读取 `.xlsx` 工作簿中选定的工作表，并转换为现有 Table Compare 使用的 UTF-8 TSV 输入
-- 本项目边界：不计算公式，不支持合并单元格；XLSX 包限制为 64 MiB，单工作表限制为 1000000 个单元格，不支持 `.xls`
+- 本项目边界：支持合并单元格双模式（填充/锚点）与公式缓存值/公式文本双模式，不做实时公式重算；XLSX 包限制为 64 MiB，单工作表限制为 1,000,000 个单元格，不支持 `.xls`
 - 本项目修改：仅调整 CMake 集成和调用适配，不修改 QXlsx 源码
 
 许可证原文：源码包内为 `src/third_party/qxlsx/LICENSE`，运行包内为 `licenses/QXlsx-MIT.txt`

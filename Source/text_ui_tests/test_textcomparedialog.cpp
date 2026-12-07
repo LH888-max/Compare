@@ -1393,7 +1393,7 @@ int main(int argc, char* argv[])
                               > statusImage.width() * statusImage.height() / 2,
                           "text status bar should use the measured light-gray segmented background");
     const bool darkMainPalette = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-    const QColor expectedDiffBg = darkMainPalette ? QColor(68, 30, 36) : QColor(252, 230, 230);
+    const QColor expectedDiffBg = apptheme::diffColor(apptheme::DiffColorRole::Different, darkMainPalette);
     const QColor expectedDiffFg = darkMainPalette ? QColor(255, 138, 138) : QColor(252, 48, 48);
     bool leftDifferenceFullWidth = false;
     for (const QTextEdit::ExtraSelection& selection : leftPreview->extraSelections()) {
@@ -2476,7 +2476,7 @@ int main(int argc, char* argv[])
     inlineLoop.exec();
 
     const bool darkInlinePalette = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-    const QColor expectedInlineBg = darkInlinePalette ? QColor(68, 30, 36) : QColor(252, 230, 230);
+    const QColor expectedInlineBg = apptheme::diffColor(apptheme::DiffColorRole::Different, darkInlinePalette);
     const QColor expectedInlineFg = darkInlinePalette ? QColor(255, 138, 138) : QColor(252, 48, 48);
     bool leftCharacterHighlight = false;
     bool rightCharacterHighlight = false;

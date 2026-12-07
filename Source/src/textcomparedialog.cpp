@@ -6210,9 +6210,9 @@ void TextCompareDialog::applyDifferenceHighlights(int row)
     int inlineStartA = -1;
     int inlineStartB = -1;
     const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-    const QColor differenceBackground = dark ? QColor(68, 30, 36) : QColor(252, 230, 230);
+    const QColor differenceBackground = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
     const QColor differenceText = dark ? QColor(255, 138, 138) : QColor(252, 48, 48);
-    const QColor minorBackground = dark ? QColor(27, 49, 75) : QColor(232, 242, 252);
+    const QColor minorBackground = apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, dark);
     const QColor minorText = dark ? QColor(125, 211, 252) : QColor(29, 78, 216);
     const auto addSelection = [](QPlainTextEdit* preview,
                                  int blockNumber,
