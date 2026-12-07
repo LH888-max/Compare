@@ -77,6 +77,7 @@ ArchiveCompareResult compareArchives(
 QString statusName(DifferenceStatus status);
 
 bool isSupportedArchivePath(const QString& path);
+bool isEntryEncrypted(const ArchiveEntry& entry);
 qint64 dosTimestampToMs(quint32 dosTimestamp);
 bool listArchiveEntries(const QString& archivePath,
                         QVector<ArchiveEntry>* entries,

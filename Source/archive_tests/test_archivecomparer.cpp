@@ -432,6 +432,37 @@ int main(int argc, char* argv[])
         }
     }
 
+    // V5.9-4: Encrypted ZIP entry flag detection
+    {
+        const QString encPath = directory.filePath(QStringLiteral("encrypted.zip"));
+        QByteArray encEntry;
+        const QByteArray nameBytes = QByteArray("secret/data.txt");
+        append32(&encEntry, 0x02014b50u);
+        append16(&encEntry, 20);
+        append16(&encEntry, 20);
+        append16(&encEntry, 0x0801u); // UTF-8 + Encrypted (bit 0)
+        append16(&encEntry, 0);
+        append16(&encEntry, 0);
+        append16(&encEntry, 0);
+        append32(&encEntry, 0x11223344u);
+        append32(&encEntry, 12);
+        append32(&encEntry, 12);
+        append16(&encEntry, static_cast<quint16>(nameBytes.size()));
+        append16(&encEntry, 0);
+        append16(&encEntry, 0);
+        append16(&encEntry, 0);
+        append16(&encEntry, 0);
+        append32(&encEntry, 0);
+        append32(&encEntry, 0);
+        encEntry += nameBytes;
+        failures += !require(writeFile(encPath, classicArchive({encEntry})),
+                             "encrypted ZIP fixture should be written");
+        const auto encRes = archivecompare::compareArchives(encPath, encPath);
+        failures += !require(encRes.ok && encRes.differences.size() == 1
+                                 && archivecompare::isEntryEncrypted(encRes.differences.first().left),
+                             "encrypted ZIP entry should be detected via general purpose flag bit 0");
+    }
+
     if (failures == 0) {
         std::cout << "All archive comparer tests passed" << std::endl;
     }

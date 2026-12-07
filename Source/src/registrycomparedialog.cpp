@@ -20,6 +20,7 @@
 #include <QGridLayout>
 #include <QHeaderView>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -63,7 +64,7 @@ QString registryFieldStatus(const registrycompare::RegistryDifference& differenc
 class RegistryResultModel : public QAbstractTableModel {
 public:
     explicit RegistryResultModel(QObject* parent)
-        : QAbstractTableModel(parent), differences_(0), sortColumn_(1),
+        : QAbstractTableModel(parent), sortColumn_(1),
           sortOrder_(Qt::AscendingOrder)
     {
     }
@@ -80,14 +81,17 @@ public:
 
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override
     {
-        if (!differences_ || !index.isValid() || index.row() < 0
+        if (!index.isValid() || index.row() < 0
             || index.row() >= rows_.size() || index.column() < 0
             || index.column() >= 7) {
             return QVariant();
         }
         const registrycompare::RegistryDifference& difference =
-            differences_->at(rows_.at(index.row()));
+            entries_.at(rows_.at(index.row()));
         if (role == Qt::BackgroundRole) {
+            if (difference.kind == registrycompare::Equal) {
+                return QVariant();
+            }
             const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
             const bool missingLeft = difference.kind == registrycompare::RightOnly
                 && (index.column() == 2 || index.column() == 3);
@@ -109,7 +113,7 @@ public:
             return dark ? QColor(62, 30, 36) : QColor(255, 225, 228);
         }
         if (role == Qt::UserRole + 1) {
-            return true;
+            return difference.kind != registrycompare::Equal;
         }
         if (role == Qt::FontRole && difference.kind == registrycompare::Modified) {
             const bool changedType = difference.typeA != difference.typeB
@@ -156,14 +160,33 @@ public:
         endResetModel();
     }
 
-    void refresh(const QVector<registrycompare::RegistryDifference>* differences)
+    void refresh(const registrycompare::RegistryCompareResult* result,
+                 int filterMode,
+                 const QString& searchText = QString())
     {
         beginResetModel();
-        differences_ = differences;
+        entries_.clear();
         rows_.clear();
-        if (differences_) {
-            rows_.reserve(differences_->size());
-            for (int i = 0; i < differences_->size(); ++i) {
+        const QString needle = searchText.trimmed();
+        auto matches = [&needle](const registrycompare::RegistryDifference& d) {
+            if (needle.isEmpty()) return true;
+            return d.identity.contains(needle, Qt::CaseInsensitive)
+                || d.valueA.contains(needle, Qt::CaseInsensitive)
+                || d.valueB.contains(needle, Qt::CaseInsensitive);
+        };
+        if (result && result->ok) {
+            if (filterMode == 0 || filterMode == 1) {
+                for (const auto& d : result->differences) {
+                    if (matches(d)) entries_.append(d);
+                }
+            }
+            if (filterMode == 0 || filterMode == 2) {
+                for (const auto& e : result->equalEntries) {
+                    if (matches(e)) entries_.append(e);
+                }
+            }
+            rows_.reserve(entries_.size());
+            for (int i = 0; i < entries_.size(); ++i) {
                 rows_.append(i);
             }
             sortRows();
@@ -193,22 +216,21 @@ private:
 
     void sortRows()
     {
-        if (!differences_) {
+        if (entries_.isEmpty()) {
             return;
         }
         const int column = sortColumn_;
         const Qt::SortOrder order = sortOrder_;
-        const QVector<registrycompare::RegistryDifference>* differences = differences_;
         std::stable_sort(rows_.begin(), rows_.end(),
-                         [this, differences, column, order](int left, int right) {
+                         [this, column, order](int left, int right) {
             const int comparison = QString::localeAwareCompare(
-                value(differences->at(left), column).toString(),
-                value(differences->at(right), column).toString());
+                value(entries_.at(left), column).toString(),
+                value(entries_.at(right), column).toString());
             return order == Qt::AscendingOrder ? comparison < 0 : comparison > 0;
         });
     }
 
-    const QVector<registrycompare::RegistryDifference>* differences_;
+    QVector<registrycompare::RegistryDifference> entries_;
     QVector<int> rows_;
     int sortColumn_;
     Qt::SortOrder sortOrder_;
@@ -221,6 +243,7 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     : QDialog(parent),
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
+      quickFilterEdit_(new QLineEdit(this)),
       temporaryEdit_(new QLineEdit(this)),
       memorySpin_(new QSpinBox(this)),
       leftButton_(new QPushButton(text("浏览..."), this)),
@@ -229,16 +252,20 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
       startButton_(new QPushButton(text("重新比较"), this)),
       cancelButton_(new QPushButton(text("取消"), this)),
       exportButton_(new QPushButton(text("导出 CSV"), this)),
+      exportPatchButton_(new QPushButton(text("导出 .reg 补丁"), this)),
       progressBar_(nullptr),
       statusLabel_(nullptr),
       advancedButton_(new QToolButton(this)),
+      allButton_(new QToolButton(this)),
       differencesButton_(new QToolButton(this)),
+      sameButton_(new QToolButton(this)),
       swapButton_(new QToolButton(this)),
       startAction_(new QAction(text("重新比较"), this)),
       cancelAction_(new QAction(text("取消"), this)),
       leftBrowseAction_(new QAction(text("选择左侧注册表导出..."), this)),
       rightBrowseAction_(new QAction(text("选择右侧注册表导出..."), this)),
       exportAction_(new QAction(text("导出 CSV..."), this)),
+      exportPatchAction_(new QAction(text("导出 .reg 补丁..."), this)),
       advancedAction_(new QAction(text("高级规则"), this)),
       advancedWidget_(new QWidget(this)),
       pairedResults_(new PairedResultView(this)),
@@ -256,6 +283,7 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     connect(leftBrowseAction_, &QAction::triggered, this, &RegistryCompareDialog::browseLeft);
     connect(rightBrowseAction_, &QAction::triggered, this, &RegistryCompareDialog::browseRight);
     connect(exportAction_, &QAction::triggered, this, &RegistryCompareDialog::exportReport);
+    connect(exportPatchAction_, &QAction::triggered, this, &RegistryCompareDialog::exportPatch);
     connect(advancedAction_, &QAction::triggered, advancedButton_, &QToolButton::click);
     qRegisterMetaType<registrycompare::RegistryCompareResult>(
         "registrycompare::RegistryCompareResult");
@@ -265,6 +293,10 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     setAttribute(Qt::WA_DeleteOnClose);
     leftEdit_->setObjectName(QStringLiteral("registryLeftPath"));
     rightEdit_->setObjectName(QStringLiteral("registryRightPath"));
+    quickFilterEdit_->setObjectName(QStringLiteral("registryQuickFilter"));
+    quickFilterEdit_->setPlaceholderText(text("筛选键路径或值..."));
+    quickFilterEdit_->setClearButtonEnabled(true);
+    quickFilterEdit_->setMaximumWidth(200);
     leftButton_->setObjectName(QStringLiteral("registryLeftBrowse"));
     rightButton_->setObjectName(QStringLiteral("registryRightBrowse"));
     temporaryEdit_->setObjectName(QStringLiteral("registryTemporaryPath"));
@@ -272,6 +304,7 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     startButton_->setObjectName(QStringLiteral("registryStartButton"));
     cancelButton_->setObjectName(QStringLiteral("registryCancelButton"));
     exportButton_->setObjectName(QStringLiteral("registryExportButton"));
+    exportPatchButton_->setObjectName(QStringLiteral("registryExportPatchButton"));
     progressBar_->setObjectName(QStringLiteral("registryProgress"));
     statusLabel_->setObjectName(QStringLiteral("registryStatus"));
     advancedButton_->setObjectName(QStringLiteral("registryAdvancedToggle"));
@@ -281,7 +314,9 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     advancedButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     advancedButton_->setArrowType(Qt::RightArrow);
     const QList<QPair<QToolButton*, QPair<QString, QString>>> taskButtons = {
+        {allButton_, {QStringLiteral("registryAll"), text("全部")}},
         {differencesButton_, {QStringLiteral("registryDifferences"), text("差异")}},
+        {sameButton_, {QStringLiteral("registrySame"), text("相同")}},
         {swapButton_, {QStringLiteral("registrySwap"), text("交换")}}
     };
     for (const auto& taskButton : taskButtons) {
@@ -289,9 +324,13 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
         taskButton.first->setText(taskButton.second.second);
         taskButton.first->setToolButtonStyle(Qt::ToolButtonTextOnly);
     }
+    allButton_->setCheckable(true);
     differencesButton_->setCheckable(true);
+    sameButton_->setCheckable(true);
     differencesButton_->setChecked(true);
-    differencesButton_->setProperty("filterPill", true);
+    for (QToolButton* pill : {allButton_, differencesButton_, sameButton_}) {
+        pill->setProperty("filterPill", true);
+    }
     advancedWidget_->setObjectName(QStringLiteral("registryAdvancedOptions"));
     pairedResults_->setObjectName(QStringLiteral("registryPairedResults"));
     pairedResults_->setSideTitles(text("左侧注册表 A"), text("右侧注册表 B"));
@@ -349,13 +388,17 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
 
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("registryCommandBar"), this);
+    controls->addButton(allButton_, ResponsiveCommandBar::Secondary, text("全部"));
     controls->addButton(differencesButton_, ResponsiveCommandBar::Essential, text("差异"));
+    controls->addButton(sameButton_, ResponsiveCommandBar::Secondary, text("相同"));
     pairedResults_->attachNav(controls);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
+    controls->addButton(exportPatchButton_, ResponsiveCommandBar::WideOnly);
+    controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
@@ -376,7 +419,7 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
 
     workflowux::SessionShellCommands shellCommands;
     shellCommands.session = {{QString(), nullptr, startAction_}, {QString(), nullptr, cancelAction_}};
-    shellCommands.file = {{QString(), nullptr, leftBrowseAction_}, {QString(), nullptr, rightBrowseAction_}, {QString(), nullptr, exportAction_}};
+    shellCommands.file = {{QString(), nullptr, leftBrowseAction_}, {QString(), nullptr, rightBrowseAction_}, {QString(), nullptr, exportAction_}, {QString(), nullptr, exportPatchAction_}};
     shellCommands.tools = {{QString(), nullptr, advancedAction_}};
 
     QVBoxLayout* layout = new QVBoxLayout(this);
@@ -406,10 +449,19 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     connect(startButton_, &QPushButton::clicked, this, &RegistryCompareDialog::startCompare);
     connect(cancelButton_, &QPushButton::clicked, this, &RegistryCompareDialog::cancelCompare);
     connect(exportButton_, &QPushButton::clicked, this, &RegistryCompareDialog::exportReport);
+    connect(exportPatchButton_, &QPushButton::clicked, this, &RegistryCompareDialog::exportPatch);
     connect(swapButton_, &QToolButton::clicked, this, &RegistryCompareDialog::swapSides);
-    connect(differencesButton_, &QToolButton::clicked, this, [this]() {
-        differencesButton_->setChecked(true);
-    });
+    connect(quickFilterEdit_, &QLineEdit::textChanged, this, &RegistryCompareDialog::populateTable);
+    auto setRegistryFilter = [this](int mode) {
+        filterMode_ = mode;
+        allButton_->setChecked(mode == 0);
+        differencesButton_->setChecked(mode == 1);
+        sameButton_->setChecked(mode == 2);
+        populateTable();
+    };
+    connect(allButton_, &QToolButton::clicked, this, [setRegistryFilter]() { setRegistryFilter(0); });
+    connect(differencesButton_, &QToolButton::clicked, this, [setRegistryFilter]() { setRegistryFilter(1); });
+    connect(sameButton_, &QToolButton::clicked, this, [setRegistryFilter]() { setRegistryFilter(2); });
     connect(advancedButton_, &QToolButton::toggled, this,
             [this, sessionAdvancedRow](bool checked) {
         sessionAdvancedRow->setVisible(checked);
@@ -561,9 +613,8 @@ void RegistryCompareDialog::startCompare()
     registrycompare::RegistryCompareOptions options;
     options.sortMemoryBytes = static_cast<qint64>(memorySpin_->value()) * 1024ll * 1024ll;
     options.sortTemporaryDirectory = temporaryEdit_->text().trimmed();
-    model_->refresh(nullptr);
+    model_->refresh(nullptr, filterMode_);
     result_ = registrycompare::RegistryCompareResult();
-    model_->refresh(&result_.differences);
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在流式读取并外部排序注册表条目..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
@@ -652,6 +703,8 @@ void RegistryCompareDialog::comparisonCompleted(
                                        : text("注册表比较完成：发现 %1 项差异。")
                                              .arg(result.progress.differencesFound));
     exportButton_->setEnabled(true);
+    exportPatchButton_->setEnabled(!result.differences.isEmpty());
+    exportPatchAction_->setEnabled(!result.differences.isEmpty());
 }
 
 void RegistryCompareDialog::comparisonCanceled()
@@ -665,9 +718,40 @@ void RegistryCompareDialog::comparisonFailed(const QString& error)
     workflowux::setRetryState(startButton_, text("重新比较"), true);
 }
 
+void RegistryCompareDialog::exportPatch()
+{
+    if (!result_.ok || result_.differences.isEmpty()) {
+        statusLabel_->setText(text("当前没有可导出为 .reg 补丁的差异项。"));
+        return;
+    }
+    const QStringList directions = {
+        text("应用右侧到左侧（将左侧更新为右侧状态）"),
+        text("应用左侧到右侧（将右侧更新为左侧状态）")
+    };
+    bool ok = false;
+    const QString choice = QInputDialog::getItem(
+        this, text("导出 .reg 补丁"), text("请选择补丁应用方向："), directions, 0, false, &ok);
+    if (!ok || choice.isEmpty()) {
+        return;
+    }
+    const bool applyRightToLeft = (choice == directions.first());
+    const QString path = QFileDialog::getSaveFileName(
+        this, text("保存 .reg 补丁"), QStringLiteral("registry_patch.reg"),
+        text("注册表文件 (*.reg)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QString error;
+    if (!registrycompare::exportRegistryPatch(result_.differences, applyRightToLeft, path, &error)) {
+        QMessageBox::warning(this, text("导出失败"), error);
+        return;
+    }
+    statusLabel_->setText(text("已导出 .reg 补丁到 ") + path);
+}
+
 void RegistryCompareDialog::populateTable()
 {
-    model_->refresh(&result_.differences);
+    model_->refresh(&result_, filterMode_, quickFilterEdit_->text());
     pairedResults_->refreshNavigation();
 }
 
@@ -685,11 +769,13 @@ void RegistryCompareDialog::setRunning(bool running)
     startButton_->setEnabled(!running);
     cancelButton_->setEnabled(running);
     exportButton_->setEnabled(!running && result_.ok);
+    exportPatchButton_->setEnabled(!running && result_.ok && !result_.differences.isEmpty());
     startAction_->setEnabled(!running);
     cancelAction_->setEnabled(running);
     leftBrowseAction_->setEnabled(!running);
     rightBrowseAction_->setEnabled(!running);
     exportAction_->setEnabled(!running && result_.ok);
+    exportPatchAction_->setEnabled(!running && result_.ok && !result_.differences.isEmpty());
     advancedAction_->setEnabled(!running);
     emit busyChanged();
 }

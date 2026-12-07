@@ -155,6 +155,12 @@ bool readPeMetadata(const QString& path,
     } else if (magic == 0x010b && optionalSize >= 32) {
         metadata->fields.insert(text("PE/Optional/镜像基址"), hexValue(little32(optionalHeader, 28), 8));
     }
+    quint32 exportRva = 0;
+    quint32 exportSize = 0;
+    quint32 importRva = 0;
+    quint32 importSize = 0;
+    quint32 securityOffset = 0;
+    quint32 securitySize = 0;
     const int dataDirectoryCountOffset = magic == 0x020b ? 108 : 92;
     if (optionalSize >= dataDirectoryCountOffset + 4) {
         const quint32 dataDirectoryCount = little32(optionalHeader, dataDirectoryCountOffset);
@@ -169,14 +175,35 @@ bool readPeMetadata(const QString& path,
                                 QString::number(dataDirectoryCount));
         for (quint32 index = 0; index < dataDirectoryCount; ++index) {
             const int entryOffset = dataDirectoryCountOffset + 4 + static_cast<int>(index * 8);
+            const quint32 dirRva = little32(optionalHeader, entryOffset);
+            const quint32 dirSize = little32(optionalHeader, entryOffset + 4);
+            if (index == 0) {
+                exportRva = dirRva;
+                exportSize = dirSize;
+            } else if (index == 1) {
+                importRva = dirRva;
+                importSize = dirSize;
+            } else if (index == 4) {
+                securityOffset = dirRva;
+                securitySize = dirSize;
+            }
             metadata->fields.insert(
                 text("PE/Optional/Data Directory/%1/RVA").arg(index + 1),
-                hexValue(little32(optionalHeader, entryOffset), 8));
+                hexValue(dirRva, 8));
             metadata->fields.insert(
                 text("PE/Optional/Data Directory/%1/大小").arg(index + 1),
-                QString::number(little32(optionalHeader, entryOffset + 4)));
+                QString::number(dirSize));
         }
     }
+
+    struct PeSectionRange {
+        quint32 virtualAddress = 0;
+        quint32 virtualSize = 0;
+        quint32 rawOffset = 0;
+        quint32 rawSize = 0;
+    };
+    QVector<PeSectionRange> sections;
+    sections.reserve(sectionCount);
 
     const quint64 sectionTableOffset = static_cast<quint64>(peOffset) + 24u + optionalSize;
     const quint64 sectionTableBytes = static_cast<quint64>(sectionCount) * 40u;
@@ -201,16 +228,147 @@ bool readPeMetadata(const QString& path,
         if (terminator >= 0) {
             nameBytes.truncate(terminator);
         }
+        PeSectionRange secRange;
+        secRange.virtualSize = little32(section, 8);
+        secRange.virtualAddress = little32(section, 12);
+        secRange.rawSize = little32(section, 16);
+        secRange.rawOffset = little32(section, 20);
+        sections.append(secRange);
         const QString sectionPrefix = text("PE/Section/%1/").arg(index + 1);
         metadata->fields.insert(sectionPrefix + text("名称"), QString::fromLatin1(nameBytes));
         metadata->fields.insert(sectionPrefix + text("虚拟大小"),
-                                QString::number(little32(section, 8)));
-        metadata->fields.insert(sectionPrefix + text("RVA"), hexValue(little32(section, 12), 8));
+                                QString::number(secRange.virtualSize));
+        metadata->fields.insert(sectionPrefix + text("RVA"), hexValue(secRange.virtualAddress, 8));
         metadata->fields.insert(sectionPrefix + text("原始大小"),
-                                QString::number(little32(section, 16)));
+                                QString::number(secRange.rawSize));
         metadata->fields.insert(sectionPrefix + text("原始偏移"),
-                                hexValue(little32(section, 20), 8));
+                                hexValue(secRange.rawOffset, 8));
         metadata->fields.insert(sectionPrefix + text("特征"), hexValue(little32(section, 36), 8));
+    }
+
+    const quint64 uFileSize = static_cast<quint64>(fileSize);
+    auto rvaToFileOffset = [&](quint32 rva, quint64* outOffset) -> bool {
+        for (const PeSectionRange& sec : sections) {
+            const quint64 span = qMax(static_cast<quint64>(sec.virtualSize),
+                                      static_cast<quint64>(sec.rawSize));
+            if (rva >= sec.virtualAddress && static_cast<quint64>(rva) < static_cast<quint64>(sec.virtualAddress) + span) {
+                const quint64 delta = static_cast<quint64>(rva) - static_cast<quint64>(sec.virtualAddress);
+                if (delta >= sec.rawSize) {
+                    return false;
+                }
+                const quint64 candidate = static_cast<quint64>(sec.rawOffset) + delta;
+                if (candidate >= uFileSize) {
+                    return false;
+                }
+                *outOffset = candidate;
+                return true;
+            }
+        }
+        return false;
+    };
+    auto readAsciiAt = [&](quint64 offset, int maxLen) -> QString {
+        if (offset >= uFileSize || !file.seek(static_cast<qint64>(offset))) {
+            return QString();
+        }
+        const qint64 toRead = qMin(static_cast<qint64>(maxLen), fileSize - static_cast<qint64>(offset));
+        if (toRead <= 0) {
+            return QString();
+        }
+        QByteArray raw = file.read(toRead);
+        const int nul = raw.indexOf('\0');
+        if (nul >= 0) {
+            raw.truncate(nul);
+        }
+        return QString::fromLatin1(raw);
+    };
+
+    // Export Directory (Data Directory 0)
+    if (exportRva != 0 && exportSize >= 40) {
+        quint64 exportFileOff = 0;
+        if (rvaToFileOffset(exportRva, &exportFileOff)
+            && exportFileOff + 40u <= uFileSize
+            && file.seek(static_cast<qint64>(exportFileOff))) {
+            const QByteArray expDir = file.read(40);
+            if (expDir.size() == 40) {
+                const quint32 numFunctions = little32(expDir, 20);
+                const quint32 numNames = little32(expDir, 24);
+                const quint32 namesRva = little32(expDir, 32);
+                metadata->fields.insert(text("PE/Export/导出数量"),
+                                        QString::number(qMax(numFunctions, numNames)));
+                QStringList exportNames;
+                const quint32 cappedNames = qMin(numNames, 64u);
+                quint64 namesOff = 0;
+                if (cappedNames > 0 && namesRva != 0 && rvaToFileOffset(namesRva, &namesOff)
+                    && namesOff + static_cast<quint64>(cappedNames) * 4u <= uFileSize
+                    && file.seek(static_cast<qint64>(namesOff))) {
+                    const QByteArray rvaTable = file.read(static_cast<qint64>(cappedNames) * 4);
+                    for (quint32 i = 0; i < cappedNames && static_cast<int>((i + 1) * 4) <= rvaTable.size(); ++i) {
+                        const quint32 nameRva = little32(rvaTable, static_cast<int>(i * 4));
+                        quint64 nameOff = 0;
+                        if (nameRva != 0 && rvaToFileOffset(nameRva, &nameOff)) {
+                            const QString sym = readAsciiAt(nameOff, 256);
+                            if (!sym.isEmpty()) {
+                                exportNames.append(sym);
+                            }
+                        }
+                    }
+                }
+                if (!exportNames.isEmpty()) {
+                    QString joined = exportNames.join(QStringLiteral(", "));
+                    if (numNames > cappedNames) {
+                        joined += text(" ...（共 %1 项）").arg(numNames);
+                    }
+                    metadata->fields.insert(text("PE/Export/导出符号"), joined);
+                }
+            }
+        }
+    }
+
+    // Import Directory (Data Directory 1)
+    if (importRva != 0 && importSize >= 20) {
+        quint64 importFileOff = 0;
+        if (rvaToFileOffset(importRva, &importFileOff)) {
+            QStringList importedDlls;
+            constexpr quint32 kMaxImportDlls = 256u;
+            for (quint32 idx = 0; idx < kMaxImportDlls; ++idx) {
+                const quint64 descOff = importFileOff + static_cast<quint64>(idx) * 20u;
+                if (descOff + 20u > uFileSize || !file.seek(static_cast<qint64>(descOff))) {
+                    break;
+                }
+                const QByteArray desc = file.read(20);
+                if (desc.size() != 20) {
+                    break;
+                }
+                const quint32 origFirstThunk = little32(desc, 0);
+                const quint32 nameRva = little32(desc, 12);
+                const quint32 firstThunk = little32(desc, 16);
+                if (origFirstThunk == 0 && nameRva == 0 && firstThunk == 0) {
+                    break;
+                }
+                quint64 nameOff = 0;
+                if (nameRva != 0 && rvaToFileOffset(nameRva, &nameOff)) {
+                    const QString dllName = readAsciiAt(nameOff, 256);
+                    if (!dllName.isEmpty()) {
+                        importedDlls.append(dllName);
+                    }
+                }
+            }
+            if (!importedDlls.isEmpty()) {
+                metadata->fields.insert(text("PE/Import/导入 DLL 数量"),
+                                        QString::number(importedDlls.size()));
+                metadata->fields.insert(text("PE/Import/导入 DLL 列表"),
+                                        importedDlls.join(QStringLiteral(", ")));
+            }
+        }
+    }
+
+    // Security Directory (Data Directory 4 — VirtualAddress is a raw file offset)
+    if (securityOffset != 0 && securitySize >= 8
+        && static_cast<quint64>(securityOffset) + static_cast<quint64>(securitySize) <= uFileSize) {
+        metadata->fields.insert(text("PE/Signature/数字签名"),
+                                text("已签名（Authenticode PKCS#7，%1 字节）").arg(securitySize));
+    } else {
+        metadata->fields.insert(text("PE/Signature/数字签名"), text("未签名"));
     }
     return true;
 }

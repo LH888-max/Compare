@@ -22,6 +22,7 @@ class QPushButton;
 class QTableView;
 class QTemporaryDir;
 class QToolButton;
+class QTreeWidget;
 
 class ArchiveCompareDialog : public QDialog {
     Q_OBJECT
@@ -75,9 +76,11 @@ private:
     void notifyInputsChanged();
     void setRunning(bool running);
     void populateTable();
+    void rebuildTreeView();
 
     QLineEdit* leftEdit_;
     QLineEdit* rightEdit_;
+    QLineEdit* quickFilterEdit_;
     QPushButton* leftButton_;
     QPushButton* rightButton_;
     QCheckBox* timestampsCheck_;
@@ -91,6 +94,7 @@ private:
     QToolButton* allButton_;
     QToolButton* differencesButton_;
     QToolButton* sameButton_;
+    QToolButton* treeViewButton_;
     QToolButton* swapButton_;
     QAction* startAction_;
     QAction* cancelAction_;
@@ -99,6 +103,7 @@ private:
     QAction* exportAction_;
     QAction* advancedAction_;
     PairedResultView* pairedResults_;
+    QTreeWidget* treeView_;
     QTableView* table_;
     ArchiveResultModel* model_;
     ArchiveCompareThread* thread_;

@@ -6,6 +6,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QMap>
+#include <QSaveFile>
 #include <QTemporaryDir>
 #include <QStringConverter>
 #include <QTextStream>
@@ -441,6 +443,7 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
     tableOptions.sortTemporaryDirectory = temporaryDirectory.path();
     tableOptions.maxRecordBytes = options.maxLogicalLineBytes;
     tableOptions.maxDifferences = options.maxDifferences;
+    tableOptions.maxEqualRows = options.maxDifferences;
     const tablecompare::TableCompareResult tableResult = tablecompare::compareTables(
         canonicalA, canonicalB, tableOptions, shouldCancel,
         [&](const tablecompare::TableProgress& progress) {
@@ -468,6 +471,19 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
         difference.previewB = source.previewB;
         result.differences.append(difference);
     }
+    for (int i = 0; i < tableResult.equalRows.size(); ++i) {
+        const tablecompare::TableDifference& source = tableResult.equalRows.at(i);
+        RegistryDifference equalEntry;
+        equalEntry.kind = Equal;
+        equalEntry.identity = source.key;
+        equalEntry.typeA = capturedField(source, true, 1);
+        equalEntry.valueA = capturedField(source, true, 2);
+        equalEntry.typeB = capturedField(source, false, 1);
+        equalEntry.valueB = capturedField(source, false, 2);
+        equalEntry.previewA = source.previewA;
+        equalEntry.previewB = source.previewB;
+        result.equalEntries.append(equalEntry);
+    }
     const QFileInfo currentA(pathA);
     const QFileInfo currentB(pathB);
     if (currentA.size() != infoA.size() || currentB.size() != infoB.size()
@@ -488,7 +504,152 @@ QString differenceKindName(DifferenceKind kind)
 {
     if (kind == LeftOnly) return text("仅左侧");
     if (kind == RightOnly) return text("仅右侧");
+    if (kind == Equal) return text("相同");
     return text("不同");
+}
+
+namespace {
+
+QString restoreHiveCasing(QString keyPath)
+{
+    static const char* kHives[] = {
+        "HKEY_LOCAL_MACHINE",
+        "HKEY_CURRENT_USER",
+        "HKEY_CLASSES_ROOT",
+        "HKEY_USERS",
+        "HKEY_CURRENT_CONFIG"
+    };
+    for (const char* hive : kHives) {
+        const QString h = QString::fromLatin1(hive);
+        if (keyPath.compare(h, Qt::CaseInsensitive) == 0
+            || keyPath.startsWith(h + QLatin1Char('\\'), Qt::CaseInsensitive)) {
+            keyPath.replace(0, h.size(), h);
+            break;
+        }
+    }
+    return keyPath;
+}
+
+QString quoteRegString(const QString& value)
+{
+    QString escaped;
+    escaped.reserve(value.size() + 8);
+    escaped.append(QLatin1Char('"'));
+    for (const QChar ch : value) {
+        if (ch == QLatin1Char('\\') || ch == QLatin1Char('"')) {
+            escaped.append(QLatin1Char('\\'));
+        }
+        escaped.append(ch);
+    }
+    escaped.append(QLatin1Char('"'));
+    return escaped;
+}
+
+QString formatHexBytes(const QString& hexDigits)
+{
+    QStringList pairs;
+    pairs.reserve(hexDigits.size() / 2);
+    for (int i = 0; i + 1 < hexDigits.size(); i += 2) {
+        pairs.append(hexDigits.mid(i, 2).toLower());
+    }
+    return pairs.join(QLatin1Char(','));
+}
+
+QString formatRegValue(const QString& type, const QString& data)
+{
+    if (type == QStringLiteral("DELETE_VALUE")) {
+        return QStringLiteral("-");
+    }
+    if (type == QStringLiteral("REG_SZ")) {
+        return quoteRegString(data);
+    }
+    if (type == QStringLiteral("REG_DWORD")) {
+        return QStringLiteral("dword:") + data.toLower().rightJustified(8, QLatin1Char('0'));
+    }
+    if (type == QStringLiteral("REG_BINARY")) {
+        return QStringLiteral("hex:") + formatHexBytes(data);
+    }
+    if (type.startsWith(QStringLiteral("REG_HEX_"))) {
+        const QString code = type.mid(8).toLower();
+        return QStringLiteral("hex(") + code + QStringLiteral("):") + formatHexBytes(data);
+    }
+    return quoteRegString(data);
+}
+
+} // namespace
+
+bool exportRegistryPatch(const QVector<RegistryDifference>& differences,
+                         bool applyRightToLeft,
+                         const QString& outputPath,
+                         QString* error)
+{
+    if (outputPath.isEmpty()) {
+        if (error) *error = text("输出路径为空。");
+        return false;
+    }
+    QMap<QString, QStringList> keyLines;
+    QStringList deletedKeys;
+    for (const RegistryDifference& diff : differences) {
+        if (diff.kind == Equal) {
+            continue;
+        }
+        const bool targetExists = applyRightToLeft
+            ? (diff.kind == Modified || diff.kind == RightOnly)
+            : (diff.kind == Modified || diff.kind == LeftOnly);
+        const QString targetType = applyRightToLeft ? diff.typeB : diff.typeA;
+        const QString targetValue = applyRightToLeft ? diff.valueB : diff.valueA;
+
+        if (diff.identity.startsWith(QStringLiteral("K:"))) {
+            const QString key = restoreHiveCasing(diff.identity.mid(2));
+            if (!targetExists || targetType == QStringLiteral("DELETE_KEY")) {
+                deletedKeys.append(key);
+            } else {
+                keyLines[key];
+            }
+        } else if (diff.identity.startsWith(QStringLiteral("D:"))) {
+            const QString key = restoreHiveCasing(diff.identity.mid(2));
+            const QString rhs = targetExists ? formatRegValue(targetType, targetValue)
+                                             : QStringLiteral("-");
+            keyLines[key].append(QStringLiteral("@=") + rhs);
+        } else if (diff.identity.startsWith(QStringLiteral("V:"))) {
+            const QString body = diff.identity.mid(2);
+            const int slash = body.lastIndexOf(QLatin1Char('\\'));
+            if (slash <= 0 || slash + 1 >= body.size()) {
+                continue;
+            }
+            const QString key = restoreHiveCasing(body.left(slash));
+            const QString valName = body.mid(slash + 1);
+            const QString rhs = targetExists ? formatRegValue(targetType, targetValue)
+                                             : QStringLiteral("-");
+            keyLines[key].append(quoteRegString(valName) + QLatin1Char('=') + rhs);
+        }
+    }
+
+    QString content = QStringLiteral("Windows Registry Editor Version 5.00\r\n\r\n");
+    for (const QString& key : deletedKeys) {
+        content += QStringLiteral("[-") + key + QStringLiteral("]\r\n\r\n");
+    }
+    for (auto it = keyLines.constBegin(); it != keyLines.constEnd(); ++it) {
+        content += QLatin1Char('[') + it.key() + QStringLiteral("]\r\n");
+        for (const QString& line : it.value()) {
+            content += line + QStringLiteral("\r\n");
+        }
+        content += QStringLiteral("\r\n");
+    }
+
+    QSaveFile out(outputPath);
+    if (!out.open(QIODevice::WriteOnly)) {
+        if (error) *error = text("无法创建注册表补丁文件：") + out.errorString();
+        return false;
+    }
+    const char bom[2] = { static_cast<char>(0xFF), static_cast<char>(0xFE) };
+    QStringEncoder encoder(QStringConverter::Utf16LE);
+    const QByteArray encoded = encoder.encode(content);
+    if (out.write(bom, 2) != 2 || out.write(encoded) != encoded.size() || !out.commit()) {
+        if (error) *error = text("写入注册表补丁文件失败：") + out.errorString();
+        return false;
+    }
+    return true;
 }
 
 } // namespace registrycompare

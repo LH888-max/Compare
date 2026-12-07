@@ -59,6 +59,7 @@ private slots:
     void startCompare();
     void swapSides();
     void exportReport();
+    void exportPatch();
     void updateProgress(int phase, quint64 bytesReadA, quint64 bytesReadB,
                         quint64 sizeA, quint64 sizeB, quint64 entries,
                         quint64 differences);
@@ -73,6 +74,7 @@ private:
 
     QLineEdit* leftEdit_;
     QLineEdit* rightEdit_;
+    QLineEdit* quickFilterEdit_;
     QLineEdit* temporaryEdit_;
     QSpinBox* memorySpin_;
     QPushButton* leftButton_;
@@ -81,16 +83,20 @@ private:
     QPushButton* startButton_;
     QPushButton* cancelButton_;
     QPushButton* exportButton_;
+    QPushButton* exportPatchButton_;
     QProgressBar* progressBar_;
     QLabel* statusLabel_;
     QToolButton* advancedButton_;
+    QToolButton* allButton_;
     QToolButton* differencesButton_;
+    QToolButton* sameButton_;
     QToolButton* swapButton_;
     QAction* startAction_;
     QAction* cancelAction_;
     QAction* leftBrowseAction_;
     QAction* rightBrowseAction_;
     QAction* exportAction_;
+    QAction* exportPatchAction_;
     QAction* advancedAction_;
     QWidget* advancedWidget_;
     PairedResultView* pairedResults_;
@@ -98,6 +104,7 @@ private:
     RegistryResultModel* model_;
     RegistryCompareThread* thread_;
     registrycompare::RegistryCompareResult result_;
+    int filterMode_ = 1; // 0=全部, 1=仅差异, 2=仅相同
     bool restoring_;
 };
 

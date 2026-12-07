@@ -29,6 +29,7 @@
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QToolButton>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -144,6 +145,18 @@ public:
         endResetModel();
     }
 
+    void setSearchText(const QString& searchText)
+    {
+        const QString trimmed = searchText.trimmed();
+        if (searchText_ == trimmed) {
+            return;
+        }
+        beginResetModel();
+        searchText_ = trimmed;
+        rebuildRows();
+        endResetModel();
+    }
+
     void clearAndReset(QVector<archivecompare::ArchiveDifference>* target)
     {
         beginResetModel();
@@ -169,8 +182,11 @@ private:
         switch (column) {
         case 0:
             return archivecompare::statusName(difference.status);
-        case 1:
-            return display.path;
+        case 1: {
+            const bool encrypted = (difference.hasLeft && archivecompare::isEntryEncrypted(difference.left))
+                || (difference.hasRight && archivecompare::isEntryEncrypted(difference.right));
+            return encrypted ? (display.path + text(" [已加密]")) : display.path;
+        }
         case 2:
             return sizeText(difference.hasLeft, difference.left.uncompressedSize);
         case 3:
@@ -192,18 +208,35 @@ private:
 
     bool matchesFilter(const archivecompare::ArchiveDifference& difference) const
     {
+        bool statusMatch = true;
         switch (filter_) {
         case 1:
-            return difference.status != archivecompare::Equal;
+            statusMatch = difference.status != archivecompare::Equal;
+            break;
         case 2:
-            return difference.status == archivecompare::Equal;
+            statusMatch = difference.status == archivecompare::Equal;
+            break;
         case 3:
-            return difference.status == archivecompare::LeftOnly;
+            statusMatch = difference.status == archivecompare::LeftOnly;
+            break;
         case 4:
-            return difference.status == archivecompare::RightOnly;
+            statusMatch = difference.status == archivecompare::RightOnly;
+            break;
         default:
-            return true;
+            statusMatch = true;
+            break;
         }
+        if (!statusMatch) {
+            return false;
+        }
+        if (!searchText_.isEmpty()) {
+            const archivecompare::ArchiveEntry& display = difference.hasLeft
+                ? difference.left : difference.right;
+            if (!display.path.contains(searchText_, Qt::CaseInsensitive)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     void rebuildRows()
@@ -286,6 +319,7 @@ private:
     const QVector<archivecompare::ArchiveDifference>* differences_;
     QVector<int> rows_;
     int filter_;
+    QString searchText_;
     int sortColumn_;
     Qt::SortOrder sortOrder_;
 };
@@ -297,6 +331,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     : QDialog(parent),
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
+      quickFilterEdit_(new QLineEdit(this)),
       leftButton_(new QPushButton(text("浏览..."), this)),
       rightButton_(new QPushButton(text("浏览..."), this)),
       timestampsCheck_(new QCheckBox(text("同时比较压缩包时间戳"), this)),
@@ -308,7 +343,9 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
       statusLabel_(nullptr),
       advancedButton_(new QToolButton(this)),
       allButton_(new QToolButton(this)), differencesButton_(new QToolButton(this)),
-      sameButton_(new QToolButton(this)), swapButton_(new QToolButton(this)),
+      sameButton_(new QToolButton(this)),
+      treeViewButton_(new QToolButton(this)),
+      swapButton_(new QToolButton(this)),
       startAction_(new QAction(text("重新比较"), this)),
       cancelAction_(new QAction(text("取消"), this)),
       leftBrowseAction_(new QAction(text("选择左侧压缩包..."), this)),
@@ -316,6 +353,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
       exportAction_(new QAction(text("导出 JSON..."), this)),
       advancedAction_(new QAction(text("高级规则"), this)),
       pairedResults_(new PairedResultView(this)),
+      treeView_(new QTreeWidget(this)),
       table_(0),
       model_(0),
       thread_(0),
@@ -341,6 +379,10 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
 
     leftEdit_->setObjectName(QStringLiteral("archiveLeftPath"));
     rightEdit_->setObjectName(QStringLiteral("archiveRightPath"));
+    quickFilterEdit_->setObjectName(QStringLiteral("archiveQuickFilter"));
+    quickFilterEdit_->setPlaceholderText(text("筛选条目路径..."));
+    quickFilterEdit_->setClearButtonEnabled(true);
+    quickFilterEdit_->setMaximumWidth(200);
     leftButton_->setObjectName(QStringLiteral("archiveLeftBrowse"));
     rightButton_->setObjectName(QStringLiteral("archiveRightBrowse"));
     timestampsCheck_->setObjectName(QStringLiteral("archiveCompareTimestamps"));
@@ -360,13 +402,22 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
         {allButton_, {QStringLiteral("archiveAll"), text("全部")}},
         {differencesButton_, {QStringLiteral("archiveDiffs"), text("差异")}},
         {sameButton_, {QStringLiteral("archiveSame"), text("相同")}},
+        {treeViewButton_, {QStringLiteral("archiveTreeViewButton"), text("树形")}},
         {swapButton_, {QStringLiteral("archiveSwap"), text("交换")}}
     };
     for (const auto& taskButton : taskButtons) { taskButton.first->setObjectName(taskButton.second.first); taskButton.first->setText(taskButton.second.second); }
     allButton_->setCheckable(true); differencesButton_->setCheckable(true); sameButton_->setCheckable(true); allButton_->setChecked(true);
-    for (QToolButton* pill : {allButton_, differencesButton_, sameButton_}) {
+    treeViewButton_->setCheckable(true);
+    for (QToolButton* pill : {allButton_, differencesButton_, sameButton_, treeViewButton_}) {
         pill->setProperty("filterPill", true);
     }
+    treeView_->setObjectName(QStringLiteral("archiveTreeView"));
+    treeView_->setHeaderLabels({text("路径 / 目录"), text("状态"), text("左侧大小"),
+                                text("右侧大小"), text("左侧 CRC"), text("右侧 CRC")});
+    treeView_->setAlternatingRowColors(true);
+    treeView_->setUniformRowHeights(true);
+    treeView_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    treeView_->setVisible(false);
     pairedResults_->setObjectName(QStringLiteral("archivePairedResults"));
     pairedResults_->setSideTitles(text("左侧 ZIP A"), text("右侧 ZIP B"));
     table_ = pairedResults_->leftView();
@@ -414,12 +465,14 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     controls->addButton(allButton_, ResponsiveCommandBar::Essential, text("全部"));
     controls->addButton(differencesButton_, ResponsiveCommandBar::Essential, text("差异"));
     controls->addButton(sameButton_, ResponsiveCommandBar::Secondary);
+    controls->addButton(treeViewButton_, ResponsiveCommandBar::Secondary, text("树形"));
     pairedResults_->attachNav(controls);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
+    controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
 
     timestampsCheck_->setVisible(false);
     filterCombo_->setVisible(false);
@@ -449,6 +502,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(0);
     sessionContentLayout->addWidget(pairedResults_);
+    sessionContentLayout->addWidget(treeView_);
 
     auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathsWidget, this);
     sessionHeader->addExtension(sessionAdvancedRow);
@@ -476,6 +530,14 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     workflowux::setShellAction(startButton_, workflowux::ShellReload);
     connect(leftEdit_, &QLineEdit::textChanged, this, &ArchiveCompareDialog::notifyInputsChanged);
     connect(rightEdit_, &QLineEdit::textChanged, this, &ArchiveCompareDialog::notifyInputsChanged);
+    connect(quickFilterEdit_, &QLineEdit::textChanged, this, &ArchiveCompareDialog::populateTable);
+    connect(treeViewButton_, &QToolButton::toggled, this, [this](bool treeMode) {
+        pairedResults_->setVisible(!treeMode);
+        treeView_->setVisible(treeMode);
+        if (treeMode) {
+            rebuildTreeView();
+        }
+    });
     for (QLineEdit* edit : {leftEdit_, rightEdit_}) {
         connect(edit, &QLineEdit::returnPressed, this, [this]() {
             if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
@@ -771,15 +833,25 @@ void ArchiveCompareDialog::comparisonCompleted(
     differences_ = differences;
     comparisonComplete_ = true;
     int equalCount = 0;
+    int encryptedCount = 0;
     for (int i = 0; i < differences_.size(); ++i) {
-        equalCount += differences_.at(i).status == archivecompare::Equal ? 1 : 0;
+        const auto& d = differences_.at(i);
+        equalCount += d.status == archivecompare::Equal ? 1 : 0;
+        if ((d.hasLeft && archivecompare::isEntryEncrypted(d.left))
+            || (d.hasRight && archivecompare::isEntryEncrypted(d.right))) {
+            ++encryptedCount;
+        }
     }
     populateTable();
     pairedResults_->selectFirstDifference();
     progressBar_->setValue(1000);
-    statusLabel_->setText(text("压缩包比较完成：相同 %1，差异或单侧 %2。内容依据未压缩大小与 ZIP CRC32 判断。")
-                              .arg(equalCount)
-                              .arg(differences_.size() - equalCount));
+    QString summary = text("压缩包比较完成：相同 %1，差异或单侧 %2。内容依据未压缩大小与 ZIP CRC32 判断。")
+        .arg(equalCount)
+        .arg(differences_.size() - equalCount);
+    if (encryptedCount > 0) {
+        summary += text("（含 %1 个已加密条目，仅显示目录与元数据）").arg(encryptedCount);
+    }
+    statusLabel_->setText(summary);
 }
 
 void ArchiveCompareDialog::comparisonCanceled()
@@ -829,12 +901,66 @@ void ArchiveCompareDialog::setRunning(bool running)
 
 void ArchiveCompareDialog::populateTable()
 {
+    model_->setSearchText(quickFilterEdit_->text());
     model_->setFilter(filterCombo_->currentIndex());
+    const bool filtered = filterCombo_->currentIndex() != 0 || !quickFilterEdit_->text().trimmed().isEmpty();
     pairedResults_->setEmptyText(
-        !differences_.isEmpty() && filterCombo_->currentIndex() != 0 && model_->rowCount() == 0
+        !differences_.isEmpty() && filtered && model_->rowCount() == 0
             ? text("当前筛选没有匹配结果")
             : text("没有可显示的比较结果"));
     pairedResults_->refreshNavigation();
+    if (treeView_->isVisible()) {
+        rebuildTreeView();
+    }
+}
+
+void ArchiveCompareDialog::rebuildTreeView()
+{
+    treeView_->clear();
+    const QString needle = quickFilterEdit_->text().trimmed();
+    const int filter = filterCombo_->currentIndex();
+    QHash<QString, QTreeWidgetItem*> folderNodes;
+    for (int i = 0; i < differences_.size(); ++i) {
+        const archivecompare::ArchiveDifference& diff = differences_.at(i);
+        bool statusOk = true;
+        if (filter == 1) statusOk = diff.status != archivecompare::Equal;
+        else if (filter == 2) statusOk = diff.status == archivecompare::Equal;
+        else if (filter == 3) statusOk = diff.status == archivecompare::LeftOnly;
+        else if (filter == 4) statusOk = diff.status == archivecompare::RightOnly;
+        if (!statusOk) continue;
+
+        const archivecompare::ArchiveEntry& entry = diff.hasLeft ? diff.left : diff.right;
+        if (!needle.isEmpty() && !entry.path.contains(needle, Qt::CaseInsensitive)) {
+            continue;
+        }
+        const QString normPath = QDir::fromNativeSeparators(entry.path);
+        const QStringList parts = normPath.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+        QTreeWidgetItem* parentItem = nullptr;
+        QString accPath;
+        for (int p = 0; p + 1 < parts.size(); ++p) {
+            accPath = accPath.isEmpty() ? parts.at(p) : (accPath + QLatin1Char('/') + parts.at(p));
+            QTreeWidgetItem* dirNode = folderNodes.value(accPath, nullptr);
+            if (!dirNode) {
+                dirNode = parentItem ? new QTreeWidgetItem(parentItem)
+                                     : new QTreeWidgetItem(treeView_);
+                dirNode->setText(0, parts.at(p) + QLatin1Char('/'));
+                dirNode->setExpanded(true);
+                folderNodes.insert(accPath, dirNode);
+            }
+            parentItem = dirNode;
+        }
+        const QString leafName = parts.isEmpty() ? normPath : parts.last();
+        const bool encrypted = (diff.hasLeft && archivecompare::isEntryEncrypted(diff.left))
+            || (diff.hasRight && archivecompare::isEntryEncrypted(diff.right));
+        QTreeWidgetItem* leaf = parentItem ? new QTreeWidgetItem(parentItem)
+                                           : new QTreeWidgetItem(treeView_);
+        leaf->setText(0, encrypted ? (leafName + text(" [已加密]")) : leafName);
+        leaf->setText(1, archivecompare::statusName(diff.status));
+        leaf->setText(2, sizeText(diff.hasLeft, diff.left.uncompressedSize));
+        leaf->setText(3, sizeText(diff.hasRight, diff.right.uncompressedSize));
+        leaf->setText(4, crcText(diff.hasLeft, diff.left.crc32));
+        leaf->setText(5, crcText(diff.hasRight, diff.right.crc32));
+    }
 }
 
 bool ArchiveCompareDialog::exportPdfReport(const QString& path, QString* error) const

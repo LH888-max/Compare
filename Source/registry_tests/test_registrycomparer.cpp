@@ -165,8 +165,23 @@ int main(int argc, char* argv[])
                                  && commentRes.differences.first().identity.contains(
                                         QStringLiteral("key"), Qt::CaseInsensitive)
                                  && commentRes.differences.first().valueA == QStringLiteral("Old")
-                                 && commentRes.differences.first().valueB == QStringLiteral("New"),
-                             "comment line ending with backslash must not swallow following registry key/value");
+                                 && commentRes.differences.first().valueB == QStringLiteral("New")
+                                 && !commentRes.equalEntries.isEmpty()
+                                 && commentRes.equalEntries.first().kind == registrycompare::Equal,
+                             "comment line ending with backslash must not swallow following registry key/value and equalEntries must populate");
+
+        // V5.9-4: Export .reg patch (UTF-16LE BOM) and verify it parses as valid .reg
+        const QString patchPath = directory.filePath(QStringLiteral("patch_r2l.reg"));
+        QString patchErr;
+        QFile patchFile(patchPath);
+        failures += !require(registrycompare::exportRegistryPatch(commentRes.differences, true, patchPath, &patchErr)
+                                 && patchFile.open(QIODevice::ReadOnly)
+                                 && patchFile.read(2) == QByteArray("\xFF\xFE", 2),
+                             "exportRegistryPatch should atomically write UTF-16LE BOM .reg file");
+        patchFile.close();
+        const auto patchCheck = registrycompare::compareRegistryExports(patchPath, patchPath, options);
+        failures += !require(patchCheck.ok && patchCheck.equal,
+                             "exported .reg patch should be valid and self-parseable");
     }
 
     if (failures == 0) {

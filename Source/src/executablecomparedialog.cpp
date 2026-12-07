@@ -113,7 +113,8 @@ public:
     }
 
     void refresh(const executablecompare::ExecutableCompareResult* result,
-                 bool differencesOnly)
+                 bool differencesOnly,
+                 const QString& filterText = QString())
     {
         beginResetModel();
         result_ = result && result->ok ? result : 0;
@@ -139,6 +140,19 @@ public:
                     if (hasLeft == hasRight
                         && (!hasLeft || result_->left.fields.value(field)
                                            == result_->right.fields.value(field))) {
+                        fields_.removeAt(i);
+                    }
+                }
+            }
+            const QString needle = filterText.trimmed();
+            if (!needle.isEmpty()) {
+                for (int i = fields_.size() - 1; i >= 0; --i) {
+                    const QString& field = fields_.at(i);
+                    const QString lv = result_->left.fields.value(field);
+                    const QString rv = result_->right.fields.value(field);
+                    if (!field.contains(needle, Qt::CaseInsensitive)
+                        && !lv.contains(needle, Qt::CaseInsensitive)
+                        && !rv.contains(needle, Qt::CaseInsensitive)) {
                         fields_.removeAt(i);
                     }
                 }
@@ -193,6 +207,7 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     : QDialog(parent),
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
+      quickFilterEdit_(new QLineEdit(this)),
       leftButton_(new QPushButton(text("浏览..."), this)),
       rightButton_(new QPushButton(text("浏览..."), this)),
       startButton_(new QPushButton(text("重新比较"), this)),
@@ -235,6 +250,10 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
 
     leftEdit_->setObjectName(QStringLiteral("executableLeftPath"));
     rightEdit_->setObjectName(QStringLiteral("executableRightPath"));
+    quickFilterEdit_->setObjectName(QStringLiteral("executableQuickFilter"));
+    quickFilterEdit_->setPlaceholderText(text("筛选属性或值..."));
+    quickFilterEdit_->setClearButtonEnabled(true);
+    quickFilterEdit_->setMaximumWidth(200);
     leftButton_->setObjectName(QStringLiteral("executableLeftBrowse"));
     rightButton_->setObjectName(QStringLiteral("executableRightBrowse"));
     startButton_->setObjectName(QStringLiteral("executableStartButton"));
@@ -303,6 +322,7 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
+    controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
 
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
@@ -357,6 +377,7 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
         });
     }
     connect(differencesOnlyCheck_, &QCheckBox::toggled, this, &ExecutableCompareDialog::notifyInputsChanged);
+    connect(quickFilterEdit_, &QLineEdit::textChanged, this, &ExecutableCompareDialog::populateTable);
     connect(leftButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::browseRight);
     connect(startButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::startCompare);
@@ -609,9 +630,10 @@ void ExecutableCompareDialog::comparisonFailed(const QString& error)
 
 void ExecutableCompareDialog::populateTable()
 {
-    model_->refresh(&result_, differencesOnlyCheck_->isChecked());
+    model_->refresh(&result_, differencesOnlyCheck_->isChecked(), quickFilterEdit_->text());
+    const bool filtered = differencesOnlyCheck_->isChecked() || !quickFilterEdit_->text().trimmed().isEmpty();
     pairedResults_->setEmptyText(
-        differencesOnlyCheck_->isChecked() && model_->rowCount() == 0
+        filtered && model_->rowCount() == 0
             ? text("当前筛选没有匹配结果")
             : text("没有可显示的比较结果"));
     pairedResults_->refreshNavigation();

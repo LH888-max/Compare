@@ -70,6 +70,7 @@ private:
 
     QLineEdit* leftEdit_;
     QLineEdit* rightEdit_;
+    QLineEdit* quickFilterEdit_;
     QPushButton* leftButton_;
     QPushButton* rightButton_;
     QPushButton* startButton_;

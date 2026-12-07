@@ -12,7 +12,8 @@ namespace registrycompare {
 enum DifferenceKind {
     Modified,
     LeftOnly,
-    RightOnly
+    RightOnly,
+    Equal
 };
 
 enum ProgressPhase {
@@ -69,6 +70,7 @@ struct RegistryCompareResult {
     QString pathB;
     RegistryProgress progress;
     QVector<RegistryDifference> differences;
+    QVector<RegistryDifference> equalEntries;
 };
 
 typedef std::function<bool()> CancelCallback;
@@ -82,6 +84,11 @@ RegistryCompareResult compareRegistryExports(
     ProgressCallback onProgress = ProgressCallback());
 
 QString differenceKindName(DifferenceKind kind);
+
+bool exportRegistryPatch(const QVector<RegistryDifference>& differences,
+                         bool applyRightToLeft,
+                         const QString& outputPath,
+                         QString* error);
 
 } // namespace registrycompare
 

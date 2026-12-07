@@ -1306,6 +1306,11 @@ bool isSupportedArchivePath(const QString& path)
         || lower.endsWith(QLatin1String(".rar"));
 }
 
+bool isEntryEncrypted(const ArchiveEntry& entry)
+{
+    return (entry.flags & 0x0001u) != 0;
+}
+
 qint64 dosTimestampToMs(quint32 dosTimestamp)
 {
     if (dosTimestamp == 0) {
@@ -1550,6 +1555,20 @@ bool extractEntry(const QString& archivePath,
     if (matched.size < 0 || static_cast<quint64>(matched.size) > maxBytes) {
         if (error) *error = text("压缩包条目超过 64 MiB 预览上限，无法展开比较。");
         return false;
+    }
+    {
+        QVector<ArchiveEntry> zipEntries;
+        QString listErr;
+        if (listArchiveEntries(archivePath, &zipEntries, &listErr)) {
+            for (const ArchiveEntry& ze : zipEntries) {
+                if (QDir::fromNativeSeparators(ze.path) == targetNorm && isEntryEncrypted(ze)) {
+                    if (error) {
+                        *error = text("压缩包条目已加密（受密码保护），当前仅支持查看目录与元数据，不支持直接提取内容。");
+                    }
+                    return false;
+                }
+            }
+        }
     }
     const QByteArray bytes = reader.fileData(matched.filePath);
     if (matched.size > 0 && bytes.isEmpty()) {

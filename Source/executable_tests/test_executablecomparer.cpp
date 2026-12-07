@@ -99,8 +99,21 @@ int main(int argc, char* argv[])
                          && result.left.fields.contains(QString::fromUtf8("PE/Optional/入口点"))
                          && result.left.fields.contains(QString::fromUtf8("PE/Optional/镜像大小（字节）"))
                          && result.left.fields.contains(QString::fromUtf8("PE/Section/1/名称"))
-                         && result.left.fields.contains(QString::fromUtf8("PE/Optional/Data Directory/1/RVA")),
-                         "version fields and structured PE header fields should be extracted");
+                         && result.left.fields.contains(QString::fromUtf8("PE/Optional/Data Directory/1/RVA"))
+                         && result.left.fields.contains(QString::fromUtf8("PE/Import/导入 DLL 数量"))
+                         && result.left.fields.contains(QString::fromUtf8("PE/Import/导入 DLL 列表"))
+                         && result.left.fields.contains(QString::fromUtf8("PE/Signature/数字签名")),
+                         "version fields, PE headers, import table, and signature fields should be extracted");
+#ifdef Q_OS_WIN
+    const QString kernel32 = QStringLiteral("C:/Windows/System32/kernel32.dll");
+    if (QFileInfo::exists(kernel32)) {
+        const auto k32Res = executablecompare::compareExecutables(kernel32, kernel32);
+        failures += !require(k32Res.ok && k32Res.equal
+                                 && k32Res.left.fields.contains(QString::fromUtf8("PE/Export/导出数量"))
+                                 && k32Res.left.fields.contains(QString::fromUtf8("PE/Export/导出符号")),
+                             "Windows system DLL should expose PE export directory fields");
+    }
+#endif
     failures += !require(!progress.isEmpty()
                          && progress.last().filesProcessed == 2
                          && progress.last().filesTotal == 2,
