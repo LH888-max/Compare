@@ -1,6 +1,6 @@
 # Compare 源码维护说明
 
-当前源码基线为 **V5.8**（`20261206_213000`）。本文件记录源码结构、技术基线与标准构建验证命令；产品说明见根目录 [README.md](../README.md)，工程规则与门禁见 [AGENTS.md](../AGENTS.md)，迭代路线见 [ITERATION_PLAN.md](../ITERATION_PLAN.md)。
+当前源码基线为 **V5.9**（`20261207_132000`）。本文件记录源码结构、技术基线与标准构建验证命令；产品说明见根目录 [README.md](../README.md)，工程规则与门禁见 [AGENTS.md](../AGENTS.md)，迭代路线见 [ITERATION_PLAN.md](../ITERATION_PLAN.md)。
 
 ## 源码结构
 

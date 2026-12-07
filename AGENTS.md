@@ -50,7 +50,8 @@
 | **批次内局部修复（单 `.cpp`/单模块测试）** | 攒齐本轮关联修改再编；仅编受影响目标 `--target <test> Compare`（通常数秒） | 只跑 `ctest -R "<对应模块>"`；**未改 UI 布局/控件/渲染时免跑实窗** |
 | **L1 批次提交门禁（单模块）** | 复用 `_build` 增量 Release 构建（不清理 `_build`） | 跑本模块及直接调用方 CTest；仅当涉及界面交互/视觉改动时跑该页面 100%/150% 实窗（`stderr=empty`） |
 | **L1 批次提交门禁（公共层）**<br/>*（改 `comparewindow` / `taskframework` / `CMakeLists.txt` / 跨模块公共头）* | 复用 `_build` 增量 Release 构建 | 跑全量 CTest + 受影响实窗与 `UiTest` 核心集 |
-| **L2 里程碑发布（阶段收官统一执行一次）** | 清理 `_build` / `_install` 后全量清洁构建 | `Toolchain → Configure → Build → 完整 CTest → QmlLint → Install → 依赖审计 → 100%/150% 全量实窗` → `package_release.ps1`（`Stage → Publish → FormalAudit`，零 ZIP）→ 最终目录 clean-PATH CLI/GUI 实窗 → 更新 `LATEST.txt`、两份 README 与 Git Tag 并清理可重建目录 |
+| **L2 里程碑发布（阶段收官统一执行一次）** | 清理 `_build` / `_install` 后全量清洁构建 | `Toolchain → Configure → Build → 完整 CTest → QmlLint → Install → 依赖审计 → 100%/150% 全量实窗` → `package_release.ps1`（`Stage → Publish → FormalAudit`，零 ZIP）→ 最终目录 clean-PATH CLI/GUI 实窗 → 更新 `LATEST.txt`、两份 README 与 Git Tag 并清理可重建目录 → **合并特性/发布分支回 `main`、清理已合并旧分支，并将 `main` 与所有版本 Tag 推送到远程仓库** |
 
 - **批次合并节奏**：同批内算法/逻辑修复与回归单测一起编写完再统一编译验证；不在中间批次打安装包。
 - **通过即提交**：L1 验收通过后立即 Git 提交并更新 `ITERATION_PLAN.md`。
+- **发版必同步远程**：每次 L2 正式发版完成后，必须核查并合并待合入的本地/特性分支至 `main`、删除已合并的临时分支，随后执行 `git push origin main --follow-tags`（同步所有新提交与发布 Tag 至已配置远程），并确认 `git status` 干净且远端引用一致。
