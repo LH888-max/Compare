@@ -85,14 +85,45 @@ bool matchesAny(const QStringList& patterns, const QString& relativePath)
 {
     const QString normalizedPath = QDir::fromNativeSeparators(relativePath);
     const QString fileName = QFileInfo(normalizedPath).fileName();
+    const QStringList segments = normalizedPath.split(QLatin1Char('/'), Qt::SkipEmptyParts);
     for (int i = 0; i < patterns.size(); ++i) {
-        const QString pattern = QDir::fromNativeSeparators(patterns.at(i).trimmed());
-        if (!pattern.isEmpty()
-            && (QDir::match(pattern, normalizedPath) || QDir::match(pattern, fileName))) {
+        QString pattern = QDir::fromNativeSeparators(patterns.at(i).trimmed());
+        if (pattern.isEmpty()) {
+            continue;
+        }
+        const bool dirHint = pattern.endsWith(QLatin1Char('/'));
+        while (pattern.endsWith(QLatin1Char('/')) && pattern.size() > 1) {
+            pattern.chop(1);
+        }
+        if (QDir::match(pattern, normalizedPath) || QDir::match(pattern, fileName)) {
             return true;
+        }
+        if (!pattern.contains(QLatin1Char('/'))) {
+            // Match directory segment names (e.g., "node_modules", ".git", "build", "dist")
+            // across any ancestor directory in relativePath.
+            for (const QString& seg : segments) {
+                if (QDir::match(pattern, seg)) {
+                    return true;
+                }
+            }
+        } else if (dirHint) {
+            if (normalizedPath.compare(pattern, Qt::CaseInsensitive) == 0
+                || normalizedPath.startsWith(pattern + QLatin1Char('/'), Qt::CaseInsensitive)) {
+                return true;
+            }
         }
     }
     return false;
+}
+
+bool shouldExcludeDirectory(const foldercompare::FolderCompareOptions& options,
+                            const QString& relativeDir)
+{
+    if (options.excludePatterns.isEmpty() || relativeDir.isEmpty()) {
+        return false;
+    }
+    return matchesAny(options.excludePatterns, relativeDir)
+        || matchesAny(options.excludePatterns, relativeDir + QLatin1Char('/'));
 }
 
 bool shouldInclude(const foldercompare::FolderCompareOptions& options,
@@ -112,143 +143,146 @@ bool addFiles(const QString& rootPath,
               foldercompare::ProgressCallback onProgress)
 {
     const QDir root(rootPath);
-    QDir::Filters fileFilters = QDir::Files | QDir::NoDotAndDotDot;
+    QDir::Filters entryFilters = QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot;
     if (options.includeHidden) {
-        fileFilters |= QDir::Hidden;
+        entryFilters |= QDir::Hidden;
     }
-    QDirIterator iterator(rootPath,
-                          fileFilters,
-                          QDirIterator::Subdirectories);
-    while (iterator.hasNext()) {
+    QVector<QString> pendingDirs;
+    pendingDirs.append(rootPath);
+    while (!pendingDirs.isEmpty()) {
         if (shouldCancel && shouldCancel()) {
             result->canceled = true;
             return false;
         }
-
-        const QString absolutePath = iterator.next();
-        const QFileInfo info = iterator.fileInfo();
-        const QString relativePath = QDir::cleanPath(root.relativeFilePath(absolutePath));
-        if (options.expandArchives && archivecompare::isSupportedArchivePath(absolutePath)) {
-            QVector<archivecompare::ArchiveEntry> archEntries;
-            QString archError;
-            bool archCanceled = false;
-            if (archivecompare::listArchiveEntries(absolutePath, &archEntries, &archError,
-                                                   shouldCancel, &archCanceled)) {
-                const qint64 fallbackMs = info.lastModified().toMSecsSinceEpoch();
-                for (const archivecompare::ArchiveEntry& ae : archEntries) {
-                    if (ae.directory) {
-                        continue;
-                    }
-                    const QString cleanInner = QDir::cleanPath(QDir::fromNativeSeparators(ae.path));
-                    if (!isSafeRelativePath(cleanInner)) {
-                        continue;
-                    }
-                    const QString virtualRel = relativePath + QLatin1Char('/') + cleanInner;
-                    if (!shouldInclude(options, virtualRel)) {
-                        continue;
-                    }
-                    const QString key = virtualRel.toCaseFolded();
+        const QString currentDirPath = pendingDirs.takeLast();
+        const QDir currentDir(currentDirPath);
+        const QFileInfoList children = currentDir.entryInfoList(
+            entryFilters, QDir::DirsFirst | QDir::Name);
+        if (children.isEmpty()) {
+            if (options.compareEmptyDirs && currentDirPath != rootPath) {
+                const QString cleanRelDir = QDir::cleanPath(root.relativeFilePath(currentDirPath));
+                if (shouldInclude(options, cleanRelDir)) {
+                    const QString relDir = cleanRelDir + QLatin1Char('/');
+                    const QString key = QStringLiteral("dir:") + relDir.toCaseFolded();
                     FilePair& pair = (*pairs)[key];
+                    pair.isDirectory = true;
                     if (pair.relativePath.isEmpty()) {
-                        pair.relativePath = virtualRel;
+                        pair.relativePath = relDir;
                     }
-                    const qint64 entryMs = ae.dosTimestamp != 0
-                        ? archivecompare::dosTimestampToMs(ae.dosTimestamp)
-                        : fallbackMs;
-                    const QString virtualPath = absolutePath + QLatin1Char('!') + cleanInner;
                     if (left) {
                         pair.hasLeft = true;
-                        pair.leftVirtual = true;
-                        pair.leftPath = virtualPath;
-                        pair.leftSize = static_cast<qint64>(ae.uncompressedSize);
-                        pair.leftModifiedMs = entryMs >= 0 ? entryMs : fallbackMs;
-                        pair.hasLeftCrc = (ae.crc32 != 0 || ae.uncompressedSize == 0);
-                        pair.leftCrc32 = ae.crc32;
-                        pair.relativePath = virtualRel;
+                        pair.leftPath = currentDirPath;
+                        pair.relativePath = relDir;
                     } else {
                         pair.hasRight = true;
-                        pair.rightVirtual = true;
-                        pair.rightPath = virtualPath;
-                        pair.rightSize = static_cast<qint64>(ae.uncompressedSize);
-                        pair.rightModifiedMs = entryMs >= 0 ? entryMs : fallbackMs;
-                        pair.hasRightCrc = (ae.crc32 != 0 || ae.uncompressedSize == 0);
-                        pair.rightCrc32 = ae.crc32;
+                        pair.rightPath = currentDirPath;
                     }
                     ++result->progress.filesProcessed;
                     if (onProgress) {
                         onProgress(result->progress);
                     }
                 }
-                continue;
             }
-            if (archCanceled) {
-                result->canceled = true;
-                return false;
-            }
-        }
-        if (!shouldInclude(options, relativePath)) {
             continue;
         }
-        const QString key = relativePath.toCaseFolded();
-        FilePair& pair = (*pairs)[key];
-        if (pair.relativePath.isEmpty()) {
-            pair.relativePath = relativePath;
-        }
-        if (left) {
-            pair.hasLeft = true;
-            pair.leftPath = absolutePath;
-            pair.leftSize = info.size();
-            pair.leftModifiedMs = info.lastModified().toMSecsSinceEpoch();
-            pair.relativePath = relativePath;
-        } else {
-            pair.hasRight = true;
-            pair.rightPath = absolutePath;
-            pair.rightSize = info.size();
-            pair.rightModifiedMs = info.lastModified().toMSecsSinceEpoch();
-        }
 
-        ++result->progress.filesProcessed;
-        if (onProgress) {
-            onProgress(result->progress);
-        }
-    }
-    if (options.compareEmptyDirs) {
-        QDir::Filters dirFilters = QDir::Dirs | QDir::NoDotAndDotDot;
-        QDir::Filters childFilters = QDir::AllEntries | QDir::NoDotAndDotDot;
-        if (options.includeHidden) {
-            dirFilters |= QDir::Hidden;
-            childFilters |= QDir::Hidden;
-        }
-        QDirIterator dirIt(rootPath, dirFilters, QDirIterator::Subdirectories);
-        while (dirIt.hasNext()) {
+        for (const QFileInfo& info : children) {
             if (shouldCancel && shouldCancel()) {
                 result->canceled = true;
                 return false;
             }
-            const QString absoluteDir = dirIt.next();
-            const QDir subDir(absoluteDir);
-            if (!subDir.entryList(childFilters).isEmpty()) {
+            const QString absolutePath = info.absoluteFilePath();
+            const QString relativePath = QDir::cleanPath(root.relativeFilePath(absolutePath));
+            if (info.isDir()) {
+                if (info.isSymLink() || info.isSymbolicLink() || info.isJunction()) {
+                    continue;
+                }
+                if (shouldExcludeDirectory(options, relativePath)) {
+                    // Prune entire excluded subtree (e.g. node_modules, .git) without descending.
+                    continue;
+                }
+                pendingDirs.append(absolutePath);
                 continue;
             }
-            const QString cleanRelDir = QDir::cleanPath(root.relativeFilePath(absoluteDir));
-            if (!shouldInclude(options, cleanRelDir)) {
+            if (options.expandArchives && archivecompare::isSupportedArchivePath(absolutePath)) {
+                QVector<archivecompare::ArchiveEntry> archEntries;
+                QString archError;
+                bool archCanceled = false;
+                if (archivecompare::listArchiveEntries(absolutePath, &archEntries, &archError,
+                                                       shouldCancel, &archCanceled)) {
+                    const qint64 fallbackMs = info.lastModified().toMSecsSinceEpoch();
+                    for (const archivecompare::ArchiveEntry& ae : archEntries) {
+                        if (ae.directory) {
+                            continue;
+                        }
+                        const QString cleanInner = QDir::cleanPath(QDir::fromNativeSeparators(ae.path));
+                        if (!isSafeRelativePath(cleanInner)) {
+                            continue;
+                        }
+                        const QString virtualRel = relativePath + QLatin1Char('/') + cleanInner;
+                        if (!shouldInclude(options, virtualRel)) {
+                            continue;
+                        }
+                        const QString key = virtualRel.toCaseFolded();
+                        FilePair& pair = (*pairs)[key];
+                        if (pair.relativePath.isEmpty()) {
+                            pair.relativePath = virtualRel;
+                        }
+                        const qint64 entryMs = ae.dosTimestamp != 0
+                            ? archivecompare::dosTimestampToMs(ae.dosTimestamp)
+                            : fallbackMs;
+                        const QString virtualPath = absolutePath + QLatin1Char('!') + cleanInner;
+                        if (left) {
+                            pair.hasLeft = true;
+                            pair.leftVirtual = true;
+                            pair.leftPath = virtualPath;
+                            pair.leftSize = static_cast<qint64>(ae.uncompressedSize);
+                            pair.leftModifiedMs = entryMs >= 0 ? entryMs : fallbackMs;
+                            pair.hasLeftCrc = (ae.crc32 != 0 || ae.uncompressedSize == 0);
+                            pair.leftCrc32 = ae.crc32;
+                            pair.relativePath = virtualRel;
+                        } else {
+                            pair.hasRight = true;
+                            pair.rightVirtual = true;
+                            pair.rightPath = virtualPath;
+                            pair.rightSize = static_cast<qint64>(ae.uncompressedSize);
+                            pair.rightModifiedMs = entryMs >= 0 ? entryMs : fallbackMs;
+                            pair.hasRightCrc = (ae.crc32 != 0 || ae.uncompressedSize == 0);
+                            pair.rightCrc32 = ae.crc32;
+                        }
+                        ++result->progress.filesProcessed;
+                        if (onProgress) {
+                            onProgress(result->progress);
+                        }
+                    }
+                    continue;
+                }
+                if (archCanceled) {
+                    result->canceled = true;
+                    return false;
+                }
+            }
+            if (!shouldInclude(options, relativePath)) {
                 continue;
             }
-            const QString relDir = cleanRelDir + QLatin1Char('/');
-            const QString key = QStringLiteral("dir:") + relDir.toCaseFolded();
+            const QString key = relativePath.toCaseFolded();
             FilePair& pair = (*pairs)[key];
-            pair.isDirectory = true;
             if (pair.relativePath.isEmpty()) {
-                pair.relativePath = relDir;
+                pair.relativePath = relativePath;
             }
             if (left) {
                 pair.hasLeft = true;
-                pair.leftPath = absoluteDir;
-                pair.relativePath = relDir;
+                pair.leftPath = absolutePath;
+                pair.leftSize = info.size();
+                pair.leftModifiedMs = info.lastModified().toMSecsSinceEpoch();
+                pair.relativePath = relativePath;
             } else {
                 pair.hasRight = true;
-                pair.rightPath = absoluteDir;
+                pair.rightPath = absolutePath;
+                pair.rightSize = info.size();
+                pair.rightModifiedMs = info.lastModified().toMSecsSinceEpoch();
             }
+
             ++result->progress.filesProcessed;
             if (onProgress) {
                 onProgress(result->progress);
@@ -422,6 +456,7 @@ foldercompare::EntryStatus compareContentsByRules(const FilePair& pair,
     textOpts.ignoreWhitespace = options.rulesIgnoreWhitespace;
     textOpts.ignoreCase = options.rulesIgnoreCase;
     textOpts.compareEol = !options.rulesIgnoreEol;
+    textOpts.ignoreComments = options.rulesIgnoreComments;
     textOpts.maxDifferences = 1;
     textOpts.stopAfterMaxDifferences = true;
     const textcompare::TextCompareResult res = textcompare::compareTextFiles(
@@ -519,6 +554,7 @@ FolderCompareOptions::FolderCompareOptions()
       rulesIgnoreWhitespace(true),
       rulesIgnoreCase(false),
       rulesIgnoreEol(true),
+      rulesIgnoreComments(false),
       expandArchives(false)
 {
     includePatterns << QStringLiteral("*");

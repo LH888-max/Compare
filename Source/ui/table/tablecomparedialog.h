@@ -93,7 +93,14 @@ private:
     void showColumnsMenu(const QPoint& globalPos, bool rightPane);
     void showDetailContextMenu(const QPoint& pos);
     void editDetailCell(QTreeWidgetItem* item, bool rightSide);
+    void copyDetailCell(QTreeWidgetItem* item, bool leftToRight);
     void writeDetailCell(QTreeWidgetItem* item, bool rightSide, const QString& newValue);
+    int physicalColumnForSide(int logicalCol, bool rightSide) const;
+    bool readFullCellForSide(const tablecompare::TableDifference& diff,
+                             int logicalCol,
+                             bool rightSide,
+                             QString* valueOut,
+                             QString* error) const;
     void notifyInputsChanged();
     bool parseKeyColumns(QVector<int>* columns, QString* error) const;
     bool parseIgnoredColumns(const QVector<int>& keyColumns,

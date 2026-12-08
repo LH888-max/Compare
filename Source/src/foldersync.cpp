@@ -20,8 +20,7 @@ OperationPlan::OperationPlan()
 SyncAction recommendedAction(const foldercompare::FolderEntry& entry,
                              qint64 timestampToleranceMs)
 {
-    if (entry.isDirectory
-        || entry.status == foldercompare::Equal
+    if (entry.status == foldercompare::Equal
         || entry.status == foldercompare::ReadError) {
         return NoAction;
     }
@@ -30,6 +29,9 @@ SyncAction recommendedAction(const foldercompare::FolderEntry& entry,
     }
     if (entry.status == foldercompare::RightOnly) {
         return CopyRightToLeft;
+    }
+    if (entry.isDirectory) {
+        return NoAction;
     }
     if (timestampToleranceMs < 0
         || entry.leftModifiedMs < 0
@@ -81,21 +83,17 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
     const QDir left(leftRoot);
     const QDir right(rightRoot);
     for (const foldercompare::FolderEntry& entry : entries) {
-        if (entry.isDirectory) {
-            ++result.skippedCount;
-            continue;
-        }
         SyncAction defaultAction = NoAction;
         if (mode == MirrorLeftToRight) {
             if (entry.status == foldercompare::LeftOnly
-                || foldercompare::isDifferentStatus(entry.status)) {
+                || (!entry.isDirectory && foldercompare::isDifferentStatus(entry.status))) {
                 defaultAction = CopyLeftToRight;
             } else if (entry.status == foldercompare::RightOnly) {
                 defaultAction = DeleteRight;
             }
         } else if (mode == MirrorRightToLeft) {
             if (entry.status == foldercompare::RightOnly
-                || foldercompare::isDifferentStatus(entry.status)) {
+                || (!entry.isDirectory && foldercompare::isDifferentStatus(entry.status))) {
                 defaultAction = CopyRightToLeft;
             } else if (entry.status == foldercompare::LeftOnly) {
                 defaultAction = DeleteLeft;
@@ -132,7 +130,37 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
         }
 
         folderoperation::Operation operation;
-        operation.relativePath = entry.relativePath;
+        QString cleanRel = entry.relativePath;
+        while (cleanRel.endsWith(QLatin1Char('/')) || cleanRel.endsWith(QLatin1Char('\\'))) {
+            cleanRel.chop(1);
+        }
+        operation.relativePath = cleanRel;
+        if (entry.isDirectory) {
+            if (action == CopyLeftToRight && !entry.leftPath.isEmpty()) {
+                operation.type = folderoperation::CreateDirectory;
+                operation.sourcePath = entry.leftPath;
+                operation.destinationPath = right.filePath(cleanRel);
+                ++result.leftToRightCount;
+            } else if (action == CopyRightToLeft && !entry.rightPath.isEmpty()) {
+                operation.type = folderoperation::CreateDirectory;
+                operation.sourcePath = entry.rightPath;
+                operation.destinationPath = left.filePath(cleanRel);
+                ++result.rightToLeftCount;
+            } else if (action == DeleteLeft && !entry.leftPath.isEmpty()) {
+                operation.type = folderoperation::DeleteDirectory;
+                operation.sourcePath = entry.leftPath;
+                ++result.deleteLeftCount;
+            } else if (action == DeleteRight && !entry.rightPath.isEmpty()) {
+                operation.type = folderoperation::DeleteDirectory;
+                operation.sourcePath = entry.rightPath;
+                ++result.deleteRightCount;
+            } else {
+                ++result.skippedCount;
+                continue;
+            }
+            result.plan.operations.append(operation);
+            continue;
+        }
         if (action == CopyLeftToRight && !entry.leftPath.isEmpty()) {
             operation.type = folderoperation::CopyFile;
             operation.sourcePath = entry.leftPath;

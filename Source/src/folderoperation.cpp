@@ -20,6 +20,7 @@
 #undef CopyFile
 #undef MoveFile
 #undef DeleteFile
+#undef CreateDirectory
 #else
 #include <sys/stat.h>
 #endif
@@ -210,8 +211,12 @@ bool operationAlreadyCommitted(const folderoperation::Operation& operation)
         && QFileInfo::exists(operation.stagedSourcePath)) {
         return false;
     }
-    if (operation.type == folderoperation::DeleteFile) {
+    if (operation.type == folderoperation::DeleteFile
+        || operation.type == folderoperation::DeleteDirectory) {
         return true;
+    }
+    if (operation.type == folderoperation::CreateDirectory) {
+        return QFileInfo(operation.destinationPath).isDir();
     }
     if (operation.type != folderoperation::MoveFile
         && operation.type != folderoperation::RenameFile) {
@@ -240,6 +245,46 @@ bool validateOperation(const folderoperation::Operation& operation,
 {
     if (!validateRelativePath(operation.relativePath, error)) {
         return false;
+    }
+    if (operation.type == folderoperation::CreateDirectory) {
+        if (operation.destinationPath.trimmed().isEmpty()) {
+            if (error) *error = text("创建目录的目标路径为空。");
+            return false;
+        }
+        const QString destination = absoluteCleanPath(operation.destinationPath);
+        const QString leftAbsolute = absoluteCleanPath(left);
+        const QString rightAbsolute = absoluteCleanPath(right);
+        if (!pathMatchesEitherRoot(destination, leftAbsolute, rightAbsolute)) {
+            if (error) *error = text("目录操作目标超出左右根目录：") + destination;
+            return false;
+        }
+        const QString destinationRoot = pathIsInside(destination, leftAbsolute) ? left : right;
+        if (!existingAncestorIsInside(destination, destinationRoot, error)) {
+            return false;
+        }
+        const QFileInfo destInfo(destination);
+        if (destInfo.exists() && (!destInfo.isDir() || unsupportedLink(destInfo))) {
+            if (error) *error = text("目标路径已存在且不是普通文件夹：") + destination;
+            return false;
+        }
+        return true;
+    }
+    if (operation.type == folderoperation::DeleteDirectory) {
+        const QFileInfo source(operation.sourcePath);
+        if (!source.exists() || !source.isDir()) {
+            if (error) *error = text("待删除文件夹不存在：") + operation.sourcePath;
+            return false;
+        }
+        if (unsupportedLink(source)) {
+            if (error) *error = text("文件夹操作不支持符号链接或 Junction：") + operation.sourcePath;
+            return false;
+        }
+        const QString canonicalSource = QDir::cleanPath(source.canonicalFilePath());
+        if (canonicalSource.isEmpty() || !pathMatchesEitherRoot(canonicalSource, left, right)) {
+            if (error) *error = text("待删除文件夹超出左右根目录：") + operation.sourcePath;
+            return false;
+        }
+        return true;
     }
     const QFileInfo source(operation.sourcePath);
     if (!source.exists() || !source.isFile()) {
@@ -320,6 +365,8 @@ QString typeKey(folderoperation::OperationType type)
     case folderoperation::MoveFile: return QStringLiteral("move");
     case folderoperation::DeleteFile: return QStringLiteral("delete");
     case folderoperation::RenameFile: return QStringLiteral("rename");
+    case folderoperation::CreateDirectory: return QStringLiteral("mkdir");
+    case folderoperation::DeleteDirectory: return QStringLiteral("rmdir");
     }
     return QString();
 }
@@ -330,6 +377,8 @@ bool parseType(const QString& value, folderoperation::OperationType* type)
     else if (value == QStringLiteral("move")) *type = folderoperation::MoveFile;
     else if (value == QStringLiteral("delete")) *type = folderoperation::DeleteFile;
     else if (value == QStringLiteral("rename")) *type = folderoperation::RenameFile;
+    else if (value == QStringLiteral("mkdir")) *type = folderoperation::CreateDirectory;
+    else if (value == QStringLiteral("rmdir")) *type = folderoperation::DeleteDirectory;
     else return false;
     return true;
 }
@@ -459,6 +508,23 @@ bool executeOne(folderoperation::Operation* operationPtr,
                 bool* canceled)
 {
     folderoperation::Operation& operation = *operationPtr;
+    if (operation.type == folderoperation::CreateDirectory) {
+        if (!QDir().mkpath(operation.destinationPath)) {
+            *error = text("无法创建文件夹：") + operation.destinationPath;
+            return false;
+        }
+        return true;
+    }
+    if (operation.type == folderoperation::DeleteDirectory) {
+        const bool removed = deleteFile
+            ? deleteFile(operation.sourcePath)
+            : QFile::moveToTrash(operation.sourcePath);
+        if (!removed) {
+            *error = text("无法将空文件夹移入回收站：") + operation.sourcePath;
+            return false;
+        }
+        return true;
+    }
     if (operation.type == folderoperation::DeleteFile) {
         if (!backupExistingFile(operation.sourcePath, operation.relativePath, plan, error)) {
             return false;
@@ -600,6 +666,8 @@ QString operationName(OperationType type)
     case MoveFile: return text("移动");
     case DeleteFile: return text("删除");
     case RenameFile: return text("重命名");
+    case CreateDirectory: return text("创建文件夹");
+    case DeleteDirectory: return text("删除文件夹");
     }
     return QString();
 }

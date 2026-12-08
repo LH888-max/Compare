@@ -220,6 +220,7 @@ QString statusName(MergeStatus status)
     case DeletedByBoth: return QString::fromUtf8("左右均删除");
     case DeleteConflict: return QString::fromUtf8("删除与修改冲突");
     case ReadError: return QString::fromUtf8("读取错误");
+    case Merged: return QString::fromUtf8("已手动合并");
     }
     return QString();
 }
@@ -232,6 +233,7 @@ QString choiceName(MergeChoice choice)
     case UseBase: return QString::fromUtf8("采用基准");
     case UseRight: return QString::fromUtf8("采用右侧");
     case Skip: return QString::fromUtf8("跳过");
+    case UseMerged: return QString::fromUtf8("已合并结果");
     }
     return QString();
 }
@@ -252,6 +254,8 @@ MergeChoice recommendedChoice(MergeStatus status)
     case BothChangedSame:
     case BothAddedSame:
         return UseLeft;
+    case Merged:
+        return UseMerged;
     case Conflict:
     case AddedConflict:
     case DeleteConflict:
@@ -292,6 +296,31 @@ MergePlan buildPlan(const QVector<MergeEntry>& entries,
             ++plan.skippedCount;
             continue;
         }
+        const QString destPath = output.filePath(entry.relativePath);
+        if (entry.choice == UseMerged) {
+            if (entry.mergedPath.isEmpty()) {
+                ++plan.skippedCount;
+                continue;
+            }
+            const QFileInfo srcInfo(entry.mergedPath);
+            const QFileInfo dstInfo(destPath);
+            const QString srcCanon = srcInfo.exists()
+                ? QDir::cleanPath(srcInfo.canonicalFilePath())
+                : QDir::cleanPath(srcInfo.absoluteFilePath());
+            const QString dstCanon = dstInfo.exists()
+                ? QDir::cleanPath(dstInfo.canonicalFilePath())
+                : QDir::cleanPath(dstInfo.absoluteFilePath());
+            if (srcCanon.compare(dstCanon, Qt::CaseInsensitive) == 0) {
+                // Already saved directly to the target output path via TextMergeDialog.
+                continue;
+            }
+            foldercopy::CopyOperation copy;
+            copy.sourcePath = entry.mergedPath;
+            copy.destinationPath = destPath;
+            copy.relativePath = entry.relativePath;
+            plan.copies.append(copy);
+            continue;
+        }
         QString source;
         if (entry.choice == UseLeft) source = entry.leftPath;
         else if (entry.choice == UseBase) source = entry.basePath;
@@ -302,7 +331,7 @@ MergePlan buildPlan(const QVector<MergeEntry>& entries,
         }
         foldercopy::CopyOperation copy;
         copy.sourcePath = source;
-        copy.destinationPath = output.filePath(entry.relativePath);
+        copy.destinationPath = destPath;
         copy.relativePath = entry.relativePath;
         plan.copies.append(copy);
     }

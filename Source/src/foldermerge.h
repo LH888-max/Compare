@@ -22,7 +22,8 @@ enum MergeStatus {
     AddedConflict,
     DeletedByBoth,
     DeleteConflict,
-    ReadError
+    ReadError,
+    Merged
 };
 
 enum MergeChoice {
@@ -30,7 +31,8 @@ enum MergeChoice {
     UseLeft,
     UseBase,
     UseRight,
-    Skip
+    Skip,
+    UseMerged
 };
 
 struct MergeEntry {
@@ -40,6 +42,7 @@ struct MergeEntry {
     QString leftPath;
     QString basePath;
     QString rightPath;
+    QString mergedPath;
     qint64 leftSize;
     qint64 baseSize;
     qint64 rightSize;

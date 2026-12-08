@@ -809,6 +809,20 @@ int main(int argc, char* argv[])
                              && QFileInfo::exists(bLeft + QStringLiteral("/pkg/sub/ren_b.txt"))
                              && !QFileInfo::exists(bLeft + QStringLiteral("/pkg/sub/a.txt")),
                              "batch rename dialog should preview and rename all files under folder node");
+
+        // v6.1.0-3: Select orphans, FolderFilterBar history persistence, and Sync conflict combo UAF safety
+        const int orphanCount = batchDialog.selectOrphans(false);
+        failures += !require(orphanCount >= 2,
+                             "selectOrphans(false) should select left-only files");
+        auto* quickFilter = batchDialog.findChild<QLineEdit*>(QStringLiteral("folderQuickFilter"));
+        if (quickFilter) {
+            quickFilter->setText(QStringLiteral("*.txt"));
+            QMetaObject::invokeMethod(quickFilter, "returnPressed", Qt::DirectConnection);
+        }
+        FolderCompareDialog historyCheck;
+        auto* historyCombo = historyCheck.findChild<QComboBox*>(QStringLiteral("folderQuickFilterCombo"));
+        failures += !require(historyCombo && historyCombo->findText(QStringLiteral("*.txt")) >= 0,
+                             "FolderFilterBar should persist filter history across instances via QSettings");
     }
 
     if (failures == 0) {

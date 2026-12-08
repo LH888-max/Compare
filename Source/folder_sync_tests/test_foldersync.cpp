@@ -198,28 +198,46 @@ int main(int argc, char* argv[])
                              == QByteArray("right-data"),
                          "bidirectional sync should copy each one-sided file to the opposite root");
 
-    // Fix-1 regression: empty directory entries must be skipped instead of breaking sync plans
+    // v6.1.0-3: empty directory entries should be synced (CreateDirectory / DeleteDirectory) cleanly
+    const QString dirSyncLeft = directory.filePath(QStringLiteral("dir_sync_left"));
+    const QString dirSyncRight = directory.filePath(QStringLiteral("dir_sync_right"));
+    QDir().mkpath(dirSyncLeft + QStringLiteral("/empty_sub"));
+    QDir().mkpath(dirSyncRight + QStringLiteral("/orphan_dir"));
+    const QString dirSyncFile = dirSyncLeft + QStringLiteral("/new-file.bin");
+    failures += !require(writeFile(dirSyncFile, QByteArray("hello")),
+                         "dir sync file should be written");
+    foldercompare::FolderEntry dirSyncFileEntry = entry(foldercompare::LeftOnly, QStringLiteral("new-file.bin"));
+    dirSyncFileEntry.leftPath = dirSyncFile;
     foldercompare::FolderEntry emptyDir = entry(foldercompare::LeftOnly, QStringLiteral("empty_sub/"));
     emptyDir.isDirectory = true;
-    emptyDir.leftPath = actualLeft + QStringLiteral("/empty_sub");
-    failures += !require(foldersync::recommendedAction(emptyDir) == foldersync::NoAction,
-                         "directory entries should recommend NoAction");
-    const foldersync::OperationPlan dirMirror = foldersync::buildOperationPlan(
-        QVector<foldercompare::FolderEntry>() << emptyDir << actualLeftOnly,
-        actualLeft,
-        actualRight,
+    emptyDir.leftPath = dirSyncLeft + QStringLiteral("/empty_sub");
+    foldercompare::FolderEntry orphanDir = entry(foldercompare::RightOnly, QStringLiteral("orphan_dir/"));
+    orphanDir.isDirectory = true;
+    orphanDir.rightPath = dirSyncRight + QStringLiteral("/orphan_dir");
+    failures += !require(foldersync::recommendedAction(emptyDir) == foldersync::CopyLeftToRight,
+                         "left-only directory entries should recommend CopyLeftToRight");
+    foldersync::OperationPlan dirMirror = foldersync::buildOperationPlan(
+        QVector<foldercompare::FolderEntry>() << emptyDir << orphanDir << dirSyncFileEntry,
+        dirSyncLeft,
+        dirSyncRight,
         foldersync::MirrorLeftToRight);
-    failures += !require(dirMirror.canExecute && dirMirror.plannedCount == 1
-                             && dirMirror.skippedCount == 1
-                             && dirMirror.plan.operations.at(0).relativePath == QStringLiteral("from-left.bin"),
-                         "buildOperationPlan should skip directory entries cleanly");
-    const foldersync::OperationPlan dirBi = foldersync::buildOperationPlan(
-        QVector<foldercompare::FolderEntry>() << emptyDir << actualLeftOnly,
-        actualLeft,
-        actualRight,
-        foldersync::UpdateBoth);
-    failures += !require(dirBi.canExecute && dirBi.plannedCount == 1 && dirBi.skippedCount == 1,
-                         "buildOperationPlan UpdateBoth should skip directory entries cleanly");
+    failures += !require(dirMirror.canExecute && dirMirror.plannedCount == 3
+                             && dirMirror.leftToRightCount == 2
+                             && dirMirror.deleteRightCount == 1
+                             && dirMirror.plan.operations.at(0).type == folderoperation::CreateDirectory
+                             && dirMirror.plan.operations.at(1).type == folderoperation::DeleteDirectory,
+                         "MirrorLeftToRight should create left-only empty dirs and delete right-only empty dirs");
+    QString dirPrepErr;
+    failures += !require(folderoperation::preparePlan(&dirMirror.plan, &dirPrepErr),
+                         "preparePlan should validate CreateDirectory and DeleteDirectory operations");
+    const auto dirExec = folderoperation::executePlan(
+        &dirMirror.plan, QString(), 64 * 1024, {}, {}, {},
+        [](const QString& path) { return QDir().rmdir(path); });
+    failures += !require(dirExec.ok
+                             && QFileInfo(dirSyncRight + QStringLiteral("/empty_sub")).isDir()
+                             && !QFileInfo::exists(dirSyncRight + QStringLiteral("/orphan_dir"))
+                             && readFile(dirSyncRight + QStringLiteral("/new-file.bin")) == QByteArray("hello"),
+                         "executePlan should create left-only empty dir and remove right-only empty dir");
 
     // V5.8-1: Per-item conflict resolution overrides and non-blocking partial sync
     {

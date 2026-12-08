@@ -1,5 +1,5 @@
 #include "tablecomparer.h"
-#include "textcodec.h"
+#include "atomicdocumentwriter.h"
 #include "textcodec.h"
 
 #include <QCoreApplication>
@@ -642,6 +642,69 @@ int main(int argc, char* argv[])
         const auto afterEdit = tablecompare::compareTables(mapLeft, mapRight, mapOpts);
         failures += !require(afterEdit.ok && afterEdit.equal,
                              "tables should compare equal after atomic CSV cell writeback");
+    }
+
+    // v6.1.0-3: Original-encoding (GB18030 / UTF-16LE) CSV writeback, >96-char non-truncating readCsvCell,
+    // and unequal column count header alignment + rightColumnOrder mapping.
+    {
+        QTemporaryDir dir61;
+        failures += !require(dir61.isValid(), "v6.1.0-3 table temp dir should be valid");
+
+        // 1. GB18030 CSV round-trip writeback (must preserve GB18030 encoding and >96-char fields)
+        const QString gbkPath = dir61.filePath(QStringLiteral("gbk.csv"));
+        const QString longNote = QStringLiteral("中文长字段_") + QString(140, QLatin1Char('X')) + QStringLiteral("_尾部保留");
+        const QString gbkCsv = QStringLiteral("编号,名称,备注\r\n1,甲,") + longNote + QStringLiteral("\r\n");
+        QString writeErr;
+        failures += !require(
+            atomicwriter::writeTextWithEncoding(
+                gbkPath, gbkCsv, textcodec::Encoding::Gb18030, false, QByteArrayLiteral("\r\n"), &writeErr),
+            "GB18030 CSV fixture should be written");
+        QString readFull;
+        failures += !require(
+            tablecompare::readCsvCell(gbkPath, ',', 2, 2, &readFull, &writeErr)
+                && readFull == longNote && readFull.size() > 140,
+            "readCsvCell should read full >96-char GB18030 cell without truncation");
+        const QString updatedNote = longNote + QStringLiteral("_已编辑");
+        failures += !require(
+            tablecompare::updateCsvCellAtomically(gbkPath, ',', 2, 2, updatedNote, &writeErr),
+            "updateCsvCellAtomically should preserve GB18030 encoding");
+        atomicwriter::FileSnapshot afterSnap;
+        QString verifyFull;
+        failures += !require(
+            atomicwriter::captureSnapshot(gbkPath, &afterSnap, &writeErr)
+                && afterSnap.encoding == textcodec::Encoding::Gb18030
+                && !afterSnap.hasBom
+                && afterSnap.lineEnding == QByteArrayLiteral("\r\n")
+                && tablecompare::readCsvCell(gbkPath, ',', 2, 2, &verifyFull, &writeErr)
+                && verifyFull == updatedNote,
+            "GB18030 CSV writeback should preserve encoding, CRLF, and full >96-char content");
+
+        // 2. Unequal column count header alignment: Left=[id,name,price] vs Right=[id,price,name,extra]
+        const QString eqLeft = dir61.filePath(QStringLiteral("u_left.csv"));
+        const QString eqRight = dir61.filePath(QStringLiteral("u_right.csv"));
+        failures += !require(
+            writeFile(eqLeft, QByteArray("id,name,price\n1,Apple,10\n2,Banana,20\n"))
+                && writeFile(eqRight, QByteArray("id,price,name,extra\n1,10,Apple,E1\n2,20,Banana,E2\n")),
+            "unequal-column CSV fixtures should be written");
+        tablecompare::TableCompareOptions eqOpts;
+        eqOpts.hasHeader = true;
+        eqOpts.alignColumnsByHeader = true;
+        eqOpts.keyColumn = 0;
+        const auto eqRes = tablecompare::compareTables(eqLeft, eqRight, eqOpts);
+        failures += !require(
+            eqRes.ok && eqRes.rightColumnOrder == QVector<int>({0, 2, 1, 3})
+                && !eqRes.differences.isEmpty()
+                && eqRes.differences.first().kind == tablecompare::HeaderDifferent,
+            "unequal column counts should still align shared columns by header and expose rightColumnOrder");
+        // Data rows should only flag col 3 (extra), NOT cols 1/2 (name/price).
+        bool onlyExtraChanged = true;
+        for (const auto& d : eqRes.differences) {
+            if (d.kind == tablecompare::Modified && d.changedColumns != QVector<int>({3})) {
+                onlyExtraChanged = false;
+            }
+        }
+        failures += !require(onlyExtraChanged,
+                             "aligned unequal-column rows should only report the extra column as changed");
     }
 
     if (failures == 0) {

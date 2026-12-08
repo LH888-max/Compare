@@ -64,6 +64,8 @@ public:
     void clearAnchors();
     int anchorCount() const { return anchors_.size(); }
     bool saveResult();
+    void setOutputPath(const QString& path);
+    QString outputPath() const { return outputPath_; }
     void startTwoWayMerge(const QString& leftPath, const QString& rightPath);
     bool adoptSelectionFrom(bool rightSide);
     bool canPrint() const;
@@ -75,6 +77,7 @@ signals:
     void dirtyChanged(bool dirty);
     void busyChanged();
     void inputsChanged();
+    void mergedFileSaved(const QString& savedPath);
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -185,6 +188,7 @@ private:
     bool lastDirty_ = false;
     bool updatingOutput_;
     bool restoring_ = false;
+    QString outputPath_;
 };
 
 #endif // TEXTMERGEDIALOG_H

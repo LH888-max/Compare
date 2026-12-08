@@ -1043,6 +1043,15 @@ void TextMergeDialog::mergeFailed(const QString& error)
     QMessageBox::critical(this, text("合并失败"), error);
 }
 
+void TextMergeDialog::setOutputPath(const QString& path)
+{
+    outputPath_ = path.trimmed();
+    if (!outputPath_.isEmpty()) {
+        statusLabel_->setText(text("已绑定输出路径（Ctrl+S 直接保存）：")
+                              + QDir::toNativeSeparators(outputPath_));
+    }
+}
+
 bool TextMergeDialog::saveResult()
 {
     const QString textToSave = outputEdit_->document()->isModified()
@@ -1057,7 +1066,15 @@ bool TextMergeDialog::saveResult()
             != QMessageBox::Save) {
         return false;
     }
-    const QString path = QFileDialog::getSaveFileName(this, text("保存合并结果"));
+    QString path = outputPath_;
+    if (path.isEmpty()) {
+        path = QFileDialog::getSaveFileName(this, text("保存合并结果"));
+    } else {
+        const QString parentDir = QFileInfo(path).absolutePath();
+        if (!parentDir.isEmpty()) {
+            QDir().mkpath(parentDir);
+        }
+    }
     if (path.isEmpty()) return false;
     const QByteArray encoded = textcodec::encodeText(
         textToSave, detectedEncoding_, detectedBom_, detectedLineEnding_);
@@ -1071,6 +1088,7 @@ bool TextMergeDialog::saveResult()
     choicesModified_ = false;
     notifyDirty();
     statusLabel_->setText(text("已保存合并结果：") + path);
+    emit mergedFileSaved(path);
     return true;
 }
 

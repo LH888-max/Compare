@@ -1910,18 +1910,60 @@ void TableCompareDialog::showDetailContextMenu(const QPoint& pos)
     } else if (picked == editRight) {
         editDetailCell(item, true);
     } else if (picked == syncLtoR) {
-        writeDetailCell(item, true, item->text(1));
+        copyDetailCell(item, true);
     } else if (picked == syncRtoL) {
-        writeDetailCell(item, false, item->text(2));
+        copyDetailCell(item, false);
     } else if (picked == ignoreCol) {
         ignoreDataColumn(colIndex, true);
     }
 }
 
+int TableCompareDialog::physicalColumnForSide(int logicalCol, bool rightSide) const
+{
+    if (logicalCol < 0) return -1;
+    if (!rightSide || lastResult_.rightColumnOrder.isEmpty()) {
+        return logicalCol;
+    }
+    return logicalCol < lastResult_.rightColumnOrder.size()
+        ? lastResult_.rightColumnOrder.at(logicalCol)
+        : -1;
+}
+
+bool TableCompareDialog::readFullCellForSide(const tablecompare::TableDifference& diff,
+                                             int logicalCol,
+                                             bool rightSide,
+                                             QString* valueOut,
+                                             QString* error) const
+{
+    const quint64 targetRow = rightSide ? diff.rowB : diff.rowA;
+    const QString targetPath = rightSide ? lastRightPath_ : lastLeftPath_;
+    const int physCol = physicalColumnForSide(logicalCol, rightSide);
+    const char delim = rightSide
+        ? (lastOptions_.delimiterB ? lastOptions_.delimiterB : lastOptions_.delimiter)
+        : lastOptions_.delimiter;
+    if (targetRow == 0 || targetPath.isEmpty() || physCol < 0) {
+        if (error) *error = text("当前行或映射列在该侧不存在对应物理单元格。");
+        return false;
+    }
+    return tablecompare::readCsvCell(targetPath, delim, targetRow, physCol, valueOut, error);
+}
+
 void TableCompareDialog::editDetailCell(QTreeWidgetItem* item, bool rightSide)
 {
-    if (!item || busy()) return;
-    const QString oldVal = item->text(rightSide ? 2 : 1);
+    if (!item || busy() || !table_ || !model_) return;
+    const int colIndex = item->data(0, Qt::UserRole).toInt();
+    if (colIndex < 0) return;
+    const QModelIndex cur = table_->currentIndex();
+    if (!cur.isValid()) return;
+    const tablecompare::TableDifference* diff = model_->differenceAtRow(cur.row());
+    if (!diff) return;
+
+    QString oldVal;
+    QString err;
+    if (!readFullCellForSide(*diff, colIndex, rightSide, &oldVal, &err)) {
+        QMessageBox::warning(this, text("无法编辑单元格"), err);
+        return;
+    }
     bool ok = false;
     const QString newVal = QInputDialog::getText(
         this,
@@ -1932,6 +1974,25 @@ void TableCompareDialog::editDetailCell(QTreeWidgetItem* item, bool rightSide)
         &ok);
     if (!ok || newVal == oldVal) return;
     writeDetailCell(item, rightSide, newVal);
+}
+
+void TableCompareDialog::copyDetailCell(QTreeWidgetItem* item, bool leftToRight)
+{
+    if (!item || busy() || !table_ || !model_) return;
+    const int colIndex = item->data(0, Qt::UserRole).toInt();
+    if (colIndex < 0) return;
+    const QModelIndex cur = table_->currentIndex();
+    if (!cur.isValid()) return;
+    const tablecompare::TableDifference* diff = model_->differenceAtRow(cur.row());
+    if (!diff) return;
+
+    QString fullSourceValue;
+    QString err;
+    if (!readFullCellForSide(*diff, colIndex, !leftToRight, &fullSourceValue, &err)) {
+        QMessageBox::warning(this, text("无法复制单元格"), err);
+        return;
+    }
+    writeDetailCell(item, leftToRight, fullSourceValue);
 }
 
 void TableCompareDialog::writeDetailCell(QTreeWidgetItem* item, bool rightSide, const QString& newValue)
@@ -1945,18 +2006,19 @@ void TableCompareDialog::writeDetailCell(QTreeWidgetItem* item, bool rightSide, 
     if (!diff) return;
     const quint64 targetRow = rightSide ? diff->rowB : diff->rowA;
     const QString targetPath = rightSide ? lastRightPath_ : lastLeftPath_;
+    const int physCol = physicalColumnForSide(colIndex, rightSide);
     const char delim = rightSide ? (lastOptions_.delimiterB ? lastOptions_.delimiterB : lastOptions_.delimiter)
                                  : lastOptions_.delimiter;
-    if (targetRow == 0 || targetPath.isEmpty()) {
-        QMessageBox::warning(this, text("无法编辑单元格"), text("当前行在该侧不存在对应记录。"));
+    if (targetRow == 0 || targetPath.isEmpty() || physCol < 0) {
+        QMessageBox::warning(this, text("无法编辑单元格"), text("当前行或映射列在该侧不存在对应物理记录。"));
         return;
     }
     QString err;
-    if (!tablecompare::updateCsvCellAtomically(targetPath, delim, targetRow, colIndex, newValue, &err)) {
+    if (!tablecompare::updateCsvCellAtomically(targetPath, delim, targetRow, physCol, newValue, &err)) {
         QMessageBox::warning(this, text("写回表格失败"), err);
         return;
     }
-    statusLabel_->setText(text("已写回第 %1 行第 %2 列，正在重新比较...").arg(targetRow).arg(colIndex + 1));
+    statusLabel_->setText(text("已写回第 %1 行第 %2 列，正在重新比较...").arg(targetRow).arg(physCol + 1));
     startCompare();
 }
 

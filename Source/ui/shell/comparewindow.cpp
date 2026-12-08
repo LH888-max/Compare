@@ -2655,16 +2655,25 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
     if (workflowId == QLatin1String("foldermerge")) {
         auto* page = new FolderMergeDialog(QString(), initLeft, initRight,
                                            workflowStack_, appMenus_);
+        QPointer<FolderMergeDialog> sourceMerge(page);
         connect(page, &FolderMergeDialog::openTextMergeRequested, this,
-                [this](const QString& basePath, const QString& leftPath,
-                       const QString& rightPath, const QString& outputPath) {
-                    Q_UNUSED(outputPath);
+                [this, sourceMerge](const QString& basePath, const QString& leftPath,
+                                    const QString& rightPath, const QString& outputPath,
+                                    const QString& relPath) {
                     openSession(QStringLiteral("merge"));
                     QWidget* cur = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
                     if (auto* tm = qobject_cast<TextMergeDialog*>(cur)) {
                         if (!basePath.isEmpty()) tm->setInputPath(0, basePath);
                         if (!leftPath.isEmpty()) tm->setInputPath(1, leftPath);
                         if (!rightPath.isEmpty()) tm->setInputPath(2, rightPath);
+                        if (!outputPath.isEmpty()) tm->setOutputPath(outputPath);
+                        connect(tm, &TextMergeDialog::mergedFileSaved, this,
+                                [this, sourceMerge, relPath](const QString& savedPath) {
+                                    if (sourceMerge) {
+                                        sourceMerge->markRelativePathMerged(relPath, savedPath);
+                                        showStatus(text("已将合并结果回传到文件夹合并：%1").arg(relPath), 8000);
+                                    }
+                                });
                     }
                 });
         return page;
@@ -4750,6 +4759,8 @@ bool CompareWindow::validateWorkspaceForWindow(
             || entry.workflowId == QLatin1String("foldersync")) {
             for (const char* optKey : {"folderIncludeHidden", "folderCompareEmptyDirs",
                                        "folderIgnoreDstHour", "folderCompareRules",
+                                       "folderRulesIgnoreWs", "folderRulesIgnoreCase",
+                                       "folderRulesIgnoreEol", "folderRulesIgnoreComments",
                                        "folderExpandArchives", "folderSyncBackup"}) {
                 const QString key = QString::fromLatin1(optKey);
                 const QJsonValue val = entry.state.value(key);

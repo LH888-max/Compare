@@ -114,6 +114,7 @@ struct TableCompareResult {
     QString error;
     QStringList headerA;
     QStringList headerB;
+    QVector<int> rightColumnOrder;
     TableProgress progress;
     QVector<TableDifference> differences;
     QVector<TableDifference> equalRows;
@@ -130,6 +131,13 @@ TableCompareResult compareTables(
     ProgressCallback onProgress = ProgressCallback());
 
 QString differenceKindName(DifferenceKind kind);
+
+bool readCsvCell(const QString& filePath,
+                 char delimiter,
+                 quint64 oneBasedRow,
+                 int zeroBasedCol,
+                 QString* valueOut,
+                 QString* error = nullptr);
 
 bool updateCsvCellAtomically(const QString& filePath,
                              char delimiter,

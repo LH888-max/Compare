@@ -11,9 +11,11 @@
 #include <QDialog>
 #include <QHash>
 #include <QJsonObject>
+#include <memory>
 #include <optional>
 
 class FolderCompareThread;
+class FolderFilterBar;
 class QAction;
 class FolderOperationThread;
 class FolderResultModel;
@@ -27,8 +29,13 @@ class QPlainTextEdit;
 class QPushButton;
 class QSpinBox;
 class QTableView;
+class QTemporaryDir;
 class QToolButton;
 class QTreeWidget;
+
+namespace comparetask {
+class AsyncTaskHost;
+}
 
 class FolderCompareDialog : public QDialog, public IWorkflowPage {
     Q_OBJECT
@@ -48,7 +55,7 @@ public:
     void recompare();
     QString inputPath(bool rightSide) const;
     void setInputPath(bool rightSide, const QString& path);
-    bool busy() const { return thread_ || operationThread_; }
+    bool busy() const;
     bool rejectBusyDrop();
     void setDropStatus(const QString& message);
     std::optional<bool> dropSide(const QPoint& globalPos) const;
@@ -80,6 +87,8 @@ public:
     Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
     void setSyncFocusedMode(bool enabled);
     bool isSyncFocusedMode() const { return syncFocusedMode_; }
+    Q_INVOKABLE int selectNewer(bool rightSide);
+    Q_INVOKABLE int selectOrphans(bool rightSide);
 
 signals:
     void busyChanged();
@@ -150,6 +159,10 @@ private:
     void updateRecoveryButtons();
     void updateSyncButton();
     void refreshTable();
+    qint64 syncToleranceMs() const;
+    QString resolveVirtualPath(const QString& rawPath,
+                               bool* isSnapshotOut,
+                               QString* error);
     QVector<int> indicesUnderDir(const QString& dirRel) const;
     QVector<int> selectedIndices() const;
 
@@ -165,8 +178,13 @@ private:
     QCheckBox* modifiedTimeCheck_;
     QCheckBox* ignoreDstCheck_;
     QCheckBox* rulesCompareCheck_;
+    QCheckBox* rulesIgnoreWsCheck_ = nullptr;
+    QCheckBox* rulesIgnoreCaseCheck_ = nullptr;
+    QCheckBox* rulesIgnoreEolCheck_ = nullptr;
+    QCheckBox* rulesIgnoreCommentsCheck_ = nullptr;
     QCheckBox* expandArchivesCheck_;
     QSpinBox* modifiedTimeToleranceSpin_;
+    FolderFilterBar* filterBar_ = nullptr;
     QLineEdit* quickFilterEdit_;
     QPushButton* startButton_;
     QAction* recompareAction_ = nullptr;
@@ -220,6 +238,8 @@ private:
     FolderResultModel* model_;
     FolderCompareThread* thread_;
     FolderOperationThread* operationThread_;
+    comparetask::AsyncTaskHost* snapshotTaskHost_ = nullptr;
+    std::unique_ptr<QTemporaryDir> virtualExtractDir_;
     QVector<foldercompare::FolderEntry> entries_;
     folderoperation::Plan syncPreviewPlan_;
     QString leftRoot_;

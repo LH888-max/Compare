@@ -67,6 +67,7 @@ struct FolderCompareOptions {
     bool rulesIgnoreWhitespace;
     bool rulesIgnoreCase;
     bool rulesIgnoreEol;
+    bool rulesIgnoreComments;
     bool expandArchives;
 };
 

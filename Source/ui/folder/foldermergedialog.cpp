@@ -1,90 +1,32 @@
 #include "foldermergedialog.h"
 
+#include "asynctaskhost.h"
 #include "foldercopy.h"
 #include "printbus.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
 
-#include <QDir>
 #include <QAction>
+#include <QComboBox>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QHeaderView>
 #include <QGridLayout>
-#include <QLineEdit>
+#include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QSet>
 #include <QSizePolicy>
 #include <QTableWidget>
 #include <QTableWidgetItem>
-#include <QThread>
 #include <QVBoxLayout>
-#include <QHBoxLayout>
 
 #include <algorithm>
-#include <atomic>
-
-class MergeScanThread : public QThread {
-public:
-    MergeScanThread(QString left, QString base, QString right, QObject* parent)
-        : QThread(parent), left_(std::move(left)), base_(std::move(base)), right_(std::move(right))
-    {
-    }
-
-    void requestCancel() { canceled_.store(true, std::memory_order_relaxed); }
-    const foldermerge::MergeResult& result() const { return result_; }
-
-protected:
-    void run() override
-    {
-        result_ = foldermerge::analyzeFolders(
-            left_, base_, right_, 8ll * 1024ll * 1024ll,
-            [this]() { return canceled_.load(std::memory_order_relaxed); });
-    }
-
-private:
-    QString left_;
-    QString base_;
-    QString right_;
-    std::atomic_bool canceled_{false};
-    foldermerge::MergeResult result_;
-};
-
-class MergeCopyThread : public QThread {
-public:
-    MergeCopyThread(QVector<foldercopy::CopyOperation> ops, QObject* parent)
-        : QThread(parent), ops_(std::move(ops))
-    {
-    }
-
-    void requestCancel() { canceled_.store(true, std::memory_order_relaxed); }
-    const foldercopy::CopyResult& result() const { return result_; }
-    void setProgressHandler(std::function<void(quint64, quint64, const QString&)> handler)
-    {
-        onProgress_ = std::move(handler);
-    }
-
-protected:
-    void run() override
-    {
-        result_ = foldercopy::copyFilesAtomically(
-            ops_, 8ll * 1024ll * 1024ll,
-            [this]() { return canceled_.load(std::memory_order_relaxed); },
-            [this](const foldercopy::CopyProgress& p) {
-                if (onProgress_) {
-                    onProgress_(p.filesCopied, p.filesTotal, p.currentPath);
-                }
-            });
-    }
-
-private:
-    QVector<foldercopy::CopyOperation> ops_;
-    std::atomic_bool canceled_{false};
-    std::function<void(quint64, quint64, const QString&)> onProgress_;
-    foldercopy::CopyResult result_;
-};
+#include <memory>
 
 namespace {
 
@@ -143,9 +85,12 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
       baseChoiceButton_(new QPushButton(text("采用基准"), this)),
       rightChoiceButton_(new QPushButton(text("采用右侧"), this)),
       skipChoiceButton_(new QPushButton(text("跳过"), this)),
+      filterCombo_(new QComboBox(this)),
+      filterEdit_(new QLineEdit(this)),
       summaryLabel_(nullptr),
       progressBar_(nullptr),
-      table_(new QTableWidget(this))
+      table_(new QTableWidget(this)),
+      taskHost_(new comparetask::AsyncTaskHost(this))
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
         text("请选择三个输入文件夹并分析。"), this, false);
@@ -238,24 +183,46 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     table_->setColumnWidth(1, 116);
     table_->setColumnWidth(2, 108);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table_->setObjectName(QStringLiteral("folderMergeResults"));
-    table_->setToolTip(text("双击冲突行可直达三方文本合并查看与裁决"));
+    table_->setToolTip(text("支持多选批量裁决；双击冲突行可直达三方文本合并并自动回传状态"));
     QObject::connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
-        if (row < 0 || row >= entries_.size()) return;
-        const foldermerge::MergeEntry& e = entries_.at(row);
+        if (row < 0 || row >= table_->rowCount()) return;
+        QTableWidgetItem* pathItem = table_->item(row, 0);
+        const int entryIdx = pathItem ? pathItem->data(Qt::UserRole).toInt() : -1;
+        if (entryIdx < 0 || entryIdx >= entries_.size()) return;
+        const foldermerge::MergeEntry& e = entries_.at(entryIdx);
         if (e.leftPath.isEmpty() && e.rightPath.isEmpty() && e.basePath.isEmpty()) return;
         const QString outRoot = outputEdit_->text().trimmed();
         const QString outFile = outRoot.isEmpty() ? QString() : QDir(outRoot).filePath(e.relativePath);
-        emit openTextMergeRequested(e.basePath, e.leftPath, e.rightPath, outFile);
+        emit openTextMergeRequested(e.basePath, e.leftPath, e.rightPath, outFile, e.relativePath);
     });
+
+    filterCombo_->setObjectName(QStringLiteral("folderMergeFilterCombo"));
+    filterCombo_->addItem(text("全部条目"), 0);
+    filterCombo_->addItem(text("仅冲突与未解决"), 1);
+    filterCombo_->addItem(text("仅已手动合并"), 2);
+    filterCombo_->addItem(text("仅发生变更"), 3);
+    filterEdit_->setObjectName(QStringLiteral("folderMergeFilterEdit"));
+    filterEdit_->setPlaceholderText(text("按相对路径过滤合并条目..."));
+    filterEdit_->setClearButtonEnabled(true);
+    QWidget* filterBar = new QWidget(this);
+    filterBar->setObjectName(QStringLiteral("folderMergeFilterBar"));
+    auto* filterLayout = new QHBoxLayout(filterBar);
+    filterLayout->setContentsMargins(6, 4, 6, 4);
+    filterLayout->setSpacing(6);
+    filterLayout->addWidget(new QLabel(text("筛选："), filterBar));
+    filterLayout->addWidget(filterCombo_);
+    filterLayout->addWidget(filterEdit_, 1);
 
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(0);
-    sessionContentLayout->addWidget(table_);
+    sessionContentLayout->addWidget(filterBar);
+    sessionContentLayout->addWidget(table_, 1);
 
     auto* sessionHeader = new workflowux::CompareShellHeader(commands, pathsWidget, this);
     sessionHeader->addExtension(sessionAdvancedRow);
@@ -336,6 +303,9 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     connect(baseChoiceButton_, &QPushButton::clicked, this, &FolderMergeDialog::chooseBase);
     connect(rightChoiceButton_, &QPushButton::clicked, this, &FolderMergeDialog::chooseRight);
     connect(skipChoiceButton_, &QPushButton::clicked, this, &FolderMergeDialog::chooseSkip);
+    connect(filterCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int) { rebuildTable(); });
+    connect(filterEdit_, &QLineEdit::textChanged, this, [this](const QString&) { rebuildTable(); });
     workflowux::installStandardShortcuts(this, analyzeButton_, cancelButton_);
     workflowux::installLinkedFontZoom(this, {table_});
     workflowux::setTabSequence({leftEdit_, leftBrowse, baseEdit_, baseBrowse,
@@ -345,21 +315,14 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
 
 FolderMergeDialog::~FolderMergeDialog()
 {
-    if (scanThread_) {
-        scanThread_->disconnect(this);
-        scanThread_->requestCancel();
-        scanThread_->wait();
-    }
-    if (copyThread_) {
-        copyThread_->disconnect(this);
-        copyThread_->requestCancel();
-        copyThread_->wait();
+    if (taskHost_) {
+        taskHost_->cancelAndWait();
     }
 }
 
 bool FolderMergeDialog::busy() const
 {
-    return scanThread_ != nullptr || copyThread_ != nullptr;
+    return taskHost_ && taskHost_->isRunning();
 }
 
 void FolderMergeDialog::setRunning(bool running)
@@ -380,6 +343,8 @@ void FolderMergeDialog::setRunning(bool running)
     baseChoiceButton_->setEnabled(!running);
     rightChoiceButton_->setEnabled(!running);
     skipChoiceButton_->setEnabled(!running);
+    if (filterCombo_) filterCombo_->setEnabled(!running);
+    if (filterEdit_) filterEdit_->setEnabled(!running);
     if (running) {
         executeButton_->setEnabled(false);
         executeAction_->setEnabled(false);
@@ -392,14 +357,11 @@ void FolderMergeDialog::setRunning(bool running)
 
 void FolderMergeDialog::cancelTask()
 {
-    if (scanThread_) {
-        scanThread_->requestCancel();
-        summaryLabel_->setText(text("正在取消三方分析..."));
+    if (!taskHost_ || !taskHost_->isRunning()) {
+        return;
     }
-    if (copyThread_) {
-        copyThread_->requestCancel();
-        summaryLabel_->setText(text("正在取消三方合并..."));
-    }
+    taskHost_->requestCancel();
+    summaryLabel_->setText(text("正在取消三方文件夹任务..."));
     cancelButton_->setEnabled(false);
     cancelAction_->setEnabled(false);
 }
@@ -529,30 +491,56 @@ void FolderMergeDialog::analyze()
     }
     summaryLabel_->setText(text("正在后台分析三方文件夹差异..."));
     progressBar_->setRange(0, 0);
-    scanThread_ = new MergeScanThread(left, base, right, this);
-    MergeScanThread* running = scanThread_;
-    connect(running, &QThread::finished, this, [this, running]() {
-        const foldermerge::MergeResult result = running->result();
-        running->deleteLater();
-        if (scanThread_ != running) return;
-        scanThread_ = nullptr;
-        progressBar_->setRange(0, 1000);
-        setRunning(false);
-        if (result.canceled) {
-            summaryLabel_->setText(text("三方文件夹分析已取消。"));
-            return;
-        }
-        if (!result.ok) {
-            summaryLabel_->setText(text("三方分析失败：") + result.error);
-            QMessageBox::warning(this, text("三方分析失败"), result.error);
-            return;
-        }
-        entries_ = result.entries;
-        rebuildTable();
-        updateSummary();
-    });
+    auto sharedResult = std::make_shared<foldermerge::MergeResult>();
     setRunning(true);
-    scanThread_->start();
+    taskHost_->start(
+        [left, base, right, sharedResult](
+            const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter&) -> comparetask::AsyncTaskOutcome {
+            *sharedResult = foldermerge::analyzeFolders(
+                left, base, right, 8ll * 1024ll * 1024ll,
+                [&canceled]() { return canceled.load(std::memory_order_relaxed); });
+            return {sharedResult->ok, sharedResult->canceled, sharedResult->error};
+        },
+        [this, sharedResult](const comparetask::AsyncTaskOutcome& outcome) {
+            progressBar_->setRange(0, 1000);
+            setRunning(false);
+            if (outcome.canceled) {
+                summaryLabel_->setText(text("三方文件夹分析已取消。"));
+                return;
+            }
+            if (!outcome.ok) {
+                summaryLabel_->setText(text("三方分析失败：") + outcome.error);
+                QMessageBox::warning(this, text("三方分析失败"), outcome.error);
+                return;
+            }
+            entries_ = sharedResult->entries;
+            rebuildTable();
+            updateSummary();
+        });
+}
+
+bool FolderMergeDialog::markRelativePathMerged(const QString& relativePath,
+                                               const QString& savedPath)
+{
+    const QString normTarget = QDir::fromNativeSeparators(QDir::cleanPath(relativePath.trimmed()));
+    if (normTarget.isEmpty()) return false;
+    bool updated = false;
+    for (int i = 0; i < entries_.size(); ++i) {
+        const QString normEntry = QDir::fromNativeSeparators(QDir::cleanPath(entries_.at(i).relativePath));
+        if (normEntry.compare(normTarget, Qt::CaseInsensitive) == 0) {
+            entries_[i].status = foldermerge::Merged;
+            entries_[i].choice = foldermerge::UseMerged;
+            entries_[i].mergedPath = savedPath;
+            updated = true;
+            break;
+        }
+    }
+    if (!updated) return false;
+    rebuildTable();
+    updateSummary();
+    summaryLabel_->setText(text("已记录手动合并结果：%1").arg(normTarget));
+    return true;
 }
 
 void FolderMergeDialog::chooseLeft() { choose(foldermerge::UseLeft); }
@@ -563,33 +551,78 @@ void FolderMergeDialog::chooseSkip() { choose(foldermerge::Skip); }
 void FolderMergeDialog::choose(foldermerge::MergeChoice choice)
 {
     if (busy()) return;
-    const int row = table_->currentRow();
-    if (row < 0 || row >= entries_.size()) {
-        QMessageBox::information(this, text("尚未选择项目"), text("请先在结果表中选择一行。"));
+    QSet<int> selectedRows;
+    if (table_->selectionModel()) {
+        for (const QModelIndex& idx : table_->selectionModel()->selectedRows()) {
+            selectedRows.insert(idx.row());
+        }
+    }
+    if (selectedRows.isEmpty() && table_->currentRow() >= 0) {
+        selectedRows.insert(table_->currentRow());
+    }
+    if (selectedRows.isEmpty()) {
+        QMessageBox::information(this, text("尚未选择项目"), text("请先在结果表中选择一行或多行。"));
         return;
     }
+    QList<int> rows = selectedRows.values();
+    std::sort(rows.begin(), rows.end());
     QString error;
-    if (!foldermerge::setChoice(&entries_, row, choice, &error)) {
-        QMessageBox::warning(this, text("选择失败"), error);
-        return;
+    for (int row : rows) {
+        if (row < 0 || row >= table_->rowCount()) continue;
+        QTableWidgetItem* pathItem = table_->item(row, 0);
+        const int entryIdx = pathItem ? pathItem->data(Qt::UserRole).toInt() : -1;
+        if (entryIdx < 0 || entryIdx >= entries_.size()) continue;
+        if (!foldermerge::setChoice(&entries_, entryIdx, choice, &error)) {
+            QMessageBox::warning(this, text("选择失败"), error);
+            return;
+        }
+        if (QTableWidgetItem* choiceItem = table_->item(row, 2)) {
+            choiceItem->setText(foldermerge::choiceName(entries_.at(entryIdx).choice));
+        } else {
+            table_->setItem(row, 2, new QTableWidgetItem(foldermerge::choiceName(entries_.at(entryIdx).choice)));
+        }
     }
-    if (QTableWidgetItem* choiceItem = table_->item(row, 2)) {
-        choiceItem->setText(foldermerge::choiceName(entries_.at(row).choice));
-    } else {
-        table_->setItem(row, 2, new QTableWidgetItem(foldermerge::choiceName(entries_.at(row).choice)));
-    }
-    table_->selectRow(row);
     updateSummary();
+}
+
+bool FolderMergeDialog::entryMatchesFilter(const foldermerge::MergeEntry& entry) const
+{
+    const int mode = filterCombo_ ? filterCombo_->currentData().toInt() : 0;
+    if (mode == 1) {
+        const bool isConflict = entry.choice == foldermerge::Unresolved
+            || entry.status == foldermerge::Conflict
+            || entry.status == foldermerge::AddedConflict
+            || entry.status == foldermerge::DeleteConflict
+            || entry.status == foldermerge::ReadError;
+        if (!isConflict) return false;
+    } else if (mode == 2) {
+        if (entry.status != foldermerge::Merged && entry.choice != foldermerge::UseMerged) {
+            return false;
+        }
+    } else if (mode == 3) {
+        if (entry.status == foldermerge::Equal) return false;
+    }
+    const QString keyword = filterEdit_ ? filterEdit_->text().trimmed() : QString();
+    if (!keyword.isEmpty()
+        && !entry.relativePath.contains(keyword, Qt::CaseInsensitive)) {
+        return false;
+    }
+    return true;
 }
 
 void FolderMergeDialog::rebuildTable()
 {
-    table_->setRowCount(entries_.size());
+    table_->setRowCount(0);
     for (int i = 0; i < entries_.size(); ++i) {
         const foldermerge::MergeEntry& entry = entries_.at(i);
-        table_->setItem(i, 0, new QTableWidgetItem(entry.relativePath));
-        table_->setItem(i, 1, new QTableWidgetItem(foldermerge::statusName(entry.status)));
-        table_->setItem(i, 2, new QTableWidgetItem(foldermerge::choiceName(entry.choice)));
+        if (!entryMatchesFilter(entry)) continue;
+        const int row = table_->rowCount();
+        table_->insertRow(row);
+        auto* pathItem = new QTableWidgetItem(entry.relativePath);
+        pathItem->setData(Qt::UserRole, i);
+        table_->setItem(row, 0, pathItem);
+        table_->setItem(row, 1, new QTableWidgetItem(foldermerge::statusName(entry.status)));
+        table_->setItem(row, 2, new QTableWidgetItem(foldermerge::choiceName(entry.choice)));
     }
 }
 
@@ -603,8 +636,15 @@ void FolderMergeDialog::updateSummary()
         executeAction_->setEnabled(false);
         return;
     }
-    summaryLabel_->setText(text("待复制 %1 项；未解决 %2 项；跳过 %3 项")
-                          .arg(plan.copies.size()).arg(plan.unresolvedCount).arg(plan.skippedCount));
+    int mergedCount = 0;
+    for (const auto& e : entries_) {
+        if (e.choice == foldermerge::UseMerged) ++mergedCount;
+    }
+    summaryLabel_->setText(text("待复制 %1 项；已手动合并 %2 项；未解决 %3 项；跳过 %4 项")
+                               .arg(plan.copies.size())
+                               .arg(mergedCount)
+                               .arg(plan.unresolvedCount)
+                               .arg(plan.skippedCount));
     const bool ready = !entries_.isEmpty() && plan.unresolvedCount == 0;
     executeButton_->setEnabled(ready);
     executeAction_->setEnabled(ready);
@@ -632,9 +672,19 @@ void FolderMergeDialog::execute()
         QMessageBox::warning(this, text("输出路径无效"), text("输出路径不是文件夹。"));
         return;
     }
-    if (outputInfo.exists() && !QDir(output).entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot).isEmpty()) {
-        QMessageBox::warning(this, text("输出文件夹非空"), text("为避免覆盖未纳入本次计划的文件，输出文件夹必须为空。"));
-        return;
+    if (outputInfo.exists()) {
+        const QStringList existing = QDir(output).entryList(
+            QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+        if (!existing.isEmpty()
+            && QMessageBox::question(
+                   this,
+                   text("输出文件夹非空"),
+                   text("输出文件夹中已有 %1 个文件或目录，继续执行可能覆盖同名文件。确认写入该文件夹吗？")
+                       .arg(existing.size()),
+                   QMessageBox::Yes | QMessageBox::No,
+                   QMessageBox::No) != QMessageBox::Yes) {
+            return;
+        }
     }
     if (QMessageBox::question(this, text("确认执行合并"), text("将按当前预览写入输出文件夹，是否继续？")) != QMessageBox::Yes) return;
     if (busy()) return;
@@ -643,41 +693,45 @@ void FolderMergeDialog::execute()
         return;
     }
     if (plan.copies.isEmpty()) {
-        summaryLabel_->setText(text("三方文件夹合并已完成（所有项均已跳过）。"));
-        QMessageBox::information(this, text("合并完成"), text("三方文件夹合并已完成（所有项均已跳过，未复制文件）。"));
+        summaryLabel_->setText(text("三方文件夹合并已完成（所有项均已就绪或跳过）。"));
+        QMessageBox::information(this, text("合并完成"), text("三方文件夹合并已完成（所有项均已就绪或跳过）。"));
         return;
     }
     summaryLabel_->setText(text("正在后台执行三方合并..."));
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
-    copyThread_ = new MergeCopyThread(plan.copies, this);
-    MergeCopyThread* running = copyThread_;
-    running->setProgressHandler([this, running](quint64 copied, quint64 total, const QString& current) {
-        QMetaObject::invokeMethod(this, [this, running, copied, total, current]() {
-            if (copyThread_ != running) return;
-            const int pct = total > 0 ? static_cast<int>(copied * 1000 / total) : 0;
+    const QVector<foldercopy::CopyOperation> ops = plan.copies;
+    setRunning(true);
+    taskHost_->start(
+        [ops](const std::atomic_bool& canceled,
+              const comparetask::AsyncTaskHost::ProgressReporter& reportProgress) -> comparetask::AsyncTaskOutcome {
+            const foldercopy::CopyResult res = foldercopy::copyFilesAtomically(
+                ops, 8ll * 1024ll * 1024ll,
+                [&canceled]() { return canceled.load(std::memory_order_relaxed); },
+                [&reportProgress](const foldercopy::CopyProgress& p) {
+                    reportProgress(static_cast<int>(p.filesCopied),
+                                   static_cast<int>(p.filesTotal),
+                                   p.currentPath);
+                });
+            return {res.ok, res.canceled, res.error};
+        },
+        [this](const comparetask::AsyncTaskOutcome& outcome) {
+            setRunning(false);
+            updateSummary();
+            if (!outcome.ok) {
+                const QString msg = outcome.canceled ? text("合并已取消。") : outcome.error;
+                summaryLabel_->setText(msg);
+                QMessageBox::warning(this, text("合并执行失败"), msg);
+                return;
+            }
+            summaryLabel_->setText(text("三方文件夹合并已完成。"));
+            QMessageBox::information(this, text("合并完成"), text("三方文件夹合并已完成。"));
+        },
+        [this](int copied, int total, const QString& current) {
+            const int pct = total > 0 ? static_cast<int>(qint64(copied) * 1000 / total) : 0;
             progressBar_->setValue(qBound(0, pct, 1000));
             summaryLabel_->setText(text("正在复制 %1 / %2：%3").arg(copied).arg(total).arg(current));
-        }, Qt::QueuedConnection);
-    });
-    connect(running, &QThread::finished, this, [this, running]() {
-        const foldercopy::CopyResult copyResult = running->result();
-        running->deleteLater();
-        if (copyThread_ != running) return;
-        copyThread_ = nullptr;
-        setRunning(false);
-        updateSummary();
-        if (!copyResult.ok) {
-            const QString msg = copyResult.canceled ? text("合并已取消。") : copyResult.error;
-            summaryLabel_->setText(msg);
-            QMessageBox::warning(this, text("合并执行失败"), msg);
-            return;
-        }
-        summaryLabel_->setText(text("三方文件夹合并已完成。"));
-        QMessageBox::information(this, text("合并完成"), text("三方文件夹合并已完成。"));
-    });
-    setRunning(true);
-    copyThread_->start();
+        });
 }
 
 bool FolderMergeDialog::exportPdfReport(const QString& path, QString* error) const

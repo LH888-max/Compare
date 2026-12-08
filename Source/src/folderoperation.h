@@ -9,11 +9,17 @@
 
 namespace folderoperation {
 
+#ifdef CreateDirectory
+#undef CreateDirectory
+#endif
+
 enum OperationType {
     CopyFile,
     MoveFile,
     DeleteFile,
-    RenameFile
+    RenameFile,
+    CreateDirectory,
+    DeleteDirectory
 };
 
 enum OperationState {

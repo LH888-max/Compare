@@ -454,6 +454,26 @@ int main(int argc, char* argv[])
             "executePlan with backupBeforeOverwrite should archive old target before overwriting");
     }
 
+    // v6.1.0-3: Directory-segment exclusion & enumeration pruning (node_modules, .git)
+    {
+        const QString pLeft = directory.filePath(QStringLiteral("pruneLeft"));
+        const QString pRight = directory.filePath(QStringLiteral("pruneRight"));
+        failures += !require(
+            writeFile(pLeft + QStringLiteral("/src/app.cpp"), "int main(){return 0;}")
+                && writeFile(pRight + QStringLiteral("/src/app.cpp"), "int main(){return 1;}")
+                && writeFile(pLeft + QStringLiteral("/sub/node_modules/pkg/index.js"), "left")
+                && writeFile(pRight + QStringLiteral("/sub/node_modules/pkg/index.js"), "right")
+                && writeFile(pLeft + QStringLiteral("/.git/HEAD"), "ref: refs/heads/main"),
+            "directory-pruning fixture files should be written");
+        foldercompare::FolderCompareOptions pOpts;
+        pOpts.excludePatterns = QStringList{QStringLiteral(".git"), QStringLiteral("node_modules")};
+        const auto pRes = foldercompare::compareFolders(pLeft, pRight, pOpts);
+        failures += !require(
+            pRes.ok && pRes.entries.size() == 1
+                && pRes.entries.first().relativePath == QStringLiteral("src/app.cpp"),
+            "directory-segment excludePatterns should prune .git and node_modules subtrees cleanly");
+    }
+
     if (failures == 0) {
         std::cout << "All folder comparer tests passed" << std::endl;
     }

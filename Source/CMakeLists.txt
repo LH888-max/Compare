@@ -311,6 +311,8 @@ target_link_libraries(bfc_ui_text PUBLIC bfc_ui_kit)
 add_library(bfc_ui_folder STATIC
     ui/folder/foldercomparedialog.cpp
     ui/folder/foldercomparedialog.h
+    ui/folder/folderfilterbar.cpp
+    ui/folder/folderfilterbar.h
     ui/folder/foldermergedialog.cpp
     ui/folder/foldermergedialog.h
 )

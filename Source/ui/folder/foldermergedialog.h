@@ -10,13 +10,16 @@
 #include <optional>
 
 class QAction;
+class QComboBox;
 class QLineEdit;
 class QLabel;
 class QProgressBar;
 class QPushButton;
 class QTableWidget;
-class MergeScanThread;
-class MergeCopyThread;
+
+namespace comparetask {
+class AsyncTaskHost;
+}
 
 class FolderMergeDialog : public QDialog, public IWorkflowPage {
     Q_OBJECT
@@ -57,11 +60,13 @@ signals:
     void openTextMergeRequested(const QString& basePath,
                                 const QString& leftPath,
                                 const QString& rightPath,
-                                const QString& outputPath);
+                                const QString& outputPath,
+                                const QString& relativePath);
 
 public slots:
     void analyze();
     void cancelTask();
+    bool markRelativePathMerged(const QString& relativePath, const QString& savedPath);
 
 private slots:
     void browseLeft();
@@ -78,6 +83,7 @@ private:
     void notifyInputsChanged();
     void setRunning(bool running);
     void choose(foldermerge::MergeChoice choice);
+    bool entryMatchesFilter(const foldermerge::MergeEntry& entry) const;
     void rebuildTable();
     void updateSummary();
 
@@ -99,12 +105,13 @@ private:
     QPushButton* baseChoiceButton_;
     QPushButton* rightChoiceButton_;
     QPushButton* skipChoiceButton_;
+    QComboBox* filterCombo_ = nullptr;
+    QLineEdit* filterEdit_ = nullptr;
     QLabel* summaryLabel_;
     QProgressBar* progressBar_;
     QTableWidget* table_;
     QVector<foldermerge::MergeEntry> entries_;
-    MergeScanThread* scanThread_ = nullptr;
-    MergeCopyThread* copyThread_ = nullptr;
+    comparetask::AsyncTaskHost* taskHost_ = nullptr;
     bool restoring_ = false;
 };
 
