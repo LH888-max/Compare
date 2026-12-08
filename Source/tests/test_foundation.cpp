@@ -1,5 +1,6 @@
 #include "asynctaskhost.h"
 #include "atomicdocumentwriter.h"
+#include "filecomparer.h"
 
 #include <QEventLoop>
 #include <QFile>
@@ -15,6 +16,7 @@ private slots:
     void atomicWriterDetectsExternalModification();
     void asyncTaskHostLifecycleAndCancel();
     void asyncTaskHostDestructorWaitsSafely();
+    void fileComparerSkipsPostLimitReads();
 };
 
 void FoundationTests::atomicWriterPreservesUtf8BomGb18030Utf16()
@@ -187,6 +189,60 @@ void FoundationTests::asyncTaskHostDestructorWaitsSafely()
         QThread::msleep(15);
     }
     QVERIFY(exited.load());
+}
+
+void FoundationTests::fileComparerSkipsPostLimitReads()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString pathA = dir.filePath(QStringLiteral("limit_a.bin"));
+    const QString pathB = dir.filePath(QStringLiteral("limit_b.bin"));
+    const quint64 totalSize = 32ull * 1024ull * 1024ull;
+
+    {
+        QFile fa(pathA);
+        QVERIFY(fa.open(QIODevice::WriteOnly));
+        QVERIFY(fa.resize(static_cast<qint64>(totalSize)));
+        QVERIFY(fa.seek(0));
+        QCOMPARE(fa.write(QByteArray::fromHex("1100220033004400")), static_cast<qint64>(8));
+    }
+    {
+        QFile fb(pathB);
+        QVERIFY(fb.open(QIODevice::WriteOnly));
+        QVERIFY(fb.resize(static_cast<qint64>(totalSize)));
+        QVERIFY(fb.seek(0));
+        QCOMPARE(fb.write(QByteArray::fromHex("AA00BB00CC00DD00")), static_cast<qint64>(8));
+    }
+
+    bincompare::CompareOptions opts;
+    opts.bufferSize = 64 * 1024;
+    opts.maxDifferences = 2;
+    opts.stopAfterMaxDifferences = false;
+
+    int progressCalls = 0;
+    QElapsedTimer timer;
+    timer.start();
+    const bincompare::CompareResult res = bincompare::compareFiles(
+        pathA.toUtf8().toStdString(),
+        pathB.toUtf8().toStdString(),
+        opts,
+        []() { return false; },
+        [&progressCalls](const bincompare::CompareProgress&) { ++progressCalls; });
+    const qint64 elapsedMs = timer.elapsed();
+
+    QVERIFY2(res.ok && res.error.empty(), res.error.c_str());
+    QVERIFY(!res.equal);
+    QVERIFY(res.maxDifferencesReached);
+    QCOMPARE(res.bytesCompared, totalSize);
+    QCOMPARE(res.differences.size(), static_cast<std::size_t>(2));
+    QCOMPARE(res.differences.at(0).offsetA, static_cast<quint64>(0));
+    QCOMPARE(res.differences.at(0).lengthA, static_cast<quint64>(1));
+    QCOMPARE(res.differences.at(1).offsetA, static_cast<quint64>(2));
+    QCOMPARE(res.differences.at(1).lengthA, static_cast<quint64>(1));
+    // Must short-circuit after the first 64 KiB block rather than scanning all 512 blocks.
+    QVERIFY2(res.readOperations <= 4, qPrintable(QString::number(res.readOperations)));
+    QVERIFY2(progressCalls <= 8, qPrintable(QString::number(progressCalls)));
+    QVERIFY2(elapsedMs < 2000, qPrintable(QString::number(elapsedMs)));
 }
 
 QTEST_GUILESS_MAIN(FoundationTests)

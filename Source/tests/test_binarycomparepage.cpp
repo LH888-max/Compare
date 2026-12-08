@@ -1,0 +1,277 @@
+#include "bfc_ui_test_support.h"
+#include "binarycomparepage.h"
+#include "hexinspectorbar.h"
+#include "hexsearchbar.h"
+#include "hexviewwidget.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QFile>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QProgressBar>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtTest>
+
+namespace {
+
+bool writeBytes(const QString& path, const QByteArray& data)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly | QIODevice::Truncate)
+        && file.write(data) == data.size();
+}
+
+} // namespace
+
+class BinaryComparePageTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void workflowContractAndZoom();
+    void virtualGapAlignmentAndPaint();
+    void livePeerDiffAndArrowNavigation();
+    void copyBetweenSidesAndUndo();
+    void inlineSearchWildcardAndPrefs();
+};
+
+void BinaryComparePageTests::workflowContractAndZoom()
+{
+    BinaryComparePage page;
+    page.resize(1100, 700);
+    page.show();
+    QCoreApplication::processEvents();
+
+    QString reason;
+    QVERIFY2(bfctest::verifyWorkflowPageContract(&page, &page, &reason),
+             qPrintable(reason));
+}
+
+void BinaryComparePageTests::virtualGapAlignmentAndPaint()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString pathA = dir.filePath(QStringLiteral("a.bin"));
+    const QString pathB = dir.filePath(QStringLiteral("b.bin"));
+    // Left has 20 bytes, Right has 24 bytes (4 bytes inserted at offset 8).
+    const QByteArray bytesA = QByteArray::fromHex(
+        "0001020304050607"
+        "1011121314151617"
+        "20212223");
+    const QByteArray bytesB = QByteArray::fromHex(
+        "0001020304050607"
+        "AABBCCDD"
+        "1011121314151617"
+        "20212223");
+    QVERIFY(writeBytes(pathA, bytesA));
+    QVERIFY(writeBytes(pathB, bytesB));
+
+    HexViewWidget left;
+    HexViewWidget right;
+    left.resize(480, 320);
+    right.resize(480, 320);
+    left.setPeerView(&right);
+    right.setPeerView(&left);
+    left.setFiles(pathA, pathB, 0, 0, 0);
+    right.setFiles(pathB, pathA, 0, 0, 0);
+
+    bincompare::DifferenceRange gapRange;
+    gapRange.offsetA = 8;
+    gapRange.offsetB = 8;
+    gapRange.lengthA = 0;
+    gapRange.lengthB = 4;
+    const QVector<bincompare::DifferenceRange> diffs = {gapRange};
+
+    left.setAlignmentRanges(diffs, 0, 0, false);
+    right.setAlignmentRanges(diffs, 0, 0, true);
+    QVERIFY(left.hasAlignmentGaps());
+    QVERIFY(right.hasAlignmentGaps());
+    QCOMPARE(left.totalVisualBytes(), static_cast<quint64>(24));
+    QCOMPARE(right.totalVisualBytes(), static_cast<quint64>(24));
+    QCOMPARE(left.logicalToVisualOffset(0), static_cast<quint64>(0));
+    QCOMPARE(left.logicalToVisualOffset(8), static_cast<quint64>(12));
+
+    quint64 logical = 0;
+    bool isGap = false;
+    QVERIFY(!left.visualToLogicalOffset(9, &logical, &isGap));
+    QVERIFY(isGap);
+    QCOMPARE(logical, static_cast<quint64>(8));
+    QVERIFY(left.visualToLogicalOffset(12, &logical, &isGap));
+    QCOMPARE(logical, static_cast<quint64>(8));
+    QVERIFY(!isGap);
+
+    // Paint both views (including virtual gap cells) without crashing.
+    left.show();
+    right.show();
+    QVERIFY(!left.grab().isNull());
+    QVERIFY(!right.grab().isNull());
+}
+
+void BinaryComparePageTests::livePeerDiffAndArrowNavigation()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString pathA = dir.filePath(QStringLiteral("left.bin"));
+    const QString pathB = dir.filePath(QStringLiteral("right.bin"));
+    QByteArray payload(48, char(0x20));
+    QVERIFY(writeBytes(pathA, payload));
+    QVERIFY(writeBytes(pathB, payload));
+
+    BinaryComparePage page;
+    page.resize(1100, 680);
+    page.show();
+    page.openPair(pathA, pathB, true);
+    QProgressBar* bar = page.findChild<QProgressBar*>(QStringLiteral("binaryProgressBar"));
+    QVERIFY(bar != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(bar->value(), bar->maximum(), 8000);
+
+    HexViewWidget* left = page.leftHexView();
+    HexViewWidget* right = page.rightHexView();
+    QVERIFY(left && right);
+
+    // Edit byte 0 on left in memory: peer view must see it immediately without saving to disk.
+    QVERIFY(left->replaceByte(0, 0xFF));
+    QVERIFY(left->hasEdits());
+    QCOMPARE(left->readBytesAt(0, 1), QByteArray::fromHex("FF"));
+    QVERIFY(!right->grab().isNull());
+
+    // Up/Down arrow navigation without Shift moves cursor by +/- bytesPerLine (16).
+    left->setLineBytes(16);
+    left->selectLogicalOffset(2);
+    QCOMPARE(left->selectionStart(), static_cast<quint64>(2));
+    QKeyEvent down(QEvent::KeyPress, Qt::Key_Down, Qt::NoModifier);
+    QCoreApplication::sendEvent(left, &down);
+    QCOMPARE(left->selectionStart(), static_cast<quint64>(18));
+    QCOMPARE(left->selectionLength(), static_cast<quint64>(1));
+
+    QKeyEvent up(QEvent::KeyPress, Qt::Key_Up, Qt::NoModifier);
+    QCoreApplication::sendEvent(left, &up);
+    QCOMPARE(left->selectionStart(), static_cast<quint64>(2));
+    QCOMPARE(left->selectionLength(), static_cast<quint64>(1));
+
+    // Shift+Down extends selection across 16 bytes.
+    QKeyEvent shiftDown(QEvent::KeyPress, Qt::Key_Down, Qt::ShiftModifier);
+    QCoreApplication::sendEvent(left, &shiftDown);
+    QCOMPARE(left->selectionStart(), static_cast<quint64>(2));
+    QCOMPARE(left->selectionLength(), static_cast<quint64>(17));
+
+    // Data inspector bar updates with current offset.
+    QLabel* inspectorValues = page.findChild<QLabel*>(QStringLiteral("hexInspectorValues"));
+    QVERIFY(inspectorValues != nullptr);
+    QVERIFY(inspectorValues->text().contains(QStringLiteral("i8:")));
+}
+
+void BinaryComparePageTests::copyBetweenSidesAndUndo()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString pathA = dir.filePath(QStringLiteral("copy_a.bin"));
+    const QString pathB = dir.filePath(QStringLiteral("copy_b.bin"));
+    QVERIFY(writeBytes(pathA, QByteArray::fromHex("1122334455667788")));
+    QVERIFY(writeBytes(pathB, QByteArray::fromHex("1122AABB55667788")));
+
+    BinaryComparePage page;
+    page.resize(1100, 680);
+    page.show();
+    page.openPair(pathA, pathB, true);
+    QProgressBar* bar = page.findChild<QProgressBar*>(QStringLiteral("binaryProgressBar"));
+    QVERIFY(bar != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(bar->value(), bar->maximum(), 8000);
+
+    HexViewWidget* left = page.leftHexView();
+    HexViewWidget* right = page.rightHexView();
+    QVERIFY(left && right);
+
+    // Copy Right -> Left via current diff block (no manual selection needed).
+    page.copyRightToLeft();
+    QVERIFY(left->hasEdits());
+    QCOMPARE(left->readBytesAt(2, 2), QByteArray::fromHex("AABB"));
+    QVERIFY(left->undoEdit());
+    QCOMPARE(left->readBytesAt(2, 2), QByteArray::fromHex("3344"));
+
+    // Select bytes [2..3] on left via Shift+Right and copy Left -> Right.
+    left->selectLogicalOffset(2);
+    QKeyEvent shiftRight(QEvent::KeyPress, Qt::Key_Right, Qt::ShiftModifier);
+    QCoreApplication::sendEvent(left, &shiftRight);
+    QCOMPARE(left->selectionLength(), static_cast<quint64>(2));
+    page.copyLeftToRight();
+    QVERIFY(right->hasEdits());
+    QCOMPARE(right->readBytesAt(2, 2), QByteArray::fromHex("3344"));
+
+    // Undo restores right side cleanly in one step.
+    QVERIFY(right->undoEdit());
+    QCOMPARE(right->readBytesAt(2, 2), QByteArray::fromHex("AABB"));
+    QVERIFY(!right->hasEdits());
+}
+
+void BinaryComparePageTests::inlineSearchWildcardAndPrefs()
+{
+    // 1. HexSearchBar wildcard parsing
+    QByteArray pat;
+    QByteArray mask;
+    QString err;
+    QVERIFY(HexSearchBar::parseHexSearchPattern(QStringLiteral("DE ?? A? ?F"), &pat, &mask, &err));
+    QCOMPARE(pat.size(), 4);
+    QCOMPARE(mask.size(), 4);
+    QCOMPARE(static_cast<unsigned char>(mask[0]), static_cast<unsigned char>(0xFF));
+    QCOMPARE(static_cast<unsigned char>(mask[1]), static_cast<unsigned char>(0x00));
+    QCOMPARE(static_cast<unsigned char>(mask[2]), static_cast<unsigned char>(0xF0));
+    QCOMPARE(static_cast<unsigned char>(mask[3]), static_cast<unsigned char>(0x0F));
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString pathA = dir.filePath(QStringLiteral("search_a.bin"));
+    const QString pathB = dir.filePath(QStringLiteral("search_b.bin"));
+    QVERIFY(writeBytes(pathA, QByteArray::fromHex("0011DE77A52F9988")));
+    QVERIFY(writeBytes(pathB, QByteArray::fromHex("0011DE77A52F9988")));
+
+    {
+        BinaryComparePage page;
+        page.resize(1100, 680);
+        page.show();
+        page.openPair(pathA, pathB, true);
+        QProgressBar* bar = page.findChild<QProgressBar*>(QStringLiteral("binaryProgressBar"));
+        QTRY_COMPARE_WITH_TIMEOUT(bar->value(), bar->maximum(), 8000);
+
+        // Open inline search bar, search wildcard pattern "DE ?? A? ?F".
+        page.openFindBar(false);
+        auto* searchBar = page.findChild<HexSearchBar*>(QStringLiteral("hexSearchBar"));
+        QVERIFY(searchBar != nullptr && searchBar->isVisible());
+        auto* input = searchBar->findChild<QLineEdit*>(QStringLiteral("hexSearchInput"));
+        QVERIFY(input != nullptr);
+        input->setText(QStringLiteral("DE ?? A? ?F"));
+        QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+        QCoreApplication::sendEvent(input, &enter);
+
+        QLabel* status = page.findChild<QLabel*>(QStringLiteral("binaryStatusLabel"));
+        QTRY_VERIFY_WITH_TIMEOUT(status->text().contains(QStringLiteral("00000002")), 5000);
+
+        // Toggle ASCII column off & change bytes-per-line to 8; verify persisted to QSettings.
+        auto* asciiCheck = page.findChild<QCheckBox*>(QStringLiteral("binaryShowAscii"));
+        QVERIFY(asciiCheck != nullptr);
+        asciiCheck->setChecked(false);
+        QVERIFY(!page.leftHexView()->showAsciiColumn());
+        auto* lineBytes = page.findChild<QLineEdit*>(QStringLiteral("binaryLineBytes"));
+        QVERIFY(lineBytes != nullptr);
+        lineBytes->setText(QStringLiteral("8"));
+        QVERIFY(QMetaObject::invokeMethod(lineBytes, "editingFinished", Qt::DirectConnection));
+    }
+
+    // New page loads persisted preferences from sandboxed QSettings.
+    BinaryComparePage restored;
+    QVERIFY(!restored.leftHexView()->showAsciiColumn());
+    auto* restoredLineBytes = restored.findChild<QLineEdit*>(QStringLiteral("binaryLineBytes"));
+    QVERIFY(restoredLineBytes != nullptr);
+    QCOMPARE(restoredLineBytes->text(), QStringLiteral("8"));
+}
+
+int main(int argc, char* argv[])
+{
+    bfctest::BfcUiTestApp testApp(argc, argv, true);
+    BinaryComparePageTests tests;
+    return QTest::qExec(&tests, argc, argv);
+}
+
+#include "test_binarycomparepage.moc"

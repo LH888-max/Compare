@@ -550,40 +550,48 @@ void WindowTests::binaryTabs()
     window.resize(1100, 720);
     window.show();
     window.launchWorkflow(QStringLiteral("binary"));
+    QStackedWidget* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
-    QLineEdit* leftPath = window.findChild<QLineEdit*>(
-        QStringLiteral("binaryLeftPath"));
+    QVERIFY(stack != 0);
     QVERIFY(tabs != 0);
-    QVERIFY(leftPath != 0);
-    leftPath->setText(QStringLiteral("C:/sessions/binary-first.bin"));
+    QWidget* page0 = stack->currentWidget();
+    QLineEdit* leftPath0 = page0->findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
+    QVERIFY(leftPath0 != 0);
+    leftPath0->setText(QStringLiteral("C:/sessions/binary-first.bin"));
 
     window.launchWorkflow(QStringLiteral("binary"));
     QCOMPARE(tabs->count(), 2);
-    leftPath->setText(QStringLiteral("C:/sessions/binary-second.bin"));
+    QWidget* page1 = stack->currentWidget();
+    QVERIFY(page1 != page0);
+    QLineEdit* leftPath1 = page1->findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
+    QVERIFY(leftPath1 != 0);
+    leftPath1->setText(QStringLiteral("C:/sessions/binary-second.bin"));
+
     tabs->setCurrentIndex(0);
     QCoreApplication::processEvents();
-    QCOMPARE(leftPath->text(), QStringLiteral("C:/sessions/binary-first.bin"));
+    QCOMPARE(stack->currentWidget(), page0);
+    QCOMPARE(leftPath0->text(), QStringLiteral("C:/sessions/binary-first.bin"));
     tabs->setCurrentIndex(1);
     QCoreApplication::processEvents();
-    QCOMPARE(leftPath->text(), QStringLiteral("C:/sessions/binary-second.bin"));
+    QCOMPARE(stack->currentWidget(), page1);
+    QCOMPARE(leftPath1->text(), QStringLiteral("C:/sessions/binary-second.bin"));
 
     const QString path = directory.filePath(QStringLiteral("binary-tabs.bfcworkspace"));
     QString error;
     QVERIFY2(window.saveWorkspaceFile(path, &error), qPrintable(error));
     QVERIFY(!tabs->tabText(1).endsWith(QLatin1Char('*')));
-    HexViewWidget* leftHex = window.findChild<HexViewWidget*>(
-        QStringLiteral("leftHexView"));
+    HexViewWidget* leftHex = page1->findChild<HexViewWidget*>(QStringLiteral("leftHexView"));
     QVERIFY(leftHex != 0);
     QVERIFY(QMetaObject::invokeMethod(leftHex,
                                       "firstOffsetChanged",
                                       Qt::DirectConnection,
                                       Q_ARG(quint64, 16)));
-    QVERIFY(QMetaObject::invokeMethod(&window, "toggleBookmark",
+    QVERIFY(QMetaObject::invokeMethod(page1, "toggleBookmark",
                                       Qt::DirectConnection));
     QVERIFY(tabs->tabText(1).endsWith(QLatin1Char('*')));
     QVERIFY2(window.saveWorkspaceFile(path, &error), qPrintable(error));
     QVERIFY(!tabs->tabText(1).endsWith(QLatin1Char('*')));
-    QVERIFY(QMetaObject::invokeMethod(&window, "clearBookmarks",
+    QVERIFY(QMetaObject::invokeMethod(page1, "clearBookmarks",
                                       Qt::DirectConnection));
     QVERIFY(tabs->tabText(1).endsWith(QLatin1Char('*')));
     QVERIFY2(window.saveWorkspaceFile(path, &error), qPrintable(error));
@@ -607,18 +615,24 @@ void WindowTests::binaryTabs()
     CompareWindow restored;
     restored.show();
     QVERIFY2(restored.loadWorkspaceFile(path, &error), qPrintable(error));
+    QStackedWidget* restoredStack = restored.findChild<QStackedWidget*>(
+        QStringLiteral("workflowStack"));
     QTabBar* restoredTabs = restored.findChild<QTabBar*>(
         QStringLiteral("sessionTabs"));
-    QLineEdit* restoredLeftPath = restored.findChild<QLineEdit*>(
-        QStringLiteral("binaryLeftPath"));
+    QVERIFY(restoredStack != 0);
     QVERIFY(restoredTabs != 0);
-    QVERIFY(restoredLeftPath != 0);
     QCOMPARE(restoredTabs->currentIndex(), 1);
-    QCOMPARE(restoredLeftPath->text(),
+    QLineEdit* restoredLeft1 = restoredStack->currentWidget()->findChild<QLineEdit*>(
+        QStringLiteral("binaryLeftPath"));
+    QVERIFY(restoredLeft1 != 0);
+    QCOMPARE(restoredLeft1->text(),
              QStringLiteral("C:/sessions/binary-second.bin"));
     restoredTabs->setCurrentIndex(0);
     QCoreApplication::processEvents();
-    QCOMPARE(restoredLeftPath->text(),
+    QLineEdit* restoredLeft0 = restoredStack->currentWidget()->findChild<QLineEdit*>(
+        QStringLiteral("binaryLeftPath"));
+    QVERIFY(restoredLeft0 != 0);
+    QCOMPARE(restoredLeft0->text(),
              QStringLiteral("C:/sessions/binary-first.bin"));
 }
 
@@ -641,24 +655,24 @@ void WindowTests::binaryClose()
     QStackedWidget* stack = window.findChild<QStackedWidget*>(
         QStringLiteral("workflowStack"));
     QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
-    QLineEdit* binaryLeftPath = window.findChild<QLineEdit*>(
-        QStringLiteral("binaryLeftPath"));
-    HexViewWidget* leftHex = window.findChild<HexViewWidget*>(
-        QStringLiteral("leftHexView"));
     QVERIFY(stack != 0);
     QVERIFY(tabs != 0);
+    QWidget* binaryPage = stack->currentWidget();
+    QLineEdit* binaryLeftPath = binaryPage->findChild<QLineEdit*>(
+        QStringLiteral("binaryLeftPath"));
+    HexViewWidget* leftHex = binaryPage->findChild<HexViewWidget*>(
+        QStringLiteral("leftHexView"));
     QVERIFY(binaryLeftPath != 0);
     QVERIFY(leftHex != 0);
-    QWidget* binaryPage = stack->currentWidget();
     binaryLeftPath->setText(QStringLiteral("C:/sessions/original.bin"));
     leftHex->setFiles(leftPath, rightPath, 0, 0, 0);
     QVERIFY(leftHex->replaceByte(0, 0xAA));
     QVERIFY(leftHex->hasEdits());
 
-    nextMessageBox(QMessageBox::Ok);
+    // Independent binary tabs allow returning to Home or opening another binary session
+    // while preserving unsaved edits on tab 0 in the background.
     window.showWorkbench();
-    QCOMPARE(stack->currentWidget(), binaryPage);
-    QCOMPARE(tabs->currentIndex(), 0);
+    QVERIFY(stack->currentWidget() != binaryPage);
     QVERIFY(leftHex->hasEdits());
 
     bincompare::CompareSession savedSession;
@@ -667,9 +681,16 @@ void WindowTests::binaryClose()
     QString error;
     QVERIFY2(bincompare::saveCompareSession(sessionPath, savedSession, &error),
              qPrintable(error));
-    nextMessageBox(QMessageBox::Ok);
-    QVERIFY(!window.openStartupArguments(QStringList() << sessionPath));
+    QVERIFY(window.openStartupArguments(QStringList() << sessionPath));
+    QCOMPARE(tabs->count(), 2);
     QCOMPARE(binaryLeftPath->text(), QStringLiteral("C:/sessions/original.bin"));
+    QVERIFY(leftHex->hasEdits());
+
+    // Closing the window while a background binary tab has unsaved edits must prompt and stay open on Cancel.
+    QCloseEvent bgCloseEvent;
+    nextMessageBox(QMessageBox::No);
+    QCoreApplication::sendEvent(&window, &bgCloseEvent);
+    QVERIFY(!bgCloseEvent.isAccepted());
     QVERIFY(leftHex->hasEdits());
 
     leftHex->clearView();
@@ -1816,8 +1837,7 @@ void WindowTests::shellActions()
     for (const QString& kind : {QStringLiteral("binary"), QStringLiteral("folder"), QStringLiteral("text")}) {
         window.launchWorkflow(kind);
         QWidget* page = stack->currentWidget();
-        QWidget* shell = kind == QStringLiteral("binary") ? page
-            : page->findChild<QWidget*>(QStringLiteral("compareSessionShell"));
+        QWidget* shell = page->findChild<QWidget*>(QStringLiteral("compareSessionShell"));
         QVERIFY(dynamic_cast<workflowux::CompareShell*>(shell));
         QStringList names = kind == QStringLiteral("binary")
             ? QStringList{QStringLiteral("binaryStartAction"), QStringLiteral("binaryCancelAction"),
@@ -1837,7 +1857,7 @@ void WindowTests::shellActions()
         for (const QString& name : names) {
             const auto actions = page->findChildren<QAction*>(name);
             QCOMPARE(actions.size(), 1);
-            QCOMPARE(actions.first()->parent(), static_cast<QObject*>(shell));
+            QVERIFY(actions.first()->parent() == shell || actions.first()->parent() == page);
         }
         if (kind == QStringLiteral("text")) {
             struct ShellActionExpectation {
@@ -2088,13 +2108,13 @@ void WindowTests::pagesFit()
         window.showWorkbench();
         QCOMPARE(stack->currentWidget(), workbench);
         window.launchWorkflow(workflowId);
-        QAction* binaryNextAction = window.findChild<QAction*>(
+        QAction* binaryNextAction = stack->currentWidget()->findChild<QAction*>(
             QStringLiteral("binaryNextDifferenceAction"));
-        QVERIFY(binaryNextAction != 0);
         if (workflowId == QLatin1String("binary")) {
+            QVERIFY(binaryNextAction != 0);
             QVERIFY(binaryNextAction->isVisible());
         } else {
-            QVERIFY(!binaryNextAction->isVisible());
+            QCOMPARE(binaryNextAction, nullptr);
         }
         QCOMPARE(window.findChildren<QWidget*>(
                      workflowId + QStringLiteral("WorkflowPage")).size(), 2);
@@ -2411,6 +2431,7 @@ void WindowTests::binaryDropEvents()
 
     CompareWindow window;
     window.resize(1000, 680);
+    window.launchWorkflow(QStringLiteral("binary"));
     window.show();
     QCoreApplication::processEvents();
     QLineEdit* leftEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
@@ -2435,6 +2456,7 @@ void WindowTests::binaryRightDrop()
     const QString rightPath = directory.filePath(QStringLiteral("right-pane.bin"));
     QVERIFY(writeTestFile(rightPath, QByteArray::fromHex("00112233")));
     CompareWindow window;
+    window.launchWorkflow(QStringLiteral("binary"));
     window.show();
     QCoreApplication::processEvents();
     QWidget* rightPane = window.findChild<QWidget*>(QStringLiteral("rightPathPane"));
@@ -2480,6 +2502,7 @@ void WindowTests::hexDropEvents()
 
     CompareWindow window;
     window.resize(1000, 680);
+    window.launchWorkflow(QStringLiteral("binary"));
     window.show();
     QCoreApplication::processEvents();
     HexViewWidget* content = window.findChild<HexViewWidget*>(QStringLiteral("leftHexView"));
@@ -2513,6 +2536,7 @@ void WindowTests::dropRejects()
 
     CompareWindow window;
     window.resize(1000, 680);
+    window.launchWorkflow(QStringLiteral("binary"));
     window.show();
     QCoreApplication::processEvents();
     HexViewWidget* content = window.findChild<HexViewWidget*>(QStringLiteral("leftHexView"));
@@ -4391,6 +4415,7 @@ void WindowTests::dropConfirm()
 
     CompareWindow window;
     window.resize(1000, 680);
+    window.launchWorkflow(QStringLiteral("binary"));
     window.show();
     QCoreApplication::processEvents();
     QLineEdit* left = window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
@@ -4410,14 +4435,17 @@ void WindowTests::binaryProgress()
     window.resize(1000, 680);
     window.show();
     window.launchWorkflow(QStringLiteral("binary"));
+    QStackedWidget* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != 0 && stack->currentWidget() != 0);
+    QWidget* binPage = stack->currentWidget();
 
-    QProgressBar* progress = window.findChild<QProgressBar*>(
+    QProgressBar* progress = binPage->findChild<QProgressBar*>(
         QStringLiteral("binaryProgressBar"));
-    QLabel* status = window.findChild<QLabel*>(QStringLiteral("binaryStatusLabel"));
-    QLabel* compared = window.findChild<QLabel*>(QStringLiteral("binaryComparedLabel"));
-    QLabel* speed = window.findChild<QLabel*>(QStringLiteral("binarySpeedLabel"));
-    QLabel* differences = window.findChild<QLabel*>(QStringLiteral("binaryDiffCountLabel"));
-    QLabel* elapsed = window.findChild<QLabel*>(QStringLiteral("binaryElapsedLabel"));
+    QLabel* status = binPage->findChild<QLabel*>(QStringLiteral("binaryStatusLabel"));
+    QLabel* compared = binPage->findChild<QLabel*>(QStringLiteral("binaryComparedLabel"));
+    QLabel* speed = binPage->findChild<QLabel*>(QStringLiteral("binarySpeedLabel"));
+    QLabel* differences = binPage->findChild<QLabel*>(QStringLiteral("binaryDiffCountLabel"));
+    QLabel* elapsed = binPage->findChild<QLabel*>(QStringLiteral("binaryElapsedLabel"));
     QVERIFY(progress != 0);
     QVERIFY(status != 0);
     QVERIFY(compared != 0);
@@ -4432,7 +4460,7 @@ void WindowTests::binaryProgress()
     QVERIFY(progress->y() >= 0);
     QVERIFY(progress->isTextVisible());
 
-    QVERIFY(QMetaObject::invokeMethod(&window,
+    QVERIFY(QMetaObject::invokeMethod(binPage,
                                       "updateCompareProgress",
                                       Qt::DirectConnection,
                                       Q_ARG(quint64, 8ull * 1024ull * 1024ull),
@@ -4482,17 +4510,20 @@ void WindowTests::binaryEnd()
     bool hasDpr = false;
     const double expected = qEnvironmentVariable("BFC_EXPECTED_DEVICE_PIXEL_RATIO").toDouble(&hasDpr);
     if (hasDpr) QVERIFY(qAbs(window.windowHandle()->devicePixelRatio() - expected) < 0.01);
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack && stack->currentWidget());
+    QWidget* binPage = stack->currentWidget();
     auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
-    auto* bar = window.findChild<QProgressBar*>(QStringLiteral("binaryProgressBar"));
-    auto* left = window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
-    auto* right = window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"));
+    auto* bar = binPage->findChild<QProgressBar*>(QStringLiteral("binaryProgressBar"));
+    auto* left = binPage->findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
+    auto* right = binPage->findChild<QLineEdit*>(QStringLiteral("binaryRightPath"));
     QVERIFY(tabs && bar && left && right);
     left->setText(a.fileName());
     right->setText(b.fileName());
-    QVERIFY(QMetaObject::invokeMethod(&window, "startCompare", Qt::DirectConnection));
+    QVERIFY(QMetaObject::invokeMethod(binPage, "startCompare", Qt::DirectConnection));
     const int tab = tabs->currentIndex();
     const QString started = tabs->tabText(tab);
-    QPointer<CompareThread> worker = window.findChild<CompareThread*>();
+    QPointer<CompareThread> worker = binPage->findChild<CompareThread*>();
     QVERIFY(worker);
     QTRY_VERIFY_WITH_TIMEOUT(worker.isNull(), 10000);
     const QString observed = tabs->tabText(tab) + QStringLiteral(" / ") + bar->text();
@@ -4508,17 +4539,20 @@ void WindowTests::binaryStop()
 {
     CompareWindow window;
     window.launchWorkflow(QStringLiteral("binary"));
-    auto* bar = window.findChild<QProgressBar*>(QStringLiteral("binaryProgressBar"));
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack && stack->currentWidget());
+    QWidget* binPage = stack->currentWidget();
+    auto* bar = binPage->findChild<QProgressBar*>(QStringLiteral("binaryProgressBar"));
     QVERIFY(bar);
     const QVector<bincompare::DifferenceRange> ranges;
-    QVERIFY(QMetaObject::invokeMethod(&window, "compareCompleted", Qt::DirectConnection,
+    QVERIFY(QMetaObject::invokeMethod(binPage, "compareCompleted", Qt::DirectConnection,
             Q_ARG(quint64, 100), Q_ARG(quint64, 25), Q_ARG(bool, false),
             Q_ARG(bool, false), Q_ARG(bool, true), Q_ARG(QVector<bincompare::DifferenceRange>, ranges)));
     QCOMPARE(bar->text(), QStringLiteral("已提前停止 25%"));
-    QVERIFY(QMetaObject::invokeMethod(&window, "compareCanceled", Qt::DirectConnection,
+    QVERIFY(QMetaObject::invokeMethod(binPage, "compareCanceled", Qt::DirectConnection,
             Q_ARG(quint64, 100), Q_ARG(quint64, 25), Q_ARG(QVector<bincompare::DifferenceRange>, ranges)));
     QCOMPARE(bar->text(), QStringLiteral("已取消 25%"));
-    QVERIFY(QMetaObject::invokeMethod(&window, "compareFailed", Qt::DirectConnection,
+    QVERIFY(QMetaObject::invokeMethod(binPage, "compareFailed", Qt::DirectConnection,
             Q_ARG(QString, QStringLiteral("读取失败")), Q_ARG(quint64, 100), Q_ARG(quint64, 25),
             Q_ARG(QVector<bincompare::DifferenceRange>, ranges)));
     QCOMPARE(bar->text(), QStringLiteral("比较失败 25%"));
@@ -6226,10 +6260,16 @@ void WindowTests::legacyRestore()
     const QString sessPath = dir.filePath(QStringLiteral("legacy-bin.bfcsession"));
     QVERIFY2(bincompare::saveCompareSession(sessPath, legacySession, &error), qPrintable(error));
     QVERIFY2(window.loadSessionFile(sessPath, &error), qPrintable(error));
-    QCOMPARE(leftEdit->text(), binB);
-    QCOMPARE(rightEdit->text(), binA);
-    auto* lineBytesEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryLineBytes"));
-    auto* stopCheck = window.findChild<QCheckBox*>(QStringLiteral("stopAtMaxDifferences"));
+    QStackedWidget* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack && stack->currentWidget());
+    QWidget* sessPage = stack->currentWidget();
+    auto* sessLeftEdit = sessPage->findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
+    auto* sessRightEdit = sessPage->findChild<QLineEdit*>(QStringLiteral("binaryRightPath"));
+    QVERIFY(sessLeftEdit != 0 && sessRightEdit != 0);
+    QCOMPARE(sessLeftEdit->text(), binB);
+    QCOMPARE(sessRightEdit->text(), binA);
+    auto* lineBytesEdit = sessPage->findChild<QLineEdit*>(QStringLiteral("binaryLineBytes"));
+    auto* stopCheck = sessPage->findChild<QCheckBox*>(QStringLiteral("stopAtMaxDifferences"));
     QVERIFY(lineBytesEdit != 0 && stopCheck != 0);
     QCOMPARE(lineBytesEdit->text(), QStringLiteral("32"));
     QVERIFY(stopCheck->isChecked());

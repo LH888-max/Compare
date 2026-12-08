@@ -581,6 +581,13 @@ CompareResult compareFiles(const std::string& pathA,
         }
 
         const std::uint64_t remaining = (std::min)(endA - positionA, endB - positionB);
+        if (coalesceAfterLimit) {
+            positionA += remaining;
+            positionB += remaining;
+            updateBytesCompared();
+            publishProgress(true);
+            break;
+        }
         const std::uint64_t chunkLimit = (std::min)(
             static_cast<std::uint64_t>(bufferSize), progressInterval);
         const bool hasCachedA = bufLenA > 0 && positionA >= bufPosA
@@ -618,14 +625,6 @@ CompareResult compareFiles(const std::string& pathA,
                        static_cast<std::uint64_t>((std::min)(bufLenA - offA, bufLenB - offB))));
         const unsigned char* sliceA = bufferA.data() + offA;
         const unsigned char* sliceB = bufferB.data() + offB;
-
-        if (coalesceAfterLimit) {
-            positionA += want;
-            positionB += want;
-            updateBytesCompared();
-            publishProgress(false);
-            continue;
-        }
 
         if (std::memcmp(sliceA, sliceB, want) == 0) {
             closeRange();

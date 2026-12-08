@@ -69,6 +69,7 @@ HexViewWidget::HexViewWidget(QWidget* parent)
       bytesPerLine_(16),
       differencesOnly_(false),
       sourceDevice_(new QFile(this)),
+      otherDevice_(new QFile(this)),
       chunks_(new Chunks(this)),
       undoStack_(new UndoStack(chunks_, this)),
       selectedLogicalOffset_(0),
@@ -76,6 +77,7 @@ HexViewWidget::HexViewWidget(QWidget* parent)
       pendingHexNibble_(-1),
       editingEnabled_(true)
 {
+    setProperty("bfcZoomTarget", true);
     setFont(apptheme::monoFont());
     setFocusPolicy(Qt::StrongFocus);
     setFrameShape(QFrame::NoFrame);
@@ -87,6 +89,9 @@ HexViewWidget::HexViewWidget(QWidget* parent)
         emit editStateChanged(hasEdits());
         updateScrollBars();
         viewport()->update();
+        if (peerView_) {
+            peerView_->notifyPeerChanged();
+        }
     });
     connect(undoStack_, &QUndoStack::cleanChanged, this, [this](bool clean) {
         emit editStateChanged(!clean);
@@ -98,6 +103,49 @@ HexViewWidget::~HexViewWidget()
 {
     disconnect(undoStack_, 0, this, 0);
     undoStack_->clear();
+    if (otherDevice_) {
+        otherDevice_->close();
+    }
+}
+
+void HexViewWidget::setPeerView(HexViewWidget* peer)
+{
+    peerView_ = peer;
+    if (peerView_) {
+        if (otherDevice_ && otherDevice_->isOpen()) {
+            otherDevice_->close();
+        }
+        notifyPeerChanged();
+    }
+}
+
+void HexViewWidget::notifyPeerChanged()
+{
+    if (peerView_ && peerView_->hasLoadedFile()) {
+        otherAvailableBytes_ = peerView_->availableLogicalBytes();
+    } else if (peerView_) {
+        otherAvailableBytes_ = 0;
+    }
+    refreshLogicalSize();
+    updateScrollBars();
+    viewport()->update();
+}
+
+bool HexViewWidget::hasLoadedFile() const
+{
+    return !path_.isEmpty();
+}
+
+quint64 HexViewWidget::availableLogicalBytes() const
+{
+    const qint64 size = chunks_->size();
+    quint64 available = size > 0 && startOffset_ < static_cast<quint64>(size)
+        ? static_cast<quint64>(size) - startOffset_
+        : 0;
+    if (compareLengthLimit_ > 0) {
+        available = (std::min)(available, compareLengthLimit_);
+    }
+    return available;
 }
 
 void HexViewWidget::setFiles(const QString& path,
@@ -118,11 +166,24 @@ void HexViewWidget::setFiles(const QString& path,
     loadedFileSize_ = srcInfo.exists() ? srcInfo.size() : -1;
     loadedFileMtimeMs_ = srcInfo.exists() ? srcInfo.lastModified().toMSecsSinceEpoch() : -1;
 
-    const qint64 otherSize = QFileInfo(otherPath_).size();
-    otherAvailableBytes_ = otherSize > 0
-            && otherStartOffset_ < static_cast<quint64>(otherSize)
-        ? static_cast<quint64>(otherSize) - otherStartOffset_
-        : 0;
+    otherDevice_->close();
+    if (!peerView_ && !otherPath_.isEmpty()) {
+        otherDevice_->setFileName(otherPath_);
+        otherDevice_->open(QIODevice::ReadOnly);
+    }
+
+    if (peerView_ && peerView_->hasLoadedFile()) {
+        otherAvailableBytes_ = peerView_->availableLogicalBytes();
+    } else {
+        const qint64 otherSize = QFileInfo(otherPath_).size();
+        otherAvailableBytes_ = otherSize > 0
+                && otherStartOffset_ < static_cast<quint64>(otherSize)
+            ? static_cast<quint64>(otherSize) - otherStartOffset_
+            : 0;
+    }
+    alignmentSpans_.clear();
+    hasAlignmentGaps_ = false;
+    totalVisualBytes_ = 0;
     refreshLogicalSize();
 
     firstLine_ = 0;
@@ -134,6 +195,9 @@ void HexViewWidget::setFiles(const QString& path,
     clearEditState();
     updateScrollBars();
     viewport()->update();
+    if (peerView_) {
+        peerView_->notifyPeerChanged();
+    }
 }
 
 void HexViewWidget::clearView()
@@ -141,20 +205,27 @@ void HexViewWidget::clearView()
     path_.clear();
     otherPath_.clear();
     sourceDevice_->close();
+    otherDevice_->close();
     loadedFileSize_ = -1;
     loadedFileMtimeMs_ = -1;
     totalLogicalBytes_ = 0;
+    totalVisualBytes_ = 0;
     otherAvailableBytes_ = 0;
     compareLengthLimit_ = 0;
     firstLine_ = 0;
     currentLength_ = 0;
     searchLength_ = 0;
     differenceRanges_.clear();
+    alignmentSpans_.clear();
+    hasAlignmentGaps_ = false;
     displayBands_.clear();
     differencesOnly_ = false;
     clearEditState();
     updateScrollBars();
     viewport()->update();
+    if (peerView_) {
+        peerView_->notifyPeerChanged();
+    }
 }
 
 void HexViewWidget::setLineBytes(int bytesPerLine)
@@ -162,10 +233,10 @@ void HexViewWidget::setLineBytes(int bytesPerLine)
     if (bytesPerLine < 1 || bytesPerLine > 256 || bytesPerLine_ == bytesPerLine) {
         return;
     }
-    const quint64 logicalOffset = firstOffset();
+    const quint64 visualOffset = toLogicalLine(firstLine_) * static_cast<quint64>(bytesPerLine_);
     bytesPerLine_ = bytesPerLine;
     rebuildDifferenceBands();
-    firstLine_ = logicalOffset / static_cast<quint64>(bytesPerLine_);
+    firstLine_ = visualOffset / static_cast<quint64>(bytesPerLine_);
     if (differencesOnly_) {
         firstLine_ = toDisplayLine(firstLine_);
     }
@@ -178,9 +249,28 @@ int HexViewWidget::bytesPerLine() const
     return bytesPerLine_;
 }
 
+void HexViewWidget::setShowAsciiColumn(bool visible)
+{
+    if (showAsciiColumn_ == visible) {
+        return;
+    }
+    showAsciiColumn_ = visible;
+    if (!showAsciiColumn_) {
+        asciiColumnActive_ = false;
+    }
+    updateScrollBars();
+    viewport()->update();
+}
+
+bool HexViewWidget::showAsciiColumn() const
+{
+    return showAsciiColumn_;
+}
+
 void HexViewWidget::scrollOffset(quint64 logicalOffset)
 {
-    quint64 targetLine = logicalOffset / static_cast<quint64>(bytesPerLine_);
+    const quint64 visual = logicalToVisualOffset(logicalOffset);
+    quint64 targetLine = visual / static_cast<quint64>(bytesPerLine_);
     if (differencesOnly_) {
         targetLine = toDisplayLine(targetLine);
     }
@@ -189,9 +279,27 @@ void HexViewWidget::scrollOffset(quint64 logicalOffset)
     setFirstLine(first, true);
 }
 
+void HexViewWidget::ensureLogicalOffsetVisible(quint64 logicalOffset)
+{
+    const quint64 visual = logicalToVisualOffset(logicalOffset);
+    quint64 targetLine = visual / static_cast<quint64>(bytesPerLine_);
+    if (differencesOnly_) {
+        targetLine = toDisplayLine(targetLine);
+    }
+    const quint64 pageLines = visibleLines();
+    const quint64 fullVisible = pageLines > 1 ? pageLines - 1 : 1;
+    if (targetLine < firstLine_) {
+        setFirstLine(targetLine, true);
+    } else if (targetLine >= firstLine_ + fullVisible) {
+        const quint64 nextFirst = targetLine + 1 > fullVisible ? targetLine + 1 - fullVisible : 0;
+        setFirstLine(nextFirst, true);
+    }
+}
+
 void HexViewWidget::setFirstOffset(quint64 logicalOffset)
 {
-    quint64 line = logicalOffset / static_cast<quint64>(bytesPerLine_);
+    const quint64 visual = logicalToVisualOffset(logicalOffset);
+    quint64 line = visual / static_cast<quint64>(bytesPerLine_);
     if (differencesOnly_) {
         line = toDisplayLine(line);
     }
@@ -200,7 +308,23 @@ void HexViewWidget::setFirstOffset(quint64 logicalOffset)
 
 quint64 HexViewWidget::firstOffset() const
 {
-    return toLogicalLine(firstLine_) * static_cast<quint64>(bytesPerLine_);
+    const quint64 visual = toLogicalLine(firstLine_) * static_cast<quint64>(bytesPerLine_);
+    if (!hasAlignmentGaps_) {
+        return visual;
+    }
+    quint64 logical = 0;
+    visualToLogicalOffset(visual, &logical);
+    return logical;
+}
+
+void HexViewWidget::setFirstVisualLine(quint64 line)
+{
+    setFirstLine(line, false);
+}
+
+quint64 HexViewWidget::firstVisualLine() const
+{
+    return firstLine_;
 }
 
 quint64 HexViewWidget::visibleByteCount() const
@@ -225,18 +349,206 @@ void HexViewWidget::setDifferenceRanges(const QVector<QPair<quint64, quint64> >&
     viewport()->update();
 }
 
+void HexViewWidget::setAlignmentRanges(const QVector<bincompare::DifferenceRange>& ranges,
+                                       quint64 startOffsetA,
+                                       quint64 startOffsetB,
+                                       bool isRightSide)
+{
+    alignmentSpans_.clear();
+    hasAlignmentGaps_ = false;
+    totalVisualBytes_ = 0;
+
+    bool hasLengthDelta = false;
+    for (const bincompare::DifferenceRange& d : ranges) {
+        if (d.lengthA != d.lengthB) {
+            hasLengthDelta = true;
+            break;
+        }
+    }
+    if (!hasLengthDelta) {
+        updateScrollBars();
+        viewport()->update();
+        return;
+    }
+
+    const quint64 ownAvail = availableLogicalBytes();
+    const quint64 peerAvail = peerView_ && peerView_->hasLoadedFile()
+        ? peerView_->availableLogicalBytes()
+        : otherAvailableBytes_;
+    quint64 vis = 0;
+    quint64 curOwn = 0;
+    quint64 curPeer = 0;
+    QVector<QPair<quint64, quint64> > visualDiffs;
+    visualDiffs.reserve(ranges.size());
+
+    for (const bincompare::DifferenceRange& d : ranges) {
+        if (d.offsetA < startOffsetA || d.offsetB < startOffsetB) {
+            continue;
+        }
+        const quint64 dOwn = isRightSide ? (d.offsetB - startOffsetB) : (d.offsetA - startOffsetA);
+        const quint64 dPeer = isRightSide ? (d.offsetA - startOffsetA) : (d.offsetB - startOffsetB);
+        const quint64 dOwnLen = isRightSide ? d.lengthB : d.lengthA;
+        const quint64 dPeerLen = isRightSide ? d.lengthA : d.lengthB;
+
+        if (dOwn > curOwn || dPeer > curPeer) {
+            const quint64 eqOwn = dOwn > curOwn ? (dOwn - curOwn) : 0;
+            const quint64 eqPeer = dPeer > curPeer ? (dPeer - curPeer) : 0;
+            const quint64 eqVis = (std::max)(eqOwn, eqPeer);
+            if (eqVis > 0) {
+                alignmentSpans_.append({vis, eqVis, curOwn, eqOwn, curPeer, eqPeer, false});
+                vis += eqVis;
+                curOwn = dOwn;
+                curPeer = dPeer;
+            }
+        }
+        const quint64 diffVis = (std::max)(dOwnLen, dPeerLen);
+        if (diffVis > 0) {
+            alignmentSpans_.append({vis, diffVis, curOwn, dOwnLen, curPeer, dPeerLen, true});
+            visualDiffs.append(qMakePair(vis, diffVis));
+            vis += diffVis;
+            curOwn += dOwnLen;
+            curPeer += dPeerLen;
+        }
+    }
+
+    const quint64 remOwn = ownAvail > curOwn ? (ownAvail - curOwn) : 0;
+    const quint64 remPeer = peerAvail > curPeer ? (peerAvail - curPeer) : 0;
+    const quint64 remVis = (std::max)(remOwn, remPeer);
+    if (remVis > 0) {
+        alignmentSpans_.append({vis, remVis, curOwn, remOwn, curPeer, remPeer, false});
+        vis += remVis;
+    }
+
+    if (!alignmentSpans_.isEmpty()) {
+        hasAlignmentGaps_ = true;
+        totalVisualBytes_ = vis;
+        differenceRanges_ = visualDiffs;
+        rebuildDifferenceBands();
+        firstLine_ = (std::min)(firstLine_, maximumFirstLine());
+    }
+    updateScrollBars();
+    viewport()->update();
+}
+
+void HexViewWidget::clearAlignmentRanges()
+{
+    if (!hasAlignmentGaps_ && alignmentSpans_.isEmpty()) {
+        return;
+    }
+    alignmentSpans_.clear();
+    hasAlignmentGaps_ = false;
+    totalVisualBytes_ = 0;
+    rebuildDifferenceBands();
+    firstLine_ = (std::min)(firstLine_, maximumFirstLine());
+    updateScrollBars();
+    viewport()->update();
+}
+
+bool HexViewWidget::hasAlignmentGaps() const
+{
+    return hasAlignmentGaps_;
+}
+
+quint64 HexViewWidget::totalVisualBytes() const
+{
+    return effectiveVisualBytes();
+}
+
+int HexViewWidget::findAlignmentSpan(quint64 visualOffset) const
+{
+    if (alignmentSpans_.isEmpty()) {
+        return -1;
+    }
+    int lo = 0;
+    int hi = alignmentSpans_.size() - 1;
+    while (lo <= hi) {
+        const int mid = lo + (hi - lo) / 2;
+        const AlignmentSpan& span = alignmentSpans_.at(mid);
+        if (visualOffset < span.visualStart) {
+            hi = mid - 1;
+        } else if (visualOffset >= span.visualStart + span.visualLength) {
+            lo = mid + 1;
+        } else {
+            return mid;
+        }
+    }
+    return -1;
+}
+
+quint64 HexViewWidget::logicalToVisualOffset(quint64 logicalOffset) const
+{
+    if (!hasAlignmentGaps_ || alignmentSpans_.isEmpty()) {
+        return logicalOffset;
+    }
+    int lo = 0;
+    int hi = alignmentSpans_.size() - 1;
+    while (lo <= hi) {
+        const int mid = lo + (hi - lo) / 2;
+        const AlignmentSpan& span = alignmentSpans_.at(mid);
+        if (logicalOffset < span.ownStart) {
+            hi = mid - 1;
+        } else if (logicalOffset >= span.ownStart + span.ownLength) {
+            lo = mid + 1;
+        } else {
+            return span.visualStart + (logicalOffset - span.ownStart);
+        }
+    }
+    // If logicalOffset lands at a zero-length own span (insertion gap on this side),
+    // return the first span whose ownStart == logicalOffset.
+    for (const AlignmentSpan& span : alignmentSpans_) {
+        if (span.ownStart >= logicalOffset) {
+            return span.visualStart;
+        }
+    }
+    return totalVisualBytes_;
+}
+
+bool HexViewWidget::visualToLogicalOffset(quint64 visualOffset,
+                                          quint64* logicalOut,
+                                          bool* isGapOut,
+                                          quint64* peerLogicalOut,
+                                          bool* peerIsGapOut) const
+{
+    if (!hasAlignmentGaps_ || alignmentSpans_.isEmpty()) {
+        const bool inOwn = visualOffset < availableLogicalBytes();
+        const bool inPeer = visualOffset < otherAvailableBytes_;
+        if (logicalOut) *logicalOut = visualOffset;
+        if (isGapOut) *isGapOut = !inOwn;
+        if (peerLogicalOut) *peerLogicalOut = visualOffset;
+        if (peerIsGapOut) *peerIsGapOut = !inPeer;
+        return inOwn;
+    }
+    const int idx = findAlignmentSpan(visualOffset);
+    if (idx < 0) {
+        if (logicalOut) *logicalOut = availableLogicalBytes();
+        if (isGapOut) *isGapOut = true;
+        if (peerLogicalOut) *peerLogicalOut = otherAvailableBytes_;
+        if (peerIsGapOut) *peerIsGapOut = true;
+        return false;
+    }
+    const AlignmentSpan& span = alignmentSpans_.at(idx);
+    const quint64 delta = visualOffset - span.visualStart;
+    const bool ownGap = delta >= span.ownLength;
+    const bool peerGap = delta >= span.peerLength;
+    if (logicalOut) *logicalOut = span.ownStart + (ownGap ? span.ownLength : delta);
+    if (isGapOut) *isGapOut = ownGap;
+    if (peerLogicalOut) *peerLogicalOut = span.peerStart + (peerGap ? span.peerLength : delta);
+    if (peerIsGapOut) *peerIsGapOut = peerGap;
+    return !ownGap;
+}
+
 void HexViewWidget::setDifferencesOnly(bool enabled)
 {
     if (differencesOnly_ == enabled) {
         return;
     }
-    const quint64 logicalLine = firstOffset()
-        / static_cast<quint64>(bytesPerLine_);
+    const quint64 visualLine = toLogicalLine(firstLine_);
     differencesOnly_ = enabled;
-    firstLine_ = enabled ? toDisplayLine(logicalLine) : logicalLine;
+    firstLine_ = enabled ? toDisplayLine(visualLine) : visualLine;
     updateScrollBars();
     viewport()->update();
     emit firstOffsetChanged(firstOffset());
+    emit firstVisualLineChanged(firstLine_);
 }
 
 bool HexViewWidget::differencesOnly() const
@@ -298,6 +610,49 @@ bool HexViewWidget::removeBytes(quint64 logicalOffset, quint64 length)
     undoStack_->removeAt(absolute, count);
     if (selectedLogicalOffset_ >= totalLogicalBytes_ && totalLogicalBytes_ > 0)
         selectedLogicalOffset_ = totalLogicalBytes_ - 1;
+    emit contentsEdited();
+    return true;
+}
+
+bool HexViewWidget::replaceRange(quint64 logicalOffset,
+                                 quint64 removeLength,
+                                 const QByteArray& replacement)
+{
+    if (!editingEnabled_
+            || (removeLength == 0 && replacement.isEmpty())
+            || removeLength > 16ull * 1024ull * 1024ull
+            || replacement.size() > 16 * 1024 * 1024
+            || startOffset_ > static_cast<quint64>((std::numeric_limits<qint64>::max)()) - logicalOffset) {
+        return false;
+    }
+    const qint64 absolute = static_cast<qint64>(startOffset_ + logicalOffset);
+    if (absolute < 0 || absolute > chunks_->size()) {
+        return false;
+    }
+    const quint64 available = static_cast<quint64>(chunks_->size() - absolute);
+    const quint64 actualRemove = (std::min)(removeLength, available);
+    if (actualRemove > 0 && actualRemove == static_cast<quint64>(replacement.size())) {
+        undoStack_->overwrite(absolute, replacement);
+    } else if (actualRemove == 0) {
+        lengthMutated_ = true;
+        undoStack_->insert(absolute, replacement);
+    } else if (replacement.isEmpty()) {
+        lengthMutated_ = true;
+        undoStack_->removeAt(absolute, static_cast<qint64>(actualRemove));
+    } else {
+        lengthMutated_ = true;
+        undoStack_->beginMacro(QString::fromUtf8("复制替换字节块"));
+        undoStack_->removeAt(absolute, static_cast<qint64>(actualRemove));
+        undoStack_->insert(absolute, replacement);
+        undoStack_->endMacro();
+    }
+    if (totalLogicalBytes_ > 0) {
+        selectedLogicalOffset_ = (std::min)(logicalOffset, totalLogicalBytes_ - 1);
+        selectionAnchorOffset_ = selectedLogicalOffset_;
+        hasSelection_ = true;
+    } else {
+        hasSelection_ = false;
+    }
     emit contentsEdited();
     return true;
 }
@@ -499,7 +854,7 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     painter.fillRect(viewport()->rect(), backgroundColor);
     painter.setFont(font());
 
-    if (path_.isEmpty() || totalLogicalBytes_ == 0) {
+    if (path_.isEmpty() || effectiveVisualBytes() == 0) {
         painter.setPen(mutedTextColor);
         painter.drawText(QRect(12, 12, viewport()->width() - 24, 40),
                          Qt::AlignLeft | Qt::AlignTop,
@@ -512,29 +867,17 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     const int lineHeight = (std::max)(16, metrics.height() + 3);
     const int lines = static_cast<int>((std::min)(visibleLines(),
                                                    static_cast<quint64>((std::numeric_limits<int>::max)())));
-    const quint64 firstLogical = firstOffset();
+    const quint64 firstVisual = toLogicalLine(firstLine_) * static_cast<quint64>(bytesPerLine_);
     const quint64 requested64 = static_cast<quint64>(lines) * static_cast<quint64>(bytesPerLine_);
     const int requested = requested64 > static_cast<quint64>((std::numeric_limits<int>::max)())
         ? (std::numeric_limits<int>::max)()
         : static_cast<int>(requested64);
-    const QByteArray bytes = differencesOnly_
-        ? QByteArray()
-        : readWindow(path_, startOffset_ + firstLogical, requested, true);
-    QFile otherFile(otherPath_);
-    const bool otherReady = !otherPath_.isEmpty() && otherFile.open(QIODevice::ReadOnly);
-    const auto readOther = [&](quint64 off, int len) -> QByteArray {
-        if (!otherReady || len <= 0
-            || off > static_cast<quint64>((std::numeric_limits<qint64>::max)())) {
-            return QByteArray();
-        }
-        if (!otherFile.seek(static_cast<qint64>(off))) {
-            return QByteArray();
-        }
-        return otherFile.read(len);
-    };
-    const QByteArray otherBytes = differencesOnly_
-        ? QByteArray()
-        : readOther(otherStartOffset_ + firstLogical, requested);
+    const QByteArray bulkBytes = (!hasAlignmentGaps_ && !differencesOnly_)
+        ? readOwnLogical(firstVisual, requested)
+        : QByteArray();
+    const QByteArray bulkOtherBytes = (!hasAlignmentGaps_ && !differencesOnly_)
+        ? readOtherLogical(firstVisual, requested)
+        : QByteArray();
     const int digits = offsetDigits();
     const int scrollX = horizontalScrollBar()->value();
     const int offsetX = 6 - scrollX;
@@ -552,83 +895,245 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     const QColor currentDiffBg = dark ? diffBg.lighter(130) : diffBg.darker(108);
     const QColor currentFocusBg = apptheme::accentSoftColor(dark);
     const QColor missingBg = dark ? QColor(36, 26, 30) : QColor(253, 244, 245);
+    const QColor gapBg = dark ? QColor(34, 42, 54) : QColor(238, 242, 248);
     const QColor diffFg = dark ? QColor(252, 165, 165) : QColor(185, 28, 28);
     const QColor hiFg = dark ? QColor(240, 246, 252) : QColor(30, 41, 59);
     const QColor selectBorder = apptheme::accentColor(dark);
     QColor focusEdge = selectBorder;
     focusEdge.setAlpha(140);
+    const QColor multiSelBg = dark ? QColor(36, 72, 118, 160) : QColor(186, 220, 255, 180);
 
-    painter.setPen(currentPalette.color(QPalette::Mid));
-    painter.drawLine(dividerX, 0, dividerX, viewport()->height());
+    if (showAsciiColumn_) {
+        painter.setPen(currentPalette.color(QPalette::Mid));
+        painter.drawLine(dividerX, 0, dividerX, viewport()->height());
+    }
     if (bytesPerLine_ > 8) {
         const int midGroupX = hexX + 8 * bytePitch + groupGap / 2;
         painter.setPen(QColor(148, 163, 184, 55));
         painter.drawLine(midGroupX, 0, midGroupX, viewport()->height());
     }
 
+    const quint64 visualLimit = effectiveVisualBytes();
+    const quint64 selStart = selectionStart();
+    const quint64 selEnd = selectionEnd();
+
     for (int line = 0; line < lines; ++line) {
         const quint64 displayLine = firstLine_ + static_cast<quint64>(line);
         if (displayLine >= totalLines()) {
             break;
         }
-        const quint64 logical = toLogicalLine(displayLine)
+        const quint64 visualRow = toLogicalLine(displayLine)
             * static_cast<quint64>(bytesPerLine_);
-        if (logical >= totalLogicalBytes_) {
+        if (visualRow >= visualLimit) {
             break;
         }
-        const QByteArray visibleBytes = differencesOnly_
-            ? readWindow(path_, startOffset_ + logical, bytesPerLine_, true)
-            : bytes;
-        const QByteArray visibleOtherBytes = differencesOnly_
-            ? readOther(otherStartOffset_ + logical, bytesPerLine_)
-            : otherBytes;
-        const int lineBase = differencesOnly_ ? 0 : line * bytesPerLine_;
         if (differencesOnly_ && line > 0) {
             const quint64 previousLogicalLine = toLogicalLine(displayLine - 1);
-            if (logical / static_cast<quint64>(bytesPerLine_) > previousLogicalLine + 1) {
+            if (visualRow / static_cast<quint64>(bytesPerLine_) > previousLogicalLine + 1) {
                 painter.setPen(QColor(155, 162, 170));
                 painter.drawLine(0, line * lineHeight, viewport()->width(), line * lineHeight);
             }
         }
         const int baseline = line * lineHeight + metrics.ascent() + 2;
-        const quint64 absolute = startOffset_ + logical;
-        const QString address = offsetText(absolute).rightJustified(digits, QLatin1Char('0'));
+
+        if (!hasAlignmentGaps_) {
+            const QByteArray visibleBytes = differencesOnly_
+                ? readOwnLogical(visualRow, bytesPerLine_)
+                : bulkBytes;
+            const QByteArray visibleOtherBytes = differencesOnly_
+                ? readOtherLogical(visualRow, bytesPerLine_)
+                : bulkOtherBytes;
+            const int lineBase = differencesOnly_ ? 0 : line * bytesPerLine_;
+            const quint64 absolute = startOffset_ + visualRow;
+            const QString address = offsetText(absolute).rightJustified(digits, QLatin1Char('0'));
+            painter.setPen(mutedTextColor);
+            painter.drawText(offsetX, baseline, address);
+
+            for (int column = 0; column < bytesPerLine_; ++column) {
+                const int index = lineBase + column;
+                const bool hasByte = index < visibleBytes.size();
+                const bool hasOther = index < visibleOtherBytes.size();
+                const unsigned char value = hasByte
+                    ? static_cast<unsigned char>(visibleBytes.at(index))
+                    : 0;
+                const unsigned char otherValue = hasOther
+                    ? static_cast<unsigned char>(visibleOtherBytes.at(index))
+                    : 0;
+                const bool different = hasByte != hasOther || (hasByte && value != otherValue);
+                const quint64 logicalByte = visualRow + static_cast<quint64>(column);
+                const quint64 absoluteByte = absolute + static_cast<quint64>(column);
+                const bool current = currentLength_ > 0
+                    && logicalByte >= currentOffset_
+                    && logicalByte - currentOffset_ < currentLength_;
+                const bool search = searchLength_ > 0
+                    && absoluteByte >= searchOffset_
+                    && absoluteByte - searchOffset_ < searchLength_;
+                const bool edited = hasByte && byteEdited(logicalByte);
+                const bool selected = hasByte && hasSelection_ && logicalByte >= selStart && logicalByte <= selEnd;
+                const bool isCursor = hasByte && hasSelection_ && logicalByte == selectedLogicalOffset_;
+                const int gap = column >= 8 ? groupGap : 0;
+                const int x = hexX + column * bytePitch + gap;
+                const QRect tokenRect(x - 1, line * lineHeight, 2 * charWidth + 2, lineHeight);
+
+                if (!hasByte) {
+                    if (different) painter.fillRect(tokenRect, missingBg);
+                } else if (selected && selectionLength() > 1) {
+                    painter.fillRect(tokenRect, multiSelBg);
+                } else if (edited) {
+                    painter.fillRect(tokenRect, editBg);
+                } else if (search) {
+                    painter.fillRect(tokenRect, searchBg);
+                } else if (current && different) {
+                    painter.fillRect(tokenRect, currentDiffBg);
+                } else if (different) {
+                    painter.fillRect(tokenRect, diffBg);
+                } else if (current) {
+                    painter.fillRect(tokenRect, currentFocusBg);
+                }
+
+                if (hasByte && current) {
+                    painter.setPen(focusEdge);
+                    painter.drawLine(tokenRect.topLeft(), tokenRect.topRight());
+                    painter.drawLine(tokenRect.bottomLeft(), tokenRect.bottomRight());
+                }
+
+                const bool highlighted = hasByte && (edited || search || current || different);
+                painter.setPen(hasByte
+                    ? (different ? diffFg : (highlighted ? hiFg : textColor))
+                    : mutedTextColor);
+                const QString token = hasByte
+                    ? QString::number(value, 16).rightJustified(2, QLatin1Char('0')).toUpper()
+                    : QStringLiteral("--");
+                painter.drawText(QRect(x, line * lineHeight, 2 * charWidth, lineHeight),
+                                 Qt::AlignHCenter | Qt::AlignVCenter,
+                                 token);
+                if (isCursor) {
+                    painter.setPen(QPen(selectBorder, asciiColumnActive_ ? 1 : 2));
+                    painter.drawRect(tokenRect.adjusted(0, 0, -1, -1));
+                }
+
+                if (showAsciiColumn_) {
+                    const int asciiCellX = asciiX + column * charWidth;
+                    const QRect asciiRect(asciiCellX, line * lineHeight, charWidth, lineHeight);
+                    if (!hasByte) {
+                        if (different) painter.fillRect(asciiRect, missingBg);
+                    } else if (selected && selectionLength() > 1) {
+                        painter.fillRect(asciiRect, multiSelBg);
+                    } else if (edited) {
+                        painter.fillRect(asciiRect, editBg);
+                    } else if (search) {
+                        painter.fillRect(asciiRect, searchBg);
+                    } else if (current && different) {
+                        painter.fillRect(asciiRect, currentDiffBg);
+                    } else if (different) {
+                        painter.fillRect(asciiRect, diffBg);
+                    } else if (current) {
+                        painter.fillRect(asciiRect, currentFocusBg);
+                    }
+                    if (hasByte && current) {
+                        painter.setPen(focusEdge);
+                        painter.drawLine(asciiRect.topLeft(), asciiRect.topRight());
+                        painter.drawLine(asciiRect.bottomLeft(), asciiRect.bottomRight());
+                    }
+                    painter.setPen(hasByte
+                        ? (different ? diffFg : (highlighted ? hiFg : textColor))
+                        : mutedTextColor);
+                    const QChar ascii = hasByte && value >= 32 && value <= 126
+                        ? QChar(static_cast<char>(value))
+                        : QLatin1Char('.');
+                    painter.drawText(asciiRect, Qt::AlignHCenter | Qt::AlignVCenter, QString(ascii));
+                    if (isCursor) {
+                        painter.setPen(QPen(selectBorder, asciiColumnActive_ ? 2 : 1));
+                        painter.drawRect(asciiRect.adjusted(0, 0, -1, -1));
+                    }
+                }
+            }
+            continue;
+        }
+
+        // Virtual-gap aligned rendering path
+        bool rowHasOwnAddress = false;
+        quint64 rowFirstOwnLogical = 0;
+        struct SlotInfo {
+            bool inRange = false;
+            bool ownGap = true;
+            bool peerGap = true;
+            quint64 ownLogical = 0;
+            quint64 peerLogical = 0;
+        };
+        QVector<SlotInfo> rowSlots(bytesPerLine_);
+        quint64 minOwn = (std::numeric_limits<quint64>::max)();
+        quint64 maxOwn = 0;
+        quint64 minPeer = (std::numeric_limits<quint64>::max)();
+        quint64 maxPeer = 0;
+        for (int column = 0; column < bytesPerLine_; ++column) {
+            const quint64 vSlot = visualRow + static_cast<quint64>(column);
+            if (vSlot >= visualLimit) break;
+            SlotInfo& slot = rowSlots[column];
+            slot.inRange = true;
+            visualToLogicalOffset(vSlot, &slot.ownLogical, &slot.ownGap,
+                                  &slot.peerLogical, &slot.peerGap);
+            if (!slot.ownGap) {
+                if (!rowHasOwnAddress) {
+                    rowHasOwnAddress = true;
+                    rowFirstOwnLogical = slot.ownLogical;
+                }
+                if (slot.ownLogical < minOwn) minOwn = slot.ownLogical;
+                if (slot.ownLogical > maxOwn) maxOwn = slot.ownLogical;
+            }
+            if (!slot.peerGap) {
+                if (slot.peerLogical < minPeer) minPeer = slot.peerLogical;
+                if (slot.peerLogical > maxPeer) maxPeer = slot.peerLogical;
+            }
+        }
+        const QByteArray rowOwnBuf = minOwn <= maxOwn
+            ? readOwnLogical(minOwn, static_cast<int>(maxOwn - minOwn + 1))
+            : QByteArray();
+        const QByteArray rowPeerBuf = minPeer <= maxPeer
+            ? readOtherLogical(minPeer, static_cast<int>(maxPeer - minPeer + 1))
+            : QByteArray();
+
+        const QString address = rowHasOwnAddress
+            ? offsetText(startOffset_ + rowFirstOwnLogical).rightJustified(digits, QLatin1Char('0'))
+            : QString(digits, QChar(0x00B7));
         painter.setPen(mutedTextColor);
         painter.drawText(offsetX, baseline, address);
 
         for (int column = 0; column < bytesPerLine_; ++column) {
-            const int index = lineBase + column;
-            const bool hasByte = index < visibleBytes.size();
-            const bool hasOther = index < visibleOtherBytes.size();
+            const SlotInfo& slot = rowSlots.at(column);
+            const bool hasByte = slot.inRange && !slot.ownGap
+                && slot.ownLogical >= minOwn
+                && (slot.ownLogical - minOwn) < static_cast<quint64>(rowOwnBuf.size());
+            const bool hasOther = slot.inRange && !slot.peerGap
+                && slot.peerLogical >= minPeer
+                && (slot.peerLogical - minPeer) < static_cast<quint64>(rowPeerBuf.size());
+            const bool isVirtualGap = slot.inRange && slot.ownGap && hasOther;
             const unsigned char value = hasByte
-                ? static_cast<unsigned char>(visibleBytes.at(index))
+                ? static_cast<unsigned char>(rowOwnBuf.at(static_cast<int>(slot.ownLogical - minOwn)))
                 : 0;
             const unsigned char otherValue = hasOther
-                ? static_cast<unsigned char>(visibleOtherBytes.at(index))
+                ? static_cast<unsigned char>(rowPeerBuf.at(static_cast<int>(slot.peerLogical - minPeer)))
                 : 0;
             const bool different = hasByte != hasOther || (hasByte && value != otherValue);
-            const quint64 logicalByte = logical + static_cast<quint64>(column);
-            const quint64 absoluteByte = absolute + static_cast<quint64>(column);
-            const bool current = currentLength_ > 0
+            const quint64 logicalByte = slot.ownLogical;
+            const quint64 absoluteByte = startOffset_ + logicalByte;
+            const bool current = hasByte && currentLength_ > 0
                 && logicalByte >= currentOffset_
                 && logicalByte - currentOffset_ < currentLength_;
-            const bool search = searchLength_ > 0
+            const bool search = hasByte && searchLength_ > 0
                 && absoluteByte >= searchOffset_
                 && absoluteByte - searchOffset_ < searchLength_;
-            const bool edited = byteEdited(logicalByte);
-            const quint64 selStart = selectionStart();
-            const quint64 selEnd = selectionEnd();
-            const bool selected = hasSelection_ && logicalByte >= selStart && logicalByte <= selEnd;
-            const bool isCursor = hasSelection_ && logicalByte == selectedLogicalOffset_;
+            const bool edited = hasByte && byteEdited(logicalByte);
+            const bool selected = hasByte && hasSelection_ && logicalByte >= selStart && logicalByte <= selEnd;
+            const bool isCursor = hasByte && hasSelection_ && logicalByte == selectedLogicalOffset_;
             const int gap = column >= 8 ? groupGap : 0;
             const int x = hexX + column * bytePitch + gap;
             const QRect tokenRect(x - 1, line * lineHeight, 2 * charWidth + 2, lineHeight);
-            const QColor multiSelBg = dark ? QColor(36, 72, 118, 160) : QColor(186, 220, 255, 180);
 
-            if (!hasByte) {
-                if (different) {
-                    painter.fillRect(tokenRect, missingBg);
-                }
+            if (isVirtualGap) {
+                painter.fillRect(tokenRect, gapBg);
+            } else if (!hasByte) {
+                if (different) painter.fillRect(tokenRect, missingBg);
             } else if (selected && selectionLength() > 1) {
                 painter.fillRect(tokenRect, multiSelBg);
             } else if (edited) {
@@ -651,12 +1156,11 @@ void HexViewWidget::paintEvent(QPaintEvent*)
 
             const bool highlighted = hasByte && (edited || search || current || different);
             painter.setPen(hasByte
-                ? (different ? diffFg
-                             : (highlighted ? hiFg : textColor))
+                ? (different ? diffFg : (highlighted ? hiFg : textColor))
                 : mutedTextColor);
             const QString token = hasByte
                 ? QString::number(value, 16).rightJustified(2, QLatin1Char('0')).toUpper()
-                : QStringLiteral("--");
+                : (isVirtualGap ? QString::fromUtf8("··") : QStringLiteral("--"));
             painter.drawText(QRect(x, line * lineHeight, 2 * charWidth, lineHeight),
                              Qt::AlignHCenter | Qt::AlignVCenter,
                              token);
@@ -665,41 +1169,42 @@ void HexViewWidget::paintEvent(QPaintEvent*)
                 painter.drawRect(tokenRect.adjusted(0, 0, -1, -1));
             }
 
-            const int asciiCellX = asciiX + column * charWidth;
-            const QRect asciiRect(asciiCellX, line * lineHeight, charWidth, lineHeight);
-            if (!hasByte) {
-                if (different) {
-                    painter.fillRect(asciiRect, missingBg);
+            if (showAsciiColumn_) {
+                const int asciiCellX = asciiX + column * charWidth;
+                const QRect asciiRect(asciiCellX, line * lineHeight, charWidth, lineHeight);
+                if (isVirtualGap) {
+                    painter.fillRect(asciiRect, gapBg);
+                } else if (!hasByte) {
+                    if (different) painter.fillRect(asciiRect, missingBg);
+                } else if (selected && selectionLength() > 1) {
+                    painter.fillRect(asciiRect, multiSelBg);
+                } else if (edited) {
+                    painter.fillRect(asciiRect, editBg);
+                } else if (search) {
+                    painter.fillRect(asciiRect, searchBg);
+                } else if (current && different) {
+                    painter.fillRect(asciiRect, currentDiffBg);
+                } else if (different) {
+                    painter.fillRect(asciiRect, diffBg);
+                } else if (current) {
+                    painter.fillRect(asciiRect, currentFocusBg);
                 }
-            } else if (selected && selectionLength() > 1) {
-                painter.fillRect(asciiRect, multiSelBg);
-            } else if (edited) {
-                painter.fillRect(asciiRect, editBg);
-            } else if (search) {
-                painter.fillRect(asciiRect, searchBg);
-            } else if (current && different) {
-                painter.fillRect(asciiRect, currentDiffBg);
-            } else if (different) {
-                painter.fillRect(asciiRect, diffBg);
-            } else if (current) {
-                painter.fillRect(asciiRect, currentFocusBg);
-            }
-            if (hasByte && current) {
-                painter.setPen(focusEdge);
-                painter.drawLine(asciiRect.topLeft(), asciiRect.topRight());
-                painter.drawLine(asciiRect.bottomLeft(), asciiRect.bottomRight());
-            }
-            painter.setPen(hasByte
-                ? (different ? diffFg
-                             : (highlighted ? hiFg : textColor))
-                : mutedTextColor);
-            const QChar ascii = hasByte && value >= 32 && value <= 126
-                ? QChar(static_cast<char>(value))
-                : QLatin1Char('.');
-            painter.drawText(asciiRect, Qt::AlignHCenter | Qt::AlignVCenter, QString(ascii));
-            if (isCursor) {
-                painter.setPen(QPen(selectBorder, asciiColumnActive_ ? 2 : 1));
-                painter.drawRect(asciiRect.adjusted(0, 0, -1, -1));
+                if (hasByte && current) {
+                    painter.setPen(focusEdge);
+                    painter.drawLine(asciiRect.topLeft(), asciiRect.topRight());
+                    painter.drawLine(asciiRect.bottomLeft(), asciiRect.bottomRight());
+                }
+                painter.setPen(hasByte
+                    ? (different ? diffFg : (highlighted ? hiFg : textColor))
+                    : mutedTextColor);
+                const QChar ascii = hasByte
+                    ? ((value >= 32 && value <= 126) ? QChar(static_cast<char>(value)) : QLatin1Char('.'))
+                    : (isVirtualGap ? QLatin1Char(' ') : QLatin1Char('.'));
+                painter.drawText(asciiRect, Qt::AlignHCenter | Qt::AlignVCenter, QString(ascii));
+                if (isCursor) {
+                    painter.setPen(QPen(selectBorder, asciiColumnActive_ ? 2 : 1));
+                    painter.drawRect(asciiRect.adjusted(0, 0, -1, -1));
+                }
             }
         }
     }
@@ -873,36 +1378,37 @@ void HexViewWidget::keyPressEvent(QKeyEvent* event)
         event->accept();
         return;
     }
-    if (event->key() == Qt::Key_Tab && hasSelection_) {
+    if (event->key() == Qt::Key_Tab && hasSelection_ && showAsciiColumn_) {
         asciiColumnActive_ = !asciiColumnActive_;
         pendingHexNibble_ = -1;
         viewport()->update();
         event->accept();
         return;
     }
-    if (hasSelection_ && totalLogicalBytes_ > 0) {
+    if (hasSelection_ && availableLogicalBytes() > 0) {
+        const quint64 ownCount = availableLogicalBytes();
         const bool shift = event->modifiers().testFlag(Qt::ShiftModifier);
         bool moved = false;
         if (event->key() == Qt::Key_Left && selectedLogicalOffset_ > 0) {
             --selectedLogicalOffset_;
             moved = true;
-        } else if (event->key() == Qt::Key_Right && selectedLogicalOffset_ + 1 < totalLogicalBytes_) {
+        } else if (event->key() == Qt::Key_Right && selectedLogicalOffset_ + 1 < ownCount) {
             ++selectedLogicalOffset_;
             moved = true;
-        } else if (shift && event->key() == Qt::Key_Up) {
+        } else if (event->key() == Qt::Key_Up) {
             selectedLogicalOffset_ = selectedLogicalOffset_ >= static_cast<quint64>(bytesPerLine_)
                 ? selectedLogicalOffset_ - static_cast<quint64>(bytesPerLine_) : 0;
             moved = true;
-        } else if (shift && event->key() == Qt::Key_Down) {
+        } else if (event->key() == Qt::Key_Down) {
             selectedLogicalOffset_ = (std::min)(
                 selectedLogicalOffset_ + static_cast<quint64>(bytesPerLine_),
-                totalLogicalBytes_ - 1);
+                ownCount - 1);
             moved = true;
         }
         if (moved) {
             if (!shift) selectionAnchorOffset_ = selectedLogicalOffset_;
             pendingHexNibble_ = -1;
-            scrollOffset(selectedLogicalOffset_);
+            ensureLogicalOffsetVisible(selectedLogicalOffset_);
             viewport()->update();
             emitSelectionChanged();
             event->accept();
@@ -1014,7 +1520,7 @@ bool HexViewWidget::hitTestByte(const QPoint& pos, quint64* logicalOut, bool* is
             break;
         }
     }
-    if (column < 0) {
+    if (column < 0 && showAsciiColumn_) {
         const int asciiX = hexX + bytesPerLine_ * bytePitch + groupGap + asciiSeparatorGap(charWidth);
         if (contentX >= asciiX && contentX < asciiX + bytesPerLine_ * charWidth) {
             column = (contentX - asciiX) / charWidth;
@@ -1022,9 +1528,18 @@ bool HexViewWidget::hitTestByte(const QPoint& pos, quint64* logicalOut, bool* is
         }
     }
     if (column < 0) return false;
-    const quint64 logical = toLogicalLine(displayLine)
+    const quint64 visual = toLogicalLine(displayLine)
         * static_cast<quint64>(bytesPerLine_) + static_cast<quint64>(column);
-    if (logical >= totalLogicalBytes_) return false;
+    if (visual >= effectiveVisualBytes()) return false;
+    quint64 logical = visual;
+    bool isGap = false;
+    if (hasAlignmentGaps_) {
+        if (!visualToLogicalOffset(visual, &logical, &isGap) || isGap) {
+            return false;
+        }
+    } else if (logical >= availableLogicalBytes()) {
+        return false;
+    }
     if (logicalOut) *logicalOut = logical;
     if (isAsciiOut) *isAsciiOut = inAscii;
     return true;
@@ -1130,6 +1645,10 @@ void HexViewWidget::contextMenuEvent(QContextMenuEvent* event)
     });
     if (editingEnabled_ && hasSelection_) {
         menu.addSeparator();
+        if (peerView_) {
+            QAction* copyOtherAct = menu.addAction(QString::fromUtf8("复制选中内容到对侧"));
+            connect(copyOtherAct, &QAction::triggered, this, &HexViewWidget::copyToOtherRequested);
+        }
         QAction* insAct = menu.addAction(QString::fromUtf8("插入 00 字节 (Insert)"));
         connect(insAct, &QAction::triggered, this, [this]() {
             insertBytes(selectedLogicalOffset_, QByteArray(1, char(0)));
@@ -1164,6 +1683,58 @@ QByteArray HexViewWidget::readWindow(const QString& path, quint64 offset, int le
     return file.read(length);
 }
 
+QByteArray HexViewWidget::readOwnLogical(quint64 logicalOffset, int length) const
+{
+    if (path_.isEmpty() || length <= 0) {
+        return QByteArray();
+    }
+    const quint64 avail = availableLogicalBytes();
+    if (logicalOffset >= avail) {
+        return QByteArray();
+    }
+    const int want = static_cast<int>((std::min)(avail - logicalOffset, static_cast<quint64>(length)));
+    if (want <= 0 || startOffset_ > static_cast<quint64>((std::numeric_limits<qint64>::max)()) - logicalOffset) {
+        return QByteArray();
+    }
+    return chunks_->data(static_cast<qint64>(startOffset_ + logicalOffset), want);
+}
+
+QByteArray HexViewWidget::readOtherLogical(quint64 otherLogicalOffset, int length) const
+{
+    if (length <= 0) {
+        return QByteArray();
+    }
+    if (peerView_) {
+        return peerView_->readOwnLogical(otherLogicalOffset, length);
+    }
+    if (!otherDevice_ || !otherDevice_->isOpen()) {
+        return QByteArray();
+    }
+    if (otherLogicalOffset >= otherAvailableBytes_) {
+        return QByteArray();
+    }
+    const quint64 avail = compareLengthLimit_ > 0
+        ? (std::min)(otherAvailableBytes_, compareLengthLimit_)
+        : otherAvailableBytes_;
+    if (otherLogicalOffset >= avail) {
+        return QByteArray();
+    }
+    const int want = static_cast<int>((std::min)(avail - otherLogicalOffset, static_cast<quint64>(length)));
+    if (want <= 0
+        || otherStartOffset_ > static_cast<quint64>((std::numeric_limits<qint64>::max)()) - otherLogicalOffset) {
+        return QByteArray();
+    }
+    if (!otherDevice_->seek(static_cast<qint64>(otherStartOffset_ + otherLogicalOffset))) {
+        return QByteArray();
+    }
+    return otherDevice_->read(want);
+}
+
+quint64 HexViewWidget::effectiveVisualBytes() const
+{
+    return hasAlignmentGaps_ ? totalVisualBytes_ : totalLogicalBytes_;
+}
+
 void HexViewWidget::clearEditState()
 {
     undoStack_->clear();
@@ -1194,10 +1765,11 @@ bool HexViewWidget::byteEdited(quint64 logicalOffset) const
 
 quint64 HexViewWidget::physicalTotalLines() const
 {
-    if (totalLogicalBytes_ == 0) {
+    const quint64 bytes = effectiveVisualBytes();
+    if (bytes == 0) {
         return 0;
     }
-    return (totalLogicalBytes_ + static_cast<quint64>(bytesPerLine_) - 1)
+    return (bytes + static_cast<quint64>(bytesPerLine_) - 1)
         / static_cast<quint64>(bytesPerLine_);
 }
 
@@ -1249,15 +1821,16 @@ void HexViewWidget::rebuildDifferenceBands()
 {
     displayBands_.clear();
     const quint64 physicalLines = physicalTotalLines();
+    const quint64 totalBytes = effectiveVisualBytes();
     quint64 displayStart = 0;
     for (int i = 0; i < differenceRanges_.size() && physicalLines > 0; ++i) {
         const quint64 offset = differenceRanges_.at(i).first;
         const quint64 length = differenceRanges_.at(i).second;
-        if (length == 0 || offset >= totalLogicalBytes_) {
+        if (length == 0 || offset >= totalBytes) {
             continue;
         }
-        const quint64 lastByte = length - 1 > totalLogicalBytes_ - 1 - offset
-            ? totalLogicalBytes_ - 1
+        const quint64 lastByte = length - 1 > totalBytes - 1 - offset
+            ? totalBytes - 1
             : offset + length - 1;
         quint64 firstLine = offset / static_cast<quint64>(bytesPerLine_);
         quint64 lastLine = lastByte / static_cast<quint64>(bytesPerLine_);
@@ -1342,9 +1915,11 @@ int HexViewWidget::contentWidth() const
     const int bytePitch = hexBytePitch(charWidth);
     const int groupGap = hexGroupGap(bytesPerLine_, charWidth);
     const int sepGap = asciiSeparatorGap(charWidth);
-    return 12 + offsetDigits() * charWidth + hexAddressGap(charWidth)
-        + bytesPerLine_ * bytePitch + groupGap
-        + sepGap + bytesPerLine_ * charWidth + 6;
+    const int hexWidth = 12 + offsetDigits() * charWidth + hexAddressGap(charWidth)
+        + bytesPerLine_ * bytePitch + groupGap;
+    return showAsciiColumn_
+        ? (hexWidth + sepGap + bytesPerLine_ * charWidth + 6)
+        : (hexWidth + 6);
 }
 
 void HexViewWidget::updateScrollBars()
@@ -1382,5 +1957,6 @@ void HexViewWidget::setFirstLine(quint64 line, bool notify)
     viewport()->update();
     if (notify) {
         emit firstOffsetChanged(firstOffset());
+        emit firstVisualLineChanged(firstLine_);
     }
 }

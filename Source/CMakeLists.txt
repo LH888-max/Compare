@@ -275,8 +275,15 @@ target_link_libraries(bfc_ui_kit
 )
 
 add_library(bfc_ui_binary STATIC
+    ui/binary/binarycomparepage.cpp
+    ui/binary/binarycomparepage.h
+    ui/binary/binarycomparepage_ops.cpp
     ui/binary/binaryreportdialog.cpp
     ui/binary/binaryreportdialog.h
+    ui/binary/hexinspectorbar.cpp
+    ui/binary/hexinspectorbar.h
+    ui/binary/hexsearchbar.cpp
+    ui/binary/hexsearchbar.h
     ui/binary/hexviewwidget.cpp
     ui/binary/hexviewwidget.h
 )
@@ -650,6 +657,7 @@ add_bfc_test(commandline_tests test_commandline commandline bfc_application)
 add_bfc_test(cli_process_tests test_cli_process cli_process bfc_application)
 
 # T2 Isolated Module UI tests (each links ONLY its own module + bfc_ui_test_support)
+add_bfc_test(tests test_binarycomparepage binarycomparepage bfc_ui_binary)
 add_bfc_test(archive_ui_tests test_archivecomparedialog archivecomparedialog bfc_ui_viewers)
 add_bfc_test(executable_ui_tests test_executablecomparedialog executablecomparedialog bfc_ui_viewers)
 target_sources(test_executablecomparedialog PRIVATE executable_ui_tests/test_version.rc)
