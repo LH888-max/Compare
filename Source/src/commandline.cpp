@@ -649,7 +649,7 @@ bool saveDifferenceImage(const QString& path,
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG")
         || !file.commit()) {
-        *error = text("无法原子保存 PNG 差异图：") + file.errorString();
+        *error = text("无法保存 PNG 差异图：") + file.errorString();
         return false;
     }
     return true;
@@ -704,24 +704,24 @@ bool isCliRequest(int argc, char* argv[])
 int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOutput)
 {
     QCommandLineParser parser;
-    parser.setApplicationDescription(text("超大二进制文件比对工具命令行模式"));
+    parser.setApplicationDescription(text("Compare 对比大师命令行模式"));
     parser.addPositionalArgument(text("路径"),
                                  text("比较模式：左侧、右侧；文本合并：基准、左侧、右侧。"),
                                  text("[路径...]"));
     const QCommandLineOption binaryOption(QStringLiteral("binary-compare"),
-                                          text("执行流式二进制比较。"));
+                                          text("执行二进制比较。"));
     const QCommandLineOption textOption(QStringLiteral("text-compare"),
-                                        text("执行流式 UTF-8 文本比较。"));
+                                        text("执行文本比较。"));
     const QCommandLineOption textMergeOption(QStringLiteral("text-merge"),
-                                              text("执行三方 UTF-8 文本合并。"));
+                                              text("执行三方文本合并。"));
     const QCommandLineOption tableOption(QStringLiteral("table-compare"),
-                                         text("执行流式 CSV/TSV、HTML 单表或 XLSX 工作表比较。"));
+                                         text("执行 CSV/TSV、HTML 表格或 XLSX 工作表比较。"));
     const QCommandLineOption executableOption(QStringLiteral("executable-compare"),
                                               text("比较 Windows EXE/DLL 版本信息。"));
     const QCommandLineOption mediaOption(QStringLiteral("media-compare"),
                                          text("比较 MP3/FLAC/WAV/Ogg/Opus/MP4/M4A 媒体标签。"));
     const QCommandLineOption registryOption(QStringLiteral("registry-compare"),
-                                             text("流式比较两个 .reg 注册表导出。"));
+                                             text("比较两个 .reg 注册表导出文件。"));
     const QCommandLineOption folderOption(QStringLiteral("folder-compare"),
                                           text("递归比较两个文件夹。"));
     const QCommandLineOption imageOption(QStringLiteral("image-compare"),
@@ -747,9 +747,9 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     const QCommandLineOption continueOption(QStringLiteral("continue-after-limit"),
                                             text("达到保留上限后继续扫描剩余范围。"));
     const QCommandLineOption reportOption(QStringLiteral("report"),
-                                          text("原子写入 UTF-8 BOM CSV 报告。"), text("路径"));
+                                          text("写入 UTF-8 BOM CSV 或 HTML 报告。"), text("路径"));
     const QCommandLineOption progressOption(QStringLiteral("progress"),
-                                            text("向标准错误输出流式进度。"));
+                                            text("向标准错误输出比较进度。"));
     const QCommandLineOption ignoreWhitespaceOption(QStringLiteral("ignore-whitespace"),
                                                      text("文本比较时忽略空白差异。"));
     const QCommandLineOption ignoreLeadWsOption(QStringLiteral("ignore-lead-ws"),
@@ -786,7 +786,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
                                             text("单个文本片段上限 KiB，范围 1..65536。"),
                                             text("KiB"), QStringLiteral("256"));
     const QCommandLineOption mergeOutputOption(QStringLiteral("merge-output"),
-                                                text("原子写入三方文本合并结果。"), text("路径"));
+                                                text("写入三方文本合并结果。"), text("路径"));
     const QCommandLineOption mergeInputOption(QStringLiteral("merge-input-mib"),
                                                text("三个合并输入的总内存上限 MiB，范围 1..512。"),
                                                text("MiB"), QStringLiteral("64"));
@@ -812,7 +812,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     const QCommandLineOption dateTimeToleranceOption(QStringLiteral("datetime-tolerance-seconds"),
                                                       text("表格日期时间容差秒。"), text("秒"), QStringLiteral("0"));
     const QCommandLineOption sortByKeyOption(QStringLiteral("sort-by-key"),
-                                              text("按复合关键列执行有界内存外部排序。"));
+                                              text("按复合关键列排序后再比较。"));
     const QCommandLineOption sortMemoryOption(QStringLiteral("sort-memory-mib"),
                                                text("外部排序内存 MiB，范围 1..512。"), text("MiB"), QStringLiteral("64"));
     const QCommandLineOption sortTempOption(QStringLiteral("sort-temp"),
@@ -860,7 +860,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     const QCommandLineOption ignoreAlphaOption(QStringLiteral("ignore-alpha"),
                                                text("图像比较时忽略 Alpha 通道。"));
     const QCommandLineOption differenceImageOption(QStringLiteral("difference-image"),
-                                                   text("原子写入 PNG 差异图。"), text("路径"));
+                                                   text("保存 PNG 差异图。"), text("路径"));
     const QCommandLineOption archiveTimestampOption(
         QStringLiteral("compare-archive-timestamps"),
         text("压缩包条目比较时包含 DOS 时间戳。"));
@@ -1061,7 +1061,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
 
     if (textMode) {
         if (parser.isSet(allOption)) {
-            return invocationError(text("--all-differences 不适用于有界内存文本比较。"),
+            return invocationError(text("--all-differences 仅适用于二进制比较，不适用于文本比较。"),
                                    output, errorOutput);
         }
         textcompare::TextCompareOptions textOptions;

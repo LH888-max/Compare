@@ -1,6 +1,7 @@
 #include "formatregistry.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QSettings>
 
@@ -120,14 +121,70 @@ QString fileDialogFilter(const QString& id)
 
 namespace {
 
+bool isPlainTextTableExt(const QString& ext)
+{
+    return ext == QLatin1String("csv")
+        || ext == QLatin1String("tsv")
+        || ext == QLatin1String("tab");
+}
+
+bool isKnownBinaryExt(const QString& ext)
+{
+    static const QStringList kBinaryExts = {
+        QStringLiteral("bin"), QStringLiteral("dat"), QStringLiteral("raw"),
+        QStringLiteral("o"), QStringLiteral("obj"), QStringLiteral("lib"),
+        QStringLiteral("a"), QStringLiteral("so"), QStringLiteral("dylib"),
+        QStringLiteral("pdb"), QStringLiteral("iso"), QStringLiteral("img"),
+        QStringLiteral("class"), QStringLiteral("pyc"), QStringLiteral("wasm"),
+        QStringLiteral("sqlite"), QStringLiteral("db"), QStringLiteral("doc"),
+        QStringLiteral("xls"), QStringLiteral("ppt"), QStringLiteral("pptx"),
+        QStringLiteral("pdf"), QStringLiteral("docx")
+    };
+    return kBinaryExts.contains(ext);
+}
+
+bool looksLikeLocalTextFile(const QString& path)
+{
+    const QFileInfo info(path);
+    if (!info.exists() || !info.isFile() || info.size() <= 0) {
+        return false;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+    const QByteArray sample = file.read(4096);
+    if (sample.isEmpty()) {
+        return false;
+    }
+    // UTF-16 BOM counts as text.
+    if (sample.size() >= 2) {
+        const unsigned char b0 = static_cast<unsigned char>(sample[0]);
+        const unsigned char b1 = static_cast<unsigned char>(sample[1]);
+        if ((b0 == 0xFF && b1 == 0xFE) || (b0 == 0xFE && b1 == 0xFF)) {
+            return true;
+        }
+    }
+    int controlBytes = 0;
+    for (char ch : sample) {
+        const unsigned char u = static_cast<unsigned char>(ch);
+        if (u == 0) {
+            return false;
+        }
+        if (u < 0x20 && u != '\t' && u != '\n' && u != '\r' && u != '\f') {
+            ++controlBytes;
+        }
+    }
+    return controlBytes * 20 <= sample.size();
+}
+
 QString classifySingleFile(const QString& path)
 {
     const QFileInfo info(path);
     const QString fileName = info.fileName();
     const QString ext = info.suffix().toLower();
     if (ext == QLatin1String("xlsx") || ext == QLatin1String("csv")
-        || ext == QLatin1String("tsv") || ext == QLatin1String("tab")
-        || ext == QLatin1String("html") || ext == QLatin1String("htm")) {
+        || ext == QLatin1String("tsv") || ext == QLatin1String("tab")) {
         return QStringLiteral("table");
     }
     if (ext == QLatin1String("png") || ext == QLatin1String("jpg")
@@ -162,32 +219,48 @@ QString classifySingleFile(const QString& path)
     }
     static const QStringList kTextExts = {
         QStringLiteral("txt"), QStringLiteral("md"), QStringLiteral("markdown"),
-        QStringLiteral("log"), QStringLiteral("ini"), QStringLiteral("cfg"),
-        QStringLiteral("conf"), QStringLiteral("toml"), QStringLiteral("yaml"),
-        QStringLiteral("yml"), QStringLiteral("json"), QStringLiteral("xml"),
-        QStringLiteral("sql"), QStringLiteral("sh"), QStringLiteral("bat"),
+        QStringLiteral("html"), QStringLiteral("htm"), QStringLiteral("xhtml"),
+        QStringLiteral("svg"), QStringLiteral("log"), QStringLiteral("ini"),
+        QStringLiteral("cfg"), QStringLiteral("conf"), QStringLiteral("toml"),
+        QStringLiteral("yaml"), QStringLiteral("yml"), QStringLiteral("json"),
+        QStringLiteral("xml"), QStringLiteral("sql"), QStringLiteral("sh"),
+        QStringLiteral("bash"), QStringLiteral("zsh"), QStringLiteral("bat"),
         QStringLiteral("cmd"), QStringLiteral("ps1"), QStringLiteral("psm1"),
         QStringLiteral("c"), QStringLiteral("h"), QStringLiteral("cc"),
         QStringLiteral("cpp"), QStringLiteral("cxx"), QStringLiteral("hpp"),
-        QStringLiteral("hh"), QStringLiteral("cs"), QStringLiteral("java"),
-        QStringLiteral("kt"), QStringLiteral("py"), QStringLiteral("js"),
-        QStringLiteral("mjs"), QStringLiteral("cjs"), QStringLiteral("ts"),
-        QStringLiteral("tsx"), QStringLiteral("jsx"), QStringLiteral("css"),
-        QStringLiteral("scss"), QStringLiteral("less"), QStringLiteral("vue"),
-        QStringLiteral("svelte"), QStringLiteral("go"), QStringLiteral("rs"),
-        QStringLiteral("rb"), QStringLiteral("php"), QStringLiteral("swift"),
-        QStringLiteral("lua"), QStringLiteral("qml"), QStringLiteral("qss"),
-        QStringLiteral("cmake"), QStringLiteral("gradle"), QStringLiteral("properties"),
-        QStringLiteral("env"), QStringLiteral("gitignore"), QStringLiteral("gitattributes"),
-        QStringLiteral("editorconfig"), QStringLiteral("iss"), QStringLiteral("isl"),
-        QStringLiteral("rc"), QStringLiteral("def")
+        QStringLiteral("hh"), QStringLiteral("hxx"), QStringLiteral("inl"),
+        QStringLiteral("ipp"), QStringLiteral("tpp"), QStringLiteral("cs"),
+        QStringLiteral("java"), QStringLiteral("kt"), QStringLiteral("py"),
+        QStringLiteral("js"), QStringLiteral("mjs"), QStringLiteral("cjs"),
+        QStringLiteral("ts"), QStringLiteral("tsx"), QStringLiteral("jsx"),
+        QStringLiteral("css"), QStringLiteral("scss"), QStringLiteral("less"),
+        QStringLiteral("vue"), QStringLiteral("svelte"), QStringLiteral("go"),
+        QStringLiteral("rs"), QStringLiteral("rb"), QStringLiteral("php"),
+        QStringLiteral("swift"), QStringLiteral("lua"), QStringLiteral("qml"),
+        QStringLiteral("qss"), QStringLiteral("cmake"), QStringLiteral("gradle"),
+        QStringLiteral("properties"), QStringLiteral("env"), QStringLiteral("gitignore"),
+        QStringLiteral("gitattributes"), QStringLiteral("editorconfig"),
+        QStringLiteral("iss"), QStringLiteral("isl"), QStringLiteral("rc"),
+        QStringLiteral("def"), QStringLiteral("pro"), QStringLiteral("pri"),
+        QStringLiteral("qrc"), QStringLiteral("ui"), QStringLiteral("csproj"),
+        QStringLiteral("sln"), QStringLiteral("vcxproj"), QStringLiteral("props"),
+        QStringLiteral("targets"), QStringLiteral("plist"), QStringLiteral("proto"),
+        QStringLiteral("graphql"), QStringLiteral("diff"), QStringLiteral("patch"),
+        QStringLiteral("rst"), QStringLiteral("tex"), QStringLiteral("inf"),
+        QStringLiteral("manifest"), QStringLiteral("dart"), QStringLiteral("zig"),
+        QStringLiteral("scala"), QStringLiteral("groovy"), QStringLiteral("pl"),
+        QStringLiteral("r"), QStringLiteral("m"), QStringLiteral("mm"),
+        QStringLiteral("asm"), QStringLiteral("s")
     };
     static const QStringList kTextNames = {
         QStringLiteral("cmakelists.txt"), QStringLiteral("makefile"),
         QStringLiteral("dockerfile"), QStringLiteral("license"),
         QStringLiteral("readme")
     };
-    if (kTextExts.contains(ext) || kTextNames.contains(fileName.toLower())) {
+    if (kTextExts.contains(ext) || kTextNames.contains(lowerName)) {
+        return QStringLiteral("text");
+    }
+    if (!isKnownBinaryExt(ext) && looksLikeLocalTextFile(path)) {
         return QStringLiteral("text");
     }
     return QStringLiteral("binary");
@@ -211,6 +284,18 @@ QString routeWorkflow(const QString& leftPath, const QString& rightPath)
         if (isEnabled(ruleIdForWorkflow(leftKind))) {
             return leftKind;
         }
+    }
+    // Cross-extension plain-text pair (e.g. .txt vs .csv/.tsv, or .html vs .txt)
+    const QString leftExt = QFileInfo(leftPath).suffix().toLower();
+    const QString rightExt = QFileInfo(rightPath).suffix().toLower();
+    const bool leftTextLike = (leftKind == QLatin1String("text"))
+        || (leftKind == QLatin1String("table") && isPlainTextTableExt(leftExt))
+        || (leftKind == QLatin1String("registry"));
+    const bool rightTextLike = (rightKind == QLatin1String("text"))
+        || (rightKind == QLatin1String("table") && isPlainTextTableExt(rightExt))
+        || (rightKind == QLatin1String("registry"));
+    if (leftTextLike && rightTextLike && isEnabled(QStringLiteral("text"))) {
+        return QStringLiteral("text");
     }
     return QStringLiteral("binary");
 }

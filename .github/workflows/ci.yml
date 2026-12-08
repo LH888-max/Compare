@@ -35,7 +35,7 @@ jobs:
         shell: pwsh
         run: |
           $vcvars = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
-          cmd /c "`"$vcvars`" && cmake -S Source -B _build/ci-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$env:Qt6_DIR"
+          cmd /c "`"$vcvars`" && cmake -S Source -B _build/ci-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DBFC_OFFSCREEN_TESTS=ON -DCMAKE_PREFIX_PATH=$env:Qt6_DIR"
 
       - name: Build (Release)
         shell: pwsh

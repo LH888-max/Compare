@@ -280,7 +280,7 @@ bool saveCompareWorkspace(const QString& path,
     const QByteArray data = QJsonDocument(root).toJson(QJsonDocument::Indented);
     if (file.write(data) != data.size() || !file.commit()) {
         if (error) {
-            *error = text("无法原子保存工作区文件：") + file.errorString();
+            *error = text("无法保存工作区文件：") + file.errorString();
         }
         return false;
     }

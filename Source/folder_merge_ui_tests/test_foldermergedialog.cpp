@@ -1,4 +1,5 @@
 #include "foldermergedialog.h"
+#include "bfc_ui_test_support.h"
 
 #include <QApplication>
 #include <QDir>
@@ -20,7 +21,15 @@ bool writeFile(const QString& path, const QByteArray& data)
 
 int main(int argc, char** argv)
 {
-    QApplication app(argc, argv);
+    bfctest::BfcUiTestApp testApp(argc, argv);
+    if (!testApp.isValid()) return 1;
+    {
+        FolderMergeDialog contractPage;
+        QString contractError;
+        if (!bfctest::verifyWorkflowPageContract(&contractPage, &contractPage, &contractError)) {
+            return 1;
+        }
+    }
     QTemporaryDir temp;
     if (!temp.isValid()) return 1;
     const QString left = temp.filePath("left");

@@ -232,7 +232,7 @@ bool saveWorkflowSession(const QString& path,
     const QByteArray data = QJsonDocument(root).toJson(QJsonDocument::Indented);
     if (file.write(data) != data.size() || !file.commit()) {
         if (error) {
-            *error = QString::fromUtf8("无法原子保存工作流会话文件：")
+            *error = QString::fromUtf8("无法保存工作流会话文件：")
                 + file.errorString();
         }
         return false;

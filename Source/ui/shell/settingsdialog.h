@@ -1,0 +1,59 @@
+#ifndef SETTINGSDIALOG_H
+#define SETTINGSDIALOG_H
+
+#include <QDialog>
+#include <QVector>
+
+class QCheckBox;
+class QComboBox;
+class QKeySequenceEdit;
+class QLabel;
+class QListWidget;
+class QPlainTextEdit;
+class QPushButton;
+class QSlider;
+class QStackedWidget;
+class QTableWidget;
+
+class SettingsDialog : public QDialog {
+    Q_OBJECT
+
+public:
+    explicit SettingsDialog(QWidget* parent = 0);
+
+public slots:
+    void accept() override;
+
+private:
+    void saveAppearanceSettings();
+    void saveFormatSettings();
+    void savePaletteAndShortcuts();
+    void resetFormatChecks();
+    void updateFontPreview();
+    void checkShortcutConflicts();
+    bool previewPaletteDark() const;
+    void refreshPaletteSwatches();
+
+    QListWidget* navList_;
+    QStackedWidget* pageStack_;
+    QComboBox* themeCombo_;
+    QComboBox* accentCombo_;
+    QComboBox* startupCombo_;
+    QComboBox* monoFamilyCombo_;
+    QSlider* monoSizeSlider_;
+    QLabel* monoSizeLabel_;
+    QPlainTextEdit* fontPreview_;
+    QVector<QCheckBox*> formatChecks_;
+    QVector<QString> formatIds_;
+    QVector<QColor> pendingDiffColorsLight_;
+    QVector<QColor> pendingDiffColorsDark_;
+    bool paletteDirtyLight_ = false;
+    bool paletteDirtyDark_ = false;
+    QVector<QPushButton*> paletteSwatches_;
+    QTableWidget* shortcutTable_ = nullptr;
+    QVector<QKeySequenceEdit*> shortcutEdits_;
+    QVector<QString> shortcutIds_;
+    QLabel* shortcutConflictLabel_ = nullptr;
+};
+
+#endif // SETTINGSDIALOG_H

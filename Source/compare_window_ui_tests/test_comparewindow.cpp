@@ -1,5 +1,8 @@
 #include "comparewindow.h"
 #include "apptheme.h"
+#include "bfc_ui_test_support.h"
+#include "preferencesbus.h"
+#include "settingsdialog.h"
 #include "comparethread.h"
 #include "appversion.h"
 #include "binaryreportdialog.h"
@@ -90,6 +93,7 @@
 #include <QQuickWidget>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QShortcut>
 #include <QTextCursor>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -238,6 +242,7 @@ private slots:
     void folderChildStepNavigation();
     void folderChildOrphanCopyAndNext();
     void legacyRestore();
+    void preferencesBusAndShortcuts();
     void visualShowcase();
 
 private:
@@ -6228,6 +6233,93 @@ void WindowTests::legacyRestore()
     QVERIFY(lineBytesEdit != 0 && stopCheck != 0);
     QCOMPARE(lineBytesEdit->text(), QStringLiteral("32"));
     QVERIFY(stopCheck->isChecked());
+}
+
+void WindowTests::preferencesBusAndShortcuts()
+{
+    apptheme::resetCustomShortcuts();
+    apptheme::resetDiffColors();
+    apptheme::setMode(apptheme::Mode::Light);
+    apptheme::setMonoFontSize(10);
+
+    // 1. SettingsDialog theme switch must not cross-contaminate Dark diff palette with Light colors.
+    const QColor expectedDarkDiff = apptheme::defaultDiffColor(apptheme::DiffColorRole::Different, true);
+    const QColor expectedLightDiff = apptheme::defaultDiffColor(apptheme::DiffColorRole::Different, false);
+    QVERIFY(expectedDarkDiff != expectedLightDiff);
+    {
+        SettingsDialog dlg;
+        auto* themeCombo = dlg.findChild<QComboBox*>(QStringLiteral("settingsThemeMode"));
+        QVERIFY(themeCombo != nullptr);
+        const int darkIdx = themeCombo->findData(QStringLiteral("dark"));
+        QVERIFY(darkIdx >= 0);
+        themeCombo->setCurrentIndex(darkIdx);
+        dlg.accept();
+    }
+    QCOMPARE(apptheme::diffColor(apptheme::DiffColorRole::Different, true), expectedDarkDiff);
+    QCOMPARE(apptheme::diffColor(apptheme::DiffColorRole::Different, false), expectedLightDiff);
+
+    // 2. Multi-window PreferencesBus broadcast + live mono font + all 13/13 custom shortcuts.
+    CompareWindow win1;
+    CompareWindow win2;
+    win2.launchWorkflow(QStringLiteral("text"));
+
+    const QVector<apptheme::ShortcutEntry> defs = apptheme::shortcutDefinitions();
+    QCOMPARE(defs.size(), 13);
+    const QStringList customSeqs = {
+        QStringLiteral("Ctrl+Alt+K"),
+        QStringLiteral("Ctrl+Alt+N"),
+        QStringLiteral("Ctrl+F5"),
+        QStringLiteral("Ctrl+Shift+Esc"),
+        QStringLiteral("Ctrl+F8"),
+        QStringLiteral("Ctrl+F7"),
+        QStringLiteral("Ctrl+Alt+F"),
+        QStringLiteral("Ctrl+Alt+H"),
+        QStringLiteral("Ctrl+Alt+G"),
+        QStringLiteral("Ctrl+Alt+P"),
+        QStringLiteral("Ctrl+Alt+D"),
+        QStringLiteral("Ctrl+Alt+T"),
+        QStringLiteral("Ctrl+Alt+C")
+    };
+    for (int i = 0; i < defs.size(); ++i) {
+        apptheme::setCustomShortcut(defs.at(i).id, customSeqs.at(i));
+    }
+    apptheme::setMonoFontSize(14);
+    PreferencesBus::instance().notifyAllChanged();
+    QCoreApplication::processEvents();
+
+    // Verify all 13/13 shortcut IDs are bound and updated across windows + Text tab.
+    QSet<QString> boundIds;
+    for (CompareWindow* w : {&win1, &win2}) {
+        for (QShortcut* sc : w->findChildren<QShortcut*>()) {
+            const QString id = sc->property("customShortcutId").toString();
+            if (!id.isEmpty()) {
+                QCOMPARE(sc->key(), QKeySequence(apptheme::customShortcut(id)));
+                boundIds.insert(id);
+            }
+        }
+        for (QAction* act : w->findChildren<QAction*>()) {
+            const QString id = act->property("customShortcutId").toString();
+            if (!id.isEmpty()) {
+                QCOMPARE(act->shortcut(), QKeySequence(apptheme::customShortcut(id)));
+                boundIds.insert(id);
+            }
+        }
+    }
+    for (const apptheme::ShortcutEntry& def : defs) {
+        QVERIFY2(boundIds.contains(def.id), qPrintable(QStringLiteral("Unbound shortcut id: ") + def.id));
+    }
+
+    // Verify mono font hot-refreshed on TextCompareDialog editor in win2.
+    auto* textLeft = win2.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+    QVERIFY(textLeft != nullptr);
+    QCOMPARE(textLeft->font().pointSize(), 14);
+
+    // Restore clean defaults for subsequent tests.
+    apptheme::resetCustomShortcuts();
+    apptheme::resetDiffColors();
+    apptheme::setMode(apptheme::Mode::Light);
+    apptheme::setMonoFontSize(10);
+    PreferencesBus::instance().notifyAllChanged();
 }
 
 QTEST_MAIN(WindowTests)

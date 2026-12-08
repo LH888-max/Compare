@@ -1,4 +1,5 @@
 #include "tablecomparedialog.h"
+#include "bfc_ui_test_support.h"
 #include "apptheme.h"
 #include "apptheme.h"
 
@@ -48,7 +49,18 @@ bool writeFile(const QString& path, const QByteArray& data)
 
 int main(int argc, char* argv[])
 {
-    QApplication app(argc, argv);
+    bfctest::BfcUiTestApp testApp(argc, argv);
+    if (!require(testApp.isValid(), "UI test sandbox should initialize")) {
+        return 1;
+    }
+    {
+        TableCompareDialog contractPage{QString{}, QString{}};
+        QString contractError;
+        if (!require(bfctest::verifyWorkflowPageContract(&contractPage, &contractPage, &contractError),
+                     contractError.toUtf8().constData())) {
+            return 1;
+        }
+    }
     QTemporaryDir directory;
     if (!require(directory.isValid(), "temporary directory should be valid")) {
         return 1;

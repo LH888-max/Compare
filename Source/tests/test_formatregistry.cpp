@@ -88,6 +88,28 @@ void FormatRegistryTests::stateReset()
              QStringLiteral("binary"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.txt"), QStringLiteral("b.bin")),
              QStringLiteral("binary"));
+    // v6.1.0-1: HTML should route to text (not table), and cross-extension text files should route to text
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.html"), QStringLiteral("b.htm")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.txt"), QStringLiteral("b.csv")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.reg"), QStringLiteral("b.txt")),
+             QStringLiteral("text"));
+    {
+        QTemporaryDir sampleDir;
+        QVERIFY(sampleDir.isValid());
+        const QString customA = sampleDir.filePath(QStringLiteral("left.customtext"));
+        const QString customB = sampleDir.filePath(QStringLiteral("right.othertext"));
+        QFile fa(customA), fb(customB);
+        QVERIFY(fa.open(QIODevice::WriteOnly));
+        QVERIFY(fb.open(QIODevice::WriteOnly));
+        fa.write("hello world\n");
+        fb.write("hello compare\n");
+        fa.close();
+        fb.close();
+        QCOMPARE(formatregistry::routeWorkflow(customA, customB), QStringLiteral("text"));
+        QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.txt"), customB), QStringLiteral("text"));
+    }
 
     formatregistry::setEnabled(QStringLiteral("table"), false);
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.xlsx"), QStringLiteral("b.xlsx")),

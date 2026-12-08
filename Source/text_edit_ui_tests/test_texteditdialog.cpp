@@ -1,4 +1,5 @@
 #include "texteditdialog.h"
+#include "bfc_ui_test_support.h"
 
 #include <QApplication>
 #include <QComboBox>
@@ -40,7 +41,9 @@ QByteArray readFile(const QString& path)
 
 int main(int argc, char* argv[])
 {
-    QApplication app(argc, argv);
+    bfctest::BfcUiTestApp testApp(argc, argv);
+    if (!require(testApp.isValid(), "UI test sandbox should initialize")) return 1;
+    QApplication& app = testApp.app();
     QTemporaryDir directory;
     if (!require(directory.isValid(), "temporary directory should be valid")) return 1;
     const QString left = directory.filePath(QStringLiteral("left.txt"));

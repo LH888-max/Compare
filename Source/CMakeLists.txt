@@ -115,6 +115,8 @@ target_link_libraries(bfc_domain
 add_library(bfc_algorithms STATIC
     src/archivecomparer.cpp
     src/archivecomparer.h
+    src/atomicdocumentwriter.cpp
+    src/atomicdocumentwriter.h
     src/executablecomparer.cpp
     src/executablecomparer.h
     src/filecomparer.cpp
@@ -161,6 +163,8 @@ target_link_libraries(bfc_algorithms
 add_library(bfc_execution STATIC
     src/archivecomparethread.cpp
     src/archivecomparethread.h
+    src/asynctaskhost.cpp
+    src/asynctaskhost.h
     src/comparethread.cpp
     src/comparethread.h
     src/executablecomparethread.cpp
@@ -242,67 +246,131 @@ add_library(bfc_application STATIC
 target_compile_options(bfc_application PRIVATE /utf-8)
 target_link_libraries(bfc_application PUBLIC bfc_infrastructure)
 
-# --- Layer 6: bfc_ui (Shell, workflow pages, views, QML Home adapter) ---
+# --- Layer 6: Modular UI layer (bfc_ui_kit + 6 isolated feature modules + bfc_shell) ---
 
-add_library(bfc_ui STATIC
-    src/apptheme.cpp
-    src/apptheme.h
-    src/archivecomparedialog.cpp
-    src/archivecomparedialog.h
-    src/binaryreportdialog.cpp
-    src/binaryreportdialog.h
-    src/cmdpalette.cpp
-    src/cmdpalette.h
-    src/comparewindow.cpp
-    src/comparewindow.h
-    src/diffoverviewwidget.cpp
-    src/diffoverviewwidget.h
-    src/executablecomparedialog.cpp
-    src/executablecomparedialog.h
-    src/foldercomparedialog.cpp
-    src/foldercomparedialog.h
-    src/foldermergedialog.cpp
-    src/foldermergedialog.h
-    src/helpdialog.cpp
-    src/helpdialog.h
-    src/hexviewwidget.cpp
-    src/hexviewwidget.h
-    src/imagecomparedialog.cpp
-    src/imagecomparedialog.h
-    src/mediacomparedialog.cpp
-    src/mediacomparedialog.h
-    src/pairedresultview.cpp
-    src/pairedresultview.h
-    src/printbus.cpp
-    src/printbus.h
-    src/registrycomparedialog.cpp
-    src/registrycomparedialog.h
-    src/responsivecommandbar.cpp
-    src/responsivecommandbar.h
-    src/settingsdialog.cpp
-    src/settingsdialog.h
-    src/tablecomparedialog.cpp
-    src/tablecomparedialog.h
-    src/textcomparedialog.cpp
-    src/textcomparedialog.h
-    src/texteditdialog.cpp
-    src/texteditdialog.h
-    src/textmergedialog.cpp
-    src/textmergedialog.h
-    src/textsyntax.cpp
-    src/textsyntax.h
-    src/titlebar.cpp
-    src/titlebar.h
-    src/workflowux.cpp
-    src/workflowux.h
+add_library(bfc_ui_kit STATIC
+    ui/kit/apptheme.cpp
+    ui/kit/apptheme.h
+    ui/kit/diffoverviewwidget.cpp
+    ui/kit/diffoverviewwidget.h
+    ui/kit/iworkflowpage.h
+    ui/kit/pairedresultview.cpp
+    ui/kit/pairedresultview.h
+    ui/kit/preferencesbus.cpp
+    ui/kit/preferencesbus.h
+    ui/kit/printbus.cpp
+    ui/kit/printbus.h
+    ui/kit/responsivecommandbar.cpp
+    ui/kit/responsivecommandbar.h
+    ui/kit/titlebar.cpp
+    ui/kit/titlebar.h
+    ui/kit/workflowux.cpp
+    ui/kit/workflowux.h
 )
-target_compile_options(bfc_ui PRIVATE /utf-8)
-target_link_libraries(bfc_ui
+target_include_directories(bfc_ui_kit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/kit")
+target_compile_options(bfc_ui_kit PRIVATE /utf-8)
+target_link_libraries(bfc_ui_kit
     PUBLIC bfc_application Qt6::Widgets
-    PRIVATE Qt6::PrintSupport Qt6::Qml Qt6::QuickControls2 Qt6::QuickWidgets Qt6::Svg bfc_qhexedit2
+    PRIVATE Qt6::PrintSupport Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg
 )
 
-# --- Build-time dependency boundary guard ---
+add_library(bfc_ui_binary STATIC
+    ui/binary/binaryreportdialog.cpp
+    ui/binary/binaryreportdialog.h
+    ui/binary/hexviewwidget.cpp
+    ui/binary/hexviewwidget.h
+)
+target_include_directories(bfc_ui_binary PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary")
+target_compile_options(bfc_ui_binary PRIVATE /utf-8)
+target_link_libraries(bfc_ui_binary
+    PUBLIC bfc_ui_kit
+    PRIVATE bfc_qhexedit2
+)
+
+add_library(bfc_ui_text STATIC
+    ui/text/textcomparedialog.cpp
+    ui/text/textcomparedialog.h
+    ui/text/texteditdialog.cpp
+    ui/text/texteditdialog.h
+    ui/text/textmergedialog.cpp
+    ui/text/textmergedialog.h
+    ui/text/textsyntax.cpp
+    ui/text/textsyntax.h
+)
+target_include_directories(bfc_ui_text PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/text")
+target_compile_options(bfc_ui_text PRIVATE /utf-8)
+target_link_libraries(bfc_ui_text PUBLIC bfc_ui_kit)
+
+add_library(bfc_ui_folder STATIC
+    ui/folder/foldercomparedialog.cpp
+    ui/folder/foldercomparedialog.h
+    ui/folder/foldermergedialog.cpp
+    ui/folder/foldermergedialog.h
+)
+target_include_directories(bfc_ui_folder PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder")
+target_compile_options(bfc_ui_folder PRIVATE /utf-8)
+target_link_libraries(bfc_ui_folder PUBLIC bfc_ui_kit)
+
+add_library(bfc_ui_table STATIC
+    ui/table/tablecomparedialog.cpp
+    ui/table/tablecomparedialog.h
+)
+target_include_directories(bfc_ui_table PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/table")
+target_compile_options(bfc_ui_table PRIVATE /utf-8)
+target_link_libraries(bfc_ui_table PUBLIC bfc_ui_kit)
+
+add_library(bfc_ui_image STATIC
+    ui/image/imagecomparedialog.cpp
+    ui/image/imagecomparedialog.h
+)
+target_include_directories(bfc_ui_image PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/image")
+target_compile_options(bfc_ui_image PRIVATE /utf-8)
+target_link_libraries(bfc_ui_image PUBLIC bfc_ui_kit)
+
+add_library(bfc_ui_viewers STATIC
+    ui/viewers/archivecomparedialog.cpp
+    ui/viewers/archivecomparedialog.h
+    ui/viewers/executablecomparedialog.cpp
+    ui/viewers/executablecomparedialog.h
+    ui/viewers/mediacomparedialog.cpp
+    ui/viewers/mediacomparedialog.h
+    ui/viewers/registrycomparedialog.cpp
+    ui/viewers/registrycomparedialog.h
+)
+target_include_directories(bfc_ui_viewers PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
+target_compile_options(bfc_ui_viewers PRIVATE /utf-8)
+target_link_libraries(bfc_ui_viewers PUBLIC bfc_ui_kit)
+
+add_library(bfc_shell STATIC
+    ui/shell/cmdpalette.cpp
+    ui/shell/cmdpalette.h
+    ui/shell/comparewindow.cpp
+    ui/shell/comparewindow.h
+    ui/shell/helpdialog.cpp
+    ui/shell/helpdialog.h
+    ui/shell/settingsdialog.cpp
+    ui/shell/settingsdialog.h
+)
+target_include_directories(bfc_shell PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/shell")
+target_compile_options(bfc_shell PRIVATE /utf-8)
+target_link_libraries(bfc_shell
+    PUBLIC bfc_ui_kit
+    PRIVATE
+        bfc_ui_binary
+        bfc_ui_text
+        bfc_ui_folder
+        bfc_ui_table
+        bfc_ui_image
+        bfc_ui_viewers
+        Qt6::PrintSupport
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::QuickWidgets
+        Qt6::Svg
+)
+
+# --- Build-time dependency boundary guard (A5 vertical + A6 horizontal) ---
 
 function(bfc_collect_deps target out_var visited_var)
     set(visited "${${visited_var}}")
@@ -352,10 +420,20 @@ function(bfc_assert_no_forbidden_deps target)
     endforeach()
 endfunction()
 
+set(BFC_UI_FEATURE_MODULES
+    bfc_ui_binary
+    bfc_ui_text
+    bfc_ui_folder
+    bfc_ui_table
+    bfc_ui_image
+    bfc_ui_viewers
+)
 set(BFC_UI_AND_QML_DEPS
     Qt6::Widgets Qt6::PrintSupport Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickWidgets Qt6::Svg
-    bfc_ui bfc_qhexedit2
+    bfc_ui_kit ${BFC_UI_FEATURE_MODULES} bfc_shell bfc_qhexedit2
 )
+
+# A5 vertical guard: headless core layers must never link Widgets/QML or any UI library
 bfc_assert_no_forbidden_deps(bfc_domain FORBIDDEN
     Qt6::Gui Qt6::GuiPrivate ${BFC_UI_AND_QML_DEPS}
     bfc_qxlsx bfc_algorithms bfc_execution bfc_infrastructure bfc_application)
@@ -370,7 +448,28 @@ bfc_assert_no_forbidden_deps(bfc_infrastructure FORBIDDEN
     bfc_application)
 bfc_assert_no_forbidden_deps(bfc_application FORBIDDEN
     ${BFC_UI_AND_QML_DEPS})
-message(STATUS "A5 architecture guard: 6-layer unidirectional dependency boundaries verified.")
+
+# A5 source-level physical isolation guard: Source/src/ must contain zero QWidget/QML includes
+file(GLOB BFC_HEADLESS_CORE_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
+foreach(core_file IN LISTS BFC_HEADLESS_CORE_FILES)
+    file(READ "${core_file}" core_content)
+    if(core_content MATCHES "#include[ \t]*<(QWidget|QDialog|QMainWindow|QtWidgets|QApplication|QQuick|QQml|QPlainTextEdit|QTableView|QTreeView)")
+        message(FATAL_ERROR
+            "A5 physical isolation violation: headless core file '${core_file}' includes a Qt Widgets/QML header.")
+    endif()
+endforeach()
+
+# A6 horizontal guard: kit and feature UI modules must remain mutually isolated
+bfc_assert_no_forbidden_deps(bfc_ui_kit FORBIDDEN ${BFC_UI_FEATURE_MODULES} bfc_shell)
+foreach(ui_mod IN LISTS BFC_UI_FEATURE_MODULES)
+    set(other_ui_mods ${BFC_UI_FEATURE_MODULES})
+    list(REMOVE_ITEM other_ui_mods "${ui_mod}")
+    bfc_assert_no_forbidden_deps(${ui_mod} FORBIDDEN ${other_ui_mods} bfc_shell)
+endforeach()
+
+message(STATUS "A5+A6 architecture guards: 5-layer headless core & 8-target modular UI boundaries verified.")
 
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/app_version.rc.in"
@@ -384,7 +483,7 @@ qt_add_executable(Compare WIN32
     "${CMAKE_CURRENT_BINARY_DIR}/app_version.rc"
 )
 target_link_libraries(Compare PRIVATE
-    bfc_ui
+    bfc_shell
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2
@@ -446,6 +545,16 @@ install(FILES tools/manage_explorer_integration.ps1 DESTINATION tools)
 
 enable_testing()
 
+option(BFC_OFFSCREEN_TESTS "Run all UI tests with Qt offscreen platform (for CI / headless environments)" OFF)
+
+add_library(bfc_ui_test_support STATIC
+    test_support/bfc_ui_test_support.cpp
+    test_support/bfc_ui_test_support.h
+)
+target_include_directories(bfc_ui_test_support PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/test_support")
+target_compile_options(bfc_ui_test_support PRIVATE /utf-8)
+target_link_libraries(bfc_ui_test_support PUBLIC bfc_ui_kit Qt6::Test)
+
 add_test(NAME test_large_file_validation_tool
     COMMAND pwsh -NoProfile
         -File "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_large_file.ps1"
@@ -467,17 +576,24 @@ set_tests_properties(test_large_file_validation_tool PROPERTIES
 
 function(add_bfc_test directory target source_stem layer)
     add_executable(${target} "${directory}/test_${source_stem}.cpp")
-    target_link_libraries(${target} PRIVATE ${layer} Qt6::Test)
-    target_compile_options(${target} PRIVATE /utf-8)
-    if(NOT layer STREQUAL "bfc_ui")
+    set(is_ui_layer FALSE)
+    if(layer MATCHES "^bfc_ui_" OR layer STREQUAL "bfc_shell")
+        set(is_ui_layer TRUE)
+    endif()
+    if(is_ui_layer)
+        target_link_libraries(${target} PRIVATE ${layer} bfc_ui_test_support Qt6::Test)
+    else()
+        target_link_libraries(${target} PRIVATE ${layer} Qt6::Test)
         bfc_assert_no_forbidden_deps(${target} FORBIDDEN ${BFC_UI_AND_QML_DEPS})
     endif()
-    if(target STREQUAL "test_comparewindow_ui")
+    target_compile_options(${target} PRIVATE /utf-8)
+    if(target STREQUAL "test_comparewindow_ui" AND NOT BFC_OFFSCREEN_TESTS)
         add_test(NAME ${target}
             COMMAND pwsh -NoProfile
                 -File "${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_runtime.ps1"
                 -Mode UiTest
                 -ScaleFactor 1
+                -QtBin "${QT6_INSTALL_PREFIX}/bin"
                 -TestExecutable "$<TARGET_FILE:${target}>")
     else()
         add_test(NAME ${target} COMMAND ${target})
@@ -509,6 +625,7 @@ add_bfc_test(text_tests test_textcomparer textcomparer bfc_algorithms)
 
 # Execution tests (verified zero Widgets/QML/QXlsx linkage)
 add_bfc_test(folder_operation_tests test_folderoperation folderoperation bfc_execution)
+add_bfc_test(tests test_foundation foundation bfc_execution)
 
 # Infrastructure tests (verified zero Widgets/QML linkage)
 add_bfc_test(archive_tests test_archivecomparer archivecomparer bfc_infrastructure)
@@ -532,23 +649,39 @@ target_link_libraries(test_xlsx_adapter PRIVATE bfc_qxlsx)
 add_bfc_test(commandline_tests test_commandline commandline bfc_application)
 add_bfc_test(cli_process_tests test_cli_process cli_process bfc_application)
 
-# UI tests (layer 6: bfc_ui)
-add_bfc_test(archive_ui_tests test_archivecomparedialog archivecomparedialog bfc_ui)
-add_bfc_test(compare_window_ui_tests test_comparewindow_ui comparewindow bfc_ui)
-target_sources(test_comparewindow_ui PRIVATE compare_app/compare_resources.qrc)
-target_link_libraries(test_comparewindow_ui PRIVATE Qt6::QuickWidgets Qt6::Quick Qt6::Qml)
-set_tests_properties(test_comparewindow_ui PROPERTIES
-    SKIP_REGULAR_EXPRESSION "UITEST_SKIPPED_HOST_LIMIT"
-    ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_QUICK_BACKEND=software")
-add_bfc_test(executable_ui_tests test_executablecomparedialog executablecomparedialog bfc_ui)
+# T2 Isolated Module UI tests (each links ONLY its own module + bfc_ui_test_support)
+add_bfc_test(archive_ui_tests test_archivecomparedialog archivecomparedialog bfc_ui_viewers)
+add_bfc_test(executable_ui_tests test_executablecomparedialog executablecomparedialog bfc_ui_viewers)
 target_sources(test_executablecomparedialog PRIVATE executable_ui_tests/test_version.rc)
-add_bfc_test(folder_ui_tests test_foldercomparedialog foldercomparedialog bfc_ui)
-add_bfc_test(folder_merge_ui_tests test_foldermergedialog foldermergedialog bfc_ui)
-add_bfc_test(image_ui_tests test_imagecomparedialog imagecomparedialog bfc_ui)
-add_bfc_test(media_ui_tests test_mediacomparedialog mediacomparedialog bfc_ui)
-add_bfc_test(registry_ui_tests test_registrycomparedialog registrycomparedialog bfc_ui)
-add_bfc_test(responsive_ui_tests test_responsivecommands responsivecommands bfc_ui)
+add_bfc_test(media_ui_tests test_mediacomparedialog mediacomparedialog bfc_ui_viewers)
+add_bfc_test(registry_ui_tests test_registrycomparedialog registrycomparedialog bfc_ui_viewers)
+add_bfc_test(folder_ui_tests test_foldercomparedialog foldercomparedialog bfc_ui_folder)
+add_bfc_test(folder_merge_ui_tests test_foldermergedialog foldermergedialog bfc_ui_folder)
+add_bfc_test(image_ui_tests test_imagecomparedialog imagecomparedialog bfc_ui_image)
+add_bfc_test(table_ui_tests test_tablecomparedialog tablecomparedialog bfc_ui_table)
+add_bfc_test(text_edit_ui_tests test_texteditdialog texteditdialog bfc_ui_text)
+add_bfc_test(text_merge_ui_tests test_textmergedialog textmergedialog bfc_ui_text)
+add_bfc_test(text_ui_tests test_textcomparedialog textcomparedialog bfc_ui_text)
+target_sources(test_textcomparedialog PRIVATE compare_app/compare_resources.qrc)
+add_bfc_test(tests test_printbus printbus bfc_ui_kit)
+target_link_libraries(test_printbus PRIVATE bfc_ui_binary bfc_ui_image)
+
+# T3 Shell integration tests (bfc_shell + bfc_ui_test_support)
+add_bfc_test(compare_window_ui_tests test_comparewindow_ui comparewindow bfc_shell)
+target_sources(test_comparewindow_ui PRIVATE compare_app/compare_resources.qrc)
+target_link_libraries(test_comparewindow_ui PRIVATE
+    bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers
+    Qt6::QuickWidgets Qt6::Quick Qt6::Qml)
+if(NOT BFC_OFFSCREEN_TESTS)
+    set_tests_properties(test_comparewindow_ui PROPERTIES
+        SKIP_REGULAR_EXPRESSION "UITEST_SKIPPED_HOST_LIMIT"
+        ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_QUICK_BACKEND=software")
+endif()
+
+add_bfc_test(responsive_ui_tests test_responsivecommands responsivecommands bfc_shell)
 target_sources(test_responsivecommands PRIVATE compare_app/compare_resources.qrc)
+target_link_libraries(test_responsivecommands PRIVATE
+    bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
 set_tests_properties(test_responsivecommands PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_SCALE_FACTOR=1"
 )
@@ -564,12 +697,6 @@ foreach(scale IN ITEMS 150 200)
         TIMEOUT 300
     )
 endforeach()
-add_bfc_test(table_ui_tests test_tablecomparedialog tablecomparedialog bfc_ui)
-add_bfc_test(text_edit_ui_tests test_texteditdialog texteditdialog bfc_ui)
-add_bfc_test(text_merge_ui_tests test_textmergedialog textmergedialog bfc_ui)
-add_bfc_test(text_ui_tests test_textcomparedialog textcomparedialog bfc_ui)
-target_sources(test_textcomparedialog PRIVATE compare_app/compare_resources.qrc)
-add_bfc_test(tests test_printbus printbus bfc_ui)
 
 set_target_properties(test_cli_process PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/cli_process_tests/release"

@@ -819,7 +819,7 @@ bool saveMergedText(const QString& path,
         return false;
     }
     if (file.write(mergedText) != mergedText.size() || !file.commit()) {
-        if (error) *error = text("无法原子保存合并结果：") + path;
+        if (error) *error = text("无法保存合并结果：") + path;
         return false;
     }
     return true;

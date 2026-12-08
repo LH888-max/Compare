@@ -134,7 +134,7 @@ try {
                 throw "CMake 构建失败，退出码 $LASTEXITCODE"
             }
             if ($resolvedTargets.Count -eq 0) {
-                $headerDependencies = & ninja.exe -C $buildDir -t deps 'CMakeFiles/bfc_ui.dir/src/textcomparedialog.cpp.obj'
+                $headerDependencies = & ninja.exe -C $buildDir -t deps 'CMakeFiles/bfc_ui_text.dir/ui/text/textcomparedialog.cpp.obj'
                 if ($LASTEXITCODE -ne 0) {
                     throw "Ninja 头文件依赖检查失败，退出码 $LASTEXITCODE"
                 }

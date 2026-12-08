@@ -1,4 +1,5 @@
 #include "archivecomparedialog.h"
+#include "bfc_ui_test_support.h"
 #include "comparewindow.h"
 #include "executablecomparedialog.h"
 #include "foldercomparedialog.h"
@@ -451,11 +452,15 @@ private slots:
     void shellSlots();
     void keyboardAccess();
     void embeddedShellsFitSizes();
+
+private:
+    bfctest::ScopedSettingsSandbox sandbox_;
 };
 
 void ResponsiveCommandsTests::initTestCase()
 {
-    workflowux::configureApplicationFont(*qApp);
+    QVERIFY(sandbox_.isValid());
+    bfctest::BfcUiTestApp::applyProductionStyle(*qApp, false);
 }
 
 void ResponsiveCommandsTests::shellSlots()

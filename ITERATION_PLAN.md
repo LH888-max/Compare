@@ -1,6 +1,6 @@
-# Compare 对比大师 — 迭代总计划（V5.7 → V5.8 → V5.9 → V6.0）
+# Compare 对比大师 — 迭代总计划（V5.7 → v6.0 → v6.1 → v6.2）
 
-更新日期：2026-12-07 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前基线：**v6.0.0**（`Final_Releases/v6.0.0_20261207_152000`，Tag `v6.0.0`） · 工程规则：[AGENTS.md](AGENTS.md)
+更新日期：2026-12-07 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前基线：**v6.0.0**（`Final_Releases/v6.0.0_20261207_152000`，Tag `v6.0.0`，本地主干已合入 `v6.0.1` 缩放热修 `489ba31`） · 工程规则：[AGENTS.md](AGENTS.md)
 
 ## 1. 产品定位与边界
 
@@ -51,11 +51,28 @@
 - **v6.0.0-3（已完成，`da72f38`）**：主窗口几何记忆与多屏校验、文本比较接入差异调色盘、补齐 GPLv3 `LICENSE`、`CONTRIBUTING.md`、`.github/workflows/ci.yml` 与 `THIRD_PARTY_NOTICES.md` 更新。
 - **v6.0.0-4（已完成，`v6.0.0_20261207_152000`，Tag `v6.0.0`）**：本机 4 GB 非稀疏流式（`6.56s` / `624.6 MiB/s` / `258.4 MiB` 峰值）与 5 万文件/侧目录树（快速 `5.14s` / `9,738 files/s`，精确 `11.54s` / `4,334 files/s`）刷新 [PERFORMANCE_BASELINE.md](Source/docs/PERFORMANCE_BASELINE.md)，完成全量 L2 验证封包、打 Tag `v6.0.0` 并推送双远程仓库。
 
-### v6.1.0 — 全工作流缩放与高频效率精进（下一迭代，含 v6.0.1 源码热修）
-- **v6.0.1 源码补丁（已合入主干，随 v6.1.0 统一封包推送）**：移除全局 `QWidget` QSS 中的 `font-family`/`font-size` 锁死（交回 `QApplication::setFont()`），彻底修复 `Ctrl+滚轮` 与设置页等宽字号被 QSS 吞掉的缺陷，并将 `Ctrl+滚轮` 缩放补齐至全部 11 类工作流（含文件夹、文件夹合并、归档、注册表、PE、媒体）及补齐真实 QSS 回归单测。
-- **v6.1.0-1（文件夹预设过滤与规则体验）**：内置常用忽略预设（如 `.git` / `node_modules` / `_build` / `bin` / `obj`）与自定义过滤历史保存。
-- **v6.1.0-2（文本比较行内跳转与结构化导出）**：支持同行内多处字符差异跳转，以及 JSON/XML/INI 结构化预处理后的状态标识与规范化结果导出。
-- **v6.1.0-3（开源社区与 CI 收官）**：验证 GitHub Actions Windows CI 绿灯，补齐双语项目简介与 GitHub Release 发行说明，执行 `v6.1.0` L2 正式封包与双远端同步推送。
+### 架构与测试顶层升级目标（V3 定型版）
+
+> 详见 [AGENTS.md](AGENTS.md)：
+> 1. **软件架构（二维矩阵 + 五大底座）**：保留 `Source/src/` 纵向 5 层无 UI 核心库（A5 守卫），将全部界面源码物理迁入 `Source/ui/{kit,binary,text,folder,table,image,viewers,shell}/` 并拆分为 8 个独立 CMake 目标，通过 **头文件物理隔离 + CMake A6 横向链接守卫** 根治乱耦合与巨型文件；同步落地 `AsyncTaskHost`、`AtomicDocumentWriter`、`IWorkflowPage`、`PreferencesBus` 四大代码底座，彻底消除共享 `binaryPage_` 并发串台与散落手写高危逻辑。
+> 2. **测试架构（四层金字塔 + 真实环境沙箱 `bfc_ui_test_support`）**：所有 UI 测试统一接入 `BfcUiTestApp`（自动隔离 `QSettings` 临时 INI 沙箱、挂载真实全局 QSS 与应用字体、运行 11 页面通用 `verifyWorkflowPageContract` 合规断言），拆分 6234 行的 `test_comparewindow.cpp` 巨石测试，并修复 GitHub Actions Windows CI 与 `verify_runtime.ps1` 硬编码路径断层。
+
+### v6.1.0 — 二维架构与测试底座落地、全量 P1 清零及 BC5 高频差距补齐（L1×4 → L2，含 v6.0.1 热修）
+
+| 批次 | 模块归属 | 核心架构落地、P1 修复与 BC5 差距补齐 | 门禁 | 状态 |
+| --- | --- | --- | --- | --- |
+| **v6.0.1 热修** | `bfc_ui_kit` + 全工作流 | 移除全局 `QWidget` QSS 字号锁死（交回 `QApplication::setFont()`），修复 `Ctrl+滚轮` 与设置页等宽字号失效；全 11 类工作流接入联动缩放并补齐真实 QSS 回归单测（`489ba31`，随 `v6.1.0` 统一封包推送）。 | L1 | 已完成 |
+| **v6.1.0-1** | **软件与测试底座重构**<br/>`Source/ui/*` / `bfc_ui_kit` / `bfc_shell` / `bfc_ui_test_support` | 1. **物理目录与 CMake 二维拆库**：通过 `git mv` 将 UI 文件迁入 `Source/ui/{kit,binary,text,folder,table,image,viewers,shell}/`，建立 8 个 UI 静态库与 A5+A6 头文件/链接双向守卫；<br/>2. **测试底座与 CI 修复**：建立 `bfc_ui_test_support`（`QSettings` 沙箱隔离 + 真实 QSS/字体挂载 + `verifyWorkflowPageContract` 通用套件），改造现有模块 UI 单测接入底座；修复 `verify_runtime.ps1` 硬编码 `C:\Qt` 与 `.github/workflows/ci.yml` `offscreen` CTest 兼容；<br/>3. **统一底座与全局 P1 清零**：落地 `IWorkflowPage`、`PreferencesBus`、`AsyncTaskHost` 与 `AtomicDocumentWriter`；修复切主题调色盘串台、等宽字体不热刷、多窗口不广播，**全量接通 13/13 项快捷键**；统一补齐 `Image`/`Table`/`Folder`/`Text` 漏存的 `sessionState()` 与运行态禁用，修复 `Image` 偏移画布裁切、`formatregistry` 路由误判（`.html` 误进表格、异后缀文本误落二进制），清零全库（含 `commandline.cpp`）内部术语。 | L1（全量） | 已完成 |
+| **v6.1.0-2** | **二进制模块独立与 BC5 升级**<br/>`bfc_ui_binary` | 1. **废除共享 `binaryPage_` 并发隐患**：从 `comparewindow.cpp`（8811 行）完整剥离独立 `BinaryComparePage` + `HexSearchBar`（每标签独立实例与独立比对/搜索线程，消除多二进制标签并发串台，根治 `closeEvent` 漏检后台二进制标签修改，宿主立减 ~3500 行）；<br/>2. **对标 BC5 Hex 核心升级**：支持**增删字节虚拟空隙对齐渲染**与**对侧内存未保存修改实时联动**（取消 `paintEvent` 每帧开磁盘文件）；新增**选区/差异块一键左↔右复制合并**与**内联查找栏**（取代双弹窗）；修复 `Up`/`Down` 光标导航、关闭上限后的磁盘空读 I/O，持久化 Hex 字号/列宽/ASCII 偏好。 | L1（`binary` + `shell`） | 待开始 |
+| **v6.1.0-3** | **目录与表格安全及 BC5 补齐**<br/>`bfc_ui_folder` / `bfc_ui_table` | 1. **Table 数据安全清零（P1）**：接入 `AtomicDocumentWriter` 原编码（UTF-8/GBK/GB18030/UTF-16）CSV 单元格写回，读取原始完整字段与映射后真实物理列（根治 96 字截断写回、错列与 GBK 乱码），修复列数不等时表头对齐失效；<br/>2. **Folder / Sync / Merge 闭环**：原子收口 `entries_`/Model 更新（修复单文件 `ReadError` 脱节）；修复 Sync 下拉框回调自析构 UAF、硬编码 `2000ms` 容差与空目录跳过；拆出独立 `FolderFilterBar`（支持 `node_modules`/`.git` 目录段匹配与枚举剪枝、内置忽略预设、过滤历史持久化）；目录快照与 FolderMerge 扫描/复制全部改走 `AsyncTaskHost` 后台可取消任务；归档/快照虚拟路径双击自动解压临时只读文件直开比对；开放规则比较子项与“选较新/选孤立”；通过 `bfc_shell` 强类型协议打通 **Folder Merge ↔ Text Merge 完整回传闭环**（带 `outputPath`、`Merged` 状态、非空目录确认、多选批量裁决与筛选栏）。 | L1（`folder` + `table`） | 待开始 |
+| **v6.1.0-4** | **文本与三方合并对标 BC5 升级**<br/>`bfc_ui_text` | 1. **词法下沉与查找组件抽离**：在 `bfc_algorithms` 建立统一跨行状态机词法扫描器（同时驱动语法高亮与语言感知“忽略注释”，修复 `Plain` 误落 `Pascal` 分支、补齐跨行块注释及 YAML/Shell/PS1/CMake），抽离独立 `TextFindBar` 为 `textcomparedialog.cpp` 减负；<br/>2. **Text Compare 精细体验**：修复查找右侧失焦与视图行号误报，补齐双侧/整词/匹配计数、**同行多处字符差异跳转**与 **JSON/XML/INI 结构化状态标识及一键规范化导出**；<br/>3. **Text Merge 对标 BC5 重塑**：以动态 `QTextBlock` 区间标记替代静态字节偏移（手改不再破坏剩余冲突导航），`QTextCursor` 局部替换保留完整 `Ctrl+Z` 撤销栈，绑定 `outputPath` 一键 `Ctrl+S`，三源窗格补齐行号与随冲突跳转联动滚动。 | L1（`text`） | 待开始 |
+| **v6.1.0-5** | **宿主测试拆分、CI 绿灯与 L2 正式发版**<br/>全模块 L2 | 将 `test_comparewindow` 按专题补齐跨工作流/多标签未保存/13 项快捷键端到端套件；执行清洁全量构建、完整 CTest（A5/A6 双向守卫）、QmlLint、依赖审计、100%/150% 实窗、Inno Setup 封包与 clean-PATH 验机；补齐 `README.md` 精简英文摘要与 `Source/release/v6.1.0/` 发行说明，打 Tag `v6.1.0` 并连同 `v6.0.1` 补丁推送 GitHub + Gitee 双远端，核验 GitHub Actions CI 绿灯。 | L2 | 待开始 |
+
+### v6.2.0 — 基于模块化新底座的四大 BC5 护城河超越专项（远期规划）
+- **`v6.2.0-1` (`bfc_ui_text`) — Text Compare 对齐态原生实时编辑**：引入虚拟对齐占位行文档映射，实现“对齐 + 直接打字编辑 + 采纳差异块不失对齐 + 筛选视图 + 完整 `Ctrl+Z`”共存。
+- **`v6.2.0-2` (`bfc_ui_table`) — Table Compare 真双栏电子表格网格**：以左右双栏同步表格网格替代 11 列摘要表，支持网格直接双击编辑、单元格/行级双向复制合并与 `.xlsx` 写回。
+- **`v6.2.0-3` (`bfc_ui_image`) — Picture Compare 专业视觉检视**：一键自动像素偏移对齐（Auto-Align）、单侧独立旋转/翻转参与实际像素比对、自动闪烁（Flicker）模式与 EXIF/DPI/色深元数据面板。
+- **`v6.2.0-4` (`bfc_shell` + `bfc_ui_viewers`) — 会话默认模板与查看器深化**：按工作流配置默认会话参数（Session Defaults）、自定义文件格式后缀掩码、归档树形双向提取、PE 导出函数符号与证书主体解析、实机注册表树只读对比与媒体封面可视化对比。
 
 ---
 

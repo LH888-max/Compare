@@ -1,0 +1,357 @@
+#ifndef TEXTCOMPAREDIALOG_H
+#define TEXTCOMPAREDIALOG_H
+
+#include "textcomparer.h"
+#include "texttask.h"
+#include "texteditfile.h"
+#include "iworkflowpage.h"
+#include "workflowux.h"
+
+#include <QDialog>
+#include <QElapsedTimer>
+#include <QJsonObject>
+#include <QMap>
+#include <QPair>
+
+class QAction;
+class QEvent;
+class TextCompareThread;
+class TextResultModel;
+class DiffOverviewWidget;
+class TextDiffGutter;
+class TextPreviewEdit;
+class TextTitle;
+class TextSyntaxHighlighter;
+class TextEditDialog;
+class QCheckBox;
+class QCloseEvent;
+class QComboBox;
+class QFrame;
+class QLabel;
+class QLineEdit;
+class QPlainTextEdit;
+class QProgressBar;
+class QPushButton;
+class QShowEvent;
+class QSpinBox;
+class QTableView;
+class QTimer;
+class QToolButton;
+
+struct TextManualAlignment {
+    enum Kind {
+        AlignLines,
+        IsolateLeftLines,
+        IsolateRightLines
+    };
+
+    Kind kind = AlignLines;
+    quint64 firstLineA = 0;
+    quint64 lastLineA = 0;
+    quint64 firstLineB = 0;
+    quint64 lastLineB = 0;
+
+    bool operator==(const TextManualAlignment& other) const
+    {
+        return kind == other.kind
+            && firstLineA == other.firstLineA
+            && lastLineA == other.lastLineA
+            && firstLineB == other.firstLineB
+            && lastLineB == other.lastLineB;
+    }
+};
+
+class TextCompareDialog : public QDialog, public workflowux::TextPageContract, public IWorkflowPage {
+    Q_OBJECT
+
+public:
+    TextCompareDialog(const QString& leftPath,
+                      const QString& rightPath,
+                      QWidget* parent = 0,
+                      const workflowux::AppMenus& appMenus = {});
+    ~TextCompareDialog();
+    bool canRecompare() const override;
+    bool isComparisonRunning() const override;
+    void requestCancel() override;
+    comparetask::TaskState taskState() const;
+    void setDropStatus(const QString& message) override;
+    void dropFiles(const QStringList& paths, QWidget* target, const QPointF& position) override;
+    void recompare() override;
+    QString inputPath(bool rightSide) const;
+    void setInputPath(bool rightSide, const QString& path);
+    void setInputOrigin(bool rightSide, texttask::TextInputOrigin origin);
+    void setSessionOrigin(texttask::TextSessionOrigin origin);
+    void setSession(const QString& sessionId) override;
+    texttask::TextSessionState sessionState() const override;
+    bool restoreSessionState(const texttask::TextSessionState& state,
+                             QString* error = 0) override;
+    bool hasUnsavedChanges() const override;
+    QString workflowId() const override { return QStringLiteral("text"); }
+    bool isBusy() const override { return isComparisonRunning(); }
+    QJsonObject workflowSessionState() const override;
+    bool restoreWorkflowSessionState(const QJsonObject& state, QString* error = nullptr) override;
+    void applyPreferences() override;
+    bool saveDirty();
+    void openPair(const QString& leftPath, const QString& rightPath);
+    void previewSingleSide(bool rightSide, const QString& path);
+    QVector<QPair<int, quint64> > textBookmarks() const;
+    void setTextBookmarks(const QVector<QPair<int, quint64> >& bookmarks);
+    int manualAlignmentCount() const;
+    void enterClipboardMode();
+    bool pasteClipboard(bool rightSide);
+    void compareClipboard();
+    bool setBufferText(bool rightSide,
+                       const QString& content,
+                       bool fromClipboard = false);
+    bool saveInlineTo(bool rightSide, const QString& path);
+    bool canPrint() const;
+    void printPreview();
+    void promptExportPdf();
+    Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
+
+signals:
+    void openOffsetsRequested(const QString& leftPath,
+                              const QString& rightPath,
+                              quint64 offsetA,
+                              quint64 offsetB);
+    void openTextMergeRequested(const QString& leftPath,
+                                const QString& rightPath);
+    void sessionStateChanged();
+    void inlineDirtyChanged(bool dirty);
+    void textBookmarksChanged();
+    void taskStateChanged(const QString& taskId,
+                          const QString& sessionId,
+                          quint64 generation,
+                          comparetask::TaskState state);
+    void recompareAvailabilityChanged();
+
+protected:
+    void closeEvent(QCloseEvent* event) override;
+    void changeEvent(QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+
+private slots:
+    void browseLeft();
+    void browseRight();
+    void openEditor();
+    void saveInlineLeft();
+    void saveInlineRight();
+    void recompareInlineText();
+    void startCompare();
+    void cancelCompare();
+    void updateTaskState(comparetask::TaskState state);
+    void updateProgress(const textcompare::TextProgress& progress);
+    void handleTaskResult(const texttask::TextTaskResult& result);
+    void comparisonCompleted(bool equal,
+                             bool maxDifferencesReached,
+                             quint64 differencesFound,
+                             const QVector<textcompare::TextDifference>& differences);
+    void comparisonCanceled();
+    void comparisonFailed(const QString& error);
+    void exportReport();
+    void openSelectedOffset(int row, int column);
+
+private:
+    void setRunning(bool running);
+    textcompare::TextCompareOptions currentOptions() const;
+    void showDifferencePreview(int row);
+    bool loadPreviewDocuments();
+    void applyDifferenceHighlights(int row);
+    void applyPreviewFilter(int filter);
+    void updateOverviewViewport();
+    void setLineDetails(int row);
+    QPair<int, int> currentDifferenceSection() const;
+    TextEditDialog* createEditor();
+    void openSectionEditor(bool leftToRight);
+    void applyHunkInline(int row, bool leftToRight);
+    void copySelectedLinesInline(bool leftToRight);
+    void showFindBar(bool withReplace = false);
+    void runFind(bool backwards);
+    void runReplace(bool replaceAll);
+    void saveInlineWithFormat(bool rightSide);
+    void goToLinePrompt();
+    void updateCopyActions();
+    QString pathText(const QComboBox* combo) const;
+    void setPathText(QComboBox* combo, const QString& path);
+    void updateWindowTitle();
+    void rememberPath(QComboBox* combo, const QString& path);
+    void rememberCurrentPaths();
+    bool loadInlineDocuments();
+    void enterInlineBuffers();
+    void leaveInline();
+    bool saveInlineSide(textedit::TextDocumentSnapshot* snapshot,
+                        TextPreviewEdit* editor,
+                        const QString& sideName);
+    bool hasInlineChanges() const;
+    void scheduleInlineRecompare();
+    void invalidateInlineDifferences();
+    void setInlineDirty();
+    void mapDiff();
+    void updateInlineOverview();
+    quint64 currentBookmarkLine() const;
+    void toggleTextBookmark(int number);
+    void goToBookmark(int number);
+    void clearTextBookmarks(bool showStatus);
+    void syncBookmarks();
+    void markBookmarks();
+    QPair<quint64, quint64> selectedRange(TextPreviewEdit* preview) const;
+    TextPreviewEdit* focusedPreview() const;
+    void beginManualAlignment();
+    bool completeManualAlignment(bool targetIsLeft, quint64 targetLine);
+    void isolateSelectedLines();
+    void undoManualAlignment();
+    void redoManualAlignment();
+    void clearAlignAll();
+    void clearAlign();
+    bool manualAlignmentConflicts(const TextManualAlignment& alignment) const;
+    void buildAlignPreview();
+    void syncAlign();
+    void markAlign();
+
+    QComboBox* leftEdit_;
+    QComboBox* rightEdit_;
+    QPushButton* leftButton_;
+    QPushButton* rightButton_;
+    QCheckBox* ignoreWhitespaceCheck_;
+    QCheckBox* ignoreLeadWsCheck_;
+    QCheckBox* ignoreInnerWsCheck_;
+    QCheckBox* ignoreTrailWsCheck_;
+    QCheckBox* ignoreCaseCheck_;
+    QCheckBox* compareEolCheck_;
+    QCheckBox* ignoreCommentsCheck_;
+    QCheckBox* orphansImportantCheck_;
+    QLineEdit* ignoreRegexEdit_;
+    QLineEdit* replacementRulesEdit_;
+    QCheckBox* detectMovedCheck_;
+    QComboBox* structuredFormatCombo_;
+    QComboBox* alignModeCombo_;
+    QSpinBox* skewSpin_;
+    QCheckBox* closenessCheck_;
+    QCheckBox* neverAlignCheck_;
+    QSpinBox* maxDifferencesSpin_;
+    QCheckBox* stopAtMaxCheck_;
+    TextTitle* titleBar_;
+    QToolButton* advancedButton_;
+    QWidget* advancedWidget_;
+    QToolButton* homeButton_;
+    QToolButton* sessionsButton_;
+    QToolButton* startButton_;
+    QAction* recompareAction_ = nullptr;
+    QAction* cancelAction_ = nullptr;
+    QAction* previousSectionAction_ = nullptr;
+    QAction* nextSectionAction_ = nullptr;
+    QAction* swapAction_ = nullptr;
+    QAction* filterActions_[4] = {};
+    QPushButton* cancelButton_;
+    QPushButton* exportButton_;
+    QPushButton* editButton_;
+    QToolButton* leftSaveButton_;
+    QToolButton* rightSaveButton_;
+    QFrame* findBar_ = nullptr;
+    QLineEdit* findEdit_ = nullptr;
+    QCheckBox* findCaseCheck_ = nullptr;
+    QCheckBox* findRegexCheck_ = nullptr;
+    QLabel* findStatus_ = nullptr;
+    QWidget* replaceRow_ = nullptr;
+    QLineEdit* replaceEdit_ = nullptr;
+    QPlainTextEdit* detailAlignView_ = nullptr;
+    QAction* undoEditAction_ = nullptr;
+    QAction* redoEditAction_ = nullptr;
+    QAction* copySelectionToRightAction_ = nullptr;
+    QAction* copySelectionToLeftAction_ = nullptr;
+    QToolButton* previousDifferenceButton_;
+    QToolButton* nextDifferenceButton_;
+    QPushButton* differenceListButton_;
+    QProgressBar* progressBar_;
+    QLabel* statusIconLabel_;
+    QLabel* statusLabel_;
+    QLabel* comparisonStateLabel_;
+    QLabel* editModeLabel_;
+    QLabel* encodingLabel_;
+    QLabel* loadTimeLabel_;
+    QLabel* differencePositionLabel_;
+    QLabel* differenceDetailLabel_;
+    QLabel* leftMetadataLabel_;
+    QLabel* rightMetadataLabel_;
+    QLabel* leftLineDetailLabel_;
+    QLabel* rightLineDetailLabel_;
+    QWidget* leftRulerWidget_;
+    QWidget* rightRulerWidget_;
+    QLabel* leftRulerLabel_;
+    QLabel* rightRulerLabel_;
+    QLabel* leftRulerFormatLabel_;
+    QLabel* rightRulerFormatLabel_;
+    QToolButton* allFilterButton_;
+    QToolButton* differencesFilterButton_;
+    QToolButton* sameFilterButton_;
+    QToolButton* contextFilterButton_;
+    QToolButton* minorDifferencesButton_;
+    QToolButton* copyButton_;
+    QAction* copyToRightAction_;
+    QAction* copyToLeftAction_;
+    QAction* previousDifferenceAction_;
+    QAction* nextDifferenceAction_;
+    QAction* hexDetailsAction_;
+    QAction* alignmentDetailsAction_;
+    QVector<QAction*> toggleBookmarkActions_;
+    QVector<QAction*> goToBookmarkActions_;
+    QAction* clearBookmarksAction_;
+    QAction* alignWithAction_;
+    QAction* isolateLinesAction_;
+    QAction* undoManualAlignmentAction_;
+    QAction* redoManualAlignmentAction_;
+    QAction* clearManualAlignmentsAction_;
+    QAction* pasteLeftAction_ = nullptr;
+    QAction* pasteRightAction_ = nullptr;
+    QAction* compareClipAction_ = nullptr;
+    QToolButton* swapButton_;
+    TextPreviewEdit* leftPreview_;
+    TextPreviewEdit* rightPreview_;
+    TextSyntaxHighlighter* leftSyntaxHighlighter_;
+    TextSyntaxHighlighter* rightSyntaxHighlighter_;
+    DiffOverviewWidget* overview_;
+    TextDiffGutter* gutter_;
+    QTableView* table_;
+    TextResultModel* model_;
+    TextCompareThread* thread_;
+    QString taskSessionId_;
+    texttask::TextInputOrigin leftInputOrigin_ = texttask::TextInputOrigin::Unknown;
+    texttask::TextInputOrigin rightInputOrigin_ = texttask::TextInputOrigin::Unknown;
+    texttask::TextSessionOrigin sessionOrigin_ = texttask::TextSessionOrigin::Live;
+    QString currentTaskSessionId_;
+    QString currentTaskId_;
+    comparetask::TaskState taskState_ = comparetask::TaskState::Created;
+    bool taskResultHandled_ = false;
+    quint64 taskGeneration_ = 0;
+    QTimer* inlineRecompareTimer_;
+    textedit::TextDocumentSnapshot inlineLeftSnapshot_;
+    textedit::TextDocumentSnapshot inlineRightSnapshot_;
+    QElapsedTimer compareTimer_;
+    QString comparedLeftPath_;
+    QString comparedRightPath_;
+    textcompare::TextCompareOptions comparedOptions_;
+    quint64 differencesFound_;
+    bool maxDifferencesReached_;
+    QVector<textcompare::TextDifference> differences_;
+    QVector<int> differenceBlockA_;
+    QVector<int> differenceBlockB_;
+    QMap<int, quint64> textBookmarks_;
+    QVector<TextManualAlignment> manualAlignments_;
+    QVector<QVector<TextManualAlignment> > manualAlignmentUndo_;
+    QVector<QVector<TextManualAlignment> > manualAlignmentRedo_;
+    QPair<quint64, quint64> pendingManualAlignmentRange_;
+    bool pendingAlignLeft_;
+    bool manualAlignmentPending_;
+    bool comparisonAvailable_;
+    bool previewDocumentsLoaded_;
+    bool overviewUsesPreviewLines_;
+    bool synchronizingPreviewScroll_;
+    bool inlineEditing_;
+    bool applyingInlineDocument_;
+    int currentDifference_;
+    int previewFilter_;
+    QAction* printPreviewAction_ = nullptr;
+    QAction* exportPdfAction_ = nullptr;
+};
+
+#endif // TEXTCOMPAREDIALOG_H

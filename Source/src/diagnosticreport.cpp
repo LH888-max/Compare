@@ -117,7 +117,7 @@ bool saveReport(const QString& path, QString* error)
     stream.flush();
     if (stream.status() != QTextStream::Ok || !file.commit()) {
         if (error) {
-            *error = text("无法原子保存诊断报告：") + file.errorString();
+            *error = text("无法保存诊断报告：") + file.errorString();
         }
         return false;
     }

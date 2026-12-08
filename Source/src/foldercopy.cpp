@@ -140,7 +140,7 @@ CopyResult copyFilesAtomically(const QVector<CopyOperation>& operations,
             }
             addition.setAutoRemove(false);
         } else if (!replacement.commit()) {
-            result.error = text("无法原子替换目标文件：") + operation.destinationPath;
+            result.error = text("无法替换目标文件：") + operation.destinationPath;
             return result;
         }
         QFile::setPermissions(operation.destinationPath, QFileInfo(operation.sourcePath).permissions());

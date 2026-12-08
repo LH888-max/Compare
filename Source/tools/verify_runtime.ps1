@@ -11,17 +11,82 @@ param(
     [string]$ExpectedSummary,
     [string[]]$TestArguments = @(),
     [switch]$ExpectedSummaryIsRegex,
-    [string]$QtBin = 'C:\Qt\6.8.3\msvc2022_64\bin',
+    [string]$QtBin = '',
 
     [Parameter(Mandatory = $true)]
     [ValidateSet('1', '1.5', '2')]
     [string]$ScaleFactor,
+
+    [ValidateSet('windows', 'offscreen')]
+    [string]$Platform = 'windows',
 
     [string]$ExpectedVersion,
     [string]$ExpectedBuild
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Resolve-QtBinDirectory {
+    param([string]$Requested)
+
+    $candidates = [System.Collections.Generic.List[string]]::new()
+    if (-not [string]::IsNullOrWhiteSpace($Requested)) {
+        [void]$candidates.Add($Requested)
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:BFC_QT_BIN)) {
+        [void]$candidates.Add($env:BFC_QT_BIN)
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:Qt6_DIR)) {
+        $qtRoot = $env:Qt6_DIR
+        if (Test-Path -LiteralPath (Join-Path $qtRoot 'bin\Qt6Core.dll') -PathType Leaf) {
+            [void]$candidates.Add((Join-Path $qtRoot 'bin'))
+        } elseif (Test-Path -LiteralPath (Join-Path $qtRoot '..\..\..\bin\Qt6Core.dll') -PathType Leaf) {
+            [void]$candidates.Add((Resolve-Path -LiteralPath (Join-Path $qtRoot '..\..\..\bin')).Path)
+        }
+    }
+    foreach ($tool in @('qtpaths6.exe', 'qmake6.exe', 'windeployqt6.exe')) {
+        $cmd = Get-Command $tool -ErrorAction SilentlyContinue
+        if ($cmd -and -not [string]::IsNullOrWhiteSpace($cmd.Source)) {
+            [void]$candidates.Add((Split-Path $cmd.Source -Parent))
+        }
+    }
+    foreach ($entry in ($env:PATH -split ';')) {
+        if (-not [string]::IsNullOrWhiteSpace($entry) -and
+            (Test-Path -LiteralPath (Join-Path $entry 'Qt6Core.dll') -PathType Leaf)) {
+            [void]$candidates.Add($entry)
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($TestExecutable) -and
+        (Test-Path -LiteralPath $TestExecutable -PathType Leaf)) {
+        $probeDir = Split-Path (Resolve-Path -LiteralPath $TestExecutable).Path -Parent
+        for ($depth = 0; $depth -lt 4 -and -not [string]::IsNullOrWhiteSpace($probeDir); $depth++) {
+            $cachePath = Join-Path $probeDir 'CMakeCache.txt'
+            if (Test-Path -LiteralPath $cachePath -PathType Leaf) {
+                $prefixLine = Select-String -LiteralPath $cachePath -Pattern '^QT6_INSTALL_PREFIX:[^=]*=(.+)$' | Select-Object -First 1
+                if ($prefixLine) {
+                    [void]$candidates.Add((Join-Path $prefixLine.Matches[0].Groups[1].Value.Trim() 'bin'))
+                }
+                $qtDirLine = Select-String -LiteralPath $cachePath -Pattern '^Qt6_DIR:[^=]*=(.+)$' | Select-Object -First 1
+                if ($qtDirLine) {
+                    $qtDirVal = $qtDirLine.Matches[0].Groups[1].Value.Trim()
+                    $binFromDir = Join-Path $qtDirVal '..\..\..\bin'
+                    if (Test-Path -LiteralPath $binFromDir -PathType Container) {
+                        [void]$candidates.Add((Resolve-Path -LiteralPath $binFromDir).Path)
+                    }
+                }
+                break
+            }
+            $probeDir = Split-Path $probeDir -Parent
+        }
+    }
+    foreach ($candidate in $candidates) {
+        if (-not [string]::IsNullOrWhiteSpace($candidate) -and
+            (Test-Path -LiteralPath (Join-Path $candidate 'Qt6Core.dll') -PathType Leaf)) {
+            return (Resolve-Path -LiteralPath $candidate).Path
+        }
+    }
+    throw '未找到 Qt6 bin 目录（请通过 -QtBin、BFC_QT_BIN、Qt6_DIR 或 PATH 提供）。'
+}
 
 if ([string]::IsNullOrWhiteSpace($ExpectedVersion) -or
     [string]::IsNullOrWhiteSpace($ExpectedBuild)) {
@@ -49,25 +114,32 @@ if ([string]::IsNullOrWhiteSpace($ExpectedVersion) -or
 
 # Read the physical working area and the DPI of a hidden handle on that same screen.
 # This only changes the verifier process, never the Windows display settings.
-Add-Type -AssemblyName System.Windows.Forms
-if (-not [System.Windows.Forms.Application]::SetHighDpiMode([System.Windows.Forms.HighDpiMode]::PerMonitorV2) -and
-    [System.Windows.Forms.Application]::HighDpiMode -ne [System.Windows.Forms.HighDpiMode]::PerMonitorV2) {
-    throw '当前验证进程不能按显示器读取真实 DPI，请从新的 pwsh 进程运行。'
+if ($Platform -eq 'offscreen') {
+    $workArea = [pscustomobject]@{ Width = 1920; Height = 1080 }
+    $nativeDpi = 96
+    $qtScale = $ScaleFactor
+    Write-Output "DISPLAY platform=offscreen; requestedDpr=$ScaleFactor; qtFactor=$qtScale"
+} else {
+    Add-Type -AssemblyName System.Windows.Forms
+    if (-not [System.Windows.Forms.Application]::SetHighDpiMode([System.Windows.Forms.HighDpiMode]::PerMonitorV2) -and
+        [System.Windows.Forms.Application]::HighDpiMode -ne [System.Windows.Forms.HighDpiMode]::PerMonitorV2) {
+        throw '当前验证进程不能按显示器读取真实 DPI，请从新的 pwsh 进程运行。'
+    }
+    $screen = [System.Windows.Forms.Screen]::PrimaryScreen
+    if (-not $screen) { throw '无法读取 Windows 主屏，不能验证实窗比例。' }
+    $workArea = $screen.WorkingArea
+    $probe = [System.Windows.Forms.Form]::new()
+    try {
+        $probe.StartPosition = 'Manual'
+        $probe.Location = $workArea.Location
+        $null = $probe.Handle
+        $nativeDpi = $probe.DeviceDpi
+    } finally {
+        $probe.Dispose()
+    }
+    $qtScale = ([double]$ScaleFactor * 96 / $nativeDpi).ToString('R', [cultureinfo]::InvariantCulture)
+    Write-Output "DISPLAY requestedDpr=$ScaleFactor; nativeDpi=$nativeDpi; qtFactor=$qtScale; physicalWork=$($workArea.Width)x$($workArea.Height)"
 }
-$screen = [System.Windows.Forms.Screen]::PrimaryScreen
-if (-not $screen) { throw '无法读取 Windows 主屏，不能验证实窗比例。' }
-$workArea = $screen.WorkingArea
-$probe = [System.Windows.Forms.Form]::new()
-try {
-    $probe.StartPosition = 'Manual'
-    $probe.Location = $workArea.Location
-    $null = $probe.Handle
-    $nativeDpi = $probe.DeviceDpi
-} finally {
-    $probe.Dispose()
-}
-$qtScale = ([double]$ScaleFactor * 96 / $nativeDpi).ToString('R', [cultureinfo]::InvariantCulture)
-Write-Output "DISPLAY requestedDpr=$ScaleFactor; nativeDpi=$nativeDpi; qtFactor=$qtScale; physicalWork=$($workArea.Width)x$($workArea.Height)"
 
 function New-ProcessStartInfo {
     param(
@@ -100,8 +172,11 @@ function New-ProcessStartInfo {
         $cleanPath = $DependencyPath + ';' + $cleanPath
     }
     $info.Environment['PATH'] = $cleanPath
-    $info.Environment['QT_QPA_PLATFORM'] = 'windows'
+    $info.Environment['QT_QPA_PLATFORM'] = $Platform
     $info.Environment['QT_SCALE_FACTOR'] = $qtScale
+    if ($Platform -eq 'offscreen') {
+        $info.Environment['QT_QUICK_BACKEND'] = 'software'
+    }
     $info.Environment['BFC_EXPECTED_DEVICE_PIXEL_RATIO'] = $ScaleFactor
     return $info
 }
@@ -142,6 +217,10 @@ function Test-HostUiBudget {
         [ValidateSet('UiTest', 'WidgetTest')]
         [string]$TestKind
     )
+
+    if ($Platform -eq 'offscreen') {
+        return $true
+    }
 
     $scale = [double]$ScaleFactor
     $requested = if ($TestKind -eq 'UiTest') {
@@ -286,7 +365,7 @@ public static class CompareRuntimeWindowHelper {
             throw '使用正则摘要时必须提供 ExpectedSummary。'
         }
         $resolvedTest = (Resolve-Path -LiteralPath $TestExecutable).Path
-        $resolvedQtBin = (Resolve-Path -LiteralPath $QtBin).Path
+        $resolvedQtBin = Resolve-QtBinDirectory -Requested $QtBin
         $info = New-ProcessStartInfo -Executable $resolvedTest -WorkingDirectory (Split-Path $resolvedTest -Parent) -Arguments $TestArguments -DependencyPath $resolvedQtBin -Redirect
         $result = Invoke-RedirectedProcess -StartInfo $info -TimeoutMilliseconds 300000
         $actualSummary = $result.Stdout.Trim()
@@ -315,7 +394,7 @@ public static class CompareRuntimeWindowHelper {
             return
         }
         $resolvedTest = (Resolve-Path -LiteralPath $TestExecutable).Path
-        $resolvedQtBin = (Resolve-Path -LiteralPath $QtBin).Path
+        $resolvedQtBin = Resolve-QtBinDirectory -Requested $QtBin
         $testLog = Join-Path ([System.IO.Path]::GetTempPath()) ("compare-ui-test-" + [guid]::NewGuid().ToString('N') + '.txt')
         $defaultArguments = @(
             'tabRestore',
@@ -358,7 +437,8 @@ public static class CompareRuntimeWindowHelper {
             'tableRightDrop',
             'sessionLimit',
             'dirtyReplace',
-            'sessionCrudLock'
+            'sessionCrudLock',
+            'preferencesBusAndShortcuts'
         )
         $testCases = if ($TestArguments.Count -gt 0) { $TestArguments } else { $defaultArguments }
         $arguments = [System.Collections.Generic.List[string]]::new()

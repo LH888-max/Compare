@@ -714,7 +714,7 @@ bool savePlan(const QString& path, const Plan& plan, QString* error)
     }
     if (file.write(data) != data.size() || !file.commit()) {
         file.cancelWriting();
-        if (error) *error = text("无法原子保存文件操作恢复记录：") + path;
+        if (error) *error = text("无法保存文件操作恢复记录：") + path;
         return false;
     }
     return true;

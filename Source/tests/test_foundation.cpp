@@ -1,0 +1,194 @@
+#include "asynctaskhost.h"
+#include "atomicdocumentwriter.h"
+
+#include <QEventLoop>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QThread>
+#include <QtTest>
+
+class FoundationTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void atomicWriterPreservesUtf8BomGb18030Utf16();
+    void atomicWriterDetectsExternalModification();
+    void asyncTaskHostLifecycleAndCancel();
+    void asyncTaskHostDestructorWaitsSafely();
+};
+
+void FoundationTests::atomicWriterPreservesUtf8BomGb18030Utf16()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    const QString sample = QString::fromUtf8("第一行中文\n第二行测试\n");
+
+    // 1. UTF-8 with BOM + CRLF
+    {
+        const QString path = dir.filePath(QStringLiteral("utf8bom.txt"));
+        QString err;
+        QVERIFY2(atomicwriter::writeTextWithEncoding(
+                     path, sample, textcodec::Encoding::Utf8Bom, true, QByteArrayLiteral("\r\n"), &err),
+                 qPrintable(err));
+        atomicwriter::FileSnapshot snap;
+        QVERIFY2(atomicwriter::captureSnapshot(path, &snap, &err), qPrintable(err));
+        QCOMPARE(snap.encoding, textcodec::Encoding::Utf8Bom);
+        QVERIFY(snap.hasBom);
+        QCOMPARE(snap.lineEnding, QByteArrayLiteral("\r\n"));
+
+        atomicwriter::FileSnapshot updated;
+        QVERIFY2(atomicwriter::writeTextDocument(
+                     path, QString::fromUtf8("已修改内容\n新行"), &snap, &updated, &err),
+                 qPrintable(err));
+        QVERIFY(updated.valid);
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray raw = f.readAll();
+        QVERIFY(raw.startsWith("\xEF\xBB\xBF"));
+        QVERIFY(raw.contains("\r\n"));
+    }
+
+    // 2. GB18030 + LF
+    {
+        const QString path = dir.filePath(QStringLiteral("gbk.csv"));
+        QString err;
+        QVERIFY2(atomicwriter::writeTextWithEncoding(
+                     path, QString::fromUtf8("编号,名称\n1,对比大师\n"),
+                     textcodec::Encoding::Gb18030, false, QByteArrayLiteral("\n"), &err),
+                 qPrintable(err));
+        atomicwriter::FileSnapshot snap;
+        QVERIFY2(atomicwriter::captureSnapshot(path, &snap, &err), qPrintable(err));
+        QCOMPARE(snap.encoding, textcodec::Encoding::Gb18030);
+        QVERIFY(!snap.hasBom);
+
+        QVERIFY2(atomicwriter::writeTextDocument(
+                     path, QString::fromUtf8("编号,名称\n1,新版对比大师\n"), &snap, nullptr, &err),
+                 qPrintable(err));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QString decoded;
+        textcodec::Encoding enc = textcodec::Encoding::Utf8;
+        QVERIFY(textcodec::decodeBytes(f.readAll(), &decoded, &enc));
+        QCOMPARE(enc, textcodec::Encoding::Gb18030);
+        QVERIFY(decoded.contains(QString::fromUtf8("新版对比大师")));
+    }
+
+    // 3. UTF-16LE with BOM
+    {
+        const QString path = dir.filePath(QStringLiteral("utf16.txt"));
+        QString err;
+        QVERIFY2(atomicwriter::writeTextWithEncoding(
+                     path, sample, textcodec::Encoding::Utf16Le, true, QByteArrayLiteral("\r\n"), &err),
+                 qPrintable(err));
+        atomicwriter::FileSnapshot snap;
+        QVERIFY2(atomicwriter::captureSnapshot(path, &snap, &err), qPrintable(err));
+        QCOMPARE(snap.encoding, textcodec::Encoding::Utf16Le);
+        QVERIFY(snap.hasBom);
+    }
+}
+
+void FoundationTests::atomicWriterDetectsExternalModification()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("guarded.txt"));
+    QString err;
+    QVERIFY(atomicwriter::writeTextWithEncoding(
+        path, QStringLiteral("v1\n"), textcodec::Encoding::Utf8, false, QByteArrayLiteral("\n"), &err));
+
+    atomicwriter::FileSnapshot snap;
+    QVERIFY(atomicwriter::captureSnapshot(path, &snap, &err));
+
+    // Modify externally
+    QVERIFY(atomicwriter::writeBytes(path, QByteArrayLiteral("v2-external\n"), &err));
+
+    QString saveErr;
+    QVERIFY(!atomicwriter::writeTextDocument(path, QStringLiteral("v3-local\n"), &snap, nullptr, &saveErr));
+    QVERIFY(saveErr.contains(QString::fromUtf8("外部")));
+}
+
+void FoundationTests::asyncTaskHostLifecycleAndCancel()
+{
+    comparetask::AsyncTaskHost host;
+    QVERIFY(!host.isRunning());
+
+    bool callbackSawIdle = false;
+    bool callbackOk = false;
+    int progressCalls = 0;
+
+    QEventLoop loop;
+    QVERIFY(host.start(
+        [](const std::atomic_bool& canceled,
+           const comparetask::AsyncTaskHost::ProgressReporter& report) {
+            report(1, 2, QStringLiteral("step1"));
+            if (canceled.load()) {
+                return comparetask::AsyncTaskOutcome{false, true, QString()};
+            }
+            report(2, 2, QStringLiteral("step2"));
+            return comparetask::AsyncTaskOutcome{true, false, QString()};
+        },
+        [&](const comparetask::AsyncTaskOutcome& outcome) {
+            callbackSawIdle = !host.isRunning();
+            callbackOk = outcome.ok && !outcome.canceled;
+            loop.quit();
+        },
+        [&](int, int, const QString&) {
+            ++progressCalls;
+        }));
+    QVERIFY(host.isRunning());
+    // Reject concurrent start while busy
+    QVERIFY(!host.start([](const std::atomic_bool&, const comparetask::AsyncTaskHost::ProgressReporter&) {
+        return comparetask::AsyncTaskOutcome{true, false, QString()};
+    }));
+    loop.exec();
+    QVERIFY(callbackSawIdle);
+    QVERIFY(callbackOk);
+    QVERIFY(!host.isRunning());
+    QVERIFY(progressCalls >= 1);
+
+    // Cancellation path
+    bool sawCanceled = false;
+    QEventLoop cancelLoop;
+    QVERIFY(host.start(
+        [](const std::atomic_bool& canceled,
+           const comparetask::AsyncTaskHost::ProgressReporter&) {
+            for (int i = 0; i < 200; ++i) {
+                if (canceled.load()) {
+                    return comparetask::AsyncTaskOutcome{false, true, QString()};
+                }
+                QThread::msleep(5);
+            }
+            return comparetask::AsyncTaskOutcome{true, false, QString()};
+        },
+        [&](const comparetask::AsyncTaskOutcome& outcome) {
+            sawCanceled = outcome.canceled && !outcome.ok;
+            cancelLoop.quit();
+        }));
+    host.requestCancel();
+    cancelLoop.exec();
+    QVERIFY(sawCanceled);
+    QVERIFY(!host.isRunning());
+}
+
+void FoundationTests::asyncTaskHostDestructorWaitsSafely()
+{
+    std::atomic_bool exited{false};
+    {
+        comparetask::AsyncTaskHost host;
+        QVERIFY(host.start([&exited](const std::atomic_bool& canceled,
+                                     const comparetask::AsyncTaskHost::ProgressReporter&) {
+            while (!canceled.load()) {
+                QThread::msleep(5);
+            }
+            exited.store(true);
+            return comparetask::AsyncTaskOutcome{false, true, QString()};
+        }));
+        QThread::msleep(15);
+    }
+    QVERIFY(exited.load());
+}
+
+QTEST_GUILESS_MAIN(FoundationTests)
+
+#include "test_foundation.moc"

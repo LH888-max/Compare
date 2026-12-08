@@ -1,0 +1,199 @@
+#ifndef IMAGECOMPAREDIALOG_H
+#define IMAGECOMPAREDIALOG_H
+
+#include "imagecomparer.h"
+
+#include "iworkflowpage.h"
+#include "workflowux.h"
+
+#include <QColor>
+#include <QDialog>
+#include <QJsonObject>
+#include <optional>
+#include <QImage>
+
+class ImageCompareThread;
+class ImageBlendCanvas;
+class QCheckBox;
+class QComboBox;
+class QAction;
+class QLabel;
+class QLineEdit;
+class QProgressBar;
+class QPushButton;
+class QResizeEvent;
+class QScrollArea;
+class QSlider;
+class QSpinBox;
+class QStackedWidget;
+class QTimer;
+
+class ImageCompareDialog : public QDialog, public IWorkflowPage {
+    Q_OBJECT
+
+public:
+    ImageCompareDialog(const QString& leftPath,
+                       const QString& rightPath,
+                       QWidget* parent = 0,
+                       const workflowux::AppMenus& menus = {});
+    ~ImageCompareDialog();
+    void runCompare();
+    bool canRecompare() const;
+    void recompare();
+    bool busy() const { return thread_ != nullptr; }
+    void cancelCompare();
+    QString inputPath(bool rightSide) const;
+    void setInputPath(bool rightSide, const QString& path);
+    bool rejectBusyDrop();
+    void setDropStatus(const QString& message);
+    std::optional<bool> dropSide(const QPoint& globalPos) const;
+    void dropFiles(const QStringList& paths, std::optional<bool> side);
+    QJsonObject sessionState() const;
+    bool restoreState(const QJsonObject& state, QString* error);
+    QString workflowId() const override { return QStringLiteral("image"); }
+    bool isBusy() const override { return busy(); }
+    void requestCancel() override { cancelCompare(); }
+    QJsonObject workflowSessionState() const override { return sessionState(); }
+    bool restoreWorkflowSessionState(const QJsonObject& state, QString* error = nullptr) override
+    {
+        return restoreState(state, error);
+    }
+    void applyPreferences() override { workflowux::refreshPagePreferences(this); }
+    void previewSingleSide(bool rightSide, const QString& path);
+    Q_INVOKABLE void inspectPixel(int x, int y);
+    Q_INVOKABLE void setIgnoreColor(const QColor& color, bool enable = true);
+    bool canPrint() const;
+    void printPreview();
+    void promptExportPdf();
+    Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
+
+signals:
+    void busyChanged();
+    void inputsChanged();
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+
+private slots:
+    void browseLeft();
+    void browseRight();
+    void startCompare();
+    void updateProgress(int rowsTotal, int rowsProcessed);
+    void comparisonCompleted(const imagecompare::ImageCompareResult& result);
+    void comparisonCanceled();
+    void comparisonFailed(const QString& error);
+    void zoomIn();
+    void zoomOut();
+    void fitPreviews();
+    void rotateLeft();
+    void rotateRight();
+    void flipHorizontal();
+    void flipVertical();
+    void previousDifferenceRegion();
+    void nextDifferenceRegion();
+    void saveDifferenceImage();
+    void saveDiffImage(const QString& path);
+    void pickIgnoreColor();
+
+private:
+    void notifyInputsChanged();
+    void setRunning(bool running);
+    void setPreview(bool enabled);
+    void refreshPreviews();
+    void showImagePreview(QLabel* label, QScrollArea* scroll, const QImage& image);
+    QImage transformedPreview(const QImage& image) const;
+    QRect transformedRegion(const QRect& region, const QSize& imageSize) const;
+    void centerCurrentRegion();
+    void updateRegionState();
+    void updatePreviewState();
+    void setViewMode(int mode);
+    void refreshBlendCanvas();
+    void updateIgnoreColorBtn();
+    void resetPixelInfo();
+    void showPixelContextMenu(const QPoint& globalPos, int x, int y);
+    imagecompare::ImageCompareOptions currentOptions() const;
+    QPoint mapPreviewPos(const QLabel* label, const QPoint& pos, const QSize& origSize) const;
+    QPoint inverseTransformPos(const QPoint& transPos, const QSize& origSize) const;
+
+    QLineEdit* leftEdit_;
+    QLineEdit* rightEdit_;
+    QPushButton* leftButton_;
+    QPushButton* rightButton_;
+    QSpinBox* toleranceSpin_;
+    QCheckBox* alphaCheck_;
+    QCheckBox* ignoreColorCheck_ = nullptr;
+    QPushButton* ignoreColorBtn_ = nullptr;
+    QSpinBox* ignoreTolSpin_ = nullptr;
+    QSpinBox* offsetXSpin_ = nullptr;
+    QSpinBox* offsetYSpin_ = nullptr;
+    QComboBox* diffModeCombo_ = nullptr;
+    QComboBox* channelCombo_ = nullptr;
+    QList<QPushButton*> offsetNudgeButtons_;
+    QColor ignoreColor_ = QColor(255, 0, 255, 255);
+    QLabel* leftSwatch_ = nullptr;
+    QLabel* rightSwatch_ = nullptr;
+    QLabel* pixelInfoLabel_ = nullptr;
+    QPoint lastInspectedPos_ = QPoint(-1, -1);
+    QPushButton* startButton_;
+    QPushButton* cancelButton_;
+    QProgressBar* progressBar_;
+    QLabel* statusLabel_;
+    QLabel* leftMetadataLabel_;
+    QLabel* rightMetadataLabel_;
+    QLabel* leftImageLabel_;
+    QLabel* rightImageLabel_;
+    QLabel* differenceImageLabel_;
+    QScrollArea* leftScroll_;
+    QScrollArea* rightScroll_;
+    QScrollArea* differenceScroll_;
+    QPushButton* zoomInButton_;
+    QPushButton* zoomOutButton_;
+    QPushButton* fitButton_;
+    QPushButton* rotateLeftButton_;
+    QPushButton* rotateRightButton_;
+    QPushButton* flipHorizontalButton_;
+    QPushButton* flipVerticalButton_;
+    QPushButton* previousRegionButton_;
+    QPushButton* nextRegionButton_;
+    QPushButton* saveDifferenceButton_;
+    QPushButton* swapButton_;
+    QPushButton* splitModeButton_ = nullptr;
+    QPushButton* onionModeButton_ = nullptr;
+    QStackedWidget* viewportStack_ = nullptr;
+    ImageBlendCanvas* blendCanvas_ = nullptr;
+    QSlider* blendSlider_ = nullptr;
+    QLabel* blendSliderLabel_ = nullptr;
+    int viewMode_ = 0;
+    QAction* startAction_;
+    QAction* cancelAction_;
+    QAction* leftBrowseAction_;
+    QAction* rightBrowseAction_;
+    QAction* saveDifferenceAction_;
+    QAction* printPreviewAction_ = nullptr;
+    QAction* exportPdfAction_ = nullptr;
+    QLabel* regionStateLabel_;
+    QLabel* previewStateLabel_;
+    ImageCompareThread* thread_;
+    QString comparedLeftPath_;
+    QString comparedRightPath_;
+    QImage leftPreviewImage_;
+    QImage rightPreviewImage_;
+    QImage differencePreviewImage_;
+    QVector<QRect> differenceRegions_;
+    int currentRegionIndex_;
+    int differenceRegionBlockWidth_;
+    int differenceRegionBlockHeight_;
+    int zoomPercent_;
+    int rotationDegrees_;
+    bool fitToWindow_;
+    bool flipHorizontal_;
+    bool flipVertical_;
+    bool restoring_;
+    bool panDragging_ = false;
+    QPoint panLastPos_;
+    QScrollArea* panSourceScroll_ = nullptr;
+    QTimer* resizeTimer_ = nullptr;
+};
+
+#endif // IMAGECOMPAREDIALOG_H

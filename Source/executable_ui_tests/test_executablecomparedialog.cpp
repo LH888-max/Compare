@@ -1,4 +1,5 @@
 #include "executablecomparedialog.h"
+#include "bfc_ui_test_support.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -26,9 +27,19 @@ bool require(bool condition, const char* message)
 
 int main(int argc, char* argv[])
 {
-    QApplication app(argc, argv);
+    bfctest::BfcUiTestApp testApp(argc, argv);
+    if (!require(testApp.isValid(), "UI test sandbox should initialize")) {
+        return 1;
+    }
     const QString self = QCoreApplication::applicationFilePath();
     ExecutableCompareDialog dialog(self, self);
+    {
+        QString contractError;
+        if (!require(bfctest::verifyWorkflowPageContract(&dialog, &dialog, &contractError),
+                     contractError.toUtf8().constData())) {
+            return 1;
+        }
+    }
     QLineEdit* left = dialog.findChild<QLineEdit*>(QStringLiteral("executableLeftPath"));
     QLineEdit* right = dialog.findChild<QLineEdit*>(QStringLiteral("executableRightPath"));
     QLabel* leftPathLabel = dialog.findChild<QLabel*>(QStringLiteral("executableLeftPathLabel"));

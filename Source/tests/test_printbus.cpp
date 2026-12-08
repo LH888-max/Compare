@@ -1,4 +1,5 @@
 #include "binaryreport.h"
+#include "bfc_ui_test_support.h"
 #include "binaryreportdialog.h"
 #include "folderreport.h"
 #include "imagecomparedialog.h"
@@ -37,7 +38,10 @@ bool isValidPdf(const QString& path)
 
 int main(int argc, char* argv[])
 {
-    QApplication app(argc, argv);
+    bfctest::BfcUiTestApp testApp(argc, argv);
+    if (!require(testApp.isValid(), "UI test sandbox should initialize")) {
+        return 1;
+    }
     QTemporaryDir dir;
     if (!require(dir.isValid(), "temporary directory should be valid")) {
         return 1;

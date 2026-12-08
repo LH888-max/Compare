@@ -481,7 +481,7 @@ bool saveDifferenceImage(const QString& path,
     if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG")
         || !file.commit()) {
         if (error) {
-            *error = text("无法原子保存 PNG 差异图：") + file.errorString();
+            *error = text("无法保存 PNG 差异图：") + file.errorString();
         }
         return false;
     }

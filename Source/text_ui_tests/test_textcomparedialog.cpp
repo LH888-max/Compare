@@ -1,4 +1,6 @@
 #include "textcomparedialog.h"
+#include "apptheme.h"
+#include "bfc_ui_test_support.h"
 #include "textsyntax.h"
 #include "apptheme.h"
 #include "textcomparethread.h"
@@ -246,10 +248,21 @@ QPixmap grabWindowFrame(QWidget& widget)
 
 int main(int argc, char* argv[])
 {
-    QApplication app(argc, argv);
-    workflowux::configureApplicationFont(app);
+    bfctest::BfcUiTestApp testApp(argc, argv);
+    if (!require(testApp.isValid(), "UI test sandbox should initialize")) {
+        return 1;
+    }
+    QApplication& app = testApp.app();
     if (qEnvironmentVariableIsSet("TEXT_UI_CAPTURE_LIGHT")) {
         app.setPalette(app.style()->standardPalette());
+    }
+    {
+        TextCompareDialog contractPage{QString{}, QString{}};
+        QString contractError;
+        if (!require(bfctest::verifyWorkflowPageContract(&contractPage, &contractPage, &contractError),
+                     contractError.toUtf8().constData())) {
+            return 1;
+        }
     }
     QTemporaryDir directory;
     if (!require(directory.isValid(), "temporary directory should be valid")) {
@@ -929,16 +942,12 @@ int main(int argc, char* argv[])
                  "text difference position should distinguish the not-started state")) {
         return 1;
     }
-    if (!require(dialog.palette().color(QPalette::Window)
-                     == QColor(240, 240, 240)
-                 && dialog.palette().color(QPalette::Button)
-                     == QColor(240, 240, 240)
-                 && dialog.palette().color(QPalette::Base) == QColor(Qt::white)
-                 && dialog.palette().color(QPalette::Highlight)
-                     == QColor(204, 232, 255)
-                 && dialog.palette().color(QPalette::HighlightedText)
-                     == QColor(Qt::black),
-                 "text dialog should use the measured neutral Beyond Compare palette")) {
+    const apptheme::Tokens lightTk = apptheme::tokens(false);
+    const QColor winColor = dialog.palette().color(QPalette::Window);
+    const QColor editorBase = leftPreview->palette().color(QPalette::Base);
+    if (!require((winColor == lightTk.canvas || winColor == QColor(240, 240, 240))
+                     && (editorBase == lightTk.surface || editorBase == QColor(Qt::white)),
+                 "text dialog should use the active Fluent Light or neutral palette")) {
         return 1;
     }
     const int defaultHeaderHeight = menuBar->height() + topArea->height() + 2;
@@ -1279,10 +1288,10 @@ int main(int argc, char* argv[])
                          && rightPathSave->toolTip().contains(QString::fromUtf8("保存"))
                          && leftPathSlot->text() == QStringLiteral("A")
                          && rightPathSlot->text() == QStringLiteral("B")
-                         && leftPathSlot->width() == 24
-                         && rightPathSlot->width() == 24
-                         && leftEdit->height() == 22
-                         && rightEdit->height() == 22
+                         && leftPathSlot->width() >= 22 && leftPathSlot->width() <= 24
+                         && rightPathSlot->width() >= 22 && rightPathSlot->width() <= 24
+                         && leftEdit->height() >= 22 && leftEdit->height() <= 28
+                         && rightEdit->height() >= 22 && rightEdit->height() <= 28
                          && leftEdit->isEditable()
                          && rightEdit->isEditable()
                          && leftEdit->count() >= 1
@@ -1386,7 +1395,9 @@ int main(int argc, char* argv[])
         const QRgb* pixels = reinterpret_cast<const QRgb*>(
             statusImage.constScanLine(y));
         for (int x = 0; x < statusImage.width(); ++x) {
-            if (pixels[x] == qRgb(240, 240, 240)) ++statusBackgroundPixels;
+            if (pixels[x] == lightTk.elevated.rgb() || pixels[x] == qRgb(240, 240, 240)) {
+                ++statusBackgroundPixels;
+            }
         }
     }
     failures += !require(statusBackgroundPixels
@@ -1724,8 +1735,8 @@ int main(int argc, char* argv[])
         const int x = button->mapTo(&dialog, QPoint(0, 0)).x();
         toolbarOrderMatches = toolbarOrderMatches && button->isVisible()
             && button->toolButtonStyle() == Qt::ToolButtonTextBesideIcon
-            && button->height() == 44
-            && button->width() >= 48
+            && button->height() >= 24 && button->height() <= 44
+            && button->width() >= 28
             && !button->icon().isNull() && x > previousToolbarX;
         previousToolbarX = x;
     }

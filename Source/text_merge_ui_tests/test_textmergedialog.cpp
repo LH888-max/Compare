@@ -1,4 +1,5 @@
 #include "textmergedialog.h"
+#include "bfc_ui_test_support.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -78,7 +79,17 @@ bool contentRatio(const QWidget& window, const QWidget* content)
 int main(int argc, char* argv[])
 {
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
-    QApplication app(argc, argv);
+    bfctest::BfcUiTestApp testApp(argc, argv);
+    if (!require(testApp.isValid(), "UI test sandbox should initialize")) return 1;
+    QApplication& app = testApp.app();
+    {
+        TextMergeDialog contractPage{QString{}, QString{}, QString{}};
+        QString contractError;
+        if (!require(bfctest::verifyWorkflowPageContract(&contractPage, &contractPage, &contractError),
+                     contractError.toUtf8().constData())) {
+            return 1;
+        }
+    }
     QTemporaryDir directory;
     if (!require(directory.isValid(), "temporary directory should be valid")) return 1;
     const QString base = directory.filePath(QStringLiteral("base.txt"));
