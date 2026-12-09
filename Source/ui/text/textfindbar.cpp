@@ -1,0 +1,192 @@
+#include "textfindbar.h"
+#include "apptheme.h"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QHBoxLayout>
+#include <QKeySequence>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QShortcut>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+namespace {
+
+QString text(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+
+} // namespace
+
+TextFindBar::TextFindBar(QWidget* parent)
+    : QFrame(parent),
+      findEdit_(new QLineEdit(this)),
+      prevButton_(new QToolButton(this)),
+      nextButton_(new QToolButton(this)),
+      scopeCombo_(new QComboBox(this)),
+      caseCheck_(new QCheckBox(text("区分大小写"), this)),
+      wholeWordCheck_(new QCheckBox(text("整词"), this)),
+      regexCheck_(new QCheckBox(text("正则"), this)),
+      statusLabel_(new QLabel(this)),
+      closeButton_(new QToolButton(this)),
+      replaceRow_(new QWidget(this)),
+      replaceEdit_(new QLineEdit(replaceRow_)),
+      replaceOneButton_(new QPushButton(text("替换"), replaceRow_)),
+      replaceAllButton_(new QPushButton(text("全部替换"), replaceRow_))
+{
+    setObjectName(QStringLiteral("textFindBar"));
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(8, 4, 8, 4);
+    root->setSpacing(4);
+
+    auto* findLayout = new QHBoxLayout;
+    findLayout->setContentsMargins(0, 0, 0, 0);
+    findLayout->setSpacing(6);
+
+    auto* findLabel = new QLabel(text("查找："), this);
+    findEdit_->setObjectName(QStringLiteral("textFindEdit"));
+    findEdit_->setPlaceholderText(
+        text("输入查找内容（Enter 下一个，Shift+Enter 上一个，Esc 关闭）"));
+    findEdit_->setClearButtonEnabled(true);
+
+    prevButton_->setObjectName(QStringLiteral("textFindPrevButton"));
+    prevButton_->setText(text("上一个"));
+    prevButton_->setAutoRaise(true);
+    nextButton_->setObjectName(QStringLiteral("textFindNextButton"));
+    nextButton_->setText(text("下一个"));
+    nextButton_->setAutoRaise(true);
+
+    scopeCombo_->setObjectName(QStringLiteral("textFindScope"));
+    scopeCombo_->addItem(text("当前窗格"), static_cast<int>(Scope::ActivePane));
+    scopeCombo_->addItem(text("双侧窗格"), static_cast<int>(Scope::BothPanes));
+    scopeCombo_->addItem(text("仅左侧"), static_cast<int>(Scope::LeftOnly));
+    scopeCombo_->addItem(text("仅右侧"), static_cast<int>(Scope::RightOnly));
+    scopeCombo_->setToolTip(text("选择在当前焦点窗格、左右双侧或指定单侧查找"));
+
+    caseCheck_->setObjectName(QStringLiteral("textFindCase"));
+    wholeWordCheck_->setObjectName(QStringLiteral("textFindWholeWord"));
+    wholeWordCheck_->setToolTip(text("仅匹配完整单词边界"));
+    regexCheck_->setObjectName(QStringLiteral("textFindRegex"));
+    statusLabel_->setObjectName(QStringLiteral("textFindStatus"));
+
+    closeButton_->setObjectName(QStringLiteral("textFindCloseButton"));
+    closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close));
+    closeButton_->setToolTip(text("关闭查找栏 (Esc)"));
+    closeButton_->setAutoRaise(true);
+
+    findLayout->addWidget(findLabel);
+    findLayout->addWidget(findEdit_, 1);
+    findLayout->addWidget(prevButton_);
+    findLayout->addWidget(nextButton_);
+    findLayout->addWidget(scopeCombo_);
+    findLayout->addWidget(caseCheck_);
+    findLayout->addWidget(wholeWordCheck_);
+    findLayout->addWidget(regexCheck_);
+    findLayout->addWidget(statusLabel_);
+    findLayout->addWidget(closeButton_);
+    root->addLayout(findLayout);
+
+    replaceRow_->setObjectName(QStringLiteral("textReplaceRow"));
+    auto* replaceLayout = new QHBoxLayout(replaceRow_);
+    replaceLayout->setContentsMargins(0, 0, 0, 0);
+    replaceLayout->setSpacing(6);
+    auto* replaceLabel = new QLabel(text("替换："), replaceRow_);
+    replaceEdit_->setObjectName(QStringLiteral("textReplaceEdit"));
+    replaceEdit_->setPlaceholderText(text("替换为（支持正则分组 \\1 或普通文本）"));
+    replaceEdit_->setClearButtonEnabled(true);
+    replaceOneButton_->setObjectName(QStringLiteral("textReplaceOneButton"));
+    replaceAllButton_->setObjectName(QStringLiteral("textReplaceAllButton"));
+    replaceLayout->addWidget(replaceLabel);
+    replaceLayout->addWidget(replaceEdit_, 1);
+    replaceLayout->addWidget(replaceOneButton_);
+    replaceLayout->addWidget(replaceAllButton_);
+    replaceRow_->hide();
+    root->addWidget(replaceRow_);
+
+    hide();
+
+    connect(findEdit_, &QLineEdit::returnPressed, this, [this]() {
+        emit findRequested(QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier));
+    });
+    connect(findEdit_, &QLineEdit::textChanged, this, &TextFindBar::criteriaChanged);
+    connect(prevButton_, &QToolButton::clicked, this, [this]() { emit findRequested(true); });
+    connect(nextButton_, &QToolButton::clicked, this, [this]() { emit findRequested(false); });
+    connect(scopeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int) { emit criteriaChanged(); });
+    connect(caseCheck_, &QCheckBox::toggled, this, [this](bool) { emit criteriaChanged(); });
+    connect(wholeWordCheck_, &QCheckBox::toggled, this, [this](bool) { emit criteriaChanged(); });
+    connect(regexCheck_, &QCheckBox::toggled, this, [this](bool) { emit criteriaChanged(); });
+    connect(replaceOneButton_, &QPushButton::clicked, this, [this]() { emit replaceRequested(false); });
+    connect(replaceAllButton_, &QPushButton::clicked, this, [this]() { emit replaceRequested(true); });
+    connect(replaceEdit_, &QLineEdit::returnPressed, this, [this]() { emit replaceRequested(false); });
+    connect(closeButton_, &QToolButton::clicked, this, &TextFindBar::closeBar);
+
+    auto* escSc = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    escSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(escSc, &QShortcut::activated, this, &TextFindBar::closeBar);
+}
+
+void TextFindBar::open(bool withReplace)
+{
+    show();
+    replaceRow_->setVisible(withReplace);
+    findEdit_->setFocus(Qt::ShortcutFocusReason);
+    findEdit_->selectAll();
+}
+
+void TextFindBar::closeBar()
+{
+    hide();
+    replaceRow_->hide();
+    emit closed();
+}
+
+QString TextFindBar::needle() const
+{
+    return findEdit_->text();
+}
+
+QString TextFindBar::replacement() const
+{
+    return replaceEdit_->text();
+}
+
+bool TextFindBar::caseSensitive() const
+{
+    return caseCheck_->isChecked();
+}
+
+bool TextFindBar::wholeWord() const
+{
+    return wholeWordCheck_->isChecked();
+}
+
+bool TextFindBar::useRegex() const
+{
+    return regexCheck_->isChecked();
+}
+
+TextFindBar::Scope TextFindBar::scope() const
+{
+    return static_cast<Scope>(scopeCombo_->currentData().toInt());
+}
+
+void TextFindBar::setScope(Scope scope)
+{
+    const int idx = scopeCombo_->findData(static_cast<int>(scope));
+    if (idx >= 0) scopeCombo_->setCurrentIndex(idx);
+}
+
+void TextFindBar::setStatusText(const QString& value)
+{
+    statusLabel_->setText(value);
+}
+
+void TextFindBar::clearStatus()
+{
+    statusLabel_->clear();
+}

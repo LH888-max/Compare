@@ -149,6 +149,8 @@ add_library(bfc_algorithms STATIC
     src/textcomparer.h
     src/texteditfile.cpp
     src/texteditfile.h
+    src/textlexer.cpp
+    src/textlexer.h
     src/textmerger.cpp
     src/textmerger.h
 )
@@ -299,6 +301,8 @@ add_library(bfc_ui_text STATIC
     ui/text/textcomparedialog.h
     ui/text/texteditdialog.cpp
     ui/text/texteditdialog.h
+    ui/text/textfindbar.cpp
+    ui/text/textfindbar.h
     ui/text/textmergedialog.cpp
     ui/text/textmergedialog.h
     ui/text/textsyntax.cpp

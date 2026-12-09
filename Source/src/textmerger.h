@@ -47,6 +47,10 @@ struct TextMergeConflict {
 
     quint64 baseStartLine;
     quint64 baseEndLine;
+    quint64 leftStartLine;
+    quint64 leftEndLine;
+    quint64 rightStartLine;
+    quint64 rightEndLine;
     quint64 outputOffset;
     quint64 outputLength;
     QByteArray baseText;

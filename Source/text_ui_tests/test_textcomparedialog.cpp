@@ -1,6 +1,7 @@
 #include "textcomparedialog.h"
 #include "apptheme.h"
 #include "bfc_ui_test_support.h"
+#include "textfindbar.h"
 #include "textsyntax.h"
 #include "apptheme.h"
 #include "textcomparethread.h"
@@ -2808,17 +2809,137 @@ int main(int argc, char* argv[])
                              "sessionState should round-trip F1a-3 comment, regex, and hideMinor rules");
     }
 
-    // V5.5-U3a: Multi-language syntax detection across C++, Python, JS/TS, JSON, XML, Markdown, INI, SQL, Pascal
+    // V5.5-U3a + v6.1.0-4: Multi-language syntax detection (including YAML, Shell, PowerShell, CMake, Plain)
     failures += !require(TextSyntaxHighlighter::detectLang(QStringLiteral("main.cpp")) == SyntaxLang::Cpp
                          && TextSyntaxHighlighter::detectLang(QStringLiteral("app.ts")) == SyntaxLang::Js
                          && TextSyntaxHighlighter::detectLang(QStringLiteral("script.py")) == SyntaxLang::Python
                          && TextSyntaxHighlighter::detectLang(QStringLiteral("data.json")) == SyntaxLang::Json
                          && TextSyntaxHighlighter::detectLang(QStringLiteral("page.html")) == SyntaxLang::Xml
                          && TextSyntaxHighlighter::detectLang(QStringLiteral("README.md")) == SyntaxLang::Markdown
-                         && TextSyntaxHighlighter::detectLang(QStringLiteral("config.yaml")) == SyntaxLang::Ini
+                         && TextSyntaxHighlighter::detectLang(QStringLiteral("config.yaml")) == SyntaxLang::Yaml
+                         && TextSyntaxHighlighter::detectLang(QStringLiteral("settings.ini")) == SyntaxLang::Ini
+                         && TextSyntaxHighlighter::detectLang(QStringLiteral("deploy.sh")) == SyntaxLang::Shell
+                         && TextSyntaxHighlighter::detectLang(QStringLiteral("build.ps1")) == SyntaxLang::PowerShell
+                         && TextSyntaxHighlighter::detectLang(QStringLiteral("CMakeLists.txt")) == SyntaxLang::CMake
                          && TextSyntaxHighlighter::detectLang(QStringLiteral("query.sql")) == SyntaxLang::Sql
-                         && TextSyntaxHighlighter::detectLang(QStringLiteral("unit1.pas")) == SyntaxLang::Pascal,
-                         "multi-language syntax highlighter should detect all V5.5-U3a languages");
+                         && TextSyntaxHighlighter::detectLang(QStringLiteral("unit1.pas")) == SyntaxLang::Pascal
+                         && TextSyntaxHighlighter::detectLang(QStringLiteral("readme.txt")) == SyntaxLang::Plain,
+                         "multi-language syntax highlighter should detect all languages cleanly");
+
+    // v6.1.0-4: TextFindBar right-pane focus, true file line number, whole-word, dual-side match count,
+    // intra-line multi-char diff navigation, and JSON structured badge + normalized export
+    {
+        const QString fLeft = directory.filePath(QStringLiteral("v614_left.txt"));
+        const QString fRight = directory.filePath(QStringLiteral("v614_right.txt"));
+        writeFile(fLeft,
+                  "alpha\n"
+                  "only-left-1\n"
+                  "only-left-2\n"
+                  "foo bar foo baz\n"
+                  "wording word wordy\n");
+        writeFile(fRight,
+                  "alpha\n"
+                  "foo QUX foo ZZZ\n"
+                  "wording word wordy\n"
+                  "rightToken target\n");
+
+        TextCompareDialog fDlg(fLeft, fRight);
+        fDlg.resize(1000, 650);
+        fDlg.show();
+        app.processEvents();
+        auto* startBtn = fDlg.findChild<QToolButton*>(QStringLiteral("textStartButton"));
+        if (startBtn) startBtn->click();
+        QElapsedTimer waitT;
+        waitT.start();
+        while (waitT.elapsed() < 5000 && fDlg.isComparisonRunning()) {
+            app.processEvents();
+            QThread::msleep(5);
+        }
+        app.processEvents();
+
+        auto* rPrev = fDlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+        auto* findBar = fDlg.findChild<TextFindBar*>(QStringLiteral("textFindBar"));
+        auto* findEdit = fDlg.findChild<QLineEdit*>(QStringLiteral("textFindEdit"));
+        auto* findNextBtn = fDlg.findChild<QToolButton*>(QStringLiteral("textFindNextButton"));
+        auto* findWhole = fDlg.findChild<QCheckBox*>(QStringLiteral("textFindWholeWord"));
+        auto* findScope = fDlg.findChild<QComboBox*>(QStringLiteral("textFindScope"));
+        auto* findStatus = fDlg.findChild<QLabel*>(QStringLiteral("textFindStatus"));
+        failures += !require(rPrev && findBar && findEdit && findNextBtn && findWhole && findScope && findStatus,
+                             "TextFindBar controls should exist with expected objectNames");
+
+        // 1. Focus right pane, open find bar, verify right pane is targeted & true file line number reported (line 4, not display row 6!)
+        rPrev->setFocus();
+        app.processEvents();
+        findBar->open(false);
+        findEdit->setText(QStringLiteral("rightToken"));
+        findNextBtn->click();
+        app.processEvents();
+        failures += !require(findStatus->text().contains(QStringLiteral("1 / 1"))
+                             && findStatus->text().contains(QStringLiteral("右"))
+                             && findStatus->text().contains(QStringLiteral("第 4 行")),
+                             "TextFindBar should preserve right-pane focus and report true file line number");
+
+        // 2. Whole-word + dual-side match count
+        findWhole->setChecked(true);
+        findScope->setCurrentIndex(findScope->findData(static_cast<int>(TextFindBar::Scope::BothPanes)));
+        findEdit->setText(QStringLiteral("word"));
+        findNextBtn->click();
+        app.processEvents();
+        failures += !require(findStatus->text().contains(QStringLiteral("/ 2")),
+                             "Whole-word dual-side search should match exactly 2 standalone 'word' tokens across both panes");
+
+        // 3. Intra-line multi-char diff navigation on modified line ("foo bar foo baz" vs "foo QUX foo ZZZ")
+        auto* nextDiffAct = fDlg.findChild<QAction*>(QStringLiteral("textNextDifferenceAction"));
+        auto* nextInlineBtn = fDlg.findChild<QToolButton*>(QStringLiteral("textNextInlineDiffButton"));
+        auto* inlinePosLbl = fDlg.findChild<QLabel*>(QStringLiteral("textInlineDiffPosLabel"));
+        // Jump to the modified row (index 2: line 4 vs line 2)
+        for (int tries = 0; tries < 5 && fDlg.inlineSegmentCount() < 2; ++tries) {
+            if (nextDiffAct) nextDiffAct->trigger();
+            app.processEvents();
+        }
+        const int segCount = fDlg.inlineSegmentCount();
+        const int beforeSeg = fDlg.currentInlineSegmentIndex();
+        if (nextInlineBtn) nextInlineBtn->click();
+        app.processEvents();
+        const int afterSeg = fDlg.currentInlineSegmentIndex();
+        failures += !require(segCount >= 2 && beforeSeg == 0 && afterSeg == 1
+                             && inlinePosLbl && inlinePosLbl->text().contains(QStringLiteral("2 /")),
+                             "Intra-line navigation should step between multiple char diffs on the same line");
+
+        // 4. JSON structured badge & one-click normalized export
+        const QString jsonL = directory.filePath(QStringLiteral("norm_left.json"));
+        const QString jsonR = directory.filePath(QStringLiteral("norm_right.json"));
+        writeFile(jsonL, "{\"b\":2,\"a\":1}");
+        writeFile(jsonR, "{\"a\":1,\"b\":3}");
+        TextCompareDialog jDlg(jsonL, jsonR);
+        jDlg.resize(1000, 650);
+        jDlg.show();
+        auto* structCombo = jDlg.findChild<QComboBox*>(QStringLiteral("textStructuredFormatCombo"));
+        if (structCombo) {
+            structCombo->setCurrentIndex(structCombo->findData(static_cast<int>(textcompare::StructuredFormat::Json)));
+        }
+        auto* jStart = jDlg.findChild<QToolButton*>(QStringLiteral("textStartButton"));
+        if (jStart) jStart->click();
+        waitT.restart();
+        while (waitT.elapsed() < 5000 && jDlg.isComparisonRunning()) {
+            app.processEvents();
+            QThread::msleep(5);
+        }
+        app.processEvents();
+        auto* badge = jDlg.findChild<QLabel*>(QStringLiteral("textStructuredBadge"));
+        auto* exportNormBtn = jDlg.findChild<QPushButton*>(QStringLiteral("textExportNormalizedButton"));
+        const QString outL = directory.filePath(QStringLiteral("exported_left.json"));
+        const QString outR = directory.filePath(QStringLiteral("exported_right.json"));
+        QString exportErr;
+        const bool exported = jDlg.exportNormalizedFiles(outL, outR, &exportErr);
+        QFile fOutL(outL);
+        const bool openedOut = fOutL.open(QIODevice::ReadOnly);
+        const QString outLText = openedOut ? QString::fromUtf8(fOutL.readAll()) : QString();
+        failures += !require(badge && badge->isVisible() && badge->text().contains(QStringLiteral("JSON"))
+                             && exportNormBtn && exportNormBtn->isEnabled()
+                             && exported && openedOut && outLText.indexOf(QStringLiteral("\"a\"")) < outLText.indexOf(QStringLiteral("\"b\"")),
+                             "Structured JSON comparison should display badge and export canonicalized files");
+    }
 
     // v6.0.1 regression: Ctrl+Wheel font zoom must work even under global QSS stylesheet
     {

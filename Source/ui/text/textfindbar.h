@@ -1,0 +1,64 @@
+#ifndef TEXTFINDBAR_H
+#define TEXTFINDBAR_H
+
+#include <QFrame>
+#include <QString>
+
+class QCheckBox;
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QPushButton;
+class QToolButton;
+class QWidget;
+
+class TextFindBar : public QFrame {
+    Q_OBJECT
+
+public:
+    enum class Scope {
+        ActivePane = 0,
+        BothPanes = 1,
+        LeftOnly = 2,
+        RightOnly = 3
+    };
+
+    explicit TextFindBar(QWidget* parent = nullptr);
+
+    void open(bool withReplace = false);
+    void closeBar();
+
+    QString needle() const;
+    QString replacement() const;
+    bool caseSensitive() const;
+    bool wholeWord() const;
+    bool useRegex() const;
+    Scope scope() const;
+    void setScope(Scope scope);
+
+    void setStatusText(const QString& text);
+    void clearStatus();
+
+signals:
+    void findRequested(bool backwards);
+    void replaceRequested(bool replaceAll);
+    void criteriaChanged();
+    void closed();
+
+private:
+    QLineEdit* findEdit_;
+    QToolButton* prevButton_;
+    QToolButton* nextButton_;
+    QComboBox* scopeCombo_;
+    QCheckBox* caseCheck_;
+    QCheckBox* wholeWordCheck_;
+    QCheckBox* regexCheck_;
+    QLabel* statusLabel_;
+    QToolButton* closeButton_;
+    QWidget* replaceRow_;
+    QLineEdit* replaceEdit_;
+    QPushButton* replaceOneButton_;
+    QPushButton* replaceAllButton_;
+};
+
+#endif // TEXTFINDBAR_H

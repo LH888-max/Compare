@@ -1,5 +1,6 @@
 #include "textcomparer.h"
 #include "textcodec.h"
+#include "textlexer.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -719,6 +720,73 @@ int main(int argc, char* argv[])
             const auto autoCmp = textcompare::compareTextFiles(jA, jB, autoOpts);
             failures += !require(autoCmp.ok && autoCmp.equal,
                                  "Auto structured format should detect .json files");
+        }
+
+        // v6.1.0-4: Unified multiline state-machine lexer & language-aware multiline comment stripping
+        {
+            failures += !require(
+                textlexer::detectLanguage(QStringLiteral("CMakeLists.txt")) == textlexer::Language::CMake
+                && textlexer::detectLanguage(QStringLiteral("ci.yaml")) == textlexer::Language::Yaml
+                && textlexer::detectLanguage(QStringLiteral("deploy.sh")) == textlexer::Language::Shell
+                && textlexer::detectLanguage(QStringLiteral("build.ps1")) == textlexer::Language::PowerShell
+                && textlexer::detectLanguage(QStringLiteral("notes.txt")) == textlexer::Language::Plain,
+                "textlexer should detect CMake, YAML, Shell, PowerShell, and Plain");
+
+            textlexer::LexState plainOut = textlexer::LexState::InCBlockComment;
+            const auto plainTokens = textlexer::lexLine(
+                textlexer::Language::Plain,
+                QStringLiteral("begin end { not a pascal comment } string"),
+                textlexer::LexState::Normal,
+                &plainOut);
+            failures += !require(plainTokens.isEmpty() && plainOut == textlexer::LexState::Normal,
+                                 "Plain language must emit zero tokens and never fall into Pascal");
+
+            // Multiline C++ block comment across 3 lines + #include must not be stripped
+            const QString cppA = directory.filePath(QStringLiteral("ml_a.cpp"));
+            const QString cppB = directory.filePath(QStringLiteral("ml_b.cpp"));
+            writeFile(cppA,
+                "#include <vector>\n"
+                "/* line one\n"
+                "   old middle\n"
+                "   line three */\n"
+                "int value = 42;\n");
+            writeFile(cppB,
+                "#include <vector>\n"
+                "/* line one\n"
+                "   completely changed comment\n"
+                "   line three */\n"
+                "int value = 42;\n");
+            textcompare::TextCompareOptions mlOpts;
+            mlOpts.ignoreComments = true;
+            mlOpts.hideMinor = true;
+            const auto mlCpp = textcompare::compareTextFiles(cppA, cppB, mlOpts);
+            failures += !require(mlCpp.ok && mlCpp.equal && mlCpp.differences.isEmpty(),
+                                 "multiline C++ /* ... */ comments should be ignored across lines");
+
+            const QString cppIncB = directory.filePath(QStringLiteral("ml_inc_b.cpp"));
+            writeFile(cppIncB,
+                "#include <string>\n"
+                "int value = 42;\n");
+            const auto incCmp = textcompare::compareTextFiles(cppA, cppIncB, mlOpts);
+            failures += !require(incCmp.ok && !incCmp.equal,
+                                 "C++ #include directives must not be stripped as comments");
+
+            // Multiline PowerShell <# ... #> block comment & YAML # comments
+            const QString psA = directory.filePath(QStringLiteral("a.ps1"));
+            const QString psB = directory.filePath(QStringLiteral("b.ps1"));
+            writeFile(psA, "<#\nold help\n#>\n$x = 1 # note A\n");
+            writeFile(psB, "<#\nnew help\n#>\n$x = 1 # note B\n");
+            const auto psCmp = textcompare::compareTextFiles(psA, psB, mlOpts);
+            failures += !require(psCmp.ok && psCmp.equal,
+                                 "PowerShell multiline <# ... #> and # comments should be ignored");
+
+            const QString ymlA = directory.filePath(QStringLiteral("a.yaml"));
+            const QString ymlB = directory.filePath(QStringLiteral("b.yaml"));
+            writeFile(ymlA, "name: app # old\nport: 8080\n");
+            writeFile(ymlB, "name: app # new\nport: 8080\n");
+            const auto ymlCmp = textcompare::compareTextFiles(ymlA, ymlB, mlOpts);
+            failures += !require(ymlCmp.ok && ymlCmp.equal,
+                                 "YAML # comments should be ignored when ignoreComments=true");
         }
     }
 

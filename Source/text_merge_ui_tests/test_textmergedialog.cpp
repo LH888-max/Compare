@@ -249,23 +249,34 @@ int main(int argc, char* argv[])
     failures += !require(residualWarningSeen,
                          "saving unresolved markers should require confirmation and default to cancel");
 
+    // v6.1.0-4: Manual edit OUTSIDE conflict must keep dynamic conflict tracking alive!
     output->moveCursor(QTextCursor::End);
     output->insertPlainText(QStringLiteral("manual edit"));
     app.processEvents();
-    const int editedCursorPosition = output->textCursor().position();
     QMetaObject::invokeMethod(&dialog, "jumpToConflict", Qt::DirectConnection,
                               Q_ARG(int, 0), Q_ARG(int, 0));
-    failures += !require(!useBase->isEnabled() && !useLeft->isEnabled()
-                         && !useRight->isEnabled() && !useBoth->isEnabled()
-                         && !previousConflict->isEnabled() && !nextConflict->isEnabled()
-                         && conflictPosition->text().contains(QStringLiteral("内容已编辑"))
-                         && output->extraSelections().isEmpty()
-                         && output->textCursor().position() == editedCursorPosition,
-                         "manual edits should immediately invalidate all old-offset conflict actions");
+    failures += !require(useBase->isEnabled() && useLeft->isEnabled()
+                         && useRight->isEnabled() && useBoth->isEnabled()
+                         && conflictPosition->text() == QStringLiteral("冲突 1 / 1")
+                         && !output->extraSelections().isEmpty(),
+                         "manual edits outside conflicts must preserve dynamic conflict navigation");
+    // Verify resolving via UseLeft preserves Ctrl+Z undo stack and undo restores the conflict!
+    useLeft->click();
+    app.processEvents();
+    const bool resolvedClean = !output->toPlainText().contains(QStringLiteral("<<<<<<<"))
+        && output->toPlainText().contains(QStringLiteral("manual edit"))
+        && output->document()->isUndoAvailable();
+    output->undo();
+    app.processEvents();
+    const bool undoneRestored = output->toPlainText().contains(QStringLiteral("<<<<<<<"))
+        && conflictPosition->text() == QStringLiteral("冲突 1 / 1")
+        && useLeft->isEnabled();
+    failures += !require(resolvedClean && undoneRestored,
+                         "applyConflictChoice must preserve Ctrl+Z undo and re-attach conflict markers on undo");
     if (!captureDir.isEmpty()) {
         failures += !require(dialog.grab().save(
                                  captureDir + QStringLiteral("/merge_conflict_invalidated.png")),
-                             "invalidated conflict layout capture should be saved");
+                             "conflict layout capture after manual edit should be saved");
     }
     failures += !require(mergeButton && mergeButton->isEnabled(),
                          "controls should be restored after background merge");
@@ -622,6 +633,22 @@ int main(int argc, char* argv[])
         app.processEvents();
         failures += !require(twoOutput->toPlainText() == QStringLiteral("head\nalpha-left\ntail\n"),
                              "adopting left selection should replace active conflict with exact selected text");
+
+        // v6.1.0-4: Line-number gutters on source/output panes + bound outputPath direct save + mergedFileSaved signal
+        const auto gutters = twoDlg.findChildren<QWidget*>(QStringLiteral("mergeLineNumberArea"));
+        const QString boundOut = directory.filePath(QStringLiteral("bound_merge_out.txt"));
+        QString savedSignalPath;
+        QObject::connect(&twoDlg, &TextMergeDialog::mergedFileSaved,
+                         [&savedSignalPath](const QString& p) { savedSignalPath = p; });
+        twoDlg.setOutputPath(boundOut);
+        const bool directSaved = twoDlg.saveResult();
+        QFile outFile(boundOut);
+        const bool readBack = outFile.open(QIODevice::ReadOnly);
+        const QString savedContent = readBack ? QString::fromUtf8(outFile.readAll()) : QString();
+        failures += !require(gutters.size() == 4
+                             && directSaved && savedSignalPath == boundOut
+                             && savedContent == QStringLiteral("head\nalpha-left\ntail\n"),
+                             "TextMergeDialog should mount line-number gutters on all 4 panes and save directly to bound outputPath");
     }
 
     if (failures == 0) std::cout << "All text merge dialog tests passed" << std::endl;

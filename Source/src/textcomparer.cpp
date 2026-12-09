@@ -1,5 +1,6 @@
 #include "textcomparer.h"
 #include "textcodec.h"
+#include "textlexer.h"
 
 #include <QBuffer>
 #include <QFile>
@@ -55,99 +56,6 @@ QByteArray stripLineEnding(const QByteArray& data)
         --length;
     }
     return data.left(length);
-}
-
-bool isCPreprocessorHash(const QString& value, int hashPos)
-{
-    static const QRegularExpression ppRx(
-        QStringLiteral("^#(include|define|undef|ifdef|ifndef|if|elif|else|endif|pragma|error|line|warning)\\b"));
-    return ppRx.match(value.mid(hashPos)).hasMatch();
-}
-
-QString stripComments(const QString& input)
-{
-    QString out;
-    out.reserve(input.size());
-    const int n = input.size();
-    bool inSingle = false;
-    bool inDouble = false;
-    bool inBlock = false;
-    int i = 0;
-    while (i < n) {
-        const QChar ch = input.at(i);
-        const QChar next = (i + 1 < n) ? input.at(i + 1) : QChar();
-        if (inBlock) {
-            if (ch == QLatin1Char('*') && next == QLatin1Char('/')) {
-                inBlock = false;
-                i += 2;
-            } else {
-                ++i;
-            }
-            continue;
-        }
-        if (inSingle) {
-            out.append(ch);
-            if (ch == QLatin1Char('\\') && i + 1 < n) {
-                out.append(next);
-                i += 2;
-                continue;
-            }
-            if (ch == QLatin1Char('\'')) inSingle = false;
-            ++i;
-            continue;
-        }
-        if (inDouble) {
-            out.append(ch);
-            if (ch == QLatin1Char('\\') && i + 1 < n) {
-                out.append(next);
-                i += 2;
-                continue;
-            }
-            if (ch == QLatin1Char('"')) inDouble = false;
-            ++i;
-            continue;
-        }
-        if (ch == QLatin1Char('\'')) {
-            inSingle = true;
-            out.append(ch);
-            ++i;
-            continue;
-        }
-        if (ch == QLatin1Char('"')) {
-            inDouble = true;
-            out.append(ch);
-            ++i;
-            continue;
-        }
-        if (ch == QLatin1Char('/') && next == QLatin1Char('/')) {
-            while (!out.isEmpty() && (out.back() == QLatin1Char(' ') || out.back() == QLatin1Char('\t'))) {
-                out.chop(1);
-            }
-            break;
-        }
-        if (ch == QLatin1Char('/') && next == QLatin1Char('*')) {
-            inBlock = true;
-            i += 2;
-            continue;
-        }
-        if (ch == QLatin1Char('-') && next == QLatin1Char('-')
-            && (i == 0 || input.at(i - 1).isSpace() || input.at(i - 1) == QLatin1Char(';') || input.at(i - 1) == QLatin1Char(','))
-            && (i + 2 == n || input.at(i + 2).isSpace())) {
-            while (!out.isEmpty() && (out.back() == QLatin1Char(' ') || out.back() == QLatin1Char('\t'))) {
-                out.chop(1);
-            }
-            break;
-        }
-        if (ch == QLatin1Char('#') && !isCPreprocessorHash(input, i)) {
-            while (!out.isEmpty() && (out.back() == QLatin1Char(' ') || out.back() == QLatin1Char('\t'))) {
-                out.chop(1);
-            }
-            break;
-        }
-        out.append(ch);
-        ++i;
-    }
-    return out;
 }
 
 bool compileIgnorePatterns(const QStringList& patterns,
@@ -246,7 +154,9 @@ QByteArray normalize(const QByteArray& rawBody,
                      const QByteArray& rawEol,
                      const textcompare::TextCompareOptions& options,
                      const QVector<QRegularExpression>& ignoreRegexes,
-                     const QVector<CompiledReplacement>& replacementRules)
+                     const QVector<CompiledReplacement>& replacementRules,
+                     textlexer::Language language,
+                     textlexer::LexState* commentState)
 {
     const bool leadWs = options.ignoreWhitespace || options.ignoreLeadWs;
     const bool innerWs = options.ignoreWhitespace || options.ignoreInnerWs;
@@ -258,7 +168,7 @@ QByteArray normalize(const QByteArray& rawBody,
     if (needsTransform) {
         QString value = QString::fromUtf8(rawBody);
         if (options.ignoreComments) {
-            value = stripComments(value);
+            value = textlexer::stripComments(language, value, commentState);
         }
         for (const CompiledReplacement& rule : replacementRules) {
             value.replace(rule.pattern, rule.replacement);
@@ -313,7 +223,8 @@ public:
     SegmentReader(const QString& path, const QString& name,
                   const textcompare::TextCompareOptions& options,
                   const QVector<QRegularExpression>& ignoreRegexes,
-                  const QVector<CompiledReplacement>& replacementRules)
+                  const QVector<CompiledReplacement>& replacementRules,
+                  textlexer::Language language = textlexer::Language::Plain)
         : data_(),
           file_(path),
           buffer_(),
@@ -322,6 +233,8 @@ public:
           options_(options),
           ignoreRegexes_(ignoreRegexes),
           replacementRules_(replacementRules),
+          language_(language),
+          commentState_(textlexer::LexState::Normal),
           encoding_(textcodec::Encoding::Utf8),
           lineNumber_(1),
           bytesRead_(0),
@@ -333,7 +246,8 @@ public:
                   const QString& name,
                   const textcompare::TextCompareOptions& options,
                   const QVector<QRegularExpression>& ignoreRegexes,
-                  const QVector<CompiledReplacement>& replacementRules)
+                  const QVector<CompiledReplacement>& replacementRules,
+                  textlexer::Language language = textlexer::Language::Plain)
         : data_(data),
           file_(),
           buffer_(&data_),
@@ -342,6 +256,8 @@ public:
           options_(options),
           ignoreRegexes_(ignoreRegexes),
           replacementRules_(replacementRules),
+          language_(language),
+          commentState_(textlexer::LexState::Normal),
           encoding_(textcodec::Encoding::Utf8),
           lineNumber_(1),
           bytesRead_(0),
@@ -463,7 +379,8 @@ public:
             segment->rawBody = textcodec::decodeLine(segment->rawBody, encoding_).toUtf8();
         }
         segment->normalized = normalize(segment->rawBody, segment->rawEol,
-                                        options_, ignoreRegexes_, replacementRules_);
+                                        options_, ignoreRegexes_, replacementRules_,
+                                        language_, &commentState_);
         segment->preview = ::preview(segment->rawBody);
         bytesRead_ = static_cast<quint64>(device_->pos());
         if (data.endsWith('\n') || data.endsWith('\r')) {
@@ -485,6 +402,8 @@ private:
     textcompare::TextCompareOptions options_;
     QVector<QRegularExpression> ignoreRegexes_;
     QVector<CompiledReplacement> replacementRules_;
+    textlexer::Language language_;
+    textlexer::LexState commentState_;
     textcodec::Encoding encoding_;
     quint64 lineNumber_;
     quint64 bytesRead_;
@@ -2479,8 +2398,12 @@ TextCompareResult compareTextFiles(const QString& pathA,
         result.error = regexError;
         return result;
     }
-    SegmentReader readerA(pathA, text("左侧文件"), options, ignoreRegexes, replacementRules);
-    SegmentReader readerB(pathB, text("右侧文件"), options, ignoreRegexes, replacementRules);
+    textlexer::Language lang = textlexer::detectLanguage(pathA);
+    if (lang == textlexer::Language::Plain) {
+        lang = textlexer::detectLanguage(pathB);
+    }
+    SegmentReader readerA(pathA, text("左侧文件"), options, ignoreRegexes, replacementRules, lang);
+    SegmentReader readerB(pathB, text("右侧文件"), options, ignoreRegexes, replacementRules, lang);
     return compareTextReaders(readerA, readerB,
                               static_cast<quint64>(infoA.size()),
                               static_cast<quint64>(infoB.size()),

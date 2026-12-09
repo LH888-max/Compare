@@ -7,6 +7,7 @@
 
 #include <QDialog>
 #include <QJsonObject>
+#include <QTextCursor>
 #include <optional>
 
 class QCheckBox;
@@ -108,6 +109,13 @@ private slots:
 private:
     enum ConflictChoice { UseBase, UseLeft, UseRight, UseBoth };
 
+    struct TrackedConflict {
+        textmerge::TextMergeConflict data;
+        QTextCursor startCursor;
+        QTextCursor endCursor;
+        bool active = true;
+    };
+
     void setRunning(bool running);
     void loadSourcePreview(const QString& path, QPlainTextEdit* preview);
     void updatePathLayout();
@@ -115,7 +123,9 @@ private:
     void updateConflictControls();
     void selectConflict(int index);
     void applyConflictChoice(ConflictChoice choice);
-    void invalidateConflictNavigation();
+    void syncConflictsAfterEdit();
+    void highlightSourceConflict(const textmerge::TextMergeConflict& conflict);
+    void clearSourceConflictHighlights();
     void notifyDirty();
     void notifyInputsChanged();
     void updateAnchorMarks();
@@ -180,6 +190,8 @@ private:
     bool detectedBom_ = false;
     QByteArray detectedLineEnding_ = QByteArray("\n");
     QVector<textmerge::TextMergeConflict> conflicts_;
+    QVector<TrackedConflict> trackedConflicts_;
+    QVector<int> activeConflictIndices_;
     QVector<textmerge::MergeAnchor> anchors_;
     QVector<QVector<textmerge::MergeAnchor> > anchorUndo_;
     int currentConflict_;
@@ -188,6 +200,8 @@ private:
     bool lastDirty_ = false;
     bool updatingOutput_;
     bool restoring_ = false;
+    bool hasSourceConflictHighlight_ = false;
+    textmerge::TextMergeConflict highlightedConflict_;
     QString outputPath_;
 };
 

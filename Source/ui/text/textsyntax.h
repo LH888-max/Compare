@@ -1,24 +1,15 @@
 #ifndef TEXTSYNTAX_H
 #define TEXTSYNTAX_H
 
+#include "textlexer.h"
+
 #include <QColor>
 #include <QString>
 #include <QSyntaxHighlighter>
 
 class QPlainTextEdit;
 
-enum class SyntaxLang {
-    Plain,
-    Cpp,
-    Js,
-    Python,
-    Json,
-    Xml,
-    Markdown,
-    Ini,
-    Pascal,
-    Sql
-};
+using SyntaxLang = textlexer::Language;
 
 class TextSyntaxHighlighter : public QSyntaxHighlighter {
 public:
@@ -46,6 +37,7 @@ private:
     QPlainTextEdit* preview_;
     bool enabled_;
     SyntaxLang lang_;
+    bool propagating_ = false;
 };
 
 #endif // TEXTSYNTAX_H

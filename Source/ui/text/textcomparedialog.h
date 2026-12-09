@@ -23,6 +23,7 @@ class TextPreviewEdit;
 class TextTitle;
 class TextSyntaxHighlighter;
 class TextEditDialog;
+class TextFindBar;
 class QCheckBox;
 class QCloseEvent;
 class QComboBox;
@@ -108,6 +109,13 @@ public:
     void printPreview();
     void promptExportPdf();
     Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
+    bool exportNormalizedFiles(const QString& leftOutPath,
+                               const QString& rightOutPath,
+                               QString* error = nullptr) const;
+    void promptExportNormalized();
+    void stepInlineDifference(int delta);
+    int currentInlineSegmentIndex() const { return currentInlineIndex_; }
+    int inlineSegmentCount() const;
 
 signals:
     void openOffsetsRequested(const QString& leftPath,
@@ -168,6 +176,10 @@ private:
     void showFindBar(bool withReplace = false);
     void runFind(bool backwards);
     void runReplace(bool replaceAll);
+    void updateFindMatchSummary();
+    void updateStructuredUi();
+    void updateInlineNavControls();
+    void focusCurrentInlineSegment();
     void saveInlineWithFormat(bool rightSide);
     void goToLinePrompt();
     void updateCopyActions();
@@ -247,14 +259,17 @@ private:
     QPushButton* editButton_;
     QToolButton* leftSaveButton_;
     QToolButton* rightSaveButton_;
-    QFrame* findBar_ = nullptr;
-    QLineEdit* findEdit_ = nullptr;
-    QCheckBox* findCaseCheck_ = nullptr;
-    QCheckBox* findRegexCheck_ = nullptr;
-    QLabel* findStatus_ = nullptr;
-    QWidget* replaceRow_ = nullptr;
-    QLineEdit* replaceEdit_ = nullptr;
+    TextFindBar* findBar_ = nullptr;
+    QFrame* detailArea_ = nullptr;
     QPlainTextEdit* detailAlignView_ = nullptr;
+    QToolButton* prevInlineDiffButton_ = nullptr;
+    QToolButton* nextInlineDiffButton_ = nullptr;
+    QLabel* inlineDiffPosLabel_ = nullptr;
+    QAction* prevInlineDiffAction_ = nullptr;
+    QAction* nextInlineDiffAction_ = nullptr;
+    QLabel* structuredBadgeLabel_ = nullptr;
+    QPushButton* exportNormalizedButton_ = nullptr;
+    QAction* exportNormalizedAction_ = nullptr;
     QAction* undoEditAction_ = nullptr;
     QAction* redoEditAction_ = nullptr;
     QAction* copySelectionToRightAction_ = nullptr;
@@ -350,6 +365,12 @@ private:
     bool applyingInlineDocument_;
     int currentDifference_;
     int previewFilter_;
+    bool lastFocusedRight_ = false;
+    textcompare::InlineDifference currentInlineDiff_;
+    int currentInlineIndex_ = -1;
+    textcompare::StructuredFormat activeStructuredFormat_ = textcompare::StructuredFormat::None;
+    QString normalizedLeftText_;
+    QString normalizedRightText_;
     QAction* printPreviewAction_ = nullptr;
     QAction* exportPdfAction_ = nullptr;
 };

@@ -25,6 +25,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
@@ -100,6 +101,181 @@ bool hasConflictMarker(const QByteArray& data)
     return false;
 }
 
+class MergeCodeEdit;
+
+class MergeLineGutter : public QWidget {
+public:
+    explicit MergeLineGutter(MergeCodeEdit* editor);
+    QSize sizeHint() const override;
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+
+private:
+    MergeCodeEdit* editor_;
+};
+
+class MergeCodeEdit : public QPlainTextEdit {
+public:
+    explicit MergeCodeEdit(QWidget* parent = nullptr)
+        : QPlainTextEdit(parent),
+          gutter_(new MergeLineGutter(this))
+    {
+        gutter_->setObjectName(QStringLiteral("mergeLineNumberArea"));
+        connect(this, &QPlainTextEdit::blockCountChanged, this, [this](int) {
+            updateGutterWidth();
+        });
+        connect(this, &QPlainTextEdit::updateRequest, this, [this](const QRect& rect, int dy) {
+            if (dy != 0) gutter_->scroll(0, dy);
+            else gutter_->update(0, rect.y(), gutter_->width(), rect.height());
+            if (rect.contains(viewport()->rect())) updateGutterWidth();
+        });
+        updateGutterWidth();
+    }
+
+    int gutterWidth() const
+    {
+        int digits = 1;
+        int maxLine = qMax(1, blockCount());
+        while (maxLine >= 10) {
+            maxLine /= 10;
+            ++digits;
+        }
+        return 14 + fontMetrics().horizontalAdvance(QLatin1Char('9')) * digits;
+    }
+
+    void paintGutter(QPaintEvent* event)
+    {
+        QPainter painter(gutter_);
+        painter.fillRect(event->rect(), palette().color(QPalette::AlternateBase));
+        painter.setPen(palette().color(QPalette::Mid));
+        painter.drawLine(gutter_->width() - 1, event->rect().top(),
+                         gutter_->width() - 1, event->rect().bottom());
+        painter.setFont(font());
+
+        QTextBlock block = firstVisibleBlock();
+        int blockNumber = block.blockNumber();
+        int top = qRound(blockBoundingGeometry(block).translated(contentOffset()).top());
+        int bottom = top + qRound(blockBoundingRect(block).height());
+        const QColor numColor = palette().color(QPalette::PlaceholderText);
+        painter.setPen(numColor.isValid() ? numColor : palette().color(QPalette::Text));
+        while (block.isValid() && top <= event->rect().bottom()) {
+            if (block.isVisible() && bottom >= event->rect().top()) {
+                painter.drawText(0, top, gutter_->width() - 6, fontMetrics().height(),
+                                 Qt::AlignRight | Qt::AlignVCenter,
+                                 QString::number(blockNumber + 1));
+            }
+            block = block.next();
+            top = bottom;
+            bottom = top + qRound(blockBoundingRect(block).height());
+            ++blockNumber;
+        }
+    }
+
+protected:
+    void resizeEvent(QResizeEvent* event) override
+    {
+        QPlainTextEdit::resizeEvent(event);
+        const QRect cr = contentsRect();
+        gutter_->setGeometry(QRect(cr.left(), cr.top(), gutterWidth(), cr.height()));
+    }
+
+    void changeEvent(QEvent* event) override
+    {
+        QPlainTextEdit::changeEvent(event);
+        if (event && event->type() == QEvent::FontChange) {
+            updateGutterWidth();
+            gutter_->update();
+        }
+    }
+
+private:
+    void updateGutterWidth()
+    {
+        setViewportMargins(gutterWidth(), 0, 0, 0);
+        const QRect cr = contentsRect();
+        gutter_->setGeometry(QRect(cr.left(), cr.top(), gutterWidth(), cr.height()));
+    }
+
+    MergeLineGutter* gutter_;
+};
+
+MergeLineGutter::MergeLineGutter(MergeCodeEdit* editor)
+    : QWidget(editor), editor_(editor)
+{
+}
+
+QSize MergeLineGutter::sizeHint() const
+{
+    return QSize(editor_->gutterWidth(), 0);
+}
+
+void MergeLineGutter::paintEvent(QPaintEvent* event)
+{
+    editor_->paintGutter(event);
+}
+
+QString normalizeNewlinesToLf(const QByteArray& utf8)
+{
+    QString s = QString::fromUtf8(utf8);
+    s.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    s.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    return s;
+}
+
+bool rangeContainsConflictMarkers(QTextDocument* doc, int startPos, int endPos)
+{
+    if (!doc || startPos < 0 || endPos <= startPos || endPos > doc->characterCount()) {
+        return false;
+    }
+    QTextCursor cur(doc);
+    cur.setPosition(startPos);
+    cur.setPosition(endPos, QTextCursor::KeepAnchor);
+    const QString snippet = cur.selectedText().replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
+    const QStringList lines = snippet.split(QLatin1Char('\n'));
+    bool hasStart = false;
+    bool hasMid = false;
+    bool hasEnd = false;
+    for (const QString& ln : lines) {
+        if (ln.startsWith(QStringLiteral("<<<<<<< "))) hasStart = true;
+        else if (ln == QStringLiteral("=======")) hasMid = true;
+        else if (ln.startsWith(QStringLiteral(">>>>>>> "))) hasEnd = true;
+    }
+    return hasStart && hasMid && hasEnd;
+}
+
+QVector<QPair<int, int> > scanConflictMarkerRanges(QTextDocument* doc)
+{
+    QVector<QPair<int, int> > ranges;
+    if (!doc) return ranges;
+    int startPos = -1;
+    bool sawEq = false;
+    for (QTextBlock b = doc->firstBlock(); b.isValid(); b = b.next()) {
+        const QString t = b.text();
+        if (startPos < 0) {
+            if (t.startsWith(QStringLiteral("<<<<<<< "))) {
+                startPos = b.position();
+                sawEq = false;
+            }
+        } else {
+            if (t == QStringLiteral("=======")) {
+                sawEq = true;
+            } else if (sawEq && t.startsWith(QStringLiteral(">>>>>>> "))) {
+                int endPos = b.position() + b.length();
+                if (endPos > doc->characterCount() - 1) {
+                    endPos = doc->characterCount() - 1;
+                }
+                if (endPos > startPos) {
+                    ranges.append(qMakePair(startPos, endPos));
+                }
+                startPos = -1;
+                sawEq = false;
+            }
+        }
+    }
+    return ranges;
+}
+
 } // namespace
 
 TextMergeDialog::TextMergeDialog(const QString& basePath,
@@ -152,10 +328,10 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
       adoptLeftSelectionButton_(new QPushButton(text("采用左侧选区"), this)),
       adoptRightSelectionButton_(new QPushButton(text("采用右侧选区"), this)),
       conflictTable_(new QTableWidget(this)),
-      basePreview_(new QPlainTextEdit(this)),
-      leftPreview_(new QPlainTextEdit(this)),
-      rightPreview_(new QPlainTextEdit(this)),
-      outputEdit_(new QPlainTextEdit(this)),
+      basePreview_(new MergeCodeEdit(this)),
+      leftPreview_(new MergeCodeEdit(this)),
+      rightPreview_(new MergeCodeEdit(this)),
+      outputEdit_(new MergeCodeEdit(this)),
       contentSplitter_(new QSplitter(Qt::Vertical, this)),
       thread_(0),
       currentConflict_(-1),
@@ -172,6 +348,10 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     connect(leftBrowseAction_, &QAction::triggered, this, &TextMergeDialog::browseLeft);
     connect(rightBrowseAction_, &QAction::triggered, this, &TextMergeDialog::browseRight);
     connect(saveAction_, &QAction::triggered, this, &TextMergeDialog::saveResult);
+    saveAction_->setShortcut(QKeySequence::Save);
+    saveAction_->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    workflowux::bindCustomShortcut(saveAction_, QStringLiteral("save"), QKeySequence::Save);
+    addAction(saveAction_);
     qRegisterMetaType<QVector<textmerge::TextMergeConflict> >(
         "QVector<textmerge::TextMergeConflict>");
     setWindowTitle(text("三方文本合并"));
@@ -327,7 +507,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
 
     conflictTable_->setColumnCount(3);
     conflictTable_->setHorizontalHeaderLabels(QStringList()
-        << text("冲突") << text("基准行范围") << text("结果字节偏移"));
+        << text("冲突") << text("基准行范围") << text("结果行范围"));
     conflictTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
     conflictTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
     conflictTable_->setColumnWidth(0, 88);
@@ -458,9 +638,9 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
             this, [this]() { adoptSelectionFrom(false); });
     connect(adoptRightSelectionButton_, &QPushButton::clicked,
             this, [this]() { adoptSelectionFrom(true); });
-    connect(outputEdit_, &QPlainTextEdit::textChanged, this, [this]() {
-        if (!updatingOutput_ && conflictNavigationValid_ && !conflicts_.isEmpty()) {
-            invalidateConflictNavigation();
+    connect(outputEdit_->document(), &QTextDocument::contentsChanged, this, [this]() {
+        if (!updatingOutput_ && !trackedConflicts_.isEmpty()) {
+            syncConflictsAfterEdit();
         }
     });
     connect(outputEdit_->document(), &QTextDocument::modificationChanged,
@@ -710,10 +890,27 @@ void TextMergeDialog::clearAnchors()
 void TextMergeDialog::updateAnchorMarks()
 {
     const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-    const QColor bg = dark ? QColor(20, 68, 82) : QColor(214, 244, 250);
-    const auto buildMarks = [&bg](QPlainTextEdit* editor, const QVector<quint64>& lines) {
+    const QColor anchorBg = dark ? QColor(20, 68, 82) : QColor(214, 244, 250);
+    const QColor conflictBg = dark ? QColor(74, 58, 22) : QColor(254, 243, 199);
+    const auto buildMarks = [&](QPlainTextEdit* editor,
+                                const QVector<quint64>& anchorLines,
+                                quint64 conflictStart,
+                                quint64 conflictEnd) {
         QList<QTextEdit::ExtraSelection> selections;
-        for (quint64 line : lines) {
+        if (hasSourceConflictHighlight_ && conflictStart > 0) {
+            const quint64 effectiveEnd = qMax(conflictStart, conflictEnd);
+            for (quint64 ln = conflictStart; ln <= effectiveEnd; ++ln) {
+                const QTextBlock block = editor->document()->findBlockByNumber(
+                    static_cast<int>(ln - 1));
+                if (!block.isValid()) break;
+                QTextEdit::ExtraSelection sel;
+                sel.cursor = QTextCursor(block);
+                sel.format.setProperty(QTextFormat::FullWidthSelection, true);
+                sel.format.setBackground(conflictBg);
+                selections.append(sel);
+            }
+        }
+        for (quint64 line : anchorLines) {
             if (line == 0) continue;
             const QTextBlock block = editor->document()->findBlockByNumber(
                 static_cast<int>(line - 1));
@@ -721,7 +918,7 @@ void TextMergeDialog::updateAnchorMarks()
             QTextEdit::ExtraSelection sel;
             sel.cursor = QTextCursor(block);
             sel.format.setProperty(QTextFormat::FullWidthSelection, true);
-            sel.format.setBackground(bg);
+            sel.format.setBackground(anchorBg);
             selections.append(sel);
         }
         editor->setExtraSelections(selections);
@@ -734,9 +931,16 @@ void TextMergeDialog::updateAnchorMarks()
         if (a.rightSide) rightLines.append(a.sideLine);
         else leftLines.append(a.sideLine);
     }
-    buildMarks(basePreview_, baseLines);
-    buildMarks(leftPreview_, leftLines);
-    buildMarks(rightPreview_, rightLines);
+    const bool hasBase = !baseEdit_->text().trimmed().isEmpty();
+    buildMarks(basePreview_, baseLines,
+               hasBase ? highlightedConflict_.baseStartLine : 0,
+               hasBase ? highlightedConflict_.baseEndLine : 0);
+    buildMarks(leftPreview_, leftLines,
+               highlightedConflict_.leftStartLine > 0 ? highlightedConflict_.leftStartLine : highlightedConflict_.baseStartLine,
+               highlightedConflict_.leftEndLine > 0 ? highlightedConflict_.leftEndLine : highlightedConflict_.baseEndLine);
+    buildMarks(rightPreview_, rightLines,
+               highlightedConflict_.rightStartLine > 0 ? highlightedConflict_.rightStartLine : highlightedConflict_.baseStartLine,
+               highlightedConflict_.rightEndLine > 0 ? highlightedConflict_.rightEndLine : highlightedConflict_.baseEndLine);
     setProperty("mergeAnchorCount", anchors_.size());
 }
 
@@ -931,10 +1135,13 @@ void TextMergeDialog::mergeCompleted(
     originalMergedText_ = mergedText.isNull() ? QByteArray("") : mergedText;
     choicesModified_ = false;
     conflicts_ = conflicts;
+    trackedConflicts_.clear();
+    activeConflictIndices_.clear();
     currentConflict_ = conflicts.isEmpty() ? -1 : 0;
     conflictNavigationValid_ = !conflicts.isEmpty();
     updatingOutput_ = true;
     outputEdit_->setExtraSelections({});
+    clearSourceConflictHighlights();
     if (outputSyntax_) {
         const QString langPath = !baseEdit_->text().trimmed().isEmpty()
             ? baseEdit_->text().trimmed()
@@ -943,18 +1150,46 @@ void TextMergeDialog::mergeCompleted(
         outputSyntax_->setFilePath(langPath);
     }
     outputEdit_->setPlainText(QString::fromUtf8(mergedText));
+    outputEdit_->document()->clearUndoRedoStacks();
+
+    const int maxPos = qMax(0, outputEdit_->document()->characterCount() - 1);
+    trackedConflicts_.reserve(conflicts.size());
+    for (int i = 0; i < conflicts.size(); ++i) {
+        const textmerge::TextMergeConflict& conflict = conflicts.at(i);
+        const int byteOffset = static_cast<int>(qMin<quint64>(
+            conflict.outputOffset, static_cast<quint64>(originalMergedText_.size())));
+        const int byteEnd = static_cast<int>(qMin<quint64>(
+            conflict.outputOffset + conflict.outputLength,
+            static_cast<quint64>(originalMergedText_.size())));
+        const int charStart = qMin(normalizeNewlinesToLf(originalMergedText_.left(byteOffset)).size(), maxPos);
+        const int charEnd = qMin(normalizeNewlinesToLf(originalMergedText_.left(byteEnd)).size(), maxPos);
+        TrackedConflict tc;
+        tc.data = conflict;
+        tc.startCursor = QTextCursor(outputEdit_->document());
+        tc.startCursor.setKeepPositionOnInsert(false);
+        tc.startCursor.setPosition(charStart);
+        tc.endCursor = QTextCursor(outputEdit_->document());
+        tc.endCursor.setKeepPositionOnInsert(true);
+        tc.endCursor.setPosition(charEnd);
+        tc.active = rangeContainsConflictMarkers(outputEdit_->document(), charStart, charEnd);
+        if (tc.active) activeConflictIndices_.append(i);
+        trackedConflicts_.append(tc);
+    }
     updatingOutput_ = false;
     outputEdit_->document()->setModified(false);
     notifyDirty();
+    conflictNavigationValid_ = !activeConflictIndices_.isEmpty();
+    currentConflict_ = activeConflictIndices_.isEmpty() ? -1 : 0;
     rebuildConflictTable();
     updateConflictControls();
-    if (!conflicts.isEmpty()) selectConflict(0);
+    if (!activeConflictIndices_.isEmpty()) selectConflict(0);
     progressBar_->setValue(1000);
     saveButton_->setEnabled(true);
+    saveAction_->setEnabled(true);
     statusLabel_->setText(clean
         ? text("自动合并完成，没有冲突；可自由编辑、采用选区并保存结果。")
-        : text("合并完成，存在 %1 个冲突；可导航采用基准/左/右/两侧，或在源窗格选中局部内容采纳。")
-              .arg(conflicts.size()));
+        : text("合并完成，存在 %1 个冲突；可导航采用基准/左/右/两侧，支持手工编辑并保留 Ctrl+Z 撤销。")
+              .arg(activeConflictIndices_.size()));
 }
 
 void TextMergeDialog::startTwoWayMerge(const QString& leftPath, const QString& rightPath)
@@ -984,47 +1219,39 @@ bool TextMergeDialog::adoptSelectionFrom(bool rightSide)
     }
     const QString sideLabel = rightSide ? text("右侧") : text("左侧");
     if (conflictNavigationValid_ && currentConflict_ >= 0
-        && currentConflict_ < conflicts_.size()
+        && currentConflict_ < activeConflictIndices_.size()
         && !outputEdit_->textCursor().hasSelection()) {
-        const textmerge::TextMergeConflict conflict = conflicts_.at(currentConflict_);
-        if (conflict.outputOffset + conflict.outputLength
-            <= static_cast<quint64>(originalMergedText_.size())) {
-            const QByteArray replacement = snippet.toUtf8();
-            const qint64 delta = static_cast<qint64>(replacement.size())
-                - static_cast<qint64>(conflict.outputLength);
-            originalMergedText_.replace(static_cast<int>(conflict.outputOffset),
-                                        static_cast<int>(conflict.outputLength), replacement);
-            for (int i = currentConflict_ + 1; i < conflicts_.size(); ++i) {
-                conflicts_[i].outputOffset = static_cast<quint64>(
-                    static_cast<qint64>(conflicts_.at(i).outputOffset) + delta);
-            }
-            conflicts_.removeAt(currentConflict_);
-            if (conflicts_.isEmpty()) {
-                currentConflict_ = -1;
-                conflictNavigationValid_ = false;
-            } else if (currentConflict_ >= conflicts_.size()) {
-                currentConflict_ = conflicts_.size() - 1;
-            }
+        const int idx = activeConflictIndices_.at(currentConflict_);
+        TrackedConflict& tc = trackedConflicts_[idx];
+        const int startPos = tc.startCursor.position();
+        const int endPos = tc.endCursor.position();
+        if (startPos < endPos && rangeContainsConflictMarkers(outputEdit_->document(), startPos, endPos)) {
             updatingOutput_ = true;
-            outputEdit_->setPlainText(QString::fromUtf8(originalMergedText_));
+            QTextCursor edit(outputEdit_->document());
+            edit.beginEditBlock();
+            edit.setPosition(startPos);
+            edit.setPosition(endPos, QTextCursor::KeepAnchor);
+            edit.insertText(snippet);
+            edit.endEditBlock();
+            outputEdit_->setTextCursor(edit);
             updatingOutput_ = false;
-            outputEdit_->document()->setModified(false);
             choicesModified_ = true;
+            syncConflictsAfterEdit();
             notifyDirty();
-            rebuildConflictTable();
-            updateConflictControls();
-            if (conflicts_.isEmpty()) {
-                outputEdit_->setExtraSelections(QList<QTextEdit::ExtraSelection>());
-                statusLabel_->setText(text("已采用%1选区解决全部冲突；可检查结果并保存。").arg(sideLabel));
+            if (activeConflictIndices_.isEmpty()) {
+                statusLabel_->setText(text("已采用%1选区解决全部冲突（Ctrl+Z 可撤销）；可检查结果并保存。").arg(sideLabel));
             } else {
-                selectConflict(currentConflict_);
-                statusLabel_->setText(text("已采用%1选区，剩余 %2 个冲突。").arg(sideLabel).arg(conflicts_.size()));
+                statusLabel_->setText(text("已采用%1选区，剩余 %2 个冲突（Ctrl+Z 可撤销）。")
+                                          .arg(sideLabel)
+                                          .arg(activeConflictIndices_.size()));
             }
             return true;
         }
     }
     QTextCursor outCursor = outputEdit_->textCursor();
+    outCursor.beginEditBlock();
     outCursor.insertText(snippet);
+    outCursor.endEditBlock();
     outputEdit_->setTextCursor(outCursor);
     outputEdit_->setFocus();
     statusLabel_->setText(text("已将%1选区插入合并结果光标处。").arg(sideLabel));
@@ -1054,9 +1281,7 @@ void TextMergeDialog::setOutputPath(const QString& path)
 
 bool TextMergeDialog::saveResult()
 {
-    const QString textToSave = outputEdit_->document()->isModified()
-        ? outputEdit_->toPlainText()
-        : QString::fromUtf8(originalMergedText_);
+    const QString textToSave = outputEdit_->toPlainText();
     const QByteArray utf8Check = textToSave.toUtf8();
     if (hasConflictMarker(utf8Check)
         && QMessageBox::question(
@@ -1100,14 +1325,15 @@ void TextMergeDialog::jumpToConflict(int row, int)
 
 void TextMergeDialog::previousConflict()
 {
-    if (!conflictNavigationValid_ || conflicts_.isEmpty()) return;
-    selectConflict((currentConflict_ + conflicts_.size() - 1) % conflicts_.size());
+    if (!conflictNavigationValid_ || activeConflictIndices_.isEmpty()) return;
+    selectConflict((currentConflict_ + activeConflictIndices_.size() - 1)
+                   % activeConflictIndices_.size());
 }
 
 void TextMergeDialog::nextConflict()
 {
-    if (!conflictNavigationValid_ || conflicts_.isEmpty()) return;
-    selectConflict((currentConflict_ + 1) % conflicts_.size());
+    if (!conflictNavigationValid_ || activeConflictIndices_.isEmpty()) return;
+    selectConflict((currentConflict_ + 1) % activeConflictIndices_.size());
 }
 
 void TextMergeDialog::useBaseConflict()
@@ -1132,69 +1358,89 @@ void TextMergeDialog::useBothConflict()
 
 void TextMergeDialog::rebuildConflictTable()
 {
-    conflictTable_->setRowCount(conflicts_.size());
-    for (int i = 0; i < conflicts_.size(); ++i) {
-        const textmerge::TextMergeConflict& conflict = conflicts_.at(i);
-        conflictTable_->setItem(i, 0, new QTableWidgetItem(QString::number(i + 1)));
-        conflictTable_->setItem(i, 1, new QTableWidgetItem(
-            QStringLiteral("%1-%2").arg(conflict.baseStartLine).arg(conflict.baseEndLine)));
-        conflictTable_->setItem(i, 2, new QTableWidgetItem(QString::number(conflict.outputOffset)));
+    conflictTable_->setRowCount(activeConflictIndices_.size());
+    for (int row = 0; row < activeConflictIndices_.size(); ++row) {
+        const TrackedConflict& tc = trackedConflicts_.at(activeConflictIndices_.at(row));
+        const int startLine = tc.startCursor.blockNumber() + 1;
+        const int endPos = qMax(tc.startCursor.position(), tc.endCursor.position() - 1);
+        const int endLine = outputEdit_->document()->findBlock(endPos).blockNumber() + 1;
+        conflictTable_->setItem(row, 0, new QTableWidgetItem(QString::number(row + 1)));
+        conflictTable_->setItem(row, 1, new QTableWidgetItem(
+            QStringLiteral("%1-%2").arg(tc.data.baseStartLine).arg(tc.data.baseEndLine)));
+        conflictTable_->setItem(row, 2, new QTableWidgetItem(
+            text("第 %1-%2 行").arg(startLine).arg(qMax(startLine, endLine))));
     }
-    conflictTable_->setVisible(!conflicts_.isEmpty());
+    conflictTable_->setVisible(!activeConflictIndices_.isEmpty());
 }
 
 void TextMergeDialog::updateConflictControls()
 {
-    const bool enabled = conflictNavigationValid_ && !conflicts_.isEmpty();
+    const int count = activeConflictIndices_.size();
+    const bool enabled = conflictNavigationValid_ && count > 0;
     const bool hasBase = !baseEdit_->text().trimmed().isEmpty();
-    previousConflictButton_->setEnabled(enabled && conflicts_.size() > 1);
-    nextConflictButton_->setEnabled(enabled && conflicts_.size() > 1);
+    previousConflictButton_->setEnabled(enabled && count > 1);
+    nextConflictButton_->setEnabled(enabled && count > 1);
     useBaseButton_->setEnabled(enabled && hasBase);
     useLeftButton_->setEnabled(enabled);
     useRightButton_->setEnabled(enabled);
     useBothButton_->setEnabled(enabled);
     adoptLeftSelectionButton_->setEnabled(!thread_ && !leftPreview_->toPlainText().isEmpty());
     adoptRightSelectionButton_->setEnabled(!thread_ && !rightPreview_->toPlainText().isEmpty());
-    conflictActionsWidget_->setVisible(!conflicts_.isEmpty());
-    if (!conflictNavigationValid_ && !conflicts_.isEmpty()) {
-        conflictPositionLabel_->setText(text("内容已编辑；重新合并以恢复冲突导航"));
-    } else {
-        conflictPositionLabel_->setText(conflicts_.isEmpty()
-            ? text("冲突 0 / 0")
-            : text("冲突 %1 / %2").arg(currentConflict_ + 1).arg(conflicts_.size()));
+    conflictActionsWidget_->setVisible(count > 0);
+    conflictPositionLabel_->setText(count == 0
+        ? text("冲突 0 / 0")
+        : text("冲突 %1 / %2").arg(qBound(1, currentConflict_ + 1, count)).arg(count));
+}
+
+void TextMergeDialog::highlightSourceConflict(const textmerge::TextMergeConflict& conflict)
+{
+    hasSourceConflictHighlight_ = true;
+    highlightedConflict_ = conflict;
+    updateAnchorMarks();
+
+    const auto scrollToLine = [](QPlainTextEdit* editor, quint64 line1Based) {
+        if (!editor || line1Based == 0 || editor->document()->blockCount() <= 0) return;
+        const int blkNum = qBound(0, static_cast<int>(line1Based - 1),
+                                  editor->document()->blockCount() - 1);
+        QTextCursor c(editor->document()->findBlockByNumber(blkNum));
+        editor->setTextCursor(c);
+        editor->centerCursor();
+    };
+    if (!baseEdit_->text().trimmed().isEmpty()) {
+        scrollToLine(basePreview_, conflict.baseStartLine);
     }
+    scrollToLine(leftPreview_, conflict.leftStartLine > 0 ? conflict.leftStartLine : conflict.baseStartLine);
+    scrollToLine(rightPreview_, conflict.rightStartLine > 0 ? conflict.rightStartLine : conflict.baseStartLine);
+}
+
+void TextMergeDialog::clearSourceConflictHighlights()
+{
+    if (!hasSourceConflictHighlight_) return;
+    hasSourceConflictHighlight_ = false;
+    updateAnchorMarks();
 }
 
 void TextMergeDialog::selectConflict(int index)
 {
-    if (!conflictNavigationValid_ || index < 0 || index >= conflicts_.size()) return;
+    if (!conflictNavigationValid_ || index < 0 || index >= activeConflictIndices_.size()) return;
     currentConflict_ = index;
-    const textmerge::TextMergeConflict& conflict = conflicts_.at(index);
-    const int byteOffset = static_cast<int>(qMin<quint64>(
-        conflict.outputOffset, static_cast<quint64>(originalMergedText_.size())));
-    const int byteEnd = static_cast<int>(qMin<quint64>(
-        conflict.outputOffset + conflict.outputLength,
-        static_cast<quint64>(originalMergedText_.size())));
-    QString prefixStart = QString::fromUtf8(originalMergedText_.left(byteOffset));
-    prefixStart.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
-    prefixStart.replace(QLatin1Char('\r'), QLatin1Char('\n'));
-    QString prefixEnd = QString::fromUtf8(originalMergedText_.left(byteEnd));
-    prefixEnd.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
-    prefixEnd.replace(QLatin1Char('\r'), QLatin1Char('\n'));
-    const int characterOffset = prefixStart.size();
-    const int characterEnd = prefixEnd.size();
+    const TrackedConflict& tc = trackedConflicts_.at(activeConflictIndices_.at(index));
+    const int startPos = tc.startCursor.position();
+    const int endPos = tc.endCursor.position();
     QTextCursor cursor(outputEdit_->document());
-    cursor.setPosition(qMin(characterOffset, outputEdit_->document()->characterCount() - 1));
+    cursor.setPosition(qMin(startPos, qMax(0, outputEdit_->document()->characterCount() - 1)));
     outputEdit_->setTextCursor(cursor);
+    outputEdit_->centerCursor();
     QTextEdit::ExtraSelection selection;
     selection.cursor = cursor;
     selection.cursor.setPosition(
-        qMin(characterEnd, outputEdit_->document()->characterCount() - 1),
+        qMin(endPos, qMax(0, outputEdit_->document()->characterCount() - 1)),
         QTextCursor::KeepAnchor);
     const bool darkOutput = outputEdit_->palette().color(QPalette::Base).lightnessF() < 0.5;
     selection.format.setBackground(darkOutput ? QColor(74, 58, 22) : QColor(254, 243, 199));
     selection.format.setForeground(darkOutput ? QColor(248, 250, 252) : QColor(30, 41, 59));
     outputEdit_->setExtraSelections(QList<QTextEdit::ExtraSelection>() << selection);
+    highlightSourceConflict(tc.data);
     conflictTable_->selectRow(index);
     updateConflictControls();
     outputEdit_->setFocus();
@@ -1203,64 +1449,149 @@ void TextMergeDialog::selectConflict(int index)
 void TextMergeDialog::applyConflictChoice(ConflictChoice choice)
 {
     if (!conflictNavigationValid_ || currentConflict_ < 0
-        || currentConflict_ >= conflicts_.size()) return;
-    const textmerge::TextMergeConflict conflict = conflicts_.at(currentConflict_);
-    if (conflict.outputOffset + conflict.outputLength
-        > static_cast<quint64>(originalMergedText_.size())) {
-        invalidateConflictNavigation();
+        || currentConflict_ >= activeConflictIndices_.size()) return;
+    const int idx = activeConflictIndices_.at(currentConflict_);
+    TrackedConflict& tc = trackedConflicts_[idx];
+    const int startPos = tc.startCursor.position();
+    const int endPos = tc.endCursor.position();
+    if (startPos >= endPos
+        || !rangeContainsConflictMarkers(outputEdit_->document(), startPos, endPos)) {
+        syncConflictsAfterEdit();
         return;
     }
+
     QByteArray replacement;
-    if (choice == UseBase) replacement = conflict.baseText;
-    else if (choice == UseLeft) replacement = conflict.leftText;
-    else if (choice == UseRight) replacement = conflict.rightText;
+    if (choice == UseBase) replacement = tc.data.baseText;
+    else if (choice == UseLeft) replacement = tc.data.leftText;
+    else if (choice == UseRight) replacement = tc.data.rightText;
     else {
-        replacement = conflict.leftText;
-        if (!replacement.isEmpty() && !conflict.rightText.isEmpty()
+        replacement = tc.data.leftText;
+        if (!replacement.isEmpty() && !tc.data.rightText.isEmpty()
             && !replacement.endsWith('\n') && !replacement.endsWith('\r')) {
             replacement += detectedLineEnding_;
         }
-        replacement += conflict.rightText;
+        replacement += tc.data.rightText;
     }
+    const QString replacementText = normalizeNewlinesToLf(replacement);
 
-    const qint64 delta = static_cast<qint64>(replacement.size())
-        - static_cast<qint64>(conflict.outputLength);
-    originalMergedText_.replace(static_cast<int>(conflict.outputOffset),
-                                static_cast<int>(conflict.outputLength), replacement);
-    for (int i = currentConflict_ + 1; i < conflicts_.size(); ++i) {
-        conflicts_[i].outputOffset = static_cast<quint64>(
-            static_cast<qint64>(conflicts_.at(i).outputOffset) + delta);
-    }
-    conflicts_.removeAt(currentConflict_);
-    if (conflicts_.isEmpty()) {
-        currentConflict_ = -1;
-        conflictNavigationValid_ = false;
-    } else if (currentConflict_ >= conflicts_.size()) {
-        currentConflict_ = conflicts_.size() - 1;
-    }
     updatingOutput_ = true;
-    outputEdit_->setPlainText(QString::fromUtf8(originalMergedText_));
+    QTextCursor edit(outputEdit_->document());
+    edit.beginEditBlock();
+    edit.setPosition(startPos);
+    edit.setPosition(endPos, QTextCursor::KeepAnchor);
+    edit.insertText(replacementText);
+    edit.endEditBlock();
+    outputEdit_->setTextCursor(edit);
     updatingOutput_ = false;
-    outputEdit_->document()->setModified(false);
     choicesModified_ = true;
+    syncConflictsAfterEdit();
     notifyDirty();
-    rebuildConflictTable();
-    updateConflictControls();
-    if (conflicts_.isEmpty()) {
+    if (activeConflictIndices_.isEmpty()) {
         outputEdit_->setExtraSelections(QList<QTextEdit::ExtraSelection>());
-        statusLabel_->setText(text("所有冲突均已处理；可检查结果并保存。"));
+        clearSourceConflictHighlights();
+        statusLabel_->setText(text("所有冲突均已处理（Ctrl+Z 可撤销）；可检查结果并保存。"));
     } else {
         selectConflict(currentConflict_);
-        statusLabel_->setText(text("已采用当前选择，剩余 %1 个冲突。").arg(conflicts_.size()));
+        statusLabel_->setText(text("已采用当前选择，剩余 %1 个冲突（Ctrl+Z 可撤销）。")
+                                  .arg(activeConflictIndices_.size()));
     }
 }
 
-void TextMergeDialog::invalidateConflictNavigation()
+void TextMergeDialog::syncConflictsAfterEdit()
 {
-    conflictNavigationValid_ = false;
-    outputEdit_->setExtraSelections(QList<QTextEdit::ExtraSelection>());
+    QTextDocument* doc = outputEdit_->document();
+    QVector<QPair<int, int> > ownedRanges;
+    activeConflictIndices_.clear();
+
+    for (int i = 0; i < trackedConflicts_.size(); ++i) {
+        TrackedConflict& tc = trackedConflicts_[i];
+        const int s = tc.startCursor.position();
+        const int e = tc.endCursor.position();
+        if (tc.active && s < e && rangeContainsConflictMarkers(doc, s, e)) {
+            ownedRanges.append(qMakePair(s, e));
+            activeConflictIndices_.append(i);
+        } else {
+            tc.active = false;
+        }
+    }
+
+    // Re-attach any conflict block restored via Ctrl+Z undo.
+    const QVector<QPair<int, int> > docMarkers = scanConflictMarkerRanges(doc);
+    if (docMarkers.size() > ownedRanges.size()) {
+        for (const auto& range : docMarkers) {
+            bool alreadyOwned = false;
+            for (const auto& owned : ownedRanges) {
+                if (qAbs(owned.first - range.first) <= 1 && qAbs(owned.second - range.second) <= 1) {
+                    alreadyOwned = true;
+                    break;
+                }
+            }
+            if (alreadyOwned) continue;
+            QTextCursor c(doc);
+            c.setPosition(range.first);
+            c.setPosition(range.second, QTextCursor::KeepAnchor);
+            const QString blockText = c.selectedText().replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
+            int matched = -1;
+            for (int i = 0; i < trackedConflicts_.size(); ++i) {
+                if (trackedConflicts_.at(i).active) continue;
+                const QString leftNeed = normalizeNewlinesToLf(trackedConflicts_.at(i).data.leftText).trimmed();
+                const QString rightNeed = normalizeNewlinesToLf(trackedConflicts_.at(i).data.rightText).trimmed();
+                if ((leftNeed.isEmpty() || blockText.contains(leftNeed))
+                    && (rightNeed.isEmpty() || blockText.contains(rightNeed))) {
+                    matched = i;
+                    break;
+                }
+            }
+            if (matched < 0) {
+                for (int i = 0; i < trackedConflicts_.size(); ++i) {
+                    if (!trackedConflicts_.at(i).active) {
+                        matched = i;
+                        break;
+                    }
+                }
+            }
+            if (matched >= 0) {
+                TrackedConflict& tc = trackedConflicts_[matched];
+                tc.startCursor = QTextCursor(doc);
+                tc.startCursor.setKeepPositionOnInsert(false);
+                tc.startCursor.setPosition(range.first);
+                tc.endCursor = QTextCursor(doc);
+                tc.endCursor.setKeepPositionOnInsert(true);
+                tc.endCursor.setPosition(range.second);
+                tc.active = true;
+                ownedRanges.append(range);
+            }
+        }
+        activeConflictIndices_.clear();
+        for (int i = 0; i < trackedConflicts_.size(); ++i) {
+            if (trackedConflicts_.at(i).active) activeConflictIndices_.append(i);
+        }
+    }
+
+    conflictNavigationValid_ = !activeConflictIndices_.isEmpty();
+    if (activeConflictIndices_.isEmpty()) {
+        currentConflict_ = -1;
+        outputEdit_->setExtraSelections({});
+        clearSourceConflictHighlights();
+    } else {
+        if (currentConflict_ < 0 || currentConflict_ >= activeConflictIndices_.size()) {
+            currentConflict_ = activeConflictIndices_.size() - 1;
+        }
+        const TrackedConflict& cur = trackedConflicts_.at(activeConflictIndices_.at(currentConflict_));
+        QTextEdit::ExtraSelection selection;
+        selection.cursor = QTextCursor(doc);
+        selection.cursor.setPosition(cur.startCursor.position());
+        selection.cursor.setPosition(cur.endCursor.position(), QTextCursor::KeepAnchor);
+        const bool darkOutput = outputEdit_->palette().color(QPalette::Base).lightnessF() < 0.5;
+        selection.format.setBackground(darkOutput ? QColor(74, 58, 22) : QColor(254, 243, 199));
+        selection.format.setForeground(darkOutput ? QColor(248, 250, 252) : QColor(30, 41, 59));
+        outputEdit_->setExtraSelections({selection});
+    }
+    rebuildConflictTable();
+    if (currentConflict_ >= 0 && currentConflict_ < conflictTable_->rowCount()) {
+        conflictTable_->selectRow(currentConflict_);
+    }
     updateConflictControls();
-    statusLabel_->setText(text("内容已手工编辑；旧字节偏移已失效，请重新合并以恢复冲突导航。"));
 }
 
 void TextMergeDialog::setRunning(bool running)
