@@ -27,4 +27,70 @@ bool validateRequest(const TextTaskRequest& request, QString* error)
     return true;
 }
 
+TextTaskResult executeTask(const TextTaskRequest& request,
+                           const std::atomic_bool& canceled,
+                           const StateCallback& onState,
+                           const ProgressCallback& onProgress)
+{
+    textcompare::TextCompareResult result;
+    comparetask::TaskMemoryBudget memory(64 * 1024 * 1024);
+    comparetask::MemorySink sink(&memory);
+    comparetask::TaskCancellation token;
+    if (canceled.load(std::memory_order_acquire)) {
+        token.requestCancel();
+    }
+    if (onState) {
+        onState(comparetask::TaskState::Queued);
+        onState(comparetask::TaskState::Running);
+    }
+    comparetask::TaskSummary taskSummary = comparetask::CompareTaskController::execute(
+        [&](comparetask::TaskContext& context) {
+            if (canceled.load(std::memory_order_acquire)) {
+                token.requestCancel();
+                return false;
+            }
+            comparetask::TextCompareAdapter adapter;
+            QString error;
+            if (!validateRequest(request, &error)
+                || !adapter.open(request.leftPath, request.rightPath, &error)) {
+                result.ok = false;
+                result.error = error;
+                return false;
+            }
+            adapter.setOptions(request.options);
+            adapter.setProgressCallback(
+                [&](const textcompare::TextProgress& progress) {
+                    if (canceled.load(std::memory_order_acquire)) {
+                        token.requestCancel();
+                        return;
+                    }
+                    if (onProgress) {
+                        onProgress(progress);
+                    }
+                });
+            const bool completed = adapter.run(context);
+            result = adapter.result();
+            if (canceled.load(std::memory_order_acquire)) {
+                token.requestCancel();
+            }
+            return completed || result.canceled;
+        },
+        token,
+        memory,
+        sink);
+    if (canceled.load(std::memory_order_acquire)
+        || taskSummary.state == comparetask::TaskState::Canceled) {
+        taskSummary.state = comparetask::TaskState::Canceled;
+        result.ok = false;
+        result.canceled = true;
+        result.error.clear();
+    } else if (taskSummary.state == comparetask::TaskState::Failed && !result.error.isEmpty()) {
+        taskSummary.error = result.error;
+    }
+    if (onState) {
+        onState(taskSummary.state);
+    }
+    return {request.taskId, request.sessionId, request.generation, taskSummary, result};
+}
+
 } // namespace texttask

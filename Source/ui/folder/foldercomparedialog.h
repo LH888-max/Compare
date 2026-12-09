@@ -14,10 +14,8 @@
 #include <memory>
 #include <optional>
 
-class FolderCompareThread;
 class FolderFilterBar;
 class QAction;
-class FolderOperationThread;
 class FolderResultModel;
 class PairedResultView;
 class QCheckBox;
@@ -263,8 +261,10 @@ private:
     PairedResultView* pairedResults_;
     QTableView* table_;
     FolderResultModel* model_;
-    FolderCompareThread* thread_;
-    FolderOperationThread* operationThread_;
+    struct OperationPauseGate;
+    comparetask::AsyncTaskHost* compareTaskHost_ = nullptr;
+    comparetask::AsyncTaskHost* operationTaskHost_ = nullptr;
+    std::shared_ptr<OperationPauseGate> operationPause_;
     comparetask::AsyncTaskHost* snapshotTaskHost_ = nullptr;
     std::unique_ptr<QTemporaryDir> virtualExtractDir_;
     QVector<foldercompare::FolderEntry> entries_;

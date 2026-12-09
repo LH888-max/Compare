@@ -8,6 +8,9 @@
 #include <QString>
 #include <QVector>
 
+#include <atomic>
+#include <functional>
+
 namespace texttask {
 
 enum class TextInputOrigin {
@@ -52,6 +55,14 @@ struct TextSessionState {
 };
 
 bool validateRequest(const TextTaskRequest& request, QString* error = nullptr);
+
+using StateCallback = std::function<void(comparetask::TaskState)>;
+using ProgressCallback = std::function<void(const textcompare::TextProgress&)>;
+
+TextTaskResult executeTask(const TextTaskRequest& request,
+                           const std::atomic_bool& canceled,
+                           const StateCallback& onState = {},
+                           const ProgressCallback& onProgress = {});
 
 } // namespace texttask
 

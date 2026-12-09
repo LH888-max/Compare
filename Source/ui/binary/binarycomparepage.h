@@ -13,10 +13,10 @@
 #include <QWidget>
 #include <optional>
 
-class CompareThread;
+namespace comparetask {
+class AsyncTaskHost;
+}
 class DiffOverviewWidget;
-class FileReplaceThread;
-class FileSearchThread;
 class HexInspectorBar;
 class HexSearchBar;
 class HexViewWidget;
@@ -187,7 +187,7 @@ private:
     quint64 mapBtoA(quint64 logicalOffset) const;
     void saveHexEdits(HexViewWidget* view, const QString& sideName);
     void invalidateEdit();
-    void launchCompareThread(const QString& pathA, const QString& pathB);
+    void launchCompareTask(const QString& pathA, const QString& pathB);
     HexViewWidget* activeHexView() const;
     void copyRangeBetweenSides(bool leftToRight);
     void showBytes(const bincompare::DifferenceRange& range);
@@ -199,7 +199,7 @@ private:
                     quint64 currentLength = 1);
     void beginSearch(bool repeat, bool backwards);
     QString formatHexOffset(quint64 value) const;
-    QString formatBytes(quint64 bytes) const;
+    static QString formatBytes(quint64 bytes);
     binaryreport::Data currentReportData() const;
 
     QMenuBar* menuBar_ = nullptr;
@@ -273,9 +273,9 @@ private:
 
     QTimer* recompareTimer_ = nullptr;
     QTemporaryDir* recompareTempDir_ = nullptr;
-    CompareThread* compareThread_ = nullptr;
-    FileSearchThread* searchThread_ = nullptr;
-    FileReplaceThread* replaceThread_ = nullptr;
+    comparetask::AsyncTaskHost* compareTaskHost_ = nullptr;
+    comparetask::AsyncTaskHost* searchTaskHost_ = nullptr;
+    comparetask::AsyncTaskHost* replaceTaskHost_ = nullptr;
     QElapsedTimer timer_;
 
     QVector<bincompare::DifferenceRange> differences_;

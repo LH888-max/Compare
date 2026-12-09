@@ -3,9 +3,7 @@
 #include "apptheme.h"
 #include "archivecomparer.h"
 #include "asynctaskhost.h"
-#include "foldercomparethread.h"
 #include "folderfilterbar.h"
-#include "folderoperationthread.h"
 #include "folderrename.h"
 #include "folderreport.h"
 #include "foldersync.h"
@@ -28,6 +26,9 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QGridLayout>
+#include <QMutex>
+#include <QMutexLocker>
+#include <QWaitCondition>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QItemSelectionModel>
@@ -812,10 +813,38 @@ private:
     QSet<QString> collapsedDirectories_;
 };
 
+struct FolderCompareDialog::OperationPauseGate {
+    QMutex mutex;
+    QWaitCondition cv;
+    std::atomic_bool paused{false};
+    std::atomic_bool canceled{false};
+
+    void requestPause()
+    {
+        QMutexLocker locker(&mutex);
+        paused.store(true, std::memory_order_release);
+    }
+
+    void resume()
+    {
+        QMutexLocker locker(&mutex);
+        paused.store(false, std::memory_order_release);
+        cv.wakeAll();
+    }
+
+    void cancel()
+    {
+        QMutexLocker locker(&mutex);
+        canceled.store(true, std::memory_order_release);
+        paused.store(false, std::memory_order_release);
+        cv.wakeAll();
+    }
+};
+
 bool FolderCompareDialog::busy() const
 {
-    return thread_ != nullptr
-        || operationThread_ != nullptr
+    return (compareTaskHost_ && compareTaskHost_->isRunning())
+        || (operationTaskHost_ && operationTaskHost_->isRunning())
         || (snapshotTaskHost_ && snapshotTaskHost_->isRunning());
 }
 
@@ -1029,8 +1058,8 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
       pairedResults_(new PairedResultView(this)),
       table_(0),
       model_(0),
-      thread_(0),
-      operationThread_(0),
+      compareTaskHost_(new comparetask::AsyncTaskHost(this)),
+      operationTaskHost_(new comparetask::AsyncTaskHost(this)),
       snapshotTaskHost_(new comparetask::AsyncTaskHost(this)),
       refreshAfterOperation_(false),
       syncPreviewAccepted_(false),
@@ -1787,13 +1816,14 @@ FolderCompareDialog::~FolderCompareDialog()
     if (snapshotTaskHost_) {
         snapshotTaskHost_->cancelAndWait();
     }
-    if (thread_) {
-        thread_->requestCancel();
-        thread_->wait();
+    if (compareTaskHost_) {
+        compareTaskHost_->cancelAndWait();
     }
-    if (operationThread_) {
-        operationThread_->requestCancel();
-        operationThread_->wait();
+    if (operationPause_) {
+        operationPause_->cancel();
+    }
+    if (operationTaskHost_) {
+        operationTaskHost_->cancelAndWait();
     }
 }
 
@@ -1857,36 +1887,51 @@ void FolderCompareDialog::startCompare()
     logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
                               + text("开始比较：") + left + text(" ↔ ") + right);
     workflowux::setRetryState(startButton_, text("重新比较"), false);
-    thread_ = new FolderCompareThread(left, right, options, this);
-    FolderCompareThread* runningThread = thread_;
-    connect(runningThread, &FolderCompareThread::progressUpdated, this,
-            [this, runningThread](const foldercompare::FolderProgress& p) {
-        if (thread_ == runningThread && !thread_->cancelRequested())
-            updateProgress(p.enumerating, p.filesTotal, p.filesProcessed, p.bytesTotal, p.bytesCompared);
-    });
-    connect(runningThread, &QThread::finished, this, [this, runningThread]() {
-        runningThread->deleteLater();
-        if (thread_ != runningThread) return;
-        thread_ = nullptr;
-        const auto& result = runningThread->result();
-        if (result.canceled) {
-            comparisonCanceled();
-        } else if (!result.ok) {
-            model_->replaceEntries(result.entries);
-            refreshTable();
-            comparisonFailed(result.error);
-            if (syncPanel_->isVisible()) {
-                updateSyncPreview();
+    auto resultBox = std::make_shared<foldercompare::FolderCompareResult>();
+    compareTaskHost_->start(
+        [this, left, right, options, resultBox](
+            const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter&) {
+            *resultBox = foldercompare::compareFolders(
+                left, right, options,
+                [&canceled]() { return canceled.load(std::memory_order_acquire); },
+                [this, &canceled](const foldercompare::FolderProgress& p) {
+                    if (canceled.load(std::memory_order_acquire)) return;
+                    QMetaObject::invokeMethod(
+                        this,
+                        [this, p]() {
+                            if (compareTaskHost_ && compareTaskHost_->isRunning()
+                                && !compareTaskHost_->isCancelRequested()) {
+                                updateProgress(p.enumerating, p.filesTotal, p.filesProcessed,
+                                               p.bytesTotal, p.bytesCompared);
+                            }
+                        },
+                        Qt::QueuedConnection);
+                });
+            comparetask::AsyncTaskOutcome out;
+            out.ok = resultBox->ok;
+            out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
+            out.error = resultBox->error.isEmpty() ? text("无法完成文件夹比较。") : resultBox->error;
+            return out;
+        },
+        [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
+            if (out.canceled || resultBox->canceled) {
+                comparisonCanceled();
+            } else if (!out.ok || !resultBox->ok) {
+                model_->replaceEntries(resultBox->entries);
+                refreshTable();
+                comparisonFailed(out.error);
+                if (syncPanel_->isVisible()) {
+                    updateSyncPreview();
+                }
+                emit resultsReset();
+            } else {
+                comparisonCompleted(resultBox->entries);
             }
-            emit resultsReset();
-        } else {
-            comparisonCompleted(result.entries);
-        }
-        setRunning(false);
-        updateRecoveryButtons();
-    });
+            setRunning(false);
+            updateRecoveryButtons();
+        });
     setRunning(true);
-    thread_->start();
 }
 
 void FolderCompareDialog::cancelCompare()
@@ -1897,15 +1942,17 @@ void FolderCompareDialog::cancelCompare()
         statusLabel_->setText(text("正在取消生成目录快照..."));
         return;
     }
-    if (thread_) {
-        thread_->requestCancel();
-    } else if (operationThread_) {
-        operationThread_->requestCancel();
+    const bool opRunning = operationTaskHost_ && operationTaskHost_->isRunning();
+    if (compareTaskHost_ && compareTaskHost_->isRunning()) {
+        compareTaskHost_->requestCancel();
+    } else if (opRunning) {
+        if (operationPause_) operationPause_->cancel();
+        operationTaskHost_->requestCancel();
     } else {
         return;
     }
     cancelAction_->setEnabled(false);
-    statusLabel_->setText(operationThread_
+    statusLabel_->setText(opRunning
                               ? text("正在取消文件操作...")
                               : text("正在取消文件夹比较..."));
 }
@@ -2126,7 +2173,7 @@ void FolderCompareDialog::copyRightSide()
 
 void FolderCompareDialog::syncSuggested()
 {
-    if (thread_ || operationThread_ || entries_.isEmpty()) {
+    if (busy() || entries_.isEmpty()) {
         return;
     }
     syncOverrides_.clear();
@@ -2313,7 +2360,7 @@ void FolderCompareDialog::cancelSyncPreview()
 void FolderCompareDialog::executeSyncPreview()
 {
     if (!syncPreviewAccepted_ || syncPreviewPlan_.operations.isEmpty()
-        || thread_ || operationThread_) {
+        || busy()) {
         return;
     }
     const folderoperation::Plan plan = syncPreviewPlan_;
@@ -2387,7 +2434,7 @@ QVector<int> FolderCompareDialog::selectedIndices() const
 
 void FolderCompareDialog::startCopy(bool toRight)
 {
-    if (thread_ || operationThread_) {
+    if (busy()) {
         return;
     }
     folderoperation::Plan plan;
@@ -2458,7 +2505,7 @@ void FolderCompareDialog::startCopyOperations(
 void FolderCompareDialog::startSelectedOperations(folderoperation::OperationType type,
                                                   bool onRight)
 {
-    if (thread_ || operationThread_ || !table_->selectionModel()) {
+    if (busy() || !table_->selectionModel()) {
         return;
     }
     folderoperation::Plan plan;
@@ -2640,7 +2687,7 @@ void FolderCompareDialog::touchSelected()
 
 void FolderCompareDialog::renameSelected(bool onRight)
 {
-    if (thread_ || operationThread_ || !table_->selectionModel()) {
+    if (busy() || !table_->selectionModel()) {
         return;
     }
     QVector<foldercompare::FolderEntry> targets;
@@ -2713,7 +2760,7 @@ void FolderCompareDialog::startOperationPlan(folderoperation::Plan plan,
                                              bool askConfirmation,
                                              bool prepareNewPlan)
 {
-    if (thread_ || operationThread_) {
+    if (busy()) {
         return;
     }
     const QString path = folderoperation::journalPath(plan.leftRoot, plan.rightRoot);
@@ -2774,48 +2821,99 @@ void FolderCompareDialog::startOperationPlan(folderoperation::Plan plan,
     if (suppressedItems > 0) {
         logView_->appendPlainText(text("  ... 其余 %1 项已省略显示").arg(suppressedItems));
     }
-    operationThread_ = new FolderOperationThread(
-        plan, path, 8ll * 1024ll * 1024ll, this);
+    auto pauseGate = std::make_shared<OperationPauseGate>();
+    operationPause_ = pauseGate;
+    auto planBox = std::make_shared<folderoperation::Plan>(plan);
+    auto resultBox = std::make_shared<folderoperation::Result>();
+    operationTaskHost_->start(
+        [this, planBox, path, pauseGate, resultBox](
+            const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter&) {
+            const auto isCanceled = [&canceled, pauseGate]() {
+                return canceled.load(std::memory_order_acquire)
+                    || pauseGate->canceled.load(std::memory_order_acquire);
+            };
+            *resultBox = folderoperation::executePlan(
+                planBox.get(),
+                path,
+                8ll * 1024ll * 1024ll,
+                [this, pauseGate, &isCanceled]() {
+                    QMutexLocker locker(&pauseGate->mutex);
+                    if (!pauseGate->paused.load(std::memory_order_acquire)) {
+                        return !isCanceled();
+                    }
+                    locker.unlock();
+                    QMetaObject::invokeMethod(
+                        this,
+                        [this]() { operationPauseChanged(true); },
+                        Qt::QueuedConnection);
+                    locker.relock();
+                    while (pauseGate->paused.load(std::memory_order_acquire) && !isCanceled()) {
+                        pauseGate->cv.wait(&pauseGate->mutex);
+                    }
+                    const bool shouldContinue = !isCanceled();
+                    locker.unlock();
+                    QMetaObject::invokeMethod(
+                        this,
+                        [this]() { operationPauseChanged(false); },
+                        Qt::QueuedConnection);
+                    return shouldContinue;
+                },
+                isCanceled,
+                [this, &isCanceled](const folderoperation::Progress& progress) {
+                    if (isCanceled()) return;
+                    QMetaObject::invokeMethod(
+                        this,
+                        [this, progress]() {
+                            if (operationTaskHost_ && operationTaskHost_->isRunning()) {
+                                updateOperationProgress(progress.operationsTotal,
+                                                        progress.operationsCompleted,
+                                                        progress.bytesTotal,
+                                                        progress.bytesCompleted,
+                                                        progress.currentPath,
+                                                        progress.currentAction);
+                            }
+                        },
+                        Qt::QueuedConnection);
+                });
+            comparetask::AsyncTaskOutcome out;
+            out.ok = resultBox->ok;
+            out.canceled = resultBox->canceled || isCanceled();
+            out.error = resultBox->error;
+            return out;
+        },
+        [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
+            operationPause_.reset();
+            operationPaused_ = false;
+            pauseOperationsButton_->setText(text("暂停操作"));
+            if (out.canceled || resultBox->canceled) {
+                operationsCanceled();
+            } else if (!out.ok || !resultBox->ok) {
+                operationsFailed(out.error);
+            } else {
+                operationsCompleted();
+            }
+            setRunning(false);
+            updateRecoveryButtons();
+            if (refreshAfterOperation_) {
+                refreshAfterOperation_ = false;
+                startCompare();
+            }
+        });
     setRunning(true);
-    connect(operationThread_, &FolderOperationThread::progressUpdated,
-            this, &FolderCompareDialog::updateOperationProgress);
-    connect(operationThread_, &FolderOperationThread::pauseStateChanged,
-            this, &FolderCompareDialog::operationPauseChanged);
-    connect(operationThread_, &FolderOperationThread::operationsCompleted,
-            this, &FolderCompareDialog::operationsCompleted);
-    connect(operationThread_, &FolderOperationThread::operationsCanceled,
-            this, &FolderCompareDialog::operationsCanceled);
-    connect(operationThread_, &FolderOperationThread::operationsFailed,
-            this, &FolderCompareDialog::operationsFailed);
-    FolderOperationThread* runningThread = operationThread_;
-    connect(runningThread, &QThread::finished, this, [this, runningThread]() {
-        runningThread->deleteLater();
-        if (operationThread_ == runningThread) {
-            operationThread_ = 0;
-        }
-        operationPaused_ = false;
-        pauseOperationsButton_->setText(text("暂停操作"));
-        setRunning(false);
-        updateRecoveryButtons();
-        if (refreshAfterOperation_) {
-            refreshAfterOperation_ = false;
-            startCompare();
-        }
-    });
-    operationThread_->start();
 }
 
 void FolderCompareDialog::togglePause()
 {
-    if (!operationThread_) {
+    if (!operationTaskHost_ || !operationTaskHost_->isRunning() || !operationPause_) {
         return;
     }
     if (operationPaused_) {
-        operationThread_->resumeOperations();
+        operationPause_->resume();
         pauseOperationsButton_->setEnabled(false);
         statusLabel_->setText(text("正在继续文件操作..."));
     } else {
-        operationThread_->requestPause();
+        operationPause_->requestPause();
         pauseOperationsButton_->setEnabled(false);
         statusLabel_->setText(text("将在当前文件提交后暂停..."));
     }
@@ -2825,7 +2923,7 @@ void FolderCompareDialog::operationPauseChanged(bool paused)
 {
     operationPaused_ = paused;
     pauseOperationsButton_->setText(paused ? text("继续操作") : text("暂停操作"));
-    pauseOperationsButton_->setEnabled(operationThread_ != 0);
+    pauseOperationsButton_->setEnabled(operationTaskHost_ && operationTaskHost_->isRunning());
     statusLabel_->setText(paused
                               ? text("文件操作已在文件边界暂停。")
                               : text("文件操作已继续。"));
@@ -2884,7 +2982,7 @@ void FolderCompareDialog::operationsFailed(const QString& error)
 
 void FolderCompareDialog::resumeOperations()
 {
-    if (thread_ || operationThread_ || leftRoot_.isEmpty() || rightRoot_.isEmpty()) {
+    if (busy() || leftRoot_.isEmpty() || rightRoot_.isEmpty()) {
         return;
     }
     folderoperation::Plan plan;
@@ -2905,7 +3003,7 @@ void FolderCompareDialog::retryOperations()
 
 void FolderCompareDialog::discardOperationRecovery()
 {
-    if (thread_ || operationThread_ || leftRoot_.isEmpty() || rightRoot_.isEmpty()) {
+    if (busy() || leftRoot_.isEmpty() || rightRoot_.isEmpty()) {
         return;
     }
     const QMessageBox::StandardButton answer = QMessageBox::question(
@@ -2931,7 +3029,7 @@ void FolderCompareDialog::discardOperationRecovery()
 
 void FolderCompareDialog::updateRecoveryButtons()
 {
-    const bool available = !thread_ && !operationThread_
+    const bool available = !busy()
         && !leftRoot_.isEmpty() && !rightRoot_.isEmpty()
         && QFileInfo::exists(folderoperation::journalPath(leftRoot_, rightRoot_));
     bool hasFailure = false;
@@ -2955,7 +3053,7 @@ void FolderCompareDialog::updateCopyButtons()
 {
     int selectedLeft = 0;
     int selectedRight = 0;
-    if (!thread_ && !operationThread_ && table_->selectionModel()) {
+    if (!busy() && table_->selectionModel()) {
         for (int entryIndex : selectedIndices()) {
             const foldercompare::FolderEntry& entry = entries_.at(entryIndex);
             if (!entry.leftPath.isEmpty()) ++selectedLeft;
@@ -2976,7 +3074,7 @@ void FolderCompareDialog::updateCopyButtons()
 void FolderCompareDialog::updateSyncButton()
 {
     bool hasSuggestion = false;
-    if (!thread_ && !operationThread_) {
+    if (!busy()) {
         for (int i = 0; i < entries_.size(); ++i) {
             const foldercompare::EntryStatus status = entries_.at(i).status;
             if (status != foldercompare::Equal && status != foldercompare::ReadError) {
@@ -3270,7 +3368,7 @@ void FolderCompareDialog::diffPos(const QString& currentRel, int* pos, int* tota
 
 bool FolderCompareDialog::copyRel(const QString& relPath, bool toRight, QString* error)
 {
-    if (thread_ || operationThread_) {
+    if (busy()) {
         if (error) *error = text("父文件夹正在运行任务，请稍后再试。");
         return false;
     }
@@ -3388,7 +3486,7 @@ void FolderCompareDialog::setRunning(bool running)
     syncCancelPreviewButton_->setEnabled(!running);
     syncNowButton_->setEnabled(!running && syncPreviewAccepted_
                                && !syncPreviewPlan_.operations.isEmpty());
-    pauseOperationsButton_->setEnabled(running && operationThread_ != 0);
+    pauseOperationsButton_->setEnabled(running && operationTaskHost_ && operationTaskHost_->isRunning());
     retryOperationsButton_->setEnabled(false);
     resumeOperationsButton_->setEnabled(false);
     discardRecoveryButton_->setEnabled(false);

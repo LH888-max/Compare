@@ -1,9 +1,10 @@
 #include "binarycomparepage.h"
 #include "apptheme.h"
+#include "asynctaskhost.h"
 #include "binaryreportdialog.h"
 #include "diffoverviewwidget.h"
-#include "filereplacethread.h"
-#include "filesearchthread.h"
+#include "filereplacer.h"
+#include "filesearcher.h"
 #include "hexinspectorbar.h"
 #include "hexsearchbar.h"
 #include "hexviewwidget.h"
@@ -388,67 +389,83 @@ void BinaryComparePage::beginSearch(bool repeat, bool backwards)
                           + (searchTargetLeft_ ? text("左侧 A：") : text("右侧 B："))
                           + searchDescription_);
 
-    searchThread_ = new FileSearchThread(searchPath_, searchPattern_, searchMask_,
-                                         startOffset, endOffset, 8ll * 1024ll * 1024ll,
-                                         backwards, this);
+    auto resultBox = std::make_shared<binsearch::SearchResult>();
+    const QString path = searchPath_;
+    const QByteArray pattern = searchPattern_;
+    const QByteArray mask = searchMask_;
+    const bool targetLeft = searchTargetLeft_;
+    searchTaskHost_->start(
+        [path, pattern, mask, startOffset, endOffset, backwards, targetLeft, resultBox](
+            const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter& report) {
+            const binsearch::CancelCallback cancel = [&canceled]() {
+                return canceled.load(std::memory_order_acquire);
+            };
+            const binsearch::ProgressCallback progress = [backwards, targetLeft, &report](
+                                                             quint64 totalBytes,
+                                                             quint64 bytesScanned) {
+                const int pct = totalBytes == 0 ? 0
+                    : static_cast<int>(qMin<quint64>(1000, bytesScanned * 1000 / totalBytes));
+                report(pct, 1000,
+                       (backwards ? text("正在反向搜索") : text("正在搜索"))
+                           + (targetLeft ? text("左侧 A，已扫描 ") : text("右侧 B，已扫描 "))
+                           + formatBytes(bytesScanned) + text(" / ") + formatBytes(totalBytes));
+            };
+            *resultBox = backwards
+                ? binsearch::searchFileBackwardMasked(path, pattern, mask,
+                                                      startOffset, endOffset,
+                                                      8ll * 1024ll * 1024ll,
+                                                      cancel, progress)
+                : binsearch::searchFileMasked(path, pattern, mask,
+                                              startOffset, endOffset,
+                                              8ll * 1024ll * 1024ll,
+                                              cancel, progress);
+            comparetask::AsyncTaskOutcome out;
+            out.ok = resultBox->ok;
+            out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
+            out.error = resultBox->error;
+            return out;
+        },
+        [this, repeat, backwards, resultBox](const comparetask::AsyncTaskOutcome& out) {
+            if (out.canceled || resultBox->canceled) {
+                searchBar_->setStatusMessage(text("已取消"));
+                statusLabel_->setText(text("搜索已取消，已扫描 ") + formatBytes(resultBox->bytesScanned));
+            } else if (!out.ok || !resultBox->ok) {
+                hasSearchResult_ = false;
+                searchBar_->setStatusMessage(text("搜索失败"), true);
+                statusLabel_->setText(text("搜索失败：") + out.error);
+            } else {
+                progressBar_->setValue(progressBar_->maximum());
+                if (resultBox->found || !repeat) {
+                    hasSearchResult_ = resultBox->found;
+                }
+                if (resultBox->found) {
+                    lastSearchOffset_ = resultBox->offset;
+                    const quint64 logicalOffset = resultBox->offset - searchBaseOffset_;
+                    showOffset(logicalOffset,
+                               searchTargetLeft_, !searchTargetLeft_,
+                               resultBox->offset, static_cast<quint64>(searchPattern_.size()));
+                    const QString hitMsg = (searchTargetLeft_ ? text("A ") : text("B "))
+                        + formatHexOffset(resultBox->offset);
+                    searchBar_->setStatusMessage(text("命中 ") + hitMsg);
+                    statusLabel_->setText(text("搜索命中：") + hitMsg
+                                          + text("，逻辑偏移 ") + formatHexOffset(logicalOffset));
+                } else {
+                    const QString missMsg = repeat
+                        ? (backwards ? text("已到搜索范围开头，没有更早的匹配。") : text("已到搜索范围末尾，没有更晚的匹配。"))
+                        : text("搜索完成：指定范围内没有找到匹配内容。");
+                    searchBar_->setStatusMessage(repeat ? text("无更多匹配") : text("未找到"), !repeat);
+                    statusLabel_->setText(missMsg);
+                }
+            }
+            setRunning(false);
+        },
+        [this](int current, int total, const QString& message) {
+            progressBar_->setRange(0, total);
+            progressBar_->setValue(current);
+            statusLabel_->setText(message);
+        });
     setRunning(true);
-    connect(searchThread_, &FileSearchThread::progressUpdated,
-            this, [this, backwards](quint64 totalBytes, quint64 bytesScanned) {
-        const quint64 value = totalBytes == 0
-            ? 0 : qMin<quint64>(1000, bytesScanned * 1000 / totalBytes);
-        progressBar_->setValue(static_cast<int>(value));
-        statusLabel_->setText((backwards ? text("正在反向搜索") : text("正在搜索"))
-                              + (searchTargetLeft_ ? text("左侧 A，已扫描 ") : text("右侧 B，已扫描 "))
-                              + formatBytes(bytesScanned) + text(" / ") + formatBytes(totalBytes));
-    });
-    connect(searchThread_, &FileSearchThread::searchCompleted,
-            this, [this, repeat, backwards](bool found, quint64 offset, quint64) {
-        progressBar_->setValue(progressBar_->maximum());
-        if (found || !repeat) {
-            hasSearchResult_ = found;
-        }
-        if (found) {
-            lastSearchOffset_ = offset;
-            const quint64 logicalOffset = offset - searchBaseOffset_;
-            showOffset(logicalOffset,
-                       searchTargetLeft_, !searchTargetLeft_,
-                       offset, static_cast<quint64>(searchPattern_.size()));
-            const QString hitMsg = (searchTargetLeft_ ? text("A ") : text("B ")) + formatHexOffset(offset);
-            searchBar_->setStatusMessage(text("命中 ") + hitMsg);
-            statusLabel_->setText(text("搜索命中：") + hitMsg
-                                  + text("，逻辑偏移 ") + formatHexOffset(logicalOffset));
-        } else {
-            const QString missMsg = repeat
-                ? (backwards ? text("已到搜索范围开头，没有更早的匹配。") : text("已到搜索范围末尾，没有更晚的匹配。"))
-                : text("搜索完成：指定范围内没有找到匹配内容。");
-            searchBar_->setStatusMessage(repeat ? text("无更多匹配") : text("未找到"), !repeat);
-            statusLabel_->setText(missMsg);
-        }
-        setRunning(false);
-    });
-    connect(searchThread_, &FileSearchThread::searchCanceled,
-            this, [this](quint64 bytesScanned) {
-        searchBar_->setStatusMessage(text("已取消"));
-        statusLabel_->setText(text("搜索已取消，已扫描 ") + formatBytes(bytesScanned));
-        setRunning(false);
-    });
-    connect(searchThread_, &FileSearchThread::searchFailed,
-            this, [this](const QString& error) {
-        hasSearchResult_ = false;
-        searchBar_->setStatusMessage(text("搜索失败"), true);
-        statusLabel_->setText(text("搜索失败：") + error);
-        setRunning(false);
-    });
-
-    FileSearchThread* runningThread = searchThread_;
-    connect(runningThread, &QThread::finished, this, [this, runningThread]() {
-        runningThread->deleteLater();
-        if (searchThread_ == runningThread) {
-            searchThread_ = nullptr;
-            emit busyChanged();
-        }
-    });
-    searchThread_->start();
 }
 
 void BinaryComparePage::replaceSearchResult()
@@ -516,57 +533,64 @@ void BinaryComparePage::replaceAllSearch()
     statusLabel_->setText(text("正在全部替换 ") + sideName + text("..."));
     hasSearchResult_ = false;
     recompareAfterReplace_ = false;
-    replaceThread_ = new FileReplaceThread(searchPath_, searchPattern_, searchMask_, replacement,
-                                           searchBaseOffset_, searchEndOffset_,
-                                           8ll * 1024ll * 1024ll, this);
+    auto resultBox = std::make_shared<binreplace::ReplaceResult>();
+    const QString path = searchPath_;
+    const QByteArray pattern = searchPattern_;
+    const QByteArray mask = searchMask_;
+    const quint64 baseOffset = searchBaseOffset_;
+    const quint64 endOffset = searchEndOffset_;
+    replaceTaskHost_->start(
+        [path, pattern, mask, replacement, baseOffset, endOffset, sideName, resultBox](
+            const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter& report) {
+            *resultBox = binreplace::replaceMasked(
+                path, pattern, mask, replacement, baseOffset, endOffset,
+                8ll * 1024ll * 1024ll,
+                [&canceled]() { return canceled.load(std::memory_order_acquire); },
+                [sideName, &report](quint64 totalBytes, quint64 bytesProcessed, quint64 replacements) {
+                    const int pct = totalBytes == 0 ? 0
+                        : static_cast<int>(qMin<quint64>(1000, bytesProcessed * 1000 / totalBytes));
+                    report(pct, 1000,
+                           text("正在全部替换 ") + sideName + text("：")
+                               + formatBytes(bytesProcessed) + text(" / ")
+                               + formatBytes(totalBytes) + text("，已替换 ")
+                               + QString::number(replacements) + text(" 处"));
+                });
+            comparetask::AsyncTaskOutcome out;
+            out.ok = resultBox->ok;
+            out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
+            out.error = resultBox->error;
+            return out;
+        },
+        [this, sideName, resultBox](const comparetask::AsyncTaskOutcome& out) {
+            if (out.canceled || resultBox->canceled) {
+                statusLabel_->setText(text("全部替换已取消，原文件未修改；已处理 ")
+                                      + formatBytes(resultBox->bytesProcessed));
+            } else if (!out.ok || !resultBox->ok) {
+                statusLabel_->setText(text("全部替换失败，原文件未修改：") + out.error);
+            } else {
+                progressBar_->setValue(progressBar_->maximum());
+                if (resultBox->replacements == 0) {
+                    statusLabel_->setText(sideName + text("没有找到可替换的匹配，原文件未修改。"));
+                } else {
+                    statusLabel_->setText(sideName + text("已替换 ")
+                                          + QString::number(resultBox->replacements)
+                                          + text(" 处，正在重新比对。"));
+                    recompareAfterReplace_ = true;
+                }
+            }
+            setRunning(false);
+            if (recompareAfterReplace_) {
+                recompareAfterReplace_ = false;
+                startCompare();
+            }
+        },
+        [this](int current, int total, const QString& message) {
+            progressBar_->setRange(0, total);
+            progressBar_->setValue(current);
+            statusLabel_->setText(message);
+        });
     setRunning(true);
-    connect(replaceThread_, &FileReplaceThread::progressUpdated,
-            this, [this, sideName](quint64 totalBytes, quint64 bytesProcessed,
-                                   quint64 replacements) {
-        const quint64 value = totalBytes == 0
-            ? 0 : qMin<quint64>(1000, bytesProcessed * 1000 / totalBytes);
-        progressBar_->setValue(static_cast<int>(value));
-        statusLabel_->setText(text("正在全部替换 ") + sideName + text("：")
-                              + formatBytes(bytesProcessed) + text(" / ")
-                              + formatBytes(totalBytes) + text("，已替换 ")
-                              + QString::number(replacements) + text(" 处"));
-    });
-    connect(replaceThread_, &FileReplaceThread::replacementCompleted,
-            this, [this, sideName](quint64 replacements) {
-        progressBar_->setValue(progressBar_->maximum());
-        if (replacements == 0) {
-            statusLabel_->setText(sideName + text("没有找到可替换的匹配，原文件未修改。"));
-        } else {
-            statusLabel_->setText(sideName + text("已替换 ")
-                                  + QString::number(replacements) + text(" 处，正在重新比对。"));
-            recompareAfterReplace_ = true;
-        }
-        setRunning(false);
-    });
-    connect(replaceThread_, &FileReplaceThread::replacementCanceled,
-            this, [this](quint64, quint64 bytesProcessed) {
-        statusLabel_->setText(text("全部替换已取消，原文件未修改；已处理 ") + formatBytes(bytesProcessed));
-        setRunning(false);
-    });
-    connect(replaceThread_, &FileReplaceThread::replacementFailed,
-            this, [this](const QString& failure) {
-        statusLabel_->setText(text("全部替换失败，原文件未修改：") + failure);
-        setRunning(false);
-    });
-
-    FileReplaceThread* runningThread = replaceThread_;
-    connect(runningThread, &QThread::finished, this, [this, runningThread]() {
-        runningThread->deleteLater();
-        if (replaceThread_ == runningThread) {
-            replaceThread_ = nullptr;
-            emit busyChanged();
-        }
-        if (recompareAfterReplace_) {
-            recompareAfterReplace_ = false;
-            startCompare();
-        }
-    });
-    replaceThread_->start();
 }
 
 void BinaryComparePage::toggleBookmark()
@@ -1033,7 +1057,7 @@ QString BinaryComparePage::formatHexOffset(quint64 value) const
     return QString::number(value, 16).rightJustified(8, QLatin1Char('0')).toUpper();
 }
 
-QString BinaryComparePage::formatBytes(quint64 bytes) const
+QString BinaryComparePage::formatBytes(quint64 bytes)
 {
     static const char* units[] = {"B", "KB", "MB", "GB", "TB"};
     double value = static_cast<double>(bytes);

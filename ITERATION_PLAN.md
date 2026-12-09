@@ -76,8 +76,8 @@
 | **Arch-2** | **P0-2 异步任务底座迁移（viewers / image / table / merge）** | 将 `Archive`/`Executable`/`Media`/`Registry`/`Image`/`Table`/`TextMerge` 从裸 `QThread` 子类全部迁到 `AsyncTaskHost` 并删除 7 个旧线程类（14 文件，顺带清除错层 `tablecomparethread`）。 | L1（模块） | 已完成 |
 | **Arch-3** | **P1 原子落盘统一与写盘守卫** | 合并 `textedit::TextDocumentSnapshot` 到 `atomicwriter::FileSnapshot`；补齐 `textmerge::saveMergedText` 外部修改校验；`hexviewwidget`/`printbus` 与 4 份报告/会话写盘收口到 `atomicwriter`；`TableCompareDialog::writeDetailCell` 移出 GUI 主线程；CMake 增加 `QSaveFile` 白名单与已迁模块 `QThread` 守卫。 | L1（底座全量） | 已完成 |
 | **Arch-4** | **P1 `CompareWindow` 拆分减负** | 按职责拆分 `comparewindow.cpp`（5683→1130 行）为 `comparewindow` / `comparewindow_tabs` / `comparewindow_home` / `comparewindow_navigation` / `comparewindow_sessions` + `comparewindow_internal.h`。 | L1（底座全量） | 已完成 |
-| **Arch-5** | **P0-2/P1 `Folder`/`Text`/`Binary` 迁移 `AsyncTaskHost` + `TextCompareDialog` 拆分** | 将 `Folder`/`Text`/`Binary` 全部迁到 `AsyncTaskHost`，删除剩余 6 个旧线程类并上全库 CMake 守卫禁止 `Source/ui/**` 与 `Source/src/**`（除 `asynctaskhost.cpp`）出现裸 `QThread`；拆分 `TextCompareDialog`（6837 行）为多域文件。 | L1（模块） | 进行中 |
-| **Arch-6** | **P2 分层纠偏、测试目录重组、CI 修复与 L2 发版** | 公共文件路由下沉 `bfc_application`（CLI/GUI 共用）、纠偏 `tablecomparethread`/`atomicdocumentwriter` 层次、收紧 A5 源码正则守卫、重构 `Source/tests/{t1_core,t2_ui,t3_shell}/`、修复 CI `vswhere`/QmlLint、更新 `AGENTS.md` 根目录规则并完成全量 L2 验收发版。 | L2 | 待开始 |
+| **Arch-5** | **P0-2/P1 `Folder`/`Text`/`Binary` 迁移 `AsyncTaskHost` + `TextCompareDialog` 拆分** | 将 `Folder`/`Text`/`Binary` 全部迁到 `AsyncTaskHost`，删除剩余 6 个旧线程类并上全库 CMake 守卫禁止 `Source/ui/**` 与 `Source/src/**`（除 `asynctaskhost.cpp`）出现裸 `QThread`；拆分 `TextCompareDialog`（6837 行）为多域文件。 | L1（模块） | 已完成 |
+| **Arch-6** | **P2 分层纠偏、机械棘轮守卫、CI 修复与 L2 收口** | 公共文件路由下沉 `bfc_application`（CLI/GUI 共用）、纠偏层次、抽离 `Source/cmake/legacy_guards.cmake` 棘轮守卫并收紧 A5 源码正则、重构 `Source/tests/`（或规范目录布局）、修复 CI `vswhere`/QmlLint、更新 `AGENTS.md` 根目录规则并完成全量 L2 验收。 | L2 | 进行中 |
 
 ### v6.2.0 — 基于模块化新底座的四大 BC5 护城河超越专项（远期规划）
 - **`v6.2.0-1` (`bfc_ui_text`) — Text Compare 对齐态原生实时编辑**：引入虚拟对齐占位行文档映射，实现“对齐 + 直接打字编辑 + 采纳差异块不失对齐 + 筛选视图 + 完整 `Ctrl+Z`”共存。

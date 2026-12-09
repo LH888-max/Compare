@@ -4,7 +4,6 @@
 #include "textfindbar.h"
 #include "textsyntax.h"
 #include "apptheme.h"
-#include "textcomparethread.h"
 #include "diffoverviewwidget.h"
 #include "texteditdialog.h"
 #include "workflowux.h"
@@ -634,13 +633,21 @@ int main(int argc, char* argv[])
         return 1;
     }
     qRegisterMetaType<texttask::TextTaskResult>();
+    auto waitForDialogIdle = [](TextCompareDialog& dlg, int timeoutMs = 5000) {
+        QElapsedTimer timer;
+        timer.start();
+        while (dlg.isComparisonRunning() && timer.elapsed() < timeoutMs) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+        QCoreApplication::processEvents();
+        return !dlg.isComparisonRunning();
+    };
     routingDialog.recompare();
-    TextCompareThread* activeThread = routingDialog.findChild<TextCompareThread*>();
-    if (!require(activeThread != 0,
+    if (!require(routingDialog.isComparisonRunning(),
                  "text task routing test should expose the active typed task")) {
         return 1;
     }
-    const texttask::TextTaskRequest activeRequest = activeThread->request();
+    const texttask::TextTaskRequest activeRequest = routingDialog.activeTaskRequest();
     texttask::TextTaskResult staleResult;
     staleResult.taskId = QStringLiteral("task-wrong");
     staleResult.sessionId = activeRequest.sessionId;
@@ -672,11 +679,10 @@ int main(int argc, char* argv[])
                  "text result with a wrong generation should be discarded")) {
         return 1;
     }
-    if (!require(activeThread->wait(5000),
+    if (!require(waitForDialogIdle(routingDialog),
                  "active typed text task should finish during routing test")) {
         return 1;
     }
-    QCoreApplication::processEvents();
     if (!require(routingStatus->text().contains(QString::fromUtf8("差异段")),
                  "current typed text task result should reach the page")) {
         return 1;
@@ -688,20 +694,11 @@ int main(int argc, char* argv[])
     }
 
     routingDialog.recompare();
-    TextCompareThread* secondThread = 0;
-    const QList<TextCompareThread*> routingThreads =
-        routingDialog.findChildren<TextCompareThread*>();
-    for (TextCompareThread* candidate : routingThreads) {
-        if (candidate->isRunning()) {
-            secondThread = candidate;
-            break;
-        }
-    }
-    if (!require(secondThread != 0,
+    if (!require(routingDialog.isComparisonRunning(),
                  "second typed text task should expose a running generation")) {
         return 1;
     }
-    const texttask::TextTaskRequest secondRequest = secondThread->request();
+    const texttask::TextTaskRequest secondRequest = routingDialog.activeTaskRequest();
     texttask::TextTaskResult oldGenerationResult;
     oldGenerationResult.taskId = secondRequest.taskId;
     oldGenerationResult.sessionId = secondRequest.sessionId;
@@ -715,11 +712,10 @@ int main(int argc, char* argv[])
                  "a previous generation result should be discarded after recompare")) {
         return 1;
     }
-    if (!require(secondThread->wait(5000),
+    if (!require(waitForDialogIdle(routingDialog),
                  "second typed text task should finish during generation test")) {
         return 1;
     }
-    QCoreApplication::processEvents();
     const QString completedRoutingStatus = routingStatus->text();
     texttask::TextTaskResult duplicateResult;
     duplicateResult.taskId = secondRequest.taskId;
@@ -749,13 +745,11 @@ int main(int argc, char* argv[])
         return 1;
     }
     standaloneRoutingDialog.recompare();
-    TextCompareThread* standaloneThread =
-        standaloneRoutingDialog.findChild<TextCompareThread*>();
-    if (!require(standaloneThread != 0,
+    if (!require(standaloneRoutingDialog.isComparisonRunning(),
                  "standalone text task routing should expose the active typed task")) {
         return 1;
     }
-    const texttask::TextTaskRequest standaloneRequest = standaloneThread->request();
+    const texttask::TextTaskRequest standaloneRequest = standaloneRoutingDialog.activeTaskRequest();
     texttask::TextTaskResult standaloneStaleResult;
     standaloneStaleResult.taskId = standaloneRequest.taskId;
     standaloneStaleResult.sessionId = QStringLiteral("session-wrong-standalone");
@@ -769,11 +763,10 @@ int main(int argc, char* argv[])
                  "standalone text result with a wrong session id should be discarded")) {
         return 1;
     }
-    if (!require(standaloneThread->wait(5000),
+    if (!require(waitForDialogIdle(standaloneRoutingDialog),
                  "standalone typed text task should finish during routing test")) {
         return 1;
     }
-    QCoreApplication::processEvents();
     if (!require(standaloneStatus->text().contains(QString::fromUtf8("差异段")),
                  "standalone current typed text task result should reach the page")) {
         return 1;
@@ -783,9 +776,8 @@ int main(int argc, char* argv[])
     QLabel* fallbackStatus = fallbackDialog.findChild<QLabel*>(QStringLiteral("textStatus"));
     texttask::TextTaskResult fallbackResult;
     fallbackDialog.recompare();
-    auto* fallbackThread = fallbackDialog.findChild<TextCompareThread*>();
-    if (!require(fallbackThread != nullptr, "fallback error should use a live task identity")) return 1;
-    const auto fallbackId = fallbackThread->request();
+    if (!require(fallbackDialog.isComparisonRunning(), "fallback error should use a live task identity")) return 1;
+    const auto fallbackId = fallbackDialog.activeTaskRequest();
     fallbackResult.taskId = fallbackId.taskId;
     fallbackResult.sessionId = fallbackId.sessionId;
     fallbackResult.generation = fallbackId.generation;
@@ -801,6 +793,7 @@ int main(int argc, char* argv[])
                  "text task summary error should reach the page when comparison error is empty")) {
         return 1;
     }
+    waitForDialogIdle(fallbackDialog);
 
     const QString missingTextPath = directory.filePath(QStringLiteral("missing-text-input.txt"));
     QFile::remove(missingTextPath);
@@ -813,9 +806,8 @@ int main(int argc, char* argv[])
     QToolButton* missingStart = missingInputDialog.findChild<QToolButton*>(
         QStringLiteral("textStartButton"));
     missingInputDialog.recompare();
-    TextCompareThread* missingThread = missingInputDialog.findChild<TextCompareThread*>();
     if (!require(!QFileInfo(missingTextPath).exists()
-                     && missingThread != 0
+                     && missingInputDialog.isComparisonRunning()
                      && missingStatus != 0
                      && missingState != 0
                      && missingPosition != 0
@@ -823,11 +815,10 @@ int main(int argc, char* argv[])
                  "missing text input should start a real typed task with discoverable controls")) {
         return 1;
     }
-    if (!require(missingThread->wait(5000),
+    if (!require(waitForDialogIdle(missingInputDialog),
                  "missing text input task should finish without hanging")) {
         return 1;
     }
-    QCoreApplication::processEvents();
     if (!require(missingInputDialog.taskState() == comparetask::TaskState::Failed
                      && !missingInputDialog.isComparisonRunning()
                      && missingStart->isEnabled()
@@ -864,9 +855,7 @@ int main(int argc, char* argv[])
     QToolButton* lockedStart = lockedInputDialog.findChild<QToolButton*>(
         QStringLiteral("textStartButton"));
     lockedInputDialog.recompare();
-    TextCompareThread* lockedThread = lockedInputDialog.findChild<TextCompareThread*>();
-    const bool lockedFinished = lockedThread != 0 && lockedThread->wait(5000);
-    QCoreApplication::processEvents();
+    const bool lockedFinished = waitForDialogIdle(lockedInputDialog);
     CloseHandle(lockHandle);
     if (!require(lockedFinished
                      && lockedStatus != 0

@@ -94,9 +94,10 @@ void WindowTests::binaryEnd()
     QVERIFY(QMetaObject::invokeMethod(binPage, "startCompare", Qt::DirectConnection));
     const int tab = tabs->currentIndex();
     const QString started = tabs->tabText(tab);
-    QPointer<CompareThread> worker = binPage->findChild<CompareThread*>();
-    QVERIFY(worker);
-    QTRY_VERIFY_WITH_TIMEOUT(worker.isNull(), 10000);
+    auto* binIface = dynamic_cast<IWorkflowPage*>(binPage);
+    QVERIFY(binIface != nullptr);
+    QVERIFY(binIface->isBusy());
+    QTRY_VERIFY_WITH_TIMEOUT(!binIface->isBusy(), 10000);
     const QString observed = tabs->tabText(tab) + QStringLiteral(" / ") + bar->text();
     QVERIFY2(!tabs->tabText(tab).contains(QStringLiteral("比较中"))
              && bar->text() == QStringLiteral("已完成 100%"), qPrintable(observed));
@@ -1269,22 +1270,8 @@ void WindowTests::allWorkflowSideDrops()
         QTRY_COMPARE(readInput(page, c.leftObj), QDir::toNativeSeparators(leftFile));
         QCOMPARE(readInput(page, c.rightObj), QDir::toNativeSeparators(rightFile));
 
-        if (QString::fromLatin1(c.workflow) == QLatin1String("binary")) {
-            QTRY_VERIFY_WITH_TIMEOUT(window.findChild<CompareThread*>() == nullptr, 10000);
-        } else if (auto* text = qobject_cast<TextCompareDialog*>(page)) {
-            QTRY_VERIFY_WITH_TIMEOUT(!text->isComparisonRunning(), 10000);
-        } else if (auto* table = qobject_cast<TableCompareDialog*>(page)) {
-            QTRY_VERIFY_WITH_TIMEOUT(!table->busy(), 10000);
-        } else if (auto* image = qobject_cast<ImageCompareDialog*>(page)) {
-            QTRY_VERIFY_WITH_TIMEOUT(!image->busy(), 10000);
-        } else if (auto* archive = qobject_cast<ArchiveCompareDialog*>(page)) {
-            QTRY_VERIFY_WITH_TIMEOUT(!archive->busy(), 10000);
-        } else if (auto* executable = qobject_cast<ExecutableCompareDialog*>(page)) {
-            QTRY_VERIFY_WITH_TIMEOUT(!executable->busy(), 10000);
-        } else if (auto* media = qobject_cast<MediaCompareDialog*>(page)) {
-            QTRY_VERIFY_WITH_TIMEOUT(!media->busy(), 10000);
-        } else if (auto* registry = qobject_cast<RegistryCompareDialog*>(page)) {
-            QTRY_VERIFY_WITH_TIMEOUT(!registry->busy(), 10000);
+        if (auto* wf = dynamic_cast<IWorkflowPage*>(page)) {
+            QTRY_VERIFY_WITH_TIMEOUT(!wf->isBusy(), 10000);
         }
     }
 }

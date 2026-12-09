@@ -165,20 +165,8 @@ target_link_libraries(bfc_algorithms
 add_library(bfc_execution STATIC
     src/asynctaskhost.cpp
     src/asynctaskhost.h
-    src/comparethread.cpp
-    src/comparethread.h
-    src/filereplacethread.cpp
-    src/filereplacethread.h
-    src/filesearchthread.cpp
-    src/filesearchthread.h
-    src/foldercomparethread.cpp
-    src/foldercomparethread.h
-    src/folderoperationthread.cpp
-    src/folderoperationthread.h
     src/taskframework.cpp
     src/taskframework.h
-    src/textcomparethread.cpp
-    src/textcomparethread.h
     src/texttask.cpp
     src/texttask.h
 )
@@ -285,6 +273,10 @@ target_link_libraries(bfc_ui_binary
 add_library(bfc_ui_text STATIC
     ui/text/textcomparedialog.cpp
     ui/text/textcomparedialog.h
+    ui/text/textcomparedialog_edit.cpp
+    ui/text/textcomparedialog_internal.h
+    ui/text/textcomparedialog_preview.cpp
+    ui/text/textcomparedialog_task.cpp
     ui/text/texteditdialog.cpp
     ui/text/texteditdialog.h
     ui/text/textfindbar.cpp
@@ -538,27 +530,26 @@ foreach(core_file IN LISTS BFC_HEADLESS_CORE_FILES)
     endif()
 endforeach()
 
-# AsyncTaskHost guard for migrated UI modules (will cover 100% of Source/ui/ after Arch-5)
-file(GLOB BFC_MIGRATED_ASYNC_UI_FILES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers/*.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui/image/*.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui/image/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui/table/*.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui/table/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui/text/textmergedialog.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui/text/textmergedialog.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder/foldermergedialog.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder/foldermergedialog.cpp")
-foreach(async_ui_file IN LISTS BFC_MIGRATED_ASYNC_UI_FILES)
-    file(READ "${async_ui_file}" async_ui_content)
-    if(async_ui_content MATCHES "(QThread|CompareThread|MergeThread)")
+# AsyncTaskHost guard: 100% of Source/ui/ and Source/src/ (except asynctaskhost.cpp) must have zero raw QThread subclasses
+foreach(ui_file IN LISTS BFC_ALL_UI_SOURCE_FILES)
+    file(READ "${ui_file}" async_ui_content)
+    if(async_ui_content MATCHES "(QThread|CompareThread|MergeThread|OperationThread|SearchThread|ReplaceThread)")
         message(FATAL_ERROR
-            "AsyncTaskHost violation: migrated UI file '${async_ui_file}' references raw QThread/legacy thread class.")
+            "AsyncTaskHost violation: UI file '${ui_file}' references raw QThread/legacy thread class.")
+    endif()
+endforeach()
+foreach(core_file IN LISTS BFC_HEADLESS_CORE_FILES)
+    get_filename_component(core_name "${core_file}" NAME)
+    if(NOT core_name STREQUAL "asynctaskhost.cpp")
+        file(READ "${core_file}" async_core_content)
+        if(async_core_content MATCHES ":[ \t]*(public|private|protected)[ \t]+QThread")
+            message(FATAL_ERROR
+                "AsyncTaskHost violation: core file '${core_file}' defines a raw QThread subclass.")
+        endif()
     endif()
 endforeach()
 
-message(STATUS "A5+A6+Shell+AtomicWrite+AsyncTaskHost architecture guards verified.")
+message(STATUS "A5+A6+Shell+AtomicWrite+AsyncTaskHost(100%-Repo) architecture guards verified.")
 
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/app_version.rc.in"

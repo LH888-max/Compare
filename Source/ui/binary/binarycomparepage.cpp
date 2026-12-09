@@ -1,11 +1,10 @@
 #include "binarycomparepage.h"
 #include "apptheme.h"
+#include "asynctaskhost.h"
 #include "binarysession.h"
 #include "comparesession.h"
-#include "comparethread.h"
 #include "diffoverviewwidget.h"
-#include "filereplacethread.h"
-#include "filesearchthread.h"
+#include "filecomparer.h"
 #include "hexinspectorbar.h"
 #include "hexsearchbar.h"
 #include "hexviewwidget.h"
@@ -510,6 +509,9 @@ BinaryComparePage::BinaryComparePage(QWidget* parent,
     workflowux::setTabSequence({leftFileEdit_, leftFileButton_, rightFileEdit_,
                                 rightFileButton_, parameterToggle_,
                                 leftHexEdit_, rightHexEdit_});
+    compareTaskHost_ = new comparetask::AsyncTaskHost(this);
+    searchTaskHost_ = new comparetask::AsyncTaskHost(this);
+    replaceTaskHost_ = new comparetask::AsyncTaskHost(this);
     setRunning(false);
 }
 
@@ -518,20 +520,11 @@ BinaryComparePage::~BinaryComparePage()
     recompareTimer_->stop();
     disconnect(leftHexEdit_, 0, this, 0);
     disconnect(rightHexEdit_, 0, this, 0);
-    if (compareThread_) {
-        compareThread_->requestCancel();
-        compareThread_->wait();
-    }
+    if (compareTaskHost_) compareTaskHost_->cancelAndWait();
     delete recompareTempDir_;
     recompareTempDir_ = nullptr;
-    if (searchThread_) {
-        searchThread_->requestCancel();
-        searchThread_->wait();
-    }
-    if (replaceThread_) {
-        replaceThread_->requestCancel();
-        replaceThread_->wait();
-    }
+    if (searchTaskHost_) searchTaskHost_->cancelAndWait();
+    if (replaceTaskHost_) replaceTaskHost_->cancelAndWait();
 }
 
 void BinaryComparePage::buildMenus(const workflowux::AppMenus& menus)
@@ -1001,9 +994,9 @@ void BinaryComparePage::applyPreferences()
 
 bool BinaryComparePage::busy() const
 {
-    return compareThread_ != nullptr
-        || searchThread_ != nullptr
-        || replaceThread_ != nullptr;
+    return (compareTaskHost_ && compareTaskHost_->isRunning())
+        || (searchTaskHost_ && searchTaskHost_->isRunning())
+        || (replaceTaskHost_ && replaceTaskHost_->isRunning());
 }
 
 bool BinaryComparePage::hasUnsavedEdits() const
@@ -1639,34 +1632,77 @@ void BinaryComparePage::startCompare()
     workflowux::setRetryState(startButton_, text("重新比较"), false);
     emit autoSessionRequested();
 
-    launchCompareThread(pathA, pathB);
+    launchCompareTask(pathA, pathB);
 }
 
-void BinaryComparePage::launchCompareThread(const QString& pathA, const QString& pathB)
+void BinaryComparePage::launchCompareTask(const QString& pathA, const QString& pathB)
 {
-    compareThread_ = new CompareThread(pathA, pathB, lastOptions_, this);
-    connect(compareThread_, &CompareThread::progressUpdated,
-            this, &BinaryComparePage::updateCompareProgress);
-    connect(compareThread_, &CompareThread::compareCompleted,
-            this, &BinaryComparePage::compareCompleted);
-    connect(compareThread_, &CompareThread::compareCanceled,
-            this, &BinaryComparePage::compareCanceled);
-    connect(compareThread_, &CompareThread::compareFailed,
-            this, &BinaryComparePage::compareFailed);
-
-    CompareThread* runningThread = compareThread_;
-    connect(runningThread, &QThread::finished, this, [this, runningThread]() {
-        runningThread->deleteLater();
-        if (compareThread_ == runningThread) {
-            compareThread_ = nullptr;
+    struct BinaryRunPayload {
+        bincompare::CompareResult result;
+        QVector<bincompare::DifferenceRange> differences;
+    };
+    auto payload = std::make_shared<BinaryRunPayload>();
+    const bincompare::CompareOptions options = lastOptions_;
+    compareTaskHost_->start(
+        [this, pathA, pathB, options, payload](
+            const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter&) {
+            const QByteArray pathAUtf8 = pathA.toUtf8();
+            const QByteArray pathBUtf8 = pathB.toUtf8();
+            payload->result = bincompare::compareFiles(
+                pathAUtf8.constData(),
+                pathBUtf8.constData(),
+                options,
+                [&canceled]() { return canceled.load(std::memory_order_acquire); },
+                [this, &canceled](const bincompare::CompareProgress& progress) {
+                    if (canceled.load(std::memory_order_acquire)) return;
+                    const quint64 totalBytes = progress.totalBytes;
+                    const quint64 bytesCompared = progress.bytesCompared;
+                    const quint64 differencesFound = progress.differencesFound;
+                    QMetaObject::invokeMethod(
+                        this,
+                        [this, totalBytes, bytesCompared, differencesFound]() {
+                            if (compareTaskHost_ && compareTaskHost_->isRunning()
+                                && !compareTaskHost_->isCancelRequested()) {
+                                updateCompareProgress(totalBytes, bytesCompared, differencesFound);
+                            }
+                        },
+                        Qt::QueuedConnection);
+                });
+            payload->differences.reserve(static_cast<int>(payload->result.differences.size()));
+            for (const auto& d : payload->result.differences) {
+                payload->differences.push_back(d);
+            }
+            comparetask::AsyncTaskOutcome out;
+            out.ok = payload->result.ok;
+            out.canceled = payload->result.canceled || canceled.load(std::memory_order_acquire);
+            out.error = QString::fromUtf8(payload->result.error.c_str());
+            if (out.error.isEmpty()) out.error = text("比较过程中发生未知错误");
+            return out;
+        },
+        [this, payload](const comparetask::AsyncTaskOutcome& out) {
+            if (out.canceled || payload->result.canceled) {
+                compareCanceled(payload->result.totalBytes,
+                                payload->result.bytesCompared,
+                                payload->differences);
+            } else if (!out.ok || !payload->result.ok) {
+                compareFailed(out.error,
+                              payload->result.totalBytes,
+                              payload->result.bytesCompared,
+                              payload->differences);
+            } else {
+                compareCompleted(payload->result.totalBytes,
+                                 payload->result.bytesCompared,
+                                 payload->result.equal,
+                                 payload->result.sizeDifferent,
+                                 payload->result.maxDifferencesReached,
+                                 payload->differences);
+            }
+            delete recompareTempDir_;
+            recompareTempDir_ = nullptr;
             emit busyChanged();
-        }
-        delete recompareTempDir_;
-        recompareTempDir_ = nullptr;
-    });
-
+        });
     setRunning(true);
-    compareThread_->start();
 }
 
 void BinaryComparePage::invalidateEdit()
@@ -1801,24 +1837,27 @@ void BinaryComparePage::startRecompare()
                               ? text("正在动态重新比较当前未保存的二进制内容…")
                               : text("正在动态恢复原文件的二进制比较结果…"));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
-    launchCompareThread(snapshotA, snapshotB);
+    launchCompareTask(snapshotA, snapshotB);
 }
 
 void BinaryComparePage::cancelTask()
 {
-    if (compareThread_) {
-        compareThread_->requestCancel();
-    } else if (searchThread_) {
-        searchThread_->requestCancel();
-    } else if (replaceThread_) {
-        replaceThread_->requestCancel();
+    const bool isReplace = replaceTaskHost_ && replaceTaskHost_->isRunning();
+    const bool isSearch = searchTaskHost_ && searchTaskHost_->isRunning();
+    const bool isCompare = compareTaskHost_ && compareTaskHost_->isRunning();
+    if (isCompare) {
+        compareTaskHost_->requestCancel();
+    } else if (isSearch) {
+        searchTaskHost_->requestCancel();
+    } else if (isReplace) {
+        replaceTaskHost_->requestCancel();
     } else {
         return;
     }
 
     cancelAction_->setEnabled(false);
-    const QString cancelText = replaceThread_ ? text("正在取消全部替换...")
-        : (searchThread_ ? text("正在取消搜索...") : text("正在取消比对..."));
+    const QString cancelText = isReplace ? text("正在取消全部替换...")
+        : (isSearch ? text("正在取消搜索...") : text("正在取消比对..."));
     progressBar_->setFormat(cancelText + text(" %p%"));
     progressBar_->setToolTip(cancelText + text("。已比对 ") + comparedLabel_->text()
                              + text("，耗时 ") + elapsedLabel_->text());

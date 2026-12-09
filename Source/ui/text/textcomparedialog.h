@@ -15,7 +15,9 @@
 
 class QAction;
 class QEvent;
-class TextCompareThread;
+namespace comparetask {
+class AsyncTaskHost;
+}
 class TextResultModel;
 class DiffOverviewWidget;
 class TextDiffGutter;
@@ -75,6 +77,7 @@ public:
     bool isComparisonRunning() const;
     void requestCancel() override;
     comparetask::TaskState taskState() const;
+    const texttask::TextTaskRequest& activeTaskRequest() const { return activeTaskRequest_; }
     void setDropStatus(const QString& message) override;
     void dropFiles(const QStringList& paths, QWidget* target, const QPointF& position);
     void recompare();
@@ -170,6 +173,14 @@ private slots:
     void cancelCompare();
     void updateTaskState(comparetask::TaskState state);
     void updateProgress(const textcompare::TextProgress& progress);
+    void handleTaskState(const QString& taskId,
+                         const QString& sessionId,
+                         quint64 generation,
+                         comparetask::TaskState state);
+    void handleTaskProgress(const QString& taskId,
+                            const QString& sessionId,
+                            quint64 generation,
+                            const textcompare::TextProgress& progress);
     void handleTaskResult(const texttask::TextTaskResult& result);
     void comparisonCompleted(bool equal,
                              bool maxDifferencesReached,
@@ -349,7 +360,8 @@ private:
     TextDiffGutter* gutter_;
     QTableView* table_;
     TextResultModel* model_;
-    TextCompareThread* thread_;
+    comparetask::AsyncTaskHost* compareTaskHost_;
+    texttask::TextTaskRequest activeTaskRequest_;
     QString taskSessionId_;
     texttask::TextInputOrigin leftInputOrigin_ = texttask::TextInputOrigin::Unknown;
     texttask::TextInputOrigin rightInputOrigin_ = texttask::TextInputOrigin::Unknown;

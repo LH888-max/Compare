@@ -682,22 +682,17 @@ void WindowTests::textTaskHistory()
     QSignalSpy states(&page, &TextCompareDialog::taskStateChanged);
     page.recompare();
     other.recompare();
-    auto* first = page.findChild<TextCompareThread*>();
-    auto* foreign = other.findChild<TextCompareThread*>();
-    QVERIFY(first && foreign);
-    const auto firstId = first->request();
-    const auto foreignId = foreign->request();
-    QVERIFY(first->wait(5000) && foreign->wait(5000));
-    QCoreApplication::sendPostedEvents(&page, QEvent::MetaCall);
-    QCoreApplication::sendPostedEvents(&other, QEvent::MetaCall);
+    QVERIFY(page.isComparisonRunning() && other.isComparisonRunning());
+    const auto firstId = page.activeTaskRequest();
+    const auto foreignId = other.activeTaskRequest();
+    QTRY_VERIFY_WITH_TIMEOUT(!page.isComparisonRunning() && !other.isComparisonRunning(), 5000);
     QVERIFY(status->text().contains(QStringLiteral("差异")));
     const QString otherDone = otherStatus->text();
 
     QVERIFY(writeTestFile(right, "first\n"));
     page.recompare();
-    auto* current = page.findChildren<TextCompareThread*>().last();
-    QVERIFY(current != first);
-    const auto id = current->request();
+    QVERIFY(page.isComparisonRunning());
+    const auto id = page.activeTaskRequest();
     QCOMPARE(id.generation, firstId.generation + 1);
     QVERIFY(id.taskId != firstId.taskId && id.sessionId != foreignId.sessionId);
     const QString scanning = status->text();
@@ -711,21 +706,37 @@ void WindowTests::textTaskHistory()
         late.generation = (mask & 4) ? firstId.generation : id.generation;
         late.taskSummary.state = State::Failed;
         late.comparison.error = QStringLiteral("旧任务错误");
-        current->taskStateChanged(late.taskId, late.sessionId, late.generation, State::Failed);
-        current->progressUpdated(late.taskId, late.sessionId, late.generation, {});
-        current->resultReady(late);
+        QVERIFY(QMetaObject::invokeMethod(&page, "handleTaskState", Qt::DirectConnection,
+                                          Q_ARG(QString, late.taskId),
+                                          Q_ARG(QString, late.sessionId),
+                                          Q_ARG(quint64, late.generation),
+                                          Q_ARG(comparetask::TaskState, State::Failed)));
+        QVERIFY(QMetaObject::invokeMethod(&page, "handleTaskProgress", Qt::DirectConnection,
+                                          Q_ARG(QString, late.taskId),
+                                          Q_ARG(QString, late.sessionId),
+                                          Q_ARG(quint64, late.generation),
+                                          Q_ARG(textcompare::TextProgress, textcompare::TextProgress{})));
+        QVERIFY(QMetaObject::invokeMethod(&page, "handleTaskResult", Qt::DirectConnection,
+                                          Q_ARG(texttask::TextTaskResult, late)));
         QCOMPARE(status->text(), scanning);
         QCOMPARE(bar->value(), progress);
         QCOMPARE(states.count(), count);
     }
-    QVERIFY(current->wait(5000));
-    QCoreApplication::sendPostedEvents(&page, QEvent::MetaCall);
+    QTRY_VERIFY_WITH_TIMEOUT(!page.isComparisonRunning(), 5000);
     const QString done = status->text();
     const int doneProgress = bar->value();
     QCOMPARE(page.taskState(), State::Completed);
     QCOMPARE(done, QStringLiteral("0 个差异段"));
-    current->progressUpdated(id.taskId, id.sessionId, id.generation, {});
-    current->taskStateChanged(id.taskId, id.sessionId, id.generation, State::Running);
+    QVERIFY(QMetaObject::invokeMethod(&page, "handleTaskProgress", Qt::DirectConnection,
+                                      Q_ARG(QString, id.taskId),
+                                      Q_ARG(QString, id.sessionId),
+                                      Q_ARG(quint64, id.generation),
+                                      Q_ARG(textcompare::TextProgress, textcompare::TextProgress{})));
+    QVERIFY(QMetaObject::invokeMethod(&page, "handleTaskState", Qt::DirectConnection,
+                                      Q_ARG(QString, id.taskId),
+                                      Q_ARG(QString, id.sessionId),
+                                      Q_ARG(quint64, id.generation),
+                                      Q_ARG(comparetask::TaskState, State::Running)));
     QCOMPARE(page.taskState(), State::Completed);
     QCOMPARE(status->text(), done);
     QCOMPARE(bar->value(), doneProgress);
@@ -940,10 +951,8 @@ void WindowTests::queuedRecompare()
     QCOMPARE(queuedCount, 1);
     QCOMPARE(runningCount, 1);
     QVERIFY(!recompareAction->isEnabled());
-    const QList<TextCompareThread*> runningThreads =
-        page->findChildren<TextCompareThread*>();
-    QCOMPARE(runningThreads.size(), 1);
-    const quint64 generation = runningThreads.constFirst()->request().generation;
+    QVERIFY(page->isComparisonRunning());
+    const quint64 generation = page->activeTaskRequest().generation;
     QCOMPARE(generation, quint64(1));
 
     // A repeated request while the task is running is ignored and must not
@@ -965,10 +974,7 @@ void WindowTests::queuedRecompare()
     }
     QCOMPARE(queuedCount, 1);
     QCOMPARE(runningCount, 1);
-    const QList<TextCompareThread*> repeatedRequestThreads =
-        page->findChildren<TextCompareThread*>();
-    QCOMPARE(repeatedRequestThreads.size(), 1);
-    QCOMPARE(repeatedRequestThreads.constFirst()->request().generation, generation);
+    QCOMPARE(page->activeTaskRequest().generation, generation);
 
     page->requestCancel();
     QTRY_VERIFY_WITH_TIMEOUT(!page->isComparisonRunning(), 5000);
@@ -1002,7 +1008,7 @@ void WindowTests::closeQueued()
 
     QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
     QCoreApplication::processEvents();
-    QVERIFY(window.findChildren<TextCompareThread*>().isEmpty());
+    QVERIFY(window.findChildren<TextCompareDialog*>().isEmpty());
     QCOMPARE(taskStates.count(), 0);
 }
 

@@ -1,5 +1,5 @@
 #include "folderoperation.h"
-#include "folderoperationthread.h"
+#include "asynctaskhost.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -10,9 +10,12 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMutex>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QWaitCondition>
 
+#include <atomic>
 #include <iostream>
 
 namespace {
@@ -367,40 +370,61 @@ int main(int argc, char* argv[])
     const QString pauseJournal = directory.filePath(QStringLiteral("pause-plan.json"));
     failures += !require(folderoperation::savePlan(pauseJournal, pausePlan, &error),
                          "pause journal should be saved");
-    FolderOperationThread pauseThread(pausePlan, pauseJournal, 1);
+    comparetask::AsyncTaskHost pauseHost;
+    QMutex pauseMutex;
+    QWaitCondition pauseCondition;
+    bool pauseRequested = true;
     bool sawPaused = false;
     bool sawResumed = false;
     bool threadCompleted = false;
     QEventLoop pauseLoop;
-    QObject::connect(&pauseThread,
-                     &FolderOperationThread::pauseStateChanged,
-                     [&](bool paused) {
-                         if (paused) {
-                             sawPaused = true;
-                             QTimer::singleShot(0, &pauseThread,
-                                                &FolderOperationThread::resumeOperations);
-                         } else {
-                             sawResumed = true;
-                         }
-                     });
-    QObject::connect(&pauseThread,
-                     &FolderOperationThread::operationsCompleted,
-                     [&]() { threadCompleted = true; });
-    QObject::connect(&pauseThread, &QThread::finished, &pauseLoop, &QEventLoop::quit);
+    pauseHost.start(
+        [&](const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter&) {
+            const folderoperation::Result opResult = folderoperation::executePlan(
+                &pausePlan,
+                pauseJournal,
+                1,
+                [&]() -> bool {
+                    QMutexLocker lock(&pauseMutex);
+                    if (!pauseRequested || canceled.load(std::memory_order_acquire)) {
+                        return !canceled.load(std::memory_order_acquire);
+                    }
+                    sawPaused = true;
+                    QTimer::singleShot(0, &app, [&]() {
+                        QMutexLocker resumeLock(&pauseMutex);
+                        pauseRequested = false;
+                        sawResumed = true;
+                        pauseCondition.wakeAll();
+                    });
+                    while (pauseRequested && !canceled.load(std::memory_order_acquire)) {
+                        pauseCondition.wait(&pauseMutex);
+                    }
+                    return !canceled.load(std::memory_order_acquire);
+                },
+                [&canceled]() { return canceled.load(std::memory_order_acquire); });
+            return comparetask::AsyncTaskOutcome{opResult.ok, opResult.canceled, opResult.error};
+        },
+        [&](const comparetask::AsyncTaskOutcome& out) {
+            threadCompleted = out.ok && !out.canceled;
+            pauseLoop.quit();
+        });
     QTimer::singleShot(5000, &pauseLoop, &QEventLoop::quit);
-    pauseThread.requestPause();
-    pauseThread.start();
     pauseLoop.exec();
-    if (pauseThread.isRunning()) {
-        pauseThread.requestCancel();
-        pauseThread.wait();
+    if (pauseHost.isRunning()) {
+        {
+            QMutexLocker lock(&pauseMutex);
+            pauseRequested = false;
+            pauseCondition.wakeAll();
+        }
+        pauseHost.cancelAndWait();
     }
     failures += !require(sawPaused && sawResumed && threadCompleted
                              && readFile(right + QStringLiteral("/pause-a.bin"))
                                     == QByteArray("a")
                              && readFile(right + QStringLiteral("/pause-b.bin"))
                                     == QByteArray("b"),
-                         "operation thread should pause at a file boundary and resume safely");
+                         "operation task should pause at a file boundary and resume safely");
 
     // Fix-1 regressions: Windows case-only rename, MoveFile equal-size staged recovery, case-folded journalPath
     {

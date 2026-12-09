@@ -9,12 +9,15 @@
 #include <atomic>
 
 #include "taskframework.h"
+#include "asynctaskhost.h"
 #include "tableadapter.h"
 #include "filecomparer.h"
 #include "binarysession.h"
-#include "comparethread.h"
-#include "textcomparethread.h"
 #include "texttask.h"
+#include <QEventLoop>
+#include <QMutex>
+#include <QSemaphore>
+#include <QTimer>
 
 using namespace comparetask;
 
@@ -467,14 +470,39 @@ void TaskFrameworkTest::threadCancel()
     bincompare::CompareOptions options;
     options.bufferSize = 4096;
     options.progressIntervalBytes = 4096;
-    CompareThread thread(leftPath, rightPath, options);
-    QSignalSpy canceledSpy(&thread, &CompareThread::compareCanceled);
-    QSignalSpy failedSpy(&thread, &CompareThread::compareFailed);
-    thread.requestCancel();
-    thread.start();
-    QVERIFY(thread.wait(5000));
-    QCOMPARE(canceledSpy.count(), 1);
-    QCOMPARE(failedSpy.count(), 0);
+    AsyncTaskHost host;
+    QSemaphore started;
+    QSemaphore proceed;
+    bool finishedOk = true;
+    bool finishedCanceled = false;
+    QString finishedError;
+    QEventLoop loop;
+    QVERIFY(host.start(
+        [&](const std::atomic_bool& canceled, const AsyncTaskHost::ProgressReporter&) {
+            started.release();
+            proceed.acquire();
+            const bincompare::CompareResult res = bincompare::compareFiles(
+                leftPath.toUtf8().toStdString(), rightPath.toUtf8().toStdString(), options,
+                [&canceled]() { return canceled.load(std::memory_order_acquire); }, {});
+            return AsyncTaskOutcome{
+                res.ok, res.canceled,
+                res.canceled ? QString() : QString::fromUtf8(res.error.c_str())};
+        },
+        [&](const AsyncTaskOutcome& out) {
+            finishedOk = out.ok;
+            finishedCanceled = out.canceled;
+            finishedError = out.error;
+            loop.quit();
+        }));
+    QVERIFY(started.tryAcquire(1, 5000));
+    host.requestCancel();
+    proceed.release();
+    QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+    loop.exec();
+    QVERIFY(!host.isRunning());
+    QVERIFY(!finishedOk);
+    QVERIFY(finishedCanceled);
+    QVERIFY(finishedError.isEmpty());
 }
 
 void TaskFrameworkTest::requestIdentity()
@@ -531,13 +559,23 @@ void TaskFrameworkTest::resultGeneration()
     request.rightPath = rightPath;
     request.options.maxDifferences = 2;
     request.options.stopAfterMaxDifferences = true;
-    TextCompareThread thread(request);
-    QSignalSpy resultSpy(&thread, &TextCompareThread::resultReady);
-    thread.start();
-    QVERIFY(thread.wait(5000));
-    QCOMPARE(resultSpy.count(), 1);
-    const texttask::TextTaskResult result =
-        qvariant_cast<texttask::TextTaskResult>(resultSpy.at(0).at(0));
+    AsyncTaskHost host;
+    texttask::TextTaskResult result;
+    bool completed = false;
+    QEventLoop loop;
+    QVERIFY(host.start(
+        [&](const std::atomic_bool& canceled, const AsyncTaskHost::ProgressReporter&) {
+            result = texttask::executeTask(request, canceled);
+            return AsyncTaskOutcome{result.comparison.ok, result.comparison.canceled,
+                                    result.comparison.error};
+        },
+        [&](const AsyncTaskOutcome&) {
+            completed = true;
+            loop.quit();
+        }));
+    QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+    loop.exec();
+    QVERIFY(completed);
     QCOMPARE(result.taskId, QStringLiteral("task-typed"));
     QCOMPARE(result.sessionId, QStringLiteral("session-typed"));
     QCOMPARE(result.generation, quint64(9));
@@ -566,26 +604,43 @@ void TaskFrameworkTest::resultFields()
     request.generation = 11;
     request.leftPath = leftPath;
     request.rightPath = rightPath;
-    TextCompareThread thread(request);
-    QSignalSpy stateSpy(&thread, &TextCompareThread::taskStateChanged);
-    QSignalSpy progressSpy(&thread, &TextCompareThread::progressUpdated);
-    QSignalSpy resultSpy(&thread, &TextCompareThread::resultReady);
-    thread.start();
-    QVERIFY(thread.wait(5000));
-    QCOMPARE(resultSpy.count(), 1);
-    QVERIFY(stateSpy.count() >= 3);
-    QCOMPARE(stateSpy.last().at(0).toString(), QStringLiteral("task-golden"));
-    QCOMPARE(stateSpy.last().at(1).toString(), QStringLiteral("session-golden"));
-    QCOMPARE(stateSpy.last().at(2).toULongLong(), quint64(11));
-    QCOMPARE(qvariant_cast<comparetask::TaskState>(stateSpy.last().at(3)),
-             comparetask::TaskState::Completed);
-    QVERIFY(!progressSpy.isEmpty());
-    QCOMPARE(progressSpy.last().at(0).toString(), QStringLiteral("task-golden"));
-    QCOMPARE(progressSpy.last().at(1).toString(), QStringLiteral("session-golden"));
-    QCOMPARE(progressSpy.last().at(2).toULongLong(), quint64(11));
+    AsyncTaskHost host;
+    QMutex recordMutex;
+    QVector<comparetask::TaskState> states;
+    QVector<textcompare::TextProgress> progresses;
+    texttask::TextTaskResult result;
+    bool completed = false;
+    QEventLoop loop;
+    QVERIFY(host.start(
+        [&](const std::atomic_bool& canceled, const AsyncTaskHost::ProgressReporter&) {
+            result = texttask::executeTask(
+                request,
+                canceled,
+                [&](comparetask::TaskState state) {
+                    QMutexLocker lock(&recordMutex);
+                    states.append(state);
+                },
+                [&](const textcompare::TextProgress& progress) {
+                    QMutexLocker lock(&recordMutex);
+                    progresses.append(progress);
+                });
+            return AsyncTaskOutcome{result.comparison.ok, result.comparison.canceled,
+                                    result.comparison.error};
+        },
+        [&](const AsyncTaskOutcome&) {
+            completed = true;
+            loop.quit();
+        }));
+    QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+    loop.exec();
+    QVERIFY(completed);
+    QVERIFY(states.size() >= 3);
+    QCOMPARE(states.last(), comparetask::TaskState::Completed);
+    QVERIFY(!progresses.isEmpty());
+    QCOMPARE(result.taskId, QStringLiteral("task-golden"));
+    QCOMPARE(result.sessionId, QStringLiteral("session-golden"));
+    QCOMPARE(result.generation, quint64(11));
 
-    const texttask::TextTaskResult result =
-        qvariant_cast<texttask::TextTaskResult>(resultSpy.at(0).at(0));
     QCOMPARE(result.taskSummary.state, comparetask::TaskState::Completed);
     QCOMPARE(result.taskSummary.progress.current, quint64(11));
     QCOMPARE(result.taskSummary.progress.total, quint64(11));
@@ -612,20 +667,36 @@ void TaskFrameworkTest::invalidInput()
     request.generation = 12;
     request.leftPath = QStringLiteral("missing-left.txt");
     request.rightPath = QStringLiteral("missing-right.txt");
-    TextCompareThread thread(request);
-    QSignalSpy stateSpy(&thread, &TextCompareThread::taskStateChanged);
-    QSignalSpy resultSpy(&thread, &TextCompareThread::resultReady);
-    thread.start();
-    QVERIFY(thread.wait(5000));
-    QCOMPARE(resultSpy.count(), 1);
-    QVERIFY(stateSpy.count() >= 3);
-    QCOMPARE(stateSpy.last().at(0).toString(), QStringLiteral("task-failed"));
-    QCOMPARE(stateSpy.last().at(1).toString(), QStringLiteral("session-failed"));
-    QCOMPARE(stateSpy.last().at(2).toULongLong(), quint64(12));
-    QCOMPARE(qvariant_cast<comparetask::TaskState>(stateSpy.last().at(3)),
-             comparetask::TaskState::Failed);
-    const texttask::TextTaskResult result =
-        qvariant_cast<texttask::TextTaskResult>(resultSpy.at(0).at(0));
+    AsyncTaskHost host;
+    QMutex recordMutex;
+    QVector<comparetask::TaskState> states;
+    texttask::TextTaskResult result;
+    bool completed = false;
+    QEventLoop loop;
+    QVERIFY(host.start(
+        [&](const std::atomic_bool& canceled, const AsyncTaskHost::ProgressReporter&) {
+            result = texttask::executeTask(
+                request,
+                canceled,
+                [&](comparetask::TaskState state) {
+                    QMutexLocker lock(&recordMutex);
+                    states.append(state);
+                });
+            return AsyncTaskOutcome{result.comparison.ok, result.comparison.canceled,
+                                    result.comparison.error};
+        },
+        [&](const AsyncTaskOutcome&) {
+            completed = true;
+            loop.quit();
+        }));
+    QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+    loop.exec();
+    QVERIFY(completed);
+    QVERIFY(states.size() >= 3);
+    QCOMPARE(states.last(), comparetask::TaskState::Failed);
+    QCOMPARE(result.taskId, QStringLiteral("task-failed"));
+    QCOMPARE(result.sessionId, QStringLiteral("session-failed"));
+    QCOMPARE(result.generation, quint64(12));
     QCOMPARE(result.taskSummary.state, comparetask::TaskState::Failed);
     QVERIFY(!result.taskSummary.error.isEmpty());
     QVERIFY(result.taskSummary.error.contains(QStringLiteral("普通文本文件")));
@@ -654,25 +725,44 @@ void TaskFrameworkTest::sharedCancel()
     request.generation = 1;
     request.leftPath = leftPath;
     request.rightPath = rightPath;
-    TextCompareThread thread(request);
-    QSignalSpy stateSpy(&thread, &TextCompareThread::taskStateChanged);
-    QSignalSpy resultSpy(&thread, &TextCompareThread::resultReady);
-    thread.requestCancel();
-    thread.start();
-    QVERIFY(thread.wait(5000));
-    QCOMPARE(resultSpy.count(), 1);
-    const texttask::TextTaskResult result =
-        qvariant_cast<texttask::TextTaskResult>(resultSpy.at(0).at(0));
+    AsyncTaskHost host;
+    QSemaphore started;
+    QSemaphore proceed;
+    QMutex recordMutex;
+    QVector<comparetask::TaskState> states;
+    texttask::TextTaskResult result;
+    bool completed = false;
+    QEventLoop loop;
+    QVERIFY(host.start(
+        [&](const std::atomic_bool& canceled, const AsyncTaskHost::ProgressReporter&) {
+            started.release();
+            proceed.acquire();
+            result = texttask::executeTask(
+                request,
+                canceled,
+                [&](comparetask::TaskState state) {
+                    QMutexLocker lock(&recordMutex);
+                    states.append(state);
+                });
+            return AsyncTaskOutcome{result.comparison.ok, result.comparison.canceled,
+                                    result.comparison.error};
+        },
+        [&](const AsyncTaskOutcome&) {
+            completed = true;
+            loop.quit();
+        }));
+    QVERIFY(started.tryAcquire(1, 5000));
+    host.requestCancel();
+    proceed.release();
+    QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+    loop.exec();
+    QVERIFY(completed);
     QCOMPARE(result.taskId, QStringLiteral("task-cancel"));
     QCOMPARE(result.sessionId, QStringLiteral("session-cancel"));
     QCOMPARE(result.generation, quint64(1));
     QCOMPARE(result.taskSummary.state, comparetask::TaskState::Canceled);
-    QVERIFY(stateSpy.count() >= 3);
-    QCOMPARE(stateSpy.last().at(0).toString(), QStringLiteral("task-cancel"));
-    QCOMPARE(stateSpy.last().at(1).toString(), QStringLiteral("session-cancel"));
-    QCOMPARE(stateSpy.last().at(2).toULongLong(), quint64(1));
-    QCOMPARE(qvariant_cast<comparetask::TaskState>(stateSpy.last().at(3)),
-             comparetask::TaskState::Canceled);
+    QVERIFY(states.size() >= 3);
+    QCOMPARE(states.last(), comparetask::TaskState::Canceled);
     QVERIFY(result.comparison.canceled);
 }
 
@@ -686,13 +776,30 @@ void TaskFrameworkTest::cancelInvalid()
     request.generation = 2;
     request.leftPath = dir.filePath(QStringLiteral("missing.txt"));
     request.rightPath = dir.path();
-    TextCompareThread thread(request);
-    QSignalSpy results(&thread, &TextCompareThread::resultReady);
-    thread.requestCancel();
-    thread.start();
-    QVERIFY(thread.wait(5000));
-    QCOMPARE(results.size(), 1);
-    const auto result = qvariant_cast<texttask::TextTaskResult>(results.first().first());
+    AsyncTaskHost host;
+    QSemaphore started;
+    QSemaphore proceed;
+    texttask::TextTaskResult result;
+    bool completed = false;
+    QEventLoop loop;
+    QVERIFY(host.start(
+        [&](const std::atomic_bool& canceled, const AsyncTaskHost::ProgressReporter&) {
+            started.release();
+            proceed.acquire();
+            result = texttask::executeTask(request, canceled);
+            return AsyncTaskOutcome{result.comparison.ok, result.comparison.canceled,
+                                    result.comparison.error};
+        },
+        [&](const AsyncTaskOutcome&) {
+            completed = true;
+            loop.quit();
+        }));
+    QVERIFY(started.tryAcquire(1, 5000));
+    host.requestCancel();
+    proceed.release();
+    QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+    loop.exec();
+    QVERIFY(completed);
     QCOMPARE(result.taskId, request.taskId);
     QCOMPARE(result.sessionId, request.sessionId);
     QCOMPARE(result.generation, request.generation);
