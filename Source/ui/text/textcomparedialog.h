@@ -62,7 +62,7 @@ struct TextManualAlignment {
     }
 };
 
-class TextCompareDialog : public QDialog, public workflowux::TextPageContract, public IWorkflowPage {
+class TextCompareDialog : public QDialog, public IWorkflowPage {
     Q_OBJECT
 
 public:
@@ -72,26 +72,47 @@ public:
                       const workflowux::AppMenus& appMenus = {});
     ~TextCompareDialog();
     bool canRecompare() const override;
-    bool isComparisonRunning() const override;
+    bool isComparisonRunning() const;
     void requestCancel() override;
     comparetask::TaskState taskState() const;
     void setDropStatus(const QString& message) override;
-    void dropFiles(const QStringList& paths, QWidget* target, const QPointF& position) override;
-    void recompare() override;
+    void dropFiles(const QStringList& paths, QWidget* target, const QPointF& position);
+    void recompare();
     QString inputPath(bool rightSide) const;
     void setInputPath(bool rightSide, const QString& path);
     void setInputOrigin(bool rightSide, texttask::TextInputOrigin origin);
     void setSessionOrigin(texttask::TextSessionOrigin origin);
-    void setSession(const QString& sessionId) override;
-    texttask::TextSessionState sessionState() const override;
+    void setSession(const QString& sessionId);
+    texttask::TextSessionState sessionState() const;
     bool restoreSessionState(const texttask::TextSessionState& state,
-                             QString* error = 0) override;
+                             QString* error = 0);
     bool hasUnsavedChanges() const override;
+    bool saveUnsavedChanges() override { return saveDirty(); }
     QString workflowId() const override { return QStringLiteral("text"); }
     bool isBusy() const override { return isComparisonRunning(); }
     QJsonObject workflowSessionState() const override;
     bool restoreWorkflowSessionState(const QJsonObject& state, QString* error = nullptr) override;
+    void setWorkflowSessionId(const QString& sessionId) override { setSession(sessionId); }
+    void onRestoredFromPersistence(bool isWorkspace) override
+    {
+        setSessionOrigin(isWorkspace
+                             ? texttask::TextSessionOrigin::WorkspaceRestore
+                             : texttask::TextSessionOrigin::SavedSession);
+    }
     void applyPreferences() override;
+    bool triggerRecompare() override { recompare(); return true; }
+    bool rejectBusyDrop() override;
+    bool handleDropPaths(const QStringList& paths,
+                         QWidget* target,
+                         const QPointF& position,
+                         std::optional<bool> forcedSide = std::nullopt) override;
+    bool supportsPrint() const override { return true; }
+    void printWorkflowPreview() override { printPreview(); }
+    void promptWorkflowExportPdf() override { promptExportPdf(); }
+    void bindHostSignals(QObject* receiver,
+                         const std::function<void()>& onInputsChanged,
+                         const std::function<void()>& onBusyChanged,
+                         const std::function<void()>& onDirtyChanged) override;
     bool saveDirty();
     void openPair(const QString& leftPath, const QString& rightPath);
     void previewSingleSide(bool rightSide, const QString& path);

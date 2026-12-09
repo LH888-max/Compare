@@ -38,14 +38,14 @@ public:
                        const workflowux::AppMenus& menus = {});
     ~ImageCompareDialog();
     void runCompare();
-    bool canRecompare() const;
+    bool canRecompare() const override;
     void recompare();
     bool busy() const { return thread_ != nullptr; }
     void cancelCompare();
     QString inputPath(bool rightSide) const;
     void setInputPath(bool rightSide, const QString& path);
-    bool rejectBusyDrop();
-    void setDropStatus(const QString& message);
+    bool rejectBusyDrop() override;
+    void setDropStatus(const QString& message) override;
     std::optional<bool> dropSide(const QPoint& globalPos) const;
     void dropFiles(const QStringList& paths, std::optional<bool> side);
     QJsonObject sessionState() const;
@@ -59,6 +59,33 @@ public:
         return restoreState(state, error);
     }
     void applyPreferences() override { workflowux::refreshPagePreferences(this); }
+    bool triggerRecompare() override { recompare(); return true; }
+    bool handleDropPaths(const QStringList& paths,
+                         QWidget* target,
+                         const QPointF& position,
+                         std::optional<bool> forcedSide = std::nullopt) override
+    {
+        if (rejectBusyDrop()) return true;
+        std::optional<bool> side = forcedSide;
+        if (!side && target && position.x() >= 0 && position.y() >= 0) {
+            side = dropSide(target->mapToGlobal(position.toPoint()));
+        }
+        dropFiles(paths, side);
+        return true;
+    }
+    bool supportsPrint() const override { return true; }
+    void printWorkflowPreview() override { printPreview(); }
+    void promptWorkflowExportPdf() override { promptExportPdf(); }
+    void bindHostSignals(QObject* receiver,
+                         const std::function<void()>& onInputsChanged,
+                         const std::function<void()>& onBusyChanged,
+                         const std::function<void()>& onDirtyChanged) override
+    {
+        Q_UNUSED(onDirtyChanged);
+        if (!receiver) return;
+        if (onInputsChanged) connect(this, &ImageCompareDialog::inputsChanged, receiver, [onInputsChanged]() { onInputsChanged(); });
+        if (onBusyChanged) connect(this, &ImageCompareDialog::busyChanged, receiver, [onBusyChanged]() { onBusyChanged(); });
+    }
     void previewSingleSide(bool rightSide, const QString& path);
     Q_INVOKABLE void inspectPixel(int x, int y);
     Q_INVOKABLE void setIgnoreColor(const QColor& color, bool enable = true);

@@ -1,6 +1,7 @@
 #include "apptheme.h"
 #include "bfc_ui_test_support.h"
 #include "binarycomparepage.h"
+#include "comparesession.h"
 #include "comparewindow.h"
 #include "foldercomparedialog.h"
 #include "foldermergedialog.h"
@@ -14,12 +15,15 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -74,6 +78,7 @@ private slots:
     void backgroundUnsavedTabsCloseGuard();
     void all13ShortcutsRealDispatchAndMultiWindowBroadcast();
     void all11WorkflowPagesContractInShell();
+    void shellSessionSaveLoadRoundTripAllWorkflows();
 };
 
 void ShellE2ETests::folderMergeToTextMergeRoundTrip()
@@ -543,6 +548,7 @@ void ShellE2ETests::all11WorkflowPagesContractInShell()
         auto* iface = dynamic_cast<IWorkflowPage*>(pageWidget);
         QVERIFY2(iface != nullptr, qPrintable(QStringLiteral("Page does not implement IWorkflowPage: ") + wf));
         QVERIFY2(!iface->workflowId().isEmpty(), qPrintable(QStringLiteral("Empty workflowId for ") + wf));
+        QVERIFY2(iface->supportsPrint(), qPrintable(QStringLiteral("Page does not expose print via IWorkflowPage: ") + wf));
     }
 
     // Broadcast live preference change across all 11 mounted workflow pages.
@@ -555,6 +561,101 @@ void ShellE2ETests::all11WorkflowPagesContractInShell()
     apptheme::setMonoFontSize(10);
     PreferencesBus::instance().notifyAllChanged();
     QCoreApplication::processEvents();
+}
+
+void ShellE2ETests::shellSessionSaveLoadRoundTripAllWorkflows()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    const QString leftFile = dir.filePath(QStringLiteral("left.txt"));
+    const QString rightFile = dir.filePath(QStringLiteral("right.txt"));
+    QVERIFY(writeBytes(leftFile, "alpha\nbeta\n"));
+    QVERIFY(writeBytes(rightFile, "alpha\ngamma\n"));
+
+    const QStringList workflows = {
+        QStringLiteral("binary"),
+        QStringLiteral("text"),
+        QStringLiteral("merge"),
+        QStringLiteral("folder"),
+        QStringLiteral("foldersync"),
+        QStringLiteral("foldermerge"),
+        QStringLiteral("table"),
+        QStringLiteral("image"),
+        QStringLiteral("archive"),
+        QStringLiteral("executable"),
+        QStringLiteral("media"),
+        QStringLiteral("registry")
+    };
+
+    for (const QString& wf : workflows) {
+        CompareWindow saveWin;
+        saveWin.resize(1200, 760);
+        saveWin.launchWorkflow(wf);
+        QCoreApplication::processEvents();
+
+        auto* saveStack = saveWin.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+        QVERIFY(saveStack != nullptr);
+        QWidget* pageWidget = saveStack->currentWidget();
+        auto* iface = dynamic_cast<IWorkflowPage*>(pageWidget);
+        QVERIFY2(iface != nullptr, qPrintable(QStringLiteral("Missing IWorkflowPage for ") + wf));
+
+        if (wf == QLatin1String("text")) {
+            auto* textPage = qobject_cast<TextCompareDialog*>(pageWidget);
+            QVERIFY(textPage != nullptr);
+            textPage->setInputPath(false, leftFile);
+            textPage->setInputPath(true, rightFile);
+            textPage->setInputOrigin(false, texttask::TextInputOrigin::FileDrop);
+            textPage->setInputOrigin(true, texttask::TextInputOrigin::DirectPage);
+            if (auto* cb = textPage->findChild<QCheckBox*>(QStringLiteral("textIgnoreCase"))) {
+                cb->setChecked(true);
+            }
+            QCoreApplication::processEvents();
+        }
+
+        const QJsonObject expectedState = iface->workflowSessionState();
+        if (wf == QLatin1String("text")) {
+            QCOMPARE(expectedState.value(QStringLiteral("textLeftInputOrigin")).toString(),
+                     QStringLiteral("file-drop"));
+            QCOMPARE(expectedState.value(QStringLiteral("textRightInputOrigin")).toString(),
+                     QStringLiteral("direct-page"));
+            QCOMPARE(expectedState.value(QStringLiteral("textIgnoreCase")).toBool(), true);
+        }
+
+        const QString sessionPath = dir.filePath(wf + QStringLiteral(".bfcsession"));
+        QString error;
+        QVERIFY2(saveWin.saveCurrentSessionFile(sessionPath, true, &error),
+                 qPrintable(QStringLiteral("saveCurrentSessionFile failed for %1: %2").arg(wf, error)));
+
+        // Verify on-disk serialized state matches page->workflowSessionState() field-for-field.
+        bincompare::WorkflowSession diskSession;
+        QVERIFY2(bincompare::loadWorkflowSession(sessionPath, &diskSession, &error),
+                 qPrintable(QStringLiteral("loadWorkflowSession failed for %1: %2").arg(wf, error)));
+        QCOMPARE(diskSession.workflowId, wf);
+        QVERIFY2(diskSession.state == expectedState,
+                 qPrintable(QStringLiteral("Shell-saved JSON diverged from page workflowSessionState for %1:\ndisk=%2\npage=%3")
+                                .arg(wf,
+                                     QString::fromUtf8(QJsonDocument(diskSession.state).toJson(QJsonDocument::Compact)),
+                                     QString::fromUtf8(QJsonDocument(expectedState).toJson(QJsonDocument::Compact)))));
+
+        // Reload through a fresh CompareWindow and verify restored page state matches field-for-field.
+        CompareWindow loadWin;
+        loadWin.resize(1200, 760);
+        QVERIFY2(loadWin.loadSessionFile(sessionPath, &error),
+                 qPrintable(QStringLiteral("loadSessionFile failed for %1: %2").arg(wf, error)));
+        QCoreApplication::processEvents();
+
+        auto* loadStack = loadWin.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+        QVERIFY(loadStack != nullptr);
+        auto* restoredIface = dynamic_cast<IWorkflowPage*>(loadStack->currentWidget());
+        QVERIFY2(restoredIface != nullptr, qPrintable(QStringLiteral("Restored page missing IWorkflowPage for ") + wf));
+        const QJsonObject restoredState = restoredIface->workflowSessionState();
+        QVERIFY2(restoredState == expectedState,
+                 qPrintable(QStringLiteral("Restored state mismatch for %1:\nexpected=%2\nrestored=%3")
+                                .arg(wf,
+                                     QString::fromUtf8(QJsonDocument(expectedState).toJson(QJsonDocument::Compact)),
+                                     QString::fromUtf8(QJsonDocument(restoredState).toJson(QJsonDocument::Compact)))));
+    }
 }
 
 int main(int argc, char** argv)

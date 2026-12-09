@@ -49,6 +49,8 @@ public:
     bool isBusy() const override { return busy(); }
     void requestCancel() override { cancelTask(); }
     bool hasUnsavedChanges() const override { return hasUnsavedEdits(); }
+    bool saveUnsavedChanges() override { return saveAllEdits(); }
+    void discardUnsavedChanges() override { discardEdits(); }
     bool resolveUnsavedChanges() override;
     QJsonObject workflowSessionState() const override { return sessionState(); }
     bool restoreWorkflowSessionState(const QJsonObject& state,
@@ -57,13 +59,28 @@ public:
         return restoreState(state, error);
     }
     void applyPreferences() override;
+    bool focusPrimaryInput() override { focusLeftPath(); return true; }
+    bool canRecompare() const override;
+    bool triggerRecompare() override { recompare(); return true; }
+    bool rejectBusyDrop() override;
+    void setDropStatus(const QString& message) override;
+    bool handleDropPaths(const QStringList& paths,
+                         QWidget* target,
+                         const QPointF& position,
+                         std::optional<bool> forcedSide = std::nullopt) override;
+    bool supportsPrint() const override { return true; }
+    void printWorkflowPreview() override { printPreview(); }
+    void promptWorkflowExportPdf() override { promptExportPdf(); }
+    void bindHostSignals(QObject* receiver,
+                         const std::function<void()>& onInputsChanged,
+                         const std::function<void()>& onBusyChanged,
+                         const std::function<void()>& onDirtyChanged) override;
 
     // Public session & host API
     bool busy() const;
     bool hasUnsavedEdits() const;
     bool saveAllEdits();
     void discardEdits();
-    bool canRecompare() const;
     void recompare();
     void openPair(const QString& leftPath,
                   const QString& rightPath,
@@ -78,8 +95,6 @@ public:
     bool currentCompareSession(bincompare::CompareSession* session) const;
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error = nullptr);
-    bool rejectBusyDrop();
-    void setDropStatus(const QString& message);
     std::optional<bool> dropSide(const QPoint& globalPos) const;
     void dropFiles(const QStringList& paths, std::optional<bool> side);
     bool canPrint() const;

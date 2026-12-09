@@ -22,10 +22,6 @@ class QTabBar;
 class QVBoxLayout;
 class QWidget;
 
-namespace texttask {
-struct TextSessionState;
-}
-
 namespace workflowux {
 
 struct AppMenus {
@@ -82,25 +78,6 @@ struct ShellAction {
     QString shortcut;
     QString owner;
     bool pageSpecific;
-};
-
-// Typed boundary between the public session shell and the Text page.
-// The page keeps its comparison implementation; the host consumes only
-// lifecycle and action capabilities through this contract.
-class TextPageContract {
-public:
-    virtual ~TextPageContract() = default;
-    virtual bool canRecompare() const = 0;
-    virtual bool isComparisonRunning() const = 0;
-    virtual void requestCancel() = 0;
-    virtual void recompare() = 0;
-    virtual void setDropStatus(const QString& message) = 0;
-    virtual void dropFiles(const QStringList& paths, QWidget* target, const QPointF& position) = 0;
-    virtual bool hasUnsavedChanges() const = 0;
-    virtual void setSession(const QString& sessionId) = 0;
-    virtual texttask::TextSessionState sessionState() const = 0;
-    virtual bool restoreSessionState(const texttask::TextSessionState& state,
-                                     QString* error = nullptr) = 0;
 };
 
 struct SessionMenuCommand {

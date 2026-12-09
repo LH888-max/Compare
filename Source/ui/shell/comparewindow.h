@@ -13,6 +13,7 @@
 
 class BinaryComparePage;
 class FolderCompareDialog;
+class IWorkflowPage;
 class QAction;
 class QCloseEvent;
 class QDragEnterEvent;
@@ -136,7 +137,8 @@ private:
         QString sessionId;
         QString workflowId;
         QString title;
-        QWidget* page;
+        QWidget* page = nullptr;
+        IWorkflowPage* contract = nullptr;
         QJsonObject state;
         QJsonObject baselineState;
         QString focusObjectName;

@@ -68,6 +68,17 @@
 | **v6.1.0-4** | **文本与三方合并对标 BC5 升级**<br/>`bfc_ui_text` | 1. **词法下沉与查找组件抽离**：在 `bfc_algorithms` 建立统一跨行状态机词法扫描器（同时驱动语法高亮与语言感知“忽略注释”，修复 `Plain` 误落 `Pascal` 分支、补齐跨行块注释及 YAML/Shell/PS1/CMake），抽离独立 `TextFindBar` 为 `textcomparedialog.cpp` 减负；<br/>2. **Text Compare 精细体验**：修复查找右侧失焦与视图行号误报，补齐双侧/整词/匹配计数、**同行多处字符差异跳转**与 **JSON/XML/INI 结构化状态标识及一键规范化导出**；<br/>3. **Text Merge 对标 BC5 重塑**：以动态 `QTextBlock` 区间标记替代静态字节偏移（手改不再破坏剩余冲突导航），`QTextCursor` 局部替换保留完整 `Ctrl+Z` 撤销栈，绑定 `outputPath` 一键 `Ctrl+S`，三源窗格补齐行号与随冲突跳转联动滚动。 | L1（`text`） | 已完成 |
 | **v6.1.0-5** | **宿主测试拆分、CI 绿灯与 L2 正式发版**<br/>全模块 L2 | 将 `test_comparewindow` 按专题拆分为模块化文件并新增独立 `test_shell_e2e` 套件（跨工作流 `FolderMerge ↔ TextMerge` 全链路、后台多标签未保存关闭拦截、13/13 快捷键真实触发与多窗口广播、11 类页面契约）；执行清洁全量构建（`399/399`）、完整 CTest（`51/51`，含 A5/A6 双向守卫）、QmlLint、依赖审计（211 文件）、100%/150% 实窗回归（主窗各 `55/55` + 8 模块 16 轮，全部 `stderr=empty`）、Inno Setup 封包（`v6.1.0_20261209_124000`，零 ZIP）与 clean-PATH 验机；补齐 `README.md` 精简英文摘要与 `Source/release/v6.1.0/` 发行说明，打 Tag `v6.1.0` 并推送 GitHub + Gitee 双远端。 | L2 | 已完成 |
 
+### v6.1.1 — 架构清债与底座彻底收口（基于 `v6.1.0` 全库架构审查报告，先清零遗留旧路径与守卫再入 v6.2.0）
+
+| 批次 | 整改项 | 清零目标与机械守卫 | 门禁 | 状态 |
+| --- | --- | --- | --- | --- |
+| **Arch-1** | **P0-1 Shell 全面契约化** | `CompareWindow` 全面切到 `IWorkflowPage*`（缓存 `OpenSession::contract`），删除 `*CancelButton` 扫描、字符串 `static_cast`、平行接口 `TextPageContract` 与重复的 Text 会话序列化（单源化 `textLeftInputOrigin`/`textRightInputOrigin`）；新增 Shell 源码 CMake 守卫与全 12 工作流 **Shell 保存→加载** 逐字段往返 T3 测试。 | L1（底座全量） | 已完成 |
+| **Arch-2** | **P0-2 异步任务底座迁移（viewers / image / table / merge）** | 将 `Archive`/`Executable`/`Media`/`Registry`/`Image`/`Table`/`TextMerge` 从裸 `QThread` 子类全部迁到 `AsyncTaskHost`。 | L1（模块） | 进行中 |
+| **Arch-3** | **P1 原子落盘统一与写盘守卫** | 合并 `textedit::TextDocumentSnapshot` 到 `atomicwriter::FileSnapshot`；补齐 `textmerge::saveMergedText` 外部修改校验；`hexviewwidget`/`printbus` 收口到 `atomicwriter`；`TableCompareDialog::writeDetailCell` 移出 GUI 主线程；CMake 增加 `QSaveFile` 白名单守卫。 | L1（底座全量） | 待开始 |
+| **Arch-4** | **P1 `CompareWindow` 拆分减负** | 拆分 `SessionController` / `DropRouter` / `ChildNavigator` / `HomeBridge`，将 `CompareWindow` 压回薄宿主。 | L1（底座全量） | 待开始 |
+| **Arch-5** | **P0-2/P1 `Text` / `Binary` 迁移 `AsyncTaskHost` + `TextCompareDialog` 拆分** | 将 `Text`/`Binary` 迁到 `AsyncTaskHost` 并加 CMake 守卫禁止 `Source/ui/**` 出现裸 `QThread`；拆分 `TextCompareDialog` 子控制器。 | L1（模块） | 待开始 |
+| **Arch-6** | **P2 分层纠偏、测试目录重组、CI 修复与 L2 发版** | 公共文件路由下沉 `bfc_application`（CLI/GUI 共用）、纠偏 `tablecomparethread`/`atomicdocumentwriter` 层次、收紧 A5 源码正则守卫、重构 `Source/tests/{t1_core,t2_ui,t3_shell}/`、修复 CI `vswhere`/QmlLint、更新 `AGENTS.md` 根目录规则并完成全量 L2 验收发版。 | L2 | 待开始 |
+
 ### v6.2.0 — 基于模块化新底座的四大 BC5 护城河超越专项（远期规划）
 - **`v6.2.0-1` (`bfc_ui_text`) — Text Compare 对齐态原生实时编辑**：引入虚拟对齐占位行文档映射，实现“对齐 + 直接打字编辑 + 采纳差异块不失对齐 + 筛选视图 + 完整 `Ctrl+Z`”共存。
 - **`v6.2.0-2` (`bfc_ui_table`) — Table Compare 真双栏电子表格网格**：以左右双栏同步表格网格替代 11 列摘要表，支持网格直接双击编辑、单元格/行级双向复制合并与 `.xlsx` 写回。

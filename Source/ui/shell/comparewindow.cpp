@@ -118,26 +118,21 @@ QSettings compareSettings()
 const int kHomeSessionLimit = 12;
 const int kMaximumOpenSessions = 64;
 
-workflowux::TextPageContract* textDropPage(QWidget* target, const QWidget* owner)
+IWorkflowPage* workflowContract(QWidget* page)
+{
+    return page ? dynamic_cast<IWorkflowPage*>(page) : nullptr;
+}
+
+IWorkflowPage* dropWorkflowPage(QWidget* target, const QWidget* owner)
 {
     QWidget* current = target;
     while (current && current != owner) {
-        if (auto* page = dynamic_cast<workflowux::TextPageContract*>(current)) {
+        if (auto* page = dynamic_cast<IWorkflowPage*>(current)) {
             return page;
         }
         current = current->parentWidget();
     }
-    return 0;
-}
-
-workflowux::TextPageContract* textPageContract(QWidget* page)
-{
-    return page ? dynamic_cast<workflowux::TextPageContract*>(page) : nullptr;
-}
-
-QString dropBusyText()
-{
-    return text("文本比较正在运行，暂不能替换输入；请等待当前比较结束。");
+    return nullptr;
 }
 
 enum WorkspaceControlType {
@@ -290,19 +285,6 @@ bool readWorkspace64(const QJsonObject& state,
     }
     *value = parsed;
     return true;
-}
-
-QString originName(texttask::TextInputOrigin origin)
-{
-    switch (origin) {
-    case texttask::TextInputOrigin::DirectPage:
-        return QStringLiteral("direct-page");
-    case texttask::TextInputOrigin::FileDrop:
-        return QStringLiteral("file-drop");
-    case texttask::TextInputOrigin::Unknown:
-        break;
-    }
-    return QStringLiteral("unknown");
 }
 
 bool parseTextInputOrigin(const QJsonValue& value,
@@ -532,8 +514,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     connect(focusPathSc, &QShortcut::activated, this, [this]() {
         QWidget* current = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
         if (!current || current == workbenchPage_) return;
-        if (auto* bin = qobject_cast<BinaryComparePage*>(current)) {
-            bin->focusLeftPath();
+        if (auto* wf = workflowContract(current); wf && wf->focusPrimaryInput()) {
             return;
         }
         const QList<QLineEdit*> edits = current->findChildren<QLineEdit*>();
@@ -967,10 +948,9 @@ CompareWindow::~CompareWindow()
 
 void CompareWindow::dragEnterEvent(QDragEnterEvent* event)
 {
-    auto* textPage = textPageContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr);
-    if (textPage && textPage->isComparisonRunning()) {
+    auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr);
+    if (wf && wf->rejectBusyDrop()) {
         event->ignore();
-        textPage->setDropStatus(dropBusyText());
         return;
     }
     if (event->mimeData()->hasUrls()) {
@@ -982,10 +962,9 @@ void CompareWindow::dragEnterEvent(QDragEnterEvent* event)
 
 void CompareWindow::dragMoveEvent(QDragMoveEvent* event)
 {
-    auto* textPage = textPageContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr);
-    if (textPage && textPage->isComparisonRunning()) {
+    auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr);
+    if (wf && wf->rejectBusyDrop()) {
         event->ignore();
-        textPage->setDropStatus(dropBusyText());
         return;
     }
     if (event->mimeData()->hasUrls()) {
@@ -1001,10 +980,9 @@ void CompareWindow::dropEvent(QDropEvent* event)
         event->ignore();
         return;
     }
-    auto* textPage = textPageContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr);
-    if (textPage && textPage->isComparisonRunning()) {
+    auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr);
+    if (wf && wf->rejectBusyDrop()) {
         event->ignore();
-        textPage->setDropStatus(dropBusyText());
         return;
     }
     QVariantList urls;
@@ -1057,64 +1035,23 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
         return QMainWindow::eventFilter(watched, event);
     }
 
-    auto* textPage = textDropPage(target, this);
-    if (!textPage && workflowStack_) {
-        textPage = textPageContract(workflowStack_->currentWidget());
+    IWorkflowPage* wfPage = dropWorkflowPage(target, this);
+    if (!wfPage && workflowStack_) {
+        wfPage = workflowContract(workflowStack_->currentWidget());
     }
-    const bool textComparisonRunning = textPage && textPage->isComparisonRunning();
 
     if (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove ||
         event->type() == QEvent::Drop) {
-        QWidget* current = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
         auto* drop = static_cast<QDropEvent*>(event);
-        if (drop->mimeData()->hasUrls()) {
-            if (auto* binary = qobject_cast<BinaryComparePage*>(current); binary && binary->rejectBusyDrop()) {
-                drop->ignore();
-                return true;
-            }
-            if (auto* folder = qobject_cast<FolderCompareDialog*>(current); folder && folder->rejectBusyDrop()) {
-                drop->ignore();
-                return true;
-            }
-            if (auto* table = qobject_cast<TableCompareDialog*>(current); table && table->rejectBusyDrop()) {
-                drop->ignore();
-                return true;
-            }
-            if (auto* image = qobject_cast<ImageCompareDialog*>(current); image && image->rejectBusyDrop()) {
-                drop->ignore();
-                return true;
-            }
-            if (auto* archive = qobject_cast<ArchiveCompareDialog*>(current); archive && archive->rejectBusyDrop()) {
-                drop->ignore();
-                return true;
-            }
-            if (auto* executable = qobject_cast<ExecutableCompareDialog*>(current); executable && executable->rejectBusyDrop()) {
-                drop->ignore();
-                return true;
-            }
-            if (auto* media = qobject_cast<MediaCompareDialog*>(current); media && media->rejectBusyDrop()) {
-                drop->ignore();
-                return true;
-            }
-            if (auto* registry = qobject_cast<RegistryCompareDialog*>(current); registry && registry->rejectBusyDrop()) {
-                drop->ignore();
-                return true;
-            }
-            if (auto* textMerge = qobject_cast<TextMergeDialog*>(current); textMerge && textMerge->rejectBusyDrop()) {
-                drop->ignore();
-                return true;
-            }
+        if (drop->mimeData()->hasUrls() && wfPage && wfPage->rejectBusyDrop()) {
+            drop->ignore();
+            return true;
         }
     }
 
     if (event->type() == QEvent::DragEnter) {
         QDragEnterEvent* drag = static_cast<QDragEnterEvent*>(event);
         if (drag->mimeData()->hasUrls()) {
-            if (textComparisonRunning) {
-                drag->ignore();
-                textPage->setDropStatus(dropBusyText());
-                return true;
-            }
             drag->acceptProposedAction();
             showStatus(text("可以在当前页面释放本地文件或文件夹。"));
             return true;
@@ -1122,11 +1059,6 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
     } else if (event->type() == QEvent::DragMove) {
         QDragMoveEvent* drag = static_cast<QDragMoveEvent*>(event);
         if (drag->mimeData()->hasUrls()) {
-            if (textComparisonRunning) {
-                drag->ignore();
-                textPage->setDropStatus(dropBusyText());
-                return true;
-            }
             drag->acceptProposedAction();
             showStatus(text("松开以载入比较输入。"));
             return true;
@@ -1134,11 +1066,6 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
     } else if (event->type() == QEvent::Drop) {
         QDropEvent* drop = static_cast<QDropEvent*>(event);
         if (drop->mimeData()->hasUrls()) {
-            if (textComparisonRunning) {
-                drop->ignore();
-                textPage->setDropStatus(dropBusyText());
-                return true;
-            }
             QVariantList urls;
             for (const QUrl& url : drop->mimeData()->urls()) {
                 urls.append(QVariant::fromValue(url));
@@ -1204,15 +1131,9 @@ void CompareWindow::closeEvent(QCloseEvent* event)
         if (chosen == QMessageBox::Save) {
             bool allSaved = true;
             for (const OpenSession& session : sessions_) {
-                if (!session.page) continue;
-                if (session.workflowId == QLatin1String("text")) {
-                    auto* td = static_cast<TextCompareDialog*>(session.page);
-                    if (td->hasUnsavedChanges() && !td->saveDirty()) allSaved = false;
-                } else if (session.workflowId == QLatin1String("merge")) {
-                    auto* md = static_cast<TextMergeDialog*>(session.page);
-                    if (md->hasUnsavedChanges() && !md->saveResult()) allSaved = false;
-                } else if (auto* bin = qobject_cast<BinaryComparePage*>(session.page)) {
-                    if (bin->hasUnsavedEdits() && !bin->saveAllEdits()) allSaved = false;
+                if (session.contract && session.contract->hasUnsavedChanges()
+                    && !session.contract->saveUnsavedChanges()) {
+                    allSaved = false;
                 }
             }
             if (!allSaved) {
@@ -1243,32 +1164,8 @@ void CompareWindow::closeEvent(QCloseEvent* event)
 void CompareWindow::cancelTasks()
 {
     for (const OpenSession& session : sessions_) {
-        if (!taskRunning(session) || !session.page) {
-            continue;
-        }
-        if (auto* wfPage = dynamic_cast<IWorkflowPage*>(session.page)) {
-            wfPage->requestCancel();
-            continue;
-        }
-        bool actionTriggered = false;
-        const QList<QAction*> actions = session.page->findChildren<QAction*>();
-        for (QAction* action : actions) {
-            if (action->objectName().endsWith(QStringLiteral("CancelButtonMenuAction"))
-                && action->isEnabled()) {
-                action->trigger();
-                actionTriggered = true;
-                break;
-            }
-        }
-        if (!actionTriggered) {
-            const QList<QPushButton*> buttons = session.page->findChildren<QPushButton*>();
-            for (QPushButton* button : buttons) {
-                if (button->objectName().endsWith(QStringLiteral("CancelButton"))
-                    && button->isEnabled()) {
-                    button->click();
-                    break;
-                }
-            }
+        if (session.contract && session.contract->isBusy()) {
+            session.contract->requestCancel();
         }
     }
 }
@@ -2041,21 +1938,23 @@ void CompareWindow::addSession(const QString& sessionId,
         workflowStack_->addWidget(page);
     }
 
+    IWorkflowPage* contract = workflowContract(page);
+    Q_ASSERT(contract != nullptr);
+
     OpenSession session;
     session.sessionId = sessionId;
     session.workflowId = workflowId;
     session.title = title;
     session.page = page;
+    session.contract = contract;
     session.state = state;
     session.baselineState = state;
     session.savedPath = savedPath;
     session.locked = locked;
     session.dirty = false;
     sessions_.append(session);
-    if (workflowId == QLatin1String("text")) {
-        if (workflowux::TextPageContract* textPage = textPageContract(page)) {
-            textPage->setSession(sessionId);
-        }
+    if (contract) {
+        contract->setWorkflowSessionId(sessionId);
     }
     trackDirty(sessionId, workflowId, page);
 
@@ -2107,193 +2006,39 @@ void CompareWindow::captureSessionState(int index)
 }
 
 void CompareWindow::trackDirty(const QString& sessionId,
-                                                const QString& workflowId,
-                                                QWidget* page)
+                               const QString& workflowId,
+                               QWidget* page)
 {
     if (!page || page->property("sessionDirtyTrackingInstalled").toBool()) {
         return;
     }
     page->setProperty("sessionDirtyTrackingInstalled", true);
-    const auto targetSessionId = [sessionId]() {
-        return sessionId;
+    IWorkflowPage* contract = workflowContract(page);
+    if (!contract) {
+        return;
+    }
+
+    const auto onInputsChanged = [this, sessionId]() {
+        setSessionDirty(sessionId);
     };
+    const auto onBusyChanged = [this, sessionId, workflowId, page]() {
+        const int index = sessionIndex(sessionId);
+        if (index < 0) return;
+        updateSessionTab(index);
+        if (index == activeSessionIndex()) {
+            setViewActions(workflowId, page);
+        }
+    };
+    const auto onDirtyChanged = [this, sessionId]() {
+        const int index = sessionIndex(sessionId);
+        if (index >= 0) updateSessionTab(index);
+    };
+    contract->bindHostSignals(this, onInputsChanged, onBusyChanged, onDirtyChanged);
 
     if (auto* folder = qobject_cast<FolderCompareDialog*>(page)) {
-        connect(folder, &FolderCompareDialog::inputsChanged, this, [this, sessionId]() {
-            setSessionDirty(sessionId);
-        });
-        connect(folder, &FolderCompareDialog::busyChanged, this, [this, sessionId, folder]() {
-            const int index = sessionIndex(sessionId);
-            if (index < 0) return;
-            updateSessionTab(index);
-            if (index == activeSessionIndex()) setViewActions(QStringLiteral("folder"), folder);
-        });
         connect(folder, &FolderCompareDialog::resultsReset, this, [this, sessionId, folder]() {
             detachChildren(sessionId, folder);
         });
-        return;
-    }
-
-    if (auto* table = qobject_cast<TableCompareDialog*>(page)) {
-        connect(table, &TableCompareDialog::inputsChanged, this, [this, sessionId]() {
-            setSessionDirty(sessionId);
-        });
-        connect(table, &TableCompareDialog::busyChanged, this, [this, sessionId, table]() {
-            const int index = sessionIndex(sessionId);
-            if (index < 0) return;
-            updateSessionTab(index);
-            if (index == activeSessionIndex()) setViewActions(QStringLiteral("table"), table);
-        });
-        return;
-    }
-
-    if (auto* typedPage = qobject_cast<ImageCompareDialog*>(page)) {
-        connect(typedPage, &ImageCompareDialog::inputsChanged, this, [this, sessionId]() {
-            setSessionDirty(sessionId);
-        });
-        connect(typedPage, &ImageCompareDialog::busyChanged, this, [this, sessionId, typedPage]() {
-            const int index = sessionIndex(sessionId);
-            if (index < 0) return;
-            updateSessionTab(index);
-            if (index == activeSessionIndex()) setViewActions(QStringLiteral("image"), typedPage);
-        });
-        return;
-    }
-
-    if (auto* typedPage = qobject_cast<ArchiveCompareDialog*>(page)) {
-        connect(typedPage, &ArchiveCompareDialog::inputsChanged, this, [this, sessionId]() {
-            setSessionDirty(sessionId);
-        });
-        connect(typedPage, &ArchiveCompareDialog::busyChanged, this, [this, sessionId, typedPage]() {
-            const int index = sessionIndex(sessionId);
-            if (index < 0) return;
-            updateSessionTab(index);
-            if (index == activeSessionIndex()) setViewActions(QStringLiteral("archive"), typedPage);
-        });
-        return;
-    }
-
-    if (auto* typedPage = qobject_cast<ExecutableCompareDialog*>(page)) {
-        connect(typedPage, &ExecutableCompareDialog::inputsChanged, this, [this, sessionId]() {
-            setSessionDirty(sessionId);
-        });
-        connect(typedPage, &ExecutableCompareDialog::busyChanged, this, [this, sessionId, typedPage]() {
-            const int index = sessionIndex(sessionId);
-            if (index < 0) return;
-            updateSessionTab(index);
-            if (index == activeSessionIndex()) setViewActions(QStringLiteral("executable"), typedPage);
-        });
-        return;
-    }
-
-    if (auto* typedPage = qobject_cast<MediaCompareDialog*>(page)) {
-        connect(typedPage, &MediaCompareDialog::inputsChanged, this, [this, sessionId]() {
-            setSessionDirty(sessionId);
-        });
-        connect(typedPage, &MediaCompareDialog::busyChanged, this, [this, sessionId, typedPage]() {
-            const int index = sessionIndex(sessionId);
-            if (index < 0) return;
-            updateSessionTab(index);
-            if (index == activeSessionIndex()) setViewActions(QStringLiteral("media"), typedPage);
-        });
-        return;
-    }
-
-    if (auto* typedPage = qobject_cast<RegistryCompareDialog*>(page)) {
-        connect(typedPage, &RegistryCompareDialog::inputsChanged, this, [this, sessionId]() {
-            setSessionDirty(sessionId);
-        });
-        connect(typedPage, &RegistryCompareDialog::busyChanged, this, [this, sessionId, typedPage]() {
-            const int index = sessionIndex(sessionId);
-            if (index < 0) return;
-            updateSessionTab(index);
-            if (index == activeSessionIndex()) setViewActions(QStringLiteral("registry"), typedPage);
-        });
-        return;
-    }
-
-    if (workflowId == QLatin1String("text")) {
-        TextCompareDialog* textPage = static_cast<TextCompareDialog*>(page);
-        connect(textPage, &TextCompareDialog::inlineDirtyChanged,
-                this, [this, targetSessionId](bool) {
-            const int index = sessionIndex(targetSessionId());
-            if (index >= 0) updateSessionTab(index);
-        });
-        connect(textPage, &TextCompareDialog::sessionStateChanged,
-                this, [this, targetSessionId]() {
-            setSessionDirty(targetSessionId());
-        });
-        connect(textPage, &TextCompareDialog::taskStateChanged,
-                this, [this, targetSessionId, textPage](const QString& taskId,
-                                                       const QString& sessionId,
-                                                       quint64 generation,
-                                                       comparetask::TaskState) {
-            if (taskId.isEmpty() || sessionId.isEmpty() || generation == 0) {
-                return;
-            }
-            const QString currentSessionId = targetSessionId();
-            const int index = sessionIndex(currentSessionId);
-            if (index >= 0) {
-                updateSessionTab(index);
-                if (index == activeSessionIndex()) {
-                    setViewActions(QStringLiteral("text"), textPage);
-                }
-            }
-        });
-        connect(textPage, &TextCompareDialog::recompareAvailabilityChanged,
-                this, [this, targetSessionId, textPage]() {
-            const QString currentSessionId = targetSessionId();
-            const int index = sessionIndex(currentSessionId);
-            if (index >= 0) {
-                updateSessionTab(index);
-                if (index == activeSessionIndex()) {
-                    setViewActions(QStringLiteral("text"), textPage);
-                }
-            }
-        });
-        return;
-    }
-
-    if (auto* mergePage = qobject_cast<TextMergeDialog*>(page)) {
-        connect(mergePage, &TextMergeDialog::inputsChanged, this, [this, sessionId]() {
-            setSessionDirty(sessionId);
-        });
-        connect(mergePage, &TextMergeDialog::busyChanged, this, [this, sessionId]() {
-            const int index = sessionIndex(sessionId);
-            if (index >= 0) updateSessionTab(index);
-        });
-        connect(mergePage, &TextMergeDialog::dirtyChanged,
-                this, [this, sessionId](bool) {
-            const int index = sessionIndex(sessionId);
-            if (index >= 0) updateSessionTab(index);
-        });
-        return;
-    }
-
-    if (auto* folderMerge = qobject_cast<FolderMergeDialog*>(page)) {
-        connect(folderMerge, &FolderMergeDialog::inputsChanged, this, [this, sessionId]() {
-            setSessionDirty(sessionId);
-        });
-        connect(folderMerge, &FolderMergeDialog::busyChanged, this, [this, sessionId]() {
-            const int index = sessionIndex(sessionId);
-            if (index >= 0) updateSessionTab(index);
-        });
-        return;
-    }
-
-    if (auto* binPage = qobject_cast<BinaryComparePage*>(page)) {
-        connect(binPage, &BinaryComparePage::inputsChanged, this, [this, sessionId]() {
-            setSessionDirty(sessionId);
-        });
-        connect(binPage, &BinaryComparePage::busyChanged, this, [this, sessionId]() {
-            const int index = sessionIndex(sessionId);
-            if (index >= 0) updateSessionTab(index);
-        });
-        connect(binPage, &BinaryComparePage::dirtyChanged, this, [this, sessionId](bool) {
-            const int index = sessionIndex(sessionId);
-            if (index >= 0) updateSessionTab(index);
-        });
-        return;
     }
 }
 
@@ -2349,47 +2094,12 @@ void CompareWindow::updateSessionTab(int index)
 
 bool CompareWindow::taskRunning(const OpenSession& session) const
 {
-    if (const auto* folder = qobject_cast<FolderCompareDialog*>(session.page)) return folder->busy();
-    if (const auto* table = qobject_cast<TableCompareDialog*>(session.page)) return table->busy();
-    if (const auto* image = qobject_cast<ImageCompareDialog*>(session.page)) return image->busy();
-    if (const auto* archive = qobject_cast<ArchiveCompareDialog*>(session.page)) return archive->busy();
-    if (const auto* executable = qobject_cast<ExecutableCompareDialog*>(session.page)) return executable->busy();
-    if (const auto* media = qobject_cast<MediaCompareDialog*>(session.page)) return media->busy();
-    if (const auto* registry = qobject_cast<RegistryCompareDialog*>(session.page)) return registry->busy();
-    if (const auto* textMerge = qobject_cast<TextMergeDialog*>(session.page)) return textMerge->busy();
-    if (const auto* folderMerge = qobject_cast<FolderMergeDialog*>(session.page)) return folderMerge->busy();
-    if (const auto* bin = qobject_cast<BinaryComparePage*>(session.page)) return bin->busy();
-    if (session.workflowId == QLatin1String("text") && session.page) {
-        return static_cast<const TextCompareDialog*>(session.page)->isComparisonRunning();
-    }
-    if (!session.page) {
-        return false;
-    }
-    const QList<QPushButton*> buttons = session.page->findChildren<QPushButton*>();
-    for (QPushButton* button : buttons) {
-        if (button->objectName().endsWith(QStringLiteral("CancelButton"))
-            && button->isEnabled()) {
-            return true;
-        }
-    }
-    return false;
+    return session.contract && session.contract->isBusy();
 }
 
 bool CompareWindow::pageHasUnsavedEdits(const OpenSession& session) const
 {
-    if (!session.page) {
-        return false;
-    }
-    if (const auto* bin = qobject_cast<BinaryComparePage*>(session.page)) {
-        return bin->hasUnsavedEdits();
-    }
-    if (session.workflowId == QLatin1String("text")) {
-        return static_cast<const TextCompareDialog*>(session.page)->hasUnsavedChanges();
-    }
-    if (session.workflowId == QLatin1String("merge")) {
-        return static_cast<const TextMergeDialog*>(session.page)->hasUnsavedChanges();
-    }
-    return false;
+    return session.contract && session.contract->hasUnsavedChanges();
 }
 
 void CompareWindow::focusSession(OpenSession& session)
@@ -2430,12 +2140,9 @@ bool CompareWindow::activateSession(int index)
 
     if (previousIndex >= 0
         && sessions_.at(previousIndex).workflowId == QLatin1String("text")
-        && sessions_.at(previousIndex).page) {
-        TextCompareDialog* previousText =
-            static_cast<TextCompareDialog*>(sessions_.at(previousIndex).page);
-        if (previousText->isComparisonRunning()) {
-            previousText->requestCancel();
-        }
+        && sessions_.at(previousIndex).contract
+        && sessions_.at(previousIndex).contract->isBusy()) {
+        sessions_.at(previousIndex).contract->requestCancel();
     }
 
     captureSessionState(previousIndex);
@@ -2460,51 +2167,11 @@ void CompareWindow::closeSession(int index)
     }
     const OpenSession session = sessions_.at(index);
     if (taskRunning(session)) {
-        if (auto* bin = qobject_cast<BinaryComparePage*>(session.page)) {
-            bin->cancelTask();
-            return;
-        }
-        if (auto* folder = qobject_cast<FolderCompareDialog*>(session.page)) {
-            folder->cancelCompare();
-            return;
-        }
-        if (auto* table = qobject_cast<TableCompareDialog*>(session.page)) {
-            table->cancelCompare();
-            return;
-        }
-        if (auto* image = qobject_cast<ImageCompareDialog*>(session.page)) {
-            image->cancelCompare();
-            return;
-        }
-        if (auto* archive = qobject_cast<ArchiveCompareDialog*>(session.page)) {
-            archive->cancelCompare();
-            return;
-        }
-        if (auto* executable = qobject_cast<ExecutableCompareDialog*>(session.page)) {
-            executable->cancelCompare();
-            return;
-        }
-        if (auto* media = qobject_cast<MediaCompareDialog*>(session.page)) {
-            media->cancelCompare();
-            return;
-        }
-        if (auto* registry = qobject_cast<RegistryCompareDialog*>(session.page)) {
-            registry->cancelCompare();
-            return;
-        }
-        if (auto* textMerge = qobject_cast<TextMergeDialog*>(session.page)) {
-            textMerge->cancelMerge();
-            return;
-        }
-        if (session.workflowId == QLatin1String("text") && session.page) {
-            static_cast<TextCompareDialog*>(session.page)->requestCancel();
+        session.contract->requestCancel();
+        if (session.workflowId == QLatin1String("text")) {
             showStatus(
                 text("正在取消文本比较，取消完成后可再次关闭会话。"), 10000);
-            return;
         }
-        QMessageBox::warning(this,
-                             text("无法关闭会话"),
-                             text("请先结束当前会话中的运行任务。"));
         return;
     }
     const bool hasEdits = pageHasUnsavedEdits(session);
@@ -2523,15 +2190,7 @@ void CompareWindow::closeSession(int index)
             return;
         }
         if (chosen == QMessageBox::Save) {
-            bool saved = true;
-            if (session.workflowId == QLatin1String("text") && session.page) {
-                saved = static_cast<TextCompareDialog*>(session.page)->saveDirty();
-            } else if (session.workflowId == QLatin1String("merge") && session.page) {
-                saved = static_cast<TextMergeDialog*>(session.page)->saveResult();
-            } else if (auto* bin = qobject_cast<BinaryComparePage*>(session.page)) {
-                saved = bin->saveAllEdits();
-            }
-            if (!saved) {
+            if (session.contract && !session.contract->saveUnsavedChanges()) {
                 return;
             }
         }
@@ -3036,43 +2695,8 @@ void CompareWindow::setViewActions(const QString& workflowId, QWidget* page)
         return;
     }
 
-    if (workflowId == QLatin1String("text")) {
-        if (workflowux::TextPageContract* textPage = textPageContract(page)) {
-            viewRecompareAction_->setEnabled(textPage->canRecompare());
-        } else {
-            viewRecompareAction_->setEnabled(false);
-        }
-        return;
-    }
-    if (auto* folderPage = qobject_cast<FolderCompareDialog*>(page)) {
-        viewRecompareAction_->setEnabled(folderPage->canRecompare());
-        return;
-    }
-    if (auto* tablePage = qobject_cast<TableCompareDialog*>(page)) {
-        viewRecompareAction_->setEnabled(tablePage->canRecompare());
-        return;
-    }
-    if (auto* imagePage = qobject_cast<ImageCompareDialog*>(page)) {
-        viewRecompareAction_->setEnabled(imagePage->canRecompare());
-        return;
-    }
-    if (auto* archivePage = qobject_cast<ArchiveCompareDialog*>(page)) {
-        viewRecompareAction_->setEnabled(archivePage->canRecompare());
-        return;
-    }
-    if (auto* executablePage = qobject_cast<ExecutableCompareDialog*>(page)) {
-        viewRecompareAction_->setEnabled(executablePage->canRecompare());
-        return;
-    }
-    if (auto* mediaPage = qobject_cast<MediaCompareDialog*>(page)) {
-        viewRecompareAction_->setEnabled(mediaPage->canRecompare());
-        return;
-    }
-    if (auto* registryPage = qobject_cast<RegistryCompareDialog*>(page)) {
-        viewRecompareAction_->setEnabled(registryPage->canRecompare());
-        return;
-    }
-    viewRecompareAction_->setEnabled(false);
+    IWorkflowPage* wf = workflowContract(page);
+    viewRecompareAction_->setEnabled(wf && wf->canRecompare());
 }
 
 void CompareWindow::dispatchViewAction(const QString& commandId)
@@ -3090,39 +2714,13 @@ void CompareWindow::dispatchViewAction(const QString& commandId)
         || session.workflowId == QLatin1String("foldermerge")) {
         return;
     }
-    QWidget* page = session.page;
-    if (session.workflowId == QLatin1String("text")) {
-        if (workflowux::TextPageContract* textPage = textPageContract(page)) {
-            QTimer::singleShot(0, page, [textPage]() { textPage->recompare(); });
-        }
-        return;
-    }
-    if (auto* folderPage = qobject_cast<FolderCompareDialog*>(page)) {
-        QMetaObject::invokeMethod(folderPage, &FolderCompareDialog::recompare, Qt::QueuedConnection);
-        return;
-    }
-    if (auto* tablePage = qobject_cast<TableCompareDialog*>(page)) {
-        QMetaObject::invokeMethod(tablePage, &TableCompareDialog::recompare, Qt::QueuedConnection);
-        return;
-    }
-    if (auto* imagePage = qobject_cast<ImageCompareDialog*>(page)) {
-        QMetaObject::invokeMethod(imagePage, &ImageCompareDialog::recompare, Qt::QueuedConnection);
-        return;
-    }
-    if (auto* archivePage = qobject_cast<ArchiveCompareDialog*>(page)) {
-        QMetaObject::invokeMethod(archivePage, &ArchiveCompareDialog::recompare, Qt::QueuedConnection);
-        return;
-    }
-    if (auto* executablePage = qobject_cast<ExecutableCompareDialog*>(page)) {
-        QMetaObject::invokeMethod(executablePage, &ExecutableCompareDialog::recompare, Qt::QueuedConnection);
-        return;
-    }
-    if (auto* mediaPage = qobject_cast<MediaCompareDialog*>(page)) {
-        QMetaObject::invokeMethod(mediaPage, &MediaCompareDialog::recompare, Qt::QueuedConnection);
-        return;
-    }
-    if (auto* registryPage = qobject_cast<RegistryCompareDialog*>(page)) {
-        QMetaObject::invokeMethod(registryPage, &RegistryCompareDialog::recompare, Qt::QueuedConnection);
+    QPointer<QWidget> page(session.page);
+    if (session.contract && page) {
+        QTimer::singleShot(0, page, [page]() {
+            if (auto* wf = workflowContract(page)) {
+                wf->triggerRecompare();
+            }
+        });
         return;
     }
     const QString commandText = text("重新比较");
@@ -3174,20 +2772,8 @@ void CompareWindow::activateWorkflowPage(const QString& workflowId,
 
 bool CompareWindow::startWorkflowCompare(QWidget* page)
 {
-    if (!page) return false;
-    if (workflowux::TextPageContract* textPage = textPageContract(page)) {
-        textPage->recompare();
-        return true;
-    }
-    if (auto* p = qobject_cast<BinaryComparePage*>(page)) { p->recompare(); return true; }
-    if (auto* p = qobject_cast<FolderCompareDialog*>(page)) { p->recompare(); return true; }
-    if (auto* p = qobject_cast<ArchiveCompareDialog*>(page)) { p->recompare(); return true; }
-    if (auto* p = qobject_cast<ExecutableCompareDialog*>(page)) { p->recompare(); return true; }
-    if (auto* p = qobject_cast<TableCompareDialog*>(page)) { p->recompare(); return true; }
-    if (auto* p = qobject_cast<ImageCompareDialog*>(page)) { p->recompare(); return true; }
-    if (auto* p = qobject_cast<RegistryCompareDialog*>(page)) { p->recompare(); return true; }
-    if (auto* p = qobject_cast<MediaCompareDialog*>(page)) { p->recompare(); return true; }
-    return false;
+    auto* wf = workflowContract(page);
+    return wf && wf->triggerRecompare();
 }
 
 void CompareWindow::showBinaryWorkspace()
@@ -3426,19 +3012,11 @@ bool CompareWindow::confirmLeaveEdits(const OpenSession& session,
         return false;
     }
     if (chosen == QMessageBox::Save) {
-        bool saved = true;
-        if (session.workflowId == QLatin1String("text") && session.page) {
-            saved = static_cast<TextCompareDialog*>(session.page)->saveDirty();
-        } else if (session.workflowId == QLatin1String("merge") && session.page) {
-            saved = static_cast<TextMergeDialog*>(session.page)->saveResult();
-        } else if (auto* bin = qobject_cast<BinaryComparePage*>(session.page)) {
-            saved = bin->saveAllEdits();
-        }
-        return saved;
+        return session.contract ? session.contract->saveUnsavedChanges() : true;
     }
     if (chosen == QMessageBox::Yes) {
-        if (auto* bin = qobject_cast<BinaryComparePage*>(session.page)) {
-            bin->discardEdits();
+        if (session.contract) {
+            session.contract->discardUnsavedChanges();
         }
     }
     return true;
@@ -3496,10 +3074,10 @@ bool CompareWindow::loadChildFile(int index,
         }
         s.workflowId = targetWf;
         s.page = newPage;
-        if (targetWf == QLatin1String("text")) {
-            if (workflowux::TextPageContract* tc = textPageContract(newPage)) {
-                tc->setSession(s.sessionId);
-            }
+        s.contract = workflowContract(newPage);
+        Q_ASSERT(s.contract != nullptr);
+        if (s.contract) {
+            s.contract->setWorkflowSessionId(s.sessionId);
         }
         trackDirty(s.sessionId, targetWf, newPage);
         activateWorkflowPage(targetWf, s.title, newPage);
@@ -3838,45 +3416,18 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
     }
 
     QWidget* page = workflowStack_ ? workflowStack_->currentWidget() : 0;
+    if (auto* wf = workflowContract(page)) {
+        if (wf->handleDropPaths({normalized}, page, QPointF(-1, -1), rightSide)) {
+            return;
+        }
+    }
     const QString pageName = page ? page->objectName() : QString();
     QString workflowPrefix;
     if (pageName.endsWith(QStringLiteral("WorkflowPage"))) {
         workflowPrefix = pageName.left(pageName.size()
                                        - QStringLiteral("WorkflowPage").size());
     }
-    if (auto* bin = qobject_cast<BinaryComparePage*>(page)) {
-        bin->dropFiles({normalized}, rightSide);
-        return;
-    }
     if (page && !workflowPrefix.isEmpty()) {
-        if (auto* folder = qobject_cast<FolderCompareDialog*>(page)) {
-            folder->dropFolders({normalized}, rightSide);
-            return;
-        }
-        if (auto* table = qobject_cast<TableCompareDialog*>(page)) {
-            table->dropFiles({normalized}, rightSide);
-            return;
-        }
-        if (auto* image = qobject_cast<ImageCompareDialog*>(page)) {
-            image->dropFiles({normalized}, rightSide);
-            return;
-        }
-        if (auto* archive = qobject_cast<ArchiveCompareDialog*>(page)) {
-            archive->dropFiles({normalized}, rightSide);
-            return;
-        }
-        if (auto* executable = qobject_cast<ExecutableCompareDialog*>(page)) {
-            executable->dropFiles({normalized}, rightSide);
-            return;
-        }
-        if (auto* media = qobject_cast<MediaCompareDialog*>(page)) {
-            media->dropFiles({normalized}, rightSide);
-            return;
-        }
-        if (auto* registry = qobject_cast<RegistryCompareDialog*>(page)) {
-            registry->dropFiles({normalized}, rightSide);
-            return;
-        }
         if (!info.isDir()) {
             const QString leftName = workflowPrefix + QStringLiteral("LeftPath");
             const QString rightName = workflowPrefix + QStringLiteral("RightPath");
@@ -3930,57 +3481,16 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
 void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
                                const QPointF& dropPosition)
 {
-    auto* textPage = textDropPage(target, this);
-    if (!textPage && workflowStack_) {
-        textPage = textPageContract(workflowStack_->currentWidget());
+    IWorkflowPage* wf = dropWorkflowPage(target, this);
+    if (!wf && workflowStack_) {
+        wf = workflowContract(workflowStack_->currentWidget());
     }
-    if (textPage && textPage->isComparisonRunning()) {
-        textPage->setDropStatus(dropBusyText());
+    if (wf && wf->rejectBusyDrop()) {
         return;
     }
-    QWidget* current = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
-    auto* binary = qobject_cast<BinaryComparePage*>(current);
-    if (binary && binary->rejectBusyDrop()) return;
-    auto* folder = qobject_cast<FolderCompareDialog*>(current);
-    if (folder && folder->rejectBusyDrop()) return;
-    auto* table = qobject_cast<TableCompareDialog*>(current);
-    auto* image = qobject_cast<ImageCompareDialog*>(current);
-    auto* archive = qobject_cast<ArchiveCompareDialog*>(current);
-    auto* executable = qobject_cast<ExecutableCompareDialog*>(current);
-    auto* media = qobject_cast<MediaCompareDialog*>(current);
-    auto* registry = qobject_cast<RegistryCompareDialog*>(current);
-    auto* textMerge = qobject_cast<TextMergeDialog*>(current);
-    auto* folderMerge = qobject_cast<FolderMergeDialog*>(current);
-    if (table && table->rejectBusyDrop()) return;
-    if (image && image->rejectBusyDrop()) return;
-    if (archive && archive->rejectBusyDrop()) return;
-    if (executable && executable->rejectBusyDrop()) return;
-    if (media && media->rejectBusyDrop()) return;
-    if (registry && registry->rejectBusyDrop()) return;
-    if (textMerge && textMerge->rejectBusyDrop()) return;
-    const auto showDropStatus = [this, textPage, binary, folder, table, image, archive, executable, media, registry, textMerge, folderMerge](const QString& message) {
-        if (textPage) {
-            textPage->setDropStatus(message);
-        } else if (binary) {
-            binary->setDropStatus(message);
-        } else if (folder) {
-            folder->setDropStatus(message);
-        } else if (table) {
-            table->setDropStatus(message);
-        } else if (image) {
-            image->setDropStatus(message);
-        } else if (archive) {
-            archive->setDropStatus(message);
-        } else if (executable) {
-            executable->setDropStatus(message);
-        } else if (media) {
-            media->setDropStatus(message);
-        } else if (registry) {
-            registry->setDropStatus(message);
-        } else if (textMerge) {
-            textMerge->setDropStatus(message);
-        } else if (folderMerge) {
-            folderMerge->setDropStatus(message);
+    const auto showDropStatus = [this, wf](const QString& message) {
+        if (wf) {
+            wf->setDropStatus(message);
         } else {
             showStatus(message);
         }
@@ -3989,7 +3499,7 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
         showDropStatus(text("拖放内容中没有本地文件或文件夹。"));
         return;
     }
-    const int maxDropCount = (textMerge || folderMerge) ? 3 : 2;
+    const int maxDropCount = wf ? wf->maxDropCount() : 2;
     if (urls.size() > maxDropCount) {
         showDropStatus(maxDropCount == 3
                            ? text("三方合并一次最多拖放三个本地文件或文件夹。")
@@ -3997,6 +3507,7 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
         return;
     }
 
+    const bool isTextPage = wf && wf->workflowId() == QLatin1String("text");
     QStringList paths;
     for (const QVariant& value : urls) {
         QUrl url = value.toUrl();
@@ -4010,83 +3521,14 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
         const QString path = QDir::toNativeSeparators(url.toLocalFile());
         const QFileInfo info(path);
         if (!info.exists() || (!info.isFile() && !info.isDir())) {
-            showDropStatus(textPage ? text("拖放项目不存在或不是普通文件/文件夹。")
-                                    : text("拖放路径不存在或不是普通文件/文件夹：") + path);
+            showDropStatus(isTextPage ? text("拖放项目不存在或不是普通文件/文件夹。")
+                                      : text("拖放路径不存在或不是普通文件/文件夹：") + path);
             return;
         }
         paths.append(path);
     }
 
-    if (textPage) {
-        textPage->dropFiles(paths, target, dropPosition);
-        return;
-    }
-    const auto dropGlobal = target && dropPosition.x() >= 0 && dropPosition.y() >= 0
-        ? std::optional<QPoint>(target->mapToGlobal(dropPosition.toPoint()))
-        : std::nullopt;
-    if (binary) {
-        std::optional<bool> side = dropGlobal ? binary->dropSide(*dropGlobal) : std::nullopt;
-        if (!side && target) {
-            QWidget* cur = target;
-            while (cur && cur != binary) {
-                const QVariant prop = cur->property("binaryInputSide");
-                if (prop.isValid()) {
-                    const auto bs = static_cast<bincompare::BinaryInputSide>(prop.toInt());
-                    if (bs == bincompare::BinaryInputSide::Right) { side = true; break; }
-                    if (bs == bincompare::BinaryInputSide::Left) { side = false; break; }
-                }
-                const QString name = cur->objectName();
-                if (name.contains(QStringLiteral("right"), Qt::CaseInsensitive)) { side = true; break; }
-                if (name.contains(QStringLiteral("left"), Qt::CaseInsensitive)) { side = false; break; }
-                cur = cur->parentWidget();
-            }
-        }
-        binary->dropFiles(paths, side);
-        return;
-    }
-    if (folder) {
-        const auto side = dropGlobal ? folder->dropSide(*dropGlobal) : std::nullopt;
-        folder->dropFolders(paths, side);
-        return;
-    }
-    if (table) {
-        const auto side = dropGlobal ? table->dropSide(*dropGlobal) : std::nullopt;
-        table->dropFiles(paths, side);
-        return;
-    }
-    if (image) {
-        const auto side = dropGlobal ? image->dropSide(*dropGlobal) : std::nullopt;
-        image->dropFiles(paths, side);
-        return;
-    }
-    if (archive) {
-        const auto side = dropGlobal ? archive->dropSide(*dropGlobal) : std::nullopt;
-        archive->dropFiles(paths, side);
-        return;
-    }
-    if (executable) {
-        const auto side = dropGlobal ? executable->dropSide(*dropGlobal) : std::nullopt;
-        executable->dropFiles(paths, side);
-        return;
-    }
-    if (media) {
-        const auto side = dropGlobal ? media->dropSide(*dropGlobal) : std::nullopt;
-        media->dropFiles(paths, side);
-        return;
-    }
-    if (registry) {
-        const auto side = dropGlobal ? registry->dropSide(*dropGlobal) : std::nullopt;
-        registry->dropFiles(paths, side);
-        return;
-    }
-    if (textMerge) {
-        const auto slot = dropGlobal ? textMerge->dropSlot(*dropGlobal) : std::nullopt;
-        textMerge->dropFiles(paths, slot);
-        return;
-    }
-    if (folderMerge) {
-        const auto slot = dropGlobal ? folderMerge->dropSlot(*dropGlobal) : std::nullopt;
-        folderMerge->dropFolders(paths, slot);
+    if (wf && wf->handleDropPaths(paths, target, dropPosition)) {
         return;
     }
 
@@ -4346,9 +3788,8 @@ bool CompareWindow::loadSessionFile(const QString& path, QString* error)
         delete page;
         return false;
     }
-    if (entry.workflowId == QLatin1String("text")) {
-        static_cast<TextCompareDialog*>(page)->setSessionOrigin(
-            texttask::TextSessionOrigin::SavedSession);
+    if (auto* wf = workflowContract(page)) {
+        wf->onRestoredFromPersistence(false);
     }
 
     addSession(entry.sessionId,
@@ -4409,74 +3850,11 @@ void CompareWindow::lockSession(bool locked)
 
 QJsonObject CompareWindow::workflowState(const QString& workflowId, QWidget* page) const
 {
-    if (const auto* bin = qobject_cast<BinaryComparePage*>(page)) return bin->sessionState();
-    if (const auto* folder = qobject_cast<FolderCompareDialog*>(page)) return folder->sessionState();
-    if (const auto* table = qobject_cast<TableCompareDialog*>(page)) return table->sessionState();
-    if (const auto* image = qobject_cast<ImageCompareDialog*>(page)) return image->sessionState();
-    if (const auto* archive = qobject_cast<ArchiveCompareDialog*>(page)) return archive->sessionState();
-    if (const auto* executable = qobject_cast<ExecutableCompareDialog*>(page)) return executable->sessionState();
-    if (const auto* media = qobject_cast<MediaCompareDialog*>(page)) return media->sessionState();
-    if (const auto* registry = qobject_cast<RegistryCompareDialog*>(page)) return registry->sessionState();
-    if (const auto* textMerge = qobject_cast<TextMergeDialog*>(page)) return textMerge->sessionState();
-    if (const auto* folderMerge = qobject_cast<FolderMergeDialog*>(page)) return folderMerge->sessionState();
-    QJsonObject state;
-    if (!page) {
-        return state;
+    Q_UNUSED(workflowId);
+    if (const auto* wf = workflowContract(page)) {
+        return wf->workflowSessionState();
     }
-
-    if (workflowId == QLatin1String("text")) {
-        const workflowux::TextPageContract* textPage = textPageContract(page);
-        if (!textPage) {
-            return state;
-        }
-        const texttask::TextSessionState snapshot = textPage->sessionState();
-        state.insert(QStringLiteral("textLeftPath"), snapshot.leftPath);
-        state.insert(QStringLiteral("textRightPath"), snapshot.rightPath);
-        state.insert(QStringLiteral("textIgnoreWhitespace"),
-                     snapshot.options.ignoreWhitespace);
-        state.insert(QStringLiteral("textIgnoreLeadWs"), snapshot.options.ignoreLeadWs);
-        state.insert(QStringLiteral("textIgnoreInnerWs"), snapshot.options.ignoreInnerWs);
-        state.insert(QStringLiteral("textIgnoreTrailWs"), snapshot.options.ignoreTrailWs);
-        state.insert(QStringLiteral("textIgnoreCase"), snapshot.options.ignoreCase);
-        state.insert(QStringLiteral("textCompareEol"), snapshot.options.compareEol);
-        state.insert(QStringLiteral("textIgnoreComments"), snapshot.options.ignoreComments);
-        state.insert(QStringLiteral("textOrphansImportant"), snapshot.options.orphansImportant);
-        state.insert(QStringLiteral("textHideMinor"), snapshot.options.hideMinor);
-        state.insert(QStringLiteral("textIgnoreRegex"),
-                     snapshot.options.ignorePatterns.join(QStringLiteral("; ")));
-        state.insert(QStringLiteral("textReplacementRules"),
-                     snapshot.options.replacementRules.join(QStringLiteral("; ")));
-        state.insert(QStringLiteral("textDetectMovedBlocks"),
-                     snapshot.options.detectMovedBlocks);
-        state.insert(QStringLiteral("textAlignMode"),
-                     textcompare::alignModeKey(snapshot.options.alignMode));
-        state.insert(QStringLiteral("textStructuredFormat"),
-                     textcompare::structuredFormatKey(snapshot.options.structuredFormat));
-        state.insert(QStringLiteral("textSkewTolerance"),
-                     snapshot.options.skewTolerance);
-        state.insert(QStringLiteral("textUseCloseness"),
-                     snapshot.options.useCloseness);
-        state.insert(QStringLiteral("textNeverAlignDiffs"),
-                     snapshot.options.neverAlignDiffs);
-        state.insert(QStringLiteral("textMaxDifferences"),
-                     static_cast<int>(snapshot.options.maxDifferences));
-        state.insert(QStringLiteral("textStopAtMaxDifferences"),
-                     snapshot.options.stopAfterMaxDifferences);
-        QJsonArray bookmarks;
-        for (const QPair<int, quint64>& bookmark : snapshot.bookmarks) {
-            QJsonObject value;
-            value.insert(QStringLiteral("number"), bookmark.first);
-            value.insert(QStringLiteral("line"), QString::number(bookmark.second));
-            bookmarks.append(value);
-        }
-        state.insert(QStringLiteral("textBookmarks"), bookmarks);
-        state.insert(QStringLiteral("textLeftInputOrigin"),
-                     originName(snapshot.leftInputOrigin));
-        state.insert(QStringLiteral("textRightInputOrigin"),
-                     originName(snapshot.rightInputOrigin));
-        return state;
-    }
-    return state;
+    return {};
 }
 
 bincompare::CompareWorkspace CompareWindow::currentWorkspace()
@@ -4939,117 +4317,16 @@ bool CompareWindow::applyWorkflowState(const QString& workflowId,
                                        const QJsonObject& state,
                                        QString* error)
 {
-    if (auto* bin = qobject_cast<BinaryComparePage*>(page)) return bin->restoreState(state, error);
-    if (auto* folder = qobject_cast<FolderCompareDialog*>(page)) return folder->restoreState(state, error);
-    if (auto* table = qobject_cast<TableCompareDialog*>(page)) return table->restoreState(state, error);
-    if (auto* image = qobject_cast<ImageCompareDialog*>(page)) return image->restoreState(state, error);
-    if (auto* archive = qobject_cast<ArchiveCompareDialog*>(page)) return archive->restoreState(state, error);
-    if (auto* executable = qobject_cast<ExecutableCompareDialog*>(page)) return executable->restoreState(state, error);
-    if (auto* media = qobject_cast<MediaCompareDialog*>(page)) return media->restoreState(state, error);
-    if (auto* registry = qobject_cast<RegistryCompareDialog*>(page)) return registry->restoreState(state, error);
-    if (auto* textMerge = qobject_cast<TextMergeDialog*>(page)) return textMerge->restoreState(state, error);
-    if (auto* folderMerge = qobject_cast<FolderMergeDialog*>(page)) return folderMerge->restoreState(state, error);
     if (!page) {
         if (error) *error = text("无法创建工作区页面：") + workflowId;
         return false;
     }
-
-    if (workflowId == QLatin1String("text")) {
-        workflowux::TextPageContract* textPage = textPageContract(page);
-        if (!textPage) {
-            if (error) *error = text("文本比较页面不支持会话恢复。");
-            return false;
-        }
-        texttask::TextSessionState snapshot;
-        snapshot.leftPath = state.value(QStringLiteral("textLeftPath")).toString();
-        snapshot.rightPath = state.value(QStringLiteral("textRightPath")).toString();
-        snapshot.options.ignoreWhitespace = state.value(
-            QStringLiteral("textIgnoreWhitespace")).toBool();
-        snapshot.options.ignoreLeadWs = state.value(
-            QStringLiteral("textIgnoreLeadWs")).toBool(false);
-        snapshot.options.ignoreInnerWs = state.value(
-            QStringLiteral("textIgnoreInnerWs")).toBool(false);
-        snapshot.options.ignoreTrailWs = state.value(
-            QStringLiteral("textIgnoreTrailWs")).toBool(false);
-        snapshot.options.ignoreCase = state.value(QStringLiteral("textIgnoreCase")).toBool();
-        snapshot.options.compareEol = state.value(
-            QStringLiteral("textCompareEol")).toBool(false);
-        snapshot.options.ignoreComments = state.value(
-            QStringLiteral("textIgnoreComments")).toBool(false);
-        snapshot.options.orphansImportant = state.value(
-            QStringLiteral("textOrphansImportant")).toBool(true);
-        snapshot.options.hideMinor = state.value(
-            QStringLiteral("textHideMinor")).toBool(true);
-        const QString rawRegex = state.value(QStringLiteral("textIgnoreRegex")).toString();
-        if (!rawRegex.trimmed().isEmpty()) {
-            for (const QString& part : rawRegex.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
-                const QString trimmed = part.trimmed();
-                if (!trimmed.isEmpty()) snapshot.options.ignorePatterns.append(trimmed);
-            }
-        }
-        const QString rawRepl = state.value(QStringLiteral("textReplacementRules")).toString();
-        if (!rawRepl.trimmed().isEmpty()) {
-            for (const QString& part : rawRepl.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
-                const QString trimmed = part.trimmed();
-                if (!trimmed.isEmpty()) snapshot.options.replacementRules.append(trimmed);
-            }
-        }
-        snapshot.options.detectMovedBlocks = state.value(
-            QStringLiteral("textDetectMovedBlocks")).toBool(false);
-        const QJsonValue alignMode = state.value(QStringLiteral("textAlignMode"));
-        if (alignMode.isString()) {
-            snapshot.options.alignMode = textcompare::parseAlignMode(alignMode.toString());
-        }
-        const QJsonValue structuredFormat = state.value(QStringLiteral("textStructuredFormat"));
-        if (structuredFormat.isString()) {
-            snapshot.options.structuredFormat =
-                textcompare::parseStructuredFormat(structuredFormat.toString());
-        }
-        const QJsonValue skewTolerance = state.value(QStringLiteral("textSkewTolerance"));
-        if (!skewTolerance.isUndefined()) {
-            snapshot.options.skewTolerance = qBound(1, skewTolerance.toInt(2000), 100000);
-        }
-        const QJsonValue useCloseness = state.value(QStringLiteral("textUseCloseness"));
-        if (!useCloseness.isUndefined()) {
-            snapshot.options.useCloseness = useCloseness.toBool(true);
-        }
-        const QJsonValue neverAlignDiffs = state.value(QStringLiteral("textNeverAlignDiffs"));
-        if (!neverAlignDiffs.isUndefined()) {
-            snapshot.options.neverAlignDiffs = neverAlignDiffs.toBool(false);
-        }
-        const QJsonValue maxDifferences = state.value(
-            QStringLiteral("textMaxDifferences"));
-        if (!maxDifferences.isUndefined()) {
-            snapshot.options.maxDifferences = static_cast<quint64>(
-                maxDifferences.toInt());
-        }
-        snapshot.options.stopAfterMaxDifferences = state.value(
-            QStringLiteral("textStopAtMaxDifferences")).toBool();
-        const QJsonValue leftInputOrigin = state.value(
-            QStringLiteral("textLeftInputOrigin"));
-        if (!leftInputOrigin.isUndefined()
-            && !parseTextInputOrigin(leftInputOrigin, &snapshot.leftInputOrigin)) {
-            if (error) *error = text("工作区文本左侧输入来源无效。");
-            return false;
-        }
-        const QJsonValue rightInputOrigin = state.value(
-            QStringLiteral("textRightInputOrigin"));
-        if (!rightInputOrigin.isUndefined()
-            && !parseTextInputOrigin(rightInputOrigin, &snapshot.rightInputOrigin)) {
-            if (error) *error = text("工作区文本右侧输入来源无效。");
-            return false;
-        }
-        for (const QJsonValue& bookmark : state.value(
-                 QStringLiteral("textBookmarks")).toArray()) {
-            const QJsonObject value = bookmark.toObject();
-            snapshot.bookmarks.append(qMakePair(
-                value.value(QStringLiteral("number")).toInt(),
-                value.value(QStringLiteral("line")).toString().toULongLong()));
-        }
-        return textPage->restoreSessionState(snapshot, error);
+    auto* wf = workflowContract(page);
+    if (!wf) {
+        if (error) *error = text("不支持恢复工作流：") + workflowId;
+        return false;
     }
-    if (error) *error = text("不支持恢复工作流：") + workflowId;
-    return false;
+    return wf->restoreWorkflowSessionState(state, error);
 }
 
 bool CompareWindow::applyWorkspace(const bincompare::CompareWorkspace& workspace,
@@ -5072,9 +4349,8 @@ bool CompareWindow::applyWorkspace(const bincompare::CompareWorkspace& workspace
             }
             return false;
         }
-        if (entry.workflowId == QLatin1String("text")) {
-            static_cast<TextCompareDialog*>(page)->setSessionOrigin(
-                texttask::TextSessionOrigin::WorkspaceRestore);
+        if (auto* wf = workflowContract(page)) {
+            wf->onRestoredFromPersistence(true);
         }
         QJsonObject restoredState = entry.state;
         if (entry.workflowId == QLatin1String("text")
@@ -5086,6 +4362,7 @@ bool CompareWindow::applyWorkspace(const bincompare::CompareWorkspace& workspace
         session.workflowId = entry.workflowId;
         session.title = entry.title;
         session.page = page;
+        session.contract = workflowContract(page);
         session.state = restoredState;
         session.baselineState = restoredState;
         session.locked = entry.locked;
@@ -5385,21 +4662,9 @@ void CompareWindow::openTextOffsets(const QString& leftPath,
 void CompareWindow::saveActiveOrSession()
 {
     QWidget* current = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
-    if (auto* td = qobject_cast<TextCompareDialog*>(current)) {
-        if (td->hasUnsavedChanges()) {
-            td->saveDirty();
-            return;
-        }
-    } else if (auto* md = qobject_cast<TextMergeDialog*>(current)) {
-        if (md->hasUnsavedChanges()) {
-            md->saveResult();
-            return;
-        }
-    } else if (auto* bin = qobject_cast<BinaryComparePage*>(current)) {
-        if (bin->hasUnsavedEdits()) {
-            bin->saveAllEdits();
-            return;
-        }
+    if (auto* wf = workflowContract(current); wf && wf->hasUnsavedChanges()) {
+        wf->saveUnsavedChanges();
+        return;
     }
     saveSession();
 }
@@ -5585,48 +4850,8 @@ void CompareWindow::printActivePage(bool exportPdf)
     if (!current || current == workbenchPage_) {
         return;
     }
-    if (auto* page = qobject_cast<BinaryComparePage*>(current)) {
-        exportPdf ? page->promptExportPdf() : page->printPreview();
-        return;
-    }
-    if (auto* page = qobject_cast<TextCompareDialog*>(current)) {
-        exportPdf ? page->promptExportPdf() : page->printPreview();
-        return;
-    }
-    if (auto* page = qobject_cast<FolderCompareDialog*>(current)) {
-        exportPdf ? page->promptExportPdf() : page->printPreview();
-        return;
-    }
-    if (auto* page = qobject_cast<TableCompareDialog*>(current)) {
-        exportPdf ? page->promptExportPdf() : page->printPreview();
-        return;
-    }
-    if (auto* page = qobject_cast<ImageCompareDialog*>(current)) {
-        exportPdf ? page->promptExportPdf() : page->printPreview();
-        return;
-    }
-    if (auto* page = qobject_cast<ArchiveCompareDialog*>(current)) {
-        exportPdf ? page->promptExportPdf() : page->printPreview();
-        return;
-    }
-    if (auto* page = qobject_cast<ExecutableCompareDialog*>(current)) {
-        exportPdf ? page->promptExportPdf() : page->printPreview();
-        return;
-    }
-    if (auto* page = qobject_cast<MediaCompareDialog*>(current)) {
-        exportPdf ? page->promptExportPdf() : page->printPreview();
-        return;
-    }
-    if (auto* page = qobject_cast<RegistryCompareDialog*>(current)) {
-        exportPdf ? page->promptExportPdf() : page->printPreview();
-        return;
-    }
-    if (auto* page = qobject_cast<TextMergeDialog*>(current)) {
-        exportPdf ? page->promptExportPdf() : page->printPreview();
-        return;
-    }
-    if (auto* page = qobject_cast<FolderMergeDialog*>(current)) {
-        exportPdf ? page->promptExportPdf() : page->printPreview();
+    if (auto* wf = workflowContract(current); wf && wf->supportsPrint()) {
+        exportPdf ? wf->promptWorkflowExportPdf() : wf->printWorkflowPreview();
         return;
     }
     QMessageBox::information(this, text(exportPdf ? "导出 PDF" : "打印预览"),
@@ -5669,8 +4894,8 @@ void CompareWindow::applyStyle()
     }
 
     for (const OpenSession& entry : sessions_) {
-        if (auto* wfPage = dynamic_cast<IWorkflowPage*>(entry.page)) {
-            wfPage->applyPreferences();
+        if (entry.contract) {
+            entry.contract->applyPreferences();
         }
     }
     workflowux::refreshCustomShortcuts(this);

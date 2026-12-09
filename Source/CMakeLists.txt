@@ -482,7 +482,27 @@ foreach(ui_mod IN LISTS BFC_UI_FEATURE_MODULES)
     bfc_assert_no_forbidden_deps(${ui_mod} FORBIDDEN ${other_ui_mods} bfc_shell)
 endforeach()
 
-message(STATUS "A5+A6 architecture guards: 5-layer headless core & 8-target modular UI boundaries verified.")
+# Shell contract guard: forbid legacy *CancelButton scanning, string-based static_cast to pages, and TextPageContract
+file(GLOB BFC_SHELL_SOURCE_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/shell/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/shell/*.cpp")
+foreach(shell_file IN LISTS BFC_SHELL_SOURCE_FILES)
+    file(READ "${shell_file}" shell_content)
+    if(shell_content MATCHES "CancelButton")
+        message(FATAL_ERROR
+            "Shell contract violation: '${shell_file}' scans *CancelButton instead of calling IWorkflowPage::isBusy()/requestCancel().")
+    endif()
+    if(shell_content MATCHES "static_cast[ \t]*<[^>]*(Dialog|Page)[ \t]*\\*>")
+        message(FATAL_ERROR
+            "Shell contract violation: '${shell_file}' uses unsafe static_cast to concrete page/dialog type.")
+    endif()
+    if(shell_content MATCHES "TextPageContract")
+        message(FATAL_ERROR
+            "Shell contract violation: '${shell_file}' references removed TextPageContract parallel interface.")
+    endif()
+endforeach()
+
+message(STATUS "A5+A6+Shell architecture guards: 5-layer headless core, 8-target UI boundaries & Shell IWorkflowPage contract verified.")
 
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/app_version.rc.in"

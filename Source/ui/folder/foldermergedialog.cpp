@@ -387,6 +387,15 @@ void FolderMergeDialog::setInputPath(int slot, const QString& path)
     else outputEdit_->setText(path);
 }
 
+bool FolderMergeDialog::rejectBusyDrop()
+{
+    if (!busy()) {
+        return false;
+    }
+    setDropStatus(text("文件夹合并任务正在运行，请等待任务结束后再替换输入。"));
+    return true;
+}
+
 void FolderMergeDialog::setDropStatus(const QString& message)
 {
     summaryLabel_->setText(message);
@@ -407,6 +416,7 @@ std::optional<int> FolderMergeDialog::dropSlot(const QPoint& globalPos) const
 
 void FolderMergeDialog::dropFolders(const QStringList& paths, std::optional<int> slot)
 {
+    if (rejectBusyDrop()) return;
     if (paths.isEmpty() || paths.size() > 3 ||
         !std::all_of(paths.cbegin(), paths.cend(), [](const QString& path) {
             return QFileInfo(path).isDir();

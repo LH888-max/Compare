@@ -35,7 +35,8 @@ public:
     bool busy() const;
     QString inputPath(int slot) const;
     void setInputPath(int slot, const QString& path);
-    void setDropStatus(const QString& message);
+    bool rejectBusyDrop() override;
+    void setDropStatus(const QString& message) override;
     std::optional<int> dropSlot(const QPoint& globalPos) const;
     void dropFolders(const QStringList& paths, std::optional<int> slot);
     QJsonObject sessionState() const;
@@ -49,6 +50,33 @@ public:
         return restoreState(state, error);
     }
     void applyPreferences() override { workflowux::refreshPagePreferences(this); }
+    int maxDropCount() const override { return 3; }
+    bool handleDropPaths(const QStringList& paths,
+                         QWidget* target,
+                         const QPointF& position,
+                         std::optional<bool> forcedSide = std::nullopt) override
+    {
+        if (forcedSide.has_value()) return false;
+        if (rejectBusyDrop()) return true;
+        const auto globalPos = (target && position.x() >= 0 && position.y() >= 0)
+            ? std::optional<QPoint>(target->mapToGlobal(position.toPoint()))
+            : std::nullopt;
+        dropFolders(paths, globalPos ? dropSlot(*globalPos) : std::nullopt);
+        return true;
+    }
+    bool supportsPrint() const override { return true; }
+    void printWorkflowPreview() override { printPreview(); }
+    void promptWorkflowExportPdf() override { promptExportPdf(); }
+    void bindHostSignals(QObject* receiver,
+                         const std::function<void()>& onInputsChanged,
+                         const std::function<void()>& onBusyChanged,
+                         const std::function<void()>& onDirtyChanged) override
+    {
+        Q_UNUSED(onDirtyChanged);
+        if (!receiver) return;
+        if (onInputsChanged) connect(this, &FolderMergeDialog::inputsChanged, receiver, [onInputsChanged]() { onInputsChanged(); });
+        if (onBusyChanged) connect(this, &FolderMergeDialog::busyChanged, receiver, [onBusyChanged]() { onBusyChanged(); });
+    }
     bool canPrint() const { return !entries_.isEmpty(); }
     void printPreview();
     void promptExportPdf();

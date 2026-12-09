@@ -1301,6 +1301,63 @@ std::optional<bool> BinaryComparePage::dropSide(const QPoint& globalPos) const
         {rightPathPane_, rightFileEdit_, rightHexEdit_});
 }
 
+bool BinaryComparePage::handleDropPaths(const QStringList& paths,
+                                        QWidget* target,
+                                        const QPointF& position,
+                                        std::optional<bool> forcedSide)
+{
+    if (rejectBusyDrop() || paths.isEmpty()) return true;
+    std::optional<bool> side = forcedSide;
+    if (!side) {
+        const auto globalPos = (target && position.x() >= 0 && position.y() >= 0)
+            ? std::optional<QPoint>(target->mapToGlobal(position.toPoint()))
+            : std::nullopt;
+        if (globalPos) {
+            side = dropSide(*globalPos);
+        }
+        if (!side && target) {
+            QWidget* cur = target;
+            while (cur && cur != this) {
+                const QVariant prop = cur->property("binaryInputSide");
+                if (prop.isValid()) {
+                    const auto bs = static_cast<bincompare::BinaryInputSide>(prop.toInt());
+                    if (bs == bincompare::BinaryInputSide::Right) { side = true; break; }
+                    if (bs == bincompare::BinaryInputSide::Left) { side = false; break; }
+                }
+                const QString name = cur->objectName();
+                if (name.contains(QStringLiteral("right"), Qt::CaseInsensitive)) { side = true; break; }
+                if (name.contains(QStringLiteral("left"), Qt::CaseInsensitive)) { side = false; break; }
+                cur = cur->parentWidget();
+            }
+        }
+    }
+    dropFiles(paths, side);
+    return true;
+}
+
+void BinaryComparePage::bindHostSignals(QObject* receiver,
+                                        const std::function<void()>& onInputsChanged,
+                                        const std::function<void()>& onBusyChanged,
+                                        const std::function<void()>& onDirtyChanged)
+{
+    if (!receiver) return;
+    if (onInputsChanged) {
+        connect(this, &BinaryComparePage::inputsChanged, receiver, [onInputsChanged]() {
+            onInputsChanged();
+        });
+    }
+    if (onBusyChanged) {
+        connect(this, &BinaryComparePage::busyChanged, receiver, [onBusyChanged]() {
+            onBusyChanged();
+        });
+    }
+    if (onDirtyChanged) {
+        connect(this, &BinaryComparePage::dirtyChanged, receiver, [onDirtyChanged](bool) {
+            onDirtyChanged();
+        });
+    }
+}
+
 void BinaryComparePage::dropFiles(const QStringList& paths, std::optional<bool> side)
 {
     if (rejectBusyDrop() || paths.isEmpty()) return;

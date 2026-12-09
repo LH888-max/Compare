@@ -1712,6 +1712,17 @@ texttask::TextSessionState TextCompareDialog::sessionState() const
 
 QJsonObject TextCompareDialog::workflowSessionState() const
 {
+    const auto originName = [](texttask::TextInputOrigin origin) {
+        switch (origin) {
+        case texttask::TextInputOrigin::DirectPage:
+            return QStringLiteral("direct-page");
+        case texttask::TextInputOrigin::FileDrop:
+            return QStringLiteral("file-drop");
+        case texttask::TextInputOrigin::Unknown:
+            break;
+        }
+        return QStringLiteral("unknown");
+    };
     const texttask::TextSessionState s = sessionState();
     QJsonObject state;
     state.insert(QStringLiteral("textLeftPath"), s.leftPath);
@@ -1744,11 +1755,21 @@ QJsonObject TextCompareDialog::workflowSessionState() const
         bookmarks.append(obj);
     }
     state.insert(QStringLiteral("textBookmarks"), bookmarks);
+    state.insert(QStringLiteral("textLeftInputOrigin"), originName(s.leftInputOrigin));
+    state.insert(QStringLiteral("textRightInputOrigin"), originName(s.rightInputOrigin));
     return state;
 }
 
 bool TextCompareDialog::restoreWorkflowSessionState(const QJsonObject& state, QString* error)
 {
+    const auto parseOrigin = [](const QJsonValue& value, texttask::TextInputOrigin* out) {
+        if (!out || !value.isString()) return false;
+        const QString raw = value.toString();
+        if (raw == QLatin1String("unknown")) { *out = texttask::TextInputOrigin::Unknown; return true; }
+        if (raw == QLatin1String("direct-page")) { *out = texttask::TextInputOrigin::DirectPage; return true; }
+        if (raw == QLatin1String("file-drop")) { *out = texttask::TextInputOrigin::FileDrop; return true; }
+        return false;
+    };
     texttask::TextSessionState s;
     s.leftPath = state.value(QStringLiteral("textLeftPath")).toString();
     s.rightPath = state.value(QStringLiteral("textRightPath")).toString();
@@ -1792,6 +1813,16 @@ bool TextCompareDialog::restoreWorkflowSessionState(const QJsonObject& state, QS
         s.options.maxDifferences = static_cast<quint64>(state.value(QStringLiteral("textMaxDifferences")).toInt(10000));
     }
     s.options.stopAfterMaxDifferences = state.value(QStringLiteral("textStopAtMaxDifferences")).toBool();
+    const QJsonValue leftInputOrigin = state.value(QStringLiteral("textLeftInputOrigin"));
+    if (!leftInputOrigin.isUndefined() && !parseOrigin(leftInputOrigin, &s.leftInputOrigin)) {
+        if (error) *error = text("工作区文本左侧输入来源无效。");
+        return false;
+    }
+    const QJsonValue rightInputOrigin = state.value(QStringLiteral("textRightInputOrigin"));
+    if (!rightInputOrigin.isUndefined() && !parseOrigin(rightInputOrigin, &s.rightInputOrigin)) {
+        if (error) *error = text("工作区文本右侧输入来源无效。");
+        return false;
+    }
     const QJsonArray bookmarks = state.value(QStringLiteral("textBookmarks")).toArray();
     for (const QJsonValue& item : bookmarks) {
         const QJsonObject obj = item.toObject();
@@ -1803,6 +1834,67 @@ bool TextCompareDialog::restoreWorkflowSessionState(const QJsonObject& state, QS
         }
     }
     return restoreSessionState(s, error);
+}
+
+bool TextCompareDialog::rejectBusyDrop()
+{
+    if (!isComparisonRunning()) {
+        return false;
+    }
+    setDropStatus(text("文本比较正在运行，暂不能替换输入；请等待当前比较结束。"));
+    return true;
+}
+
+bool TextCompareDialog::handleDropPaths(const QStringList& paths,
+                                        QWidget* target,
+                                        const QPointF& position,
+                                        std::optional<bool> forcedSide)
+{
+    if (rejectBusyDrop() || paths.isEmpty()) {
+        return true;
+    }
+    if (forcedSide.has_value()) {
+        const QFileInfo info(paths.constFirst());
+        if (info.isDir()) {
+            return false;
+        }
+        setInputPath(*forcedSide, paths.constFirst());
+        if (!inputPath(false).trimmed().isEmpty() && !inputPath(true).trimmed().isEmpty()) {
+            recompare();
+        }
+        return true;
+    }
+    dropFiles(paths, target, position);
+    return true;
+}
+
+void TextCompareDialog::bindHostSignals(QObject* receiver,
+                                        const std::function<void()>& onInputsChanged,
+                                        const std::function<void()>& onBusyChanged,
+                                        const std::function<void()>& onDirtyChanged)
+{
+    if (!receiver) return;
+    if (onDirtyChanged) {
+        connect(this, &TextCompareDialog::inlineDirtyChanged, receiver, [onDirtyChanged](bool) {
+            onDirtyChanged();
+        });
+    }
+    if (onInputsChanged) {
+        connect(this, &TextCompareDialog::sessionStateChanged, receiver, [onInputsChanged]() {
+            onInputsChanged();
+        });
+    }
+    if (onBusyChanged) {
+        connect(this, &TextCompareDialog::taskStateChanged, receiver,
+                [onBusyChanged](const QString& taskId, const QString& sessionId,
+                                quint64 generation, comparetask::TaskState) {
+                    if (taskId.isEmpty() || sessionId.isEmpty() || generation == 0) return;
+                    onBusyChanged();
+                });
+        connect(this, &TextCompareDialog::recompareAvailabilityChanged, receiver, [onBusyChanged]() {
+            onBusyChanged();
+        });
+    }
 }
 
 void TextCompareDialog::applyPreferences()

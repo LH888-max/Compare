@@ -40,6 +40,7 @@ public:
     ~TextMergeDialog();
 
     bool hasUnsavedChanges() const override;
+    bool saveUnsavedChanges() override { return saveResult(); }
     bool busy() const { return thread_ != nullptr; }
     void cancelMerge();
     QString workflowId() const override { return QStringLiteral("merge"); }
@@ -51,12 +52,38 @@ public:
         return restoreState(state, error);
     }
     void applyPreferences() override { workflowux::refreshPagePreferences(this); }
+    int maxDropCount() const override { return 3; }
     QString inputPath(int slot) const;
     void setInputPath(int slot, const QString& path);
-    bool rejectBusyDrop();
-    void setDropStatus(const QString& message);
+    bool rejectBusyDrop() override;
+    void setDropStatus(const QString& message) override;
     std::optional<int> dropSlot(const QPoint& globalPos) const;
     void dropFiles(const QStringList& paths, std::optional<int> slot);
+    bool handleDropPaths(const QStringList& paths,
+                         QWidget* target,
+                         const QPointF& position,
+                         std::optional<bool> forcedSide = std::nullopt) override
+    {
+        if (forcedSide.has_value()) return false;
+        const auto globalPos = (target && position.x() >= 0 && position.y() >= 0)
+            ? std::optional<QPoint>(target->mapToGlobal(position.toPoint()))
+            : std::nullopt;
+        dropFiles(paths, globalPos ? dropSlot(*globalPos) : std::nullopt);
+        return true;
+    }
+    bool supportsPrint() const override { return true; }
+    void printWorkflowPreview() override { printPreview(); }
+    void promptWorkflowExportPdf() override { promptExportPdf(); }
+    void bindHostSignals(QObject* receiver,
+                         const std::function<void()>& onInputsChanged,
+                         const std::function<void()>& onBusyChanged,
+                         const std::function<void()>& onDirtyChanged) override
+    {
+        if (!receiver) return;
+        if (onInputsChanged) connect(this, &TextMergeDialog::inputsChanged, receiver, [onInputsChanged]() { onInputsChanged(); });
+        if (onBusyChanged) connect(this, &TextMergeDialog::busyChanged, receiver, [onBusyChanged]() { onBusyChanged(); });
+        if (onDirtyChanged) connect(this, &TextMergeDialog::dirtyChanged, receiver, [onDirtyChanged](bool) { onDirtyChanged(); });
+    }
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error);
     bool addAnchor(bool rightSide, quint64 baseLine, quint64 sideLine, QString* error = nullptr);
