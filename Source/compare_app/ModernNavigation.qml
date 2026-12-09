@@ -802,10 +802,10 @@ Rectangle {
 
                                 Repeater {
                                     model: [
-                                        root.workflows[2],
+                                        root.workflows[3],
                                         root.workflows[0],
                                         root.workflows[1],
-                                        root.workflows[7]
+                                        root.workflows[8]
                                     ]
 
                                     delegate: Button {

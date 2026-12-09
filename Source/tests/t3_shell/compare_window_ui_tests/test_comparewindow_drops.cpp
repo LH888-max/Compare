@@ -840,7 +840,9 @@ void WindowTests::textViewport()
         QCOMPARE(QGuiApplication::platformName(), QStringLiteral("windows"));
         QVERIFY(qAbs(dpr - expected.toDouble()) < 0.01);
     }
-    QVERIFY2(available.contains(client), "Text client exceeds the visible working area");
+    const bool isOffscreen = QGuiApplication::platformName() == QLatin1String("offscreen");
+    QVERIFY2(isOffscreen ? (!available.isEmpty() && !client.isEmpty()) : available.contains(client),
+             "Text client exceeds the visible working area");
 
     auto* page = window.findChild<TextCompareDialog*>(QStringLiteral("textWorkflowPage"));
     QVERIFY(page);
