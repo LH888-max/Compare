@@ -11,10 +11,31 @@ jobs:
     runs-on: windows-2022
     env:
       QT_VERSION: 6.8.3
+      EXPECTED_LEGACY_GUARDS_SHA256: 653B0B4EC6133DF900831DAF11B31A4B74F537617C387424396356C0207EDD3D
+      EXPECTED_GATE_SCRIPT_SHA256: 3FC3A077569895193D31F0E78E64ED62D020E1817340C072EA4B29B0CF1D3EA2
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Verify Guard & Gate File Integrity (SHA-256)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Get-NormSha256([string]$p) {
+            $norm = (Get-Content -LiteralPath $p -Raw -Encoding utf8).Replace("`r`n", "`n")
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($norm)
+            return ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData($bytes))).Replace('-', '').ToUpperInvariant()
+          }
+          $gSha = Get-NormSha256 'Source/cmake/legacy_guards.cmake'
+          $sSha = Get-NormSha256 'Source/tools/gate.ps1'
+          if ($gSha -cne $env:EXPECTED_LEGACY_GUARDS_SHA256) {
+            throw "legacy_guards.cmake SHA-256 mismatch! expected=$env:EXPECTED_LEGACY_GUARDS_SHA256 actual=$gSha"
+          }
+          if ($sSha -cne $env:EXPECTED_GATE_SCRIPT_SHA256) {
+            throw "gate.ps1 SHA-256 mismatch! expected=$env:EXPECTED_GATE_SCRIPT_SHA256 actual=$sSha"
+          }
+          Write-Host "Guard integrity OK: legacy_guards=$gSha gate=$sSha"
 
       - name: Install Qt ${{ env.QT_VERSION }}
         uses: jurplel/install-qt-action@v4
@@ -36,10 +57,10 @@ jobs:
         run: |
           choco install ninja -y --no-progress
 
-      - name: Configure (Release)
+      - name: Run Gate (Guards + Inventory + Honesty + Report)
         shell: pwsh
         run: |
-          cmake -S Source -B _build/ci-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DBFC_OFFSCREEN_TESTS=ON "-DCMAKE_PREFIX_PATH=$env:Qt6_DIR"
+          pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Quick -BuildDir _build/ci-release -QtPrefix "$env:Qt6_DIR" -OffscreenTests -ExpectedGuardsSha256 "$env:EXPECTED_LEGACY_GUARDS_SHA256" -ExpectedGateSha256 "$env:EXPECTED_GATE_SCRIPT_SHA256"
 
       - name: Build (Release)
         shell: pwsh

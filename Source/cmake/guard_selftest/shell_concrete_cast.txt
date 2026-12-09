@@ -1,0 +1,4 @@
+void probe(QWidget* widget) {
+    auto* page = qobject_cast<FolderCompareDialog*>(widget);
+    auto* raw = (TextCompareDialog*)widget;
+}

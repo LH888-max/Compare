@@ -1,0 +1,3 @@
+void probeTest() {
+    QSKIP("skipping failing assertion");
+}

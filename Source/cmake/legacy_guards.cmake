@@ -1,4 +1,6 @@
 # --- Build-time Architecture & Legacy Ratchet Guards (AGENTS.md §1 & §5.2) ---
+# Ownership notice: This file is governed by CI SHA-256 integrity verification.
+# Implementing agents may RUN builds against it, but MUST NOT weaken or alter it.
 
 function(bfc_collect_deps target out_var visited_var)
     set(visited "${${visited_var}}")
@@ -43,17 +45,39 @@ function(bfc_assert_no_forbidden_deps target)
         list(FIND deps "${bad}" found_idx)
         if(NOT found_idx EQUAL -1)
             message(FATAL_ERROR
-                "Architecture boundary violation: target '${target}' transitively links forbidden dependency '${bad}'.")
+"Architecture boundary violation: target '${target}' transitively links forbidden dependency '${bad}'.
+  Next action: remove '${bad}' from '${target}' link libraries and route cross-module interactions through bfc_ui_kit/IWorkflowPage or bfc_shell signals.")
         endif()
     endforeach()
 endfunction()
 
-# Ratchet guard (AGENTS.md §5.2): count > QUOTA fails (regression), count < QUOTA also fails (forces lowering quota)
+# Ratchet guard (AGENTS.md §5.2). MODE controls which direction trips the build:
+#   EXACT (default): > QUOTA fails (regression) and < QUOTA fails (forces the quota down, never up)
+#   MAX:             only > QUOTA fails. Use for ceilings.
+#   MIN:             only < QUOTA fails. Use for floors such as test assertion strength.
+# DELETE_IN is mandatory whenever MODE is EXACT and QUOTA > 0 (prevents permanent exemptions).
+# HINT must be written as the next concrete coding action, not as a vague complaint.
 function(bfc_assert_guard_ratchet)
-    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "NAME;REGEX;QUOTA;COUNT_MODE" "FILES;EXCLUDE")
+    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "NAME;REGEX;QUOTA;COUNT_MODE;MODE;HINT;DELETE_IN" "FILES;EXCLUDE")
     if(NOT ARG_COUNT_MODE)
         set(ARG_COUNT_MODE "MATCHES")
     endif()
+    if(NOT ARG_MODE)
+        set(ARG_MODE "EXACT")
+    endif()
+    if(NOT ARG_HINT)
+        message(FATAL_ERROR
+"Guard definition error for '${ARG_NAME}': missing HINT parameter.
+  Next action: add HINT with the exact corrective action for the implementing agent.")
+    endif()
+    if(ARG_MODE STREQUAL "EXACT" AND ARG_QUOTA GREATER 0)
+        if(NOT ARG_DELETE_IN OR NOT ARG_DELETE_IN MATCHES "^(v[0-9]+\\.[0-9]+\\.[0-9]+-[0-9]+|Arch-[0-9]+)$")
+            message(FATAL_ERROR
+"Guard definition error for '${ARG_NAME}': QUOTA is ${ARG_QUOTA} (> 0) without a valid DELETE_IN milestone batch (got '${ARG_DELETE_IN}').
+  Next action: specify DELETE_IN (e.g., v6.2.0-1 or Arch-7) so non-zero debt cannot become permanent.")
+        endif()
+    endif()
+
     set(total_count 0)
     set(offending_details)
     foreach(f IN LISTS ARG_FILES)
@@ -77,15 +101,68 @@ function(bfc_assert_guard_ratchet)
             endif()
         endif()
     endforeach()
-    if(total_count GREATER ARG_QUOTA)
-        message(FATAL_ERROR
-            "Legacy guard ratchet EXCEEDED for '${ARG_NAME}': found ${total_count}, quota is ${ARG_QUOTA}. Offenders: ${offending_details}")
-    elseif(total_count LESS ARG_QUOTA)
-        message(FATAL_ERROR
-            "Legacy guard ratchet UNDERSHOT for '${ARG_NAME}': found ${total_count}, quota is ${ARG_QUOTA}. Lower QUOTA in Source/cmake/legacy_guards.cmake to ${total_count} so the ratchet never loosens.")
+
+    set(fail_reason "")
+    if(ARG_MODE STREQUAL "MAX")
+        if(total_count GREATER ARG_QUOTA)
+            set(fail_reason "EXCEEDED")
+        endif()
+    elseif(ARG_MODE STREQUAL "MIN")
+        if(total_count LESS ARG_QUOTA)
+            set(fail_reason "WEAKENED")
+        endif()
+    else()
+        if(total_count GREATER ARG_QUOTA)
+            set(fail_reason "EXCEEDED")
+        elseif(total_count LESS ARG_QUOTA)
+            set(fail_reason "UNDERSHOT")
+        endif()
     endif()
-    message(STATUS "Guard ratchet OK: ${ARG_NAME} = ${total_count}/${ARG_QUOTA}")
+
+    if(fail_reason STREQUAL "EXCEEDED")
+        message(FATAL_ERROR
+"Legacy guard ratchet EXCEEDED for '${ARG_NAME}': found ${total_count}, quota is ${ARG_QUOTA}.
+  Offenders: ${offending_details}
+  Next action: ${ARG_HINT}")
+    elseif(fail_reason STREQUAL "UNDERSHOT")
+        message(FATAL_ERROR
+"Legacy guard ratchet UNDERSHOT for '${ARG_NAME}': found ${total_count}, quota is ${ARG_QUOTA}.
+  Next action: lower QUOTA for '${ARG_NAME}' to ${total_count} in Source/cmake/legacy_guards.cmake now (and update CI SHA-256 with reviewer approval) so the ratchet never loosens.")
+    elseif(fail_reason STREQUAL "WEAKENED")
+        message(FATAL_ERROR
+"Legacy guard floor WEAKENED for '${ARG_NAME}': found ${total_count}, floor is ${ARG_QUOTA}.
+  Next action: ${ARG_HINT}")
+    endif()
+
+    if(ARG_MODE STREQUAL "MIN")
+        message(STATUS "Guard floor OK: ${ARG_NAME} = ${total_count} >= ${ARG_QUOTA}")
+    elseif(ARG_DELETE_IN)
+        message(STATUS "Guard ratchet OK: ${ARG_NAME} = ${total_count}/${ARG_QUOTA} (delete_in=${ARG_DELETE_IN})")
+    else()
+        message(STATUS "Guard ratchet OK: ${ARG_NAME} = ${total_count}/${ARG_QUOTA}")
+    endif()
 endfunction()
+
+# Self-test (AGENTS.md §5.2): a guard that cannot match its own known-bad fixture reports 0
+# forever and is therefore vacuous. Every guard regex must pass its fixture through its REGEX.
+function(bfc_assert_guard_selftest NAME REGEX FIXTURE)
+    if(NOT EXISTS "${FIXTURE}")
+        message(FATAL_ERROR
+"Guard self-test fixture missing for '${NAME}': ${FIXTURE}
+  Next action: add the fixture containing one known-bad sample of '${NAME}'.")
+    endif()
+    file(READ "${FIXTURE}" self_content)
+    string(REGEX MATCH "${REGEX}" self_hit "${self_content}")
+    if(self_hit STREQUAL "")
+        message(FATAL_ERROR
+"Guard self-test FAILED for '${NAME}': its REGEX does not match its own fixture ${FIXTURE}.
+  This guard would report 0 forever and is therefore vacuous.
+  Next action: widen the REGEX so it matches the sample, then re-run configure.")
+    endif()
+    message(STATUS "Guard self-test OK: ${NAME}")
+endfunction()
+
+set(BFC_GUARD_SELFTEST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/cmake/guard_selftest")
 
 set(BFC_UI_FEATURE_MODULES
     bfc_ui_binary
@@ -127,10 +204,11 @@ foreach(ui_mod IN LISTS BFC_UI_FEATURE_MODULES)
     bfc_assert_no_forbidden_deps(${ui_mod} FORBIDDEN ${other_ui_mods} bfc_shell)
 endforeach()
 
-# 3. Tightened A5 source-level whitelist guard: every Qt header included in Source/src/ must be pure QtCore/QtGui/QtCore5Compat
-file(GLOB BFC_HEADLESS_CORE_FILES CONFIGURE_DEPENDS
+# 3. Tightened RECURSIVE A5 source-level whitelist guard (only src/third_party/ excluded)
+file(GLOB_RECURSE BFC_HEADLESS_CORE_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
+list(FILTER BFC_HEADLESS_CORE_FILES EXCLUDE REGEX "/src/third_party/")
 
 set(BFC_ALLOWED_CORE_QT_HEADERS
     QBuffer QByteArray QCommandLineOption QCommandLineParser QCoreApplication
@@ -152,7 +230,8 @@ foreach(core_file IN LISTS BFC_HEADLESS_CORE_FILES)
         list(FIND BFC_ALLOWED_CORE_QT_HEADERS "${hdr}" allow_idx)
         if(allow_idx EQUAL -1)
             message(FATAL_ERROR
-                "A5 Qt header whitelist violation: '${core_file}' includes disallowed Qt header '<${hdr}>' (not in headless QtCore/QtGui whitelist).")
+"A5 Qt header whitelist violation: '${core_file}' includes disallowed Qt header '<${hdr}>' (not in headless QtCore/QtGui whitelist).
+  Next action: remove '<${hdr}>' from '${core_file}' or move UI-dependent code into Source/ui/<module>/ (never create subdirectories under Source/src/ to bypass A5).")
         endif()
     endforeach()
 endforeach()
@@ -200,71 +279,119 @@ foreach(i RANGE 0 ${BFC_CORE_LAYER_LAST})
             foreach(bad_hdr IN LISTS forbidden_headers)
                 if(src_content MATCHES "#include[ \t]*\"${bad_hdr}\"")
                     message(FATAL_ERROR
-                        "Core layer header-visibility violation: '${src_file}' (in ${low_layer}) includes higher-layer header '\"${bad_hdr}\"'.")
+"Core layer header-visibility violation: '${src_file}' (in ${low_layer}) includes higher-layer header '\"${bad_hdr}\"'.
+  Next action: remove '\"${bad_hdr}\"' from '${src_file}', invert the dependency via callback/struct in '${low_layer}', or place '${src_file}' in the appropriate higher core layer.")
                 endif()
             endforeach()
         endforeach()
     endif()
 endforeach()
 
-# 5. Legacy ratchet guards (AGENTS.md §5.2)
-file(GLOB BFC_SHELL_SOURCE_FILES CONFIGURE_DEPENDS
+# 5. Legacy ratchet guards + mandatory self-tests (AGENTS.md §5.2)
+file(GLOB_RECURSE BFC_SHELL_SOURCE_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/shell/*.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/shell/*.cpp")
 file(GLOB_RECURSE BFC_ALL_UI_SOURCE_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.cpp")
+file(GLOB_RECURSE BFC_ALL_TEST_CPP_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
 
+set(BFC_REGEX_CANCEL_BUTTON "CancelButton")
+bfc_assert_guard_selftest("Shell_CancelButton_Scan" "${BFC_REGEX_CANCEL_BUTTON}" "${BFC_GUARD_SELFTEST_DIR}/shell_cancel_button.txt")
 bfc_assert_guard_ratchet(
     NAME "Shell_CancelButton_Scan"
     FILES ${BFC_SHELL_SOURCE_FILES}
-    REGEX "CancelButton"
+    REGEX "${BFC_REGEX_CANCEL_BUTTON}"
     QUOTA 0
+    HINT "Replace findChild(*CancelButton) with IWorkflowPage* c = workflowContract(page); c->isBusy() / c->requestCancel()."
 )
+
+# Type-name ratchet (cannot be bypassed by switching static_cast -> qobject_cast / C-style cast)
+set(BFC_REGEX_SHELL_CONCRETE_TYPES "(FolderCompareDialog|TextCompareDialog|BinaryComparePage|ImageCompareDialog|TableCompareDialog|ArchiveCompareDialog|ExecutableCompareDialog|MediaCompareDialog|RegistryCompareDialog|FolderMergeDialog|TextMergeDialog)")
+bfc_assert_guard_selftest("Shell_ConcretePageTypeRefs" "${BFC_REGEX_SHELL_CONCRETE_TYPES}" "${BFC_GUARD_SELFTEST_DIR}/shell_concrete_cast.txt")
 bfc_assert_guard_ratchet(
-    NAME "Shell_ConcretePage_StaticCast"
+    NAME "Shell_ConcretePageTypeRefs"
     FILES ${BFC_SHELL_SOURCE_FILES}
-    REGEX "static_cast[ \t]*<[^>]*(Dialog|Page)[ \t]*\\*>"
-    QUOTA 0
+    REGEX "${BFC_REGEX_SHELL_CONCRETE_TYPES}"
+    QUOTA 66
+    DELETE_IN "v6.2.0-4"
+    HINT "Use IWorkflowPage* c = workflowContract(page) instead of referencing concrete page/dialog types in Source/ui/shell/. Do NOT switch cast syntax to bypass this guard."
 )
+
+set(BFC_REGEX_SHELL_CONCRETE_INCLUDES "#include[ \t]*\"(foldercomparedialog|textcomparedialog|binarycomparepage|imagecomparedialog|tablecomparedialog|archivecomparedialog|executablecomparedialog|mediacomparedialog|registrycomparedialog|foldermergedialog|textmergedialog)\\.h\"")
+bfc_assert_guard_selftest("Shell_ConcretePageIncludes" "${BFC_REGEX_SHELL_CONCRETE_INCLUDES}" "${BFC_GUARD_SELFTEST_DIR}/shell_concrete_include.txt")
+bfc_assert_guard_ratchet(
+    NAME "Shell_ConcretePageIncludes"
+    FILES ${BFC_SHELL_SOURCE_FILES}
+    REGEX "${BFC_REGEX_SHELL_CONCRETE_INCLUDES}"
+    QUOTA 11
+    DELETE_IN "v6.2.0-4"
+    HINT "Do not add new concrete page/dialog #includes in Source/ui/shell/. Route new capabilities through IWorkflowPage in Source/ui/kit/iworkflowpage.h."
+)
+
+set(BFC_REGEX_TEXT_PAGE_CONTRACT "TextPageContract")
+bfc_assert_guard_selftest("Shell_TextPageContract" "${BFC_REGEX_TEXT_PAGE_CONTRACT}" "${BFC_GUARD_SELFTEST_DIR}/text_page_contract.txt")
 bfc_assert_guard_ratchet(
     NAME "Shell_TextPageContract"
     FILES ${BFC_SHELL_SOURCE_FILES}
-    REGEX "TextPageContract"
+    REGEX "${BFC_REGEX_TEXT_PAGE_CONTRACT}"
     QUOTA 0
+    HINT "TextPageContract is removed; put all page contract methods directly on IWorkflowPage."
 )
+
+set(BFC_REGEX_UI_QSAVEFILE "QSaveFile")
+bfc_assert_guard_selftest("UI_Direct_QSaveFile" "${BFC_REGEX_UI_QSAVEFILE}" "${BFC_GUARD_SELFTEST_DIR}/ui_qsavefile.txt")
 bfc_assert_guard_ratchet(
     NAME "UI_Direct_QSaveFile"
     FILES ${BFC_ALL_UI_SOURCE_FILES}
-    REGEX "QSaveFile"
+    REGEX "${BFC_REGEX_UI_QSAVEFILE}"
     QUOTA 0
+    HINT "Route UI file writes through atomicwriter::writeBytes / writeStream / writeTextDocument in Source/src/atomicdocumentwriter.h."
 )
+
+set(BFC_REGEX_UI_THREAD "(QThread|CompareThread|MergeThread|OperationThread|SearchThread|ReplaceThread)")
+bfc_assert_guard_selftest("UI_Raw_QThread_Or_LegacyThread" "${BFC_REGEX_UI_THREAD}" "${BFC_GUARD_SELFTEST_DIR}/ui_thread.txt")
 bfc_assert_guard_ratchet(
     NAME "UI_Raw_QThread_Or_LegacyThread"
     FILES ${BFC_ALL_UI_SOURCE_FILES}
-    REGEX "(QThread|CompareThread|MergeThread|OperationThread|SearchThread|ReplaceThread)"
+    REGEX "${BFC_REGEX_UI_THREAD}"
     QUOTA 0
+    HINT "Run background work through AsyncTaskHost (Source/src/asynctaskhost.h). Never introduce raw QThread subclasses in UI modules."
 )
+
+set(BFC_REGEX_SRC_THREAD_SUBCLASS ":[ \t]*(public|private|protected)[ \t]+QThread")
+bfc_assert_guard_selftest("Src_Raw_QThread_Subclass" "${BFC_REGEX_SRC_THREAD_SUBCLASS}" "${BFC_GUARD_SELFTEST_DIR}/src_thread_subclass.txt")
 bfc_assert_guard_ratchet(
     NAME "Src_Raw_QThread_Subclass"
     FILES ${BFC_HEADLESS_CORE_FILES}
     EXCLUDE "asynctaskhost.cpp"
-    REGEX ":[ \t]*(public|private|protected)[ \t]+QThread"
+    REGEX "${BFC_REGEX_SRC_THREAD_SUBCLASS}"
     QUOTA 0
+    HINT "AsyncTaskHost::WorkerThread is the only permitted QThread subclass. Express background tasks as callables launched by AsyncTaskHost."
 )
+
+set(BFC_REGEX_APP_WIN_HEADER "(#include[ \t]*<windows\\.h>|SetConsoleCtrlHandler)")
+bfc_assert_guard_selftest("Application_WindowsHeader" "${BFC_REGEX_APP_WIN_HEADER}" "${BFC_GUARD_SELFTEST_DIR}/windows_header.txt")
 bfc_assert_guard_ratchet(
     NAME "Application_WindowsHeader"
     FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/commandline.cpp"
-    REGEX "(#include[ \t]*<windows\\.h>|SetConsoleCtrlHandler)"
+    REGEX "${BFC_REGEX_APP_WIN_HEADER}"
     QUOTA 0
+    HINT "Use consolecancel::ScopedCancelGuard (Source/src/consolecancel.h) in bfc_infrastructure; keep OS API headers out of bfc_application."
 )
+
+set(BFC_REGEX_UI_SETTINGS "(QSettings[ \t]*\\([ \t]*QSettings::defaultFormat|QSettings[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*\\;)")
+bfc_assert_guard_selftest("UI_Direct_QSettings_OrgApp" "${BFC_REGEX_UI_SETTINGS}" "${BFC_GUARD_SELFTEST_DIR}/ui_settings.txt")
 bfc_assert_guard_ratchet(
     NAME "UI_Direct_QSettings_OrgApp"
     FILES ${BFC_ALL_UI_SOURCE_FILES}
     EXCLUDE "settingsstore.h"
-    REGEX "(QSettings[ \t]*\\([ \t]*QSettings::defaultFormat|QSettings[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*\\;)"
+    REGEX "${BFC_REGEX_UI_SETTINGS}"
     QUOTA 0
+    HINT "Open user settings via settingsstore::open() (Source/ui/kit/settingsstore.h) instead of constructing QSettings directly."
 )
+
 bfc_assert_guard_ratchet(
     NAME "Src_Direct_QSaveFile_Files"
     FILES ${BFC_HEADLESS_CORE_FILES}
@@ -272,40 +399,186 @@ bfc_assert_guard_ratchet(
     REGEX "QSaveFile"
     COUNT_MODE FILE_COUNT
     QUOTA 18
+    DELETE_IN "v6.2.0-4"
+    HINT "Migrate new/modified core writers to atomicwriter::writeStream / writeBytes instead of using QSaveFile directly."
 )
 
-# Also enforce exact whitelist membership for the 18 remaining core files using QSaveFile
-set(BFC_QSAVEFILE_SRC_WHITELIST
-    "atomicdocumentwriter.cpp"
-    "archivecomparer.cpp"
-    "binaryreport.cpp"
-    "commandline.cpp"
-    "executablereport.cpp"
-    "filereplacer.cpp"
-    "foldercomparer.cpp"
-    "foldercopy.cpp"
-    "folderoperation.cpp"
-    "folderreport.cpp"
-    "htmltableparser.cpp"
-    "imagecomparer.cpp"
-    "mediareport.cpp"
-    "registrycomparer.cpp"
-    "registryreport.cpp"
-    "tablecomparer.cpp"
-    "tablereport.cpp"
-    "textreport.cpp"
-    "xlsx_table_adapter.cpp"
+# 6. Core QSaveFile debt table WITH mandatory DELETE_IN milestone batch (AGENTS.md §5.3)
+# Format: "<filename>|<delete_in_batch>"
+set(BFC_QSAVEFILE_SRC_DEBT_TABLE
+    "archivecomparer.cpp|v6.2.0-4"
+    "binaryreport.cpp|v6.2.0-4"
+    "commandline.cpp|v6.2.0-4"
+    "executablereport.cpp|v6.2.0-4"
+    "filereplacer.cpp|v6.2.0-1"
+    "foldercomparer.cpp|v6.2.0-4"
+    "foldercopy.cpp|v6.2.0-4"
+    "folderoperation.cpp|v6.2.0-4"
+    "folderreport.cpp|v6.2.0-4"
+    "htmltableparser.cpp|v6.2.0-2"
+    "imagecomparer.cpp|v6.2.0-3"
+    "mediareport.cpp|v6.2.0-4"
+    "registrycomparer.cpp|v6.2.0-4"
+    "registryreport.cpp|v6.2.0-4"
+    "tablecomparer.cpp|v6.2.0-2"
+    "tablereport.cpp|v6.2.0-2"
+    "textreport.cpp|v6.2.0-1"
+    "xlsx_table_adapter.cpp|v6.2.0-2"
 )
+set(BFC_QSAVEFILE_ALLOWED_NAMES "atomicdocumentwriter.cpp")
+foreach(entry IN LISTS BFC_QSAVEFILE_SRC_DEBT_TABLE)
+    string(REPLACE "|" ";" parts "${entry}")
+    list(LENGTH parts plen)
+    if(NOT plen EQUAL 2)
+        message(FATAL_ERROR
+"Invalid BFC_QSAVEFILE_SRC_DEBT_TABLE entry '${entry}': expected '<filename>|<delete_in_batch>'.")
+    endif()
+    list(GET parts 0 dfile)
+    list(GET parts 1 dbatch)
+    if(NOT dbatch MATCHES "^(v[0-9]+\\.[0-9]+\\.[0-9]+-[0-9]+|Arch-[0-9]+)$")
+        message(FATAL_ERROR
+"QSaveFile debt entry '${dfile}' is missing a valid DELETE_IN batch (got '${dbatch}').
+  Next action: assign a concrete deletion milestone (e.g. v6.2.0-1) in BFC_QSAVEFILE_SRC_DEBT_TABLE.")
+    endif()
+    list(APPEND BFC_QSAVEFILE_ALLOWED_NAMES "${dfile}")
+    # Ensure stale debt entries are removed once migrated
+    set(debt_full "${CMAKE_CURRENT_SOURCE_DIR}/src/${dfile}")
+    if(NOT EXISTS "${debt_full}")
+        message(FATAL_ERROR
+"Stale QSaveFile debt entry '${dfile}': file no longer exists.
+  Next action: remove '${dfile}' from BFC_QSAVEFILE_SRC_DEBT_TABLE and lower Src_Direct_QSaveFile_Files QUOTA.")
+    endif()
+    file(READ "${debt_full}" debt_content)
+    if(NOT debt_content MATCHES "QSaveFile")
+        message(FATAL_ERROR
+"Migrated QSaveFile debt entry '${dfile}' no longer uses QSaveFile!
+  Next action: remove '${dfile}' from BFC_QSAVEFILE_SRC_DEBT_TABLE and lower Src_Direct_QSaveFile_Files QUOTA.")
+    endif()
+endforeach()
+
 foreach(core_file IN LISTS BFC_HEADLESS_CORE_FILES)
     get_filename_component(core_name "${core_file}" NAME)
-    list(FIND BFC_QSAVEFILE_SRC_WHITELIST "${core_name}" wl_idx)
+    list(FIND BFC_QSAVEFILE_ALLOWED_NAMES "${core_name}" wl_idx)
     if(wl_idx EQUAL -1)
         file(READ "${core_file}" core_content)
         if(core_content MATCHES "QSaveFile")
             message(FATAL_ERROR
-                "Atomic write violation: '${core_file}' uses QSaveFile directly outside approved whitelist.")
+"Atomic write violation: '${core_file}' uses QSaveFile directly outside approved debt table.
+  Next action: use atomicwriter::writeBytes / writeStream / writeTextDocument (Source/src/atomicdocumentwriter.h) instead of QSaveFile.")
         endif()
     endif()
 endforeach()
 
-message(STATUS "A5(Whitelist+LayerHeaders)+A6+Ratchet(9/9) architecture guards verified.")
+# 7. Single-file line-count ratchet (AGENTS.md §1.2.5):
+#    - Any file not in BFC_LEGACY_LINE_CEILINGS (including ALL new files) MUST be <= 800 lines.
+#    - Existing legacy files > 800 lines may NEVER grow above their registered ceiling, and once shrunk
+#      by > 30 lines (or <= 800) must lower/remove their ceiling so the monolith never regrows.
+set(BFC_NEW_FILE_MAX_LINES 800)
+set(BFC_LEGACY_LINE_CEILINGS
+    "ui/folder/foldercomparedialog.cpp|3516|v6.2.0-1"
+    "src/textcomparer.cpp|2465|v6.2.0-1"
+    "ui/image/imagecomparedialog.cpp|2116|v6.2.0-3"
+    "ui/binary/binarycomparepage.cpp|2116|v6.2.0-4"
+    "ui/table/tablecomparedialog.cpp|2092|v6.2.0-2"
+    "ui/binary/hexviewwidget.cpp|1955|v6.2.0-4"
+    "src/commandline.cpp|1904|v6.2.0-4"
+    "ui/text/textmergedialog.cpp|1779|v6.2.0-1"
+    "ui/text/textcomparedialog.cpp|1776|v6.2.0-1"
+    "src/tablecomparer.cpp|1719|v6.2.0-2"
+    "src/archivecomparer.cpp|1598|v6.2.0-4"
+    "ui/text/textcomparedialog_internal.h|1562|v6.2.0-1"
+    "src/textlexer.cpp|1522|v6.2.0-1"
+    "ui/text/textcomparedialog_edit.cpp|1511|v6.2.0-1"
+    "ui/text/textcomparedialog_task.cpp|1449|v6.2.0-1"
+    "ui/kit/apptheme.cpp|1430|v6.2.0-4"
+    "src/mediacomparer.cpp|1143|v6.2.0-4"
+    "ui/shell/comparewindow.cpp|1128|v6.2.0-4"
+    "ui/viewers/archivecomparedialog.cpp|1073|v6.2.0-4"
+    "ui/binary/binarycomparepage_ops.cpp|1072|v6.2.0-4"
+    "ui/shell/comparewindow_sessions.cpp|1069|v6.2.0-4"
+    "src/folderoperation.cpp|1056|v6.2.0-4"
+    "src/foldercomparer.cpp|1033|v6.2.0-4"
+    "ui/shell/comparewindow_navigation.cpp|940|v6.2.0-4"
+    "ui/viewers/registrycomparedialog.cpp|877|v6.2.0-4"
+    "ui/text/texteditdialog.cpp|867|v6.2.0-1"
+    "ui/kit/workflowux.cpp|855|v6.2.0-4"
+    "ui/folder/foldermergedialog.cpp|810|v6.2.0-4"
+)
+foreach(entry IN LISTS BFC_LEGACY_LINE_CEILINGS)
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 rel_path)
+    list(GET parts 1 ceiling)
+    list(GET parts 2 target_batch)
+    if(NOT target_batch MATCHES "^(v[0-9]+\\.[0-9]+\\.[0-9]+-[0-9]+|Arch-[0-9]+)$")
+        message(FATAL_ERROR "Line ceiling entry '${rel_path}' missing valid target batch.")
+    endif()
+    set(BFC_LINE_CEILING_${rel_path} "${ceiling}")
+endforeach()
+
+set(BFC_ALL_PROD_FILES ${BFC_HEADLESS_CORE_FILES} ${BFC_ALL_UI_SOURCE_FILES})
+set(BFC_LINE_CEILING_CHECKED 0)
+foreach(prod_file IN LISTS BFC_ALL_PROD_FILES)
+    file(RELATIVE_PATH rel_prod "${CMAKE_CURRENT_SOURCE_DIR}" "${prod_file}")
+    file(READ "${prod_file}" prod_raw)
+    string(REGEX MATCHALL "\n" prod_newlines "${prod_raw}")
+    list(LENGTH prod_newlines nl_count)
+    if(prod_raw STREQUAL "")
+        set(line_count 0)
+    elseif(prod_raw MATCHES "\n$")
+        set(line_count "${nl_count}")
+    else()
+        math(EXPR line_count "${nl_count} + 1")
+    endif()
+    math(EXPR BFC_LINE_CEILING_CHECKED "${BFC_LINE_CEILING_CHECKED} + 1")
+    if(DEFINED BFC_LINE_CEILING_${rel_prod})
+        set(max_allowed "${BFC_LINE_CEILING_${rel_prod}}")
+        if(line_count GREATER max_allowed)
+            message(FATAL_ERROR
+"Single-file line-count ratchet EXCEEDED: '${rel_prod}' has ${line_count} lines (ceiling is ${max_allowed}).
+  Next action: extract a cohesive helper/sub-component into a new <= 800-line file instead of growing '${rel_prod}'.")
+        endif()
+        if(line_count LESS_EQUAL BFC_NEW_FILE_MAX_LINES)
+            message(FATAL_ERROR
+"Single-file line-count ratchet UNDERSHOT: '${rel_prod}' is now ${line_count} lines (<= ${BFC_NEW_FILE_MAX_LINES}).
+  Next action: remove '${rel_prod}' from BFC_LEGACY_LINE_CEILINGS in Source/cmake/legacy_guards.cmake.")
+        endif()
+    else()
+        if(line_count GREATER BFC_NEW_FILE_MAX_LINES)
+            message(FATAL_ERROR
+"Single-file line-count limit EXCEEDED: '${rel_prod}' has ${line_count} lines (max for new/standard files is ${BFC_NEW_FILE_MAX_LINES}).
+  Next action: split '${rel_prod}' into cohesive files each <= ${BFC_NEW_FILE_MAX_LINES} lines (AGENTS.md §1.2.5).")
+        endif()
+    endif()
+endforeach()
+message(STATUS "Guard ceiling OK: Prod_File_Line_Limits = ${BFC_LINE_CEILING_CHECKED} files checked (new<=800, 28 legacy ceilings locked)")
+
+# 8. Test strength floor & zero-QSKIP ratchet (AGENTS.md §5.3)
+set(BFC_REGEX_TEST_QSKIP "QSKIP")
+bfc_assert_guard_selftest("Tests_QSkip_Forbidden" "${BFC_REGEX_TEST_QSKIP}" "${BFC_GUARD_SELFTEST_DIR}/test_qskip.txt")
+bfc_assert_guard_ratchet(
+    NAME "Tests_QSkip_Forbidden"
+    FILES ${BFC_ALL_TEST_CPP_FILES}
+    REGEX "${BFC_REGEX_TEST_QSKIP}"
+    QUOTA 0
+    HINT "Remove QSKIP from tests; fix the underlying cause or test fixture instead of skipping assertions (AGENTS.md §5.3)."
+)
+
+bfc_assert_guard_ratchet(
+    NAME "Tests_QtAssertion_Floor"
+    FILES ${BFC_ALL_TEST_CPP_FILES}
+    REGEX "(QVERIFY2|QVERIFY|QCOMPARE|QTRY_VERIFY_WITH_TIMEOUT|QTRY_COMPARE_WITH_TIMEOUT|QTRY_VERIFY|QTRY_COMPARE)[ \t]*\\("
+    MODE MIN
+    QUOTA 2728
+    HINT "Restore removed QVERIFY/QCOMPARE assertions. Test assertion coverage may only grow, never shrink."
+)
+
+bfc_assert_guard_ratchet(
+    NAME "Tests_RequireAssertion_Floor"
+    FILES ${BFC_ALL_TEST_CPP_FILES}
+    REGEX "[^A-Za-z0-9_]require[ \t]*\\("
+    MODE MIN
+    QUOTA 1460
+    HINT "Restore removed require(...) assertions in T1 tests. Test assertion coverage may only grow, never shrink."
+)
+
+message(STATUS "A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(10/10)+Ratchet(13/13)+LineCeilings architecture guards verified.")

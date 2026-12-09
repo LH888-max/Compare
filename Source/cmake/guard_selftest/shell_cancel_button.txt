@@ -1,0 +1,3 @@
+void probe(QWidget* page) {
+    auto* button = page->findChild<QPushButton*>(QStringLiteral("textCancelButton"));
+}

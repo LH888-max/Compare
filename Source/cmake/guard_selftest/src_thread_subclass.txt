@@ -1,0 +1,1 @@
+class ProbeWorker : public QThread
