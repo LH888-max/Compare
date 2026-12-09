@@ -163,14 +163,10 @@ target_link_libraries(bfc_algorithms
 # --- Layer 3: bfc_execution (task lifecycle, cancellation, workers, sinks) ---
 
 add_library(bfc_execution STATIC
-    src/archivecomparethread.cpp
-    src/archivecomparethread.h
     src/asynctaskhost.cpp
     src/asynctaskhost.h
     src/comparethread.cpp
     src/comparethread.h
-    src/executablecomparethread.cpp
-    src/executablecomparethread.h
     src/filereplacethread.cpp
     src/filereplacethread.h
     src/filesearchthread.cpp
@@ -179,18 +175,10 @@ add_library(bfc_execution STATIC
     src/foldercomparethread.h
     src/folderoperationthread.cpp
     src/folderoperationthread.h
-    src/imagecomparethread.cpp
-    src/imagecomparethread.h
-    src/mediacomparethread.cpp
-    src/mediacomparethread.h
-    src/registrycomparethread.cpp
-    src/registrycomparethread.h
     src/taskframework.cpp
     src/taskframework.h
     src/textcomparethread.cpp
     src/textcomparethread.h
-    src/textmergethread.cpp
-    src/textmergethread.h
     src/texttask.cpp
     src/texttask.h
 )
@@ -224,8 +212,6 @@ add_library(bfc_infrastructure STATIC
     src/registryreport.h
     src/tableadapter.cpp
     src/tableadapter.h
-    src/tablecomparethread.cpp
-    src/tablecomparethread.h
     src/tablereport.cpp
     src/tablereport.h
     src/textreport.cpp

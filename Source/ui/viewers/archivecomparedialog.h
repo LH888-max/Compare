@@ -10,7 +10,9 @@
 #include <QJsonObject>
 #include <optional>
 
-class ArchiveCompareThread;
+namespace comparetask {
+class AsyncTaskHost;
+}
 class ArchiveResultModel;
 class PairedResultView;
 class QCheckBox;
@@ -37,7 +39,7 @@ public:
     void runCompare();
     bool canRecompare() const override;
     void recompare();
-    bool busy() const { return thread_ != nullptr; }
+    bool busy() const;
     void cancelCompare();
     QString inputPath(bool rightSide) const;
     void setInputPath(bool rightSide, const QString& path);
@@ -143,7 +145,7 @@ private:
     QTreeWidget* treeView_;
     QTableView* table_;
     ArchiveResultModel* model_;
-    ArchiveCompareThread* thread_;
+    comparetask::AsyncTaskHost* taskHost_;
     bool comparisonComplete_;
     QVector<archivecompare::ArchiveDifference> differences_;
     QTemporaryDir* extractDir_ = nullptr;

@@ -25,7 +25,9 @@ class QSpinBox;
 class QTableWidget;
 class QToolButton;
 class QWidget;
-class TextMergeThread;
+namespace comparetask {
+class AsyncTaskHost;
+}
 class TextSyntaxHighlighter;
 
 class TextMergeDialog : public QDialog, public IWorkflowPage {
@@ -41,7 +43,7 @@ public:
 
     bool hasUnsavedChanges() const override;
     bool saveUnsavedChanges() override { return saveResult(); }
-    bool busy() const { return thread_ != nullptr; }
+    bool busy() const;
     void cancelMerge();
     QString workflowId() const override { return QStringLiteral("merge"); }
     bool isBusy() const override { return busy(); }
@@ -211,7 +213,7 @@ private:
     TextSyntaxHighlighter* rightSyntax_ = nullptr;
     TextSyntaxHighlighter* outputSyntax_ = nullptr;
     QSplitter* contentSplitter_;
-    TextMergeThread* thread_;
+    comparetask::AsyncTaskHost* taskHost_;
     QByteArray originalMergedText_;
     textcodec::Encoding detectedEncoding_ = textcodec::Encoding::Utf8;
     bool detectedBom_ = false;

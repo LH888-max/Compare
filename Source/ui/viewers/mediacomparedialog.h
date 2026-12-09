@@ -10,7 +10,9 @@
 #include <QJsonObject>
 #include <optional>
 
-class MediaCompareThread;
+namespace comparetask {
+class AsyncTaskHost;
+}
 class MediaResultModel;
 class PairedResultView;
 class QCheckBox;
@@ -34,7 +36,7 @@ public:
     void runCompare();
     bool canRecompare() const override;
     void recompare();
-    bool busy() const { return thread_ != nullptr; }
+    bool busy() const;
     void cancelCompare();
     QString inputPath(bool rightSide) const;
     void setInputPath(bool rightSide, const QString& path);
@@ -128,7 +130,7 @@ private:
     PairedResultView* pairedResults_;
     QTableView* table_;
     MediaResultModel* model_;
-    MediaCompareThread* thread_;
+    comparetask::AsyncTaskHost* taskHost_;
     mediacompare::MediaCompareResult result_;
     bool restoring_;
 };

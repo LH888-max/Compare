@@ -9,7 +9,9 @@
 #include <QJsonObject>
 #include <optional>
 
-class TableCompareThread;
+namespace comparetask {
+class AsyncTaskHost;
+}
 class TableResultModel;
 class PairedResultView;
 class QCheckBox;
@@ -39,7 +41,7 @@ public:
     void runCompare();
     bool canRecompare() const override;
     void recompare();
-    bool busy() const { return thread_ != nullptr; }
+    bool busy() const;
     void cancelCompare();
     QString inputPath(bool rightSide) const;
     void setInputPath(bool rightSide, const QString& path);
@@ -193,7 +195,7 @@ private:
     PairedResultView* pairedResults_;
     QTableView* table_;
     TableResultModel* model_;
-    TableCompareThread* thread_;
+    comparetask::AsyncTaskHost* taskHost_;
     tablecompare::TableCompareOptions lastOptions_;
     tablecompare::TableCompareResult lastResult_;
     QString lastLeftPath_;

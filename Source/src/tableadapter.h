@@ -14,6 +14,9 @@ public:
     tablecompare::TableCompareResult compare(TaskContext &context,
         const tablecompare::TableCompareOptions &options,
         tablecompare::ProgressCallback progress = {}) const;
+    tablecompare::TableCompareResult compare(const tablecompare::CancelCallback &shouldCancel,
+        const tablecompare::TableCompareOptions &options,
+        tablecompare::ProgressCallback progress = {}) const;
 
 private:
     QString left_;

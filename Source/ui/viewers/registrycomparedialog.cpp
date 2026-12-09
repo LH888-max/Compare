@@ -1,9 +1,9 @@
 #include "registrycomparedialog.h"
 
 #include "apptheme.h"
+#include "asynctaskhost.h"
 #include "formatregistry.h"
 #include "printbus.h"
-#include "registrycomparethread.h"
 #include "registryreport.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
@@ -272,7 +272,7 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
       pairedResults_(new PairedResultView(this)),
       table_(0),
       model_(new RegistryResultModel(this)),
-      thread_(0),
+      taskHost_(new comparetask::AsyncTaskHost(this)),
       restoring_(false)
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
@@ -483,11 +483,14 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
 
 RegistryCompareDialog::~RegistryCompareDialog()
 {
-    if (thread_) {
-        thread_->disconnect(this);
-        thread_->requestCancel();
-        thread_->wait();
+    if (taskHost_) {
+        taskHost_->cancelAndWait();
     }
+}
+
+bool RegistryCompareDialog::busy() const
+{
+    return taskHost_ && taskHost_->isRunning();
 }
 
 void RegistryCompareDialog::notifyInputsChanged()
@@ -609,8 +612,10 @@ void RegistryCompareDialog::runCompare()
 
 void RegistryCompareDialog::startCompare()
 {
-    if (thread_) return;
-    if (leftEdit_->text().trimmed().isEmpty() || rightEdit_->text().trimmed().isEmpty()) {
+    if (busy()) return;
+    const QString leftPath = leftEdit_->text().trimmed();
+    const QString rightPath = rightEdit_->text().trimmed();
+    if (leftPath.isEmpty() || rightPath.isEmpty()) {
         statusLabel_->setText(text("请先选择左右两个 .reg 文件。"));
         return;
     }
@@ -620,36 +625,54 @@ void RegistryCompareDialog::startCompare()
     model_->refresh(nullptr, filterMode_);
     result_ = registrycompare::RegistryCompareResult();
     progressBar_->setValue(0);
-    statusLabel_->setText(text("正在流式读取并外部排序注册表条目..."));
+    statusLabel_->setText(text("正在读取并排序注册表条目..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
-    thread_ = new RegistryCompareThread(leftEdit_->text().trimmed(),
-                                        rightEdit_->text().trimmed(), options, this);
-    RegistryCompareThread* runningThread = thread_;
-    connect(runningThread, &RegistryCompareThread::progressUpdated, this,
-            [this, runningThread](int phase, quint64 a, quint64 b, quint64 sizeA,
-                                  quint64 sizeB, quint64 entries, quint64 differences) {
-        if (thread_ == runningThread && !runningThread->cancelRequested()) {
-            updateProgress(phase, a, b, sizeA, sizeB, entries, differences);
-        }
-    });
-    connect(runningThread, &QThread::finished, this, [this, runningThread]() {
-        runningThread->deleteLater();
-        if (thread_ != runningThread) return;
-        const auto& result = runningThread->result();
-        if (result.canceled) comparisonCanceled();
-        else if (!result.ok) comparisonFailed(result.error);
-        else comparisonCompleted(result);
-        thread_ = nullptr;
-        setRunning(false);
-    });
+    auto resultBox = std::make_shared<registrycompare::RegistryCompareResult>();
+    taskHost_->start(
+        [leftPath, rightPath, options, resultBox](
+            const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter& report) {
+            *resultBox = registrycompare::compareRegistryExports(
+                leftPath, rightPath, options,
+                [&canceled]() { return canceled.load(std::memory_order_acquire); },
+                [&report](const registrycompare::RegistryProgress& progress) {
+                    const quint64 total = progress.sizeA + progress.sizeB;
+                    const quint64 read = progress.bytesReadA + progress.bytesReadB;
+                    const int pct = total == 0 ? 0
+                        : static_cast<int>(qMin<quint64>(1000, (read * 1000) / total));
+                    const QString phaseName = progress.phase == registrycompare::ReadingLeft ? text("读取左侧")
+                        : progress.phase == registrycompare::ReadingRight ? text("读取右侧")
+                        : progress.phase == registrycompare::Sorting ? text("外部排序") : text("比较");
+                    report(pct, 1000,
+                           text("%1：条目 %2，差异 %3")
+                               .arg(phaseName)
+                               .arg(progress.entriesA + progress.entriesB)
+                               .arg(progress.differencesFound));
+                });
+            comparetask::AsyncTaskOutcome out;
+            out.ok = resultBox->ok;
+            out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
+            out.error = resultBox->error.isEmpty() ? text("无法完成注册表比较。") : resultBox->error;
+            return out;
+        },
+        [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
+            if (out.canceled || resultBox->canceled) comparisonCanceled();
+            else if (!out.ok || !resultBox->ok) comparisonFailed(out.error);
+            else comparisonCompleted(*resultBox);
+            setRunning(false);
+        },
+        [this](int current, int total, const QString& message) {
+            progressBar_->setRange(0, total);
+            progressBar_->setValue(current);
+            statusLabel_->setText(message);
+        });
     setRunning(true);
-    thread_->start();
 }
 
 void RegistryCompareDialog::cancelCompare()
 {
-    if (thread_) {
-        thread_->requestCancel();
+    if (busy()) {
+        taskHost_->requestCancel();
         cancelButton_->setEnabled(false);
         cancelAction_->setEnabled(false);
         statusLabel_->setText(text("正在取消注册表比较..."));

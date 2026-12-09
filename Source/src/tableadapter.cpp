@@ -23,11 +23,15 @@ bool TableCompareAdapter::open(const QString &left, const QString &right, QStrin
 }
 
 tablecompare::TableCompareResult TableCompareAdapter::compare(
-    TaskContext &context, const tablecompare::TableCompareOptions &inputOptions,
+    const tablecompare::CancelCallback &shouldCancel,
+    const tablecompare::TableCompareOptions &inputOptions,
     tablecompare::ProgressCallback progress) const
 {
+    const auto isCanceled = [&shouldCancel]() {
+        return shouldCancel && shouldCancel();
+    };
     tablecompare::TableCompareResult result;
-    if (!context.waitIfPaused()) {
+    if (isCanceled()) {
         result.canceled = true;
         return result;
     }
@@ -54,7 +58,7 @@ tablecompare::TableCompareResult TableCompareAdapter::compare(
         ? xlsxcompare::MergeMode::TopLeft : xlsxcompare::MergeMode::ExpandFill;
     xlsxOpts.formulaMode = options.formulaMode == 1
         ? xlsxcompare::FormulaMode::FormulaText : xlsxcompare::FormulaMode::CachedValue;
-    const xlsxcompare::CancelCallback shouldCancel = [&context]() { return !context.waitIfPaused(); };
+    const xlsxcompare::CancelCallback xlsxCancel = [&isCanceled]() { return isCanceled(); };
 
     QString leftSheet = !options.leftSheetName.isEmpty()
         ? options.leftSheetName : options.xlsxSheetName;
@@ -84,8 +88,8 @@ tablecompare::TableCompareResult TableCompareAdapter::compare(
     if (leftXlsx) {
         leftPath = tempDir.filePath(QStringLiteral("left.tsv"));
         if (!xlsxcompare::convertSheetToTsv(left_, leftSheet, leftPath,
-                                            &error, shouldCancel, xlsxOpts)) {
-            if (context.cancellation().isCancelRequested()) result.canceled = true;
+                                            &error, xlsxCancel, xlsxOpts)) {
+            if (isCanceled()) result.canceled = true;
             else result.error = error;
             return result;
         }
@@ -103,7 +107,7 @@ tablecompare::TableCompareResult TableCompareAdapter::compare(
         leftDelim = '\t';
     }
 
-    if (!context.waitIfPaused()) {
+    if (isCanceled()) {
         result.canceled = true;
         return result;
     }
@@ -111,8 +115,8 @@ tablecompare::TableCompareResult TableCompareAdapter::compare(
     if (rightXlsx) {
         rightPath = tempDir.filePath(QStringLiteral("right.tsv"));
         if (!xlsxcompare::convertSheetToTsv(right_, rightSheet, rightPath,
-                                            &error, shouldCancel, xlsxOpts)) {
-            if (context.cancellation().isCancelRequested()) result.canceled = true;
+                                            &error, xlsxCancel, xlsxOpts)) {
+            if (isCanceled()) result.canceled = true;
             else result.error = error;
             return result;
         }
@@ -139,12 +143,24 @@ tablecompare::TableCompareResult TableCompareAdapter::compare(
     int lastPhase = -1;
     return tablecompare::compareTables(
         leftPath, rightPath, options,
-        [&context]() { return !context.waitIfPaused(); },
+        isCanceled,
         [&](const tablecompare::TableProgress &value) {
             const int phase = static_cast<int>(value.phase);
             if (timer.isValid() && lastPhase == phase && timer.elapsed() < 50) return;
             timer.start();
             lastPhase = phase;
+            if (progress) progress(value);
+        });
+}
+
+tablecompare::TableCompareResult TableCompareAdapter::compare(
+    TaskContext &context, const tablecompare::TableCompareOptions &inputOptions,
+    tablecompare::ProgressCallback progress) const
+{
+    return compare(
+        [&context]() { return !context.waitIfPaused(); },
+        inputOptions,
+        [&context, &progress](const tablecompare::TableProgress &value) {
             context.reportProgress(QStringLiteral("比较表格"),
                 value.bytesReadA + value.bytesReadB, value.sizeA + value.sizeB);
             if (progress) progress(value);

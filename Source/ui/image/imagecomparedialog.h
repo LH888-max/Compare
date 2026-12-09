@@ -12,7 +12,9 @@
 #include <optional>
 #include <QImage>
 
-class ImageCompareThread;
+namespace comparetask {
+class AsyncTaskHost;
+}
 class ImageBlendCanvas;
 class QCheckBox;
 class QComboBox;
@@ -40,7 +42,7 @@ public:
     void runCompare();
     bool canRecompare() const override;
     void recompare();
-    bool busy() const { return thread_ != nullptr; }
+    bool busy() const;
     void cancelCompare();
     QString inputPath(bool rightSide) const;
     void setInputPath(bool rightSide, const QString& path);
@@ -201,7 +203,7 @@ private:
     QAction* exportPdfAction_ = nullptr;
     QLabel* regionStateLabel_;
     QLabel* previewStateLabel_;
-    ImageCompareThread* thread_;
+    comparetask::AsyncTaskHost* taskHost_;
     QString comparedLeftPath_;
     QString comparedRightPath_;
     QImage leftPreviewImage_;

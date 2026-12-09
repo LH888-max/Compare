@@ -1,8 +1,8 @@
 #include "imagecomparedialog.h"
 
 #include "apptheme.h"
+#include "asynctaskhost.h"
 #include "formatregistry.h"
-#include "imagecomparethread.h"
 #include "printbus.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
@@ -450,7 +450,7 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
       exportPdfAction_(new QAction(text("导出 PDF..."), this)),
       regionStateLabel_(new QLabel(this)),
       previewStateLabel_(new QLabel(this)),
-      thread_(0),
+      taskHost_(new comparetask::AsyncTaskHost(this)),
       currentRegionIndex_(-1),
       differenceRegionBlockWidth_(0),
       differenceRegionBlockHeight_(0),
@@ -1023,11 +1023,14 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
 
 ImageCompareDialog::~ImageCompareDialog()
 {
-    if (thread_) {
-        thread_->disconnect(this);
-        thread_->requestCancel();
-        thread_->wait();
+    if (taskHost_) {
+        taskHost_->cancelAndWait();
     }
+}
+
+bool ImageCompareDialog::busy() const
+{
+    return taskHost_ && taskHost_->isRunning();
 }
 
 void ImageCompareDialog::notifyInputsChanged()
@@ -1494,7 +1497,7 @@ void ImageCompareDialog::previewSingleSide(bool rightSide, const QString& path)
 
 void ImageCompareDialog::startCompare()
 {
-    if (thread_) {
+    if (busy()) {
         return;
     }
     const QString leftPath = leftEdit_->text().trimmed();
@@ -1522,34 +1525,41 @@ void ImageCompareDialog::startCompare()
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在解码并比较图像..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
-    thread_ = new ImageCompareThread(leftPath, rightPath, options, this);
-    ImageCompareThread* runningThread = thread_;
-    connect(runningThread, &ImageCompareThread::progressUpdated, this,
-            [this, runningThread](int rowsTotal, int rowsProcessed) {
-        if (thread_ == runningThread && !runningThread->cancelRequested()) {
+    auto resultBox = std::make_shared<imagecompare::ImageCompareResult>();
+    taskHost_->start(
+        [leftPath, rightPath, options, resultBox](
+            const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter& report) {
+            *resultBox = imagecompare::compareImages(
+                leftPath, rightPath, options,
+                [&canceled]() { return canceled.load(std::memory_order_acquire); },
+                [&report](const imagecompare::ImageProgress& progress) {
+                    report(progress.rowsProcessed, progress.rowsTotal, QString());
+                });
+            comparetask::AsyncTaskOutcome out;
+            out.ok = resultBox->ok;
+            out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
+            out.error = resultBox->error.isEmpty() ? text("无法完成图片比较。") : resultBox->error;
+            return out;
+        },
+        [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
+            setRunning(false);
+            if (out.canceled || resultBox->canceled) comparisonCanceled();
+            else if (!out.ok || !resultBox->ok) comparisonFailed(out.error);
+            else comparisonCompleted(*resultBox);
+        },
+        [this](int rowsProcessed, int rowsTotal, const QString&) {
             updateProgress(rowsTotal, rowsProcessed);
-        }
-    });
-    connect(runningThread, &QThread::finished, this, [this, runningThread]() {
-        runningThread->deleteLater();
-        if (thread_ != runningThread) return;
-        thread_ = nullptr;
-        const auto result = runningThread->result();
-        setRunning(false);
-        if (result.canceled) comparisonCanceled();
-        else if (!result.ok) comparisonFailed(result.error);
-        else comparisonCompleted(result);
-    });
+        });
     setRunning(true);
-    thread_->start();
 }
 
 void ImageCompareDialog::cancelCompare()
 {
-    if (!thread_) {
+    if (!busy()) {
         return;
     }
-    thread_->requestCancel();
+    taskHost_->requestCancel();
     cancelButton_->setEnabled(false);
     cancelAction_->setEnabled(false);
     statusLabel_->setText(text("正在取消图像比较..."));

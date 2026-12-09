@@ -1,10 +1,11 @@
 #include "tablecomparedialog.h"
 
 #include "apptheme.h"
+#include "asynctaskhost.h"
 #include "formatregistry.h"
 #include "htmltableparser.h"
 #include "printbus.h"
-#include "tablecomparethread.h"
+#include "tableadapter.h"
 #include "tablereport.h"
 #include "xlsx_table_adapter.h"
 #include "pairedresultview.h"
@@ -457,7 +458,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
       pairedResults_(new PairedResultView(this)),
       table_(0),
       model_(new TableResultModel(&lastResult_.differences, &lastResult_.equalRows, this)),
-      thread_(0),
+      taskHost_(new comparetask::AsyncTaskHost(this)),
       restoring_(false)
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
@@ -863,7 +864,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     connect(cancelButton_, &QPushButton::clicked, this, &TableCompareDialog::cancelCompare);
     connect(exportButton_, &QPushButton::clicked, this, &TableCompareDialog::exportReport);
     connect(headerCheck_, &QCheckBox::toggled, this, [this](bool checked) {
-        alignColumnsCheck_->setEnabled(checked && !thread_);
+        alignColumnsCheck_->setEnabled(checked && !busy());
         if (!checked) {
             alignColumnsCheck_->setChecked(false);
         }
@@ -943,11 +944,14 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
 
 TableCompareDialog::~TableCompareDialog()
 {
-    if (thread_) {
-        thread_->disconnect(this);
-        thread_->requestCancel();
-        thread_->wait();
+    if (taskHost_) {
+        taskHost_->cancelAndWait();
     }
+}
+
+bool TableCompareDialog::busy() const
+{
+    return taskHost_ && taskHost_->isRunning();
 }
 
 void TableCompareDialog::notifyInputsChanged()
@@ -1149,7 +1153,7 @@ void TableCompareDialog::updateSortControls()
     if (!hasKey && sortCheck_->isChecked()) {
         sortCheck_->setChecked(false);
     }
-    const bool editable = thread_ == 0;
+    const bool editable = !busy();
     sortCheck_->setEnabled(editable && hasKey);
     const bool sortEditable = editable && hasKey && sortCheck_->isChecked();
     sortMemorySpin_->setEnabled(sortEditable);
@@ -1159,7 +1163,7 @@ void TableCompareDialog::updateSortControls()
 
 void TableCompareDialog::refreshXlsxSheets()
 {
-    if (thread_) {
+    if (busy()) {
         return;
     }
     const auto populateSide = [](QComboBox* combo, const QString& path, QStringList* xlsxOut) {
@@ -1233,7 +1237,7 @@ void TableCompareDialog::runCompare()
 
 void TableCompareDialog::startCompare()
 {
-    if (thread_) {
+    if (busy()) {
         return;
     }
     const QString leftPath = leftEdit_->text().trimmed();
@@ -1365,38 +1369,70 @@ void TableCompareDialog::startCompare()
                                       : text("正在流式读取并比较表格记录..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
 
-    thread_ = new TableCompareThread(leftPath, rightPath, options, this);
-    TableCompareThread* runningThread = thread_;
-    connect(runningThread, &TableCompareThread::progressUpdated, this,
-            [this, runningThread](const tablecompare::TableProgress& progress) {
-        if (thread_ == runningThread && !runningThread->cancelRequested()) {
-            updateProgress(progress);
-        }
-    });
-    connect(runningThread, &QThread::finished, this, [this, runningThread]() {
-        runningThread->deleteLater();
-        if (thread_ != runningThread) return;
-        const auto& result = runningThread->result();
-        if (result.canceled) {
-            comparisonCanceled();
-        } else if (!result.ok) {
-            comparisonFailed(result.error);
-        } else {
-            comparisonCompleted(result);
-        }
-        thread_ = nullptr;
-        setRunning(false);
-    });
+    auto resultBox = std::make_shared<tablecompare::TableCompareResult>();
+    taskHost_->start(
+        [leftPath, rightPath, options, resultBox](
+            const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter& report) {
+            comparetask::TableCompareAdapter adapter;
+            comparetask::AsyncTaskOutcome out;
+            if (!adapter.open(leftPath, rightPath, &resultBox->error)) {
+                out.ok = false;
+                out.canceled = canceled.load(std::memory_order_acquire);
+                out.error = resultBox->error.isEmpty() ? text("无法完成表格比较。") : resultBox->error;
+                return out;
+            }
+            *resultBox = adapter.compare(
+                [&canceled]() { return canceled.load(std::memory_order_acquire); },
+                options,
+                [&report](const tablecompare::TableProgress& progress) {
+                    if (progress.phase == tablecompare::ReadingRecords) {
+                        const quint64 total = progress.sizeA + progress.sizeB;
+                        const quint64 done = progress.bytesReadA + progress.bytesReadB;
+                        const int pct = total == 0 ? 1000
+                            : static_cast<int>(qMin<quint64>(1000, done * 1000 / total));
+                        report(pct, 1000,
+                               text("正在读取：A %1/%2，B %3/%4；差异 %5。")
+                                   .arg(progress.bytesReadA).arg(progress.sizeA)
+                                   .arg(progress.bytesReadB).arg(progress.sizeB)
+                                   .arg(progress.differencesFound));
+                    } else {
+                        report(0, 0,
+                               progress.phase == tablecompare::SortingRuns
+                                   ? text("源文件读取完成，正在归并外部排序段...")
+                                   : text("外部排序完成，正在比较记录；差异 %1。")
+                                         .arg(progress.differencesFound));
+                    }
+                });
+            out.ok = resultBox->ok;
+            out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
+            out.error = resultBox->error.isEmpty() ? text("无法完成表格比较。") : resultBox->error;
+            return out;
+        },
+        [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
+            if (out.canceled || resultBox->canceled) {
+                comparisonCanceled();
+            } else if (!out.ok || !resultBox->ok) {
+                comparisonFailed(out.error);
+            } else {
+                comparisonCompleted(*resultBox);
+            }
+            setRunning(false);
+        },
+        [this](int current, int total, const QString& message) {
+            progressBar_->setRange(0, total);
+            if (total > 0) progressBar_->setValue(current);
+            statusLabel_->setText(message);
+        });
     setRunning(true);
-    thread_->start();
 }
 
 void TableCompareDialog::cancelCompare()
 {
-    if (!thread_) {
+    if (!busy()) {
         return;
     }
-    thread_->requestCancel();
+    taskHost_->requestCancel();
     cancelButton_->setEnabled(false);
     cancelAction_->setEnabled(false);
     statusLabel_->setText(text("正在取消表格比较..."));

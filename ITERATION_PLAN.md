@@ -73,8 +73,8 @@
 | 批次 | 整改项 | 清零目标与机械守卫 | 门禁 | 状态 |
 | --- | --- | --- | --- | --- |
 | **Arch-1** | **P0-1 Shell 全面契约化** | `CompareWindow` 全面切到 `IWorkflowPage*`（缓存 `OpenSession::contract`），删除 `*CancelButton` 扫描、字符串 `static_cast`、平行接口 `TextPageContract` 与重复的 Text 会话序列化（单源化 `textLeftInputOrigin`/`textRightInputOrigin`）；新增 Shell 源码 CMake 守卫与全 12 工作流 **Shell 保存→加载** 逐字段往返 T3 测试。 | L1（底座全量） | 已完成 |
-| **Arch-2** | **P0-2 异步任务底座迁移（viewers / image / table / merge）** | 将 `Archive`/`Executable`/`Media`/`Registry`/`Image`/`Table`/`TextMerge` 从裸 `QThread` 子类全部迁到 `AsyncTaskHost`。 | L1（模块） | 进行中 |
-| **Arch-3** | **P1 原子落盘统一与写盘守卫** | 合并 `textedit::TextDocumentSnapshot` 到 `atomicwriter::FileSnapshot`；补齐 `textmerge::saveMergedText` 外部修改校验；`hexviewwidget`/`printbus` 收口到 `atomicwriter`；`TableCompareDialog::writeDetailCell` 移出 GUI 主线程；CMake 增加 `QSaveFile` 白名单守卫。 | L1（底座全量） | 待开始 |
+| **Arch-2** | **P0-2 异步任务底座迁移（viewers / image / table / merge）** | 将 `Archive`/`Executable`/`Media`/`Registry`/`Image`/`Table`/`TextMerge` 从裸 `QThread` 子类全部迁到 `AsyncTaskHost` 并删除 7 个旧线程类（14 文件，顺带清除错层 `tablecomparethread`）。 | L1（模块） | 已完成 |
+| **Arch-3** | **P1 原子落盘统一与写盘守卫** | 合并 `textedit::TextDocumentSnapshot` 到 `atomicwriter::FileSnapshot`；补齐 `textmerge::saveMergedText` 外部修改校验；`hexviewwidget`/`printbus` 收口到 `atomicwriter`；`TableCompareDialog::writeDetailCell` 移出 GUI 主线程；CMake 增加 `QSaveFile` 白名单守卫。 | L1（底座全量） | 进行中 |
 | **Arch-4** | **P1 `CompareWindow` 拆分减负** | 拆分 `SessionController` / `DropRouter` / `ChildNavigator` / `HomeBridge`，将 `CompareWindow` 压回薄宿主。 | L1（底座全量） | 待开始 |
 | **Arch-5** | **P0-2/P1 `Text` / `Binary` 迁移 `AsyncTaskHost` + `TextCompareDialog` 拆分** | 将 `Text`/`Binary` 迁到 `AsyncTaskHost` 并加 CMake 守卫禁止 `Source/ui/**` 出现裸 `QThread`；拆分 `TextCompareDialog` 子控制器。 | L1（模块） | 待开始 |
 | **Arch-6** | **P2 分层纠偏、测试目录重组、CI 修复与 L2 发版** | 公共文件路由下沉 `bfc_application`（CLI/GUI 共用）、纠偏 `tablecomparethread`/`atomicdocumentwriter` 层次、收紧 A5 源码正则守卫、重构 `Source/tests/{t1_core,t2_ui,t3_shell}/`、修复 CI `vswhere`/QmlLint、更新 `AGENTS.md` 根目录规则并完成全量 L2 验收发版。 | L2 | 待开始 |

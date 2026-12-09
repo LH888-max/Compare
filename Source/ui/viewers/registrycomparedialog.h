@@ -17,7 +17,9 @@ class QProgressBar;
 class QPushButton;
 class QSpinBox;
 class QTableView;
-class RegistryCompareThread;
+namespace comparetask {
+class AsyncTaskHost;
+}
 class RegistryResultModel;
 class PairedResultView;
 class QToolButton;
@@ -34,7 +36,7 @@ public:
     void runCompare();
     bool canRecompare() const override;
     void recompare();
-    bool busy() const { return thread_ != nullptr; }
+    bool busy() const;
     void cancelCompare();
     QString inputPath(bool rightSide) const;
     void setInputPath(bool rightSide, const QString& path);
@@ -139,7 +141,7 @@ private:
     PairedResultView* pairedResults_;
     QTableView* table_;
     RegistryResultModel* model_;
-    RegistryCompareThread* thread_;
+    comparetask::AsyncTaskHost* taskHost_;
     registrycompare::RegistryCompareResult result_;
     int filterMode_ = 1; // 0=全部, 1=仅差异, 2=仅相同
     bool restoring_;

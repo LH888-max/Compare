@@ -1,8 +1,8 @@
 #include "executablecomparedialog.h"
 
+#include "asynctaskhost.h"
 #include "formatregistry.h"
 #include "printbus.h"
-#include "executablecomparethread.h"
 #include "executablereport.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
@@ -227,7 +227,7 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
       pairedResults_(new PairedResultView(this)),
       table_(0),
       model_(new ExecutableResultModel(this)),
-      thread_(0),
+      taskHost_(new comparetask::AsyncTaskHost(this)),
       restoring_(false)
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
@@ -406,11 +406,14 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
 
 ExecutableCompareDialog::~ExecutableCompareDialog()
 {
-    if (thread_) {
-        thread_->disconnect(this);
-        thread_->requestCancel();
-        thread_->wait();
+    if (taskHost_) {
+        taskHost_->cancelAndWait();
     }
+}
+
+bool ExecutableCompareDialog::busy() const
+{
+    return taskHost_ && taskHost_->isRunning();
 }
 
 void ExecutableCompareDialog::notifyInputsChanged()
@@ -534,7 +537,7 @@ void ExecutableCompareDialog::runCompare()
 
 void ExecutableCompareDialog::startCompare()
 {
-    if (thread_) {
+    if (busy()) {
         return;
     }
     const QString leftPath = leftEdit_->text().trimmed();
@@ -548,32 +551,41 @@ void ExecutableCompareDialog::startCompare()
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在读取 PE 头和版本资源..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
-    thread_ = new ExecutableCompareThread(leftPath, rightPath, this);
-    ExecutableCompareThread* runningThread = thread_;
-    connect(runningThread, &ExecutableCompareThread::progressUpdated, this,
-            [this, runningThread](int done, int total) {
-        if (thread_ == runningThread && !runningThread->cancelRequested()) updateProgress(done, total);
-    });
-    connect(runningThread, &QThread::finished, this, [this, runningThread]() {
-        runningThread->deleteLater();
-        if (thread_ != runningThread) return;
-        const auto& result = runningThread->result();
-        if (result.canceled) comparisonCanceled();
-        else if (!result.ok) comparisonFailed(result.error);
-        else comparisonCompleted(result);
-        thread_ = nullptr;
-        setRunning(false);
-    });
+    auto resultBox = std::make_shared<executablecompare::ExecutableCompareResult>();
+    taskHost_->start(
+        [leftPath, rightPath, resultBox](
+            const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter& report) {
+            *resultBox = executablecompare::compareExecutables(
+                leftPath, rightPath,
+                [&canceled]() { return canceled.load(std::memory_order_acquire); },
+                [&report](const executablecompare::ExecutableProgress& progress) {
+                    report(progress.filesProcessed, progress.filesTotal, QString());
+                });
+            comparetask::AsyncTaskOutcome out;
+            out.ok = resultBox->ok;
+            out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
+            out.error = resultBox->error.isEmpty() ? text("无法完成可执行文件比较。") : resultBox->error;
+            return out;
+        },
+        [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
+            if (out.canceled || resultBox->canceled) comparisonCanceled();
+            else if (!out.ok || !resultBox->ok) comparisonFailed(out.error);
+            else comparisonCompleted(*resultBox);
+            setRunning(false);
+        },
+        [this](int done, int total, const QString&) {
+            updateProgress(done, total);
+        });
     setRunning(true);
-    thread_->start();
 }
 
 void ExecutableCompareDialog::cancelCompare()
 {
-    if (!thread_) {
+    if (!busy()) {
         return;
     }
-    thread_->requestCancel();
+    taskHost_->requestCancel();
     cancelButton_->setEnabled(false);
     cancelAction_->setEnabled(false);
     statusLabel_->setText(text("正在取消版本信息比较..."));

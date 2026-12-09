@@ -2,7 +2,7 @@
 #include "textcodec.h"
 #include "textsyntax.h"
 
-#include "textmergethread.h"
+#include "asynctaskhost.h"
 #include "apptheme.h"
 #include "printbus.h"
 #include "responsivecommandbar.h"
@@ -333,7 +333,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
       rightPreview_(new MergeCodeEdit(this)),
       outputEdit_(new MergeCodeEdit(this)),
       contentSplitter_(new QSplitter(Qt::Vertical, this)),
-      thread_(0),
+      taskHost_(new comparetask::AsyncTaskHost(this)),
       currentConflict_(-1),
       conflictNavigationValid_(false),
       updatingOutput_(false)
@@ -664,11 +664,14 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
 
 TextMergeDialog::~TextMergeDialog()
 {
-    if (thread_) {
-        thread_->disconnect(this);
-        thread_->requestCancel();
-        thread_->wait();
+    if (taskHost_) {
+        taskHost_->cancelAndWait();
     }
+}
+
+bool TextMergeDialog::busy() const
+{
+    return taskHost_ && taskHost_->isRunning();
 }
 
 void TextMergeDialog::notifyInputsChanged()
@@ -813,7 +816,7 @@ bool TextMergeDialog::addAnchor(bool rightSide,
                                 quint64 sideLine,
                                 QString* error)
 {
-    if (thread_) {
+    if (busy()) {
         if (error) *error = text("合并任务正在运行，请等待结束后再添加手工对齐。");
         return false;
     }
@@ -868,7 +871,7 @@ bool TextMergeDialog::pinCurrentLine(bool rightSide)
 
 void TextMergeDialog::undoAnchor()
 {
-    if (thread_ || anchorUndo_.isEmpty()) return;
+    if (busy() || anchorUndo_.isEmpty()) return;
     anchors_ = anchorUndo_.takeLast();
     updateAnchorMarks();
     syncAnchorActions();
@@ -877,7 +880,7 @@ void TextMergeDialog::undoAnchor()
 
 void TextMergeDialog::clearAnchors()
 {
-    if (thread_) return;
+    if (busy()) return;
     if (!anchors_.isEmpty()) {
         anchorUndo_.append(anchors_);
         anchors_.clear();
@@ -946,7 +949,7 @@ void TextMergeDialog::updateAnchorMarks()
 
 void TextMergeDialog::syncAnchorActions()
 {
-    const bool enabled = !thread_;
+    const bool enabled = !busy();
     pinLeftAction_->setEnabled(enabled);
     pinRightAction_->setEnabled(enabled);
     undoAlignAction_->setEnabled(enabled && !anchorUndo_.isEmpty());
@@ -969,7 +972,7 @@ void TextMergeDialog::notifyDirty()
 void TextMergeDialog::closeEvent(QCloseEvent* event)
 {
     if (!isWindow() || !hasUnsavedChanges()) {
-        if (thread_) thread_->requestCancel();
+        if (taskHost_) taskHost_->requestCancel();
         QDialog::closeEvent(event);
         return;
     }
@@ -986,7 +989,7 @@ void TextMergeDialog::closeEvent(QCloseEvent* event)
         event->ignore();
         return;
     }
-    if (thread_) thread_->requestCancel();
+    if (taskHost_) taskHost_->requestCancel();
     event->accept();
 }
 
@@ -1049,7 +1052,7 @@ void TextMergeDialog::browseRight()
 
 void TextMergeDialog::startMerge()
 {
-    if (thread_) return;
+    if (busy()) return;
     const QString basePath = baseEdit_->text().trimmed();
     const QString leftPath = leftEdit_->text().trimmed();
     const QString rightPath = rightEdit_->text().trimmed();
@@ -1077,38 +1080,53 @@ void TextMergeDialog::startMerge()
         }
     }
     workflowux::setRetryState(mergeButton_, text("开始合并"), false);
-    thread_ = new TextMergeThread(basePath, leftPath, rightPath, options, this);
-    TextMergeThread* runningThread = thread_;
-    connect(runningThread, &TextMergeThread::progressUpdated, this,
-            [this, runningThread](quint64 total, quint64 read, quint64 conflicts) {
-        if (thread_ == runningThread && !runningThread->cancelRequested()) {
-            updateProgress(total, read, conflicts);
-        }
-    });
-    connect(runningThread, &QThread::finished, this, [this, runningThread]() {
-        runningThread->deleteLater();
-        if (thread_ != runningThread) return;
-        thread_ = nullptr;
-        const auto result = runningThread->result();
-        detectedEncoding_ = result.detectedEncoding;
-        detectedBom_ = result.detectedBom;
-        detectedLineEnding_ = result.detectedLineEnding.isEmpty()
-            ? QByteArray("\n") : result.detectedLineEnding;
-        setRunning(false);
-        if (result.canceled) mergeCanceled();
-        else if (!result.ok) mergeFailed(result.error);
-        else mergeCompleted(result.clean, result.mergedText, result.conflicts);
-    });
-    setRunning(true);
+    auto resultBox = std::make_shared<textmerge::TextMergeResult>();
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在读取并合并…"));
-    thread_->start();
+    taskHost_->start(
+        [basePath, leftPath, rightPath, options, resultBox](
+            const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter& report) {
+            *resultBox = textmerge::mergeTextFiles(
+                basePath, leftPath, rightPath, options,
+                [&canceled]() { return canceled.load(std::memory_order_acquire); },
+                [&report](const textmerge::TextMergeProgress& progress) {
+                    const int pct = progress.totalInputBytes == 0 ? 1000
+                        : static_cast<int>(qMin<quint64>(1000, progress.inputBytesRead * 1000 / progress.totalInputBytes));
+                    report(pct, 1000,
+                           text("已读取 %1 / %2 字节，已发现 %3 个冲突。")
+                               .arg(QString::number(progress.inputBytesRead))
+                               .arg(QString::number(progress.totalInputBytes))
+                               .arg(QString::number(progress.conflictsFound)));
+                });
+            comparetask::AsyncTaskOutcome out;
+            out.ok = resultBox->ok;
+            out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
+            out.error = resultBox->error.isEmpty() ? text("无法完成三方文本合并。") : resultBox->error;
+            return out;
+        },
+        [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
+            detectedEncoding_ = resultBox->detectedEncoding;
+            detectedBom_ = resultBox->detectedBom;
+            detectedLineEnding_ = resultBox->detectedLineEnding.isEmpty()
+                ? QByteArray("\n") : resultBox->detectedLineEnding;
+            setRunning(false);
+            if (out.canceled || resultBox->canceled) mergeCanceled();
+            else if (!out.ok || !resultBox->ok) mergeFailed(out.error);
+            else mergeCompleted(resultBox->clean, resultBox->mergedText, resultBox->conflicts);
+        },
+        [this](int current, int total, const QString& message) {
+            progressBar_->setRange(0, total);
+            progressBar_->setValue(current);
+            statusLabel_->setText(message);
+        });
+    setRunning(true);
 }
 
 void TextMergeDialog::cancelMerge()
 {
-    if (!thread_) return;
-    thread_->requestCancel();
+    if (!busy()) return;
+    taskHost_->requestCancel();
     cancelButton_->setEnabled(false);
     cancelAction_->setEnabled(false);
     statusLabel_->setText(text("正在取消三方合并..."));
@@ -1202,7 +1220,7 @@ void TextMergeDialog::startTwoWayMerge(const QString& leftPath, const QString& r
 
 bool TextMergeDialog::adoptSelectionFrom(bool rightSide)
 {
-    if (thread_) return false;
+    if (busy()) return false;
     QPlainTextEdit* source = rightSide ? rightPreview_ : leftPreview_;
     if (!source) return false;
     QTextCursor srcCursor = source->textCursor();
@@ -1384,8 +1402,8 @@ void TextMergeDialog::updateConflictControls()
     useLeftButton_->setEnabled(enabled);
     useRightButton_->setEnabled(enabled);
     useBothButton_->setEnabled(enabled);
-    adoptLeftSelectionButton_->setEnabled(!thread_ && !leftPreview_->toPlainText().isEmpty());
-    adoptRightSelectionButton_->setEnabled(!thread_ && !rightPreview_->toPlainText().isEmpty());
+    adoptLeftSelectionButton_->setEnabled(!busy() && !leftPreview_->toPlainText().isEmpty());
+    adoptRightSelectionButton_->setEnabled(!busy() && !rightPreview_->toPlainText().isEmpty());
     conflictActionsWidget_->setVisible(count > 0);
     conflictPositionLabel_->setText(count == 0
         ? text("冲突 0 / 0")
