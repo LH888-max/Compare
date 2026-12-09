@@ -345,6 +345,11 @@ add_library(bfc_shell STATIC
     ui/shell/cmdpalette.h
     ui/shell/comparewindow.cpp
     ui/shell/comparewindow.h
+    ui/shell/comparewindow_home.cpp
+    ui/shell/comparewindow_internal.h
+    ui/shell/comparewindow_navigation.cpp
+    ui/shell/comparewindow_sessions.cpp
+    ui/shell/comparewindow_tabs.cpp
     ui/shell/helpdialog.cpp
     ui/shell/helpdialog.h
     ui/shell/settingsdialog.cpp
