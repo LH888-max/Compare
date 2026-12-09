@@ -1,6 +1,7 @@
 #ifndef TEXTMERGER_H
 #define TEXTMERGER_H
 
+#include "atomicdocumentwriter.h"
 #include "textcodec.h"
 
 #include <QByteArray>
@@ -93,7 +94,9 @@ TextMergeResult mergeTextFiles(const QString& basePath,
 
 bool saveMergedText(const QString& path,
                     const QByteArray& mergedText,
-                    QString* error = 0);
+                    QString* error = 0,
+                    const atomicwriter::FileSnapshot* expectedSnapshot = nullptr,
+                    atomicwriter::FileSnapshot* updatedSnapshot = nullptr);
 
 } // namespace textmerge
 

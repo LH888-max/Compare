@@ -14,7 +14,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QResizeEvent>
-#include <QSaveFile>
+#include "atomicdocumentwriter.h"
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QWheelEvent>
@@ -705,21 +705,19 @@ bool HexViewWidget::saveEdits(QString* error)
         }
     }
     if (!savedOk) {
-        QSaveFile output(path_);
-        if (!output.open(QIODevice::WriteOnly)) {
-            if (error) *error = QString::fromUtf8("无法创建临时保存文件：") + output.errorString();
-            return false;
-        }
-        if (!chunks_->write(output)) {
-            const QString detail = output.error() != QFileDevice::NoError
-                ? output.errorString()
-                : QString::fromUtf8("源文件读取不完整或已被外部修改。");
-            if (error) *error = QString::fromUtf8("写入临时保存文件失败：") + detail;
-            output.cancelWriting();
-            return false;
-        }
-        if (!output.commit()) {
-            if (error) *error = QString::fromUtf8("保存文件失败：") + output.errorString();
+        if (!atomicwriter::writeStream(
+                path_,
+                [this](QIODevice& output, QString* writerErr) {
+                    if (!chunks_->write(output)) {
+                        if (writerErr) {
+                            *writerErr = QString::fromUtf8("源文件读取不完整或已被外部修改。");
+                        }
+                        return false;
+                    }
+                    return true;
+                },
+                nullptr,
+                error)) {
             return false;
         }
     }
@@ -740,24 +738,19 @@ bool HexViewWidget::writeSnapshot(const QString& path, QString* error) const
         if (error) *error = QString::fromUtf8("动态重比快照路径为空。");
         return false;
     }
-    QSaveFile output(path);
-    if (!output.open(QIODevice::WriteOnly)) {
-        if (error) *error = QString::fromUtf8("无法创建动态重比快照：") + output.errorString();
-        return false;
-    }
-    if (!chunks_->write(output)) {
-        const QString detail = output.error() != QFileDevice::NoError
-            ? output.errorString()
-            : QString::fromUtf8("源文件读取不完整或已被外部修改。");
-        if (error) *error = QString::fromUtf8("写入动态重比快照失败：") + detail;
-        output.cancelWriting();
-        return false;
-    }
-    if (!output.commit()) {
-        if (error) *error = QString::fromUtf8("完成动态重比快照失败：") + output.errorString();
-        return false;
-    }
-    return true;
+    return atomicwriter::writeStream(
+        path,
+        [this](QIODevice& output, QString* writerErr) {
+            if (!chunks_->write(output)) {
+                if (writerErr) {
+                    *writerErr = QString::fromUtf8("源文件读取不完整或已被外部修改。");
+                }
+                return false;
+            }
+            return true;
+        },
+        nullptr,
+        error);
 }
 
 int HexViewWidget::editedByteCount() const

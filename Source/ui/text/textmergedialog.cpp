@@ -1291,7 +1291,11 @@ void TextMergeDialog::mergeFailed(const QString& error)
 void TextMergeDialog::setOutputPath(const QString& path)
 {
     outputPath_ = path.trimmed();
+    outputSnapshot_ = atomicwriter::FileSnapshot();
     if (!outputPath_.isEmpty()) {
+        if (QFileInfo::exists(outputPath_)) {
+            atomicwriter::captureSnapshot(outputPath_, &outputSnapshot_);
+        }
         statusLabel_->setText(text("已绑定输出路径（Ctrl+S 直接保存）：")
                               + QDir::toNativeSeparators(outputPath_));
     }
@@ -1321,11 +1325,18 @@ bool TextMergeDialog::saveResult()
     if (path.isEmpty()) return false;
     const QByteArray encoded = textcodec::encodeText(
         textToSave, detectedEncoding_, detectedBom_, detectedLineEnding_);
+    const QString absTarget = QFileInfo(path).absoluteFilePath();
+    const atomicwriter::FileSnapshot* expectedSnap =
+        (outputSnapshot_.valid && outputSnapshot_.path.compare(absTarget, Qt::CaseInsensitive) == 0)
+            ? &outputSnapshot_
+            : nullptr;
+    atomicwriter::FileSnapshot refreshedSnap;
     QString error;
-    if (!textmerge::saveMergedText(path, encoded, &error)) {
+    if (!textmerge::saveMergedText(path, encoded, &error, expectedSnap, &refreshedSnap)) {
         QMessageBox::critical(this, text("保存失败"), error);
         return false;
     }
+    outputSnapshot_ = refreshedSnap;
     outputEdit_->document()->setModified(false);
     originalMergedText_ = utf8Check;
     choicesModified_ = false;

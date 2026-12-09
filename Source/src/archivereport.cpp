@@ -1,10 +1,10 @@
 #include "archivereport.h"
 
 #include "appversion.h"
+#include "atomicdocumentwriter.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QSaveFile>
 
 namespace {
 
@@ -99,16 +99,7 @@ bool saveArchiveReportJson(const QString& path,
     json.insert(QStringLiteral("leftArchive"), leftPath);
     json.insert(QStringLiteral("rightArchive"), rightPath);
     const QByteArray data = QJsonDocument(json).toJson(QJsonDocument::Indented);
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly)
-        || file.write(data) != data.size()
-        || !file.commit()) {
-        if (error) {
-            *error = text("无法保存压缩包 JSON 报告：") + file.errorString();
-        }
-        return false;
-    }
-    return true;
+    return atomicwriter::writeBytes(path, data, error);
 }
 
 } // namespace archivecompare

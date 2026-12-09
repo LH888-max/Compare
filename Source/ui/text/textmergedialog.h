@@ -232,6 +232,7 @@ private:
     bool hasSourceConflictHighlight_ = false;
     textmerge::TextMergeConflict highlightedConflict_;
     QString outputPath_;
+    atomicwriter::FileSnapshot outputSnapshot_;
 };
 
 #endif // TEXTMERGEDIALOG_H

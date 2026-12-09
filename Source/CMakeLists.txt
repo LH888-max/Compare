@@ -488,7 +488,72 @@ foreach(shell_file IN LISTS BFC_SHELL_SOURCE_FILES)
     endif()
 endforeach()
 
-message(STATUS "A5+A6+Shell architecture guards: 5-layer headless core, 8-target UI boundaries & Shell IWorkflowPage contract verified.")
+# Atomic write guard: forbid direct QSaveFile anywhere in Source/ui/ and enforce strict whitelist in Source/src/
+file(GLOB_RECURSE BFC_ALL_UI_SOURCE_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.cpp")
+foreach(ui_file IN LISTS BFC_ALL_UI_SOURCE_FILES)
+    file(READ "${ui_file}" ui_content)
+    if(ui_content MATCHES "QSaveFile")
+        message(FATAL_ERROR
+            "Atomic write violation: UI file '${ui_file}' uses QSaveFile directly instead of atomicwriter.")
+    endif()
+endforeach()
+
+set(BFC_QSAVEFILE_SRC_WHITELIST
+    "atomicdocumentwriter.cpp"
+    "archivecomparer.cpp"
+    "binaryreport.cpp"
+    "commandline.cpp"
+    "executablereport.cpp"
+    "filereplacer.cpp"
+    "foldercomparer.cpp"
+    "foldercopy.cpp"
+    "folderoperation.cpp"
+    "folderreport.cpp"
+    "htmltableparser.cpp"
+    "imagecomparer.cpp"
+    "mediareport.cpp"
+    "registrycomparer.cpp"
+    "registryreport.cpp"
+    "tablecomparer.cpp"
+    "tablereport.cpp"
+    "textreport.cpp"
+    "xlsx_table_adapter.cpp"
+)
+foreach(core_file IN LISTS BFC_HEADLESS_CORE_FILES)
+    get_filename_component(core_name "${core_file}" NAME)
+    list(FIND BFC_QSAVEFILE_SRC_WHITELIST "${core_name}" wl_idx)
+    if(wl_idx EQUAL -1)
+        file(READ "${core_file}" core_content)
+        if(core_content MATCHES "QSaveFile")
+            message(FATAL_ERROR
+                "Atomic write violation: '${core_file}' uses QSaveFile directly instead of atomicwriter.")
+        endif()
+    endif()
+endforeach()
+
+# AsyncTaskHost guard for migrated UI modules (will cover 100% of Source/ui/ after Arch-5)
+file(GLOB BFC_MIGRATED_ASYNC_UI_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/image/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/image/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/table/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/table/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/text/textmergedialog.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/text/textmergedialog.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder/foldermergedialog.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder/foldermergedialog.cpp")
+foreach(async_ui_file IN LISTS BFC_MIGRATED_ASYNC_UI_FILES)
+    file(READ "${async_ui_file}" async_ui_content)
+    if(async_ui_content MATCHES "(QThread|CompareThread|MergeThread)")
+        message(FATAL_ERROR
+            "AsyncTaskHost violation: migrated UI file '${async_ui_file}' references raw QThread/legacy thread class.")
+    endif()
+endforeach()
+
+message(STATUS "A5+A6+Shell+AtomicWrite+AsyncTaskHost architecture guards verified.")
 
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/app_version.rc.in"

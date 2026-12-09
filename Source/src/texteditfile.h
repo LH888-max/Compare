@@ -1,6 +1,7 @@
 #ifndef TEXTEDITFILE_H
 #define TEXTEDITFILE_H
 
+#include "atomicdocumentwriter.h"
 #include "textcodec.h"
 
 #include <QByteArray>
@@ -10,18 +11,11 @@
 
 namespace textedit {
 
-struct TextDocumentSnapshot {
+struct TextDocumentSnapshot : public atomicwriter::FileSnapshot {
     TextDocumentSnapshot();
 
-    QString path;
     QString text;
-    QByteArray lineEnding;
-    QByteArray sha256;
-    qint64 size;
-    QDateTime modified;
     bool utf8Bom;
-    textcodec::Encoding encoding;
-    bool hasBom;
 };
 
 bool loadTextDocument(const QString& path,

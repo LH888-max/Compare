@@ -1,4 +1,5 @@
 #include "comparesession.h"
+#include "atomicdocumentwriter.h"
 
 #include "compareworkspace.h"
 
@@ -7,7 +8,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSaveFile>
 
 #include <algorithm>
 
@@ -79,21 +79,8 @@ bool saveCompareSession(const QString& path,
     }
     root.insert(QStringLiteral("bookmarks"), bookmarks);
 
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly)) {
-        if (error) {
-            *error = QString::fromUtf8("无法写入会话文件：") + file.errorString();
-        }
-        return false;
-    }
     const QByteArray data = QJsonDocument(root).toJson(QJsonDocument::Indented);
-    if (file.write(data) != data.size() || !file.commit()) {
-        if (error) {
-            *error = QString::fromUtf8("无法保存会话文件：") + file.errorString();
-        }
-        return false;
-    }
-    return true;
+    return atomicwriter::writeBytes(path, data, error);
 }
 
 bool loadCompareSession(const QString& path,
@@ -221,23 +208,8 @@ bool saveWorkflowSession(const QString& path,
     root.insert(QStringLiteral("state"), session.state);
     root.insert(QStringLiteral("locked"), session.locked);
 
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly)) {
-        if (error) {
-            *error = QString::fromUtf8("无法写入工作流会话文件：")
-                + file.errorString();
-        }
-        return false;
-    }
     const QByteArray data = QJsonDocument(root).toJson(QJsonDocument::Indented);
-    if (file.write(data) != data.size() || !file.commit()) {
-        if (error) {
-            *error = QString::fromUtf8("无法保存工作流会话文件：")
-                + file.errorString();
-        }
-        return false;
-    }
-    return true;
+    return atomicwriter::writeBytes(path, data, error);
 }
 
 bool loadWorkflowSession(const QString& path,

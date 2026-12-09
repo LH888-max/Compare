@@ -7,6 +7,9 @@
 #include <QDateTime>
 #include <QString>
 #include <QtGlobal>
+#include <functional>
+
+class QIODevice;
 
 namespace atomicwriter {
 
@@ -32,6 +35,19 @@ bool verifySnapshotUnchanged(const FileSnapshot& snapshot,
 bool writeBytes(const QString& path,
                 const QByteArray& bytes,
                 QString* error = nullptr);
+
+bool writeBytes(const QString& path,
+                const QByteArray& bytes,
+                const FileSnapshot* expectedSnapshot,
+                FileSnapshot* updatedSnapshot = nullptr,
+                QString* error = nullptr);
+
+using StreamWriter = std::function<bool(QIODevice& output, QString* writerError)>;
+
+bool writeStream(const QString& path,
+                 const StreamWriter& writer,
+                 const FileSnapshot* expectedSnapshot = nullptr,
+                 QString* error = nullptr);
 
 bool writeTextWithEncoding(const QString& path,
                            const QString& text,

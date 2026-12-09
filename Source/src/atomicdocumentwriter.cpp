@@ -149,7 +149,7 @@ bool verifySnapshotUnchanged(const FileSnapshot& snapshot, QString* error)
     }
     if (info.size() != snapshot.size) {
         if (error) {
-            *error = cn("文件已在外部被修改，为避免覆盖他人更改已取消保存，请重新加载。");
+            *error = cn("文件已在外部发生变化，为避免覆盖他人更改已取消保存，请重新加载。");
         }
         return false;
     }
@@ -160,13 +160,13 @@ bool verifySnapshotUnchanged(const FileSnapshot& snapshot, QString* error)
         }
         if (currentHash != snapshot.sha256) {
             if (error) {
-                *error = cn("文件已在外部被修改，为避免覆盖他人更改已取消保存，请重新加载。");
+                *error = cn("文件已在外部发生变化，为避免覆盖他人更改已取消保存，请重新加载。");
             }
             return false;
         }
     } else if (info.lastModified() != snapshot.modified) {
         if (error) {
-            *error = cn("文件已在外部被修改，为避免覆盖他人更改已取消保存，请重新加载。");
+            *error = cn("文件已在外部发生变化，为避免覆盖他人更改已取消保存，请重新加载。");
         }
         return false;
     }
@@ -175,11 +175,25 @@ bool verifySnapshotUnchanged(const FileSnapshot& snapshot, QString* error)
 
 bool writeBytes(const QString& path, const QByteArray& bytes, QString* error)
 {
+    return writeBytes(path, bytes, nullptr, nullptr, error);
+}
+
+bool writeBytes(const QString& path,
+                const QByteArray& bytes,
+                const FileSnapshot* expectedSnapshot,
+                FileSnapshot* updatedSnapshot,
+                QString* error)
+{
     if (path.trimmed().isEmpty()) {
         if (error) {
             *error = cn("目标保存路径为空。");
         }
         return false;
+    }
+    if (expectedSnapshot && expectedSnapshot->valid) {
+        if (!verifySnapshotUnchanged(*expectedSnapshot, error)) {
+            return false;
+        }
     }
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) {
@@ -192,6 +206,56 @@ bool writeBytes(const QString& path, const QByteArray& bytes, QString* error)
         file.cancelWriting();
         if (error) {
             *error = friendlyWriteError(path, file);
+        }
+        return false;
+    }
+    if (!file.commit()) {
+        if (error) {
+            *error = friendlyWriteError(path, file);
+        }
+        return false;
+    }
+    if (updatedSnapshot) {
+        const QFileInfo info(path);
+        FileSnapshot refreshed = *updatedSnapshot;
+        refreshed.path = info.absoluteFilePath();
+        refreshed.sha256 = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
+        refreshed.size = bytes.size();
+        refreshed.modified = info.lastModified();
+        refreshed.valid = true;
+        *updatedSnapshot = refreshed;
+    }
+    return true;
+}
+
+bool writeStream(const QString& path,
+                 const StreamWriter& writer,
+                 const FileSnapshot* expectedSnapshot,
+                 QString* error)
+{
+    if (path.trimmed().isEmpty() || !writer) {
+        if (error) {
+            *error = cn("目标保存路径为空。");
+        }
+        return false;
+    }
+    if (expectedSnapshot && expectedSnapshot->valid) {
+        if (!verifySnapshotUnchanged(*expectedSnapshot, error)) {
+            return false;
+        }
+    }
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        if (error) {
+            *error = friendlyWriteError(path, file);
+        }
+        return false;
+    }
+    QString writerErr;
+    if (!writer(file, &writerErr)) {
+        file.cancelWriting();
+        if (error) {
+            *error = writerErr.isEmpty() ? friendlyWriteError(path, file) : writerErr;
         }
         return false;
     }

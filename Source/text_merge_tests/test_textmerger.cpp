@@ -109,11 +109,21 @@ int main(int argc, char* argv[])
 
     const QString output = directory.filePath(QStringLiteral("result.txt"));
     QString error;
-    failures += !require(textmerge::saveMergedText(output, QByteArray("merged\n"), &error),
+    atomicwriter::FileSnapshot mergedSnap;
+    failures += !require(textmerge::saveMergedText(output, QByteArray("merged\n"), &error, nullptr, &mergedSnap),
                          "merged output should be saved atomically");
     QFile saved(output);
     failures += !require(saved.open(QIODevice::ReadOnly) && saved.readAll() == QByteArray("merged\n"),
                          "saved output should match exactly");
+    saved.close();
+    // External modification must be rejected when saving with expectedSnapshot
+    failures += !require(writeFile(output, QByteArray("externally-changed\n")),
+                         "external modification fixture should be written");
+    QString conflictErr;
+    failures += !require(!textmerge::saveMergedText(output, QByteArray("local-overwrite\n"), &conflictErr, &mergedSnap),
+                         "saveMergedText must reject externally modified target when expectedSnapshot is supplied");
+    failures += !require(conflictErr.contains(QString::fromUtf8("外部")),
+                         "external modification error should explain conflict in Chinese");
 
     // F1a-4: Manual alignment anchors + ignoreComments in 3-way text merge
     {

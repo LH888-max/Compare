@@ -2049,13 +2049,32 @@ void TableCompareDialog::writeDetailCell(QTreeWidgetItem* item, bool rightSide, 
         QMessageBox::warning(this, text("无法编辑单元格"), text("当前行或映射列在该侧不存在对应物理记录。"));
         return;
     }
-    QString err;
-    if (!tablecompare::updateCsvCellAtomically(targetPath, delim, targetRow, physCol, newValue, &err)) {
-        QMessageBox::warning(this, text("写回表格失败"), err);
-        return;
-    }
-    statusLabel_->setText(text("已写回第 %1 行第 %2 列，正在重新比较...").arg(targetRow).arg(physCol + 1));
-    startCompare();
+    statusLabel_->setText(text("正在后台写回第 %1 行第 %2 列...").arg(targetRow).arg(physCol + 1));
+    progressBar_->setRange(0, 0);
+    taskHost_->start(
+        [targetPath, delim, targetRow, physCol, newValue](
+            const std::atomic_bool&,
+            const comparetask::AsyncTaskHost::ProgressReporter&) {
+            comparetask::AsyncTaskOutcome out;
+            QString err;
+            out.ok = tablecompare::updateCsvCellAtomically(
+                targetPath, delim, targetRow, physCol, newValue, &err);
+            out.error = err;
+            return out;
+        },
+        [this, targetRow, physCol](const comparetask::AsyncTaskOutcome& out) {
+            setRunning(false);
+            progressBar_->setRange(0, 1000);
+            if (!out.ok) {
+                QMessageBox::warning(this, text("写回表格失败"), out.error);
+                statusLabel_->setText(text("写回单元格失败。"));
+                return;
+            }
+            statusLabel_->setText(text("已写回第 %1 行第 %2 列，正在重新比较...")
+                                      .arg(targetRow).arg(physCol + 1));
+            startCompare();
+        });
+    setRunning(true);
 }
 
 void TableCompareDialog::populateTable()

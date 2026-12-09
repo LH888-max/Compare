@@ -1,10 +1,10 @@
 #include "compareworkspace.h"
+#include "atomicdocumentwriter.h"
 
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QSaveFile>
 #include <QSet>
 
 #include <cmath>
@@ -270,21 +270,8 @@ bool saveCompareWorkspace(const QString& path,
     root.insert(QStringLiteral("activeSessionId"), workspace.activeSessionId);
     root.insert(QStringLiteral("workflows"), entries);
 
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly)) {
-        if (error) {
-            *error = text("无法写入工作区文件：") + file.errorString();
-        }
-        return false;
-    }
     const QByteArray data = QJsonDocument(root).toJson(QJsonDocument::Indented);
-    if (file.write(data) != data.size() || !file.commit()) {
-        if (error) {
-            *error = text("无法保存工作区文件：") + file.errorString();
-        }
-        return false;
-    }
-    return true;
+    return atomicwriter::writeBytes(path, data, error);
 }
 
 bool loadCompareWorkspace(const QString& path,

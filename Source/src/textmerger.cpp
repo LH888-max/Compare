@@ -6,7 +6,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QStringList>
 
 #include <algorithm>
@@ -773,18 +772,11 @@ TextMergeResult mergeTextFiles(const QString& basePath,
 
 bool saveMergedText(const QString& path,
                     const QByteArray& mergedText,
-                    QString* error)
+                    QString* error,
+                    const atomicwriter::FileSnapshot* expectedSnapshot,
+                    atomicwriter::FileSnapshot* updatedSnapshot)
 {
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly)) {
-        if (error) *error = text("无法创建合并结果：") + path;
-        return false;
-    }
-    if (file.write(mergedText) != mergedText.size() || !file.commit()) {
-        if (error) *error = text("无法保存合并结果：") + path;
-        return false;
-    }
-    return true;
+    return atomicwriter::writeBytes(path, mergedText, expectedSnapshot, updatedSnapshot, error);
 }
 
 } // namespace textmerge

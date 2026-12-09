@@ -4,7 +4,6 @@
 #include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
-#include <QSaveFile>
 
 namespace {
 
@@ -48,8 +47,10 @@ QByteArray encode(const textedit::TextDocumentSnapshot& snapshot,
 namespace textedit {
 
 TextDocumentSnapshot::TextDocumentSnapshot()
-    : size(0), utf8Bom(false), encoding(textcodec::Encoding::Utf8), hasBom(false)
+    : utf8Bom(false)
 {
+    size = 0;
+    lineEnding.clear();
 }
 
 bool loadTextDocument(const QString& path,
@@ -86,6 +87,7 @@ bool loadTextDocument(const QString& path,
         snapshot->lineEnding = QByteArray("\n");
         snapshot->text = extracted;
         snapshot->sha256 = QCryptographicHash::hash(extracted.toUtf8(), QCryptographicHash::Sha256);
+        snapshot->valid = true;
         return true;
     }
     QString readError;
@@ -113,32 +115,20 @@ bool loadTextDocument(const QString& path,
     snapshot->encoding = enc;
     snapshot->hasBom = bom;
     snapshot->utf8Bom = (enc == textcodec::Encoding::Utf8Bom);
+    snapshot->valid = true;
     return true;
 }
 
 bool documentMatchesSnapshot(const TextDocumentSnapshot& snapshot,
                              QString* error)
 {
-    QFileInfo info(snapshot.path);
-    if (!info.exists() || !info.isFile() || info.size() < 0) {
+    atomicwriter::FileSnapshot check = snapshot;
+    check.valid = true;
+    if (check.path.isEmpty()) {
         if (error) *error = text("文本文件已被删除或替换，请重新加载。");
         return false;
     }
-    if (info.size() != snapshot.size) {
-        if (error) *error = text("文本文件已在外部发生变化，请重新加载。");
-        return false;
-    }
-    QString readError;
-    const QByteArray data = readAll(snapshot.path, &readError);
-    if (!readError.isEmpty()) {
-        if (error) *error = readError;
-        return false;
-    }
-    if (QCryptographicHash::hash(data, QCryptographicHash::Sha256) != snapshot.sha256) {
-        if (error) *error = text("文本文件已在外部发生变化，请重新加载。");
-        return false;
-    }
-    return true;
+    return atomicwriter::verifySnapshotUnchanged(check, error);
 }
 
 bool saveTextDocument(TextDocumentSnapshot* snapshot,
@@ -170,19 +160,13 @@ bool saveTextDocumentAs(const QString& path,
         snapshot->lineEnding = QByteArray("\n");
     }
     const QByteArray data = encode(*snapshot, value);
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly)
-        || file.write(data) != data.size()
-        || !file.commit()) {
-        if (error) *error = text("无法保存文本文件。请检查写入权限或关闭占用文件的程序后重试。");
+    atomicwriter::FileSnapshot refreshed = *snapshot;
+    if (!atomicwriter::writeBytes(path, data, nullptr, &refreshed, error)) {
         return false;
     }
-    QFileInfo info(path);
+    static_cast<atomicwriter::FileSnapshot&>(*snapshot) = refreshed;
     snapshot->path = path;
     snapshot->text = value;
-    snapshot->sha256 = QCryptographicHash::hash(data, QCryptographicHash::Sha256);
-    snapshot->size = data.size();
-    snapshot->modified = info.lastModified();
     return true;
 }
 

@@ -1,16 +1,14 @@
 #include "diagnosticreport.h"
 
 #include "appversion.h"
+#include "atomicdocumentwriter.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QGuiApplication>
 #include <QLocale>
-#include <QSaveFile>
 #include <QScreen>
-#include <QStringConverter>
 #include <QSysInfo>
-#include <QTextStream>
 #include <QThread>
 
 namespace {
@@ -103,25 +101,8 @@ bool saveReport(const QString& path, QString* error)
         }
         return false;
     }
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        if (error) {
-            *error = text("无法创建诊断报告：") + file.errorString();
-        }
-        return false;
-    }
-    QTextStream stream(&file);
-    stream.setEncoding(QStringConverter::Utf8);
-    stream.setGenerateByteOrderMark(true);
-    stream << reportText();
-    stream.flush();
-    if (stream.status() != QTextStream::Ok || !file.commit()) {
-        if (error) {
-            *error = text("无法保存诊断报告：") + file.errorString();
-        }
-        return false;
-    }
-    return true;
+    return atomicwriter::writeTextWithEncoding(
+        path, reportText(), textcodec::Encoding::Utf8Bom, true, QByteArrayLiteral("\r\n"), error);
 }
 
 } // namespace diagnostics
