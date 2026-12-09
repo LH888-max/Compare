@@ -1,0 +1,17 @@
+Software-Version: v6.1.0
+Build: 20261209_124000
+Release-Dir: Final_Releases/v6.1.0_20261209_124000
+Installer: Compare_v6.1.0_Setup_x64.exe
+License: GPL-3.0-only (third-party notices in Source/THIRD_PARTY_NOTICES.md)
+Toolchain: MSVC 19.44.35228.0 (VS 2022 x64) / CMake 4.3.1 / Ninja 1.12.1 / Windows SDK 10.0.26100.7705 / Qt 6.8.3 (win32-msvc) / C++20
+Configure: 4.7s (A5+A6 architecture guards: 5-layer headless core & 8-target modular UI boundaries verified)
+Build: 399/399 Release targets (HEADER_DEPENDENCIES_READY)
+CTest: 51/51 passed (151.45s)
+QmlLint: QMLLINT_READY
+Install-Audit: 211 files, 123835500 bytes, 23 direct / 19 app-local deps, references=excluded
+RealWindow-UiTest-100: 55/55 passed (108.36s, stderr=empty)
+RealWindow-UiTest-150: 55/55 passed (110.22s, stderr=empty)
+RealWindow-WidgetTest: test_shell_e2e, test_binarycomparepage, test_textcomparedialog, test_textmergedialog, test_foldercomparedialog, test_foldermergedialog, test_tablecomparedialog, test_imagecomparedialog 100%/150% all passed (16/16, stderr=empty)
+Benchmark-4GB-Streaming: 6.56s (624.6 MiB/s), peakPrivate=258.4 MiB, cancelLatency=36ms (v6.0.0 hardware baseline)
+Benchmark-50k-Folder-Quick: 5.14s (9738.1 files/s), peakPrivate=40.2 MiB (v6.0.0 hardware baseline)
+Benchmark-50k-Folder-Exact: 11.54s (4334.7 files/s), peakPrivate=41.6 MiB, cancelLatency=9ms (v6.0.0 hardware baseline)

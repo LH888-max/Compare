@@ -1,0 +1,570 @@
+#include "apptheme.h"
+#include "bfc_ui_test_support.h"
+#include "binarycomparepage.h"
+#include "comparewindow.h"
+#include "foldercomparedialog.h"
+#include "foldermergedialog.h"
+#include "hexviewwidget.h"
+#include "iworkflowpage.h"
+#include "preferencesbus.h"
+#include "settingsdialog.h"
+#include "textcomparedialog.h"
+#include "textmergedialog.h"
+
+#include <QAbstractButton>
+#include <QAction>
+#include <QApplication>
+#include <QClipboard>
+#include <QComboBox>
+#include <QDialog>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPointer>
+#include <QPushButton>
+#include <QShortcut>
+#include <QSignalSpy>
+#include <QStackedWidget>
+#include <QTabBar>
+#include <QTableWidget>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
+
+namespace {
+
+bool writeBytes(const QString& path, const QByteArray& data)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(data) == data.size();
+}
+
+QByteArray readBytes(const QString& path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+void clickNextMessageBox(QMessageBox::StandardButton button)
+{
+    QTimer::singleShot(0, [button]() {
+        for (QWidget* w : QApplication::topLevelWidgets()) {
+            if (auto* box = qobject_cast<QMessageBox*>(w)) {
+                if (QAbstractButton* btn = box->button(button)) {
+                    btn->click();
+                    return;
+                }
+            }
+        }
+    });
+}
+
+} // namespace
+
+class ShellE2ETests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void folderMergeToTextMergeRoundTrip();
+    void backgroundUnsavedTabsCloseGuard();
+    void all13ShortcutsRealDispatchAndMultiWindowBroadcast();
+    void all11WorkflowPagesContractInShell();
+};
+
+void ShellE2ETests::folderMergeToTextMergeRoundTrip()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString baseDir = dir.filePath(QStringLiteral("base"));
+    const QString leftDir = dir.filePath(QStringLiteral("left"));
+    const QString rightDir = dir.filePath(QStringLiteral("right"));
+    const QString outDir = dir.filePath(QStringLiteral("out"));
+    QVERIFY(QDir().mkpath(baseDir));
+    QVERIFY(QDir().mkpath(leftDir));
+    QVERIFY(QDir().mkpath(rightDir));
+    QVERIFY(QDir().mkpath(outDir));
+
+    QVERIFY(writeBytes(QDir(baseDir).filePath(QStringLiteral("conflict.txt")),
+                       "header\nline-base\nfooter\n"));
+    QVERIFY(writeBytes(QDir(leftDir).filePath(QStringLiteral("conflict.txt")),
+                       "header\nline-left\nfooter\n"));
+    QVERIFY(writeBytes(QDir(rightDir).filePath(QStringLiteral("conflict.txt")),
+                       "header\nline-right\nfooter\n"));
+    QVERIFY(writeBytes(QDir(leftDir).filePath(QStringLiteral("only_left.txt")),
+                       "from-left-only\n"));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    window.launchWorkflow(QStringLiteral("foldermerge"));
+    QCoreApplication::processEvents();
+
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(stack != nullptr && tabs != nullptr);
+    auto* folderMerge = qobject_cast<FolderMergeDialog*>(stack->currentWidget());
+    QVERIFY(folderMerge != nullptr);
+    const int folderMergeTabIdx = tabs->currentIndex();
+
+    // FolderMergeDialog::setInputPath slots: 0=left, 1=base, 2=right, 3=output
+    folderMerge->setInputPath(0, leftDir);
+    folderMerge->setInputPath(1, baseDir);
+    folderMerge->setInputPath(2, rightDir);
+    folderMerge->setInputPath(3, outDir);
+    folderMerge->analyze();
+    QTRY_VERIFY_WITH_TIMEOUT(!folderMerge->busy(), 5000);
+
+    auto* results = folderMerge->findChild<QTableWidget*>(QStringLiteral("folderMergeResults"));
+    QVERIFY(results != nullptr);
+    int conflictRow = -1;
+    for (int r = 0; r < results->rowCount(); ++r) {
+        if (results->item(r, 0) && results->item(r, 0)->text().contains(QStringLiteral("conflict.txt"))) {
+            conflictRow = r;
+            break;
+        }
+    }
+    QVERIFY2(conflictRow >= 0, "conflict.txt row not found in FolderMergeDialog");
+    QVERIFY(results->item(conflictRow, 1)->text().contains(QString::fromUtf8("冲突")));
+
+    // Double-click conflict row -> CompareWindow opens TextMergeDialog with outputPath wired.
+    const int tabsBefore = tabs->count();
+    emit results->cellDoubleClicked(conflictRow, 0);
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->count(), tabsBefore + 1);
+    auto* textMerge = qobject_cast<TextMergeDialog*>(stack->currentWidget());
+    QVERIFY2(textMerge != nullptr, "Expected TextMergeDialog tab opened from FolderMergeDialog");
+    QTRY_VERIFY_WITH_TIMEOUT(!textMerge->busy(), 5000);
+
+    // Resolve conflict by choosing Left, then save directly to wired outputPath via saveResult().
+    auto* useLeftBtn = textMerge->findChild<QPushButton*>(QStringLiteral("useLeftConflictButton"));
+    QVERIFY2(useLeftBtn != nullptr, "useLeftConflictButton not found in TextMergeDialog");
+    QTRY_VERIFY_WITH_TIMEOUT(useLeftBtn->isEnabled(), 5000);
+    useLeftBtn->click();
+    QCoreApplication::processEvents();
+
+    QSignalSpy savedSpy(textMerge, &TextMergeDialog::mergedFileSaved);
+    QVERIFY(textMerge->saveResult());
+    QCOMPARE(savedSpy.count(), 1);
+    const QString expectedOutFile = QDir(outDir).filePath(QStringLiteral("conflict.txt"));
+    QCOMPARE(QDir::cleanPath(savedSpy.at(0).at(0).toString()), QDir::cleanPath(expectedOutFile));
+    const QByteArray mergedDisk = readBytes(expectedOutFile);
+    QVERIFY(mergedDisk.contains("line-left"));
+    QVERIFY(!mergedDisk.contains("<<<<<<<"));
+
+    // Verify FolderMergeDialog received callback and updated conflict.txt to Merged status.
+    tabs->setCurrentIndex(folderMergeTabIdx);
+    QCoreApplication::processEvents();
+    int updatedRow = -1;
+    for (int r = 0; r < results->rowCount(); ++r) {
+        if (results->item(r, 0) && results->item(r, 0)->text().contains(QStringLiteral("conflict.txt"))) {
+            updatedRow = r;
+            break;
+        }
+    }
+    QVERIFY(updatedRow >= 0);
+    QVERIFY2(results->item(updatedRow, 1)->text().contains(QString::fromUtf8("已手动合并")),
+             qPrintable(results->item(updatedRow, 1)->text()));
+
+    auto* filterCombo = folderMerge->findChild<QComboBox*>(QStringLiteral("folderMergeFilterCombo"));
+    QVERIFY(filterCombo != nullptr);
+    filterCombo->setCurrentIndex(2); // 仅已手动合并
+    QCoreApplication::processEvents();
+    QCOMPARE(results->rowCount(), 1);
+    QVERIFY(results->item(0, 0)->text().contains(QStringLiteral("conflict.txt")));
+}
+
+void ShellE2ETests::backgroundUnsavedTabsCloseGuard()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString txtLeft = dir.filePath(QStringLiteral("t_left.txt"));
+    const QString txtRight = dir.filePath(QStringLiteral("t_right.txt"));
+    const QString mBase = dir.filePath(QStringLiteral("m_base.txt"));
+    const QString mLeft = dir.filePath(QStringLiteral("m_left.txt"));
+    const QString mRight = dir.filePath(QStringLiteral("m_right.txt"));
+    const QString mOut = dir.filePath(QStringLiteral("m_out.txt"));
+    const QString binLeft = dir.filePath(QStringLiteral("b_left.bin"));
+    const QString binRight = dir.filePath(QStringLiteral("b_right.bin"));
+    QVERIFY(writeBytes(txtLeft, "orig-left\n"));
+    QVERIFY(writeBytes(txtRight, "orig-right\n"));
+    QVERIFY(writeBytes(mBase, "base\n"));
+    QVERIFY(writeBytes(mLeft, "left\n"));
+    QVERIFY(writeBytes(mRight, "right\n"));
+    QVERIFY(writeBytes(binLeft, QByteArray::fromHex("0102030405060708")));
+    QVERIFY(writeBytes(binRight, QByteArray::fromHex("0102030405060709")));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(stack != nullptr && tabs != nullptr);
+
+    // 1. Background Tab A: TextCompareDialog with unsaved edit.
+    window.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(textPage != nullptr);
+    textPage->setInputPath(false, txtLeft);
+    textPage->setInputPath(true, txtRight);
+    textPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
+    auto* editBtn = textPage->findChild<QPushButton*>(QStringLiteral("textEditButton"));
+    auto* leftEdit = textPage->findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+    QVERIFY(editBtn != nullptr && leftEdit != nullptr);
+    editBtn->click();
+    QCoreApplication::processEvents();
+    leftEdit->moveCursor(QTextCursor::End);
+    leftEdit->insertPlainText(QStringLiteral("bg-text-edit\n"));
+    QCoreApplication::processEvents();
+    QVERIFY(textPage->hasUnsavedChanges());
+
+    // 2. Background Tab B: TextMergeDialog with unsaved edit + bound outputPath.
+    window.launchWorkflow(QStringLiteral("merge"));
+    QCoreApplication::processEvents();
+    auto* mergePage = qobject_cast<TextMergeDialog*>(stack->currentWidget());
+    QVERIFY(mergePage != nullptr);
+    mergePage->setInputPath(0, mBase);
+    mergePage->setInputPath(1, mLeft);
+    mergePage->setInputPath(2, mRight);
+    mergePage->setOutputPath(mOut);
+    mergePage->startMerge();
+    QTRY_VERIFY_WITH_TIMEOUT(!mergePage->busy(), 5000);
+    auto* outEdit = mergePage->findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
+    QVERIFY(outEdit != nullptr);
+    outEdit->selectAll();
+    outEdit->insertPlainText(QStringLiteral("bg-merged-result\n"));
+    QCoreApplication::processEvents();
+    QVERIFY(mergePage->hasUnsavedChanges());
+
+    // 3. Background Tab C: BinaryComparePage with unsaved hex edit.
+    window.launchWorkflow(QStringLiteral("binary"));
+    QCoreApplication::processEvents();
+    auto* binPage = qobject_cast<BinaryComparePage*>(stack->currentWidget());
+    QVERIFY(binPage != nullptr);
+    binPage->openPair(binLeft, binRight, true);
+    QTRY_VERIFY_WITH_TIMEOUT(!binPage->busy(), 5000);
+    QVERIFY(binPage->leftHexView() != nullptr);
+    QVERIFY(binPage->leftHexView()->replaceByte(0, 0xAA));
+    QCoreApplication::processEvents();
+    QVERIFY(binPage->hasUnsavedEdits());
+
+    // 4. Switch active tab to a clean FolderCompareDialog so all 3 dirty tabs are in background.
+    window.launchWorkflow(QStringLiteral("folder"));
+    QCoreApplication::processEvents();
+    QVERIFY(qobject_cast<FolderCompareDialog*>(stack->currentWidget()) != nullptr);
+
+    // Cancel close -> window stays open and all 3 background edits remain intact.
+    clickNextMessageBox(QMessageBox::No);
+    QVERIFY(!window.close());
+    QCoreApplication::processEvents();
+    QVERIFY(window.isVisible());
+    QVERIFY(textPage->hasUnsavedChanges());
+    QVERIFY(mergePage->hasUnsavedChanges());
+    QVERIFY(binPage->hasUnsavedEdits());
+
+    // Save & close -> closeEvent asks Save/Discard/Cancel, then BinaryComparePage confirms byte overwrite.
+    QTimer modalHandler;
+    modalHandler.setInterval(20);
+    int modalStep = 0;
+    QObject::connect(&modalHandler, &QTimer::timeout, [&modalStep]() {
+        for (QWidget* w : QApplication::topLevelWidgets()) {
+            if (auto* box = qobject_cast<QMessageBox*>(w); box && box->isVisible()) {
+                const QMessageBox::StandardButton btnId =
+                    (modalStep == 0) ? QMessageBox::Save : QMessageBox::Yes;
+                if (QAbstractButton* btn = box->button(btnId)) {
+                    ++modalStep;
+                    btn->click();
+                    return;
+                }
+            }
+        }
+    });
+    modalHandler.start();
+    QVERIFY(window.close());
+    modalHandler.stop();
+    QCoreApplication::processEvents();
+    QVERIFY(!window.isVisible());
+    QCOMPARE(modalStep, 2);
+    QVERIFY(readBytes(txtLeft).contains("bg-text-edit"));
+    QVERIFY(readBytes(mOut).contains("bg-merged-result"));
+    const QByteArray savedBin = readBytes(binLeft);
+    QVERIFY(!savedBin.isEmpty());
+    QCOMPARE(static_cast<unsigned char>(savedBin.at(0)), static_cast<unsigned char>(0xAA));
+}
+
+void ShellE2ETests::all13ShortcutsRealDispatchAndMultiWindowBroadcast()
+{
+    apptheme::resetCustomShortcuts();
+    apptheme::resetDiffColors();
+    apptheme::setMode(apptheme::Mode::Light);
+    apptheme::setMonoFontSize(10);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString a = dir.filePath(QStringLiteral("s_a.txt"));
+    const QString b = dir.filePath(QStringLiteral("s_b.txt"));
+    QVERIFY(writeBytes(a, "same-1\ndiff-1-left\nsame-2\ndiff-2-left\nsame-3\n"));
+    QVERIFY(writeBytes(b, "same-1\ndiff-1-right\nsame-2\ndiff-2-right\nsame-3\n"));
+
+    CompareWindow win1;
+    CompareWindow win2;
+    win1.resize(1200, 760);
+    win2.resize(1200, 760);
+    win1.show();
+    win2.show();
+
+    win2.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+    auto* stack2 = win2.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack2 != nullptr);
+    auto* textPage = qobject_cast<TextCompareDialog*>(stack2->currentWidget());
+    QVERIFY(textPage != nullptr);
+    textPage->setInputPath(false, a);
+    textPage->setInputPath(true, b);
+    textPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
+
+    // Customize all 13 shortcuts + theme + mono font and broadcast via PreferencesBus.
+    const QVector<apptheme::ShortcutEntry> defs = apptheme::shortcutDefinitions();
+    QCOMPARE(defs.size(), 13);
+    const QStringList customSeqs = {
+        QStringLiteral("Ctrl+Alt+K"),
+        QStringLiteral("Ctrl+Alt+N"),
+        QStringLiteral("Ctrl+F5"),
+        QStringLiteral("Ctrl+Shift+Esc"),
+        QStringLiteral("Ctrl+F8"),
+        QStringLiteral("Ctrl+F7"),
+        QStringLiteral("Ctrl+Alt+F"),
+        QStringLiteral("Ctrl+Alt+H"),
+        QStringLiteral("Ctrl+Alt+G"),
+        QStringLiteral("Ctrl+Alt+P"),
+        QStringLiteral("Ctrl+Alt+D"),
+        QStringLiteral("Ctrl+Alt+T"),
+        QStringLiteral("Ctrl+Alt+C")
+    };
+    for (int i = 0; i < defs.size(); ++i) {
+        apptheme::setCustomShortcut(defs.at(i).id, customSeqs.at(i));
+    }
+    apptheme::setMode(apptheme::Mode::Dark);
+    apptheme::setMonoFontSize(13);
+    PreferencesBus::instance().notifyAllChanged();
+    QCoreApplication::processEvents();
+
+    // Multi-window broadcast verification.
+    QVERIFY(win1.isDarkTheme());
+    QVERIFY(win2.isDarkTheme());
+    auto* leftPreview = textPage->findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+    QVERIFY(leftPreview != nullptr);
+    QCOMPARE(leftPreview->font().pointSize(), 13);
+
+    // Helper to locate and trigger bound shortcut/action by customShortcutId on a window.
+    auto triggerBound = [](QWidget* root, const QString& id) -> bool {
+        for (QAction* act : root->findChildren<QAction*>()) {
+            if (act->property("customShortcutId").toString() == id) {
+                Q_ASSERT(act->shortcut() == QKeySequence(apptheme::customShortcut(id)));
+                act->trigger();
+                return true;
+            }
+        }
+        for (QShortcut* sc : root->findChildren<QShortcut*>()) {
+            if (sc->property("customShortcutId").toString() == id) {
+                Q_ASSERT(sc->key() == QKeySequence(apptheme::customShortcut(id)));
+                emit sc->activated();
+                return true;
+            }
+        }
+        return false;
+    };
+
+    // Verify all 13/13 IDs are bound with exact customized sequences across win1 + win2.
+    QSet<QString> verifiedIds;
+    for (CompareWindow* w : {&win1, &win2}) {
+        for (QAction* act : w->findChildren<QAction*>()) {
+            const QString id = act->property("customShortcutId").toString();
+            if (!id.isEmpty()) {
+                QCOMPARE(act->shortcut(), QKeySequence(apptheme::customShortcut(id)));
+                verifiedIds.insert(id);
+            }
+        }
+        for (QShortcut* sc : w->findChildren<QShortcut*>()) {
+            const QString id = sc->property("customShortcutId").toString();
+            if (!id.isEmpty()) {
+                QCOMPARE(sc->key(), QKeySequence(apptheme::customShortcut(id)));
+                verifiedIds.insert(id);
+            }
+        }
+    }
+    QCOMPARE(verifiedIds.size(), 13);
+
+    // Real dispatch verification of shell & text workflow shortcuts:
+    auto* stack1 = win1.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack1 != nullptr);
+
+    // 1. folderCompare
+    QVERIFY(triggerBound(&win1, QStringLiteral("folderCompare")));
+    QCoreApplication::processEvents();
+    QVERIFY(qobject_cast<FolderCompareDialog*>(stack1->currentWidget()) != nullptr);
+
+    // 2. textCompare
+    QVERIFY(triggerBound(&win1, QStringLiteral("textCompare")));
+    QCoreApplication::processEvents();
+    QVERIFY(qobject_cast<TextCompareDialog*>(stack1->currentWidget()) != nullptr);
+
+    // 3. clipboardCompare
+    QApplication::clipboard()->setText(QStringLiteral("clip-e2e-text"));
+    QVERIFY(triggerBound(&win1, QStringLiteral("clipboardCompare")));
+    QCoreApplication::processEvents();
+    QVERIFY(qobject_cast<TextCompareDialog*>(stack1->currentWidget()) != nullptr);
+
+    // 4. newWindow
+    const int topBefore = QApplication::topLevelWidgets().size();
+    QVERIFY(triggerBound(&win1, QStringLiteral("newWindow")));
+    QCoreApplication::processEvents();
+    CompareWindow* spawned = nullptr;
+    for (QWidget* w : QApplication::topLevelWidgets()) {
+        if (auto* cw = qobject_cast<CompareWindow*>(w); cw && cw != &win1 && cw != &win2) {
+            spawned = cw;
+            break;
+        }
+    }
+    QVERIFY2(spawned != nullptr && QApplication::topLevelWidgets().size() > topBefore,
+             "newWindow shortcut did not open a new CompareWindow");
+    spawned->close();
+    delete spawned;
+    QCoreApplication::processEvents();
+
+    // 5. cmdPalette (opens modal dialog -> auto-dismiss and assert it appeared)
+    bool paletteOpened = false;
+    QTimer::singleShot(0, [&paletteOpened]() {
+        for (QWidget* w : QApplication::topLevelWidgets()) {
+            if (auto* dlg = qobject_cast<QDialog*>(w); dlg && dlg->isVisible()) {
+                paletteOpened = true;
+                dlg->reject();
+                return;
+            }
+        }
+    });
+    QVERIFY(triggerBound(&win1, QStringLiteral("cmdPalette")));
+    QCoreApplication::processEvents();
+    QVERIFY2(paletteOpened, "cmdPalette shortcut did not open command palette dialog");
+
+    // 6-13. Text workflow shortcuts on win2: find, replace, nextDiff, prevDiff, recompare, cancelTask, goToLine, printPreview
+    auto* findBar = textPage->findChild<QWidget*>(QStringLiteral("textFindBar"));
+    auto* replaceRow = textPage->findChild<QWidget*>(QStringLiteral("textReplaceRow"));
+    QVERIFY(findBar != nullptr && replaceRow != nullptr);
+
+    QVERIFY(triggerBound(textPage, QStringLiteral("find")));
+    QCoreApplication::processEvents();
+    QVERIFY(findBar->isVisible());
+
+    QVERIFY(triggerBound(textPage, QStringLiteral("replace")));
+    QCoreApplication::processEvents();
+    QVERIFY(findBar->isVisible());
+    QVERIFY(replaceRow->isVisible());
+
+    QVERIFY(triggerBound(textPage, QStringLiteral("nextDiff")));
+    QCoreApplication::processEvents();
+    QVERIFY(triggerBound(textPage, QStringLiteral("prevDiff")));
+    QCoreApplication::processEvents();
+
+    QVERIFY(triggerBound(&win2, QStringLiteral("recompare")));
+    QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
+
+    QVERIFY(triggerBound(&win2, QStringLiteral("cancelTask")));
+    QCoreApplication::processEvents();
+
+    // goToLine opens modal input dialog -> auto-dismiss and assert it opened.
+    bool goToOpened = false;
+    QTimer::singleShot(0, [&goToOpened]() {
+        for (QWidget* w : QApplication::topLevelWidgets()) {
+            if (auto* dlg = qobject_cast<QDialog*>(w); dlg && dlg->isVisible()) {
+                goToOpened = true;
+                dlg->reject();
+                return;
+            }
+        }
+    });
+    QVERIFY(triggerBound(textPage, QStringLiteral("goToLine")));
+    QCoreApplication::processEvents();
+    QVERIFY2(goToOpened, "goToLine shortcut did not open jump dialog");
+
+    // printPreview shortcut is bound on win2 (verify QShortcut exists with customized sequence).
+    QShortcut* printSc = nullptr;
+    for (QShortcut* sc : win2.findChildren<QShortcut*>()) {
+        if (sc->property("customShortcutId").toString() == QLatin1String("printPreview")) {
+            printSc = sc;
+            break;
+        }
+    }
+    QVERIFY(printSc != nullptr);
+    QCOMPARE(printSc->key(), QKeySequence(QStringLiteral("Ctrl+Alt+P")));
+
+    // Clean defaults restore
+    apptheme::resetCustomShortcuts();
+    apptheme::resetDiffColors();
+    apptheme::setMode(apptheme::Mode::Light);
+    apptheme::setMonoFontSize(10);
+    PreferencesBus::instance().notifyAllChanged();
+}
+
+void ShellE2ETests::all11WorkflowPagesContractInShell()
+{
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != nullptr);
+
+    const QStringList workflows = {
+        QStringLiteral("binary"),
+        QStringLiteral("text"),
+        QStringLiteral("merge"),
+        QStringLiteral("folder"),
+        QStringLiteral("foldermerge"),
+        QStringLiteral("table"),
+        QStringLiteral("image"),
+        QStringLiteral("archive"),
+        QStringLiteral("executable"),
+        QStringLiteral("media"),
+        QStringLiteral("registry")
+    };
+
+    for (const QString& wf : workflows) {
+        window.launchWorkflow(wf);
+        QCoreApplication::processEvents();
+        QWidget* pageWidget = stack->currentWidget();
+        QVERIFY2(pageWidget != nullptr, qPrintable(QStringLiteral("Null page for ") + wf));
+        auto* iface = dynamic_cast<IWorkflowPage*>(pageWidget);
+        QVERIFY2(iface != nullptr, qPrintable(QStringLiteral("Page does not implement IWorkflowPage: ") + wf));
+        QVERIFY2(!iface->workflowId().isEmpty(), qPrintable(QStringLiteral("Empty workflowId for ") + wf));
+    }
+
+    // Broadcast live preference change across all 11 mounted workflow pages.
+    apptheme::setMode(apptheme::Mode::Dark);
+    apptheme::setMonoFontSize(12);
+    PreferencesBus::instance().notifyAllChanged();
+    QCoreApplication::processEvents();
+
+    apptheme::setMode(apptheme::Mode::Light);
+    apptheme::setMonoFontSize(10);
+    PreferencesBus::instance().notifyAllChanged();
+    QCoreApplication::processEvents();
+}
+
+int main(int argc, char** argv)
+{
+    bfctest::BfcUiTestApp testApp(argc, argv);
+    if (!testApp.isValid()) {
+        return 1;
+    }
+    ShellE2ETests suite;
+    return QTest::qExec(&suite, argc, argv);
+}
+
+#include "test_shell_e2e.moc"

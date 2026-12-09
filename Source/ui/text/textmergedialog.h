@@ -67,6 +67,7 @@ public:
     bool saveResult();
     void setOutputPath(const QString& path);
     QString outputPath() const { return outputPath_; }
+    Q_INVOKABLE void startMerge();
     void startTwoWayMerge(const QString& leftPath, const QString& rightPath);
     bool adoptSelectionFrom(bool rightSide);
     bool canPrint() const;
@@ -89,7 +90,6 @@ private slots:
     void browseBase();
     void browseLeft();
     void browseRight();
-    void startMerge();
     void updateProgress(quint64 totalInputBytes,
                         quint64 inputBytesRead,
                         quint64 conflictsFound);

@@ -1,6 +1,6 @@
 # Compare 对比大师 — 迭代总计划（V5.7 → v6.0 → v6.1 → v6.2）
 
-更新日期：2026-12-07 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前基线：**v6.0.0**（`Final_Releases/v6.0.0_20261207_152000`，Tag `v6.0.0`，本地主干已合入 `v6.0.1` 缩放热修 `489ba31`） · 工程规则：[AGENTS.md](AGENTS.md)
+更新日期：2026-12-09 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前基线：**v6.1.0**（`Final_Releases/v6.1.0_20261209_124000`，Tag `v6.1.0`，含 `v6.0.1` 缩放热修与全 5 批次二维架构/BC5 对标升级） · 工程规则：[AGENTS.md](AGENTS.md)
 
 ## 1. 产品定位与边界
 
@@ -66,7 +66,7 @@
 | **v6.1.0-2** | **二进制模块独立与 BC5 升级**<br/>`bfc_ui_binary` | 1. **废除共享 `binaryPage_` 并发隐患**：从 `comparewindow.cpp`（8811 行）完整剥离独立 `BinaryComparePage` + `HexSearchBar` + `HexInspectorBar`（每标签独立实例与独立比对/搜索线程，消除多二进制标签并发串台，根治 `closeEvent` 漏检后台二进制标签修改，宿主缩减 3244 行）；<br/>2. **对标 BC5 Hex 核心升级**：支持**增删字节虚拟空隙对齐渲染**与**对侧内存未保存修改实时联动**（取消 `paintEvent` 每帧开磁盘文件）；新增**选区/差异块一键左↔右复制合并**与**内联查找栏**（取代双弹窗）；修复 `Up`/`Down` 光标导航、关闭上限后的磁盘空读 I/O，持久化 Hex 字号/列宽/ASCII 偏好，补齐独立 T2 单测 `test_binarycomparepage`。 | L1（`binary` + `shell`） | 已完成 |
 | **v6.1.0-3** | **目录与表格安全及 BC5 补齐**<br/>`bfc_ui_folder` / `bfc_ui_table` | 1. **Table 数据安全清零（P1）**：接入 `AtomicDocumentWriter` 原编码（UTF-8/GBK/GB18030/UTF-16）CSV 单元格写回，读取原始完整字段与映射后真实物理列（根治 96 字截断写回、错列与 GBK 乱码），修复列数不等时表头对齐失效；<br/>2. **Folder / Sync / Merge 闭环**：原子收口 `entries_`/Model 更新（修复单文件 `ReadError` 脱节）；修复 Sync 下拉框回调自析构 UAF、硬编码 `2000ms` 容差与空目录跳过；拆出独立 `FolderFilterBar`（支持 `node_modules`/`.git` 目录段匹配与枚举剪枝、内置忽略预设、过滤历史持久化）；目录快照与 FolderMerge 扫描/复制全部改走 `AsyncTaskHost` 后台可取消任务；归档/快照虚拟路径双击自动解压临时只读文件直开比对；开放规则比较子项与“选较新/选孤立”；通过 `bfc_shell` 强类型协议打通 **Folder Merge ↔ Text Merge 完整回传闭环**（带 `outputPath`、`Merged` 状态、非空目录确认、多选批量裁决与筛选栏）。 | L1（`folder` + `table`） | 已完成 |
 | **v6.1.0-4** | **文本与三方合并对标 BC5 升级**<br/>`bfc_ui_text` | 1. **词法下沉与查找组件抽离**：在 `bfc_algorithms` 建立统一跨行状态机词法扫描器（同时驱动语法高亮与语言感知“忽略注释”，修复 `Plain` 误落 `Pascal` 分支、补齐跨行块注释及 YAML/Shell/PS1/CMake），抽离独立 `TextFindBar` 为 `textcomparedialog.cpp` 减负；<br/>2. **Text Compare 精细体验**：修复查找右侧失焦与视图行号误报，补齐双侧/整词/匹配计数、**同行多处字符差异跳转**与 **JSON/XML/INI 结构化状态标识及一键规范化导出**；<br/>3. **Text Merge 对标 BC5 重塑**：以动态 `QTextBlock` 区间标记替代静态字节偏移（手改不再破坏剩余冲突导航），`QTextCursor` 局部替换保留完整 `Ctrl+Z` 撤销栈，绑定 `outputPath` 一键 `Ctrl+S`，三源窗格补齐行号与随冲突跳转联动滚动。 | L1（`text`） | 已完成 |
-| **v6.1.0-5** | **宿主测试拆分、CI 绿灯与 L2 正式发版**<br/>全模块 L2 | 将 `test_comparewindow` 按专题补齐跨工作流/多标签未保存/13 项快捷键端到端套件；执行清洁全量构建、完整 CTest（A5/A6 双向守卫）、QmlLint、依赖审计、100%/150% 实窗、Inno Setup 封包与 clean-PATH 验机；补齐 `README.md` 精简英文摘要与 `Source/release/v6.1.0/` 发行说明，打 Tag `v6.1.0` 并连同 `v6.0.1` 补丁推送 GitHub + Gitee 双远端，核验 GitHub Actions CI 绿灯。 | L2 | 待开始 |
+| **v6.1.0-5** | **宿主测试拆分、CI 绿灯与 L2 正式发版**<br/>全模块 L2 | 将 `test_comparewindow` 按专题拆分为模块化文件并新增独立 `test_shell_e2e` 套件（跨工作流 `FolderMerge ↔ TextMerge` 全链路、后台多标签未保存关闭拦截、13/13 快捷键真实触发与多窗口广播、11 类页面契约）；执行清洁全量构建（`399/399`）、完整 CTest（`51/51`，含 A5/A6 双向守卫）、QmlLint、依赖审计（211 文件）、100%/150% 实窗回归（主窗各 `55/55` + 8 模块 16 轮，全部 `stderr=empty`）、Inno Setup 封包（`v6.1.0_20261209_124000`，零 ZIP）与 clean-PATH 验机；补齐 `README.md` 精简英文摘要与 `Source/release/v6.1.0/` 发行说明，打 Tag `v6.1.0` 并推送 GitHub + Gitee 双远端。 | L2 | 已完成 |
 
 ### v6.2.0 — 基于模块化新底座的四大 BC5 护城河超越专项（远期规划）
 - **`v6.2.0-1` (`bfc_ui_text`) — Text Compare 对齐态原生实时编辑**：引入虚拟对齐占位行文档映射，实现“对齐 + 直接打字编辑 + 采纳差异块不失对齐 + 筛选视图 + 完整 `Ctrl+Z`”共存。

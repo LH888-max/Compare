@@ -2674,6 +2674,9 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
                                         showStatus(text("已将合并结果回传到文件夹合并：%1").arg(relPath), 8000);
                                     }
                                 });
+                        if (!leftPath.isEmpty() && !rightPath.isEmpty()) {
+                            tm->startMerge();
+                        }
                     }
                 });
         return page;

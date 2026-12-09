@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 6.0.0.0 LANGUAGES CXX RC)
+project(Compare VERSION 6.1.0.0 LANGUAGES CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -682,7 +682,11 @@ target_link_libraries(test_printbus PRIVATE bfc_ui_binary bfc_ui_image)
 
 # T3 Shell integration tests (bfc_shell + bfc_ui_test_support)
 add_bfc_test(compare_window_ui_tests test_comparewindow_ui comparewindow bfc_shell)
-target_sources(test_comparewindow_ui PRIVATE compare_app/compare_resources.qrc)
+target_sources(test_comparewindow_ui PRIVATE
+    compare_window_ui_tests/test_comparewindow.h
+    compare_window_ui_tests/test_comparewindow_drops.cpp
+    compare_window_ui_tests/test_comparewindow_workflows.cpp
+    compare_app/compare_resources.qrc)
 target_link_libraries(test_comparewindow_ui PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers
     Qt6::QuickWidgets Qt6::Quick Qt6::Qml)
@@ -691,6 +695,12 @@ if(NOT BFC_OFFSCREEN_TESTS)
         SKIP_REGULAR_EXPRESSION "UITEST_SKIPPED_HOST_LIMIT"
         ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_QUICK_BACKEND=software")
 endif()
+
+add_bfc_test(compare_window_ui_tests test_shell_e2e shell_e2e bfc_shell)
+target_sources(test_shell_e2e PRIVATE compare_app/compare_resources.qrc)
+target_link_libraries(test_shell_e2e PRIVATE
+    bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers
+    Qt6::QuickWidgets Qt6::Quick Qt6::Qml)
 
 add_bfc_test(responsive_ui_tests test_responsivecommands responsivecommands bfc_shell)
 target_sources(test_responsivecommands PRIVATE compare_app/compare_resources.qrc)
