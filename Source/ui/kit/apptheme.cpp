@@ -1,4 +1,5 @@
 #include "apptheme.h"
+#include "settingsstore.h"
 
 #include <QApplication>
 #include <QFontDatabase>
@@ -25,14 +26,12 @@ namespace apptheme {
 
 namespace {
 
-constexpr const char* kSettingsOrg = "LiHao";
-constexpr const char* kSettingsApp = "Compare";
-constexpr const char* kThemeModeKey = "appearance/themeMode";
-constexpr const char* kAccentModeKey = "appearance/accentMode";
-constexpr const char* kClassicMenuKey = "appearance/classicMenu";
-constexpr const char* kStartupPageKey = "appearance/startupPage";
-constexpr const char* kMonoFontKey = "appearance/monoFontFamily";
-constexpr const char* kMonoSizeKey = "appearance/monoFontSize";
+constexpr const char* kThemeModeKey = settingsstore::kThemeMode;
+constexpr const char* kAccentModeKey = settingsstore::kAccentMode;
+constexpr const char* kClassicMenuKey = settingsstore::kClassicMenu;
+constexpr const char* kStartupPageKey = settingsstore::kStartupPage;
+constexpr const char* kMonoFontKey = settingsstore::kMonoFontFamily;
+constexpr const char* kMonoSizeKey = settingsstore::kMonoFontSize;
 
 struct ThemeCache {
     bool modeValid = false;
@@ -650,10 +649,7 @@ Mode currentMode()
 {
     ThemeCache& c = themeCache();
     if (!c.modeValid) {
-        const QSettings settings(QSettings::defaultFormat(),
-                                 QSettings::UserScope,
-                                 QString::fromLatin1(kSettingsOrg),
-                                 QString::fromLatin1(kSettingsApp));
+        const QSettings settings = settingsstore::open();
         c.mode = parseMode(settings.value(QString::fromLatin1(kThemeModeKey),
                                           QStringLiteral("system")).toString());
         c.modeValid = true;
@@ -663,10 +659,7 @@ Mode currentMode()
 
 void setMode(Mode mode)
 {
-    QSettings settings(QSettings::defaultFormat(),
-                       QSettings::UserScope,
-                       QString::fromLatin1(kSettingsOrg),
-                       QString::fromLatin1(kSettingsApp));
+    QSettings settings = settingsstore::open();
     settings.setValue(QString::fromLatin1(kThemeModeKey), modeKey(mode));
     settings.remove(QStringLiteral("appearance/darkTheme"));
     settings.sync();
@@ -706,10 +699,7 @@ AccentMode currentAccentMode()
 {
     ThemeCache& c = themeCache();
     if (!c.accentModeValid) {
-        const QSettings settings(QSettings::defaultFormat(),
-                                 QSettings::UserScope,
-                                 QString::fromLatin1(kSettingsOrg),
-                                 QString::fromLatin1(kSettingsApp));
+        const QSettings settings = settingsstore::open();
         c.accentMode = parseAccentMode(settings.value(QString::fromLatin1(kAccentModeKey),
                                                       QStringLiteral("brand")).toString());
         c.accentModeValid = true;
@@ -719,10 +709,7 @@ AccentMode currentAccentMode()
 
 void setAccentMode(AccentMode mode)
 {
-    QSettings settings(QSettings::defaultFormat(),
-                       QSettings::UserScope,
-                       QString::fromLatin1(kSettingsOrg),
-                       QString::fromLatin1(kSettingsApp));
+    QSettings settings = settingsstore::open();
     settings.setValue(QString::fromLatin1(kAccentModeKey), accentModeKey(mode));
     settings.sync();
     clearThemeCache();
@@ -731,58 +718,40 @@ void setAccentMode(AccentMode mode)
 
 bool classicMenu()
 {
-    const QSettings settings(QSettings::defaultFormat(),
-                             QSettings::UserScope,
-                             QString::fromLatin1(kSettingsOrg),
-                             QString::fromLatin1(kSettingsApp));
+    const QSettings settings = settingsstore::open();
     return settings.value(QString::fromLatin1(kClassicMenuKey), false).toBool();
 }
 
 void setClassicMenu(bool enabled)
 {
-    QSettings settings(QSettings::defaultFormat(),
-                       QSettings::UserScope,
-                       QString::fromLatin1(kSettingsOrg),
-                       QString::fromLatin1(kSettingsApp));
+    QSettings settings = settingsstore::open();
     settings.setValue(QString::fromLatin1(kClassicMenuKey), enabled);
     settings.sync();
 }
 
 QString startupPage()
 {
-    const QSettings settings(QSettings::defaultFormat(),
-                             QSettings::UserScope,
-                             QString::fromLatin1(kSettingsOrg),
-                             QString::fromLatin1(kSettingsApp));
+    const QSettings settings = settingsstore::open();
     return normalizeStartupPage(settings.value(QString::fromLatin1(kStartupPageKey),
                                                QStringLiteral("home")).toString());
 }
 
 void setStartupPage(const QString& page)
 {
-    QSettings settings(QSettings::defaultFormat(),
-                       QSettings::UserScope,
-                       QString::fromLatin1(kSettingsOrg),
-                       QString::fromLatin1(kSettingsApp));
+    QSettings settings = settingsstore::open();
     settings.setValue(QString::fromLatin1(kStartupPageKey), normalizeStartupPage(page));
     settings.sync();
 }
 
 QString monoFontFamily()
 {
-    const QSettings settings(QSettings::defaultFormat(),
-                             QSettings::UserScope,
-                             QString::fromLatin1(kSettingsOrg),
-                             QString::fromLatin1(kSettingsApp));
+    const QSettings settings = settingsstore::open();
     return settings.value(QString::fromLatin1(kMonoFontKey)).toString().trimmed();
 }
 
 void setMonoFontFamily(const QString& family)
 {
-    QSettings settings(QSettings::defaultFormat(),
-                       QSettings::UserScope,
-                       QString::fromLatin1(kSettingsOrg),
-                       QString::fromLatin1(kSettingsApp));
+    QSettings settings = settingsstore::open();
     if (family.trimmed().isEmpty()) {
         settings.remove(QString::fromLatin1(kMonoFontKey));
     } else {
@@ -794,20 +763,14 @@ void setMonoFontFamily(const QString& family)
 
 int monoFontSize()
 {
-    const QSettings settings(QSettings::defaultFormat(),
-                             QSettings::UserScope,
-                             QString::fromLatin1(kSettingsOrg),
-                             QString::fromLatin1(kSettingsApp));
+    const QSettings settings = settingsstore::open();
     const int val = settings.value(QString::fromLatin1(kMonoSizeKey), 10).toInt();
     return qBound(8, val, 24);
 }
 
 void setMonoFontSize(int pointSize)
 {
-    QSettings settings(QSettings::defaultFormat(),
-                       QSettings::UserScope,
-                       QString::fromLatin1(kSettingsOrg),
-                       QString::fromLatin1(kSettingsApp));
+    QSettings settings = settingsstore::open();
     settings.setValue(QString::fromLatin1(kMonoSizeKey), qBound(8, pointSize, 24));
     settings.sync();
     clearThemeCache();
@@ -894,10 +857,7 @@ QFont monoFont(int pointSize)
 {
     ThemeCache& c = themeCache();
     if (!c.monoMetaValid) {
-        const QSettings settings(QSettings::defaultFormat(),
-                                 QSettings::UserScope,
-                                 QString::fromLatin1(kSettingsOrg),
-                                 QString::fromLatin1(kSettingsApp));
+        const QSettings settings = settingsstore::open();
         c.monoFamily = settings.value(QString::fromLatin1(kMonoFontKey)).toString().trimmed();
         c.monoSize = settings.value(QString::fromLatin1(kMonoSizeKey), -1).toInt();
 
@@ -1386,8 +1346,7 @@ QColor diffColor(DiffColorRole role, bool dark)
     if (it != cache.constEnd()) {
         return it.value();
     }
-    QSettings s(QSettings::defaultFormat(), QSettings::UserScope,
-                QStringLiteral("LiHao"), QStringLiteral("Compare"));
+    QSettings s = settingsstore::open();
     const QString key = QStringLiteral("diffPalette/%1/%2")
                             .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"),
                                  diffRoleKey(role));
@@ -1401,8 +1360,7 @@ QColor diffColor(DiffColorRole role, bool dark)
 void setDiffColor(DiffColorRole role, const QColor& color, bool dark)
 {
     if (!color.isValid()) return;
-    QSettings s(QSettings::defaultFormat(), QSettings::UserScope,
-                QStringLiteral("LiHao"), QStringLiteral("Compare"));
+    QSettings s = settingsstore::open();
     const QString key = QStringLiteral("diffPalette/%1/%2")
                             .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"),
                                  diffRoleKey(role));
@@ -1413,8 +1371,7 @@ void setDiffColor(DiffColorRole role, const QColor& color, bool dark)
 
 void resetDiffColors()
 {
-    QSettings s(QSettings::defaultFormat(), QSettings::UserScope,
-                QStringLiteral("LiHao"), QStringLiteral("Compare"));
+    QSettings s = settingsstore::open();
     s.remove(QStringLiteral("diffPalette"));
     s.sync();
     diffColorCache().clear();
@@ -1441,8 +1398,7 @@ QVector<ShortcutEntry> shortcutDefinitions()
 
 QString customShortcut(const QString& id)
 {
-    QSettings s(QSettings::defaultFormat(), QSettings::UserScope,
-                QStringLiteral("LiHao"), QStringLiteral("Compare"));
+    QSettings s = settingsstore::open();
     const QString val = s.value(QStringLiteral("shortcuts/") + id).toString().trimmed();
     if (!val.isEmpty()) return val;
     for (const auto& def : shortcutDefinitions()) {
@@ -1453,16 +1409,14 @@ QString customShortcut(const QString& id)
 
 void setCustomShortcut(const QString& id, const QString& sequence)
 {
-    QSettings s(QSettings::defaultFormat(), QSettings::UserScope,
-                QStringLiteral("LiHao"), QStringLiteral("Compare"));
+    QSettings s = settingsstore::open();
     s.setValue(QStringLiteral("shortcuts/") + id, sequence.trimmed());
     s.sync();
 }
 
 void resetCustomShortcuts()
 {
-    QSettings s(QSettings::defaultFormat(), QSettings::UserScope,
-                QStringLiteral("LiHao"), QStringLiteral("Compare"));
+    QSettings s = settingsstore::open();
     s.remove(QStringLiteral("shortcuts"));
     s.sync();
 }

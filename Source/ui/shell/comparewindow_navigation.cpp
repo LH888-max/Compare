@@ -1,4 +1,5 @@
 #include "comparewindow_internal.h"
+#include "workflowrouter.h"
 
 using namespace comparewindow_detail;
 
@@ -201,26 +202,7 @@ QString CompareWindow::childTitle(const QString& leftPath,
 QString CompareWindow::routeForFiles(const QString& leftPath,
                                      const QString& rightPath) const
 {
-    const bool singleSide = leftPath.isEmpty() != rightPath.isEmpty();
-    const QString routeLeft = leftPath.isEmpty() ? rightPath : leftPath;
-    const QString routeRight = rightPath.isEmpty() ? leftPath : rightPath;
-    const QString wf = formatregistry::routeWorkflow(routeLeft, routeRight);
-    if (singleSide) {
-        if (wf == QLatin1String("text") || wf == QLatin1String("image")) {
-            return wf;
-        }
-        if (wf == QLatin1String("registry")) {
-            return QStringLiteral("text");
-        }
-        if (wf == QLatin1String("table")) {
-            const QString ext = QFileInfo(routeLeft).suffix().toLower();
-            if (ext != QLatin1String("xlsx")) {
-                return QStringLiteral("text");
-            }
-        }
-        return QStringLiteral("binary");
-    }
-    return wf;
+    return workflowrouter::routeFiles(leftPath, rightPath);
 }
 
 void CompareWindow::syncChildActions()

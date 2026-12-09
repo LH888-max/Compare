@@ -72,7 +72,7 @@
 #include <QQuickStyle>
 #include <QQuickItem>
 #include <QQuickWidget>
-#include <QSettings>
+#include "settingsstore.h"
 #include <QSet>
 #include <QShortcut>
 #include <QShowEvent>
@@ -113,10 +113,7 @@ inline QString text(const char* value)
 
 inline QSettings compareSettings()
 {
-    return QSettings(QSettings::defaultFormat(),
-                     QSettings::UserScope,
-                     QStringLiteral("LiHao"),
-                     QStringLiteral("Compare"));
+    return settingsstore::open();
 }
 
 const int kHomeSessionLimit = 12;

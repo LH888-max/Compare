@@ -1,6 +1,6 @@
 # Compare 对比大师 — 迭代总计划（V5.7 → v6.0 → v6.1 → v6.2）
 
-更新日期：2026-12-09 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前基线：**v6.1.0**（`Final_Releases/v6.1.0_20261209_124000`，Tag `v6.1.0`，含 `v6.0.1` 缩放热修与全 5 批次二维架构/BC5 对标升级） · 工程规则：[AGENTS.md](AGENTS.md)
+更新日期：2026-12-09 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前基线：**v6.1.1**（`Final_Releases/v6.1.1_20261209_144500`，Tag `v6.1.1`，全 6 批架构清债与五大底座 100% 收口 + 9/9 CMake 棘轮守卫） · 工程规则：[AGENTS.md](AGENTS.md)
 
 ## 1. 产品定位与边界
 
@@ -77,7 +77,7 @@
 | **Arch-3** | **P1 原子落盘统一与写盘守卫** | 合并 `textedit::TextDocumentSnapshot` 到 `atomicwriter::FileSnapshot`；补齐 `textmerge::saveMergedText` 外部修改校验；`hexviewwidget`/`printbus` 与 4 份报告/会话写盘收口到 `atomicwriter`；`TableCompareDialog::writeDetailCell` 移出 GUI 主线程；CMake 增加 `QSaveFile` 白名单与已迁模块 `QThread` 守卫。 | L1（底座全量） | 已完成 |
 | **Arch-4** | **P1 `CompareWindow` 拆分减负** | 按职责拆分 `comparewindow.cpp`（5683→1130 行）为 `comparewindow` / `comparewindow_tabs` / `comparewindow_home` / `comparewindow_navigation` / `comparewindow_sessions` + `comparewindow_internal.h`。 | L1（底座全量） | 已完成 |
 | **Arch-5** | **P0-2/P1 `Folder`/`Text`/`Binary` 迁移 `AsyncTaskHost` + `TextCompareDialog` 拆分** | 将 `Folder`/`Text`/`Binary` 全部迁到 `AsyncTaskHost`，删除剩余 6 个旧线程类并上全库 CMake 守卫禁止 `Source/ui/**` 与 `Source/src/**`（除 `asynctaskhost.cpp`）出现裸 `QThread`；拆分 `TextCompareDialog`（6837 行）为多域文件。 | L1（模块） | 已完成 |
-| **Arch-6** | **P2 分层纠偏、机械棘轮守卫、CI 修复与 L2 收口** | 公共文件路由下沉 `bfc_application`（CLI/GUI 共用）、纠偏层次、抽离 `Source/cmake/legacy_guards.cmake` 棘轮守卫并收紧 A5 源码正则、重构 `Source/tests/`（或规范目录布局）、修复 CI `vswhere`/QmlLint、更新 `AGENTS.md` 根目录规则并完成全量 L2 验收。 | L2 | 进行中 |
+| **Arch-6** | **P2 分层纠偏、机械棘轮守卫、CI 修复与 L2 收口** | 公共文件路由下沉 `bfc_application`（CLI `--auto-compare` 与 GUI 共用）、拆分 `bfc_io` 层、Windows 控制台取消下沉 `consolecancel`、UI 用户设置收口 `settingsstore`、抽离 `Source/cmake/legacy_guards.cmake`（A5 Qt 白名单 + 核心层头文件单向可见性 + 9/9 棘轮守卫）、测试目录物理重组为 `Source/tests/{t1_core,t2_ui,t3_shell}/`、修复 CI `ilammy/msvc-dev-cmd@v1` 与 `qmllint`、更新 `AGENTS.md` 并完成 `v6.1.1` 全量 L2 发布。 | L2 | 已完成 |
 
 ### v6.2.0 — 基于模块化新底座的四大 BC5 护城河超越专项（远期规划）
 - **`v6.2.0-1` (`bfc_ui_text`) — Text Compare 对齐态原生实时编辑**：引入虚拟对齐占位行文档映射，实现“对齐 + 直接打字编辑 + 采纳差异块不失对齐 + 筛选视图 + 完整 `Ctrl+Z`”共存。

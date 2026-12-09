@@ -570,6 +570,32 @@ int main(int argc, char* argv[])
                                                 "phase=合并比较 entries=2 total=2").toUtf8()),
                          "real archive CLI process should emit UTF-8 JSON and final progress");
 
+    // Arch-6: real Compare.exe process --auto-compare end-to-end routing
+    failures += !require(runProcess(
+                             executable,
+                             QStringList() << QStringLiteral("--auto-compare")
+                                           << folderLeft << folderRight,
+                             &exitCode,
+                             &output,
+                             &errors)
+                         && exitCode == 0
+                         && QJsonDocument::fromJson(output.trimmed()).object()
+                                .value(QStringLiteral("mode")).toString()
+                             == QStringLiteral("folder"),
+                         "real CLI process --auto-compare should route directories via shared workflowrouter");
+    failures += !require(runProcess(
+                             executable,
+                             QStringList() << QStringLiteral("--auto-compare")
+                                           << imageLeft << imageRight,
+                             &exitCode,
+                             &output,
+                             &errors)
+                         && exitCode == 1
+                         && QJsonDocument::fromJson(output.trimmed()).object()
+                                .value(QStringLiteral("mode")).toString()
+                             == QStringLiteral("image"),
+                         "real CLI process --auto-compare should route PNG files via shared workflowrouter");
+
     bool repeatedLaunchesPassed = true;
     for (int launch = 0; launch < 20; ++launch) {
         if (!runProcess(executable,

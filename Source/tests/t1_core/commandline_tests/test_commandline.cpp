@@ -1,5 +1,6 @@
 #include "commandline.h"
 #include "filecomparer.h"
+#include "workflowrouter.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -1288,6 +1289,62 @@ int main(int argc, char* argv[])
         failures += !require(exitCode == commandline::DifferentExit && tf.open(QIODevice::ReadOnly)
                                  && QString::fromUtf8(tf.readAll()).contains(QStringLiteral("<!DOCTYPE html>")),
                              "text CLI --report *.html should write a standalone HTML report");
+    }
+
+    // Arch-6: Unified workflowrouter + CLI --auto-compare dispatch
+    {
+        const QString autoDirA = directory.filePath(QStringLiteral("auto_dir_a"));
+        const QString autoDirB = directory.filePath(QStringLiteral("auto_dir_b"));
+        QDir().mkpath(autoDirA);
+        QDir().mkpath(autoDirB);
+        writeFile(QDir(autoDirA).filePath(QStringLiteral("k.txt")), QByteArray("same"));
+        writeFile(QDir(autoDirB).filePath(QStringLiteral("k.txt")), QByteArray("same"));
+        const QString autoTxtA = directory.filePath(QStringLiteral("auto_a.txt"));
+        const QString autoTxtB = directory.filePath(QStringLiteral("auto_b.txt"));
+        const QString autoCsvA = directory.filePath(QStringLiteral("auto_a.csv"));
+        const QString autoCsvB = directory.filePath(QStringLiteral("auto_b.csv"));
+        const QString autoBinA = directory.filePath(QStringLiteral("auto_a.bin"));
+        const QString autoBinB = directory.filePath(QStringLiteral("auto_b.bin"));
+        writeFile(autoTxtA, QByteArray("hello\n"));
+        writeFile(autoTxtB, QByteArray("hello\n"));
+        writeFile(autoCsvA, QByteArray("a,b\n1,2\n"));
+        writeFile(autoCsvB, QByteArray("a,b\n1,3\n"));
+        writeFile(autoBinA, QByteArray("\x01\x02\x03", 3));
+        writeFile(autoBinB, QByteArray("\x01\x02\x04", 3));
+
+        failures += !require(workflowrouter::routePaths(autoDirA, autoDirB) == QLatin1String("folder")
+                                 && workflowrouter::routePaths(autoTxtA, autoTxtB) == QLatin1String("text")
+                                 && workflowrouter::routePaths(autoCsvA, autoCsvB) == QLatin1String("table")
+                                 && workflowrouter::routePaths(autoBinA, autoBinB) == QLatin1String("binary")
+                                 && workflowrouter::routeFiles(autoTxtA, QString()) == QLatin1String("text"),
+                             "workflowrouter should classify folders, text, table, binary and single-side paths");
+
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--auto-compare")
+                          << autoDirA << autoDirB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::EqualExit
+                                 && parseJson(output).value(QStringLiteral("mode")).toString()
+                                     == QStringLiteral("folder"),
+                             "CLI --auto-compare should route two directories to folder mode");
+
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--auto-compare")
+                          << autoCsvA << autoCsvB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::DifferentExit
+                                 && parseJson(output).value(QStringLiteral("mode")).toString()
+                                     == QStringLiteral("table"),
+                             "CLI --auto-compare should route CSV files to table mode");
+
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--auto-compare")
+                          << autoTxtA << autoTxtB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::EqualExit
+                                 && parseJson(output).value(QStringLiteral("mode")).toString()
+                                     == QStringLiteral("text"),
+                             "CLI --auto-compare should route text files to text mode");
     }
 
     if (failures == 0) {

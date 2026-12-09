@@ -3,6 +3,7 @@
 #include "appversion.h"
 #include "archivecomparer.h"
 #include "archivereport.h"
+#include "consolecancel.h"
 #include "executablecomparer.h"
 #include "executablereport.h"
 #include "filecomparer.h"
@@ -19,6 +20,7 @@
 #include "textreport.h"
 #include "tablecomparer.h"
 #include "tablereport.h"
+#include "workflowrouter.h"
 #include "xlsx_table_adapter.h"
 
 #include <QCommandLineOption>
@@ -34,30 +36,11 @@
 #include <QTextStream>
 #include <QtMath>
 
-#include <atomic>
 #include <cstring>
 #include <filesystem>
 #include <limits>
 
-#ifdef Q_OS_WIN
-#include <windows.h>
-#endif
-
 namespace {
-
-std::atomic_bool cancelRequested(false);
-
-#ifdef Q_OS_WIN
-BOOL WINAPI consoleControlHandler(DWORD controlType)
-{
-    if (controlType == CTRL_C_EVENT || controlType == CTRL_BREAK_EVENT
-        || controlType == CTRL_CLOSE_EVENT) {
-        cancelRequested.store(true);
-        return TRUE;
-    }
-    return FALSE;
-}
-#endif
 
 QString text(const char* value)
 {
@@ -693,6 +676,7 @@ bool isCliRequest(int argc, char* argv[])
             || std::strcmp(argv[i], "--folder-compare") == 0
             || std::strcmp(argv[i], "--image-compare") == 0
             || std::strcmp(argv[i], "--archive-compare") == 0
+            || std::strcmp(argv[i], "--auto-compare") == 0
             || std::strcmp(argv[i], "--cli-help") == 0
             || std::strcmp(argv[i], "--cli-version") == 0) {
             return true;
@@ -728,6 +712,8 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
                                          text("逐像素比较两个图像。"));
     const QCommandLineOption archiveOption(QStringLiteral("archive-compare"),
                                            text("比较两个 ZIP/ZIP64 目录。"));
+    const QCommandLineOption autoOption(QStringLiteral("auto-compare"),
+                                        text("按路径与文件格式自动选择比较模式。"));
     const QCommandLineOption helpOption(QStringLiteral("cli-help"),
                                         text("显示命令行帮助。"));
     const QCommandLineOption versionOption(QStringLiteral("cli-version"),
@@ -874,6 +860,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     parser.addOption(folderOption);
     parser.addOption(imageOption);
     parser.addOption(archiveOption);
+    parser.addOption(autoOption);
     parser.addOption(helpOption);
     parser.addOption(versionOption);
     parser.addOption(startAOption);
@@ -945,22 +932,23 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         output->flush();
         return EqualExit;
     }
-    const bool binaryMode = parser.isSet(binaryOption);
-    const bool textMode = parser.isSet(textOption);
+    bool binaryMode = parser.isSet(binaryOption);
+    bool textMode = parser.isSet(textOption);
     const bool textMergeMode = parser.isSet(textMergeOption);
-    const bool tableMode = parser.isSet(tableOption);
-    const bool executableMode = parser.isSet(executableOption);
-    const bool mediaMode = parser.isSet(mediaOption);
-    const bool registryMode = parser.isSet(registryOption);
-    const bool folderMode = parser.isSet(folderOption);
-    const bool imageMode = parser.isSet(imageOption);
-    const bool archiveMode = parser.isSet(archiveOption);
+    bool tableMode = parser.isSet(tableOption);
+    bool executableMode = parser.isSet(executableOption);
+    bool mediaMode = parser.isSet(mediaOption);
+    bool registryMode = parser.isSet(registryOption);
+    bool folderMode = parser.isSet(folderOption);
+    bool imageMode = parser.isSet(imageOption);
+    bool archiveMode = parser.isSet(archiveOption);
+    const bool autoMode = parser.isSet(autoOption);
     if (static_cast<int>(binaryMode) + static_cast<int>(textMode)
         + static_cast<int>(textMergeMode)
         + static_cast<int>(tableMode) + static_cast<int>(executableMode)
         + static_cast<int>(mediaMode) + static_cast<int>(registryMode)
         + static_cast<int>(folderMode) + static_cast<int>(imageMode)
-        + static_cast<int>(archiveMode) != 1) {
+        + static_cast<int>(archiveMode) + static_cast<int>(autoMode) != 1) {
         return invocationError(text("必须且只能选择一种比较模式。"),
                                output, errorOutput);
     }
@@ -971,6 +959,28 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
                                    ? text("文本合并命令需要基准、左侧和右侧三个文件路径。")
                                    : text("比较命令需要左右两个文件路径。"),
                                output, errorOutput);
+    }
+    if (autoMode) {
+        const QString routed = workflowrouter::routePaths(positional.at(0), positional.at(1));
+        if (routed == QLatin1String("folder")) {
+            folderMode = true;
+        } else if (routed == QLatin1String("table")) {
+            tableMode = true;
+        } else if (routed == QLatin1String("image")) {
+            imageMode = true;
+        } else if (routed == QLatin1String("archive")) {
+            archiveMode = true;
+        } else if (routed == QLatin1String("executable")) {
+            executableMode = true;
+        } else if (routed == QLatin1String("media")) {
+            mediaMode = true;
+        } else if (routed == QLatin1String("registry")) {
+            registryMode = true;
+        } else if (routed == QLatin1String("text")) {
+            textMode = true;
+        } else {
+            binaryMode = true;
+        }
     }
 
     if (textMergeMode) {
@@ -1026,25 +1036,22 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
                                    output, errorOutput);
         }
         mergeOptions.maxLines = value;
-        cancelRequested.store(false);
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, TRUE);
-#endif
-        const bool showMergeProgress = parser.isSet(progressOption);
-        textmerge::TextMergeResult mergeResult = textmerge::mergeTextFiles(
-            positional.at(0), positional.at(1), positional.at(2), mergeOptions,
-            []() { return cancelRequested.load(); },
-            [showMergeProgress, errorOutput](const textmerge::TextMergeProgress& progress) {
-                if (showMergeProgress) {
-                    *errorOutput << text("progress read=%1 total=%2 conflicts=%3\n")
-                        .arg(progress.inputBytesRead).arg(progress.totalInputBytes)
-                        .arg(progress.conflictsFound);
-                    errorOutput->flush();
-                }
-            });
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, FALSE);
-#endif
+        textmerge::TextMergeResult mergeResult;
+        {
+            consolecancel::ScopedCancelGuard cancelGuard;
+            const bool showMergeProgress = parser.isSet(progressOption);
+            mergeResult = textmerge::mergeTextFiles(
+                positional.at(0), positional.at(1), positional.at(2), mergeOptions,
+                []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
+                [showMergeProgress, errorOutput](const textmerge::TextMergeProgress& progress) {
+                    if (showMergeProgress) {
+                        *errorOutput << text("progress read=%1 total=%2 conflicts=%3\n")
+                            .arg(progress.inputBytesRead).arg(progress.totalInputBytes)
+                            .arg(progress.conflictsFound);
+                        errorOutput->flush();
+                    }
+                });
+        }
         const QString outputPath = parser.value(mergeOutputOption);
         if (mergeResult.ok) {
             QString saveError;
@@ -1121,28 +1128,25 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         }
         textOptions.maxDifferences = textValue;
         textOptions.stopAfterMaxDifferences = !parser.isSet(continueOption);
-        cancelRequested.store(false);
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, TRUE);
-#endif
-        const bool showTextProgress = parser.isSet(progressOption);
-        const textcompare::TextCompareResult textResult = textcompare::compareTextFiles(
-            positional.at(0),
-            positional.at(1),
-            textOptions,
-            []() { return cancelRequested.load(); },
-            [showTextProgress, errorOutput](const textcompare::TextProgress& progress) {
-                if (showTextProgress) {
-                    *errorOutput << text("progress readA=%1 sizeA=%2 readB=%3 sizeB=%4 differences=%5\n")
-                                        .arg(progress.bytesReadA).arg(progress.sizeA)
-                                        .arg(progress.bytesReadB).arg(progress.sizeB)
-                                        .arg(progress.differencesFound);
-                    errorOutput->flush();
-                }
-            });
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, FALSE);
-#endif
+        textcompare::TextCompareResult textResult;
+        {
+            consolecancel::ScopedCancelGuard cancelGuard;
+            const bool showTextProgress = parser.isSet(progressOption);
+            textResult = textcompare::compareTextFiles(
+                positional.at(0),
+                positional.at(1),
+                textOptions,
+                []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
+                [showTextProgress, errorOutput](const textcompare::TextProgress& progress) {
+                    if (showTextProgress) {
+                        *errorOutput << text("progress readA=%1 sizeA=%2 readB=%3 sizeB=%4 differences=%5\n")
+                                            .arg(progress.bytesReadA).arg(progress.sizeA)
+                                            .arg(progress.bytesReadB).arg(progress.sizeB)
+                                            .arg(progress.differencesFound);
+                        errorOutput->flush();
+                    }
+                });
+        }
         if (textResult.ok && parser.isSet(reportOption)) {
             const QString reportPath = parser.value(reportOption);
             QString reportError;
@@ -1345,10 +1349,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         char leftDelim = tableOptions.delimiter;
         char rightDelim = tableOptions.delimiter;
         QTemporaryDir tableTempDir;
-        cancelRequested.store(false);
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, TRUE);
-#endif
+        consolecancel::ScopedCancelGuard cancelGuard;
         if ((leftXlsx || rightXlsx || leftHtml || rightHtml) && !tableTempDir.isValid()) {
             return invocationError(text("无法创建表格转换临时目录。"), output, errorOutput);
         }
@@ -1359,7 +1360,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         xlsxOpts.formulaMode = tableOptions.formulaMode == 1
             ? xlsxcompare::FormulaMode::FormulaText : xlsxcompare::FormulaMode::CachedValue;
         const xlsxcompare::CancelCallback shouldCancel =
-            []() { return cancelRequested.load(); };
+            []() { return consolecancel::ScopedCancelGuard::isCanceled(); };
 
         QString leftSheet = parser.value(xlsxSheetOption).trimmed();
         QString rightSheet = parser.isSet(xlsxRightSheetOption)
@@ -1383,7 +1384,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
             leftPath = tableTempDir.filePath(QStringLiteral("left.tsv"));
             if (!xlsxcompare::convertSheetToTsv(positional.at(0), leftSheet, leftPath,
                                                 &xlsxError, shouldCancel, xlsxOpts)) {
-                if (cancelRequested.load()) return CanceledExit;
+                if (consolecancel::ScopedCancelGuard::isCanceled()) return CanceledExit;
                 return invocationError(xlsxError, output, errorOutput);
             }
             leftDelim = '\t';
@@ -1403,7 +1404,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
             rightPath = tableTempDir.filePath(QStringLiteral("right.tsv"));
             if (!xlsxcompare::convertSheetToTsv(positional.at(1), rightSheet, rightPath,
                                                 &xlsxError, shouldCancel, xlsxOpts)) {
-                if (cancelRequested.load()) return CanceledExit;
+                if (consolecancel::ScopedCancelGuard::isCanceled()) return CanceledExit;
                 return invocationError(xlsxError, output, errorOutput);
             }
             rightDelim = '\t';
@@ -1430,7 +1431,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
             leftPath,
             rightPath,
             tableOptions,
-            []() { return cancelRequested.load(); },
+            []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
             [showTableProgress, errorOutput](const tablecompare::TableProgress& progress) {
                 if (showTableProgress) {
                     *errorOutput << text("progress readA=%1 sizeA=%2 readB=%3 sizeB=%4 differences=%5 phase=%6\n")
@@ -1441,9 +1442,6 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
                     errorOutput->flush();
                 }
             });
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, FALSE);
-#endif
         if (tableResult.ok && parser.isSet(reportOption)) {
             const QString reportPath = parser.value(reportOption);
             const bool htmlReport = reportPath.endsWith(QStringLiteral(".html"), Qt::CaseInsensitive)
@@ -1470,28 +1468,25 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     }
 
     if (executableMode) {
-        cancelRequested.store(false);
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, TRUE);
-#endif
-        const bool showExecutableProgress = parser.isSet(progressOption);
-        const executablecompare::ExecutableCompareResult executableResult =
-            executablecompare::compareExecutables(
-                positional.at(0),
-                positional.at(1),
-                []() { return cancelRequested.load(); },
-                [showExecutableProgress, errorOutput](
-                    const executablecompare::ExecutableProgress& progress) {
-                    if (showExecutableProgress) {
-                        *errorOutput << text("progress files=%1 total=%2\n")
-                                            .arg(progress.filesProcessed)
-                                            .arg(progress.filesTotal);
-                        errorOutput->flush();
-                    }
-                });
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, FALSE);
-#endif
+        executablecompare::ExecutableCompareResult executableResult;
+        {
+            consolecancel::ScopedCancelGuard cancelGuard;
+            const bool showExecutableProgress = parser.isSet(progressOption);
+            executableResult =
+                executablecompare::compareExecutables(
+                    positional.at(0),
+                    positional.at(1),
+                    []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
+                    [showExecutableProgress, errorOutput](
+                        const executablecompare::ExecutableProgress& progress) {
+                        if (showExecutableProgress) {
+                            *errorOutput << text("progress files=%1 total=%2\n")
+                                                .arg(progress.filesProcessed)
+                                                .arg(progress.filesTotal);
+                            errorOutput->flush();
+                        }
+                    });
+        }
         if (executableResult.ok && parser.isSet(reportOption)) {
             const QString reportPath = parser.value(reportOption);
             QString reportError;
@@ -1527,26 +1522,23 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     }
 
     if (mediaMode) {
-        cancelRequested.store(false);
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, TRUE);
-#endif
-        const bool showMediaProgress = parser.isSet(progressOption);
-        const mediacompare::MediaCompareResult mediaResult = mediacompare::compareMediaTags(
-            positional.at(0), positional.at(1),
-            []() { return cancelRequested.load(); },
-            [showMediaProgress, errorOutput](const mediacompare::MediaProgress& progress) {
-                if (showMediaProgress) {
-                    *errorOutput << text("progress files=%1 total=%2 metadataBytes=%3\n")
-                                        .arg(progress.filesProcessed)
-                                        .arg(progress.filesTotal)
-                                        .arg(progress.metadataBytesRead);
-                    errorOutput->flush();
-                }
-            });
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, FALSE);
-#endif
+        mediacompare::MediaCompareResult mediaResult;
+        {
+            consolecancel::ScopedCancelGuard cancelGuard;
+            const bool showMediaProgress = parser.isSet(progressOption);
+            mediaResult = mediacompare::compareMediaTags(
+                positional.at(0), positional.at(1),
+                []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
+                [showMediaProgress, errorOutput](const mediacompare::MediaProgress& progress) {
+                    if (showMediaProgress) {
+                        *errorOutput << text("progress files=%1 total=%2 metadataBytes=%3\n")
+                                            .arg(progress.filesProcessed)
+                                            .arg(progress.filesTotal)
+                                            .arg(progress.metadataBytesRead);
+                        errorOutput->flush();
+                    }
+                });
+        }
         if (mediaResult.ok && parser.isSet(reportOption)) {
             const QString reportPath = parser.value(reportOption);
             QString reportError;
@@ -1604,30 +1596,27 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
                                    output, errorOutput);
         }
         registryOptions.maxDifferences = value;
-        cancelRequested.store(false);
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, TRUE);
-#endif
-        const bool showRegistryProgress = parser.isSet(progressOption);
-        const registrycompare::RegistryCompareResult registryResult =
-            registrycompare::compareRegistryExports(
-                positional.at(0), positional.at(1), registryOptions,
-                []() { return cancelRequested.load(); },
-                [showRegistryProgress, errorOutput](
-                    const registrycompare::RegistryProgress& progress) {
-                    if (showRegistryProgress) {
-                        *errorOutput << text("progress phase=%1 bytesA=%2 bytesB=%3 entries=%4 differences=%5\n")
-                                             .arg(static_cast<int>(progress.phase))
-                                             .arg(progress.bytesReadA)
-                                             .arg(progress.bytesReadB)
-                                             .arg(progress.entriesA + progress.entriesB)
-                                             .arg(progress.differencesFound);
-                        errorOutput->flush();
-                    }
-                });
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, FALSE);
-#endif
+        registrycompare::RegistryCompareResult registryResult;
+        {
+            consolecancel::ScopedCancelGuard cancelGuard;
+            const bool showRegistryProgress = parser.isSet(progressOption);
+            registryResult =
+                registrycompare::compareRegistryExports(
+                    positional.at(0), positional.at(1), registryOptions,
+                    []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
+                    [showRegistryProgress, errorOutput](
+                        const registrycompare::RegistryProgress& progress) {
+                        if (showRegistryProgress) {
+                            *errorOutput << text("progress phase=%1 bytesA=%2 bytesB=%3 entries=%4 differences=%5\n")
+                                                 .arg(static_cast<int>(progress.phase))
+                                                 .arg(progress.bytesReadA)
+                                                 .arg(progress.bytesReadB)
+                                                 .arg(progress.entriesA + progress.entriesB)
+                                                 .arg(progress.differencesFound);
+                            errorOutput->flush();
+                        }
+                    });
+        }
         if (registryResult.ok && parser.isSet(reportOption)) {
             const QString reportPath = parser.value(reportOption);
             QString reportError;
@@ -1689,32 +1678,29 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
             folderOptions.includePatterns = parser.values(includeOption);
         }
         folderOptions.excludePatterns = parser.values(excludeOption);
-        cancelRequested.store(false);
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, TRUE);
-#endif
-        const bool showFolderProgress = parser.isSet(progressOption);
-        const foldercompare::FolderCompareResult folderResult =
-            foldercompare::compareFolders(
-                positional.at(0),
-                positional.at(1),
-                folderOptions,
-                []() { return cancelRequested.load(); },
-                [showFolderProgress, errorOutput](
-                    const foldercompare::FolderProgress& progress) {
-                    if (showFolderProgress) {
-                        *errorOutput << text("progress enumerating=%1 files=%2 total=%3 bytes=%4 bytesTotal=%5\n")
-                                            .arg(progress.enumerating ? 1 : 0)
-                                            .arg(progress.filesProcessed)
-                                            .arg(progress.filesTotal)
-                                            .arg(progress.bytesCompared)
-                                            .arg(progress.bytesTotal);
-                        errorOutput->flush();
-                    }
-                });
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, FALSE);
-#endif
+        foldercompare::FolderCompareResult folderResult;
+        {
+            consolecancel::ScopedCancelGuard cancelGuard;
+            const bool showFolderProgress = parser.isSet(progressOption);
+            folderResult =
+                foldercompare::compareFolders(
+                    positional.at(0),
+                    positional.at(1),
+                    folderOptions,
+                    []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
+                    [showFolderProgress, errorOutput](
+                        const foldercompare::FolderProgress& progress) {
+                        if (showFolderProgress) {
+                            *errorOutput << text("progress enumerating=%1 files=%2 total=%3 bytes=%4 bytesTotal=%5\n")
+                                                .arg(progress.enumerating ? 1 : 0)
+                                                .arg(progress.filesProcessed)
+                                                .arg(progress.filesTotal)
+                                                .arg(progress.bytesCompared)
+                                                .arg(progress.bytesTotal);
+                            errorOutput->flush();
+                        }
+                    });
+        }
         if (!folderResult.canceled && (folderResult.ok || !folderResult.entries.isEmpty())
             && parser.isSet(reportOption)) {
             QString reportError;
@@ -1770,25 +1756,22 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         imageOptions.channelTolerance = static_cast<int>(imageValue);
         imageOptions.includeAlpha = !parser.isSet(ignoreAlphaOption);
         imageOptions.createDifferenceImage = parser.isSet(differenceImageOption);
-        cancelRequested.store(false);
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, TRUE);
-#endif
-        const bool showImageProgress = parser.isSet(progressOption);
-        const imagecompare::ImageCompareResult imageResult = imagecompare::compareImages(
-            positional.at(0), positional.at(1), imageOptions,
-            []() { return cancelRequested.load(); },
-            [showImageProgress, errorOutput](const imagecompare::ImageProgress& progress) {
-                if (showImageProgress) {
-                    *errorOutput << text("progress rows=%1 total=%2\n")
-                                        .arg(progress.rowsProcessed)
-                                        .arg(progress.rowsTotal);
-                    errorOutput->flush();
-                }
-            });
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, FALSE);
-#endif
+        imagecompare::ImageCompareResult imageResult;
+        {
+            consolecancel::ScopedCancelGuard cancelGuard;
+            const bool showImageProgress = parser.isSet(progressOption);
+            imageResult = imagecompare::compareImages(
+                positional.at(0), positional.at(1), imageOptions,
+                []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
+                [showImageProgress, errorOutput](const imagecompare::ImageProgress& progress) {
+                    if (showImageProgress) {
+                        *errorOutput << text("progress rows=%1 total=%2\n")
+                                            .arg(progress.rowsProcessed)
+                                            .arg(progress.rowsTotal);
+                        errorOutput->flush();
+                    }
+                });
+        }
         if (imageResult.ok && parser.isSet(differenceImageOption)) {
             QString saveError;
             if (!checkOutput(QFileInfo(parser.value(differenceImageOption)), positional, &saveError)
@@ -1815,28 +1798,25 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         }
         archivecompare::ArchiveCompareOptions archiveOptions;
         archiveOptions.compareTimestamps = parser.isSet(archiveTimestampOption);
-        cancelRequested.store(false);
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, TRUE);
-#endif
-        const bool showArchiveProgress = parser.isSet(progressOption);
-        const archivecompare::ArchiveCompareResult archiveResult =
-            archivecompare::compareArchives(
-                positional.at(0), positional.at(1), archiveOptions,
-                []() { return cancelRequested.load(); },
-                [showArchiveProgress, errorOutput](
-                    const archivecompare::ArchiveProgress& progress) {
-                    if (showArchiveProgress) {
-                        *errorOutput << text("progress phase=%1 entries=%2 total=%3\n")
-                                            .arg(progress.phase)
-                                            .arg(progress.entriesProcessed)
-                                            .arg(progress.entriesTotal);
-                        errorOutput->flush();
-                    }
-                });
-#ifdef Q_OS_WIN
-        SetConsoleCtrlHandler(consoleControlHandler, FALSE);
-#endif
+        archivecompare::ArchiveCompareResult archiveResult;
+        {
+            consolecancel::ScopedCancelGuard cancelGuard;
+            const bool showArchiveProgress = parser.isSet(progressOption);
+            archiveResult =
+                archivecompare::compareArchives(
+                    positional.at(0), positional.at(1), archiveOptions,
+                    []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
+                    [showArchiveProgress, errorOutput](
+                        const archivecompare::ArchiveProgress& progress) {
+                        if (showArchiveProgress) {
+                            *errorOutput << text("progress phase=%1 entries=%2 total=%3\n")
+                                                .arg(progress.phase)
+                                                .arg(progress.entriesProcessed)
+                                                .arg(progress.entriesTotal);
+                            errorOutput->flush();
+                        }
+                    });
+        }
         writeJson(output, archivecompare::archiveResultJson(archiveResult));
         if (archiveResult.canceled) {
             return CanceledExit;
@@ -1884,28 +1864,25 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         options.stopAfterMaxDifferences = false;
     }
 
-    cancelRequested.store(false);
-#ifdef Q_OS_WIN
-    SetConsoleCtrlHandler(consoleControlHandler, TRUE);
-#endif
-    const bool showProgress = parser.isSet(progressOption);
-    const bincompare::CompareResult result = bincompare::compareFiles(
-        positional.at(0).toUtf8().constData(),
-        positional.at(1).toUtf8().constData(),
-        options,
-        []() { return cancelRequested.load(); },
-        [showProgress, errorOutput](const bincompare::CompareProgress& progress) {
-            if (showProgress) {
-                *errorOutput << text("progress bytes=%1 total=%2 differences=%3\n")
-                                    .arg(progress.bytesCompared)
-                                    .arg(progress.totalBytes)
-                                    .arg(progress.differencesFound);
-                errorOutput->flush();
-            }
-        });
-#ifdef Q_OS_WIN
-    SetConsoleCtrlHandler(consoleControlHandler, FALSE);
-#endif
+    bincompare::CompareResult result;
+    {
+        consolecancel::ScopedCancelGuard cancelGuard;
+        const bool showProgress = parser.isSet(progressOption);
+        result = bincompare::compareFiles(
+            positional.at(0).toUtf8().constData(),
+            positional.at(1).toUtf8().constData(),
+            options,
+            []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
+            [showProgress, errorOutput](const bincompare::CompareProgress& progress) {
+                if (showProgress) {
+                    *errorOutput << text("progress bytes=%1 total=%2 differences=%3\n")
+                                        .arg(progress.bytesCompared)
+                                        .arg(progress.totalBytes)
+                                        .arg(progress.differencesFound);
+                    errorOutput->flush();
+                }
+            });
+    }
     if (result.ok && parser.isSet(reportOption)) {
         QString reportError;
         if (!checkOutput(QFileInfo(parser.value(reportOption)), positional, &reportError)

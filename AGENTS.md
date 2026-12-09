@@ -6,8 +6,8 @@
 
 ### 1.1 物理目录与 CMake 二维依赖矩阵（编译期 + 头文件双隔离）
 - **无 UI 核心层（`Source/src/`，纵向 A5 守卫）**：
-  - 单向依赖链：`bfc_domain → bfc_algorithms → bfc_execution → bfc_infrastructure → bfc_application`。
-  - **物理隔离**：`Source/src/` 仅存放无 UI 头文件与实现，严禁出现任何 `QWidget`/QML 头；CMake 强制校验零 `Qt6::Widgets` / QML 链接。
+  - 单向依赖链：`bfc_domain → bfc_io → bfc_algorithms → bfc_execution → bfc_infrastructure → bfc_application`。
+  - **物理隔离**：`Source/src/` 仅存放无 UI 头文件与实现，严禁出现任何 `QWidget`/QML 头；CMake 强制校验零 `Qt6::Widgets` / QML 链接，并由 `Source/cmake/legacy_guards.cmake` 校验 Qt 头文件白名单与核心层头文件单向可见性。
 - **界面模块层（`Source/ui/<module>/`，横向 A6 守卫）**：
   - `Source/ui/kit/`（`bfc_ui_kit`）：公共控件、主题/调色盘/快捷键总线 `PreferencesBus`、`PrintBus`、`IWorkflowPage` 统一页面契约。
   - 6 个物理隔离业务模块库（各自头文件设为 `PRIVATE` 或仅向 `bfc_shell` 暴露工厂/契约，互不可见）：
@@ -53,7 +53,7 @@
 2. **原编码原子写盘与路径安全**：落盘必校验外部修改快照、保留原文件编码并经临时文件原子提交，占用失败严禁误报成功；路径前缀判断兼容驱动器根（`E:\` 不拼 `E://`）且大小写不敏感。
 3. **64 位算术与解析器边界**：偏移、行数乘积、滚动比例统一用 `qint64`/`quint64`；所有格式解析器校验缓冲区边界、递归深度与解码体积上限并配畸形样本测试；保护 >100 GB 有界流式内存与 `.bfcworkspace`/`.bfcsession`/CLI 兼容性。
 4. **2026 全中文用户文案与状态诚实**：面向用户的提示与 CLI 报错统一自然简洁中文，**严禁泄露内部术语**（如“尚未验证”“有界流式”“原子保存”“流式临时文件”“Qt 解码器”“工作台”）；失败/取消提示不得被自动重比瞬间覆盖。
-5. **仓库整洁与自研底线**：新增/修改标识符简短清晰（1–3 个语义词）；根目录仅保留 `AGENTS.md`、`ITERATION_PLAN.md`、`BUILD_FAILURE_LOG.md`、`README.md`；竞品对标优先参考 Beyond Compare 5 与成熟开源项目，产品代码与资源 100% 自研。
+5. **仓库整洁与自研底线**：新增/修改标识符简短清晰（1–3 个语义词）；根目录仅保留 `AGENTS.md`、`ITERATION_PLAN.md`、`BUILD_FAILURE_LOG.md`、`README.md`、`LICENSE`、`CONTRIBUTING.md`；竞品对标优先参考 Beyond Compare 5 与成熟开源项目，产品代码与资源 100% 自研。
 6. **PowerShell 7 与用户电脑边界**：统一用 `pwsh`，分步执行并检查退出码，复杂脚本写 `.ps1`（`$ErrorActionPreference = 'Stop'` + 语法校验），失败记入 `BUILD_FAILURE_LOG.md`；保持 `.iss`/`.isl` UTF-8 BOM；**不改系统缩放或全局用户设置，未经明确同意不覆盖 `D:\software\Compare\` 既有安装**。
 
 ---

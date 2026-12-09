@@ -26,6 +26,11 @@ jobs:
           modules: qt5compat qtdeclarative qtimageformats qtsvg
           install-deps: 'false'
 
+      - name: Setup MSVC x64 developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64
+
       - name: Setup Ninja
         shell: pwsh
         run: |
@@ -34,14 +39,17 @@ jobs:
       - name: Configure (Release)
         shell: pwsh
         run: |
-          $vcvars = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
-          cmd /c "`"$vcvars`" && cmake -S Source -B _build/ci-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DBFC_OFFSCREEN_TESTS=ON -DCMAKE_PREFIX_PATH=$env:Qt6_DIR"
+          cmake -S Source -B _build/ci-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DBFC_OFFSCREEN_TESTS=ON "-DCMAKE_PREFIX_PATH=$env:Qt6_DIR"
 
       - name: Build (Release)
         shell: pwsh
         run: |
-          $vcvars = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
-          cmd /c "`"$vcvars`" && cmake --build _build/ci-release"
+          cmake --build _build/ci-release
+
+      - name: Run QmlLint
+        shell: pwsh
+        run: |
+          & "$env:Qt6_DIR\bin\qmllint.exe" Source/compare_app/ModernNavigation.qml
 
       - name: Run CTest (offscreen)
         shell: pwsh

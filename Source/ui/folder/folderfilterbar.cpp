@@ -1,10 +1,10 @@
 #include "folderfilterbar.h"
+#include "settingsstore.h"
 
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QMenu>
-#include <QSettings>
 #include <QToolButton>
 
 namespace {
@@ -155,7 +155,7 @@ void FolderFilterBar::recordHistory(const QString& pattern)
 void FolderFilterBar::loadHistory()
 {
     if (!combo_) return;
-    QSettings settings;
+    QSettings settings = settingsstore::open();
     const QStringList saved = settings.value(historyKey()).toStringList();
     QStringList cleaned;
     for (const QString& item : saved) {
@@ -179,6 +179,6 @@ void FolderFilterBar::loadHistory()
 
 void FolderFilterBar::saveHistory(const QStringList& entries)
 {
-    QSettings settings;
+    QSettings settings = settingsstore::open();
     settings.setValue(historyKey(), entries);
 }

@@ -25,7 +25,7 @@
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
-#include <QSettings>
+#include "settingsstore.h"
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStyle>
@@ -58,8 +58,7 @@ QLineEdit* makeParamEdit(QWidget* parent, const QString& initial)
 
 QSettings binaryPrefSettings()
 {
-    return QSettings(QSettings::defaultFormat(), QSettings::UserScope,
-                     QStringLiteral("LiHao"), QStringLiteral("Compare"));
+    return settingsstore::open();
 }
 
 } // namespace

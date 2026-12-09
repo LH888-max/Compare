@@ -54,10 +54,9 @@ QVariantList CompareWindow::savedSessionEntries() const
 {
     QVariantList entries;
     const QStringList paths = rememberedSessionPaths();
-    QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
-                       QStringLiteral("LiHao"), QStringLiteral("Compare"));
+    QSettings settings = settingsstore::open();
     const auto folderFor = [&settings](const QString& path) -> QString {
-        const QString key = QStringLiteral("savedSessionFolders/")
+        const QString key = QString::fromLatin1(settingsstore::kSavedSessionFoldersPrefix)
             + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
         const QString f = settings.value(key).toString().trimmed();
         return f.isEmpty() ? QString::fromUtf8("默认") : f;
@@ -301,9 +300,8 @@ void CompareWindow::promptHomeSessionFolder(int index)
     const QStringList paths = rememberedSessionPaths();
     if (index < 0 || index >= paths.size()) return;
     const QString path = paths.at(index);
-    QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
-                       QStringLiteral("LiHao"), QStringLiteral("Compare"));
-    const QString key = QStringLiteral("savedSessionFolders/")
+    QSettings settings = settingsstore::open();
+    const QString key = QString::fromLatin1(settingsstore::kSavedSessionFoldersPrefix)
         + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
     const QString current = settings.value(key).toString().trimmed();
     bool ok = false;

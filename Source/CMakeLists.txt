@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 6.1.0.0 LANGUAGES CXX RC)
+project(Compare VERSION 6.1.1.0 LANGUAGES CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -110,13 +110,20 @@ target_link_libraries(bfc_domain
     PRIVATE Qt6::Core5Compat
 )
 
+# --- Layer 1.5: bfc_io (atomic document writing & file snapshot base) ---
+
+add_library(bfc_io STATIC
+    src/atomicdocumentwriter.cpp
+    src/atomicdocumentwriter.h
+)
+target_compile_options(bfc_io PRIVATE /utf-8)
+target_link_libraries(bfc_io PUBLIC bfc_domain)
+
 # --- Layer 2: bfc_algorithms (comparison, merge, sync, search, file ops) ---
 
 add_library(bfc_algorithms STATIC
     src/archivecomparer.cpp
     src/archivecomparer.h
-    src/atomicdocumentwriter.cpp
-    src/atomicdocumentwriter.h
     src/executablecomparer.cpp
     src/executablecomparer.h
     src/filecomparer.cpp
@@ -156,7 +163,7 @@ add_library(bfc_algorithms STATIC
 )
 target_compile_options(bfc_algorithms PRIVATE /utf-8)
 target_link_libraries(bfc_algorithms
-    PUBLIC bfc_domain Qt6::Gui
+    PUBLIC bfc_io Qt6::Gui
     PRIVATE Qt6::Core5Compat Qt6::GuiPrivate Qt6::ZlibPrivate version
 )
 
@@ -184,6 +191,8 @@ add_library(bfc_infrastructure STATIC
     src/comparesession.h
     src/compareworkspace.cpp
     src/compareworkspace.h
+    src/consolecancel.cpp
+    src/consolecancel.h
     src/diagnosticreport.cpp
     src/diagnosticreport.h
     src/executablereport.cpp
@@ -218,6 +227,8 @@ target_link_libraries(bfc_infrastructure
 add_library(bfc_application STATIC
     src/commandline.cpp
     src/commandline.h
+    src/workflowrouter.cpp
+    src/workflowrouter.h
 )
 target_compile_options(bfc_application PRIVATE /utf-8)
 target_link_libraries(bfc_application PUBLIC bfc_infrastructure)
@@ -238,6 +249,7 @@ add_library(bfc_ui_kit STATIC
     ui/kit/printbus.h
     ui/kit/responsivecommandbar.cpp
     ui/kit/responsivecommandbar.h
+    ui/kit/settingsstore.h
     ui/kit/titlebar.cpp
     ui/kit/titlebar.h
     ui/kit/workflowux.cpp
@@ -366,190 +378,8 @@ target_link_libraries(bfc_shell
         Qt6::Svg
 )
 
-# --- Build-time dependency boundary guard (A5 vertical + A6 horizontal) ---
-
-function(bfc_collect_deps target out_var visited_var)
-    set(visited "${${visited_var}}")
-    list(FIND visited "${target}" seen_idx)
-    if(NOT seen_idx EQUAL -1)
-        return()
-    endif()
-    list(APPEND visited "${target}")
-    set(collected "${${out_var}}")
-    if(TARGET "${target}")
-        get_target_property(direct_libs "${target}" LINK_LIBRARIES)
-        get_target_property(iface_libs "${target}" INTERFACE_LINK_LIBRARIES)
-        set(all_libs)
-        if(direct_libs)
-            list(APPEND all_libs ${direct_libs})
-        endif()
-        if(iface_libs)
-            list(APPEND all_libs ${iface_libs})
-        endif()
-        foreach(item IN LISTS all_libs)
-            string(REGEX REPLACE "^\\$<LINK_ONLY:(.+)>$" "\\1" clean_item "${item}")
-            if(clean_item MATCHES "^\\$<")
-                continue()
-            endif()
-            list(APPEND collected "${clean_item}")
-            if(TARGET "${clean_item}" AND clean_item MATCHES "^bfc_")
-                bfc_collect_deps("${clean_item}" collected visited)
-            endif()
-        endforeach()
-    endif()
-    list(REMOVE_DUPLICATES collected)
-    set(${out_var} "${collected}" PARENT_SCOPE)
-    set(${visited_var} "${visited}" PARENT_SCOPE)
-endfunction()
-
-function(bfc_assert_no_forbidden_deps target)
-    cmake_parse_arguments(ARG "" "" "FORBIDDEN" ${ARGN})
-    set(deps)
-    set(visited)
-    bfc_collect_deps("${target}" deps visited)
-    foreach(bad IN LISTS ARG_FORBIDDEN)
-        list(FIND deps "${bad}" found_idx)
-        if(NOT found_idx EQUAL -1)
-            message(FATAL_ERROR
-                "Architecture boundary violation: target '${target}' transitively links forbidden dependency '${bad}'.")
-        endif()
-    endforeach()
-endfunction()
-
-set(BFC_UI_FEATURE_MODULES
-    bfc_ui_binary
-    bfc_ui_text
-    bfc_ui_folder
-    bfc_ui_table
-    bfc_ui_image
-    bfc_ui_viewers
-)
-set(BFC_UI_AND_QML_DEPS
-    Qt6::Widgets Qt6::PrintSupport Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickWidgets Qt6::Svg
-    bfc_ui_kit ${BFC_UI_FEATURE_MODULES} bfc_shell bfc_qhexedit2
-)
-
-# A5 vertical guard: headless core layers must never link Widgets/QML or any UI library
-bfc_assert_no_forbidden_deps(bfc_domain FORBIDDEN
-    Qt6::Gui Qt6::GuiPrivate ${BFC_UI_AND_QML_DEPS}
-    bfc_qxlsx bfc_algorithms bfc_execution bfc_infrastructure bfc_application)
-bfc_assert_no_forbidden_deps(bfc_algorithms FORBIDDEN
-    ${BFC_UI_AND_QML_DEPS}
-    bfc_qxlsx bfc_execution bfc_infrastructure bfc_application)
-bfc_assert_no_forbidden_deps(bfc_execution FORBIDDEN
-    ${BFC_UI_AND_QML_DEPS}
-    bfc_qxlsx bfc_infrastructure bfc_application)
-bfc_assert_no_forbidden_deps(bfc_infrastructure FORBIDDEN
-    ${BFC_UI_AND_QML_DEPS}
-    bfc_application)
-bfc_assert_no_forbidden_deps(bfc_application FORBIDDEN
-    ${BFC_UI_AND_QML_DEPS})
-
-# A5 source-level physical isolation guard: Source/src/ must contain zero QWidget/QML includes
-file(GLOB BFC_HEADLESS_CORE_FILES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
-foreach(core_file IN LISTS BFC_HEADLESS_CORE_FILES)
-    file(READ "${core_file}" core_content)
-    if(core_content MATCHES "#include[ \t]*<(QWidget|QDialog|QMainWindow|QtWidgets|QApplication|QQuick|QQml|QPlainTextEdit|QTableView|QTreeView)")
-        message(FATAL_ERROR
-            "A5 physical isolation violation: headless core file '${core_file}' includes a Qt Widgets/QML header.")
-    endif()
-endforeach()
-
-# A6 horizontal guard: kit and feature UI modules must remain mutually isolated
-bfc_assert_no_forbidden_deps(bfc_ui_kit FORBIDDEN ${BFC_UI_FEATURE_MODULES} bfc_shell)
-foreach(ui_mod IN LISTS BFC_UI_FEATURE_MODULES)
-    set(other_ui_mods ${BFC_UI_FEATURE_MODULES})
-    list(REMOVE_ITEM other_ui_mods "${ui_mod}")
-    bfc_assert_no_forbidden_deps(${ui_mod} FORBIDDEN ${other_ui_mods} bfc_shell)
-endforeach()
-
-# Shell contract guard: forbid legacy *CancelButton scanning, string-based static_cast to pages, and TextPageContract
-file(GLOB BFC_SHELL_SOURCE_FILES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui/shell/*.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui/shell/*.cpp")
-foreach(shell_file IN LISTS BFC_SHELL_SOURCE_FILES)
-    file(READ "${shell_file}" shell_content)
-    if(shell_content MATCHES "CancelButton")
-        message(FATAL_ERROR
-            "Shell contract violation: '${shell_file}' scans *CancelButton instead of calling IWorkflowPage::isBusy()/requestCancel().")
-    endif()
-    if(shell_content MATCHES "static_cast[ \t]*<[^>]*(Dialog|Page)[ \t]*\\*>")
-        message(FATAL_ERROR
-            "Shell contract violation: '${shell_file}' uses unsafe static_cast to concrete page/dialog type.")
-    endif()
-    if(shell_content MATCHES "TextPageContract")
-        message(FATAL_ERROR
-            "Shell contract violation: '${shell_file}' references removed TextPageContract parallel interface.")
-    endif()
-endforeach()
-
-# Atomic write guard: forbid direct QSaveFile anywhere in Source/ui/ and enforce strict whitelist in Source/src/
-file(GLOB_RECURSE BFC_ALL_UI_SOURCE_FILES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.cpp")
-foreach(ui_file IN LISTS BFC_ALL_UI_SOURCE_FILES)
-    file(READ "${ui_file}" ui_content)
-    if(ui_content MATCHES "QSaveFile")
-        message(FATAL_ERROR
-            "Atomic write violation: UI file '${ui_file}' uses QSaveFile directly instead of atomicwriter.")
-    endif()
-endforeach()
-
-set(BFC_QSAVEFILE_SRC_WHITELIST
-    "atomicdocumentwriter.cpp"
-    "archivecomparer.cpp"
-    "binaryreport.cpp"
-    "commandline.cpp"
-    "executablereport.cpp"
-    "filereplacer.cpp"
-    "foldercomparer.cpp"
-    "foldercopy.cpp"
-    "folderoperation.cpp"
-    "folderreport.cpp"
-    "htmltableparser.cpp"
-    "imagecomparer.cpp"
-    "mediareport.cpp"
-    "registrycomparer.cpp"
-    "registryreport.cpp"
-    "tablecomparer.cpp"
-    "tablereport.cpp"
-    "textreport.cpp"
-    "xlsx_table_adapter.cpp"
-)
-foreach(core_file IN LISTS BFC_HEADLESS_CORE_FILES)
-    get_filename_component(core_name "${core_file}" NAME)
-    list(FIND BFC_QSAVEFILE_SRC_WHITELIST "${core_name}" wl_idx)
-    if(wl_idx EQUAL -1)
-        file(READ "${core_file}" core_content)
-        if(core_content MATCHES "QSaveFile")
-            message(FATAL_ERROR
-                "Atomic write violation: '${core_file}' uses QSaveFile directly instead of atomicwriter.")
-        endif()
-    endif()
-endforeach()
-
-# AsyncTaskHost guard: 100% of Source/ui/ and Source/src/ (except asynctaskhost.cpp) must have zero raw QThread subclasses
-foreach(ui_file IN LISTS BFC_ALL_UI_SOURCE_FILES)
-    file(READ "${ui_file}" async_ui_content)
-    if(async_ui_content MATCHES "(QThread|CompareThread|MergeThread|OperationThread|SearchThread|ReplaceThread)")
-        message(FATAL_ERROR
-            "AsyncTaskHost violation: UI file '${ui_file}' references raw QThread/legacy thread class.")
-    endif()
-endforeach()
-foreach(core_file IN LISTS BFC_HEADLESS_CORE_FILES)
-    get_filename_component(core_name "${core_file}" NAME)
-    if(NOT core_name STREQUAL "asynctaskhost.cpp")
-        file(READ "${core_file}" async_core_content)
-        if(async_core_content MATCHES ":[ \t]*(public|private|protected)[ \t]+QThread")
-            message(FATAL_ERROR
-                "AsyncTaskHost violation: core file '${core_file}' defines a raw QThread subclass.")
-        endif()
-    endif()
-endforeach()
-
-message(STATUS "A5+A6+Shell+AtomicWrite+AsyncTaskHost(100%-Repo) architecture guards verified.")
+# --- Build-time Architecture & Legacy Ratchet Guards (AGENTS.md §1 & §5.2) ---
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/legacy_guards.cmake")
 
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/app_version.rc.in"
@@ -686,73 +516,77 @@ function(add_bfc_test directory target source_stem layer)
     )
 endfunction()
 
-# Domain & Algorithm tests (verified zero Widgets/QML/QXlsx linkage)
-add_bfc_test(tests test_formatregistry formatregistry bfc_domain)
+# T1 Domain, I/O & Algorithm tests (verified zero Widgets/QML/QXlsx linkage)
+add_bfc_test(tests/t1_core/formatregistry_tests test_formatregistry formatregistry bfc_domain)
 
-add_bfc_test(executable_tests test_executablecomparer executablecomparer bfc_algorithms)
-target_sources(test_executablecomparer PRIVATE executable_tests/test_version.rc)
-add_bfc_test(folder_copy_tests test_foldercopy foldercopy bfc_algorithms)
-add_bfc_test(folder_merge_tests test_foldermerge foldermerge bfc_algorithms)
-add_bfc_test(folder_operation_tests test_folderrename folderrename bfc_algorithms)
-add_bfc_test(folder_sync_tests test_foldersync foldersync bfc_algorithms)
-add_bfc_test(folder_tests test_foldercomparer foldercomparer bfc_algorithms)
-add_bfc_test(image_tests test_imagecomparer imagecomparer bfc_algorithms)
-add_bfc_test(search_tests test_filesearcher filesearcher bfc_algorithms)
-add_bfc_test(table_tests test_tablecomparer tablecomparer bfc_algorithms)
-add_bfc_test(text_edit_tests test_texteditfile texteditfile bfc_algorithms)
-add_bfc_test(text_merge_tests test_textmerger textmerger bfc_algorithms)
-add_bfc_test(text_tests test_textcomparer textcomparer bfc_algorithms)
+add_bfc_test(tests/t1_core/text_edit_tests test_texteditfile texteditfile bfc_algorithms)
 
-# Execution tests (verified zero Widgets/QML/QXlsx linkage)
-add_bfc_test(folder_operation_tests test_folderoperation folderoperation bfc_execution)
-add_bfc_test(tests test_foundation foundation bfc_execution)
+add_bfc_test(tests/t1_core/executable_tests test_executablecomparer executablecomparer bfc_algorithms)
+target_sources(test_executablecomparer PRIVATE tests/t1_core/executable_tests/test_version.rc)
+add_bfc_test(tests/t1_core/folder_copy_tests test_foldercopy foldercopy bfc_algorithms)
+add_bfc_test(tests/t1_core/folder_merge_tests test_foldermerge foldermerge bfc_algorithms)
+add_bfc_test(tests/t1_core/folder_operation_tests test_folderrename folderrename bfc_algorithms)
+add_bfc_test(tests/t1_core/folder_sync_tests test_foldersync foldersync bfc_algorithms)
+add_bfc_test(tests/t1_core/folder_tests test_foldercomparer foldercomparer bfc_algorithms)
+add_bfc_test(tests/t1_core/image_tests test_imagecomparer imagecomparer bfc_algorithms)
+add_bfc_test(tests/t1_core/search_tests test_filesearcher filesearcher bfc_algorithms)
+add_bfc_test(tests/t1_core/table_tests test_tablecomparer tablecomparer bfc_algorithms)
+add_bfc_test(tests/t1_core/text_merge_tests test_textmerger textmerger bfc_algorithms)
+add_bfc_test(tests/t1_core/text_tests test_textcomparer textcomparer bfc_algorithms)
 
-# Infrastructure tests (verified zero Widgets/QML linkage)
-add_bfc_test(archive_tests test_archivecomparer archivecomparer bfc_infrastructure)
-add_bfc_test(binary_report_tests test_binaryreport binaryreport bfc_infrastructure)
-add_bfc_test(executable_report_tests test_executablereport executablereport bfc_infrastructure)
-add_bfc_test(explorer_integration_tests test_explorerintegration explorerintegration bfc_infrastructure)
-add_bfc_test(folder_report_tests test_folderreport folderreport bfc_infrastructure)
-add_bfc_test(media_tests test_mediacomparer mediacomparer bfc_infrastructure)
-add_bfc_test(registry_tests test_registrycomparer registrycomparer bfc_infrastructure)
-add_bfc_test(session_tests test_comparesession comparesession bfc_infrastructure)
-add_bfc_test(workspace_tests test_compareworkspace compareworkspace bfc_infrastructure)
-add_bfc_test(table_report_tests test_tablereport tablereport bfc_infrastructure)
-add_bfc_test(tests test_htmltableparser htmltableparser bfc_infrastructure)
+# T1 Execution tests (verified zero Widgets/QML/QXlsx linkage)
+add_bfc_test(tests/t1_core/folder_operation_tests test_folderoperation folderoperation bfc_execution)
+add_bfc_test(tests/t1_core/foundation_tests test_foundation foundation bfc_execution)
+
+# T1 Infrastructure tests (verified zero Widgets/QML linkage)
+add_bfc_test(tests/t1_core/archive_tests test_archivecomparer archivecomparer bfc_infrastructure)
+add_bfc_test(tests/t1_core/binary_report_tests test_binaryreport binaryreport bfc_infrastructure)
+add_bfc_test(tests/t1_core/executable_report_tests test_executablereport executablereport bfc_infrastructure)
+add_bfc_test(tests/t1_core/explorer_integration_tests test_explorerintegration explorerintegration bfc_infrastructure)
+add_bfc_test(tests/t1_core/folder_report_tests test_folderreport folderreport bfc_infrastructure)
+add_bfc_test(tests/t1_core/media_tests test_mediacomparer mediacomparer bfc_infrastructure)
+add_bfc_test(tests/t1_core/registry_tests test_registrycomparer registrycomparer bfc_infrastructure)
+add_bfc_test(tests/t1_core/session_tests test_comparesession comparesession bfc_infrastructure)
+add_bfc_test(tests/t1_core/workspace_tests test_compareworkspace compareworkspace bfc_infrastructure)
+add_bfc_test(tests/t1_core/table_report_tests test_tablereport tablereport bfc_infrastructure)
+add_bfc_test(tests/t1_core/htmltableparser_tests test_htmltableparser htmltableparser bfc_infrastructure)
+# Intentional test-only link: test fixture encodes GB18030 HTML via QTextCodec (Qt6::Core5Compat)
 target_link_libraries(test_htmltableparser PRIVATE Qt6::Core5Compat)
-add_bfc_test(text_report_tests test_textreport textreport bfc_infrastructure)
-add_bfc_test(task_framework_tests test_taskframework taskframework bfc_infrastructure)
-add_bfc_test(xlsx_adapter_tests test_xlsx_adapter xlsx_adapter bfc_infrastructure)
+add_bfc_test(tests/t1_core/text_report_tests test_textreport textreport bfc_infrastructure)
+add_bfc_test(tests/t1_core/task_framework_tests test_taskframework taskframework bfc_infrastructure)
+add_bfc_test(tests/t1_core/xlsx_adapter_tests test_xlsx_adapter xlsx_adapter bfc_infrastructure)
+# Intentional test-only link: test constructs real .xlsx workbooks using QXlsx::Document
 target_link_libraries(test_xlsx_adapter PRIVATE bfc_qxlsx)
 
-# Application / CLI tests (verified zero Widgets/QML linkage)
-add_bfc_test(commandline_tests test_commandline commandline bfc_application)
-add_bfc_test(cli_process_tests test_cli_process cli_process bfc_application)
+# T1 Application / CLI tests (verified zero Widgets/QML linkage)
+add_bfc_test(tests/t1_core/commandline_tests test_commandline commandline bfc_application)
+add_bfc_test(tests/t1_core/cli_process_tests test_cli_process cli_process bfc_application)
 
 # T2 Isolated Module UI tests (each links ONLY its own module + bfc_ui_test_support)
-add_bfc_test(tests test_binarycomparepage binarycomparepage bfc_ui_binary)
-add_bfc_test(archive_ui_tests test_archivecomparedialog archivecomparedialog bfc_ui_viewers)
-add_bfc_test(executable_ui_tests test_executablecomparedialog executablecomparedialog bfc_ui_viewers)
-target_sources(test_executablecomparedialog PRIVATE executable_ui_tests/test_version.rc)
-add_bfc_test(media_ui_tests test_mediacomparedialog mediacomparedialog bfc_ui_viewers)
-add_bfc_test(registry_ui_tests test_registrycomparedialog registrycomparedialog bfc_ui_viewers)
-add_bfc_test(folder_ui_tests test_foldercomparedialog foldercomparedialog bfc_ui_folder)
-add_bfc_test(folder_merge_ui_tests test_foldermergedialog foldermergedialog bfc_ui_folder)
-add_bfc_test(image_ui_tests test_imagecomparedialog imagecomparedialog bfc_ui_image)
-add_bfc_test(table_ui_tests test_tablecomparedialog tablecomparedialog bfc_ui_table)
-add_bfc_test(text_edit_ui_tests test_texteditdialog texteditdialog bfc_ui_text)
-add_bfc_test(text_merge_ui_tests test_textmergedialog textmergedialog bfc_ui_text)
-add_bfc_test(text_ui_tests test_textcomparedialog textcomparedialog bfc_ui_text)
+add_bfc_test(tests/t2_ui/binary_ui_tests test_binarycomparepage binarycomparepage bfc_ui_binary)
+add_bfc_test(tests/t2_ui/archive_ui_tests test_archivecomparedialog archivecomparedialog bfc_ui_viewers)
+add_bfc_test(tests/t2_ui/executable_ui_tests test_executablecomparedialog executablecomparedialog bfc_ui_viewers)
+target_sources(test_executablecomparedialog PRIVATE tests/t2_ui/executable_ui_tests/test_version.rc)
+add_bfc_test(tests/t2_ui/media_ui_tests test_mediacomparedialog mediacomparedialog bfc_ui_viewers)
+add_bfc_test(tests/t2_ui/registry_ui_tests test_registrycomparedialog registrycomparedialog bfc_ui_viewers)
+add_bfc_test(tests/t2_ui/folder_ui_tests test_foldercomparedialog foldercomparedialog bfc_ui_folder)
+add_bfc_test(tests/t2_ui/folder_merge_ui_tests test_foldermergedialog foldermergedialog bfc_ui_folder)
+add_bfc_test(tests/t2_ui/image_ui_tests test_imagecomparedialog imagecomparedialog bfc_ui_image)
+add_bfc_test(tests/t2_ui/table_ui_tests test_tablecomparedialog tablecomparedialog bfc_ui_table)
+add_bfc_test(tests/t2_ui/text_edit_ui_tests test_texteditdialog texteditdialog bfc_ui_text)
+add_bfc_test(tests/t2_ui/text_merge_ui_tests test_textmergedialog textmergedialog bfc_ui_text)
+add_bfc_test(tests/t2_ui/text_ui_tests test_textcomparedialog textcomparedialog bfc_ui_text)
 target_sources(test_textcomparedialog PRIVATE compare_app/compare_resources.qrc)
-add_bfc_test(tests test_printbus printbus bfc_ui_kit)
+add_bfc_test(tests/t2_ui/printbus_ui_tests test_printbus printbus bfc_ui_kit)
+# Intentional test-only link: verifies PrintBus PDF export against real Binary/Image widgets
 target_link_libraries(test_printbus PRIVATE bfc_ui_binary bfc_ui_image)
 
 # T3 Shell integration tests (bfc_shell + bfc_ui_test_support)
-add_bfc_test(compare_window_ui_tests test_comparewindow_ui comparewindow bfc_shell)
+add_bfc_test(tests/t3_shell/compare_window_ui_tests test_comparewindow_ui comparewindow bfc_shell)
 target_sources(test_comparewindow_ui PRIVATE
-    compare_window_ui_tests/test_comparewindow.h
-    compare_window_ui_tests/test_comparewindow_drops.cpp
-    compare_window_ui_tests/test_comparewindow_workflows.cpp
+    tests/t3_shell/compare_window_ui_tests/test_comparewindow.h
+    tests/t3_shell/compare_window_ui_tests/test_comparewindow_drops.cpp
+    tests/t3_shell/compare_window_ui_tests/test_comparewindow_workflows.cpp
     compare_app/compare_resources.qrc)
 target_link_libraries(test_comparewindow_ui PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers
@@ -763,13 +597,13 @@ if(NOT BFC_OFFSCREEN_TESTS)
         ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_QUICK_BACKEND=software")
 endif()
 
-add_bfc_test(compare_window_ui_tests test_shell_e2e shell_e2e bfc_shell)
+add_bfc_test(tests/t3_shell/compare_window_ui_tests test_shell_e2e shell_e2e bfc_shell)
 target_sources(test_shell_e2e PRIVATE compare_app/compare_resources.qrc)
 target_link_libraries(test_shell_e2e PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers
     Qt6::QuickWidgets Qt6::Quick Qt6::Qml)
 
-add_bfc_test(responsive_ui_tests test_responsivecommands responsivecommands bfc_shell)
+add_bfc_test(tests/t3_shell/responsive_ui_tests test_responsivecommands responsivecommands bfc_shell)
 target_sources(test_responsivecommands PRIVATE compare_app/compare_resources.qrc)
 target_link_libraries(test_responsivecommands PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
