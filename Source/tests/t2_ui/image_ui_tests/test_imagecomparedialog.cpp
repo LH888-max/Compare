@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QAction>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QEventLoop>
 #include <QImage>
 #include <QLabel>
@@ -12,9 +13,11 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
+#include <QTreeWidget>
 
 #include <iostream>
 
@@ -424,6 +427,162 @@ int main(int argc, char* argv[])
                              && ignoreColorCheck && ignoreColorCheck->isChecked()
                              && ignoreColorBtn && ignoreColorBtn->text() == QStringLiteral("#C81E28"),
                          "restoreState should round-trip ignore color settings");
+
+    // v6.2.0-3: Auto-Align, single-side independent rotation in real diff, Flicker mode, and Metadata panel
+    {
+        const auto waitIdle = [&](ImageCompareDialog& dlg, int timeoutMs = 5000) {
+            QEventLoop wLoop;
+            QTimer wLimit;
+            wLimit.setSingleShot(true);
+            wLimit.setInterval(timeoutMs);
+            QObject::connect(&wLimit, &QTimer::timeout, &wLoop, &QEventLoop::quit);
+            QTimer wPoll;
+            wPoll.setInterval(20);
+            QObject::connect(&wPoll, &QTimer::timeout, [&]() {
+                if (!dlg.busy()) wLoop.quit();
+            });
+            wLimit.start();
+            wPoll.start();
+            wLoop.exec();
+        };
+
+        // 1. Auto-align shifted textured pair
+        QImage alignA(140, 100, QImage::Format_ARGB32);
+        alignA.fill(qRgba(25, 30, 42, 255));
+        for (int y = 20; y < 80; ++y) {
+            for (int x = 25; x < 115; ++x) {
+                alignA.setPixel(x, y, qRgba(30 + (x * 4) % 190, 40 + (y * 6) % 170, ((x + y) * 5) % 255, 255));
+            }
+        }
+        QImage alignB(140, 100, QImage::Format_ARGB32);
+        alignB.fill(qRgba(25, 30, 42, 255));
+        for (int y = 0; y < 100; ++y) {
+            for (int x = 0; x < 140; ++x) {
+                const int sx = x + 12;
+                const int sy = y - 8;
+                if (sx >= 0 && sx < 140 && sy >= 0 && sy < 100) {
+                    alignB.setPixel(x, y, alignA.pixel(sx, sy));
+                }
+            }
+        }
+        alignA.setDotsPerMeterX(2835);  // ~72 DPI
+        alignA.setDotsPerMeterY(2835);
+        alignB.setDotsPerMeterX(11811); // ~300 DPI
+        alignB.setDotsPerMeterY(11811);
+        const QString alignPathA = directory.filePath(QStringLiteral("align_a.png"));
+        const QString alignPathB = directory.filePath(QStringLiteral("align_b.png"));
+        failures += !require(alignA.save(alignPathA, "PNG") && alignB.save(alignPathB, "PNG"),
+                             "auto-align UI fixtures should be saved");
+
+        ImageCompareDialog proDlg(alignPathA, alignPathB);
+        proDlg.resize(1100, 680);
+        proDlg.show();
+        app.processEvents();
+        auto* offX = proDlg.findChild<QSpinBox*>(QStringLiteral("imageOffsetX"));
+        auto* offY = proDlg.findChild<QSpinBox*>(QStringLiteral("imageOffsetY"));
+        auto* autoAlignBtn = proDlg.findChild<QPushButton*>(QStringLiteral("imageAutoAlignButton"));
+        auto* flickerBtn = proDlg.findChild<QPushButton*>(QStringLiteral("imageFlickerMode"));
+        auto* flickerBar = proDlg.findChild<QWidget*>(QStringLiteral("imageFlickerBar"));
+        auto* flickerPlayPause = proDlg.findChild<QPushButton*>(QStringLiteral("imageFlickerPlayPause"));
+        auto* flickerStep = proDlg.findChild<QPushButton*>(QStringLiteral("imageFlickerStep"));
+        auto* metaToggle = proDlg.findChild<QPushButton*>(QStringLiteral("imageMetadataToggle"));
+        auto* metaPanel = proDlg.findChild<QWidget*>(QStringLiteral("imageMetadataPanel"));
+        auto* metaTree = proDlg.findChild<QTreeWidget*>(QStringLiteral("imageMetadataTable"));
+        auto* metaSummary = proDlg.findChild<QLabel*>(QStringLiteral("imageMetadataDiffSummary"));
+        auto* proStatus = proDlg.findChild<QLabel*>(QStringLiteral("imageStatus"));
+        failures += !require(offX && offY && autoAlignBtn && flickerBtn && flickerBar
+                                 && flickerPlayPause && flickerStep && metaToggle
+                                 && metaPanel && metaTree && metaSummary && proStatus,
+                             "v6.2.0-3 pro visual controls should be discoverable");
+
+        autoAlignBtn->click();
+        waitIdle(proDlg);
+        // runAutoAlign chains into startCompare(); wait until compare completes too
+        waitIdle(proDlg);
+        failures += !require(offX->value() == 12 && offY->value() == -8
+                                 && proDlg.property("imageLastAutoAlignOffset").toPoint() == QPoint(12, -8)
+                                 && proStatus->text().contains(QString::fromUtf8("图像比较完成")),
+                             "one-click Auto-Align should compute exact (12, -8) offset and recompare");
+
+        // 2. Metadata panel shows DPI difference between 72 DPI and 300 DPI fixtures
+        metaToggle->click();
+        app.processEvents();
+        failures += !require(metaPanel->isVisible() && metaTree->topLevelItemCount() >= 8
+                                 && metaSummary->text().contains(QString::fromUtf8("元数据差异")),
+                             "metadata panel should open and highlight DPI/size differences");
+
+        // 3. Flicker mode interval toggle + manual single-step pause
+        flickerBtn->click();
+        app.processEvents();
+        proDlg.setFlickerIntervalMs(150);
+        failures += !require(proDlg.property("imageViewMode").toInt() == 3
+                                 && flickerBar->isVisible(),
+                             "Flicker mode should activate flicker bar on interactive canvas");
+        const bool initialSide = proDlg.property("imageFlickerShowingRight").toBool();
+        QEventLoop flickWait;
+        QTimer flickCap;
+        flickCap.setSingleShot(true);
+        flickCap.setInterval(800);
+        QObject::connect(&flickCap, &QTimer::timeout, &flickWait, &QEventLoop::quit);
+        QTimer flickPoll;
+        flickPoll.setInterval(25);
+        QObject::connect(&flickPoll, &QTimer::timeout, [&]() {
+            if (proDlg.property("imageFlickerShowingRight").toBool() != initialSide) flickWait.quit();
+        });
+        flickCap.start();
+        flickPoll.start();
+        flickWait.exec();
+        const bool afterTickSide = proDlg.property("imageFlickerShowingRight").toBool();
+        failures += !require(afterTickSide != initialSide,
+                             "Flicker timer should alternate between A and B automatically");
+        flickerStep->click();
+        app.processEvents();
+        failures += !require(proDlg.property("imageFlickerShowingRight").toBool() != afterTickSide
+                                 && flickerPlayPause->text() == QString::fromUtf8("继续"),
+                             "single-step flicker should toggle side and pause automatic timer");
+
+        // 4. Single-side rotation participating in real pixel diff (zeroing 90-deg rotated image diff)
+        QImage asymA(80, 50, QImage::Format_ARGB32);
+        asymA.fill(qRgba(20, 28, 40, 255));
+        for (int y = 5; y < 22; ++y) {
+            for (int x = 8; x < 34; ++x) {
+                asymA.setPixel(x, y, qRgba(210, 60 + y * 5, 40 + x * 4, 255));
+            }
+        }
+        const QImage asymRot90 = imagecompare::applySideTransform(asymA, 90, false, false);
+        const QString rLeft = directory.filePath(QStringLiteral("ui_rot_a.png"));
+        const QString rRight = directory.filePath(QStringLiteral("ui_rot_b.png"));
+        failures += !require(asymA.save(rLeft, "PNG") && asymRot90.save(rRight, "PNG"),
+                             "rotated UI fixtures should be saved");
+        proDlg.setInputPath(false, rLeft);
+        proDlg.setInputPath(true, rRight);
+        offX->setValue(0);
+        offY->setValue(0);
+        proDlg.runCompare();
+        waitIdle(proDlg);
+        failures += !require(proDlg.property("imageDifferingPixels").toULongLong() > 0,
+                             "unrotated 90-deg fixture should show differing pixels");
+        proDlg.setSideTransform(true, 270, false, false, true);
+        waitIdle(proDlg);
+        failures += !require(proDlg.property("imageDifferingPixels").toULongLong() == 0
+                                 && proStatus->text().contains(QString::fromUtf8("差异像素 0")),
+                             "single-side 270-deg rotation should participate in real diff and yield 0 differing pixels");
+
+        // Verify sessionState/restoreState round-trip for new fields + zoom/fit fix
+        const QJsonObject proState = proDlg.sessionState();
+        failures += !require(proState.value(QStringLiteral("imageRightRotation")).toInt() == 270
+                                 && proState.value(QStringLiteral("imageFlickerIntervalMs")).toInt() == 150,
+                             "sessionState should include per-side rotation and flicker interval");
+        QJsonObject zoomState = proState;
+        zoomState.insert(QStringLiteral("imageFitToWindow"), false);
+        zoomState.insert(QStringLiteral("imageZoomPercent"), 200);
+        QString proRestoreErr;
+        failures += !require(proDlg.restoreState(zoomState, &proRestoreErr)
+                                 && !proDlg.property("imageFitToWindow").toBool()
+                                 && proDlg.property("imageZoomPercent").toInt() == 200,
+                             "restoreState should restore zoomPercent and fitToWindow accurately");
+        proDlg.hide();
+    }
 
     dialog.hide();
     app.processEvents();

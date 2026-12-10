@@ -1,0 +1,78 @@
+#ifndef IMAGEBLENDCANVAS_H
+#define IMAGEBLENDCANVAS_H
+
+#include <QImage>
+#include <QPoint>
+#include <QRect>
+#include <QWidget>
+
+#include <functional>
+
+class QPainter;
+
+namespace imageui {
+
+void drawCheckerboard(QPainter* painter, const QRect& rect, bool dark);
+QImage compositeOnCheckerboard(const QImage& image, bool dark);
+
+} // namespace imageui
+
+class ImageBlendCanvas : public QWidget {
+    Q_OBJECT
+
+public:
+    enum Mode {
+        SplitMode = 1,
+        OnionMode = 2,
+        FlickerMode = 3
+    };
+
+    explicit ImageBlendCanvas(QWidget* parent = nullptr);
+
+    void setImages(const QImage& left, const QImage& right);
+    void setZoom(bool fit, int percent);
+    void setRightOffset(const QPoint& offset);
+    void setZoomStepHandler(const std::function<void(int)>& handler);
+    void setMode(int mode);
+    int mode() const { return mode_; }
+    void setRatio(int percent);
+    int ratio() const { return ratio_; }
+    void setFlickerShowRight(bool showRight);
+    bool flickerShowRight() const { return flickerShowRight_; }
+    void setRatioChangedHandler(const std::function<void(int)>& handler);
+    void setHoverHandler(const std::function<void(const QPoint&, const QSize&)>& handler);
+    void setLeaveHandler(const std::function<void()>& handler);
+
+protected:
+    void wheelEvent(QWheelEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void leaveEvent(QEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
+
+private:
+    void updateSplitFromX(int x);
+    void emitHoverAt(const QPoint& pos);
+
+    QImage left_;
+    QImage right_;
+    QRect targetRect_;
+    QRect canvasRect_;
+    std::function<void(int)> ratioChanged_;
+    std::function<void(const QPoint&, const QSize&)> hoverChanged_;
+    std::function<void()> hoverLeft_;
+    std::function<void(int)> zoomStep_;
+    int mode_ = SplitMode;
+    int ratio_ = 50;
+    bool flickerShowRight_ = false;
+    bool dragging_ = false;
+    bool panning_ = false;
+    bool fitToWindow_ = true;
+    int zoomPercent_ = 100;
+    QPoint panStart_;
+    QPoint panOffset_;
+    QPoint rightOffset_;
+};
+
+#endif // IMAGEBLENDCANVAS_H

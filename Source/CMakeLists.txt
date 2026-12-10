@@ -144,8 +144,12 @@ add_library(bfc_algorithms STATIC
     src/folderrename.h
     src/foldersync.cpp
     src/foldersync.h
+    src/imagealign.cpp
+    src/imagealign.h
     src/imagecomparer.cpp
     src/imagecomparer.h
+    src/imagemetadata.cpp
+    src/imagemetadata.h
     src/mediacomparer.cpp
     src/mediacomparer.h
     src/registrycomparer.cpp
@@ -343,8 +347,16 @@ target_compile_options(bfc_ui_table PRIVATE /utf-8)
 target_link_libraries(bfc_ui_table PUBLIC bfc_ui_kit)
 
 add_library(bfc_ui_image STATIC
+    ui/image/imageblendcanvas.cpp
+    ui/image/imageblendcanvas.h
     ui/image/imagecomparedialog.cpp
     ui/image/imagecomparedialog.h
+    ui/image/imagecomparedialog_ops.cpp
+    ui/image/imagecomparedialog_view.cpp
+    ui/image/imageflickercontroller.cpp
+    ui/image/imageflickercontroller.h
+    ui/image/imagemetadatapanel.cpp
+    ui/image/imagemetadatapanel.h
 )
 target_include_directories(bfc_ui_image PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/image")
 target_compile_options(bfc_ui_image PRIVATE /utf-8)

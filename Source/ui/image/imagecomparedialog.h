@@ -2,23 +2,26 @@
 #define IMAGECOMPAREDIALOG_H
 
 #include "imagecomparer.h"
+#include "imagemetadata.h"
 
 #include "iworkflowpage.h"
 #include "workflowux.h"
 
 #include <QColor>
 #include <QDialog>
+#include <QImage>
 #include <QJsonObject>
 #include <optional>
-#include <QImage>
 
 namespace comparetask {
 class AsyncTaskHost;
 }
 class ImageBlendCanvas;
+class ImageFlickerController;
+class ImageMetadataPanel;
+class QAction;
 class QCheckBox;
 class QComboBox;
-class QAction;
 class QLabel;
 class QLineEdit;
 class QProgressBar;
@@ -91,6 +94,16 @@ public:
     void previewSingleSide(bool rightSide, const QString& path);
     Q_INVOKABLE void inspectPixel(int x, int y);
     Q_INVOKABLE void setIgnoreColor(const QColor& color, bool enable = true);
+    Q_INVOKABLE void runAutoAlign();
+    Q_INVOKABLE void setSideTransform(bool rightSide,
+                                      int rotationDeg,
+                                      bool flipH,
+                                      bool flipV,
+                                      bool recompareNow = true);
+    Q_INVOKABLE void setFlickerIntervalMs(int ms);
+    Q_INVOKABLE void setFlickerPlaying(bool playing);
+    Q_INVOKABLE void stepFlicker();
+    Q_INVOKABLE void setMetadataPanelVisible(bool visible);
     bool canPrint() const;
     void printPreview();
     void promptExportPdf();
@@ -109,7 +122,13 @@ private slots:
     void browseRight();
     void startCompare();
     void updateProgress(int rowsTotal, int rowsProcessed);
-    void comparisonCompleted(const imagecompare::ImageCompareResult& result);
+    void comparisonCompleted(const imagecompare::ImageCompareResult& result,
+                             const QImage& leftPreview,
+                             const QImage& rightPreview,
+                             const imagecompare::ImageMetadata& leftMeta,
+                             const imagecompare::ImageMetadata& rightMeta,
+                             const QString& leftCsFallback,
+                             const QString& rightCsFallback);
     void comparisonCanceled();
     void comparisonFailed(const QString& error);
     void zoomIn();
@@ -124,6 +143,7 @@ private slots:
     void saveDifferenceImage();
     void saveDiffImage(const QString& path);
     void pickIgnoreColor();
+    void swapSides();
 
 private:
     void notifyInputsChanged();
@@ -136,11 +156,14 @@ private:
     void centerCurrentRegion();
     void updateRegionState();
     void updatePreviewState();
+    void updateFlickerControls();
     void setViewMode(int mode);
     void refreshBlendCanvas();
     void updateIgnoreColorBtn();
     void resetPixelInfo();
     void showPixelContextMenu(const QPoint& globalPos, int x, int y);
+    void triggerSideTransformRecompare();
+    void connectPreviewScrollSync();
     imagecompare::ImageCompareOptions currentOptions() const;
     QPoint mapPreviewPos(const QLabel* label, const QPoint& pos, const QSize& origSize) const;
     QPoint inverseTransformPos(const QPoint& transPos, const QSize& origSize) const;
@@ -158,6 +181,13 @@ private:
     QSpinBox* offsetYSpin_ = nullptr;
     QComboBox* diffModeCombo_ = nullptr;
     QComboBox* channelCombo_ = nullptr;
+    QComboBox* leftRotationCombo_ = nullptr;
+    QComboBox* rightRotationCombo_ = nullptr;
+    QCheckBox* leftFlipHCheck_ = nullptr;
+    QCheckBox* leftFlipVCheck_ = nullptr;
+    QCheckBox* rightFlipHCheck_ = nullptr;
+    QCheckBox* rightFlipVCheck_ = nullptr;
+    QPushButton* resetSideTransformsButton_ = nullptr;
     QList<QPushButton*> offsetNudgeButtons_;
     QColor ignoreColor_ = QColor(255, 0, 255, 255);
     QLabel* leftSwatch_ = nullptr;
@@ -189,10 +219,21 @@ private:
     QPushButton* swapButton_;
     QPushButton* splitModeButton_ = nullptr;
     QPushButton* onionModeButton_ = nullptr;
+    QPushButton* flickerModeButton_ = nullptr;
+    QPushButton* autoAlignButton_ = nullptr;
+    QPushButton* metadataToggleButton_ = nullptr;
     QStackedWidget* viewportStack_ = nullptr;
     ImageBlendCanvas* blendCanvas_ = nullptr;
+    QWidget* blendSliderBar_ = nullptr;
     QSlider* blendSlider_ = nullptr;
     QLabel* blendSliderLabel_ = nullptr;
+    QWidget* flickerBar_ = nullptr;
+    QPushButton* flickerPlayPauseButton_ = nullptr;
+    QPushButton* flickerStepButton_ = nullptr;
+    QSpinBox* flickerIntervalSpin_ = nullptr;
+    QLabel* flickerStateLabel_ = nullptr;
+    ImageFlickerController* flickerController_ = nullptr;
+    ImageMetadataPanel* metadataPanel_ = nullptr;
     int viewMode_ = 0;
     QAction* startAction_;
     QAction* cancelAction_;
@@ -209,6 +250,8 @@ private:
     QImage leftPreviewImage_;
     QImage rightPreviewImage_;
     QImage differencePreviewImage_;
+    imagecompare::ImageMetadata leftMetadata_;
+    imagecompare::ImageMetadata rightMetadata_;
     QVector<QRect> differenceRegions_;
     int currentRegionIndex_;
     int differenceRegionBlockWidth_;

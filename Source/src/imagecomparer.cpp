@@ -1,7 +1,9 @@
 #include "imagecomparer.h"
 
+#include "atomicdocumentwriter.h"
+
+#include <QIODevice>
 #include <QImageReader>
-#include <QSaveFile>
 
 namespace {
 
@@ -118,7 +120,13 @@ ImageCompareOptions::ImageCompareOptions()
       ignoreTolerance(0),
       offsetX(0),
       offsetY(0),
-      diffMode(DiffMode::Highlight)
+      diffMode(DiffMode::Highlight),
+      leftRotationDeg(0),
+      rightRotationDeg(0),
+      leftFlipH(false),
+      leftFlipV(false),
+      rightFlipH(false),
+      rightFlipV(false)
 {
 }
 
@@ -163,6 +171,48 @@ ImageCompareResult::ImageCompareResult()
 {
 }
 
+QImage applySideTransform(const QImage& image,
+                          int rotationDeg,
+                          bool flipH,
+                          bool flipV)
+{
+    if (image.isNull()) {
+        return image;
+    }
+    const int rot = ((rotationDeg % 360) + 360) % 360;
+    if (!flipH && !flipV && rot == 0) {
+        return image;
+    }
+    const QImage src = image.format() == QImage::Format_ARGB32
+        ? image
+        : image.convertToFormat(QImage::Format_ARGB32);
+    const int w = src.width();
+    const int h = src.height();
+    const bool swapWH = (rot == 90 || rot == 270);
+    QImage out(swapWH ? h : w, swapWH ? w : h, QImage::Format_ARGB32);
+    for (int y = 0; y < h; ++y) {
+        const QRgb* srcRow = reinterpret_cast<const QRgb*>(src.constScanLine(y));
+        const int fy = flipV ? (h - 1 - y) : y;
+        for (int x = 0; x < w; ++x) {
+            const int fx = flipH ? (w - 1 - x) : x;
+            int dx = fx;
+            int dy = fy;
+            if (rot == 90) {
+                dx = h - 1 - fy;
+                dy = fx;
+            } else if (rot == 180) {
+                dx = w - 1 - fx;
+                dy = h - 1 - fy;
+            } else if (rot == 270) {
+                dx = fy;
+                dy = w - 1 - fx;
+            }
+            reinterpret_cast<QRgb*>(out.scanLine(dy))[dx] = srcRow[x];
+        }
+    }
+    return out;
+}
+
 ImageCompareResult compareImages(const QString& pathA,
                                  const QString& pathB,
                                  const ImageCompareOptions& options,
@@ -178,6 +228,14 @@ ImageCompareResult compareImages(const QString& pathA,
         result.error = text("忽略色通道容差必须在 0 到 255 之间。");
         return result;
     }
+    const int leftRot = ((options.leftRotationDeg % 360) + 360) % 360;
+    const int rightRot = ((options.rightRotationDeg % 360) + 360) % 360;
+    if ((leftRot % 90) != 0 || (rightRot % 90) != 0) {
+        result.error = text("单侧旋转角度必须为 0°、90°、180° 或 270°。");
+        return result;
+    }
+    const bool hasLeftTransform = leftRot != 0 || options.leftFlipH || options.leftFlipV;
+    const bool hasRightTransform = rightRot != 0 || options.rightFlipH || options.rightFlipV;
 
     QImageReader sizeReaderA(pathA);
     QImageReader sizeReaderB(pathB);
@@ -189,6 +247,12 @@ ImageCompareResult compareImages(const QString& pathA,
         sizeA.transpose();
     }
     if (sizeB.isValid() && (sizeReaderB.transformation() & QImageIOHandler::TransformationRotate90)) {
+        sizeB.transpose();
+    }
+    if (sizeA.isValid() && (leftRot == 90 || leftRot == 270)) {
+        sizeA.transpose();
+    }
+    if (sizeB.isValid() && (rightRot == 90 || rightRot == 270)) {
         sizeB.transpose();
     }
     if (!sizeA.isValid()) {
@@ -248,6 +312,10 @@ ImageCompareResult compareImages(const QString& pathA,
     const quint64 pixelsB = quint64(result.widthB) * result.heightB;
     const bool decodeOnce = pixelsA <= kFullDecodePixelLimit
         && pixelsB <= kFullDecodePixelLimit;
+    if (!decodeOnce && (hasLeftTransform || hasRightTransform)) {
+        result.error = text("超大图像暂不支持单侧旋转或翻转实时像素比对，请先恢复 0° 且不翻转。");
+        return result;
+    }
     QImage fullA;
     QImage fullB;
     if (decodeOnce) {
@@ -265,6 +333,9 @@ ImageCompareResult compareImages(const QString& pathA,
             result.error = text("无法读取左侧图像：") + fullReaderA.errorString();
             return result;
         }
+        if (hasLeftTransform) {
+            fullA = applySideTransform(fullA, leftRot, options.leftFlipH, options.leftFlipV);
+        }
         if (shouldCancel && shouldCancel()) {
             result.canceled = true;
             return result;
@@ -275,6 +346,9 @@ ImageCompareResult compareImages(const QString& pathA,
         if (result.widthB > 0 && result.heightB > 0 && fullB.isNull()) {
             result.error = text("无法读取右侧图像：") + fullReaderB.errorString();
             return result;
+        }
+        if (hasRightTransform) {
+            fullB = applySideTransform(fullB, rightRot, options.rightFlipH, options.rightFlipV);
         }
     }
 
@@ -477,11 +551,23 @@ bool saveDifferenceImage(const QString& path,
         }
         return false;
     }
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG")
-        || !file.commit()) {
+    QString writeErr;
+    const bool ok = atomicwriter::writeStream(
+        path,
+        [&image](QIODevice& output, QString* streamErr) {
+            if (!image.save(&output, "PNG")) {
+                if (streamErr) {
+                    *streamErr = text("PNG 图像编码失败。");
+                }
+                return false;
+            }
+            return true;
+        },
+        nullptr,
+        &writeErr);
+    if (!ok) {
         if (error) {
-            *error = text("无法保存 PNG 差异图：") + file.errorString();
+            *error = text("无法保存 PNG 差异图：") + writeErr;
         }
         return false;
     }
