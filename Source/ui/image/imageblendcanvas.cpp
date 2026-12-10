@@ -1,0 +1,352 @@
+#include "imageblendcanvas.h"
+
+#include "apptheme.h"
+
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPalette>
+#include <QPen>
+#include <QWheelEvent>
+
+namespace {
+
+QString text(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+
+} // namespace
+
+namespace imageui {
+
+void drawCheckerboard(QPainter* painter, const QRect& rect, bool dark)
+{
+    const QColor c1 = dark ? QColor(39, 43, 53) : QColor(241, 245, 249);
+    const QColor c2 = dark ? QColor(30, 34, 43) : QColor(226, 232, 240);
+    const int tile = 8;
+    painter->fillRect(rect, c1);
+    for (int y = rect.top(); y <= rect.bottom(); y += tile) {
+        const int row = (y - rect.top()) / tile;
+        for (int x = rect.left(); x <= rect.right(); x += tile) {
+            const int col = (x - rect.left()) / tile;
+            if (((row + col) & 1) != 0) {
+                painter->fillRect(
+                    QRect(x, y,
+                          qMin(tile, rect.right() - x + 1),
+                          qMin(tile, rect.bottom() - y + 1)),
+                    c2);
+            }
+        }
+    }
+}
+
+QImage compositeOnCheckerboard(const QImage& image, bool dark)
+{
+    if (image.isNull() || !image.hasAlphaChannel()) return image;
+    QImage out(image.size(), QImage::Format_ARGB32_Premultiplied);
+    QPainter p(&out);
+    drawCheckerboard(&p, out.rect(), dark);
+    p.drawImage(0, 0, image);
+    return out;
+}
+
+} // namespace imageui
+
+ImageBlendCanvas::ImageBlendCanvas(QWidget* parent)
+    : QWidget(parent)
+{
+    setObjectName(QStringLiteral("imageInteractiveCanvas"));
+    setMinimumSize(240, 180);
+    setMouseTracking(true);
+}
+
+void ImageBlendCanvas::setImages(const QImage& left, const QImage& right)
+{
+    left_ = left;
+    right_ = right;
+    update();
+}
+
+void ImageBlendCanvas::setZoom(bool fit, int percent)
+{
+    fitToWindow_ = fit;
+    zoomPercent_ = qBound(25, percent, 800);
+    if (fitToWindow_) panOffset_ = QPoint(0, 0);
+    update();
+}
+
+void ImageBlendCanvas::setRightOffset(const QPoint& offset)
+{
+    if (rightOffset_ == offset) return;
+    rightOffset_ = offset;
+    update();
+}
+
+void ImageBlendCanvas::setZoomStepHandler(const std::function<void(int)>& handler)
+{
+    zoomStep_ = handler;
+}
+
+void ImageBlendCanvas::setMode(int mode)
+{
+    mode_ = qBound(static_cast<int>(SplitMode), mode, static_cast<int>(FlickerMode));
+    setCursor(mode_ == SplitMode ? Qt::SplitHCursor : Qt::ArrowCursor);
+    update();
+}
+
+void ImageBlendCanvas::setRatio(int percent)
+{
+    const int clamped = qBound(mode_ == SplitMode ? 5 : 0, percent, mode_ == SplitMode ? 95 : 100);
+    if (ratio_ == clamped) return;
+    ratio_ = clamped;
+    update();
+}
+
+void ImageBlendCanvas::setFlickerShowRight(bool showRight)
+{
+    if (flickerShowRight_ == showRight) return;
+    flickerShowRight_ = showRight;
+    if (mode_ == FlickerMode) update();
+}
+
+void ImageBlendCanvas::setRatioChangedHandler(const std::function<void(int)>& handler)
+{
+    ratioChanged_ = handler;
+}
+
+void ImageBlendCanvas::setHoverHandler(const std::function<void(const QPoint&, const QSize&)>& handler)
+{
+    hoverChanged_ = handler;
+}
+
+void ImageBlendCanvas::setLeaveHandler(const std::function<void()>& handler)
+{
+    hoverLeft_ = handler;
+}
+
+void ImageBlendCanvas::wheelEvent(QWheelEvent* event)
+{
+    if (event->modifiers().testFlag(Qt::ControlModifier) && zoomStep_) {
+        const int dy = event->angleDelta().y();
+        if (dy != 0) {
+            zoomStep_(dy > 0 ? 1 : -1);
+            event->accept();
+            return;
+        }
+    }
+    QWidget::wheelEvent(event);
+}
+
+void ImageBlendCanvas::mousePressEvent(QMouseEvent* event)
+{
+    if (event->button() == Qt::LeftButton) {
+        const QRect splitRef = canvasRect_.isValid() ? canvasRect_ : targetRect_;
+        if (mode_ == SplitMode && splitRef.width() > 0) {
+            const int splitX = splitRef.left() + splitRef.width() * ratio_ / 100;
+            if (qAbs(qRound(event->position().x()) - splitX) <= 18) {
+                dragging_ = true;
+                updateSplitFromX(qRound(event->position().x()));
+                event->accept();
+                return;
+            }
+        }
+        if (!fitToWindow_) {
+            panning_ = true;
+            panStart_ = event->position().toPoint();
+            setCursor(Qt::ClosedHandCursor);
+            event->accept();
+            return;
+        }
+        if (mode_ == SplitMode) {
+            dragging_ = true;
+            updateSplitFromX(qRound(event->position().x()));
+            event->accept();
+            return;
+        }
+    }
+    QWidget::mousePressEvent(event);
+}
+
+void ImageBlendCanvas::mouseMoveEvent(QMouseEvent* event)
+{
+    if (panning_) {
+        const QPoint cur = event->position().toPoint();
+        panOffset_ += (cur - panStart_);
+        panStart_ = cur;
+        update();
+        event->accept();
+        return;
+    }
+    if (mode_ == SplitMode && dragging_) {
+        updateSplitFromX(qRound(event->position().x()));
+        event->accept();
+        return;
+    }
+    emitHoverAt(event->position().toPoint());
+    QWidget::mouseMoveEvent(event);
+}
+
+void ImageBlendCanvas::leaveEvent(QEvent* event)
+{
+    if (hoverLeft_) hoverLeft_();
+    QWidget::leaveEvent(event);
+}
+
+void ImageBlendCanvas::mouseReleaseEvent(QMouseEvent* event)
+{
+    if (panning_ && event->button() == Qt::LeftButton) {
+        panning_ = false;
+        setCursor(mode_ == SplitMode ? Qt::SplitHCursor : Qt::ArrowCursor);
+        event->accept();
+        return;
+    }
+    if (dragging_ && event->button() == Qt::LeftButton) {
+        dragging_ = false;
+        event->accept();
+        return;
+    }
+    QWidget::mouseReleaseEvent(event);
+}
+
+void ImageBlendCanvas::paintEvent(QPaintEvent*)
+{
+    QPainter painter(this);
+    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const apptheme::Tokens tk = apptheme::tokens(dark);
+    painter.fillRect(rect(), tk.sunken);
+
+    if (left_.isNull() && right_.isNull()) {
+        painter.setPen(tk.textMuted);
+        painter.drawText(rect(), Qt::AlignCenter, text("比较后可在此使用卷帘滑块、洋葱皮叠加或自动闪烁对比"));
+        return;
+    }
+
+    const QSize baseSize = !left_.isNull() ? left_.size() : right_.size();
+    const QSize avail = size() - QSize(24, 24);
+    if (avail.width() <= 0 || avail.height() <= 0 || baseSize.isEmpty()) return;
+    const QSize scaled = fitToWindow_
+        ? baseSize.scaled(avail, Qt::KeepAspectRatio)
+        : QSize(qMax(1, baseSize.width() * zoomPercent_ / 100),
+                qMax(1, baseSize.height() * zoomPercent_ / 100));
+    targetRect_ = QRect(
+        (width() - scaled.width()) / 2 + panOffset_.x(),
+        (height() - scaled.height()) / 2 + panOffset_.y(),
+        scaled.width(),
+        scaled.height());
+    const double scaleX = static_cast<double>(targetRect_.width()) / baseSize.width();
+    const double scaleY = static_cast<double>(targetRect_.height()) / baseSize.height();
+    const QSize rightScaled = !right_.isNull()
+        ? QSize(qMax(1, qRound(right_.width() * scaleX)),
+                qMax(1, qRound(right_.height() * scaleY)))
+        : targetRect_.size();
+    const QRect rightRect(
+        targetRect_.left() + qRound(rightOffset_.x() * scaleX),
+        targetRect_.top() + qRound(rightOffset_.y() * scaleY),
+        rightScaled.width(),
+        rightScaled.height());
+    canvasRect_ = (!left_.isNull() && !right_.isNull())
+        ? targetRect_.united(rightRect)
+        : (!left_.isNull() ? targetRect_ : rightRect);
+
+    imageui::drawCheckerboard(&painter, canvasRect_, dark);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+    const auto drawBadge = [&](const QRect& r, const QString& label) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(15, 23, 42, 185));
+        painter.drawRoundedRect(r, 4, 4);
+        painter.setPen(Qt::white);
+        painter.drawText(r, Qt::AlignCenter, label);
+    };
+
+    if (mode_ == SplitMode) {
+        const int splitX = canvasRect_.left() + canvasRect_.width() * ratio_ / 100;
+        if (!left_.isNull()) {
+            painter.save();
+            painter.setClipRect(QRect(canvasRect_.left(), canvasRect_.top(),
+                                      splitX - canvasRect_.left(), canvasRect_.height()));
+            painter.drawImage(targetRect_, left_);
+            painter.restore();
+        }
+        if (!right_.isNull()) {
+            painter.save();
+            painter.setClipRect(QRect(splitX, canvasRect_.top(),
+                                      canvasRect_.right() - splitX + 1, canvasRect_.height()));
+            painter.drawImage(rightRect, right_);
+            painter.restore();
+        }
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        const QColor accent = apptheme::accentColor(dark);
+        painter.setPen(QPen(Qt::white, 3.0));
+        painter.drawLine(splitX, canvasRect_.top(), splitX, canvasRect_.bottom());
+        painter.setPen(QPen(accent, 1.5));
+        painter.drawLine(splitX, canvasRect_.top(), splitX, canvasRect_.bottom());
+
+        const QPoint center(splitX, canvasRect_.center().y());
+        painter.setPen(QPen(accent, 1.5));
+        painter.setBrush(tk.elevated);
+        painter.drawEllipse(center, 11, 11);
+        painter.setPen(accent);
+        painter.drawText(QRect(center.x() - 10, center.y() - 9, 20, 18),
+                         Qt::AlignCenter, QString::fromUtf8("↔"));
+
+        drawBadge(QRect(canvasRect_.left() + 8, canvasRect_.top() + 8, 26, 18),
+                  QStringLiteral("A"));
+        drawBadge(QRect(canvasRect_.right() - 34, canvasRect_.top() + 8, 26, 18),
+                  QStringLiteral("B"));
+    } else if (mode_ == FlickerMode) {
+        if (!flickerShowRight_) {
+            if (!left_.isNull()) painter.drawImage(targetRect_, left_);
+            drawBadge(QRect(canvasRect_.left() + 8, canvasRect_.top() + 8, 66, 20),
+                      text("A · 闪烁"));
+        } else {
+            if (!right_.isNull()) painter.drawImage(rightRect, right_);
+            drawBadge(QRect(canvasRect_.left() + 8, canvasRect_.top() + 8, 66, 20),
+                      text("B · 闪烁"));
+        }
+    } else {
+        if (!left_.isNull()) {
+            painter.drawImage(targetRect_, left_);
+        }
+        if (!right_.isNull()) {
+            painter.save();
+            painter.setOpacity(static_cast<qreal>(ratio_) / 100.0);
+            painter.drawImage(rightRect, right_);
+            painter.restore();
+        }
+    }
+    painter.setPen(tk.border);
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRect(canvasRect_);
+}
+
+void ImageBlendCanvas::updateSplitFromX(int x)
+{
+    const QRect splitRef = canvasRect_.isValid() ? canvasRect_ : targetRect_;
+    if (splitRef.width() <= 0) return;
+    const int pct = qBound(5, (x - splitRef.left()) * 100 / splitRef.width(), 95);
+    if (pct == ratio_) return;
+    ratio_ = pct;
+    if (ratioChanged_) ratioChanged_(ratio_);
+    update();
+}
+
+void ImageBlendCanvas::emitHoverAt(const QPoint& pos)
+{
+    if (!hoverChanged_ || targetRect_.width() <= 0 || targetRect_.height() <= 0) {
+        return;
+    }
+    if (!targetRect_.contains(pos)) {
+        if (hoverLeft_) hoverLeft_();
+        return;
+    }
+    const QSize baseSize = !left_.isNull() ? left_.size() : right_.size();
+    if (baseSize.isEmpty()) return;
+    const int tx = qBound(0,
+        (pos.x() - targetRect_.left()) * baseSize.width() / targetRect_.width(),
+        baseSize.width() - 1);
+    const int ty = qBound(0,
+        (pos.y() - targetRect_.top()) * baseSize.height() / targetRect_.height(),
+        baseSize.height() - 1);
+    hoverChanged_(QPoint(tx, ty), baseSize);
+}

@@ -1,5 +1,8 @@
 #include "imagecomparer.h"
+#include "imagealign.h"
+#include "imagemetadata.h"
 
+#include <QByteArray>
 #include <QCoreApplication>
 #include <QFile>
 #include <QImage>
@@ -278,6 +281,201 @@ int main(int argc, char* argv[])
         failures += !require(resHeat.ok && resHeat.differenceImage.pixel(0, 0) == qRgba(12, 16, 26, 255)
                              && qRed(resHeat.differenceImage.pixel(3, 3)) == 255,
                              "Mismatch intensity mode should render dark equal pixels and bright differing pixels");
+    }
+
+    // v6.2.0-3: Auto-align pyramid, single-side rotation/flip in pixel diff, and bounded EXIF/ICC metadata
+    {
+        // 1. Multi-scale auto-alignment with known (dx=14, dy=-9) shift
+        QImage texA(120, 90, QImage::Format_ARGB32);
+        texA.fill(qRgba(28, 34, 46, 255));
+        for (int y = 20; y < 70; ++y) {
+            for (int x = 25; x < 95; ++x) {
+                texA.setPixel(x, y, qRgba(40 + ((x * 5) % 180), 50 + ((y * 7) % 160), ((x + y) * 3) % 255, 255));
+            }
+        }
+        const int shiftX = 14;
+        const int shiftY = -9;
+        QImage texB(120, 90, QImage::Format_ARGB32);
+        texB.fill(qRgba(28, 34, 46, 255));
+        for (int y = 0; y < texB.height(); ++y) {
+            for (int x = 0; x < texB.width(); ++x) {
+                const int sx = x + shiftX;
+                const int sy = y + shiftY;
+                if (sx >= 0 && sx < texA.width() && sy >= 0 && sy < texA.height()) {
+                    texB.setPixel(x, y, texA.pixel(sx, sy));
+                }
+            }
+        }
+        const auto aligned = imagecompare::autoAlignOffset(texA, texB, 64);
+        failures += !require(aligned.ok && !aligned.canceled
+                                 && aligned.offsetX == shiftX && aligned.offsetY == shiftY
+                                 && aligned.confidence > 0.9,
+                             "autoAlignOffset should recover exact (14, -9) shift with high confidence");
+
+        // Degenerate shift guard: small feature near corner must not be pushed out of overlap
+        QImage cornerA(64, 64, QImage::Format_ARGB32);
+        cornerA.fill(qRgba(20, 20, 20, 255));
+        QImage cornerB = cornerA;
+        for (int y = 10; y < 24; ++y) {
+            for (int x = 10; x < 24; ++x) {
+                cornerA.setPixel(x, y, qRgba(220, 40 + x * 4, 80 + y * 3, 255));
+                cornerB.setPixel(x - 6, y - 4, qRgba(220, 40 + x * 4, 80 + y * 3, 255));
+            }
+        }
+        const auto cornerAlign = imagecompare::autoAlignOffset(cornerA, cornerB, 32);
+        failures += !require(cornerAlign.ok && cornerAlign.offsetX == 6 && cornerAlign.offsetY == 4,
+                             "autoAlignOffset should not falsely push corner feature out of overlap");
+
+        const auto sameAlign = imagecompare::autoAlignOffset(texA, texA, 64);
+        failures += !require(sameAlign.ok && sameAlign.offsetX == 0 && sameAlign.offsetY == 0,
+                             "identical images should auto-align to (0, 0)");
+
+        const auto canceledAlign = imagecompare::autoAlignOffset(texA, texB, 64, []() { return true; });
+        failures += !require(canceledAlign.canceled && !canceledAlign.ok,
+                             "autoAlignOffset should respect cancellation callback");
+
+        const auto nullAlign = imagecompare::autoAlignOffset(QImage(), texB, 64);
+        failures += !require(!nullAlign.ok && !nullAlign.error.isEmpty(),
+                             "autoAlignOffset should reject empty images with Chinese error");
+
+        // 2. Single-side rotation & flip participating in real pixel comparison
+        QImage asymA(60, 40, QImage::Format_ARGB32);
+        asymA.fill(qRgba(18, 24, 36, 255));
+        for (int y = 4; y < 20; ++y) {
+            for (int x = 6; x < 28; ++x) {
+                asymA.setPixel(x, y, qRgba(10 + x * 6, 30 + y * 8, 200, 255));
+            }
+        }
+        const QImage rot90B = imagecompare::applySideTransform(asymA, 90, false, false);
+        const QImage flipHB = imagecompare::applySideTransform(asymA, 0, true, false);
+        const QString rotLeftPath = directory.filePath(QStringLiteral("rot_left.png"));
+        const QString rotRightPath = directory.filePath(QStringLiteral("rot_right.png"));
+        const QString flipRightPath = directory.filePath(QStringLiteral("flip_right.png"));
+        asymA.setDotsPerMeterX(11811); // ~300 DPI
+        asymA.setDotsPerMeterY(11811);
+        failures += !require(saveImage(rotLeftPath, asymA)
+                                 && saveImage(rotRightPath, rot90B)
+                                 && saveImage(flipRightPath, flipHB),
+                             "rotation/flip fixtures should be saved");
+
+        const auto noRotRes = imagecompare::compareImages(rotLeftPath, rotRightPath);
+        failures += !require(noRotRes.ok && !noRotRes.sameDimensions && !noRotRes.equal,
+                             "unrotated 90-deg image should differ in dimensions and pixels");
+
+        imagecompare::ImageCompareOptions rotOpts;
+        rotOpts.rightRotationDeg = 270;
+        const auto fixedRotRes = imagecompare::compareImages(rotLeftPath, rotRightPath, rotOpts);
+        failures += !require(fixedRotRes.ok && fixedRotRes.sameDimensions && fixedRotRes.equal
+                                 && fixedRotRes.differingPixels == 0,
+                             "rightRotationDeg=270 should align 90-deg rotated image to zero pixel diff");
+
+        imagecompare::ImageCompareOptions flipOpts;
+        flipOpts.rightFlipH = true;
+        const auto fixedFlipRes = imagecompare::compareImages(rotLeftPath, flipRightPath, flipOpts);
+        failures += !require(fixedFlipRes.ok && fixedFlipRes.equal && fixedFlipRes.differingPixels == 0,
+                             "rightFlipH=true should align horizontally flipped image to zero pixel diff");
+
+        imagecompare::ImageCompareOptions badRotOpts;
+        badRotOpts.leftRotationDeg = 45;
+        const auto badRotRes = imagecompare::compareImages(rotLeftPath, rotRightPath, badRotOpts);
+        failures += !require(!badRotRes.ok && badRotRes.error.contains(QString::fromUtf8("单侧旋转角度")),
+                             "non-90-degree side rotation should be rejected with Chinese diagnostic");
+
+        // 3. Metadata, EXIF, ICC, and malformed-buffer boundary safety
+        const auto pngMeta = imagecompare::readImageMetadata(rotLeftPath, asymA);
+        failures += !require(pngMeta.valid && pngMeta.width == 60 && pngMeta.height == 40
+                                 && pngMeta.format == QStringLiteral("PNG")
+                                 && pngMeta.bitDepth == 32 && pngMeta.dpiX == 300 && pngMeta.dpiY == 300,
+                             "readImageMetadata should extract PNG dimensions, format, bit depth and DPI");
+
+        // Build synthetic JPEG APP1 EXIF (Little-Endian) and verify all tags
+        QByteArray tiff(134, '\0');
+        auto put16 = [&tiff](int off, quint16 v) {
+            tiff[off] = char(v & 0xFF);
+            tiff[off + 1] = char((v >> 8) & 0xFF);
+        };
+        auto put32 = [&tiff](int off, quint32 v) {
+            tiff[off] = char(v & 0xFF);
+            tiff[off + 1] = char((v >> 8) & 0xFF);
+            tiff[off + 2] = char((v >> 16) & 0xFF);
+            tiff[off + 3] = char((v >> 24) & 0xFF);
+        };
+        tiff[0] = 'I'; tiff[1] = 'I';
+        put16(2, 42);
+        put32(4, 8);
+        put16(8, 5); // 5 IFD0 entries
+        auto putEntry = [&](int idx, quint16 tag, quint16 type, quint32 cnt, quint32 val) {
+            const int o = 10 + idx * 12;
+            put16(o, tag); put16(o + 2, type); put32(o + 4, cnt); put32(o + 8, val);
+        };
+        putEntry(0, 0x010F, 2, 6, 74);  // Make = "Canon"
+        putEntry(1, 0x0110, 2, 7, 80);  // Model = "EOS R5"
+        putEntry(2, 0x0112, 3, 1, 6);   // Orientation = 6 (90 CW)
+        putEntry(3, 0x011A, 5, 1, 88);  // XResolution = 300/1
+        putEntry(4, 0x8769, 4, 1, 96);  // ExifIFD
+        tiff.replace(74, 6, QByteArray("Canon\0", 6));
+        tiff.replace(80, 7, QByteArray("EOS R5\0", 7));
+        put32(88, 300); put32(92, 1);
+        put16(96, 1); // 1 ExifIFD entry
+        put16(98, 0x9003); put16(100, 2); put32(102, 20); put32(106, 114);
+        tiff.replace(114, 20, QByteArray("2026:12:10 21:00:00\0", 20));
+
+        QByteArray fakeJpeg;
+        fakeJpeg.append("\xFF\xD8\xFF\xE1", 4);
+        const quint16 app1Len = static_cast<quint16>(2 + 6 + tiff.size());
+        fakeJpeg.append(char((app1Len >> 8) & 0xFF));
+        fakeJpeg.append(char(app1Len & 0xFF));
+        fakeJpeg.append("Exif\0\0", 6);
+        fakeJpeg.append(tiff);
+
+        imagecompare::ImageMetadata exifMeta;
+        imagecompare::parseExifFromBuffer(fakeJpeg, &exifMeta);
+        failures += !require(exifMeta.cameraModel == QStringLiteral("Canon EOS R5")
+                                 && exifMeta.exifDateTime == QStringLiteral("2026:12:10 21:00:00")
+                                 && exifMeta.exifOrientation.contains(QStringLiteral("(6)"))
+                                 && exifMeta.dpiX == 300,
+                             "parseExifFromBuffer should decode JPEG APP1 EXIF tags accurately");
+
+        // Synthetic JPEG APP2 ICC_PROFILE with ASCII desc "Display P3"
+        QByteArray icc(168, '\0');
+        auto putBe32 = [&icc](int off, quint32 v) {
+            icc[off] = char((v >> 24) & 0xFF);
+            icc[off + 1] = char((v >> 16) & 0xFF);
+            icc[off + 2] = char((v >> 8) & 0xFF);
+            icc[off + 3] = char(v & 0xFF);
+        };
+        putBe32(128, 1);
+        icc.replace(132, 4, "desc");
+        putBe32(136, 144);
+        putBe32(140, 24);
+        icc.replace(144, 4, "desc");
+        putBe32(152, 11);
+        icc.replace(156, 11, QByteArray("Display P3\0", 11));
+        QByteArray fakeIccJpeg;
+        fakeIccJpeg.append("\xFF\xD8\xFF\xE2", 4);
+        const quint16 app2Len = static_cast<quint16>(2 + 12 + 2 + icc.size());
+        fakeIccJpeg.append(char((app2Len >> 8) & 0xFF));
+        fakeIccJpeg.append(char(app2Len & 0xFF));
+        fakeIccJpeg.append("ICC_PROFILE\0", 12);
+        fakeIccJpeg.append("\x01\x01", 2);
+        fakeIccJpeg.append(icc);
+        imagecompare::parseColorSpaceFromBuffer(fakeIccJpeg, &exifMeta);
+        failures += !require(exifMeta.colorSpace == QStringLiteral("Display P3"),
+                             "parseColorSpaceFromBuffer should decode ICC profile description");
+
+        // Malformed / truncated / cyclic EXIF & ICC buffers must never crash
+        imagecompare::ImageMetadata malformedMeta;
+        QByteArray cyclicTiff(32, '\0');
+        cyclicTiff[0] = 'I'; cyclicTiff[1] = 'I';
+        cyclicTiff[2] = 42; cyclicTiff[4] = 8;
+        cyclicTiff[8] = char(0xFF); cyclicTiff[9] = char(0xFF); // absurd entry count
+        cyclicTiff[10] = 0x69; cyclicTiff[11] = char(0x87);     // ExifIFD self-loop
+        cyclicTiff[12] = 4; cyclicTiff[14] = 1; cyclicTiff[18] = 8;
+        imagecompare::parseExifFromBuffer(cyclicTiff, &malformedMeta);
+        imagecompare::parseExifFromBuffer(QByteArray("\xFF\xD8\xFF\xE1\x00\x04\x00\x00", 8), &malformedMeta);
+        imagecompare::parseColorSpaceFromBuffer(QByteArray("\x89PNG\r\n\x1a\n\xFF\xFF\xFF\xFFiCCP", 16), &malformedMeta);
+        failures += !require(malformedMeta.exifDateTime.isEmpty(),
+                             "malformed EXIF and ICC buffers should fail safely without crashing");
     }
 
     if (failures == 0) {

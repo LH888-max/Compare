@@ -6,6 +6,7 @@
 #include "foldercomparedialog.h"
 #include "foldermergedialog.h"
 #include "hexviewwidget.h"
+#include "imagecomparedialog.h"
 #include "iworkflowpage.h"
 #include "preferencesbus.h"
 #include "settingsdialog.h"
@@ -26,6 +27,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -36,6 +38,7 @@
 #include <QPushButton>
 #include <QShortcut>
 #include <QSignalSpy>
+#include <QSpinBox>
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTableView>
@@ -88,6 +91,7 @@ private slots:
     void shellSessionSaveLoadRoundTripAllWorkflows();
     void alignedLiveEditAdoptUndoSaveE2e();
     void tableGridEditXlsxAndSessionRoundTripE2e();
+    void imageAutoAlignSideRotateFlickerAndSessionRoundTripE2e();
 };
 
 void ShellE2ETests::folderMergeToTextMergeRoundTrip()
@@ -795,6 +799,68 @@ void ShellE2ETests::tableGridEditXlsxAndSessionRoundTripE2e()
     QVERIFY(reloadedTable != nullptr);
     QTRY_VERIFY_WITH_TIMEOUT(!reloadedTable->busy(), 5000);
     QVERIFY(!reloadedTable->isGridMode());
+}
+
+void ShellE2ETests::imageAutoAlignSideRotateFlickerAndSessionRoundTripE2e()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QImage baseImg(90, 60, QImage::Format_ARGB32);
+    baseImg.fill(qRgba(24, 30, 44, 255));
+    for (int y = 8; y < 32; ++y) {
+        for (int x = 10; x < 46; ++x) {
+            baseImg.setPixel(x, y, qRgba(35 + x * 4, 55 + y * 5, 190, 255));
+        }
+    }
+    const QImage rot90 = imagecompare::applySideTransform(baseImg, 90, false, false);
+    const QString leftPng = dir.filePath(QStringLiteral("shell_img_a.png"));
+    const QString rightPng = dir.filePath(QStringLiteral("shell_img_b.png"));
+    QVERIFY(baseImg.save(leftPng, "PNG"));
+    QVERIFY(rot90.save(rightPng, "PNG"));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    window.launchWorkflow(QStringLiteral("image"));
+    QCoreApplication::processEvents();
+
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != nullptr);
+    auto* imagePage = qobject_cast<ImageCompareDialog*>(stack->currentWidget());
+    QVERIFY(imagePage != nullptr);
+    imagePage->setInputPath(false, leftPng);
+    imagePage->setInputPath(true, rightPng);
+    imagePage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!imagePage->busy(), 5000);
+    QVERIFY(imagePage->property("imageDifferingPixels").toULongLong() > 0);
+
+    // Apply single-side 270 deg rotation on right side -> real pixel diff drops to 0
+    imagePage->setSideTransform(true, 270, false, false, true);
+    QTRY_VERIFY_WITH_TIMEOUT(!imagePage->busy()
+                             && imagePage->property("imageDifferingPixels").toULongLong() == 0, 5000);
+
+    // Configure flicker interval + switch to Flicker mode + open metadata panel
+    imagePage->setFlickerIntervalMs(250);
+    auto* flickerBtn = imagePage->findChild<QPushButton*>(QStringLiteral("imageFlickerMode"));
+    QVERIFY(flickerBtn != nullptr);
+    flickerBtn->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(imagePage->property("imageViewMode").toInt(), 3);
+
+    // Save .bfcsession through CompareWindow and reload into a fresh CompareWindow
+    const QString sessionPath = dir.filePath(QStringLiteral("image_pro.bfcsession"));
+    QString err;
+    QVERIFY2(window.saveCurrentSessionFile(sessionPath, true, &err), qPrintable(err));
+    CompareWindow reloaded;
+    reloaded.resize(1200, 760);
+    QVERIFY2(reloaded.loadSessionFile(sessionPath, &err), qPrintable(err));
+    QCoreApplication::processEvents();
+    auto* reloadedImg = reloaded.findChild<ImageCompareDialog*>();
+    QVERIFY(reloadedImg != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(!reloadedImg->busy(), 5000);
+    const QJsonObject restoredState = reloadedImg->sessionState();
+    QCOMPARE(restoredState.value(QStringLiteral("imageRightRotation")).toInt(), 270);
+    QCOMPARE(restoredState.value(QStringLiteral("imageFlickerIntervalMs")).toInt(), 250);
 }
 
 int main(int argc, char** argv)

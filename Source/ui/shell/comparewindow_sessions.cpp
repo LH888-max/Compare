@@ -775,71 +775,57 @@ bool CompareWindow::validateWorkspaceForWindow(
         }
 
         if (entry.workflowId == QLatin1String("image")) {
-            const QJsonValue igEnVal = entry.state.value(QStringLiteral("imageIgnoreColorEnabled"));
-            if (!igEnVal.isUndefined()) {
-                if (!igEnVal.isBool()) {
-                    if (error) *error = text("工作区图像忽略色开关参数无效。");
+            const auto checkBool = [&](const char* k, const char* msg) {
+                const QString key = QString::fromLatin1(k);
+                const QJsonValue val = entry.state.value(key);
+                if (val.isUndefined()) return true;
+                if (!val.isBool()) { if (error) *error = text(msg); return false; }
+                expectedKeys.insert(key);
+                return true;
+            };
+            const auto checkInt = [&](const char* k, int minV, int maxV, const char* msg) {
+                const QString key = QString::fromLatin1(k);
+                const QJsonValue val = entry.state.value(key);
+                if (val.isUndefined()) return true;
+                const int v = val.toInt(minV - 1);
+                if (!val.isDouble() || val.toDouble() != v || v < minV || v > maxV) {
+                    if (error) *error = text(msg);
                     return false;
                 }
-                expectedKeys.insert(QStringLiteral("imageIgnoreColorEnabled"));
+                expectedKeys.insert(key);
+                return true;
+            };
+            if (!checkBool("imageIgnoreColorEnabled", "工作区图像忽略色开关参数无效。")
+                || !checkBool("imageFitToWindow", "工作区图像适应窗口参数无效。")
+                || !checkBool("imageLeftFlipH", "工作区图像单侧翻转参数无效。")
+                || !checkBool("imageLeftFlipV", "工作区图像单侧翻转参数无效。")
+                || !checkBool("imageRightFlipH", "工作区图像单侧翻转参数无效。")
+                || !checkBool("imageRightFlipV", "工作区图像单侧翻转参数无效。")) {
+                return false;
             }
-            const QJsonValue igColorVal = entry.state.value(QStringLiteral("imageIgnoreColor"));
-            if (!igColorVal.isUndefined()) {
-                if (!igColorVal.isString()) {
-                    if (error) *error = text("工作区图像忽略色值参数无效。");
-                    return false;
-                }
+            if (const QJsonValue igColorVal = entry.state.value(QStringLiteral("imageIgnoreColor")); !igColorVal.isUndefined()) {
+                if (!igColorVal.isString()) { if (error) *error = text("工作区图像忽略色值参数无效。"); return false; }
                 expectedKeys.insert(QStringLiteral("imageIgnoreColor"));
             }
-            const QJsonValue igTolVal = entry.state.value(QStringLiteral("imageIgnoreTolerance"));
-            if (!igTolVal.isUndefined()) {
-                const double v = igTolVal.toDouble(-1.0);
-                if (!igTolVal.isDouble() || v != std::floor(v) || v < 0.0 || v > 255.0) {
-                    if (error) *error = text("工作区图像忽略色容差参数无效。");
-                    return false;
-                }
-                expectedKeys.insert(QStringLiteral("imageIgnoreTolerance"));
+            if (!checkInt("imageIgnoreTolerance", 0, 255, "工作区图像忽略色容差参数无效。")
+                || !checkInt("imageOffsetX", -4096, 4096, "工作区图像偏移参数无效。")
+                || !checkInt("imageOffsetY", -4096, 4096, "工作区图像偏移参数无效。")
+                || !checkInt("imageDiffMode", 0, 8, "工作区图像模式参数无效。")
+                || !checkInt("imageChannel", 0, 8, "工作区图像模式参数无效。")
+                || !checkInt("imageZoomPercent", 25, 800, "工作区图像缩放参数无效。")
+                || !checkInt("imageFlickerIntervalMs", 150, 2000, "工作区图像闪烁间隔参数无效。")) {
+                return false;
             }
-            for (const char* offsetKey : {"imageOffsetX", "imageOffsetY"}) {
-                const QString key = QString::fromLatin1(offsetKey);
-                const QJsonValue val = entry.state.value(key);
-                if (!val.isUndefined()) {
-                    const int v = val.toInt(0);
-                    if (!val.isDouble() || val.toDouble() != v || v < -4096 || v > 4096) {
-                        if (error) *error = text("工作区图像偏移参数无效。");
-                        return false;
-                    }
-                    expectedKeys.insert(key);
-                }
-            }
-            for (const char* modeKey : {"imageDiffMode", "imageChannel"}) {
-                const QString key = QString::fromLatin1(modeKey);
-                const QJsonValue val = entry.state.value(key);
-                if (!val.isUndefined()) {
+            for (const char* rotKey : {"imageLeftRotation", "imageRightRotation"}) {
+                const QString key = QString::fromLatin1(rotKey);
+                if (const QJsonValue val = entry.state.value(key); !val.isUndefined()) {
                     const int v = val.toInt(-1);
-                    if (!val.isDouble() || val.toDouble() != v || v < 0 || v > 8) {
-                        if (error) *error = text("工作区图像模式参数无效。");
+                    if (!val.isDouble() || val.toDouble() != v || (v != 0 && v != 90 && v != 180 && v != 270)) {
+                        if (error) *error = text("工作区图像单侧旋转参数无效。");
                         return false;
                     }
                     expectedKeys.insert(key);
                 }
-            }
-            const QJsonValue zoomVal = entry.state.value(QStringLiteral("imageZoomPercent"));
-            if (!zoomVal.isUndefined()) {
-                const int v = zoomVal.toInt(-1);
-                if (!zoomVal.isDouble() || zoomVal.toDouble() != v || v < 25 || v > 800) {
-                    if (error) *error = text("工作区图像缩放参数无效。");
-                    return false;
-                }
-                expectedKeys.insert(QStringLiteral("imageZoomPercent"));
-            }
-            const QJsonValue fitVal = entry.state.value(QStringLiteral("imageFitToWindow"));
-            if (!fitVal.isUndefined()) {
-                if (!fitVal.isBool()) {
-                    if (error) *error = text("工作区图像适应窗口参数无效。");
-                    return false;
-                }
-                expectedKeys.insert(QStringLiteral("imageFitToWindow"));
             }
         }
 

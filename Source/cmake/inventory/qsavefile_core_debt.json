@@ -13,7 +13,7 @@
     { "id": "qsavefile-08", "file": "src/folderoperation.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": "文件夹操作日志与安全写回待迁入 atomicwriter" },
     { "id": "qsavefile-09", "file": "src/folderreport.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": "目录报告导出待迁入 atomicwriter::writeStream" },
     { "id": "qsavefile-10", "file": "src/htmltableparser.cpp", "status": "converted", "old": "QSaveFile output(outputPath)", "new": "atomicwriter::writeBytes" },
-    { "id": "qsavefile-11", "file": "src/imagecomparer.cpp", "status": "deferred", "delete_in": "v6.2.0-3", "reason": "差异图 PNG 导出待迁入 atomicwriter::writeStream" },
+    { "id": "qsavefile-11", "file": "src/imagecomparer.cpp", "status": "converted", "old": "QSaveFile file(path)", "new": "atomicwriter::writeStream" },
     { "id": "qsavefile-12", "file": "src/mediareport.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": "媒体标签报告导出待迁入 atomicwriter::writeStream" },
     { "id": "qsavefile-13", "file": "src/registrycomparer.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": ".reg 补丁导出待迁入 atomicwriter::writeStream" },
     { "id": "qsavefile-14", "file": "src/registryreport.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": "注册表报告导出待迁入 atomicwriter::writeStream" },

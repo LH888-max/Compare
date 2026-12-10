@@ -30,6 +30,12 @@ struct ImageCompareOptions {
     int offsetX;
     int offsetY;
     DiffMode diffMode;
+    int leftRotationDeg;
+    int rightRotationDeg;
+    bool leftFlipH;
+    bool leftFlipV;
+    bool rightFlipH;
+    bool rightFlipV;
 };
 
 struct PixelSample {
@@ -94,6 +100,11 @@ PixelSample samplePixel(const QImage& left,
                         int x,
                         int y,
                         const ImageCompareOptions& options = ImageCompareOptions());
+
+QImage applySideTransform(const QImage& image,
+                          int rotationDeg,
+                          bool flipH,
+                          bool flipV);
 
 bool saveDifferenceImage(const QString& path,
                          const QImage& image,
