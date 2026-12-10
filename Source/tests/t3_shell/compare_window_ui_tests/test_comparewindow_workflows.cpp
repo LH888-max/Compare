@@ -1008,7 +1008,8 @@ void WindowTests::overviewDrag()
     QImage overviewImage(overview.size(), QImage::Format_RGB32);
     overview.render(&overviewImage);
     QCOMPARE(overviewImage.pixelColor(0, 0), QColor(15, 23, 42));
-    QCOMPARE(overviewImage.pixelColor(12, 60), apptheme::tokens(apptheme::isDark()).sunken);
+    // DiffOverviewWidget derives dark mode from its own Base palette color (darkPalette above).
+    QCOMPARE(overviewImage.pixelColor(12, 60), apptheme::tokens(true).sunken);
 
     QSignalSpy spy(&overview, &DiffOverviewWidget::logicalOffsetActivated);
     QTest::mousePress(&overview, Qt::LeftButton, Qt::NoModifier, QPoint(20, 20));
