@@ -398,7 +398,7 @@ bfc_assert_guard_ratchet(
     EXCLUDE "atomicdocumentwriter.cpp"
     REGEX "QSaveFile"
     COUNT_MODE FILE_COUNT
-    QUOTA 18
+    QUOTA 16
     DELETE_IN "v6.2.0-4"
     HINT "Migrate new/modified core writers to atomicwriter::writeStream / writeBytes instead of using QSaveFile directly."
 )
@@ -410,7 +410,6 @@ set(BFC_QSAVEFILE_SRC_DEBT_TABLE
     "binaryreport.cpp|v6.2.0-4"
     "commandline.cpp|v6.2.0-4"
     "executablereport.cpp|v6.2.0-4"
-    "filereplacer.cpp|v6.2.0-1"
     "foldercomparer.cpp|v6.2.0-4"
     "foldercopy.cpp|v6.2.0-4"
     "folderoperation.cpp|v6.2.0-4"
@@ -422,7 +421,6 @@ set(BFC_QSAVEFILE_SRC_DEBT_TABLE
     "registryreport.cpp|v6.2.0-4"
     "tablecomparer.cpp|v6.2.0-2"
     "tablereport.cpp|v6.2.0-2"
-    "textreport.cpp|v6.2.0-1"
     "xlsx_table_adapter.cpp|v6.2.0-2"
 )
 set(BFC_QSAVEFILE_ALLOWED_NAMES "atomicdocumentwriter.cpp")
@@ -475,7 +473,6 @@ endforeach()
 #      by > 30 lines (or <= 800) must lower/remove their ceiling so the monolith never regrows.
 set(BFC_NEW_FILE_MAX_LINES 800)
 set(BFC_LEGACY_LINE_CEILINGS
-    "ui/folder/foldercomparedialog.cpp|3516|v6.2.0-1"
     "src/textcomparer.cpp|2465|v6.2.0-1"
     "ui/image/imagecomparedialog.cpp|2116|v6.2.0-3"
     "ui/binary/binarycomparepage.cpp|2116|v6.2.0-4"
@@ -550,7 +547,7 @@ foreach(prod_file IN LISTS BFC_ALL_PROD_FILES)
         endif()
     endif()
 endforeach()
-message(STATUS "Guard ceiling OK: Prod_File_Line_Limits = ${BFC_LINE_CEILING_CHECKED} files checked (new<=800, 28 legacy ceilings locked)")
+message(STATUS "Guard ceiling OK: Prod_File_Line_Limits = ${BFC_LINE_CEILING_CHECKED} files checked (new<=800, 27 legacy ceilings locked)")
 
 # 8. Test strength floor & zero-QSKIP ratchet (AGENTS.md §5.3)
 set(BFC_REGEX_TEST_QSKIP "QSKIP")

@@ -2,7 +2,7 @@
 
 using namespace textcomparedialog_detail;
 
-void TextCompareDialog::showDifferencePreview(int row)
+void TextCompareDialog::showDifferencePreview(int row, bool moveCursor)
 {
     if (row < 0 || row >= differences_.size()) {
         currentDifference_ = -1;
@@ -10,8 +10,15 @@ void TextCompareDialog::showDifferencePreview(int row)
             leftPreview_->clear();
             rightPreview_->clear();
         } else {
-            leftPreview_->setExtraSelections(QList<QTextEdit::ExtraSelection>());
-            rightPreview_->setExtraSelections(QList<QTextEdit::ExtraSelection>());
+            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+            leftPreview_->setExtraSelections(
+                inlineEditing_ && alignController_
+                    ? alignController_->placeholderSelections(false, dark)
+                    : QList<QTextEdit::ExtraSelection>());
+            rightPreview_->setExtraSelections(
+                inlineEditing_ && alignController_
+                    ? alignController_->placeholderSelections(true, dark)
+                    : QList<QTextEdit::ExtraSelection>());
         }
         differencePositionLabel_->setText(!comparisonAvailable_
                                               ? (isComparisonRunning() ? text("正在比较")
@@ -44,7 +51,7 @@ void TextCompareDialog::showDifferencePreview(int row)
     gutter_->setCurrentRow(row);
     setLineDetails(row);
     if (previewDocumentsLoaded_) {
-        applyDifferenceHighlights(row);
+        applyDifferenceHighlights(row, moveCursor);
         updateOverviewViewport();
         updateCopyActions();
         return;
@@ -53,7 +60,7 @@ void TextCompareDialog::showDifferencePreview(int row)
     rightPreview_->setPlainText(difference.textB);
     leftPreview_->setSourceLines(QVector<quint64>(1, difference.lineA));
     rightPreview_->setSourceLines(QVector<quint64>(1, difference.lineB));
-    applyDifferenceHighlights(row);
+    applyDifferenceHighlights(row, moveCursor);
     updateOverviewViewport();
     updateCopyActions();
 }
@@ -194,8 +201,11 @@ void TextCompareDialog::applyPreviewFilter(int filter)
             }
         }
     }
+    const bool prevApplying = applyingInlineDocument_;
+    applyingInlineDocument_ = true;
     leftPreview_->setVisibleBlocks(leftVisible);
     rightPreview_->setVisibleBlocks(rightVisible);
+    applyingInlineDocument_ = prevApplying;
     gutter_->update();
     updateOverviewViewport();
     leftPreview_->placeCopy();
@@ -525,13 +535,19 @@ void TextCompareDialog::promptExportNormalized()
     statusLabel_->setText(text("已导出规范化文件到：%1").arg(QDir::toNativeSeparators(dir)));
 }
 
-void TextCompareDialog::applyDifferenceHighlights(int row)
+void TextCompareDialog::applyDifferenceHighlights(int row, bool moveCursor)
 {
-    QList<QTextEdit::ExtraSelection> leftSelections;
-    QList<QTextEdit::ExtraSelection> rightSelections;
+    const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    QList<QTextEdit::ExtraSelection> leftSelections =
+        inlineEditing_ && alignController_
+            ? alignController_->placeholderSelections(false, dark)
+            : QList<QTextEdit::ExtraSelection>();
+    QList<QTextEdit::ExtraSelection> rightSelections =
+        inlineEditing_ && alignController_
+            ? alignController_->placeholderSelections(true, dark)
+            : QList<QTextEdit::ExtraSelection>();
     int inlineStartA = -1;
     int inlineStartB = -1;
-    const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
     const QColor differenceBackground = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
     const QColor differenceText = dark ? QColor(255, 138, 138) : QColor(252, 48, 48);
     const QColor minorBackground = apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, dark);
@@ -673,15 +689,18 @@ void TextCompareDialog::applyDifferenceHighlights(int row)
     }
     leftPreview_->setExtraSelections(leftSelections);
     rightPreview_->setExtraSelections(rightSelections);
-    if (row < 0 || row >= differences_.size()) return;
-    if (previewDocumentsLoaded_ && differenceBlockA_.value(row, -1) >= 0) {
+    if (!moveCursor || row < 0 || row >= differences_.size()) return;
+    const textcompare::TextDifference& selectedDiff = differences_.at(row);
+    if (previewDocumentsLoaded_ && differenceBlockA_.value(row, -1) >= 0
+        && (!inlineEditing_ || selectedDiff.lineA > 0)) {
         QTextCursor cursor(leftPreview_->document()->findBlockByNumber(
             differenceBlockA_.at(row)));
         if (inlineStartA >= 0) cursor.setPosition(cursor.position() + inlineStartA);
         leftPreview_->setTextCursor(cursor);
         leftPreview_->centerCursor();
     }
-    if (previewDocumentsLoaded_ && differenceBlockB_.value(row, -1) >= 0) {
+    if (previewDocumentsLoaded_ && differenceBlockB_.value(row, -1) >= 0
+        && (!inlineEditing_ || selectedDiff.lineB > 0)) {
         QTextCursor cursor(rightPreview_->document()->findBlockByNumber(
             differenceBlockB_.at(row)));
         if (inlineStartB >= 0) cursor.setPosition(cursor.position() + inlineStartB);

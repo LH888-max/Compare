@@ -87,6 +87,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
       rightPreview_(new TextPreviewEdit(QStringLiteral("textRightLineNumbers"),
                                         QStringLiteral("textCopySectionRightToLeft"),
                                         Qt::LeftArrow, this)),
+      alignController_(new TextAlignController(leftPreview_, rightPreview_, this)),
       leftSyntaxHighlighter_(0),
       rightSyntaxHighlighter_(0),
       overview_(new DiffOverviewWidget(this)),
@@ -249,7 +250,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     rightSaveButton_->setObjectName(QStringLiteral("textRightPathSavePlaceholder"));
     inlineRecompareTimer_->setObjectName(QStringLiteral("textInlineRecompareTimer"));
     inlineRecompareTimer_->setSingleShot(true);
-    inlineRecompareTimer_->setInterval(350);
+    inlineRecompareTimer_->setInterval(300);
     previousDifferenceButton_->setObjectName(QStringLiteral("textPreviousDifference"));
     nextDifferenceButton_->setObjectName(QStringLiteral("textNextDifference"));
     differenceListButton_->setObjectName(QStringLiteral("textDifferenceListToggle"));
@@ -967,32 +968,19 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     undoEditAction_ = editMenu->addAction(text("撤销编辑 (Ctrl+Z)"));
     undoEditAction_->setObjectName(QStringLiteral("textUndoEditAction"));
     connect(undoEditAction_, &QAction::triggered, this, [this]() {
-        if (!inlineEditing_) return;
-        TextPreviewEdit* ed = focusedPreview();
-        if (!ed) ed = leftPreview_;
-        if (ed && ed->document()->isUndoAvailable()) {
-            ed->undo();
-            setInlineDirty();
-            scheduleInlineRecompare();
-        }
+        if (!inlineEditing_ || !alignController_) return;
+        alignController_->undo(focusedPreview() == rightPreview_);
     });
     redoEditAction_ = editMenu->addAction(text("重做编辑 (Ctrl+Y)"));
     redoEditAction_->setObjectName(QStringLiteral("textRedoEditAction"));
     connect(redoEditAction_, &QAction::triggered, this, [this]() {
-        if (!inlineEditing_) return;
-        TextPreviewEdit* ed = focusedPreview();
-        if (!ed) ed = leftPreview_;
-        if (ed && ed->document()->isRedoAvailable()) {
-            ed->redo();
-            setInlineDirty();
-            scheduleInlineRecompare();
-        }
+        if (!inlineEditing_ || !alignController_) return;
+        alignController_->redo(focusedPreview() == rightPreview_);
     });
     connect(editMenu, &QMenu::aboutToShow, this, [this]() {
-        TextPreviewEdit* ed = focusedPreview();
-        if (!ed) ed = leftPreview_;
-        undoEditAction_->setEnabled(inlineEditing_ && ed && ed->document()->isUndoAvailable());
-        redoEditAction_->setEnabled(inlineEditing_ && ed && ed->document()->isRedoAvailable());
+        const bool isRight = focusedPreview() == rightPreview_;
+        undoEditAction_->setEnabled(inlineEditing_ && alignController_ && alignController_->canUndo(isRight));
+        redoEditAction_->setEnabled(inlineEditing_ && alignController_ && alignController_->canRedo(isRight));
         const bool canCopySel = !isComparisonRunning() && previewDocumentsLoaded_;
         if (copySelectionToRightAction_) copySelectionToRightAction_->setEnabled(canCopySel);
         if (copySelectionToLeftAction_) copySelectionToLeftAction_->setEnabled(canCopySel);
@@ -1387,7 +1375,13 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     connect(rightSaveButton_, &QToolButton::clicked,
             this, &TextCompareDialog::saveInlineRight);
     connect(inlineRecompareTimer_, &QTimer::timeout,
-            this, &TextCompareDialog::recompareInlineText);
+            this, &TextCompareDialog::recompareInlineAsync);
+    connect(alignController_, &TextAlignController::statusHint,
+            statusLabel_, &QLabel::setText);
+    connect(alignController_, &TextAlignController::undoRedoApplied, this, [this](bool) {
+        setInlineDirty();
+        runInlineRecompare(false, false, true);
+    });
     connect(leftPreview_, &QPlainTextEdit::textChanged,
             this, &TextCompareDialog::scheduleInlineRecompare);
     connect(rightPreview_, &QPlainTextEdit::textChanged,
@@ -1443,8 +1437,6 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         if (inlineEditing_) {
             if (isComparisonRunning()) return;
             applyingInlineDocument_ = true;
-            const QString leftText = leftPreview_->toPlainText();
-            const QString rightText = rightPreview_->toPlainText();
             const bool leftMod = leftPreview_->document()->isModified();
             const bool rightMod = rightPreview_->document()->isModified();
             std::swap(inlineLeftSnapshot_, inlineRightSnapshot_);
@@ -1452,16 +1444,13 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
             const QString leftPath = pathText(leftEdit_);
             setPathText(leftEdit_, pathText(rightEdit_));
             setPathText(rightEdit_, leftPath);
-            leftPreview_->setPlainText(rightText);
-            rightPreview_->setPlainText(leftText);
-            leftPreview_->document()->setModified(rightMod);
-            rightPreview_->document()->setModified(leftMod);
+            alignController_->swapSides(leftMod, rightMod);
             applyingInlineDocument_ = false;
             const QString leftMeta = leftMetadataLabel_->text();
             leftMetadataLabel_->setText(rightMetadataLabel_->text());
             rightMetadataLabel_->setText(leftMeta);
             encodingLabel_->setText(encodingCapsuleText(pathText(leftEdit_), pathText(rightEdit_)));
-            recompareInlineText();
+            runInlineRecompare(true, false, true);
             return;
         }
         const QString leftPath = pathText(leftEdit_);
@@ -1769,6 +1758,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
 
 TextCompareDialog::~TextCompareDialog()
 {
+    if (alignController_) alignController_->cancelAndWait();
     if (compareTaskHost_) {
         compareTaskHost_->cancelAndWait();
     }

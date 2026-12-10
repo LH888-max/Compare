@@ -152,6 +152,8 @@ add_library(bfc_algorithms STATIC
     src/registrycomparer.h
     src/tablecomparer.cpp
     src/tablecomparer.h
+    src/textalignmap.cpp
+    src/textalignmap.h
     src/textcomparer.cpp
     src/textcomparer.h
     src/texteditfile.cpp
@@ -283,6 +285,9 @@ target_link_libraries(bfc_ui_binary
 )
 
 add_library(bfc_ui_text STATIC
+    ui/text/textaligncontroller.cpp
+    ui/text/textaligncontroller.h
+    ui/text/textaligncontroller_ops.cpp
     ui/text/textcomparedialog.cpp
     ui/text/textcomparedialog.h
     ui/text/textcomparedialog_edit.cpp
@@ -305,6 +310,12 @@ target_link_libraries(bfc_ui_text PUBLIC bfc_ui_kit)
 add_library(bfc_ui_folder STATIC
     ui/folder/foldercomparedialog.cpp
     ui/folder/foldercomparedialog.h
+    ui/folder/foldercomparedialog_actions.cpp
+    ui/folder/foldercomparedialog_internal.h
+    ui/folder/foldercomparedialog_ops.cpp
+    ui/folder/foldercomparedialog_session.cpp
+    ui/folder/foldercomparedialog_sync.cpp
+    ui/folder/foldercomparedialog_tree.cpp
     ui/folder/folderfilterbar.cpp
     ui/folder/folderfilterbar.h
     ui/folder/foldermergedialog.cpp
@@ -532,6 +543,7 @@ add_bfc_test(tests/t1_core/image_tests test_imagecomparer imagecomparer bfc_algo
 add_bfc_test(tests/t1_core/search_tests test_filesearcher filesearcher bfc_algorithms)
 add_bfc_test(tests/t1_core/table_tests test_tablecomparer tablecomparer bfc_algorithms)
 add_bfc_test(tests/t1_core/text_merge_tests test_textmerger textmerger bfc_algorithms)
+add_bfc_test(tests/t1_core/text_align_tests test_textalignmap textalignmap bfc_algorithms)
 add_bfc_test(tests/t1_core/text_tests test_textcomparer textcomparer bfc_algorithms)
 
 # T1 Execution tests (verified zero Widgets/QML/QXlsx linkage)

@@ -2,6 +2,7 @@
 #define TEXTCOMPAREDIALOG_INTERNAL_H
 
 #include "textcomparedialog.h"
+#include "textaligncontroller.h"
 #include "atomicdocumentwriter.h"
 #include "textcodec.h"
 #include "textfindbar.h"
@@ -1300,88 +1301,18 @@ inline AlignedTextPreview alignTextPreview(
     const QString& textB,
     const QVector<textcompare::TextDifference>& differences)
 {
-    const QStringList sourceA = normalizedLines(textA);
-    const QStringList sourceB = normalizedLines(textB);
-    QStringList displayA;
-    QStringList displayB;
     AlignedTextPreview result;
-    int indexA = 0;
-    int indexB = 0;
-
-    const auto appendPair = [&](const QString& lineA,
-                                quint64 sourceLineA,
-                                const QString& lineB,
-                                quint64 sourceLineB) {
-        displayA.append(lineA);
-        displayB.append(lineB);
-        result.linesA.append(sourceLineA);
-        result.linesB.append(sourceLineB);
-    };
-
-    for (const textcompare::TextDifference& difference : differences) {
-        const quint64 lineA = difference.lineA != 0
-            ? difference.lineA : difference.insertionLineA;
-        const quint64 lineB = difference.lineB != 0
-            ? difference.lineB : difference.insertionLineB;
-        const int targetA = static_cast<int>(lineA == 0 ? indexA : lineA - 1);
-        const int targetB = static_cast<int>(lineB == 0 ? indexB : lineB - 1);
-        if (targetA < indexA || targetB < indexB
-            || targetA > sourceA.size() || targetB > sourceB.size()) {
-            return result;
-        }
-        while (indexA < targetA && indexB < targetB) {
-            appendPair(sourceA.at(indexA), static_cast<quint64>(indexA + 1),
-                       sourceB.at(indexB), static_cast<quint64>(indexB + 1));
-            ++indexA;
-            ++indexB;
-        }
-        while (indexA < targetA) {
-            appendPair(sourceA.at(indexA), static_cast<quint64>(indexA + 1),
-                       QString(), 0);
-            ++indexA;
-        }
-        while (indexB < targetB) {
-            appendPair(QString(), 0,
-                       sourceB.at(indexB), static_cast<quint64>(indexB + 1));
-            ++indexB;
-        }
-
-        const int displayBlock = displayA.size();
-        if (difference.kind == textcompare::Modified) {
-            if (indexA >= sourceA.size() || indexB >= sourceB.size()) return result;
-            appendPair(sourceA.at(indexA), static_cast<quint64>(indexA + 1),
-                       sourceB.at(indexB), static_cast<quint64>(indexB + 1));
-            ++indexA;
-            ++indexB;
-        } else if (difference.kind == textcompare::LeftOnly) {
-            if (indexA >= sourceA.size()) return result;
-            appendPair(sourceA.at(indexA), static_cast<quint64>(indexA + 1), QString(), 0);
-            ++indexA;
-        } else {
-            if (indexB >= sourceB.size()) return result;
-            appendPair(QString(), 0, sourceB.at(indexB), static_cast<quint64>(indexB + 1));
-            ++indexB;
-        }
-        result.differenceBlocksA.append(displayBlock);
-        result.differenceBlocksB.append(displayBlock);
+    textcompare::TextAlignMap map;
+    if (!map.buildDisplayTexts(textA, textB, differences, &result.textA, &result.textB)) {
+        return result;
     }
-
-    while (indexA < sourceA.size() || indexB < sourceB.size()) {
-        const bool hasA = indexA < sourceA.size();
-        const bool hasB = indexB < sourceB.size();
-        appendPair(hasA ? sourceA.at(indexA) : QString(),
-                   hasA ? static_cast<quint64>(indexA + 1) : 0,
-                   hasB ? sourceB.at(indexB) : QString(),
-                   hasB ? static_cast<quint64>(indexB + 1) : 0);
-        if (hasA) ++indexA;
-        if (hasB) ++indexB;
-    }
-
-    result.displayA = displayA;
-    result.displayB = displayB;
-    result.textA = result.displayA.join(QLatin1Char('\n'));
-    result.textB = result.displayB.join(QLatin1Char('\n'));
-    result.valid = result.linesA.size() == result.linesB.size()
+    result.displayA = result.textA.split(QLatin1Char('\n'), Qt::KeepEmptyParts);
+    result.displayB = result.textB.split(QLatin1Char('\n'), Qt::KeepEmptyParts);
+    result.linesA = map.sourceLines(false);
+    result.linesB = map.sourceLines(true);
+    result.differenceBlocksA = map.differenceVisualRows(false);
+    result.differenceBlocksB = map.differenceVisualRows(true);
+    result.valid = map.isValid() && result.linesA.size() == result.linesB.size()
         && result.differenceBlocksA.size() == differences.size();
     return result;
 }

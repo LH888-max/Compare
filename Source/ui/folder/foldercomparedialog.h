@@ -22,6 +22,7 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QProgressBar;
 class QPlainTextEdit;
 class QPushButton;
@@ -33,6 +34,9 @@ class QTreeWidget;
 
 namespace comparetask {
 class AsyncTaskHost;
+}
+namespace workflowux {
+class CompareShell;
 }
 
 class FolderCompareDialog : public QDialog, public IWorkflowPage {
@@ -171,6 +175,9 @@ private slots:
 
 private:
     void setRunning(bool running);
+    void initSyncPanel(bool standaloneStyle);
+    void initShellMenus(workflowux::CompareShell* shell, const workflowux::AppMenus& menus);
+    void populateContextMenu(QMenu& menu, int row, int viewSide);
     void startCopy(bool toRight);
     void startCopyOperations(const QVector<foldercopy::CopyOperation>& operations,
                              const QString& confirmationText,
