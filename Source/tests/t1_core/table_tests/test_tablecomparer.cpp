@@ -705,6 +705,49 @@ int main(int argc, char* argv[])
         }
         failures += !require(onlyExtraChanged,
                              "aligned unequal-column rows should only report the extra column as changed");
+
+        // v6.2.0-2: gridCellsA/B populated on both differences and equalRows, plus multi-cell snapshot-guarded CSV write
+        const QString gridL = dir61.filePath(QStringLiteral("grid_l.csv"));
+        const QString gridR = dir61.filePath(QStringLiteral("grid_r.csv"));
+        failures += !require(
+            writeFile(gridL, QByteArray("c0,c1,c2,c3,c4,c5\n1,a,b,mid1,mid2,old\n2,x,y,m3,m4,same\n"))
+                && writeFile(gridR, QByteArray("c0,c1,c2,c3,c4,c5\n1,a,b,mid1,mid2,new\n2,x,y,m3,m4,same\n")),
+            "grid cell fixtures should be written");
+        tablecompare::TableCompareOptions gOpts;
+        gOpts.hasHeader = true;
+        gOpts.maxEqualRows = 100;
+        const auto gRes = tablecompare::compareTables(gridL, gridR, gOpts);
+        failures += !require(
+            gRes.ok && gRes.differences.size() == 1 && gRes.equalRows.size() == 1
+                && gRes.differences.first().gridCellsA.size() == 6
+                && gRes.differences.first().gridCellsA.at(3) == QStringLiteral("mid1")
+                && gRes.differences.first().gridCellsB.at(5) == QStringLiteral("new")
+                && gRes.equalRows.first().gridCellsA.size() == 6
+                && gRes.equalRows.first().gridCellsA.at(3) == QStringLiteral("m3"),
+            "compareTables should populate full gridCellsA/B for both differences and equalRows");
+
+        atomicwriter::FileSnapshot staleSnap;
+        failures += !require(atomicwriter::captureSnapshot(gbkPath, &staleSnap, &writeErr),
+                             "captureSnapshot for GB18030 CSV should succeed");
+        atomicwriter::FileSnapshot freshSnap;
+        failures += !require(
+            tablecompare::updateCsvCellsAtomically(
+                gbkPath, ',', 2, {{1, QStringLiteral("乙")}, {2, QStringLiteral("批量更新")}},
+                &writeErr, &staleSnap, &freshSnap)
+                && freshSnap.valid,
+            "updateCsvCellsAtomically should update multiple GB18030 cells with snapshot guard");
+        QStringList rowCheck;
+        failures += !require(
+            tablecompare::readCsvRow(gbkPath, ',', 2, &rowCheck, &writeErr)
+                && rowCheck.size() == 3 && rowCheck.at(1) == QStringLiteral("乙")
+                && rowCheck.at(2) == QStringLiteral("批量更新"),
+            "readCsvRow should return updated GB18030 row");
+        QString staleCsvErr;
+        failures += !require(
+            !tablecompare::updateCsvCellAtomically(
+                gbkPath, ',', 2, 1, QStringLiteral("应拦截"), &staleCsvErr, &staleSnap, nullptr)
+                && staleCsvErr.contains(QStringLiteral("外部发生变化")),
+            "updateCsvCellAtomically must reject stale FileSnapshot");
     }
 
     if (failures == 0) {

@@ -12,14 +12,14 @@
     { "id": "qsavefile-07", "file": "src/foldercopy.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": "文件夹复制流式落盘待评估统一流式写入接口" },
     { "id": "qsavefile-08", "file": "src/folderoperation.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": "文件夹操作日志与安全写回待迁入 atomicwriter" },
     { "id": "qsavefile-09", "file": "src/folderreport.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": "目录报告导出待迁入 atomicwriter::writeStream" },
-    { "id": "qsavefile-10", "file": "src/htmltableparser.cpp", "status": "deferred", "delete_in": "v6.2.0-2", "reason": "HTML 表格转 TSV 中间流式写入待迁入 atomicwriter" },
+    { "id": "qsavefile-10", "file": "src/htmltableparser.cpp", "status": "converted", "old": "QSaveFile output(outputPath)", "new": "atomicwriter::writeBytes" },
     { "id": "qsavefile-11", "file": "src/imagecomparer.cpp", "status": "deferred", "delete_in": "v6.2.0-3", "reason": "差异图 PNG 导出待迁入 atomicwriter::writeStream" },
     { "id": "qsavefile-12", "file": "src/mediareport.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": "媒体标签报告导出待迁入 atomicwriter::writeStream" },
     { "id": "qsavefile-13", "file": "src/registrycomparer.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": ".reg 补丁导出待迁入 atomicwriter::writeStream" },
     { "id": "qsavefile-14", "file": "src/registryreport.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": "注册表报告导出待迁入 atomicwriter::writeStream" },
-    { "id": "qsavefile-15", "file": "src/tablecomparer.cpp", "status": "deferred", "delete_in": "v6.2.0-2", "reason": "表格排序/流式辅助写盘待迁入 atomicwriter" },
-    { "id": "qsavefile-16", "file": "src/tablereport.cpp", "status": "deferred", "delete_in": "v6.2.0-2", "reason": "表格报告导出待迁入 atomicwriter::writeStream" },
+    { "id": "qsavefile-15", "file": "src/tablecomparer.cpp", "status": "converted", "old": "#include <QSaveFile>", "new": "atomicwriter::writeTextDocument (src/tableedit.cpp)" },
+    { "id": "qsavefile-16", "file": "src/tablereport.cpp", "status": "converted", "old": "QSaveFile file(path)", "new": "atomicwriter::writeStream" },
     { "id": "qsavefile-17", "file": "src/textreport.cpp", "status": "converted", "old": "QSaveFile file(path)", "new": "atomicwriter::writeStream" },
-    { "id": "qsavefile-18", "file": "src/xlsx_table_adapter.cpp", "status": "deferred", "delete_in": "v6.2.0-2", "reason": "XLSX 转 TSV 写入待迁入 atomicwriter::writeStream" }
+    { "id": "qsavefile-18", "file": "src/xlsx_table_adapter.cpp", "status": "converted", "old": "QSaveFile output(tsvPath)", "new": "atomicwriter::writeStream / atomicwriter::writeBytes" }
   ]
 }

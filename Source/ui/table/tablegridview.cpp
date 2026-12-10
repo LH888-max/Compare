@@ -1,0 +1,600 @@
+#include "tablegridview.h"
+#include "tableresultmodel.h"
+
+#include "apptheme.h"
+
+#include <QAbstractItemView>
+#include <QApplication>
+#include <QClipboard>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QItemSelectionModel>
+#include <QLabel>
+#include <QMenu>
+#include <QScrollBar>
+#include <QShortcut>
+#include <QSplitter>
+#include <QTableView>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+using tableui::text;
+
+TableGridView::TableGridView(QWidget* parent)
+    : QWidget(parent),
+      dataset_(std::make_shared<TableGridDataset>()),
+      leftModel_(new TableGridModel(dataset_, false, this)),
+      rightModel_(new TableGridModel(dataset_, true, this)),
+      copyCellLtoRButton_(new QToolButton(this)),
+      copyCellRtoLButton_(new QToolButton(this)),
+      copyRowLtoRButton_(new QToolButton(this)),
+      copyRowRtoLButton_(new QToolButton(this)),
+      editHintLabel_(new QLabel(text("双击单元格可直接编辑（CSV / TSV / XLSX）"), this)),
+      errorBanner_(new QFrame(this)),
+      errorBannerLabel_(new QLabel(this)),
+      splitter_(new QSplitter(Qt::Horizontal, this)),
+      leftView_(new QTableView(this)),
+      rightView_(new QTableView(this))
+{
+    setObjectName(QStringLiteral("tableGridView"));
+    leftModel_->setObjectName(QStringLiteral("tableGridLeftModel"));
+    rightModel_->setObjectName(QStringLiteral("tableGridRightModel"));
+    leftView_->setObjectName(QStringLiteral("tableGridLeft"));
+    rightView_->setObjectName(QStringLiteral("tableGridRight"));
+
+    QWidget* actionBar = new QWidget(this);
+    actionBar->setObjectName(QStringLiteral("tableGridActionBar"));
+    QHBoxLayout* actionLayout = new QHBoxLayout(actionBar);
+    actionLayout->setContentsMargins(6, 2, 6, 2);
+    actionLayout->setSpacing(6);
+
+    copyCellLtoRButton_->setObjectName(QStringLiteral("tableGridCopyCellLtoR"));
+    copyCellLtoRButton_->setText(text("复制单元格 →"));
+    copyCellLtoRButton_->setToolTip(text("将左侧当前单元格内容写回右侧对应单元格"));
+    copyCellRtoLButton_->setObjectName(QStringLiteral("tableGridCopyCellRtoL"));
+    copyCellRtoLButton_->setText(text("← 复制单元格"));
+    copyCellRtoLButton_->setToolTip(text("将右侧当前单元格内容写回左侧对应单元格"));
+    copyRowLtoRButton_->setObjectName(QStringLiteral("tableGridCopyRowLtoR"));
+    copyRowLtoRButton_->setText(text("复制整行 →"));
+    copyRowLtoRButton_->setToolTip(text("将左侧当前行所有映射列写回右侧对应行"));
+    copyRowRtoLButton_->setObjectName(QStringLiteral("tableGridCopyRowRtoL"));
+    copyRowRtoLButton_->setText(text("← 复制整行"));
+    copyRowRtoLButton_->setToolTip(text("将右侧当前行所有映射列写回左侧对应行"));
+    for (QToolButton* btn : {copyCellLtoRButton_, copyCellRtoLButton_,
+                             copyRowLtoRButton_, copyRowRtoLButton_}) {
+        btn->setProperty("compactAction", true);
+        btn->setEnabled(false);
+    }
+    editHintLabel_->setObjectName(QStringLiteral("tableGridEditHint"));
+    editHintLabel_->setStyleSheet(QStringLiteral("color: palette(placeholder-text);"));
+    actionLayout->addWidget(copyCellLtoRButton_);
+    actionLayout->addWidget(copyCellRtoLButton_);
+    actionLayout->addWidget(copyRowLtoRButton_);
+    actionLayout->addWidget(copyRowRtoLButton_);
+    actionLayout->addStretch(1);
+    actionLayout->addWidget(editHintLabel_);
+
+    errorBanner_->setObjectName(QStringLiteral("tableWriteErrorBanner"));
+    errorBanner_->setProperty("surfacePane", true);
+    errorBanner_->setStyleSheet(
+        QStringLiteral("#tableWriteErrorBanner { background: rgba(220, 38, 38, 0.14); "
+                       "border: 1px solid rgba(220, 38, 38, 0.45); border-radius: 4px; }"));
+    QHBoxLayout* errLayout = new QHBoxLayout(errorBanner_);
+    errLayout->setContentsMargins(8, 3, 6, 3);
+    errorBannerLabel_->setObjectName(QStringLiteral("tableWriteErrorText"));
+    errorBannerLabel_->setWordWrap(true);
+    QToolButton* closeErrBtn = new QToolButton(errorBanner_);
+    closeErrBtn->setText(QStringLiteral("×"));
+    closeErrBtn->setAutoRaise(true);
+    connect(closeErrBtn, &QToolButton::clicked, this, &TableGridView::clearWriteError);
+    errLayout->addWidget(errorBannerLabel_, 1);
+    errLayout->addWidget(closeErrBtn);
+    errorBanner_->setVisible(false);
+
+    configurePane(leftView_, leftModel_, false);
+    configurePane(rightView_, rightModel_, true);
+
+    splitter_->setObjectName(QStringLiteral("tableGridSplitter"));
+    splitter_->setChildrenCollapsible(false);
+    splitter_->setHandleWidth(6);
+    splitter_->setOpaqueResize(true);
+    splitter_->addWidget(leftView_);
+    splitter_->addWidget(rightView_);
+    splitter_->setStretchFactor(0, 1);
+    splitter_->setStretchFactor(1, 1);
+
+    QVBoxLayout* root = new QVBoxLayout(this);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(2);
+    root->addWidget(actionBar);
+    root->addWidget(errorBanner_);
+    root->addWidget(splitter_, 1);
+
+    connect(leftModel_, &TableGridModel::cellEditRequested,
+            this, &TableGridView::cellEditRequested);
+    connect(rightModel_, &TableGridModel::cellEditRequested,
+            this, &TableGridView::cellEditRequested);
+
+    connect(leftView_->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int val) {
+        if (syncingScroll_) return;
+        syncingScroll_ = true;
+        rightView_->verticalScrollBar()->setValue(val);
+        syncingScroll_ = false;
+    });
+    connect(rightView_->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int val) {
+        if (syncingScroll_) return;
+        syncingScroll_ = true;
+        leftView_->verticalScrollBar()->setValue(val);
+        syncingScroll_ = false;
+    });
+    connect(leftView_->horizontalScrollBar(), &QScrollBar::valueChanged, this, [this](int val) {
+        if (syncingScroll_) return;
+        syncingScroll_ = true;
+        rightView_->horizontalScrollBar()->setValue(val);
+        syncingScroll_ = false;
+    });
+    connect(rightView_->horizontalScrollBar(), &QScrollBar::valueChanged, this, [this](int val) {
+        if (syncingScroll_) return;
+        syncingScroll_ = true;
+        leftView_->horizontalScrollBar()->setValue(val);
+        syncingScroll_ = false;
+    });
+
+    connect(leftView_->horizontalHeader(), &QHeaderView::sectionResized,
+            this, [this](int logicalIndex, int, int newSize) {
+        if (syncingResize_) return;
+        syncingResize_ = true;
+        rightView_->setColumnWidth(logicalIndex, newSize);
+        syncingResize_ = false;
+    });
+    connect(rightView_->horizontalHeader(), &QHeaderView::sectionResized,
+            this, [this](int logicalIndex, int, int newSize) {
+        if (syncingResize_) return;
+        syncingResize_ = true;
+        leftView_->setColumnWidth(logicalIndex, newSize);
+        syncingResize_ = false;
+    });
+
+    connect(leftView_->selectionModel(), &QItemSelectionModel::currentChanged,
+            this, [this](const QModelIndex&, const QModelIndex&) {
+        syncSelectionFrom(false);
+    });
+    connect(rightView_->selectionModel(), &QItemSelectionModel::currentChanged,
+            this, [this](const QModelIndex&, const QModelIndex&) {
+        syncSelectionFrom(true);
+    });
+
+    connect(copyCellLtoRButton_, &QToolButton::clicked, this, [this]() {
+        const int r = currentRow();
+        const int c = currentDataColumn();
+        if (r >= 0 && c >= 0) emit copyCellRequested(r, c, true);
+    });
+    connect(copyCellRtoLButton_, &QToolButton::clicked, this, [this]() {
+        const int r = currentRow();
+        const int c = currentDataColumn();
+        if (r >= 0 && c >= 0) emit copyCellRequested(r, c, false);
+    });
+    connect(copyRowLtoRButton_, &QToolButton::clicked, this, [this]() {
+        const int r = currentRow();
+        if (r >= 0) emit copyRowRequested(r, true);
+    });
+    connect(copyRowRtoLButton_, &QToolButton::clicked, this, [this]() {
+        const int r = currentRow();
+        if (r >= 0) emit copyRowRequested(r, false);
+    });
+}
+
+void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool rightSide)
+{
+    view->setModel(model);
+    view->setSelectionBehavior(QAbstractItemView::SelectItems);
+    view->setSelectionMode(QAbstractItemView::SingleSelection);
+    view->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
+    view->setAlternatingRowColors(true);
+    view->setWordWrap(false);
+    view->setTextElideMode(Qt::ElideRight);
+    view->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    view->verticalHeader()->setVisible(false);
+    view->verticalHeader()->setDefaultSectionSize(26);
+    view->horizontalHeader()->setMinimumSectionSize(48);
+    view->horizontalHeader()->setStretchLastSection(false);
+    view->horizontalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
+    view->setContextMenuPolicy(Qt::CustomContextMenu);
+    view->setAccessibleName(rightSide ? text("右侧表格网格") : text("左侧表格网格"));
+
+    connect(view->horizontalHeader(), &QHeaderView::customContextMenuRequested,
+            this, [this, view, rightSide](const QPoint& pos) {
+        emit headerMenuRequested(view->horizontalHeader()->mapToGlobal(pos), rightSide);
+    });
+    connect(view, &QWidget::customContextMenuRequested,
+            this, [this, rightSide](const QPoint& pos) {
+        showCellContextMenu(rightSide, pos);
+    });
+    connect(view, &QTableView::doubleClicked,
+            this, [this, rightSide](const QModelIndex& idx) {
+        if (!idx.isValid() || idx.column() < 1 || !dataset_) return;
+        const tablecompare::TableDifference* diff = dataset_->rowAt(idx.row());
+        if (diff && dataset_->isSideCellEditable(*diff, idx.column() - 1, rightSide)
+            && dataset_->isCellTruncated(*diff, idx.column() - 1, rightSide)) {
+            emit fullCellEditRequested(rightSide, idx.row(), idx.column() - 1);
+        }
+    });
+
+    QShortcut* copySc = new QShortcut(QKeySequence::Copy, view);
+    copySc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(copySc, &QShortcut::activated, this, [this, view]() {
+        copySelectionToClipboard(view);
+    });
+}
+
+void TableGridView::setResults(const QVector<tablecompare::TableDifference>& differences,
+                               const QVector<tablecompare::TableDifference>& equalRows,
+                               const QStringList& headerA,
+                               const QStringList& headerB,
+                               const QVector<int>& rightColumnOrder,
+                               const QSet<int>& ignoredColumns,
+                               bool leftEditable,
+                               bool rightEditable)
+{
+    leftModel_->beginReset();
+    rightModel_->beginReset();
+    dataset_->differences = differences;
+    dataset_->equalRows = equalRows;
+    dataset_->headerA = headerA;
+    dataset_->headerB = headerB;
+    dataset_->rightColumnOrder = rightColumnOrder;
+    dataset_->ignoredColumns = ignoredColumns;
+    dataset_->leftEditable = leftEditable;
+    dataset_->rightEditable = rightEditable;
+
+    int maxCols = qMax(headerA.size(), headerB.size());
+    for (const auto& d : differences) {
+        maxCols = qMax(maxCols, qMax(d.gridCellsA.size(), d.gridCellsB.size()));
+        maxCols = qMax(maxCols, qMax(d.fieldCountA, d.fieldCountB));
+    }
+    for (const auto& d : equalRows) {
+        maxCols = qMax(maxCols, qMax(d.gridCellsA.size(), d.gridCellsB.size()));
+        maxCols = qMax(maxCols, qMax(d.fieldCountA, d.fieldCountB));
+    }
+    dataset_->dataColumnCount = qMin(maxCols, 64);
+    dataset_->rebuildRows();
+    leftModel_->endReset();
+    rightModel_->endReset();
+
+    applyDefaultColumnWidths();
+    updateActionButtons();
+}
+
+void TableGridView::clearResults()
+{
+    leftModel_->beginReset();
+    rightModel_->beginReset();
+    dataset_->differences.clear();
+    dataset_->equalRows.clear();
+    dataset_->headerA.clear();
+    dataset_->headerB.clear();
+    dataset_->rightColumnOrder.clear();
+    dataset_->ignoredColumns.clear();
+    dataset_->dataColumnCount = 0;
+    dataset_->rows.clear();
+    leftModel_->endReset();
+    rightModel_->endReset();
+    updateActionButtons();
+}
+
+void TableGridView::setFilter(int filter)
+{
+    if (dataset_->filter == filter) return;
+    leftModel_->beginReset();
+    rightModel_->beginReset();
+    dataset_->filter = filter;
+    dataset_->rebuildRows();
+    leftModel_->endReset();
+    rightModel_->endReset();
+    updateActionButtons();
+}
+
+void TableGridView::setSearchText(const QString& keyword)
+{
+    const QString trimmed = keyword.trimmed();
+    if (dataset_->searchText == trimmed) return;
+    leftModel_->beginReset();
+    rightModel_->beginReset();
+    dataset_->searchText = trimmed;
+    dataset_->rebuildRows();
+    leftModel_->endReset();
+    rightModel_->endReset();
+    updateActionButtons();
+}
+
+void TableGridView::setBusy(bool busy)
+{
+    dataset_->busy = busy;
+    const QAbstractItemView::EditTriggers triggers = busy
+        ? QAbstractItemView::NoEditTriggers
+        : (QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
+    leftView_->setEditTriggers(triggers);
+    rightView_->setEditTriggers(triggers);
+    updateActionButtons();
+}
+
+int TableGridView::rowCount() const
+{
+    return dataset_->rows.size();
+}
+
+int TableGridView::totalRowsForMode() const
+{
+    return dataset_->totalRowsForMode();
+}
+
+int TableGridView::dataColumnCount() const
+{
+    return dataset_->dataColumnCount;
+}
+
+int TableGridView::currentRow() const
+{
+    if (leftView_->currentIndex().isValid()) return leftView_->currentIndex().row();
+    if (rightView_->currentIndex().isValid()) return rightView_->currentIndex().row();
+    return -1;
+}
+
+int TableGridView::currentDataColumn() const
+{
+    const QModelIndex idx = rightView_->hasFocus() && rightView_->currentIndex().isValid()
+        ? rightView_->currentIndex()
+        : leftView_->currentIndex();
+    if (idx.isValid() && idx.column() >= 1) {
+        return idx.column() - 1;
+    }
+    return dataset_->dataColumnCount > 0 ? 0 : -1;
+}
+
+const tablecompare::TableDifference* TableGridView::differenceAtRow(int visualRow) const
+{
+    return dataset_->rowAt(visualRow);
+}
+
+QString TableGridView::headerFor(int logicalCol, bool rightSide) const
+{
+    return dataset_->headerFor(logicalCol, rightSide);
+}
+
+bool TableGridView::isColumnHidden(int dataCol) const
+{
+    return leftView_->isColumnHidden(dataCol + 1);
+}
+
+void TableGridView::setColumnHidden(int dataCol, bool hidden)
+{
+    leftView_->setColumnHidden(dataCol + 1, hidden);
+    rightView_->setColumnHidden(dataCol + 1, hidden);
+}
+
+void TableGridView::resetColumnLayout()
+{
+    for (int c = 0; c < dataset_->dataColumnCount; ++c) {
+        setColumnHidden(c, false);
+    }
+    applyDefaultColumnWidths();
+}
+
+void TableGridView::applyDefaultColumnWidths()
+{
+    syncingResize_ = true;
+    leftView_->setColumnWidth(0, 56);
+    rightView_->setColumnWidth(0, 56);
+    for (int col = 1; col <= dataset_->dataColumnCount; ++col) {
+        leftView_->setColumnWidth(col, 124);
+        rightView_->setColumnWidth(col, 124);
+    }
+    syncingResize_ = false;
+}
+
+QList<int> TableGridView::differenceRows() const
+{
+    QList<int> list;
+    for (int r = 0; r < dataset_->rows.size(); ++r) {
+        const auto* d = dataset_->rowAt(r);
+        if (d && d->kind != tablecompare::Equal) {
+            list.append(r);
+        }
+    }
+    return list;
+}
+
+bool TableGridView::selectRow(int visualRow)
+{
+    if (visualRow < 0 || visualRow >= dataset_->rows.size()) return false;
+    const int targetCol = qBound(0, currentDataColumn() + 1, leftModel_->columnCount() - 1);
+    syncingSelection_ = true;
+    const QModelIndex lIdx = leftModel_->index(visualRow, targetCol);
+    const QModelIndex rIdx = rightModel_->index(visualRow, targetCol);
+    leftView_->setCurrentIndex(lIdx);
+    rightView_->setCurrentIndex(rIdx);
+    leftView_->scrollTo(lIdx, QAbstractItemView::PositionAtCenter);
+    rightView_->scrollTo(rIdx, QAbstractItemView::PositionAtCenter);
+    syncingSelection_ = false;
+    updateActionButtons();
+    emit currentRowChanged(visualRow);
+    return true;
+}
+
+void TableGridView::selectFirstDifference()
+{
+    const QList<int> diffs = differenceRows();
+    if (!diffs.isEmpty()) {
+        selectRow(diffs.first());
+    } else if (rowCount() > 0) {
+        selectRow(0);
+    }
+}
+
+void TableGridView::selectNextDifference()
+{
+    selectDifference(1);
+}
+
+void TableGridView::selectPreviousDifference()
+{
+    selectDifference(-1);
+}
+
+void TableGridView::selectDifference(int direction)
+{
+    const QList<int> diffs = differenceRows();
+    if (diffs.isEmpty()) return;
+    const int cur = currentRow();
+    int target = direction > 0 ? diffs.first() : diffs.last();
+    if (cur >= 0) {
+        if (direction > 0) {
+            for (int r : diffs) {
+                if (r > cur) { target = r; break; }
+            }
+        } else {
+            for (auto it = diffs.crbegin(); it != diffs.crend(); ++it) {
+                if (*it < cur) { target = *it; break; }
+            }
+        }
+    }
+    selectRow(target);
+}
+
+void TableGridView::showWriteError(const QString& message)
+{
+    errorBannerLabel_->setText(message);
+    errorBanner_->setVisible(!message.isEmpty());
+}
+
+void TableGridView::clearWriteError()
+{
+    errorBannerLabel_->clear();
+    errorBanner_->setVisible(false);
+}
+
+void TableGridView::syncSelectionFrom(bool fromRight)
+{
+    if (syncingSelection_) return;
+    QTableView* src = fromRight ? rightView_ : leftView_;
+    QTableView* dst = fromRight ? leftView_ : rightView_;
+    TableGridModel* dstModel = fromRight ? leftModel_ : rightModel_;
+    const QModelIndex idx = src->currentIndex();
+    if (!idx.isValid()) {
+        updateActionButtons();
+        return;
+    }
+    syncingSelection_ = true;
+    const QModelIndex mapped = dstModel->index(idx.row(), idx.column());
+    if (mapped.isValid()) {
+        dst->setCurrentIndex(mapped);
+    }
+    syncingSelection_ = false;
+    updateActionButtons();
+    emit currentRowChanged(idx.row());
+}
+
+void TableGridView::updateActionButtons()
+{
+    const int row = currentRow();
+    const int col = currentDataColumn();
+    const tablecompare::TableDifference* diff = dataset_->rowAt(row);
+    const bool hasBothRows = diff && diff->rowA > 0 && diff->rowB > 0;
+    const bool canLtoR = !dataset_->busy && hasBothRows && dataset_->rightEditable
+        && col >= 0 && dataset_->physicalColumn(col, true) >= 0;
+    const bool canRtoL = !dataset_->busy && hasBothRows && dataset_->leftEditable
+        && col >= 0 && dataset_->physicalColumn(col, false) >= 0;
+    const bool canRowLtoR = !dataset_->busy && hasBothRows && dataset_->rightEditable
+        && dataset_->dataColumnCount > 0;
+    const bool canRowRtoL = !dataset_->busy && hasBothRows && dataset_->leftEditable
+        && dataset_->dataColumnCount > 0;
+    copyCellLtoRButton_->setEnabled(canLtoR);
+    copyCellRtoLButton_->setEnabled(canRtoL);
+    copyRowLtoRButton_->setEnabled(canRowLtoR);
+    copyRowRtoLButton_->setEnabled(canRowRtoL);
+}
+
+void TableGridView::copySelectionToClipboard(QTableView* view) const
+{
+    if (!view || !view->model()) return;
+    const QModelIndex cur = view->currentIndex();
+    if (!cur.isValid()) return;
+    if (QClipboard* cb = QApplication::clipboard()) {
+        cb->setText(cur.data(Qt::DisplayRole).toString());
+    }
+}
+
+void TableGridView::showCellContextMenu(bool rightSide, const QPoint& pos)
+{
+    QTableView* view = rightSide ? rightView_ : leftView_;
+    const QModelIndex idx = view->indexAt(pos);
+    if (!idx.isValid()) return;
+    view->setCurrentIndex(idx);
+    const int row = idx.row();
+    const int dataCol = idx.column() - 1;
+    const tablecompare::TableDifference* diff = dataset_->rowAt(row);
+    if (!diff) return;
+
+    QMenu menu(view);
+    if (dataCol >= 0) {
+        QAction* editAct = menu.addAction(text("编辑此单元格 (双击 / F2)"));
+        editAct->setEnabled(dataset_->isSideCellEditable(*diff, dataCol, rightSide));
+        connect(editAct, &QAction::triggered, this, [this, view, idx, rightSide, row, dataCol, diff]() {
+            if (dataset_->isCellTruncated(*diff, dataCol, rightSide)) {
+                emit fullCellEditRequested(rightSide, row, dataCol);
+            } else {
+                view->edit(idx);
+            }
+        });
+        menu.addSeparator();
+
+        const bool hasBoth = diff->rowA > 0 && diff->rowB > 0;
+        QAction* cellLtoR = menu.addAction(text("用左侧值覆写右侧单元格"));
+        cellLtoR->setEnabled(!dataset_->busy && hasBoth && dataset_->rightEditable
+                             && dataset_->physicalColumn(dataCol, true) >= 0);
+        connect(cellLtoR, &QAction::triggered, this, [this, row, dataCol]() {
+            emit copyCellRequested(row, dataCol, true);
+        });
+        QAction* cellRtoL = menu.addAction(text("用右侧值覆写左侧单元格"));
+        cellRtoL->setEnabled(!dataset_->busy && hasBoth && dataset_->leftEditable
+                             && dataset_->physicalColumn(dataCol, false) >= 0);
+        connect(cellRtoL, &QAction::triggered, this, [this, row, dataCol]() {
+            emit copyCellRequested(row, dataCol, false);
+        });
+        QAction* rowLtoR = menu.addAction(text("用左侧整行覆写右侧整行"));
+        rowLtoR->setEnabled(!dataset_->busy && hasBoth && dataset_->rightEditable);
+        connect(rowLtoR, &QAction::triggered, this, [this, row]() {
+            emit copyRowRequested(row, true);
+        });
+        QAction* rowRtoL = menu.addAction(text("用右侧整行覆写左侧整行"));
+        rowRtoL->setEnabled(!dataset_->busy && hasBoth && dataset_->leftEditable);
+        connect(rowRtoL, &QAction::triggered, this, [this, row]() {
+            emit copyRowRequested(row, false);
+        });
+        menu.addSeparator();
+    }
+
+    QAction* copyVal = menu.addAction(text("复制单元格文本 (Ctrl+C)"));
+    connect(copyVal, &QAction::triggered, this, [this, view]() {
+        copySelectionToClipboard(view);
+    });
+    if (dataCol >= 0) {
+        QAction* ignoreAct = menu.addAction(
+            text("忽略此列 (%1) 并重比").arg(dataset_->headerFor(dataCol, rightSide)));
+        ignoreAct->setEnabled(!dataset_->busy);
+        connect(ignoreAct, &QAction::triggered, this, [this, dataCol]() {
+            emit ignoreColumnRequested(dataCol);
+        });
+    }
+    menu.addSeparator();
+    QAction* prevAct = menu.addAction(text("上一处差异 (F7)"));
+    prevAct->setEnabled(!differenceRows().isEmpty());
+    connect(prevAct, &QAction::triggered, this, &TableGridView::selectPreviousDifference);
+    QAction* nextAct = menu.addAction(text("下一处差异 (F8)"));
+    nextAct->setEnabled(!differenceRows().isEmpty());
+    connect(nextAct, &QAction::triggered, this, &TableGridView::selectNextDifference);
+
+    menu.exec(view->viewport()->mapToGlobal(pos));
+}

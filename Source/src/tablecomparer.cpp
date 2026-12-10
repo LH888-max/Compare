@@ -8,7 +8,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
-#include <QSaveFile>
 #include <QSet>
 #include <QStringDecoder>
 #include <QTemporaryDir>
@@ -306,6 +305,37 @@ QString compactFieldPreview(const QByteArray& field)
         ? value.left(maximumCharacters) + QChar(0x2026) : value;
 }
 
+QString compactGridCell(const QByteArray& field)
+{
+    QString value = fieldText(field);
+    value.replace(QLatin1Char('\n'), text("\\n"));
+    value.replace(QLatin1Char('\r'), text("\\r"));
+    const int maximumCharacters = 256;
+    return value.size() > maximumCharacters
+        ? value.left(maximumCharacters) + QChar(0x2026) : value;
+}
+
+void captureGridCells(const TableRecord* left,
+                      const TableRecord* right,
+                      tablecompare::TableDifference* row)
+{
+    const int maxGridCols = 64;
+    if (left) {
+        const int count = qMin(left->fields.size(), maxGridCols);
+        row->gridCellsA.reserve(count);
+        for (int i = 0; i < count; ++i) {
+            row->gridCellsA.append(compactGridCell(left->fields.at(i)));
+        }
+    }
+    if (right) {
+        const int count = qMin(right->fields.size(), maxGridCols);
+        row->gridCellsB.reserve(count);
+        for (int i = 0; i < count; ++i) {
+            row->gridCellsB.append(compactGridCell(right->fields.at(i)));
+        }
+    }
+}
+
 void captureFieldPreviews(const TableRecord* left,
                           const TableRecord* right,
                           tablecompare::TableDifference* difference)
@@ -329,6 +359,7 @@ void captureFieldPreviews(const TableRecord* left,
         difference->fieldPreviewsB.append(right && column < right->fields.size()
             ? compactFieldPreview(right->fields.at(column)) : QString());
     }
+    captureGridCells(left, right, difference);
 }
 
 bool readRecord(DelimitedRecordReader* reader,
@@ -1176,6 +1207,7 @@ TableCompareResult compareTables(const QString& pathA,
             }
             row.fieldCountB = right->fields.size();
         }
+        captureGridCells(left, right, &row);
         result.equalRows.append(row);
     };
 
@@ -1545,175 +1577,6 @@ TableCompareResult compareTables(const QString& pathA,
     result.equal = result.progress.differencesFound == 0;
     result.ok = true;
     return result;
-}
-
-namespace {
-
-bool parseCsvFileWithEncoding(const QString& filePath,
-                              char delimiter,
-                              atomicwriter::FileSnapshot* snapshotOut,
-                              QVector<QStringList>* rowsOut,
-                              QString* error)
-{
-    if (filePath.isEmpty()) {
-        if (error) *error = text("目标表格文件路径不能为空。");
-        return false;
-    }
-    const QString lower = filePath.toLower();
-    if (lower.endsWith(QLatin1String(".xlsx")) || lower.endsWith(QLatin1String(".html"))
-        || lower.endsWith(QLatin1String(".htm"))) {
-        if (error) *error = text("当前仅支持直接读写 CSV / TSV / 文本分隔表格文件，XLSX 与 HTML 请先导出再编辑。");
-        return false;
-    }
-    const QFileInfo info(filePath);
-    if (!info.exists() || !info.isFile()) {
-        if (error) *error = text("目标表格文件不存在：") + filePath;
-        return false;
-    }
-    constexpr qint64 kMaxEditableCsvBytes = 64ll * 1024ll * 1024ll;
-    if (info.size() > kMaxEditableCsvBytes) {
-        if (error) *error = text("表格文件超过 64 MiB 直接编辑安全上限，已保护原文件不修改。");
-        return false;
-    }
-    atomicwriter::FileSnapshot snapshot;
-    if (!atomicwriter::captureSnapshot(filePath, &snapshot, error, kMaxEditableCsvBytes)) {
-        return false;
-    }
-    QFile inFile(filePath);
-    if (!inFile.open(QIODevice::ReadOnly)) {
-        if (error) *error = text("无法读取表格文件：") + filePath;
-        return false;
-    }
-    const QByteArray raw = inFile.readAll();
-    inFile.close();
-
-    const int bomLen = textcodec::bomLength(raw, snapshot.encoding);
-    const QByteArray body = bomLen > 0 ? raw.mid(bomLen) : raw;
-    const QString content = textcodec::decodeLine(body, snapshot.encoding);
-    const QChar delimChar = QLatin1Char(delimiter == '\0' ? ',' : delimiter);
-
-    rowsOut->clear();
-    QStringList currentRow;
-    QString field;
-    bool inQuotes = false;
-    const int n = content.size();
-    for (int i = 0; i < n; ++i) {
-        const QChar ch = content.at(i);
-        if (inQuotes) {
-            if (ch == QLatin1Char('"')) {
-                if (i + 1 < n && content.at(i + 1) == QLatin1Char('"')) {
-                    field.append(QLatin1Char('"'));
-                    ++i;
-                } else {
-                    inQuotes = false;
-                }
-            } else {
-                field.append(ch);
-            }
-        } else {
-            if (ch == QLatin1Char('"') && field.isEmpty()) {
-                inQuotes = true;
-            } else if (ch == delimChar) {
-                currentRow.append(field);
-                field.clear();
-            } else if (ch == QLatin1Char('\r') || ch == QLatin1Char('\n')) {
-                if (ch == QLatin1Char('\r') && i + 1 < n && content.at(i + 1) == QLatin1Char('\n')) {
-                    ++i;
-                }
-                currentRow.append(field);
-                field.clear();
-                rowsOut->append(currentRow);
-                currentRow.clear();
-            } else {
-                field.append(ch);
-            }
-        }
-    }
-    if (!field.isEmpty() || !currentRow.isEmpty()) {
-        currentRow.append(field);
-        rowsOut->append(currentRow);
-    }
-    if (snapshotOut) {
-        *snapshotOut = snapshot;
-    }
-    return true;
-}
-
-} // namespace
-
-bool readCsvCell(const QString& filePath,
-                 char delimiter,
-                 quint64 oneBasedRow,
-                 int zeroBasedCol,
-                 QString* valueOut,
-                 QString* error)
-{
-    if (!valueOut || oneBasedRow == 0 || zeroBasedCol < 0) {
-        if (error) *error = text("单元格读取参数无效。");
-        return false;
-    }
-    QVector<QStringList> rows;
-    if (!parseCsvFileWithEncoding(filePath, delimiter, nullptr, &rows, error)) {
-        return false;
-    }
-    if (oneBasedRow > static_cast<quint64>(rows.size())) {
-        if (error) *error = text("目标行号超出表格总行数。");
-        return false;
-    }
-    const QStringList& targetRow = rows.at(static_cast<int>(oneBasedRow - 1));
-    *valueOut = zeroBasedCol < targetRow.size() ? targetRow.at(zeroBasedCol) : QString();
-    return true;
-}
-
-bool updateCsvCellAtomically(const QString& filePath,
-                             char delimiter,
-                             quint64 oneBasedRow,
-                             int zeroBasedCol,
-                             const QString& newValue,
-                             QString* error)
-{
-    if (filePath.isEmpty() || oneBasedRow == 0 || zeroBasedCol < 0) {
-        if (error) *error = text("单元格编辑参数无效。");
-        return false;
-    }
-    atomicwriter::FileSnapshot snapshot;
-    QVector<QStringList> rows;
-    if (!parseCsvFileWithEncoding(filePath, delimiter, &snapshot, &rows, error)) {
-        return false;
-    }
-    if (oneBasedRow > static_cast<quint64>(rows.size())) {
-        if (error) *error = text("目标行号超出表格总行数。");
-        return false;
-    }
-    QStringList& targetRow = rows[static_cast<int>(oneBasedRow - 1)];
-    while (targetRow.size() <= zeroBasedCol) {
-        targetRow.append(QString());
-    }
-    targetRow[zeroBasedCol] = newValue;
-
-    const QChar delimChar = QLatin1Char(delimiter == '\0' ? ',' : delimiter);
-    auto escapeCsvField = [delimChar](const QString& s) -> QString {
-        if (s.contains(delimChar) || s.contains(QLatin1Char('"'))
-            || s.contains(QLatin1Char('\n')) || s.contains(QLatin1Char('\r'))) {
-            QString quoted = s;
-            quoted.replace(QLatin1Char('"'), QStringLiteral("\"\""));
-            return QLatin1Char('"') + quoted + QLatin1Char('"');
-        }
-        return s;
-    };
-
-    QString serialized;
-    for (int r = 0; r < rows.size(); ++r) {
-        QStringList encoded;
-        encoded.reserve(rows.at(r).size());
-        for (const QString& cell : rows.at(r)) {
-            encoded.append(escapeCsvField(cell));
-        }
-        serialized.append(encoded.join(delimChar));
-        serialized.append(QLatin1Char('\n'));
-    }
-
-    return atomicwriter::writeTextDocument(filePath, serialized, &snapshot, nullptr, error);
 }
 
 } // namespace tablecompare

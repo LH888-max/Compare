@@ -1,7 +1,10 @@
 #include "tablecomparedialog.h"
+#include "atomicdocumentwriter.h"
 #include "bfc_ui_test_support.h"
 #include "apptheme.h"
-#include "apptheme.h"
+#include "xlsx_table_adapter.h"
+
+#include "third_party/qxlsx/header/xlsxdocument.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -135,6 +138,11 @@ int main(int argc, char* argv[])
     QToolButton* sameButton = dialog.findChild<QToolButton*>(QStringLiteral("tableSameButton"));
     QToolButton* formatButton = dialog.findChild<QToolButton*>(QStringLiteral("tableFormatButton"));
     QToolButton* swapButton = dialog.findChild<QToolButton*>(QStringLiteral("tableSwapButton"));
+    QToolButton* gridViewButton = dialog.findChild<QToolButton*>(QStringLiteral("tableGridViewButton"));
+    QToolButton* summaryViewButton = dialog.findChild<QToolButton*>(QStringLiteral("tableSummaryViewButton"));
+    QWidget* gridView = dialog.findChild<QWidget*>(QStringLiteral("tableGridView"));
+    QTableView* gridLeft = dialog.findChild<QTableView*>(QStringLiteral("tableGridLeft"));
+    QTableView* gridRight = dialog.findChild<QTableView*>(QStringLiteral("tableGridRight"));
     if (!require(leftEdit && rightEdit && keyColumn && additionalKeyColumns && alignColumns
                  && ignoredColumns && numericTolerance && dateTimeTolerance
                  && externalSort && maxDifferences && stopAtMax && advanced && advancedOptions
@@ -142,8 +150,13 @@ int main(int argc, char* argv[])
                  && start && cancel && exportButton && status && table && rightTable
                  && nextDifference && differencePosition && pairedResults
                  && allButton && differencesButton && sameButton
-                 && formatButton && swapButton,
+                 && formatButton && swapButton
+                 && gridViewButton && summaryViewButton && gridView && gridLeft && gridRight,
                  "table dialog controls should be discoverable")) {
+        return 1;
+    }
+    if (!require(gridViewButton->isChecked() && !summaryViewButton->isChecked() && dialog.isGridMode(),
+                 "table comparison should default to dual-pane spreadsheet grid view")) {
         return 1;
     }
     if (!require(dialog.findChild<QTableWidget*>() == 0
@@ -175,6 +188,13 @@ int main(int argc, char* argv[])
     swapButton->click();
     dialog.resize(760, 520);
     dialog.show();
+    QApplication::processEvents();
+    if (!require(gridView->isVisible() && gridView->height() > dialog.height() / 2
+                     && gridLeft->isVisible() && gridRight->isVisible(),
+                 "compact table layout should show dual-pane spreadsheet grid by default")) {
+        return 1;
+    }
+    summaryViewButton->click();
     QApplication::processEvents();
     if (!require(!advancedOptions->isVisible() && !maxDifferences->isVisible()
                      && !stopAtMax->isChecked()
@@ -416,6 +436,177 @@ int main(int argc, char* argv[])
     failures += !require(dialog.ignoreDataColumn(5, false)
                              && ignoredColumns->text().contains(QStringLiteral("5")),
                          "ignoreDataColumn should append non-key column to ignoredColumnsEdit");
+
+    // v6.2.0-2: Dual-pane spreadsheet grid verification (full columns, scroll sync, GB18030 CSV & XLSX writeback + snapshot guard)
+    dialog.show();
+    gridViewButton->click();
+    QApplication::processEvents();
+    failures += !require(dialog.isGridMode() && gridView->isVisible()
+                             && gridLeft->model()->rowCount() == 2
+                             && gridLeft->model()->columnCount() == 7
+                             && gridRight->model()->columnCount() == 7
+                             && gridLeft->model()->index(0, 4).data().toString().startsWith(QStringLiteral("2026-08-07"))
+                             && gridLeft->model()->headerData(5, Qt::Horizontal).toString().contains(QStringLiteral("[忽略]")),
+                         "dual-pane grid should display all 6 data columns including middle columns and ignored marker");
+    gridLeft->horizontalScrollBar()->setValue(40);
+    QApplication::processEvents();
+    failures += !require(gridLeft->horizontalScrollBar()->maximum() > 0
+                             && gridLeft->horizontalScrollBar()->value() > 0
+                             && gridLeft->horizontalScrollBar()->value() == gridRight->horizontalScrollBar()->value(),
+                         "dual-pane grid should synchronize horizontal scrolling between panes");
+
+    const auto waitIdle = [&](TableCompareDialog& dlg, int timeoutMs = 5000) {
+        QEventLoop waitLoop;
+        QTimer tLimit;
+        tLimit.setSingleShot(true);
+        tLimit.setInterval(timeoutMs);
+        QObject::connect(&tLimit, &QTimer::timeout, &waitLoop, &QEventLoop::quit);
+        QTimer tPoll;
+        tPoll.setInterval(20);
+        QObject::connect(&tPoll, &QTimer::timeout, [&]() {
+            if (!dlg.busy()) waitLoop.quit();
+        });
+        tLimit.start();
+        tPoll.start();
+        waitLoop.exec();
+    };
+
+    // 1. GB18030 + CRLF CSV inline edit, row copy, and external modification rejection
+    {
+        const QString gbLeft = directory.filePath(QStringLiteral("gb_left.csv"));
+        const QString gbRight = directory.filePath(QStringLiteral("gb_right.csv"));
+        QString encErr;
+        failures += !require(
+            atomicwriter::writeTextWithEncoding(
+                gbLeft, QStringLiteral("名称,价格,备注\r\n苹果,10,旧备注\r\n香蕉,20,相同\r\n"),
+                textcodec::Encoding::Gb18030, false, QByteArrayLiteral("\r\n"), &encErr)
+                && atomicwriter::writeTextWithEncoding(
+                    gbRight, QStringLiteral("名称,价格,备注\r\n苹果,12,新备注\r\n香蕉,20,相同\r\n"),
+                    textcodec::Encoding::Gb18030, false, QByteArrayLiteral("\r\n"), &encErr),
+            "GB18030 CSV fixtures for grid editing should be written");
+        TableCompareDialog csvDlg(gbLeft, gbRight);
+        csvDlg.resize(1000, 620);
+        csvDlg.show();
+        csvDlg.runCompare();
+        waitIdle(csvDlg);
+        auto* gLeft = csvDlg.findChild<QTableView*>(QStringLiteral("tableGridLeft"));
+        auto* gRight = csvDlg.findChild<QTableView*>(QStringLiteral("tableGridRight"));
+        auto* errBanner = csvDlg.findChild<QWidget*>(QStringLiteral("tableWriteErrorBanner"));
+        auto* errLabel = csvDlg.findChild<QLabel*>(QStringLiteral("tableWriteErrorText"));
+        auto* dlgStatus = csvDlg.findChild<QLabel*>(QStringLiteral("tableStatus"));
+        failures += !require(gLeft && gRight && errBanner && errLabel && dlgStatus
+                                 && gRight->model()->rowCount() == 2
+                                 && gRight->model()->index(0, 2).data().toString() == QStringLiteral("12"),
+                             "grid should load GB18030 CSV rows and cells");
+
+        // Inline edit Right price 12 -> 10 through QAbstractItemModel::setData (same path as double-click inline editor)
+        gRight->model()->setData(gRight->model()->index(0, 2), QStringLiteral("10"), Qt::EditRole);
+        waitIdle(csvDlg);
+        atomicwriter::FileSnapshot afterCsv;
+        QString cellCheck;
+        failures += !require(
+            atomicwriter::captureSnapshot(gbRight, &afterCsv, &encErr)
+                && afterCsv.encoding == textcodec::Encoding::Gb18030
+                && afterCsv.lineEnding == QByteArrayLiteral("\r\n")
+                && tablecompare::readCsvCell(gbRight, ',', 2, 1, &cellCheck, &encErr)
+                && cellCheck == QStringLiteral("10")
+                && gRight->model()->index(0, 2).data().toString() == QStringLiteral("10"),
+            "grid inline edit should atomically update GB18030+CRLF CSV and refresh view");
+
+        // Whole-row copy Left -> Right should copy remaining differing column ("旧备注") making files equal
+        csvDlg.copyGridRow(0, true);
+        waitIdle(csvDlg);
+        failures += !require(
+            tablecompare::readCsvCell(gbRight, ',', 2, 2, &cellCheck, &encErr)
+                && cellCheck == QStringLiteral("旧备注")
+                && dlgStatus->text().contains(QStringLiteral("内容相同")),
+            "grid copyGridRow L->R should copy full row atomically and resolve all row differences");
+
+        // External modification MUST be blocked and MUST NOT corrupt memory grid or overwrite external file
+        failures += !require(
+            atomicwriter::writeTextWithEncoding(
+                gbRight, QStringLiteral("名称,价格,备注\r\n苹果,999,外部修改\r\n香蕉,20,相同\r\n"),
+                textcodec::Encoding::Gb18030, false, QByteArrayLiteral("\r\n"), &encErr),
+            "external modification fixture should succeed");
+        gRight->model()->setData(gRight->model()->index(0, 2), QStringLiteral("777"), Qt::EditRole);
+        waitIdle(csvDlg);
+        failures += !require(
+            errBanner->isVisible()
+                && errLabel->text().contains(QStringLiteral("外部发生变化"))
+                && gRight->model()->index(0, 2).data().toString() == QStringLiteral("10")
+                && tablecompare::readCsvCell(gbRight, ',', 2, 1, &cellCheck, &encErr)
+                && cellCheck == QStringLiteral("999"),
+            "external modification must abort grid writeback without corrupting memory or overwriting external changes");
+        csvDlg.hide();
+    }
+
+    // 2. Multi-sheet .xlsx dual-pane grid inline edit, cell copy, untouched sheet preservation, and external tampering guard
+    {
+        const QString xLeft = directory.filePath(QStringLiteral("grid_left.xlsx"));
+        const QString xRight = directory.filePath(QStringLiteral("grid_right.xlsx"));
+        const auto buildBook = [](const QString& path, const QString& valB2) {
+            QXlsx::Document doc;
+            doc.addSheet(QStringLiteral("Data"));
+            doc.selectSheet(QStringLiteral("Data"));
+            doc.write(1, 1, QStringLiteral("编号"));
+            doc.write(1, 2, QStringLiteral("产品"));
+            doc.write(2, 1, 1);
+            doc.write(2, 2, valB2);
+            doc.addSheet(QStringLiteral("Other"));
+            doc.selectSheet(QStringLiteral("Other"));
+            doc.write(1, 1, QStringLiteral("第二工作表完好"));
+            return doc.saveAs(path);
+        };
+        failures += !require(buildBook(xLeft, QStringLiteral("左侧成品"))
+                                 && buildBook(xRight, QStringLiteral("右侧旧值")),
+                             "multi-sheet XLSX fixtures should be created");
+        TableCompareDialog xlsxDlg(xLeft, xRight);
+        xlsxDlg.resize(1000, 620);
+        xlsxDlg.show();
+        xlsxDlg.runCompare();
+        waitIdle(xlsxDlg);
+        auto* gRight = xlsxDlg.findChild<QTableView*>(QStringLiteral("tableGridRight"));
+        auto* errBanner = xlsxDlg.findChild<QWidget*>(QStringLiteral("tableWriteErrorBanner"));
+        auto* errLabel = xlsxDlg.findChild<QLabel*>(QStringLiteral("tableWriteErrorText"));
+        auto* dlgStatus = xlsxDlg.findChild<QLabel*>(QStringLiteral("tableStatus"));
+        failures += !require(gRight && errBanner && errLabel && dlgStatus
+                                 && gRight->model()->rowCount() == 1
+                                 && gRight->model()->index(0, 2).data().toString() == QStringLiteral("右侧旧值"),
+                             "grid should load multi-sheet XLSX cells");
+
+        // Inline edit .xlsx cell B2 through grid model setData
+        gRight->model()->setData(gRight->model()->index(0, 2), QStringLiteral("右侧新值"), Qt::EditRole);
+        waitIdle(xlsxDlg);
+        QString checkVal, checkOther, xErr;
+        failures += !require(
+            xlsxcompare::readCellFromXlsx(xRight, QStringLiteral("Data"), 2, 2, &checkVal, &xErr)
+                && checkVal == QStringLiteral("右侧新值")
+                && xlsxcompare::readCellFromXlsx(xRight, QStringLiteral("Other"), 1, 1, &checkOther, &xErr)
+                && checkOther == QStringLiteral("第二工作表完好"),
+            "grid inline edit should atomically update .xlsx cell while preserving other worksheets");
+
+        // Copy cell Left -> Right makes both workbooks equal
+        xlsxDlg.copyGridCell(0, 1, true);
+        waitIdle(xlsxDlg);
+        failures += !require(
+            xlsxcompare::readCellFromXlsx(xRight, QStringLiteral("Data"), 2, 2, &checkVal, &xErr)
+                && checkVal == QStringLiteral("左侧成品")
+                && dlgStatus->text().contains(QStringLiteral("内容相同")),
+            "grid copyGridCell L->R should write .xlsx cell atomically and resolve difference");
+
+        // External .xlsx modification MUST be rejected
+        failures += !require(buildBook(xRight, QStringLiteral("外部Excel修改")),
+                             "external XLSX modification fixture should succeed");
+        gRight->model()->setData(gRight->model()->index(0, 2), QStringLiteral("不应覆写"), Qt::EditRole);
+        waitIdle(xlsxDlg);
+        failures += !require(
+            errBanner->isVisible()
+                && errLabel->text().contains(QStringLiteral("外部发生变化"))
+                && xlsxcompare::readCellFromXlsx(xRight, QStringLiteral("Data"), 2, 2, &checkVal, &xErr)
+                && checkVal == QStringLiteral("外部Excel修改"),
+            "external XLSX modification must be blocked without overwriting disk workbook");
+        xlsxDlg.hide();
+    }
 
     dialog.hide();
     QApplication::processEvents();

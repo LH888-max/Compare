@@ -1,0 +1,348 @@
+#include "tableresultmodel.h"
+
+#include "apptheme.h"
+#include "pairedresultview.h"
+
+#include <QApplication>
+#include <QBrush>
+#include <QColor>
+#include <QFont>
+#include <QPalette>
+
+#include <algorithm>
+
+namespace tableui {
+
+QString rowText(quint64 row)
+{
+    return row == 0 ? text("-") : QString::number(row);
+}
+
+QString columnLabel(int column, const QStringList& headers)
+{
+    return column >= 0 && column < headers.size() && !headers.at(column).isEmpty()
+        ? text("%1 [%2]").arg(headers.at(column)).arg(column)
+        : text("列 %1").arg(column);
+}
+
+QString columnsText(const QVector<int>& columns, const QStringList& headers)
+{
+    QStringList values;
+    for (int column : columns) {
+        values.append(columnLabel(column, headers));
+    }
+    return values.join(text(", "));
+}
+
+QString changedFieldsText(const tablecompare::TableDifference& difference,
+                          bool left,
+                          const QStringList& headers)
+{
+    QStringList values;
+    const int fieldCount = left ? difference.fieldCountA : difference.fieldCountB;
+    const QStringList& previews = left ? difference.fieldPreviewsA
+                                       : difference.fieldPreviewsB;
+    for (int column : difference.changedColumns) {
+        const int position = difference.fieldPreviewColumns.indexOf(column);
+        const QString field = column >= fieldCount ? text("<缺失>")
+            : position >= 0 && position < previews.size() ? previews.at(position)
+                                                          : QChar(0x2026);
+        values.append(text("%1 = %2").arg(columnLabel(column, headers), field));
+    }
+    return values.join(text(" · "));
+}
+
+} // namespace tableui
+
+using tableui::changedFieldsText;
+using tableui::columnsText;
+using tableui::rowText;
+using tableui::text;
+
+TableResultModel::TableResultModel(QVector<tablecompare::TableDifference>* differences,
+                                   QVector<tablecompare::TableDifference>* equalRows,
+                                   QObject* parent)
+    : QAbstractTableModel(parent),
+      differences_(differences),
+      equalRows_(equalRows),
+      filter_(0),
+      sortColumn_(0),
+      sortOrder_(Qt::AscendingOrder)
+{
+}
+
+int TableResultModel::rowCount(const QModelIndex& parent) const
+{
+    return parent.isValid() ? 0 : rows_.size();
+}
+
+int TableResultModel::columnCount(const QModelIndex& parent) const
+{
+    return parent.isValid() ? 0 : 11;
+}
+
+QVariant TableResultModel::data(const QModelIndex& index, int role) const
+{
+    if (!index.isValid() || index.row() < 0
+        || index.row() >= rows_.size() || index.column() < 0
+        || index.column() >= 11) {
+        return QVariant();
+    }
+    const Entry entry = rows_.at(index.row());
+    const tablecompare::TableDifference& difference = rowAt(entry);
+    if (role == Qt::BackgroundRole) {
+        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        if (entry.isEqual || difference.kind == tablecompare::Equal) {
+            return apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
+        }
+        const bool missingLeft = difference.rowA == 0
+            && (index.column() == 1 || index.column() == 3
+                || index.column() == 7 || index.column() == 9);
+        const bool missingRight = difference.rowB == 0
+            && (index.column() == 2 || index.column() == 4
+                || index.column() == 8 || index.column() == 10);
+        if (missingLeft || missingRight) {
+            return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
+        }
+        if (difference.kind == tablecompare::Modified && index.column() == 7) {
+            return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
+        }
+        if (difference.kind == tablecompare::Modified && index.column() == 8) {
+            return apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
+        }
+        return difference.kind == tablecompare::HeaderDifferent
+            ? (dark ? QColor(62, 50, 22) : QColor(255, 242, 204))
+            : apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
+    }
+    if (role == Qt::UserRole + 1) {
+        return !entry.isEqual && difference.kind != tablecompare::Equal;
+    }
+    if (role == PairedResultView::BadgeRole && index.column() == 0) {
+        if (entry.isEqual || difference.kind == tablecompare::Equal) {
+            return PairedResultView::EqualBadge;
+        }
+        if (difference.kind == tablecompare::LeftOnly) return PairedResultView::LeftBadge;
+        if (difference.kind == tablecompare::RightOnly) return PairedResultView::RightBadge;
+        if (difference.kind == tablecompare::HeaderDifferent) return PairedResultView::WarnBadge;
+        return PairedResultView::DiffBadge;
+    }
+    if (role == Qt::FontRole && index.column() >= 1 && index.column() <= 4) {
+        return apptheme::monoFont(9);
+    }
+    if (role == Qt::TextAlignmentRole && index.column() >= 1 && index.column() <= 4) {
+        return static_cast<int>(Qt::AlignVCenter | Qt::AlignRight);
+    }
+    if (role == Qt::FontRole && !entry.isEqual && index.column() >= 6 && index.column() <= 8) {
+        QFont font;
+        font.setBold(true);
+        return font;
+    }
+    if (role == Qt::ToolTipRole && index.column() >= 6) {
+        return value(difference, index.column());
+    }
+    if (role != Qt::DisplayRole) {
+        return QVariant();
+    }
+    return value(difference, index.column());
+}
+
+QVariant TableResultModel::headerData(int section,
+                                      Qt::Orientation orientation,
+                                      int role) const
+{
+    if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
+        return QVariant();
+    }
+    static const char* headers[] = {
+        "类型", "行", "行", "字节偏移", "字节偏移",
+        "键", "变化列", "变化字段", "变化字段", "完整预览", "完整预览"
+    };
+    return section >= 0 && section < 11 ? text(headers[section]) : QVariant();
+}
+
+void TableResultModel::sort(int column, Qt::SortOrder order)
+{
+    if (column < 0 || column >= 11) {
+        return;
+    }
+    beginResetModel();
+    sortColumn_ = column;
+    sortOrder_ = order;
+    sortRows();
+    endResetModel();
+}
+
+void TableResultModel::setFilter(int filter)
+{
+    if (filter_ == filter) {
+        return;
+    }
+    beginResetModel();
+    filter_ = filter;
+    rebuildRows();
+    endResetModel();
+}
+
+void TableResultModel::setSearchText(const QString& query)
+{
+    const QString trimmed = query.trimmed();
+    if (searchText_ == trimmed) {
+        return;
+    }
+    beginResetModel();
+    searchText_ = trimmed;
+    rebuildRows();
+    endResetModel();
+}
+
+int TableResultModel::totalRowsForMode() const
+{
+    int total = 0;
+    if (differences_ && (filter_ == 0 || filter_ == 1)) {
+        total += differences_->size();
+    }
+    if (equalRows_ && (filter_ == 0 || filter_ == 2)) {
+        total += equalRows_->size();
+    }
+    return total;
+}
+
+const tablecompare::TableDifference* TableResultModel::differenceAtRow(int row) const
+{
+    if (row < 0 || row >= rows_.size()) {
+        return nullptr;
+    }
+    return &rowAt(rows_.at(row));
+}
+
+void TableResultModel::replaceResults(const QVector<tablecompare::TableDifference>& differences,
+                                      const QVector<tablecompare::TableDifference>& equalRows,
+                                      const QStringList& headers)
+{
+    beginResetModel();
+    if (differences_) {
+        *differences_ = differences;
+    }
+    if (equalRows_) {
+        *equalRows_ = equalRows;
+    }
+    headers_ = headers;
+    rebuildRows();
+    endResetModel();
+}
+
+const tablecompare::TableDifference& TableResultModel::rowAt(const Entry& entry) const
+{
+    return entry.isEqual ? equalRows_->at(entry.index) : differences_->at(entry.index);
+}
+
+bool TableResultModel::matchesSearch(const tablecompare::TableDifference& diff) const
+{
+    if (searchText_.isEmpty()) {
+        return true;
+    }
+    if (diff.key.contains(searchText_, Qt::CaseInsensitive)
+        || diff.previewA.contains(searchText_, Qt::CaseInsensitive)
+        || diff.previewB.contains(searchText_, Qt::CaseInsensitive)
+        || tablecompare::differenceKindName(diff.kind).contains(searchText_, Qt::CaseInsensitive)
+        || columnsText(diff.changedColumns, headers_).contains(searchText_, Qt::CaseInsensitive)) {
+        return true;
+    }
+    for (const QString& field : diff.fieldPreviewsA) {
+        if (field.contains(searchText_, Qt::CaseInsensitive)) return true;
+    }
+    for (const QString& field : diff.fieldPreviewsB) {
+        if (field.contains(searchText_, Qt::CaseInsensitive)) return true;
+    }
+    return false;
+}
+
+void TableResultModel::rebuildRows()
+{
+    rows_.clear();
+    if (differences_ && (filter_ == 0 || filter_ == 1)) {
+        for (int i = 0; i < differences_->size(); ++i) {
+            if (matchesSearch(differences_->at(i))) {
+                rows_.append({false, i});
+            }
+        }
+    }
+    if (equalRows_ && (filter_ == 0 || filter_ == 2)) {
+        for (int i = 0; i < equalRows_->size(); ++i) {
+            if (matchesSearch(equalRows_->at(i))) {
+                rows_.append({true, i});
+            }
+        }
+    }
+    sortRows();
+}
+
+QVariant TableResultModel::value(const tablecompare::TableDifference& difference, int column) const
+{
+    switch (column) {
+    case 0:
+        return tablecompare::differenceKindName(difference.kind);
+    case 1:
+        return rowText(difference.rowA);
+    case 2:
+        return rowText(difference.rowB);
+    case 3:
+        return difference.rowA == 0 ? text("-") : QString::number(difference.offsetA);
+    case 4:
+        return difference.rowB == 0 ? text("-") : QString::number(difference.offsetB);
+    case 5:
+        return difference.key;
+    case 6:
+        return difference.kind == tablecompare::Equal
+            ? text("-") : columnsText(difference.changedColumns, headers_);
+    case 7:
+        return difference.kind == tablecompare::Equal
+            ? text("-") : changedFieldsText(difference, true, headers_);
+    case 8:
+        return difference.kind == tablecompare::Equal
+            ? text("-") : changedFieldsText(difference, false, headers_);
+    case 9:
+        return difference.previewA;
+    case 10:
+        return difference.previewB;
+    default:
+        return QVariant();
+    }
+}
+
+void TableResultModel::sortRows()
+{
+    const int column = sortColumn_;
+    const Qt::SortOrder order = sortOrder_;
+    std::stable_sort(rows_.begin(), rows_.end(),
+                     [this, column, order](const Entry& left, const Entry& right) {
+        const tablecompare::TableDifference& leftDifference = rowAt(left);
+        const tablecompare::TableDifference& rightDifference = rowAt(right);
+        int comparison = 0;
+        const auto compareUnsigned = [](quint64 leftValue, quint64 rightValue) {
+            return leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : 0;
+        };
+        switch (column) {
+        case 1:
+            comparison = compareUnsigned(leftDifference.rowA, rightDifference.rowA);
+            break;
+        case 2:
+            comparison = compareUnsigned(leftDifference.rowB, rightDifference.rowB);
+            break;
+        case 3:
+            comparison = compareUnsigned(leftDifference.offsetA,
+                                         rightDifference.offsetA);
+            break;
+        case 4:
+            comparison = compareUnsigned(leftDifference.offsetB,
+                                         rightDifference.offsetB);
+            break;
+        default:
+            comparison = QString::localeAwareCompare(
+                value(leftDifference, column).toString(),
+                value(rightDifference, column).toString());
+            break;
+        }
+        return order == Qt::AscendingOrder ? comparison < 0 : comparison > 0;
+    });
+}

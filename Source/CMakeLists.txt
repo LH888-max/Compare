@@ -152,6 +152,7 @@ add_library(bfc_algorithms STATIC
     src/registrycomparer.h
     src/tablecomparer.cpp
     src/tablecomparer.h
+    src/tableedit.cpp
     src/textalignmap.cpp
     src/textalignmap.h
     src/textcomparer.cpp
@@ -328,6 +329,14 @@ target_link_libraries(bfc_ui_folder PUBLIC bfc_ui_kit)
 add_library(bfc_ui_table STATIC
     ui/table/tablecomparedialog.cpp
     ui/table/tablecomparedialog.h
+    ui/table/tablecomparedialog_edit.cpp
+    ui/table/tablecomparedialog_ops.cpp
+    ui/table/tablegridmodel.cpp
+    ui/table/tablegridmodel.h
+    ui/table/tablegridview.cpp
+    ui/table/tablegridview.h
+    ui/table/tableresultmodel.cpp
+    ui/table/tableresultmodel.h
 )
 target_include_directories(bfc_ui_table PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/table")
 target_compile_options(bfc_ui_table PRIVATE /utf-8)
@@ -585,6 +594,8 @@ add_bfc_test(tests/t2_ui/folder_ui_tests test_foldercomparedialog foldercompared
 add_bfc_test(tests/t2_ui/folder_merge_ui_tests test_foldermergedialog foldermergedialog bfc_ui_folder)
 add_bfc_test(tests/t2_ui/image_ui_tests test_imagecomparedialog imagecomparedialog bfc_ui_image)
 add_bfc_test(tests/t2_ui/table_ui_tests test_tablecomparedialog tablecomparedialog bfc_ui_table)
+# Intentional test-only link: E2E verifies real multi-sheet .xlsx atomic writeback
+target_link_libraries(test_tablecomparedialog PRIVATE bfc_qxlsx)
 add_bfc_test(tests/t2_ui/text_edit_ui_tests test_texteditdialog texteditdialog bfc_ui_text)
 add_bfc_test(tests/t2_ui/text_merge_ui_tests test_textmergedialog textmergedialog bfc_ui_text)
 add_bfc_test(tests/t2_ui/text_ui_tests test_textcomparedialog textcomparedialog bfc_ui_text)
@@ -613,7 +624,7 @@ add_bfc_test(tests/t3_shell/compare_window_ui_tests test_shell_e2e shell_e2e bfc
 target_sources(test_shell_e2e PRIVATE compare_app/compare_resources.qrc)
 target_link_libraries(test_shell_e2e PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers
-    Qt6::QuickWidgets Qt6::Quick Qt6::Qml)
+    bfc_qxlsx Qt6::QuickWidgets Qt6::Quick Qt6::Qml)
 
 add_bfc_test(tests/t3_shell/responsive_ui_tests test_responsivecommands responsivecommands bfc_shell)
 target_sources(test_responsivecommands PRIVATE compare_app/compare_resources.qrc)

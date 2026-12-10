@@ -1,9 +1,9 @@
 #include "htmltableparser.h"
+#include "atomicdocumentwriter.h"
 #include "textcodec.h"
 
 #include <QFile>
 #include <QFileInfo>
-#include <QSaveFile>
 #include <QStringDecoder>
 #include <QTextCodec>
 #include <QTextCursor>
@@ -190,11 +190,13 @@ bool convertToTabSeparated(const QString& htmlPath,
         }
     }
 
-    QSaveFile output(outputPath);
-    if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate)
-        || output.write(converted) != converted.size()
-        || !output.commit()) {
-        if (error) *error = text("无法写入 HTML 表格转换临时文件：") + outputPath;
+    QString writeError;
+    if (!atomicwriter::writeBytes(outputPath, converted, &writeError)) {
+        if (error) {
+            *error = writeError.isEmpty()
+                ? text("无法写入 HTML 表格转换临时文件：") + outputPath
+                : text("无法写入 HTML 表格转换临时文件：") + writeError;
+        }
         return false;
     }
     return true;

@@ -1461,7 +1461,7 @@ void WindowTests::tableShell()
     auto* newSession = window.findChild<QAction*>(QStringLiteral("newSessionRootAction"));
     QVERIFY(newSession && classicMenus->actions().first()->menu()->actions().contains(newSession));
 
-    auto* leftResults = page->findChild<QTableView*>(QStringLiteral("tableResults"));
+    auto* leftResults = page->findChild<QTableView*>(QStringLiteral("tableGridLeft"));
     auto* status = page->findChild<QLabel*>(QStringLiteral("tableStatus"));
     QVERIFY(leftResults && status);
     QVERIFY(sendDrop(leftResults, {left, right}));
@@ -1475,8 +1475,8 @@ void WindowTests::tableShell()
     QCOMPARE(leftResults->model()->rowCount(), 1);
     QVERIFY2(status->contentsRect().width() >= status->fontMetrics().horizontalAdvance(status->text()),
              qPrintable(status->text()));
-    for (const char* name : {"tableLeftPath", "tableRightPath", "tableResults",
-                             "tableRightResults", "tableStatus"}) {
+    for (const char* name : {"tableLeftPath", "tableRightPath", "tableGridLeft",
+                             "tableGridRight", "tableStatus"}) {
         auto* control = page->findChild<QWidget*>(QLatin1String(name));
         QVERIFY2(control && control->isVisible() && !control->visibleRegion().isEmpty(), name);
         QVERIFY2(window.rect().contains(QRect(control->mapTo(&window, QPoint()), control->size())), name);
@@ -1503,8 +1503,8 @@ void WindowTests::tableLifecycle()
     QVERIFY(QTest::qWaitForWindowExposed(&window));
 
     auto* page = window.findChild<TableCompareDialog*>();
-    auto* leftView = page ? page->findChild<QTableView*>(QStringLiteral("tableResults")) : nullptr;
-    auto* rightView = page ? page->findChild<QTableView*>(QStringLiteral("tableRightResults")) : nullptr;
+    auto* leftView = page ? page->findChild<QTableView*>(QStringLiteral("tableGridLeft")) : nullptr;
+    auto* rightView = page ? page->findChild<QTableView*>(QStringLiteral("tableGridRight")) : nullptr;
     auto* status = page ? page->findChild<QLabel*>(QStringLiteral("tableStatus")) : nullptr;
     auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
     QVERIFY(page && leftView && rightView && status && tabs);
