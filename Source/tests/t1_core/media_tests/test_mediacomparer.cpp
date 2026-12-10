@@ -1,10 +1,13 @@
 #include "mediacomparer.h"
+#include "mediacover.h"
 #include "mediareport.h"
 
+#include <QBuffer>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QTemporaryDir>
 
 #include <iostream>
@@ -528,6 +531,112 @@ int main(int argc, char* argv[])
     result = mediacompare::compareMediaTags(deepMp4Path, mp4Right);
     failures += !require(!result.ok && result.error.contains(QString::fromUtf8("嵌套层级")),
                          "deeply nested MP4 udta atoms must hit depth limit instead of overflowing stack");
+
+    // v6.2.0-4b: Bounded embedded cover art extraction across ID3v2 APIC, FLAC PICTURE, and MP4 covr
+    {
+        QImage coverImg(16, 12, QImage::Format_ARGB32);
+        coverImg.fill(qRgba(210, 40, 60, 255));
+        QByteArray pngBytes;
+        QBuffer pngBuf(&pngBytes);
+        failures += !require(pngBuf.open(QIODevice::WriteOnly) && coverImg.save(&pngBuf, "PNG"),
+                             "synthetic PNG cover fixture should encode");
+
+        // 1. MP3 with ID3v2.3 APIC (encoding=0, mime="image/png\0", type=3, desc="\0", pngBytes)
+        QByteArray apicPayload;
+        apicPayload.append('\0');
+        apicPayload.append("image/png");
+        apicPayload.append('\0');
+        apicPayload.append('\3');
+        apicPayload.append('\0');
+        apicPayload += pngBytes;
+        const QString mp3CoverPath = directory.filePath(QStringLiteral("cover_id3.mp3"));
+        failures += !require(writeFile(mp3CoverPath, mp3WithTags(QStringLiteral("CoverTrack"),
+                                                                 QStringLiteral("Artist"), apicPayload)),
+                             "MP3 cover fixture should be written");
+        const auto id3Cover = mediacompare::extractCoverArt(mp3CoverPath);
+        failures += !require(id3Cover.present
+                                 && id3Cover.containerFormat == QStringLiteral("ID3v2 APIC")
+                                 && id3Cover.imageFormat == QStringLiteral("PNG")
+                                 && id3Cover.width == 16 && id3Cover.height == 12
+                                 && id3Cover.imageBytes == pngBytes
+                                 && id3Cover.sha256Hex.size() == 64,
+                             "extractCoverArt should decode ID3v2 APIC PNG cover with exact dimensions and SHA-256");
+
+        // 2. FLAC with METADATA_BLOCK_PICTURE (block type 6)
+        QByteArray picBlock;
+        appendBigEndian32(&picBlock, 3u); // front cover
+        const QByteArray mime("image/png");
+        appendBigEndian32(&picBlock, static_cast<quint32>(mime.size()));
+        picBlock += mime;
+        appendBigEndian32(&picBlock, 0u); // description
+        appendBigEndian32(&picBlock, 16u);
+        appendBigEndian32(&picBlock, 12u);
+        appendBigEndian32(&picBlock, 32u);
+        appendBigEndian32(&picBlock, 0u);
+        appendBigEndian32(&picBlock, static_cast<quint32>(pngBytes.size()));
+        picBlock += pngBytes;
+        QByteArray flacData("fLaC", 4);
+        flacData.append(static_cast<char>(0x80 | 6)); // last block + PICTURE
+        flacData.append(static_cast<char>((picBlock.size() >> 16) & 0xff));
+        flacData.append(static_cast<char>((picBlock.size() >> 8) & 0xff));
+        flacData.append(static_cast<char>(picBlock.size() & 0xff));
+        flacData += picBlock;
+        const QString flacCoverPath = directory.filePath(QStringLiteral("cover_flac.flac"));
+        failures += !require(writeFile(flacCoverPath, flacData), "FLAC cover fixture should be written");
+        const auto flacCover = mediacompare::extractCoverArt(flacCoverPath);
+        failures += !require(flacCover.present
+                                 && flacCover.containerFormat == QStringLiteral("FLAC PICTURE")
+                                 && flacCover.width == 16 && flacCover.height == 12
+                                 && flacCover.sha256Hex == id3Cover.sha256Hex,
+                             "extractCoverArt should decode FLAC PICTURE block with matching SHA-256");
+
+        // 3. MP4 with covr data atom (type 14 = PNG)
+        QByteArray covrPayload;
+        appendBigEndian32(&covrPayload, 14u);
+        appendBigEndian32(&covrPayload, 0u);
+        covrPayload += pngBytes;
+        QByteArray dataBox;
+        appendBigEndian32(&dataBox, static_cast<quint32>(8 + covrPayload.size()));
+        dataBox.append("data", 4);
+        dataBox += covrPayload;
+        QByteArray covrBox;
+        appendBigEndian32(&covrBox, static_cast<quint32>(8 + dataBox.size()));
+        covrBox.append("covr", 4);
+        covrBox += dataBox;
+        QByteArray ilstBox;
+        appendBigEndian32(&ilstBox, static_cast<quint32>(8 + covrBox.size()));
+        ilstBox.append("ilst", 4);
+        ilstBox += covrBox;
+        QByteArray metaBox;
+        appendBigEndian32(&metaBox, static_cast<quint32>(12 + ilstBox.size()));
+        metaBox.append("meta", 4);
+        metaBox += QByteArray(4, '\0');
+        metaBox += ilstBox;
+        QByteArray udtaBox;
+        appendBigEndian32(&udtaBox, static_cast<quint32>(8 + metaBox.size()));
+        udtaBox.append("udta", 4);
+        udtaBox += metaBox;
+        QByteArray moovBox;
+        appendBigEndian32(&moovBox, static_cast<quint32>(8 + udtaBox.size()));
+        moovBox.append("moov", 4);
+        moovBox += udtaBox;
+        QByteArray mp4Data;
+        appendBigEndian32(&mp4Data, 16u);
+        mp4Data.append("ftypisom\0\0\0\0", 12);
+        mp4Data += moovBox;
+        const QString mp4CoverPath = directory.filePath(QStringLiteral("cover_mp4.m4a"));
+        failures += !require(writeFile(mp4CoverPath, mp4Data), "MP4 cover fixture should be written");
+        const auto mp4Cover = mediacompare::extractCoverArt(mp4CoverPath);
+        failures += !require(mp4Cover.present
+                                 && mp4Cover.containerFormat == QStringLiteral("MP4 covr")
+                                 && mp4Cover.width == 16 && mp4Cover.height == 12
+                                 && mp4Cover.sha256Hex == id3Cover.sha256Hex,
+                             "extractCoverArt should decode MP4 covr PNG atom with matching SHA-256");
+
+        // 4. Truncated/coverless files return present == false safely
+        const auto noCover = mediacompare::extractCoverArt(shortId3);
+        failures += !require(!noCover.present, "truncated ID3 file should report no cover cleanly");
+    }
 
     if (failures == 0) {
         std::cout << "All media comparer tests passed" << std::endl;

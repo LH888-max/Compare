@@ -1,5 +1,6 @@
 #include "registrycomparer.h"
 #include "registryreport.h"
+#include "regsnapshot.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -182,6 +183,52 @@ int main(int argc, char* argv[])
         const auto patchCheck = registrycompare::compareRegistryExports(patchPath, patchPath, options);
         failures += !require(patchCheck.ok && patchCheck.equal,
                              "exported .reg patch should be valid and self-parseable");
+    }
+
+    // v6.2.0-4b: Read-only live Windows registry tree snapshotter (KEY_READ only)
+    {
+        QString rootName, subKey, parseErr;
+        failures += !require(regsnapshot::isLiveRegistryPath(QStringLiteral("HKCU\\Environment"))
+                                 && regsnapshot::isLiveRegistryPath(QStringLiteral("reg://HKEY_CURRENT_USER/Environment"))
+                                 && !regsnapshot::isLiveRegistryPath(QStringLiteral("C:\\temp\\a.reg"))
+                                 && regsnapshot::parseLiveRegistryPath(
+                                        QStringLiteral("reg://hkcu/Environment/"), &rootName, &subKey, &parseErr)
+                                 && rootName == QStringLiteral("HKEY_CURRENT_USER")
+                                 && subKey == QStringLiteral("Environment")
+                                 && !regsnapshot::parseLiveRegistryPath(
+                                        QStringLiteral("HKINVALID\\Sub"), &rootName, &subKey, &parseErr),
+                             "parseLiveRegistryPath should normalize valid hives and reject invalid paths");
+#ifdef Q_OS_WIN
+        const QString snapA = directory.filePath(QStringLiteral("live_env_a.reg"));
+        regsnapshot::LiveSnapshotOptions snapOpts;
+        snapOpts.maxDepth = 2;
+        snapOpts.maxKeys = 64;
+        const auto snapRes = regsnapshot::exportLiveKeyToRegFile(
+            QStringLiteral("HKCU\\Environment"), snapA, snapOpts);
+        QFile snapFile(snapA);
+        failures += !require(snapRes.ok && snapRes.keysRead >= 1
+                                 && snapFile.open(QIODevice::ReadOnly)
+                                 && snapFile.read(2) == QByteArray("\xFF\xFE", 2),
+                             "exportLiveKeyToRegFile should snapshot HKCU\\Environment as UTF-16LE BOM .reg");
+        snapFile.close();
+
+        const auto selfCmp = registrycompare::compareRegistryExports(snapA, snapA, options);
+        failures += !require(selfCmp.ok && selfCmp.equal,
+                             "live Windows registry snapshot should parse and compare equal with itself");
+
+        const auto missingRes = regsnapshot::exportLiveKeyToRegFile(
+            QStringLiteral("HKCU\\Software\\__Compare_NonExistent_LiveKey_99999__"),
+            directory.filePath(QStringLiteral("missing_live.reg")), snapOpts);
+        failures += !require(!missingRes.ok && !missingRes.error.isEmpty(),
+                             "missing live registry key should fail with Chinese diagnostic");
+
+        const auto cancelRes = regsnapshot::exportLiveKeyToRegFile(
+            QStringLiteral("HKCU\\Environment"),
+            directory.filePath(QStringLiteral("cancel_live.reg")), snapOpts,
+            []() { return true; });
+        failures += !require(cancelRes.canceled && !cancelRes.ok,
+                             "live registry snapshot should honor cancellation immediately");
+#endif
     }
 
     if (failures == 0) {

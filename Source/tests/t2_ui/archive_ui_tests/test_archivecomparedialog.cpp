@@ -302,6 +302,70 @@ int main(int argc, char* argv[])
     failures += !require(table->model()->rowCount() == entryCount,
                          "difference archive filter should retain different entries");
 
+    // v6.2.0-4b: Async subtree extraction from ArchiveCompareDialog
+    {
+        auto buildTar = [](const QVector<QPair<QString, QByteArray>>& items) {
+            QByteArray tar;
+            for (const auto& entry : items) {
+                QByteArray header(512, '\0');
+                const QByteArray name = entry.first.toUtf8();
+                header.replace(0, qMin(name.size(), 99), name.left(99));
+                header.replace(100, 8, QByteArray("0000644\0", 8));
+                header.replace(108, 8, QByteArray("0000000\0", 8));
+                header.replace(116, 8, QByteArray("0000000\0", 8));
+                header.replace(124, 12, QByteArray::number(entry.second.size(), 8).rightJustified(11, '0') + '\0');
+                header.replace(136, 12, QByteArray("14500000000\0", 12));
+                header.replace(148, 8, QByteArray("        ", 8));
+                header[156] = '0';
+                header.replace(257, 6, QByteArray("ustar\0", 6));
+                header.replace(263, 2, QByteArray("00", 2));
+                quint32 sum = 0;
+                for (int i = 0; i < 512; ++i) sum += static_cast<unsigned char>(header[i]);
+                header.replace(148, 8, QByteArray::number(sum, 8).rightJustified(6, '0') + QByteArray("\0 ", 2));
+                tar += header;
+                tar += entry.second;
+                const int pad = (512 - (entry.second.size() % 512)) % 512;
+                if (pad > 0) tar += QByteArray(pad, '\0');
+            }
+            tar += QByteArray(1024, '\0');
+            return tar;
+        };
+        const QString tarL = directory.filePath(QStringLiteral("ui_ext_left.tar"));
+        const QString tarR = directory.filePath(QStringLiteral("ui_ext_right.tar"));
+        QFile fL(tarL), fR(tarR);
+        failures += !require(fL.open(QIODevice::WriteOnly)
+                                 && fL.write(buildTar({{QStringLiteral("pkg/x.txt"), "ui-hello"}})) > 0
+                                 && fR.open(QIODevice::WriteOnly)
+                                 && fR.write(buildTar({{QStringLiteral("pkg/x.txt"), "ui-world"}})) > 0,
+                             "UI extract TAR fixtures should be written");
+        fL.close();
+        fR.close();
+        dialog.setInputPath(false, tarL);
+        dialog.setInputPath(true, tarR);
+        dialog.runCompare();
+        QEventLoop waitLoop;
+        QTimer waitPoll, waitTimeout;
+        waitPoll.setInterval(10);
+        waitTimeout.setSingleShot(true);
+        waitTimeout.setInterval(5000);
+        QObject::connect(&waitTimeout, &QTimer::timeout, &waitLoop, &QEventLoop::quit);
+        QObject::connect(&waitPoll, &QTimer::timeout, [&]() { if (!dialog.busy()) waitLoop.quit(); });
+        waitTimeout.start();
+        waitPoll.start();
+        waitLoop.exec();
+
+        const QString extractOut = directory.filePath(QStringLiteral("ui_extracted"));
+        failures += !require(dialog.findChild<QPushButton*>(QStringLiteral("archiveExtractLeftButton")) != nullptr
+                                 && dialog.extractPathTo(false, QStringLiteral("pkg"), true, extractOut),
+                             "ArchiveCompareDialog should launch async subtree extraction");
+        waitTimeout.start();
+        waitLoop.exec();
+        QFile outF(extractOut + QStringLiteral("/pkg/x.txt"));
+        failures += !require(!dialog.busy() && outF.open(QIODevice::ReadOnly)
+                                 && outF.readAll() == "ui-hello",
+                             "ArchiveCompareDialog subtree extraction should write expected bytes");
+    }
+
     if (failures == 0) {
         std::cout << "All archive compare dialog tests passed" << std::endl;
     }

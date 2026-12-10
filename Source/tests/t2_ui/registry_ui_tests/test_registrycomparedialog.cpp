@@ -222,6 +222,32 @@ int main(int argc, char* argv[])
                                 .contains(QStringLiteral("zulu")),
                          "registry headers should trigger a real descending model sort");
     table->sortByColumn(1, Qt::AscendingOrder);
+
+    // v6.2.0-4b: Live read-only Windows registry snapshot compare in RegistryCompareDialog
+#ifdef Q_OS_WIN
+    {
+        auto* leftLiveBtn = dialog.findChild<QPushButton*>(QStringLiteral("registryLeftLiveButton"));
+        auto* rightLiveBtn = dialog.findChild<QPushButton*>(QStringLiteral("registryRightLiveButton"));
+        failures += !require(leftLiveBtn != nullptr && rightLiveBtn != nullptr,
+                             "RegistryCompareDialog should expose live read-only key buttons");
+        dialog.setInputPath(false, QStringLiteral("reg://HKCU\\Environment"));
+        dialog.setInputPath(true, QStringLiteral("reg://HKCU\\Environment"));
+        dialog.runCompare();
+        QEventLoop liveLoop;
+        QTimer livePoll, liveTimeout;
+        livePoll.setInterval(10);
+        liveTimeout.setSingleShot(true);
+        liveTimeout.setInterval(10000);
+        QObject::connect(&liveTimeout, &QTimer::timeout, &liveLoop, &QEventLoop::quit);
+        QObject::connect(&livePoll, &QTimer::timeout, [&]() { if (!dialog.busy()) liveLoop.quit(); });
+        liveTimeout.start();
+        livePoll.start();
+        liveLoop.exec();
+        failures += !require(!dialog.busy() && status->text().contains(QString::fromUtf8("相同")),
+                             "RegistryCompareDialog should snapshot and compare live HKCU\\Environment equal");
+    }
+#endif
+
     dialog.hide();
     QApplication::processEvents();
     if (failures == 0) std::cout << "All registry compare dialog tests passed" << std::endl;

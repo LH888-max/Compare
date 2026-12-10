@@ -249,6 +249,8 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
       memorySpin_(new QSpinBox(this)),
       leftButton_(new QPushButton(text("浏览..."), this)),
       rightButton_(new QPushButton(text("浏览..."), this)),
+      leftLiveButton_(new QPushButton(text("本机键..."), this)),
+      rightLiveButton_(new QPushButton(text("本机键..."), this)),
       temporaryButton_(new QPushButton(text("选择目录..."), this)),
       startButton_(new QPushButton(text("重新比较"), this)),
       cancelButton_(new QPushButton(text("取消"), this)),
@@ -302,6 +304,11 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     quickFilterEdit_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     leftButton_->setObjectName(QStringLiteral("registryLeftBrowse"));
     rightButton_->setObjectName(QStringLiteral("registryRightBrowse"));
+    leftLiveButton_->setObjectName(QStringLiteral("registryLeftLiveButton"));
+    rightLiveButton_->setObjectName(QStringLiteral("registryRightLiveButton"));
+    const QString liveTip = text("以只读方式抓取 Windows 本机注册表子树快照（绝不写入系统注册表）。");
+    leftLiveButton_->setToolTip(liveTip);
+    rightLiveButton_->setToolTip(liveTip);
     temporaryEdit_->setObjectName(QStringLiteral("registryTemporaryPath"));
     memorySpin_->setObjectName(QStringLiteral("registrySortMemory"));
     startButton_->setObjectName(QStringLiteral("registryStartButton"));
@@ -365,11 +372,13 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     inputs->addWidget(leftPathLabel, 0, 0);
     inputs->addWidget(leftEdit_, 0, 1);
     inputs->addWidget(leftButton_, 0, 2);
-    inputs->addWidget(rightPathLabel, 0, 3);
-    inputs->addWidget(rightEdit_, 0, 4);
-    inputs->addWidget(rightButton_, 0, 5);
+    inputs->addWidget(leftLiveButton_, 0, 3);
+    inputs->addWidget(rightPathLabel, 0, 4);
+    inputs->addWidget(rightEdit_, 0, 5);
+    inputs->addWidget(rightButton_, 0, 6);
+    inputs->addWidget(rightLiveButton_, 0, 7);
     inputs->setColumnStretch(1, 1);
-    inputs->setColumnStretch(4, 1);
+    inputs->setColumnStretch(5, 1);
     QWidget* pathsWidget = new QWidget(this);
     pathsWidget->setLayout(inputs);
 
@@ -447,6 +456,8 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
             this, &RegistryCompareDialog::notifyInputsChanged);
     connect(leftButton_, &QPushButton::clicked, this, &RegistryCompareDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &RegistryCompareDialog::browseRight);
+    connect(leftLiveButton_, &QPushButton::clicked, this, [this]() { promptLiveKey(false); });
+    connect(rightLiveButton_, &QPushButton::clicked, this, [this]() { promptLiveKey(true); });
     connect(temporaryButton_, &QPushButton::clicked,
              this, &RegistryCompareDialog::browseTemporaryDirectory);
     connect(startButton_, &QPushButton::clicked, this, &RegistryCompareDialog::startCompare);
@@ -610,63 +621,10 @@ void RegistryCompareDialog::runCompare()
     startCompare();
 }
 
-void RegistryCompareDialog::startCompare()
+void RegistryCompareDialog::clearResultBeforeCompare()
 {
-    if (busy()) return;
-    const QString leftPath = leftEdit_->text().trimmed();
-    const QString rightPath = rightEdit_->text().trimmed();
-    if (leftPath.isEmpty() || rightPath.isEmpty()) {
-        statusLabel_->setText(text("请先选择左右两个 .reg 文件。"));
-        return;
-    }
-    registrycompare::RegistryCompareOptions options;
-    options.sortMemoryBytes = static_cast<qint64>(memorySpin_->value()) * 1024ll * 1024ll;
-    options.sortTemporaryDirectory = temporaryEdit_->text().trimmed();
     model_->refresh(nullptr, filterMode_);
     result_ = registrycompare::RegistryCompareResult();
-    progressBar_->setValue(0);
-    statusLabel_->setText(text("正在读取并排序注册表条目..."));
-    workflowux::setRetryState(startButton_, text("重新比较"), false);
-    auto resultBox = std::make_shared<registrycompare::RegistryCompareResult>();
-    taskHost_->start(
-        [leftPath, rightPath, options, resultBox](
-            const std::atomic_bool& canceled,
-            const comparetask::AsyncTaskHost::ProgressReporter& report) {
-            *resultBox = registrycompare::compareRegistryExports(
-                leftPath, rightPath, options,
-                [&canceled]() { return canceled.load(std::memory_order_acquire); },
-                [&report](const registrycompare::RegistryProgress& progress) {
-                    const quint64 total = progress.sizeA + progress.sizeB;
-                    const quint64 read = progress.bytesReadA + progress.bytesReadB;
-                    const int pct = total == 0 ? 0
-                        : static_cast<int>(qMin<quint64>(1000, (read * 1000) / total));
-                    const QString phaseName = progress.phase == registrycompare::ReadingLeft ? text("读取左侧")
-                        : progress.phase == registrycompare::ReadingRight ? text("读取右侧")
-                        : progress.phase == registrycompare::Sorting ? text("外部排序") : text("比较");
-                    report(pct, 1000,
-                           text("%1：条目 %2，差异 %3")
-                               .arg(phaseName)
-                               .arg(progress.entriesA + progress.entriesB)
-                               .arg(progress.differencesFound));
-                });
-            comparetask::AsyncTaskOutcome out;
-            out.ok = resultBox->ok;
-            out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
-            out.error = resultBox->error.isEmpty() ? text("无法完成注册表比较。") : resultBox->error;
-            return out;
-        },
-        [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
-            if (out.canceled || resultBox->canceled) comparisonCanceled();
-            else if (!out.ok || !resultBox->ok) comparisonFailed(out.error);
-            else comparisonCompleted(*resultBox);
-            setRunning(false);
-        },
-        [this](int current, int total, const QString& message) {
-            progressBar_->setRange(0, total);
-            progressBar_->setValue(current);
-            statusLabel_->setText(message);
-        });
-    setRunning(true);
 }
 
 void RegistryCompareDialog::cancelCompare()
@@ -788,6 +746,8 @@ void RegistryCompareDialog::setRunning(bool running)
     rightEdit_->setEnabled(!running);
     leftButton_->setEnabled(!running);
     rightButton_->setEnabled(!running);
+    leftLiveButton_->setEnabled(!running);
+    rightLiveButton_->setEnabled(!running);
     temporaryEdit_->setEnabled(!running);
     memorySpin_->setEnabled(!running);
     temporaryButton_->setEnabled(!running);
@@ -807,71 +767,3 @@ void RegistryCompareDialog::setRunning(bool running)
     emit busyChanged();
 }
 
-bool RegistryCompareDialog::exportPdfReport(const QString& path, QString* error) const
-{
-    if (!canPrint()) {
-        if (error) *error = text("当前没有可导出的注册表比较结果。");
-        return false;
-    }
-    QVector<QStringList> rows;
-    for (const auto& d : result_.differences) {
-        const QString kind = d.kind == registrycompare::LeftOnly ? text("仅左侧")
-            : (d.kind == registrycompare::RightOnly ? text("仅右侧") : text("已修改"));
-        rows.append(QStringList{kind, d.identity, d.typeA, d.valueA, d.valueB});
-    }
-    printbus::PrintJob job;
-    job.title = text("注册表导出比较报告");
-    job.html = printbus::buildTableHtml(
-        job.title,
-        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()},
-         {text("差异数"), QString::number(result_.differences.size())}},
-        {text("状态"), text("键路径"), text("值名"), text("左侧值"), text("右侧值")},
-        rows);
-    job.suggestedPdfName = QStringLiteral("Compare_Registry_Report.pdf");
-    return printbus::exportPdf(job, path, error);
-}
-
-void RegistryCompareDialog::printPreview()
-{
-    if (!canPrint()) {
-        QMessageBox::information(this, text("打印预览"), text("请先完成注册表比较。"));
-        return;
-    }
-    QVector<QStringList> rows;
-    for (const auto& d : result_.differences) {
-        const QString kind = d.kind == registrycompare::LeftOnly ? text("仅左侧")
-            : (d.kind == registrycompare::RightOnly ? text("仅右侧") : text("已修改"));
-        rows.append(QStringList{kind, d.identity, d.typeA, d.valueA, d.valueB});
-    }
-    printbus::PrintJob job;
-    job.title = text("注册表导出比较报告");
-    job.html = printbus::buildTableHtml(
-        job.title,
-        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()}},
-        {text("状态"), text("键路径"), text("值名"), text("左侧值"), text("右侧值")},
-        rows);
-    printbus::preview(this, job);
-}
-
-void RegistryCompareDialog::promptExportPdf()
-{
-    if (!canPrint()) {
-        QMessageBox::information(this, text("导出 PDF"), text("请先完成注册表比较。"));
-        return;
-    }
-    QVector<QStringList> rows;
-    for (const auto& d : result_.differences) {
-        const QString kind = d.kind == registrycompare::LeftOnly ? text("仅左侧")
-            : (d.kind == registrycompare::RightOnly ? text("仅右侧") : text("已修改"));
-        rows.append(QStringList{kind, d.identity, d.typeA, d.valueA, d.valueB});
-    }
-    printbus::PrintJob job;
-    job.title = text("注册表导出比较报告");
-    job.html = printbus::buildTableHtml(
-        job.title,
-        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()}},
-        {text("状态"), text("键路径"), text("值名"), text("左侧值"), text("右侧值")},
-        rows);
-    job.suggestedPdfName = QStringLiteral("Compare_Registry_Report.pdf");
-    printbus::promptExportPdf(this, job);
-}

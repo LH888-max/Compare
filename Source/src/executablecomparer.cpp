@@ -1,5 +1,7 @@
 #include "executablecomparer.h"
+#include "peauthenticode.h"
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
@@ -290,35 +292,102 @@ bool readPeMetadata(const QString& path,
             && file.seek(static_cast<qint64>(exportFileOff))) {
             const QByteArray expDir = file.read(40);
             if (expDir.size() == 40) {
+                const quint32 dllNameRva = little32(expDir, 12);
+                const quint32 ordinalBase = little32(expDir, 16);
                 const quint32 numFunctions = little32(expDir, 20);
                 const quint32 numNames = little32(expDir, 24);
+                const quint32 funcsRva = little32(expDir, 28);
                 const quint32 namesRva = little32(expDir, 32);
+                const quint32 ordinalsRva = little32(expDir, 36);
+                quint64 dllNameOff = 0;
+                if (dllNameRva != 0 && rvaToFileOffset(dllNameRva, &dllNameOff)) {
+                    const QString expDll = readAsciiAt(dllNameOff, 256);
+                    if (!expDll.isEmpty()) {
+                        metadata->fields.insert(text("PE/Export/模块名"), expDll);
+                    }
+                }
+                metadata->fields.insert(text("PE/Export/序号基址"), QString::number(ordinalBase));
                 metadata->fields.insert(text("PE/Export/导出数量"),
                                         QString::number(qMax(numFunctions, numNames)));
-                QStringList exportNames;
-                const quint32 cappedNames = qMin(numNames, 64u);
+                metadata->fields.insert(text("PE/Export/按名导出数"), QString::number(numNames));
+
+                const quint32 cappedHashNames = qMin(numNames, 32768u);
+                const quint32 cappedFuncs = qMin(numFunctions, 65536u);
+                QByteArray funcTable;
+                quint64 funcsOff = 0;
+                if (cappedFuncs > 0 && funcsRva != 0 && rvaToFileOffset(funcsRva, &funcsOff)
+                    && funcsOff + static_cast<quint64>(cappedFuncs) * 4u <= uFileSize
+                    && file.seek(static_cast<qint64>(funcsOff))) {
+                    funcTable = file.read(static_cast<qint64>(cappedFuncs) * 4);
+                }
+                QByteArray ordTable;
+                quint64 ordOff = 0;
+                if (cappedHashNames > 0 && ordinalsRva != 0 && rvaToFileOffset(ordinalsRva, &ordOff)
+                    && ordOff + static_cast<quint64>(cappedHashNames) * 2u <= uFileSize
+                    && file.seek(static_cast<qint64>(ordOff))) {
+                    ordTable = file.read(static_cast<qint64>(cappedHashNames) * 2);
+                }
+
+                QStringList previewExports;
+                QStringList allEntriesForDigest;
+                quint32 forwarderCount = 0;
                 quint64 namesOff = 0;
-                if (cappedNames > 0 && namesRva != 0 && rvaToFileOffset(namesRva, &namesOff)
-                    && namesOff + static_cast<quint64>(cappedNames) * 4u <= uFileSize
+                if (cappedHashNames > 0 && namesRva != 0 && rvaToFileOffset(namesRva, &namesOff)
+                    && namesOff + static_cast<quint64>(cappedHashNames) * 4u <= uFileSize
                     && file.seek(static_cast<qint64>(namesOff))) {
-                    const QByteArray rvaTable = file.read(static_cast<qint64>(cappedNames) * 4);
-                    for (quint32 i = 0; i < cappedNames && static_cast<int>((i + 1) * 4) <= rvaTable.size(); ++i) {
+                    const QByteArray rvaTable = file.read(static_cast<qint64>(cappedHashNames) * 4);
+                    allEntriesForDigest.reserve(static_cast<int>(cappedHashNames));
+                    for (quint32 i = 0; i < cappedHashNames && static_cast<int>((i + 1) * 4) <= rvaTable.size(); ++i) {
                         const quint32 nameRva = little32(rvaTable, static_cast<int>(i * 4));
                         quint64 nameOff = 0;
-                        if (nameRva != 0 && rvaToFileOffset(nameRva, &nameOff)) {
-                            const QString sym = readAsciiAt(nameOff, 256);
-                            if (!sym.isEmpty()) {
-                                exportNames.append(sym);
+                        if (nameRva == 0 || !rvaToFileOffset(nameRva, &nameOff)) continue;
+                        const QString sym = readAsciiAt(nameOff, 256);
+                        if (sym.isEmpty()) continue;
+                        QString entryDesc = sym;
+                        if (static_cast<int>((i + 1) * 2) <= ordTable.size()) {
+                            const quint16 ordIdx = little16(ordTable, static_cast<int>(i * 2));
+                            const quint64 actualOrd = static_cast<quint64>(ordinalBase) + ordIdx;
+                            entryDesc += QStringLiteral(" (#%1)").arg(actualOrd);
+                            if (static_cast<int>((static_cast<quint32>(ordIdx) + 1u) * 4u) <= funcTable.size()) {
+                                const quint32 fnRva = little32(funcTable, static_cast<int>(ordIdx) * 4);
+                                if (fnRva >= exportRva
+                                    && static_cast<quint64>(fnRva) < static_cast<quint64>(exportRva) + exportSize) {
+                                    quint64 fwdOff = 0;
+                                    if (rvaToFileOffset(fnRva, &fwdOff)) {
+                                        const QString fwd = readAsciiAt(fwdOff, 256);
+                                        if (!fwd.isEmpty()) {
+                                            ++forwarderCount;
+                                            entryDesc += QStringLiteral(" -> ") + fwd;
+                                        }
+                                    }
+                                }
                             }
+                        }
+                        allEntriesForDigest.append(entryDesc);
+                        if (previewExports.size() < 64) {
+                            previewExports.append(entryDesc);
                         }
                     }
                 }
-                if (!exportNames.isEmpty()) {
-                    QString joined = exportNames.join(QStringLiteral(", "));
-                    if (numNames > cappedNames) {
+                if (forwarderCount > 0) {
+                    metadata->fields.insert(text("PE/Export/转发导出数"), QString::number(forwarderCount));
+                }
+                if (!previewExports.isEmpty()) {
+                    QString joined = previewExports.join(QStringLiteral(", "));
+                    if (numNames > static_cast<quint32>(previewExports.size())) {
                         joined += text(" ...（共 %1 项）").arg(numNames);
                     }
                     metadata->fields.insert(text("PE/Export/导出符号"), joined);
+                }
+                if (!allEntriesForDigest.isEmpty()) {
+                    allEntriesForDigest.sort(Qt::CaseInsensitive);
+                    QCryptographicHash digest(QCryptographicHash::Sha256);
+                    for (const QString& e : allEntriesForDigest) {
+                        digest.addData(e.toUtf8());
+                        digest.addData("\n", 1);
+                    }
+                    metadata->fields.insert(text("PE/Export/导出符号摘要 SHA-256"),
+                                            QString::fromLatin1(digest.result().toHex().toUpper()));
                 }
             }
         }
@@ -367,6 +436,28 @@ bool readPeMetadata(const QString& path,
         && static_cast<quint64>(securityOffset) + static_cast<quint64>(securitySize) <= uFileSize) {
         metadata->fields.insert(text("PE/Signature/数字签名"),
                                 text("已签名（Authenticode PKCS#7，%1 字节）").arg(securitySize));
+        const executablecompare::AuthenticodeInfo sig =
+            executablecompare::inspectAuthenticodeSignature(path);
+        if (sig.parsed) {
+            if (!sig.subjectName.isEmpty())
+                metadata->fields.insert(text("PE/Signature/签名者主题"), sig.subjectName);
+            if (!sig.subjectFullDn.isEmpty())
+                metadata->fields.insert(text("PE/Signature/签名者完整主题"), sig.subjectFullDn);
+            if (!sig.issuerName.isEmpty())
+                metadata->fields.insert(text("PE/Signature/颁发者"), sig.issuerName);
+            if (!sig.serialNumberHex.isEmpty())
+                metadata->fields.insert(text("PE/Signature/证书序列号"), sig.serialNumberHex);
+            if (!sig.thumbprintSha1.isEmpty())
+                metadata->fields.insert(text("PE/Signature/证书指纹 SHA-1"), sig.thumbprintSha1);
+            if (!sig.notBeforeUtc.isEmpty())
+                metadata->fields.insert(text("PE/Signature/有效期起（UTC）"), sig.notBeforeUtc);
+            if (!sig.notAfterUtc.isEmpty())
+                metadata->fields.insert(text("PE/Signature/有效期止（UTC）"), sig.notAfterUtc);
+            if (!sig.digestAlgorithm.isEmpty())
+                metadata->fields.insert(text("PE/Signature/摘要算法"), sig.digestAlgorithm);
+        } else if (!sig.diagnostic.isEmpty()) {
+            metadata->fields.insert(text("PE/Signature/证书解析"), sig.diagnostic);
+        }
     } else {
         metadata->fields.insert(text("PE/Signature/数字签名"), text("未签名"));
     }
