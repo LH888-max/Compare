@@ -26,6 +26,7 @@ class TextTitle;
 class TextSyntaxHighlighter;
 class TextEditDialog;
 class TextFindBar;
+class TextAlignController;
 class QCheckBox;
 class QCloseEvent;
 class QComboBox;
@@ -169,6 +170,7 @@ private slots:
     void saveInlineLeft();
     void saveInlineRight();
     void recompareInlineText();
+    void recompareInlineAsync();
     void startCompare();
     void cancelCompare();
     void updateTaskState(comparetask::TaskState state);
@@ -194,9 +196,9 @@ private slots:
 private:
     void setRunning(bool running);
     textcompare::TextCompareOptions currentOptions() const;
-    void showDifferencePreview(int row);
+    void showDifferencePreview(int row, bool moveCursor = true);
     bool loadPreviewDocuments();
-    void applyDifferenceHighlights(int row);
+    void applyDifferenceHighlights(int row, bool moveCursor = true);
     void applyPreviewFilter(int filter);
     void updateOverviewViewport();
     void setLineDetails(int row);
@@ -228,6 +230,11 @@ private:
                         const QString& sideName);
     bool hasInlineChanges() const;
     void scheduleInlineRecompare();
+    void runInlineRecompare(bool forceRebuildDocs, bool resetUndo, bool preserveCursor);
+    void applyInlineCompareResult(const textcompare::TextCompareResult& result,
+                                  bool forceRebuildDocs,
+                                  bool resetUndo,
+                                  bool preserveCursor);
     void invalidateInlineDifferences();
     void setInlineDirty();
     void mapDiff();
@@ -354,6 +361,7 @@ private:
     QToolButton* swapButton_;
     TextPreviewEdit* leftPreview_;
     TextPreviewEdit* rightPreview_;
+    TextAlignController* alignController_ = nullptr;
     TextSyntaxHighlighter* leftSyntaxHighlighter_;
     TextSyntaxHighlighter* rightSyntaxHighlighter_;
     DiffOverviewWidget* overview_;

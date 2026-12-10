@@ -37,7 +37,9 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTextBlock>
 #include <QTimer>
+#include <QToolButton>
 
 namespace {
 
@@ -79,6 +81,7 @@ private slots:
     void all13ShortcutsRealDispatchAndMultiWindowBroadcast();
     void all11WorkflowPagesContractInShell();
     void shellSessionSaveLoadRoundTripAllWorkflows();
+    void alignedLiveEditAdoptUndoSaveE2e();
 };
 
 void ShellE2ETests::folderMergeToTextMergeRoundTrip()
@@ -656,6 +659,67 @@ void ShellE2ETests::shellSessionSaveLoadRoundTripAllWorkflows()
                                      QString::fromUtf8(QJsonDocument(expectedState).toJson(QJsonDocument::Compact)),
                                      QString::fromUtf8(QJsonDocument(restoredState).toJson(QJsonDocument::Compact)))));
     }
+}
+
+void ShellE2ETests::alignedLiveEditAdoptUndoSaveE2e()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString leftFile = dir.filePath(QStringLiteral("shell_align_left.txt"));
+    const QString rightFile = dir.filePath(QStringLiteral("shell_align_right.txt"));
+    QVERIFY(writeBytes(leftFile, "alpha\nadded-1\nadded-2\nbeta\nstill-left\ngamma\n"));
+    QVERIFY(writeBytes(rightFile, "alpha\nbeta\ngamma\n"));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    window.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != nullptr);
+    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(textPage != nullptr);
+    textPage->setInputPath(false, leftFile);
+    textPage->setInputPath(true, rightFile);
+    textPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
+
+    auto* editBtn = textPage->findChild<QPushButton*>(QStringLiteral("textEditButton"));
+    auto* leftEdit = textPage->findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+    auto* rightEdit = textPage->findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+    auto* copyToRight = textPage->findChild<QAction*>(QStringLiteral("textCopySectionToRightAction"));
+    auto* saveRight = textPage->findChild<QToolButton*>(QStringLiteral("textRightPathSavePlaceholder"));
+    auto* filterDiff = textPage->findChild<QToolButton*>(QStringLiteral("textFilterDifferences"));
+    QVERIFY(editBtn && leftEdit && rightEdit && copyToRight && saveRight && filterDiff);
+
+    editBtn->click();
+    QCoreApplication::processEvents();
+    QVERIFY(textPage->property("textInlineEditing").toBool());
+    QCOMPARE(leftEdit->document()->blockCount(), rightEdit->document()->blockCount());
+    QVERIFY(filterDiff->isEnabled());
+    QVERIFY(copyToRight->isEnabled());
+
+    // Adopt first LeftOnly hunk into Right, verify Ctrl+Z restores clean state, Ctrl+Y redoes, save strips remaining placeholder
+    copyToRight->trigger();
+    QCoreApplication::processEvents();
+    QVERIFY(textPage->hasUnsavedChanges());
+    QCOMPARE(rightEdit->document()->findBlockByNumber(1).text(), QStringLiteral("added-1"));
+
+    rightEdit->setFocus();
+    QTest::keyClick(rightEdit, Qt::Key_Z, Qt::ControlModifier);
+    QCoreApplication::processEvents();
+    QVERIFY(!textPage->hasUnsavedChanges());
+    QVERIFY(rightEdit->document()->findBlockByNumber(1).text().isEmpty());
+
+    QTest::keyClick(rightEdit, Qt::Key_Y, Qt::ControlModifier);
+    QCoreApplication::processEvents();
+    QVERIFY(textPage->hasUnsavedChanges());
+    saveRight->click();
+    QCoreApplication::processEvents();
+    QVERIFY(!textPage->hasUnsavedChanges());
+    QCOMPARE(QString::fromUtf8(readBytes(rightFile)),
+             QStringLiteral("alpha\nadded-1\nadded-2\nbeta\ngamma\n"));
 }
 
 int main(int argc, char** argv)

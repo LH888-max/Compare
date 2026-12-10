@@ -996,7 +996,7 @@ void BinaryComparePage::updateLabels(quint64 totalBytes,
                                      quint64 differencesFound)
 {
     if (totalBytes > 0) {
-        const quint64 value = qMin<quint64>(1000, bytesCompared * 1000 / totalBytes);
+        const quint64 value = qMin<quint64>(lastReportStatus_ == binaryreport::Running ? 999 : 1000, bytesCompared * 1000 / totalBytes);
         progressBar_->setValue(static_cast<int>(value));
         comparedLabel_->setText(formatBytes(bytesCompared) + text(" / ") + formatBytes(totalBytes));
     } else {

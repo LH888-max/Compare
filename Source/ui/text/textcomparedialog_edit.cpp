@@ -616,6 +616,7 @@ bool TextCompareDialog::loadInlineDocuments()
 
     clearAlign();
     inlineRecompareTimer_->stop();
+    if (alignController_) alignController_->reset();
     applyingInlineDocument_ = true;
     inlineLeftSnapshot_ = left;
     inlineRightSnapshot_ = right;
@@ -624,11 +625,15 @@ bool TextCompareDialog::loadInlineDocuments()
     leftPreview_->document()->setModified(false);
     rightPreview_->document()->setModified(false);
     enterInlineBuffers();
+    if (alignController_) {
+        alignController_->setActive(true);
+        alignController_->syncLinearFromEditors(true);
+    }
     applyingInlineDocument_ = false;
-    applyPreviewFilter(0);
+    previewFilter_ = 0;
     setInlineDirty();
     setRunning(false);
-    recompareInlineText();
+    runInlineRecompare(true, true, false);
     return true;
 }
 
@@ -650,6 +655,10 @@ void TextCompareDialog::enterInlineBuffers()
 void TextCompareDialog::leaveInline()
 {
     inlineRecompareTimer_->stop();
+    if (alignController_) {
+        alignController_->setActive(false);
+        alignController_->reset();
+    }
     if (!inlineEditing_) {
         return;
     }
@@ -720,11 +729,15 @@ void TextCompareDialog::enterClipboardMode()
         leftPreview_->document()->setModified(false);
         rightPreview_->document()->setModified(false);
         enterInlineBuffers();
+        if (alignController_) {
+            alignController_->setActive(true);
+            alignController_->syncLinearFromEditors(true);
+        }
         applyingInlineDocument_ = false;
     }
     setProperty("textClipboardMode", true);
-    leftMetadataLabel_->setText(bufferMetaText(leftPreview_->toPlainText(), true));
-    rightMetadataLabel_->setText(bufferMetaText(rightPreview_->toPlainText(), true));
+    leftMetadataLabel_->setText(bufferMetaText(alignController_->realText(false), true));
+    rightMetadataLabel_->setText(bufferMetaText(alignController_->realText(true), true));
     applyPreviewFilter(0);
     setInlineDirty();
     setRunning(false);
@@ -750,9 +763,9 @@ void TextCompareDialog::compareClipboard()
         return;
     }
     const bool leftEmpty = pathText(leftEdit_).trimmed().isEmpty()
-        && leftPreview_->toPlainText().isEmpty();
+        && alignController_->realText(false).isEmpty();
     const bool rightEmpty = pathText(rightEdit_).trimmed().isEmpty()
-        && rightPreview_->toPlainText().isEmpty();
+        && alignController_->realText(true).isEmpty();
     bool targetRight = true;
     if (leftEmpty) {
         targetRight = false;
@@ -787,8 +800,7 @@ bool TextCompareDialog::setBufferText(bool rightSide,
         otherBytes = static_cast<quint64>(otherInfo.size());
         loadOtherFromDisk = true;
     } else if (inlineEditing_) {
-        TextPreviewEdit* otherPreview = rightSide ? leftPreview_ : rightPreview_;
-        otherBytes = static_cast<quint64>(otherPreview->toPlainText().toUtf8().size());
+        otherBytes = static_cast<quint64>(alignController_->realText(!rightSide).toUtf8().size());
     }
     if (newBytes + otherBytes > kMaximumPreviewBytes) {
         statusLabel_->setText(
@@ -805,6 +817,10 @@ bool TextCompareDialog::setBufferText(bool rightSide,
 
     clearAlign();
     inlineRecompareTimer_->stop();
+    const QString preservedOtherReal = inlineEditing_ ? alignController_->realText(!rightSide) : QString();
+    const bool preservedOtherMod = inlineEditing_
+        && (rightSide ? leftPreview_->document()->isModified() : rightPreview_->document()->isModified());
+    if (alignController_) alignController_->cancelAsyncRecompare();
     applyingInlineDocument_ = true;
     if (!inlineEditing_) {
         if (loadOtherFromDisk) {
@@ -841,6 +857,10 @@ bool TextCompareDialog::setBufferText(bool rightSide,
             }
         }
         enterInlineBuffers();
+    } else {
+        TextPreviewEdit* otherPreview = rightSide ? leftPreview_ : rightPreview_;
+        otherPreview->setPlainText(preservedOtherReal);
+        otherPreview->document()->setModified(preservedOtherMod);
     }
 
     textedit::TextDocumentSnapshot targetSnapshot;
@@ -867,15 +887,19 @@ bool TextCompareDialog::setBufferText(bool rightSide,
         leftPreview_->document()->setModified(false);
         leftMetadataLabel_->setText(bufferMetaText(content, fromClipboard));
     }
+    if (alignController_) {
+        alignController_->setActive(true);
+        alignController_->syncLinearFromEditors(true);
+    }
     applyingInlineDocument_ = false;
     setProperty("textClipboardMode", true);
-    applyPreviewFilter(0);
+    previewFilter_ = 0;
     setInlineDirty();
     setRunning(false);
-    recompareInlineText();
-    if (!rightSide && rightPreview_->toPlainText().isEmpty()) {
+    runInlineRecompare(true, !preservedOtherMod, false);
+    if (!rightSide && alignController_->realText(true).isEmpty()) {
         rightPreview_->setFocus();
-    } else if (rightSide && leftPreview_->toPlainText().isEmpty()) {
+    } else if (rightSide && alignController_->realText(false).isEmpty()) {
         leftPreview_->setFocus();
     }
     return true;
@@ -889,11 +913,13 @@ bool TextCompareDialog::saveInlineTo(bool rightSide, const QString& path)
     TextPreviewEdit* editor = rightSide ? rightPreview_ : leftPreview_;
     const QString sideName = rightSide ? text("右侧") : text("左侧");
     QString error;
-    if (!textedit::saveTextDocumentAs(path, snapshot, editor->toPlainText(), &error)) {
+    const QString realContent = alignController_->realText(rightSide);
+    if (!textedit::saveTextDocumentAs(path, snapshot, realContent, &error)) {
         statusLabel_->setText(sideName + text("保存失败：") + error);
         return false;
     }
     editor->document()->setModified(false);
+    alignController_->markSideSaved(rightSide);
     if (rightSide) {
         comparedRightPath_ = path;
         setPathText(rightEdit_, path);
@@ -959,12 +985,14 @@ bool TextCompareDialog::saveInlineSide(textedit::TextDocumentSnapshot* snapshot,
         return true;
     }
     QString error;
-    if (!textedit::saveTextDocument(snapshot, editor->toPlainText(), &error)) {
+    const bool isRight = (editor == rightPreview_);
+    if (!textedit::saveTextDocument(snapshot, alignController_->realText(isRight), &error)) {
         statusLabel_->setText(sideName + text("保存失败：") + error);
         QMessageBox::critical(this, text("保存失败"), error);
         return false;
     }
     editor->document()->setModified(false);
+    alignController_->markSideSaved(isRight);
     if (editor == leftPreview_) {
         leftMetadataLabel_->setText(fileMetadataText(comparedLeftPath_));
     } else {
@@ -992,9 +1020,9 @@ void TextCompareDialog::setInlineDirty()
     const bool leftModified = leftPreview_->document()->isModified();
     const bool rightModified = rightPreview_->document()->isModified();
     const bool leftCanSaveAs = inlineLeftSnapshot_.path.isEmpty()
-        && !leftPreview_->toPlainText().isEmpty();
+        && !alignController_->realText(false).isEmpty();
     const bool rightCanSaveAs = inlineRightSnapshot_.path.isEmpty()
-        && !rightPreview_->toPlainText().isEmpty();
+        && !alignController_->realText(true).isEmpty();
     const bool wasDirty = property("textInlineUnsaved").toBool();
     const bool dirty = leftModified || rightModified;
     leftSaveButton_->setEnabled(!isComparisonRunning() && (leftModified || leftCanSaveAs));
@@ -1035,8 +1063,12 @@ void TextCompareDialog::invalidateInlineDifferences()
 
 void TextCompareDialog::scheduleInlineRecompare()
 {
-    if (!inlineEditing_ || applyingInlineDocument_) return;
+    if (!inlineEditing_ || applyingInlineDocument_
+        || (alignController_ && alignController_->isSuppressingTracking())) {
+        return;
+    }
     inlineRecompareTimer_->stop();
+    if (alignController_) alignController_->cancelAsyncRecompare();
     invalidateInlineDifferences();
     setInlineDirty();
     const int characterCount = leftPreview_->document()->characterCount()
@@ -1101,23 +1133,83 @@ void TextCompareDialog::updateInlineOverview()
 
 void TextCompareDialog::recompareInlineText()
 {
-    if (!inlineEditing_) return;
+    runInlineRecompare(false, false, true);
+}
+
+void TextCompareDialog::recompareInlineAsync()
+{
+    if (!inlineEditing_ || !alignController_) return;
     inlineRecompareTimer_->stop();
     comparedOptions_ = currentOptions();
+    const QString realLeft = alignController_->realText(false);
+    const QString realRight = alignController_->realText(true);
     if (inlineLeftSnapshot_.path.isEmpty()) {
-        leftMetadataLabel_->setText(bufferMetaText(leftPreview_->toPlainText(), true));
+        leftMetadataLabel_->setText(bufferMetaText(realLeft, true));
     }
     if (inlineRightSnapshot_.path.isEmpty()) {
-        rightMetadataLabel_->setText(bufferMetaText(rightPreview_->toPlainText(), true));
+        rightMetadataLabel_->setText(bufferMetaText(realRight, true));
     }
     statusLabel_->setText(text("正在重新比较当前未保存内容…"));
+    alignController_->requestAsyncRecompare(
+        realLeft, realRight, comparedOptions_,
+        [this](const textcompare::TextCompareResult& result) {
+            if (!inlineEditing_) return;
+            applyInlineCompareResult(result, false, false, true);
+        });
+}
+
+void TextCompareDialog::runInlineRecompare(bool forceRebuildDocs,
+                                           bool resetUndo,
+                                           bool preserveCursor)
+{
+    if (!inlineEditing_ || !alignController_) return;
+    inlineRecompareTimer_->stop();
+    alignController_->cancelAsyncRecompare();
+    comparedOptions_ = currentOptions();
+    const QString realLeft = alignController_->realText(false);
+    const QString realRight = alignController_->realText(true);
+    if (inlineLeftSnapshot_.path.isEmpty()) {
+        leftMetadataLabel_->setText(bufferMetaText(realLeft, true));
+    }
+    if (inlineRightSnapshot_.path.isEmpty()) {
+        rightMetadataLabel_->setText(bufferMetaText(realRight, true));
+    }
+    statusLabel_->setText(text("正在重新比较当前未保存内容…"));
+    if (realLeft.size() + realRight.size() > 256 * 1024 && !forceRebuildDocs) {
+        alignController_->requestAsyncRecompare(
+            realLeft, realRight, comparedOptions_,
+            [this, preserveCursor](const textcompare::TextCompareResult& result) {
+                if (!inlineEditing_) return;
+                applyInlineCompareResult(result, false, false, preserveCursor);
+            });
+        return;
+    }
     const textcompare::TextCompareResult result = textcompare::compareTextContents(
-        leftPreview_->toPlainText(), rightPreview_->toPlainText(), comparedOptions_);
+        realLeft, realRight, comparedOptions_);
+    applyInlineCompareResult(result, forceRebuildDocs, resetUndo, preserveCursor);
+}
+
+void TextCompareDialog::applyInlineCompareResult(const textcompare::TextCompareResult& result,
+                                                 bool forceRebuildDocs,
+                                                 bool resetUndo,
+                                                 bool preserveCursor)
+{
     if (!result.ok) {
         invalidateInlineDifferences();
         statusLabel_->setText(text("动态重比较失败：") + result.error);
         return;
     }
+
+    const QString realLeft = alignController_->realText(false);
+    const QString realRight = alignController_->realText(true);
+    const bool allowPlaceholders = !result.maxDifferencesReached
+        && (!realLeft.isEmpty() || !inlineLeftSnapshot_.path.isEmpty())
+        && (!realRight.isEmpty() || !inlineRightSnapshot_.path.isEmpty());
+
+    applyingInlineDocument_ = true;
+    const TextAlignController::RecompareOutput aligned = alignController_->applyCompareResult(
+        result, allowPlaceholders, forceRebuildDocs, resetUndo);
+    applyingInlineDocument_ = false;
 
     differencesFound_ = result.progress.differencesFound;
     maxDifferencesReached_ = result.maxDifferencesReached;
@@ -1125,11 +1217,27 @@ void TextCompareDialog::recompareInlineText()
     previewDocumentsLoaded_ = true;
     currentDifference_ = -1;
     model_->setRows(result.differences);
-    mapDiff();
+    differenceBlockA_ = aligned.diffBlocksA;
+    differenceBlockB_ = aligned.diffBlocksB;
     updateInlineOverview();
     gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
-    applyPreviewFilter(0);
-    showDifferencePreview(differences_.isEmpty() ? -1 : 0);
+    applyPreviewFilter(previewFilter_);
+
+    int targetRow = differences_.isEmpty() ? -1 : 0;
+    if (preserveCursor && !differences_.isEmpty()) {
+        TextPreviewEdit* focused = focusedPreview();
+        const int curBlock = focused ? focused->textCursor().blockNumber() : 0;
+        const QVector<int>& blocks = (focused == rightPreview_) ? differenceBlockB_ : differenceBlockA_;
+        int bestDist = INT_MAX;
+        for (int i = 0; i < blocks.size(); ++i) {
+            const int dist = qAbs(blocks.at(i) - curBlock);
+            if (dist < bestDist) {
+                bestDist = dist;
+                targetRow = i;
+            }
+        }
+    }
+    showDifferencePreview(targetRow, !preserveCursor);
     progressBar_->setValue(1000);
     loadTimeLabel_->setText(text("动态"));
     if (result.equal) {
@@ -1218,8 +1326,7 @@ QPair<int, int> TextCompareDialog::currentDifferenceSection() const
 void TextCompareDialog::openSectionEditor(bool leftToRight)
 {
     if (inlineEditing_) {
-        statusLabel_->setText(text("主窗格编辑期间差异复制已停用，请直接修改目标侧文本。"));
-        updateCopyActions();
+        applyHunkInline(currentDifference_, leftToRight);
         return;
     }
     const QPair<int, int> section = currentDifferenceSection();
@@ -1304,120 +1411,25 @@ void TextCompareDialog::previewSingleSide(bool rightSide, const QString& path)
 
 void TextCompareDialog::applyHunkInline(int row, bool leftToRight)
 {
-    if (isComparisonRunning() || maxDifferencesReached_ || !previewDocumentsLoaded_) {
+    if (isComparisonRunning() || maxDifferencesReached_ || !previewDocumentsLoaded_
+        || !alignController_ || row < 0 || row >= differences_.size()) {
         return;
     }
-    if (row < 0 || row >= differences_.size()) {
-        return;
+    if (!inlineEditing_) {
+        openEditor();
+        if (!inlineEditing_ || differences_.isEmpty()) return;
+        row = qBound(0, row, differences_.size() - 1);
     }
     currentDifference_ = row;
     const QPair<int, int> section = currentDifferenceSection();
-    if (section.first < 0 || section.second <= 0) {
+    if (section.first < 0 || section.second <= 0) return;
+    if (!alignController_->adoptHunk(section.first, section.first + section.second - 1,
+                                     differences_, differenceBlockA_, differenceBlockB_,
+                                     leftToRight)) {
         return;
     }
-    const int first = section.first;
-    const int last = first + section.second - 1;
-
-    QVector<quint64> srcLineNums;
-    QStringList fallbackSrcLines;
-    quint64 tgtStart = 0;
-    quint64 tgtEnd = 0;
-    quint64 srcStart = 0;
-    quint64 explicitInsertAt = 0;
-    for (int i = first; i <= last; ++i) {
-        const textcompare::TextDifference& d = differences_.at(i);
-        const quint64 sLine = leftToRight ? d.lineA : d.lineB;
-        const quint64 tLine = leftToRight ? d.lineB : d.lineA;
-        const quint64 insLine = leftToRight ? d.insertionLineB : d.insertionLineA;
-        if (sLine > 0) {
-            if (srcStart == 0) srcStart = sLine;
-            srcLineNums.append(sLine);
-            fallbackSrcLines.append(leftToRight ? d.textA : d.textB);
-        }
-        if (tLine > 0) {
-            if (tgtStart == 0) tgtStart = tLine;
-            tgtEnd = tLine;
-        }
-        if (explicitInsertAt == 0 && insLine > 0) {
-            explicitInsertAt = insLine;
-        }
-    }
-    quint64 insertAt = tgtStart;
-    if (insertAt == 0) {
-        if (explicitInsertAt > 0) {
-            insertAt = explicitInsertAt;
-        } else {
-            for (int i = first - 1; i >= 0; --i) {
-                const quint64 prevT = leftToRight ? differences_.at(i).lineB : differences_.at(i).lineA;
-                if (prevT > 0) { insertAt = prevT + 1; break; }
-            }
-            if (insertAt == 0) insertAt = (std::max)(quint64(1), srcStart);
-        }
-    }
-
-    if (!inlineEditing_) {
-        openEditor();
-        if (!inlineEditing_) {
-            return;
-        }
-    }
-    TextPreviewEdit* source = leftToRight ? leftPreview_ : rightPreview_;
-    TextPreviewEdit* target = leftToRight ? rightPreview_ : leftPreview_;
-    QStringList srcLines;
-    srcLines.reserve(srcLineNums.size());
-    QTextDocument* srcDoc = source->document();
-    const int srcBlockCount = srcDoc->blockCount();
-    for (int i = 0; i < srcLineNums.size(); ++i) {
-        const quint64 ln = srcLineNums.at(i);
-        if (ln >= 1 && ln <= static_cast<quint64>(srcBlockCount)) {
-            srcLines.append(srcDoc->findBlockByNumber(static_cast<int>(ln - 1)).text());
-        } else {
-            srcLines.append(fallbackSrcLines.at(i));
-        }
-    }
-    QTextDocument* doc = target->document();
-    const int totalBlocks = doc->blockCount();
-    QTextCursor cur(doc);
-    cur.beginEditBlock();
-    if (tgtStart > 0 && tgtEnd >= tgtStart) {
-        const int startIdx = qBound(0, static_cast<int>(tgtStart - 1), totalBlocks - 1);
-        const int endIdx = qBound(startIdx, static_cast<int>(tgtEnd - 1), totalBlocks - 1);
-        const QTextBlock startBlock = doc->findBlockByNumber(startIdx);
-        const QTextBlock endBlock = doc->findBlockByNumber(endIdx);
-        cur.setPosition(startBlock.position());
-        if (srcLines.isEmpty()) {
-            if (endIdx + 1 < totalBlocks) {
-                cur.setPosition(doc->findBlockByNumber(endIdx + 1).position(), QTextCursor::KeepAnchor);
-            } else if (startIdx > 0) {
-                cur.setPosition(doc->findBlockByNumber(startIdx - 1).position()
-                                + doc->findBlockByNumber(startIdx - 1).length() - 1);
-                cur.setPosition(endBlock.position() + endBlock.length() - 1, QTextCursor::KeepAnchor);
-            } else {
-                cur.setPosition(endBlock.position() + endBlock.length() - 1, QTextCursor::KeepAnchor);
-            }
-            cur.removeSelectedText();
-        } else {
-            cur.setPosition(endBlock.position() + endBlock.length() - 1, QTextCursor::KeepAnchor);
-            cur.insertText(srcLines.join(QLatin1Char('\n')));
-        }
-    } else if (!srcLines.isEmpty()) {
-        const int insIdx = qBound(0, static_cast<int>(insertAt - 1), totalBlocks);
-        if (insIdx < totalBlocks) {
-            const QTextBlock blk = doc->findBlockByNumber(insIdx);
-            cur.setPosition(blk.position());
-            cur.insertText(srcLines.join(QLatin1Char('\n')) + QLatin1Char('\n'));
-        } else {
-            cur.movePosition(QTextCursor::End);
-            if (!doc->isEmpty() && !doc->toPlainText().endsWith(QLatin1Char('\n'))) {
-                cur.insertText(QStringLiteral("\n"));
-            }
-            cur.insertText(srcLines.join(QLatin1Char('\n')));
-        }
-    }
-    cur.endEditBlock();
-    target->setTextCursor(cur);
     setInlineDirty();
-    recompareInlineText();
+    runInlineRecompare(false, false, true);
     statusLabel_->setText(leftToRight
         ? text("已就地采纳差异段到右侧（Ctrl+Z 撤销，Ctrl+S 保存）。")
         : text("已就地采纳差异段到左侧（Ctrl+Z 撤销，Ctrl+S 保存）。"));
@@ -1425,87 +1437,28 @@ void TextCompareDialog::applyHunkInline(int row, bool leftToRight)
 
 void TextCompareDialog::copySelectedLinesInline(bool leftToRight)
 {
-    if (isComparisonRunning() || !previewDocumentsLoaded_) return;
+    if (isComparisonRunning() || !previewDocumentsLoaded_ || !alignController_) return;
     TextPreviewEdit* source = leftToRight ? leftPreview_ : rightPreview_;
-    TextPreviewEdit* target = leftToRight ? rightPreview_ : leftPreview_;
-    if (!source || !target) return;
-
-    QTextCursor srcCur = source->textCursor();
-    const int selStart = srcCur.selectionStart();
-    const int selEnd = srcCur.selectionEnd();
-    const int startBlock = source->document()->findBlock(selStart).blockNumber();
-    int endBlock = source->document()->findBlock(selEnd).blockNumber();
-    if (selEnd > selStart && endBlock > startBlock
-        && source->document()->findBlockByNumber(endBlock).position() == selEnd) {
-        --endBlock;
-    }
-    if (startBlock < 0 || endBlock < startBlock) return;
-
-    QStringList chosenLines;
-    quint64 tgtStart = 0;
-    quint64 tgtEnd = 0;
-    for (int b = startBlock; b <= endBlock; ++b) {
-        const quint64 sLine = source->sourceLineAt(b);
-        if (sLine > 0) {
-            chosenLines.append(source->document()->findBlockByNumber(b).text());
-        }
-        const quint64 tLine = target->sourceLineAt(b);
-        if (tLine > 0) {
-            if (tgtStart == 0) tgtStart = tLine;
-            tgtEnd = tLine;
-        }
-    }
-    if (chosenLines.isEmpty() && tgtStart == 0) return;
-
+    const QTextCursor savedSel = source ? source->textCursor() : QTextCursor();
+    const int savedAnchor = savedSel.anchor();
+    const int savedPos = savedSel.position();
     if (!inlineEditing_) {
         openEditor();
         if (!inlineEditing_) return;
-    }
-
-    QTextDocument* doc = target->document();
-    const int totalBlocks = doc->blockCount();
-    QTextCursor cur(doc);
-    cur.beginEditBlock();
-    if (tgtStart > 0 && tgtEnd >= tgtStart) {
-        const int sIdx = qBound(0, static_cast<int>(tgtStart - 1), totalBlocks - 1);
-        const int eIdx = qBound(sIdx, static_cast<int>(tgtEnd - 1), totalBlocks - 1);
-        const QTextBlock sb = doc->findBlockByNumber(sIdx);
-        const QTextBlock eb = doc->findBlockByNumber(eIdx);
-        cur.setPosition(sb.position());
-        if (chosenLines.isEmpty()) {
-            if (eIdx + 1 < totalBlocks) {
-                cur.setPosition(doc->findBlockByNumber(eIdx + 1).position(), QTextCursor::KeepAnchor);
-            } else if (sIdx > 0) {
-                cur.setPosition(doc->findBlockByNumber(sIdx - 1).position()
-                                + doc->findBlockByNumber(sIdx - 1).length() - 1);
-                cur.setPosition(eb.position() + eb.length() - 1, QTextCursor::KeepAnchor);
-            } else {
-                cur.setPosition(eb.position() + eb.length() - 1, QTextCursor::KeepAnchor);
-            }
-            cur.removeSelectedText();
-        } else {
-            cur.setPosition(eb.position() + eb.length() - 1, QTextCursor::KeepAnchor);
-            cur.insertText(chosenLines.join(QLatin1Char('\n')));
-        }
-    } else if (!chosenLines.isEmpty()) {
-        const int insIdx = qBound(0, startBlock, totalBlocks);
-        if (insIdx < totalBlocks) {
-            cur.setPosition(doc->findBlockByNumber(insIdx).position());
-            cur.insertText(chosenLines.join(QLatin1Char('\n')) + QLatin1Char('\n'));
-        } else {
-            cur.movePosition(QTextCursor::End);
-            if (!doc->isEmpty() && !doc->toPlainText().endsWith(QLatin1Char('\n'))) {
-                cur.insertText(QStringLiteral("\n"));
-            }
-            cur.insertText(chosenLines.join(QLatin1Char('\n')));
+        if (source) {
+            QTextCursor restored(source->document());
+            const int maxPos = (std::max)(0, source->document()->characterCount() - 1);
+            restored.setPosition(qBound(0, savedAnchor, maxPos));
+            restored.setPosition(qBound(0, savedPos, maxPos), QTextCursor::KeepAnchor);
+            source->setTextCursor(restored);
         }
     }
-    cur.endEditBlock();
-    target->setTextCursor(cur);
+    const int copied = alignController_->copySelectedLines(leftToRight);
+    if (copied < 0) return;
     setInlineDirty();
-    recompareInlineText();
+    runInlineRecompare(false, false, true);
     statusLabel_->setText(leftToRight
-        ? text("已复制所选 %1 行到右侧（Ctrl+Z 撤销，Ctrl+S 保存）。").arg(chosenLines.size())
-        : text("已复制所选 %1 行到左侧（Ctrl+Z 撤销，Ctrl+S 保存）。").arg(chosenLines.size()));
+        ? text("已复制所选 %1 行到右侧（Ctrl+Z 撤销，Ctrl+S 保存）。").arg(copied)
+        : text("已复制所选 %1 行到左侧（Ctrl+Z 撤销，Ctrl+S 保存）。").arg(copied));
 }
 

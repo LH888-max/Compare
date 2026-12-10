@@ -7,7 +7,7 @@
     { "id": "qsavefile-02", "file": "src/binaryreport.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": "二进制报告导出待迁入 atomicwriter::writeStream" },
     { "id": "qsavefile-03", "file": "src/commandline.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": "CLI HTML/差异图导出待迁入 atomicwriter::writeStream" },
     { "id": "qsavefile-04", "file": "src/executablereport.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": "PE 报告导出待迁入 atomicwriter::writeStream" },
-    { "id": "qsavefile-05", "file": "src/filereplacer.cpp", "status": "deferred", "delete_in": "v6.2.0-1", "reason": "流式替换输出待迁入 atomicwriter::writeStream" },
+    { "id": "qsavefile-05", "file": "src/filereplacer.cpp", "status": "converted", "old": "QSaveFile output(path)", "new": "atomicwriter::writeStream" },
     { "id": "qsavefile-06", "file": "src/foldercomparer.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": "目录快照 .bfcsnap 写入待迁入 atomicwriter::writeStream" },
     { "id": "qsavefile-07", "file": "src/foldercopy.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": "文件夹复制流式落盘待评估统一流式写入接口" },
     { "id": "qsavefile-08", "file": "src/folderoperation.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": "文件夹操作日志与安全写回待迁入 atomicwriter" },
@@ -19,7 +19,7 @@
     { "id": "qsavefile-14", "file": "src/registryreport.cpp", "status": "deferred", "delete_in": "v6.2.0-4", "reason": "注册表报告导出待迁入 atomicwriter::writeStream" },
     { "id": "qsavefile-15", "file": "src/tablecomparer.cpp", "status": "deferred", "delete_in": "v6.2.0-2", "reason": "表格排序/流式辅助写盘待迁入 atomicwriter" },
     { "id": "qsavefile-16", "file": "src/tablereport.cpp", "status": "deferred", "delete_in": "v6.2.0-2", "reason": "表格报告导出待迁入 atomicwriter::writeStream" },
-    { "id": "qsavefile-17", "file": "src/textreport.cpp", "status": "deferred", "delete_in": "v6.2.0-1", "reason": "文本报告导出待迁入 atomicwriter::writeStream" },
+    { "id": "qsavefile-17", "file": "src/textreport.cpp", "status": "converted", "old": "QSaveFile file(path)", "new": "atomicwriter::writeStream" },
     { "id": "qsavefile-18", "file": "src/xlsx_table_adapter.cpp", "status": "deferred", "delete_in": "v6.2.0-2", "reason": "XLSX 转 TSV 写入待迁入 atomicwriter::writeStream" }
   ]
 }

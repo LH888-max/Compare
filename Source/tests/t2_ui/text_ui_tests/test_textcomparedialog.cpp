@@ -1,4 +1,5 @@
 #include "textcomparedialog.h"
+#include "textcodec.h"
 #include "apptheme.h"
 #include "bfc_ui_test_support.h"
 #include "textfindbar.h"
@@ -2560,7 +2561,7 @@ int main(int argc, char* argv[])
                          && inlineLeftPreview->toPlainText() == inlineLeftText
                          && inlineRightPreview->toPlainText() == inlineRightText
                          && inlineFilterAll && inlineFilterAll->isChecked()
-                         && !inlineFilterAll->isEnabled()
+                         && inlineFilterAll->isEnabled()
                          && inlineLeftSave && !inlineLeftSave->isEnabled()
                          && inlineRightSave && !inlineRightSave->isEnabled()
                          && inlineEditMode
@@ -2952,6 +2953,236 @@ int main(int argc, char* argv[])
                              && afterPt == beforePt + 1
                              && rightAfterPt == afterPt,
                              "Ctrl+Wheel zoom should increase font pointSize in sync on both panes under global QSS");
+    }
+
+    // v6.2.0-1: Aligned live editing (placeholders, hatching, cursor skip, boundary guard,
+    // 300ms async recompare without cursor yank, filter views, hunk adopt + Ctrl+Z/Y + lossless GB18030+CRLF save)
+    {
+        const QString alLeftPath = directory.filePath(QStringLiteral("v620_align_left.txt"));
+        const QString alRightPath = directory.filePath(QStringLiteral("v620_align_right.txt"));
+        const QString alLeftContent = QString::fromUtf8(
+            "中文首行\r\nins-1\r\nins-2\r\n中文中行\r\nins-3\r\n中文尾行\r\n");
+        const QString alRightContent = QString::fromUtf8(
+            "中文首行\r\n中文中行\r\n中文尾行\r\n");
+        const QByteArray gbLeftBytes = textcodec::encodeText(
+            alLeftContent, textcodec::Encoding::Gb18030, false, QByteArrayLiteral("\r\n"));
+        const QByteArray gbRightBytes = textcodec::encodeText(
+            alRightContent, textcodec::Encoding::Gb18030, false, QByteArrayLiteral("\r\n"));
+        failures += !require(
+            !gbLeftBytes.isEmpty() && !gbRightBytes.isEmpty()
+                && writeFile(alLeftPath, gbLeftBytes)
+                && writeFile(alRightPath, gbRightBytes),
+            "v6.2.0-1 GB18030+CRLF aligned fixtures should encode and write cleanly");
+
+        TextCompareDialog alDlg(alLeftPath, alRightPath);
+        alDlg.resize(1040, 680);
+        alDlg.show();
+        app.processEvents();
+        auto* alStart = alDlg.findChild<QToolButton*>(QStringLiteral("textStartButton"));
+        auto* alEditBtn = alDlg.findChild<QPushButton*>(QStringLiteral("textEditButton"));
+        auto* alLeft = alDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+        auto* alRight = alDlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+        auto* alFilterAll = alDlg.findChild<QToolButton*>(QStringLiteral("textFilterAll"));
+        auto* alFilterDiff = alDlg.findChild<QToolButton*>(QStringLiteral("textFilterDifferences"));
+        auto* alFilterSame = alDlg.findChild<QToolButton*>(QStringLiteral("textFilterSame"));
+        auto* alFilterCtx = alDlg.findChild<QToolButton*>(QStringLiteral("textFilterContext"));
+        auto* alCopyRightAct = alDlg.findChild<QAction*>(QStringLiteral("textCopySectionToRightAction"));
+        auto* alRightSave = alDlg.findChild<QToolButton*>(QStringLiteral("textRightPathSavePlaceholder"));
+        auto* alStatus = alDlg.findChild<QLabel*>(QStringLiteral("textStatus"));
+        auto* alState = alDlg.findChild<QLabel*>(QStringLiteral("textComparisonState"));
+        failures += !require(alStart && alEditBtn && alLeft && alRight && alFilterAll
+                             && alFilterDiff && alFilterSame && alFilterCtx
+                             && alCopyRightAct && alRightSave && alStatus && alState,
+                             "v6.2.0-1 aligned dialog controls should exist");
+
+        if (alStart) alStart->click();
+        QElapsedTimer alWait;
+        alWait.start();
+        while (alWait.elapsed() < 5000 && alDlg.isComparisonRunning()) {
+            app.processEvents();
+            QThread::msleep(5);
+        }
+        app.processEvents();
+
+        auto hasHatchAtBlock = [](QPlainTextEdit* ed, int blk) {
+            if (!ed) return false;
+            for (const QTextEdit::ExtraSelection& s : ed->extraSelections()) {
+                if (s.cursor.blockNumber() == blk
+                    && s.format.background().style() == Qt::BDiagPattern) {
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        if (alEditBtn) alEditBtn->click();
+        app.processEvents();
+        failures += !require(
+            alDlg.property("textInlineEditing").toBool()
+                && !alLeft->isReadOnly() && !alRight->isReadOnly()
+                && alLeft->document()->blockCount() == 7
+                && alRight->document()->blockCount() == 7
+                && hasHatchAtBlock(alRight, 1) && hasHatchAtBlock(alRight, 2)
+                && hasHatchAtBlock(alRight, 4)
+                && alFilterAll->isEnabled() && alFilterDiff->isEnabled()
+                && alFilterSame->isEnabled() && alFilterCtx->isEnabled()
+                && alCopyRightAct->isEnabled(),
+            "entering inline edit must preserve alignment, placeholder hatching, filter views, and hunk copy");
+
+        // Cursor skips placeholder rows 1..2 on Down and back to 0 on Up
+        alRight->setFocus();
+        alRight->setTextCursor(QTextCursor(alRight->document()->findBlockByNumber(0)));
+        app.processEvents();
+        QTest::keyClick(alRight, Qt::Key_Down);
+        app.processEvents();
+        const int afterDownBlock = alRight->textCursor().blockNumber();
+        QTest::keyClick(alRight, Qt::Key_Up);
+        app.processEvents();
+        const int afterUpBlock = alRight->textCursor().blockNumber();
+        failures += !require(afterDownBlock == 3 && afterUpBlock == 0,
+                             "arrow keys should skip over virtual alignment placeholder rows");
+
+        // Boundary Backspace at row 3 col 0 and Delete at row 0 end must be blocked
+        alRight->setTextCursor(QTextCursor(alRight->document()->findBlockByNumber(3)));
+        QTest::keyClick(alRight, Qt::Key_Backspace);
+        app.processEvents();
+        const bool backspaceBlocked = alRight->document()->blockCount() == 7
+            && alStatus->text().contains(QString::fromUtf8("占位行"));
+        QTextCursor endOfRow0(alRight->document()->findBlockByNumber(0));
+        endOfRow0.movePosition(QTextCursor::EndOfBlock);
+        alRight->setTextCursor(endOfRow0);
+        QTest::keyClick(alRight, Qt::Key_Delete);
+        app.processEvents();
+        const bool deleteBlocked = alRight->document()->blockCount() == 7
+            && alStatus->text().contains(QString::fromUtf8("占位行"));
+        failures += !require(backspaceBlocked && deleteBlocked,
+                             "Backspace and Delete across placeholder boundaries must be blocked cleanly");
+
+        // Live typing on Left row 5 + debounce recompare without hatching flicker or cursor yank
+        auto* alTimer = alDlg.findChild<QTimer*>(QStringLiteral("textInlineRecompareTimer"));
+        int timerFiredCount = 0;
+        if (alTimer) {
+            QObject::connect(alTimer, &QTimer::timeout, [&timerFiredCount]() { ++timerFiredCount; });
+        }
+        alLeft->setFocus();
+        QTextCursor leftTail(alLeft->document()->findBlockByNumber(5));
+        leftTail.movePosition(QTextCursor::EndOfBlock);
+        alLeft->setTextCursor(leftTail);
+        QTest::keyClicks(alLeft, QStringLiteral("!"));
+        app.processEvents();
+        const bool timerArmedAfterType = alTimer && alTimer->isActive();
+        const QString typedLine = alLeft->document()->findBlockByNumber(5).text();
+        const bool hatchKeptWhileDebouncing = hasHatchAtBlock(alRight, 1) && hasHatchAtBlock(alRight, 4);
+        QEventLoop alDebounceLoop;
+        QTimer alDebounceTimeout;
+        alDebounceTimeout.setSingleShot(true);
+        alDebounceTimeout.setInterval(3000);
+        QTimer alDebouncePoll;
+        alDebouncePoll.setInterval(20);
+        QObject::connect(&alDebounceTimeout, &QTimer::timeout, &alDebounceLoop, &QEventLoop::quit);
+        QObject::connect(&alDebouncePoll, &QTimer::timeout, [&]() {
+            if (alStatus->text().contains(QString::fromUtf8("动态重比较完成"))) {
+                alDebounceLoop.quit();
+            }
+        });
+        alDebounceTimeout.start();
+        alDebouncePoll.start();
+        alDebounceLoop.exec();
+        const int cursorBlockAfterDebounce = alLeft->textCursor().blockNumber();
+        failures += !require(typedLine == QString::fromUtf8("中文尾行!")
+                             && timerArmedAfterType && timerFiredCount >= 1
+                             && hatchKeptWhileDebouncing
+                             && alStatus->text().contains(QString::fromUtf8("动态重比较完成"))
+                             && cursorBlockAfterDebounce == 5
+                             && alLeft->document()->blockCount() == alRight->document()->blockCount()
+                             && !alRight->document()->isModified(),
+                             "300ms async recompare must keep hatching flicker-free and not yank cursor");
+
+        // Undo the typed '!' on Left via Ctrl+Z
+        QTest::keyClick(alLeft, Qt::Key_Z, Qt::ControlModifier);
+        app.processEvents();
+        failures += !require(!alLeft->document()->isModified()
+                             && alLeft->document()->findBlockByNumber(5).text()
+                                 == QString::fromUtf8("中文尾行"),
+                             "Ctrl+Z after 300ms recompare must preserve native undo stack");
+
+        // Filter views work cleanly during aligned live editing
+        alFilterDiff->click();
+        app.processEvents();
+        const bool foldedInEdit = alLeft->document()->findBlockByNumber(0).userState() > 0;
+        alFilterAll->click();
+        app.processEvents();
+        const bool unfoldedInEdit = alLeft->document()->findBlockByNumber(0).userState() <= 0;
+        failures += !require(foldedInEdit && unfoldedInEdit,
+                             "filter views should fold and unfold cleanly during aligned live editing");
+
+        // In-place hunk adoption of first section (ins-1, ins-2) to Right, then Ctrl+Z, then Ctrl+Y, then GB18030+CRLF save
+        auto* alNextDiff = alDlg.findChild<QAction*>(QStringLiteral("textNextDifferenceAction"));
+        auto* alTable = alDlg.findChild<QTableView*>(QStringLiteral("textResults"));
+        if (alTable && alTable->model()->rowCount() > 0) {
+            alTable->selectRow(0);
+            QMetaObject::invokeMethod(alTable, "clicked", Q_ARG(QModelIndex, alTable->model()->index(0, 0)));
+            app.processEvents();
+        } else if (alNextDiff) {
+            alNextDiff->trigger();
+            app.processEvents();
+        }
+        alCopyRightAct->trigger();
+        app.processEvents();
+        const bool adoptedOk = alRight->document()->isModified()
+            && alRight->document()->findBlockByNumber(1).text() == QStringLiteral("ins-1")
+            && alRight->document()->findBlockByNumber(2).text() == QStringLiteral("ins-2")
+            && !hasHatchAtBlock(alRight, 1) && !hasHatchAtBlock(alRight, 2)
+            && hasHatchAtBlock(alRight, 4);
+        failures += !require(adoptedOk,
+                             "adopting LeftOnly hunk in edit mode should materialize placeholders in-place while keeping remaining placeholders");
+
+        // Ctrl+Z on Right must restore BOTH empty text AND placeholder status (no ghost blank lines!)
+        alRight->setFocus();
+        QTest::keyClick(alRight, Qt::Key_Z, Qt::ControlModifier);
+        app.processEvents();
+        const bool undoRestoredPlaceholders = !alRight->document()->isModified()
+            && alRight->document()->findBlockByNumber(1).text().isEmpty()
+            && alRight->document()->findBlockByNumber(2).text().isEmpty()
+            && hasHatchAtBlock(alRight, 1) && hasHatchAtBlock(alRight, 2);
+        failures += !require(undoRestoredPlaceholders,
+                             "Ctrl+Z after hunk adoption must restore virtual placeholder rows and clean state");
+
+        // Ctrl+Y Redo restores adopted hunk, then save Right -> GB18030 + CRLF with ZERO ghost blank line for ins-3
+        QTest::keyClick(alRight, Qt::Key_Y, Qt::ControlModifier);
+        app.processEvents();
+        if (alRightSave) alRightSave->click();
+        app.processEvents();
+        const QByteArray savedRightBytes = readFile(alRightPath);
+        QString decodedRight;
+        textcodec::Encoding detectedEnc = textcodec::Encoding::Utf8;
+        bool detectedBom = false;
+        const bool decodedOk = textcodec::decodeBytes(
+            savedRightBytes, &decodedRight, &detectedEnc, &detectedBom);
+        const QString expectedMerged = QString::fromUtf8(
+            "中文首行\r\nins-1\r\nins-2\r\n中文中行\r\n中文尾行\r\n");
+        failures += !require(!alRight->document()->isModified()
+                             && decodedOk
+                             && detectedEnc == textcodec::Encoding::Gb18030
+                             && !detectedBom
+                             && decodedRight == expectedMerged,
+                             "saving after aligned hunk adoption must preserve GB18030+CRLF and strip remaining virtual placeholders losslessly");
+
+        // Regex find ^$ must not match virtual placeholder row 4 on Right
+        auto* alFindBar = alDlg.findChild<TextFindBar*>(QStringLiteral("textFindBar"));
+        auto* alFindEdit = alDlg.findChild<QLineEdit*>(QStringLiteral("textFindEdit"));
+        auto* alFindRegex = alDlg.findChild<QCheckBox*>(QStringLiteral("textFindRegex"));
+        auto* alFindScope = alDlg.findChild<QComboBox*>(QStringLiteral("textFindScope"));
+        auto* alFindStatus = alDlg.findChild<QLabel*>(QStringLiteral("textFindStatus"));
+        if (alFindBar && alFindEdit && alFindRegex && alFindScope && alFindStatus) {
+            alFindBar->open(false);
+            alFindRegex->setChecked(true);
+            alFindScope->setCurrentIndex(alFindScope->findData(static_cast<int>(TextFindBar::Scope::RightOnly)));
+            alFindEdit->setText(QStringLiteral("^$"));
+            app.processEvents();
+            failures += !require(!alFindStatus->text().contains(QStringLiteral("共 2")),
+                                 "regex search should skip virtual alignment placeholder rows");
+        }
     }
 
     if (failures == 0) {

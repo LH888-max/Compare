@@ -1,11 +1,12 @@
 #include "filereplacer.h"
 
+#include "atomicdocumentwriter.h"
 #include "maskedpattern.h"
 
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
-#include <QSaveFile>
+#include <QIODevice>
 
 #include <algorithm>
 
@@ -49,19 +50,19 @@ ReplaceResult replaceAllInFile(const QString& path,
                                ProgressCallback onProgress)
 {
     return replaceMasked(path, pattern, QByteArray(), replacement,
-                                  startOffset, endOffset, blockSize,
-                                  shouldCancel, onProgress);
+                         startOffset, endOffset, blockSize,
+                         shouldCancel, onProgress);
 }
 
 ReplaceResult replaceMasked(const QString& path,
-                                     const QByteArray& pattern,
-                                     const QByteArray& mask,
-                                     const QByteArray& replacement,
-                                     quint64 startOffset,
-                                     quint64 endOffset,
-                                     qint64 blockSize,
-                                     CancelCallback shouldCancel,
-                                     ProgressCallback onProgress)
+                            const QByteArray& pattern,
+                            const QByteArray& mask,
+                            const QByteArray& replacement,
+                            quint64 startOffset,
+                            quint64 endOffset,
+                            qint64 blockSize,
+                            CancelCallback shouldCancel,
+                            ProgressCallback onProgress)
 {
     ReplaceResult result;
     if (path.isEmpty()) {
@@ -106,115 +107,130 @@ ReplaceResult replaceMasked(const QString& path,
     const QFileInfo initialInfo(path);
     const QDateTime initialModified = initialInfo.lastModified();
     const qint64 ioBlockSize = blockSize > 0 ? blockSize : kDefaultBlockSize;
-    QSaveFile output(path);
-    if (!output.open(QIODevice::WriteOnly)) {
-        result.error = QString::fromUtf8("无法创建替换临时文件。");
-        return result;
-    }
+    bool noChanges = false;
+    QString writeErr;
 
-    const auto canceled = [&]() {
-        if (shouldCancel && shouldCancel()) {
-            result.canceled = true;
-            result.error = QString::fromUtf8("替换已取消。");
-            output.cancelWriting();
-            return true;
-        }
-        return false;
-    };
-    const auto publishProgress = [&]() {
-        if (onProgress)
-            onProgress(result.fileSize, result.bytesProcessed, result.replacements);
-    };
-    const auto copyBytes = [&](quint64 count) {
-        quint64 remaining = count;
-        while (remaining > 0) {
-            if (canceled()) return false;
-            const qint64 want = static_cast<qint64>(
-                qMin(remaining, static_cast<quint64>(ioBlockSize)));
-            const QByteArray data = input.read(want);
-            if (data.size() != want || !writeAll(&output, data)) {
-                result.error = QString::fromUtf8("复制待替换文件内容时发生错误。");
-                output.cancelWriting();
+    const bool committed = atomicwriter::writeStream(
+        path,
+        [&](QIODevice& output, QString* writerError) -> bool {
+            const auto canceled = [&]() {
+                if (shouldCancel && shouldCancel()) {
+                    result.canceled = true;
+                    result.error = QString::fromUtf8("替换已取消。");
+                    if (writerError) *writerError = result.error;
+                    return true;
+                }
+                return false;
+            };
+            const auto publishProgress = [&]() {
+                if (onProgress) {
+                    onProgress(result.fileSize, result.bytesProcessed, result.replacements);
+                }
+            };
+            const auto copyBytes = [&](quint64 count) {
+                quint64 remaining = count;
+                while (remaining > 0) {
+                    if (canceled()) return false;
+                    const qint64 want = static_cast<qint64>(
+                        qMin(remaining, static_cast<quint64>(ioBlockSize)));
+                    const QByteArray data = input.read(want);
+                    if (data.size() != want || !writeAll(&output, data)) {
+                        result.error = QString::fromUtf8("复制待替换文件内容时发生错误。");
+                        if (writerError) *writerError = result.error;
+                        return false;
+                    }
+                    remaining -= static_cast<quint64>(data.size());
+                    result.bytesProcessed += static_cast<quint64>(data.size());
+                    publishProgress();
+                }
+                return true;
+            };
+
+            if (!copyBytes(startOffset)) return false;
+
+            QByteArray pending;
+            quint64 position = startOffset;
+            while (position < rangeEnd) {
+                if (canceled()) return false;
+                const quint64 remaining = rangeEnd - position;
+                const qint64 want = static_cast<qint64>(
+                    qMin(remaining, static_cast<quint64>(ioBlockSize)));
+                const QByteArray chunk = input.read(want);
+                if (chunk.size() != want) {
+                    result.error = QString::fromUtf8("读取替换范围数据时发生错误。");
+                    if (writerError) *writerError = result.error;
+                    return false;
+                }
+                pending += chunk;
+                position += static_cast<quint64>(chunk.size());
+
+                const bool finalChunk = position == rangeEnd;
+                const int startLimit = pending.size() >= pattern.size()
+                    ? pending.size() - pattern.size() + 1
+                    : 0;
+                int cursor = 0;
+                while (cursor < startLimit) {
+                    const int match = binpattern::findForward(pending, pattern, mask,
+                                                              cursor, startLimit);
+                    if (match < 0 || match >= startLimit) break;
+                    if (!writeAll(&output, pending.mid(cursor, match - cursor))
+                            || !writeAll(&output, replacement)) {
+                        result.error = QString::fromUtf8("写入替换数据时发生错误。");
+                        if (writerError) *writerError = result.error;
+                        return false;
+                    }
+                    ++result.replacements;
+                    cursor = match + pattern.size();
+                }
+
+                const int consume = finalChunk ? pending.size() : (std::max)(startLimit, cursor);
+                if (!writeAll(&output, pending.mid(cursor, consume - cursor))) {
+                    result.error = QString::fromUtf8("写入替换数据时发生错误。");
+                    if (writerError) *writerError = result.error;
+                    return false;
+                }
+                pending.remove(0, consume);
+                result.bytesProcessed = position;
+                publishProgress();
+            }
+
+            if (result.replacements == 0) {
+                noChanges = true;
                 return false;
             }
-            remaining -= static_cast<quint64>(data.size());
-            result.bytesProcessed += static_cast<quint64>(data.size());
-            publishProgress();
-        }
-        return true;
-    };
+            if (!copyBytes(result.fileSize - rangeEnd)) return false;
+            if (canceled()) return false;
 
-    if (!copyBytes(startOffset)) return result;
-
-    QByteArray pending;
-    quint64 position = startOffset;
-    while (position < rangeEnd) {
-        if (canceled()) return result;
-        const quint64 remaining = rangeEnd - position;
-        const qint64 want = static_cast<qint64>(
-            qMin(remaining, static_cast<quint64>(ioBlockSize)));
-        const QByteArray chunk = input.read(want);
-        if (chunk.size() != want) {
-            result.error = QString::fromUtf8("读取替换范围数据时发生错误。");
-            output.cancelWriting();
-            return result;
-        }
-        pending += chunk;
-        position += static_cast<quint64>(chunk.size());
-
-        const bool finalChunk = position == rangeEnd;
-        const int startLimit = pending.size() >= pattern.size()
-            ? pending.size() - pattern.size() + 1
-            : 0;
-        int cursor = 0;
-        while (cursor < startLimit) {
-            const int match = binpattern::findForward(pending, pattern, mask,
-                                                      cursor, startLimit);
-            if (match < 0 || match >= startLimit) break;
-            if (!writeAll(&output, pending.mid(cursor, match - cursor))
-                    || !writeAll(&output, replacement)) {
-                result.error = QString::fromUtf8("写入替换数据时发生错误。");
-                output.cancelWriting();
-                return result;
+            input.close();
+            const QFileInfo currentInfo(path);
+            if (currentInfo.size() != signedSize || currentInfo.lastModified() != initialModified) {
+                result.error = QString::fromUtf8("文件在替换过程中已被外部修改。");
+                if (writerError) *writerError = result.error;
+                return false;
             }
-            ++result.replacements;
-            cursor = match + pattern.size();
-        }
+            return true;
+        },
+        nullptr,
+        &writeErr);
 
-        const int consume = finalChunk ? pending.size() : (std::max)(startLimit, cursor);
-        if (!writeAll(&output, pending.mid(cursor, consume - cursor))) {
-            result.error = QString::fromUtf8("写入替换数据时发生错误。");
-            output.cancelWriting();
-            return result;
-        }
-        pending.remove(0, consume);
-        result.bytesProcessed = position;
-        publishProgress();
-    }
-
-    if (result.replacements == 0) {
-        output.cancelWriting();
+    if (noChanges) {
+        result.error.clear();
         result.ok = true;
         return result;
     }
-    if (!copyBytes(result.fileSize - rangeEnd)) return result;
-    if (canceled()) return result;
-
-    input.close();
-    const QFileInfo currentInfo(path);
-    if (currentInfo.size() != signedSize || currentInfo.lastModified() != initialModified) {
-        result.error = QString::fromUtf8("文件在替换过程中已被外部修改。");
-        output.cancelWriting();
-        return result;
-    }
-    if (!output.commit()) {
-        result.error = QString::fromUtf8("保存替换结果失败：")
-            + output.errorString();
+    if (!committed) {
+        if (result.error.isEmpty()) {
+            result.error = writeErr.isEmpty()
+                ? QString::fromUtf8("保存替换结果失败。")
+                : writeErr;
+        }
         return result;
     }
     result.bytesProcessed = result.fileSize;
     result.ok = true;
-    publishProgress();
+    if (onProgress) {
+        onProgress(result.fileSize, result.bytesProcessed, result.replacements);
+    }
     return result;
 }
 

@@ -1,6 +1,6 @@
 # Compare 对比大师 — 迭代总计划（V5.7 → v6.0 → v6.1 → v6.2）
 
-更新日期：2026-12-09 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前基线：**v6.1.1**（`Final_Releases/v6.1.1_20261209_144500`，Tag `v6.1.1`，全 6 批架构清债与五大底座 100% 收口 + 9/9 CMake 棘轮守卫） · 工程规则：[AGENTS.md](AGENTS.md)
+更新日期：2026-12-10 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前基线：**v6.1.1**（`Final_Releases/v6.1.1_20261209_144500`，Tag `v6.1.1`，正在推进 `v6.2.0` 迭代） · 工程规则：[AGENTS.md](AGENTS.md)
 
 ## 1. 产品定位与边界
 
@@ -79,11 +79,15 @@
 | **Arch-5** | **P0-2/P1 `Folder`/`Text`/`Binary` 迁移 `AsyncTaskHost` + `TextCompareDialog` 拆分** | 将 `Folder`/`Text`/`Binary` 全部迁到 `AsyncTaskHost`，删除剩余 6 个旧线程类并上全库 CMake 守卫禁止 `Source/ui/**` 与 `Source/src/**`（除 `asynctaskhost.cpp`）出现裸 `QThread`；拆分 `TextCompareDialog`（6837 行）为多域文件。 | L1（模块） | 已完成 |
 | **Arch-6** | **P2 分层纠偏、机械棘轮守卫、CI 修复与 L2 收口** | 公共文件路由下沉 `bfc_application`（CLI `--auto-compare` 与 GUI 共用）、拆分 `bfc_io` 层、Windows 控制台取消下沉 `consolecancel`、UI 用户设置收口 `settingsstore`、抽离 `Source/cmake/legacy_guards.cmake`（A5 Qt 白名单 + 核心层头文件单向可见性 + 9/9 棘轮守卫）、测试目录物理重组为 `Source/tests/{t1_core,t2_ui,t3_shell}/`、修复 CI `ilammy/msvc-dev-cmd@v1` 与 `qmllint`、更新 `AGENTS.md` 并完成 `v6.1.1` 全量 L2 发布。 | L2 | 已完成 |
 
-### v6.2.0 — 基于模块化新底座的四大 BC5 护城河超越专项（远期规划）
-- **`v6.2.0-1` (`bfc_ui_text`) — Text Compare 对齐态原生实时编辑**：引入虚拟对齐占位行文档映射，实现“对齐 + 直接打字编辑 + 采纳差异块不失对齐 + 筛选视图 + 完整 `Ctrl+Z`”共存。
-- **`v6.2.0-2` (`bfc_ui_table`) — Table Compare 真双栏电子表格网格**：以左右双栏同步表格网格替代 11 列摘要表，支持网格直接双击编辑、单元格/行级双向复制合并与 `.xlsx` 写回。
-- **`v6.2.0-3` (`bfc_ui_image`) — Picture Compare 专业视觉检视**：一键自动像素偏移对齐（Auto-Align）、单侧独立旋转/翻转参与实际像素比对、自动闪烁（Flicker）模式与 EXIF/DPI/色深元数据面板。
-- **`v6.2.0-4` (`bfc_shell` + `bfc_ui_viewers`) — 会话默认模板与查看器深化**：按工作流配置默认会话参数（Session Defaults）、自定义文件格式后缀掩码、归档树形双向提取、PE 导出函数符号与证书主体解析、实机注册表树只读对比与媒体封面可视化对比。
+### v6.2.0 — 基于模块化新底座的四大 BC5 护城河超越专项（迭代推进中）
+- **`v6.2.0-1`（已完成 L1 门禁验收，`feat/v6.2.0-1`）**：
+  - **`bfc_algorithms` + `bfc_ui_text` — Text Compare 对齐态原生实时编辑**：落地 `TextAlignMap` 与 `TextAlignController`，实现虚拟对齐占位行文档映射、持久化斜线底纹、300ms `AsyncTaskHost` 异步重比不夺光标、编辑期筛选视图、就地差异块采纳与完整 `Ctrl+Z`/`Ctrl+Y`、查找替换跳过占位行、GB18030+CRLF 无损保存及 T1/T2/T3 主入口 E2E；
+  - **`bfc_ui_folder` — 拆分 `foldercomparedialog.cpp`**：从 `3516` 行拆分为 7 个内聚文件（主文件 `586` 行，全部 `<= 669` 行），移出 `BFC_LEGACY_LINE_CEILINGS` 纳入默认 `<= 800` 行守卫（legacy 上限 `28 → 27`）；
+  - **核心 `QSaveFile` 债务部分迁移 `2/18`**：`filereplacer.cpp`、`textreport.cpp` 迁移至 `atomicwriter::writeStream`，`Src_Direct_QSaveFile_Files` 棘轮收紧至 `16/16`（剩余 16 项见 `Source/cmake/inventory/qsavefile_core_debt.json` 与各自 `delete_in` 批次）；
+  - **`bfc_ui_binary` 顺带竞态根治**：修复 `BinaryComparePage::updateLabels()` 运行态提前写入 `progressBar_->maximum()` 导致 `binaryAutoCompare` 竞态及界面闪现“比较中 100%”问题（运行态上限收口 `999`，仅完成态置 `1000`）。
+- **`v6.2.0-2` (`bfc_ui_table`) — Table Compare 真双栏电子表格网格**：以左右双栏同步表格网格替代 11 列摘要表，支持网格直接双击编辑、单元格/行级双向复制合并与 `.xlsx` 写回；同步推进 `v6.2.0-2` `QSaveFile` 债务批次。
+- **`v6.2.0-3` (`bfc_ui_image`) — Picture Compare 专业视觉检视**：一键自动像素偏移对齐（Auto-Align）、单侧独立旋转/翻转参与实际像素比对、自动闪烁（Flicker）模式与 EXIF/DPI/色深元数据面板；同步推进 `v6.2.0-3` `QSaveFile` 债务批次。
+- **`v6.2.0-4` (`bfc_shell` + `bfc_ui_viewers`) — 会话默认模板与查看器深化**：按工作流配置默认会话参数（Session Defaults）、自定义文件格式后缀掩码、归档树形双向提取、PE 导出函数符号与证书主体解析、实机注册表树只读对比与媒体封面可视化对比；清零剩余 `v6.2.0-4` 棘轮债务并完成 L2 发版。
 
 ---
 

@@ -453,7 +453,18 @@ struct FindMatchHit {
     int end = 0;
 };
 
-QVector<FindMatchHit> collectPaneMatches(QPlainTextEdit* editor,
+bool rangeTouchesPlaceholder(TextPreviewEdit* editor, int start, int end)
+{
+    QTextDocument* doc = editor->document();
+    const int sBlk = doc->findBlock(start).blockNumber();
+    const int eBlk = doc->findBlock(end > start ? end - 1 : start).blockNumber();
+    for (int b = sBlk; b <= eBlk; ++b) {
+        if (editor->sourceLineAt(b) == 0) return true;
+    }
+    return false;
+}
+
+QVector<FindMatchHit> collectPaneMatches(TextPreviewEdit* editor,
                                          bool isRight,
                                          const QRegularExpression& re,
                                          int maxCount = 50000)
@@ -466,9 +477,10 @@ QVector<FindMatchHit> collectPaneMatches(QPlainTextEdit* editor,
     while (it.hasNext() && hits.size() < maxCount) {
         const QRegularExpressionMatch m = it.next();
         if (m.capturedLength() <= 0) continue;
-        hits.append(FindMatchHit{isRight,
-                                 static_cast<int>(m.capturedStart()),
-                                 static_cast<int>(m.capturedEnd())});
+        const int s = static_cast<int>(m.capturedStart());
+        const int e = static_cast<int>(m.capturedEnd());
+        if (rangeTouchesPlaceholder(editor, s, e)) continue;
+        hits.append(FindMatchHit{isRight, s, e});
     }
     return hits;
 }
@@ -643,7 +655,7 @@ void TextCompareDialog::runReplace(bool replaceAll)
         TextPreviewEdit* target = targets.first();
         QTextCursor cur = target->textCursor();
         bool matchesSelection = false;
-        if (cur.hasSelection()) {
+        if (cur.hasSelection() && !rangeTouchesPlaceholder(target, cur.selectionStart(), cur.selectionEnd())) {
             const QString sel = cur.selectedText();
             const QRegularExpressionMatch m = re.match(sel);
             matchesSelection = m.hasMatch() && m.capturedLength() == sel.size();
@@ -798,19 +810,18 @@ void TextCompareDialog::updateCopyActions()
     const QPair<int, int> section = currentDifferenceSection();
     const bool hasSection = section.first >= 0 && section.second > 0;
     const bool enabled = hasSection && comparisonAvailable_ && previewDocumentsLoaded_
-        && !maxDifferencesReached_ && !isComparisonRunning() && !inlineEditing_;
+        && !maxDifferencesReached_ && !isComparisonRunning();
     QString reason;
-    if (inlineEditing_) {
-        reason = text("主窗格编辑期间请直接修改目标侧文本，避免旧磁盘内容覆盖未保存内容");
-    } else if (!hasSection) {
+    if (!hasSection) {
         reason = text("选择一处差异后复制当前连续差异段");
     } else if (maxDifferencesReached_) {
         reason = text("当前结果只保留了部分差异，不能安全复制差异段");
     } else if (!previewDocumentsLoaded_) {
-        reason = text("未建立完整的 64 MiB 有界预览，不能安全复制差异段");
+        reason = text("当前文本未建立完整预览，不能安全复制差异段");
+    } else if (inlineEditing_) {
+        reason = text("当前连续差异段包含 %1 行；单击即可就地采纳（Ctrl+Z 撤销）").arg(section.second);
     } else {
-        reason = text("当前连续差异段包含 %1 行；在有界编辑器中检查并保存")
-                     .arg(section.second);
+        reason = text("当前连续差异段包含 %1 行；在有界编辑器中检查并保存").arg(section.second);
     }
     copyButton_->setEnabled(enabled);
     copyButton_->setToolTip(reason);
@@ -822,42 +833,26 @@ void TextCompareDialog::updateCopyActions()
 
     QVector<TextPreviewEdit::CopyMarker> leftMarkers;
     QVector<TextPreviewEdit::CopyMarker> rightMarkers;
-    if (comparisonAvailable_ && previewDocumentsLoaded_ && !inlineEditing_) {
+    if (comparisonAvailable_ && previewDocumentsLoaded_) {
         int row = 0;
         while (row < differences_.size()) {
             int last = row;
             while (last + 1 < differences_.size()
-                   && differenceBlockA_.value(last + 1, -1)
-                       == differenceBlockA_.value(last, -1) + 1
-                   && differenceBlockB_.value(last + 1, -1)
-                       == differenceBlockB_.value(last, -1) + 1) {
+                   && differenceBlockA_.value(last + 1, -1) == differenceBlockA_.value(last, -1) + 1
+                   && differenceBlockB_.value(last + 1, -1) == differenceBlockB_.value(last, -1) + 1) {
                 ++last;
             }
             const int sectionLength = last - row + 1;
-            QString markerReason;
-            if (maxDifferencesReached_) {
-                markerReason = text("当前结果只保留了部分差异，不能安全复制差异段");
-            } else if (!previewDocumentsLoaded_) {
-                markerReason = text("未建立完整的 64 MiB 有界预览，不能安全复制差异段");
-            } else {
-                markerReason = text("此连续差异段包含 %1 行；在有界编辑器中检查并保存")
-                                   .arg(sectionLength);
-            }
-            const bool markerEnabled = comparisonAvailable_ && previewDocumentsLoaded_
-                && !maxDifferencesReached_ && !isComparisonRunning();
-            TextPreviewEdit::CopyMarker leftMarker;
-            leftMarker.blockNumber = differenceBlockA_.value(row, -1);
-            leftMarker.differenceRow = row;
-            leftMarker.enabled = markerEnabled;
-            leftMarker.toolTip = text("将此差异段复制到右侧。") + markerReason;
-            leftMarkers.append(leftMarker);
-
-            TextPreviewEdit::CopyMarker rightMarker;
-            rightMarker.blockNumber = differenceBlockB_.value(row, -1);
-            rightMarker.differenceRow = row;
-            rightMarker.enabled = markerEnabled;
-            rightMarker.toolTip = text("将此差异段复制到左侧。") + markerReason;
-            rightMarkers.append(rightMarker);
+            const QString markerReason = maxDifferencesReached_
+                ? text("当前结果只保留了部分差异，不能安全复制差异段")
+                : (inlineEditing_
+                       ? text("此连续差异段包含 %1 行；单击即可就地采纳").arg(sectionLength)
+                       : text("此连续差异段包含 %1 行；在有界编辑器中检查并保存").arg(sectionLength));
+            const bool markerEnabled = !maxDifferencesReached_ && !isComparisonRunning();
+            leftMarkers.append({differenceBlockA_.value(row, -1), row, markerEnabled,
+                                text("将此差异段复制到右侧。") + markerReason});
+            rightMarkers.append({differenceBlockB_.value(row, -1), row, markerEnabled,
+                                 text("将此差异段复制到左侧。") + markerReason});
             row = last + 1;
         }
     }
@@ -1031,6 +1026,7 @@ void TextCompareDialog::cancelCompare()
 
 void TextCompareDialog::requestCancel()
 {
+    if (alignController_) alignController_->cancelAsyncRecompare();
     if (!isComparisonRunning()) {
         return;
     }
@@ -1433,7 +1429,7 @@ void TextCompareDialog::setRunning(bool running)
     nextDifferenceAction_->setEnabled(!running && !differences_.isEmpty());
     differenceListButton_->setEnabled(!running && comparisonAvailable_ && !differences_.isEmpty());
     for (QAction* action : filterActions_) {
-        action->setEnabled(!running && comparisonAvailable_ && !inlineEditing_);
+        action->setEnabled(!running && comparisonAvailable_);
     }
     overview_->setEnabled(!running && comparisonAvailable_ && !differences_.isEmpty());
     progressBar_->setVisible(running);
