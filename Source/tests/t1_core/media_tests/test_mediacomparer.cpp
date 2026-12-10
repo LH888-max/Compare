@@ -74,7 +74,7 @@ QByteArray waveWithInfo(const QString& title)
     appendLittleEndian16(&format, 4);
     appendLittleEndian16(&format, 16);
     QByteArray info("INFO", 4);
-    info += waveChunk("INAM", title.toLocal8Bit() + '\0');
+    info += waveChunk("INAM", title.toUtf8() + '\0');
     QByteArray chunks = waveChunk("fmt ", format);
     chunks += waveChunk("data", QByteArray(4096, '\x5a'));
     chunks += waveChunk("LIST", info);
@@ -95,7 +95,7 @@ QByteArray rf64Info(const QString& title)
     appendLittleEndian16(&format, 4);
     appendLittleEndian16(&format, 16);
     QByteArray info("INFO", 4);
-    info += waveChunk("INAM", title.toLocal8Bit() + '\0');
+    info += waveChunk("INAM", title.toUtf8() + '\0');
     const QByteArray audio(4096, '\x5a');
     QByteArray ds64;
     appendLittleEndian64(&ds64, 12 + 8 + 28 + 8 + format.size() + 8 + audio.size()

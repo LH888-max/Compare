@@ -451,11 +451,10 @@ void parseWaveInfo(const QByteArray& list,
             return;
         }
         QByteArray raw = list.mid(position, size);
-        while (!raw.isEmpty() && raw.endsWith('\0')) {
-            raw.chop(1);
-        }
+        while (!raw.isEmpty() && raw.endsWith('\0')) raw.chop(1);
+        const QString utf8 = QString::fromUtf8(raw);
         appendValue(values, QStringLiteral("WAV/INFO/") + id,
-                    QString::fromLocal8Bit(raw).trimmed());
+                    (utf8.toUtf8() == raw ? utf8 : QString::fromLocal8Bit(raw)).trimmed());
         position += static_cast<int>(size);
         if ((size & 1u) != 0 && position < list.size()) {
             ++position;

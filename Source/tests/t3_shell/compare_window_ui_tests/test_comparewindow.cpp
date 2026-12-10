@@ -604,9 +604,14 @@ void WindowTests::startupRestore()
     const QString sessionPath = directory.filePath(QStringLiteral("startup.bfcsession"));
     QString error;
     QVERIFY2(bincompare::saveCompareSession(sessionPath, session, &error), qPrintable(error));
+    if (auto* folderPage = window.findChild<FolderCompareDialog*>()) {
+        QTRY_VERIFY(!folderPage->busy());
+    }
     QVERIFY(window.openStartupArguments(QStringList() << sessionPath));
-    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->text(), leftFile);
-    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))->text(), rightFile);
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->text(),
+             QDir::toNativeSeparators(leftFile));
+    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))->text(),
+             QDir::toNativeSeparators(rightFile));
     QCoreApplication::processEvents();
     if (!captureDirectory.isEmpty()) {
         QVERIFY(window.grab().save(QDir(captureDirectory).filePath(
@@ -1298,7 +1303,7 @@ void WindowTests::lightTheme()
     QVERIFY(navigation->rootObject() != 0);
     QCOMPARE(navigation->rootObject()->objectName(),
              QStringLiteral("modernNavigationRoot"));
-    QCOMPARE(navigation->rootObject()->property("workflowCount").toInt(), 11);
+    QCOMPARE(navigation->rootObject()->property("workflowCount").toInt(), 12);
     QCOMPARE(navigation->rootObject()->property("workflowIds").toString(),
              QStringLiteral(
                  "binary,folder,foldersync,text,merge,foldermerge,image,archive,table,executable,media,registry"));
@@ -1421,8 +1426,9 @@ void WindowTests::lightTheme()
             QStringLiteral("home_saved_session_selected.png"))));
     }
     QVERIFY(QMetaObject::invokeMethod(openSelectedSession, "click"));
-    QWidget* binaryPage = window.findChild<QWidget*>(QStringLiteral("binaryWorkflowPage"));
+    QWidget* binaryPage = stack->currentWidget();
     QVERIFY(binaryPage != 0);
+    QCOMPARE(binaryPage->objectName(), QStringLiteral("binaryWorkflowPage"));
     auto* header = dynamic_cast<workflowux::CompareShellHeader*>(
         binaryPage->findChild<QWidget*>(QStringLiteral("sessionHeader")));
     QVERIFY(header);
@@ -1431,21 +1437,23 @@ void WindowTests::lightTheme()
     QVERIFY(commands && paths);
     QCOMPARE(commands->parentWidget(), header);
     QCOMPARE(paths->parentWidget(), header);
-    QVERIFY(paths->isAncestorOf(window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))));
-    QVERIFY(paths->isAncestorOf(window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))));
+    QVERIFY(paths->isAncestorOf(binaryPage->findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))));
+    QVERIFY(paths->isAncestorOf(binaryPage->findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))));
     QCOMPARE(stack->currentWidget(), binaryPage);
-    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->text(),
+    QCOMPARE(binaryPage->findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->text(),
              savedLeftPath);
-    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))->text(),
+    QCOMPARE(binaryPage->findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))->text(),
              savedRightPath);
     window.showWorkbench();
     QVERIFY(QMetaObject::invokeMethod(editSelectedSession, "click"));
-    QCOMPARE(stack->currentWidget(), binaryPage);
-    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->text(),
+    QWidget* editBinaryPage = stack->currentWidget();
+    QVERIFY(editBinaryPage != 0);
+    QCOMPARE(editBinaryPage->objectName(), QStringLiteral("binaryWorkflowPage"));
+    QCOMPARE(editBinaryPage->findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->text(),
              savedLeftPath);
-    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))->text(),
+    QCOMPARE(editBinaryPage->findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))->text(),
              savedRightPath);
-    QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("maxDifferences"))->text(),
+    QCOMPARE(editBinaryPage->findChild<QLineEdit*>(QStringLiteral("maxDifferences"))->text(),
              QStringLiteral("2000"));
     if (!migrationCaptureDirectory.isEmpty()) {
         QCoreApplication::processEvents();
@@ -1941,9 +1949,10 @@ void WindowTests::shellHabits()
 
     QMenu* sessionMenu = menuBar->actions().at(0)->menu();
     QVERIFY(sessionMenu != 0);
-    QMenu* newSessionMenu = sessionMenu->findChild<QMenu*>(
+    QMenu* newSessionMenu = window.findChild<QMenu*>(
         QStringLiteral("newSessionMenu"));
     QVERIFY(newSessionMenu != 0);
+    QVERIFY(sessionMenu->actions().contains(newSessionMenu->menuAction()));
     QVERIFY(newSessionMenu->menuAction()->text().startsWith(QString::fromUtf8("新建会话")));
     QVERIFY(newSessionMenu->menuAction()->toolTip().contains(QString::fromUtf8("按比较类型")));
 

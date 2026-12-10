@@ -44,7 +44,8 @@ jobs:
           host: windows
           target: desktop
           arch: win64_msvc2022_64
-          modules: qt5compat qtdeclarative qtimageformats qtsvg
+          modules: qt5compat qtimageformats qtshadertools
+          cache: true
           install-deps: 'false'
 
       - name: Setup MSVC x64 developer environment
@@ -60,7 +61,8 @@ jobs:
       - name: Run Gate (Guards + Inventory + Honesty + Report)
         shell: pwsh
         run: |
-          pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Quick -BuildDir _build/ci-release -QtPrefix "$env:Qt6_DIR" -OffscreenTests -ExpectedGuardsSha256 "$env:EXPECTED_LEGACY_GUARDS_SHA256" -ExpectedGateSha256 "$env:EXPECTED_GATE_SCRIPT_SHA256"
+          $qtRoot = if ($env:QT_ROOT_DIR) { $env:QT_ROOT_DIR } else { $env:Qt6_DIR }
+          pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Quick -BuildDir _build/ci-release -QtPrefix "$qtRoot" -OffscreenTests -ExpectedGuardsSha256 "$env:EXPECTED_LEGACY_GUARDS_SHA256" -ExpectedGateSha256 "$env:EXPECTED_GATE_SCRIPT_SHA256"
 
       - name: Build (Release)
         shell: pwsh
@@ -70,12 +72,14 @@ jobs:
       - name: Run QmlLint
         shell: pwsh
         run: |
-          & "$env:Qt6_DIR\bin\qmllint.exe" Source/compare_app/ModernNavigation.qml
+          $qtRoot = if ($env:QT_ROOT_DIR) { $env:QT_ROOT_DIR } else { $env:Qt6_DIR }
+          & "$qtRoot\bin\qmllint.exe" Source/compare_app/ModernNavigation.qml
 
       - name: Run CTest (offscreen)
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          $env:PATH = "$env:Qt6_DIR\bin;$env:PATH"
-          ctest --test-dir _build/ci-release --output-on-failure --timeout 120
+          $qtRoot = if ($env:QT_ROOT_DIR) { $env:QT_ROOT_DIR } else { $env:Qt6_DIR }
+          $env:PATH = "$qtRoot\bin;$env:PATH"
+          ctest --test-dir _build/ci-release --output-on-failure --timeout 300

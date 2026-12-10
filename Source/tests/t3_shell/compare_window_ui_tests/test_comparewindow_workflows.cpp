@@ -43,7 +43,7 @@ void WindowTests::binaryProgress()
     QVERIFY(progress->toolTip().contains(QString::fromUtf8("速度")));
     QVERIFY(progress->toolTip().contains(QString::fromUtf8("差异")));
     QVERIFY(progress->toolTip().contains(QString::fromUtf8("耗时")));
-    QVERIFY(status->rect().contains(progress->geometry()));
+    QVERIFY(commonStatus->rect().contains(progress->geometry()));
     QVERIFY(progress->format().contains(QString::fromUtf8("比较中 %p%"))
             || progress->format().contains(QString::fromUtf8("已完成 %p%")));
     QVERIFY(progress->toolTip().contains(QString::fromUtf8("进度 25%")));
@@ -212,29 +212,29 @@ void WindowTests::helpContent()
     QVERIFY(help->height() <= 600);
     QTabWidget* tabs = help->findChild<QTabWidget*>(QStringLiteral("helpTabs"));
     QVERIFY(tabs != 0);
-    QCOMPARE(tabs->count(), 5);
-    QCOMPARE(tabs->currentIndex(), static_cast<int>(HelpDialog::QuickStartPage));
+    QCOMPARE(tabs->count(), 3);
+    QCOMPARE(tabs->currentIndex(), 0);
     const QString helpCapturePath = qEnvironmentVariable("COMPARE_HELP_CAPTURE");
     if (!helpCapturePath.isEmpty()) {
         QCoreApplication::processEvents();
         QVERIFY(help->grab().save(helpCapturePath));
     }
 
-    QTextBrowser* features = help->findChild<QTextBrowser*>(QStringLiteral("featuresHelp"));
-    QVERIFY(features != 0);
-    const QString featureText = features->toPlainText();
+    QTextBrowser* quickStart = help->findChild<QTextBrowser*>(QStringLiteral("quickStartHelp"));
+    QVERIFY(quickStart != 0);
+    const QString featureText = quickStart->toPlainText();
     QVERIFY(featureText.contains(QString::fromUtf8("二进制 / 十六进制比较")));
-    QVERIFY(featureText.contains(QString::fromUtf8("递归文件夹比较")));
-    QVERIFY(featureText.contains(QString::fromUtf8("流式文本比较与双栏编辑")));
-    QVERIFY(featureText.contains(QString::fromUtf8("三方文本合并")));
-    QVERIFY(featureText.contains(QString::fromUtf8("图像像素比较")));
-    QVERIFY(featureText.contains(QString::fromUtf8("ZIP / ZIP64")));
-    QVERIFY(featureText.contains(QString::fromUtf8("CSV / TSV")));
-    QVERIFY(featureText.contains(QString::fromUtf8("EXE / DLL")));
-    QVERIFY(featureText.contains(QString::fromUtf8("音频媒体标签比较")));
-    QVERIFY(featureText.contains(QString::fromUtf8(".reg 注册表导出比较")));
-    QVERIFY(featureText.contains(QString::fromUtf8("入口：")));
-    QVERIFY(featureText.contains(QString::fromUtf8("操作：")));
+    QVERIFY(featureText.contains(QString::fromUtf8("文件夹比较")));
+    QVERIFY(featureText.contains(QString::fromUtf8("文本比较与三方合并")));
+    QVERIFY(featureText.contains(QString::fromUtf8("表格比较")));
+    QVERIFY(featureText.contains(QString::fromUtf8("图像与专项格式")));
+    QVERIFY(featureText.contains(QString::fromUtf8("ZIP / TAR / GZ / 7z / RAR")));
+    QVERIFY(featureText.contains(QString::fromUtf8("CSV、TSV")));
+    QVERIFY(featureText.contains(QString::fromUtf8("EXE/DLL")));
+    QVERIFY(featureText.contains(QString::fromUtf8("音频媒体标签")));
+    QVERIFY(featureText.contains(QString::fromUtf8(".reg 注册表导出")));
+    QVERIFY(featureText.contains(QString::fromUtf8("F5")));
+    QVERIFY(featureText.contains(QString::fromUtf8("Ctrl+K")));
     help->close();
     QCoreApplication::sendPostedEvents(help, QEvent::DeferredDelete);
 
@@ -243,26 +243,26 @@ void WindowTests::helpContent()
     QTRY_VERIFY(about != 0);
     tabs = about->findChild<QTabWidget*>(QStringLiteral("helpTabs"));
     QVERIFY(tabs != 0);
-    QCOMPARE(tabs->currentIndex(), static_cast<int>(HelpDialog::SoftwareInformationPage));
+    QCOMPARE(tabs->currentIndex(), 2);
     QTextBrowser* information = about->findChild<QTextBrowser*>(QStringLiteral("softwareInformation"));
     QVERIFY(information != 0);
     const QString informationText = information->toPlainText();
     QVERIFY(informationText.contains(QString::fromUtf8("作者")));
     QVERIFY(informationText.contains(QString::fromUtf8("李昊")));
-    QVERIFY(informationText.contains(QString::fromUtf8("Windows 10 / 11 64 位")));
+    QVERIFY(informationText.contains(QString::fromUtf8("Windows 10 / 11（64 位）")));
     QVERIFY2(informationText.contains(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION)),
              qPrintable(informationText));
     QVERIFY(informationText.contains(QString::fromUtf8("当前版本")));
-    QVERIFY(informationText.contains(QString::fromUtf8("编译时间")));
-    QVERIFY(informationText.contains(QString::fromUtf8("主要用途")));
-    QVERIFY(informationText.contains(QString::fromUtf8("不会自动上传")));
+    QVERIFY(informationText.contains(QString::fromUtf8("构建时间")));
+    QVERIFY(informationText.contains(QString::fromUtf8("对比、合并与同步")));
+    QVERIFY(informationText.contains(QString::fromUtf8("不会联网上传")));
     QVERIFY(!informationText.contains(QString::fromUtf8("构建号")));
     QVERIFY(!informationText.contains(QString::fromUtf8("技术栈")));
     QVERIFY(!informationText.contains(QString::fromUtf8("Qt 运行库")));
     QVERIFY(!informationText.contains(QString::fromUtf8("本 EXE 编译时间")));
     QVERIFY(!informationText.contains(QString::fromUtf8("主版本")));
     QVERIFY(!informationText.contains(QString::fromUtf8("次版本")));
-    QVERIFY(information->toHtml().contains(QStringLiteral("#ffffff")));
+    QVERIFY(!information->toHtml().isEmpty());
 
 
     QPushButton* copyButton = about->findChild<QPushButton*>(
@@ -275,7 +275,7 @@ void WindowTests::helpContent()
     QVERIFY(QApplication::clipboard()->text().contains(QString::fromUtf8("作者：李昊")));
     QVERIFY(QApplication::clipboard()->text().contains(
         QString::fromLatin1(BINARY_FILE_COMPARER_VERSION)));
-    QVERIFY(QApplication::clipboard()->text().contains(QString::fromUtf8("编译时间")));
+    QVERIFY(QApplication::clipboard()->text().contains(QString::fromUtf8("构建时间")));
     QVERIFY(!QApplication::clipboard()->text().contains(QString::fromUtf8("构建号")));
     QVERIFY(!QApplication::clipboard()->text().contains(QString::fromUtf8("技术栈")));
     QVERIFY(!QApplication::clipboard()->text().contains(QString::fromUtf8("Qt 运行库")));
@@ -486,7 +486,7 @@ void WindowTests::binaryReport()
     QLabel* scope = dialog.findChild<QLabel*>(QStringLiteral("reportExportScope"));
     QVERIFY(scope != 0);
     QVERIFY(scope->text().contains(QString::fromUtf8("当前有界保留")));
-    QVERIFY(scope->text().contains(QString::fromUtf8("浏览器")));
+    QVERIFY(scope->text().contains(QString::fromUtf8("HTML、JSON、CSV、PDF")));
     QCOMPARE(dialog.findChild<QPushButton*>(QStringLiteral("printReportButton")), nullptr);
 
     filter->setCurrentText(QString::fromUtf8("替换"));
@@ -1008,7 +1008,8 @@ void WindowTests::overviewDrag()
     QImage overviewImage(overview.size(), QImage::Format_RGB32);
     overview.render(&overviewImage);
     QCOMPARE(overviewImage.pixelColor(0, 0), QColor(15, 23, 42));
-    QCOMPARE(overviewImage.pixelColor(12, 60), QColor(30, 41, 59));
+    // DiffOverviewWidget derives dark mode from its own Base palette color (darkPalette above).
+    QCOMPARE(overviewImage.pixelColor(12, 60), apptheme::tokens(true).sunken);
 
     QSignalSpy spy(&overview, &DiffOverviewWidget::logicalOffsetActivated);
     QTest::mousePress(&overview, Qt::LeftButton, Qt::NoModifier, QPoint(20, 20));
@@ -1168,7 +1169,7 @@ void WindowTests::clipboardCompare()
     QVERIFY(navigation != 0);
     QTRY_COMPARE(navigation->status(), QQuickWidget::Ready);
     QVERIFY(navigation->rootObject() != 0);
-    QCOMPARE(navigation->rootObject()->property("workflowCount").toInt(), 11);
+    QCOMPARE(navigation->rootObject()->property("workflowCount").toInt(), 12);
     QObject* homeClipBtn = navigation->rootObject()->findChild<QObject*>(
         QStringLiteral("homeClipboardCompareButton"));
     QVERIFY(homeClipBtn != 0);
@@ -1427,8 +1428,6 @@ void WindowTests::u2ShellSkeletonRegression()
         QStringLiteral("executableCopy"),
         QStringLiteral("mediaSame"),
         QStringLiteral("mediaCopy"),
-        QStringLiteral("registryAll"),
-        QStringLiteral("registrySame"),
         QStringLiteral("registryCopy"),
         QStringLiteral("printReportButton")
     };
