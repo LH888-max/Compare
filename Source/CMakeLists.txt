@@ -509,7 +509,7 @@ function(add_bfc_test directory target source_stem layer)
         add_test(NAME ${target} COMMAND ${target})
     endif()
     set_tests_properties(${target} PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_ASSUME_STDERR_HAS_CONSOLE=1"
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/bin"
         TIMEOUT 300
