@@ -55,12 +55,16 @@ bool CompareWindow::currentBinarySession(bincompare::CompareSession* session) co
     if (!session) {
         return false;
     }
-    if (auto* active = activeBinaryPage()) {
-        return active->currentCompareSession(session);
+    const int activeIdx = activeSessionIndex();
+    if (activeIdx >= 0 && sessions_.at(activeIdx).workflowId == QLatin1String("binary")
+        && workflowStack_ && workflowStack_->currentWidget() == sessions_.at(activeIdx).page) {
+        return parseBinarySessionFromState(
+            workflowState(QStringLiteral("binary"), sessions_.at(activeIdx).page), session);
     }
     for (int i = sessions_.size() - 1; i >= 0; --i) {
-        if (auto* bin = qobject_cast<BinaryComparePage*>(sessions_.at(i).page)) {
-            if (bin->currentCompareSession(session)) {
+        if (sessions_.at(i).workflowId == QLatin1String("binary") && sessions_.at(i).page) {
+            if (parseBinarySessionFromState(
+                    workflowState(QStringLiteral("binary"), sessions_.at(i).page), session)) {
                 return true;
             }
         }
@@ -167,14 +171,26 @@ bool CompareWindow::readWorkflowSessionFile(
 bool CompareWindow::applyBinarySession(const bincompare::CompareSession& session,
                                        const QString& statusText)
 {
-    BinaryComparePage* bin = activeBinaryPage();
-    if (!bin || bin->busy() || bin->hasUnsavedEdits()
-        || !bin->leftPath().isEmpty() || !bin->rightPath().isEmpty()) {
-        openSession(QStringLiteral("binary"));
-        bin = activeBinaryPage();
+    int idx = activeSessionIndex();
+    bool reuse = idx >= 0 && sessions_.at(idx).workflowId == QLatin1String("binary")
+        && workflowStack_ && workflowStack_->currentWidget() == sessions_.at(idx).page
+        && sessions_.at(idx).contract && !sessions_.at(idx).contract->isBusy()
+        && !sessions_.at(idx).contract->hasUnsavedChanges();
+    if (reuse) {
+        const QJsonObject st = sessions_.at(idx).contract->workflowSessionState();
+        reuse = st.value(QStringLiteral("binaryLeftPath")).toString().trimmed().isEmpty()
+            && st.value(QStringLiteral("binaryRightPath")).toString().trimmed().isEmpty();
     }
-    if (!bin) return false;
-    return bin->applyCompareSession(session, statusText);
+    if (!reuse) {
+        openSession(QStringLiteral("binary"));
+        idx = activeSessionIndex();
+    }
+    if (idx < 0 || !sessions_.at(idx).contract) return false;
+    QString err;
+    if (!sessions_.at(idx).contract->restoreWorkflowSessionState(legacyBinaryState(session), &err)) return false;
+    if (!statusText.isEmpty()) sessions_.at(idx).contract->setDropStatus(statusText);
+    saveAutoSession();
+    return true;
 }
 
 void CompareWindow::saveAutoSession()
@@ -988,10 +1004,8 @@ bool CompareWindow::loadWorkspaceFile(const QString& path, QString* error)
     int dirtyCount = 0;
     bool hasBinaryEdits = false;
     for (const OpenSession& session : sessions_) {
-        if (const auto* bin = qobject_cast<BinaryComparePage*>(session.page)) {
-            if (bin->hasUnsavedEdits()) {
-                hasBinaryEdits = true;
-            }
+        if (session.workflowId == QLatin1String("binary") && pageHasUnsavedEdits(session)) {
+            hasBinaryEdits = true;
         }
         if (session.dirty || pageHasUnsavedEdits(session)) {
             ++dirtyCount;

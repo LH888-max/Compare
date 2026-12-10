@@ -1,7 +1,8 @@
 #include "folderreport.h"
+#include "atomicdocumentwriter.h"
 #include "foldersync.h"
 
-#include <QSaveFile>
+#include <QIODevice>
 #include <QStringConverter>
 #include <QTextStream>
 #include <QDateTime>
@@ -85,47 +86,48 @@ bool saveFolderReportCsv(const QString& path,
                          const QVector<FolderEntry>& entries,
                          QString* error)
 {
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        if (error) {
-            *error = text("无法写入文件夹报告：") + file.errorString();
-        }
-        return false;
-    }
-
-    QTextStream stream(&file);
-    stream.setEncoding(QStringConverter::Utf8);
-    stream << QChar(0xFEFF);
-    stream << csvField(text("项目")) << ',' << csvField(text("值")) << '\n';
-    stream << csvField(text("左侧根目录")) << ',' << csvField(leftRoot) << '\n';
-    stream << csvField(text("右侧根目录")) << ',' << csvField(rightRoot) << '\n';
-    stream << csvField(text("导出条目数")) << ',' << entries.size() << "\n\n";
-    stream << csvField(text("状态")) << ','
-           << csvField(text("相对路径")) << ','
-           << csvField(text("左侧路径")) << ','
-           << csvField(text("右侧路径")) << ','
-           << csvField(text("左侧字节数")) << ','
-           << csvField(text("右侧字节数")) << ','
-           << csvField(text("左侧修改时间 UTC")) << ','
-           << csvField(text("右侧修改时间 UTC")) << ','
-           << csvField(text("说明")) << '\n';
-    for (int i = 0; i < entries.size(); ++i) {
-        const FolderEntry& entry = entries.at(i);
-        stream << csvField(statusName(entry.status)) << ','
-               << csvField(entry.relativePath) << ','
-               << csvField(entry.leftPath) << ','
-               << csvField(entry.rightPath) << ','
-               << csvField(sizeField(entry.leftSize)) << ','
-               << csvField(sizeField(entry.rightSize)) << ','
-               << csvField(modifiedField(entry.leftModifiedMs)) << ','
-               << csvField(modifiedField(entry.rightModifiedMs)) << ','
-               << csvField(entry.detail) << '\n';
-    }
-    stream.flush();
-    if (stream.status() != QTextStream::Ok || !file.commit()) {
-        if (error) {
-            *error = text("无法保存文件夹报告：") + file.errorString();
-        }
+    QString writeErr;
+    const bool ok = atomicwriter::writeStream(
+        path,
+        [&leftRoot, &rightRoot, &entries](QIODevice& output, QString* streamErr) {
+            QTextStream stream(&output);
+            stream.setEncoding(QStringConverter::Utf8);
+            stream << QChar(0xFEFF);
+            stream << csvField(text("项目")) << ',' << csvField(text("值")) << '\n';
+            stream << csvField(text("左侧根目录")) << ',' << csvField(leftRoot) << '\n';
+            stream << csvField(text("右侧根目录")) << ',' << csvField(rightRoot) << '\n';
+            stream << csvField(text("导出条目数")) << ',' << entries.size() << "\n\n";
+            stream << csvField(text("状态")) << ','
+                   << csvField(text("相对路径")) << ','
+                   << csvField(text("左侧路径")) << ','
+                   << csvField(text("右侧路径")) << ','
+                   << csvField(text("左侧字节数")) << ','
+                   << csvField(text("右侧字节数")) << ','
+                   << csvField(text("左侧修改时间 UTC")) << ','
+                   << csvField(text("右侧修改时间 UTC")) << ','
+                   << csvField(text("说明")) << '\n';
+            for (const FolderEntry& entry : entries) {
+                stream << csvField(statusName(entry.status)) << ','
+                       << csvField(entry.relativePath) << ','
+                       << csvField(entry.leftPath) << ','
+                       << csvField(entry.rightPath) << ','
+                       << csvField(sizeField(entry.leftSize)) << ','
+                       << csvField(sizeField(entry.rightSize)) << ','
+                       << csvField(modifiedField(entry.leftModifiedMs)) << ','
+                       << csvField(modifiedField(entry.rightModifiedMs)) << ','
+                       << csvField(entry.detail) << '\n';
+            }
+            stream.flush();
+            if (stream.status() != QTextStream::Ok) {
+                if (streamErr) *streamErr = text("写入流失败。");
+                return false;
+            }
+            return true;
+        },
+        nullptr,
+        &writeErr);
+    if (!ok) {
+        if (error) *error = text("无法保存文件夹报告：") + writeErr;
         return false;
     }
     return true;
@@ -256,18 +258,9 @@ bool saveFolderReportHtml(const QString& path,
                           const QVector<FolderEntry>& entries,
                           QString* error)
 {
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        if (error) {
-            *error = text("无法写入文件夹 HTML 报告：") + file.errorString();
-        }
-        return false;
-    }
-    const QByteArray bytes = buildFolderReportHtml(leftRoot, rightRoot, entries).toUtf8();
-    if (file.write(bytes) != bytes.size() || !file.commit()) {
-        if (error) {
-            *error = text("无法保存文件夹 HTML 报告：") + file.errorString();
-        }
+    QString writeErr;
+    if (!atomicwriter::writeBytes(path, buildFolderReportHtml(leftRoot, rightRoot, entries).toUtf8(), &writeErr)) {
+        if (error) *error = text("无法写入文件夹 HTML 报告：") + writeErr;
         return false;
     }
     return true;

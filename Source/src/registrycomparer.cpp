@@ -1,5 +1,6 @@
 #include "registrycomparer.h"
 
+#include "atomicdocumentwriter.h"
 #include "tablecomparer.h"
 
 #include <QDateTime>
@@ -8,7 +9,6 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QMap>
-#include <QSaveFile>
 #include <QTemporaryDir>
 #include <QStringConverter>
 #include <QTextStream>
@@ -658,16 +658,14 @@ bool exportRegistryPatch(const QVector<RegistryDifference>& differences,
         content += QStringLiteral("\r\n");
     }
 
-    QSaveFile out(outputPath);
-    if (!out.open(QIODevice::WriteOnly)) {
-        if (error) *error = text("无法创建注册表补丁文件：") + out.errorString();
-        return false;
-    }
-    const char bom[2] = { static_cast<char>(0xFF), static_cast<char>(0xFE) };
     QStringEncoder encoder(QStringConverter::Utf16LE);
-    const QByteArray encoded = encoder.encode(content);
-    if (out.write(bom, 2) != 2 || out.write(encoded) != encoded.size() || !out.commit()) {
-        if (error) *error = text("写入注册表补丁文件失败：") + out.errorString();
+    QByteArray payload;
+    payload.append(static_cast<char>(0xFF));
+    payload.append(static_cast<char>(0xFE));
+    payload.append(encoder.encode(content));
+    QString writeErr;
+    if (!atomicwriter::writeBytes(outputPath, payload, &writeErr)) {
+        if (error) *error = text("写入注册表补丁文件失败：") + writeErr;
         return false;
     }
     return true;

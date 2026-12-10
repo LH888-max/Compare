@@ -102,8 +102,8 @@ bool CompareWindow::openStartup()
     const QString page = apptheme::startupPage();
     if (page == QLatin1String("binary")) {
         openSession(QStringLiteral("binary"));
-        if (auto* bin = activeBinaryPage()) {
-            bin->setStatusMessage(
+        if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
+            wf->setDropStatus(
                 text("已打开新的二进制比较页，请选择左右文件后按 F5 开始比较；需要会话主页可点击左上角“主页”。"));
         }
         return activeSessionIndex() >= 0
@@ -541,17 +541,14 @@ void CompareWindow::bindChild(int index,
 }
 
 void CompareWindow::detachChildren(const QString& parentId,
-                                   const FolderCompareDialog* keepExisting)
+                                   const QWidget* keepExisting)
 {
-    if (parentId.isEmpty()) {
-        return;
-    }
+    if (parentId.isEmpty()) return;
+    const auto* keepFolder = qobject_cast<const FolderCompareDialog*>(keepExisting);
     for (int i = 0; i < sessions_.size(); ++i) {
         OpenSession& s = sessions_[i];
-        if (s.parentId != parentId) {
-            continue;
-        }
-        if (keepExisting && !s.relPath.isEmpty() && keepExisting->findByRel(s.relPath).valid()) {
+        if (s.parentId != parentId) continue;
+        if (keepFolder && !s.relPath.isEmpty() && keepFolder->findByRel(s.relPath).valid()) {
             updateSessionTab(i);
             continue;
         }
@@ -596,7 +593,8 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath,
                 return true;
             }
         }
-        if (auto* bin = ensureBinaryPage()) {
+        openSession(QStringLiteral("binary"));
+        if (auto* bin = qobject_cast<BinaryComparePage*>(workflowStack_->currentWidget())) {
             bin->previewSingleSide(isRight, targetPath);
             finishChild();
             bin->setStatusMessage(text("已从") + sourceName + text("打开单侧二进制预览。"));
@@ -631,7 +629,8 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath,
         }
     }
 
-    if (auto* bin = ensureBinaryPage()) {
+    openSession(QStringLiteral("binary"));
+    if (auto* bin = qobject_cast<BinaryComparePage*>(workflowStack_->currentWidget())) {
         finishChild();
         bin->setStatusMessage(text("已从") + sourceName
                                   + text("载入两个文件，正在自动比较。"));
@@ -714,8 +713,13 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
         return;
     }
 
-    if (auto* bin = ensureBinaryPage()) {
-        bin->dropFiles({normalized}, rightSide);
+    if (activeSessionIndex() < 0
+        || sessions_.at(activeSessionIndex()).workflowId != QLatin1String("binary")
+        || workflowStack_->currentWidget() != sessions_.at(activeSessionIndex()).page) {
+        openSession(QStringLiteral("binary"));
+    }
+    if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
+        wf->handleDropPaths({normalized}, nullptr, QPointF(-1, -1), rightSide);
     }
 }
 
@@ -889,38 +893,26 @@ void CompareWindow::openFolderFiles(const QString& leftPath, const QString& righ
 void CompareWindow::openFolderAsText(const QString& leftPath, const QString& rightPath)
 {
     FolderCompareDialog* folder = qobject_cast<FolderCompareDialog*>(sender());
-    if (!folder && workflowStack_) {
-        folder = qobject_cast<FolderCompareDialog*>(workflowStack_->currentWidget());
-    }
+    if (!folder && workflowStack_) folder = qobject_cast<FolderCompareDialog*>(workflowStack_->currentWidget());
     QString parentId;
     QString relPath;
     if (folder) {
         for (const OpenSession& s : sessions_) {
-            if (s.page == folder) {
-                parentId = s.sessionId;
-                break;
-            }
+            if (s.page == folder) { parentId = s.sessionId; break; }
         }
         relPath = folder->findFile(leftPath, rightPath).relPath;
     }
-    if (relPath.isEmpty()) {
-        const QString p = !leftPath.isEmpty() ? leftPath : rightPath;
-        relPath = QFileInfo(p).fileName();
-    }
+    if (relPath.isEmpty()) relPath = QFileInfo(!leftPath.isEmpty() ? leftPath : rightPath).fileName();
     openSession(QStringLiteral("text"));
     auto* td = qobject_cast<TextCompareDialog*>(workflowStack_->currentWidget());
-    if (!td) {
-        return;
-    }
+    if (!td) return;
     if (leftPath.isEmpty() != rightPath.isEmpty()) {
         const bool isRight = leftPath.isEmpty();
         td->previewSingleSide(isRight, isRight ? rightPath : leftPath);
     } else {
         td->openPair(leftPath, rightPath);
     }
-    if (!parentId.isEmpty()) {
-        bindChild(activeSessionIndex(), parentId, relPath, leftPath, rightPath);
-    }
+    if (!parentId.isEmpty()) bindChild(activeSessionIndex(), parentId, relPath, leftPath, rightPath);
 }
 
 void CompareWindow::openArchiveFiles(const QString& leftPath, const QString& rightPath)
@@ -933,7 +925,8 @@ void CompareWindow::openTextOffsets(const QString& leftPath,
                                     quint64 offsetA,
                                     quint64 offsetB)
 {
-    if (auto* bin = ensureBinaryPage()) {
+    openSession(QStringLiteral("binary"));
+    if (auto* bin = qobject_cast<BinaryComparePage*>(workflowStack_->currentWidget())) {
         bin->openAtOffsets(leftPath, rightPath, offsetA, offsetB);
     }
 }

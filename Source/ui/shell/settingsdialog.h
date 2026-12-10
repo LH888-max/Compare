@@ -8,6 +8,7 @@ class QCheckBox;
 class QComboBox;
 class QKeySequenceEdit;
 class QLabel;
+class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
@@ -29,6 +30,7 @@ private:
     void saveFormatSettings();
     void savePaletteAndShortcuts();
     void resetFormatChecks();
+    void refreshSessionDefaultsTable();
     void updateFontPreview();
     void checkShortcutConflicts();
     bool previewPaletteDark() const;
@@ -44,7 +46,10 @@ private:
     QLabel* monoSizeLabel_;
     QPlainTextEdit* fontPreview_;
     QVector<QCheckBox*> formatChecks_;
+    QVector<QLineEdit*> formatMaskEdits_;
     QVector<QString> formatIds_;
+    QTableWidget* defaultsTable_ = nullptr;
+    QPushButton* clearAllDefaultsBtn_ = nullptr;
     QVector<QColor> pendingDiffColorsLight_;
     QVector<QColor> pendingDiffColorsDark_;
     bool paletteDirtyLight_ = false;

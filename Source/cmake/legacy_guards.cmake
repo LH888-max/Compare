@@ -314,7 +314,7 @@ bfc_assert_guard_ratchet(
     NAME "Shell_ConcretePageTypeRefs"
     FILES ${BFC_SHELL_SOURCE_FILES}
     REGEX "${BFC_REGEX_SHELL_CONCRETE_TYPES}"
-    QUOTA 66
+    QUOTA 57
     DELETE_IN "v6.2.0-4"
     HINT "Use IWorkflowPage* c = workflowContract(page) instead of referencing concrete page/dialog types in Source/ui/shell/. Do NOT switch cast syntax to bypass this guard."
 )
@@ -398,26 +398,13 @@ bfc_assert_guard_ratchet(
     EXCLUDE "atomicdocumentwriter.cpp"
     REGEX "QSaveFile"
     COUNT_MODE FILE_COUNT
-    QUOTA 11
-    DELETE_IN "v6.2.0-4"
+    QUOTA 0
     HINT "Migrate new/modified core writers to atomicwriter::writeStream / writeBytes instead of using QSaveFile directly."
 )
 
 # 6. Core QSaveFile debt table WITH mandatory DELETE_IN milestone batch (AGENTS.md §5.3)
 # Format: "<filename>|<delete_in_batch>"
-set(BFC_QSAVEFILE_SRC_DEBT_TABLE
-    "archivecomparer.cpp|v6.2.0-4"
-    "binaryreport.cpp|v6.2.0-4"
-    "commandline.cpp|v6.2.0-4"
-    "executablereport.cpp|v6.2.0-4"
-    "foldercomparer.cpp|v6.2.0-4"
-    "foldercopy.cpp|v6.2.0-4"
-    "folderoperation.cpp|v6.2.0-4"
-    "folderreport.cpp|v6.2.0-4"
-    "mediareport.cpp|v6.2.0-4"
-    "registrycomparer.cpp|v6.2.0-4"
-    "registryreport.cpp|v6.2.0-4"
-)
+set(BFC_QSAVEFILE_SRC_DEBT_TABLE)
 set(BFC_QSAVEFILE_ALLOWED_NAMES "atomicdocumentwriter.cpp")
 foreach(entry IN LISTS BFC_QSAVEFILE_SRC_DEBT_TABLE)
     string(REPLACE "|" ";" parts "${entry}")

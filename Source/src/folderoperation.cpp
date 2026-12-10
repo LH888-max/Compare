@@ -1,5 +1,6 @@
 #include "folderoperation.h"
 
+#include "atomicdocumentwriter.h"
 #include "foldercopy.h"
 
 #include <QCryptographicHash>
@@ -8,10 +9,10 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QIODevice>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSaveFile>
 #include <QStandardPaths>
 #include <QRandomGenerator>
 
@@ -474,23 +475,24 @@ bool backupExistingFile(const QString& targetPath,
         *error = text("覆盖前备份失败，无法读取原文件：") + targetPath;
         return false;
     }
-    QSaveFile dst(backupPath);
-    if (!dst.open(QIODevice::WriteOnly)) {
-        *error = text("覆盖前备份失败，无法写入备份文件：") + backupPath;
-        return false;
-    }
-    QByteArray buf(256 * 1024, Qt::Uninitialized);
-    while (!src.atEnd()) {
-        const qint64 n = src.read(buf.data(), buf.size());
-        if (n < 0 || (n > 0 && dst.write(buf.constData(), n) != n)) {
-            dst.cancelWriting();
-            *error = text("覆盖前备份失败，写入中断：") + backupPath;
-            return false;
-        }
-    }
-    if (!dst.commit()) {
-        dst.cancelWriting();
-        *error = text("覆盖前备份失败，无法提交备份文件：") + backupPath;
+    QString writeErr;
+    const bool ok = atomicwriter::writeStream(
+        backupPath,
+        [&src, &backupPath](QIODevice& dst, QString* streamErr) {
+            QByteArray buf(256 * 1024, Qt::Uninitialized);
+            while (!src.atEnd()) {
+                const qint64 n = src.read(buf.data(), buf.size());
+                if (n < 0 || (n > 0 && dst.write(buf.constData(), n) != n)) {
+                    if (streamErr) *streamErr = text("覆盖前备份失败，写入中断：") + backupPath;
+                    return false;
+                }
+            }
+            return true;
+        },
+        nullptr,
+        &writeErr);
+    if (!ok) {
+        *error = text("覆盖前备份失败：") + writeErr;
         return false;
     }
     return true;
@@ -775,13 +777,8 @@ bool savePlan(const QString& path, const Plan& plan, QString* error)
         if (error) *error = text("文件操作恢复记录超过 32 MiB 安全上限：") + path;
         return false;
     }
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly)) {
-        if (error) *error = text("无法写入文件操作恢复记录：") + path;
-        return false;
-    }
-    if (file.write(data) != data.size() || !file.commit()) {
-        file.cancelWriting();
+    QString writeErr;
+    if (!atomicwriter::writeBytes(path, data, &writeErr)) {
         if (error) *error = text("无法保存文件操作恢复记录：") + path;
         return false;
     }

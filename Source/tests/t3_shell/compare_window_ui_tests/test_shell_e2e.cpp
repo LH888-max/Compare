@@ -5,10 +5,12 @@
 #include "comparewindow.h"
 #include "foldercomparedialog.h"
 #include "foldermergedialog.h"
+#include "formatregistry.h"
 #include "hexviewwidget.h"
 #include "imagecomparedialog.h"
 #include "iworkflowpage.h"
 #include "preferencesbus.h"
+#include "sessiondefaults.h"
 #include "settingsdialog.h"
 #include "tablecomparedialog.h"
 #include "textcomparedialog.h"
@@ -92,6 +94,7 @@ private slots:
     void alignedLiveEditAdoptUndoSaveE2e();
     void tableGridEditXlsxAndSessionRoundTripE2e();
     void imageAutoAlignSideRotateFlickerAndSessionRoundTripE2e();
+    void sessionDefaultsAndCustomMasksE2e();
 };
 
 void ShellE2ETests::folderMergeToTextMergeRoundTrip()
@@ -861,6 +864,97 @@ void ShellE2ETests::imageAutoAlignSideRotateFlickerAndSessionRoundTripE2e()
     const QJsonObject restoredState = reloadedImg->sessionState();
     QCOMPARE(restoredState.value(QStringLiteral("imageRightRotation")).toInt(), 270);
     QCOMPARE(restoredState.value(QStringLiteral("imageFlickerIntervalMs")).toInt(), 250);
+}
+
+void ShellE2ETests::sessionDefaultsAndCustomMasksE2e()
+{
+    sessiondefaults::clearAllDefaults();
+    formatregistry::reset();
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString txtA = dir.filePath(QStringLiteral("def_a.txt"));
+    const QString txtB = dir.filePath(QStringLiteral("def_b.txt"));
+    const QString csvA = dir.filePath(QStringLiteral("mask_a.mycsv"));
+    const QString csvB = dir.filePath(QStringLiteral("mask_b.mycsv"));
+    QVERIFY(writeBytes(txtA, "Alpha\n"));
+    QVERIFY(writeBytes(txtB, "alpha\n"));
+    QVERIFY(writeBytes(csvA, "col1,col2\n1,10\n"));
+    QVERIFY(writeBytes(csvB, "col1,col2\n1,20\n"));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    window.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(stack != nullptr && tabs != nullptr);
+    auto* text1 = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(text1 != nullptr);
+    text1->setInputPath(false, txtA);
+    text1->setInputPath(true, txtB);
+    auto* ignoreCase1 = text1->findChild<QCheckBox*>(QStringLiteral("textIgnoreCase"));
+    auto* ignoreWs1 = text1->findChild<QCheckBox*>(QStringLiteral("textIgnoreWhitespace"));
+    QVERIFY(ignoreCase1 != nullptr && ignoreWs1 != nullptr);
+    ignoreCase1->setChecked(true);
+    ignoreWs1->setChecked(true);
+    QCoreApplication::processEvents();
+
+    // Save active text rules as new-session default template
+    QVERIFY(window.saveActiveSessionAsDefault());
+    QVERIFY(sessiondefaults::hasDefaultState(QStringLiteral("text")));
+
+    // Open a brand-new text session: rules auto-applied, transient paths stripped, tab starts clean
+    window.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+    auto* text2 = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(text2 != nullptr && text2 != text1);
+    const QJsonObject st2 = text2->workflowSessionState();
+    QCOMPARE(st2.value(QStringLiteral("textIgnoreCase")).toBool(), true);
+    QCOMPARE(st2.value(QStringLiteral("textIgnoreWhitespace")).toBool(), true);
+    QVERIFY(st2.value(QStringLiteral("textLeftPath")).toString().trimmed().isEmpty());
+    QVERIFY(st2.value(QStringLiteral("textRightPath")).toString().trimmed().isEmpty());
+    QVERIFY2(!tabs->tabText(tabs->currentIndex()).endsWith(QLatin1Char('*')),
+             qPrintable(QStringLiteral("New tab with default template should start clean, got: ")
+                        + tabs->tabText(tabs->currentIndex())));
+
+    // Open SettingsDialog via menu action: clear text default & add custom *.mycsv mask to table
+    auto* settingsAct = window.findChild<QAction*>(QStringLiteral("settingsAction"));
+    QVERIFY(settingsAct != nullptr);
+    settingsAct->trigger();
+    SettingsDialog* dlg = window.findChild<SettingsDialog*>(QStringLiteral("settingsDialog"));
+    QTRY_VERIFY(dlg != nullptr);
+
+    auto* clearTextDefaultBtn = dlg->findChild<QPushButton*>(QStringLiteral("clearDefault_text"));
+    auto* tableMaskEdit = dlg->findChild<QLineEdit*>(QStringLiteral("formatMasks_table"));
+    QVERIFY(clearTextDefaultBtn != nullptr && tableMaskEdit != nullptr);
+    QVERIFY(clearTextDefaultBtn->isEnabled());
+    clearTextDefaultBtn->click();
+    QVERIFY(!sessiondefaults::hasDefaultState(QStringLiteral("text")));
+
+    tableMaskEdit->setText(tableMaskEdit->text() + QStringLiteral(" *.mycsv"));
+    dlg->accept();
+    QCoreApplication::processEvents();
+
+    // Next new text session reverts to factory defaults (ignoreCase == false)
+    window.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+    auto* text3 = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(text3 != nullptr);
+    QCOMPARE(text3->workflowSessionState().value(QStringLiteral("textIgnoreCase")).toBool(), false);
+
+    // Routing two *.mycsv files through CompareWindow opens TableCompareDialog
+    QVERIFY(window.openExplorerComparison(QStringList() << csvA << csvB));
+    QCoreApplication::processEvents();
+    auto* routedTable = qobject_cast<TableCompareDialog*>(stack->currentWidget());
+    QVERIFY2(routedTable != nullptr, "Custom *.mycsv mask saved in SettingsDialog should route to TableCompareDialog");
+    QTRY_VERIFY_WITH_TIMEOUT(!routedTable->busy(), 5000);
+
+    // Clean up persisted state
+    formatregistry::reset();
+    sessiondefaults::clearAllDefaults();
 }
 
 int main(int argc, char** argv)
