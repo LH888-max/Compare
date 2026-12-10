@@ -2,6 +2,8 @@
 
 #include "asynctaskhost.h"
 #include "formatregistry.h"
+#include "mediacover.h"
+#include "mediacoverpanel.h"
 #include "printbus.h"
 #include "mediareport.h"
 #include "pairedresultview.h"
@@ -213,6 +215,7 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
       exportButton_(new QPushButton(text("导出 CSV"), this)),
       differencesOnlyCheck_(new QCheckBox(text("仅显示不同标签"), this)),
       allButton_(new QToolButton(this)), differencesButton_(new QToolButton(this)),
+      coverButton_(new QToolButton(this)),
       swapButton_(new QToolButton(this)),
       startAction_(new QAction(text("重新比较"), this)),
       cancelAction_(new QAction(text("取消"), this)),
@@ -222,6 +225,7 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
       differencesAction_(new QAction(text("仅显示差异"), this)),
       progressBar_(nullptr),
       statusLabel_(nullptr),
+      coverPanel_(new MediaCoverPanel(this)),
       pairedResults_(new PairedResultView(this)),
       table_(0),
       model_(new MediaResultModel(this)),
@@ -260,11 +264,13 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
     const QList<QPair<QToolButton*, QPair<QString, QString>>> taskButtons = {
         {allButton_, {QStringLiteral("mediaAll"), text("全部")}},
         {differencesButton_, {QStringLiteral("mediaDiffs"), text("差异")}},
+        {coverButton_, {QStringLiteral("mediaCoverToggleButton"), text("封面")}},
         {swapButton_, {QStringLiteral("mediaSwap"), text("交换")}}
     };
     for (const auto& taskButton : taskButtons) { taskButton.first->setObjectName(taskButton.second.first); taskButton.first->setText(taskButton.second.second); }
     allButton_->setCheckable(true); allButton_->setChecked(true); differencesButton_->setCheckable(true);
-    for (QToolButton* pill : {allButton_, differencesButton_}) {
+    coverButton_->setCheckable(true);
+    for (QToolButton* pill : {allButton_, differencesButton_, coverButton_}) {
         pill->setProperty("filterPill", true);
     }
     progressBar_->setObjectName(QStringLiteral("mediaProgress"));
@@ -308,6 +314,7 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
         QStringLiteral("mediaCommandBar"), this);
     controls->addButton(allButton_, ResponsiveCommandBar::Essential, text("全部"));
     controls->addButton(differencesButton_, ResponsiveCommandBar::Essential, text("差异"));
+    controls->addButton(coverButton_, ResponsiveCommandBar::WideOnly, text("封面"));
     pairedResults_->attachNav(controls);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
@@ -334,7 +341,9 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(0);
-    sessionContentLayout->addWidget(pairedResults_);
+    coverPanel_->setVisible(false);
+    sessionContentLayout->addWidget(coverPanel_);
+    sessionContentLayout->addWidget(pairedResults_, 1);
 
     auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathsWidget, this);
     sessionHeader->addExtension(sessionAdvancedRow);
@@ -375,6 +384,7 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
             this, &MediaCompareDialog::populateTable);
     connect(allButton_, &QToolButton::clicked, this, [this]() { differencesOnlyCheck_->setChecked(false); allButton_->setChecked(true); differencesButton_->setChecked(false); });
     connect(differencesButton_, &QToolButton::clicked, this, [this]() { differencesOnlyCheck_->setChecked(true); differencesButton_->setChecked(true); allButton_->setChecked(false); });
+    connect(coverButton_, &QToolButton::toggled, coverPanel_, &QWidget::setVisible);
     connect(swapButton_, &QToolButton::clicked, this, &MediaCompareDialog::swapSides);
     workflowux::configureExport(exportButton_, text("全部已读取的媒体标签和流字段"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
@@ -530,32 +540,59 @@ void MediaCompareDialog::startCompare()
         return;
     }
     result_ = mediacompare::MediaCompareResult();
+    coverPanel_->clearCovers();
     model_->refresh(0, differencesOnlyCheck_->isChecked());
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在读取媒体元数据..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
-    auto resultBox = std::make_shared<mediacompare::MediaCompareResult>();
+    struct MediaJobPayload {
+        mediacompare::MediaCompareResult result;
+        mediacompare::CoverArtInfo leftCover;
+        mediacompare::CoverArtInfo rightCover;
+        QImage leftThumb;
+        QImage rightThumb;
+    };
+    auto payload = std::make_shared<MediaJobPayload>();
     taskHost_->start(
-        [leftPath, rightPath, resultBox](
+        [leftPath, rightPath, payload](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter& report) {
-            *resultBox = mediacompare::compareMediaTags(
+            payload->result = mediacompare::compareMediaTags(
                 leftPath, rightPath,
                 [&canceled]() { return canceled.load(std::memory_order_acquire); },
                 [&report](const mediacompare::MediaProgress& progress) {
                     report(progress.filesProcessed, progress.filesTotal,
                            QString::number(progress.metadataBytesRead));
                 });
+            if (payload->result.ok && !canceled.load(std::memory_order_acquire)) {
+                payload->leftCover = mediacompare::extractCoverArt(leftPath);
+                payload->rightCover = mediacompare::extractCoverArt(rightPath);
+                auto decodeThumb = [](const mediacompare::CoverArtInfo& info) {
+                    if (!info.present || info.imageBytes.isEmpty()) return QImage();
+                    QImage img = QImage::fromData(info.imageBytes);
+                    return img.isNull() ? QImage()
+                                        : img.scaled(96, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                };
+                payload->leftThumb = decodeThumb(payload->leftCover);
+                payload->rightThumb = decodeThumb(payload->rightCover);
+            }
             comparetask::AsyncTaskOutcome out;
-            out.ok = resultBox->ok;
-            out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
-            out.error = resultBox->error.isEmpty() ? text("无法完成媒体比较。") : resultBox->error;
+            out.ok = payload->result.ok;
+            out.canceled = payload->result.canceled || canceled.load(std::memory_order_acquire);
+            out.error = payload->result.error.isEmpty() ? text("无法完成媒体比较。") : payload->result.error;
             return out;
         },
-        [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
-            if (out.canceled || resultBox->canceled) comparisonCanceled();
-            else if (!out.ok || !resultBox->ok) comparisonFailed(out.error);
-            else comparisonCompleted(*resultBox);
+        [this, payload](const comparetask::AsyncTaskOutcome& out) {
+            if (out.canceled || payload->result.canceled) comparisonCanceled();
+            else if (!out.ok || !payload->result.ok) comparisonFailed(out.error);
+            else {
+                coverPanel_->setCovers(payload->leftCover, payload->leftThumb,
+                                       payload->rightCover, payload->rightThumb);
+                if (coverPanel_->hasAnyCover()) {
+                    coverButton_->setChecked(true);
+                }
+                comparisonCompleted(payload->result);
+            }
             setRunning(false);
         },
         [this](int done, int total, const QString& bytesStr) {

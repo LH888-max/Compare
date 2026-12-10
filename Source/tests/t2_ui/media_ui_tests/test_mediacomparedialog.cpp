@@ -2,9 +2,11 @@
 #include "bfc_ui_test_support.h"
 
 #include <QApplication>
+#include <QBuffer>
 #include <QCheckBox>
 #include <QEventLoop>
 #include <QFile>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -215,6 +217,59 @@ int main(int argc, char* argv[])
     }
     failures += !require(foundEmptyTitle,
                          "difference-only filter should keep an empty field missing on the other side");
+
+    // v6.2.0-4b: Embedded cover art side-by-side preview panel
+    {
+        auto makePngMp3 = [](const QString& title, const QColor& color) {
+            QImage img(12, 12, QImage::Format_ARGB32);
+            img.fill(color);
+            QByteArray png;
+            QBuffer buf(&png);
+            buf.open(QIODevice::WriteOnly);
+            img.save(&buf, "PNG");
+
+            const QByteArray tPayload = QByteArray(1, '\3') + title.toUtf8();
+            QByteArray tFrame("TIT2", 4);
+            appendBigEndian32(&tFrame, static_cast<quint32>(tPayload.size()));
+            tFrame += QByteArray(2, '\0') + tPayload;
+
+            QByteArray aPayload;
+            aPayload.append('\0');
+            aPayload.append("image/png");
+            aPayload.append('\0');
+            aPayload.append('\3');
+            aPayload.append('\0');
+            aPayload += png;
+            QByteArray aFrame("APIC", 4);
+            appendBigEndian32(&aFrame, static_cast<quint32>(aPayload.size()));
+            aFrame += QByteArray(2, '\0') + aPayload;
+
+            const QByteArray frames = tFrame + aFrame;
+            QByteArray data("ID3\3\0\0", 6);
+            data.append(static_cast<char>((frames.size() >> 21) & 0x7f));
+            data.append(static_cast<char>((frames.size() >> 14) & 0x7f));
+            data.append(static_cast<char>((frames.size() >> 7) & 0x7f));
+            data.append(static_cast<char>(frames.size() & 0x7f));
+            data += frames;
+            return data;
+        };
+        failures += !require(writeFile(left, makePngMp3(QStringLiteral("Cover"), QColor(220, 40, 40)))
+                                 && writeFile(right, makePngMp3(QStringLiteral("Cover"), QColor(40, 80, 220))),
+                             "cover art MP3 UI fixtures should be written");
+        failures += !require(QMetaObject::invokeMethod(&dialog, "startCompare", Qt::DirectConnection),
+                             "cover art comparison should start");
+        timeout.start();
+        loop.exec();
+        QApplication::processEvents();
+        auto* coverPanel = dialog.findChild<QWidget*>(QStringLiteral("mediaCoverPanel"));
+        auto* diffBadge = dialog.findChild<QLabel*>(QStringLiteral("mediaCoverDiffBadge"));
+        auto* leftInfo = dialog.findChild<QLabel*>(QStringLiteral("mediaLeftCoverInfo"));
+        failures += !require(coverPanel != nullptr && coverPanel->isVisible()
+                                 && diffBadge != nullptr && diffBadge->text().contains(QString::fromUtf8("封面不同"))
+                                 && leftInfo != nullptr && leftInfo->text().contains(QStringLiteral("12×12"))
+                                 && leftInfo->text().contains(QStringLiteral("PNG")),
+                             "MediaCompareDialog should auto-show side-by-side cover panel with PNG dimensions and diff badge");
+    }
 
     if (failures == 0) {
         std::cout << "All media compare dialog tests passed" << std::endl;

@@ -13,6 +13,7 @@
 namespace comparetask {
 class AsyncTaskHost;
 }
+class MediaCoverPanel;
 class MediaResultModel;
 class PairedResultView;
 class QCheckBox;
@@ -118,6 +119,7 @@ private:
     QCheckBox* differencesOnlyCheck_;
     QToolButton* allButton_;
     QToolButton* differencesButton_;
+    QToolButton* coverButton_;
     QToolButton* swapButton_;
     QAction* startAction_;
     QAction* cancelAction_;
@@ -127,6 +129,7 @@ private:
     QAction* differencesAction_;
     QProgressBar* progressBar_;
     QLabel* statusLabel_;
+    MediaCoverPanel* coverPanel_;
     PairedResultView* pairedResults_;
     QTableView* table_;
     MediaResultModel* model_;

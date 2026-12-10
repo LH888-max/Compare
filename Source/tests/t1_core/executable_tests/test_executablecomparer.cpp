@@ -1,7 +1,9 @@
 #include "executablecomparer.h"
+#include "peauthenticode.h"
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 
 #include <iostream>
@@ -110,9 +112,32 @@ int main(int argc, char* argv[])
         const auto k32Res = executablecompare::compareExecutables(kernel32, kernel32);
         failures += !require(k32Res.ok && k32Res.equal
                                  && k32Res.left.fields.contains(QString::fromUtf8("PE/Export/导出数量"))
-                                 && k32Res.left.fields.contains(QString::fromUtf8("PE/Export/导出符号")),
-                             "Windows system DLL should expose PE export directory fields");
+                                 && k32Res.left.fields.contains(QString::fromUtf8("PE/Export/模块名"))
+                                 && k32Res.left.fields.contains(QString::fromUtf8("PE/Export/序号基址"))
+                                 && k32Res.left.fields.contains(QString::fromUtf8("PE/Export/按名导出数"))
+                                 && k32Res.left.fields.contains(QString::fromUtf8("PE/Export/导出符号"))
+                                 && k32Res.left.fields.value(QString::fromUtf8("PE/Export/导出符号"))
+                                        .contains(QStringLiteral("(#"))
+                                 && k32Res.left.fields.value(QString::fromUtf8("PE/Export/导出符号摘要 SHA-256"))
+                                        .size() == 64,
+                             "Windows system DLL should expose deep PE export table metadata, ordinals, and SHA-256 digest");
     }
+    const QString ntoskrnl = QStringLiteral("C:/Windows/System32/ntoskrnl.exe");
+    if (QFileInfo::exists(ntoskrnl)) {
+        const auto ntRes = executablecompare::compareExecutables(ntoskrnl, ntoskrnl);
+        const auto sigInfo = executablecompare::inspectAuthenticodeSignature(ntoskrnl);
+        failures += !require(ntRes.ok && ntRes.equal && sigInfo.parsed
+                                 && !sigInfo.subjectName.isEmpty()
+                                 && !sigInfo.issuerName.isEmpty()
+                                 && sigInfo.thumbprintSha1.size() == 40
+                                 && ntRes.left.fields.contains(QString::fromUtf8("PE/Signature/签名者主题"))
+                                 && ntRes.left.fields.contains(QString::fromUtf8("PE/Signature/颁发者"))
+                                 && ntRes.left.fields.contains(QString::fromUtf8("PE/Signature/证书指纹 SHA-1")),
+                             "embedded-signed Windows kernel PE should expose Authenticode signer subject, issuer, and SHA-1 thumbprint");
+    }
+    const auto unsignedSig = executablecompare::inspectAuthenticodeSignature(leftPath);
+    failures += !require(!unsignedSig.parsed && !unsignedSig.hasEmbeddedSignature,
+                         "unsigned local test binary should report no embedded Authenticode signature cleanly");
 #endif
     failures += !require(!progress.isEmpty()
                          && progress.last().filesProcessed == 2

@@ -89,6 +89,10 @@ public:
     void printPreview();
     void promptExportPdf();
     Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
+    Q_INVOKABLE bool extractPathTo(bool rightSide,
+                                   const QString& entryPath,
+                                   bool isDirectory,
+                                   const QString& targetDir);
 
 signals:
     void busyChanged();
@@ -116,6 +120,10 @@ private:
     void setRunning(bool running);
     void populateTable();
     void rebuildTreeView();
+    void setupExtractContextMenus();
+    bool selectedArchiveTarget(QString* outPath, bool* outIsDir,
+                               bool* outHasLeft, bool* outHasRight) const;
+    void promptExtractSelected(bool rightSide);
 
     QLineEdit* leftEdit_;
     QLineEdit* rightEdit_;
@@ -126,6 +134,8 @@ private:
     QPushButton* startButton_;
     QPushButton* cancelButton_;
     QPushButton* exportButton_;
+    QPushButton* extractLeftButton_;
+    QPushButton* extractRightButton_;
     QComboBox* filterCombo_;
     QProgressBar* progressBar_;
     QLabel* statusLabel_;

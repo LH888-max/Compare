@@ -124,6 +124,8 @@ target_link_libraries(bfc_io PUBLIC bfc_domain)
 add_library(bfc_algorithms STATIC
     src/archivecomparer.cpp
     src/archivecomparer.h
+    src/archiveextract.cpp
+    src/archiveextract.h
     src/executablecomparer.cpp
     src/executablecomparer.h
     src/filecomparer.cpp
@@ -152,6 +154,10 @@ add_library(bfc_algorithms STATIC
     src/imagemetadata.h
     src/mediacomparer.cpp
     src/mediacomparer.h
+    src/mediacover.cpp
+    src/mediacover.h
+    src/peauthenticode.cpp
+    src/peauthenticode.h
     src/registrycomparer.cpp
     src/registrycomparer.h
     src/tablecomparer.cpp
@@ -171,7 +177,7 @@ add_library(bfc_algorithms STATIC
 target_compile_options(bfc_algorithms PRIVATE /utf-8)
 target_link_libraries(bfc_algorithms
     PUBLIC bfc_io Qt6::Gui
-    PRIVATE Qt6::Core5Compat Qt6::GuiPrivate Qt6::ZlibPrivate version
+    PRIVATE Qt6::Core5Compat Qt6::GuiPrivate Qt6::ZlibPrivate version crypt32
 )
 
 # --- Layer 3: bfc_execution (task lifecycle, cancellation, workers, sinks) ---
@@ -214,6 +220,8 @@ add_library(bfc_infrastructure STATIC
     src/mediareport.h
     src/registryreport.cpp
     src/registryreport.h
+    src/regsnapshot.cpp
+    src/regsnapshot.h
     src/tableadapter.cpp
     src/tableadapter.h
     src/tablereport.cpp
@@ -226,7 +234,7 @@ add_library(bfc_infrastructure STATIC
 target_compile_options(bfc_infrastructure PRIVATE /utf-8)
 target_link_libraries(bfc_infrastructure
     PUBLIC bfc_execution
-    PRIVATE bfc_qxlsx Qt6::Core5Compat
+    PRIVATE bfc_qxlsx Qt6::Core5Compat advapi32
 )
 
 # --- Layer 5: bfc_application (headless CLI & workflow orchestration) ---
@@ -367,12 +375,16 @@ target_link_libraries(bfc_ui_image PUBLIC bfc_ui_kit)
 add_library(bfc_ui_viewers STATIC
     ui/viewers/archivecomparedialog.cpp
     ui/viewers/archivecomparedialog.h
+    ui/viewers/archivecomparedialog_extract.cpp
     ui/viewers/executablecomparedialog.cpp
     ui/viewers/executablecomparedialog.h
     ui/viewers/mediacomparedialog.cpp
     ui/viewers/mediacomparedialog.h
+    ui/viewers/mediacoverpanel.cpp
+    ui/viewers/mediacoverpanel.h
     ui/viewers/registrycomparedialog.cpp
     ui/viewers/registrycomparedialog.h
+    ui/viewers/registrycomparedialog_live.cpp
 )
 target_include_directories(bfc_ui_viewers PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
 target_compile_options(bfc_ui_viewers PRIVATE /utf-8)

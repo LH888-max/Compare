@@ -470,13 +470,12 @@ set(BFC_LEGACY_LINE_CEILINGS
     "ui/kit/apptheme.cpp|1430|v6.2.0-4"
     "src/mediacomparer.cpp|1143|v6.2.0-4"
     "ui/shell/comparewindow.cpp|1128|v6.2.0-4"
-    "ui/viewers/archivecomparedialog.cpp|1073|v6.2.0-4"
+    "ui/viewers/archivecomparedialog.cpp|953|v6.2.0-4"
     "ui/binary/binarycomparepage_ops.cpp|1072|v6.2.0-4"
     "ui/shell/comparewindow_sessions.cpp|1069|v6.2.0-4"
     "src/folderoperation.cpp|1056|v6.2.0-4"
     "src/foldercomparer.cpp|1033|v6.2.0-4"
     "ui/shell/comparewindow_navigation.cpp|940|v6.2.0-4"
-    "ui/viewers/registrycomparedialog.cpp|877|v6.2.0-4"
     "ui/text/texteditdialog.cpp|867|v6.2.0-1"
     "ui/kit/workflowux.cpp|855|v6.2.0-4"
     "ui/folder/foldermergedialog.cpp|810|v6.2.0-4"
@@ -527,7 +526,7 @@ foreach(prod_file IN LISTS BFC_ALL_PROD_FILES)
         endif()
     endif()
 endforeach()
-message(STATUS "Guard ceiling OK: Prod_File_Line_Limits = ${BFC_LINE_CEILING_CHECKED} files checked (new<=800, 25 legacy ceilings locked)")
+message(STATUS "Guard ceiling OK: Prod_File_Line_Limits = ${BFC_LINE_CEILING_CHECKED} files checked (new<=800, 24 legacy ceilings locked)")
 
 # 8. Test strength floor & zero-QSKIP ratchet (AGENTS.md §5.3)
 set(BFC_REGEX_TEST_QSKIP "QSKIP")

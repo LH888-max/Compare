@@ -94,6 +94,7 @@ signals:
 private slots:
     void browseLeft();
     void browseRight();
+    void promptLiveKey(bool rightSide);
     void browseTemporaryDirectory();
     void startCompare();
     void swapSides();
@@ -108,6 +109,7 @@ private slots:
 
 private:
     void notifyInputsChanged();
+    void clearResultBeforeCompare();
     void populateTable();
     void setRunning(bool running);
 
@@ -118,6 +120,8 @@ private:
     QSpinBox* memorySpin_;
     QPushButton* leftButton_;
     QPushButton* rightButton_;
+    QPushButton* leftLiveButton_;
+    QPushButton* rightLiveButton_;
     QPushButton* temporaryButton_;
     QPushButton* startButton_;
     QPushButton* cancelButton_;

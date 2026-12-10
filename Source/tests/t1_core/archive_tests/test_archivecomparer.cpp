@@ -1,4 +1,5 @@
 #include "archivecomparer.h"
+#include "archiveextract.h"
 #include "archivereport.h"
 #include "textcodec.h"
 #include "textcodec.h"
@@ -510,6 +511,81 @@ int main(int argc, char* argv[])
         failures += !require(encRes.ok && encRes.differences.size() == 1
                                  && archivecompare::isEntryEncrypted(encRes.differences.first().left),
                              "encrypted ZIP entry should be detected via general purpose flag bit 0");
+    }
+
+    // v6.2.0-4b: Safe subtree extraction, path-traversal blocking, and total-byte cap
+    {
+        failures += !require(archivecompare::sanitizeRelativeArchivePath(QStringLiteral("../evil.txt")).isEmpty()
+                                 && archivecompare::sanitizeRelativeArchivePath(QStringLiteral("a/../../b.txt")).isEmpty()
+                                 && archivecompare::sanitizeRelativeArchivePath(QStringLiteral("C:/abs.txt")).isEmpty()
+                                 && archivecompare::sanitizeRelativeArchivePath(QStringLiteral("//host/share/x")).isEmpty()
+                                 && archivecompare::sanitizeRelativeArchivePath(QStringLiteral("sub/ok.txt"))
+                                     == QStringLiteral("sub/ok.txt"),
+                             "sanitizeRelativeArchivePath should reject traversal/absolute paths and keep safe paths");
+
+        auto buildTar = [](const QVector<QPair<QString, QByteArray>>& items) {
+            QByteArray tar;
+            for (const auto& entry : items) {
+                QByteArray header(512, '\0');
+                const QByteArray name = entry.first.toUtf8();
+                header.replace(0, qMin(name.size(), 99), name.left(99));
+                header.replace(100, 8, QByteArray("0000644\0", 8));
+                header.replace(108, 8, QByteArray("0000000\0", 8));
+                header.replace(116, 8, QByteArray("0000000\0", 8));
+                header.replace(124, 12, QByteArray::number(entry.second.size(), 8).rightJustified(11, '0') + '\0');
+                header.replace(136, 12, QByteArray("14500000000\0", 12));
+                header.replace(148, 8, QByteArray("        ", 8));
+                header[156] = '0';
+                header.replace(257, 6, QByteArray("ustar\0", 6));
+                header.replace(263, 2, QByteArray("00", 2));
+                quint32 sum = 0;
+                for (int i = 0; i < 512; ++i) sum += static_cast<unsigned char>(header[i]);
+                header.replace(148, 8, QByteArray::number(sum, 8).rightJustified(6, '0') + QByteArray("\0 ", 2));
+                tar += header;
+                tar += entry.second;
+                const int pad = (512 - (entry.second.size() % 512)) % 512;
+                if (pad > 0) tar += QByteArray(pad, '\0');
+            }
+            tar += QByteArray(1024, '\0');
+            return tar;
+        };
+
+        const QString subtreeTar = directory.filePath(QStringLiteral("subtree.tar"));
+        failures += !require(writeFile(subtreeTar, buildTar({
+                                           {QStringLiteral("pkg/a.txt"), QByteArray("alpha-123")},
+                                           {QStringLiteral("pkg/nested/b.txt"), QByteArray("beta-456")},
+                                           {QStringLiteral("other/skip.txt"), QByteArray("skip-me")}
+                                       })),
+                             "subtree TAR fixture should be written");
+
+        const QString outDir = directory.filePath(QStringLiteral("subtree_out"));
+        const auto subRes = archivecompare::extractSubtree(
+            subtreeTar, QStringLiteral("pkg"), true, outDir);
+        QFile fA(outDir + QStringLiteral("/pkg/a.txt"));
+        QFile fB(outDir + QStringLiteral("/pkg/nested/b.txt"));
+        failures += !require(subRes.ok && subRes.filesExtracted == 2
+                                 && fA.open(QIODevice::ReadOnly) && fA.readAll() == "alpha-123"
+                                 && fB.open(QIODevice::ReadOnly) && fB.readAll() == "beta-456"
+                                 && !QFileInfo::exists(outDir + QStringLiteral("/other/skip.txt")),
+                             "extractSubtree should extract matching folder subtree cleanly without unrelated entries");
+
+        archivecompare::ArchiveExtractOptions tinyCap;
+        tinyCap.maxTotalBytes = 10;
+        const auto capRes = archivecompare::extractSubtree(
+            subtreeTar, QStringLiteral("pkg"), true, directory.filePath(QStringLiteral("cap_out")), tinyCap);
+        failures += !require(!capRes.ok && !capRes.error.isEmpty(),
+                             "extractSubtree should stop when cumulative bytes exceed maxTotalBytes");
+
+        const QString evilTar = directory.filePath(QStringLiteral("evil.tar"));
+        failures += !require(writeFile(evilTar, buildTar({
+                                           {QStringLiteral("../escape.txt"), QByteArray("pwn")}
+                                       })),
+                             "path traversal TAR fixture should be written");
+        const QString safeBox = directory.filePath(QStringLiteral("safe_box/inner"));
+        const auto evilRes = archivecompare::extractSubtree(evilTar, QString(), true, safeBox);
+        failures += !require(!evilRes.ok && evilRes.error.contains(QString::fromUtf8("路径"))
+                                 && !QFileInfo::exists(directory.filePath(QStringLiteral("safe_box/escape.txt"))),
+                             "extractSubtree must reject path traversal entries and write nothing outside target");
     }
 
     if (failures == 0) {

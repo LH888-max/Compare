@@ -1,15 +1,19 @@
 #include "apptheme.h"
+#include "archivecomparedialog.h"
 #include "bfc_ui_test_support.h"
 #include "binarycomparepage.h"
 #include "comparesession.h"
 #include "comparewindow.h"
+#include "executablecomparedialog.h"
 #include "foldercomparedialog.h"
 #include "foldermergedialog.h"
 #include "formatregistry.h"
 #include "hexviewwidget.h"
 #include "imagecomparedialog.h"
 #include "iworkflowpage.h"
+#include "mediacomparedialog.h"
 #include "preferencesbus.h"
+#include "registrycomparedialog.h"
 #include "sessiondefaults.h"
 #include "settingsdialog.h"
 #include "tablecomparedialog.h"
@@ -22,6 +26,7 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
+#include <QBuffer>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -95,6 +100,7 @@ private slots:
     void tableGridEditXlsxAndSessionRoundTripE2e();
     void imageAutoAlignSideRotateFlickerAndSessionRoundTripE2e();
     void sessionDefaultsAndCustomMasksE2e();
+    void viewersDeepEnhancementsE2e();
 };
 
 void ShellE2ETests::folderMergeToTextMergeRoundTrip()
@@ -955,6 +961,161 @@ void ShellE2ETests::sessionDefaultsAndCustomMasksE2e()
     // Clean up persisted state
     formatregistry::reset();
     sessiondefaults::clearAllDefaults();
+}
+
+void ShellE2ETests::viewersDeepEnhancementsE2e()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != nullptr);
+
+    // 1. Archive: compare two TARs in CompareWindow and extract subtree asynchronously
+    auto buildTar = [](const QVector<QPair<QString, QByteArray>>& items) {
+        QByteArray tar;
+        for (const auto& entry : items) {
+            QByteArray header(512, '\0');
+            const QByteArray name = entry.first.toUtf8();
+            header.replace(0, qMin(name.size(), 99), name.left(99));
+            header.replace(100, 8, QByteArray("0000644\0", 8));
+            header.replace(108, 8, QByteArray("0000000\0", 8));
+            header.replace(116, 8, QByteArray("0000000\0", 8));
+            header.replace(124, 12, QByteArray::number(entry.second.size(), 8).rightJustified(11, '0') + '\0');
+            header.replace(136, 12, QByteArray("14500000000\0", 12));
+            header.replace(148, 8, QByteArray("        ", 8));
+            header[156] = '0';
+            header.replace(257, 6, QByteArray("ustar\0", 6));
+            header.replace(263, 2, QByteArray("00", 2));
+            quint32 sum = 0;
+            for (int i = 0; i < 512; ++i) sum += static_cast<unsigned char>(header[i]);
+            header.replace(148, 8, QByteArray::number(sum, 8).rightJustified(6, '0') + QByteArray("\0 ", 2));
+            tar += header;
+            tar += entry.second;
+            const int pad = (512 - (entry.second.size() % 512)) % 512;
+            if (pad > 0) tar += QByteArray(pad, '\0');
+        }
+        tar += QByteArray(1024, '\0');
+        return tar;
+    };
+    const QString tarA = dir.filePath(QStringLiteral("shell_a.tar"));
+    const QString tarB = dir.filePath(QStringLiteral("shell_b.tar"));
+    QVERIFY(writeBytes(tarA, buildTar({{QStringLiteral("pkg/readme.txt"), "from-shell-left"}})));
+    QVERIFY(writeBytes(tarB, buildTar({{QStringLiteral("pkg/readme.txt"), "from-shell-right"}})));
+
+    window.launchWorkflow(QStringLiteral("archive"));
+    QCoreApplication::processEvents();
+    auto* archPage = qobject_cast<ArchiveCompareDialog*>(stack->currentWidget());
+    QVERIFY(archPage != nullptr);
+    archPage->setInputPath(false, tarA);
+    archPage->setInputPath(true, tarB);
+    archPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!archPage->busy(), 5000);
+    const QString extDir = dir.filePath(QStringLiteral("shell_ext"));
+    QVERIFY(archPage->extractPathTo(false, QStringLiteral("pkg"), true, extDir));
+    QTRY_VERIFY_WITH_TIMEOUT(!archPage->busy(), 5000);
+    QCOMPARE(readBytes(extDir + QStringLiteral("/pkg/readme.txt")), QByteArray("from-shell-left"));
+
+    // 2. Media: embedded PNG cover art visual comparison in CompareWindow
+    auto makeCoverMp3 = [](const QColor& c) {
+        QImage img(10, 10, QImage::Format_ARGB32);
+        img.fill(c);
+        QByteArray png;
+        QBuffer b(&png);
+        b.open(QIODevice::WriteOnly);
+        img.save(&b, "PNG");
+        auto be32 = [](quint32 v) {
+            QByteArray a;
+            a.append(static_cast<char>((v >> 24) & 0xff));
+            a.append(static_cast<char>((v >> 16) & 0xff));
+            a.append(static_cast<char>((v >> 8) & 0xff));
+            a.append(static_cast<char>(v & 0xff));
+            return a;
+        };
+        QByteArray apicPayload;
+        apicPayload.append('\0');
+        apicPayload.append("image/png");
+        apicPayload.append('\0');
+        apicPayload.append('\3');
+        apicPayload.append('\0');
+        apicPayload += png;
+        QByteArray frame("APIC", 4);
+        frame += be32(static_cast<quint32>(apicPayload.size()));
+        frame += QByteArray(2, '\0') + apicPayload;
+        QByteArray mp3("ID3\3\0\0", 6);
+        mp3.append(static_cast<char>((frame.size() >> 21) & 0x7f));
+        mp3.append(static_cast<char>((frame.size() >> 14) & 0x7f));
+        mp3.append(static_cast<char>((frame.size() >> 7) & 0x7f));
+        mp3.append(static_cast<char>(frame.size() & 0x7f));
+        mp3 += frame;
+        return mp3;
+    };
+    const QString mp3A = dir.filePath(QStringLiteral("shell_a.mp3"));
+    const QString mp3B = dir.filePath(QStringLiteral("shell_b.mp3"));
+    QVERIFY(writeBytes(mp3A, makeCoverMp3(QColor(200, 30, 30))));
+    QVERIFY(writeBytes(mp3B, makeCoverMp3(QColor(30, 120, 220))));
+    window.launchWorkflow(QStringLiteral("media"));
+    QCoreApplication::processEvents();
+    auto* mediaPage = qobject_cast<MediaCompareDialog*>(stack->currentWidget());
+    QVERIFY(mediaPage != nullptr);
+    mediaPage->setInputPath(false, mp3A);
+    mediaPage->setInputPath(true, mp3B);
+    mediaPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!mediaPage->busy(), 5000);
+    auto* coverPanel = mediaPage->findChild<QWidget*>(QStringLiteral("mediaCoverPanel"));
+    auto* coverBadge = mediaPage->findChild<QLabel*>(QStringLiteral("mediaCoverDiffBadge"));
+    QVERIFY(coverPanel != nullptr && coverPanel->isVisible());
+    QVERIFY(coverBadge != nullptr && coverBadge->text().contains(QString::fromUtf8("封面不同")));
+
+    // 3. Registry: live read-only Windows key comparison & .bfcsession round-trip
+#ifdef Q_OS_WIN
+    window.launchWorkflow(QStringLiteral("registry"));
+    QCoreApplication::processEvents();
+    auto* regPage = qobject_cast<RegistryCompareDialog*>(stack->currentWidget());
+    QVERIFY(regPage != nullptr);
+    regPage->setInputPath(false, QStringLiteral("reg://HKCU\\Environment"));
+    regPage->setInputPath(true, QStringLiteral("reg://HKCU\\Environment"));
+    regPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!regPage->busy(), 10000);
+    auto* regStatus = regPage->findChild<QLabel*>(QStringLiteral("registryStatus"));
+    QVERIFY(regStatus != nullptr && regStatus->text().contains(QString::fromUtf8("相同")));
+    const QString regSessPath = dir.filePath(QStringLiteral("live_reg.bfcsession"));
+    QString sessErr;
+    QVERIFY2(window.saveCurrentSessionFile(regSessPath, true, &sessErr), qPrintable(sessErr));
+    CompareWindow reloaded;
+    reloaded.resize(1200, 760);
+    QVERIFY2(reloaded.loadSessionFile(regSessPath, &sessErr), qPrintable(sessErr));
+    auto* reloadedReg = reloaded.findChild<RegistryCompareDialog*>();
+    QVERIFY(reloadedReg != nullptr);
+    QCOMPARE(reloadedReg->inputPath(false), QStringLiteral("reg://HKCU\\Environment"));
+
+    // 4. Executable: PE Export SHA-256 digest & Authenticode metadata inside CompareWindow
+    const QString kernel32 = QStringLiteral("C:/Windows/System32/kernel32.dll");
+    if (QFileInfo::exists(kernel32)) {
+        window.launchWorkflow(QStringLiteral("executable"));
+        QCoreApplication::processEvents();
+        auto* exePage = qobject_cast<ExecutableCompareDialog*>(stack->currentWidget());
+        QVERIFY(exePage != nullptr);
+        exePage->setInputPath(false, kernel32);
+        exePage->setInputPath(true, kernel32);
+        exePage->recompare();
+        QTRY_VERIFY_WITH_TIMEOUT(!exePage->busy(), 10000);
+        auto* exeTable = exePage->findChild<QTableView*>(QStringLiteral("executableResults"));
+        QVERIFY(exeTable != nullptr && exeTable->model() != nullptr && exeTable->model()->rowCount() > 10);
+        bool foundExportDigest = false;
+        for (int r = 0; r < exeTable->model()->rowCount(); ++r) {
+            if (exeTable->model()->index(r, 0).data().toString()
+                == QString::fromUtf8("PE/Export/导出符号摘要 SHA-256")) {
+                foundExportDigest = true;
+                break;
+            }
+        }
+        QVERIFY2(foundExportDigest, "ExecutableCompareDialog should display PE/Export SHA-256 digest row");
+    }
+#endif
 }
 
 int main(int argc, char** argv)

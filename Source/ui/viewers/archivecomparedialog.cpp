@@ -338,6 +338,8 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
       startButton_(new QPushButton(text("重新比较"), this)),
       cancelButton_(new QPushButton(text("取消"), this)),
       exportButton_(new QPushButton(text("导出 JSON"), this)),
+      extractLeftButton_(new QPushButton(text("提取左侧..."), this)),
+      extractRightButton_(new QPushButton(text("提取右侧..."), this)),
       filterCombo_(new QComboBox(this)),
       progressBar_(nullptr),
       statusLabel_(nullptr),
@@ -391,6 +393,10 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     startButton_->setObjectName(QStringLiteral("archiveStartButton"));
     cancelButton_->setObjectName(QStringLiteral("archiveCancelButton"));
     exportButton_->setObjectName(QStringLiteral("archiveExportButton"));
+    extractLeftButton_->setObjectName(QStringLiteral("archiveExtractLeftButton"));
+    extractRightButton_->setObjectName(QStringLiteral("archiveExtractRightButton"));
+    extractLeftButton_->setToolTip(text("将左侧归档中选中的单个条目或目录子树安全提取到本地目录。"));
+    extractRightButton_->setToolTip(text("将右侧归档中选中的单个条目或目录子树安全提取到本地目录。"));
     filterCombo_->setObjectName(QStringLiteral("archiveFilter"));
     progressBar_->setObjectName(QStringLiteral("archiveProgress"));
     statusLabel_->setObjectName(QStringLiteral("archiveStatus"));
@@ -473,6 +479,8 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
+    controls->addButton(extractLeftButton_, ResponsiveCommandBar::WideOnly);
+    controls->addButton(extractRightButton_, ResponsiveCommandBar::WideOnly);
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
 
@@ -551,6 +559,9 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     connect(startButton_, &QPushButton::clicked, this, &ArchiveCompareDialog::startCompare);
     connect(cancelButton_, &QPushButton::clicked, this, &ArchiveCompareDialog::cancelCompare);
     connect(exportButton_, &QPushButton::clicked, this, &ArchiveCompareDialog::exportReport);
+    connect(extractLeftButton_, &QPushButton::clicked, this, [this]() { promptExtractSelected(false); });
+    connect(extractRightButton_, &QPushButton::clicked, this, [this]() { promptExtractSelected(true); });
+    setupExtractContextMenus();
     connect(filterCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ArchiveCompareDialog::applyFilter);
     connect(allButton_, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(0); allButton_->setChecked(true); differencesButton_->setChecked(false); sameButton_->setChecked(false); });
@@ -914,6 +925,8 @@ void ArchiveCompareDialog::setRunning(bool running)
     cancelButton_->setEnabled(running);
     filterCombo_->setEnabled(!running && !differences_.isEmpty());
     exportButton_->setEnabled(!running && comparisonComplete_);
+    extractLeftButton_->setEnabled(!running && comparisonComplete_);
+    extractRightButton_->setEnabled(!running && comparisonComplete_);
     startAction_->setEnabled(!running);
     cancelAction_->setEnabled(running);
     leftBrowseAction_->setEnabled(!running);
@@ -938,136 +951,3 @@ void ArchiveCompareDialog::populateTable()
     }
 }
 
-void ArchiveCompareDialog::rebuildTreeView()
-{
-    treeView_->clear();
-    const QString needle = quickFilterEdit_->text().trimmed();
-    const int filter = filterCombo_->currentIndex();
-    QHash<QString, QTreeWidgetItem*> folderNodes;
-    for (int i = 0; i < differences_.size(); ++i) {
-        const archivecompare::ArchiveDifference& diff = differences_.at(i);
-        bool statusOk = true;
-        if (filter == 1) statusOk = diff.status != archivecompare::Equal;
-        else if (filter == 2) statusOk = diff.status == archivecompare::Equal;
-        else if (filter == 3) statusOk = diff.status == archivecompare::LeftOnly;
-        else if (filter == 4) statusOk = diff.status == archivecompare::RightOnly;
-        if (!statusOk) continue;
-
-        const archivecompare::ArchiveEntry& entry = diff.hasLeft ? diff.left : diff.right;
-        if (!needle.isEmpty() && !entry.path.contains(needle, Qt::CaseInsensitive)) {
-            continue;
-        }
-        const QString normPath = QDir::fromNativeSeparators(entry.path);
-        const QStringList parts = normPath.split(QLatin1Char('/'), Qt::SkipEmptyParts);
-        QTreeWidgetItem* parentItem = nullptr;
-        QString accPath;
-        for (int p = 0; p + 1 < parts.size(); ++p) {
-            accPath = accPath.isEmpty() ? parts.at(p) : (accPath + QLatin1Char('/') + parts.at(p));
-            QTreeWidgetItem* dirNode = folderNodes.value(accPath, nullptr);
-            if (!dirNode) {
-                dirNode = parentItem ? new QTreeWidgetItem(parentItem)
-                                     : new QTreeWidgetItem(treeView_);
-                dirNode->setText(0, parts.at(p) + QLatin1Char('/'));
-                dirNode->setExpanded(true);
-                folderNodes.insert(accPath, dirNode);
-            }
-            parentItem = dirNode;
-        }
-        const QString leafName = parts.isEmpty() ? normPath : parts.last();
-        const bool encrypted = (diff.hasLeft && archivecompare::isEntryEncrypted(diff.left))
-            || (diff.hasRight && archivecompare::isEntryEncrypted(diff.right));
-        QTreeWidgetItem* leaf = parentItem ? new QTreeWidgetItem(parentItem)
-                                           : new QTreeWidgetItem(treeView_);
-        leaf->setText(0, encrypted ? (leafName + text(" [已加密]")) : leafName);
-        leaf->setText(1, archivecompare::statusName(diff.status));
-        leaf->setText(2, sizeText(diff.hasLeft, diff.left.uncompressedSize));
-        leaf->setText(3, sizeText(diff.hasRight, diff.right.uncompressedSize));
-        leaf->setText(4, crcText(diff.hasLeft, diff.left.crc32));
-        leaf->setText(5, crcText(diff.hasRight, diff.right.crc32));
-    }
-}
-
-bool ArchiveCompareDialog::exportPdfReport(const QString& path, QString* error) const
-{
-    if (!canPrint()) {
-        if (error) *error = text("当前没有可导出的归档比较结果。");
-        return false;
-    }
-    QVector<QStringList> rows;
-    rows.reserve(differences_.size());
-    for (const auto& d : differences_) {
-        const QString p = d.hasLeft ? d.left.path : d.right.path;
-        rows.append(QStringList{archivecompare::statusName(d.status), p,
-                     d.hasLeft ? QString::number(d.left.uncompressedSize) : QStringLiteral("-"),
-                     d.hasRight ? QString::number(d.right.uncompressedSize) : QStringLiteral("-"),
-                     d.hasLeft && d.hasRight
-                         ? QStringLiteral("CRC32: %1 / %2").arg(d.left.crc32, 8, 16, QLatin1Char('0'))
-                                                           .arg(d.right.crc32, 8, 16, QLatin1Char('0'))
-                         : QString()});
-    }
-    printbus::PrintJob job;
-    job.title = text("归档比较报告");
-    job.html = printbus::buildTableHtml(
-        job.title,
-        {{text("左侧归档"), leftEdit_->text()}, {text("右侧归档"), rightEdit_->text()},
-         {text("条目数"), QString::number(differences_.size())}},
-        {text("状态"), text("条目路径"), text("左侧大小"), text("右侧大小"), text("说明")},
-        rows);
-    job.suggestedPdfName = QStringLiteral("Compare_Archive_Report.pdf");
-    return printbus::exportPdf(job, path, error);
-}
-
-void ArchiveCompareDialog::printPreview()
-{
-    if (!canPrint()) {
-        QMessageBox::information(this, text("打印预览"), text("请先完成归档比较。"));
-        return;
-    }
-    QVector<QStringList> rows;
-    for (const auto& d : differences_) {
-        const QString p = d.hasLeft ? d.left.path : d.right.path;
-        rows.append(QStringList{archivecompare::statusName(d.status), p,
-                     d.hasLeft ? QString::number(d.left.uncompressedSize) : QStringLiteral("-"),
-                     d.hasRight ? QString::number(d.right.uncompressedSize) : QStringLiteral("-"),
-                     d.hasLeft && d.hasRight
-                         ? QStringLiteral("CRC32: %1 / %2").arg(d.left.crc32, 8, 16, QLatin1Char('0'))
-                                                           .arg(d.right.crc32, 8, 16, QLatin1Char('0'))
-                         : QString()});
-    }
-    printbus::PrintJob job;
-    job.title = text("归档比较报告");
-    job.html = printbus::buildTableHtml(
-        job.title,
-        {{text("左侧归档"), leftEdit_->text()}, {text("右侧归档"), rightEdit_->text()}},
-        {text("状态"), text("条目路径"), text("左侧大小"), text("右侧大小"), text("说明")},
-        rows);
-    printbus::preview(this, job);
-}
-
-void ArchiveCompareDialog::promptExportPdf()
-{
-    if (!canPrint()) {
-        QMessageBox::information(this, text("导出 PDF"), text("请先完成归档比较。"));
-        return;
-    }
-    QVector<QStringList> rows;
-    for (const auto& d : differences_) {
-        const QString p = d.hasLeft ? d.left.path : d.right.path;
-        rows.append(QStringList{archivecompare::statusName(d.status), p,
-                     d.hasLeft ? QString::number(d.left.uncompressedSize) : QStringLiteral("-"),
-                     d.hasRight ? QString::number(d.right.uncompressedSize) : QStringLiteral("-"),
-                     d.hasLeft && d.hasRight
-                         ? QStringLiteral("CRC32: %1 / %2").arg(d.left.crc32, 8, 16, QLatin1Char('0'))
-                                                           .arg(d.right.crc32, 8, 16, QLatin1Char('0'))
-                         : QString()});
-    }
-    printbus::PrintJob job;
-    job.title = text("归档比较报告");
-    job.html = printbus::buildTableHtml(
-        job.title,
-        {{text("左侧归档"), leftEdit_->text()}, {text("右侧归档"), rightEdit_->text()}},
-        {text("状态"), text("条目路径"), text("左侧大小"), text("右侧大小"), text("说明")},
-        rows);
-    job.suggestedPdfName = QStringLiteral("Compare_Archive_Report.pdf");
-    printbus::promptExportPdf(this, job);
-}
