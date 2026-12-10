@@ -25,6 +25,7 @@
 #include "mediacomparedialog.h"
 #include "printbus.h"
 #include "registrycomparedialog.h"
+#include "sessiondefaults.h"
 #include "settingsdialog.h"
 #include "titlebar.h"
 #include "workflowux.h"
@@ -344,6 +345,52 @@ inline QJsonObject legacyBinaryState(const bincompare::CompareSession& session)
     }
     state.insert(QStringLiteral("binaryBookmarks"), bookmarks);
     return state;
+}
+
+inline bool parseBinarySessionFromState(const QJsonObject& state,
+                                        bincompare::CompareSession* out)
+{
+    if (!out) return false;
+    const QString leftPath = state.value(QStringLiteral("binaryLeftPath")).toString().trimmed();
+    const QString rightPath = state.value(QStringLiteral("binaryRightPath")).toString().trimmed();
+    if (leftPath.isEmpty() || rightPath.isEmpty()) return false;
+    auto parseU64Field = [&](const QString& key, quint64* val) {
+        bool ok = false;
+        const QString raw = state.value(key).toString().trimmed();
+        const quint64 parsed = raw.toULongLong(&ok, 10);
+        if (!ok || raw.startsWith(QLatin1Char('-'))) return false;
+        *val = parsed;
+        return true;
+    };
+    bincompare::CompareSession cur;
+    quint64 lineBytes = 0;
+    quint64 blockSizeMb = 0;
+    if (!parseU64Field(QStringLiteral("binaryStartOffsetA"), &cur.startOffsetA)
+        || !parseU64Field(QStringLiteral("binaryStartOffsetB"), &cur.startOffsetB)
+        || !parseU64Field(QStringLiteral("binaryCompareLength"), &cur.compareLength)
+        || !parseU64Field(QStringLiteral("binaryLineBytes"), &lineBytes)
+        || !parseU64Field(QStringLiteral("binaryBlockSizeMb"), &blockSizeMb)
+        || !parseU64Field(QStringLiteral("maxDifferences"), &cur.maxDifferences)
+        || lineBytes < 1 || lineBytes > 256 || blockSizeMb < 1 || blockSizeMb > 1024
+        || cur.maxDifferences == 0) {
+        return false;
+    }
+    cur.leftPath = leftPath;
+    cur.rightPath = rightPath;
+    cur.lineBytes = static_cast<int>(lineBytes);
+    cur.blockSizeMb = static_cast<int>(blockSizeMb);
+    cur.showAllDifferences = state.value(QStringLiteral("showAllDifferences")).toBool();
+    cur.stopAtMaxDifferences = state.value(QStringLiteral("stopAtMaxDifferences")).toBool();
+    for (const QJsonValue& bm : state.value(QStringLiteral("binaryBookmarks")).toArray()) {
+        bool ok = false;
+        const QString raw = bm.toString().trimmed();
+        const quint64 v = raw.toULongLong(&ok, 10);
+        if (ok && !raw.startsWith(QLatin1Char('-'))) cur.bookmarks.append(v);
+    }
+    std::sort(cur.bookmarks.begin(), cur.bookmarks.end());
+    cur.bookmarks.erase(std::unique(cur.bookmarks.begin(), cur.bookmarks.end()), cur.bookmarks.end());
+    *out = cur;
+    return true;
 }
 
 inline QStringList visibleSessionPaths(const QString& workflowId,

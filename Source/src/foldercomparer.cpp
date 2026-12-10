@@ -1,5 +1,6 @@
 #include "foldercomparer.h"
 #include "archivecomparer.h"
+#include "atomicdocumentwriter.h"
 #include "textcomparer.h"
 
 #include <QDir>
@@ -11,7 +12,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMap>
-#include <QSaveFile>
 #include <QtZlib/zlib.h>
 
 namespace {
@@ -749,14 +749,9 @@ bool saveFolderSnapshot(const QString& rootDir,
         if (error) *error = QString::fromUtf8("无法创建快照保存目录：%1").arg(QFileInfo(snapshotPath).absolutePath());
         return false;
     }
-    QSaveFile save(snapshotPath);
-    if (!save.open(QIODevice::WriteOnly)) {
-        if (error) *error = QString::fromUtf8("无法写入快照文件：%1").arg(snapshotPath);
-        return false;
-    }
-    if (save.write(payload) != payload.size() || !save.commit()) {
-        save.cancelWriting();
-        if (error) *error = QString::fromUtf8("无法保存快照文件：%1").arg(snapshotPath);
+    QString writeErr;
+    if (!atomicwriter::writeBytes(snapshotPath, payload, &writeErr)) {
+        if (error) *error = QString::fromUtf8("无法保存快照文件：%1（%2）").arg(snapshotPath, writeErr);
         return false;
     }
     return true;

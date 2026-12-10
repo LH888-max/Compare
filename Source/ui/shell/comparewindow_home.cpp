@@ -510,6 +510,16 @@ void CompareWindow::showCmdPalette()
         items.append({QStringLiteral("detach_tab"), text("将当前标签移出到独立新窗口"), text("窗口"),
                       QStringLiteral("bq detach tear out window"), QString(), apptheme::IconId::Sessions,
                       [this, curIdx]() { detachSessionToNewWindow(curIdx); }});
+        if (saveSessionDefaultAction_ && saveSessionDefaultAction_->isEnabled()) {
+            items.append({QStringLiteral("save_session_default"), text("将当前规则设为新建默认值"), text("会话模板"),
+                          QStringLiteral("mr default template save rules"), QString(), apptheme::IconId::Save,
+                          [this]() { saveActiveSessionAsDefault(); }});
+        }
+        if (resetSessionDefaultAction_ && resetSessionDefaultAction_->isEnabled()) {
+            items.append({QStringLiteral("reset_session_default"), text("恢复当前类型新建默认值"), text("会话模板"),
+                          QStringLiteral("hf reset default template rules"), QString(), apptheme::IconId::Reset,
+                          [this]() { resetActiveSessionDefault(); }});
+        }
     }
     for (int i = 0; i < sessions_.size(); ++i) {
         const OpenSession& s = sessions_.at(i);

@@ -1,12 +1,13 @@
 #include "binaryreport.h"
 
 #include "appversion.h"
+#include "atomicdocumentwriter.h"
 
 #include <QFileInfo>
+#include <QIODevice>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSaveFile>
 #include <QStringConverter>
 #include <QTextStream>
 
@@ -122,16 +123,10 @@ QString isoTime(const QDateTime& value)
 
 bool saveBytes(const QString& path, const QByteArray& bytes, const QString& kind, QString* error)
 {
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly)) {
+    QString writeErr;
+    if (!atomicwriter::writeBytes(path, bytes, &writeErr)) {
         if (error) {
-            *error = text("无法写入") + kind + text("报告：") + file.errorString();
-        }
-        return false;
-    }
-    if (file.write(bytes) != bytes.size() || !file.commit()) {
-        if (error) {
-            *error = text("无法保存") + kind + text("报告：") + file.errorString();
+            *error = text("无法保存") + kind + text("报告：") + writeErr;
         }
         return false;
     }
@@ -321,42 +316,49 @@ bool saveHtml(const QString& path, const Data& data, QString* error)
 
 bool saveCsv(const QString& path, const Data& data, QString* error)
 {
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        if (error) *error = text("无法写入 CSV 报告：") + file.errorString();
-        return false;
-    }
-    QTextStream stream(&file);
-    stream.setEncoding(QStringConverter::Utf8);
-    stream << QChar(0xFEFF);
-    stream << csvField(text("项目")) << ',' << csvField(text("值")) << '\n';
-    stream << csvField(text("报告编号")) << ',' << csvField(data.reportId) << '\n';
-    stream << csvField(text("生成时间")) << ',' << csvField(isoTime(data.generatedAt)) << '\n';
-    stream << csvField(text("结果状态")) << ',' << csvField(statusName(data.status)) << '\n';
-    stream << csvField(text("完整性提示")) << ',' << csvField(completenessWarning(data)) << '\n';
-    stream << csvField(text("左侧文件 A")) << ',' << csvField(data.leftPath) << '\n';
-    stream << csvField(text("右侧文件 B")) << ',' << csvField(data.rightPath) << '\n';
-    stream << csvField(text("左侧修改时间")) << ',' << csvField(isoTime(data.modifiedA)) << '\n';
-    stream << csvField(text("右侧修改时间")) << ',' << csvField(isoTime(data.modifiedB)) << '\n';
-    stream << csvField(text("总比较字节")) << ',' << data.totalBytes << '\n';
-    stream << csvField(text("已比较字节")) << ',' << data.bytesCompared << '\n';
-    stream << csvField(text("导出差异段")) << ',' << data.differences.size() << "\n\n";
-    stream << csvField(text("序号")) << ',' << csvField(text("类型")) << ','
-           << csvField(text("A 偏移（十六进制）")) << ',' << csvField(text("A 偏移（十进制）")) << ','
-           << csvField(text("B 偏移（十六进制）")) << ',' << csvField(text("B 偏移（十进制）")) << ','
-           << csvField(text("A 长度")) << ',' << csvField(text("B 长度")) << ','
-           << csvField(text("A 样本")) << ',' << csvField(text("B 样本")) << '\n';
-    for (int i = 0; i < data.differences.size(); ++i) {
-        const bincompare::DifferenceRange& difference = data.differences.at(i);
-        stream << i + 1 << ',' << csvField(differenceKind(difference)) << ','
-               << csvField(hexOffset(difference.offsetA)) << ',' << difference.offsetA << ','
-               << csvField(hexOffset(difference.offsetB)) << ',' << difference.offsetB << ','
-               << difference.lengthA << ',' << difference.lengthB << ','
-               << csvField(sampleHex(difference.sampleA)) << ',' << csvField(sampleHex(difference.sampleB)) << '\n';
-    }
-    stream.flush();
-    if (stream.status() != QTextStream::Ok || !file.commit()) {
-        if (error) *error = text("无法保存 CSV 报告：") + file.errorString();
+    QString writeErr;
+    const bool ok = atomicwriter::writeStream(
+        path,
+        [&data](QIODevice& output, QString* streamErr) {
+            QTextStream stream(&output);
+            stream.setEncoding(QStringConverter::Utf8);
+            stream << QChar(0xFEFF);
+            stream << csvField(text("项目")) << ',' << csvField(text("值")) << '\n';
+            stream << csvField(text("报告编号")) << ',' << csvField(data.reportId) << '\n';
+            stream << csvField(text("生成时间")) << ',' << csvField(isoTime(data.generatedAt)) << '\n';
+            stream << csvField(text("结果状态")) << ',' << csvField(statusName(data.status)) << '\n';
+            stream << csvField(text("完整性提示")) << ',' << csvField(completenessWarning(data)) << '\n';
+            stream << csvField(text("左侧文件 A")) << ',' << csvField(data.leftPath) << '\n';
+            stream << csvField(text("右侧文件 B")) << ',' << csvField(data.rightPath) << '\n';
+            stream << csvField(text("左侧修改时间")) << ',' << csvField(isoTime(data.modifiedA)) << '\n';
+            stream << csvField(text("右侧修改时间")) << ',' << csvField(isoTime(data.modifiedB)) << '\n';
+            stream << csvField(text("总比较字节")) << ',' << data.totalBytes << '\n';
+            stream << csvField(text("已比较字节")) << ',' << data.bytesCompared << '\n';
+            stream << csvField(text("导出差异段")) << ',' << data.differences.size() << "\n\n";
+            stream << csvField(text("序号")) << ',' << csvField(text("类型")) << ','
+                   << csvField(text("A 偏移（十六进制）")) << ',' << csvField(text("A 偏移（十进制）")) << ','
+                   << csvField(text("B 偏移（十六进制）")) << ',' << csvField(text("B 偏移（十进制）")) << ','
+                   << csvField(text("A 长度")) << ',' << csvField(text("B 长度")) << ','
+                   << csvField(text("A 样本")) << ',' << csvField(text("B 样本")) << '\n';
+            for (int i = 0; i < data.differences.size(); ++i) {
+                const bincompare::DifferenceRange& difference = data.differences.at(i);
+                stream << i + 1 << ',' << csvField(differenceKind(difference)) << ','
+                       << csvField(hexOffset(difference.offsetA)) << ',' << difference.offsetA << ','
+                       << csvField(hexOffset(difference.offsetB)) << ',' << difference.offsetB << ','
+                       << difference.lengthA << ',' << difference.lengthB << ','
+                       << csvField(sampleHex(difference.sampleA)) << ',' << csvField(sampleHex(difference.sampleB)) << '\n';
+            }
+            stream.flush();
+            if (stream.status() != QTextStream::Ok) {
+                if (streamErr) *streamErr = text("写入流失败。");
+                return false;
+            }
+            return true;
+        },
+        nullptr,
+        &writeErr);
+    if (!ok) {
+        if (error) *error = text("无法保存 CSV 报告：") + writeErr;
         return false;
     }
     return true;

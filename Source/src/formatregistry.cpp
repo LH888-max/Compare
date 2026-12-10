@@ -3,6 +3,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
+#include <QSet>
 #include <QSettings>
 
 namespace {
@@ -18,6 +20,54 @@ QSettings compareSettings()
 QString enabledKey(const QString& id)
 {
     return QStringLiteral("formats/enabled/") + id;
+}
+
+QString masksKey(const QString& id)
+{
+    return QStringLiteral("formats/masks/") + id;
+}
+
+QStringList normalizeMaskList(const QStringList& raw)
+{
+    QStringList out;
+    QSet<QString> seen;
+    for (const QString& token : raw) {
+        QString norm = token.trimmed().toLower();
+        if (norm.isEmpty()) continue;
+        if (norm.startsWith(QLatin1Char('.')) && norm.size() > 1) {
+            norm.prepend(QLatin1Char('*'));
+        }
+        if (!seen.contains(norm)) {
+            seen.insert(norm);
+            out.append(norm);
+        }
+    }
+    return out;
+}
+
+bool matchesAnyWildcardMask(const QString& fileName, const QStringList& masks)
+{
+    for (const QString& mask : masks) {
+        const QString m = mask.trimmed();
+        if (m.isEmpty() || m == QLatin1String("*") || m == QLatin1String("*.*")) {
+            continue;
+        }
+        const QRegularExpression re(
+            QRegularExpression::wildcardToRegularExpression(m),
+            QRegularExpression::CaseInsensitiveOption);
+        if (re.isValid() && re.match(fileName).hasMatch()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+QString workflowIdForRule(const QString& ruleId)
+{
+    if (ruleId == QLatin1String("picture")) {
+        return QStringLiteral("image");
+    }
+    return ruleId;
 }
 
 } // namespace
@@ -74,8 +124,32 @@ QVector<Rule> rules()
     QSettings settings = compareSettings();
     for (Rule& rule : result) {
         rule.enabled = settings.value(enabledKey(rule.id), rule.defaultEnabled).toBool();
+        const QVariant savedMasks = settings.value(masksKey(rule.id));
+        if (savedMasks.isValid()) {
+            const QStringList normalized = normalizeMaskList(savedMasks.toStringList());
+            if (!normalized.isEmpty()) {
+                rule.masks = normalized;
+            }
+        }
     }
     return result;
+}
+
+QStringList defaultMasks(const QString& id)
+{
+    for (const Rule& rule : defaultRules()) {
+        if (rule.id == id) {
+            return rule.masks;
+        }
+    }
+    return {};
+}
+
+QStringList parseMaskString(const QString& raw)
+{
+    const QStringList parts = raw.split(QRegularExpression(QStringLiteral("[\\s,;]+")),
+                                        Qt::SkipEmptyParts);
+    return normalizeMaskList(parts);
 }
 
 bool isEnabled(const QString& id)
@@ -101,6 +175,33 @@ void setEnabled(const QString& id, bool enabled)
     }
 }
 
+void setMasks(const QString& id, const QStringList& masks)
+{
+    if (id == QLatin1String("binary")) {
+        return;
+    }
+    for (const Rule& rule : defaultRules()) {
+        if (rule.id == id) {
+            QSettings settings = compareSettings();
+            const QStringList normalized = normalizeMaskList(masks);
+            if (normalized.isEmpty() || normalized == rule.masks) {
+                settings.remove(masksKey(id));
+            } else {
+                settings.setValue(masksKey(id), normalized);
+            }
+            settings.sync();
+            return;
+        }
+    }
+}
+
+void resetMasks()
+{
+    QSettings settings = compareSettings();
+    settings.remove(QStringLiteral("formats/masks"));
+    settings.sync();
+}
+
 void reset()
 {
     QSettings settings = compareSettings();
@@ -110,7 +211,7 @@ void reset()
 
 QString fileDialogFilter(const QString& id)
 {
-    for (const Rule& rule : defaultRules()) {
+    for (const Rule& rule : rules()) {
         if (rule.id == id) {
             return rule.name + QStringLiteral(" (") + rule.masks.join(QLatin1Char(' '))
                 + QStringLiteral(");;所有文件 (*)");
@@ -178,43 +279,78 @@ bool looksLikeLocalTextFile(const QString& path)
     return controlBytes * 20 <= sample.size();
 }
 
-QString classifySingleFile(const QString& path)
+QString classifySingleFile(const QString& path,
+                           const QVector<formatregistry::Rule>& configuredRules,
+                           const QVector<formatregistry::Rule>& defaults)
 {
     const QFileInfo info(path);
     const QString fileName = info.fileName();
     const QString ext = info.suffix().toLower();
-    if (ext == QLatin1String("xlsx") || ext == QLatin1String("csv")
-        || ext == QLatin1String("tsv") || ext == QLatin1String("tab")) {
+    const QString lowerName = fileName.toLower();
+
+    // 1. Honor user-added custom masks first (excluding wildcard "*")
+    QSet<QString> suppressedWorkflows;
+    for (int i = 0; i < configuredRules.size() && i < defaults.size(); ++i) {
+        const formatregistry::Rule& cur = configuredRules.at(i);
+        const formatregistry::Rule& def = defaults.at(i);
+        if (cur.masks == def.masks) continue;
+        QSet<QString> defLower;
+        for (const QString& m : def.masks) defLower.insert(m.trimmed().toLower());
+        QSet<QString> curLower;
+        for (const QString& m : cur.masks) curLower.insert(m.trimmed().toLower());
+        QStringList added;
+        for (const QString& m : cur.masks) {
+            if (!defLower.contains(m.trimmed().toLower())) added.append(m);
+        }
+        if (cur.enabled && matchesAnyWildcardMask(fileName, added)) {
+            return workflowIdForRule(cur.id);
+        }
+        QStringList removed;
+        for (const QString& m : def.masks) {
+            if (!curLower.contains(m.trimmed().toLower())) removed.append(m);
+        }
+        if (matchesAnyWildcardMask(fileName, removed)) {
+            suppressedWorkflows.insert(workflowIdForRule(cur.id));
+        }
+    }
+
+    if (!suppressedWorkflows.contains(QStringLiteral("table"))
+        && (ext == QLatin1String("xlsx") || ext == QLatin1String("csv")
+            || ext == QLatin1String("tsv") || ext == QLatin1String("tab"))) {
         return QStringLiteral("table");
     }
-    if (ext == QLatin1String("png") || ext == QLatin1String("jpg")
-        || ext == QLatin1String("jpeg") || ext == QLatin1String("bmp")
-        || ext == QLatin1String("gif") || ext == QLatin1String("tif")
-        || ext == QLatin1String("tiff") || ext == QLatin1String("webp")) {
+    if (!suppressedWorkflows.contains(QStringLiteral("image"))
+        && (ext == QLatin1String("png") || ext == QLatin1String("jpg")
+            || ext == QLatin1String("jpeg") || ext == QLatin1String("bmp")
+            || ext == QLatin1String("gif") || ext == QLatin1String("tif")
+            || ext == QLatin1String("tiff") || ext == QLatin1String("webp"))) {
         return QStringLiteral("image");
     }
-    const QString lowerName = fileName.toLower();
-    if (ext == QLatin1String("zip") || ext == QLatin1String("tar")
-        || ext == QLatin1String("tgz") || ext == QLatin1String("gz")
-        || ext == QLatin1String("7z") || ext == QLatin1String("rar")
-        || lowerName.endsWith(QLatin1String(".tar.gz"))
-        || lowerName.endsWith(QLatin1String(".tar.bz2"))
-        || lowerName.endsWith(QLatin1String(".tar.xz"))) {
+    if (!suppressedWorkflows.contains(QStringLiteral("archive"))
+        && (ext == QLatin1String("zip") || ext == QLatin1String("tar")
+            || ext == QLatin1String("tgz") || ext == QLatin1String("gz")
+            || ext == QLatin1String("7z") || ext == QLatin1String("rar")
+            || lowerName.endsWith(QLatin1String(".tar.gz"))
+            || lowerName.endsWith(QLatin1String(".tar.bz2"))
+            || lowerName.endsWith(QLatin1String(".tar.xz")))) {
         return QStringLiteral("archive");
     }
-    if (ext == QLatin1String("exe") || ext == QLatin1String("dll")
-        || ext == QLatin1String("sys") || ext == QLatin1String("ocx")
-        || ext == QLatin1String("cpl")) {
+    if (!suppressedWorkflows.contains(QStringLiteral("executable"))
+        && (ext == QLatin1String("exe") || ext == QLatin1String("dll")
+            || ext == QLatin1String("sys") || ext == QLatin1String("ocx")
+            || ext == QLatin1String("cpl"))) {
         return QStringLiteral("executable");
     }
-    if (ext == QLatin1String("mp3") || ext == QLatin1String("flac")
-        || ext == QLatin1String("wav") || ext == QLatin1String("wave")
-        || ext == QLatin1String("ogg") || ext == QLatin1String("opus")
-        || ext == QLatin1String("mp4") || ext == QLatin1String("m4a")
-        || ext == QLatin1String("m4b")) {
+    if (!suppressedWorkflows.contains(QStringLiteral("media"))
+        && (ext == QLatin1String("mp3") || ext == QLatin1String("flac")
+            || ext == QLatin1String("wav") || ext == QLatin1String("wave")
+            || ext == QLatin1String("ogg") || ext == QLatin1String("opus")
+            || ext == QLatin1String("mp4") || ext == QLatin1String("m4a")
+            || ext == QLatin1String("m4b"))) {
         return QStringLiteral("media");
     }
-    if (ext == QLatin1String("reg")) {
+    if (!suppressedWorkflows.contains(QStringLiteral("registry"))
+        && ext == QLatin1String("reg")) {
         return QStringLiteral("registry");
     }
     static const QStringList kTextExts = {
@@ -278,8 +414,10 @@ QString ruleIdForWorkflow(const QString& workflowId)
 
 QString routeWorkflow(const QString& leftPath, const QString& rightPath)
 {
-    const QString leftKind = classifySingleFile(leftPath);
-    const QString rightKind = classifySingleFile(rightPath);
+    const QVector<Rule> configured = rules();
+    const QVector<Rule> defaults = defaultRules();
+    const QString leftKind = classifySingleFile(leftPath, configured, defaults);
+    const QString rightKind = classifySingleFile(rightPath, configured, defaults);
     if (leftKind == rightKind && leftKind != QLatin1String("binary")) {
         if (isEnabled(ruleIdForWorkflow(leftKind))) {
             return leftKind;

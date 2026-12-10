@@ -1,5 +1,6 @@
 #include "commandline.h"
 #include "filecomparer.h"
+#include "formatregistry.h"
 #include "workflowrouter.h"
 
 #include <QCoreApplication>
@@ -11,6 +12,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QVector>
@@ -213,6 +215,11 @@ int main(int argc, char* argv[])
     if (!require(directory.isValid(), "temporary directory should be valid")) {
         return 1;
     }
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat,
+                       QSettings::UserScope,
+                       directory.filePath(QStringLiteral("settings")));
+    formatregistry::reset();
     const QString left = directory.filePath(QStringLiteral("left.bin"));
     const QString right = directory.filePath(QStringLiteral("right.bin"));
     int failures = 0;
@@ -1345,6 +1352,33 @@ int main(int argc, char* argv[])
                                  && parseJson(output).value(QStringLiteral("mode")).toString()
                                      == QStringLiteral("text"),
                              "CLI --auto-compare should route text files to text mode");
+
+        // v6.2.0-4a: Custom format mask drives CLI --auto-compare routing
+        const QString customCsvA = directory.filePath(QStringLiteral("custom_a.mycsv"));
+        const QString customCsvB = directory.filePath(QStringLiteral("custom_b.mycsv"));
+        writeFile(customCsvA, QByteArray("k,v\n1,2\n"));
+        writeFile(customCsvB, QByteArray("k,v\n1,3\n"));
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--auto-compare")
+                          << customCsvA << customCsvB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::DifferentExit
+                                 && parseJson(output).value(QStringLiteral("mode")).toString()
+                                     == QStringLiteral("text"),
+                             "without custom mask, plain-text .mycsv should route to text mode");
+
+        QStringList customTableMasks = formatregistry::defaultMasks(QStringLiteral("table"));
+        customTableMasks.append(QStringLiteral("*.mycsv"));
+        formatregistry::setMasks(QStringLiteral("table"), customTableMasks);
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--auto-compare")
+                          << customCsvA << customCsvB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::DifferentExit
+                                 && parseJson(output).value(QStringLiteral("mode")).toString()
+                                     == QStringLiteral("table"),
+                             "CLI --auto-compare should obey custom *.mycsv table mask");
+        formatregistry::resetMasks();
     }
 
     if (failures == 0) {

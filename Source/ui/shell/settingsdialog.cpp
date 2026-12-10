@@ -3,6 +3,7 @@
 #include "apptheme.h"
 #include "formatregistry.h"
 #include "preferencesbus.h"
+#include "sessiondefaults.h"
 
 #include <QAbstractItemView>
 #include <QCheckBox>
@@ -17,6 +18,7 @@
 #include <QHeaderView>
 #include <QKeySequenceEdit>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QListWidget>
 #include <QPlainTextEdit>
@@ -311,7 +313,41 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     startupForm->addRow(QString(), routeHint);
     startupCardLayout->addLayout(startupForm);
     startupLayout->addWidget(startupCard);
-    startupLayout->addStretch(1);
+
+    QVBoxLayout* defaultsCardLayout = nullptr;
+    QFrame* defaultsCard = makeCard(text("工作流会话默认模板"), startupPage, &defaultsCardLayout);
+    defaultsCard->setObjectName(QStringLiteral("settingsSessionDefaultsCard"));
+    QHBoxLayout* defaultsTop = new QHBoxLayout();
+    QLabel* defaultsHint = new QLabel(
+        text("在任意比较页菜单中执行「将当前规则设为新建默认值」后，后续新建同类会话将自动套用这些规则。"),
+        defaultsCard);
+    defaultsHint->setWordWrap(true);
+    clearAllDefaultsBtn_ = new QPushButton(text("清空全部默认模板"), defaultsCard);
+    clearAllDefaultsBtn_->setObjectName(QStringLiteral("settingsClearAllDefaults"));
+    clearAllDefaultsBtn_->setIcon(apptheme::icon(apptheme::IconId::Reset));
+    connect(clearAllDefaultsBtn_, &QPushButton::clicked, this, [this]() {
+        sessiondefaults::clearAllDefaults();
+        refreshSessionDefaultsTable();
+    });
+    defaultsTop->addWidget(defaultsHint, 1);
+    defaultsTop->addWidget(clearAllDefaultsBtn_);
+    defaultsCardLayout->addLayout(defaultsTop);
+
+    defaultsTable_ = new QTableWidget(defaultsCard);
+    defaultsTable_->setObjectName(QStringLiteral("settingsDefaultsTable"));
+    defaultsTable_->setFrameShape(QFrame::NoFrame);
+    defaultsTable_->setColumnCount(3);
+    defaultsTable_->setHorizontalHeaderLabels({text("工作流类型"), text("默认模板状态"), text("操作")});
+    defaultsTable_->setSelectionMode(QAbstractItemView::NoSelection);
+    defaultsTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    defaultsTable_->setAlternatingRowColors(true);
+    defaultsTable_->verticalHeader()->setVisible(false);
+    defaultsTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    defaultsTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    defaultsTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    defaultsCardLayout->addWidget(defaultsTable_, 1);
+    refreshSessionDefaultsTable();
+    startupLayout->addWidget(defaultsCard, 1);
     addNav(text("启动页与路由"), apptheme::IconId::Home, startupPage);
 
     // 4. 格式与归档规则
@@ -323,14 +359,14 @@ SettingsDialog::SettingsDialog(QWidget* parent)
 
     QHBoxLayout* formatCommands = new QHBoxLayout();
     QLabel* formatSummary = new QLabel(
-        text("管理当前版本支持的文件格式与归档路由规则；禁用某格式仅影响新建会话入口，不关闭已打开会话。"),
+        text("管理文件格式启用状态与自定义扩展名掩码（空格或分号分隔，同时驱动界面与命令行智能路由）。"),
         formatPage);
     formatSummary->setObjectName(QStringLiteral("settingsFormatSummary"));
     formatSummary->setWordWrap(true);
     QPushButton* resetFormatsButton = new QPushButton(text("恢复默认"), formatPage);
     resetFormatsButton->setObjectName(QStringLiteral("settingsFormatReset"));
     resetFormatsButton->setIcon(apptheme::icon(apptheme::IconId::Reset));
-    resetFormatsButton->setToolTip(text("将格式启用状态恢复为内置默认值，保存后生效。"));
+    resetFormatsButton->setToolTip(text("将格式启用状态和自定义扩展名掩码恢复为内置默认值，保存后生效。"));
     formatCommands->addWidget(formatSummary, 1);
     formatCommands->addWidget(resetFormatsButton);
     formatLayout->addLayout(formatCommands);
@@ -360,7 +396,18 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         formatTable->insertRow(row);
         formatTable->setItem(row, 1, new QTableWidgetItem(rule.category));
         formatTable->setItem(row, 2, new QTableWidgetItem(rule.name));
-        formatTable->setItem(row, 3, new QTableWidgetItem(rule.masks.join(QLatin1Char(' '))));
+        auto* maskEdit = new QLineEdit(rule.masks.join(QLatin1Char(' ')), formatTable);
+        maskEdit->setObjectName(QStringLiteral("formatMasks_") + rule.id);
+        maskEdit->setMinimumWidth(160);
+        if (rule.id == QLatin1String("binary")) {
+            maskEdit->setReadOnly(true);
+            maskEdit->setToolTip(text("二进制比较作为兜底视图固定匹配全部文件 (*)。"));
+        } else {
+            maskEdit->setPlaceholderText(text("例如：*.csv *.tsv *.custom"));
+            maskEdit->setToolTip(text("以空格或分号分隔通配符掩码；留空将恢复内置默认值。"));
+        }
+        formatTable->setCellWidget(row, 3, maskEdit);
+        formatMaskEdits_.append(maskEdit);
         formatTable->setItem(row, 4, new QTableWidgetItem(
             rule.targetView + text("；手动指定：")
             + (rule.manuallySelectable ? text("是") : text("否"))));
@@ -509,7 +556,14 @@ void SettingsDialog::saveAppearanceSettings()
 void SettingsDialog::saveFormatSettings()
 {
     for (int index = 0; index < formatChecks_.size() && index < formatIds_.size(); ++index) {
-        formatregistry::setEnabled(formatIds_.at(index), formatChecks_.at(index)->isChecked());
+        const QString& id = formatIds_.at(index);
+        formatregistry::setEnabled(id, formatChecks_.at(index)->isChecked());
+        if (index < formatMaskEdits_.size() && id != QLatin1String("binary")) {
+            const QStringList parsed = formatregistry::parseMaskString(
+                formatMaskEdits_.at(index)->text());
+            formatregistry::setMasks(
+                id, parsed.isEmpty() ? formatregistry::defaultMasks(id) : parsed);
+        }
     }
 }
 
@@ -520,9 +574,40 @@ void SettingsDialog::resetFormatChecks()
         for (const formatregistry::Rule& rule : defaults) {
             if (rule.id == formatIds_.at(index)) {
                 formatChecks_.at(index)->setChecked(rule.defaultEnabled);
+                if (index < formatMaskEdits_.size()) {
+                    formatMaskEdits_.at(index)->setText(rule.masks.join(QLatin1Char(' ')));
+                }
                 break;
             }
         }
+    }
+}
+
+void SettingsDialog::refreshSessionDefaultsTable()
+{
+    if (!defaultsTable_) return;
+    const QStringList workflows = sessiondefaults::supportedWorkflowIds();
+    defaultsTable_->setRowCount(workflows.size());
+    bool anyCustom = false;
+    for (int row = 0; row < workflows.size(); ++row) {
+        const QString& wfId = workflows.at(row);
+        const bool custom = sessiondefaults::hasDefaultState(wfId);
+        anyCustom = anyCustom || custom;
+        defaultsTable_->setItem(row, 0, new QTableWidgetItem(sessiondefaults::workflowDisplayName(wfId)));
+        defaultsTable_->setItem(row, 1, new QTableWidgetItem(
+            custom ? text("已自定义（%1 项规则）").arg(sessiondefaults::customizedFieldCount(wfId))
+                   : text("出厂默认")));
+        auto* btn = new QPushButton(text("恢复默认"), defaultsTable_);
+        btn->setObjectName(QStringLiteral("clearDefault_") + wfId);
+        btn->setEnabled(custom);
+        connect(btn, &QPushButton::clicked, this, [this, wfId]() {
+            sessiondefaults::clearDefaultState(wfId);
+            refreshSessionDefaultsTable();
+        });
+        defaultsTable_->setCellWidget(row, 2, btn);
+    }
+    if (clearAllDefaultsBtn_) {
+        clearAllDefaultsBtn_->setEnabled(anyCustom);
     }
 }
 

@@ -1,9 +1,11 @@
 #include "foldercopy.h"
 
+#include "atomicdocumentwriter.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QSaveFile>
+#include <QIODevice>
 #include <QTemporaryFile>
 
 namespace {
@@ -100,48 +102,55 @@ CopyResult copyFilesAtomically(const QVector<CopyOperation>& operations,
             result.error = text("无法打开复制源文件：") + operation.sourcePath;
             return result;
         }
-        QSaveFile replacement(operation.destinationPath);
-        QTemporaryFile addition(destinationInfo.dir().filePath(QStringLiteral(".compare-XXXXXX")));
-        QFileDevice* destination = operation.createOnly
-            ? static_cast<QFileDevice*>(&addition) : static_cast<QFileDevice*>(&replacement);
-        if (!(operation.createOnly ? addition.open() : replacement.open(QIODevice::WriteOnly))) {
-            result.error = text("无法打开复制目标文件：") + operation.destinationPath;
-            return result;
-        }
+        const auto streamCopyTo = [&](QIODevice& destination, QString* copyErr) -> bool {
+            qint64 remaining = sourceSizes.at(i);
+            while (remaining > 0) {
+                if (shouldCancel && shouldCancel()) {
+                    result.canceled = true;
+                    return false;
+                }
+                const qint64 want = qMin(remaining, blockSize);
+                const QByteArray data = source.read(want);
+                if (data.size() != want || destination.write(data) != data.size()) {
+                    if (copyErr) *copyErr = text("复制期间读取或写入失败：") + operation.relativePath;
+                    return false;
+                }
+                remaining -= want;
+                result.progress.bytesCopied += static_cast<quint64>(want);
+                if (onProgress) onProgress(result.progress);
+            }
+            if (QFileInfo(operation.sourcePath).size() != sourceSizes.at(i)) {
+                if (copyErr) *copyErr = text("复制期间源文件大小发生变化：") + operation.sourcePath;
+                return false;
+            }
+            if (beforeCommit && !beforeCommit(copyErr)) return false;
+            return true;
+        };
 
-        qint64 remaining = sourceSizes.at(i);
-        while (remaining > 0) {
-            if (shouldCancel && shouldCancel()) {
-                result.canceled = true;
-                return result;
-            }
-            const qint64 want = qMin(remaining, blockSize);
-            const QByteArray data = source.read(want);
-            if (data.size() != want || destination->write(data) != data.size()) {
-                result.error = text("复制期间读取或写入失败：") + operation.relativePath;
-                return result;
-            }
-            remaining -= want;
-            result.progress.bytesCopied += static_cast<quint64>(want);
-            if (onProgress) {
-                onProgress(result.progress);
-            }
-        }
-
-        if (QFileInfo(operation.sourcePath).size() != sourceSizes.at(i)) {
-            result.error = text("复制期间源文件大小发生变化：") + operation.sourcePath;
-            return result;
-        }
-        if (beforeCommit && !beforeCommit(&result.error)) return result;
         if (operation.createOnly) {
+            QTemporaryFile addition(destinationInfo.dir().filePath(QStringLiteral(".compare-XXXXXX")));
+            if (!addition.open()) {
+                result.error = text("无法打开复制目标文件：") + operation.destinationPath;
+                return result;
+            }
+            if (!streamCopyTo(addition, &result.error)) {
+                return result;
+            }
             if (!addition.flush() || !addition.rename(operation.destinationPath)) {
                 result.error = text("无法新建目标文件，请重新预览：") + operation.destinationPath;
                 return result;
             }
             addition.setAutoRemove(false);
-        } else if (!replacement.commit()) {
-            result.error = text("无法替换目标文件：") + operation.destinationPath;
-            return result;
+        } else {
+            QString writeErr;
+            if (!atomicwriter::writeStream(operation.destinationPath, streamCopyTo, nullptr, &writeErr)) {
+                if (!result.canceled) {
+                    result.error = writeErr.isEmpty()
+                        ? (text("无法替换目标文件：") + operation.destinationPath)
+                        : writeErr;
+                }
+                return result;
+            }
         }
         QFile::setPermissions(operation.destinationPath, QFileInfo(operation.sourcePath).permissions());
         ++result.progress.filesCopied;

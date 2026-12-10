@@ -3,6 +3,7 @@
 #include "appversion.h"
 #include "archivecomparer.h"
 #include "archivereport.h"
+#include "atomicdocumentwriter.h"
 #include "consolecancel.h"
 #include "executablecomparer.h"
 #include "executablereport.h"
@@ -27,10 +28,10 @@
 #include <QCommandLineParser>
 #include <QFile>
 #include <QFileInfo>
+#include <QIODevice>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSaveFile>
 #include <QStringConverter>
 #include <QTemporaryDir>
 #include <QTextStream>
@@ -121,38 +122,35 @@ bool saveCliHtmlReport(const QString& path,
                        const QVector<QStringList>& rows,
                        QString* error)
 {
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        if (error) *error = text("无法写入 HTML 比较报告：") + file.errorString();
-        return false;
-    }
-    QTextStream s(&file);
-    s.setEncoding(QStringConverter::Utf8);
-    s << "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>"
-      << cliHtmlEscape(title)
-      << "</title><style>body{font-family:'Microsoft YaHei UI',sans-serif;font-size:13px;color:#1e293b;margin:20px;}"
-         "h1{font-size:18px;margin:0 0 10px;}table{border-collapse:collapse;width:100%;margin-top:12px;}"
-         "th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;vertical-align:top;}"
-         "th{background:#f1f5f9;}tr:nth-child(even) td{background:#f8fafc;}"
-         ".meta{color:#475569;margin-bottom:8px;}</style></head><body><h1>"
-      << cliHtmlEscape(title) << "</h1><div class=\"meta\">";
-    for (const auto& kv : summary) {
-        s << "<div><b>" << cliHtmlEscape(kv.first) << "：</b>" << cliHtmlEscape(kv.second) << "</div>";
-    }
-    s << "</div><table><thead><tr>";
-    for (const QString& h : headers) s << "<th>" << cliHtmlEscape(h) << "</th>";
-    s << "</tr></thead><tbody>";
-    for (const QStringList& row : rows) {
-        s << "<tr>";
-        for (const QString& cell : row) s << "<td>" << cliHtmlEscape(cell) << "</td>";
-        s << "</tr>";
-    }
-    s << "</tbody></table></body></html>\n";
-    s.flush();
-    if (s.status() != QTextStream::Ok || !file.commit()) {
-        if (error) *error = text("无法保存 HTML 比较报告：") + file.errorString();
-        return false;
-    }
+    QString writeErr;
+    const bool ok = atomicwriter::writeStream(path, [&](QIODevice& output, QString* streamErr) {
+        QTextStream s(&output);
+        s.setEncoding(QStringConverter::Utf8);
+        s << "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>"
+          << cliHtmlEscape(title)
+          << "</title><style>body{font-family:'Microsoft YaHei UI',sans-serif;font-size:13px;color:#1e293b;margin:20px;}"
+             "h1{font-size:18px;margin:0 0 10px;}table{border-collapse:collapse;width:100%;margin-top:12px;}"
+             "th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;vertical-align:top;}"
+             "th{background:#f1f5f9;}tr:nth-child(even) td{background:#f8fafc;}"
+             ".meta{color:#475569;margin-bottom:8px;}</style></head><body><h1>"
+          << cliHtmlEscape(title) << "</h1><div class=\"meta\">";
+        for (const auto& kv : summary) {
+            s << "<div><b>" << cliHtmlEscape(kv.first) << "：</b>" << cliHtmlEscape(kv.second) << "</div>";
+        }
+        s << "</div><table><thead><tr>";
+        for (const QString& h : headers) s << "<th>" << cliHtmlEscape(h) << "</th>";
+        s << "</tr></thead><tbody>";
+        for (const QStringList& row : rows) {
+            s << "<tr>";
+            for (const QString& cell : row) s << "<td>" << cliHtmlEscape(cell) << "</td>";
+            s << "</tr>";
+        }
+        s << "</tbody></table></body></html>\n";
+        s.flush();
+        if (s.status() != QTextStream::Ok) { if (streamErr) *streamErr = text("写入流失败。"); return false; }
+        return true;
+    }, nullptr, &writeErr);
+    if (!ok) { if (error) *error = text("无法保存 HTML 比较报告：") + writeErr; return false; }
     return true;
 }
 
@@ -181,47 +179,46 @@ bool saveReport(const QString& path,
             {text("序号"), text("A 偏移"), text("B 偏移"), text("长度"), text("A 样本"), text("B 样本")},
             rows, error);
     }
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        *error = text("无法写入命令行比较报告：") + file.errorString();
-        return false;
-    }
-    QTextStream stream(&file);
-    stream.setEncoding(QStringConverter::Utf8);
-    stream << QChar(0xFEFF);
-    stream << csvField(text("项目")) << ',' << csvField(text("值")) << '\n';
-    stream << csvField(text("左侧文件")) << ',' << csvField(leftPath) << '\n';
-    stream << csvField(text("右侧文件")) << ',' << csvField(rightPath) << '\n';
-    stream << csvField(text("A 起始偏移")) << ',' << options.startOffsetA << '\n';
-    stream << csvField(text("B 起始偏移")) << ',' << options.startOffsetB << '\n';
-    stream << csvField(text("配置长度")) << ',' << options.compareLength << '\n';
-    stream << csvField(text("实际比较字节")) << ',' << result.bytesCompared << '\n';
-    stream << csvField(text("结果")) << ','
-           << csvField(result.equal ? text("相同") : text("不同")) << '\n';
-    stream << csvField(text("达到差异上限")) << ','
-           << csvField(result.maxDifferencesReached ? text("是") : text("否")) << "\n\n";
-    stream << csvField(text("序号")) << ','
-           << csvField(text("A 偏移")) << ','
-           << csvField(text("B 偏移")) << ','
-           << csvField(text("长度")) << ','
-           << csvField(text("A 长度")) << ','
-           << csvField(text("B 长度")) << ','
-           << csvField(text("A 样本十六进制")) << ','
-           << csvField(text("B 样本十六进制")) << '\n';
-    for (std::size_t i = 0; i < result.differences.size(); ++i) {
-        const bincompare::DifferenceRange& difference = result.differences[i];
-        stream << (i + 1) << ','
-               << difference.offsetA << ','
-               << difference.offsetB << ','
-               << difference.length << ','
-               << difference.lengthA << ','
-               << difference.lengthB << ','
-               << csvField(QString::fromLatin1(sampleBytes(difference.sampleA).toHex(' ').toUpper())) << ','
-               << csvField(QString::fromLatin1(sampleBytes(difference.sampleB).toHex(' ').toUpper())) << '\n';
-    }
-    stream.flush();
-    if (stream.status() != QTextStream::Ok || !file.commit()) {
-        *error = text("无法保存命令行比较报告：") + file.errorString();
+    QString writeErr;
+    const bool ok = atomicwriter::writeStream(
+        path,
+        [&leftPath, &rightPath, &options, &result](QIODevice& output, QString* streamErr) {
+            QTextStream stream(&output);
+            stream.setEncoding(QStringConverter::Utf8);
+            stream << QChar(0xFEFF);
+            stream << csvField(text("项目")) << ',' << csvField(text("值")) << '\n';
+            stream << csvField(text("左侧文件")) << ',' << csvField(leftPath) << '\n';
+            stream << csvField(text("右侧文件")) << ',' << csvField(rightPath) << '\n';
+            stream << csvField(text("A 起始偏移")) << ',' << options.startOffsetA << '\n';
+            stream << csvField(text("B 起始偏移")) << ',' << options.startOffsetB << '\n';
+            stream << csvField(text("配置长度")) << ',' << options.compareLength << '\n';
+            stream << csvField(text("实际比较字节")) << ',' << result.bytesCompared << '\n';
+            stream << csvField(text("结果")) << ','
+                   << csvField(result.equal ? text("相同") : text("不同")) << '\n';
+            stream << csvField(text("达到差异上限")) << ','
+                   << csvField(result.maxDifferencesReached ? text("是") : text("否")) << "\n\n";
+            stream << csvField(text("序号")) << ',' << csvField(text("A 偏移")) << ','
+                   << csvField(text("B 偏移")) << ',' << csvField(text("长度")) << ','
+                   << csvField(text("A 长度")) << ',' << csvField(text("B 长度")) << ','
+                   << csvField(text("A 样本十六进制")) << ',' << csvField(text("B 样本十六进制")) << '\n';
+            for (std::size_t i = 0; i < result.differences.size(); ++i) {
+                const bincompare::DifferenceRange& difference = result.differences[i];
+                stream << (i + 1) << ',' << difference.offsetA << ',' << difference.offsetB << ','
+                       << difference.length << ',' << difference.lengthA << ',' << difference.lengthB << ','
+                       << csvField(QString::fromLatin1(sampleBytes(difference.sampleA).toHex(' ').toUpper())) << ','
+                       << csvField(QString::fromLatin1(sampleBytes(difference.sampleB).toHex(' ').toUpper())) << '\n';
+            }
+            stream.flush();
+            if (stream.status() != QTextStream::Ok) {
+                if (streamErr) *streamErr = text("写入流失败。");
+                return false;
+            }
+            return true;
+        },
+        nullptr,
+        &writeErr);
+    if (!ok) {
+        if (error) *error = text("无法保存命令行比较报告：") + writeErr;
         return false;
     }
     return true;
@@ -629,13 +626,7 @@ bool saveDifferenceImage(const QString& path,
                          const QImage& image,
                          QString* error)
 {
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG")
-        || !file.commit()) {
-        *error = text("无法保存 PNG 差异图：") + file.errorString();
-        return false;
-    }
-    return true;
+    return imagecompare::saveDifferenceImage(path, image, error);
 }
 
 void writeJson(QTextStream* output, const QJsonObject& value)

@@ -33,10 +33,7 @@ CompareWindow::CompareWindow(QWidget* parent)
       statusRestoreTimer_(new QTimer(this))
 {
     qApp->installEventFilter(this);
-    static const bool quickStyleConfigured = []() {
-        QQuickStyle::setStyle(QStringLiteral("Basic"));
-        return true;
-    }();
+    static const bool quickStyleConfigured = (QQuickStyle::setStyle(QStringLiteral("Basic")), true);
     Q_UNUSED(quickStyleConfigured);
 
     setWindowFlags(windowFlags() | Qt::FramelessWindowHint);
@@ -305,6 +302,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     sessionMenu->addAction(saveSessionAsAction_);
     sessionMenu->addAction(loadSessionAction_);
     sessionMenu->addAction(lockSessionAction_);
+    initSessionDefaultActions(sessionMenu);
     sessionMenu->addSeparator();
     sessionMenu->addAction(saveWorkspaceAction_);
     sessionMenu->addAction(loadWorkspaceAction_);
@@ -353,7 +351,8 @@ CompareWindow::CompareWindow(QWidget* parent)
                          nextFileAction_, prevFileAction_, parentDirAction_,
                          copyRightNextAction_, copyLeftNextAction_,
                          loadSessionAction_, saveSessionAction_, saveSessionAsAction_,
-                         lockSessionAction_, loadWorkspaceAction_, saveWorkspaceAction_};
+                         lockSessionAction_, saveSessionDefaultAction_, resetSessionDefaultAction_,
+                         loadWorkspaceAction_, saveWorkspaceAction_};
     appMenus_.settings = settingsAction;
     appMenus_.help = {helpAction, aboutAction};
 
@@ -929,6 +928,7 @@ void CompareWindow::syncMenus()
         titleBar_->setHomeActive(!current || current == workbenchPage_);
     }
     syncChildActions();
+    updateSessionDefaultActions();
 }
 
 void CompareWindow::openQuickSwitch()

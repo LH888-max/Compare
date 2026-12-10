@@ -11,8 +11,6 @@
 #include <QVariant>
 #include <QVector>
 
-class BinaryComparePage;
-class FolderCompareDialog;
 class IWorkflowPage;
 class QAction;
 class QCloseEvent;
@@ -78,6 +76,8 @@ public:
     Q_INVOKABLE void lockHome(int index, bool locked);
     Q_INVOKABLE void showWorkbench();
     Q_INVOKABLE CompareWindow* openNewWindow();
+    Q_INVOKABLE bool saveActiveSessionAsDefault();
+    Q_INVOKABLE bool resetActiveSessionDefault();
     bool detachSessionToNewWindow(int index, const QPoint& globalPos = QPoint());
 
 signals:
@@ -149,8 +149,6 @@ private:
         bool dirty;
     };
 
-    BinaryComparePage* activeBinaryPage() const;
-    BinaryComparePage* ensureBinaryPage();
     QWidget* createWorkflowPage(const QString& workflowId);
     QString workflowTitle(const QString& workflowId) const;
     QString nextSessionTitle(const QString& workflowId) const;
@@ -215,7 +213,9 @@ private:
                    const QString& leftPath,
                    const QString& rightPath);
     void detachChildren(const QString& parentId,
-                        const FolderCompareDialog* keepExisting = nullptr);
+                        const QWidget* keepExisting = nullptr);
+    void initSessionDefaultActions(QMenu* sessionMenu);
+    void updateSessionDefaultActions();
     void syncChildActions();
     bool confirmLeaveEdits(const OpenSession& session,
                            const QString& title,
@@ -266,6 +266,8 @@ private:
     QAction* saveSessionAsAction_ = nullptr;
     QAction* loadSessionAction_ = nullptr;
     QAction* lockSessionAction_ = nullptr;
+    QAction* saveSessionDefaultAction_ = nullptr;
+    QAction* resetSessionDefaultAction_ = nullptr;
     QAction* saveWorkspaceAction_ = nullptr;
     QAction* loadWorkspaceAction_ = nullptr;
     QAction* binaryCompareAction_ = nullptr;

@@ -256,6 +256,8 @@ add_library(bfc_ui_kit STATIC
     ui/kit/printbus.h
     ui/kit/responsivecommandbar.cpp
     ui/kit/responsivecommandbar.h
+    ui/kit/sessiondefaults.cpp
+    ui/kit/sessiondefaults.h
     ui/kit/settingsstore.h
     ui/kit/titlebar.cpp
     ui/kit/titlebar.h
@@ -381,6 +383,7 @@ add_library(bfc_shell STATIC
     ui/shell/cmdpalette.h
     ui/shell/comparewindow.cpp
     ui/shell/comparewindow.h
+    ui/shell/comparewindow_defaults.cpp
     ui/shell/comparewindow_home.cpp
     ui/shell/comparewindow_internal.h
     ui/shell/comparewindow_navigation.cpp

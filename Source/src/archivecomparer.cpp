@@ -1,12 +1,13 @@
 #include "archivecomparer.h"
+#include "atomicdocumentwriter.h"
 #include "textcodec.h"
 
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QIODevice>
 #include <QProcess>
-#include <QSaveFile>
 #include <QStandardPaths>
 #include <QTextCodec>
 #include <QTimeZone>
@@ -1108,30 +1109,31 @@ bool extractTarStreamEntry(ByteStream& stream,
                 if (error) *error = text("无法创建临时预览目录。");
                 return false;
             }
-            QSaveFile out(outputPath);
-            if (!out.open(QIODevice::WriteOnly)) {
-                if (error) *error = text("写入临时预览文件失败：") + out.errorString();
-                return false;
-            }
-            quint64 remaining = size;
-            while (remaining > 0) {
-                const qint64 want = static_cast<qint64>(qMin<quint64>(remaining, static_cast<quint64>(ioBuf.size())));
-                qint64 chunkGot = 0;
-                if (!readExact(stream, ioBuf.data(), want, {}, nullptr, error, &chunkGot)
-                    || chunkGot != want) {
-                    out.cancelWriting();
-                    if (error && error->isEmpty()) *error = text("提取归档条目时数据中断。");
-                    return false;
-                }
-                if (out.write(ioBuf.constData(), chunkGot) != chunkGot) {
-                    out.cancelWriting();
-                    if (error) *error = text("写入临时预览文件失败：") + out.errorString();
-                    return false;
-                }
-                remaining -= static_cast<quint64>(chunkGot);
-            }
-            if (!out.commit()) {
-                if (error) *error = text("保存临时预览文件失败：") + out.errorString();
+            QString writeErr;
+            const bool ok = atomicwriter::writeStream(
+                outputPath,
+                [&stream, &ioBuf, size](QIODevice& out, QString* streamErr) {
+                    quint64 remaining = size;
+                    while (remaining > 0) {
+                        const qint64 want = static_cast<qint64>(qMin<quint64>(remaining, static_cast<quint64>(ioBuf.size())));
+                        qint64 chunkGot = 0;
+                        if (!readExact(stream, ioBuf.data(), want, {}, nullptr, streamErr, &chunkGot)
+                            || chunkGot != want) {
+                            if (streamErr && streamErr->isEmpty()) *streamErr = text("提取归档条目时数据中断。");
+                            return false;
+                        }
+                        if (out.write(ioBuf.constData(), chunkGot) != chunkGot) {
+                            if (streamErr) *streamErr = text("写入临时预览文件失败。");
+                            return false;
+                        }
+                        remaining -= static_cast<quint64>(chunkGot);
+                    }
+                    return true;
+                },
+                nullptr,
+                &writeErr);
+            if (!ok) {
+                if (error) *error = writeErr;
                 return false;
             }
             return true;
@@ -1487,44 +1489,43 @@ bool extractEntry(const QString& archivePath,
             if (error) *error = text("无法创建临时预览目录。");
             return false;
         }
-        QSaveFile out(outputPath);
-        if (!out.open(QIODevice::WriteOnly)) {
-            if (error) *error = text("写入临时预览文件失败：") + out.errorString();
-            return false;
-        }
-        quint64 written = 0;
-        if (headGot > 0) {
-            if (static_cast<quint64>(headGot) > maxBytes) {
-                out.cancelWriting();
-                if (error) *error = text("压缩包条目超过 64 MiB 预览上限，无法展开比较。");
-                return false;
-            }
-            if (out.write(head) != headGot) {
-                out.cancelWriting();
-                if (error) *error = text("写入临时预览文件失败：") + out.errorString();
-                return false;
-            }
-            written += static_cast<quint64>(headGot);
-        }
-        QByteArray ioBuf(static_cast<int>(kStreamChunk), Qt::Uninitialized);
-        while (true) {
-            const qint64 n = gz.read(ioBuf.data(), ioBuf.size(), {}, nullptr, error);
-            if (n < 0) { out.cancelWriting(); return false; }
-            if (n == 0) break;
-            if (written + static_cast<quint64>(n) > maxBytes) {
-                out.cancelWriting();
-                if (error) *error = text("压缩包条目超过 64 MiB 预览上限，无法展开比较。");
-                return false;
-            }
-            if (out.write(ioBuf.constData(), n) != n) {
-                out.cancelWriting();
-                if (error) *error = text("写入临时预览文件失败：") + out.errorString();
-                return false;
-            }
-            written += static_cast<quint64>(n);
-        }
-        if (!out.commit()) {
-            if (error) *error = text("保存临时预览文件失败：") + out.errorString();
+        QString writeErr;
+        const bool ok = atomicwriter::writeStream(
+            outputPath,
+            [&gz, &head, headGot, maxBytes](QIODevice& out, QString* streamErr) {
+                quint64 written = 0;
+                if (headGot > 0) {
+                    if (static_cast<quint64>(headGot) > maxBytes) {
+                        if (streamErr) *streamErr = text("压缩包条目超过 64 MiB 预览上限，无法展开比较。");
+                        return false;
+                    }
+                    if (out.write(head) != headGot) {
+                        if (streamErr) *streamErr = text("写入临时预览文件失败。");
+                        return false;
+                    }
+                    written += static_cast<quint64>(headGot);
+                }
+                QByteArray ioBuf(static_cast<int>(kStreamChunk), Qt::Uninitialized);
+                while (true) {
+                    const qint64 n = gz.read(ioBuf.data(), ioBuf.size(), {}, nullptr, streamErr);
+                    if (n < 0) return false;
+                    if (n == 0) break;
+                    if (written + static_cast<quint64>(n) > maxBytes) {
+                        if (streamErr) *streamErr = text("压缩包条目超过 64 MiB 预览上限，无法展开比较。");
+                        return false;
+                    }
+                    if (out.write(ioBuf.constData(), n) != n) {
+                        if (streamErr) *streamErr = text("写入临时预览文件失败。");
+                        return false;
+                    }
+                    written += static_cast<quint64>(n);
+                }
+                return true;
+            },
+            nullptr,
+            &writeErr);
+        if (!ok) {
+            if (error) *error = writeErr;
             return false;
         }
         return true;
@@ -1585,11 +1586,9 @@ bool extractEntry(const QString& archivePath,
         if (error) *error = text("无法创建临时预览目录。");
         return false;
     }
-    QSaveFile out(outputPath);
-    if (!out.open(QIODevice::WriteOnly)
-        || out.write(bytes) != bytes.size()
-        || !out.commit()) {
-        if (error) *error = text("写入临时预览文件失败：") + out.errorString();
+    QString writeErr;
+    if (!atomicwriter::writeBytes(outputPath, bytes, &writeErr)) {
+        if (error) *error = text("写入临时预览文件失败：") + writeErr;
         return false;
     }
     return true;

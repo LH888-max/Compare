@@ -24,22 +24,6 @@ void CompareWindow::finishClose()
     close();
 }
 
-BinaryComparePage* CompareWindow::activeBinaryPage() const
-{
-    return workflowStack_
-        ? qobject_cast<BinaryComparePage*>(workflowStack_->currentWidget())
-        : nullptr;
-}
-
-BinaryComparePage* CompareWindow::ensureBinaryPage()
-{
-    if (auto* bin = activeBinaryPage()) {
-        return bin;
-    }
-    openSession(QStringLiteral("binary"));
-    return activeBinaryPage();
-}
-
 QString CompareWindow::workflowTitle(const QString& workflowId) const
 {
     if (workflowId == QLatin1String("binary")) return text("二进制比较");
@@ -109,6 +93,7 @@ void CompareWindow::openSession(const QString& workflowId)
     if (!page) {
         return;
     }
+    sessiondefaults::applyToPage(workflowId, workflowContract(page));
 
     const QString sessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     addSession(sessionId,
@@ -308,6 +293,7 @@ void CompareWindow::updateSessionTab(int index)
         lockSessionAction_->setChecked(session.locked);
         lockSessionAction_->setEnabled(!session.savedPath.isEmpty()
                                        && !taskRunning(session));
+        updateSessionDefaultActions();
     }
 }
 
@@ -490,9 +476,15 @@ void CompareWindow::clearOpenSessions()
 
 QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
 {
-    const BinaryComparePage* curBin = activeBinaryPage();
-    const QString initLeft = curBin ? curBin->leftPath() : QString();
-    const QString initRight = curBin ? curBin->rightPath() : QString();
+    QString initLeft;
+    QString initRight;
+    if (const int curIdx = activeSessionIndex();
+        curIdx >= 0 && sessions_.at(curIdx).workflowId == QLatin1String("binary")
+        && workflowStack_ && workflowStack_->currentWidget() == sessions_.at(curIdx).page) {
+        const QJsonObject st = workflowState(QStringLiteral("binary"), sessions_.at(curIdx).page);
+        initLeft = st.value(QStringLiteral("binaryLeftPath")).toString().trimmed();
+        initRight = st.value(QStringLiteral("binaryRightPath")).toString().trimmed();
+    }
 
     if (workflowId == QLatin1String("binary")) {
         auto* page = new BinaryComparePage(workflowStack_, appMenus_);
@@ -700,8 +692,8 @@ void CompareWindow::showBinaryWorkspace()
         return;
     }
     activateSession(currentIndex);
-    if (auto* bin = activeBinaryPage()) {
-        bin->focusLeftPath();
+    if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
+        wf->focusPrimaryInput();
     }
 }
 

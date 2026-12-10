@@ -11,6 +11,7 @@ private slots:
     void initTestCase();
     void defaults();
     void stateReset();
+    void customMasksAndRouting();
 
 private:
     QTemporaryDir settingsDirectory_;
@@ -113,6 +114,48 @@ void FormatRegistryTests::stateReset()
 
     formatregistry::setEnabled(QStringLiteral("table"), false);
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.xlsx"), QStringLiteral("b.xlsx")),
+             QStringLiteral("binary"));
+    formatregistry::reset();
+}
+
+void FormatRegistryTests::customMasksAndRouting()
+{
+    formatregistry::reset();
+
+    // Mask string parsing: spaces, semicolons, commas, duplicates, bare extensions
+    QCOMPARE(formatregistry::parseMaskString(QStringLiteral("*.MYCSV; .tsv, *.mycsv  data_*.tab")),
+             QStringList() << QStringLiteral("*.mycsv")
+                           << QStringLiteral("*.tsv")
+                           << QStringLiteral("data_*.tab"));
+
+    // Adding a custom mask to table routes *.mycsv -> table while keeping .html -> text
+    QStringList tableMasks = formatregistry::defaultMasks(QStringLiteral("table"));
+    tableMasks.append(QStringLiteral("*.mycsv"));
+    formatregistry::setMasks(QStringLiteral("table"), tableMasks);
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.mycsv"), QStringLiteral("b.mycsv")),
+             QStringLiteral("table"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.html"), QStringLiteral("b.htm")),
+             QStringLiteral("text"));
+    QVERIFY(formatregistry::fileDialogFilter(QStringLiteral("table")).contains(QStringLiteral("*.mycsv")));
+
+    // Removing *.png from picture suppresses image routing for PNG while keeping JPG
+    QStringList picMasks = formatregistry::defaultMasks(QStringLiteral("picture"));
+    picMasks.removeAll(QStringLiteral("*.png"));
+    formatregistry::setMasks(QStringLiteral("picture"), picMasks);
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.png"), QStringLiteral("b.png")),
+             QStringLiteral("binary"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.jpg"), QStringLiteral("b.jpg")),
+             QStringLiteral("image"));
+
+    // Binary fallback rule cannot be narrowed away from "*"
+    formatregistry::setMasks(QStringLiteral("binary"), QStringList() << QStringLiteral("*.bin"));
+    QCOMPARE(formatregistry::rules().at(0).masks, QStringList() << QStringLiteral("*"));
+
+    // Resetting masks restores factory defaults
+    formatregistry::resetMasks();
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.png"), QStringLiteral("b.png")),
+             QStringLiteral("image"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.mycsv"), QStringLiteral("b.mycsv")),
              QStringLiteral("binary"));
     formatregistry::reset();
 }

@@ -21,8 +21,12 @@ struct Rule {
 
 QVector<Rule> defaultRules();
 QVector<Rule> rules();
+QStringList defaultMasks(const QString& id);
+QStringList parseMaskString(const QString& raw);
 bool isEnabled(const QString& id);
 void setEnabled(const QString& id, bool enabled);
+void setMasks(const QString& id, const QStringList& masks);
+void resetMasks();
 void reset();
 QString fileDialogFilter(const QString& id);
 QString routeWorkflow(const QString& leftPath, const QString& rightPath);
