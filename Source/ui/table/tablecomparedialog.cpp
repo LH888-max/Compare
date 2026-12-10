@@ -1,44 +1,32 @@
 #include "tablecomparedialog.h"
+#include "tablegridview.h"
+#include "tableresultmodel.h"
 
-#include "apptheme.h"
 #include "asynctaskhost.h"
 #include "formatregistry.h"
-#include "htmltableparser.h"
-#include "printbus.h"
-#include "tableadapter.h"
-#include "tablereport.h"
-#include "xlsx_table_adapter.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
 
-#include <QAbstractTableModel>
 #include <QAction>
-#include <QApplication>
-#include <QBrush>
 #include <QButtonGroup>
 #include <QCheckBox>
-#include <QClipboard>
-#include <QColor>
 #include <QComboBox>
-#include <QDir>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QFont>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHeaderView>
-#include <QInputDialog>
 #include <QHBoxLayout>
+#include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMenu>
-#include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QTableView>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -46,361 +34,7 @@
 
 #include <algorithm>
 
-namespace {
-
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
-
-QString rowText(quint64 row)
-{
-    return row == 0 ? text("-") : QString::number(row);
-}
-
-QString columnLabel(int column, const QStringList& headers)
-{
-    return column >= 0 && column < headers.size() && !headers.at(column).isEmpty()
-        ? text("%1 [%2]").arg(headers.at(column)).arg(column)
-        : text("列 %1").arg(column);
-}
-
-QString columnsText(const QVector<int>& columns, const QStringList& headers)
-{
-    QStringList values;
-    for (int column : columns) {
-        values.append(columnLabel(column, headers));
-    }
-    return values.join(text(", "));
-}
-
-QString changedFieldsText(const tablecompare::TableDifference& difference,
-                          bool left,
-                          const QStringList& headers)
-{
-    QStringList values;
-    const int fieldCount = left ? difference.fieldCountA : difference.fieldCountB;
-    const QStringList& previews = left ? difference.fieldPreviewsA
-                                       : difference.fieldPreviewsB;
-    for (int column : difference.changedColumns) {
-        const int position = difference.fieldPreviewColumns.indexOf(column);
-        const QString field = column >= fieldCount ? text("<缺失>")
-            : position >= 0 && position < previews.size() ? previews.at(position)
-                                                          : QChar(0x2026);
-        values.append(text("%1 = %2").arg(columnLabel(column, headers), field));
-    }
-    return values.join(text(" · "));
-}
-
-} // namespace
-
-class TableResultModel : public QAbstractTableModel {
-public:
-    struct Entry {
-        bool isEqual;
-        int index;
-    };
-
-    TableResultModel(QVector<tablecompare::TableDifference>* differences,
-                     QVector<tablecompare::TableDifference>* equalRows,
-                     QObject* parent)
-        : QAbstractTableModel(parent),
-          differences_(differences),
-          equalRows_(equalRows),
-          filter_(0),
-          sortColumn_(0),
-          sortOrder_(Qt::AscendingOrder)
-    {
-    }
-
-    int rowCount(const QModelIndex& parent = QModelIndex()) const override
-    {
-        return parent.isValid() ? 0 : rows_.size();
-    }
-
-    int columnCount(const QModelIndex& parent = QModelIndex()) const override
-    {
-        return parent.isValid() ? 0 : 11;
-    }
-
-    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override
-    {
-        if (!index.isValid() || index.row() < 0
-            || index.row() >= rows_.size() || index.column() < 0
-            || index.column() >= 11) {
-            return QVariant();
-        }
-        const Entry entry = rows_.at(index.row());
-        const tablecompare::TableDifference& difference = rowAt(entry);
-        if (role == Qt::BackgroundRole) {
-            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-            if (entry.isEqual || difference.kind == tablecompare::Equal) {
-                return apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
-            }
-            const bool missingLeft = difference.rowA == 0
-                && (index.column() == 1 || index.column() == 3
-                    || index.column() == 7 || index.column() == 9);
-            const bool missingRight = difference.rowB == 0
-                && (index.column() == 2 || index.column() == 4
-                    || index.column() == 8 || index.column() == 10);
-            if (missingLeft || missingRight) {
-                return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
-            }
-            if (difference.kind == tablecompare::Modified && index.column() == 7) {
-                return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
-            }
-            if (difference.kind == tablecompare::Modified && index.column() == 8) {
-                return apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
-            }
-            return difference.kind == tablecompare::HeaderDifferent
-                ? (dark ? QColor(62, 50, 22) : QColor(255, 242, 204))
-                : apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
-        }
-        if (role == Qt::UserRole + 1) {
-            return !entry.isEqual && difference.kind != tablecompare::Equal;
-        }
-        if (role == PairedResultView::BadgeRole && index.column() == 0) {
-            if (entry.isEqual || difference.kind == tablecompare::Equal) {
-                return PairedResultView::EqualBadge;
-            }
-            if (difference.kind == tablecompare::LeftOnly) return PairedResultView::LeftBadge;
-            if (difference.kind == tablecompare::RightOnly) return PairedResultView::RightBadge;
-            if (difference.kind == tablecompare::HeaderDifferent) return PairedResultView::WarnBadge;
-            return PairedResultView::DiffBadge;
-        }
-        if (role == Qt::FontRole && index.column() >= 1 && index.column() <= 4) {
-            return apptheme::monoFont(9);
-        }
-        if (role == Qt::TextAlignmentRole && index.column() >= 1 && index.column() <= 4) {
-            return static_cast<int>(Qt::AlignVCenter | Qt::AlignRight);
-        }
-        if (role == Qt::FontRole && !entry.isEqual && index.column() >= 6 && index.column() <= 8) {
-            QFont font;
-            font.setBold(true);
-            return font;
-        }
-        if (role == Qt::ToolTipRole && index.column() >= 6) {
-            return value(difference, index.column());
-        }
-        if (role != Qt::DisplayRole) {
-            return QVariant();
-        }
-        return value(difference, index.column());
-    }
-
-    QVariant headerData(int section,
-                        Qt::Orientation orientation,
-                        int role = Qt::DisplayRole) const override
-    {
-        if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
-            return QVariant();
-        }
-        static const char* headers[] = {
-            "类型", "行", "行", "字节偏移", "字节偏移",
-            "键", "变化列", "变化字段", "变化字段", "完整预览", "完整预览"
-        };
-        return section >= 0 && section < 11 ? text(headers[section]) : QVariant();
-    }
-
-    void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override
-    {
-        if (column < 0 || column >= 11) {
-            return;
-        }
-        beginResetModel();
-        sortColumn_ = column;
-        sortOrder_ = order;
-        sortRows();
-        endResetModel();
-    }
-
-    void setFilter(int filter)
-    {
-        if (filter_ == filter) {
-            return;
-        }
-        beginResetModel();
-        filter_ = filter;
-        rebuildRows();
-        endResetModel();
-    }
-
-    void setSearchText(const QString& query)
-    {
-        const QString trimmed = query.trimmed();
-        if (searchText_ == trimmed) {
-            return;
-        }
-        beginResetModel();
-        searchText_ = trimmed;
-        rebuildRows();
-        endResetModel();
-    }
-
-    int totalRowsForMode() const
-    {
-        int total = 0;
-        if (differences_ && (filter_ == 0 || filter_ == 1)) {
-            total += differences_->size();
-        }
-        if (equalRows_ && (filter_ == 0 || filter_ == 2)) {
-            total += equalRows_->size();
-        }
-        return total;
-    }
-
-    const tablecompare::TableDifference* differenceAtRow(int row) const
-    {
-        if (row < 0 || row >= rows_.size()) {
-            return nullptr;
-        }
-        return &rowAt(rows_.at(row));
-    }
-
-    const QStringList& headers() const { return headers_; }
-
-    void replaceResults(const QVector<tablecompare::TableDifference>& differences,
-                        const QVector<tablecompare::TableDifference>& equalRows,
-                        const QStringList& headers)
-    {
-        beginResetModel();
-        if (differences_) {
-            *differences_ = differences;
-        }
-        if (equalRows_) {
-            *equalRows_ = equalRows;
-        }
-        headers_ = headers;
-        rebuildRows();
-        endResetModel();
-    }
-
-private:
-    const tablecompare::TableDifference& rowAt(const Entry& entry) const
-    {
-        return entry.isEqual ? equalRows_->at(entry.index) : differences_->at(entry.index);
-    }
-
-    bool matchesSearch(const tablecompare::TableDifference& diff) const
-    {
-        if (searchText_.isEmpty()) {
-            return true;
-        }
-        if (diff.key.contains(searchText_, Qt::CaseInsensitive)
-            || diff.previewA.contains(searchText_, Qt::CaseInsensitive)
-            || diff.previewB.contains(searchText_, Qt::CaseInsensitive)
-            || tablecompare::differenceKindName(diff.kind).contains(searchText_, Qt::CaseInsensitive)
-            || columnsText(diff.changedColumns, headers_).contains(searchText_, Qt::CaseInsensitive)) {
-            return true;
-        }
-        for (const QString& field : diff.fieldPreviewsA) {
-            if (field.contains(searchText_, Qt::CaseInsensitive)) return true;
-        }
-        for (const QString& field : diff.fieldPreviewsB) {
-            if (field.contains(searchText_, Qt::CaseInsensitive)) return true;
-        }
-        return false;
-    }
-
-    void rebuildRows()
-    {
-        rows_.clear();
-        if (differences_ && (filter_ == 0 || filter_ == 1)) {
-            for (int i = 0; i < differences_->size(); ++i) {
-                if (matchesSearch(differences_->at(i))) {
-                    rows_.append({false, i});
-                }
-            }
-        }
-        if (equalRows_ && (filter_ == 0 || filter_ == 2)) {
-            for (int i = 0; i < equalRows_->size(); ++i) {
-                if (matchesSearch(equalRows_->at(i))) {
-                    rows_.append({true, i});
-                }
-            }
-        }
-        sortRows();
-    }
-
-    QVariant value(const tablecompare::TableDifference& difference, int column) const
-    {
-        switch (column) {
-        case 0:
-            return tablecompare::differenceKindName(difference.kind);
-        case 1:
-            return rowText(difference.rowA);
-        case 2:
-            return rowText(difference.rowB);
-        case 3:
-            return difference.rowA == 0 ? text("-") : QString::number(difference.offsetA);
-        case 4:
-            return difference.rowB == 0 ? text("-") : QString::number(difference.offsetB);
-        case 5:
-            return difference.key;
-        case 6:
-            return difference.kind == tablecompare::Equal
-                ? text("-") : columnsText(difference.changedColumns, headers_);
-        case 7:
-            return difference.kind == tablecompare::Equal
-                ? text("-") : changedFieldsText(difference, true, headers_);
-        case 8:
-            return difference.kind == tablecompare::Equal
-                ? text("-") : changedFieldsText(difference, false, headers_);
-        case 9:
-            return difference.previewA;
-        case 10:
-            return difference.previewB;
-        default:
-            return QVariant();
-        }
-    }
-
-    void sortRows()
-    {
-        const int column = sortColumn_;
-        const Qt::SortOrder order = sortOrder_;
-        std::stable_sort(rows_.begin(), rows_.end(),
-                         [this, column, order](const Entry& left, const Entry& right) {
-            const tablecompare::TableDifference& leftDifference = rowAt(left);
-            const tablecompare::TableDifference& rightDifference = rowAt(right);
-            int comparison = 0;
-            const auto compareUnsigned = [](quint64 leftValue, quint64 rightValue) {
-                return leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : 0;
-            };
-            switch (column) {
-            case 1:
-                comparison = compareUnsigned(leftDifference.rowA, rightDifference.rowA);
-                break;
-            case 2:
-                comparison = compareUnsigned(leftDifference.rowB, rightDifference.rowB);
-                break;
-            case 3:
-                comparison = compareUnsigned(leftDifference.offsetA,
-                                             rightDifference.offsetA);
-                break;
-            case 4:
-                comparison = compareUnsigned(leftDifference.offsetB,
-                                             rightDifference.offsetB);
-                break;
-            default:
-                comparison = QString::localeAwareCompare(
-                    value(leftDifference, column).toString(),
-                    value(rightDifference, column).toString());
-                break;
-            }
-            return order == Qt::AscendingOrder ? comparison < 0 : comparison > 0;
-        });
-    }
-
-    QVector<tablecompare::TableDifference>* differences_;
-    QVector<tablecompare::TableDifference>* equalRows_;
-    QStringList headers_;
-    QVector<Entry> rows_;
-    int filter_;
-    QString searchText_;
-    int sortColumn_;
-    Qt::SortOrder sortOrder_;
-};
+using tableui::text;
 
 TableCompareDialog::TableCompareDialog(const QString& leftPath,
                                        const QString& rightPath,
@@ -475,10 +109,8 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     connect(printPreviewAction_, &QAction::triggered, this, &TableCompareDialog::printPreview);
     connect(exportPdfAction_, &QAction::triggered, this, &TableCompareDialog::promptExportPdf);
     connect(advancedAction_, &QAction::triggered, advancedButton_, &QToolButton::click);
-    qRegisterMetaType<tablecompare::TableCompareResult>(
-        "tablecompare::TableCompareResult");
-    qRegisterMetaType<tablecompare::TableProgress>(
-        "tablecompare::TableProgress");
+    qRegisterMetaType<tablecompare::TableCompareResult>("tablecompare::TableCompareResult");
+    qRegisterMetaType<tablecompare::TableProgress>("tablecompare::TableProgress");
     setWindowTitle(text("CSV / TSV / HTML / XLSX 表格比较"));
     resize(1280, 760);
     setMinimumSize(760, 520);
@@ -544,8 +176,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     statusLabel_->setProperty("statusRole", true);
     model_->setObjectName(QStringLiteral("tableResultsModel"));
     pairedResults_->setModel(model_);
-    pairedResults_->setVisibleColumns({0, 1, 3, 5, 6, 7, 9},
-                                      {2, 4, 6, 8, 10});
+    pairedResults_->setVisibleColumns({0, 1, 3, 5, 6, 7, 9}, {2, 4, 6, 8, 10});
 
     delimiterCombo_->addItem(text("逗号 (, )"), static_cast<int>(','));
     delimiterCombo_->addItem(text("制表符 (Tab)"), static_cast<int>('\t'));
@@ -592,10 +223,8 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     QLabel* rightPathLabel = new QLabel(text("右侧表格 B"), this);
     leftPathLabel->setObjectName(QStringLiteral("tableLeftPathSideBadge"));
     rightPathLabel->setObjectName(QStringLiteral("tableRightPathSideBadge"));
-    workflowux::configurePathField(leftPathLabel, leftEdit_, leftButton_,
-                                   text("左侧表格路径"));
-    workflowux::configurePathField(rightPathLabel, rightEdit_, rightButton_,
-                                   text("右侧表格路径"));
+    workflowux::configurePathField(leftPathLabel, leftEdit_, leftButton_, text("左侧表格路径"));
+    workflowux::configurePathField(rightPathLabel, rightEdit_, rightButton_, text("右侧表格路径"));
     paths->addWidget(leftPathLabel, 0, 0);
     paths->addWidget(leftEdit_, 0, 1);
     paths->addWidget(leftButton_, 0, 2);
@@ -662,13 +291,10 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
 
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("tableCommandBar"), this);
-    QToolButton* allButton = allButton_;
-    QToolButton* differencesButton = differencesButton_;
-    QToolButton* sameButton = sameButton_;
     const QList<QPair<QToolButton*, QPair<QString, QString>>> tableCommands = {
-        {allButton, {QStringLiteral("tableAllButton"), text("全部")}},
-        {differencesButton, {QStringLiteral("tableDifferencesButton"), text("仅差异")}},
-        {sameButton, {QStringLiteral("tableSameButton"), text("相同")}},
+        {allButton_, {QStringLiteral("tableAllButton"), text("全部")}},
+        {differencesButton_, {QStringLiteral("tableDifferencesButton"), text("仅差异")}},
+        {sameButton_, {QStringLiteral("tableSameButton"), text("相同")}},
         {formatButton_, {QStringLiteral("tableFormatButton"), text("格式")}},
         {swapButton_, {QStringLiteral("tableSwapButton"), text("左右互换")}}
     };
@@ -679,23 +305,23 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     }
     auto* filterGroup = new QButtonGroup(this);
     filterGroup->setExclusive(true);
-    allButton->setCheckable(true);
-    differencesButton->setCheckable(true);
-    sameButton->setCheckable(true);
-    allButton->setChecked(true);
-    for (QToolButton* pill : {allButton, differencesButton, sameButton}) {
+    allButton_->setCheckable(true);
+    differencesButton_->setCheckable(true);
+    sameButton_->setCheckable(true);
+    allButton_->setChecked(true);
+    for (QToolButton* pill : {allButton_, differencesButton_, sameButton_}) {
         pill->setProperty("filterPill", true);
     }
-    allButton->setToolTip(text("显示保留的全部行（差异行与相同行）"));
-    differencesButton->setToolTip(text("仅显示存在差异的行"));
-    sameButton->setToolTip(text("仅显示内容相同的行"));
-    filterGroup->addButton(allButton, 0);
-    filterGroup->addButton(differencesButton, 1);
-    filterGroup->addButton(sameButton, 2);
+    allButton_->setToolTip(text("显示保留的全部行（差异行与相同行）"));
+    differencesButton_->setToolTip(text("仅显示存在差异的行"));
+    sameButton_->setToolTip(text("仅显示内容相同的行"));
+    filterGroup->addButton(allButton_, 0);
+    filterGroup->addButton(differencesButton_, 1);
+    filterGroup->addButton(sameButton_, 2);
     connect(filterGroup, &QButtonGroup::idClicked, this, &TableCompareDialog::applyFilter);
-    controls->addButton(allButton, ResponsiveCommandBar::Essential);
-    controls->addButton(differencesButton, ResponsiveCommandBar::Secondary, text("差异"));
-    controls->addButton(sameButton, ResponsiveCommandBar::Secondary);
+    controls->addButton(allButton_, ResponsiveCommandBar::Essential);
+    controls->addButton(differencesButton_, ResponsiveCommandBar::Secondary, text("差异"));
+    controls->addButton(sameButton_, ResponsiveCommandBar::Secondary);
     pairedResults_->attachNav(controls);
     controls->addButton(advancedButton_, ResponsiveCommandBar::Essential, text("规则"));
     controls->addButton(formatButton_, ResponsiveCommandBar::Secondary);
@@ -703,9 +329,9 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Essential, text("取消"));
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
-    workflowux::setShellAction(allButton, workflowux::ShellAll);
-    workflowux::setShellAction(differencesButton, workflowux::ShellDifferences);
-    workflowux::setShellAction(sameButton, workflowux::ShellSame);
+    workflowux::setShellAction(allButton_, workflowux::ShellAll);
+    workflowux::setShellAction(differencesButton_, workflowux::ShellDifferences);
+    workflowux::setShellAction(sameButton_, workflowux::ShellSame);
     workflowux::setShellAction(swapButton_, workflowux::ShellSwap);
     workflowux::setShellAction(startButton_, workflowux::ShellReload);
 
@@ -762,6 +388,30 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     searchEdit_->setClearButtonEnabled(true);
     filterCountLabel_ = new QLabel(text("显示 0 / 0 行"), filterBar);
     filterCountLabel_->setObjectName(QStringLiteral("tableFilterCount"));
+
+    gridViewButton_ = new QToolButton(filterBar);
+    gridViewButton_->setObjectName(QStringLiteral("tableGridViewButton"));
+    gridViewButton_->setText(text("双栏网格"));
+    gridViewButton_->setCheckable(true);
+    gridViewButton_->setChecked(true);
+    gridViewButton_->setProperty("filterPill", true);
+    gridViewButton_->setToolTip(text("左右同步电子表格网格，支持双击单元格直接编辑与复制合并"));
+
+    summaryViewButton_ = new QToolButton(filterBar);
+    summaryViewButton_->setObjectName(QStringLiteral("tableSummaryViewButton"));
+    summaryViewButton_->setText(text("摘要视图"));
+    summaryViewButton_->setCheckable(true);
+    summaryViewButton_->setProperty("filterPill", true);
+    summaryViewButton_->setToolTip(text("切换到经典 11 列差异摘要视图"));
+
+    auto* viewGroup = new QButtonGroup(this);
+    viewGroup->setExclusive(true);
+    viewGroup->addButton(gridViewButton_, 0);
+    viewGroup->addButton(summaryViewButton_, 1);
+    connect(viewGroup, &QButtonGroup::idClicked, this, [this](int id) {
+        setViewMode(id == 0);
+    });
+
     columnsButton_ = new QToolButton(filterBar);
     columnsButton_->setObjectName(QStringLiteral("tableColumnsButton"));
     columnsButton_->setText(text("列显示"));
@@ -776,8 +426,17 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     detailButton_->setToolTip(text("显示或隐藏底部逐列单元格差异对比面板"));
     filterLayout->addWidget(searchEdit_, 1);
     filterLayout->addWidget(filterCountLabel_);
+    filterLayout->addWidget(gridViewButton_);
+    filterLayout->addWidget(summaryViewButton_);
     filterLayout->addWidget(columnsButton_);
     filterLayout->addWidget(detailButton_);
+
+    gridView_ = new TableGridView(this);
+    viewStack_ = new QStackedWidget(this);
+    viewStack_->setObjectName(QStringLiteral("tableViewStack"));
+    viewStack_->addWidget(gridView_);
+    viewStack_->addWidget(pairedResults_);
+    viewStack_->setCurrentIndex(0);
 
     detailPane_ = new QFrame(this);
     detailPane_->setObjectName(QStringLiteral("tableCellDetailPane"));
@@ -807,7 +466,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
 
     contentSplitter_ = new QSplitter(Qt::Vertical, this);
     contentSplitter_->setObjectName(QStringLiteral("tableContentSplitter"));
-    contentSplitter_->addWidget(pairedResults_);
+    contentSplitter_->addWidget(viewStack_);
     contentSplitter_->addWidget(detailPane_);
     contentSplitter_->setStretchFactor(0, 4);
     contentSplitter_->setStretchFactor(1, 1);
@@ -858,16 +517,13 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
             this, &TableCompareDialog::notifyInputsChanged);
     connect(formulaModeCombo_, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
             this, &TableCompareDialog::notifyInputsChanged);
-    connect(sortTemporaryButton_, &QPushButton::clicked,
-            this, &TableCompareDialog::browseTempDir);
+    connect(sortTemporaryButton_, &QPushButton::clicked, this, &TableCompareDialog::browseTempDir);
     connect(startButton_, &QPushButton::clicked, this, &TableCompareDialog::startCompare);
     connect(cancelButton_, &QPushButton::clicked, this, &TableCompareDialog::cancelCompare);
     connect(exportButton_, &QPushButton::clicked, this, &TableCompareDialog::exportReport);
     connect(headerCheck_, &QCheckBox::toggled, this, [this](bool checked) {
         alignColumnsCheck_->setEnabled(checked && !busy());
-        if (!checked) {
-            alignColumnsCheck_->setChecked(false);
-        }
+        if (!checked) alignColumnsCheck_->setChecked(false);
         notifyInputsChanged();
     });
     connect(keyColumnSpin_, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
@@ -921,9 +577,39 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
         updateCellDetail();
     });
     connect(table_->selectionModel(), &QItemSelectionModel::currentRowChanged,
-            this, [this](const QModelIndex&, const QModelIndex&) {
+            this, [this](const QModelIndex& current, const QModelIndex&) {
+        if (!syncingViewRow_ && current.isValid()) {
+            const auto* diff = model_->differenceAtRow(current.row());
+            if (diff) {
+                syncingViewRow_ = true;
+                const int gRow = findGridRowForDifference(diff->rowA, diff->rowB);
+                if (gRow >= 0) gridView_->selectRow(gRow);
+                syncingViewRow_ = false;
+            }
+        }
         updateCellDetail();
     });
+    connect(gridView_, &TableGridView::currentRowChanged, this, [this](int visualRow) {
+        if (!syncingViewRow_ && visualRow >= 0) {
+            const auto* diff = gridView_->differenceAtRow(visualRow);
+            if (diff) {
+                syncingViewRow_ = true;
+                const int sRow = findSummaryRowForDifference(diff->rowA, diff->rowB);
+                if (sRow >= 0) pairedResults_->selectRow(sRow);
+                syncingViewRow_ = false;
+            }
+        }
+        updateCellDetail();
+    });
+    connect(gridView_, &TableGridView::cellEditRequested, this, &TableCompareDialog::editGridCell);
+    connect(gridView_, &TableGridView::fullCellEditRequested, this, &TableCompareDialog::handleGridFullEdit);
+    connect(gridView_, &TableGridView::copyCellRequested, this, &TableCompareDialog::copyGridCell);
+    connect(gridView_, &TableGridView::copyRowRequested, this, &TableCompareDialog::copyGridRow);
+    connect(gridView_, &TableGridView::ignoreColumnRequested, this, [this](int col) {
+        ignoreDataColumn(col, true);
+    });
+    connect(gridView_, &TableGridView::headerMenuRequested,
+            this, &TableCompareDialog::showColumnsMenu);
     connect(detailTree_, &QTreeWidget::customContextMenuRequested,
             this, &TableCompareDialog::showDetailContextMenu);
     connect(detailTree_, &QTreeWidget::itemDoubleClicked,
@@ -932,12 +618,15 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
         if (column == 1) editDetailCell(item, false);
         else if (column == 2) editDetailCell(item, true);
     });
+
     workflowux::configureExport(exportButton_, text("当前表格差异及完整比较结果"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
-    workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView()});
+    workflowux::installLinkedFontZoom(
+        this, {pairedResults_->leftView(), pairedResults_->rightView(),
+               gridView_->leftView(), gridView_->rightView()});
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
                                 xlsxSheetCombo_, rightSheetCombo_, startButton_, cancelButton_,
-                                advancedButton_, exportButton_, pairedResults_->leftView()});
+                                advancedButton_, exportButton_, gridView_->leftView()});
     refreshXlsxSheets();
     setRunning(false);
 }
@@ -947,6 +636,20 @@ TableCompareDialog::~TableCompareDialog()
     if (taskHost_) {
         taskHost_->cancelAndWait();
     }
+}
+
+void TableCompareDialog::setViewMode(bool gridMode)
+{
+    if (gridMode_ == gridMode && viewStack_->currentIndex() == (gridMode ? 0 : 1)) {
+        return;
+    }
+    gridMode_ = gridMode;
+    if (gridViewButton_) gridViewButton_->setChecked(gridMode);
+    if (summaryViewButton_) summaryViewButton_->setChecked(!gridMode);
+    if (viewStack_) viewStack_->setCurrentIndex(gridMode ? 0 : 1);
+    updateFilterCount();
+    updateCellDetail();
+    notifyInputsChanged();
 }
 
 bool TableCompareDialog::busy() const
@@ -995,8 +698,8 @@ std::optional<bool> TableCompareDialog::dropSide(const QPoint& globalPos) const
 {
     return workflowux::resolveDropSide(
         this, globalPos,
-        {table_, leftEdit_, leftButton_},
-        {pairedResults_->rightView(), rightEdit_, rightButton_});
+        {gridView_->leftView(), table_, leftEdit_, leftButton_},
+        {gridView_->rightView(), pairedResults_->rightView(), rightEdit_, rightButton_});
 }
 
 void TableCompareDialog::dropFiles(const QStringList& paths, std::optional<bool> side)
@@ -1023,96 +726,6 @@ void TableCompareDialog::dropFiles(const QStringList& paths, std::optional<bool>
     if (!left.isEmpty() && !right.isEmpty()) {
         recompare();
     }
-}
-
-QJsonObject TableCompareDialog::sessionState() const
-{
-    QJsonObject state{
-        {QStringLiteral("tableLeftPath"), leftEdit_->text()},
-        {QStringLiteral("tableRightPath"), rightEdit_->text()},
-        {QStringLiteral("tableDelimiter"), delimiterCombo_->currentIndex()},
-        {QStringLiteral("tableHasHeader"), headerCheck_->isChecked()},
-        {QStringLiteral("tableAlignColumns"), alignColumnsCheck_->isChecked()},
-        {QStringLiteral("tableKeyColumn"), keyColumnSpin_->value()},
-        {QStringLiteral("tableAdditionalKeyColumns"), additionalKeyColumnsEdit_->text()},
-        {QStringLiteral("tableIgnoreWhitespace"), whitespaceCheck_->isChecked()},
-        {QStringLiteral("tableIgnoreCase"), caseCheck_->isChecked()},
-        {QStringLiteral("tableIgnoredColumns"), ignoredColumnsEdit_->text()},
-        {QStringLiteral("tableColumnMapping"), columnMappingEdit_->text()},
-        {QStringLiteral("tableColumnRules"), columnRulesEdit_->text()},
-        {QStringLiteral("tableNumericTolerance"), numericToleranceSpin_->value()},
-        {QStringLiteral("tableDateTimeTolerance"), dateTimeToleranceSpin_->value()},
-        {QStringLiteral("tableExternalSort"), sortCheck_->isChecked()},
-        {QStringLiteral("tableSortMemoryMb"), sortMemorySpin_->value()},
-        {QStringLiteral("tableSortTemporaryDirectory"), sortTemporaryEdit_->text()},
-        {QStringLiteral("tableLookahead"), lookaheadSpin_->value()},
-        {QStringLiteral("tableRecordSizeMb"), recordSizeSpin_->value()},
-        {QStringLiteral("tableMaxDifferences"), maxDifferencesSpin_->value()},
-        {QStringLiteral("tableStopAtMaxDifferences"), stopAtMaxCheck_->isChecked()}
-    };
-    if (xlsxSheetCombo_->isEnabled()) {
-        state.insert(QStringLiteral("tableLeftSheet"), xlsxSheetCombo_->currentText());
-    }
-    if (rightSheetCombo_->isEnabled()) {
-        state.insert(QStringLiteral("tableRightSheet"), rightSheetCombo_->currentText());
-    }
-    if (mergeModeCombo_->currentIndex() != 0) {
-        state.insert(QStringLiteral("tableMergeMode"), mergeModeCombo_->currentIndex());
-    }
-    if (formulaModeCombo_->currentIndex() != 0) {
-        state.insert(QStringLiteral("tableFormulaMode"), formulaModeCombo_->currentIndex());
-    }
-    return state;
-}
-
-bool TableCompareDialog::restoreState(const QJsonObject& state, QString* error)
-{
-    if (busy()) {
-        if (error) *error = text("表格任务仍在运行，请等待结束后再恢复会话。");
-        return false;
-    }
-    restoring_ = true;
-    leftEdit_->setText(state.value(QStringLiteral("tableLeftPath")).toString());
-    rightEdit_->setText(state.value(QStringLiteral("tableRightPath")).toString());
-    delimiterCombo_->setCurrentIndex(state.value(QStringLiteral("tableDelimiter")).toInt());
-    headerCheck_->setChecked(state.value(QStringLiteral("tableHasHeader")).toBool());
-    alignColumnsCheck_->setChecked(state.value(QStringLiteral("tableAlignColumns")).toBool());
-    keyColumnSpin_->setValue(state.value(QStringLiteral("tableKeyColumn")).toInt(-1));
-    additionalKeyColumnsEdit_->setText(state.value(QStringLiteral("tableAdditionalKeyColumns")).toString());
-    whitespaceCheck_->setChecked(state.value(QStringLiteral("tableIgnoreWhitespace")).toBool());
-    caseCheck_->setChecked(state.value(QStringLiteral("tableIgnoreCase")).toBool());
-    ignoredColumnsEdit_->setText(state.value(QStringLiteral("tableIgnoredColumns")).toString());
-    if (state.contains(QStringLiteral("tableColumnMapping"))) {
-        columnMappingEdit_->setText(state.value(QStringLiteral("tableColumnMapping")).toString());
-    }
-    if (state.contains(QStringLiteral("tableColumnRules"))) {
-        columnRulesEdit_->setText(state.value(QStringLiteral("tableColumnRules")).toString());
-    }
-    numericToleranceSpin_->setValue(state.value(QStringLiteral("tableNumericTolerance")).toDouble());
-    dateTimeToleranceSpin_->setValue(state.value(QStringLiteral("tableDateTimeTolerance")).toInt());
-    sortCheck_->setChecked(state.value(QStringLiteral("tableExternalSort")).toBool());
-    sortMemorySpin_->setValue(state.value(QStringLiteral("tableSortMemoryMb")).toInt(64));
-    sortTemporaryEdit_->setText(state.value(QStringLiteral("tableSortTemporaryDirectory")).toString());
-    lookaheadSpin_->setValue(state.value(QStringLiteral("tableLookahead")).toInt(16));
-    recordSizeSpin_->setValue(state.value(QStringLiteral("tableRecordSizeMb")).toInt(1));
-    maxDifferencesSpin_->setValue(state.value(QStringLiteral("tableMaxDifferences")).toInt(10000));
-    stopAtMaxCheck_->setChecked(state.value(QStringLiteral("tableStopAtMaxDifferences")).toBool());
-    mergeModeCombo_->setCurrentIndex(qBound(0, state.value(QStringLiteral("tableMergeMode")).toInt(0), 1));
-    formulaModeCombo_->setCurrentIndex(qBound(0, state.value(QStringLiteral("tableFormulaMode")).toInt(0), 1));
-    updateSortControls();
-    refreshXlsxSheets();
-    const QString savedLeftSheet = state.value(QStringLiteral("tableLeftSheet")).toString();
-    if (!savedLeftSheet.isEmpty()) {
-        const int idx = xlsxSheetCombo_->findText(savedLeftSheet);
-        if (idx >= 0) xlsxSheetCombo_->setCurrentIndex(idx);
-    }
-    const QString savedRightSheet = state.value(QStringLiteral("tableRightSheet")).toString();
-    if (!savedRightSheet.isEmpty()) {
-        const int idx = rightSheetCombo_->findText(savedRightSheet);
-        if (idx >= 0) rightSheetCombo_->setCurrentIndex(idx);
-    }
-    restoring_ = false;
-    return true;
 }
 
 void TableCompareDialog::browseLeft()
@@ -1144,949 +757,4 @@ void TableCompareDialog::browseTempDir()
     if (!path.isEmpty()) {
         sortTemporaryEdit_->setText(path);
     }
-}
-
-void TableCompareDialog::updateSortControls()
-{
-    const bool hasKey = keyColumnSpin_->value() >= 0
-        || !additionalKeyColumnsEdit_->text().trimmed().isEmpty();
-    if (!hasKey && sortCheck_->isChecked()) {
-        sortCheck_->setChecked(false);
-    }
-    const bool editable = !busy();
-    sortCheck_->setEnabled(editable && hasKey);
-    const bool sortEditable = editable && hasKey && sortCheck_->isChecked();
-    sortMemorySpin_->setEnabled(sortEditable);
-    sortTemporaryEdit_->setEnabled(sortEditable);
-    sortTemporaryButton_->setEnabled(sortEditable);
-}
-
-void TableCompareDialog::refreshXlsxSheets()
-{
-    if (busy()) {
-        return;
-    }
-    const auto populateSide = [](QComboBox* combo, const QString& path, QStringList* xlsxOut) {
-        const QString prev = combo->currentText();
-        combo->blockSignals(true);
-        combo->clear();
-        if (xlsxcompare::isXlsxPath(path)) {
-            QString err;
-            const QStringList sheets = xlsxcompare::sheetNames(path, &err);
-            if (xlsxOut) *xlsxOut = sheets;
-            if (sheets.isEmpty()) {
-                combo->addItem(text("无法读取工作表"));
-                combo->setEnabled(false);
-            } else {
-                for (const QString& sheet : sheets) {
-                    combo->addItem(sheet, sheet);
-                }
-                const int idx = combo->findText(prev);
-                combo->setCurrentIndex(idx >= 0 ? idx : 0);
-                combo->setEnabled(true);
-            }
-        } else if (htmltable::isHtmlPath(path)) {
-            QString err;
-            const QStringList tables = htmltable::tableNames(path, &err);
-            if (tables.isEmpty()) {
-                combo->addItem(text("未找到 HTML 表格"));
-                combo->setEnabled(false);
-            } else {
-                for (int i = 0; i < tables.size(); ++i) {
-                    combo->addItem(tables.at(i), i);
-                }
-                const int idx = combo->findText(prev);
-                combo->setCurrentIndex(idx >= 0 ? idx : 0);
-                combo->setEnabled(true);
-            }
-        } else {
-            combo->addItem(text("当前格式无需选表"));
-            combo->setEnabled(false);
-        }
-        combo->blockSignals(false);
-    };
-
-    const QString prevLeft = xlsxSheetCombo_->isEnabled() ? xlsxSheetCombo_->currentText() : QString();
-    const QString prevRight = rightSheetCombo_->isEnabled() ? rightSheetCombo_->currentText() : QString();
-    QStringList leftSheets;
-    QStringList rightSheets;
-    populateSide(xlsxSheetCombo_, leftEdit_->text().trimmed(), &leftSheets);
-    populateSide(rightSheetCombo_, rightEdit_->text().trimmed(), &rightSheets);
-
-    // If both are XLSX and neither side kept a previous valid selection, auto-select first common sheet.
-    if (!leftSheets.isEmpty() && !rightSheets.isEmpty()
-        && !leftSheets.contains(prevLeft) && !rightSheets.contains(prevRight)) {
-        for (const QString& sheet : leftSheets) {
-            if (rightSheets.contains(sheet)) {
-                xlsxSheetCombo_->blockSignals(true);
-                rightSheetCombo_->blockSignals(true);
-                xlsxSheetCombo_->setCurrentText(sheet);
-                rightSheetCombo_->setCurrentText(sheet);
-                xlsxSheetCombo_->blockSignals(false);
-                rightSheetCombo_->blockSignals(false);
-                break;
-            }
-        }
-    }
-}
-
-void TableCompareDialog::runCompare()
-{
-    startCompare();
-}
-
-void TableCompareDialog::startCompare()
-{
-    if (busy()) {
-        return;
-    }
-    const QString leftPath = leftEdit_->text().trimmed();
-    const QString rightPath = rightEdit_->text().trimmed();
-    if (leftPath.isEmpty() || rightPath.isEmpty()) {
-        QMessageBox::warning(this, text("缺少表格"), text("请选择左右两个表格文件。"));
-        return;
-    }
-
-    const bool leftHtml = htmltable::isHtmlPath(leftPath);
-    const bool rightHtml = htmltable::isHtmlPath(rightPath);
-    const bool leftXlsx = xlsxcompare::isXlsxPath(leftPath);
-    const bool rightXlsx = xlsxcompare::isXlsxPath(rightPath);
-
-    tablecompare::TableCompareOptions options;
-    options.keyColumn = keyColumnSpin_->value();
-    QString optionsError;
-    if (!parseKeyColumns(&options.keyColumns, &optionsError)) {
-        QMessageBox::warning(this, text("表格规则无效"), optionsError);
-        return;
-    }
-    QVector<int> allKeyColumns = options.keyColumns;
-    if (options.keyColumn >= 0) {
-        allKeyColumns.prepend(options.keyColumn);
-    }
-    if (!parseIgnoredColumns(allKeyColumns, &options.ignoredColumns, &optionsError)) {
-        QMessageBox::warning(this, text("表格规则无效"), optionsError);
-        return;
-    }
-    options.delimiter = static_cast<char>(delimiterCombo_->currentData().toInt());
-    options.hasHeader = headerCheck_->isChecked();
-    options.alignColumnsByHeader = alignColumnsCheck_->isChecked();
-    options.ignoreWhitespace = whitespaceCheck_->isChecked();
-    options.ignoreCase = caseCheck_->isChecked();
-    options.numericTolerance = numericToleranceSpin_->value();
-    options.dateTimeToleranceSeconds = dateTimeToleranceSpin_->value();
-    options.mergeMode = mergeModeCombo_->currentData().toInt();
-    options.formulaMode = formulaModeCombo_->currentData().toInt();
-    if ((leftXlsx && (!xlsxSheetCombo_->isEnabled() || !xlsxSheetCombo_->currentData().isValid()))
-        || (rightXlsx && (!rightSheetCombo_->isEnabled() || !rightSheetCombo_->currentData().isValid()))) {
-        refreshXlsxSheets();
-    }
-    if (leftXlsx) {
-        if (!xlsxSheetCombo_->isEnabled() || !xlsxSheetCombo_->currentData().isValid()) {
-            QMessageBox::warning(this, text("XLSX 工作表无效"),
-                                 text("无法读取左侧 XLSX 工作表，请检查文件是否有效。"));
-            return;
-        }
-        options.leftSheetName = xlsxSheetCombo_->currentData().toString();
-    } else if (leftHtml && xlsxSheetCombo_->isEnabled()) {
-        options.leftHtmlTable = xlsxSheetCombo_->currentData().toInt();
-    }
-    if (rightXlsx) {
-        if (!rightSheetCombo_->isEnabled() || !rightSheetCombo_->currentData().isValid()) {
-            QMessageBox::warning(this, text("XLSX 工作表无效"),
-                                 text("无法读取右侧 XLSX 工作表，请检查文件是否有效。"));
-            return;
-        }
-        options.rightSheetName = rightSheetCombo_->currentData().toString();
-    } else if (rightHtml && rightSheetCombo_->isEnabled()) {
-        options.rightHtmlTable = rightSheetCombo_->currentData().toInt();
-    }
-    if (leftXlsx && rightXlsx && options.leftSheetName == options.rightSheetName) {
-        options.xlsxSheetName = options.leftSheetName;
-    }
-    const QString mapRaw = columnMappingEdit_->text().trimmed();
-    if (!mapRaw.isEmpty()) {
-        for (const QString& part : mapRaw.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
-            const int eq = part.indexOf(QLatin1Char('='));
-            if (eq > 0) {
-                const QString k = part.left(eq).trimmed();
-                const QString v = part.mid(eq + 1).trimmed();
-                if (!k.isEmpty() && !v.isEmpty()) {
-                    options.columnNameMapping.insert(k, v);
-                }
-            }
-        }
-    }
-    const QString rulesRaw = columnRulesEdit_->text().trimmed();
-    if (!rulesRaw.isEmpty()) {
-        for (const QString& part : rulesRaw.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
-            const QStringList segs = part.trimmed().split(QLatin1Char(':'), Qt::SkipEmptyParts);
-            if (segs.size() < 2) continue;
-            bool okCol = false;
-            const int colOne = segs.at(0).trimmed().toInt(&okCol);
-            if (!okCol || colOne <= 0) continue;
-            tablecompare::ColumnRule rule;
-            const QString kind = segs.at(1).trimmed().toLower();
-            if (kind == QLatin1String("text")) rule.type = tablecompare::ColumnDataType::Text;
-            else if (kind == QLatin1String("number")) rule.type = tablecompare::ColumnDataType::Number;
-            else if (kind == QLatin1String("datetime")) rule.type = tablecompare::ColumnDataType::DateTime;
-            if (segs.size() >= 3) {
-                bool okTol = false;
-                if (rule.type == tablecompare::ColumnDataType::DateTime) {
-                    const qint64 t = segs.at(2).trimmed().toLongLong(&okTol);
-                    if (okTol && t >= 0) rule.dateTimeToleranceSeconds = t;
-                } else {
-                    const double t = segs.at(2).trimmed().toDouble(&okTol);
-                    if (okTol && t >= 0.0) rule.numericTolerance = t;
-                }
-            }
-            options.columnRules.insert(colOne - 1, rule);
-        }
-    }
-    options.sortByKeyColumns = sortCheck_->isChecked();
-    options.sortMemoryBytes = static_cast<qint64>(sortMemorySpin_->value()) * 1024ll * 1024ll;
-    options.sortTemporaryDirectory = sortTemporaryEdit_->text().trimmed();
-    options.lookaheadRecords = lookaheadSpin_->value();
-    options.maxRecordBytes = static_cast<qint64>(recordSizeSpin_->value()) * 1024ll * 1024ll;
-    options.maxDifferences = static_cast<quint64>(maxDifferencesSpin_->value());
-    options.maxEqualRows = options.maxDifferences;
-    options.stopAfterMaxDifferences = stopAtMaxCheck_->isChecked();
-
-    lastLeftPath_ = leftPath;
-    lastRightPath_ = rightPath;
-    lastOptions_ = options;
-    lastResult_ = tablecompare::TableCompareResult();
-    model_->replaceResults({}, {}, {});
-    updateFilterCount();
-    updateCellDetail();
-    progressBar_->setRange(0, 1000);
-    progressBar_->setValue(0);
-    statusLabel_->setText((leftXlsx || rightXlsx)
-                              ? text("正在读取 XLSX 工作表并比较...")
-                              : (leftHtml || rightHtml)
-                                  ? text("正在转换 HTML 表格并比较...")
-                                  : options.sortByKeyColumns
-                                      ? text("正在流式读取表格并建立外部排序段...")
-                                      : text("正在流式读取并比较表格记录..."));
-    workflowux::setRetryState(startButton_, text("重新比较"), false);
-
-    auto resultBox = std::make_shared<tablecompare::TableCompareResult>();
-    taskHost_->start(
-        [leftPath, rightPath, options, resultBox](
-            const std::atomic_bool& canceled,
-            const comparetask::AsyncTaskHost::ProgressReporter& report) {
-            comparetask::TableCompareAdapter adapter;
-            comparetask::AsyncTaskOutcome out;
-            if (!adapter.open(leftPath, rightPath, &resultBox->error)) {
-                out.ok = false;
-                out.canceled = canceled.load(std::memory_order_acquire);
-                out.error = resultBox->error.isEmpty() ? text("无法完成表格比较。") : resultBox->error;
-                return out;
-            }
-            *resultBox = adapter.compare(
-                [&canceled]() { return canceled.load(std::memory_order_acquire); },
-                options,
-                [&report](const tablecompare::TableProgress& progress) {
-                    if (progress.phase == tablecompare::ReadingRecords) {
-                        const quint64 total = progress.sizeA + progress.sizeB;
-                        const quint64 done = progress.bytesReadA + progress.bytesReadB;
-                        const int pct = total == 0 ? 1000
-                            : static_cast<int>(qMin<quint64>(1000, done * 1000 / total));
-                        report(pct, 1000,
-                               text("正在读取：A %1/%2，B %3/%4；差异 %5。")
-                                   .arg(progress.bytesReadA).arg(progress.sizeA)
-                                   .arg(progress.bytesReadB).arg(progress.sizeB)
-                                   .arg(progress.differencesFound));
-                    } else {
-                        report(0, 0,
-                               progress.phase == tablecompare::SortingRuns
-                                   ? text("源文件读取完成，正在归并外部排序段...")
-                                   : text("外部排序完成，正在比较记录；差异 %1。")
-                                         .arg(progress.differencesFound));
-                    }
-                });
-            out.ok = resultBox->ok;
-            out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
-            out.error = resultBox->error.isEmpty() ? text("无法完成表格比较。") : resultBox->error;
-            return out;
-        },
-        [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
-            if (out.canceled || resultBox->canceled) {
-                comparisonCanceled();
-            } else if (!out.ok || !resultBox->ok) {
-                comparisonFailed(out.error);
-            } else {
-                comparisonCompleted(*resultBox);
-            }
-            setRunning(false);
-        },
-        [this](int current, int total, const QString& message) {
-            progressBar_->setRange(0, total);
-            if (total > 0) progressBar_->setValue(current);
-            statusLabel_->setText(message);
-        });
-    setRunning(true);
-}
-
-void TableCompareDialog::cancelCompare()
-{
-    if (!busy()) {
-        return;
-    }
-    taskHost_->requestCancel();
-    cancelButton_->setEnabled(false);
-    cancelAction_->setEnabled(false);
-    statusLabel_->setText(text("正在取消表格比较..."));
-}
-
-void TableCompareDialog::exportReport()
-{
-    if (!lastResult_.ok) {
-        return;
-    }
-    QString selectedFilter;
-    QString path = QFileDialog::getSaveFileName(
-        this, text("导出表格比较报告"), QString(),
-        text("CSV 文件 (*.csv);;HTML 差异报告 (*.html *.htm)"),
-        &selectedFilter);
-    if (path.isEmpty()) {
-        return;
-    }
-    const bool htmlReport = path.endsWith(QStringLiteral(".html"), Qt::CaseInsensitive)
-        || path.endsWith(QStringLiteral(".htm"), Qt::CaseInsensitive)
-        || selectedFilter.contains(QStringLiteral("HTML"));
-    QString error;
-    const bool saved = htmlReport
-        ? tablecompare::saveTableReportHtml(path, lastLeftPath_, lastRightPath_,
-                                            lastOptions_, lastResult_, &error)
-        : tablecompare::saveTableReportCsv(path, lastLeftPath_, lastRightPath_,
-                                           lastOptions_, lastResult_, &error);
-    if (!saved) {
-        QMessageBox::warning(this, text("导出失败"), error);
-        return;
-    }
-    statusLabel_->setText(text("表格比较报告已保存：") + path);
-}
-
-void TableCompareDialog::updateProgress(const tablecompare::TableProgress& progress)
-{
-    const quint64 total = progress.sizeA + progress.sizeB;
-    const quint64 done = progress.bytesReadA + progress.bytesReadB;
-    if (progress.phase == tablecompare::ReadingRecords) {
-        progressBar_->setRange(0, 1000);
-        progressBar_->setValue(total == 0 ? 1000 : static_cast<int>(done * 1000 / total));
-        statusLabel_->setText(text("正在读取：A %1/%2，B %3/%4；差异 %5。")
-                                  .arg(progress.bytesReadA).arg(progress.sizeA)
-                                  .arg(progress.bytesReadB).arg(progress.sizeB)
-                                  .arg(progress.differencesFound));
-    } else {
-        progressBar_->setRange(0, 0);
-        statusLabel_->setText(progress.phase == tablecompare::SortingRuns
-                                  ? text("源文件读取完成，正在归并外部排序段...")
-                                  : text("外部排序完成，正在比较记录；差异 %1。")
-                                        .arg(progress.differencesFound));
-    }
-}
-
-void TableCompareDialog::comparisonCompleted(
-    const tablecompare::TableCompareResult& result)
-{
-    tablecompare::TableCompareResult next = result;
-    const auto differences = next.differences;
-    const auto equalRows = next.equalRows;
-    next.differences.clear();
-    next.equalRows.clear();
-    lastResult_ = next;
-    table_->setSortingEnabled(false);
-    pairedResults_->rightView()->setSortingEnabled(false);
-    model_->replaceResults(differences, equalRows, lastResult_.headerA);
-    table_->setSortingEnabled(true);
-    pairedResults_->rightView()->setSortingEnabled(true);
-    pairedResults_->refreshNavigation();
-    pairedResults_->selectFirstDifference();
-    updateFilterCount();
-    updateCellDetail();
-    progressBar_->setRange(0, 1000);
-    progressBar_->setValue(1000);
-    if (result.equal) {
-        statusLabel_->setText(text("表格比较完成：内容相同（共 %1 行相同）。")
-                                  .arg(result.equalRowsFound));
-    } else if (result.maxDifferencesReached && lastOptions_.stopAfterMaxDifferences) {
-        statusLabel_->setText(text("表格比较提前停止：已保留前 %1 处差异。")
-                                  .arg(result.differences.size()));
-    } else if (result.maxDifferencesReached) {
-        statusLabel_->setText(text("表格比较完成：共 %1 处差异，已保留前 %2 处。")
-                                  .arg(result.progress.differencesFound)
-                                  .arg(result.differences.size()));
-    } else {
-        statusLabel_->setText(text("表格比较完成：共 %1 处差异，%2 行相同。")
-                                  .arg(result.progress.differencesFound)
-                                  .arg(result.equalRowsFound));
-    }
-}
-
-void TableCompareDialog::comparisonCanceled()
-{
-    progressBar_->setRange(0, 1000);
-    progressBar_->setValue(0);
-    statusLabel_->setText(text("表格比较已取消。"));
-}
-
-void TableCompareDialog::comparisonFailed(const QString& error)
-{
-    progressBar_->setRange(0, 1000);
-    progressBar_->setValue(0);
-    statusLabel_->setText(text("表格比较失败：") + error);
-    workflowux::setRetryState(startButton_, text("重新比较"), true);
-}
-
-void TableCompareDialog::setRunning(bool running)
-{
-    leftEdit_->setEnabled(!running);
-    rightEdit_->setEnabled(!running);
-    leftButton_->setEnabled(!running);
-    rightButton_->setEnabled(!running);
-    xlsxSheetCombo_->setEnabled(!running && xlsxSheetCombo_->currentData().isValid());
-    rightSheetCombo_->setEnabled(!running && rightSheetCombo_->currentData().isValid());
-    mergeModeCombo_->setEnabled(!running);
-    formulaModeCombo_->setEnabled(!running);
-    delimiterCombo_->setEnabled(!running);
-    headerCheck_->setEnabled(!running);
-    alignColumnsCheck_->setEnabled(!running && headerCheck_->isChecked());
-    keyColumnSpin_->setEnabled(!running);
-    additionalKeyColumnsEdit_->setEnabled(!running);
-    whitespaceCheck_->setEnabled(!running);
-    caseCheck_->setEnabled(!running);
-    ignoredColumnsEdit_->setEnabled(!running);
-    columnMappingEdit_->setEnabled(!running);
-    columnRulesEdit_->setEnabled(!running);
-    numericToleranceSpin_->setEnabled(!running);
-    dateTimeToleranceSpin_->setEnabled(!running);
-    const bool hasKey = keyColumnSpin_->value() >= 0
-        || !additionalKeyColumnsEdit_->text().trimmed().isEmpty();
-    sortCheck_->setEnabled(!running && hasKey);
-    sortMemorySpin_->setEnabled(!running && hasKey && sortCheck_->isChecked());
-    sortTemporaryEdit_->setEnabled(!running && hasKey && sortCheck_->isChecked());
-    sortTemporaryButton_->setEnabled(!running && hasKey && sortCheck_->isChecked());
-    lookaheadSpin_->setEnabled(!running);
-    recordSizeSpin_->setEnabled(!running);
-    maxDifferencesSpin_->setEnabled(!running);
-    stopAtMaxCheck_->setEnabled(!running);
-    advancedButton_->setEnabled(!running);
-    formatButton_->setEnabled(!running);
-    swapButton_->setEnabled(!running);
-    startButton_->setEnabled(!running);
-    cancelButton_->setEnabled(running);
-    exportButton_->setEnabled(!running && lastResult_.ok);
-    startAction_->setEnabled(!running);
-    cancelAction_->setEnabled(running);
-    leftBrowseAction_->setEnabled(!running);
-    rightBrowseAction_->setEnabled(!running);
-    exportAction_->setEnabled(!running && lastResult_.ok);
-    if (printPreviewAction_) printPreviewAction_->setEnabled(canPrint());
-    if (exportPdfAction_) exportPdfAction_->setEnabled(canPrint());
-    advancedAction_->setEnabled(!running);
-    emit busyChanged();
-}
-
-bool TableCompareDialog::canPrint() const
-{
-    return !busy() && lastResult_.ok;
-}
-
-bool TableCompareDialog::exportPdfReport(const QString& path, QString* error) const
-{
-    if (!canPrint()) {
-        if (error) *error = text("当前没有可导出的表格比较结果。");
-        return false;
-    }
-    printbus::PrintJob job;
-    job.title = text("表格比较报告");
-    job.html = tablecompare::buildTableReportHtml(
-        lastLeftPath_, lastRightPath_, lastOptions_, lastResult_);
-    job.suggestedPdfName = QStringLiteral("Compare_Table_Report.pdf");
-    return printbus::exportPdf(job, path, error);
-}
-
-void TableCompareDialog::printPreview()
-{
-    if (!canPrint()) {
-        statusLabel_->setText(text("请先完成表格比较再进行打印预览。"));
-        return;
-    }
-    printbus::PrintJob job;
-    job.title = text("表格比较报告");
-    job.html = tablecompare::buildTableReportHtml(
-        lastLeftPath_, lastRightPath_, lastOptions_, lastResult_);
-    job.suggestedPdfName = QStringLiteral("Compare_Table_Report.pdf");
-    printbus::preview(this, job);
-}
-
-void TableCompareDialog::promptExportPdf()
-{
-    if (!canPrint()) {
-        statusLabel_->setText(text("请先完成表格比较再导出 PDF。"));
-        return;
-    }
-    printbus::PrintJob job;
-    job.title = text("表格比较报告");
-    job.html = tablecompare::buildTableReportHtml(
-        lastLeftPath_, lastRightPath_, lastOptions_, lastResult_);
-    job.suggestedPdfName = QStringLiteral("Compare_Table_Report.pdf");
-    QString savedPath;
-    if (printbus::promptExportPdf(this, job, &savedPath)) {
-        statusLabel_->setText(text("表格比较 PDF 已保存：") + QDir::toNativeSeparators(savedPath));
-    }
-}
-
-bool TableCompareDialog::parseKeyColumns(QVector<int>* columns,
-                                                   QString* error) const
-{
-    columns->clear();
-    QString input = additionalKeyColumnsEdit_->text().trimmed();
-    input.replace(QLatin1Char(';'), QLatin1Char(','));
-    input.replace(QLatin1Char(' '), QLatin1Char(','));
-    const QStringList values = input.split(QLatin1Char(','), Qt::SkipEmptyParts);
-    for (int i = 0; i < values.size(); ++i) {
-        bool ok = false;
-        const int column = values.at(i).toInt(&ok);
-        if (!ok || column < 0 || column > 4095 || columns->contains(column)
-            || column == keyColumnSpin_->value()) {
-            *error = text("附加关键列必须是 0 到 4095 之间且不重复的列编号，以逗号分隔。");
-            return false;
-        }
-        columns->append(column);
-    }
-    return true;
-}
-
-bool TableCompareDialog::parseIgnoredColumns(const QVector<int>& keyColumns,
-                                             QSet<int>* columns,
-                                             QString* error) const
-{
-    columns->clear();
-    QString input = ignoredColumnsEdit_->text().trimmed();
-    input.replace(QLatin1Char(';'), QLatin1Char(','));
-    input.replace(QLatin1Char(' '), QLatin1Char(','));
-    const QStringList values = input.split(QLatin1Char(','), Qt::SkipEmptyParts);
-    for (int i = 0; i < values.size(); ++i) {
-        bool ok = false;
-        const int column = values.at(i).toInt(&ok);
-        if (!ok || column < 0 || column > 4095 || columns->contains(column)) {
-            *error = text("忽略列必须是 0 到 4095 之间且不重复的列编号，以逗号分隔。");
-            return false;
-        }
-        if (keyColumns.contains(column)) {
-            *error = text("关键列不能同时设为忽略列。");
-            return false;
-        }
-        columns->insert(column);
-    }
-    return true;
-}
-
-void TableCompareDialog::applyFilter(int filter)
-{
-    table_->setSortingEnabled(false);
-    pairedResults_->rightView()->setSortingEnabled(false);
-    model_->setFilter(filter);
-    table_->setSortingEnabled(true);
-    pairedResults_->rightView()->setSortingEnabled(true);
-    pairedResults_->refreshNavigation();
-    pairedResults_->selectFirstDifference();
-    updateFilterCount();
-    updateCellDetail();
-}
-
-void TableCompareDialog::setSearchFilter(const QString& keyword)
-{
-    if (searchEdit_) {
-        searchEdit_->setText(keyword);
-    } else {
-        applySearchFilter(keyword);
-    }
-}
-
-void TableCompareDialog::applySearchFilter(const QString& keyword)
-{
-    table_->setSortingEnabled(false);
-    pairedResults_->rightView()->setSortingEnabled(false);
-    model_->setSearchText(keyword);
-    table_->setSortingEnabled(true);
-    pairedResults_->rightView()->setSortingEnabled(true);
-    pairedResults_->refreshNavigation();
-    pairedResults_->selectFirstDifference();
-    updateFilterCount();
-    updateCellDetail();
-}
-
-void TableCompareDialog::updateFilterCount()
-{
-    if (!filterCountLabel_) return;
-    filterCountLabel_->setText(
-        text("显示 %1 / %2 行").arg(model_->rowCount()).arg(model_->totalRowsForMode()));
-}
-
-void TableCompareDialog::resetColumnLayout()
-{
-    const auto resetHeaderOrder = [](QHeaderView* header) {
-        for (int logical = 0; logical < header->count(); ++logical) {
-            const int visual = header->visualIndex(logical);
-            if (visual != logical) {
-                header->moveSection(visual, logical);
-            }
-        }
-    };
-    resetHeaderOrder(pairedResults_->leftView()->horizontalHeader());
-    resetHeaderOrder(pairedResults_->rightView()->horizontalHeader());
-    pairedResults_->setVisibleColumns({0, 1, 3, 5, 6, 7, 9},
-                                      {2, 4, 6, 8, 10});
-    for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
-        view->setColumnWidth(0, 64);
-        for (int col = 1; col <= 6; ++col) view->setColumnWidth(col, 112);
-        view->setColumnWidth(7, 120);
-        view->setColumnWidth(8, 120);
-        view->setColumnWidth(9, 72);
-        view->setColumnWidth(10, 72);
-    }
-}
-
-void TableCompareDialog::showColumnsMenu(const QPoint& globalPos, bool rightPane)
-{
-    QTableView* view = rightPane ? pairedResults_->rightView() : pairedResults_->leftView();
-    const QList<int> columns = rightPane ? QList<int>{2, 4, 6, 8, 10}
-                                         : QList<int>{0, 1, 3, 5, 6, 7, 9};
-    QMenu menu(this);
-    menu.addAction(text(rightPane ? "右侧面板显示列" : "左侧面板显示列"))->setEnabled(false);
-    menu.addSeparator();
-    for (int col : columns) {
-        const QString title = model_->headerData(col, Qt::Horizontal).toString();
-        QAction* act = menu.addAction(title);
-        act->setCheckable(true);
-        act->setChecked(!view->isColumnHidden(col));
-        connect(act, &QAction::toggled, this, [view, col](bool visible) {
-            view->setColumnHidden(col, !visible);
-        });
-    }
-    menu.addSeparator();
-    QAction* resetAct = menu.addAction(text("恢复默认列顺序与显示"));
-    connect(resetAct, &QAction::triggered, this, &TableCompareDialog::resetColumnLayout);
-    menu.exec(globalPos);
-}
-
-bool TableCompareDialog::ignoreDataColumn(int columnIndex, bool triggerRecompare)
-{
-    if (busy() || columnIndex < 0 || columnIndex > 4095) {
-        return false;
-    }
-    QVector<int> keys;
-    QString err;
-    if (!parseKeyColumns(&keys, &err)) {
-        statusLabel_->setText(err);
-        return false;
-    }
-    if (keyColumnSpin_->value() >= 0) {
-        keys.prepend(keyColumnSpin_->value());
-    }
-    if (keys.contains(columnIndex)) {
-        statusLabel_->setText(text("关键列不能同时设为忽略列。"));
-        return false;
-    }
-    QSet<int> ignored;
-    if (!parseIgnoredColumns(keys, &ignored, &err)) {
-        statusLabel_->setText(err);
-        return false;
-    }
-    if (!ignored.contains(columnIndex)) {
-        ignored.insert(columnIndex);
-        QList<int> sorted(ignored.begin(), ignored.end());
-        std::sort(sorted.begin(), sorted.end());
-        QStringList parts;
-        for (int c : sorted) parts.append(QString::number(c));
-        ignoredColumnsEdit_->setText(parts.join(QLatin1Char(',')));
-    }
-    if (triggerRecompare && canRecompare()
-        && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
-        startCompare();
-    }
-    return true;
-}
-
-void TableCompareDialog::updateCellDetail()
-{
-    if (!detailPane_ || !detailTree_ || !detailTitleLabel_) {
-        return;
-    }
-    const bool showPanel = detailButton_ && detailButton_->isChecked() && model_->rowCount() > 0;
-    detailPane_->setVisible(showPanel);
-    if (!showPanel) {
-        detailTree_->clear();
-        return;
-    }
-    const QModelIndex cur = table_->currentIndex();
-    const int row = cur.isValid() ? cur.row() : 0;
-    const tablecompare::TableDifference* diff = model_->differenceAtRow(row);
-    detailTree_->clear();
-    if (!diff) {
-        detailTitleLabel_->setText(text("单元格详情：未选中行"));
-        return;
-    }
-    const QString keyInfo = diff->key.isEmpty() ? text("-") : diff->key;
-    detailTitleLabel_->setText(
-        text("单元格详情 · %1 · 左侧行 %2 / 右侧行 %3 · 键 %4")
-            .arg(tablecompare::differenceKindName(diff->kind))
-            .arg(rowText(diff->rowA))
-            .arg(rowText(diff->rowB))
-            .arg(keyInfo));
-
-    const QStringList& headers = model_->headers();
-    const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-    const QColor leftTint = dark ? QColor(68, 30, 36) : QColor(255, 224, 228);
-    const QColor rightTint = dark ? QColor(24, 54, 38) : QColor(220, 245, 228);
-
-    const QVector<int>& cols = !diff->changedColumns.isEmpty()
-        ? diff->changedColumns
-        : diff->fieldPreviewColumns;
-    if (cols.isEmpty()) {
-        auto* item = new QTreeWidgetItem(detailTree_);
-        item->setText(0, text("整行"));
-        item->setText(1, diff->previewA.isEmpty() ? text("<无>") : diff->previewA);
-        item->setText(2, diff->previewB.isEmpty() ? text("<无>") : diff->previewB);
-        item->setText(3, tablecompare::differenceKindName(diff->kind));
-        item->setData(0, Qt::UserRole, -1);
-    } else {
-        for (int col : cols) {
-            const int pos = diff->fieldPreviewColumns.indexOf(col);
-            const bool hasA = diff->rowA > 0 && col < diff->fieldCountA;
-            const bool hasB = diff->rowB > 0 && col < diff->fieldCountB;
-            const QString valA = !hasA ? text("<缺失>")
-                : (pos >= 0 && pos < diff->fieldPreviewsA.size()
-                    ? diff->fieldPreviewsA.at(pos) : QString(QChar(0x2026)));
-            const QString valB = !hasB ? text("<缺失>")
-                : (pos >= 0 && pos < diff->fieldPreviewsB.size()
-                    ? diff->fieldPreviewsB.at(pos) : QString(QChar(0x2026)));
-            QString note;
-            if (!hasA && hasB) {
-                note = text("仅右侧存在");
-            } else if (hasA && !hasB) {
-                note = text("仅左侧存在");
-            } else if (valA == valB) {
-                note = text("相同");
-            } else {
-                bool okA = false;
-                bool okB = false;
-                const double numA = valA.trimmed().toDouble(&okA);
-                const double numB = valB.trimmed().toDouble(&okB);
-                if (okA && okB) {
-                    const double delta = numB - numA;
-                    note = text("数值差 %1%2")
-                        .arg(delta >= 0.0 ? QStringLiteral("+") : QString())
-                        .arg(QString::number(delta, 'g', 10));
-                } else {
-                    note = text("内容不同");
-                }
-            }
-            auto* item = new QTreeWidgetItem(detailTree_);
-            item->setText(0, columnLabel(col, headers));
-            item->setText(1, valA);
-            item->setText(2, valB);
-            item->setText(3, note);
-            item->setData(0, Qt::UserRole, col);
-            if (diff->changedColumns.contains(col)) {
-                item->setBackground(1, leftTint);
-                item->setBackground(2, rightTint);
-            }
-        }
-    }
-    if (contentSplitter_ && contentSplitter_->sizes().value(1) == 0) {
-        const int totalH = qMax(240, contentSplitter_->height());
-        const int detailH = qBound(88, totalH / 4, 140);
-        contentSplitter_->setSizes({totalH - detailH, detailH});
-    }
-}
-
-void TableCompareDialog::showDetailContextMenu(const QPoint& pos)
-{
-    QTreeWidgetItem* item = detailTree_ ? detailTree_->itemAt(pos) : nullptr;
-    if (!item) return;
-    const int colIndex = item->data(0, Qt::UserRole).toInt();
-    QMenu menu(this);
-    QAction* copyLeft = menu.addAction(text("复制左侧值"));
-    QAction* copyRight = menu.addAction(text("复制右侧值"));
-    QAction* copyRow = menu.addAction(text("复制该列对比"));
-    QAction* editLeft = nullptr;
-    QAction* editRight = nullptr;
-    QAction* syncLtoR = nullptr;
-    QAction* syncRtoL = nullptr;
-    QAction* ignoreCol = nullptr;
-    if (colIndex >= 0) {
-        menu.addSeparator();
-        editLeft = menu.addAction(text("编辑左侧单元格..."));
-        editRight = menu.addAction(text("编辑右侧单元格..."));
-        syncLtoR = menu.addAction(text("用左侧值覆写右侧单元格"));
-        syncRtoL = menu.addAction(text("用右侧值覆写左侧单元格"));
-        editLeft->setEnabled(!busy());
-        editRight->setEnabled(!busy());
-        syncLtoR->setEnabled(!busy());
-        syncRtoL->setEnabled(!busy());
-        menu.addSeparator();
-        ignoreCol = menu.addAction(text("忽略此列 (%1) 并重比").arg(item->text(0)));
-        ignoreCol->setEnabled(!busy());
-    }
-    QAction* picked = menu.exec(detailTree_->viewport()->mapToGlobal(pos));
-    if (!picked) return;
-    if (picked == copyLeft) {
-        QApplication::clipboard()->setText(item->text(1));
-    } else if (picked == copyRight) {
-        QApplication::clipboard()->setText(item->text(2));
-    } else if (picked == copyRow) {
-        QApplication::clipboard()->setText(
-            text("%1\t%2\t%3\t%4").arg(item->text(0), item->text(1), item->text(2), item->text(3)));
-    } else if (picked == editLeft) {
-        editDetailCell(item, false);
-    } else if (picked == editRight) {
-        editDetailCell(item, true);
-    } else if (picked == syncLtoR) {
-        copyDetailCell(item, true);
-    } else if (picked == syncRtoL) {
-        copyDetailCell(item, false);
-    } else if (picked == ignoreCol) {
-        ignoreDataColumn(colIndex, true);
-    }
-}
-
-int TableCompareDialog::physicalColumnForSide(int logicalCol, bool rightSide) const
-{
-    if (logicalCol < 0) return -1;
-    if (!rightSide || lastResult_.rightColumnOrder.isEmpty()) {
-        return logicalCol;
-    }
-    return logicalCol < lastResult_.rightColumnOrder.size()
-        ? lastResult_.rightColumnOrder.at(logicalCol)
-        : -1;
-}
-
-bool TableCompareDialog::readFullCellForSide(const tablecompare::TableDifference& diff,
-                                             int logicalCol,
-                                             bool rightSide,
-                                             QString* valueOut,
-                                             QString* error) const
-{
-    const quint64 targetRow = rightSide ? diff.rowB : diff.rowA;
-    const QString targetPath = rightSide ? lastRightPath_ : lastLeftPath_;
-    const int physCol = physicalColumnForSide(logicalCol, rightSide);
-    const char delim = rightSide
-        ? (lastOptions_.delimiterB ? lastOptions_.delimiterB : lastOptions_.delimiter)
-        : lastOptions_.delimiter;
-    if (targetRow == 0 || targetPath.isEmpty() || physCol < 0) {
-        if (error) *error = text("当前行或映射列在该侧不存在对应物理单元格。");
-        return false;
-    }
-    return tablecompare::readCsvCell(targetPath, delim, targetRow, physCol, valueOut, error);
-}
-
-void TableCompareDialog::editDetailCell(QTreeWidgetItem* item, bool rightSide)
-{
-    if (!item || busy() || !table_ || !model_) return;
-    const int colIndex = item->data(0, Qt::UserRole).toInt();
-    if (colIndex < 0) return;
-    const QModelIndex cur = table_->currentIndex();
-    if (!cur.isValid()) return;
-    const tablecompare::TableDifference* diff = model_->differenceAtRow(cur.row());
-    if (!diff) return;
-
-    QString oldVal;
-    QString err;
-    if (!readFullCellForSide(*diff, colIndex, rightSide, &oldVal, &err)) {
-        QMessageBox::warning(this, text("无法编辑单元格"), err);
-        return;
-    }
-    bool ok = false;
-    const QString newVal = QInputDialog::getText(
-        this,
-        rightSide ? text("编辑右侧单元格") : text("编辑左侧单元格"),
-        text("列：%1").arg(item->text(0)),
-        QLineEdit::Normal,
-        oldVal,
-        &ok);
-    if (!ok || newVal == oldVal) return;
-    writeDetailCell(item, rightSide, newVal);
-}
-
-void TableCompareDialog::copyDetailCell(QTreeWidgetItem* item, bool leftToRight)
-{
-    if (!item || busy() || !table_ || !model_) return;
-    const int colIndex = item->data(0, Qt::UserRole).toInt();
-    if (colIndex < 0) return;
-    const QModelIndex cur = table_->currentIndex();
-    if (!cur.isValid()) return;
-    const tablecompare::TableDifference* diff = model_->differenceAtRow(cur.row());
-    if (!diff) return;
-
-    QString fullSourceValue;
-    QString err;
-    if (!readFullCellForSide(*diff, colIndex, !leftToRight, &fullSourceValue, &err)) {
-        QMessageBox::warning(this, text("无法复制单元格"), err);
-        return;
-    }
-    writeDetailCell(item, leftToRight, fullSourceValue);
-}
-
-void TableCompareDialog::writeDetailCell(QTreeWidgetItem* item, bool rightSide, const QString& newValue)
-{
-    if (!item || busy() || !table_ || !model_) return;
-    const int colIndex = item->data(0, Qt::UserRole).toInt();
-    if (colIndex < 0) return;
-    const QModelIndex cur = table_->currentIndex();
-    if (!cur.isValid()) return;
-    const tablecompare::TableDifference* diff = model_->differenceAtRow(cur.row());
-    if (!diff) return;
-    const quint64 targetRow = rightSide ? diff->rowB : diff->rowA;
-    const QString targetPath = rightSide ? lastRightPath_ : lastLeftPath_;
-    const int physCol = physicalColumnForSide(colIndex, rightSide);
-    const char delim = rightSide ? (lastOptions_.delimiterB ? lastOptions_.delimiterB : lastOptions_.delimiter)
-                                 : lastOptions_.delimiter;
-    if (targetRow == 0 || targetPath.isEmpty() || physCol < 0) {
-        QMessageBox::warning(this, text("无法编辑单元格"), text("当前行或映射列在该侧不存在对应物理记录。"));
-        return;
-    }
-    statusLabel_->setText(text("正在后台写回第 %1 行第 %2 列...").arg(targetRow).arg(physCol + 1));
-    progressBar_->setRange(0, 0);
-    taskHost_->start(
-        [targetPath, delim, targetRow, physCol, newValue](
-            const std::atomic_bool&,
-            const comparetask::AsyncTaskHost::ProgressReporter&) {
-            comparetask::AsyncTaskOutcome out;
-            QString err;
-            out.ok = tablecompare::updateCsvCellAtomically(
-                targetPath, delim, targetRow, physCol, newValue, &err);
-            out.error = err;
-            return out;
-        },
-        [this, targetRow, physCol](const comparetask::AsyncTaskOutcome& out) {
-            setRunning(false);
-            progressBar_->setRange(0, 1000);
-            if (!out.ok) {
-                QMessageBox::warning(this, text("写回表格失败"), out.error);
-                statusLabel_->setText(text("写回单元格失败。"));
-                return;
-            }
-            statusLabel_->setText(text("已写回第 %1 行第 %2 列，正在重新比较...")
-                                      .arg(targetRow).arg(physCol + 1));
-            startCompare();
-        });
-    setRunning(true);
-}
-
-void TableCompareDialog::populateTable()
-{
-    table_->setSortingEnabled(false);
-    pairedResults_->rightView()->setSortingEnabled(false);
-    const auto differences = lastResult_.differences;
-    const auto equalRows = lastResult_.equalRows;
-    model_->replaceResults(differences, equalRows, lastResult_.headerA);
-    table_->setSortingEnabled(true);
-    pairedResults_->rightView()->setSortingEnabled(true);
-    pairedResults_->refreshNavigation();
-    updateFilterCount();
-    updateCellDetail();
 }

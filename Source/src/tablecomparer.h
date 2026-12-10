@@ -1,8 +1,11 @@
 #ifndef TABLECOMPARER_H
 #define TABLECOMPARER_H
 
+#include "atomicdocumentwriter.h"
+
 #include <QHash>
 #include <QMetaType>
+#include <QPair>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -42,6 +45,8 @@ struct TableDifference {
     QVector<int> fieldPreviewColumns;
     QStringList fieldPreviewsA;
     QStringList fieldPreviewsB;
+    QStringList gridCellsA;
+    QStringList gridCellsB;
     QString previewA;
     QString previewB;
 };
@@ -139,12 +144,28 @@ bool readCsvCell(const QString& filePath,
                  QString* valueOut,
                  QString* error = nullptr);
 
+bool readCsvRow(const QString& filePath,
+                char delimiter,
+                quint64 oneBasedRow,
+                QStringList* rowOut,
+                QString* error = nullptr);
+
 bool updateCsvCellAtomically(const QString& filePath,
                              char delimiter,
                              quint64 oneBasedRow,
                              int zeroBasedCol,
                              const QString& newValue,
-                             QString* error = nullptr);
+                             QString* error = nullptr,
+                             const atomicwriter::FileSnapshot* expectedSnapshot = nullptr,
+                             atomicwriter::FileSnapshot* updatedSnapshot = nullptr);
+
+bool updateCsvCellsAtomically(const QString& filePath,
+                              char delimiter,
+                              quint64 oneBasedRow,
+                              const QVector<QPair<int, QString>>& colValuesZeroBased,
+                              QString* error = nullptr,
+                              const atomicwriter::FileSnapshot* expectedSnapshot = nullptr,
+                              atomicwriter::FileSnapshot* updatedSnapshot = nullptr);
 
 } // namespace tablecompare
 

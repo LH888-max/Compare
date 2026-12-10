@@ -9,8 +9,12 @@
 #include "iworkflowpage.h"
 #include "preferencesbus.h"
 #include "settingsdialog.h"
+#include "tablecomparedialog.h"
 #include "textcomparedialog.h"
 #include "textmergedialog.h"
+#include "xlsx_table_adapter.h"
+
+#include "third_party/qxlsx/header/xlsxdocument.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -34,6 +38,7 @@
 #include <QSignalSpy>
 #include <QStackedWidget>
 #include <QTabBar>
+#include <QTableView>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTest>
@@ -82,6 +87,7 @@ private slots:
     void all11WorkflowPagesContractInShell();
     void shellSessionSaveLoadRoundTripAllWorkflows();
     void alignedLiveEditAdoptUndoSaveE2e();
+    void tableGridEditXlsxAndSessionRoundTripE2e();
 };
 
 void ShellE2ETests::folderMergeToTextMergeRoundTrip()
@@ -720,6 +726,75 @@ void ShellE2ETests::alignedLiveEditAdoptUndoSaveE2e()
     QVERIFY(!textPage->hasUnsavedChanges());
     QCOMPARE(QString::fromUtf8(readBytes(rightFile)),
              QStringLiteral("alpha\nadded-1\nadded-2\nbeta\ngamma\n"));
+}
+
+void ShellE2ETests::tableGridEditXlsxAndSessionRoundTripE2e()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString leftXlsx = dir.filePath(QStringLiteral("shell_left.xlsx"));
+    const QString rightXlsx = dir.filePath(QStringLiteral("shell_right.xlsx"));
+    const auto makeBook = [](const QString& path, const QString& price) {
+        QXlsx::Document doc;
+        doc.addSheet(QStringLiteral("Inventory"));
+        doc.selectSheet(QStringLiteral("Inventory"));
+        doc.write(1, 1, QStringLiteral("sku"));
+        doc.write(1, 2, QStringLiteral("price"));
+        doc.write(2, 1, QStringLiteral("A-01"));
+        doc.write(2, 2, price);
+        doc.addSheet(QStringLiteral("Meta"));
+        doc.selectSheet(QStringLiteral("Meta"));
+        doc.write(1, 1, QStringLiteral("keep-meta"));
+        return doc.saveAs(path);
+    };
+    QVERIFY(makeBook(leftXlsx, QStringLiteral("100")));
+    QVERIFY(makeBook(rightXlsx, QStringLiteral("120")));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    window.launchWorkflow(QStringLiteral("table"));
+    QCoreApplication::processEvents();
+
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != nullptr);
+    auto* tablePage = qobject_cast<TableCompareDialog*>(stack->currentWidget());
+    QVERIFY(tablePage != nullptr);
+    QVERIFY(tablePage->isGridMode());
+    tablePage->setInputPath(false, leftXlsx);
+    tablePage->setInputPath(true, rightXlsx);
+    tablePage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!tablePage->busy(), 5000);
+
+    auto* gRight = tablePage->findChild<QTableView*>(QStringLiteral("tableGridRight"));
+    auto* status = tablePage->findChild<QLabel*>(QStringLiteral("tableStatus"));
+    auto* summaryBtn = tablePage->findChild<QToolButton*>(QStringLiteral("tableSummaryViewButton"));
+    QVERIFY(gRight && status && summaryBtn);
+    QCOMPARE(gRight->model()->index(0, 2).data().toString(), QStringLiteral("120"));
+
+    // Edit .xlsx cell directly via dual-pane grid inside CompareWindow
+    gRight->model()->setData(gRight->model()->index(0, 2), QStringLiteral("100"), Qt::EditRole);
+    QTRY_VERIFY_WITH_TIMEOUT(!tablePage->busy() && status->text().contains(QStringLiteral("内容相同")), 5000);
+    QString val, meta, err;
+    QVERIFY(xlsxcompare::readCellFromXlsx(rightXlsx, QStringLiteral("Inventory"), 2, 2, &val, &err));
+    QCOMPARE(val, QStringLiteral("100"));
+    QVERIFY(xlsxcompare::readCellFromXlsx(rightXlsx, QStringLiteral("Meta"), 1, 1, &meta, &err));
+    QCOMPARE(meta, QStringLiteral("keep-meta"));
+
+    // Switch to summary view, save .bfcsession via CompareWindow, reload into fresh CompareWindow and verify view mode round-trip
+    summaryBtn->click();
+    QCoreApplication::processEvents();
+    QVERIFY(!tablePage->isGridMode());
+    const QString sessionPath = dir.filePath(QStringLiteral("table_viewmode.bfcsession"));
+    QVERIFY2(window.saveCurrentSessionFile(sessionPath, true, &err), qPrintable(err));
+    CompareWindow reloaded;
+    reloaded.resize(1200, 760);
+    QVERIFY2(reloaded.loadSessionFile(sessionPath, &err), qPrintable(err));
+    QCoreApplication::processEvents();
+    auto* reloadedTable = reloaded.findChild<TableCompareDialog*>();
+    QVERIFY(reloadedTable != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(!reloadedTable->busy(), 5000);
+    QVERIFY(!reloadedTable->isGridMode());
 }
 
 int main(int argc, char** argv)

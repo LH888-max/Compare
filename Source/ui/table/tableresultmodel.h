@@ -1,0 +1,72 @@
+#ifndef TABLERESULTMODEL_H
+#define TABLERESULTMODEL_H
+
+#include "tablecomparer.h"
+
+#include <QAbstractTableModel>
+#include <QString>
+#include <QStringList>
+#include <QVector>
+
+namespace tableui {
+
+inline QString text(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+
+QString rowText(quint64 row);
+QString columnLabel(int column, const QStringList& headers);
+QString columnsText(const QVector<int>& columns, const QStringList& headers);
+QString changedFieldsText(const tablecompare::TableDifference& difference,
+                          bool left,
+                          const QStringList& headers);
+
+} // namespace tableui
+
+class TableResultModel : public QAbstractTableModel {
+public:
+    struct Entry {
+        bool isEqual;
+        int index;
+    };
+
+    TableResultModel(QVector<tablecompare::TableDifference>* differences,
+                     QVector<tablecompare::TableDifference>* equalRows,
+                     QObject* parent);
+
+    int rowCount(const QModelIndex& parent = QModelIndex()) const override;
+    int columnCount(const QModelIndex& parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+    QVariant headerData(int section,
+                        Qt::Orientation orientation,
+                        int role = Qt::DisplayRole) const override;
+    void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override;
+
+    void setFilter(int filter);
+    void setSearchText(const QString& query);
+    int totalRowsForMode() const;
+    const tablecompare::TableDifference* differenceAtRow(int row) const;
+    const QStringList& headers() const { return headers_; }
+    void replaceResults(const QVector<tablecompare::TableDifference>& differences,
+                        const QVector<tablecompare::TableDifference>& equalRows,
+                        const QStringList& headers);
+
+private:
+    const tablecompare::TableDifference& rowAt(const Entry& entry) const;
+    bool matchesSearch(const tablecompare::TableDifference& diff) const;
+    void rebuildRows();
+    QVariant value(const tablecompare::TableDifference& difference, int column) const;
+    void sortRows();
+
+    QVector<tablecompare::TableDifference>* differences_;
+    QVector<tablecompare::TableDifference>* equalRows_;
+    QStringList headers_;
+    QVector<Entry> rows_;
+    int filter_;
+    QString searchText_;
+    int sortColumn_;
+    Qt::SortOrder sortOrder_;
+};
+
+#endif // TABLERESULTMODEL_H

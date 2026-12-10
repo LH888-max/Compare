@@ -233,5 +233,105 @@ int main(int argc, char* argv[])
                              && pairR == QStringLiteral("清单_新"),
                          "chooseSheetPair should pair first sheets when names differ");
 
+    // v6.2.0-2: Atomic .xlsx cell & row writeback preserving other sheets, cell formats, and rejecting external tampering
+    {
+        const QString editBookPath = directory.filePath(QStringLiteral("editable_multi.xlsx"));
+        {
+            QXlsx::Document doc;
+            doc.addSheet(QStringLiteral("Data"));
+            doc.selectSheet(QStringLiteral("Data"));
+            QXlsx::Format boldFmt;
+            boldFmt.setFontBold(true);
+            doc.write(1, 1, QStringLiteral("id"));
+            doc.write(1, 2, QStringLiteral("name"));
+            doc.write(1, 3, QStringLiteral("price"));
+            doc.write(2, 1, 1);
+            doc.write(2, 2, QStringLiteral("苹果"), boldFmt);
+            doc.write(2, 3, 12.5);
+            doc.addSheet(QStringLiteral("Second"));
+            doc.selectSheet(QStringLiteral("Second"));
+            doc.write(1, 1, QStringLiteral("保留工作表内容"));
+            failures += !require(doc.saveAs(editBookPath), "editable_multi.xlsx should be saved");
+        }
+        atomicwriter::FileSnapshot snap;
+        QString err;
+        failures += !require(atomicwriter::captureSnapshot(editBookPath, &snap, &err) && snap.valid,
+                             "snapshot of editable_multi.xlsx should succeed");
+        atomicwriter::FileSnapshot updatedSnap;
+        failures += !require(
+            xlsxcompare::writeCellToXlsx(editBookPath, QStringLiteral("Data"), 2, 2,
+                                         QStringLiteral("红富士苹果"), &snap, &updatedSnap, &err)
+                && updatedSnap.valid && updatedSnap.sha256 != snap.sha256,
+            "writeCellToXlsx should atomically update Data!B2 and return updated snapshot");
+
+        // Verify updated value, preserved bold format, preserved numeric price, and untouched Second sheet
+        {
+            QString readBack;
+            failures += !require(
+                xlsxcompare::readCellFromXlsx(editBookPath, QStringLiteral("Data"), 2, 2, &readBack, &err)
+                    && readBack == QStringLiteral("红富士苹果"),
+                "readCellFromXlsx should return updated cell value");
+            QString secondVal;
+            failures += !require(
+                xlsxcompare::readCellFromXlsx(editBookPath, QStringLiteral("Second"), 1, 1, &secondVal, &err)
+                    && secondVal == QStringLiteral("保留工作表内容"),
+                "writeCellToXlsx must preserve untouched worksheets");
+            QXlsx::Document verifyDoc(editBookPath);
+            failures += !require(verifyDoc.isLoadPackage() && verifyDoc.selectSheet(QStringLiteral("Data")),
+                                 "reopened edited xlsx should be valid");
+            const auto b2 = verifyDoc.currentWorksheet()->cellAt(2, 2);
+            failures += !require(b2 && b2->format().fontBold(),
+                                 "writeCellToXlsx should preserve existing cell format (bold)");
+        }
+
+        // Batch row update preserving numeric cell type
+        failures += !require(
+            xlsxcompare::writeCellsToXlsx(editBookPath, QStringLiteral("Data"), 2,
+                                          {{2, QStringLiteral("青苹果")}, {3, QStringLiteral("18.75")}},
+                                          &updatedSnap, &updatedSnap, &err),
+            "writeCellsToXlsx should update multiple cells atomically");
+        {
+            QStringList rowVals;
+            failures += !require(
+                xlsxcompare::readRowFromXlsx(editBookPath, QStringLiteral("Data"), 2, 3, &rowVals, &err)
+                    && rowVals.size() == 3
+                    && rowVals.at(1) == QStringLiteral("青苹果")
+                    && rowVals.at(2) == QStringLiteral("18.75"),
+                "readRowFromXlsx should reflect batch updated cells");
+        }
+
+        // Stale snapshot (external modification) MUST be rejected without overwriting file!
+        QString staleErr;
+        failures += !require(
+            !xlsxcompare::writeCellToXlsx(editBookPath, QStringLiteral("Data"), 2, 2,
+                                          QStringLiteral("应被拦截"), &snap, nullptr, &staleErr)
+                && staleErr.contains(QStringLiteral("外部发生变化")),
+            "writeCellToXlsx must reject stale FileSnapshot with Chinese diagnostic");
+        QString stillVal;
+        failures += !require(
+            xlsxcompare::readCellFromXlsx(editBookPath, QStringLiteral("Data"), 2, 2, &stillVal, &err)
+                && stillVal == QStringLiteral("青苹果"),
+            "rejected writeCellToXlsx must leave on-disk workbook untouched");
+
+        // Non-A1 sheet origin (B2) mapping check
+        const QString offsetBookPath = directory.filePath(QStringLiteral("offset_b2.xlsx"));
+        {
+            QXlsx::Document doc;
+            doc.addSheet(QStringLiteral("Offset"));
+            doc.selectSheet(QStringLiteral("Offset"));
+            doc.write(2, 2, QStringLiteral("h1"));
+            doc.write(2, 3, QStringLiteral("h2"));
+            doc.write(3, 2, QStringLiteral("v1"));
+            doc.write(3, 3, QStringLiteral("v2"));
+            failures += !require(doc.saveAs(offsetBookPath), "offset_b2.xlsx should be saved");
+        }
+        int originRow = 0;
+        int originCol = 0;
+        failures += !require(
+            xlsxcompare::sheetDimensionOrigin(offsetBookPath, QStringLiteral("Offset"), &originRow, &originCol, &err)
+                && originRow == 2 && originCol == 2,
+            "sheetDimensionOrigin should report B2 origin (2, 2)");
+    }
+
     return failures == 0 ? 0 : 1;
 }

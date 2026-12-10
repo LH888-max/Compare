@@ -729,32 +729,21 @@ bool CompareWindow::validateWorkspaceForWindow(
         }
 
         if (entry.workflowId == QLatin1String("table")) {
-            for (const char* sheetKey : {"tableLeftSheet", "tableRightSheet"}) {
-                const QString key = QString::fromLatin1(sheetKey);
+            const auto checkStr = [&](const char* k, int maxLen, const char* msg) {
+                const QString key = QString::fromLatin1(k);
                 const QJsonValue val = entry.state.value(key);
-                if (!val.isUndefined()) {
-                    if (!val.isString() || val.toString().size() > 512) {
-                        if (error) *error = text("工作区表格工作表参数无效。");
-                        return false;
-                    }
-                    expectedKeys.insert(key);
-                }
-            }
-            for (const char* colRuleKey : {"tableColumnMapping", "tableColumnRules"}) {
-                const QString key = QString::fromLatin1(colRuleKey);
-                const QJsonValue val = entry.state.value(key);
-                if (!val.isUndefined()) {
-                    if (!val.isString() || val.toString().size() > 4096) {
-                        if (error) *error = text("工作区表格列映射或列规则参数无效。");
-                        return false;
-                    }
-                    expectedKeys.insert(key);
-                }
-            }
+                if (val.isUndefined()) return true;
+                if (!val.isString() || val.toString().size() > maxLen) { if (error) *error = text(msg); return false; }
+                expectedKeys.insert(key);
+                return true;
+            };
+            if (!checkStr("tableLeftSheet", 512, "工作区表格工作表参数无效。")
+                || !checkStr("tableRightSheet", 512, "工作区表格工作表参数无效。")
+                || !checkStr("tableColumnMapping", 4096, "工作区表格列映射或列规则参数无效。")
+                || !checkStr("tableColumnRules", 4096, "工作区表格列映射或列规则参数无效。")) return false;
             for (const char* modeKey : {"tableMergeMode", "tableFormulaMode"}) {
                 const QString key = QString::fromLatin1(modeKey);
-                const QJsonValue val = entry.state.value(key);
-                if (!val.isUndefined()) {
+                if (const QJsonValue val = entry.state.value(key); !val.isUndefined()) {
                     const int v = val.toInt(-1);
                     if (!val.isDouble() || val.toDouble() != v || v < 0 || v > 1) {
                         if (error) *error = text("工作区表格合并或公式模式参数无效。");
@@ -762,6 +751,14 @@ bool CompareWindow::validateWorkspaceForWindow(
                     }
                     expectedKeys.insert(key);
                 }
+            }
+            if (const QJsonValue vm = entry.state.value(QStringLiteral("tableViewMode")); !vm.isUndefined()) {
+                const QString s = vm.toString();
+                if (!vm.isString() || (s != QLatin1String("grid") && s != QLatin1String("summary"))) {
+                    if (error) *error = text("工作区表格视图模式参数无效。");
+                    return false;
+                }
+                expectedKeys.insert(QStringLiteral("tableViewMode"));
             }
         }
 

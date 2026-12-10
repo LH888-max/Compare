@@ -1,17 +1,21 @@
 #ifndef TABLECOMPAREDIALOG_H
 #define TABLECOMPAREDIALOG_H
 
+#include "atomicdocumentwriter.h"
 #include "tablecomparer.h"
 #include "iworkflowpage.h"
 #include "workflowux.h"
 
 #include <QDialog>
 #include <QJsonObject>
+#include <QPair>
+#include <QVector>
 #include <optional>
 
 namespace comparetask {
 class AsyncTaskHost;
 }
+class TableGridView;
 class TableResultModel;
 class PairedResultView;
 class QCheckBox;
@@ -24,6 +28,7 @@ class QProgressBar;
 class QPushButton;
 class QSpinBox;
 class QSplitter;
+class QStackedWidget;
 class QTableView;
 class QToolButton;
 class QTreeWidget;
@@ -87,9 +92,14 @@ public:
         if (onInputsChanged) connect(this, &TableCompareDialog::inputsChanged, receiver, [onInputsChanged]() { onInputsChanged(); });
         if (onBusyChanged) connect(this, &TableCompareDialog::busyChanged, receiver, [onBusyChanged]() { onBusyChanged(); });
     }
+    Q_INVOKABLE void setViewMode(bool gridMode);
+    bool isGridMode() const { return gridMode_; }
     Q_INVOKABLE void setSearchFilter(const QString& keyword);
     Q_INVOKABLE void resetColumnLayout();
     Q_INVOKABLE bool ignoreDataColumn(int columnIndex, bool triggerRecompare = true);
+    Q_INVOKABLE void editGridCell(bool rightSide, int visualRow, int dataCol, const QString& newValue);
+    Q_INVOKABLE void copyGridCell(int visualRow, int dataCol, bool leftToRight);
+    Q_INVOKABLE void copyGridRow(int visualRow, bool leftToRight);
     bool canPrint() const;
     void printPreview();
     void promptExportPdf();
@@ -118,13 +128,23 @@ private:
     void applyFilter(int filter);
     void applySearchFilter(const QString& keyword);
     void updateFilterCount();
+    const tablecompare::TableDifference* activeDifferenceAtCurrentRow() const;
+    int findSummaryRowForDifference(quint64 rowA, quint64 rowB) const;
+    int findGridRowForDifference(quint64 rowA, quint64 rowB) const;
     void updateCellDetail();
     void showColumnsMenu(const QPoint& globalPos, bool rightPane);
     void showDetailContextMenu(const QPoint& pos);
     void editDetailCell(QTreeWidgetItem* item, bool rightSide);
     void copyDetailCell(QTreeWidgetItem* item, bool leftToRight);
     void writeDetailCell(QTreeWidgetItem* item, bool rightSide, const QString& newValue);
+    void handleGridFullEdit(bool rightSide, int visualRow, int dataCol);
+    void writeSideCells(bool rightSide,
+                        quint64 targetRow1Based,
+                        const QVector<QPair<int, QString>>& logicalColValues,
+                        const QString& actionDesc);
     int physicalColumnForSide(int logicalCol, bool rightSide) const;
+    bool isSideEditable(bool rightSide) const;
+    QString effectiveSheetForSide(bool rightSide) const;
     bool readFullCellForSide(const tablecompare::TableDifference& diff,
                              int logicalCol,
                              bool rightSide,
@@ -186,9 +206,13 @@ private:
     QWidget* advancedWidget_;
     QLineEdit* searchEdit_ = nullptr;
     QLabel* filterCountLabel_ = nullptr;
+    QToolButton* gridViewButton_ = nullptr;
+    QToolButton* summaryViewButton_ = nullptr;
     QToolButton* columnsButton_ = nullptr;
     QToolButton* detailButton_ = nullptr;
     QSplitter* contentSplitter_ = nullptr;
+    QStackedWidget* viewStack_ = nullptr;
+    TableGridView* gridView_ = nullptr;
     QWidget* detailPane_ = nullptr;
     QLabel* detailTitleLabel_ = nullptr;
     QTreeWidget* detailTree_ = nullptr;
@@ -200,6 +224,14 @@ private:
     tablecompare::TableCompareResult lastResult_;
     QString lastLeftPath_;
     QString lastRightPath_;
+    atomicwriter::FileSnapshot lastLeftSnapshot_;
+    atomicwriter::FileSnapshot lastRightSnapshot_;
+    int lastLeftOriginRow_ = 1;
+    int lastLeftOriginCol_ = 1;
+    int lastRightOriginRow_ = 1;
+    int lastRightOriginCol_ = 1;
+    bool gridMode_ = true;
+    bool syncingViewRow_ = false;
     bool restoring_;
 };
 

@@ -1,0 +1,84 @@
+#ifndef TABLEGRIDMODEL_H
+#define TABLEGRIDMODEL_H
+
+#include "tablecomparer.h"
+
+#include <QAbstractTableModel>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+#include <QVector>
+
+#include <memory>
+
+struct TableGridDataset {
+    struct RowRef {
+        bool isEqual = false;
+        int index = 0;
+    };
+
+    QVector<tablecompare::TableDifference> differences;
+    QVector<tablecompare::TableDifference> equalRows;
+    QStringList headerA;
+    QStringList headerB;
+    QVector<int> rightColumnOrder;
+    QSet<int> ignoredColumns;
+    int dataColumnCount = 0;
+    bool leftEditable = false;
+    bool rightEditable = false;
+    bool busy = false;
+    int filter = 0;
+    QString searchText;
+    QVector<RowRef> rows;
+
+    const tablecompare::TableDifference* rowAt(int visualRow) const;
+    int physicalColumn(int logicalCol, bool rightSide) const;
+    QString headerFor(int logicalCol, bool rightSide) const;
+    QString cellValue(const tablecompare::TableDifference& diff,
+                      int logicalCol,
+                      bool rightSide) const;
+    bool isCellTruncated(const tablecompare::TableDifference& diff,
+                         int logicalCol,
+                         bool rightSide) const;
+    bool isSideCellEditable(const tablecompare::TableDifference& diff,
+                            int logicalCol,
+                            bool rightSide) const;
+    int totalRowsForMode() const;
+    void rebuildRows();
+};
+
+class TableGridModel : public QAbstractTableModel {
+    Q_OBJECT
+
+public:
+    TableGridModel(std::shared_ptr<TableGridDataset> dataset,
+                   bool rightSide,
+                   QObject* parent = nullptr);
+
+    int rowCount(const QModelIndex& parent = QModelIndex()) const override;
+    int columnCount(const QModelIndex& parent = QModelIndex()) const override;
+    Qt::ItemFlags flags(const QModelIndex& index) const override;
+    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+    bool setData(const QModelIndex& index,
+                 const QVariant& value,
+                 int role = Qt::EditRole) override;
+    QVariant headerData(int section,
+                        Qt::Orientation orientation,
+                        int role = Qt::DisplayRole) const override;
+
+    void beginReset();
+    void endReset();
+    bool isRightSide() const { return rightSide_; }
+
+signals:
+    void cellEditRequested(bool rightSide,
+                           int visualRow,
+                           int dataCol,
+                           const QString& newValue);
+
+private:
+    std::shared_ptr<TableGridDataset> dataset_;
+    bool rightSide_;
+};
+
+#endif // TABLEGRIDMODEL_H

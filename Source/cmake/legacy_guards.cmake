@@ -398,7 +398,7 @@ bfc_assert_guard_ratchet(
     EXCLUDE "atomicdocumentwriter.cpp"
     REGEX "QSaveFile"
     COUNT_MODE FILE_COUNT
-    QUOTA 16
+    QUOTA 12
     DELETE_IN "v6.2.0-4"
     HINT "Migrate new/modified core writers to atomicwriter::writeStream / writeBytes instead of using QSaveFile directly."
 )
@@ -414,14 +414,10 @@ set(BFC_QSAVEFILE_SRC_DEBT_TABLE
     "foldercopy.cpp|v6.2.0-4"
     "folderoperation.cpp|v6.2.0-4"
     "folderreport.cpp|v6.2.0-4"
-    "htmltableparser.cpp|v6.2.0-2"
     "imagecomparer.cpp|v6.2.0-3"
     "mediareport.cpp|v6.2.0-4"
     "registrycomparer.cpp|v6.2.0-4"
     "registryreport.cpp|v6.2.0-4"
-    "tablecomparer.cpp|v6.2.0-2"
-    "tablereport.cpp|v6.2.0-2"
-    "xlsx_table_adapter.cpp|v6.2.0-2"
 )
 set(BFC_QSAVEFILE_ALLOWED_NAMES "atomicdocumentwriter.cpp")
 foreach(entry IN LISTS BFC_QSAVEFILE_SRC_DEBT_TABLE)
@@ -476,12 +472,11 @@ set(BFC_LEGACY_LINE_CEILINGS
     "src/textcomparer.cpp|2465|v6.2.0-1"
     "ui/image/imagecomparedialog.cpp|2116|v6.2.0-3"
     "ui/binary/binarycomparepage.cpp|2116|v6.2.0-4"
-    "ui/table/tablecomparedialog.cpp|2092|v6.2.0-2"
     "ui/binary/hexviewwidget.cpp|1955|v6.2.0-4"
     "src/commandline.cpp|1904|v6.2.0-4"
     "ui/text/textmergedialog.cpp|1779|v6.2.0-1"
     "ui/text/textcomparedialog.cpp|1776|v6.2.0-1"
-    "src/tablecomparer.cpp|1719|v6.2.0-2"
+    "src/tablecomparer.cpp|1582|v6.2.0-4"
     "src/archivecomparer.cpp|1598|v6.2.0-4"
     "ui/text/textcomparedialog_internal.h|1562|v6.2.0-1"
     "src/textlexer.cpp|1522|v6.2.0-1"
@@ -547,7 +542,7 @@ foreach(prod_file IN LISTS BFC_ALL_PROD_FILES)
         endif()
     endif()
 endforeach()
-message(STATUS "Guard ceiling OK: Prod_File_Line_Limits = ${BFC_LINE_CEILING_CHECKED} files checked (new<=800, 27 legacy ceilings locked)")
+message(STATUS "Guard ceiling OK: Prod_File_Line_Limits = ${BFC_LINE_CEILING_CHECKED} files checked (new<=800, 26 legacy ceilings locked)")
 
 # 8. Test strength floor & zero-QSKIP ratchet (AGENTS.md §5.3)
 set(BFC_REGEX_TEST_QSKIP "QSKIP")

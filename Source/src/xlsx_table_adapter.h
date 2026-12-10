@@ -1,8 +1,12 @@
 #ifndef XLSX_TABLE_ADAPTER_H
 #define XLSX_TABLE_ADAPTER_H
 
+#include "atomicdocumentwriter.h"
+
+#include <QPair>
 #include <QString>
 #include <QStringList>
+#include <QVector>
 
 #include <functional>
 
@@ -55,6 +59,45 @@ bool convertSheetToTsv(const QString& xlsxPath,
                        QString* error,
                        CancelCallback shouldCancel = CancelCallback(),
                        const ReadOptions& options = ReadOptions());
+
+bool sheetDimensionOrigin(const QString& xlsxPath,
+                          const QString& sheetName,
+                          int* firstRow1Based,
+                          int* firstCol1Based,
+                          QString* error = nullptr);
+
+bool readCellFromXlsx(const QString& xlsxPath,
+                      const QString& sheetName,
+                      int row1Based,
+                      int col1Based,
+                      QString* valueOut,
+                      QString* error = nullptr,
+                      const ReadOptions& options = ReadOptions());
+
+bool readRowFromXlsx(const QString& xlsxPath,
+                     const QString& sheetName,
+                     int row1Based,
+                     int maxCols,
+                     QStringList* rowOut,
+                     QString* error = nullptr,
+                     const ReadOptions& options = ReadOptions());
+
+bool writeCellToXlsx(const QString& xlsxPath,
+                     const QString& sheetName,
+                     int row1Based,
+                     int col1Based,
+                     const QString& value,
+                     const atomicwriter::FileSnapshot* expectedSnapshot = nullptr,
+                     atomicwriter::FileSnapshot* updatedSnapshot = nullptr,
+                     QString* error = nullptr);
+
+bool writeCellsToXlsx(const QString& xlsxPath,
+                      const QString& sheetName,
+                      int row1Based,
+                      const QVector<QPair<int, QString>>& colValues1Based,
+                      const atomicwriter::FileSnapshot* expectedSnapshot = nullptr,
+                      atomicwriter::FileSnapshot* updatedSnapshot = nullptr,
+                      QString* error = nullptr);
 
 } // namespace xlsxcompare
 

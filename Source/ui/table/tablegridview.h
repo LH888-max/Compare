@@ -1,0 +1,99 @@
+#ifndef TABLEGRIDVIEW_H
+#define TABLEGRIDVIEW_H
+
+#include "tablegridmodel.h"
+
+#include <QWidget>
+
+#include <memory>
+
+class QFrame;
+class QLabel;
+class QSplitter;
+class QTableView;
+class QToolButton;
+
+class TableGridView : public QWidget {
+    Q_OBJECT
+
+public:
+    explicit TableGridView(QWidget* parent = nullptr);
+
+    void setResults(const QVector<tablecompare::TableDifference>& differences,
+                    const QVector<tablecompare::TableDifference>& equalRows,
+                    const QStringList& headerA,
+                    const QStringList& headerB,
+                    const QVector<int>& rightColumnOrder,
+                    const QSet<int>& ignoredColumns,
+                    bool leftEditable,
+                    bool rightEditable);
+    void clearResults();
+    void setFilter(int filter);
+    void setSearchText(const QString& keyword);
+    void setBusy(bool busy);
+
+    int rowCount() const;
+    int totalRowsForMode() const;
+    int dataColumnCount() const;
+    int currentRow() const;
+    int currentDataColumn() const;
+    const tablecompare::TableDifference* differenceAtRow(int visualRow) const;
+    QString headerFor(int logicalCol, bool rightSide) const;
+    bool isColumnHidden(int dataCol) const;
+    void setColumnHidden(int dataCol, bool hidden);
+    void resetColumnLayout();
+
+    QList<int> differenceRows() const;
+    bool selectRow(int visualRow);
+    void selectFirstDifference();
+    void selectNextDifference();
+    void selectPreviousDifference();
+
+    void showWriteError(const QString& message);
+    void clearWriteError();
+
+    QTableView* leftView() const { return leftView_; }
+    QTableView* rightView() const { return rightView_; }
+    TableGridModel* leftModel() const { return leftModel_; }
+    TableGridModel* rightModel() const { return rightModel_; }
+
+signals:
+    void cellEditRequested(bool rightSide,
+                           int visualRow,
+                           int dataCol,
+                           const QString& newValue);
+    void fullCellEditRequested(bool rightSide, int visualRow, int dataCol);
+    void copyCellRequested(int visualRow, int dataCol, bool leftToRight);
+    void copyRowRequested(int visualRow, bool leftToRight);
+    void ignoreColumnRequested(int dataCol);
+    void currentRowChanged(int visualRow);
+    void headerMenuRequested(const QPoint& globalPos, bool rightSide);
+
+private:
+    void configurePane(QTableView* view, TableGridModel* model, bool rightSide);
+    void syncSelectionFrom(bool fromRight);
+    void updateActionButtons();
+    void showCellContextMenu(bool rightSide, const QPoint& pos);
+    void copySelectionToClipboard(QTableView* view) const;
+    void selectDifference(int direction);
+    void applyDefaultColumnWidths();
+
+    std::shared_ptr<TableGridDataset> dataset_;
+    TableGridModel* leftModel_;
+    TableGridModel* rightModel_;
+    QToolButton* copyCellLtoRButton_;
+    QToolButton* copyCellRtoLButton_;
+    QToolButton* copyRowLtoRButton_;
+    QToolButton* copyRowRtoLButton_;
+    QLabel* editHintLabel_;
+    QFrame* errorBanner_;
+    QLabel* errorBannerLabel_;
+    QSplitter* splitter_;
+    QTableView* leftView_;
+    QTableView* rightView_;
+    bool syncingScroll_ = false;
+    bool syncingSelection_ = false;
+    bool syncingResize_ = false;
+};
+
+#endif // TABLEGRIDVIEW_H
