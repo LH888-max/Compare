@@ -1,6 +1,6 @@
 # Compare 对比大师 — 迭代总计划（V5.7 → v6.0 → v6.1 → v6.2）
 
-更新日期：2026-12-10 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前基线：**v6.1.1**（`Final_Releases/v6.1.1_20261209_144500`，Tag `v6.1.1`，正在推进 `v6.2.0` 迭代） · 工程规则：[AGENTS.md](AGENTS.md)
+更新日期：2026-12-11 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前基线：**v6.2.0**（`Final_Releases/v6.2.0_20261211_110000`，Tag `v6.2.0`） · 工程规则：[AGENTS.md](AGENTS.md)
 
 ## 1. 产品定位与边界
 
@@ -79,7 +79,7 @@
 | **Arch-5** | **P0-2/P1 `Folder`/`Text`/`Binary` 迁移 `AsyncTaskHost` + `TextCompareDialog` 拆分** | 将 `Folder`/`Text`/`Binary` 全部迁到 `AsyncTaskHost`，删除剩余 6 个旧线程类并上全库 CMake 守卫禁止 `Source/ui/**` 与 `Source/src/**`（除 `asynctaskhost.cpp`）出现裸 `QThread`；拆分 `TextCompareDialog`（6837 行）为多域文件。 | L1（模块） | 已完成 |
 | **Arch-6** | **P2 分层纠偏、机械棘轮守卫、CI 修复与 L2 收口** | 公共文件路由下沉 `bfc_application`（CLI `--auto-compare` 与 GUI 共用）、拆分 `bfc_io` 层、Windows 控制台取消下沉 `consolecancel`、UI 用户设置收口 `settingsstore`、抽离 `Source/cmake/legacy_guards.cmake`（A5 Qt 白名单 + 核心层头文件单向可见性 + 9/9 棘轮守卫）、测试目录物理重组为 `Source/tests/{t1_core,t2_ui,t3_shell}/`、修复 CI `ilammy/msvc-dev-cmd@v1` 与 `qmllint`、更新 `AGENTS.md` 并完成 `v6.1.1` 全量 L2 发布。 | L2 | 已完成 |
 
-### v6.2.0 — 基于模块化新底座的四大 BC5 护城河超越专项（迭代推进中）
+### v6.2.0 — 基于模块化新底座的四大 BC5 护城河超越专项（已完成正式发布）
 - **`v6.2.0-1`（已合并 `main@376fa70`）**：
   - **`bfc_algorithms` + `bfc_ui_text` — Text Compare 对齐态原生实时编辑**：落地 `TextAlignMap` 与 `TextAlignController`，实现虚拟对齐占位行文档映射、持久化斜线底纹、300ms `AsyncTaskHost` 异步重比不夺光标、编辑期筛选视图、就地差异块采纳与完整 `Ctrl+Z`/`Ctrl+Y`、查找替换跳过占位行、GB18030+CRLF 无损保存及 T1/T2/T3 主入口 E2E；
   - **`bfc_ui_folder` — 拆分 `foldercomparedialog.cpp`**：从 `3516` 行拆分为 7 个内聚文件（主文件 `586` 行，全部 `<= 669` 行），移出 `BFC_LEGACY_LINE_CEILINGS` 纳入默认 `<= 800` 行守卫（legacy 上限 `28 → 27`）；
@@ -97,12 +97,12 @@
   - **核心 `QSaveFile` 债务 `18/18` 清零**：本批将最后 11 处核心写盘（`archivecomparer`、`binaryreport`、`commandline`、`executablereport`、`foldercomparer`、`foldercopy`、`folderoperation`、`folderreport`、`mediareport`、`registrycomparer`、`registryreport`）全部迁入 `atomicwriter`，`Src_Direct_QSaveFile_Files` 棘轮收紧至 `0/0` 且清空 `BFC_QSAVEFILE_SRC_DEBT_TABLE`；
   - **`bfc_ui_kit` + `bfc_shell` — 会话默认模板（`SessionDefaults`）与自定义文件格式掩码**：新增 `sessiondefaults.{h,cpp}` 与 `comparewindow_defaults.cpp`，支持按工作流将当前对比规则保存为新建默认模板（自动剔除路径/书签/临时目录等瞬态字段）、新建标签自动套用且初始洁净，并在会话菜单、命令面板及设置页提供单行/全部恢复默认管理；扩展 `formatregistry` 支持持久化自定义通配符掩码并同步驱动 GUI 智能路由、`fileDialogFilter` 与 CLI `--auto-compare`，设置页「格式与归档规则」表支持内联编辑与一键恢复默认；
   - **Shell 具体页面引用清债**：消除 `Source/cmake/inventory/shell_concrete_refs.json` 中全部 2 项 `deferred` 条目（`comparewindow.h` `5→0`、`comparewindow_sessions.cpp` `3→0`），`Shell_ConcretePageTypeRefs` 棘轮收紧 `66 → 57`（剩余 57 处均属 `comparewindow_tabs.cpp`/`comparewindow_navigation.cpp` 两处 `orchestration` 编排文件，见 `shell_concrete_refs.json`）；补齐 T1（`test_formatregistry`）、CLI（`test_commandline`）与 T3 主入口（`test_shell_e2e::sessionDefaultsAndCustomMasksE2e`）端到端测试。
-- **`v6.2.0-4b`（已通过 L1 门禁验收，`feat/v6.2.0-4b`）**：
+- **`v6.2.0-4b`（已合并 `main@b999e84`）**：
   - **`bfc_algorithms` + `bfc_ui_viewers` — Archive 安全树形提取**：新增 `Source/src/archiveextract.{h,cpp}` 实现路径穿越/绝对路径/非法字符拦截（`sanitizeRelativeArchivePath`）与有界子树/条目提取（单文件与累计解压体积防炸弹、跳过加密条目、取消与进度回调、`atomicwriter` 原子落盘）；新增 `Source/ui/viewers/archivecomparedialog_extract.cpp` 提供列表与树形右键菜单及「提取左侧… / 提取右侧…」异步提取，`archivecomparedialog.cpp` 收紧 `1073 → 953` 行；
   - **`bfc_algorithms` — PE 深度导出表与只读 Authenticode 证书解析**：新增 `Source/src/peauthenticode.{h,cpp}` 纯只读 `CryptQueryObject` / `CertFindCertificateInStore`（零网络吊销查询）解析签名者主题、完整 DN、颁发者、序列号、SHA-1 指纹、有效期 UTC 与摘要算法；`executablecomparer.cpp` 补齐导出模块名、序号基址、带 `(#ordinal)` 与 `-> forwarder` 转发目标的导出符号及全量导出表 `SHA-256` 摘要；
   - **`bfc_algorithms` + `bfc_ui_viewers` — Media 内嵌封面提取与并排可视化对比**：新增 `Source/src/mediacover.{h,cpp}` 有界只读解析 MP3 `ID3v2 APIC/PIC`、FLAC `METADATA_BLOCK_PICTURE`、MP4 `covr` 封面字节、尺寸/格式与 `SHA-256`；新增 `MediaCoverPanel` 接入 `MediaCompareDialog`，后台工作线程解码 96×96 缩略图并自动展开并排封面及一致性徽标；
   - **`bfc_infrastructure` + `bfc_ui_viewers` — 实机 Windows 注册表树严格只读快照对比**：新增 `Source/src/regsnapshot.{h,cpp}`（仅 `KEY_READ` 显式栈遍历 `HKCU/HKLM/HKCR/HKU/HKCC`，支持深度/键数/值数/单值上限、单键无权限容错跳过与取消，经 `atomicwriter` 输出 UTF-16LE BOM `.reg` 快照，绝不写实机注册表）；新增 `registrycomparedialog_live.cpp` 提供「本机键…」只读选择器与 `reg://` 会话往返及 `.reg` 补丁导出，`registrycomparedialog.cpp` 缩减至 `769 ≤ 800` 行移出 `BFC_LEGACY_LINE_CEILINGS`（历史上限条目 `25 → 24`）；补齐 T1/T2/T3 主入口 `ShellE2ETests::viewersDeepEnhancementsE2e` 测试。
-- **`v6.2.0-5` — L2 里程碑正式发布**：全量清洁构建、全量门禁、18/18 100%/150% 实窗回归、刷新 4 GB 与 5 万文件性能基线、`package_release.ps1` 封包与 clean-PATH 验机、更新 `LATEST.txt`/双 README 与 Tag `v6.2.0` 推送双远端。
+- **`v6.2.0-5`（已完成，`v6.2.0_20261211_110000`，Tag `v6.2.0`）**：完成空树清洁构建（`432/432`）、`gate.ps1 -Mode Full`（`52/52` CTest、QmlLint、`10/10` 守卫自检、`13/13` 棘轮/下限、SHA-256 完整性）、26 轮 100%/150% 物理实窗回归（主窗各 `55/55` + 全部 12 模块 `24/24`，全部 `stderr=empty`）、本机 4 GB（`4.17s` / `981.8 MiB/s` / 峰值 `258.4 MiB` / 取消 `21ms`）与 5 万小文件/侧（快速 `4.56s` / `10,973.2 files/s`，精确 `11.17s` / `4,475.1 files/s`）性能基线刷新、`audit_install.ps1` 系统依赖补齐与零违规审计、`package_release.ps1` 正式封包（零 ZIP）及 clean-PATH CLI/GUI 验机、更新 `LATEST.txt` 与两份 README 并推送 `main` 与 Tag `v6.2.0` 至 GitHub/Gitee 双远端。
 
 ---
 

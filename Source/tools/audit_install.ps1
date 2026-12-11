@@ -57,7 +57,7 @@ if ($dependencies.Count -eq 0) {
     throw 'dumpbin 没有返回可审计的 DLL 直接依赖。'
 }
 
-$systemDependencies = @('KERNEL32.dll', 'USER32.dll', 'SHELL32.dll', 'VERSION.dll')
+$systemDependencies = @('KERNEL32.dll', 'USER32.dll', 'SHELL32.dll', 'VERSION.dll', 'ADVAPI32.dll', 'CRYPT32.dll')
 $appLocalDependencies = @($dependencies | Where-Object { $_ -notin $systemDependencies })
 foreach ($dependency in $appLocalDependencies) {
     $dependencyPath = Join-Path $resolvedRuntime $dependency

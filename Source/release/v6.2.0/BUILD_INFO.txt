@@ -1,0 +1,17 @@
+Software-Version: v6.2.0
+Build: 20261211_110000
+Release-Dir: Final_Releases/v6.2.0_20261211_110000
+Installer: Compare_v6.2.0_Setup_x64.exe
+License: GPL-3.0-only (third-party notices in Source/THIRD_PARTY_NOTICES.md)
+Toolchain: MSVC 19.44.35228.0 (VS 2022 x64) / CMake 4.3.1 / Ninja 1.12.1 / Windows SDK 10.0.26100.7705 / Qt 6.8.3 (win32-msvc) / C++20
+Configure: 13.16s (A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(10/10)+Ratchet(13/13)+LineCeilings verified; Src_Direct_QSaveFile_Files=0/0; Shell_ConcretePageTypeRefs=57/57; Prod_File_Line_Limits=211 files/24 legacy ceilings)
+Build: 432/432 Release targets (HEADER_DEPENDENCIES_READY)
+CTest: 52/52 passed (141.56s preset / 110.49s gate offscreen)
+QmlLint: QMLLINT_READY
+Install-Audit: 211 files, 124212844 bytes, 25 direct / 19 app-local deps, references=excluded
+RealWindow-UiTest-100: 55/55 passed (137.25s, stderr=empty)
+RealWindow-UiTest-150: 55/55 passed (112.57s, stderr=empty)
+RealWindow-WidgetTest: test_shell_e2e, test_binarycomparepage, test_textcomparedialog, test_textmergedialog, test_foldercomparedialog, test_foldermergedialog, test_tablecomparedialog, test_imagecomparedialog, test_archivecomparedialog, test_executablecomparedialog, test_mediacomparedialog, test_registrycomparedialog 100%/150% all passed (24/24, stderr=empty)
+Benchmark-4GB-Streaming: 4.17s (981.8 MiB/s), peakPrivate=258.4 MiB, cancelLatency=21ms (v6.2.0 local SSD baseline)
+Benchmark-50k-Folder-Quick: 4.56s (10973.2 files/s), peakPrivate=35.9 MiB (v6.2.0 local SSD baseline)
+Benchmark-50k-Folder-Exact: 11.17s (4475.1 files/s), peakPrivate=42.2 MiB, cancelLatency=10ms (v6.2.0 local SSD baseline)

@@ -1,6 +1,6 @@
 # Compare 源码维护说明
 
-当前源码基线为 **v6.1.1**（`20261209_144500`）。本文件记录源码结构、技术基线与标准构建验证命令；产品说明见根目录 [README.md](../README.md)，工程规则与门禁见 [AGENTS.md](../AGENTS.md)，迭代路线见 [ITERATION_PLAN.md](../ITERATION_PLAN.md)，开源贡献指南见 [CONTRIBUTING.md](../CONTRIBUTING.md)。
+当前源码基线为 **v6.2.0**（`20261211_110000`）。本文件记录源码结构、技术基线与标准构建验证命令；产品说明见根目录 [README.md](../README.md)，工程规则与门禁见 [AGENTS.md](../AGENTS.md)，迭代路线见 [ITERATION_PLAN.md](../ITERATION_PLAN.md)，开源贡献指南见 [CONTRIBUTING.md](../CONTRIBUTING.md)。
 
 ## 源码结构
 
@@ -9,7 +9,7 @@
 | `compare_app/` | Qt Quick 现代主页、QML 导航与资源 |
 | `src/` | 6 层无 UI 核心库（A5 守卫：`bfc_domain` → `bfc_io` → `bfc_algorithms` → `bfc_execution` → `bfc_infrastructure` → `bfc_application`） |
 | `ui/` | 8 个物理隔离 UI 模块静态库（A6 守卫：`kit` / `binary` / `text` / `folder` / `table` / `image` / `viewers` / `shell`） |
-| `cmake/legacy_guards.cmake` | 编译/配置期架构与 9 条棘轮机械守卫（A5 Qt 白名单、核心层头文件单向可见性、A6 隔离与旧写法清零锁） |
+| `cmake/legacy_guards.cmake` | 编译/配置期架构与 13 条棘轮/下限机械守卫（A5 递归与 Qt 白名单、核心层头文件单向可见性、A6 隔离、10/10 夹具自检、单文件行数上限与测试断言下限锁） |
 | `test_support/` | 统一 UI 测试沙箱底座 `bfc_ui_test_support`（临时 INI 隔离 + 生产 QSS/字体挂载 + `verifyWorkflowPageContract`） |
 | `tests/{t1_core,t2_ui,t3_shell}/` | 分层 CTest 单元测试（T1/T2/T3）与 100%/150% 实窗 UI 回归 |
 | `performance_benchmark/` | 4 GB / 5 万文件本机性能基线工具 |
