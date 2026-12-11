@@ -17,4 +17,4 @@
 
 | 日期 | 阶段/步骤 | 原始错误摘要 | 根因 | 修复与复验结果 |
 | --- | --- | --- | --- | --- |
-| — | — | 暂无新记录 | — | — |
+| 2026-12-11 | `v6.2.0-5` `audit_install.ps1` | `运行包缺少 app-local 直接依赖：CRYPT32.dll` | `v6.2.0-4b` 新增 PE 只读证书解析（`peauthenticode.cpp` 链接 `crypt32`）与实机注册表只读快照（`regsnapshot.cpp` 链接 `advapi32`），使 `Compare.exe` 新增标准 Windows 系统直接依赖 `CRYPT32.dll` 与 `ADVAPI32.dll`，而 `audit_install.ps1` 原 `$systemDependencies` 仅列了 4 个系统 DLL。 | 将标准 Windows 系统 DLL `ADVAPI32.dll`、`CRYPT32.dll` 补充至 `Source/tools/audit_install.ps1` 的 `$systemDependencies`，复跑 `Toolchain` 与 `audit_install.ps1` 均通过（`25 direct / 19 app-local`）。 |

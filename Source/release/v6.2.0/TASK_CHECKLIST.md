@@ -1,0 +1,13 @@
+# v6.2.0 正式发布与验收清单
+
+- [x] **v6.2.0-1（文本对齐态原生实时编辑 + 目录页拆分）**：落地 `TextAlignMap`/`TextAlignController` 虚拟占位行映射与 300ms 后台异步重比、斜线底纹、编辑期筛选、就地采纳与原编码落盘；拆分 `foldercomparedialog.cpp`（3516→7 文件，单文件 ≤ 800 行，移出历史大文件名单）；迁移 2 笔核心 `QSaveFile`（18→16）；修复二进制进度条竞态（PR #2 → `main@376fa70`）
+- [x] **v6.2.0-2（表格真双栏网格 + `.xlsx` 原位写回 + 表格页拆分）**：默认启用 `TableGridView`/`TableGridModel` 双栏联动电子表格网格（最多 64 列、内联编辑与单元格/整行 `L↔R` 写回、一键切回经典视图并持久化）；新增保留多工作表与格式的 `.xlsx` 原子写回与多单元格 CSV/TSV 原编码写回；拆分 `tablecomparedialog.cpp`（2092→多文件 ≤ 800 行，移出历史大文件名单）；迁移 4 笔核心 `QSaveFile`（16→12）（PR #3 → `main@1db9d57`）
+- [x] **v6.2.0-3（图片自动对齐 + EXIF/ICC + 单侧旋转翻转 + 闪烁模式 + 图片页拆分）**：新增多尺度金字塔自动像素对齐、有界 EXIF/ICC 差异面板、单侧独立旋转/翻转真实像素比对、150–2000ms 自动闪烁与后台解码；拆分 `imagecomparedialog.cpp`（2116→多文件 ≤ 800 行，移出历史大文件名单）；迁移 1 笔核心 `QSaveFile`（12→11）（PR #4 → `main@9afe894`）
+- [x] **v6.2.0-4a（核心 `QSaveFile` 18/18 清零 + 会话默认模板 + 自定义格式掩码 + Shell 遗留清债）**：迁移最后 11 处核心写盘至 `AtomicDocumentWriter`（`Src_Direct_QSaveFile_Files = 0/0`）；落地按工作流 `SessionDefaults` 与设置页管理；新增持久化自定义格式通配符掩码同步驱动 GUI 路由与 CLI `--auto-compare`；清理 Shell 全部 2 项 `deferred` 引用，将 `Shell_ConcretePageTypeRefs` 降至 `57/57`（仅余 2 处 `orchestration` 编排文件）（PR #5 → `main@faff2f4`）
+- [x] **v6.2.0-4b（四大查看器深度增强 + 注册表页缩减移出大文件名单）**：Archive 有界安全条目/子树异步提取（防路径穿越与压缩炸弹）；PE 深度导出表（含转发目标与全表摘要）+ 只读 Authenticode 签名证书解析（零网络查询）；Media ID3v2/FLAC/MP4 内嵌封面提取与后台解码并排可视化面板；Registry 严格只读本机注册表树快照（仅 `KEY_READ`、`reg://` 会话往返、绝不写实机注册表）；`registrycomparedialog.cpp` 缩至 769 行移出历史大文件名单（25→24），`archivecomparedialog.cpp` 收紧 1073→953 行（PR #6 → `main@b999e84`）
+- [x] **L2 清洁构建与门禁**：空树 `Toolchain → Configure (13.16s, A5+A6+SelfTest 10/10+Ratchet 13/13+LineCeilings) → Release Build (432/432, HEADER_DEPENDENCIES_READY)`，`gate.ps1 -Mode Full` 全绿（`overallOk=true`、SHA-256 完整性校验通过）
+- [x] **自动化测试与静态检查**：全量 CTest `52/52` 通过（预设 `141.56s` / gate offscreen `110.49s`）；`QmlLint` 通过；`Install` 产出 `211` 文件（`124,212,844` 字节），`audit_install.ps1` 零违规（`25` 直接依赖 / `19` app-local）
+- [x] **26 轮 100% / 150% 物理实窗回归**：主窗 `UiTest` 100%/150% 各 `55/55` 通过（`137.25s` / `112.57s`，`stderr=empty`）；全部 12 个 UI/Shell 测试可执行程序 100%/150% 共 `24/24` 轮全部通过（`stderr=empty`）
+- [x] **本机性能基线刷新**：4 GB 非稀疏二进制流式 `4.17s`（`981.8 MiB/s`，峰值 `258.4 MiB`，取消 `21ms`）；5 万小文件/侧快速扫描 `4.56s`（`10,973.2 files/s`，峰值 `35.9 MiB`）、精确扫描 `11.17s`（`4,475.1 files/s`，峰值 `42.2 MiB`，取消 `10ms`），已归档至 `Source/docs/PERFORMANCE_BASELINE.md`
+- [x] **正式封包与验机**：`package_release.ps1`（`Stage → Publish → FormalAudit`，零 ZIP）与最终目录 `Final_Releases/v6.2.0_20261211_110000/Compare` clean-PATH CLI/GUI 100%/150% 实窗验证
+- [x] **发布收官与双远端同步**：更新 `Final_Releases/LATEST.txt`、两份 README、`ITERATION_PLAN.md`，清理 `_build`/`_install`/`_staging_*`，打 Tag `v6.2.0` 并推送 GitHub 与 Gitee 双远端
