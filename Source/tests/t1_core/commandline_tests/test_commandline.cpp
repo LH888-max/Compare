@@ -1381,6 +1381,66 @@ int main(int argc, char* argv[])
         formatregistry::resetMasks();
     }
 
+    // --- v6.3.0-3: CLI --patch (text/folder/binary) and --include-file-diffs (folder cascade HTML) ---
+    {
+        const QString tA = directory.filePath(QStringLiteral("cli_patch_a.txt"));
+        const QString tB = directory.filePath(QStringLiteral("cli_patch_b.txt"));
+        const QString tPatch = directory.filePath(QStringLiteral("cli_text.patch"));
+        failures += !require(writeFile(tA, QByteArray("line1\nold\nline3\n"))
+                             && writeFile(tB, QByteArray("line1\nnew\nline3\n")),
+                             "CLI text patch fixtures should be written");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--text-compare")
+                          << tA << tB << QStringLiteral("--patch") << tPatch,
+            &output, &errors);
+        QFile tPatchFile(tPatch);
+        failures += !require(exitCode == commandline::DifferentExit
+                             && tPatchFile.open(QIODevice::ReadOnly)
+                             && tPatchFile.readAll().contains("@@ "),
+                             "CLI --text-compare --patch should export standard unified diff");
+
+        const QString fDirA = directory.filePath(QStringLiteral("cli_fdir_a"));
+        const QString fDirB = directory.filePath(QStringLiteral("cli_fdir_b"));
+        QDir().mkpath(fDirA);
+        QDir().mkpath(fDirB);
+        failures += !require(writeFile(fDirA + QStringLiteral("/app.txt"), QByteArray("hello\nold\n"))
+                             && writeFile(fDirB + QStringLiteral("/app.txt"), QByteArray("hello\nnew\n")),
+                             "CLI folder patch/cascade fixtures should be written");
+        const QString fPatch = directory.filePath(QStringLiteral("cli_folder.patch"));
+        const QString fCascade = directory.filePath(QStringLiteral("cli_folder_cascade.html"));
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--folder-compare")
+                          << fDirA << fDirB
+                          << QStringLiteral("--report") << fCascade
+                          << QStringLiteral("--include-file-diffs")
+                          << QStringLiteral("--patch") << fPatch,
+            &output, &errors);
+        QFile fPatchFile(fPatch);
+        QFile fCascadeFile(fCascade);
+        failures += !require(exitCode == commandline::DifferentExit
+                             && fPatchFile.open(QIODevice::ReadOnly)
+                             && fPatchFile.readAll().contains("diff --git a/app.txt b/app.txt")
+                             && fCascadeFile.open(QIODevice::ReadOnly)
+                             && fCascadeFile.readAll().contains("<details class=\"filediff\""),
+                             "CLI --folder-compare should support --include-file-diffs cascade HTML and --patch");
+
+        const QString bA = directory.filePath(QStringLiteral("cli_bin_a.bin"));
+        const QString bB = directory.filePath(QStringLiteral("cli_bin_b.bin"));
+        const QString bPatch = directory.filePath(QStringLiteral("cli_bin.bfcpatch"));
+        failures += !require(writeFile(bA, QByteArray::fromHex("00112233"))
+                             && writeFile(bB, QByteArray::fromHex("00AA2233")),
+                             "CLI binary patch fixtures should be written");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--binary-compare")
+                          << bA << bB << QStringLiteral("--patch") << bPatch,
+            &output, &errors);
+        QFile bPatchFile(bPatch);
+        failures += !require(exitCode == commandline::DifferentExit
+                             && bPatchFile.open(QIODevice::ReadOnly)
+                             && bPatchFile.readAll().contains("CompareBinaryPatch"),
+                             "CLI --binary-compare --patch should export .bfcpatch");
+    }
+
     if (failures == 0) {
         std::cout << "All command line tests passed" << std::endl;
     }

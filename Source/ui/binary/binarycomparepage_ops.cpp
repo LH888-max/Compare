@@ -129,8 +129,7 @@ void BinaryComparePage::showBytes(const bincompare::DifferenceRange& range)
     const quint64 logicalOffsetB = range.offsetB >= lastOptions_.startOffsetB
         ? range.offsetB - lastOptions_.startOffsetB
         : 0;
-    currentLogicalOffset_ = logicalOffsetA;
-    hasCurrentLogicalOffset_ = true;
+    recordLogicalOffsetForV63(logicalOffsetA);
 
     bool ok = false;
     const quint64 lineBytes64 = lineBytesEdit_->text().trimmed().toULongLong(&ok);
@@ -177,8 +176,7 @@ void BinaryComparePage::showOffset(quint64 logicalOffset,
                                    quint64 highlightLength,
                                    quint64 currentLength)
 {
-    currentLogicalOffset_ = logicalOffset;
-    hasCurrentLogicalOffset_ = true;
+    recordLogicalOffsetForV63(logicalOffset);
     bool ok = false;
     const quint64 lineBytes64 = lineBytesEdit_->text().trimmed().toULongLong(&ok);
     const int lineBytes = ok && lineBytes64 > 0 && lineBytes64 <= 256

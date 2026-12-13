@@ -103,6 +103,7 @@ private slots:
     void viewersDeepEnhancementsE2e();
     void textPatchRulesAndManualAlignE2e();
     void folderIncrementalCascadePatchAndRulesE2e();
+    void binaryNavHistoryAndPatchE2e();
 };
 
 void ShellE2ETests::folderMergeToTextMergeRoundTrip()
@@ -1260,6 +1261,70 @@ void ShellE2ETests::folderIncrementalCascadePatchAndRulesE2e()
     auto* reloadedRegex = reloadedFolder->findChild<QLineEdit*>(QStringLiteral("folderRulesIgnoreRegex"));
     QVERIFY(reloadedStruct && reloadedStruct->isChecked());
     QVERIFY(reloadedRegex && reloadedRegex->text() == tsRegex);
+}
+
+void ShellE2ETests::binaryNavHistoryAndPatchE2e()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString binA = dir.filePath(QStringLiteral("shell_a.bin"));
+    const QString binB = dir.filePath(QStringLiteral("shell_b.bin"));
+    const QString patchPath = dir.filePath(QStringLiteral("shell_bin.bfcpatch"));
+
+    QByteArray bytesA(128, char(0x20));
+    QByteArray bytesB = bytesA;
+    bytesB[8] = char(0xDE);
+    bytesB[9] = char(0xAD);
+    bytesB[48] = char(0xCA);
+    bytesB[49] = char(0xFE);
+    bytesB[96] = char(0xBE);
+    bytesB[97] = char(0xEF);
+    QVERIFY(writeBytes(binA, bytesA));
+    QVERIFY(writeBytes(binB, bytesB));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.launchWorkflow(QStringLiteral("binary"));
+    QCoreApplication::processEvents();
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != nullptr);
+    auto* binPage = qobject_cast<BinaryComparePage*>(stack->currentWidget());
+    QVERIFY(binPage != nullptr);
+
+    binPage->openPair(binA, binB, true);
+    QTRY_VERIFY_WITH_TIMEOUT(!binPage->busy(), 8000);
+
+    // Compare lands on diff #0 (8); trigger next diff twice (48 -> 96) and verify back/forward
+    auto* nextAct = binPage->findChild<QAction*>(QStringLiteral("binaryNextDifferenceAction"));
+    auto* backAct = binPage->findChild<QAction*>(QStringLiteral("binaryNavBackAction"));
+    auto* fwdAct = binPage->findChild<QAction*>(QStringLiteral("binaryNavForwardAction"));
+    QVERIFY(nextAct && backAct && fwdAct);
+    const quint64 zeroOff = binPage->currentLogicalOffset();
+    nextAct->trigger();
+    QCoreApplication::processEvents();
+    const quint64 firstOff = binPage->currentLogicalOffset();
+    nextAct->trigger();
+    QCoreApplication::processEvents();
+    const quint64 secondOff = binPage->currentLogicalOffset();
+    QVERIFY(zeroOff != firstOff && firstOff != secondOff);
+    QVERIFY(backAct->isEnabled());
+    backAct->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(binPage->currentLogicalOffset(), firstOff);
+    QVERIFY(fwdAct->isEnabled());
+    fwdAct->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(binPage->currentLogicalOffset(), secondOff);
+
+    // Export .bfcpatch & apply forward + reverse via CompareWindow-hosted BinaryComparePage
+    QString err;
+    QVERIFY2(binPage->exportBinaryPatchTo(patchPath, &err), qPrintable(err));
+    QVERIFY2(binPage->applyBinaryPatchFile(patchPath, false, false, &err), qPrintable(err));
+    QTRY_VERIFY_WITH_TIMEOUT(!binPage->busy(), 8000);
+    QCOMPARE(readBytes(binA), bytesB);
+    QVERIFY2(binPage->applyBinaryPatchFile(patchPath, false, true, &err), qPrintable(err));
+    QTRY_VERIFY_WITH_TIMEOUT(!binPage->busy(), 8000);
+    QCOMPARE(readBytes(binA), bytesA);
 }
 
 int main(int argc, char** argv)

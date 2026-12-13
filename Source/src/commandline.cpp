@@ -1,4 +1,5 @@
 #include "commandline.h"
+#include "commandline_v63.h"
 
 #include "appversion.h"
 #include "archivecomparer.h"
@@ -862,6 +863,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     parser.addOption(allOption);
     parser.addOption(continueOption);
     parser.addOption(reportOption);
+    cli_v63::registerOptions(&parser);
     parser.addOption(progressOption);
     parser.addOption(ignoreWhitespaceOption);
     parser.addOption(ignoreLeadWsOption);
@@ -1165,6 +1167,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
                 return invocationError(reportError, output, errorOutput);
             }
         }
+        if (textResult.ok && !cli_v63::maybeSaveTextPatch(parser, positional, &textParseError)) return invocationError(textParseError, output, errorOutput);
         writeJson(output, textResultJson(textResult));
         if (textResult.canceled) {
             return CanceledExit;
@@ -1707,9 +1710,9 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
             const bool isHtml = reportPath.endsWith(QLatin1String(".html"), Qt::CaseInsensitive)
                 || reportPath.endsWith(QLatin1String(".htm"), Qt::CaseInsensitive);
             const bool saved = isHtml
-                ? foldercompare::saveFolderReportHtml(
+                ? cli_v63::saveFolderHtmlReport(
                       reportPath, positional.at(0), positional.at(1),
-                      folderResult.entries, &reportError)
+                      folderResult.entries, cli_v63::includeFileDiffs(parser), &reportError)
                 : foldercompare::saveFolderReportCsv(
                       reportPath, positional.at(0), positional.at(1),
                       folderResult.entries, &reportError);
@@ -1717,6 +1720,8 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
                 return invocationError(reportError, output, errorOutput);
             }
         }
+        QString folderPatchErr;
+        if (!folderResult.canceled && folderResult.ok && !cli_v63::maybeSaveFolderPatch(parser, folderResult.entries, &folderPatchErr)) return invocationError(folderPatchErr, output, errorOutput);
         writeJson(output, folderResultJson(folderResult));
         if (folderResult.canceled) {
             return CanceledExit;
@@ -1882,6 +1887,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
             return invocationError(reportError, output, errorOutput);
         }
     }
+    if (result.ok && !cli_v63::maybeSaveBinaryPatch(parser, positional, &parseError)) return invocationError(parseError, output, errorOutput);
     writeJson(output, resultJson(result));
     if (result.canceled) {
         return CanceledExit;

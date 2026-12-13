@@ -25,6 +25,7 @@ class QCheckBox;
 class QFrame;
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QMenuBar;
 class QProgressBar;
 class QPushButton;
@@ -107,6 +108,18 @@ public:
     QString rightPath() const;
     HexViewWidget* leftHexView() const { return leftHexEdit_; }
     HexViewWidget* rightHexView() const { return rightHexEdit_; }
+    bool navigateHistoryBack();
+    bool navigateHistoryForward();
+    int navHistorySize() const { return navHistory_.size(); }
+    int navHistoryIndex() const { return navHistoryIndex_; }
+    quint64 currentLogicalOffset() const { return currentLogicalOffset_; }
+    bool exportBinaryPatchTo(const QString& patchPath, QString* error = nullptr) const;
+    bool applyBinaryPatchFile(const QString& patchPath,
+                              bool targetRightSide,
+                              bool reverse = false,
+                              QString* error = nullptr);
+    void promptExportBinaryPatch();
+    void promptApplyBinaryPatch();
 
 public slots:
     void startCompare();
@@ -201,6 +214,10 @@ private:
     QString formatHexOffset(quint64 value) const;
     static QString formatBytes(quint64 bytes);
     binaryreport::Data currentReportData() const;
+    void setupV63BinaryActions(QMenu* fileMenu, QMenu* searchMenu);
+    void syncV63BinaryActions(bool running);
+    void recordLogicalOffsetForV63(quint64 logicalOffset);
+    void updateNavHistoryActions(bool running);
 
     QMenuBar* menuBar_ = nullptr;
     QFrame* leftPathPane_ = nullptr;
@@ -270,6 +287,10 @@ private:
     QAction* deleteByteAction_ = nullptr;
     QAction* undoEditAction_ = nullptr;
     QAction* redoEditAction_ = nullptr;
+    QAction* exportPatchAction_ = nullptr;
+    QAction* applyPatchAction_ = nullptr;
+    QAction* navBackAction_ = nullptr;
+    QAction* navForwardAction_ = nullptr;
 
     QTimer* recompareTimer_ = nullptr;
     QTemporaryDir* recompareTempDir_ = nullptr;
@@ -306,6 +327,9 @@ private:
     bool hasSearchResult_ = false;
 
     QVector<quint64> bookmarks_;
+    QVector<quint64> navHistory_;
+    int navHistoryIndex_ = -1;
+    bool navHistoryReplaying_ = false;
     quint64 currentLogicalOffset_ = 0;
     bool hasCurrentLogicalOffset_ = false;
     bool synchronizingScroll_ = false;
