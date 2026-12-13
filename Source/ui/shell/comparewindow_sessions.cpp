@@ -4,19 +4,7 @@ using namespace comparewindow_detail;
 
 QStringList CompareWindow::rememberedSessionPaths() const
 {
-    QSettings settings = compareSettings();
-    QStringList paths = settings.value(QStringLiteral("home/savedSessionPaths")).toStringList();
-    QStringList uniquePaths;
-    for (const QString& path : paths) {
-        const QString normalized = QDir::toNativeSeparators(path.trimmed());
-        if (!normalized.isEmpty() && !uniquePaths.contains(normalized)) {
-            uniquePaths.append(normalized);
-        }
-        if (uniquePaths.size() == kHomeSessionLimit) {
-            break;
-        }
-    }
-    return uniquePaths;
+    return settingsstore::readSavedSessionPaths(kHomeSessionLimit);
 }
 
 void CompareWindow::rememberSession(const QString& path)
@@ -33,9 +21,7 @@ void CompareWindow::rememberSession(const QString& path)
         paths.removeLast();
     }
 
-    QSettings settings = compareSettings();
-    settings.setValue(QStringLiteral("home/savedSessionPaths"), paths);
-    settings.sync();
+    settingsstore::writeSavedSessionPaths(paths);
     emit homeListsChanged();
 }
 
@@ -44,9 +30,7 @@ void CompareWindow::forgetSession(const QString& path)
     const QString normalized = QDir::toNativeSeparators(path.trimmed());
     QStringList paths = rememberedSessionPaths();
     paths.removeAll(normalized);
-    QSettings settings = compareSettings();
-    settings.setValue(QStringLiteral("home/savedSessionPaths"), paths);
-    settings.sync();
+    settingsstore::writeSavedSessionPaths(paths);
     emit homeListsChanged();
 }
 
@@ -74,61 +58,7 @@ bool CompareWindow::currentBinarySession(bincompare::CompareSession* session) co
 
 bool CompareWindow::autoSavedSession(bincompare::CompareSession* session) const
 {
-    if (!session) {
-        return false;
-    }
-
-    QSettings settings = compareSettings();
-    if (!settings.value(QStringLiteral("home/autoSession/enabled"), false).toBool()) {
-        return false;
-    }
-
-    bincompare::CompareSession loaded;
-    loaded.leftPath = settings.value(QStringLiteral("home/autoSession/leftPath")).toString();
-    loaded.rightPath = settings.value(QStringLiteral("home/autoSession/rightPath")).toString();
-    if (loaded.leftPath.trimmed().isEmpty() || loaded.rightPath.trimmed().isEmpty()
-        || !readSetting64(&settings,
-                               QStringLiteral("home/autoSession/startOffsetA"),
-                               &loaded.startOffsetA)
-        || !readSetting64(&settings,
-                               QStringLiteral("home/autoSession/startOffsetB"),
-                               &loaded.startOffsetB)
-        || !readSetting64(&settings,
-                               QStringLiteral("home/autoSession/compareLength"),
-                               &loaded.compareLength)
-        || !readSetting64(&settings,
-                               QStringLiteral("home/autoSession/maxDifferences"),
-                               &loaded.maxDifferences)) {
-        return false;
-    }
-
-    loaded.lineBytes = settings.value(QStringLiteral("home/autoSession/lineBytes"), 0).toInt();
-    loaded.blockSizeMb = settings.value(QStringLiteral("home/autoSession/blockSizeMb"), 0).toInt();
-    loaded.showAllDifferences = settings.value(
-        QStringLiteral("home/autoSession/showAllDifferences"), false).toBool();
-    loaded.stopAtMaxDifferences = settings.value(
-        QStringLiteral("home/autoSession/stopAtMaxDifferences"), false).toBool();
-    if (loaded.lineBytes < 1 || loaded.lineBytes > 256
-        || loaded.blockSizeMb < 1 || loaded.blockSizeMb > 1024
-        || loaded.maxDifferences == 0) {
-        return false;
-    }
-
-    const QStringList bookmarkValues = settings.value(
-        QStringLiteral("home/autoSession/bookmarks")).toStringList();
-    for (const QString& rawBookmark : bookmarkValues) {
-        bool ok = false;
-        const quint64 bookmark = rawBookmark.toULongLong(&ok, 10);
-        if (ok && !rawBookmark.startsWith(QLatin1Char('-'))) {
-            loaded.bookmarks.append(bookmark);
-        }
-    }
-    std::sort(loaded.bookmarks.begin(), loaded.bookmarks.end());
-    loaded.bookmarks.erase(std::unique(loaded.bookmarks.begin(), loaded.bookmarks.end()),
-                           loaded.bookmarks.end());
-
-    *session = loaded;
-    return true;
+    return settingsstore::readAutoBinarySession(session);
 }
 
 bool CompareWindow::readWorkflowSessionFile(
@@ -200,31 +130,7 @@ void CompareWindow::saveAutoSession()
         return;
     }
 
-    QStringList bookmarkValues;
-    for (int i = 0; i < session.bookmarks.size(); ++i) {
-        bookmarkValues.append(QString::number(session.bookmarks.at(i)));
-    }
-
-    QSettings settings = compareSettings();
-    settings.setValue(QStringLiteral("home/autoSession/enabled"), true);
-    settings.setValue(QStringLiteral("home/autoSession/leftPath"), session.leftPath);
-    settings.setValue(QStringLiteral("home/autoSession/rightPath"), session.rightPath);
-    settings.setValue(QStringLiteral("home/autoSession/startOffsetA"),
-                      QString::number(session.startOffsetA));
-    settings.setValue(QStringLiteral("home/autoSession/startOffsetB"),
-                      QString::number(session.startOffsetB));
-    settings.setValue(QStringLiteral("home/autoSession/compareLength"),
-                      QString::number(session.compareLength));
-    settings.setValue(QStringLiteral("home/autoSession/lineBytes"), session.lineBytes);
-    settings.setValue(QStringLiteral("home/autoSession/blockSizeMb"), session.blockSizeMb);
-    settings.setValue(QStringLiteral("home/autoSession/maxDifferences"),
-                      QString::number(session.maxDifferences));
-    settings.setValue(QStringLiteral("home/autoSession/showAllDifferences"),
-                      session.showAllDifferences);
-    settings.setValue(QStringLiteral("home/autoSession/stopAtMaxDifferences"),
-                      session.stopAtMaxDifferences);
-    settings.setValue(QStringLiteral("home/autoSession/bookmarks"), bookmarkValues);
-    settings.sync();
+    settingsstore::writeAutoBinarySession(session);
     emit homeListsChanged();
 }
 

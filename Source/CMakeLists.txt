@@ -193,8 +193,6 @@ target_link_libraries(bfc_algorithms
 add_library(bfc_execution STATIC
     src/asynctaskhost.cpp
     src/asynctaskhost.h
-    src/taskframework.cpp
-    src/taskframework.h
     src/texttask.cpp
     src/texttask.h
 )
@@ -278,6 +276,7 @@ add_library(bfc_ui_kit STATIC
     ui/kit/responsivecommandbar.h
     ui/kit/sessiondefaults.cpp
     ui/kit/sessiondefaults.h
+    ui/kit/settingsstore.cpp
     ui/kit/settingsstore.h
     ui/kit/titlebar.cpp
     ui/kit/titlebar.h

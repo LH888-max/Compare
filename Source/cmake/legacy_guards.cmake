@@ -392,6 +392,44 @@ bfc_assert_guard_ratchet(
     HINT "Open user settings via settingsstore::open() (Source/ui/kit/settingsstore.h) instead of constructing QSettings directly."
 )
 
+file(GLOB_RECURSE BFC_NON_KIT_UI_SOURCE_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.cpp")
+list(FILTER BFC_NON_KIT_UI_SOURCE_FILES EXCLUDE REGEX "/ui/kit/")
+
+set(BFC_REGEX_UI_FEATURE_QSETTINGS "QSettings")
+bfc_assert_guard_selftest("UI_Feature_Direct_QSettings" "${BFC_REGEX_UI_FEATURE_QSETTINGS}" "${BFC_GUARD_SELFTEST_DIR}/ui_feature_qsettings.txt")
+bfc_assert_guard_ratchet(
+    NAME "UI_Feature_Direct_QSettings"
+    FILES ${BFC_NON_KIT_UI_SOURCE_FILES}
+    REGEX "${BFC_REGEX_UI_FEATURE_QSETTINGS}"
+    QUOTA 0
+    HINT "Route UI/Shell preference reads and writes through typed APIs in Source/ui/kit/settingsstore.{h,cpp} instead of referencing QSettings directly."
+)
+
+set(BFC_REGEX_LEGACY_TASKFRAMEWORK "(taskframework\\.h|CompareTaskController|TaskMemoryBudget|TaskScheduler|MemorySink|FileSink|CompareAdapter)")
+bfc_assert_guard_selftest("Src_Legacy_TaskFramework_Forbidden" "${BFC_REGEX_LEGACY_TASKFRAMEWORK}" "${BFC_GUARD_SELFTEST_DIR}/legacy_taskframework.txt")
+bfc_assert_guard_ratchet(
+    NAME "Src_Legacy_TaskFramework_Forbidden"
+    FILES ${BFC_HEADLESS_CORE_FILES} ${BFC_ALL_UI_SOURCE_FILES}
+    REGEX "${BFC_REGEX_LEGACY_TASKFRAMEWORK}"
+    QUOTA 0
+    HINT "Legacy taskframework has been retired. Use comparetask::AsyncTaskHost (Source/src/asynctaskhost.h) for all background execution."
+)
+
+file(GLOB_RECURSE BFC_UI_TEST_CPP_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/t2_ui/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/t3_shell/*.cpp")
+set(BFC_REGEX_RAW_QTEST_MAIN "QTEST_MAIN[ \t]*\\(")
+bfc_assert_guard_selftest("Tests_UI_Raw_QTestMain_Forbidden" "${BFC_REGEX_RAW_QTEST_MAIN}" "${BFC_GUARD_SELFTEST_DIR}/test_raw_qtestmain.txt")
+bfc_assert_guard_ratchet(
+    NAME "Tests_UI_Raw_QTestMain_Forbidden"
+    FILES ${BFC_UI_TEST_CPP_FILES}
+    REGEX "${BFC_REGEX_RAW_QTEST_MAIN}"
+    QUOTA 0
+    HINT "All T2/T3 UI tests must bootstrap via bfctest::BfcUiTestApp (Source/test_support/bfc_ui_test_support.h) instead of QTEST_MAIN."
+)
+
 bfc_assert_guard_ratchet(
     NAME "Src_Direct_QSaveFile_Files"
     FILES ${BFC_HEADLESS_CORE_FILES}
@@ -456,7 +494,7 @@ endforeach()
 set(BFC_NEW_FILE_MAX_LINES 800)
 set(BFC_LEGACY_LINE_CEILINGS
     "src/textcomparer.cpp|2465|v6.2.0-1"
-    "ui/binary/binarycomparepage.cpp|2116|v6.2.0-4"
+    "ui/binary/binarycomparepage.cpp|2099|v6.3.1-4"
     "ui/binary/hexviewwidget.cpp|1955|v6.2.0-4"
     "src/commandline.cpp|1904|v6.2.0-4"
     "ui/text/textmergedialog.cpp|1779|v6.2.0-1"
@@ -472,7 +510,7 @@ set(BFC_LEGACY_LINE_CEILINGS
     "ui/shell/comparewindow.cpp|1128|v6.2.0-4"
     "ui/viewers/archivecomparedialog.cpp|953|v6.2.0-4"
     "ui/binary/binarycomparepage_ops.cpp|1072|v6.2.0-4"
-    "ui/shell/comparewindow_sessions.cpp|1069|v6.2.0-4"
+    "ui/shell/comparewindow_sessions.cpp|975|v6.3.1-5"
     "src/folderoperation.cpp|1056|v6.2.0-4"
     "src/foldercomparer.cpp|1033|v6.2.0-4"
     "ui/shell/comparewindow_navigation.cpp|940|v6.2.0-4"
@@ -557,4 +595,4 @@ bfc_assert_guard_ratchet(
     HINT "Restore removed require(...) assertions in T1 tests. Test assertion coverage may only grow, never shrink."
 )
 
-message(STATUS "A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(10/10)+Ratchet(13/13)+LineCeilings architecture guards verified.")
+message(STATUS "A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(13/13)+Ratchet(16/16)+LineCeilings architecture guards verified.")

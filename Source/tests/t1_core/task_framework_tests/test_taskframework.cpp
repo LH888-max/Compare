@@ -1,23 +1,21 @@
 #include <QtTest>
 
-#include <QTemporaryDir>
-#include <QFile>
 #include <QDir>
-#include <QThread>
+#include <QEventLoop>
+#include <QFile>
+#include <QMutex>
+#include <QSemaphore>
 #include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTimer>
 
 #include <atomic>
 
-#include "taskframework.h"
 #include "asynctaskhost.h"
-#include "tableadapter.h"
-#include "filecomparer.h"
 #include "binarysession.h"
+#include "filecomparer.h"
+#include "tableadapter.h"
 #include "texttask.h"
-#include <QEventLoop>
-#include <QMutex>
-#include <QSemaphore>
-#include <QTimer>
 
 using namespace comparetask;
 
@@ -25,23 +23,9 @@ class TaskFrameworkTest final : public QObject {
     Q_OBJECT
 
 private slots:
-    void memoryBound();
-    void memorySink();
-    void sinkReplay();
-    void sinkRange();
-    void sinkCorrupt();
-    void viewRange();
-    void publishProgress();
-    void controllerHonorsCancellation();
-    void controllerConfig();
-    void runBinary();
-    void staticCancelFail();
-    void runTextFolder();
-    void staticBinaryWorker();
-    void pauseResume();
-    void binaryTelemetry();
-    void queuedWork();
-    void runAdapters();
+    void asyncHostLifecycleAndProgress();
+    void asyncHostRejectsConcurrentStart();
+    void asyncHostDestructorCancelsSafely();
     void dropTargetSide();
     void dropUnsafe();
     void threadCancel();
@@ -54,367 +38,103 @@ private slots:
     void runTable();
 };
 
-void TaskFrameworkTest::memoryBound()
+void TaskFrameworkTest::asyncHostLifecycleAndProgress()
 {
-    TaskMemoryBudget budget(4);
-    QVERIFY(budget.reserve(4));
-    QVERIFY(!budget.reserve(1));
-    QCOMPARE(budget.usedBytes(), quint64(4));
-    QCOMPARE(budget.peakBytes(), quint64(4));
-    budget.release(2);
-    QCOMPARE(budget.usedBytes(), quint64(2));
+    AsyncTaskHost host;
+    QSignalSpy busySpy(&host, &AsyncTaskHost::busyChanged);
+    QSignalSpy progressSpy(&host, &AsyncTaskHost::progressUpdated);
+    QSignalSpy finishedSpy(&host, &AsyncTaskHost::taskFinished);
+
+    AsyncTaskOutcome observed;
+    QVector<int> progressValues;
+    QEventLoop loop;
+    QVERIFY(!host.isRunning());
+    QVERIFY(!host.isCancelRequested());
+
+    QVERIFY(host.start(
+        [](const std::atomic_bool& canceled, const AsyncTaskHost::ProgressReporter& report) {
+            if (canceled.load(std::memory_order_acquire)) {
+                return AsyncTaskOutcome{false, true, QString()};
+            }
+            report(1, 3, QStringLiteral("阶段一"));
+            report(2, 3, QStringLiteral("阶段二"));
+            report(3, 3, QStringLiteral("完成"));
+            return AsyncTaskOutcome{true, false, QString()};
+        },
+        [&](const AsyncTaskOutcome& out) {
+            observed = out;
+            loop.quit();
+        },
+        [&](int current, int total, const QString&) {
+            QCOMPARE(total, 3);
+            progressValues.append(current);
+        }));
+
+    QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+    loop.exec();
+
+    QVERIFY(!host.isRunning());
+    QVERIFY(observed.ok);
+    QVERIFY(!observed.canceled);
+    QVERIFY(observed.error.isEmpty());
+    QCOMPARE(progressValues.size(), 3);
+    QCOMPARE(progressValues.last(), 3);
+    QVERIFY(busySpy.count() >= 2);
+    QCOMPARE(busySpy.first().at(0).toBool(), true);
+    QCOMPARE(busySpy.last().at(0).toBool(), false);
+    QCOMPARE(progressSpy.count(), 3);
+    QCOMPARE(finishedSpy.count(), 1);
+    QCOMPARE(finishedSpy.first().at(0).toBool(), true);
+    QCOMPARE(finishedSpy.first().at(1).toBool(), false);
 }
 
-void TaskFrameworkTest::memorySink()
+void TaskFrameworkTest::asyncHostRejectsConcurrentStart()
 {
-    TaskMemoryBudget budget(8);
-    MemorySink sink(&budget);
-    QVERIFY(sink.append(10, QByteArrayLiteral("abc")));
-    QCOMPARE(sink.readAll(), QByteArrayLiteral("abc"));
-    QCOMPARE(sink.chunks().size(), 1);
-    QCOMPARE(sink.chunks().at(0).offset, quint64(10));
-    QCOMPARE(sink.readRange(10, 1), QByteArrayLiteral("abc"));
-    QCOMPARE(sink.readRange(0, 3), QByteArray());
-    QVERIFY(sink.finalize());
-    QVERIFY(!sink.append(11, QByteArrayLiteral("x")));
-    QCOMPARE(sink.sizeBytes(), quint64(3));
+    AsyncTaskHost host;
+    QSemaphore started;
+    QSemaphore release;
+    QEventLoop loop;
+    bool finished = false;
+
+    QVERIFY(host.start(
+        [&](const std::atomic_bool&, const AsyncTaskHost::ProgressReporter&) {
+            started.release();
+            release.acquire();
+            return AsyncTaskOutcome{true, false, QString()};
+        },
+        [&](const AsyncTaskOutcome&) {
+            finished = true;
+            loop.quit();
+        }));
+    QVERIFY(started.tryAcquire(1, 5000));
+    QVERIFY(host.isRunning());
+    QVERIFY(!host.start([](const std::atomic_bool&, const AsyncTaskHost::ProgressReporter&) {
+        return AsyncTaskOutcome{true, false, QString()};
+    }));
+    release.release();
+    QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+    loop.exec();
+    QVERIFY(finished);
+    QVERIFY(!host.isRunning());
 }
 
-void TaskFrameworkTest::sinkReplay()
+void TaskFrameworkTest::asyncHostDestructorCancelsSafely()
 {
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const QString path = temp.filePath(QStringLiteral("result.part"));
-    FileSink sink(path);
-    QVERIFY(sink.append(3, QByteArrayLiteral("left")));
-    QVERIFY(sink.append(9, QByteArrayLiteral("right")));
-    QVERIFY(sink.finalize());
-    QCOMPARE(sink.readAll(), QByteArrayLiteral("leftright"));
-    QCOMPARE(sink.chunks().size(), 2);
-    QCOMPARE(sink.chunks().at(0).offset, quint64(3));
-    QCOMPARE(sink.readRange(9, 1), QByteArrayLiteral("right"));
-    FileSink reopened(path);
-    QCOMPARE(reopened.readAll(), QByteArrayLiteral("leftright"));
-    QVERIFY(reopened.validate());
-    QCOMPARE(reopened.readRange(3, 4), QByteArrayLiteral("left"));
-    TaskView viewModel;
-    QCOMPARE(viewModel.dataInRange(reopened, 9, 1), QByteArrayLiteral("right"));
-}
-
-void TaskFrameworkTest::sinkRange()
-{
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const QString path = temp.filePath(QStringLiteral("indexed.part"));
-    FileSink sink(path);
-    for (quint64 index = 0; index < 130; ++index) {
-        QVERIFY(sink.append(index * 4, QByteArrayLiteral("x")));
+    QSemaphore started;
+    std::atomic_bool observedCancel{false};
+    {
+        AsyncTaskHost host;
+        QVERIFY(host.start([&](const std::atomic_bool& canceled, const AsyncTaskHost::ProgressReporter&) {
+            started.release();
+            while (!canceled.load(std::memory_order_acquire)) {
+                QThread::msleep(5);
+            }
+            observedCancel.store(true, std::memory_order_release);
+            return AsyncTaskOutcome{false, true, QString()};
+        }));
+        QVERIFY(started.tryAcquire(1, 5000));
     }
-    QVERIFY(sink.finalize());
-
-    FileSink reopened(path);
-    QCOMPARE(reopened.readRange(512, 8), QByteArrayLiteral("xx"));
-    QCOMPARE(reopened.readRange(516, 4), QByteArrayLiteral("x"));
-    QVERIFY(reopened.validate());
-}
-
-void TaskFrameworkTest::sinkCorrupt()
-{
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const QString path = temp.filePath(QStringLiteral("corrupt.part"));
-    FileSink sink(path);
-    QVERIFY(sink.append(0, QByteArrayLiteral("payload")));
-    QVERIFY(sink.finalize());
-    QFile file(path);
-    QVERIFY(file.open(QIODevice::ReadWrite));
-    QVERIFY(file.resize(file.size() - 1));
-    file.close();
-
-    FileSink reopened(path);
-    QVERIFY(!reopened.validate());
-    QVERIFY(reopened.errorString().contains(QStringLiteral("损坏或被截断")));
-}
-
-void TaskFrameworkTest::viewRange()
-{
-    TaskMemoryBudget budget(64);
-    MemorySink sink(&budget);
-    QVERIFY(sink.append(10, QByteArrayLiteral("left")));
-    QVERIFY(sink.append(30, QByteArrayLiteral("right")));
-    TaskView viewModel;
-    QCOMPARE(viewModel.chunksInRange(sink, 11, 1).size(), 1);
-    QCOMPARE(viewModel.dataInRange(sink, 29, 2), QByteArrayLiteral("right"));
-    QCOMPARE(viewModel.dataInRange(sink, 0, 5), QByteArray());
-}
-
-void TaskFrameworkTest::publishProgress()
-{
-    CompareTaskController controller;
-    int progressSignals = 0;
-    bool completed = false;
-    connect(&controller, &CompareTaskController::progressChanged, this, [&](const TaskProgress &) { ++progressSignals; });
-    connect(&controller, &CompareTaskController::completed, this, [&](const TaskSummary &) { completed = true; });
-    const TaskSummary summary = controller.run([](TaskContext &context) {
-        if (!context.reportProgress(QStringLiteral("读取"), 2, 4)) return false;
-        if (!context.reportProgress(QStringLiteral("读取"), 4, 4)) return false;
-        return context.sink().append(0, QByteArrayLiteral("ok"));
-    });
-    QCOMPARE(summary.state, TaskState::Completed);
-    QCOMPARE(summary.progress.current, quint64(4));
-    QVERIFY(progressSignals >= 2);
-    QVERIFY(completed);
-}
-
-void TaskFrameworkTest::controllerHonorsCancellation()
-{
-    CompareTaskController controller;
-    const TaskSummary summary = controller.run([](TaskContext &context) {
-        context.cancellation().requestCancel();
-        return context.reportProgress(QStringLiteral("取消"), 1, 10);
-    });
-    QCOMPARE(summary.state, TaskState::Canceled);
-}
-
-void TaskFrameworkTest::controllerConfig()
-{
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    auto sink = std::make_unique<FileSink>(temp.filePath(QStringLiteral("controller.part")));
-    CompareTaskController controller;
-    QVERIFY(controller.setMemoryLimit(1024));
-    QVERIFY(controller.setResultSink(std::move(sink)));
-    const TaskSummary summary = controller.run([](TaskContext &context) {
-        return context.sink().append(4, QByteArrayLiteral("chunk"));
-    });
-    QCOMPARE(summary.state, TaskState::Completed);
-    QCOMPARE(summary.resultBytes, quint64(5));
-    QVERIFY(!controller.setMemoryLimit(2048));
-}
-
-void TaskFrameworkTest::runBinary()
-{
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const QString leftPath = temp.filePath(QStringLiteral("left.bin"));
-    const QString rightPath = temp.filePath(QStringLiteral("right.bin"));
-    QFile left(leftPath), right(rightPath);
-    QVERIFY(left.open(QIODevice::WriteOnly));
-    QVERIFY(right.open(QIODevice::WriteOnly));
-    left.write("same");
-    right.write("same");
-    left.close();
-    right.close();
-
-    BinaryCompareAdapter adapter;
-    QVERIFY(adapter.open(leftPath, rightPath));
-    CompareTaskController controller;
-    const TaskSummary summary = controller.run([&adapter](TaskContext &context) {
-        return adapter.run(context);
-    });
-    QCOMPARE(summary.state, TaskState::Completed);
-    QCOMPARE(summary.progress.current, summary.progress.total);
-}
-
-void TaskFrameworkTest::staticCancelFail()
-{
-    TaskCancellation cancellation;
-    TaskMemoryBudget memory(1024);
-    MemorySink sink(&memory);
-    const TaskSummary canceled = CompareTaskController::execute(
-        [](TaskContext &context) {
-            context.cancellation().requestCancel();
-            return false;
-        }, cancellation, memory, sink);
-    QCOMPARE(canceled.state, TaskState::Canceled);
-
-    TaskCancellation failedCancellation;
-    TaskMemoryBudget failedMemory(1024);
-    MemorySink failedSink(&failedMemory);
-    const TaskSummary failed = CompareTaskController::execute(
-        [](TaskContext &) { return false; }, failedCancellation, failedMemory, failedSink);
-    QCOMPARE(failed.state, TaskState::Failed);
-    QVERIFY(!failed.error.isEmpty());
-}
-
-void TaskFrameworkTest::runTextFolder()
-{
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const QString leftPath = temp.filePath(QStringLiteral("left.txt"));
-    const QString rightPath = temp.filePath(QStringLiteral("right.txt"));
-    QFile left(leftPath), right(rightPath);
-    QVERIFY(left.open(QIODevice::WriteOnly));
-    QVERIFY(right.open(QIODevice::WriteOnly));
-    left.write("line\n");
-    right.write("line\n");
-    left.close();
-    right.close();
-
-    TextCompareAdapter text;
-    QVERIFY(text.open(leftPath, rightPath));
-    CompareTaskController textController;
-    QCOMPARE(textController.run([&text](TaskContext &context) { return text.run(context); }).state,
-             TaskState::Completed);
-
-    const QString leftDir = temp.filePath(QStringLiteral("left-dir"));
-    const QString rightDir = temp.filePath(QStringLiteral("right-dir"));
-    QVERIFY(QDir().mkpath(leftDir));
-    QVERIFY(QDir().mkpath(rightDir));
-    FolderCompareAdapter folder;
-    QVERIFY(folder.open(leftDir, rightDir));
-    CompareTaskController folderController;
-    QCOMPARE(folderController.run([&folder](TaskContext &context) { return folder.run(context); }).state,
-             TaskState::Completed);
-}
-
-void TaskFrameworkTest::staticBinaryWorker()
-{
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const QString leftPath = temp.filePath(QStringLiteral("left.bin"));
-    const QString rightPath = temp.filePath(QStringLiteral("right.bin"));
-    QFile left(leftPath), right(rightPath);
-    QVERIFY(left.open(QIODevice::WriteOnly));
-    QVERIFY(right.open(QIODevice::WriteOnly));
-    left.write("worker");
-    right.write("worker");
-    left.close();
-    right.close();
-
-    comparetask::TaskSummary summary;
-    QThread *thread = QThread::create([&summary, leftPath, rightPath]() {
-        comparetask::BinaryCompareAdapter adapter;
-        if (!adapter.open(leftPath, rightPath)) {
-            summary.state = comparetask::TaskState::Failed;
-            return;
-        }
-        comparetask::TaskCancellation cancellation;
-        comparetask::TaskMemoryBudget memory(1024 * 1024);
-        comparetask::MemorySink sink(&memory);
-        summary = comparetask::CompareTaskController::execute(
-            [&adapter](comparetask::TaskContext &context) { return adapter.run(context); },
-            cancellation, memory, sink);
-    });
-    thread->start();
-    QVERIFY(thread->wait(5000));
-    delete thread;
-    QCOMPARE(summary.state, comparetask::TaskState::Completed);
-}
-
-void TaskFrameworkTest::pauseResume()
-{
-    TaskCancellation cancellation;
-    cancellation.requestPause();
-    std::atomic_bool entered{false};
-    std::atomic_bool resumed{false};
-    QThread *thread = QThread::create([&]() {
-        entered.store(true);
-        resumed.store(cancellation.waitIfPaused());
-    });
-    thread->start();
-    QTRY_VERIFY(entered.load());
-    QTest::qWait(20);
-    QVERIFY(thread->isRunning());
-    QVERIFY(!resumed.load());
-    cancellation.resume();
-    QVERIFY(thread->wait(5000));
-    delete thread;
-    QVERIFY(resumed.load());
-}
-
-void TaskFrameworkTest::binaryTelemetry()
-{
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const QString leftPath = temp.filePath(QStringLiteral("left.bin"));
-    const QString rightPath = temp.filePath(QStringLiteral("right.bin"));
-    QFile left(leftPath), right(rightPath);
-    QVERIFY(left.open(QIODevice::WriteOnly));
-    QVERIFY(right.open(QIODevice::WriteOnly));
-    const QByteArray bytes(1024 * 1024, '\0');
-    QCOMPARE(left.write(bytes), static_cast<qint64>(bytes.size()));
-    QCOMPARE(right.write(bytes), static_cast<qint64>(bytes.size()));
-    left.close();
-    right.close();
-
-    bincompare::CompareOptions options;
-    options.bufferSize = 64 * 1024;
-    options.progressIntervalBytes = 64 * 1024;
-    const bincompare::CompareResult result = bincompare::compareFiles(
-        leftPath.toUtf8().constData(), rightPath.toUtf8().constData(), options);
-    QVERIFY(result.ok);
-    QVERIFY(result.readOperations >= 2);
-    QVERIFY(result.peakBufferBytes > 0);
-    QVERIFY(result.peakBufferBytes <= 2ull * options.bufferSize);
-}
-
-void TaskFrameworkTest::queuedWork()
-{
-    TaskScheduler scheduler(2);
-    QVERIFY(scheduler.enqueue([](TaskContext &context) { return context.reportProgress(QStringLiteral("一"), 1, 1); }));
-    QVERIFY(scheduler.enqueue([](TaskContext &context) { return context.reportProgress(QStringLiteral("二"), 1, 1); }));
-    QCOMPARE(scheduler.queuedCount(), 2);
-    const QVector<TaskSummary> summaries = scheduler.runAll();
-    QCOMPARE(summaries.size(), 2);
-    QCOMPARE(summaries.at(0).state, TaskState::Completed);
-    QCOMPARE(summaries.at(1).state, TaskState::Completed);
-    QCOMPARE(scheduler.queuedCount(), 0);
-}
-
-void TaskFrameworkTest::runAdapters()
-{
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const QString leftPath = temp.filePath(QStringLiteral("left.bin"));
-    const QString rightPath = temp.filePath(QStringLiteral("right.bin"));
-    QFile left(leftPath), right(rightPath);
-    QVERIFY(left.open(QIODevice::WriteOnly));
-    QVERIFY(right.open(QIODevice::WriteOnly));
-    left.write("abc");
-    right.write("axc");
-    left.close();
-    right.close();
-
-    BinaryCompareAdapter binary;
-    QString error;
-    QVERIFY(binary.open(leftPath, rightPath, &error));
-    QCOMPARE(binary.kind(), CompareAdapter::Kind::Binary);
-
-    TaskCancellation cancellation;
-    TaskMemoryBudget budget(1024);
-    MemorySink sink(&budget);
-    TaskContext context(cancellation, budget, sink);
-    QVERIFY(binary.run(context));
-    QVERIFY(sink.sizeBytes() > 0);
-
-    TextCompareAdapter text;
-    QVERIFY(text.open(leftPath, rightPath, &error));
-    QCOMPARE(text.kind(), CompareAdapter::Kind::Text);
-    textcompare::TextCompareOptions textOptions;
-    textOptions.maxDifferences = 1;
-    textOptions.stopAfterMaxDifferences = true;
-    text.setOptions(textOptions);
-    TaskCancellation textCancellation;
-    TaskMemoryBudget textBudget(1024 * 1024);
-    MemorySink textSink(&textBudget);
-    TaskContext textContext(textCancellation, textBudget, textSink);
-    QVERIFY(text.run(textContext));
-    QVERIFY(text.result().ok);
-    QCOMPARE(text.result().maxDifferencesReached, true);
-    QCOMPARE(text.result().differences.size(), 1);
-
-    const QString leftDir = temp.filePath(QStringLiteral("left-dir"));
-    const QString rightDir = temp.filePath(QStringLiteral("right-dir"));
-    QVERIFY(QDir().mkpath(leftDir));
-    QVERIFY(QDir().mkpath(rightDir));
-    FolderCompareAdapter folder;
-    QVERIFY(folder.open(leftDir, rightDir, &error));
-    QCOMPARE(folder.kind(), CompareAdapter::Kind::Folder);
-
-    BinaryCompareAdapter invalid;
-    QVERIFY(!invalid.open(temp.filePath(QStringLiteral("missing.bin")), rightPath, &error));
-    QVERIFY(error.contains(QStringLiteral("普通文件")));
+    QVERIFY(observedCancel.load(std::memory_order_acquire));
 }
 
 void TaskFrameworkTest::dropTargetSide()
@@ -814,7 +534,7 @@ void TaskFrameworkTest::runTable()
     const QString leftPath = dir.filePath(QStringLiteral("left.csv"));
     const QString rightPath = dir.filePath(QStringLiteral("right.csv"));
     const QString htmlPath = dir.filePath(QStringLiteral("other.html"));
-    const auto write = [](const QString &path, const QByteArray &data) {
+    const auto write = [](const QString& path, const QByteArray& data) {
         QFile f(path);
         return f.open(QIODevice::WriteOnly) && f.write(data) == data.size();
     };
@@ -822,46 +542,28 @@ void TaskFrameworkTest::runTable()
     QVERIFY(write(rightPath, "id,name\n1,a\n2,c\n"));
     QVERIFY(write(htmlPath, "<table><tr><td>1</td></tr></table>"));
 
-    TableCompareAdapter adapter;
-    QCOMPARE(adapter.kind(), CompareAdapter::Kind::Table);
+    tableadapter::TableFileComparer adapter;
     QString error;
     QVERIFY(adapter.open(leftPath, htmlPath, &error));
     {
-        CompareTaskController crossCtrl;
-        tablecompare::TableCompareResult crossRes;
-        const TaskSummary crossDone = crossCtrl.run([&](TaskContext &context) {
-            crossRes = adapter.compare(context, {});
-            return crossRes.ok;
-        });
-        QCOMPARE(crossDone.state, TaskState::Completed);
-        QVERIFY(crossRes.ok && !crossRes.equal);
+        const tablecompare::TableCompareResult crossRes =
+            adapter.compare([]() { return false; }, {});
+        QVERIFY(crossRes.ok);
+        QVERIFY(!crossRes.equal);
     }
     error.clear();
     QVERIFY(!adapter.open(dir.path(), rightPath, &error));
     QVERIFY(error.contains(QStringLiteral("表格文件")));
     QVERIFY(adapter.open(leftPath, rightPath, &error));
 
-    CompareTaskController controller;
-    tablecompare::TableCompareResult result;
-    const TaskSummary done = controller.run([&](TaskContext &context) {
-        result = adapter.compare(context, {});
-        return result.ok;
-    });
-    QCOMPARE(done.state, TaskState::Completed);
-    QVERIFY(result.ok && !result.equal);
+    const tablecompare::TableCompareResult result =
+        adapter.compare([]() { return false; }, {});
+    QVERIFY(result.ok);
+    QVERIFY(!result.equal);
     QCOMPARE(result.differences.size(), 1);
 
-    TaskCancellation cancellation;
-    cancellation.requestCancel();
-    TaskMemoryBudget memory(1024 * 1024);
-    MemorySink sink(&memory);
-    tablecompare::TableCompareResult canceledResult;
-    const TaskSummary canceled = CompareTaskController::execute(
-        [&](TaskContext &context) {
-            canceledResult = adapter.compare(context, {});
-            return canceledResult.ok;
-        }, cancellation, memory, sink);
-    QCOMPARE(canceled.state, TaskState::Canceled);
+    const tablecompare::TableCompareResult canceledResult =
+        adapter.compare([]() { return true; }, {});
     QVERIFY(canceledResult.canceled);
 }
 

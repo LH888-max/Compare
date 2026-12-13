@@ -1,4 +1,6 @@
 #include "test_comparewindow.h"
+#include "bfc_ui_test_support.h"
+#include "settingsstore.h"
 
 void WindowTests::tabRestore()
 {
@@ -656,10 +658,7 @@ void WindowTests::startupPage()
     });
     apptheme::setStartupPage(QStringLiteral("home"));
 
-    QSettings settings(QSettings::defaultFormat(),
-                       QSettings::UserScope,
-                       QStringLiteral("LiHao"),
-                       QStringLiteral("Compare"));
+    QSettings settings = settingsstore::open();
     settings.remove(QStringLiteral("home/autoSession"));
     settings.sync();
 
@@ -927,25 +926,14 @@ void WindowTests::workspaceRoundTrip()
 
 void WindowTests::initTestCase()
 {
-    QVERIFY(settingsDirectory_.isValid());
-    QSettings::setDefaultFormat(QSettings::IniFormat);
-    QSettings::setPath(QSettings::IniFormat,
-                       QSettings::UserScope,
-                       settingsDirectory_.path());
-    QSettings settings(QSettings::defaultFormat(),
-                       QSettings::UserScope,
-                       QStringLiteral("LiHao"),
-                       QStringLiteral("Compare"));
+    QSettings settings = settingsstore::open();
     settings.clear();
     settings.sync();
 }
 
 void WindowTests::sessionCrudLock()
 {
-    QSettings settings(QSettings::defaultFormat(),
-                       QSettings::UserScope,
-                       QStringLiteral("LiHao"),
-                       QStringLiteral("Compare"));
+    QSettings settings = settingsstore::open();
     settings.remove(QStringLiteral("home/savedSessionPaths"));
     settings.sync();
 
@@ -1197,9 +1185,11 @@ void WindowTests::exposesComparisonWorkspace()
     const QString binaryLayoutCapturePath = qEnvironmentVariable(
         "COMPARE_BINARY_LAYOUT_CAPTURE");
     if (!binaryLayoutCapturePath.isEmpty()) {
-        const QString leftPath = settingsDirectory_.filePath(
+        QTemporaryDir captureDir;
+        QVERIFY(captureDir.isValid());
+        const QString leftPath = captureDir.filePath(
             QStringLiteral("v36-binary-left.bin"));
-        const QString rightPath = settingsDirectory_.filePath(
+        const QString rightPath = captureDir.filePath(
             QStringLiteral("v36-binary-right.bin"));
         QByteArray leftBytes;
         leftBytes.reserve(512);
@@ -1263,10 +1253,7 @@ void WindowTests::lightTheme()
                                             &sessionError),
              qPrintable(sessionError));
     {
-        QSettings settings(QSettings::defaultFormat(),
-                           QSettings::UserScope,
-                           QStringLiteral("LiHao"),
-                           QStringLiteral("Compare"));
+        QSettings settings = settingsstore::open();
         settings.setValue(QStringLiteral("home/savedSessionPaths"),
                           QStringList(savedSessionPath));
         settings.setValue(QStringLiteral("home/autoSession/enabled"), true);
@@ -1488,10 +1475,7 @@ void WindowTests::lightTheme()
     QCOMPARE(navigation->rootObject()->property("darkMode").toBool(), true);
 
     window.setThemeMode(QStringLiteral("system"));
-    QSettings settings(QSettings::defaultFormat(),
-                       QSettings::UserScope,
-                       QStringLiteral("LiHao"),
-                       QStringLiteral("Compare"));
+    QSettings settings = settingsstore::open();
     settings.sync();
     QCOMPARE(settings.value(QStringLiteral("appearance/themeMode")).toString(),
              QStringLiteral("system"));
@@ -2091,4 +2075,12 @@ void WindowTests::binaryAutoCompare()
 }
 
 
-QTEST_MAIN(WindowTests)
+int main(int argc, char** argv)
+{
+    bfctest::BfcUiTestApp uiApp(argc, argv);
+    if (!uiApp.isValid()) {
+        return 1;
+    }
+    WindowTests tc;
+    return QTest::qExec(&tc, argc, argv);
+}

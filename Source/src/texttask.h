@@ -1,7 +1,8 @@
 #ifndef TEXTTASK_H
 #define TEXTTASK_H
 
-#include "taskframework.h"
+#include "asynctaskhost.h"
+#include "textcomparer.h"
 
 #include <QMetaType>
 #include <QPair>

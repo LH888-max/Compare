@@ -1,8 +1,12 @@
 #ifndef SETTINGSSTORE_H
 #define SETTINGSSTORE_H
 
+#include "comparesession.h"
+
+#include <QByteArray>
 #include <QSettings>
 #include <QString>
+#include <QStringList>
 
 namespace settingsstore {
 
@@ -27,6 +31,32 @@ inline QSettings open()
                      QString::fromLatin1(kOrganization),
                      QString::fromLatin1(kApplication));
 }
+
+struct BinaryHexPreferences {
+    int fontSize = 0;
+    int bytesPerLine = 16;
+    bool showAsciiColumn = true;
+};
+
+BinaryHexPreferences readBinaryHexPreferences();
+void writeBinaryHexFontSize(int pointSize);
+void writeBinaryBytesPerLine(int bytesPerLine);
+void writeBinaryShowAsciiColumn(bool visible);
+
+QStringList readFilterHistory(const QString& key);
+void writeFilterHistory(const QString& key, const QStringList& entries);
+
+QByteArray readMainWindowGeometry();
+void writeMainWindowGeometry(const QByteArray& geometry);
+
+QStringList readSavedSessionPaths(int limit);
+void writeSavedSessionPaths(const QStringList& paths);
+
+QString readSavedSessionFolder(const QString& sessionPath);
+void writeSavedSessionFolder(const QString& sessionPath, const QString& folder);
+
+bool readAutoBinarySession(bincompare::CompareSession* session);
+void writeAutoBinarySession(const bincompare::CompareSession& session);
 
 } // namespace settingsstore
 

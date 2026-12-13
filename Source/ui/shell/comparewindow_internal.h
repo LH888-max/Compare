@@ -112,11 +112,6 @@ inline QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
-inline QSettings compareSettings()
-{
-    return settingsstore::open();
-}
-
 const int kHomeSessionLimit = 12;
 const int kMaximumOpenSessions = 64;
 
@@ -417,18 +412,6 @@ inline QStringList visibleSessionPaths(const QString& workflowId,
         }
     }
     return {state.value(leftKey).toString(), state.value(rightKey).toString()};
-}
-
-inline bool readSetting64(QSettings* settings, const QString& key, quint64* value)
-{
-    bool ok = false;
-    const QString raw = settings->value(key).toString();
-    const quint64 parsed = raw.toULongLong(&ok, 10);
-    if (!ok || raw.startsWith(QLatin1Char('-'))) {
-        return false;
-    }
-    *value = parsed;
-    return true;
 }
 
 

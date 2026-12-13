@@ -56,11 +56,6 @@ QLineEdit* makeParamEdit(QWidget* parent, const QString& initial)
     return edit;
 }
 
-QSettings binaryPrefSettings()
-{
-    return settingsstore::open();
-}
-
 } // namespace
 
 BinaryComparePage::BinaryComparePage(QWidget* parent,
@@ -913,13 +908,10 @@ void BinaryComparePage::wireHexViews()
 
 void BinaryComparePage::loadHexPreferences()
 {
-    const QSettings settings = binaryPrefSettings();
-    const int savedFont = settings.value(QStringLiteral("binary/hexFontSize"), 0).toInt();
-    hexFontSizeOverride_ = (savedFont >= 8 && savedFont <= 24) ? savedFont : 0;
-
-    const int savedBpl = settings.value(QStringLiteral("binary/bytesPerLine"), 16).toInt();
-    const int bpl = (savedBpl >= 1 && savedBpl <= 256) ? savedBpl : 16;
-    const bool showAscii = settings.value(QStringLiteral("binary/showAsciiColumn"), true).toBool();
+    const settingsstore::BinaryHexPreferences prefs = settingsstore::readBinaryHexPreferences();
+    hexFontSizeOverride_ = prefs.fontSize;
+    const int bpl = prefs.bytesPerLine;
+    const bool showAscii = prefs.showAsciiColumn;
 
     restoringState_ = true;
     lineBytesEdit_->setText(QString::number(bpl));
@@ -937,26 +929,17 @@ void BinaryComparePage::loadHexPreferences()
 
 void BinaryComparePage::saveHexFontSizePreference(int pointSize)
 {
-    QSettings settings = binaryPrefSettings();
-    if (pointSize >= 8 && pointSize <= 24) {
-        settings.setValue(QStringLiteral("binary/hexFontSize"), pointSize);
-    } else {
-        settings.remove(QStringLiteral("binary/hexFontSize"));
-    }
+    settingsstore::writeBinaryHexFontSize(pointSize);
 }
 
 void BinaryComparePage::saveBytesPerLinePreference(int bytesPerLine)
 {
-    if (bytesPerLine >= 1 && bytesPerLine <= 256) {
-        QSettings settings = binaryPrefSettings();
-        settings.setValue(QStringLiteral("binary/bytesPerLine"), bytesPerLine);
-    }
+    settingsstore::writeBinaryBytesPerLine(bytesPerLine);
 }
 
 void BinaryComparePage::saveShowAsciiPreference(bool visible)
 {
-    QSettings settings = binaryPrefSettings();
-    settings.setValue(QStringLiteral("binary/showAsciiColumn"), visible);
+    settingsstore::writeBinaryShowAsciiColumn(visible);
 }
 
 void BinaryComparePage::applyHexFont()
