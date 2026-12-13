@@ -287,6 +287,8 @@ target_link_libraries(bfc_application PUBLIC bfc_infrastructure)
 add_library(bfc_ui_kit STATIC
     ui/kit/apptheme.cpp
     ui/kit/apptheme.h
+    ui/kit/apptheme_icons.cpp
+    ui/kit/apptheme_qss.cpp
     ui/kit/diffoverviewwidget.cpp
     ui/kit/diffoverviewwidget.h
     ui/kit/iworkflowpage.h
@@ -307,6 +309,7 @@ add_library(bfc_ui_kit STATIC
     ui/kit/workflowfactory.h
     ui/kit/workflowux.cpp
     ui/kit/workflowux.h
+    ui/kit/workflowux_shell.cpp
 )
 target_include_directories(bfc_ui_kit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/kit")
 target_compile_options(bfc_ui_kit PRIVATE /utf-8)
@@ -399,6 +402,7 @@ add_library(bfc_ui_folder STATIC
     ui/folder/folderfilterbar.h
     ui/folder/foldermergedialog.cpp
     ui/folder/foldermergedialog.h
+    ui/folder/foldermergedialog_ops.cpp
 )
 target_include_directories(bfc_ui_folder PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder")
 target_compile_options(bfc_ui_folder PRIVATE /utf-8)
@@ -443,6 +447,7 @@ add_library(bfc_ui_viewers STATIC
     ui/viewers/archivecomparedialog.cpp
     ui/viewers/archivecomparedialog.h
     ui/viewers/archivecomparedialog_extract.cpp
+    ui/viewers/archivecomparedialog_model.h
     ui/viewers/executablecomparedialog.cpp
     ui/viewers/executablecomparedialog.h
     ui/viewers/mediacomparedialog.cpp
@@ -463,11 +468,14 @@ add_library(bfc_shell STATIC
     ui/shell/comparewindow.cpp
     ui/shell/comparewindow.h
     ui/shell/comparewindow_defaults.cpp
+    ui/shell/comparewindow_drop.cpp
+    ui/shell/comparewindow_events.cpp
     ui/shell/comparewindow_home.cpp
     ui/shell/comparewindow_internal.h
     ui/shell/comparewindow_navigation.cpp
     ui/shell/comparewindow_sessions.cpp
     ui/shell/comparewindow_tabs.cpp
+    ui/shell/comparewindow_workspace.cpp
     ui/shell/helpdialog.cpp
     ui/shell/helpdialog.h
     ui/shell/settingsdialog.cpp

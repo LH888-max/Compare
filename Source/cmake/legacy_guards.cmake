@@ -490,15 +490,7 @@ endforeach()
 #    - Existing legacy files > 800 lines may NEVER grow above their registered ceiling, and once shrunk
 #      by > 30 lines (or <= 800) must lower/remove their ceiling so the monolith never regrows.
 set(BFC_NEW_FILE_MAX_LINES 800)
-set(BFC_LEGACY_LINE_CEILINGS
-    "ui/kit/apptheme.cpp|1430|v6.3.1-5"
-    "ui/shell/comparewindow.cpp|1128|v6.3.1-5"
-    "ui/viewers/archivecomparedialog.cpp|953|v6.3.1-5"
-    "ui/shell/comparewindow_sessions.cpp|975|v6.3.1-5"
-    "ui/shell/comparewindow_navigation.cpp|935|v6.3.1-5"
-    "ui/kit/workflowux.cpp|855|v6.3.1-5"
-    "ui/folder/foldermergedialog.cpp|810|v6.3.1-5"
-)
+set(BFC_LEGACY_LINE_CEILINGS)
 foreach(entry IN LISTS BFC_LEGACY_LINE_CEILINGS)
     string(REPLACE "|" ";" parts "${entry}")
     list(GET parts 0 rel_path)
@@ -564,7 +556,7 @@ bfc_assert_guard_ratchet(
     FILES ${BFC_ALL_TEST_CPP_FILES}
     REGEX "(QVERIFY2|QVERIFY|QCOMPARE|QTRY_VERIFY_WITH_TIMEOUT|QTRY_COMPARE_WITH_TIMEOUT|QTRY_VERIFY|QTRY_COMPARE)[ \t]*\\("
     MODE MIN
-    QUOTA 2728
+    QUOTA 2847
     HINT "Restore removed QVERIFY/QCOMPARE assertions. Test assertion coverage may only grow, never shrink."
 )
 
@@ -573,7 +565,7 @@ bfc_assert_guard_ratchet(
     FILES ${BFC_ALL_TEST_CPP_FILES}
     REGEX "[^A-Za-z0-9_]require[ \t]*\\("
     MODE MIN
-    QUOTA 1460
+    QUOTA 1674
     HINT "Restore removed require(...) assertions in T1 tests. Test assertion coverage may only grow, never shrink."
 )
 
