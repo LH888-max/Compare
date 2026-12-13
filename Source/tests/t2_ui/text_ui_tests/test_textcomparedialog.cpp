@@ -1,5 +1,8 @@
 #include "textcomparedialog.h"
 #include "textcodec.h"
+#include "textpatchdialog.h"
+#include "textrulepresets.h"
+#include "textrulepresetsdialog.h"
 #include "apptheme.h"
 #include "bfc_ui_test_support.h"
 #include "textfindbar.h"
@@ -23,6 +26,7 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -3183,6 +3187,109 @@ int main(int argc, char* argv[])
             failures += !require(!alFindStatus->text().contains(QStringLiteral("共 2")),
                                  "regex search should skip virtual alignment placeholder rows");
         }
+    }
+
+    // --- v6.3.0-1: Unified Diff Patch export/apply, rule presets dialog, bookmark cycling & manual alignment persistence ---
+    {
+        const QString pLeftPath = directory.filePath(QStringLiteral("v63_left.txt"));
+        const QString pRightPath = directory.filePath(QStringLiteral("v63_right.txt"));
+        const QString pPatchPath = directory.filePath(QStringLiteral("v63_out.patch"));
+        const QString pLeftText = QString::fromUtf8("line1\n[2026-12-13 10:00:00] val=old\nline3\nline4\nline5\n");
+        const QString pRightText = QString::fromUtf8("line1\n[2026-12-13 12:34:56] val=new\nline3\nline4\nline5\n");
+        failures += !require(writeFile(pLeftPath, pLeftText.toUtf8())
+                             && writeFile(pRightPath, pRightText.toUtf8()),
+                             "v6.3 patch UI fixtures should be written");
+
+        TextCompareDialog v63Dlg(pLeftPath, pRightPath);
+        v63Dlg.show();
+        QTest::qWait(20);
+        auto* v63Recompare = v63Dlg.findChild<QAction*>(QStringLiteral("textRecompareAction"));
+        if (v63Recompare) v63Recompare->trigger();
+        failures += !require(QTest::qWaitFor([&v63Dlg]() { return !v63Dlg.isComparisonRunning(); }, 5000),
+                             "v6.3 text comparison should finish");
+
+        // Export patch from dialog & verify TextPatchDialog Export/Apply widgets
+        QString patchErr;
+        failures += !require(v63Dlg.exportUnifiedPatchTo(pPatchPath, 2, &patchErr),
+                             "exportUnifiedPatchTo should write a valid patch file");
+        const QString exportedPatch = QString::fromUtf8(readFile(pPatchPath));
+        failures += !require(exportedPatch.contains(QStringLiteral("@@ "))
+                             && exportedPatch.contains(QStringLiteral("-"))
+                             && exportedPatch.contains(QStringLiteral("+")),
+                             "exported patch should contain unified diff hunks");
+
+        TextPatchDialog exportDlg(TextPatchDialog::Mode::ExportPatch,
+                                  pLeftPath, pRightPath, pLeftText, pRightText);
+        failures += !require(exportDlg.generatedPatch().contains(QStringLiteral("val=new")),
+                             "TextPatchDialog export mode should render live unified diff preview");
+
+        // Apply exported patch to left side -> left file becomes equal to right file
+        failures += !require(v63Dlg.applyUnifiedPatchFromText(exportedPatch, false, false, &patchErr),
+                             "applyUnifiedPatchFromText should apply patch to left file");
+        failures += !require(QTest::qWaitFor([&v63Dlg]() { return !v63Dlg.isComparisonRunning(); }, 5000),
+                             "recompare after patch apply should finish");
+        failures += !require(QString::fromUtf8(readFile(pLeftPath)) == pRightText,
+                             "applying patch forward to left file should match right file");
+
+        // Reverse apply restores original left file
+        failures += !require(v63Dlg.applyUnifiedPatchFromText(exportedPatch, false, true, &patchErr),
+                             "reverse applyUnifiedPatchFromText should restore left file");
+        failures += !require(QTest::qWaitFor([&v63Dlg]() { return !v63Dlg.isComparisonRunning(); }, 5000),
+                             "recompare after reverse patch should finish");
+        failures += !require(QString::fromUtf8(readFile(pLeftPath)) == pLeftText,
+                             "reverse patch should restore original left file content");
+
+        // Rule presets dialog check & result pattern sync
+        TextRulePresetsDialog presetsDlg{QString()};
+        auto* pList = presetsDlg.findChild<QListWidget*>(QStringLiteral("rulePresetsList"));
+        failures += !require(pList != nullptr && pList->count() >= 10,
+                             "TextRulePresetsDialog should list at least 10 built-in presets");
+        if (pList && pList->count() > 0) {
+            pList->item(0)->setCheckState(Qt::Checked);
+            app.processEvents();
+            failures += !require(!presetsDlg.resultPatternString().isEmpty(),
+                                 "checking a rule preset should emit its regex pattern");
+        }
+
+        // Bookmark cycling F2 / Shift+F2 actions
+        auto* nextBmAct = v63Dlg.findChild<QAction*>(QStringLiteral("textNextBookmarkAction"));
+        auto* prevBmAct = v63Dlg.findChild<QAction*>(QStringLiteral("textPrevBookmarkAction"));
+        v63Dlg.setTextBookmarks({qMakePair(1, quint64(2)), qMakePair(2, quint64(4))});
+        app.processEvents();
+        failures += !require(nextBmAct != nullptr && prevBmAct != nullptr
+                             && nextBmAct->isEnabled() && prevBmAct->isEnabled(),
+                             "next/previous bookmark cycling actions should be enabled when bookmarks exist");
+        auto* v63Left = v63Dlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+        if (v63Left) {
+            v63Left->setTextCursor(QTextCursor(v63Left->document()->findBlockByNumber(0)));
+            v63Dlg.stepBookmark(1);
+            app.processEvents();
+            const int firstJump = v63Left->textCursor().blockNumber();
+            v63Dlg.stepBookmark(1);
+            app.processEvents();
+            const int secondJump = v63Left->textCursor().blockNumber();
+            v63Dlg.stepBookmark(-1);
+            app.processEvents();
+            const int backJump = v63Left->textCursor().blockNumber();
+            failures += !require(firstJump == 1 && secondJump == 3 && backJump == 1,
+                                 "stepBookmark should cycle forward and backward across ordered bookmark lines");
+        }
+
+        // Manual alignments session state JSON round-trip
+        TextManualAlignment ma;
+        ma.kind = TextManualAlignment::AlignLines;
+        ma.firstLineA = 2;
+        ma.lastLineA = 2;
+        ma.firstLineB = 3;
+        ma.lastLineB = 3;
+        v63Dlg.setManualAlignments({ma});
+        const QJsonObject savedState = v63Dlg.workflowSessionState();
+        TextCompareDialog restoredDlg{QString(), QString()};
+        QString restoreErr;
+        failures += !require(restoredDlg.restoreWorkflowSessionState(savedState, &restoreErr)
+                             && restoredDlg.manualAlignmentCount() == 1
+                             && restoredDlg.manualAlignments().first() == ma,
+                             "textManualAlignments should round-trip through workflowSessionState");
     }
 
     if (failures == 0) {

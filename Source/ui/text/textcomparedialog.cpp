@@ -1089,6 +1089,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     searchMenu->addAction(clearBookmarksAction_);
     connect(clearBookmarksAction_, &QAction::triggered, this,
             [this]() { clearTextBookmarks(true); });
+    setupV63Actions(fileMenu, editMenu, searchMenu, advancedRow3);
     QMenu* viewMenu = menuBar->addMenu(text("视图(V)"));
     const QList<QToolButton*> shellFilterButtons = {
         allFilterButton_, differencesFilterButton_, sameFilterButton_, contextFilterButton_};

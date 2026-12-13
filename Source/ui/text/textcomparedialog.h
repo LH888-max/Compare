@@ -31,8 +31,10 @@ class QCheckBox;
 class QCloseEvent;
 class QComboBox;
 class QFrame;
+class QHBoxLayout;
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QPlainTextEdit;
 class QProgressBar;
 class QPushButton;
@@ -122,7 +124,17 @@ public:
     void previewSingleSide(bool rightSide, const QString& path);
     QVector<QPair<int, quint64> > textBookmarks() const;
     void setTextBookmarks(const QVector<QPair<int, quint64> >& bookmarks);
+    void stepBookmark(int delta);
     int manualAlignmentCount() const;
+    QVector<TextManualAlignment> manualAlignments() const;
+    void setManualAlignments(const QVector<TextManualAlignment>& alignments);
+    bool exportUnifiedPatchTo(const QString& patchPath,
+                              int contextLines = 3,
+                              QString* error = nullptr) const;
+    bool applyUnifiedPatchFromText(const QString& patchText,
+                                   bool targetRightSide,
+                                   bool reverse = false,
+                                   QString* error = nullptr);
     void enterClipboardMode();
     bool pasteClipboard(bool rightSide);
     void compareClipboard();
@@ -258,6 +270,20 @@ private:
     void buildAlignPreview();
     void syncAlign();
     void markAlign();
+    void setupV63Actions(QMenu* fileMenu,
+                         QMenu* editMenu,
+                         QMenu* searchMenu,
+                         QHBoxLayout* advancedRow3);
+    void syncV63RunningState(bool running);
+    bool currentTextPairForPatch(QString* leftTextOut,
+                                 QString* rightTextOut,
+                                 QString* error = nullptr) const;
+    void openExportPatchDialog();
+    void openApplyPatchDialog();
+    void openRulePresetsDialog();
+    void saveManualAlignmentsToJson(QJsonObject* state) const;
+    void restoreManualAlignmentsFromJson(const QJsonObject& state);
+    void maybeClearAlignForCompare();
 
     QComboBox* leftEdit_;
     QComboBox* rightEdit_;
@@ -414,6 +440,13 @@ private:
     QString normalizedRightText_;
     QAction* printPreviewAction_ = nullptr;
     QAction* exportPdfAction_ = nullptr;
+    QAction* exportPatchAction_ = nullptr;
+    QAction* applyPatchAction_ = nullptr;
+    QAction* rulePresetsAction_ = nullptr;
+    QPushButton* rulePresetsButton_ = nullptr;
+    QAction* nextBookmarkAction_ = nullptr;
+    QAction* prevBookmarkAction_ = nullptr;
+    bool preserveManualAlignmentsOnNextCompare_ = false;
 };
 
 #endif // TEXTCOMPAREDIALOG_H

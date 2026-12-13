@@ -706,6 +706,7 @@ bool CompareWindow::validateWorkspaceForWindow(
                 numbers.insert(number);
                 lines.insert(line);
             }
+            if (!validateTextManualAlignments(entry.state, &expectedKeys, error)) return false;
         }
 
         if (entry.workflowId == QLatin1String("folder")

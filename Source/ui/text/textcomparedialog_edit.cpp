@@ -152,6 +152,8 @@ void TextCompareDialog::syncBookmarks()
             idle && textBookmarks_.contains(number));
     }
     clearBookmarksAction_->setEnabled(idle && !textBookmarks_.isEmpty());
+    if (nextBookmarkAction_) nextBookmarkAction_->setEnabled(idle && !textBookmarks_.isEmpty());
+    if (prevBookmarkAction_) prevBookmarkAction_->setEnabled(idle && !textBookmarks_.isEmpty());
 }
 
 void TextCompareDialog::markBookmarks()
