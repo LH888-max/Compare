@@ -1,6 +1,6 @@
 # Compare 对比大师 — 迭代总计划（V5.7 → v6.0 → v6.1 → v6.2 → v6.3）
 
-更新日期：2026-12-13 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前基线：**v6.2.0**（`Final_Releases/v6.2.0_20261211_110000`，Tag `v6.2.0`） · 当前迭代：**v6.3.0** · 工程规则：[AGENTS.md](AGENTS.md)
+更新日期：2026-12-13 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前基线：**v6.3.0**（`Final_Releases/v6.3.0_20261213_160500`，Tag `v6.3.0`） · 工程规则：[AGENTS.md](AGENTS.md)
 
 ## 1. 产品定位与边界
 
@@ -104,14 +104,14 @@
   - **`bfc_infrastructure` + `bfc_ui_viewers` — 实机 Windows 注册表树严格只读快照对比**：新增 `Source/src/regsnapshot.{h,cpp}`（仅 `KEY_READ` 显式栈遍历 `HKCU/HKLM/HKCR/HKU/HKCC`，支持深度/键数/值数/单值上限、单键无权限容错跳过与取消，经 `atomicwriter` 输出 UTF-16LE BOM `.reg` 快照，绝不写实机注册表）；新增 `registrycomparedialog_live.cpp` 提供「本机键…」只读选择器与 `reg://` 会话往返及 `.reg` 补丁导出，`registrycomparedialog.cpp` 缩减至 `769 ≤ 800` 行移出 `BFC_LEGACY_LINE_CEILINGS`（历史上限条目 `25 → 24`）；补齐 T1/T2/T3 主入口 `ShellE2ETests::viewersDeepEnhancementsE2e` 测试。
 - **`v6.2.0-5`（已完成，`v6.2.0_20261211_110000`，Tag `v6.2.0`）**：完成空树清洁构建（`432/432`）、`gate.ps1 -Mode Full`（`52/52` CTest、QmlLint、`10/10` 守卫自检、`13/13` 棘轮/下限、SHA-256 完整性）、26 轮 100%/150% 物理实窗回归（主窗各 `55/55` + 全部 12 模块 `24/24`，全部 `stderr=empty`）、本机 4 GB（`4.17s` / `981.8 MiB/s` / 峰值 `258.4 MiB` / 取消 `21ms`）与 5 万小文件/侧（快速 `4.56s` / `10,973.2 files/s`，精确 `11.17s` / `4,475.1 files/s`）性能基线刷新、`audit_install.ps1` 系统依赖补齐与零违规审计、`package_release.ps1` 正式封包（零 ZIP）及 clean-PATH CLI/GUI 验机、更新 `LATEST.txt` 与两份 README 并推送 `main` 与 Tag `v6.2.0` 至 GitHub/Gitee 双远端。
 
-### v6.3.0 — 全能 BC5 深度超越与生产力飞跃（L1×3 → L2）
+### v6.3.0 — 全能 BC5 深度超越与生产力飞跃（L1×3 → L2，已完成正式发布）
 
 | 批次 | 模块归属 | 核心交付目标 | 门禁 | 状态 |
 | --- | --- | --- | --- | --- |
 | **v6.3.0-1** | `bfc_algorithms` + `bfc_ui_text` + `bfc_shell` | 1. **Unified Diff (`.patch`/`.diff`) 全链路引擎与向导**：新增 `textpatch.{h,cpp}`（标准 Unified Diff 生成、可配上下文行数、`---/+++/@@` 多文件补丁解析、正向/反向应用、±50 行模糊偏移定位与冲突检测、原编码与换行符 `AtomicDocumentWriter` 原子写盘）与 `TextPatchDialog`（导出/应用补丁双模式、逐 Hunk 命中状态预览、应用后自动刷新）；<br/>2. **不重要文本规则预设与内联差异降级**：新增 `textrulepresets.{h,cpp}` 与 `TextRulePresetsDialog`（10 项工程高频正则预设勾选组合与实时命中预览），字符级内联差异高亮跳过完全命中不重要规则的片段；<br/>3. **Text 书签循环与手工对齐持久化**：新增 `F2` / `Shift+F2` 上下书签循环跳转，补齐 `textManualAlignments` 会话与工作区存取往返及 T1/T2/T3 主入口 E2E 回归。 | L1（`text` + `shell`） | 已完成 |
 | **v6.3.0-2** | `bfc_algorithms` + `bfc_ui_folder` + `bfc_shell` | 1. **Folder 选中项/子目录局部增量刷新**：支持对选中文件或子目录后台重比并原地更新树表状态，免全量重扫；<br/>2. **Folder 级联 HTML 报告与多文件 Unified Patch 导出**：支持导出含可折叠子文件文本差异的自包含级联 HTML 报告（带体积与二进制边界保护）及目录级多文件 `.patch`；<br/>3. **Folder 规则比较增强**：联动结构化配置规范化（JSON/XML/INI）与不重要文本正则至文件夹内容规则比较。 | L1（`folder` + `shell`） | 已完成 |
 | **v6.3.0-3** | `bfc_algorithms` + `bfc_application` + `bfc_ui_binary` | 1. **Hex 掩码搜索（通配符 `??`）与偏移导航历史**：接通 `maskedpattern.h` 至 `HexSearchBar` 后台流式搜索，新增 `Alt+Left`/`Alt+Right` 偏移跳转历史与二进制差异补丁导出/应用；<br/>2. **CLI 生产力增强**：支持 `--patch <file.patch>`（文本/文件夹 Unified Diff 输出）与 `--include-file-diffs`（文件夹级联 HTML 报告）。 | L1（`binary` + `cli`） | 已完成 |
-| **v6.3.0-4** | 全模块 L2 收官 | 体验精修、架构大文件减负（经维护者授权同步收紧守卫）、清洁全量构建、全量 CTest/QmlLint/依赖审计/100%&150% 实窗、性能基线校验、Inno Setup 封包、clean-PATH 验机、更新文档与 Tag `v6.3.0` 并推送双远端。 | L2 | 待开始 |
+| **v6.3.0-4** | 全模块 L2 收官 | 完成空树清洁构建（`455/455`，`172.18s`）、`gate.ps1 -Mode Full -OffscreenTests`（`55/55` CTest、QmlLint、`10/10` 守卫自检、`13/13` 棘轮/下限、`230` 生产文件行数上限、`legacy_guards.cmake`/`gate.ps1` SHA-256 完整不变）、26 轮 100%/150% 物理实窗回归（主窗各 `55/55` + 全部 12 模块 `24/24`，全部 `stderr=empty`）、本机 4 GB（`4.83s` / `847.3 MiB/s` / 峰值 `258.4 MiB` / 取消 `27ms`）与 5 万小文件/侧（快速 `5.01s` / `9,973.1 files/s`，精确 `12.12s` / `4,125.5 files/s` / 取消 `8ms`）性能基线复测、`audit_install.ps1` 零违规审计（`211` 文件 / `25` 直接依赖 / `19` app-local）、`package_release.ps1` 正式封包（零 ZIP）与 clean-PATH CLI/GUI 验机、更新 `LATEST.txt` 与两份 README 并推送 `main` 与 Tag `v6.3.0` 至 GitHub/Gitee 双远端。 | L2 | 已完成 |
 
 ---
 
