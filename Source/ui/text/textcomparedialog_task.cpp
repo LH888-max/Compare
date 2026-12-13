@@ -204,6 +204,7 @@ QJsonObject TextCompareDialog::workflowSessionState() const
         bookmarks.append(obj);
     }
     state.insert(QStringLiteral("textBookmarks"), bookmarks);
+    saveManualAlignmentsToJson(&state);
     state.insert(QStringLiteral("textLeftInputOrigin"), originName(s.leftInputOrigin));
     state.insert(QStringLiteral("textRightInputOrigin"), originName(s.rightInputOrigin));
     return state;
@@ -282,7 +283,9 @@ bool TextCompareDialog::restoreWorkflowSessionState(const QJsonObject& state, QS
             s.bookmarks.append(qMakePair(number, line));
         }
     }
-    return restoreSessionState(s, error);
+    if (!restoreSessionState(s, error)) return false;
+    restoreManualAlignmentsFromJson(state);
+    return true;
 }
 
 bool TextCompareDialog::rejectBusyDrop()
@@ -880,7 +883,7 @@ void TextCompareDialog::startCompare()
         return;
     }
 
-    clearAlign();
+    maybeClearAlignForCompare();
     rememberCurrentPaths();
 
     const textcompare::TextCompareOptions options = currentOptions();
@@ -1437,6 +1440,7 @@ void TextCompareDialog::setRunning(bool running)
     updateCopyActions();
     syncBookmarks();
     syncAlign();
+    syncV63RunningState(running);
     const bool isRecompareEnabled = recompareAction_ && recompareAction_->isEnabled();
     if (wasRecompareEnabled != isRecompareEnabled) {
         emit recompareAvailabilityChanged();

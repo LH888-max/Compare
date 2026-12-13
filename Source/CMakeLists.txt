@@ -173,6 +173,10 @@ add_library(bfc_algorithms STATIC
     src/textlexer.h
     src/textmerger.cpp
     src/textmerger.h
+    src/textpatch.cpp
+    src/textpatch.h
+    src/textrulepresets.cpp
+    src/textrulepresets.h
 )
 target_compile_options(bfc_algorithms PRIVATE /utf-8)
 target_link_libraries(bfc_algorithms
@@ -309,12 +313,17 @@ add_library(bfc_ui_text STATIC
     ui/text/textcomparedialog_internal.h
     ui/text/textcomparedialog_preview.cpp
     ui/text/textcomparedialog_task.cpp
+    ui/text/textcomparedialog_v63.cpp
     ui/text/texteditdialog.cpp
     ui/text/texteditdialog.h
     ui/text/textfindbar.cpp
     ui/text/textfindbar.h
     ui/text/textmergedialog.cpp
     ui/text/textmergedialog.h
+    ui/text/textpatchdialog.cpp
+    ui/text/textpatchdialog.h
+    ui/text/textrulepresetsdialog.cpp
+    ui/text/textrulepresetsdialog.h
     ui/text/textsyntax.cpp
     ui/text/textsyntax.h
 )
@@ -580,6 +589,7 @@ add_bfc_test(tests/t1_core/search_tests test_filesearcher filesearcher bfc_algor
 add_bfc_test(tests/t1_core/table_tests test_tablecomparer tablecomparer bfc_algorithms)
 add_bfc_test(tests/t1_core/text_merge_tests test_textmerger textmerger bfc_algorithms)
 add_bfc_test(tests/t1_core/text_align_tests test_textalignmap textalignmap bfc_algorithms)
+add_bfc_test(tests/t1_core/text_patch_tests test_textpatch textpatch bfc_algorithms)
 add_bfc_test(tests/t1_core/text_tests test_textcomparer textcomparer bfc_algorithms)
 
 # T1 Execution tests (verified zero Widgets/QML/QXlsx linkage)

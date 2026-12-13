@@ -101,6 +101,7 @@ private slots:
     void imageAutoAlignSideRotateFlickerAndSessionRoundTripE2e();
     void sessionDefaultsAndCustomMasksE2e();
     void viewersDeepEnhancementsE2e();
+    void textPatchRulesAndManualAlignE2e();
 };
 
 void ShellE2ETests::folderMergeToTextMergeRoundTrip()
@@ -1116,6 +1117,82 @@ void ShellE2ETests::viewersDeepEnhancementsE2e()
         QVERIFY2(foundExportDigest, "ExecutableCompareDialog should display PE/Export SHA-256 digest row");
     }
 #endif
+}
+
+void ShellE2ETests::textPatchRulesAndManualAlignE2e()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString leftPath = dir.filePath(QStringLiteral("shell_patch_left.txt"));
+    const QString rightPath = dir.filePath(QStringLiteral("shell_patch_right.txt"));
+    const QString patchPath = dir.filePath(QStringLiteral("shell_exported.patch"));
+    const QString sessionPath = dir.filePath(QStringLiteral("shell_text_v63.bfcsession"));
+
+    const QByteArray leftData = QByteArray("alpha\n[2026-12-13 08:00:00] code=1\ngamma\ndelta\n");
+    const QByteArray rightData = QByteArray("alpha\n[2026-12-13 09:30:00] code=2\ngamma\ndelta\n");
+    QVERIFY(writeBytes(leftPath, leftData));
+    QVERIFY(writeBytes(rightPath, rightData));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != nullptr);
+    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(textPage != nullptr);
+
+    textPage->setInputPath(false, leftPath);
+    textPage->setInputPath(true, rightPath);
+    textPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
+
+    // 1. Export unified patch & apply via Shell-hosted TextCompareDialog
+    QString err;
+    QVERIFY2(textPage->exportUnifiedPatchTo(patchPath, 2, &err), qPrintable(err));
+    const QString patchContent = QString::fromUtf8(readBytes(patchPath));
+    QVERIFY(patchContent.contains(QStringLiteral("@@ ")));
+    QVERIFY2(textPage->applyUnifiedPatchFromText(patchContent, false, false, &err), qPrintable(err));
+    QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
+    QCOMPARE(readBytes(leftPath), rightData);
+    QVERIFY2(textPage->applyUnifiedPatchFromText(patchContent, false, true, &err), qPrintable(err));
+    QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
+    QCOMPARE(readBytes(leftPath), leftData);
+
+    // 2. Set bookmarks, unimportant regex rule, and manual alignment -> save/reload via CompareWindow .bfcsession
+    auto* ignoreRegexEdit = textPage->findChild<QLineEdit*>(QStringLiteral("textIgnoreRegex"));
+    QVERIFY(ignoreRegexEdit != nullptr);
+    const QString isoRegex = QStringLiteral("\\b\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}:\\d{2}\\b");
+    ignoreRegexEdit->setText(isoRegex);
+    textPage->setTextBookmarks({qMakePair(1, quint64(1)), qMakePair(2, quint64(3))});
+    TextManualAlignment ma;
+    ma.kind = TextManualAlignment::AlignLines;
+    ma.firstLineA = 2;
+    ma.lastLineA = 2;
+    ma.firstLineB = 2;
+    ma.lastLineB = 2;
+    textPage->setManualAlignments({ma});
+    QCoreApplication::processEvents();
+
+    // Verify manual alignments are stripped when saving SessionDefaults (transient key)
+    const QJsonObject stripped = sessiondefaults::stripTransientKeys(textPage->workflowSessionState());
+    QVERIFY(!stripped.contains(QStringLiteral("textManualAlignments")));
+    QVERIFY(stripped.contains(QStringLiteral("textIgnoreRegex")));
+
+    QVERIFY2(window.saveCurrentSessionFile(sessionPath, true, &err), qPrintable(err));
+
+    CompareWindow reloaded;
+    reloaded.resize(1200, 760);
+    QVERIFY2(reloaded.loadSessionFile(sessionPath, &err), qPrintable(err));
+    auto* reloadedText = reloaded.findChild<TextCompareDialog*>();
+    QVERIFY(reloadedText != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(!reloadedText->isComparisonRunning(), 5000);
+    auto* reloadedRegex = reloadedText->findChild<QLineEdit*>(QStringLiteral("textIgnoreRegex"));
+    QVERIFY(reloadedRegex != nullptr);
+    QCOMPARE(reloadedRegex->text(), isoRegex);
+    QCOMPARE(reloadedText->textBookmarks().size(), 2);
+    QCOMPARE(reloadedText->manualAlignmentCount(), 1);
+    QVERIFY(reloadedText->manualAlignments().first() == ma);
 }
 
 int main(int argc, char** argv)

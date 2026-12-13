@@ -94,3 +94,62 @@ bool CompareWindow::resetActiveSessionDefault()
                8000);
     return true;
 }
+
+namespace comparewindow_detail {
+
+bool validateTextManualAlignments(const QJsonObject& state,
+                                  QSet<QString>* expectedKeys,
+                                  QString* error)
+{
+    const QJsonValue alignVal = state.value(QStringLiteral("textManualAlignments"));
+    if (alignVal.isUndefined()) {
+        return true;
+    }
+    if (expectedKeys) {
+        expectedKeys->insert(QStringLiteral("textManualAlignments"));
+    }
+    if (!alignVal.isArray() || alignVal.toArray().size() > 512) {
+        if (error) *error = text("工作区文本手工对齐列表无效。");
+        return false;
+    }
+    static const QSet<QString> kFields{
+        QStringLiteral("kind"),
+        QStringLiteral("firstLineA"),
+        QStringLiteral("lastLineA"),
+        QStringLiteral("firstLineB"),
+        QStringLiteral("lastLineB")
+    };
+    for (const QJsonValue& item : alignVal.toArray()) {
+        if (!item.isObject()) {
+            if (error) *error = text("工作区文本手工对齐项无效。");
+            return false;
+        }
+        const QJsonObject obj = item.toObject();
+        const QStringList keyList = obj.keys();
+        const QSet<QString> keys(keyList.cbegin(), keyList.cend());
+        if (keys != kFields) {
+            if (error) *error = text("工作区文本手工对齐字段无效。");
+            return false;
+        }
+        const QString kind = obj.value(QStringLiteral("kind")).toString();
+        if (kind != QLatin1String("align")
+            && kind != QLatin1String("isolate-left")
+            && kind != QLatin1String("isolate-right")) {
+            if (error) *error = text("工作区文本手工对齐类型无效。");
+            return false;
+        }
+        for (const char* lineKey : {"firstLineA", "lastLineA", "firstLineB", "lastLineB"}) {
+            const QJsonValue lv = obj.value(QString::fromLatin1(lineKey));
+            bool ok = false;
+            const QString raw = lv.isString() ? lv.toString() : QString();
+            raw.toULongLong(&ok, 10);
+            if (!ok || raw.startsWith(QLatin1Char('-'))) {
+                if (error) *error = text("工作区文本手工对齐行号无效。");
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+} // namespace comparewindow_detail

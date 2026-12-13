@@ -1,4 +1,5 @@
 #include "textcomparedialog_internal.h"
+#include "textrulepresets.h"
 
 using namespace textcomparedialog_detail;
 
@@ -313,8 +314,12 @@ void TextCompareDialog::setLineDetails(int row)
         detailAlignView_->setPlainText(prefixA + fullA + QLatin1Char('\n') + prefixB + fullB);
         QList<QTextEdit::ExtraSelection> sels;
         if (difference.lineA > 0 && difference.lineB > 0) {
-            const textcompare::InlineDifference inl = textcompare::compareInlineText(
+            const textcompare::InlineDifference rawInl = textcompare::compareInlineText(
                 leftText, rightText, comparedOptions_);
+            const textcompare::InlineDifference inl = difference.minor
+                ? rawInl
+                : textcompare::filterInlineByUnimportantRules(
+                    leftText, rightText, rawInl, comparedOptions_.ignorePatterns);
             const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
             QTextCharFormat redFmt;
             redFmt.setBackground(dark ? QColor(110, 38, 42) : QColor(255, 200, 204));
@@ -609,8 +614,12 @@ void TextCompareDialog::applyDifferenceHighlights(int row, bool moveCursor)
             const QString rightText = rightBlock.isValid() ? rightBlock.text() : current.textB;
             const textcompare::TextCompareOptions inlineOpts = current.minor
                 ? textcompare::TextCompareOptions() : comparedOptions_;
-            const textcompare::InlineDifference inlineDifference = textcompare::compareInlineText(
+            const textcompare::InlineDifference rawInline = textcompare::compareInlineText(
                 leftText, rightText, inlineOpts);
+            const textcompare::InlineDifference inlineDifference = current.minor
+                ? rawInline
+                : textcompare::filterInlineByUnimportantRules(
+                    leftText, rightText, rawInline, comparedOptions_.ignorePatterns);
             currentInlineDiff_ = inlineDifference;
             const int segmentCount = qMax(inlineDifference.rangesA.size(),
                                           inlineDifference.rangesB.size());
