@@ -143,9 +143,9 @@ bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sour
 
     if (leftInfo.isDir() && rightInfo.isDir()) {
         showFolderCompare();
-        auto* folder = qobject_cast<FolderCompareDialog*>(workflowStack_->currentWidget());
+        auto* folder = folderParentContract(workflowStack_->currentWidget());
         if (!folder || folder->rejectBusyDrop()) return false;
-        folder->dropFolders({leftPath, rightPath}, std::nullopt);
+        folder->handleDropPaths({leftPath, rightPath}, nullptr, QPointF(-1, -1), std::nullopt);
         return true;
     }
 
@@ -216,11 +216,11 @@ void CompareWindow::syncChildActions()
         if (!s.parentId.isEmpty()) {
             const int pIdx = sessionIndex(s.parentId);
             auto* folder = pIdx >= 0
-                ? qobject_cast<FolderCompareDialog*>(sessions_.at(pIdx).page)
+                ? folderParentContract(sessions_.at(pIdx).page)
                 : nullptr;
             if (folder) {
                 hasParent = true;
-                const FolderCompareDialog::FileItem item = folder->findByRel(s.relPath);
+                const WorkflowChildItem item = folder->findChildByRel(s.relPath);
                 canCopyRight = !item.leftPath.isEmpty();
                 canCopyLeft = !item.rightPath.isEmpty();
             }
@@ -325,23 +325,14 @@ bool CompareWindow::loadChildFile(int index,
     }
 
     QWidget* page = sessions_.at(index).page;
+    IWorkflowPage* wf = workflowContract(page);
     if (singleSide) {
-        if (targetWf == QLatin1String("text")) {
-            if (auto* td = qobject_cast<TextCompareDialog*>(page)) {
-                td->previewSingleSide(isRight, singlePath);
-            }
-        } else if (targetWf == QLatin1String("image")) {
-            if (auto* id = qobject_cast<ImageCompareDialog*>(page)) {
-                id->previewSingleSide(isRight, singlePath);
-            }
-        } else if (auto* bin = qobject_cast<BinaryComparePage*>(page)) {
-            bin->previewSingleSide(isRight, singlePath);
+        if (wf) {
+            wf->previewWorkflowSingleSide(isRight, singlePath);
         }
-    } else if (targetWf == QLatin1String("text")) {
-        if (auto* td = qobject_cast<TextCompareDialog*>(page)) {
-            td->openPair(leftPath, rightPath);
-        }
-    } else if (targetWf != QLatin1String("binary")) {
+    } else if (wf && wf->openWorkflowPair(leftPath, rightPath, true)) {
+        // Handled natively via IWorkflowPage contract
+    } else if (page && targetWf != QLatin1String("binary")) {
         auto setPath = [page](const QString& name, const QString& path) {
             if (QLineEdit* edit = page->findChild<QLineEdit*>(name)) {
                 edit->setText(path);
@@ -356,8 +347,6 @@ bool CompareWindow::loadChildFile(int index,
         setPath(targetWf + QStringLiteral("LeftPath"), leftPath);
         setPath(targetWf + QStringLiteral("RightPath"), rightPath);
         startWorkflowCompare(page);
-    } else if (auto* bin = qobject_cast<BinaryComparePage*>(page)) {
-        bin->openPair(leftPath, rightPath, true);
     }
 
     bindChild(index, parentId, relPath, leftPath, rightPath);
@@ -377,13 +366,13 @@ void CompareWindow::stepChildFile(int dir)
     }
     const int parentIdx = sessionIndex(parentId);
     auto* folder = parentIdx >= 0
-        ? qobject_cast<FolderCompareDialog*>(sessions_.at(parentIdx).page)
+        ? folderParentContract(sessions_.at(parentIdx).page)
         : nullptr;
     if (!folder) {
         detachChildren(parentId);
         return;
     }
-    if (folder->busy()) {
+    if (folder->isBusy()) {
         showStatus(text("父文件夹正在运行任务，请等待完成后再切换差异文件。"), 6000);
         return;
     }
@@ -391,7 +380,7 @@ void CompareWindow::stepChildFile(int dir)
         showStatus(text("请先结束当前子会话中的比较任务再切换文件。"), 6000);
         return;
     }
-    const FolderCompareDialog::FileItem next = folder->stepDiffFile(curRel, dir);
+    const WorkflowChildItem next = folder->stepDiffChild(curRel, dir);
     if (!next.valid()) {
         showStatus(dir > 0 ? text("已到达父文件夹最后一个差异文件。")
                            : text("已到达父文件夹第一个差异文件。"), 5000);
@@ -407,18 +396,18 @@ void CompareWindow::stepChildFile(int dir)
     const int existing = childIndex(parentId, next.relPath);
     if (existing >= 0 && existing != idx) {
         activateSession(existing);
-        folder->selectRel(next.relPath);
+        folder->selectChildByRel(next.relPath);
         int pos = 0;
         int total = 0;
-        folder->diffPos(next.relPath, &pos, &total);
+        folder->childDiffPosition(next.relPath, &pos, &total);
         showStatus(text("子会话 %1/%2：%3").arg(pos).arg(total).arg(sessions_.at(existing).title), 5000);
         return;
     }
     if (loadChildFile(idx, parentId, next.relPath, next.leftPath, next.rightPath)) {
-        folder->selectRel(next.relPath);
+        folder->selectChildByRel(next.relPath);
         int pos = 0;
         int total = 0;
-        folder->diffPos(next.relPath, &pos, &total);
+        folder->childDiffPosition(next.relPath, &pos, &total);
         showStatus(text("子会话 %1/%2：%3").arg(pos).arg(total).arg(sessions_.at(idx).title), 5000);
     }
 }
@@ -440,8 +429,8 @@ void CompareWindow::gotoParentFolder()
         return;
     }
     if (activateSession(parentIdx)) {
-        if (auto* folder = qobject_cast<FolderCompareDialog*>(sessions_.at(parentIdx).page)) {
-            folder->selectRel(curRel);
+        if (auto* folder = folderParentContract(sessions_.at(parentIdx).page)) {
+            folder->selectChildByRel(curRel);
         }
     }
 }
@@ -459,13 +448,13 @@ void CompareWindow::copyChildAndNext(bool toRight)
     }
     const int parentIdx = sessionIndex(parentId);
     auto* folder = parentIdx >= 0
-        ? qobject_cast<FolderCompareDialog*>(sessions_.at(parentIdx).page)
+        ? folderParentContract(sessions_.at(parentIdx).page)
         : nullptr;
     if (!folder) {
         detachChildren(parentId);
         return;
     }
-    if (folder->busy()) {
+    if (folder->isBusy()) {
         showStatus(text("父文件夹正在运行任务，请等待完成后再复制文件。"), 6000);
         return;
     }
@@ -480,9 +469,9 @@ void CompareWindow::copyChildAndNext(bool toRight)
                            text("放弃并复制"))) {
         return;
     }
-    const FolderCompareDialog::FileItem next = folder->stepDiffFile(curRel, 1);
+    const WorkflowChildItem next = folder->stepDiffChild(curRel, 1);
     QString error;
-    if (!folder->copyRel(curRel, toRight, &error)) {
+    if (!folder->copyChildByRel(curRel, toRight, &error)) {
         showStatus(error, 8000);
         QMessageBox::warning(this, text("复制文件失败"), error);
         return;
@@ -491,27 +480,27 @@ void CompareWindow::copyChildAndNext(bool toRight)
         const int existing = childIndex(parentId, next.relPath);
         if (existing >= 0 && existing != idx) {
             activateSession(existing);
-            folder->selectRel(next.relPath);
+            folder->selectChildByRel(next.relPath);
             showStatus((toRight ? text("已复制到右侧，已切换到下一差异文件：")
                                 : text("已复制到左侧，已切换到下一差异文件："))
                            + sessions_.at(existing).title, 5000);
             return;
         }
         if (loadChildFile(idx, parentId, next.relPath, next.leftPath, next.rightPath)) {
-            folder->selectRel(next.relPath);
+            folder->selectChildByRel(next.relPath);
             int pos = 0;
             int total = 0;
-            folder->diffPos(next.relPath, &pos, &total);
+            folder->childDiffPosition(next.relPath, &pos, &total);
             showStatus((toRight ? text("已复制到右侧；子会话 %1/%2：%3")
                                 : text("已复制到左侧；子会话 %1/%2：%3"))
                            .arg(pos).arg(total).arg(sessions_.at(idx).title), 5000);
         }
         return;
     }
-    const FolderCompareDialog::FileItem updated = folder->findByRel(curRel);
+    const WorkflowChildItem updated = folder->findChildByRel(curRel);
     if (updated.valid()) {
         loadChildFile(idx, parentId, updated.relPath, updated.leftPath, updated.rightPath);
-        folder->selectRel(updated.relPath);
+        folder->selectChildByRel(updated.relPath);
     }
     showStatus(toRight ? text("已复制到右侧；已到达父文件夹最后一个差异文件。")
                        : text("已复制到左侧；已到达父文件夹最后一个差异文件。"), 6000);
@@ -544,11 +533,11 @@ void CompareWindow::detachChildren(const QString& parentId,
                                    const QWidget* keepExisting)
 {
     if (parentId.isEmpty()) return;
-    const auto* keepFolder = qobject_cast<const FolderCompareDialog*>(keepExisting);
+    const auto* keepFolder = folderParentContract(keepExisting);
     for (int i = 0; i < sessions_.size(); ++i) {
         OpenSession& s = sessions_[i];
         if (s.parentId != parentId) continue;
-        if (keepFolder && !s.relPath.isEmpty() && keepFolder->findByRel(s.relPath).valid()) {
+        if (keepFolder && !s.relPath.isEmpty() && keepFolder->findChildByRel(s.relPath).valid()) {
             updateSessionTab(i);
             continue;
         }
@@ -577,8 +566,8 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath,
         const QString& targetPath = isRight ? rightPath : leftPath;
         if (workflowId == QLatin1String("text")) {
             openSession(QStringLiteral("text"));
-            if (auto* td = qobject_cast<TextCompareDialog*>(workflowStack_->currentWidget())) {
-                td->previewSingleSide(isRight, targetPath);
+            if (auto* wf = workflowContract(workflowStack_->currentWidget())) {
+                wf->previewWorkflowSingleSide(isRight, targetPath);
                 finishChild();
                 showStatus(text("已从") + sourceName + text("打开单侧文本内容预览。"), 6000);
                 return true;
@@ -586,18 +575,18 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath,
         }
         if (workflowId == QLatin1String("image")) {
             openSession(QStringLiteral("image"));
-            if (auto* id = qobject_cast<ImageCompareDialog*>(workflowStack_->currentWidget())) {
-                id->previewSingleSide(isRight, targetPath);
+            if (auto* wf = workflowContract(workflowStack_->currentWidget())) {
+                wf->previewWorkflowSingleSide(isRight, targetPath);
                 finishChild();
                 showStatus(text("已从") + sourceName + text("打开单侧图像预览。"), 6000);
                 return true;
             }
         }
         openSession(QStringLiteral("binary"));
-        if (auto* bin = qobject_cast<BinaryComparePage*>(workflowStack_->currentWidget())) {
-            bin->previewSingleSide(isRight, targetPath);
+        if (auto* wf = workflowContract(workflowStack_->currentWidget())) {
+            wf->previewWorkflowSingleSide(isRight, targetPath);
             finishChild();
-            bin->setStatusMessage(text("已从") + sourceName + text("打开单侧二进制预览。"));
+            wf->setDropStatus(text("已从") + sourceName + text("打开单侧二进制预览。"));
             return true;
         }
         return false;
@@ -630,11 +619,11 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath,
     }
 
     openSession(QStringLiteral("binary"));
-    if (auto* bin = qobject_cast<BinaryComparePage*>(workflowStack_->currentWidget())) {
+    if (auto* wf = workflowContract(workflowStack_->currentWidget())) {
         finishChild();
-        bin->setStatusMessage(text("已从") + sourceName
-                                  + text("载入两个文件，正在自动比较。"));
-        bin->openPair(leftPath, rightPath, true);
+        wf->setDropStatus(text("已从") + sourceName
+                          + text("载入两个文件，正在自动比较。"));
+        wf->openWorkflowPair(leftPath, rightPath, true);
         return true;
     }
     return false;
@@ -704,12 +693,12 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
     if (info.isDir()) {
         showFolderCompare();
         page = workflowStack_->currentWidget();
-        auto* folderPage = qobject_cast<FolderCompareDialog*>(page);
+        auto* folderPage = folderParentContract(page);
         if (!folderPage) {
             showStatus(text("当前页面无法接收文件夹拖放。"));
             return;
         }
-        folderPage->dropFolders({normalized}, rightSide);
+        folderPage->handleDropPaths({normalized}, nullptr, QPointF(-1, -1), rightSide);
         return;
     }
 
@@ -858,20 +847,21 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
 
 void CompareWindow::openFolderFiles(const QString& leftPath, const QString& rightPath)
 {
-    FolderCompareDialog* folder = qobject_cast<FolderCompareDialog*>(sender());
-    if (!folder && workflowStack_) {
-        folder = qobject_cast<FolderCompareDialog*>(workflowStack_->currentWidget());
+    QWidget* folderWidget = qobject_cast<QWidget*>(sender());
+    if (!folderParentContract(folderWidget) && workflowStack_) {
+        folderWidget = workflowStack_->currentWidget();
     }
+    IWorkflowPage* folder = folderParentContract(folderWidget);
     QString parentId;
     QString relPath;
-    if (folder) {
+    if (folder && folderWidget) {
         for (const OpenSession& s : sessions_) {
-            if (s.page == folder) {
+            if (s.page == folderWidget) {
                 parentId = s.sessionId;
                 break;
             }
         }
-        const FolderCompareDialog::FileItem item = folder->findFile(leftPath, rightPath);
+        const WorkflowChildItem item = folder->findChildByPaths(leftPath, rightPath);
         relPath = item.relPath;
     }
     if (relPath.isEmpty()) {
@@ -892,25 +882,28 @@ void CompareWindow::openFolderFiles(const QString& leftPath, const QString& righ
 
 void CompareWindow::openFolderAsText(const QString& leftPath, const QString& rightPath)
 {
-    FolderCompareDialog* folder = qobject_cast<FolderCompareDialog*>(sender());
-    if (!folder && workflowStack_) folder = qobject_cast<FolderCompareDialog*>(workflowStack_->currentWidget());
+    QWidget* folderWidget = qobject_cast<QWidget*>(sender());
+    if (!folderParentContract(folderWidget) && workflowStack_) {
+        folderWidget = workflowStack_->currentWidget();
+    }
+    IWorkflowPage* folder = folderParentContract(folderWidget);
     QString parentId;
     QString relPath;
-    if (folder) {
+    if (folder && folderWidget) {
         for (const OpenSession& s : sessions_) {
-            if (s.page == folder) { parentId = s.sessionId; break; }
+            if (s.page == folderWidget) { parentId = s.sessionId; break; }
         }
-        relPath = folder->findFile(leftPath, rightPath).relPath;
+        relPath = folder->findChildByPaths(leftPath, rightPath).relPath;
     }
     if (relPath.isEmpty()) relPath = QFileInfo(!leftPath.isEmpty() ? leftPath : rightPath).fileName();
     openSession(QStringLiteral("text"));
-    auto* td = qobject_cast<TextCompareDialog*>(workflowStack_->currentWidget());
-    if (!td) return;
+    auto* wf = workflowContract(workflowStack_->currentWidget());
+    if (!wf) return;
     if (leftPath.isEmpty() != rightPath.isEmpty()) {
         const bool isRight = leftPath.isEmpty();
-        td->previewSingleSide(isRight, isRight ? rightPath : leftPath);
+        wf->previewWorkflowSingleSide(isRight, isRight ? rightPath : leftPath);
     } else {
-        td->openPair(leftPath, rightPath);
+        wf->openWorkflowPair(leftPath, rightPath, true);
     }
     if (!parentId.isEmpty()) bindChild(activeSessionIndex(), parentId, relPath, leftPath, rightPath);
 }
@@ -926,8 +919,8 @@ void CompareWindow::openTextOffsets(const QString& leftPath,
                                     quint64 offsetB)
 {
     openSession(QStringLiteral("binary"));
-    if (auto* bin = qobject_cast<BinaryComparePage*>(workflowStack_->currentWidget())) {
-        bin->openAtOffsets(leftPath, rightPath, offsetA, offsetB);
+    if (auto* wf = workflowContract(workflowStack_->currentWidget())) {
+        wf->openWorkflowAtOffsets(leftPath, rightPath, offsetA, offsetB);
     }
 }
 

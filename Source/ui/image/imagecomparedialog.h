@@ -91,6 +91,11 @@ public:
         if (onInputsChanged) connect(this, &ImageCompareDialog::inputsChanged, receiver, [onInputsChanged]() { onInputsChanged(); });
         if (onBusyChanged) connect(this, &ImageCompareDialog::busyChanged, receiver, [onBusyChanged]() { onBusyChanged(); });
     }
+    bool previewWorkflowSingleSide(bool rightSide, const QString& path) override
+    {
+        previewSingleSide(rightSide, path);
+        return true;
+    }
     void previewSingleSide(bool rightSide, const QString& path);
     Q_INVOKABLE void inspectPixel(int x, int y);
     Q_INVOKABLE void setIgnoreColor(const QColor& color, bool enable = true);

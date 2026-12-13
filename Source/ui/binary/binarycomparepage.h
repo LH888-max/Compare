@@ -76,6 +76,26 @@ public:
                          const std::function<void()>& onInputsChanged,
                          const std::function<void()>& onBusyChanged,
                          const std::function<void()>& onDirtyChanged) override;
+    bool openWorkflowPair(const QString& leftPath,
+                          const QString& rightPath,
+                          bool autoStart = true) override
+    {
+        openPair(leftPath, rightPath, autoStart);
+        return true;
+    }
+    bool previewWorkflowSingleSide(bool rightSide, const QString& path) override
+    {
+        previewSingleSide(rightSide, path);
+        return true;
+    }
+    bool openWorkflowAtOffsets(const QString& leftPath,
+                               const QString& rightPath,
+                               quint64 offsetA,
+                               quint64 offsetB) override
+    {
+        openAtOffsets(leftPath, rightPath, offsetA, offsetB);
+        return true;
+    }
 
     // Public session & host API
     bool busy() const;

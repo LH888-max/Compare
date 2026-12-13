@@ -238,12 +238,6 @@ void CompareWindow::trackDirty(const QString& sessionId,
         if (index >= 0) updateSessionTab(index);
     };
     contract->bindHostSignals(this, onInputsChanged, onBusyChanged, onDirtyChanged);
-
-    if (auto* folder = qobject_cast<FolderCompareDialog*>(page)) {
-        connect(folder, &FolderCompareDialog::resultsReset, this, [this, sessionId, folder]() {
-            detachChildren(sessionId, folder);
-        });
-    }
 }
 
 void CompareWindow::setSessionDirty(const QString& sessionId)
@@ -486,97 +480,80 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
         initRight = st.value(QStringLiteral("binaryRightPath")).toString().trimmed();
     }
 
-    if (workflowId == QLatin1String("binary")) {
-        auto* page = new BinaryComparePage(workflowStack_, appMenus_);
-        connect(page, &BinaryComparePage::autoSessionRequested,
-                this, &CompareWindow::saveAutoSession);
-        return page;
-    }
-    if (workflowId == QLatin1String("folder") || workflowId == QLatin1String("foldersync")) {
-        FolderCompareDialog* page = new FolderCompareDialog(workflowStack_, appMenus_);
-        if (workflowId == QLatin1String("foldersync")) {
-            page->setSyncFocusedMode(true);
+    workflowfactory::HostBridge bridge;
+    bridge.receiver = this;
+    bridge.onAutoSessionRequested = [this]() { saveAutoSession(); };
+    bridge.onOpenFilesRequested = [this](QWidget* senderPage, const QString& leftPath, const QString& rightPath) {
+        Q_UNUSED(senderPage);
+        openFolderFiles(leftPath, rightPath);
+    };
+    bridge.onOpenAsTextRequested = [this](QWidget* senderPage, const QString& leftPath, const QString& rightPath) {
+        Q_UNUSED(senderPage);
+        openFolderAsText(leftPath, rightPath);
+    };
+    bridge.onFolderResultsReset = [this](QWidget* senderPage) {
+        for (const OpenSession& s : sessions_) {
+            if (s.page == senderPage) {
+                detachChildren(s.sessionId, senderPage);
+                return;
+            }
         }
-        connect(page, &FolderCompareDialog::openFilesRequested,
-                this, &CompareWindow::openFolderFiles);
-        connect(page, &FolderCompareDialog::openAsTextRequested,
-                this, &CompareWindow::openFolderAsText);
-        return page;
-    }
-    if (workflowId == QLatin1String("text")) {
-        TextCompareDialog* page = new TextCompareDialog(initLeft, initRight,
-                                                        workflowStack_, appMenus_);
-        connect(page, &TextCompareDialog::openOffsetsRequested,
-                this, &CompareWindow::openTextOffsets);
-        connect(page, &TextCompareDialog::openTextMergeRequested, this,
-                [this](const QString& leftPath, const QString& rightPath) {
-                    openSession(QStringLiteral("merge"));
-                    QWidget* cur = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
-                    if (auto* tm = qobject_cast<TextMergeDialog*>(cur)) {
-                        tm->startTwoWayMerge(leftPath, rightPath);
-                    }
-                });
-        return page;
-    }
-    if (workflowId == QLatin1String("merge")) {
-        return new TextMergeDialog(QString(), initLeft, initRight,
-                                   workflowStack_, appMenus_);
-    }
-    if (workflowId == QLatin1String("foldermerge")) {
-        auto* page = new FolderMergeDialog(QString(), initLeft, initRight,
-                                           workflowStack_, appMenus_);
-        QPointer<FolderMergeDialog> sourceMerge(page);
-        connect(page, &FolderMergeDialog::openTextMergeRequested, this,
-                [this, sourceMerge](const QString& basePath, const QString& leftPath,
-                                    const QString& rightPath, const QString& outputPath,
-                                    const QString& relPath) {
-                    openSession(QStringLiteral("merge"));
-                    QWidget* cur = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
-                    if (auto* tm = qobject_cast<TextMergeDialog*>(cur)) {
-                        if (!basePath.isEmpty()) tm->setInputPath(0, basePath);
-                        if (!leftPath.isEmpty()) tm->setInputPath(1, leftPath);
-                        if (!rightPath.isEmpty()) tm->setInputPath(2, rightPath);
-                        if (!outputPath.isEmpty()) tm->setOutputPath(outputPath);
-                        connect(tm, &TextMergeDialog::mergedFileSaved, this,
-                                [this, sourceMerge, relPath](const QString& savedPath) {
-                                    if (sourceMerge) {
-                                        sourceMerge->markRelativePathMerged(relPath, savedPath);
-                                        showStatus(text("已将合并结果回传到文件夹合并：%1").arg(relPath), 8000);
-                                    }
-                                });
-                        if (!leftPath.isEmpty() && !rightPath.isEmpty()) {
-                            tm->startMerge();
+    };
+    bridge.onOpenOffsetsRequested = [this](const QString& leftPath, const QString& rightPath,
+                                           quint64 offsetA, quint64 offsetB) {
+        openTextOffsets(leftPath, rightPath, offsetA, offsetB);
+    };
+    bridge.onOpenTwoWayMergeRequested = [this](const QString& leftPath, const QString& rightPath) {
+        openSession(QStringLiteral("merge"));
+        if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
+            wf->startWorkflowTwoWayMerge(leftPath, rightPath);
+        }
+    };
+    bridge.onOpenThreeWayMergeRequested =
+        [this](QWidget* senderPage, const QString& basePath, const QString& leftPath,
+               const QString& rightPath, const QString& outputPath, const QString& relPath) {
+            QPointer<QWidget> sourceMerge(senderPage);
+            openSession(QStringLiteral("merge"));
+            if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
+                wf->startWorkflowThreeWayMerge(
+                    basePath, leftPath, rightPath, outputPath, this,
+                    [this, sourceMerge, relPath](const QString& savedPath) {
+                        if (auto* srcWf = workflowContract(sourceMerge)) {
+                            srcWf->markWorkflowRelativePathMerged(relPath, savedPath);
+                            showStatus(text("已将合并结果回传到文件夹合并：%1").arg(relPath), 8000);
                         }
-                    }
-                });
-        return page;
+                    });
+            }
+        };
+    bridge.onOpenArchiveFilesRequested = [this](const QString& leftPath, const QString& rightPath) {
+        openArchiveFiles(leftPath, rightPath);
+    };
+
+    if (workflowId == QLatin1String("binary")) {
+        return workflowfactory::createBinaryPage(workflowStack_, appMenus_, bridge);
+    }
+    if (workflowId == QLatin1String("folder")
+        || workflowId == QLatin1String("foldersync")
+        || workflowId == QLatin1String("foldermerge")) {
+        return workflowfactory::createFolderPage(workflowId, initLeft, initRight,
+                                                 workflowStack_, appMenus_, bridge);
+    }
+    if (workflowId == QLatin1String("text") || workflowId == QLatin1String("merge")) {
+        return workflowfactory::createTextPage(workflowId, initLeft, initRight,
+                                               workflowStack_, appMenus_, bridge);
     }
     if (workflowId == QLatin1String("image")) {
-        return new ImageCompareDialog(initLeft, initRight,
-                                      workflowStack_, appMenus_);
-    }
-    if (workflowId == QLatin1String("archive")) {
-        ArchiveCompareDialog* page = new ArchiveCompareDialog(initLeft, initRight,
-                                                              workflowStack_, appMenus_);
-        connect(page, &ArchiveCompareDialog::openFilesRequested,
-                this, &CompareWindow::openArchiveFiles);
-        return page;
+        return workflowfactory::createImagePage(initLeft, initRight, workflowStack_, appMenus_);
     }
     if (workflowId == QLatin1String("table")) {
-        return new TableCompareDialog(initLeft, initRight,
-                                      workflowStack_, appMenus_);
+        return workflowfactory::createTablePage(initLeft, initRight, workflowStack_, appMenus_);
     }
-    if (workflowId == QLatin1String("executable")) {
-        return new ExecutableCompareDialog(initLeft, initRight,
-                                           workflowStack_, appMenus_);
-    }
-    if (workflowId == QLatin1String("media")) {
-        return new MediaCompareDialog(initLeft, initRight,
-                                      workflowStack_, appMenus_);
-    }
-    if (workflowId == QLatin1String("registry")) {
-        return new RegistryCompareDialog(initLeft, initRight,
-                                         workflowStack_, appMenus_);
+    if (workflowId == QLatin1String("archive")
+        || workflowId == QLatin1String("executable")
+        || workflowId == QLatin1String("media")
+        || workflowId == QLatin1String("registry")) {
+        return workflowfactory::createViewerPage(workflowId, initLeft, initRight,
+                                                 workflowStack_, appMenus_, bridge);
     }
     return 0;
 }
@@ -714,8 +691,8 @@ void CompareWindow::showClipboardCompare()
     if (idx < 0 || idx >= sessions_.size()) {
         return;
     }
-    if (auto* page = qobject_cast<TextCompareDialog*>(sessions_.at(idx).page)) {
-        page->enterClipboardMode();
+    if (auto* wf = workflowContract(sessions_.at(idx).page)) {
+        wf->enterWorkflowClipboardMode();
     }
 }
 

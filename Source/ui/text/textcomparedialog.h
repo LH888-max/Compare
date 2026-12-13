@@ -119,6 +119,24 @@ public:
                          const std::function<void()>& onInputsChanged,
                          const std::function<void()>& onBusyChanged,
                          const std::function<void()>& onDirtyChanged) override;
+    bool openWorkflowPair(const QString& leftPath,
+                          const QString& rightPath,
+                          bool autoStart = true) override
+    {
+        Q_UNUSED(autoStart);
+        openPair(leftPath, rightPath);
+        return true;
+    }
+    bool previewWorkflowSingleSide(bool rightSide, const QString& path) override
+    {
+        previewSingleSide(rightSide, path);
+        return true;
+    }
+    bool enterWorkflowClipboardMode() override
+    {
+        enterClipboardMode();
+        return true;
+    }
     bool saveDirty();
     void openPair(const QString& leftPath, const QString& rightPath);
     void previewSingleSide(bool rightSide, const QString& path);
