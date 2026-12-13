@@ -798,10 +798,9 @@ void BinaryComparePage::buildMenus(const workflowux::AppMenus& menus)
     searchMenu->addSeparator();
     searchMenu->addAction(jumpAction_);
     searchMenu->addSeparator();
-    searchMenu->addAction(toggleBookmarkAction_);
-    searchMenu->addAction(previousBookmarkAction_);
-    searchMenu->addAction(nextBookmarkAction_);
-    searchMenu->addAction(clearBookmarksAction_);
+    searchMenu->addAction(toggleBookmarkAction_); searchMenu->addAction(previousBookmarkAction_);
+    searchMenu->addAction(nextBookmarkAction_); searchMenu->addAction(clearBookmarksAction_);
+    setupV63BinaryActions(fileMenu, searchMenu);
 
     QMenu* viewMenu = menuBar_->addMenu(text("视图(V)"));
     viewMenu->addAction(differencesOnlyAction_);
@@ -2081,7 +2080,7 @@ void BinaryComparePage::setRunning(bool running)
     toggleBookmarkAction_->setEnabled(!running && hasCurrentLogicalOffset_);
     previousBookmarkAction_->setEnabled(!running && !bookmarks_.isEmpty());
     nextBookmarkAction_->setEnabled(!running && !bookmarks_.isEmpty());
-    clearBookmarksAction_->setEnabled(!running && !bookmarks_.isEmpty());
+    clearBookmarksAction_->setEnabled(!running && !bookmarks_.isEmpty()); syncV63BinaryActions(running);
     emit busyChanged();
 }
 

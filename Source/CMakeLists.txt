@@ -126,6 +126,8 @@ add_library(bfc_algorithms STATIC
     src/archivecomparer.h
     src/archiveextract.cpp
     src/archiveextract.h
+    src/binarypatch.cpp
+    src/binarypatch.h
     src/executablecomparer.cpp
     src/executablecomparer.h
     src/filecomparer.cpp
@@ -250,6 +252,8 @@ target_link_libraries(bfc_infrastructure
 add_library(bfc_application STATIC
     src/commandline.cpp
     src/commandline.h
+    src/commandline_v63.cpp
+    src/commandline_v63.h
     src/workflowrouter.cpp
     src/workflowrouter.h
 )
@@ -291,6 +295,7 @@ add_library(bfc_ui_binary STATIC
     ui/binary/binarycomparepage.cpp
     ui/binary/binarycomparepage.h
     ui/binary/binarycomparepage_ops.cpp
+    ui/binary/binarycomparepage_v63.cpp
     ui/binary/binaryreportdialog.cpp
     ui/binary/binaryreportdialog.h
     ui/binary/hexinspectorbar.cpp
@@ -581,6 +586,7 @@ endfunction()
 add_bfc_test(tests/t1_core/formatregistry_tests test_formatregistry formatregistry bfc_domain)
 
 add_bfc_test(tests/t1_core/text_edit_tests test_texteditfile texteditfile bfc_algorithms)
+add_bfc_test(tests/t1_core/binary_patch_tests test_binarypatch binarypatch bfc_algorithms)
 
 add_bfc_test(tests/t1_core/executable_tests test_executablecomparer executablecomparer bfc_algorithms)
 target_sources(test_executablecomparer PRIVATE tests/t1_core/executable_tests/test_version.rc)
