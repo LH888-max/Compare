@@ -1,0 +1,178 @@
+#include "foldercomparer.h"
+#include "folderincremental.h"
+#include "folderpatch.h"
+#include "textpatch.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+
+#include <iostream>
+
+namespace {
+
+bool require(bool condition, const char* message)
+{
+    if (!condition) {
+        std::cerr << "FAILED: " << message << std::endl;
+    }
+    return condition;
+}
+
+bool writeFile(const QString& path, const QByteArray& data)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(data) == data.size();
+}
+
+QByteArray readFile(const QString& path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+const foldercompare::FolderEntry* findEntry(const QVector<foldercompare::FolderEntry>& entries,
+                                            const QString& relPath)
+{
+    for (const auto& e : entries) {
+        if (e.relativePath.compare(relPath, Qt::CaseInsensitive) == 0) {
+            return &e;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    QCoreApplication app(argc, argv);
+    QTemporaryDir dir;
+    if (!require(dir.isValid(), "temporary directory should be valid")) {
+        return 1;
+    }
+    int failures = 0;
+
+    const QString leftRoot = dir.filePath(QStringLiteral("left"));
+    const QString rightRoot = dir.filePath(QStringLiteral("right"));
+
+    // 1. Rules compare: structured JSON normalization + unimportant regex pattern
+    failures += !require(writeFile(leftRoot + QStringLiteral("/cfg/app.json"),
+                                   QByteArray("{\"b\":2,\"a\":1}\n"))
+                         && writeFile(rightRoot + QStringLiteral("/cfg/app.json"),
+                                      QByteArray("{\n  \"a\": 1,\n  \"b\": 2\n}\n"))
+                         && writeFile(leftRoot + QStringLiteral("/logs/run.log"),
+                                      QByteArray("[2026-12-13 10:00:00] ok\n"))
+                         && writeFile(rightRoot + QStringLiteral("/logs/run.log"),
+                                      QByteArray("[2026-12-13 15:45:12] ok\n"))
+                         && writeFile(leftRoot + QStringLiteral("/src/main.txt"),
+                                      QByteArray("line1\noldValue\nline3\n"))
+                         && writeFile(rightRoot + QStringLiteral("/src/main.txt"),
+                                      QByteArray("line1\nnewValue\nline3\n"))
+                         && writeFile(leftRoot + QStringLiteral("/bin/data.bin"),
+                                      QByteArray("\x89PNG\0\0\x01\x02", 8))
+                         && writeFile(rightRoot + QStringLiteral("/bin/data.bin"),
+                                      QByteArray("\x89PNG\0\0\x03\x04", 8))
+                         && writeFile(leftRoot + QStringLiteral("/extra/only_left.txt"),
+                                      QByteArray("orphan\n")),
+                         "fixtures should be written");
+
+    foldercompare::FolderCompareOptions ruleOpts;
+    ruleOpts.compareContent = true;
+    ruleOpts.compareRules = true;
+    ruleOpts.rulesStructuredNormalize = true;
+    ruleOpts.rulesIgnorePatterns = {QStringLiteral("\\b\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\\b")};
+
+    const foldercompare::FolderCompareResult ruleRes = foldercompare::compareFolders(
+        leftRoot, rightRoot, ruleOpts);
+    const auto* jsonEntry = findEntry(ruleRes.entries, QStringLiteral("cfg/app.json"));
+    const auto* logEntry = findEntry(ruleRes.entries, QStringLiteral("logs/run.log"));
+    const auto* srcEntry = findEntry(ruleRes.entries, QStringLiteral("src/main.txt"));
+    const auto* binEntry = findEntry(ruleRes.entries, QStringLiteral("bin/data.bin"));
+    failures += !require(ruleRes.ok
+                         && jsonEntry && jsonEntry->status == foldercompare::Equal
+                         && logEntry && logEntry->status == foldercompare::Equal
+                         && srcEntry && srcEntry->status == foldercompare::Different
+                         && binEntry && binEntry->status == foldercompare::Different,
+                         "rules compare with structured JSON & ignore regex should classify json/log Equal and src/bin Different");
+
+    // 2. Folder multi-file Unified Patch & Cascade HTML Report (skip binary cleanly)
+    const QString patchOut = dir.filePath(QStringLiteral("folder.patch"));
+    foldercompare::FolderPatchSummary patchSummary;
+    QString err;
+    failures += !require(foldercompare::saveFolderUnifiedPatch(
+                             patchOut, ruleRes.entries, foldercompare::FolderPatchOptions(),
+                             &patchSummary, &err)
+                         && patchSummary.patchedFiles == 2
+                         && patchSummary.skippedBinaryFiles == 1,
+                         "saveFolderUnifiedPatch should export 2 text diffs (src/main.txt + only_left.txt) and skip 1 binary");
+    const textpatch::ParsedPatch parsedFolderPatch = textpatch::parseUnifiedPatch(
+        QString::fromUtf8(readFile(patchOut)));
+    failures += !require(parsedFolderPatch.ok && parsedFolderPatch.files.size() == 2,
+                         "exported multi-file folder patch should parse cleanly into 2 file entries");
+
+    const QString htmlOut = dir.filePath(QStringLiteral("cascade.html"));
+    foldercompare::CascadeHtmlSummary htmlSummary;
+    failures += !require(foldercompare::saveFolderCascadeReportHtml(
+                             htmlOut, leftRoot, rightRoot, ruleRes.entries,
+                             foldercompare::CascadeHtmlOptions(), &htmlSummary, &err)
+                         && htmlSummary.embeddedFileDiffs == 1
+                         && htmlSummary.skippedBinaryFiles == 1,
+                         "saveFolderCascadeReportHtml should embed 1 text file diff and skip 1 binary");
+    const QString htmlContent = QString::fromUtf8(readFile(htmlOut));
+    failures += !require(htmlContent.contains(QStringLiteral("<details class=\"filediff\""))
+                         && htmlContent.contains(QStringLiteral("src/main.txt"))
+                         && htmlContent.contains(QStringLiteral("+newValue"))
+                         && htmlContent.contains(QStringLiteral("#diff-1")),
+                         "cascade HTML report should include clickable anchor and collapsible file diff block");
+
+    // 3. Incremental subset refresh: single file becomes Equal, subdir adds a new file, untouched entry preserved
+    failures += !require(writeFile(leftRoot + QStringLiteral("/src/main.txt"),
+                                   QByteArray("line1\nnewValue\nline3\n"))
+                         && writeFile(rightRoot + QStringLiteral("/extra/added_right.txt"),
+                                      QByteArray("fresh\n")),
+                         "disk mutations for incremental refresh should succeed");
+
+    foldercompare::IncrementalRefreshRequest req;
+    req.relativeFilePaths = {QStringLiteral("src/main.txt")};
+    req.relativeDirPrefixes = {QStringLiteral("extra")};
+    const foldercompare::IncrementalRefreshResult incRes = foldercompare::refreshFolderSubset(
+        leftRoot, rightRoot, ruleRes.entries, req, ruleOpts);
+    const auto* refreshedSrc = findEntry(incRes.mergedEntries, QStringLiteral("src/main.txt"));
+    const auto* addedRight = findEntry(incRes.mergedEntries, QStringLiteral("extra/added_right.txt"));
+    const auto* keptJson = findEntry(incRes.mergedEntries, QStringLiteral("cfg/app.json"));
+    failures += !require(incRes.ok
+                         && incRes.refreshedItems == 2
+                         && incRes.addedItems == 1
+                         && incRes.removedItems == 0
+                         && refreshedSrc && refreshedSrc->status == foldercompare::Equal
+                         && addedRight && addedRight->status == foldercompare::RightOnly
+                         && keptJson && keptJson->status == foldercompare::Equal,
+                         "refreshFolderSubset should update targeted file & subdir in-place while preserving untouched entries");
+
+    // 4. Deleting a file on both sides removes it on incremental refresh
+    failures += !require(QFile::remove(leftRoot + QStringLiteral("/extra/only_left.txt")),
+                         "remove left orphan should succeed");
+    foldercompare::IncrementalRefreshRequest rmReq;
+    rmReq.relativeFilePaths = {QStringLiteral("extra/only_left.txt")};
+    const foldercompare::IncrementalRefreshResult rmRes = foldercompare::refreshFolderSubset(
+        leftRoot, rightRoot, incRes.mergedEntries, rmReq, ruleOpts);
+    failures += !require(rmRes.ok
+                         && rmRes.removedItems == 1
+                         && findEntry(rmRes.mergedEntries, QStringLiteral("extra/only_left.txt")) == nullptr,
+                         "incremental refresh should remove entries deleted from both sides");
+
+    // 5. Snapshot mode rejects incremental refresh cleanly
+    const foldercompare::IncrementalRefreshResult snapReject = foldercompare::refreshFolderSubset(
+        dir.filePath(QStringLiteral("a.bfcsnap")), rightRoot, rmRes.mergedEntries, rmReq, ruleOpts);
+    failures += !require(!snapReject.ok && !snapReject.error.isEmpty(),
+                         "incremental refresh should reject .bfcsnap snapshot paths with Chinese error");
+
+    if (failures == 0) {
+        std::cout << "All folder incremental refresh, cascade report, and patch tests passed" << std::endl;
+    }
+    return failures == 0 ? 0 : 1;
+}

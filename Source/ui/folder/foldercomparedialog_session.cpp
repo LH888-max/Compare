@@ -28,6 +28,23 @@ void FolderCompareDialog::initShellMenus(workflowux::CompareShell* shell,
     exportPdfAction_->setObjectName(QStringLiteral("folderExportPdfAction"));
     exportPdfAction_->setEnabled(false);
     connect(exportPdfAction_, &QAction::triggered, this, &FolderCompareDialog::promptExportPdf);
+    exportCascadeHtmlAction_ = new QAction(text("导出级联 HTML 报告 (含子文件差异)..."), shell);
+    exportCascadeHtmlAction_->setObjectName(QStringLiteral("folderExportCascadeHtmlAction"));
+    exportCascadeHtmlAction_->setEnabled(false);
+    connect(exportCascadeHtmlAction_, &QAction::triggered,
+            this, &FolderCompareDialog::promptExportCascadeHtml);
+    exportFolderPatchAction_ = new QAction(text("导出多文件差异补丁 (.patch)..."), shell);
+    exportFolderPatchAction_->setObjectName(QStringLiteral("folderExportPatchAction"));
+    exportFolderPatchAction_->setEnabled(false);
+    connect(exportFolderPatchAction_, &QAction::triggered,
+            this, &FolderCompareDialog::promptExportFolderPatch);
+    refreshSelectedAction_ = new QAction(text("刷新选中项/子目录"), shell);
+    refreshSelectedAction_->setObjectName(QStringLiteral("folderRefreshSelectedAction"));
+    refreshSelectedAction_->setShortcut(QKeySequence(QStringLiteral("Shift+F5")));
+    refreshSelectedAction_->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    refreshSelectedAction_->setEnabled(false);
+    connect(refreshSelectedAction_, &QAction::triggered,
+            this, &FolderCompareDialog::refreshSelectedSubset);
     auto* saveLeftSnapAct = new QAction(text("保存左侧目录快照 (.bfcsnap)..."), this);
     saveLeftSnapAct->setObjectName(QStringLiteral("folderSaveLeftSnapshotAction"));
     connect(saveLeftSnapAct, &QAction::triggered, this, [this]() { saveSnapshot(false); });
@@ -47,6 +64,8 @@ void FolderCompareDialog::initShellMenus(workflowux::CompareShell* shell,
                           {QString(), nullptr, loadLeftSnapAct},
                           {QString(), nullptr, loadRightSnapAct},
                           {text("导出报告..."), exportButton_},
+                          {QString(), nullptr, exportCascadeHtmlAction_},
+                          {QString(), nullptr, exportFolderPatchAction_},
                           {QString(), nullptr, printPreviewAction_},
                           {QString(), nullptr, exportPdfAction_}};
     auto* selectLeftNewerAct = new QAction(text("选中左侧较新文件"), this);
@@ -103,7 +122,8 @@ void FolderCompareDialog::initShellMenus(workflowux::CompareShell* shell,
                           {QString(), nullptr, leftNewerAct},
                           {QString(), nullptr, rightNewerAct},
                           {text("结构"), structureButton_}, {text("展开全部"), expandButton_},
-                          {text("折叠全部"), collapseButton_}, {text("刷新"), refreshButton_}};
+                          {text("折叠全部"), collapseButton_}, {text("刷新"), refreshButton_},
+                          {QString(), nullptr, refreshSelectedAction_}};
     shellCommands.tools = {{text("高级规则"), advancedButton_}, {text("名称过滤"), filtersButton_},
                            {text("文件夹同步"), syncButton_}, {text("暂停/继续操作"), pauseOperationsButton_},
                            {text("重试失败项"), retryOperationsButton_}, {text("恢复未完成任务"), resumeOperationsButton_},
@@ -156,6 +176,12 @@ QJsonObject FolderCompareDialog::sessionState() const
         state.insert(QStringLiteral("folderRulesIgnoreCase"), rulesIgnoreCaseCheck_->isChecked());
         state.insert(QStringLiteral("folderRulesIgnoreEol"), rulesIgnoreEolCheck_->isChecked());
         state.insert(QStringLiteral("folderRulesIgnoreComments"), rulesIgnoreCommentsCheck_->isChecked());
+        if (rulesStructuredCheck_) {
+            state.insert(QStringLiteral("folderRulesStructured"), rulesStructuredCheck_->isChecked());
+        }
+        if (rulesIgnoreRegexEdit_ && !rulesIgnoreRegexEdit_->text().trimmed().isEmpty()) {
+            state.insert(QStringLiteral("folderRulesIgnoreRegex"), rulesIgnoreRegexEdit_->text().trimmed());
+        }
     }
     if (quickFilterEdit_ && !quickFilterEdit_->text().isEmpty()) {
         state.insert(QStringLiteral("folderQuickFilter"), quickFilterEdit_->text());
@@ -195,6 +221,12 @@ bool FolderCompareDialog::restoreState(const QJsonObject& state, QString* error)
     }
     if (rulesIgnoreCommentsCheck_) {
         rulesIgnoreCommentsCheck_->setChecked(state.value(QStringLiteral("folderRulesIgnoreComments")).toBool(false));
+    }
+    if (rulesStructuredCheck_) {
+        rulesStructuredCheck_->setChecked(state.value(QStringLiteral("folderRulesStructured")).toBool(false));
+    }
+    if (rulesIgnoreRegexEdit_) {
+        rulesIgnoreRegexEdit_->setText(state.value(QStringLiteral("folderRulesIgnoreRegex")).toString());
     }
     expandArchivesCheck_->setChecked(state.value(QStringLiteral("folderExpandArchives")).toBool(false));
     syncBackupCheck_->setChecked(state.value(QStringLiteral("folderSyncBackup")).toBool(syncFocusedMode_));

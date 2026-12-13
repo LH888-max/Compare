@@ -734,6 +734,7 @@ bool CompareWindow::validateWorkspaceForWindow(
                 }
                 expectedKeys.insert(QStringLiteral("folderQuickFilter"));
             }
+            if (!validateFolderV63State(entry.state, &expectedKeys, error)) return false;
             const QJsonValue syncOpVal = entry.state.value(QStringLiteral("folderSyncOperation"));
             if (!syncOpVal.isUndefined()) {
                 const int v = syncOpVal.toInt(-1);

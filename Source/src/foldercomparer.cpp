@@ -457,6 +457,8 @@ foldercompare::EntryStatus compareContentsByRules(const FilePair& pair,
     textOpts.ignoreCase = options.rulesIgnoreCase;
     textOpts.compareEol = !options.rulesIgnoreEol;
     textOpts.ignoreComments = options.rulesIgnoreComments;
+    if (options.rulesStructuredNormalize) textOpts.structuredFormat = textcompare::StructuredFormat::Auto;
+    textOpts.ignorePatterns = options.rulesIgnorePatterns;
     textOpts.maxDifferences = 1;
     textOpts.stopAfterMaxDifferences = true;
     const textcompare::TextCompareResult res = textcompare::compareTextFiles(

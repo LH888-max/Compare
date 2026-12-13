@@ -435,6 +435,9 @@ inline bool readSetting64(QSettings* settings, const QString& key, quint64* valu
 bool validateTextManualAlignments(const QJsonObject& state,
                                   QSet<QString>* expectedKeys,
                                   QString* error);
+bool validateFolderV63State(const QJsonObject& state,
+                            QSet<QString>* expectedKeys,
+                            QString* error);
 
 } // namespace comparewindow_detail
 

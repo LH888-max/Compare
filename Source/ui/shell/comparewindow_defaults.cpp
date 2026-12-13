@@ -152,4 +152,27 @@ bool validateTextManualAlignments(const QJsonObject& state,
     return true;
 }
 
+bool validateFolderV63State(const QJsonObject& state,
+                            QSet<QString>* expectedKeys,
+                            QString* error)
+{
+    const QJsonValue structuredVal = state.value(QStringLiteral("folderRulesStructured"));
+    if (!structuredVal.isUndefined()) {
+        if (!structuredVal.isBool()) {
+            if (error) *error = text("工作区文件夹结构化规则参数无效。");
+            return false;
+        }
+        if (expectedKeys) expectedKeys->insert(QStringLiteral("folderRulesStructured"));
+    }
+    const QJsonValue regexVal = state.value(QStringLiteral("folderRulesIgnoreRegex"));
+    if (!regexVal.isUndefined()) {
+        if (!regexVal.isString() || regexVal.toString().size() > 4096) {
+            if (error) *error = text("工作区文件夹不重要文本正则参数无效。");
+            return false;
+        }
+        if (expectedKeys) expectedKeys->insert(QStringLiteral("folderRulesIgnoreRegex"));
+    }
+    return true;
+}
+
 } // namespace comparewindow_detail
