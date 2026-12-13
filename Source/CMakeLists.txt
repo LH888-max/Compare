@@ -319,7 +319,11 @@ add_library(bfc_ui_binary STATIC
     ui/binary/binary_factory.cpp
     ui/binary/binarycomparepage.cpp
     ui/binary/binarycomparepage.h
+    ui/binary/binarycomparepage_compare.cpp
     ui/binary/binarycomparepage_ops.cpp
+    ui/binary/binarycomparepage_search.cpp
+    ui/binary/binarycomparepage_state.cpp
+    ui/binary/binarycomparepage_ui.cpp
     ui/binary/binarycomparepage_v63.cpp
     ui/binary/binaryreportdialog.cpp
     ui/binary/binaryreportdialog.h
@@ -329,6 +333,10 @@ add_library(bfc_ui_binary STATIC
     ui/binary/hexsearchbar.h
     ui/binary/hexviewwidget.cpp
     ui/binary/hexviewwidget.h
+    ui/binary/hexviewwidget_edit.cpp
+    ui/binary/hexviewwidget_input.cpp
+    ui/binary/hexviewwidget_internal.h
+    ui/binary/hexviewwidget_paint.cpp
 )
 target_include_directories(bfc_ui_binary PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary")
 target_compile_options(bfc_ui_binary PRIVATE /utf-8)
@@ -345,16 +353,26 @@ add_library(bfc_ui_text STATIC
     ui/text/textcomparedialog.cpp
     ui/text/textcomparedialog.h
     ui/text/textcomparedialog_edit.cpp
+    ui/text/textcomparedialog_inline.cpp
     ui/text/textcomparedialog_internal.h
     ui/text/textcomparedialog_preview.cpp
+    ui/text/textcomparedialog_preview.h
+    ui/text/textcomparedialog_session.cpp
+    ui/text/textcomparedialog_signals.cpp
     ui/text/textcomparedialog_task.cpp
+    ui/text/textcomparedialog_ui.cpp
     ui/text/textcomparedialog_v63.cpp
+    ui/text/textcomparedialog_widgets.h
     ui/text/texteditdialog.cpp
     ui/text/texteditdialog.h
+    ui/text/texteditdialog_ops.cpp
     ui/text/textfindbar.cpp
     ui/text/textfindbar.h
     ui/text/textmergedialog.cpp
     ui/text/textmergedialog.h
+    ui/text/textmergedialog_internal.h
+    ui/text/textmergedialog_ops.cpp
+    ui/text/textmergedialog_state.cpp
     ui/text/textpatchdialog.cpp
     ui/text/textpatchdialog.h
     ui/text/textrulepresetsdialog.cpp

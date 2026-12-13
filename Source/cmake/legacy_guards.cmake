@@ -491,20 +491,11 @@ endforeach()
 #      by > 30 lines (or <= 800) must lower/remove their ceiling so the monolith never regrows.
 set(BFC_NEW_FILE_MAX_LINES 800)
 set(BFC_LEGACY_LINE_CEILINGS
-    "ui/binary/binarycomparepage.cpp|2099|v6.3.1-4"
-    "ui/binary/hexviewwidget.cpp|1955|v6.3.1-4"
-    "ui/text/textmergedialog.cpp|1779|v6.3.1-4"
-    "ui/text/textcomparedialog.cpp|1776|v6.3.1-4"
-    "ui/text/textcomparedialog_internal.h|1562|v6.3.1-4"
-    "ui/text/textcomparedialog_edit.cpp|1511|v6.3.1-4"
-    "ui/text/textcomparedialog_task.cpp|1449|v6.3.1-4"
     "ui/kit/apptheme.cpp|1430|v6.3.1-5"
     "ui/shell/comparewindow.cpp|1128|v6.3.1-5"
     "ui/viewers/archivecomparedialog.cpp|953|v6.3.1-5"
-    "ui/binary/binarycomparepage_ops.cpp|1072|v6.3.1-4"
     "ui/shell/comparewindow_sessions.cpp|975|v6.3.1-5"
     "ui/shell/comparewindow_navigation.cpp|935|v6.3.1-5"
-    "ui/text/texteditdialog.cpp|867|v6.3.1-4"
     "ui/kit/workflowux.cpp|855|v6.3.1-5"
     "ui/folder/foldermergedialog.cpp|810|v6.3.1-5"
 )

@@ -27,6 +27,7 @@ class TextSyntaxHighlighter;
 class TextEditDialog;
 class TextFindBar;
 class TextAlignController;
+struct TextCompareUiCtx;
 class QCheckBox;
 class QCloseEvent;
 class QComboBox;
@@ -302,6 +303,9 @@ private:
     void saveManualAlignmentsToJson(QJsonObject* state) const;
     void restoreManualAlignmentsFromJson(const QJsonObject& state);
     void maybeClearAlignForCompare();
+    void buildWorkspaceLayout(TextCompareUiCtx* ctx, const workflowux::AppMenus& appMenus);
+    void buildMenusAndShell(TextCompareUiCtx* ctx, const workflowux::AppMenus& appMenus);
+    void connectDialogSignals(const TextCompareUiCtx& ctx);
 
     QComboBox* leftEdit_;
     QComboBox* rightEdit_;

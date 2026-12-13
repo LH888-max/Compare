@@ -1,0 +1,578 @@
+#ifndef TEXTCOMPAREDIALOG_PREVIEW_H
+#define TEXTCOMPAREDIALOG_PREVIEW_H
+
+class TextPreviewEdit;
+
+class LineArea : public QWidget {
+public:
+    LineArea(TextPreviewEdit* editor, const QString& objectName);
+    QSize sizeHint() const override;
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+
+private:
+    TextPreviewEdit* editor_;
+};
+
+class TextPreviewEdit : public QPlainTextEdit {
+public:
+    struct CopyMarker {
+        int blockNumber;
+        int differenceRow;
+        bool enabled;
+        QString toolTip;
+    };
+
+    TextPreviewEdit(const QString& lineNumberObjectName,
+                    const QString& copyButtonObjectName,
+                    Qt::ArrowType copyArrow,
+                    QWidget* parent)
+        : QPlainTextEdit(parent), lineNumberArea_(new LineArea(this,
+                                                                        lineNumberObjectName)),
+          copyButton_(new QToolButton(lineNumberArea_)),
+          copyName_(copyButtonObjectName)
+    {
+        copyButton_->setObjectName(copyButtonObjectName);
+        copyIcon_ = apptheme::icon(
+            copyArrow == Qt::RightArrow ? apptheme::IconId::CopyRight : apptheme::IconId::CopyLeft);
+        copyButton_->setIcon(copyIcon_);
+        copyButton_->setIconSize(QSize(14, 14));
+        copyButton_->setAutoRaise(true);
+        copyButton_->setFixedSize(18, 18);
+        copyButton_->setFocusPolicy(Qt::StrongFocus);
+        copyButton_->setStyleSheet(QStringLiteral(
+            "QToolButton { background: transparent; border: 1px solid transparent; "
+            "border-radius: 5px; padding: 0; }"
+            "QToolButton:hover { background: rgba(37, 99, 235, 34); "
+            "border-color: rgba(37, 99, 235, 115); }"
+            "QToolButton:focus { border: 1px solid #2563EB; }"));
+        copyButton_->setProperty("textDifferenceRow", -1);
+        copyButton_->hide();
+        connect(copyButton_, &QToolButton::clicked, this, [this]() {
+            if (copyActivated_) {
+                copyActivated_(copyButton_->property("textDifferenceRow").toInt());
+            }
+        });
+        connect(this, &QPlainTextEdit::blockCountChanged,
+                this, [this]() { setLineWidth(); });
+        connect(this, &QPlainTextEdit::updateRequest,
+                this, [this](const QRect& rect, int dy) {
+            if (dy != 0) {
+                lineNumberArea_->scroll(0, dy);
+            } else {
+                lineNumberArea_->update(0, rect.y(), lineNumberArea_->width(), rect.height());
+            }
+            if (rect.contains(viewport()->rect())) {
+                setLineWidth();
+            }
+            placeCopy();
+        });
+        setLineWidth();
+    }
+
+    void setEmptySide(bool empty)
+    {
+        if (emptySide_ == empty) return;
+        emptySide_ = empty;
+        setProperty("emptySide", empty);
+        viewport()->update();
+    }
+
+    int lineWidth() const
+    {
+        if (!lineNumbersVisible_) {
+            return copyButton_->width() + 24;
+        }
+        quint64 maximumLine = static_cast<quint64>((std::max)(1, blockCount()));
+        for (quint64 line : sourceLines_) {
+            maximumLine = (std::max)(maximumLine, line);
+        }
+        int digits = 1;
+        while (maximumLine >= 10) {
+            maximumLine /= 10;
+            ++digits;
+        }
+        return 48 + fontMetrics().horizontalAdvance(QLatin1Char('9')) * digits;
+    }
+
+    void setLineNumbers(bool visible)
+    {
+        if (lineNumbersVisible_ == visible) return;
+        lineNumbersVisible_ = visible;
+        lineNumberArea_->setProperty("lineNumbersVisible", visible);
+        setLineWidth();
+        const QRect contents = contentsRect();
+        lineNumberArea_->setGeometry(QRect(contents.left(), contents.top(),
+                                           lineWidth(), contents.height()));
+        lineNumberArea_->update();
+        placeCopy();
+    }
+
+    void setSourceLines(const QVector<quint64>& sourceLines)
+    {
+        sourceLines_ = sourceLines;
+        setLineWidth();
+        lineNumberArea_->update();
+    }
+
+    quint64 sourceLineAt(int blockNumber) const
+    {
+        if (blockNumber >= 0 && blockNumber < sourceLines_.size()) {
+            return sourceLines_.at(blockNumber);
+        }
+        return static_cast<quint64>(blockNumber + 1);
+    }
+
+    void setBookmarks(const QMap<int, quint64>& bookmarks)
+    {
+        bookmarks_ = bookmarks;
+        lineNumberArea_->update();
+    }
+
+    void setAlignLines(const QSet<quint64>& lines)
+    {
+        manualAlignmentLines_ = lines;
+        lineNumberArea_->update();
+    }
+
+    quint64 maximumSourceLine() const
+    {
+        quint64 maximum = 0;
+        for (quint64 line : sourceLines_) {
+            maximum = (std::max)(maximum, line);
+        }
+        return maximum;
+    }
+
+    void setAlignHandler(
+        const std::function<bool(quint64)>& handler)
+    {
+        manualAlignmentTargetActivated_ = handler;
+    }
+
+    void setVisibleBlocks(const QVector<bool>& visibleBlocks)
+    {
+        const int blockCount = document()->blockCount();
+        foldedRunLengths_.fill(0, blockCount);
+        QVector<bool> effectiveVisibility(blockCount, true);
+        int runIndex = 0;
+        while (runIndex < blockCount) {
+            if (runIndex >= visibleBlocks.size() || visibleBlocks.at(runIndex)) {
+                ++runIndex;
+                continue;
+            }
+            const int runStart = runIndex;
+            while (runIndex < blockCount && runIndex < visibleBlocks.size()
+                   && !visibleBlocks.at(runIndex)) {
+                ++runIndex;
+            }
+            foldedRunLengths_[runStart] = runIndex - runStart;
+            for (int hidden = runStart + 1; hidden < runIndex; ++hidden) {
+                effectiveVisibility[hidden] = false;
+            }
+        }
+
+        QTextBlock block = document()->firstBlock();
+        int index = 0;
+        while (block.isValid()) {
+            const bool visible = effectiveVisibility.value(index, true);
+            block.setVisible(visible);
+            block.setLineCount(visible ? 1 : 0);
+            block.setUserState(foldedRunLengths_.value(index, 0) > 0
+                                   ? foldedRunLengths_.at(index) : -1);
+            block = block.next();
+            ++index;
+        }
+        document()->markContentsDirty(0, document()->characterCount());
+        viewport()->update();
+        lineNumberArea_->update();
+        placeCopy();
+    }
+
+    void setFoldHandler(const std::function<void(int)>& handler)
+    {
+        foldActivated_ = handler;
+    }
+
+    int foldedCount(int blockNumber) const
+    {
+        return foldedRunLengths_.value(blockNumber, 0);
+    }
+
+    bool expandFoldAt(int blockNumber)
+    {
+        const int count = foldedCount(blockNumber);
+        if (count <= 0) return false;
+        QTextBlock block = document()->findBlockByNumber(blockNumber);
+        for (int index = 0; index < count && block.isValid(); ++index) {
+            block.setVisible(true);
+            block.setLineCount(1);
+            block.setUserState(-1);
+            block = block.next();
+        }
+        foldedRunLengths_[blockNumber] = 0;
+        document()->markContentsDirty(0, document()->characterCount());
+        viewport()->update();
+        lineNumberArea_->update();
+        placeCopy();
+        return true;
+    }
+
+    void setCopyHandler(const std::function<void(int)>& handler)
+    {
+        copyActivated_ = handler;
+    }
+
+    void setFocusHandler(const std::function<void()>& handler)
+    {
+        focusActivated_ = handler;
+    }
+
+    void setCopyAction(int blockNumber,
+                       bool enabled,
+                       const QString& toolTip)
+    {
+        QVector<CopyMarker> markers;
+        if (blockNumber >= 0) {
+            CopyMarker marker;
+            marker.blockNumber = blockNumber;
+            marker.differenceRow = 0;
+            marker.enabled = enabled;
+            marker.toolTip = toolTip;
+            markers.append(marker);
+        }
+        setCopyActions(markers);
+    }
+
+    void setCopyActions(const QVector<CopyMarker>& markers)
+    {
+        copyMarkers_ = markers;
+        while (extraCopyButtons_.size() + 1 < copyMarkers_.size()) {
+            QToolButton* button = new QToolButton(lineNumberArea_);
+            button->setObjectName(copyName_ + QStringLiteral("_section%1")
+                                      .arg(extraCopyButtons_.size() + 2));
+            button->setIcon(copyIcon_);
+            button->setIconSize(QSize(16, 16));
+            button->setAutoRaise(true);
+            button->setFixedSize(18, 18);
+            button->setFocusPolicy(Qt::StrongFocus);
+            button->setStyleSheet(copyButton_->styleSheet());
+            button->setAccessibleName(copyAccessibleName_);
+            button->setProperty("textDifferenceRow", -1);
+            button->hide();
+            connect(button, &QToolButton::clicked, this, [this, button]() {
+                if (copyActivated_) {
+                    copyActivated_(button->property("textDifferenceRow").toInt());
+                }
+            });
+            extraCopyButtons_.append(button);
+        }
+
+        QList<QToolButton*> buttons;
+        buttons.append(copyButton_);
+        for (QToolButton* button : extraCopyButtons_) {
+            buttons.append(button);
+        }
+        for (int i = 0; i < buttons.size(); ++i) {
+            QToolButton* button = buttons.at(i);
+            if (i >= copyMarkers_.size()) {
+                button->setProperty("textDifferenceRow", -1);
+                button->hide();
+                continue;
+            }
+            const CopyMarker& marker = copyMarkers_.at(i);
+            button->setEnabled(marker.enabled);
+            button->setToolTip(marker.toolTip);
+            button->setAccessibleDescription(marker.toolTip);
+            button->setAccessibleName(copyAccessibleName_);
+            button->setProperty("textDifferenceRow", marker.differenceRow);
+        }
+        placeCopy();
+    }
+
+    void setCopyName(const QString& name)
+    {
+        copyAccessibleName_ = name;
+        copyButton_->setAccessibleName(name);
+        for (QToolButton* button : extraCopyButtons_) {
+            button->setAccessibleName(name);
+        }
+    }
+
+    QToolButton* copyButton() const
+    {
+        return copyButton_;
+    }
+
+    void placeCopy()
+    {
+        QList<QToolButton*> buttons;
+        buttons.append(copyButton_);
+        for (QToolButton* button : extraCopyButtons_) {
+            buttons.append(button);
+        }
+        for (int i = 0; i < buttons.size(); ++i) {
+            QToolButton* button = buttons.at(i);
+            if (i >= copyMarkers_.size()) {
+                button->hide();
+                continue;
+            }
+            const int blockNumber = copyMarkers_.at(i).blockNumber;
+            if (blockNumber < 0) {
+                button->hide();
+                continue;
+            }
+            const int centerY = blockCenterY(blockNumber);
+            if (centerY < 0 || centerY >= lineNumberArea_->height()) {
+                button->hide();
+                continue;
+            }
+            button->move(lineNumberArea_->width() - button->width() - 1,
+                         centerY - button->height() / 2);
+            button->show();
+            button->raise();
+        }
+    }
+
+    int blockCenterY(int blockNumber) const
+    {
+        const QTextBlock block = document()->findBlockByNumber(blockNumber);
+        if (!block.isValid() || !block.isVisible()) {
+            return -1;
+        }
+        const QTextCursor cursor(block);
+        const QRect rect = cursorRect(cursor);
+        return rect.center().y();
+    }
+
+    int blockTopY(int blockNumber) const
+    {
+        const QTextBlock block = document()->findBlockByNumber(blockNumber);
+        if (!block.isValid() || !block.isVisible()) {
+            return -1;
+        }
+        return qRound(blockBoundingGeometry(block).translated(contentOffset()).top());
+    }
+
+    int blockBottomY(int blockNumber) const
+    {
+        const QTextBlock block = document()->findBlockByNumber(blockNumber);
+        if (!block.isValid() || !block.isVisible()) {
+            return -1;
+        }
+        const int top = blockTopY(blockNumber);
+        return top + qRound(blockBoundingRect(block).height());
+    }
+
+    void paintLineArea(QPaintEvent* event)
+    {
+        QPainter painter(lineNumberArea_);
+        painter.fillRect(event->rect(), palette().color(QPalette::AlternateBase));
+        painter.setPen(palette().color(QPalette::Mid));
+        painter.drawLine(lineNumberArea_->width() - 1, event->rect().top(),
+                         lineNumberArea_->width() - 1, event->rect().bottom());
+
+        QTextBlock block = firstVisibleBlock();
+        int blockNumber = block.blockNumber();
+        int top = qRound(blockBoundingGeometry(block).translated(contentOffset()).top());
+        int bottom = top + qRound(blockBoundingRect(block).height());
+        while (block.isValid() && top <= event->rect().bottom()) {
+            if (block.isVisible() && bottom >= event->rect().top()) {
+                if (lineNumbersVisible_
+                    && foldedCount(blockNumber) == 0) {
+                    const quint64 sourceLine = sourceLineAt(blockNumber);
+                    painter.setPen(palette().color(QPalette::Text));
+                    painter.drawText(18, top, lineNumberArea_->width() - 43,
+                                     fontMetrics().height(), Qt::AlignRight,
+                                     sourceLine == 0 ? QString() : QString::number(sourceLine));
+                }
+                const quint64 comparisonLine = static_cast<quint64>(blockNumber) + 1;
+                int bookmarkNumber = -1;
+                for (auto bookmark = bookmarks_.cbegin();
+                     bookmark != bookmarks_.cend(); ++bookmark) {
+                    if (bookmark.value() == comparisonLine) {
+                        bookmarkNumber = bookmark.key();
+                        break;
+                    }
+                }
+                if (bookmarkNumber >= 0) {
+                    const QRect markerRect(2, top + 1, 14,
+                                           (std::max)(12, fontMetrics().height() - 2));
+                    painter.setPen(QColor(91, 61, 143));
+                    painter.setBrush(QColor(125, 91, 182));
+                    painter.drawRoundedRect(markerRect, 2, 2);
+                    painter.setPen(Qt::white);
+                    painter.drawText(markerRect, Qt::AlignCenter,
+                                     QString::number(bookmarkNumber));
+                }
+                if (manualAlignmentLines_.contains(sourceLineAt(blockNumber))) {
+                    painter.fillRect(QRect(17, top + 2, 3,
+                                           (std::max)(8, fontMetrics().height() - 4)),
+                                     QColor(0, 137, 123));
+                }
+            }
+            block = block.next();
+            ++blockNumber;
+            top = bottom;
+            if (block.isValid()) {
+                bottom = top + qRound(blockBoundingRect(block).height());
+            }
+        }
+    }
+
+protected:
+    void paintEvent(QPaintEvent* event) override
+    {
+        QPlainTextEdit::paintEvent(event);
+        QPainter painter(viewport());
+        if (emptySide_) {
+            const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+            painter.save();
+            painter.setClipRect(event->rect());
+            painter.setPen(QColor(100, 116, 139, dark ? 42 : 34));
+            const QRect r = viewport()->rect();
+            for (int x = r.left() - r.height(); x < r.right(); x += 10) {
+                painter.drawLine(x, r.bottom(), x + r.height(), r.top());
+            }
+            painter.restore();
+            return;
+        }
+        QTextBlock block = firstVisibleBlock();
+        int blockNumber = block.blockNumber();
+        int top = qRound(blockBoundingGeometry(block).translated(contentOffset()).top());
+        int bottom = top + qRound(blockBoundingRect(block).height());
+        while (block.isValid() && top <= event->rect().bottom()) {
+            const int foldedLines = foldedCount(blockNumber);
+            if (block.isVisible() && foldedLines > 0 && bottom >= event->rect().top()) {
+                const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+                const apptheme::Tokens tk = apptheme::tokens(dark);
+                const QRect rowRect(0, top, viewport()->width(), bottom - top);
+                painter.save();
+                painter.setRenderHint(QPainter::Antialiasing, true);
+                painter.fillRect(rowRect, tk.sunken);
+                QPen linePen(tk.border, 1.0, Qt::DashLine);
+                painter.setPen(linePen);
+                painter.drawLine(rowRect.left(), rowRect.top(), rowRect.right(), rowRect.top());
+                painter.drawLine(rowRect.left(), rowRect.bottom(), rowRect.right(), rowRect.bottom());
+
+                QFont foldFont = painter.font();
+                foldFont.setPixelSize(11);
+                painter.setFont(foldFont);
+                const QString label = QString::fromUtf8("↕ 展开 %1 行相同代码").arg(foldedLines);
+                const int textWidth = painter.fontMetrics().horizontalAdvance(label);
+                const int pillW = (std::min)(rowRect.width() - 16, textWidth + 22);
+                const int pillH = (std::max)(14, rowRect.height() - 2);
+                const QRect pillRect(rowRect.center().x() - pillW / 2,
+                                     rowRect.center().y() - pillH / 2,
+                                     pillW, pillH);
+                painter.setPen(QPen(tk.borderStrong, 1.0));
+                painter.setBrush(tk.elevated);
+                painter.drawRoundedRect(pillRect, pillH / 2.0, pillH / 2.0);
+                painter.setPen(tk.textSecondary);
+                painter.drawText(pillRect, Qt::AlignCenter, label);
+                painter.restore();
+            }
+            block = block.next();
+            ++blockNumber;
+            top = bottom;
+            if (block.isValid()) {
+                bottom = top + qRound(blockBoundingRect(block).height());
+            }
+        }
+    }
+
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        const int blockNumber = cursorForPosition(event->position().toPoint()).blockNumber();
+        if (event->button() == Qt::LeftButton
+            && foldedCount(blockNumber) > 0) {
+            if (foldActivated_) {
+                foldActivated_(blockNumber);
+            } else {
+                expandFoldAt(blockNumber);
+            }
+            event->accept();
+            return;
+        }
+        QPlainTextEdit::mousePressEvent(event);
+        if (focusActivated_) focusActivated_();
+        if (event->button() == Qt::LeftButton && manualAlignmentTargetActivated_) {
+            const int targetBlock = textCursor().blockNumber();
+            if (manualAlignmentTargetActivated_(sourceLineAt(targetBlock))) {
+                event->accept();
+            }
+        }
+    }
+
+    void focusInEvent(QFocusEvent* event) override
+    {
+        QPlainTextEdit::focusInEvent(event);
+        if (focusActivated_) focusActivated_();
+    }
+
+    void resizeEvent(QResizeEvent* event) override
+    {
+        QPlainTextEdit::resizeEvent(event);
+        setLineWidth();
+        placeCopy();
+    }
+
+    void changeEvent(QEvent* event) override
+    {
+        QPlainTextEdit::changeEvent(event);
+        if (event && (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)) {
+            setLineWidth();
+            placeCopy();
+        }
+    }
+
+private:
+    void setLineWidth()
+    {
+        const int w = lineWidth();
+        setViewportMargins(w, 0, 0, 0);
+        const QRect contents = contentsRect();
+        lineNumberArea_->setGeometry(QRect(contents.left(), contents.top(),
+                                           w, contents.height()));
+    }
+
+    LineArea* lineNumberArea_;
+    QToolButton* copyButton_;
+    QString copyName_;
+    QString copyAccessibleName_;
+    QIcon copyIcon_;
+    QVector<QToolButton*> extraCopyButtons_;
+    QVector<CopyMarker> copyMarkers_;
+    QVector<quint64> sourceLines_;
+    QVector<int> foldedRunLengths_;
+    QMap<int, quint64> bookmarks_;
+    QSet<quint64> manualAlignmentLines_;
+    std::function<void(int)> foldActivated_;
+    std::function<void(int)> copyActivated_;
+    std::function<bool(quint64)> manualAlignmentTargetActivated_;
+    std::function<void()> focusActivated_;
+    bool lineNumbersVisible_ = true;
+    bool emptySide_ = false;
+};
+
+inline LineArea::LineArea(TextPreviewEdit* editor,
+                                       const QString& objectName)
+    : QWidget(editor), editor_(editor)
+{
+    setObjectName(objectName);
+    setAccessibleName(QString::fromUtf8("文本行号"));
+    setProperty("lineNumbersVisible", true);
+}
+
+inline QSize LineArea::sizeHint() const
+{
+    return QSize(editor_->lineWidth(), 0);
+}
+
+inline void LineArea::paintEvent(QPaintEvent* event)
+{
+    editor_->paintLineArea(event);
+}
+
+#endif // TEXTCOMPAREDIALOG_PREVIEW_H
