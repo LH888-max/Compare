@@ -1,5 +1,6 @@
 #include "texttask.h"
 
+#include <QElapsedTimer>
 #include <QFileInfo>
 
 namespace texttask {
@@ -33,60 +34,72 @@ TextTaskResult executeTask(const TextTaskRequest& request,
                            const ProgressCallback& onProgress)
 {
     textcompare::TextCompareResult result;
-    comparetask::TaskMemoryBudget memory(64 * 1024 * 1024);
-    comparetask::MemorySink sink(&memory);
-    comparetask::TaskCancellation token;
-    if (canceled.load(std::memory_order_acquire)) {
-        token.requestCancel();
-    }
+    comparetask::TaskSummary taskSummary;
+    QElapsedTimer timer;
+    timer.start();
+
     if (onState) {
         onState(comparetask::TaskState::Queued);
         onState(comparetask::TaskState::Running);
     }
-    comparetask::TaskSummary taskSummary = comparetask::CompareTaskController::execute(
-        [&](comparetask::TaskContext& context) {
-            if (canceled.load(std::memory_order_acquire)) {
-                token.requestCancel();
-                return false;
+
+    if (canceled.load(std::memory_order_acquire)) {
+        taskSummary.state = comparetask::TaskState::Canceled;
+        taskSummary.progress.elapsedMs = timer.elapsed();
+        result.ok = false;
+        result.canceled = true;
+        result.error.clear();
+        if (onState) {
+            onState(taskSummary.state);
+        }
+        return {request.taskId, request.sessionId, request.generation, taskSummary, result};
+    }
+
+    QString error;
+    if (!validateRequest(request, &error)) {
+        result.ok = false;
+        result.error = error;
+        taskSummary.state = comparetask::TaskState::Failed;
+        taskSummary.error = error;
+        taskSummary.progress.elapsedMs = timer.elapsed();
+        if (onState) {
+            onState(taskSummary.state);
+        }
+        return {request.taskId, request.sessionId, request.generation, taskSummary, result};
+    }
+
+    result = textcompare::compareTextFiles(
+        request.leftPath,
+        request.rightPath,
+        request.options,
+        [&canceled]() { return canceled.load(std::memory_order_acquire); },
+        [&](const textcompare::TextProgress& progress) {
+            taskSummary.progress.phase = QStringLiteral("比较文本");
+            taskSummary.progress.current = qMax(progress.bytesReadA, progress.bytesReadB);
+            taskSummary.progress.total = qMax(progress.sizeA, progress.sizeB);
+            taskSummary.progress.elapsedMs = timer.elapsed();
+            if (onProgress) {
+                onProgress(progress);
             }
-            comparetask::TextCompareAdapter adapter;
-            QString error;
-            if (!validateRequest(request, &error)
-                || !adapter.open(request.leftPath, request.rightPath, &error)) {
-                result.ok = false;
-                result.error = error;
-                return false;
-            }
-            adapter.setOptions(request.options);
-            adapter.setProgressCallback(
-                [&](const textcompare::TextProgress& progress) {
-                    if (canceled.load(std::memory_order_acquire)) {
-                        token.requestCancel();
-                        return;
-                    }
-                    if (onProgress) {
-                        onProgress(progress);
-                    }
-                });
-            const bool completed = adapter.run(context);
-            result = adapter.result();
-            if (canceled.load(std::memory_order_acquire)) {
-                token.requestCancel();
-            }
-            return completed || result.canceled;
-        },
-        token,
-        memory,
-        sink);
-    if (canceled.load(std::memory_order_acquire)
-        || taskSummary.state == comparetask::TaskState::Canceled) {
+        });
+
+    taskSummary.progress.current = qMax(result.progress.bytesReadA, result.progress.bytesReadB);
+    taskSummary.progress.total = qMax(result.progress.sizeA, result.progress.sizeB);
+    taskSummary.progress.elapsedMs = timer.elapsed();
+
+    if (canceled.load(std::memory_order_acquire) || result.canceled) {
         taskSummary.state = comparetask::TaskState::Canceled;
         result.ok = false;
         result.canceled = true;
         result.error.clear();
-    } else if (taskSummary.state == comparetask::TaskState::Failed && !result.error.isEmpty()) {
+    } else if (result.ok) {
+        taskSummary.state = comparetask::TaskState::Completed;
+        taskSummary.progress.phase = QStringLiteral("完成");
+    } else {
+        taskSummary.state = comparetask::TaskState::Failed;
         taskSummary.error = result.error;
     }
+
     if (onState) {
         onState(taskSummary.state);
     }

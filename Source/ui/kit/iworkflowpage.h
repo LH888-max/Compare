@@ -11,6 +11,13 @@
 class QObject;
 class QWidget;
 
+struct WorkflowChildItem {
+    QString relPath;
+    QString leftPath;
+    QString rightPath;
+    bool valid() const { return !relPath.isEmpty() && (!leftPath.isEmpty() || !rightPath.isEmpty()); }
+};
+
 class IWorkflowPage {
 public:
     virtual ~IWorkflowPage() = default;
@@ -77,6 +84,102 @@ public:
         Q_UNUSED(onInputsChanged);
         Q_UNUSED(onBusyChanged);
         Q_UNUSED(onDirtyChanged);
+    }
+
+    // Cross-workflow navigation & launch capabilities (implemented by participating pages)
+    virtual bool openWorkflowPair(const QString& leftPath,
+                                  const QString& rightPath,
+                                  bool autoStart = true)
+    {
+        Q_UNUSED(leftPath);
+        Q_UNUSED(rightPath);
+        Q_UNUSED(autoStart);
+        return false;
+    }
+    virtual bool previewWorkflowSingleSide(bool rightSide, const QString& path)
+    {
+        Q_UNUSED(rightSide);
+        Q_UNUSED(path);
+        return false;
+    }
+    virtual bool openWorkflowAtOffsets(const QString& leftPath,
+                                       const QString& rightPath,
+                                       quint64 offsetA,
+                                       quint64 offsetB)
+    {
+        Q_UNUSED(leftPath);
+        Q_UNUSED(rightPath);
+        Q_UNUSED(offsetA);
+        Q_UNUSED(offsetB);
+        return false;
+    }
+    virtual bool enterWorkflowClipboardMode() { return false; }
+    virtual bool startWorkflowTwoWayMerge(const QString& leftPath, const QString& rightPath)
+    {
+        Q_UNUSED(leftPath);
+        Q_UNUSED(rightPath);
+        return false;
+    }
+    virtual bool startWorkflowThreeWayMerge(
+        const QString& basePath,
+        const QString& leftPath,
+        const QString& rightPath,
+        const QString& outputPath,
+        QObject* receiver,
+        const std::function<void(const QString&)>& onMergedSaved)
+    {
+        Q_UNUSED(basePath);
+        Q_UNUSED(leftPath);
+        Q_UNUSED(rightPath);
+        Q_UNUSED(outputPath);
+        Q_UNUSED(receiver);
+        Q_UNUSED(onMergedSaved);
+        return false;
+    }
+    virtual bool markWorkflowRelativePathMerged(const QString& relPath, const QString& savedPath)
+    {
+        Q_UNUSED(relPath);
+        Q_UNUSED(savedPath);
+        return false;
+    }
+
+    // Parent folder child-session navigation contract (implemented by folder compare pages)
+    virtual bool supportsFolderChildren() const { return false; }
+    virtual WorkflowChildItem findChildByRel(const QString& relPath) const
+    {
+        Q_UNUSED(relPath);
+        return {};
+    }
+    virtual WorkflowChildItem findChildByPaths(const QString& leftPath,
+                                               const QString& rightPath) const
+    {
+        Q_UNUSED(leftPath);
+        Q_UNUSED(rightPath);
+        return {};
+    }
+    virtual WorkflowChildItem stepDiffChild(const QString& currentRel, int dir) const
+    {
+        Q_UNUSED(currentRel);
+        Q_UNUSED(dir);
+        return {};
+    }
+    virtual bool selectChildByRel(const QString& relPath)
+    {
+        Q_UNUSED(relPath);
+        return false;
+    }
+    virtual void childDiffPosition(const QString& currentRel, int* pos, int* total) const
+    {
+        Q_UNUSED(currentRel);
+        if (pos) *pos = 0;
+        if (total) *total = 0;
+    }
+    virtual bool copyChildByRel(const QString& relPath, bool toRight, QString* error = nullptr)
+    {
+        Q_UNUSED(relPath);
+        Q_UNUSED(toRight);
+        Q_UNUSED(error);
+        return false;
     }
 };
 

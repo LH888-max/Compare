@@ -1,10 +1,10 @@
 {
-  "batch": "v6.1.1",
+  "batch": "v6.3.1-2",
   "guard": "Shell_ConcretePageTypeRefs",
-  "description": "Source/ui/shell/ 中剩余具体页面类型引用的分类登记：合法跨工作流编排与工厂创建标为 orchestration，旧版二进制会话兼容标为 deferred。",
+  "description": "Source/ui/shell/ 中全部具体页面类型引用已通过 workflowfactory 与 IWorkflowPage 契约彻底清零（0 剩余，6 个业务 UI 库头文件目录收紧为 PRIVATE）。",
   "items": [
-    { "id": "shell-ref-01", "file": "ui/shell/comparewindow_tabs.cpp", "status": "orchestration", "reason": "按 workflowId 实例化 11 类工作流页面并绑定跨工作流请求信号（AGENTS §1.1 宿主工厂职责）" },
-    { "id": "shell-ref-02", "file": "ui/shell/comparewindow_navigation.cpp", "status": "orchestration", "reason": "父子目录会话导航（Folder->Text/Image/Binary 原地切换下一差异文件、返回父目录、文本直发合并）" },
+    { "id": "shell-ref-01", "file": "ui/shell/comparewindow_tabs.cpp", "status": "converted", "old": "new BinaryComparePage/FolderCompareDialog/... + qobject_cast<TextMergeDialog/TextCompareDialog/FolderCompareDialog*>", "new": "workflowfactory::create*Page + IWorkflowPage::enterWorkflowClipboardMode/startWorkflowTwoWayMerge/startWorkflowThreeWayMerge" },
+    { "id": "shell-ref-02", "file": "ui/shell/comparewindow_navigation.cpp", "status": "converted", "old": "qobject_cast<FolderCompareDialog/TextCompareDialog/ImageCompareDialog/BinaryComparePage*> (22 sites)", "new": "folderParentContract(page) + IWorkflowPage child/open/preview/offsets contract methods" },
     { "id": "shell-ref-03", "file": "ui/shell/comparewindow_sessions.cpp", "status": "converted", "old": "qobject_cast<BinaryComparePage*> / activeBinaryPage()->applyCompareSession / currentCompareSession", "new": "IWorkflowPage::workflowSessionState / restoreWorkflowSessionState / setDropStatus + parseBinarySessionFromState" },
     { "id": "shell-ref-04", "file": "ui/shell/comparewindow.h", "status": "converted", "old": "class BinaryComparePage; class FolderCompareDialog; activeBinaryPage(); ensureBinaryPage(); detachChildren(const FolderCompareDialog*)", "new": "IWorkflowPage contract + detachChildren(const QWidget*)" }
   ]

@@ -453,6 +453,12 @@ void FolderCompareDialog::populateContextMenu(QMenu& menu, int row, int viewSide
             if (!entries_.at(ei).leftPath.isEmpty()) ++leftCount;
             if (!entries_.at(ei).rightPath.isEmpty()) ++rightCount;
         }
+        QAction* refreshDirAct = menu.addAction(text("局部刷新此目录"));
+        refreshDirAct->setEnabled(!busy());
+        connect(refreshDirAct, &QAction::triggered, this, [this, dirRel]() {
+            refreshRelativePaths({}, {dirRel});
+        });
+        menu.addSeparator();
         QAction* toRightAct = menu.addAction(text("复制目录到右侧"));
         toRightAct->setEnabled(!busy() && leftCount > 0);
         connect(toRightAct, &QAction::triggered, this, [this, row]() {
@@ -498,6 +504,11 @@ void FolderCompareDialog::populateContextMenu(QMenu& menu, int row, int viewSide
     QAction* openTextAct = menu.addAction(text("以文本方式打开"));
     connect(openTextAct, &QAction::triggered, this, [this, entry]() {
         emit openAsTextRequested(entry.leftPath, entry.rightPath);
+    });
+    QAction* refreshFileAct = menu.addAction(text("局部刷新此文件"));
+    refreshFileAct->setEnabled(!busy() && !entry.relativePath.contains(QLatin1String("::")));
+    connect(refreshFileAct, &QAction::triggered, this, [this, entry]() {
+        refreshRelativePaths({entry.relativePath}, {});
     });
     menu.addSeparator();
     QAction* toRightAct = menu.addAction(text("复制到右侧"));

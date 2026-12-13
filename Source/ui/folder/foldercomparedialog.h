@@ -103,6 +103,32 @@ public:
         if (onInputsChanged) connect(this, &FolderCompareDialog::inputsChanged, receiver, [onInputsChanged]() { onInputsChanged(); });
         if (onBusyChanged) connect(this, &FolderCompareDialog::busyChanged, receiver, [onBusyChanged]() { onBusyChanged(); });
     }
+    bool supportsFolderChildren() const override { return true; }
+    WorkflowChildItem findChildByRel(const QString& relPath) const override
+    {
+        const FileItem item = findByRel(relPath);
+        return {item.relPath, item.leftPath, item.rightPath};
+    }
+    WorkflowChildItem findChildByPaths(const QString& leftPath,
+                                       const QString& rightPath) const override
+    {
+        const FileItem item = findFile(leftPath, rightPath);
+        return {item.relPath, item.leftPath, item.rightPath};
+    }
+    WorkflowChildItem stepDiffChild(const QString& currentRel, int dir) const override
+    {
+        const FileItem item = stepDiffFile(currentRel, dir);
+        return {item.relPath, item.leftPath, item.rightPath};
+    }
+    bool selectChildByRel(const QString& relPath) override { return selectRel(relPath); }
+    void childDiffPosition(const QString& currentRel, int* pos, int* total) const override
+    {
+        diffPos(currentRel, pos, total);
+    }
+    bool copyChildByRel(const QString& relPath, bool toRight, QString* error = nullptr) override
+    {
+        return copyRel(relPath, toRight, error);
+    }
     void cancelCompare();
     FileItem findFile(const QString& leftPath, const QString& rightPath) const;
     FileItem findByRel(const QString& relPath) const;
@@ -118,6 +144,12 @@ public:
     bool isSyncFocusedMode() const { return syncFocusedMode_; }
     Q_INVOKABLE int selectNewer(bool rightSide);
     Q_INVOKABLE int selectOrphans(bool rightSide);
+    void refreshSelectedSubset();
+    bool refreshRelativePaths(const QStringList& fileRels, const QStringList& dirRels);
+    bool exportCascadeHtmlReportTo(const QString& path, QString* error = nullptr) const;
+    bool exportFolderPatchTo(const QString& path, QString* error = nullptr) const;
+    void promptExportCascadeHtml();
+    void promptExportFolderPatch();
 
 signals:
     void busyChanged();
@@ -191,6 +223,7 @@ private:
     void updateRecoveryButtons();
     void updateSyncButton();
     void refreshTable();
+    foldercompare::FolderCompareOptions buildCurrentCompareOptions() const;
     qint64 syncToleranceMs() const;
     QString resolveVirtualPath(const QString& rawPath,
                                bool* isSnapshotOut,
@@ -214,6 +247,8 @@ private:
     QCheckBox* rulesIgnoreCaseCheck_ = nullptr;
     QCheckBox* rulesIgnoreEolCheck_ = nullptr;
     QCheckBox* rulesIgnoreCommentsCheck_ = nullptr;
+    QCheckBox* rulesStructuredCheck_ = nullptr;
+    QLineEdit* rulesIgnoreRegexEdit_ = nullptr;
     QCheckBox* expandArchivesCheck_;
     QSpinBox* modifiedTimeToleranceSpin_;
     FolderFilterBar* filterBar_ = nullptr;
@@ -223,6 +258,9 @@ private:
     QAction* cancelAction_ = nullptr;
     QAction* printPreviewAction_ = nullptr;
     QAction* exportPdfAction_ = nullptr;
+    QAction* refreshSelectedAction_ = nullptr;
+    QAction* exportCascadeHtmlAction_ = nullptr;
+    QAction* exportFolderPatchAction_ = nullptr;
     QAction* filterActions_[3] = {};
     QPushButton* cancelButton_;
     QComboBox* filterCombo_;

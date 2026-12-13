@@ -6,11 +6,9 @@
 #include <QFileInfo>
 #include <QTemporaryDir>
 
-namespace comparetask {
+namespace tableadapter {
 
-CompareAdapter::Kind TableCompareAdapter::kind() const { return Kind::Table; }
-
-bool TableCompareAdapter::open(const QString &left, const QString &right, QString *error)
+bool TableFileComparer::open(const QString &left, const QString &right, QString *error)
 {
     const QFileInfo a(left), b(right);
     if (!a.exists() || !b.exists() || !a.isFile() || !b.isFile()) {
@@ -22,7 +20,7 @@ bool TableCompareAdapter::open(const QString &left, const QString &right, QStrin
     return true;
 }
 
-tablecompare::TableCompareResult TableCompareAdapter::compare(
+tablecompare::TableCompareResult TableFileComparer::compare(
     const tablecompare::CancelCallback &shouldCancel,
     const tablecompare::TableCompareOptions &inputOptions,
     tablecompare::ProgressCallback progress) const
@@ -153,35 +151,4 @@ tablecompare::TableCompareResult TableCompareAdapter::compare(
         });
 }
 
-tablecompare::TableCompareResult TableCompareAdapter::compare(
-    TaskContext &context, const tablecompare::TableCompareOptions &inputOptions,
-    tablecompare::ProgressCallback progress) const
-{
-    return compare(
-        [&context]() { return !context.waitIfPaused(); },
-        inputOptions,
-        [&context, &progress](const tablecompare::TableProgress &value) {
-            context.reportProgress(QStringLiteral("比较表格"),
-                value.bytesReadA + value.bytesReadB, value.sizeA + value.sizeB);
-            if (progress) progress(value);
-        });
-}
-
-bool TableCompareAdapter::run(TaskContext &context)
-{
-    if (left_.isEmpty()) return false;
-    bool sinkFailed = false;
-    const auto result = compare(context, {});
-    for (const tablecompare::TableDifference &diff : result.differences) {
-        if (!context.sink().append(diff.offsetA, diff.key.toUtf8())) {
-            sinkFailed = true;
-            break;
-        }
-    }
-    if (!result.ok || result.canceled || sinkFailed) return false;
-    return context.reportProgress(QStringLiteral("完成"),
-        result.progress.bytesReadA + result.progress.bytesReadB,
-        result.progress.sizeA + result.progress.sizeB);
-}
-
-} // namespace comparetask
+} // namespace tableadapter

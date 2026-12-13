@@ -20,6 +20,8 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
       rulesIgnoreCaseCheck_(new QCheckBox(text("忽略大小写"), this)),
       rulesIgnoreEolCheck_(new QCheckBox(text("忽略行尾"), this)),
       rulesIgnoreCommentsCheck_(new QCheckBox(text("忽略注释"), this)),
+      rulesStructuredCheck_(new QCheckBox(text("规范化 JSON/XML/INI"), this)),
+      rulesIgnoreRegexEdit_(new QLineEdit(this)),
       expandArchivesCheck_(new QCheckBox(text("原地展开归档（.zip / .tar / .7z / .rar）"), this)),
       modifiedTimeToleranceSpin_(new QSpinBox(this)),
       filterBar_(new FolderFilterBar(this)),
@@ -185,10 +187,14 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     rulesIgnoreCaseCheck_->setObjectName(QStringLiteral("folderRulesIgnoreCase"));
     rulesIgnoreEolCheck_->setObjectName(QStringLiteral("folderRulesIgnoreEol"));
     rulesIgnoreCommentsCheck_->setObjectName(QStringLiteral("folderRulesIgnoreComments"));
+    rulesStructuredCheck_->setObjectName(QStringLiteral("folderRulesStructured"));
+    rulesIgnoreRegexEdit_->setObjectName(QStringLiteral("folderRulesIgnoreRegex"));
+    rulesIgnoreRegexEdit_->setPlaceholderText(text("不重要文本正则（分号分隔）"));
     rulesIgnoreWsCheck_->setChecked(true);
     rulesIgnoreCaseCheck_->setChecked(false);
     rulesIgnoreEolCheck_->setChecked(true);
     rulesIgnoreCommentsCheck_->setChecked(false);
+    rulesStructuredCheck_->setChecked(false);
     expandArchivesCheck_->setObjectName(QStringLiteral("folderExpandArchives"));
     syncBackupCheck_->setObjectName(QStringLiteral("folderSyncBackup"));
     modifiedTimeToleranceSpin_->setObjectName(QStringLiteral("folderModifiedTimeTolerance"));
@@ -288,7 +294,8 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     rulesSubLayout->addWidget(rulesIgnoreCaseCheck_);
     rulesSubLayout->addWidget(rulesIgnoreEolCheck_);
     rulesSubLayout->addWidget(rulesIgnoreCommentsCheck_);
-    rulesSubLayout->addStretch(1);
+    rulesSubLayout->addWidget(rulesStructuredCheck_);
+    rulesSubLayout->addWidget(rulesIgnoreRegexEdit_, 1);
     advanced->addWidget(rulesSubRow, 5, 1, 1, 3);
     advanced->addWidget(expandArchivesCheck_, 6, 1, 1, 3);
     advancedWidget_->setVisible(false);
@@ -379,19 +386,21 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     initShellMenus(shell, menus);
     layout->addWidget(shell, 1);
 
-    for (auto* edit : {leftEdit_, rightEdit_, includeEdit_, excludeEdit_})
+    for (auto* edit : {leftEdit_, rightEdit_, includeEdit_, excludeEdit_, rulesIgnoreRegexEdit_})
         connect(edit, &QLineEdit::textChanged, this, &FolderCompareDialog::inputsChanged);
     for (auto* box : {exactCheck_, hiddenCheck_, emptyDirsCheck_, modifiedTimeCheck_,
                       ignoreDstCheck_, rulesCompareCheck_, rulesIgnoreWsCheck_,
                       rulesIgnoreCaseCheck_, rulesIgnoreEolCheck_, rulesIgnoreCommentsCheck_,
-                      expandArchivesCheck_, syncBackupCheck_})
+                      rulesStructuredCheck_, expandArchivesCheck_, syncBackupCheck_})
         connect(box, &QCheckBox::toggled, this, &FolderCompareDialog::inputsChanged);
     connect(rulesCompareCheck_, &QCheckBox::toggled, this, [this](bool checked) {
         const bool enableSub = checked && !busy();
         for (QCheckBox* sub : {rulesIgnoreWsCheck_, rulesIgnoreCaseCheck_,
-                               rulesIgnoreEolCheck_, rulesIgnoreCommentsCheck_}) {
+                               rulesIgnoreEolCheck_, rulesIgnoreCommentsCheck_,
+                               rulesStructuredCheck_}) {
             if (sub) sub->setEnabled(enableSub);
         }
+        if (rulesIgnoreRegexEdit_) rulesIgnoreRegexEdit_->setEnabled(enableSub);
     });
     connect(syncBackupCheck_, &QCheckBox::toggled, this, [this]() {
         if (syncPanel_->isVisible()) updateSyncPreview();
@@ -541,9 +550,14 @@ void FolderCompareDialog::setRunning(bool running)
     rulesCompareCheck_->setEnabled(!running);
     const bool enableRulesSub = !running && rulesCompareCheck_->isChecked();
     for (QCheckBox* sub : {rulesIgnoreWsCheck_, rulesIgnoreCaseCheck_,
-                           rulesIgnoreEolCheck_, rulesIgnoreCommentsCheck_}) {
+                           rulesIgnoreEolCheck_, rulesIgnoreCommentsCheck_,
+                           rulesStructuredCheck_}) {
         if (sub) sub->setEnabled(enableRulesSub);
     }
+    if (rulesIgnoreRegexEdit_) rulesIgnoreRegexEdit_->setEnabled(enableRulesSub);
+    if (refreshSelectedAction_) refreshSelectedAction_->setEnabled(!running && !entries_.isEmpty());
+    if (exportCascadeHtmlAction_) exportCascadeHtmlAction_->setEnabled(!running && !entries_.isEmpty());
+    if (exportFolderPatchAction_) exportFolderPatchAction_->setEnabled(!running && !entries_.isEmpty());
     expandArchivesCheck_->setEnabled(!running);
     if (syncBackupCheck_) syncBackupCheck_->setEnabled(!running);
     if (filterBar_) filterBar_->setControlsEnabled(!running);

@@ -4,7 +4,6 @@
 #include "comparewindow.h"
 
 #include "apptheme.h"
-#include "binarycomparepage.h"
 #include "iworkflowpage.h"
 #include "preferencesbus.h"
 #include "appversion.h"
@@ -12,22 +11,14 @@
 #include "binarysession.h"
 #include "comparesession.h"
 #include "compareworkspace.h"
-#include "foldercomparedialog.h"
-#include "foldermergedialog.h"
 #include "helpdialog.h"
-#include "textcomparedialog.h"
-#include "textmergedialog.h"
-#include "imagecomparedialog.h"
-#include "archivecomparedialog.h"
-#include "tablecomparedialog.h"
-#include "executablecomparedialog.h"
 #include "formatregistry.h"
-#include "mediacomparedialog.h"
 #include "printbus.h"
-#include "registrycomparedialog.h"
 #include "sessiondefaults.h"
 #include "settingsdialog.h"
+#include "texttask.h"
 #include "titlebar.h"
+#include "workflowfactory.h"
 #include "workflowux.h"
 
 #include <QAction>
@@ -112,17 +103,29 @@ inline QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
-inline QSettings compareSettings()
-{
-    return settingsstore::open();
-}
-
 const int kHomeSessionLimit = 12;
 const int kMaximumOpenSessions = 64;
 
 inline IWorkflowPage* workflowContract(QWidget* page)
 {
     return page ? dynamic_cast<IWorkflowPage*>(page) : nullptr;
+}
+
+inline const IWorkflowPage* workflowContract(const QWidget* page)
+{
+    return page ? dynamic_cast<const IWorkflowPage*>(page) : nullptr;
+}
+
+inline IWorkflowPage* folderParentContract(QWidget* page)
+{
+    auto* wf = workflowContract(page);
+    return (wf && wf->supportsFolderChildren()) ? wf : nullptr;
+}
+
+inline const IWorkflowPage* folderParentContract(const QWidget* page)
+{
+    const auto* wf = workflowContract(page);
+    return (wf && wf->supportsFolderChildren()) ? wf : nullptr;
 }
 
 inline IWorkflowPage* dropWorkflowPage(QWidget* target, const QWidget* owner)
@@ -419,18 +422,13 @@ inline QStringList visibleSessionPaths(const QString& workflowId,
     return {state.value(leftKey).toString(), state.value(rightKey).toString()};
 }
 
-inline bool readSetting64(QSettings* settings, const QString& key, quint64* value)
-{
-    bool ok = false;
-    const QString raw = settings->value(key).toString();
-    const quint64 parsed = raw.toULongLong(&ok, 10);
-    if (!ok || raw.startsWith(QLatin1Char('-'))) {
-        return false;
-    }
-    *value = parsed;
-    return true;
-}
 
+bool validateTextManualAlignments(const QJsonObject& state,
+                                  QSet<QString>* expectedKeys,
+                                  QString* error);
+bool validateFolderV63State(const QJsonObject& state,
+                            QSet<QString>* expectedKeys,
+                            QString* error);
 
 } // namespace comparewindow_detail
 

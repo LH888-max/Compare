@@ -314,9 +314,8 @@ bfc_assert_guard_ratchet(
     NAME "Shell_ConcretePageTypeRefs"
     FILES ${BFC_SHELL_SOURCE_FILES}
     REGEX "${BFC_REGEX_SHELL_CONCRETE_TYPES}"
-    QUOTA 57
-    DELETE_IN "v6.2.0-4"
-    HINT "Use IWorkflowPage* c = workflowContract(page) instead of referencing concrete page/dialog types in Source/ui/shell/. Do NOT switch cast syntax to bypass this guard."
+    QUOTA 0
+    HINT "Use IWorkflowPage* c = workflowContract(page) and workflowfactory instead of referencing concrete page/dialog types in Source/ui/shell/. Do NOT switch cast syntax to bypass this guard."
 )
 
 set(BFC_REGEX_SHELL_CONCRETE_INCLUDES "#include[ \t]*\"(foldercomparedialog|textcomparedialog|binarycomparepage|imagecomparedialog|tablecomparedialog|archivecomparedialog|executablecomparedialog|mediacomparedialog|registrycomparedialog|foldermergedialog|textmergedialog)\\.h\"")
@@ -325,9 +324,8 @@ bfc_assert_guard_ratchet(
     NAME "Shell_ConcretePageIncludes"
     FILES ${BFC_SHELL_SOURCE_FILES}
     REGEX "${BFC_REGEX_SHELL_CONCRETE_INCLUDES}"
-    QUOTA 11
-    DELETE_IN "v6.2.0-4"
-    HINT "Do not add new concrete page/dialog #includes in Source/ui/shell/. Route new capabilities through IWorkflowPage in Source/ui/kit/iworkflowpage.h."
+    QUOTA 0
+    HINT "Do not include concrete page/dialog headers in Source/ui/shell/. Route creation through workflowfactory.h and capabilities through IWorkflowPage."
 )
 
 set(BFC_REGEX_TEXT_PAGE_CONTRACT "TextPageContract")
@@ -392,6 +390,44 @@ bfc_assert_guard_ratchet(
     HINT "Open user settings via settingsstore::open() (Source/ui/kit/settingsstore.h) instead of constructing QSettings directly."
 )
 
+file(GLOB_RECURSE BFC_NON_KIT_UI_SOURCE_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.cpp")
+list(FILTER BFC_NON_KIT_UI_SOURCE_FILES EXCLUDE REGEX "/ui/kit/")
+
+set(BFC_REGEX_UI_FEATURE_QSETTINGS "QSettings")
+bfc_assert_guard_selftest("UI_Feature_Direct_QSettings" "${BFC_REGEX_UI_FEATURE_QSETTINGS}" "${BFC_GUARD_SELFTEST_DIR}/ui_feature_qsettings.txt")
+bfc_assert_guard_ratchet(
+    NAME "UI_Feature_Direct_QSettings"
+    FILES ${BFC_NON_KIT_UI_SOURCE_FILES}
+    REGEX "${BFC_REGEX_UI_FEATURE_QSETTINGS}"
+    QUOTA 0
+    HINT "Route UI/Shell preference reads and writes through typed APIs in Source/ui/kit/settingsstore.{h,cpp} instead of referencing QSettings directly."
+)
+
+set(BFC_REGEX_LEGACY_TASKFRAMEWORK "(taskframework\\.h|CompareTaskController|TaskMemoryBudget|TaskScheduler|MemorySink|FileSink|CompareAdapter)")
+bfc_assert_guard_selftest("Src_Legacy_TaskFramework_Forbidden" "${BFC_REGEX_LEGACY_TASKFRAMEWORK}" "${BFC_GUARD_SELFTEST_DIR}/legacy_taskframework.txt")
+bfc_assert_guard_ratchet(
+    NAME "Src_Legacy_TaskFramework_Forbidden"
+    FILES ${BFC_HEADLESS_CORE_FILES} ${BFC_ALL_UI_SOURCE_FILES}
+    REGEX "${BFC_REGEX_LEGACY_TASKFRAMEWORK}"
+    QUOTA 0
+    HINT "Legacy taskframework has been retired. Use comparetask::AsyncTaskHost (Source/src/asynctaskhost.h) for all background execution."
+)
+
+file(GLOB_RECURSE BFC_UI_TEST_CPP_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/t2_ui/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/t3_shell/*.cpp")
+set(BFC_REGEX_RAW_QTEST_MAIN "QTEST_MAIN[ \t]*\\(")
+bfc_assert_guard_selftest("Tests_UI_Raw_QTestMain_Forbidden" "${BFC_REGEX_RAW_QTEST_MAIN}" "${BFC_GUARD_SELFTEST_DIR}/test_raw_qtestmain.txt")
+bfc_assert_guard_ratchet(
+    NAME "Tests_UI_Raw_QTestMain_Forbidden"
+    FILES ${BFC_UI_TEST_CPP_FILES}
+    REGEX "${BFC_REGEX_RAW_QTEST_MAIN}"
+    QUOTA 0
+    HINT "All T2/T3 UI tests must bootstrap via bfctest::BfcUiTestApp (Source/test_support/bfc_ui_test_support.h) instead of QTEST_MAIN."
+)
+
 bfc_assert_guard_ratchet(
     NAME "Src_Direct_QSaveFile_Files"
     FILES ${BFC_HEADLESS_CORE_FILES}
@@ -454,32 +490,7 @@ endforeach()
 #    - Existing legacy files > 800 lines may NEVER grow above their registered ceiling, and once shrunk
 #      by > 30 lines (or <= 800) must lower/remove their ceiling so the monolith never regrows.
 set(BFC_NEW_FILE_MAX_LINES 800)
-set(BFC_LEGACY_LINE_CEILINGS
-    "src/textcomparer.cpp|2465|v6.2.0-1"
-    "ui/binary/binarycomparepage.cpp|2116|v6.2.0-4"
-    "ui/binary/hexviewwidget.cpp|1955|v6.2.0-4"
-    "src/commandline.cpp|1904|v6.2.0-4"
-    "ui/text/textmergedialog.cpp|1779|v6.2.0-1"
-    "ui/text/textcomparedialog.cpp|1776|v6.2.0-1"
-    "src/tablecomparer.cpp|1582|v6.2.0-4"
-    "src/archivecomparer.cpp|1598|v6.2.0-4"
-    "ui/text/textcomparedialog_internal.h|1562|v6.2.0-1"
-    "src/textlexer.cpp|1522|v6.2.0-1"
-    "ui/text/textcomparedialog_edit.cpp|1511|v6.2.0-1"
-    "ui/text/textcomparedialog_task.cpp|1449|v6.2.0-1"
-    "ui/kit/apptheme.cpp|1430|v6.2.0-4"
-    "src/mediacomparer.cpp|1143|v6.2.0-4"
-    "ui/shell/comparewindow.cpp|1128|v6.2.0-4"
-    "ui/viewers/archivecomparedialog.cpp|953|v6.2.0-4"
-    "ui/binary/binarycomparepage_ops.cpp|1072|v6.2.0-4"
-    "ui/shell/comparewindow_sessions.cpp|1069|v6.2.0-4"
-    "src/folderoperation.cpp|1056|v6.2.0-4"
-    "src/foldercomparer.cpp|1033|v6.2.0-4"
-    "ui/shell/comparewindow_navigation.cpp|940|v6.2.0-4"
-    "ui/text/texteditdialog.cpp|867|v6.2.0-1"
-    "ui/kit/workflowux.cpp|855|v6.2.0-4"
-    "ui/folder/foldermergedialog.cpp|810|v6.2.0-4"
-)
+set(BFC_LEGACY_LINE_CEILINGS)
 foreach(entry IN LISTS BFC_LEGACY_LINE_CEILINGS)
     string(REPLACE "|" ";" parts "${entry}")
     list(GET parts 0 rel_path)
@@ -526,7 +537,8 @@ foreach(prod_file IN LISTS BFC_ALL_PROD_FILES)
         endif()
     endif()
 endforeach()
-message(STATUS "Guard ceiling OK: Prod_File_Line_Limits = ${BFC_LINE_CEILING_CHECKED} files checked (new<=800, 24 legacy ceilings locked)")
+list(LENGTH BFC_LEGACY_LINE_CEILINGS BFC_LEGACY_LINE_CEILING_COUNT)
+message(STATUS "Guard ceiling OK: Prod_File_Line_Limits = ${BFC_LINE_CEILING_CHECKED} files checked (new<=800, ${BFC_LEGACY_LINE_CEILING_COUNT} legacy ceilings locked)")
 
 # 8. Test strength floor & zero-QSKIP ratchet (AGENTS.md §5.3)
 set(BFC_REGEX_TEST_QSKIP "QSKIP")
@@ -544,7 +556,7 @@ bfc_assert_guard_ratchet(
     FILES ${BFC_ALL_TEST_CPP_FILES}
     REGEX "(QVERIFY2|QVERIFY|QCOMPARE|QTRY_VERIFY_WITH_TIMEOUT|QTRY_COMPARE_WITH_TIMEOUT|QTRY_VERIFY|QTRY_COMPARE)[ \t]*\\("
     MODE MIN
-    QUOTA 2728
+    QUOTA 2847
     HINT "Restore removed QVERIFY/QCOMPARE assertions. Test assertion coverage may only grow, never shrink."
 )
 
@@ -553,8 +565,8 @@ bfc_assert_guard_ratchet(
     FILES ${BFC_ALL_TEST_CPP_FILES}
     REGEX "[^A-Za-z0-9_]require[ \t]*\\("
     MODE MIN
-    QUOTA 1460
+    QUOTA 1674
     HINT "Restore removed require(...) assertions in T1 tests. Test assertion coverage may only grow, never shrink."
 )
 
-message(STATUS "A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(10/10)+Ratchet(13/13)+LineCeilings architecture guards verified.")
+message(STATUS "A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(13/13)+Ratchet(16/16)+LineCeilings architecture guards verified.")

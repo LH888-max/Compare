@@ -24,6 +24,7 @@ bool isTransientKey(const QString& key)
         || key.endsWith(QLatin1String("PathEdit"), Qt::CaseInsensitive)
         || key.endsWith(QLatin1String("TemporaryDirectory"), Qt::CaseInsensitive)
         || key.endsWith(QLatin1String("Bookmarks"), Qt::CaseInsensitive)
+        || key.endsWith(QLatin1String("ManualAlignments"), Qt::CaseInsensitive)
         || key.endsWith(QLatin1String("InputOrigin"), Qt::CaseInsensitive)) {
         return true;
     }

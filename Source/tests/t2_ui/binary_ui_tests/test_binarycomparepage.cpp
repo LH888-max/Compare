@@ -4,6 +4,7 @@
 #include "hexsearchbar.h"
 #include "hexviewwidget.h"
 
+#include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFile>
@@ -35,6 +36,7 @@ private slots:
     void livePeerDiffAndArrowNavigation();
     void copyBetweenSidesAndUndo();
     void inlineSearchWildcardAndPrefs();
+    void navHistoryAndBinaryPatch();
 };
 
 void BinaryComparePageTests::workflowContractAndZoom()
@@ -265,6 +267,67 @@ void BinaryComparePageTests::inlineSearchWildcardAndPrefs()
     auto* restoredLineBytes = restored.findChild<QLineEdit*>(QStringLiteral("binaryLineBytes"));
     QVERIFY(restoredLineBytes != nullptr);
     QCOMPARE(restoredLineBytes->text(), QStringLiteral("8"));
+}
+
+void BinaryComparePageTests::navHistoryAndBinaryPatch()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString pathA = dir.filePath(QStringLiteral("hist_a.bin"));
+    const QString pathB = dir.filePath(QStringLiteral("hist_b.bin"));
+    const QString patchPath = dir.filePath(QStringLiteral("hist.bfcpatch"));
+
+    QByteArray dataA(256, char(0x10));
+    QByteArray dataB = dataA;
+    dataB[16] = char(0xAA);
+    dataB[64] = char(0xCC);
+    dataB[128] = char(0xBB);
+    QVERIFY(writeBytes(pathA, dataA));
+    QVERIFY(writeBytes(pathB, dataB));
+
+    BinaryComparePage page;
+    page.resize(1100, 680);
+    page.show();
+    page.openPair(pathA, pathB, true);
+    QProgressBar* bar = page.findChild<QProgressBar*>(QStringLiteral("binaryProgressBar"));
+    QVERIFY(bar != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(bar->value(), bar->maximum(), 8000);
+
+    // Compare lands on diff #0 (16); jump to diff #1 (64) and diff #2 (128) -> verify Back/Forward
+    const quint64 offset0 = page.currentLogicalOffset();
+    auto* nextDiffAct = page.findChild<QAction*>(QStringLiteral("binaryNextDifferenceAction"));
+    QVERIFY(nextDiffAct != nullptr);
+    nextDiffAct->trigger();
+    QCoreApplication::processEvents();
+    const quint64 offset1 = page.currentLogicalOffset();
+    nextDiffAct->trigger();
+    QCoreApplication::processEvents();
+    const quint64 offset2 = page.currentLogicalOffset();
+    QVERIFY(offset0 != offset1 && offset1 != offset2);
+    QVERIFY(page.navHistorySize() >= 3);
+    QVERIFY(page.navigateHistoryBack());
+    QCOMPARE(page.currentLogicalOffset(), offset1);
+    QVERIFY(page.navigateHistoryBack());
+    QCOMPARE(page.currentLogicalOffset(), offset0);
+    QVERIFY(page.navigateHistoryForward());
+    QCOMPARE(page.currentLogicalOffset(), offset1);
+    QVERIFY(page.navigateHistoryForward());
+    QCOMPARE(page.currentLogicalOffset(), offset2);
+
+    // Export binary patch & apply forward/reverse
+    QString err;
+    QVERIFY2(page.exportBinaryPatchTo(patchPath, &err), qPrintable(err));
+    QVERIFY2(page.applyBinaryPatchFile(patchPath, false, false, &err), qPrintable(err));
+    QTRY_VERIFY_WITH_TIMEOUT(!page.busy(), 8000);
+    QFile fA(pathA);
+    QVERIFY(fA.open(QIODevice::ReadOnly));
+    QCOMPARE(fA.readAll(), dataB);
+    fA.close();
+
+    QVERIFY2(page.applyBinaryPatchFile(patchPath, false, true, &err), qPrintable(err));
+    QTRY_VERIFY_WITH_TIMEOUT(!page.busy(), 8000);
+    QVERIFY(fA.open(QIODevice::ReadOnly));
+    QCOMPARE(fA.readAll(), dataA);
 }
 
 int main(int argc, char* argv[])

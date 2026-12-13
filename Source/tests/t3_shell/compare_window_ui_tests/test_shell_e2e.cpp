@@ -101,6 +101,9 @@ private slots:
     void imageAutoAlignSideRotateFlickerAndSessionRoundTripE2e();
     void sessionDefaultsAndCustomMasksE2e();
     void viewersDeepEnhancementsE2e();
+    void textPatchRulesAndManualAlignE2e();
+    void folderIncrementalCascadePatchAndRulesE2e();
+    void binaryNavHistoryAndPatchE2e();
 };
 
 void ShellE2ETests::folderMergeToTextMergeRoundTrip()
@@ -1116,6 +1119,212 @@ void ShellE2ETests::viewersDeepEnhancementsE2e()
         QVERIFY2(foundExportDigest, "ExecutableCompareDialog should display PE/Export SHA-256 digest row");
     }
 #endif
+}
+
+void ShellE2ETests::textPatchRulesAndManualAlignE2e()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString leftPath = dir.filePath(QStringLiteral("shell_patch_left.txt"));
+    const QString rightPath = dir.filePath(QStringLiteral("shell_patch_right.txt"));
+    const QString patchPath = dir.filePath(QStringLiteral("shell_exported.patch"));
+    const QString sessionPath = dir.filePath(QStringLiteral("shell_text_v63.bfcsession"));
+
+    const QByteArray leftData = QByteArray("alpha\n[2026-12-13 08:00:00] code=1\ngamma\ndelta\n");
+    const QByteArray rightData = QByteArray("alpha\n[2026-12-13 09:30:00] code=2\ngamma\ndelta\n");
+    QVERIFY(writeBytes(leftPath, leftData));
+    QVERIFY(writeBytes(rightPath, rightData));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != nullptr);
+    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(textPage != nullptr);
+
+    textPage->setInputPath(false, leftPath);
+    textPage->setInputPath(true, rightPath);
+    textPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
+
+    // 1. Export unified patch & apply via Shell-hosted TextCompareDialog
+    QString err;
+    QVERIFY2(textPage->exportUnifiedPatchTo(patchPath, 2, &err), qPrintable(err));
+    const QString patchContent = QString::fromUtf8(readBytes(patchPath));
+    QVERIFY(patchContent.contains(QStringLiteral("@@ ")));
+    QVERIFY2(textPage->applyUnifiedPatchFromText(patchContent, false, false, &err), qPrintable(err));
+    QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
+    QCOMPARE(readBytes(leftPath), rightData);
+    QVERIFY2(textPage->applyUnifiedPatchFromText(patchContent, false, true, &err), qPrintable(err));
+    QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
+    QCOMPARE(readBytes(leftPath), leftData);
+
+    // 2. Set bookmarks, unimportant regex rule, and manual alignment -> save/reload via CompareWindow .bfcsession
+    auto* ignoreRegexEdit = textPage->findChild<QLineEdit*>(QStringLiteral("textIgnoreRegex"));
+    QVERIFY(ignoreRegexEdit != nullptr);
+    const QString isoRegex = QStringLiteral("\\b\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}:\\d{2}\\b");
+    ignoreRegexEdit->setText(isoRegex);
+    textPage->setTextBookmarks({qMakePair(1, quint64(1)), qMakePair(2, quint64(3))});
+    TextManualAlignment ma;
+    ma.kind = TextManualAlignment::AlignLines;
+    ma.firstLineA = 2;
+    ma.lastLineA = 2;
+    ma.firstLineB = 2;
+    ma.lastLineB = 2;
+    textPage->setManualAlignments({ma});
+    QCoreApplication::processEvents();
+
+    // Verify manual alignments are stripped when saving SessionDefaults (transient key)
+    const QJsonObject stripped = sessiondefaults::stripTransientKeys(textPage->workflowSessionState());
+    QVERIFY(!stripped.contains(QStringLiteral("textManualAlignments")));
+    QVERIFY(stripped.contains(QStringLiteral("textIgnoreRegex")));
+
+    QVERIFY2(window.saveCurrentSessionFile(sessionPath, true, &err), qPrintable(err));
+
+    CompareWindow reloaded;
+    reloaded.resize(1200, 760);
+    QVERIFY2(reloaded.loadSessionFile(sessionPath, &err), qPrintable(err));
+    auto* reloadedText = reloaded.findChild<TextCompareDialog*>();
+    QVERIFY(reloadedText != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(!reloadedText->isComparisonRunning(), 5000);
+    auto* reloadedRegex = reloadedText->findChild<QLineEdit*>(QStringLiteral("textIgnoreRegex"));
+    QVERIFY(reloadedRegex != nullptr);
+    QCOMPARE(reloadedRegex->text(), isoRegex);
+    QCOMPARE(reloadedText->textBookmarks().size(), 2);
+    QCOMPARE(reloadedText->manualAlignmentCount(), 1);
+    QVERIFY(reloadedText->manualAlignments().first() == ma);
+}
+
+void ShellE2ETests::folderIncrementalCascadePatchAndRulesE2e()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString leftDir = dir.filePath(QStringLiteral("shell_fleft"));
+    const QString rightDir = dir.filePath(QStringLiteral("shell_fright"));
+    const QString cascadePath = dir.filePath(QStringLiteral("shell_cascade.html"));
+    const QString patchPath = dir.filePath(QStringLiteral("shell_folder.patch"));
+    const QString sessionPath = dir.filePath(QStringLiteral("shell_folder_v63.bfcsession"));
+
+    QVERIFY(writeBytes(leftDir + QStringLiteral("/config.json"), QByteArray("{\"k2\":2,\"k1\":1}\n")));
+    QVERIFY(writeBytes(rightDir + QStringLiteral("/config.json"), QByteArray("{\"k1\": 1, \"k2\": 2}\n")));
+    QVERIFY(writeBytes(leftDir + QStringLiteral("/src/app.txt"), QByteArray("v1\nline2\n")));
+    QVERIFY(writeBytes(rightDir + QStringLiteral("/src/app.txt"), QByteArray("v2\nline2\n")));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.launchWorkflow(QStringLiteral("folder"));
+    QCoreApplication::processEvents();
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != nullptr);
+    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    QVERIFY(folderPage != nullptr);
+
+    folderPage->setInputPath(false, leftDir);
+    folderPage->setInputPath(true, rightDir);
+    auto* rulesChk = folderPage->findChild<QCheckBox*>(QStringLiteral("folderCompareRules"));
+    auto* structChk = folderPage->findChild<QCheckBox*>(QStringLiteral("folderRulesStructured"));
+    auto* regexEd = folderPage->findChild<QLineEdit*>(QStringLiteral("folderRulesIgnoreRegex"));
+    QVERIFY(rulesChk && structChk && regexEd);
+    rulesChk->setChecked(true);
+    structChk->setChecked(true);
+    const QString tsRegex = QStringLiteral("\\b\\d{2}:\\d{2}:\\d{2}\\b");
+    regexEd->setText(tsRegex);
+
+    folderPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!folderPage->busy(), 5000);
+    QCOMPARE(folderPage->findByRel(QStringLiteral("config.json")).status, foldercompare::Equal);
+    QCOMPARE(folderPage->findByRel(QStringLiteral("src/app.txt")).status, foldercompare::Different);
+
+    // Export cascade HTML & multi-file patch from Shell-hosted FolderCompareDialog
+    QString err;
+    QVERIFY2(folderPage->exportCascadeHtmlReportTo(cascadePath, &err), qPrintable(err));
+    QVERIFY(QString::fromUtf8(readBytes(cascadePath)).contains(QStringLiteral("<details class=\"filediff\"")));
+    QVERIFY2(folderPage->exportFolderPatchTo(patchPath, &err), qPrintable(err));
+    QVERIFY(QString::fromUtf8(readBytes(patchPath)).contains(QStringLiteral("diff --git a/src/app.txt b/src/app.txt")));
+
+    // Mutate file on disk -> incremental refresh updates status in-place
+    QVERIFY(writeBytes(leftDir + QStringLiteral("/src/app.txt"), QByteArray("v2\nline2\n")));
+    QVERIFY(folderPage->refreshRelativePaths({QStringLiteral("src/app.txt")}, {}));
+    QTRY_VERIFY_WITH_TIMEOUT(!folderPage->busy(), 5000);
+    QCOMPARE(folderPage->findByRel(QStringLiteral("src/app.txt")).status, foldercompare::Equal);
+
+    // Save & reload via CompareWindow .bfcsession to verify Shell validation & round-trip
+    QVERIFY2(window.saveCurrentSessionFile(sessionPath, true, &err), qPrintable(err));
+    CompareWindow reloaded;
+    reloaded.resize(1200, 760);
+    QVERIFY2(reloaded.loadSessionFile(sessionPath, &err), qPrintable(err));
+    auto* reloadedFolder = reloaded.findChild<FolderCompareDialog*>();
+    QVERIFY(reloadedFolder != nullptr);
+    auto* reloadedStruct = reloadedFolder->findChild<QCheckBox*>(QStringLiteral("folderRulesStructured"));
+    auto* reloadedRegex = reloadedFolder->findChild<QLineEdit*>(QStringLiteral("folderRulesIgnoreRegex"));
+    QVERIFY(reloadedStruct && reloadedStruct->isChecked());
+    QVERIFY(reloadedRegex && reloadedRegex->text() == tsRegex);
+}
+
+void ShellE2ETests::binaryNavHistoryAndPatchE2e()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString binA = dir.filePath(QStringLiteral("shell_a.bin"));
+    const QString binB = dir.filePath(QStringLiteral("shell_b.bin"));
+    const QString patchPath = dir.filePath(QStringLiteral("shell_bin.bfcpatch"));
+
+    QByteArray bytesA(128, char(0x20));
+    QByteArray bytesB = bytesA;
+    bytesB[8] = char(0xDE);
+    bytesB[9] = char(0xAD);
+    bytesB[48] = char(0xCA);
+    bytesB[49] = char(0xFE);
+    bytesB[96] = char(0xBE);
+    bytesB[97] = char(0xEF);
+    QVERIFY(writeBytes(binA, bytesA));
+    QVERIFY(writeBytes(binB, bytesB));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.launchWorkflow(QStringLiteral("binary"));
+    QCoreApplication::processEvents();
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != nullptr);
+    auto* binPage = qobject_cast<BinaryComparePage*>(stack->currentWidget());
+    QVERIFY(binPage != nullptr);
+
+    binPage->openPair(binA, binB, true);
+    QTRY_VERIFY_WITH_TIMEOUT(!binPage->busy(), 8000);
+
+    // Compare lands on diff #0 (8); trigger next diff twice (48 -> 96) and verify back/forward
+    auto* nextAct = binPage->findChild<QAction*>(QStringLiteral("binaryNextDifferenceAction"));
+    auto* backAct = binPage->findChild<QAction*>(QStringLiteral("binaryNavBackAction"));
+    auto* fwdAct = binPage->findChild<QAction*>(QStringLiteral("binaryNavForwardAction"));
+    QVERIFY(nextAct && backAct && fwdAct);
+    const quint64 zeroOff = binPage->currentLogicalOffset();
+    nextAct->trigger();
+    QCoreApplication::processEvents();
+    const quint64 firstOff = binPage->currentLogicalOffset();
+    nextAct->trigger();
+    QCoreApplication::processEvents();
+    const quint64 secondOff = binPage->currentLogicalOffset();
+    QVERIFY(zeroOff != firstOff && firstOff != secondOff);
+    QVERIFY(backAct->isEnabled());
+    backAct->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(binPage->currentLogicalOffset(), firstOff);
+    QVERIFY(fwdAct->isEnabled());
+    fwdAct->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(binPage->currentLogicalOffset(), secondOff);
+
+    // Export .bfcpatch & apply forward + reverse via CompareWindow-hosted BinaryComparePage
+    QString err;
+    QVERIFY2(binPage->exportBinaryPatchTo(patchPath, &err), qPrintable(err));
+    QVERIFY2(binPage->applyBinaryPatchFile(patchPath, false, false, &err), qPrintable(err));
+    QTRY_VERIFY_WITH_TIMEOUT(!binPage->busy(), 8000);
+    QCOMPARE(readBytes(binA), bytesB);
+    QVERIFY2(binPage->applyBinaryPatchFile(patchPath, false, true, &err), qPrintable(err));
+    QTRY_VERIFY_WITH_TIMEOUT(!binPage->busy(), 8000);
+    QCOMPARE(readBytes(binA), bytesA);
 }
 
 int main(int argc, char** argv)

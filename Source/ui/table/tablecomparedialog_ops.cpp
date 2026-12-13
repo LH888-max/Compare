@@ -376,7 +376,7 @@ void TableCompareDialog::startCompare()
                 const QString s = !options.rightSheetName.isEmpty() ? options.rightSheetName : options.xlsxSheetName;
                 xlsxcompare::sheetDimensionOrigin(rightPath, s, &payload->rightOriginRow, &payload->rightOriginCol);
             }
-            comparetask::TableCompareAdapter adapter;
+            tableadapter::TableFileComparer adapter;
             comparetask::AsyncTaskOutcome out;
             if (!adapter.open(leftPath, rightPath, &payload->result.error)) {
                 out.ok = false;

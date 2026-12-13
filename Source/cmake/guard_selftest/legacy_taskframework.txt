@@ -1,0 +1,3 @@
+// Known-bad fixture for Src_Legacy_TaskFramework_Forbidden guard self-test
+#include "taskframework.h"
+CompareTaskController ctrl;

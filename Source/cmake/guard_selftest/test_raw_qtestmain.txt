@@ -1,0 +1,2 @@
+// Known-bad fixture for Tests_UI_Raw_QTestMain_Forbidden guard self-test
+QTEST_MAIN(MyDialogTests)
