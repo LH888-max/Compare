@@ -491,30 +491,22 @@ endforeach()
 #      by > 30 lines (or <= 800) must lower/remove their ceiling so the monolith never regrows.
 set(BFC_NEW_FILE_MAX_LINES 800)
 set(BFC_LEGACY_LINE_CEILINGS
-    "src/textcomparer.cpp|2465|v6.2.0-1"
     "ui/binary/binarycomparepage.cpp|2099|v6.3.1-4"
-    "ui/binary/hexviewwidget.cpp|1955|v6.2.0-4"
-    "src/commandline.cpp|1904|v6.2.0-4"
-    "ui/text/textmergedialog.cpp|1779|v6.2.0-1"
-    "ui/text/textcomparedialog.cpp|1776|v6.2.0-1"
-    "src/tablecomparer.cpp|1582|v6.2.0-4"
-    "src/archivecomparer.cpp|1598|v6.2.0-4"
-    "ui/text/textcomparedialog_internal.h|1562|v6.2.0-1"
-    "src/textlexer.cpp|1522|v6.2.0-1"
-    "ui/text/textcomparedialog_edit.cpp|1511|v6.2.0-1"
-    "ui/text/textcomparedialog_task.cpp|1449|v6.2.0-1"
-    "ui/kit/apptheme.cpp|1430|v6.2.0-4"
-    "src/mediacomparer.cpp|1143|v6.2.0-4"
-    "ui/shell/comparewindow.cpp|1128|v6.2.0-4"
-    "ui/viewers/archivecomparedialog.cpp|953|v6.2.0-4"
-    "ui/binary/binarycomparepage_ops.cpp|1072|v6.2.0-4"
+    "ui/binary/hexviewwidget.cpp|1955|v6.3.1-4"
+    "ui/text/textmergedialog.cpp|1779|v6.3.1-4"
+    "ui/text/textcomparedialog.cpp|1776|v6.3.1-4"
+    "ui/text/textcomparedialog_internal.h|1562|v6.3.1-4"
+    "ui/text/textcomparedialog_edit.cpp|1511|v6.3.1-4"
+    "ui/text/textcomparedialog_task.cpp|1449|v6.3.1-4"
+    "ui/kit/apptheme.cpp|1430|v6.3.1-5"
+    "ui/shell/comparewindow.cpp|1128|v6.3.1-5"
+    "ui/viewers/archivecomparedialog.cpp|953|v6.3.1-5"
+    "ui/binary/binarycomparepage_ops.cpp|1072|v6.3.1-4"
     "ui/shell/comparewindow_sessions.cpp|975|v6.3.1-5"
-    "src/folderoperation.cpp|1056|v6.2.0-4"
-    "src/foldercomparer.cpp|1033|v6.2.0-4"
     "ui/shell/comparewindow_navigation.cpp|935|v6.3.1-5"
-    "ui/text/texteditdialog.cpp|867|v6.2.0-1"
-    "ui/kit/workflowux.cpp|855|v6.2.0-4"
-    "ui/folder/foldermergedialog.cpp|810|v6.2.0-4"
+    "ui/text/texteditdialog.cpp|867|v6.3.1-4"
+    "ui/kit/workflowux.cpp|855|v6.3.1-5"
+    "ui/folder/foldermergedialog.cpp|810|v6.3.1-5"
 )
 foreach(entry IN LISTS BFC_LEGACY_LINE_CEILINGS)
     string(REPLACE "|" ";" parts "${entry}")
@@ -562,7 +554,8 @@ foreach(prod_file IN LISTS BFC_ALL_PROD_FILES)
         endif()
     endif()
 endforeach()
-message(STATUS "Guard ceiling OK: Prod_File_Line_Limits = ${BFC_LINE_CEILING_CHECKED} files checked (new<=800, 24 legacy ceilings locked)")
+list(LENGTH BFC_LEGACY_LINE_CEILINGS BFC_LEGACY_LINE_CEILING_COUNT)
+message(STATUS "Guard ceiling OK: Prod_File_Line_Limits = ${BFC_LINE_CEILING_CHECKED} files checked (new<=800, ${BFC_LEGACY_LINE_CEILING_COUNT} legacy ceilings locked)")
 
 # 8. Test strength floor & zero-QSKIP ratchet (AGENTS.md §5.3)
 set(BFC_REGEX_TEST_QSKIP "QSKIP")

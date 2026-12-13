@@ -124,6 +124,10 @@ target_link_libraries(bfc_io PUBLIC bfc_domain)
 add_library(bfc_algorithms STATIC
     src/archivecomparer.cpp
     src/archivecomparer.h
+    src/archivecomparer_internal.h
+    src/archivecomparer_streams.cpp
+    src/archivecomparer_tar.cpp
+    src/archivecomparer_zip.cpp
     src/archiveextract.cpp
     src/archiveextract.h
     src/binarypatch.cpp
@@ -138,6 +142,8 @@ add_library(bfc_algorithms STATIC
     src/filesearcher.h
     src/foldercomparer.cpp
     src/foldercomparer.h
+    src/foldercomparer_internal.h
+    src/foldersnapshot.cpp
     src/foldercopy.cpp
     src/foldercopy.h
     src/folderincremental.cpp
@@ -146,6 +152,8 @@ add_library(bfc_algorithms STATIC
     src/foldermerge.h
     src/folderoperation.cpp
     src/folderoperation.h
+    src/folderoperation_internal.h
+    src/folderoperation_validate.cpp
     src/folderrename.cpp
     src/folderrename.h
     src/foldersync.cpp
@@ -158,6 +166,8 @@ add_library(bfc_algorithms STATIC
     src/imagemetadata.h
     src/mediacomparer.cpp
     src/mediacomparer.h
+    src/mediacomparer_internal.h
+    src/mediacomparer_containers.cpp
     src/mediacover.cpp
     src/mediacover.h
     src/peauthenticode.cpp
@@ -166,15 +176,25 @@ add_library(bfc_algorithms STATIC
     src/registrycomparer.h
     src/tablecomparer.cpp
     src/tablecomparer.h
+    src/tablecomparer_internal.h
+    src/tablecomparer_reader.cpp
+    src/tablecomparer_sort.cpp
     src/tableedit.cpp
     src/textalignmap.cpp
     src/textalignmap.h
     src/textcomparer.cpp
     src/textcomparer.h
+    src/textcomparer_align.cpp
+    src/textcomparer_internal.h
+    src/textcomparer_reader.cpp
+    src/textcomparer_structured.cpp
     src/texteditfile.cpp
     src/texteditfile.h
     src/textlexer.cpp
     src/textlexer.h
+    src/textlexer_comments.cpp
+    src/textlexer_internal.h
+    src/textlexer_tables.cpp
     src/textmerger.cpp
     src/textmerger.h
     src/textpatch.cpp
@@ -250,6 +270,10 @@ target_link_libraries(bfc_infrastructure
 add_library(bfc_application STATIC
     src/commandline.cpp
     src/commandline.h
+    src/commandline_format.cpp
+    src/commandline_internal.h
+    src/commandline_modes.cpp
+    src/commandline_special.cpp
     src/commandline_v63.cpp
     src/commandline_v63.h
     src/workflowrouter.cpp
