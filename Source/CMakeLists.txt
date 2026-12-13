@@ -280,6 +280,7 @@ add_library(bfc_ui_kit STATIC
     ui/kit/settingsstore.h
     ui/kit/titlebar.cpp
     ui/kit/titlebar.h
+    ui/kit/workflowfactory.h
     ui/kit/workflowux.cpp
     ui/kit/workflowux.h
 )
@@ -291,6 +292,7 @@ target_link_libraries(bfc_ui_kit
 )
 
 add_library(bfc_ui_binary STATIC
+    ui/binary/binary_factory.cpp
     ui/binary/binarycomparepage.cpp
     ui/binary/binarycomparepage.h
     ui/binary/binarycomparepage_ops.cpp
@@ -304,7 +306,7 @@ add_library(bfc_ui_binary STATIC
     ui/binary/hexviewwidget.cpp
     ui/binary/hexviewwidget.h
 )
-target_include_directories(bfc_ui_binary PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary")
+target_include_directories(bfc_ui_binary PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary")
 target_compile_options(bfc_ui_binary PRIVATE /utf-8)
 target_link_libraries(bfc_ui_binary
     PUBLIC bfc_ui_kit
@@ -312,6 +314,7 @@ target_link_libraries(bfc_ui_binary
 )
 
 add_library(bfc_ui_text STATIC
+    ui/text/text_factory.cpp
     ui/text/textaligncontroller.cpp
     ui/text/textaligncontroller.h
     ui/text/textaligncontroller_ops.cpp
@@ -335,11 +338,12 @@ add_library(bfc_ui_text STATIC
     ui/text/textsyntax.cpp
     ui/text/textsyntax.h
 )
-target_include_directories(bfc_ui_text PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/text")
+target_include_directories(bfc_ui_text PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/text")
 target_compile_options(bfc_ui_text PRIVATE /utf-8)
 target_link_libraries(bfc_ui_text PUBLIC bfc_ui_kit)
 
 add_library(bfc_ui_folder STATIC
+    ui/folder/folder_factory.cpp
     ui/folder/foldercomparedialog.cpp
     ui/folder/foldercomparedialog.h
     ui/folder/foldercomparedialog_actions.cpp
@@ -354,11 +358,12 @@ add_library(bfc_ui_folder STATIC
     ui/folder/foldermergedialog.cpp
     ui/folder/foldermergedialog.h
 )
-target_include_directories(bfc_ui_folder PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder")
+target_include_directories(bfc_ui_folder PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder")
 target_compile_options(bfc_ui_folder PRIVATE /utf-8)
 target_link_libraries(bfc_ui_folder PUBLIC bfc_ui_kit)
 
 add_library(bfc_ui_table STATIC
+    ui/table/table_factory.cpp
     ui/table/tablecomparedialog.cpp
     ui/table/tablecomparedialog.h
     ui/table/tablecomparedialog_edit.cpp
@@ -370,11 +375,12 @@ add_library(bfc_ui_table STATIC
     ui/table/tableresultmodel.cpp
     ui/table/tableresultmodel.h
 )
-target_include_directories(bfc_ui_table PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/table")
+target_include_directories(bfc_ui_table PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/table")
 target_compile_options(bfc_ui_table PRIVATE /utf-8)
 target_link_libraries(bfc_ui_table PUBLIC bfc_ui_kit)
 
 add_library(bfc_ui_image STATIC
+    ui/image/image_factory.cpp
     ui/image/imageblendcanvas.cpp
     ui/image/imageblendcanvas.h
     ui/image/imagecomparedialog.cpp
@@ -386,11 +392,12 @@ add_library(bfc_ui_image STATIC
     ui/image/imagemetadatapanel.cpp
     ui/image/imagemetadatapanel.h
 )
-target_include_directories(bfc_ui_image PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/image")
+target_include_directories(bfc_ui_image PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/image")
 target_compile_options(bfc_ui_image PRIVATE /utf-8)
 target_link_libraries(bfc_ui_image PUBLIC bfc_ui_kit)
 
 add_library(bfc_ui_viewers STATIC
+    ui/viewers/viewers_factory.cpp
     ui/viewers/archivecomparedialog.cpp
     ui/viewers/archivecomparedialog.h
     ui/viewers/archivecomparedialog_extract.cpp
@@ -404,7 +411,7 @@ add_library(bfc_ui_viewers STATIC
     ui/viewers/registrycomparedialog.h
     ui/viewers/registrycomparedialog_live.cpp
 )
-target_include_directories(bfc_ui_viewers PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
+target_include_directories(bfc_ui_viewers PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
 target_compile_options(bfc_ui_viewers PRIVATE /utf-8)
 target_link_libraries(bfc_ui_viewers PUBLIC bfc_ui_kit)
 
@@ -557,6 +564,12 @@ function(add_bfc_test directory target source_stem layer)
     endif()
     if(is_ui_layer)
         target_link_libraries(${target} PRIVATE ${layer} bfc_ui_test_support Qt6::Test)
+        if(layer MATCHES "^bfc_ui_(.+)$")
+            set(ui_mod_dir "${CMAKE_MATCH_1}")
+            if(NOT ui_mod_dir STREQUAL "kit")
+                target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/${ui_mod_dir}")
+            endif()
+        endif()
     else()
         target_link_libraries(${target} PRIVATE ${layer} Qt6::Test)
         bfc_assert_no_forbidden_deps(${target} FORBIDDEN ${BFC_UI_AND_QML_DEPS})
@@ -651,6 +664,9 @@ target_sources(test_textcomparedialog PRIVATE compare_app/compare_resources.qrc)
 add_bfc_test(tests/t2_ui/printbus_ui_tests test_printbus printbus bfc_ui_kit)
 # Intentional test-only link: verifies PrintBus PDF export against real Binary/Image widgets
 target_link_libraries(test_printbus PRIVATE bfc_ui_binary bfc_ui_image)
+target_include_directories(test_printbus PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/image")
 
 # T3 Shell integration tests (bfc_shell + bfc_ui_test_support)
 add_bfc_test(tests/t3_shell/compare_window_ui_tests test_comparewindow_ui comparewindow bfc_shell)
@@ -662,6 +678,13 @@ target_sources(test_comparewindow_ui PRIVATE
 target_link_libraries(test_comparewindow_ui PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers
     Qt6::QuickWidgets Qt6::Quick Qt6::Qml)
+target_include_directories(test_comparewindow_ui PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/text"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/table"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/image"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
 if(NOT BFC_OFFSCREEN_TESTS)
     set_tests_properties(test_comparewindow_ui PROPERTIES
         SKIP_REGULAR_EXPRESSION "UITEST_SKIPPED_HOST_LIMIT"
@@ -673,11 +696,25 @@ target_sources(test_shell_e2e PRIVATE compare_app/compare_resources.qrc)
 target_link_libraries(test_shell_e2e PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers
     bfc_qxlsx Qt6::QuickWidgets Qt6::Quick Qt6::Qml)
+target_include_directories(test_shell_e2e PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/text"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/table"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/image"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
 
 add_bfc_test(tests/t3_shell/responsive_ui_tests test_responsivecommands responsivecommands bfc_shell)
 target_sources(test_responsivecommands PRIVATE compare_app/compare_resources.qrc)
 target_link_libraries(test_responsivecommands PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
+target_include_directories(test_responsivecommands PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/text"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/table"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/image"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
 set_tests_properties(test_responsivecommands PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_SCALE_FACTOR=1"
 )

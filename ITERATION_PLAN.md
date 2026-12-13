@@ -120,7 +120,7 @@
 | 批次 | 清账范围 | 机械守卫收紧目标 | 门禁 | 状态 |
 | --- | --- | --- | --- | --- |
 | **v6.3.1-1** | **三大底座纯化**<br/>`bfc_execution` / `bfc_ui_kit` / `t3_shell` | 删除 `taskframework.{h,cpp}`（统一 `AsyncTaskHost`）；`test_comparewindow_ui` 与 `test_responsivecommands` 接入 `BfcUiTestApp`；业务 UI/Shell 全部 `QSettings` 收口至 `settingsstore`；新增 3 条零额度守卫并同步 CI SHA-256。 | L1（底座全量） | 已完成 |
-| **v6.3.1-2** | **Shell 与业务 UI 模块工厂解耦**<br/>`bfc_ui_kit` / `bfc_ui_*` / `bfc_shell` | 6 个业务 UI 库仅暴露工厂头（内部头改为 `PRIVATE`），跨工作流导航收敛进 `IWorkflowPage`，`Shell_ConcretePageTypeRefs` `57→0`、`Shell_ConcretePageIncludes` `11→0`。 | L1（底座全量） | 待开始 |
+| **v6.3.1-2** | **Shell 与业务 UI 模块工厂解耦**<br/>`bfc_ui_kit` / `bfc_ui_*` / `bfc_shell` | 6 个业务 UI 库仅暴露工厂头（内部头改为 `PRIVATE`），跨工作流导航收敛进 `IWorkflowPage`，`Shell_ConcretePageTypeRefs` `57→0`、`Shell_ConcretePageIncludes` `11→0`。 | L1（底座全量） | 已完成 |
 | **v6.3.1-3** | **无 UI 核心层 8 个大文件拆解**<br/>`Source/src/` | 拆解 `textcomparer` / `commandline` / `archivecomparer` / `tablecomparer` / `textlexer` / `mediacomparer` / `folderoperation` / `foldercomparer` 全部 `≤800` 行（豁免表 `24→16`）。 | L1（核心全量） | 待开始 |
 | **v6.3.1-4** | **Binary + Text UI 9 个大文件拆解**<br/>`bfc_ui_binary` / `bfc_ui_text` | 拆解 `binarycomparepage` / `hexviewwidget` / `binarycomparepage_ops` / `textmergedialog` / `textcomparedialog` / `_internal.h` / `_edit` / `_task` / `texteditdialog` 全部 `≤800` 行（豁免表 `16→7`）。 | L1（`binary`+`text`） | 待开始 |
 | **v6.3.1-5** | **最后 7 个大文件拆解与豁免表清零**<br/>`bfc_ui_kit` / `bfc_shell` / `bfc_ui_folder` / `bfc_ui_viewers` | 拆解 `apptheme` / `workflowux` / `comparewindow` / `_sessions` / `_navigation` / `archivecomparedialog` / `foldermergedialog` 全部 `≤800` 行，清空 `BFC_LEGACY_LINE_CEILINGS`（`7→0`）并抬高测试断言下限。 | L1（底座全量） | 待开始 |

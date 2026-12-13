@@ -314,9 +314,8 @@ bfc_assert_guard_ratchet(
     NAME "Shell_ConcretePageTypeRefs"
     FILES ${BFC_SHELL_SOURCE_FILES}
     REGEX "${BFC_REGEX_SHELL_CONCRETE_TYPES}"
-    QUOTA 57
-    DELETE_IN "v6.2.0-4"
-    HINT "Use IWorkflowPage* c = workflowContract(page) instead of referencing concrete page/dialog types in Source/ui/shell/. Do NOT switch cast syntax to bypass this guard."
+    QUOTA 0
+    HINT "Use IWorkflowPage* c = workflowContract(page) and workflowfactory instead of referencing concrete page/dialog types in Source/ui/shell/. Do NOT switch cast syntax to bypass this guard."
 )
 
 set(BFC_REGEX_SHELL_CONCRETE_INCLUDES "#include[ \t]*\"(foldercomparedialog|textcomparedialog|binarycomparepage|imagecomparedialog|tablecomparedialog|archivecomparedialog|executablecomparedialog|mediacomparedialog|registrycomparedialog|foldermergedialog|textmergedialog)\\.h\"")
@@ -325,9 +324,8 @@ bfc_assert_guard_ratchet(
     NAME "Shell_ConcretePageIncludes"
     FILES ${BFC_SHELL_SOURCE_FILES}
     REGEX "${BFC_REGEX_SHELL_CONCRETE_INCLUDES}"
-    QUOTA 11
-    DELETE_IN "v6.2.0-4"
-    HINT "Do not add new concrete page/dialog #includes in Source/ui/shell/. Route new capabilities through IWorkflowPage in Source/ui/kit/iworkflowpage.h."
+    QUOTA 0
+    HINT "Do not include concrete page/dialog headers in Source/ui/shell/. Route creation through workflowfactory.h and capabilities through IWorkflowPage."
 )
 
 set(BFC_REGEX_TEXT_PAGE_CONTRACT "TextPageContract")
@@ -513,7 +511,7 @@ set(BFC_LEGACY_LINE_CEILINGS
     "ui/shell/comparewindow_sessions.cpp|975|v6.3.1-5"
     "src/folderoperation.cpp|1056|v6.2.0-4"
     "src/foldercomparer.cpp|1033|v6.2.0-4"
-    "ui/shell/comparewindow_navigation.cpp|940|v6.2.0-4"
+    "ui/shell/comparewindow_navigation.cpp|935|v6.3.1-5"
     "ui/text/texteditdialog.cpp|867|v6.2.0-1"
     "ui/kit/workflowux.cpp|855|v6.2.0-4"
     "ui/folder/foldermergedialog.cpp|810|v6.2.0-4"

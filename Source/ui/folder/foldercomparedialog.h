@@ -103,6 +103,32 @@ public:
         if (onInputsChanged) connect(this, &FolderCompareDialog::inputsChanged, receiver, [onInputsChanged]() { onInputsChanged(); });
         if (onBusyChanged) connect(this, &FolderCompareDialog::busyChanged, receiver, [onBusyChanged]() { onBusyChanged(); });
     }
+    bool supportsFolderChildren() const override { return true; }
+    WorkflowChildItem findChildByRel(const QString& relPath) const override
+    {
+        const FileItem item = findByRel(relPath);
+        return {item.relPath, item.leftPath, item.rightPath};
+    }
+    WorkflowChildItem findChildByPaths(const QString& leftPath,
+                                       const QString& rightPath) const override
+    {
+        const FileItem item = findFile(leftPath, rightPath);
+        return {item.relPath, item.leftPath, item.rightPath};
+    }
+    WorkflowChildItem stepDiffChild(const QString& currentRel, int dir) const override
+    {
+        const FileItem item = stepDiffFile(currentRel, dir);
+        return {item.relPath, item.leftPath, item.rightPath};
+    }
+    bool selectChildByRel(const QString& relPath) override { return selectRel(relPath); }
+    void childDiffPosition(const QString& currentRel, int* pos, int* total) const override
+    {
+        diffPos(currentRel, pos, total);
+    }
+    bool copyChildByRel(const QString& relPath, bool toRight, QString* error = nullptr) override
+    {
+        return copyRel(relPath, toRight, error);
+    }
     void cancelCompare();
     FileItem findFile(const QString& leftPath, const QString& rightPath) const;
     FileItem findByRel(const QString& relPath) const;

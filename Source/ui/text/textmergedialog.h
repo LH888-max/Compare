@@ -86,6 +86,32 @@ public:
         if (onBusyChanged) connect(this, &TextMergeDialog::busyChanged, receiver, [onBusyChanged]() { onBusyChanged(); });
         if (onDirtyChanged) connect(this, &TextMergeDialog::dirtyChanged, receiver, [onDirtyChanged](bool) { onDirtyChanged(); });
     }
+    bool startWorkflowTwoWayMerge(const QString& leftPath, const QString& rightPath) override
+    {
+        startTwoWayMerge(leftPath, rightPath);
+        return true;
+    }
+    bool startWorkflowThreeWayMerge(
+        const QString& basePath,
+        const QString& leftPath,
+        const QString& rightPath,
+        const QString& outputPath,
+        QObject* receiver,
+        const std::function<void(const QString&)>& onMergedSaved) override
+    {
+        if (!basePath.isEmpty()) setInputPath(0, basePath);
+        if (!leftPath.isEmpty()) setInputPath(1, leftPath);
+        if (!rightPath.isEmpty()) setInputPath(2, rightPath);
+        if (!outputPath.isEmpty()) setOutputPath(outputPath);
+        if (receiver && onMergedSaved) {
+            connect(this, &TextMergeDialog::mergedFileSaved, receiver,
+                    [onMergedSaved](const QString& savedPath) { onMergedSaved(savedPath); });
+        }
+        if (!leftPath.isEmpty() && !rightPath.isEmpty()) {
+            startMerge();
+        }
+        return true;
+    }
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error);
     bool addAnchor(bool rightSide, quint64 baseLine, quint64 sideLine, QString* error = nullptr);

@@ -77,6 +77,10 @@ public:
         if (onInputsChanged) connect(this, &FolderMergeDialog::inputsChanged, receiver, [onInputsChanged]() { onInputsChanged(); });
         if (onBusyChanged) connect(this, &FolderMergeDialog::busyChanged, receiver, [onBusyChanged]() { onBusyChanged(); });
     }
+    bool markWorkflowRelativePathMerged(const QString& relPath, const QString& savedPath) override
+    {
+        return markRelativePathMerged(relPath, savedPath);
+    }
     bool canPrint() const { return !entries_.isEmpty(); }
     void printPreview();
     void promptExportPdf();
