@@ -1,0 +1,410 @@
+#include "textcomparer_internal.h"
+
+#include <QHash>
+
+#include <limits>
+#include <utility>
+
+namespace textcompare {
+namespace detail {
+
+namespace {
+
+void splitLineEnding(const QByteArray& data, QByteArray* body, QByteArray* eol)
+{
+    int length = data.size();
+    while (length > 0 && (data.at(length - 1) == '\n' || data.at(length - 1) == '\r')) {
+        --length;
+    }
+    *body = data.left(length);
+    *eol = data.mid(length);
+}
+
+QByteArray stripLineEnding(const QByteArray& data)
+{
+    int length = data.size();
+    while (length > 0 && (data.at(length - 1) == '\n' || data.at(length - 1) == '\r')) {
+        --length;
+    }
+    return data.left(length);
+}
+
+QString normalizeWhitespace(const QString& input,
+                            bool ignoreLead,
+                            bool ignoreInner,
+                            bool ignoreTrail)
+{
+    if (!ignoreLead && !ignoreInner && !ignoreTrail) return input;
+    const int n = input.size();
+    int start = 0;
+    while (start < n && input.at(start).isSpace()) ++start;
+    int end = n;
+    while (end > start && input.at(end - 1).isSpace()) --end;
+
+    const QString lead = ignoreLead ? QString() : input.left(start);
+    const QString trail = ignoreTrail ? QString() : input.mid(end);
+    QString middle = input.mid(start, end - start);
+    if (ignoreInner && !middle.isEmpty()) {
+        QString collapsed;
+        collapsed.reserve(middle.size());
+        bool prevSpace = false;
+        for (const QChar ch : middle) {
+            if (ch.isSpace()) {
+                if (!prevSpace) {
+                    collapsed.append(QLatin1Char(' '));
+                    prevSpace = true;
+                }
+            } else {
+                collapsed.append(ch);
+                prevSpace = false;
+            }
+        }
+        middle = collapsed;
+    }
+    return lead + middle + trail;
+}
+
+QByteArray normalize(const QByteArray& rawBody,
+                     const QByteArray& rawEol,
+                     const TextCompareOptions& options,
+                     const QVector<QRegularExpression>& ignoreRegexes,
+                     const QVector<CompiledReplacement>& replacementRules,
+                     textlexer::Language language,
+                     textlexer::LexState* commentState)
+{
+    const bool leadWs = options.ignoreWhitespace || options.ignoreLeadWs;
+    const bool innerWs = options.ignoreWhitespace || options.ignoreInnerWs;
+    const bool trailWs = options.ignoreWhitespace || options.ignoreTrailWs;
+    const bool needsTransform = leadWs || innerWs || trailWs
+        || options.ignoreCase || options.ignoreComments
+        || !ignoreRegexes.isEmpty() || !replacementRules.isEmpty();
+    QByteArray out = rawBody;
+    if (needsTransform) {
+        QString value = QString::fromUtf8(rawBody);
+        if (options.ignoreComments) {
+            value = textlexer::stripComments(language, value, commentState);
+        }
+        for (const CompiledReplacement& rule : replacementRules) {
+            value.replace(rule.pattern, rule.replacement);
+        }
+        for (const QRegularExpression& rx : ignoreRegexes) {
+            value.remove(rx);
+        }
+        if (leadWs || innerWs || trailWs) {
+            value = normalizeWhitespace(value, leadWs, innerWs, trailWs);
+        }
+        if (options.ignoreCase) {
+            value = value.toCaseFolded();
+        }
+        out = value.toUtf8();
+    }
+    if (options.compareEol && !rawEol.isEmpty()) {
+        out.append('\0');
+        out.append(rawEol);
+    }
+    return out;
+}
+
+QString segmentPreview(const QByteArray& data)
+{
+    QString value = QString::fromUtf8(stripLineEnding(data));
+    if (value.size() > 240) {
+        value = value.left(240) + QChar(0x2026);
+    }
+    return value;
+}
+
+} // namespace
+
+bool compileIgnorePatterns(const QStringList& patterns,
+                           QVector<QRegularExpression>* compiled,
+                           QString* error)
+{
+    compiled->clear();
+    compiled->reserve(patterns.size());
+    for (const QString& raw : patterns) {
+        const QString pattern = raw.trimmed();
+        if (pattern.isEmpty()) continue;
+        QRegularExpression rx(pattern);
+        if (!rx.isValid()) {
+            if (error) {
+                *error = text("不重要文本正则表达式无效（%1）：%2")
+                             .arg(pattern, rx.errorString());
+            }
+            return false;
+        }
+        compiled->append(rx);
+    }
+    return true;
+}
+
+bool compileReplacementRules(const QStringList& rules,
+                             QVector<CompiledReplacement>* compiled,
+                             QString* error)
+{
+    compiled->clear();
+    for (const QString& raw : rules) {
+        const QString trimmed = raw.trimmed();
+        if (trimmed.isEmpty()) continue;
+        int sep = trimmed.indexOf(QLatin1String("=>"));
+        int sepLen = 2;
+        if (sep < 0) {
+            sep = trimmed.indexOf(QLatin1Char('='));
+            sepLen = 1;
+        }
+        if (sep <= 0) {
+            if (error) *error = text("等价替换规则格式无效（应为“原模式 => 目标文本”）：") + trimmed;
+            return false;
+        }
+        const QString pat = trimmed.left(sep).trimmed();
+        const QString rep = trimmed.mid(sep + sepLen).trimmed();
+        QRegularExpression rx(pat);
+        if (!rx.isValid()) {
+            if (error) *error = text("等价替换规则正则无效：") + pat + text("（") + rx.errorString() + text("）");
+            return false;
+        }
+        compiled->append({rx, rep});
+    }
+    return true;
+}
+
+bool rawSegmentsDiffer(const TextSegment& a,
+                       const TextSegment& b,
+                       const TextCompareOptions& options)
+{
+    return a.rawBody != b.rawBody || (options.compareEol && a.rawEol != b.rawEol);
+}
+
+bool isMinorOrphan(const TextSegment& seg,
+                   const TextCompareOptions& options)
+{
+    if (options.orphansImportant) return false;
+    if (options.compareEol) {
+        const int sep = seg.normalized.indexOf('\0');
+        return sep == 0 || (sep < 0 && seg.normalized.isEmpty());
+    }
+    return seg.normalized.isEmpty();
+}
+
+SegmentReader::SegmentReader(const QString& path,
+                             const QString& name,
+                             const TextCompareOptions& options,
+                             const QVector<QRegularExpression>& ignoreRegexes,
+                             const QVector<CompiledReplacement>& replacementRules,
+                             textlexer::Language language)
+    : data_(),
+      file_(path),
+      buffer_(),
+      device_(&file_),
+      name_(name),
+      options_(options),
+      ignoreRegexes_(ignoreRegexes),
+      replacementRules_(replacementRules),
+      language_(language),
+      commentState_(textlexer::LexState::Normal),
+      encoding_(textcodec::Encoding::Utf8),
+      lineNumber_(1),
+      bytesRead_(0),
+      failed_(false)
+{
+}
+
+SegmentReader::SegmentReader(const QByteArray& data,
+                             const QString& name,
+                             const TextCompareOptions& options,
+                             const QVector<QRegularExpression>& ignoreRegexes,
+                             const QVector<CompiledReplacement>& replacementRules,
+                             textlexer::Language language)
+    : data_(data),
+      file_(),
+      buffer_(&data_),
+      device_(&buffer_),
+      name_(name),
+      options_(options),
+      ignoreRegexes_(ignoreRegexes),
+      replacementRules_(replacementRules),
+      language_(language),
+      commentState_(textlexer::LexState::Normal),
+      encoding_(textcodec::Encoding::Utf8),
+      lineNumber_(1),
+      bytesRead_(0),
+      failed_(false)
+{
+}
+
+bool SegmentReader::open()
+{
+    if (!device_->open(QIODevice::ReadOnly)) {
+        error_ = text("无法打开文本内容：%1。请检查读取权限或关闭独占文件的程序。").arg(name_);
+        failed_ = true;
+        return false;
+    }
+    const QByteArray probe = device_->peek(65536);
+    bool hasBom = false;
+    if (!textcodec::detectEncoding(probe, &encoding_, &hasBom, true)) {
+        encoding_ = textcodec::Encoding::Utf8;
+        hasBom = false;
+    }
+    if (hasBom) {
+        const int bom = textcodec::bomLength(probe, encoding_);
+        if (bom > 0) {
+            device_->read(bom);
+            bytesRead_ = static_cast<quint64>(device_->pos());
+        }
+    }
+    return true;
+}
+
+bool SegmentReader::read(TextSegment* segment)
+{
+    if (device_->atEnd()) {
+        return false;
+    }
+    const qint64 offset = device_->pos();
+    QByteArray data;
+    if (encoding_ == textcodec::Encoding::Utf16Le
+        || encoding_ == textcodec::Encoding::Utf16Be) {
+        QByteArray rawUtf16;
+        const qint64 limit = qMax<qint64>(2, options_.maxSegmentBytes & ~qint64(1));
+        char pair[2];
+        while (rawUtf16.size() < limit && !device_->atEnd()) {
+            const qint64 got = device_->read(pair, 2);
+            if (got <= 0) break;
+            rawUtf16.append(pair, static_cast<int>(got));
+            if (got < 2) break;
+            const quint16 ch = encoding_ == textcodec::Encoding::Utf16Le
+                ? static_cast<quint16>(static_cast<unsigned char>(pair[0])
+                                       | (static_cast<unsigned char>(pair[1]) << 8))
+                : static_cast<quint16>((static_cast<unsigned char>(pair[0]) << 8)
+                                       | static_cast<unsigned char>(pair[1]));
+            if (ch == 0x000Au) break;
+            if (ch == 0x000Du) {
+                char nextPair[2];
+                const qint64 peeked = device_->peek(nextPair, 2);
+                if (peeked == 2) {
+                    const quint16 nextCh = encoding_ == textcodec::Encoding::Utf16Le
+                        ? static_cast<quint16>(static_cast<unsigned char>(nextPair[0])
+                                               | (static_cast<unsigned char>(nextPair[1]) << 8))
+                        : static_cast<quint16>((static_cast<unsigned char>(nextPair[0]) << 8)
+                                               | static_cast<unsigned char>(nextPair[1]));
+                    if (nextCh == 0x000Au && rawUtf16.size() + 2 <= limit) {
+                        device_->read(nextPair, 2);
+                        rawUtf16.append(nextPair, 2);
+                    }
+                }
+                break;
+            }
+        }
+        if (rawUtf16.isEmpty() && !device_->atEnd()) {
+            error_ = text("读取文本内容失败：") + name_;
+            failed_ = true;
+            return false;
+        }
+        data = textcodec::decodeLine(rawUtf16, encoding_).toUtf8();
+    } else {
+        const qint64 limit = qMax<qint64>(1, options_.maxSegmentBytes);
+        const QByteArray peeked = device_->peek(limit);
+        if (peeked.isEmpty() && !device_->atEnd()) {
+            error_ = text("读取文本内容失败：") + name_;
+            failed_ = true;
+            return false;
+        }
+        qint64 take = peeked.size();
+        for (int k = 0; k < peeked.size(); ++k) {
+            const char c = peeked.at(k);
+            if (c == '\n') {
+                take = k + 1;
+                break;
+            }
+            if (c == '\r') {
+                if (k + 1 < peeked.size() && peeked.at(k + 1) == '\n') {
+                    take = k + 2;
+                } else {
+                    take = k + 1;
+                }
+                break;
+            }
+        }
+        data = device_->read(take);
+        if (data.size() == 1 && data.at(0) == '\r' && take == limit && !device_->atEnd()) {
+            char nextByte = 0;
+            if (device_->peek(&nextByte, 1) == 1 && nextByte == '\n') {
+                device_->read(&nextByte, 1);
+                data.append(nextByte);
+            }
+        }
+        if (data.isEmpty() && !device_->atEnd()) {
+            error_ = text("读取文本内容失败：") + name_;
+            failed_ = true;
+            return false;
+        }
+    }
+    segment->lineNumber = lineNumber_;
+    segment->offset = static_cast<quint64>(offset);
+    splitLineEnding(data, &segment->rawBody, &segment->rawEol);
+    if (encoding_ == textcodec::Encoding::Gb18030 && !segment->rawBody.isEmpty()) {
+        segment->rawBody = textcodec::decodeLine(segment->rawBody, encoding_).toUtf8();
+    }
+    segment->normalized = normalize(segment->rawBody, segment->rawEol,
+                                    options_, ignoreRegexes_, replacementRules_,
+                                    language_, &commentState_);
+    segment->preview = segmentPreview(segment->rawBody);
+    bytesRead_ = static_cast<quint64>(device_->pos());
+    if (data.endsWith('\n') || data.endsWith('\r')) {
+        ++lineNumber_;
+    }
+    return true;
+}
+
+void fillBuffer(std::deque<TextSegment>* buffer,
+                SegmentReader* reader,
+                int targetSize)
+{
+    while (static_cast<int>(buffer->size()) < targetSize) {
+        TextSegment segment;
+        if (!reader->read(&segment)) {
+            break;
+        }
+        buffer->push_back(std::move(segment));
+    }
+}
+
+bool findResync(const std::deque<TextSegment>& left,
+                const std::deque<TextSegment>& right,
+                int* leftIndex,
+                int* rightIndex)
+{
+    int bestScore = (std::numeric_limits<int>::max)();
+    int bestLeft = -1;
+    int bestRight = -1;
+    QHash<QByteArray, QVector<int>> rightCandidates;
+    const int rSize = static_cast<int>(right.size());
+    const int lSize = static_cast<int>(left.size());
+    for (int j = 0; j < rSize; ++j) {
+        rightCandidates[right[j].normalized].append(j);
+    }
+    for (int i = 0; i < lSize; ++i) {
+        const QVector<int> candidates = rightCandidates.value(left[i].normalized);
+        for (int j : candidates) {
+            if (i == 0 && j == 0) {
+                continue;
+            }
+            if (left[i].normalized != right[j].normalized) {
+                continue;
+            }
+            const int score = i + j;
+            if (score < bestScore
+                || (score == bestScore && qAbs(i - j) < qAbs(bestLeft - bestRight))) {
+                bestScore = score;
+                bestLeft = i;
+                bestRight = j;
+            }
+        }
+    }
+    *leftIndex = bestLeft;
+    *rightIndex = bestRight;
+    return bestLeft >= 0;
+}
+
+} // namespace detail
+} // namespace textcompare
