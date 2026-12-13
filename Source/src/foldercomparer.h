@@ -68,6 +68,8 @@ struct FolderCompareOptions {
     bool rulesIgnoreCase;
     bool rulesIgnoreEol;
     bool rulesIgnoreComments;
+    bool rulesStructuredNormalize = false;
+    QStringList rulesIgnorePatterns;
     bool expandArchives;
 };
 

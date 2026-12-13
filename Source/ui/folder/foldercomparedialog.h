@@ -118,6 +118,12 @@ public:
     bool isSyncFocusedMode() const { return syncFocusedMode_; }
     Q_INVOKABLE int selectNewer(bool rightSide);
     Q_INVOKABLE int selectOrphans(bool rightSide);
+    void refreshSelectedSubset();
+    bool refreshRelativePaths(const QStringList& fileRels, const QStringList& dirRels);
+    bool exportCascadeHtmlReportTo(const QString& path, QString* error = nullptr) const;
+    bool exportFolderPatchTo(const QString& path, QString* error = nullptr) const;
+    void promptExportCascadeHtml();
+    void promptExportFolderPatch();
 
 signals:
     void busyChanged();
@@ -191,6 +197,7 @@ private:
     void updateRecoveryButtons();
     void updateSyncButton();
     void refreshTable();
+    foldercompare::FolderCompareOptions buildCurrentCompareOptions() const;
     qint64 syncToleranceMs() const;
     QString resolveVirtualPath(const QString& rawPath,
                                bool* isSnapshotOut,
@@ -214,6 +221,8 @@ private:
     QCheckBox* rulesIgnoreCaseCheck_ = nullptr;
     QCheckBox* rulesIgnoreEolCheck_ = nullptr;
     QCheckBox* rulesIgnoreCommentsCheck_ = nullptr;
+    QCheckBox* rulesStructuredCheck_ = nullptr;
+    QLineEdit* rulesIgnoreRegexEdit_ = nullptr;
     QCheckBox* expandArchivesCheck_;
     QSpinBox* modifiedTimeToleranceSpin_;
     FolderFilterBar* filterBar_ = nullptr;
@@ -223,6 +232,9 @@ private:
     QAction* cancelAction_ = nullptr;
     QAction* printPreviewAction_ = nullptr;
     QAction* exportPdfAction_ = nullptr;
+    QAction* refreshSelectedAction_ = nullptr;
+    QAction* exportCascadeHtmlAction_ = nullptr;
+    QAction* exportFolderPatchAction_ = nullptr;
     QAction* filterActions_[3] = {};
     QPushButton* cancelButton_;
     QComboBox* filterCombo_;

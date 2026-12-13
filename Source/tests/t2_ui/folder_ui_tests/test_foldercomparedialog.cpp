@@ -25,6 +25,7 @@
 #include <QTableView>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QTimer>
 #include <QToolButton>
 #include <QStringList>
@@ -823,6 +824,74 @@ int main(int argc, char* argv[])
         auto* historyCombo = historyCheck.findChild<QComboBox*>(QStringLiteral("folderQuickFilterCombo"));
         failures += !require(historyCombo && historyCombo->findText(QStringLiteral("*.txt")) >= 0,
                              "FolderFilterBar should persist filter history across instances via QSettings");
+    }
+
+    // --- v6.3.0-2: Folder rules (structured JSON + ignore regex), incremental subset refresh, cascade HTML & multi-file patch ---
+    {
+        QTemporaryDir v63Dir;
+        failures += !require(v63Dir.isValid(), "v6.3 folder temp dir should be valid");
+        const QString fLeft = v63Dir.filePath(QStringLiteral("v63_fleft"));
+        const QString fRight = v63Dir.filePath(QStringLiteral("v63_fright"));
+        QDir().mkpath(fLeft + QStringLiteral("/sub"));
+        QDir().mkpath(fRight + QStringLiteral("/sub"));
+        failures += !require(writeFile(fLeft + QStringLiteral("/cfg.json"), QByteArray("{\"b\":2,\"a\":1}\n"))
+                             && writeFile(fRight + QStringLiteral("/cfg.json"), QByteArray("{\"a\": 1, \"b\": 2}\n"))
+                             && writeFile(fLeft + QStringLiteral("/sub/code.txt"), QByteArray("hello\nold\n"))
+                             && writeFile(fRight + QStringLiteral("/sub/code.txt"), QByteArray("hello\nnew\n")),
+                             "v6.3 folder UI fixtures should be written");
+
+        FolderCompareDialog v63Folder;
+        v63Folder.setInputPath(false, fLeft);
+        v63Folder.setInputPath(true, fRight);
+        auto* rulesChk = v63Folder.findChild<QCheckBox*>(QStringLiteral("folderCompareRules"));
+        auto* structChk = v63Folder.findChild<QCheckBox*>(QStringLiteral("folderRulesStructured"));
+        auto* regexEd = v63Folder.findChild<QLineEdit*>(QStringLiteral("folderRulesIgnoreRegex"));
+        failures += !require(rulesChk && structChk && regexEd,
+                             "FolderCompareDialog should expose rules structured checkbox and ignore regex edit");
+        if (rulesChk && structChk && regexEd) {
+            rulesChk->setChecked(true);
+            structChk->setChecked(true);
+            regexEd->setText(QStringLiteral("\\b\\d{4}-\\d{2}-\\d{2}\\b"));
+        }
+        v63Folder.recompare();
+        failures += !require(QTest::qWaitFor([&v63Folder]() { return !v63Folder.busy(); }, 5000),
+                             "v6.3 folder comparison should complete");
+        failures += !require(v63Folder.findByRel(QStringLiteral("cfg.json")).status == foldercompare::Equal
+                             && v63Folder.findByRel(QStringLiteral("sub/code.txt")).status == foldercompare::Different,
+                             "structured JSON rule should classify cfg.json Equal while sub/code.txt remains Different");
+
+        // Export cascade HTML and multi-file patch from FolderCompareDialog
+        const QString cascadePath = v63Dir.filePath(QStringLiteral("v63_cascade.html"));
+        const QString patchPath = v63Dir.filePath(QStringLiteral("v63_folder.patch"));
+        QString exportErr;
+        failures += !require(v63Folder.exportCascadeHtmlReportTo(cascadePath, &exportErr)
+                             && QFileInfo::exists(cascadePath),
+                             "exportCascadeHtmlReportTo should write cascade HTML report");
+        failures += !require(v63Folder.exportFolderPatchTo(patchPath, &exportErr)
+                             && QFileInfo::exists(patchPath),
+                             "exportFolderPatchTo should write multi-file unified patch");
+
+        // Mutate sub/code.txt on disk and run incremental subset refresh
+        failures += !require(writeFile(fLeft + QStringLiteral("/sub/code.txt"), QByteArray("hello\nnew\n")),
+                             "update left code.txt for incremental refresh");
+        failures += !require(v63Folder.refreshRelativePaths({QStringLiteral("sub/code.txt")}, {}),
+                             "refreshRelativePaths should start async subset refresh");
+        failures += !require(QTest::qWaitFor([&v63Folder]() { return !v63Folder.busy(); }, 5000),
+                             "incremental subset refresh should finish");
+        failures += !require(v63Folder.findByRel(QStringLiteral("sub/code.txt")).status == foldercompare::Equal,
+                             "incremental subset refresh should update sub/code.txt status to Equal in-place");
+
+        // Session state round-trip for new folder rule fields
+        const QJsonObject fState = v63Folder.sessionState();
+        FolderCompareDialog restoredFolder;
+        QString restoreErr;
+        failures += !require(restoredFolder.restoreState(fState, &restoreErr),
+                             "FolderCompareDialog::restoreState should succeed with v6.3 rule fields");
+        auto* rStruct = restoredFolder.findChild<QCheckBox*>(QStringLiteral("folderRulesStructured"));
+        auto* rRegex = restoredFolder.findChild<QLineEdit*>(QStringLiteral("folderRulesIgnoreRegex"));
+        failures += !require(rStruct && rStruct->isChecked()
+                             && rRegex && rRegex->text() == QStringLiteral("\\b\\d{4}-\\d{2}-\\d{2}\\b"),
+                             "folderRulesStructured and folderRulesIgnoreRegex should round-trip through sessionState");
     }
 
     if (failures == 0) {

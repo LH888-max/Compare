@@ -138,6 +138,8 @@ add_library(bfc_algorithms STATIC
     src/foldercomparer.h
     src/foldercopy.cpp
     src/foldercopy.h
+    src/folderincremental.cpp
+    src/folderincremental.h
     src/foldermerge.cpp
     src/foldermerge.h
     src/folderoperation.cpp
@@ -218,6 +220,8 @@ add_library(bfc_infrastructure STATIC
     src/explorerintegration.h
     src/folderreport.cpp
     src/folderreport.h
+    src/folderpatch.cpp
+    src/folderpatch.h
     src/htmltableparser.cpp
     src/htmltableparser.h
     src/mediareport.cpp
@@ -340,6 +344,7 @@ add_library(bfc_ui_folder STATIC
     ui/folder/foldercomparedialog_session.cpp
     ui/folder/foldercomparedialog_sync.cpp
     ui/folder/foldercomparedialog_tree.cpp
+    ui/folder/foldercomparedialog_v63.cpp
     ui/folder/folderfilterbar.cpp
     ui/folder/folderfilterbar.h
     ui/folder/foldermergedialog.cpp
@@ -602,6 +607,7 @@ add_bfc_test(tests/t1_core/binary_report_tests test_binaryreport binaryreport bf
 add_bfc_test(tests/t1_core/executable_report_tests test_executablereport executablereport bfc_infrastructure)
 add_bfc_test(tests/t1_core/explorer_integration_tests test_explorerintegration explorerintegration bfc_infrastructure)
 add_bfc_test(tests/t1_core/folder_report_tests test_folderreport folderreport bfc_infrastructure)
+add_bfc_test(tests/t1_core/folder_incremental_tests test_folderincremental folderincremental bfc_infrastructure)
 add_bfc_test(tests/t1_core/media_tests test_mediacomparer mediacomparer bfc_infrastructure)
 add_bfc_test(tests/t1_core/registry_tests test_registrycomparer registrycomparer bfc_infrastructure)
 add_bfc_test(tests/t1_core/session_tests test_comparesession comparesession bfc_infrastructure)

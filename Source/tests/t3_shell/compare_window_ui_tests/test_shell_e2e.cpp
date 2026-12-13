@@ -102,6 +102,7 @@ private slots:
     void sessionDefaultsAndCustomMasksE2e();
     void viewersDeepEnhancementsE2e();
     void textPatchRulesAndManualAlignE2e();
+    void folderIncrementalCascadePatchAndRulesE2e();
 };
 
 void ShellE2ETests::folderMergeToTextMergeRoundTrip()
@@ -1193,6 +1194,72 @@ void ShellE2ETests::textPatchRulesAndManualAlignE2e()
     QCOMPARE(reloadedText->textBookmarks().size(), 2);
     QCOMPARE(reloadedText->manualAlignmentCount(), 1);
     QVERIFY(reloadedText->manualAlignments().first() == ma);
+}
+
+void ShellE2ETests::folderIncrementalCascadePatchAndRulesE2e()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString leftDir = dir.filePath(QStringLiteral("shell_fleft"));
+    const QString rightDir = dir.filePath(QStringLiteral("shell_fright"));
+    const QString cascadePath = dir.filePath(QStringLiteral("shell_cascade.html"));
+    const QString patchPath = dir.filePath(QStringLiteral("shell_folder.patch"));
+    const QString sessionPath = dir.filePath(QStringLiteral("shell_folder_v63.bfcsession"));
+
+    QVERIFY(writeBytes(leftDir + QStringLiteral("/config.json"), QByteArray("{\"k2\":2,\"k1\":1}\n")));
+    QVERIFY(writeBytes(rightDir + QStringLiteral("/config.json"), QByteArray("{\"k1\": 1, \"k2\": 2}\n")));
+    QVERIFY(writeBytes(leftDir + QStringLiteral("/src/app.txt"), QByteArray("v1\nline2\n")));
+    QVERIFY(writeBytes(rightDir + QStringLiteral("/src/app.txt"), QByteArray("v2\nline2\n")));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.launchWorkflow(QStringLiteral("folder"));
+    QCoreApplication::processEvents();
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != nullptr);
+    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    QVERIFY(folderPage != nullptr);
+
+    folderPage->setInputPath(false, leftDir);
+    folderPage->setInputPath(true, rightDir);
+    auto* rulesChk = folderPage->findChild<QCheckBox*>(QStringLiteral("folderCompareRules"));
+    auto* structChk = folderPage->findChild<QCheckBox*>(QStringLiteral("folderRulesStructured"));
+    auto* regexEd = folderPage->findChild<QLineEdit*>(QStringLiteral("folderRulesIgnoreRegex"));
+    QVERIFY(rulesChk && structChk && regexEd);
+    rulesChk->setChecked(true);
+    structChk->setChecked(true);
+    const QString tsRegex = QStringLiteral("\\b\\d{2}:\\d{2}:\\d{2}\\b");
+    regexEd->setText(tsRegex);
+
+    folderPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!folderPage->busy(), 5000);
+    QCOMPARE(folderPage->findByRel(QStringLiteral("config.json")).status, foldercompare::Equal);
+    QCOMPARE(folderPage->findByRel(QStringLiteral("src/app.txt")).status, foldercompare::Different);
+
+    // Export cascade HTML & multi-file patch from Shell-hosted FolderCompareDialog
+    QString err;
+    QVERIFY2(folderPage->exportCascadeHtmlReportTo(cascadePath, &err), qPrintable(err));
+    QVERIFY(QString::fromUtf8(readBytes(cascadePath)).contains(QStringLiteral("<details class=\"filediff\"")));
+    QVERIFY2(folderPage->exportFolderPatchTo(patchPath, &err), qPrintable(err));
+    QVERIFY(QString::fromUtf8(readBytes(patchPath)).contains(QStringLiteral("diff --git a/src/app.txt b/src/app.txt")));
+
+    // Mutate file on disk -> incremental refresh updates status in-place
+    QVERIFY(writeBytes(leftDir + QStringLiteral("/src/app.txt"), QByteArray("v2\nline2\n")));
+    QVERIFY(folderPage->refreshRelativePaths({QStringLiteral("src/app.txt")}, {}));
+    QTRY_VERIFY_WITH_TIMEOUT(!folderPage->busy(), 5000);
+    QCOMPARE(folderPage->findByRel(QStringLiteral("src/app.txt")).status, foldercompare::Equal);
+
+    // Save & reload via CompareWindow .bfcsession to verify Shell validation & round-trip
+    QVERIFY2(window.saveCurrentSessionFile(sessionPath, true, &err), qPrintable(err));
+    CompareWindow reloaded;
+    reloaded.resize(1200, 760);
+    QVERIFY2(reloaded.loadSessionFile(sessionPath, &err), qPrintable(err));
+    auto* reloadedFolder = reloaded.findChild<FolderCompareDialog*>();
+    QVERIFY(reloadedFolder != nullptr);
+    auto* reloadedStruct = reloadedFolder->findChild<QCheckBox*>(QStringLiteral("folderRulesStructured"));
+    auto* reloadedRegex = reloadedFolder->findChild<QLineEdit*>(QStringLiteral("folderRulesIgnoreRegex"));
+    QVERIFY(reloadedStruct && reloadedStruct->isChecked());
+    QVERIFY(reloadedRegex && reloadedRegex->text() == tsRegex);
 }
 
 int main(int argc, char** argv)

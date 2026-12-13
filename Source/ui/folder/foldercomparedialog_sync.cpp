@@ -90,25 +90,8 @@ void FolderCompareDialog::startCompare()
         return;
     }
 
-    foldercompare::FolderCompareOptions options;
-    options.compareContent = exactCheck_->isChecked();
-    options.includeHidden = hiddenCheck_->isChecked();
-    options.compareEmptyDirs = emptyDirsCheck_->isChecked();
-    options.compareModifiedTimes = modifiedTimeCheck_->isChecked();
-    options.ignoreDstHour = ignoreDstCheck_->isChecked();
-    options.compareRules = rulesCompareCheck_->isChecked();
-    options.rulesIgnoreWhitespace = rulesIgnoreWsCheck_->isChecked();
-    options.rulesIgnoreCase = rulesIgnoreCaseCheck_->isChecked();
-    options.rulesIgnoreEol = rulesIgnoreEolCheck_->isChecked();
-    options.rulesIgnoreComments = rulesIgnoreCommentsCheck_->isChecked();
-    options.expandArchives = expandArchivesCheck_->isChecked();
-    options.modifiedTimeToleranceSeconds = modifiedTimeToleranceSpin_->value();
+    const foldercompare::FolderCompareOptions options = buildCurrentCompareOptions();
     model_->setTimestampToleranceMs(syncToleranceMs());
-    options.includePatterns = splitPatterns(includeEdit_->text());
-    options.excludePatterns = splitPatterns(excludeEdit_->text());
-    if (options.includePatterns.isEmpty()) {
-        options.includePatterns << text("*");
-    }
     leftRoot_ = left;
     rightRoot_ = right;
     model_->replaceEntries({});
