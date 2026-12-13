@@ -1,6 +1,6 @@
 # Compare 对比大师 — 迭代总计划（V5.7 → v6.0 → v6.1 → v6.2 → v6.3 → v6.3.1）
 
-更新日期：2026-12-13 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前基线：**v6.3.0**（`Final_Releases/v6.3.0_20261213_160500`，Tag `v6.3.0`） · 当前迭代：**v6.3.1（全库零老残留与架构彻底纯化版）** · 工程规则：[AGENTS.md](AGENTS.md)
+更新日期：2026-12-13 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前基线：**v6.3.1**（`Final_Releases/v6.3.1_20261213_180000`，Tag `v6.3.1`） · 工程规则：[AGENTS.md](AGENTS.md)
 
 ## 1. 产品定位与边界
 
@@ -124,7 +124,7 @@
 | **v6.3.1-3** | **无 UI 核心层 8 个大文件拆解**<br/>`Source/src/` | 拆解 `textcomparer` / `commandline` / `archivecomparer` / `tablecomparer` / `textlexer` / `mediacomparer` / `folderoperation` / `foldercomparer` 全部 `≤800` 行（豁免表 `24→16`）。 | L1（核心全量） | 已完成 |
 | **v6.3.1-4** | **Binary + Text UI 9 个大文件拆解**<br/>`bfc_ui_binary` / `bfc_ui_text` | 拆解 `binarycomparepage` / `hexviewwidget` / `binarycomparepage_ops` / `textmergedialog` / `textcomparedialog` / `_internal.h` / `_edit` / `_task` / `texteditdialog` 全部 `≤800` 行（豁免表 `16→7`）。 | L1（`binary`+`text`） | 已完成 |
 | **v6.3.1-5** | **最后 7 个大文件拆解与豁免表清零**<br/>`bfc_ui_kit` / `bfc_shell` / `bfc_ui_folder` / `bfc_ui_viewers` | 拆解 `apptheme` / `workflowux` / `comparewindow` / `_sessions` / `_navigation` / `archivecomparedialog` / `foldermergedialog` 全部 `≤800` 行，清空 `BFC_LEGACY_LINE_CEILINGS`（`7→0`）并抬高测试断言下限。 | L1（底座全量） | 已完成 |
-| **v6.3.1-6** | **L2 清洁构建与正式发布** | 空树全量构建、全量 CTest/QmlLint/依赖审计/26 轮 100%&150% 物理实窗、Inno Setup 封包、clean-PATH 验机、更新文档与 Tag `v6.3.1` 并同步双远端。 | L2 | 待开始 |
+| **v6.3.1-6** | **L2 清洁构建与正式发布** | 空树全量构建（`498/498`，`151.73s`，`HEADER_DEPENDENCIES_READY`）、全量 CTest（`55/55`）/ QmlLint / 依赖审计（`211` 文件 / `25` 直接依赖 / `19` app-local）/ `gate.ps1 -Mode Full -OffscreenTests`（`286` 生产文件 `0` 豁免、13/13 守卫自检、16/16 棘轮/下限全绿）/ 26 轮 100%&150% 物理实窗（`stderr=empty`）、Inno Setup 封包、clean-PATH 验机、更新文档与 Tag `v6.3.1` 并同步双远端。 | L2 | 已完成 |
 
 ---
 
