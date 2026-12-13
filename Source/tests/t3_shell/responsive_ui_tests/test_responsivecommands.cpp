@@ -925,5 +925,13 @@ void ResponsiveCommandsTests::embeddedShellsFitSizes()
     }
 }
 
-QTEST_MAIN(ResponsiveCommandsTests)
+int main(int argc, char** argv)
+{
+    bfctest::BfcUiTestApp uiApp(argc, argv);
+    if (!uiApp.isValid()) {
+        return 1;
+    }
+    ResponsiveCommandsTests tc;
+    return QTest::qExec(&tc, argc, argv);
+}
 #include "test_responsivecommands.moc"

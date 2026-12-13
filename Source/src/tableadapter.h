@@ -2,18 +2,12 @@
 #define TABLEADAPTER_H
 
 #include "tablecomparer.h"
-#include "taskframework.h"
 
-namespace comparetask {
+namespace tableadapter {
 
-class TableCompareAdapter final : public CompareAdapter {
+class TableFileComparer final {
 public:
-    Kind kind() const override;
-    bool open(const QString &left, const QString &right, QString *error = nullptr) override;
-    bool run(TaskContext &context) override;
-    tablecompare::TableCompareResult compare(TaskContext &context,
-        const tablecompare::TableCompareOptions &options,
-        tablecompare::ProgressCallback progress = {}) const;
+    bool open(const QString &left, const QString &right, QString *error = nullptr);
     tablecompare::TableCompareResult compare(const tablecompare::CancelCallback &shouldCancel,
         const tablecompare::TableCompareOptions &options,
         tablecompare::ProgressCallback progress = {}) const;
@@ -23,6 +17,6 @@ private:
     QString right_;
 };
 
-} // namespace comparetask
+} // namespace tableadapter
 
 #endif // TABLEADAPTER_H

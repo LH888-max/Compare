@@ -155,8 +155,7 @@ void FolderFilterBar::recordHistory(const QString& pattern)
 void FolderFilterBar::loadHistory()
 {
     if (!combo_) return;
-    QSettings settings = settingsstore::open();
-    const QStringList saved = settings.value(historyKey()).toStringList();
+    const QStringList saved = settingsstore::readFilterHistory(historyKey());
     QStringList cleaned;
     for (const QString& item : saved) {
         const QString trimmed = item.trimmed();
@@ -179,6 +178,5 @@ void FolderFilterBar::loadHistory()
 
 void FolderFilterBar::saveHistory(const QStringList& entries)
 {
-    QSettings settings = settingsstore::open();
-    settings.setValue(historyKey(), entries);
+    settingsstore::writeFilterHistory(historyKey(), entries);
 }

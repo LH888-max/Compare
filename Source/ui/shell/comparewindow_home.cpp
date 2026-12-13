@@ -54,11 +54,8 @@ QVariantList CompareWindow::savedSessionEntries() const
 {
     QVariantList entries;
     const QStringList paths = rememberedSessionPaths();
-    QSettings settings = settingsstore::open();
-    const auto folderFor = [&settings](const QString& path) -> QString {
-        const QString key = QString::fromLatin1(settingsstore::kSavedSessionFoldersPrefix)
-            + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
-        const QString f = settings.value(key).toString().trimmed();
+    const auto folderFor = [](const QString& path) -> QString {
+        const QString f = settingsstore::readSavedSessionFolder(path);
         return f.isEmpty() ? QString::fromUtf8("默认") : f;
     };
     for (int index = 0; index < paths.size(); ++index) {
@@ -300,22 +297,14 @@ void CompareWindow::promptHomeSessionFolder(int index)
     const QStringList paths = rememberedSessionPaths();
     if (index < 0 || index >= paths.size()) return;
     const QString path = paths.at(index);
-    QSettings settings = settingsstore::open();
-    const QString key = QString::fromLatin1(settingsstore::kSavedSessionFoldersPrefix)
-        + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
-    const QString current = settings.value(key).toString().trimmed();
+    const QString current = settingsstore::readSavedSessionFolder(path);
     bool ok = false;
     const QString folder = QInputDialog::getText(
         this, text("设置会话分组"),
         text("请输入分组文件夹名称（留空则归入“默认”）："),
         QLineEdit::Normal, current, &ok).trimmed();
     if (!ok) return;
-    if (folder.isEmpty() || folder == text("默认")) {
-        settings.remove(key);
-    } else {
-        settings.setValue(key, folder);
-    }
-    settings.sync();
+    settingsstore::writeSavedSessionFolder(path, folder);
     emit homeListsChanged();
 }
 

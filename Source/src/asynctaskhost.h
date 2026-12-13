@@ -1,6 +1,7 @@
 #ifndef ASYNCTASKHOST_H
 #define ASYNCTASKHOST_H
 
+#include <QMetaType>
 #include <QObject>
 #include <QString>
 #include <QThread>
@@ -10,6 +11,33 @@
 #include <memory>
 
 namespace comparetask {
+
+enum class TaskState {
+    Created,
+    Queued,
+    Running,
+    Pausing,
+    Paused,
+    CancelRequested,
+    Canceled,
+    Failed,
+    Completed
+};
+
+struct TaskProgress {
+    QString phase;
+    quint64 current = 0;
+    quint64 total = 0;
+    double rate = 0.0;
+    qint64 elapsedMs = 0;
+};
+
+struct TaskSummary {
+    TaskState state = TaskState::Created;
+    TaskProgress progress;
+    QString error;
+    quint64 resultBytes = 0;
+};
 
 struct AsyncTaskOutcome {
     bool ok = false;
@@ -54,5 +82,9 @@ private:
 };
 
 } // namespace comparetask
+
+Q_DECLARE_METATYPE(comparetask::TaskState)
+Q_DECLARE_METATYPE(comparetask::TaskProgress)
+Q_DECLARE_METATYPE(comparetask::TaskSummary)
 
 #endif // ASYNCTASKHOST_H

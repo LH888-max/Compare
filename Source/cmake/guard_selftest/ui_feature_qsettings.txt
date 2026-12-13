@@ -1,0 +1,2 @@
+// Known-bad fixture for UI_Feature_Direct_QSettings guard self-test
+QSettings settings = settingsstore::open();

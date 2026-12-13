@@ -295,7 +295,6 @@ private slots:
     void visualShowcase();
 
 private:
-    QTemporaryDir settingsDirectory_;
 };
 
 #endif // TEST_COMPAREWINDOW_H
