@@ -338,6 +338,16 @@ bfc_assert_guard_ratchet(
     HINT "TextPageContract is removed; put all page contract methods directly on IWorkflowPage."
 )
 
+set(BFC_REGEX_SHELL_FINDCHILD_PATH "findChild[ \t]*<[ \t]*(QLineEdit|QComboBox)[ \t]*\\*>")
+bfc_assert_guard_selftest("Shell_FindChildPath_Forbidden" "${BFC_REGEX_SHELL_FINDCHILD_PATH}" "${BFC_GUARD_SELFTEST_DIR}/shell_findchild_path.txt")
+bfc_assert_guard_ratchet(
+    NAME "Shell_FindChildPath_Forbidden"
+    FILES ${BFC_SHELL_SOURCE_FILES}
+    REGEX "${BFC_REGEX_SHELL_FINDCHILD_PATH}"
+    QUOTA 0
+    HINT "Do not look up page path widgets via findChild<QLineEdit*/QComboBox*> in Source/ui/shell/. Use IWorkflowPage::openWorkflowPair / handleDropPaths."
+)
+
 set(BFC_REGEX_UI_QSAVEFILE "QSaveFile")
 bfc_assert_guard_selftest("UI_Direct_QSaveFile" "${BFC_REGEX_UI_QSAVEFILE}" "${BFC_GUARD_SELFTEST_DIR}/ui_qsavefile.txt")
 bfc_assert_guard_ratchet(
@@ -569,4 +579,4 @@ bfc_assert_guard_ratchet(
     HINT "Restore removed require(...) assertions in T1 tests. Test assertion coverage may only grow, never shrink."
 )
 
-message(STATUS "A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(13/13)+Ratchet(16/16)+LineCeilings architecture guards verified.")
+message(STATUS "A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(14/14)+Ratchet(17/17)+LineCeilings architecture guards verified.")

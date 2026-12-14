@@ -10,6 +10,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QShortcut>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -112,7 +113,11 @@ TextFindBar::TextFindBar(QWidget* parent)
     connect(findEdit_, &QLineEdit::returnPressed, this, [this]() {
         emit findRequested(QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier));
     });
-    connect(findEdit_, &QLineEdit::textChanged, this, &TextFindBar::criteriaChanged);
+    auto* debounceTimer = new QTimer(this);
+    debounceTimer->setSingleShot(true);
+    debounceTimer->setInterval(120);
+    connect(debounceTimer, &QTimer::timeout, this, &TextFindBar::criteriaChanged);
+    connect(findEdit_, &QLineEdit::textChanged, debounceTimer, QOverload<>::of(&QTimer::start));
     connect(prevButton_, &QToolButton::clicked, this, [this]() { emit findRequested(true); });
     connect(nextButton_, &QToolButton::clicked, this, [this]() { emit findRequested(false); });
     connect(scopeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
@@ -136,6 +141,11 @@ void TextFindBar::open(bool withReplace)
     replaceRow_->setVisible(withReplace);
     findEdit_->setFocus(Qt::ShortcutFocusReason);
     findEdit_->selectAll();
+}
+
+void TextFindBar::setNeedle(const QString& text)
+{
+    findEdit_->setText(text);
 }
 
 void TextFindBar::closeBar()

@@ -330,23 +330,8 @@ bool CompareWindow::loadChildFile(int index,
         if (wf) {
             wf->previewWorkflowSingleSide(isRight, singlePath);
         }
-    } else if (wf && wf->openWorkflowPair(leftPath, rightPath, true)) {
-        // Handled natively via IWorkflowPage contract
-    } else if (page && targetWf != QLatin1String("binary")) {
-        auto setPath = [page](const QString& name, const QString& path) {
-            if (QLineEdit* edit = page->findChild<QLineEdit*>(name)) {
-                edit->setText(path);
-                return true;
-            }
-            if (QComboBox* combo = page->findChild<QComboBox*>(name)) {
-                combo->setCurrentText(path);
-                return true;
-            }
-            return false;
-        };
-        setPath(targetWf + QStringLiteral("LeftPath"), leftPath);
-        setPath(targetWf + QStringLiteral("RightPath"), rightPath);
-        startWorkflowCompare(page);
+    } else if (wf) {
+        wf->openWorkflowPair(leftPath, rightPath, true);
     }
 
     bindChild(index, parentId, relPath, leftPath, rightPath);

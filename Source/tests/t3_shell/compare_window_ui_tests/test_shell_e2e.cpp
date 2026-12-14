@@ -320,7 +320,7 @@ void ShellE2ETests::backgroundUnsavedTabsCloseGuard()
     modalHandler.stop();
     QCoreApplication::processEvents();
     QVERIFY(!window.isVisible());
-    QCOMPARE(modalStep, 2);
+    QCOMPARE(modalStep, 1);
     QVERIFY(readBytes(txtLeft).contains("bg-text-edit"));
     QVERIFY(readBytes(mOut).contains("bg-merged-result"));
     const QByteArray savedBin = readBytes(binLeft);

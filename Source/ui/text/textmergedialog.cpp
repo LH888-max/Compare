@@ -24,6 +24,7 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPlainTextEdit>
@@ -273,10 +274,12 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     connect(leftBrowseAction_, &QAction::triggered, this, &TextMergeDialog::browseLeft);
     connect(rightBrowseAction_, &QAction::triggered, this, &TextMergeDialog::browseRight);
     connect(saveAction_, &QAction::triggered, this, &TextMergeDialog::saveResult);
-    saveAction_->setShortcut(QKeySequence::Save);
-    saveAction_->setShortcutContext(Qt::WidgetWithChildrenShortcut);
-    workflowux::bindCustomShortcut(saveAction_, QStringLiteral("save"), QKeySequence::Save);
-    addAction(saveAction_);
+    if (menus.session.isEmpty()) {
+        saveAction_->setShortcut(QKeySequence::Save);
+        saveAction_->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+        workflowux::bindCustomShortcut(saveAction_, QStringLiteral("save"), QKeySequence::Save);
+        addAction(saveAction_);
+    }
     qRegisterMetaType<QVector<textmerge::TextMergeConflict> >(
         "QVector<textmerge::TextMergeConflict>");
     setWindowTitle(text("三方文本合并"));
@@ -373,7 +376,11 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     rightSyntax_->setObjectName(QStringLiteral("mergeRightSyntaxHighlighter"));
     outputSyntax_ = new TextSyntaxHighlighter(outputEdit_);
     outputSyntax_->setObjectName(QStringLiteral("mergeOutputSyntaxHighlighter"));
-    useBothButton_->setToolTip(text("采用左侧内容，随后接右侧内容"));
+    useLeftButton_->setShortcut(QKeySequence(QStringLiteral("Alt+L")));
+    useBaseButton_->setShortcut(QKeySequence(QStringLiteral("Alt+B")));
+    useRightButton_->setShortcut(QKeySequence(QStringLiteral("Alt+R")));
+    useBothButton_->setShortcut(QKeySequence(QStringLiteral("Alt+Shift+B")));
+    useBothButton_->setToolTip(text("采用左侧内容，随后接右侧内容 (Alt+Shift+B)"));
 
     QHBoxLayout* conflictActionsLayout = new QHBoxLayout(conflictActionsWidget_);
     conflictActionsLayout->setContentsMargins(0, 0, 0, 0);
@@ -520,19 +527,27 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     });
     for (QLineEdit* edit : {baseEdit_, leftEdit_, rightEdit_}) {
         connect(edit, &QLineEdit::returnPressed, this, [this]() {
-            if (!baseEdit_->text().trimmed().isEmpty()
-                && !leftEdit_->text().trimmed().isEmpty()
+            if (!leftEdit_->text().trimmed().isEmpty()
                 && !rightEdit_->text().trimmed().isEmpty()) {
                 startMerge();
             }
         });
     }
-    connect(ignoreWhitespaceCheck_, &QCheckBox::toggled, this, &TextMergeDialog::notifyInputsChanged);
-    connect(ignoreCaseCheck_, &QCheckBox::toggled, this, &TextMergeDialog::notifyInputsChanged);
-    connect(ignoreCommentsCheck_, &QCheckBox::toggled, this, &TextMergeDialog::notifyInputsChanged);
+    const auto remergeOnRuleChange = [this]() {
+        notifyInputsChanged();
+        if (!restoring_ && !busy() && saveAction_->isEnabled()
+            && !outputEdit_->document()->isModified() && !choicesModified_
+            && !leftEdit_->text().trimmed().isEmpty()
+            && !rightEdit_->text().trimmed().isEmpty()) {
+            startMerge();
+        }
+    };
+    connect(ignoreWhitespaceCheck_, &QCheckBox::toggled, this, remergeOnRuleChange);
+    connect(ignoreCaseCheck_, &QCheckBox::toggled, this, remergeOnRuleChange);
+    connect(ignoreCommentsCheck_, &QCheckBox::toggled, this, remergeOnRuleChange);
     syncAnchorActions();
     connect(lookaheadSpin_, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
-            this, &TextMergeDialog::notifyInputsChanged);
+            this, remergeOnRuleChange);
     connect(baseButton_, &QPushButton::clicked, this, &TextMergeDialog::browseBase);
     connect(leftButton_, &QPushButton::clicked, this, &TextMergeDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &TextMergeDialog::browseRight);
@@ -545,8 +560,27 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
         rulesWidget_->setVisible(visible);
         rulesButton_->setArrowType(visible ? Qt::DownArrow : Qt::RightArrow);
     });
+    connect(conflictTable_, &QTableWidget::cellClicked,
+            this, &TextMergeDialog::jumpToConflict);
     connect(conflictTable_, &QTableWidget::cellDoubleClicked,
             this, &TextMergeDialog::jumpToConflict);
+    outputEdit_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(outputEdit_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+        QMenu* menu = outputEdit_->createStandardContextMenu(pos);
+        if (!menu) return;
+        menu->addSeparator();
+        if (useLeftButton_->isEnabled()) {
+            menu->addAction(text("采用左侧 (Alt+L)"), this, &TextMergeDialog::useLeftConflict);
+            menu->addAction(text("采用基准 (Alt+B)"), this, &TextMergeDialog::useBaseConflict);
+            menu->addAction(text("采用右侧 (Alt+R)"), this, &TextMergeDialog::useRightConflict);
+            menu->addAction(text("采用两侧 (Alt+Shift+B)"), this, &TextMergeDialog::useBothConflict);
+            menu->addSeparator();
+        }
+        menu->addAction(text("上一冲突 (F7)"), this, &TextMergeDialog::previousConflict);
+        menu->addAction(text("下一冲突 (F8)"), this, &TextMergeDialog::nextConflict);
+        menu->exec(outputEdit_->mapToGlobal(pos));
+        delete menu;
+    });
     connect(previousConflictButton_, &QPushButton::clicked,
             this, &TextMergeDialog::previousConflict);
     connect(nextConflictButton_, &QPushButton::clicked,

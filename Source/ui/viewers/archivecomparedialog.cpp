@@ -26,6 +26,7 @@
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QShortcut>
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QToolButton>
@@ -252,7 +253,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     layout->setSpacing(0);
     workflowux::installSessionShell(
         static_cast<QVBoxLayout*>(shell->layout()), shell,
-        text("ZIP / ZIP64 压缩包比较"), shellCommands, menus);
+        text("压缩包比较 (ZIP/TAR/GZ/7z/RAR)"), shellCommands, menus);
     layout->addWidget(shell, 1);
 
     workflowux::setShellAction(allButton_, workflowux::ShellAll);
@@ -274,7 +275,13 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
             if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
         });
     }
-    connect(timestampsCheck_, &QCheckBox::toggled, this, &ArchiveCompareDialog::notifyInputsChanged);
+    connect(timestampsCheck_, &QCheckBox::toggled, this, [this](bool) {
+        notifyInputsChanged();
+        if (!busy() && !restoring_ && comparisonComplete_
+            && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+            startCompare();
+        }
+    });
     connect(leftButton_, &QPushButton::clicked, this, &ArchiveCompareDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &ArchiveCompareDialog::browseRight);
     connect(startButton_, &QPushButton::clicked, this, &ArchiveCompareDialog::startCompare);
@@ -291,6 +298,25 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     connect(swapButton_, &QToolButton::clicked, this, &ArchiveCompareDialog::swapSides);
     connect(pairedResults_, &PairedResultView::rowActivated,
             this, &ArchiveCompareDialog::openSelectedEntry);
+    connect(treeView_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int) {
+        if (!item || item->data(0, Qt::UserRole + 1).toBool()) return;
+        const int diffIdx = item->data(0, Qt::UserRole + 2).toInt();
+        if (diffIdx < 0 || diffIdx >= differences_.size()) return;
+        for (int r = 0; r < model_->rowCount(); ++r) {
+            if (model_->index(r, 0).data(Qt::UserRole).toInt() == diffIdx) {
+                openSelectedEntry(r, 0);
+                return;
+            }
+        }
+    });
+    auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
+    focusFilterSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(focusFilterSc, &QShortcut::activated, this, [this]() {
+        if (quickFilterEdit_) {
+            quickFilterEdit_->setFocus(Qt::ShortcutFocusReason);
+            quickFilterEdit_->selectAll();
+        }
+    });
     connect(advancedButton_, &QToolButton::toggled, this,
             [this, sessionAdvancedRow](bool checked) {
         sessionAdvancedRow->setVisible(checked);
@@ -298,7 +324,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
         advancedButton_->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
     });
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
-    workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView()});
+    workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView(), treeView_});
     workflowux::configureExport(exportButton_, text("本次成功比较的全部压缩包条目，不受显示筛选影响"));
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
                                 allButton_, differencesButton_, sameButton_,
@@ -472,7 +498,7 @@ void ArchiveCompareDialog::swapSides()
 void ArchiveCompareDialog::browseRight()
 {
     const QString path = QFileDialog::getOpenFileName(
-        this, text("选择右侧 ZIP"), QString(), formatregistry::fileDialogFilter(QStringLiteral("archive")));
+        this, text("选择右侧压缩包"), QString(), formatregistry::fileDialogFilter(QStringLiteral("archive")));
     if (!path.isEmpty()) {
         rightEdit_->setText(path);
         if (!leftEdit_->text().trimmed().isEmpty()) startCompare();
@@ -482,7 +508,7 @@ void ArchiveCompareDialog::browseRight()
 void ArchiveCompareDialog::exportReport()
 {
     const QString path = QFileDialog::getSaveFileName(
-        this, text("导出 ZIP 比较报告"), QString(), text("JSON 报告 (*.json)"));
+        this, text("导出压缩包比较报告"), QString(), text("JSON 报告 (*.json)"));
     if (path.isEmpty()) {
         return;
     }
@@ -495,7 +521,7 @@ void ArchiveCompareDialog::exportReport()
         QMessageBox::critical(this, text("导出失败"), error);
         return;
     }
-    statusLabel_->setText(text("ZIP JSON 报告已保存：") + path);
+    statusLabel_->setText(text("压缩包比较报告已保存：") + path);
 }
 
 void ArchiveCompareDialog::runCompare()
@@ -511,7 +537,7 @@ void ArchiveCompareDialog::startCompare()
     const QString leftPath = leftEdit_->text().trimmed();
     const QString rightPath = rightEdit_->text().trimmed();
     if (leftPath.isEmpty() || rightPath.isEmpty()) {
-        QMessageBox::warning(this, text("缺少压缩包"), text("请选择左右两个 ZIP 文件。"));
+        statusLabel_->setText(text("请选择左右两个压缩包文件后再开始比较。"));
         return;
     }
     archivecompare::ArchiveCompareOptions options;

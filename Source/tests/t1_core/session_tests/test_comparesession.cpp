@@ -35,44 +35,55 @@ int main(int argc, char* argv[])
     }
 
     int failures = 0;
-    const QString path = directory.filePath(QStringLiteral("roundtrip.bfcsession"));
-    bincompare::CompareSession original;
-    failures += !require(original.blockSizeMb == 64,
-                         "new sessions should use the measured 64 MiB default buffer");
-    failures += !require(!original.stopAtMaxDifferences,
-                         "new sessions should scan the full range by default");
-    original.leftPath = QString::fromUtf8("C:/数据/左.bin");
-    original.rightPath = QString::fromUtf8("D:/数据/右.bin");
-    original.startOffsetA = (std::numeric_limits<quint64>::max)() - 10;
-    original.startOffsetB = 987654321012345678ull;
-    original.compareLength = 100ull * 1024ull * 1024ull * 1024ull;
-    original.lineBytes = 32;
-    original.blockSizeMb = 256;
-    original.maxDifferences = 5000;
-    original.showAllDifferences = false;
-    original.stopAtMaxDifferences = true;
-    original.bookmarks << 900 << 100 << 900 << 500;
-
     QString error;
-    failures += !require(bincompare::saveCompareSession(path, original, &error),
-                         "session should save atomically");
 
-    bincompare::CompareSession loaded;
-    failures += !require(bincompare::loadCompareSession(path, &loaded, &error),
-                         "saved session should load");
-    failures += !require(loaded.leftPath == original.leftPath
-                         && loaded.rightPath == original.rightPath,
+    const QString binaryPath = directory.filePath(QStringLiteral("binary-roundtrip.bfcsession"));
+    bincompare::WorkflowSession binarySession;
+    binarySession.sessionId = QStringLiteral("binary-saved-1");
+    binarySession.workflowId = QStringLiteral("binary");
+    binarySession.title = QString::fromUtf8("二进制大文件核对");
+    const QString maxOffsetA = QString::number((std::numeric_limits<quint64>::max)() - 10);
+    const QString maxOffsetB = QString::number(987654321012345678ull);
+    const QString bigLength = QString::number(100ull * 1024ull * 1024ull * 1024ull);
+    binarySession.state.insert(QStringLiteral("binaryLeftPath"), QString::fromUtf8("C:/数据/左.bin"));
+    binarySession.state.insert(QStringLiteral("binaryRightPath"), QString::fromUtf8("D:/数据/右.bin"));
+    binarySession.state.insert(QStringLiteral("binaryStartOffsetA"), maxOffsetA);
+    binarySession.state.insert(QStringLiteral("binaryStartOffsetB"), maxOffsetB);
+    binarySession.state.insert(QStringLiteral("binaryCompareLength"), bigLength);
+    binarySession.state.insert(QStringLiteral("binaryLineBytes"), QStringLiteral("32"));
+    binarySession.state.insert(QStringLiteral("binaryBlockSizeMb"), QStringLiteral("256"));
+    binarySession.state.insert(QStringLiteral("maxDifferences"), QStringLiteral("5000"));
+    binarySession.state.insert(QStringLiteral("showAllDifferences"), false);
+    binarySession.state.insert(QStringLiteral("stopAtMaxDifferences"), true);
+    binarySession.locked = false;
+
+    failures += !require(bincompare::saveWorkflowSession(binaryPath, binarySession, &error),
+                         "binary workflow session should save atomically");
+
+    bincompare::WorkflowSession loadedBinary;
+    failures += !require(bincompare::loadWorkflowSession(binaryPath, &loadedBinary, &error),
+                         "saved binary workflow session should load");
+    failures += !require(loadedBinary.workflowId == QStringLiteral("binary")
+                         && loadedBinary.sessionId == binarySession.sessionId
+                         && loadedBinary.title == binarySession.title,
+                         "binary session metadata should round trip");
+    failures += !require(loadedBinary.state.value(QStringLiteral("binaryLeftPath")).toString()
+                             == QString::fromUtf8("C:/数据/左.bin")
+                         && loadedBinary.state.value(QStringLiteral("binaryRightPath")).toString()
+                             == QString::fromUtf8("D:/数据/右.bin"),
                          "unicode paths should round trip");
-    failures += !require(loaded.startOffsetA == original.startOffsetA
-                         && loaded.startOffsetB == original.startOffsetB
-                         && loaded.compareLength == original.compareLength,
+    failures += !require(loadedBinary.state.value(QStringLiteral("binaryStartOffsetA")).toString() == maxOffsetA
+                         && loadedBinary.state.value(QStringLiteral("binaryStartOffsetB")).toString() == maxOffsetB
+                         && loadedBinary.state.value(QStringLiteral("binaryCompareLength")).toString() == bigLength,
                          "64-bit values should round trip without JSON precision loss");
-    failures += !require(loaded.lineBytes == 32 && loaded.blockSizeMb == 256
-                         && loaded.maxDifferences == 5000
-                         && !loaded.showAllDifferences && loaded.stopAtMaxDifferences,
+    failures += !require(loadedBinary.state.value(QStringLiteral("binaryLineBytes")).toString() == QStringLiteral("32")
+                         && loadedBinary.state.value(QStringLiteral("binaryBlockSizeMb")).toString() == QStringLiteral("256")
+                         && loadedBinary.state.value(QStringLiteral("maxDifferences")).toString() == QStringLiteral("5000")
+                         && !loadedBinary.state.value(QStringLiteral("showAllDifferences")).toBool()
+                         && loadedBinary.state.value(QStringLiteral("stopAtMaxDifferences")).toBool(),
                          "comparison settings should round trip");
-    failures += !require(loaded.bookmarks == (QVector<quint64>() << 100 << 500 << 900),
-                         "bookmarks should load sorted and deduplicated");
+    failures += !require(!loadedBinary.locked,
+                         "unlocked binary workflow session should remain unlocked");
 
     const QString workflowPath = directory.filePath(
         QStringLiteral("workflow-roundtrip.bfcsession"));
@@ -119,33 +130,38 @@ int main(int argc, char* argv[])
 
     const QString unsupportedPath = directory.filePath(QStringLiteral("unsupported.bfcsession"));
     failures += !require(writeFile(unsupportedPath,
-                                   QByteArray("{\"format\":\"BinaryFileComparerSession\",\"version\":2}")),
+                                   QByteArray("{\"format\":\"BinaryFileComparerSession\",\"version\":1}")),
                          "unsupported session fixture should be written");
-    failures += !require(!bincompare::loadCompareSession(unsupportedPath, &loaded, &error)
-                         && !error.isEmpty(),
-                         "unsupported session version should be rejected");
-
     failures += !require(!bincompare::loadWorkflowSession(
                              unsupportedPath, &loadedWorkflow, &error)
                          && error.contains(QString::fromUtf8("不支持")),
-                         "legacy binary file should not be misread as workflow session");
+                         "removed v1 binary session format should be rejected");
+
+    const QString badVersionPath = directory.filePath(QStringLiteral("bad-version.bfcsession"));
+    failures += !require(writeFile(badVersionPath,
+                                   QByteArray("{\"format\":\"CompareWorkflowSession\",\"version\":99}")),
+                         "bad version fixture should be written");
+    failures += !require(!bincompare::loadWorkflowSession(
+                             badVersionPath, &loadedWorkflow, &error)
+                         && error.contains(QString::fromUtf8("不支持")),
+                         "unsupported workflow session version should be rejected");
 
     const QString malformedPath = directory.filePath(QStringLiteral("malformed.bfcsession"));
     failures += !require(writeFile(malformedPath, QByteArray("not json")),
                          "malformed session fixture should be written");
-    failures += !require(!bincompare::loadCompareSession(malformedPath, &loaded, &error)
+    failures += !require(!bincompare::loadWorkflowSession(malformedPath, &loadedWorkflow, &error)
                          && !error.isEmpty(),
                          "malformed JSON should be rejected");
 
     const QString oversizedPath = directory.filePath(QStringLiteral("oversized.bfcsession"));
     QFile oversized(oversizedPath);
     failures += !require(oversized.open(QIODevice::WriteOnly)
-                         && oversized.resize(1024 * 1024 + 1),
+                         && oversized.resize(2 * 1024 * 1024 + 1),
                          "oversized session fixture should be created");
     oversized.close();
-    failures += !require(!bincompare::loadCompareSession(oversizedPath, &loaded, &error)
+    failures += !require(!bincompare::loadWorkflowSession(oversizedPath, &loadedWorkflow, &error)
                          && error.contains(QString::fromUtf8("安全上限")),
-                         "oversized session should be rejected before readAll");
+                         "oversized workflow session should be rejected before readAll");
 
     if (failures == 0) {
         std::cout << "All compare session tests passed" << std::endl;

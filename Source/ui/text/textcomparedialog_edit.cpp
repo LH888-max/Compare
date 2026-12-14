@@ -215,8 +215,8 @@ QPair<quint64, quint64> TextCompareDialog::selectedRange(
 
 void TextCompareDialog::beginManualAlignment()
 {
-    if (!comparisonAvailable_ || !previewDocumentsLoaded_ || inlineEditing_ || isComparisonRunning()) {
-        statusLabel_->setText(text("当前没有可进行手工对齐的只读文本结果。"));
+    if (!comparisonAvailable_ || !previewDocumentsLoaded_ || hasInlineChanges() || isComparisonRunning()) {
+        statusLabel_->setText(text("当前存在未保存编辑或尚未完成比较，无法进行手工对齐。"));
         return;
     }
     if (previewFilter_ != 0) applyPreviewFilter(0);
@@ -292,8 +292,8 @@ bool TextCompareDialog::completeManualAlignment(bool targetIsLeft, quint64 targe
 
 void TextCompareDialog::isolateSelectedLines()
 {
-    if (!comparisonAvailable_ || !previewDocumentsLoaded_ || inlineEditing_ || isComparisonRunning()) {
-        statusLabel_->setText(text("当前没有可隔离的只读文本结果。"));
+    if (!comparisonAvailable_ || !previewDocumentsLoaded_ || hasInlineChanges() || isComparisonRunning()) {
+        statusLabel_->setText(text("当前存在未保存编辑或尚未完成比较，无法隔离选中行。"));
         return;
     }
     if (previewFilter_ != 0) applyPreviewFilter(0);
@@ -412,6 +412,9 @@ bool TextCompareDialog::manualAlignmentConflicts(
 void TextCompareDialog::buildAlignPreview()
 {
     const int selectedDifference = currentDifference_;
+    if (inlineEditing_ && !hasInlineChanges()) {
+        leaveInline();
+    }
     previewDocumentsLoaded_ = loadPreviewDocuments();
     if (previewDocumentsLoaded_) {
         updateInlineOverview();
@@ -427,7 +430,7 @@ void TextCompareDialog::buildAlignPreview()
 void TextCompareDialog::syncAlign()
 {
     const bool available = !isComparisonRunning() && comparisonAvailable_
-        && previewDocumentsLoaded_ && !inlineEditing_;
+        && previewDocumentsLoaded_ && !hasInlineChanges();
     alignWithAction_->setEnabled(available);
     isolateLinesAction_->setEnabled(available);
     undoManualAlignmentAction_->setEnabled(available && !manualAlignmentUndo_.isEmpty());
@@ -527,14 +530,27 @@ void TextCompareDialog::rememberPath(QComboBox* combo, const QString& path)
         return;
     }
     const int existing = combo->findText(normalized, Qt::MatchFixedString);
-    if (existing >= 0) {
-        combo->removeItem(existing);
-    }
-    combo->insertItem(0, normalized);
-    while (combo->count() > 12) {
-        combo->removeItem(combo->count() - 1);
+    {
+        QSignalBlocker blocker(combo);
+        if (existing >= 0) {
+            combo->removeItem(existing);
+        }
+        while (combo->count() >= 12) {
+            combo->removeItem(combo->count() - 1);
+        }
+        combo->insertItem(0, normalized);
     }
     setPathText(combo, normalized);
+    QStringList items;
+    for (int i = 0; i < combo->count(); ++i) {
+        const QString item = combo->itemText(i).trimmed();
+        if (!item.isEmpty()) items.append(item);
+    }
+    if (combo == leftEdit_) {
+        settingsstore::writeFilterHistory(QStringLiteral("text/leftPathHistory"), items);
+    } else if (combo == rightEdit_) {
+        settingsstore::writeFilterHistory(QStringLiteral("text/rightPathHistory"), items);
+    }
 }
 
 void TextCompareDialog::rememberCurrentPaths()
@@ -545,8 +561,10 @@ void TextCompareDialog::rememberCurrentPaths()
 
 void TextCompareDialog::browseLeft()
 {
+    if (!confirmDiscardInlineEdits(text("更换左侧文件"))) return;
     const QString path = QFileDialog::getOpenFileName(this, text("选择左侧文本文件"));
     if (!path.isEmpty()) {
+        leaveInline();
         setPathText(leftEdit_, path);
         setInputOrigin(false, texttask::TextInputOrigin::DirectPage);
         rememberPath(leftEdit_, path);
@@ -557,8 +575,10 @@ void TextCompareDialog::browseLeft()
 
 void TextCompareDialog::browseRight()
 {
+    if (!confirmDiscardInlineEdits(text("更换右侧文件"))) return;
     const QString path = QFileDialog::getOpenFileName(this, text("选择右侧文本文件"));
     if (!path.isEmpty()) {
+        leaveInline();
         setPathText(rightEdit_, path);
         setInputOrigin(true, texttask::TextInputOrigin::DirectPage);
         rememberPath(rightEdit_, path);

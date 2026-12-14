@@ -1,9 +1,8 @@
 #ifndef SETTINGSSTORE_H
 #define SETTINGSSTORE_H
 
-#include "comparesession.h"
-
 #include <QByteArray>
+#include <QJsonObject>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
@@ -55,8 +54,17 @@ void writeSavedSessionPaths(const QStringList& paths);
 QString readSavedSessionFolder(const QString& sessionPath);
 void writeSavedSessionFolder(const QString& sessionPath, const QString& folder);
 
-bool readAutoBinarySession(bincompare::CompareSession* session);
-void writeAutoBinarySession(const bincompare::CompareSession& session);
+struct AutoSessionRecord {
+    QString workflowId;
+    QString title;
+    QJsonObject state;
+};
+
+bool readAutoSessionRecord(AutoSessionRecord* record);
+void writeAutoSessionRecord(const AutoSessionRecord& record);
+
+bool readAutoBinarySessionState(QJsonObject* state);
+void writeAutoBinarySessionState(const QJsonObject& state);
 
 } // namespace settingsstore
 

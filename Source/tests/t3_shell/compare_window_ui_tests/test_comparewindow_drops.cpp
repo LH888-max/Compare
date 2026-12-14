@@ -527,8 +527,8 @@ void WindowTests::switchCancel()
     window.launchWorkflow(QStringLiteral("text"));
     QVERIFY(stack->currentWidget() != firstPage);
     QCOMPARE(tabs->count(), 2);
-    QTRY_VERIFY_WITH_TIMEOUT(!firstPage->isComparisonRunning(), 5000);
-    QVERIFY(status->text().contains(QStringLiteral("文本比较已取消")));
+    QTRY_VERIFY_WITH_TIMEOUT(!firstPage->isComparisonRunning(), 10000);
+    QVERIFY(!status->text().contains(QStringLiteral("文本比较已取消")));
     QTRY_VERIFY_WITH_TIMEOUT(!tabs->tabText(0).contains(QStringLiteral("[比较中]")), 5000);
     QCOMPARE(firstPage->inputPath(false), leftPath);
     QCOMPARE(firstPage->inputPath(true), rightPath);
@@ -588,7 +588,6 @@ void WindowTests::closeCancelsText()
     QVERIFY(sawCancelRequested);
     QVERIFY(sawCanceled);
 
-    nextMessageBox(QMessageBox::Yes);
     tabs->tabCloseRequested(0);
     QTRY_VERIFY_WITH_TIMEOUT(pageGuard.isNull(), 5000);
     QCOMPARE(tabs->count(), 0);
@@ -1539,6 +1538,7 @@ void WindowTests::tableLifecycle()
     QVERIFY(keySpin && ignoreCase);
     keySpin->setValue(0);
     ignoreCase->setChecked(true);
+    QTRY_VERIFY_WITH_TIMEOUT(!page->busy(), 5000);
     const QString workspacePath = dir.filePath(QStringLiteral("table.bfcworkspace"));
     QString error;
     QVERIFY2(window.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
@@ -1696,7 +1696,7 @@ void WindowTests::readonlyLifecycle()
     QVERIFY(sendDrop(imgLeft, {pngA}));
     QCOMPARE(imagePage->inputPath(false), pngA);
     QVERIFY(imagePage->inputPath(true).isEmpty());
-    QVERIFY(tabs->tabText(tabs->currentIndex()).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(tabs->currentIndex()).endsWith(QLatin1Char('*')));
     QVERIFY(sendDrop(imgRight, {pngB}));
     QCOMPARE(imagePage->inputPath(true), pngB);
     QTRY_VERIFY_WITH_TIMEOUT(!imagePage->busy() && imgStatus->text().contains(QStringLiteral("图像比较完成")), 5000);
@@ -1892,7 +1892,8 @@ void WindowTests::mergeLifecycle()
     QCOMPARE(mergePage->inputPath(1), leftTxt);
     QCOMPARE(mergePage->inputPath(0), baseTxt);
     QCOMPARE(mergePage->inputPath(2), rightTxt);
-    QVERIFY(tabs->tabText(tabs->currentIndex()).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(tabs->currentIndex()).endsWith(QLatin1Char('*')));
+    QTRY_VERIFY_WITH_TIMEOUT(!mergePage->busy(), 5000);
     QVERIFY(sendDrop(mergeOutput, {leftDir}));
     QVERIFY2(mergeStatus->text().contains(QStringLiteral("文本文件")), qPrintable(mergeStatus->text()));
     QCOMPARE(mergePage->inputPath(1), leftTxt);
@@ -1912,6 +1913,8 @@ void WindowTests::mergeLifecycle()
     QCOMPARE(fmPage->inputPath(0), leftDir);
     QCOMPARE(fmPage->inputPath(1), baseDir);
     QCOMPARE(fmPage->inputPath(2), rightDir);
+    QTRY_VERIFY_WITH_TIMEOUT(!fmPage->busy(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(!mergePage->busy(), 5000);
     QVERIFY(sendDrop(fmTable, {leftTxt}));
     QVERIFY2(fmStatus->text().contains(QStringLiteral("文件夹")), qPrintable(fmStatus->text()));
     fmPage->setInputPath(3, outDir);

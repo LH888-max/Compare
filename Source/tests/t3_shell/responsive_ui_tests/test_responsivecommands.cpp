@@ -238,7 +238,7 @@ void checkHeader(const Workflow& workflow)
     else if (workflow.name == QLatin1String("merge")) expectedTitle = QString::fromUtf8("三方文本合并");
     else if (workflow.name == QLatin1String("foldermerge")) expectedTitle = QString::fromUtf8("三方文件夹合并");
     else if (workflow.name == QLatin1String("image")) expectedTitle = QString::fromUtf8("图像像素比较");
-    else if (workflow.name == QLatin1String("archive")) expectedTitle = QString::fromUtf8("ZIP / ZIP64 压缩包比较");
+    else if (workflow.name == QLatin1String("archive")) expectedTitle = QString::fromUtf8("压缩包比较 (ZIP/TAR/GZ/7z/RAR)");
     else if (workflow.name == QLatin1String("table")) expectedTitle = QString::fromUtf8("CSV / TSV / HTML / XLSX 表格比较");
     else if (workflow.name == QLatin1String("executable")) expectedTitle = QString::fromUtf8("Windows 可执行文件版本信息比较");
     else if (workflow.name == QLatin1String("media")) expectedTitle = QString::fromUtf8("媒体标签比较");

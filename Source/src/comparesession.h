@@ -3,25 +3,8 @@
 
 #include <QJsonObject>
 #include <QString>
-#include <QVector>
 
 namespace bincompare {
-
-struct CompareSession {
-    CompareSession();
-
-    QString leftPath;
-    QString rightPath;
-    quint64 startOffsetA;
-    quint64 startOffsetB;
-    quint64 compareLength;
-    int lineBytes;
-    int blockSizeMb;
-    quint64 maxDifferences;
-    bool showAllDifferences;
-    bool stopAtMaxDifferences;
-    QVector<quint64> bookmarks;
-};
 
 struct WorkflowSession {
     QString sessionId;
@@ -31,12 +14,6 @@ struct WorkflowSession {
     bool locked = false;
 };
 
-bool saveCompareSession(const QString& path,
-                        const CompareSession& session,
-                        QString* error);
-bool loadCompareSession(const QString& path,
-                        CompareSession* session,
-                        QString* error);
 bool saveWorkflowSession(const QString& path,
                          const WorkflowSession& session,
                          QString* error);

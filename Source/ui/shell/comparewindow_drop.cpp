@@ -48,23 +48,8 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath,
     }
     if (workflowId != QLatin1String("binary")) {
         openSession(workflowId);
-        QWidget* page = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
-        if (page) {
-            auto setPath = [page](const QString& name, const QString& path) {
-                if (QLineEdit* edit = page->findChild<QLineEdit*>(name)) {
-                    edit->setText(path);
-                    return true;
-                }
-                if (QComboBox* combo = page->findChild<QComboBox*>(name)) {
-                    combo->setCurrentText(path);
-                    return true;
-                }
-                return false;
-            };
-            const bool leftSet = setPath(workflowId + QStringLiteral("LeftPath"), leftPath);
-            const bool rightSet = setPath(workflowId + QStringLiteral("RightPath"), rightPath);
-            if (leftSet && rightSet) {
-                startWorkflowCompare(page);
+        if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
+            if (wf->openWorkflowPair(leftPath, rightPath, true)) {
                 finishChild();
                 showStatus(text("已从") + sourceName
                                + text("按类型自动打开两个文件并开始比较。"), 6000);
@@ -105,45 +90,6 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
             return;
         }
     }
-    const QString pageName = page ? page->objectName() : QString();
-    QString workflowPrefix;
-    if (pageName.endsWith(QStringLiteral("WorkflowPage"))) {
-        workflowPrefix = pageName.left(pageName.size()
-                                       - QStringLiteral("WorkflowPage").size());
-    }
-    if (page && !workflowPrefix.isEmpty()) {
-        if (!info.isDir()) {
-            const QString leftName = workflowPrefix + QStringLiteral("LeftPath");
-            const QString rightName = workflowPrefix + QStringLiteral("RightPath");
-            auto setPath = [page](const QString& name, const QString& value) {
-                if (QLineEdit* edit = page->findChild<QLineEdit*>(name)) {
-                    edit->setText(value);
-                    return true;
-                }
-                if (QComboBox* combo = page->findChild<QComboBox*>(name)) {
-                    combo->setCurrentText(value);
-                    return true;
-                }
-                return false;
-            };
-            const QString sideName = rightSide ? rightName : leftName;
-            const bool pathSet = setPath(sideName, normalized);
-            if (pathSet) {
-                const bool leftReady = (page->findChild<QLineEdit*>(leftName)
-                                        && !page->findChild<QLineEdit*>(leftName)->text().trimmed().isEmpty())
-                    || (page->findChild<QComboBox*>(leftName)
-                        && !page->findChild<QComboBox*>(leftName)->currentText().trimmed().isEmpty());
-                const bool rightReady = (page->findChild<QLineEdit*>(rightName)
-                                         && !page->findChild<QLineEdit*>(rightName)->text().trimmed().isEmpty())
-                    || (page->findChild<QComboBox*>(rightName)
-                        && !page->findChild<QComboBox*>(rightName)->currentText().trimmed().isEmpty());
-                if (leftReady && rightReady) {
-                    startWorkflowCompare(page);
-                }
-                return;
-            }
-        }
-    }
 
     if (info.isDir()) {
         showFolderCompare();
@@ -157,10 +103,13 @@ void CompareWindow::openDroppedPath(const QString& path, bool rightSide)
         return;
     }
 
+    const QString routed = routeForFiles(normalized, QString());
+    const QString targetWorkflow = bincompare::supportsWorkspace(routed)
+        ? routed : QStringLiteral("binary");
     if (activeSessionIndex() < 0
-        || sessions_.at(activeSessionIndex()).workflowId != QLatin1String("binary")
+        || sessions_.at(activeSessionIndex()).workflowId != targetWorkflow
         || workflowStack_->currentWidget() != sessions_.at(activeSessionIndex()).page) {
-        openSession(QStringLiteral("binary"));
+        openSession(targetWorkflow);
     }
     if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
         wf->handleDropPaths({normalized}, nullptr, QPointF(-1, -1), rightSide);
@@ -269,31 +218,9 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
         return;
     }
 
-    QWidget* page = workflowStack_ ? workflowStack_->currentWidget() : 0;
-    const QString pageName = page ? page->objectName() : QString();
-    QString workflowPrefix;
-    if (pageName.endsWith(QStringLiteral("WorkflowPage"))) {
-        workflowPrefix = pageName.left(pageName.size()
-                                       - QStringLiteral("WorkflowPage").size());
-    }
-    if (!workflowPrefix.isEmpty() && workflowPrefix != QLatin1String("binary")) {
-        auto setPath = [page](const QString& name, const QString& path) {
-            if (QLineEdit* edit = page->findChild<QLineEdit*>(name)) {
-                edit->setText(path);
-                return true;
-            }
-            if (QComboBox* combo = page->findChild<QComboBox*>(name)) {
-                combo->setCurrentText(path);
-                return true;
-            }
-            return false;
-        };
-        const bool leftSet = setPath(workflowPrefix + QStringLiteral("LeftPath"), paths.at(0));
-        const bool rightSet = setPath(workflowPrefix + QStringLiteral("RightPath"), paths.at(1));
-        if (leftSet && rightSet) {
-            if (!startWorkflowCompare(page)) {
-                showStatus(text("当前比较页面无法自动开始比较。"));
-            }
+    if (auto* activeWf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
+        if (activeWf->workflowId() != QLatin1String("binary")
+            && activeWf->openWorkflowPair(paths.at(0), paths.at(1), true)) {
             return;
         }
     }

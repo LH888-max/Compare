@@ -251,10 +251,6 @@ void BinaryComparePage::replaceSearchResult()
 {
     if (!hasSearchResult_ || searchPattern_.isEmpty() || busy()) return;
     HexViewWidget* view = searchTargetLeft_ ? leftHexEdit_ : rightHexEdit_;
-    if (view->hasEdits()) {
-        searchBar_->setStatusMessage(text("请先保存或撤销当前一侧修改"), true);
-        return;
-    }
     QByteArray replacement;
     QString error;
     if (!HexSearchBar::parseHexPattern(searchBar_->replacementText(), &replacement, &error)) {

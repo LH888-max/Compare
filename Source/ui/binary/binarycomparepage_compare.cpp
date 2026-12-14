@@ -484,9 +484,13 @@ void BinaryComparePage::swapSides()
     diffOverview_->clearBookmarks();
     restoreBookmarks_ = false;
     hasCurrentLogicalOffset_ = false;
-    statusLabel_->setText(text("左右文件及起始位置已互换，请重新开始比对。"));
+    statusLabel_->setText(text("左右文件及起始位置已互换。"));
     setRunning(false);
     emit autoSessionRequested();
+    if (!leftFileEdit_->text().trimmed().isEmpty()
+        && !rightFileEdit_->text().trimmed().isEmpty()) {
+        startCompare();
+    }
 }
 
 void BinaryComparePage::updateCompareProgress(quint64 totalBytes,
@@ -559,7 +563,7 @@ void BinaryComparePage::compareCompleted(quint64 totalBytes,
     }
 
     setRunning(false);
-    if (!differences_.isEmpty()) {
+    if (!differences_.isEmpty() && !dynamicResult) {
         showDifference(0);
     }
     if (!dynamicCompletionText.isEmpty()) {

@@ -13,8 +13,6 @@ namespace {
 
 const char kWorkspaceFormat[] = "BinaryFileComparerWorkspace";
 const int kWorkspaceVersion = 3;
-const int kSessionWorkspaceVersion = 2;
-const int kLegacyWorkspaceVersion = 1;
 const qint64 kMaximumWorkspaceBytes = 2 * 1024 * 1024;
 const int kMaximumWorkspaceSessions = 64;
 const int kMaximumStateFields = 64;
@@ -315,19 +313,14 @@ bool loadCompareWorkspace(const QString& path,
     const int version = root.value(QStringLiteral("version")).toInt(-1);
     if (root.value(QStringLiteral("format")).toString()
             != QString::fromLatin1(kWorkspaceFormat)
-        || (version != kWorkspaceVersion
-            && version != kSessionWorkspaceVersion
-            && version != kLegacyWorkspaceVersion)) {
+        || version != kWorkspaceVersion) {
         if (error) {
             *error = text("不支持的工作区格式或版本。");
         }
         return false;
     }
-    const QString activeKey = version == kLegacyWorkspaceVersion
-        ? QStringLiteral("activeWorkflowId")
-        : QStringLiteral("activeSessionId");
     if (!root.value(QStringLiteral("window")).isObject()
-        || !root.value(activeKey).isString()
+        || !root.value(QStringLiteral("activeSessionId")).isString()
         || !root.value(QStringLiteral("workflows")).isArray()) {
         if (error) {
             *error = text("工作区根字段缺失或类型无效。");
@@ -350,7 +343,7 @@ bool loadCompareWorkspace(const QString& path,
         return false;
     }
     loaded.maximized = window.value(QStringLiteral("maximized")).toBool();
-    const QString serializedActiveId = root.value(activeKey).toString();
+    loaded.activeSessionId = root.value(QStringLiteral("activeSessionId")).toString();
 
     const QJsonArray entries = root.value(QStringLiteral("workflows")).toArray();
     for (const QJsonValue& value : entries) {
@@ -361,52 +354,23 @@ bool loadCompareWorkspace(const QString& path,
             return false;
         }
         const QJsonObject jsonEntry = value.toObject();
-        if ((version >= kSessionWorkspaceVersion
-             && !jsonEntry.value(QStringLiteral("sessionId")).isString())
+        if (!jsonEntry.value(QStringLiteral("sessionId")).isString()
             || !jsonEntry.value(QStringLiteral("workflowId")).isString()
             || !jsonEntry.value(QStringLiteral("title")).isString()
             || !jsonEntry.value(QStringLiteral("state")).isObject()
-            || (version == kWorkspaceVersion
-                && !jsonEntry.value(QStringLiteral("locked")).isBool())) {
+            || !jsonEntry.value(QStringLiteral("locked")).isBool()) {
             if (error) {
                 *error = text("工作区页面条目字段缺失或类型无效。");
             }
             return false;
         }
         WorkspaceEntry entry;
-        entry.sessionId = version == kLegacyWorkspaceVersion
-            ? QStringLiteral("v1-")
-                + jsonEntry.value(QStringLiteral("workflowId")).toString()
-            : jsonEntry.value(QStringLiteral("sessionId")).toString();
+        entry.sessionId = jsonEntry.value(QStringLiteral("sessionId")).toString();
         entry.workflowId = jsonEntry.value(QStringLiteral("workflowId")).toString();
         entry.title = jsonEntry.value(QStringLiteral("title")).toString();
         entry.state = jsonEntry.value(QStringLiteral("state")).toObject();
-        entry.locked = version == kWorkspaceVersion
-            ? jsonEntry.value(QStringLiteral("locked")).toBool()
-            : false;
+        entry.locked = jsonEntry.value(QStringLiteral("locked")).toBool();
         loaded.entries.append(entry);
-    }
-
-    loaded.activeSessionId = QStringLiteral("workbench");
-    if (serializedActiveId != QLatin1String("workbench")) {
-        if (version == kLegacyWorkspaceVersion) {
-            loaded.activeSessionId.clear();
-            for (const WorkspaceEntry& entry : loaded.entries) {
-                if (entry.workflowId == serializedActiveId) {
-                    loaded.activeSessionId = entry.sessionId;
-                    break;
-                }
-            }
-            if (loaded.activeSessionId.isEmpty()) {
-                if (error) {
-                    *error = text("旧版工作区活动工作流不存在：")
-                        + serializedActiveId;
-                }
-                return false;
-            }
-        } else {
-            loaded.activeSessionId = serializedActiveId;
-        }
     }
 
     if (!validateCompareWorkspace(loaded, error)) {

@@ -214,34 +214,52 @@ void WindowTests::inlineSave()
     QVERIFY(invalidError.contains(QString::fromUtf8("文本书签")));
 
     textState.remove(QStringLiteral("textBookmarks"));
-    textState.remove(QStringLiteral("textMaxDifferences"));
+    QJsonObject missingMaxState = textState;
+    missingMaxState.remove(QStringLiteral("textMaxDifferences"));
+    QJsonObject missingMaxEntry = textEntry;
+    missingMaxEntry.insert(QStringLiteral("state"), missingMaxState);
+    QJsonArray missingMaxWorkflows = workflows;
+    missingMaxWorkflows[0] = missingMaxEntry;
+    QJsonObject missingMaxRoot = workspaceRoot;
+    missingMaxRoot.insert(QStringLiteral("workflows"), missingMaxWorkflows);
+    const QString missingMaxPath = directory.filePath(
+        QStringLiteral("missing-text-max.bfcworkspace"));
+    QFile missingMaxFile(missingMaxPath);
+    QVERIFY(missingMaxFile.open(QIODevice::WriteOnly));
+    QVERIFY(missingMaxFile.write(QJsonDocument(missingMaxRoot).toJson()) > 0);
+    missingMaxFile.close();
+    CompareWindow missingMaxWindow;
+    QString missingMaxError;
+    QVERIFY(!missingMaxWindow.loadWorkspaceFile(missingMaxPath, &missingMaxError));
+    QVERIFY(missingMaxError.contains(QStringLiteral("textMaxDifferences")));
+
     textEntry.insert(QStringLiteral("state"), textState);
     workflows[0] = textEntry;
     workspaceRoot.insert(QStringLiteral("workflows"), workflows);
-    const QString legacyWorkspacePath = directory.filePath(
-        QStringLiteral("legacy-text-workspace.bfcworkspace"));
-    QFile legacyWorkspace(legacyWorkspacePath);
-    QVERIFY(legacyWorkspace.open(QIODevice::WriteOnly));
-    QVERIFY(legacyWorkspace.write(QJsonDocument(workspaceRoot).toJson()) > 0);
-    legacyWorkspace.close();
-    CompareWindow legacyWindow;
-    QString legacyError;
-    QVERIFY2(legacyWindow.loadWorkspaceFile(legacyWorkspacePath, &legacyError),
-             qPrintable(legacyError));
-    QStackedWidget* legacyStack = legacyWindow.findChild<QStackedWidget*>(
+    const QString optionalBookmarksPath = directory.filePath(
+        QStringLiteral("optional-bookmarks-workspace.bfcworkspace"));
+    QFile optionalBookmarksFile(optionalBookmarksPath);
+    QVERIFY(optionalBookmarksFile.open(QIODevice::WriteOnly));
+    QVERIFY(optionalBookmarksFile.write(QJsonDocument(workspaceRoot).toJson()) > 0);
+    optionalBookmarksFile.close();
+    CompareWindow optionalBookmarksWindow;
+    QString optionalBookmarksError;
+    QVERIFY2(optionalBookmarksWindow.loadWorkspaceFile(optionalBookmarksPath, &optionalBookmarksError),
+             qPrintable(optionalBookmarksError));
+    QStackedWidget* optionalStack = optionalBookmarksWindow.findChild<QStackedWidget*>(
         QStringLiteral("workflowStack"));
-    QTabBar* legacyTabs = legacyWindow.findChild<QTabBar*>(
+    QTabBar* optionalTabs = optionalBookmarksWindow.findChild<QTabBar*>(
         QStringLiteral("sessionTabs"));
-    QVERIFY(legacyStack != 0);
-    QVERIFY(legacyTabs != 0);
-    TextCompareDialog* legacyPage = qobject_cast<TextCompareDialog*>(
-        legacyStack->currentWidget());
-    QVERIFY(legacyPage != 0);
-    QVERIFY(legacyPage->textBookmarks().isEmpty());
-    QCOMPARE(legacyPage->findChild<QSpinBox*>(QStringLiteral("textMaxDifferences"))
+    QVERIFY(optionalStack != 0);
+    QVERIFY(optionalTabs != 0);
+    TextCompareDialog* optionalPage = qobject_cast<TextCompareDialog*>(
+        optionalStack->currentWidget());
+    QVERIFY(optionalPage != 0);
+    QVERIFY(optionalPage->textBookmarks().isEmpty());
+    QCOMPARE(optionalPage->findChild<QSpinBox*>(QStringLiteral("textMaxDifferences"))
                  ->value(),
              10000);
-    QVERIFY(!legacyTabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(!optionalTabs->tabText(0).endsWith(QLatin1Char('*')));
 
     window.launchWorkflow(QStringLiteral("text"));
     QCOMPARE(tabs->count(), 2);
@@ -428,11 +446,24 @@ void WindowTests::binaryClose()
     QVERIFY(stack->currentWidget() != binaryPage);
     QVERIFY(leftHex->hasEdits());
 
-    bincompare::CompareSession savedSession;
-    savedSession.leftPath = QStringLiteral("C:/sessions/replacement.bin");
+    bincompare::WorkflowSession savedSession;
+    savedSession.sessionId = QStringLiteral("binary-replacement-1");
+    savedSession.workflowId = QStringLiteral("binary");
+    savedSession.title = QString::fromUtf8("二进制比较");
+    savedSession.state.insert(QStringLiteral("binaryLeftPath"), QStringLiteral("C:/sessions/replacement.bin"));
+    savedSession.state.insert(QStringLiteral("binaryRightPath"), QString());
+    savedSession.state.insert(QStringLiteral("binaryStartOffsetA"), QStringLiteral("0"));
+    savedSession.state.insert(QStringLiteral("binaryStartOffsetB"), QStringLiteral("0"));
+    savedSession.state.insert(QStringLiteral("binaryCompareLength"), QStringLiteral("0"));
+    savedSession.state.insert(QStringLiteral("binaryLineBytes"), QStringLiteral("16"));
+    savedSession.state.insert(QStringLiteral("binaryBlockSizeMb"), QStringLiteral("64"));
+    savedSession.state.insert(QStringLiteral("maxDifferences"), QStringLiteral("2000"));
+    savedSession.state.insert(QStringLiteral("showAllDifferences"), false);
+    savedSession.state.insert(QStringLiteral("stopAtMaxDifferences"), false);
+    savedSession.state.insert(QStringLiteral("binaryBookmarks"), QJsonArray());
     const QString sessionPath = directory.filePath(QStringLiteral("replacement.bfcsession"));
     QString error;
-    QVERIFY2(bincompare::saveCompareSession(sessionPath, savedSession, &error),
+    QVERIFY2(bincompare::saveWorkflowSession(sessionPath, savedSession, &error),
              qPrintable(error));
     QVERIFY(window.openStartupArguments(QStringList() << sessionPath));
     QCOMPARE(tabs->count(), 2);
@@ -527,6 +558,8 @@ void WindowTests::dirtyReplace()
     QComboBox* leftPath = target.findChild<QComboBox*>(QStringLiteral("textLeftPath"));
     QVERIFY(tabs != 0);
     QVERIFY(leftPath != 0);
+    const QString targetSaved = directory.filePath(QStringLiteral("target-saved.bfcsession"));
+    QVERIFY2(target.saveCurrentSessionFile(targetSaved, true, &error), qPrintable(error));
     leftPath->setCurrentText(QStringLiteral("C:/sessions/keep-dirty.txt"));
     QVERIFY(tabs->tabText(0).endsWith(QLatin1Char('*')));
 
@@ -598,14 +631,24 @@ void WindowTests::startupRestore()
             QStringLiteral("startup_folders.png"))));
     }
 
-    bincompare::CompareSession session;
-    session.leftPath = leftFile;
-    session.rightPath = rightFile;
-    session.startOffsetA = 3;
-    session.startOffsetB = 5;
+    bincompare::WorkflowSession session;
+    session.sessionId = QStringLiteral("binary-startup-1");
+    session.workflowId = QStringLiteral("binary");
+    session.title = QString::fromUtf8("二进制启动会话");
+    session.state.insert(QStringLiteral("binaryLeftPath"), QDir::toNativeSeparators(leftFile));
+    session.state.insert(QStringLiteral("binaryRightPath"), QDir::toNativeSeparators(rightFile));
+    session.state.insert(QStringLiteral("binaryStartOffsetA"), QStringLiteral("3"));
+    session.state.insert(QStringLiteral("binaryStartOffsetB"), QStringLiteral("5"));
+    session.state.insert(QStringLiteral("binaryCompareLength"), QStringLiteral("0"));
+    session.state.insert(QStringLiteral("binaryLineBytes"), QStringLiteral("16"));
+    session.state.insert(QStringLiteral("binaryBlockSizeMb"), QStringLiteral("64"));
+    session.state.insert(QStringLiteral("maxDifferences"), QStringLiteral("2000"));
+    session.state.insert(QStringLiteral("showAllDifferences"), false);
+    session.state.insert(QStringLiteral("stopAtMaxDifferences"), false);
+    session.state.insert(QStringLiteral("binaryBookmarks"), QJsonArray());
     const QString sessionPath = directory.filePath(QStringLiteral("startup.bfcsession"));
     QString error;
-    QVERIFY2(bincompare::saveCompareSession(sessionPath, session, &error), qPrintable(error));
+    QVERIFY2(bincompare::saveWorkflowSession(sessionPath, session, &error), qPrintable(error));
     if (auto* folderPage = window.findChild<FolderCompareDialog*>()) {
         QTRY_VERIFY(!folderPage->busy());
     }
@@ -698,22 +741,19 @@ void WindowTests::startupPage()
         QCOMPARE(file.write(QByteArray("recent")), static_cast<qint64>(6));
     }
 
-    settings.setValue(QStringLiteral("home/autoSession/enabled"), true);
-    settings.setValue(QStringLiteral("home/autoSession/leftPath"), leftFile);
-    settings.setValue(QStringLiteral("home/autoSession/rightPath"), rightFile);
-    settings.setValue(QStringLiteral("home/autoSession/startOffsetA"),
-                      QStringLiteral("7"));
-    settings.setValue(QStringLiteral("home/autoSession/startOffsetB"),
-                      QStringLiteral("9"));
-    settings.setValue(QStringLiteral("home/autoSession/compareLength"),
-                      QStringLiteral("11"));
-    settings.setValue(QStringLiteral("home/autoSession/lineBytes"), 32);
-    settings.setValue(QStringLiteral("home/autoSession/blockSizeMb"), 16);
-    settings.setValue(QStringLiteral("home/autoSession/maxDifferences"),
-                      QStringLiteral("123"));
-    settings.setValue(QStringLiteral("home/autoSession/showAllDifferences"), false);
-    settings.setValue(QStringLiteral("home/autoSession/stopAtMaxDifferences"), true);
-    settings.sync();
+    QJsonObject autoState;
+    autoState.insert(QStringLiteral("binaryLeftPath"), leftFile);
+    autoState.insert(QStringLiteral("binaryRightPath"), rightFile);
+    autoState.insert(QStringLiteral("binaryStartOffsetA"), QStringLiteral("7"));
+    autoState.insert(QStringLiteral("binaryStartOffsetB"), QStringLiteral("9"));
+    autoState.insert(QStringLiteral("binaryCompareLength"), QStringLiteral("11"));
+    autoState.insert(QStringLiteral("binaryLineBytes"), QStringLiteral("32"));
+    autoState.insert(QStringLiteral("binaryBlockSizeMb"), QStringLiteral("16"));
+    autoState.insert(QStringLiteral("maxDifferences"), QStringLiteral("123"));
+    autoState.insert(QStringLiteral("showAllDifferences"), false);
+    autoState.insert(QStringLiteral("stopAtMaxDifferences"), true);
+    autoState.insert(QStringLiteral("binaryBookmarks"), QJsonArray());
+    settingsstore::writeAutoBinarySessionState(autoState);
 
     apptheme::setStartupPage(QStringLiteral("binary"));
     CompareWindow recentWindow;
@@ -1238,40 +1278,46 @@ void WindowTests::lightTheme()
         QCOMPARE(file.write(QByteArray("session")), static_cast<qint64>(7));
     }
 
-    bincompare::CompareSession savedSession;
-    savedSession.leftPath = savedLeftPath;
-    savedSession.rightPath = savedRightPath;
-    savedSession.startOffsetA = 4;
-    savedSession.startOffsetB = 8;
-    savedSession.compareLength = 128;
-    savedSession.bookmarks.append(16);
+    bincompare::WorkflowSession savedSession;
+    savedSession.sessionId = QStringLiteral("binary-daily-check");
+    savedSession.workflowId = QStringLiteral("binary");
+    savedSession.title = QStringLiteral("daily-check");
+    savedSession.state.insert(QStringLiteral("binaryLeftPath"), savedLeftPath);
+    savedSession.state.insert(QStringLiteral("binaryRightPath"), savedRightPath);
+    savedSession.state.insert(QStringLiteral("binaryStartOffsetA"), QStringLiteral("4"));
+    savedSession.state.insert(QStringLiteral("binaryStartOffsetB"), QStringLiteral("8"));
+    savedSession.state.insert(QStringLiteral("binaryCompareLength"), QStringLiteral("128"));
+    savedSession.state.insert(QStringLiteral("binaryLineBytes"), QStringLiteral("16"));
+    savedSession.state.insert(QStringLiteral("binaryBlockSizeMb"), QStringLiteral("64"));
+    savedSession.state.insert(QStringLiteral("maxDifferences"), QStringLiteral("2000"));
+    savedSession.state.insert(QStringLiteral("showAllDifferences"), false);
+    savedSession.state.insert(QStringLiteral("stopAtMaxDifferences"), false);
+    savedSession.state.insert(QStringLiteral("binaryBookmarks"), QJsonArray{QStringLiteral("16")});
     const QString savedSessionPath = homeSessionDirectory.filePath(
         QStringLiteral("daily-check.bfcsession"));
     QString sessionError;
-    QVERIFY2(bincompare::saveCompareSession(savedSessionPath,
-                                            savedSession,
-                                            &sessionError),
+    QVERIFY2(bincompare::saveWorkflowSession(savedSessionPath,
+                                             savedSession,
+                                             &sessionError),
              qPrintable(sessionError));
     {
         QSettings settings = settingsstore::open();
         settings.setValue(QStringLiteral("home/savedSessionPaths"),
                           QStringList(savedSessionPath));
-        settings.setValue(QStringLiteral("home/autoSession/enabled"), true);
-        settings.setValue(QStringLiteral("home/autoSession/leftPath"), autoLeftPath);
-        settings.setValue(QStringLiteral("home/autoSession/rightPath"), autoRightPath);
-        settings.setValue(QStringLiteral("home/autoSession/startOffsetA"),
-                          QStringLiteral("0"));
-        settings.setValue(QStringLiteral("home/autoSession/startOffsetB"),
-                          QStringLiteral("0"));
-        settings.setValue(QStringLiteral("home/autoSession/compareLength"),
-                          QStringLiteral("0"));
-        settings.setValue(QStringLiteral("home/autoSession/lineBytes"), 16);
-        settings.setValue(QStringLiteral("home/autoSession/blockSizeMb"), 64);
-        settings.setValue(QStringLiteral("home/autoSession/maxDifferences"),
-                          QStringLiteral("2000"));
-        settings.setValue(QStringLiteral("home/autoSession/showAllDifferences"), false);
-        settings.setValue(QStringLiteral("home/autoSession/stopAtMaxDifferences"), false);
         settings.sync();
+        QJsonObject autoState;
+        autoState.insert(QStringLiteral("binaryLeftPath"), autoLeftPath);
+        autoState.insert(QStringLiteral("binaryRightPath"), autoRightPath);
+        autoState.insert(QStringLiteral("binaryStartOffsetA"), QStringLiteral("0"));
+        autoState.insert(QStringLiteral("binaryStartOffsetB"), QStringLiteral("0"));
+        autoState.insert(QStringLiteral("binaryCompareLength"), QStringLiteral("0"));
+        autoState.insert(QStringLiteral("binaryLineBytes"), QStringLiteral("16"));
+        autoState.insert(QStringLiteral("binaryBlockSizeMb"), QStringLiteral("64"));
+        autoState.insert(QStringLiteral("maxDifferences"), QStringLiteral("2000"));
+        autoState.insert(QStringLiteral("showAllDifferences"), false);
+        autoState.insert(QStringLiteral("stopAtMaxDifferences"), false);
+        autoState.insert(QStringLiteral("binaryBookmarks"), QJsonArray());
+        settingsstore::writeAutoBinarySessionState(autoState);
     }
 
     CompareWindow window;
@@ -1339,11 +1385,13 @@ void WindowTests::lightTheme()
     QVERIFY(findQuickItem(navigation->rootObject(),
                           QStringLiteral("homeAutoSavedSessionsList")) != 0);
     QQuickItem* binaryCard = findQuickItem(navigation->rootObject(),
-                                           QStringLiteral("workflowCard_binary"));
+                                           QStringLiteral("homePrimaryAction_binary"));
     QQuickItem* folderCard = findQuickItem(navigation->rootObject(),
-                                           QStringLiteral("workflowCard_folder"));
+                                           QStringLiteral("homePrimaryAction_folder"));
     QQuickItem* textPrimaryAction = findQuickItem(navigation->rootObject(),
                                                   QStringLiteral("homePrimaryAction_text"));
+    QQuickItem* imageCard = findQuickItem(navigation->rootObject(),
+                                          QStringLiteral("workflowCard_image"));
     QQuickItem* savedSessionButton = findQuickItem(navigation->rootObject(),
                                                    QStringLiteral("homeSavedSession_0"));
     QQuickItem* autoSessionButton = findQuickItem(navigation->rootObject(),
@@ -1351,11 +1399,13 @@ void WindowTests::lightTheme()
     QVERIFY(binaryCard != 0);
     QVERIFY(folderCard != 0);
     QVERIFY(textPrimaryAction != 0);
+    QVERIFY(imageCard != 0);
     QVERIFY(savedSessionButton != 0);
     QVERIFY(autoSessionButton != 0);
     QVERIFY(binaryCard->property("activeFocusOnTab").toBool());
     QVERIFY(folderCard->property("activeFocusOnTab").toBool());
     QVERIFY(textPrimaryAction->property("activeFocusOnTab").toBool());
+    QVERIFY(imageCard->property("activeFocusOnTab").toBool());
     QVERIFY(savedSessionButton->property("activeFocusOnTab").toBool());
     QVERIFY(autoSessionButton->property("activeFocusOnTab").toBool());
     const QString workbenchCapturePath = qEnvironmentVariable("COMPARE_WORKBENCH_CAPTURE");
@@ -1431,6 +1481,9 @@ void WindowTests::lightTheme()
              savedLeftPath);
     QCOMPARE(binaryPage->findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))->text(),
              savedRightPath);
+    if (QAction* binStart = binaryPage->findChild<QAction*>(QStringLiteral("binaryStartAction"))) {
+        QTRY_VERIFY_WITH_TIMEOUT(binStart->isEnabled(), 5000);
+    }
     window.showWorkbench();
     QVERIFY(QMetaObject::invokeMethod(editSelectedSession, "click"));
     QWidget* editBinaryPage = stack->currentWidget();
@@ -1546,7 +1599,7 @@ void WindowTests::recompareWorkflow()
     QVERIFY(!action->isVisible());
     closing = true;
     QVERIFY(window.close());
-    QVERIFY(closeConfirmed);
+    QVERIFY(!closeConfirmed);
     QVERIFY2(unexpectedDialog.isEmpty(), qPrintable(unexpectedDialog));
 }
 

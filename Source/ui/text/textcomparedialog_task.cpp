@@ -166,13 +166,17 @@ void TextCompareDialog::startCompare()
     leftPreview_->setEmptySide(false);
     rightPreview_->setEmptySide(false);
     if (inlineEditing_) {
-        recompareInlineText();
-        return;
+        if (!hasInlineChanges()) {
+            leaveInline();
+        } else {
+            recompareInlineText();
+            return;
+        }
     }
     const QString leftPath = pathText(leftEdit_).trimmed();
     const QString rightPath = pathText(rightEdit_).trimmed();
     if (leftPath.isEmpty() || rightPath.isEmpty()) {
-        QMessageBox::warning(this, text("缺少文件"), text("请选择左右两个文本文件。"));
+        statusLabel_->setText(text("请选择左右两个文本文件后再开始比较。"));
         return;
     }
 
@@ -458,6 +462,14 @@ void TextCompareDialog::comparisonCompleted(
     overview_->setProperty("textOverviewLineBased", overviewUsesPreviewLines_);
     overview_->setProperty("textOverviewUnitCount", QVariant::fromValue(overviewUnits));
     overview_->setDifferences(overviewRanges, bincompare::CompareOptions(), overviewUnits);
+    const bool autoLiveEdit = previewDocumentsLoaded_ && !maxDifferencesReached
+        && activeStructuredFormat_ == textcompare::StructuredFormat::None
+        && manualAlignments_.isEmpty()
+        && static_cast<quint64>(leftSize) + static_cast<quint64>(rightSize)
+            <= 8ull * 1024ull * 1024ull;
+    if (autoLiveEdit) {
+        attachAutoLiveEdit(equal);
+    }
     gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
     showDifferencePreview(differences_.isEmpty() ? -1 : 0);
     applyPreviewFilter(previewFilter_);
@@ -469,7 +481,7 @@ void TextCompareDialog::comparisonCompleted(
     loadTimeLabel_->setText(text("用时 %1 秒").arg(
         compareTimer_.isValid() ? compareTimer_.elapsed() / 1000.0 : 0.0,
         0, 'f', 1));
-    editModeLabel_->setText(text("只读"));
+    editModeLabel_->setText(autoLiveEdit ? text("实时编辑") : text("只读"));
     if (equal) {
         statusIconLabel_->hide();
         statusIconLabel_->clear();
@@ -554,8 +566,11 @@ void TextCompareDialog::changeEvent(QEvent* event)
     if (!event) return;
     if (event->type() == QEvent::PaletteChange
         || event->type() == QEvent::StyleChange) {
+        const bool prev = applyingInlineDocument_;
+        applyingInlineDocument_ = true;
         if (leftSyntaxHighlighter_) leftSyntaxHighlighter_->rehighlight();
         if (rightSyntaxHighlighter_) rightSyntaxHighlighter_->rehighlight();
+        applyingInlineDocument_ = prev;
     }
 }
 
@@ -678,7 +693,7 @@ void TextCompareDialog::openSelectedOffset(int row, int column)
 void TextCompareDialog::setRunning(bool running)
 {
     const bool wasRecompareEnabled = recompareAction_ && recompareAction_->isEnabled();
-    const bool configurationEnabled = !running && !inlineEditing_;
+    const bool configurationEnabled = !running;
     leftEdit_->setEnabled(configurationEnabled);
     rightEdit_->setEnabled(configurationEnabled);
     leftButton_->setEnabled(configurationEnabled);

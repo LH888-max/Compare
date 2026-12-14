@@ -43,6 +43,8 @@
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QProgressBar>
+#include <QScrollBar>
+#include <QShortcut>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSet>

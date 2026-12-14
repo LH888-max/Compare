@@ -290,7 +290,7 @@ private slots:
     void folderChildLifecycle();
     void folderChildStepNavigation();
     void folderChildOrphanCopyAndNext();
-    void legacyRestore();
+    void schemaAndContractRestore();
     void preferencesBusAndShortcuts();
     void visualShowcase();
 

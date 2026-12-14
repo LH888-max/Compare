@@ -33,10 +33,6 @@ class QTemporaryDir;
 class QTimer;
 class QToolButton;
 
-namespace bincompare {
-struct CompareSession;
-}
-
 class BinaryComparePage : public QWidget, public IWorkflowPage {
     Q_OBJECT
 
@@ -111,9 +107,6 @@ public:
                        const QString& rightPath,
                        quint64 offsetA,
                        quint64 offsetB);
-    bool applyCompareSession(const bincompare::CompareSession& session,
-                             const QString& statusText = QString());
-    bool currentCompareSession(bincompare::CompareSession* session) const;
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error = nullptr);
     std::optional<bool> dropSide(const QPoint& globalPos) const;

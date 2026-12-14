@@ -24,7 +24,6 @@ class TextDiffGutter;
 class TextPreviewEdit;
 class TextTitle;
 class TextSyntaxHighlighter;
-class TextEditDialog;
 class TextFindBar;
 class TextAlignController;
 struct TextCompareUiCtx;
@@ -234,8 +233,12 @@ private:
     void updateOverviewViewport();
     void setLineDetails(int row);
     QPair<int, int> currentDifferenceSection() const;
-    TextEditDialog* createEditor();
-    void openSectionEditor(bool leftToRight);
+    void applyCurrentSectionCopy(bool leftToRight);
+    void recompareIfReady();
+    void syncCursorStatus(TextPreviewEdit* editor);
+    void populateEditorContextMenu(TextPreviewEdit* editor, QMenu* menu, int blockNumber);
+    bool confirmDiscardInlineEdits(const QString& actionLabel);
+    void attachAutoLiveEdit(bool equal);
     void applyHunkInline(int row, bool leftToRight);
     void copySelectedLinesInline(bool leftToRight);
     void showFindBar(bool withReplace = false);
@@ -469,6 +472,7 @@ private:
     QAction* nextBookmarkAction_ = nullptr;
     QAction* prevBookmarkAction_ = nullptr;
     bool preserveManualAlignmentsOnNextCompare_ = false;
+    bool navigatingDifference_ = false;
 };
 
 #endif // TEXTCOMPAREDIALOG_H

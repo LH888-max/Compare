@@ -271,13 +271,21 @@ void FolderCompareDialog::updateSyncPreview()
     syncPreviewAccepted_ = false;
     syncNowButton_->setEnabled(false);
 
+    const int prevScroll = syncDecisionTree_->verticalScrollBar()
+        ? syncDecisionTree_->verticalScrollBar()->value() : 0;
+    const QString prevCurrentKey = syncDecisionTree_->currentItem()
+        ? syncDecisionTree_->currentItem()->text(0) : QString();
     syncDecisionTree_->clear();
+    QTreeWidgetItem* restoreItem = nullptr;
     int conflictItemsCount = 0;
     for (const foldersync::SyncDecisionItem& item : plan.items) {
         if (item.defaultAction != foldersync::Conflict) continue;
         ++conflictItemsCount;
         auto* row = new QTreeWidgetItem(syncDecisionTree_);
         row->setText(0, item.relativePath);
+        if (!prevCurrentKey.isEmpty() && item.relativePath == prevCurrentKey) {
+            restoreItem = row;
+        }
         row->setText(1, foldercompare::statusName(item.status));
         auto* combo = new QComboBox(syncDecisionTree_);
         combo->addItem(text("跳过"), static_cast<int>(foldersync::NoAction));
@@ -299,6 +307,12 @@ void FolderCompareDialog::updateSyncPreview()
     }
     syncConflictBar_->setVisible(conflictItemsCount > 0);
     syncDecisionTree_->setVisible(conflictItemsCount > 0);
+    if (restoreItem) {
+        syncDecisionTree_->setCurrentItem(restoreItem);
+    }
+    if (syncDecisionTree_->verticalScrollBar()) {
+        syncDecisionTree_->verticalScrollBar()->setValue(prevScroll);
+    }
 
     syncPreviewPlan_.backupBeforeOverwrite = syncBackupCheck_->isChecked();
     QString error;

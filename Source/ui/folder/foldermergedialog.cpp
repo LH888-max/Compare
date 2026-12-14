@@ -16,10 +16,12 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSet>
+#include <QShortcut>
 #include <QSizePolicy>
 #include <QTableWidget>
 #include <QTableWidgetItem>
@@ -171,7 +173,7 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table_->setObjectName(QStringLiteral("folderMergeResults"));
     table_->setToolTip(text("支持多选批量裁决；双击冲突行可直达三方文本合并并自动回传状态"));
-    QObject::connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
+    const auto openRowInTextMerge = [this](int row) {
         if (row < 0 || row >= table_->rowCount()) return;
         QTableWidgetItem* pathItem = table_->item(row, 0);
         const int entryIdx = pathItem ? pathItem->data(Qt::UserRole).toInt() : -1;
@@ -181,7 +183,35 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
         const QString outRoot = outputEdit_->text().trimmed();
         const QString outFile = outRoot.isEmpty() ? QString() : QDir(outRoot).filePath(e.relativePath);
         emit openTextMergeRequested(e.basePath, e.leftPath, e.rightPath, outFile, e.relativePath);
+    };
+    QObject::connect(table_, &QTableWidget::cellDoubleClicked, this, [openRowInTextMerge](int row, int) {
+        openRowInTextMerge(row);
     });
+    table_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(table_, &QWidget::customContextMenuRequested, this, [this, openRowInTextMerge](const QPoint& pos) {
+        const QModelIndex idx = table_->indexAt(pos);
+        if (!idx.isValid()) return;
+        if (table_->selectionModel() && !table_->selectionModel()->isRowSelected(idx.row(), QModelIndex())) {
+            table_->selectRow(idx.row());
+        }
+        QMenu menu(table_);
+        menu.addAction(text("在三方文本合并中打开 (Enter)"), this, [openRowInTextMerge, idx]() {
+            openRowInTextMerge(idx.row());
+        });
+        menu.addSeparator();
+        menu.addAction(text("采用左侧"), this, &FolderMergeDialog::chooseLeft);
+        menu.addAction(text("采用基准"), this, &FolderMergeDialog::chooseBase);
+        menu.addAction(text("采用右侧"), this, &FolderMergeDialog::chooseRight);
+        menu.addAction(text("跳过"), this, &FolderMergeDialog::chooseSkip);
+        menu.exec(table_->viewport()->mapToGlobal(pos));
+    });
+    for (Qt::Key key : {Qt::Key_Return, Qt::Key_Enter}) {
+        auto* enterSc = new QShortcut(QKeySequence(key), table_);
+        enterSc->setContext(Qt::WidgetWithChildrenShortcut);
+        connect(enterSc, &QShortcut::activated, this, [this, openRowInTextMerge]() {
+            if (table_->currentRow() >= 0) openRowInTextMerge(table_->currentRow());
+        });
+    }
 
     filterCombo_->setObjectName(QStringLiteral("folderMergeFilterCombo"));
     filterCombo_->addItem(text("全部条目"), 0);
@@ -290,6 +320,39 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     connect(filterCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this](int) { rebuildTable(); });
     connect(filterEdit_, &QLineEdit::textChanged, this, [this](const QString&) { rebuildTable(); });
+    auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
+    focusFilterSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(focusFilterSc, &QShortcut::activated, this, [this]() {
+        if (filterEdit_) {
+            filterEdit_->setFocus(Qt::ShortcutFocusReason);
+            filterEdit_->selectAll();
+        }
+    });
+    const auto jumpConflict = [this](int dir) {
+        const int rows = table_->rowCount();
+        if (rows <= 0) return;
+        const int start = table_->currentRow();
+        for (int step = 1; step <= rows; ++step) {
+            const int r = (start + dir * step + rows * 2) % rows;
+            const QTableWidgetItem* item = table_->item(r, 0);
+            const int ei = item ? item->data(Qt::UserRole).toInt() : -1;
+            if (ei >= 0 && ei < entries_.size()
+                && (entries_.at(ei).choice == foldermerge::Unresolved
+                    || entries_.at(ei).status == foldermerge::Conflict
+                    || entries_.at(ei).status == foldermerge::AddedConflict
+                    || entries_.at(ei).status == foldermerge::DeleteConflict)) {
+                table_->selectRow(r);
+                table_->scrollToItem(table_->item(r, 0));
+                return;
+            }
+        }
+    };
+    auto* prevConflictSc = new QShortcut(QKeySequence(Qt::Key_F7), this);
+    prevConflictSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(prevConflictSc, &QShortcut::activated, this, [jumpConflict]() { jumpConflict(-1); });
+    auto* nextConflictSc = new QShortcut(QKeySequence(Qt::Key_F8), this);
+    nextConflictSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(nextConflictSc, &QShortcut::activated, this, [jumpConflict]() { jumpConflict(1); });
     workflowux::installStandardShortcuts(this, analyzeButton_, cancelButton_);
     workflowux::installLinkedFontZoom(this, {table_});
     workflowux::setTabSequence({leftEdit_, leftBrowse, baseEdit_, baseBrowse,
@@ -412,11 +475,13 @@ void FolderMergeDialog::dropFolders(const QStringList& paths, std::optional<int>
         setInputPath(0, paths.at(0));
         setInputPath(1, paths.at(1));
         setInputPath(2, paths.at(2));
+        analyze();
         return;
     }
     if (paths.size() == 2) {
         setInputPath(0, paths.at(0));
         setInputPath(2, paths.at(1));
+        if (!inputPath(1).isEmpty()) analyze();
         return;
     }
     int targetSlot = slot.value_or(-1);
@@ -427,6 +492,9 @@ void FolderMergeDialog::dropFolders(const QStringList& paths, std::optional<int>
         else targetSlot = 3;
     }
     setInputPath(targetSlot, paths.first());
+    if (!inputPath(0).isEmpty() && !inputPath(1).isEmpty() && !inputPath(2).isEmpty()) {
+        analyze();
+    }
 }
 
 QJsonObject FolderMergeDialog::sessionState() const

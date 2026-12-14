@@ -2,24 +2,11 @@
 
 #include <QCryptographicHash>
 #include <QDir>
-
-#include <algorithm>
+#include <QJsonDocument>
 
 namespace settingsstore {
 
 namespace {
-
-bool readSetting64(const QSettings& settings, const QString& key, quint64* value)
-{
-    bool ok = false;
-    const QString raw = settings.value(key).toString();
-    const quint64 parsed = raw.toULongLong(&ok, 10);
-    if (!ok || raw.startsWith(QLatin1Char('-'))) {
-        return false;
-    }
-    *value = parsed;
-    return true;
-}
 
 QString sessionFolderKey(const QString& sessionPath)
 {
@@ -133,9 +120,9 @@ void writeSavedSessionFolder(const QString& sessionPath, const QString& folder)
     settings.sync();
 }
 
-bool readAutoBinarySession(bincompare::CompareSession* session)
+bool readAutoSessionRecord(AutoSessionRecord* record)
 {
-    if (!session) {
+    if (!record) {
         return false;
     }
 
@@ -144,73 +131,67 @@ bool readAutoBinarySession(bincompare::CompareSession* session)
         return false;
     }
 
-    bincompare::CompareSession loaded;
-    loaded.leftPath = settings.value(QStringLiteral("home/autoSession/leftPath")).toString();
-    loaded.rightPath = settings.value(QStringLiteral("home/autoSession/rightPath")).toString();
-    if (loaded.leftPath.trimmed().isEmpty() || loaded.rightPath.trimmed().isEmpty()
-        || !readSetting64(settings, QStringLiteral("home/autoSession/startOffsetA"), &loaded.startOffsetA)
-        || !readSetting64(settings, QStringLiteral("home/autoSession/startOffsetB"), &loaded.startOffsetB)
-        || !readSetting64(settings, QStringLiteral("home/autoSession/compareLength"), &loaded.compareLength)
-        || !readSetting64(settings, QStringLiteral("home/autoSession/maxDifferences"), &loaded.maxDifferences)) {
+    const QByteArray raw = settings.value(QStringLiteral("home/autoSession/stateJson")).toByteArray();
+    if (raw.isEmpty()) {
         return false;
     }
-
-    loaded.lineBytes = settings.value(QStringLiteral("home/autoSession/lineBytes"), 0).toInt();
-    loaded.blockSizeMb = settings.value(QStringLiteral("home/autoSession/blockSizeMb"), 0).toInt();
-    loaded.showAllDifferences = settings.value(
-        QStringLiteral("home/autoSession/showAllDifferences"), false).toBool();
-    loaded.stopAtMaxDifferences = settings.value(
-        QStringLiteral("home/autoSession/stopAtMaxDifferences"), false).toBool();
-    if (loaded.lineBytes < 1 || loaded.lineBytes > 256
-        || loaded.blockSizeMb < 1 || loaded.blockSizeMb > 1024
-        || loaded.maxDifferences == 0) {
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(raw, &parseError);
+    if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
         return false;
     }
-
-    const QStringList bookmarkValues = settings.value(
-        QStringLiteral("home/autoSession/bookmarks")).toStringList();
-    for (const QString& rawBookmark : bookmarkValues) {
-        bool ok = false;
-        const quint64 bookmark = rawBookmark.toULongLong(&ok, 10);
-        if (ok && !rawBookmark.startsWith(QLatin1Char('-'))) {
-            loaded.bookmarks.append(bookmark);
-        }
+    const QJsonObject obj = doc.object();
+    const QString wfId = settings.value(QStringLiteral("home/autoSession/workflowId")).toString().trimmed();
+    record->workflowId = wfId.isEmpty() ? QStringLiteral("binary") : wfId;
+    const QString savedTitle = settings.value(QStringLiteral("home/autoSession/title")).toString().trimmed();
+    record->title = savedTitle.isEmpty() ? QString::fromUtf8("上次比较会话") : savedTitle;
+    if (record->workflowId == QLatin1String("binary")
+        && (obj.value(QStringLiteral("binaryLeftPath")).toString().trimmed().isEmpty()
+            || obj.value(QStringLiteral("binaryRightPath")).toString().trimmed().isEmpty())) {
+        return false;
     }
-    std::sort(loaded.bookmarks.begin(), loaded.bookmarks.end());
-    loaded.bookmarks.erase(std::unique(loaded.bookmarks.begin(), loaded.bookmarks.end()),
-                           loaded.bookmarks.end());
-
-    *session = loaded;
+    record->state = obj;
     return true;
 }
 
-void writeAutoBinarySession(const bincompare::CompareSession& session)
+void writeAutoSessionRecord(const AutoSessionRecord& record)
 {
-    QStringList bookmarkValues;
-    for (int i = 0; i < session.bookmarks.size(); ++i) {
-        bookmarkValues.append(QString::number(session.bookmarks.at(i)));
+    if (record.workflowId.trimmed().isEmpty() || record.state.isEmpty()) {
+        return;
     }
-
     QSettings settings = open();
     settings.setValue(QStringLiteral("home/autoSession/enabled"), true);
-    settings.setValue(QStringLiteral("home/autoSession/leftPath"), session.leftPath);
-    settings.setValue(QStringLiteral("home/autoSession/rightPath"), session.rightPath);
-    settings.setValue(QStringLiteral("home/autoSession/startOffsetA"),
-                      QString::number(session.startOffsetA));
-    settings.setValue(QStringLiteral("home/autoSession/startOffsetB"),
-                      QString::number(session.startOffsetB));
-    settings.setValue(QStringLiteral("home/autoSession/compareLength"),
-                      QString::number(session.compareLength));
-    settings.setValue(QStringLiteral("home/autoSession/lineBytes"), session.lineBytes);
-    settings.setValue(QStringLiteral("home/autoSession/blockSizeMb"), session.blockSizeMb);
-    settings.setValue(QStringLiteral("home/autoSession/maxDifferences"),
-                      QString::number(session.maxDifferences));
-    settings.setValue(QStringLiteral("home/autoSession/showAllDifferences"),
-                      session.showAllDifferences);
-    settings.setValue(QStringLiteral("home/autoSession/stopAtMaxDifferences"),
-                      session.stopAtMaxDifferences);
-    settings.setValue(QStringLiteral("home/autoSession/bookmarks"), bookmarkValues);
+    settings.setValue(QStringLiteral("home/autoSession/workflowId"), record.workflowId.trimmed());
+    settings.setValue(QStringLiteral("home/autoSession/title"), record.title.trimmed());
+    settings.setValue(QStringLiteral("home/autoSession/stateJson"),
+                      QJsonDocument(record.state).toJson(QJsonDocument::Compact));
     settings.sync();
+}
+
+bool readAutoBinarySessionState(QJsonObject* state)
+{
+    if (!state) {
+        return false;
+    }
+    AutoSessionRecord record;
+    if (!readAutoSessionRecord(&record) || record.workflowId != QLatin1String("binary")) {
+        return false;
+    }
+    *state = record.state;
+    return true;
+}
+
+void writeAutoBinarySessionState(const QJsonObject& state)
+{
+    if (state.value(QStringLiteral("binaryLeftPath")).toString().trimmed().isEmpty()
+        || state.value(QStringLiteral("binaryRightPath")).toString().trimmed().isEmpty()) {
+        return;
+    }
+    AutoSessionRecord record;
+    record.workflowId = QStringLiteral("binary");
+    record.title = QString::fromUtf8("上次二进制比较");
+    record.state = state;
+    writeAutoSessionRecord(record);
 }
 
 } // namespace settingsstore

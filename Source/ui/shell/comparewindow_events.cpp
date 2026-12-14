@@ -7,7 +7,13 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
     if (watched == sessionTabs_ && event) {
         if (event->type() == QEvent::MouseButtonPress) {
             auto* me = static_cast<QMouseEvent*>(event);
-            if (me->button() == Qt::LeftButton) {
+            if (me->button() == Qt::MiddleButton) {
+                const int idx = sessionTabs_->tabAt(me->position().toPoint());
+                if (idx >= 0) {
+                    closeSession(idx);
+                    return true;
+                }
+            } else if (me->button() == Qt::LeftButton) {
                 tabTearIndex_ = sessionTabs_->tabAt(me->position().toPoint());
                 tabTearPressPos_ = me->globalPosition().toPoint();
                 tabTearDragging_ = (tabTearIndex_ >= 0);
@@ -117,7 +123,7 @@ void CompareWindow::closeEvent(QCloseEvent* event)
         if (contentDirty) {
             hasUnsavedEdits = true;
         }
-        if (session.dirty || contentDirty) {
+        if (hasBlockingParamDirty(session) || contentDirty) {
             ++dirtyCount;
         }
     }

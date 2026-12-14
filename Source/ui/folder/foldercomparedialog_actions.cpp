@@ -450,7 +450,13 @@ void FolderCompareDialog::openSelectedFile(int row, int)
 {
     const QModelIndex index = model_->index(row, 0);
     const int entryIndex = index.isValid() ? index.data(Qt::UserRole).toInt() : -1;
-    if (entryIndex < 0 || entryIndex >= entries_.size()) return;
+    if (entryIndex < 0) {
+        if (model_->toggleDirectory(row)) {
+            pairedResults_->refreshNavigation();
+        }
+        return;
+    }
+    if (entryIndex >= entries_.size()) return;
     const foldercompare::FolderEntry& entry = entries_.at(entryIndex);
     if (entry.isDirectory || (entry.leftPath.isEmpty() && entry.rightPath.isEmpty())) return;
     bool leftSnap = false;

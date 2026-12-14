@@ -23,6 +23,7 @@
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QTableView>
 #include <QToolButton>
@@ -491,6 +492,9 @@ void TableCompareDialog::updateProgress(const tablecompare::TableProgress& progr
 
 void TableCompareDialog::comparisonCompleted(const tablecompare::TableCompareResult& result)
 {
+    const int prevGridRow = gridMode_ ? gridView_->currentRow() : -1;
+    const int prevGridScroll = (gridMode_ && gridView_->leftView()->verticalScrollBar())
+        ? gridView_->leftView()->verticalScrollBar()->value() : 0;
     tablecompare::TableCompareResult next = result;
     const auto differences = next.differences;
     const auto equalRows = next.equalRows;
@@ -507,9 +511,16 @@ void TableCompareDialog::comparisonCompleted(const tablecompare::TableCompareRes
                           lastResult_.rightColumnOrder, lastOptions_.ignoredColumns,
                           isSideEditable(false), isSideEditable(true));
     pairedResults_->refreshNavigation();
-    pairedResults_->selectFirstDifference();
-    if (gridMode_) {
-        gridView_->selectFirstDifference();
+    if (prevGridRow >= 0 && prevGridRow < gridView_->rowCount()) {
+        gridView_->selectRow(prevGridRow);
+        if (gridView_->leftView()->verticalScrollBar()) {
+            gridView_->leftView()->verticalScrollBar()->setValue(prevGridScroll);
+        }
+    } else {
+        pairedResults_->selectFirstDifference();
+        if (gridMode_) {
+            gridView_->selectFirstDifference();
+        }
     }
     updateFilterCount();
     updateCellDetail();

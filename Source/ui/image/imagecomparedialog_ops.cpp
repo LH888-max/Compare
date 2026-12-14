@@ -582,6 +582,7 @@ void ImageCompareDialog::comparisonCompleted(
     differenceRegionBlockWidth_ = result.differenceRegionBlockWidth;
     differenceRegionBlockHeight_ = result.regionHeight;
     refreshPreviews();
+    centerCurrentRegion();
     setPreview(true);
     setProperty("imageIgnoredPixels", static_cast<qulonglong>(result.ignoredPixels));
     setProperty("imageDifferingPixels", static_cast<qulonglong>(result.differingPixels));

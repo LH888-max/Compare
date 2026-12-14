@@ -35,18 +35,22 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
         setInlineDirty();
         runInlineRecompare(false, false, true);
     });
-    connect(leftPreview_, &QPlainTextEdit::textChanged,
-            this, &TextCompareDialog::scheduleInlineRecompare);
-    connect(rightPreview_, &QPlainTextEdit::textChanged,
-            this, &TextCompareDialog::scheduleInlineRecompare);
+    connect(leftPreview_->document(), &QTextDocument::contentsChange,
+            this, [this](int, int charsRemoved, int charsAdded) {
+        if (charsRemoved > 0 || charsAdded > 0) scheduleInlineRecompare();
+    });
+    connect(rightPreview_->document(), &QTextDocument::contentsChange,
+            this, [this](int, int charsRemoved, int charsAdded) {
+        if (charsRemoved > 0 || charsAdded > 0) scheduleInlineRecompare();
+    });
     connect(leftPreview_->document(), &QTextDocument::modificationChanged,
             this, [this](bool) { setInlineDirty(); });
     connect(rightPreview_->document(), &QTextDocument::modificationChanged,
             this, [this](bool) { setInlineDirty(); });
     connect(copyToRightAction_, &QAction::triggered,
-            this, [this]() { openSectionEditor(true); });
+            this, [this]() { applyCurrentSectionCopy(true); });
     connect(copyToLeftAction_, &QAction::triggered,
-            this, [this]() { openSectionEditor(false); });
+            this, [this]() { applyCurrentSectionCopy(false); });
     connect(alignWithAction_, &QAction::triggered,
             this, &TextCompareDialog::beginManualAlignment);
     connect(isolateLinesAction_, &QAction::triggered,
@@ -78,13 +82,19 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
         if (row >= 0 && row < differences_.size()) {
             showDifferencePreview(row);
         }
-        openSectionEditor(true);
+        applyCurrentSectionCopy(true);
     });
     rightPreview_->setCopyHandler([this](int row) {
         if (row >= 0 && row < differences_.size()) {
             showDifferencePreview(row);
         }
-        openSectionEditor(false);
+        applyCurrentSectionCopy(false);
+    });
+    leftPreview_->setContextMenuHook([this](QMenu* menu, int blockNumber) {
+        populateEditorContextMenu(leftPreview_, menu, blockNumber);
+    });
+    rightPreview_->setContextMenuHook([this](QMenu* menu, int blockNumber) {
+        populateEditorContextMenu(rightPreview_, menu, blockNumber);
     });
     connect(swapAction_, &QAction::triggered, this, [this]() {
         if (inlineEditing_) {
@@ -97,6 +107,7 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
             const QString leftPath = pathText(leftEdit_);
             setPathText(leftEdit_, pathText(rightEdit_));
             setPathText(rightEdit_, leftPath);
+            rememberCurrentPaths();
             alignController_->swapSides(leftMod, rightMod);
             applyingInlineDocument_ = false;
             const QString leftMeta = leftMetadataLabel_->text();
@@ -118,10 +129,10 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
         }
     });
     connect(ignoreWhitespaceCheck_, &QCheckBox::toggled, this, [this](bool) {
-        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+        recompareIfReady();
     });
     connect(ignoreCaseCheck_, &QCheckBox::toggled, this, [this](bool) {
-        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+        recompareIfReady();
     });
     const auto sectionStartForRow = [this](int row) {
         row = qBound(0, row, differences_.size() - 1);
@@ -182,6 +193,30 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
         rightEdit_->lineEdit()->setCursorPosition(0);
         rightMetadataLabel_->setText(fileMetadataText(pathText(rightEdit_)));
     });
+    if (QAbstractItemView* lv = leftEdit_->view()) {
+        connect(lv, &QAbstractItemView::clicked, this, [this](const QModelIndex&) {
+            QTimer::singleShot(0, this, [this]() {
+                if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()
+                    && !isComparisonRunning()
+                    && confirmDiscardInlineEdits(text("切换左侧文件"))) {
+                    leaveInline();
+                    startCompare();
+                }
+            });
+        });
+    }
+    if (QAbstractItemView* rv = rightEdit_->view()) {
+        connect(rv, &QAbstractItemView::clicked, this, [this](const QModelIndex&) {
+            QTimer::singleShot(0, this, [this]() {
+                if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()
+                    && !isComparisonRunning()
+                    && confirmDiscardInlineEdits(text("切换右侧文件"))) {
+                    leaveInline();
+                    startCompare();
+                }
+            });
+        });
+    }
     connect(leftEdit_, &QComboBox::currentTextChanged, this,
             [this](const QString&) {
         clearTextBookmarks(false);
@@ -215,38 +250,38 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
         closenessCheck_->setEnabled(!isComparisonRunning() && mode == textcompare::AlignMode::Standard);
         skewSpin_->setEnabled(!isComparisonRunning() && mode != textcompare::AlignMode::Unaligned);
         emit sessionStateChanged();
-        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+        recompareIfReady();
     });
     connect(skewSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int) {
         emit sessionStateChanged();
-        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+        recompareIfReady();
     });
     connect(closenessCheck_, &QCheckBox::toggled, this, [this](bool) {
         emit sessionStateChanged();
-        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+        recompareIfReady();
     });
     connect(neverAlignCheck_, &QCheckBox::toggled, this, [this](bool) {
         emit sessionStateChanged();
-        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+        recompareIfReady();
     });
     for (QCheckBox* ruleCheck : {ignoreLeadWsCheck_, ignoreInnerWsCheck_, ignoreTrailWsCheck_,
                                  compareEolCheck_, ignoreCommentsCheck_, orphansImportantCheck_}) {
         connect(ruleCheck, &QCheckBox::toggled, this, [this](bool) {
             emit sessionStateChanged();
-            if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+            recompareIfReady();
         });
     }
     connect(ignoreRegexEdit_, &QLineEdit::editingFinished, this, [this]() {
         emit sessionStateChanged();
-        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+        recompareIfReady();
     });
     connect(replacementRulesEdit_, &QLineEdit::editingFinished, this, [this]() {
         emit sessionStateChanged();
-        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+        recompareIfReady();
     });
     connect(detectMovedCheck_, &QCheckBox::toggled, this, [this](bool) {
         emit sessionStateChanged();
-        if (inlineEditing_ && !applyingInlineDocument_) recompareInlineText();
+        recompareIfReady();
     });
     connect(minorDifferencesButton_, &QToolButton::toggled, this, [this](bool) {
         emit sessionStateChanged();
@@ -265,11 +300,13 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
             this, [this]() {
         syncBookmarks();
         syncAlign();
+        syncCursorStatus(leftPreview_);
     });
     connect(rightPreview_, &QPlainTextEdit::cursorPositionChanged,
             this, [this]() {
         syncBookmarks();
         syncAlign();
+        syncCursorStatus(rightPreview_);
     });
     const std::function<void(int)> expandFilteredLines = [this](int blockNumber) {
         const bool leftExpanded = leftPreview_->expandFoldAt(blockNumber);
@@ -351,20 +388,100 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
             this, [this](int value) {
         if (!previewDocumentsLoaded_ || synchronizingPreviewScroll_) return;
         synchronizingPreviewScroll_ = true;
-        const int sourceMaximum = leftPreview_->horizontalScrollBar()->maximum();
         const int targetMaximum = rightPreview_->horizontalScrollBar()->maximum();
-        rightPreview_->horizontalScrollBar()->setValue(
-            sourceMaximum == 0 ? 0 : static_cast<int>((static_cast<qint64>(value) * targetMaximum) / sourceMaximum));
+        rightPreview_->horizontalScrollBar()->setValue(qBound(0, value, targetMaximum));
         synchronizingPreviewScroll_ = false;
     });
     connect(rightPreview_->horizontalScrollBar(), &QScrollBar::valueChanged,
             this, [this](int value) {
         if (!previewDocumentsLoaded_ || synchronizingPreviewScroll_) return;
         synchronizingPreviewScroll_ = true;
-        const int sourceMaximum = rightPreview_->horizontalScrollBar()->maximum();
         const int targetMaximum = leftPreview_->horizontalScrollBar()->maximum();
-        leftPreview_->horizontalScrollBar()->setValue(
-            sourceMaximum == 0 ? 0 : static_cast<int>((static_cast<qint64>(value) * targetMaximum) / sourceMaximum));
+        leftPreview_->horizontalScrollBar()->setValue(qBound(0, value, targetMaximum));
         synchronizingPreviewScroll_ = false;
     });
+}
+
+void TextCompareDialog::recompareIfReady()
+{
+    if (isComparisonRunning() || applyingInlineDocument_) return;
+    if (inlineEditing_) {
+        recompareInlineText();
+    } else if (comparisonAvailable_) {
+        startCompare();
+    }
+}
+
+void TextCompareDialog::syncCursorStatus(TextPreviewEdit* editor)
+{
+    if (!editor || applyingInlineDocument_ || navigatingDifference_) return;
+    const QTextCursor c = editor->textCursor();
+    const int blockNum = c.blockNumber();
+    const quint64 lineNum = editor->sourceLineAt(blockNum);
+    const int colNum = c.positionInBlock() + 1;
+    QLabel* ruler = (editor == rightPreview_) ? rightRulerLabel_ : leftRulerLabel_;
+    if (ruler) {
+        ruler->setText(lineNum == 0 ? text("-:-") : text("%1:%2").arg(lineNum).arg(colNum));
+    }
+    if (!previewDocumentsLoaded_) return;
+    const QVector<int>& blocks = (editor == rightPreview_) ? differenceBlockB_ : differenceBlockA_;
+    for (int i = 0; i < blocks.size(); ++i) {
+        if (blocks.at(i) == blockNum) {
+            if (currentDifference_ != i) {
+                currentDifference_ = i;
+                setLineDetails(i);
+            }
+            return;
+        }
+    }
+}
+
+void TextCompareDialog::populateEditorContextMenu(TextPreviewEdit* editor, QMenu* menu, int blockNumber)
+{
+    if (!editor || !menu) return;
+    const bool isRight = (editor == rightPreview_);
+    QAction* firstAction = menu->actions().isEmpty() ? nullptr : menu->actions().first();
+    const auto insertTop = [menu, firstAction](QAction* act) {
+        if (firstAction) menu->insertAction(firstAction, act);
+        else menu->addAction(act);
+    };
+    if (comparisonAvailable_ && previewDocumentsLoaded_ && !maxDifferencesReached_) {
+        const QVector<int>& blocks = isRight ? differenceBlockB_ : differenceBlockA_;
+        int hitRow = -1;
+        for (int i = 0; i < blocks.size(); ++i) {
+            if (blocks.at(i) == blockNumber) { hitRow = i; break; }
+        }
+        if (hitRow >= 0) {
+            QAction* copyHunk = new QAction(isRight ? text("复制到左侧（当前差异段）")
+                                                    : text("复制到右侧（当前差异段）"), menu);
+            connect(copyHunk, &QAction::triggered, this, [this, hitRow, isRight]() {
+                showDifferencePreview(hitRow, false);
+                applyCurrentSectionCopy(!isRight);
+            });
+            insertTop(copyHunk);
+            if (firstAction) menu->insertSeparator(firstAction);
+        }
+    }
+    menu->addSeparator();
+    menu->addAction(text("查找 (Ctrl+F)"), this, [this]() { showFindBar(false); });
+    menu->addAction(text("查找并替换 (Ctrl+H)"), this, [this]() { showFindBar(true); });
+    menu->addAction(text("跳转到行 (Ctrl+G)"), this, &TextCompareDialog::goToLinePrompt);
+    menu->addSeparator();
+    if (alignWithAction_) menu->addAction(alignWithAction_);
+    if (isolateLinesAction_) menu->addAction(isolateLinesAction_);
+}
+
+bool TextCompareDialog::confirmDiscardInlineEdits(const QString& actionLabel)
+{
+    if (!inlineEditing_ || !hasInlineChanges()) return true;
+    QMessageBox box(QMessageBox::Question, text("存在未保存的编辑"),
+                    text("当前有未保存的文本修改，%1将丢失这些修改。是否先保存？").arg(actionLabel),
+                    QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
+    if (auto* b = box.button(QMessageBox::Save)) b->setText(text("保存并继续"));
+    if (auto* b = box.button(QMessageBox::Discard)) b->setText(text("放弃修改"));
+    if (auto* b = box.button(QMessageBox::Cancel)) b->setText(text("取消"));
+    const int chosen = box.exec();
+    if (chosen == QMessageBox::Cancel) return false;
+    if (chosen == QMessageBox::Save) return saveDirty();
+    return true;
 }

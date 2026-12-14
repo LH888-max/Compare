@@ -112,6 +112,12 @@ void FolderCompareDialog::initShellMenus(workflowux::CompareShell* shell,
             else filterCombo_->setCurrentIndex(i);
         });
     }
+    auto* leftOnlyAct = new QAction(text("仅左侧"), shell);
+    connect(leftOnlyAct, &QAction::triggered, this, [this]() { filterCombo_->setCurrentIndex(3); });
+    auto* rightOnlyAct = new QAction(text("仅右侧"), shell);
+    connect(rightOnlyAct, &QAction::triggered, this, [this]() { filterCombo_->setCurrentIndex(4); });
+    auto* readErrAct = new QAction(text("仅读取错误"), shell);
+    connect(readErrAct, &QAction::triggered, this, [this]() { filterCombo_->setCurrentIndex(5); });
     auto* leftNewerAct = new QAction(text("仅左侧较新"), shell);
     connect(leftNewerAct, &QAction::triggered, this, [this]() { filterCombo_->setCurrentIndex(6); });
     auto* rightNewerAct = new QAction(text("仅右侧较新"), shell);
@@ -119,6 +125,9 @@ void FolderCompareDialog::initShellMenus(workflowux::CompareShell* shell,
     shellCommands.view = {{text("全部"), nullptr, filterActions_[0]},
                           {text("差异"), nullptr, filterActions_[1]},
                           {text("相同"), nullptr, filterActions_[2]},
+                          {QString(), nullptr, leftOnlyAct},
+                          {QString(), nullptr, rightOnlyAct},
+                          {QString(), nullptr, readErrAct},
                           {QString(), nullptr, leftNewerAct},
                           {QString(), nullptr, rightNewerAct},
                           {text("结构"), structureButton_}, {text("展开全部"), expandButton_},

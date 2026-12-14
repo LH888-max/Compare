@@ -57,6 +57,16 @@ public:
     }
     void applyPreferences() override { workflowux::refreshPagePreferences(this); }
     bool triggerRecompare() override { recompare(); return true; }
+    bool openWorkflowPair(const QString& leftPath,
+                          const QString& rightPath,
+                          bool autoStart = true) override
+    {
+        if (busy()) return false;
+        setInputPath(false, leftPath);
+        setInputPath(true, rightPath);
+        if (autoStart) recompare();
+        return true;
+    }
     bool handleDropPaths(const QStringList& paths,
                          QWidget* target,
                          const QPointF& position,

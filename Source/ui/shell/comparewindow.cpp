@@ -35,6 +35,16 @@ CompareWindow::CompareWindow(QWidget* parent)
     qApp->installEventFilter(this);
     static const bool quickStyleConfigured = (QQuickStyle::setStyle(QStringLiteral("Basic")), true);
     Q_UNUSED(quickStyleConfigured);
+    static const bool workflowsRegistered = []() {
+        workflowfactory::registerWorkflows(workflowfactory::binaryWorkflowDescriptors());
+        workflowfactory::registerWorkflows(workflowfactory::folderWorkflowDescriptors());
+        workflowfactory::registerWorkflows(workflowfactory::textWorkflowDescriptors());
+        workflowfactory::registerWorkflows(workflowfactory::tableWorkflowDescriptors());
+        workflowfactory::registerWorkflows(workflowfactory::imageWorkflowDescriptors());
+        workflowfactory::registerWorkflows(workflowfactory::viewerWorkflowDescriptors());
+        return true;
+    }();
+    Q_UNUSED(workflowsRegistered);
 
     setWindowFlags(windowFlags() | Qt::FramelessWindowHint);
     setWindowIcon(QIcon(QStringLiteral(":/app/app_icon.ico")));
@@ -87,6 +97,16 @@ CompareWindow::CompareWindow(QWidget* parent)
     QShortcut* saveShortcut = new QShortcut(QKeySequence::Save, this);
     saveShortcut->setContext(Qt::WindowShortcut);
     connect(saveShortcut, &QShortcut::activated, this, &CompareWindow::saveActiveOrSession);
+    QShortcut* newTabSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+T")), this);
+    newTabSc->setContext(Qt::WindowShortcut);
+    connect(newTabSc, &QShortcut::activated, this, [this]() {
+        const int idx = activeSessionIndex();
+        const QString wfId = (idx >= 0 && workflowStack_
+                              && workflowStack_->currentWidget() != workbenchPage_)
+            ? sessions_.at(idx).workflowId
+            : QStringLiteral("text");
+        openSession(wfId);
+    });
     QShortcut* printShortcut = new QShortcut(QKeySequence::Print, this);
     workflowux::bindCustomShortcut(printShortcut, QStringLiteral("printPreview"),
                                    QKeySequence(QKeySequence::Print));
@@ -309,20 +329,10 @@ CompareWindow::CompareWindow(QWidget* parent)
     QMenu* fileMenu = new QMenu(text("文件(F)"), this);
     fileMenu->addAction(loadSessionAction_);
     fileMenu->addAction(saveSessionAction_);
+    fileMenu->addAction(saveSessionAsAction_);
+    fileMenu->addSeparator();
     fileMenu->addAction(loadWorkspaceAction_);
     fileMenu->addAction(saveWorkspaceAction_);
-    fileMenu->addSeparator();
-    fileMenu->addAction(binaryCompareAction_);
-    fileMenu->addAction(folderCompareAction_);
-    fileMenu->addAction(textCompareAction_);
-    fileMenu->addAction(textMergeAction_);
-    fileMenu->addAction(folderMergeAction_);
-    fileMenu->addAction(imageCompareAction_);
-    fileMenu->addAction(archiveCompareAction_);
-    fileMenu->addAction(tableCompareAction_);
-    fileMenu->addAction(executableCompareAction_);
-    fileMenu->addAction(mediaCompareAction_);
-    fileMenu->addAction(registryCompareAction_);
     QMenu* toolsMenu = new QMenu(text("工具(T)"), this);
     toolsMenu->addAction(settingsAction);
     QMenu* helpMenu = new QMenu(text("帮助(H)"), this);

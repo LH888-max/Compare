@@ -280,7 +280,6 @@ void ImageCompareDialog::refreshPreviews()
     refreshBlendCanvas();
     updatePreviewState();
     updateRegionState();
-    centerCurrentRegion();
 }
 
 void ImageCompareDialog::updateFlickerControls()
@@ -315,8 +314,8 @@ void ImageCompareDialog::setViewMode(int mode)
     if (!isFlicker) {
         const QSignalBlocker blocker(blendSlider_);
         if (viewMode_ == 1) {
-            blendSlider_->setRange(5, 95);
-            blendSlider_->setValue(qBound(5, blendSlider_->value(), 95));
+            blendSlider_->setRange(0, 100);
+            blendSlider_->setValue(qBound(0, blendSlider_->value(), 100));
             blendSliderLabel_->setText(text("卷帘位置：%1%").arg(blendSlider_->value()));
         } else {
             blendSlider_->setRange(0, 100);
@@ -455,16 +454,20 @@ void ImageCompareDialog::showImagePreview(QLabel* label,
 
 void ImageCompareDialog::zoomIn()
 {
+    const bool wasFit = fitToWindow_;
     fitToWindow_ = false;
-    zoomPercent_ = qMin(400, zoomPercent_ + 25);
+    zoomPercent_ = qMin(800, zoomPercent_ + 25);
     refreshPreviews();
+    if (wasFit) centerCurrentRegion();
 }
 
 void ImageCompareDialog::zoomOut()
 {
+    const bool wasFit = fitToWindow_;
     fitToWindow_ = false;
     zoomPercent_ = qMax(25, zoomPercent_ - 25);
     refreshPreviews();
+    if (wasFit) centerCurrentRegion();
 }
 
 void ImageCompareDialog::fitPreviews()
@@ -478,24 +481,28 @@ void ImageCompareDialog::rotateLeft()
 {
     rotationDegrees_ = (rotationDegrees_ + 270) % 360;
     refreshPreviews();
+    centerCurrentRegion();
 }
 
 void ImageCompareDialog::rotateRight()
 {
     rotationDegrees_ = (rotationDegrees_ + 90) % 360;
     refreshPreviews();
+    centerCurrentRegion();
 }
 
 void ImageCompareDialog::flipHorizontal()
 {
     flipHorizontal_ = !flipHorizontal_;
     refreshPreviews();
+    centerCurrentRegion();
 }
 
 void ImageCompareDialog::flipVertical()
 {
     flipVertical_ = !flipVertical_;
     refreshPreviews();
+    centerCurrentRegion();
 }
 
 void ImageCompareDialog::previousDifferenceRegion()
@@ -504,6 +511,7 @@ void ImageCompareDialog::previousDifferenceRegion()
     currentRegionIndex_ = (currentRegionIndex_ + differenceRegions_.size() - 1)
         % differenceRegions_.size();
     refreshPreviews();
+    centerCurrentRegion();
 }
 
 void ImageCompareDialog::nextDifferenceRegion()
@@ -511,6 +519,7 @@ void ImageCompareDialog::nextDifferenceRegion()
     if (differenceRegions_.isEmpty()) return;
     currentRegionIndex_ = (currentRegionIndex_ + 1) % differenceRegions_.size();
     refreshPreviews();
+    centerCurrentRegion();
 }
 
 void ImageCompareDialog::centerCurrentRegion()
@@ -638,4 +647,8 @@ void ImageCompareDialog::swapSides()
     leftFlipVCheck_->setChecked(rightFlipVCheck_->isChecked());
     rightFlipHCheck_->setChecked(lfh);
     rightFlipVCheck_->setChecked(lfv);
+    if (!leftPreviewImage_.isNull()
+        && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+        startCompare();
+    }
 }

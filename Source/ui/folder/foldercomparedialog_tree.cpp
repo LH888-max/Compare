@@ -441,6 +441,22 @@ void FolderResultModel::sortRows()
 
 void FolderCompareDialog::populateContextMenu(QMenu& menu, int row, int viewSide)
 {
+    const auto ensureRowSelected = [this](int targetRow) {
+        if (!table_->selectionModel()) return;
+        for (const QModelIndex& sel : table_->selectionModel()->selectedRows()) {
+            if (sel.row() == targetRow) return;
+        }
+        pairedResults_->selectRow(targetRow);
+    };
+    const auto appendExcludePattern = [this](const QString& pattern) {
+        if (pattern.trimmed().isEmpty()) return;
+        QString cur = excludeEdit_->text().trimmed();
+        if (!cur.isEmpty() && !cur.endsWith(QLatin1Char(';'))) cur += QLatin1Char(';');
+        excludeEdit_->setText(cur + pattern.trimmed());
+        if (!busy() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+            startCompare();
+        }
+    };
     const QModelIndex idx = model_->index(row, 0);
     const int entryIndex = idx.isValid() ? idx.data(Qt::UserRole).toInt() : -1;
     if (entryIndex < 0) {
@@ -453,6 +469,10 @@ void FolderCompareDialog::populateContextMenu(QMenu& menu, int row, int viewSide
             if (!entries_.at(ei).leftPath.isEmpty()) ++leftCount;
             if (!entries_.at(ei).rightPath.isEmpty()) ++rightCount;
         }
+        QAction* toggleAct = menu.addAction(text("展开 / 折叠此目录 (Space)"));
+        connect(toggleAct, &QAction::triggered, this, [this, row]() {
+            if (model_->toggleDirectory(row)) pairedResults_->refreshNavigation();
+        });
         QAction* refreshDirAct = menu.addAction(text("局部刷新此目录"));
         refreshDirAct->setEnabled(!busy());
         connect(refreshDirAct, &QAction::triggered, this, [this, dirRel]() {
@@ -461,28 +481,42 @@ void FolderCompareDialog::populateContextMenu(QMenu& menu, int row, int viewSide
         menu.addSeparator();
         QAction* toRightAct = menu.addAction(text("复制目录到右侧"));
         toRightAct->setEnabled(!busy() && leftCount > 0);
-        connect(toRightAct, &QAction::triggered, this, [this, row]() {
-            pairedResults_->selectRow(row);
-            copyLeftSide();
+        connect(toRightAct, &QAction::triggered, this, [this, row, ensureRowSelected]() {
+            ensureRowSelected(row);
+            copyRightSide();
         });
         QAction* toLeftAct = menu.addAction(text("复制目录到左侧"));
         toLeftAct->setEnabled(!busy() && rightCount > 0);
-        connect(toLeftAct, &QAction::triggered, this, [this, row]() {
-            pairedResults_->selectRow(row);
-            copyRightSide();
+        connect(toLeftAct, &QAction::triggered, this, [this, row, ensureRowSelected]() {
+            ensureRowSelected(row);
+            copyLeftSide();
+        });
+        QAction* excludeDirAct = menu.addAction(text("排除此目录..."));
+        excludeDirAct->setEnabled(!busy());
+        connect(excludeDirAct, &QAction::triggered, this, [dirRel, appendExcludePattern]() {
+            appendExcludePattern(QFileInfo(dirRel).fileName() + QStringLiteral("/*"));
         });
         menu.addSeparator();
         QAction* renLeftAct = menu.addAction(text("批量重命名左侧目录文件..."));
         renLeftAct->setEnabled(!busy() && leftCount > 0);
-        connect(renLeftAct, &QAction::triggered, this, [this, row]() {
-            pairedResults_->selectRow(row);
+        connect(renLeftAct, &QAction::triggered, this, [this, row, ensureRowSelected]() {
+            ensureRowSelected(row);
             renameSelectedLeft();
         });
         QAction* renRightAct = menu.addAction(text("批量重命名右侧目录文件..."));
         renRightAct->setEnabled(!busy() && rightCount > 0);
-        connect(renRightAct, &QAction::triggered, this, [this, row]() {
-            pairedResults_->selectRow(row);
+        connect(renRightAct, &QAction::triggered, this, [this, row, ensureRowSelected]() {
+            ensureRowSelected(row);
             renameSelectedRight();
+        });
+        menu.addSeparator();
+        menu.addAction(text("展开全部目录"), this, [this]() {
+            model_->expandAll();
+            pairedResults_->refreshNavigation();
+        });
+        menu.addAction(text("折叠全部目录"), this, [this]() {
+            model_->collapseAll();
+            pairedResults_->refreshNavigation();
         });
         const QString leftDir = QDir(leftRoot_).filePath(dirRel);
         const QString rightDir = QDir(rightRoot_).filePath(dirRel);
@@ -499,11 +533,17 @@ void FolderCompareDialog::populateContextMenu(QMenu& menu, int row, int viewSide
     if (entryIndex >= entries_.size()) return;
     const foldercompare::FolderEntry entry = entries_.at(entryIndex);
     if (entry.isDirectory || (entry.leftPath.isEmpty() && entry.rightPath.isEmpty())) return;
-    QAction* openAct = menu.addAction(text("打开比较 / 查看内容"));
+    QAction* openAct = menu.addAction(text("打开比较 / 查看内容 (Enter)"));
     connect(openAct, &QAction::triggered, this, [this, row]() { openSelectedFile(row, 1); });
     QAction* openTextAct = menu.addAction(text("以文本方式打开"));
     connect(openTextAct, &QAction::triggered, this, [this, entry]() {
-        emit openAsTextRequested(entry.leftPath, entry.rightPath);
+        bool ls = false, rs = false;
+        QString err;
+        const QString rl = resolveVirtualPath(entry.leftPath, &ls, &err);
+        if (!err.isEmpty()) { statusLabel_->setText(err); return; }
+        const QString rr = resolveVirtualPath(entry.rightPath, &rs, &err);
+        if (!err.isEmpty()) { statusLabel_->setText(err); return; }
+        emit openAsTextRequested(rl, rr);
     });
     QAction* refreshFileAct = menu.addAction(text("局部刷新此文件"));
     refreshFileAct->setEnabled(!busy() && !entry.relativePath.contains(QLatin1String("::")));
@@ -511,28 +551,67 @@ void FolderCompareDialog::populateContextMenu(QMenu& menu, int row, int viewSide
         refreshRelativePaths({entry.relativePath}, {});
     });
     menu.addSeparator();
-    QAction* toRightAct = menu.addAction(text("复制到右侧"));
+    QAction* toRightAct = menu.addAction(text("复制到右侧 (Ctrl+Alt+Right)"));
     toRightAct->setEnabled(!busy() && !entry.leftPath.isEmpty());
-    connect(toRightAct, &QAction::triggered, this, [this, row]() {
-        pairedResults_->selectRow(row);
-        copyLeftSide();
-    });
-    QAction* toLeftAct = menu.addAction(text("复制到左侧"));
-    toLeftAct->setEnabled(!busy() && !entry.rightPath.isEmpty());
-    connect(toLeftAct, &QAction::triggered, this, [this, row]() {
-        pairedResults_->selectRow(row);
+    connect(toRightAct, &QAction::triggered, this, [this, row, ensureRowSelected]() {
+        ensureRowSelected(row);
         copyRightSide();
     });
+    QAction* toLeftAct = menu.addAction(text("复制到左侧 (Ctrl+Alt+Left)"));
+    toLeftAct->setEnabled(!busy() && !entry.rightPath.isEmpty());
+    connect(toLeftAct, &QAction::triggered, this, [this, row, ensureRowSelected]() {
+        ensureRowSelected(row);
+        copyLeftSide();
+    });
+    QAction* moveRightAct = menu.addAction(text("移动到右侧"));
+    moveRightAct->setEnabled(!busy() && !entry.leftPath.isEmpty());
+    connect(moveRightAct, &QAction::triggered, this, [this, row, ensureRowSelected]() {
+        ensureRowSelected(row);
+        moveRightSide();
+    });
+    QAction* moveLeftAct = menu.addAction(text("移动到左侧"));
+    moveLeftAct->setEnabled(!busy() && !entry.rightPath.isEmpty());
+    connect(moveLeftAct, &QAction::triggered, this, [this, row, ensureRowSelected]() {
+        ensureRowSelected(row);
+        moveLeftSide();
+    });
+    QAction* delLeftAct = menu.addAction(text("删除左侧选中项..."));
+    delLeftAct->setEnabled(!busy() && !entry.leftPath.isEmpty());
+    connect(delLeftAct, &QAction::triggered, this, [this, row, ensureRowSelected]() {
+        ensureRowSelected(row);
+        deleteSelectedLeft();
+    });
+    QAction* delRightAct = menu.addAction(text("删除右侧选中项..."));
+    delRightAct->setEnabled(!busy() && !entry.rightPath.isEmpty());
+    connect(delRightAct, &QAction::triggered, this, [this, row, ensureRowSelected]() {
+        ensureRowSelected(row);
+        deleteSelectedRight();
+    });
+    menu.addSeparator();
+    const QFileInfo relInfo(entry.relativePath);
+    QAction* excludeFileAct = menu.addAction(text("排除此文件 (%1)").arg(relInfo.fileName()));
+    excludeFileAct->setEnabled(!busy());
+    connect(excludeFileAct, &QAction::triggered, this, [relInfo, appendExcludePattern]() {
+        appendExcludePattern(relInfo.fileName());
+    });
+    if (!relInfo.suffix().isEmpty()) {
+        const QString extPat = QStringLiteral("*.") + relInfo.suffix();
+        QAction* excludeExtAct = menu.addAction(text("排除所有 %1 文件").arg(extPat));
+        excludeExtAct->setEnabled(!busy());
+        connect(excludeExtAct, &QAction::triggered, this, [extPat, appendExcludePattern]() {
+            appendExcludePattern(extPat);
+        });
+    }
     QAction* renAct = menu.addAction(viewSide == 2 ? text("重命名右侧...") : text("重命名左侧..."));
     renAct->setEnabled(!busy() && (viewSide == 2 ? !entry.rightPath.isEmpty() : !entry.leftPath.isEmpty()));
-    connect(renAct, &QAction::triggered, this, [this, row, viewSide]() {
-        pairedResults_->selectRow(row);
+    connect(renAct, &QAction::triggered, this, [this, row, viewSide, ensureRowSelected]() {
+        ensureRowSelected(row);
         renameSelected(viewSide == 2);
     });
     QAction* touchAct = menu.addAction(text("修改时间 (Touch)..."));
     touchAct->setEnabled(!busy());
-    connect(touchAct, &QAction::triggered, this, [this, row]() {
-        pairedResults_->selectRow(row);
+    connect(touchAct, &QAction::triggered, this, [this, row, ensureRowSelected]() {
+        ensureRowSelected(row);
         touchSelected();
     });
     const QString revealPath = (viewSide == 2 && !entry.rightPath.isEmpty())

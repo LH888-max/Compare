@@ -263,6 +263,7 @@ void HexViewWidget::keyPressEvent(QKeyEvent* event)
                     : input.at(0).unicode() - QLatin1Char('A').unicode() + 10;
                 if (pendingHexNibble_ < 0) {
                     pendingHexNibble_ = nibble;
+                    viewport()->update();
                 } else {
                     replaceByte(selectedLogicalOffset_,
                                 static_cast<unsigned char>((pendingHexNibble_ << 4) | nibble));
@@ -417,13 +418,22 @@ void HexViewWidget::contextMenuEvent(QContextMenuEvent* event)
         }
     });
     if (hasSelection_) {
-        QAction* copyByte = menu.addAction(QString::fromUtf8("复制选中字节 (Hex)"));
-        connect(copyByte, &QAction::triggered, this, [this, target]() {
-            const QByteArray b = readWindow(path_, startOffset_ + target, 1, true);
+        QAction* copyByte = menu.addAction(selectionLength() > 1
+            ? QString::fromUtf8("复制选中字节 (%1 字节 Hex)").arg(selectionLength())
+            : QString::fromUtf8("复制选中字节 (Hex)"));
+        connect(copyByte, &QAction::triggered, this, [this]() {
+            const quint64 start = selectionStart();
+            const quint64 len = (std::min)(selectionLength(), quint64(65536));
+            const QByteArray b = readWindow(path_, startOffset_ + start, len, true);
             if (!b.isEmpty()) {
+                QStringList parts;
+                parts.reserve(b.size());
+                for (char ch : b) {
+                    parts.append(QString::number(static_cast<unsigned char>(ch), 16)
+                                     .rightJustified(2, QLatin1Char('0')).toUpper());
+                }
                 if (QClipboard* cb = QApplication::clipboard()) {
-                    cb->setText(QString::number(static_cast<unsigned char>(b.at(0)), 16)
-                                    .rightJustified(2, QLatin1Char('0')).toUpper());
+                    cb->setText(parts.join(QLatin1Char(' ')));
                 }
             }
         });
@@ -445,6 +455,15 @@ void HexViewWidget::contextMenuEvent(QContextMenuEvent* event)
             cb->setText(line);
         }
     });
+    if (editingEnabled_) {
+        menu.addSeparator();
+        QAction* undoAct = menu.addAction(QString::fromUtf8("撤销 (Ctrl+Z)"));
+        undoAct->setEnabled(canUndoEdit());
+        connect(undoAct, &QAction::triggered, this, [this]() { undoEdit(); });
+        QAction* redoAct = menu.addAction(QString::fromUtf8("重做 (Ctrl+Y)"));
+        redoAct->setEnabled(canRedoEdit());
+        connect(redoAct, &QAction::triggered, this, [this]() { redoEdit(); });
+    }
     if (editingEnabled_ && hasSelection_) {
         menu.addSeparator();
         if (peerView_) {
@@ -455,9 +474,11 @@ void HexViewWidget::contextMenuEvent(QContextMenuEvent* event)
         connect(insAct, &QAction::triggered, this, [this]() {
             insertBytes(selectedLogicalOffset_, QByteArray(1, char(0)));
         });
-        QAction* delAct = menu.addAction(QString::fromUtf8("删除当前字节 (Delete)"));
+        QAction* delAct = menu.addAction(selectionLength() > 1
+            ? QString::fromUtf8("删除选中字节 (%1 字节) (Delete)").arg(selectionLength())
+            : QString::fromUtf8("删除当前字节 (Delete)"));
         connect(delAct, &QAction::triggered, this, [this]() {
-            removeBytes(selectedLogicalOffset_, 1);
+            removeBytes(selectionStart(), selectionLength());
         });
     }
     menu.exec(event->globalPos());

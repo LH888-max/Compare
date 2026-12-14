@@ -168,7 +168,7 @@ Rectangle {
         { id: "merge", icon: "merge", title: "三方文本合并", description: "基于基准文件解决左右冲突并输出", accent: "9333ea", accentDark: "c084fc" },
         { id: "foldermerge", icon: "foldermerge", title: "三方文件夹合并", description: "分析三方目录差异并安全输出", accent: "0d9488", accentDark: "2dd4bf" },
         { id: "image", icon: "image", title: "图像比较", description: "并排热力图、卷帘滑块与洋葱皮", accent: "db2777", accentDark: "f472b6" },
-        { id: "archive", icon: "archive", title: "ZIP / ZIP64", description: "比对压缩包条目与下钻内容比较", accent: "d97706", accentDark: "fbbf24" },
+        { id: "archive", icon: "archive", title: "压缩包比较", description: "比对 ZIP/TAR/GZ/7z/RAR 条目与下钻内容比较", accent: "d97706", accentDark: "fbbf24" },
         { id: "table", icon: "table", title: "表格比较", description: "CSV / TSV / HTML / XLSX 关键列比对", accent: "0891b2", accentDark: "22d3ee" },
         { id: "executable", icon: "executable", title: "EXE / DLL 信息", description: "比对 PE 架构与版本资源元数据", accent: "475569", accentDark: "94a3b8" },
         { id: "media", icon: "media", title: "媒体标签", description: "比对音视频编码参数与元数据标签", accent: "e11d48", accentDark: "fb7185" },
@@ -819,6 +819,14 @@ Rectangle {
                                         activeFocusOnTab: true
                                         Accessible.name: "打开" + modelData.title
                                         onClicked: root.activateWorkflow(modelData.id)
+                                        Keys.onPressed: event => {
+                                            if (event.key === Qt.Key_Return
+                                                    || event.key === Qt.Key_Enter
+                                                    || event.key === Qt.Key_Space) {
+                                                root.activateWorkflow(modelData.id)
+                                                event.accepted = true
+                                            }
+                                        }
 
                                         background: Rectangle {
                                             radius: 10
@@ -883,13 +891,13 @@ Rectangle {
                             }
                         }
 
-                        // Compact grid of all 11 workflows (no left-rail duplication)
+                        // Secondary workflows grid (no duplication with primary 4 cards)
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 8
 
                             Label {
-                                text: "全部工作流"
+                                text: "更多比较与合并工具"
                                 color: root.textMuted
                                 font.pixelSize: 12
                                 font.weight: Font.DemiBold
@@ -903,7 +911,16 @@ Rectangle {
                                 rowSpacing: 8
 
                                 Repeater {
-                                    model: root.workflows
+                                    model: [
+                                        root.workflows[2],
+                                        root.workflows[4],
+                                        root.workflows[5],
+                                        root.workflows[6],
+                                        root.workflows[7],
+                                        root.workflows[9],
+                                        root.workflows[10],
+                                        root.workflows[11]
+                                    ]
 
                                     delegate: Button {
                                         id: sessionButton
@@ -1168,7 +1185,6 @@ Rectangle {
                                         enabled: root.hasSelectedSession
                                             && root.selectedSessionGroup === "saved"
                                             && root.selectedSessionEntry.available
-                                            && !root.selectedSessionEntry.legacy
                                             && !root.selectedSessionEntry.locked
                                         onClicked: root.renameHomeSession(
                                             root.selectedSessionEntry.sourceIndex,
@@ -1197,7 +1213,6 @@ Rectangle {
                                         enabled: root.hasSelectedSession
                                             && root.selectedSessionGroup === "saved"
                                             && root.selectedSessionEntry.available
-                                            && !root.selectedSessionEntry.legacy
                                         onClicked: root.lockHome(
                                             root.selectedSessionEntry.sourceIndex,
                                             !root.selectedSessionEntry.locked)

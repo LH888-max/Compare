@@ -26,6 +26,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSet>
+#include <QShortcut>
 #include <QTableView>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -383,15 +384,24 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     connect(startButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::startCompare);
     connect(cancelButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::cancelCompare);
     connect(exportButton_, &QPushButton::clicked, this, &ExecutableCompareDialog::exportReport);
-    connect(differencesOnlyCheck_, &QCheckBox::toggled,
-            this, &ExecutableCompareDialog::populateTable);
+    connect(differencesOnlyCheck_, &QCheckBox::toggled, this, [this](bool checked) {
+        allButton_->setChecked(!checked);
+        differencesButton_->setChecked(checked);
+        populateTable();
+    });
     connect(allButton_, &QToolButton::clicked, this, [this]() {
-        differencesOnlyCheck_->setChecked(false); allButton_->setChecked(true);
-        differencesButton_->setChecked(false);
+        differencesOnlyCheck_->setChecked(false);
     });
     connect(differencesButton_, &QToolButton::clicked, this, [this]() {
-        differencesOnlyCheck_->setChecked(true); differencesButton_->setChecked(true);
-        allButton_->setChecked(false);
+        differencesOnlyCheck_->setChecked(true);
+    });
+    auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
+    focusFilterSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(focusFilterSc, &QShortcut::activated, this, [this]() {
+        if (quickFilterEdit_) {
+            quickFilterEdit_->setFocus(Qt::ShortcutFocusReason);
+            quickFilterEdit_->selectAll();
+        }
     });
     connect(swapButton_, &QToolButton::clicked, this, &ExecutableCompareDialog::swapSides);
     workflowux::configureExport(exportButton_, text("全部已读取的版本和 PE 字段"));
