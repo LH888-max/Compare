@@ -405,13 +405,6 @@ void BinaryComparePage::saveRightEdits()
 void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideName)
 {
     if (!view || !view->hasEdits() || busy()) return;
-    if (QMessageBox::question(this,
-                              text("保存字节修改"),
-                              text("将安全覆盖保存%1文件。原文件仅在完整写入成功后替换，是否继续？").arg(sideName),
-                              QMessageBox::Yes | QMessageBox::No,
-                              QMessageBox::No) != QMessageBox::Yes) {
-        return;
-    }
     QString error;
     if (!view->saveEdits(&error)) {
         QMessageBox::critical(this, text("保存失败"), error);
@@ -440,7 +433,7 @@ void BinaryComparePage::deleteSelectedByte()
     HexViewWidget* view = activeHexView();
     if (!view || !view->hasSelection() || busy()) return;
     if (differencesOnlyAction_->isChecked()) differencesOnlyAction_->setChecked(false);
-    if (view->removeBytes(view->selectedLogicalOffset(), 1)) {
+    if (view->removeBytes(view->selectionStart(), view->selectionLength())) {
         setRunning(false);
     }
 }

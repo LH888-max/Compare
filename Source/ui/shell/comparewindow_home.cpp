@@ -2,36 +2,13 @@
 
 using namespace comparewindow_detail;
 
-QVariantMap CompareWindow::sessionEntry(const bincompare::CompareSession& session,
-                                        const QString& title,
-                                        const QString& path,
-                                        bool available,
-                                        int sourceIndex) const
-{
-    QVariantMap entry;
-    entry.insert(QStringLiteral("title"), title);
-    entry.insert(QStringLiteral("subtitle"),
-                 compactPathName(session.leftPath)
-                     + text("  ↔  ")
-                     + compactPathName(session.rightPath));
-    entry.insert(QStringLiteral("leftPath"), QDir::toNativeSeparators(session.leftPath));
-    entry.insert(QStringLiteral("rightPath"), QDir::toNativeSeparators(session.rightPath));
-    entry.insert(QStringLiteral("path"), path);
-    entry.insert(QStringLiteral("type"), text("二进制比较"));
-    entry.insert(QStringLiteral("available"), available);
-    entry.insert(QStringLiteral("locked"), false);
-    entry.insert(QStringLiteral("legacy"), !path.isEmpty());
-    entry.insert(QStringLiteral("sourceIndex"), sourceIndex);
-    return entry;
-}
-
 QVariantMap CompareWindow::workflowSessionEntry(
     const bincompare::WorkflowSession& session,
     const QString& path,
     bool available,
     int sourceIndex) const
 {
-    const QStringList paths = visibleSessionPaths(session.workflowId, session.state);
+    const QStringList paths = workflowfactory::visibleSessionPaths(session.workflowId, session.state);
     QVariantMap entry;
     entry.insert(QStringLiteral("title"), session.title);
     entry.insert(QStringLiteral("subtitle"),
@@ -45,7 +22,6 @@ QVariantMap CompareWindow::workflowSessionEntry(
     entry.insert(QStringLiteral("type"), workflowTitle(session.workflowId));
     entry.insert(QStringLiteral("available"), available);
     entry.insert(QStringLiteral("locked"), session.locked);
-    entry.insert(QStringLiteral("legacy"), false);
     entry.insert(QStringLiteral("sourceIndex"), sourceIndex);
     return entry;
 }
@@ -72,31 +48,20 @@ QVariantList CompareWindow::savedSessionEntries() const
             continue;
         }
 
-        bincompare::CompareSession session;
-        QString legacyError;
-        const bool loaded = bincompare::loadCompareSession(
-            path, &session, &legacyError);
         const QFileInfo info(path);
         const QString title = info.completeBaseName().isEmpty()
             ? info.fileName()
             : info.completeBaseName();
-        if (loaded) {
-            QVariantMap m = sessionEntry(session, title, path, true, index);
-            m.insert(QStringLiteral("folder"), folder);
-            entries.append(m);
-        } else {
-            QVariantMap entry;
-            entry.insert(QStringLiteral("title"), title.isEmpty() ? path : title);
-            entry.insert(QStringLiteral("subtitle"), text("会话文件不可用或格式不受支持"));
-            entry.insert(QStringLiteral("path"), path);
-            entry.insert(QStringLiteral("type"), text("二进制比较"));
-            entry.insert(QStringLiteral("available"), false);
-            entry.insert(QStringLiteral("locked"), false);
-            entry.insert(QStringLiteral("legacy"), false);
-            entry.insert(QStringLiteral("sourceIndex"), index);
-            entry.insert(QStringLiteral("folder"), folder);
-            entries.append(entry);
-        }
+        QVariantMap entry;
+        entry.insert(QStringLiteral("title"), title.isEmpty() ? path : title);
+        entry.insert(QStringLiteral("subtitle"), text("会话文件不可用或格式不受支持"));
+        entry.insert(QStringLiteral("path"), path);
+        entry.insert(QStringLiteral("type"), text("会话"));
+        entry.insert(QStringLiteral("available"), false);
+        entry.insert(QStringLiteral("locked"), false);
+        entry.insert(QStringLiteral("sourceIndex"), index);
+        entry.insert(QStringLiteral("folder"), folder);
+        entries.append(entry);
     }
     return entries;
 }
@@ -104,10 +69,15 @@ QVariantList CompareWindow::savedSessionEntries() const
 QVariantList CompareWindow::savedEntries() const
 {
     QVariantList entries;
-    bincompare::CompareSession session;
-    if (autoSavedSession(&session)) {
-        entries.append(sessionEntry(
-            session, text("上次二进制比较"), QString(), true, 0));
+    settingsstore::AutoSessionRecord record;
+    if (settingsstore::readAutoSessionRecord(&record)) {
+        bincompare::WorkflowSession autoSession;
+        autoSession.workflowId = record.workflowId;
+        autoSession.title = record.title.isEmpty()
+            ? text("上次") + workflowTitle(record.workflowId)
+            : record.title;
+        autoSession.state = record.state;
+        entries.append(workflowSessionEntry(autoSession, QString(), true, 0));
     }
     return entries;
 }
@@ -164,16 +134,38 @@ void CompareWindow::openHomeSession(const QString& group, int index)
         QString error;
         if (!loadSessionFile(path, &error)) {
             QMessageBox::warning(this, text("载入失败"), error);
+            return;
+        }
+        const int activeIdx = activeSessionIndex();
+        if (activeIdx >= 0) {
+            const OpenSession& s = sessions_.at(activeIdx);
+            const QStringList vis = workflowfactory::visibleSessionPaths(s.workflowId, s.state);
+            const QString p0 = vis.value(0).trimmed();
+            const QString p1 = vis.value(1).trimmed();
+            if (!p0.isEmpty() && !p1.isEmpty()
+                && QFileInfo::exists(p0) && QFileInfo::exists(p1)) {
+                startWorkflowCompare(s.page);
+            }
         }
         return;
     }
 
     if (group == QLatin1String("auto") && index == 0) {
-        bincompare::CompareSession session;
-        if (!autoSavedSession(&session)) {
+        settingsstore::AutoSessionRecord record;
+        if (!settingsstore::readAutoSessionRecord(&record)) {
             return;
         }
-        applyBinarySession(session, text("已从主页恢复上次二进制比较，请按 F5 开始比较。"));
+        const QStringList vis = workflowfactory::visibleSessionPaths(record.workflowId, record.state);
+        const QString p0 = vis.value(0).trimmed();
+        const QString p1 = vis.value(1).trimmed();
+        const bool canAutoCompare = !p0.isEmpty() && !p1.isEmpty()
+            && QFileInfo::exists(p0) && QFileInfo::exists(p1);
+        applyAutoSessionState(record.workflowId,
+                              record.state,
+                              canAutoCompare
+                                  ? text("已恢复上次比较会话，正在开始比较。")
+                                  : text("已从主页恢复上次比较会话，请确认路径后按 F5 开始比较。"),
+                              canAutoCompare);
     }
 }
 
@@ -213,7 +205,7 @@ bool CompareWindow::renameSavedSession(int index,
     QString loadError;
     if (!bincompare::loadWorkflowSession(paths.at(index), &session, &loadError)) {
         if (error) {
-            *error = text("旧版或损坏的会话不能直接重命名；请先打开并另存为新版会话。");
+            *error = text("会话文件不可用或已损坏，无法重命名。");
         }
         return false;
     }
@@ -266,7 +258,7 @@ bool CompareWindow::lockSaved(int index,
     QString loadError;
     if (!bincompare::loadWorkflowSession(paths.at(index), &session, &loadError)) {
         if (error) {
-            *error = text("旧版或损坏的会话不能锁定；请先打开并另存为新版会话。");
+            *error = text("会话文件不可用或已损坏，无法锁定。");
         }
         return false;
     }

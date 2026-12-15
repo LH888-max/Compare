@@ -79,31 +79,48 @@ printbus::PrintJob buildArchivePrintJob(
 
 void ArchiveCompareDialog::setupExtractContextMenus()
 {
-    auto attachMenu = [this](QWidget* view) {
-        if (!view) return;
-        view->setContextMenuPolicy(Qt::CustomContextMenu);
-        connect(view, &QWidget::customContextMenuRequested, this, [this, view](const QPoint& pos) {
-            if (busy() || !comparisonComplete_) return;
-            QString targetPath;
-            bool isDir = false;
-            bool hasLeft = false;
-            bool hasRight = false;
-            if (!selectedArchiveTarget(&targetPath, &isDir, &hasLeft, &hasRight)) return;
-            QMenu menu(this);
-            QAction* leftAct = menu.addAction(
-                isDir ? text("提取左侧目录子树到...") : text("提取左侧条目到..."));
-            leftAct->setEnabled(hasLeft);
-            connect(leftAct, &QAction::triggered, this, [this]() { promptExtractSelected(false); });
-            QAction* rightAct = menu.addAction(
-                isDir ? text("提取右侧目录子树到...") : text("提取右侧条目到..."));
-            rightAct->setEnabled(hasRight);
-            connect(rightAct, &QAction::triggered, this, [this]() { promptExtractSelected(true); });
-            menu.exec(view->mapToGlobal(pos));
-        });
-    };
-    attachMenu(treeView_);
-    attachMenu(table_);
-    attachMenu(pairedResults_->rightView());
+    pairedResults_->setMenuHook([this](QMenu& menu, int row, int) {
+        if (busy() || !comparisonComplete_) return;
+        pairedResults_->selectRow(row);
+        QString targetPath;
+        bool isDir = false;
+        bool hasLeft = false;
+        bool hasRight = false;
+        if (!selectedArchiveTarget(&targetPath, &isDir, &hasLeft, &hasRight)) return;
+        if (!isDir) {
+            QAction* openAct = menu.addAction(text("打开比较 / 查看内容 (Enter)"));
+            connect(openAct, &QAction::triggered, this, [this, row]() { openSelectedEntry(row, 0); });
+            menu.addSeparator();
+        }
+        QAction* leftAct = menu.addAction(
+            isDir ? text("提取左侧目录子树到...") : text("提取左侧条目到..."));
+        leftAct->setEnabled(hasLeft);
+        connect(leftAct, &QAction::triggered, this, [this]() { promptExtractSelected(false); });
+        QAction* rightAct = menu.addAction(
+            isDir ? text("提取右侧目录子树到...") : text("提取右侧条目到..."));
+        rightAct->setEnabled(hasRight);
+        connect(rightAct, &QAction::triggered, this, [this]() { promptExtractSelected(true); });
+    });
+
+    treeView_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(treeView_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+        if (busy() || !comparisonComplete_) return;
+        QString targetPath;
+        bool isDir = false;
+        bool hasLeft = false;
+        bool hasRight = false;
+        if (!selectedArchiveTarget(&targetPath, &isDir, &hasLeft, &hasRight)) return;
+        QMenu menu(this);
+        QAction* leftAct = menu.addAction(
+            isDir ? text("提取左侧目录子树到...") : text("提取左侧条目到..."));
+        leftAct->setEnabled(hasLeft);
+        connect(leftAct, &QAction::triggered, this, [this]() { promptExtractSelected(false); });
+        QAction* rightAct = menu.addAction(
+            isDir ? text("提取右侧目录子树到...") : text("提取右侧条目到..."));
+        rightAct->setEnabled(hasRight);
+        connect(rightAct, &QAction::triggered, this, [this]() { promptExtractSelected(true); });
+        menu.exec(treeView_->viewport()->mapToGlobal(pos));
+    });
 }
 
 bool ArchiveCompareDialog::selectedArchiveTarget(QString* outPath,

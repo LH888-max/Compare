@@ -1,12 +1,12 @@
-# Compare 对比大师 — 迭代总计划（V5.7 → v6.0 → v6.1 → v6.2 → v6.3 → v6.3.1）
+# Compare 对比大师 — 迭代总计划（V5.7 → v6.0 → v6.1 → v6.2 → v6.3 → v6.3.1 → v6.4.0）
 
-更新日期：2026-12-13 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前基线：**v6.3.1**（`Final_Releases/v6.3.1_20261213_180000`，Tag `v6.3.1`） · 工程规则：[AGENTS.md](AGENTS.md)
+更新日期：2026-12-14 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前基线：**v6.4.0**（`Final_Releases/v6.4.0_20261214_155000`，Tag `v6.4.0`） · 工程规则：[AGENTS.md](AGENTS.md)
 
 ## 1. 产品定位与边界
 
 - **目标**：立足本地文件/文件夹比较、合并与同步，**先清零已发现的高危源码隐患与 2026 产品文案/体验割裂，再补齐高频日常体验与专业深度能力，最终以大文件流式性能与现代 Fluent 体验超越 Beyond Compare 5 / WinMerge / FreeFileSync**。
 - **范围**：本地文件、文件夹、表格、图片、归档、注册表导出、PE/版本、媒体标签、三方合并与文件夹同步；**不做**远程、FTP/SFTP/WebDAV、VFS、云存储和 VCS。
-- **底线**：保护 >100 GB 有界流式内存边界、`.bfcworkspace` / `.bfcsession` 向后兼容、回收站安全删除与 100% 面向用户的自然简体中文界面；所有产品代码与资源 100% 自研。
+- **底线**：保护 >100 GB 有界流式内存边界、统一现代纯净 v3 会话/工作区格式（零旧版双轨包袱）、回收站安全删除与 100% 面向用户的自然简体中文界面；所有产品代码与资源 100% 自研。
 
 ---
 
@@ -125,6 +125,18 @@
 | **v6.3.1-4** | **Binary + Text UI 9 个大文件拆解**<br/>`bfc_ui_binary` / `bfc_ui_text` | 拆解 `binarycomparepage` / `hexviewwidget` / `binarycomparepage_ops` / `textmergedialog` / `textcomparedialog` / `_internal.h` / `_edit` / `_task` / `texteditdialog` 全部 `≤800` 行（豁免表 `16→7`）。 | L1（`binary`+`text`） | 已完成 |
 | **v6.3.1-5** | **最后 7 个大文件拆解与豁免表清零**<br/>`bfc_ui_kit` / `bfc_shell` / `bfc_ui_folder` / `bfc_ui_viewers` | 拆解 `apptheme` / `workflowux` / `comparewindow` / `_sessions` / `_navigation` / `archivecomparedialog` / `foldermergedialog` 全部 `≤800` 行，清空 `BFC_LEGACY_LINE_CEILINGS`（`7→0`）并抬高测试断言下限。 | L1（底座全量） | 已完成 |
 | **v6.3.1-6** | **L2 清洁构建与正式发布** | 空树全量构建（`498/498`，`151.73s`，`HEADER_DEPENDENCIES_READY`）、全量 CTest（`55/55`）/ QmlLint / 依赖审计（`211` 文件 / `25` 直接依赖 / `19` app-local）/ `gate.ps1 -Mode Full -OffscreenTests`（`286` 生产文件 `0` 豁免、13/13 守卫自检、16/16 棘轮/下限全绿）/ 26 轮 100%&150% 物理实窗（`stderr=empty`）、Inno Setup 封包、clean-PATH 验机、更新文档与 Tag `v6.3.1` 并同步双远端。 | L2 | 已完成 |
+
+### v6.4.0 — 插件化彻底解耦与 Beyond Compare 5 级全线交互体验重塑（零旧用户包袱，L1×4 → L2）
+
+> 定位：基于全库代码级交互与架构双审查，彻底清零最后的历史兼容包袱与壳层工作流硬编码，并系统修复全部 11 类工作流与主壳中影响日常顺手度的 P0/P1 交互断点，使操作手感全面对齐并超越 Beyond Compare 5。
+
+| 批次 | 模块归属 | 核心交付目标与审查闭环 | 门禁 | 状态 |
+| --- | --- | --- | --- | --- |
+| **v6.4.0-0** | **旧格式清零与 Shell 路径回退移除**<br/>`bfc_io` / `bfc_ui_*` / `bfc_shell` | 废除 V1 二进制 `CompareSession`（`legacyBinaryState`）与 V1/V2 `.bfcworkspace` 双轨兼容；为全部 7 个两方页面补齐 `IWorkflowPage::openWorkflowPair()` 并删除 `CompareWindow` 全部 4 处 `findChild` 路径回退，新增 `Shell_FindChildPath_Forbidden = 0/0` 守卫并同步 CI SHA-256；清理过时提示与测试命名（`test_asynctaskhost`）。 | L1（底座全量） | 已完成 |
+| **v6.4.0-1** | **架构插件化彻底封口**<br/>`bfc_ui_kit` / `bfc_ui_*` / `bfc_shell` / `bfc_io` | 1. **下沉 `bfc_shell` 约 716 行工作流字段/校验/标题硬编码**：将 `comparewindow_internal.h`、`comparewindow_workspace.cpp` 与 `comparewindow_tabs.cpp` 中各工作流定义下沉至各业务模块 `workflowfactory` 自描述工作流描述器，实现新工作流与新选项对 `bfc_shell` 零侵入；<br/>2. **清除最后旧日志兼容**：删除 `folderoperation.cpp` 中 `formatVersion == 1` 恢复日志兼容分支，仅保留 v2；<br/>3. 同步更新 T1/T2/T3 测试。 | L1（底座全量） | 已完成 |
+| **v6.4.0-2** | **核心高频交互重塑（Shell/主页 + 文本 + 文件夹）**<br/>`bfc_shell` / `bfc_ui_text` / `bfc_ui_folder` | 1. **Shell 与主页**：取消临时比较标签的伪未保存 `*` 与关闭弹窗；切换标签不再强杀后台运行中的文本比较；支持中键关标签、`Ctrl+T` 新标签、`Esc` 取消手动对齐；理顺 `Ctrl+S`；主页“最近使用”覆盖全部工作流、区分“打开（自动比较）”与“编辑（仅加载）”、单文件拖放智能路由、去重主页重复卡片；<br/>2. **文本比较与合并（对齐 BC5）**：常规文件（≤8 MiB）默认统一为单一主窗格实时编辑模式（超大文件自动降级只读流式保护），**彻底删除老 `TextEditDialog` 弹窗**；默认“全部”视图并默认显示底部双行逐字对比条；修复切换语法高亮/深浅主题误清实时差异与路径下拉重入竞争；补齐文本比较与合并右键菜单、1:1 水平滚动、查找带入选中词与路径历史持久化；`TextMergeDialog` 补齐拖放/浏览自动合并、允许空基准两方回车与冲突快捷采纳；<br/>3. **文件夹比较与合并（修复 P0 反向 Bug + 补全操作）**：**修复右键菜单“复制到右侧/左侧”方向接反 Bug**（配真实右键回归与 `RevertCheck` 回滚必红验证）；分离文件夹单击选中与折叠/展开；右键菜单保留多选并补齐移动/删除/排除/全部展开折叠与归档虚拟路径以文本打开；补全快捷键与规则自动重比；`FolderMergeDialog` 补齐三侧拖放自动分析、右键菜单、`F7`/`F8` 冲突跳越与状态着色。 | L1（底座全量） | 已完成 |
+| **v6.4.0-3** | **数据与专业视图交互齐平**<br/>`bfc_ui_binary` / `bfc_ui_table` / `bfc_ui_image` / `bfc_ui_viewers` | 1. **二进制比较**：首 nibble 输入实时反馈、350ms 动态重比不把视野拉回 Diff #0、多字节选区右键复制/删除与撤销重做、取消冗余保存确认弹窗、交换自动重比与连续替换；<br/>2. **表格比较**：网格视图补齐 `F7`/`F8`、`Ctrl+F`、`ExtendedSelection`、列上限提升至 512、重比保持原行与滚动位置、选项与交换自动重比；<br/>3. **图像比较**：容差/Alpha/忽略色 180ms 防抖实时重比、800% 缩放上限、卷帘 0%–100% 完整拖动、非适配态缩放保持视口中心、交换自动重比；<br/>4. **4 类专业查看器**：修复压缩包双右键菜单与旧文案、补齐树形双击与时间戳自动重比；修复注册表 7 列宽度错位与空筛选提示；同步可执行/媒体差异过滤按钮并全线接入 `Ctrl+F` 快捷过滤。 | L1（各业务模块） | 已完成 |
+| **v6.4.0-4** | **L2 清洁构建、实窗验收与正式发布** | 空树全量构建（`497/497`，`156.25s`，`HEADER_DEPENDENCIES_READY`）、全量 CTest（`55/55`）/ QmlLint / 依赖审计（`211` 文件 / `25` 直接依赖 / `19` app-local）/ `gate.ps1 -Mode Full -OffscreenTests` & `RevertCheck` 全绿（`284` 生产文件 `0` 豁免、14/14 守卫自检、17/17 棘轮/下限全绿）/ 28 轮 100%&150% 物理实窗（主窗各 `55/55` + 13 模块 `26/26`，全部 `stderr=empty`）、Inno Setup 封包（`Compare_v6.4.0_Setup_x64.exe`，`52,126,692` 字节，零 ZIP）、clean-PATH CLI/GUI 验机、更新文档、打 Tag `v6.4.0` 并推送双远端。 | L2 | 已完成 |
 
 ---
 

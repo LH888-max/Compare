@@ -546,8 +546,11 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
         text("显示或隐藏轻量源码语法着色；当前不提供完整文件格式规则"));
     connect(syntaxHighlightingAction, &QAction::toggled, this,
             [this](bool enabled) {
+        const bool prev = applyingInlineDocument_;
+        applyingInlineDocument_ = true;
         leftSyntaxHighlighter_->setHighlightingEnabled(enabled);
         rightSyntaxHighlighter_->setHighlightingEnabled(enabled);
+        applyingInlineDocument_ = prev;
     });
     QAction* wordWrapAction = viewMenu->addAction(text("自动换行"));
     wordWrapAction->setObjectName(QStringLiteral("textWordWrapAction"));
@@ -581,7 +584,7 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
     QAction* textDetailsAction = viewMenu->addAction(text("文本详情"));
     textDetailsAction->setObjectName(QStringLiteral("textDetailsAction"));
     textDetailsAction->setCheckable(true);
-    textDetailsAction->setChecked(false);
+    textDetailsAction->setChecked(true);
     textDetailsAction->setToolTip(text("显示或隐藏编辑窗底部的文本详情面板"));
     viewMenu->addAction(hexDetailsAction_);
     viewMenu->addAction(alignmentDetailsAction_);
@@ -644,9 +647,7 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
     QAction* helpAction = helpMenu->addAction(text("文本比较说明"));
     helpMenu->addActions(appMenus.help);
     connect(helpAction, &QAction::triggered, this, [this]() {
-        QMessageBox::information(
-            this, text("文本比较说明"),
-            text("左右正文同步滚动；差异概览可点击跳转；F7/F8 定位上一差异区段或下一差异区段。"));
+        statusLabel_->setText(text("提示：左右窗格可直接编辑并动态重比；F7/F8 跳转差异，Ctrl+F 查找，Ctrl+S 保存。"));
     });
     connect(hexDetailsAction_, &QAction::toggled, this, [this]() {
         setLineDetails(currentDifference_);

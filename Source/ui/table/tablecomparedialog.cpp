@@ -24,6 +24,7 @@
 #include <QLineEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QShortcut>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -521,10 +522,18 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     connect(startButton_, &QPushButton::clicked, this, &TableCompareDialog::startCompare);
     connect(cancelButton_, &QPushButton::clicked, this, &TableCompareDialog::cancelCompare);
     connect(exportButton_, &QPushButton::clicked, this, &TableCompareDialog::exportReport);
-    connect(headerCheck_, &QCheckBox::toggled, this, [this](bool checked) {
+    const auto recompareIfLoaded = [this]() {
+        notifyInputsChanged();
+        if (!busy() && !restoring_
+            && (!lastResult_.differences.isEmpty() || !lastResult_.equalRows.isEmpty())
+            && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+            startCompare();
+        }
+    };
+    connect(headerCheck_, &QCheckBox::toggled, this, [this, recompareIfLoaded](bool checked) {
         alignColumnsCheck_->setEnabled(checked && !busy());
         if (!checked) alignColumnsCheck_->setChecked(false);
-        notifyInputsChanged();
+        recompareIfLoaded();
     });
     connect(keyColumnSpin_, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
             this, [this]() { updateSortControls(); notifyInputsChanged(); });
@@ -540,11 +549,12 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
             if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
         });
     }
-    for (QCheckBox* check : {alignColumnsCheck_, whitespaceCheck_, caseCheck_, stopAtMaxCheck_}) {
-        connect(check, &QCheckBox::toggled, this, &TableCompareDialog::notifyInputsChanged);
+    for (QCheckBox* check : {alignColumnsCheck_, whitespaceCheck_, caseCheck_}) {
+        connect(check, &QCheckBox::toggled, this, [recompareIfLoaded](bool) { recompareIfLoaded(); });
     }
+    connect(stopAtMaxCheck_, &QCheckBox::toggled, this, &TableCompareDialog::notifyInputsChanged);
     connect(delimiterCombo_, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
-            this, &TableCompareDialog::notifyInputsChanged);
+            this, [recompareIfLoaded](int) { recompareIfLoaded(); });
     for (QSpinBox* spin : {dateTimeToleranceSpin_, sortMemorySpin_, lookaheadSpin_,
                            recordSizeSpin_, maxDifferencesSpin_}) {
         connect(spin, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
@@ -568,7 +578,25 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
         leftEdit_->setText(rightEdit_->text());
         rightEdit_->setText(left);
         refreshXlsxSheets();
+        if ((!lastResult_.differences.isEmpty() || !lastResult_.equalRows.isEmpty())
+            && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+            startCompare();
+        }
     });
+    auto* focusSearchSc = new QShortcut(QKeySequence::Find, this);
+    focusSearchSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(focusSearchSc, &QShortcut::activated, this, [this]() {
+        if (searchEdit_) {
+            searchEdit_->setFocus(Qt::ShortcutFocusReason);
+            searchEdit_->selectAll();
+        }
+    });
+    auto* gridPrevSc = new QShortcut(QKeySequence(Qt::Key_F7), gridView_);
+    gridPrevSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(gridPrevSc, &QShortcut::activated, gridView_, &TableGridView::selectPreviousDifference);
+    auto* gridNextSc = new QShortcut(QKeySequence(Qt::Key_F8), gridView_);
+    gridNextSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(gridNextSc, &QShortcut::activated, gridView_, &TableGridView::selectNextDifference);
     connect(searchEdit_, &QLineEdit::textChanged, this, &TableCompareDialog::applySearchFilter);
     connect(columnsButton_, &QToolButton::clicked, this, [this]() {
         showColumnsMenu(columnsButton_->mapToGlobal(QPoint(0, columnsButton_->height())), false);

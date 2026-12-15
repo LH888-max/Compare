@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 6.3.1.0 LANGUAGES CXX RC)
+project(Compare VERSION 6.4.0.0 LANGUAGES CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -306,6 +306,7 @@ add_library(bfc_ui_kit STATIC
     ui/kit/settingsstore.h
     ui/kit/titlebar.cpp
     ui/kit/titlebar.h
+    ui/kit/workflowfactory.cpp
     ui/kit/workflowfactory.h
     ui/kit/workflowux.cpp
     ui/kit/workflowux.h
@@ -366,9 +367,6 @@ add_library(bfc_ui_text STATIC
     ui/text/textcomparedialog_ui.cpp
     ui/text/textcomparedialog_v63.cpp
     ui/text/textcomparedialog_widgets.h
-    ui/text/texteditdialog.cpp
-    ui/text/texteditdialog.h
-    ui/text/texteditdialog_ops.cpp
     ui/text/textfindbar.cpp
     ui/text/textfindbar.h
     ui/text/textmergedialog.cpp
@@ -685,7 +683,7 @@ add_bfc_test(tests/t1_core/htmltableparser_tests test_htmltableparser htmltablep
 # Intentional test-only link: test fixture encodes GB18030 HTML via QTextCodec (Qt6::Core5Compat)
 target_link_libraries(test_htmltableparser PRIVATE Qt6::Core5Compat)
 add_bfc_test(tests/t1_core/text_report_tests test_textreport textreport bfc_infrastructure)
-add_bfc_test(tests/t1_core/task_framework_tests test_taskframework taskframework bfc_infrastructure)
+add_bfc_test(tests/t1_core/async_task_host_tests test_asynctaskhost asynctaskhost bfc_infrastructure)
 add_bfc_test(tests/t1_core/xlsx_adapter_tests test_xlsx_adapter xlsx_adapter bfc_infrastructure)
 # Intentional test-only link: test constructs real .xlsx workbooks using QXlsx::Document
 target_link_libraries(test_xlsx_adapter PRIVATE bfc_qxlsx)

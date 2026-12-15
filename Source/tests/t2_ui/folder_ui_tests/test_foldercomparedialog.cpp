@@ -17,6 +17,7 @@
 #include <QLineEdit>
 #include <QItemSelectionModel>
 #include <QMessageBox>
+#include <QMenu>
 #include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -892,6 +893,76 @@ int main(int argc, char* argv[])
         failures += !require(rStruct && rStruct->isChecked()
                              && rRegex && rRegex->text() == QStringLiteral("\\b\\d{4}-\\d{2}-\\d{2}\\b"),
                              "folderRulesStructured and folderRulesIgnoreRegex should round-trip through sessionState");
+
+        // v6.4.0 P0 regression: right-click context menu Copy To Right / Copy To Left direction
+        const QString ctxLeftFile = fLeft + QStringLiteral("/ctx_left_only.txt");
+        const QString ctxRightFile = fRight + QStringLiteral("/ctx_right_only.txt");
+        failures += !require(writeFile(ctxLeftFile, QByteArray("from-left-ctx"))
+                             && writeFile(ctxRightFile, QByteArray("from-right-ctx")),
+                             "v6.4 context-menu copy direction fixtures should be written");
+        v63Folder.show();
+        QApplication::processEvents();
+        v63Folder.recompare();
+        failures += !require(QTest::qWaitFor([&v63Folder]() { return !v63Folder.busy(); }, 5000),
+                             "v6.4 folder recompare should complete before context menu test");
+        auto* ctxTable = v63Folder.findChild<QTableView*>(QStringLiteral("folderResults"));
+        auto* paired = v63Folder.findChild<PairedResultView*>();
+        QTableView* leftPaneView = paired ? paired->leftView() : nullptr;
+        failures += !require(ctxTable && ctxTable->model() && leftPaneView,
+                             "folderResults table view and PairedResultView should exist for context menu test");
+        const auto triggerCtxCopy = [&](const QString& needleName, const QString& actionNeedle) -> bool {
+            int targetRow = -1;
+            for (int r = 0; r < ctxTable->model()->rowCount(); ++r) {
+                for (int c = 0; c < ctxTable->model()->columnCount(); ++c) {
+                    if (ctxTable->model()->index(r, c).data().toString().contains(needleName)) {
+                        targetRow = r;
+                        break;
+                    }
+                }
+                if (targetRow >= 0) break;
+            }
+            if (targetRow < 0) return false;
+            paired->selectRow(targetRow);
+            QApplication::processEvents();
+            QMenu ctxMenu;
+            v63Folder.populateContextMenu(ctxMenu, targetRow, 1);
+            QAction* targetAction = nullptr;
+            for (QAction* act : ctxMenu.actions()) {
+                if (act && act->isEnabled() && act->text().contains(actionNeedle)) {
+                    targetAction = act;
+                    break;
+                }
+            }
+            if (!targetAction) return false;
+            QTimer confirmGuard;
+            confirmGuard.setInterval(15);
+            QObject::connect(&confirmGuard, &QTimer::timeout, [&]() {
+                if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                    if (auto* yesBtn = box->button(QMessageBox::Yes)) {
+                        yesBtn->click();
+                    } else {
+                        box->accept();
+                    }
+                }
+            });
+            confirmGuard.start();
+            targetAction->trigger();
+            const bool settled = QTest::qWaitFor([&v63Folder]() {
+                return !v63Folder.busy() && !QApplication::activeModalWidget();
+            }, 5000);
+            confirmGuard.stop();
+            return settled;
+        };
+        failures += !require(triggerCtxCopy(QStringLiteral("ctx_left_only.txt"),
+                                            QString::fromUtf8("复制到右侧")),
+                             "context menu Copy To Right action should trigger and settle");
+        failures += !require(QFileInfo::exists(fRight + QStringLiteral("/ctx_left_only.txt")),
+                             "context menu Copy To Right must copy left file to right directory");
+        failures += !require(triggerCtxCopy(QStringLiteral("ctx_right_only.txt"),
+                                            QString::fromUtf8("复制到左侧")),
+                             "context menu Copy To Left action should trigger and settle");
+        failures += !require(QFileInfo::exists(fLeft + QStringLiteral("/ctx_right_only.txt")),
+                             "context menu Copy To Left must copy right file to left directory");
     }
 
     if (failures == 0) {

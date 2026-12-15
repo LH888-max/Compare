@@ -28,7 +28,6 @@ class QWidget;
 class TitleBar;
 
 namespace bincompare {
-struct CompareSession;
 struct WorkflowSession;
 }
 
@@ -145,8 +144,9 @@ private:
         QString savedPath;
         QString parentId;
         QString relPath;
-        bool locked;
-        bool dirty;
+        bool locked = false;
+        bool dirty = false;
+        bool trackParamDirty = false;
     };
 
     QWidget* createWorkflowPage(const QString& workflowId);
@@ -174,6 +174,7 @@ private:
     void updateSessionTab(int index);
     bool taskRunning(const OpenSession& session) const;
     bool pageHasUnsavedEdits(const OpenSession& session) const;
+    bool hasBlockingParamDirty(const OpenSession& session) const;
     void focusSession(OpenSession& session);
     void clearOpenSessions();
     void activateWorkflowPage(const QString& workflowId,
@@ -230,24 +231,20 @@ private:
     QStringList rememberedSessionPaths() const;
     void rememberSession(const QString& path);
     void forgetSession(const QString& path);
-    bool currentBinarySession(bincompare::CompareSession* session) const;
-    bool autoSavedSession(bincompare::CompareSession* session) const;
-    QVariantMap sessionEntry(const bincompare::CompareSession& session,
-                             const QString& title,
-                             const QString& path,
-                             bool available,
-                             int sourceIndex = 0) const;
+    bool currentBinaryState(QJsonObject* state) const;
+    bool currentAutoSession(QString* workflowId, QString* title, QJsonObject* state) const;
+    bool autoSavedSessionState(QJsonObject* state) const;
     QVariantMap workflowSessionEntry(const bincompare::WorkflowSession& session,
                                      const QString& path,
                                      bool available,
                                      int sourceIndex) const;
-    bool applyBinarySession(const bincompare::CompareSession& session,
-                            const QString& statusText);
+    bool applyBinarySessionState(const QJsonObject& state,
+                                 const QString& statusText);
+    bool applyAutoSessionState(const QString& workflowId,
+                               const QJsonObject& state,
+                               const QString& statusText,
+                               bool autoCompare);
     void saveAutoSession();
-    bool readWorkflowSessionFile(const QString& path,
-                                 bincompare::WorkflowSession* session,
-                                 bool* legacy,
-                                 QString* error) const;
     void ensureNativeFrame();
     void syncMenus();
     void openQuickSwitch();

@@ -341,9 +341,16 @@ void HexViewWidget::paintEvent(QPaintEvent*)
             painter.setPen(hasByte
                 ? (different ? diffFg : (highlighted ? hiFg : textColor))
                 : mutedTextColor);
-            const QString token = hasByte
-                ? QString::number(value, 16).rightJustified(2, QLatin1Char('0')).toUpper()
-                : (isVirtualGap ? QString::fromUtf8("··") : QStringLiteral("--"));
+            const bool showPendingNibble = isCursor && !asciiColumnActive_ && pendingHexNibble_ >= 0;
+            const QString token = showPendingNibble
+                ? (QString::number(pendingHexNibble_, 16).toUpper() + QLatin1Char('_'))
+                : (hasByte
+                       ? QString::number(value, 16).rightJustified(2, QLatin1Char('0')).toUpper()
+                       : (isVirtualGap ? QString::fromUtf8("··") : QStringLiteral("--")));
+            if (showPendingNibble) {
+                painter.fillRect(tokenRect, editBg);
+                painter.setPen(selectBorder);
+            }
             painter.drawText(QRect(x, line * lineHeight, 2 * charWidth, lineHeight),
                              Qt::AlignHCenter | Qt::AlignVCenter,
                              token);

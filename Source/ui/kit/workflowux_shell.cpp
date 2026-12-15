@@ -155,7 +155,7 @@ QTabBar* createTitle(QWidget* parent, const QString& title)
     tabs->setExpanding(false);
     tabs->setTabsClosable(false);
     tabs->addTab(title);
-    tabs->setTabToolTip(0, text("当前单会话视图；多会话管理将在后续版本提供。"));
+    tabs->setTabToolTip(0, text("当前会话标签"));
     tabs->setAccessibleName(text("当前会话"));
     tabs->setMaximumHeight(24);
     return tabs;

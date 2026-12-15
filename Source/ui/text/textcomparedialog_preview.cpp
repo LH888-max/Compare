@@ -88,6 +88,8 @@ bool TextCompareDialog::loadPreviewDocuments()
         || !textedit::loadTextDocument(comparedRightPath_, kMaximumPreviewBytes, &right, &error)) {
         return false;
     }
+    inlineLeftSnapshot_ = left;
+    inlineRightSnapshot_ = right;
     activeStructuredFormat_ = textcompare::StructuredFormat::None;
     normalizedLeftText_.clear();
     normalizedRightText_.clear();
@@ -699,6 +701,7 @@ void TextCompareDialog::applyDifferenceHighlights(int row, bool moveCursor)
     leftPreview_->setExtraSelections(leftSelections);
     rightPreview_->setExtraSelections(rightSelections);
     if (!moveCursor || row < 0 || row >= differences_.size()) return;
+    navigatingDifference_ = true;
     const textcompare::TextDifference& selectedDiff = differences_.at(row);
     if (previewDocumentsLoaded_ && differenceBlockA_.value(row, -1) >= 0
         && (!inlineEditing_ || selectedDiff.lineA > 0)) {
@@ -716,4 +719,5 @@ void TextCompareDialog::applyDifferenceHighlights(int row, bool moveCursor)
         rightPreview_->setTextCursor(cursor);
         rightPreview_->centerCursor();
     }
+    navigatingDifference_ = false;
 }

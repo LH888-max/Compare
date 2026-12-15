@@ -108,7 +108,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
       inlineEditing_(false),
       applyingInlineDocument_(false),
       currentDifference_(-1),
-      previewFilter_(1)
+      previewFilter_(0)
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
         text("请选择左右两个文本文件。"), this);
@@ -542,7 +542,21 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
         button->setAutoRaise(true);
         filterGroup->addButton(button);
     }
-    differencesFilterButton_->setChecked(true);
+    allFilterButton_->setChecked(true);
+    for (const QString& entry : settingsstore::readFilterHistory(QStringLiteral("text/leftPathHistory"))) {
+        if (!entry.trimmed().isEmpty() && leftEdit_->findText(entry, Qt::MatchFixedString) < 0) {
+            leftEdit_->addItem(entry);
+        }
+    }
+    for (const QString& entry : settingsstore::readFilterHistory(QStringLiteral("text/rightPathHistory"))) {
+        if (!entry.trimmed().isEmpty() && rightEdit_->findText(entry, Qt::MatchFixedString) < 0) {
+            rightEdit_->addItem(entry);
+        }
+    }
+    leftEdit_->setCurrentIndex(-1);
+    rightEdit_->setCurrentIndex(-1);
+    setPathText(leftEdit_, leftPath);
+    setPathText(rightEdit_, rightPath);
 
     QGridLayout* paths = new QGridLayout;
     QLabel* leftPathLabel = new QLabel(this);
@@ -685,6 +699,23 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     }
     leftLineDetailLabel_->setText(text("» -"));
     rightLineDetailLabel_->setText(text("» -"));
+    auto* escShortcut = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    escShortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(escShortcut, &QShortcut::activated, this, [this]() {
+        if (manualAlignmentPending_) {
+            manualAlignmentPending_ = false;
+            syncAlign();
+            statusLabel_->setText(text("已取消手动对齐。"));
+            return;
+        }
+        if (findBar_ && findBar_->isVisible()) {
+            findBar_->closeBar();
+            return;
+        }
+        if (advancedButton_ && advancedButton_->isChecked()) {
+            advancedButton_->setChecked(false);
+        }
+    });
     setRunning(false);
     workflowux::embedShell(this);
 }

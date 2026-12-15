@@ -15,6 +15,7 @@
 #include <QScrollBar>
 #include <QSpinBox>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -294,12 +295,14 @@ int main(int argc, char* argv[])
     const QString originalLeftPath = leftEdit->text();
     const QString originalRightPath = rightEdit->text();
     swap->click();
+    QTest::qWaitFor([&]() { return !dialog.busy(); }, 5000);
     failures += !require(leftEdit->text() == originalRightPath
                          && rightEdit->text() == originalLeftPath
                          && leftMetadata->text().contains(QStringLiteral("800 × 600"))
                          && rightMetadata->text().contains(QStringLiteral("800 × 600")),
                          "swap should exchange the real input paths with their metadata");
     swap->click();
+    QTest::qWaitFor([&]() { return !dialog.busy(); }, 5000);
     const QSize compactLeftFitSize = leftPreview->pixmap().size();
     const QSize compactRightFitSize = rightPreview->pixmap().size();
     const QSize compactDifferenceFitSize = differencePreview->pixmap().size();

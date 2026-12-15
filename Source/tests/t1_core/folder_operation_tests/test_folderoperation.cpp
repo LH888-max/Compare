@@ -141,7 +141,7 @@ int main(int argc, char* argv[])
                          "recheck identity at commit and restore a staged move on conflict");
 
     QFile journal(copyJournal);
-    failures += !require(journal.open(QIODevice::ReadOnly), "read journal for legacy fixture");
+    failures += !require(journal.open(QIODevice::ReadOnly), "read journal for v1 rejection fixture");
     QJsonObject legacy = QJsonDocument::fromJson(journal.readAll()).object();
     journal.close();
     legacy.insert("formatVersion", 1);
@@ -150,12 +150,13 @@ int main(int argc, char* argv[])
     oldItem.remove("targetModifiedMs");
     oldItem.remove("targetId");
     legacy.insert("operations", QJsonArray{oldItem});
+    error.clear();
     failures += !require(writeFile(copyJournal, QJsonDocument(legacy).toJson())
-                         && folderoperation::loadPlan(copyJournal, &resumed, &error),
-                         "old journals still load for inspection and recovery");
-    blocked = folderoperation::executePlan(&resumed, copyJournal, 2);
-    failures += !require(!blocked.ok && blocked.error.contains(QStringLiteral("预览"))
-                         && readFile(target) == "different", "legacy overwrite needs a fresh preview");
+                         && !folderoperation::loadPlan(copyJournal, &resumed, &error),
+                         "v1 journals should be rejected");
+    failures += !require(error.contains(QStringLiteral("不支持"))
+                         && readFile(target) == "different",
+                         "v1 journal rejection keeps target untouched");
 
     const QString moveSource = left + QStringLiteral("/move.bin");
     const QString moveDestination = right + QStringLiteral("/move.bin");

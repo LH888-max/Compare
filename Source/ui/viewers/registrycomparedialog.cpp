@@ -27,6 +27,7 @@
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QShortcut>
 #include <QSpinBox>
 #include <QTableView>
 #include <QToolButton>
@@ -400,9 +401,9 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
 
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("registryCommandBar"), this);
-    controls->addButton(allButton_, ResponsiveCommandBar::WideOnly, text("全部"));
+    controls->addButton(allButton_, ResponsiveCommandBar::Essential, text("全部"));
     controls->addButton(differencesButton_, ResponsiveCommandBar::Essential, text("差异"));
-    controls->addButton(sameButton_, ResponsiveCommandBar::WideOnly, text("相同"));
+    controls->addButton(sameButton_, ResponsiveCommandBar::Secondary, text("相同"));
     pairedResults_->attachNav(controls);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
@@ -413,11 +414,25 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-        view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-        view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
-        view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Interactive);
-        view->setColumnWidth(3, 96);
+        view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
+        view->setColumnWidth(1, 140);
+        view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Interactive);
+        view->setColumnWidth(2, 96);
+        view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+        view->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Interactive);
+        view->setColumnWidth(4, 96);
+        view->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
+        view->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Interactive);
+        view->setColumnWidth(6, 88);
     }
+    auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
+    focusFilterSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(focusFilterSc, &QShortcut::activated, this, [this]() {
+        if (quickFilterEdit_) {
+            quickFilterEdit_->setFocus(Qt::ShortcutFocusReason);
+            quickFilterEdit_->selectAll();
+        }
+    });
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
@@ -737,6 +752,10 @@ void RegistryCompareDialog::exportPatch()
 void RegistryCompareDialog::populateTable()
 {
     model_->refresh(&result_, filterMode_, quickFilterEdit_->text());
+    pairedResults_->setEmptyText(
+        !result_.differences.isEmpty() && model_->rowCount() == 0
+            ? text("当前筛选没有匹配的注册表差异")
+            : text("没有可显示的比较结果"));
     pairedResults_->refreshNavigation();
 }
 

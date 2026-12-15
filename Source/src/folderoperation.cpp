@@ -490,7 +490,7 @@ bool loadPlan(const QString& path, Plan* plan, QString* error)
     }
     const QJsonObject root = document.object();
     const int version = root.value(QStringLiteral("formatVersion")).toInt();
-    if ((version != 1 && version != 2)
+    if (version != 2
         || !root.value(QStringLiteral("operations")).isArray()) {
         if (error) *error = text("不支持此文件操作恢复记录版本。");
         return false;
@@ -525,17 +525,15 @@ bool loadPlan(const QString& path, Plan* plan, QString* error)
             .toString().toLongLong(&sizeOk);
         operation.expectedModifiedMs = item.value(QStringLiteral("expectedModifiedMs"))
             .toString().toLongLong(&modifiedOk);
-        if (version == 2) {
-            bool targetOk = false;
-            bool timeOk = false;
-            operation.targetSize = item.value(QStringLiteral("targetSize")).toString().toLongLong(&targetOk);
-            operation.targetModifiedMs = item.value(QStringLiteral("targetModifiedMs")).toString().toLongLong(&timeOk);
-            operation.targetId = item.value(QStringLiteral("targetId")).toString();
-            operation.stagedSourcePath = item.value(QStringLiteral("stagedSourcePath")).toString();
-            if (!targetOk || !timeOk || operation.targetSize < -2) {
-                if (error) *error = text("恢复记录中的目标状态无效，请重新预览。");
-                return false;
-            }
+        bool targetOk = false;
+        bool timeOk = false;
+        operation.targetSize = item.value(QStringLiteral("targetSize")).toString().toLongLong(&targetOk);
+        operation.targetModifiedMs = item.value(QStringLiteral("targetModifiedMs")).toString().toLongLong(&timeOk);
+        operation.targetId = item.value(QStringLiteral("targetId")).toString();
+        operation.stagedSourcePath = item.value(QStringLiteral("stagedSourcePath")).toString();
+        if (!targetOk || !timeOk || operation.targetSize < -2) {
+            if (error) *error = text("恢复记录中的目标状态无效，请重新预览。");
+            return false;
         }
         operation.error = item.value(QStringLiteral("error")).toString();
         if (!sizeOk || !modifiedOk || operation.sourcePath.isEmpty()

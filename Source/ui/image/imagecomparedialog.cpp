@@ -704,15 +704,33 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
             if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
         });
     }
-    connect(toleranceSpin_, QOverload<int>::of(&QSpinBox::valueChanged),
-            this, &ImageCompareDialog::notifyInputsChanged);
-    connect(alphaCheck_, &QCheckBox::toggled, this, &ImageCompareDialog::notifyInputsChanged);
-    connect(ignoreColorCheck_, &QCheckBox::toggled, this, [this]() {
+    auto* liveRecompareTimer = new QTimer(this);
+    liveRecompareTimer->setSingleShot(true);
+    liveRecompareTimer->setInterval(180);
+    connect(liveRecompareTimer, &QTimer::timeout, this, [this]() {
+        if (!busy() && !restoring_ && !leftPreviewImage_.isNull()
+            && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+            startCompare();
+        }
+    });
+    const auto scheduleLiveRecompare = [this, liveRecompareTimer]() {
         notifyInputsChanged();
+        if (!busy() && !restoring_ && !leftPreviewImage_.isNull()
+            && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+            liveRecompareTimer->start();
+        }
+    };
+    connect(toleranceSpin_, QOverload<int>::of(&QSpinBox::valueChanged),
+            this, [scheduleLiveRecompare](int) { scheduleLiveRecompare(); });
+    connect(alphaCheck_, &QCheckBox::toggled, this, [scheduleLiveRecompare](bool) {
+        scheduleLiveRecompare();
+    });
+    connect(ignoreColorCheck_, &QCheckBox::toggled, this, [this, scheduleLiveRecompare]() {
+        scheduleLiveRecompare();
         if (lastInspectedPos_.x() >= 0) inspectPixel(lastInspectedPos_.x(), lastInspectedPos_.y());
     });
-    connect(ignoreTolSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this]() {
-        notifyInputsChanged();
+    connect(ignoreTolSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, scheduleLiveRecompare]() {
+        scheduleLiveRecompare();
         if (lastInspectedPos_.x() >= 0) inspectPixel(lastInspectedPos_.x(), lastInspectedPos_.y());
     });
     connect(ignoreColorBtn_, &QPushButton::clicked, this, &ImageCompareDialog::pickIgnoreColor);

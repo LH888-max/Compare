@@ -536,6 +536,16 @@ PairedResultView::PairedResultView(QWidget* parent)
     };
     for (QTableView* view : {leftView_, rightView_}) {
         view->setContextMenuPolicy(Qt::CustomContextMenu);
+        for (Qt::Key key : {Qt::Key_Return, Qt::Key_Enter}) {
+            QShortcut* actSc = new QShortcut(QKeySequence(key), view);
+            actSc->setContext(Qt::WidgetWithChildrenShortcut);
+            connect(actSc, &QShortcut::activated, this, [this, view]() {
+                const QModelIndex cur = view->currentIndex();
+                if (cur.isValid()) {
+                    emit rowActivated(cur.row(), cur.column());
+                }
+            });
+        }
         QShortcut* copySc = new QShortcut(QKeySequence::Copy, view);
         copySc->setContext(Qt::WidgetWithChildrenShortcut);
         connect(copySc, &QShortcut::activated, this, [view, copyRowText]() {

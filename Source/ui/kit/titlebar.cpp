@@ -195,7 +195,7 @@ TitleBar::TitleBar(QTabBar* tabs, QWidget* parent)
     menuButton_->setFixedSize(28, 28);
     menuButton_->setIconSize(QSize(16, 16));
     menuButton_->setPopupMode(QToolButton::InstantPopup);
-    menuButton_->setToolTip(zh("主菜单 (Alt)"));
+    menuButton_->setToolTip(zh("主菜单"));
     menuButton_->setAccessibleName(zh("主菜单"));
 
     homeButton_->setObjectName(QStringLiteral("homeTabButton"));

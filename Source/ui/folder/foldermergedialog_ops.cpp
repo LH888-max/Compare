@@ -1,5 +1,6 @@
 #include "foldermergedialog.h"
 
+#include "apptheme.h"
 #include "asynctaskhost.h"
 #include "foldercopy.h"
 #include "printbus.h"
@@ -57,19 +58,28 @@ bool pathInside(const QString& path, const QString& root)
 void FolderMergeDialog::browseLeft()
 {
     const QString chosen = QFileDialog::getExistingDirectory(this, text("选择左侧文件夹"), leftEdit_->text());
-    if (!chosen.isEmpty()) leftEdit_->setText(chosen);
+    if (!chosen.isEmpty()) {
+        leftEdit_->setText(chosen);
+        if (!baseEdit_->text().trimmed().isEmpty() && !rightEdit_->text().trimmed().isEmpty()) analyze();
+    }
 }
 
 void FolderMergeDialog::browseBase()
 {
     const QString chosen = QFileDialog::getExistingDirectory(this, text("选择基准文件夹"), baseEdit_->text());
-    if (!chosen.isEmpty()) baseEdit_->setText(chosen);
+    if (!chosen.isEmpty()) {
+        baseEdit_->setText(chosen);
+        if (!leftEdit_->text().trimmed().isEmpty() && !rightEdit_->text().trimmed().isEmpty()) analyze();
+    }
 }
 
 void FolderMergeDialog::browseRight()
 {
     const QString chosen = QFileDialog::getExistingDirectory(this, text("选择右侧文件夹"), rightEdit_->text());
-    if (!chosen.isEmpty()) rightEdit_->setText(chosen);
+    if (!chosen.isEmpty()) {
+        rightEdit_->setText(chosen);
+        if (!leftEdit_->text().trimmed().isEmpty() && !baseEdit_->text().trimmed().isEmpty()) analyze();
+    }
 }
 
 void FolderMergeDialog::browseOutput()
@@ -160,7 +170,7 @@ void FolderMergeDialog::choose(foldermerge::MergeChoice choice)
         selectedRows.insert(table_->currentRow());
     }
     if (selectedRows.isEmpty()) {
-        QMessageBox::information(this, text("尚未选择项目"), text("请先在结果表中选择一行或多行。"));
+        summaryLabel_->setText(text("请先在结果表中选择一行或多行后再设置裁决。"));
         return;
     }
     QList<int> rows = selectedRows.values();
@@ -211,6 +221,7 @@ bool FolderMergeDialog::entryMatchesFilter(const foldermerge::MergeEntry& entry)
 
 void FolderMergeDialog::rebuildTable()
 {
+    const bool dark = apptheme::isDark();
     table_->setRowCount(0);
     for (int i = 0; i < entries_.size(); ++i) {
         const foldermerge::MergeEntry& entry = entries_.at(i);
@@ -219,9 +230,26 @@ void FolderMergeDialog::rebuildTable()
         table_->insertRow(row);
         auto* pathItem = new QTableWidgetItem(entry.relativePath);
         pathItem->setData(Qt::UserRole, i);
+        auto* statusItem = new QTableWidgetItem(foldermerge::statusName(entry.status));
+        auto* choiceItem = new QTableWidgetItem(foldermerge::choiceName(entry.choice));
+        QColor tint;
+        if (entry.choice == foldermerge::Unresolved
+            || entry.status == foldermerge::Conflict
+            || entry.status == foldermerge::AddedConflict
+            || entry.status == foldermerge::DeleteConflict
+            || entry.status == foldermerge::ReadError) {
+            tint = dark ? QColor(127, 29, 29, 90) : QColor(254, 226, 226);
+        } else if (entry.status == foldermerge::Merged || entry.choice == foldermerge::UseMerged) {
+            tint = dark ? QColor(20, 83, 45, 90) : QColor(220, 252, 231);
+        }
+        if (tint.isValid()) {
+            pathItem->setBackground(tint);
+            statusItem->setBackground(tint);
+            choiceItem->setBackground(tint);
+        }
         table_->setItem(row, 0, pathItem);
-        table_->setItem(row, 1, new QTableWidgetItem(foldermerge::statusName(entry.status)));
-        table_->setItem(row, 2, new QTableWidgetItem(foldermerge::choiceName(entry.choice)));
+        table_->setItem(row, 1, statusItem);
+        table_->setItem(row, 2, choiceItem);
     }
 }
 
@@ -324,7 +352,6 @@ void FolderMergeDialog::execute()
                 return;
             }
             summaryLabel_->setText(text("三方文件夹合并已完成。"));
-            QMessageBox::information(this, text("合并完成"), text("三方文件夹合并已完成。"));
         },
         [this](int copied, int total, const QString& current) {
             const int pct = total > 0 ? static_cast<int>(qint64(copied) * 1000 / total) : 0;

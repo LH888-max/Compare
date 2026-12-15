@@ -35,8 +35,11 @@ void TextCompareDialog::dropFiles(const QStringList& paths, QWidget* target, con
         return;
     }
     if (inlineEditing_) {
-        setDropStatus(text("当前处于文本编辑模式，不能替换输入。请保存或放弃编辑，或在新会话中打开文件。"));
-        return;
+        if (hasInlineChanges()) {
+            setDropStatus(text("当前处于编辑模式且有未保存修改，不能直接替换输入。请先保存或放弃编辑，或在新会话中打开文件。"));
+            return;
+        }
+        leaveInline();
     }
     bool right = !inputPath(false).isEmpty() && inputPath(true).isEmpty();
     if (!pair && target) {
@@ -414,6 +417,11 @@ void TextCompareDialog::showFindBar(bool withReplace)
         lastFocusedRight_ = true;
     } else if (focus && (focus == leftPreview_ || leftPreview_->isAncestorOf(focus))) {
         lastFocusedRight_ = false;
+    }
+    TextPreviewEdit* focused = lastFocusedRight_ ? rightPreview_ : leftPreview_;
+    const QString selected = focused ? focused->textCursor().selectedText() : QString();
+    if (!selected.isEmpty() && !selected.contains(QChar(0x2029)) && selected.size() <= 200) {
+        findBar_->setNeedle(selected);
     }
     findBar_->open(withReplace);
     updateFindMatchSummary();

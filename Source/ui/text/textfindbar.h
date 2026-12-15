@@ -29,6 +29,7 @@ public:
     void closeBar();
 
     QString needle() const;
+    void setNeedle(const QString& text);
     QString replacement() const;
     bool caseSensitive() const;
     bool wholeWord() const;

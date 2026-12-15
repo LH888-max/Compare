@@ -297,7 +297,7 @@ void TextCompareDialog::setInlineDirty()
     } else if (inlineLeftSnapshot_.path.isEmpty() || inlineRightSnapshot_.path.isEmpty()) {
         editModeLabel_->setText(text("编辑 · 剪贴板"));
     } else {
-        editModeLabel_->setText(text("编辑 · 已保存"));
+        editModeLabel_->setText(text("实时编辑"));
     }
 }
 
@@ -535,28 +535,7 @@ void TextCompareDialog::applyInlineCompareResult(const textcompare::TextCompareR
     setRunning(false);
 }
 
-TextEditDialog* TextCompareDialog::createEditor()
-{
-    TextEditDialog* editor = new TextEditDialog(pathText(leftEdit_).trimmed(),
-                                                pathText(rightEdit_).trimmed(),
-                                                differences_, this);
-    editor->setCompareOptions(comparedOptions_);
-    connect(editor, &TextEditDialog::filesSaved, this, [this]() {
-        comparisonAvailable_ = false;
-        previewDocumentsLoaded_ = false;
-        model_->setRows({});
-        differenceBlockA_.clear();
-        differenceBlockB_.clear();
-        overview_->clearDifferences();
-        gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
-        showDifferencePreview(-1);
-        statusLabel_->setText(text("文本已保存，旧比较结果已失效；请重新开始文本比较。"));
-        setRunning(false);
-    });
-    return editor;
-}
-
-QPair<int, int> TextCompareDialog::currentDifferenceSection() const
+    QPair<int, int> TextCompareDialog::currentDifferenceSection() const
 {
     if (currentDifference_ < 0 || currentDifference_ >= differences_.size()) {
         return qMakePair(-1, 0);
@@ -580,28 +559,45 @@ QPair<int, int> TextCompareDialog::currentDifferenceSection() const
     return qMakePair(first, last - first + 1);
 }
 
-void TextCompareDialog::openSectionEditor(bool leftToRight)
+void TextCompareDialog::applyCurrentSectionCopy(bool leftToRight)
 {
-    if (inlineEditing_) {
-        applyHunkInline(currentDifference_, leftToRight);
-        return;
-    }
-    const QPair<int, int> section = currentDifferenceSection();
-    const bool canCopy = section.first >= 0 && section.second > 0
-        && comparisonAvailable_ && previewDocumentsLoaded_
-        && !maxDifferencesReached_ && !isComparisonRunning();
-    if (!canCopy) {
+    if (isComparisonRunning()) return;
+    const int row = currentDifference_;
+    if (row < 0 || row >= differences_.size()) {
         updateCopyActions();
         return;
     }
-    TextEditDialog* editor = createEditor();
-    if (!editor->copyDifferenceSection(section.first, section.second, leftToRight)) {
-        statusLabel_->setText(text("当前差异段无法完整复制；源文件未修改。"));
+    if (!inlineEditing_ && !loadInlineDocuments()) {
+        return;
     }
-    editor->show();
-    apptheme::applyWindowFrame(editor, apptheme::isDark());
-    editor->raise();
-    editor->activateWindow();
+    applyHunkInline(qBound(0, row, differences_.size() - 1), leftToRight);
+}
+
+void TextCompareDialog::attachAutoLiveEdit(bool equal)
+{
+    if (!alignController_) return;
+    textcompare::TextCompareResult result;
+    result.ok = true;
+    result.equal = equal;
+    result.maxDifferencesReached = maxDifferencesReached_;
+    result.differences = differences_;
+    result.progress.differencesFound = differencesFound_;
+
+    applyingInlineDocument_ = true;
+    leftPreview_->setPlainText(inlineLeftSnapshot_.text);
+    rightPreview_->setPlainText(inlineRightSnapshot_.text);
+    enterInlineBuffers();
+    alignController_->reset();
+    alignController_->setActive(true);
+    alignController_->syncLinearFromEditors(true);
+    const TextAlignController::RecompareOutput aligned = alignController_->applyCompareResult(
+        result, true, true, true);
+    differenceBlockA_ = aligned.diffBlocksA;
+    differenceBlockB_ = aligned.diffBlocksB;
+    leftPreview_->document()->setModified(false);
+    rightPreview_->document()->setModified(false);
+    applyingInlineDocument_ = false;
+    setInlineDirty();
 }
 
 void TextCompareDialog::previewSingleSide(bool rightSide, const QString& path)

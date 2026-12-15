@@ -26,19 +26,7 @@ void CompareWindow::finishClose()
 
 QString CompareWindow::workflowTitle(const QString& workflowId) const
 {
-    if (workflowId == QLatin1String("binary")) return text("二进制比较");
-    if (workflowId == QLatin1String("folder")) return text("文件夹比较");
-    if (workflowId == QLatin1String("foldersync")) return text("文件夹同步");
-    if (workflowId == QLatin1String("text")) return text("文本比较");
-    if (workflowId == QLatin1String("merge")) return text("三方文本合并");
-    if (workflowId == QLatin1String("foldermerge")) return text("三方文件夹合并");
-    if (workflowId == QLatin1String("image")) return text("图像比较");
-    if (workflowId == QLatin1String("archive")) return text("压缩包比较");
-    if (workflowId == QLatin1String("table")) return text("表格比较");
-    if (workflowId == QLatin1String("executable")) return text("EXE / DLL 信息比较");
-    if (workflowId == QLatin1String("media")) return text("媒体标签比较");
-    if (workflowId == QLatin1String("registry")) return text("注册表比较");
-    return QString();
+    return workflowfactory::workflowTitle(workflowId);
 }
 
 QString CompareWindow::nextSessionTitle(const QString& workflowId) const
@@ -156,6 +144,7 @@ void CompareWindow::addSession(const QString& sessionId,
     session.savedPath = savedPath;
     session.locked = locked;
     session.dirty = false;
+    session.trackParamDirty = !savedPath.isEmpty();
     sessions_.append(session);
     if (contract) {
         contract->setWorkflowSessionId(sessionId);
@@ -261,7 +250,7 @@ void CompareWindow::updateSessionTab(int index)
         return;
     }
     const OpenSession& session = sessions_.at(index);
-    const bool dirty = session.dirty || pageHasUnsavedEdits(session);
+    const bool dirty = hasBlockingParamDirty(session) || pageHasUnsavedEdits(session);
     const bool running = taskRunning(session);
     const QString label = (running ? text("[比较中] ") : QString())
         + (session.locked ? text("[锁定] ") : QString())
@@ -301,6 +290,11 @@ bool CompareWindow::pageHasUnsavedEdits(const OpenSession& session) const
     return session.contract && session.contract->hasUnsavedChanges();
 }
 
+bool CompareWindow::hasBlockingParamDirty(const OpenSession& session) const
+{
+    return session.trackParamDirty && session.dirty;
+}
+
 void CompareWindow::focusSession(OpenSession& session)
 {
     QWidget* target = 0;
@@ -308,10 +302,9 @@ void CompareWindow::focusSession(OpenSession& session)
         target = session.page->findChild<QWidget*>(session.focusObjectName);
     }
     if (!target) {
-        const QVector<WorkspaceControl> controls = workspaceControls(session.workflowId);
-        if (!controls.isEmpty()) {
-            target = session.page->findChild<QWidget*>(
-                QString::fromLatin1(controls.constFirst().objectName));
+        const QString primaryFocus = workflowfactory::primaryFocusObjectName(session.workflowId);
+        if (!primaryFocus.isEmpty()) {
+            target = session.page->findChild<QWidget*>(primaryFocus);
         }
     }
     if (target && target->isEnabled()) {
@@ -335,13 +328,6 @@ bool CompareWindow::activateSession(int index)
         updateSessionTab(index);
         focusSession(sessions_[index]);
         return true;
-    }
-
-    if (previousIndex >= 0
-        && sessions_.at(previousIndex).workflowId == QLatin1String("text")
-        && sessions_.at(previousIndex).contract
-        && sessions_.at(previousIndex).contract->isBusy()) {
-        sessions_.at(previousIndex).contract->requestCancel();
     }
 
     captureSessionState(previousIndex);
@@ -393,10 +379,10 @@ void CompareWindow::closeSession(int index)
                 return;
             }
         }
-    } else if (session.dirty
+    } else if (hasBlockingParamDirty(session)
                && QMessageBox::question(this,
                                         text("关闭未保存会话"),
-                                        text("该会话包含未保存的参数修改。关闭并放弃这些修改吗？"),
+                                        text("该已保存会话包含未保存的参数修改。关闭并放弃这些修改吗？"),
                                         QMessageBox::Yes | QMessageBox::No,
                                         QMessageBox::No) != QMessageBox::Yes) {
         return;
@@ -529,33 +515,8 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
         openArchiveFiles(leftPath, rightPath);
     };
 
-    if (workflowId == QLatin1String("binary")) {
-        return workflowfactory::createBinaryPage(workflowStack_, appMenus_, bridge);
-    }
-    if (workflowId == QLatin1String("folder")
-        || workflowId == QLatin1String("foldersync")
-        || workflowId == QLatin1String("foldermerge")) {
-        return workflowfactory::createFolderPage(workflowId, initLeft, initRight,
-                                                 workflowStack_, appMenus_, bridge);
-    }
-    if (workflowId == QLatin1String("text") || workflowId == QLatin1String("merge")) {
-        return workflowfactory::createTextPage(workflowId, initLeft, initRight,
-                                               workflowStack_, appMenus_, bridge);
-    }
-    if (workflowId == QLatin1String("image")) {
-        return workflowfactory::createImagePage(initLeft, initRight, workflowStack_, appMenus_);
-    }
-    if (workflowId == QLatin1String("table")) {
-        return workflowfactory::createTablePage(initLeft, initRight, workflowStack_, appMenus_);
-    }
-    if (workflowId == QLatin1String("archive")
-        || workflowId == QLatin1String("executable")
-        || workflowId == QLatin1String("media")
-        || workflowId == QLatin1String("registry")) {
-        return workflowfactory::createViewerPage(workflowId, initLeft, initRight,
-                                                 workflowStack_, appMenus_, bridge);
-    }
-    return 0;
+    return workflowfactory::createWorkflowPage(
+        workflowId, initLeft, initRight, workflowStack_, appMenus_, bridge);
 }
 
 void CompareWindow::setViewActions(const QString& workflowId, QWidget* page)
@@ -743,7 +704,12 @@ void CompareWindow::saveActiveOrSession()
         wf->saveUnsavedChanges();
         return;
     }
-    saveSession();
+    const int idx = activeSessionIndex();
+    if (idx >= 0 && !sessions_.at(idx).savedPath.isEmpty()) {
+        saveSession();
+        return;
+    }
+    showStatus(text("当前没有未保存的文件修改；如需保存会话配置，请使用菜单「会话 → 保存会话」。"), 5000);
 }
 
 
@@ -757,7 +723,6 @@ void CompareWindow::printActivePage(bool exportPdf)
         exportPdf ? wf->promptWorkflowExportPdf() : wf->printWorkflowPreview();
         return;
     }
-    QMessageBox::information(this, text(exportPdf ? "导出 PDF" : "打印预览"),
-                             text("当前视图暂不支持直接打印或导出 PDF，可使用页面内的报告导出功能。"));
+    showStatus(text("当前视图暂不支持直接打印或导出 PDF，可使用页面内的报告导出功能。"), 6000);
 }
 

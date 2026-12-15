@@ -19,7 +19,7 @@
 
 using namespace comparetask;
 
-class TaskFrameworkTest final : public QObject {
+class AsyncTaskHostTest final : public QObject {
     Q_OBJECT
 
 private slots:
@@ -38,7 +38,7 @@ private slots:
     void runTable();
 };
 
-void TaskFrameworkTest::asyncHostLifecycleAndProgress()
+void AsyncTaskHostTest::asyncHostLifecycleAndProgress()
 {
     AsyncTaskHost host;
     QSignalSpy busySpy(&host, &AsyncTaskHost::busyChanged);
@@ -88,7 +88,7 @@ void TaskFrameworkTest::asyncHostLifecycleAndProgress()
     QCOMPARE(finishedSpy.first().at(1).toBool(), false);
 }
 
-void TaskFrameworkTest::asyncHostRejectsConcurrentStart()
+void AsyncTaskHostTest::asyncHostRejectsConcurrentStart()
 {
     AsyncTaskHost host;
     QSemaphore started;
@@ -118,7 +118,7 @@ void TaskFrameworkTest::asyncHostRejectsConcurrentStart()
     QVERIFY(!host.isRunning());
 }
 
-void TaskFrameworkTest::asyncHostDestructorCancelsSafely()
+void AsyncTaskHostTest::asyncHostDestructorCancelsSafely()
 {
     QSemaphore started;
     std::atomic_bool observedCancel{false};
@@ -137,7 +137,7 @@ void TaskFrameworkTest::asyncHostDestructorCancelsSafely()
     QVERIFY(observedCancel.load(std::memory_order_acquire));
 }
 
-void TaskFrameworkTest::dropTargetSide()
+void AsyncTaskHostTest::dropTargetSide()
 {
     bincompare::BinaryDropRequest request;
     request.paths = {QStringLiteral("left.bin")};
@@ -152,7 +152,7 @@ void TaskFrameworkTest::dropTargetSide()
     QVERIFY(decision.error.isEmpty());
 }
 
-void TaskFrameworkTest::dropUnsafe()
+void AsyncTaskHostTest::dropUnsafe()
 {
     bincompare::BinaryDropRequest running;
     running.paths = {QStringLiteral("left.bin")};
@@ -172,7 +172,7 @@ void TaskFrameworkTest::dropUnsafe()
     QVERIFY(tooManyDecision.error.contains(QStringLiteral("最多")));
 }
 
-void TaskFrameworkTest::threadCancel()
+void AsyncTaskHostTest::threadCancel()
 {
     QTemporaryDir temp;
     QVERIFY(temp.isValid());
@@ -225,7 +225,7 @@ void TaskFrameworkTest::threadCancel()
     QVERIFY(finishedError.isEmpty());
 }
 
-void TaskFrameworkTest::requestIdentity()
+void AsyncTaskHostTest::requestIdentity()
 {
     QTemporaryDir temp;
     QVERIFY(temp.isValid());
@@ -257,7 +257,7 @@ void TaskFrameworkTest::requestIdentity()
     QVERIFY(error.contains(QStringLiteral("会话")));
 }
 
-void TaskFrameworkTest::resultGeneration()
+void AsyncTaskHostTest::resultGeneration()
 {
     QTemporaryDir temp;
     QVERIFY(temp.isValid());
@@ -304,7 +304,7 @@ void TaskFrameworkTest::resultGeneration()
     QCOMPARE(result.comparison.differences.size(), 2);
 }
 
-void TaskFrameworkTest::resultFields()
+void AsyncTaskHostTest::resultFields()
 {
     QTemporaryDir temp;
     QVERIFY(temp.isValid());
@@ -379,7 +379,7 @@ void TaskFrameworkTest::resultFields()
     QCOMPARE(difference.textB, QStringLiteral("right"));
 }
 
-void TaskFrameworkTest::invalidInput()
+void AsyncTaskHostTest::invalidInput()
 {
     texttask::TextTaskRequest request;
     request.taskId = QStringLiteral("task-failed");
@@ -424,7 +424,7 @@ void TaskFrameworkTest::invalidInput()
     QVERIFY(!result.comparison.error.isEmpty());
 }
 
-void TaskFrameworkTest::sharedCancel()
+void AsyncTaskHostTest::sharedCancel()
 {
     QTemporaryDir temp;
     QVERIFY(temp.isValid());
@@ -486,7 +486,7 @@ void TaskFrameworkTest::sharedCancel()
     QVERIFY(result.comparison.canceled);
 }
 
-void TaskFrameworkTest::cancelInvalid()
+void AsyncTaskHostTest::cancelInvalid()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
@@ -527,7 +527,7 @@ void TaskFrameworkTest::cancelInvalid()
     QVERIFY(result.comparison.canceled);
 }
 
-void TaskFrameworkTest::runTable()
+void AsyncTaskHostTest::runTable()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
@@ -567,5 +567,5 @@ void TaskFrameworkTest::runTable()
     QVERIFY(canceledResult.canceled);
 }
 
-QTEST_MAIN(TaskFrameworkTest)
-#include "test_taskframework.moc"
+QTEST_MAIN(AsyncTaskHostTest)
+#include "test_asynctaskhost.moc"

@@ -28,6 +28,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSet>
+#include <QShortcut>
 #include <QTableView>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -380,10 +381,21 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
     connect(startButton_, &QPushButton::clicked, this, &MediaCompareDialog::startCompare);
     connect(cancelButton_, &QPushButton::clicked, this, &MediaCompareDialog::cancelCompare);
     connect(exportButton_, &QPushButton::clicked, this, &MediaCompareDialog::exportReport);
-    connect(differencesOnlyCheck_, &QCheckBox::toggled,
-            this, &MediaCompareDialog::populateTable);
-    connect(allButton_, &QToolButton::clicked, this, [this]() { differencesOnlyCheck_->setChecked(false); allButton_->setChecked(true); differencesButton_->setChecked(false); });
-    connect(differencesButton_, &QToolButton::clicked, this, [this]() { differencesOnlyCheck_->setChecked(true); differencesButton_->setChecked(true); allButton_->setChecked(false); });
+    connect(differencesOnlyCheck_, &QCheckBox::toggled, this, [this](bool checked) {
+        allButton_->setChecked(!checked);
+        differencesButton_->setChecked(checked);
+        populateTable();
+    });
+    connect(allButton_, &QToolButton::clicked, this, [this]() { differencesOnlyCheck_->setChecked(false); });
+    connect(differencesButton_, &QToolButton::clicked, this, [this]() { differencesOnlyCheck_->setChecked(true); });
+    auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
+    focusFilterSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(focusFilterSc, &QShortcut::activated, this, [this]() {
+        if (quickFilterEdit_) {
+            quickFilterEdit_->setFocus(Qt::ShortcutFocusReason);
+            quickFilterEdit_->selectAll();
+        }
+    });
     connect(coverButton_, &QToolButton::toggled, coverPanel_, &QWidget::setVisible);
     connect(swapButton_, &QToolButton::clicked, this, &MediaCompareDialog::swapSides);
     workflowux::configureExport(exportButton_, text("全部已读取的媒体标签和流字段"));

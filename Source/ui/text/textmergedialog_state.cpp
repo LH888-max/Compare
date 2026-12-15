@@ -136,11 +136,13 @@ void TextMergeDialog::dropFiles(const QStringList& paths, std::optional<int> slo
         setInputPath(1, paths.at(0));
         setInputPath(0, paths.at(1));
         setInputPath(2, paths.at(2));
+        if (!outputEdit_->document()->isModified() && !choicesModified_) startMerge();
         return;
     }
     if (paths.size() == 2) {
         setInputPath(1, paths.at(0));
         setInputPath(2, paths.at(1));
+        if (!outputEdit_->document()->isModified() && !choicesModified_) startMerge();
         return;
     }
     int targetSlot = slot.value_or(-1);
@@ -150,6 +152,10 @@ void TextMergeDialog::dropFiles(const QStringList& paths, std::optional<int> slo
         else targetSlot = 2;
     }
     setInputPath(targetSlot, paths.first());
+    if (!inputPath(1).isEmpty() && !inputPath(2).isEmpty()
+        && !outputEdit_->document()->isModified() && !choicesModified_) {
+        startMerge();
+    }
 }
 
 QJsonObject TextMergeDialog::sessionState() const
@@ -409,6 +415,10 @@ void TextMergeDialog::browseBase()
     if (!path.isEmpty()) {
         baseEdit_->setText(path);
         loadSourcePreview(path, basePreview_);
+        if (!leftEdit_->text().trimmed().isEmpty() && !rightEdit_->text().trimmed().isEmpty()
+            && !outputEdit_->document()->isModified() && !choicesModified_) {
+            startMerge();
+        }
     }
 }
 
@@ -418,6 +428,10 @@ void TextMergeDialog::browseLeft()
     if (!path.isEmpty()) {
         leftEdit_->setText(path);
         loadSourcePreview(path, leftPreview_);
+        if (!rightEdit_->text().trimmed().isEmpty()
+            && !outputEdit_->document()->isModified() && !choicesModified_) {
+            startMerge();
+        }
     }
 }
 
@@ -427,6 +441,10 @@ void TextMergeDialog::browseRight()
     if (!path.isEmpty()) {
         rightEdit_->setText(path);
         loadSourcePreview(path, rightPreview_);
+        if (!leftEdit_->text().trimmed().isEmpty()
+            && !outputEdit_->document()->isModified() && !choicesModified_) {
+            startMerge();
+        }
     }
 }
 
@@ -437,7 +455,7 @@ void TextMergeDialog::startMerge()
     const QString leftPath = leftEdit_->text().trimmed();
     const QString rightPath = rightEdit_->text().trimmed();
     if (leftPath.isEmpty() || rightPath.isEmpty()) {
-        QMessageBox::warning(this, text("缺少文件"), text("请至少选择左侧和右侧文本文件（基准留空将按两方合并）。"));
+        statusLabel_->setText(text("请至少选择左侧和右侧文本文件（基准留空将按两方合并）。"));
         return;
     }
     textmerge::TextMergeOptions options;

@@ -388,11 +388,25 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
 
     for (auto* edit : {leftEdit_, rightEdit_, includeEdit_, excludeEdit_, rulesIgnoreRegexEdit_})
         connect(edit, &QLineEdit::textChanged, this, &FolderCompareDialog::inputsChanged);
+    for (auto* edit : {includeEdit_, excludeEdit_, rulesIgnoreRegexEdit_}) {
+        connect(edit, &QLineEdit::returnPressed, this, [this]() {
+            if (!busy() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+                startCompare();
+            }
+        });
+    }
     for (auto* box : {exactCheck_, hiddenCheck_, emptyDirsCheck_, modifiedTimeCheck_,
                       ignoreDstCheck_, rulesCompareCheck_, rulesIgnoreWsCheck_,
                       rulesIgnoreCaseCheck_, rulesIgnoreEolCheck_, rulesIgnoreCommentsCheck_,
-                      rulesStructuredCheck_, expandArchivesCheck_, syncBackupCheck_})
-        connect(box, &QCheckBox::toggled, this, &FolderCompareDialog::inputsChanged);
+                      rulesStructuredCheck_, expandArchivesCheck_, syncBackupCheck_}) {
+        connect(box, &QCheckBox::toggled, this, [this, box](bool) {
+            emit inputsChanged();
+            if (box != syncBackupCheck_ && !busy() && !entries_.isEmpty()
+                && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+                startCompare();
+            }
+        });
+    }
     connect(rulesCompareCheck_, &QCheckBox::toggled, this, [this](bool checked) {
         const bool enableSub = checked && !busy();
         for (QCheckBox* sub : {rulesIgnoreWsCheck_, rulesIgnoreCaseCheck_,
@@ -460,12 +474,39 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
         pairedResults_->refreshNavigation();
     });
     connect(refreshButton_, &QPushButton::clicked, this, &FolderCompareDialog::startCompare);
-    connect(table_, &QTableView::clicked, this, [this](const QModelIndex& index) {
-        if (model_->toggleDirectory(index.row())) pairedResults_->refreshNavigation();
+    auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
+    focusFilterSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(focusFilterSc, &QShortcut::activated, this, [this]() {
+        if (quickFilterEdit_) {
+            quickFilterEdit_->setFocus(Qt::ShortcutFocusReason);
+            quickFilterEdit_->selectAll();
+        }
     });
-    connect(pairedResults_->rightView(), &QTableView::clicked, this, [this](const QModelIndex& index) {
-        if (model_->toggleDirectory(index.row())) pairedResults_->refreshNavigation();
+    auto* toggleDirSc = new QShortcut(QKeySequence(Qt::Key_Space), pairedResults_);
+    toggleDirSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(toggleDirSc, &QShortcut::activated, this, [this]() {
+        const QModelIndex cur = table_->currentIndex();
+        if (cur.isValid() && model_->toggleDirectory(cur.row())) {
+            pairedResults_->refreshNavigation();
+        }
     });
+    auto* deleteSc = new QShortcut(QKeySequence(Qt::Key_Delete), pairedResults_);
+    deleteSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(deleteSc, &QShortcut::activated, this, [this]() {
+        if (busy()) return;
+        QWidget* focus = QApplication::focusWidget();
+        const bool rightFocus = focus
+            && (focus == pairedResults_->rightView()
+                || pairedResults_->rightView()->isAncestorOf(focus));
+        if (rightFocus) deleteSelectedRight();
+        else deleteSelectedLeft();
+    });
+    auto* copyRightSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+Right")), this);
+    copyRightSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(copyRightSc, &QShortcut::activated, this, &FolderCompareDialog::copyRightSide);
+    auto* copyLeftSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+Left")), this);
+    copyLeftSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(copyLeftSc, &QShortcut::activated, this, &FolderCompareDialog::copyLeftSide);
     connect(exportButton_, &QPushButton::clicked, this, &FolderCompareDialog::exportReport);
     connect(copyToLeftButton_, &QPushButton::clicked, this, &FolderCompareDialog::copyLeftSide);
     connect(copyToRightButton_, &QPushButton::clicked, this, &FolderCompareDialog::copyRightSide);

@@ -9,7 +9,6 @@
 #include "textsyntax.h"
 #include "apptheme.h"
 #include "diffoverviewwidget.h"
-#include "texteditdialog.h"
 #include "workflowux.h"
 
 #include <QApplication>
@@ -971,23 +970,22 @@ int main(int argc, char* argv[])
                  "File Info should restore after optional review")) {
         return 1;
     }
-    if (!require(textDetailsAction->isCheckable() && !textDetailsAction->isChecked()
-                     && !detailArea->isVisible(),
-                 "Text Details should default hidden and return its height to the text workspace")) {
-        return 1;
-    }
-    textDetailsAction->setChecked(true);
-    app.processEvents();
-    if (!require(textDetailsAction->isChecked() && detailArea->isVisible()
-                     && detailArea->height() >= 50
+    if (!require(textDetailsAction->isCheckable() && textDetailsAction->isChecked()
+                     && detailArea->isVisible() && detailArea->height() >= 50
                      && dialog.findChild<QPlainTextEdit*>(QStringLiteral("textDetailAlignView")) != nullptr,
-                 "Text Details should restore the optional detail height")) {
+                 "Text Details should default visible with aligned char-diff bar")) {
         return 1;
     }
     textDetailsAction->setChecked(false);
     app.processEvents();
     if (!require(!textDetailsAction->isChecked() && !detailArea->isVisible(),
-                 "Text Details should hide again after optional review")) {
+                 "Text Details should hide when toggled off")) {
+        return 1;
+    }
+    textDetailsAction->setChecked(true);
+    app.processEvents();
+    if (!require(textDetailsAction->isChecked() && detailArea->isVisible(),
+                 "Text Details should restore when toggled back on")) {
         return 1;
     }
     const int paneWidthWithThumbnail = leftPane->width() + rightPane->width();
@@ -1343,7 +1341,7 @@ int main(int argc, char* argv[])
                          && statusIcon->text() == QString::fromUtf8("≠")
                          && status->text() == QString::fromUtf8("2 个差异段")
                          && comparisonState->text() == QString::fromUtf8("差异")
-                         && editMode->text() == QString::fromUtf8("只读")
+                         && editMode->text() == QString::fromUtf8("实时编辑")
                          && loadTime->text().startsWith(QString::fromUtf8("用时 "))
                          && loadTime->text().endsWith(QString::fromUtf8(" 秒"))
                          && isInside(*statusBar, statusIcon)
@@ -1416,7 +1414,7 @@ int main(int argc, char* argv[])
                 && selection.format.property(QTextFormat::FullWidthSelection).toBool()
                 && selection.format.background().style() == Qt::BDiagPattern);
     }
-    failures += !require(leftPreview->isReadOnly() && rightPreview->isReadOnly()
+    failures += !require(!leftPreview->isReadOnly() && !rightPreview->isReadOnly()
                          && leftPreview->toPlainText() == QString::fromUtf8(leftTextFixture)
                          && rightPreview->toPlainText() == QString::fromUtf8(expectedRightPreview)
                          && !leftPreview->extraSelections().isEmpty()
@@ -1424,7 +1422,7 @@ int main(int argc, char* argv[])
                          && leftDifferenceFullWidth && rightMissingHatched
                          && leftPreview->textCursor().blockNumber() == 1
                          && position->text().contains(QString::fromUtf8("差异 1 / 6")),
-                         "main text workspace should show full-width differences and a hatched missing-side row");
+                         "main text workspace should enter live-edit mode with full-width differences and hatched missing-side row");
     const int markedBlock = 10;
     filterAll->click();
     app.processEvents();
@@ -1478,17 +1476,17 @@ int main(int argc, char* argv[])
                          "Clear Text Bookmarks should remove every marker with Chinese feedback");
     leftPreview->setFocus();
     leftPreview->setTextCursor(QTextCursor(
-        leftPreview->document()->findBlockByNumber(1)));
+        leftPreview->document()->findBlockByNumber(4)));
     toggleBookmark3Action->trigger();
     rightPreview->setFocus();
     rightPreview->setTextCursor(QTextCursor(
-        rightPreview->document()->findBlockByNumber(1)));
+        rightPreview->document()->findBlockByNumber(4)));
     toggleBookmark4Action->trigger();
     app.processEvents();
     failures += !require(dialog.textBookmarks().size() == 1
                          && dialog.textBookmarks().constFirst().first == 4
-                         && dialog.textBookmarks().constFirst().second == quint64(2),
-                         "both sides of a one-sided aligned row should share one comparison-line bookmark");
+                         && dialog.textBookmarks().constFirst().second == quint64(5),
+                         "both sides of an aligned row should share one comparison-line bookmark");
     clearBookmarksAction->trigger();
     app.processEvents();
     filterAll->click();
@@ -1518,6 +1516,13 @@ int main(int argc, char* argv[])
     QTest::mouseClick(rightPreview->viewport(), Qt::LeftButton, Qt::NoModifier,
                       rightPreview->cursorRect(QTextCursor(manualTargetBlock)).center());
     app.processEvents();
+    const int remappedBlock = exactBlock(leftPreview, manualSourceFirstText);
+    if (remappedBlock >= 0) {
+        leftPreview->setTextCursor(QTextCursor(
+            leftPreview->document()->findBlockByNumber(remappedBlock)));
+        leftPreview->centerCursor();
+        app.processEvents();
+    }
     const QImage leftManualMarkerImage = leftLineNumbers->grab().toImage().convertToFormat(
         QImage::Format_ARGB32);
     const QImage rightManualMarkerImage = rightLineNumbers->grab().toImage().convertToFormat(
@@ -1825,7 +1830,7 @@ int main(int argc, char* argv[])
                              == QString::fromUtf8("将当前差异段复制到右侧")
                          && copySectionRightToLeft->accessibleName()
                              == QString::fromUtf8("将当前差异段复制到左侧")
-                         && copySectionLeftToRight->toolTip().contains(QString::fromUtf8("有界编辑器"))
+                         && copySectionLeftToRight->toolTip().contains(QString::fromUtf8("就地采纳"))
                          && leftPreview->document()->blockCount()
                              == rightPreview->document()->blockCount()
                          && leftLineDetail->geometry().width()
@@ -2341,25 +2346,24 @@ int main(int argc, char* argv[])
     if (holdMilliseconds > 0) QTest::qWait(holdMilliseconds);
     if (sectionCopyRight) sectionCopyRight->click();
     app.processEvents();
-    TextEditDialog* sectionEditor = sectionDialog.findChild<TextEditDialog*>();
-    QPlainTextEdit* sectionRightEditor = sectionEditor
-        ? sectionEditor->findChild<QPlainTextEdit*>(QStringLiteral("rightTextEditor")) : 0;
-    QPushButton* sectionSaveRight = sectionEditor
-        ? sectionEditor->findChild<QPushButton*>(QStringLiteral("saveRightTextButton")) : 0;
+    QPlainTextEdit* sectionRightPreview = sectionDialog.findChild<QPlainTextEdit*>(
+        QStringLiteral("textRightPreview"));
+    QToolButton* sectionSaveRight = sectionDialog.findChild<QToolButton*>(
+        QStringLiteral("textRightPathSavePlaceholder"));
     const QString adoptedSection = QStringLiteral(
         "same\nleft-one\nleft-two\nsame\nright-last\n");
-    failures += !require(sectionEditor && sectionEditor->isVisible()
-                         && sectionRightEditor
-                         && sectionRightEditor->toPlainText() == adoptedSection,
-                         "one arrow action should adopt the adjacent two-line section but not the later difference");
+    failures += !require(sectionDialog.property("textInlineEditing").toBool()
+                         && sectionRightPreview
+                         && sectionRightPreview->toPlainText() == adoptedSection,
+                         "one arrow action should adopt the adjacent two-line section inline without spawning a legacy popup");
     if (sectionSaveRight) sectionSaveRight->click();
     app.processEvents();
     failures += !require(readFile(sectionRightPath) == adoptedSection.toUtf8()
-                         && sectionTable->model()->rowCount() == 0
+                         && !sectionDialog.hasUnsavedChanges()
+                         && sectionTable->model()->rowCount() == 1
                          && sectionStatus
-                         && sectionStatus->text().contains(QString::fromUtf8("旧比较结果已失效"))
-                         && !sectionToolbarCopy->isEnabled(),
-                         "saving the adopted section should update the file and invalidate the stale main result");
+                         && sectionToolbarCopy->isEnabled(),
+                         "saving the inline adopted section should update the file and keep live diff in sync");
 
     const QString limitedLeftPath = directory.filePath(QStringLiteral("limited-left.txt"));
     const QString limitedRightPath = directory.filePath(QStringLiteral("limited-right.txt"));
@@ -2536,18 +2540,15 @@ int main(int argc, char* argv[])
         app.processEvents();
         const bool leftDrivesRight = leftHorizontal->maximum() > 0
             && leftVertical->maximum() > 0
-            && qAbs(rightHorizontal->value() * leftHorizontal->maximum()
-                    - leftHorizontal->value() * rightHorizontal->maximum())
-                <= qMax(1, leftHorizontal->maximum())
+            && rightHorizontal->value() == qMin(leftHorizontal->value(), rightHorizontal->maximum())
             && qAbs(rightVertical->value() * leftVertical->maximum()
                     - leftVertical->value() * rightVertical->maximum())
                 <= qMax(1, leftVertical->maximum());
         rightHorizontal->setValue(rightHorizontal->maximum() * 2 / 3);
         rightVertical->setValue(rightVertical->maximum() * 3 / 4);
         app.processEvents();
-        const bool rightDrivesLeft = qAbs(leftHorizontal->value() * rightHorizontal->maximum()
-                    - rightHorizontal->value() * leftHorizontal->maximum())
-                <= qMax(1, rightHorizontal->maximum())
+        const bool rightDrivesLeft =
+            leftHorizontal->value() == qMin(rightHorizontal->value(), leftHorizontal->maximum())
             && qAbs(leftVertical->value() * rightVertical->maximum()
                     - rightVertical->value() * leftVertical->maximum())
                 <= qMax(1, rightVertical->maximum());
@@ -2641,7 +2642,7 @@ int main(int argc, char* argv[])
     app.processEvents();
     failures += !require(inlineLeftPreview && !inlineLeftPreview->document()->isModified()
                          && inlineLeftSave && !inlineLeftSave->isEnabled()
-                         && inlineEditMode->text().contains(QString::fromUtf8("已保存"))
+                         && inlineEditMode->text() == QString::fromUtf8("实时编辑")
                          && QString::fromUtf8(readFile(inlineLeftPath))
                              == inlineLeftText + inlineAddedText,
                          "main-pane save should atomically persist only the modified side");

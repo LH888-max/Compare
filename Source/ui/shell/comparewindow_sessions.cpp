@@ -34,21 +34,28 @@ void CompareWindow::forgetSession(const QString& path)
     emit homeListsChanged();
 }
 
-bool CompareWindow::currentBinarySession(bincompare::CompareSession* session) const
+bool CompareWindow::currentBinaryState(QJsonObject* state) const
 {
-    if (!session) {
+    if (!state) {
         return false;
     }
+    const auto extract = [&](QWidget* page) {
+        const QJsonObject st = workflowState(QStringLiteral("binary"), page);
+        if (st.value(QStringLiteral("binaryLeftPath")).toString().trimmed().isEmpty()
+            || st.value(QStringLiteral("binaryRightPath")).toString().trimmed().isEmpty()) {
+            return false;
+        }
+        *state = st;
+        return true;
+    };
     const int activeIdx = activeSessionIndex();
     if (activeIdx >= 0 && sessions_.at(activeIdx).workflowId == QLatin1String("binary")
         && workflowStack_ && workflowStack_->currentWidget() == sessions_.at(activeIdx).page) {
-        return parseBinarySessionFromState(
-            workflowState(QStringLiteral("binary"), sessions_.at(activeIdx).page), session);
+        return extract(sessions_.at(activeIdx).page);
     }
     for (int i = sessions_.size() - 1; i >= 0; --i) {
         if (sessions_.at(i).workflowId == QLatin1String("binary") && sessions_.at(i).page) {
-            if (parseBinarySessionFromState(
-                    workflowState(QStringLiteral("binary"), sessions_.at(i).page), session)) {
+            if (extract(sessions_.at(i).page)) {
                 return true;
             }
         }
@@ -56,81 +63,91 @@ bool CompareWindow::currentBinarySession(bincompare::CompareSession* session) co
     return false;
 }
 
-bool CompareWindow::autoSavedSession(bincompare::CompareSession* session) const
+bool CompareWindow::currentAutoSession(QString* workflowId,
+                                         QString* title,
+                                         QJsonObject* state) const
 {
-    return settingsstore::readAutoBinarySession(session);
-}
-
-bool CompareWindow::readWorkflowSessionFile(
-    const QString& path,
-    bincompare::WorkflowSession* session,
-    bool* legacy,
-    QString* error) const
-{
-    if (!session || !legacy) {
-        if (error) *error = text("会话输出参数无效。");
+    if (!workflowId || !title || !state) {
         return false;
     }
-
-    QString workflowError;
-    if (bincompare::loadWorkflowSession(path, session, &workflowError)) {
-        *legacy = false;
+    const auto extract = [&](const OpenSession& s) {
+        if (!s.page) {
+            return false;
+        }
+        const QJsonObject st = workflowState(s.workflowId, s.page);
+        const QStringList paths = workflowfactory::visibleSessionPaths(s.workflowId, st);
+        if (paths.value(0).trimmed().isEmpty() || paths.value(1).trimmed().isEmpty()) {
+            return false;
+        }
+        *workflowId = s.workflowId;
+        *title = text("上次") + workflowTitle(s.workflowId);
+        *state = st;
+        return true;
+    };
+    const int activeIdx = activeSessionIndex();
+    if (activeIdx >= 0 && workflowStack_
+        && workflowStack_->currentWidget() == sessions_.at(activeIdx).page
+        && extract(sessions_.at(activeIdx))) {
         return true;
     }
-
-    bincompare::CompareSession binarySession;
-    QString binaryError;
-    if (bincompare::loadCompareSession(path, &binarySession, &binaryError)) {
-        session->sessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        session->workflowId = QStringLiteral("binary");
-        const QFileInfo info(path);
-        session->title = info.completeBaseName().isEmpty()
-            ? text("二进制比较") : info.completeBaseName();
-        session->state = legacyBinaryState(binarySession);
-        session->locked = false;
-        *legacy = true;
-        return true;
-    }
-
-    if (error) {
-        *error = workflowError + text("；旧版二进制会话检查：") + binaryError;
+    for (int i = sessions_.size() - 1; i >= 0; --i) {
+        if (extract(sessions_.at(i))) {
+            return true;
+        }
     }
     return false;
 }
 
-bool CompareWindow::applyBinarySession(const bincompare::CompareSession& session,
-                                       const QString& statusText)
+bool CompareWindow::autoSavedSessionState(QJsonObject* state) const
 {
+    return settingsstore::readAutoBinarySessionState(state);
+}
+
+bool CompareWindow::applyAutoSessionState(const QString& workflowId,
+                                          const QJsonObject& state,
+                                          const QString& statusText,
+                                          bool autoCompare)
+{
+    const QString targetWf = workflowId.trimmed().isEmpty()
+        ? QStringLiteral("binary") : workflowId.trimmed();
     int idx = activeSessionIndex();
-    bool reuse = idx >= 0 && sessions_.at(idx).workflowId == QLatin1String("binary")
+    bool reuse = idx >= 0 && sessions_.at(idx).workflowId == targetWf
         && workflowStack_ && workflowStack_->currentWidget() == sessions_.at(idx).page
         && sessions_.at(idx).contract && !sessions_.at(idx).contract->isBusy()
         && !sessions_.at(idx).contract->hasUnsavedChanges();
     if (reuse) {
         const QJsonObject st = sessions_.at(idx).contract->workflowSessionState();
-        reuse = st.value(QStringLiteral("binaryLeftPath")).toString().trimmed().isEmpty()
-            && st.value(QStringLiteral("binaryRightPath")).toString().trimmed().isEmpty();
+        const QStringList paths = workflowfactory::visibleSessionPaths(targetWf, st);
+        reuse = paths.value(0).trimmed().isEmpty() && paths.value(1).trimmed().isEmpty();
     }
     if (!reuse) {
-        openSession(QStringLiteral("binary"));
+        openSession(targetWf);
         idx = activeSessionIndex();
     }
     if (idx < 0 || !sessions_.at(idx).contract) return false;
     QString err;
-    if (!sessions_.at(idx).contract->restoreWorkflowSessionState(legacyBinaryState(session), &err)) return false;
+    if (!sessions_.at(idx).contract->restoreWorkflowSessionState(state, &err)) return false;
     if (!statusText.isEmpty()) sessions_.at(idx).contract->setDropStatus(statusText);
     saveAutoSession();
+    if (autoCompare) {
+        startWorkflowCompare(sessions_.at(idx).page);
+    }
     return true;
+}
+
+bool CompareWindow::applyBinarySessionState(const QJsonObject& state,
+                                            const QString& statusText)
+{
+    return applyAutoSessionState(QStringLiteral("binary"), state, statusText, false);
 }
 
 void CompareWindow::saveAutoSession()
 {
-    bincompare::CompareSession session;
-    if (!currentBinarySession(&session)) {
+    settingsstore::AutoSessionRecord record;
+    if (!currentAutoSession(&record.workflowId, &record.title, &record.state)) {
         return;
     }
-
-    settingsstore::writeAutoBinarySession(session);
+    settingsstore::writeAutoSessionRecord(record);
     emit homeListsChanged();
 }
 
@@ -183,6 +200,7 @@ bool CompareWindow::saveCurrentSessionFile(const QString& path,
     openSession.locked = session.locked;
     openSession.baselineState = openSession.state;
     openSession.dirty = false;
+    openSession.trackParamDirty = true;
     rememberSession(path);
     updateSessionTab(index);
     showStatus(text("会话已保存：") + path, 10000);
@@ -193,8 +211,7 @@ void CompareWindow::saveSession()
 {
     const int index = activeSessionIndex();
     if (index < 0) {
-        QMessageBox::warning(this, text("无法保存会话"),
-                             text("当前没有可保存的会话。"));
+        showStatus(text("当前没有可保存的会话。"), 5000);
         return;
     }
     if (sessions_.at(index).savedPath.isEmpty()) {
@@ -211,8 +228,7 @@ void CompareWindow::saveSessionAs()
 {
     const int index = activeSessionIndex();
     if (index < 0) {
-        QMessageBox::warning(this, text("无法另存会话"),
-                             text("当前没有可保存的会话。"));
+        showStatus(text("当前没有可保存的会话。"), 5000);
         return;
     }
     const QString suggested = sessions_.at(index).title + text(".bfcsession");
@@ -242,8 +258,7 @@ bool CompareWindow::loadSessionFile(const QString& path, QString* error)
     }
 
     bincompare::WorkflowSession saved;
-    bool legacy = false;
-    if (!readWorkflowSessionFile(path, &saved, &legacy, error)) {
+    if (!bincompare::loadWorkflowSession(path, &saved, error)) {
         return false;
     }
 
@@ -277,13 +292,9 @@ bool CompareWindow::loadSessionFile(const QString& path, QString* error)
                entry.state,
                true,
                entry.locked,
-               legacy ? QString() : QDir::toNativeSeparators(path));
+               QDir::toNativeSeparators(path));
     rememberSession(path);
-    showStatus(
-        legacy
-            ? text("已载入旧版二进制会话；再次保存时将使用通用会话格式：") + path
-            : text("已载入保存的会话：") + path,
-        10000);
+    showStatus(text("已载入保存的会话：") + path, 10000);
     return true;
 }
 
@@ -306,8 +317,7 @@ void CompareWindow::lockSession(bool locked)
     const int index = activeSessionIndex();
     if (index < 0 || sessions_.at(index).savedPath.isEmpty()) {
         lockSessionAction_->setChecked(false);
-        QMessageBox::warning(this, text("无法锁定会话"),
-                             text("请先保存当前会话。"));
+        showStatus(text("请先保存当前会话，再切换锁定状态。"), 5000);
         return;
     }
 

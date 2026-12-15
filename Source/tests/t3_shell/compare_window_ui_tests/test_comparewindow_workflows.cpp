@@ -1,4 +1,5 @@
 #include "test_comparewindow.h"
+#include "settingsstore.h"
 
 void WindowTests::binaryProgress()
 {
@@ -385,10 +386,7 @@ void WindowTests::settingsScope()
     QTRY_VERIFY(window.isDarkTheme());
     QTRY_VERIFY(window.styleSheet().contains(
         apptheme::tokens(true).canvas.name(), Qt::CaseInsensitive));
-    QSettings settings(QSettings::defaultFormat(),
-                       QSettings::UserScope,
-                       QStringLiteral("LiHao"),
-                       QStringLiteral("Compare"));
+    QSettings settings = settingsstore::open();
     settings.sync();
     QCOMPARE(settings.value(QStringLiteral("appearance/themeMode")).toString(),
              QStringLiteral("dark"));
@@ -1729,20 +1727,19 @@ void WindowTests::folderChildOrphanCopyAndNext()
     QVERIFY(!rightPreview->property("emptySide").toBool());
 }
 
-void WindowTests::legacyRestore()
+void WindowTests::schemaAndContractRestore()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString binA = dir.filePath(QStringLiteral("legacy_a.bin"));
-    const QString binB = dir.filePath(QStringLiteral("legacy_b.bin"));
-    const QString txtA = dir.filePath(QStringLiteral("legacy_a.txt"));
-    const QString txtB = dir.filePath(QStringLiteral("legacy_b.txt"));
+    const QString binA = dir.filePath(QStringLiteral("pure_a.bin"));
+    const QString binB = dir.filePath(QStringLiteral("pure_b.bin"));
+    const QString txtA = dir.filePath(QStringLiteral("pure_a.txt"));
+    const QString txtB = dir.filePath(QStringLiteral("pure_b.txt"));
     QVERIFY(writeTestFile(binA, "ABCD1234"));
     QVERIFY(writeTestFile(binB, "ABXD1234"));
     QVERIFY(writeTestFile(txtA, "line1\nline2\n"));
     QVERIFY(writeTestFile(txtB, "line1\nLINE2\n"));
 
-    // 1. Legacy v2 workspace with Binary + Text (omitting textMaxDifferences) restores directly.
     QJsonObject binState;
     binState.insert(QStringLiteral("binaryLeftPath"), binA);
     binState.insert(QStringLiteral("binaryRightPath"), binB);
@@ -1761,6 +1758,7 @@ void WindowTests::legacyRestore()
     txtState.insert(QStringLiteral("textRightPath"), txtB);
     txtState.insert(QStringLiteral("textIgnoreWhitespace"), false);
     txtState.insert(QStringLiteral("textIgnoreCase"), true);
+    txtState.insert(QStringLiteral("textMaxDifferences"), 10000);
     txtState.insert(QStringLiteral("textStopAtMaxDifferences"), false);
 
     QJsonObject winObj;
@@ -1771,31 +1769,48 @@ void WindowTests::legacyRestore()
     winObj.insert(QStringLiteral("maximized"), false);
 
     QJsonObject binEntry;
-    binEntry.insert(QStringLiteral("sessionId"), QStringLiteral("binary-legacy"));
+    binEntry.insert(QStringLiteral("sessionId"), QStringLiteral("binary-v3"));
     binEntry.insert(QStringLiteral("workflowId"), QStringLiteral("binary"));
-    binEntry.insert(QStringLiteral("title"), QStringLiteral("旧版二进制"));
+    binEntry.insert(QStringLiteral("title"), QString::fromUtf8("二进制核对"));
     binEntry.insert(QStringLiteral("state"), binState);
+    binEntry.insert(QStringLiteral("locked"), false);
 
     QJsonObject txtEntry;
-    txtEntry.insert(QStringLiteral("sessionId"), QStringLiteral("text-legacy"));
+    txtEntry.insert(QStringLiteral("sessionId"), QStringLiteral("text-v3"));
     txtEntry.insert(QStringLiteral("workflowId"), QStringLiteral("text"));
-    txtEntry.insert(QStringLiteral("title"), QStringLiteral("旧版文本"));
+    txtEntry.insert(QStringLiteral("title"), QString::fromUtf8("文本核对"));
     txtEntry.insert(QStringLiteral("state"), txtState);
+    txtEntry.insert(QStringLiteral("locked"), false);
 
     QJsonObject wsRoot;
     wsRoot.insert(QStringLiteral("format"), QStringLiteral("BinaryFileComparerWorkspace"));
-    wsRoot.insert(QStringLiteral("version"), 2);
+    wsRoot.insert(QStringLiteral("version"), 3);
     wsRoot.insert(QStringLiteral("window"), winObj);
-    wsRoot.insert(QStringLiteral("activeSessionId"), QStringLiteral("binary-legacy"));
+    wsRoot.insert(QStringLiteral("activeSessionId"), QStringLiteral("binary-v3"));
     wsRoot.insert(QStringLiteral("workflows"), QJsonArray{binEntry, txtEntry});
 
-    const QString wsPath = dir.filePath(QStringLiteral("legacy-v2.bfcworkspace"));
-    QVERIFY(writeTestFile(wsPath, QJsonDocument(wsRoot).toJson()));
+    // 1. Removed v2 workspace & removed v1 binary session formats must be rejected cleanly.
+    QJsonObject v2Root = wsRoot;
+    v2Root.insert(QStringLiteral("version"), 2);
+    const QString v2Path = dir.filePath(QStringLiteral("rejected-v2.bfcworkspace"));
+    QVERIFY(writeTestFile(v2Path, QJsonDocument(v2Root).toJson()));
+    const QString v1SessPath = dir.filePath(QStringLiteral("rejected-v1.bfcsession"));
+    QVERIFY(writeTestFile(v1SessPath, "{\"format\":\"BinaryFileComparerSession\",\"version\":1}"));
 
     CompareWindow window;
     window.resize(1200, 760);
     window.show();
     QString error;
+    QVERIFY(!window.loadWorkspaceFile(v2Path, &error));
+    QVERIFY(error.contains(QString::fromUtf8("不支持")));
+    error.clear();
+    QVERIFY(!window.loadSessionFile(v1SessPath, &error));
+    QVERIFY(error.contains(QString::fromUtf8("不支持")));
+
+    // 2. Pure v3 workspace with Binary + Text restores directly.
+    const QString wsPath = dir.filePath(QStringLiteral("pure-v3.bfcworkspace"));
+    QVERIFY(writeTestFile(wsPath, QJsonDocument(wsRoot).toJson()));
+    error.clear();
     QVERIFY2(window.loadWorkspaceFile(wsPath, &error), qPrintable(error));
     auto* leftEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
     auto* rightEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"));
@@ -1805,17 +1820,21 @@ void WindowTests::legacyRestore()
     QCOMPARE(rightEdit->text(), binB);
     QVERIFY(showAll->isChecked());
 
-    // 2. Legacy v1 standalone Binary .bfcsession also loads into CompareWindow cleanly.
-    bincompare::CompareSession legacySession;
-    legacySession.leftPath = binB;
-    legacySession.rightPath = binA;
-    legacySession.lineBytes = 32;
-    legacySession.blockSizeMb = 128;
-    legacySession.maxDifferences = 1234;
-    legacySession.showAllDifferences = false;
-    legacySession.stopAtMaxDifferences = true;
-    const QString sessPath = dir.filePath(QStringLiteral("legacy-bin.bfcsession"));
-    QVERIFY2(bincompare::saveCompareSession(sessPath, legacySession, &error), qPrintable(error));
+    // 3. Pure WorkflowSession binary .bfcsession restores directly.
+    bincompare::WorkflowSession wfSession;
+    wfSession.sessionId = QStringLiteral("binary-wf-1");
+    wfSession.workflowId = QStringLiteral("binary");
+    wfSession.title = QString::fromUtf8("独立二进制会话");
+    wfSession.state = binState;
+    wfSession.state.insert(QStringLiteral("binaryLeftPath"), binB);
+    wfSession.state.insert(QStringLiteral("binaryRightPath"), binA);
+    wfSession.state.insert(QStringLiteral("binaryLineBytes"), QStringLiteral("32"));
+    wfSession.state.insert(QStringLiteral("binaryBlockSizeMb"), QStringLiteral("128"));
+    wfSession.state.insert(QStringLiteral("maxDifferences"), QStringLiteral("1234"));
+    wfSession.state.insert(QStringLiteral("showAllDifferences"), false);
+    wfSession.state.insert(QStringLiteral("stopAtMaxDifferences"), true);
+    const QString sessPath = dir.filePath(QStringLiteral("pure-bin.bfcsession"));
+    QVERIFY2(bincompare::saveWorkflowSession(sessPath, wfSession, &error), qPrintable(error));
     QVERIFY2(window.loadSessionFile(sessPath, &error), qPrintable(error));
     QStackedWidget* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     QVERIFY(stack && stack->currentWidget());
@@ -1830,6 +1849,19 @@ void WindowTests::legacyRestore()
     QVERIFY(lineBytesEdit != 0 && stopCheck != 0);
     QCOMPARE(lineBytesEdit->text(), QStringLiteral("32"));
     QVERIFY(stopCheck->isChecked());
+
+    // 4. All 2-sided workflows support direct IWorkflowPage::openWorkflowPair without findChild.
+    const QStringList pairWorkflows = {
+        QStringLiteral("folder"), QStringLiteral("image"), QStringLiteral("table"),
+        QStringLiteral("archive"), QStringLiteral("executable"),
+        QStringLiteral("media"), QStringLiteral("registry")
+    };
+    for (const QString& wfId : pairWorkflows) {
+        window.launchWorkflow(wfId);
+        auto* wf = dynamic_cast<IWorkflowPage*>(stack->currentWidget());
+        QVERIFY(wf != nullptr);
+        QVERIFY(wf->openWorkflowPair(txtA, txtB, false));
+    }
 }
 
 void WindowTests::preferencesBusAndShortcuts()

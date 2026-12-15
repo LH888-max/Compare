@@ -54,6 +54,7 @@ public:
     explicit FolderCompareDialog(QWidget* parent = nullptr, const workflowux::AppMenus& menus = {});
     ~FolderCompareDialog();
     bool canRecompare() const override;
+    void populateContextMenu(QMenu& menu, int row, int viewSide);
     void recompare();
     QString inputPath(bool rightSide) const;
     void setInputPath(bool rightSide, const QString& path);
@@ -77,6 +78,16 @@ public:
     }
     void applyPreferences() override { workflowux::refreshPagePreferences(this); }
     bool triggerRecompare() override { recompare(); return true; }
+    bool openWorkflowPair(const QString& leftPath,
+                          const QString& rightPath,
+                          bool autoStart = true) override
+    {
+        if (busy()) return false;
+        setInputPath(false, leftPath);
+        setInputPath(true, rightPath);
+        if (autoStart) recompare();
+        return true;
+    }
     bool handleDropPaths(const QStringList& paths,
                          QWidget* target,
                          const QPointF& position,
@@ -209,7 +220,6 @@ private:
     void setRunning(bool running);
     void initSyncPanel(bool standaloneStyle);
     void initShellMenus(workflowux::CompareShell* shell, const workflowux::AppMenus& menus);
-    void populateContextMenu(QMenu& menu, int row, int viewSide);
     void startCopy(bool toRight);
     void startCopyOperations(const QVector<foldercopy::CopyOperation>& operations,
                              const QString& confirmationText,

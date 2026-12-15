@@ -1,0 +1,16 @@
+Software-Version: v6.4.0
+Build: 20261214_155000
+Release-Dir: Final_Releases/v6.4.0_20261214_155000
+Installer: Compare_v6.4.0_Setup_x64.exe
+License: GPL-3.0-only (third-party notices in Source/THIRD_PARTY_NOTICES.md)
+Toolchain: MSVC 19.44.35228 (VS 2022 x64) / CMake 4.3.1 / Ninja 1.12.1 / Windows SDK 10.0.26100 / Qt 6.8.3 (win32-msvc) / C++20
+Configure: 8.53s (A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(14/14)+Ratchet(17/17)+LineCeilings verified; all 15 ratchets=0/0; Tests_QtAssertion_Floor=2867>=2847; Tests_RequireAssertion_Floor=1688>=1674; Prod_File_Line_Limits=284 files/0 legacy ceilings)
+Build: 497/497 Release targets (156.25s, HEADER_DEPENDENCIES_READY)
+CTest: 55/55 passed (186.73s real / 189.53s preset)
+QmlLint: QMLLINT_READY (3.07s)
+Install-Audit: 211 files, 124504175 bytes, 25 direct / 19 app-local deps, references=excluded
+RealWindow-UiTest-100: 55/55 passed (107.45s, stderr=empty)
+RealWindow-UiTest-150: 55/55 passed (100.86s, stderr=empty)
+RealWindow-WidgetTest: test_shell_e2e, test_binarycomparepage, test_textcomparedialog, test_textmergedialog, test_texteditdialog, test_foldercomparedialog, test_foldermergedialog, test_tablecomparedialog, test_imagecomparedialog, test_archivecomparedialog, test_executablecomparedialog, test_mediacomparedialog, test_registrycomparedialog 100%/150% all passed (26/26, stderr=empty)
+Legacy-Guards-SHA256: DD1B7FC230966A7ABE25E3F06D4ABEDB6E8108A34FE37886EB693299181579FD
+Gate-Script-SHA256: 3FC3A077569895193D31F0E78E64ED62D020E1817340C072EA4B29B0CF1D3EA2

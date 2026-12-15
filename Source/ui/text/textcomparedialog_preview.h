@@ -195,6 +195,11 @@ public:
         foldActivated_ = handler;
     }
 
+    void setContextMenuHook(const std::function<void(QMenu*, int)>& hook)
+    {
+        contextMenuHook_ = hook;
+    }
+
     int foldedCount(int blockNumber) const
     {
         return foldedRunLengths_.value(blockNumber, 0);
@@ -511,6 +516,18 @@ protected:
         if (focusActivated_) focusActivated_();
     }
 
+    void contextMenuEvent(QContextMenuEvent* event) override
+    {
+        QMenu* menu = createStandardContextMenu(event->pos());
+        if (!menu) return;
+        const int blockNumber = cursorForPosition(event->pos()).blockNumber();
+        if (contextMenuHook_) {
+            contextMenuHook_(menu, blockNumber);
+        }
+        menu->exec(event->globalPos());
+        delete menu;
+    }
+
     void resizeEvent(QResizeEvent* event) override
     {
         QPlainTextEdit::resizeEvent(event);
@@ -552,6 +569,7 @@ private:
     std::function<void(int)> copyActivated_;
     std::function<bool(quint64)> manualAlignmentTargetActivated_;
     std::function<void()> focusActivated_;
+    std::function<void(QMenu*, int)> contextMenuHook_;
     bool lineNumbersVisible_ = true;
     bool emptySide_ = false;
 };

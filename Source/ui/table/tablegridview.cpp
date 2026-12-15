@@ -189,7 +189,7 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
 {
     view->setModel(model);
     view->setSelectionBehavior(QAbstractItemView::SelectItems);
-    view->setSelectionMode(QAbstractItemView::SingleSelection);
+    view->setSelectionMode(QAbstractItemView::ExtendedSelection);
     view->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     view->setAlternatingRowColors(true);
     view->setWordWrap(false);
@@ -258,7 +258,7 @@ void TableGridView::setResults(const QVector<tablecompare::TableDifference>& dif
         maxCols = qMax(maxCols, qMax(d.gridCellsA.size(), d.gridCellsB.size()));
         maxCols = qMax(maxCols, qMax(d.fieldCountA, d.fieldCountB));
     }
-    dataset_->dataColumnCount = qMin(maxCols, 64);
+    dataset_->dataColumnCount = qMin(maxCols, 512);
     dataset_->rebuildRows();
     leftModel_->endReset();
     rightModel_->endReset();

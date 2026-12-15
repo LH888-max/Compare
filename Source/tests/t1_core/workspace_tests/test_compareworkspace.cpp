@@ -116,15 +116,14 @@ int main(int argc, char* argv[])
     }
     version2Root.insert(QStringLiteral("workflows"), version2Entries);
     const QString version2Path = directory.filePath(
-        QStringLiteral("legacy-v2.bfcworkspace"));
+        QStringLiteral("rejected-v2.bfcworkspace"));
     failures += !require(writeFile(version2Path,
                                    QJsonDocument(version2Root).toJson()),
-                         "version 2 compatibility fixture should be written");
-    failures += !require(bincompare::loadCompareWorkspace(
+                         "version 2 fixture should be written");
+    failures += !require(!bincompare::loadCompareWorkspace(
                              version2Path, &loaded, &error)
-                         && loaded.entries.size() == 3
-                         && !loaded.entries.at(1).locked,
-                         "version 2 workspace should load with unlocked sessions");
+                         && error.contains(QString::fromUtf8("不支持")),
+                         "removed version 2 workspace should be rejected");
 
     const QByteArray preserved("preserved workspace");
     const QString preservedPath = directory.filePath(QStringLiteral("preserved.bfcworkspace"));
@@ -183,29 +182,32 @@ int main(int argc, char* argv[])
     legacyRoot.insert(QStringLiteral("darkTheme"), false);
     legacyRoot.insert(QStringLiteral("activeWorkflowId"), QStringLiteral("text"));
     legacyRoot.insert(QStringLiteral("workflows"), QJsonArray{legacyBinary, legacyText});
-    const QString legacyPath = directory.filePath(QStringLiteral("legacy-v1.bfcworkspace"));
-    failures += !require(writeFile(legacyPath, QJsonDocument(legacyRoot).toJson()),
-                         "version 1 compatibility fixture should be written");
-    failures += !require(bincompare::loadCompareWorkspace(legacyPath, &loaded, &error)
-                         && loaded.entries.size() == 2
-                         && !loaded.entries.at(0).sessionId.isEmpty()
-                         && !loaded.entries.at(1).sessionId.isEmpty()
-                         && loaded.entries.at(0).sessionId != loaded.entries.at(1).sessionId
-                         && loaded.activeSessionId == loaded.entries.at(1).sessionId,
-                         "version 1 workspace should map workflows to stable sessions");
+    const QString v1Path = directory.filePath(QStringLiteral("rejected-v1.bfcworkspace"));
+    failures += !require(writeFile(v1Path, QJsonDocument(legacyRoot).toJson()),
+                         "version 1 fixture should be written");
+    error.clear();
+    failures += !require(!bincompare::loadCompareWorkspace(v1Path, &loaded, &error)
+                         && error.contains(QString::fromUtf8("不支持")),
+                         "removed version 1 workspace should be rejected");
 
-    legacyRoot.insert(QStringLiteral("activeWorkflowId"),
-                      QStringLiteral("missing-workflow"));
-    const QString invalidLegacyPath = directory.filePath(
-        QStringLiteral("legacy-missing-active.bfcworkspace"));
-    failures += !require(writeFile(invalidLegacyPath,
-                                   QJsonDocument(legacyRoot).toJson()),
-                         "invalid version 1 fixture should be written");
+    QJsonObject missingLockedRoot = savedRoot;
+    QJsonArray missingLockedEntries;
+    for (const QJsonValue& value : savedRoot.value(QStringLiteral("workflows")).toArray()) {
+        QJsonObject entry = value.toObject();
+        entry.remove(QStringLiteral("locked"));
+        missingLockedEntries.append(entry);
+    }
+    missingLockedRoot.insert(QStringLiteral("workflows"), missingLockedEntries);
+    const QString missingLockedPath = directory.filePath(
+        QStringLiteral("v3-missing-locked.bfcworkspace"));
+    failures += !require(writeFile(missingLockedPath,
+                                   QJsonDocument(missingLockedRoot).toJson()),
+                         "v3 missing locked fixture should be written");
     error.clear();
     failures += !require(!bincompare::loadCompareWorkspace(
-                             invalidLegacyPath, &loaded, &error)
-                         && error.contains(QStringLiteral("missing-workflow")),
-                         "version 1 missing active workflow should be diagnosed");
+                             missingLockedPath, &loaded, &error)
+                         && error.contains(QString::fromUtf8("缺失")),
+                         "v3 workspace entry missing locked should be diagnosed");
 
     const QString unsupportedPath = directory.filePath(
         QStringLiteral("unsupported.bfcworkspace"));

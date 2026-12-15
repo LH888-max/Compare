@@ -96,7 +96,7 @@ void ImageBlendCanvas::setMode(int mode)
 
 void ImageBlendCanvas::setRatio(int percent)
 {
-    const int clamped = qBound(mode_ == SplitMode ? 5 : 0, percent, mode_ == SplitMode ? 95 : 100);
+    const int clamped = qBound(0, percent, 100);
     if (ratio_ == clamped) return;
     ratio_ = clamped;
     update();
@@ -324,7 +324,7 @@ void ImageBlendCanvas::updateSplitFromX(int x)
 {
     const QRect splitRef = canvasRect_.isValid() ? canvasRect_ : targetRect_;
     if (splitRef.width() <= 0) return;
-    const int pct = qBound(5, (x - splitRef.left()) * 100 / splitRef.width(), 95);
+    const int pct = qBound(0, (x - splitRef.left()) * 100 / splitRef.width(), 100);
     if (pct == ratio_) return;
     ratio_ = pct;
     if (ratioChanged_) ratioChanged_(ratio_);

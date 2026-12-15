@@ -3,12 +3,77 @@
 
 namespace workflowfactory {
 
-QWidget* createTablePage(const QString& initLeft,
-                         const QString& initRight,
-                         QWidget* parent,
-                         const workflowux::AppMenus& menus)
+namespace {
+
+bool validateTableState(const QJsonObject& state, QString* error)
 {
-    return new TableCompareDialog(initLeft, initRight, parent, menus);
+    static const QVector<StateFieldSpec> kFields = {
+        {"tableLeftPath", StateFieldType::String},
+        {"tableRightPath", StateFieldType::String},
+        {"tableDelimiter", StateFieldType::Int, 0, 3},
+        {"tableHasHeader", StateFieldType::Bool},
+        {"tableAlignColumns", StateFieldType::Bool},
+        {"tableKeyColumn", StateFieldType::Int, -1, 4095},
+        {"tableAdditionalKeyColumns", StateFieldType::String},
+        {"tableIgnoreWhitespace", StateFieldType::Bool},
+        {"tableIgnoreCase", StateFieldType::Bool},
+        {"tableIgnoredColumns", StateFieldType::String},
+        {"tableNumericTolerance", StateFieldType::Double, 0, 1.0e12},
+        {"tableDateTimeTolerance", StateFieldType::Int, 0, 315360000},
+        {"tableExternalSort", StateFieldType::Bool},
+        {"tableSortMemoryMb", StateFieldType::Int, 1, 512},
+        {"tableSortTemporaryDirectory", StateFieldType::String},
+        {"tableLookahead", StateFieldType::Int, 1, 1024},
+        {"tableRecordSizeMb", StateFieldType::Int, 1, 64},
+        {"tableMaxDifferences", StateFieldType::Int, 1, 1000000},
+        {"tableStopAtMaxDifferences", StateFieldType::Bool}
+    };
+    QSet<QString> expectedKeys;
+    if (!validateFields(state, kFields, &expectedKeys, error)) {
+        return false;
+    }
+    if (!checkOptionalString(state, "tableLeftSheet", 512,
+                             "工作区表格工作表参数无效。", &expectedKeys, error)
+        || !checkOptionalString(state, "tableRightSheet", 512,
+                                "工作区表格工作表参数无效。", &expectedKeys, error)
+        || !checkOptionalString(state, "tableColumnMapping", 4096,
+                                "工作区表格列映射或列规则参数无效。", &expectedKeys, error)
+        || !checkOptionalString(state, "tableColumnRules", 4096,
+                                "工作区表格列映射或列规则参数无效。", &expectedKeys, error)
+        || !checkOptionalInt(state, "tableMergeMode", 0, 1,
+                             "工作区表格合并或公式模式参数无效。", &expectedKeys, error)
+        || !checkOptionalInt(state, "tableFormulaMode", 0, 1,
+                             "工作区表格合并或公式模式参数无效。", &expectedKeys, error)) {
+        return false;
+    }
+    if (const QJsonValue vm = state.value(QStringLiteral("tableViewMode")); !vm.isUndefined()) {
+        const QString s = vm.toString();
+        if (!vm.isString() || (s != QLatin1String("grid") && s != QLatin1String("summary"))) {
+            if (error) *error = QString::fromUtf8("工作区表格视图模式参数无效。");
+            return false;
+        }
+        expectedKeys.insert(QStringLiteral("tableViewMode"));
+    }
+    return validateExactKeys(state, expectedKeys, QStringLiteral("table"), error);
+}
+
+} // namespace
+
+QVector<WorkflowDescriptor> tableWorkflowDescriptors()
+{
+    WorkflowDescriptor table;
+    table.id = QStringLiteral("table");
+    table.title = QString::fromUtf8("表格比较");
+    table.primaryFocusObjectName = QStringLiteral("tableLeftPath");
+    table.leftPathKey = QStringLiteral("tableLeftPath");
+    table.rightPathKey = QStringLiteral("tableRightPath");
+    table.createPage = [](const QString& initLeft, const QString& initRight,
+                          QWidget* parent, const workflowux::AppMenus& menus,
+                          const HostBridge&) -> QWidget* {
+        return new TableCompareDialog(initLeft, initRight, parent, menus);
+    };
+    table.validateState = &validateTableState;
+    return {table};
 }
 
 } // namespace workflowfactory
