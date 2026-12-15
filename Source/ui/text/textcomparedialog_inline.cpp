@@ -61,7 +61,7 @@ bool TextCompareDialog::setBufferText(bool rightSide,
     }
     if (newBytes + otherBytes > kMaximumPreviewBytes) {
         statusLabel_->setText(
-            text("剪贴板文本与另一侧内容合计超过 64 MiB 内存上限，请改用文件流式比较。"));
+            text("剪贴板文本与另一侧内容合计超过 64 MiB 内存上限，请改用大文件对比模式。"));
         return false;
     }
     if (loadOtherFromDisk) {
@@ -303,6 +303,8 @@ void TextCompareDialog::setInlineDirty()
 
 void TextCompareDialog::invalidateInlineDifferences()
 {
+    inlineRecomparePending_ = false;
+    invalidateInlineDiffCache();
     model_->setRows({});
     differenceBlockA_.clear();
     differenceBlockB_.clear();
@@ -326,14 +328,16 @@ void TextCompareDialog::scheduleInlineRecompare()
     }
     inlineRecompareTimer_->stop();
     if (alignController_) alignController_->cancelAsyncRecompare();
-    invalidateInlineDifferences();
     setInlineDirty();
     const int characterCount = leftPreview_->document()->characterCount()
         + rightPreview_->document()->characterCount();
     if (characterCount > kAutoRecompareMax) {
+        invalidateInlineDifferences();
         statusLabel_->setText(text("当前编辑内容较大，为避免界面停顿已暂停自动重比较；按 F5 可手动重比较。"));
         return;
     }
+    // Keep existing highlights, overview, and gutter visually intact while debouncing (zero typing flash).
+    setInlineNavigationPending(true);
     statusLabel_->setText(text("文本已修改，旧差异导航已失效；正在动态重新比较…"));
     inlineRecompareTimer_->start();
 }
@@ -457,11 +461,24 @@ void TextCompareDialog::applyInlineCompareResult(const textcompare::TextCompareR
         return;
     }
 
+    inlineRecomparePending_ = false;
+    invalidateInlineDiffCache();
     const QString realLeft = alignController_->realText(false);
     const QString realRight = alignController_->realText(true);
     const bool allowPlaceholders = !result.maxDifferencesReached
         && (!realLeft.isEmpty() || !inlineLeftSnapshot_.path.isEmpty())
         && (!realRight.isEmpty() || !inlineRightSnapshot_.path.isEmpty());
+
+    const bool prevLeftUpd = leftPreview_->viewport()->updatesEnabled();
+    const bool prevRightUpd = rightPreview_->viewport()->updatesEnabled();
+    leftPreview_->viewport()->setUpdatesEnabled(false);
+    rightPreview_->viewport()->setUpdatesEnabled(false);
+    const auto restoreViewportUpdates = qScopeGuard([this, prevLeftUpd, prevRightUpd]() {
+        leftPreview_->viewport()->setUpdatesEnabled(prevLeftUpd);
+        rightPreview_->viewport()->setUpdatesEnabled(prevRightUpd);
+        leftPreview_->viewport()->update();
+        rightPreview_->viewport()->update();
+    });
 
     applyingInlineDocument_ = true;
     const TextAlignController::RecompareOutput aligned = alignController_->applyCompareResult(
@@ -479,6 +496,7 @@ void TextCompareDialog::applyInlineCompareResult(const textcompare::TextCompareR
     updateInlineOverview();
     gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
     applyPreviewFilter(previewFilter_);
+    syncLineEndingsToPreviews();
 
     int targetRow = differences_.isEmpty() ? -1 : 0;
     if (preserveCursor && !differences_.isEmpty()) {
@@ -495,6 +513,7 @@ void TextCompareDialog::applyInlineCompareResult(const textcompare::TextCompareR
         }
     }
     showDifferencePreview(targetRow, !preserveCursor);
+    scheduleWrapHeightSync();
     progressBar_->setValue(1000);
     loadTimeLabel_->setText(text("动态"));
     if (result.equal) {
@@ -508,7 +527,7 @@ void TextCompareDialog::applyInlineCompareResult(const textcompare::TextCompareR
         statusLabel_->setText(text("动态重比较完成：至少发现 %1 处差异，当前保留前 %2 处。")
                                   .arg(result.progress.differencesFound)
                                   .arg(result.differences.size()));
-        comparisonStateLabel_->setText(text("差异 · 有界"));
+        comparisonStateLabel_->setText(text("差异 · 显示前 %1").arg(result.differences.size()));
     } else {
         statusIconLabel_->setText(QString::fromUtf8("≠"));
         statusIconLabel_->show();
@@ -561,7 +580,7 @@ void TextCompareDialog::applyInlineCompareResult(const textcompare::TextCompareR
 
 void TextCompareDialog::applyCurrentSectionCopy(bool leftToRight)
 {
-    if (isComparisonRunning()) return;
+    if (isComparisonRunning() || inlineRecomparePending_) return;
     const int row = currentDifference_;
     if (row < 0 || row >= differences_.size()) {
         updateCopyActions();
@@ -658,13 +677,14 @@ void TextCompareDialog::previewSingleSide(bool rightSide, const QString& path)
     encodingLabel_->setText(encodingCapsuleText(comparedLeftPath_, comparedRightPath_));
     comparisonAvailable_ = false;
     previewDocumentsLoaded_ = true;
+    syncLineEndingsToPreviews();
     statusLabel_->setText(text("单侧内容预览：%1（另一侧为空）").arg(QFileInfo(path).fileName()));
     setRunning(false);
 }
 
 void TextCompareDialog::applyHunkInline(int row, bool leftToRight)
 {
-    if (isComparisonRunning() || maxDifferencesReached_ || !previewDocumentsLoaded_
+    if (isComparisonRunning() || inlineRecomparePending_ || maxDifferencesReached_ || !previewDocumentsLoaded_
         || !alignController_ || row < 0 || row >= differences_.size()) {
         return;
     }

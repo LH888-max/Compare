@@ -519,13 +519,24 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
     visibleWhitespaceAction->setToolTip(text("显示或隐藏左右编辑窗中的空格和制表符"));
     connect(visibleWhitespaceAction, &QAction::toggled, this,
             [this](bool visible) {
-        for (QPlainTextEdit* preview : {leftPreview_, rightPreview_}) {
+        for (TextPreviewEdit* preview : {leftPreview_, rightPreview_}) {
             QTextOption option = preview->document()->defaultTextOption();
             QTextOption::Flags flags = option.flags();
             flags.setFlag(QTextOption::ShowTabsAndSpaces, visible);
             option.setFlags(flags);
             preview->document()->setDefaultTextOption(option);
+            preview->viewport()->update();
         }
+    });
+    showLineEndingsAction_ = viewMenu->addAction(text("显示换行符 (CRLF/LF)"));
+    showLineEndingsAction_->setObjectName(QStringLiteral("textShowLineEndingsAction"));
+    showLineEndingsAction_->setCheckable(true);
+    showLineEndingsAction_->setChecked(false);
+    showLineEndingsAction_->setToolTip(text("在每行末尾显示 CRLF / LF / CR 换行标志"));
+    connect(showLineEndingsAction_, &QAction::toggled, this,
+            [this](bool visible) {
+        leftPreview_->setShowLineEndings(visible);
+        rightPreview_->setShowLineEndings(visible);
     });
     QAction* lineNumbersAction = viewMenu->addAction(text("行号"));
     lineNumbersAction->setObjectName(QStringLiteral("textLineNumbersAction"));
@@ -552,17 +563,18 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
         rightSyntaxHighlighter_->setHighlightingEnabled(enabled);
         applyingInlineDocument_ = prev;
     });
-    QAction* wordWrapAction = viewMenu->addAction(text("自动换行"));
-    wordWrapAction->setObjectName(QStringLiteral("textWordWrapAction"));
-    wordWrapAction->setCheckable(true);
-    wordWrapAction->setChecked(false);
-    wordWrapAction->setToolTip(text("启用或禁用左右编辑窗中的长行换行"));
-    connect(wordWrapAction, &QAction::toggled, this,
+    wordWrapAction_ = viewMenu->addAction(text("自动换行"));
+    wordWrapAction_->setObjectName(QStringLiteral("textWordWrapAction"));
+    wordWrapAction_->setCheckable(true);
+    wordWrapAction_->setChecked(false);
+    wordWrapAction_->setToolTip(text("启用或禁用左右编辑窗中的长行换行（左右视觉行高自动对齐）"));
+    connect(wordWrapAction_, &QAction::toggled, this,
             [this](bool enabled) {
         const QPlainTextEdit::LineWrapMode mode = enabled
             ? QPlainTextEdit::WidgetWidth : QPlainTextEdit::NoWrap;
         leftPreview_->setLineWrapMode(mode);
         rightPreview_->setLineWrapMode(mode);
+        scheduleWrapHeightSync();
     });
     QAction* rulerAction = viewMenu->addAction(text("标尺"));
     rulerAction->setObjectName(QStringLiteral("textRulerAction"));

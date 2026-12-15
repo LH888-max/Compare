@@ -201,6 +201,8 @@ add_library(bfc_algorithms STATIC
     src/textpatch.h
     src/textrulepresets.cpp
     src/textrulepresets.h
+    src/textwindowreader.cpp
+    src/textwindowreader.h
 )
 target_compile_options(bfc_algorithms PRIVATE /utf-8)
 target_link_libraries(bfc_algorithms
@@ -366,9 +368,11 @@ add_library(bfc_ui_text STATIC
     ui/text/textcomparedialog_task.cpp
     ui/text/textcomparedialog_ui.cpp
     ui/text/textcomparedialog_v63.cpp
+    ui/text/textcomparedialog_visual.cpp
     ui/text/textcomparedialog_widgets.h
     ui/text/textfindbar.cpp
     ui/text/textfindbar.h
+    ui/text/textwraplayout.h
     ui/text/textmergedialog.cpp
     ui/text/textmergedialog.h
     ui/text/textmergedialog_internal.h

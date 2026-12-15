@@ -33,6 +33,9 @@ public:
           copyButton_(new QToolButton(lineNumberArea_)),
           copyName_(copyButtonObjectName)
     {
+        QTextDocument* syncedDoc = new QTextDocument(this);
+        syncedDoc->setDocumentLayout(new SyncedWrapLayout(syncedDoc));
+        setDocument(syncedDoc);
         copyButton_->setObjectName(copyButtonObjectName);
         copyIcon_ = apptheme::icon(
             copyArrow == Qt::RightArrow ? apptheme::IconId::CopyRight : apptheme::IconId::CopyLeft);
@@ -114,6 +117,45 @@ public:
         sourceLines_ = sourceLines;
         setLineWidth();
         lineNumberArea_->update();
+    }
+
+    void setShowLineEndings(bool visible)
+    {
+        if (showLineEndings_ == visible) return;
+        showLineEndings_ = visible;
+        setProperty("showLineEndings", visible);
+        viewport()->update();
+    }
+
+    bool showLineEndings() const
+    {
+        return showLineEndings_;
+    }
+
+    void setLineEndings(const QVector<quint8>& endings, quint8 defaultEnding)
+    {
+        lineEndings_ = endings;
+        defaultLineEnding_ = defaultEnding;
+        viewport()->update();
+    }
+
+    quint8 lineEndingAt(int blockNumber) const
+    {
+        if (sourceLineAt(blockNumber) == 0) {
+            return textwindow::LineEndingNone;
+        }
+        if (blockNumber >= 0 && blockNumber < lineEndings_.size()) {
+            return lineEndings_.at(blockNumber);
+        }
+        if (blockNumber >= 0 && blockNumber + 1 < document()->blockCount()) {
+            return defaultLineEnding_;
+        }
+        return textwindow::LineEndingNone;
+    }
+
+    void setLayoutChangedHandler(const std::function<void()>& handler)
+    {
+        layoutChanged_ = handler;
     }
 
     quint64 sourceLineAt(int blockNumber) const
@@ -370,6 +412,96 @@ public:
         return top + qRound(blockBoundingRect(block).height());
     }
 
+    // Returns true if any part of [firstBlock, lastBlock] intersects the viewport.
+    // Always writes viewport-clipped topY/bottomY into [-4, viewportH + 4] when valid blocks exist.
+    bool blockVerticalSpan(int firstBlock, int lastBlock, int* topY, int* bottomY, bool* hasValidBlock = nullptr) const
+    {
+        if (hasValidBlock) *hasValidBlock = false;
+        const int count = document()->blockCount();
+        if (firstBlock < 0 || lastBlock < firstBlock || firstBlock >= count) {
+            return false;
+        }
+        const int clampedLast = (std::min)(lastBlock, count - 1);
+        int vFirst = firstBlock;
+        while (vFirst <= clampedLast) {
+            const QTextBlock b = document()->findBlockByNumber(vFirst);
+            if (b.isValid() && b.isVisible()) break;
+            ++vFirst;
+        }
+        if (vFirst > clampedLast) return false;
+        int vLast = clampedLast;
+        while (vLast >= vFirst) {
+            const QTextBlock b = document()->findBlockByNumber(vLast);
+            if (b.isValid() && b.isVisible()) break;
+            --vLast;
+        }
+        if (vLast < vFirst) return false;
+        if (hasValidBlock) *hasValidBlock = true;
+
+        const int vpH = (std::max)(1, viewport()->height());
+        const QTextBlock firstVisBlk = firstVisibleBlock();
+        const int firstVis = firstVisBlk.isValid() ? firstVisBlk.blockNumber() : 0;
+
+        if (vLast < firstVis) {
+            if (topY) *topY = -4;
+            if (bottomY) *bottomY = -2;
+            return false;
+        }
+
+        int yTop = -4;
+        if (vFirst >= firstVis) {
+            const QTextBlock blkFirst = document()->findBlockByNumber(vFirst);
+            yTop = qRound(blockBoundingGeometry(blkFirst).translated(contentOffset()).top());
+            if (yTop > vpH + 4) {
+                if (topY) *topY = vpH + 2;
+                if (bottomY) *bottomY = vpH + 4;
+                return false;
+            }
+        }
+
+        const int walkStart = (std::max)(vFirst, firstVis);
+        QTextBlock walkBlk = document()->findBlockByNumber(walkStart);
+        int curTop = qRound(blockBoundingGeometry(walkBlk).translated(contentOffset()).top());
+        int yBottom = curTop;
+        while (walkBlk.isValid() && walkBlk.blockNumber() <= vLast) {
+            if (walkBlk.isVisible()) {
+                const int h = (std::max)(1, qRound(blockBoundingRect(walkBlk).height()));
+                yBottom = curTop + h;
+                curTop = yBottom;
+                if (yBottom >= vpH + 4) {
+                    yBottom = vpH + 4;
+                    break;
+                }
+            }
+            walkBlk = walkBlk.next();
+        }
+        if (yTop < -4) yTop = -4;
+        if (yBottom < yTop + 2) yBottom = yTop + 2;
+        if (topY) *topY = yTop;
+        if (bottomY) *bottomY = yBottom;
+        return yBottom >= 0 && yTop <= vpH;
+    }
+
+    bool visibleBlockRange(int* firstOut, int* lastOut) const
+    {
+        QTextBlock blk = firstVisibleBlock();
+        if (!blk.isValid()) return false;
+        const int firstNum = blk.blockNumber();
+        int lastNum = firstNum;
+        const int vpH = (std::max)(1, viewport()->height());
+        int top = qRound(blockBoundingGeometry(blk).translated(contentOffset()).top());
+        while (blk.isValid() && top <= vpH) {
+            lastNum = blk.blockNumber();
+            if (blk.isVisible()) {
+                top += (std::max)(1, qRound(blockBoundingRect(blk).height()));
+            }
+            blk = blk.next();
+        }
+        if (firstOut) *firstOut = firstNum;
+        if (lastOut) *lastOut = lastNum;
+        return true;
+    }
+
     void paintLineArea(QPaintEvent* event)
     {
         QPainter painter(lineNumberArea_);
@@ -443,6 +575,10 @@ protected:
             painter.restore();
             return;
         }
+        const bool drawEolBadges = showLineEndings_
+            || document()->defaultTextOption().flags().testFlag(QTextOption::ShowTabsAndSpaces);
+        const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+        const apptheme::Tokens tk = apptheme::tokens(dark);
         QTextBlock block = firstVisibleBlock();
         int blockNumber = block.blockNumber();
         int top = qRound(blockBoundingGeometry(block).translated(contentOffset()).top());
@@ -450,8 +586,6 @@ protected:
         while (block.isValid() && top <= event->rect().bottom()) {
             const int foldedLines = foldedCount(blockNumber);
             if (block.isVisible() && foldedLines > 0 && bottom >= event->rect().top()) {
-                const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
-                const apptheme::Tokens tk = apptheme::tokens(dark);
                 const QRect rowRect(0, top, viewport()->width(), bottom - top);
                 painter.save();
                 painter.setRenderHint(QPainter::Antialiasing, true);
@@ -477,6 +611,48 @@ protected:
                 painter.setPen(tk.textSecondary);
                 painter.drawText(pillRect, Qt::AlignCenter, label);
                 painter.restore();
+            } else if (drawEolBadges && block.isVisible() && foldedLines == 0
+                       && bottom >= event->rect().top()) {
+                const quint8 eol = lineEndingAt(blockNumber);
+                if (eol != textwindow::LineEndingNone) {
+                    const QString tag = (eol == textwindow::LineEndingCrLf)
+                        ? QStringLiteral("CRLF")
+                        : (eol == textwindow::LineEndingCr ? QStringLiteral("CR") : QStringLiteral("LF"));
+                    const QTextLayout* layout = block.layout();
+                    int xEnd = qRound(contentOffset().x()) + 4;
+                    int lineTop = top;
+                    int lineH = fontMetrics().height();
+                    if (layout && layout->lineCount() > 0) {
+                        const QTextLine lastLine = layout->lineAt(layout->lineCount() - 1);
+                        xEnd = qRound(contentOffset().x() + lastLine.naturalTextWidth()) + 6;
+                        lineTop = top + qRound(lastLine.y());
+                        lineH = (std::max)(12, qRound(lastLine.height()));
+                    } else {
+                        xEnd = qRound(contentOffset().x()) + fontMetrics().horizontalAdvance(block.text()) + 6;
+                    }
+                    if (xEnd < viewport()->width() - 4) {
+                        painter.save();
+                        painter.setRenderHint(QPainter::Antialiasing, true);
+                        QFont badgeFont = painter.font();
+                        badgeFont.setPixelSize((std::max)(9, (std::min)(11, lineH - 4)));
+                        painter.setFont(badgeFont);
+                        const int badgeW = painter.fontMetrics().horizontalAdvance(tag) + 6;
+                        const int badgeH = (std::max)(11, lineH - 3);
+                        const QRect badgeRect(xEnd, lineTop + (lineH - badgeH) / 2, badgeW, badgeH);
+                        QColor bg = (eol == textwindow::LineEndingCrLf)
+                            ? (dark ? QColor(59, 130, 246, 46) : QColor(37, 99, 235, 24))
+                            : (dark ? QColor(148, 163, 184, 38) : QColor(100, 116, 139, 22));
+                        QColor fg = (eol == textwindow::LineEndingCrLf)
+                            ? (dark ? QColor(147, 197, 253) : QColor(29, 78, 216))
+                            : tk.textSecondary;
+                        painter.setPen(Qt::NoPen);
+                        painter.setBrush(bg);
+                        painter.drawRoundedRect(badgeRect, 3.0, 3.0);
+                        painter.setPen(fg);
+                        painter.drawText(badgeRect, Qt::AlignCenter, tag);
+                        painter.restore();
+                    }
+                }
             }
             block = block.next();
             ++blockNumber;
@@ -533,6 +709,7 @@ protected:
         QPlainTextEdit::resizeEvent(event);
         setLineWidth();
         placeCopy();
+        if (layoutChanged_) layoutChanged_();
     }
 
     void changeEvent(QEvent* event) override
@@ -541,6 +718,7 @@ protected:
         if (event && (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)) {
             setLineWidth();
             placeCopy();
+            if (layoutChanged_) layoutChanged_();
         }
     }
 
@@ -570,6 +748,10 @@ private:
     std::function<bool(quint64)> manualAlignmentTargetActivated_;
     std::function<void()> focusActivated_;
     std::function<void(QMenu*, int)> contextMenuHook_;
+    std::function<void()> layoutChanged_;
+    QVector<quint8> lineEndings_;
+    quint8 defaultLineEnding_ = textwindow::LineEndingNone;
+    bool showLineEndings_ = false;
     bool lineNumbersVisible_ = true;
     bool emptySide_ = false;
 };

@@ -677,6 +677,7 @@ void TextCompareDialog::enterInlineBuffers()
 void TextCompareDialog::leaveInline()
 {
     inlineRecompareTimer_->stop();
+    inlineRecomparePending_ = false;
     if (alignController_) {
         alignController_->setActive(false);
         alignController_->reset();

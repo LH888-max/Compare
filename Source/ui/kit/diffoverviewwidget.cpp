@@ -1,6 +1,7 @@
 #include "diffoverviewwidget.h"
 #include "apptheme.h"
 
+#include <QApplication>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPaintEvent>
@@ -196,33 +197,27 @@ void DiffOverviewWidget::mousePressEvent(QMouseEvent* event)
         return;
     }
     const QRect indicator = viewportIndicatorRect();
-    if (indicator.contains(event->pos())) {
-        draggingViewport_ = true;
-        dragAnchorY_ = event->pos().y() - indicator.top();
-        setCursor(Qt::ClosedHandCursor);
-        event->accept();
-        return;
-    }
-
-    const int index = differenceAtY(event->pos().y());
-    if (index >= 0) {
-        setSelectedIndex(index);
-        emit differenceActivated(index);
-        event->accept();
-        return;
-    }
-
-    draggingViewport_ = true;
-    dragAnchorY_ = indicator.height() / 2;
-    setCursor(Qt::ClosedHandCursor);
-    emit logicalOffsetActivated(topLogicalOffset(event->pos().y() - dragAnchorY_));
+    pointerPressed_ = true;
+    draggingViewport_ = false;
+    pressPos_ = event->pos();
+    pressedDiffIndex_ = differenceAtY(event->pos().y());
+    dragAnchorY_ = indicator.contains(event->pos())
+        ? (event->pos().y() - indicator.top())
+        : (indicator.height() / 2);
     event->accept();
 }
 
 void DiffOverviewWidget::mouseMoveEvent(QMouseEvent* event)
 {
-    if (!draggingViewport_ || !(event->buttons() & Qt::LeftButton)) {
+    if (!pointerPressed_ || !(event->buttons() & Qt::LeftButton)) {
         return;
+    }
+    if (!draggingViewport_) {
+        if ((event->pos() - pressPos_).manhattanLength() < QApplication::startDragDistance()) {
+            return;
+        }
+        draggingViewport_ = true;
+        setCursor(Qt::ClosedHandCursor);
     }
     emit logicalOffsetActivated(topLogicalOffset(event->pos().y() - dragAnchorY_));
     event->accept();
@@ -230,12 +225,22 @@ void DiffOverviewWidget::mouseMoveEvent(QMouseEvent* event)
 
 void DiffOverviewWidget::mouseReleaseEvent(QMouseEvent* event)
 {
-    if (event->button() != Qt::LeftButton || !draggingViewport_) {
+    if (event->button() != Qt::LeftButton || !pointerPressed_) {
         return;
     }
-    emit logicalOffsetActivated(topLogicalOffset(event->pos().y() - dragAnchorY_));
+    const bool wasDragging = draggingViewport_;
     draggingViewport_ = false;
+    pointerPressed_ = false;
     setCursor(Qt::OpenHandCursor);
+    if (wasDragging) {
+        emit logicalOffsetActivated(topLogicalOffset(event->pos().y() - dragAnchorY_));
+    } else if (pressedDiffIndex_ >= 0) {
+        setSelectedIndex(pressedDiffIndex_);
+        emit differenceActivated(pressedDiffIndex_);
+    } else if (!viewportIndicatorRect().contains(pressPos_)) {
+        emit logicalOffsetActivated(topLogicalOffset(pressPos_.y() - dragAnchorY_));
+    }
+    pressedDiffIndex_ = -1;
     event->accept();
 }
 
@@ -261,7 +266,7 @@ int DiffOverviewWidget::yForDifference(int index) const
 int DiffOverviewWidget::heightForDifference(int index) const
 {
     if (property("textOverviewLineBased").toBool()) {
-        return 1;
+        return index == selectedIndex_ ? 3 : 2;
     }
     if (index < 0 || index >= differences_.size() || totalBytes_ == 0) {
         return 4;
