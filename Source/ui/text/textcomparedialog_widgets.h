@@ -148,58 +148,21 @@ public:
         : QWidget(parent),
           left_(left),
           right_(right),
-          copyRightBtn_(new QToolButton(this)),
-          copyLeftBtn_(new QToolButton(this)),
           currentRow_(-1),
-          hoveredSection_(-1),
-          copyEnabled_(false)
+          hoveredSection_(-1)
     {
         setObjectName(QStringLiteral("textCenterGutter"));
         setAccessibleName(QString::fromUtf8("左右文本差异对应沟槽"));
+        setToolTip(QString::fromUtf8("点击差异连接桥可直接选中对应差异块"));
         setFixedWidth(40);
         setMouseTracking(true);
         setProperty("hoveredSection", -1);
-
-        const auto initCapsule = [this](QToolButton* btn, const QString& objName,
-                                        apptheme::IconId iconId, const QString& tip,
-                                        bool leftToRight) {
-            btn->setObjectName(objName);
-            btn->setIcon(apptheme::icon(iconId));
-            btn->setIconSize(QSize(12, 12));
-            btn->setFixedSize(17, 17);
-            btn->setAutoRaise(true);
-            btn->setCursor(Qt::PointingHandCursor);
-            btn->setToolTip(tip);
-            btn->setAccessibleName(tip);
-            btn->setStyleSheet(QStringLiteral(
-                "QToolButton { background: rgba(148, 163, 184, 38); "
-                "border: 1px solid rgba(148, 163, 184, 96); border-radius: 8px; padding: 0; }"
-                "QToolButton:hover { background: rgba(37, 99, 235, 56); "
-                "border-color: rgba(37, 99, 235, 160); }"));
-            btn->hide();
-            connect(btn, &QToolButton::clicked, this, [this, leftToRight]() {
-                if (hoveredSection_ >= 0 && hoveredSection_ < sections_.size() && copyHandler_) {
-                    copyHandler_(sections_.at(hoveredSection_).firstRow, leftToRight);
-                }
-            });
-        };
-        initCapsule(copyRightBtn_, QStringLiteral("textGutterCopyRight"),
-                    apptheme::IconId::CopyRight,
-                    QString::fromUtf8("将此差异段复制到右侧"), true);
-        initCapsule(copyLeftBtn_, QStringLiteral("textGutterCopyLeft"),
-                    apptheme::IconId::CopyLeft,
-                    QString::fromUtf8("将此差异段复制到左侧"), false);
+        setProperty("visibleBridgeCount", 0);
     }
 
-    void setCopyHandler(const std::function<void(int, bool)>& handler)
+    void setSelectHandler(const std::function<void(int)>& handler)
     {
-        copyHandler_ = handler;
-    }
-
-    void setCopyEnabled(bool enabled)
-    {
-        copyEnabled_ = enabled;
-        placeHoverButtons();
+        selectHandler_ = handler;
     }
 
     void setHoveredSection(int index)
@@ -208,7 +171,7 @@ public:
         if (hoveredSection_ == normalized) return;
         hoveredSection_ = normalized;
         setProperty("hoveredSection", hoveredSection_);
-        placeHoverButtons();
+        setCursor(hoveredSection_ >= 0 ? Qt::PointingHandCursor : Qt::ArrowCursor);
         update();
     }
 
@@ -247,7 +210,8 @@ public:
         setProperty("hoveredSection", -1);
         setProperty("textDifferenceRowCount", count);
         setProperty("textDifferenceSectionCount", sections_.size());
-        placeHoverButtons();
+        setProperty("visibleBridgeCount", visibleSectionCount());
+        setCursor(Qt::ArrowCursor);
         update();
     }
 
@@ -259,15 +223,50 @@ public:
 
     void refreshLayout()
     {
-        placeHoverButtons();
+        setProperty("visibleBridgeCount", visibleSectionCount());
         update();
+    }
+
+    int visibleSectionCount() const
+    {
+        ViewportCtx ctx;
+        if (!buildViewportCtx(&ctx)) return 0;
+        int visible = 0;
+        int tA = 0, bA = 0, tB = 0, bB = 0;
+        for (int i = 0; i < sections_.size(); ++i) {
+            if (sectionSpan(i, ctx, &tA, &bA, &tB, &bB)) {
+                ++visible;
+            }
+        }
+        return visible;
+    }
+
+    int sectionIndexAtPoint(const QPointF& pos) const
+    {
+        return sectionAtPoint(pos);
     }
 
 protected:
     void mouseMoveEvent(QMouseEvent* event) override
     {
-        setHoveredSection(sectionAtY(qRound(event->position().y())));
+        setHoveredSection(sectionAtPoint(event->position()));
         QWidget::mouseMoveEvent(event);
+    }
+
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        if (event->button() == Qt::LeftButton) {
+            const int idx = sectionAtPoint(event->position());
+            if (idx >= 0 && idx < sections_.size()) {
+                setHoveredSection(idx);
+                if (selectHandler_) {
+                    selectHandler_(sections_.at(idx).firstRow);
+                }
+                event->accept();
+                return;
+            }
+        }
+        QWidget::mousePressEvent(event);
     }
 
     void leaveEvent(QEvent* event) override
@@ -279,18 +278,22 @@ protected:
     void resizeEvent(QResizeEvent* event) override
     {
         QWidget::resizeEvent(event);
-        placeHoverButtons();
+        setProperty("visibleBridgeCount", visibleSectionCount());
     }
 
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
+        painter.setClipRect(rect());
         const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
         const apptheme::Tokens tk = apptheme::tokens(dark);
         painter.fillRect(rect(), tk.sunken);
         painter.setPen(tk.border);
         painter.drawLine(0, 0, 0, height());
         painter.drawLine(width() - 1, 0, width() - 1, height());
+
+        ViewportCtx ctx;
+        if (!buildViewportCtx(&ctx)) return;
 
         painter.setRenderHint(QPainter::Antialiasing, true);
         const qreal xLeft = 1.5;
@@ -300,14 +303,10 @@ protected:
         const qreal cx2 = xRight - span * 0.48;
 
         for (int i = 0; i < sections_.size(); ++i) {
-            const Section& section = sections_.at(i);
-            const int topA = left_->blockTopY(section.firstA);
-            const int bottomA = left_->blockBottomY(section.lastA);
-            const int topB = right_->blockTopY(section.firstB);
-            const int bottomB = right_->blockBottomY(section.lastB);
-            if ((bottomA < 0 && bottomB < 0) || (topA > height() && topB > height())) continue;
-            if (topA < 0 || bottomA < 0 || topB < 0 || bottomB < 0) continue;
+            int topA = 0, bottomA = 0, topB = 0, bottomB = 0;
+            if (!sectionSpan(i, ctx, &topA, &bottomA, &topB, &bottomB)) continue;
 
+            const Section& section = sections_.at(i);
             const bool current = currentRow_ >= section.firstRow && currentRow_ <= section.lastRow;
             const bool hovered = (i == hoveredSection_);
             const QColor accent = apptheme::accentColor(dark);
@@ -320,7 +319,7 @@ protected:
                 : (section.minor
                     ? (dark ? QColor(30, 58, 138) : QColor(219, 234, 254))
                     : (dark ? QColor(127, 29, 29) : QColor(252, 230, 230)));
-            fill.setAlpha(current ? 175 : (hovered ? 165 : (dark ? 120 : 115)));
+            fill.setAlpha(current ? 175 : (hovered ? 175 : (dark ? 120 : 115)));
 
             QPainterPath ribbon;
             ribbon.moveTo(xLeft, topA);
@@ -342,7 +341,7 @@ protected:
 
             painter.setBrush(Qt::NoBrush);
             QColor edgeColor = stroke;
-            edgeColor.setAlpha(current || hovered ? 230 : 155);
+            edgeColor.setAlpha(current || hovered ? 235 : 155);
             painter.setPen(QPen(edgeColor, current || hovered ? 1.5 : 1.0));
             painter.drawPath(topEdge);
             painter.drawPath(bottomEdge);
@@ -355,61 +354,96 @@ protected:
     }
 
 private:
-    int sectionAtY(int y) const
+    struct ViewportCtx {
+        int visFirstA = 0;
+        int visLastA = -1;
+        int visFirstB = 0;
+        int visLastB = -1;
+        int vpHA = 1;
+        int vpHB = 1;
+        int offA = 0;
+        int offB = 0;
+    };
+
+    bool buildViewportCtx(ViewportCtx* ctx) const
     {
+        if (!left_ || !right_ || !ctx) return false;
+        if (!left_->visibleBlockRange(&ctx->visFirstA, &ctx->visLastA)) return false;
+        if (!right_->visibleBlockRange(&ctx->visFirstB, &ctx->visLastB)) return false;
+        ctx->vpHA = (std::max)(1, left_->viewport()->height());
+        ctx->vpHB = (std::max)(1, right_->viewport()->height());
+        QWidget* common = parentWidget();
+        ctx->offA = (common && common->isAncestorOf(left_->viewport()))
+            ? (left_->viewport()->mapTo(common, QPoint(0, 0)).y() - y()) : 0;
+        ctx->offB = (common && common->isAncestorOf(right_->viewport()))
+            ? (right_->viewport()->mapTo(common, QPoint(0, 0)).y() - y()) : 0;
+        return true;
+    }
+
+    bool sectionSpan(int index, const ViewportCtx& ctx,
+                     int* topA, int* bottomA, int* topB, int* bottomB) const
+    {
+        if (index < 0 || index >= sections_.size()) return false;
+        const Section& section = sections_.at(index);
+        if (section.firstA < 0 || section.firstB < 0) return false;
+        // O(1) viewport cull prevents O(S * N) blockBoundingGeometry scans on large files.
+        const bool aboveA = section.lastA < ctx.visFirstA;
+        const bool belowA = section.firstA > ctx.visLastA;
+        const bool aboveB = section.lastB < ctx.visFirstB;
+        const bool belowB = section.firstB > ctx.visLastB;
+        if ((aboveA && aboveB) || (belowA && belowB)) return false;
+
+        int rawTopA = 0, rawBotA = 0, rawTopB = 0, rawBotB = 0;
+        bool validA = true, validB = true;
+        bool visA = false, visB = false;
+        if (aboveA) { rawTopA = -4; rawBotA = -2; }
+        else if (belowA) { rawTopA = ctx.vpHA + 2; rawBotA = ctx.vpHA + 4; }
+        else { visA = left_->blockVerticalSpan(section.firstA, section.lastA, &rawTopA, &rawBotA, &validA); }
+
+        if (aboveB) { rawTopB = -4; rawBotB = -2; }
+        else if (belowB) { rawTopB = ctx.vpHB + 2; rawBotB = ctx.vpHB + 4; }
+        else { visB = right_->blockVerticalSpan(section.firstB, section.lastB, &rawTopB, &rawBotB, &validB); }
+
+        if (!validA || !validB || (!visA && !visB)) return false;
+
+        const int clampLo = -4;
+        const int clampHi = height() + 4;
+        const int tA = qBound(clampLo, rawTopA + ctx.offA, clampHi);
+        const int bA = qBound(tA + 2, rawBotA + ctx.offA, clampHi + 2);
+        const int tB = qBound(clampLo, rawTopB + ctx.offB, clampHi);
+        const int bB = qBound(tB + 2, rawBotB + ctx.offB, clampHi + 2);
+        if (topA) *topA = tA;
+        if (bottomA) *bottomA = bA;
+        if (topB) *topB = tB;
+        if (bottomB) *bottomB = bB;
+        return true;
+    }
+
+    int sectionAtPoint(const QPointF& pos) const
+    {
+        ViewportCtx ctx;
+        if (!buildViewportCtx(&ctx)) return -1;
+        const qreal spanW = (std::max)(1.0, static_cast<qreal>(width()) - 3.0);
+        const qreal t = qBound(0.0, (pos.x() - 1.5) / spanW, 1.0);
+        const qreal s = t * t * (3.0 - 2.0 * t); // smoothstep matches symmetric cubic Bezier Y
         for (int i = 0; i < sections_.size(); ++i) {
-            const Section& section = sections_.at(i);
-            const int topA = left_->blockTopY(section.firstA);
-            const int bottomA = left_->blockBottomY(section.lastA);
-            const int topB = right_->blockTopY(section.firstB);
-            const int bottomB = right_->blockBottomY(section.lastB);
-            if (topA < 0 || bottomA < 0 || topB < 0 || bottomB < 0) continue;
-            const int minTop = (std::min)(topA, topB) - 3;
-            const int maxBottom = (std::max)(bottomA, bottomB) + 3;
-            if (y >= minTop && y <= maxBottom) return i;
+            int topA = 0, bottomA = 0, topB = 0, bottomB = 0;
+            if (!sectionSpan(i, ctx, &topA, &bottomA, &topB, &bottomB)) continue;
+            const qreal topAtX = static_cast<qreal>(topA) + s * static_cast<qreal>(topB - topA);
+            const qreal botAtX = static_cast<qreal>(bottomA) + s * static_cast<qreal>(bottomB - bottomA);
+            if (pos.y() >= topAtX - 3.0 && pos.y() <= botAtX + 3.0) return i;
         }
         return -1;
     }
 
-    void placeHoverButtons()
-    {
-        if (!copyEnabled_ || hoveredSection_ < 0 || hoveredSection_ >= sections_.size()) {
-            copyRightBtn_->hide();
-            copyLeftBtn_->hide();
-            return;
-        }
-        const Section& section = sections_.at(hoveredSection_);
-        const int topA = left_->blockTopY(section.firstA);
-        const int bottomA = left_->blockBottomY(section.lastA);
-        const int topB = right_->blockTopY(section.firstB);
-        const int bottomB = right_->blockBottomY(section.lastB);
-        if (topA < 0 || bottomA < 0 || topB < 0 || bottomB < 0) {
-            copyRightBtn_->hide();
-            copyLeftBtn_->hide();
-            return;
-        }
-        const int midY = ((topA + bottomA) / 2 + (topB + bottomB) / 2) / 2;
-        const int btnY = qBound(2, midY - copyRightBtn_->height() / 2,
-                                (std::max)(2, height() - copyRightBtn_->height() - 2));
-        copyRightBtn_->move(2, btnY);
-        copyLeftBtn_->move(width() - copyLeftBtn_->width() - 2, btnY);
-        copyRightBtn_->show();
-        copyLeftBtn_->show();
-        copyRightBtn_->raise();
-        copyLeftBtn_->raise();
-    }
-
     TextPreviewEdit* left_;
     TextPreviewEdit* right_;
-    QToolButton* copyRightBtn_;
-    QToolButton* copyLeftBtn_;
     QVector<int> blocksA_;
     QVector<int> blocksB_;
     QVector<Section> sections_;
-    std::function<void(int, bool)> copyHandler_;
+    std::function<void(int)> selectHandler_;
     int currentRow_;
     int hoveredSection_;
-    bool copyEnabled_;
 };
 
 class TextResultModel : public QAbstractTableModel {

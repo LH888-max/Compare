@@ -28,10 +28,9 @@ void TextCompareDialog::showDifferencePreview(int row, bool moveCursor)
                                                      ? text("没有差异")
                                                      : text("请选择差异")));
         differenceDetailLabel_->hide();
-        leftLineDetailLabel_->setText(text("» -"));
-        rightLineDetailLabel_->setText(text("» -"));
-        leftRulerLabel_->setText(text("-:-"));
-        rightRulerLabel_->setText(text("-:-"));
+        leftPreview_->setProperty("inlineHighlightedRowCount", 0);
+        rightPreview_->setProperty("inlineHighlightedRowCount", 0);
+        setLineDetails(-1);
         overview_->setSelectedIndex(-1);
         gutter_->setCurrentRow(-1);
         updateCopyActions();
@@ -57,6 +56,8 @@ void TextCompareDialog::showDifferencePreview(int row, bool moveCursor)
         updateCopyActions();
         return;
     }
+    largeWindowTargetBlockA_ = 0;
+    largeWindowTargetBlockB_ = 0;
     leftPreview_->setPlainText(difference.textA);
     rightPreview_->setPlainText(difference.textB);
     leftPreview_->setSourceLines(QVector<quint64>(1, difference.lineA));
@@ -64,6 +65,7 @@ void TextCompareDialog::showDifferencePreview(int row, bool moveCursor)
     applyDifferenceHighlights(row, moveCursor);
     updateOverviewViewport();
     updateCopyActions();
+    requestLargeFileWindowForRow(row);
 }
 
 bool TextCompareDialog::loadPreviewDocuments()
@@ -131,6 +133,7 @@ bool TextCompareDialog::loadPreviewDocuments()
             rightPreview_->setSourceLines(aligned.linesB);
             differenceBlockA_ = aligned.differenceBlocksA;
             differenceBlockB_ = aligned.differenceBlocksB;
+            invalidateInlineDiffCache();
             return true;
         }
     }
@@ -158,6 +161,7 @@ bool TextCompareDialog::loadPreviewDocuments()
         differenceBlockA_[i] = lineA == 0 ? -1 : static_cast<int>(lineA - 1);
         differenceBlockB_[i] = lineB == 0 ? -1 : static_cast<int>(lineB - 1);
     }
+    invalidateInlineDiffCache();
     return true;
 }
 
@@ -173,10 +177,12 @@ void TextCompareDialog::applyPreviewFilter(int filter)
     QVector<bool> leftDifference(leftCount, false);
     QVector<bool> rightDifference(rightCount, false);
     for (int i = 0; i < differences_.size(); ++i) {
-        const int blockA = previewDocumentsLoaded_ ? differenceBlockA_.value(i, -1)
-                                                   : (i == currentDifference_ ? 0 : -1);
-        const int blockB = previewDocumentsLoaded_ ? differenceBlockB_.value(i, -1)
-                                                   : (i == currentDifference_ ? 0 : -1);
+        const int blockA = previewDocumentsLoaded_
+            ? differenceBlockA_.value(i, -1)
+            : (i == currentDifference_ ? (largeWindowTargetBlockA_ >= 0 ? largeWindowTargetBlockA_ : 0) : -1);
+        const int blockB = previewDocumentsLoaded_
+            ? differenceBlockB_.value(i, -1)
+            : (i == currentDifference_ ? (largeWindowTargetBlockB_ >= 0 ? largeWindowTargetBlockB_ : 0) : -1);
         if (blockA >= 0 && blockA < leftCount) leftDifference[blockA] = true;
         if (blockB >= 0 && blockB < rightCount) rightDifference[blockB] = true;
     }
@@ -213,20 +219,19 @@ void TextCompareDialog::applyPreviewFilter(int filter)
     updateOverviewViewport();
     leftPreview_->placeCopy();
     rightPreview_->placeCopy();
+    scheduleWrapHeightSync();
+    refreshViewportHighlights();
 }
 
 void TextCompareDialog::updateOverviewViewport()
 {
-    quint64 totalUnits = 0;
-    if (overviewUsesPreviewLines_ && previewDocumentsLoaded_) {
-        totalUnits = static_cast<quint64>((std::max)(
-            leftPreview_->document()->blockCount(),
-            rightPreview_->document()->blockCount()));
-    } else {
-        const qint64 leftSize = (std::max)(qint64(0), QFileInfo(comparedLeftPath_).size());
-        const qint64 rightSize = (std::max)(qint64(0), QFileInfo(comparedRightPath_).size());
-        totalUnits = static_cast<quint64>((std::max)(leftSize, rightSize));
+    if (!overviewUsesPreviewLines_ || !previewDocumentsLoaded_) {
+        // In large-file windowed mode, the async window loader owns the byte-range overview viewport.
+        return;
     }
+    const quint64 totalUnits = static_cast<quint64>((std::max)(
+        leftPreview_->document()->blockCount(),
+        rightPreview_->document()->blockCount()));
     if (totalUnits == 0) {
         overview_->setViewport(0, 0);
         return;
@@ -419,12 +424,13 @@ void TextCompareDialog::focusCurrentInlineSegment()
         ? -1 : qMin(currentInlineIndex_, currentInlineDiff_.rangesB.size() - 1);
     if (idxA >= 0) {
         const auto& rA = currentInlineDiff_.rangesA.at(idxA);
-        const QTextBlock blockA = previewDocumentsLoaded_
-            ? leftPreview_->document()->findBlockByNumber(differenceBlockA_.value(currentDifference_, -1))
-            : leftPreview_->document()->firstBlock();
+        const int blkNumA = previewDocumentsLoaded_
+            ? differenceBlockA_.value(currentDifference_, -1)
+            : (largeWindowTargetBlockA_ >= 0 ? largeWindowTargetBlockA_ : 0);
+        const QTextBlock blockA = leftPreview_->document()->findBlockByNumber(blkNumA);
         if (blockA.isValid()) {
             QTextCursor c(blockA);
-            c.setPosition(blockA.position() + rA.start);
+            c.setPosition(blockA.position() + qBound(0, rA.start, blockA.text().size()));
             leftPreview_->setTextCursor(c);
             leftPreview_->ensureCursorVisible();
         }
@@ -434,12 +440,13 @@ void TextCompareDialog::focusCurrentInlineSegment()
     }
     if (idxB >= 0) {
         const auto& rB = currentInlineDiff_.rangesB.at(idxB);
-        const QTextBlock blockB = previewDocumentsLoaded_
-            ? rightPreview_->document()->findBlockByNumber(differenceBlockB_.value(currentDifference_, -1))
-            : rightPreview_->document()->firstBlock();
+        const int blkNumB = previewDocumentsLoaded_
+            ? differenceBlockB_.value(currentDifference_, -1)
+            : (largeWindowTargetBlockB_ >= 0 ? largeWindowTargetBlockB_ : 0);
+        const QTextBlock blockB = rightPreview_->document()->findBlockByNumber(blkNumB);
         if (blockB.isValid()) {
             QTextCursor c(blockB);
-            c.setPosition(blockB.position() + rB.start);
+            c.setPosition(blockB.position() + qBound(0, rB.start, blockB.text().size()));
             rightPreview_->setTextCursor(c);
             rightPreview_->ensureCursorVisible();
         }
@@ -540,184 +547,4 @@ void TextCompareDialog::promptExportNormalized()
         return;
     }
     statusLabel_->setText(text("已导出规范化文件到：%1").arg(QDir::toNativeSeparators(dir)));
-}
-
-void TextCompareDialog::applyDifferenceHighlights(int row, bool moveCursor)
-{
-    const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-    QList<QTextEdit::ExtraSelection> leftSelections =
-        inlineEditing_ && alignController_
-            ? alignController_->placeholderSelections(false, dark)
-            : QList<QTextEdit::ExtraSelection>();
-    QList<QTextEdit::ExtraSelection> rightSelections =
-        inlineEditing_ && alignController_
-            ? alignController_->placeholderSelections(true, dark)
-            : QList<QTextEdit::ExtraSelection>();
-    int inlineStartA = -1;
-    int inlineStartB = -1;
-    const QColor differenceBackground = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
-    const QColor differenceText = dark ? QColor(255, 138, 138) : QColor(252, 48, 48);
-    const QColor minorBackground = apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, dark);
-    const QColor minorText = dark ? QColor(125, 211, 252) : QColor(29, 78, 216);
-    const auto addSelection = [](QPlainTextEdit* preview,
-                                 int blockNumber,
-                                 const QColor& color,
-                                 const QColor& foreground,
-                                 bool missing,
-                                 QList<QTextEdit::ExtraSelection>* selections) {
-        if (blockNumber < 0 || blockNumber >= preview->document()->blockCount()) return;
-        QTextEdit::ExtraSelection selection;
-        selection.cursor = QTextCursor(preview->document()->findBlockByNumber(
-            blockNumber));
-        selection.format.setProperty(QTextFormat::FullWidthSelection, true);
-        selection.format.setBackground(missing
-            ? QBrush(QColor(155, 155, 155), Qt::BDiagPattern)
-            : QBrush(color));
-        if (!missing && foreground.isValid()) {
-            selection.format.setForeground(foreground);
-        }
-        selections->append(selection);
-    };
-    if (previewDocumentsLoaded_) {
-        for (int i = 0; i < differences_.size(); ++i) {
-            const textcompare::TextDifference& difference = differences_.at(i);
-            const QColor bg = difference.minor ? minorBackground : differenceBackground;
-            const QColor fgBase = difference.minor ? minorText : differenceText;
-            const QColor foreground = difference.kind == textcompare::Modified
-                ? QColor() : fgBase;
-            addSelection(leftPreview_, differenceBlockA_.value(i, -1),
-                         bg, foreground,
-                         difference.lineA == 0, &leftSelections);
-            addSelection(rightPreview_, differenceBlockB_.value(i, -1),
-                         bg, foreground,
-                         difference.lineB == 0, &rightSelections);
-        }
-    } else if (row >= 0 && row < differences_.size()) {
-        const textcompare::TextDifference& difference = differences_.at(row);
-        const QColor bg = difference.minor ? minorBackground : differenceBackground;
-        const QColor fgBase = difference.minor ? minorText : differenceText;
-        const QColor foreground = difference.kind == textcompare::Modified
-            ? QColor() : fgBase;
-        addSelection(leftPreview_, 0, bg, foreground,
-                     difference.lineA == 0, &leftSelections);
-        addSelection(rightPreview_, 0, bg, foreground,
-                     difference.lineB == 0, &rightSelections);
-    }
-    if (row >= 0 && row < differences_.size()) {
-        const textcompare::TextDifference& current = differences_.at(row);
-        if (current.kind == textcompare::Modified) {
-            const QTextBlock leftBlock = previewDocumentsLoaded_
-                ? leftPreview_->document()->findBlockByNumber(differenceBlockA_.value(row, -1))
-                : leftPreview_->document()->firstBlock();
-            const QTextBlock rightBlock = previewDocumentsLoaded_
-                ? rightPreview_->document()->findBlockByNumber(differenceBlockB_.value(row, -1))
-                : rightPreview_->document()->firstBlock();
-            const QString leftText = leftBlock.isValid() ? leftBlock.text() : current.textA;
-            const QString rightText = rightBlock.isValid() ? rightBlock.text() : current.textB;
-            const textcompare::TextCompareOptions inlineOpts = current.minor
-                ? textcompare::TextCompareOptions() : comparedOptions_;
-            const textcompare::InlineDifference rawInline = textcompare::compareInlineText(
-                leftText, rightText, inlineOpts);
-            const textcompare::InlineDifference inlineDifference = current.minor
-                ? rawInline
-                : textcompare::filterInlineByUnimportantRules(
-                    leftText, rightText, rawInline, comparedOptions_.ignorePatterns);
-            currentInlineDiff_ = inlineDifference;
-            const int segmentCount = qMax(inlineDifference.rangesA.size(),
-                                          inlineDifference.rangesB.size());
-            if (segmentCount <= 0) {
-                currentInlineIndex_ = -1;
-            } else if (currentInlineIndex_ < 0 || currentInlineIndex_ >= segmentCount) {
-                currentInlineIndex_ = 0;
-            }
-            updateInlineNavControls();
-            const QColor inlineBg = current.minor ? minorBackground : differenceBackground;
-            const QColor inlineFg = current.minor ? minorText : differenceText;
-            const int activeInlineIdx = currentInlineIndex_;
-            const auto addInline = [activeInlineIdx](QPlainTextEdit* preview,
-                                      const QTextBlock& block,
-                                      const QVector<textcompare::InlineDifferenceRange>& ranges,
-                                      const QColor& background,
-                                      const QColor& foreground,
-                                      QList<QTextEdit::ExtraSelection>* selections) {
-                if (!block.isValid()) return;
-                for (int idx = 0; idx < ranges.size(); ++idx) {
-                    const textcompare::InlineDifferenceRange& range = ranges.at(idx);
-                    QTextEdit::ExtraSelection selection;
-                    selection.cursor = QTextCursor(preview->document());
-                    selection.cursor.setPosition(block.position() + range.start);
-                    selection.cursor.setPosition(block.position() + range.start + range.length,
-                                                 QTextCursor::KeepAnchor);
-                    selection.format.setBackground(background);
-                    selection.format.setForeground(foreground);
-                    if (idx == activeInlineIdx) {
-                        selection.format.setFontUnderline(true);
-                        selection.format.setFontWeight(QFont::Bold);
-                    }
-                    selections->append(selection);
-                }
-            };
-            addInline(leftPreview_, leftBlock, inlineDifference.rangesA,
-                      inlineBg, inlineFg, &leftSelections);
-            addInline(rightPreview_, rightBlock, inlineDifference.rangesB,
-                      inlineBg, inlineFg, &rightSelections);
-            if (!inlineDifference.rangesA.isEmpty()) {
-                const int idxA = activeInlineIdx >= 0
-                    ? qMin(activeInlineIdx, inlineDifference.rangesA.size() - 1) : 0;
-                inlineStartA = inlineDifference.rangesA.at(idxA).start;
-            }
-            if (!inlineDifference.rangesB.isEmpty()) {
-                const int idxB = activeInlineIdx >= 0
-                    ? qMin(activeInlineIdx, inlineDifference.rangesB.size() - 1) : 0;
-                inlineStartB = inlineDifference.rangesB.at(idxB).start;
-            }
-
-            const textcompare::InlineDifferenceRange firstA = inlineDifference.rangesA.isEmpty()
-                ? textcompare::InlineDifferenceRange() : inlineDifference.rangesA.first();
-            const textcompare::InlineDifferenceRange firstB = inlineDifference.rangesB.isEmpty()
-                ? textcompare::InlineDifferenceRange() : inlineDifference.rangesB.first();
-            const QString columnA = firstA.length == 0 ? text("-")
-                : QStringLiteral("%1-%2").arg(firstA.start + 1).arg(firstA.start + firstA.length);
-            const QString columnB = firstB.length == 0 ? text("-")
-                : QStringLiteral("%1-%2").arg(firstB.start + 1).arg(firstB.start + firstB.length);
-            const QString detail = text("当前行内差异：%1 段 · A 列 %2 · B 列 %3%4")
-                .arg(segmentCount)
-                .arg(columnA)
-                .arg(columnB)
-                .arg(inlineDifference.boundedFallback ? text(" · 超长范围已采用有界高亮") : QString());
-            differenceDetailLabel_->setText(detail);
-            differenceDetailLabel_->setToolTip(detail);
-        } else {
-            currentInlineDiff_ = textcompare::InlineDifference();
-            currentInlineIndex_ = -1;
-            updateInlineNavControls();
-            differenceDetailLabel_->setText(current.kind == textcompare::LeftOnly
-                ? text("当前差异详情：整行仅左侧存在")
-                : text("当前差异详情：整行仅右侧存在"));
-            differenceDetailLabel_->setToolTip(differenceDetailLabel_->text());
-        }
-        differenceDetailLabel_->hide();
-    }
-    leftPreview_->setExtraSelections(leftSelections);
-    rightPreview_->setExtraSelections(rightSelections);
-    if (!moveCursor || row < 0 || row >= differences_.size()) return;
-    navigatingDifference_ = true;
-    const textcompare::TextDifference& selectedDiff = differences_.at(row);
-    if (previewDocumentsLoaded_ && differenceBlockA_.value(row, -1) >= 0
-        && (!inlineEditing_ || selectedDiff.lineA > 0)) {
-        QTextCursor cursor(leftPreview_->document()->findBlockByNumber(
-            differenceBlockA_.at(row)));
-        if (inlineStartA >= 0) cursor.setPosition(cursor.position() + inlineStartA);
-        leftPreview_->setTextCursor(cursor);
-        leftPreview_->centerCursor();
-    }
-    if (previewDocumentsLoaded_ && differenceBlockB_.value(row, -1) >= 0
-        && (!inlineEditing_ || selectedDiff.lineB > 0)) {
-        QTextCursor cursor(rightPreview_->document()->findBlockByNumber(
-            differenceBlockB_.at(row)));
-        if (inlineStartB >= 0) cursor.setPosition(cursor.position() + inlineStartB);
-        rightPreview_->setTextCursor(cursor);
-        rightPreview_->centerCursor();
-    }
-    navigatingDifference_ = false;
 }

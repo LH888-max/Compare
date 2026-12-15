@@ -16,6 +16,8 @@
 #include "workflowux.h"
 #include "texteditfile.h"
 #include "textreport.h"
+#include "textwindowreader.h"
+#include "textwraplayout.h"
 #include "printbus.h"
 
 #include <QAbstractTableModel>

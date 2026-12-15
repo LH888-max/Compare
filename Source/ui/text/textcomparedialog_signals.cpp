@@ -37,11 +37,17 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
     });
     connect(leftPreview_->document(), &QTextDocument::contentsChange,
             this, [this](int, int charsRemoved, int charsAdded) {
-        if (charsRemoved > 0 || charsAdded > 0) scheduleInlineRecompare();
+        if (charsRemoved > 0 || charsAdded > 0) {
+            scheduleInlineRecompare();
+            if (wordWrapAction_ && wordWrapAction_->isChecked()) scheduleWrapHeightSync();
+        }
     });
     connect(rightPreview_->document(), &QTextDocument::contentsChange,
             this, [this](int, int charsRemoved, int charsAdded) {
-        if (charsRemoved > 0 || charsAdded > 0) scheduleInlineRecompare();
+        if (charsRemoved > 0 || charsAdded > 0) {
+            scheduleInlineRecompare();
+            if (wordWrapAction_ && wordWrapAction_->isChecked()) scheduleWrapHeightSync();
+        }
     });
     connect(leftPreview_->document(), &QTextDocument::modificationChanged,
             this, [this](bool) { setInlineDirty(); });
@@ -66,13 +72,13 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
     rightPreview_->setAlignHandler(
         [this](quint64 line) { return completeManualAlignment(false, line); });
     connect(previousDifferenceAction_, &QAction::triggered, this, [this]() {
-        if (differences_.isEmpty()) return;
+        if (inlineRecomparePending_ || differences_.isEmpty()) return;
         int row = currentDifference_ > 0 ? currentDifference_ - 1 : differences_.size() - 1;
         table_->selectRow(row);
         showDifferencePreview(row);
     });
     connect(nextDifferenceAction_, &QAction::triggered, this, [this]() {
-        if (differences_.isEmpty()) return;
+        if (inlineRecomparePending_ || differences_.isEmpty()) return;
         int row = currentDifference_ >= 0 ? currentDifference_ + 1 : 0;
         if (row >= differences_.size()) row = 0;
         table_->selectRow(row);
@@ -146,7 +152,7 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
         return row;
     };
     connect(previousSectionAction_, &QAction::triggered, this, [this, sectionStartForRow]() {
-        if (differences_.isEmpty()) return;
+        if (inlineRecomparePending_ || differences_.isEmpty()) return;
         const QPair<int, int> section = currentDifferenceSection();
         int row = section.first > 0 ? section.first - 1 : differences_.size() - 1;
         row = sectionStartForRow(row);
@@ -154,7 +160,7 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
         showDifferencePreview(row);
     });
     connect(nextSectionAction_, &QAction::triggered, this, [this]() {
-        if (differences_.isEmpty()) return;
+        if (inlineRecomparePending_ || differences_.isEmpty()) return;
         const QPair<int, int> section = currentDifferenceSection();
         int row = section.first < 0 ? 0 : section.first + section.second;
         if (row >= differences_.size()) row = 0;
@@ -312,77 +318,74 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
         const bool leftExpanded = leftPreview_->expandFoldAt(blockNumber);
         const bool rightExpanded = rightPreview_->expandFoldAt(blockNumber);
         if (leftExpanded || rightExpanded) {
-            gutter_->update();
+            scheduleWrapHeightSync();
+            gutter_->refreshLayout();
             updateOverviewViewport();
+            refreshViewportHighlights();
         }
     };
     leftPreview_->setFoldHandler(expandFilteredLines);
     rightPreview_->setFoldHandler(expandFilteredLines);
-    gutter_->setCopyHandler([this](int row, bool leftToRight) {
-        if (row >= 0 && row < differences_.size()) {
-            table_->selectRow(row);
-            showDifferencePreview(row);
-        }
-        applyHunkInline(row, leftToRight);
+    gutter_->setSelectHandler([this](int row) {
+        if (inlineRecomparePending_ || row < 0 || row >= differences_.size()) return;
+        table_->selectRow(row);
+        showDifferencePreview(row, true);
     });
+    const auto onPreviewLayoutChanged = [this]() {
+        scheduleWrapHeightSync();
+        gutter_->refreshLayout();
+        refreshViewportHighlights();
+    };
+    leftPreview_->setLayoutChangedHandler(onPreviewLayoutChanged);
+    rightPreview_->setLayoutChangedHandler(onPreviewLayoutChanged);
     connect(overview_, &DiffOverviewWidget::differenceActivated, this, [this](int row) {
-        if (row < 0 || row >= differences_.size()) return;
+        if (inlineRecomparePending_ || row < 0 || row >= differences_.size()) return;
         table_->selectRow(row);
         showDifferencePreview(row);
     });
     connect(overview_, &DiffOverviewWidget::logicalOffsetActivated,
             this, [this](quint64 logicalOffset) {
         if (overviewUsesPreviewLines_ && previewDocumentsLoaded_) {
-            const quint64 totalLines = static_cast<quint64>((std::max)(
-                leftPreview_->document()->blockCount(),
-                rightPreview_->document()->blockCount()));
-            if (totalLines == 0) return;
             const int maximum = leftPreview_->verticalScrollBar()->maximum();
-            leftPreview_->verticalScrollBar()->setValue(static_cast<int>(
-                logicalOffset * static_cast<quint64>(maximum) / totalLines));
+            if (maximum <= 0) return;
+            const int targetVal = (wordWrapAction_ && wordWrapAction_->isChecked())
+                ? textwrap::scrollValueForBlock(leftPreview_, static_cast<int>(logicalOffset))
+                : qBound(0, static_cast<int>(logicalOffset), maximum);
+            leftPreview_->verticalScrollBar()->setValue(targetVal);
             return;
         }
-        const qint64 leftSize = (std::max)(qint64(0), QFileInfo(comparedLeftPath_).size());
-        const qint64 rightSize = (std::max)(qint64(0), QFileInfo(comparedRightPath_).size());
-        const quint64 totalBytes = static_cast<quint64>((std::max)(leftSize, rightSize));
-        if (totalBytes == 0) return;
-        const int maximum = leftPreview_->verticalScrollBar()->maximum();
-        leftPreview_->verticalScrollBar()->setValue(static_cast<int>(
-            logicalOffset * static_cast<quint64>(maximum) / totalBytes));
+        requestLargeFileWindowAtOffset(logicalOffset, logicalOffset, 0, 0, -1);
     });
     connect(table_, &QTableView::doubleClicked, this, [this](const QModelIndex& index) {
         openSelectedOffset(index.row(), index.column());
     });
     connect(table_, &QTableView::clicked, this, [this](const QModelIndex& index) {
+        if (inlineRecomparePending_) return;
         showDifferencePreview(index.row());
     });
     connect(leftPreview_->verticalScrollBar(), &QScrollBar::valueChanged,
-            this, [this](int value) {
+            this, [this](int) {
         if (!previewDocumentsLoaded_ || synchronizingPreviewScroll_) return;
         synchronizingPreviewScroll_ = true;
-        const int sourceMaximum = leftPreview_->verticalScrollBar()->maximum();
-        const int targetMaximum = rightPreview_->verticalScrollBar()->maximum();
-        rightPreview_->verticalScrollBar()->setValue(
-            sourceMaximum == 0 ? 0 : static_cast<int>((static_cast<qint64>(value) * targetMaximum) / sourceMaximum));
+        syncWrappedVerticalScroll(leftPreview_, rightPreview_);
         synchronizingPreviewScroll_ = false;
         gutter_->refreshLayout();
         updateOverviewViewport();
         leftPreview_->placeCopy();
         rightPreview_->placeCopy();
+        refreshViewportHighlights();
     });
     connect(rightPreview_->verticalScrollBar(), &QScrollBar::valueChanged,
-            this, [this](int value) {
+            this, [this](int) {
         if (!previewDocumentsLoaded_ || synchronizingPreviewScroll_) return;
         synchronizingPreviewScroll_ = true;
-        const int sourceMaximum = rightPreview_->verticalScrollBar()->maximum();
-        const int targetMaximum = leftPreview_->verticalScrollBar()->maximum();
-        leftPreview_->verticalScrollBar()->setValue(
-            sourceMaximum == 0 ? 0 : static_cast<int>((static_cast<qint64>(value) * targetMaximum) / sourceMaximum));
+        syncWrappedVerticalScroll(rightPreview_, leftPreview_);
         synchronizingPreviewScroll_ = false;
         gutter_->refreshLayout();
         updateOverviewViewport();
         leftPreview_->placeCopy();
         rightPreview_->placeCopy();
+        refreshViewportHighlights();
     });
     connect(leftPreview_->horizontalScrollBar(), &QScrollBar::valueChanged,
             this, [this](int value) {
@@ -445,7 +448,7 @@ void TextCompareDialog::populateEditorContextMenu(TextPreviewEdit* editor, QMenu
         if (firstAction) menu->insertAction(firstAction, act);
         else menu->addAction(act);
     };
-    if (comparisonAvailable_ && previewDocumentsLoaded_ && !maxDifferencesReached_) {
+    if (comparisonAvailable_ && previewDocumentsLoaded_ && !maxDifferencesReached_ && !inlineRecomparePending_) {
         const QVector<int>& blocks = isRight ? differenceBlockB_ : differenceBlockA_;
         int hitRow = -1;
         for (int i = 0; i < blocks.size(); ++i) {

@@ -58,6 +58,9 @@ private:
     int selectedIndex_;
     int dragAnchorY_;
     bool draggingViewport_;
+    bool pointerPressed_ = false;
+    QPoint pressPos_;
+    int pressedDiffIndex_ = -1;
     bool currentMarkerVisible_;
 };
 

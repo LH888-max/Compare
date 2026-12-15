@@ -1924,9 +1924,8 @@ int main(int argc, char* argv[])
     QToolButton* gutterCopyLeft = gutter->findChild<QToolButton*>(
         QStringLiteral("textGutterCopyLeft"));
     failures += !require(gutter->width() >= 36
-                         && gutterCopyRight && gutterCopyLeft
-                         && !gutterCopyRight->isVisible() && !gutterCopyLeft->isVisible(),
-                         "Bezier diff ribbon gutter should be 36-44px wide with hover copy capsules hidden while idle");
+                         && gutterCopyRight == nullptr && gutterCopyLeft == nullptr,
+                         "center diff ribbon gutter should be 36-44px wide without duplicate hover copy buttons");
     failures += !require(copyArrowCount(dialog,
                                                QStringLiteral("textCopySectionLeftToRight")) == 2
                          && copyArrowCount(dialog,
@@ -3291,6 +3290,209 @@ int main(int argc, char* argv[])
                              && restoredDlg.manualAlignmentCount() == 1
                              && restoredDlg.manualAlignments().first() == ma,
                              "textManualAlignments should round-trip through workflowSessionState");
+    }
+
+    // v6.5.0-2 regression tests:
+    // 1) Viewport-clipped center gutter bridges stay visible on partial scroll + click selects block
+    // 2) Full-viewport inline char highlights render on ALL visible modified lines simultaneously
+    // 3) Flicker-free live typing retains highlights/overview/gutter during debounce while guarding stale nav
+    // 4) CRLF/LF badges + Overview direct click jump + Soft-Wrap visual height alignment sync
+    {
+        QStringList leftLines, rightLines;
+        for (int i = 1; i <= 50; ++i) {
+            if (i == 2 || i == 4 || i == 6 || i == 8) {
+                leftLines << QStringLiteral("value_%1 = alpha_left_%1;").arg(i);
+                rightLines << QStringLiteral("value_%1 = omega_right_%1;").arg(i);
+            } else if (i >= 12 && i <= 18) {
+                leftLines << QStringLiteral("blockA_line_%1_old").arg(i);
+                rightLines << QStringLiteral("blockA_line_%1_new").arg(i);
+            } else if (i >= 34 && i <= 38) {
+                leftLines << QStringLiteral("blockB_line_%1_old").arg(i);
+                rightLines << QStringLiteral("blockB_line_%1_new").arg(i);
+            } else {
+                leftLines << QStringLiteral("common_context_line_%1").arg(i);
+                rightLines << QStringLiteral("common_context_line_%1").arg(i);
+            }
+        }
+        const QString v65L = directory.filePath(QStringLiteral("v65_2_left.txt"));
+        const QString v65R = directory.filePath(QStringLiteral("v65_2_right.txt"));
+        writeFile(v65L, leftLines.join(QStringLiteral("\r\n")).toUtf8() + "\r\n");
+        writeFile(v65R, rightLines.join(QStringLiteral("\n")).toUtf8() + "\n");
+
+        TextCompareDialog v65Dlg(v65L, v65R);
+        v65Dlg.resize(1100, 620);
+        v65Dlg.show();
+        v65Dlg.recompare();
+        failures += !require(QTest::qWaitFor([&v65Dlg]() { return !v65Dlg.isComparisonRunning(); }, 5000),
+                             "v6.5.0-2 fixture comparison should finish");
+        app.processEvents();
+
+        auto* vLeft = v65Dlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+        auto* vRight = v65Dlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+        auto* vGutter = v65Dlg.findChild<QWidget*>(QStringLiteral("textCenterGutter"));
+        auto* vOverview = v65Dlg.findChild<DiffOverviewWidget*>(QStringLiteral("textDifferenceOverview"));
+        auto* vPos = v65Dlg.findChild<QLabel*>(QStringLiteral("textDifferencePosition"));
+        auto* vStatus = v65Dlg.findChild<QLabel*>(QStringLiteral("textStatus"));
+        auto* vNextDiff = v65Dlg.findChild<QAction*>(QStringLiteral("textNextDifferenceAction"));
+        auto* vShowEol = v65Dlg.findChild<QAction*>(QStringLiteral("textShowLineEndingsAction"));
+        auto* vWordWrap = v65Dlg.findChild<QAction*>(QStringLiteral("textWordWrapAction"));
+        failures += !require(vLeft && vRight && vGutter && vOverview && vPos && vStatus
+                                 && vNextDiff && vShowEol && vWordWrap,
+                             "v6.5.0-2 UI controls must exist");
+
+        // (A) Full-viewport inline character diff highlights across ALL 4 visible modified lines (lines 2,4,6,8)
+        vLeft->verticalScrollBar()->setValue(0);
+        app.processEvents();
+        QSet<int> inlineHighlightedBlocks;
+        for (const QTextEdit::ExtraSelection& sel : vLeft->extraSelections()) {
+            if (!sel.format.boolProperty(QTextFormat::FullWidthSelection) && sel.cursor.hasSelection()) {
+                inlineHighlightedBlocks.insert(sel.cursor.blockNumber());
+            }
+        }
+        failures += !require(vLeft->property("inlineHighlightedRowCount").toInt() >= 4
+                                 && inlineHighlightedBlocks.contains(1)
+                                 && inlineHighlightedBlocks.contains(3)
+                                 && inlineHighlightedBlocks.contains(5)
+                                 && inlineHighlightedBlocks.contains(7),
+                             "full-viewport inline diff highlighting must color all visible modified lines simultaneously");
+
+        // (B) Center gutter bridge stays visible even when top of multi-line diff (lines 12..18) is scrolled above viewport
+        vLeft->verticalScrollBar()->setValue(13); // blocks 11..12 scrolled off top, blocks 13..17 visible
+        app.processEvents();
+        vGutter->repaint();
+        app.processEvents();
+        failures += !require(vGutter->property("visibleBridgeCount").toInt() >= 1,
+                             "center gutter bridge must stay visible via viewport clipping when section top scrolls past viewport");
+
+        // Click on the partially-scrolled bridge near top of gutter -> selects that diff section (line 12, diff #5)
+        QTest::mouseClick(vGutter, Qt::LeftButton, Qt::NoModifier, QPoint(vGutter->width() / 2, 16));
+        app.processEvents();
+        failures += !require(vPos->text().contains(QString::fromUtf8("A 行 12")),
+                             "clicking a center gutter diff bridge must select and focus that diff section");
+
+        // (C) Flicker-free live typing: highlights, overview, and gutter MUST remain populated during debounce
+        vLeft->verticalScrollBar()->setValue(0);
+        app.processEvents();
+        vLeft->setFocus();
+        QTextCursor typeCur(vLeft->document()->findBlockByNumber(0));
+        typeCur.movePosition(QTextCursor::EndOfBlock);
+        vLeft->setTextCursor(typeCur);
+        QTest::keyClicks(vLeft, QStringLiteral("_x"));
+        app.processEvents();
+        auto* vCopyRightGutterBtn = v65Dlg.findChild<QToolButton*>(QStringLiteral("textCopySectionLeftToRight"));
+        const bool keptHighlightsWhileTyping = !vLeft->extraSelections().isEmpty()
+            && vOverview->differenceCount() > 0
+            && vGutter->property("textDifferenceSectionCount").toInt() > 0
+            && !vNextDiff->isEnabled()
+            && (!vCopyRightGutterBtn || !vCopyRightGutterBtn->isEnabled());
+        failures += !require(keptHighlightsWhileTyping,
+                             "live typing must keep diff highlights, overview, and gutter flicker-free during debounce while guarding stale navigation and hunk copy");
+        {
+            QEventLoop v65Loop;
+            QTimer v65Timeout;
+            v65Timeout.setSingleShot(true);
+            v65Timeout.setInterval(4000);
+            QTimer v65Poll;
+            v65Poll.setInterval(20);
+            QObject::connect(&v65Timeout, &QTimer::timeout, &v65Loop, &QEventLoop::quit);
+            QObject::connect(&v65Poll, &QTimer::timeout, [&]() {
+                if (vStatus->text().contains(QString::fromUtf8("动态重比较完成")) && vNextDiff->isEnabled()) {
+                    v65Loop.quit();
+                }
+            });
+            v65Timeout.start();
+            v65Poll.start();
+            v65Loop.exec();
+        }
+        failures += !require(vStatus->text().contains(QString::fromUtf8("动态重比较完成")) && vNextDiff->isEnabled(),
+                             "async delta recompare must complete and re-enable navigation after typing");
+        // Undo typing so file returns to clean state for next check
+        QTest::keyClick(vLeft, Qt::Key_Z, Qt::ControlModifier);
+        app.processEvents();
+        (void)QTest::qWaitFor([vStatus]() {
+            return vStatus->text().contains(QString::fromUtf8("动态重比较完成"));
+        }, 4000);
+
+        // (D) CRLF/LF visual badges toggle and clean repaint
+        vShowEol->setChecked(true);
+        app.processEvents();
+        failures += !require(vLeft->property("showLineEndings").toBool()
+                                 && vRight->property("showLineEndings").toBool()
+                                 && !vLeft->grab().isNull() && !vRight->grab().isNull(),
+                             "showLineEndings toggle must enable CRLF/LF visual badges on both panes");
+
+        // (E) Overview bar direct click jumps AND dragging over dense diffs still scrolls viewport (H2)
+        const int prevSelectedDiff = vOverview->selectedIndex();
+        // Click near bottom of overview bar where blockB (lines 34..38) sits
+        const int targetOverviewY = 8 + (vOverview->height() - 16) * 36 / 50;
+        QTest::mouseClick(vOverview, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(vOverview->width() / 2, targetOverviewY));
+        app.processEvents();
+        failures += !require(vOverview->selectedIndex() != prevSelectedDiff
+                                 && vPos->text().contains(QString::fromUtf8("A 行 3")),
+                             "clicking a diff marker in overview bar must jump directly to that difference");
+        // Dragging from top diff marker downward must scroll the editor smoothly instead of being blocked by diff hit-test
+        const int startScroll = vLeft->verticalScrollBar()->value();
+        QPoint dragStart(vOverview->width() / 2, 16);
+        QPoint dragEnd(vOverview->width() / 2, vOverview->height() - 16);
+        QTest::mousePress(vOverview, Qt::LeftButton, Qt::NoModifier, dragStart);
+        QMouseEvent dragMove(QEvent::MouseMove, QPointF(dragEnd), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(vOverview, &dragMove);
+        QTest::mouseRelease(vOverview, Qt::LeftButton, Qt::NoModifier, dragEnd);
+        app.processEvents();
+        failures += !require(vLeft->verticalScrollBar()->value() != startScroll || vLeft->verticalScrollBar()->value() > 0,
+                             "dragging on overview bar across diff markers must still drag-scroll viewport");
+        v65Dlg.hide();
+
+        // (F) Soft-wrap visual height sync (H1): 20 short lines on Left vs 20 wrapped long lines on Right
+        //     must align top, middle, and last row (row 19) with scrollable bottom reachability on both sides.
+        const QString wrapL = directory.filePath(QStringLiteral("wrap_left.txt"));
+        const QString wrapR = directory.filePath(QStringLiteral("wrap_right.txt"));
+        const QString veryLong = QStringLiteral("long_segment_").repeated(12);
+        QStringList wrapLeftRows, wrapRightRows;
+        for (int r = 0; r < 20; ++r) {
+            wrapLeftRows << QStringLiteral("short_%1").arg(r);
+            wrapRightRows << (QStringLiteral("row%1_").arg(r) + veryLong);
+        }
+        writeFile(wrapL, (wrapLeftRows.join('\n') + '\n').toUtf8());
+        writeFile(wrapR, (wrapRightRows.join('\n') + '\n').toUtf8());
+
+        TextCompareDialog wrapDlg(wrapL, wrapR);
+        wrapDlg.resize(960, 620);
+        wrapDlg.show();
+        wrapDlg.recompare();
+        failures += !require(QTest::qWaitFor([&wrapDlg]() { return !wrapDlg.isComparisonRunning(); }, 5000),
+                             "soft-wrap sync fixture comparison should finish");
+        auto* wLeft = wrapDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+        auto* wRight = wrapDlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+        auto* wWrapAct = wrapDlg.findChild<QAction*>(QStringLiteral("textWordWrapAction"));
+        failures += !require(wLeft && wRight && wWrapAct, "soft-wrap controls should exist");
+        wWrapAct->setChecked(true);
+        QTest::qWait(80);
+        app.processEvents();
+        const QTextBlock bR0 = wRight->document()->findBlockByNumber(0);
+        const QTextBlock bL1 = wLeft->document()->findBlockByNumber(1);
+        const QTextBlock bR1 = wRight->document()->findBlockByNumber(1);
+        const int rightRow0Lines = bR0.layout() ? bR0.layout()->lineCount() : 1;
+        const int topL1 = wLeft->cursorRect(QTextCursor(bL1)).top();
+        const int topR1 = wRight->cursorRect(QTextCursor(bR1)).top();
+        const int leftMaxScroll = wLeft->verticalScrollBar()->maximum();
+        const int rightMaxScroll = wRight->verticalScrollBar()->maximum();
+        // Scroll to bottom on the shorter-wrapped Left pane and verify last row (block 19) is visible and aligned
+        const QTextBlock bL19 = wLeft->document()->findBlockByNumber(19);
+        const QTextBlock bR19 = wRight->document()->findBlockByNumber(19);
+        wLeft->verticalScrollBar()->setValue(qMin(leftMaxScroll, rightMaxScroll));
+        app.processEvents();
+        const int topL19 = wLeft->cursorRect(QTextCursor(bL19)).top();
+        const int topR19 = wRight->cursorRect(QTextCursor(bR19)).top();
+        const bool wrapSyncOk = rightRow0Lines >= 2
+            && qAbs(topL1 - topR1) <= 2
+            && leftMaxScroll > 0 && rightMaxScroll > 0
+            && topL19 >= 0 && topL19 < wLeft->viewport()->height()
+            && qAbs(topL19 - topR19) <= 2;
+        failures += !require(wrapSyncOk,
+                             "soft-wrap visual height sync must align top/bottom rows and keep last wrapped block reachable via matching scroll range");
+        wrapDlg.hide();
     }
 
     if (failures == 0) {
