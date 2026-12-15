@@ -1,4 +1,5 @@
 #include "textcomparedialog_internal.h"
+#include "textlexer.h"
 
 using namespace textcomparedialog_detail;
 
@@ -144,6 +145,10 @@ textcompare::TextCompareOptions TextCompareDialog::currentOptions() const
     options.stopAfterMaxDifferences = stopAtMaxCheck_->isChecked();
     options.lookaheadLines = comparedOptions_.lookaheadLines;
     options.maxSegmentBytes = comparedOptions_.maxSegmentBytes;
+    const QString leftP = inputPath(false).trimmed();
+    const QString rightP = inputPath(true).trimmed();
+    options.languageHintPath =
+        textlexer::detectLanguage(leftP) != textlexer::Language::Plain ? leftP : rightP;
     return options;
 }
 

@@ -42,6 +42,7 @@ public:
     void setRatioChangedHandler(const std::function<void(int)>& handler);
     void setHoverHandler(const std::function<void(const QPoint&, const QSize&)>& handler);
     void setLeaveHandler(const std::function<void()>& handler);
+    void setContextMenuHandler(const std::function<void(const QPoint&, const QPoint&, const QSize&)>& handler);
 
 protected:
     void wheelEvent(QWheelEvent* event) override;
@@ -49,10 +50,12 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void leaveEvent(QEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
+    void contextMenuEvent(QContextMenuEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
 
 private:
     void updateSplitFromX(int x);
+    bool mapPosToPixel(const QPoint& pos, QPoint* pixelOut, QSize* baseSizeOut) const;
     void emitHoverAt(const QPoint& pos);
 
     QImage left_;
@@ -62,6 +65,7 @@ private:
     std::function<void(int)> ratioChanged_;
     std::function<void(const QPoint&, const QSize&)> hoverChanged_;
     std::function<void()> hoverLeft_;
+    std::function<void(const QPoint&, const QPoint&, const QSize&)> contextMenuRequested_;
     std::function<void(int)> zoomStep_;
     int mode_ = SplitMode;
     int ratio_ = 50;

@@ -209,6 +209,7 @@ private:
     void refreshBinary(bool autoCompare);
     void updateDifferenceOverview(quint64 totalBytes);
     void updateHexDiffs();
+    void syncBookmarksToViews();
     quint64 mapAtoB(quint64 logicalOffset) const;
     quint64 mapBtoA(quint64 logicalOffset) const;
     void saveHexEdits(HexViewWidget* view, const QString& sideName);

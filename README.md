@@ -60,9 +60,9 @@ Compare 面向本地文件和文件夹工作流，提供双栏比较、差异导
 
 正式版本的构建信息、校验与发布清单见：
 
-- [正式构建信息](Final_Releases/v6.3.0_20261213_160500/BUILD_INFO.txt)
-- [正式发布与验收清单](Final_Releases/v6.3.0_20261213_160500/TASK_CHECKLIST.md)
-- [安装包 SHA-256 校验](Final_Releases/v6.3.0_20261213_160500/INSTALLER_SHA256.txt)
+- [正式构建信息](Final_Releases/v6.4.0_20261214_155000/BUILD_INFO.txt)
+- [正式发布与验收清单](Final_Releases/v6.4.0_20261214_155000/TASK_CHECKLIST.md)
+- [安装包 SHA-256 校验](Final_Releases/v6.4.0_20261214_155000/INSTALLER_SHA256.txt)
 - [LATEST.txt](Final_Releases/LATEST.txt)
 - [开源许可证（GPLv3）](LICENSE) · [贡献指南](CONTRIBUTING.md)
 

@@ -5,10 +5,13 @@
 
 #include <QByteArray>
 #include <QFile>
+#include <QHash>
 #include <QProcess>
 #include <QString>
 #include <QVector>
 #include <QtZlib/zlib.h>
+
+#include <functional>
 
 namespace archivecompare {
 namespace detail {
@@ -130,6 +133,14 @@ bool readTarStreamEntries(ByteStream& stream,
                           CancelCallback shouldCancel,
                           ProgressCallback onProgress,
                           bool* canceled);
+bool extractTarStreamBatch(ByteStream& stream,
+                           const QHash<QString, QString>& targetPathToOutPath,
+                           quint64 maxFileBytes,
+                           quint64 maxTotalBytes,
+                           CancelCallback shouldCancel,
+                           const std::function<void(const QString&, quint64)>& onFileExtracted,
+                           QString* error,
+                           bool* canceled);
 bool extractTarStreamEntry(ByteStream& stream,
                            const QString& targetPath,
                            const QString& outputPath,

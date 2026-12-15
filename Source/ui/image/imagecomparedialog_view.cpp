@@ -418,9 +418,12 @@ void ImageCompareDialog::showImagePreview(QLabel* label,
         }
         rendered = rendered.scaled(available, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     } else {
+        const Qt::TransformationMode mode = zoomPercent_ >= 400
+            ? Qt::FastTransformation
+            : Qt::SmoothTransformation;
         rendered = rendered.scaled(qMax(1, rendered.width() * zoomPercent_ / 100),
                                    qMax(1, rendered.height() * zoomPercent_ / 100),
-                                   Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+                                   Qt::IgnoreAspectRatio, mode);
     }
     if (currentRegionIndex_ >= 0 && currentRegionIndex_ < differenceRegions_.size()) {
         const QRect region = transformedRegion(
@@ -606,6 +609,18 @@ void ImageCompareDialog::updatePreviewState()
 
 void ImageCompareDialog::connectPreviewScrollSync()
 {
+    if (blendCanvas_) {
+        blendCanvas_->setContextMenuHandler(
+            [this](const QPoint& globalPos, const QPoint& transPos, const QSize&) {
+                const QSize origSize = !leftPreviewImage_.isNull()
+                    ? leftPreviewImage_.size() : rightPreviewImage_.size();
+                const QPoint pt = inverseTransformPos(transPos, origSize);
+                if (pt.x() >= 0) {
+                    inspectPixel(pt.x(), pt.y());
+                    showPixelContextMenu(globalPos, pt.x(), pt.y());
+                }
+            });
+    }
     const QList<QScrollArea*> previewScrolls = {leftScroll_, rightScroll_, differenceScroll_};
     for (QScrollArea* sourceArea : previewScrolls) {
         connect(sourceArea->horizontalScrollBar(), &QScrollBar::valueChanged,

@@ -252,13 +252,51 @@ void CompareWindow::updateSessionTab(int index)
     const OpenSession& session = sessions_.at(index);
     const bool dirty = hasBlockingParamDirty(session) || pageHasUnsavedEdits(session);
     const bool running = taskRunning(session);
+
+    QString displayTitle = session.title;
+    QString leftPathTip;
+    QString rightPathTip;
+    if (const auto* desc = workflowfactory::findWorkflow(session.workflowId)) {
+        if (!desc->leftPathKey.isEmpty()) {
+            leftPathTip = session.state.value(desc->leftPathKey).toString().trimmed();
+        }
+        if (!desc->rightPathKey.isEmpty()) {
+            rightPathTip = session.state.value(desc->rightPathKey).toString().trimmed();
+        }
+        const QString base = workflowTitle(session.workflowId);
+        const bool isDefaultTitle = session.savedPath.isEmpty()
+            && (session.title == base || session.title.startsWith(base + text(" (")));
+        if (isDefaultTitle && (!leftPathTip.isEmpty() || !rightPathTip.isEmpty())) {
+            const auto shortName = [](const QString& raw) -> QString {
+                if (raw.isEmpty()) return QString();
+                const QString cleaned = QDir::cleanPath(QDir::fromNativeSeparators(raw));
+                const QFileInfo fi(cleaned);
+                return fi.fileName().isEmpty() ? cleaned : fi.fileName();
+            };
+            const QString ln = shortName(leftPathTip);
+            const QString rn = shortName(rightPathTip);
+            if (!ln.isEmpty() && !rn.isEmpty()) {
+                displayTitle = (ln.compare(rn, Qt::CaseInsensitive) == 0)
+                    ? ln : (ln + text(" ↔ ") + rn);
+            } else {
+                displayTitle = !ln.isEmpty() ? ln : rn;
+            }
+        }
+    }
+
     const QString label = (running ? text("[比较中] ") : QString())
         + (session.locked ? text("[锁定] ") : QString())
-        + session.title + (dirty ? QStringLiteral("*") : QString());
+        + displayTitle + (dirty ? QStringLiteral("*") : QString());
     sessionTabs_->setTabText(index, label);
-    QString tooltip = session.title
+    QString tooltip = displayTitle
         + (running ? text("（比较中）") : QString())
         + (session.locked ? text("（已锁定）") : QString());
+    if (!leftPathTip.isEmpty() || !rightPathTip.isEmpty()) {
+        tooltip += QStringLiteral("\n");
+        if (!leftPathTip.isEmpty()) tooltip += text("左：") + QDir::toNativeSeparators(leftPathTip);
+        if (!leftPathTip.isEmpty() && !rightPathTip.isEmpty()) tooltip += QStringLiteral("\n");
+        if (!rightPathTip.isEmpty()) tooltip += text("右：") + QDir::toNativeSeparators(rightPathTip);
+    }
     if (!session.parentId.isEmpty()) {
         const int parentIdx = sessionIndex(session.parentId);
         const QString parentTitle = parentIdx >= 0

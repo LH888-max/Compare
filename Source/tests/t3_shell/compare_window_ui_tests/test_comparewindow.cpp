@@ -1444,7 +1444,7 @@ void WindowTests::lightTheme()
 
     savedSessionButton->forceActiveFocus();
     QTRY_VERIFY(savedSessionButton->hasActiveFocus());
-    QTest::keyClick(navigation, Qt::Key_Return);
+    QTest::keyClick(navigation, Qt::Key_Space);
     QCOMPARE(stack->currentWidget(), workbench);
     QCOMPARE(navigation->rootObject()->property("selectedSessionGroup").toString(),
              QStringLiteral("saved"));
@@ -1462,6 +1462,18 @@ void WindowTests::lightTheme()
         QVERIFY(window.grab().save(QDir(migrationCaptureDirectory).filePath(
             QStringLiteral("home_saved_session_selected.png"))));
     }
+    // Pressing Return on focused saved session opens it directly (v6.5.0-1)
+    QTest::keyClick(navigation, Qt::Key_Return);
+    QTRY_VERIFY_WITH_TIMEOUT(stack->currentWidget() != workbench, 3000);
+    if (QWidget* enterBinaryPage = stack->currentWidget()) {
+        if (QAction* binStart = enterBinaryPage->findChild<QAction*>(QStringLiteral("binaryStartAction"))) {
+            QTRY_VERIFY_WITH_TIMEOUT(binStart->isEnabled(), 5000);
+        }
+    }
+    window.showWorkbench();
+    savedSessionButton->forceActiveFocus();
+    QTRY_VERIFY(savedSessionButton->hasActiveFocus());
+    QTest::keyClick(navigation, Qt::Key_Space);
     QVERIFY(QMetaObject::invokeMethod(openSelectedSession, "click"));
     QWidget* binaryPage = stack->currentWidget();
     QVERIFY(binaryPage != 0);

@@ -46,6 +46,8 @@ public:
     QString offsetText(quint64 absoluteOffset) const;
     void setCurrentRange(quint64 logicalOffset, quint64 length);
     void setSearchRange(quint64 absoluteOffset, quint64 length);
+    void setBookmarks(const QVector<quint64>& logicalOffsets);
+    const QVector<quint64>& bookmarks() const { return bookmarks_; }
     void setDifferenceRanges(const QVector<QPair<quint64, quint64> >& ranges);
     void setAlignmentRanges(const QVector<bincompare::DifferenceRange>& ranges,
                             quint64 startOffsetA,
@@ -173,6 +175,7 @@ private:
     int bytesPerLine_;
     bool showAsciiColumn_ = true;
     QVector<QPair<quint64, quint64> > differenceRanges_;
+    QVector<quint64> bookmarks_;
     QVector<AlignmentSpan> alignmentSpans_;
     bool hasAlignmentGaps_ = false;
     QVector<DisplayBand> displayBands_;

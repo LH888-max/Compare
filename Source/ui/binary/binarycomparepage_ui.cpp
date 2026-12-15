@@ -129,6 +129,10 @@ void BinaryComparePage::buildMenus(const workflowux::AppMenus& menus)
     deleteByteAction_->setObjectName(QStringLiteral("deleteByteAction"));
     undoEditAction_->setObjectName(QStringLiteral("undoEditAction"));
     redoEditAction_->setObjectName(QStringLiteral("redoEditAction"));
+    toggleBookmarkAction_->setObjectName(QStringLiteral("binaryToggleBookmarkAction"));
+    previousBookmarkAction_->setObjectName(QStringLiteral("binaryPreviousBookmarkAction"));
+    nextBookmarkAction_->setObjectName(QStringLiteral("binaryNextBookmarkAction"));
+    clearBookmarksAction_->setObjectName(QStringLiteral("binaryClearBookmarksAction"));
 
     workflowux::bindCustomShortcut(startAction_, QStringLiteral("recompare"), QKeySequence(Qt::Key_F5));
     workflowux::bindCustomShortcut(cancelAction_, QStringLiteral("cancelTask"), QKeySequence(Qt::Key_Escape));
@@ -140,7 +144,7 @@ void BinaryComparePage::buildMenus(const workflowux::AppMenus& menus)
     workflowux::bindCustomShortcut(copyLeftToRightAction_, QStringLiteral("copyRight"), QKeySequence(QStringLiteral("Ctrl+Alt+Right")));
     workflowux::bindCustomShortcut(copyRightToLeftAction_, QStringLiteral("copyLeft"), QKeySequence(QStringLiteral("Ctrl+Alt+Left")));
     swapAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+S")));
-    viewReportAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+P")));
+    viewReportAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+R")));
     exportAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+E")));
     findNextAction_->setShortcut(QKeySequence(Qt::Key_F3));
     findPreviousAction_->setShortcut(QKeySequence(QStringLiteral("Shift+F3")));
@@ -256,13 +260,13 @@ void BinaryComparePage::buildMenus(const workflowux::AppMenus& menus)
         parameterToggle_->setChecked(true);
         leftStartEdit_->setFocus();
         leftStartEdit_->selectAll();
-        statusLabel_->setText(text("Binary 规则仅包括起始偏移、比较长度、读取块和差异保留策略；当前不提供内容转换或完整文件格式表达式。"));
+        statusLabel_->setText(text("二进制规则仅包括起始偏移、比较长度、读取块和差异保留策略；当前不提供内容转换或完整文件格式表达式。"));
     });
     connect(formatAction_, &QAction::triggered, this, [this]() {
         parameterToggle_->setChecked(true);
         lineBytesEdit_->setFocus();
         lineBytesEdit_->selectAll();
-        statusLabel_->setText(text("Binary 格式仅控制每行显示 1–256 字节；改变行宽不会修改文件内容、比较范围或差异语义。"));
+        statusLabel_->setText(text("二进制格式仅控制每行显示 1–256 字节；改变行宽不会修改文件内容、比较范围或差异语义。"));
     });
     connect(nextAction_, &QAction::triggered, this, [this]() {
         const int index = diffOverview_->selectedIndex() + 1;
@@ -423,10 +427,16 @@ void BinaryComparePage::wireHexViews()
         hasCurrentLogicalOffset_ = true;
         toggleBookmarkAction_->setEnabled(!busy());
     });
-    connect(leftHexEdit_, &HexViewWidget::selectionChanged, this, [this](quint64, quint64) {
+    connect(leftHexEdit_, &HexViewWidget::selectionChanged, this, [this](quint64 logicalOffset, quint64) {
+        currentLogicalOffset_ = logicalOffset;
+        hasCurrentLogicalOffset_ = true;
+        toggleBookmarkAction_->setEnabled(!busy());
         inspectorBar_->updateFromView(leftHexEdit_, false);
     });
-    connect(rightHexEdit_, &HexViewWidget::selectionChanged, this, [this](quint64, quint64) {
+    connect(rightHexEdit_, &HexViewWidget::selectionChanged, this, [this](quint64 logicalOffset, quint64) {
+        currentLogicalOffset_ = mapBtoA(logicalOffset);
+        hasCurrentLogicalOffset_ = true;
+        toggleBookmarkAction_->setEnabled(!busy());
         inspectorBar_->updateFromView(rightHexEdit_, true);
     });
 }

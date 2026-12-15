@@ -13,7 +13,7 @@ bool validateTableState(const QJsonObject& state, QString* error)
         {"tableDelimiter", StateFieldType::Int, 0, 3},
         {"tableHasHeader", StateFieldType::Bool},
         {"tableAlignColumns", StateFieldType::Bool},
-        {"tableKeyColumn", StateFieldType::Int, -1, 4095},
+        {"tableKeyColumn", StateFieldType::Int, -1, 4096},
         {"tableAdditionalKeyColumns", StateFieldType::String},
         {"tableIgnoreWhitespace", StateFieldType::Bool},
         {"tableIgnoreCase", StateFieldType::Bool},

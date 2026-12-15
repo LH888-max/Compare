@@ -616,6 +616,11 @@ TextCompareResult compareTextFiles(const QString& pathA,
                     const QString rawB = textcodec::decodePreview(fB.readAll(), true);
                     TextCompareOptions effectiveOpts = options;
                     effectiveOpts.structuredFormat = effFormat;
+                    if (effectiveOpts.languageHintPath.isEmpty()) {
+                        effectiveOpts.languageHintPath =
+                            textlexer::detectLanguage(pathA) != textlexer::Language::Plain
+                                ? pathA : pathB;
+                    }
                     return compareTextContents(rawA, rawB, effectiveOpts, shouldCancel, onProgress);
                 }
             } else {
@@ -694,8 +699,9 @@ TextCompareResult compareTextContents(const QString& textA,
     }
     const QByteArray dataA = effectiveA.toUtf8();
     const QByteArray dataB = effectiveB.toUtf8();
-    SegmentReader readerA(dataA, text("左侧未保存文本"), options, ignoreRegexes, replacementRules);
-    SegmentReader readerB(dataB, text("右侧未保存文本"), options, ignoreRegexes, replacementRules);
+    const textlexer::Language lang = textlexer::detectLanguage(options.languageHintPath);
+    SegmentReader readerA(dataA, text("左侧未保存文本"), options, ignoreRegexes, replacementRules, lang);
+    SegmentReader readerB(dataB, text("右侧未保存文本"), options, ignoreRegexes, replacementRules, lang);
     TextCompareResult res = compareTextReaders(readerA, readerB,
                                                static_cast<quint64>(dataA.size()),
                                                static_cast<quint64>(dataB.size()),

@@ -491,10 +491,16 @@ void FolderCompareDialog::populateContextMenu(QMenu& menu, int row, int viewSide
             ensureRowSelected(row);
             copyLeftSide();
         });
-        QAction* excludeDirAct = menu.addAction(text("排除此目录..."));
-        excludeDirAct->setEnabled(!busy());
-        connect(excludeDirAct, &QAction::triggered, this, [dirRel, appendExcludePattern]() {
-            appendExcludePattern(QFileInfo(dirRel).fileName() + QStringLiteral("/*"));
+        QString cleanDirRel = QDir::fromNativeSeparators(dirRel).trimmed();
+        while (cleanDirRel.startsWith(QLatin1Char('/'))) cleanDirRel.remove(0, 1);
+        while (cleanDirRel.endsWith(QLatin1Char('/'))) cleanDirRel.chop(1);
+        QAction* excludeDirAct = menu.addAction(
+            cleanDirRel.isEmpty()
+                ? text("排除此目录...")
+                : text("排除此目录 (%1)").arg(cleanDirRel));
+        excludeDirAct->setEnabled(!busy() && !cleanDirRel.isEmpty());
+        connect(excludeDirAct, &QAction::triggered, this, [cleanDirRel, appendExcludePattern]() {
+            appendExcludePattern(cleanDirRel + QStringLiteral("/*"));
         });
         menu.addSeparator();
         QAction* renLeftAct = menu.addAction(text("批量重命名左侧目录文件..."));

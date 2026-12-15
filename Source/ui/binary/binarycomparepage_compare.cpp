@@ -197,7 +197,7 @@ void BinaryComparePage::startCompare()
         bookmarks_.clear();
     }
     restoreBookmarks_ = false;
-    diffOverview_->setBookmarks(bookmarks_);
+    syncBookmarksToViews();
     hasCurrentLogicalOffset_ = false;
     leftHexEdit_->setFiles(pathA, pathB, options.startOffsetA, options.startOffsetB, options.compareLength);
     rightHexEdit_->setFiles(pathB, pathA, options.startOffsetB, options.startOffsetA, options.compareLength);
@@ -481,7 +481,7 @@ void BinaryComparePage::swapSides()
     searchDescription_.clear();
     hasSearchResult_ = false;
     bookmarks_.clear();
-    diffOverview_->clearBookmarks();
+    syncBookmarksToViews();
     restoreBookmarks_ = false;
     hasCurrentLogicalOffset_ = false;
     statusLabel_->setText(text("左右文件及起始位置已互换。"));
@@ -532,6 +532,7 @@ void BinaryComparePage::compareCompleted(quint64 totalBytes,
     differences_ = differences;
     updateHexDiffs();
     updateDifferenceOverview(totalBytes);
+    syncBookmarksToViews();
 
     if (equal) {
         lastReportStatus_ = binaryreport::CompletedEqual;
@@ -586,6 +587,7 @@ void BinaryComparePage::compareCanceled(quint64 totalBytes,
     differences_ = differences;
     updateHexDiffs();
     updateDifferenceOverview(totalBytes);
+    syncBookmarksToViews();
     updateLabels(totalBytes, bytesCompared, static_cast<quint64>(differences.size()));
     statusLabel_->setText(dynamicResult
                               ? text("动态重比已取消；旧差异仍然失效，请继续编辑或保存后按 F5 重新比较。")
@@ -609,6 +611,7 @@ void BinaryComparePage::compareFailed(const QString& error,
     differences_ = differences;
     updateHexDiffs();
     updateDifferenceOverview(totalBytes);
+    syncBookmarksToViews();
     updateLabels(totalBytes, bytesCompared, static_cast<quint64>(differences.size()));
     statusLabel_->setText(dynamicResult
                               ? text("动态重比失败，旧差异仍然失效：") + error

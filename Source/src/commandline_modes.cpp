@@ -4,6 +4,7 @@
 #include "consolecancel.h"
 #include "htmltableparser.h"
 #include "tablereport.h"
+#include "textcodec.h"
 #include "textreport.h"
 #include "xlsx_table_adapter.h"
 
@@ -89,8 +90,13 @@ int runTextMergeCommand(const QCommandLineParser& parser,
     const QString outputPath = parser.value(QStringLiteral("merge-output"));
     if (mergeResult.ok) {
         QString saveError;
+        const QByteArray encodedOut = textcodec::encodeText(
+            QString::fromUtf8(mergeResult.mergedText),
+            mergeResult.detectedEncoding,
+            mergeResult.detectedBom,
+            mergeResult.detectedLineEnding);
         if (!checkOutput(QFileInfo(outputPath), positional, &saveError)
-            || !textmerge::saveMergedText(outputPath, mergeResult.mergedText, &saveError)) {
+            || !textmerge::saveMergedText(outputPath, encodedOut, &saveError)) {
             return invocationError(saveError, output, errorOutput);
         }
     }

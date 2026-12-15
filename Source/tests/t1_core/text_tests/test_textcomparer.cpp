@@ -787,6 +787,18 @@ int main(int argc, char* argv[])
             const auto ymlCmp = textcompare::compareTextFiles(ymlA, ymlB, mlOpts);
             failures += !require(ymlCmp.ok && ymlCmp.equal,
                                  "YAML # comments should be ignored when ignoreComments=true");
+
+            // v6.5.0-1 [P1]: compareTextContents must honor languageHintPath for ignoreComments
+            textcompare::TextCompareOptions memOpts;
+            memOpts.ignoreComments = true;
+            memOpts.hideMinor = true;
+            memOpts.languageHintPath = QStringLiteral("live_edit.cpp");
+            const auto memCmp = textcompare::compareTextContents(
+                QStringLiteral("int x = 1; // left comment\n/* block A */\nreturn x;\n"),
+                QStringLiteral("int x = 1; // right comment\n/* block B */\nreturn x;\n"),
+                memOpts);
+            failures += !require(memCmp.ok && memCmp.equal && memCmp.differences.isEmpty(),
+                                 "compareTextContents must honor languageHintPath so ignoreComments works in live editing");
         }
     }
 
