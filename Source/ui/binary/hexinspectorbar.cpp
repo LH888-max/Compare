@@ -19,9 +19,10 @@ HexInspectorBar::HexInspectorBar(QWidget* parent)
     : QFrame(parent)
 {
     setObjectName(QStringLiteral("hexDataInspector"));
-    setFixedHeight(26);
+    setMinimumHeight(28);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
     auto* layout = new QHBoxLayout(this);
-    layout->setContentsMargins(8, 2, 8, 2);
+    layout->setContentsMargins(8, 3, 8, 3);
     layout->setSpacing(8);
 
     auto* title = new QLabel(text("数据解析"), this);
@@ -41,11 +42,12 @@ HexInspectorBar::HexInspectorBar(QWidget* parent)
     });
 
     valuesLabel_ = new QLabel(
-        text("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8 解析值"), this);
+        text("点击任意字节查看 Int8/16/32/64、Float/Double 与 ASCII 解析值"), this);
     valuesLabel_->setObjectName(QStringLiteral("hexInspectorValues"));
     valuesLabel_->setFont(apptheme::monoFont(8));
     valuesLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    valuesLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    valuesLabel_->setWordWrap(true);
+    valuesLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
 
     layout->addWidget(title);
     layout->addWidget(endianButton_);
@@ -134,5 +136,7 @@ void HexInspectorBar::updateFromView(HexViewWidget* source, bool isRightSide)
         ascii.append((c >= 32 && c <= 126) ? QChar(c) : QLatin1Char('.'));
     }
     parts << QStringLiteral("ASCII:\"%1\"").arg(ascii);
-    valuesLabel_->setText(parts.join(QStringLiteral(" | ")));
+    const QString fullText = parts.join(QStringLiteral(" | "));
+    valuesLabel_->setText(fullText);
+    valuesLabel_->setToolTip(fullText);
 }

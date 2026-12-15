@@ -106,6 +106,12 @@ public:
                 && difference.typeA != difference.typeB;
             const bool valueChanged = difference.kind == registrycompare::Modified
                 && difference.valueA != difference.valueB;
+            if (difference.kind == registrycompare::LeftOnly) {
+                return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
+            }
+            if (difference.kind == registrycompare::RightOnly) {
+                return apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark);
+            }
             const QColor changedRed = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
             const QColor changedGreen = apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
             if (typeChanged && index.column() == 2) return changedRed;
@@ -497,7 +503,7 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
         advancedWidget_->setVisible(checked);
         advancedButton_->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
     });
-    workflowux::configureExport(exportButton_, text("当前有界保留的注册表差异"));
+    workflowux::configureExport(exportButton_, text("当前保留的注册表差异"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
     workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView()});
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,

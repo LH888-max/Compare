@@ -2,8 +2,10 @@
 #define BFC_HEXVIEWWIDGET_INTERNAL_H
 
 #include <QFont>
+#include <QFontMetrics>
 #include <QFontMetricsF>
 #include <QtGlobal>
+#include <algorithm>
 #include <cmath>
 
 namespace hexview_detail {
@@ -13,6 +15,21 @@ inline int hexCellStep(const QFont& font)
     const QFontMetricsF metricsF(font);
     const qreal advance = metricsF.horizontalAdvance(QLatin1Char('0'));
     return qMax(5, static_cast<int>(std::ceil(advance)));
+}
+
+inline int hexLineHeight(const QFontMetrics& metrics)
+{
+    return (std::max)(16, metrics.height() + 3);
+}
+
+inline int hexHeaderHeight(const QFontMetrics& metrics)
+{
+    return hexLineHeight(metrics) + 2;
+}
+
+inline int hexBookmarkMargin(int charWidth)
+{
+    return (std::max)(14, charWidth + 6);
 }
 
 inline int hexBytePitch(int charWidth)

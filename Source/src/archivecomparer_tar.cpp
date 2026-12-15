@@ -403,13 +403,22 @@ bool readTarStreamEntries(ByteStream& stream,
     return true;
 }
 
-bool extractTarStreamEntry(ByteStream& stream,
-                           const QString& targetPath,
-                           const QString& outputPath,
-                           quint64 maxBytes,
-                           QString* error)
+bool extractTarStreamBatch(ByteStream& stream,
+                           const QHash<QString, QString>& targetPathToOutPath,
+                           quint64 maxFileBytes,
+                           quint64 maxTotalBytes,
+                           CancelCallback shouldCancel,
+                           const std::function<void(const QString&, quint64)>& onFileExtracted,
+                           QString* error,
+                           bool* canceled)
 {
-    const QString normTarget = normalizeTarPath(targetPath);
+    if (targetPathToOutPath.isEmpty()) return true;
+    QHash<QString, QString> remaining;
+    remaining.reserve(targetPathToOutPath.size());
+    for (auto it = targetPathToOutPath.constBegin(); it != targetPathToOutPath.constEnd(); ++it) {
+        remaining.insert(normalizeTarPath(it.key()), it.value());
+    }
+
     char header[512];
     QByteArray ioBuf(static_cast<int>(kStreamChunk), Qt::Uninitialized);
     QString nextLongPath;
@@ -418,10 +427,15 @@ bool extractTarStreamEntry(ByteStream& stream,
     bool hasPaxSize = false;
     qint64 nextPaxMtime = 0;
     bool hasPaxMtime = false;
+    quint64 totalWritten = 0;
 
-    while (true) {
+    while (!remaining.isEmpty()) {
+        if (shouldCancel && shouldCancel()) {
+            if (canceled) *canceled = true;
+            return false;
+        }
         qint64 got = 0;
-        if (!readExact(stream, header, 512, {}, nullptr, error, &got)) {
+        if (!readExact(stream, header, 512, shouldCancel, canceled, error, &got)) {
             return false;
         }
         if (got < 512 || isZeroBlock(header)) break;
@@ -446,7 +460,7 @@ bool extractTarStreamEntry(ByteStream& stream,
             QByteArray meta(static_cast<int>(size), Qt::Uninitialized);
             qint64 metaGot = 0;
             if (size > 0 && (!readExact(stream, meta.data(), static_cast<qint64>(size),
-                                        {}, nullptr, error, &metaGot)
+                                        shouldCancel, canceled, error, &metaGot)
                              || static_cast<quint64>(metaGot) != size)) {
                 return false;
             }
@@ -454,7 +468,7 @@ bool extractTarStreamEntry(ByteStream& stream,
             if (pad > 0) {
                 char padBuf[512];
                 qint64 padGot = 0;
-                if (!readExact(stream, padBuf, pad, {}, nullptr, error, &padGot)) return false;
+                if (!readExact(stream, padBuf, pad, shouldCancel, canceled, error, &padGot)) return false;
             }
             if (typeFlag == 'L') {
                 while (meta.endsWith('\0')) meta.chop(1);
@@ -495,37 +509,44 @@ bool extractTarStreamEntry(ByteStream& stream,
         entryPath = normalizeTarPath(entryPath);
         const bool isDir = (typeFlag == '5') || entryPath.endsWith(QLatin1Char('/'));
 
-        if (entryPath == normTarget) {
+        auto hitIt = remaining.find(entryPath);
+        if (hitIt != remaining.end()) {
+            const QString outputPath = hitIt.value();
             if (isDir) {
                 if (error) *error = text("所选压缩包条目是目录，无法按文件内容打开。");
                 return false;
             }
-            if (size > maxBytes) {
-                if (error) *error = text("压缩包条目超过 64 MiB 预览上限，无法展开比较。");
+            if (maxFileBytes > 0 && size > maxFileBytes) {
+                if (error) *error = text("压缩包条目超过安全上限，无法提取。");
+                return false;
+            }
+            if (maxTotalBytes > 0
+                && (totalWritten >= maxTotalBytes || size > maxTotalBytes - totalWritten)) {
+                if (error) *error = text("累计解压体积超过总体积安全上限。");
                 return false;
             }
             if (!QDir().mkpath(QFileInfo(outputPath).absolutePath())) {
-                if (error) *error = text("无法创建临时预览目录。");
+                if (error) *error = text("无法创建提取目标目录。");
                 return false;
             }
             QString writeErr;
             const bool ok = atomicwriter::writeStream(
                 outputPath,
-                [&stream, &ioBuf, size](QIODevice& out, QString* streamErr) {
-                    quint64 remaining = size;
-                    while (remaining > 0) {
-                        const qint64 want = static_cast<qint64>(qMin<quint64>(remaining, static_cast<quint64>(ioBuf.size())));
+                [&stream, &ioBuf, size, &shouldCancel, canceled](QIODevice& out, QString* streamErr) {
+                    quint64 rem = size;
+                    while (rem > 0) {
+                        const qint64 want = static_cast<qint64>(qMin<quint64>(rem, static_cast<quint64>(ioBuf.size())));
                         qint64 chunkGot = 0;
-                        if (!readExact(stream, ioBuf.data(), want, {}, nullptr, streamErr, &chunkGot)
+                        if (!readExact(stream, ioBuf.data(), want, shouldCancel, canceled, streamErr, &chunkGot)
                             || chunkGot != want) {
                             if (streamErr && streamErr->isEmpty()) *streamErr = text("提取归档条目时数据中断。");
                             return false;
                         }
                         if (out.write(ioBuf.constData(), chunkGot) != chunkGot) {
-                            if (streamErr) *streamErr = text("写入临时预览文件失败。");
+                            if (streamErr) *streamErr = text("写入提取文件失败。");
                             return false;
                         }
-                        remaining -= static_cast<quint64>(chunkGot);
+                        rem -= static_cast<quint64>(chunkGot);
                     }
                     return true;
                 },
@@ -535,14 +556,28 @@ bool extractTarStreamEntry(ByteStream& stream,
                 if (error) *error = writeErr;
                 return false;
             }
-            return true;
+            const quint64 padRem = effectivePadded - size;
+            if (padRem > 0) {
+                qint64 padGot = 0;
+                if (!readExact(stream, ioBuf.data(), static_cast<qint64>(padRem),
+                               shouldCancel, canceled, error, &padGot)
+                    || padGot != static_cast<qint64>(padRem)) {
+                    return false;
+                }
+            }
+            totalWritten += size;
+            remaining.erase(hitIt);
+            if (onFileExtracted) {
+                onFileExtracted(entryPath, size);
+            }
+            continue;
         }
 
         quint64 skip = effectivePadded;
         while (skip > 0) {
             const qint64 want = static_cast<qint64>(qMin<quint64>(skip, static_cast<quint64>(ioBuf.size())));
             qint64 chunkGot = 0;
-            if (!readExact(stream, ioBuf.data(), want, {}, nullptr, error, &chunkGot)
+            if (!readExact(stream, ioBuf.data(), want, shouldCancel, canceled, error, &chunkGot)
                 || chunkGot != want) {
                 return false;
             }
@@ -550,10 +585,24 @@ bool extractTarStreamEntry(ByteStream& stream,
         }
     }
 
-    if (error && error->isEmpty()) {
-        *error = text("压缩包中未找到条目：") + targetPath;
+    if (!remaining.isEmpty()) {
+        if (error && error->isEmpty()) {
+            *error = text("压缩包中未找到条目：") + remaining.constBegin().key();
+        }
+        return false;
     }
-    return false;
+    return true;
+}
+
+bool extractTarStreamEntry(ByteStream& stream,
+                           const QString& targetPath,
+                           const QString& outputPath,
+                           quint64 maxBytes,
+                           QString* error)
+{
+    QHash<QString, QString> single;
+    single.insert(targetPath, outputPath);
+    return extractTarStreamBatch(stream, single, maxBytes, maxBytes, {}, {}, error, nullptr);
 }
 
 bool readGzipArchiveEntries(const QString& path,

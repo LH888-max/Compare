@@ -57,6 +57,9 @@ public:
     TableGridModel* leftModel() const { return leftModel_; }
     TableGridModel* rightModel() const { return rightModel_; }
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 signals:
     void cellEditRequested(bool rightSide,
                            int visualRow,

@@ -1441,6 +1441,37 @@ int main(int argc, char* argv[])
                              "CLI --binary-compare --patch should export .bfcpatch");
     }
 
+    // --- v6.5.0-1 [P1]: CLI --merge must preserve UTF-16LE BOM original encoding ---
+    {
+        const QString uBase = directory.filePath(QStringLiteral("cli_merge_utf16_base.txt"));
+        const QString uLeft = directory.filePath(QStringLiteral("cli_merge_utf16_left.txt"));
+        const QString uRight = directory.filePath(QStringLiteral("cli_merge_utf16_right.txt"));
+        const QString uOut = directory.filePath(QStringLiteral("cli_merge_utf16_out.txt"));
+        const auto encodeUtf16Bom = [](const QString& s) {
+            QByteArray raw("\xFF\xFE", 2);
+            QStringEncoder enc(QStringConverter::Utf16LE);
+            raw.append(enc.encode(s));
+            return raw;
+        };
+        failures += !require(writeFile(uBase, encodeUtf16Bom(QStringLiteral("甲\r\n乙\r\n丙\r\n")))
+                             && writeFile(uLeft, encodeUtf16Bom(QStringLiteral("甲改\r\n乙\r\n丙\r\n")))
+                             && writeFile(uRight, encodeUtf16Bom(QStringLiteral("甲\r\n乙\r\n丙改\r\n"))),
+                             "CLI UTF-16LE merge fixtures should be written");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--text-merge")
+                          << uBase << uLeft << uRight
+                          << QStringLiteral("--merge-output") << uOut,
+            &output, &errors);
+        QFile outFile(uOut);
+        const QByteArray outBytes = outFile.open(QIODevice::ReadOnly) ? outFile.readAll() : QByteArray();
+        QStringDecoder dec16(QStringConverter::Utf16LE);
+        const QString decoded = outBytes.size() >= 2 ? QString(dec16(outBytes.mid(2))) : QString();
+        failures += !require(exitCode == commandline::EqualExit
+                             && outBytes.startsWith(QByteArray("\xFF\xFE", 2))
+                             && decoded == QStringLiteral("甲改\r\n乙\r\n丙改\r\n"),
+                             "CLI --merge must preserve original UTF-16LE BOM encoding and CRLF line endings");
+    }
+
     if (failures == 0) {
         std::cout << "All command line tests passed" << std::endl;
     }

@@ -149,7 +149,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     treeView_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     treeView_->setVisible(false);
     pairedResults_->setObjectName(QStringLiteral("archivePairedResults"));
-    pairedResults_->setSideTitles(text("左侧 ZIP A"), text("右侧 ZIP B"));
+    pairedResults_->setSideTitles(text("左侧归档 A"), text("右侧归档 B"));
     table_ = pairedResults_->leftView();
     table_->setObjectName(QStringLiteral("archiveResults"));
     pairedResults_->rightView()->setObjectName(QStringLiteral("archiveRightResults"));
@@ -177,8 +177,8 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     QLabel* rightPathLabel = new QLabel(text("右侧 B"), this);
     leftPathLabel->setObjectName(QStringLiteral("archiveLeftPathLabel"));
     rightPathLabel->setObjectName(QStringLiteral("archiveRightPathLabel"));
-    workflowux::configurePathField(leftPathLabel, leftEdit_, leftButton_, text("左侧 ZIP 路径"));
-    workflowux::configurePathField(rightPathLabel, rightEdit_, rightButton_, text("右侧 ZIP 路径"));
+    workflowux::configurePathField(leftPathLabel, leftEdit_, leftButton_, text("左侧归档路径"));
+    workflowux::configurePathField(rightPathLabel, rightEdit_, rightButton_, text("右侧归档路径"));
     paths->addWidget(leftPathLabel, 0, 0);
     paths->addWidget(leftEdit_, 0, 1);
     paths->addWidget(leftButton_, 0, 2);
@@ -481,7 +481,7 @@ bool ArchiveCompareDialog::restoreState(const QJsonObject& state, QString* error
 void ArchiveCompareDialog::browseLeft()
 {
     const QString path = QFileDialog::getOpenFileName(
-        this, text("选择左侧 ZIP"), QString(), formatregistry::fileDialogFilter(QStringLiteral("archive")));
+        this, text("选择左侧压缩包"), QString(), formatregistry::fileDialogFilter(QStringLiteral("archive")));
     if (!path.isEmpty()) {
         leftEdit_->setText(path);
         if (!rightEdit_->text().trimmed().isEmpty()) startCompare();

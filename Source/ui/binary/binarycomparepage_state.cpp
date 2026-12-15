@@ -172,7 +172,7 @@ bool BinaryComparePage::restoreState(const QJsonObject& state, QString* error)
     }
     std::sort(bookmarks_.begin(), bookmarks_.end());
     bookmarks_.erase(std::unique(bookmarks_.begin(), bookmarks_.end()), bookmarks_.end());
-    diffOverview_->setBookmarks(bookmarks_);
+    syncBookmarksToViews();
     restoreBookmarks_ = !bookmarks_.isEmpty();
     restoringState_ = false;
     setRunning(false);

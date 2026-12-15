@@ -570,11 +570,18 @@ int main(int argc, char* argv[])
                              "extractSubtree should extract matching folder subtree cleanly without unrelated entries");
 
         archivecompare::ArchiveExtractOptions tinyCap;
+        tinyCap.maxFileBytes = 0;
         tinyCap.maxTotalBytes = 10;
         const auto capRes = archivecompare::extractSubtree(
             subtreeTar, QStringLiteral("pkg"), true, directory.filePath(QStringLiteral("cap_out")), tinyCap);
         failures += !require(!capRes.ok && !capRes.error.isEmpty(),
-                             "extractSubtree should stop when cumulative bytes exceed maxTotalBytes");
+                             "extractSubtree must enforce maxTotalBytes even when maxFileBytes is 0");
+
+        // v6.5.0-1: isDirectoryPrefix=false must NOT match child entries under a directory with the same name
+        const auto nonDirRes = archivecompare::extractSubtree(
+            subtreeTar, QStringLiteral("pkg"), false, directory.filePath(QStringLiteral("nondir_out")));
+        failures += !require(!nonDirRes.ok && nonDirRes.filesExtracted == 0,
+                             "extractSubtree with isDirectoryPrefix=false must not silently match subtree children");
 
         const QString evilTar = directory.filePath(QStringLiteral("evil.tar"));
         failures += !require(writeFile(evilTar, buildTar({

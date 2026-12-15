@@ -5,7 +5,43 @@
 #include <QFileInfo>
 #include <QSettings>
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace {
+
+#ifdef Q_OS_WIN
+class ScopedPairMutex {
+public:
+    ScopedPairMutex()
+        : handle_(CreateMutexW(nullptr, FALSE, L"Local\\Compare_ExplorerPairMutex_v1"))
+    {
+        if (handle_) {
+            const DWORD rc = WaitForSingleObject(handle_, 5000);
+            locked_ = (rc == WAIT_OBJECT_0 || rc == WAIT_ABANDONED);
+        }
+    }
+    ~ScopedPairMutex()
+    {
+        if (handle_) {
+            if (locked_) {
+                ReleaseMutex(handle_);
+            }
+            CloseHandle(handle_);
+        }
+    }
+    ScopedPairMutex(const ScopedPairMutex&) = delete;
+    ScopedPairMutex& operator=(const ScopedPairMutex&) = delete;
+
+private:
+    HANDLE handle_ = nullptr;
+    bool locked_ = false;
+};
+#endif
 
 const QString kSelectLeftOption = QStringLiteral("--shell-select-left");
 const QString kCompareToOption = QStringLiteral("--shell-compare-to");
@@ -71,6 +107,9 @@ Result handleStartupArguments(const QStringList& arguments, QSettings* settings)
         if (currentPath.isEmpty()) {
             return errorResult(QStringLiteral("资源管理器命令失败：所选本地路径不存在或类型不受支持。"));
         }
+#ifdef Q_OS_WIN
+        ScopedPairMutex pairLock;
+#endif
         settings->sync();
         const QString pendingRaw = settings->value(kPendingPairPathKey).toString();
         const qint64 pendingMs = settings->value(kPendingPairMsKey, 0).toLongLong();

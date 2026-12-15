@@ -37,6 +37,7 @@ private slots:
     void copyBetweenSidesAndUndo();
     void inlineSearchWildcardAndPrefs();
     void navHistoryAndBinaryPatch();
+    void v650UnifiedPaintBookmarksAndInspector();
 };
 
 void BinaryComparePageTests::workflowContractAndZoom()
@@ -328,6 +329,102 @@ void BinaryComparePageTests::navHistoryAndBinaryPatch()
     QTRY_VERIFY_WITH_TIMEOUT(!page.busy(), 8000);
     QVERIFY(fA.open(QIODevice::ReadOnly));
     QCOMPARE(fA.readAll(), dataA);
+}
+
+void BinaryComparePageTests::v650UnifiedPaintBookmarksAndInspector()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString pathA = dir.filePath(QStringLiteral("plain_a.bin"));
+    const QString pathB = dir.filePath(QStringLiteral("plain_b.bin"));
+    QByteArray dataA(96, char(0x11));
+    QByteArray dataB = dataA;
+    dataB[5] = char(0x22);
+    dataB[0x25] = char(0x77);
+    QVERIFY(writeBytes(pathA, dataA));
+    QVERIFY(writeBytes(pathB, dataB));
+
+    BinaryComparePage page;
+    page.resize(1100, 680);
+    page.show();
+    page.openPair(pathA, pathB, true);
+    QProgressBar* bar = page.findChild<QProgressBar*>(QStringLiteral("binaryProgressBar"));
+    QVERIFY(bar != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(bar->value(), bar->maximum(), 8000);
+
+    HexViewWidget* leftHex = page.leftHexView();
+    HexViewWidget* rightHex = page.rightHexView();
+    QVERIFY(leftHex && rightHex && !leftHex->hasAlignmentGaps());
+
+    // 1. Default (non-gap) paint branch must visually render first pending nibble "A_"
+    leftHex->selectLogicalOffset(5);
+    leftHex->setFocus();
+    QCoreApplication::processEvents();
+    const QImage beforeNibble = leftHex->viewport()->grab().toImage();
+    QTest::keyClick(leftHex, Qt::Key_A);
+    QCoreApplication::processEvents();
+    const QImage afterNibble = leftHex->viewport()->grab().toImage();
+    QVERIFY2(beforeNibble != afterNibble,
+             "First hex nibble 'A_' must visibly render in default non-gap paint branch");
+    QTest::keyClick(leftHex, Qt::Key_F);
+    QCoreApplication::processEvents();
+    QCOMPARE(leftHex->readBytesAt(5, 1), QByteArray::fromHex("AF"));
+
+    // 2. Toggle bookmark binds to selected cursor byte (0x25), not viewport top (0x00), and syncs to Hex canvas
+    leftHex->selectLogicalOffset(0x25);
+    QCoreApplication::processEvents();
+    auto* bmAct = page.findChild<QAction*>(QStringLiteral("binaryToggleBookmarkAction"));
+    QVERIFY(bmAct != nullptr);
+    bmAct->trigger();
+    QCoreApplication::processEvents();
+    QVERIFY2(leftHex->bookmarks().contains(0x25) && !leftHex->bookmarks().contains(0),
+             "Bookmark must bind to selected cursor byte offset instead of viewport top");
+    QVERIFY2(rightHex->bookmarks().contains(0x25),
+             "Right hex canvas must receive synced bookmark offset");
+
+    // 3. Clicking column header (y=4) must NOT overwrite selected byte offset
+    const quint64 beforeHeaderClick = leftHex->selectedLogicalOffset();
+    QTest::mouseClick(leftHex->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(120, 4));
+    QCoreApplication::processEvents();
+    QCOMPARE(leftHex->selectedLogicalOffset(), beforeHeaderClick);
+
+    // 4. Bookmark stepping across LeftOnly insertion gap must advance cleanly without looping
+    const QString insPathA = dir.filePath(QStringLiteral("ins_a.bin"));
+    const QString insPathB = dir.filePath(QStringLiteral("ins_b.bin"));
+    QByteArray insA(16, char(0x30));
+    insA.append(QByteArray(16, char(0xAA)));
+    insA.append(QByteArray(32, char(0x40)));
+    QByteArray insB(16, char(0x30));
+    insB.append(QByteArray(32, char(0x40)));
+    QVERIFY(writeBytes(insPathA, insA));
+    QVERIFY(writeBytes(insPathB, insB));
+    page.openPair(insPathA, insPathB, true);
+    QTRY_COMPARE_WITH_TIMEOUT(bar->value(), bar->maximum(), 8000);
+    leftHex->selectLogicalOffset(0x15);
+    QCoreApplication::processEvents();
+    bmAct->trigger();
+    leftHex->selectLogicalOffset(0x28);
+    QCoreApplication::processEvents();
+    bmAct->trigger();
+    auto* nextBmAct = page.findChild<QAction*>(QStringLiteral("binaryNextBookmarkAction"));
+    QVERIFY(nextBmAct != nullptr);
+    leftHex->selectLogicalOffset(0x00);
+    QCoreApplication::processEvents();
+    nextBmAct->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(page.currentLogicalOffset(), quint64(0x15));
+    nextBmAct->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(page.currentLogicalOffset(), quint64(0x28));
+
+    // 5. Report shortcut must not conflict with Command Palette Ctrl+Shift+P, and inspector shows full tooltip
+    auto* reportAct = page.findChild<QAction*>(QStringLiteral("viewReportAction"));
+    QVERIFY(reportAct != nullptr);
+    QVERIFY(reportAct->shortcut() != QKeySequence(QStringLiteral("Ctrl+Shift+P")));
+    auto* inspectorValues = page.findChild<QLabel*>(QStringLiteral("hexInspectorValues"));
+    QVERIFY(inspectorValues != nullptr);
+    QVERIFY(inspectorValues->text().contains(QStringLiteral("ASCII:")));
+    QCOMPARE(inspectorValues->toolTip(), inspectorValues->text());
 }
 
 int main(int argc, char* argv[])

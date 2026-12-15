@@ -507,8 +507,10 @@ void HexViewWidget::rebuildDifferenceBands()
 
 quint64 HexViewWidget::visibleLines() const
 {
-    const int lineHeight = (std::max)(16, QFontMetrics(font()).height() + 3);
-    return static_cast<quint64>((std::max)(1, viewport()->height() / lineHeight + 1));
+    const QFontMetrics metrics(font());
+    const int lineHeight = hexLineHeight(metrics);
+    const int bodyHeight = (std::max)(0, viewport()->height() - hexHeaderHeight(metrics));
+    return static_cast<quint64>((std::max)(1, bodyHeight / lineHeight + 1));
 }
 
 quint64 HexViewWidget::maximumFirstLine() const
@@ -562,7 +564,8 @@ int HexViewWidget::contentWidth() const
     const int bytePitch = hexBytePitch(charWidth);
     const int groupGap = hexGroupGap(bytesPerLine_, charWidth);
     const int sepGap = asciiSeparatorGap(charWidth);
-    const int hexWidth = 12 + offsetDigits() * charWidth + hexAddressGap(charWidth)
+    const int hexWidth = 6 + hexBookmarkMargin(charWidth)
+        + offsetDigits() * charWidth + hexAddressGap(charWidth)
         + bytesPerLine_ * bytePitch + groupGap;
     return showAsciiColumn_
         ? (hexWidth + sepGap + bytesPerLine_ * charWidth + 6)

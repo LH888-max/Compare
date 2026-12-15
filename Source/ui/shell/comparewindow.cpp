@@ -1,4 +1,5 @@
 #include "comparewindow_internal.h"
+#include <QClipboard>
 
 using namespace comparewindow_detail;
 
@@ -381,14 +382,77 @@ CompareWindow::CompareWindow(QWidget* parent)
     connect(sessionTabs_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
         const int idx = sessionTabs_->tabAt(pos);
         if (idx < 0 || idx >= sessions_.size()) return;
+        const OpenSession& sess = sessions_.at(idx);
+        const auto* desc = workflowfactory::findWorkflow(sess.workflowId);
+        const QJsonObject st = workflowState(sess.workflowId, sess.page);
+        const QString leftP = (desc && !desc->leftPathKey.isEmpty())
+            ? st.value(desc->leftPathKey).toString().trimmed() : QString();
+        const QString rightP = (desc && !desc->rightPathKey.isEmpty())
+            ? st.value(desc->rightPathKey).toString().trimmed() : QString();
+        const QString targetSid = sess.sessionId;
+
         QMenu menu(this);
         QAction* detachAct = menu.addAction(text("在独立新窗口中打开"));
-        connect(detachAct, &QAction::triggered, this, [this, idx]() {
-            detachSessionToNewWindow(idx);
+        connect(detachAct, &QAction::triggered, this, [this, targetSid]() {
+            const int i = sessionIndex(targetSid);
+            if (i >= 0) detachSessionToNewWindow(i);
         });
+        if (!leftP.isEmpty() || !rightP.isEmpty()) {
+            menu.addSeparator();
+            if (!leftP.isEmpty()) {
+                QAction* copyLeft = menu.addAction(text("复制左侧路径"));
+                connect(copyLeft, &QAction::triggered, this, [leftP]() {
+                    if (QClipboard* cb = QApplication::clipboard()) {
+                        cb->setText(QDir::toNativeSeparators(leftP));
+                    }
+                });
+            }
+            if (!rightP.isEmpty()) {
+                QAction* copyRight = menu.addAction(text("复制右侧路径"));
+                connect(copyRight, &QAction::triggered, this, [rightP]() {
+                    if (QClipboard* cb = QApplication::clipboard()) {
+                        cb->setText(QDir::toNativeSeparators(rightP));
+                    }
+                });
+            }
+        }
+        menu.addSeparator();
         QAction* closeAct = menu.addAction(text("关闭此标签"));
-        connect(closeAct, &QAction::triggered, this, [this, idx]() {
-            closeSession(idx);
+        connect(closeAct, &QAction::triggered, this, [this, targetSid]() {
+            const int i = sessionIndex(targetSid);
+            if (i >= 0) closeSession(i);
+        });
+        QAction* closeOthersAct = menu.addAction(text("关闭其他标签"));
+        closeOthersAct->setEnabled(sessions_.size() > 1);
+        connect(closeOthersAct, &QAction::triggered, this, [this, targetSid]() {
+            QStringList idsToClose;
+            for (int i = sessions_.size() - 1; i >= 0; --i) {
+                if (sessions_.at(i).sessionId != targetSid) {
+                    idsToClose.append(sessions_.at(i).sessionId);
+                }
+            }
+            for (const QString& sid : idsToClose) {
+                const int cur = sessionIndex(sid);
+                if (cur < 0) continue;
+                closeSession(cur);
+                if (sessionIndex(sid) >= 0) break;
+            }
+        });
+        QAction* closeRightAct = menu.addAction(text("关闭右侧标签"));
+        closeRightAct->setEnabled(idx + 1 < sessions_.size());
+        connect(closeRightAct, &QAction::triggered, this, [this, targetSid]() {
+            const int anchor = sessionIndex(targetSid);
+            if (anchor < 0) return;
+            QStringList idsToClose;
+            for (int i = sessions_.size() - 1; i > anchor; --i) {
+                idsToClose.append(sessions_.at(i).sessionId);
+            }
+            for (const QString& sid : idsToClose) {
+                const int cur = sessionIndex(sid);
+                if (cur < 0) continue;
+                closeSession(cur);
+                if (sessionIndex(sid) >= 0) break;
+            }
         });
         menu.exec(sessionTabs_->mapToGlobal(pos));
     });

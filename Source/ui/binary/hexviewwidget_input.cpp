@@ -306,13 +306,16 @@ bool HexViewWidget::hitTestByte(const QPoint& pos, quint64* logicalOut, bool* is
 {
     if (totalLines() == 0 || totalLogicalBytes_ == 0) return false;
     const QFontMetrics metrics(font());
+    const int headerH = hexHeaderHeight(metrics);
+    if (pos.y() < headerH) return false;
     const int charWidth = hexCellStep(font());
-    const int lineHeight = (std::max)(16, metrics.height() + 3);
-    const quint64 displayLine = firstLine_ + static_cast<quint64>(qMax(0, pos.y()) / lineHeight);
+    const int lineHeight = hexLineHeight(metrics);
+    const quint64 displayLine = firstLine_ + static_cast<quint64>((pos.y() - headerH) / lineHeight);
     if (displayLine >= totalLines()) return false;
     const int contentX = pos.x() + horizontalScrollBar()->value();
     const int bytePitch = hexBytePitch(charWidth);
-    const int hexX = 6 + offsetDigits() * charWidth + hexAddressGap(charWidth);
+    const int hexX = 6 + hexBookmarkMargin(charWidth)
+        + offsetDigits() * charWidth + hexAddressGap(charWidth);
     const int groupGap = hexGroupGap(bytesPerLine_, charWidth);
     int column = -1;
     bool inAscii = false;

@@ -88,8 +88,13 @@ bool TableGridDataset::isCellTruncated(const tablecompare::TableDifference& diff
                                        int logicalCol,
                                        bool rightSide) const
 {
+    const QStringList& gridCells = rightSide ? diff.gridCellsB : diff.gridCellsA;
+    const int fieldCount = rightSide ? diff.fieldCountB : diff.fieldCountA;
+    if (logicalCol >= gridCells.size() && logicalCol < fieldCount) {
+        return true;
+    }
     const QString val = cellValue(diff, logicalCol, rightSide);
-    return val.size() >= 256 && val.endsWith(QChar(0x2026));
+    return val.size() >= tablecompare::kMaxGridCellChars && val.endsWith(QChar(0x2026));
 }
 
 bool TableGridDataset::isSideCellEditable(const tablecompare::TableDifference& diff,
@@ -236,9 +241,7 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
                 : QVariant();
         }
         if (isChangedCell) {
-            return rightSide_
-                ? apptheme::diffColor(apptheme::DiffColorRole::Equal, dark)
-                : apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
+            return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
         }
         return QVariant();
     }

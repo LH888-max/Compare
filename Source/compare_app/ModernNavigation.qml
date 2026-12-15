@@ -268,9 +268,11 @@ Rectangle {
                                     onClicked: root.selectHomeSession("auto", index)
                                     onDoubleClicked: root.openHomeSession("auto", modelData.sourceIndex)
                                     Keys.onPressed: event => {
-                                        if (event.key === Qt.Key_Return
-                                                || event.key === Qt.Key_Enter
-                                                || event.key === Qt.Key_Space) {
+                                        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                            root.selectHomeSession("auto", index)
+                                            root.openHomeSession("auto", modelData.sourceIndex)
+                                            event.accepted = true
+                                        } else if (event.key === Qt.Key_Space) {
                                             root.selectHomeSession("auto", index)
                                             event.accepted = true
                                         }
@@ -325,11 +327,27 @@ Rectangle {
                                 Layout.fillWidth: true
                             }
                             Button {
+                                id: folderAssignButton
                                 objectName: "homeSessionFolderButton"
                                 visible: root.selectedSessionGroup === "saved" && root.selectedSessionEntry !== null
-                                Layout.preferredHeight: 20
+                                Layout.preferredHeight: 22
                                 text: "分组"
                                 font.pixelSize: 10
+                                background: Rectangle {
+                                    radius: 5
+                                    color: folderAssignButton.hovered ? root.bgPillActive : root.bgSubtle
+                                    border.color: root.borderHairline
+                                    border.width: 1
+                                }
+                                contentItem: Label {
+                                    text: folderAssignButton.text
+                                    color: root.textPrimary
+                                    font.pixelSize: 10
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    leftPadding: 6
+                                    rightPadding: 6
+                                }
                                 onClicked: {
                                     if (root.selectedSessionEntry) {
                                         root.promptHomeSessionFolder(root.selectedSessionEntry.sourceIndex)
@@ -345,20 +363,58 @@ Rectangle {
                             spacing: 4
                             visible: root.savedFolders.length > 1
                             Button {
-                                height: 20
+                                id: allFoldersPill
+                                height: 22
                                 text: "全部"
                                 font.pixelSize: 10
+                                checkable: true
                                 checked: root.selectedFolderFilter.length === 0
+                                background: Rectangle {
+                                    radius: 5
+                                    color: allFoldersPill.checked
+                                        ? root.bgPillActive
+                                        : (allFoldersPill.hovered ? root.bgSubtle : "transparent")
+                                    border.color: allFoldersPill.checked ? root.accent : root.borderHairline
+                                    border.width: 1
+                                }
+                                contentItem: Label {
+                                    text: allFoldersPill.text
+                                    color: allFoldersPill.checked ? root.accent : root.textPrimary
+                                    font.pixelSize: 10
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    leftPadding: 6
+                                    rightPadding: 6
+                                }
                                 onClicked: root.selectedFolderFilter = ""
                             }
                             Repeater {
                                 model: root.savedFolders
                                 delegate: Button {
+                                    id: folderFilterPill
                                     required property string modelData
-                                    height: 20
+                                    height: 22
                                     text: modelData
                                     font.pixelSize: 10
+                                    checkable: true
                                     checked: root.selectedFolderFilter === modelData
+                                    background: Rectangle {
+                                        radius: 5
+                                        color: folderFilterPill.checked
+                                            ? root.bgPillActive
+                                            : (folderFilterPill.hovered ? root.bgSubtle : "transparent")
+                                        border.color: folderFilterPill.checked ? root.accent : root.borderHairline
+                                        border.width: 1
+                                    }
+                                    contentItem: Label {
+                                        text: folderFilterPill.text
+                                        color: folderFilterPill.checked ? root.accent : root.textPrimary
+                                        font.pixelSize: 10
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        leftPadding: 6
+                                        rightPadding: 6
+                                    }
                                     onClicked: root.selectedFolderFilter = modelData
                                 }
                             }
@@ -403,9 +459,12 @@ Rectangle {
                                             root.openHomeSession("saved", modelData.sourceIndex)
                                     }
                                     Keys.onPressed: event => {
-                                        if (event.key === Qt.Key_Return
-                                                || event.key === Qt.Key_Enter
-                                                || event.key === Qt.Key_Space) {
+                                        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                            root.selectHomeSession("saved", index)
+                                            if (modelData.available)
+                                                root.openHomeSession("saved", modelData.sourceIndex)
+                                            event.accepted = true
+                                        } else if (event.key === Qt.Key_Space) {
                                             root.selectHomeSession("saved", index)
                                             event.accepted = true
                                         }

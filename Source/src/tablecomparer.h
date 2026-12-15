@@ -16,6 +16,9 @@
 
 namespace tablecompare {
 
+constexpr int kMaxGridColumns = 512;
+constexpr int kMaxGridCellChars = 65536;
+
 enum DifferenceKind {
     Modified,
     LeftOnly,

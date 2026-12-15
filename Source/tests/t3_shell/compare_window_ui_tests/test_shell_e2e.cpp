@@ -34,6 +34,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -104,6 +105,7 @@ private slots:
     void textPatchRulesAndManualAlignE2e();
     void folderIncrementalCascadePatchAndRulesE2e();
     void binaryNavHistoryAndPatchE2e();
+    void v650DebtClearanceShellE2e();
 };
 
 void ShellE2ETests::folderMergeToTextMergeRoundTrip()
@@ -1325,6 +1327,54 @@ void ShellE2ETests::binaryNavHistoryAndPatchE2e()
     QVERIFY2(binPage->applyBinaryPatchFile(patchPath, false, true, &err), qPrintable(err));
     QTRY_VERIFY_WITH_TIMEOUT(!binPage->busy(), 8000);
     QCOMPARE(readBytes(binA), bytesA);
+}
+
+void ShellE2ETests::v650DebtClearanceShellE2e()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString fA = dir.filePath(QStringLiteral("alpha.txt"));
+    const QString fB = dir.filePath(QStringLiteral("beta.txt"));
+    QVERIFY(writeBytes(fA, "hello\n"));
+    QVERIFY(writeBytes(fB, "world\n"));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    window.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(stack && tabs);
+    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(textPage != nullptr);
+
+    textPage->openWorkflowPair(fA, fB, true);
+    QTRY_VERIFY_WITH_TIMEOUT(!textPage->isBusy(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(tabs->tabText(0).contains(QStringLiteral("alpha.txt"))
+                                 && tabs->tabText(0).contains(QStringLiteral("beta.txt")),
+                             3000);
+    QVERIFY(tabs->tabToolTip(0).contains(QDir::toNativeSeparators(fA)));
+
+    // Settings dialog exposes every system fixed-pitch monospace font beyond hardcoded shortlist
+    SettingsDialog settings(&window);
+    auto* monoCombo = settings.findChild<QComboBox*>(QStringLiteral("settingsMonoFamily"));
+    QVERIFY(monoCombo != nullptr);
+    QSet<QString> expectedFixed;
+    for (const QString& fam : QFontDatabase::families()) {
+        if (!fam.startsWith(QLatin1Char('@')) && QFontDatabase::isFixedPitch(fam)) {
+            expectedFixed.insert(fam.toLower());
+        }
+    }
+    QSet<QString> comboLower;
+    for (int i = 1; i < monoCombo->count(); ++i) {
+        comboLower.insert(monoCombo->itemData(i).toString().toLower());
+    }
+    for (const QString& fam : expectedFixed) {
+        QVERIFY2(comboLower.contains(fam),
+                 qPrintable(QStringLiteral("Settings mono font combo missing fixed-pitch font: ") + fam));
+    }
+    QVERIFY(monoCombo->count() >= 1 + expectedFixed.size());
 }
 
 int main(int argc, char** argv)

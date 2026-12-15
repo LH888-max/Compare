@@ -185,6 +185,65 @@ int main(int argc, char* argv[])
                              "exported .reg patch should be valid and self-parseable");
     }
 
+    // v6.5.0-1 [P0]: Long (>96 char) REG_SZ & REG_BINARY must NOT truncate in diff, equalEntries, or exported .reg patch
+    {
+        const QString longLeft = directory.filePath(QStringLiteral("long_left.reg"));
+        const QString longRight = directory.filePath(QStringLiteral("long_right.reg"));
+        const QString longStrA = QString(180, QLatin1Char('X')) + QStringLiteral("_OLD_TAIL_123456");
+        const QString longStrB = QString(180, QLatin1Char('X')) + QStringLiteral("_NEW_TAIL_987654");
+        const QString eqLongStr = QString(150, QLatin1Char('E')) + QStringLiteral("_EQUAL_TAIL");
+        QStringList hexPairsA, hexPairsB;
+        for (int i = 0; i < 64; ++i) {
+            hexPairsA << QStringLiteral("%1").arg(i & 0xFF, 2, 16, QLatin1Char('0'));
+            hexPairsB << QStringLiteral("%1").arg((i + 1) & 0xFF, 2, 16, QLatin1Char('0'));
+        }
+        const QString bodyA = header
+            + QStringLiteral("[HKEY_CURRENT_USER\\Software\\CompareLongTest]\r\n")
+            + QStringLiteral("\"LongText\"=\"") + longStrA + QStringLiteral("\"\r\n")
+            + QStringLiteral("\"LongBin\"=hex:") + hexPairsA.join(',') + QStringLiteral("\r\n")
+            + QStringLiteral("\"SameLong\"=\"") + eqLongStr + QStringLiteral("\"\r\n");
+        const QString bodyB = header
+            + QStringLiteral("[HKEY_CURRENT_USER\\Software\\CompareLongTest]\r\n")
+            + QStringLiteral("\"LongText\"=\"") + longStrB + QStringLiteral("\"\r\n")
+            + QStringLiteral("\"LongBin\"=hex:") + hexPairsB.join(',') + QStringLiteral("\r\n")
+            + QStringLiteral("\"SameLong\"=\"") + eqLongStr + QStringLiteral("\"\r\n");
+        failures += !require(writeUtf16(longLeft, bodyA) && writeUtf16(longRight, bodyB),
+                             "long registry fixtures should be written");
+        const auto longRes = registrycompare::compareRegistryExports(longLeft, longRight, options);
+        bool sawFullStr = false;
+        bool sawFullBin = false;
+        bool sawFullEqual = false;
+        for (const auto& d : longRes.differences) {
+            if (d.identity.endsWith(QStringLiteral("longtext"), Qt::CaseInsensitive)) {
+                sawFullStr = (d.valueA == longStrA && d.valueB == longStrB);
+            } else if (d.identity.endsWith(QStringLiteral("longbin"), Qt::CaseInsensitive)) {
+                sawFullBin = (d.valueA.size() == 128 && d.valueB.size() == 128);
+            }
+        }
+        for (const auto& eq : longRes.equalEntries) {
+            if (eq.identity.endsWith(QStringLiteral("samelong"), Qt::CaseInsensitive)) {
+                sawFullEqual = (eq.typeA == QStringLiteral("REG_SZ") && eq.valueA == eqLongStr);
+            }
+        }
+        failures += !require(longRes.ok && sawFullStr && sawFullBin && sawFullEqual,
+                             "registry comparer must retain full >96-char values in both differences and equalEntries");
+
+        const QString longPatch = directory.filePath(QStringLiteral("long_patch.reg"));
+        QString patchErr;
+        failures += !require(registrycompare::exportRegistryPatch(longRes.differences, true, longPatch, &patchErr),
+                             "long registry patch export should succeed");
+        const auto verifyPatch = registrycompare::compareRegistryExports(longPatch, longRight, options);
+        bool longTextMatchesRight = true;
+        for (const auto& d : verifyPatch.differences) {
+            if (d.identity.endsWith(QStringLiteral("longtext"), Qt::CaseInsensitive)
+                || d.identity.endsWith(QStringLiteral("longbin"), Qt::CaseInsensitive)) {
+                longTextMatchesRight = false;
+            }
+        }
+        failures += !require(verifyPatch.ok && longTextMatchesRight,
+                             "exported .reg patch must preserve full >96-char REG_SZ and REG_BINARY without truncation corruption");
+    }
+
     // v6.2.0-4b: Read-only live Windows registry tree snapshotter (KEY_READ only)
     {
         QString rootName, subKey, parseErr;
