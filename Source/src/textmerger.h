@@ -14,6 +14,8 @@
 
 namespace textmerge {
 
+inline constexpr quint64 kDefaultMaxInputBytes = 64ull * 1024ull * 1024ull;
+
 struct MergeAnchor {
     bool rightSide = false;
     quint64 baseLine = 0;
@@ -59,6 +61,39 @@ struct TextMergeConflict {
     QByteArray rightText;
 };
 
+enum class SectionSource {
+    Common = 0,
+    Left = 1,
+    Right = 2,
+    BothSame = 3,
+    Conflict = 4
+};
+
+struct TextMergeSection {
+    SectionSource source = SectionSource::Common;
+    quint64 baseStartLine = 0;
+    quint64 baseLineCount = 0;
+    quint64 leftStartLine = 0;
+    quint64 leftLineCount = 0;
+    quint64 rightStartLine = 0;
+    quint64 rightLineCount = 0;
+    quint64 outputStartLine = 0;
+    quint64 outputLineCount = 0;
+    quint64 outputOffset = 0;
+    quint64 outputLength = 0;
+    int conflictIndex = -1;
+    QByteArray baseText;
+    QByteArray leftText;
+    QByteArray rightText;
+};
+
+struct TextMergeSummary {
+    int autoLeftCount = 0;
+    int autoRightCount = 0;
+    int autoBothSameCount = 0;
+    int conflictCount = 0;
+};
+
 struct TextMergeProgress {
     TextMergeProgress();
 
@@ -79,6 +114,8 @@ struct TextMergeResult {
     bool detectedBom = false;
     QByteArray detectedLineEnding = QByteArray("\n");
     QVector<TextMergeConflict> conflicts;
+    QVector<TextMergeSection> sections;
+    TextMergeSummary summary;
     TextMergeProgress progress;
 };
 
@@ -101,5 +138,6 @@ bool saveMergedText(const QString& path,
 } // namespace textmerge
 
 Q_DECLARE_METATYPE(QVector<textmerge::TextMergeConflict>)
+Q_DECLARE_METATYPE(QVector<textmerge::TextMergeSection>)
 
 #endif // TEXTMERGER_H

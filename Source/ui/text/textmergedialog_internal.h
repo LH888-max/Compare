@@ -93,6 +93,63 @@ inline QVector<QPair<int, int> > scanConflictMarkerRanges(QTextDocument* doc)
     return ranges;
 }
 
+inline bool parseConflictMarkerBlock(const QString& blockText,
+                                     QString* leftBody,
+                                     QString* baseBody,
+                                     QString* rightBody,
+                                     bool* hasBaseMarker)
+{
+    const QStringList lines = blockText.split(QLatin1Char('\n'));
+    enum State { Before, InLeft, InBase, InRight, Done } state = Before;
+    QStringList leftLines;
+    QStringList baseLines;
+    QStringList rightLines;
+    bool sawBase = false;
+    for (int i = 0; i < lines.size(); ++i) {
+        const QString& ln = lines.at(i);
+        if (state == Before) {
+            if (ln.startsWith(QStringLiteral("<<<<<<< "))) state = InLeft;
+        } else if (state == InLeft) {
+            if (ln.startsWith(QStringLiteral("||||||| "))) {
+                sawBase = true;
+                state = InBase;
+            } else if (ln == QStringLiteral("=======")) {
+                state = InRight;
+            } else {
+                leftLines.append(ln);
+            }
+        } else if (state == InBase) {
+            if (ln == QStringLiteral("=======")) state = InRight;
+            else baseLines.append(ln);
+        } else if (state == InRight) {
+            if (ln.startsWith(QStringLiteral(">>>>>>> "))) {
+                state = Done;
+                break;
+            }
+            rightLines.append(ln);
+        }
+    }
+    if (state != Done) return false;
+    const auto joinSection = [](const QStringList& list) -> QString {
+        if (list.isEmpty()) return QString();
+        return list.join(QLatin1Char('\n')) + QLatin1Char('\n');
+    };
+    if (leftBody) *leftBody = joinSection(leftLines);
+    if (baseBody) *baseBody = joinSection(baseLines);
+    if (rightBody) *rightBody = joinSection(rightLines);
+    if (hasBaseMarker) *hasBaseMarker = sawBase;
+    return true;
+}
+
+inline int effectiveDocumentLineCount(const QTextDocument* doc)
+{
+    if (!doc) return 0;
+    const int count = doc->blockCount();
+    if (count <= 0) return 0;
+    if (count == 1) return doc->firstBlock().text().isEmpty() ? 0 : 1;
+    return doc->lastBlock().text().isEmpty() ? (count - 1) : count;
+}
+
 } // namespace textmergedialog_detail
 
 #endif // BFC_TEXTMERGEDIALOG_INTERNAL_H

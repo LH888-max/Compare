@@ -2,7 +2,9 @@
 #define TEXTFINDBAR_H
 
 #include <QFrame>
+#include <QPair>
 #include <QString>
+#include <QVector>
 
 class QCheckBox;
 class QComboBox;
@@ -36,6 +38,8 @@ public:
     bool useRegex() const;
     Scope scope() const;
     void setScope(Scope scope);
+    void setCustomScopes(const QVector<QPair<QString, int>>& scopes, int defaultId);
+    int scopeId() const;
 
     void setStatusText(const QString& text);
     void clearStatus();

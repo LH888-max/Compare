@@ -191,6 +191,24 @@ void TextFindBar::setScope(Scope scope)
     if (idx >= 0) scopeCombo_->setCurrentIndex(idx);
 }
 
+void TextFindBar::setCustomScopes(const QVector<QPair<QString, int>>& scopes, int defaultId)
+{
+    scopeCombo_->blockSignals(true);
+    scopeCombo_->clear();
+    for (const auto& entry : scopes) {
+        scopeCombo_->addItem(entry.first, entry.second);
+    }
+    const int idx = scopeCombo_->findData(defaultId);
+    if (idx >= 0) scopeCombo_->setCurrentIndex(idx);
+    scopeCombo_->setToolTip(text("选择要查找的目标窗格范围"));
+    scopeCombo_->blockSignals(false);
+}
+
+int TextFindBar::scopeId() const
+{
+    return scopeCombo_->currentData().toInt();
+}
+
 void TextFindBar::setStatusText(const QString& value)
 {
     statusLabel_->setText(value);

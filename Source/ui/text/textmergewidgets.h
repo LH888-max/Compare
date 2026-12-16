@@ -1,0 +1,116 @@
+#ifndef BFC_TEXTMERGEWIDGETS_H
+#define BFC_TEXTMERGEWIDGETS_H
+
+#include <QColor>
+#include <QPlainTextEdit>
+#include <QRect>
+#include <QVector>
+#include <QWidget>
+
+class QEvent;
+class QMouseEvent;
+class QPaintEvent;
+class QResizeEvent;
+
+enum class MergeLineTag : quint8 {
+    Normal = 0,
+    LeftDiff = 1,
+    BaseDiff = 2,
+    RightDiff = 3,
+    BothDiff = 4,
+    Conflict = 5,
+    Manual = 6
+};
+
+struct OutputLineMeta {
+    MergeLineTag tag = MergeLineTag::Normal;
+    int sectionIndex = -1;
+    bool sectionFirstLine = false;
+    bool clickable = false;
+};
+
+class MergeCodeEdit;
+
+class MergeLineGutter : public QWidget {
+    Q_OBJECT
+
+public:
+    explicit MergeLineGutter(MergeCodeEdit* editor);
+    QSize sizeHint() const override;
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void leaveEvent(QEvent* event) override;
+
+private:
+    MergeCodeEdit* editor_;
+};
+
+class MergeCodeEdit : public QPlainTextEdit {
+    Q_OBJECT
+
+public:
+    explicit MergeCodeEdit(QWidget* parent = nullptr);
+
+    void setSourceBarEnabled(bool enabled);
+    bool sourceBarEnabled() const { return sourceBarEnabled_; }
+    void setHasBaseSource(bool hasBase);
+    bool hasBaseSource() const { return hasBaseSource_; }
+
+    void setLineDiffTags(const QVector<MergeLineTag>& tags);
+    void setOutputLineMetas(const QVector<OutputLineMeta>& metas);
+    int sectionIndexAtBlock(int blockNumber) const;
+    void setActiveHighlightRange(int startLine0, int endLine0);
+    void setActiveCharRange(int startPos, int endPos);
+    void clearActiveHighlight();
+    void setAnchorLines(const QVector<int>& lines0);
+    void setSearchHighlight(int startPos, int endPos);
+    void clearSearchHighlight();
+    void refreshViewportHighlights();
+
+    int gutterWidth() const;
+    int lineNumberColumnWidth() const;
+    int sourceBarColumnWidth() const { return 9; }
+    QRect sourceBarCellRect(int blockNumber, int column) const;
+    int hitTestBlock(int y) const;
+    int hitTestSourceColumn(int x) const;
+    MergeLineGutter* gutterWidget() const { return gutter_; }
+
+    void paintGutter(QPaintEvent* event);
+    void handleGutterHover(const QPoint& pos);
+    void handleGutterPress(QMouseEvent* event);
+    void handleGutterLeave();
+
+signals:
+    // column: 0 = Left, 1 = Base, 2 = Right, -1 = Cycle (clicked line number of clickable section)
+    void gutterSourceClicked(int blockNumber, int column);
+    void gutterContextMenuRequested(int blockNumber, const QPoint& globalPos);
+
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+    void changeEvent(QEvent* event) override;
+
+private:
+    void updateGutterWidth();
+    QColor diffTintFor(MergeLineTag tag, bool dark) const;
+    QColor barColorFor(int col, bool dark) const;
+
+    MergeLineGutter* gutter_;
+    bool sourceBarEnabled_ = false;
+    bool hasBaseSource_ = true;
+    QVector<MergeLineTag> lineTags_;
+    QVector<OutputLineMeta> outputMetas_;
+    int activeStartLine_ = -1;
+    int activeEndLine_ = -1;
+    int activeCharStart_ = -1;
+    int activeCharEnd_ = -1;
+    QVector<int> anchorLines_;
+    int searchStartPos_ = -1;
+    int searchEndPos_ = -1;
+    int hoverBlock_ = -1;
+    int hoverCol_ = -2;
+};
+
+#endif // BFC_TEXTMERGEWIDGETS_H
