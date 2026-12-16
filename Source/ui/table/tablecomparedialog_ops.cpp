@@ -32,19 +32,53 @@
 
 using tableui::text;
 
+namespace {
+
+QString shiftColumnListText(const QString& raw, int delta)
+{
+    const QString trimmed = raw.trimmed();
+    if (trimmed.isEmpty()) return QString();
+    QString normalized = trimmed;
+    normalized.replace(QLatin1Char(';'), QLatin1Char(','));
+    normalized.replace(QLatin1Char(' '), QLatin1Char(','));
+    const QStringList parts = normalized.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    QStringList out;
+    out.reserve(parts.size());
+    for (const QString& part : parts) {
+        bool ok = false;
+        const int val = part.toInt(&ok);
+        if (!ok) {
+            out.append(part);
+            continue;
+        }
+        const int shifted = val + delta;
+        if (delta < 0 && val < 1) {
+            out.append(part);
+        } else if (delta > 0 && val < 0) {
+            out.append(part);
+        } else {
+            out.append(QString::number(shifted));
+        }
+    }
+    return out.join(QStringLiteral(", "));
+}
+
+} // namespace
+
 QJsonObject TableCompareDialog::sessionState() const
 {
+    const int canonicalKeyColumn = keyColumnSpin_->value() > 0 ? (keyColumnSpin_->value() - 1) : -1;
     QJsonObject state{
         {QStringLiteral("tableLeftPath"), leftEdit_->text()},
         {QStringLiteral("tableRightPath"), rightEdit_->text()},
         {QStringLiteral("tableDelimiter"), delimiterCombo_->currentIndex()},
         {QStringLiteral("tableHasHeader"), headerCheck_->isChecked()},
         {QStringLiteral("tableAlignColumns"), alignColumnsCheck_->isChecked()},
-        {QStringLiteral("tableKeyColumn"), keyColumnSpin_->value()},
-        {QStringLiteral("tableAdditionalKeyColumns"), additionalKeyColumnsEdit_->text()},
+        {QStringLiteral("tableKeyColumn"), canonicalKeyColumn},
+        {QStringLiteral("tableAdditionalKeyColumns"), shiftColumnListText(additionalKeyColumnsEdit_->text(), -1)},
         {QStringLiteral("tableIgnoreWhitespace"), whitespaceCheck_->isChecked()},
         {QStringLiteral("tableIgnoreCase"), caseCheck_->isChecked()},
-        {QStringLiteral("tableIgnoredColumns"), ignoredColumnsEdit_->text()},
+        {QStringLiteral("tableIgnoredColumns"), shiftColumnListText(ignoredColumnsEdit_->text(), -1)},
         {QStringLiteral("tableColumnMapping"), columnMappingEdit_->text()},
         {QStringLiteral("tableColumnRules"), columnRulesEdit_->text()},
         {QStringLiteral("tableNumericTolerance"), numericToleranceSpin_->value()},
@@ -85,11 +119,14 @@ bool TableCompareDialog::restoreState(const QJsonObject& state, QString* error)
     delimiterCombo_->setCurrentIndex(state.value(QStringLiteral("tableDelimiter")).toInt());
     headerCheck_->setChecked(state.value(QStringLiteral("tableHasHeader")).toBool());
     alignColumnsCheck_->setChecked(state.value(QStringLiteral("tableAlignColumns")).toBool());
-    keyColumnSpin_->setValue(qBound(0, state.value(QStringLiteral("tableKeyColumn")).toInt(0), 4096));
-    additionalKeyColumnsEdit_->setText(state.value(QStringLiteral("tableAdditionalKeyColumns")).toString());
+    const int canonicalKeyColumn = state.value(QStringLiteral("tableKeyColumn")).toInt(-1);
+    keyColumnSpin_->setValue(canonicalKeyColumn >= 0 ? qBound(1, canonicalKeyColumn + 1, 4096) : 0);
+    additionalKeyColumnsEdit_->setText(
+        shiftColumnListText(state.value(QStringLiteral("tableAdditionalKeyColumns")).toString(), +1));
     whitespaceCheck_->setChecked(state.value(QStringLiteral("tableIgnoreWhitespace")).toBool());
     caseCheck_->setChecked(state.value(QStringLiteral("tableIgnoreCase")).toBool());
-    ignoredColumnsEdit_->setText(state.value(QStringLiteral("tableIgnoredColumns")).toString());
+    ignoredColumnsEdit_->setText(
+        shiftColumnListText(state.value(QStringLiteral("tableIgnoredColumns")).toString(), +1));
     if (state.contains(QStringLiteral("tableColumnMapping"))) {
         columnMappingEdit_->setText(state.value(QStringLiteral("tableColumnMapping")).toString());
     }

@@ -445,7 +445,7 @@ void ArchiveCompareDialog::dropFiles(const QStringList& paths, std::optional<boo
         !std::all_of(paths.cbegin(), paths.cend(), [](const QString& path) {
             return QFileInfo(path).isFile();
         })) {
-        setDropStatus(text("请拖入一个或两个本地 ZIP 文件。"));
+        setDropStatus(text("请拖入一个或两个本地压缩包文件（ZIP / TAR / 7z / RAR）。"));
         return;
     }
     if (paths.size() == 2) {

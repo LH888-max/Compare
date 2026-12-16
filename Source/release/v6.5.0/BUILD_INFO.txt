@@ -1,0 +1,18 @@
+Software-Version: v6.5.0
+Build: 20261216_110000
+Release-Dir: Final_Releases/v6.5.0_20261216_110000
+Installer: Compare_v6.5.0_Setup_x64.exe
+License: GPL-3.0-only (third-party notices in Source/THIRD_PARTY_NOTICES.md)
+Toolchain: MSVC 19.44.35228 (VS 2022 x64) / CMake 4.3.1 / Ninja 1.12.1 / Windows SDK 10.0.26100 / Qt 6.8.3 (win32-msvc) / C++20
+Configure: 11.76s (A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(14/14)+Ratchet(17/17)+LineCeilings verified; all 15 ratchets=0/0; Tests_QtAssertion_Floor=2947>=2847; Tests_RequireAssertion_Floor=1789>=1674; Prod_File_Line_Limits=300 files/0 legacy ceilings)
+Build: 507/507 Release targets (HEADER_DEPENDENCIES_READY)
+CTest: 55/55 passed (208.41s real / 211.34s preset; 122.79s gate offscreen)
+QmlLint: QMLLINT_READY (3.38s)
+Install-Audit: 211 files, 124809839 bytes, 25 direct / 19 app-local deps, references=excluded
+Benchmark-4GB-Binary: 4.51s (907.8 MiB/s), peak 258.4 MiB, cancel 24ms
+Benchmark-50k-Folder: quick 7.21s (6934.5 files/s, peak 50.6 MiB), exact 10.76s (4648.2 files/s, peak 55.2 MiB, cancel 18ms)
+RealWindow-UiTest-100: test_comparewindow_ui 55/55 passed (143.97s, stderr=empty); test_shell_e2e 18/18 passed (38.72s, stderr=empty)
+RealWindow-UiTest-150: test_comparewindow_ui 55/55 passed (172.43s, stderr=empty); test_shell_e2e 18/18 passed (38.61s, stderr=empty)
+RealWindow-WidgetTest: test_binarycomparepage, test_textcomparedialog, test_textmergedialog, test_texteditdialog, test_foldercomparedialog, test_foldermergedialog, test_tablecomparedialog, test_imagecomparedialog, test_archivecomparedialog, test_executablecomparedialog, test_mediacomparedialog, test_registrycomparedialog 100%/150% all passed (24/24, total 28/28 rounds, stderr=empty)
+Legacy-Guards-SHA256: DD1B7FC230966A7ABE25E3F06D4ABEDB6E8108A34FE37886EB693299181579FD
+Gate-Script-SHA256: 3FC3A077569895193D31F0E78E64ED62D020E1817340C072EA4B29B0CF1D3EA2

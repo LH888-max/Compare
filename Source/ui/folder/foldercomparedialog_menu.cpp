@@ -6,6 +6,7 @@
 #include <QDropEvent>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPointer>
 
 using namespace foldercomparedialog_detail;
 
@@ -121,7 +122,8 @@ protected:
             pressRow_ = -1;
             deferredSingleRow_ = -1;
 
-            QTableView* targetView = (side == 1) ? rightView_ : leftView_;
+            QPointer<QTableView> targetView = (side == 1) ? rightView_ : leftView_;
+            if (!targetView || !targetView->viewport()) return true;
             const bool prevViewDrop = targetView->acceptDrops();
             const bool prevVpDrop = targetView->viewport()->acceptDrops();
             targetView->setAcceptDrops(true);
@@ -133,8 +135,12 @@ protected:
             auto* drag = new QDrag(view);
             drag->setMimeData(mime);
             drag->exec(Qt::CopyAction | Qt::MoveAction, Qt::CopyAction);
-            targetView->setAcceptDrops(prevViewDrop);
-            targetView->viewport()->setAcceptDrops(prevVpDrop);
+            if (targetView) {
+                targetView->setAcceptDrops(prevViewDrop);
+                if (targetView->viewport()) {
+                    targetView->viewport()->setAcceptDrops(prevVpDrop);
+                }
+            }
             return true;
         }
         case QEvent::DragEnter:

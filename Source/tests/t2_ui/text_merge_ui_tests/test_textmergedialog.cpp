@@ -907,6 +907,51 @@ int main(int argc, char* argv[])
         const bool twEofRejected = !twAnchorDlg.addAnchor(true, 6, 6, &twErr);
         failures += !require(twOk && twCross && twEofRejected && twAnchorDlg.anchorCount() == 1,
                              "2-way merge UI should allow left-to-right anchors, reject crossing and trailing-EOF-empty-block anchors");
+
+        // 6. v6.5.0-5 audit regression: failed re-merge must NOT clobber loaded UTF-8-BOM/CRLF encoding on Save
+        const QString encBase = directory.filePath(QStringLiteral("enc-base.txt"));
+        const QString encLeft = directory.filePath(QStringLiteral("enc-left.txt"));
+        const QString encRight = directory.filePath(QStringLiteral("enc-right.txt"));
+        const QString encOut = directory.filePath(QStringLiteral("enc-out.txt"));
+        const QByteArray bom("\xEF\xBB\xBF", 3);
+        failures += !require(writeFile(encBase, bom + "line1\r\nline2\r\n")
+                             && writeFile(encLeft, bom + "line1\r\nleft2\r\n")
+                             && writeFile(encRight, bom + "line1\r\nline2\r\n"),
+                             "UTF-8 BOM CRLF merge fixtures should be written");
+        TextMergeDialog encDlg(encBase, encLeft, encRight);
+        encDlg.setOutputPath(encOut);
+        encDlg.show();
+        app.processEvents();
+        encDlg.startMerge();
+        timer.restart();
+        while (timer.elapsed() < 5000 && encDlg.busy()) {
+            app.processEvents();
+            QThread::msleep(5);
+        }
+        // Trigger a failing re-merge (missing right file) while existing result stays loaded
+        QFile::remove(encRight);
+        QTimer dismissFailedBox;
+        dismissFailedBox.setInterval(15);
+        QObject::connect(&dismissFailedBox, &QTimer::timeout, [&]() {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                box->accept();
+            }
+        });
+        dismissFailedBox.start();
+        encDlg.startMerge();
+        timer.restart();
+        while (timer.elapsed() < 5000 && (encDlg.busy() || QApplication::activeModalWidget())) {
+            app.processEvents();
+            QThread::msleep(5);
+        }
+        dismissFailedBox.stop();
+        failures += !require(encDlg.saveUnsavedChanges(),
+                             "saving previously merged text after a failed re-merge should succeed");
+        QFile savedOut(encOut);
+        failures += !require(savedOut.open(QIODevice::ReadOnly), "open saved BOM/CRLF merge output");
+        const QByteArray savedBytes = savedOut.readAll();
+        failures += !require(savedBytes.startsWith(bom) && savedBytes.contains("\r\n"),
+                             "failed re-merge must preserve previously detected BOM and CRLF line endings");
     }
 
     if (failures == 0) std::cout << "All text merge dialog tests passed" << std::endl;
