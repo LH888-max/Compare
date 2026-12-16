@@ -1,238 +1,39 @@
 #include "foldercomparer.h"
 #include "foldercomparer_internal.h"
-#include "archivecomparer.h"
 #include "textcomparer.h"
 
-#include <QDir>
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QMap>
 
+#include <atomic>
+#include <chrono>
+#include <mutex>
+#include <thread>
+#include <vector>
+
 using foldercompare::detail::FilePair;
+using foldercompare::detail::ScannedItem;
 
 namespace {
 
-bool matchesAny(const QStringList& patterns, const QString& relativePath)
+int resolveWorkerCount(int configured)
 {
-    const QString normalizedPath = QDir::fromNativeSeparators(relativePath);
-    const QString fileName = QFileInfo(normalizedPath).fileName();
-    const QStringList segments = normalizedPath.split(QLatin1Char('/'), Qt::SkipEmptyParts);
-    for (int i = 0; i < patterns.size(); ++i) {
-        QString pattern = QDir::fromNativeSeparators(patterns.at(i).trimmed());
-        if (pattern.isEmpty()) {
-            continue;
-        }
-        const bool dirHint = pattern.endsWith(QLatin1Char('/'));
-        while (pattern.endsWith(QLatin1Char('/')) && pattern.size() > 1) {
-            pattern.chop(1);
-        }
-        if (QDir::match(pattern, normalizedPath) || QDir::match(pattern, fileName)) {
-            return true;
-        }
-        if (!pattern.contains(QLatin1Char('/'))) {
-            // Match directory segment names (e.g., "node_modules", ".git", "build", "dist")
-            // across any ancestor directory in relativePath.
-            for (const QString& seg : segments) {
-                if (QDir::match(pattern, seg)) {
-                    return true;
-                }
-            }
-        } else if (dirHint) {
-            if (normalizedPath.compare(pattern, Qt::CaseInsensitive) == 0
-                || normalizedPath.startsWith(pattern + QLatin1Char('/'), Qt::CaseInsensitive)) {
-                return true;
-            }
-        }
+    if (configured > 0) {
+        return qBound(1, configured, 16);
     }
-    return false;
-}
-
-bool shouldExcludeDirectory(const foldercompare::FolderCompareOptions& options,
-                            const QString& relativeDir)
-{
-    if (options.excludePatterns.isEmpty() || relativeDir.isEmpty()) {
-        return false;
-    }
-    return matchesAny(options.excludePatterns, relativeDir)
-        || matchesAny(options.excludePatterns, relativeDir + QLatin1Char('/'));
-}
-
-bool shouldInclude(const foldercompare::FolderCompareOptions& options,
-                   const QString& relativePath)
-{
-    return foldercompare::detail::shouldInclude(options, relativePath);
-}
-
-bool isSafeRelativePath(const QString& rel)
-{
-    return foldercompare::detail::isSafeRelativePath(rel);
-}
-
-bool addFiles(const QString& rootPath,
-              bool left,
-              const foldercompare::FolderCompareOptions& options,
-              QMap<QString, FilePair>* pairs,
-              foldercompare::FolderCompareResult* result,
-              foldercompare::CancelCallback shouldCancel,
-              foldercompare::ProgressCallback onProgress)
-{
-    const QDir root(rootPath);
-    QDir::Filters entryFilters = QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot;
-    if (options.includeHidden) {
-        entryFilters |= QDir::Hidden;
-    }
-    QVector<QString> pendingDirs;
-    pendingDirs.append(rootPath);
-    while (!pendingDirs.isEmpty()) {
-        if (shouldCancel && shouldCancel()) {
-            result->canceled = true;
-            return false;
-        }
-        const QString currentDirPath = pendingDirs.takeLast();
-        const QDir currentDir(currentDirPath);
-        const QFileInfoList children = currentDir.entryInfoList(
-            entryFilters, QDir::DirsFirst | QDir::Name);
-        if (children.isEmpty()) {
-            if (options.compareEmptyDirs && currentDirPath != rootPath) {
-                const QString cleanRelDir = QDir::cleanPath(root.relativeFilePath(currentDirPath));
-                if (shouldInclude(options, cleanRelDir)) {
-                    const QString relDir = cleanRelDir + QLatin1Char('/');
-                    const QString key = QStringLiteral("dir:") + relDir.toCaseFolded();
-                    FilePair& pair = (*pairs)[key];
-                    pair.isDirectory = true;
-                    if (pair.relativePath.isEmpty()) {
-                        pair.relativePath = relDir;
-                    }
-                    if (left) {
-                        pair.hasLeft = true;
-                        pair.leftPath = currentDirPath;
-                        pair.relativePath = relDir;
-                    } else {
-                        pair.hasRight = true;
-                        pair.rightPath = currentDirPath;
-                    }
-                    ++result->progress.filesProcessed;
-                    if (onProgress) {
-                        onProgress(result->progress);
-                    }
-                }
-            }
-            continue;
-        }
-
-        for (const QFileInfo& info : children) {
-            if (shouldCancel && shouldCancel()) {
-                result->canceled = true;
-                return false;
-            }
-            const QString absolutePath = info.absoluteFilePath();
-            const QString relativePath = QDir::cleanPath(root.relativeFilePath(absolutePath));
-            if (info.isDir()) {
-                if (info.isSymLink() || info.isSymbolicLink() || info.isJunction()) {
-                    continue;
-                }
-                if (shouldExcludeDirectory(options, relativePath)) {
-                    // Prune entire excluded subtree (e.g. node_modules, .git) without descending.
-                    continue;
-                }
-                pendingDirs.append(absolutePath);
-                continue;
-            }
-            if (options.expandArchives && archivecompare::isSupportedArchivePath(absolutePath)) {
-                QVector<archivecompare::ArchiveEntry> archEntries;
-                QString archError;
-                bool archCanceled = false;
-                if (archivecompare::listArchiveEntries(absolutePath, &archEntries, &archError,
-                                                       shouldCancel, &archCanceled)) {
-                    const qint64 fallbackMs = info.lastModified().toMSecsSinceEpoch();
-                    for (const archivecompare::ArchiveEntry& ae : archEntries) {
-                        if (ae.directory) {
-                            continue;
-                        }
-                        const QString cleanInner = QDir::cleanPath(QDir::fromNativeSeparators(ae.path));
-                        if (!isSafeRelativePath(cleanInner)) {
-                            continue;
-                        }
-                        const QString virtualRel = relativePath + QLatin1Char('/') + cleanInner;
-                        if (!shouldInclude(options, virtualRel)) {
-                            continue;
-                        }
-                        const QString key = virtualRel.toCaseFolded();
-                        FilePair& pair = (*pairs)[key];
-                        if (pair.relativePath.isEmpty()) {
-                            pair.relativePath = virtualRel;
-                        }
-                        const qint64 entryMs = ae.dosTimestamp != 0
-                            ? archivecompare::dosTimestampToMs(ae.dosTimestamp)
-                            : fallbackMs;
-                        const QString virtualPath = absolutePath + QLatin1Char('!') + cleanInner;
-                        if (left) {
-                            pair.hasLeft = true;
-                            pair.leftVirtual = true;
-                            pair.leftPath = virtualPath;
-                            pair.leftSize = static_cast<qint64>(ae.uncompressedSize);
-                            pair.leftModifiedMs = entryMs >= 0 ? entryMs : fallbackMs;
-                            pair.hasLeftCrc = (ae.crc32 != 0 || ae.uncompressedSize == 0);
-                            pair.leftCrc32 = ae.crc32;
-                            pair.relativePath = virtualRel;
-                        } else {
-                            pair.hasRight = true;
-                            pair.rightVirtual = true;
-                            pair.rightPath = virtualPath;
-                            pair.rightSize = static_cast<qint64>(ae.uncompressedSize);
-                            pair.rightModifiedMs = entryMs >= 0 ? entryMs : fallbackMs;
-                            pair.hasRightCrc = (ae.crc32 != 0 || ae.uncompressedSize == 0);
-                            pair.rightCrc32 = ae.crc32;
-                        }
-                        ++result->progress.filesProcessed;
-                        if (onProgress) {
-                            onProgress(result->progress);
-                        }
-                    }
-                    continue;
-                }
-                if (archCanceled) {
-                    result->canceled = true;
-                    return false;
-                }
-            }
-            if (!shouldInclude(options, relativePath)) {
-                continue;
-            }
-            const QString key = relativePath.toCaseFolded();
-            FilePair& pair = (*pairs)[key];
-            if (pair.relativePath.isEmpty()) {
-                pair.relativePath = relativePath;
-            }
-            if (left) {
-                pair.hasLeft = true;
-                pair.leftPath = absolutePath;
-                pair.leftSize = info.size();
-                pair.leftModifiedMs = info.lastModified().toMSecsSinceEpoch();
-                pair.relativePath = relativePath;
-            } else {
-                pair.hasRight = true;
-                pair.rightPath = absolutePath;
-                pair.rightSize = info.size();
-                pair.rightModifiedMs = info.lastModified().toMSecsSinceEpoch();
-            }
-
-            ++result->progress.filesProcessed;
-            if (onProgress) {
-                onProgress(result->progress);
-            }
-        }
-    }
-    return true;
+    const unsigned hw = std::thread::hardware_concurrency();
+    return qBound(2, static_cast<int>(hw == 0 ? 4u : hw), 8);
 }
 
 foldercompare::EntryStatus compareContents(const FilePair& pair,
                                            qint64 blockSize,
-                                           foldercompare::FolderProgress* progress,
+                                           std::atomic<quint64>* bytesCompared,
                                            QString* detail,
-                                           foldercompare::CancelCallback shouldCancel,
-                                           foldercompare::ProgressCallback onProgress,
+                                           const foldercompare::CancelCallback& shouldCancel,
+                                           const std::function<void()>& reportProgress,
                                            bool* canceled)
 {
     QFile left(pair.leftPath);
@@ -256,10 +57,8 @@ foldercompare::EntryStatus compareContents(const FilePair& pair,
             *detail = QString::fromUtf8("读取失败或比较期间文件发生变化");
             return foldercompare::ReadError;
         }
-        progress->bytesCompared += static_cast<quint64>(want);
-        if (onProgress) {
-            onProgress(*progress);
-        }
+        bytesCompared->fetch_add(static_cast<quint64>(want), std::memory_order_relaxed);
+        if (reportProgress) reportProgress();
         if (leftData != rightData) {
             *detail = QString::fromUtf8("文件内容不同");
             return foldercompare::Different;
@@ -292,10 +91,10 @@ bool looksBinaryFile(const QString& path)
 
 foldercompare::EntryStatus compareContentsByRules(const FilePair& pair,
                                                   const foldercompare::FolderCompareOptions& options,
-                                                  foldercompare::FolderProgress* progress,
+                                                  std::atomic<quint64>* bytesCompared,
                                                   QString* detail,
-                                                  foldercompare::CancelCallback shouldCancel,
-                                                  foldercompare::ProgressCallback onProgress,
+                                                  const foldercompare::CancelCallback& shouldCancel,
+                                                  const std::function<void()>& reportProgress,
                                                   bool* canceled)
 {
     if (looksBinaryFile(pair.leftPath) || looksBinaryFile(pair.rightPath)) {
@@ -303,15 +102,17 @@ foldercompare::EntryStatus compareContentsByRules(const FilePair& pair,
             *detail = QString::fromUtf8("文件大小不同");
             return foldercompare::Different;
         }
-        return compareContents(pair, options.blockSize, progress, detail,
-                               shouldCancel, onProgress, canceled);
+        return compareContents(pair, options.blockSize, bytesCompared, detail,
+                               shouldCancel, reportProgress, canceled);
     }
     textcompare::TextCompareOptions textOpts;
     textOpts.ignoreWhitespace = options.rulesIgnoreWhitespace;
     textOpts.ignoreCase = options.rulesIgnoreCase;
     textOpts.compareEol = !options.rulesIgnoreEol;
     textOpts.ignoreComments = options.rulesIgnoreComments;
-    if (options.rulesStructuredNormalize) textOpts.structuredFormat = textcompare::StructuredFormat::Auto;
+    if (options.rulesStructuredNormalize) {
+        textOpts.structuredFormat = textcompare::StructuredFormat::Auto;
+    }
     textOpts.ignorePatterns = options.rulesIgnorePatterns;
     textOpts.maxDifferences = 1;
     textOpts.stopAfterMaxDifferences = true;
@@ -326,10 +127,8 @@ foldercompare::EntryStatus compareContentsByRules(const FilePair& pair,
         return foldercompare::ReadError;
     }
     if (pair.leftSize > 0) {
-        progress->bytesCompared += static_cast<quint64>(pair.leftSize);
-        if (onProgress) {
-            onProgress(*progress);
-        }
+        bytesCompared->fetch_add(static_cast<quint64>(pair.leftSize), std::memory_order_relaxed);
+        if (reportProgress) reportProgress();
     }
     if (!res.equal) {
         *detail = QString::fromUtf8("文件内容不同（规则比对）");
@@ -375,39 +174,143 @@ foldercompare::EntryStatus classifyNewerStatus(qint64 leftMs,
     return foldercompare::Different;
 }
 
+foldercompare::FolderEntry evaluatePair(const FilePair& pair,
+                                        const QString& rightRoot,
+                                        const foldercompare::FolderCompareOptions& options,
+                                        std::atomic<quint64>* bytesCompared,
+                                        const foldercompare::CancelCallback& shouldCancel,
+                                        const std::function<void()>& reportProgress,
+                                        bool* canceledOut)
+{
+    foldercompare::FolderEntry entry;
+    entry.relativePath = pair.relativePath;
+    entry.leftPath = pair.leftPath;
+    entry.rightPath = pair.rightPath;
+    entry.leftSize = pair.leftSize;
+    entry.rightSize = pair.rightSize;
+    entry.leftModifiedMs = pair.leftModifiedMs;
+    entry.rightModifiedMs = pair.rightModifiedMs;
+    entry.isDirectory = pair.isDirectory;
+
+    if (pair.isDirectory) {
+        entry.detail = QString::fromUtf8("空目录");
+        if (!pair.hasRight) {
+            entry.status = foldercompare::LeftOnly;
+        } else if (!pair.hasLeft) {
+            entry.status = foldercompare::RightOnly;
+            if (!pair.rightVirtual) {
+                entry.relativePath = QDir::cleanPath(QDir(rightRoot).relativeFilePath(pair.rightPath))
+                    + QLatin1Char('/');
+            }
+        } else {
+            entry.status = foldercompare::Equal;
+        }
+    } else if (!pair.hasRight) {
+        entry.status = foldercompare::LeftOnly;
+    } else if (!pair.hasLeft) {
+        entry.status = foldercompare::RightOnly;
+        if (!pair.rightVirtual) {
+            entry.relativePath = QDir(rightRoot).relativeFilePath(pair.rightPath);
+        }
+    } else if (pair.leftSize < 0 || pair.rightSize < 0) {
+        entry.status = foldercompare::ReadError;
+        entry.detail = QString::fromUtf8("无法读取文件大小");
+    } else if (pair.leftSize != pair.rightSize
+               && !(options.compareContent && options.compareRules
+                    && !pair.leftVirtual && !pair.rightVirtual)) {
+        const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
+        entry.status = classifyNewerStatus(pair.leftModifiedMs, pair.rightModifiedMs,
+                                           toleranceMs, options.ignoreDstHour, false);
+        entry.detail = QString::fromUtf8("文件大小不同");
+    } else if (!options.compareContent) {
+        entry.status = foldercompare::Equal;
+        entry.detail = QString::fromUtf8("文件大小相同");
+    } else if (pair.leftVirtual || pair.rightVirtual) {
+        quint32 lCrc = pair.leftCrc32;
+        quint32 rCrc = pair.rightCrc32;
+        bool lHaveCrc = pair.hasLeftCrc;
+        bool rHaveCrc = pair.hasRightCrc;
+        QString crcErr;
+        if (!lHaveCrc && !pair.leftVirtual) {
+            if (foldercompare::computeFileCrc32(pair.leftPath, &lCrc, &crcErr, shouldCancel)) {
+                lHaveCrc = true;
+            } else if (shouldCancel && shouldCancel()) {
+                *canceledOut = true;
+                return entry;
+            } else {
+                entry.status = foldercompare::ReadError;
+                entry.detail = crcErr;
+            }
+        }
+        if (entry.status != foldercompare::ReadError && !rHaveCrc && !pair.rightVirtual) {
+            if (foldercompare::computeFileCrc32(pair.rightPath, &rCrc, &crcErr, shouldCancel)) {
+                rHaveCrc = true;
+            } else if (shouldCancel && shouldCancel()) {
+                *canceledOut = true;
+                return entry;
+            } else {
+                entry.status = foldercompare::ReadError;
+                entry.detail = crcErr;
+            }
+        }
+        if (entry.status != foldercompare::ReadError) {
+            if (lHaveCrc && rHaveCrc) {
+                if (lCrc == rCrc) {
+                    entry.status = foldercompare::Equal;
+                    entry.detail = QString::fromUtf8("CRC32 校验一致（%1）")
+                        .arg(QString::number(lCrc, 16).toUpper().rightJustified(8, QLatin1Char('0')));
+                } else {
+                    const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
+                    entry.status = classifyNewerStatus(pair.leftModifiedMs, pair.rightModifiedMs,
+                                                       toleranceMs, options.ignoreDstHour, false);
+                    entry.detail = QString::fromUtf8("CRC32 校验不同（左 %1 / 右 %2）")
+                        .arg(QString::number(lCrc, 16).toUpper().rightJustified(8, QLatin1Char('0')),
+                             QString::number(rCrc, 16).toUpper().rightJustified(8, QLatin1Char('0')));
+                }
+            } else {
+                entry.status = foldercompare::Equal;
+                entry.detail = QString::fromUtf8("归档条目大小相同");
+            }
+        }
+    } else {
+        bool canceled = false;
+        entry.status = options.compareRules
+            ? compareContentsByRules(pair, options, bytesCompared, &entry.detail,
+                                     shouldCancel, reportProgress, &canceled)
+            : compareContents(pair, options.blockSize, bytesCompared, &entry.detail,
+                              shouldCancel, reportProgress, &canceled);
+        if (canceled) {
+            *canceledOut = true;
+            return entry;
+        }
+        if (entry.status == foldercompare::Different) {
+            const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
+            entry.status = classifyNewerStatus(pair.leftModifiedMs, pair.rightModifiedMs,
+                                               toleranceMs, options.ignoreDstHour, false);
+        }
+    }
+
+    if (!pair.isDirectory && entry.status == foldercompare::Equal && options.compareModifiedTimes) {
+        const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
+        const qint64 effectiveDelta = effectiveTimeDeltaMs(
+            pair.leftModifiedMs, pair.rightModifiedMs, toleranceMs, options.ignoreDstHour);
+        const qint64 absDelta = qAbs(effectiveDelta);
+        if (absDelta > toleranceMs) {
+            entry.status = classifyNewerStatus(pair.leftModifiedMs, pair.rightModifiedMs,
+                                               toleranceMs, options.ignoreDstHour, true);
+            entry.detail = options.compareContent
+                ? QString::fromUtf8("内容相同，修改时间不同（相差 %1 秒）")
+                      .arg(absDelta / 1000.0, 0, 'f', 3)
+                : QString::fromUtf8("修改时间不同（相差 %1 秒）")
+                      .arg(absDelta / 1000.0, 0, 'f', 3);
+        }
+    }
+    return entry;
+}
+
 } // namespace
 
 namespace foldercompare {
-
-namespace detail {
-
-bool isSafeRelativePath(const QString& rel)
-{
-    if (rel.isEmpty()) {
-        return false;
-    }
-    const QString norm = QDir::fromNativeSeparators(rel);
-    if (norm.startsWith(QLatin1Char('/')) || QFileInfo(norm).isAbsolute()) {
-        return false;
-    }
-    const QStringList parts = norm.split(QLatin1Char('/'), Qt::SkipEmptyParts);
-    for (const QString& p : parts) {
-        if (p == QLatin1String("..")) {
-            return false;
-        }
-    }
-    return !parts.isEmpty();
-}
-
-bool shouldInclude(const FolderCompareOptions& options,
-                   const QString& relativePath)
-{
-    const bool included = options.includePatterns.isEmpty()
-        || matchesAny(options.includePatterns, relativePath);
-    return included && !matchesAny(options.excludePatterns, relativePath);
-}
-
-} // namespace detail
 
 FolderEntry::FolderEntry()
     : leftSize(-1),
@@ -441,7 +344,8 @@ FolderCompareOptions::FolderCompareOptions()
       rulesIgnoreCase(false),
       rulesIgnoreEol(true),
       rulesIgnoreComments(false),
-      expandArchives(false)
+      expandArchives(false),
+      maxThreads(0)
 {
     includePatterns << QStringLiteral("*");
 }
@@ -455,20 +359,13 @@ FolderCompareResult::FolderCompareResult()
 QString statusName(EntryStatus status)
 {
     switch (status) {
-    case Equal:
-        return QString::fromUtf8("相同");
-    case Different:
-        return QString::fromUtf8("不同");
-    case LeftOnly:
-        return QString::fromUtf8("仅左侧");
-    case RightOnly:
-        return QString::fromUtf8("仅右侧");
-    case ReadError:
-        return QString::fromUtf8("读取错误");
-    case LeftNewer:
-        return QString::fromUtf8("左侧较新");
-    case RightNewer:
-        return QString::fromUtf8("右侧较新");
+    case Equal: return QString::fromUtf8("相同");
+    case Different: return QString::fromUtf8("不同");
+    case LeftOnly: return QString::fromUtf8("仅左侧");
+    case RightOnly: return QString::fromUtf8("仅右侧");
+    case ReadError: return QString::fromUtf8("读取错误");
+    case LeftNewer: return QString::fromUtf8("左侧较新");
+    case RightNewer: return QString::fromUtf8("右侧较新");
     }
     return QString();
 }
@@ -497,7 +394,8 @@ FolderCompareResult compareFolders(const QString& leftRoot,
                                    const QString& rightRoot,
                                    const FolderCompareOptions& options,
                                    CancelCallback shouldCancel,
-                                   ProgressCallback onProgress)
+                                   ProgressCallback onProgress,
+                                   EntryBatchCallback onBatch)
 {
     FolderCompareResult result;
     const QFileInfo leftInfo(leftRoot);
@@ -518,179 +416,231 @@ FolderCompareResult compareFolders(const QString& leftRoot,
         result.error = QString::fromUtf8("修改时间容差必须在 0 到 315360000 秒之间。");
         return result;
     }
+    if (shouldCancel && shouldCancel()) {
+        result.canceled = true;
+        return result;
+    }
 
+    const int workers = resolveWorkerCount(options.maxThreads);
+    const int sideThreads = qMax(1, workers / 2);
+
+    std::atomic<quint64> discoveredCount{0};
+    std::mutex progressMutex;
+    FolderProgress sharedProgress;
     QMap<QString, FilePair> pairs;
-    const bool leftOk = leftIsSnap
-        ? detail::addSnapshotEntries(leftRoot, true, options, &pairs, &result, shouldCancel, onProgress)
-        : addFiles(leftRoot, true, options, &pairs, &result, shouldCancel, onProgress);
-    if (!leftOk) {
-        return result;
-    }
-    const bool rightOk = rightIsSnap
-        ? detail::addSnapshotEntries(rightRoot, false, options, &pairs, &result, shouldCancel, onProgress)
-        : addFiles(rightRoot, false, options, &pairs, &result, shouldCancel, onProgress);
-    if (!rightOk) {
-        return result;
+
+    if (!leftIsSnap && !rightIsSnap) {
+        QVector<ScannedItem> leftItems;
+        QVector<ScannedItem> rightItems;
+        bool leftCanceled = false;
+        bool rightCanceled = false;
+        bool leftOk = false;
+        bool rightOk = false;
+
+        if (workers <= 1) {
+            leftOk = detail::enumerateSideParallel(
+                leftRoot, options, 1, &leftItems, &discoveredCount,
+                &progressMutex, &sharedProgress, shouldCancel, onProgress, &leftCanceled);
+            if (leftOk && !leftCanceled) {
+                rightOk = detail::enumerateSideParallel(
+                    rightRoot, options, 1, &rightItems, &discoveredCount,
+                    &progressMutex, &sharedProgress, shouldCancel, onProgress, &rightCanceled);
+            }
+        } else {
+            std::thread rightThread([&]() {
+                rightOk = detail::enumerateSideParallel(
+                    rightRoot, options, sideThreads, &rightItems, &discoveredCount,
+                    &progressMutex, &sharedProgress, shouldCancel, onProgress, &rightCanceled);
+            });
+            leftOk = detail::enumerateSideParallel(
+                leftRoot, options, sideThreads, &leftItems, &discoveredCount,
+                &progressMutex, &sharedProgress, shouldCancel, onProgress, &leftCanceled);
+            rightThread.join();
+        }
+
+        if (leftCanceled || rightCanceled || !leftOk || !rightOk) {
+            result.canceled = true;
+            return result;
+        }
+        detail::mergeScannedItems(leftItems, true, &pairs);
+        detail::mergeScannedItems(rightItems, false, &pairs);
+    } else {
+        if (leftIsSnap) {
+            if (!detail::addSnapshotEntries(leftRoot, true, options, &pairs, &result,
+                                            shouldCancel, onProgress)) {
+                return result;
+            }
+        } else {
+            QVector<ScannedItem> leftItems;
+            bool leftCanceled = false;
+            if (!detail::enumerateSideParallel(
+                    leftRoot, options, workers, &leftItems, &discoveredCount,
+                    &progressMutex, &sharedProgress, shouldCancel, onProgress, &leftCanceled)) {
+                result.canceled = true;
+                return result;
+            }
+            detail::mergeScannedItems(leftItems, true, &pairs);
+        }
+        if (rightIsSnap) {
+            if (!detail::addSnapshotEntries(rightRoot, false, options, &pairs, &result,
+                                            shouldCancel, onProgress)) {
+                return result;
+            }
+        } else {
+            QVector<ScannedItem> rightItems;
+            bool rightCanceled = false;
+            if (!detail::enumerateSideParallel(
+                    rightRoot, options, workers, &rightItems, &discoveredCount,
+                    &progressMutex, &sharedProgress, shouldCancel, onProgress, &rightCanceled)) {
+                result.canceled = true;
+                return result;
+            }
+            detail::mergeScannedItems(rightItems, false, &pairs);
+        }
     }
 
-    result.progress.enumerating = false;
-    result.progress.filesTotal = static_cast<quint64>(pairs.size());
-    result.progress.filesProcessed = 0;
-    for (QMap<QString, FilePair>::const_iterator it = pairs.constBegin();
-         it != pairs.constEnd();
-         ++it) {
+    QVector<FilePair> pairList;
+    pairList.reserve(pairs.size());
+    quint64 totalBytes = 0;
+    for (auto it = pairs.constBegin(); it != pairs.constEnd(); ++it) {
         const FilePair& pair = it.value();
         if (options.compareContent && pair.hasLeft && pair.hasRight && pair.leftSize >= 0
             && (pair.leftSize == pair.rightSize || options.compareRules)) {
-            result.progress.bytesTotal += static_cast<quint64>(pair.leftSize);
+            totalBytes += static_cast<quint64>(pair.leftSize);
         }
+        pairList.append(pair);
     }
+
+    result.progress.enumerating = false;
+    result.progress.filesTotal = static_cast<quint64>(pairList.size());
+    result.progress.filesProcessed = 0;
+    result.progress.bytesTotal = totalBytes;
+    result.progress.bytesCompared = 0;
     if (onProgress) {
         onProgress(result.progress);
     }
 
-    for (QMap<QString, FilePair>::const_iterator it = pairs.constBegin();
-         it != pairs.constEnd();
-         ++it) {
-        if (shouldCancel && shouldCancel()) {
-            result.canceled = true;
-            return result;
+    const int pairCount = pairList.size();
+    result.entries.resize(pairCount);
+    if (pairCount == 0) {
+        result.ok = true;
+        return result;
+    }
+
+    std::atomic<int> nextIndex{0};
+    std::atomic<quint64> filesProcessed{0};
+    std::atomic<quint64> bytesCompared{0};
+    std::atomic<bool> anyCanceled{false};
+    std::atomic<qint64> lastProgressMs{0};
+    std::mutex callbackMutex;
+    QVector<FolderEntry> pendingBatch;
+    pendingBatch.reserve(64);
+    auto lastBatchTime = std::chrono::steady_clock::now();
+    const auto startTime = lastBatchTime;
+
+    const auto maybeReportProgress = [&]() {
+        if (!onProgress) return;
+        const qint64 nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - startTime).count();
+        qint64 prev = lastProgressMs.load(std::memory_order_relaxed);
+        if (nowMs - prev < 40) return;
+        if (!lastProgressMs.compare_exchange_strong(prev, nowMs, std::memory_order_relaxed)) {
+            return;
         }
+        std::lock_guard<std::mutex> lock(callbackMutex);
+        if (anyCanceled.load(std::memory_order_acquire)) return;
+        FolderProgress p;
+        p.enumerating = false;
+        p.filesTotal = static_cast<quint64>(pairCount);
+        p.filesProcessed = filesProcessed.load(std::memory_order_relaxed);
+        p.bytesTotal = totalBytes;
+        p.bytesCompared = bytesCompared.load(std::memory_order_relaxed);
+        onProgress(p);
+    };
 
-        const FilePair& pair = it.value();
-        FolderEntry entry;
-        entry.relativePath = pair.relativePath;
-        entry.leftPath = pair.leftPath;
-        entry.rightPath = pair.rightPath;
-        entry.leftSize = pair.leftSize;
-        entry.rightSize = pair.rightSize;
-        entry.leftModifiedMs = pair.leftModifiedMs;
-        entry.rightModifiedMs = pair.rightModifiedMs;
-        entry.isDirectory = pair.isDirectory;
+    const auto pushBatchEntry = [&](const FolderEntry& entry) {
+        if (!onBatch) return;
+        std::lock_guard<std::mutex> lock(callbackMutex);
+        if (anyCanceled.load(std::memory_order_acquire)) return;
+        pendingBatch.append(entry);
+        const auto now = std::chrono::steady_clock::now();
+        const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            now - lastBatchTime).count();
+        if (pendingBatch.size() >= 64 || elapsedMs >= 50) {
+            QVector<FolderEntry> flush;
+            flush.swap(pendingBatch);
+            pendingBatch.reserve(64);
+            lastBatchTime = now;
+            onBatch(flush);
+        }
+    };
 
-        if (pair.isDirectory) {
-            entry.detail = QString::fromUtf8("空目录");
-            if (!pair.hasRight) {
-                entry.status = LeftOnly;
-            } else if (!pair.hasLeft) {
-                entry.status = RightOnly;
-                if (!pair.rightVirtual) {
-                    entry.relativePath = QDir::cleanPath(QDir(rightRoot).relativeFilePath(pair.rightPath))
-                        + QLatin1Char('/');
+    const int compareThreads = qBound(1, qMin(workers, pairCount), 8);
+    const int claimChunk = options.compareContent ? 1 : 16;
+
+    const auto compareWorker = [&]() {
+        while (!anyCanceled.load(std::memory_order_acquire)) {
+            const int start = nextIndex.fetch_add(claimChunk, std::memory_order_relaxed);
+            if (start >= pairCount) return;
+            const int end = qMin(start + claimChunk, pairCount);
+            for (int i = start; i < end; ++i) {
+                if (anyCanceled.load(std::memory_order_acquire)
+                    || (shouldCancel && shouldCancel())) {
+                    anyCanceled.store(true, std::memory_order_release);
+                    return;
                 }
-            } else {
-                entry.status = Equal;
-            }
-        } else if (!pair.hasRight) {
-            entry.status = LeftOnly;
-        } else if (!pair.hasLeft) {
-            entry.status = RightOnly;
-            if (!pair.rightVirtual) {
-                entry.relativePath = QDir(rightRoot).relativeFilePath(pair.rightPath);
-            }
-        } else if (pair.leftSize < 0 || pair.rightSize < 0) {
-            entry.status = ReadError;
-            entry.detail = QString::fromUtf8("无法读取文件大小");
-        } else if (pair.leftSize != pair.rightSize
-                   && !(options.compareContent && options.compareRules && !pair.leftVirtual && !pair.rightVirtual)) {
-            const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
-            entry.status = classifyNewerStatus(pair.leftModifiedMs, pair.rightModifiedMs,
-                                               toleranceMs, options.ignoreDstHour, false);
-            entry.detail = QString::fromUtf8("文件大小不同");
-        } else if (!options.compareContent) {
-            entry.status = Equal;
-            entry.detail = QString::fromUtf8("文件大小相同");
-        } else if (pair.leftVirtual || pair.rightVirtual) {
-            quint32 lCrc = pair.leftCrc32;
-            quint32 rCrc = pair.rightCrc32;
-            bool lHaveCrc = pair.hasLeftCrc;
-            bool rHaveCrc = pair.hasRightCrc;
-            QString crcErr;
-            if (!lHaveCrc && !pair.leftVirtual) {
-                if (computeFileCrc32(pair.leftPath, &lCrc, &crcErr, shouldCancel)) {
-                    lHaveCrc = true;
-                } else if (shouldCancel && shouldCancel()) {
-                    result.canceled = true;
-                    return result;
-                } else {
-                    entry.status = ReadError;
-                    entry.detail = crcErr;
+                bool itemCanceled = false;
+                FolderEntry entry = evaluatePair(
+                    pairList.at(i), rightRoot, options, &bytesCompared,
+                    shouldCancel, maybeReportProgress, &itemCanceled);
+                if (itemCanceled) {
+                    anyCanceled.store(true, std::memory_order_release);
+                    return;
                 }
-            }
-            if (entry.status != ReadError && !rHaveCrc && !pair.rightVirtual) {
-                if (computeFileCrc32(pair.rightPath, &rCrc, &crcErr, shouldCancel)) {
-                    rHaveCrc = true;
-                } else if (shouldCancel && shouldCancel()) {
-                    result.canceled = true;
-                    return result;
-                } else {
-                    entry.status = ReadError;
-                    entry.detail = crcErr;
-                }
-            }
-            if (entry.status != ReadError) {
-                if (lHaveCrc && rHaveCrc) {
-                    if (lCrc == rCrc) {
-                        entry.status = Equal;
-                        entry.detail = QString::fromUtf8("CRC32 校验一致（%1）")
-                            .arg(QString::number(lCrc, 16).toUpper().rightJustified(8, QLatin1Char('0')));
-                    } else {
-                        const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
-                        entry.status = classifyNewerStatus(pair.leftModifiedMs, pair.rightModifiedMs,
-                                                           toleranceMs, options.ignoreDstHour, false);
-                        entry.detail = QString::fromUtf8("CRC32 校验不同（左 %1 / 右 %2）")
-                            .arg(QString::number(lCrc, 16).toUpper().rightJustified(8, QLatin1Char('0')),
-                                 QString::number(rCrc, 16).toUpper().rightJustified(8, QLatin1Char('0')));
-                    }
-                } else {
-                    entry.status = Equal;
-                    entry.detail = QString::fromUtf8("归档条目大小相同");
-                }
-            }
-        } else {
-            bool canceled = false;
-            entry.status = options.compareRules
-                ? compareContentsByRules(pair, options, &result.progress, &entry.detail,
-                                         shouldCancel, onProgress, &canceled)
-                : compareContents(pair, options.blockSize, &result.progress, &entry.detail,
-                                  shouldCancel, onProgress, &canceled);
-            if (canceled) {
-                result.canceled = true;
-                return result;
-            }
-            if (entry.status == Different) {
-                const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
-                entry.status = classifyNewerStatus(pair.leftModifiedMs, pair.rightModifiedMs,
-                                                   toleranceMs, options.ignoreDstHour, false);
+                result.entries[i] = entry;
+                filesProcessed.fetch_add(1, std::memory_order_relaxed);
+                pushBatchEntry(entry);
+                maybeReportProgress();
             }
         }
+    };
 
-        if (!pair.isDirectory && entry.status == Equal && options.compareModifiedTimes) {
-            const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
-            const qint64 effectiveDelta = effectiveTimeDeltaMs(
-                pair.leftModifiedMs, pair.rightModifiedMs, toleranceMs, options.ignoreDstHour);
-            const qint64 absDelta = qAbs(effectiveDelta);
-            if (absDelta > toleranceMs) {
-                entry.status = classifyNewerStatus(pair.leftModifiedMs, pair.rightModifiedMs,
-                                                   toleranceMs, options.ignoreDstHour, true);
-                entry.detail = options.compareContent
-                    ? QString::fromUtf8("内容相同，修改时间不同（相差 %1 秒）")
-                          .arg(absDelta / 1000.0, 0, 'f', 3)
-                    : QString::fromUtf8("修改时间不同（相差 %1 秒）")
-                          .arg(absDelta / 1000.0, 0, 'f', 3);
-            }
+    if (compareThreads <= 1) {
+        compareWorker();
+    } else {
+        std::vector<std::thread> pool;
+        pool.reserve(static_cast<size_t>(compareThreads));
+        for (int t = 0; t < compareThreads; ++t) {
+            pool.emplace_back(compareWorker);
         }
-
-        if (entry.status == ReadError && result.error.isEmpty()) {
-            result.error = QString::fromUtf8("读取文件失败：%1（%2）").arg(entry.relativePath, entry.detail);
-        }
-        result.entries.append(entry);
-        ++result.progress.filesProcessed;
-        if (onProgress) {
-            onProgress(result.progress);
+        for (std::thread& th : pool) {
+            th.join();
         }
     }
 
+    if (anyCanceled.load(std::memory_order_acquire)) {
+        result.canceled = true;
+        result.entries.clear();
+        return result;
+    }
+
+    if (onBatch && !pendingBatch.isEmpty()) {
+        onBatch(pendingBatch);
+        pendingBatch.clear();
+    }
+
+    result.progress.filesProcessed = static_cast<quint64>(pairCount);
+    result.progress.bytesCompared = bytesCompared.load(std::memory_order_relaxed);
+    if (onProgress) {
+        onProgress(result.progress);
+    }
+
+    for (const FolderEntry& entry : result.entries) {
+        if (entry.status == ReadError && result.error.isEmpty()) {
+            result.error = QString::fromUtf8("读取文件失败：%1（%2）").arg(entry.relativePath, entry.detail);
+            break;
+        }
+    }
     result.ok = result.error.isEmpty();
     return result;
 }

@@ -10,12 +10,14 @@
 #include <optional>
 
 class QAction;
+class QCheckBox;
 class QComboBox;
 class QLineEdit;
 class QLabel;
 class QProgressBar;
 class QPushButton;
 class QTableWidget;
+class QToolButton;
 
 namespace comparetask {
 class AsyncTaskHost;
@@ -139,10 +141,15 @@ private:
     QPushButton* skipChoiceButton_;
     QComboBox* filterCombo_ = nullptr;
     QLineEdit* filterEdit_ = nullptr;
+    QToolButton* rulesToggleButton_ = nullptr;
+    QLineEdit* includeEdit_ = nullptr;
+    QLineEdit* excludeEdit_ = nullptr;
+    QCheckBox* hiddenCheck_ = nullptr;
     QLabel* summaryLabel_;
     QProgressBar* progressBar_;
     QTableWidget* table_;
     QVector<foldermerge::MergeEntry> entries_;
+    int lastSkippedSymlinks_ = 0;
     comparetask::AsyncTaskHost* taskHost_ = nullptr;
     bool restoring_ = false;
 };

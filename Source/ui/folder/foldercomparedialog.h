@@ -14,7 +14,9 @@
 #include <memory>
 #include <optional>
 
+class FolderBreadcrumbBar;
 class FolderFilterBar;
+class FolderStatusSpine;
 class QAction;
 class FolderResultModel;
 class PairedResultView;
@@ -155,6 +157,12 @@ public:
     bool isSyncFocusedMode() const { return syncFocusedMode_; }
     Q_INVOKABLE int selectNewer(bool rightSide);
     Q_INVOKABLE int selectOrphans(bool rightSide);
+    Q_INVOKABLE bool setSubfolderAsBase(const QString& dirRel);
+    Q_INVOKABLE bool navigateToBaseLevel(int levelIndex);
+    Q_INVOKABLE bool navigateParentBase();
+    Q_INVOKABLE bool applyQuickExclude(const QString& pattern);
+    Q_INVOKABLE bool beginInlineRename(int row, bool onRight);
+    Q_INVOKABLE bool handleCrossSideDrop(int sourceSide, int targetSide, bool moveAction);
     void refreshSelectedSubset();
     bool refreshRelativePaths(const QStringList& fileRels, const QStringList& dirRels);
     bool exportCascadeHtmlReportTo(const QString& path, QString* error = nullptr) const;
@@ -233,6 +241,11 @@ private:
     void updateRecoveryButtons();
     void updateSyncButton();
     void refreshTable();
+    void updateBreadcrumbBar();
+    void installCrossSideDragDrop();
+    void commitInlineRename(int entryIndex, bool onRight, const QString& newName);
+    void appendStreamingBatch(quint64 generation, const QVector<foldercompare::FolderEntry>& batch);
+    void flushStreamingRefresh();
     foldercompare::FolderCompareOptions buildCurrentCompareOptions() const;
     qint64 syncToleranceMs() const;
     QString resolveVirtualPath(const QString& rawPath,
@@ -313,9 +326,18 @@ private:
     QPlainTextEdit* logView_;
     QToolButton* advancedButton_;
     QWidget* advancedWidget_;
+    FolderBreadcrumbBar* breadcrumbBar_ = nullptr;
+    FolderStatusSpine* statusSpine_ = nullptr;
     PairedResultView* pairedResults_;
     QTableView* table_;
     FolderResultModel* model_;
+    QObject* dragDropFilter_ = nullptr;
+    QTimer* streamRefreshTimer_ = nullptr;
+    quint64 compareGeneration_ = 0;
+    bool firstStreamRefreshDone_ = false;
+    QString baseAnchorLeft_;
+    QString baseAnchorRight_;
+    QStringList baseSubSegments_;
     struct OperationPauseGate;
     comparetask::AsyncTaskHost* compareTaskHost_ = nullptr;
     comparetask::AsyncTaskHost* operationTaskHost_ = nullptr;

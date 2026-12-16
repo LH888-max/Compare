@@ -143,6 +143,7 @@ add_library(bfc_algorithms STATIC
     src/foldercomparer.cpp
     src/foldercomparer.h
     src/foldercomparer_internal.h
+    src/foldercomparer_parallel.cpp
     src/foldersnapshot.cpp
     src/foldercopy.cpp
     src/foldercopy.h
@@ -403,6 +404,7 @@ add_library(bfc_ui_folder STATIC
     ui/folder/foldercomparedialog.h
     ui/folder/foldercomparedialog_actions.cpp
     ui/folder/foldercomparedialog_internal.h
+    ui/folder/foldercomparedialog_menu.cpp
     ui/folder/foldercomparedialog_ops.cpp
     ui/folder/foldercomparedialog_session.cpp
     ui/folder/foldercomparedialog_sync.cpp
@@ -410,6 +412,8 @@ add_library(bfc_ui_folder STATIC
     ui/folder/foldercomparedialog_v63.cpp
     ui/folder/folderfilterbar.cpp
     ui/folder/folderfilterbar.h
+    ui/folder/folderwidgets.cpp
+    ui/folder/folderwidgets.h
     ui/folder/foldermergedialog.cpp
     ui/folder/foldermergedialog.h
     ui/folder/foldermergedialog_ops.cpp

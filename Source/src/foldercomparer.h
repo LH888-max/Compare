@@ -1,6 +1,7 @@
 #ifndef FOLDERCOMPARER_H
 #define FOLDERCOMPARER_H
 
+#include <QHash>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -71,6 +72,26 @@ struct FolderCompareOptions {
     bool rulesStructuredNormalize = false;
     QStringList rulesIgnorePatterns;
     bool expandArchives;
+    int maxThreads = 0;
+};
+
+struct DirectorySummary {
+    int leftFileCount = 0;
+    int rightFileCount = 0;
+    qint64 leftTotalBytes = 0;
+    qint64 rightTotalBytes = 0;
+    qint64 leftNewestMs = -1;
+    qint64 rightNewestMs = -1;
+    int equalCount = 0;
+    int diffCount = 0;
+    int leftOnlyCount = 0;
+    int rightOnlyCount = 0;
+    int leftNewerCount = 0;
+    int rightNewerCount = 0;
+    int readErrorCount = 0;
+    bool hasLeftEmptyDir = false;
+    bool hasRightEmptyDir = false;
+    EntryStatus status = Equal;
 };
 
 struct SnapshotEntry {
@@ -93,12 +114,21 @@ struct FolderCompareResult {
 
 typedef std::function<bool()> CancelCallback;
 typedef std::function<void(const FolderProgress&)> ProgressCallback;
+typedef std::function<void(const QVector<FolderEntry>&)> EntryBatchCallback;
 
 FolderCompareResult compareFolders(const QString& leftRoot,
                                    const QString& rightRoot,
                                    const FolderCompareOptions& options = FolderCompareOptions(),
                                    CancelCallback shouldCancel = CancelCallback(),
-                                   ProgressCallback onProgress = ProgressCallback());
+                                   ProgressCallback onProgress = ProgressCallback(),
+                                   EntryBatchCallback onBatch = EntryBatchCallback());
+
+bool matchesPatterns(const QStringList& patterns, const QString& relativePath);
+bool shouldExcludeDirectory(const FolderCompareOptions& options, const QString& relativeDir);
+bool shouldIncludePath(const FolderCompareOptions& options, const QString& relativePath);
+QHash<QString, DirectorySummary> summarizeDirectories(const QVector<FolderEntry>& entries);
+QHash<QString, DirectorySummary> summarizeDirectoriesSubset(const QVector<FolderEntry>& entries,
+                                                            const QVector<int>& indices);
 
 QString statusName(EntryStatus status);
 bool touchFile(const QString& path, qint64 modifiedMs, QString* error = nullptr);

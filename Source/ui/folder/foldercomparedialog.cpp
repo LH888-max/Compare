@@ -178,8 +178,43 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     statusLabel_->setProperty("statusRole", true);
     model_ = new FolderResultModel(&entries_, this);
     model_->setObjectName(QStringLiteral("folderResultsModel"));
+    model_->setInlineRenameHandler([this](int entryIndex, bool onRight, const QString& newName) {
+        QMetaObject::invokeMethod(
+            this,
+            [this, entryIndex, onRight, newName]() {
+                commitInlineRename(entryIndex, onRight, newName);
+            },
+            Qt::QueuedConnection);
+    });
     pairedResults_->setModel(model_);
     pairedResults_->setVisibleColumns({0, 1, 2, 4}, {1, 3, 5, 6});
+    statusSpine_ = new FolderStatusSpine(pairedResults_, this);
+    statusSpine_->setContextMenuCallback([this](int row, const QPoint& globalPos) {
+        QMenu menu(statusSpine_);
+        populateContextMenu(menu, row, 1);
+        if (!menu.actions().isEmpty()) {
+            menu.exec(globalPos);
+        }
+    });
+    pairedResults_->setCenterWidget(statusSpine_);
+    statusSpine_->bindModel();
+    breadcrumbBar_ = new FolderBreadcrumbBar(this);
+    connect(breadcrumbBar_, &FolderBreadcrumbBar::upRequested,
+            this, &FolderCompareDialog::navigateParentBase);
+    connect(breadcrumbBar_, &FolderBreadcrumbBar::levelSelected,
+            this, &FolderCompareDialog::navigateToBaseLevel);
+    streamRefreshTimer_ = new QTimer(this);
+    streamRefreshTimer_->setSingleShot(true);
+    streamRefreshTimer_->setInterval(100);
+    connect(streamRefreshTimer_, &QTimer::timeout,
+            this, &FolderCompareDialog::flushStreamingRefresh);
+    for (QTableView* view : {table_, pairedResults_->rightView()}) {
+        if (auto* del = view->itemDelegate()) {
+            connect(del, &QAbstractItemDelegate::closeEditor, this, [this]() {
+                if (model_) model_->disarmInlineEdit();
+            });
+        }
+    }
     modifiedTimeCheck_->setObjectName(QStringLiteral("folderCompareModifiedTime"));
     ignoreDstCheck_->setObjectName(QStringLiteral("folderIgnoreDstHour"));
     rulesCompareCheck_->setObjectName(QStringLiteral("folderCompareRules"));
@@ -375,6 +410,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(0);
+    sessionContentLayout->addWidget(breadcrumbBar_);
     sessionContentLayout->addWidget(syncPanel_);
     sessionContentLayout->addWidget(pairedResults_);
     sessionContentLayout->addWidget(logView_);
@@ -507,6 +543,29 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     auto* copyLeftSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+Left")), this);
     copyLeftSc->setContext(Qt::WidgetWithChildrenShortcut);
     connect(copyLeftSc, &QShortcut::activated, this, &FolderCompareDialog::copyLeftSide);
+    auto* renameF2Sc = new QShortcut(QKeySequence(Qt::Key_F2), pairedResults_);
+    renameF2Sc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(renameF2Sc, &QShortcut::activated, this, [this]() {
+        if (busy() || !table_->selectionModel()) return;
+        QWidget* focus = QApplication::focusWidget();
+        const bool rightFocus = focus
+            && (focus == pairedResults_->rightView()
+                || pairedResults_->rightView()->isAncestorOf(focus));
+        if (selectedIndices().size() > 1) {
+            renameSelected(rightFocus);
+            return;
+        }
+        const QModelIndex cur = rightFocus
+            ? pairedResults_->rightView()->currentIndex()
+            : table_->currentIndex();
+        if (cur.isValid()) {
+            beginInlineRename(cur.row(), rightFocus);
+        }
+    });
+    auto* upBaseSc = new QShortcut(QKeySequence(QStringLiteral("Alt+Up")), this);
+    upBaseSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(upBaseSc, &QShortcut::activated, this, &FolderCompareDialog::navigateParentBase);
+    installCrossSideDragDrop();
     connect(exportButton_, &QPushButton::clicked, this, &FolderCompareDialog::exportReport);
     connect(copyToLeftButton_, &QPushButton::clicked, this, &FolderCompareDialog::copyLeftSide);
     connect(copyToRightButton_, &QPushButton::clicked, this, &FolderCompareDialog::copyRightSide);
@@ -542,7 +601,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     });
     workflowux::configureExport(exportButton_, text("当前筛选后可见的文件夹结果"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
-    workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView()});
+    workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView(), statusSpine_});
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
                                 startButton_, cancelButton_, advancedButton_, filterCombo_,
                                 exportButton_, pairedResults_->leftView()});

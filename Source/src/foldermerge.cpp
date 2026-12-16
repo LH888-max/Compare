@@ -1,12 +1,14 @@
 #include "foldermerge.h"
+#include "foldercomparer.h"
 
 #include <QDir>
-#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QMap>
 
 namespace {
+
+constexpr int kMaxRecordedSymlinkPaths = 100;
 
 struct FileState {
     bool present = false;
@@ -14,28 +16,94 @@ struct FileState {
     qint64 size = -1;
 };
 
-bool addFiles(const QString& root, QMap<QString, FileState>* files, QString* error)
+foldercompare::FolderCompareOptions toFilterOptions(const foldermerge::MergeOptions& options)
+{
+    foldercompare::FolderCompareOptions opts;
+    opts.includePatterns = options.includePatterns.isEmpty()
+        ? QStringList{QStringLiteral("*")}
+        : options.includePatterns;
+    opts.excludePatterns = options.excludePatterns;
+    opts.includeHidden = options.includeHidden;
+    return opts;
+}
+
+bool addFiles(const QString& root,
+              const foldermerge::MergeOptions& options,
+              const foldercompare::FolderCompareOptions& filterOpts,
+              QMap<QString, FileState>* files,
+              foldermerge::MergeResult* result,
+              const foldermerge::CancelCallback& shouldCancel)
 {
     const QFileInfo rootInfo(root);
     if (!rootInfo.exists() || !rootInfo.isDir()) {
-        if (error) *error = QString::fromUtf8("三方合并输入文件夹不存在或不可读：") + root;
+        result->error = QString::fromUtf8("三方合并输入文件夹不存在或不可读：") + root;
         return false;
     }
-    const QDir directory(root);
-    QDirIterator iterator(root, QDir::Files | QDir::NoDotAndDotDot,
-                          QDirIterator::Subdirectories);
-    while (iterator.hasNext()) {
-        const QString path = iterator.next();
-        const QFileInfo info = iterator.fileInfo();
-        if (info.isSymLink() || info.isSymbolicLink() || info.isJunction()) {
-            if (error) *error = QString::fromUtf8("三方合并不支持符号链接或 Junction：") + path;
+    const QDir rootDir(root);
+    QDir::Filters entryFilters = QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot;
+    if (options.includeHidden) {
+        entryFilters |= QDir::Hidden;
+    }
+
+    QVector<QString> pendingDirs;
+    pendingDirs.append(root);
+    while (!pendingDirs.isEmpty()) {
+        if (shouldCancel && shouldCancel()) {
+            result->canceled = true;
             return false;
         }
-        const QString relative = QDir::cleanPath(directory.relativeFilePath(path));
-        FileState& state = (*files)[relative.toCaseFolded()];
-        state.present = true;
-        state.path = path;
-        state.size = info.size();
+        const QString currentDirPath = pendingDirs.takeLast();
+        const QDir currentDir(currentDirPath);
+        const QFileInfoList children = currentDir.entryInfoList(
+            entryFilters, QDir::DirsFirst | QDir::Name);
+        for (const QFileInfo& info : children) {
+            if (shouldCancel && shouldCancel()) {
+                result->canceled = true;
+                return false;
+            }
+            const QString path = info.absoluteFilePath();
+            const QString relative = QDir::cleanPath(rootDir.relativeFilePath(path));
+            const bool isLink = info.isSymLink() || info.isSymbolicLink() || info.isJunction();
+            if (info.isDir()) {
+                if (foldercompare::shouldExcludeDirectory(filterOpts, relative)) {
+                    continue;
+                }
+                if (isLink) {
+                    if (!options.skipSymlinks) {
+                        result->error = QString::fromUtf8("三方合并不支持符号链接或目录联接：") + path;
+                        return false;
+                    }
+                    ++result->skippedSymlinks;
+                    if (result->skippedSymlinkPaths.size() < kMaxRecordedSymlinkPaths) {
+                        result->skippedSymlinkPaths.append(relative);
+                    }
+                    continue;
+                }
+                pendingDirs.append(path);
+                continue;
+            }
+            if (isLink) {
+                if (foldercompare::matchesPatterns(filterOpts.excludePatterns, relative)) {
+                    continue;
+                }
+                if (!options.skipSymlinks) {
+                    result->error = QString::fromUtf8("三方合并不支持符号链接或目录联接：") + path;
+                    return false;
+                }
+                ++result->skippedSymlinks;
+                if (result->skippedSymlinkPaths.size() < kMaxRecordedSymlinkPaths) {
+                    result->skippedSymlinkPaths.append(relative);
+                }
+                continue;
+            }
+            if (!foldercompare::shouldIncludePath(filterOpts, relative)) {
+                continue;
+            }
+            FileState& state = (*files)[relative.toCaseFolded()];
+            state.present = true;
+            state.path = path;
+            state.size = info.size();
+        }
     }
     return true;
 }
@@ -47,38 +115,142 @@ enum class CompareOutcome {
     Canceled
 };
 
-CompareOutcome compareFileState(const FileState& left, const FileState& right, qint64 blockSize,
-                                foldermerge::CancelCallback shouldCancel)
+CompareOutcome compareTwoFiles(const FileState& a,
+                               const FileState& b,
+                               qint64 blockSize,
+                               const foldermerge::CancelCallback& shouldCancel,
+                               quint64* filesOpened,
+                               quint64* bytesRead)
 {
-    if (!left.present || !right.present) {
-        return left.present == right.present ? CompareOutcome::Same : CompareOutcome::Different;
+    if (!a.present || !b.present) {
+        return a.present == b.present ? CompareOutcome::Same : CompareOutcome::Different;
     }
-    if (left.size < 0 || right.size < 0) return CompareOutcome::ReadError;
-    if (left.size != right.size) return CompareOutcome::Different;
-    QFile leftFile(left.path);
-    QFile rightFile(right.path);
-    if (!leftFile.open(QIODevice::ReadOnly) || !rightFile.open(QIODevice::ReadOnly)) {
+    if (a.size < 0 || b.size < 0) return CompareOutcome::ReadError;
+    if (a.size != b.size) return CompareOutcome::Different;
+    QFile fileA(a.path);
+    QFile fileB(b.path);
+    if (!fileA.open(QIODevice::ReadOnly) || !fileB.open(QIODevice::ReadOnly)) {
         return CompareOutcome::ReadError;
     }
-    qint64 remaining = left.size;
+    if (filesOpened) *filesOpened += 2;
+    qint64 remaining = a.size;
     const qint64 chunk = qMax<qint64>(1, blockSize);
     while (remaining > 0) {
         if (shouldCancel && shouldCancel()) {
             return CompareOutcome::Canceled;
         }
         const qint64 amount = qMin(remaining, chunk);
-        const QByteArray leftData = leftFile.read(amount);
-        const QByteArray rightData = rightFile.read(amount);
-        if (leftData.size() != amount || rightData.size() != amount) {
+        const QByteArray dataA = fileA.read(amount);
+        const QByteArray dataB = fileB.read(amount);
+        if (dataA.size() != amount || dataB.size() != amount) {
             return CompareOutcome::ReadError;
         }
-        if (leftData != rightData) return CompareOutcome::Different;
+        if (bytesRead) *bytesRead += static_cast<quint64>(amount) * 2ull;
+        if (dataA != dataB) return CompareOutcome::Different;
         remaining -= amount;
     }
-    if (!leftFile.atEnd() || !rightFile.atEnd()) {
+    if (!fileA.atEnd() || !fileB.atEnd()) {
         return CompareOutcome::ReadError;
     }
     return CompareOutcome::Same;
+}
+
+struct ThreeWayCompareResult {
+    bool leftBase = false;
+    bool rightBase = false;
+    bool leftRight = false;
+    bool readError = false;
+    bool canceled = false;
+};
+
+ThreeWayCompareResult compareThreeWaySinglePass(const FileState& left,
+                                                const FileState& base,
+                                                const FileState& right,
+                                                qint64 blockSize,
+                                                const foldermerge::CancelCallback& shouldCancel,
+                                                quint64* filesOpened,
+                                                quint64* bytesRead)
+{
+    ThreeWayCompareResult out;
+    if (left.size < 0 || base.size < 0 || right.size < 0) {
+        out.readError = true;
+        return out;
+    }
+    const bool lbSize = (left.size == base.size);
+    const bool rbSize = (right.size == base.size);
+    const bool lrSize = (left.size == right.size);
+    if (!lbSize && !rbSize && !lrSize) {
+        return out; // All three sizes differ -> 0 disk reads.
+    }
+    if (lbSize && rbSize) {
+        // All three sizes equal: open each file once and compare in a single streaming pass.
+        QFile leftFile(left.path);
+        QFile baseFile(base.path);
+        QFile rightFile(right.path);
+        if (!leftFile.open(QIODevice::ReadOnly)
+            || !baseFile.open(QIODevice::ReadOnly)
+            || !rightFile.open(QIODevice::ReadOnly)) {
+            out.readError = true;
+            return out;
+        }
+        if (filesOpened) *filesOpened += 3;
+        bool lbSame = true;
+        bool rbSame = true;
+        bool lrSame = true;
+        qint64 remaining = left.size;
+        const qint64 chunk = qMax<qint64>(1, blockSize);
+        bool earlyExit = false;
+        while (remaining > 0) {
+            if (shouldCancel && shouldCancel()) {
+                out.canceled = true;
+                return out;
+            }
+            const qint64 amount = qMin(remaining, chunk);
+            const QByteArray lData = leftFile.read(amount);
+            const QByteArray bData = baseFile.read(amount);
+            const QByteArray rData = rightFile.read(amount);
+            if (lData.size() != amount || bData.size() != amount || rData.size() != amount) {
+                out.readError = true;
+                return out;
+            }
+            if (bytesRead) *bytesRead += static_cast<quint64>(amount) * 3ull;
+            if (lbSame && lData != bData) lbSame = false;
+            if (rbSame && rData != bData) rbSame = false;
+            if (lrSame && lData != rData) lrSame = false;
+            remaining -= amount;
+            if (!lbSame && !rbSame && !lrSame) {
+                earlyExit = true;
+                break;
+            }
+        }
+        if (!earlyExit && (!leftFile.atEnd() || !baseFile.atEnd() || !rightFile.atEnd())) {
+            out.readError = true;
+            return out;
+        }
+        out.leftBase = lbSame;
+        out.rightBase = rbSame;
+        out.leftRight = lrSame;
+        return out;
+    }
+
+    // Exactly two sides share the same size: compare only that pair once.
+    if (lbSize) {
+        const CompareOutcome res = compareTwoFiles(left, base, blockSize, shouldCancel, filesOpened, bytesRead);
+        out.canceled = (res == CompareOutcome::Canceled);
+        out.readError = (res == CompareOutcome::ReadError);
+        out.leftBase = (res == CompareOutcome::Same);
+    } else if (rbSize) {
+        const CompareOutcome res = compareTwoFiles(right, base, blockSize, shouldCancel, filesOpened, bytesRead);
+        out.canceled = (res == CompareOutcome::Canceled);
+        out.readError = (res == CompareOutcome::ReadError);
+        out.rightBase = (res == CompareOutcome::Same);
+    } else if (lrSize) {
+        const CompareOutcome res = compareTwoFiles(left, right, blockSize, shouldCancel, filesOpened, bytesRead);
+        out.canceled = (res == CompareOutcome::Canceled);
+        out.readError = (res == CompareOutcome::ReadError);
+        out.leftRight = (res == CompareOutcome::Same);
+    }
+    return out;
 }
 
 } // namespace
@@ -115,17 +287,29 @@ MergeResult analyzeFolders(const QString& leftRoot,
                            qint64 blockSize,
                            CancelCallback shouldCancel)
 {
+    MergeOptions opts;
+    opts.blockSize = blockSize;
+    return analyzeFolders(leftRoot, baseRoot, rightRoot, opts, std::move(shouldCancel));
+}
+
+MergeResult analyzeFolders(const QString& leftRoot,
+                           const QString& baseRoot,
+                           const QString& rightRoot,
+                           const MergeOptions& options,
+                           CancelCallback shouldCancel)
+{
     MergeResult result;
-    if (blockSize <= 0) {
+    if (options.blockSize <= 0) {
         result.error = QString::fromUtf8("三方合并块大小必须大于 0。");
         return result;
     }
+    const foldercompare::FolderCompareOptions filterOpts = toFilterOptions(options);
     QMap<QString, FileState> leftFiles;
     QMap<QString, FileState> baseFiles;
     QMap<QString, FileState> rightFiles;
-    if (!addFiles(leftRoot, &leftFiles, &result.error)
-        || !addFiles(baseRoot, &baseFiles, &result.error)
-        || !addFiles(rightRoot, &rightFiles, &result.error)) {
+    if (!addFiles(leftRoot, options, filterOpts, &leftFiles, &result, shouldCancel)
+        || !addFiles(baseRoot, options, filterOpts, &baseFiles, &result, shouldCancel)
+        || !addFiles(rightRoot, options, filterOpts, &rightFiles, &result, shouldCancel)) {
         return result;
     }
     QMap<QString, QString> names;
@@ -154,49 +338,68 @@ MergeResult analyzeFolders(const QString& leftRoot,
         entry.leftSize = left.size;
         entry.baseSize = base.size;
         entry.rightSize = right.size;
-        const CompareOutcome leftBaseRes = compareFileState(left, base, blockSize, shouldCancel);
-        if (leftBaseRes == CompareOutcome::Canceled) {
-            result.canceled = true;
-            return result;
-        }
-        const CompareOutcome rightBaseRes = compareFileState(right, base, blockSize, shouldCancel);
-        if (rightBaseRes == CompareOutcome::Canceled) {
-            result.canceled = true;
-            return result;
-        }
-        const CompareOutcome leftRightRes = compareFileState(left, right, blockSize, shouldCancel);
-        if (leftRightRes == CompareOutcome::Canceled) {
-            result.canceled = true;
-            return result;
-        }
-        const bool anyReadError = leftBaseRes == CompareOutcome::ReadError
-            || rightBaseRes == CompareOutcome::ReadError
-            || leftRightRes == CompareOutcome::ReadError;
-        const bool leftBase = leftBaseRes == CompareOutcome::Same;
-        const bool rightBase = rightBaseRes == CompareOutcome::Same;
-        const bool leftRight = leftRightRes == CompareOutcome::Same;
-        if (anyReadError) {
-            entry.status = ReadError;
-        } else if (!left.present && !base.present && right.present) {
+
+        if (!left.present && !base.present && right.present) {
             entry.status = RightOnly;
         } else if (left.present && !base.present && !right.present) {
             entry.status = LeftOnly;
-        } else if (!base.present && left.present && right.present) {
-            entry.status = leftRight ? BothAddedSame : AddedConflict;
         } else if (base.present && !left.present && !right.present) {
             entry.status = DeletedByBoth;
-        } else if (leftBase && rightBase) {
-            entry.status = Equal;
-        } else if (!leftBase && rightBase) {
-            entry.status = LeftChanged;
-        } else if (leftBase && !rightBase) {
-            entry.status = RightChanged;
-        } else if (leftRight) {
-            entry.status = BothChangedSame;
-        } else if (!left.present || !right.present) {
-            entry.status = DeleteConflict;
+        } else if (!base.present && left.present && right.present) {
+            const CompareOutcome lr = compareTwoFiles(
+                left, right, options.blockSize, shouldCancel,
+                &result.filesOpenedForCompare, &result.bytesReadForCompare);
+            if (lr == CompareOutcome::Canceled) {
+                result.canceled = true;
+                return result;
+            }
+            entry.status = (lr == CompareOutcome::ReadError)
+                ? ReadError
+                : (lr == CompareOutcome::Same ? BothAddedSame : AddedConflict);
+        } else if (base.present && left.present && !right.present) {
+            const CompareOutcome lb = compareTwoFiles(
+                left, base, options.blockSize, shouldCancel,
+                &result.filesOpenedForCompare, &result.bytesReadForCompare);
+            if (lb == CompareOutcome::Canceled) {
+                result.canceled = true;
+                return result;
+            }
+            entry.status = (lb == CompareOutcome::ReadError)
+                ? ReadError
+                : (lb == CompareOutcome::Same ? RightChanged : DeleteConflict);
+        } else if (base.present && !left.present && right.present) {
+            const CompareOutcome rb = compareTwoFiles(
+                right, base, options.blockSize, shouldCancel,
+                &result.filesOpenedForCompare, &result.bytesReadForCompare);
+            if (rb == CompareOutcome::Canceled) {
+                result.canceled = true;
+                return result;
+            }
+            entry.status = (rb == CompareOutcome::ReadError)
+                ? ReadError
+                : (rb == CompareOutcome::Same ? LeftChanged : DeleteConflict);
         } else {
-            entry.status = Conflict;
+            // All three present: single-pass 3-way compare (at most 1 read per file).
+            const ThreeWayCompareResult cmp = compareThreeWaySinglePass(
+                left, base, right, options.blockSize, shouldCancel,
+                &result.filesOpenedForCompare, &result.bytesReadForCompare);
+            if (cmp.canceled) {
+                result.canceled = true;
+                return result;
+            }
+            if (cmp.readError) {
+                entry.status = ReadError;
+            } else if (cmp.leftBase && cmp.rightBase) {
+                entry.status = Equal;
+            } else if (!cmp.leftBase && cmp.rightBase) {
+                entry.status = LeftChanged;
+            } else if (cmp.leftBase && !cmp.rightBase) {
+                entry.status = RightChanged;
+            } else if (cmp.leftRight) {
+                entry.status = BothChangedSame;
+            } else {
+                entry.status = Conflict;
+            }
         }
         entry.choice = recommendedChoice(entry.status);
         result.entries.append(entry);
@@ -311,7 +514,6 @@ MergePlan buildPlan(const QVector<MergeEntry>& entries,
                 ? QDir::cleanPath(dstInfo.canonicalFilePath())
                 : QDir::cleanPath(dstInfo.absoluteFilePath());
             if (srcCanon.compare(dstCanon, Qt::CaseInsensitive) == 0) {
-                // Already saved directly to the target output path via TextMergeDialog.
                 continue;
             }
             foldercopy::CopyOperation copy;
