@@ -1,5 +1,7 @@
 #include "textmergedialog.h"
 #include "textcodec.h"
+#include "textfindbar.h"
+#include "textmergewidgets.h"
 #include "textsyntax.h"
 
 #include "asynctaskhost.h"
@@ -31,6 +33,8 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QScrollBar>
+#include <QShortcut>
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QSplitter>
@@ -72,135 +76,32 @@ QWidget* pathField(const QString& badge, const QString& toolTip,
     return container;
 }
 
-QWidget* sourcePane(const QString& title, QPlainTextEdit* editor, QWidget* parent)
+QWidget* sourcePane(const QString& title,
+                    QPlainTextEdit* editor,
+                    QWidget* parent,
+                    QWidget* headerTrailing = nullptr)
 {
     QFrame* pane = new QFrame(parent);
     pane->setProperty("surfacePane", true);
     QVBoxLayout* layout = new QVBoxLayout(pane);
     layout->setContentsMargins(8, 6, 8, 8);
     layout->setSpacing(4);
-    QLabel* header = new QLabel(title, pane);
+    QWidget* headerRow = new QWidget(pane);
+    QHBoxLayout* headerLayout = new QHBoxLayout(headerRow);
+    headerLayout->setContentsMargins(0, 0, 0, 0);
+    headerLayout->setSpacing(6);
+    QLabel* header = new QLabel(title, headerRow);
     header->setProperty("paneHeader", true);
-    layout->addWidget(header);
+    headerLayout->addWidget(header);
+    headerLayout->addStretch(1);
+    if (headerTrailing) {
+        headerTrailing->setParent(headerRow);
+        headerLayout->addWidget(headerTrailing);
+    }
+    layout->addWidget(headerRow);
     layout->addWidget(editor);
     return pane;
 }
-
-
-class MergeCodeEdit;
-
-class MergeLineGutter : public QWidget {
-public:
-    explicit MergeLineGutter(MergeCodeEdit* editor);
-    QSize sizeHint() const override;
-
-protected:
-    void paintEvent(QPaintEvent* event) override;
-
-private:
-    MergeCodeEdit* editor_;
-};
-
-class MergeCodeEdit : public QPlainTextEdit {
-public:
-    explicit MergeCodeEdit(QWidget* parent = nullptr)
-        : QPlainTextEdit(parent),
-          gutter_(new MergeLineGutter(this))
-    {
-        gutter_->setObjectName(QStringLiteral("mergeLineNumberArea"));
-        connect(this, &QPlainTextEdit::blockCountChanged, this, [this](int) {
-            updateGutterWidth();
-        });
-        connect(this, &QPlainTextEdit::updateRequest, this, [this](const QRect& rect, int dy) {
-            if (dy != 0) gutter_->scroll(0, dy);
-            else gutter_->update(0, rect.y(), gutter_->width(), rect.height());
-            if (rect.contains(viewport()->rect())) updateGutterWidth();
-        });
-        updateGutterWidth();
-    }
-
-    int gutterWidth() const
-    {
-        int digits = 1;
-        int maxLine = qMax(1, blockCount());
-        while (maxLine >= 10) {
-            maxLine /= 10;
-            ++digits;
-        }
-        return 14 + fontMetrics().horizontalAdvance(QLatin1Char('9')) * digits;
-    }
-
-    void paintGutter(QPaintEvent* event)
-    {
-        QPainter painter(gutter_);
-        painter.fillRect(event->rect(), palette().color(QPalette::AlternateBase));
-        painter.setPen(palette().color(QPalette::Mid));
-        painter.drawLine(gutter_->width() - 1, event->rect().top(),
-                         gutter_->width() - 1, event->rect().bottom());
-        painter.setFont(font());
-
-        QTextBlock block = firstVisibleBlock();
-        int blockNumber = block.blockNumber();
-        int top = qRound(blockBoundingGeometry(block).translated(contentOffset()).top());
-        int bottom = top + qRound(blockBoundingRect(block).height());
-        const QColor numColor = palette().color(QPalette::PlaceholderText);
-        painter.setPen(numColor.isValid() ? numColor : palette().color(QPalette::Text));
-        while (block.isValid() && top <= event->rect().bottom()) {
-            if (block.isVisible() && bottom >= event->rect().top()) {
-                painter.drawText(0, top, gutter_->width() - 6, fontMetrics().height(),
-                                 Qt::AlignRight | Qt::AlignVCenter,
-                                 QString::number(blockNumber + 1));
-            }
-            block = block.next();
-            top = bottom;
-            bottom = top + qRound(blockBoundingRect(block).height());
-            ++blockNumber;
-        }
-    }
-
-protected:
-    void resizeEvent(QResizeEvent* event) override
-    {
-        QPlainTextEdit::resizeEvent(event);
-        const QRect cr = contentsRect();
-        gutter_->setGeometry(QRect(cr.left(), cr.top(), gutterWidth(), cr.height()));
-    }
-
-    void changeEvent(QEvent* event) override
-    {
-        QPlainTextEdit::changeEvent(event);
-        if (event && event->type() == QEvent::FontChange) {
-            updateGutterWidth();
-            gutter_->update();
-        }
-    }
-
-private:
-    void updateGutterWidth()
-    {
-        setViewportMargins(gutterWidth(), 0, 0, 0);
-        const QRect cr = contentsRect();
-        gutter_->setGeometry(QRect(cr.left(), cr.top(), gutterWidth(), cr.height()));
-    }
-
-    MergeLineGutter* gutter_;
-};
-
-MergeLineGutter::MergeLineGutter(MergeCodeEdit* editor)
-    : QWidget(editor), editor_(editor)
-{
-}
-
-QSize MergeLineGutter::sizeHint() const
-{
-    return QSize(editor_->gutterWidth(), 0);
-}
-
-void MergeLineGutter::paintEvent(QPaintEvent* event)
-{
-    editor_->paintGutter(event);
-}
-
 
 } // namespace
 
@@ -241,18 +142,24 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
       pinRightAction_(new QAction(text("锚定右侧当前行到基准"), this)),
       undoAlignAction_(new QAction(text("撤销手工对齐"), this)),
       clearAlignAction_(new QAction(text("清空手工对齐"), this)),
+      findAction_(new QAction(text("查找..."), this)),
+      replaceAction_(new QAction(text("替换..."), this)),
       progressBar_(nullptr),
       statusLabel_(nullptr),
+      mergeSummaryLabel_(new QLabel(this)),
+      syncScrollCheck_(new QCheckBox(text("同步滚动"), this)),
+      findBar_(nullptr),
       conflictActionsWidget_(new QWidget(this)),
       previousConflictButton_(new QPushButton(text("上一冲突"), this)),
       nextConflictButton_(new QPushButton(text("下一冲突"), this)),
       conflictPositionLabel_(new QLabel(text("冲突 0 / 0"), this)),
-      useBaseButton_(new QPushButton(text("采用基准"), this)),
-      useLeftButton_(new QPushButton(text("采用左侧"), this)),
-      useRightButton_(new QPushButton(text("采用右侧"), this)),
-      useBothButton_(new QPushButton(text("采用两侧"), this)),
-      adoptLeftSelectionButton_(new QPushButton(text("采用左侧选区"), this)),
-      adoptRightSelectionButton_(new QPushButton(text("采用右侧选区"), this)),
+      useBaseButton_(new QPushButton(text("基准"), this)),
+      useLeftButton_(new QPushButton(text("左侧"), this)),
+      useRightButton_(new QPushButton(text("右侧"), this)),
+      useBothButton_(new QPushButton(text("左+右"), this)),
+      useBothRightFirstButton_(new QPushButton(text("右+左"), this)),
+      adoptLeftSelectionButton_(new QPushButton(text("采左选区"), this)),
+      adoptRightSelectionButton_(new QPushButton(text("采右选区"), this)),
       conflictTable_(new QTableWidget(this)),
       basePreview_(new MergeCodeEdit(this)),
       leftPreview_(new MergeCodeEdit(this)),
@@ -265,7 +172,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
       updatingOutput_(false)
 {
     statusBar_ = new workflowux::ShellStatus(
-        text("选择基准、左侧和右侧 UTF-8 文本文件。三个输入总计最多 64 MiB。"), this, false);
+        text("选择左侧和右侧文本文件（基准留空则按两方直接合并）。"), this, false);
     progressBar_ = statusBar_->progressBar();
     statusLabel_ = statusBar_->messageLabel();
     connect(mergeAction_, &QAction::triggered, this, &TextMergeDialog::startMerge);
@@ -282,6 +189,8 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     }
     qRegisterMetaType<QVector<textmerge::TextMergeConflict> >(
         "QVector<textmerge::TextMergeConflict>");
+    qRegisterMetaType<QVector<textmerge::TextMergeSection> >(
+        "QVector<textmerge::TextMergeSection>");
     setWindowTitle(text("三方文本合并"));
     resize(1100, 760);
     setMinimumSize(760, 520);
@@ -328,13 +237,23 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     useLeftButton_->setObjectName(QStringLiteral("useLeftConflictButton"));
     useRightButton_->setObjectName(QStringLiteral("useRightConflictButton"));
     useBothButton_->setObjectName(QStringLiteral("useBothConflictButton"));
+    useBothRightFirstButton_->setObjectName(QStringLiteral("useBothRightFirstConflictButton"));
     adoptLeftSelectionButton_->setObjectName(QStringLiteral("mergeAdoptLeftSelectionButton"));
     adoptRightSelectionButton_->setObjectName(QStringLiteral("mergeAdoptRightSelectionButton"));
+    mergeSummaryLabel_->setObjectName(QStringLiteral("mergeSummaryLabel"));
+    mergeSummaryLabel_->setProperty("paneMeta", true);
+    syncScrollCheck_->setObjectName(QStringLiteral("mergeSyncScrollCheck"));
+    syncScrollCheck_->setChecked(true);
+    syncScrollCheck_->setToolTip(text("滚动任意源窗格时，按对齐段落同步滚动其余源窗格"));
     for (QPushButton* btn : {previousConflictButton_, nextConflictButton_,
                              useBaseButton_, useLeftButton_, useRightButton_,
-                             useBothButton_, adoptLeftSelectionButton_, adoptRightSelectionButton_}) {
+                             useBothButton_, useBothRightFirstButton_,
+                             adoptLeftSelectionButton_, adoptRightSelectionButton_}) {
         btn->setProperty("compactAction", true);
     }
+    useLeftButton_->setToolTip(text("采用左侧内容 (Alt+L)"));
+    useBaseButton_->setToolTip(text("采用基准内容 (Alt+B)"));
+    useRightButton_->setToolTip(text("采用右侧内容 (Alt+R)"));
     adoptLeftSelectionButton_->setToolTip(text("将左侧预览中选中的文本（未选则取当前行）采用到当前冲突或合并结果光标处"));
     adoptRightSelectionButton_->setToolTip(text("将右侧预览中选中的文本（未选则取当前行）采用到当前冲突或合并结果光标处"));
     conflictTable_->setObjectName(QStringLiteral("conflictTable"));
@@ -347,6 +266,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
 
     lookaheadSpin_->setRange(1, 4096);
     lookaheadSpin_->setValue(64);
+    lookaheadSpin_->setToolTip(text("保留会话兼容参数；当前已默认采用全局 Patience/Myers 对齐"));
     rulesButton_->setText(text("合并规则"));
     rulesButton_->setToolTip(text("显示或隐藏低频合并规则"));
     rulesButton_->setProperty("sectionToggle", true);
@@ -358,11 +278,11 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     cancelButton_->setEnabled(false);
     saveButton_->setEnabled(false);
     saveAction_->setEnabled(false);
-    outputEdit_->setPlaceholderText(text("合并结果将在这里显示；可以直接编辑后保存。"));
+    outputEdit_->setPlaceholderText(text("合并结果将在这里显示；可以直接编辑或点击左侧来源条切换采纳。"));
     outputEdit_->setLineWrapMode(QPlainTextEdit::NoWrap);
+    outputEdit_->setSourceBarEnabled(true);
     const QFont fixedFont = apptheme::monoFont();
-    const QList<QPlainTextEdit*> sourcePreviews = {basePreview_, leftPreview_, rightPreview_};
-    for (QPlainTextEdit* preview : sourcePreviews) {
+    for (MergeCodeEdit* preview : {basePreview_, leftPreview_, rightPreview_}) {
         preview->setReadOnly(true);
         preview->setLineWrapMode(QPlainTextEdit::NoWrap);
         preview->setFont(fixedFont);
@@ -380,7 +300,9 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     useBaseButton_->setShortcut(QKeySequence(QStringLiteral("Alt+B")));
     useRightButton_->setShortcut(QKeySequence(QStringLiteral("Alt+R")));
     useBothButton_->setShortcut(QKeySequence(QStringLiteral("Alt+Shift+B")));
-    useBothButton_->setToolTip(text("采用左侧内容，随后接右侧内容 (Alt+Shift+B)"));
+    useBothButton_->setToolTip(text("采用两侧：先左侧后右侧 (Alt+Shift+B)"));
+    useBothRightFirstButton_->setShortcut(QKeySequence(QStringLiteral("Alt+Shift+R")));
+    useBothRightFirstButton_->setToolTip(text("采用两侧：先右侧后左侧 (Alt+Shift+R)"));
 
     QHBoxLayout* conflictActionsLayout = new QHBoxLayout(conflictActionsWidget_);
     conflictActionsLayout->setContentsMargins(0, 0, 0, 0);
@@ -389,6 +311,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     conflictActionsLayout->addWidget(useBaseButton_);
     conflictActionsLayout->addWidget(useRightButton_);
     conflictActionsLayout->addWidget(useBothButton_);
+    conflictActionsLayout->addWidget(useBothRightFirstButton_);
     conflictActionsLayout->addWidget(adoptLeftSelectionButton_);
     conflictActionsLayout->addWidget(adoptRightSelectionButton_);
     conflictActionsLayout->addStretch(1);
@@ -453,7 +376,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     QSplitter* sourceSplitter = new QSplitter(Qt::Horizontal, this);
     sourceSplitter->setObjectName(QStringLiteral("mergeSourceSplitter"));
     sourceSplitter->addWidget(sourcePane(text("左侧修改"), leftPreview_, sourceSplitter));
-    sourceSplitter->addWidget(sourcePane(text("基准（中心）"), basePreview_, sourceSplitter));
+    sourceSplitter->addWidget(sourcePane(text("基准（中心）"), basePreview_, sourceSplitter, syncScrollCheck_));
     sourceSplitter->addWidget(sourcePane(text("右侧修改"), rightPreview_, sourceSplitter));
     sourceSplitter->setStretchFactor(0, 1);
     sourceSplitter->setStretchFactor(1, 1);
@@ -461,7 +384,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
 
     contentSplitter_->setObjectName(QStringLiteral("mergeContentSplitter"));
     contentSplitter_->addWidget(sourceSplitter);
-    QWidget* outputPane = sourcePane(text("合并结果（可编辑）"), outputEdit_, contentSplitter_);
+    QWidget* outputPane = sourcePane(text("合并结果（可编辑）"), outputEdit_, contentSplitter_, mergeSummaryLabel_);
     outputPane->setObjectName(QStringLiteral("mergeOutputPane"));
     contentSplitter_->addWidget(outputPane);
     contentSplitter_->setChildrenCollapsible(false);
@@ -473,6 +396,16 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(4);
+    findBar_ = new TextFindBar(sessionContent);
+    findBar_->setObjectName(QStringLiteral("mergeFindBar"));
+    findBar_->setCustomScopes({
+        {text("全部窗格"), 0},
+        {text("合并结果"), 1},
+        {text("左侧修改"), 2},
+        {text("基准文件"), 3},
+        {text("右侧修改"), 4}
+    }, 0);
+    sessionContentLayout->addWidget(findBar_);
     sessionContentLayout->addWidget(conflictActionsWidget_);
     sessionContentLayout->addWidget(conflictTable_);
     sessionContentLayout->addWidget(contentSplitter_, 1);
@@ -490,15 +423,43 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
         connect(action, &QAction::triggered, button, &QPushButton::click);
         return action;
     };
+    findAction_->setObjectName(QStringLiteral("mergeFindAction"));
+    findAction_->setShortcut(QKeySequence::Find);
+    findAction_->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    workflowux::bindCustomShortcut(findAction_, QStringLiteral("find"), QKeySequence::Find);
+    addAction(findAction_);
+    replaceAction_->setObjectName(QStringLiteral("mergeReplaceAction"));
+    replaceAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+H")));
+    replaceAction_->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    addAction(replaceAction_);
+    connect(findAction_, &QAction::triggered, this, [this]() { openFindBar(false); });
+    connect(replaceAction_, &QAction::triggered, this, [this]() { openFindBar(true); });
+
+    auto* findNextSc = new QShortcut(QKeySequence(Qt::Key_F3), this);
+    findNextSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(findNextSc, &QShortcut::activated, this, [this]() {
+        if (findBar_->isVisible() && !findBar_->needle().isEmpty()) runFind(false);
+        else openFindBar(false);
+    });
+    auto* findPrevSc = new QShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F3), this);
+    findPrevSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(findPrevSc, &QShortcut::activated, this, [this]() {
+        if (findBar_->isVisible() && !findBar_->needle().isEmpty()) runFind(true);
+        else openFindBar(false);
+    });
+
     shellCommands.edit = {{QString(), nullptr, buttonAction(text("采用基准"), useBaseButton_)},
                           {QString(), nullptr, buttonAction(text("采用左侧"), useLeftButton_)},
                           {QString(), nullptr, buttonAction(text("采用右侧"), useRightButton_)},
-                          {QString(), nullptr, buttonAction(text("采用两侧"), useBothButton_)},
+                          {QString(), nullptr, buttonAction(text("采用两侧（先左后右）"), useBothButton_)},
+                          {QString(), nullptr, buttonAction(text("采用两侧（先右后左）"), useBothRightFirstButton_)},
                           {QString(), nullptr, pinLeftAction_},
                           {QString(), nullptr, pinRightAction_},
                           {QString(), nullptr, undoAlignAction_},
                           {QString(), nullptr, clearAlignAction_}};
-    shellCommands.search = {{QString(), nullptr, buttonAction(text("上一冲突"), previousConflictButton_)},
+    shellCommands.search = {{QString(), nullptr, findAction_},
+                            {QString(), nullptr, replaceAction_},
+                            {QString(), nullptr, buttonAction(text("上一冲突"), previousConflictButton_)},
                             {QString(), nullptr, buttonAction(text("下一冲突"), nextConflictButton_)}};
     shellCommands.tools = {{QString(), nullptr, buttonAction(text("合并规则"), rulesButton_)}};
 
@@ -547,7 +508,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     connect(ignoreCommentsCheck_, &QCheckBox::toggled, this, remergeOnRuleChange);
     syncAnchorActions();
     connect(lookaheadSpin_, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
-            this, remergeOnRuleChange);
+            this, [this](int) { notifyInputsChanged(); });
     connect(baseButton_, &QPushButton::clicked, this, &TextMergeDialog::browseBase);
     connect(leftButton_, &QPushButton::clicked, this, &TextMergeDialog::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &TextMergeDialog::browseRight);
@@ -573,14 +534,37 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
             menu->addAction(text("采用左侧 (Alt+L)"), this, &TextMergeDialog::useLeftConflict);
             menu->addAction(text("采用基准 (Alt+B)"), this, &TextMergeDialog::useBaseConflict);
             menu->addAction(text("采用右侧 (Alt+R)"), this, &TextMergeDialog::useRightConflict);
-            menu->addAction(text("采用两侧 (Alt+Shift+B)"), this, &TextMergeDialog::useBothConflict);
+            menu->addAction(text("采用两侧：先左后右 (Alt+Shift+B)"), this, &TextMergeDialog::useBothConflict);
+            menu->addAction(text("采用两侧：先右后左 (Alt+Shift+R)"), this, &TextMergeDialog::useBothRightFirstConflict);
             menu->addSeparator();
         }
+        menu->addAction(text("查找 (Ctrl+F)"), this, [this]() { openFindBar(false); });
+        menu->addAction(text("替换 (Ctrl+H)"), this, [this]() { openFindBar(true); });
+        menu->addSeparator();
         menu->addAction(text("上一冲突 (F7)"), this, &TextMergeDialog::previousConflict);
         menu->addAction(text("下一冲突 (F8)"), this, &TextMergeDialog::nextConflict);
         menu->exec(outputEdit_->mapToGlobal(pos));
         delete menu;
     });
+    connect(findBar_, &TextFindBar::findRequested, this, &TextMergeDialog::runFind);
+    connect(findBar_, &TextFindBar::replaceRequested, this, &TextMergeDialog::runReplace);
+    connect(findBar_, &TextFindBar::criteriaChanged, this, &TextMergeDialog::updateFindSummary);
+    connect(findBar_, &TextFindBar::closed, this, [this]() {
+        clearSearchHighlights();
+        outputEdit_->setFocus();
+    });
+    connect(outputEdit_, &MergeCodeEdit::gutterSourceClicked,
+            this, &TextMergeDialog::handleOutputGutterClick);
+    connect(outputEdit_, &MergeCodeEdit::gutterContextMenuRequested,
+            this, &TextMergeDialog::showOutputGutterMenu);
+    for (MergeCodeEdit* src : {basePreview_, leftPreview_, rightPreview_}) {
+        connect(src->verticalScrollBar(), &QScrollBar::valueChanged, this, [this, src](int) {
+            syncSourceScrollFrom(src);
+        });
+        connect(src->horizontalScrollBar(), &QScrollBar::valueChanged, this, [this, src](int) {
+            syncSourceHScrollFrom(src);
+        });
+    }
     connect(previousConflictButton_, &QPushButton::clicked,
             this, &TextMergeDialog::previousConflict);
     connect(nextConflictButton_, &QPushButton::clicked,
@@ -593,13 +577,18 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
             this, &TextMergeDialog::useRightConflict);
     connect(useBothButton_, &QPushButton::clicked,
             this, &TextMergeDialog::useBothConflict);
+    connect(useBothRightFirstButton_, &QPushButton::clicked,
+            this, &TextMergeDialog::useBothRightFirstConflict);
     connect(adoptLeftSelectionButton_, &QPushButton::clicked,
             this, [this]() { adoptSelectionFrom(false); });
     connect(adoptRightSelectionButton_, &QPushButton::clicked,
             this, [this]() { adoptSelectionFrom(true); });
+    connect(outputEdit_->document(), &QTextDocument::contentsChange,
+            this, &TextMergeDialog::onOutputContentsChange);
     connect(outputEdit_->document(), &QTextDocument::contentsChanged, this, [this]() {
-        if (!updatingOutput_ && !trackedConflicts_.isEmpty()) {
+        if (!updatingOutput_ && (!trackedConflicts_.isEmpty() || !trackedSections_.isEmpty())) {
             syncConflictsAfterEdit();
+            syncSectionsAfterEdit();
         }
     });
     connect(outputEdit_->document(), &QTextDocument::modificationChanged,
@@ -614,6 +603,9 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
                                 rightEdit_, rightButton_, mergeButton_, cancelButton_,
                                 rulesButton_, saveButton_, previousConflictButton_,
                                 nextConflictButton_, outputEdit_});
+    for (int i = 0; i < 3; ++i) {
+        previewHosts_[i] = new comparetask::AsyncTaskHost(this);
+    }
     updateConflictControls();
     loadSourcePreview(basePath, basePreview_);
     loadSourcePreview(leftPath, leftPreview_);
@@ -625,5 +617,10 @@ TextMergeDialog::~TextMergeDialog()
 {
     if (taskHost_) {
         taskHost_->cancelAndWait();
+    }
+    for (int i = 0; i < 3; ++i) {
+        if (previewHosts_[i]) {
+            previewHosts_[i]->cancelAndWait();
+        }
     }
 }

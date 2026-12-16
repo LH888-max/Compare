@@ -164,6 +164,8 @@ add_library(bfc_algorithms STATIC
     src/imagecomparer.h
     src/imagemetadata.cpp
     src/imagemetadata.h
+    src/linediff.cpp
+    src/linediff.h
     src/mediacomparer.cpp
     src/mediacomparer.h
     src/mediacomparer_internal.h
@@ -197,6 +199,8 @@ add_library(bfc_algorithms STATIC
     src/textlexer_tables.cpp
     src/textmerger.cpp
     src/textmerger.h
+    src/textmerger_changes.cpp
+    src/textmerger_internal.h
     src/textpatch.cpp
     src/textpatch.h
     src/textrulepresets.cpp
@@ -375,9 +379,13 @@ add_library(bfc_ui_text STATIC
     ui/text/textwraplayout.h
     ui/text/textmergedialog.cpp
     ui/text/textmergedialog.h
+    ui/text/textmergedialog_find.cpp
     ui/text/textmergedialog_internal.h
     ui/text/textmergedialog_ops.cpp
     ui/text/textmergedialog_state.cpp
+    ui/text/textmergedialog_visual.cpp
+    ui/text/textmergewidgets.cpp
+    ui/text/textmergewidgets.h
     ui/text/textpatchdialog.cpp
     ui/text/textpatchdialog.h
     ui/text/textrulepresetsdialog.cpp
