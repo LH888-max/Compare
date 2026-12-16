@@ -672,6 +672,29 @@ int main(int argc, char* argv[])
         failures += !require(copied == expectedTsv,
                              "Ctrl+C on multi-cell grid selection must copy full TSV matrix");
         wideDlg.hide();
+
+        // v6.5.0-5 audit regression: .bfcsession tableKeyColumn / Additional / Ignored remain
+        // canonical 0-based for full backwards compatibility with pre-v6.5.0 sessions.
+        TableCompareDialog compatDlg{QString(), QString()};
+        QJsonObject legacyState = compatDlg.sessionState();
+        legacyState.insert(QStringLiteral("tableKeyColumn"), 0);              // legacy col 1
+        legacyState.insert(QStringLiteral("tableAdditionalKeyColumns"), QStringLiteral("1, 2"));
+        legacyState.insert(QStringLiteral("tableIgnoredColumns"), QStringLiteral("3"));
+        QString compatErr;
+        failures += !require(compatDlg.restoreState(legacyState, &compatErr),
+                             "restoreState should accept legacy 0-based table column session fields");
+        auto* cKey = compatDlg.findChild<QSpinBox*>(QStringLiteral("tableKeyColumn"));
+        auto* cAdd = compatDlg.findChild<QLineEdit*>(QStringLiteral("tableAdditionalKeyColumns"));
+        auto* cIgn = compatDlg.findChild<QLineEdit*>(QStringLiteral("tableIgnoredColumns"));
+        const QJsonObject reSaved = compatDlg.sessionState();
+        failures += !require(
+            cKey && cKey->value() == 1
+                && cAdd && cAdd->text() == QStringLiteral("2, 3")
+                && cIgn && cIgn->text() == QStringLiteral("4")
+                && reSaved.value(QStringLiteral("tableKeyColumn")).toInt(-99) == 0
+                && reSaved.value(QStringLiteral("tableAdditionalKeyColumns")).toString() == QStringLiteral("1, 2")
+                && reSaved.value(QStringLiteral("tableIgnoredColumns")).toString() == QStringLiteral("3"),
+            "1-based table UI must round-trip canonical 0-based .bfcsession keys without shifting legacy sessions");
     }
 
     dialog.hide();

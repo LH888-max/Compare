@@ -544,6 +544,22 @@ int main(int argc, char* argv[])
                              && diffDir.status == foldercompare::Different
                              && diffDir.diffCount == 30,
                              "summarizeDirectories must aggregate child counts, byte totals, and statuses");
+
+        // v6.5.0-5 audit regression: trailing-slash dir patterns must match nested dirs & globs
+        // without falsely excluding a root-level file of the same name.
+        const QStringList dirPatterns = {
+            QStringLiteral("node_modules/"),
+            QStringLiteral("*.cache/"),
+            QStringLiteral("sub/[special]/")
+        };
+        failures += !require(
+            foldercompare::matchesPatterns(dirPatterns, QStringLiteral("pkg/node_modules/a.js"))
+                && foldercompare::matchesPatterns(dirPatterns, QStringLiteral("pkg/node_modules/"))
+                && !foldercompare::matchesPatterns(dirPatterns, QStringLiteral("node_modules"))
+                && foldercompare::matchesPatterns(dirPatterns, QStringLiteral("deep/tmp.cache/x.bin"))
+                && foldercompare::matchesPatterns(dirPatterns, QStringLiteral("sub/[special]/f.txt"))
+                && !foldercompare::matchesPatterns(dirPatterns, QStringLiteral("other/sub/[special]/f.txt")),
+            "trailing-slash directory patterns should match nested dirs/globs and anchored subpaths without matching root files");
     }
 
     if (failures == 0) {

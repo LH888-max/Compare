@@ -80,7 +80,7 @@ bool canonicalRoot(const QString& path, QString* canonical, QString* error)
         return false;
     }
     if (unsupportedLink(info)) {
-        if (error) *error = text("文件操作不支持符号链接或 Junction 根目录：") + path;
+        if (error) *error = text("文件操作不支持符号链接或目录联接根目录：") + path;
         return false;
     }
     *canonical = QDir::cleanPath(info.canonicalFilePath());
@@ -100,7 +100,7 @@ bool existingAncestorIsInside(const QString& path,
         const QFileInfo info(ancestor);
         if (info.exists()) {
             if (unsupportedLink(info)) {
-                if (error) *error = text("目标路径经过符号链接或 Junction：") + ancestor;
+                if (error) *error = text("目标路径经过符号链接或目录联接：") + ancestor;
                 return false;
             }
             const QString canonical = QDir::cleanPath(info.canonicalFilePath());
@@ -258,7 +258,7 @@ bool validateOperation(const Operation& operation,
             return false;
         }
         if (unsupportedLink(source)) {
-            if (error) *error = text("文件夹操作不支持符号链接或 Junction：") + operation.sourcePath;
+            if (error) *error = text("文件夹操作不支持符号链接或目录联接：") + operation.sourcePath;
             return false;
         }
         const QString canonicalSource = QDir::cleanPath(source.canonicalFilePath());
@@ -274,7 +274,7 @@ bool validateOperation(const Operation& operation,
         return false;
     }
     if (unsupportedLink(source)) {
-        if (error) *error = text("文件操作不支持符号链接、快捷方式或 Junction：")
+        if (error) *error = text("文件操作不支持符号链接、快捷方式或目录联接：")
             + operation.sourcePath;
         return false;
     }

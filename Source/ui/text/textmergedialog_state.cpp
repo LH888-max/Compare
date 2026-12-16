@@ -518,14 +518,14 @@ void TextMergeDialog::startMerge()
             return out;
         },
         [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
-            detectedEncoding_ = resultBox->detectedEncoding;
-            detectedBom_ = resultBox->detectedBom;
-            detectedLineEnding_ = resultBox->detectedLineEnding.isEmpty()
-                ? QByteArray("\n") : resultBox->detectedLineEnding;
             setRunning(false);
             if (out.canceled || resultBox->canceled) mergeCanceled();
             else if (!out.ok || !resultBox->ok) mergeFailed(out.error);
             else {
+                detectedEncoding_ = resultBox->detectedEncoding;
+                detectedBom_ = resultBox->detectedBom;
+                detectedLineEnding_ = resultBox->detectedLineEnding.isEmpty()
+                    ? QByteArray("\n") : resultBox->detectedLineEnding;
                 sections_ = resultBox->sections;
                 mergeSummary_ = resultBox->summary;
                 mergeCompleted(resultBox->clean, resultBox->mergedText, resultBox->conflicts);

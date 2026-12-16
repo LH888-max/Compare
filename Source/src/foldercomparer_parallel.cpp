@@ -111,9 +111,20 @@ bool matchesPatterns(const QStringList& patterns, const QString& relativePath)
             pattern.chop(1);
         }
         if (dirHint) {
-            if (normalizedPath.compare(pattern, Qt::CaseInsensitive) == 0
-                || normalizedPath.startsWith(pattern + QLatin1Char('/'), Qt::CaseInsensitive)) {
-                return true;
+            if (pattern.contains(QLatin1Char('/'))) {
+                if (normalizedPath.compare(pattern, Qt::CaseInsensitive) == 0
+                    || normalizedPath.startsWith(pattern + QLatin1Char('/'), Qt::CaseInsensitive)) {
+                    return true;
+                }
+            } else {
+                const bool pathIsDir = normalizedPath.endsWith(QLatin1Char('/'));
+                const int dirSegCount = pathIsDir ? segments.size() : qMax(0, segments.size() - 1);
+                for (int s = 0; s < dirSegCount; ++s) {
+                    if (segments.at(s).compare(pattern, Qt::CaseInsensitive) == 0
+                        || QDir::match(pattern, segments.at(s))) {
+                        return true;
+                    }
+                }
             }
             continue;
         }
