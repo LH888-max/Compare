@@ -10,6 +10,7 @@ class QAbstractItemModel;
 class QLabel;
 class QMenu;
 class QPushButton;
+class QSplitter;
 class QTableView;
 class ResponsiveCommandBar;
 
@@ -19,6 +20,8 @@ class PairedResultView : public QWidget {
 public:
     static constexpr int BadgeRole = Qt::UserRole + 10;
     static constexpr int MissingSideRole = Qt::UserRole + 11;
+    static constexpr int SpineSymbolRole = Qt::UserRole + 12;
+    static constexpr int SpineKindRole = Qt::UserRole + 13;
     using MenuHook = std::function<void(QMenu&, int row, int viewSide)>;
     enum StatusBadge {
         NoBadge = 0,
@@ -37,10 +40,12 @@ public:
                            const QList<int>& rightColumns);
     void setDifferenceRole(int role);
     void setEmptyText(const QString& emptyStateText);
+    void setResultAvailable(bool available);
     void refreshNavigation();
     void selectFirstDifference();
     bool selectRow(int row);
     void setMenuHook(MenuHook hook);
+    void setCenterWidget(QWidget* widget);
     void attachNav(ResponsiveCommandBar* bar);
 
     QPushButton* nextButton() const { return nextButton_; }
@@ -70,6 +75,8 @@ private:
     QPushButton* nextButton_;
     QTableView* leftView_;
     QTableView* rightView_;
+    QSplitter* splitter_ = nullptr;
+    QWidget* centerWidget_ = nullptr;
     QWidget* overview_;
     QAbstractItemModel* model_;
     MenuHook menuHook_;

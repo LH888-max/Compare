@@ -92,8 +92,14 @@ void FolderCompareDialog::startCompare()
 
     const foldercompare::FolderCompareOptions options = buildCurrentCompareOptions();
     model_->setTimestampToleranceMs(syncToleranceMs());
+    model_->setSyncOverrides({});
     leftRoot_ = left;
     rightRoot_ = right;
+    updateBreadcrumbBar();
+    if (streamRefreshTimer_) streamRefreshTimer_->stop();
+    const quint64 generation = ++compareGeneration_;
+    firstStreamRefreshDone_ = false;
+    pairedResults_->setResultAvailable(false);
     model_->replaceEntries({});
     progressBar_->setRange(0, 0);
     statusLabel_->setText(text("正在枚举文件夹..."));
@@ -102,22 +108,32 @@ void FolderCompareDialog::startCompare()
     workflowux::setRetryState(startButton_, text("重新比较"), false);
     auto resultBox = std::make_shared<foldercompare::FolderCompareResult>();
     compareTaskHost_->start(
-        [this, left, right, options, resultBox](
+        [this, left, right, options, resultBox, generation](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter&) {
             *resultBox = foldercompare::compareFolders(
                 left, right, options,
                 [&canceled]() { return canceled.load(std::memory_order_acquire); },
-                [this, &canceled](const foldercompare::FolderProgress& p) {
+                [this, &canceled, generation](const foldercompare::FolderProgress& p) {
                     if (canceled.load(std::memory_order_acquire)) return;
                     QMetaObject::invokeMethod(
                         this,
-                        [this, p]() {
-                            if (compareTaskHost_ && compareTaskHost_->isRunning()
+                        [this, p, generation]() {
+                            if (compareGeneration_ == generation
+                                && compareTaskHost_ && compareTaskHost_->isRunning()
                                 && !compareTaskHost_->isCancelRequested()) {
                                 updateProgress(p.enumerating, p.filesTotal, p.filesProcessed,
                                                p.bytesTotal, p.bytesCompared);
                             }
+                        },
+                        Qt::QueuedConnection);
+                },
+                [this, &canceled, generation](const QVector<foldercompare::FolderEntry>& batch) {
+                    if (canceled.load(std::memory_order_acquire) || batch.isEmpty()) return;
+                    QMetaObject::invokeMethod(
+                        this,
+                        [this, generation, batch]() {
+                            appendStreamingBatch(generation, batch);
                         },
                         Qt::QueuedConnection);
                 });
@@ -127,7 +143,9 @@ void FolderCompareDialog::startCompare()
             out.error = resultBox->error.isEmpty() ? text("无法完成文件夹比较。") : resultBox->error;
             return out;
         },
-        [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
+        [this, resultBox, generation](const comparetask::AsyncTaskOutcome& out) {
+            if (streamRefreshTimer_) streamRefreshTimer_->stop();
+            if (compareGeneration_ != generation) return;
             if (out.canceled || resultBox->canceled) {
                 comparisonCanceled();
             } else if (!out.ok || !resultBox->ok) {
@@ -143,6 +161,33 @@ void FolderCompareDialog::startCompare()
             updateRecoveryButtons();
         });
     setRunning(true);
+}
+
+void FolderCompareDialog::appendStreamingBatch(quint64 generation,
+                                               const QVector<foldercompare::FolderEntry>& batch)
+{
+    if (generation != compareGeneration_ || !compareTaskHost_ || !compareTaskHost_->isRunning()
+        || compareTaskHost_->isCancelRequested()) {
+        return;
+    }
+    model_->appendEntriesBatch(batch);
+    if (!firstStreamRefreshDone_) {
+        firstStreamRefreshDone_ = true;
+        flushStreamingRefresh();
+    } else if (streamRefreshTimer_ && !streamRefreshTimer_->isActive()) {
+        streamRefreshTimer_->start();
+    }
+}
+
+void FolderCompareDialog::flushStreamingRefresh()
+{
+    if (!compareTaskHost_ || !compareTaskHost_->isRunning()
+        || compareTaskHost_->isCancelRequested()) {
+        return;
+    }
+    model_->refreshModel();
+    pairedResults_->refreshNavigation();
+    if (statusSpine_) statusSpine_->update();
 }
 
 void FolderCompareDialog::cancelCompare()
@@ -191,7 +236,7 @@ void FolderCompareDialog::updateProgress(bool enumerating,
                           + QString::number(filesProcessed)
                           + text(" / ")
                           + QString::number(filesTotal)
-                          + text(" 个文件，已流式读取 ")
+                          + text(" 个文件，已读取 ")
                           + formatSize(static_cast<qint64>(bytesCompared)));
 }
 
@@ -232,11 +277,15 @@ void FolderCompareDialog::comparisonCompleted(
 
 void FolderCompareDialog::comparisonCanceled()
 {
+    model_->replaceEntries({});
+    pairedResults_->setResultAvailable(false);
+    refreshTable();
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
     statusLabel_->setText(text("文件夹比较已取消。"));
     logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
                               + text("文件夹比较已取消。"));
+    emit resultsReset();
 }
 
 void FolderCompareDialog::comparisonFailed(const QString& error)
@@ -263,6 +312,8 @@ void FolderCompareDialog::syncSuggested()
 
 void FolderCompareDialog::updateSyncPreview()
 {
+    model_->setSyncOverrides(syncOverrides_);
+    if (statusSpine_) statusSpine_->update();
     const foldersync::SyncMode mode = static_cast<foldersync::SyncMode>(
         syncOperationCombo_->currentIndex());
     const foldersync::OperationPlan plan = foldersync::buildOperationPlan(

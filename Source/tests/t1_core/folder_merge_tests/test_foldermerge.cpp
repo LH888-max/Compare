@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QTemporaryDir>
 
 #include <iostream>
@@ -102,5 +103,63 @@ int main()
     if (!require(allSkipped.canExecute && allSkipped.plannedCount == 0
                  && allSkipped.skippedCount == entries.size(),
                  "all-skipped merge plan should remain executable")) return 1;
+
+    // v6.5.0-4: Single-pass 3-way compare eliminates 3x redundant disk reads,
+    // supports include/exclude filters, and skips symlinks/junctions without failing the batch.
+    {
+        QTemporaryDir v65Temp;
+        if (!require(v65Temp.isValid(), "v65 merge temp dir")) return 1;
+        const QString lDir = v65Temp.filePath(QStringLiteral("l"));
+        const QString bDir = v65Temp.filePath(QStringLiteral("b"));
+        const QString rDir = v65Temp.filePath(QStringLiteral("r"));
+        const QString targetDir = v65Temp.filePath(QStringLiteral("ext_target"));
+        QDir().mkpath(lDir);
+        QDir().mkpath(bDir);
+        QDir().mkpath(rDir);
+        QDir().mkpath(targetDir);
+
+        const QByteArray payload128k(128 * 1024, 'Z');
+        if (!require(writeFile(lDir + QStringLiteral("/big_same.dat"), payload128k)
+                     && writeFile(bDir + QStringLiteral("/big_same.dat"), payload128k)
+                     && writeFile(rDir + QStringLiteral("/big_same.dat"), payload128k)
+                     && writeFile(lDir + QStringLiteral("/size_diff.dat"), QByteArray(100, 'A'))
+                     && writeFile(bDir + QStringLiteral("/size_diff.dat"), QByteArray(200, 'B'))
+                     && writeFile(rDir + QStringLiteral("/size_diff.dat"), QByteArray(300, 'C'))
+                     && writeFile(lDir + QStringLiteral("/node_modules/pkg.js"), "left")
+                     && writeFile(bDir + QStringLiteral("/node_modules/pkg.js"), "base")
+                     && writeFile(rDir + QStringLiteral("/node_modules/pkg.js"), "right")
+                     && writeFile(lDir + QStringLiteral("/ignore.tmp"), "tmp")
+                     && writeFile(targetDir + QStringLiteral("/outside.txt"), "outside"),
+                     "v65 merge fixtures")) return 1;
+
+        // Create a Windows directory junction (does not require admin privileges)
+        const QString junctionPath = QDir::toNativeSeparators(lDir + QStringLiteral("/linked_dir"));
+        const QString targetNative = QDir::toNativeSeparators(targetDir);
+        QProcess::execute(QStringLiteral("cmd.exe"),
+                          {QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"),
+                           junctionPath, targetNative});
+
+        foldermerge::MergeOptions opts;
+        opts.includePatterns = QStringList{QStringLiteral("*.dat")};
+        opts.excludePatterns = QStringList{QStringLiteral("node_modules"), QStringLiteral("*.tmp")};
+        opts.skipSymlinks = true;
+        const foldermerge::MergeResult res = foldermerge::analyzeFolders(lDir, bDir, rDir, opts);
+        if (!require(res.ok && res.entries.size() == 2,
+                     "filtered analyzeFolders with junction should succeed with only 2 .dat entries")) return 1;
+        if (!require(res.filesOpenedForCompare == 3
+                     && res.bytesReadForCompare == static_cast<quint64>(payload128k.size()) * 3ull,
+                     "single-pass 3-way compare must open equal-size triple once (3 opens, 0 for size-distinct)")) return 1;
+        if (QFileInfo::exists(lDir + QStringLiteral("/linked_dir"))) {
+            if (!require(res.skippedSymlinks >= 1,
+                         "skipSymlinks=true should record skipped directory junction")) return 1;
+            foldermerge::MergeOptions strictOpts = opts;
+            strictOpts.skipSymlinks = false;
+            const foldermerge::MergeResult strictRes = foldermerge::analyzeFolders(lDir, bDir, rDir, strictOpts);
+            if (!require(!strictRes.ok,
+                         "skipSymlinks=false should reject junction when strict mode is explicitly requested")) return 1;
+            QProcess::execute(QStringLiteral("cmd.exe"),
+                              {QStringLiteral("/c"), QStringLiteral("rmdir"), junctionPath});
+        }
+    }
     return 0;
 }

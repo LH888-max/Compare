@@ -5,6 +5,10 @@
 
 #include <QMap>
 #include <QString>
+#include <QVector>
+
+#include <atomic>
+#include <mutex>
 
 namespace foldercompare {
 namespace detail {
@@ -45,8 +49,33 @@ struct FilePair {
     quint32 rightCrc32;
 };
 
+struct ScannedItem {
+    QString key;
+    QString relativePath;
+    QString path;
+    qint64 size = -1;
+    qint64 modifiedMs = -1;
+    quint32 crc32 = 0;
+    bool hasCrc = false;
+    bool isDirectory = false;
+    bool isVirtual = false;
+};
+
 bool isSafeRelativePath(const QString& rel);
 bool shouldInclude(const FolderCompareOptions& options, const QString& relativePath);
+bool enumerateSideParallel(const QString& rootPath,
+                           const FolderCompareOptions& options,
+                           int workerCount,
+                           QVector<ScannedItem>* outItems,
+                           std::atomic<quint64>* discoveredCount,
+                           std::mutex* progressMutex,
+                           FolderProgress* sharedProgress,
+                           CancelCallback shouldCancel,
+                           ProgressCallback onProgress,
+                           bool* canceledOut);
+void mergeScannedItems(const QVector<ScannedItem>& items,
+                       bool left,
+                       QMap<QString, FilePair>* pairs);
 bool addSnapshotEntries(const QString& snapshotPath,
                         bool left,
                         const FolderCompareOptions& options,

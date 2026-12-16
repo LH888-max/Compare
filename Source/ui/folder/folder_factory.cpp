@@ -53,8 +53,18 @@ bool validateFolderMergeState(const QJsonObject& state, QString* error)
         {"folderMergeOutputPath", StateFieldType::String}
     };
     QSet<QString> expectedKeys;
-    return validateFields(state, kFields, &expectedKeys, error)
-        && validateExactKeys(state, expectedKeys, QStringLiteral("foldermerge"), error);
+    if (!validateFields(state, kFields, &expectedKeys, error)) {
+        return false;
+    }
+    if (!checkOptionalString(state, "folderMergeIncludePatterns", 4096,
+                             "工作区三方合并包含规则参数无效。", &expectedKeys, error)
+        || !checkOptionalString(state, "folderMergeExcludePatterns", 4096,
+                                "工作区三方合并排除规则参数无效。", &expectedKeys, error)
+        || !checkOptionalBool(state, "folderMergeIncludeHidden",
+                              "工作区三方合并隐藏文件参数无效。", &expectedKeys, error)) {
+        return false;
+    }
+    return validateExactKeys(state, expectedKeys, QStringLiteral("foldermerge"), error);
 }
 
 QWidget* makeFolderComparePage(bool syncFocused,
