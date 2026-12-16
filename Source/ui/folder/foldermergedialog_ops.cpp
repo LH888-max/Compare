@@ -8,6 +8,7 @@
 #include "workflowux.h"
 
 #include <QAction>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
@@ -34,6 +35,16 @@ namespace {
 QString text(const char* value)
 {
     return QString::fromUtf8(value);
+}
+
+QStringList splitMergePatterns(const QString& raw)
+{
+    QStringList out;
+    for (const QString& part : raw.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+        const QString trimmed = part.trimmed();
+        if (!trimmed.isEmpty()) out.append(trimmed);
+    }
+    return out;
 }
 
 
@@ -98,16 +109,25 @@ void FolderMergeDialog::analyze()
         QMessageBox::warning(this, text("无法分析"), text("左侧、基准和右侧文件夹都必须填写。"));
         return;
     }
+    foldermerge::MergeOptions options;
+    options.blockSize = 8ll * 1024ll * 1024ll;
+    options.includePatterns = includeEdit_ ? splitMergePatterns(includeEdit_->text()) : QStringList{};
+    if (options.includePatterns.isEmpty()) options.includePatterns << QStringLiteral("*");
+    options.excludePatterns = excludeEdit_ ? splitMergePatterns(excludeEdit_->text()) : QStringList{};
+    options.includeHidden = !hiddenCheck_ || hiddenCheck_->isChecked();
+    options.skipSymlinks = true;
+
+    lastSkippedSymlinks_ = 0;
     summaryLabel_->setText(text("正在后台分析三方文件夹差异..."));
     progressBar_->setRange(0, 0);
     auto sharedResult = std::make_shared<foldermerge::MergeResult>();
     setRunning(true);
     taskHost_->start(
-        [left, base, right, sharedResult](
+        [left, base, right, options, sharedResult](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter&) -> comparetask::AsyncTaskOutcome {
             *sharedResult = foldermerge::analyzeFolders(
-                left, base, right, 8ll * 1024ll * 1024ll,
+                left, base, right, options,
                 [&canceled]() { return canceled.load(std::memory_order_relaxed); });
             return {sharedResult->ok, sharedResult->canceled, sharedResult->error};
         },
@@ -124,6 +144,7 @@ void FolderMergeDialog::analyze()
                 return;
             }
             entries_ = sharedResult->entries;
+            lastSkippedSymlinks_ = sharedResult->skippedSymlinks;
             rebuildTable();
             updateSummary();
         });
@@ -185,12 +206,11 @@ void FolderMergeDialog::choose(foldermerge::MergeChoice choice)
             QMessageBox::warning(this, text("选择失败"), error);
             return;
         }
-        if (QTableWidgetItem* choiceItem = table_->item(row, 2)) {
-            choiceItem->setText(foldermerge::choiceName(entries_.at(entryIdx).choice));
-        } else {
-            table_->setItem(row, 2, new QTableWidgetItem(foldermerge::choiceName(entries_.at(entryIdx).choice)));
+        if (entries_.at(entryIdx).status == foldermerge::Merged && choice != foldermerge::UseMerged) {
+            entries_[entryIdx].status = foldermerge::Conflict;
         }
     }
+    rebuildTable();
     updateSummary();
 }
 
@@ -205,7 +225,7 @@ bool FolderMergeDialog::entryMatchesFilter(const foldermerge::MergeEntry& entry)
             || entry.status == foldermerge::ReadError;
         if (!isConflict) return false;
     } else if (mode == 2) {
-        if (entry.status != foldermerge::Merged && entry.choice != foldermerge::UseMerged) {
+        if (entry.choice != foldermerge::UseMerged) {
             return false;
         }
     } else if (mode == 3) {
@@ -267,11 +287,15 @@ void FolderMergeDialog::updateSummary()
     for (const auto& e : entries_) {
         if (e.choice == foldermerge::UseMerged) ++mergedCount;
     }
-    summaryLabel_->setText(text("待复制 %1 项；已手动合并 %2 项；未解决 %3 项；跳过 %4 项")
+    QString summary = text("待复制 %1 项；已手动合并 %2 项；未解决 %3 项；跳过 %4 项")
                                .arg(plan.copies.size())
                                .arg(mergedCount)
                                .arg(plan.unresolvedCount)
-                               .arg(plan.skippedCount));
+                               .arg(plan.skippedCount);
+    if (lastSkippedSymlinks_ > 0) {
+        summary += text("（已安全跳过 %1 个符号链接）").arg(lastSkippedSymlinks_);
+    }
+    summaryLabel_->setText(summary);
     const bool ready = !entries_.isEmpty() && plan.unresolvedCount == 0;
     executeButton_->setEnabled(ready);
     executeAction_->setEnabled(ready);

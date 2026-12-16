@@ -184,13 +184,13 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     delimiterCombo_->addItem(text("分号 (; )"), static_cast<int>(';'));
     delimiterCombo_->addItem(text("竖线 (|)"), static_cast<int>('|'));
     headerCheck_->setChecked(true);
-    keyColumnSpin_->setRange(-1, 4095);
+    keyColumnSpin_->setRange(0, 4096);
     keyColumnSpin_->setSpecialValueText(text("按行顺序"));
-    keyColumnSpin_->setValue(-1);
-    keyColumnSpin_->setToolTip(text("从 0 开始的关键列编号；按行顺序表示不按关键列重同步。"));
-    additionalKeyColumnsEdit_->setPlaceholderText(text("例如 1,2"));
+    keyColumnSpin_->setValue(0);
+    keyColumnSpin_->setToolTip(text("从 1 开始的关键列编号；按行顺序表示不按关键列重同步。"));
+    additionalKeyColumnsEdit_->setPlaceholderText(text("例如 2,3"));
     additionalKeyColumnsEdit_->setMaximumWidth(100);
-    ignoredColumnsEdit_->setPlaceholderText(text("例如 2,4,7"));
+    ignoredColumnsEdit_->setPlaceholderText(text("例如 3,5,8"));
     ignoredColumnsEdit_->setMaximumWidth(120);
     columnMappingEdit_->setPlaceholderText(text("跨名列映射，如 price=amount; uid=id"));
     columnMappingEdit_->setToolTip(text("按表头对齐时将左侧列名映射到右侧不同列名（分号分隔）"));
@@ -232,13 +232,13 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     paths->addWidget(rightPathLabel, 0, 3);
     paths->addWidget(rightEdit_, 0, 4);
     paths->addWidget(rightButton_, 0, 5);
-    QLabel* xlsxSheetLabel = new QLabel(text("左侧表/工作表"), this);
-    xlsxSheetLabel->setObjectName(QStringLiteral("tableXlsxSheetLabel"));
-    QLabel* rightSheetLabel = new QLabel(text("右侧表/工作表"), this);
-    rightSheetLabel->setObjectName(QStringLiteral("tableRightSheetLabel"));
-    paths->addWidget(xlsxSheetLabel, 1, 0);
+    xlsxSheetLabel_ = new QLabel(text("左侧表/工作表"), this);
+    xlsxSheetLabel_->setObjectName(QStringLiteral("tableXlsxSheetLabel"));
+    rightSheetLabel_ = new QLabel(text("右侧表/工作表"), this);
+    rightSheetLabel_->setObjectName(QStringLiteral("tableRightSheetLabel"));
+    paths->addWidget(xlsxSheetLabel_, 1, 0);
     paths->addWidget(xlsxSheetCombo_, 1, 1, 1, 2);
-    paths->addWidget(rightSheetLabel, 1, 3);
+    paths->addWidget(rightSheetLabel_, 1, 3);
     paths->addWidget(rightSheetCombo_, 1, 4, 1, 2);
     paths->setColumnStretch(1, 1);
     paths->setColumnStretch(4, 1);
@@ -288,7 +288,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     QLabel* sortWarning = new QLabel(
         text("外部排序用于记录顺序不同的表格；临时磁盘占用可能达到或超过两侧文件总大小。"), this);
     sortWarning->setWordWrap(true);
-    sortWarning->setStyleSheet(QStringLiteral("color: #9a6700;"));
+    sortWarning->setEnabled(false);
 
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("tableCommandBar"), this);

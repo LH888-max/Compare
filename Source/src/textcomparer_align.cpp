@@ -1,4 +1,5 @@
 #include "textcomparer_internal.h"
+#include "linediff.h"
 
 #include <QHash>
 
@@ -91,6 +92,20 @@ double lineSimilarity(const QByteArray& left, const QByteArray& right)
 
 namespace detail {
 
+namespace {
+
+QVector<QByteArray> extractNormalizedKeys(const QVector<TextSegment>& segs)
+{
+    QVector<QByteArray> keys;
+    keys.reserve(segs.size());
+    for (const TextSegment& seg : segs) {
+        keys.append(seg.normalized);
+    }
+    return keys;
+}
+
+} // namespace
+
 void myersMatches(const QVector<TextSegment>& segsA,
                   int a0,
                   int a1,
@@ -102,130 +117,14 @@ void myersMatches(const QVector<TextSegment>& segsA,
                   bool* canceled,
                   QVector<AlignPair>* out)
 {
-    if (*canceled) return;
-    while (a0 < a1 && b0 < b1
-           && segsA.at(a0).normalized == segsB.at(b0).normalized) {
-        out->append({a0, b0});
-        ++a0;
-        ++b0;
+    const QVector<QByteArray> keysA = extractNormalizedKeys(segsA);
+    const QVector<QByteArray> keysB = extractNormalizedKeys(segsB);
+    QVector<linediff::MatchPair> pairs;
+    linediff::myersMatches(keysA, a0, a1, keysB, b0, b1, maxSteps, shouldCancel, canceled, &pairs);
+    out->reserve(out->size() + pairs.size());
+    for (const linediff::MatchPair& pair : pairs) {
+        out->append({pair.a, pair.b});
     }
-    QVector<AlignPair> suffix;
-    while (a0 < a1 && b0 < b1
-           && segsA.at(a1 - 1).normalized == segsB.at(b1 - 1).normalized) {
-        suffix.append({a1 - 1, b1 - 1});
-        --a1;
-        --b1;
-    }
-    const auto flushSuffix = [&]() {
-        for (int i = suffix.size() - 1; i >= 0; --i) {
-            out->append(suffix.at(i));
-        }
-    };
-    if (a0 >= a1 || b0 >= b1) {
-        flushSuffix();
-        return;
-    }
-    if (shouldCancel && shouldCancel()) {
-        *canceled = true;
-        return;
-    }
-
-    const int n = a1 - a0;
-    const int m = b1 - b0;
-    const int delta = n - m;
-    const bool odd = (delta & 1) != 0;
-    const int maxD = qMin((n + m + 1) / 2, maxSteps);
-    const int offset = maxD + 1;
-    QVector<int> vf(2 * maxD + 3, 0);
-    QVector<int> vb(2 * maxD + 3, 0);
-
-    bool found = false;
-    int snakeA0 = 0;
-    int snakeB0 = 0;
-    int snakeA1 = 0;
-    int snakeB1 = 0;
-
-    for (int d = 0; d <= maxD && !found; ++d) {
-        if ((d & 63) == 0 && shouldCancel && shouldCancel()) {
-            *canceled = true;
-            return;
-        }
-        // Forward step
-        for (int k = -d; k <= d; k += 2) {
-            int x = 0;
-            if (k == -d || (k != d && vf.at(offset + k - 1) < vf.at(offset + k + 1))) {
-                x = vf.at(offset + k + 1);
-            } else {
-                x = vf.at(offset + k - 1) + 1;
-            }
-            int y = x - k;
-            const int xStart = x;
-            const int yStart = y;
-            while (x < n && y < m
-                   && segsA.at(a0 + x).normalized == segsB.at(b0 + y).normalized) {
-                ++x;
-                ++y;
-            }
-            vf[offset + k] = x;
-            if (odd) {
-                const int c = delta - k;
-                if (c >= -(d - 1) && c <= (d - 1)
-                    && vf.at(offset + k) + vb.at(offset + c) >= n) {
-                    snakeA0 = a0 + xStart;
-                    snakeB0 = b0 + yStart;
-                    snakeA1 = a0 + x;
-                    snakeB1 = b0 + y;
-                    found = true;
-                    break;
-                }
-            }
-        }
-        if (found) break;
-
-        // Backward step
-        for (int c = -d; c <= d; c += 2) {
-            int rx = 0;
-            if (c == -d || (c != d && vb.at(offset + c - 1) < vb.at(offset + c + 1))) {
-                rx = vb.at(offset + c + 1);
-            } else {
-                rx = vb.at(offset + c - 1) + 1;
-            }
-            int ry = rx - c;
-            const int rxStart = rx;
-            const int ryStart = ry;
-            while (rx < n && ry < m
-                   && segsA.at(a1 - 1 - rx).normalized == segsB.at(b1 - 1 - ry).normalized) {
-                ++rx;
-                ++ry;
-            }
-            vb[offset + c] = rx;
-            if (!odd) {
-                const int k = delta - c;
-                if (k >= -d && k <= d
-                    && vf.at(offset + k) + vb.at(offset + c) >= n) {
-                    snakeA0 = a0 + (n - rx);
-                    snakeB0 = b0 + (m - ry);
-                    snakeA1 = a0 + (n - rxStart);
-                    snakeB1 = b0 + (m - ryStart);
-                    found = true;
-                    break;
-                }
-            }
-        }
-    }
-
-    if (found) {
-        myersMatches(segsA, a0, snakeA0, segsB, b0, snakeB0,
-                     maxSteps, shouldCancel, canceled, out);
-        if (*canceled) return;
-        for (int i = snakeA0, j = snakeB0; i < snakeA1 && j < snakeB1; ++i, ++j) {
-            out->append({i, j});
-        }
-        myersMatches(segsA, snakeA1, a1, segsB, snakeB1, b1,
-                     maxSteps, shouldCancel, canceled, out);
-        if (*canceled) return;
-    }
-    flushSuffix();
 }
 
 void patienceMatches(const QVector<TextSegment>& segsA,
@@ -239,123 +138,14 @@ void patienceMatches(const QVector<TextSegment>& segsA,
                      bool* canceled,
                      QVector<AlignPair>* out)
 {
-    if (*canceled) return;
-    while (a0 < a1 && b0 < b1
-           && segsA.at(a0).normalized == segsB.at(b0).normalized) {
-        out->append({a0, b0});
-        ++a0;
-        ++b0;
+    const QVector<QByteArray> keysA = extractNormalizedKeys(segsA);
+    const QVector<QByteArray> keysB = extractNormalizedKeys(segsB);
+    QVector<linediff::MatchPair> pairs;
+    linediff::patienceMatches(keysA, a0, a1, keysB, b0, b1, maxSteps, shouldCancel, canceled, &pairs);
+    out->reserve(out->size() + pairs.size());
+    for (const linediff::MatchPair& pair : pairs) {
+        out->append({pair.a, pair.b});
     }
-    QVector<AlignPair> suffix;
-    while (a0 < a1 && b0 < b1
-           && segsA.at(a1 - 1).normalized == segsB.at(b1 - 1).normalized) {
-        suffix.append({a1 - 1, b1 - 1});
-        --a1;
-        --b1;
-    }
-    const auto flushSuffix = [&]() {
-        for (int i = suffix.size() - 1; i >= 0; --i) {
-            out->append(suffix.at(i));
-        }
-    };
-    if (a0 >= a1 || b0 >= b1) {
-        flushSuffix();
-        return;
-    }
-    if (shouldCancel && shouldCancel()) {
-        *canceled = true;
-        return;
-    }
-
-    // Count occurrences of normalized lines in both slices
-    QHash<QByteArray, int> posA;
-    posA.reserve(a1 - a0);
-    for (int i = a0; i < a1; ++i) {
-        const QByteArray& key = segsA.at(i).normalized;
-        auto it = posA.find(key);
-        if (it == posA.end()) {
-            posA.insert(key, i);
-        } else {
-            it.value() = -1; // non-unique in A
-        }
-    }
-
-    QHash<QByteArray, int> posB;
-    posB.reserve(b1 - b0);
-    for (int j = b0; j < b1; ++j) {
-        const QByteArray& key = segsB.at(j).normalized;
-        if (!posA.contains(key)) continue;
-        auto it = posB.find(key);
-        if (it == posB.end()) {
-            posB.insert(key, j);
-        } else {
-            it.value() = -1; // non-unique in B
-        }
-    }
-
-    // Collect unique pairs in ascending A order
-    QVector<AlignPair> uniques;
-    for (int i = a0; i < a1; ++i) {
-        const QByteArray& key = segsA.at(i).normalized;
-        if (posA.value(key, -1) != i) continue;
-        const int j = posB.value(key, -1);
-        if (j >= b0) {
-            uniques.append({i, j});
-        }
-    }
-
-    if (uniques.isEmpty()) {
-        myersMatches(segsA, a0, a1, segsB, b0, b1, maxSteps, shouldCancel, canceled, out);
-        if (*canceled) return;
-        flushSuffix();
-        return;
-    }
-
-    // O(K log K) Longest Increasing Subsequence on uniques[idx].b
-    QVector<int> tails;
-    QVector<int> prev(uniques.size(), -1);
-    tails.reserve(uniques.size());
-    for (int idx = 0; idx < uniques.size(); ++idx) {
-        const int targetB = uniques.at(idx).b;
-        int lo = 0;
-        int hi = tails.size();
-        while (lo < hi) {
-            const int mid = lo + (hi - lo) / 2;
-            if (uniques.at(tails.at(mid)).b < targetB) {
-                lo = mid + 1;
-            } else {
-                hi = mid;
-            }
-        }
-        if (lo > 0) prev[idx] = tails.at(lo - 1);
-        if (lo == tails.size()) {
-            tails.append(idx);
-        } else {
-            tails[lo] = idx;
-        }
-    }
-
-    QVector<AlignPair> anchors;
-    anchors.reserve(tails.size());
-    for (int cur = tails.last(); cur >= 0; cur = prev.at(cur)) {
-        anchors.append(uniques.at(cur));
-    }
-    std::reverse(anchors.begin(), anchors.end());
-
-    int curA = a0;
-    int curB = b0;
-    for (const AlignPair& anchor : anchors) {
-        patienceMatches(segsA, curA, anchor.a, segsB, curB, anchor.b,
-                        maxSteps, shouldCancel, canceled, out);
-        if (*canceled) return;
-        out->append(anchor);
-        curA = anchor.a + 1;
-        curB = anchor.b + 1;
-    }
-    patienceMatches(segsA, curA, a1, segsB, curB, b1,
-                    maxSteps, shouldCancel, canceled, out);
-    if (*canceled) return;
-    flushSuffix();
 }
 
 QVector<AlignPair> closenessPairs(const QVector<TextSegment>& segsA,

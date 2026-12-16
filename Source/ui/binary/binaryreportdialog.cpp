@@ -209,7 +209,7 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     typeSummary->setObjectName(QStringLiteral("reportTypeSummary"));
 
     QLabel* scope = new QLabel(
-        text("导出范围：当前有界保留的二进制差异及完整性状态。支持 HTML、JSON、CSV、PDF 导出与直接打印预览。"),
+        text("导出范围：当前保留的二进制差异及完整性状态。支持 HTML、JSON、CSV、PDF 导出与直接打印预览。"),
         this);
     scope->setObjectName(QStringLiteral("reportExportScope"));
     scope->setWordWrap(true);

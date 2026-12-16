@@ -391,7 +391,7 @@ BinaryComparePage::BinaryComparePage(QWidget* parent,
         if (restoreBookmarks_) {
             restoreBookmarks_ = false;
             bookmarks_.clear();
-            diffOverview_->clearBookmarks();
+            syncBookmarksToViews();
             setRunning(false);
         }
     };

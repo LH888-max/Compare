@@ -108,8 +108,12 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
       inlineEditing_(false),
       applyingInlineDocument_(false),
       currentDifference_(-1),
-      previewFilter_(0)
+      previewFilter_(0),
+      wrapSyncTimer_(new QTimer(this)),
+      largeWindowHost_(new comparetask::AsyncTaskHost(this))
 {
+    wrapSyncTimer_->setSingleShot(true);
+    connect(wrapSyncTimer_, &QTimer::timeout, this, &TextCompareDialog::syncSoftWrapHeights);
     auto* sessionStatusBar = new workflowux::ShellStatus(
         text("请选择左右两个文本文件。"), this);
     progressBar_ = sessionStatusBar->progressBar();
@@ -382,11 +386,11 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     nextDifferenceAction_->setEnabled(false);
     hexDetailsAction_->setText(text("十六进制详情"));
     hexDetailsAction_->setCheckable(true);
-    hexDetailsAction_->setToolTip(text("以有界只读 UTF-8 字节显示左右当前行"));
+    hexDetailsAction_->setToolTip(text("以只读 UTF-8 十六进制字节显示左右当前行"));
     alignmentDetailsAction_->setText(text("字符对齐详情"));
     alignmentDetailsAction_->setCheckable(true);
     alignmentDetailsAction_->setToolTip(
-        text("有界显示当前行字符对齐；· 表示该侧缺少字符；编辑请使用编辑菜单"));
+        text("显示当前行字符对齐；· 表示该侧缺少字符；编辑请使用编辑菜单"));
     clearBookmarksAction_->setToolTip(text("清空当前文本比较的全部编号书签"));
     clearBookmarksAction_->setEnabled(false);
     alignWithAction_->setToolTip(
@@ -722,6 +726,8 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
 
 TextCompareDialog::~TextCompareDialog()
 {
+    cancelLargeFileWindow();
+    if (largeWindowHost_) largeWindowHost_->cancelAndWait();
     if (alignController_) alignController_->cancelAndWait();
     if (compareTaskHost_) {
         compareTaskHost_->cancelAndWait();

@@ -2,11 +2,14 @@
 
 #include "apptheme.h"
 
+#include <QContextMenuEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPalette>
 #include <QPen>
 #include <QWheelEvent>
+
+#include <cmath>
 
 namespace {
 
@@ -122,6 +125,24 @@ void ImageBlendCanvas::setHoverHandler(const std::function<void(const QPoint&, c
 void ImageBlendCanvas::setLeaveHandler(const std::function<void()>& handler)
 {
     hoverLeft_ = handler;
+}
+
+void ImageBlendCanvas::setContextMenuHandler(
+    const std::function<void(const QPoint&, const QPoint&, const QSize&)>& handler)
+{
+    contextMenuRequested_ = handler;
+}
+
+void ImageBlendCanvas::contextMenuEvent(QContextMenuEvent* event)
+{
+    QPoint pixel;
+    QSize baseSize;
+    if (contextMenuRequested_ && mapPosToPixel(event->pos(), &pixel, &baseSize)) {
+        contextMenuRequested_(event->globalPos(), pixel, baseSize);
+        event->accept();
+        return;
+    }
+    QWidget::contextMenuEvent(event);
 }
 
 void ImageBlendCanvas::wheelEvent(QWheelEvent* event)
@@ -249,7 +270,7 @@ void ImageBlendCanvas::paintEvent(QPaintEvent*)
         : (!left_.isNull() ? targetRect_ : rightRect);
 
     imageui::drawCheckerboard(&painter, canvasRect_, dark);
-    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, fitToWindow_ || zoomPercent_ < 400);
 
     const auto drawBadge = [&](const QRect& r, const QString& label) {
         painter.setPen(Qt::NoPen);
@@ -331,22 +352,34 @@ void ImageBlendCanvas::updateSplitFromX(int x)
     update();
 }
 
+bool ImageBlendCanvas::mapPosToPixel(const QPoint& pos, QPoint* pixelOut, QSize* baseSizeOut) const
+{
+    if (targetRect_.width() <= 0 || targetRect_.height() <= 0) {
+        return false;
+    }
+    const QRect hitRect = canvasRect_.isValid() ? canvasRect_ : targetRect_;
+    if (!hitRect.contains(pos)) {
+        return false;
+    }
+    const QSize baseSize = !left_.isNull() ? left_.size() : right_.size();
+    if (baseSize.isEmpty()) return false;
+    const int tx = static_cast<int>(std::floor(
+        static_cast<double>(pos.x() - targetRect_.left()) * baseSize.width() / targetRect_.width()));
+    const int ty = static_cast<int>(std::floor(
+        static_cast<double>(pos.y() - targetRect_.top()) * baseSize.height() / targetRect_.height()));
+    if (pixelOut) *pixelOut = QPoint(tx, ty);
+    if (baseSizeOut) *baseSizeOut = baseSize;
+    return true;
+}
+
 void ImageBlendCanvas::emitHoverAt(const QPoint& pos)
 {
-    if (!hoverChanged_ || targetRect_.width() <= 0 || targetRect_.height() <= 0) {
-        return;
-    }
-    if (!targetRect_.contains(pos)) {
+    if (!hoverChanged_) return;
+    QPoint pixel;
+    QSize baseSize;
+    if (!mapPosToPixel(pos, &pixel, &baseSize)) {
         if (hoverLeft_) hoverLeft_();
         return;
     }
-    const QSize baseSize = !left_.isNull() ? left_.size() : right_.size();
-    if (baseSize.isEmpty()) return;
-    const int tx = qBound(0,
-        (pos.x() - targetRect_.left()) * baseSize.width() / targetRect_.width(),
-        baseSize.width() - 1);
-    const int ty = qBound(0,
-        (pos.y() - targetRect_.top()) * baseSize.height() / targetRect_.height(),
-        baseSize.height() - 1);
-    hoverChanged_(QPoint(tx, ty), baseSize);
+    hoverChanged_(pixel, baseSize);
 }

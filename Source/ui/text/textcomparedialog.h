@@ -9,6 +9,7 @@
 
 #include <QDialog>
 #include <QElapsedTimer>
+#include <QHash>
 #include <QJsonObject>
 #include <QMap>
 #include <QPair>
@@ -229,6 +230,17 @@ private:
     void showDifferencePreview(int row, bool moveCursor = true);
     bool loadPreviewDocuments();
     void applyDifferenceHighlights(int row, bool moveCursor = true);
+    void refreshViewportHighlights();
+    void invalidateInlineDiffCache();
+    void syncLineEndingsToPreviews();
+    void scheduleWrapHeightSync();
+    void syncSoftWrapHeights();
+    void syncWrappedVerticalScroll(TextPreviewEdit* src, TextPreviewEdit* dst);
+    void setInlineNavigationPending(bool pending);
+    void requestLargeFileWindowForRow(int row);
+    void requestLargeFileWindowAtOffset(quint64 offsetA, quint64 offsetB, quint64 lineHintA, quint64 lineHintB, int highlightRow);
+    void launchLargeFileWindowWorker(quint64 gen, quint64 offsetA, quint64 offsetB, quint64 lineHintA, quint64 lineHintB, int highlightRow);
+    void cancelLargeFileWindow();
     void applyPreviewFilter(int filter);
     void updateOverviewViewport();
     void setLineDetails(int row);
@@ -473,6 +485,28 @@ private:
     QAction* prevBookmarkAction_ = nullptr;
     bool preserveManualAlignmentsOnNextCompare_ = false;
     bool navigatingDifference_ = false;
+    bool inlineRecomparePending_ = false;
+    QHash<int, textcompare::InlineDifference> inlineDiffCache_;
+    QVector<quint8> sourceLineEndingsLeft_;
+    QVector<quint8> sourceLineEndingsRight_;
+    QAction* showLineEndingsAction_ = nullptr;
+    QAction* wordWrapAction_ = nullptr;
+    QTimer* wrapSyncTimer_ = nullptr;
+    struct PendingLargeWindow {
+        quint64 offsetA = 0;
+        quint64 offsetB = 0;
+        quint64 lineHintA = 0;
+        quint64 lineHintB = 0;
+        int highlightRow = -1;
+    };
+    comparetask::AsyncTaskHost* largeWindowHost_ = nullptr;
+    quint64 largeWindowGen_ = 0;
+    bool hasPendingLargeWindow_ = false;
+    PendingLargeWindow pendingLargeWindow_;
+    int largeWindowHighlightRow_ = -1;
+    int largeWindowTargetBlockA_ = -1;
+    int largeWindowTargetBlockB_ = -1;
+    int lastWrapScrollVal_ = 0;
 };
 
 #endif // TEXTCOMPAREDIALOG_H

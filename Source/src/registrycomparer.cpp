@@ -342,11 +342,27 @@ QString capturedField(const tablecompare::TableDifference& difference,
                       bool left,
                       int column)
 {
+    const QStringList& gridCells = left ? difference.gridCellsA
+                                        : difference.gridCellsB;
+    if (column >= 0 && column < gridCells.size()) {
+        return gridCells.at(column);
+    }
     const int position = difference.fieldPreviewColumns.indexOf(column);
     if (position < 0) return QString();
     const QStringList& values = left ? difference.fieldPreviewsA
                                      : difference.fieldPreviewsB;
     return position < values.size() ? values.at(position) : QString();
+}
+
+QString capturedIdentity(const tablecompare::TableDifference& difference)
+{
+    if (!difference.gridCellsA.isEmpty() && !difference.gridCellsA.first().isEmpty()) {
+        return difference.gridCellsA.first();
+    }
+    if (!difference.gridCellsB.isEmpty() && !difference.gridCellsB.first().isEmpty()) {
+        return difference.gridCellsB.first();
+    }
+    return difference.key;
 }
 
 } // namespace
@@ -471,8 +487,8 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
         RegistryDifference difference;
         difference.kind = source.kind == tablecompare::LeftOnly ? LeftOnly
             : source.kind == tablecompare::RightOnly ? RightOnly : Modified;
-        difference.identity = source.key;
-        const auto splitIt = slashValueSplits.constFind(source.key);
+        difference.identity = capturedIdentity(source);
+        const auto splitIt = slashValueSplits.constFind(difference.identity);
         if (splitIt != slashValueSplits.constEnd()) {
             difference.keyPath = splitIt.value().first;
             difference.valueName = splitIt.value().second;
@@ -489,7 +505,12 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
         const tablecompare::TableDifference& source = tableResult.equalRows.at(i);
         RegistryDifference equalEntry;
         equalEntry.kind = Equal;
-        equalEntry.identity = source.key;
+        equalEntry.identity = capturedIdentity(source);
+        const auto splitIt = slashValueSplits.constFind(equalEntry.identity);
+        if (splitIt != slashValueSplits.constEnd()) {
+            equalEntry.keyPath = splitIt.value().first;
+            equalEntry.valueName = splitIt.value().second;
+        }
         equalEntry.typeA = capturedField(source, true, 1);
         equalEntry.valueA = capturedField(source, true, 2);
         equalEntry.typeB = capturedField(source, false, 1);
@@ -612,6 +633,15 @@ bool exportRegistryPatch(const QVector<RegistryDifference>& differences,
             : (diff.kind == Modified || diff.kind == LeftOnly);
         const QString targetType = applyRightToLeft ? diff.typeB : diff.typeA;
         const QString targetValue = applyRightToLeft ? diff.valueB : diff.valueA;
+        if (targetExists
+            && targetValue.size() >= tablecompare::kMaxGridCellChars
+            && targetValue.endsWith(QChar(0x2026))) {
+            if (error) {
+                *error = text("注册表值超过单值导出上限（65536 字符），已取消补丁导出以防数据截断：%1")
+                             .arg(diff.identity);
+            }
+            return false;
+        }
 
         if (diff.identity.startsWith(QStringLiteral("K:"))) {
             const QString key = restoreHiveCasing(diff.identity.mid(2));

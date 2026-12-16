@@ -8,6 +8,7 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QColor>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -15,6 +16,8 @@
 #include <QFile>
 #include <QHelpEvent>
 #include <QHeaderView>
+#include <QItemSelectionModel>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QImage>
@@ -220,10 +223,10 @@ int main(int argc, char* argv[])
     }
     dialog.hide();
     QApplication::processEvents();
-    keyColumn->setValue(0);
-    additionalKeyColumns->setText(QStringLiteral("1"));
+    keyColumn->setValue(1);
+    additionalKeyColumns->setText(QStringLiteral("2"));
     alignColumns->setChecked(true);
-    ignoredColumns->setText(QStringLiteral("4"));
+    ignoredColumns->setText(QStringLiteral("5"));
     numericTolerance->setValue(0.1);
     dateTimeTolerance->setValue(60);
     externalSort->setChecked(true);
@@ -606,6 +609,92 @@ int main(int argc, char* argv[])
                 && checkVal == QStringLiteral("外部Excel修改"),
             "external XLSX modification must be blocked without overwriting disk workbook");
         xlsxDlg.hide();
+    }
+
+    // 3. v6.5.0-1: SSOT >64 columns (80 cols), >256-char cell (no truncation), multi-cell TSV Ctrl+C,
+    //    CSV hides sheet selector row, and right changed cell is NOT painted green (DiffColorRole::Equal).
+    {
+        const QString wideL = directory.filePath(QStringLiteral("wide80_left.csv"));
+        const QString wideR = directory.filePath(QStringLiteral("wide80_right.csv"));
+        QStringList hdr, r1L, r1R, r2L, r2R;
+        const QString longValL = QString(320, QLatin1Char('A')) + QStringLiteral("_LEFT_END");
+        const QString longValR = QString(320, QLatin1Char('A')) + QStringLiteral("_RIGHT_END");
+        for (int c = 0; c < 80; ++c) {
+            hdr << QStringLiteral("c%1").arg(c + 1);
+            r1L << (c == 79 ? QStringLiteral("col80_left") : (c == 1 ? longValL : QStringLiteral("v1_%1").arg(c)));
+            r1R << (c == 79 ? QStringLiteral("col80_right") : (c == 1 ? longValR : QStringLiteral("v1_%1").arg(c)));
+            r2L << QStringLiteral("v2_%1").arg(c);
+            r2R << QStringLiteral("v2_%1").arg(c);
+        }
+        const QByteArray csvWideL = (hdr.join(',') + '\n' + r1L.join(',') + '\n' + r2L.join(',') + '\n').toUtf8();
+        const QByteArray csvWideR = (hdr.join(',') + '\n' + r1R.join(',') + '\n' + r2R.join(',') + '\n').toUtf8();
+        failures += !require(writeFile(wideL, csvWideL) && writeFile(wideR, csvWideR),
+                             "80-column wide CSV fixtures should be written");
+        TableCompareDialog wideDlg(wideL, wideR);
+        wideDlg.resize(1000, 620);
+        wideDlg.show();
+        wideDlg.runCompare();
+        waitIdle(wideDlg);
+
+        auto* gLeft = wideDlg.findChild<QTableView*>(QStringLiteral("tableGridLeft"));
+        auto* gRight = wideDlg.findChild<QTableView*>(QStringLiteral("tableGridRight"));
+        auto* leftSheet = wideDlg.findChild<QComboBox*>(QStringLiteral("tableXlsxSheet"));
+        auto* rightSheet = wideDlg.findChild<QComboBox*>(QStringLiteral("tableRightSheet"));
+        failures += !require(gLeft && gRight && leftSheet && rightSheet
+                                 && !leftSheet->isVisible() && !rightSheet->isVisible(),
+                             "CSV table comparison should hide XLSX/HTML sheet selector row");
+        failures += !require(gLeft->model()->columnCount() == 81 && gRight->model()->columnCount() == 81,
+                             "table grid should capture all 80 columns beyond legacy 64-col cap");
+        const QString cell80L = gLeft->model()->index(0, 80).data(Qt::DisplayRole).toString();
+        const QString cell80R = gRight->model()->index(0, 80).data(Qt::DisplayRole).toString();
+        const QString cellLongR = gRight->model()->index(0, 2).data(Qt::DisplayRole).toString();
+        failures += !require(cell80L == QStringLiteral("col80_left")
+                                 && cell80R == QStringLiteral("col80_right")
+                                 && cellLongR == longValR,
+                             "80th column and >256-char cells must render completely without 64-col or 256-char truncation");
+
+        const bool gridDark = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const QColor rightChangedBg = gRight->model()->index(0, 2).data(Qt::BackgroundRole).value<QColor>();
+        failures += !require(rightChangedBg == apptheme::diffColor(apptheme::DiffColorRole::Different, gridDark)
+                                 && rightChangedBg != apptheme::diffColor(apptheme::DiffColorRole::Equal, gridDark),
+                             "right modified cell in grid must use Different color instead of Equal green");
+
+        // Multi-cell selection Ctrl+C should copy full TSV block (2 rows x 2 cols)
+        gLeft->selectionModel()->clearSelection();
+        gLeft->selectionModel()->setCurrentIndex(gLeft->model()->index(0, 1), QItemSelectionModel::NoUpdate);
+        QItemSelection blockSel(gLeft->model()->index(0, 1), gLeft->model()->index(1, 2));
+        gLeft->selectionModel()->select(blockSel, QItemSelectionModel::Select);
+        QKeyEvent copyEv(QEvent::KeyPress, Qt::Key_C, Qt::ControlModifier);
+        QApplication::sendEvent(gLeft, &copyEv);
+        QApplication::processEvents();
+        const QString copied = QApplication::clipboard() ? QApplication::clipboard()->text() : QString();
+        const QString expectedTsv = QStringLiteral("v1_0\t") + longValL + QStringLiteral("\nv2_0\tv2_1");
+        failures += !require(copied == expectedTsv,
+                             "Ctrl+C on multi-cell grid selection must copy full TSV matrix");
+        wideDlg.hide();
+
+        // v6.5.0-5 audit regression: .bfcsession tableKeyColumn / Additional / Ignored remain
+        // canonical 0-based for full backwards compatibility with pre-v6.5.0 sessions.
+        TableCompareDialog compatDlg{QString(), QString()};
+        QJsonObject legacyState = compatDlg.sessionState();
+        legacyState.insert(QStringLiteral("tableKeyColumn"), 0);              // legacy col 1
+        legacyState.insert(QStringLiteral("tableAdditionalKeyColumns"), QStringLiteral("1, 2"));
+        legacyState.insert(QStringLiteral("tableIgnoredColumns"), QStringLiteral("3"));
+        QString compatErr;
+        failures += !require(compatDlg.restoreState(legacyState, &compatErr),
+                             "restoreState should accept legacy 0-based table column session fields");
+        auto* cKey = compatDlg.findChild<QSpinBox*>(QStringLiteral("tableKeyColumn"));
+        auto* cAdd = compatDlg.findChild<QLineEdit*>(QStringLiteral("tableAdditionalKeyColumns"));
+        auto* cIgn = compatDlg.findChild<QLineEdit*>(QStringLiteral("tableIgnoredColumns"));
+        const QJsonObject reSaved = compatDlg.sessionState();
+        failures += !require(
+            cKey && cKey->value() == 1
+                && cAdd && cAdd->text() == QStringLiteral("2, 3")
+                && cIgn && cIgn->text() == QStringLiteral("4")
+                && reSaved.value(QStringLiteral("tableKeyColumn")).toInt(-99) == 0
+                && reSaved.value(QStringLiteral("tableAdditionalKeyColumns")).toString() == QStringLiteral("1, 2")
+                && reSaved.value(QStringLiteral("tableIgnoredColumns")).toString() == QStringLiteral("3"),
+            "1-based table UI must round-trip canonical 0-based .bfcsession keys without shifting legacy sessions");
     }
 
     dialog.hide();

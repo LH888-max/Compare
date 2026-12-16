@@ -141,10 +141,56 @@ int main(int argc, char* argv[])
 
         textmerge::TextMergeOptions anchoredOpts;
         anchoredOpts.lookaheadLines = 2;
-        const auto unanchored = textmerge::mergeTextFiles(base, left, right, anchoredOpts);
-        failures += !require(unanchored.ok && !unanchored.clean,
-                             "without manual anchor, a 10-line shift beyond lookahead=2 should conflict");
+        const auto autoAligned = textmerge::mergeTextFiles(base, left, right, anchoredOpts);
+        failures += !require(autoAligned.ok && autoAligned.clean
+                             && autoAligned.mergedText.contains("left-ins-9\nanchor-target\ntail-right\n")
+                             && autoAligned.summary.autoLeftCount == 1
+                             && autoAligned.summary.autoRightCount == 1,
+                             "Patience/Myers engine should cleanly align shifts beyond lookahead=2 without manual anchor");
 
+        // v6.5.0-3: Large 250-line insertion + 120-line deletion (far beyond old 64-line window)
+        {
+            QByteArray bigBase;
+            for (int i = 0; i < 160; ++i) {
+                bigBase += "base-line-" + QByteArray::number(i) + "\n";
+            }
+            QByteArray bigLeft;
+            for (int i = 0; i < 20; ++i) {
+                bigLeft += "base-line-" + QByteArray::number(i) + "\n";
+            }
+            for (int i = 0; i < 250; ++i) {
+                bigLeft += "left-inserted-" + QByteArray::number(i) + "\n";
+            }
+            for (int i = 20; i < 160; ++i) {
+                bigLeft += "base-line-" + QByteArray::number(i) + "\n";
+            }
+            QByteArray bigRight;
+            for (int i = 0; i < 30; ++i) {
+                bigRight += "base-line-" + QByteArray::number(i) + "\n";
+            }
+            for (int i = 150; i < 160; ++i) {
+                bigRight += "base-line-" + QByteArray::number(i) + "\n";
+            }
+            bigRight += "right-tail-edit\n";
+            const QString bBig = directory.filePath(QStringLiteral("big-base.txt"));
+            const QString lBig = directory.filePath(QStringLiteral("big-left.txt"));
+            const QString rBig = directory.filePath(QStringLiteral("big-right.txt"));
+            failures += !require(writeFile(bBig, bigBase)
+                                 && writeFile(lBig, bigLeft)
+                                 && writeFile(rBig, bigRight),
+                                 "large-shift merge fixtures should be written");
+            const auto bigRes = textmerge::mergeTextFiles(bBig, lBig, rBig);
+            failures += !require(bigRes.ok && bigRes.clean
+                                 && bigRes.mergedText.contains("left-inserted-249\nbase-line-20\n")
+                                 && !bigRes.mergedText.contains("base-line-100\n")
+                                 && bigRes.mergedText.endsWith("base-line-159\nright-tail-edit\n")
+                                 && bigRes.summary.autoLeftCount >= 1
+                                 && bigRes.summary.autoRightCount >= 1
+                                 && !bigRes.sections.isEmpty(),
+                                 "250-line insertion and 120-line deletion must merge cleanly without losing sync");
+        }
+
+        // Manual anchor in 3-way merge pins specified lines and still merges cleanly
         textmerge::MergeAnchor pin;
         pin.rightSide = false;
         pin.baseLine = 4;
@@ -236,6 +282,75 @@ int main(int argc, char* argv[])
         failures += !require(twoClean.ok && twoClean.clean
                              && twoClean.mergedText == QByteArray("keep1\nleft-only\nkeep2\n"),
                              "2-way merge of identical files should succeed cleanly");
+
+        // v6.5.0-3: 2-way merge with manual anchors (disambiguating repeated lines + crossing rejection)
+        {
+            const QString aTwoL = directory.filePath(QStringLiteral("two-anchor-left.txt"));
+            const QString aTwoR = directory.filePath(QStringLiteral("two-anchor-right.txt"));
+            failures += !require(writeFile(aTwoL, "hdr\nsep\nA1\nsep\nA2\n")
+                                 && writeFile(aTwoR, "hdr\nB0\nsep\nB1\nsep\nA2\n"),
+                                 "2-way anchor fixtures should be written");
+            textmerge::TextMergeOptions twoAnchorOpts;
+            twoAnchorOpts.anchors.append(textmerge::MergeAnchor{true, 2, 5});
+            const auto twoAnchored = textmerge::mergeTextFiles(QString(), aTwoL, aTwoR, twoAnchorOpts);
+            failures += !require(twoAnchored.ok && !twoAnchored.clean
+                                 && twoAnchored.conflicts.size() == 2
+                                 && twoAnchored.mergedText.contains("sep\n"),
+                                 "2-way merge should honor manual anchors splitting around pinned lines");
+
+            textmerge::TextMergeOptions twoCrossOpts;
+            twoCrossOpts.anchors.append(textmerge::MergeAnchor{true, 2, 5});
+            twoCrossOpts.anchors.append(textmerge::MergeAnchor{true, 4, 3});
+            const auto twoCross = textmerge::mergeTextFiles(QString(), aTwoL, aTwoR, twoCrossOpts);
+            failures += !require(!twoCross.ok && twoCross.error.contains(QString::fromUtf8("交叉")),
+                                 "2-way merge must reject crossing manual anchors");
+        }
+
+        // v6.5.0-3: Section metadata & summary completeness across all 5 SectionSource types
+        {
+            const QString sBase = directory.filePath(QStringLiteral("sec-base.txt"));
+            const QString sLeft = directory.filePath(QStringLiteral("sec-left.txt"));
+            const QString sRight = directory.filePath(QStringLiteral("sec-right.txt"));
+            failures += !require(writeFile(sBase, "c1\nl0\nc2\nr0\nc3\nb0\nc4\nx0\nc5\n")
+                                 && writeFile(sLeft, "c1\nL1\nc2\nr0\nc3\nBOTH\nc4\nXL\nc5\n")
+                                 && writeFile(sRight, "c1\nl0\nc2\nR1\nc3\nBOTH\nc4\nXR\nc5\n"),
+                                 "section metadata fixtures should be written");
+            const auto secRes = textmerge::mergeTextFiles(sBase, sLeft, sRight);
+            bool hasCommon = false, hasLeft = false, hasRight = false, hasBothSame = false, hasConflict = false;
+            quint64 coveredBytes = 0;
+            for (const auto& sec : secRes.sections) {
+                coveredBytes += sec.outputLength;
+                if (sec.source == textmerge::SectionSource::Common) hasCommon = true;
+                else if (sec.source == textmerge::SectionSource::Left) hasLeft = true;
+                else if (sec.source == textmerge::SectionSource::Right) hasRight = true;
+                else if (sec.source == textmerge::SectionSource::BothSame) hasBothSame = true;
+                else if (sec.source == textmerge::SectionSource::Conflict) hasConflict = true;
+            }
+            failures += !require(secRes.ok && !secRes.clean
+                                 && hasCommon && hasLeft && hasRight && hasBothSame && hasConflict
+                                 && secRes.summary.autoLeftCount == 1
+                                 && secRes.summary.autoRightCount == 1
+                                 && secRes.summary.autoBothSameCount == 1
+                                 && secRes.summary.conflictCount == 1
+                                 && coveredBytes == static_cast<quint64>(secRes.mergedText.size()),
+                                 "3-way merge sections and summary should classify all 5 sources and cover 100% of merged output");
+
+            // P0 #4 regression: no orphan newline bytes when ensureBreak fires after EOF-without-LF section
+            const QString nbB = directory.filePath(QStringLiteral("nb-base.txt"));
+            const QString nbL = directory.filePath(QStringLiteral("nb-left.txt"));
+            const QString nbR = directory.filePath(QStringLiteral("nb-right.txt"));
+            failures += !require(writeFile(nbB, "x\nb\n")
+                                 && writeFile(nbL, "x\na")
+                                 && writeFile(nbR, "x\nb\nc\n"),
+                                 "no-LF ensureBreak fixtures should be written");
+            const auto nbRes = textmerge::mergeTextFiles(nbB, nbL, nbR);
+            quint64 nbCovered = 0;
+            for (const auto& s : nbRes.sections) nbCovered += s.outputLength;
+            failures += !require(nbRes.ok && nbRes.clean
+                                 && nbRes.mergedText == QByteArray("x\na\nc\n")
+                                 && nbCovered == static_cast<quint64>(nbRes.mergedText.size()),
+                                 "ensureBreak newline must belong to preceding section with 100% contiguous byte coverage");
+        }
     }
 
     if (failures == 0) std::cout << "All text merger tests passed" << std::endl;

@@ -10,6 +10,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
+#include <QDropEvent>
 #include <QEventLoop>
 #include <QFile>
 #include <QImage>
@@ -17,6 +18,7 @@
 #include <QLineEdit>
 #include <QItemSelectionModel>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QMenu>
 #include <QMenuBar>
 #include <QPlainTextEdit>
@@ -963,6 +965,219 @@ int main(int argc, char* argv[])
                              "context menu Copy To Left action should trigger and settle");
         failures += !require(QFileInfo::exists(fLeft + QStringLiteral("/ctx_right_only.txt")),
                              "context menu Copy To Left must copy right file to left directory");
+    }
+
+    // --- v6.5.0-4: Directory aggregation, center status spine, set-as-base + breadcrumbs,
+    //               instant quick exclude (no disk rescan), F2 inline rename, and cross-side drag/drop ---
+    {
+        QTemporaryDir expDir;
+        failures += !require(expDir.isValid(), "v6.5.0-4 explorer temp dir");
+        const QString eLeft = expDir.filePath(QStringLiteral("left"));
+        const QString eRight = expDir.filePath(QStringLiteral("right"));
+        QDir().mkpath(eLeft + QStringLiteral("/eq_dir"));
+        QDir().mkpath(eRight + QStringLiteral("/eq_dir"));
+        QDir().mkpath(eLeft + QStringLiteral("/diff_dir"));
+        QDir().mkpath(eRight + QStringLiteral("/diff_dir"));
+        QDir().mkpath(eLeft + QStringLiteral("/left_only_dir"));
+        failures += !require(
+            writeFile(eLeft + QStringLiteral("/eq_dir/same.txt"), QByteArray("1234"))
+                && writeFile(eRight + QStringLiteral("/eq_dir/same.txt"), QByteArray("1234"))
+                && writeFile(eLeft + QStringLiteral("/diff_dir/a.txt"), QByteArray("left-a"))
+                && writeFile(eRight + QStringLiteral("/diff_dir/a.txt"), QByteArray("right-a"))
+                && writeFile(eLeft + QStringLiteral("/diff_dir/noise.log"), QByteArray("log1"))
+                && writeFile(eRight + QStringLiteral("/diff_dir/noise.log"), QByteArray("log2"))
+                && writeFile(eLeft + QStringLiteral("/left_only_dir/only.txt"), QByteArray("orphan"))
+                && writeFile(eLeft + QStringLiteral("/drag_copy.txt"), QByteArray("drag-copy"))
+                && writeFile(eLeft + QStringLiteral("/drag_move.txt"), QByteArray("drag-move"))
+                && writeFile(eLeft + QStringLiteral("/rename_me.txt"), QByteArray("rename-body")),
+            "v6.5.0-4 explorer fixtures should be written");
+
+        FolderCompareDialog expDialog;
+        expDialog.resize(960, 620);
+        expDialog.show();
+        expDialog.setInputPath(false, eLeft);
+        expDialog.setInputPath(true, eRight);
+        expDialog.recompare();
+        failures += !require(QTest::qWaitFor([&expDialog]() { return !expDialog.busy(); }, 5000),
+                             "v6.5.0-4 explorer comparison should finish");
+
+        auto* spine = expDialog.findChild<QWidget*>(QStringLiteral("folderStatusSpine"));
+        auto* crumbBar = expDialog.findChild<QWidget*>(QStringLiteral("folderBreadcrumbBar"));
+        auto* eTable = expDialog.findChild<QTableView*>(QStringLiteral("folderResults"));
+        auto* eRightTable = expDialog.findChild<QTableView*>(QStringLiteral("folderRightResults"));
+        auto* eExclude = expDialog.findChild<QLineEdit*>(QStringLiteral("folderExcludePatterns"));
+        failures += !require(spine && spine->isVisible() && crumbBar && crumbBar->isVisible()
+                             && eTable && eRightTable && eExclude,
+                             "status spine and breadcrumb bar should exist and be visible");
+
+        // Verify directory aggregation (status, counts, total bytes, and center spine symbols)
+        int eqDirRow = -1, diffDirRow = -1, leftDirRow = -1;
+        for (int r = 0; r < eTable->model()->rowCount(); ++r) {
+            if (eTable->model()->index(r, 0).data(Qt::UserRole).toInt() != -1) continue;
+            const QString dirRel = eTable->model()->index(r, 0).data(Qt::UserRole + 2).toString();
+            if (dirRel == QLatin1String("eq_dir")) eqDirRow = r;
+            else if (dirRel == QLatin1String("diff_dir")) diffDirRow = r;
+            else if (dirRel == QLatin1String("left_only_dir")) leftDirRow = r;
+        }
+        QString eqSym, diffSym, leftSym;
+        if (spine && eqDirRow >= 0 && diffDirRow >= 0 && leftDirRow >= 0) {
+            QMetaObject::invokeMethod(spine, "symbolAtRow", Qt::DirectConnection,
+                                      Q_RETURN_ARG(QString, eqSym), Q_ARG(int, eqDirRow));
+            QMetaObject::invokeMethod(spine, "symbolAtRow", Qt::DirectConnection,
+                                      Q_RETURN_ARG(QString, diffSym), Q_ARG(int, diffDirRow));
+            QMetaObject::invokeMethod(spine, "symbolAtRow", Qt::DirectConnection,
+                                      Q_RETURN_ARG(QString, leftSym), Q_ARG(int, leftDirRow));
+        }
+        failures += !require(
+            eqDirRow >= 0 && diffDirRow >= 0 && leftDirRow >= 0
+                && eqSym == QStringLiteral("=")
+                && diffSym == QString::fromUtf8("≠")
+                && leftSym == QString::fromUtf8("→")
+                && eTable->model()->index(eqDirRow, 2).data().toString() == QStringLiteral("4 B")
+                && eTable->model()->index(diffDirRow, 1).data().toString().contains(QString::fromUtf8("2 项"))
+                && eTable->model()->index(leftDirRow, 1).data(PairedResultView::MissingSideRole).toInt() == 2,
+            "directory rows should aggregate child counts, sizes, statuses, and center spine symbols");
+
+        // Subfolder "Set as Base Folder" + clickable breadcrumb return to root
+        failures += !require(expDialog.setSubfolderAsBase(QStringLiteral("diff_dir")),
+                             "setSubfolderAsBase(diff_dir) should start subfolder comparison");
+        failures += !require(QTest::qWaitFor([&expDialog]() { return !expDialog.busy(); }, 5000),
+                             "subfolder comparison should complete");
+        QStringList segs;
+        if (crumbBar) {
+            QMetaObject::invokeMethod(crumbBar, "segments", Qt::DirectConnection,
+                                      Q_RETURN_ARG(QStringList, segs));
+        }
+        failures += !require(segs.size() == 2 && segs.last() == QStringLiteral("diff_dir")
+                             && expDialog.findByRel(QStringLiteral("a.txt")).valid()
+                             && !expDialog.findByRel(QStringLiteral("eq_dir/same.txt")).valid(),
+                             "Set as Base Folder should scope comparison to subfolder and show breadcrumb trail");
+
+        auto* rootCrumbBtn = crumbBar ? crumbBar->findChild<QToolButton*>(QStringLiteral("folderBreadcrumbSeg_0")) : nullptr;
+        failures += !require(rootCrumbBtn && rootCrumbBtn->isEnabled(),
+                             "breadcrumb root segment should be clickable");
+        if (rootCrumbBtn) {
+            rootCrumbBtn->click();
+            failures += !require(QTest::qWaitFor([&expDialog]() { return !expDialog.busy(); }, 5000),
+                                 "clicking root breadcrumb should recompare root");
+        }
+        failures += !require(expDialog.findByRel(QStringLiteral("eq_dir/same.txt")).valid(),
+                             "returning via breadcrumb should restore root folder comparison");
+
+        // Context-menu quick exclude WITHOUT full disk rescan
+        failures += !require(writeFile(eLeft + QStringLiteral("/unscanned_probe.txt"), QByteArray("probe")),
+                             "write post-compare disk probe");
+        failures += !require(expDialog.applyQuickExclude(QStringLiteral("*.log"))
+                             && !expDialog.busy()
+                             && eExclude->text().contains(QStringLiteral("*.log"))
+                             && !expDialog.findByRel(QStringLiteral("diff_dir/noise.log")).valid()
+                             && !expDialog.findByRel(QStringLiteral("unscanned_probe.txt")).valid(),
+                             "quick exclude should filter in-memory immediately without rescanning disk");
+
+        // F2 inline rename on rename_me.txt
+        int renRow = -1;
+        for (int r = 0; r < eTable->model()->rowCount(); ++r) {
+            const int ei = eTable->model()->index(r, 0).data(Qt::UserRole).toInt();
+            if (ei >= 0 && eTable->model()->index(r, 1).data().toString().contains(QStringLiteral("rename_me.txt"))) {
+                renRow = r;
+                break;
+            }
+        }
+        failures += !require(renRow >= 0 && expDialog.beginInlineRename(renRow, false),
+                             "beginInlineRename should arm inline editing for rename_me.txt");
+        if (renRow >= 0) {
+            const QModelIndex editIdx = eTable->model()->index(renRow, 1);
+            failures += !require((eTable->model()->flags(editIdx) & Qt::ItemIsEditable) != 0
+                                 && eTable->model()->data(editIdx, Qt::EditRole).toString() == QStringLiteral("rename_me.txt"),
+                                 "armed inline rename cell should be editable with bare filename");
+            eTable->model()->setData(editIdx, QStringLiteral("renamed_f2.txt"), Qt::EditRole);
+            failures += !require(QTest::qWaitFor([&]() {
+                return !expDialog.busy()
+                    && QFileInfo::exists(eLeft + QStringLiteral("/renamed_f2.txt"))
+                    && !QFileInfo::exists(eLeft + QStringLiteral("/rename_me.txt"));
+            }, 5000),
+                                 "inline F2 rename should rename file on disk without confirmation dialog");
+        }
+
+        // Cross-side drag-and-drop copy (real QDropEvent) & move (Shift)
+        const auto selectFileRow = [&](const QString& name) -> bool {
+            for (int r = 0; r < eTable->model()->rowCount(); ++r) {
+                if (eTable->model()->index(r, 0).data(Qt::UserRole).toInt() >= 0
+                    && eTable->model()->index(r, 1).data().toString().contains(name)) {
+                    eTable->selectRow(r);
+                    QApplication::processEvents();
+                    return true;
+                }
+            }
+            return false;
+        };
+        if (selectFileRow(QStringLiteral("drag_copy.txt"))) {
+            eRightTable->viewport()->setAcceptDrops(true);
+            // Cross-window drop (foreign dialog token) must be rejected
+            QMimeData foreignMime;
+            foreignMime.setData(QStringLiteral("application/x-compare-folder-rows"),
+                                QByteArray("999999:1"));
+            QDragEnterEvent foreignEnter(QPoint(10, 10), Qt::CopyAction | Qt::MoveAction,
+                                         &foreignMime, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(eRightTable->viewport(), &foreignEnter);
+            failures += !require(!foreignEnter.isAccepted(),
+                                 "cross-window folder drag enter must be rejected");
+            QDropEvent foreignDrop(QPointF(10, 10), Qt::CopyAction | Qt::MoveAction,
+                                   &foreignMime, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(eRightTable->viewport(), &foreignDrop);
+            failures += !require(!foreignDrop.isAccepted(),
+                                 "cross-window folder drop must be rejected");
+
+            QMimeData mime;
+            mime.setData(QStringLiteral("application/x-compare-folder-rows"),
+                         QByteArray::number(reinterpret_cast<quintptr>(&expDialog)) + ":1");
+            QDragEnterEvent enterEv(QPoint(10, 10), Qt::CopyAction | Qt::MoveAction,
+                                    &mime, Qt::LeftButton, Qt::NoModifier);
+            QDropEvent dropEv(QPointF(10, 10), Qt::CopyAction | Qt::MoveAction,
+                              &mime, Qt::LeftButton, Qt::NoModifier);
+            QTimer confirmGuard;
+            confirmGuard.setInterval(15);
+            QObject::connect(&confirmGuard, &QTimer::timeout, [&]() {
+                if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                    if (auto* yesBtn = box->button(QMessageBox::Yes)) yesBtn->click();
+                }
+            });
+            confirmGuard.start();
+            QApplication::sendEvent(eRightTable->viewport(), &enterEv);
+            QApplication::sendEvent(eRightTable->viewport(), &dropEv);
+            QApplication::processEvents();
+            const bool settled = QTest::qWaitFor([&]() {
+                return !expDialog.busy() && !QApplication::activeModalWidget()
+                    && QFileInfo::exists(eRight + QStringLiteral("/drag_copy.txt"));
+            }, 5000);
+            confirmGuard.stop();
+            eRightTable->viewport()->setAcceptDrops(false);
+            failures += !require(enterEv.isAccepted() && dropEv.isAccepted() && settled
+                                 && QFileInfo::exists(eLeft + QStringLiteral("/drag_copy.txt"))
+                                 && QFileInfo::exists(eRight + QStringLiteral("/drag_copy.txt")),
+                                 "cross-side drop event should copy file from left to right");
+        }
+        if (selectFileRow(QStringLiteral("drag_move.txt"))) {
+            QTimer confirmGuard;
+            confirmGuard.setInterval(15);
+            QObject::connect(&confirmGuard, &QTimer::timeout, [&]() {
+                if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                    if (auto* yesBtn = box->button(QMessageBox::Yes)) yesBtn->click();
+                }
+            });
+            confirmGuard.start();
+            failures += !require(expDialog.handleCrossSideDrop(1, 2, true),
+                                 "cross-side move drop should trigger move operation");
+            const bool settled = QTest::qWaitFor([&]() {
+                return !expDialog.busy() && !QApplication::activeModalWidget()
+                    && QFileInfo::exists(eRight + QStringLiteral("/drag_move.txt"));
+            }, 5000);
+            confirmGuard.stop();
+            failures += !require(settled
+                                 && !QFileInfo::exists(eLeft + QStringLiteral("/drag_move.txt"))
+                                 && QFileInfo::exists(eRight + QStringLiteral("/drag_move.txt")),
+                                 "cross-side Shift-drop should move file from left to right");
+        }
     }
 
     if (failures == 0) {

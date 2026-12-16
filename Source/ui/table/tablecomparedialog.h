@@ -170,6 +170,8 @@ private:
     QLineEdit* rightEdit_;
     QPushButton* leftButton_;
     QPushButton* rightButton_;
+    QLabel* xlsxSheetLabel_ = nullptr;
+    QLabel* rightSheetLabel_ = nullptr;
     QComboBox* xlsxSheetCombo_;
     QComboBox* rightSheetCombo_;
     QComboBox* mergeModeCombo_;

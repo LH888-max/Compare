@@ -106,7 +106,7 @@ void TextCompareDialog::updateCopyActions()
     const QPair<int, int> section = currentDifferenceSection();
     const bool hasSection = section.first >= 0 && section.second > 0;
     const bool enabled = hasSection && comparisonAvailable_ && previewDocumentsLoaded_
-        && !maxDifferencesReached_ && !isComparisonRunning();
+        && !maxDifferencesReached_ && !isComparisonRunning() && !inlineRecomparePending_;
     QString reason;
     if (!hasSection) {
         reason = text("选择一处差异后复制当前连续差异段");
@@ -117,7 +117,7 @@ void TextCompareDialog::updateCopyActions()
     } else if (inlineEditing_) {
         reason = text("当前连续差异段包含 %1 行；单击即可就地采纳（Ctrl+Z 撤销）").arg(section.second);
     } else {
-        reason = text("当前连续差异段包含 %1 行；在有界编辑器中检查并保存").arg(section.second);
+        reason = text("当前连续差异段包含 %1 行；将在主窗格编辑并可保存").arg(section.second);
     }
     copyButton_->setEnabled(enabled);
     copyButton_->setToolTip(reason);
@@ -143,8 +143,8 @@ void TextCompareDialog::updateCopyActions()
                 ? text("当前结果只保留了部分差异，不能安全复制差异段")
                 : (inlineEditing_
                        ? text("此连续差异段包含 %1 行；单击即可就地采纳").arg(sectionLength)
-                       : text("此连续差异段包含 %1 行；在有界编辑器中检查并保存").arg(sectionLength));
-            const bool markerEnabled = !maxDifferencesReached_ && !isComparisonRunning();
+                       : text("此连续差异段包含 %1 行；单击即可在主窗格采纳").arg(sectionLength));
+            const bool markerEnabled = !maxDifferencesReached_ && !isComparisonRunning() && !inlineRecomparePending_;
             leftMarkers.append({differenceBlockA_.value(row, -1), row, markerEnabled,
                                 text("将此差异段复制到右侧。") + markerReason});
             rightMarkers.append({differenceBlockB_.value(row, -1), row, markerEnabled,
@@ -154,8 +154,6 @@ void TextCompareDialog::updateCopyActions()
     }
     leftPreview_->setCopyActions(leftMarkers);
     rightPreview_->setCopyActions(rightMarkers);
-    gutter_->setCopyEnabled(comparisonAvailable_ && previewDocumentsLoaded_
-                            && !maxDifferencesReached_ && !isComparisonRunning());
 }
 
 void TextCompareDialog::startCompare()
@@ -202,6 +200,11 @@ void TextCompareDialog::startCompare()
     overview_->setProperty("textOverviewLineBased", false);
     overview_->setProperty("textOverviewUnitCount", QVariant::fromValue(quint64(0)));
     gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
+    cancelLargeFileWindow();
+    invalidateInlineDiffCache();
+    inlineRecomparePending_ = false;
+    largeWindowTargetBlockA_ = -1;
+    largeWindowTargetBlockB_ = -1;
     comparisonAvailable_ = false;
     previewDocumentsLoaded_ = false;
     currentDifference_ = -1;
@@ -326,6 +329,7 @@ void TextCompareDialog::cancelCompare()
 
 void TextCompareDialog::requestCancel()
 {
+    cancelLargeFileWindow();
     if (alignController_) alignController_->cancelAsyncRecompare();
     if (!isComparisonRunning()) {
         return;
@@ -470,9 +474,11 @@ void TextCompareDialog::comparisonCompleted(
     if (autoLiveEdit) {
         attachAutoLiveEdit(equal);
     }
+    syncLineEndingsToPreviews();
     gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
     showDifferencePreview(differences_.isEmpty() ? -1 : 0);
     applyPreviewFilter(previewFilter_);
+    scheduleWrapHeightSync();
     progressBar_->setValue(maxDifferencesReached && comparedOptions_.stopAfterMaxDifferences
                                ? progressBar_->value()
                                : 1000);
@@ -734,15 +740,16 @@ void TextCompareDialog::setRunning(bool running)
     if (printPreviewAction_) printPreviewAction_->setEnabled(canPrint());
     if (exportPdfAction_) exportPdfAction_->setEnabled(canPrint());
     editButton_->setEnabled(!running);
-    previousSectionAction_->setEnabled(!running && !differences_.isEmpty());
-    nextSectionAction_->setEnabled(!running && !differences_.isEmpty());
-    previousDifferenceAction_->setEnabled(!running && !differences_.isEmpty());
-    nextDifferenceAction_->setEnabled(!running && !differences_.isEmpty());
+    previousSectionAction_->setEnabled(!running && !inlineRecomparePending_ && !differences_.isEmpty());
+    nextSectionAction_->setEnabled(!running && !inlineRecomparePending_ && !differences_.isEmpty());
+    previousDifferenceAction_->setEnabled(!running && !inlineRecomparePending_ && !differences_.isEmpty());
+    nextDifferenceAction_->setEnabled(!running && !inlineRecomparePending_ && !differences_.isEmpty());
     differenceListButton_->setEnabled(!running && comparisonAvailable_ && !differences_.isEmpty());
     for (QAction* action : filterActions_) {
         action->setEnabled(!running && comparisonAvailable_);
     }
-    overview_->setEnabled(!running && comparisonAvailable_ && !differences_.isEmpty());
+    overview_->setEnabled(!running && comparisonAvailable_
+                          && (!differences_.isEmpty() || !previewDocumentsLoaded_));
     progressBar_->setVisible(running);
     setInlineDirty();
     updateCopyActions();

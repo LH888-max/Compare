@@ -1,4 +1,6 @@
 #include "textmergedialog.h"
+#include "textfindbar.h"
+#include "textmergewidgets.h"
 #include "bfc_ui_test_support.h"
 
 #include <QAbstractButton>
@@ -11,9 +13,11 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTableWidget>
@@ -127,8 +131,12 @@ int main(int argc, char* argv[])
         QStringLiteral("useRightConflictButton"));
     QPushButton* useBoth = dialog.findChild<QPushButton*>(
         QStringLiteral("useBothConflictButton"));
+    QPushButton* useBothRightFirst = dialog.findChild<QPushButton*>(
+        QStringLiteral("useBothRightFirstConflictButton"));
     QLabel* conflictPosition = dialog.findChild<QLabel*>(
         QStringLiteral("conflictPositionLabel"));
+    QLabel* mergeSummary = dialog.findChild<QLabel*>(
+        QStringLiteral("mergeSummaryLabel"));
     QSplitter* contentSplitter = dialog.findChild<QSplitter*>(
         QStringLiteral("mergeContentSplitter"));
     QSplitter* sourceSplitter = dialog.findChild<QSplitter*>(
@@ -146,7 +154,8 @@ int main(int argc, char* argv[])
         QStringLiteral("mergeRulesWidget"));
     failures += !require(mergeButton && output && conflicts && saveButton
                          && previousConflict && nextConflict && conflictPosition
-                         && useBase && useLeft && useRight && useBoth
+                         && useBase && useLeft && useRight && useBoth && useBothRightFirst
+                         && mergeSummary
                          && basePreview && leftPreview && rightPreview && contentSplitter
                          && sourceSplitter && outputPane
                          && basePathField && leftPathField && rightPathField
@@ -224,10 +233,13 @@ int main(int argc, char* argv[])
                          && !previousConflict->isEnabled() && !nextConflict->isEnabled()
                          && useBase->isEnabled() && useLeft->isEnabled()
                          && useRight->isEnabled() && useBoth->isEnabled()
+                         && useBothRightFirst->isEnabled()
                          && isInside(dialog, previousConflict)
                          && isInside(dialog, nextConflict)
                          && isInside(dialog, useBase) && isInside(dialog, useLeft)
                          && isInside(dialog, useRight) && isInside(dialog, useBoth)
+                         && isInside(dialog, useBothRightFirst)
+                         && mergeSummary->text().contains(QStringLiteral("冲突"))
                          && !output->extraSelections().isEmpty(),
                          "current conflict should be highlighted with complete actions inside the compact window");
     if (!captureDir.isEmpty()) {
@@ -398,6 +410,9 @@ int main(int argc, char* argv[])
     resolveSingleConflict(QStringLiteral("useBothConflictButton"),
                           QStringLiteral("alpha\nleft\nright\nomega\n"),
                           "adopting both should append right content after left content");
+    resolveSingleConflict(QStringLiteral("useBothRightFirstConflictButton"),
+                          QStringLiteral("alpha\nright\nleft\nomega\n"),
+                          "adopting right-then-left should append left content after right content");
 
     const QString multiBase = directory.filePath(QStringLiteral("multi-base.txt"));
     const QString multiLeft = directory.filePath(QStringLiteral("multi-left.txt"));
@@ -649,6 +664,294 @@ int main(int argc, char* argv[])
                              && directSaved && savedSignalPath == boundOut
                              && savedContent == QStringLiteral("head\nalpha-left\ntail\n"),
                              "TextMergeDialog should mount line-number gutters on all 4 panes and save directly to bound outputPath");
+    }
+
+    // v6.5.0-3: Gutter source-bar click adoption, full-doc source diff tint, synchronized scroll,
+    // >1 MiB full source preview (no 1 MiB truncation), Ctrl+F search/replace, and 2-way anchors UI.
+    {
+        // 1. Gutter click adoption on both auto-merged section and conflict section + Ctrl+Z undo
+        const QString gBase = directory.filePath(QStringLiteral("gutter-base.txt"));
+        const QString gLeft = directory.filePath(QStringLiteral("gutter-left.txt"));
+        const QString gRight = directory.filePath(QStringLiteral("gutter-right.txt"));
+        failures += !require(writeFile(gBase, "common1\nauto-base\ncommon2\nconf-base\ncommon3\n")
+                             && writeFile(gLeft, "common1\nauto-left\ncommon2\nconf-left\ncommon3\n")
+                             && writeFile(gRight, "common1\nauto-base\ncommon2\nconf-right\ncommon3\n"),
+                             "v6.5.0-3 gutter fixtures should be written");
+        TextMergeDialog gDlg(gBase, gLeft, gRight);
+        gDlg.resize(960, 640);
+        gDlg.show();
+        app.processEvents();
+        gDlg.startMerge();
+        timer.restart();
+        while (timer.elapsed() < 5000 && gDlg.busy()) {
+            app.processEvents();
+            QThread::msleep(5);
+        }
+        auto* gOut = qobject_cast<MergeCodeEdit*>(
+            gDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit")));
+        auto* gLeftEd = qobject_cast<MergeCodeEdit*>(
+            gDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeLeftPreview")));
+        auto* gRightEd = qobject_cast<MergeCodeEdit*>(
+            gDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeRightPreview")));
+        auto* gSummary = gDlg.findChild<QLabel*>(QStringLiteral("mergeSummaryLabel"));
+        failures += !require(gOut && gOut->sourceBarEnabled() && gOut->gutterWidget()
+                             && gLeftEd && !gLeftEd->extraSelections().isEmpty()
+                             && gRightEd && !gRightEd->extraSelections().isEmpty()
+                             && gSummary && gSummary->text().contains(QStringLiteral("自动合并 1")),
+                             "source panes should show full-doc diff tints and output should enable source bar with summary");
+
+        const auto clickGutter = [&](int blockNum, int col) {
+            const QRect cell = gOut->sourceBarCellRect(blockNum, col);
+            if (!cell.isValid()) return false;
+            const QPoint pt = cell.center();
+            QMouseEvent press(QEvent::MouseButtonPress, pt, gOut->gutterWidget()->mapToGlobal(pt),
+                              Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(gOut->gutterWidget(), &press);
+            app.processEvents();
+            return true;
+        };
+        // Line 1 (0-based) is the auto-merged "auto-left" section; clicking Base col (1) switches it to "auto-base"
+        failures += !require(clickGutter(1, 1)
+                             && gOut->toPlainText().contains(QStringLiteral("common1\nauto-base\ncommon2\n")),
+                             "clicking Base source bar on an auto-merged block should switch it to base content");
+        // P0 #2 regression: Ctrl+Z after gutter switch on non-conflict section must keep gutter clickable!
+        gOut->undo();
+        app.processEvents();
+        failures += !require(gOut->toPlainText().contains(QStringLiteral("common1\nauto-left\ncommon2\n"))
+                             && gOut->sectionIndexAtBlock(1) >= 0
+                             && clickGutter(1, 1)
+                             && gOut->toPlainText().contains(QStringLiteral("common1\nauto-base\ncommon2\n")),
+                             "undo on non-conflict gutter choice must not invert section bounds or break subsequent clicks");
+        // Clicking Left col (0) switches it back to "auto-left"
+        failures += !require(clickGutter(1, 0)
+                             && gOut->toPlainText().contains(QStringLiteral("common1\nauto-left\ncommon2\n")),
+                             "clicking Left source bar should switch block back to left content");
+        // Line 3 (0-based) starts the conflict block; clicking Right col (2) resolves conflict to "conf-right"
+        failures += !require(clickGutter(3, 2)
+                             && gOut->toPlainText() == QStringLiteral("common1\nauto-left\ncommon2\nconf-right\ncommon3\n")
+                             && gSummary->text().contains(QStringLiteral("待解 0")),
+                             "clicking Right source bar on conflict block should resolve conflict and update summary");
+        // Ctrl+Z undo restores conflict markers
+        gOut->undo();
+        app.processEvents();
+        failures += !require(gOut->toPlainText().contains(QStringLiteral("<<<<<<< LEFT"))
+                             && gSummary->text().contains(QStringLiteral("待解 1")),
+                             "undo after gutter resolution must restore conflict markers and summary count");
+
+        // 2. P0 #1 & P1 #6 regression: Ctrl+F advances across matches while focus stays in findBar_; read-only scope refuses replace
+        auto* findAct = gDlg.findChild<QAction*>(QStringLiteral("mergeFindAction"));
+        auto* findBar = gDlg.findChild<TextFindBar*>(QStringLiteral("mergeFindBar"));
+        failures += !require(findAct && findBar, "merge find action and find bar should exist");
+        findAct->trigger();
+        app.processEvents();
+        findBar->setNeedle(QStringLiteral("common"));
+        QMetaObject::invokeMethod(&gDlg, "runFind", Qt::DirectConnection, Q_ARG(bool, false));
+        app.processEvents();
+        auto* findStatus = findBar->findChild<QLabel*>(QStringLiteral("textFindStatus"));
+        const QString firstStatus = findStatus ? findStatus->text() : QString();
+        QMetaObject::invokeMethod(&gDlg, "runFind", Qt::DirectConnection, Q_ARG(bool, false));
+        app.processEvents();
+        const QString secondStatus = findStatus ? findStatus->text() : QString();
+        failures += !require(findBar->isVisible()
+                             && firstStatus.startsWith(QStringLiteral("1 / "))
+                             && secondStatus.startsWith(QStringLiteral("2 / ")),
+                             "Ctrl+F must advance from match 1 to match 2 even while focus remains in findBar");
+
+        // Read-only source scope must NOT silently mutate outputEdit_ on replace
+        const QString outBeforeReadOnlyReplace = gOut->toPlainText();
+        findBar->setCustomScopes({
+            {QString::fromUtf8("全部窗格"), 0},
+            {QString::fromUtf8("合并结果"), 1},
+            {QString::fromUtf8("左侧修改"), 2},
+            {QString::fromUtf8("基准文件"), 3},
+            {QString::fromUtf8("右侧修改"), 4}
+        }, 2);
+        QMetaObject::invokeMethod(&gDlg, "runReplace", Qt::DirectConnection, Q_ARG(bool, true));
+        app.processEvents();
+        failures += !require(gOut->toPlainText() == outBeforeReadOnlyReplace
+                             && findStatus->text().contains(QString::fromUtf8("只读")),
+                             "runReplace must refuse read-only source scope without modifying outputEdit");
+
+        // P0 #3 regression: substring conflict undo must re-attach exact conflict #1 (never conflict #0)
+        {
+            const QString sB = directory.filePath(QStringLiteral("sub-base.txt"));
+            const QString sL = directory.filePath(QStringLiteral("sub-left.txt"));
+            const QString sR = directory.filePath(QStringLiteral("sub-right.txt"));
+            failures += !require(writeFile(sB, "a\nc0\nb\nc1\nd\n")
+                                 && writeFile(sL, "a\nfoo\nb\nfoo_2\nd\n")
+                                 && writeFile(sR, "a\nbar\nb\nbar_2\nd\n"),
+                                 "substring conflict fixtures should be written");
+            TextMergeDialog subDlg(sB, sL, sR);
+            subDlg.resize(960, 640);
+            subDlg.show();
+            app.processEvents();
+            subDlg.startMerge();
+            timer.restart();
+            while (timer.elapsed() < 5000 && subDlg.busy()) {
+                app.processEvents();
+                QThread::msleep(5);
+            }
+            auto* subOut = subDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
+            auto* subUseLeft = subDlg.findChild<QPushButton*>(QStringLiteral("useLeftConflictButton"));
+            auto* subUseRight = subDlg.findChild<QPushButton*>(QStringLiteral("useRightConflictButton"));
+            subUseLeft->click();
+            app.processEvents();
+            subUseRight->click();
+            app.processEvents();
+            subOut->undo();
+            app.processEvents();
+            subUseLeft->click();
+            app.processEvents();
+            failures += !require(subOut->toPlainText() == QStringLiteral("a\nfoo\nb\nfoo_2\nd\n"),
+                                 "undoing conflict #1 whose text is a superstring of conflict #0 must re-attach conflict #1");
+        }
+
+        // P0 #4 UI regression: switching preceding no-LF section to Base must not inject double newline
+        {
+            const QString nlB = directory.filePath(QStringLiteral("ui-nl-base.txt"));
+            const QString nlL = directory.filePath(QStringLiteral("ui-nl-left.txt"));
+            const QString nlR = directory.filePath(QStringLiteral("ui-nl-right.txt"));
+            failures += !require(writeFile(nlB, "x\nb\n")
+                                 && writeFile(nlL, "x\na")
+                                 && writeFile(nlR, "x\nb\nc\n"),
+                                 "no-LF UI gutter fixtures should be written");
+            TextMergeDialog nlDlg(nlB, nlL, nlR);
+            nlDlg.resize(960, 640);
+            nlDlg.show();
+            app.processEvents();
+            nlDlg.startMerge();
+            timer.restart();
+            while (timer.elapsed() < 5000 && nlDlg.busy()) {
+                app.processEvents();
+                QThread::msleep(5);
+            }
+            auto* nlOut = qobject_cast<MergeCodeEdit*>(
+                nlDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit")));
+            const QRect cell = nlOut ? nlOut->sourceBarCellRect(1, 1) : QRect();
+            if (cell.isValid()) {
+                const QPoint pt = cell.center();
+                QMouseEvent press(QEvent::MouseButtonPress, pt, nlOut->gutterWidget()->mapToGlobal(pt),
+                                  Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(nlOut->gutterWidget(), &press);
+                app.processEvents();
+            }
+            failures += !require(nlOut && nlOut->toPlainText() == QStringLiteral("x\nb\nc\n"),
+                                 "gutter switching no-LF section to Base must not double the trailing newline");
+        }
+
+        // 3. Synchronized source scrolling across large 160-line insertion offset
+        QByteArray syncBase;
+        QByteArray syncLeft;
+        QByteArray syncRight;
+        for (int i = 0; i < 120; ++i) syncBase += "b-line-" + QByteArray::number(i) + "\n";
+        for (int i = 0; i < 10; ++i) syncLeft += "b-line-" + QByteArray::number(i) + "\n";
+        for (int i = 0; i < 160; ++i) syncLeft += "left-only-" + QByteArray::number(i) + "\n";
+        for (int i = 10; i < 120; ++i) syncLeft += "b-line-" + QByteArray::number(i) + "\n";
+        syncRight = syncBase;
+        const QString sB = directory.filePath(QStringLiteral("sync-base.txt"));
+        const QString sL = directory.filePath(QStringLiteral("sync-left.txt"));
+        const QString sR = directory.filePath(QStringLiteral("sync-right.txt"));
+        failures += !require(writeFile(sB, syncBase) && writeFile(sL, syncLeft) && writeFile(sR, syncRight),
+                             "sync scroll fixtures should be written");
+        TextMergeDialog syncDlg(sB, sL, sR);
+        syncDlg.resize(960, 640);
+        syncDlg.show();
+        app.processEvents();
+        syncDlg.startMerge();
+        timer.restart();
+        while (timer.elapsed() < 5000 && syncDlg.busy()) {
+            app.processEvents();
+            QThread::msleep(5);
+        }
+        auto* sLeftEd = syncDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeLeftPreview"));
+        auto* sBaseEd = syncDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeBasePreview"));
+        auto* sRightEd = syncDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeRightPreview"));
+        // Scroll Left to line 200 (which corresponds to base/right line ~40, NOT line 200!)
+        sLeftEd->verticalScrollBar()->setValue(200);
+        app.processEvents();
+        const int baseScrollVal = sBaseEd->verticalScrollBar()->value();
+        const int rightScrollVal = sRightEd->verticalScrollBar()->value();
+        failures += !require(baseScrollVal >= 30 && baseScrollVal <= 50
+                             && rightScrollVal >= 30 && rightScrollVal <= 50,
+                             "synchronized source scroll should map across large 160-line insertion offset");
+
+        // 4. >1.2 MiB source preview must NOT truncate at 1 MiB
+        QByteArray bigData;
+        bigData.reserve(1300 * 1024);
+        const QByteArray chunk = QByteArray("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ--\n");
+        while (bigData.size() < 1250 * 1024) bigData.append(chunk);
+        bigData.append("TAIL_MARKER_BEYOND_1MIB\n");
+        const QString bigPath = directory.filePath(QStringLiteral("over1mib.txt"));
+        failures += !require(writeFile(bigPath, bigData), "over-1MiB fixture should be written");
+        TextMergeDialog bigDlg(QString(), bigPath, bigPath);
+        bigDlg.show();
+        app.processEvents();
+        auto* bigLeftEd = bigDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeLeftPreview"));
+        const QString bigText = bigLeftEd ? bigLeftEd->toPlainText() : QString();
+        failures += !require(bigText.contains(QStringLiteral("TAIL_MARKER_BEYOND_1MIB"))
+                             && !bigText.contains(QStringLiteral("1 MiB")),
+                             "source preview must load files larger than 1 MiB completely without 1 MiB truncation");
+
+        // 5. 2-way merge manual anchor UI (left <-> right)
+        const QString twL = directory.filePath(QStringLiteral("tw-ui-left.txt"));
+        const QString twR = directory.filePath(QStringLiteral("tw-ui-right.txt"));
+        failures += !require(writeFile(twL, "h\ns\nL1\ns\nend\n")
+                             && writeFile(twR, "h\nR0\ns\nR1\ns\nend\n"),
+                             "2-way UI anchor fixtures should be written");
+        TextMergeDialog twAnchorDlg(QString(), twL, twR);
+        twAnchorDlg.show();
+        app.processEvents();
+        QString twErr;
+        const bool twOk = twAnchorDlg.addAnchor(true, 2, 5, &twErr);
+        const bool twCross = !twAnchorDlg.addAnchor(true, 4, 3, &twErr);
+        const bool twEofRejected = !twAnchorDlg.addAnchor(true, 6, 6, &twErr);
+        failures += !require(twOk && twCross && twEofRejected && twAnchorDlg.anchorCount() == 1,
+                             "2-way merge UI should allow left-to-right anchors, reject crossing and trailing-EOF-empty-block anchors");
+
+        // 6. v6.5.0-5 audit regression: failed re-merge must NOT clobber loaded UTF-8-BOM/CRLF encoding on Save
+        const QString encBase = directory.filePath(QStringLiteral("enc-base.txt"));
+        const QString encLeft = directory.filePath(QStringLiteral("enc-left.txt"));
+        const QString encRight = directory.filePath(QStringLiteral("enc-right.txt"));
+        const QString encOut = directory.filePath(QStringLiteral("enc-out.txt"));
+        const QByteArray bom("\xEF\xBB\xBF", 3);
+        failures += !require(writeFile(encBase, bom + "line1\r\nline2\r\n")
+                             && writeFile(encLeft, bom + "line1\r\nleft2\r\n")
+                             && writeFile(encRight, bom + "line1\r\nline2\r\n"),
+                             "UTF-8 BOM CRLF merge fixtures should be written");
+        TextMergeDialog encDlg(encBase, encLeft, encRight);
+        encDlg.setOutputPath(encOut);
+        encDlg.show();
+        app.processEvents();
+        encDlg.startMerge();
+        timer.restart();
+        while (timer.elapsed() < 5000 && encDlg.busy()) {
+            app.processEvents();
+            QThread::msleep(5);
+        }
+        // Trigger a failing re-merge (missing right file) while existing result stays loaded
+        QFile::remove(encRight);
+        QTimer dismissFailedBox;
+        dismissFailedBox.setInterval(15);
+        QObject::connect(&dismissFailedBox, &QTimer::timeout, [&]() {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                box->accept();
+            }
+        });
+        dismissFailedBox.start();
+        encDlg.startMerge();
+        timer.restart();
+        while (timer.elapsed() < 5000 && (encDlg.busy() || QApplication::activeModalWidget())) {
+            app.processEvents();
+            QThread::msleep(5);
+        }
+        dismissFailedBox.stop();
+        failures += !require(encDlg.saveUnsavedChanges(),
+                             "saving previously merged text after a failed re-merge should succeed");
+        QFile savedOut(encOut);
+        failures += !require(savedOut.open(QIODevice::ReadOnly), "open saved BOM/CRLF merge output");
+        const QByteArray savedBytes = savedOut.readAll();
+        failures += !require(savedBytes.startsWith(bom) && savedBytes.contains("\r\n"),
+                             "failed re-merge must preserve previously detected BOM and CRLF line endings");
     }
 
     if (failures == 0) std::cout << "All text merge dialog tests passed" << std::endl;

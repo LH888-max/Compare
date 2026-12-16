@@ -313,6 +313,14 @@ quint64 HexViewWidget::visibleByteCount() const
     return visibleLines() * static_cast<quint64>(bytesPerLine_);
 }
 
+void HexViewWidget::setBookmarks(const QVector<quint64>& logicalOffsets)
+{
+    bookmarks_ = logicalOffsets;
+    std::sort(bookmarks_.begin(), bookmarks_.end());
+    bookmarks_.erase(std::unique(bookmarks_.begin(), bookmarks_.end()), bookmarks_.end());
+    viewport()->update();
+}
+
 void HexViewWidget::setDifferenceRanges(const QVector<QPair<quint64, quint64> >& ranges)
 {
     differenceRanges_ = ranges;

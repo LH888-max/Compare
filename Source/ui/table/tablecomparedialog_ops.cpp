@@ -32,19 +32,53 @@
 
 using tableui::text;
 
+namespace {
+
+QString shiftColumnListText(const QString& raw, int delta)
+{
+    const QString trimmed = raw.trimmed();
+    if (trimmed.isEmpty()) return QString();
+    QString normalized = trimmed;
+    normalized.replace(QLatin1Char(';'), QLatin1Char(','));
+    normalized.replace(QLatin1Char(' '), QLatin1Char(','));
+    const QStringList parts = normalized.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    QStringList out;
+    out.reserve(parts.size());
+    for (const QString& part : parts) {
+        bool ok = false;
+        const int val = part.toInt(&ok);
+        if (!ok) {
+            out.append(part);
+            continue;
+        }
+        const int shifted = val + delta;
+        if (delta < 0 && val < 1) {
+            out.append(part);
+        } else if (delta > 0 && val < 0) {
+            out.append(part);
+        } else {
+            out.append(QString::number(shifted));
+        }
+    }
+    return out.join(QStringLiteral(", "));
+}
+
+} // namespace
+
 QJsonObject TableCompareDialog::sessionState() const
 {
+    const int canonicalKeyColumn = keyColumnSpin_->value() > 0 ? (keyColumnSpin_->value() - 1) : -1;
     QJsonObject state{
         {QStringLiteral("tableLeftPath"), leftEdit_->text()},
         {QStringLiteral("tableRightPath"), rightEdit_->text()},
         {QStringLiteral("tableDelimiter"), delimiterCombo_->currentIndex()},
         {QStringLiteral("tableHasHeader"), headerCheck_->isChecked()},
         {QStringLiteral("tableAlignColumns"), alignColumnsCheck_->isChecked()},
-        {QStringLiteral("tableKeyColumn"), keyColumnSpin_->value()},
-        {QStringLiteral("tableAdditionalKeyColumns"), additionalKeyColumnsEdit_->text()},
+        {QStringLiteral("tableKeyColumn"), canonicalKeyColumn},
+        {QStringLiteral("tableAdditionalKeyColumns"), shiftColumnListText(additionalKeyColumnsEdit_->text(), -1)},
         {QStringLiteral("tableIgnoreWhitespace"), whitespaceCheck_->isChecked()},
         {QStringLiteral("tableIgnoreCase"), caseCheck_->isChecked()},
-        {QStringLiteral("tableIgnoredColumns"), ignoredColumnsEdit_->text()},
+        {QStringLiteral("tableIgnoredColumns"), shiftColumnListText(ignoredColumnsEdit_->text(), -1)},
         {QStringLiteral("tableColumnMapping"), columnMappingEdit_->text()},
         {QStringLiteral("tableColumnRules"), columnRulesEdit_->text()},
         {QStringLiteral("tableNumericTolerance"), numericToleranceSpin_->value()},
@@ -85,11 +119,14 @@ bool TableCompareDialog::restoreState(const QJsonObject& state, QString* error)
     delimiterCombo_->setCurrentIndex(state.value(QStringLiteral("tableDelimiter")).toInt());
     headerCheck_->setChecked(state.value(QStringLiteral("tableHasHeader")).toBool());
     alignColumnsCheck_->setChecked(state.value(QStringLiteral("tableAlignColumns")).toBool());
-    keyColumnSpin_->setValue(state.value(QStringLiteral("tableKeyColumn")).toInt(-1));
-    additionalKeyColumnsEdit_->setText(state.value(QStringLiteral("tableAdditionalKeyColumns")).toString());
+    const int canonicalKeyColumn = state.value(QStringLiteral("tableKeyColumn")).toInt(-1);
+    keyColumnSpin_->setValue(canonicalKeyColumn >= 0 ? qBound(1, canonicalKeyColumn + 1, 4096) : 0);
+    additionalKeyColumnsEdit_->setText(
+        shiftColumnListText(state.value(QStringLiteral("tableAdditionalKeyColumns")).toString(), +1));
     whitespaceCheck_->setChecked(state.value(QStringLiteral("tableIgnoreWhitespace")).toBool());
     caseCheck_->setChecked(state.value(QStringLiteral("tableIgnoreCase")).toBool());
-    ignoredColumnsEdit_->setText(state.value(QStringLiteral("tableIgnoredColumns")).toString());
+    ignoredColumnsEdit_->setText(
+        shiftColumnListText(state.value(QStringLiteral("tableIgnoredColumns")).toString(), +1));
     if (state.contains(QStringLiteral("tableColumnMapping"))) {
         columnMappingEdit_->setText(state.value(QStringLiteral("tableColumnMapping")).toString());
     }
@@ -127,7 +164,7 @@ bool TableCompareDialog::restoreState(const QJsonObject& state, QString* error)
 
 void TableCompareDialog::updateSortControls()
 {
-    const bool hasKey = keyColumnSpin_->value() >= 0
+    const bool hasKey = keyColumnSpin_->value() > 0
         || !additionalKeyColumnsEdit_->text().trimmed().isEmpty();
     if (!hasKey && sortCheck_->isChecked()) {
         sortCheck_->setChecked(false);
@@ -187,8 +224,19 @@ void TableCompareDialog::refreshXlsxSheets()
     const QString prevRight = rightSheetCombo_->isEnabled() ? rightSheetCombo_->currentText() : QString();
     QStringList leftSheets;
     QStringList rightSheets;
-    populateSide(xlsxSheetCombo_, leftEdit_->text().trimmed(), &leftSheets);
-    populateSide(rightSheetCombo_, rightEdit_->text().trimmed(), &rightSheets);
+    const QString leftPathRaw = leftEdit_->text().trimmed();
+    const QString rightPathRaw = rightEdit_->text().trimmed();
+    const bool showSheetRow = xlsxcompare::isXlsxPath(leftPathRaw)
+        || xlsxcompare::isXlsxPath(rightPathRaw)
+        || htmltable::isHtmlPath(leftPathRaw)
+        || htmltable::isHtmlPath(rightPathRaw);
+    if (xlsxSheetLabel_) xlsxSheetLabel_->setVisible(showSheetRow);
+    if (rightSheetLabel_) rightSheetLabel_->setVisible(showSheetRow);
+    xlsxSheetCombo_->setVisible(showSheetRow);
+    rightSheetCombo_->setVisible(showSheetRow);
+
+    populateSide(xlsxSheetCombo_, leftPathRaw, &leftSheets);
+    populateSide(rightSheetCombo_, rightPathRaw, &rightSheets);
 
     if (!leftSheets.isEmpty() && !rightSheets.isEmpty()
         && !leftSheets.contains(prevLeft) && !rightSheets.contains(prevRight)) {
@@ -227,7 +275,7 @@ void TableCompareDialog::startCompare()
     const bool rightXlsx = xlsxcompare::isXlsxPath(rightPath);
 
     tablecompare::TableCompareOptions options;
-    options.keyColumn = keyColumnSpin_->value();
+    options.keyColumn = keyColumnSpin_->value() > 0 ? (keyColumnSpin_->value() - 1) : -1;
     QString optionsError;
     if (!parseKeyColumns(&options.keyColumns, &optionsError)) {
         QMessageBox::warning(this, text("表格规则无效"), optionsError);
@@ -580,7 +628,7 @@ void TableCompareDialog::setRunning(bool running)
     columnRulesEdit_->setEnabled(!running);
     numericToleranceSpin_->setEnabled(!running);
     dateTimeToleranceSpin_->setEnabled(!running);
-    const bool hasKey = keyColumnSpin_->value() >= 0
+    const bool hasKey = keyColumnSpin_->value() > 0
         || !additionalKeyColumnsEdit_->text().trimmed().isEmpty();
     sortCheck_->setEnabled(!running && hasKey);
     sortMemorySpin_->setEnabled(!running && hasKey && sortCheck_->isChecked());
@@ -665,15 +713,17 @@ bool TableCompareDialog::parseKeyColumns(QVector<int>* columns, QString* error) 
     input.replace(QLatin1Char(';'), QLatin1Char(','));
     input.replace(QLatin1Char(' '), QLatin1Char(','));
     const QStringList values = input.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    const int primaryZeroBased = keyColumnSpin_->value() > 0 ? (keyColumnSpin_->value() - 1) : -1;
     for (int i = 0; i < values.size(); ++i) {
         bool ok = false;
-        const int column = values.at(i).toInt(&ok);
-        if (!ok || column < 0 || column > 4095 || columns->contains(column)
-            || column == keyColumnSpin_->value()) {
-            *error = text("附加关键列必须是 0 到 4095 之间且不重复的列编号，以逗号分隔。");
+        const int columnOne = values.at(i).toInt(&ok);
+        const int columnZero = columnOne - 1;
+        if (!ok || columnOne < 1 || columnOne > 4096 || columns->contains(columnZero)
+            || columnZero == primaryZeroBased) {
+            *error = text("附加关键列必须是 1 到 4096 之间且不重复的列编号（从 1 开始），以逗号分隔。");
             return false;
         }
-        columns->append(column);
+        columns->append(columnZero);
     }
     return true;
 }
@@ -689,16 +739,17 @@ bool TableCompareDialog::parseIgnoredColumns(const QVector<int>& keyColumns,
     const QStringList values = input.split(QLatin1Char(','), Qt::SkipEmptyParts);
     for (int i = 0; i < values.size(); ++i) {
         bool ok = false;
-        const int column = values.at(i).toInt(&ok);
-        if (!ok || column < 0 || column > 4095 || columns->contains(column)) {
-            *error = text("忽略列必须是 0 到 4095 之间且不重复的列编号，以逗号分隔。");
+        const int columnOne = values.at(i).toInt(&ok);
+        const int columnZero = columnOne - 1;
+        if (!ok || columnOne < 1 || columnOne > 4096 || columns->contains(columnZero)) {
+            *error = text("忽略列必须是 1 到 4096 之间且不重复的列编号（从 1 开始），以逗号分隔。");
             return false;
         }
-        if (keyColumns.contains(column)) {
+        if (keyColumns.contains(columnZero)) {
             *error = text("关键列不能同时设为忽略列。");
             return false;
         }
-        columns->insert(column);
+        columns->insert(columnZero);
     }
     return true;
 }

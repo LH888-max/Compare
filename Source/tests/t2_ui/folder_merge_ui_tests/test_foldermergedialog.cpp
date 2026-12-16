@@ -6,7 +6,9 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QLabel>
 #include <QLineEdit>
+#include <QProcess>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -86,5 +88,46 @@ int main(int argc, char** argv)
     if (!dialog.markRelativePathMerged(QStringLiteral("c1.txt"), mergedFile)) return 1;
     filterCombo->setCurrentIndex(2); // Merged filter
     QCoreApplication::processEvents();
-    return table->rowCount() == 1 ? 0 : 1;
+    if (table->rowCount() != 1) return 1;
+
+    // v6.5.0-4: Filter patterns, symlink/junction skip without aborting batch, and session round-trip
+    const QString extDir = temp.filePath(QStringLiteral("ext_target"));
+    QDir().mkpath(extDir);
+    if (!writeFile(left + QStringLiteral("/skip_me.tmp"), "tmp")
+        || !writeFile(extDir + QStringLiteral("/ext.txt"), "ext")) return 1;
+    const QString junctionPath = QDir::toNativeSeparators(left + QStringLiteral("/junc_dir"));
+    QProcess::execute(QStringLiteral("cmd.exe"),
+                      {QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"),
+                       junctionPath, QDir::toNativeSeparators(extDir)});
+
+    auto* includeEdit = dialog.findChild<QLineEdit*>(QStringLiteral("folderMergeIncludePatterns"));
+    auto* excludeEdit = dialog.findChild<QLineEdit*>(QStringLiteral("folderMergeExcludePatterns"));
+    auto* statusLbl = dialog.findChild<QLabel*>(QStringLiteral("folderMergeStatus"));
+    if (!includeEdit || !excludeEdit || !statusLbl) return 1;
+    filterCombo->setCurrentIndex(0);
+    includeEdit->setText(QStringLiteral("*.txt"));
+    excludeEdit->setText(QStringLiteral("*.tmp"));
+    if (!QMetaObject::invokeMethod(&dialog, "analyze", Qt::DirectConnection)) return 1;
+    timer.restart();
+    while (dialog.busy() && timer.elapsed() < 5000) {
+        QCoreApplication::processEvents();
+        QThread::msleep(10);
+    }
+    QCoreApplication::processEvents();
+    const bool junctionCreated = QFileInfo::exists(left + QStringLiteral("/junc_dir"));
+    if (junctionCreated) {
+        QProcess::execute(QStringLiteral("cmd.exe"),
+                          {QStringLiteral("/c"), QStringLiteral("rmdir"), junctionPath});
+    }
+    if (dialog.busy() || table->rowCount() != 3) return 1;
+    if (junctionCreated && !statusLbl->text().contains(QString::fromUtf8("符号链接"))) return 1;
+
+    const QJsonObject st = dialog.sessionState();
+    FolderMergeDialog restored;
+    QString err;
+    if (!restored.restoreState(st, &err)) return 1;
+    auto* rInc = restored.findChild<QLineEdit*>(QStringLiteral("folderMergeIncludePatterns"));
+    auto* rExc = restored.findChild<QLineEdit*>(QStringLiteral("folderMergeExcludePatterns"));
+    return (rInc && rInc->text() == QStringLiteral("*.txt")
+            && rExc && rExc->text() == QStringLiteral("*.tmp")) ? 0 : 1;
 }

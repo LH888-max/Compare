@@ -2,6 +2,7 @@
 #include "tablegridview.h"
 #include "tableresultmodel.h"
 
+#include "apptheme.h"
 #include "asynctaskhost.h"
 #include "htmltableparser.h"
 #include "pairedresultview.h"
@@ -158,7 +159,7 @@ bool TableCompareDialog::ignoreDataColumn(int columnIndex, bool triggerRecompare
         statusLabel_->setText(err);
         return false;
     }
-    if (keyColumnSpin_->value() >= 0) keys.prepend(keyColumnSpin_->value());
+    if (keyColumnSpin_->value() > 0) keys.prepend(keyColumnSpin_->value() - 1);
     if (keys.contains(columnIndex)) {
         statusLabel_->setText(text("关键列不能同时设为忽略列。"));
         return false;
@@ -173,7 +174,7 @@ bool TableCompareDialog::ignoreDataColumn(int columnIndex, bool triggerRecompare
         QList<int> sorted(ignored.begin(), ignored.end());
         std::sort(sorted.begin(), sorted.end());
         QStringList parts;
-        for (int c : sorted) parts.append(QString::number(c));
+        for (int c : sorted) parts.append(QString::number(c + 1));
         ignoredColumnsEdit_->setText(parts.join(QLatin1Char(',')));
     }
     if (triggerRecompare && canRecompare()
@@ -238,8 +239,9 @@ void TableCompareDialog::updateCellDetail()
 
     const QStringList& headers = model_->headers();
     const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-    const QColor leftTint = dark ? QColor(68, 30, 36) : QColor(255, 224, 228);
-    const QColor rightTint = dark ? QColor(24, 54, 38) : QColor(220, 245, 228);
+    const QColor diffTint = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
+    const QColor leftTint = diffTint;
+    const QColor rightTint = diffTint;
 
     const QVector<int>& cols = !diff->changedColumns.isEmpty()
         ? diff->changedColumns

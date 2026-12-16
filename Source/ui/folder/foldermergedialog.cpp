@@ -7,6 +7,7 @@
 #include "workflowux.h"
 
 #include <QAction>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
@@ -25,6 +26,7 @@
 #include <QSizePolicy>
 #include <QTableWidget>
 #include <QTableWidgetItem>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -73,6 +75,10 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
       skipChoiceButton_(new QPushButton(text("跳过"), this)),
       filterCombo_(new QComboBox(this)),
       filterEdit_(new QLineEdit(this)),
+      rulesToggleButton_(new QToolButton(this)),
+      includeEdit_(new QLineEdit(text("*"), this)),
+      excludeEdit_(new QLineEdit(this)),
+      hiddenCheck_(new QCheckBox(text("包含隐藏文件"), this)),
       summaryLabel_(nullptr),
       progressBar_(nullptr),
       table_(new QTableWidget(this)),
@@ -156,10 +162,39 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     commands->addButton(baseChoiceButton_, ResponsiveCommandBar::Secondary);
     commands->addButton(rightChoiceButton_, ResponsiveCommandBar::Secondary);
     commands->addButton(skipChoiceButton_, ResponsiveCommandBar::WideOnly);
+    rulesToggleButton_->setObjectName(QStringLiteral("folderMergeRulesToggle"));
+    rulesToggleButton_->setText(text("过滤规则"));
+    rulesToggleButton_->setProperty("sectionToggle", true);
+    rulesToggleButton_->setCheckable(true);
+    rulesToggleButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    rulesToggleButton_->setArrowType(Qt::RightArrow);
+    commands->addButton(rulesToggleButton_, ResponsiveCommandBar::Secondary, text("规则"));
+
+    includeEdit_->setObjectName(QStringLiteral("folderMergeIncludePatterns"));
+    includeEdit_->setPlaceholderText(text("包含规则，如 *.cpp;*.h"));
+    excludeEdit_->setObjectName(QStringLiteral("folderMergeExcludePatterns"));
+    excludeEdit_->setPlaceholderText(text("排除规则，如 .git;node_modules;*.tmp"));
+    hiddenCheck_->setObjectName(QStringLiteral("folderMergeIncludeHidden"));
+    hiddenCheck_->setChecked(true);
 
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
+    auto* advGrid = new QGridLayout(sessionAdvancedRow);
+    advGrid->setContentsMargins(6, 4, 6, 4);
+    advGrid->setHorizontalSpacing(6);
+    advGrid->setVerticalSpacing(4);
+    advGrid->addWidget(new QLabel(text("包含规则"), sessionAdvancedRow), 0, 0);
+    advGrid->addWidget(includeEdit_, 0, 1);
+    advGrid->addWidget(new QLabel(text("排除规则"), sessionAdvancedRow), 0, 2);
+    advGrid->addWidget(excludeEdit_, 0, 3);
+    advGrid->addWidget(hiddenCheck_, 0, 4);
+    advGrid->setColumnStretch(1, 1);
+    advGrid->setColumnStretch(3, 1);
     sessionAdvancedRow->setVisible(false);
+    connect(rulesToggleButton_, &QToolButton::toggled, this, [this, sessionAdvancedRow](bool checked) {
+        sessionAdvancedRow->setVisible(checked);
+        rulesToggleButton_->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
+    });
 
     table_->setColumnCount(3);
     table_->setHorizontalHeaderLabels({text("相对路径"), text("三方状态"), text("采用选择")});
@@ -281,19 +316,33 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
 
     executeButton_->setEnabled(false);
     executeAction_->setEnabled(false);
-    for (QLineEdit* edit : {leftEdit_, baseEdit_, rightEdit_, outputEdit_}) {
+    for (QLineEdit* edit : {leftEdit_, baseEdit_, rightEdit_, outputEdit_, includeEdit_, excludeEdit_}) {
         connect(edit, &QLineEdit::textChanged, this, &FolderMergeDialog::notifyInputsChanged);
     }
-    for (QLineEdit* edit : {leftEdit_, baseEdit_, rightEdit_}) {
-        connect(edit, &QLineEdit::textChanged, this, [this]() {
-            if (restoring_) return;
-            if (!entries_.isEmpty()) {
-                entries_.clear();
-                table_->setRowCount(0);
-                executeButton_->setEnabled(false);
-                executeAction_->setEnabled(false);
-                summaryLabel_->setText(text("输入文件夹路径已变更，请重新分析三方差异。"));
+    connect(hiddenCheck_, &QCheckBox::toggled, this, &FolderMergeDialog::notifyInputsChanged);
+    for (QLineEdit* edit : {includeEdit_, excludeEdit_}) {
+        connect(edit, &QLineEdit::returnPressed, this, [this]() {
+            if (!leftEdit_->text().trimmed().isEmpty()
+                && !baseEdit_->text().trimmed().isEmpty()
+                && !rightEdit_->text().trimmed().isEmpty()) {
+                analyze();
             }
+        });
+    }
+    const auto invalidateAnalysis = [this](const QString& reason) {
+        if (restoring_) return;
+        if (!entries_.isEmpty()) {
+            entries_.clear();
+            lastSkippedSymlinks_ = 0;
+            table_->setRowCount(0);
+            executeButton_->setEnabled(false);
+            executeAction_->setEnabled(false);
+            summaryLabel_->setText(reason);
+        }
+    };
+    for (QLineEdit* edit : {leftEdit_, baseEdit_, rightEdit_}) {
+        connect(edit, &QLineEdit::textChanged, this, [invalidateAnalysis]() {
+            invalidateAnalysis(text("输入文件夹路径已变更，请重新分析三方差异。"));
         });
         connect(edit, &QLineEdit::returnPressed, this, [this]() {
             if (!leftEdit_->text().trimmed().isEmpty()
@@ -303,6 +352,14 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
             }
         });
     }
+    for (QLineEdit* edit : {includeEdit_, excludeEdit_}) {
+        connect(edit, &QLineEdit::textChanged, this, [invalidateAnalysis]() {
+            invalidateAnalysis(text("过滤规则已变更，请重新分析三方差异。"));
+        });
+    }
+    connect(hiddenCheck_, &QCheckBox::toggled, this, [invalidateAnalysis](bool) {
+        invalidateAnalysis(text("隐藏文件选项已变更，请重新分析三方差异。"));
+    });
     connect(outputEdit_, &QLineEdit::textChanged, this, [this]() {
         if (!restoring_ && !entries_.isEmpty()) updateSummary();
     });
@@ -331,7 +388,8 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     const auto jumpConflict = [this](int dir) {
         const int rows = table_->rowCount();
         if (rows <= 0) return;
-        const int start = table_->currentRow();
+        const int rawCur = table_->currentRow();
+        const int start = (rawCur < 0) ? (dir > 0 ? -1 : rows) : rawCur;
         for (int step = 1; step <= rows; ++step) {
             const int r = (start + dir * step + rows * 2) % rows;
             const QTableWidgetItem* item = table_->item(r, 0);
@@ -340,19 +398,22 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
                 && (entries_.at(ei).choice == foldermerge::Unresolved
                     || entries_.at(ei).status == foldermerge::Conflict
                     || entries_.at(ei).status == foldermerge::AddedConflict
-                    || entries_.at(ei).status == foldermerge::DeleteConflict)) {
+                    || entries_.at(ei).status == foldermerge::DeleteConflict
+                    || entries_.at(ei).status == foldermerge::ReadError)) {
                 table_->selectRow(r);
                 table_->scrollToItem(table_->item(r, 0));
                 return;
             }
         }
     };
-    auto* prevConflictSc = new QShortcut(QKeySequence(Qt::Key_F7), this);
-    prevConflictSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(prevConflictSc, &QShortcut::activated, this, [jumpConflict]() { jumpConflict(-1); });
-    auto* nextConflictSc = new QShortcut(QKeySequence(Qt::Key_F8), this);
-    nextConflictSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(nextConflictSc, &QShortcut::activated, this, [jumpConflict]() { jumpConflict(1); });
+    auto* prevConflictAct = new QAction(text("上一处冲突"), this);
+    workflowux::bindCustomShortcut(prevConflictAct, QStringLiteral("prevDiff"), QKeySequence(Qt::Key_F7));
+    addAction(prevConflictAct);
+    connect(prevConflictAct, &QAction::triggered, this, [jumpConflict]() { jumpConflict(-1); });
+    auto* nextConflictAct = new QAction(text("下一处冲突"), this);
+    workflowux::bindCustomShortcut(nextConflictAct, QStringLiteral("nextDiff"), QKeySequence(Qt::Key_F8));
+    addAction(nextConflictAct);
+    connect(nextConflictAct, &QAction::triggered, this, [jumpConflict]() { jumpConflict(1); });
     workflowux::installStandardShortcuts(this, analyzeButton_, cancelButton_);
     workflowux::installLinkedFontZoom(this, {table_});
     workflowux::setTabSequence({leftEdit_, leftBrowse, baseEdit_, baseBrowse,
@@ -392,6 +453,9 @@ void FolderMergeDialog::setRunning(bool running)
     skipChoiceButton_->setEnabled(!running);
     if (filterCombo_) filterCombo_->setEnabled(!running);
     if (filterEdit_) filterEdit_->setEnabled(!running);
+    if (includeEdit_) includeEdit_->setEnabled(!running);
+    if (excludeEdit_) excludeEdit_->setEnabled(!running);
+    if (hiddenCheck_) hiddenCheck_->setEnabled(!running);
     if (running) {
         executeButton_->setEnabled(false);
         executeAction_->setEnabled(false);
@@ -499,10 +563,22 @@ void FolderMergeDialog::dropFolders(const QStringList& paths, std::optional<int>
 
 QJsonObject FolderMergeDialog::sessionState() const
 {
-    return {{QStringLiteral("folderMergeLeftPath"), leftEdit_->text()},
-            {QStringLiteral("folderMergeBasePath"), baseEdit_->text()},
-            {QStringLiteral("folderMergeRightPath"), rightEdit_->text()},
-            {QStringLiteral("folderMergeOutputPath"), outputEdit_->text()}};
+    QJsonObject state{
+        {QStringLiteral("folderMergeLeftPath"), leftEdit_->text()},
+        {QStringLiteral("folderMergeBasePath"), baseEdit_->text()},
+        {QStringLiteral("folderMergeRightPath"), rightEdit_->text()},
+        {QStringLiteral("folderMergeOutputPath"), outputEdit_->text()}
+    };
+    if (includeEdit_ && includeEdit_->text().trimmed() != QStringLiteral("*")) {
+        state.insert(QStringLiteral("folderMergeIncludePatterns"), includeEdit_->text());
+    }
+    if (excludeEdit_ && !excludeEdit_->text().trimmed().isEmpty()) {
+        state.insert(QStringLiteral("folderMergeExcludePatterns"), excludeEdit_->text());
+    }
+    if (hiddenCheck_ && !hiddenCheck_->isChecked()) {
+        state.insert(QStringLiteral("folderMergeIncludeHidden"), false);
+    }
+    return state;
 }
 
 bool FolderMergeDialog::restoreState(const QJsonObject& state, QString* error)
@@ -513,6 +589,16 @@ bool FolderMergeDialog::restoreState(const QJsonObject& state, QString* error)
     baseEdit_->setText(state.value(QStringLiteral("folderMergeBasePath")).toString());
     rightEdit_->setText(state.value(QStringLiteral("folderMergeRightPath")).toString());
     outputEdit_->setText(state.value(QStringLiteral("folderMergeOutputPath")).toString());
+    if (includeEdit_) {
+        const QString inc = state.value(QStringLiteral("folderMergeIncludePatterns")).toString();
+        includeEdit_->setText(inc.isEmpty() ? QStringLiteral("*") : inc);
+    }
+    if (excludeEdit_) {
+        excludeEdit_->setText(state.value(QStringLiteral("folderMergeExcludePatterns")).toString());
+    }
+    if (hiddenCheck_) {
+        hiddenCheck_->setChecked(state.value(QStringLiteral("folderMergeIncludeHidden")).toBool(true));
+    }
     restoring_ = false;
     return true;
 }

@@ -483,7 +483,7 @@ void WindowTests::binaryReport()
                 ->text().contains(QStringLiteral("MiB/s")));
     QLabel* scope = dialog.findChild<QLabel*>(QStringLiteral("reportExportScope"));
     QVERIFY(scope != 0);
-    QVERIFY(scope->text().contains(QString::fromUtf8("当前有界保留")));
+    QVERIFY(scope->text().contains(QString::fromUtf8("当前保留的二进制差异")));
     QVERIFY(scope->text().contains(QString::fromUtf8("HTML、JSON、CSV、PDF")));
     QCOMPARE(dialog.findChild<QPushButton*>(QStringLiteral("printReportButton")), nullptr);
 

@@ -474,6 +474,94 @@ int main(int argc, char* argv[])
             "directory-segment excludePatterns should prune .git and node_modules subtrees cleanly");
     }
 
+    // v6.5.0-4: Multi-threaded concurrent scan/compare + streaming batch callback + directory summary
+    {
+        const QString mtLeft = directory.filePath(QStringLiteral("mtLeft"));
+        const QString mtRight = directory.filePath(QStringLiteral("mtRight"));
+        for (int d = 0; d < 8; ++d) {
+            for (int f = 0; f < 30; ++f) {
+                const QString rel = QStringLiteral("/dir_%1/sub/file_%2.txt").arg(d).arg(f);
+                const QByteArray payload = QByteArray("payload-") + QByteArray::number(d * 100 + f);
+                if (d == 0) {
+                    failures += !require(writeFile(mtLeft + rel, payload)
+                                         && writeFile(mtRight + rel, payload),
+                                         "mt equal fixture");
+                } else if (d == 1) {
+                    failures += !require(writeFile(mtLeft + rel, payload), "mt left-only fixture");
+                } else if (d == 2) {
+                    failures += !require(writeFile(mtRight + rel, payload), "mt right-only fixture");
+                } else {
+                    failures += !require(writeFile(mtLeft + rel, payload + "-L")
+                                         && writeFile(mtRight + rel, payload + "-R"),
+                                         "mt diff fixture");
+                }
+            }
+        }
+        foldercompare::FolderCompareOptions singleOpts;
+        singleOpts.maxThreads = 1;
+        const auto singleRes = foldercompare::compareFolders(mtLeft, mtRight, singleOpts);
+
+        foldercompare::FolderCompareOptions multiOpts;
+        multiOpts.maxThreads = 4;
+        int batchCallbacks = 0;
+        int streamedEntries = 0;
+        const auto multiRes = foldercompare::compareFolders(
+            mtLeft, mtRight, multiOpts,
+            foldercompare::CancelCallback(),
+            foldercompare::ProgressCallback(),
+            [&](const QVector<foldercompare::FolderEntry>& batch) {
+                ++batchCallbacks;
+                streamedEntries += batch.size();
+            });
+        failures += !require(singleRes.ok && multiRes.ok
+                             && singleRes.entries.size() == 240
+                             && multiRes.entries.size() == 240
+                             && batchCallbacks >= 2
+                             && streamedEntries == 240,
+                             "multi-threaded compare should stream batches and match total count");
+        bool orderMatch = (singleRes.entries.size() == multiRes.entries.size());
+        for (int i = 0; orderMatch && i < singleRes.entries.size(); ++i) {
+            if (singleRes.entries.at(i).relativePath != multiRes.entries.at(i).relativePath
+                || singleRes.entries.at(i).status != multiRes.entries.at(i).status) {
+                orderMatch = false;
+            }
+        }
+        failures += !require(orderMatch,
+                             "multi-threaded compare must produce identical deterministic order and status");
+
+        const auto summaries = foldercompare::summarizeDirectories(multiRes.entries);
+        const auto eqDir = summaries.value(QStringLiteral("dir_0"));
+        const auto leftOnlyDir = summaries.value(QStringLiteral("dir_1"));
+        const auto rightOnlyDir = summaries.value(QStringLiteral("dir_2"));
+        const auto diffDir = summaries.value(QStringLiteral("dir_3"));
+        failures += !require(eqDir.status == foldercompare::Equal
+                             && eqDir.leftFileCount == 30 && eqDir.rightFileCount == 30
+                             && eqDir.leftTotalBytes > 0 && eqDir.leftTotalBytes == eqDir.rightTotalBytes
+                             && leftOnlyDir.status == foldercompare::LeftOnly
+                             && leftOnlyDir.leftFileCount == 30 && leftOnlyDir.rightFileCount == 0
+                             && rightOnlyDir.status == foldercompare::RightOnly
+                             && rightOnlyDir.rightFileCount == 30 && rightOnlyDir.leftFileCount == 0
+                             && diffDir.status == foldercompare::Different
+                             && diffDir.diffCount == 30,
+                             "summarizeDirectories must aggregate child counts, byte totals, and statuses");
+
+        // v6.5.0-5 audit regression: trailing-slash dir patterns must match nested dirs & globs
+        // without falsely excluding a root-level file of the same name.
+        const QStringList dirPatterns = {
+            QStringLiteral("node_modules/"),
+            QStringLiteral("*.cache/"),
+            QStringLiteral("sub/[special]/")
+        };
+        failures += !require(
+            foldercompare::matchesPatterns(dirPatterns, QStringLiteral("pkg/node_modules/a.js"))
+                && foldercompare::matchesPatterns(dirPatterns, QStringLiteral("pkg/node_modules/"))
+                && !foldercompare::matchesPatterns(dirPatterns, QStringLiteral("node_modules"))
+                && foldercompare::matchesPatterns(dirPatterns, QStringLiteral("deep/tmp.cache/x.bin"))
+                && foldercompare::matchesPatterns(dirPatterns, QStringLiteral("sub/[special]/f.txt"))
+                && !foldercompare::matchesPatterns(dirPatterns, QStringLiteral("other/sub/[special]/f.txt")),
+            "trailing-slash directory patterns should match nested dirs/globs and anchored subpaths without matching root files");
+    }
+
     if (failures == 0) {
         std::cout << "All folder comparer tests passed" << std::endl;
     }

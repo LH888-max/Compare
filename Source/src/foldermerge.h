@@ -4,6 +4,7 @@
 #include "foldercopy.h"
 
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include <functional>
@@ -51,6 +52,14 @@ struct MergeEntry {
     QString detail;
 };
 
+struct MergeOptions {
+    qint64 blockSize = 8ll * 1024ll * 1024ll;
+    QStringList includePatterns = {QStringLiteral("*")};
+    QStringList excludePatterns;
+    bool includeHidden = true;
+    bool skipSymlinks = true;
+};
+
 struct MergeResult {
     MergeResult();
 
@@ -58,6 +67,10 @@ struct MergeResult {
     bool canceled;
     QString error;
     QVector<MergeEntry> entries;
+    int skippedSymlinks = 0;
+    QStringList skippedSymlinkPaths;
+    quint64 filesOpenedForCompare = 0;
+    quint64 bytesReadForCompare = 0;
 };
 
 struct MergePlan {
@@ -79,6 +92,12 @@ MergeResult analyzeFolders(const QString& leftRoot,
                            const QString& baseRoot,
                            const QString& rightRoot,
                            qint64 blockSize = 8ll * 1024ll * 1024ll,
+                           CancelCallback shouldCancel = CancelCallback());
+
+MergeResult analyzeFolders(const QString& leftRoot,
+                           const QString& baseRoot,
+                           const QString& rightRoot,
+                           const MergeOptions& options,
                            CancelCallback shouldCancel = CancelCallback());
 
 QString statusName(MergeStatus status);

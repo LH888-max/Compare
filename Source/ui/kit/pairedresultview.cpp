@@ -1,5 +1,4 @@
 #include "pairedresultview.h"
-#include "workflowux.h"
 #include "apptheme.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
@@ -343,8 +342,8 @@ protected:
         int currentY = -1;
         int currentH = 2;
         for (int row : diffRows_) {
-            const int y = lane.top() + row * lane.height() / rows;
-            const int nextY = lane.top() + (row + 1) * lane.height() / rows;
+            const int y = lane.top() + static_cast<int>(qint64(row) * lane.height() / rows);
+            const int nextY = lane.top() + static_cast<int>(qint64(row + 1) * lane.height() / rows);
             const int h = (std::max)(2, nextY - y);
             if (row == current) {
                 currentY = y;
@@ -361,11 +360,11 @@ protected:
             painter.fillRect(lane.left(), currentY, lane.width(), currentH, curColor);
         }
         QScrollBar* scroll = view_->verticalScrollBar();
-        const int range = scroll->maximum() - scroll->minimum() + scroll->pageStep();
+        const qint64 range = qint64(scroll->maximum()) - scroll->minimum() + scroll->pageStep();
         if (range > 0) {
-            const int top = lane.top() + (scroll->value() - scroll->minimum())
-                * lane.height() / range;
-            const int height = (std::max)(8, scroll->pageStep() * lane.height() / range);
+            const int top = lane.top() + static_cast<int>(
+                (qint64(scroll->value()) - scroll->minimum()) * lane.height() / range);
+            const int height = (std::max)(8, static_cast<int>(qint64(scroll->pageStep()) * lane.height() / range));
             painter.setPen(colors.color(QPalette::Mid));
             painter.drawRect(QRect(lane.left() - 2, top,
                                    lane.width() + 3,
@@ -380,8 +379,8 @@ protected:
         }
         const QRect lane = rect().adjusted(5, 2, -5, -2);
         const int approximate = qBound(0,
-            (event->position().toPoint().y() - lane.top()) * totalRows_
-                / (std::max)(1, lane.height()),
+            static_cast<int>(qint64(event->position().toPoint().y() - lane.top()) * totalRows_
+                / (std::max)(1, lane.height())),
             totalRows_ - 1);
         auto it = std::lower_bound(diffRows_.cbegin(), diffRows_.cend(), approximate);
         int bestRow = -1;
@@ -467,15 +466,15 @@ PairedResultView::PairedResultView(QWidget* parent)
     titles->addWidget(leftTitle_, 1);
     titles->addWidget(rightTitle_, 1);
 
-    QSplitter* splitter = new QSplitter(Qt::Horizontal, this);
-    splitter->setObjectName(QStringLiteral("pairedResultSplitter"));
-    splitter->setChildrenCollapsible(false);
-    splitter->setHandleWidth(6);
-    splitter->setOpaqueResize(true);
-    splitter->addWidget(leftView_);
-    splitter->addWidget(rightView_);
-    splitter->setStretchFactor(0, 1);
-    splitter->setStretchFactor(1, 1);
+    splitter_ = new QSplitter(Qt::Horizontal, this);
+    splitter_->setObjectName(QStringLiteral("pairedResultSplitter"));
+    splitter_->setChildrenCollapsible(false);
+    splitter_->setHandleWidth(6);
+    splitter_->setOpaqueResize(true);
+    splitter_->addWidget(leftView_);
+    splitter_->addWidget(rightView_);
+    splitter_->setStretchFactor(0, 1);
+    splitter_->setStretchFactor(1, 1);
 
     QHBoxLayout* navigation = new QHBoxLayout(navRow_);
     navigation->setContentsMargins(0, 0, 0, 0);
@@ -494,7 +493,7 @@ PairedResultView::PairedResultView(QWidget* parent)
     content->setContentsMargins(0, 0, 0, 0);
     content->setSpacing(3);
     content->addWidget(overview_);
-    content->addWidget(splitter, 1);
+    content->addWidget(splitter_, 1);
     layout->addLayout(content, 1);
 
     connect(previousButton_, &QPushButton::clicked,
@@ -605,11 +604,7 @@ void PairedResultView::setModel(QAbstractItemModel* model)
                 this, &PairedResultView::updateNavigationLabel);
         connect(selection, &QItemSelectionModel::selectionChanged,
                 overview_, QOverload<>::of(&QWidget::update));
-        connect(model, &QAbstractItemModel::modelReset,
-                this, [this]() {
-                    resultAvailable_ = false;
-                    refreshNavigation();
-                });
+        connect(model, &QAbstractItemModel::modelReset, this, &PairedResultView::refreshNavigation);
         connect(model, &QAbstractItemModel::layoutChanged,
                 this, &PairedResultView::refreshNavigation);
         connect(model, &QAbstractItemModel::rowsInserted,
@@ -657,6 +652,11 @@ void PairedResultView::setEmptyText(const QString& emptyStateText)
     static_cast<EmptyTable*>(leftView_)->setEmptyText(emptyStateText);
     static_cast<EmptyTable*>(rightView_)->setEmptyText(emptyStateText);
 }
+void PairedResultView::setResultAvailable(bool available)
+{
+    resultAvailable_ = available;
+    updateNavigationLabel();
+}
 
 void PairedResultView::refreshNavigation()
 {
@@ -687,9 +687,22 @@ bool PairedResultView::selectRow(int row)
     return true;
 }
 
-void PairedResultView::setMenuHook(MenuHook hook)
+void PairedResultView::setMenuHook(MenuHook hook) { menuHook_ = std::move(hook); }
+void PairedResultView::setCenterWidget(QWidget* widget)
 {
-    menuHook_ = std::move(hook);
+    if (centerWidget_ == widget || !splitter_) return;
+    if (centerWidget_) {
+        centerWidget_->hide();
+        centerWidget_->setParent(nullptr);
+    }
+    centerWidget_ = widget;
+    if (!widget) return;
+    splitter_->setHandleWidth(3);
+    splitter_->insertWidget(1, widget);
+    splitter_->setCollapsible(1, false);
+    splitter_->setStretchFactor(0, 1);
+    splitter_->setStretchFactor(1, 0);
+    splitter_->setStretchFactor(2, 1);
 }
 
 void PairedResultView::attachNav(ResponsiveCommandBar* bar)
@@ -711,25 +724,10 @@ void PairedResultView::attachNav(ResponsiveCommandBar* bar)
     workflowux::setShellAction(previousButton_, workflowux::ShellPreviousDifference);
 }
 
-QTableView* PairedResultView::leftView() const
-{
-    return leftView_;
-}
-
-QTableView* PairedResultView::rightView() const
-{
-    return rightView_;
-}
-
-void PairedResultView::selectPreviousDifference()
-{
-    selectDifference(-1);
-}
-
-void PairedResultView::selectNextDifference()
-{
-    selectDifference(1);
-}
+QTableView* PairedResultView::leftView() const { return leftView_; }
+QTableView* PairedResultView::rightView() const { return rightView_; }
+void PairedResultView::selectPreviousDifference() { selectDifference(-1); }
+void PairedResultView::selectNextDifference() { selectDifference(1); }
 
 QList<int> PairedResultView::differenceRows() const
 {

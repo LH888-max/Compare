@@ -10,6 +10,7 @@
 #include "folderrename.h"
 #include "folderreport.h"
 #include "foldersync.h"
+#include "folderwidgets.h"
 #include "pairedresultview.h"
 #include "printbus.h"
 #include "responsivecommandbar.h"
@@ -53,6 +54,7 @@
 #include <QTableView>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -187,13 +189,20 @@ public:
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     int columnCount(const QModelIndex& parent = QModelIndex()) const override;
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+    bool setData(const QModelIndex& index, const QVariant& value, int role = Qt::EditRole) override;
+    Qt::ItemFlags flags(const QModelIndex& index) const override;
     QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;
     void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override;
 
     void setFilter(int filter);
     void setQuickFilter(const QString& pattern);
     void setTimestampToleranceMs(qint64 toleranceMs);
+    void setSyncOverrides(const QHash<QString, foldersync::SyncAction>& overrides);
+    void setInlineRenameHandler(std::function<void(int, bool, const QString&)> handler);
+    void armInlineEdit(int row, int side);
+    void disarmInlineEdit();
     void replaceEntries(const QVector<foldercompare::FolderEntry>& entries);
+    void appendEntriesBatch(const QVector<foldercompare::FolderEntry>& batch);
     void refreshModel();
     void setStructured(bool structured);
     void expandAll();
@@ -201,8 +210,10 @@ public:
     bool toggleDirectory(int row);
     int visibleFileCount() const;
     bool matchesEntry(const foldercompare::FolderEntry& entry) const;
+    foldercompare::DirectorySummary directorySummary(const QString& dirPath) const;
 
 private:
+    foldersync::SyncAction effectiveSyncAction(const foldercompare::FolderEntry& entry) const;
     QVariant value(const foldercompare::FolderEntry& entry, int column) const;
     static QString parentDir(const QString& relPath);
     QSet<QString> directoryPaths() const;
@@ -212,10 +223,16 @@ private:
                     QHash<QString, QStringList>& childDirs,
                     QHash<QString, QVector<int>>& childFiles);
     bool entryLess(int leftIndex, int rightIndex) const;
+    bool directoryLess(const QString& leftDir, const QString& rightDir) const;
     void sortRows();
 
     QVector<foldercompare::FolderEntry>* entries_;
     QVector<Row> rows_;
+    QHash<QString, foldercompare::DirectorySummary> dirSummaries_;
+    QHash<QString, foldersync::SyncAction> syncOverrides_;
+    std::function<void(int, bool, const QString&)> inlineRenameHandler_;
+    int inlineEditRow_ = -1;
+    int inlineEditSide_ = 0;
     int filter_;
     QString quickFilter_;
     qint64 timestampToleranceMs_ = 0;

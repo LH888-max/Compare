@@ -1,4 +1,5 @@
 #include "textcomparer.h"
+#include "textwindowreader.h"
 #include "textcodec.h"
 #include "textlexer.h"
 
@@ -787,6 +788,75 @@ int main(int argc, char* argv[])
             const auto ymlCmp = textcompare::compareTextFiles(ymlA, ymlB, mlOpts);
             failures += !require(ymlCmp.ok && ymlCmp.equal,
                                  "YAML # comments should be ignored when ignoreComments=true");
+
+            // v6.5.0-1 [P1]: compareTextContents must honor languageHintPath for ignoreComments
+            textcompare::TextCompareOptions memOpts;
+            memOpts.ignoreComments = true;
+            memOpts.hideMinor = true;
+            memOpts.languageHintPath = QStringLiteral("live_edit.cpp");
+            const auto memCmp = textcompare::compareTextContents(
+                QStringLiteral("int x = 1; // left comment\n/* block A */\nreturn x;\n"),
+                QStringLiteral("int x = 1; // right comment\n/* block B */\nreturn x;\n"),
+                memOpts);
+            failures += !require(memCmp.ok && memCmp.equal && memCmp.differences.isEmpty(),
+                                 "compareTextContents must honor languageHintPath so ignoreComments works in live editing");
+
+            // v6.5.0-2: textwindow per-line EOL extraction & bounded streaming context window reader
+            const QVector<quint8> mixedEols = textwindow::extractPerLineEndings(
+                QStringLiteral("alpha\r\nbeta\ngamma\rdelta"));
+            failures += !require(mixedEols.size() == 4
+                                     && mixedEols[0] == textwindow::LineEndingCrLf
+                                     && mixedEols[1] == textwindow::LineEndingLf
+                                     && mixedEols[2] == textwindow::LineEndingCr
+                                     && mixedEols[3] == textwindow::LineEndingNone,
+                                 "extractPerLineEndings must preserve exact per-line CRLF/LF/CR/None tags");
+
+            const QString bigUtf8 = directory.filePath(QStringLiteral("window_utf8.txt"));
+            QByteArray utf8Data;
+            quint64 offsetOfLine500 = 0;
+            for (int i = 1; i <= 1000; ++i) {
+                if (i == 500) offsetOfLine500 = static_cast<quint64>(utf8Data.size());
+                utf8Data.append(QStringLiteral("LINE_%1_PAYLOAD_DATA").arg(i, 4, 10, QLatin1Char('0')).toUtf8());
+                utf8Data.append(i % 2 == 0 ? "\r\n" : "\n");
+            }
+            writeFile(bigUtf8, utf8Data);
+            const auto winMid = textwindow::readWindowAroundOffset(bigUtf8, offsetOfLine500, 500, 10, 10, 8192);
+            failures += !require(winMid.ok && winMid.lines.size() == 21
+                                     && winMid.targetLineIndex == 10
+                                     && winMid.lines.at(10) == QStringLiteral("LINE_0500_PAYLOAD_DATA")
+                                     && winMid.lineNumbers.at(10) == 500
+                                     && winMid.lineNumbers.first() == 490
+                                     && winMid.lineEndings.at(10) == textwindow::LineEndingCrLf
+                                     && winMid.lineEndings.at(9) == textwindow::LineEndingLf,
+                                 "readWindowAroundOffset must return exact +/-10 bounded UTF-8 context window with line numbers and per-line EOL");
+
+            const QString bigUtf16 = directory.filePath(QStringLiteral("window_utf16le.txt"));
+            QString u16Body;
+            for (int i = 1; i <= 200; ++i) {
+                u16Body += QStringLiteral("中文行_%1\r\n").arg(i);
+            }
+            const QByteArray u16Raw = textcodec::encodeText(
+                u16Body, textcodec::Encoding::Utf16Le, true, QByteArray("\r\n"));
+            writeFile(bigUtf16, u16Raw);
+            // Seek to an intentionally odd byte offset in the middle to verify 2-byte UTF-16 stride alignment.
+            const auto winU16 = textwindow::readWindowAroundOffset(
+                bigUtf16, static_cast<quint64>(u16Raw.size() / 2) | 1ull, 0, 5, 5, 4096);
+            failures += !require(winU16.ok && winU16.encoding == textcodec::Encoding::Utf16Le
+                                     && winU16.targetLineIndex >= 0
+                                     && winU16.lines.at(winU16.targetLineIndex).startsWith(QString::fromUtf8("中文行_"))
+                                     && winU16.lineEndings.at(winU16.targetLineIndex) == textwindow::LineEndingCrLf,
+                                 "readWindowAroundOffset must align odd mid-file seek offsets cleanly for UTF-16LE BOM files");
+
+            // H5 boundary: oversized >16 KiB single UTF-8 Chinese line with target inside must NOT be dropped or produce U+FFFD
+            const QString longLinePath = directory.filePath(QStringLiteral("window_long_utf8.txt"));
+            const QByteArray longChunk = QString::fromUtf8("中文超长行片段_").repeated(1200).toUtf8();
+            writeFile(longLinePath, longChunk + "\nshort_tail_line\n");
+            const auto winLong = textwindow::readWindowAroundOffset(
+                longLinePath, static_cast<quint64>(longChunk.size() / 2) + 1, 1, 2, 2, 4096);
+            failures += !require(winLong.ok && winLong.targetLineIndex == 0
+                                     && !winLong.lines.isEmpty()
+                                     && !winLong.lines.first().contains(QChar::ReplacementCharacter),
+                                 "readWindowAroundOffset must keep oversized target line and trim partial UTF-8 edge bytes cleanly");
         }
     }
 

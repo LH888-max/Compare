@@ -27,9 +27,8 @@ QString compactGridCell(const QByteArray& field)
     QString value = fieldText(field);
     value.replace(QLatin1Char('\n'), text("\\n"));
     value.replace(QLatin1Char('\r'), text("\\r"));
-    const int maximumCharacters = 256;
-    return value.size() > maximumCharacters
-        ? value.left(maximumCharacters) + QChar(0x2026) : value;
+    return value.size() > tablecompare::kMaxGridCellChars
+        ? value.left(tablecompare::kMaxGridCellChars) + QChar(0x2026) : value;
 }
 
 bool fieldsEquivalent(const QByteArray& left,
@@ -335,7 +334,7 @@ void captureGridCells(const TableRecord* left,
                       const TableRecord* right,
                       TableDifference* row)
 {
-    const int maxGridCols = 64;
+    const int maxGridCols = tablecompare::kMaxGridColumns;
     if (left) {
         const int count = qMin(left->fields.size(), maxGridCols);
         row->gridCellsA.reserve(count);

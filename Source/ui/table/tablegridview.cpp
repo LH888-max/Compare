@@ -8,16 +8,21 @@
 #include <QClipboard>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QHash>
 #include <QHeaderView>
 #include <QItemSelectionModel>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QScrollBar>
+#include <QSet>
 #include <QShortcut>
 #include <QSplitter>
 #include <QTableView>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 using tableui::text;
 
@@ -222,11 +227,25 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
         }
     });
 
+    view->installEventFilter(this);
     QShortcut* copySc = new QShortcut(QKeySequence::Copy, view);
     copySc->setContext(Qt::WidgetWithChildrenShortcut);
     connect(copySc, &QShortcut::activated, this, [this, view]() {
         copySelectionToClipboard(view);
     });
+}
+
+bool TableGridView::eventFilter(QObject* watched, QEvent* event)
+{
+    if ((watched == leftView_ || watched == rightView_) && event && event->type() == QEvent::KeyPress) {
+        auto* ke = static_cast<QKeyEvent*>(event);
+        if (ke->matches(QKeySequence::Copy)) {
+            copySelectionToClipboard(qobject_cast<QTableView*>(watched));
+            ke->accept();
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void TableGridView::setResults(const QVector<tablecompare::TableDifference>& differences,
@@ -258,7 +277,7 @@ void TableGridView::setResults(const QVector<tablecompare::TableDifference>& dif
         maxCols = qMax(maxCols, qMax(d.gridCellsA.size(), d.gridCellsB.size()));
         maxCols = qMax(maxCols, qMax(d.fieldCountA, d.fieldCountB));
     }
-    dataset_->dataColumnCount = qMin(maxCols, 512);
+    dataset_->dataColumnCount = qMin(maxCols, tablecompare::kMaxGridColumns);
     dataset_->rebuildRows();
     leftModel_->endReset();
     rightModel_->endReset();
@@ -519,10 +538,51 @@ void TableGridView::updateActionButtons()
 void TableGridView::copySelectionToClipboard(QTableView* view) const
 {
     if (!view || !view->model()) return;
-    const QModelIndex cur = view->currentIndex();
-    if (!cur.isValid()) return;
+    QModelIndexList selected;
+    if (QItemSelectionModel* sm = view->selectionModel()) {
+        selected = sm->selectedIndexes();
+    }
+    if (selected.isEmpty()) {
+        const QModelIndex cur = view->currentIndex();
+        if (!cur.isValid()) return;
+        if (QClipboard* cb = QApplication::clipboard()) {
+            cb->setText(cur.data(Qt::DisplayRole).toString());
+        }
+        return;
+    }
+    if (selected.size() == 1) {
+        if (QClipboard* cb = QApplication::clipboard()) {
+            cb->setText(selected.first().data(Qt::DisplayRole).toString());
+        }
+        return;
+    }
+    QSet<int> rowSet;
+    QSet<int> colSet;
+    QHash<QPair<int, int>, QString> cellTexts;
+    for (const QModelIndex& idx : selected) {
+        if (!idx.isValid() || view->isColumnHidden(idx.column())) continue;
+        rowSet.insert(idx.row());
+        colSet.insert(idx.column());
+        cellTexts.insert(qMakePair(idx.row(), idx.column()),
+                         idx.data(Qt::DisplayRole).toString());
+    }
+    if (rowSet.isEmpty() || colSet.isEmpty()) return;
+    QList<int> rows(rowSet.begin(), rowSet.end());
+    QList<int> cols(colSet.begin(), colSet.end());
+    std::sort(rows.begin(), rows.end());
+    std::sort(cols.begin(), cols.end());
+    QStringList lines;
+    lines.reserve(rows.size());
+    for (int r : rows) {
+        QStringList fields;
+        fields.reserve(cols.size());
+        for (int c : cols) {
+            fields.append(cellTexts.value(qMakePair(r, c)));
+        }
+        lines.append(fields.join(QLatin1Char('\t')));
+    }
     if (QClipboard* cb = QApplication::clipboard()) {
-        cb->setText(cur.data(Qt::DisplayRole).toString());
+        cb->setText(lines.join(QLatin1Char('\n')));
     }
 }
 

@@ -1,398 +1,22 @@
 #include "textmerger.h"
 #include "textcodec.h"
 #include "textlexer.h"
+#include "textmerger_internal.h"
 
-#include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
-#include <QRegularExpression>
 #include <QStringList>
 
-#include <algorithm>
-#include <limits>
-
-namespace {
-
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
-
-struct FileSnapshot {
-    qint64 size;
-    QDateTime modified;
-};
-
-struct Change {
-    int baseStart = 0;
-    int baseEnd = 0;
-    int sideStart = 0;
-    int sideEnd = 0;
-    QVector<QByteArray> replacement;
-};
-
-QByteArray stripLineEnding(const QByteArray& data)
-{
-    int length = data.size();
-    while (length > 0 && (data.at(length - 1) == '\n' || data.at(length - 1) == '\r')) {
-        --length;
-    }
-    return data.left(length);
-}
-
-QByteArray normalize(const QByteArray& data,
-                     const textmerge::TextMergeOptions& options,
-                     textlexer::Language language,
-                     textlexer::LexState* commentState)
-{
-    const QByteArray withoutEnding = stripLineEnding(data);
-    if (!options.ignoreWhitespace && !options.ignoreCase && !options.ignoreComments) {
-        return withoutEnding;
-    }
-    QString value = QString::fromUtf8(withoutEnding);
-    if (options.ignoreComments) {
-        value = textlexer::stripComments(language, value, commentState);
-    }
-    if (options.ignoreWhitespace) {
-        value = value.simplified();
-    }
-    if (options.ignoreCase) {
-        value = value.toCaseFolded();
-    }
-    return value.toUtf8();
-}
-
-QVector<QByteArray> splitLines(const QByteArray& data)
-{
-    QVector<QByteArray> lines;
-    int start = 0;
-    for (int i = 0; i < data.size(); ++i) {
-        if (data.at(i) == '\n') {
-            lines.append(data.mid(start, i - start + 1));
-            start = i + 1;
-        } else if (data.at(i) == '\r') {
-            if (i + 1 < data.size() && data.at(i + 1) == '\n') {
-                ++i;
-            }
-            lines.append(data.mid(start, i - start + 1));
-            start = i + 1;
-        }
-    }
-    if (start < data.size()) {
-        lines.append(data.mid(start));
-    }
-    return lines;
-}
-
-QVector<QByteArray> normalizedLines(const QVector<QByteArray>& lines,
-                                    const textmerge::TextMergeOptions& options,
-                                    textlexer::Language language)
-{
-    QVector<QByteArray> values;
-    values.reserve(lines.size());
-    textlexer::LexState commentState = textlexer::LexState::Normal;
-    for (int i = 0; i < lines.size(); ++i) {
-        values.append(normalize(lines.at(i), options, language, &commentState));
-    }
-    return values;
-}
-
-bool appendBytes(QByteArray* output,
-                 const QByteArray& value,
-                 quint64 maxOutputBytes,
-                 QString* error)
-{
-    if (static_cast<quint64>(output->size()) + static_cast<quint64>(value.size())
-        > maxOutputBytes
-        || static_cast<quint64>(output->size()) + static_cast<quint64>(value.size())
-            > static_cast<quint64>((std::numeric_limits<int>::max)())) {
-        *error = text("合并结果超过配置的内存上限。");
-        return false;
-    }
-    output->append(value);
-    return true;
-}
-
-bool appendLines(QByteArray* output,
-                 const QVector<QByteArray>& lines,
-                 int start,
-                 int end,
-                 quint64 maxOutputBytes,
-                 QString* error)
-{
-    for (int i = start; i < end; ++i) {
-        if (!appendBytes(output, lines.at(i), maxOutputBytes, error)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-void appendChangeMerged(QVector<Change>* changes, const Change& change)
-{
-    if (!changes->isEmpty() && changes->last().baseEnd == change.baseStart) {
-        changes->last().baseEnd = change.baseEnd;
-        changes->last().sideEnd = change.sideEnd;
-        changes->last().replacement += change.replacement;
-    } else {
-        changes->append(change);
-    }
-}
-
-void buildChangesSlice(const QVector<QByteArray>& baseLines,
-                       const QVector<QByteArray>& baseNormalized,
-                       int baseFrom,
-                       int baseTo,
-                       const QVector<QByteArray>& sideLines,
-                       const QVector<QByteArray>& sideNormalized,
-                       int sideFrom,
-                       int sideTo,
-                       const textmerge::TextMergeOptions& options,
-                       const textmerge::CancelCallback& shouldCancel,
-                       bool* canceled,
-                       QVector<Change>* changes)
-{
-    int baseIndex = baseFrom;
-    int sideIndex = sideFrom;
-    quint64 iterations = 0;
-    while (baseIndex < baseTo || sideIndex < sideTo) {
-        if ((++iterations & 0x3ffu) == 0 && shouldCancel && shouldCancel()) {
-            *canceled = true;
-            return;
-        }
-        if (baseIndex < baseTo && sideIndex < sideTo
-            && baseNormalized.at(baseIndex) == sideNormalized.at(sideIndex)) {
-            ++baseIndex;
-            ++sideIndex;
-            continue;
-        }
-
-        int matchBase = -1;
-        int matchSide = -1;
-        int bestScore = (std::numeric_limits<int>::max)();
-        const int baseEnd = qMin(baseTo, baseIndex + options.lookaheadLines + 1);
-        const int sideEnd = qMin(sideTo, sideIndex + options.lookaheadLines + 1);
-        for (int i = baseIndex; i < baseEnd; ++i) {
-            for (int j = sideIndex; j < sideEnd; ++j) {
-                if (i == baseIndex && j == sideIndex) {
-                    continue;
-                }
-                if (baseNormalized.at(i) != sideNormalized.at(j)) {
-                    continue;
-                }
-                const int score = (i - baseIndex) + (j - sideIndex);
-                if (score < bestScore
-                    || (score == bestScore
-                        && qAbs((i - baseIndex) - (j - sideIndex))
-                            < qAbs((matchBase - baseIndex) - (matchSide - sideIndex)))) {
-                    bestScore = score;
-                    matchBase = i;
-                    matchSide = j;
-                }
-            }
-        }
-
-        Change change;
-        change.baseStart = baseIndex;
-        change.sideStart = sideIndex;
-        if (matchBase >= 0) {
-            change.baseEnd = matchBase;
-            change.sideEnd = matchSide;
-            for (int i = sideIndex; i < matchSide; ++i) {
-                change.replacement.append(sideLines.at(i));
-            }
-            baseIndex = matchBase;
-            sideIndex = matchSide;
-        } else if (baseIndex >= baseTo) {
-            change.baseEnd = baseIndex;
-            change.sideEnd = sideTo;
-            while (sideIndex < sideTo) {
-                change.replacement.append(sideLines.at(sideIndex++));
-            }
-        } else if (sideIndex >= sideTo) {
-            change.baseEnd = baseTo;
-            change.sideEnd = sideIndex;
-            baseIndex = baseTo;
-        } else {
-            change.baseEnd = baseIndex + 1;
-            change.sideEnd = sideIndex + 1;
-            change.replacement.append(sideLines.at(sideIndex));
-            ++baseIndex;
-            ++sideIndex;
-        }
-        appendChangeMerged(changes, change);
-    }
-}
-
-bool prepareSideAnchors(const QVector<textmerge::MergeAnchor>& allAnchors,
-                        bool rightSide,
-                        int baseCount,
-                        int sideCount,
-                        QVector<QPair<int, int> >* outAnchors,
-                        QString* error)
-{
-    outAnchors->clear();
-    for (const textmerge::MergeAnchor& anchor : allAnchors) {
-        if (anchor.rightSide != rightSide) continue;
-        if (anchor.baseLine == 0 || anchor.baseLine > static_cast<quint64>(baseCount)
-            || anchor.sideLine == 0 || anchor.sideLine > static_cast<quint64>(sideCount)) {
-            if (error) {
-                *error = text("三方合并手工对齐锚点行号超出文件范围，请检查后重试。");
-            }
-            return false;
-        }
-        outAnchors->append(qMakePair(static_cast<int>(anchor.baseLine - 1),
-                                     static_cast<int>(anchor.sideLine - 1)));
-    }
-    std::sort(outAnchors->begin(), outAnchors->end(),
-              [](const QPair<int, int>& a, const QPair<int, int>& b) {
-                  return a.first != b.first ? a.first < b.first : a.second < b.second;
-              });
-    for (int i = 1; i < outAnchors->size(); ++i) {
-        if (outAnchors->at(i).first <= outAnchors->at(i - 1).first
-            || outAnchors->at(i).second <= outAnchors->at(i - 1).second) {
-            if (error) {
-                *error = text("三方合并手工对齐锚点存在重复或交叉冲突，请检查后重试。");
-            }
-            return false;
-        }
-    }
-    return true;
-}
-
-QVector<Change> buildChanges(const QVector<QByteArray>& baseLines,
-                             const QVector<QByteArray>& sideLines,
-                             const QVector<QPair<int, int> >& anchors,
-                             const textmerge::TextMergeOptions& options,
-                             textlexer::Language language,
-                             const textmerge::CancelCallback& shouldCancel,
-                             bool* canceled)
-{
-    const QVector<QByteArray> baseNormalized = normalizedLines(baseLines, options, language);
-    const QVector<QByteArray> sideNormalized = normalizedLines(sideLines, options, language);
-    QVector<Change> changes;
-    if (anchors.isEmpty()) {
-        buildChangesSlice(baseLines, baseNormalized, 0, baseLines.size(),
-                          sideLines, sideNormalized, 0, sideLines.size(),
-                          options, shouldCancel, canceled, &changes);
-        return changes;
-    }
-
-    int curBase = 0;
-    int curSide = 0;
-    for (const QPair<int, int>& anchor : anchors) {
-        buildChangesSlice(baseLines, baseNormalized, curBase, anchor.first,
-                          sideLines, sideNormalized, curSide, anchor.second,
-                          options, shouldCancel, canceled, &changes);
-        if (*canceled) return QVector<Change>();
-        if (baseNormalized.at(anchor.first) != sideNormalized.at(anchor.second)) {
-            Change pinned;
-            pinned.baseStart = anchor.first;
-            pinned.baseEnd = anchor.first + 1;
-            pinned.sideStart = anchor.second;
-            pinned.sideEnd = anchor.second + 1;
-            pinned.replacement.append(sideLines.at(anchor.second));
-            changes.append(pinned);
-        }
-        curBase = anchor.first + 1;
-        curSide = anchor.second + 1;
-    }
-    buildChangesSlice(baseLines, baseNormalized, curBase, baseLines.size(),
-                      sideLines, sideNormalized, curSide, sideLines.size(),
-                      options, shouldCancel, canceled, &changes);
-    return changes;
-}
-
-QByteArray lineEndingFor(const QVector<QByteArray>& base,
-                         const QVector<QByteArray>& left,
-                         const QVector<QByteArray>& right)
-{
-    const QVector<QVector<QByteArray> > groups = QVector<QVector<QByteArray> >()
-        << base << left << right;
-    for (int group = 0; group < groups.size(); ++group) {
-        for (int i = 0; i < groups.at(group).size(); ++i) {
-            const QByteArray& line = groups.at(group).at(i);
-            if (line.endsWith("\r\n")) return QByteArray("\r\n");
-            if (line.endsWith('\n')) return QByteArray("\n");
-        }
-    }
-    return QByteArray("\n");
-}
-
-QByteArray changeOutput(const QVector<QByteArray>& base,
-                        int start,
-                        int end,
-                        const QVector<Change>& changes,
-                        int first,
-                        int last)
-{
-    QByteArray output;
-    int position = start;
-    for (int i = first; i < last; ++i) {
-        const Change& change = changes.at(i);
-        for (; position < change.baseStart; ++position) output.append(base.at(position));
-        for (int j = 0; j < change.replacement.size(); ++j) {
-            output.append(change.replacement.at(j));
-        }
-        position = change.baseEnd;
-    }
-    for (; position < end; ++position) output.append(base.at(position));
-    return output;
-}
-
-bool equivalent(const QByteArray& left,
-                const QByteArray& right,
-                const textmerge::TextMergeOptions& options,
-                textlexer::Language language)
-{
-    const QVector<QByteArray> leftLines = splitLines(left);
-    const QVector<QByteArray> rightLines = splitLines(right);
-    if (leftLines.size() != rightLines.size()) return false;
-    textlexer::LexState stateA = textlexer::LexState::Normal;
-    textlexer::LexState stateB = textlexer::LexState::Normal;
-    for (int i = 0; i < leftLines.size(); ++i) {
-        if (normalize(leftLines.at(i), options, language, &stateA)
-            != normalize(rightLines.at(i), options, language, &stateB)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-bool appendConflictSection(QByteArray* output,
-                           const QByteArray& marker,
-                           const QByteArray& content,
-                           const QByteArray& lineEnding,
-                           quint64 maxOutputBytes,
-                           QString* error)
-{
-    if (!appendBytes(output, marker + lineEnding, maxOutputBytes, error)
-        || !appendBytes(output, content, maxOutputBytes, error)) {
-        return false;
-    }
-    if (!content.isEmpty() && !content.endsWith('\n')) {
-        return appendBytes(output, lineEnding, maxOutputBytes, error);
-    }
-    return true;
-}
-
-bool sameSnapshot(const QString& path, const FileSnapshot& snapshot)
-{
-    QFileInfo info(path);
-    return info.exists() && info.isFile() && info.size() == snapshot.size
-        && info.lastModified() == snapshot.modified;
-}
-
-} // namespace
-
 namespace textmerge {
+
+using namespace detail;
 
 TextMergeOptions::TextMergeOptions()
     : ignoreWhitespace(false),
       ignoreCase(false),
       ignoreComments(false),
       lookaheadLines(64),
-      maxInputBytes(64ull * 1024ull * 1024ull),
+      maxInputBytes(kDefaultMaxInputBytes),
       maxOutputBytes(256ull * 1024ull * 1024ull),
       maxLines(1000000),
       leftLabel(QStringLiteral("LEFT")),
@@ -507,9 +131,14 @@ TextMergeResult mergeTextFiles(const QString& basePath,
             result.error = text("文本行数超过合并上限。");
             return result;
         }
+        QVector<QPair<int, int> > twoWayAnchors;
+        if (!prepareAnchors(options.anchors, false, false, leftLines.size(), rightLines.size(),
+                            &twoWayAnchors, &result.error)) {
+            return result;
+        }
         bool canceled = false;
         const QVector<Change> changes = buildChanges(
-            leftLines, rightLines, QVector<QPair<int, int> >(), options, language, shouldCancel, &canceled);
+            leftLines, rightLines, twoWayAnchors, options, language, shouldCancel, &canceled);
         if (canceled) {
             result.canceled = true;
             return result;
@@ -517,32 +146,40 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         QByteArray output;
         const QByteArray lineEnding = lineEndingFor(leftLines, rightLines, QVector<QByteArray>());
         result.detectedLineEnding = lineEnding;
-        const auto ensureBreak = [&](bool incomingNonEmpty) -> bool {
-            if (incomingNonEmpty && !output.isEmpty()
-                && !output.endsWith('\n') && !output.endsWith('\r')) {
-                return appendBytes(&output, lineEnding, options.maxOutputBytes, &result.error);
-            }
-            return true;
-        };
-        int pos = 0;
+        OutputTracker tracker{&output, &result.sections, lineEnding, options.maxOutputBytes, 1};
+
+        int posL = 0;
+        int posR = 0;
         for (const Change& ch : changes) {
             if (shouldCancel && shouldCancel()) {
                 result.canceled = true;
                 return result;
             }
-            if (ch.baseStart > pos && !ensureBreak(true)) return result;
-            if (!appendLines(&output, leftLines, pos, ch.baseStart,
-                             options.maxOutputBytes, &result.error)) return result;
-            pos = ch.baseEnd;
-            QByteArray leftOut;
-            for (int i = ch.baseStart; i < ch.baseEnd; ++i) leftOut.append(leftLines.at(i));
-            QByteArray rightOut;
-            for (const QByteArray& ln : ch.replacement) rightOut.append(ln);
+            if (ch.baseStart > posL) {
+                if (!tracker.ensureBreak(true, &result.error)) return result;
+                const quint64 off = static_cast<quint64>(output.size());
+                if (!appendLines(&output, leftLines, posL, ch.baseStart,
+                                 options.maxOutputBytes, &result.error)) return result;
+                const int commonCount = ch.baseStart - posL;
+                tracker.recordSection(SectionSource::Common,
+                                      0, 0, posL, commonCount, posR, commonCount,
+                                      off, -1, QByteArray(), QByteArray(), QByteArray());
+            }
+            posL = ch.baseEnd;
+            posR = ch.sideEnd;
+            const QByteArray leftOut = joinLines(leftLines, ch.baseStart, ch.baseEnd);
+            const QByteArray rightOut = joinLines(ch.replacement, 0, ch.replacement.size());
+            const int leftCount = ch.baseEnd - ch.baseStart;
+            const int rightCount = ch.sideEnd - ch.sideStart;
             if (equivalent(leftOut, rightOut, options, language)) {
-                if (!ensureBreak(!leftOut.isEmpty())) return result;
+                if (!tracker.ensureBreak(!leftOut.isEmpty(), &result.error)) return result;
+                const quint64 off = static_cast<quint64>(output.size());
                 if (!appendBytes(&output, leftOut, options.maxOutputBytes, &result.error)) return result;
+                tracker.recordSection(SectionSource::Common,
+                                      0, 0, ch.baseStart, leftCount, ch.sideStart, rightCount,
+                                      off, -1, QByteArray(), QByteArray(), QByteArray());
             } else {
-                if (!ensureBreak(true)) return result;
+                if (!tracker.ensureBreak(true, &result.error)) return result;
                 TextMergeConflict conflict;
                 conflict.baseStartLine = static_cast<quint64>(ch.baseStart) + 1;
                 conflict.baseEndLine = static_cast<quint64>(ch.baseEnd);
@@ -562,14 +199,26 @@ TextMergeResult mergeTextFiles(const QString& basePath,
                     return result;
                 }
                 conflict.outputLength = static_cast<quint64>(output.size()) - conflict.outputOffset;
+                const int cIdx = result.conflicts.size();
                 result.conflicts.append(conflict);
+                ++result.summary.conflictCount;
                 result.progress.conflictsFound = static_cast<quint64>(result.conflicts.size());
+                tracker.recordSection(SectionSource::Conflict,
+                                      0, 0, ch.baseStart, leftCount, ch.sideStart, rightCount,
+                                      conflict.outputOffset, cIdx, QByteArray(), leftOut, rightOut);
             }
             if (onProgress) onProgress(result.progress);
         }
-        if (pos < leftLines.size() && !ensureBreak(true)) return result;
-        if (!appendLines(&output, leftLines, pos, leftLines.size(),
-                         options.maxOutputBytes, &result.error)) return result;
+        if (posL < leftLines.size()) {
+            if (!tracker.ensureBreak(true, &result.error)) return result;
+            const quint64 off = static_cast<quint64>(output.size());
+            if (!appendLines(&output, leftLines, posL, leftLines.size(),
+                             options.maxOutputBytes, &result.error)) return result;
+            const int tailCount = leftLines.size() - posL;
+            tracker.recordSection(SectionSource::Common,
+                                  0, 0, posL, tailCount, posR, qMin(tailCount, rightLines.size() - posR),
+                                  off, -1, QByteArray(), QByteArray(), QByteArray());
+        }
         for (int i = 0; i < paths.size(); ++i) {
             if (!sameSnapshot(paths.at(i), snapshots.at(i))) {
                 result.error = text("合并期间输入文件发生变化，请重新执行。");
@@ -595,10 +244,10 @@ TextMergeResult mergeTextFiles(const QString& basePath,
 
     QVector<QPair<int, int> > leftAnchors;
     QVector<QPair<int, int> > rightAnchors;
-    if (!prepareSideAnchors(options.anchors, false, baseLines.size(), leftLines.size(),
-                            &leftAnchors, &result.error)
-        || !prepareSideAnchors(options.anchors, true, baseLines.size(), rightLines.size(),
-                               &rightAnchors, &result.error)) {
+    if (!prepareAnchors(options.anchors, true, false, baseLines.size(), leftLines.size(),
+                        &leftAnchors, &result.error)
+        || !prepareAnchors(options.anchors, true, true, baseLines.size(), rightLines.size(),
+                           &rightAnchors, &result.error)) {
         return result;
     }
 
@@ -624,13 +273,8 @@ TextMergeResult mergeTextFiles(const QString& basePath,
     int basePosition = 0;
     const QByteArray lineEnding = lineEndingFor(baseLines, leftLines, rightLines);
     result.detectedLineEnding = lineEnding;
-    const auto ensureLineBreakBeforeAppend = [&](bool incomingNonEmpty) -> bool {
-        if (incomingNonEmpty && !output.isEmpty()
-            && !output.endsWith('\n') && !output.endsWith('\r')) {
-            return appendBytes(&output, lineEnding, options.maxOutputBytes, &result.error);
-        }
-        return true;
-    };
+    OutputTracker tracker{&output, &result.sections, lineEnding, options.maxOutputBytes, 1};
+
     while (leftIndex < leftChanges.size() || rightIndex < rightChanges.size()) {
         if (shouldCancel && shouldCancel()) {
             result.canceled = true;
@@ -640,9 +284,18 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         const Change* right = rightIndex < rightChanges.size() ? &rightChanges.at(rightIndex) : 0;
         const int nextStart = qMin(left ? left->baseStart : baseLines.size(),
                                    right ? right->baseStart : baseLines.size());
-        if (nextStart > basePosition && !ensureLineBreakBeforeAppend(true)) return result;
-        if (!appendLines(&output, baseLines, basePosition, nextStart,
-                         options.maxOutputBytes, &result.error)) return result;
+        if (nextStart > basePosition) {
+            if (!tracker.ensureBreak(true, &result.error)) return result;
+            const quint64 off = static_cast<quint64>(output.size());
+            if (!appendLines(&output, baseLines, basePosition, nextStart,
+                             options.maxOutputBytes, &result.error)) return result;
+            const int commonCount = nextStart - basePosition;
+            tracker.recordSection(SectionSource::Common,
+                                  basePosition, commonCount,
+                                  basePosition + leftDelta, commonCount,
+                                  basePosition + rightDelta, commonCount,
+                                  off, -1, QByteArray(), QByteArray(), QByteArray());
+        }
         basePosition = nextStart;
 
         if (left && (!right || left->baseStart < right->baseStart
@@ -650,10 +303,20 @@ TextMergeResult mergeTextFiles(const QString& basePath,
                          && left->baseEnd == left->baseStart
                          && right->baseEnd > right->baseStart))) {
             if (!right || left->baseEnd <= right->baseStart) {
-                if (!ensureLineBreakBeforeAppend(!left->replacement.isEmpty())) return result;
+                if (!tracker.ensureBreak(!left->replacement.isEmpty(), &result.error)) return result;
+                const quint64 off = static_cast<quint64>(output.size());
                 if (!appendLines(&output, left->replacement, 0, left->replacement.size(),
                                  options.maxOutputBytes, &result.error)) return result;
-                leftDelta += left->replacement.size() - (left->baseEnd - left->baseStart);
+                const QByteArray baseTxt = joinLines(baseLines, left->baseStart, left->baseEnd);
+                const QByteArray leftTxt = joinLines(left->replacement, 0, left->replacement.size());
+                const int bCount = left->baseEnd - left->baseStart;
+                tracker.recordSection(SectionSource::Left,
+                                      left->baseStart, bCount,
+                                      left->sideStart, left->replacement.size(),
+                                      left->baseStart + rightDelta, bCount,
+                                      off, -1, baseTxt, leftTxt, baseTxt);
+                ++result.summary.autoLeftCount;
+                leftDelta += left->replacement.size() - bCount;
                 basePosition = left->baseEnd;
                 ++leftIndex;
                 continue;
@@ -664,10 +327,20 @@ TextMergeResult mergeTextFiles(const QString& basePath,
                           && right->baseEnd == right->baseStart
                           && left->baseEnd > left->baseStart))) {
             if (!left || right->baseEnd <= left->baseStart) {
-                if (!ensureLineBreakBeforeAppend(!right->replacement.isEmpty())) return result;
+                if (!tracker.ensureBreak(!right->replacement.isEmpty(), &result.error)) return result;
+                const quint64 off = static_cast<quint64>(output.size());
                 if (!appendLines(&output, right->replacement, 0, right->replacement.size(),
                                  options.maxOutputBytes, &result.error)) return result;
-                rightDelta += right->replacement.size() - (right->baseEnd - right->baseStart);
+                const QByteArray baseTxt = joinLines(baseLines, right->baseStart, right->baseEnd);
+                const QByteArray rightTxt = joinLines(right->replacement, 0, right->replacement.size());
+                const int bCount = right->baseEnd - right->baseStart;
+                tracker.recordSection(SectionSource::Right,
+                                      right->baseStart, bCount,
+                                      right->baseStart + leftDelta, bCount,
+                                      right->sideStart, right->replacement.size(),
+                                      off, -1, baseTxt, baseTxt, rightTxt);
+                ++result.summary.autoRightCount;
+                rightDelta += right->replacement.size() - bCount;
                 basePosition = right->baseEnd;
                 ++rightIndex;
                 continue;
@@ -698,27 +371,49 @@ TextMergeResult mergeTextFiles(const QString& basePath,
             baseLines, clusterStart, clusterEnd, leftChanges, leftIndex, leftEndIndex);
         const QByteArray rightOutput = changeOutput(
             baseLines, clusterStart, clusterEnd, rightChanges, rightIndex, rightEndIndex);
-        QByteArray baseOutput;
-        for (int i = clusterStart; i < clusterEnd; ++i) baseOutput.append(baseLines.at(i));
+        const QByteArray baseOutput = joinLines(baseLines, clusterStart, clusterEnd);
+        const int baseLineCount = clusterEnd - clusterStart;
+        const int leftStart0 = qMax(0, clusterStart + leftDelta);
+        const int rightStart0 = qMax(0, clusterStart + rightDelta);
+        const int leftLineCount = splitLines(leftOutput).size();
+        const int rightLineCount = splitLines(rightOutput).size();
 
         if (equivalent(leftOutput, rightOutput, options, language)) {
-            if (!ensureLineBreakBeforeAppend(!leftOutput.isEmpty())) return result;
+            if (!tracker.ensureBreak(!leftOutput.isEmpty(), &result.error)) return result;
+            const quint64 off = static_cast<quint64>(output.size());
             if (!appendBytes(&output, leftOutput, options.maxOutputBytes, &result.error)) return result;
+            const bool unchanged = equivalent(leftOutput, baseOutput, options, language);
+            tracker.recordSection(unchanged ? SectionSource::Common : SectionSource::BothSame,
+                                  clusterStart, baseLineCount,
+                                  leftStart0, leftLineCount,
+                                  rightStart0, rightLineCount,
+                                  off, -1, baseOutput, leftOutput, rightOutput);
+            if (!unchanged) ++result.summary.autoBothSameCount;
         } else if (equivalent(leftOutput, baseOutput, options, language)) {
-            if (!ensureLineBreakBeforeAppend(!rightOutput.isEmpty())) return result;
+            if (!tracker.ensureBreak(!rightOutput.isEmpty(), &result.error)) return result;
+            const quint64 off = static_cast<quint64>(output.size());
             if (!appendBytes(&output, rightOutput, options.maxOutputBytes, &result.error)) return result;
+            tracker.recordSection(SectionSource::Right,
+                                  clusterStart, baseLineCount,
+                                  leftStart0, leftLineCount,
+                                  rightStart0, rightLineCount,
+                                  off, -1, baseOutput, leftOutput, rightOutput);
+            ++result.summary.autoRightCount;
         } else if (equivalent(rightOutput, baseOutput, options, language)) {
-            if (!ensureLineBreakBeforeAppend(!leftOutput.isEmpty())) return result;
+            if (!tracker.ensureBreak(!leftOutput.isEmpty(), &result.error)) return result;
+            const quint64 off = static_cast<quint64>(output.size());
             if (!appendBytes(&output, leftOutput, options.maxOutputBytes, &result.error)) return result;
+            tracker.recordSection(SectionSource::Left,
+                                  clusterStart, baseLineCount,
+                                  leftStart0, leftLineCount,
+                                  rightStart0, rightLineCount,
+                                  off, -1, baseOutput, leftOutput, rightOutput);
+            ++result.summary.autoLeftCount;
         } else {
-            if (!ensureLineBreakBeforeAppend(true)) return result;
+            if (!tracker.ensureBreak(true, &result.error)) return result;
             TextMergeConflict conflict;
             conflict.baseStartLine = static_cast<quint64>(clusterStart) + 1;
             conflict.baseEndLine = static_cast<quint64>(clusterEnd);
-            const int leftStart0 = qMax(0, clusterStart + leftDelta);
-            const int rightStart0 = qMax(0, clusterStart + rightDelta);
-            const int leftLineCount = splitLines(leftOutput).size();
-            const int rightLineCount = splitLines(rightOutput).size();
             conflict.leftStartLine = static_cast<quint64>(leftStart0) + 1;
             conflict.leftEndLine = static_cast<quint64>(leftStart0 + leftLineCount);
             conflict.rightStartLine = static_cast<quint64>(rightStart0) + 1;
@@ -738,8 +433,15 @@ TextMergeResult mergeTextFiles(const QString& basePath,
                 return result;
             }
             conflict.outputLength = static_cast<quint64>(output.size()) - conflict.outputOffset;
+            const int cIdx = result.conflicts.size();
             result.conflicts.append(conflict);
+            ++result.summary.conflictCount;
             result.progress.conflictsFound = static_cast<quint64>(result.conflicts.size());
+            tracker.recordSection(SectionSource::Conflict,
+                                  clusterStart, baseLineCount,
+                                  leftStart0, leftLineCount,
+                                  rightStart0, rightLineCount,
+                                  conflict.outputOffset, cIdx, baseOutput, leftOutput, rightOutput);
         }
         for (int k = leftIndex; k < leftEndIndex; ++k) {
             leftDelta += leftChanges.at(k).replacement.size()
@@ -754,8 +456,18 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         rightIndex = rightEndIndex;
         if (onProgress) onProgress(result.progress);
     }
-    if (!appendLines(&output, baseLines, basePosition, baseLines.size(),
-                     options.maxOutputBytes, &result.error)) return result;
+    if (basePosition < baseLines.size()) {
+        if (!tracker.ensureBreak(true, &result.error)) return result;
+        const quint64 off = static_cast<quint64>(output.size());
+        if (!appendLines(&output, baseLines, basePosition, baseLines.size(),
+                         options.maxOutputBytes, &result.error)) return result;
+        const int tailCount = baseLines.size() - basePosition;
+        tracker.recordSection(SectionSource::Common,
+                              basePosition, tailCount,
+                              basePosition + leftDelta, tailCount,
+                              basePosition + rightDelta, tailCount,
+                              off, -1, QByteArray(), QByteArray(), QByteArray());
+    }
 
     for (int i = 0; i < paths.size(); ++i) {
         if (!sameSnapshot(paths.at(i), snapshots.at(i))) {

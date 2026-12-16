@@ -34,6 +34,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -104,6 +105,9 @@ private slots:
     void textPatchRulesAndManualAlignE2e();
     void folderIncrementalCascadePatchAndRulesE2e();
     void binaryNavHistoryAndPatchE2e();
+    void v650DebtClearanceShellE2e();
+    void textMergePatienceGutterAndSearchE2e();
+    void folderExplorerAndMergeUpgradeE2e();
 };
 
 void ShellE2ETests::folderMergeToTextMergeRoundTrip()
@@ -1325,6 +1329,209 @@ void ShellE2ETests::binaryNavHistoryAndPatchE2e()
     QVERIFY2(binPage->applyBinaryPatchFile(patchPath, false, true, &err), qPrintable(err));
     QTRY_VERIFY_WITH_TIMEOUT(!binPage->busy(), 8000);
     QCOMPARE(readBytes(binA), bytesA);
+}
+
+void ShellE2ETests::v650DebtClearanceShellE2e()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString fA = dir.filePath(QStringLiteral("alpha.txt"));
+    const QString fB = dir.filePath(QStringLiteral("beta.txt"));
+    QVERIFY(writeBytes(fA, "hello\n"));
+    QVERIFY(writeBytes(fB, "world\n"));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    window.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(stack && tabs);
+    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    QVERIFY(textPage != nullptr);
+
+    textPage->openWorkflowPair(fA, fB, true);
+    QTRY_VERIFY_WITH_TIMEOUT(!textPage->isBusy(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(tabs->tabText(0).contains(QStringLiteral("alpha.txt"))
+                                 && tabs->tabText(0).contains(QStringLiteral("beta.txt")),
+                             3000);
+    QVERIFY(tabs->tabToolTip(0).contains(QDir::toNativeSeparators(fA)));
+
+    // Settings dialog exposes every system fixed-pitch monospace font beyond hardcoded shortlist
+    SettingsDialog settings(&window);
+    auto* monoCombo = settings.findChild<QComboBox*>(QStringLiteral("settingsMonoFamily"));
+    QVERIFY(monoCombo != nullptr);
+    QSet<QString> expectedFixed;
+    for (const QString& fam : QFontDatabase::families()) {
+        if (!fam.startsWith(QLatin1Char('@')) && QFontDatabase::isFixedPitch(fam)) {
+            expectedFixed.insert(fam.toLower());
+        }
+    }
+    QSet<QString> comboLower;
+    for (int i = 1; i < monoCombo->count(); ++i) {
+        comboLower.insert(monoCombo->itemData(i).toString().toLower());
+    }
+    for (const QString& fam : expectedFixed) {
+        QVERIFY2(comboLower.contains(fam),
+                 qPrintable(QStringLiteral("Settings mono font combo missing fixed-pitch font: ") + fam));
+    }
+    QVERIFY(monoCombo->count() >= 1 + expectedFixed.size());
+}
+
+void ShellE2ETests::textMergePatienceGutterAndSearchE2e()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QByteArray baseData;
+    QByteArray leftData;
+    QByteArray rightData;
+    for (int i = 0; i < 40; ++i) baseData += "line-" + QByteArray::number(i) + "\n";
+    baseData += "conflict-target\nfooter\n";
+
+    leftData += "line-0\n";
+    for (int i = 0; i < 120; ++i) leftData += "left-big-insert-" + QByteArray::number(i) + "\n";
+    for (int i = 1; i < 40; ++i) leftData += "line-" + QByteArray::number(i) + "\n";
+    leftData += "conflict-left\nfooter\n";
+
+    for (int i = 0; i < 40; ++i) rightData += "line-" + QByteArray::number(i) + "\n";
+    rightData += "conflict-right\nfooter\n";
+
+    const QString bPath = dir.filePath(QStringLiteral("m_base.txt"));
+    const QString lPath = dir.filePath(QStringLiteral("m_left.txt"));
+    const QString rPath = dir.filePath(QStringLiteral("m_right.txt"));
+    const QString outPath = dir.filePath(QStringLiteral("m_out.txt"));
+    QVERIFY(writeBytes(bPath, baseData) && writeBytes(lPath, leftData) && writeBytes(rPath, rightData));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    window.launchWorkflow(QStringLiteral("merge"));
+    QCoreApplication::processEvents();
+
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != nullptr);
+    auto* mergePage = qobject_cast<TextMergeDialog*>(stack->currentWidget());
+    QVERIFY(mergePage != nullptr);
+    mergePage->setInputPath(0, bPath);
+    mergePage->setInputPath(1, lPath);
+    mergePage->setInputPath(2, rPath);
+    mergePage->setOutputPath(outPath);
+    mergePage->startMerge();
+    QTRY_VERIFY_WITH_TIMEOUT(!mergePage->busy(), 8000);
+
+    auto* outEdit = mergePage->findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
+    auto* summary = mergePage->findChild<QLabel*>(QStringLiteral("mergeSummaryLabel"));
+    auto* rightFirstBtn = mergePage->findChild<QPushButton*>(
+        QStringLiteral("useBothRightFirstConflictButton"));
+    auto* findAct = mergePage->findChild<QAction*>(QStringLiteral("mergeFindAction"));
+    QVERIFY(outEdit && summary && rightFirstBtn && findAct);
+    QVERIFY(outEdit->toPlainText().contains(QStringLiteral("left-big-insert-119\nline-1\n")));
+    QVERIFY(summary->text().contains(QStringLiteral("自动合并 1")));
+    QVERIFY(summary->text().contains(QStringLiteral("待解 1")));
+
+    // Resolve via "Right then Left" button and verify real persisted output
+    rightFirstBtn->click();
+    QCoreApplication::processEvents();
+    QVERIFY(outEdit->toPlainText().contains(QStringLiteral("conflict-right\nconflict-left\nfooter\n")));
+    QVERIFY(summary->text().contains(QStringLiteral("待解 0")));
+
+    // Ctrl+F find inside CompareWindow-hosted TextMergeDialog
+    findAct->trigger();
+    QCoreApplication::processEvents();
+    auto* findBar = mergePage->findChild<QWidget*>(QStringLiteral("mergeFindBar"));
+    QVERIFY(findBar && findBar->isVisible());
+
+    QVERIFY(mergePage->saveResult());
+    const QByteArray disk = readBytes(outPath);
+    QVERIFY(disk.contains("left-big-insert-119\nline-1\n"));
+    QVERIFY(disk.contains("conflict-right\nconflict-left\nfooter\n"));
+    QVERIFY(!disk.contains("<<<<<<<"));
+}
+
+void ShellE2ETests::folderExplorerAndMergeUpgradeE2e()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString fLeft = dir.filePath(QStringLiteral("f_left"));
+    const QString fRight = dir.filePath(QStringLiteral("f_right"));
+    QVERIFY(QDir().mkpath(fLeft + QStringLiteral("/sub")));
+    QVERIFY(QDir().mkpath(fRight + QStringLiteral("/sub")));
+    QVERIFY(writeBytes(fLeft + QStringLiteral("/sub/item.txt"), "left-v1")
+            && writeBytes(fRight + QStringLiteral("/sub/item.txt"), "right-v2")
+            && writeBytes(fLeft + QStringLiteral("/sub/temp.tmp"), "t1")
+            && writeBytes(fRight + QStringLiteral("/sub/temp.tmp"), "t2"));
+
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    window.launchWorkflow(QStringLiteral("folder"));
+    QCoreApplication::processEvents();
+
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != nullptr);
+    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    QVERIFY(folderPage != nullptr);
+    folderPage->setInputPath(false, fLeft);
+    folderPage->setInputPath(true, fRight);
+    folderPage->recompare();
+    QTRY_VERIFY_WITH_TIMEOUT(!folderPage->busy(), 5000);
+
+    auto* spine = folderPage->findChild<QWidget*>(QStringLiteral("folderStatusSpine"));
+    auto* crumbBar = folderPage->findChild<QWidget*>(QStringLiteral("folderBreadcrumbBar"));
+    QVERIFY(spine && spine->isVisible() && crumbBar && crumbBar->isVisible());
+
+    QString dirSym;
+    QVERIFY(QMetaObject::invokeMethod(spine, "symbolAtRow", Qt::DirectConnection,
+                                      Q_RETURN_ARG(QString, dirSym), Q_ARG(int, 0)));
+    QCOMPARE(dirSym, QString::fromUtf8("≠"));
+
+    QVERIFY(folderPage->setSubfolderAsBase(QStringLiteral("sub")));
+    QTRY_VERIFY_WITH_TIMEOUT(!folderPage->busy(), 5000);
+    QVERIFY(folderPage->findByRel(QStringLiteral("item.txt")).valid());
+    QVERIFY(folderPage->applyQuickExclude(QStringLiteral("*.tmp")));
+    QVERIFY(!folderPage->findByRel(QStringLiteral("temp.tmp")).valid());
+    QVERIFY(folderPage->navigateToBaseLevel(0));
+    QTRY_VERIFY_WITH_TIMEOUT(!folderPage->busy(), 5000);
+    QVERIFY(folderPage->findByRel(QStringLiteral("sub/item.txt")).valid());
+
+    // Launch foldermerge inside CompareWindow and verify filter + session round-trip
+    const QString mBase = dir.filePath(QStringLiteral("m_base"));
+    const QString mLeft = dir.filePath(QStringLiteral("m_left"));
+    const QString mRight = dir.filePath(QStringLiteral("m_right"));
+    const QString mOut = dir.filePath(QStringLiteral("m_out"));
+    QVERIFY(writeBytes(mBase + QStringLiteral("/keep.txt"), "same")
+            && writeBytes(mLeft + QStringLiteral("/keep.txt"), "same")
+            && writeBytes(mRight + QStringLiteral("/keep.txt"), "same")
+            && writeBytes(mLeft + QStringLiteral("/drop.tmp"), "drop"));
+
+    window.launchWorkflow(QStringLiteral("foldermerge"));
+    QCoreApplication::processEvents();
+    auto* fmPage = qobject_cast<FolderMergeDialog*>(stack->currentWidget());
+    QVERIFY(fmPage != nullptr);
+    fmPage->setInputPath(0, mLeft);
+    fmPage->setInputPath(1, mBase);
+    fmPage->setInputPath(2, mRight);
+    fmPage->setInputPath(3, mOut);
+    auto* fmExc = fmPage->findChild<QLineEdit*>(QStringLiteral("folderMergeExcludePatterns"));
+    QVERIFY(fmExc != nullptr);
+    fmExc->setText(QStringLiteral("*.tmp"));
+    fmPage->analyze();
+    QTRY_VERIFY_WITH_TIMEOUT(!fmPage->busy(), 5000);
+    auto* fmTable = fmPage->findChild<QTableWidget*>(QStringLiteral("folderMergeResults"));
+    QVERIFY(fmTable && fmTable->rowCount() == 1);
+
+    const QString sessionPath = dir.filePath(QStringLiteral("v6504_foldermerge.bfcsession"));
+    QString err;
+    QVERIFY2(window.saveCurrentSessionFile(sessionPath, true, &err), qPrintable(err));
+    CompareWindow reloaded;
+    reloaded.resize(1200, 760);
+    QVERIFY2(reloaded.loadSessionFile(sessionPath, &err), qPrintable(err));
+    QCoreApplication::processEvents();
+    auto* reloadedFm = reloaded.findChild<FolderMergeDialog*>();
+    QVERIFY(reloadedFm != nullptr);
+    auto* reloadedExc = reloadedFm->findChild<QLineEdit*>(QStringLiteral("folderMergeExcludePatterns"));
+    QVERIFY(reloadedExc && reloadedExc->text() == QStringLiteral("*.tmp"));
 }
 
 int main(int argc, char** argv)

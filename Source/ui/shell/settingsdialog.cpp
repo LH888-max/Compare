@@ -23,6 +23,7 @@
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSet>
 #include <QSlider>
 #include <QStackedWidget>
 #include <QTableWidget>
@@ -237,10 +238,26 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         QStringLiteral("Fira Code"),
         QStringLiteral("Courier New")
     };
+    QSet<QString> addedLower;
     for (const QString& fam : preferred) {
         if (allFamilies.contains(fam, Qt::CaseInsensitive)) {
             monoFamilyCombo_->addItem(fam, fam);
+            addedLower.insert(fam.toLower());
         }
+    }
+    QStringList extraFixed;
+    for (const QString& fam : allFamilies) {
+        if (fam.startsWith(QLatin1Char('@')) || addedLower.contains(fam.toLower())) {
+            continue;
+        }
+        if (QFontDatabase::isFixedPitch(fam)) {
+            extraFixed.append(fam);
+            addedLower.insert(fam.toLower());
+        }
+    }
+    extraFixed.sort(Qt::CaseInsensitive);
+    for (const QString& fam : extraFixed) {
+        monoFamilyCombo_->addItem(fam, fam);
     }
     const QString savedFam = apptheme::monoFontFamily();
     if (!savedFam.isEmpty() && monoFamilyCombo_->findData(savedFam) < 0) {

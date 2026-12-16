@@ -251,18 +251,50 @@ void BinaryComparePage::jumpToOffset()
     statusLabel_->setText(text("已跳转到逻辑偏移 ") + formatHexOffset(logicalOffset));
 }
 
+void BinaryComparePage::syncBookmarksToViews()
+{
+    diffOverview_->setBookmarks(bookmarks_);
+    if (leftHexEdit_) {
+        leftHexEdit_->setBookmarks(bookmarks_);
+    }
+    if (rightHexEdit_) {
+        QVector<quint64> rightMarks;
+        rightMarks.reserve(bookmarks_.size());
+        for (quint64 leftOff : bookmarks_) {
+            rightMarks.append(mapAtoB(leftOff));
+        }
+        rightHexEdit_->setBookmarks(rightMarks);
+    }
+}
+
 void BinaryComparePage::toggleBookmark()
 {
-    if (!hasCurrentLogicalOffset_) return;
-    auto position = std::lower_bound(bookmarks_.begin(), bookmarks_.end(), currentLogicalOffset_);
-    if (position != bookmarks_.end() && *position == currentLogicalOffset_) {
-        bookmarks_.erase(position);
-        statusLabel_->setText(text("已删除书签：逻辑偏移 ") + formatHexOffset(currentLogicalOffset_));
-    } else {
-        bookmarks_.insert(position, currentLogicalOffset_);
-        statusLabel_->setText(text("已添加书签：逻辑偏移 ") + formatHexOffset(currentLogicalOffset_));
+    quint64 targetOffset = currentLogicalOffset_;
+    bool hasTarget = hasCurrentLogicalOffset_;
+    if (HexViewWidget* active = activeHexView(); active && active->hasSelection()) {
+        const quint64 sel = active->selectedLogicalOffset();
+        targetOffset = (active == rightHexEdit_) ? mapBtoA(sel) : sel;
+        hasTarget = true;
+    } else if (leftHexEdit_->hasSelection()) {
+        targetOffset = leftHexEdit_->selectedLogicalOffset();
+        hasTarget = true;
+    } else if (rightHexEdit_->hasSelection()) {
+        targetOffset = mapBtoA(rightHexEdit_->selectedLogicalOffset());
+        hasTarget = true;
     }
-    diffOverview_->setBookmarks(bookmarks_);
+    if (!hasTarget) return;
+    currentLogicalOffset_ = targetOffset;
+    hasCurrentLogicalOffset_ = true;
+
+    auto position = std::lower_bound(bookmarks_.begin(), bookmarks_.end(), targetOffset);
+    if (position != bookmarks_.end() && *position == targetOffset) {
+        bookmarks_.erase(position);
+        statusLabel_->setText(text("已删除书签：逻辑偏移 ") + formatHexOffset(targetOffset));
+    } else {
+        bookmarks_.insert(position, targetOffset);
+        statusLabel_->setText(text("已添加书签：逻辑偏移 ") + formatHexOffset(targetOffset));
+    }
+    syncBookmarksToViews();
     setRunning(false);
     emit inputsChanged();
     emit autoSessionRequested();
@@ -274,8 +306,16 @@ void BinaryComparePage::previousBookmark()
     auto position = std::lower_bound(bookmarks_.constBegin(), bookmarks_.constEnd(), currentLogicalOffset_);
     if (position == bookmarks_.constBegin()) position = bookmarks_.constEnd();
     --position;
-    showOffset(*position);
-    statusLabel_->setText(text("书签：逻辑偏移 ") + formatHexOffset(*position));
+    const quint64 target = *position;
+    showOffset(target);
+    {
+        const QSignalBlocker blockRight(rightHexEdit_);
+        rightHexEdit_->selectLogicalOffset(mapAtoB(target));
+    }
+    leftHexEdit_->selectLogicalOffset(target);
+    currentLogicalOffset_ = target;
+    hasCurrentLogicalOffset_ = true;
+    statusLabel_->setText(text("书签：逻辑偏移 ") + formatHexOffset(target));
 }
 
 void BinaryComparePage::nextBookmark()
@@ -283,14 +323,22 @@ void BinaryComparePage::nextBookmark()
     if (bookmarks_.isEmpty()) return;
     auto position = std::upper_bound(bookmarks_.constBegin(), bookmarks_.constEnd(), currentLogicalOffset_);
     if (position == bookmarks_.constEnd()) position = bookmarks_.constBegin();
-    showOffset(*position);
-    statusLabel_->setText(text("书签：逻辑偏移 ") + formatHexOffset(*position));
+    const quint64 target = *position;
+    showOffset(target);
+    {
+        const QSignalBlocker blockRight(rightHexEdit_);
+        rightHexEdit_->selectLogicalOffset(mapAtoB(target));
+    }
+    leftHexEdit_->selectLogicalOffset(target);
+    currentLogicalOffset_ = target;
+    hasCurrentLogicalOffset_ = true;
+    statusLabel_->setText(text("书签：逻辑偏移 ") + formatHexOffset(target));
 }
 
 void BinaryComparePage::clearBookmarks()
 {
     bookmarks_.clear();
-    diffOverview_->clearBookmarks();
+    syncBookmarksToViews();
     restoreBookmarks_ = false;
     statusLabel_->setText(text("已清空全部书签。"));
     setRunning(false);

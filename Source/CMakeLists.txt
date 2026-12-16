@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 6.4.0.0 LANGUAGES CXX RC)
+project(Compare VERSION 6.5.0.0 LANGUAGES CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -143,6 +143,7 @@ add_library(bfc_algorithms STATIC
     src/foldercomparer.cpp
     src/foldercomparer.h
     src/foldercomparer_internal.h
+    src/foldercomparer_parallel.cpp
     src/foldersnapshot.cpp
     src/foldercopy.cpp
     src/foldercopy.h
@@ -164,6 +165,8 @@ add_library(bfc_algorithms STATIC
     src/imagecomparer.h
     src/imagemetadata.cpp
     src/imagemetadata.h
+    src/linediff.cpp
+    src/linediff.h
     src/mediacomparer.cpp
     src/mediacomparer.h
     src/mediacomparer_internal.h
@@ -197,10 +200,14 @@ add_library(bfc_algorithms STATIC
     src/textlexer_tables.cpp
     src/textmerger.cpp
     src/textmerger.h
+    src/textmerger_changes.cpp
+    src/textmerger_internal.h
     src/textpatch.cpp
     src/textpatch.h
     src/textrulepresets.cpp
     src/textrulepresets.h
+    src/textwindowreader.cpp
+    src/textwindowreader.h
 )
 target_compile_options(bfc_algorithms PRIVATE /utf-8)
 target_link_libraries(bfc_algorithms
@@ -366,14 +373,20 @@ add_library(bfc_ui_text STATIC
     ui/text/textcomparedialog_task.cpp
     ui/text/textcomparedialog_ui.cpp
     ui/text/textcomparedialog_v63.cpp
+    ui/text/textcomparedialog_visual.cpp
     ui/text/textcomparedialog_widgets.h
     ui/text/textfindbar.cpp
     ui/text/textfindbar.h
+    ui/text/textwraplayout.h
     ui/text/textmergedialog.cpp
     ui/text/textmergedialog.h
+    ui/text/textmergedialog_find.cpp
     ui/text/textmergedialog_internal.h
     ui/text/textmergedialog_ops.cpp
     ui/text/textmergedialog_state.cpp
+    ui/text/textmergedialog_visual.cpp
+    ui/text/textmergewidgets.cpp
+    ui/text/textmergewidgets.h
     ui/text/textpatchdialog.cpp
     ui/text/textpatchdialog.h
     ui/text/textrulepresetsdialog.cpp
@@ -391,6 +404,7 @@ add_library(bfc_ui_folder STATIC
     ui/folder/foldercomparedialog.h
     ui/folder/foldercomparedialog_actions.cpp
     ui/folder/foldercomparedialog_internal.h
+    ui/folder/foldercomparedialog_menu.cpp
     ui/folder/foldercomparedialog_ops.cpp
     ui/folder/foldercomparedialog_session.cpp
     ui/folder/foldercomparedialog_sync.cpp
@@ -398,6 +412,8 @@ add_library(bfc_ui_folder STATIC
     ui/folder/foldercomparedialog_v63.cpp
     ui/folder/folderfilterbar.cpp
     ui/folder/folderfilterbar.h
+    ui/folder/folderwidgets.cpp
+    ui/folder/folderwidgets.h
     ui/folder/foldermergedialog.cpp
     ui/folder/foldermergedialog.h
     ui/folder/foldermergedialog_ops.cpp
