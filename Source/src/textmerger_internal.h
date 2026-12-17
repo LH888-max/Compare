@@ -51,6 +51,8 @@ struct OutputTracker {
 };
 
 QVector<QByteArray> splitLines(const QByteArray& data);
+QByteArray normalizeLineEnding(const QByteArray& line, const QByteArray& targetEol);
+QByteArray normalizeTextLineEndings(const QByteArray& text, const QByteArray& targetEol);
 QByteArray joinLines(const QVector<QByteArray>& lines, int start, int end);
 bool appendBytes(QByteArray* output,
                  const QByteArray& value,
@@ -61,7 +63,8 @@ bool appendLines(QByteArray* output,
                  int start,
                  int end,
                  quint64 maxOutputBytes,
-                 QString* error);
+                 QString* error,
+                 const QByteArray& lineEnding = QByteArray());
 bool prepareAnchors(const QVector<MergeAnchor>& allAnchors,
                     bool filterBySide,
                     bool rightSide,

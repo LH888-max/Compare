@@ -107,11 +107,14 @@ int main(int argc, char* argv[])
     app.processEvents();
     failures += !require(leftRuler->text() == QStringLiteral("2:3"), "cursor move should update left ruler line:col");
 
-    // Rule toggle auto-recompares
+    // Rule toggle auto-recompares (enable hide-minor toggle so case-only difference is hidden)
+    auto* filterMinor = dialog.findChild<QToolButton*>(QStringLiteral("textFilterMinor"));
+    if (filterMinor) filterMinor->setChecked(true);
     ignoreCase->setChecked(true);
     app.processEvents();
-    failures += !require(table->model()->rowCount() == 1, "toggling Ignore Case should auto-recompare");
+    failures += !require(table->model()->rowCount() == 1, "toggling Ignore Case with hideMinor should auto-recompare");
     ignoreCase->setChecked(false);
+    if (filterMinor) filterMinor->setChecked(false);
     app.processEvents();
     failures += !require(table->model()->rowCount() == 2, "untoggling Ignore Case should restore 2 differences");
 

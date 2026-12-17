@@ -78,22 +78,37 @@ void TextCompareDialog::goToLinePrompt()
 {
     TextPreviewEdit* target = focusedPreview();
     if (!target) target = leftPreview_;
-    const int maxLines = qMax(1, target->document()->blockCount());
-    const int curLine = qBound(1, target->textCursor().blockNumber() + 1, maxLines);
+    const quint64 maxSrc = target->maximumSourceLine();
+    const int maxLines = static_cast<int>(qBound(
+        quint64(1),
+        maxSrc > 0 ? maxSrc : static_cast<quint64>(qMax(1, target->document()->blockCount())),
+        quint64(INT_MAX)));
+    const quint64 curSrc = target->sourceLineAt(target->textCursor().blockNumber());
+    const int curLine = qBound(1,
+        curSrc > 0 ? static_cast<int>(qMin(curSrc, quint64(maxLines)))
+                   : qBound(1, target->textCursor().blockNumber() + 1, maxLines),
+        maxLines);
     bool ok = false;
     const int chosen = QInputDialog::getInt(
         this, text("跳转到行"),
-        text("请输入目标行号（1 – %1）：").arg(maxLines),
+        text("请输入目标文件行号（1 – %1）：").arg(maxLines),
         curLine, 1, maxLines, 1, &ok);
     if (!ok) return;
-    const QTextBlock block = target->document()->findBlockByNumber(chosen - 1);
+    int targetBlock = target->blockForSourceLine(static_cast<quint64>(chosen));
+    if (targetBlock < 0) {
+        if (!previewDocumentsLoaded_) {
+            statusLabel_->setText(text("第 %1 行位于当前大文件预览窗口之外，请在左侧概览条点击跳转。").arg(chosen));
+            return;
+        }
+        targetBlock = qBound(0, chosen - 1, qMax(0, target->document()->blockCount() - 1));
+    }
+    const QTextBlock block = target->document()->findBlockByNumber(targetBlock);
     if (block.isValid()) {
-        QTextCursor c(block);
-        target->setTextCursor(c);
+        target->setTextCursor(QTextCursor(block));
         target->centerCursor();
         TextPreviewEdit* peer = (target == leftPreview_) ? rightPreview_ : leftPreview_;
         const QTextBlock peerBlock = peer->document()->findBlockByNumber(
-            qBound(0, chosen - 1, qMax(0, peer->document()->blockCount() - 1)));
+            qBound(0, targetBlock, qMax(0, peer->document()->blockCount() - 1)));
         if (peerBlock.isValid()) {
             peer->setTextCursor(QTextCursor(peerBlock));
             peer->centerCursor();
@@ -186,9 +201,7 @@ void TextCompareDialog::startCompare()
     advancedWidget_->hide();
     comparedLeftPath_ = leftPath;
     comparedRightPath_ = rightPath;
-    leftMetadataLabel_->setText(fileMetadataText(leftPath));
-    rightMetadataLabel_->setText(fileMetadataText(rightPath));
-    encodingLabel_->setText(encodingCapsuleText(leftPath, rightPath));
+    refreshEncodingLabels();
     comparedOptions_ = options;
     differencesFound_ = 0;
     maxDifferencesReached_ = false;
@@ -466,7 +479,8 @@ void TextCompareDialog::comparisonCompleted(
     overview_->setProperty("textOverviewLineBased", overviewUsesPreviewLines_);
     overview_->setProperty("textOverviewUnitCount", QVariant::fromValue(overviewUnits));
     overview_->setDifferences(overviewRanges, bincompare::CompareOptions(), overviewUnits);
-    const bool autoLiveEdit = previewDocumentsLoaded_ && !maxDifferencesReached
+    const bool autoLiveEdit = previewDocumentsLoaded_ && !previewReadOnlyFallback_
+        && !maxDifferencesReached
         && activeStructuredFormat_ == textcompare::StructuredFormat::None
         && manualAlignments_.isEmpty()
         && static_cast<quint64>(leftSize) + static_cast<quint64>(rightSize)

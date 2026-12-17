@@ -1,5 +1,6 @@
 #include "tablecomparedialog.h"
 #include "tablegridview.h"
+#include "tablehelpers.h"
 #include "tableresultmodel.h"
 
 #include "apptheme.h"
@@ -45,6 +46,8 @@ void TableCompareDialog::applyFilter(int filter)
     if (gridMode_) {
         gridView_->selectFirstDifference();
     }
+    tableui::syncNavigationBar(gridView_, pairedResults_, gridMode_,
+                               lastResult_.progress.differencesFound, lastResult_.ok);
     updateFilterCount();
     updateCellDetail();
 }
@@ -71,6 +74,8 @@ void TableCompareDialog::applySearchFilter(const QString& keyword)
     if (gridMode_) {
         gridView_->selectFirstDifference();
     }
+    tableui::syncNavigationBar(gridView_, pairedResults_, gridMode_,
+                               lastResult_.progress.differencesFound, lastResult_.ok);
     updateFilterCount();
     updateCellDetail();
 }

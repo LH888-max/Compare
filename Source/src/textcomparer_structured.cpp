@@ -1,19 +1,13 @@
 #include "textcomparer_internal.h"
+#include "document_extractor.h"
 
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QIODevice>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QJsonParseError>
-#include <QJsonValue>
 #include <QPair>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
-#include <QtZlib/zlib.h>
-#include <private/qzipreader_p.h>
 
 #include <algorithm>
 #include <cctype>
@@ -97,7 +91,6 @@ namespace {
 constexpr int kMaxStructuredInputChars = 16 * 1024 * 1024;
 constexpr int kMaxStructuredOutputChars = 32 * 1024 * 1024;
 constexpr int kMaxStructuredDepth = 128;
-constexpr qint64 kMaxDocFileBytes = 32ll * 1024ll * 1024ll;
 
 QString jsonEscapeString(const QString& s)
 {
@@ -126,7 +119,199 @@ QString jsonEscapeString(const QString& s)
     return out;
 }
 
-bool formatJsonValue(const QJsonValue& val, int indent, int depth, QString* out, QString* warningOut)
+struct JsonNode {
+    enum Kind { Null, Bool, Number, String, Array, Object } kind = Null;
+    bool boolVal = false;
+    QString textVal; // exact lossless number lexeme OR decoded string
+    QVector<JsonNode> arrayItems;
+    QVector<QPair<QString, JsonNode>> objectEntries;
+};
+
+struct JsoncParser {
+    const QString& src;
+    qsizetype pos = 0;
+    QString error;
+
+    void skipWsAndComments()
+    {
+        const qsizetype n = src.size();
+        while (pos < n) {
+            const QChar c = src.at(pos);
+            if (c == QLatin1Char(' ') || c == QLatin1Char('\t')
+                || c == QLatin1Char('\n') || c == QLatin1Char('\r')) {
+                ++pos;
+                continue;
+            }
+            if (c == QLatin1Char('/') && pos + 1 < n) {
+                const QChar c2 = src.at(pos + 1);
+                if (c2 == QLatin1Char('/')) {
+                    pos += 2;
+                    while (pos < n && src.at(pos) != QLatin1Char('\n') && src.at(pos) != QLatin1Char('\r')) {
+                        ++pos;
+                    }
+                    continue;
+                }
+                if (c2 == QLatin1Char('*')) {
+                    pos += 2;
+                    while (pos + 1 < n && !(src.at(pos) == QLatin1Char('*') && src.at(pos + 1) == QLatin1Char('/'))) {
+                        ++pos;
+                    }
+                    pos = (pos + 1 < n) ? (pos + 2) : n;
+                    continue;
+                }
+            }
+            break;
+        }
+    }
+
+    bool parseString(QString* out)
+    {
+        const qsizetype n = src.size();
+        if (pos >= n || src.at(pos) != QLatin1Char('"')) return false;
+        ++pos;
+        QString val;
+        while (pos < n) {
+            const QChar c = src.at(pos++);
+            if (c == QLatin1Char('"')) {
+                *out = val;
+                return true;
+            }
+            if (c == QLatin1Char('\\')) {
+                if (pos >= n) return false;
+                const QChar esc = src.at(pos++);
+                switch (esc.unicode()) {
+                case '"': val.append(QLatin1Char('"')); break;
+                case '\\': val.append(QLatin1Char('\\')); break;
+                case '/': val.append(QLatin1Char('/')); break;
+                case 'b': val.append(QLatin1Char('\b')); break;
+                case 'f': val.append(QLatin1Char('\f')); break;
+                case 'n': val.append(QLatin1Char('\n')); break;
+                case 'r': val.append(QLatin1Char('\r')); break;
+                case 't': val.append(QLatin1Char('\t')); break;
+                case 'u': {
+                    if (pos + 4 > n) return false;
+                    bool ok = false;
+                    const ushort u = QStringView(src).mid(pos, 4).toUShort(&ok, 16);
+                    if (!ok) return false;
+                    val.append(QChar(u));
+                    pos += 4;
+                    break;
+                }
+                default:
+                    return false;
+                }
+            } else if (c.unicode() < 0x20u) {
+                return false;
+            } else {
+                val.append(c);
+            }
+        }
+        return false;
+    }
+
+    bool parseNumber(QString* lexemeOut)
+    {
+        const qsizetype n = src.size();
+        const qsizetype start = pos;
+        if (pos < n && src.at(pos) == QLatin1Char('-')) ++pos;
+        if (pos >= n) return false;
+        if (src.at(pos) == QLatin1Char('0')) {
+            ++pos;
+        } else if (src.at(pos) >= QLatin1Char('1') && src.at(pos) <= QLatin1Char('9')) {
+            while (pos < n && src.at(pos) >= QLatin1Char('0') && src.at(pos) <= QLatin1Char('9')) ++pos;
+        } else {
+            return false;
+        }
+        if (pos < n && src.at(pos) == QLatin1Char('.')) {
+            ++pos;
+            const qsizetype fracStart = pos;
+            while (pos < n && src.at(pos) >= QLatin1Char('0') && src.at(pos) <= QLatin1Char('9')) ++pos;
+            if (pos == fracStart) return false;
+        }
+        if (pos < n && (src.at(pos) == QLatin1Char('e') || src.at(pos) == QLatin1Char('E'))) {
+            ++pos;
+            if (pos < n && (src.at(pos) == QLatin1Char('+') || src.at(pos) == QLatin1Char('-'))) ++pos;
+            const qsizetype expStart = pos;
+            while (pos < n && src.at(pos) >= QLatin1Char('0') && src.at(pos) <= QLatin1Char('9')) ++pos;
+            if (pos == expStart) return false;
+        }
+        *lexemeOut = src.mid(start, pos - start);
+        return true;
+    }
+
+    bool parseValue(JsonNode* out, int depth)
+    {
+        if (depth > kMaxStructuredDepth) {
+            error = text("JSON 嵌套层级过深，已回退为原始文本");
+            return false;
+        }
+        skipWsAndComments();
+        const qsizetype n = src.size();
+        if (pos >= n) return false;
+        const QChar c = src.at(pos);
+        if (c == QLatin1Char('{')) {
+            ++pos;
+            out->kind = JsonNode::Object;
+            skipWsAndComments();
+            if (pos < n && src.at(pos) == QLatin1Char('}')) { ++pos; return true; }
+            while (pos < n) {
+                skipWsAndComments();
+                if (pos < n && src.at(pos) == QLatin1Char('}')) { ++pos; return true; } // trailing comma
+                QString key;
+                if (!parseString(&key)) return false;
+                skipWsAndComments();
+                if (pos >= n || src.at(pos) != QLatin1Char(':')) return false;
+                ++pos;
+                JsonNode val;
+                if (!parseValue(&val, depth + 1)) return false;
+                out->objectEntries.append({key, std::move(val)});
+                skipWsAndComments();
+                if (pos < n && src.at(pos) == QLatin1Char(',')) { ++pos; continue; }
+                if (pos < n && src.at(pos) == QLatin1Char('}')) { ++pos; return true; }
+                return false;
+            }
+            return false;
+        }
+        if (c == QLatin1Char('[')) {
+            ++pos;
+            out->kind = JsonNode::Array;
+            skipWsAndComments();
+            if (pos < n && src.at(pos) == QLatin1Char(']')) { ++pos; return true; }
+            while (pos < n) {
+                skipWsAndComments();
+                if (pos < n && src.at(pos) == QLatin1Char(']')) { ++pos; return true; } // trailing comma
+                JsonNode item;
+                if (!parseValue(&item, depth + 1)) return false;
+                out->arrayItems.append(std::move(item));
+                skipWsAndComments();
+                if (pos < n && src.at(pos) == QLatin1Char(',')) { ++pos; continue; }
+                if (pos < n && src.at(pos) == QLatin1Char(']')) { ++pos; return true; }
+                return false;
+            }
+            return false;
+        }
+        if (c == QLatin1Char('"')) {
+            out->kind = JsonNode::String;
+            return parseString(&out->textVal);
+        }
+        if (c == QLatin1Char('t') && QStringView(src).mid(pos, 4) == u"true") {
+            pos += 4; out->kind = JsonNode::Bool; out->boolVal = true; return true;
+        }
+        if (c == QLatin1Char('f') && QStringView(src).mid(pos, 5) == u"false") {
+            pos += 5; out->kind = JsonNode::Bool; out->boolVal = false; return true;
+        }
+        if (c == QLatin1Char('n') && QStringView(src).mid(pos, 4) == u"null") {
+            pos += 4; out->kind = JsonNode::Null; return true;
+        }
+        if (c == QLatin1Char('-') || (c >= QLatin1Char('0') && c <= QLatin1Char('9'))) {
+            out->kind = JsonNode::Number;
+            return parseNumber(&out->textVal);
+        }
+        return false;
+    }
+};
+
+bool formatJsonNode(const JsonNode& node, int indent, int depth, QString* out, QString* warningOut)
 {
     if (depth > kMaxStructuredDepth) {
         if (warningOut) *warningOut = text("JSON 嵌套层级过深，已回退为原始文本");
@@ -136,83 +321,92 @@ bool formatJsonValue(const QJsonValue& val, int indent, int depth, QString* out,
         if (warningOut) *warningOut = text("JSON 展开体积超过上限，已回退为原始文本");
         return false;
     }
-    if (val.isObject()) {
-        const QJsonObject obj = val.toObject();
-        if (obj.isEmpty()) {
+    switch (node.kind) {
+    case JsonNode::Object: {
+        if (node.objectEntries.isEmpty()) {
             out->append(QLatin1String("{}"));
             return true;
         }
-        QStringList keys = obj.keys();
-        std::sort(keys.begin(), keys.end());
+        // Deduplicate keys (last wins, matching JSON semantics) and sort canonically
+        QHash<QString, int> lastIdx;
+        lastIdx.reserve(node.objectEntries.size());
+        for (int i = 0; i < node.objectEntries.size(); ++i) {
+            lastIdx.insert(node.objectEntries.at(i).first, i);
+        }
+        QVector<int> order;
+        order.reserve(lastIdx.size());
+        for (auto it = lastIdx.constBegin(); it != lastIdx.constEnd(); ++it) {
+            order.append(it.value());
+        }
+        std::sort(order.begin(), order.end(), [&](int a, int b) {
+            return node.objectEntries.at(a).first < node.objectEntries.at(b).first;
+        });
         out->append(QLatin1String("{\n"));
         const QString childPad(indent + 2, QLatin1Char(' '));
-        for (int i = 0; i < keys.size(); ++i) {
+        for (int i = 0; i < order.size(); ++i) {
+            const auto& entry = node.objectEntries.at(order.at(i));
             out->append(childPad);
-            out->append(jsonEscapeString(keys.at(i)));
+            out->append(jsonEscapeString(entry.first));
             out->append(QLatin1String(": "));
-            if (!formatJsonValue(obj.value(keys.at(i)), indent + 2, depth + 1, out, warningOut)) {
-                return false;
-            }
-            if (i + 1 < keys.size()) out->append(QLatin1Char(','));
+            if (!formatJsonNode(entry.second, indent + 2, depth + 1, out, warningOut)) return false;
+            if (i + 1 < order.size()) out->append(QLatin1Char(','));
             out->append(QLatin1Char('\n'));
         }
         out->append(QString(indent, QLatin1Char(' ')));
         out->append(QLatin1Char('}'));
         return true;
     }
-    if (val.isArray()) {
-        const QJsonArray arr = val.toArray();
-        if (arr.isEmpty()) {
+    case JsonNode::Array: {
+        if (node.arrayItems.isEmpty()) {
             out->append(QLatin1String("[]"));
             return true;
         }
         out->append(QLatin1String("[\n"));
         const QString childPad(indent + 2, QLatin1Char(' '));
-        for (int i = 0; i < arr.size(); ++i) {
+        for (int i = 0; i < node.arrayItems.size(); ++i) {
             out->append(childPad);
-            if (!formatJsonValue(arr.at(i), indent + 2, depth + 1, out, warningOut)) {
-                return false;
-            }
-            if (i + 1 < arr.size()) out->append(QLatin1Char(','));
+            if (!formatJsonNode(node.arrayItems.at(i), indent + 2, depth + 1, out, warningOut)) return false;
+            if (i + 1 < node.arrayItems.size()) out->append(QLatin1Char(','));
             out->append(QLatin1Char('\n'));
         }
         out->append(QString(indent, QLatin1Char(' ')));
         out->append(QLatin1Char(']'));
         return true;
     }
-    if (val.isString()) {
-        out->append(jsonEscapeString(val.toString()));
-    } else if (val.isBool()) {
-        out->append(val.toBool() ? QLatin1String("true") : QLatin1String("false"));
-    } else if (val.isNull() || val.isUndefined()) {
+    case JsonNode::String:
+        out->append(jsonEscapeString(node.textVal));
+        return true;
+    case JsonNode::Bool:
+        out->append(node.boolVal ? QLatin1String("true") : QLatin1String("false"));
+        return true;
+    case JsonNode::Null:
         out->append(QLatin1String("null"));
-    } else if (val.isDouble()) {
-        const double d = val.toDouble();
-        const qint64 iv = static_cast<qint64>(d);
-        if (static_cast<double>(iv) == d && d > -9007199254740992.0 && d < 9007199254740992.0) {
-            out->append(QString::number(iv));
-        } else {
-            out->append(QString::number(d, 'g', 15));
-        }
+        return true;
+    case JsonNode::Number:
+        out->append(node.textVal);
+        return true;
     }
     return true;
 }
 
 bool canonicalizeJson(const QString& input, QString* formattedOut, QString* warningOut)
 {
-    QJsonParseError parseError;
-    const QJsonDocument doc = QJsonDocument::fromJson(input.toUtf8(), &parseError);
-    if (parseError.error != QJsonParseError::NoError || doc.isNull()) {
+    JsoncParser parser{input, 0, QString()};
+    JsonNode root;
+    const bool parsed = parser.parseValue(&root, 0);
+    if (parsed) parser.skipWsAndComments();
+    if (!parsed || parser.pos < input.size()
+        || (root.kind != JsonNode::Object && root.kind != JsonNode::Array)) {
         if (warningOut) {
-            *warningOut = text("JSON 解析失败（偏移 %1），已回退为原始文本").arg(parseError.offset);
+            *warningOut = !parser.error.isEmpty()
+                ? parser.error
+                : text("JSON 解析失败（偏移 %1），已回退为原始文本").arg(parser.pos);
         }
         return false;
     }
     QString out;
     out.reserve(input.size() + 256);
-    const QJsonValue root = doc.isObject() ? QJsonValue(doc.object())
-                                           : QJsonValue(doc.array());
-    if (!formatJsonValue(root, 0, 0, &out, warningOut)) return false;
+    if (!formatJsonNode(root, 0, 0, &out, warningOut)) return false;
     out.append(QLatin1Char('\n'));
     *formattedOut = out;
     return true;
@@ -393,261 +587,6 @@ bool canonicalizeIni(const QString& input, QString* formattedOut, QString* warni
     return true;
 }
 
-bool extractDocxText(const QString& path, QString* textOut, QString* error)
-{
-    QZipReader zip(path, QIODevice::ReadOnly);
-    if (!zip.exists() || zip.status() != QZipReader::NoError) {
-        if (error) *error = text("无法打开 DOCX 文档（不是有效的 ZIP/OOXML 包）：") + path;
-        return false;
-    }
-    const QByteArray xmlBytes = zip.fileData(QStringLiteral("word/document.xml"));
-    if (xmlBytes.isEmpty()) {
-        if (error) *error = text("DOCX 文档缺少 word/document.xml 正文内容：");
-        return false;
-    }
-    if (xmlBytes.size() > kMaxDocFileBytes) {
-        if (error) *error = text("DOCX 正文 XML 超过 32 MiB 安全上限。");
-        return false;
-    }
-    QXmlStreamReader xml(xmlBytes);
-    QString out;
-    out.reserve(xmlBytes.size() / 3);
-    bool inParagraph = false;
-    bool paraHasText = false;
-    while (!xml.atEnd()) {
-        const auto token = xml.readNext();
-        if (token == QXmlStreamReader::StartElement) {
-            const QStringView name = xml.name();
-            if (name == u"p") {
-                inParagraph = true;
-                paraHasText = false;
-            } else if (name == u"t") {
-                const QString chunk = xml.readElementText(QXmlStreamReader::IncludeChildElements);
-                out.append(chunk);
-                if (!chunk.isEmpty()) paraHasText = true;
-            } else if (name == u"tab") {
-                out.append(QLatin1Char('\t'));
-                paraHasText = true;
-            } else if (name == u"br" || name == u"cr") {
-                out.append(QLatin1Char('\n'));
-            }
-        } else if (token == QXmlStreamReader::EndElement) {
-            if (xml.name() == u"p" && inParagraph) {
-                if (paraHasText || !out.endsWith(QLatin1Char('\n'))) {
-                    out.append(QLatin1Char('\n'));
-                }
-                inParagraph = false;
-            }
-        }
-    }
-    if (xml.hasError()) {
-        if (error) *error = text("解析 DOCX 正文 XML 失败：") + xml.errorString();
-        return false;
-    }
-    *textOut = out;
-    return true;
-}
-
-QByteArray inflatePdfStream(const QByteArray& compressed)
-{
-    z_stream strm;
-    std::memset(&strm, 0, sizeof(strm));
-    if (inflateInit(&strm) != Z_OK) {
-        return QByteArray();
-    }
-    strm.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(compressed.constData()));
-    strm.avail_in = static_cast<uInt>(compressed.size());
-    QByteArray out;
-    QByteArray chunk(65536, Qt::Uninitialized);
-    int ret = Z_OK;
-    while (ret == Z_OK) {
-        strm.next_out = reinterpret_cast<Bytef*>(chunk.data());
-        strm.avail_out = static_cast<uInt>(chunk.size());
-        ret = inflate(&strm, Z_NO_FLUSH);
-        const int produced = chunk.size() - static_cast<int>(strm.avail_out);
-        if (produced > 0) {
-            if (out.size() + produced > kMaxDocFileBytes) {
-                inflateEnd(&strm);
-                return QByteArray();
-            }
-            out.append(chunk.constData(), produced);
-        }
-        if (ret == Z_STREAM_END) break;
-        if (ret != Z_OK) {
-            inflateEnd(&strm);
-            return QByteArray();
-        }
-    }
-    inflateEnd(&strm);
-    return out;
-}
-
-QString decodePdfStringBytes(const QByteArray& raw)
-{
-    if (raw.size() >= 2
-        && static_cast<unsigned char>(raw.at(0)) == 0xFE
-        && static_cast<unsigned char>(raw.at(1)) == 0xFF) {
-        QString out;
-        for (int i = 2; i + 1 < raw.size(); i += 2) {
-            const ushort code = (static_cast<unsigned char>(raw.at(i)) << 8)
-                | static_cast<unsigned char>(raw.at(i + 1));
-            out.append(QChar(code));
-        }
-        return out;
-    }
-    return QString::fromLatin1(raw);
-}
-
-void extractPdfTextOps(const QByteArray& content, QString* out)
-{
-    const int n = content.size();
-    int i = 0;
-    bool inText = false;
-    QString currentLine;
-    auto flushLine = [&]() {
-        if (!currentLine.isEmpty()) {
-            out->append(currentLine);
-            out->append(QLatin1Char('\n'));
-            currentLine.clear();
-        }
-    };
-    while (i < n) {
-        const char ch = content.at(i);
-        if (!inText) {
-            if (ch == 'B' && i + 1 < n && content.at(i + 1) == 'T'
-                && (i == 0 || std::isspace(static_cast<unsigned char>(content.at(i - 1))))
-                && (i + 2 >= n || std::isspace(static_cast<unsigned char>(content.at(i + 2))))) {
-                inText = true;
-                i += 2;
-                continue;
-            }
-            ++i;
-            continue;
-        }
-        if (ch == 'E' && i + 1 < n && content.at(i + 1) == 'T'
-            && (i == 0 || std::isspace(static_cast<unsigned char>(content.at(i - 1))))
-            && (i + 2 >= n || std::isspace(static_cast<unsigned char>(content.at(i + 2))))) {
-            flushLine();
-            inText = false;
-            i += 2;
-            continue;
-        }
-        if (ch == '(') {
-            ++i;
-            QByteArray raw;
-            int depth = 1;
-            while (i < n && depth > 0) {
-                const char c = content.at(i++);
-                if (c == '\\' && i < n) {
-                    const char esc = content.at(i++);
-                    switch (esc) {
-                    case 'n': raw.append('\n'); break;
-                    case 'r': raw.append('\r'); break;
-                    case 't': raw.append('\t'); break;
-                    case 'b': raw.append('\b'); break;
-                    case 'f': raw.append('\f'); break;
-                    case '(': case ')': case '\\': raw.append(esc); break;
-                    default:
-                        if (esc >= '0' && esc <= '7') {
-                            int val = esc - '0';
-                            for (int d = 0; d < 2 && i < n && content.at(i) >= '0' && content.at(i) <= '7'; ++d) {
-                                val = val * 8 + (content.at(i++) - '0');
-                            }
-                            raw.append(static_cast<char>(val & 0xff));
-                        } else {
-                            raw.append(esc);
-                        }
-                        break;
-                    }
-                } else if (c == '(') {
-                    ++depth;
-                    raw.append(c);
-                } else if (c == ')') {
-                    --depth;
-                    if (depth > 0) raw.append(c);
-                } else {
-                    raw.append(c);
-                }
-            }
-            currentLine.append(decodePdfStringBytes(raw));
-            continue;
-        }
-        if (ch == '<' && (i + 1 >= n || content.at(i + 1) != '<')) {
-            ++i;
-            QByteArray hex;
-            while (i < n && content.at(i) != '>') {
-                if (!std::isspace(static_cast<unsigned char>(content.at(i)))) {
-                    hex.append(content.at(i));
-                }
-                ++i;
-            }
-            if (i < n) ++i;
-            if (hex.size() % 2 == 1) hex.append('0');
-            currentLine.append(decodePdfStringBytes(QByteArray::fromHex(hex)));
-            continue;
-        }
-        if (ch == 'T' && i + 1 < n) {
-            const char c2 = content.at(i + 1);
-            if (c2 == '*' || c2 == 'd' || c2 == 'D') {
-                flushLine();
-                i += 2;
-                continue;
-            }
-        }
-        ++i;
-    }
-    flushLine();
-}
-
-bool extractPdfText(const QString& path, QString* textOut, QString* error)
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        if (error) *error = text("无法打开 PDF 文件：") + path;
-        return false;
-    }
-    if (file.size() > kMaxDocFileBytes) {
-        if (error) *error = text("PDF 文件超过 32 MiB 纯文本提取安全上限。");
-        return false;
-    }
-    const QByteArray bytes = file.readAll();
-    if (!bytes.startsWith("%PDF-")) {
-        if (error) *error = text("不是有效的 PDF 文件头：") + path;
-        return false;
-    }
-    QString out;
-    int pos = 0;
-    while (pos < bytes.size()) {
-        const int sIdx = bytes.indexOf("stream", pos);
-        if (sIdx < 0) break;
-        int dataStart = sIdx + 6;
-        if (dataStart < bytes.size() && bytes.at(dataStart) == '\r') ++dataStart;
-        if (dataStart < bytes.size() && bytes.at(dataStart) == '\n') ++dataStart;
-        const int eIdx = bytes.indexOf("endstream", dataStart);
-        if (eIdx < 0) break;
-        const QByteArray dictHeader = bytes.mid(qMax(0, sIdx - 512), qMin(sIdx, 512));
-        QByteArray streamData = bytes.mid(dataStart, eIdx - dataStart);
-        while (!streamData.isEmpty() && (streamData.endsWith('\n') || streamData.endsWith('\r'))) {
-            streamData.chop(1);
-        }
-        if (dictHeader.contains("/FlateDecode")) {
-            const QByteArray inflated = inflatePdfStream(streamData);
-            if (!inflated.isEmpty()) {
-                extractPdfTextOps(inflated, &out);
-            }
-        } else {
-            extractPdfTextOps(streamData, &out);
-        }
-        pos = eIdx + 9;
-    }
-    if (out.isEmpty()) {
-        // Fallback for uncompressed inline BT..ET outside streams
-        extractPdfTextOps(bytes, &out);
-    }
-    *textOut = out;
-    return true;
-}
-
 } // namespace
 
 bool preprocessStructuredText(const QString& input,
@@ -697,10 +636,10 @@ bool extractDocumentText(const QString& path, QString* textOut, QString* error)
     }
     const QString lower = path.toLower();
     if (lower.endsWith(QLatin1String(".docx"))) {
-        return extractDocxText(path, textOut, error);
+        return docext::extractDocxText(path, textOut, error);
     }
     if (lower.endsWith(QLatin1String(".pdf"))) {
-        return extractPdfText(path, textOut, error);
+        return docext::extractPdfText(path, textOut, error);
     }
     if (error) *error = text("不支持的文档提取格式：") + path;
     return false;

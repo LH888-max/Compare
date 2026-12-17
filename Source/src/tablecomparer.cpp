@@ -59,7 +59,7 @@ TableCompareOptions::TableCompareOptions()
       rightSheetName(),
       leftHtmlTable(0),
       rightHtmlTable(0),
-      mergeMode(0),
+      mergeMode(1),
       formulaMode(0),
       sortByKeyColumns(false),
       sortMemoryBytes(64ll * 1024ll * 1024ll),
@@ -153,7 +153,7 @@ TableCompareResult compareTables(const QString& pathA,
     for (int i = 0; i < keyColumns.size(); ++i) {
         const int column = keyColumns.at(i);
         if (column < 0 || column > 4095 || uniqueKeyColumns.contains(column)) {
-            result.error = text("关键列必须是 0 到 4095 之间且不重复的列编号。");
+            result.error = text("关键列必须是有效且不重复的列编号（范围 1 到 4096）。");
             return result;
         }
         uniqueKeyColumns.insert(column);

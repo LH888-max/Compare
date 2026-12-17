@@ -30,8 +30,8 @@
 #define QXLSX_USE_NAMESPACE using namespace QXlsx;
 
 // Bounds for read-only XLSX package loading.
-constexpr quint64 QXLSX_MAX_XML_PART_BYTES = 64ull * 1024ull * 1024ull;
-constexpr quint64 QXLSX_MAX_PACKAGE_UNCOMPRESSED_BYTES = 256ull * 1024ull * 1024ull;
+constexpr quint64 QXLSX_MAX_XML_PART_BYTES = 256ull * 1024ull * 1024ull;
+constexpr quint64 QXLSX_MAX_PACKAGE_UNCOMPRESSED_BYTES = 1024ull * 1024ull * 1024ull;
 constexpr quint64 QXLSX_MAX_PACKAGE_ENTRIES = 1000000ull;
 
 #endif // XLSXGLOBAL_H

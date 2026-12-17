@@ -44,7 +44,7 @@ public:
     void resetColumnLayout();
 
     QList<int> differenceRows() const;
-    bool selectRow(int visualRow);
+    bool selectRow(int visualRow, bool focusChangedColumn = false);
     void selectFirstDifference();
     void selectNextDifference();
     void selectPreviousDifference();
@@ -80,6 +80,7 @@ private:
     void copySelectionToClipboard(QTableView* view) const;
     void selectDifference(int direction);
     void applyDefaultColumnWidths();
+    void applySampledRowHeights();
 
     std::shared_ptr<TableGridDataset> dataset_;
     TableGridModel* leftModel_;

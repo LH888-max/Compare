@@ -449,7 +449,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     minorDifferencesButton_->setToolTip(
         text("忽略不重要差异：开启后隐藏空白/大小写/注释/正则等次要差异；关闭后以蓝色高亮展示次要差异"));
     minorDifferencesButton_->setCheckable(true);
-    minorDifferencesButton_->setChecked(true);
+    minorDifferencesButton_->setChecked(false);
     advancedButton_->setToolTip(text("打开文本比较规则"));
     copyButton_->setToolTip(text("选择当前差异段的复制方向"));
     nextDifferenceButton_->setToolTip(text("下一差异区段 (F8)"));

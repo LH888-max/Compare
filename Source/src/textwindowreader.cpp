@@ -145,7 +145,8 @@ TextWindowSlice readWindowAroundOffset(const QString& path,
                                        quint64 targetLineHint,
                                        int contextLinesBefore,
                                        int contextLinesAfter,
-                                       quint64 maxWindowBytes)
+                                       quint64 maxWindowBytes,
+                                       const QString& encodingOverride)
 {
     TextWindowSlice result;
     const QFileInfo info(path);
@@ -166,7 +167,15 @@ TextWindowSlice readWindowAroundOffset(const QString& path,
     const QByteArray headerSample = file.read(4096);
     textcodec::Encoding enc = textcodec::Encoding::Utf8;
     bool hasBom = false;
-    textcodec::detectEncoding(headerSample, &enc, &hasBom, true);
+    textcodec::Encoding forcedEnc = textcodec::Encoding::Utf8;
+    if (textcodec::parseEncodingName(encodingOverride, &forcedEnc)) {
+        enc = forcedEnc;
+    } else {
+        bool win1252 = false;
+        if (!textcodec::detectFileEncoding(path, &enc, &hasBom, &win1252) && win1252) {
+            enc = textcodec::Encoding::Windows1252;
+        }
+    }
     result.encoding = enc;
 
     const quint64 bomBytes = static_cast<quint64>(textcodec::bomLength(headerSample, enc));

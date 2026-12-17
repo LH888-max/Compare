@@ -7,7 +7,7 @@
 - **操作系统**：Windows 10 / 11 x64
 - **编译器**：Visual Studio 2022（MSVC x64 C++20）
 - **Qt**：Qt 6.8.3 (`msvc2022_64`，含 Core / Gui / Widgets / Quick / QuickWidgets / Svg / PrintSupport / Core5Compat / Test)
-- **构建工具**：CMake 3.24+、Ninja、PowerShell 7 (`pwsh`)
+- **构建工具**：CMake 3.25+、Ninja、PowerShell 7 (`pwsh`)
 - **安装包（可选）**：Inno Setup 6（仅正式打包阶段需要）
 
 ## 2. 本地构建与测试
@@ -30,14 +30,17 @@ pwsh -NoProfile -File Source\tools\build_release.ps1 -Phase Test -TestRegex "tes
 
 # 5. QML 静态检查
 pwsh -NoProfile -File Source\tools\build_release.ps1 -Phase QmlLint
+
+# 6. 完整机械架构门禁与离线测试（与 CI 对齐）
+pwsh -NoProfile -File Source\tools\gate.ps1 -Mode Full -OffscreenTests
 ```
 
 ## 3. 代码与提交规范
 
 1. **安全与内存边界**：
    - 严禁破坏二进制比较 >100 GB 有界流式读取的内存边界。
-   - 所有文件写盘必须先写临时文件再原子提交，并校验外部修改。
-   - 所有 `QThread` 子类析构函数必须 `requestCancel(); wait();`；`QThread::finished` 中须先置空线程指针再弹窗或发信号。
+   - 所有文件写盘必须经由 `AtomicDocumentWriter` 先写临时文件再原子提交，并校验外部修改与保留原编码。
+   - 后台异步任务统一使用 `AsyncTaskHost`（全库通过 CMake 架构守卫禁止手写裸 `QThread` 子类）；单生产文件控制在 `≤ 800` 行以内。
    - 64 位偏移、行号乘积与滚动条比例统一使用 `qint64`/`quint64`。
 2. **用户向简体中文界面**：
    - 面向用户的提示、错误与命令行输出保持自然简洁的简体中文，避免暴露内部研发术语。

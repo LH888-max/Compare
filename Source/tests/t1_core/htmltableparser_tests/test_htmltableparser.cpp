@@ -114,7 +114,7 @@ void HtmlTests::rejectShapes()
         QCOMPARE(f.readAll(), QByteArray("A\tB\nA\tC"));
     }
     htmltable::ParseOptions topLeftOpts;
-    topLeftOpts.expandMerged = false;
+    QVERIFY(!topLeftOpts.expandMerged);
     QVERIFY2(htmltable::convertToTabSeparated(inputPath, outputPath, false, &error, topLeftOpts),
              qPrintable(error));
     {
@@ -137,6 +137,46 @@ void HtmlTests::rejectShapes()
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QString textOut = QString::fromUtf8(f.readAll());
         QVERIFY(textOut.contains(QStringLiteral("中文测试")));
+    }
+    // v6.6.0-1: Complex HTML with large <style>, <script>, base64 <img> data URIs, and nested tables
+    {
+        QByteArray bigImg(80000, 'A');
+        QByteArray complexHtml = "<!DOCTYPE html><html><head>"
+            "<style>:root{--border-single:1px solid #000;} table{width:402.6pt;}</style>"
+            "<script>var s = '<table><tr><td>fake</td></tr></table>';</script>"
+            "</head><body>"
+            "<img src=\"data:image/png;base64," + bigImg + "\">"
+            "<!-- <table><tr><td>comment</td></tr></table> -->"
+            "<table><tr><th>项目</th><th>金额</th></tr>"
+            "<tr><td>主项&amp;测试</td><td>&yen;100</td></tr></table>"
+            "</body></html>";
+        QVERIFY(writeFile(inputPath, complexHtml));
+        const QStringList complexNames = htmltable::tableNames(inputPath, &error);
+        QCOMPARE(complexNames.size(), 1);
+        QVERIFY2(htmltable::convertToTabSeparated(inputPath, outputPath, true, &error),
+                 qPrintable(error));
+        QFile f(outputPath);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString out = QString::fromUtf8(f.readAll());
+        QVERIFY(out.contains(QStringLiteral("主项&测试")));
+        QVERIFY(out.contains(QStringLiteral("¥100")));
+        QVERIFY(!out.contains(QStringLiteral("fake")));
+    }
+
+    // Adversarial audit regression: self-closing <td/> must not hang, and 4096x4096 span bomb must not OOM
+    {
+        const QByteArray selfCloseHtml =
+            "<html><body><table><tr><th colspan=\"2\"/><th>Col3</th></tr>"
+            "<tr><td/><td>B</td><td>C</td></tr></table></body></html>";
+        QVERIFY(writeFile(inputPath, selfCloseHtml));
+        QVERIFY2(htmltable::convertToTabSeparated(inputPath, outputPath, true, &error),
+                 qPrintable(error));
+        const QByteArray bombHtml =
+            "<html><body><table><tr><td rowspan=\"4096\" colspan=\"4096\">boom</td></tr></table></body></html>";
+        QVERIFY(writeFile(inputPath, bombHtml));
+        QString bombErr;
+        QVERIFY(!htmltable::convertToTabSeparated(inputPath, outputPath, true, &bombErr));
+        QVERIFY(!bombErr.isEmpty());
     }
 }
 

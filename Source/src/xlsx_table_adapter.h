@@ -25,12 +25,12 @@ enum class FormulaMode {
 };
 
 struct ReadOptions {
-    MergeMode mergeMode = MergeMode::ExpandFill;
+    MergeMode mergeMode = MergeMode::TopLeft;
     FormulaMode formulaMode = FormulaMode::CachedValue;
 };
 
-constexpr quint64 kMaxPackageBytes = 64ull * 1024ull * 1024ull;
-constexpr quint64 kMaxCells = 1000000ull;
+constexpr quint64 kMaxPackageBytes = 128ull * 1024ull * 1024ull;
+constexpr quint64 kMaxCells = 5000000ull;
 
 bool isXlsxPath(const QString& path);
 

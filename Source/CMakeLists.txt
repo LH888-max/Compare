@@ -190,6 +190,8 @@ add_library(bfc_algorithms STATIC
     src/textcomparer_align.cpp
     src/textcomparer_internal.h
     src/textcomparer_reader.cpp
+    src/document_extractor.cpp
+    src/document_extractor.h
     src/textcomparer_structured.cpp
     src/texteditfile.cpp
     src/texteditfile.h
@@ -263,6 +265,8 @@ add_library(bfc_infrastructure STATIC
     src/tablereport.h
     src/textreport.cpp
     src/textreport.h
+    src/xlsx_stream_reader.cpp
+    src/xlsx_stream_reader.h
     src/xlsx_table_adapter.cpp
     src/xlsx_table_adapter.h
 )
@@ -432,6 +436,8 @@ add_library(bfc_ui_table STATIC
     ui/table/tablegridmodel.h
     ui/table/tablegridview.cpp
     ui/table/tablegridview.h
+    ui/table/tablehelpers.cpp
+    ui/table/tablehelpers.h
     ui/table/tableresultmodel.cpp
     ui/table/tableresultmodel.h
 )

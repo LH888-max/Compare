@@ -267,10 +267,30 @@ void WindowTests::textDropSides()
     QVERIFY(sendDrop(neutral, {dir.filePath(QStringLiteral("private-missing.txt"))}));
     QVERIFY(neutral->isVisible() && neutral->text().contains(QStringLiteral("不存在")));
     QVERIFY(!neutral->text().contains(QStringLiteral("private-missing")) && !neutral->text().contains(dir.path()));
+    // v6.6.0-1: Dropping 2 folders onto an open Text tab auto-switches to Folder Compare
     QVERIFY(sendDrop(neutral, {dir.path(), dir.path()}));
-    QVERIFY(neutral->text().contains(QStringLiteral("文件夹")));
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != nullptr);
+    QCOMPARE(stack->currentWidget()->objectName(), QStringLiteral("folderWorkflowPage"));
+    if (auto* folderDlg = qobject_cast<FolderCompareDialog*>(stack->currentWidget())) {
+        QTRY_VERIFY(!folderDlg->busy());
+    }
+    // Original text tab inputs remain untouched
     QCOMPARE(page->inputPath(false), a);
     QCOMPARE(page->inputPath(true), b);
+    // Dropping 2 CSV files onto Folder Compare auto-switches to Table Compare
+    const QString csvA = QDir::toNativeSeparators(dir.filePath(QStringLiteral("drop_a.csv")));
+    const QString csvB = QDir::toNativeSeparators(dir.filePath(QStringLiteral("drop_b.csv")));
+    QVERIFY(writeTestFile(csvA, "k,v\n1,a\n"));
+    QVERIFY(writeTestFile(csvB, "k,v\n1,b\n"));
+    QVERIFY(sendDrop(stack->currentWidget(), {csvA, csvB}));
+    QCOMPARE(stack->currentWidget()->objectName(), QStringLiteral("tableWorkflowPage"));
+    if (auto* tableDlg = qobject_cast<TableCompareDialog*>(stack->currentWidget())) {
+        QTRY_VERIFY(!tableDlg->busy());
+    }
+    // Return to original text tab for remaining single-tab drop tests
+    stack->setCurrentWidget(page);
+    QCoreApplication::processEvents();
     QVERIFY(sendDrop(body, {b, a}));
     QTRY_VERIFY(!page->isComparisonRunning());
     QCOMPARE(page->inputPath(false), b);

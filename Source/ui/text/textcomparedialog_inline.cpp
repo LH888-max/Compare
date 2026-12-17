@@ -627,10 +627,27 @@ void TextCompareDialog::previewSingleSide(bool rightSide, const QString& path)
     setInputPath(!rightSide, QString());
     textedit::TextDocumentSnapshot loaded;
     QString error;
-    if (!textedit::loadTextDocument(path, kMaximumPreviewBytes, &loaded, &error)) {
+    const QString& overrideEnc = rightSide ? rightEncodingOverride_ : leftEncodingOverride_;
+    bool ok = false;
+    if (textcompare::isDocumentTextPath(path)) {
+        ok = textcompare::extractDocumentText(path, &loaded.text, &error);
+        loaded.encoding = textcodec::Encoding::Utf8;
+        loaded.lineEnding = QByteArray("\n");
+    } else {
+        ok = textedit::loadTextDocument(path, kMaximumPreviewBytes, &loaded, &error, overrideEnc);
+        if (!ok && overrideEnc.trimmed().isEmpty()) {
+            ok = textedit::loadTextDocument(path, kMaximumPreviewBytes, &loaded, &error,
+                                            QStringLiteral("windows-1252"));
+        }
+    }
+    if (!ok) {
         statusLabel_->setText(text("无法加载单侧文本预览：") + error);
         return;
     }
+    bool truncated = false;
+    const QString displayText = truncateLongLinesForPreview(loaded.text, &truncated);
+    previewReadOnlyFallback_ = truncated || textcompare::isDocumentTextPath(path)
+        || loaded.encoding == textcodec::Encoding::Windows1252;
     clearAlign();
     inlineRecompareTimer_->stop();
     applyingInlineDocument_ = true;
@@ -640,27 +657,27 @@ void TextCompareDialog::previewSingleSide(bool rightSide, const QString& path)
         inlineLeftSnapshot_ = textedit::TextDocumentSnapshot();
         inlineRightSnapshot_ = loaded;
         leftPreview_->clear();
-        rightPreview_->setPlainText(loaded.text);
+        rightPreview_->setPlainText(displayText);
         leftPreview_->setEmptySide(true);
         rightPreview_->setEmptySide(false);
         leftPreview_->setPlaceholderText(
             text("左侧不存在此文件（按 Alt+Shift+L 可将右侧文件复制到左侧）"));
         rightPreview_->setPlaceholderText(text("选择一处差异后显示右侧内容"));
         leftMetadataLabel_->setText(text("左侧：空"));
-        rightMetadataLabel_->setText(fileMetadataText(path));
+        rightMetadataLabel_->setText(fileMetadataText(path, rightEncodingOverride_));
     } else {
         comparedLeftPath_ = path;
         comparedRightPath_.clear();
         inlineLeftSnapshot_ = loaded;
         inlineRightSnapshot_ = textedit::TextDocumentSnapshot();
-        leftPreview_->setPlainText(loaded.text);
+        leftPreview_->setPlainText(displayText);
         rightPreview_->clear();
         leftPreview_->setEmptySide(false);
         rightPreview_->setEmptySide(true);
         leftPreview_->setPlaceholderText(text("选择一处差异后显示左侧内容"));
         rightPreview_->setPlaceholderText(
             text("右侧不存在此文件（按 Alt+Shift+R 可将左侧文件复制到右侧）"));
-        leftMetadataLabel_->setText(fileMetadataText(path));
+        leftMetadataLabel_->setText(fileMetadataText(path, leftEncodingOverride_));
         rightMetadataLabel_->setText(text("右侧：空"));
     }
     leftPreview_->document()->setModified(false);
@@ -674,7 +691,8 @@ void TextCompareDialog::previewSingleSide(bool rightSide, const QString& path)
     gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
     if (leftSyntaxHighlighter_) leftSyntaxHighlighter_->setFilePath(comparedLeftPath_);
     if (rightSyntaxHighlighter_) rightSyntaxHighlighter_->setFilePath(comparedRightPath_);
-    encodingLabel_->setText(encodingCapsuleText(comparedLeftPath_, comparedRightPath_));
+    encodingLabel_->setText(encodingCapsuleText(
+        comparedLeftPath_, comparedRightPath_, leftEncodingOverride_, rightEncodingOverride_));
     comparisonAvailable_ = false;
     previewDocumentsLoaded_ = true;
     syncLineEndingsToPreviews();

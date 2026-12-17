@@ -1,5 +1,6 @@
 #include "tablecomparedialog.h"
 #include "tablegridview.h"
+#include "tablehelpers.h"
 #include "tableresultmodel.h"
 
 #include "asynctaskhost.h"
@@ -130,6 +131,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     mergeModeCombo_->setObjectName(QStringLiteral("tableMergeMode"));
     mergeModeCombo_->addItem(text("合并单元格：展开填充"), 0);
     mergeModeCombo_->addItem(text("合并单元格：仅左上角"), 1);
+    mergeModeCombo_->setCurrentIndex(1);
     mergeModeCombo_->setToolTip(text("XLSX 与 HTML 合并单元格的读取方式。"));
     formulaModeCombo_->setObjectName(QStringLiteral("tableFormulaMode"));
     formulaModeCombo_->addItem(text("公式：按缓存计算值"), 0);
@@ -531,6 +533,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
         }
     };
     connect(headerCheck_, &QCheckBox::toggled, this, [this, recompareIfLoaded](bool checked) {
+        if (!restoring_) userTouchedHeader_ = true;
         alignColumnsCheck_->setEnabled(checked && !busy());
         if (!checked) alignColumnsCheck_->setChecked(false);
         recompareIfLoaded();
@@ -546,6 +549,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     }
     for (QLineEdit* edit : {leftEdit_, rightEdit_}) {
         connect(edit, &QLineEdit::returnPressed, this, [this]() {
+            refreshXlsxSheets();
             if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
         });
     }
@@ -627,8 +631,11 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
                 syncingViewRow_ = false;
             }
         }
+        tableui::syncNavigationBar(gridView_, pairedResults_, gridMode_,
+                                   lastResult_.progress.differencesFound, lastResult_.ok);
         updateCellDetail();
     });
+    tableui::wireNavigationButtons(this, gridView_, pairedResults_, &gridMode_);
     connect(gridView_, &TableGridView::cellEditRequested, this, &TableCompareDialog::editGridCell);
     connect(gridView_, &TableGridView::fullCellEditRequested, this, &TableCompareDialog::handleGridFullEdit);
     connect(gridView_, &TableGridView::copyCellRequested, this, &TableCompareDialog::copyGridCell);

@@ -163,8 +163,8 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
                                                   text("右侧 XLSX 工作表名称，支持与左侧异名工作表比对。"),
                                                   text("名称"));
     const QCommandLineOption xlsxMergeModeOption(QStringLiteral("xlsx-merge-mode"),
-                                                 text("合并单元格模式：expand（展开填充，默认）或 top-left（仅左上角）。"),
-                                                 text("模式"), QStringLiteral("expand"));
+                                                 text("合并单元格模式：top-left（仅左上角，默认）或 expand（展开填充）。"),
+                                                 text("模式"), QStringLiteral("top-left"));
     const QCommandLineOption xlsxFormulaModeOption(QStringLiteral("xlsx-formula-mode"),
                                                    text("XLSX 公式比较模式：value（缓存值，默认）或 formula（公式文本）。"),
                                                    text("模式"), QStringLiteral("value"));

@@ -83,6 +83,25 @@ public:
     {
         return markRelativePathMerged(relPath, savedPath);
     }
+    bool startWorkflowThreeWayMerge(
+        const QString& basePath,
+        const QString& leftPath,
+        const QString& rightPath,
+        const QString& outputPath,
+        QObject* receiver,
+        const std::function<void(const QString&)>& onMergedSaved) override
+    {
+        Q_UNUSED(receiver);
+        Q_UNUSED(onMergedSaved);
+        if (!leftPath.isEmpty()) setInputPath(0, leftPath);
+        if (!basePath.isEmpty()) setInputPath(1, basePath);
+        if (!rightPath.isEmpty()) setInputPath(2, rightPath);
+        if (!outputPath.isEmpty()) setInputPath(3, outputPath);
+        if (!basePath.isEmpty() && !leftPath.isEmpty() && !rightPath.isEmpty()) {
+            analyze();
+        }
+        return true;
+    }
     bool canPrint() const { return !entries_.isEmpty(); }
     void printPreview();
     void promptExportPdf();

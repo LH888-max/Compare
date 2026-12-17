@@ -285,11 +285,11 @@ int main(int argc, char* argv[])
                          && table->model()->index(0, 5).data().toString() == QStringLiteral("A | 1")
                          && table->model()->columnCount() == 11
                          && table->model()->index(0, 6).data().toString()
-                                == QStringLiteral("name [5]")
+                                == QStringLiteral("name [F]")
                          && table->model()->index(0, 7).data().toString()
-                                == QStringLiteral("name [5] = A")
+                                == QStringLiteral("name [F] = A")
                          && table->model()->index(0, 8).data().toString()
-                                == QStringLiteral("name [5] = B")
+                                == QStringLiteral("name [F] = B")
                          && table->model()->index(0, 7).data(Qt::BackgroundRole).value<QColor>()
                                 == modLeftBg
                          && table->model()->index(0, 8).data(Qt::BackgroundRole).value<QColor>()
@@ -411,7 +411,7 @@ int main(int argc, char* argv[])
                          "F3a-2 table controls (search, filter count, detail toggle, detail tree) should exist");
     if (detailTree) {
         failures += !require(detailTree->topLevelItemCount() >= 1
-                                 && detailTree->topLevelItem(0)->text(0) == QStringLiteral("name [5]")
+                                 && detailTree->topLevelItem(0)->text(0) == QStringLiteral("name [F]")
                                  && detailTree->topLevelItem(0)->text(1) == QStringLiteral("C")
                                  && detailTree->topLevelItem(0)->text(2) == QStringLiteral("D"),
                              "cell detail inspector should list changed column name and A/B values for current row");

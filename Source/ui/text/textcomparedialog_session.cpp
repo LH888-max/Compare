@@ -149,6 +149,8 @@ textcompare::TextCompareOptions TextCompareDialog::currentOptions() const
     const QString rightP = inputPath(true).trimmed();
     options.languageHintPath =
         textlexer::detectLanguage(leftP) != textlexer::Language::Plain ? leftP : rightP;
+    options.leftEncodingOverride = leftEncodingOverride_;
+    options.rightEncodingOverride = rightEncodingOverride_;
     return options;
 }
 
@@ -215,6 +217,12 @@ QJsonObject TextCompareDialog::workflowSessionState() const
     saveManualAlignmentsToJson(&state);
     state.insert(QStringLiteral("textLeftInputOrigin"), originName(s.leftInputOrigin));
     state.insert(QStringLiteral("textRightInputOrigin"), originName(s.rightInputOrigin));
+    if (!s.options.leftEncodingOverride.isEmpty()) {
+        state.insert(QStringLiteral("textLeftEncoding"), s.options.leftEncodingOverride);
+    }
+    if (!s.options.rightEncodingOverride.isEmpty()) {
+        state.insert(QStringLiteral("textRightEncoding"), s.options.rightEncodingOverride);
+    }
     return state;
 }
 
@@ -239,7 +247,7 @@ bool TextCompareDialog::restoreWorkflowSessionState(const QJsonObject& state, QS
     s.options.compareEol = state.value(QStringLiteral("textCompareEol")).toBool(false);
     s.options.ignoreComments = state.value(QStringLiteral("textIgnoreComments")).toBool(false);
     s.options.orphansImportant = state.value(QStringLiteral("textOrphansImportant")).toBool(true);
-    s.options.hideMinor = state.value(QStringLiteral("textHideMinor")).toBool(true);
+    s.options.hideMinor = state.value(QStringLiteral("textHideMinor")).toBool(false);
     const QString rawRegex = state.value(QStringLiteral("textIgnoreRegex")).toString();
     for (const QString& part : rawRegex.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
         const QString trimmed = part.trimmed();
@@ -290,6 +298,12 @@ bool TextCompareDialog::restoreWorkflowSessionState(const QJsonObject& state, QS
         if (ok && number >= 0 && number <= 9 && line > 0) {
             s.bookmarks.append(qMakePair(number, line));
         }
+    }
+    if (!state.value(QStringLiteral("textLeftEncoding")).isUndefined()) {
+        s.options.leftEncodingOverride = state.value(QStringLiteral("textLeftEncoding")).toString().trimmed();
+    }
+    if (!state.value(QStringLiteral("textRightEncoding")).isUndefined()) {
+        s.options.rightEncodingOverride = state.value(QStringLiteral("textRightEncoding")).toString().trimmed();
     }
     if (!restoreSessionState(s, error)) return false;
     restoreManualAlignmentsFromJson(state);
@@ -402,6 +416,9 @@ bool TextCompareDialog::restoreSessionState(const texttask::TextSessionState& st
     maxDifferencesSpin_->setValue(static_cast<int>(state.options.maxDifferences));
     stopAtMaxCheck_->setChecked(state.options.stopAfterMaxDifferences);
     comparedOptions_ = state.options;
+    leftEncodingOverride_ = state.options.leftEncodingOverride;
+    rightEncodingOverride_ = state.options.rightEncodingOverride;
+    refreshEncodingLabels();
     setTextBookmarks(state.bookmarks);
     leftInputOrigin_ = state.leftInputOrigin;
     rightInputOrigin_ = state.rightInputOrigin;

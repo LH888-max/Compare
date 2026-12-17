@@ -117,7 +117,7 @@ bool read_sheet_xml_sax(const QByteArray& sheet_xml,
                 }
             } else if (in_c && name == QLatin1String("t") && cell_t == QLatin1String("inlineStr")) {
                 in_v = true;
-                v_text = rd.readElementText(QXmlStreamReader::IncludeChildElements);
+                v_text += rd.readElementText(QXmlStreamReader::IncludeChildElements);
                 in_v = false;
             }
         } else if (rd.isEndElement()) {

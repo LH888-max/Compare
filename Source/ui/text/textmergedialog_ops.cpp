@@ -523,26 +523,25 @@ void TextMergeDialog::loadSourcePreview(const QString& path, MergeCodeEdit* prev
 
 void TextMergeDialog::updatePathLayout()
 {
-    if (!pathLayout_ || !basePathField_) return;
-    pathLayout_->removeWidget(basePathField_);
-    pathLayout_->removeWidget(leftPathField_);
-    pathLayout_->removeWidget(rightPathField_);
-    if (width() >= 760) {
-        pathLayout_->addWidget(basePathField_, 0, 0);
-        pathLayout_->addWidget(leftPathField_, 0, 1);
+    if (!pathLayout_ || !basePathField_ || !leftPathField_ || !rightPathField_) return;
+    if (!pathFieldsPlaced_) {
+        pathLayout_->addWidget(leftPathField_, 0, 0);
+        pathLayout_->addWidget(basePathField_, 0, 1);
         pathLayout_->addWidget(rightPathField_, 0, 2);
-        pathLayout_->setColumnStretch(0, 1);
-        pathLayout_->setColumnStretch(1, 1);
-        pathLayout_->setColumnStretch(2, 1);
-    } else {
-        pathLayout_->addWidget(basePathField_, 0, 0, 1, 2);
-        pathLayout_->addWidget(leftPathField_, 1, 0);
-        pathLayout_->addWidget(rightPathField_, 1, 1);
-        pathLayout_->setColumnStretch(0, 1);
-        pathLayout_->setColumnStretch(1, 1);
-        pathLayout_->setColumnStretch(2, 0);
+        pathFieldsPlaced_ = true;
     }
-    pathLayout_->invalidate();
+    int s0 = 1, s1 = 1, s2 = 1;
+    if (sourceSplitter_ && sourceSplitter_->sizes().size() == 3) {
+        const QList<int> sizes = sourceSplitter_->sizes();
+        if (sizes.at(0) > 0 && sizes.at(1) > 0 && sizes.at(2) > 0) {
+            s0 = sizes.at(0);
+            s1 = sizes.at(1);
+            s2 = sizes.at(2);
+        }
+    }
+    pathLayout_->setColumnStretch(0, s0);
+    pathLayout_->setColumnStretch(1, s1);
+    pathLayout_->setColumnStretch(2, s2);
 }
 
 bool TextMergeDialog::canPrint() const

@@ -56,7 +56,8 @@ TextDocumentSnapshot::TextDocumentSnapshot()
 bool loadTextDocument(const QString& path,
                       quint64 maxBytes,
                       TextDocumentSnapshot* snapshot,
-                      QString* error)
+                      QString* error,
+                      const QString& encodingOverride)
 {
     if (!snapshot || maxBytes == 0) {
         if (error) *error = text("文本编辑参数无效。");
@@ -103,7 +104,13 @@ bool loadTextDocument(const QString& path,
     QString decoded;
     textcodec::Encoding enc = textcodec::Encoding::Utf8;
     bool bom = false;
-    if (!textcodec::decodeBytes(data, &decoded, &enc, &bom, error)) {
+    textcodec::Encoding forcedEnc = textcodec::Encoding::Utf8;
+    if (textcodec::parseEncodingName(encodingOverride, &forcedEnc)) {
+        enc = forcedEnc;
+        if (!textcodec::decodeBytesWithEncoding(data, forcedEnc, &decoded, &bom, error)) {
+            return false;
+        }
+    } else if (!textcodec::decodeBytes(data, &decoded, &enc, &bom, error)) {
         return false;
     }
     snapshot->path = path;

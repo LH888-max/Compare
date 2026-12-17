@@ -161,6 +161,7 @@ int main(int argc, char* argv[])
     textcompare::TextCompareOptions normalizedOptions;
     normalizedOptions.ignoreWhitespace = true;
     normalizedOptions.ignoreCase = true;
+    normalizedOptions.hideMinor = true;
     result = textcompare::compareTextFiles(leftPath, rightPath, normalizedOptions);
     failures += !require(result.ok && result.equal,
                          "ignore whitespace and case should normalize text");
@@ -368,6 +369,7 @@ int main(int argc, char* argv[])
         // Granular whitespace: lead / inner / trail independently
         textcompare::TextCompareOptions leadOpts;
         leadOpts.ignoreLeadWs = true;
+        leadOpts.hideMinor = true;
         failures += !require(
             textcompare::compareTextContents(
                 QStringLiteral("    int a = 1;\n"), QStringLiteral("int a = 1;\n"), leadOpts).equal
@@ -377,6 +379,7 @@ int main(int argc, char* argv[])
 
         textcompare::TextCompareOptions innerOpts;
         innerOpts.ignoreInnerWs = true;
+        innerOpts.hideMinor = true;
         failures += !require(
             textcompare::compareTextContents(
                 QStringLiteral("int a   =   1;\n"), QStringLiteral("int a = 1;\n"), innerOpts).equal
@@ -386,6 +389,7 @@ int main(int argc, char* argv[])
 
         textcompare::TextCompareOptions trailOpts;
         trailOpts.ignoreTrailWs = true;
+        trailOpts.hideMinor = true;
         failures += !require(
             textcompare::compareTextContents(
                 QStringLiteral("value   \n"), QStringLiteral("value\n"), trailOpts).equal
@@ -857,6 +861,95 @@ int main(int argc, char* argv[])
                                      && !winLong.lines.isEmpty()
                                      && !winLong.lines.first().contains(QChar::ReplacementCharacter),
                                  "readWindowAroundOffset must keep oversized target line and trim partial UTF-8 edge bytes cleanly");
+
+            // v6.6.0-1: JSONC comments + lossless 64-bit integers (> 2^53)
+            {
+                textcompare::TextCompareOptions jsoncOpts;
+                jsoncOpts.structuredFormat = textcompare::StructuredFormat::Json;
+                const auto jsoncDiff = textcompare::compareTextContents(
+                    QStringLiteral("// comment A\n{\"id\": 9007199254740993, /* block */ \"k\": 1,}\n"),
+                    QStringLiteral("// comment B\n{\"k\": 1, \"id\": 9007199254740994}\n"),
+                    jsoncOpts);
+                failures += !require(jsoncDiff.ok && !jsoncDiff.equal && jsoncDiff.notice.isEmpty()
+                                         && jsoncDiff.differences.size() == 1
+                                         && jsoncDiff.differences.first().textA.contains(QStringLiteral("9007199254740993"))
+                                         && jsoncDiff.differences.first().textB.contains(QStringLiteral("9007199254740994")),
+                                     "JSONC structured compare must strip comments and preserve 64-bit integer precision");
+            }
+
+            // v6.6.0-1: Empty/scanned PDF must NOT report equal, and ToUnicode CMap must decode Chinese
+            {
+                const QString emptyPdfA = directory.filePath(QStringLiteral("empty_scan_a.pdf"));
+                const QString emptyPdfB = directory.filePath(QStringLiteral("empty_scan_b.pdf"));
+                writeFile(emptyPdfA, "%PDF-1.4\n1 0 obj\n<< /Subtype /Image /Length 4 >>\nstream\n1234\nendstream\nendobj\n%%EOF\n");
+                writeFile(emptyPdfB, "%PDF-1.4\n1 0 obj\n<< /Subtype /Image /Length 4 >>\nstream\n5678\nendstream\nendobj\n%%EOF\n");
+                const auto emptyPdfRes = textcompare::compareTextFiles(emptyPdfA, emptyPdfB);
+                failures += !require(!emptyPdfRes.ok && !emptyPdfRes.equal && !emptyPdfRes.error.isEmpty(),
+                                     "image-only/empty PDF extraction must fail instead of reporting equal");
+
+                const QString cmapPdf = directory.filePath(QStringLiteral("cmap_zh.pdf"));
+                writeFile(cmapPdf,
+                    "%PDF-1.4\n"
+                    "1 0 obj\n<< /Type /Font /ToUnicode 2 0 R >>\nendobj\n"
+                    "2 0 obj\n<< /Length 96 >>\nstream\n"
+                    "begincmap\n1 beginbfrange\n<2425> <2425> <5357>\nendbfrange\nendcmap\n"
+                    "endstream\nendobj\n"
+                    "3 0 obj\n<< /Font << /F1 1 0 R >> /Length 30 >>\nstream\n"
+                    "BT /F1 12 Tf ($%) Tj ET\n"
+                    "endstream\nendobj\n%%EOF\n");
+                QString extractedZh, extractErr;
+                failures += !require(textcompare::extractDocumentText(cmapPdf, &extractedZh, &extractErr)
+                                         && extractedZh.contains(QString::fromUtf8("南")),
+                                     "PDF ToUnicode CMap extraction must decode 2-byte Chinese glyphs");
+            }
+
+            // v6.6.0-1: >64 KiB tail GB18030 detection without mojibake
+            {
+                const QString tailA = directory.filePath(QStringLiteral("tail_gbk_a.h"));
+                const QString tailB = directory.filePath(QStringLiteral("tail_gbk_b.h"));
+                QByteArray prefix(80 * 1024, 'a');
+                prefix.replace(40, 1, "\n");
+                const QByteArray zhA = textcodec::encodeText(
+                    QString::fromUtf8("\n// 尾部中文旧配置\n"), textcodec::Encoding::Gb18030, false, "\n");
+                const QByteArray zhB = textcodec::encodeText(
+                    QString::fromUtf8("\n// 尾部中文新配置\n"), textcodec::Encoding::Gb18030, false, "\n");
+                writeFile(tailA, prefix + zhA);
+                writeFile(tailB, prefix + zhB);
+                const auto tailRes = textcompare::compareTextFiles(tailA, tailB);
+                failures += !require(tailRes.ok && !tailRes.equal && tailRes.differences.size() == 1
+                                         && tailRes.differences.first().textA.contains(QString::fromUtf8("尾部中文旧配置"))
+                                         && tailRes.differences.first().textB.contains(QString::fromUtf8("尾部中文新配置")),
+                                     "files with GB18030 appearing past 64 KiB must decode cleanly without mojibake");
+            }
+
+            // v6.6.0-1: Myers >8,000-line gap with edits outside gap must NOT truncate/lose alignment
+            {
+                QString bigA, bigB;
+                bigA.append(QStringLiteral("top_old\n"));
+                bigB.append(QStringLiteral("top_new\n"));
+                for (int i = 0; i < 200; ++i) {
+                    const QString line = QStringLiteral("head_unique_%1\n").arg(i);
+                    bigA.append(line);
+                    bigB.append(line);
+                }
+                for (int i = 0; i < 9001; ++i) {
+                    bigB.append(QStringLiteral("gap_insert_%1\n").arg(i));
+                }
+                for (int i = 0; i < 200; ++i) {
+                    const QString line = QStringLiteral("tail_unique_%1\n").arg(i);
+                    bigA.append(line);
+                    bigB.append(line);
+                }
+                bigA.append(QStringLiteral("bot_old\n"));
+                bigB.append(QStringLiteral("bot_new\n"));
+                textcompare::TextCompareOptions gapOpts;
+                gapOpts.alignMode = textcompare::AlignMode::Myers;
+                gapOpts.maxDifferences = 20000;
+                const auto gapRes = textcompare::compareTextContents(bigA, bigB, gapOpts);
+                failures += !require(gapRes.ok && !gapRes.equal
+                                         && gapRes.progress.differencesFound == 9003,
+                                     "Myers diff across a 9001-line gap with outer edits must preserve exact alignment");
+            }
         }
     }
 

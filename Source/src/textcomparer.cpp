@@ -3,6 +3,7 @@
 #include "textcodec.h"
 #include "textlexer.h"
 
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QIODevice>
@@ -70,7 +71,7 @@ TextCompareOptions::TextCompareOptions()
       compareEol(false),
       ignoreComments(false),
       orphansImportant(true),
-      hideMinor(true),
+      hideMinor(false),
       detectMovedBlocks(true),
       structuredFormat(StructuredFormat::None),
       alignMode(AlignMode::Standard),
@@ -190,7 +191,12 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
         return result;
     }
 
-    const auto updateProgress = [&]() {
+    QElapsedTimer progressTimer;
+    const auto updateProgress = [&](bool force = false) {
+        if (!force && progressTimer.isValid() && progressTimer.elapsed() < 50) {
+            return;
+        }
+        progressTimer.start();
         result.progress.bytesReadA = readerA.bytesRead();
         result.progress.bytesReadB = readerB.bytesRead();
         if (onProgress) {
@@ -230,12 +236,14 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
             if (segmentA) {
                 difference.lineA = segmentA->lineNumber;
                 difference.offsetA = segmentA->offset;
-                difference.textA = segmentA->preview;
+                difference.textA = segmentA->preview.isEmpty()
+                    ? detail::segmentPreviewText(segmentA->rawBody) : segmentA->preview;
             }
             if (segmentB) {
                 difference.lineB = segmentB->lineNumber;
                 difference.offsetB = segmentB->offset;
-                difference.textB = segmentB->preview;
+                difference.textB = segmentB->preview.isEmpty()
+                    ? detail::segmentPreviewText(segmentB->rawBody) : segmentB->preview;
             }
             result.differences.append(difference);
         }
@@ -292,7 +300,7 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
                 return result;
             }
         }
-        updateProgress();
+        updateProgress(true);
         result.equal = result.progress.differencesFound == 0;
         result.ok = true;
         return result;
@@ -349,8 +357,8 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
             }
         }
         if (!overflowed) {
-            updateProgress();
-            const int maxSteps = qBound(64, options.skewTolerance * 2, 16384);
+            updateProgress(true);
+            const int maxSteps = qBound(256, options.skewTolerance * 2, 100000);
             bool canceled = false;
             QVector<AlignPair> matches;
             if (options.alignMode == AlignMode::Patience) {
@@ -446,7 +454,7 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
             if (options.detectMovedBlocks) {
                 annotateMovedBlocks(&result.differences);
             }
-            updateProgress();
+            updateProgress(true);
             result.equal = result.progress.differencesFound == 0;
             result.ok = true;
             return result;
@@ -544,7 +552,7 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
         annotateMovedBlocks(&result.differences);
     }
 
-    updateProgress();
+    updateProgress(true);
     result.equal = result.progress.differencesFound == 0;
     result.ok = true;
     return result;
@@ -564,7 +572,32 @@ TextCompareResult compareTextFiles(const QString& pathA,
         result.error = text("左侧或右侧文本文件不存在。");
         return result;
     }
+    const auto decodeFileWithOverride = [](const QString& path,
+                                           const QString& overrideEnc,
+                                           qint64 maxBytes,
+                                           QString* out,
+                                           QString* err) -> bool {
+        const QFileInfo fi(path);
+        if (!fi.exists() || !fi.isFile() || fi.size() > maxBytes) {
+            if (err) *err = text("文件不存在或超过内存读取上限：") + path;
+            return false;
+        }
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) {
+            if (err) *err = text("无法读取文件：") + path;
+            return false;
+        }
+        const QByteArray raw = f.read(maxBytes);
+        textcodec::Encoding forced = textcodec::Encoding::Utf8;
+        if (!overrideEnc.trimmed().isEmpty() && textcodec::parseEncodingName(overrideEnc, &forced)) {
+            return textcodec::decodeBytesWithEncoding(raw, forced, out, nullptr, err);
+        }
+        if (textcodec::decodeBytes(raw, out, nullptr, nullptr, nullptr)) return true;
+        *out = textcodec::decodePreview(raw, false);
+        return true;
+    };
     if (isDocumentTextPath(pathA) || isDocumentTextPath(pathB)) {
+        constexpr qint64 kMaxDocSideBytes = 64ll * 1024ll * 1024ll;
         QString docA;
         QString docB;
         QString docErr;
@@ -574,14 +607,10 @@ TextCompareResult compareTextFiles(const QString& pathA,
                 res.error = docErr;
                 return res;
             }
-        } else {
-            QFile f(pathA);
-            if (!f.open(QIODevice::ReadOnly)) {
-                TextCompareResult res;
-                res.error = text("无法读取左侧文件：") + pathA;
-                return res;
-            }
-            docA = textcodec::decodePreview(f.readAll(), true);
+        } else if (!decodeFileWithOverride(pathA, options.leftEncodingOverride, kMaxDocSideBytes, &docA, &docErr)) {
+            TextCompareResult res;
+            res.error = docErr;
+            return res;
         }
         if (isDocumentTextPath(pathB)) {
             if (!extractDocumentText(pathB, &docB, &docErr)) {
@@ -589,14 +618,10 @@ TextCompareResult compareTextFiles(const QString& pathA,
                 res.error = docErr;
                 return res;
             }
-        } else {
-            QFile f(pathB);
-            if (!f.open(QIODevice::ReadOnly)) {
-                TextCompareResult res;
-                res.error = text("无法读取右侧文件：") + pathB;
-                return res;
-            }
-            docB = textcodec::decodePreview(f.readAll(), true);
+        } else if (!decodeFileWithOverride(pathB, options.rightEncodingOverride, kMaxDocSideBytes, &docB, &docErr)) {
+            TextCompareResult res;
+            res.error = docErr;
+            return res;
         }
         return compareTextContents(docA, docB, options, shouldCancel, onProgress);
     }
@@ -609,11 +634,10 @@ TextCompareResult compareTextFiles(const QString& pathA,
         if (effFormat != StructuredFormat::None) {
             constexpr qint64 kMaxStructuredFileBytes = 16ll * 1024ll * 1024ll;
             if (infoA.size() <= kMaxStructuredFileBytes && infoB.size() <= kMaxStructuredFileBytes) {
-                QFile fA(pathA);
-                QFile fB(pathB);
-                if (fA.open(QIODevice::ReadOnly) && fB.open(QIODevice::ReadOnly)) {
-                    const QString rawA = textcodec::decodePreview(fA.readAll(), true);
-                    const QString rawB = textcodec::decodePreview(fB.readAll(), true);
+                QString rawA;
+                QString rawB;
+                if (decodeFileWithOverride(pathA, options.leftEncodingOverride, kMaxStructuredFileBytes, &rawA, nullptr)
+                    && decodeFileWithOverride(pathB, options.rightEncodingOverride, kMaxStructuredFileBytes, &rawB, nullptr)) {
                     TextCompareOptions effectiveOpts = options;
                     effectiveOpts.structuredFormat = effFormat;
                     if (effectiveOpts.languageHintPath.isEmpty()) {
@@ -649,8 +673,10 @@ TextCompareResult compareTextFiles(const QString& pathA,
     if (lang == textlexer::Language::Plain) {
         lang = textlexer::detectLanguage(pathB);
     }
-    SegmentReader readerA(pathA, text("左侧文件"), options, ignoreRegexes, replacementRules, lang);
-    SegmentReader readerB(pathB, text("右侧文件"), options, ignoreRegexes, replacementRules, lang);
+    SegmentReader readerA(pathA, text("左侧文件"), options, ignoreRegexes, replacementRules, lang,
+                          options.leftEncodingOverride);
+    SegmentReader readerB(pathB, text("右侧文件"), options, ignoreRegexes, replacementRules, lang,
+                          options.rightEncodingOverride);
     return compareTextReaders(readerA, readerB,
                               static_cast<quint64>(infoA.size()),
                               static_cast<quint64>(infoB.size()),

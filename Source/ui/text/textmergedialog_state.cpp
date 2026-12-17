@@ -41,6 +41,7 @@
 #include <QTextDocument>
 #include <QTextEdit>
 #include <QTextFormat>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -53,6 +54,43 @@ using namespace textmergedialog_detail;
 bool TextMergeDialog::busy() const
 {
     return taskHost_ && taskHost_->isRunning();
+}
+
+bool TextMergeDialog::canRecompare() const
+{
+    return !busy() && !leftEdit_->text().trimmed().isEmpty()
+        && !rightEdit_->text().trimmed().isEmpty();
+}
+
+bool TextMergeDialog::triggerRecompare()
+{
+    if (!canRecompare()) return false;
+    startMerge();
+    return true;
+}
+
+bool TextMergeDialog::shouldAutoRunMerge() const
+{
+    if (busy() || hasUnsavedChanges()) return false;
+    const QString left = leftEdit_->text().trimmed();
+    const QString right = rightEdit_->text().trimmed();
+    const QString base = baseEdit_->text().trimmed();
+    if (left.isEmpty() || right.isEmpty()) return false;
+    if (!QFileInfo(left).isFile() || !QFileInfo(right).isFile()) return false;
+    if (!base.isEmpty() && !QFileInfo(base).isFile()) return false;
+    return true;
+}
+
+void TextMergeDialog::scheduleAutoMerge()
+{
+    if (autoMergeScheduled_ || !shouldAutoRunMerge()) return;
+    autoMergeScheduled_ = true;
+    QTimer::singleShot(0, this, [this]() {
+        autoMergeScheduled_ = false;
+        if (shouldAutoRunMerge()) {
+            startMerge();
+        }
+    });
 }
 
 void TextMergeDialog::notifyInputsChanged()
@@ -179,11 +217,25 @@ bool TextMergeDialog::restoreState(const QJsonObject& state, QString* error)
     restoring_ = true;
     anchors_.clear();
     anchorUndo_.clear();
+    conflicts_.clear();
+    trackedConflicts_.clear();
+    activeConflictIndices_.clear();
+    currentConflict_ = -1;
+    conflictNavigationValid_ = false;
     sections_.clear();
     trackedSections_.clear();
+    originalMergedText_.clear();
+    choicesModified_ = false;
     mergeSummary_ = textmerge::TextMergeSummary();
+    updatingOutput_ = true;
+    outputEdit_->clear();
+    outputEdit_->document()->setModified(false);
     outputEdit_->setOutputLineMetas({});
+    updatingOutput_ = false;
+    rebuildConflictTable();
+    updateConflictControls();
     updateMergeSummaryLabel();
+    notifyDirty();
     const QString base = state.value(QStringLiteral("basePathEdit")).toString();
     const QString left = state.value(QStringLiteral("leftPathEdit")).toString();
     const QString right = state.value(QStringLiteral("rightPathEdit")).toString();
@@ -200,6 +252,7 @@ bool TextMergeDialog::restoreState(const QJsonObject& state, QString* error)
     updateAnchorMarks();
     syncAnchorActions();
     restoring_ = false;
+    scheduleAutoMerge();
     return true;
 }
 
@@ -464,6 +517,7 @@ void TextMergeDialog::browseRight()
 
 void TextMergeDialog::startMerge()
 {
+    autoMergeScheduled_ = false;
     if (busy()) return;
     const QString basePath = baseEdit_->text().trimmed();
     const QString leftPath = leftEdit_->text().trimmed();

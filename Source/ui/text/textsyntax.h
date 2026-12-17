@@ -34,10 +34,16 @@ protected:
     void highlightBlock(const QString& value) override;
 
 private:
+    void schedulePropagation(int startBlock);
+    void propagatePending();
+
     QPlainTextEdit* preview_;
     bool enabled_;
     SyntaxLang lang_;
     bool propagating_ = false;
+    bool propagationScheduled_ = false;
+    int pendingStartBlock_ = -1;
+    int pendingResumeBlock_ = -1;
 };
 
 #endif // TEXTSYNTAX_H

@@ -106,6 +106,7 @@ foldercompare::EntryStatus compareContentsByRules(const FilePair& pair,
                                shouldCancel, reportProgress, canceled);
     }
     textcompare::TextCompareOptions textOpts;
+    textOpts.hideMinor = true;
     textOpts.ignoreWhitespace = options.rulesIgnoreWhitespace;
     textOpts.ignoreCase = options.rulesIgnoreCase;
     textOpts.compareEol = !options.rulesIgnoreEol;

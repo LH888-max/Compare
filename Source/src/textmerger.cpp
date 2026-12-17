@@ -85,6 +85,15 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         return result;
     }
 
+    struct InputEncodingMeta {
+        bool valid = false;
+        bool empty = false;
+        bool pureAscii = false;
+        bool hasBom = false;
+        textcodec::Encoding encoding = textcodec::Encoding::Utf8;
+    };
+    QVector<InputEncodingMeta> inputMetas;
+    inputMetas.reserve(paths.size());
     for (int i = 0; i < paths.size(); ++i) {
         if (shouldCancel && shouldCancel()) {
             result.canceled = true;
@@ -104,19 +113,57 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         QString decoded;
         textcodec::Encoding enc = textcodec::Encoding::Utf8;
         bool hasBom = false;
+        InputEncodingMeta meta;
+        meta.empty = raw.isEmpty();
         if (textcodec::decodeBytes(raw, &decoded, &enc, &hasBom)) {
-            if (i == 0 || (contents.at(0).isEmpty() && !raw.isEmpty()
-                           && result.detectedEncoding == textcodec::Encoding::Utf8 && !result.detectedBom)) {
-                result.detectedEncoding = enc;
-                result.detectedBom = hasBom;
-            }
+            meta.valid = true;
+            meta.encoding = enc;
+            meta.hasBom = hasBom;
+            meta.pureAscii = !hasBom && enc == textcodec::Encoding::Utf8
+                && textcodec::looksPureAscii(raw);
             if (enc != textcodec::Encoding::Utf8 || hasBom) {
                 content = decoded.toUtf8();
             }
         }
+        inputMetas.append(meta);
         contents.append(content);
         result.progress.inputBytesRead += static_cast<quint64>(raw.size());
         if (onProgress) onProgress(result.progress);
+    }
+    const auto isNeutral = [](const InputEncodingMeta& m) {
+        return !m.valid || m.empty || m.pureAscii;
+    };
+    if (!inputMetas.isEmpty() && !isNeutral(inputMetas.at(0))) {
+        result.detectedEncoding = inputMetas.at(0).encoding;
+        result.detectedBom = inputMetas.at(0).hasBom;
+    } else {
+        QVector<InputEncodingMeta> concrete;
+        for (const InputEncodingMeta& m : inputMetas) {
+            if (!isNeutral(m)) concrete.append(m);
+        }
+        if (concrete.size() == 1) {
+            result.detectedEncoding = concrete.at(0).encoding;
+            result.detectedBom = concrete.at(0).hasBom;
+        } else if (concrete.size() >= 2) {
+            bool allSame = true;
+            bool anyBom = false;
+            bool anyUtf8Bom = false;
+            for (const InputEncodingMeta& m : concrete) {
+                if (m.encoding != concrete.at(0).encoding) allSame = false;
+                if (m.hasBom) anyBom = true;
+                if (m.encoding == textcodec::Encoding::Utf8Bom) anyUtf8Bom = true;
+            }
+            if (allSame) {
+                result.detectedEncoding = concrete.at(0).encoding;
+                result.detectedBom = anyBom;
+            } else if (anyUtf8Bom) {
+                result.detectedEncoding = textcodec::Encoding::Utf8Bom;
+                result.detectedBom = true;
+            } else {
+                result.detectedEncoding = textcodec::Encoding::Utf8;
+                result.detectedBom = false;
+            }
+        }
     }
 
     textlexer::Language language = textlexer::detectLanguage(basePath);
@@ -159,7 +206,7 @@ TextMergeResult mergeTextFiles(const QString& basePath,
                 if (!tracker.ensureBreak(true, &result.error)) return result;
                 const quint64 off = static_cast<quint64>(output.size());
                 if (!appendLines(&output, leftLines, posL, ch.baseStart,
-                                 options.maxOutputBytes, &result.error)) return result;
+                                 options.maxOutputBytes, &result.error, lineEnding)) return result;
                 const int commonCount = ch.baseStart - posL;
                 tracker.recordSection(SectionSource::Common,
                                       0, 0, posL, commonCount, posR, commonCount,
@@ -167,8 +214,10 @@ TextMergeResult mergeTextFiles(const QString& basePath,
             }
             posL = ch.baseEnd;
             posR = ch.sideEnd;
-            const QByteArray leftOut = joinLines(leftLines, ch.baseStart, ch.baseEnd);
-            const QByteArray rightOut = joinLines(ch.replacement, 0, ch.replacement.size());
+            const QByteArray leftOut = normalizeTextLineEndings(
+                joinLines(leftLines, ch.baseStart, ch.baseEnd), lineEnding);
+            const QByteArray rightOut = normalizeTextLineEndings(
+                joinLines(ch.replacement, 0, ch.replacement.size()), lineEnding);
             const int leftCount = ch.baseEnd - ch.baseStart;
             const int rightCount = ch.sideEnd - ch.sideStart;
             if (equivalent(leftOut, rightOut, options, language)) {
@@ -213,7 +262,7 @@ TextMergeResult mergeTextFiles(const QString& basePath,
             if (!tracker.ensureBreak(true, &result.error)) return result;
             const quint64 off = static_cast<quint64>(output.size());
             if (!appendLines(&output, leftLines, posL, leftLines.size(),
-                             options.maxOutputBytes, &result.error)) return result;
+                             options.maxOutputBytes, &result.error, lineEnding)) return result;
             const int tailCount = leftLines.size() - posL;
             tracker.recordSection(SectionSource::Common,
                                   0, 0, posL, tailCount, posR, qMin(tailCount, rightLines.size() - posR),
@@ -288,7 +337,7 @@ TextMergeResult mergeTextFiles(const QString& basePath,
             if (!tracker.ensureBreak(true, &result.error)) return result;
             const quint64 off = static_cast<quint64>(output.size());
             if (!appendLines(&output, baseLines, basePosition, nextStart,
-                             options.maxOutputBytes, &result.error)) return result;
+                             options.maxOutputBytes, &result.error, lineEnding)) return result;
             const int commonCount = nextStart - basePosition;
             tracker.recordSection(SectionSource::Common,
                                   basePosition, commonCount,
@@ -298,17 +347,16 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         }
         basePosition = nextStart;
 
-        if (left && (!right || left->baseStart < right->baseStart
-                     || (left->baseStart == right->baseStart
-                         && left->baseEnd == left->baseStart
-                         && right->baseEnd > right->baseStart))) {
+        if (left && (!right || left->baseStart < right->baseStart)) {
             if (!right || left->baseEnd <= right->baseStart) {
                 if (!tracker.ensureBreak(!left->replacement.isEmpty(), &result.error)) return result;
                 const quint64 off = static_cast<quint64>(output.size());
                 if (!appendLines(&output, left->replacement, 0, left->replacement.size(),
-                                 options.maxOutputBytes, &result.error)) return result;
-                const QByteArray baseTxt = joinLines(baseLines, left->baseStart, left->baseEnd);
-                const QByteArray leftTxt = joinLines(left->replacement, 0, left->replacement.size());
+                                 options.maxOutputBytes, &result.error, lineEnding)) return result;
+                const QByteArray baseTxt = normalizeTextLineEndings(
+                    joinLines(baseLines, left->baseStart, left->baseEnd), lineEnding);
+                const QByteArray leftTxt = normalizeTextLineEndings(
+                    joinLines(left->replacement, 0, left->replacement.size()), lineEnding);
                 const int bCount = left->baseEnd - left->baseStart;
                 tracker.recordSection(SectionSource::Left,
                                       left->baseStart, bCount,
@@ -322,17 +370,16 @@ TextMergeResult mergeTextFiles(const QString& basePath,
                 continue;
             }
         }
-        if (right && (!left || right->baseStart < left->baseStart
-                      || (right->baseStart == left->baseStart
-                          && right->baseEnd == right->baseStart
-                          && left->baseEnd > left->baseStart))) {
+        if (right && (!left || right->baseStart < left->baseStart)) {
             if (!left || right->baseEnd <= left->baseStart) {
                 if (!tracker.ensureBreak(!right->replacement.isEmpty(), &result.error)) return result;
                 const quint64 off = static_cast<quint64>(output.size());
                 if (!appendLines(&output, right->replacement, 0, right->replacement.size(),
-                                 options.maxOutputBytes, &result.error)) return result;
-                const QByteArray baseTxt = joinLines(baseLines, right->baseStart, right->baseEnd);
-                const QByteArray rightTxt = joinLines(right->replacement, 0, right->replacement.size());
+                                 options.maxOutputBytes, &result.error, lineEnding)) return result;
+                const QByteArray baseTxt = normalizeTextLineEndings(
+                    joinLines(baseLines, right->baseStart, right->baseEnd), lineEnding);
+                const QByteArray rightTxt = normalizeTextLineEndings(
+                    joinLines(right->replacement, 0, right->replacement.size()), lineEnding);
                 const int bCount = right->baseEnd - right->baseStart;
                 tracker.recordSection(SectionSource::Right,
                                       right->baseStart, bCount,
@@ -367,11 +414,12 @@ TextMergeResult mergeTextFiles(const QString& basePath,
                 expanded = true;
             }
         }
-        const QByteArray leftOutput = changeOutput(
-            baseLines, clusterStart, clusterEnd, leftChanges, leftIndex, leftEndIndex);
-        const QByteArray rightOutput = changeOutput(
-            baseLines, clusterStart, clusterEnd, rightChanges, rightIndex, rightEndIndex);
-        const QByteArray baseOutput = joinLines(baseLines, clusterStart, clusterEnd);
+        const QByteArray leftOutput = normalizeTextLineEndings(changeOutput(
+            baseLines, clusterStart, clusterEnd, leftChanges, leftIndex, leftEndIndex), lineEnding);
+        const QByteArray rightOutput = normalizeTextLineEndings(changeOutput(
+            baseLines, clusterStart, clusterEnd, rightChanges, rightIndex, rightEndIndex), lineEnding);
+        const QByteArray baseOutput = normalizeTextLineEndings(
+            joinLines(baseLines, clusterStart, clusterEnd), lineEnding);
         const int baseLineCount = clusterEnd - clusterStart;
         const int leftStart0 = qMax(0, clusterStart + leftDelta);
         const int rightStart0 = qMax(0, clusterStart + rightDelta);
@@ -460,7 +508,7 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         if (!tracker.ensureBreak(true, &result.error)) return result;
         const quint64 off = static_cast<quint64>(output.size());
         if (!appendLines(&output, baseLines, basePosition, baseLines.size(),
-                         options.maxOutputBytes, &result.error)) return result;
+                         options.maxOutputBytes, &result.error, lineEnding)) return result;
         const int tailCount = baseLines.size() - basePosition;
         tracker.recordSection(SectionSource::Common,
                               basePosition, tailCount,

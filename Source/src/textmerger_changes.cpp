@@ -133,6 +133,33 @@ QVector<QByteArray> splitLines(const QByteArray& data)
     return lines;
 }
 
+QByteArray normalizeLineEnding(const QByteArray& line, const QByteArray& targetEol)
+{
+    if (targetEol.isEmpty() || line.isEmpty()) return line;
+    if (line.endsWith("\r\n")) {
+        return targetEol == "\r\n" ? line : (line.left(line.size() - 2) + targetEol);
+    }
+    if (line.endsWith('\n') || line.endsWith('\r')) {
+        return (targetEol.size() == 1 && line.endsWith(targetEol.at(0)))
+            ? line
+            : (line.left(line.size() - 1) + targetEol);
+    }
+    // Preserve absence of trailing EOL on EOF lines.
+    return line;
+}
+
+QByteArray normalizeTextLineEndings(const QByteArray& text, const QByteArray& targetEol)
+{
+    if (targetEol.isEmpty() || text.isEmpty()) return text;
+    const QVector<QByteArray> lines = splitLines(text);
+    QByteArray out;
+    out.reserve(text.size() + lines.size());
+    for (const QByteArray& line : lines) {
+        out.append(normalizeLineEnding(line, targetEol));
+    }
+    return out;
+}
+
 QByteArray joinLines(const QVector<QByteArray>& lines, int start, int end)
 {
     QByteArray out;
@@ -164,10 +191,13 @@ bool appendLines(QByteArray* output,
                  int start,
                  int end,
                  quint64 maxOutputBytes,
-                 QString* error)
+                 QString* error,
+                 const QByteArray& lineEnding)
 {
     for (int i = start; i < end; ++i) {
-        if (!appendBytes(output, lines.at(i), maxOutputBytes, error)) {
+        const QByteArray& raw = lines.at(i);
+        const QByteArray line = lineEnding.isEmpty() ? raw : normalizeLineEnding(raw, lineEnding);
+        if (!appendBytes(output, line, maxOutputBytes, error)) {
             return false;
         }
     }
@@ -265,6 +295,7 @@ QByteArray lineEndingFor(const QVector<QByteArray>& base,
             const QByteArray& line = groups.at(group).at(i);
             if (line.endsWith("\r\n")) return QByteArray("\r\n");
             if (line.endsWith('\n')) return QByteArray("\n");
+            if (line.endsWith('\r')) return QByteArray("\r");
         }
     }
     return QByteArray("\n");
@@ -321,7 +352,7 @@ bool appendConflictSection(QByteArray* output,
         || !appendBytes(output, content, maxOutputBytes, error)) {
         return false;
     }
-    if (!content.isEmpty() && !content.endsWith('\n')) {
+    if (!content.isEmpty() && !content.endsWith('\n') && !content.endsWith('\r')) {
         return appendBytes(output, lineEnding, maxOutputBytes, error);
     }
     return true;

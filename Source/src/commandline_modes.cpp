@@ -265,7 +265,7 @@ int runTableCommand(const QCommandLineParser& parser,
                            &tableValue, &tableParseError)
             || tableValue > 4095) {
             return invocationError(tableParseError.isEmpty()
-                                       ? text("--key-column 必须在 0 到 4095 之间。")
+                                       ? text("--key-column 超出有效列范围（最多支持 4096 列）。")
                                        : tableParseError,
                                    output, errorOutput);
         }
@@ -285,7 +285,7 @@ int runTableCommand(const QCommandLineParser& parser,
                            &tableValue, &tableParseError)
             || tableValue > 4095) {
             return invocationError(tableParseError.isEmpty()
-                                       ? text("--ignore-column 必须在 0 到 4095 之间。")
+                                       ? text("--ignore-column 超出有效列范围（最多支持 4096 列）。")
                                        : tableParseError,
                                    output, errorOutput);
         }

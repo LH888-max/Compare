@@ -73,7 +73,7 @@ bool CompareWindow::openStartupArguments(const QStringList& arguments)
             return true;
         }
         if (!path.endsWith(QStringLiteral(".bfcsession"), Qt::CaseInsensitive)) {
-            const QString invalidArg = text("启动参数需要一个 .bfcworkspace 工作区、一个 .bfcsession 会话，或两个本地文件/文件夹。");
+            const QString invalidArg = text("启动参数需要一个 .bfcworkspace 工作区、一个 .bfcsession 会话，或两个/三个本地文件/文件夹。");
             showStatus(invalidArg);
             return false;
         }
@@ -88,8 +88,12 @@ bool CompareWindow::openStartupArguments(const QStringList& arguments)
         return true;
     }
 
-    if (arguments.size() != 2) {
-        const QString invalidCount = text("启动参数只支持一个 .bfcworkspace、一个 .bfcsession，或两个本地文件/文件夹。");
+    if (arguments.size() == 4 && arguments.at(0) == QLatin1String("--merge")) {
+        return openLocalPaths(arguments.mid(1), text("启动参数"));
+    }
+
+    if (arguments.size() != 2 && arguments.size() != 3) {
+        const QString invalidCount = text("启动参数只支持一个 .bfcworkspace、一个 .bfcsession，或两个/三个本地文件/文件夹。");
         showStatus(invalidCount);
         return false;
     }
@@ -125,8 +129,41 @@ bool CompareWindow::openExplorerComparison(const QStringList& paths)
 
 bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sourceName)
 {
+    if (paths.size() == 3) {
+        const QString basePath = QDir::toNativeSeparators(paths.at(0));
+        const QString leftPath = QDir::toNativeSeparators(paths.at(1));
+        const QString rightPath = QDir::toNativeSeparators(paths.at(2));
+        const QFileInfo baseInfo(basePath);
+        const QFileInfo leftInfo(leftPath);
+        const QFileInfo rightInfo(rightPath);
+        if (!baseInfo.exists() || !leftInfo.exists() || !rightInfo.exists()) {
+            showStatus(sourceName + text("路径不存在，请重新选择三个本地项目。"));
+            return false;
+        }
+        if (baseInfo.isDir() && leftInfo.isDir() && rightInfo.isDir()) {
+            openSession(QStringLiteral("foldermerge"));
+            if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
+                wf->startWorkflowThreeWayMerge(basePath, leftPath, rightPath, QString(), nullptr, nullptr);
+                showStatus(text("已从") + sourceName + text("打开三方文件夹合并并开始分析。"), 6000);
+                return true;
+            }
+            return false;
+        }
+        if (baseInfo.isFile() && leftInfo.isFile() && rightInfo.isFile()) {
+            openSession(QStringLiteral("merge"));
+            if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
+                wf->startWorkflowThreeWayMerge(basePath, leftPath, rightPath, QString(), nullptr, nullptr);
+                showStatus(text("已从") + sourceName + text("打开三方文本合并并开始合并。"), 6000);
+                return true;
+            }
+            return false;
+        }
+        showStatus(sourceName + text("项目类型不一致：请使用三个文件，或三个文件夹。"));
+        return false;
+    }
+
     if (paths.size() != 2) {
-        const QString msg = sourceName + text("需要两个本地文件或两个本地文件夹。");
+        const QString msg = sourceName + text("需要两个或三个本地文件，或两个或三个本地文件夹。");
         showStatus(msg);
         return false;
     }

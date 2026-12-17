@@ -1,10 +1,10 @@
 # Compare 对比大师
 
-> **English Overview**: **Compare** is an open-source (GPLv3), native Windows 10/11 x64 local file, folder, text, binary/hex, table, image, archive, PE, media, and registry comparison, 3-way merge, and sync application built with C++20 and Qt 6.8. Key capabilities include >100 GB bounded streaming binary diff, virtual-gap hex editing, wildcard masked hex search, 64-bit offset history & streaming `.bfcpatch` patches; live aligned text editing, 14-language multiline syntax/comment-aware diff, Unified Diff `.patch` export/apply, 10 built-in unimportant-text rule presets, bookmark cycling, persisted manual alignments & dynamic 3-way merge (`Ctrl+Z` undo, JSON/XML/INI normalization); dual-pane spreadsheet table diff with lossless CSV/TSV & in-place multi-sheet `.xlsx` writeback; multi-scale auto-align / EXIF & ICC / flicker / per-side transform image diff; folder sync/merge with archive expansion, `.bfcsnap` snapshots, incremental subset refresh, collapsible cascade HTML reports, multi-file `.patch` export & rules-aware structured compare; CLI `--patch` / `--include-file-diffs`; per-workflow session default templates & custom file-format masks; safe archive subtree extraction, PE exports & offline Authenticode inspection, media embedded cover-art diff, read-only live Windows registry snapshot diff; and a Fluent light/dark UI with global `Ctrl+Wheel` zoom and 13 customizable shortcuts. Local workflows only (no remote/FTP/cloud/VCS).
+> **English Overview**: **Compare** is an open-source (GPLv3), native Windows 10/11 x64 local file, folder, text, binary/hex, table, image, archive, PE, media, and registry comparison, 3-way merge, and sync application built with C++20 and Qt 6.8. Key capabilities include >100 GB bounded streaming binary diff, unified virtual-gap hex editing with bookmarks & column headers, wildcard masked hex search, 64-bit offset history & streaming `.bfcpatch` patches; single-mode live aligned text editing with flicker-free async refresh, viewport-clipped diff bridges, full-viewport inline diffs, 14-language multiline syntax/comment-aware diff, Unified Diff `.patch` export/apply, 10 built-in unimportant-text rule presets, bookmark cycling & persisted manual alignments; Myers/Patience 3-way & 2-way text merge with colored source-origin gutters, synchronized source search & `Ctrl+Z` undo; multi-threaded progressive-streaming folder compare with directory-row aggregation, BC5-style status/sync spine, Set-as-Base breadcrumbs, cross-side drag-and-drop, inline `F2` rename, instant in-memory exclude, archive expansion, `.bfcsnap` snapshots, incremental subset refresh, cascade HTML & multi-file `.patch` reports, plus single-pass 3-way folder merge; 512-column dual-pane spreadsheet table diff with multi-cell TSV copy, lossless CSV/TSV & in-place multi-sheet `.xlsx` writeback; multi-scale auto-align / EXIF & ICC / flicker / per-side transform image diff; CLI `--patch` / `--include-file-diffs`; per-workflow session default templates & custom file-format masks; safe archive subtree extraction, PE exports & offline Authenticode inspection, media embedded cover-art diff, read-only live Windows registry snapshot diff; and a Fluent light/dark UI with global `Ctrl+Wheel` zoom and 13 customizable shortcuts. Local workflows only (no remote/FTP/cloud/VCS).
 
 Compare 对比大师是 Windows 10/11 x64 上的本地文件比较、合并和同步工具。
 
-当前正式版本为 **v6.5.0**（全库欠账与高危缺陷彻底清零 + 文本比较/三方合并/文件夹三大高频核心引擎与体验质变版：表格网格 512 列单一真源与无截断/TSV 复制、二进制统一空隙绘制原语/书签/列头、修复注册表补丁 96 字截断写盘 P0 与 CLI 合并丢编码 P1；文本比较视口裁剪连接桥、全视口可见行字符差异与后台异步无闪烁编辑；三方文本合并引擎换血为 **Myers / Patience 算法**并补齐来源归属沟槽与三源同步滚动搜索；文件夹升级为**多线程并发枚举比对 + 渐进式流式显示**、目录行汇总着色、BC5 状态与方向脊柱列、设为基准文件夹/面包屑、跨侧拖拽与 `F2` 内联改名；全库 **300 个生产文件 100% ≤ 800 行**且 `0` 历史豁免、14/14 守卫自检与 17/17 棘轮/下限全绿），构建号为 `20261216_110000`。[打开本版发布目录](Final_Releases/v6.5.0_20261216_110000/) · [单文件安装包 `Compare_v6.5.0_Setup_x64.exe`](Final_Releases/v6.5.0_20261216_110000/Compare_v6.5.0_Setup_x64.exe)
+当前正式版本为 **v6.5.0**（全库欠账与高危缺陷彻底清零 + 文本比较/三方合并/文件夹三大高频核心引擎与体验质变版：表格网格 512 列单一真源与无截断/TSV 复制、二进制统一空隙绘制原语/书签/列头、修复注册表补丁 96 字截断写盘 P0 与 CLI 合并丢编码 P1；文本比较视口裁剪连接桥、全视口可见行字符差异与后台异步无闪烁编辑；三方文本合并引擎换血为 **Myers / Patience 算法**并补齐来源归属沟槽与三源同步滚动搜索；文件夹升级为**多线程并发枚举比对 + 渐进式流式显示**、目录行汇总着色、BC5 状态与方向脊柱列、设为基准文件夹/面包屑、跨侧拖拽与 `F2` 内联改名；全库 **300 个生产文件 100% ≤ 800 行**且 `0` 历史豁免、14/14 守卫自检与 17/17 棘轮/下限全绿），构建号为 `20261216_110000`（本地打包目录 `Final_Releases/v6.5.0_20261216_110000/` · 单文件安装包 `Compare_v6.5.0_Setup_x64.exe`）。[本版发行说明](Source/release/v6.5.0/README.md) · [完整更新日志](CHANGELOG.md)
 
 Compare 面向本地文件和文件夹工作流，提供双栏比较、差异导航、合并、同步、会话保存和工作区恢复。它参考公开的常用比较工作流，使用自己的代码和资源；不承诺兼容其他产品的专有格式、脚本或退出码。
 
@@ -39,7 +39,7 @@ Compare 面向本地文件和文件夹工作流，提供双栏比较、差异导
 
 - 删除操作会先请求确认，并只尝试将文件移入回收站，不会静默永久删除。
 - 移动、复制、删除和重命名前会检查源对象、目标路径和并发替换情况；所有文本/合并/CSV/补丁落盘统一经由 `AtomicDocumentWriter` 校验外部修改快照、保留原编码并原子提交。
-- 符号链接、快捷方式语义、Junction、越界目标、相同或相互嵌套的左右根目录会被拒绝并显示中文原因。
+- 符号链接、快捷方式语义、目录联接、越界目标、相同或相互嵌套的左右根目录会被拒绝并显示中文原因。
 - 三方 Merge 和 Sync 先生成预览，确认后写入独立输出或执行计划；失败时保留恢复记录。
 
 ## 已知限制
@@ -58,17 +58,16 @@ Compare 面向本地文件和文件夹工作流，提供双栏比较、差异导
 
 空树配置（`11.76s`）与全量 Release 构建（`507/507`，`HEADER_DEPENDENCIES_READY`）通过，CMake **A5 6 层无 UI 核心 + A6 8 模块 UI（6 业务库 `PRIVATE` 物理隔离）+ 14/14 守卫自检 + 17/17 棘轮/下限（15 条棘轮全 `0/0`，`Tests_QtAssertion_Floor = 2947 >= 2847`，`Tests_RequireAssertion_Floor = 1789 >= 1674`）+ 全库 300 个生产文件 100% ≤ 800 行（`0` 历史豁免）** 全部通过（`gate.ps1 -Mode Full -OffscreenTests` 与 `RevertCheck` 均全绿，SHA-256 完整性校验通过），完整 CTest **55/55**（预设 `208.41s` real / `211.34s` preset，gate offscreen `122.79s`）全部通过，QML lint（`3.38s`）与依赖审计（`25` 直接依赖 / `19` app-local）零违规，28 轮 100%/150% Windows 物理实窗回归（`test_comparewindow_ui` 各 `55/55`，`143.97s`/`172.43s`，`test_shell_e2e` 各 `18/18`，`38.72s`/`38.61s`，以及全部 12 个 UI 模块共 `24/24` 轮，全部 `stderr=empty`）全部通过；最终目录 `Final_Releases/v6.5.0_20261216_110000/Compare` clean-PATH CLI（`v6.5.0 20261216_110000`）与 100%/150% GUI 实窗启动全部通过。
 
-正式版本的构建信息、校验与发布清单见：
+正式版本的构建信息、验收清单与更新记录见：
 
-- [正式构建信息](Final_Releases/v6.5.0_20261216_110000/BUILD_INFO.txt)
-- [正式发布与验收清单](Final_Releases/v6.5.0_20261216_110000/TASK_CHECKLIST.md)
-- [安装包 SHA-256 校验](Final_Releases/v6.5.0_20261216_110000/INSTALLER_SHA256.txt)
-- [LATEST.txt](Final_Releases/LATEST.txt)
+- [正式构建信息](Source/release/v6.5.0/BUILD_INFO.txt)
+- [正式发布与验收清单](Source/release/v6.5.0/TASK_CHECKLIST.md)
+- [本版发行说明](Source/release/v6.5.0/README.md) · [完整更新日志](CHANGELOG.md)
 - [开源许可证（GPLv3）](LICENSE) · [贡献指南](CONTRIBUTING.md)
 
 ## 相关文档
 
 - [源码维护说明](Source/README.md)
-- [迭代计划](ITERATION_PLAN.md)
+- [迭代路线图](ITERATION_PLAN.md)
+- [本机性能基线](Source/docs/PERFORMANCE_BASELINE.md)
 - [第三方声明](Source/THIRD_PARTY_NOTICES.md)
-- [历史正式版本](Final_Releases/)

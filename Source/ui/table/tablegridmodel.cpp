@@ -38,23 +38,30 @@ int TableGridDataset::physicalColumn(int logicalCol, bool rightSide) const
 
 QString TableGridDataset::headerFor(int logicalCol, bool rightSide) const
 {
+    const auto cleanHeader = [](QString h) {
+        h.replace(QStringLiteral("\r\n"), QStringLiteral(" "));
+        h.replace(QLatin1Char('\n'), QLatin1Char(' '));
+        h.replace(QLatin1Char('\r'), QLatin1Char(' '));
+        return h.trimmed();
+    };
+    const QString colLetter = tableui::excelColumnName(logicalCol);
     QString base;
     if (!rightSide) {
-        base = logicalCol < headerA.size() && !headerA.at(logicalCol).isEmpty()
-            ? headerA.at(logicalCol)
-            : text("列 %1").arg(logicalCol + 1);
+        const QString h = logicalCol < headerA.size() ? cleanHeader(headerA.at(logicalCol)) : QString();
+        base = !h.isEmpty() ? h : colLetter;
     } else {
         const int phys = physicalColumn(logicalCol, true);
-        if (phys >= 0 && phys < headerB.size() && !headerB.at(phys).isEmpty()) {
-            base = headerB.at(phys);
-            if (logicalCol < headerA.size() && !headerA.at(logicalCol).isEmpty()
-                && headerA.at(logicalCol) != base) {
-                base += text(" ← %1").arg(headerA.at(logicalCol));
+        const QString hb = (phys >= 0 && phys < headerB.size()) ? cleanHeader(headerB.at(phys)) : QString();
+        const QString ha = logicalCol < headerA.size() ? cleanHeader(headerA.at(logicalCol)) : QString();
+        if (!hb.isEmpty()) {
+            base = hb;
+            if (!ha.isEmpty() && ha != base) {
+                base += text(" ← %1").arg(ha);
             }
-        } else if (logicalCol < headerA.size() && !headerA.at(logicalCol).isEmpty()) {
-            base = headerA.at(logicalCol);
+        } else if (!ha.isEmpty()) {
+            base = ha;
         } else {
-            base = text("列 %1").arg(logicalCol + 1);
+            base = colLetter;
         }
     }
     if (ignoredColumns.contains(logicalCol)) {
@@ -222,7 +229,7 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
         }
         if (col == 0) {
             if (isEqual) {
-                return apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
+                return QVariant();
             }
             if (diff->kind == tablecompare::HeaderDifferent) {
                 return dark ? QColor(62, 50, 22) : QColor(255, 242, 204);

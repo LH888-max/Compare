@@ -18,11 +18,29 @@ QString rowText(quint64 row)
     return row == 0 ? text("-") : QString::number(row);
 }
 
+QString excelColumnName(int zeroBasedColumn)
+{
+    if (zeroBasedColumn < 0) return text("A");
+    int n = zeroBasedColumn;
+    QString out;
+    do {
+        out.prepend(QChar(QLatin1Char('A').unicode() + (n % 26)));
+        n = (n / 26) - 1;
+    } while (n >= 0);
+    return out;
+}
+
 QString columnLabel(int column, const QStringList& headers)
 {
-    return column >= 0 && column < headers.size() && !headers.at(column).isEmpty()
-        ? text("%1 [%2]").arg(headers.at(column)).arg(column)
-        : text("列 %1").arg(column);
+    const QString letter = excelColumnName(column);
+    if (column >= 0 && column < headers.size() && !headers.at(column).trimmed().isEmpty()) {
+        QString h = headers.at(column);
+        h.replace(QStringLiteral("\r\n"), QStringLiteral(" "));
+        h.replace(QLatin1Char('\n'), QLatin1Char(' '));
+        h.replace(QLatin1Char('\r'), QLatin1Char(' '));
+        return text("%1 [%2]").arg(h.trimmed(), letter);
+    }
+    return text("列 %1").arg(letter);
 }
 
 QString columnsText(const QVector<int>& columns, const QStringList& headers)

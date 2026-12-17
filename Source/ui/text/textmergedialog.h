@@ -55,6 +55,13 @@ public:
     {
         return restoreState(state, error);
     }
+    void onRestoredFromPersistence(bool isWorkspace) override
+    {
+        Q_UNUSED(isWorkspace);
+        scheduleAutoMerge();
+    }
+    bool canRecompare() const override;
+    bool triggerRecompare() override;
     void applyPreferences() override { workflowux::refreshPagePreferences(this); }
     int maxDropCount() const override { return 3; }
     QString inputPath(int slot) const;
@@ -187,6 +194,8 @@ private:
     };
 
     void setRunning(bool running);
+    bool shouldAutoRunMerge() const;
+    void scheduleAutoMerge();
     void loadSourcePreview(const QString& path, MergeCodeEdit* preview);
     void updatePathLayout();
     void rebuildConflictTable();
@@ -274,6 +283,7 @@ private:
     TextSyntaxHighlighter* leftSyntax_ = nullptr;
     TextSyntaxHighlighter* rightSyntax_ = nullptr;
     TextSyntaxHighlighter* outputSyntax_ = nullptr;
+    QSplitter* sourceSplitter_ = nullptr;
     QSplitter* contentSplitter_;
     comparetask::AsyncTaskHost* taskHost_;
     comparetask::AsyncTaskHost* previewHosts_[3] = {nullptr, nullptr, nullptr};
@@ -295,6 +305,8 @@ private:
     bool lastDirty_ = false;
     bool updatingOutput_;
     bool restoring_ = false;
+    bool autoMergeScheduled_ = false;
+    bool pathFieldsPlaced_ = false;
     bool syncingSourceScroll_ = false;
     bool hasSourceConflictHighlight_ = false;
     MergeCodeEdit* lastFindPane_ = nullptr;

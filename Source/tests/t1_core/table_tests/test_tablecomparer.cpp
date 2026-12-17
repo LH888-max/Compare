@@ -448,18 +448,22 @@ int main(int argc, char* argv[])
     failures += !require(result.ok && result.equal && result.differences.isEmpty(),
                          "external sorting should merge more than 32 bounded-memory runs across multiple passes");
 
+    // v6.6.0-1: Lenient CSV quote parsing (unterminated quote at EOF & post-quote trailing chars)
     failures += !require(writeFile(leftPath, QByteArray("a,\"unterminated"))
                          && writeFile(rightPath, QByteArray("a,b\n")),
                          "unclosed quote fixtures should be written");
     result = tablecompare::compareTables(leftPath, rightPath, noHeaderOptions());
-    failures += !require(!result.ok && !result.error.isEmpty(),
-                         "unclosed quoted field should be rejected");
+    failures += !require(result.ok && !result.equal && result.differences.size() == 1
+                             && result.differences.first().previewA.contains(QStringLiteral("unterminated")),
+                         "unclosed quoted field at EOF should be parsed leniently");
 
-    failures += !require(writeFile(leftPath, QByteArray("a,\"ok\"x\n")),
-                         "invalid post-quote fixture should be written");
+    failures += !require(writeFile(leftPath, QByteArray("a,\"ok\"_MOD\n"))
+                         && writeFile(rightPath, QByteArray("a,\"ok\"\n")),
+                         "post-quote suffix fixture should be written");
     result = tablecompare::compareTables(leftPath, rightPath, noHeaderOptions());
-    failures += !require(!result.ok && !result.error.isEmpty(),
-                         "invalid character after a closing quote should be rejected");
+    failures += !require(result.ok && !result.equal && result.differences.size() == 1
+                             && result.differences.first().previewA.contains(QStringLiteral("ok_MOD")),
+                         "characters after closing quote should be preserved leniently");
 
     failures += !require(writeFile(leftPath, QByteArray("123456789\n"))
                          && writeFile(rightPath, QByteArray("123456789\n")),

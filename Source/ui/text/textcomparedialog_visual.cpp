@@ -255,6 +255,9 @@ void TextCompareDialog::applyDifferenceHighlights(int row, bool moveCursor)
         const textcompare::TextDifference& d = differences_.at(diffRow);
         const QString leftText = leftBlock.isValid() ? leftBlock.text() : d.textA;
         const QString rightText = rightBlock.isValid() ? rightBlock.text() : d.textB;
+        if (leftText.size() > 16384 || rightText.size() > 16384) {
+            return textcompare::InlineDifference();
+        }
         const textcompare::TextCompareOptions inlineOpts = d.minor
             ? textcompare::TextCompareOptions() : comparedOptions_;
         const textcompare::InlineDifference rawInline = textcompare::compareInlineText(
@@ -278,6 +281,7 @@ void TextCompareDialog::applyDifferenceHighlights(int row, bool moveCursor)
         const bool hasVisB = rightPreview_->visibleBlockRange(&visFirstB, &visLastB);
         const int margin = 4;
 
+        QSet<QPair<int, int>> seenBlocks;
         for (int i = 0; i < differences_.size(); ++i) {
             const textcompare::TextDifference& difference = differences_.at(i);
             const QColor rawBg = difference.minor ? minorBackground : differenceBackground;
@@ -288,13 +292,19 @@ void TextCompareDialog::applyDifferenceHighlights(int row, bool moveCursor)
                 ? QColor() : fgBase;
             const int blkA = differenceBlockA_.value(i, -1);
             const int blkB = differenceBlockB_.value(i, -1);
-            addLineSelection(leftPreview_, blkA, bg, foreground, difference.lineA == 0, &leftSelections);
-            addLineSelection(rightPreview_, blkB, bg, foreground, difference.lineB == 0, &rightSelections);
+            const QPair<int, int> blkKey(blkA, blkB);
+            const bool duplicateBlock = seenBlocks.contains(blkKey);
+            if (!duplicateBlock) {
+                seenBlocks.insert(blkKey);
+                addLineSelection(leftPreview_, blkA, bg, foreground, difference.lineA == 0, &leftSelections);
+                addLineSelection(rightPreview_, blkB, bg, foreground, difference.lineB == 0, &rightSelections);
+            }
 
             if (difference.kind != textcompare::Modified) continue;
+            const bool isCurrent = (i == row);
+            if (duplicateBlock && !isCurrent) continue;
             const bool inVisA = hasVisA && blkA >= (visFirstA - margin) && blkA <= (visLastA + margin);
             const bool inVisB = hasVisB && blkB >= (visFirstB - margin) && blkB <= (visLastB + margin);
-            const bool isCurrent = (i == row);
             if (!isCurrent && !inVisA && !inVisB) continue;
             if (!isCurrent && inlineHighlightedRows >= kMaxVisibleInlineRows) continue;
 
@@ -466,13 +476,15 @@ void TextCompareDialog::launchLargeFileWindowWorker(quint64 gen,
 {
     const QString leftPath = comparedLeftPath_;
     const QString rightPath = comparedRightPath_;
+    const QString leftEnc = leftEncodingOverride_;
+    const QString rightEnc = rightEncodingOverride_;
     struct WindowPair {
         textwindow::TextWindowSlice left;
         textwindow::TextWindowSlice right;
     };
     auto box = std::make_shared<WindowPair>();
     largeWindowHost_->start(
-        [leftPath, rightPath, offsetA, offsetB, lineHintA, lineHintB, box](
+        [leftPath, rightPath, leftEnc, rightEnc, offsetA, offsetB, lineHintA, lineHintB, box](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter&) {
             comparetask::AsyncTaskOutcome outcome;
@@ -480,12 +492,14 @@ void TextCompareDialog::launchLargeFileWindowWorker(quint64 gen,
                 outcome.canceled = true;
                 return outcome;
             }
-            box->left = textwindow::readWindowAroundOffset(leftPath, offsetA, lineHintA, 40, 40);
+            box->left = textwindow::readWindowAroundOffset(
+                leftPath, offsetA, lineHintA, 40, 40, 256ull * 1024ull, leftEnc);
             if (canceled.load(std::memory_order_acquire)) {
                 outcome.canceled = true;
                 return outcome;
             }
-            box->right = textwindow::readWindowAroundOffset(rightPath, offsetB, lineHintB, 40, 40);
+            box->right = textwindow::readWindowAroundOffset(
+                rightPath, offsetB, lineHintB, 40, 40, 256ull * 1024ull, rightEnc);
             outcome.ok = box->left.ok || box->right.ok;
             return outcome;
         },

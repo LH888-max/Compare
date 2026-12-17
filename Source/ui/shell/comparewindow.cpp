@@ -199,7 +199,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     describeAction(folderMergeAction_, QStringLiteral("folderMergeAction"),
                    text("新建三方文件夹合并会话；输出到独立空目录。"));
     describeAction(imageCompareAction_, QStringLiteral("imageCompareAction"),
-                   text("新建图像像素比较会话，支持 PNG、JPG、BMP、GIF、TIFF、WebP 等常见图像格式。"));
+                   text("新建图像像素比较会话，支持 PNG、JPG、BMP、GIF、TIFF、WebP、SVG 等常见图像格式。"));
     describeAction(archiveCompareAction_, QStringLiteral("archiveCompareAction"),
                    text("新建压缩包比较会话（只读支持 ZIP/ZIP64、TAR、TAR.GZ/GZ、7z、RAR 条目比较与内容下钻）。"));
     describeAction(tableCompareAction_, QStringLiteral("tableCompareAction"),

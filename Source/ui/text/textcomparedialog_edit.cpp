@@ -44,12 +44,14 @@ quint64 TextCompareDialog::currentBookmarkLine() const
     if (!previewDocumentsLoaded_) {
         return 0;
     }
-    QWidget* focus = QApplication::focusWidget();
-    TextPreviewEdit* preview = focus
-        && (focus == rightPreview_ || rightPreview_->isAncestorOf(focus))
-        ? rightPreview_ : leftPreview_;
+    TextPreviewEdit* preview = focusedPreview();
+    if (!preview) preview = leftPreview_;
     const int blockNumber = preview->textCursor().blockNumber();
-    return blockNumber >= 0 ? static_cast<quint64>(blockNumber) + 1 : 0;
+    if (blockNumber < 0) return 0;
+    const quint64 line = preview->sourceLineAt(blockNumber);
+    if (line > 0) return line;
+    TextPreviewEdit* peer = (preview == leftPreview_) ? rightPreview_ : leftPreview_;
+    return peer->sourceLineAt(blockNumber);
 }
 
 void TextCompareDialog::toggleTextBookmark(int number)
@@ -101,19 +103,21 @@ void TextCompareDialog::goToBookmark(int number)
     }
 
     const quint64 line = textBookmarks_.value(number);
+    TextPreviewEdit* primary = focusedPreview();
+    if (!primary) primary = leftPreview_;
+    TextPreviewEdit* peer = (primary == leftPreview_) ? rightPreview_ : leftPreview_;
+    int targetBlock = primary->blockForSourceLine(line);
+    if (targetBlock < 0) targetBlock = peer->blockForSourceLine(line);
     bool positioned = false;
-    for (TextPreviewEdit* preview : {leftPreview_, rightPreview_}) {
-        if (line > static_cast<quint64>(preview->document()->blockCount())) {
-            continue;
+    if (targetBlock >= 0) {
+        for (TextPreviewEdit* preview : {primary, peer}) {
+            const int blk = qBound(0, targetBlock, qMax(0, preview->document()->blockCount() - 1));
+            const QTextBlock block = preview->document()->findBlockByNumber(blk);
+            if (!block.isValid()) continue;
+            preview->setTextCursor(QTextCursor(block));
+            preview->centerCursor();
+            positioned = true;
         }
-        const int blockNumber = static_cast<int>(line - 1);
-        const QTextBlock block = preview->document()->findBlockByNumber(blockNumber);
-        if (!block.isValid()) {
-            continue;
-        }
-        preview->setTextCursor(QTextCursor(block));
-        preview->centerCursor();
-        positioned = true;
     }
     if (!positioned) {
         statusLabel_->setText(text("文本书签 %1 的第 %2 行已超出当前文本范围。")
@@ -568,7 +572,7 @@ void TextCompareDialog::browseLeft()
         setPathText(leftEdit_, path);
         setInputOrigin(false, texttask::TextInputOrigin::DirectPage);
         rememberPath(leftEdit_, path);
-        leftMetadataLabel_->setText(fileMetadataText(path));
+        leftMetadataLabel_->setText(fileMetadataText(path, leftEncodingOverride_));
         if (!pathText(rightEdit_).trimmed().isEmpty()) startCompare();
     }
 }
@@ -582,7 +586,7 @@ void TextCompareDialog::browseRight()
         setPathText(rightEdit_, path);
         setInputOrigin(true, texttask::TextInputOrigin::DirectPage);
         rememberPath(rightEdit_, path);
-        rightMetadataLabel_->setText(fileMetadataText(path));
+        rightMetadataLabel_->setText(fileMetadataText(path, rightEncodingOverride_));
         if (!pathText(leftEdit_).trimmed().isEmpty()) startCompare();
     }
 }
@@ -626,13 +630,34 @@ bool TextCompareDialog::loadInlineDocuments()
         return false;
     }
 
+    if (textcompare::isDocumentTextPath(comparedLeftPath_)
+        || textcompare::isDocumentTextPath(comparedRightPath_)) {
+        const QString error = text("Word / PDF 文档当前仅支持只读提取对比，不支持直接文本写回。");
+        statusLabel_->setText(error);
+        QMessageBox::information(this, text("只读文档"), error);
+        return false;
+    }
+    if (previewReadOnlyFallback_) {
+        const QString error = text("当前为只读预览模式（Windows-1252 编码或包含超长行），为避免损坏原文件暂不支持主窗格直接编辑。");
+        statusLabel_->setText(error);
+        QMessageBox::information(this, text("只读预览"), error);
+        return false;
+    }
+
     textedit::TextDocumentSnapshot left;
     textedit::TextDocumentSnapshot right;
     QString error;
-    if (!textedit::loadTextDocument(comparedLeftPath_, kMaximumPreviewBytes, &left, &error)
-        || !textedit::loadTextDocument(comparedRightPath_, kMaximumPreviewBytes, &right, &error)) {
+    if (!textedit::loadTextDocument(comparedLeftPath_, kMaximumPreviewBytes, &left, &error, leftEncodingOverride_)
+        || !textedit::loadTextDocument(comparedRightPath_, kMaximumPreviewBytes, &right, &error, rightEncodingOverride_)) {
         statusLabel_->setText(error);
         QMessageBox::critical(this, text("无法进入主窗格编辑"), error);
+        return false;
+    }
+    if (left.encoding == textcodec::Encoding::Windows1252
+        || right.encoding == textcodec::Encoding::Windows1252) {
+        const QString wErr = text("Windows-1252 编码文件当前仅支持只读预览，不支持直接写回以免丢失非拉丁字符。");
+        statusLabel_->setText(wErr);
+        QMessageBox::information(this, text("只读预览"), wErr);
         return false;
     }
 

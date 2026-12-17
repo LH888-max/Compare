@@ -9,6 +9,65 @@ namespace {
 
 constexpr int kMaxRecursionDepth = 2048;
 
+bool findUniqueAnchors(const QVector<QByteArray>& seqA,
+                       int a0,
+                       int a1,
+                       const QVector<QByteArray>& seqB,
+                       int b0,
+                       int b1,
+                       QVector<MatchPair>* anchorsOut)
+{
+    anchorsOut->clear();
+    QHash<QByteArray, int> posA;
+    posA.reserve(a1 - a0);
+    for (int i = a0; i < a1; ++i) {
+        const QByteArray& key = seqA.at(i);
+        auto it = posA.find(key);
+        if (it == posA.end()) posA.insert(key, i);
+        else it.value() = -1;
+    }
+    QHash<QByteArray, int> posB;
+    posB.reserve(b1 - b0);
+    for (int j = b0; j < b1; ++j) {
+        const QByteArray& key = seqB.at(j);
+        if (!posA.contains(key)) continue;
+        auto it = posB.find(key);
+        if (it == posB.end()) posB.insert(key, j);
+        else it.value() = -1;
+    }
+    QVector<MatchPair> uniques;
+    for (int i = a0; i < a1; ++i) {
+        const QByteArray& key = seqA.at(i);
+        if (posA.value(key, -1) != i) continue;
+        const int j = posB.value(key, -1);
+        if (j >= b0) uniques.append({i, j});
+    }
+    if (uniques.isEmpty()) return false;
+
+    QVector<int> tails;
+    QVector<int> prev(uniques.size(), -1);
+    tails.reserve(uniques.size());
+    for (int idx = 0; idx < uniques.size(); ++idx) {
+        const int targetB = uniques.at(idx).b;
+        int lo = 0;
+        int hi = tails.size();
+        while (lo < hi) {
+            const int mid = lo + (hi - lo) / 2;
+            if (uniques.at(tails.at(mid)).b < targetB) lo = mid + 1;
+            else hi = mid;
+        }
+        if (lo > 0) prev[idx] = tails.at(lo - 1);
+        if (lo == tails.size()) tails.append(idx);
+        else tails[lo] = idx;
+    }
+    anchorsOut->reserve(tails.size());
+    for (int cur = tails.last(); cur >= 0; cur = prev.at(cur)) {
+        anchorsOut->append(uniques.at(cur));
+    }
+    std::reverse(anchorsOut->begin(), anchorsOut->end());
+    return !anchorsOut->isEmpty();
+}
+
 void myersMatchesImpl(const QVector<QByteArray>& seqA,
                       int a0,
                       int a1,
@@ -17,6 +76,7 @@ void myersMatchesImpl(const QVector<QByteArray>& seqA,
                       int b1,
                       int maxSteps,
                       int depth,
+                      bool allowAnchorFallback,
                       const CancelCallback& shouldCancel,
                       bool* canceled,
                       QVector<MatchPair>* out)
@@ -52,6 +112,29 @@ void myersMatchesImpl(const QVector<QByteArray>& seqA,
     const int delta = n - m;
     const bool odd = (delta & 1) != 0;
     const int maxD = qMin((n + m + 1) / 2, qMax(1, maxSteps));
+
+    // When the length gap alone exceeds Myers' step budget, split via unique anchors first
+    // so large insertions/deletions (e.g. >8k lines) never collapse to zero matches.
+    if (allowAnchorFallback && qAbs(delta) > 2 * maxD) {
+        QVector<MatchPair> anchors;
+        if (findUniqueAnchors(seqA, a0, a1, seqB, b0, b1, &anchors)) {
+            int curA = a0;
+            int curB = b0;
+            for (const MatchPair& anchor : anchors) {
+                myersMatchesImpl(seqA, curA, anchor.a, seqB, curB, anchor.b,
+                                 maxSteps, depth + 1, true, shouldCancel, canceled, out);
+                if (*canceled) return;
+                out->append(anchor);
+                curA = anchor.a + 1;
+                curB = anchor.b + 1;
+            }
+            myersMatchesImpl(seqA, curA, a1, seqB, curB, b1,
+                             maxSteps, depth + 1, true, shouldCancel, canceled, out);
+            if (*canceled) return;
+            flushSuffix();
+            return;
+        }
+    }
     const int offset = maxD + 1;
     QVector<int> vf(2 * maxD + 3, 0);
     QVector<int> vb(2 * maxD + 3, 0);
@@ -135,7 +218,7 @@ void myersMatchesImpl(const QVector<QByteArray>& seqA,
         const bool rightShrink = (a1 - snakeA1) + (b1 - snakeB1) < n + m;
         if (leftShrink) {
             myersMatchesImpl(seqA, a0, snakeA0, seqB, b0, snakeB0,
-                             maxSteps, depth + 1, shouldCancel, canceled, out);
+                             maxSteps, depth + 1, allowAnchorFallback, shouldCancel, canceled, out);
             if (*canceled) return;
         }
         for (int i = snakeA0, j = snakeB0; i < snakeA1 && j < snakeB1; ++i, ++j) {
@@ -145,7 +228,24 @@ void myersMatchesImpl(const QVector<QByteArray>& seqA,
         }
         if (rightShrink) {
             myersMatchesImpl(seqA, snakeA1, a1, seqB, snakeB1, b1,
-                             maxSteps, depth + 1, shouldCancel, canceled, out);
+                             maxSteps, depth + 1, allowAnchorFallback, shouldCancel, canceled, out);
+            if (*canceled) return;
+        }
+    } else if (allowAnchorFallback) {
+        QVector<MatchPair> anchors;
+        if (findUniqueAnchors(seqA, a0, a1, seqB, b0, b1, &anchors)) {
+            int curA = a0;
+            int curB = b0;
+            for (const MatchPair& anchor : anchors) {
+                myersMatchesImpl(seqA, curA, anchor.a, seqB, curB, anchor.b,
+                                 maxSteps, depth + 1, true, shouldCancel, canceled, out);
+                if (*canceled) return;
+                out->append(anchor);
+                curA = anchor.a + 1;
+                curB = anchor.b + 1;
+            }
+            myersMatchesImpl(seqA, curA, a1, seqB, curB, b1,
+                             maxSteps, depth + 1, true, shouldCancel, canceled, out);
             if (*canceled) return;
         }
     }
@@ -186,7 +286,7 @@ void patienceMatchesImpl(const QVector<QByteArray>& seqA,
         return;
     }
     if (depth >= kMaxRecursionDepth) {
-        myersMatchesImpl(seqA, a0, a1, seqB, b0, b1, maxSteps, 0, shouldCancel, canceled, out);
+        myersMatchesImpl(seqA, a0, a1, seqB, b0, b1, maxSteps, 0, false, shouldCancel, canceled, out);
         if (*canceled) return;
         flushSuffix();
         return;
@@ -232,7 +332,7 @@ void patienceMatchesImpl(const QVector<QByteArray>& seqA,
     }
 
     if (uniques.isEmpty()) {
-        myersMatchesImpl(seqA, a0, a1, seqB, b0, b1, maxSteps, 0, shouldCancel, canceled, out);
+        myersMatchesImpl(seqA, a0, a1, seqB, b0, b1, maxSteps, 0, false, shouldCancel, canceled, out);
         if (*canceled) return;
         flushSuffix();
         return;
@@ -298,7 +398,7 @@ void myersMatches(const QVector<QByteArray>& seqA,
                   QVector<MatchPair>* out)
 {
     if (!canceled || !out) return;
-    myersMatchesImpl(seqA, a0, a1, seqB, b0, b1, maxSteps, 0, shouldCancel, canceled, out);
+    myersMatchesImpl(seqA, a0, a1, seqB, b0, b1, maxSteps, 0, true, shouldCancel, canceled, out);
 }
 
 void patienceMatches(const QVector<QByteArray>& seqA,

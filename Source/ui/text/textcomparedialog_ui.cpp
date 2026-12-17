@@ -735,6 +735,7 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
     sessionStatusBar->addIndicator(structuredBadgeLabel_);
     sessionStatusBar->addIndicator(editModeLabel_);
     sessionStatusBar->addIndicator(encodingLabel_);
+    setupEncodingControls(fileMenu, sessionStatusBar);
     sessionStatusBar->addIndicator(loadTimeLabel_);
     progressBar_->setMaximumWidth(180);
 
