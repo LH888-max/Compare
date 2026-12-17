@@ -127,10 +127,13 @@ HexSearchBar::HexSearchBar(QWidget* parent)
 
     connect(formatCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this]() {
+        const bool hex = isHexFormat();
         searchEdit_->setPlaceholderText(
-            isHexFormat()
-                ? text("查找字节（支持 ?? 通配，如 EB 9? ?? FF）")
+            hex ? text("查找字节（支持 ?? 通配，如 EB 9? ?? FF）")
                 : text("查找 UTF-8 文本内容"));
+        replaceEdit_->setPlaceholderText(
+            hex ? text("输入十六进制字节（如 90 90；全部替换留空表示删除）")
+                : text("输入 UTF-8 替换文本（全部替换留空表示删除）"));
     });
     connect(prevButton_, &QToolButton::clicked, this, [this]() {
         emit findRequested(true);

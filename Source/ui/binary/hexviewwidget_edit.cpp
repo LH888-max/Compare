@@ -206,7 +206,7 @@ bool HexViewWidget::saveEdits(QString* error)
 bool HexViewWidget::writeSnapshot(const QString& path, QString* error) const
 {
     if (path.isEmpty()) {
-        if (error) *error = QString::fromUtf8("动态重比快照路径为空。");
+        if (error) *error = QString::fromUtf8("对比临时文件路径为空。");
         return false;
     }
     return atomicwriter::writeStream(

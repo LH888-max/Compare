@@ -34,6 +34,23 @@ int main(int argc, char** argv)
             return 1;
         }
     }
+    {
+        FolderMergeDialog emptyDlg;
+        emptyDlg.resize(960, 560);
+        emptyDlg.show();
+        QCoreApplication::processEvents();
+        auto* emptyTable = emptyDlg.findChild<QTableWidget*>(QStringLiteral("folderMergeResults"));
+        auto* bL = emptyDlg.findChild<QPushButton*>(QStringLiteral("folderMergeUseLeft"));
+        auto* bB = emptyDlg.findChild<QPushButton*>(QStringLiteral("folderMergeUseBase"));
+        auto* bR = emptyDlg.findChild<QPushButton*>(QStringLiteral("folderMergeUseRight"));
+        auto* bS = emptyDlg.findChild<QPushButton*>(QStringLiteral("folderMergeSkip"));
+        if (!emptyTable || emptyTable->columnCount() != 7
+            || emptyTable->columnWidth(1) <= 0 || emptyTable->columnWidth(6) <= 0
+            || !bL || bL->isEnabled() || !bB || bB->isEnabled()
+            || !bR || bR->isEnabled() || !bS || bS->isEnabled()) {
+            return 1;
+        }
+    }
     QTemporaryDir temp;
     if (!temp.isValid()) return 1;
     const QString left = temp.filePath("left");
@@ -51,20 +68,53 @@ int main(int argc, char** argv)
         || !writeFile(base + "/c2.txt", "base")
         || !writeFile(left + "/c2.txt", "left-2")
         || !writeFile(right + "/c2.txt", "right-2")) return 1;
+    // v6.6.0-2: pre-filled paths auto-analyze without explicit analyze() call
     FolderMergeDialog dialog(base, left, right);
     const QString outDir = temp.filePath("out");
     dialog.findChild<QLineEdit*>(QStringLiteral("folderMergeOutputPath"))->setText(outDir);
-    if (!QMetaObject::invokeMethod(&dialog, "analyze", Qt::DirectConnection)) return 1;
+    QTableWidget* table = dialog.findChild<QTableWidget*>();
     QElapsedTimer timer;
     timer.start();
-    while (dialog.busy() && timer.elapsed() < 5000) {
+    while ((!table || table->rowCount() < 3 || dialog.busy()) && timer.elapsed() < 5000) {
         QCoreApplication::processEvents();
         QThread::msleep(10);
     }
     QCoreApplication::processEvents();
     if (dialog.busy()) return 1;
-    QTableWidget* table = dialog.findChild<QTableWidget*>();
-    if (!table || table->rowCount() != 3) return 1;
+    if (!table || table->rowCount() != 3 || table->columnCount() != 7) return 1;
+
+    // v6.6.0-2: binary conflict double-click emits openFilesRequested, NOT openTextMergeRequested
+    {
+        if (!writeFile(base + "/img.png", QByteArray("\x89PNG\r\n\x1a\n\0\0\0\r", 12))
+            || !writeFile(left + "/img.png", QByteArray("\x89PNG\r\n\x1a\n\0\0\0\x01", 12))
+            || !writeFile(right + "/img.png", QByteArray("\x89PNG\r\n\x1a\n\0\0\0\x02", 12))) return 1;
+        FolderMergeDialog binDlg(base, left, right);
+        int textMergeEmitted = 0;
+        int openFilesEmitted = 0;
+        QObject::connect(&binDlg, &FolderMergeDialog::openTextMergeRequested, &binDlg, [&]() { ++textMergeEmitted; });
+        QObject::connect(&binDlg, &FolderMergeDialog::openFilesRequested, &binDlg, [&]() { ++openFilesEmitted; });
+        auto* binTable = binDlg.findChild<QTableWidget*>(QStringLiteral("folderMergeResults"));
+        timer.restart();
+        while ((!binTable || binTable->rowCount() < 4 || binDlg.busy()) && timer.elapsed() < 5000) {
+            QCoreApplication::processEvents();
+            QThread::msleep(10);
+        }
+        int pngRow = -1;
+        for (int r = 0; binTable && r < binTable->rowCount(); ++r) {
+            if (binTable->item(r, 0) && binTable->item(r, 0)->text() == QStringLiteral("img.png")) {
+                pngRow = r;
+                break;
+            }
+        }
+        if (pngRow < 0) return 1;
+        QMetaObject::invokeMethod(binTable, "cellDoubleClicked", Qt::DirectConnection,
+                                  Q_ARG(int, pngRow), Q_ARG(int, 0));
+        QCoreApplication::processEvents();
+        if (textMergeEmitted != 0 || openFilesEmitted != 1) return 1;
+        QFile::remove(base + "/img.png");
+        QFile::remove(left + "/img.png");
+        QFile::remove(right + "/img.png");
+    }
 
     // Filter to conflicts only (c1.txt and c2.txt)
     auto* filterCombo = dialog.findChild<QComboBox*>(QStringLiteral("folderMergeFilterCombo"));

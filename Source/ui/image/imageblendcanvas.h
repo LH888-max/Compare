@@ -30,6 +30,7 @@ public:
     explicit ImageBlendCanvas(QWidget* parent = nullptr);
 
     void setImages(const QImage& left, const QImage& right);
+    void setFullSizes(const QSize& fullLeft, const QSize& fullRight);
     void setZoom(bool fit, int percent);
     void setRightOffset(const QPoint& offset);
     void setZoomStepHandler(const std::function<void(int)>& handler);
@@ -60,6 +61,8 @@ private:
 
     QImage left_;
     QImage right_;
+    QSize fullLeftSize_;
+    QSize fullRightSize_;
     QRect targetRect_;
     QRect canvasRect_;
     std::function<void(int)> ratioChanged_;

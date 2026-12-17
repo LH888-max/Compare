@@ -239,12 +239,19 @@ int main(int argc, char* argv[])
                  "compact folder layout should keep both paths on one row and results dominant")) {
         return 1;
     }
-    if (!require(!modifiedTimeCheck->isChecked()
-                 && modifiedTimeTolerance->value() == 0
+    if (!require(modifiedTimeCheck->isChecked()
+                 && modifiedTimeTolerance->value() == 2
                  && modifiedTimeTolerance->maximum() == 315360000,
-                 "timestamp controls should preserve default folder comparison behavior")) {
+                 "timestamp controls should default to BC5-style 2s tolerance fast compare")) {
         return 1;
     }
+    QPushButton* contentBtn = dialog.findChild<QPushButton*>(QStringLiteral("folderContentCompareButton"));
+    if (!require(contentBtn && contentBtn->isCheckable() && !contentBtn->isChecked(),
+                 "1-click content compare toggle should exist and default OFF")) {
+        return 1;
+    }
+    contentBtn->click();
+    QApplication::processEvents();
 
     leftEdit->setText(left);
     rightEdit->setText(right);
@@ -348,9 +355,14 @@ int main(int argc, char* argv[])
                          "folder panes should avoid repeated common columns and retain details in tooltips");
     failures += !require(previousDifference->isEnabled()
                          && nextDifference->isEnabled()
-                         && table->currentIndex().row() == rightTable->currentIndex().row()
+                         && table->verticalScrollBar()->value() == 0
+                         && differencePosition->text().contains(QString::fromUtf8("共 1 处差异")),
+                         "folder comparison should start at root top with difference count ready");
+    nextDifference->click();
+    QApplication::processEvents();
+    failures += !require(table->currentIndex().row() == rightTable->currentIndex().row()
                          && differencePosition->text().contains(QString::fromUtf8("差异 1 / 1")),
-                         "folder comparison should open on the first available difference");
+                         "next-difference button should jump cleanly to the first difference");
     table->sortByColumn(2, Qt::AscendingOrder);
     failures += !require(table->model()->index(0, 2).data().toString() == QStringLiteral("2 B")
                          && table->model()->index(1, 2).data().toString() == QStringLiteral("10 B"),

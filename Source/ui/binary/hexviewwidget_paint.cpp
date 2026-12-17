@@ -84,19 +84,38 @@ void fillCellBackground(QPainter& painter,
     }
 }
 
-void paintHexAndAsciiCell(QPainter& painter,
-                          int rowY,
-                          int lineHeight,
-                          int charWidth,
-                          int hexCellX,
-                          int asciiCellX,
-                          bool showAsciiColumn,
-                          const CellState& cell,
-                          const PaintPalette& pal)
+void paintHexAndAsciiBackground(QPainter& painter,
+                                int rowY,
+                                int lineHeight,
+                                int charWidth,
+                                int hexCellX,
+                                int asciiCellX,
+                                bool showAsciiColumn,
+                                const CellState& cell,
+                                const PaintPalette& pal)
 {
     const QRect tokenRect(hexCellX - 1, rowY, 2 * charWidth + 2, lineHeight);
     fillCellBackground(painter, tokenRect, cell, pal);
+    if (cell.showPendingNibble) {
+        painter.fillRect(tokenRect, pal.editBg);
+    }
+    if (showAsciiColumn) {
+        const QRect asciiRect(asciiCellX, rowY, charWidth, lineHeight);
+        fillCellBackground(painter, asciiRect, cell, pal);
+    }
+}
 
+void paintHexAndAsciiForeground(QPainter& painter,
+                                int rowY,
+                                int lineHeight,
+                                int charWidth,
+                                int hexCellX,
+                                int asciiCellX,
+                                bool showAsciiColumn,
+                                const CellState& cell,
+                                const PaintPalette& pal)
+{
+    const QRect tokenRect(hexCellX - 1, rowY, 2 * charWidth + 2, lineHeight);
     const bool highlighted = cell.hasByte
         && (cell.edited || cell.search || cell.current || cell.different);
     const QColor fg = cell.hasByte
@@ -109,14 +128,9 @@ void paintHexAndAsciiCell(QPainter& painter,
                ? QString::number(cell.value, 16).rightJustified(2, QLatin1Char('0')).toUpper()
                : (cell.isVirtualGap ? QString::fromUtf8("··") : QStringLiteral("--")));
 
-    if (cell.showPendingNibble) {
-        painter.fillRect(tokenRect, pal.editBg);
-        painter.setPen(pal.selectBorder);
-    } else {
-        painter.setPen(fg);
-    }
+    painter.setPen(cell.showPendingNibble ? pal.selectBorder : fg);
     painter.drawText(QRect(hexCellX, rowY, 2 * charWidth, lineHeight),
-                     Qt::AlignHCenter | Qt::AlignVCenter,
+                     Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextSingleLine | Qt::TextDontClip,
                      token);
 
     if (cell.hasByte && cell.isBookmarked) {
@@ -131,13 +145,14 @@ void paintHexAndAsciiCell(QPainter& painter,
 
     if (showAsciiColumn) {
         const QRect asciiRect(asciiCellX, rowY, charWidth, lineHeight);
-        fillCellBackground(painter, asciiRect, cell, pal);
         painter.setPen(fg);
         const QChar ascii = cell.hasByte
             ? ((cell.value >= 32 && cell.value <= 126) ? QChar(static_cast<char>(cell.value))
                                                        : QLatin1Char('.'))
             : (cell.isVirtualGap ? QChar(0x00B7) : QLatin1Char(' '));
-        painter.drawText(asciiRect, Qt::AlignHCenter | Qt::AlignVCenter, QString(ascii));
+        painter.drawText(asciiRect,
+                         Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextSingleLine | Qt::TextDontClip,
+                         QString(ascii));
         if (cell.isCursor) {
             painter.setPen(QPen(pal.selectBorder, cell.asciiColumnActive ? 2 : 1));
             painter.drawRect(asciiRect.adjusted(0, 0, -1, -1));
@@ -201,7 +216,7 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     pal.editBg = dark ? QColor(28, 58, 92) : QColor(202, 228, 255);
     pal.searchBg = dark ? QColor(66, 54, 20) : QColor(254, 243, 199);
     pal.diffBg = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
-    pal.currentDiffBg = dark ? pal.diffBg.lighter(130) : pal.diffBg.darker(108);
+    pal.currentDiffBg = apptheme::accentSoftColor(dark);
     pal.currentFocusBg = apptheme::accentSoftColor(dark);
     pal.missingBg = dark ? QColor(36, 26, 30) : QColor(253, 244, 245);
     pal.gapBg = dark ? QColor(34, 42, 54) : QColor(238, 242, 248);
@@ -404,9 +419,17 @@ void HexViewWidget::paintEvent(QPaintEvent*)
             const int gap = column >= 8 ? groupGap : 0;
             const int cellX = hexX + column * bytePitch + gap;
             const int asciiCellX = asciiX + column * charWidth;
-            paintHexAndAsciiCell(painter, rowY, lineHeight, charWidth,
-                                 cellX, asciiCellX, showAsciiColumn_,
-                                 rowCells.at(column), pal);
+            paintHexAndAsciiBackground(painter, rowY, lineHeight, charWidth,
+                                       cellX, asciiCellX, showAsciiColumn_,
+                                       rowCells.at(column), pal);
+        }
+        for (int column = 0; column < bytesPerLine_; ++column) {
+            const int gap = column >= 8 ? groupGap : 0;
+            const int cellX = hexX + column * bytePitch + gap;
+            const int asciiCellX = asciiX + column * charWidth;
+            paintHexAndAsciiForeground(painter, rowY, lineHeight, charWidth,
+                                       cellX, asciiCellX, showAsciiColumn_,
+                                       rowCells.at(column), pal);
         }
     }
 }

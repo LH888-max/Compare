@@ -85,7 +85,29 @@ int main(int argc, char* argv[])
                          && writeFile(right + QStringLiteral("/nested/跨块.bin"), QByteArray("abcdefghij")),
                          "nested unicode fixtures should be written");
 
+    // v6.6.0-2: default options use BC5-style Size + Modified Time (2s tolerance) fast compare
+    {
+        foldercompare::FolderCompareOptions defaultOpts;
+        failures += !require(!defaultOpts.compareContent
+                             && defaultOpts.compareModifiedTimes
+                             && defaultOpts.modifiedTimeToleranceSeconds == 2,
+                             "default FolderCompareOptions should use BC5-style size+mtime (2s) fast compare");
+        const foldercompare::FolderCompareResult fastRes = foldercompare::compareFolders(
+            left, right, defaultOpts);
+        const foldercompare::FolderEntry* fastSame = findEntry(fastRes.entries, QStringLiteral("same.bin"));
+        const foldercompare::FolderEntry* fastDiff = findEntry(fastRes.entries, QStringLiteral("different.bin"));
+        const foldercompare::FolderEntry* fastSize = findEntry(fastRes.entries, QStringLiteral("size.bin"));
+        failures += !require(fastRes.ok
+                             && fastSame && fastSame->status == foldercompare::RightNewer
+                             && fastDiff && fastDiff->status == foldercompare::Equal
+                             && fastSize && fastSize->status == foldercompare::Different,
+                             "default fast compare should report +6s newer arrow, skip same-size content scan, and catch size diff");
+    }
+
     foldercompare::FolderCompareOptions options;
+    options.compareContent = true;
+    options.compareModifiedTimes = false;
+    options.modifiedTimeToleranceSeconds = 0;
     options.blockSize = 3;
     QVector<foldercompare::FolderProgress> progress;
     const foldercompare::FolderCompareResult result = foldercompare::compareFolders(
@@ -104,7 +126,7 @@ int main(int argc, char* argv[])
     const foldercompare::FolderEntry* rightOnly = findEntry(result.entries, QStringLiteral("only-right.bin"));
     const foldercompare::FolderEntry* nested = findEntry(result.entries, QStringLiteral("nested/跨块.bin"));
     failures += !require(same && same->status == foldercompare::Equal,
-                         "default options should ignore timestamp-only differences");
+                         "content-only options should ignore timestamp-only differences");
     failures += !require(same && same->leftModifiedMs >= 0 && same->rightModifiedMs >= 0,
                          "common files should retain both modification timestamps");
     failures += !require(different && different->status == foldercompare::Different,
@@ -129,6 +151,7 @@ int main(int argc, char* argv[])
 
     foldercompare::FolderCompareOptions sizeOnlyOptions;
     sizeOnlyOptions.compareContent = false;
+    sizeOnlyOptions.compareModifiedTimes = false;
     const foldercompare::FolderCompareResult sizeOnly = foldercompare::compareFolders(
         left, right, sizeOnlyOptions);
     different = findEntry(sizeOnly.entries, QStringLiteral("different.bin"));
@@ -137,7 +160,9 @@ int main(int argc, char* argv[])
                          "size-only mode should not scan same-size file contents");
 
     foldercompare::FolderCompareOptions timestampOptions;
+    timestampOptions.compareContent = true;
     timestampOptions.compareModifiedTimes = true;
+    timestampOptions.modifiedTimeToleranceSeconds = 0;
     const foldercompare::FolderCompareResult timestampDifferent =
         foldercompare::compareFolders(left, right, timestampOptions);
     same = findEntry(timestampDifferent.entries, QStringLiteral("same.bin"));
@@ -260,6 +285,8 @@ int main(int argc, char* argv[])
         SetFileAttributesW(reinterpret_cast<LPCWSTR>(hiddenRight.utf16()), FILE_ATTRIBUTE_HIDDEN);
 #endif
         foldercompare::FolderCompareOptions hiddenOn;
+        hiddenOn.compareContent = true;
+        hiddenOn.compareModifiedTimes = false;
         hiddenOn.includeHidden = true;
         hiddenOn.compareEmptyDirs = true;
         const auto resOn = foldercompare::compareFolders(hLeft, hRight, hiddenOn);
@@ -378,6 +405,8 @@ int main(int argc, char* argv[])
                                   {{"a.txt", "hello"}, {"b.txt", "2222"}, {"c.txt", "new"}}),
             "V5.9-1 zip fixtures should be written");
         foldercompare::FolderCompareOptions archOpts;
+        archOpts.compareContent = true;
+        archOpts.compareModifiedTimes = false;
         archOpts.expandArchives = true;
         const auto archRes = foldercompare::compareFolders(zLeft, zRight, archOpts);
         const auto* aEntry = findEntry(archRes.entries, QStringLiteral("pack.zip/a.txt"));
@@ -404,7 +433,10 @@ int main(int argc, char* argv[])
             foldercompare::saveFolderSnapshot(snapDirA, snapFile, foldercompare::FolderCompareOptions(), &snapErr)
                 && foldercompare::isSnapshotPath(snapFile),
             "saveFolderSnapshot should create a valid .bfcsnap file");
-        const auto snapCmp = foldercompare::compareFolders(snapFile, snapDirB);
+        foldercompare::FolderCompareOptions snapOpts;
+        snapOpts.compareContent = true;
+        snapOpts.compareModifiedTimes = false;
+        const auto snapCmp = foldercompare::compareFolders(snapFile, snapDirB, snapOpts);
         const auto* snapSame = findEntry(snapCmp.entries, QStringLiteral("same.txt"));
         const auto* snapDiff = findEntry(snapCmp.entries, QStringLiteral("diff.txt"));
         failures += !require(
@@ -498,10 +530,14 @@ int main(int argc, char* argv[])
             }
         }
         foldercompare::FolderCompareOptions singleOpts;
+        singleOpts.compareContent = true;
+        singleOpts.compareModifiedTimes = false;
         singleOpts.maxThreads = 1;
         const auto singleRes = foldercompare::compareFolders(mtLeft, mtRight, singleOpts);
 
         foldercompare::FolderCompareOptions multiOpts;
+        multiOpts.compareContent = true;
+        multiOpts.compareModifiedTimes = false;
         multiOpts.maxThreads = 4;
         int batchCallbacks = 0;
         int streamedEntries = 0;
@@ -560,6 +596,43 @@ int main(int argc, char* argv[])
                 && foldercompare::matchesPatterns(dirPatterns, QStringLiteral("sub/[special]/f.txt"))
                 && !foldercompare::matchesPatterns(dirPatterns, QStringLiteral("other/sub/[special]/f.txt")),
             "trailing-slash directory patterns should match nested dirs/globs and anchored subpaths without matching root files");
+
+        // v6.6.0-2: .compare_backup auto-exclude with exact '/' segment boundary
+        failures += !require(
+            foldercompare::isInternalBackupPath(QStringLiteral(".compare_backup"))
+                && foldercompare::isInternalBackupPath(QStringLiteral(".compare_backup/2026/a.txt"))
+                && foldercompare::isInternalBackupPath(QStringLiteral("sub/.compare_backup/x.bin"))
+                && !foldercompare::isInternalBackupPath(QStringLiteral(".compare_backup_foo"))
+                && !foldercompare::isInternalBackupPath(QStringLiteral(".compare_backup_foo/a.txt"))
+                && foldercompare::shouldExcludeDirectory(foldercompare::FolderCompareOptions(), QStringLiteral(".compare_backup"))
+                && !foldercompare::shouldExcludeDirectory(foldercompare::FolderCompareOptions(), QStringLiteral(".compare_backup_foo")),
+            ".compare_backup must be auto-excluded with exact path-segment boundary");
+
+        // v6.6.0-2: single locked file must be localized ReadError without failing result.ok
+#ifdef Q_OS_WIN
+        const QString lockLeft = directory.filePath(QStringLiteral("lock_left"));
+        const QString lockRight = directory.filePath(QStringLiteral("lock_right"));
+        failures += !require(writeFile(lockLeft + QStringLiteral("/locked.bin"), "aaaa")
+                             && writeFile(lockRight + QStringLiteral("/locked.bin"), "bbbb")
+                             && writeFile(lockLeft + QStringLiteral("/ok.bin"), "1111")
+                             && writeFile(lockRight + QStringLiteral("/ok.bin"), "1111"),
+                             "locked-file regression fixtures");
+        const HANDLE hLock = CreateFileW(
+            QFileInfo(lockLeft + QStringLiteral("/locked.bin")).filesystemAbsoluteFilePath().c_str(),
+            GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (hLock != INVALID_HANDLE_VALUE) {
+            foldercompare::FolderCompareOptions lockOpts;
+            lockOpts.compareContent = true;
+            const auto lockRes = foldercompare::compareFolders(lockLeft, lockRight, lockOpts);
+            CloseHandle(hLock);
+            const auto* lockedEntry = findEntry(lockRes.entries, QStringLiteral("locked.bin"));
+            const auto* okEntry = findEntry(lockRes.entries, QStringLiteral("ok.bin"));
+            failures += !require(lockRes.ok && lockRes.readErrorCount == 1
+                                 && lockedEntry && lockedEntry->status == foldercompare::ReadError
+                                 && okEntry && okEntry->status == foldercompare::Equal,
+                                 "single locked file must produce localized ReadError while keeping result.ok true");
+        }
+#endif
     }
 
     if (failures == 0) {

@@ -16,6 +16,8 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QToolButton>
+#include <QTreeWidget>
 #include <QWidget>
 
 #include <iostream>
@@ -134,15 +136,25 @@ int main(int argc, char* argv[])
         QStringLiteral("pairedDifferencePosition"));
     QWidget* pairedResults = dialog.findChild<QWidget*>(
         QStringLiteral("archivePairedResults"));
+    QTreeWidget* treeView = dialog.findChild<QTreeWidget*>(
+        QStringLiteral("archiveTreeView"));
+    QToolButton* treeViewButton = dialog.findChild<QToolButton*>(
+        QStringLiteral("archiveTreeViewButton"));
     QWidget* overview = dialog.findChild<QWidget*>(
         QStringLiteral("pairedDifferenceOverview"));
     if (!require(leftEdit && rightEdit && leftPathLabel && rightPathLabel && rightBrowse
                   && start && cancel && filter && status
                  && table && rightTable && nextDifference && differencePosition
-                 && pairedResults && overview,
+                 && pairedResults && treeView && treeViewButton && overview,
                  "archive dialog controls should be discoverable")) {
         return 1;
     }
+    if (!require(treeViewButton->isChecked() && !treeView->isHidden() && pairedResults->isHidden(),
+                 "archive dialog should default to directory tree view")) {
+        return 1;
+    }
+    treeViewButton->setChecked(false);
+    QApplication::processEvents();
     if (!require(dialog.findChild<QTableWidget*>() == 0
                      && table->model() == rightTable->model()
                      && table->selectionModel() == rightTable->selectionModel()
@@ -218,19 +230,28 @@ int main(int argc, char* argv[])
     failures += !require(status->text().contains(QString::fromUtf8("压缩包比较完成")),
                          "archive dialog should report completion");
     failures += !require(table->isColumnHidden(3) && table->isColumnHidden(5)
-                         && table->isColumnHidden(7)
+                         && table->isColumnHidden(7) && table->isColumnHidden(9)
+                         && table->isColumnHidden(11)
                          && rightTable->isColumnHidden(0)
                          && rightTable->isColumnHidden(2)
                          && rightTable->isColumnHidden(4)
-                         && rightTable->isColumnHidden(6),
-                         "archive sides should show one status plus their own size, CRC and method");
+                         && rightTable->isColumnHidden(6)
+                         && rightTable->isColumnHidden(8)
+                         && rightTable->isColumnHidden(10),
+                         "archive sides should show one status plus their own size, compressed size, mtime, CRC and method");
     failures += !require(table->model()->headerData(2, Qt::Horizontal).toString()
                                 == QString::fromUtf8("大小")
                          && table->model()->headerData(4, Qt::Horizontal).toString()
-                                == QStringLiteral("CRC32")
+                                == QString::fromUtf8("压缩后")
                          && table->model()->headerData(6, Qt::Horizontal).toString()
-                                == QString::fromUtf8("方法"),
-                         "archive headers should avoid redundant side prefixes in narrow panes");
+                                == QString::fromUtf8("修改时间")
+                         && table->model()->headerData(8, Qt::Horizontal).toString()
+                                == QStringLiteral("CRC32")
+                         && table->model()->headerData(10, Qt::Horizontal).toString()
+                                == QString::fromUtf8("方法")
+                         && table->model()->index(0, 10).data().toString() == QStringLiteral("Store")
+                         && (table->model()->index(0, 2).data(Qt::TextAlignmentRole).toInt() & Qt::AlignRight) != 0,
+                         "archive headers should include compressed size, mtime, readable method and right-aligned sizes");
     failures += !require(table->model()->index(entryCount - 1, 3)
                                 .data(Qt::BackgroundRole).value<QBrush>().style()
                               == Qt::BDiagPattern,
@@ -254,13 +275,13 @@ int main(int argc, char* argv[])
     failures += !require(table->model()->index(0, 1).data().toString()
                                 == QStringLiteral("inside_00001.bin")
                          && table->model()->index(0, 2).data().toString()
-                                == QStringLiteral("2"),
+                                == QStringLiteral("2 B"),
                          "archive sizes should sort numerically instead of lexically");
     table->sortByColumn(2, Qt::DescendingOrder);
     failures += !require(table->model()->index(0, 1).data().toString()
                                 == QStringLiteral("inside_00000.bin")
                          && table->model()->index(0, 2).data().toString()
-                                == QStringLiteral("10"),
+                                == QStringLiteral("10 B"),
                          "archive descending size sort should reverse the numeric order");
     table->sortByColumn(0, Qt::AscendingOrder);
     if (!captureDir.isEmpty()) {

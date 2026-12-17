@@ -1336,6 +1336,7 @@ void WindowTests::folderLifecycle()
     QVERIFY(status->text().contains(QStringLiteral("完成")));
     QCOMPARE(results->model()->rowCount(), 1);
     QVERIFY(!tabs->tabText(tabs->currentIndex()).contains(QStringLiteral("比较中")));
+    results->selectRow(0);
     emit editMenu->aboutToShow();
     QVERIFY(copy->isEnabled());
     window.openDroppedUrls({QUrl::fromLocalFile(left + QStringLiteral("/only.txt"))});
@@ -1351,6 +1352,12 @@ void WindowTests::folderLifecycle()
     QTRY_VERIFY(page->canRecompare());
     QCOMPARE(results->model()->rowCount(), 1);
 #ifdef Q_OS_WIN
+    auto* contentBtn = page->findChild<QPushButton*>(QStringLiteral("folderContentCompareButton"));
+    QVERIFY(contentBtn);
+    if (!contentBtn->isChecked()) {
+        contentBtn->click();
+        QTRY_VERIFY(page->canRecompare());
+    }
     const QString locked = left + QStringLiteral("/shared.txt");
     QVERIFY(writeTestFile(locked, "aa") && writeTestFile(right + QStringLiteral("/shared.txt"), "aa"));
     const HANDLE file = CreateFileW(QFileInfo(locked).filesystemAbsoluteFilePath().c_str(),
@@ -1359,7 +1366,8 @@ void WindowTests::folderLifecycle()
     auto release = qScopeGuard([&]() { CloseHandle(file); });
     page->recompare();
     QTRY_VERIFY(page->canRecompare());
-    QVERIFY(status->text().contains(QStringLiteral("读取文件失败")));
+    QVERIFY(status->text().contains(QStringLiteral("文件夹比较完成"))
+            && status->text().contains(QStringLiteral("读取错误 1")));
     QCOMPARE(results->model()->rowCount(), 2);
     CloseHandle(file);
     release.dismiss();
@@ -1619,7 +1627,7 @@ void WindowTests::readonlyShell()
     };
     const QList<Spec> specs = {
         {"image", "imageLeftPath", "imageRightPath", "imageLeftScroll", "imageRightScroll", "imageStatus"},
-        {"archive", "archiveLeftPath", "archiveRightPath", "archiveResults", "archiveRightResults", "archiveStatus"},
+        {"archive", "archiveLeftPath", "archiveRightPath", "archiveTreeView", "archiveTreeView", "archiveStatus"},
         {"executable", "executableLeftPath", "executableRightPath", "executableResults", "executableRightResults", "executableStatus"},
         {"media", "mediaLeftPath", "mediaRightPath", "mediaResults", "mediaRightResults", "mediaStatus"},
         {"registry", "registryLeftPath", "registryRightPath", "registryResults", "registryRightResults", "registryStatus"}
@@ -1747,9 +1755,9 @@ void WindowTests::readonlyLifecycle()
     window.launchWorkflow(QStringLiteral("archive"));
     auto* archivePage = qobject_cast<ArchiveCompareDialog*>(stack->currentWidget());
     QVERIFY(archivePage);
-    QVERIFY(sendDrop(archivePage->findChild<QWidget*>(QStringLiteral("archiveResults")), {dummyA}));
+    QVERIFY(sendDrop(archivePage->findChild<QWidget*>(QStringLiteral("archiveTreeView")), {dummyA}));
     QCOMPARE(archivePage->inputPath(false), dummyA);
-    QVERIFY(sendDrop(archivePage->findChild<QWidget*>(QStringLiteral("archiveResults")), {dir.path()}));
+    QVERIFY(sendDrop(archivePage->findChild<QWidget*>(QStringLiteral("archiveTreeView")), {dir.path()}));
     QVERIFY(archivePage->findChild<QLabel*>(QStringLiteral("archiveStatus"))->text().contains(QStringLiteral("ZIP")));
     archivePage->setInputPath(true, dummyB);
     archivePage->findChild<QCheckBox*>(QStringLiteral("archiveCompareTimestamps"))->setChecked(true);

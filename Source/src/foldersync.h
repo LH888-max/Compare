@@ -52,7 +52,8 @@ struct OperationPlan {
 };
 
 SyncAction recommendedAction(const foldercompare::FolderEntry& entry,
-                             qint64 timestampToleranceMs = 2000);
+                             qint64 timestampToleranceMs = 2000,
+                             bool ignoreDstHour = false);
 QString actionName(SyncAction action);
 OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entries,
                                  const QString& leftRoot,
@@ -60,7 +61,8 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
                                  SyncMode mode,
                                  qint64 timestampToleranceMs = 2000,
                                  const QHash<QString, SyncAction>& overrides = {},
-                                 bool skipUnresolvedConflicts = false);
+                                 bool skipUnresolvedConflicts = false,
+                                 bool ignoreDstHour = false);
 
 } // namespace foldersync
 

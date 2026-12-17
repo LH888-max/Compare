@@ -138,17 +138,28 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     for (const auto& taskButton : taskButtons) { taskButton.first->setObjectName(taskButton.second.first); taskButton.first->setText(taskButton.second.second); }
     allButton_->setCheckable(true); differencesButton_->setCheckable(true); sameButton_->setCheckable(true); allButton_->setChecked(true);
     treeViewButton_->setCheckable(true);
+    treeViewButton_->setChecked(true);
     for (QToolButton* pill : {allButton_, differencesButton_, sameButton_, treeViewButton_}) {
         pill->setProperty("filterPill", true);
     }
     treeView_->setObjectName(QStringLiteral("archiveTreeView"));
     treeView_->setHeaderLabels({text("路径 / 目录"), text("状态"), text("左侧大小"),
-                                text("右侧大小"), text("左侧 CRC"), text("右侧 CRC")});
+                                text("右侧大小"), text("压缩后"), text("左侧修改时间"),
+                                text("右侧修改时间"), text("方法")});
     treeView_->setAlternatingRowColors(true);
     treeView_->setUniformRowHeights(true);
+    treeView_->header()->setSectionResizeMode(QHeaderView::Interactive);
     treeView_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    treeView_->setVisible(false);
+    treeView_->setColumnWidth(1, 72);
+    treeView_->setColumnWidth(2, 84);
+    treeView_->setColumnWidth(3, 84);
+    treeView_->setColumnWidth(4, 108);
+    treeView_->setColumnWidth(5, 138);
+    treeView_->setColumnWidth(6, 138);
+    treeView_->setColumnWidth(7, 86);
+    treeView_->setVisible(true);
     pairedResults_->setObjectName(QStringLiteral("archivePairedResults"));
+    pairedResults_->setVisible(false);
     pairedResults_->setSideTitles(text("左侧归档 A"), text("右侧归档 B"));
     table_ = pairedResults_->leftView();
     table_->setObjectName(QStringLiteral("archiveResults"));
@@ -159,8 +170,8 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     model_ = new ArchiveResultModel(&differences_, this);
     model_->setObjectName(QStringLiteral("archiveResultsModel"));
     pairedResults_->setModel(model_);
-    pairedResults_->setVisibleColumns({0, 1, 2, 4, 6},
-                                      {1, 3, 5, 7});
+    pairedResults_->setVisibleColumns({0, 1, 2, 4, 6, 8, 10},
+                                      {1, 3, 5, 7, 9, 11});
 
     filterCombo_->addItem(text("全部"));
     filterCombo_->addItem(text("仅差异和单侧"));
@@ -221,12 +232,16 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
         view->setColumnWidth(0, 64);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-        view->setColumnWidth(2, 92);
-        view->setColumnWidth(3, 92);
-        view->setColumnWidth(4, 100);
-        view->setColumnWidth(5, 100);
-        view->setColumnWidth(6, 136);
-        view->setColumnWidth(7, 136);
+        view->setColumnWidth(2, 82);
+        view->setColumnWidth(3, 82);
+        view->setColumnWidth(4, 82);
+        view->setColumnWidth(5, 82);
+        view->setColumnWidth(6, 134);
+        view->setColumnWidth(7, 134);
+        view->setColumnWidth(8, 92);
+        view->setColumnWidth(9, 92);
+        view->setColumnWidth(10, 76);
+        view->setColumnWidth(11, 76);
     }
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
@@ -298,6 +313,23 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     connect(swapButton_, &QToolButton::clicked, this, &ArchiveCompareDialog::swapSides);
     connect(pairedResults_, &PairedResultView::rowActivated,
             this, &ArchiveCompareDialog::openSelectedEntry);
+    if (table_->selectionModel()) {
+        connect(table_->selectionModel(), &QItemSelectionModel::currentRowChanged, this,
+                [this](const QModelIndex& current, const QModelIndex&) {
+            if (!treeView_->isVisible() || !current.isValid()) return;
+            const int diffIdx = current.siblingAtColumn(0).data(Qt::UserRole).toInt();
+            QTreeWidgetItemIterator it(treeView_);
+            while (*it) {
+                if (!(*it)->data(0, Qt::UserRole + 1).toBool()
+                    && (*it)->data(0, Qt::UserRole + 2).toInt() == diffIdx) {
+                    treeView_->setCurrentItem(*it);
+                    treeView_->scrollToItem(*it, QAbstractItemView::PositionAtCenter);
+                    break;
+                }
+                ++it;
+            }
+        });
+    }
     connect(treeView_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int) {
         if (!item || item->data(0, Qt::UserRole + 1).toBool()) return;
         const int diffIdx = item->data(0, Qt::UserRole + 2).toInt();
@@ -544,6 +576,7 @@ void ArchiveCompareDialog::startCompare()
     options.compareTimestamps = timestampsCheck_->isChecked();
     comparisonComplete_ = false;
     model_->clearAndReset(&differences_);
+    treeView_->clear();
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在读取压缩包目录..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);

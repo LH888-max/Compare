@@ -1,20 +1,27 @@
 #include "mediacomparer.h"
 #include "mediacomparer_internal.h"
+#include "textcodec.h"
 
 #include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
 #include <QMap>
 #include <QSet>
+#include <QTextCodec>
 
 #include <algorithm>
 
 using mediacompare::detail::addMetadataBytes;
 using mediacompare::detail::appendValue;
+using mediacompare::detail::computeSampledStreamChecksum;
+using mediacompare::detail::decodeLegacyText;
 using mediacompare::detail::decodeUtf16;
 using mediacompare::detail::finalizeValues;
+using mediacompare::detail::formatDurationMs;
 using mediacompare::detail::hashDescription;
+using mediacompare::detail::id3v1GenreName;
 using mediacompare::detail::kMaximumMetadataBytes;
+using mediacompare::detail::parseMkv;
 using mediacompare::detail::parseMp4;
 using mediacompare::detail::parseOgg;
 using mediacompare::detail::parseVorbisComment;
@@ -40,13 +47,81 @@ bool readSynchsafe32(const char* data, quint32* value)
     return true;
 }
 
-QString trimmedLatin1(const QByteArray& value)
+QString trimmedLegacyText(const QByteArray& value)
 {
     int end = value.size();
     while (end > 0 && (value.at(end - 1) == '\0' || value.at(end - 1) == ' ')) {
         --end;
     }
-    return QString::fromLatin1(value.constData(), end).trimmed();
+    return decodeLegacyText(value.left(end)).trimmed();
+}
+
+void parseMp3AudioStream(QFile* file,
+                         qint64 audioStart,
+                         qint64 audioEnd,
+                         mediacompare::MediaMetadata* metadata)
+{
+    if (audioEnd <= audioStart) return;
+    const qint64 audioLen = audioEnd - audioStart;
+    metadata->fields.insert(text("MP3/音频流大小"), QString::number(audioLen));
+    const QString sum = computeSampledStreamChecksum(file, audioStart, audioLen, metadata);
+    if (!sum.isEmpty()) {
+        metadata->fields.insert(text("MP3/音频流校验"), sum);
+    }
+
+    // Scan up to 64 KiB from audioStart for valid MPEG audio frame header
+    if (!file->seek(audioStart)) return;
+    const QByteArray probe = file->read(qMin<qint64>(65536, audioLen));
+    static const int kBitratesV1L3[16] = {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0};
+    static const int kBitratesV2L3[16] = {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0};
+    static const int kSampleRates[4][4] = {
+        {11025, 12000, 8000, 0},   // MPEG 2.5 (verBits=0)
+        {0, 0, 0, 0},              // reserved
+        {22050, 24000, 16000, 0},  // MPEG 2   (verBits=2)
+        {44100, 48000, 32000, 0}   // MPEG 1   (verBits=3)
+    };
+    for (int i = 0; i + 4 <= probe.size(); ++i) {
+        const uchar b0 = static_cast<uchar>(probe.at(i));
+        const uchar b1 = static_cast<uchar>(probe.at(i + 1));
+        if (b0 != 0xFF || (b1 & 0xE0) != 0xE0) continue;
+        const int verBits = (b1 >> 3) & 0x03;
+        const int layerBits = (b1 >> 1) & 0x03;
+        if (verBits == 1 || layerBits == 0) continue;
+        const uchar b2 = static_cast<uchar>(probe.at(i + 2));
+        const uchar b3 = static_cast<uchar>(probe.at(i + 3));
+        const int brIdx = (b2 >> 4) & 0x0F;
+        const int srIdx = (b2 >> 2) & 0x03;
+        const int pad = (b2 >> 1) & 0x01;
+        const int chMode = (b3 >> 6) & 0x03;
+        const int sr = kSampleRates[verBits][srIdx];
+        if (brIdx == 0 || brIdx == 15 || sr == 0) continue;
+        const int bitrateKbps = (verBits == 3) ? kBitratesV1L3[brIdx] : kBitratesV2L3[brIdx];
+        if (bitrateKbps <= 0) continue;
+        const int coeff = (verBits == 3) ? 144000 : 72000;
+        const int frameLen = (coeff * bitrateKbps) / sr + pad;
+        if (frameLen < 16) continue;
+        // Verify second sync if buffer covers it
+        if (i + frameLen + 2 <= probe.size()) {
+            const uchar n0 = static_cast<uchar>(probe.at(i + frameLen));
+            const uchar n1 = static_cast<uchar>(probe.at(i + frameLen + 1));
+            if (n0 != 0xFF || (n1 & 0xE0) != 0xE0) continue;
+        }
+        const QString verStr = verBits == 3 ? QStringLiteral("MPEG-1")
+            : (verBits == 2 ? QStringLiteral("MPEG-2") : QStringLiteral("MPEG-2.5"));
+        const QString layerStr = layerBits == 1 ? QStringLiteral("Layer III")
+            : (layerBits == 2 ? QStringLiteral("Layer II") : QStringLiteral("Layer I"));
+        const QString chStr = chMode == 3 ? text("单声道 (1)") : text("立体声 (2)");
+        metadata->fields.insert(text("MP3/编码"), verStr + QLatin1Char(' ') + layerStr);
+        metadata->fields.insert(text("MP3/采样率"), QStringLiteral("%1 Hz").arg(sr));
+        metadata->fields.insert(text("MP3/声道"), chStr);
+        metadata->fields.insert(text("MP3/码率"), QStringLiteral("%1 kbps").arg(bitrateKbps));
+        const quint64 durMs = static_cast<quint64>(
+            (static_cast<double>(audioLen) * 8.0) / static_cast<double>(bitrateKbps));
+        if (durMs > 0) {
+            metadata->fields.insert(text("MP3/时长"), formatDurationMs(durMs));
+        }
+        break;
+    }
 }
 
 QString decodeText(const QByteArray& payload)
@@ -198,19 +273,19 @@ void parseId3v1(const QByteArray& tag, mediacompare::MediaMetadata* metadata)
     if (tag.size() != 128 || tag.left(3) != QByteArray("TAG", 3)) {
         return;
     }
-    metadata->fields.insert(QStringLiteral("ID3v1/Title"), trimmedLatin1(tag.mid(3, 30)));
-    metadata->fields.insert(QStringLiteral("ID3v1/Artist"), trimmedLatin1(tag.mid(33, 30)));
-    metadata->fields.insert(QStringLiteral("ID3v1/Album"), trimmedLatin1(tag.mid(63, 30)));
-    metadata->fields.insert(QStringLiteral("ID3v1/Year"), trimmedLatin1(tag.mid(93, 4)));
+    metadata->fields.insert(QStringLiteral("ID3v1/Title"), trimmedLegacyText(tag.mid(3, 30)));
+    metadata->fields.insert(QStringLiteral("ID3v1/Artist"), trimmedLegacyText(tag.mid(33, 30)));
+    metadata->fields.insert(QStringLiteral("ID3v1/Album"), trimmedLegacyText(tag.mid(63, 30)));
+    metadata->fields.insert(QStringLiteral("ID3v1/Year"), trimmedLegacyText(tag.mid(93, 4)));
     if (tag.at(125) == '\0' && tag.at(126) != '\0') {
-        metadata->fields.insert(QStringLiteral("ID3v1/Comment"), trimmedLatin1(tag.mid(97, 28)));
+        metadata->fields.insert(QStringLiteral("ID3v1/Comment"), trimmedLegacyText(tag.mid(97, 28)));
         metadata->fields.insert(QStringLiteral("ID3v1/Track"),
                                 QString::number(static_cast<unsigned char>(tag.at(126))));
     } else {
-        metadata->fields.insert(QStringLiteral("ID3v1/Comment"), trimmedLatin1(tag.mid(97, 30)));
+        metadata->fields.insert(QStringLiteral("ID3v1/Comment"), trimmedLegacyText(tag.mid(97, 30)));
     }
     metadata->fields.insert(QStringLiteral("ID3v1/Genre"),
-                            QString::number(static_cast<unsigned char>(tag.at(127))));
+                            id3v1GenreName(static_cast<unsigned char>(tag.at(127))));
     metadata->metadataBytesRead += 128;
 }
 
@@ -221,13 +296,25 @@ bool parseMp3(QFile* file,
 {
     metadata->format = QStringLiteral("MP3");
     metadata->fields.insert(QStringLiteral("Format"), metadata->format);
-    if (header.left(3) == QByteArray("ID3", 3)
-        && !parseId3v2(header, file, metadata, error)) {
-        return false;
+    qint64 audioStart = 0;
+    if (header.left(3) == QByteArray("ID3", 3)) {
+        quint32 tagSize = 0;
+        if (header.size() >= 10 && readSynchsafe32(header.constData() + 6, &tagSize)) {
+            audioStart = 10ll + static_cast<qint64>(tagSize);
+        }
+        if (!parseId3v2(header, file, metadata, error)) {
+            return false;
+        }
     }
+    qint64 audioEnd = metadata->fileSize;
     if (metadata->fileSize >= 128 && file->seek(metadata->fileSize - 128)) {
-        parseId3v1(file->read(128), metadata);
+        const QByteArray tail = file->read(128);
+        if (tail.size() == 128 && tail.left(3) == QByteArray("TAG", 3)) {
+            parseId3v1(tail, metadata);
+            audioEnd = metadata->fileSize - 128;
+        }
     }
+    parseMp3AudioStream(file, audioStart, audioEnd, metadata);
     return true;
 }
 
@@ -340,9 +427,14 @@ bool readMetadata(const QString& path,
         return parseOgg(&file, metadata, shouldCancel, error);
     }
     const QString suffix = QFileInfo(path).suffix().toLower();
+    if (header.left(4) == QByteArray("\x1A\x45\xDF\xA3", 4)
+        || suffix == QStringLiteral("mkv") || suffix == QStringLiteral("mka")
+        || suffix == QStringLiteral("webm")) {
+        return parseMkv(&file, metadata, shouldCancel, error);
+    }
     if (header.mid(4, 4) == QByteArray("ftyp", 4)
         || suffix == QStringLiteral("mp4") || suffix == QStringLiteral("m4a")
-        || suffix == QStringLiteral("m4b")) {
+        || suffix == QStringLiteral("m4b") || suffix == QStringLiteral("mov")) {
         return parseMp4(&file, metadata, shouldCancel, error);
     }
     if (header.left(3) == QByteArray("ID3", 3) || suffix == QStringLiteral("mp3")) {
@@ -353,7 +445,7 @@ bool readMetadata(const QString& path,
         metadata->metadataBytesRead = qMin(header.size(), 10);
         return parseMp3(&file, header.left(10), metadata, error);
     }
-    *error = text("不支持的媒体格式；当前支持 MP3、FLAC、WAV/RF64、Ogg Vorbis/Opus 和 MP4/M4A。");
+    *error = text("不支持的媒体格式；当前支持 MP3、FLAC、WAV/RF64、Ogg Vorbis/Opus、MP4/M4A/MOV 和 MKV。");
     return false;
 }
 
@@ -374,6 +466,123 @@ QString decodeUtf16(const QByteArray& bytes, bool bigEndian)
                                     : static_cast<ushort>((second << 8) | first));
     }
     return QString::fromUtf16(characters.constData(), characters.size());
+}
+
+QString decodeLegacyText(const QByteArray& bytes)
+{
+    if (bytes.isEmpty()) return QString();
+    bool hasNonAscii = false;
+    for (unsigned char c : bytes) {
+        if (c >= 0x80) {
+            hasNonAscii = true;
+            break;
+        }
+    }
+    if (!hasNonAscii) {
+        return QString::fromLatin1(bytes);
+    }
+    if (textcodec::isValidUtf8(bytes)) {
+        return QString::fromUtf8(bytes);
+    }
+    if (QTextCodec* gb = QTextCodec::codecForName("GB18030")) {
+        const QString decoded = gb->toUnicode(bytes);
+        if (!decoded.contains(QChar(0xFFFD))) {
+            return decoded;
+        }
+    }
+    return QString::fromLatin1(bytes);
+}
+
+QString id3v1GenreName(int genre)
+{
+    if (genre < 0 || genre == 255) return text("未指定");
+    static const char* const kGenres[] = {
+        "蓝调 (Blues)", "经典摇滚 (Classic Rock)", "乡村 (Country)", "舞曲 (Dance)",
+        "迪斯科 (Disco)", "放克 (Funk)", "垃圾摇滚 (Grunge)", "嘻哈 (Hip-Hop)",
+        "爵士 (Jazz)", "金属 (Metal)", "新世纪 (New Age)", "老歌 (Oldies)",
+        "其他 (Other)", "流行 (Pop)", "节奏布鲁斯 (R&B)", "说唱 (Rap)",
+        "雷鬼 (Reggae)", "摇滚 (Rock)", "泰克诺 (Techno)", "工业 (Industrial)",
+        "另类 (Alternative)", "斯卡 (Ska)", "死亡金属 (Death Metal)", "恶搞 (Pranks)",
+        "原声带 (Soundtrack)", "欧陆舞曲 (Euro-Techno)", "氛围 (Ambient)", "神游舞曲 (Trip-Hop)",
+        "人声 (Vocal)", "爵士放克 (Jazz+Funk)", "融合 (Fusion)", "迷幻舞曲 (Trance)",
+        "古典 (Classical)", "器乐 (Instrumental)", "迷幻酸 (Acid)", "浩室 (House)",
+        "游戏 (Game)", "音效 (Sound Clip)", "福音 (Gospel)", "噪音 (Noise)",
+        "另类摇滚 (AlternRock)", "贝斯 (Bass)", "灵魂乐 (Soul)", "朋克 (Punk)",
+        "太空 (Space)", "冥想 (Meditative)", "器乐流行 (Instrumental Pop)", "器乐摇滚 (Instrumental Rock)",
+        "民族 (Ethnic)", "哥特 (Gothic)", "暗潮 (Darkwave)", "工业科技 (Techno-Industrial)",
+        "电子 (Electronic)", "流行民谣 (Pop-Folk)", "欧陆舞曲 (Eurodance)", "梦幻 (Dream)",
+        "南方摇滚 (Southern Rock)", "喜剧 (Comedy)", "邪典 (Cult)", "匪帮说唱 (Gangsta)",
+        "榜单金曲 (Top 40)", "基督说唱 (Christian Rap)", "流行放克 (Pop/Funk)", "丛林 (Jungle)",
+        "印第安音乐 (Native American)", "歌舞厅 (Cabaret)", "新浪潮 (New Wave)", "迷幻 (Psychedelic)",
+        "锐舞 (Rave)", "演出音乐 (Showtunes)", "预告片 (Trailer)", "低保真 (Lo-Fi)",
+        "部落 (Tribal)", "酸朋克 (Acid Punk)", "酸爵士 (Acid Jazz)", "波尔卡 (Polka)",
+        "复古 (Retro)", "音乐剧 (Musical)", "摇滚乐 (Rock & Roll)", "硬摇滚 (Hard Rock)",
+        "民谣 (Folk)", "民谣摇滚 (Folk-Rock)", "民族民谣 (National Folk)", "摇摆 (Swing)"
+    };
+    constexpr int kCount = static_cast<int>(sizeof(kGenres) / sizeof(kGenres[0]));
+    if (genre < kCount) {
+        return text(kGenres[genre]);
+    }
+    return text("流派 #%1").arg(genre);
+}
+
+QString formatDurationMs(quint64 durationMs)
+{
+    const quint64 totalSec = durationMs / 1000ull;
+    const quint64 mins = totalSec / 60ull;
+    const quint64 secs = totalSec % 60ull;
+    const quint64 ms = durationMs % 1000ull;
+    if (mins >= 60) {
+        const quint64 hrs = mins / 60ull;
+        return QStringLiteral("%1:%2:%3.%4")
+            .arg(hrs)
+            .arg(mins % 60ull, 2, 10, QLatin1Char('0'))
+            .arg(secs, 2, 10, QLatin1Char('0'))
+            .arg(ms, 3, 10, QLatin1Char('0'));
+    }
+    return QStringLiteral("%1:%2.%3")
+        .arg(mins, 2, 10, QLatin1Char('0'))
+        .arg(secs, 2, 10, QLatin1Char('0'))
+        .arg(ms, 3, 10, QLatin1Char('0'));
+}
+
+QString computeSampledStreamChecksum(QFile* file,
+                                     qint64 startOffset,
+                                     qint64 byteLength,
+                                     MediaMetadata* metadata)
+{
+    if (!file || startOffset < 0 || byteLength <= 0) return QString();
+    const qint64 available = qMax<qint64>(0, metadata->fileSize - startOffset);
+    const qint64 span = qMin(byteLength, available);
+    if (span <= 0) return QString();
+
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    constexpr qint64 kFullHashThreshold = 1024ll * 1024ll;
+    if (span <= kFullHashThreshold) {
+        if (!file->seek(startOffset)) return QString();
+        qint64 left = span;
+        while (left > 0) {
+            const QByteArray chunk = file->read(qMin<qint64>(65536, left));
+            if (chunk.isEmpty()) break;
+            hash.addData(chunk);
+            left -= chunk.size();
+        }
+    } else {
+        // Bounded 16 x 64 KiB evenly-spaced sampling (1 MiB total) so >100 GB stays bounded
+        constexpr int kSlices = 16;
+        constexpr qint64 kSliceBytes = 65536;
+        for (int i = 0; i < kSlices; ++i) {
+            const qint64 off = startOffset
+                + static_cast<qint64>((static_cast<quint64>(span - kSliceBytes) * static_cast<quint64>(i))
+                                      / static_cast<quint64>(kSlices - 1));
+            if (!file->seek(off)) break;
+            const QByteArray chunk = file->read(kSliceBytes);
+            if (!chunk.isEmpty()) {
+                hash.addData(chunk);
+            }
+        }
+    }
+    return QStringLiteral("SHA-256 ") + QString::fromLatin1(hash.result().toHex().left(16)).toUpper();
 }
 
 QString hashDescription(const QByteArray& payload)

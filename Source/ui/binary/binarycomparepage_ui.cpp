@@ -498,10 +498,31 @@ void BinaryComparePage::applyPreferences()
     overviewPalette.setColor(QPalette::Mid, tk.border);
     overviewPalette.setColor(QPalette::Highlight, tk.accent);
     diffOverview_->setPalette(overviewPalette);
-    diffOverview_->setDifferenceColors(
-        dark ? QColor(248, 113, 113) : QColor(239, 68, 68),
-        tk.accent);
+    const QColor diffSwatch = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
+    const QColor diffMarker = dark ? diffSwatch.lighter(155) : diffSwatch.darker(145);
+    const QColor currentMarker = tk.accent;
+    diffOverview_->setDifferenceColors(diffMarker, currentMarker);
     diffOverview_->update();
+
+    if (legendEqualLabel_) {
+        legendEqualLabel_->setText(
+            QStringLiteral("<span style='color:%1;'>■</span> ")
+                .arg(tk.textSecondary.name()) + text("相同"));
+    }
+    if (legendDiffLabel_) {
+        legendDiffLabel_->setText(
+            QStringLiteral("<span style='color:%1;'>■</span> ")
+                .arg(diffMarker.name()) + text("差异"));
+    }
+    if (legendCurrentLabel_) {
+        legendCurrentLabel_->setText(
+            QStringLiteral("<span style='color:%1;'>■</span> ")
+                .arg(currentMarker.name()) + text("当前差异"));
+    }
+    if (legendBookmarkLabel_) {
+        legendBookmarkLabel_->setText(
+            QStringLiteral("<span style='color:#7d5bd6;'>◆</span> ") + text("书签"));
+    }
 
     applyHexFont();
     inspectorBar_->applyPreferences();

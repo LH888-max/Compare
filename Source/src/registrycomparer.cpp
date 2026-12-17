@@ -105,7 +105,7 @@ bool normalizeHex(const QString& source, QString* value)
     return true;
 }
 
-QString normalizeHive(QString path)
+QString expandHiveOriginal(QString path)
 {
     const struct HiveAlias { const char* shortName; const char* longName; } aliases[] = {
         {"HKLM", "HKEY_LOCAL_MACHINE"}, {"HKCU", "HKEY_CURRENT_USER"},
@@ -117,16 +117,68 @@ QString normalizeHive(QString path)
         if (path.compare(shortName, Qt::CaseInsensitive) == 0
             || path.startsWith(shortName + QLatin1Char('\\'), Qt::CaseInsensitive)) {
             path.replace(0, shortName.size(), QString::fromLatin1(aliases[i].longName));
-            break;
+            return path;
+        }
+        const QString longName = QString::fromLatin1(aliases[i].longName);
+        if (path.compare(longName, Qt::CaseInsensitive) == 0
+            || path.startsWith(longName + QLatin1Char('\\'), Qt::CaseInsensitive)) {
+            path.replace(0, longName.size(), longName);
+            return path;
         }
     }
-    return path.toCaseFolded();
+    return path;
+}
+
+bool decodeUtf16LeHexString(const QString& hex, QString* out, bool multiSz)
+{
+    if (hex.isEmpty()) {
+        out->clear();
+        return true;
+    }
+    if ((hex.size() % 4) != 0) {
+        return false;
+    }
+    const QByteArray raw = QByteArray::fromHex(hex.toLatin1());
+    const int units = raw.size() / 2;
+    QVector<QChar> chars;
+    chars.reserve(units);
+    for (int i = 0; i < units; ++i) {
+        const ushort code = static_cast<unsigned char>(raw.at(i * 2))
+            | (static_cast<ushort>(static_cast<unsigned char>(raw.at(i * 2 + 1))) << 8);
+        chars.append(QChar(code));
+    }
+    if (!multiSz) {
+        while (!chars.isEmpty() && chars.last() == QChar(0)) {
+            chars.removeLast();
+        }
+        *out = QString(chars.constData(), chars.size());
+        return true;
+    }
+    QStringList parts;
+    QString current;
+    for (const QChar ch : chars) {
+        if (ch == QChar(0)) {
+            if (!current.isEmpty()) {
+                parts.append(current);
+                current.clear();
+            }
+        } else {
+            current.append(ch);
+        }
+    }
+    if (!current.isEmpty()) {
+        parts.append(current);
+    }
+    *out = parts.join(QStringLiteral(" | "));
+    return true;
 }
 
 bool parseValue(const QString& source,
                 QString* type,
-                QString* data)
+                QString* data,
+                QString* rawHexOut)
 {
+    rawHexOut->clear();
     const QString value = source.trimmed();
     if (value == QStringLiteral("-")) {
         *type = QStringLiteral("DELETE_VALUE");
@@ -162,8 +214,43 @@ bool parseValue(const QString& source,
         if (!ok) {
             return false;
         }
+        QString hexData;
+        if (!normalizeHex(value.mid(close + 2), &hexData)) {
+            return false;
+        }
+        *rawHexOut = hexData;
+        if (code == 0x0u) {
+            *type = QStringLiteral("REG_NONE");
+            *data = hexData;
+            return true;
+        }
+        if (code == 0x2u) {
+            *type = QStringLiteral("REG_EXPAND_SZ");
+            QString decoded;
+            *data = decodeUtf16LeHexString(hexData, &decoded, false) ? decoded : hexData;
+            return true;
+        }
+        if (code == 0x7u) {
+            *type = QStringLiteral("REG_MULTI_SZ");
+            QString decoded;
+            *data = decodeUtf16LeHexString(hexData, &decoded, true) ? decoded : hexData;
+            return true;
+        }
+        if (code == 0xbu && hexData.size() == 16) {
+            *type = QStringLiteral("REG_QWORD");
+            const QByteArray raw = QByteArray::fromHex(hexData.toLatin1());
+            quint64 val = 0;
+            for (int i = 0; i < 8; ++i) {
+                val |= static_cast<quint64>(static_cast<unsigned char>(raw.at(i))) << (i * 8);
+            }
+            *data = QStringLiteral("0x%1 (%2)")
+                .arg(val, 16, 16, QLatin1Char('0'))
+                .arg(val);
+            return true;
+        }
         *type = text("REG_HEX_%1").arg(code, 0, 16);
-        return normalizeHex(value.mid(close + 2), data);
+        *data = hexData;
+        return true;
     }
     return false;
 }
@@ -172,12 +259,17 @@ bool writeRecord(QFile* output,
                  const QString& identity,
                  const QString& type,
                  const QString& data,
+                 const QString& origKeyPath,
+                 const QString& origValueName,
+                 const QString& rawHex,
                  QString* error)
 {
     const QByteArray record = (tsvField(identity) + QLatin1Char('\t')
-        + tsvField(type) + QLatin1Char('\t') + tsvField(data) + QLatin1Char('\n')).toUtf8();
+        + tsvField(type) + QLatin1Char('\t') + tsvField(data) + QLatin1Char('\t')
+        + tsvField(origKeyPath) + QLatin1Char('\t') + tsvField(origValueName) + QLatin1Char('\t')
+        + tsvField(rawHex) + QLatin1Char('\n')).toUtf8();
     if (output->write(record) != record.size()) {
-        *error = text("写入注册表规范化临时文件失败：") + output->errorString();
+        *error = text("写入注册表临时文件失败：") + output->errorString();
         return false;
     }
     return true;
@@ -200,7 +292,7 @@ bool canonicalizeRegistry(const QString& sourcePath,
     }
     QFile output(outputPath);
     if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        *error = text("无法创建注册表规范化临时文件：") + output.errorString();
+        *error = text("无法创建注册表临时文件：") + output.errorString();
         return false;
     }
     const QByteArray prefix = source.peek(16);
@@ -218,6 +310,7 @@ bool canonicalizeRegistry(const QString& sourcePath,
     }
 
     QString currentKey;
+    QString currentKeyOrig;
     bool headerSeen = false;
     quint64 lineNumber = 0;
     *entries = 0;
@@ -282,10 +375,11 @@ bool canonicalizeRegistry(const QString& sourcePath,
                 *error = text("注册表键名为空（第 %1 行）。").arg(lineNumber);
                 return false;
             }
-            currentKey = normalizeHive(key);
+            currentKeyOrig = expandHiveOriginal(key);
+            currentKey = currentKeyOrig.toCaseFolded();
             if (!writeRecord(&output, QStringLiteral("K:") + currentKey,
                              deleted ? QStringLiteral("DELETE_KEY") : QStringLiteral("KEY"),
-                             QString(), error)) {
+                             QString(), currentKeyOrig, QString(), QString(), error)) {
                 return false;
             }
             ++*entries;
@@ -307,7 +401,8 @@ bool canonicalizeRegistry(const QString& sourcePath,
             }
             QString type;
             QString data;
-            if (!parseValue(trimmed.mid(separator + 1), &type, &data)) {
+            QString rawHex;
+            if (!parseValue(trimmed.mid(separator + 1), &type, &data, &rawHex)) {
                 *error = text("注册表值数据无效（第 %1 行）。").arg(lineNumber);
                 return false;
             }
@@ -315,9 +410,9 @@ bool canonicalizeRegistry(const QString& sourcePath,
                 : QStringLiteral("V:") + currentKey + QLatin1Char('\\') + name.toCaseFolded();
             if (slashValueSplits && !name.isEmpty() && name.contains(QLatin1Char('\\'))
                 && slashValueSplits->size() < 100000) {
-                slashValueSplits->insert(identity, qMakePair(currentKey, name));
+                slashValueSplits->insert(identity, qMakePair(currentKeyOrig, name));
             }
-            if (!writeRecord(&output, identity, type, data, error)) {
+            if (!writeRecord(&output, identity, type, data, currentKeyOrig, name, rawHex, error)) {
                 return false;
             }
             ++*entries;
@@ -331,7 +426,7 @@ bool canonicalizeRegistry(const QString& sourcePath,
         return false;
     }
     if (!output.flush() || output.error() != QFile::NoError) {
-        *error = text("刷新注册表规范化临时文件失败：") + output.errorString();
+        *error = text("刷新注册表临时文件失败：") + output.errorString();
         return false;
     }
     updateProgress(static_cast<quint64>(source.size()), *entries);
@@ -463,6 +558,7 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
     tableOptions.delimiter = '\t';
     tableOptions.hasHeader = false;
     tableOptions.keyColumns = QVector<int>() << 0;
+    tableOptions.ignoredColumns = QSet<int>() << 3 << 4 << 5;
     tableOptions.sortByKeyColumns = true;
     tableOptions.sortMemoryBytes = options.sortMemoryBytes;
     tableOptions.sortTemporaryDirectory = temporaryDirectory.path();
@@ -482,42 +578,39 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
         result.error = tableResult.error;
         return result;
     }
+    auto populateEntry = [&](const tablecompare::TableDifference& source, DifferenceKind kind) {
+        RegistryDifference entry;
+        entry.kind = kind;
+        entry.identity = capturedIdentity(source);
+        const QString origKeyA = capturedField(source, true, 3);
+        const QString origKeyB = capturedField(source, false, 3);
+        const QString origValA = capturedField(source, true, 4);
+        const QString origValB = capturedField(source, false, 4);
+        entry.keyPath = !origKeyA.isEmpty() ? origKeyA : origKeyB;
+        entry.valueName = !origValA.isEmpty() ? origValA : origValB;
+        const auto splitIt = slashValueSplits.constFind(entry.identity);
+        if (splitIt != slashValueSplits.constEnd()) {
+            if (entry.keyPath.isEmpty()) entry.keyPath = splitIt.value().first;
+            if (entry.valueName.isEmpty()) entry.valueName = splitIt.value().second;
+        }
+        entry.typeA = capturedField(source, true, 1);
+        entry.valueA = capturedField(source, true, 2);
+        entry.rawHexA = capturedField(source, true, 5);
+        entry.typeB = capturedField(source, false, 1);
+        entry.valueB = capturedField(source, false, 2);
+        entry.rawHexB = capturedField(source, false, 5);
+        entry.previewA = source.previewA;
+        entry.previewB = source.previewB;
+        return entry;
+    };
     for (int i = 0; i < tableResult.differences.size(); ++i) {
         const tablecompare::TableDifference& source = tableResult.differences.at(i);
-        RegistryDifference difference;
-        difference.kind = source.kind == tablecompare::LeftOnly ? LeftOnly
+        const DifferenceKind kind = source.kind == tablecompare::LeftOnly ? LeftOnly
             : source.kind == tablecompare::RightOnly ? RightOnly : Modified;
-        difference.identity = capturedIdentity(source);
-        const auto splitIt = slashValueSplits.constFind(difference.identity);
-        if (splitIt != slashValueSplits.constEnd()) {
-            difference.keyPath = splitIt.value().first;
-            difference.valueName = splitIt.value().second;
-        }
-        difference.typeA = capturedField(source, true, 1);
-        difference.valueA = capturedField(source, true, 2);
-        difference.typeB = capturedField(source, false, 1);
-        difference.valueB = capturedField(source, false, 2);
-        difference.previewA = source.previewA;
-        difference.previewB = source.previewB;
-        result.differences.append(difference);
+        result.differences.append(populateEntry(source, kind));
     }
     for (int i = 0; i < tableResult.equalRows.size(); ++i) {
-        const tablecompare::TableDifference& source = tableResult.equalRows.at(i);
-        RegistryDifference equalEntry;
-        equalEntry.kind = Equal;
-        equalEntry.identity = capturedIdentity(source);
-        const auto splitIt = slashValueSplits.constFind(equalEntry.identity);
-        if (splitIt != slashValueSplits.constEnd()) {
-            equalEntry.keyPath = splitIt.value().first;
-            equalEntry.valueName = splitIt.value().second;
-        }
-        equalEntry.typeA = capturedField(source, true, 1);
-        equalEntry.valueA = capturedField(source, true, 2);
-        equalEntry.typeB = capturedField(source, false, 1);
-        equalEntry.valueB = capturedField(source, false, 2);
-        equalEntry.previewA = source.previewA;
-        equalEntry.previewB = source.previewB;
-        result.equalEntries.append(equalEntry);
+        result.equalEntries.append(populateEntry(tableResult.equalRows.at(i), Equal));
     }
     const QFileInfo currentA(pathA);
     const QFileInfo currentB(pathB);
@@ -541,164 +634,6 @@ QString differenceKindName(DifferenceKind kind)
     if (kind == RightOnly) return text("仅右侧");
     if (kind == Equal) return text("相同");
     return text("不同");
-}
-
-namespace {
-
-QString restoreHiveCasing(QString keyPath)
-{
-    static const char* kHives[] = {
-        "HKEY_LOCAL_MACHINE",
-        "HKEY_CURRENT_USER",
-        "HKEY_CLASSES_ROOT",
-        "HKEY_USERS",
-        "HKEY_CURRENT_CONFIG"
-    };
-    for (const char* hive : kHives) {
-        const QString h = QString::fromLatin1(hive);
-        if (keyPath.compare(h, Qt::CaseInsensitive) == 0
-            || keyPath.startsWith(h + QLatin1Char('\\'), Qt::CaseInsensitive)) {
-            keyPath.replace(0, h.size(), h);
-            break;
-        }
-    }
-    return keyPath;
-}
-
-QString quoteRegString(const QString& value)
-{
-    QString escaped;
-    escaped.reserve(value.size() + 8);
-    escaped.append(QLatin1Char('"'));
-    for (const QChar ch : value) {
-        if (ch == QLatin1Char('\\') || ch == QLatin1Char('"')) {
-            escaped.append(QLatin1Char('\\'));
-        }
-        escaped.append(ch);
-    }
-    escaped.append(QLatin1Char('"'));
-    return escaped;
-}
-
-QString formatHexBytes(const QString& hexDigits)
-{
-    QStringList pairs;
-    pairs.reserve(hexDigits.size() / 2);
-    for (int i = 0; i + 1 < hexDigits.size(); i += 2) {
-        pairs.append(hexDigits.mid(i, 2).toLower());
-    }
-    return pairs.join(QLatin1Char(','));
-}
-
-QString formatRegValue(const QString& type, const QString& data)
-{
-    if (type == QStringLiteral("DELETE_VALUE")) {
-        return QStringLiteral("-");
-    }
-    if (type == QStringLiteral("REG_SZ")) {
-        return quoteRegString(data);
-    }
-    if (type == QStringLiteral("REG_DWORD")) {
-        return QStringLiteral("dword:") + data.toLower().rightJustified(8, QLatin1Char('0'));
-    }
-    if (type == QStringLiteral("REG_BINARY")) {
-        return QStringLiteral("hex:") + formatHexBytes(data);
-    }
-    if (type.startsWith(QStringLiteral("REG_HEX_"))) {
-        const QString code = type.mid(8).toLower();
-        return QStringLiteral("hex(") + code + QStringLiteral("):") + formatHexBytes(data);
-    }
-    return quoteRegString(data);
-}
-
-} // namespace
-
-bool exportRegistryPatch(const QVector<RegistryDifference>& differences,
-                         bool applyRightToLeft,
-                         const QString& outputPath,
-                         QString* error)
-{
-    if (outputPath.isEmpty()) {
-        if (error) *error = text("输出路径为空。");
-        return false;
-    }
-    QMap<QString, QStringList> keyLines;
-    QStringList deletedKeys;
-    for (const RegistryDifference& diff : differences) {
-        if (diff.kind == Equal) {
-            continue;
-        }
-        const bool targetExists = applyRightToLeft
-            ? (diff.kind == Modified || diff.kind == RightOnly)
-            : (diff.kind == Modified || diff.kind == LeftOnly);
-        const QString targetType = applyRightToLeft ? diff.typeB : diff.typeA;
-        const QString targetValue = applyRightToLeft ? diff.valueB : diff.valueA;
-        if (targetExists
-            && targetValue.size() >= tablecompare::kMaxGridCellChars
-            && targetValue.endsWith(QChar(0x2026))) {
-            if (error) {
-                *error = text("注册表值超过单值导出上限（65536 字符），已取消补丁导出以防数据截断：%1")
-                             .arg(diff.identity);
-            }
-            return false;
-        }
-
-        if (diff.identity.startsWith(QStringLiteral("K:"))) {
-            const QString key = restoreHiveCasing(diff.identity.mid(2));
-            if (!targetExists || targetType == QStringLiteral("DELETE_KEY")) {
-                deletedKeys.append(key);
-            } else {
-                keyLines[key];
-            }
-        } else if (diff.identity.startsWith(QStringLiteral("D:"))) {
-            const QString key = restoreHiveCasing(diff.identity.mid(2));
-            const QString rhs = targetExists ? formatRegValue(targetType, targetValue)
-                                             : QStringLiteral("-");
-            keyLines[key].append(QStringLiteral("@=") + rhs);
-        } else if (diff.identity.startsWith(QStringLiteral("V:"))) {
-            QString key;
-            QString valName;
-            if (!diff.keyPath.isEmpty() && !diff.valueName.isEmpty()) {
-                key = restoreHiveCasing(diff.keyPath);
-                valName = diff.valueName;
-            } else {
-                const QString body = diff.identity.mid(2);
-                const int slash = body.lastIndexOf(QLatin1Char('\\'));
-                if (slash <= 0 || slash + 1 >= body.size()) {
-                    continue;
-                }
-                key = restoreHiveCasing(body.left(slash));
-                valName = body.mid(slash + 1);
-            }
-            const QString rhs = targetExists ? formatRegValue(targetType, targetValue)
-                                             : QStringLiteral("-");
-            keyLines[key].append(quoteRegString(valName) + QLatin1Char('=') + rhs);
-        }
-    }
-
-    QString content = QStringLiteral("Windows Registry Editor Version 5.00\r\n\r\n");
-    for (const QString& key : deletedKeys) {
-        content += QStringLiteral("[-") + key + QStringLiteral("]\r\n\r\n");
-    }
-    for (auto it = keyLines.constBegin(); it != keyLines.constEnd(); ++it) {
-        content += QLatin1Char('[') + it.key() + QStringLiteral("]\r\n");
-        for (const QString& line : it.value()) {
-            content += line + QStringLiteral("\r\n");
-        }
-        content += QStringLiteral("\r\n");
-    }
-
-    QStringEncoder encoder(QStringConverter::Utf16LE);
-    QByteArray payload;
-    payload.append(static_cast<char>(0xFF));
-    payload.append(static_cast<char>(0xFE));
-    payload.append(encoder.encode(content));
-    QString writeErr;
-    if (!atomicwriter::writeBytes(outputPath, payload, &writeErr)) {
-        if (error) *error = text("写入注册表补丁文件失败：") + writeErr;
-        return false;
-    }
-    return true;
 }
 
 } // namespace registrycompare

@@ -32,8 +32,10 @@ struct RegistryDifference {
     QString valueName;
     QString typeA;
     QString valueA;
+    QString rawHexA;
     QString typeB;
     QString valueB;
+    QString rawHexB;
     QString previewA;
     QString previewB;
 };

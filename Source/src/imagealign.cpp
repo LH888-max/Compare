@@ -38,9 +38,15 @@ RgbPlane toRgbPlane(const QImage& source)
         const QRgb* row = reinterpret_cast<const QRgb*>(argb.constScanLine(y));
         for (int x = 0; x < plane.width; ++x) {
             const QRgb px = row[x];
-            *dst++ = static_cast<quint8>(qRed(px));
-            *dst++ = static_cast<quint8>(qGreen(px));
-            *dst++ = static_cast<quint8>(qBlue(px));
+            if (qAlpha(px) == 0) {
+                *dst++ = 0;
+                *dst++ = 0;
+                *dst++ = 0;
+            } else {
+                *dst++ = static_cast<quint8>(qRed(px));
+                *dst++ = static_cast<quint8>(qGreen(px));
+                *dst++ = static_cast<quint8>(qBlue(px));
+            }
         }
     }
     return plane;

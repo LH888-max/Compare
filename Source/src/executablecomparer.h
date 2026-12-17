@@ -10,9 +10,31 @@
 
 namespace executablecompare {
 
+struct ExportSymbol {
+    QString name;
+    quint32 ordinal = 0;
+    quint32 rva = 0;
+    QString forwarder;
+    bool byOrdinalOnly = false;
+};
+
+struct ImportModule {
+    QString dllName;
+    QStringList functions;
+};
+
+struct SymbolDifference {
+    QString group;
+    QString symbol;
+    QString leftValue;
+    QString rightValue;
+};
+
 struct ExecutableMetadata {
     QString path;
     QMap<QString, QString> fields;
+    QVector<ExportSymbol> exports;
+    QVector<ImportModule> imports;
 };
 
 struct ExecutableDifference {
@@ -38,6 +60,8 @@ struct ExecutableCompareResult {
     ExecutableMetadata left;
     ExecutableMetadata right;
     QVector<ExecutableDifference> differences;
+    QVector<SymbolDifference> exportDifferences;
+    QVector<SymbolDifference> importDifferences;
 };
 
 typedef std::function<bool()> CancelCallback;

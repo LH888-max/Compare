@@ -1251,8 +1251,9 @@ void WindowTests::exposesComparisonWorkspace()
     QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryDiffsButton")) != 0);
     QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryNextButton")) != 0);
     QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryPrevButton")) != 0);
-    QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryRulesButton")) != 0);
-    QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryFormatButton")) != 0);
+    QCOMPARE(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryRulesButton")), nullptr);
+    QCOMPARE(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryFormatButton")), nullptr);
+    QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("parameterToggle")) != 0);
     QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryReloadButton")) != 0);
     QVERIFY(window.findChild<QAction*>(QStringLiteral("replaceAction")) != 0);
     QVERIFY(window.findChild<QAction*>(QStringLiteral("replaceAllAction")) != 0);

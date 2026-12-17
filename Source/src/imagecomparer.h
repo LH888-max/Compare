@@ -36,6 +36,7 @@ struct ImageCompareOptions {
     bool leftFlipV;
     bool rightFlipH;
     bool rightFlipV;
+    int pageIndex = -1;
 };
 
 struct PixelSample {
@@ -78,7 +79,15 @@ struct ImageCompareResult {
     quint64 totalPixels;
     quint64 differingPixels;
     quint64 ignoredPixels;
+    double differingPercent = 0.0;
     int maxChannelDifference;
+    int canvasOriginX = 0;
+    int canvasOriginY = 0;
+    int pageCountA = 1;
+    int pageCountB = 1;
+    int comparedPageIndex = 0;
+    int differingPageCount = 0;
+    QVector<int> differingPages;
     QRect differenceBounds;
     QVector<QRect> differenceRegions;
     int differenceRegionBlockWidth;

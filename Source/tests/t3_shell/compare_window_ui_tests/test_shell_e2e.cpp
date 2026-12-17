@@ -1113,14 +1113,18 @@ void ShellE2ETests::viewersDeepEnhancementsE2e()
         auto* exeTable = exePage->findChild<QTableView*>(QStringLiteral("executableResults"));
         QVERIFY(exeTable != nullptr && exeTable->model() != nullptr && exeTable->model()->rowCount() > 10);
         bool foundExportDigest = false;
+        bool foundExportGroup = false;
         for (int r = 0; r < exeTable->model()->rowCount(); ++r) {
-            if (exeTable->model()->index(r, 0).data().toString()
-                == QString::fromUtf8("PE/Export/导出符号摘要 SHA-256")) {
+            const QString label = exeTable->model()->index(r, 0).data().toString();
+            if (label == QString::fromUtf8("导出符号摘要 SHA-256")) {
                 foundExportDigest = true;
-                break;
+            }
+            if (label.contains(QString::fromUtf8("导出符号（共"))) {
+                foundExportGroup = true;
             }
         }
-        QVERIFY2(foundExportDigest, "ExecutableCompareDialog should display PE/Export SHA-256 digest row");
+        QVERIFY2(foundExportDigest && foundExportGroup,
+                 "ExecutableCompareDialog should display clean export SHA-256 digest and collapsible export symbols group");
     }
 #endif
 }

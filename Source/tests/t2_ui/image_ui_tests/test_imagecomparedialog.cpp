@@ -584,6 +584,31 @@ int main(int argc, char* argv[])
                                  && !proDlg.property("imageFitToWindow").toBool()
                                  && proDlg.property("imageZoomPercent").toInt() == 200,
                              "restoreState should restore zoomPercent and fitToWindow accurately");
+
+        // v6.6.0-2: different-height images must share fit scale and top-align
+        QImage tallImg(400, 300, QImage::Format_ARGB32);
+        QImage shortImg(400, 240, QImage::Format_ARGB32);
+        tallImg.fill(qRgba(60, 80, 100, 255));
+        shortImg.fill(qRgba(60, 80, 100, 255));
+        const QString tallPath = directory.filePath(QStringLiteral("tall_400x300.png"));
+        const QString shortPath = directory.filePath(QStringLiteral("short_400x240.png"));
+        failures += !require(tallImg.save(tallPath, "PNG") && shortImg.save(shortPath, "PNG"),
+                             "different-height fixtures should be saved");
+        proDlg.setSideTransform(true, 0, false, false, false);
+        proDlg.setInputPath(false, tallPath);
+        proDlg.setInputPath(true, shortPath);
+        QMetaObject::invokeMethod(&proDlg, "fitPreviews", Qt::DirectConnection);
+        proDlg.runCompare();
+        waitIdle(proDlg);
+        auto* pLeftLbl = proDlg.findChild<QLabel*>(QStringLiteral("imageLeftPreview"));
+        auto* pRightLbl = proDlg.findChild<QLabel*>(QStringLiteral("imageRightPreview"));
+        failures += !require(pLeftLbl && pRightLbl
+                             && (pLeftLbl->alignment() & Qt::AlignTop) != 0
+                             && (pRightLbl->alignment() & Qt::AlignTop) != 0
+                             && !pLeftLbl->pixmap().isNull() && !pRightLbl->pixmap().isNull()
+                             && qAbs(pLeftLbl->pixmap().width() - pRightLbl->pixmap().width()) <= 1
+                             && pRightLbl->pixmap().height() < pLeftLbl->pixmap().height(),
+                             "different-height images must top-align and use unified fit scale");
         proDlg.hide();
     }
 

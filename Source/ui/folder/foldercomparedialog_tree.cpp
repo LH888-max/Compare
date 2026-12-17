@@ -414,6 +414,15 @@ void FolderResultModel::setTimestampToleranceMs(qint64 toleranceMs)
     }
 }
 
+void FolderResultModel::setIgnoreDstHour(bool ignoreDstHour)
+{
+    if (ignoreDstHour_ == ignoreDstHour) return;
+    ignoreDstHour_ = ignoreDstHour;
+    if (!rows_.isEmpty()) {
+        emit dataChanged(index(0, 0), index(rows_.size() - 1, 6));
+    }
+}
+
 void FolderResultModel::setSyncOverrides(const QHash<QString, foldersync::SyncAction>& overrides)
 {
     syncOverrides_ = overrides;
@@ -555,7 +564,7 @@ foldersync::SyncAction FolderResultModel::effectiveSyncAction(
     if (syncOverrides_.contains(overrideKey)) {
         return syncOverrides_.value(overrideKey);
     }
-    return foldersync::recommendedAction(entry, timestampToleranceMs_);
+    return foldersync::recommendedAction(entry, timestampToleranceMs_, ignoreDstHour_);
 }
 
 QVariant FolderResultModel::value(const foldercompare::FolderEntry& entry, int column) const

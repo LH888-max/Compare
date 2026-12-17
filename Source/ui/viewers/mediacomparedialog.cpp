@@ -234,7 +234,7 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
       restoring_(false)
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
-        text("请选择左右两个 MP3、FLAC、WAV、Ogg、Opus 或 MP4/M4A 文件。"), this, false);
+        text("请选择左右两个 MP3、FLAC、WAV、Ogg、Opus、MP4/M4A/MOV 或 MKV 文件。"), this, false);
     progressBar_ = sessionStatusBar->progressBar();
     statusLabel_ = sessionStatusBar->messageLabel();
     connect(startAction_, &QAction::triggered, this, &MediaCompareDialog::startCompare);

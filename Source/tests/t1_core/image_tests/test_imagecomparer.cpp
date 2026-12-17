@@ -478,6 +478,82 @@ int main(int argc, char* argv[])
                              "malformed EXIF and ICC buffers should fail safely without crashing");
     }
 
+    // v6.6.0-2: transparent alpha==0 hidden RGB ignore, offset union canvas + ratio,
+    // and noisy full-frame saliency region separation (24 MP photo tolerance=0 fix).
+    {
+        QImage alphaA(20, 20, QImage::Format_ARGB32);
+        QImage alphaB(20, 20, QImage::Format_ARGB32);
+        alphaA.fill(qRgba(255, 10, 20, 0));
+        alphaB.fill(qRgba(5, 240, 180, 0));
+        const QString aPath = directory.filePath(QStringLiteral("alpha0_a.png"));
+        const QString bPath = directory.filePath(QStringLiteral("alpha0_b.png"));
+        failures += !require(alphaA.save(aPath, "PNG") && alphaB.save(bPath, "PNG"),
+                             "alpha0 fixtures should be saved");
+        const auto alphaRes = imagecompare::compareImages(aPath, bPath);
+        const auto alphaSample = imagecompare::samplePixel(alphaA, alphaB, 5, 5);
+        failures += !require(alphaRes.ok && alphaRes.equal && alphaRes.differingPixels == 0
+                             && !alphaSample.different && alphaSample.maxDiff == 0,
+                             "alpha==0 pixels with hidden RGB differences must compare equal");
+
+        // Offset union canvas & percentage invariant (positive + negative offsets must not crop B)
+        QImage offA(20, 20, QImage::Format_ARGB32);
+        QImage offB(20, 20, QImage::Format_ARGB32);
+        offA.fill(qRgba(100, 100, 100, 255));
+        offB.fill(qRgba(100, 100, 100, 255));
+        const QString oPathA = directory.filePath(QStringLiteral("off_a.png"));
+        const QString oPathB = directory.filePath(QStringLiteral("off_b.png"));
+        failures += !require(offA.save(oPathA, "PNG") && offB.save(oPathB, "PNG"),
+                             "offset fixtures should be saved");
+        imagecompare::ImageCompareOptions posOff;
+        posOff.offsetX = 10;
+        posOff.offsetY = 0;
+        const auto posRes = imagecompare::compareImages(oPathA, oPathB, posOff);
+        // Overlap is 10x20 = 200, union is 400 + 400 - 200 = 600, diff is 400 (200 left-only + 200 right-only)
+        failures += !require(posRes.ok && posRes.totalPixels == 600
+                             && posRes.differingPixels == 400
+                             && posRes.differenceImage.width() == 30
+                             && posRes.differingPercent > 66.0 && posRes.differingPercent < 67.0,
+                             "positive offset must not crop B overhang and must compute exact union totalPixels");
+        imagecompare::ImageCompareOptions negOff;
+        negOff.offsetX = -10;
+        negOff.offsetY = -5;
+        const auto negRes = imagecompare::compareImages(oPathA, oPathB, negOff);
+        failures += !require(negRes.ok && negRes.canvasOriginX == -10 && negRes.canvasOriginY == -5
+                             && negRes.differenceImage.width() == 30 && negRes.differenceImage.height() == 25
+                             && negRes.differingPixels <= negRes.totalPixels,
+                             "negative offset must expand union canvas cleanly without cropping");
+        const auto negSample = imagecompare::samplePixel(offA, offB, -5, -2, negOff);
+        failures += !require(!negSample.hasA && negSample.hasB,
+                             "samplePixel must support negative coordinates in shifted B overhang");
+
+        // Noisy photo with ±2 widespread jitter + localized strong edit at tol=0
+        QImage noisyA(256, 256, QImage::Format_ARGB32);
+        QImage noisyB(256, 256, QImage::Format_ARGB32);
+        for (int y = 0; y < 256; ++y) {
+            for (int x = 0; x < 256; ++x) {
+                noisyA.setPixel(x, y, qRgba(120, 120, 120, 255));
+                const int jitter = ((x + y) % 2 == 0) ? 2 : -1;
+                noisyB.setPixel(x, y, qRgba(120 + jitter, 120, 120, 255));
+            }
+        }
+        for (int y = 200; y < 224; ++y) {
+            for (int x = 200; x < 224; ++x) {
+                noisyB.setPixel(x, y, qRgba(240, 20, 20, 255));
+            }
+        }
+        const QString nPathA = directory.filePath(QStringLiteral("noisy_a.png"));
+        const QString nPathB = directory.filePath(QStringLiteral("noisy_b.png"));
+        failures += !require(noisyA.save(nPathA, "PNG") && noisyB.save(nPathB, "PNG"),
+                             "noisy saliency fixtures should be saved");
+        const auto noisyRes = imagecompare::compareImages(nPathA, nPathB);
+        failures += !require(noisyRes.ok && !noisyRes.equal
+                             && !noisyRes.differenceRegions.isEmpty()
+                             && noisyRes.differenceBounds.width() < 64
+                             && noisyRes.differenceBounds.height() < 64
+                             && noisyRes.differenceBounds.contains(QPoint(210, 210)),
+                             "widespread ±2 noise with localized edit must isolate salient box instead of full-frame box");
+    }
+
     if (failures == 0) {
         std::cout << "All image comparer tests passed" << std::endl;
     }

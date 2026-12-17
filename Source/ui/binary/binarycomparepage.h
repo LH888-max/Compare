@@ -9,8 +9,10 @@
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QJsonObject>
+#include <QTemporaryDir>
 #include <QVector>
 #include <QWidget>
+#include <memory>
 #include <optional>
 
 namespace comparetask {
@@ -253,6 +255,10 @@ private:
     QPushButton* cancelButton_ = nullptr;
     QToolButton* parameterToggle_ = nullptr;
     QLabel* parameterSummary_ = nullptr;
+    QLabel* legendEqualLabel_ = nullptr;
+    QLabel* legendDiffLabel_ = nullptr;
+    QLabel* legendCurrentLabel_ = nullptr;
+    QLabel* legendBookmarkLabel_ = nullptr;
     QLabel* viewModeLabel_ = nullptr;
     QProgressBar* progressBar_ = nullptr;
     QLabel* statusLabel_ = nullptr;
@@ -339,6 +345,9 @@ private:
     quint64 lastSearchOffset_ = 0;
     bool searchTargetLeft_ = true;
     bool hasSearchResult_ = false;
+    std::shared_ptr<QTemporaryDir> searchSnapDir_;
+    QString searchSnapPath_;
+    bool searchSnapLeft_ = true;
 
     QVector<quint64> bookmarks_;
     QVector<quint64> navHistory_;

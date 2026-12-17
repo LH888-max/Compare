@@ -126,6 +126,9 @@ void ImageMetadataPanel::setMetadata(const imagecompare::ImageMetadata& left,
     addRow(text("图像尺寸"), formatDimensions(left), formatDimensions(right));
     addRow(text("文件大小"), formatSize(left), formatSize(right));
     addRow(text("图像格式"), dashIfEmpty(left.format), dashIfEmpty(right.format));
+    if (left.pageCount > 1 || right.pageCount > 1) {
+        addRow(text("页数 / 帧数"), QString::number(left.pageCount), QString::number(right.pageCount));
+    }
     addRow(text("色深与像素格式"), formatDepth(left), formatDepth(right));
     addRow(text("分辨率 (DPI)"), formatDpi(left), formatDpi(right));
     addRow(text("色彩空间 / ICC"), dashIfEmpty(leftCs), dashIfEmpty(rightCs));

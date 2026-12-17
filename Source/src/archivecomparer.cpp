@@ -60,10 +60,24 @@ bool entryEqual(const archivecompare::ArchiveEntry& left,
                 const archivecompare::ArchiveEntry& right,
                 const archivecompare::ArchiveCompareOptions& options)
 {
+    bool timeEqual = true;
+    if (options.compareTimestamps) {
+        const qint64 leftMs = left.modifiedMs >= 0
+            ? left.modifiedMs
+            : archivecompare::dosTimestampToMs(left.dosTimestamp);
+        const qint64 rightMs = right.modifiedMs >= 0
+            ? right.modifiedMs
+            : archivecompare::dosTimestampToMs(right.dosTimestamp);
+        if (leftMs >= 0 || rightMs >= 0) {
+            timeEqual = (leftMs == rightMs);
+        } else {
+            timeEqual = (left.dosTimestamp == right.dosTimestamp);
+        }
+    }
     return left.directory == right.directory
         && left.uncompressedSize == right.uncompressedSize
         && left.crc32 == right.crc32
-        && (!options.compareTimestamps || left.dosTimestamp == right.dosTimestamp);
+        && timeEqual;
 }
 
 } // namespace
@@ -76,6 +90,7 @@ ArchiveEntry::ArchiveEntry()
       localHeaderOffset(0),
       crc32(0),
       dosTimestamp(0),
+      modifiedMs(-1),
       compressionMethod(0),
       flags(0),
       directory(false)
@@ -121,6 +136,25 @@ QString statusName(DifferenceStatus status)
     return QString();
 }
 
+QString compressionMethodName(quint16 method)
+{
+    switch (method) {
+    case 0: return QStringLiteral("Store");
+    case 1: return QStringLiteral("Shrink");
+    case 6: return QStringLiteral("Implode");
+    case 8: return QStringLiteral("Deflate");
+    case 9: return QStringLiteral("Deflate64");
+    case 12: return QStringLiteral("BZip2");
+    case 14: return QStringLiteral("LZMA");
+    case 20:
+    case 93: return QStringLiteral("Zstd");
+    case 95: return QStringLiteral("XZ");
+    case 98: return QStringLiteral("PPMd");
+    case 99: return QStringLiteral("AES");
+    default: return text("方法 #%1").arg(method);
+    }
+}
+
 bool isSupportedArchivePath(const QString& path)
 {
     const QString lower = path.toLower();
@@ -156,7 +190,8 @@ qint64 dosTimestampToMs(quint32 dosTimestamp)
     if (!date.isValid() || !time.isValid()) {
         return -1;
     }
-    return QDateTime(date, time, QTimeZone::utc()).toMSecsSinceEpoch();
+    // ZIP DOS timestamps are stored in local wall-clock time per APPNOTE.TXT.
+    return QDateTime(date, time, QTimeZone::systemTimeZone()).toMSecsSinceEpoch();
 }
 
 bool listArchiveEntries(const QString& archivePath,

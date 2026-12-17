@@ -133,9 +133,12 @@ add_library(bfc_algorithms STATIC
     src/binarypatch.cpp
     src/binarypatch.h
     src/executablecomparer.cpp
+    src/executablecomparer_tables.cpp
     src/executablecomparer.h
     src/filecomparer.cpp
     src/filecomparer.h
+    src/filecomparer_align.cpp
+    src/filecomparer_internal.h
     src/filereplacer.cpp
     src/filereplacer.h
     src/filesearcher.cpp
@@ -163,6 +166,8 @@ add_library(bfc_algorithms STATIC
     src/imagealign.h
     src/imagecomparer.cpp
     src/imagecomparer.h
+    src/imagecomparer_internal.h
+    src/imagecomparer_regions.cpp
     src/imagemetadata.cpp
     src/imagemetadata.h
     src/linediff.cpp
@@ -171,11 +176,14 @@ add_library(bfc_algorithms STATIC
     src/mediacomparer.h
     src/mediacomparer_internal.h
     src/mediacomparer_containers.cpp
+    src/mediacomparer_mkv.cpp
+    src/mediacomparer_mp4.cpp
     src/mediacover.cpp
     src/mediacover.h
     src/peauthenticode.cpp
     src/peauthenticode.h
     src/registrycomparer.cpp
+    src/registrycomparer_patch.cpp
     src/registrycomparer.h
     src/tablecomparer.cpp
     src/tablecomparer.h

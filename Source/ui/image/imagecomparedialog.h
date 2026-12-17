@@ -165,7 +165,14 @@ private:
     void setRunning(bool running);
     void setPreview(bool enabled);
     void refreshPreviews();
-    void showImagePreview(QLabel* label, QScrollArea* scroll, const QImage& image);
+    void showImagePreview(QLabel* label,
+                          QScrollArea* scroll,
+                          const QImage& image,
+                          const QSize& fullPaneSize,
+                          const QPoint& paneOriginInCanvas);
+    double sharedPreviewScale(const QScrollArea* scroll) const;
+    QSize effectiveFullCanvasSize() const;
+    imagecompare::PixelSample sampleFullPixel(int fullX, int fullY) const;
     QImage transformedPreview(const QImage& image) const;
     QRect transformedRegion(const QRect& region, const QSize& imageSize) const;
     void centerCurrentRegion();
@@ -265,6 +272,12 @@ private:
     QImage leftPreviewImage_;
     QImage rightPreviewImage_;
     QImage differencePreviewImage_;
+    QSize fullSizeA_;
+    QSize fullSizeB_;
+    QSize fullCanvasSize_;
+    QPoint canvasOrigin_;
+    int comparedPageIndex_ = 0;
+    int totalPageCount_ = 1;
     imagecompare::ImageMetadata leftMetadata_;
     imagecompare::ImageMetadata rightMetadata_;
     QVector<QRect> differenceRegions_;

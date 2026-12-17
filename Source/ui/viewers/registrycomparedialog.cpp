@@ -1,4 +1,5 @@
 #include "registrycomparedialog.h"
+#include "registrycomparedialog_model.h"
 
 #include "apptheme.h"
 #include "asynctaskhost.h"
@@ -42,207 +43,7 @@ QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
-QString registryFieldStatus(const registrycompare::RegistryDifference& difference)
-{
-    if (difference.kind != registrycompare::Modified) {
-        return registrycompare::differenceKindName(difference.kind);
-    }
-    const bool typeChanged = difference.typeA != difference.typeB;
-    const bool valueChanged = difference.valueA != difference.valueB;
-    if (typeChanged && valueChanged) {
-        return text("类型和数据已修改");
-    }
-    if (typeChanged) {
-        return text("类型已修改");
-    }
-    if (valueChanged) {
-        return text("数据已修改");
-    }
-    return registrycompare::differenceKindName(difference.kind);
-}
-
 } // namespace
-
-class RegistryResultModel : public QAbstractTableModel {
-public:
-    explicit RegistryResultModel(QObject* parent)
-        : QAbstractTableModel(parent), sortColumn_(1),
-          sortOrder_(Qt::AscendingOrder)
-    {
-    }
-
-    int rowCount(const QModelIndex& parent = QModelIndex()) const override
-    {
-        return parent.isValid() ? 0 : rows_.size();
-    }
-
-    int columnCount(const QModelIndex& parent = QModelIndex()) const override
-    {
-        return parent.isValid() ? 0 : 7;
-    }
-
-    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override
-    {
-        if (!index.isValid() || index.row() < 0
-            || index.row() >= rows_.size() || index.column() < 0
-            || index.column() >= 7) {
-            return QVariant();
-        }
-        const registrycompare::RegistryDifference& difference =
-            entries_.at(rows_.at(index.row()));
-        if (role == Qt::BackgroundRole) {
-            if (difference.kind == registrycompare::Equal) {
-                return QVariant();
-            }
-            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-            const bool missingLeft = difference.kind == registrycompare::RightOnly
-                && (index.column() == 2 || index.column() == 3);
-            const bool missingRight = difference.kind == registrycompare::LeftOnly
-                && (index.column() == 4 || index.column() == 5);
-            if (missingLeft || missingRight) {
-                return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
-            }
-            const bool typeChanged = difference.kind == registrycompare::Modified
-                && difference.typeA != difference.typeB;
-            const bool valueChanged = difference.kind == registrycompare::Modified
-                && difference.valueA != difference.valueB;
-            if (difference.kind == registrycompare::LeftOnly) {
-                return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
-            }
-            if (difference.kind == registrycompare::RightOnly) {
-                return apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark);
-            }
-            const QColor changedRed = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
-            const QColor changedGreen = apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
-            if (typeChanged && index.column() == 2) return changedRed;
-            if (typeChanged && index.column() == 4) return changedGreen;
-            if (valueChanged && index.column() == 3) return changedRed;
-            if (valueChanged && index.column() == 5) return changedGreen;
-            return changedRed;
-        }
-        if (role == Qt::UserRole + 1) {
-            return difference.kind != registrycompare::Equal;
-        }
-        if (role == Qt::FontRole && difference.kind == registrycompare::Modified) {
-            const bool changedType = difference.typeA != difference.typeB
-                && (index.column() == 2 || index.column() == 4);
-            const bool changedValue = difference.valueA != difference.valueB
-                && (index.column() == 3 || index.column() == 5);
-            if (changedType || changedValue) {
-                QFont font;
-                font.setBold(true);
-                return font;
-            }
-        }
-        if (role == Qt::ToolTipRole && index.column() >= 1 && index.column() <= 5) {
-            return value(difference, index.column());
-        }
-        if (role != Qt::DisplayRole) {
-            return QVariant();
-        }
-        return value(difference, index.column());
-    }
-
-    QVariant headerData(int section,
-                        Qt::Orientation orientation,
-                        int role = Qt::DisplayRole) const override
-    {
-        if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
-            return QVariant();
-        }
-        static const char* headers[] = {
-            "条目", "键/值身份", "类型", "数据", "类型", "数据", "状态"
-        };
-        return section >= 0 && section < 7 ? text(headers[section]) : QVariant();
-    }
-
-    void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override
-    {
-        if (column < 0 || column >= 7) {
-            return;
-        }
-        beginResetModel();
-        sortColumn_ = column;
-        sortOrder_ = order;
-        sortRows();
-        endResetModel();
-    }
-
-    void refresh(const registrycompare::RegistryCompareResult* result,
-                 int filterMode,
-                 const QString& searchText = QString())
-    {
-        beginResetModel();
-        entries_.clear();
-        rows_.clear();
-        const QString needle = searchText.trimmed();
-        auto matches = [&needle](const registrycompare::RegistryDifference& d) {
-            if (needle.isEmpty()) return true;
-            return d.identity.contains(needle, Qt::CaseInsensitive)
-                || d.valueA.contains(needle, Qt::CaseInsensitive)
-                || d.valueB.contains(needle, Qt::CaseInsensitive);
-        };
-        if (result && result->ok) {
-            if (filterMode == 0 || filterMode == 1) {
-                for (const auto& d : result->differences) {
-                    if (matches(d)) entries_.append(d);
-                }
-            }
-            if (filterMode == 0 || filterMode == 2) {
-                for (const auto& e : result->equalEntries) {
-                    if (matches(e)) entries_.append(e);
-                }
-            }
-            rows_.reserve(entries_.size());
-            for (int i = 0; i < entries_.size(); ++i) {
-                rows_.append(i);
-            }
-            sortRows();
-        }
-        endResetModel();
-    }
-
-private:
-    QVariant value(const registrycompare::RegistryDifference& difference,
-                   int column) const
-    {
-        switch (column) {
-        case 0: return difference.identity.startsWith(QStringLiteral("K:"))
-            ? text("键") : text("值");
-        case 1: if (difference.identity.startsWith(QStringLiteral("D:")))
-                    return difference.identity.mid(2) + text("\\（默认值）");
-                return difference.identity.size() > 2
-            ? difference.identity.mid(2) : difference.identity;
-        case 2: return difference.typeA;
-        case 3: return difference.valueA;
-        case 4: return difference.typeB;
-        case 5: return difference.valueB;
-        case 6: return registryFieldStatus(difference);
-        default: return QVariant();
-        }
-    }
-
-    void sortRows()
-    {
-        if (entries_.isEmpty()) {
-            return;
-        }
-        const int column = sortColumn_;
-        const Qt::SortOrder order = sortOrder_;
-        std::stable_sort(rows_.begin(), rows_.end(),
-                         [this, column, order](int left, int right) {
-            const int comparison = QString::localeAwareCompare(
-                value(entries_.at(left), column).toString(),
-                value(entries_.at(right), column).toString());
-            return order == Qt::AscendingOrder ? comparison < 0 : comparison > 0;
-        });
-    }
-
-    QVector<registrycompare::RegistryDifference> entries_;
-    QVector<int> rows_;
-    int sortColumn_;
-    Qt::SortOrder sortOrder_;
-};
 
 RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
                                              const QString& rightPath,
@@ -344,7 +145,7 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     allButton_->setCheckable(true);
     differencesButton_->setCheckable(true);
     sameButton_->setCheckable(true);
-    differencesButton_->setChecked(true);
+    allButton_->setChecked(true);
     for (QToolButton* pill : {allButton_, differencesButton_, sameButton_}) {
         pill->setProperty("filterPill", true);
     }
@@ -763,6 +564,9 @@ void RegistryCompareDialog::populateTable()
             ? text("当前筛选没有匹配的注册表差异")
             : text("没有可显示的比较结果"));
     pairedResults_->refreshNavigation();
+    if (model_->rowCount() > 0) {
+        pairedResults_->selectFirstDifference();
+    }
 }
 
 void RegistryCompareDialog::setRunning(bool running)

@@ -33,7 +33,14 @@ printbus::PrintJob buildRegistryPrintJob(
     for (const auto& d : differences) {
         const QString kind = d.kind == registrycompare::LeftOnly ? text("仅左侧")
             : (d.kind == registrycompare::RightOnly ? text("仅右侧") : text("已修改"));
-        rows.append(QStringList{kind, d.identity, d.typeA, d.valueA, d.valueB});
+        const QString keyCol = !d.keyPath.isEmpty() ? d.keyPath : d.identity;
+        const QString valNameCol = d.identity.startsWith(QStringLiteral("K:"))
+            ? text("（键）")
+            : (d.identity.startsWith(QStringLiteral("D:")) ? text("（默认值）") : d.valueName);
+        const QString typeCol = (!d.typeA.isEmpty() && !d.typeB.isEmpty() && d.typeA != d.typeB)
+            ? (d.typeA + QStringLiteral(" → ") + d.typeB)
+            : (!d.typeA.isEmpty() ? d.typeA : d.typeB);
+        rows.append(QStringList{kind, keyCol, valNameCol, typeCol, d.valueA, d.valueB});
     }
     QVector<QPair<QString, QString>> meta = {
         {text("左侧来源"), leftPath},
@@ -46,7 +53,7 @@ printbus::PrintJob buildRegistryPrintJob(
     job.title = text("注册表导出比较报告");
     job.html = printbus::buildTableHtml(
         job.title, meta,
-        {text("状态"), text("键路径"), text("值名"), text("左侧值"), text("右侧值")},
+        {text("状态"), text("键路径"), text("值名"), text("类型"), text("左侧值"), text("右侧值")},
         rows);
     job.suggestedPdfName = QStringLiteral("Compare_Registry_Report.pdf");
     return job;

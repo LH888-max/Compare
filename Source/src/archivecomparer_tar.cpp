@@ -20,7 +20,7 @@ namespace {
 quint32 unixToDosTime(qint64 secs)
 {
     if (secs <= 0) return 0;
-    const QDateTime dt = QDateTime::fromSecsSinceEpoch(secs, QTimeZone::utc());
+    const QDateTime dt = QDateTime::fromSecsSinceEpoch(secs, QTimeZone::systemTimeZone());
     if (!dt.isValid()) return 0;
     const QDate d = dt.date();
     const QTime t = dt.time();
@@ -391,6 +391,7 @@ bool readTarStreamEntries(ByteStream& stream,
         entry.compressedSize = entry.uncompressedSize;
         entry.crc32 = isDir ? 0 : static_cast<quint32>(crc);
         entry.dosTimestamp = unixToDosTime(static_cast<qint64>(mtime));
+        entry.modifiedMs = mtime > 0 ? static_cast<qint64>(mtime) * 1000ll : -1;
         entry.directory = isDir;
         entries->append(entry);
 
@@ -647,7 +648,9 @@ bool readGzipArchiveEntries(const QString& path,
     entry.uncompressedSize = totalSize;
     entry.compressedSize = static_cast<quint64>(qMax<qint64>(0, QFileInfo(path).size()));
     entry.crc32 = static_cast<quint32>(crc);
-    entry.dosTimestamp = unixToDosTime(QFileInfo(path).lastModified().toSecsSinceEpoch());
+    const qint64 fileModifiedMs = QFileInfo(path).lastModified().toMSecsSinceEpoch();
+    entry.dosTimestamp = unixToDosTime(fileModifiedMs / 1000ll);
+    entry.modifiedMs = fileModifiedMs;
     entry.directory = false;
     entries->append(entry);
     if (onProgress) {

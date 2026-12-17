@@ -6,7 +6,11 @@
 #include "printbus.h"
 
 #include <QAction>
+#include <QApplication>
+#include <QBrush>
+#include <QColor>
 #include <QComboBox>
+#include <QDateTime>
 #include <QDir>
 #include <QFileDialog>
 #include <QHash>
@@ -14,9 +18,11 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPalette>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QTableView>
+#include <QTimeZone>
 #include <QTreeWidget>
 
 namespace {
@@ -26,9 +32,32 @@ QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
+QString formatBytes(quint64 bytes)
+{
+    if (bytes < 1024ull) return QStringLiteral("%1 B").arg(bytes);
+    if (bytes < 1024ull * 1024ull) {
+        return QStringLiteral("%1 KB").arg(static_cast<double>(bytes) / 1024.0, 0, 'f', 1);
+    }
+    if (bytes < 1024ull * 1024ull * 1024ull) {
+        return QStringLiteral("%1 MB").arg(static_cast<double>(bytes) / (1024.0 * 1024.0), 0, 'f', 2);
+    }
+    return QStringLiteral("%1 GB").arg(static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0), 0, 'f', 2);
+}
+
 QString sizeText(bool available, quint64 size)
 {
-    return available ? QString::number(size) : text("-");
+    return available ? formatBytes(size) : text("-");
+}
+
+QString timeText(bool available, const archivecompare::ArchiveEntry& entry)
+{
+    if (!available) return text("-");
+    const qint64 ms = entry.modifiedMs >= 0
+        ? entry.modifiedMs
+        : archivecompare::dosTimestampToMs(entry.dosTimestamp);
+    if (ms < 0) return text("-");
+    return QDateTime::fromMSecsSinceEpoch(ms, QTimeZone::systemTimeZone())
+        .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
 }
 
 QString crcText(bool available, quint32 crc32)
@@ -256,6 +285,10 @@ bool ArchiveCompareDialog::extractPathTo(bool rightSide,
 void ArchiveCompareDialog::rebuildTreeView()
 {
     treeView_->clear();
+    const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const QColor diffBg = dark ? QColor(62, 30, 36) : QColor(255, 228, 232);
+    const QColor leftBg = dark ? QColor(56, 42, 22) : QColor(254, 243, 199);
+    const QColor rightBg = dark ? QColor(24, 42, 68) : QColor(219, 234, 254);
     const QString needle = quickFilterEdit_->text().trimmed();
     const int filter = filterCombo_->currentIndex();
     QHash<QString, QTreeWidgetItem*> folderNodes;
@@ -289,6 +322,9 @@ void ArchiveCompareDialog::rebuildTreeView()
                 dirNode->setExpanded(true);
                 folderNodes.insert(accPath, dirNode);
             }
+            if (diff.status != archivecompare::Equal && dirNode->text(1).isEmpty()) {
+                dirNode->setText(1, text("含差异"));
+            }
             parentItem = dirNode;
         }
         const QString leafName = parts.isEmpty() ? normPath : parts.last();
@@ -303,8 +339,33 @@ void ArchiveCompareDialog::rebuildTreeView()
         leaf->setText(1, archivecompare::statusName(diff.status));
         leaf->setText(2, sizeText(diff.hasLeft, diff.left.uncompressedSize));
         leaf->setText(3, sizeText(diff.hasRight, diff.right.uncompressedSize));
-        leaf->setText(4, crcText(diff.hasLeft, diff.left.crc32));
-        leaf->setText(5, crcText(diff.hasRight, diff.right.crc32));
+        leaf->setTextAlignment(2, Qt::AlignRight | Qt::AlignVCenter);
+        leaf->setTextAlignment(3, Qt::AlignRight | Qt::AlignVCenter);
+        if (diff.hasLeft) leaf->setToolTip(2, text("%1 字节").arg(diff.left.uncompressedSize));
+        if (diff.hasRight) leaf->setToolTip(3, text("%1 字节").arg(diff.right.uncompressedSize));
+        const QString compText = (diff.hasLeft && diff.hasRight
+                                  && diff.left.compressedSize == diff.right.compressedSize)
+            ? formatBytes(diff.left.compressedSize)
+            : (sizeText(diff.hasLeft, diff.left.compressedSize) + QStringLiteral(" / ")
+               + sizeText(diff.hasRight, diff.right.compressedSize));
+        leaf->setText(4, compText);
+        leaf->setTextAlignment(4, Qt::AlignRight | Qt::AlignVCenter);
+        leaf->setText(5, timeText(diff.hasLeft, diff.left));
+        leaf->setText(6, timeText(diff.hasRight, diff.right));
+        const QString leftM = diff.hasLeft ? archivecompare::compressionMethodName(diff.left.compressionMethod) : text("-");
+        const QString rightM = diff.hasRight ? archivecompare::compressionMethodName(diff.right.compressionMethod) : text("-");
+        leaf->setText(7, leftM == rightM ? leftM : (leftM + QStringLiteral(" / ") + rightM));
+        leaf->setToolTip(0, text("%1\n左侧 CRC: %2 | 右侧 CRC: %3")
+                             .arg(entry.path,
+                                  crcText(diff.hasLeft, diff.left.crc32),
+                                  crcText(diff.hasRight, diff.right.crc32)));
+        if (diff.status != archivecompare::Equal) {
+            const QColor rowBg = diff.status == archivecompare::LeftOnly ? leftBg
+                : diff.status == archivecompare::RightOnly ? rightBg : diffBg;
+            for (int c = 0; c < 8; ++c) {
+                leaf->setBackground(c, QBrush(rowBg));
+            }
+        }
     }
 }
 

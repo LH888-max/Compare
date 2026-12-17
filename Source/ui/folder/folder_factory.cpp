@@ -151,6 +151,14 @@ QVector<WorkflowDescriptor> folderWorkflowDescriptors()
                     cb(page, basePath, leftPath, rightPath, outputPath, relPath);
                 });
         }
+        if (bridge.receiver && bridge.onOpenFilesRequested) {
+            QObject::connect(
+                page, &FolderMergeDialog::openFilesRequested, bridge.receiver,
+                [page, cb = bridge.onOpenFilesRequested](
+                    const QString& leftPath, const QString& rightPath) {
+                    cb(page, leftPath, rightPath);
+                });
+        }
         return page;
     };
     merge.validateState = &validateFolderMergeState;

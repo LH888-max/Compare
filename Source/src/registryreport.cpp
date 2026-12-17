@@ -44,10 +44,17 @@ bool saveRegistryReportCsv(const QString& path,
             stream << csvField(text("右侧条目")) << ',' << result.progress.entriesB << '\n';
             stream << csvField(text("结果")) << ','
                    << csvField(result.equal ? text("注册表相同") : text("注册表不同")) << "\n\n";
-            stream << csvField(text("身份")) << ',' << csvField(text("左侧")) << ','
+            stream << csvField(text("键路径 / 值名")) << ',' << csvField(text("左侧")) << ','
                    << csvField(text("右侧")) << ',' << csvField(text("状态")) << '\n';
             for (const RegistryDifference& difference : result.differences) {
-                stream << csvField(difference.identity) << ',' << csvField(difference.previewA) << ','
+                const QString displayPath = !difference.keyPath.isEmpty()
+                    ? (!difference.valueName.isEmpty()
+                           ? (difference.keyPath + QLatin1Char('\\') + difference.valueName)
+                           : (difference.identity.startsWith(QStringLiteral("D:"))
+                                  ? (difference.keyPath + text("\\（默认值）"))
+                                  : difference.keyPath))
+                    : difference.identity;
+                stream << csvField(displayPath) << ',' << csvField(difference.previewA) << ','
                        << csvField(difference.previewB) << ','
                        << csvField(differenceKindName(difference.kind)) << '\n';
             }

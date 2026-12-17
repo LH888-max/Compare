@@ -52,8 +52,8 @@ QWidget* imagePane(const QString& title,
     QLabel* header = new QLabel(title, pane);
     header->setProperty("paneHeader", true);
     scroll->setWidgetResizable(false);
-    scroll->setAlignment(Qt::AlignCenter);
-    label->setAlignment(Qt::AlignCenter);
+    scroll->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+    label->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     label->resize(280, 280);
     scroll->setWidget(label);
     layout->addWidget(header);

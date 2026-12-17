@@ -1,4 +1,5 @@
 #include "pairedresultview.h"
+#include "pairedresultview_overview.h"
 #include "apptheme.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
@@ -75,9 +76,9 @@ public:
                 }
                 painter->save();
                 painter->setClipRect(option.rect);
-                painter->setPen(QColor(71, 85, 105, 140));
+                painter->setPen(dark ? QColor(148, 163, 184, 55) : QColor(148, 163, 184, 70));
                 for (int x = option.rect.left() - option.rect.height();
-                     x < option.rect.right(); x += 6) {
+                     x < option.rect.right(); x += 10) {
                     painter->drawLine(x, option.rect.bottom(),
                                       x + option.rect.height(), option.rect.top());
                 }
@@ -191,11 +192,12 @@ public:
             || background.style() == Qt::SolidPattern) {
             return;
         }
+        const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
         painter->save();
         painter->setClipRect(option.rect);
-        painter->setPen(QColor(71, 85, 105, 190));
+        painter->setPen(dark ? QColor(148, 163, 184, 55) : QColor(148, 163, 184, 70));
         for (int x = option.rect.left() - option.rect.height();
-             x < option.rect.right(); x += 6) {
+             x < option.rect.right(); x += 10) {
             painter->drawLine(x, option.rect.bottom(),
                               x + option.rect.height(), option.rect.top());
         }
@@ -281,133 +283,7 @@ void configureTable(QTableView* table)
     table->setItemDelegate(new ResultItemDelegate(table));
 }
 
-class RowDifferenceOverview : public QWidget {
-public:
-    explicit RowDifferenceOverview(QTableView* view, QWidget* parent)
-        : QWidget(parent), view_(view), model_(0), role_(Qt::UserRole + 1)
-    {
-        setFixedWidth(18);
-        setCursor(Qt::PointingHandCursor);
-        setAccessibleName(text("差异概览"));
-        setToolTip(text("差异概览：点击色块跳转到对应差异"));
-        connect(view_->verticalScrollBar(), &QScrollBar::valueChanged,
-                this, QOverload<>::of(&QWidget::update));
-        connect(view_->verticalScrollBar(), &QScrollBar::rangeChanged,
-                this, QOverload<>::of(&QWidget::update));
-    }
-
-    void setModel(QAbstractItemModel* model)
-    {
-        model_ = model;
-        rebuildCache();
-    }
-
-    void setRole(int role)
-    {
-        role_ = role;
-        rebuildCache();
-    }
-
-    void rebuildCache()
-    {
-        diffRows_.clear();
-        totalRows_ = model_ ? model_->rowCount() : 0;
-        if (model_ && totalRows_ > 0) {
-            for (int row = 0; row < totalRows_; ++row) {
-                if (model_->index(row, 0).data(role_).toBool()) {
-                    diffRows_.append(row);
-                }
-            }
-        }
-        update();
-    }
-
-protected:
-    void paintEvent(QPaintEvent*) override
-    {
-        QPainter painter(this);
-        const QPalette colors = view_->palette();
-        painter.fillRect(rect(), colors.color(QPalette::Base));
-        const QRect lane = rect().adjusted(5, 2, -5, -2);
-        painter.fillRect(lane, colors.color(QPalette::AlternateBase));
-        if (!model_ || totalRows_ <= 0) {
-            return;
-        }
-        const int rows = totalRows_;
-        const int current = view_->currentIndex().row();
-        const bool dark = colors.color(QPalette::Base).lightnessF() < 0.5;
-        const QColor curColor = apptheme::accentColor(dark);
-        const QColor diffColor = dark ? QColor(248, 113, 113) : QColor(239, 68, 68);
-        int lastY = -1;
-        int currentY = -1;
-        int currentH = 2;
-        for (int row : diffRows_) {
-            const int y = lane.top() + static_cast<int>(qint64(row) * lane.height() / rows);
-            const int nextY = lane.top() + static_cast<int>(qint64(row + 1) * lane.height() / rows);
-            const int h = (std::max)(2, nextY - y);
-            if (row == current) {
-                currentY = y;
-                currentH = h;
-                continue;
-            }
-            if (y == lastY && h <= 2) {
-                continue;
-            }
-            lastY = y;
-            painter.fillRect(lane.left(), y, lane.width(), h, diffColor);
-        }
-        if (currentY >= 0) {
-            painter.fillRect(lane.left(), currentY, lane.width(), currentH, curColor);
-        }
-        QScrollBar* scroll = view_->verticalScrollBar();
-        const qint64 range = qint64(scroll->maximum()) - scroll->minimum() + scroll->pageStep();
-        if (range > 0) {
-            const int top = lane.top() + static_cast<int>(
-                (qint64(scroll->value()) - scroll->minimum()) * lane.height() / range);
-            const int height = (std::max)(8, static_cast<int>(qint64(scroll->pageStep()) * lane.height() / range));
-            painter.setPen(colors.color(QPalette::Mid));
-            painter.drawRect(QRect(lane.left() - 2, top,
-                                   lane.width() + 3,
-                                   (std::min)(height, lane.bottom() - top + 1)));
-        }
-    }
-
-    void mousePressEvent(QMouseEvent* event) override
-    {
-        if (!model_ || event->button() != Qt::LeftButton || totalRows_ <= 0 || diffRows_.isEmpty()) {
-            return;
-        }
-        const QRect lane = rect().adjusted(5, 2, -5, -2);
-        const int approximate = qBound(0,
-            static_cast<int>(qint64(event->position().toPoint().y() - lane.top()) * totalRows_
-                / (std::max)(1, lane.height())),
-            totalRows_ - 1);
-        auto it = std::lower_bound(diffRows_.cbegin(), diffRows_.cend(), approximate);
-        int bestRow = -1;
-        if (it == diffRows_.cbegin()) {
-            bestRow = *it;
-        } else if (it == diffRows_.cend()) {
-            bestRow = diffRows_.last();
-        } else {
-            const int hi = *it;
-            const int lo = *(it - 1);
-            bestRow = (approximate - lo <= hi - approximate) ? lo : hi;
-        }
-        if (bestRow >= 0) {
-            const QModelIndex index = model_->index(bestRow, 0);
-            view_->setCurrentIndex(index);
-            view_->selectRow(bestRow);
-            view_->scrollTo(index, QAbstractItemView::PositionAtCenter);
-        }
-    }
-
-private:
-    QTableView* view_;
-    QAbstractItemModel* model_;
-    int role_;
-    QVector<int> diffRows_;
-    int totalRows_ = 0;
-};
+using pairedresultview_detail::RowDifferenceOverview;
 
 } // namespace
 

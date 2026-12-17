@@ -184,12 +184,19 @@ int runRegistryCommand(const QCommandLineParser& parser,
                 for (const auto& d : registryResult.differences) {
                     const QString kind = d.kind == registrycompare::LeftOnly ? text("仅左侧")
                         : (d.kind == registrycompare::RightOnly ? text("仅右侧") : text("已修改"));
-                    rows.append(QStringList{kind, d.identity, d.typeA, d.valueA, d.valueB});
+                    const QString keyCol = !d.keyPath.isEmpty() ? d.keyPath : d.identity;
+                    const QString valNameCol = d.identity.startsWith(QStringLiteral("K:"))
+                        ? text("（键）")
+                        : (d.identity.startsWith(QStringLiteral("D:")) ? text("（默认值）") : d.valueName);
+                    const QString typeCol = (!d.typeA.isEmpty() && !d.typeB.isEmpty() && d.typeA != d.typeB)
+                        ? (d.typeA + QStringLiteral(" → ") + d.typeB)
+                        : (!d.typeA.isEmpty() ? d.typeA : d.typeB);
+                    rows.append(QStringList{kind, keyCol, valNameCol, typeCol, d.valueA, d.valueB});
                 }
                 saved = saveCliHtmlReport(
                     reportPath, text("注册表导出比较报告"),
                     {{text("左侧文件"), positional.at(0)}, {text("右侧文件"), positional.at(1)}},
-                    {text("状态"), text("键路径"), text("值名"), text("左侧值"), text("右侧值")},
+                    {text("状态"), text("键路径"), text("值名"), text("类型"), text("左侧值"), text("右侧值")},
                     rows, &reportError);
             } else {
                 saved = registrycompare::saveRegistryReportCsv(
@@ -293,7 +300,7 @@ int runFolderCommand(const QCommandLineParser& parser,
     if (folderResult.canceled) {
         return CanceledExit;
     }
-    if (!folderResult.ok) {
+    if (!folderResult.ok || folderResult.readErrorCount > 0) {
         return ErrorExit;
     }
     return folderResultEqual(folderResult) ? EqualExit : DifferentExit;

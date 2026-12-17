@@ -211,12 +211,12 @@ bool FolderCompareDialog::restoreState(const QJsonObject& state, QString* error)
     rightEdit_->setText(state.value(QStringLiteral("folderRightPath")).toString());
     includeEdit_->setText(state.value(QStringLiteral("folderIncludePatterns")).toString());
     excludeEdit_->setText(state.value(QStringLiteral("folderExcludePatterns")).toString());
-    exactCheck_->setChecked(state.value(QStringLiteral("folderExactContent")).toBool());
+    exactCheck_->setChecked(state.value(QStringLiteral("folderExactContent")).toBool(false));
     hiddenCheck_->setChecked(state.contains(QStringLiteral("folderIncludeHidden"))
                                  ? state.value(QStringLiteral("folderIncludeHidden")).toBool()
                                  : true);
     emptyDirsCheck_->setChecked(state.value(QStringLiteral("folderCompareEmptyDirs")).toBool(false));
-    modifiedTimeCheck_->setChecked(state.value(QStringLiteral("folderCompareModifiedTime")).toBool());
+    modifiedTimeCheck_->setChecked(state.value(QStringLiteral("folderCompareModifiedTime")).toBool(true));
     ignoreDstCheck_->setChecked(state.value(QStringLiteral("folderIgnoreDstHour")).toBool(false));
     rulesCompareCheck_->setChecked(state.value(QStringLiteral("folderCompareRules")).toBool(false));
     if (rulesIgnoreWsCheck_) {
@@ -239,7 +239,7 @@ bool FolderCompareDialog::restoreState(const QJsonObject& state, QString* error)
     }
     expandArchivesCheck_->setChecked(state.value(QStringLiteral("folderExpandArchives")).toBool(false));
     syncBackupCheck_->setChecked(state.value(QStringLiteral("folderSyncBackup")).toBool(syncFocusedMode_));
-    modifiedTimeToleranceSpin_->setValue(state.value(QStringLiteral("folderModifiedTimeTolerance")).toInt());
+    modifiedTimeToleranceSpin_->setValue(state.value(QStringLiteral("folderModifiedTimeTolerance")).toInt(2));
     if (quickFilterEdit_) {
         quickFilterEdit_->setText(state.value(QStringLiteral("folderQuickFilter")).toString());
     }

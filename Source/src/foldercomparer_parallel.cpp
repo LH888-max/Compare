@@ -144,9 +144,28 @@ bool matchesPatterns(const QStringList& patterns, const QString& relativePath)
     return false;
 }
 
+bool isInternalBackupPath(const QString& relativePath)
+{
+    if (relativePath.isEmpty()) return false;
+    const QString norm = QDir::fromNativeSeparators(relativePath);
+    const QStringList parts = norm.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    for (const QString& part : parts) {
+        if (part.compare(QStringLiteral(".compare_backup"), Qt::CaseInsensitive) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool shouldExcludeDirectory(const FolderCompareOptions& options, const QString& relativeDir)
 {
-    if (options.excludePatterns.isEmpty() || relativeDir.isEmpty()) {
+    if (relativeDir.isEmpty()) {
+        return false;
+    }
+    if (isInternalBackupPath(relativeDir)) {
+        return true;
+    }
+    if (options.excludePatterns.isEmpty()) {
         return false;
     }
     return matchesPatterns(options.excludePatterns, relativeDir)
@@ -155,6 +174,9 @@ bool shouldExcludeDirectory(const FolderCompareOptions& options, const QString& 
 
 bool shouldIncludePath(const FolderCompareOptions& options, const QString& relativePath)
 {
+    if (isInternalBackupPath(relativePath)) {
+        return false;
+    }
     const bool included = options.includePatterns.isEmpty()
         || matchesPatterns(options.includePatterns, relativePath);
     return included && !matchesPatterns(options.excludePatterns, relativePath);
@@ -228,7 +250,7 @@ bool enumerateSideParallel(const QString& rootPath,
 
     const int threads = qBound(1, workerCount, 4);
     const QDir rootDir(rootPath);
-    QDir::Filters entryFilters = QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot;
+    QDir::Filters entryFilters = QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::System;
     if (options.includeHidden) {
         entryFilters |= QDir::Hidden;
     }
@@ -325,11 +347,41 @@ bool enumerateSideParallel(const QString& rootPath,
                     if (checkCanceled()) break;
                     const QString absolutePath = info.absoluteFilePath();
                     const QString relativePath = QDir::cleanPath(rootDir.relativeFilePath(absolutePath));
+                    const bool isBrokenLink = (info.isSymbolicLink() || info.isJunction()) && !info.exists();
+                    if (!options.includeHidden && !isBrokenLink && info.isHidden()) {
+                        continue;
+                    }
+                    if (isBrokenLink) {
+                        if (!shouldIncludePath(options, relativePath)) {
+                            continue;
+                        }
+                        ScannedItem item;
+                        item.key = relativePath.toCaseFolded();
+                        item.relativePath = relativePath;
+                        item.path = absolutePath;
+                        item.readError = true;
+                        item.readErrorDetail = QString::fromUtf8("悬空符号链接，目标不存在");
+                        localItems.append(std::move(item));
+                        const quint64 count = discoveredCount->fetch_add(1, std::memory_order_relaxed) + 1;
+                        reportProgressThrottled(count);
+                        continue;
+                    }
                     if (info.isDir()) {
                         if (info.isSymLink() || info.isSymbolicLink() || info.isJunction()) {
                             continue;
                         }
                         if (shouldExcludeDirectory(options, relativePath)) {
+                            continue;
+                        }
+                        if (!info.isReadable()) {
+                            ScannedItem item;
+                            item.key = QStringLiteral("dir:") + relativePath.toCaseFolded();
+                            item.relativePath = relativePath + QLatin1Char('/');
+                            item.path = absolutePath;
+                            item.isDirectory = true;
+                            item.readError = true;
+                            item.readErrorDetail = QString::fromUtf8("目录不可读或无访问权限");
+                            localItems.append(std::move(item));
                             continue;
                         }
                         localSubdirs.append(absolutePath);
@@ -351,9 +403,11 @@ bool enumerateSideParallel(const QString& rootPath,
                                 if (!isSafeRelativePath(cleanInner)) continue;
                                 const QString virtualRel = relativePath + QLatin1Char('/') + cleanInner;
                                 if (!shouldIncludePath(options, virtualRel)) continue;
-                                const qint64 entryMs = ae.dosTimestamp != 0
-                                    ? archivecompare::dosTimestampToMs(ae.dosTimestamp)
-                                    : fallbackMs;
+                                const qint64 entryMs = ae.modifiedMs >= 0
+                                    ? ae.modifiedMs
+                                    : (ae.dosTimestamp != 0
+                                           ? archivecompare::dosTimestampToMs(ae.dosTimestamp)
+                                           : fallbackMs);
                                 ScannedItem item;
                                 item.key = virtualRel.toCaseFolded();
                                 item.relativePath = virtualRel;
@@ -456,6 +510,8 @@ void mergeScannedItems(const QVector<ScannedItem>& items,
             pair.leftModifiedMs = item.modifiedMs;
             pair.hasLeftCrc = item.hasCrc;
             pair.leftCrc32 = item.crc32;
+            pair.leftReadError = item.readError;
+            pair.leftReadErrorDetail = item.readErrorDetail;
             pair.relativePath = item.relativePath;
         } else {
             pair.hasRight = true;
@@ -465,6 +521,8 @@ void mergeScannedItems(const QVector<ScannedItem>& items,
             pair.rightModifiedMs = item.modifiedMs;
             pair.hasRightCrc = item.hasCrc;
             pair.rightCrc32 = item.crc32;
+            pair.rightReadError = item.readError;
+            pair.rightReadErrorDetail = item.readErrorDetail;
         }
     }
 }

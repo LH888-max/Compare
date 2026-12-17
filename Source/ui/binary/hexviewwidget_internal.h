@@ -13,7 +13,8 @@ namespace hexview_detail {
 inline int hexCellStep(const QFont& font)
 {
     const QFontMetricsF metricsF(font);
-    const qreal advance = metricsF.horizontalAdvance(QLatin1Char('0'));
+    const qreal advance = qMax(metricsF.horizontalAdvance(QLatin1Char('0')),
+                               metricsF.horizontalAdvance(QLatin1Char('W')));
     return qMax(5, static_cast<int>(std::ceil(advance)));
 }
 

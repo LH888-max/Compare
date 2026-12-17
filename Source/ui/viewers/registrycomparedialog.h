@@ -157,7 +157,7 @@ private:
     RegistryResultModel* model_;
     comparetask::AsyncTaskHost* taskHost_;
     registrycompare::RegistryCompareResult result_;
-    int filterMode_ = 1; // 0=全部, 1=仅差异, 2=仅相同
+    int filterMode_ = 0; // 0=全部, 1=仅差异, 2=仅相同
     bool restoring_;
 };
 

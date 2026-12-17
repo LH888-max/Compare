@@ -638,6 +638,130 @@ int main(int argc, char* argv[])
         failures += !require(!noCover.present, "truncated ID3 file should report no cover cleanly");
     }
 
+    // v6.6.0-2 Track 4A regressions: GBK ID3v1 + Chinese genre, same-tag diff-audio MP3,
+    // MP4 tkhd rotation + mdat checksum + ©too, and MKV EBML metadata
+    {
+        // 1. GBK ID3v1 Chinese text + numeric genre 13 -> "流行 (Pop)"
+        QByteArray id3v1(128, '\0');
+        id3v1.replace(0, 3, "TAG");
+        const QByteArray gbkTitle = QByteArray::fromHex("B2E2CAD4B8E8C7FA"); // "测试歌曲" in GBK
+        id3v1.replace(3, gbkTitle.size(), gbkTitle);
+        id3v1[127] = static_cast<char>(13); // Pop
+        QByteArray mp3GbkA = mp3WithTags(QString::fromUtf8("夜曲"), QString::fromUtf8("艺术家")) + id3v1;
+        QByteArray mp3GbkB = mp3GbkA;
+        // Same tags, different audio payload byte right before TAG
+        mp3GbkB[mp3GbkB.size() - 129] = 'Z';
+        const QString gbkPathA = directory.filePath(QStringLiteral("gbk_a.mp3"));
+        const QString gbkPathB = directory.filePath(QStringLiteral("gbk_b.mp3"));
+        failures += !require(writeFile(gbkPathA, mp3GbkA) && writeFile(gbkPathB, mp3GbkB),
+                             "GBK ID3v1 MP3 fixtures should be written");
+        const auto gbkRes = mediacompare::compareMediaTags(gbkPathA, gbkPathB);
+        failures += !require(gbkRes.ok && !gbkRes.equal
+                                 && gbkRes.left.fields.value(QStringLiteral("ID3v1/Title"))
+                                        == QString::fromUtf8("测试歌曲")
+                                 && gbkRes.left.fields.value(QStringLiteral("ID3v1/Genre"))
+                                        .contains(QString::fromUtf8("流行"))
+                                 && gbkRes.left.fields.contains(QString::fromUtf8("MP3/音频流校验")),
+                             "GBK ID3v1 should decode cleanly, translate genre 13, and detect same-tag audio payload differences");
+
+        // 2. MP4 with tkhd 90-deg rotation matrix + ©too encoder tag + differing mdat bytes
+        auto buildRichMp4 = [](qint32 a, qint32 b, qint32 c, qint32 d, char mdatFill) {
+            QByteArray mvhd(100, '\0');
+            // timescale = 1000 at offset 12, duration = 2500 at offset 16
+            appendBigEndian32(&mvhd, 0); // dummy, replace below
+            mvhd.resize(100);
+            mvhd[14] = static_cast<char>(0x03); mvhd[15] = static_cast<char>(0xe8); // 1000
+            mvhd[18] = static_cast<char>(0x09); mvhd[19] = static_cast<char>(0xc4); // 2500
+            QByteArray tkhd(84, '\0');
+            auto putBe32 = [](QByteArray& buf, int off, quint32 v) {
+                buf[off] = static_cast<char>((v >> 24) & 0xffu);
+                buf[off + 1] = static_cast<char>((v >> 16) & 0xffu);
+                buf[off + 2] = static_cast<char>((v >> 8) & 0xffu);
+                buf[off + 3] = static_cast<char>(v & 0xffu);
+            };
+            putBe32(tkhd, 40, static_cast<quint32>(a));
+            putBe32(tkhd, 44, static_cast<quint32>(b));
+            putBe32(tkhd, 52, static_cast<quint32>(c));
+            putBe32(tkhd, 56, static_cast<quint32>(d));
+            putBe32(tkhd, 76, 1920u << 16);
+            putBe32(tkhd, 80, 1080u << 16);
+            QByteArray hdlr(24, '\0');
+            hdlr.replace(8, 4, "vide");
+            const QByteArray mdia = mp4Atom("mdia", mp4Atom("hdlr", hdlr));
+            const QByteArray trak = mp4Atom("trak", mp4Atom("tkhd", tkhd) + mdia);
+            const QByteArray encTag = mp4Atom(QByteArray::fromHex("a9746f6f"),
+                                              mp4Data(1, QByteArray("Lavf60.16.100")));
+            QByteArray meta(4, '\0');
+            meta += mp4Atom("ilst", encTag);
+            const QByteArray moov = mp4Atom("moov", mp4Atom("mvhd", mvhd) + trak
+                                            + mp4Atom("udta", mp4Atom("meta", meta)));
+            QByteArray ftyp("isom", 4);
+            appendBigEndian32(&ftyp, 512);
+            ftyp += QByteArray("isommp42", 8);
+            return mp4Atom("ftyp", ftyp) + mp4Atom("mdat", QByteArray(512, mdatFill)) + moov;
+        };
+        const QString mp4Rot0 = directory.filePath(QStringLiteral("rot0.mp4"));
+        const QString mp4Rot90 = directory.filePath(QStringLiteral("rot90.mp4"));
+        failures += !require(writeFile(mp4Rot0, buildRichMp4(0x00010000, 0, 0, 0x00010000, 'A'))
+                                 && writeFile(mp4Rot90, buildRichMp4(0, 0x00010000, -0x00010000, 0, 'B')),
+                             "MP4 rotation/mdat fixtures should be written");
+        const auto mp4RichRes = mediacompare::compareMediaTags(mp4Rot0, mp4Rot90);
+        failures += !require(mp4RichRes.ok && !mp4RichRes.equal
+                                 && mp4RichRes.left.fields.value(QString::fromUtf8("MP4/视频/旋转角度"))
+                                        == QString::fromUtf8("0°")
+                                 && mp4RichRes.right.fields.value(QString::fromUtf8("MP4/视频/旋转角度"))
+                                        == QString::fromUtf8("90°")
+                                 && mp4RichRes.left.fields.value(QString::fromUtf8("MP4/编码工具"))
+                                        == QStringLiteral("Lavf60.16.100")
+                                 && mp4RichRes.left.fields.value(QString::fromUtf8("MP4/媒体流校验"))
+                                        != mp4RichRes.right.fields.value(QString::fromUtf8("MP4/媒体流校验")),
+                             "MP4 should parse tkhd rotation, ©too encoder tag, and differing mdat checksum");
+
+        // 3. Minimal MKV EBML container with Info/Title + Video Track
+        auto ebmlEl = [](const QByteArray& id, const QByteArray& body) {
+            QByteArray out = id;
+            const quint64 len = static_cast<quint64>(body.size());
+            if (len < 127) {
+                out.append(static_cast<char>(0x80u | len));
+            } else {
+                out.append(static_cast<char>(0x40u | ((len >> 8) & 0x3fu)));
+                out.append(static_cast<char>(len & 0xffu));
+            }
+            out += body;
+            return out;
+        };
+        auto buildMkv = [&ebmlEl](const QByteArray& titleUtf8, quint16 width) {
+            const QByteArray ebmlHdr = ebmlEl(QByteArray::fromHex("1A45DFA3"),
+                                              ebmlEl(QByteArray::fromHex("4282"), "matroska"));
+            const QByteArray info = ebmlEl(QByteArray::fromHex("1549A966"),
+                                           ebmlEl(QByteArray::fromHex("7BA9"), titleUtf8));
+            QByteArray wBytes;
+            wBytes.append(static_cast<char>((width >> 8) & 0xffu));
+            wBytes.append(static_cast<char>(width & 0xffu));
+            const QByteArray video = ebmlEl(QByteArray::fromHex("E0"),
+                                            ebmlEl(QByteArray::fromHex("B0"), wBytes)
+                                            + ebmlEl(QByteArray::fromHex("BA"), QByteArray::fromHex("0438")));
+            const QByteArray trackEntry = ebmlEl(QByteArray::fromHex("AE"),
+                                                 ebmlEl(QByteArray::fromHex("83"), QByteArray(1, '\1'))
+                                                 + ebmlEl(QByteArray::fromHex("86"), "V_MPEG4/ISO/AVC")
+                                                 + video);
+            const QByteArray tracks = ebmlEl(QByteArray::fromHex("1654AE6B"), trackEntry);
+            return ebmlHdr + ebmlEl(QByteArray::fromHex("18538067"), info + tracks);
+        };
+        const QString mkvA = directory.filePath(QStringLiteral("a.mkv"));
+        const QString mkvB = directory.filePath(QStringLiteral("b.mkv"));
+        failures += !require(writeFile(mkvA, buildMkv("Demo A", 1920))
+                                 && writeFile(mkvB, buildMkv("Demo B", 1280)),
+                             "MKV EBML fixtures should be written");
+        const auto mkvRes = mediacompare::compareMediaTags(mkvA, mkvB);
+        failures += !require(mkvRes.ok && !mkvRes.equal
+                                 && mkvRes.left.format == QStringLiteral("MKV")
+                                 && mkvRes.left.fields.value(QString::fromUtf8("MKV/标题")) == QStringLiteral("Demo A")
+                                 && mkvRes.left.fields.value(QString::fromUtf8("MKV/视频/分辨率")) == QStringLiteral("1920×1080")
+                                 && mkvRes.right.fields.value(QString::fromUtf8("MKV/视频/分辨率")) == QStringLiteral("1280×1080"),
+                             "MKV EBML parser should decode title, codec, and resolution differences");
+    }
+
     if (failures == 0) {
         std::cout << "All media comparer tests passed" << std::endl;
     }

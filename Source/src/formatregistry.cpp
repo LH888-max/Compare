@@ -106,12 +106,13 @@ QVector<Rule> defaultRules()
           QStringLiteral("*.ocx"), QStringLiteral("*.cpl")},
          QStringLiteral("版本信息比较"), 60, true, true,
          QStringLiteral("比较文件版本、产品信息、签名与 PE 头元数据。")},
-        {QStringLiteral("media"), QStringLiteral("文件格式"), QStringLiteral("音频媒体标签"),
+        {QStringLiteral("media"), QStringLiteral("文件格式"), QStringLiteral("音视频媒体标签"),
          {QStringLiteral("*.mp3"), QStringLiteral("*.flac"), QStringLiteral("*.wav"),
           QStringLiteral("*.wave"), QStringLiteral("*.ogg"), QStringLiteral("*.opus"),
-          QStringLiteral("*.mp4"), QStringLiteral("*.m4a"), QStringLiteral("*.m4b")},
+          QStringLiteral("*.mp4"), QStringLiteral("*.m4a"), QStringLiteral("*.m4b"),
+          QStringLiteral("*.mov"), QStringLiteral("*.mkv"), QStringLiteral("*.webm")},
          QStringLiteral("媒体标签比较"), 70, true, true,
-         QStringLiteral("比较音频元数据标签、流信息与封面哈希。")},
+         QStringLiteral("比较音视频元数据标签、轨道流信息与封面哈希。")},
         {QStringLiteral("registry"), QStringLiteral("文件格式"), QStringLiteral("注册表导出（.reg）"),
          {QStringLiteral("*.reg")}, QStringLiteral("注册表比较"), 80, true, true,
          QStringLiteral("仅读取本地 .reg 导出文件进行键值比较，不读写系统注册表。")}
@@ -346,7 +347,8 @@ QString classifySingleFile(const QString& path,
             || ext == QLatin1String("wav") || ext == QLatin1String("wave")
             || ext == QLatin1String("ogg") || ext == QLatin1String("opus")
             || ext == QLatin1String("mp4") || ext == QLatin1String("m4a")
-            || ext == QLatin1String("m4b"))) {
+            || ext == QLatin1String("m4b") || ext == QLatin1String("mov")
+            || ext == QLatin1String("mkv") || ext == QLatin1String("webm"))) {
         return QStringLiteral("media");
     }
     if (!suppressedWorkflows.contains(QStringLiteral("registry"))

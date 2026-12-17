@@ -203,14 +203,12 @@ BinaryComparePage::BinaryComparePage(QWidget* parent,
     QToolButton* prevBtn = makeBarButton(QStringLiteral("binaryPrevButton"), previousAction_);
     QToolButton* copyRightBtn = makeBarButton(QStringLiteral("binaryCopyRightButton"), copyLeftToRightAction_);
     QToolButton* copyLeftBtn = makeBarButton(QStringLiteral("binaryCopyLeftButton"), copyRightToLeftAction_);
-    QToolButton* rulesBtn = makeBarButton(QStringLiteral("binaryRulesButton"), rulesAction_);
-    QToolButton* formatBtn = makeBarButton(QStringLiteral("binaryFormatButton"), formatAction_);
     QToolButton* swapBtn = makeBarButton(QStringLiteral("binarySwapButton"), swapAction_);
     QToolButton* reloadBtn = makeBarButton(QStringLiteral("binaryReloadButton"), reloadAction_);
 
     parameterToggle_ = new QToolButton(this);
     parameterToggle_->setObjectName(QStringLiteral("parameterToggle"));
-    parameterToggle_->setText(text("参数"));
+    parameterToggle_->setText(text("参数与规则"));
     parameterToggle_->setProperty("sectionToggle", true);
     parameterToggle_->setCheckable(true);
     parameterToggle_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -229,9 +227,7 @@ BinaryComparePage::BinaryComparePage(QWidget* parent,
     commandLayout->addButton(prevBtn, ResponsiveCommandBar::Essential, text("上一处"));
     commandLayout->addButton(copyRightBtn, ResponsiveCommandBar::Secondary, text("复制到右"));
     commandLayout->addButton(copyLeftBtn, ResponsiveCommandBar::Secondary, text("复制到左"));
-    commandLayout->addButton(rulesBtn, ResponsiveCommandBar::Secondary, text("规则"));
-    commandLayout->addButton(formatBtn, ResponsiveCommandBar::Secondary, text("格式"));
-    commandLayout->addButton(parameterToggle_, ResponsiveCommandBar::Essential, text("参数"));
+    commandLayout->addButton(parameterToggle_, ResponsiveCommandBar::Essential, text("参数与规则"));
     commandLayout->addButton(swapBtn, ResponsiveCommandBar::Secondary, text("互换"));
     commandLayout->addButton(reloadBtn, ResponsiveCommandBar::Essential, text("重新比较"));
     commandLayout->addAuxiliaryWidget(parameterSummary_, ResponsiveCommandBar::WideOnly);
@@ -324,12 +320,16 @@ BinaryComparePage::BinaryComparePage(QWidget* parent,
     auto* legendLayout = new QHBoxLayout(legendFrame);
     legendLayout->setContentsMargins(8, 1, 8, 1);
     legendLayout->setSpacing(10);
-    legendLayout->addWidget(new QLabel(text("<span style='color:#6f7780;'>■</span> 相同"), this));
-    legendLayout->addWidget(new QLabel(text("<span style='color:#e25757;'>■</span> 差异"), this));
-    legendLayout->addWidget(new QLabel(text("<span style='color:#f2b84b;'>■</span> 当前差异"), this));
-    legendLayout->addWidget(new QLabel(text("<span style='color:#7d5bd6;'>◆</span> 书签"), this));
+    legendEqualLabel_ = new QLabel(this);
+    legendDiffLabel_ = new QLabel(this);
+    legendCurrentLabel_ = new QLabel(this);
+    legendBookmarkLabel_ = new QLabel(this);
+    legendLayout->addWidget(legendEqualLabel_);
+    legendLayout->addWidget(legendDiffLabel_);
+    legendLayout->addWidget(legendCurrentLabel_);
+    legendLayout->addWidget(legendBookmarkLabel_);
     legendLayout->addStretch(1);
-    viewModeLabel_ = new QLabel(text("显示：全部差异"), this);
+    viewModeLabel_ = new QLabel(text("显示：全部内容"), this);
     viewModeLabel_->setObjectName(QStringLiteral("viewModeLabel"));
     legendLayout->addWidget(viewModeLabel_);
 

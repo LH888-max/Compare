@@ -315,6 +315,7 @@ private:
     QPushButton* allButton_;
     QPushButton* differencesButton_;
     QPushButton* sameButton_;
+    QPushButton* contentCompareButton_ = nullptr;
     QPushButton* structureButton_;
     QPushButton* filtersButton_;
     QPushButton* expandButton_;

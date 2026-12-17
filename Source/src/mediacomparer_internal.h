@@ -67,6 +67,13 @@ inline quint64 readLittleEndian64(const char* data)
 }
 
 QString decodeUtf16(const QByteArray& bytes, bool bigEndian);
+QString decodeLegacyText(const QByteArray& bytes);
+QString id3v1GenreName(int genre);
+QString formatDurationMs(quint64 durationMs);
+QString computeSampledStreamChecksum(QFile* file,
+                                     qint64 startOffset,
+                                     qint64 byteLength,
+                                     MediaMetadata* metadata);
 QString hashDescription(const QByteArray& payload);
 void appendValue(QMap<QString, QStringList>* values, const QString& key, const QString& value);
 void finalizeValues(const QMap<QString, QStringList>& values, QMap<QString, QString>* fields);
@@ -86,6 +93,10 @@ bool parseOgg(QFile* file,
               CancelCallback shouldCancel,
               QString* error);
 bool parseMp4(QFile* file,
+              MediaMetadata* metadata,
+              CancelCallback shouldCancel,
+              QString* error);
+bool parseMkv(QFile* file,
               MediaMetadata* metadata,
               CancelCallback shouldCancel,
               QString* error);

@@ -98,6 +98,19 @@ int main(int argc, char* argv[])
                              == foldersync::NoAction,
                          "equal files should not create synchronization work");
 
+    // v6.6.0-2: unified DST 1-hour ignore in foldersync
+    foldercompare::FolderEntry dstDiff = entry(foldercompare::Different,
+                                               QStringLiteral("dst-diff.bin"));
+    dstDiff.leftPath = QStringLiteral("C:/left/dst-diff.bin");
+    dstDiff.rightPath = QStringLiteral("D:/right/dst-diff.bin");
+    dstDiff.leftModifiedMs = 10000000;
+    dstDiff.rightModifiedMs = 10000000 + 3600000;
+    failures += !require(foldersync::recommendedAction(dstDiff, 2000, false)
+                             == foldersync::CopyRightToLeft
+                         && foldersync::recommendedAction(dstDiff, 2000, true)
+                             == foldersync::Conflict,
+                         "ignoreDstHour=true must prevent Sync from treating 1h DST offset as newer");
+
     const QVector<foldercompare::FolderEntry> entries =
         QVector<foldercompare::FolderEntry>()
             << leftOnly << rightOnly << leftNewer << rightNewer

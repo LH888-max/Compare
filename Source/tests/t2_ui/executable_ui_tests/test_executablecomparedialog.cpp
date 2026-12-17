@@ -118,6 +118,19 @@ int main(int argc, char* argv[])
                          "executable panes should show a single status column without side prefixes");
     failures += !require(status->text().contains(QString::fromUtf8("所有已读取属性相同")),
                          "identical executable metadata should be reported as equal");
+    // v6.6.0-2 Track 4D: verify collapsible group header row & toggle
+    const int expandedRows = table->model()->rowCount();
+    const QString group0Before = table->model()->index(0, 0).data().toString();
+    QMetaObject::invokeMethod(table, "clicked", Qt::DirectConnection,
+                              Q_ARG(QModelIndex, table->model()->index(0, 0)));
+    const int collapsedRows = table->model()->rowCount();
+    const QString group0After = table->model()->index(0, 0).data().toString();
+    failures += !require(group0Before.startsWith(QString::fromUtf8("▼"))
+                         && group0After.startsWith(QString::fromUtf8("▶"))
+                         && collapsedRows < expandedRows,
+                         "clicking executable group header should collapse and hide its child rows");
+    QMetaObject::invokeMethod(table, "clicked", Qt::DirectConnection,
+                              Q_ARG(QModelIndex, table->model()->index(0, 0)));
     table->sortByColumn(0, Qt::AscendingOrder);
     const QString firstAscending = table->model()->index(0, 0).data().toString();
     table->sortByColumn(0, Qt::DescendingOrder);

@@ -20,6 +20,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QProgressBar>
+#include <QTemporaryDir>
 #include <QUuid>
 
 #include <algorithm>
@@ -73,15 +74,13 @@ void BinaryComparePage::beginSearch(bool repeat, bool backwards)
         statusLabel_->setText(text("请先完成一次比对，再搜索指定范围。"));
         return;
     }
-    if (hasUnsavedEdits()) {
-        searchBar_->setStatusMessage(text("搜索读取磁盘文件，请先保存或撤销字节修改"), true);
-        statusLabel_->setText(text("搜索读取磁盘文件。请先保存或撤销字节修改，再开始搜索。"));
-        return;
-    }
 
+    HexViewWidget* targetView = (repeat ? searchTargetLeft_ : searchBar_->targetLeft())
+        ? leftHexEdit_ : rightHexEdit_;
     if (!repeat) {
         const QString input = searchBar_->patternText();
         searchTargetLeft_ = searchBar_->targetLeft();
+        targetView = searchTargetLeft_ ? leftHexEdit_ : rightHexEdit_;
         QByteArray pattern;
         QByteArray mask;
         QString error;
@@ -103,12 +102,17 @@ void BinaryComparePage::beginSearch(bool repeat, bool backwards)
         }
         const QString targetPath = searchTargetLeft_ ? lastLeftPath_ : lastRightPath_;
         const quint64 baseOffset = searchTargetLeft_ ? lastOptions_.startOffsetA : lastOptions_.startOffsetB;
-        const qint64 signedSize = QFileInfo(targetPath).size();
-        if (signedSize < 0 || static_cast<quint64>(signedSize) < baseOffset) {
+        const quint64 fileSize = (targetView && targetView->hasEdits())
+            ? targetView->logicalFileSize()
+            : (QFileInfo(targetPath).size() >= 0 ? static_cast<quint64>(QFileInfo(targetPath).size()) : 0);
+        if ((!targetView || !targetView->hasEdits()) && QFileInfo(targetPath).size() < 0) {
             searchBar_->setStatusMessage(text("文件不存在或起始偏移超出范围"), true);
             return;
         }
-        const quint64 fileSize = static_cast<quint64>(signedSize);
+        if (fileSize < baseOffset) {
+            searchBar_->setStatusMessage(text("文件不存在或起始偏移超出范围"), true);
+            return;
+        }
         const quint64 available = fileSize - baseOffset;
         const quint64 endOffset = lastOptions_.compareLength == 0
             ? fileSize
@@ -133,6 +137,38 @@ void BinaryComparePage::beginSearch(bool repeat, bool backwards)
         }
     } else if (searchPattern_.isEmpty() || !hasSearchResult_) {
         return;
+    }
+
+    std::shared_ptr<QTemporaryDir> tempSnapDir;
+    QString effectiveSearchPath = searchPath_;
+    if (targetView && targetView->hasEdits()) {
+        const bool reuseSnap = searchSnapDir_ && searchSnapDir_->isValid()
+            && searchSnapLeft_ == searchTargetLeft_
+            && !searchSnapPath_.isEmpty()
+            && QFileInfo::exists(searchSnapPath_);
+        if (!reuseSnap) {
+            auto freshDir = std::make_shared<QTemporaryDir>();
+            if (!freshDir->isValid()) {
+                searchBar_->setStatusMessage(text("无法创建临时目录以搜索未保存修改"), true);
+                return;
+            }
+            const QString snapPath = freshDir->filePath(QStringLiteral("search_edited.bin"));
+            QString snapErr;
+            if (!targetView->writeSnapshot(snapPath, &snapErr)) {
+                searchBar_->setStatusMessage(snapErr.isEmpty() ? text("准备未保存搜索内容失败") : snapErr, true);
+                return;
+            }
+            searchSnapDir_ = freshDir;
+            searchSnapPath_ = snapPath;
+            searchSnapLeft_ = searchTargetLeft_;
+        }
+        tempSnapDir = searchSnapDir_;
+        effectiveSearchPath = searchSnapPath_;
+        const quint64 snapSize = static_cast<quint64>(QFileInfo(effectiveSearchPath).size());
+        const quint64 available = snapSize >= searchBaseOffset_ ? (snapSize - searchBaseOffset_) : 0;
+        searchEndOffset_ = lastOptions_.compareLength == 0
+            ? snapSize
+            : searchBaseOffset_ + qMin(lastOptions_.compareLength, available);
     }
 
     quint64 startOffset = searchBaseOffset_;
@@ -169,12 +205,12 @@ void BinaryComparePage::beginSearch(bool repeat, bool backwards)
                           + searchDescription_);
 
     auto resultBox = std::make_shared<binsearch::SearchResult>();
-    const QString path = searchPath_;
+    const QString path = effectiveSearchPath;
     const QByteArray pattern = searchPattern_;
     const QByteArray mask = searchMask_;
     const bool targetLeft = searchTargetLeft_;
     searchTaskHost_->start(
-        [path, pattern, mask, startOffset, endOffset, backwards, targetLeft, resultBox](
+        [path, tempSnapDir, pattern, mask, startOffset, endOffset, backwards, targetLeft, resultBox](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter& report) {
             const binsearch::CancelCallback cancel = [&canceled]() {
@@ -253,16 +289,28 @@ void BinaryComparePage::replaceSearchResult()
     HexViewWidget* view = searchTargetLeft_ ? leftHexEdit_ : rightHexEdit_;
     QByteArray replacement;
     QString error;
-    if (!HexSearchBar::parseHexPattern(searchBar_->replacementText(), &replacement, &error)) {
-        searchBar_->setStatusMessage(error, true);
-        return;
-    }
-    if (replacement.size() != searchPattern_.size()) {
-        searchBar_->setStatusMessage(text("替换当前仅支持等长字节"), true);
-        return;
+    const QString rawReplacement = searchBar_->replacementText();
+    if (searchBar_->isHexFormat()) {
+        if (!HexSearchBar::parseHexPattern(rawReplacement, &replacement, &error)) {
+            searchBar_->setStatusMessage(error, true);
+            return;
+        }
+        if (replacement.size() != searchPattern_.size()) {
+            searchBar_->setStatusMessage(text("十六进制替换当前仅支持等长字节"), true);
+            return;
+        }
+    } else {
+        replacement = rawReplacement.toUtf8();
+        if (replacement.isEmpty()) {
+            searchBar_->setStatusMessage(text("替换文本不能为空（如需删除请使用全部替换）"), true);
+            return;
+        }
     }
     const quint64 logicalOffset = lastSearchOffset_ - searchBaseOffset_;
-    if (!view->replaceBytes(logicalOffset, replacement)) {
+    const bool ok = (replacement.size() == searchPattern_.size())
+        ? view->replaceBytes(logicalOffset, replacement)
+        : view->replaceRange(logicalOffset, static_cast<quint64>(searchPattern_.size()), replacement);
+    if (!ok) {
         searchBar_->setStatusMessage(text("匹配范围已失效，请重新搜索"), true);
         hasSearchResult_ = false;
         setRunning(false);
@@ -287,10 +335,14 @@ void BinaryComparePage::replaceAllSearch()
     const QString input = searchBar_->replacementText();
     QByteArray replacement;
     QString error;
-    if (!input.trimmed().isEmpty()
-            && !HexSearchBar::parseHexPattern(input, &replacement, &error)) {
-        searchBar_->setStatusMessage(error, true);
-        return;
+    if (searchBar_->isHexFormat()) {
+        if (!input.trimmed().isEmpty()
+                && !HexSearchBar::parseHexPattern(input, &replacement, &error)) {
+            searchBar_->setStatusMessage(error, true);
+            return;
+        }
+    } else {
+        replacement = input.toUtf8();
     }
     const QString sideName = searchTargetLeft_ ? text("左侧 A") : text("右侧 B");
     if (QMessageBox::question(this,

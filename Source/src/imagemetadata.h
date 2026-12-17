@@ -15,6 +15,7 @@ struct ImageMetadata {
     QString format;
     int width = 0;
     int height = 0;
+    int pageCount = 1;
     int bitDepth = 0;
     QString pixelFormat;
     bool hasAlpha = false;

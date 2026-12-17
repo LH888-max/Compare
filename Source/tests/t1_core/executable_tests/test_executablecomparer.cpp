@@ -97,30 +97,35 @@ int main(int argc, char* argv[])
                              == QStringLiteral("1.2.3.4")
                          && result.left.fields.value(QString::fromUtf8("文件说明"))
                              == QStringLiteral("Executable compare fixture A")
-                         && result.left.fields.contains(QString::fromUtf8("PE/COFF/节数量"))
-                         && result.left.fields.contains(QString::fromUtf8("PE/Optional/入口点"))
-                         && result.left.fields.contains(QString::fromUtf8("PE/Optional/镜像大小（字节）"))
-                         && result.left.fields.contains(QString::fromUtf8("PE/Section/1/名称"))
-                         && result.left.fields.contains(QString::fromUtf8("PE/Optional/Data Directory/1/RVA"))
-                         && result.left.fields.contains(QString::fromUtf8("PE/Import/导入 DLL 数量"))
-                         && result.left.fields.contains(QString::fromUtf8("PE/Import/导入 DLL 列表"))
-                         && result.left.fields.contains(QString::fromUtf8("PE/Signature/数字签名")),
-                         "version fields, PE headers, import table, and signature fields should be extracted");
+                         && result.left.fields.contains(QString::fromUtf8("节数量"))
+                         && result.left.fields.contains(QString::fromUtf8("入口点"))
+                         && result.left.fields.contains(QString::fromUtf8("镜像大小（字节）"))
+                         && result.left.fields.contains(QString::fromUtf8("节 [.text] 虚拟大小"))
+                         && !result.left.fields.contains(QString::fromUtf8("PE/Section/1/名称"))
+                         && result.left.fields.contains(QString::fromUtf8("导入 DLL 数量"))
+                         && result.left.fields.contains(QString::fromUtf8("导入函数总数"))
+                         && result.left.fields.contains(QString::fromUtf8("导入 DLL 列表"))
+                         && !result.left.imports.isEmpty()
+                         && result.left.fields.contains(QString::fromUtf8("数字签名")),
+                         "version fields, clean PE headers, name-aligned sections, structured import functions, and signature fields should be extracted");
 #ifdef Q_OS_WIN
     const QString kernel32 = QStringLiteral("C:/Windows/System32/kernel32.dll");
     if (QFileInfo::exists(kernel32)) {
         const auto k32Res = executablecompare::compareExecutables(kernel32, kernel32);
         failures += !require(k32Res.ok && k32Res.equal
-                                 && k32Res.left.fields.contains(QString::fromUtf8("PE/Export/导出数量"))
-                                 && k32Res.left.fields.contains(QString::fromUtf8("PE/Export/模块名"))
-                                 && k32Res.left.fields.contains(QString::fromUtf8("PE/Export/序号基址"))
-                                 && k32Res.left.fields.contains(QString::fromUtf8("PE/Export/按名导出数"))
-                                 && k32Res.left.fields.contains(QString::fromUtf8("PE/Export/导出符号"))
-                                 && k32Res.left.fields.value(QString::fromUtf8("PE/Export/导出符号"))
-                                        .contains(QStringLiteral("(#"))
-                                 && k32Res.left.fields.value(QString::fromUtf8("PE/Export/导出符号摘要 SHA-256"))
+                                 && k32Res.left.fields.contains(QString::fromUtf8("导出数量"))
+                                 && k32Res.left.fields.contains(QString::fromUtf8("导出模块名"))
+                                 && k32Res.left.fields.contains(QString::fromUtf8("导出序号基址"))
+                                 && k32Res.left.fields.contains(QString::fromUtf8("按名导出数"))
+                                 && k32Res.left.exports.size() > 100
+                                 && k32Res.left.fields.value(QString::fromUtf8("导出符号摘要 SHA-256"))
                                         .size() == 64,
-                             "Windows system DLL should expose deep PE export table metadata, ordinals, and SHA-256 digest");
+                             "Windows system DLL should expose full structured PE export symbols, ordinals, and SHA-256 digest");
+        const auto k32VsSelf = executablecompare::compareExecutables(kernel32, leftPath);
+        failures += !require(k32VsSelf.ok && !k32VsSelf.equal
+                                 && !k32VsSelf.exportDifferences.isEmpty()
+                                 && !k32VsSelf.importDifferences.isEmpty(),
+                             "comparing two different PE modules should produce function-level export and import differences");
     }
     const QString ntoskrnl = QStringLiteral("C:/Windows/System32/ntoskrnl.exe");
     if (QFileInfo::exists(ntoskrnl)) {
@@ -130,9 +135,9 @@ int main(int argc, char* argv[])
                                  && !sigInfo.subjectName.isEmpty()
                                  && !sigInfo.issuerName.isEmpty()
                                  && sigInfo.thumbprintSha1.size() == 40
-                                 && ntRes.left.fields.contains(QString::fromUtf8("PE/Signature/签名者主题"))
-                                 && ntRes.left.fields.contains(QString::fromUtf8("PE/Signature/颁发者"))
-                                 && ntRes.left.fields.contains(QString::fromUtf8("PE/Signature/证书指纹 SHA-1")),
+                                 && ntRes.left.fields.contains(QString::fromUtf8("签名者主题"))
+                                 && ntRes.left.fields.contains(QString::fromUtf8("颁发者"))
+                                 && ntRes.left.fields.contains(QString::fromUtf8("证书指纹 SHA-1")),
                              "embedded-signed Windows kernel PE should expose Authenticode signer subject, issuer, and SHA-1 thumbprint");
     }
     const auto unsignedSig = executablecompare::inspectAuthenticodeSignature(leftPath);
