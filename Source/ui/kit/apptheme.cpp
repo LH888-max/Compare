@@ -29,6 +29,7 @@ namespace {
 constexpr const char* kThemeModeKey = settingsstore::kThemeMode;
 constexpr const char* kAccentModeKey = settingsstore::kAccentMode;
 constexpr const char* kClassicMenuKey = settingsstore::kClassicMenu;
+constexpr const char* kSmoothScrollKey = "ui/smoothScrolling";
 constexpr const char* kStartupPageKey = settingsstore::kStartupPage;
 constexpr const char* kMonoFontKey = settingsstore::kMonoFontFamily;
 constexpr const char* kMonoSizeKey = settingsstore::kMonoFontSize;
@@ -43,6 +44,8 @@ struct ThemeCache {
     bool tokensValid[2] = {false, false};
     Tokens tkCache[2];
     bool monoMetaValid = false;
+    bool smoothValid = false;
+    bool smoothEnabled = true;
     QString monoFamily;
     int monoSize = -1;
     QString resolvedMono;
@@ -321,6 +324,27 @@ void setStartupPage(const QString& page)
     QSettings settings = settingsstore::open();
     settings.setValue(QString::fromLatin1(kStartupPageKey), normalizeStartupPage(page));
     settings.sync();
+}
+
+bool smoothScrolling()
+{
+    ThemeCache& c = themeCache();
+    if (!c.smoothValid) {
+        const QSettings settings = settingsstore::open();
+        c.smoothEnabled = settings.value(QString::fromLatin1(kSmoothScrollKey), true).toBool();
+        c.smoothValid = true;
+    }
+    return c.smoothEnabled;
+}
+
+void setSmoothScrolling(bool enabled)
+{
+    QSettings settings = settingsstore::open();
+    settings.setValue(QString::fromLatin1(kSmoothScrollKey), enabled);
+    settings.sync();
+    ThemeCache& c = themeCache();
+    c.smoothEnabled = enabled;
+    c.smoothValid = true;
 }
 
 QString monoFontFamily()

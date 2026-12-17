@@ -1,5 +1,6 @@
 #include "workflowux.h"
 #include "apptheme.h"
+#include "pathhistory.h"
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
@@ -498,6 +499,7 @@ void configurePathField(QLabel* label,
     edit->setProperty("sessionPathEdit", true);
     edit->setAccessibleName(accessibleName);
     edit->setAccessibleDescription(text("输入路径，或使用旁边的浏览按钮选择。"));
+    pathhistory::install(edit);
     configureBrowseButton(browse, accessibleName);
 }
 

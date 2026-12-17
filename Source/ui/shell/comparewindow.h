@@ -10,22 +10,27 @@
 #include <QStringList>
 #include <QVariant>
 #include <QVector>
+#include <functional>
 
+class DropOverlay;
 class IWorkflowPage;
 class QAction;
 class QCloseEvent;
 class QDragEnterEvent;
+class QDragLeaveEvent;
 class QDropEvent;
 class QEvent;
 class QLabel;
 class QMenu;
 class QMenuBar;
+class QResizeEvent;
 class QShowEvent;
 class QStackedWidget;
 class QTabBar;
 class QTimer;
 class QWidget;
 class TitleBar;
+class ToastWidget;
 
 namespace bincompare {
 struct WorkflowSession;
@@ -91,7 +96,9 @@ protected:
     void closeEvent(QCloseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dragMoveEvent(QDragMoveEvent* event) override;
+    void dragLeaveEvent(QDragLeaveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private slots:
@@ -248,6 +255,10 @@ private:
     void ensureNativeFrame();
     void syncMenus();
     void openQuickSwitch();
+    void showToast(const QString& message,
+                   const QString& actionText = QString(),
+                   std::function<void()> onAction = {});
+    void updateTabSpinners();
     void showStatus(const QString& message, int timeoutMs = 0);
     void clearStatus();
     QLabel* activeStatusLabel() const;
@@ -300,6 +311,10 @@ private:
     bool restoringSessionState_ = false;
     bool closePending_ = false;
     bool nativeStyleApplied_ = false;
+    DropOverlay* dropOverlay_ = nullptr;
+    ToastWidget* toastWidget_ = nullptr;
+    QTimer* tabSpinnerTimer_ = nullptr;
+    int tabSpinnerAngle_ = 0;
     QTimer* statusRestoreTimer_ = nullptr;
     QPointer<QLabel> savedStatusLabel_;
     QString savedStatusText_;

@@ -1,4 +1,6 @@
 #include "comparewindow_internal.h"
+#include "dropoverlay.h"
+#include "toastwidget.h"
 #include <QClipboard>
 
 using namespace comparewindow_detail;
@@ -539,6 +541,11 @@ CompareWindow::CompareWindow(QWidget* parent)
     workspaceShellLayout->addWidget(classicMenuBar_);
     workspaceShellLayout->addWidget(workflowStack_, 1);
     setCentralWidget(workspaceShell);
+    dropOverlay_ = new DropOverlay(workflowStack_);
+    toastWidget_ = new ToastWidget(workspaceShell);
+    tabSpinnerTimer_ = new QTimer(this);
+    tabSpinnerTimer_->setInterval(120);
+    connect(tabSpinnerTimer_, &QTimer::timeout, this, &CompareWindow::updateTabSpinners);
 
     connect(sessionTabs_, &QTabBar::currentChanged, this, [this](int index) {
         if (!synchronizingSessionTabs_ && index >= 0) {

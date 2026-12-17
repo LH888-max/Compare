@@ -40,6 +40,7 @@ private:
     QStackedWidget* pageStack_;
     QComboBox* themeCombo_;
     QComboBox* accentCombo_;
+    QCheckBox* smoothScrollCheck_ = nullptr;
     QComboBox* startupCombo_;
     QComboBox* monoFamilyCombo_;
     QSlider* monoSizeSlider_;

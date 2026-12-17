@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 6.5.0.0 LANGUAGES CXX RC)
+project(Compare VERSION 6.6.0.0 LANGUAGES CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -310,9 +310,13 @@ add_library(bfc_ui_kit STATIC
     ui/kit/apptheme_qss.cpp
     ui/kit/diffoverviewwidget.cpp
     ui/kit/diffoverviewwidget.h
+    ui/kit/dropoverlay.cpp
+    ui/kit/dropoverlay.h
     ui/kit/iworkflowpage.h
     ui/kit/pairedresultview.cpp
     ui/kit/pairedresultview.h
+    ui/kit/pathhistory.cpp
+    ui/kit/pathhistory.h
     ui/kit/preferencesbus.cpp
     ui/kit/preferencesbus.h
     ui/kit/printbus.cpp
@@ -323,8 +327,12 @@ add_library(bfc_ui_kit STATIC
     ui/kit/sessiondefaults.h
     ui/kit/settingsstore.cpp
     ui/kit/settingsstore.h
+    ui/kit/smoothscroll.cpp
+    ui/kit/smoothscroll.h
     ui/kit/titlebar.cpp
     ui/kit/titlebar.h
+    ui/kit/toastwidget.cpp
+    ui/kit/toastwidget.h
     ui/kit/workflowfactory.cpp
     ui/kit/workflowfactory.h
     ui/kit/workflowux.cpp

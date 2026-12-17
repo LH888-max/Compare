@@ -2,6 +2,7 @@
 #include "pairedresultview_overview.h"
 #include "apptheme.h"
 #include "responsivecommandbar.h"
+#include "smoothscroll.h"
 #include "workflowux.h"
 
 #include <QAbstractItemModel>
@@ -334,6 +335,8 @@ PairedResultView::PairedResultView(QWidget* parent)
 
     configureTable(leftView_);
     configureTable(rightView_);
+    smoothscroll::install(leftView_);
+    smoothscroll::install(rightView_);
     leftView_->setProperty("pairedSide", 1);
     rightView_->setProperty("pairedSide", 2);
 
@@ -557,8 +560,15 @@ bool PairedResultView::selectRow(int row)
     const QModelIndex index = model_->index(row, 0);
     leftView_->setCurrentIndex(index);
     leftView_->selectRow(row);
+    const int prevVal = leftView_->verticalScrollBar()->value();
     leftView_->scrollTo(index, QAbstractItemView::PositionAtCenter);
-    rightView_->scrollTo(index, QAbstractItemView::PositionAtCenter);
+    const int targetVal = leftView_->verticalScrollBar()->value();
+    if (prevVal != targetVal && apptheme::smoothScrolling()) {
+        leftView_->verticalScrollBar()->setValue(prevVal);
+        smoothscroll::animateTo(leftView_->verticalScrollBar(), targetVal);
+    } else {
+        rightView_->scrollTo(index, QAbstractItemView::PositionAtCenter);
+    }
     updateNavigationLabel();
     return true;
 }

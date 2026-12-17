@@ -1,4 +1,5 @@
 #include "comparewindow_internal.h"
+#include "dropoverlay.h"
 #include "workflowrouter.h"
 
 using namespace comparewindow_detail;
@@ -12,6 +13,10 @@ void CompareWindow::dragEnterEvent(QDragEnterEvent* event)
     }
     if (event->mimeData()->hasUrls()) {
         event->acceptProposedAction();
+        if (dropOverlay_ && workflowStack_) {
+            const QPoint local = workflowStack_->mapFromGlobal(mapToGlobal(event->position().toPoint()));
+            dropOverlay_->showForPosition(local, event->mimeData()->urls().size());
+        }
         return;
     }
     event->ignore();
@@ -21,18 +26,30 @@ void CompareWindow::dragMoveEvent(QDragMoveEvent* event)
 {
     auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr);
     if (wf && wf->rejectBusyDrop()) {
+        if (dropOverlay_) dropOverlay_->hideOverlay();
         event->ignore();
         return;
     }
     if (event->mimeData()->hasUrls()) {
         event->acceptProposedAction();
+        if (dropOverlay_ && workflowStack_) {
+            const QPoint local = workflowStack_->mapFromGlobal(mapToGlobal(event->position().toPoint()));
+            dropOverlay_->showForPosition(local, event->mimeData()->urls().size());
+        }
         return;
     }
     event->ignore();
 }
 
+void CompareWindow::dragLeaveEvent(QDragLeaveEvent* event)
+{
+    if (dropOverlay_) dropOverlay_->hideOverlay();
+    QMainWindow::dragLeaveEvent(event);
+}
+
 void CompareWindow::dropEvent(QDropEvent* event)
 {
+    if (dropOverlay_) dropOverlay_->hideOverlay();
     if (!event->mimeData()->hasUrls()) {
         event->ignore();
         return;

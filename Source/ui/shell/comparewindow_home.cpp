@@ -521,6 +521,15 @@ void CompareWindow::showCmdPalette()
     items.append({QStringLiteral("theme_dark"), text("主题：切换为现代深色"), text("外观与配置"),
                   QStringLiteral("zt ss dark"), QString(), apptheme::IconId::Moon,
                   [this]() { setThemeMode(QStringLiteral("dark")); }});
+    const bool smoothOn = apptheme::smoothScrolling();
+    items.append({QStringLiteral("toggle_smooth_scroll"),
+                  smoothOn ? text("滚动手感：关闭平滑滚动") : text("滚动手感：开启平滑滚动"),
+                  text("外观与配置"), QStringLiteral("gd ph smooth scroll"), QString(),
+                  apptheme::IconId::Settings,
+                  [this, smoothOn]() {
+        apptheme::setSmoothScrolling(!smoothOn);
+        showToast(!smoothOn ? text("已开启平滑滚动与差异缓动跳转") : text("已关闭平滑滚动"));
+    }});
 
     if (nextFileAction_ && nextFileAction_->isEnabled()) {
         items.append({QStringLiteral("child_next"), text("下一差异文件（父文件夹）"), text("子会话导航"),

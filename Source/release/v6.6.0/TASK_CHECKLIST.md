@@ -1,0 +1,9 @@
+# v6.6.0 正式发布与验收清单
+
+- [x] **v6.6.0-1（P0 路由、表格、文本与三方合并硬伤清零）**：修复 `.docx`/`.pdf`/`.svg` 路由与跨类拖放、3 路径三方启动；修复 1.3 MB HTML 闪退、14.3 MB `.xlsx` 打不开、120 列公式漏差、30 MB CSV 引号拒读与 GBK CSV 截停；修复 1 MB 单行 JS 与 160 KB 尾 GBK 阻塞、Win-1252 白板、PDF/DOCX 提取与 55 MB 大日志流式提速（`0.27s`）；修复三方合并自动启动、路径栏对齐与密集冲突漏报
+- [x] **v6.6.0-2（文件夹、二进制、图片与 4 查看器硬伤清零）**：文件夹默认大小+时间（2s）快比、单锁文件局部 `ReadError`、`.compare_backup` 排除与 `FolderMerge` 7 项高危修复；二进制取消永久熔断并支持邻近重对齐与 UTF-8/16 解码；图片 24 MP 显著区域不塌缩、多页 TIFF/GIF 逐页比对、顶对齐与透明像素忽略；Media/Archive/Registry/PE 四查看器全部硬伤清零并通过 18 项独立对抗审计整改
+- [x] **v6.6.0-3（Content-First 空间瘦身、列宽纠偏与配色语义统一）**：全 11 页顶部 Chrome 压缩至 2 排，Image 改默认 2 上 1 下（可切三栏）、Table 工作表迁底栏且详情默认折叠、Binary 折叠静态图例、Folder 根藏面包屑且行高 `22px`；`SessionTabBar` 根治激活标签首字被吞；取消全局末列强拉并消除 PE/Media/Registry 重复键列；清零满屏薄荷绿与右侧 `Equal` 误涂并统一 4 查看器用户调色盘
+- [x] **v6.6.0-4（Fluent 2.0 丝滑体验底座）**：Win11 Mica Alt 无缝标签带、6px→10px 悬停展宽细滚动条、22px 过滤胶囊、60/120Hz 平滑滚动与 `F7`/`F8` 缓动跳转（含设置开关）、浮层查找卡片、全 11 页紧凑路径历史下拉、双侧发光拖放遮罩、可撤销关闭标签 Toast、标签后台旋转进度环、总览条悬停快览气泡与 `Ctrl+K` 子序列模糊匹配
+- [x] **L2 空树清洁构建与门禁全绿**：空树 `Toolchain (3.17s) → Configure (8.77s, A5+A6+SelfTest 14/14+Ratchet 17/17+LineCeilings 328 prod files / 0 legacy ceilings) → Release Build (520 targets, 261.69s, HEADER_DEPENDENCIES_READY)`，`Tests_QtAssertion_Floor = 3028 >= 2847`，`Tests_RequireAssertion_Floor = 1863 >= 1674`，全部 15 条棘轮 `0/0`；`gate.ps1 -Mode Full -OffscreenTests` 55/55 全绿（`113.20s`），`QmlLint`（`3.62s`），`Install-Audit`（`211` 文件、`125,390,062` 字节、`25` 直接/`19` app-local 零违规），全部 `RevertCheck` 回滚必红校验通过
+- [x] **716 MB `_real_samples/` 全库 100% 实测验收**：CLI 实测 `96/96` 全通过，11/11 目录覆盖率 `3,133 / 3,133`（`100.0%`）；全 11 类工作流 `44/44` 轮 100%/150% 物理桌面实窗验收全部通过且 `stderr=empty`
+- [x] **正式封包、clean-PATH 验机与双远端同步**：`package_release.ps1`（`Stage → Publish → FormalAudit`，零 ZIP）与最终目录 `Final_Releases/v6.6.0_20261217_210000/Compare` clean-PATH CLI/GUI 100%/150% 实窗验收通过；更新 `Final_Releases/LATEST.txt`、两份 README、`CHANGELOG.md`、`ITERATION_PLAN.md`，清理构建目录，合入 `main`、清理旧特性分支、打 Tag `v6.6.0` 并推送双远端

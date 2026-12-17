@@ -2181,6 +2181,55 @@ void WindowTests::binaryAutoCompare()
 }
 
 
+void WindowTests::fluentExperience()
+{
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    QCoreApplication::processEvents();
+
+    // 1. Fluent 2.0 QSS tokens: hover-expanding scrollbar + 22px pill + floating find card
+    const QString qss = window.styleSheet();
+    QVERIFY(qss.contains(QStringLiteral("QScrollBar::handle:vertical:hover")));
+    QVERIFY(qss.contains(QStringLiteral("min-height: 22px; max-height: 22px; border-radius: 11px;")));
+    QVERIFY(qss.contains(QStringLiteral("QFrame#textFindBar, QFrame#hexSearchBar")));
+
+    // 2. DropOverlay & ToastWidget exist
+    QWidget* dropOverlay = window.findChild<QWidget*>(QStringLiteral("compareDropOverlay"));
+    QFrame* toast = window.findChild<QFrame*>(QStringLiteral("compareToast"));
+    QPushButton* toastUndo = window.findChild<QPushButton*>(QStringLiteral("compareToastAction"));
+    QVERIFY(dropOverlay != nullptr);
+    QVERIFY(toast != nullptr);
+    QVERIFY(toastUndo != nullptr);
+
+    // 3. Path history action installed on workflow path fields
+    window.launchWorkflow(QStringLiteral("binary"));
+    QCoreApplication::processEvents();
+    QLineEdit* leftPath = window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
+    QVERIFY(leftPath != nullptr);
+    QVERIFY(leftPath->findChild<QAction*>(QStringLiteral("pathHistoryAction")) != nullptr);
+
+    // 4. Closing a tab shows undoable Toast; clicking Undo reopens the tab
+    QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(tabs != nullptr && tabs->count() == 1);
+    emit tabs->tabCloseRequested(0);
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->count(), 0);
+    QVERIFY(toast->isVisible());
+    QVERIFY(toastUndo->isVisible());
+    toastUndo->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->count(), 1);
+    QVERIFY(!toast->isVisible());
+
+    // 5. SettingsDialog smooth scrolling toggle persists via apptheme::smoothScrolling()
+    const bool prevSmooth = apptheme::smoothScrolling();
+    apptheme::setSmoothScrolling(!prevSmooth);
+    QCOMPARE(apptheme::smoothScrolling(), !prevSmooth);
+    apptheme::setSmoothScrolling(prevSmooth);
+    QCOMPARE(apptheme::smoothScrolling(), prevSmooth);
+}
+
 int main(int argc, char** argv)
 {
     bfctest::BfcUiTestApp uiApp(argc, argv);

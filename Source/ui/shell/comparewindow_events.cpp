@@ -1,4 +1,9 @@
 #include "comparewindow_internal.h"
+#include "dropoverlay.h"
+#include "toastwidget.h"
+
+#include <QPainter>
+#include <QPen>
 
 using namespace comparewindow_detail;
 
@@ -68,6 +73,11 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
         QDragEnterEvent* drag = static_cast<QDragEnterEvent*>(event);
         if (drag->mimeData()->hasUrls()) {
             drag->acceptProposedAction();
+            if (dropOverlay_ && workflowStack_) {
+                const QPoint local = workflowStack_->mapFromGlobal(
+                    target->mapToGlobal(drag->position().toPoint()));
+                dropOverlay_->showForPosition(local, drag->mimeData()->urls().size());
+            }
             showStatus(text("可以在当前页面释放本地文件或文件夹。"));
             return true;
         }
@@ -75,11 +85,17 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
         QDragMoveEvent* drag = static_cast<QDragMoveEvent*>(event);
         if (drag->mimeData()->hasUrls()) {
             drag->acceptProposedAction();
+            if (dropOverlay_ && workflowStack_) {
+                const QPoint local = workflowStack_->mapFromGlobal(
+                    target->mapToGlobal(drag->position().toPoint()));
+                dropOverlay_->showForPosition(local, drag->mimeData()->urls().size());
+            }
             showStatus(text("松开以载入比较输入。"));
             return true;
         }
     } else if (event->type() == QEvent::Drop) {
         QDropEvent* drop = static_cast<QDropEvent*>(event);
+        if (dropOverlay_) dropOverlay_->hideOverlay();
         if (drop->mimeData()->hasUrls()) {
             QVariantList urls;
             for (const QUrl& url : drop->mimeData()->urls()) {
@@ -90,9 +106,60 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
             return true;
         }
     } else if (event->type() == QEvent::DragLeave) {
+        if (dropOverlay_) dropOverlay_->hideOverlay();
         clearStatus();
     }
     return QMainWindow::eventFilter(watched, event);
+}
+
+void CompareWindow::resizeEvent(QResizeEvent* event)
+{
+    QMainWindow::resizeEvent(event);
+    if (toastWidget_ && toastWidget_->isVisible()) {
+        toastWidget_->reposition();
+    }
+    if (dropOverlay_ && dropOverlay_->isVisible() && workflowStack_) {
+        dropOverlay_->setGeometry(workflowStack_->rect());
+    }
+}
+
+void CompareWindow::showToast(const QString& message,
+                              const QString& actionText,
+                              std::function<void()> onAction)
+{
+    if (toastWidget_) {
+        toastWidget_->showMessage(message, actionText, std::move(onAction));
+    }
+}
+
+void CompareWindow::updateTabSpinners()
+{
+    if (!sessionTabs_) return;
+    bool anyBusy = false;
+    tabSpinnerAngle_ = (tabSpinnerAngle_ + 36) % 360;
+    const QColor accent = apptheme::accentColor(apptheme::isDark());
+    QPixmap pm(14, 14);
+    pm.fill(Qt::transparent);
+    {
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        QPen pen(accent, 2.0, Qt::SolidLine, Qt::RoundCap);
+        p.setPen(pen);
+        p.drawArc(QRectF(2.0, 2.0, 10.0, 10.0), -tabSpinnerAngle_ * 16, 250 * 16);
+    }
+    const QIcon spinIcon(pm);
+    for (int i = 0; i < sessions_.size() && i < sessionTabs_->count(); ++i) {
+        if (taskRunning(sessions_.at(i))) {
+            anyBusy = true;
+            sessionTabs_->setTabIcon(i, spinIcon);
+        } else if (!sessionTabs_->tabIcon(i).isNull()) {
+            sessionTabs_->setTabIcon(i, QIcon());
+        }
+    }
+    if (tabSpinnerTimer_) {
+        if (anyBusy && !tabSpinnerTimer_->isActive()) tabSpinnerTimer_->start();
+        else if (!anyBusy && tabSpinnerTimer_->isActive()) tabSpinnerTimer_->stop();
+    }
 }
 
 void CompareWindow::closeEvent(QCloseEvent* event)

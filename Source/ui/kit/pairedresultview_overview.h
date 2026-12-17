@@ -10,6 +10,7 @@
 #include <QPainter>
 #include <QScrollBar>
 #include <QTableView>
+#include <QToolTip>
 #include <QVector>
 #include <QWidget>
 
@@ -28,6 +29,7 @@ public:
         : QWidget(parent), view_(view), model_(nullptr), role_(Qt::UserRole + 1)
     {
         setFixedWidth(18);
+        setMouseTracking(true);
         setCursor(Qt::PointingHandCursor);
         setAccessibleName(QString::fromUtf8("差异概览"));
         setToolTip(QString::fromUtf8("差异概览：点击色块跳转到对应差异"));
@@ -116,28 +118,29 @@ protected:
         }
     }
 
+    void mouseMoveEvent(QMouseEvent* event) override
+    {
+        if (!model_ || totalRows_ <= 0 || diffEntries_.isEmpty()) {
+            return;
+        }
+        const int bestRow = nearestDiffRow(event->position().toPoint().y());
+        if (bestRow >= 0) {
+            const QString c0 = model_->index(bestRow, 0).data().toString().trimmed();
+            const QString c1 = model_->columnCount() > 1
+                ? model_->index(bestRow, 1).data().toString().trimmed() : QString();
+            QString preview = QString::fromUtf8("第 %1 行").arg(bestRow + 1);
+            if (!c0.isEmpty()) preview += QString::fromUtf8(" · ") + c0.left(48);
+            if (!c1.isEmpty()) preview += QString::fromUtf8(" — ") + c1.left(64);
+            QToolTip::showText(event->globalPosition().toPoint(), preview, this);
+        }
+    }
+
     void mousePressEvent(QMouseEvent* event) override
     {
         if (!model_ || event->button() != Qt::LeftButton || totalRows_ <= 0 || diffEntries_.isEmpty()) {
             return;
         }
-        const QRect lane = rect().adjusted(5, 2, -5, -2);
-        const int approximate = qBound(0,
-            static_cast<int>(qint64(event->position().toPoint().y() - lane.top()) * totalRows_
-                / (std::max)(1, lane.height())),
-            totalRows_ - 1);
-        auto it = std::lower_bound(diffEntries_.cbegin(), diffEntries_.cend(), approximate,
-                                   [](const OverviewEntry& e, int target) { return e.row < target; });
-        int bestRow = -1;
-        if (it == diffEntries_.cbegin()) {
-            bestRow = it->row;
-        } else if (it == diffEntries_.cend()) {
-            bestRow = diffEntries_.last().row;
-        } else {
-            const int hi = it->row;
-            const int lo = (it - 1)->row;
-            bestRow = (approximate - lo <= hi - approximate) ? lo : hi;
-        }
+        const int bestRow = nearestDiffRow(event->position().toPoint().y());
         if (bestRow >= 0) {
             const QModelIndex index = model_->index(bestRow, 0);
             view_->setCurrentIndex(index);
@@ -147,6 +150,21 @@ protected:
     }
 
 private:
+    int nearestDiffRow(int yPos) const
+    {
+        const QRect lane = rect().adjusted(5, 2, -5, -2);
+        const int approximate = qBound(0,
+            static_cast<int>(qint64(yPos - lane.top()) * totalRows_
+                / (std::max)(1, lane.height())),
+            totalRows_ - 1);
+        auto it = std::lower_bound(diffEntries_.cbegin(), diffEntries_.cend(), approximate,
+                                   [](const OverviewEntry& e, int target) { return e.row < target; });
+        if (it == diffEntries_.cbegin()) return it->row;
+        if (it == diffEntries_.cend()) return diffEntries_.last().row;
+        const int hi = it->row;
+        const int lo = (it - 1)->row;
+        return (approximate - lo <= hi - approximate) ? lo : hi;
+    }
     QTableView* view_;
     QAbstractItemModel* model_;
     int role_;

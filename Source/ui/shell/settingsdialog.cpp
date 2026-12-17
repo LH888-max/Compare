@@ -147,6 +147,12 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     accentCombo_->setAccessibleName(text("强调色模式"));
     accentCombo_->setToolTip(text("选择品牌湛蓝或跟随 Windows 11 系统强调色。"));
     themeForm->addRow(text("强调色："), accentCombo_);
+
+    smoothScrollCheck_ = new QCheckBox(text("启用 60/120Hz 平滑滚动与 F7/F8 差异缓动跳转"), themeCard);
+    smoothScrollCheck_->setObjectName(QStringLiteral("settingsSmoothScroll"));
+    smoothScrollCheck_->setChecked(apptheme::smoothScrolling());
+    smoothScrollCheck_->setToolTip(text("开启后滚轮滚动与差异跳转使用平滑缓动动画；关闭后立即定位。"));
+    themeForm->addRow(text("滚动手感："), smoothScrollCheck_);
     themeCardLayout->addLayout(themeForm);
     appearanceLayout->addWidget(themeCard);
 
@@ -558,6 +564,9 @@ void SettingsDialog::saveAppearanceSettings()
     }
     if (accentCombo_) {
         apptheme::setAccentMode(apptheme::parseAccentMode(accentCombo_->currentData().toString()));
+    }
+    if (smoothScrollCheck_) {
+        apptheme::setSmoothScrolling(smoothScrollCheck_->isChecked());
     }
     if (startupCombo_) {
         apptheme::setStartupPage(startupCombo_->currentData().toString());
