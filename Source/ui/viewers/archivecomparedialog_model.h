@@ -1,7 +1,9 @@
 #ifndef BFC_ARCHIVECOMPAREDIALOG_MODEL_H
 #define BFC_ARCHIVECOMPAREDIALOG_MODEL_H
 
+#include "apptheme.h"
 #include "archivecomparer.h"
+#include "pairedresultview.h"
 
 #include <QAbstractTableModel>
 #include <QApplication>
@@ -121,7 +123,21 @@ public:
             }
             return QVariant();
         }
+        if (role == PairedResultView::OverviewColorRole) {
+            if (difference.status == archivecompare::Equal) return QVariant();
+            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+            if (difference.status == archivecompare::LeftOnly) {
+                return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark).darker(dark ? 65 : 135);
+            }
+            if (difference.status == archivecompare::RightOnly) {
+                return apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark).darker(dark ? 65 : 135);
+            }
+            return apptheme::diffColor(apptheme::DiffColorRole::Different, dark).darker(dark ? 65 : 135);
+        }
         if (role == Qt::BackgroundRole) {
+            if (difference.status == archivecompare::Equal) {
+                return QVariant();
+            }
             const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
             const bool missingLeft = !difference.hasLeft
                 && (index.column() == 2 || index.column() == 4 || index.column() == 6
@@ -132,10 +148,13 @@ public:
             if (missingLeft || missingRight) {
                 return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
             }
-            if (difference.status == archivecompare::Equal) {
-                return dark ? QColor(24, 48, 36) : QColor(225, 245, 230);
+            if (difference.status == archivecompare::LeftOnly) {
+                return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
             }
-            return dark ? QColor(62, 30, 36) : QColor(255, 225, 228);
+            if (difference.status == archivecompare::RightOnly) {
+                return apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark);
+            }
+            return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
         }
         if (role == Qt::UserRole) {
             return rows_.at(index.row());

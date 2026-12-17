@@ -127,11 +127,11 @@ public:
             QString prefix = QString::fromUtf8("● ");
             switch (badgeKind) {
             case PairedResultView::EqualBadge:
-                pillBg = dark ? QColor(22, 62, 44) : QColor(220, 252, 231);
-                pillBorder = dark ? QColor(34, 120, 78) : QColor(134, 239, 172);
-                dotColor = dark ? QColor(74, 222, 128) : QColor(22, 163, 74);
-                pillText = dark ? QColor(187, 247, 208) : QColor(21, 128, 61);
-                prefix = QString::fromUtf8("✓ ");
+                pillBg = dark ? QColor(34, 39, 50) : QColor(241, 245, 249);
+                pillBorder = dark ? QColor(56, 64, 80) : QColor(203, 213, 225);
+                dotColor = dark ? QColor(148, 163, 184) : QColor(100, 116, 139);
+                pillText = dark ? QColor(186, 198, 214) : QColor(71, 85, 105);
+                prefix = QStringLiteral("= ");
                 break;
             case PairedResultView::LeftBadge:
                 pillBg = dark ? QColor(28, 52, 86) : QColor(219, 234, 254);
@@ -277,9 +277,9 @@ void configureTable(QTableView* table)
     table->setWordWrap(false);
     table->setTextElideMode(Qt::ElideMiddle);
     table->verticalHeader()->setVisible(false);
-    table->verticalHeader()->setDefaultSectionSize(28);
-    table->horizontalHeader()->setMinimumSectionSize(48);
-    table->horizontalHeader()->setStretchLastSection(true);
+    table->verticalHeader()->setDefaultSectionSize(24);
+    table->horizontalHeader()->setMinimumSectionSize(44);
+    table->horizontalHeader()->setStretchLastSection(false);
     table->setItemDelegate(new ResultItemDelegate(table));
 }
 

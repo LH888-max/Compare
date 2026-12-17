@@ -171,6 +171,7 @@ private:
     QLineEdit* rightEdit_;
     QPushButton* leftButton_;
     QPushButton* rightButton_;
+    QWidget* sheetBar_ = nullptr;
     QLabel* xlsxSheetLabel_ = nullptr;
     QLabel* rightSheetLabel_ = nullptr;
     QComboBox* xlsxSheetCombo_;

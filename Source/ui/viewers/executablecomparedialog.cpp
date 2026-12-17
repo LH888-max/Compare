@@ -142,7 +142,7 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     pairedResults_->rightView()->setObjectName(QStringLiteral("executableRightResults"));
     model_->setObjectName(QStringLiteral("executableResultsModel"));
     pairedResults_->setModel(model_);
-    pairedResults_->setVisibleColumns({0, 1, 3}, {0, 2});
+    pairedResults_->setVisibleColumns({0, 1, 3}, {2});
     startButton_->setProperty("primaryAction", false);
     cancelButton_->setProperty("dangerAction", true);
     statusLabel_->setProperty("statusRole", true);
@@ -191,11 +191,11 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
 
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
-        view->setColumnWidth(0, 200);
+        view->setColumnWidth(0, 210);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
-        view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Interactive);
-        view->setColumnWidth(3, 84);
+        view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);
+        view->setColumnWidth(3, 68);
         connect(view, &QTableView::clicked, this, [this](const QModelIndex& idx) {
             if (idx.isValid() && model_->isGroupHeaderRow(idx.row())) {
                 model_->toggleGroupAtRow(idx.row());

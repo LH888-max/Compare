@@ -101,12 +101,12 @@ public:
             if (difference.kind == registrycompare::Equal) return QVariant();
             const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
             if (difference.kind == registrycompare::LeftOnly) {
-                return dark ? QColor(245, 158, 11) : QColor(217, 119, 6);
+                return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark).darker(dark ? 65 : 135);
             }
             if (difference.kind == registrycompare::RightOnly) {
-                return dark ? QColor(96, 165, 250) : QColor(37, 99, 235);
+                return apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark).darker(dark ? 65 : 135);
             }
-            return dark ? QColor(248, 113, 113) : QColor(239, 68, 68);
+            return apptheme::diffColor(apptheme::DiffColorRole::Different, dark).darker(dark ? 65 : 135);
         }
         if (role == Qt::BackgroundRole) {
             if (difference.kind == registrycompare::Equal) {
@@ -130,13 +130,10 @@ public:
             if (difference.kind == registrycompare::RightOnly) {
                 return apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark);
             }
-            const QColor changedRed = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
-            const QColor changedGreen = apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
-            if (typeChanged && index.column() == 2) return changedRed;
-            if (typeChanged && index.column() == 4) return changedGreen;
-            if (valueChanged && index.column() == 3) return changedRed;
-            if (valueChanged && index.column() == 5) return changedGreen;
-            return changedRed;
+            const QColor changedBg = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
+            if (typeChanged && (index.column() == 2 || index.column() == 4)) return changedBg;
+            if (valueChanged && (index.column() == 3 || index.column() == 5)) return changedBg;
+            return changedBg;
         }
         if (role == Qt::UserRole + 1) {
             return difference.kind != registrycompare::Equal;

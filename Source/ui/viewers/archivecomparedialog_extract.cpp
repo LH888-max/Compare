@@ -1,5 +1,6 @@
 #include "archivecomparedialog.h"
 
+#include "apptheme.h"
 #include "archiveextract.h"
 #include "asynctaskhost.h"
 #include "pairedresultview.h"
@@ -286,9 +287,9 @@ void ArchiveCompareDialog::rebuildTreeView()
 {
     treeView_->clear();
     const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-    const QColor diffBg = dark ? QColor(62, 30, 36) : QColor(255, 228, 232);
-    const QColor leftBg = dark ? QColor(56, 42, 22) : QColor(254, 243, 199);
-    const QColor rightBg = dark ? QColor(24, 42, 68) : QColor(219, 234, 254);
+    const QColor diffBg = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
+    const QColor leftBg = apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
+    const QColor rightBg = apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark);
     const QString needle = quickFilterEdit_->text().trimmed();
     const int filter = filterCombo_->currentIndex();
     QHash<QString, QTreeWidgetItem*> folderNodes;

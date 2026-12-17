@@ -329,21 +329,20 @@ int main(int argc, char* argv[])
                          && !table->model()->index(0, 6).data().toString().isEmpty(),
                          "folder results should show timestamps and synchronization advice");
     const bool darkPalette = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-    const QColor expectedEqualBg = darkPalette ? QColor(24, 48, 36) : QColor(225, 245, 230);
-    const QColor expectedDiffBg = darkPalette ? QColor(62, 30, 36) : QColor(255, 225, 228);
-    bool sawEqualColor = false;
+    const QColor expectedDiffBg = apptheme::diffColor(apptheme::DiffColorRole::Different, darkPalette);
+    bool sawEqualNeutral = false;
     bool sawDifferentColor = false;
     for (int row = 0; row < table->model()->rowCount(); ++row) {
         const QString statusText = table->model()->index(row, 0).data().toString();
         const QColor statusColor = backgroundColor(table->model()->index(row, 0));
         if (statusText == QString::fromUtf8("相同")) {
-            sawEqualColor = sawEqualColor || statusColor == expectedEqualBg;
+            sawEqualNeutral = sawEqualNeutral || !statusColor.isValid();
         } else if (statusText == QString::fromUtf8("不同")) {
             sawDifferentColor = sawDifferentColor || statusColor == expectedDiffBg;
         }
     }
-    failures += !require(sawEqualColor && sawDifferentColor,
-                         "folder result colors should distinguish equal and different rows");
+    failures += !require(sawEqualNeutral && sawDifferentColor,
+                         "folder equal rows should stay neutral while different rows use palette highlight");
     failures += !require(table->isColumnHidden(3) && table->isColumnHidden(5)
                          && table->isColumnHidden(6) && table->isColumnHidden(7)
                          && rightTable->isColumnHidden(0)
@@ -1018,9 +1017,9 @@ int main(int argc, char* argv[])
         auto* eTable = expDialog.findChild<QTableView*>(QStringLiteral("folderResults"));
         auto* eRightTable = expDialog.findChild<QTableView*>(QStringLiteral("folderRightResults"));
         auto* eExclude = expDialog.findChild<QLineEdit*>(QStringLiteral("folderExcludePatterns"));
-        failures += !require(spine && spine->isVisible() && crumbBar && crumbBar->isVisible()
+        failures += !require(spine && spine->isVisible() && crumbBar && !crumbBar->isVisible()
                              && eTable && eRightTable && eExclude,
-                             "status spine and breadcrumb bar should exist and be visible");
+                             "status spine should be visible and breadcrumb bar hidden at root");
 
         // Verify directory aggregation (status, counts, total bytes, and center spine symbols)
         int eqDirRow = -1, diffDirRow = -1, leftDirRow = -1;

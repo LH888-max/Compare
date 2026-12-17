@@ -234,18 +234,26 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     paths->addWidget(rightPathLabel, 0, 3);
     paths->addWidget(rightEdit_, 0, 4);
     paths->addWidget(rightButton_, 0, 5);
-    xlsxSheetLabel_ = new QLabel(text("左侧表/工作表"), this);
-    xlsxSheetLabel_->setObjectName(QStringLiteral("tableXlsxSheetLabel"));
-    rightSheetLabel_ = new QLabel(text("右侧表/工作表"), this);
-    rightSheetLabel_->setObjectName(QStringLiteral("tableRightSheetLabel"));
-    paths->addWidget(xlsxSheetLabel_, 1, 0);
-    paths->addWidget(xlsxSheetCombo_, 1, 1, 1, 2);
-    paths->addWidget(rightSheetLabel_, 1, 3);
-    paths->addWidget(rightSheetCombo_, 1, 4, 1, 2);
     paths->setColumnStretch(1, 1);
     paths->setColumnStretch(4, 1);
     QWidget* pathsWidget = new QWidget(this);
     pathsWidget->setLayout(paths);
+
+    sheetBar_ = new QWidget(this);
+    sheetBar_->setObjectName(QStringLiteral("tableSheetBar"));
+    QHBoxLayout* sheetLayout = new QHBoxLayout(sheetBar_);
+    sheetLayout->setContentsMargins(6, 2, 6, 2);
+    sheetLayout->setSpacing(6);
+    xlsxSheetLabel_ = new QLabel(text("左侧工作表"), sheetBar_);
+    xlsxSheetLabel_->setObjectName(QStringLiteral("tableXlsxSheetLabel"));
+    rightSheetLabel_ = new QLabel(text("右侧工作表"), sheetBar_);
+    rightSheetLabel_->setObjectName(QStringLiteral("tableRightSheetLabel"));
+    sheetLayout->addWidget(xlsxSheetLabel_);
+    sheetLayout->addWidget(xlsxSheetCombo_, 1);
+    sheetLayout->addSpacing(8);
+    sheetLayout->addWidget(rightSheetLabel_);
+    sheetLayout->addWidget(rightSheetCombo_, 1);
+    sheetBar_->setVisible(false);
 
     QHBoxLayout* structureOptions = new QHBoxLayout;
     structureOptions->addWidget(new QLabel(text("分隔符"), this));
@@ -294,6 +302,8 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
 
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("tableCommandBar"), this);
+    controls->setProperty("responsiveCompactWidth", 1120);
+    controls->setProperty("responsiveWideWidth", 1380);
     const QList<QPair<QToolButton*, QPair<QString, QString>>> tableCommands = {
         {allButton_, {QStringLiteral("tableAllButton"), text("全部")}},
         {differencesButton_, {QStringLiteral("tableDifferencesButton"), text("仅差异")}},
@@ -380,29 +390,26 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
         showColumnsMenu(pairedResults_->rightView()->horizontalHeader()->mapToGlobal(pos), true);
     });
 
-    QWidget* filterBar = new QWidget(this);
-    filterBar->setObjectName(QStringLiteral("tableFilterBar"));
-    QHBoxLayout* filterLayout = new QHBoxLayout(filterBar);
-    filterLayout->setContentsMargins(6, 2, 6, 2);
-    filterLayout->setSpacing(6);
-    searchEdit_ = new QLineEdit(filterBar);
+    searchEdit_ = new QLineEdit(this);
     searchEdit_->setObjectName(QStringLiteral("tableSearchEdit"));
-    searchEdit_->setPlaceholderText(text("快速过滤键、变化列或字段值..."));
+    searchEdit_->setPlaceholderText(text("过滤键或字段值..."));
     searchEdit_->setClearButtonEnabled(true);
-    filterCountLabel_ = new QLabel(text("显示 0 / 0 行"), filterBar);
+    searchEdit_->setMinimumWidth(72);
+    searchEdit_->setMaximumWidth(150);
+    filterCountLabel_ = new QLabel(text("0 / 0"), this);
     filterCountLabel_->setObjectName(QStringLiteral("tableFilterCount"));
 
-    gridViewButton_ = new QToolButton(filterBar);
+    gridViewButton_ = new QToolButton(this);
     gridViewButton_->setObjectName(QStringLiteral("tableGridViewButton"));
-    gridViewButton_->setText(text("双栏网格"));
+    gridViewButton_->setText(text("网格"));
     gridViewButton_->setCheckable(true);
     gridViewButton_->setChecked(true);
     gridViewButton_->setProperty("filterPill", true);
     gridViewButton_->setToolTip(text("左右同步电子表格网格，支持双击单元格直接编辑与复制合并"));
 
-    summaryViewButton_ = new QToolButton(filterBar);
+    summaryViewButton_ = new QToolButton(this);
     summaryViewButton_->setObjectName(QStringLiteral("tableSummaryViewButton"));
-    summaryViewButton_->setText(text("摘要视图"));
+    summaryViewButton_->setText(text("摘要"));
     summaryViewButton_->setCheckable(true);
     summaryViewButton_->setProperty("filterPill", true);
     summaryViewButton_->setToolTip(text("切换到经典 11 列差异摘要视图"));
@@ -415,24 +422,25 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
         setViewMode(id == 0);
     });
 
-    columnsButton_ = new QToolButton(filterBar);
+    columnsButton_ = new QToolButton(this);
     columnsButton_->setObjectName(QStringLiteral("tableColumnsButton"));
     columnsButton_->setText(text("列显示"));
     columnsButton_->setProperty("compactAction", true);
     columnsButton_->setToolTip(text("切换显示/隐藏列或恢复默认列顺序（也可右键点击表头）"));
-    detailButton_ = new QToolButton(filterBar);
+    detailButton_ = new QToolButton(this);
     detailButton_->setObjectName(QStringLiteral("tableDetailButton"));
-    detailButton_->setText(text("单元格详情"));
+    detailButton_->setText(text("详情"));
     detailButton_->setCheckable(true);
-    detailButton_->setChecked(true);
+    detailButton_->setChecked(false);
     detailButton_->setProperty("compactAction", true);
     detailButton_->setToolTip(text("显示或隐藏底部逐列单元格差异对比面板"));
-    filterLayout->addWidget(searchEdit_, 1);
-    filterLayout->addWidget(filterCountLabel_);
-    filterLayout->addWidget(gridViewButton_);
-    filterLayout->addWidget(summaryViewButton_);
-    filterLayout->addWidget(columnsButton_);
-    filterLayout->addWidget(detailButton_);
+
+    controls->addButton(gridViewButton_, ResponsiveCommandBar::WideOnly);
+    controls->addButton(summaryViewButton_, ResponsiveCommandBar::WideOnly);
+    controls->addButton(columnsButton_, ResponsiveCommandBar::WideOnly);
+    controls->addButton(detailButton_, ResponsiveCommandBar::WideOnly);
+    controls->addAuxiliaryWidget(searchEdit_, ResponsiveCommandBar::WideOnly);
+    controls->addAuxiliaryWidget(filterCountLabel_, ResponsiveCommandBar::WideOnly);
 
     gridView_ = new TableGridView(this);
     viewStack_ = new QStackedWidget(this);
@@ -478,9 +486,9 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
-    sessionContentLayout->setSpacing(2);
-    sessionContentLayout->addWidget(filterBar);
+    sessionContentLayout->setSpacing(0);
     sessionContentLayout->addWidget(contentSplitter_, 1);
+    sessionContentLayout->addWidget(sheetBar_);
 
     auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathsWidget, this);
     sessionHeader->addExtension(sessionAdvancedRow);
@@ -666,12 +674,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     setRunning(false);
 }
 
-TableCompareDialog::~TableCompareDialog()
-{
-    if (taskHost_) {
-        taskHost_->cancelAndWait();
-    }
-}
+TableCompareDialog::~TableCompareDialog() { if (taskHost_) taskHost_->cancelAndWait(); }
 
 void TableCompareDialog::setViewMode(bool gridMode)
 {
@@ -687,46 +690,19 @@ void TableCompareDialog::setViewMode(bool gridMode)
     notifyInputsChanged();
 }
 
-bool TableCompareDialog::busy() const
-{
-    return taskHost_ && taskHost_->isRunning();
-}
-
-void TableCompareDialog::notifyInputsChanged()
-{
-    if (!restoring_) emit inputsChanged();
-}
-
-bool TableCompareDialog::canRecompare() const
-{
-    return !busy();
-}
-
-void TableCompareDialog::recompare()
-{
-    if (canRecompare()) startCompare();
-}
-
-QString TableCompareDialog::inputPath(bool rightSide) const
-{
-    return (rightSide ? rightEdit_ : leftEdit_)->text().trimmed();
-}
-
-void TableCompareDialog::setInputPath(bool rightSide, const QString& path)
-{
-    if (!busy()) (rightSide ? rightEdit_ : leftEdit_)->setText(path);
-}
+bool TableCompareDialog::busy() const { return taskHost_ && taskHost_->isRunning(); }
+void TableCompareDialog::notifyInputsChanged() { if (!restoring_) emit inputsChanged(); }
+bool TableCompareDialog::canRecompare() const { return !busy(); }
+void TableCompareDialog::recompare() { if (canRecompare()) startCompare(); }
+QString TableCompareDialog::inputPath(bool rightSide) const { return (rightSide ? rightEdit_ : leftEdit_)->text().trimmed(); }
+void TableCompareDialog::setInputPath(bool rightSide, const QString& path) { if (!busy()) (rightSide ? rightEdit_ : leftEdit_)->setText(path); }
+void TableCompareDialog::setDropStatus(const QString& message) { statusLabel_->setText(message); }
 
 bool TableCompareDialog::rejectBusyDrop()
 {
     if (!busy()) return false;
     setDropStatus(text("表格比较正在运行，请等待任务结束后再替换输入。"));
     return true;
-}
-
-void TableCompareDialog::setDropStatus(const QString& message)
-{
-    statusLabel_->setText(message);
 }
 
 std::optional<bool> TableCompareDialog::dropSide(const QPoint& globalPos) const

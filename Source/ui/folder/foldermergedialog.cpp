@@ -170,7 +170,10 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     QGridLayout* paths = new QGridLayout;
     paths->setContentsMargins(0, 0, 0, 0);
     paths->setHorizontalSpacing(6);
-    paths->setVerticalSpacing(3);
+    paths->setVerticalSpacing(2);
+    for (QLineEdit* ed : {leftEdit_, baseEdit_, rightEdit_, outputEdit_}) {
+        ed->setFixedHeight(22);
+    }
     paths->addWidget(leftLabel, 0, 0);
     paths->addWidget(leftEdit_, 0, 1);
     paths->addWidget(leftBrowse, 0, 2);
@@ -237,6 +240,7 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
         text("左侧大小"), text("右侧大小"), text("左侧修改时间"), text("右侧修改时间")
     });
     table_->verticalHeader()->setVisible(false);
+    table_->verticalHeader()->setDefaultSectionSize(22);
     QHeaderView* hh = table_->horizontalHeader();
     hh->setStretchLastSection(false);
     hh->setMinimumSectionSize(64);
@@ -314,23 +318,17 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     filterCombo_->addItem(text("仅已手动合并"), 2);
     filterCombo_->addItem(text("仅发生变更"), 3);
     filterEdit_->setObjectName(QStringLiteral("folderMergeFilterEdit"));
-    filterEdit_->setPlaceholderText(text("按相对路径过滤合并条目..."));
+    filterEdit_->setPlaceholderText(text("按相对路径过滤..."));
     filterEdit_->setClearButtonEnabled(true);
-    QWidget* filterBar = new QWidget(this);
-    filterBar->setObjectName(QStringLiteral("folderMergeFilterBar"));
-    auto* filterLayout = new QHBoxLayout(filterBar);
-    filterLayout->setContentsMargins(6, 4, 6, 4);
-    filterLayout->setSpacing(6);
-    filterLayout->addWidget(new QLabel(text("筛选："), filterBar));
-    filterLayout->addWidget(filterCombo_);
-    filterLayout->addWidget(filterEdit_, 1);
+    filterEdit_->setMaximumWidth(200);
+    commands->addAuxiliaryWidget(filterCombo_, ResponsiveCommandBar::Secondary);
+    commands->addAuxiliaryWidget(filterEdit_, ResponsiveCommandBar::Secondary);
 
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(0);
-    sessionContentLayout->addWidget(filterBar);
     sessionContentLayout->addWidget(table_, 1);
 
     auto* sessionHeader = new workflowux::CompareShellHeader(commands, pathsWidget, this);

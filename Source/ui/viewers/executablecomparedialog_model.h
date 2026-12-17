@@ -1,6 +1,7 @@
 #ifndef BFC_EXECUTABLECOMPAREDIALOG_MODEL_H
 #define BFC_EXECUTABLECOMPAREDIALOG_MODEL_H
 
+#include "apptheme.h"
 #include "executablecomparer.h"
 #include "pairedresultview.h"
 
@@ -144,18 +145,23 @@ public:
         if (role == PairedResultView::OverviewColorRole) {
             if (row.equal) return QVariant();
             const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-            if (row.hasLeft && !row.hasRight) return dark ? QColor(245, 158, 11) : QColor(217, 119, 6);
-            if (!row.hasLeft && row.hasRight) return dark ? QColor(96, 165, 250) : QColor(37, 99, 235);
-            return dark ? QColor(248, 113, 113) : QColor(239, 68, 68);
+            if (row.hasLeft && !row.hasRight) return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark).darker(dark ? 65 : 135);
+            if (!row.hasLeft && row.hasRight) return apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark).darker(dark ? 65 : 135);
+            return apptheme::diffColor(apptheme::DiffColorRole::Different, dark).darker(dark ? 65 : 135);
         }
         if (role == Qt::BackgroundRole) {
+            if (row.equal) return QVariant();
             const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
             if ((index.column() == 1 && !row.hasLeft) || (index.column() == 2 && !row.hasRight)) {
                 return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
             }
-            if (!row.equal) {
-                return dark ? QColor(62, 30, 36) : QColor(255, 225, 228);
+            if (row.hasLeft && !row.hasRight) {
+                return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
             }
+            if (!row.hasLeft && row.hasRight) {
+                return apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark);
+            }
+            return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
         }
         if (role == Qt::UserRole + 1) {
             return !row.equal;

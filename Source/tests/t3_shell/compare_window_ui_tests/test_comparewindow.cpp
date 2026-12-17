@@ -1,6 +1,7 @@
 #include "test_comparewindow.h"
 #include "bfc_ui_test_support.h"
 #include "settingsstore.h"
+#include <QFontMetrics>
 
 void WindowTests::tabRestore()
 {
@@ -1135,6 +1136,9 @@ void WindowTests::exposesComparisonWorkspace()
 
     QVERIFY(window.findChild<QFrame*>(QStringLiteral("legendFrame")) != 0);
     QVERIFY(window.findChild<QFrame*>(QStringLiteral("legendFrame"))->maximumHeight() <= 22);
+    QVERIFY(!window.findChild<QFrame*>(QStringLiteral("legendFrame"))->isVisible());
+    QVERIFY2(tabs->tabRect(0).width() >= QFontMetrics(tabs->font()).horizontalAdvance(tabs->tabText(0)) + 28,
+             "active session tab should reserve generous horizontal padding so first glyph is never clipped");
     QSplitter* comparisonSplitter = window.findChild<QSplitter*>(
         QStringLiteral("comparisonSplitter"));
     QVERIFY(comparisonSplitter != 0);

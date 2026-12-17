@@ -473,6 +473,10 @@ void refreshPagePreferences(QWidget* page)
         if (!iv) continue;
         if (iv->viewport()) iv->viewport()->update();
     }
+    const QList<QWidget*> overviews = page->findChildren<QWidget*>(QStringLiteral("pairedDifferenceOverview"));
+    for (QWidget* ov : overviews) {
+        if (ov) ov->update();
+    }
     page->update();
 }
 

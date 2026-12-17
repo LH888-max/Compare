@@ -50,9 +50,10 @@ TableGridView::TableGridView(QWidget* parent)
 
     QWidget* actionBar = new QWidget(this);
     actionBar->setObjectName(QStringLiteral("tableGridActionBar"));
+    actionBar->setMaximumHeight(24);
     QHBoxLayout* actionLayout = new QHBoxLayout(actionBar);
-    actionLayout->setContentsMargins(6, 2, 6, 2);
-    actionLayout->setSpacing(6);
+    actionLayout->setContentsMargins(6, 1, 6, 1);
+    actionLayout->setSpacing(4);
 
     copyCellLtoRButton_->setObjectName(QStringLiteral("tableGridCopyCellLtoR"));
     copyCellLtoRButton_->setText(text("复制单元格 →"));
@@ -111,10 +112,10 @@ TableGridView::TableGridView(QWidget* parent)
 
     QVBoxLayout* root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(2);
-    root->addWidget(actionBar);
+    root->setSpacing(0);
     root->addWidget(errorBanner_);
     root->addWidget(splitter_, 1);
+    root->addWidget(actionBar);
 
     connect(leftModel_, &TableGridModel::cellEditRequested,
             this, &TableGridView::cellEditRequested);

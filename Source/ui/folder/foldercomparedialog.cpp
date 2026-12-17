@@ -399,6 +399,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
 
     pairedResults_->setProperty("sessionSection", QStringLiteral("content"));
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
+        view->verticalHeader()->setDefaultSectionSize(22);
         view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
         view->setColumnWidth(0, 82);

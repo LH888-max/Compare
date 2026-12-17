@@ -1,4 +1,5 @@
 #include "imagecomparedialog.h"
+#include "imagecomparedialog_layout.h"
 
 #include "apptheme.h"
 #include "asynctaskhost.h"
@@ -32,48 +33,8 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-namespace {
-
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
-
-QWidget* imagePane(const QString& title,
-                   QLabel* label,
-                   QScrollArea* scroll,
-                   QWidget* parent)
-{
-    QFrame* pane = new QFrame(parent);
-    pane->setProperty("surfacePane", true);
-    QVBoxLayout* layout = new QVBoxLayout(pane);
-    layout->setContentsMargins(8, 6, 8, 8);
-    layout->setSpacing(4);
-    QLabel* header = new QLabel(title, pane);
-    header->setProperty("paneHeader", true);
-    scroll->setWidgetResizable(false);
-    scroll->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
-    label->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
-    label->resize(280, 280);
-    scroll->setWidget(label);
-    layout->addWidget(header);
-    layout->addWidget(scroll);
-    return pane;
-}
-
-QComboBox* makeRotationCombo(const QString& objectName, QWidget* parent)
-{
-    auto* combo = new QComboBox(parent);
-    combo->setObjectName(objectName);
-    combo->addItem(QStringLiteral("0°"), 0);
-    combo->addItem(QStringLiteral("90°"), 90);
-    combo->addItem(QStringLiteral("180°"), 180);
-    combo->addItem(QStringLiteral("270°"), 270);
-    combo->setToolTip(text("该侧参与真实像素比对的顺时针旋转角度"));
-    return combo;
-}
-
-} // namespace
+using imagecomparedialog_detail::makeRotationCombo;
+using imagecomparedialog_detail::text;
 
 ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
                                        const QString& rightPath,
@@ -483,13 +444,10 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     previewControls->addWidget(regionStateLabel_, 1);
     previewControls->addWidget(previewStateLabel_, 1);
 
-    QSplitter* splitter = new QSplitter(Qt::Horizontal, this);
-    splitter->addWidget(imagePane(text("左侧 A"), leftImageLabel_, leftScroll_, splitter));
-    splitter->addWidget(imagePane(text("右侧 B"), rightImageLabel_, rightScroll_, splitter));
-    splitter->addWidget(imagePane(text("差异图（红色）"), differenceImageLabel_, differenceScroll_, splitter));
-    splitter->setStretchFactor(0, 1);
-    splitter->setStretchFactor(1, 1);
-    splitter->setStretchFactor(2, 1);
+    QSplitter* splitter = imagecomparedialog_detail::buildDifferenceSplitter(
+        this, leftImageLabel_, leftScroll_, rightImageLabel_, rightScroll_,
+        differenceImageLabel_, differenceScroll_, previewControls,
+        [this]() { if (fitToWindow_) refreshPreviews(); });
 
     QWidget* blendPane = new QWidget(this);
     blendPane->setObjectName(QStringLiteral("imageBlendPane"));
@@ -589,20 +547,22 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     metadataPanel_ = new ImageMetadataPanel(this);
     metadataPanel_->setVisible(false);
 
+    imageMetadataRow->setVisible(false);
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
-    sessionContentLayout->setSpacing(4);
-    sessionContentLayout->addWidget(previewControls);
+    sessionContentLayout->setSpacing(2);
     sessionContentLayout->addWidget(viewportStack_, 1);
+    sessionContentLayout->addWidget(imageMetadataRow);
     sessionContentLayout->addWidget(metadataPanel_);
+    sessionContentLayout->addWidget(previewControls);
 
     QWidget* pixelBar = new QWidget(sessionContent);
     pixelBar->setObjectName(QStringLiteral("imagePixelBar"));
-    pixelBar->setFixedHeight(24);
+    pixelBar->setFixedHeight(20);
     QHBoxLayout* pixelLayout = new QHBoxLayout(pixelBar);
-    pixelLayout->setContentsMargins(8, 2, 8, 2);
+    pixelLayout->setContentsMargins(8, 1, 8, 1);
     pixelLayout->setSpacing(6);
     leftSwatch_ = new QLabel(pixelBar);
     leftSwatch_->setObjectName(QStringLiteral("imageLeftPixelSwatch"));
@@ -643,7 +603,6 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     }
 
     auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathsWidget, this);
-    sessionHeader->addExtension(imageMetadataRow);
     sessionHeader->addExtension(sessionAdvancedRow);
     auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, sessionStatusBar, this);
     connectPreviewScrollSync();
@@ -739,7 +698,11 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     connect(startButton_, &QPushButton::clicked, this, &ImageCompareDialog::startCompare);
     connect(cancelButton_, &QPushButton::clicked, this, &ImageCompareDialog::cancelCompare);
     connect(autoAlignButton_, &QPushButton::clicked, this, &ImageCompareDialog::runAutoAlign);
-    connect(metadataToggleButton_, &QPushButton::toggled, this, &ImageCompareDialog::setMetadataPanelVisible);
+    connect(metadataToggleButton_, &QPushButton::toggled, this,
+            [this, imageMetadataRow](bool checked) {
+        imageMetadataRow->setVisible(checked);
+        setMetadataPanelVisible(checked);
+    });
     connect(zoomInButton_, &QPushButton::clicked, this, &ImageCompareDialog::zoomIn);
     connect(zoomOutButton_, &QPushButton::clicked, this, &ImageCompareDialog::zoomOut);
     connect(fitButton_, &QPushButton::clicked, this, &ImageCompareDialog::fitPreviews);

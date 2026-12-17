@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QEventLoop>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -79,7 +80,8 @@ int main(int argc, char* argv[])
                      && qAbs(left->geometry().center().y() - right->geometry().center().y()) <= 2
                      && pairedResults->height() > dialog.height() / 2
                      && table->columnWidth(0) >= 120
-                     && rightTable->columnWidth(0) >= 120,
+                     && rightTable->isColumnHidden(0)
+                     && rightTable->columnWidth(2) >= 120,
                   "compact executable layout should keep path controls visible and results dominant")) {
         return 1;
     }
@@ -114,8 +116,10 @@ int main(int argc, char* argv[])
     failures += !require(table->model()->headerData(1, Qt::Horizontal).toString()
                                 == QString::fromUtf8("值")
                          && !table->isColumnHidden(3)
-                         && rightTable->isColumnHidden(3),
-                         "executable panes should show a single status column without side prefixes");
+                         && rightTable->isColumnHidden(0)
+                         && rightTable->isColumnHidden(3)
+                         && !table->horizontalHeader()->stretchLastSection(),
+                         "executable panes should eliminate duplicate key column and disable last-section stretch");
     failures += !require(status->text().contains(QString::fromUtf8("所有已读取属性相同")),
                          "identical executable metadata should be reported as equal");
     // v6.6.0-2 Track 4D: verify collapsible group header row & toggle

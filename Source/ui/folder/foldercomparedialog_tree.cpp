@@ -60,7 +60,7 @@ int badgeForStatus(foldercompare::EntryStatus status)
 QVariant statusBackground(foldercompare::EntryStatus status, int column, bool dark)
 {
     if (status == foldercompare::Equal) {
-        return apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
+        return QVariant();
     }
     if (status == foldercompare::ReadError) {
         return dark ? QColor(58, 42, 22) : QColor(255, 230, 190);
@@ -74,16 +74,16 @@ QVariant statusBackground(foldercompare::EntryStatus status, int column, bool da
     if (status == foldercompare::LeftNewer) {
         const bool leftCol = (column == 0 || column == 1 || column == 2 || column == 4);
         return leftCol
-            ? (dark ? QColor(68, 46, 22) : QColor(255, 234, 206))
+            ? apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark)
             : (dark ? QColor(36, 41, 52) : QColor(241, 245, 249));
     }
     if (status == foldercompare::RightNewer) {
         const bool rightCol = (column == 0 || column == 1 || column == 3 || column == 5);
         return rightCol
-            ? (dark ? QColor(24, 52, 76) : QColor(216, 237, 255))
+            ? apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark)
             : (dark ? QColor(36, 41, 52) : QColor(241, 245, 249));
     }
-    return dark ? QColor(62, 30, 36) : QColor(255, 225, 228);
+    return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
 }
 
 QString dirSyncAdvice(const foldercompare::DirectorySummary& sum)

@@ -14,6 +14,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSpinBox>
+#include <QSplitter>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
@@ -265,12 +266,16 @@ int main(int argc, char* argv[])
     failures += !require(rightScroll->horizontalScrollBar()->value()
                              == leftScroll->horizontalScrollBar()->value()
                          && differenceScroll->horizontalScrollBar()->value()
-                             == leftScroll->horizontalScrollBar()->value()
+                             == qMin(leftScroll->horizontalScrollBar()->value(),
+                                     differenceScroll->horizontalScrollBar()->maximum())
                          && rightScroll->verticalScrollBar()->value()
                              == leftScroll->verticalScrollBar()->value()
                          && differenceScroll->verticalScrollBar()->value()
-                             == leftScroll->verticalScrollBar()->value(),
+                             == qMin(leftScroll->verticalScrollBar()->value(),
+                                     differenceScroll->verticalScrollBar()->maximum()),
                          "scrolling the left preview should align the other previews");
+    differenceScroll->horizontalScrollBar()->setValue(0);
+    differenceScroll->verticalScrollBar()->setValue(0);
     differenceScroll->horizontalScrollBar()->setValue(
         differenceScroll->horizontalScrollBar()->maximum());
     differenceScroll->verticalScrollBar()->setValue(
@@ -303,6 +308,24 @@ int main(int argc, char* argv[])
                          "swap should exchange the real input paths with their metadata");
     swap->click();
     QTest::qWaitFor([&]() { return !dialog.busy(); }, 5000);
+    // v6.6.0-3: verify 2-top-1-bottom default layout, layout toggle, and slim hidden metadata row
+    auto* diffSplitter = dialog.findChild<QSplitter*>(QStringLiteral("imageDifferenceSplitter"));
+    auto* layoutToggle = dialog.findChild<QPushButton*>(QStringLiteral("imageLayoutToggle"));
+    auto* metaRow = dialog.findChild<QWidget*>(QStringLiteral("imageMetadataRow"));
+    failures += !require(diffSplitter && diffSplitter->orientation() == Qt::Vertical
+                         && layoutToggle && !layoutToggle->isChecked()
+                         && metaRow && !metaRow->isVisible(),
+                         "image compare should default to 2-top-1-bottom layout with metadata row hidden");
+    if (layoutToggle && diffSplitter) {
+        layoutToggle->click();
+        app.processEvents();
+        failures += !require(diffSplitter->orientation() == Qt::Horizontal && diffSplitter->count() == 3,
+                             "toggling image layout should switch to 3-column horizontal mode");
+        layoutToggle->click();
+        app.processEvents();
+        failures += !require(diffSplitter->orientation() == Qt::Vertical && diffSplitter->count() == 2,
+                             "toggling image layout again should restore 2-top-1-bottom mode");
+    }
     const QSize compactLeftFitSize = leftPreview->pixmap().size();
     const QSize compactRightFitSize = rightPreview->pixmap().size();
     const QSize compactDifferenceFitSize = differencePreview->pixmap().size();

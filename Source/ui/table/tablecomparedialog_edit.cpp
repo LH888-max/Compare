@@ -224,7 +224,7 @@ void TableCompareDialog::updateCellDetail()
     const int activeRows = gridMode_ && gridView_ ? gridView_->rowCount() : model_->rowCount();
     const bool showPanel = detailButton_ && detailButton_->isChecked() && activeRows > 0;
     detailPane_->setVisible(showPanel);
-    if (!showPanel) {
+    if (activeRows <= 0) {
         detailTree_->clear();
         return;
     }

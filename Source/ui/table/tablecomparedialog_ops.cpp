@@ -238,6 +238,7 @@ void TableCompareDialog::refreshXlsxSheets()
         || xlsxcompare::isXlsxPath(rightPathRaw)
         || htmltable::isHtmlPath(leftPathRaw)
         || htmltable::isHtmlPath(rightPathRaw);
+    if (sheetBar_) sheetBar_->setVisible(showSheetRow);
     if (xlsxSheetLabel_) xlsxSheetLabel_->setVisible(showSheetRow);
     if (rightSheetLabel_) rightSheetLabel_->setVisible(showSheetRow);
     xlsxSheetCombo_->setVisible(showSheetRow);

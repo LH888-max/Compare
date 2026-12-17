@@ -212,9 +212,13 @@ foldercompare::FolderEntry evaluatePair(const FilePair& pair,
         entry.detail = QString::fromUtf8("无法读取文件大小");
     } else if (pair.leftSize != pair.rightSize
                && !(options.compareRules && !pair.leftVirtual && !pair.rightVirtual)) {
-        const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
-        entry.status = classifyNewerStatus(pair.leftModifiedMs, pair.rightModifiedMs,
-                                           toleranceMs, options.ignoreDstHour, false);
+        if (options.compareModifiedTimes) {
+            const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
+            entry.status = classifyNewerStatus(pair.leftModifiedMs, pair.rightModifiedMs,
+                                               toleranceMs, options.ignoreDstHour, false);
+        } else {
+            entry.status = foldercompare::Different;
+        }
         entry.detail = QString::fromUtf8("文件大小不同");
     } else if (!needContent) {
         entry.status = foldercompare::Equal;
@@ -256,9 +260,13 @@ foldercompare::FolderEntry evaluatePair(const FilePair& pair,
                     entry.detail = QString::fromUtf8("CRC32 校验一致（%1）")
                         .arg(QString::number(lCrc, 16).toUpper().rightJustified(8, QLatin1Char('0')));
                 } else {
-                    const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
-                    entry.status = classifyNewerStatus(pair.leftModifiedMs, pair.rightModifiedMs,
-                                                       toleranceMs, options.ignoreDstHour, false);
+                    if (options.compareModifiedTimes) {
+                        const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
+                        entry.status = classifyNewerStatus(pair.leftModifiedMs, pair.rightModifiedMs,
+                                                           toleranceMs, options.ignoreDstHour, false);
+                    } else {
+                        entry.status = foldercompare::Different;
+                    }
                     entry.detail = QString::fromUtf8("CRC32 校验不同（左 %1 / 右 %2）")
                         .arg(QString::number(lCrc, 16).toUpper().rightJustified(8, QLatin1Char('0')),
                              QString::number(rCrc, 16).toUpper().rightJustified(8, QLatin1Char('0')));
@@ -279,7 +287,7 @@ foldercompare::FolderEntry evaluatePair(const FilePair& pair,
             *canceledOut = true;
             return entry;
         }
-        if (entry.status == foldercompare::Different) {
+        if (entry.status == foldercompare::Different && options.compareModifiedTimes) {
             const qint64 toleranceMs = options.modifiedTimeToleranceSeconds * 1000ll;
             entry.status = classifyNewerStatus(pair.leftModifiedMs, pair.rightModifiedMs,
                                                toleranceMs, options.ignoreDstHour, false);

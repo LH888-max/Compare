@@ -57,7 +57,11 @@ public:
     {
         return restoreState(state, error);
     }
-    void applyPreferences() override { workflowux::refreshPagePreferences(this); }
+    void applyPreferences() override
+    {
+        workflowux::refreshPagePreferences(this);
+        if (!differences_.isEmpty()) rebuildTreeView();
+    }
     bool triggerRecompare() override { recompare(); return true; }
     bool openWorkflowPair(const QString& leftPath,
                           const QString& rightPath,

@@ -6,6 +6,7 @@
 #include <QComboBox>
 #include <QEventLoop>
 #include <QFile>
+#include <QHeaderView>
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
@@ -252,10 +253,11 @@ int main(int argc, char* argv[])
                          && table->model()->index(0, 10).data().toString() == QStringLiteral("Store")
                          && (table->model()->index(0, 2).data(Qt::TextAlignmentRole).toInt() & Qt::AlignRight) != 0,
                          "archive headers should include compressed size, mtime, readable method and right-aligned sizes");
-    failures += !require(table->model()->index(entryCount - 1, 3)
+    failures += !require(!table->horizontalHeader()->stretchLastSection()
+                         && table->model()->index(entryCount - 1, 3)
                                 .data(Qt::BackgroundRole).value<QBrush>().style()
                               == Qt::BDiagPattern,
-                         "a missing right-side archive entry should use a striped placeholder");
+                         "archive should disable last-section stretch and use striped placeholder for missing side");
     failures += !require(nextDifference->isEnabled()
                          && table->currentIndex().row() == rightTable->currentIndex().row()
                          && differencePosition->text().contains(

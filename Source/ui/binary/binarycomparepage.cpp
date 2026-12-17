@@ -375,8 +375,8 @@ BinaryComparePage::BinaryComparePage(QWidget* parent,
     sessionContentLayout->addWidget(mainSplitter, 1);
     sessionContentLayout->addWidget(inspectorBar_);
 
+    sessionAdvancedLayout->addWidget(legendFrame);
     auto* sessionHeader = new workflowux::CompareShellHeader(ruleFrame, pathFrame, this);
-    sessionHeader->addExtension(legendFrame);
     auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, binaryStatus, this);
     auto* rootLayout = new QVBoxLayout(this);
     rootLayout->setContentsMargins(0, 0, 0, 0);

@@ -160,7 +160,7 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     statusLabel_->setProperty("statusRole", true);
     model_->setObjectName(QStringLiteral("registryResultsModel"));
     pairedResults_->setModel(model_);
-    pairedResults_->setVisibleColumns({0, 1, 2, 3, 6}, {0, 1, 4, 5});
+    pairedResults_->setVisibleColumns({0, 1, 2, 3, 6}, {4, 5});
     memorySpin_->setRange(1, 512);
     memorySpin_->setValue(64);
     memorySpin_->setSuffix(text(" MiB"));
@@ -220,17 +220,17 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     controls->addButton(exportPatchButton_, ResponsiveCommandBar::WideOnly);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
-        view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-        view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
-        view->setColumnWidth(1, 140);
+        view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
+        view->setColumnWidth(0, 48);
+        view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Interactive);
-        view->setColumnWidth(2, 96);
+        view->setColumnWidth(2, 82);
         view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Interactive);
-        view->setColumnWidth(4, 96);
+        view->setColumnWidth(4, 82);
         view->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
-        view->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Interactive);
-        view->setColumnWidth(6, 88);
+        view->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Fixed);
+        view->setColumnWidth(6, 72);
     }
     auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
     focusFilterSc->setContext(Qt::WidgetWithChildrenShortcut);

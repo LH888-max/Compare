@@ -6,6 +6,7 @@
 #include <QColor>
 #include <QEventLoop>
 #include <QFile>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -155,7 +156,7 @@ int main(int argc, char* argv[])
     QApplication::processEvents();
     const bool darkHost = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
     const QColor expectedLeftBg = apptheme::diffColor(apptheme::DiffColorRole::Different, darkHost);
-    const QColor expectedRightBg = apptheme::diffColor(apptheme::DiffColorRole::Equal, darkHost);
+    const QColor expectedRightBg = apptheme::diffColor(apptheme::DiffColorRole::Different, darkHost);
     const bool semanticFieldsVisible = table->model()->columnCount() == 7
                          && table->model()->rowCount() == 4
                          && table->model()->index(0, 0).data().toString()
@@ -192,13 +193,16 @@ int main(int argc, char* argv[])
                                 == QString::fromUtf8("类型和数据已修改"),
                          "registry status should distinguish type-only and type-plus-data changes");
     failures += !require(table->isColumnHidden(4) && table->isColumnHidden(5)
+                         && rightTable->isColumnHidden(0)
+                         && rightTable->isColumnHidden(1)
                          && rightTable->isColumnHidden(2)
                           && rightTable->isColumnHidden(3)
                           && rightTable->isColumnHidden(6)
+                          && !table->horizontalHeader()->stretchLastSection()
                           && nextDifference->isEnabled() && previousDifference->isEnabled()
                           && table->currentIndex().row() == rightTable->currentIndex().row()
                           && differencePosition->text().contains(QString::fromUtf8("差异 1 / 4")),
-                          "registry views should open on the first difference without repeated columns");
+                          "registry views should open on the first difference without repeated key or status columns");
     failures += !require(table->model()->headerData(2, Qt::Horizontal).toString()
                                  == QString::fromUtf8("类型")
                          && table->model()->headerData(3, Qt::Horizontal).toString()
