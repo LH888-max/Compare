@@ -42,8 +42,8 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary);
     addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(copyButton_, ResponsiveCommandBar::WideOnly);
-    controls->addButton(nextDifferenceButton_, ResponsiveCommandBar::Essential);
     controls->addButton(previousDifferenceButton_, ResponsiveCommandBar::Essential);
+    controls->addButton(nextDifferenceButton_, ResponsiveCommandBar::Essential);
     addSeparator(ResponsiveCommandBar::Essential);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary);
     controls->addButton(startButton_, ResponsiveCommandBar::Essential);

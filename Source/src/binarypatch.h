@@ -12,17 +12,35 @@ namespace binpatch {
 
 struct PatchChunk {
     quint64 offset = 0;
+    quint64 targetOffset = 0;
+    QByteArray originalBytes;
+    QByteArray patchedBytes;
+};
+
+enum class PatchOpKind {
+    Replace,
+    Insert,
+    Delete,
+    Copy
+};
+
+struct PatchOp {
+    PatchOpKind kind = PatchOpKind::Replace;
+    quint64 sourceOffset = 0;
+    quint64 targetOffset = 0;
+    quint64 length = 0;
     QByteArray originalBytes;
     QByteArray patchedBytes;
 };
 
 struct BinaryPatch {
-    int formatVersion = 1;
+    int formatVersion = 2;
     quint64 sourceSize = 0;
     quint64 targetSize = 0;
     QString sourceSha256;
     QString targetSha256;
     QVector<PatchChunk> chunks;
+    QVector<PatchOp> ops;
 };
 
 struct BuildPatchResult {

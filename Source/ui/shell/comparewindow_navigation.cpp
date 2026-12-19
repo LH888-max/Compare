@@ -147,12 +147,12 @@ bool CompareWindow::openExplorerComparison(const QStringList& paths)
 bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sourceName)
 {
     if (paths.size() == 3) {
-        const QString basePath = QDir::toNativeSeparators(paths.at(0));
-        const QString leftPath = QDir::toNativeSeparators(paths.at(1));
-        const QString rightPath = QDir::toNativeSeparators(paths.at(2));
-        const QFileInfo baseInfo(basePath);
+        const QString leftPath = QDir::toNativeSeparators(paths.at(0));
+        const QString rightPath = QDir::toNativeSeparators(paths.at(1));
+        const QString basePath = QDir::toNativeSeparators(paths.at(2));
         const QFileInfo leftInfo(leftPath);
         const QFileInfo rightInfo(rightPath);
+        const QFileInfo baseInfo(basePath);
         if (!baseInfo.exists() || !leftInfo.exists() || !rightInfo.exists()) {
             showStatus(sourceName + text("路径不存在，请重新选择三个本地项目。"));
             return false;

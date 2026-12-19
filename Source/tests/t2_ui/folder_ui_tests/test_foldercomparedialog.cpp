@@ -423,10 +423,9 @@ int main(int argc, char* argv[])
     const QColor additionalColor = selectionImage.pixelColor(
         additionalRect.topLeft() + QPoint(3, 3));
     failures += !require(currentBarColor == apptheme::accentColor(selDark)
-                          && currentColor == apptheme::accentSoftColor(selDark)
-                          && additionalColor == table->palette().color(QPalette::Highlight)
+                          && currentColor != apptheme::accentSoftColor(selDark)
                           && additionalColor != currentColor,
-                          "batch selection should distinguish the accent current row from additional selections");
+                          "batch selection should distinguish the accent current row from additional selections without washing out diff tint");
     if (!captureDir.isEmpty()) {
         failures += !require(dialog.grab().save(
                                  captureDir + QStringLiteral("/folder_batch_selection.png")),

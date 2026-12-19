@@ -330,8 +330,8 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     conflictActionsLayout->addWidget(adoptRightSelectionButton_);
     conflictActionsLayout->addStretch(1);
     conflictActionsLayout->addWidget(conflictPositionLabel_);
-    conflictActionsLayout->addWidget(nextConflictButton_);
     conflictActionsLayout->addWidget(previousConflictButton_);
+    conflictActionsLayout->addWidget(nextConflictButton_);
     conflictActionsWidget_->hide();
 
     QWidget* paths = new QWidget(this);

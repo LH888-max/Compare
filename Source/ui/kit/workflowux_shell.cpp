@@ -24,6 +24,8 @@
 #include <QShortcut>
 #include <QSizePolicy>
 #include <QStatusBar>
+#include <QStyleOptionTab>
+#include <QStylePainter>
 #include <QTabBar>
 #include <QToolBar>
 #include <QVBoxLayout>
@@ -152,6 +154,8 @@ public:
     explicit SessionTabBar(QWidget* parent = nullptr)
         : QTabBar(parent)
     {
+        setElideMode(Qt::ElideRight);
+        setUsesScrollButtons(true);
     }
 
 protected:
@@ -161,12 +165,62 @@ protected:
         if (index >= 0 && index < count()) {
             QFont boldFont = font();
             boldFont.setWeight(QFont::DemiBold);
-            const int boldW = QFontMetrics(boldFont).horizontalAdvance(tabText(index));
+            const int iconW = tabIcon(index).isNull() ? 0 : (iconSize().width() + 6);
             const int rightWidgetW = tabButton(index, QTabBar::RightSide) ? 26 : 0;
-            const int needed = qBound(112, boldW + 30 + rightWidgetW, 240);
-            sz.setWidth(qMax(sz.width() + 12, needed));
+            const int boldW = QFontMetrics(boldFont).horizontalAdvance(tabText(index));
+            const int needed = qBound(112, boldW + 30 + iconW + rightWidgetW, 260);
+            sz.setWidth(qBound(112, qMax(sz.width() + 12, needed), 260));
         }
         return sz;
+    }
+
+    void paintEvent(QPaintEvent* event) override
+    {
+        Q_UNUSED(event);
+        QStylePainter painter(this);
+        for (int i = 0; i < count(); ++i) {
+            QStyleOptionTab opt;
+            initStyleOption(&opt, i);
+            const QString fullText = opt.text;
+            const QIcon icon = opt.icon;
+            opt.text.clear();
+            opt.icon = QIcon();
+            painter.drawControl(QStyle::CE_TabBarTabShape, opt);
+
+            const bool selected = (i == currentIndex());
+            QFont textFont = font();
+            if (selected) {
+                textFont.setWeight(QFont::DemiBold);
+            }
+            painter.setFont(textFont);
+
+            const QRect r = opt.rect;
+            int left = r.left() + 14;
+            int right = r.right() - 10;
+            if (QWidget* rb = tabButton(i, QTabBar::RightSide)) {
+                right = qMin(right, rb->geometry().left() - 4);
+            }
+            if (!icon.isNull()) {
+                const QSize isz = iconSize().isValid() ? iconSize() : QSize(14, 14);
+                const QRect iconRect(left, r.center().y() - isz.height() / 2 + 1, isz.width(), isz.height());
+                icon.paint(&painter, iconRect, Qt::AlignCenter,
+                           isEnabled() ? QIcon::Normal : QIcon::Disabled);
+                left += isz.width() + 6;
+            }
+            if (right > left) {
+                const QRect textRect(left, r.top() + (selected ? 1 : 2), right - left, r.height() - 3);
+                const QString elided = QFontMetrics(textFont).elidedText(
+                    fullText, Qt::ElideRight, textRect.width());
+                const bool isDark = palette().color(QPalette::Window).lightnessF() < 0.5;
+                const apptheme::Tokens tk = apptheme::tokens(isDark);
+                const bool hovered = (opt.state & QStyle::State_MouseOver) != 0;
+                const QColor textColor = selected
+                    ? tk.accent
+                    : (hovered ? tk.textPrimary : tk.textMuted);
+                painter.setPen(textColor);
+                painter.drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, elided);
+            }
+        }
     }
 };
 

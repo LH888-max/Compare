@@ -25,6 +25,7 @@
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QResizeEvent>
 #include "settingsstore.h"
 #include <QSignalBlocker>
 #include <QSplitter>
@@ -223,8 +224,8 @@ BinaryComparePage::BinaryComparePage(QWidget* parent,
 
     commandLayout->addButton(allBtn, ResponsiveCommandBar::Essential, text("全部"));
     commandLayout->addButton(diffsBtn, ResponsiveCommandBar::Essential, text("仅差异"));
-    commandLayout->addButton(nextBtn, ResponsiveCommandBar::Essential, text("下一处"));
     commandLayout->addButton(prevBtn, ResponsiveCommandBar::Essential, text("上一处"));
+    commandLayout->addButton(nextBtn, ResponsiveCommandBar::Essential, text("下一处"));
     commandLayout->addButton(copyRightBtn, ResponsiveCommandBar::Secondary, text("复制到右"));
     commandLayout->addButton(copyLeftBtn, ResponsiveCommandBar::Secondary, text("复制到左"));
     commandLayout->addButton(parameterToggle_, ResponsiveCommandBar::Essential, text("参数与规则"));
@@ -282,9 +283,12 @@ BinaryComparePage::BinaryComparePage(QWidget* parent,
             : (stopAtMaxCheck_->isChecked()
                    ? text("快速扫描，保留前 ") + maxDiffEdit_->text().trimmed()
                    : text("自动显示差异"));
+        const QString lineLabel = autoLineBytes_
+            ? text("%1 字节/行（自动）").arg(effectiveLineBytes())
+            : lineBytesEdit_->text().trimmed() + text(" 字节/行");
         const QString summary = range
-            + text(" · ") + lineBytesEdit_->text().trimmed()
-            + text(" 字节/行 · ") + blockSizeEdit_->text().trimmed()
+            + text(" · ") + lineLabel
+            + text(" · ") + blockSizeEdit_->text().trimmed()
             + text(" MB · ") + limit;
         parameterSummary_->setText(summary);
         parameterSummary_->setToolTip(summary);
@@ -399,6 +403,9 @@ BinaryComparePage::BinaryComparePage(QWidget* parent,
     connect(rightFileEdit_, &QLineEdit::textEdited, this, discardLoadedBookmarks);
     connect(leftFileEdit_, &QLineEdit::textChanged, this, &BinaryComparePage::updateBinaryInfo);
     connect(rightFileEdit_, &QLineEdit::textChanged, this, &BinaryComparePage::updateBinaryInfo);
+    connect(lineBytesEdit_, &QLineEdit::textEdited, this, [this]() {
+        autoLineBytes_ = false;
+    });
     connect(lineBytesEdit_, &QLineEdit::textChanged, this, [this](const QString& raw) {
         updateBinaryInfo();
         bool ok = false;
@@ -496,6 +503,7 @@ BinaryComparePage::BinaryComparePage(QWidget* parent,
 
     wireHexViews();
     loadHexPreferences();
+    applyAutoLineBytes();
     updateParameterSummary();
     applyPreferences();
     workflowux::setTabSequence({leftFileEdit_, leftFileButton_, rightFileEdit_,

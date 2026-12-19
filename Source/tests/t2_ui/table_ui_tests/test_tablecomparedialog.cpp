@@ -338,8 +338,9 @@ int main(int argc, char* argv[])
     const bool cellDark = table->palette().color(QPalette::Base).lightnessF() < 0.5;
     failures += !require(paintedCell.pixelColor(0, 0) == apptheme::accentColor(cellDark),
                          "the current difference should draw an accent bar on the left edge");
-    failures += !require(paintedCell.pixelColor(90, 2) == apptheme::accentSoftColor(cellDark),
-                         "the current difference should use one continuous soft accent row background");
+    failures += !require(paintedCell.pixelColor(90, 2) != apptheme::accentSoftColor(cellDark)
+                             && paintedCell.pixelColor(90, 2) != diffRowBg,
+                         "the current difference should preserve diff tint instead of washing out to flat accentSoft");
     table->horizontalHeader()->setSectionResizeMode(9, QHeaderView::Fixed);
     table->setColumnWidth(9, 72);
     QApplication::processEvents();

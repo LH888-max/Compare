@@ -15,10 +15,11 @@
 
 namespace {
 
-constexpr qint64 kStreamBufferBytes = 1024 * 1024; // 1 MiB bounded streaming buffer
+constexpr qint64 kStreamBufferBytes = 1024 * 1024;
 constexpr quint64 kMaxSerializedPatchBytes = 32ull * 1024ull * 1024ull;
+constexpr quint64 kSha256PrecheckLimit = 256ull * 1024ull * 1024ull;
 constexpr int kMaxPatchChunks = 65536;
-constexpr quint64 kMergeGapBytes = 16;
+constexpr int kMaxPatchOps = 131072;
 
 QString text(const char* value)
 {
@@ -59,197 +60,99 @@ bool decodeHexStrict(const QString& hexStr, QByteArray* out)
     return true;
 }
 
-bool appendOrMergeChunk(QVector<binpatch::PatchChunk>* chunks,
-                        quint64 offset,
-                        const QByteArray& origBytes,
-                        const QByteArray& patchBytes,
-                        quint64* payloadTotal,
-                        quint64 maxPayload)
+QString opKindToString(binpatch::PatchOpKind kind)
 {
-    const quint64 addedPayload = static_cast<quint64>(origBytes.size() + patchBytes.size());
-    if (*payloadTotal + addedPayload > maxPayload) {
+    switch (kind) {
+    case binpatch::PatchOpKind::Copy: return QStringLiteral("copy");
+    case binpatch::PatchOpKind::Insert: return QStringLiteral("insert");
+    case binpatch::PatchOpKind::Delete: return QStringLiteral("delete");
+    case binpatch::PatchOpKind::Replace:
+    default: return QStringLiteral("replace");
+    }
+}
+
+bool parseOpKind(const QString& s, binpatch::PatchOpKind* out)
+{
+    if (s == QLatin1String("copy")) { *out = binpatch::PatchOpKind::Copy; return true; }
+    if (s == QLatin1String("insert")) { *out = binpatch::PatchOpKind::Insert; return true; }
+    if (s == QLatin1String("delete")) { *out = binpatch::PatchOpKind::Delete; return true; }
+    if (s == QLatin1String("replace")) { *out = binpatch::PatchOpKind::Replace; return true; }
+    return false;
+}
+
+bool copyRangeFromFile(QFile& inFile,
+                       QIODevice& outDev,
+                       quint64 srcOffset,
+                       quint64 length,
+                       quint64 fileSize,
+                       const binpatch::CancelCallback& shouldCancel,
+                       bool* canceled,
+                       quint64* bytesWritten,
+                       QString* streamErr)
+{
+    if (srcOffset > fileSize || length > fileSize - srcOffset) {
+        if (streamErr) *streamErr = text("二进制补丁复制区间超出源文件范围。");
         return false;
     }
-    if (!chunks->isEmpty()) {
-        auto& prev = chunks->last();
-        const bool prevSameLen = prev.originalBytes.size() == prev.patchedBytes.size();
-        const bool curSameLen = origBytes.size() == patchBytes.size();
-        const quint64 prevEnd = prev.offset + static_cast<quint64>(prev.originalBytes.size());
-        if (prevSameLen && curSameLen && offset == prevEnd) {
-            prev.originalBytes.append(origBytes);
-            prev.patchedBytes.append(patchBytes);
-            *payloadTotal += addedPayload;
-            return true;
+    if (length == 0) return true;
+    if (!inFile.seek(static_cast<qint64>(srcOffset))) {
+        if (streamErr) *streamErr = text("定位源文件偏移失败。");
+        return false;
+    }
+    quint64 rem = length;
+    while (rem > 0) {
+        if (shouldCancel && shouldCancel()) {
+            if (canceled) *canceled = true;
+            if (streamErr) *streamErr = text("应用二进制补丁已取消。");
+            return false;
         }
+        const qint64 step = static_cast<qint64>(qMin<quint64>(kStreamBufferBytes, rem));
+        const QByteArray buf = inFile.read(step);
+        if (buf.size() != step || outDev.write(buf) != step) {
+            if (streamErr) *streamErr = text("写入二进制补丁输出失败。");
+            return false;
+        }
+        rem -= static_cast<quint64>(step);
+        if (bytesWritten) *bytesWritten += static_cast<quint64>(step);
     }
-    if (chunks->size() >= kMaxPatchChunks) {
-        return false;
-    }
-    binpatch::PatchChunk chunk;
-    chunk.offset = offset;
-    chunk.originalBytes = origBytes;
-    chunk.patchedBytes = patchBytes;
-    chunks->append(chunk);
-    *payloadTotal += addedPayload;
     return true;
 }
 
 } // namespace
 
-namespace binpatch {
+namespace binpatch_detail {
 
-BuildPatchResult buildBinaryPatch(const QString& leftPath,
-                                  const QString& rightPath,
-                                  quint64 maxPatchPayloadBytes,
-                                  CancelCallback shouldCancel)
+QString computeFileSha256(const QString& path,
+                          const binpatch::CancelCallback& shouldCancel,
+                          bool* canceled,
+                          QString* error)
 {
-    BuildPatchResult res;
-    QFile fLeft(leftPath);
-    QFile fRight(rightPath);
-    if (!fLeft.open(QIODevice::ReadOnly)) {
-        res.error = text("无法打开左侧二进制文件：") + fLeft.errorString();
-        return res;
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) {
+        if (error) *error = text("无法打开文件计算校验和：") + f.errorString();
+        return QString();
     }
-    if (!fRight.open(QIODevice::ReadOnly)) {
-        res.error = text("无法打开右侧二进制文件：") + fRight.errorString();
-        return res;
-    }
-
-    const quint64 sizeA = static_cast<quint64>(fLeft.size());
-    const quint64 sizeB = static_cast<quint64>(fRight.size());
-    const quint64 maxPayload = qBound<quint64>(1024, maxPatchPayloadBytes, kMaxSerializedPatchBytes);
-
-    res.patch.formatVersion = 1;
-    res.patch.sourceSize = sizeA;
-    res.patch.targetSize = sizeB;
-
-    QCryptographicHash hashA(QCryptographicHash::Sha256);
-    QCryptographicHash hashB(QCryptographicHash::Sha256);
-
-    const quint64 commonSize = qMin(sizeA, sizeB);
-    quint64 offset = 0;
-    quint64 payloadTotal = 0;
-
-    while (offset < commonSize) {
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    QByteArray buf;
+    buf.resize(static_cast<int>(kStreamBufferBytes));
+    while (!f.atEnd()) {
         if (shouldCancel && shouldCancel()) {
-            res.canceled = true;
-            res.error = text("生成二进制补丁已取消。");
-            return res;
+            if (canceled) *canceled = true;
+            return QString();
         }
-        const qint64 toRead = static_cast<qint64>(qMin<quint64>(kStreamBufferBytes, commonSize - offset));
-        const QByteArray bufA = fLeft.read(toRead);
-        const QByteArray bufB = fRight.read(toRead);
-        if (bufA.size() != toRead || bufB.size() != toRead) {
-            res.error = text("读取二进制文件内容时发生截断或 I/O 错误。");
-            return res;
+        const qint64 n = f.read(buf.data(), buf.size());
+        if (n < 0) {
+            if (error) *error = text("读取文件计算校验和失败：") + f.errorString();
+            return QString();
         }
-        hashA.addData(bufA);
-        hashB.addData(bufB);
-
-        if (bufA != bufB) {
-            qint64 i = 0;
-            while (i < toRead) {
-                if (bufA.at(i) == bufB.at(i)) {
-                    ++i;
-                    continue;
-                }
-                const qint64 runStart = i;
-                qint64 lastDiff = i;
-                ++i;
-                while (i < toRead) {
-                    if (bufA.at(i) != bufB.at(i)) {
-                        lastDiff = i;
-                        ++i;
-                    } else if (static_cast<quint64>(i - lastDiff) <= kMergeGapBytes) {
-                        ++i;
-                    } else {
-                        break;
-                    }
-                }
-                const qint64 runLen = lastDiff - runStart + 1;
-                if (!appendOrMergeChunk(
-                        &res.patch.chunks,
-                        offset + static_cast<quint64>(runStart),
-                        bufA.mid(runStart, runLen),
-                        bufB.mid(runStart, runLen),
-                        &payloadTotal,
-                        maxPayload)) {
-                    res.error = text("二进制差异体积超出补丁上限（%1 MiB）或差异段过多。")
-                                    .arg(maxPayload / (1024ull * 1024ull));
-                    return res;
-                }
-                res.changedBytes += static_cast<quint64>(runLen);
-            }
-        }
-        offset += static_cast<quint64>(toRead);
+        if (n > 0) hash.addData(QByteArrayView(buf.constData(), n));
     }
-
-    // Handle trailing tail if file sizes differ
-    if (sizeA > commonSize) {
-        QByteArray tailA;
-        quint64 rem = sizeA - commonSize;
-        if (rem > maxPayload || payloadTotal + rem > maxPayload) {
-            res.error = text("二进制尾部截断体积超出补丁上限。");
-            return res;
-        }
-        while (rem > 0) {
-            if (shouldCancel && shouldCancel()) {
-                res.canceled = true;
-                res.error = text("生成二进制补丁已取消。");
-                return res;
-            }
-            const qint64 step = static_cast<qint64>(qMin<quint64>(kStreamBufferBytes, rem));
-            const QByteArray chunk = fLeft.read(step);
-            if (chunk.size() != step) {
-                res.error = text("读取左侧文件尾部失败。");
-                return res;
-            }
-            hashA.addData(chunk);
-            tailA.append(chunk);
-            rem -= static_cast<quint64>(step);
-        }
-        if (!appendOrMergeChunk(&res.patch.chunks, commonSize, tailA, QByteArray(),
-                                &payloadTotal, maxPayload)) {
-            res.error = text("二进制差异体积超出补丁上限。");
-            return res;
-        }
-        res.changedBytes += static_cast<quint64>(tailA.size());
-    } else if (sizeB > commonSize) {
-        QByteArray tailB;
-        quint64 rem = sizeB - commonSize;
-        if (rem > maxPayload || payloadTotal + rem > maxPayload) {
-            res.error = text("二进制尾部追加体积超出补丁上限。");
-            return res;
-        }
-        while (rem > 0) {
-            if (shouldCancel && shouldCancel()) {
-                res.canceled = true;
-                res.error = text("生成二进制补丁已取消。");
-                return res;
-            }
-            const qint64 step = static_cast<qint64>(qMin<quint64>(kStreamBufferBytes, rem));
-            const QByteArray chunk = fRight.read(step);
-            if (chunk.size() != step) {
-                res.error = text("读取右侧文件尾部失败。");
-                return res;
-            }
-            hashB.addData(chunk);
-            tailB.append(chunk);
-            rem -= static_cast<quint64>(step);
-        }
-        if (!appendOrMergeChunk(&res.patch.chunks, commonSize, QByteArray(), tailB,
-                                &payloadTotal, maxPayload)) {
-            res.error = text("二进制差异体积超出补丁上限。");
-            return res;
-        }
-        res.changedBytes += static_cast<quint64>(tailB.size());
-    }
-
-    res.patch.sourceSha256 = QString::fromLatin1(hashA.result().toHex());
-    res.patch.targetSha256 = QString::fromLatin1(hashB.result().toHex());
-    res.ok = true;
-    return res;
+    return QString::fromLatin1(hash.result().toHex());
 }
+
+} // namespace binpatch_detail
+
+namespace binpatch {
 
 QByteArray serializeBinaryPatch(const BinaryPatch& patch)
 {
@@ -265,11 +168,31 @@ QByteArray serializeBinaryPatch(const BinaryPatch& patch)
     for (const PatchChunk& c : patch.chunks) {
         QJsonObject obj;
         obj.insert(QStringLiteral("offset"), QString::number(c.offset));
+        if (patch.formatVersion >= 2) {
+            obj.insert(QStringLiteral("targetOffset"), QString::number(c.targetOffset));
+        }
         obj.insert(QStringLiteral("originalHex"), QString::fromLatin1(c.originalBytes.toHex()));
         obj.insert(QStringLiteral("patchedHex"), QString::fromLatin1(c.patchedBytes.toHex()));
         arr.append(obj);
     }
     root.insert(QStringLiteral("chunks"), arr);
+
+    if (patch.formatVersion >= 2 && !patch.ops.isEmpty()) {
+        QJsonArray opsArr;
+        for (const PatchOp& op : patch.ops) {
+            QJsonObject obj;
+            obj.insert(QStringLiteral("op"), opKindToString(op.kind));
+            obj.insert(QStringLiteral("sourceOffset"), QString::number(op.sourceOffset));
+            obj.insert(QStringLiteral("targetOffset"), QString::number(op.targetOffset));
+            obj.insert(QStringLiteral("length"), QString::number(op.length));
+            if (op.kind != PatchOpKind::Copy) {
+                obj.insert(QStringLiteral("originalHex"), QString::fromLatin1(op.originalBytes.toHex()));
+                obj.insert(QStringLiteral("patchedHex"), QString::fromLatin1(op.patchedBytes.toHex()));
+            }
+            opsArr.append(obj);
+        }
+        root.insert(QStringLiteral("ops"), opsArr);
+    }
     return QJsonDocument(root).toJson(QJsonDocument::Indented);
 }
 
@@ -299,7 +222,7 @@ bool parseBinaryPatch(const QByteArray& raw,
     }
     BinaryPatch parsed;
     parsed.formatVersion = root.value(QStringLiteral("formatVersion")).toInt(0);
-    if (parsed.formatVersion != 1) {
+    if (parsed.formatVersion != 1 && parsed.formatVersion != 2) {
         if (error) *error = text("不支持的二进制补丁版本。");
         return false;
     }
@@ -335,10 +258,56 @@ bool parseBinaryPatch(const QByteArray& raw,
             if (error) *error = text("二进制补丁差异段偏移或十六进制字节无效。");
             return false;
         }
+        if (obj.contains(QStringLiteral("targetOffset"))) {
+            if (!parseU64String(obj.value(QStringLiteral("targetOffset")), &c.targetOffset)) {
+                if (error) *error = text("二进制补丁目标偏移无效。");
+                return false;
+            }
+        } else {
+            c.targetOffset = c.offset;
+        }
         parsed.chunks.append(c);
     }
     std::sort(parsed.chunks.begin(), parsed.chunks.end(),
               [](const PatchChunk& a, const PatchChunk& b) { return a.offset < b.offset; });
+
+    if (root.contains(QStringLiteral("ops"))) {
+        const QJsonValue opsVal = root.value(QStringLiteral("ops"));
+        if (!opsVal.isArray()) {
+            if (error) *error = text("二进制补丁操作序列格式无效。");
+            return false;
+        }
+        const QJsonArray opsArr = opsVal.toArray();
+        if (opsArr.size() > kMaxPatchOps) {
+            if (error) *error = text("二进制补丁操作数量超出上限。");
+            return false;
+        }
+        parsed.ops.reserve(opsArr.size());
+        for (const QJsonValue& item : opsArr) {
+            if (!item.isObject()) {
+                if (error) *error = text("二进制补丁操作项格式错误。");
+                return false;
+            }
+            const QJsonObject obj = item.toObject();
+            PatchOp op;
+            if (!parseOpKind(obj.value(QStringLiteral("op")).toString(), &op.kind)
+                || !parseU64String(obj.value(QStringLiteral("sourceOffset")), &op.sourceOffset)
+                || !parseU64String(obj.value(QStringLiteral("targetOffset")), &op.targetOffset)
+                || !parseU64String(obj.value(QStringLiteral("length")), &op.length)) {
+                if (error) *error = text("二进制补丁操作字段无效。");
+                return false;
+            }
+            if (op.kind != PatchOpKind::Copy) {
+                if (!decodeHexStrict(obj.value(QStringLiteral("originalHex")).toString(), &op.originalBytes)
+                    || !decodeHexStrict(obj.value(QStringLiteral("patchedHex")).toString(), &op.patchedBytes)) {
+                    if (error) *error = text("二进制补丁操作十六进制字节无效。");
+                    return false;
+                }
+            }
+            parsed.ops.append(op);
+        }
+    }
+
     *patchOut = std::move(parsed);
     return true;
 }
@@ -397,33 +366,81 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
         return res;
     }
 
+    const QString expectedSha = reverse ? patch.targetSha256 : patch.sourceSha256;
+    if (!expectedSha.isEmpty() && actualSize <= kSha256PrecheckLimit) {
+        bool shaCanceled = false;
+        QString shaErr;
+        const QString actualSha = binpatch_detail::computeFileSha256(
+            targetPath, shouldCancel, &shaCanceled, &shaErr);
+        if (shaCanceled) {
+            res.canceled = true;
+            res.error = text("应用二进制补丁已取消。");
+            return res;
+        }
+        if (!shaErr.isEmpty()) {
+            res.error = shaErr;
+            return res;
+        }
+        if (actualSha.compare(expectedSha, Qt::CaseInsensitive) != 0) {
+            res.conflictChunks = qMax(1, static_cast<int>(patch.chunks.size()));
+            res.error = text("目标文件校验和与补丁预期不符，未写入目标文件。");
+            return res;
+        }
+    }
+
     QFile src(targetPath);
     if (!src.open(QIODevice::ReadOnly)) {
         res.error = text("无法打开目标二进制文件：") + src.errorString();
         return res;
     }
 
-    // Validate every chunk's expected original bytes before touching disk
-    for (const PatchChunk& c : patch.chunks) {
-        if (shouldCancel && shouldCancel()) {
-            res.canceled = true;
-            res.error = text("应用二进制补丁已取消。");
-            return res;
-        }
-        const QByteArray& expectBytes = reverse ? c.patchedBytes : c.originalBytes;
-        if (!expectBytes.isEmpty()) {
-            if (c.offset + static_cast<quint64>(expectBytes.size()) > actualSize
-                || !src.seek(static_cast<qint64>(c.offset))) {
-                ++res.conflictChunks;
+    const bool useV2Ops = patch.formatVersion >= 2 && !patch.ops.isEmpty();
+    if (useV2Ops) {
+        for (const PatchOp& op : patch.ops) {
+            if (shouldCancel && shouldCancel()) {
+                res.canceled = true;
+                res.error = text("应用二进制补丁已取消。");
+                return res;
+            }
+            if (op.kind == PatchOpKind::Copy) {
+                const quint64 readOff = reverse ? op.targetOffset : op.sourceOffset;
+                if (readOff > actualSize || op.length > actualSize - readOff) {
+                    ++res.conflictChunks;
+                }
                 continue;
             }
-            const QByteArray actual = src.read(expectBytes.size());
-            if (actual != expectBytes) {
-                ++res.conflictChunks;
-                continue;
+            const quint64 expectOff = reverse ? op.targetOffset : op.sourceOffset;
+            const QByteArray& expectBytes = reverse ? op.patchedBytes : op.originalBytes;
+            if (!expectBytes.isEmpty()) {
+                if (expectOff > actualSize
+                    || static_cast<quint64>(expectBytes.size()) > actualSize - expectOff
+                    || !src.seek(static_cast<qint64>(expectOff))
+                    || src.read(expectBytes.size()) != expectBytes) {
+                    ++res.conflictChunks;
+                    continue;
+                }
             }
+            ++res.appliedChunks;
         }
-        ++res.appliedChunks;
+    } else {
+        for (const PatchChunk& c : patch.chunks) {
+            if (shouldCancel && shouldCancel()) {
+                res.canceled = true;
+                res.error = text("应用二进制补丁已取消。");
+                return res;
+            }
+            const QByteArray& expectBytes = reverse ? c.patchedBytes : c.originalBytes;
+            if (!expectBytes.isEmpty()) {
+                if (c.offset > actualSize
+                    || static_cast<quint64>(expectBytes.size()) > actualSize - c.offset
+                    || !src.seek(static_cast<qint64>(c.offset))
+                    || src.read(expectBytes.size()) != expectBytes) {
+                    ++res.conflictChunks;
+                    continue;
+                }
+            }
+            ++res.appliedChunks;
+        }
     }
 
     if (res.conflictChunks > 0) {
@@ -440,7 +457,6 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
     QString snapErr;
     const bool hasSnap = actualSize <= 64ull * 1024ull * 1024ull
         && atomicwriter::captureSnapshot(targetPath, &snap, &snapErr);
-
     src.close();
 
     QString writeErr;
@@ -452,30 +468,47 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
                 if (streamErr) *streamErr = text("无法重新打开源文件：") + inFile.errorString();
                 return false;
             }
-            quint64 cursor = 0;
-            const auto copyRange = [&](quint64 upTo) -> bool {
-                while (cursor < upTo) {
-                    if (shouldCancel && shouldCancel()) {
-                        res.canceled = true;
-                        if (streamErr) *streamErr = text("应用二进制补丁已取消。");
+
+            if (useV2Ops) {
+                QVector<PatchOp> ordered = patch.ops;
+                std::sort(ordered.begin(), ordered.end(), [reverse](const PatchOp& a, const PatchOp& b) {
+                    return reverse ? (a.sourceOffset < b.sourceOffset)
+                                   : (a.targetOffset < b.targetOffset);
+                });
+                quint64 dstCursor = 0;
+                for (const PatchOp& op : ordered) {
+                    const quint64 outStart = reverse ? op.sourceOffset : op.targetOffset;
+                    if (outStart != dstCursor) {
+                        if (streamErr) *streamErr = text("二进制补丁操作序列存在空洞或重叠。");
                         return false;
                     }
-                    const qint64 step = static_cast<qint64>(qMin<quint64>(kStreamBufferBytes, upTo - cursor));
-                    if (!inFile.seek(static_cast<qint64>(cursor))) {
-                        if (streamErr) *streamErr = text("定位源文件偏移失败。");
-                        return false;
+                    if (op.kind == PatchOpKind::Copy) {
+                        const quint64 readOff = reverse ? op.targetOffset : op.sourceOffset;
+                        if (!copyRangeFromFile(inFile, outDev, readOff, op.length, actualSize,
+                                               shouldCancel, &res.canceled, &res.bytesWritten, streamErr)) {
+                            return false;
+                        }
+                        dstCursor += op.length;
+                    } else {
+                        const QByteArray& writeBytes = reverse ? op.originalBytes : op.patchedBytes;
+                        if (!writeBytes.isEmpty()) {
+                            if (outDev.write(writeBytes) != writeBytes.size()) {
+                                if (streamErr) *streamErr = text("写入补丁替换字节失败。");
+                                return false;
+                            }
+                            res.bytesWritten += static_cast<quint64>(writeBytes.size());
+                            dstCursor += static_cast<quint64>(writeBytes.size());
+                        }
                     }
-                    const QByteArray buf = inFile.read(step);
-                    if (buf.size() != step || outDev.write(buf) != step) {
-                        if (streamErr) *streamErr = text("写入二进制补丁输出失败。");
-                        return false;
-                    }
-                    cursor += static_cast<quint64>(step);
-                    res.bytesWritten += static_cast<quint64>(step);
+                }
+                if (dstCursor != outputSize) {
+                    if (streamErr) *streamErr = text("二进制补丁输出长度与预期不符。");
+                    return false;
                 }
                 return true;
-            };
+            }
 
+            quint64 cursor = 0;
             for (const PatchChunk& c : patch.chunks) {
                 const QByteArray& expectBytes = reverse ? c.patchedBytes : c.originalBytes;
                 const QByteArray& writeBytes = reverse ? c.originalBytes : c.patchedBytes;
@@ -483,7 +516,11 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
                     if (streamErr) *streamErr = text("二进制补丁段存在重叠偏移。");
                     return false;
                 }
-                if (!copyRange(c.offset)) return false;
+                if (!copyRangeFromFile(inFile, outDev, cursor, c.offset - cursor, actualSize,
+                                       shouldCancel, &res.canceled, &res.bytesWritten, streamErr)) {
+                    return false;
+                }
+                cursor = c.offset;
                 if (!writeBytes.isEmpty()) {
                     if (outDev.write(writeBytes) != writeBytes.size()) {
                         if (streamErr) *streamErr = text("写入补丁替换字节失败。");
@@ -493,9 +530,11 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
                 }
                 cursor += static_cast<quint64>(expectBytes.size());
             }
-
             if (cursor < qMin(actualSize, outputSize)) {
-                if (!copyRange(qMin(actualSize, outputSize))) return false;
+                if (!copyRangeFromFile(inFile, outDev, cursor, qMin(actualSize, outputSize) - cursor,
+                                       actualSize, shouldCancel, &res.canceled, &res.bytesWritten, streamErr)) {
+                    return false;
+                }
             }
             return true;
         },

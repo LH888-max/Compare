@@ -152,7 +152,11 @@ bool BinaryComparePage::restoreState(const QJsonObject& state, QString* error)
         compareLengthEdit_->setText(state.value(QStringLiteral("binaryCompareLength")).toString());
     }
     if (state.contains(QStringLiteral("binaryLineBytes"))) {
-        lineBytesEdit_->setText(state.value(QStringLiteral("binaryLineBytes")).toString());
+        const QString savedBpl = state.value(QStringLiteral("binaryLineBytes")).toString();
+        lineBytesEdit_->setText(savedBpl);
+        bool ok = false;
+        const int parsedBpl = savedBpl.trimmed().toInt(&ok);
+        autoLineBytes_ = (!ok || parsedBpl == 16);
     }
     if (state.contains(QStringLiteral("binaryBlockSizeMb"))) {
         blockSizeEdit_->setText(state.value(QStringLiteral("binaryBlockSizeMb")).toString());

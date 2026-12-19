@@ -317,7 +317,8 @@ CompareOptions::CompareOptions()
       stopAfterMaxDifferences(true),
       sampleBytes(kDefaultSampleBytes),
       alignmentWindow(kDefaultAlignmentWindow),
-      alignmentAnchorBytes(kAlignAnchorBytes)
+      alignmentAnchorBytes(kAlignAnchorBytes),
+      buildFullOverview(false)
 {
 }
 
@@ -428,6 +429,35 @@ CompareResult compareFiles(const std::string& pathA,
     bool coalesceAfterLimit = false;
     std::size_t equalRun = 0;
     std::uint64_t nextProgressAt = progressInterval;
+    result.overviewBins.assign(CompareResult::kOverviewBinCount, 0);
+
+    const auto markOverviewRange = [&](std::uint64_t offsetA,
+                                       std::uint64_t lengthA,
+                                       std::uint8_t level) {
+        if (result.totalBytes == 0 || result.overviewBins.empty()) {
+            return;
+        }
+        const std::size_t binCount = result.overviewBins.size();
+        const std::uint64_t relStart = offsetA >= options.startOffsetA
+            ? offsetA - options.startOffsetA : 0;
+        if (relStart >= result.totalBytes) {
+            result.overviewBins[binCount - 1] = (std::max)(result.overviewBins[binCount - 1], level);
+            return;
+        }
+        const std::uint64_t span = lengthA == 0 ? 1 : lengthA;
+        const std::uint64_t relEnd = (std::min)(result.totalBytes,
+                                                relStart + (std::min)(span, result.totalBytes - relStart));
+        const std::size_t b0 = static_cast<std::size_t>(
+            static_cast<long double>(relStart) * binCount / result.totalBytes);
+        const std::size_t b1 = static_cast<std::size_t>(
+            static_cast<long double>(relEnd > 0 ? relEnd - 1 : 0) * binCount / result.totalBytes);
+        const std::size_t hi = (std::min)(b1, binCount - 1);
+        for (std::size_t b = (std::min)(b0, hi); b <= hi; ++b) {
+            if (result.overviewBins[b] < level) {
+                result.overviewBins[b] = level;
+            }
+        }
+    };
 
     const auto updateBytesCompared = [&]() {
         const std::uint64_t consumedA = positionA - options.startOffsetA;
@@ -451,6 +481,7 @@ CompareResult compareFiles(const std::string& pathA,
         }
 
         currentRange.length = (std::max)(currentRange.lengthA, currentRange.lengthB);
+        markOverviewRange(currentRange.offsetA, currentRange.lengthA, 1);
         if (options.maxDifferences == 0 || result.differences.size() < options.maxDifferences) {
             result.differences.push_back(currentRange);
         }
@@ -482,11 +513,39 @@ CompareResult compareFiles(const std::string& pathA,
 
         const std::uint64_t remaining = (std::min)(endA - positionA, endB - positionB);
         if (coalesceAfterLimit) {
-            positionA += remaining;
-            positionB += remaining;
+            if (!options.buildFullOverview) {
+                positionA += remaining;
+                positionB += remaining;
+                updateBytesCompared();
+                publishProgress(true);
+                break;
+            }
+            // Fast bounded streaming sweep for full-file overview map (0%-100%)
+            const std::uint64_t scanChunk = (std::min)(
+                remaining,
+                (std::min)(static_cast<std::uint64_t>(bufferSize), progressInterval));
+            if (!readAt(fileA.get(), positionA, endA, static_cast<std::size_t>(scanChunk), &bufferA)
+                || !readAt(fileB.get(), positionB, endB, static_cast<std::size_t>(scanChunk), &bufferB)) {
+                result.error = "读取输入文件时发生错误";
+                return result;
+            }
+            const std::size_t got = (std::min)(bufferA.size(), bufferB.size());
+            result.readOperations += 2;
+            if (got == 0) {
+                break;
+            }
+            const std::size_t subStep = (std::max)(std::size_t(4096), got / 32);
+            for (std::size_t off = 0; off < got; off += subStep) {
+                const std::size_t len = (std::min)(subStep, got - off);
+                if (std::memcmp(bufferA.data() + off, bufferB.data() + off, len) != 0) {
+                    markOverviewRange(positionA + off, len, 2);
+                }
+            }
+            positionA += got;
+            positionB += got;
             updateBytesCompared();
-            publishProgress(true);
-            break;
+            publishProgress(false);
+            continue;
         }
         const std::uint64_t chunkLimit = (std::min)(
             static_cast<std::uint64_t>(bufferSize), progressInterval);
@@ -678,6 +737,7 @@ CompareResult compareFiles(const std::string& pathA,
         } else {
             result.maxDifferencesReached = true;
         }
+        markOverviewRange(positionA, extraA, 2);
         positionA = endA;
         positionB = endB;
         updateBytesCompared();

@@ -1737,7 +1737,7 @@ int main(int argc, char* argv[])
     const QList<QToolButton*> officialToolbarOrder = {
         toolbarHome, toolbarSessions, filterAll, filterDifferences, filterSame,
         filterContext, filterMinor, advanced, toolbarCopy,
-        nextDifference, previousDifference, toolbarSwap, start
+        previousDifference, nextDifference, toolbarSwap, start
     };
     bool toolbarOrderMatches = true;
     int previousToolbarX = -1;

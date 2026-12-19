@@ -409,8 +409,8 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     detailModeGroup->setExclusionPolicy(QActionGroup::ExclusionPolicy::ExclusiveOptional);
     detailModeGroup->addAction(hexDetailsAction_);
     detailModeGroup->addAction(alignmentDetailsAction_);
-    nextDifferenceButton_->setText(text("下一段"));
-    previousDifferenceButton_->setText(text("上一段"));
+    previousDifferenceButton_->setText(text("上一处"));
+    nextDifferenceButton_->setText(text("下一处"));
     swapButton_->setText(text("交换"));
     startButton_->setText(text("重新比较"));
     homeButton_->setIcon(apptheme::icon(apptheme::IconId::Home));
@@ -430,7 +430,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     const QList<QToolButton*> toolbarButtons = {
         homeButton_, sessionsButton_, allFilterButton_, differencesFilterButton_,
         sameFilterButton_, contextFilterButton_, minorDifferencesButton_, advancedButton_,
-        copyButton_, nextDifferenceButton_, previousDifferenceButton_,
+        copyButton_, previousDifferenceButton_, nextDifferenceButton_,
         swapButton_, startButton_
     };
     for (QToolButton* button : toolbarButtons) {

@@ -46,9 +46,19 @@ void DiffOverviewWidget::setDifferences(const QVector<bincompare::DifferenceRang
     update();
 }
 
+void DiffOverviewWidget::setOverviewBins(const QVector<quint8>& bins, quint64 totalBytes)
+{
+    overviewBins_ = bins;
+    if (totalBytes > 0) {
+        totalBytes_ = totalBytes;
+    }
+    update();
+}
+
 void DiffOverviewWidget::clearDifferences()
 {
     differences_.clear();
+    overviewBins_.clear();
     totalBytes_ = 0;
     viewportOffset_ = 0;
     viewportBytes_ = 0;
@@ -155,6 +165,24 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
     painter.drawRoundedRect(indicator.adjusted(0, 0, -1, -1), 4.0, 4.0);
     painter.restore();
 
+    if (!overviewBins_.isEmpty()) {
+        const int binCount = overviewBins_.size();
+        const int available = (std::max)(1, lane.height());
+        QColor denseColor = differenceColor_;
+        denseColor.setAlpha(dark ? 175 : 145);
+        QColor sparseColor = differenceColor_;
+        sparseColor.setAlpha(dark ? 115 : 90);
+        for (int b = 0; b < binCount; ++b) {
+            const quint8 lvl = overviewBins_.at(b);
+            if (lvl == 0) continue;
+            const int y0 = lane.top() + static_cast<int>(static_cast<quint64>(b) * available / binCount);
+            const int y1 = lane.top() + static_cast<int>(static_cast<quint64>(b + 1) * available / binCount);
+            const int bh = (std::max)(2, y1 - y0);
+            painter.fillRect(QRect(lane.left() + 2, y0, lane.width() - 3, bh),
+                             lvl >= 2 ? denseColor : sparseColor);
+        }
+    }
+
     for (int i = 0; i < differences_.size(); ++i) {
         const int y = yForDifference(i);
         const int h = heightForDifference(i);
@@ -225,6 +253,21 @@ void DiffOverviewWidget::mouseMoveEvent(QMouseEvent* event)
                       .arg(QString::number(d.offsetA, 16).toUpper())
                       .arg(d.length);
             QToolTip::showText(event->globalPosition().toPoint(), tip, this);
+        } else if (!overviewBins_.isEmpty() && totalBytes_ > 0) {
+            const QRect lane = rect().adjusted(10, 8, -10, -8);
+            const int relY = qBound(0, event->pos().y() - lane.top(), (std::max)(0, lane.height() - 1));
+            const int binIdx = qBound(0, relY * overviewBins_.size() / (std::max)(1, lane.height()),
+                                      overviewBins_.size() - 1);
+            if (overviewBins_.at(binIdx) > 0) {
+                const quint64 approxOff = static_cast<quint64>(binIdx) * totalBytes_
+                    / static_cast<quint64>(overviewBins_.size());
+                const int pct = binIdx * 100 / overviewBins_.size();
+                QToolTip::showText(event->globalPosition().toPoint(),
+                                   QString::fromUtf8("全文件差异概览 · 约 %1%（偏移 0x%2）· 点击跳转")
+                                       .arg(pct)
+                                       .arg(QString::number(approxOff, 16).toUpper()),
+                                   this);
+            }
         }
         return;
     }

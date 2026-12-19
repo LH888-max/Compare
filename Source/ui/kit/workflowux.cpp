@@ -25,6 +25,7 @@
 #include <QSizePolicy>
 #include <QStatusBar>
 #include <QTabBar>
+#include <QTimer>
 #include <QToolBar>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -185,6 +186,25 @@ ShellStatus::ShellStatus(const QString& initialText, QWidget* parent, bool cente
     progressBar_->setMaximumWidth(220);
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
+    progressBar_->setVisible(false);
+    QTimer* hideTimer = new QTimer(this);
+    hideTimer->setSingleShot(true);
+    hideTimer->setInterval(180);
+    QObject::connect(hideTimer, &QTimer::timeout, progressBar_, [bar = progressBar_]() {
+        if (!bar) return;
+        if (bar->value() <= bar->minimum() || bar->value() >= bar->maximum()) {
+            bar->setVisible(false);
+        }
+    });
+    QObject::connect(progressBar_, &QProgressBar::valueChanged, this, [bar = progressBar_, hideTimer](int value) {
+        if (!bar) return;
+        if (value > bar->minimum() && value < bar->maximum()) {
+            hideTimer->stop();
+            bar->setVisible(true);
+        } else {
+            hideTimer->start();
+        }
+    });
     setStatusBar(this);
 }
 
@@ -210,7 +230,7 @@ QLabel* ShellStatus::addMetric(const QString& title, const QString& initialValue
     auto* value = new QLabel(initialValue, this);
     value->setProperty("compareMetricValue", true);
     value->setMinimumWidth(0);
-    value->setMaximumWidth(88);
+    value->setMaximumWidth(220);
     value->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     contents->addWidget(value);
     return value;

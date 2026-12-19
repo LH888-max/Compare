@@ -131,6 +131,7 @@ add_library(bfc_algorithms STATIC
     src/archiveextract.cpp
     src/archiveextract.h
     src/binarypatch.cpp
+    src/binarypatch_build.cpp
     src/binarypatch.h
     src/executablecomparer.cpp
     src/executablecomparer_tables.cpp
