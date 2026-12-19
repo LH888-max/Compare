@@ -526,15 +526,14 @@ void MergeCodeEdit::handleGutterLeave()
 void MergeCodeEdit::resizeEvent(QResizeEvent* event)
 {
     QPlainTextEdit::resizeEvent(event);
-    const QRect cr = contentsRect();
-    gutter_->setGeometry(QRect(cr.left(), cr.top(), gutterWidth(), cr.height()));
+    updateGutterWidth();
     refreshViewportHighlights();
 }
 
 void MergeCodeEdit::changeEvent(QEvent* event)
 {
     QPlainTextEdit::changeEvent(event);
-    if (event && event->type() == QEvent::FontChange) {
+    if (event && (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)) {
         updateGutterWidth();
         gutter_->update();
     } else if (event && event->type() == QEvent::PaletteChange) {
@@ -545,7 +544,13 @@ void MergeCodeEdit::changeEvent(QEvent* event)
 
 void MergeCodeEdit::updateGutterWidth()
 {
-    setViewportMargins(gutterWidth(), 0, 0, 0);
+    const int w = gutterWidth();
+    setViewportMargins(w + 2, 0, 6, 0);
     const QRect cr = contentsRect();
-    gutter_->setGeometry(QRect(cr.left(), cr.top(), gutterWidth(), cr.height()));
+    const QRect vp = viewport() ? viewport()->geometry() : cr;
+    gutter_->setGeometry(QRect(
+        vp.width() > 0 ? (std::max)(0, vp.left() - w - 2) : cr.left(),
+        vp.height() > 0 ? vp.top() : cr.top(),
+        w,
+        vp.height() > 0 ? vp.height() : cr.height()));
 }

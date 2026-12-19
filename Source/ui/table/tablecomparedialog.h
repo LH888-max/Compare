@@ -73,6 +73,7 @@ public:
         if (busy()) return false;
         setInputPath(false, leftPath);
         setInputPath(true, rightPath);
+        refreshXlsxSheets();
         if (autoStart) recompare();
         return true;
     }
@@ -170,6 +171,7 @@ private:
     QLineEdit* rightEdit_;
     QPushButton* leftButton_;
     QPushButton* rightButton_;
+    QWidget* sheetBar_ = nullptr;
     QLabel* xlsxSheetLabel_ = nullptr;
     QLabel* rightSheetLabel_ = nullptr;
     QComboBox* xlsxSheetCombo_;
@@ -236,6 +238,9 @@ private:
     tablecompare::TableCompareResult lastResult_;
     QString lastLeftPath_;
     QString lastRightPath_;
+    QString lastSheetLeftPath_;
+    QString lastSheetRightPath_;
+    QString lastAutoHeaderKey_;
     atomicwriter::FileSnapshot lastLeftSnapshot_;
     atomicwriter::FileSnapshot lastRightSnapshot_;
     int lastLeftOriginRow_ = 1;
@@ -244,6 +249,7 @@ private:
     int lastRightOriginCol_ = 1;
     bool gridMode_ = true;
     bool syncingViewRow_ = false;
+    bool userTouchedHeader_ = false;
     bool restoring_;
 };
 

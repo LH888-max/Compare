@@ -21,7 +21,8 @@ struct TextDocumentSnapshot : public atomicwriter::FileSnapshot {
 bool loadTextDocument(const QString& path,
                       quint64 maxBytes,
                       TextDocumentSnapshot* snapshot,
-                      QString* error = 0);
+                      QString* error = 0,
+                      const QString& encodingOverride = QString());
 
 bool documentMatchesSnapshot(const TextDocumentSnapshot& snapshot,
                              QString* error = 0);

@@ -97,6 +97,8 @@ struct TextCompareOptions {
     quint64 maxDifferences;
     bool stopAfterMaxDifferences;
     QString languageHintPath;
+    QString leftEncodingOverride;
+    QString rightEncodingOverride;
 };
 
 struct TextProgress {

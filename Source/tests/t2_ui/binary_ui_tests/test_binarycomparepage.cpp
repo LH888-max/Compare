@@ -14,6 +14,7 @@
 #include <QProgressBar>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QToolButton>
 #include <QtTest>
 
 namespace {
@@ -424,7 +425,54 @@ void BinaryComparePageTests::v650UnifiedPaintBookmarksAndInspector()
     auto* inspectorValues = page.findChild<QLabel*>(QStringLiteral("hexInspectorValues"));
     QVERIFY(inspectorValues != nullptr);
     QVERIFY(inspectorValues->text().contains(QStringLiteral("ASCII:")));
+    QVERIFY(inspectorValues->text().contains(QStringLiteral("UTF-8:")));
+    QVERIFY(inspectorValues->text().contains(QStringLiteral("UTF-16LE:")));
     QCOMPARE(inspectorValues->toolTip(), inspectorValues->text());
+
+    // 6. v6.6.0-2: UTF-8/UTF-16 true decoding in Data Inspector, UTF-8 text replace,
+    // search with unsaved edits, 24h formatted metadata, and initial viewModeLabel text.
+    const QString utfPathA = dir.filePath(QStringLiteral("utf_a.bin"));
+    const QString utfPathB = dir.filePath(QStringLiteral("utf_b.bin"));
+    QByteArray utfData;
+    utfData.append(QString::fromUtf8("中文").toUtf8());
+    utfData.append(QByteArray("hello world"));
+    utfData.append(QByteArray("\x2D\x4E", 2)); // '中' in UTF-16LE
+    QVERIFY(writeBytes(utfPathA, utfData));
+    QVERIFY(writeBytes(utfPathB, utfData));
+    page.openPair(utfPathA, utfPathB, true);
+    QTRY_COMPARE_WITH_TIMEOUT(bar->value(), bar->maximum(), 8000);
+    leftHex->selectLogicalOffset(0);
+    QCoreApplication::processEvents();
+    QVERIFY2(inspectorValues->text().contains(QString::fromUtf8("UTF-8:'中'(U+4E2D)")),
+             qPrintable(inspectorValues->text()));
+    leftHex->selectLogicalOffset(static_cast<quint64>(utfData.size() - 2));
+    QCoreApplication::processEvents();
+    QVERIFY2(inspectorValues->text().contains(QString::fromUtf8("UTF-16LE:'中'(U+4E2D)")),
+             qPrintable(inspectorValues->text()));
+    auto* viewModeLbl = page.findChild<QLabel*>(QStringLiteral("viewModeLabel"));
+    QVERIFY(viewModeLbl != nullptr && viewModeLbl->text() == QString::fromUtf8("显示：全部内容"));
+    auto* leftInfo = page.findChild<QLabel*>(QStringLiteral("paneInfoLabel"));
+    QVERIFY(leftInfo != nullptr && !leftInfo->text().contains(QStringLiteral("AM"))
+            && !leftInfo->text().contains(QStringLiteral("PM")));
+
+    // Edit a byte and verify search + UTF-8 text replace still works with unsaved edits
+    QVERIFY(leftHex->replaceBytes(0, QByteArray(1, char(0x21))));
+    QVERIFY(page.hasUnsavedEdits());
+    auto* searchBar = page.findChild<HexSearchBar*>(QStringLiteral("hexSearchBar"));
+    auto* fmtCombo = searchBar ? searchBar->findChild<QComboBox*>(QStringLiteral("hexSearchFormat")) : nullptr;
+    auto* findEdit = searchBar ? searchBar->findChild<QLineEdit*>(QStringLiteral("hexSearchInput")) : nullptr;
+    auto* replEdit = searchBar ? searchBar->findChild<QLineEdit*>(QStringLiteral("hexReplaceInput")) : nullptr;
+    auto* nextFindBtn = searchBar ? searchBar->findChild<QToolButton*>(QStringLiteral("hexFindNextButton")) : nullptr;
+    auto* replOneBtn = searchBar ? searchBar->findChild<QToolButton*>(QStringLiteral("hexReplaceOneButton")) : nullptr;
+    QVERIFY(fmtCombo && findEdit && replEdit && nextFindBtn && replOneBtn);
+    fmtCombo->setCurrentIndex(1); // UTF-8 text mode
+    findEdit->setText(QStringLiteral("hello"));
+    nextFindBtn->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!page.busy() && replOneBtn->isEnabled(), 5000);
+    replEdit->setText(QStringLiteral("HELLO"));
+    replOneBtn->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(leftHex->readBytesAt(6, 5), QByteArray("HELLO"));
 }
 
 int main(int argc, char* argv[])

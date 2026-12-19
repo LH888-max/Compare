@@ -10,7 +10,9 @@
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGridLayout>
@@ -62,6 +64,23 @@ bool pathInside(const QString& path, const QString& root)
         ? cleanRoot
         : (cleanRoot + QLatin1Char('/'));
     return cleanPath.startsWith(prefix, Qt::CaseInsensitive);
+}
+
+QString formatMergeSize(qint64 bytes)
+{
+    if (bytes < 0) return QStringLiteral("-");
+    if (bytes < 1024) return QString::number(bytes) + QStringLiteral(" B");
+    if (bytes < 1024ll * 1024ll) return QString::number(bytes / 1024.0, 'f', 1) + QStringLiteral(" KB");
+    if (bytes < 1024ll * 1024ll * 1024ll) {
+        return QString::number(bytes / (1024.0 * 1024.0), 'f', 2) + QStringLiteral(" MB");
+    }
+    return QString::number(bytes / (1024.0 * 1024.0 * 1024.0), 'f', 2) + QStringLiteral(" GB");
+}
+
+QString formatMergeTime(qint64 modifiedMs)
+{
+    if (modifiedMs < 0) return QStringLiteral("-");
+    return QDateTime::fromMSecsSinceEpoch(modifiedMs).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
 }
 
 } // namespace
@@ -252,6 +271,16 @@ void FolderMergeDialog::rebuildTable()
         pathItem->setData(Qt::UserRole, i);
         auto* statusItem = new QTableWidgetItem(foldermerge::statusName(entry.status));
         auto* choiceItem = new QTableWidgetItem(foldermerge::choiceName(entry.choice));
+        auto* leftSizeItem = new QTableWidgetItem(formatMergeSize(entry.leftSize));
+        auto* rightSizeItem = new QTableWidgetItem(formatMergeSize(entry.rightSize));
+        auto* leftTimeItem = new QTableWidgetItem(formatMergeTime(entry.leftModifiedMs));
+        auto* rightTimeItem = new QTableWidgetItem(formatMergeTime(entry.rightModifiedMs));
+        leftSizeItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        rightSizeItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        const QString tip = text("左侧：%1（%2）\n基准：%3（%4）\n右侧：%5（%6）")
+            .arg(formatMergeSize(entry.leftSize), formatMergeTime(entry.leftModifiedMs),
+                 formatMergeSize(entry.baseSize), formatMergeTime(entry.baseModifiedMs),
+                 formatMergeSize(entry.rightSize), formatMergeTime(entry.rightModifiedMs));
         QColor tint;
         if (entry.choice == foldermerge::Unresolved
             || entry.status == foldermerge::Conflict
@@ -262,15 +291,17 @@ void FolderMergeDialog::rebuildTable()
         } else if (entry.status == foldermerge::Merged || entry.choice == foldermerge::UseMerged) {
             tint = dark ? QColor(20, 83, 45, 90) : QColor(220, 252, 231);
         }
-        if (tint.isValid()) {
-            pathItem->setBackground(tint);
-            statusItem->setBackground(tint);
-            choiceItem->setBackground(tint);
+        QTableWidgetItem* rowItems[7] = {
+            pathItem, statusItem, choiceItem,
+            leftSizeItem, rightSizeItem, leftTimeItem, rightTimeItem
+        };
+        for (int col = 0; col < 7; ++col) {
+            rowItems[col]->setToolTip(tip);
+            if (tint.isValid()) rowItems[col]->setBackground(tint);
+            table_->setItem(row, col, rowItems[col]);
         }
-        table_->setItem(row, 0, pathItem);
-        table_->setItem(row, 1, statusItem);
-        table_->setItem(row, 2, choiceItem);
     }
+    updateChoiceButtons();
 }
 
 void FolderMergeDialog::updateSummary()
@@ -292,6 +323,9 @@ void FolderMergeDialog::updateSummary()
                                .arg(mergedCount)
                                .arg(plan.unresolvedCount)
                                .arg(plan.skippedCount);
+    if (!plan.deletes.isEmpty()) {
+        summary += text("；待清理旧文件 %1 项").arg(plan.deletes.size());
+    }
     if (lastSkippedSymlinks_ > 0) {
         summary += text("（已安全跳过 %1 个符号链接）").arg(lastSkippedSymlinks_);
     }
@@ -343,7 +377,7 @@ void FolderMergeDialog::execute()
         QMessageBox::warning(this, text("创建输出失败"), text("无法创建输出文件夹。"));
         return;
     }
-    if (plan.copies.isEmpty()) {
+    if (plan.copies.isEmpty() && plan.deletes.isEmpty()) {
         summaryLabel_->setText(text("三方文件夹合并已完成（所有项均已就绪或跳过）。"));
         QMessageBox::information(this, text("合并完成"), text("三方文件夹合并已完成（所有项均已就绪或跳过）。"));
         return;
@@ -352,19 +386,56 @@ void FolderMergeDialog::execute()
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
     const QVector<foldercopy::CopyOperation> ops = plan.copies;
+    const QVector<QString> deletes = plan.deletes;
+    const QString outRootClean = QDir::cleanPath(QFileInfo(output).canonicalFilePath().isEmpty()
+                                                 ? QFileInfo(output).absoluteFilePath()
+                                                 : QFileInfo(output).canonicalFilePath());
     setRunning(true);
     taskHost_->start(
-        [ops](const std::atomic_bool& canceled,
+        [ops, deletes, outRootClean](const std::atomic_bool& canceled,
               const comparetask::AsyncTaskHost::ProgressReporter& reportProgress) -> comparetask::AsyncTaskOutcome {
-            const foldercopy::CopyResult res = foldercopy::copyFilesAtomically(
-                ops, 8ll * 1024ll * 1024ll,
-                [&canceled]() { return canceled.load(std::memory_order_relaxed); },
-                [&reportProgress](const foldercopy::CopyProgress& p) {
-                    reportProgress(static_cast<int>(p.filesCopied),
-                                   static_cast<int>(p.filesTotal),
-                                   p.currentPath);
-                });
-            return {res.ok, res.canceled, res.error};
+            if (!ops.isEmpty()) {
+                const foldercopy::CopyResult res = foldercopy::copyFilesAtomically(
+                    ops, 8ll * 1024ll * 1024ll,
+                    [&canceled]() { return canceled.load(std::memory_order_relaxed); },
+                    [&reportProgress](const foldercopy::CopyProgress& p) {
+                        reportProgress(static_cast<int>(p.filesCopied),
+                                       static_cast<int>(p.filesTotal),
+                                       p.currentPath);
+                    });
+                if (!res.ok) {
+                    return {false, res.canceled, res.error};
+                }
+            }
+            const int delTotal = deletes.size();
+            for (int i = 0; i < delTotal; ++i) {
+                if (canceled.load(std::memory_order_relaxed)) {
+                    return {false, true, QString()};
+                }
+                const QString delPath = deletes.at(i);
+                const QFileInfo fi(delPath);
+                const QString canonDel = fi.exists()
+                    ? QDir::cleanPath(fi.canonicalFilePath())
+                    : QDir::cleanPath(fi.absoluteFilePath());
+                if (!pathInside(canonDel, outRootClean)
+                    || fi.isSymLink() || fi.isSymbolicLink() || fi.isDir()) {
+                    continue;
+                }
+                if (fi.exists() && !QFile::moveToTrash(delPath) && !QFile::remove(delPath)) {
+                    return {false, false, text("无法清理输出目录中的已删除文件：") + delPath};
+                }
+                QDir parentDir = QFileInfo(canonDel).absoluteDir();
+                while (pathInside(parentDir.absolutePath(), outRootClean)
+                       && QDir::cleanPath(parentDir.absolutePath()).compare(outRootClean, Qt::CaseInsensitive) != 0) {
+                    if (!parentDir.entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot).isEmpty()) {
+                        break;
+                    }
+                    const QString dirName = parentDir.dirName();
+                    if (!parentDir.cdUp() || !parentDir.rmdir(dirName)) break;
+                }
+                reportProgress(i + 1, delTotal, delPath);
+            }
+            return {true, false, QString()};
         },
         [this](const comparetask::AsyncTaskOutcome& outcome) {
             setRunning(false);

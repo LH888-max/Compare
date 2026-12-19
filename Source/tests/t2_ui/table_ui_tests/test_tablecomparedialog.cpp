@@ -261,9 +261,8 @@ int main(int argc, char* argv[])
     loop.exec();
 
     const bool dark = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-    const QColor sameBg = apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
     const QColor modLeftBg = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
-    const QColor modRightBg = apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
+    const QColor modRightBg = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
     const QColor diffRowBg = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
     failures += !require(start->isEnabled() && !cancel->isEnabled()
                          && table->model()->rowCount() == 9,
@@ -272,9 +271,8 @@ int main(int argc, char* argv[])
     QApplication::processEvents();
     failures += !require(table->model()->rowCount() == 7
                          && table->model()->index(0, 0).data().toString() == QString::fromUtf8("相同")
-                         && table->model()->index(0, 0).data(Qt::BackgroundRole).value<QColor>()
-                                == sameBg,
-                         "table same filter should display only identical rows with green background");
+                         && !table->model()->index(0, 0).data(Qt::BackgroundRole).isValid(),
+                         "table same filter should display identical rows with neutral background");
     differencesButton->click();
     QApplication::processEvents();
     failures += !require(start->isEnabled() && !cancel->isEnabled()
@@ -285,11 +283,11 @@ int main(int argc, char* argv[])
                          && table->model()->index(0, 5).data().toString() == QStringLiteral("A | 1")
                          && table->model()->columnCount() == 11
                          && table->model()->index(0, 6).data().toString()
-                                == QStringLiteral("name [5]")
+                                == QStringLiteral("name [F]")
                          && table->model()->index(0, 7).data().toString()
-                                == QStringLiteral("name [5] = A")
+                                == QStringLiteral("name [F] = A")
                          && table->model()->index(0, 8).data().toString()
-                                == QStringLiteral("name [5] = B")
+                                == QStringLiteral("name [F] = B")
                          && table->model()->index(0, 7).data(Qt::BackgroundRole).value<QColor>()
                                 == modLeftBg
                          && table->model()->index(0, 8).data(Qt::BackgroundRole).value<QColor>()
@@ -407,11 +405,12 @@ int main(int argc, char* argv[])
     QLabel* filterCount = dialog.findChild<QLabel*>(QStringLiteral("tableFilterCount"));
     QToolButton* detailButton = dialog.findChild<QToolButton*>(QStringLiteral("tableDetailButton"));
     QTreeWidget* detailTree = dialog.findChild<QTreeWidget*>(QStringLiteral("tableCellDetailTree"));
-    failures += !require(searchEdit && filterCount && detailButton && detailTree,
-                         "F3a-2 table controls (search, filter count, detail toggle, detail tree) should exist");
+    failures += !require(searchEdit && filterCount && detailButton && detailTree
+                         && !detailButton->isChecked(),
+                         "F3a-2 table controls should exist and detail pane should default collapsed");
     if (detailTree) {
         failures += !require(detailTree->topLevelItemCount() >= 1
-                                 && detailTree->topLevelItem(0)->text(0) == QStringLiteral("name [5]")
+                                 && detailTree->topLevelItem(0)->text(0) == QStringLiteral("name [F]")
                                  && detailTree->topLevelItem(0)->text(1) == QStringLiteral("C")
                                  && detailTree->topLevelItem(0)->text(2) == QStringLiteral("D"),
                              "cell detail inspector should list changed column name and A/B values for current row");

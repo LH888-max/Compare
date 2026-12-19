@@ -1113,14 +1113,18 @@ void ShellE2ETests::viewersDeepEnhancementsE2e()
         auto* exeTable = exePage->findChild<QTableView*>(QStringLiteral("executableResults"));
         QVERIFY(exeTable != nullptr && exeTable->model() != nullptr && exeTable->model()->rowCount() > 10);
         bool foundExportDigest = false;
+        bool foundExportGroup = false;
         for (int r = 0; r < exeTable->model()->rowCount(); ++r) {
-            if (exeTable->model()->index(r, 0).data().toString()
-                == QString::fromUtf8("PE/Export/导出符号摘要 SHA-256")) {
+            const QString label = exeTable->model()->index(r, 0).data().toString();
+            if (label == QString::fromUtf8("导出符号摘要 SHA-256")) {
                 foundExportDigest = true;
-                break;
+            }
+            if (label.contains(QString::fromUtf8("导出符号（共"))) {
+                foundExportGroup = true;
             }
         }
-        QVERIFY2(foundExportDigest, "ExecutableCompareDialog should display PE/Export SHA-256 digest row");
+        QVERIFY2(foundExportDigest && foundExportGroup,
+                 "ExecutableCompareDialog should display clean export SHA-256 digest and collapsible export symbols group");
     }
 #endif
 }
@@ -1479,7 +1483,7 @@ void ShellE2ETests::folderExplorerAndMergeUpgradeE2e()
 
     auto* spine = folderPage->findChild<QWidget*>(QStringLiteral("folderStatusSpine"));
     auto* crumbBar = folderPage->findChild<QWidget*>(QStringLiteral("folderBreadcrumbBar"));
-    QVERIFY(spine && spine->isVisible() && crumbBar && crumbBar->isVisible());
+    QVERIFY(spine && spine->isVisible() && crumbBar && !crumbBar->isVisible());
 
     QString dirSym;
     QVERIFY(QMetaObject::invokeMethod(spine, "symbolAtRow", Qt::DirectConnection,
@@ -1488,11 +1492,13 @@ void ShellE2ETests::folderExplorerAndMergeUpgradeE2e()
 
     QVERIFY(folderPage->setSubfolderAsBase(QStringLiteral("sub")));
     QTRY_VERIFY_WITH_TIMEOUT(!folderPage->busy(), 5000);
+    QVERIFY(crumbBar->isVisible());
     QVERIFY(folderPage->findByRel(QStringLiteral("item.txt")).valid());
     QVERIFY(folderPage->applyQuickExclude(QStringLiteral("*.tmp")));
     QVERIFY(!folderPage->findByRel(QStringLiteral("temp.tmp")).valid());
     QVERIFY(folderPage->navigateToBaseLevel(0));
     QTRY_VERIFY_WITH_TIMEOUT(!folderPage->busy(), 5000);
+    QVERIFY(!crumbBar->isVisible());
     QVERIFY(folderPage->findByRel(QStringLiteral("sub/item.txt")).valid());
 
     // Launch foldermerge inside CompareWindow and verify filter + session round-trip

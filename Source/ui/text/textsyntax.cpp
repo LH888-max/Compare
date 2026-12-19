@@ -4,10 +4,12 @@
 #include <QTextBlock>
 #include <QTextBlockUserData>
 #include <QTextCharFormat>
+#include <QTimer>
 
 namespace {
 
 constexpr int kMaxHighlightLine = 8192;
+constexpr int kPropagationChunk = 400;
 
 struct SyntaxBlockData : public QTextBlockUserData {
     textlexer::LexState outState = textlexer::LexState::Normal;
@@ -48,6 +50,8 @@ void TextSyntaxHighlighter::setHighlightingEnabled(bool enabled)
 {
     if (enabled_ == enabled) return;
     enabled_ = enabled;
+    pendingStartBlock_ = -1;
+    pendingResumeBlock_ = -1;
     setProperty("syntaxHighlightingEnabled", enabled_);
     rehighlight();
 }
@@ -57,6 +61,8 @@ void TextSyntaxHighlighter::setFilePath(const QString& path)
     const SyntaxLang next = detectLang(path);
     if (lang_ == next) return;
     lang_ = next;
+    pendingStartBlock_ = -1;
+    pendingResumeBlock_ = -1;
     setProperty("syntaxLanguage", langName(lang_));
     if (enabled_) {
         rehighlight();
@@ -116,8 +122,15 @@ void TextSyntaxHighlighter::highlightBlock(const QString& value)
         return;
     }
     if (value.isEmpty() || value.size() > kMaxHighlightLine) {
-        if (prevOutState != inState) {
-            setCurrentBlockUserData(new SyntaxBlockData(inState));
+        textlexer::LexState outState = inState;
+        if (value.size() > kMaxHighlightLine
+            && inState == textlexer::LexState::InCBlockComment
+            && value.contains(QLatin1String("*/"))) {
+            outState = textlexer::LexState::Normal;
+        }
+        if (prevOutState != outState) {
+            setCurrentBlockUserData(new SyntaxBlockData(outState));
+            if (!propagating_) schedulePropagation(block.blockNumber() + 1);
         }
         return;
     }
@@ -151,14 +164,71 @@ void TextSyntaxHighlighter::highlightBlock(const QString& value)
     }
 
     if (stateChanged && !propagating_) {
-        propagating_ = true;
-        QTextBlock next = block.next();
-        while (next.isValid()) {
-            const textlexer::LexState beforeNext = blockOutState(next);
-            rehighlightBlock(next);
-            if (blockOutState(next) == beforeNext) break;
-            next = next.next();
+        schedulePropagation(block.blockNumber() + 1);
+    }
+}
+
+void TextSyntaxHighlighter::schedulePropagation(int startBlock)
+{
+    if (startBlock < 0 || !document() || startBlock >= document()->blockCount()) return;
+    if (pendingStartBlock_ < 0) {
+        pendingStartBlock_ = startBlock;
+    } else if (startBlock < pendingStartBlock_) {
+        if (pendingResumeBlock_ < 0 || pendingStartBlock_ < pendingResumeBlock_) {
+            pendingResumeBlock_ = pendingStartBlock_;
         }
-        propagating_ = false;
+        pendingStartBlock_ = startBlock;
+    } else if (startBlock > pendingStartBlock_
+               && (pendingResumeBlock_ < 0 || startBlock < pendingResumeBlock_)) {
+        pendingResumeBlock_ = startBlock;
+    }
+    if (propagationScheduled_) return;
+    propagationScheduled_ = true;
+    QTimer::singleShot(0, this, [this]() { propagatePending(); });
+}
+
+void TextSyntaxHighlighter::propagatePending()
+{
+    propagationScheduled_ = false;
+    if (!enabled_ || lang_ == SyntaxLang::Plain || !document() || pendingStartBlock_ < 0) {
+        pendingStartBlock_ = -1;
+        pendingResumeBlock_ = -1;
+        return;
+    }
+    QTextBlock next = document()->findBlockByNumber(pendingStartBlock_);
+    pendingStartBlock_ = -1;
+    if (!next.isValid()) {
+        if (pendingResumeBlock_ >= 0) {
+            const int r = pendingResumeBlock_;
+            pendingResumeBlock_ = -1;
+            schedulePropagation(r);
+        }
+        return;
+    }
+    propagating_ = true;
+    int processed = 0;
+    while (next.isValid() && processed < kPropagationChunk) {
+        if (next.blockNumber() == pendingResumeBlock_) pendingResumeBlock_ = -1;
+        const textlexer::LexState beforeNext = blockOutState(next);
+        rehighlightBlock(next);
+        ++processed;
+        if (blockOutState(next) == beforeNext) {
+            propagating_ = false;
+            if (pendingResumeBlock_ >= 0) {
+                const int r = pendingResumeBlock_;
+                pendingResumeBlock_ = -1;
+                schedulePropagation(r);
+            }
+            return;
+        }
+        next = next.next();
+    }
+    propagating_ = false;
+    if (next.isValid()) {
+        schedulePropagation(next.blockNumber());
+    } else if (pendingResumeBlock_ >= 0) {
+        const int r = pendingResumeBlock_;
+        pendingResumeBlock_ = -1;
+        schedulePropagation(r);
     }
 }

@@ -353,6 +353,38 @@ int main(int argc, char* argv[])
                          && periodicElapsedMs < 2000,
                          "periodic dense differences should stay on the bounded linear path");
 
+    // v6.6.0-2: >8 edits followed by insertion must still re-align (no permanent fuse),
+    // and adjacent "modify + insert" must re-align both sides cleanly.
+    {
+        QByteArray baseBin(160 * 1024, '\0');
+        quint32 prng = 0x12345678u;
+        for (int i = 0; i < baseBin.size(); ++i) {
+            prng = prng * 1664525u + 1013904223u;
+            baseBin[i] = static_cast<char>((prng >> 16) & 0xFFu);
+        }
+        QByteArray editedBin = baseBin;
+        for (int k = 0; k < 12; ++k) {
+            editedBin[256 + k * 512] = static_cast<char>(editedBin[256 + k * 512] ^ 0x5A);
+        }
+        // Adjacent modify (4 bytes) + insert (20 bytes) at 0x10000
+        editedBin[0x10000] = static_cast<char>(editedBin[0x10000] ^ 0xFF);
+        editedBin[0x10001] = static_cast<char>(editedBin[0x10001] ^ 0xFF);
+        editedBin[0x10002] = static_cast<char>(editedBin[0x10002] ^ 0xFF);
+        editedBin[0x10003] = static_cast<char>(editedBin[0x10003] ^ 0xFF);
+        editedBin.insert(0x10004, QByteArray("INSERTED_PAYLOAD_20B", 20));
+        failures += !require(writeFile(left, baseBin) && writeFile(right, editedBin),
+                             "v6.6.0-2 binary realignment fixtures should be written");
+        bincompare::CompareOptions alignOpts;
+        alignOpts.maxDifferences = 2000;
+        const bincompare::CompareResult alignRes = bincompare::compareFiles(
+            left.toUtf8().constData(), right.toUtf8().constData(), alignOpts);
+        failures += !require(alignRes.ok && alignRes.differences.size() == 13
+                             && alignRes.differences.back().offsetA == 0x10000
+                             && alignRes.differences.back().lengthA == 4
+                             && alignRes.differences.back().lengthB == 24,
+                             "binary alignment must survive >8 prior edits and re-align modify+insert");
+    }
+
     QByteArray sparseLeft(4 * 65536, '\0');
     QByteArray sparseRight = sparseLeft;
     const int sparseOffsets[] = {17, 65536 + 23, 3 * 65536 + 7};

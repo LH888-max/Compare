@@ -67,9 +67,12 @@ QWidget* pathField(const QString& badge, const QString& toolTip,
     label->setToolTip(toolTip);
     label->setAccessibleName(toolTip);
     label->setBuddy(edit);
+    label->setProperty("paneHeader", true);
     workflowux::configurePathField(label, edit, button, toolTip + text("路径"));
-    label->setMinimumWidth(18);
+    label->setMinimumWidth(32);
+    label->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
     label->setAlignment(Qt::AlignCenter);
+    edit->setMinimumWidth(0);
     layout->addWidget(label);
     layout->addWidget(edit, 1);
     layout->addWidget(button);
@@ -79,26 +82,35 @@ QWidget* pathField(const QString& badge, const QString& toolTip,
 QWidget* sourcePane(const QString& title,
                     QPlainTextEdit* editor,
                     QWidget* parent,
-                    QWidget* headerTrailing = nullptr)
+                    QWidget* headerTrailing = nullptr,
+                    QWidget* headerExtra = nullptr)
 {
     QFrame* pane = new QFrame(parent);
     pane->setProperty("surfacePane", true);
     QVBoxLayout* layout = new QVBoxLayout(pane);
-    layout->setContentsMargins(8, 6, 8, 8);
+    layout->setContentsMargins(4, 4, 4, 4);
     layout->setSpacing(4);
-    QWidget* headerRow = new QWidget(pane);
-    QHBoxLayout* headerLayout = new QHBoxLayout(headerRow);
-    headerLayout->setContentsMargins(0, 0, 0, 0);
-    headerLayout->setSpacing(6);
-    QLabel* header = new QLabel(title, headerRow);
-    header->setProperty("paneHeader", true);
-    headerLayout->addWidget(header);
-    headerLayout->addStretch(1);
-    if (headerTrailing) {
-        headerTrailing->setParent(headerRow);
-        headerLayout->addWidget(headerTrailing);
+    if (!title.isEmpty() || headerTrailing || headerExtra) {
+        QWidget* headerRow = new QWidget(pane);
+        QHBoxLayout* headerLayout = new QHBoxLayout(headerRow);
+        headerLayout->setContentsMargins(4, 0, 4, 0);
+        headerLayout->setSpacing(8);
+        if (!title.isEmpty()) {
+            QLabel* header = new QLabel(title, headerRow);
+            header->setProperty("paneHeader", true);
+            headerLayout->addWidget(header);
+        }
+        if (headerExtra) {
+            headerExtra->setParent(headerRow);
+            headerLayout->addWidget(headerExtra);
+        }
+        headerLayout->addStretch(1);
+        if (headerTrailing) {
+            headerTrailing->setParent(headerRow);
+            headerLayout->addWidget(headerTrailing, 1);
+        }
+        layout->addWidget(headerRow);
     }
-    layout->addWidget(headerRow);
     layout->addWidget(editor);
     return pane;
 }
@@ -242,6 +254,8 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     adoptRightSelectionButton_->setObjectName(QStringLiteral("mergeAdoptRightSelectionButton"));
     mergeSummaryLabel_->setObjectName(QStringLiteral("mergeSummaryLabel"));
     mergeSummaryLabel_->setProperty("paneMeta", true);
+    mergeSummaryLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    mergeSummaryLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     syncScrollCheck_->setObjectName(QStringLiteral("mergeSyncScrollCheck"));
     syncScrollCheck_->setChecked(true);
     syncScrollCheck_->setToolTip(text("滚动任意源窗格时，按对齐段落同步滚动其余源窗格"));
@@ -326,9 +340,9 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     pathLayout_->setContentsMargins(0, 0, 0, 0);
     pathLayout_->setHorizontalSpacing(6);
     pathLayout_->setVerticalSpacing(3);
-    basePathField_ = pathField(text("基"), text("基准文件"), baseEdit_, baseButton_, paths);
-    leftPathField_ = pathField(text("左"), text("左侧修改"), leftEdit_, leftButton_, paths);
-    rightPathField_ = pathField(text("右"), text("右侧修改"), rightEdit_, rightButton_, paths);
+    leftPathField_ = pathField(text("左侧"), text("左侧修改"), leftEdit_, leftButton_, paths);
+    basePathField_ = pathField(text("基准"), text("基准文件"), baseEdit_, baseButton_, paths);
+    rightPathField_ = pathField(text("右侧"), text("右侧修改"), rightEdit_, rightButton_, paths);
     basePathField_->setObjectName(QStringLiteral("mergeBasePathField"));
     leftPathField_->setObjectName(QStringLiteral("mergeLeftPathField"));
     rightPathField_->setObjectName(QStringLiteral("mergeRightPathField"));
@@ -373,18 +387,23 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     conflictTable_->setMaximumHeight(96);
     conflictTable_->hide();
 
-    QSplitter* sourceSplitter = new QSplitter(Qt::Horizontal, this);
-    sourceSplitter->setObjectName(QStringLiteral("mergeSourceSplitter"));
-    sourceSplitter->addWidget(sourcePane(text("左侧修改"), leftPreview_, sourceSplitter));
-    sourceSplitter->addWidget(sourcePane(text("基准（中心）"), basePreview_, sourceSplitter, syncScrollCheck_));
-    sourceSplitter->addWidget(sourcePane(text("右侧修改"), rightPreview_, sourceSplitter));
-    sourceSplitter->setStretchFactor(0, 1);
-    sourceSplitter->setStretchFactor(1, 1);
-    sourceSplitter->setStretchFactor(2, 1);
+    sourceSplitter_ = new QSplitter(Qt::Horizontal, this);
+    sourceSplitter_->setObjectName(QStringLiteral("mergeSourceSplitter"));
+    sourceSplitter_->setChildrenCollapsible(false);
+    sourceSplitter_->addWidget(sourcePane(QString(), leftPreview_, sourceSplitter_));
+    sourceSplitter_->addWidget(sourcePane(QString(), basePreview_, sourceSplitter_));
+    sourceSplitter_->addWidget(sourcePane(QString(), rightPreview_, sourceSplitter_));
+    sourceSplitter_->setStretchFactor(0, 1);
+    sourceSplitter_->setStretchFactor(1, 1);
+    sourceSplitter_->setStretchFactor(2, 1);
+    connect(sourceSplitter_, &QSplitter::splitterMoved, this, [this](int, int) {
+        updatePathLayout();
+    });
 
     contentSplitter_->setObjectName(QStringLiteral("mergeContentSplitter"));
-    contentSplitter_->addWidget(sourceSplitter);
-    QWidget* outputPane = sourcePane(text("合并结果（可编辑）"), outputEdit_, contentSplitter_, mergeSummaryLabel_);
+    contentSplitter_->addWidget(sourceSplitter_);
+    QWidget* outputPane = sourcePane(
+        text("合并结果（可编辑）"), outputEdit_, contentSplitter_, mergeSummaryLabel_, syncScrollCheck_);
     outputPane->setObjectName(QStringLiteral("mergeOutputPane"));
     contentSplitter_->addWidget(outputPane);
     contentSplitter_->setChildrenCollapsible(false);
@@ -532,7 +551,9 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
         menu->addSeparator();
         if (useLeftButton_->isEnabled()) {
             menu->addAction(text("采用左侧 (Alt+L)"), this, &TextMergeDialog::useLeftConflict);
-            menu->addAction(text("采用基准 (Alt+B)"), this, &TextMergeDialog::useBaseConflict);
+            if (useBaseButton_->isEnabled()) {
+                menu->addAction(text("采用基准 (Alt+B)"), this, &TextMergeDialog::useBaseConflict);
+            }
             menu->addAction(text("采用右侧 (Alt+R)"), this, &TextMergeDialog::useRightConflict);
             menu->addAction(text("采用两侧：先左后右 (Alt+Shift+B)"), this, &TextMergeDialog::useBothConflict);
             menu->addAction(text("采用两侧：先右后左 (Alt+Shift+R)"), this, &TextMergeDialog::useBothRightFirstConflict);
@@ -599,7 +620,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     workflowux::installStandardShortcuts(this, mergeButton_, cancelButton_,
                                          previousConflictButton_, nextConflictButton_);
     workflowux::installLinkedFontZoom(this, {basePreview_, leftPreview_, rightPreview_, outputEdit_});
-    workflowux::setTabSequence({baseEdit_, baseButton_, leftEdit_, leftButton_,
+    workflowux::setTabSequence({leftEdit_, leftButton_, baseEdit_, baseButton_,
                                 rightEdit_, rightButton_, mergeButton_, cancelButton_,
                                 rulesButton_, saveButton_, previousConflictButton_,
                                 nextConflictButton_, outputEdit_});
@@ -611,6 +632,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     loadSourcePreview(leftPath, leftPreview_);
     loadSourcePreview(rightPath, rightPreview_);
     setRunning(false);
+    scheduleAutoMerge();
 }
 
 TextMergeDialog::~TextMergeDialog()

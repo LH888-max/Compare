@@ -114,6 +114,8 @@ AccentMode parseAccentMode(const QString& key);
 
 bool classicMenu();
 void setClassicMenu(bool enabled);
+bool smoothScrolling();
+void setSmoothScrolling(bool enabled);
 QString startupPage();
 void setStartupPage(const QString& page);
 QString monoFontFamily();

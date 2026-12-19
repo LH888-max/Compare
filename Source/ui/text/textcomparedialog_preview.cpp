@@ -8,8 +8,13 @@ void TextCompareDialog::showDifferencePreview(int row, bool moveCursor)
     if (row < 0 || row >= differences_.size()) {
         currentDifference_ = -1;
         if (!previewDocumentsLoaded_) {
-            leftPreview_->clear();
-            rightPreview_->clear();
+            if (comparisonAvailable_ && !comparedLeftPath_.isEmpty() && !comparedRightPath_.isEmpty()
+                && QFileInfo::exists(comparedLeftPath_) && QFileInfo::exists(comparedRightPath_)) {
+                requestLargeFileWindowAtOffset(0, 0, 1, 1, -1);
+            } else {
+                leftPreview_->clear();
+                rightPreview_->clear();
+            }
         } else {
             const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
             leftPreview_->setExtraSelections(
@@ -70,6 +75,7 @@ void TextCompareDialog::showDifferencePreview(int row, bool moveCursor)
 
 bool TextCompareDialog::loadPreviewDocuments()
 {
+    previewReadOnlyFallback_ = false;
     if (leftSyntaxHighlighter_) leftSyntaxHighlighter_->setFilePath(comparedLeftPath_);
     if (rightSyntaxHighlighter_) rightSyntaxHighlighter_->setFilePath(comparedRightPath_);
     differenceBlockA_.fill(-1, differences_.size());
@@ -83,11 +89,36 @@ bool TextCompareDialog::loadPreviewDocuments()
         rightPreview_->setSourceLines(QVector<quint64>(1, 1));
         return false;
     }
+    const auto loadSide = [this](const QString& path,
+                                 const QString& overrideEnc,
+                                 textedit::TextDocumentSnapshot* snap) -> bool {
+        QString err;
+        if (textcompare::isDocumentTextPath(path)) {
+            if (!textcompare::extractDocumentText(path, &snap->text, &err)) return false;
+            snap->path = path;
+            snap->encoding = textcodec::Encoding::Utf8;
+            snap->lineEnding = QByteArray("\n");
+            previewReadOnlyFallback_ = true;
+            return true;
+        }
+        if (textedit::loadTextDocument(path, kMaximumPreviewBytes, snap, &err, overrideEnc)) {
+            if (snap->encoding == textcodec::Encoding::Windows1252) {
+                previewReadOnlyFallback_ = true;
+            }
+            return true;
+        }
+        if (overrideEnc.trimmed().isEmpty()
+            && textedit::loadTextDocument(path, kMaximumPreviewBytes, snap, &err,
+                                          QStringLiteral("windows-1252"))) {
+            previewReadOnlyFallback_ = true;
+            return true;
+        }
+        return false;
+    };
     textedit::TextDocumentSnapshot left;
     textedit::TextDocumentSnapshot right;
-    QString error;
-    if (!textedit::loadTextDocument(comparedLeftPath_, kMaximumPreviewBytes, &left, &error)
-        || !textedit::loadTextDocument(comparedRightPath_, kMaximumPreviewBytes, &right, &error)) {
+    if (!loadSide(comparedLeftPath_, leftEncodingOverride_, &left)
+        || !loadSide(comparedRightPath_, rightEncodingOverride_, &right)) {
         return false;
     }
     inlineLeftSnapshot_ = left;
@@ -121,9 +152,36 @@ bool TextCompareDialog::loadPreviewDocuments()
             }
         }
     }
+    bool leftTruncated = false;
+    bool rightTruncated = false;
+    const QString displayLeft = truncateLongLinesForPreview(left.text, &leftTruncated);
+    const QString displayRight = truncateLongLinesForPreview(right.text, &rightTruncated);
+    if (leftTruncated || rightTruncated) {
+        previewReadOnlyFallback_ = true;
+    }
     updateStructuredUi();
     if (!maxDifferencesReached_) {
-        AlignedTextPreview aligned = alignTextPreview(left.text, right.text, differences_);
+        QVector<textcompare::TextDifference> uniqueDiffs;
+        QVector<int> origToUnique(differences_.size(), -1);
+        uniqueDiffs.reserve(differences_.size());
+        quint64 maxLineA = 0;
+        quint64 maxLineB = 0;
+        for (int i = 0; i < differences_.size(); ++i) {
+            const textcompare::TextDifference& d = differences_.at(i);
+            const bool overlapsA = (d.lineA != 0 && d.lineA <= maxLineA);
+            const bool overlapsB = (d.lineB != 0 && d.lineB <= maxLineB);
+            if (!uniqueDiffs.isEmpty() && (overlapsA || overlapsB)) {
+                origToUnique[i] = uniqueDiffs.size() - 1;
+                if (d.lineA > maxLineA) maxLineA = d.lineA;
+                if (d.lineB > maxLineB) maxLineB = d.lineB;
+                continue;
+            }
+            origToUnique[i] = uniqueDiffs.size();
+            uniqueDiffs.append(d);
+            if (d.lineA > maxLineA) maxLineA = d.lineA;
+            if (d.lineB > maxLineB) maxLineB = d.lineB;
+        }
+        AlignedTextPreview aligned = alignTextPreview(displayLeft, displayRight, uniqueDiffs);
         const bool manualAlignmentValid = manualAlignments_.isEmpty()
             || applyManualAlignments(&aligned, manualAlignments_);
         if (aligned.valid && manualAlignmentValid) {
@@ -131,15 +189,20 @@ bool TextCompareDialog::loadPreviewDocuments()
             rightPreview_->setPlainText(aligned.textB);
             leftPreview_->setSourceLines(aligned.linesA);
             rightPreview_->setSourceLines(aligned.linesB);
-            differenceBlockA_ = aligned.differenceBlocksA;
-            differenceBlockB_ = aligned.differenceBlocksB;
+            differenceBlockA_.resize(differences_.size());
+            differenceBlockB_.resize(differences_.size());
+            for (int i = 0; i < differences_.size(); ++i) {
+                const int u = origToUnique.at(i);
+                differenceBlockA_[i] = aligned.differenceBlocksA.value(u, -1);
+                differenceBlockB_[i] = aligned.differenceBlocksB.value(u, -1);
+            }
             invalidateInlineDiffCache();
             return true;
         }
     }
 
-    leftPreview_->setPlainText(left.text);
-    rightPreview_->setPlainText(right.text);
+    leftPreview_->setPlainText(displayLeft);
+    rightPreview_->setPlainText(displayRight);
     QVector<quint64> linesA;
     QVector<quint64> linesB;
     linesA.reserve(leftPreview_->document()->blockCount());
@@ -305,14 +368,16 @@ void TextCompareDialog::setLineDetails(int row)
         ? text("字符对齐详情；· 表示该侧缺少字符；编辑请使用编辑菜单中的主窗格编辑")
         : QString();
     leftLineDetailLabel_->setToolTip(showAlignment ? detailToolTip
-        : text("A 行 %1：%2").arg(lineText(difference.lineA),
-                                showHex ? leftValue : leftText));
+        : clipTooltipText(text("A 行 %1：%2").arg(lineText(difference.lineA),
+                                                  showHex ? leftValue : leftText)));
     rightLineDetailLabel_->setToolTip(showAlignment ? detailToolTip
-        : text("B 行 %1：%2").arg(lineText(difference.lineB),
-                                showHex ? rightValue : rightText));
+        : clipTooltipText(text("B 行 %1：%2").arg(lineText(difference.lineB),
+                                                  showHex ? rightValue : rightText)));
     if (detailAlignView_) {
-        const QString fullA = difference.lineA == 0 ? text("<缺失>") : leftText;
-        const QString fullB = difference.lineB == 0 ? text("<缺失>") : rightText;
+        const QString detailLeft = clipDetailLine(leftText);
+        const QString detailRight = clipDetailLine(rightText);
+        const QString fullA = difference.lineA == 0 ? text("<缺失>") : detailLeft;
+        const QString fullB = difference.lineB == 0 ? text("<缺失>") : detailRight;
         const QString movedTag = difference.moved
             ? text("[已移动↔L%1] ").arg(difference.movedPairLine)
             : QString();
@@ -322,11 +387,11 @@ void TextCompareDialog::setLineDetails(int row)
         QList<QTextEdit::ExtraSelection> sels;
         if (difference.lineA > 0 && difference.lineB > 0) {
             const textcompare::InlineDifference rawInl = textcompare::compareInlineText(
-                leftText, rightText, comparedOptions_);
+                detailLeft, detailRight, comparedOptions_);
             const textcompare::InlineDifference inl = difference.minor
                 ? rawInl
                 : textcompare::filterInlineByUnimportantRules(
-                    leftText, rightText, rawInl, comparedOptions_.ignorePatterns);
+                    detailLeft, detailRight, rawInl, comparedOptions_.ignorePatterns);
             const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
             QTextCharFormat redFmt;
             redFmt.setBackground(dark ? QColor(110, 38, 42) : QColor(255, 200, 204));

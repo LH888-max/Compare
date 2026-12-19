@@ -172,21 +172,38 @@ int main(int argc, char* argv[])
                          && isInside(dialog, leftPathField)
                          && isInside(dialog, rightPathField)
                          && basePathField->y() == leftPathField->y()
-                         && leftPathField->y() == rightPathField->y(),
-                         "compact merge paths should keep the official left-center-right row complete");
-    failures += !require(!conflicts->isVisible() && !rulesWidget->isVisible()
-                         && contentRatio(dialog, contentSplitter),
-                         "default merge layout should hide auxiliary panels and reserve 75 percent for content");
+                         && leftPathField->y() == rightPathField->y()
+                         && leftPathField->mapTo(&dialog, QPoint(0, 0)).x()
+                             < basePathField->mapTo(&dialog, QPoint(0, 0)).x()
+                         && basePathField->mapTo(&dialog, QPoint(0, 0)).x()
+                             < rightPathField->mapTo(&dialog, QPoint(0, 0)).x(),
+                         "compact merge paths should keep Left|Base|Right aligned directly above the three source panes");
+    {
+        TextMergeDialog emptyDlg{QString(), QString(), QString()};
+        emptyDlg.resize(760, 520);
+        emptyDlg.show();
+        app.processEvents();
+        auto* emptyConflicts = emptyDlg.findChild<QTableWidget*>(QStringLiteral("conflictTable"));
+        auto* emptyRules = emptyDlg.findChild<QWidget*>(QStringLiteral("mergeRulesWidget"));
+        auto* emptySplitter = emptyDlg.findChild<QSplitter*>(QStringLiteral("mergeContentSplitter"));
+        failures += !require(emptyConflicts && !emptyConflicts->isVisible()
+                             && emptyRules && !emptyRules->isVisible()
+                             && emptySplitter && contentRatio(emptyDlg, emptySplitter),
+                             "empty merge dialog should hide auxiliary panels and reserve >=75% for content");
+    }
     for (const QSize& size : {QSize(960, 640), QSize(1200, 760)}) {
         dialog.resize(size);
         app.processEvents();
-        failures += !require(contentRatio(dialog, contentSplitter)
-                             && basePathField->y() == leftPathField->y()
+        failures += !require(basePathField->y() == leftPathField->y()
                              && leftPathField->y() == rightPathField->y()
+                             && leftPathField->mapTo(&dialog, QPoint(0, 0)).x()
+                                 < basePathField->mapTo(&dialog, QPoint(0, 0)).x()
+                             && basePathField->mapTo(&dialog, QPoint(0, 0)).x()
+                                 < rightPathField->mapTo(&dialog, QPoint(0, 0)).x()
                              && isInside(dialog, basePathField)
                              && isInside(dialog, leftPathField)
                              && isInside(dialog, rightPathField),
-                             "wide merge paths should share one row while preserving the content ratio");
+                             "wide merge paths should stay aligned Left|Base|Right in one row");
     }
     failures += !require(rulesButton->isVisible() && !rulesWidget->isVisible(),
                          "low-frequency merge rules should start collapsed");
@@ -212,19 +229,19 @@ int main(int argc, char* argv[])
                          && basePreview->toPlainText().contains(QStringLiteral("base"))
                          && leftPreview->toPlainText().contains(QStringLiteral("left"))
                          && rightPreview->toPlainText().contains(QStringLiteral("right")),
-                         "three bounded source previews should be visible before merging");
-    if (mergeButton) mergeButton->click();
+                         "three bounded source previews should be visible");
 
+    // v6.6.0-1 Track 4: pre-filled paths must auto-run 3-way merge WITHOUT clicking mergeButton
     QElapsedTimer timer;
     timer.start();
     while (timer.elapsed() < 5000
-           && (!output || !output->toPlainText().contains(QStringLiteral("<<<<<<< LEFT")))) {
+           && (dialog.busy() || !output || !output->toPlainText().contains(QStringLiteral("<<<<<<< LEFT")))) {
         app.processEvents();
         QThread::msleep(5);
     }
     failures += !require(output && output->toPlainText().contains(QStringLiteral("<<<<<<< LEFT"))
                          && output->toPlainText().contains(QStringLiteral(">>>>>>> RIGHT")),
-                         "background merge should populate editable conflict markers");
+                         "pre-filled 3-way merge paths should auto-run merge and populate editable conflict markers");
     failures += !require(conflicts && conflicts->rowCount() == 1,
                          "conflict table should contain one navigable row");
     failures += !require(conflicts->isVisible(),
@@ -339,12 +356,19 @@ int main(int argc, char* argv[])
                          && saveButton->isEnabled(), "failed restart must preserve the last editable result");
     dismissFailure.stop();
     const QString longPath = directory.filePath("cancel-merge.txt");
-    failures += !require(writeFile(longPath, QByteArray("a line of text\n").repeated(120000)),
+    QByteArray longBody;
+    longBody.reserve(4500000);
+    for (int i = 0; i < 180000; ++i) {
+        longBody.append("cancel_line_");
+        longBody.append(QByteArray::number(i));
+        longBody.append("_payload\n");
+    }
+    failures += !require(writeFile(longPath, longBody),
                          "write cancelable merge input");
     rightField->setText(longPath);
     bool prompted = restart(QMessageBox::Discard);
     auto* cancelButton = dialog.findChild<QPushButton*>(QStringLiteral("mergeCancelButton"));
-    if (cancelButton) cancelButton->click();
+    if (cancelButton && dialog.busy()) cancelButton->click();
     failures += !require(prompted && cancelButton && waitMerge() && output->toPlainText() == edit
                          && output->document()->isModified() && saveButton->isEnabled(),
                          "canceling an active restart must restore the editable previous result");
@@ -375,19 +399,16 @@ int main(int argc, char* argv[])
         TextMergeDialog choiceDialog(base, left, right);
         choiceDialog.resize(760, 520);
         choiceDialog.show();
-        app.processEvents();
-        QPushButton* choiceMerge = choiceDialog.findChild<QPushButton*>(
-            QStringLiteral("mergeButton"));
         QPlainTextEdit* choiceOutput = choiceDialog.findChild<QPlainTextEdit*>(
             QStringLiteral("mergeOutputEdit"));
         QPushButton* choiceButton = choiceDialog.findChild<QPushButton*>(buttonName);
         QTableWidget* choiceTable = choiceDialog.findChild<QTableWidget*>(
             QStringLiteral("conflictTable"));
-        if (choiceMerge) choiceMerge->click();
         QElapsedTimer choiceTimer;
         choiceTimer.start();
         while (choiceTimer.elapsed() < 5000
-               && (!choiceButton || !choiceButton->isEnabled())) {
+               && (choiceDialog.busy() || !choiceButton || !choiceButton->isEnabled()
+                   || !choiceOutput || !choiceOutput->toPlainText().contains(QStringLiteral("<<<<<<< LEFT")))) {
             app.processEvents();
             QThread::msleep(5);
         }
@@ -557,7 +578,12 @@ int main(int argc, char* argv[])
 
         TextMergeDialog anchorDlg(aBase, aLeft, aRight);
         anchorDlg.show();
-        app.processEvents();
+        auto* aOutput = anchorDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
+        timer.restart();
+        while (timer.elapsed() < 5000 && (anchorDlg.busy() || !aOutput || aOutput->toPlainText().isEmpty())) {
+            app.processEvents();
+            QThread::msleep(5);
+        }
         auto* pinLeft = anchorDlg.findChild<QAction*>(QStringLiteral("mergePinLeftAction"));
         auto* pinRight = anchorDlg.findChild<QAction*>(QStringLiteral("mergePinRightAction"));
         auto* undoAlign = anchorDlg.findChild<QAction*>(QStringLiteral("mergeUndoAlignAction"));
@@ -567,7 +593,6 @@ int main(int argc, char* argv[])
         auto* aBasePreview = anchorDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeBasePreview"));
         auto* aLeftPreview = anchorDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeLeftPreview"));
         auto* aMergeBtn = anchorDlg.findChild<QPushButton*>(QStringLiteral("mergeButton"));
-        auto* aOutput = anchorDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
 
         failures += !require(pinLeft && pinRight && undoAlign && clearAlign && commentCheck
                              && !undoAlign->isEnabled() && !clearAlign->isEnabled(),
@@ -900,6 +925,17 @@ int main(int argc, char* argv[])
                              "2-way UI anchor fixtures should be written");
         TextMergeDialog twAnchorDlg(QString(), twL, twR);
         twAnchorDlg.show();
+        auto* twOut = twAnchorDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
+        auto* twLeftPrev = twAnchorDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeLeftPreview"));
+        auto* twRightPrev = twAnchorDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeRightPreview"));
+        timer.restart();
+        while (timer.elapsed() < 5000
+               && (twAnchorDlg.busy() || !twOut || twOut->toPlainText().isEmpty()
+                   || !twLeftPrev || twLeftPrev->toPlainText().isEmpty()
+                   || !twRightPrev || twRightPrev->toPlainText().isEmpty())) {
+            app.processEvents();
+            QThread::msleep(5);
+        }
         app.processEvents();
         QString twErr;
         const bool twOk = twAnchorDlg.addAnchor(true, 2, 5, &twErr);
@@ -952,6 +988,41 @@ int main(int argc, char* argv[])
         const QByteArray savedBytes = savedOut.readAll();
         failures += !require(savedBytes.startsWith(bom) && savedBytes.contains("\r\n"),
                              "failed re-merge must preserve previously detected BOM and CRLF line endings");
+
+        // 7. v6.6.0-1 Track 4: session restore auto-runs merge + full Chinese labels + right margin
+        TextMergeDialog restoredDlg{QString(), QString(), QString()};
+        restoredDlg.resize(960, 640);
+        restoredDlg.show();
+        QJsonObject st;
+        st.insert(QStringLiteral("basePathEdit"), base);
+        st.insert(QStringLiteral("leftPathEdit"), left);
+        st.insert(QStringLiteral("rightPathEdit"), right);
+        st.insert(QStringLiteral("mergeIgnoreWhitespace"), false);
+        st.insert(QStringLiteral("mergeIgnoreCase"), false);
+        st.insert(QStringLiteral("mergeIgnoreComments"), false);
+        st.insert(QStringLiteral("mergeLookahead"), 64);
+        QString restoreErr;
+        failures += !require(restoredDlg.restoreWorkflowSessionState(st, &restoreErr),
+                             "restoreWorkflowSessionState should accept valid 3-way merge paths");
+        auto* rOut = restoredDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
+        timer.restart();
+        while (timer.elapsed() < 5000
+               && (restoredDlg.busy() || !rOut || !rOut->toPlainText().contains(QStringLiteral("<<<<<<< LEFT")))) {
+            app.processEvents();
+            QThread::msleep(5);
+        }
+        auto* rLeftField = restoredDlg.findChild<QWidget*>(QStringLiteral("mergeLeftPathField"));
+        auto* rBaseField = restoredDlg.findChild<QWidget*>(QStringLiteral("mergeBasePathField"));
+        auto* rRightField = restoredDlg.findChild<QWidget*>(QStringLiteral("mergeRightPathField"));
+        const QLabel* lLbl = rLeftField ? rLeftField->findChild<QLabel*>() : nullptr;
+        const QLabel* bLbl = rBaseField ? rBaseField->findChild<QLabel*>() : nullptr;
+        const QLabel* rLbl = rRightField ? rRightField->findChild<QLabel*>() : nullptr;
+        failures += !require(rOut && rOut->toPlainText().contains(QStringLiteral("<<<<<<< LEFT"))
+                             && lLbl && lLbl->text() == QString::fromUtf8("左侧")
+                             && bLbl && bLbl->text() == QString::fromUtf8("基准")
+                             && rLbl && rLbl->text() == QString::fromUtf8("右侧"),
+                             "session restore must auto-run 3-way merge and display full Chinese Left/Base/Right labels");
+        restoredDlg.hide();
     }
 
     if (failures == 0) std::cout << "All text merge dialog tests passed" << std::endl;

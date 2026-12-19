@@ -14,6 +14,7 @@ struct FileState {
     bool present = false;
     QString path;
     qint64 size = -1;
+    qint64 modifiedMs = -1;
 };
 
 foldercompare::FolderCompareOptions toFilterOptions(const foldermerge::MergeOptions& options)
@@ -103,6 +104,7 @@ bool addFiles(const QString& root,
             state.present = true;
             state.path = path;
             state.size = info.size();
+            state.modifiedMs = info.lastModified().toMSecsSinceEpoch();
         }
     }
     return true;
@@ -261,6 +263,9 @@ MergeEntry::MergeEntry()
     : leftSize(-1),
       baseSize(-1),
       rightSize(-1),
+      leftModifiedMs(-1),
+      baseModifiedMs(-1),
+      rightModifiedMs(-1),
       status(ReadError),
       choice(Unresolved)
 {
@@ -338,6 +343,9 @@ MergeResult analyzeFolders(const QString& leftRoot,
         entry.leftSize = left.size;
         entry.baseSize = base.size;
         entry.rightSize = right.size;
+        entry.leftModifiedMs = left.modifiedMs;
+        entry.baseModifiedMs = base.modifiedMs;
+        entry.rightModifiedMs = right.modifiedMs;
 
         if (!left.present && !base.present && right.present) {
             entry.status = RightOnly;
@@ -366,7 +374,7 @@ MergeResult analyzeFolders(const QString& leftRoot,
             }
             entry.status = (lb == CompareOutcome::ReadError)
                 ? ReadError
-                : (lb == CompareOutcome::Same ? RightChanged : DeleteConflict);
+                : (lb == CompareOutcome::Same ? RightDeleted : DeleteConflict);
         } else if (base.present && !left.present && right.present) {
             const CompareOutcome rb = compareTwoFiles(
                 right, base, options.blockSize, shouldCancel,
@@ -377,7 +385,7 @@ MergeResult analyzeFolders(const QString& leftRoot,
             }
             entry.status = (rb == CompareOutcome::ReadError)
                 ? ReadError
-                : (rb == CompareOutcome::Same ? LeftChanged : DeleteConflict);
+                : (rb == CompareOutcome::Same ? LeftDeleted : DeleteConflict);
         } else {
             // All three present: single-pass 3-way compare (at most 1 read per file).
             const ThreeWayCompareResult cmp = compareThreeWaySinglePass(
@@ -421,6 +429,8 @@ QString statusName(MergeStatus status)
     case BothAddedSame: return QString::fromUtf8("左右新增相同");
     case AddedConflict: return QString::fromUtf8("左右新增冲突");
     case DeletedByBoth: return QString::fromUtf8("左右均删除");
+    case LeftDeleted: return QString::fromUtf8("仅左侧删除");
+    case RightDeleted: return QString::fromUtf8("仅右侧删除");
     case DeleteConflict: return QString::fromUtf8("删除与修改冲突");
     case ReadError: return QString::fromUtf8("读取错误");
     case Merged: return QString::fromUtf8("已手动合并");
@@ -447,6 +457,8 @@ MergeChoice recommendedChoice(MergeStatus status)
     case Equal:
         return UseBase;
     case DeletedByBoth:
+    case LeftDeleted:
+    case RightDeleted:
         return Skip;
     case LeftChanged:
     case LeftOnly:
@@ -490,16 +502,29 @@ MergePlan buildPlan(const QVector<MergeEntry>& entries,
         return plan;
     }
     const QDir output(plan.outputRoot);
+    const auto maybeQueueDelete = [&](const QString& destPath) {
+        const QFileInfo fi(destPath);
+        if (fi.exists() && fi.isFile() && !fi.isSymLink() && !fi.isSymbolicLink()) {
+            plan.deletes.append(destPath);
+            return true;
+        }
+        return false;
+    };
     for (const MergeEntry& entry : entries) {
         if (entry.choice == Unresolved) {
             ++plan.unresolvedCount;
             continue;
         }
+        const QString destPath = output.filePath(entry.relativePath);
+        const bool isDeleteStatus = (entry.status == DeletedByBoth
+            || entry.status == LeftDeleted
+            || entry.status == RightDeleted);
         if (entry.choice == Skip) {
-            ++plan.skippedCount;
+            if (!(isDeleteStatus && maybeQueueDelete(destPath))) {
+                ++plan.skippedCount;
+            }
             continue;
         }
-        const QString destPath = output.filePath(entry.relativePath);
         if (entry.choice == UseMerged) {
             if (entry.mergedPath.isEmpty()) {
                 ++plan.skippedCount;
@@ -528,7 +553,9 @@ MergePlan buildPlan(const QVector<MergeEntry>& entries,
         else if (entry.choice == UseBase) source = entry.basePath;
         else if (entry.choice == UseRight) source = entry.rightPath;
         if (source.isEmpty()) {
-            ++plan.skippedCount;
+            if (!maybeQueueDelete(destPath)) {
+                ++plan.skippedCount;
+            }
             continue;
         }
         foldercopy::CopyOperation copy;
@@ -537,7 +564,7 @@ MergePlan buildPlan(const QVector<MergeEntry>& entries,
         copy.relativePath = entry.relativePath;
         plan.copies.append(copy);
     }
-    plan.plannedCount = plan.copies.size();
+    plan.plannedCount = plan.copies.size() + plan.deletes.size();
     plan.canExecute = plan.unresolvedCount == 0;
     return plan;
 }

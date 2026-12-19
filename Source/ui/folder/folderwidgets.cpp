@@ -27,7 +27,7 @@ QColor spineSymbolColor(int kind, bool dark)
 {
     switch (kind) {
     case FolderStatusSpine::Equal:
-        return dark ? QColor(110, 231, 183) : QColor(22, 163, 74);
+        return dark ? QColor(120, 134, 154) : QColor(148, 163, 184);
     case FolderStatusSpine::LeftToRight:
         return dark ? QColor(96, 165, 250) : QColor(37, 99, 235);
     case FolderStatusSpine::RightToLeft:
@@ -325,7 +325,7 @@ void FolderBreadcrumbBar::setPathTrail(const QString& rootLabel,
         delete item;
     }
     segments_.clear();
-    if (rootLabel.isEmpty()) {
+    if (rootLabel.isEmpty() || relativeSegments.isEmpty()) {
         trailLayout_->addStretch(1);
         hide();
         return;

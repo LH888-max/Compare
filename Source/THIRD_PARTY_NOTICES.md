@@ -5,7 +5,7 @@
 - 来源：[Qt 6.8.3](https://download.qt.io/archive/qt/6.8/6.8.3/)
 - 版权所有：The Qt Company Ltd. 及 Qt 贡献者
 - 许可证：本运行包使用开源 Qt 动态库，相关模块按 GNU Lesser General Public License version 3 提供
-- 用途：Qt Core、GUI、Widgets、SVG、Windows 平台、图片格式、样式和翻译运行库
+- 用途：Qt Core、Core5Compat、GUI、Widgets、Quick/QML、QuickWidgets、Network、PrintSupport、SVG、Windows 平台、图片格式、样式和翻译运行库
 - 链接方式：动态链接；Qt DLL 和插件作为独立文件随运行包提供
 - 修改：本项目未修改随包分发的 Qt DLL 和插件
 
@@ -35,7 +35,7 @@
 
 - 来源：[QtExcel/QXlsx](https://github.com/QtExcel/QXlsx)，集成提交 `4e82d6c0726dcc39020cc5491d0de77f787c18ef`
 - 许可证：MIT License
-- 用途：只读读取 `.xlsx` 工作簿中选定的工作表，并转换为现有 Table Compare 使用的 UTF-8 TSV 输入
+- 用途：读取 `.xlsx` 工作簿选定工作表并转换为 Table Compare 使用的 UTF-8 TSV 输入，以及保留多工作表与既有格式的 `.xlsx` 单元格/整行原位写回
 - 本项目边界：支持合并单元格双模式（填充/锚点）与公式缓存值/公式文本双模式，不做实时公式重算；XLSX 包限制为 64 MiB，单工作表限制为 1,000,000 个单元格，不支持 `.xls`
 - 本项目修改：仅调整 CMake 集成和调用适配，不修改 QXlsx 源码
 

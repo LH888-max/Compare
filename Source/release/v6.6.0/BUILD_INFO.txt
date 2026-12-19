@@ -1,0 +1,16 @@
+Software-Version: v6.6.0
+Build: 20261217_210000
+Release-Dir: Final_Releases/v6.6.0_20261217_210000
+Installer: Compare_v6.6.0_Setup_x64.exe
+License: GPL-3.0-only (third-party notices in Source/THIRD_PARTY_NOTICES.md)
+Toolchain: MSVC 19.44.35228 (VS 2022 x64) / CMake 4.3.1 / Ninja 1.12.1 / Windows SDK 10.0.26100 / Qt 6.8.3 (win32-msvc) / C++20
+Configure: 8.77s (A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(14/14)+Ratchet(17/17)+LineCeilings verified; all 15 ratchets=0/0; Tests_QtAssertion_Floor=3028>=2847; Tests_RequireAssertion_Floor=1863>=1674; Prod_File_Line_Limits=328 files/0 legacy ceilings)
+Build: 520 Release targets (261.69s clean build, HEADER_DEPENDENCIES_READY)
+CTest: 55/55 passed (113.20s gate offscreen)
+QmlLint: QMLLINT_READY (3.62s)
+Install-Audit: 211 files, 125390062 bytes, 25 direct / 19 app-local deps, references=excluded
+RealSamples-CLI: 96/96 passed across all 11 directories (3133/3133 files = 100.0% coverage, 716 MB library)
+RealSamples-Desktop-DPI: 44/44 passed (22 real-sample pairs x 100%/150% physical Windows desktop, all 11 workflows, stderr=empty)
+RevertCheck: PASS (v6.6.0-1..v6.6.0-4 all tracks verified fail-on-revert / pass-on-restore)
+Legacy-Guards-SHA256: DD1B7FC230966A7ABE25E3F06D4ABEDB6E8108A34FE37886EB693299181579FD
+Gate-Script-SHA256: 3FC3A077569895193D31F0E78E64ED62D020E1817340C072EA4B29B0CF1D3EA2

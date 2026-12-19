@@ -137,7 +137,7 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
         showDropStatus(text("拖放内容中没有本地文件或文件夹。"));
         return;
     }
-    const int maxDropCount = wf ? wf->maxDropCount() : 2;
+    const int maxDropCount = wf ? wf->maxDropCount() : 3;
     if (urls.size() > maxDropCount) {
         showDropStatus(maxDropCount == 3
                            ? text("三方合并一次最多拖放三个本地文件或文件夹。")
@@ -164,6 +164,60 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
             return;
         }
         paths.append(path);
+    }
+
+    if (wf && (paths.size() == 2 || paths.size() == 3)) {
+        const bool allDirs = std::all_of(paths.cbegin(), paths.cend(),
+                                         [](const QString& p) { return QFileInfo(p).isDir(); });
+        const bool allFiles = std::all_of(paths.cbegin(), paths.cend(),
+                                          [](const QString& p) { return QFileInfo(p).isFile(); });
+        const QString activeId = wf->workflowId();
+        const bool isFolderWorkflow = activeId == QLatin1String("folder")
+            || activeId == QLatin1String("foldersync")
+            || activeId == QLatin1String("foldermerge");
+        if (allDirs) {
+            const bool dirCompatible = (paths.size() == 3)
+                ? (activeId == QLatin1String("foldermerge"))
+                : isFolderWorkflow;
+            if (!dirCompatible) {
+                openLocalPaths(paths, text("跨类拖放"));
+                return;
+            }
+        } else if (allFiles) {
+            const auto isDocExt = [](const QString& p) {
+                const QString ext = QFileInfo(p).suffix().toLower();
+                return ext == QLatin1String("docx") || ext == QLatin1String("pdf");
+            };
+            if (paths.size() == 3) {
+                if (activeId != QLatin1String("merge")
+                    && !std::any_of(paths.cbegin(), paths.cend(), isDocExt)) {
+                    openLocalPaths(paths, text("跨类拖放"));
+                    return;
+                }
+            } else if (isFolderWorkflow) {
+                openLocalPaths(paths, text("跨类拖放"));
+                return;
+            } else if (activeId != QLatin1String("binary")) {
+                const QString routed = routeForFiles(paths.at(0), paths.at(1));
+                const auto isTableNativeExt = [](const QString& p) {
+                    const QString ext = QFileInfo(p).suffix().toLower();
+                    return ext == QLatin1String("csv") || ext == QLatin1String("tsv")
+                        || ext == QLatin1String("tab") || ext == QLatin1String("txt")
+                        || ext == QLatin1String("html") || ext == QLatin1String("htm")
+                        || ext == QLatin1String("xlsx");
+                };
+                const bool anyDoc = isDocExt(paths.at(0)) || isDocExt(paths.at(1));
+                const bool compatible = (routed == activeId)
+                    || (activeId == QLatin1String("table")
+                        && isTableNativeExt(paths.at(0)) && isTableNativeExt(paths.at(1)))
+                    || (activeId == QLatin1String("merge")
+                        && routed == QLatin1String("text") && !anyDoc);
+                if (!compatible) {
+                    openLocalPaths(paths, text("跨类拖放"));
+                    return;
+                }
+            }
+        }
     }
 
     if (wf && wf->handleDropPaths(paths, target, dropPosition)) {
@@ -211,6 +265,17 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
         openDroppedPath(paths.constFirst(), hasSide && rightSide);
         return;
     }
+    if (paths.size() == 3) {
+        const QFileInfo first(paths.at(0));
+        const QFileInfo second(paths.at(1));
+        const QFileInfo third(paths.at(2));
+        if (first.isDir() != second.isDir() || first.isDir() != third.isDir()) {
+            showDropStatus(text("拖放的三个项目必须同为文件或同为文件夹。"));
+            return;
+        }
+        openLocalPaths(paths, text("主页拖放"));
+        return;
+    }
     const QFileInfo first(paths.at(0));
     const QFileInfo second(paths.at(1));
     if (first.isDir() != second.isDir()) {
@@ -218,12 +283,6 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
         return;
     }
 
-    if (auto* activeWf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
-        if (activeWf->workflowId() != QLatin1String("binary")
-            && activeWf->openWorkflowPair(paths.at(0), paths.at(1), true)) {
-            return;
-        }
-    }
     openLocalPaths(paths, text("比较页拖放"));
 }
 

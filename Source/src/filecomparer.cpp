@@ -1,4 +1,5 @@
 #include "filecomparer.h"
+#include "filecomparer_internal.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -25,9 +26,6 @@ const std::size_t kDefaultMaxDifferences = 2000;
 const std::size_t kDefaultSampleBytes = 64;
 const std::size_t kDefaultAlignmentWindow = 64u * 1024u;
 const std::size_t kAlignAnchorBytes = 32;
-const std::size_t kAlignFailLimit = 4u;
-const std::size_t kAlignShortLimit = 8u;
-const std::size_t kAlignmentRangeSuppressionThreshold = 64u;
 const std::size_t kEqualScanBlock = 64u * 1024u;
 
 std::size_t equalPrefixLength(const unsigned char* left,
@@ -233,81 +231,16 @@ bool readAt(std::FILE* file,
     return true;
 }
 
-struct AlignmentCandidate {
-    AlignmentCandidate()
-        : found(false), shift(0), matched(0)
-    {
-    }
-
-    bool found;
-    std::size_t shift;
-    std::size_t matched;
-};
-
-std::uint64_t rollingHash(const unsigned char* bytes, std::size_t length)
-{
-    std::uint64_t hash = 0;
-    for (std::size_t i = 0; i < length; ++i) {
-        hash = hash * 257ull + static_cast<std::uint64_t>(bytes[i]) + 1ull;
-    }
-    return hash;
-}
-
-AlignmentCandidate findUniqueAlignment(const std::vector<unsigned char>& shiftedSide,
-                                       const std::vector<unsigned char>& fixedSide,
-                                       std::size_t window,
-                                       std::size_t anchorBytes)
-{
-    AlignmentCandidate candidate;
-    if (anchorBytes == 0 || fixedSide.size() < anchorBytes
-        || shiftedSide.size() <= anchorBytes) {
-        return candidate;
-    }
-
-    const std::size_t maximumShift = (std::min)(
-        window, shiftedSide.size() - anchorBytes);
-    if (maximumShift == 0) {
-        return candidate;
-    }
-
-    const std::uint64_t targetHash = rollingHash(fixedSide.data(), anchorBytes);
-    const std::uint64_t base = 257ull;
-    std::uint64_t highPower = 1;
-    for (std::size_t i = 1; i < anchorBytes; ++i) highPower *= base;
-    std::uint64_t windowHash = rollingHash(shiftedSide.data() + 1, anchorBytes);
-    std::size_t matchShift = 0;
-    for (std::size_t shift = 1; shift <= maximumShift; ++shift) {
-        if (windowHash == targetHash
-            && std::memcmp(shiftedSide.data() + shift, fixedSide.data(), anchorBytes) == 0) {
-            if (matchShift != 0) return candidate;
-            matchShift = shift;
-        }
-        if (shift < maximumShift) {
-            windowHash -= (static_cast<std::uint64_t>(shiftedSide[shift]) + 1ull) * highPower;
-            windowHash *= base;
-            windowHash += static_cast<std::uint64_t>(shiftedSide[shift + anchorBytes]) + 1ull;
-        }
-    }
-    if (matchShift == 0) return candidate;
-
-    candidate.found = true;
-    candidate.shift = matchShift;
-    const std::size_t comparable = (std::min)(
-        shiftedSide.size() - candidate.shift, fixedSide.size());
-    while (candidate.matched < comparable
-           && shiftedSide[candidate.shift + candidate.matched]
-               == fixedSide[candidate.matched]) {
-        ++candidate.matched;
-    }
-    return candidate;
-}
-
 bool findAlignment(std::FILE* fileA,
                    std::FILE* fileB,
                    std::uint64_t offsetA,
                    std::uint64_t offsetB,
                    std::uint64_t endA,
                    std::uint64_t endB,
+                   const unsigned char* cachedA,
+                   std::size_t cachedLenA,
+                   const unsigned char* cachedB,
+                   std::size_t cachedLenB,
                    std::size_t window,
                    std::size_t anchorBytes,
                    std::uint64_t* lengthA,
@@ -322,51 +255,27 @@ bool findAlignment(std::FILE* fileA,
         return false;
     }
 
+    const std::size_t wanted = window + anchorBytes;
+    const std::size_t availA = static_cast<std::size_t>((std::min)(
+        endA - offsetA, static_cast<std::uint64_t>(wanted)));
+    const std::size_t availB = static_cast<std::size_t>((std::min)(
+        endB - offsetB, static_cast<std::uint64_t>(wanted)));
+    if (cachedA && cachedB && cachedLenA >= availA && cachedLenB >= availB) {
+        return detail::findAlignmentInSlices(
+            cachedA, availA, cachedB, availB, window, anchorBytes, lengthA, lengthB);
+    }
+
     std::vector<unsigned char> lookaheadA;
     std::vector<unsigned char> lookaheadB;
-    const std::size_t wanted = window + anchorBytes;
     if (!readAt(fileA, offsetA, endA, wanted, &lookaheadA)
         || !readAt(fileB, offsetB, endB, wanted, &lookaheadB)) {
         *readError = true;
         return false;
     }
-
-    const AlignmentCandidate advanceA = findUniqueAlignment(
-        lookaheadA, lookaheadB, window, anchorBytes);
-    const AlignmentCandidate advanceB = findUniqueAlignment(
-        lookaheadB, lookaheadA, window, anchorBytes);
-    if (!advanceA.found && !advanceB.found) {
-        return false;
-    }
-    if (advanceA.found && advanceB.found) {
-        if (advanceA.matched == advanceB.matched
-            && advanceA.shift == advanceB.shift) {
-            return false;
-        }
-        if (advanceA.matched != advanceB.matched) {
-            if (advanceA.matched > advanceB.matched) {
-                *lengthA = advanceA.shift;
-            } else {
-                *lengthB = advanceB.shift;
-            }
-            return true;
-        }
-        if (advanceA.shift < advanceB.shift) {
-            *lengthA = advanceA.shift;
-        } else if (advanceB.shift < advanceA.shift) {
-            *lengthB = advanceB.shift;
-        } else {
-            return false;
-        }
-        return true;
-    }
-
-    if (advanceA.found) {
-        *lengthA = advanceA.shift;
-    } else {
-        *lengthB = advanceB.shift;
-    }
-    return true;
+    return detail::findAlignmentInSlices(
+        lookaheadA.data(), lookaheadA.size(),
+        lookaheadB.data(), lookaheadB.size(),
+        window, anchorBytes, lengthA, lengthB);
 }
 
 std::vector<unsigned char> readSample(std::FILE* file,
@@ -514,10 +423,8 @@ CompareResult compareFiles(const std::string& pathA,
     DifferenceRange currentRange;
     bool inRange = false;
     bool alignmentReady = true;
-    bool alignmentSuppressed = false;
-    std::size_t alignmentFailureCount = 0;
-    std::size_t alignmentShortAttemptCount = 0;
-    std::size_t closedDifferenceRangeCount = 0;
+    std::uint64_t alignCooldownBytes = 0;
+    std::size_t consecutiveAlignMisses = 0;
     bool coalesceAfterLimit = false;
     std::size_t equalRun = 0;
     std::uint64_t nextProgressAt = progressInterval;
@@ -550,13 +457,6 @@ CompareResult compareFiles(const std::string& pathA,
 
         inRange = false;
         currentRange = DifferenceRange();
-        closedDifferenceRangeCount = (std::min)(
-            kAlignmentRangeSuppressionThreshold,
-            closedDifferenceRangeCount + 1u);
-        if (closedDifferenceRangeCount >= kAlignmentRangeSuppressionThreshold) {
-            alignmentSuppressed = true;
-            alignmentReady = false;
-        }
 
         if (options.maxDifferences > 0
             && result.differences.size() >= options.maxDifferences) {
@@ -632,8 +532,10 @@ CompareResult compareFiles(const std::string& pathA,
             positionB += want;
             equalRun = (std::min)(options.alignmentAnchorBytes,
                                   equalRun + want);
-            if (!alignmentSuppressed && equalRun >= options.alignmentAnchorBytes) {
+            if (equalRun >= options.alignmentAnchorBytes) {
                 alignmentReady = true;
+                alignCooldownBytes = 0;
+                consecutiveAlignMisses = 0;
             }
             updateBytesCompared();
             publishProgress(false);
@@ -650,8 +552,10 @@ CompareResult compareFiles(const std::string& pathA,
             positionB += prefix;
             equalRun = (std::min)(options.alignmentAnchorBytes,
                                   equalRun + prefix);
-            if (!alignmentSuppressed && equalRun >= options.alignmentAnchorBytes) {
+            if (equalRun >= options.alignmentAnchorBytes) {
                 alignmentReady = true;
+                alignCooldownBytes = 0;
+                consecutiveAlignMisses = 0;
             }
             updateBytesCompared();
             publishProgress(false);
@@ -661,14 +565,16 @@ CompareResult compareFiles(const std::string& pathA,
             continue;
         }
 
-        if (!inRange && alignmentReady && !alignmentSuppressed) {
+        if (!inRange && alignmentReady && alignCooldownBytes == 0
+            && !detail::hasShortInPlaceResync(sliceA, sliceB, want, options.alignmentAnchorBytes)) {
             std::uint64_t skippedA = 0;
             std::uint64_t skippedB = 0;
             bool alignmentReadError = false;
             if (findAlignment(fileA.get(), fileB.get(), positionA, positionB,
-                              endA, endB, options.alignmentWindow,
-                              options.alignmentAnchorBytes, &skippedA, &skippedB,
-                              &alignmentReadError)) {
+                              endA, endB,
+                              sliceA, bufLenA - offA, sliceB, bufLenB - offB,
+                              options.alignmentWindow, options.alignmentAnchorBytes,
+                              &skippedA, &skippedB, &alignmentReadError)) {
                 currentRange = DifferenceRange();
                 currentRange.offsetA = positionA;
                 currentRange.offsetB = positionB;
@@ -678,7 +584,8 @@ CompareResult compareFiles(const std::string& pathA,
                     currentRange.sampleA = readSample(
                         fileA.get(), positionA, skippedA, sampleBytes);
                     positionA += skippedA;
-                } else {
+                }
+                if (skippedB > 0) {
                     currentRange.sampleB = readSample(
                         fileB.get(), positionB, skippedB, sampleBytes);
                     positionB += skippedB;
@@ -686,15 +593,8 @@ CompareResult compareFiles(const std::string& pathA,
                 inRange = true;
                 closeRange();
                 equalRun = 0;
-                alignmentFailureCount = 0;
-                alignmentShortAttemptCount = (std::min)(
-                    kAlignShortLimit,
-                    alignmentShortAttemptCount + 1u);
-                if (alignmentShortAttemptCount
-                    >= kAlignShortLimit) {
-                    alignmentSuppressed = true;
-                    alignmentReady = false;
-                }
+                alignCooldownBytes = 0;
+                consecutiveAlignMisses = 0;
                 updateBytesCompared();
                 publishProgress(false);
                 if (result.maxDifferencesReached && options.stopAfterMaxDifferences) {
@@ -707,19 +607,9 @@ CompareResult compareFiles(const std::string& pathA,
                 return result;
             }
             alignmentReady = false;
-            alignmentFailureCount = (std::min)(
-                kAlignFailLimit,
-                alignmentFailureCount + 1u);
-            alignmentShortAttemptCount = (std::min)(
-                kAlignShortLimit,
-                alignmentShortAttemptCount + 1u);
-            if (alignmentFailureCount >= kAlignFailLimit) {
-                alignmentSuppressed = true;
-            }
-            if (alignmentShortAttemptCount
-                >= kAlignShortLimit) {
-                alignmentSuppressed = true;
-            }
+            const std::size_t shiftFactor = (std::min)(consecutiveAlignMisses, std::size_t(2));
+            alignCooldownBytes = static_cast<std::uint64_t>(options.alignmentWindow) << shiftFactor;
+            ++consecutiveAlignMisses;
         }
 
         std::size_t differentBytes = 0;
@@ -739,6 +629,11 @@ CompareResult compareFiles(const std::string& pathA,
         appendSampleBytes(&currentRange.sampleB, sliceB, differentBytes, sampleBytes);
         positionA += differentBytes;
         positionB += differentBytes;
+        if (alignCooldownBytes > differentBytes) {
+            alignCooldownBytes -= differentBytes;
+        } else {
+            alignCooldownBytes = 0;
+        }
         equalRun = 0;
 
         const std::size_t equalSuffix = equalPrefixLength(
@@ -750,8 +645,10 @@ CompareResult compareFiles(const std::string& pathA,
             positionA += equalSuffix;
             positionB += equalSuffix;
             equalRun = (std::min)(options.alignmentAnchorBytes, equalSuffix);
-            if (!alignmentSuppressed && equalRun >= options.alignmentAnchorBytes) {
+            if (equalRun >= options.alignmentAnchorBytes) {
                 alignmentReady = true;
+                alignCooldownBytes = 0;
+                consecutiveAlignMisses = 0;
             }
         }
         updateBytesCompared();

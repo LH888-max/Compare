@@ -373,6 +373,106 @@ void TextCompareDialog::maybeClearAlignForCompare()
     preserveManualAlignmentsOnNextCompare_ = false;
 }
 
+void TextCompareDialog::setupEncodingControls(QMenu* fileMenu,
+                                              workflowux::ShellStatus* statusBar)
+{
+    encodingButton_ = new QToolButton(this);
+    encodingButton_->setObjectName(QStringLiteral("textEncodingButton"));
+    encodingButton_->setText(text("切换编码"));
+    encodingButton_->setAutoRaise(true);
+    encodingButton_->setPopupMode(QToolButton::InstantPopup);
+    encodingButton_->setProperty("compactAction", true);
+    encodingButton_->setToolTip(text("手动指定左侧或右侧文件的解码编码（如 GB18030 / Windows-1252 / UTF-8）"));
+    encodingButton_->setAccessibleName(text("切换文本编码"));
+
+    auto* menu = new QMenu(encodingButton_);
+    menu->setObjectName(QStringLiteral("textEncodingMenu"));
+    struct EncChoice { const char* label; const char* key; const char* tag; };
+    static const EncChoice kChoices[] = {
+        {"自动检测", "", "Auto"},
+        {"UTF-8", "utf-8", "Utf8"},
+        {"UTF-8 (BOM)", "utf-8-bom", "Utf8Bom"},
+        {"GB18030 / GBK", "gb18030", "Gb18030"},
+        {"Windows-1252 (Latin-1)", "windows-1252", "Win1252"},
+        {"UTF-16 LE", "utf-16le", "Utf16Le"},
+        {"UTF-16 BE", "utf-16be", "Utf16Be"},
+    };
+    const auto addSideMenu = [&](const char* title, int mask, const char* prefix) {
+        QMenu* sub = menu->addMenu(text(title));
+        auto* grp = new QActionGroup(sub);
+        grp->setExclusive(true);
+        for (const EncChoice& c : kChoices) {
+            QAction* act = sub->addAction(text(c.label));
+            act->setObjectName(QStringLiteral("textEncoding%1%2")
+                                   .arg(QString::fromLatin1(prefix), QString::fromLatin1(c.tag)));
+            act->setCheckable(true);
+            act->setData(QString::fromLatin1(c.key));
+            grp->addAction(act);
+            connect(act, &QAction::triggered, this, [this, mask, key = QString::fromLatin1(c.key)]() {
+                setEncodingOverride(mask, key);
+            });
+        }
+        connect(sub, &QMenu::aboutToShow, this, [this, sub, mask]() {
+            const QString cur = (mask == 2) ? rightEncodingOverride_ : leftEncodingOverride_;
+            for (QAction* act : sub->actions()) {
+                act->setChecked(act->data().toString() == cur);
+            }
+        });
+    };
+    addSideMenu("左侧编码", 1, "Left");
+    addSideMenu("右侧编码", 2, "Right");
+    menu->addSeparator();
+    for (const EncChoice& c : {kChoices[0], kChoices[1], kChoices[3], kChoices[4]}) {
+        QAction* act = menu->addAction(text("双侧：%1").arg(text(c.label)));
+        act->setObjectName(QStringLiteral("textEncodingBoth%1").arg(QString::fromLatin1(c.tag)));
+        connect(act, &QAction::triggered, this, [this, key = QString::fromLatin1(c.key)]() {
+            setEncodingOverride(3, key);
+        });
+    }
+    encodingButton_->setMenu(menu);
+    if (statusBar) statusBar->addIndicator(encodingButton_);
+    if (fileMenu) {
+        QAction* encMenuAct = fileMenu->addMenu(menu);
+        encMenuAct->setText(text("重新解码（切换编码）"));
+    }
+}
+
+void TextCompareDialog::refreshEncodingLabels()
+{
+    const QString leftPath = pathText(leftEdit_).trimmed();
+    const QString rightPath = pathText(rightEdit_).trimmed();
+    if (leftMetadataLabel_) {
+        leftMetadataLabel_->setText(fileMetadataText(leftPath, leftEncodingOverride_));
+    }
+    if (rightMetadataLabel_) {
+        rightMetadataLabel_->setText(fileMetadataText(rightPath, rightEncodingOverride_));
+    }
+    if (encodingLabel_) {
+        encodingLabel_->setText(encodingCapsuleText(
+            leftPath, rightPath, leftEncodingOverride_, rightEncodingOverride_));
+    }
+}
+
+void TextCompareDialog::setEncodingOverride(int sideMask, const QString& encodingKey)
+{
+    if (isComparisonRunning()) return;
+    if (hasInlineChanges() && !confirmDiscardInlineEdits(text("切换文本编码"))) {
+        return;
+    }
+    if (sideMask & 1) leftEncodingOverride_ = encodingKey;
+    if (sideMask & 2) rightEncodingOverride_ = encodingKey;
+    refreshEncodingLabels();
+    emit sessionStateChanged();
+    if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+        if (inlineEditing_) leaveInline();
+        startCompare();
+    } else if (!inputPath(false).isEmpty()) {
+        previewSingleSide(false, inputPath(false));
+    } else if (!inputPath(true).isEmpty()) {
+        previewSingleSide(true, inputPath(true));
+    }
+}
+
 void TextCompareDialog::syncV63RunningState(bool running)
 {
     const bool idle = !running;
@@ -380,4 +480,5 @@ void TextCompareDialog::syncV63RunningState(bool running)
     if (applyPatchAction_) applyPatchAction_->setEnabled(idle);
     if (rulePresetsAction_) rulePresetsAction_->setEnabled(idle);
     if (rulePresetsButton_) rulePresetsButton_->setEnabled(idle);
+    if (encodingButton_) encodingButton_->setEnabled(idle);
 }

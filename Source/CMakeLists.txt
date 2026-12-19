@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 6.5.0.0 LANGUAGES CXX RC)
+project(Compare VERSION 6.6.0.0 LANGUAGES CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -133,9 +133,12 @@ add_library(bfc_algorithms STATIC
     src/binarypatch.cpp
     src/binarypatch.h
     src/executablecomparer.cpp
+    src/executablecomparer_tables.cpp
     src/executablecomparer.h
     src/filecomparer.cpp
     src/filecomparer.h
+    src/filecomparer_align.cpp
+    src/filecomparer_internal.h
     src/filereplacer.cpp
     src/filereplacer.h
     src/filesearcher.cpp
@@ -163,6 +166,8 @@ add_library(bfc_algorithms STATIC
     src/imagealign.h
     src/imagecomparer.cpp
     src/imagecomparer.h
+    src/imagecomparer_internal.h
+    src/imagecomparer_regions.cpp
     src/imagemetadata.cpp
     src/imagemetadata.h
     src/linediff.cpp
@@ -171,11 +176,14 @@ add_library(bfc_algorithms STATIC
     src/mediacomparer.h
     src/mediacomparer_internal.h
     src/mediacomparer_containers.cpp
+    src/mediacomparer_mkv.cpp
+    src/mediacomparer_mp4.cpp
     src/mediacover.cpp
     src/mediacover.h
     src/peauthenticode.cpp
     src/peauthenticode.h
     src/registrycomparer.cpp
+    src/registrycomparer_patch.cpp
     src/registrycomparer.h
     src/tablecomparer.cpp
     src/tablecomparer.h
@@ -190,6 +198,8 @@ add_library(bfc_algorithms STATIC
     src/textcomparer_align.cpp
     src/textcomparer_internal.h
     src/textcomparer_reader.cpp
+    src/document_extractor.cpp
+    src/document_extractor.h
     src/textcomparer_structured.cpp
     src/texteditfile.cpp
     src/texteditfile.h
@@ -263,6 +273,8 @@ add_library(bfc_infrastructure STATIC
     src/tablereport.h
     src/textreport.cpp
     src/textreport.h
+    src/xlsx_stream_reader.cpp
+    src/xlsx_stream_reader.h
     src/xlsx_table_adapter.cpp
     src/xlsx_table_adapter.h
 )
@@ -298,9 +310,13 @@ add_library(bfc_ui_kit STATIC
     ui/kit/apptheme_qss.cpp
     ui/kit/diffoverviewwidget.cpp
     ui/kit/diffoverviewwidget.h
+    ui/kit/dropoverlay.cpp
+    ui/kit/dropoverlay.h
     ui/kit/iworkflowpage.h
     ui/kit/pairedresultview.cpp
     ui/kit/pairedresultview.h
+    ui/kit/pathhistory.cpp
+    ui/kit/pathhistory.h
     ui/kit/preferencesbus.cpp
     ui/kit/preferencesbus.h
     ui/kit/printbus.cpp
@@ -311,8 +327,12 @@ add_library(bfc_ui_kit STATIC
     ui/kit/sessiondefaults.h
     ui/kit/settingsstore.cpp
     ui/kit/settingsstore.h
+    ui/kit/smoothscroll.cpp
+    ui/kit/smoothscroll.h
     ui/kit/titlebar.cpp
     ui/kit/titlebar.h
+    ui/kit/toastwidget.cpp
+    ui/kit/toastwidget.h
     ui/kit/workflowfactory.cpp
     ui/kit/workflowfactory.h
     ui/kit/workflowux.cpp
@@ -432,6 +452,8 @@ add_library(bfc_ui_table STATIC
     ui/table/tablegridmodel.h
     ui/table/tablegridview.cpp
     ui/table/tablegridview.h
+    ui/table/tablehelpers.cpp
+    ui/table/tablehelpers.h
     ui/table/tableresultmodel.cpp
     ui/table/tableresultmodel.h
 )

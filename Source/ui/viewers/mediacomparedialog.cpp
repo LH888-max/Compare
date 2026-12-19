@@ -1,4 +1,5 @@
 #include "mediacomparedialog.h"
+#include "mediacomparedialog_model.h"
 
 #include "asynctaskhost.h"
 #include "formatregistry.h"
@@ -44,163 +45,6 @@ QString text(const char* value)
 
 } // namespace
 
-class MediaResultModel : public QAbstractTableModel {
-public:
-    explicit MediaResultModel(QObject* parent)
-        : QAbstractTableModel(parent), result_(0), sortColumn_(0),
-          sortOrder_(Qt::AscendingOrder)
-    {
-    }
-
-    int rowCount(const QModelIndex& parent = QModelIndex()) const override
-    {
-        return parent.isValid() ? 0 : fields_.size();
-    }
-
-    int columnCount(const QModelIndex& parent = QModelIndex()) const override
-    {
-        return parent.isValid() ? 0 : 4;
-    }
-
-    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override
-    {
-        if (!result_ || !index.isValid() || index.row() < 0
-            || index.row() >= fields_.size() || index.column() < 0
-            || index.column() >= 4) {
-            return QVariant();
-        }
-        const QString& field = fields_.at(index.row());
-        const bool hasLeft = result_->left.fields.contains(field);
-        const bool hasRight = result_->right.fields.contains(field);
-        const QString leftValue = result_->left.fields.value(field);
-        const QString rightValue = result_->right.fields.value(field);
-        const bool equal = hasLeft && hasRight && leftValue == rightValue;
-        if (role == Qt::BackgroundRole) {
-            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-            if ((index.column() == 1 && !hasLeft) || (index.column() == 2 && !hasRight)) {
-                return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
-            }
-            if (!equal) {
-                return dark ? QColor(62, 30, 36) : QColor(255, 225, 228);
-            }
-        }
-        if (role == Qt::UserRole + 1) {
-            return !equal;
-        }
-        if (role != Qt::DisplayRole) {
-            return QVariant();
-        }
-        return displayValue(field, index.column());
-    }
-
-    QVariant headerData(int section, Qt::Orientation orientation,
-                        int role = Qt::DisplayRole) const override
-    {
-        if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
-            return QVariant();
-        }
-        static const char* headers[] = {"标签", "值", "值", "状态"};
-        return section >= 0 && section < 4 ? text(headers[section]) : QVariant();
-    }
-
-    void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override
-    {
-        if (column < 0 || column >= 4) {
-            return;
-        }
-        beginResetModel();
-        sortColumn_ = column;
-        sortOrder_ = order;
-        sortFields();
-        endResetModel();
-    }
-
-    void refresh(const mediacompare::MediaCompareResult* result,
-                 bool differencesOnly,
-                 const QString& filterText = QString())
-    {
-        beginResetModel();
-        result_ = result && result->ok ? result : 0;
-        fields_.clear();
-        if (result_) {
-            QSet<QString> fieldSet;
-            for (auto it = result_->left.fields.constBegin();
-                 it != result_->left.fields.constEnd(); ++it) {
-                fieldSet.insert(it.key());
-            }
-            for (auto it = result_->right.fields.constBegin();
-                 it != result_->right.fields.constEnd(); ++it) {
-                fieldSet.insert(it.key());
-            }
-            fields_ = fieldSet.values();
-            fields_.sort(Qt::CaseInsensitive);
-            if (differencesOnly) {
-                for (int i = fields_.size() - 1; i >= 0; --i) {
-                    const QString& field = fields_.at(i);
-                    const bool hasLeft = result_->left.fields.contains(field);
-                    const bool hasRight = result_->right.fields.contains(field);
-                    if (hasLeft == hasRight
-                        && (!hasLeft || result_->left.fields.value(field)
-                                           == result_->right.fields.value(field))) {
-                        fields_.removeAt(i);
-                    }
-                }
-            }
-            const QString needle = filterText.trimmed();
-            if (!needle.isEmpty()) {
-                for (int i = fields_.size() - 1; i >= 0; --i) {
-                    const QString& field = fields_.at(i);
-                    const QString lv = result_->left.fields.value(field);
-                    const QString rv = result_->right.fields.value(field);
-                    if (!field.contains(needle, Qt::CaseInsensitive)
-                        && !lv.contains(needle, Qt::CaseInsensitive)
-                        && !rv.contains(needle, Qt::CaseInsensitive)) {
-                        fields_.removeAt(i);
-                    }
-                }
-            }
-            sortFields();
-        }
-        endResetModel();
-    }
-
-private:
-    QVariant displayValue(const QString& field, int column) const
-    {
-        const bool hasLeft = result_->left.fields.contains(field);
-        const bool hasRight = result_->right.fields.contains(field);
-        const QString leftValue = result_->left.fields.value(field);
-        const QString rightValue = result_->right.fields.value(field);
-        const bool equal = hasLeft && hasRight && leftValue == rightValue;
-        switch (column) {
-        case 0: return field;
-        case 1: return !hasLeft ? QString() : leftValue.isEmpty() ? text("(空)") : leftValue;
-        case 2: return !hasRight ? QString() : rightValue.isEmpty() ? text("(空)") : rightValue;
-        case 3: return equal ? text("相同") : text("不同");
-        default: return QVariant();
-        }
-    }
-
-    void sortFields()
-    {
-        const int column = sortColumn_;
-        const Qt::SortOrder order = sortOrder_;
-        std::stable_sort(fields_.begin(), fields_.end(),
-                         [this, column, order](const QString& left,
-                                               const QString& right) {
-            const int comparison = QString::localeAwareCompare(
-                displayValue(left, column).toString(),
-                displayValue(right, column).toString());
-            return order == Qt::AscendingOrder ? comparison < 0 : comparison > 0;
-        });
-    }
-
-    const mediacompare::MediaCompareResult* result_;
-    QStringList fields_;
-    int sortColumn_;
-    Qt::SortOrder sortOrder_;
-};
-
 MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
                                        const QString& rightPath,
                                        QWidget* parent,
@@ -234,7 +78,7 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
       restoring_(false)
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
-        text("请选择左右两个 MP3、FLAC、WAV、Ogg、Opus 或 MP4/M4A 文件。"), this, false);
+        text("请选择左右两个 MP3、FLAC、WAV、Ogg、Opus、MP4/M4A/MOV 或 MKV 文件。"), this, false);
     progressBar_ = sessionStatusBar->progressBar();
     statusLabel_ = sessionStatusBar->messageLabel();
     connect(startAction_, &QAction::triggered, this, &MediaCompareDialog::startCompare);
@@ -283,7 +127,7 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
     pairedResults_->rightView()->setObjectName(QStringLiteral("mediaRightResults"));
     model_->setObjectName(QStringLiteral("mediaResultsModel"));
     pairedResults_->setModel(model_);
-    pairedResults_->setVisibleColumns({0, 1, 3}, {0, 2});
+    pairedResults_->setVisibleColumns({0, 1, 3}, {2});
     startButton_->setProperty("primaryAction", false);
     cancelButton_->setProperty("dangerAction", true);
     statusLabel_->setProperty("statusRole", true);
@@ -330,12 +174,12 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
 
 
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
-        view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
-        view->setColumnWidth(0, 128);
+        view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
+        view->setColumnWidth(0, 156);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
-        view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Interactive);
-        view->setColumnWidth(3, 96);
+        view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);
+        view->setColumnWidth(3, 68);
     }
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));

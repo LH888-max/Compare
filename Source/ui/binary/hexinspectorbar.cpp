@@ -42,7 +42,7 @@ HexInspectorBar::HexInspectorBar(QWidget* parent)
     });
 
     valuesLabel_ = new QLabel(
-        text("点击任意字节查看 Int8/16/32/64、Float/Double 与 ASCII 解析值"), this);
+        text("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8/UTF-16 解析值"), this);
     valuesLabel_->setObjectName(QStringLiteral("hexInspectorValues"));
     valuesLabel_->setFont(apptheme::monoFont(8));
     valuesLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -58,7 +58,7 @@ void HexInspectorBar::reset()
 {
     lastSource_.clear();
     valuesLabel_->setText(
-        text("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8 解析值"));
+        text("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8/UTF-16 解析值"));
 }
 
 void HexInspectorBar::applyPreferences()
@@ -72,12 +72,12 @@ void HexInspectorBar::updateFromView(HexViewWidget* source, bool isRightSide)
     lastRightSide_ = isRightSide;
     if (!source || !source->hasSelection()) {
         valuesLabel_->setText(
-            text("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8 解析值"));
+            text("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8/UTF-16 解析值"));
         return;
     }
     const quint64 pos = source->selectionStart();
     const quint64 selLen = source->selectionLength();
-    const QByteArray raw = source->readBytesAt(pos, 8);
+    const QByteArray raw = source->readBytesAt(pos, 16);
     if (raw.isEmpty()) {
         valuesLabel_->setText(text("当前位置无可读字节"));
         return;
@@ -136,6 +136,67 @@ void HexInspectorBar::updateFromView(HexViewWidget* source, bool isRightSide)
         ascii.append((c >= 32 && c <= 126) ? QChar(c) : QLatin1Char('.'));
     }
     parts << QStringLiteral("ASCII:\"%1\"").arg(ascii);
+
+    const auto formatCodePoint = [](char32_t cp) -> QString {
+        const QString hex = QStringLiteral("U+%1")
+            .arg(static_cast<quint32>(cp), cp > 0xFFFF ? 5 : 4, 16, QLatin1Char('0')).toUpper();
+        if (cp < 0x20 || cp == 0x7F) {
+            return QStringLiteral("<控制>(%1)").arg(hex);
+        }
+        return QStringLiteral("'%1'(%2)").arg(QString::fromUcs4(&cp, 1), hex);
+    };
+
+    // Strict RFC 3629 UTF-8 decode at current byte
+    QString utf8Text = text("无效");
+    {
+        char32_t cp = 0;
+        bool valid = false;
+        const uchar b0 = p[0];
+        if (b0 < 0x80) {
+            cp = b0;
+            valid = true;
+        } else if ((b0 & 0xE0) == 0xC0 && raw.size() >= 2) {
+            const uchar b1 = p[1];
+            if ((b1 & 0xC0) == 0x80) {
+                cp = (char32_t(b0 & 0x1F) << 6) | char32_t(b1 & 0x3F);
+                valid = (cp >= 0x80);
+            }
+        } else if ((b0 & 0xF0) == 0xE0 && raw.size() >= 3) {
+            const uchar b1 = p[1], b2 = p[2];
+            if ((b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80) {
+                cp = (char32_t(b0 & 0x0F) << 12) | (char32_t(b1 & 0x3F) << 6) | char32_t(b2 & 0x3F);
+                valid = (cp >= 0x800 && !(cp >= 0xD800 && cp <= 0xDFFF));
+            }
+        } else if ((b0 & 0xF8) == 0xF0 && raw.size() >= 4) {
+            const uchar b1 = p[1], b2 = p[2], b3 = p[3];
+            if ((b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80 && (b3 & 0xC0) == 0x80) {
+                cp = (char32_t(b0 & 0x07) << 18) | (char32_t(b1 & 0x3F) << 12)
+                    | (char32_t(b2 & 0x3F) << 6) | char32_t(b3 & 0x3F);
+                valid = (cp >= 0x10000 && cp <= 0x10FFFF);
+            }
+        }
+        if (valid) utf8Text = formatCodePoint(cp);
+    }
+    parts << QStringLiteral("UTF-8:%1").arg(utf8Text);
+
+    // UTF-16LE / UTF-16BE decode respecting endian toggle
+    if (raw.size() >= 2) {
+        QString utf16Text = text("无效");
+        const quint16 u0 = readU16(p);
+        if (u0 < 0xD800 || u0 > 0xDFFF) {
+            utf16Text = formatCodePoint(static_cast<char32_t>(u0));
+        } else if (u0 >= 0xD800 && u0 <= 0xDBFF && raw.size() >= 4) {
+            const quint16 u1 = readU16(p + 2);
+            if (u1 >= 0xDC00 && u1 <= 0xDFFF) {
+                const char32_t cp = 0x10000u + ((char32_t(u0 - 0xD800u) << 10) | char32_t(u1 - 0xDC00u));
+                utf16Text = formatCodePoint(cp);
+            }
+        }
+        parts << QStringLiteral("%1:%2")
+                     .arg(bigEndian_ ? QStringLiteral("UTF-16BE") : QStringLiteral("UTF-16LE"),
+                          utf16Text);
+    }
+
     const QString fullText = parts.join(QStringLiteral(" | "));
     valuesLabel_->setText(fullText);
     valuesLabel_->setToolTip(fullText);

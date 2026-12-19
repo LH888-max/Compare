@@ -132,7 +132,11 @@ bool validateTextState(const QJsonObject& state, QString* error)
         || !checkOptionalBool(state, "textUseCloseness",
                               "工作区文本接近匹配参数无效。", &expectedKeys, error)
         || !checkOptionalBool(state, "textNeverAlignDiffs",
-                              "工作区文本绝不对齐差异行参数无效。", &expectedKeys, error)) {
+                              "工作区文本绝不对齐差异行参数无效。", &expectedKeys, error)
+        || !checkOptionalString(state, "textLeftEncoding", 32,
+                                "工作区文本左侧编码参数无效。", &expectedKeys, error)
+        || !checkOptionalString(state, "textRightEncoding", 32,
+                                "工作区文本右侧编码参数无效。", &expectedKeys, error)) {
         return false;
     }
     if (const QJsonValue alignModeValue = state.value(QStringLiteral("textAlignMode"));
@@ -255,7 +259,7 @@ QVector<WorkflowDescriptor> textWorkflowDescriptors()
     WorkflowDescriptor mergeDesc;
     mergeDesc.id = QStringLiteral("merge");
     mergeDesc.title = QString::fromUtf8("三方文本合并");
-    mergeDesc.primaryFocusObjectName = QStringLiteral("basePathEdit");
+    mergeDesc.primaryFocusObjectName = QStringLiteral("leftPathEdit");
     mergeDesc.leftPathKey = QStringLiteral("leftPathEdit");
     mergeDesc.rightPathKey = QStringLiteral("rightPathEdit");
     mergeDesc.createPage = [](const QString& initLeft, const QString& initRight,

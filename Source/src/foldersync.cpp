@@ -18,7 +18,8 @@ OperationPlan::OperationPlan()
 }
 
 SyncAction recommendedAction(const foldercompare::FolderEntry& entry,
-                             qint64 timestampToleranceMs)
+                             qint64 timestampToleranceMs,
+                             bool ignoreDstHour)
 {
     if (entry.status == foldercompare::Equal
         || entry.status == foldercompare::ReadError) {
@@ -38,12 +39,12 @@ SyncAction recommendedAction(const foldercompare::FolderEntry& entry,
         || entry.rightModifiedMs < 0) {
         return Conflict;
     }
-    if (entry.leftModifiedMs > entry.rightModifiedMs
-        && entry.leftModifiedMs - entry.rightModifiedMs > timestampToleranceMs) {
+    const qint64 delta = foldercompare::effectiveTimeDeltaMs(
+        entry.leftModifiedMs, entry.rightModifiedMs, timestampToleranceMs, ignoreDstHour);
+    if (delta > timestampToleranceMs) {
         return CopyLeftToRight;
     }
-    if (entry.rightModifiedMs > entry.leftModifiedMs
-        && entry.rightModifiedMs - entry.leftModifiedMs > timestampToleranceMs) {
+    if (delta < -timestampToleranceMs) {
         return CopyRightToLeft;
     }
     return Conflict;
@@ -74,7 +75,8 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
                                  SyncMode mode,
                                  qint64 timestampToleranceMs,
                                  const QHash<QString, SyncAction>& overrides,
-                                 bool skipUnresolvedConflicts)
+                                 bool skipUnresolvedConflicts,
+                                 bool ignoreDstHour)
 {
     OperationPlan result;
     result.totalCount = entries.size();
@@ -99,7 +101,7 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
                 defaultAction = DeleteLeft;
             }
         } else {
-            defaultAction = recommendedAction(entry, timestampToleranceMs);
+            defaultAction = recommendedAction(entry, timestampToleranceMs, ignoreDstHour);
             if (mode == UpdateLeftToRight && defaultAction == CopyRightToLeft) {
                 defaultAction = NoAction;
             } else if (mode == UpdateRightToLeft && defaultAction == CopyLeftToRight) {

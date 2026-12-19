@@ -292,6 +292,7 @@ private slots:
     void folderChildOrphanCopyAndNext();
     void schemaAndContractRestore();
     void preferencesBusAndShortcuts();
+    void fluentExperience();
     void visualShowcase();
 
 private:

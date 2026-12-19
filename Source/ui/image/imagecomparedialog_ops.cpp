@@ -38,21 +38,35 @@ QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
-QImage loadBoundedPreviewImage(const QString& path, QString* colorSpaceFallback = nullptr)
+QImage loadBoundedPreviewImage(const QString& path,
+                               QString* colorSpaceFallback = nullptr,
+                               int pageIndex = 0)
 {
+    QImageReader sizeProbe(path);
+    sizeProbe.setAutoTransform(true);
+    const QSize rawSz = sizeProbe.size();
     QImageReader reader(path);
     reader.setAutoTransform(true);
-    QSize sz = reader.size();
-    if (sz.isValid() && (reader.transformation() & QImageIOHandler::TransformationRotate90)) {
-        sz.transpose();
-    }
+    const int pageCount = qMax(1, reader.imageCount());
     constexpr quint64 kMaxPreviewPixels = 16ull * 1024ull * 1024ull;
-    if (sz.isValid() && static_cast<quint64>(sz.width()) * static_cast<quint64>(sz.height()) > kMaxPreviewPixels) {
-        QSize rawSz = reader.size();
-        rawSz.scale(4096, 4096, Qt::KeepAspectRatio);
-        reader.setScaledSize(rawSz);
+    if (rawSz.isValid()
+        && static_cast<quint64>(rawSz.width()) * static_cast<quint64>(rawSz.height()) > kMaxPreviewPixels) {
+        QSize scaled = rawSz;
+        scaled.scale(4096, 4096, Qt::KeepAspectRatio);
+        reader.setScaledSize(scaled);
+    }
+    if (pageCount > 1 && pageIndex > 0 && pageIndex < pageCount && reader.jumpToImage(pageIndex)) {
+        QImage img = reader.read();
+        if (!img.isNull() && colorSpaceFallback) {
+            const QColorSpace cs = img.colorSpace();
+            if (cs.isValid()) *colorSpaceFallback = cs.description();
+        }
+        return img;
     }
     QImage img = reader.read();
+    for (int step = 1; step <= pageIndex && !img.isNull(); ++step) {
+        img = reader.read();
+    }
     if (!img.isNull() && colorSpaceFallback) {
         const QColorSpace cs = img.colorSpace();
         if (cs.isValid()) {
@@ -397,8 +411,16 @@ void ImageCompareDialog::previewSingleSide(bool rightSide, const QString& path)
     }
     differenceRegions_.clear();
     currentRegionIndex_ = -1;
+    const QSize trueSz(sideMeta.width > 0 ? sideMeta.width : img.width(),
+                       sideMeta.height > 0 ? sideMeta.height : img.height());
+    fullSizeA_ = rightSide ? QSize() : trueSz;
+    fullSizeB_ = rightSide ? trueSz : QSize();
+    fullCanvasSize_ = trueSz;
+    canvasOrigin_ = QPoint(0, 0);
+    comparedPageIndex_ = 0;
+    totalPageCount_ = qMax(1, sideMeta.pageCount);
     const QString meta = text("%1 × %2；%3")
-        .arg(img.width()).arg(img.height()).arg(QFileInfo(path).fileName());
+        .arg(trueSz.width()).arg(trueSz.height()).arg(QFileInfo(path).fileName());
     leftMetadataLabel_->setText(rightSide ? text("左侧：空") : (text("左侧：") + meta));
     rightMetadataLabel_->setText(rightSide ? (text("右侧：") + meta) : text("右侧：空"));
     setPreview(true);
@@ -510,8 +532,13 @@ void ImageCompareDialog::startCompare()
                 });
             if (payload->result.ok && !payload->result.canceled
                 && !canceled.load(std::memory_order_acquire)) {
-                const QImage rawLeft = loadBoundedPreviewImage(leftPath, &payload->leftCsFallback);
-                const QImage rawRight = loadBoundedPreviewImage(rightPath, &payload->rightCsFallback);
+                const int pageIdx = payload->result.comparedPageIndex;
+                const QImage rawLeft = (pageIdx < payload->result.pageCountA)
+                    ? loadBoundedPreviewImage(leftPath, &payload->leftCsFallback, pageIdx)
+                    : QImage();
+                const QImage rawRight = (pageIdx < payload->result.pageCountB)
+                    ? loadBoundedPreviewImage(rightPath, &payload->rightCsFallback, pageIdx)
+                    : QImage();
                 payload->leftMeta = imagecompare::readImageMetadata(leftPath, rawLeft);
                 payload->rightMeta = imagecompare::readImageMetadata(rightPath, rawRight);
                 payload->leftPreview = imagecompare::applySideTransform(
@@ -577,6 +604,17 @@ void ImageCompareDialog::comparisonCompleted(
     rightMetadataLabel_->setText(
         text("%1 × %2；%3 字节").arg(result.widthB).arg(result.heightB).arg(rightMeta.fileSize));
     differencePreviewImage_ = result.differenceImage;
+    fullSizeA_ = QSize(result.widthA, result.heightA);
+    fullSizeB_ = QSize(result.widthB, result.heightB);
+    canvasOrigin_ = QPoint(result.canvasOriginX, result.canvasOriginY);
+    const int effOffX = (result.widthA > 0 && result.widthB > 0 && offsetXSpin_) ? offsetXSpin_->value() : 0;
+    const int effOffY = (result.widthA > 0 && result.widthB > 0 && offsetYSpin_) ? offsetYSpin_->value() : 0;
+    fullCanvasSize_ = !result.differenceImage.isNull()
+        ? result.differenceImage.size()
+        : QSize(qMax(result.widthA, effOffX + result.widthB) - result.canvasOriginX,
+                qMax(result.heightA, effOffY + result.heightB) - result.canvasOriginY);
+    comparedPageIndex_ = result.comparedPageIndex;
+    totalPageCount_ = qMax(1, qMax(result.pageCountA, result.pageCountB));
     differenceRegions_ = result.differenceRegions;
     currentRegionIndex_ = differenceRegions_.isEmpty() ? -1 : 0;
     differenceRegionBlockWidth_ = result.differenceRegionBlockWidth;
@@ -586,19 +624,27 @@ void ImageCompareDialog::comparisonCompleted(
     setPreview(true);
     setProperty("imageIgnoredPixels", static_cast<qulonglong>(result.ignoredPixels));
     setProperty("imageDifferingPixels", static_cast<qulonglong>(result.differingPixels));
+    setProperty("imageComparedPageIndex", result.comparedPageIndex);
+    setProperty("imageDifferingPageCount", result.differingPageCount);
     resetPixelInfo();
     const QString bounds = result.differenceBounds.isNull()
         ? text("无")
         : text("(%1,%2) %3×%4")
               .arg(result.differenceBounds.x()).arg(result.differenceBounds.y())
               .arg(result.differenceBounds.width()).arg(result.differenceBounds.height());
+    const QString pctText = result.totalPixels > 0
+        ? text("（%1%）").arg(result.differingPercent, 0, 'f', 2) : QString();
     const QString ignoredText = result.ignoredPixels > 0
         ? text("；已忽略像素 %1").arg(result.ignoredPixels) : QString();
+    const QString pageText = totalPageCount_ > 1
+        ? text("；第 %1/%2 页（共 %3 页差异）")
+              .arg(result.comparedPageIndex + 1).arg(totalPageCount_).arg(result.differingPageCount)
+        : QString();
     statusLabel_->setText(
         text("图像比较完成：A %1×%2，B %3×%4；差异像素 %5 / %6%9；最大通道差 %7；差异边界 %8。")
             .arg(result.widthA).arg(result.heightA).arg(result.widthB).arg(result.heightB)
             .arg(result.differingPixels).arg(result.totalPixels)
-            .arg(result.maxChannelDifference).arg(bounds).arg(ignoredText));
+            .arg(result.maxChannelDifference).arg(bounds).arg(pctText + ignoredText + pageText));
 }
 
 void ImageCompareDialog::comparisonCanceled()

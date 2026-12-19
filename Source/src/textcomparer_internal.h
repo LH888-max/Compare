@@ -57,6 +57,7 @@ bool rawSegmentsDiffer(const TextSegment& a,
                        const TextCompareOptions& options);
 bool isMinorOrphan(const TextSegment& seg,
                    const TextCompareOptions& options);
+QString segmentPreviewText(const QByteArray& rawBody);
 
 class SegmentReader {
 public:
@@ -65,14 +66,16 @@ public:
                   const TextCompareOptions& options,
                   const QVector<QRegularExpression>& ignoreRegexes,
                   const QVector<CompiledReplacement>& replacementRules,
-                  textlexer::Language language = textlexer::Language::Plain);
+                  textlexer::Language language = textlexer::Language::Plain,
+                  const QString& encodingOverride = QString());
 
     SegmentReader(const QByteArray& data,
                   const QString& name,
                   const TextCompareOptions& options,
                   const QVector<QRegularExpression>& ignoreRegexes,
                   const QVector<CompiledReplacement>& replacementRules,
-                  textlexer::Language language = textlexer::Language::Plain);
+                  textlexer::Language language = textlexer::Language::Plain,
+                  const QString& encodingOverride = QString());
 
     bool open();
     bool read(TextSegment* segment);
@@ -82,17 +85,24 @@ public:
     QString error() const { return error_; }
 
 private:
+    bool refillBuffer();
+
     QByteArray data_;
     QFile file_;
     QBuffer buffer_;
     QIODevice* device_;
+    QString path_;
     QString name_;
+    QString encodingOverride_;
     TextCompareOptions options_;
     QVector<QRegularExpression> ignoreRegexes_;
     QVector<CompiledReplacement> replacementRules_;
     textlexer::Language language_;
     textlexer::LexState commentState_;
     textcodec::Encoding encoding_;
+    QByteArray readBuf_;
+    int readBufPos_ = 0;
+    qint64 logicalPos_ = 0;
     quint64 lineNumber_;
     quint64 bytesRead_;
     bool failed_;

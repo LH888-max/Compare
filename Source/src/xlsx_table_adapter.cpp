@@ -1,4 +1,5 @@
 #include "xlsx_table_adapter.h"
+#include "xlsx_stream_reader.h"
 #include "atomicdocumentwriter.h"
 
 #include "third_party/qxlsx/header/xlsxcell.h"
@@ -50,7 +51,7 @@ QString variantText(const QVariant& value)
         return value.toDateTime().toString(Qt::ISODateWithMs);
     case QMetaType::Double:
     case QMetaType::Float:
-        return QLocale::c().toString(value.toDouble(), 'g', 17);
+        return QLocale::c().toString(value.toDouble(), 'g', 15);
     default:
         return value.toString();
     }
@@ -164,7 +165,7 @@ std::unique_ptr<QXlsx::Document> loadDocument(const QString& path, QString* erro
     }
     if (static_cast<quint64>(info.size()) > xlsxcompare::kMaxPackageBytes) {
         if (error) {
-            *error = text("XLSX 文件超过 64 MiB 读取上限：") + path;
+            *error = text("XLSX 文件超过 128 MiB 读取上限：") + path;
         }
         return nullptr;
     }
@@ -189,11 +190,7 @@ bool isXlsxPath(const QString& path)
 
 QStringList sheetNames(const QString& path, QString* error)
 {
-    const std::unique_ptr<QXlsx::Document> document = loadDocument(path, error);
-    if (!document) {
-        return QStringList();
-    }
-    return document->sheetNames();
+    return xlsxstream::sheetNamesFast(path, error);
 }
 
 QString chooseSingleSheet(const QString& xlsxPath,
@@ -322,138 +319,8 @@ bool convertSheetToTsv(const QString& xlsxPath,
                        CancelCallback shouldCancel,
                        const ReadOptions& options)
 {
-    const std::unique_ptr<QXlsx::Document> document = loadDocument(xlsxPath, error);
-    if (!document) {
-        return false;
-    }
-    if (!document->selectSheet(sheetName)) {
-        if (error) {
-            *error = text("XLSX 工作表不存在：") + sheetName;
-        }
-        return false;
-    }
-    QXlsx::Worksheet* worksheet = document->currentWorksheet();
-    if (!worksheet) {
-        if (error) {
-            *error = text("无法打开 XLSX 工作表：") + sheetName;
-        }
-        return false;
-    }
-    const QXlsx::CellRange range = worksheet->dimension();
-    quint64 cellCount = 0;
-    int firstRow = 1;
-    int lastRow = 0;
-    int firstColumn = 1;
-    int lastColumn = 0;
-    if (range.isValid()) {
-        firstRow = range.firstRow();
-        lastRow = range.lastRow();
-        firstColumn = range.firstColumn();
-        lastColumn = range.lastColumn();
-        cellCount = static_cast<quint64>(lastRow - firstRow + 1)
-            * static_cast<quint64>(lastColumn - firstColumn + 1);
-    }
-    if (cellCount > kMaxCells) {
-        if (error) {
-            *error = text("XLSX 工作表超过 1000000 个单元格读取上限：") + sheetName;
-        }
-        return false;
-    }
-
-    const bool macEpoch = document->workbook()->isDate1904();
-    QHash<quint64, QString> mergedFill;
-    if (options.mergeMode == MergeMode::ExpandFill && range.isValid()) {
-        const QList<QXlsx::CellRange> mergedCells = worksheet->mergedCells();
-        quint64 expandedCells = 0;
-        for (const QXlsx::CellRange& merged : mergedCells) {
-            if (!merged.isValid()) {
-                continue;
-            }
-            const auto anchor = worksheet->cellAt(merged.firstRow(), merged.firstColumn());
-            if (!anchor) {
-                continue;
-            }
-            const QString anchorText = formatCellValue(*anchor, macEpoch, options.formulaMode);
-            if (anchorText.isEmpty()) {
-                continue;
-            }
-            const int r1 = qMax(firstRow, merged.firstRow());
-            const int r2 = qMin(lastRow, merged.lastRow());
-            const int c1 = qMax(firstColumn, merged.firstColumn());
-            const int c2 = qMin(lastColumn, merged.lastColumn());
-            for (int row = r1; row <= r2; ++row) {
-                if (shouldCancel && shouldCancel()) {
-                    if (error) {
-                        *error = text("XLSX 工作表读取已取消：") + sheetName;
-                    }
-                    return false;
-                }
-                for (int column = c1; column <= c2; ++column) {
-                    if (row == merged.firstRow() && column == merged.firstColumn()) {
-                        continue;
-                    }
-                    if (++expandedCells > kMaxCells) {
-                        if (error) {
-                            *error = text("XLSX 合并单元格展开超过 1000000 个单元格上限：")
-                                + sheetName;
-                        }
-                        return false;
-                    }
-                    mergedFill.insert(cellKey(row, column), anchorText);
-                }
-            }
-        }
-    }
-
-    QString writeError;
-    const bool ok = atomicwriter::writeStream(
-        tsvPath,
-        [&](QIODevice& output, QString* writerError) {
-            QTextStream stream(&output);
-            stream.setEncoding(QStringConverter::Utf8);
-            for (int row = firstRow; row <= lastRow; ++row) {
-                if (shouldCancel && shouldCancel()) {
-                    if (writerError) {
-                        *writerError = text("XLSX 工作表读取已取消：") + sheetName;
-                    }
-                    return false;
-                }
-                for (int column = firstColumn; column <= lastColumn; ++column) {
-                    if (column > firstColumn) {
-                        stream << QLatin1Char('\t');
-                    }
-                    QString value;
-                    const auto cell = worksheet->cellAt(row, column);
-                    if (cell) {
-                        value = formatCellValue(*cell, macEpoch, options.formulaMode);
-                    }
-                    if (value.isEmpty() && !mergedFill.isEmpty()) {
-                        value = mergedFill.value(cellKey(row, column));
-                    }
-                    if (!value.isEmpty()) {
-                        stream << tsvField(value);
-                    }
-                }
-                stream << QLatin1Char('\n');
-            }
-            stream.flush();
-            if (stream.status() != QTextStream::Ok) {
-                if (writerError) {
-                    *writerError = text("无法提交 XLSX 转换临时文件：") + tsvPath;
-                }
-                return false;
-            }
-            return true;
-        },
-        nullptr,
-        &writeError);
-    if (!ok) {
-        if (error) {
-            *error = writeError.isEmpty() ? text("无法写入 XLSX 转换临时文件：") + tsvPath : writeError;
-        }
-        return false;
-    }
-    return true;
+    return xlsxstream::convertSheetStreaming(
+        xlsxPath, sheetName, tsvPath, error, shouldCancel, options);
 }
 
 bool sheetDimensionOrigin(const QString& xlsxPath,
@@ -462,26 +329,8 @@ bool sheetDimensionOrigin(const QString& xlsxPath,
                           int* firstCol1Based,
                           QString* error)
 {
-    const std::unique_ptr<QXlsx::Document> document = loadDocument(xlsxPath, error);
-    if (!document) {
-        return false;
-    }
-    const QString targetSheet = sheetName.trimmed().isEmpty()
-        ? (document->sheetNames().isEmpty() ? QString() : document->sheetNames().first())
-        : sheetName.trimmed();
-    if (targetSheet.isEmpty() || !document->selectSheet(targetSheet)) {
-        if (error) *error = text("XLSX 工作表不存在：") + targetSheet;
-        return false;
-    }
-    QXlsx::Worksheet* worksheet = document->currentWorksheet();
-    if (!worksheet) {
-        if (error) *error = text("无法打开 XLSX 工作表：") + targetSheet;
-        return false;
-    }
-    const QXlsx::CellRange range = worksheet->dimension();
-    if (firstRow1Based) *firstRow1Based = range.isValid() ? range.firstRow() : 1;
-    if (firstCol1Based) *firstCol1Based = range.isValid() ? range.firstColumn() : 1;
-    return true;
+    return xlsxstream::sheetOriginStreaming(
+        xlsxPath, sheetName, firstRow1Based, firstCol1Based, error);
 }
 
 bool readCellFromXlsx(const QString& xlsxPath,

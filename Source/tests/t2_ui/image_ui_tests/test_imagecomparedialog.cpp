@@ -14,6 +14,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSpinBox>
+#include <QSplitter>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
@@ -265,12 +266,16 @@ int main(int argc, char* argv[])
     failures += !require(rightScroll->horizontalScrollBar()->value()
                              == leftScroll->horizontalScrollBar()->value()
                          && differenceScroll->horizontalScrollBar()->value()
-                             == leftScroll->horizontalScrollBar()->value()
+                             == qMin(leftScroll->horizontalScrollBar()->value(),
+                                     differenceScroll->horizontalScrollBar()->maximum())
                          && rightScroll->verticalScrollBar()->value()
                              == leftScroll->verticalScrollBar()->value()
                          && differenceScroll->verticalScrollBar()->value()
-                             == leftScroll->verticalScrollBar()->value(),
+                             == qMin(leftScroll->verticalScrollBar()->value(),
+                                     differenceScroll->verticalScrollBar()->maximum()),
                          "scrolling the left preview should align the other previews");
+    differenceScroll->horizontalScrollBar()->setValue(0);
+    differenceScroll->verticalScrollBar()->setValue(0);
     differenceScroll->horizontalScrollBar()->setValue(
         differenceScroll->horizontalScrollBar()->maximum());
     differenceScroll->verticalScrollBar()->setValue(
@@ -303,6 +308,24 @@ int main(int argc, char* argv[])
                          "swap should exchange the real input paths with their metadata");
     swap->click();
     QTest::qWaitFor([&]() { return !dialog.busy(); }, 5000);
+    // v6.6.0-3: verify 2-top-1-bottom default layout, layout toggle, and slim hidden metadata row
+    auto* diffSplitter = dialog.findChild<QSplitter*>(QStringLiteral("imageDifferenceSplitter"));
+    auto* layoutToggle = dialog.findChild<QPushButton*>(QStringLiteral("imageLayoutToggle"));
+    auto* metaRow = dialog.findChild<QWidget*>(QStringLiteral("imageMetadataRow"));
+    failures += !require(diffSplitter && diffSplitter->orientation() == Qt::Vertical
+                         && layoutToggle && !layoutToggle->isChecked()
+                         && metaRow && !metaRow->isVisible(),
+                         "image compare should default to 2-top-1-bottom layout with metadata row hidden");
+    if (layoutToggle && diffSplitter) {
+        layoutToggle->click();
+        app.processEvents();
+        failures += !require(diffSplitter->orientation() == Qt::Horizontal && diffSplitter->count() == 3,
+                             "toggling image layout should switch to 3-column horizontal mode");
+        layoutToggle->click();
+        app.processEvents();
+        failures += !require(diffSplitter->orientation() == Qt::Vertical && diffSplitter->count() == 2,
+                             "toggling image layout again should restore 2-top-1-bottom mode");
+    }
     const QSize compactLeftFitSize = leftPreview->pixmap().size();
     const QSize compactRightFitSize = rightPreview->pixmap().size();
     const QSize compactDifferenceFitSize = differencePreview->pixmap().size();
@@ -584,6 +607,31 @@ int main(int argc, char* argv[])
                                  && !proDlg.property("imageFitToWindow").toBool()
                                  && proDlg.property("imageZoomPercent").toInt() == 200,
                              "restoreState should restore zoomPercent and fitToWindow accurately");
+
+        // v6.6.0-2: different-height images must share fit scale and top-align
+        QImage tallImg(400, 300, QImage::Format_ARGB32);
+        QImage shortImg(400, 240, QImage::Format_ARGB32);
+        tallImg.fill(qRgba(60, 80, 100, 255));
+        shortImg.fill(qRgba(60, 80, 100, 255));
+        const QString tallPath = directory.filePath(QStringLiteral("tall_400x300.png"));
+        const QString shortPath = directory.filePath(QStringLiteral("short_400x240.png"));
+        failures += !require(tallImg.save(tallPath, "PNG") && shortImg.save(shortPath, "PNG"),
+                             "different-height fixtures should be saved");
+        proDlg.setSideTransform(true, 0, false, false, false);
+        proDlg.setInputPath(false, tallPath);
+        proDlg.setInputPath(true, shortPath);
+        QMetaObject::invokeMethod(&proDlg, "fitPreviews", Qt::DirectConnection);
+        proDlg.runCompare();
+        waitIdle(proDlg);
+        auto* pLeftLbl = proDlg.findChild<QLabel*>(QStringLiteral("imageLeftPreview"));
+        auto* pRightLbl = proDlg.findChild<QLabel*>(QStringLiteral("imageRightPreview"));
+        failures += !require(pLeftLbl && pRightLbl
+                             && (pLeftLbl->alignment() & Qt::AlignTop) != 0
+                             && (pRightLbl->alignment() & Qt::AlignTop) != 0
+                             && !pLeftLbl->pixmap().isNull() && !pRightLbl->pixmap().isNull()
+                             && qAbs(pLeftLbl->pixmap().width() - pRightLbl->pixmap().width()) <= 1
+                             && pRightLbl->pixmap().height() < pLeftLbl->pixmap().height(),
+                             "different-height images must top-align and use unified fit scale");
         proDlg.hide();
     }
 

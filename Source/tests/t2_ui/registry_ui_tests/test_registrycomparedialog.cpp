@@ -6,6 +6,7 @@
 #include <QColor>
 #include <QEventLoop>
 #include <QFile>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -78,6 +79,8 @@ int main(int argc, char* argv[])
     QPushButton* start = dialog.findChild<QPushButton*>(QStringLiteral("registryStartButton"));
     QPushButton* cancel = dialog.findChild<QPushButton*>(QStringLiteral("registryCancelButton"));
     QPushButton* exportButton = dialog.findChild<QPushButton*>(QStringLiteral("registryExportButton"));
+    QToolButton* allButton = dialog.findChild<QToolButton*>(
+        QStringLiteral("registryAll"));
     QToolButton* differencesButton = dialog.findChild<QToolButton*>(
         QStringLiteral("registryDifferences"));
     QToolButton* swapButton = dialog.findChild<QToolButton*>(QStringLiteral("registrySwap"));
@@ -95,14 +98,14 @@ int main(int argc, char* argv[])
         QStringLiteral("registryPairedResults"));
     if (!require(leftEdit && rightEdit && leftPathLabel && rightPathLabel && rightBrowse
                   && memory && start && cancel && exportButton
-                  && differencesButton && swapButton
+                  && allButton && differencesButton && swapButton
                  && status && table && rightTable && previousDifference && nextDifference
                  && differencePosition && pairedResults,
                  "registry dialog controls should be discoverable")) return 1;
-    if (!require(differencesButton->isEnabled() && differencesButton->isChecked()
+    if (!require(allButton->isEnabled() && allButton->isChecked() && !differencesButton->isChecked()
                      && !previousDifference->isEnabled() && !nextDifference->isEnabled()
                      && start->isEnabled(),
-                 "registry task layer should expose only capabilities backed by the .reg model")) {
+                 "registry task layer should default to All view while exposing backed controls")) {
         return 1;
     }
     if (!require(dialog.findChild<QTableWidget*>() == 0
@@ -145,14 +148,21 @@ int main(int argc, char* argv[])
     int failures = 0;
     failures += !require(locked && start->isEnabled() && !cancel->isEnabled(),
                          "registry controls should lock only while the worker runs");
+    failures += !require(table->model()->rowCount() == 5
+                         && table->model()->headerData(1, Qt::Horizontal).toString()
+                                == QString::fromUtf8("键路径 / 值名"),
+                         "default All view should show equal key plus 4 diffs and use natural header text");
+    differencesButton->click();
+    QApplication::processEvents();
     const bool darkHost = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
     const QColor expectedLeftBg = apptheme::diffColor(apptheme::DiffColorRole::Different, darkHost);
-    const QColor expectedRightBg = apptheme::diffColor(apptheme::DiffColorRole::Equal, darkHost);
+    const QColor expectedRightBg = apptheme::diffColor(apptheme::DiffColorRole::Different, darkHost);
     const bool semanticFieldsVisible = table->model()->columnCount() == 7
                          && table->model()->rowCount() == 4
                          && table->model()->index(0, 0).data().toString()
                                 == QString::fromUtf8("值")
-                         && table->model()->index(0, 1).data().toString().contains(QStringLiteral("alpha"))
+                         && table->model()->index(0, 1).data().toString()
+                                == QStringLiteral("HKEY_CURRENT_USER\\Software\\UI\\Alpha")
                          && table->model()->index(0, 2).data().toString()
                                 == QStringLiteral("REG_SZ")
                          && table->model()->index(0, 3).data().toString() == QStringLiteral("A")
@@ -168,10 +178,10 @@ int main(int argc, char* argv[])
                           && status->text().contains(QString::fromUtf8("发现"))
                          && exportButton->isEnabled();
     failures += !require(semanticFieldsVisible,
-                         "registry differences should populate the table and enable export");
+                         "registry differences should populate the table with preserved original casing and enable export");
     auto statusForPath = [&](const QString& pathFragment) {
         for (int row = 0; row < table->model()->rowCount(); ++row) {
-            if (table->model()->index(row, 1).data().toString().contains(pathFragment)) {
+            if (table->model()->index(row, 1).data().toString().contains(pathFragment, Qt::CaseInsensitive)) {
                 return table->model()->index(row, 6).data().toString();
             }
         }
@@ -183,13 +193,16 @@ int main(int argc, char* argv[])
                                 == QString::fromUtf8("类型和数据已修改"),
                          "registry status should distinguish type-only and type-plus-data changes");
     failures += !require(table->isColumnHidden(4) && table->isColumnHidden(5)
+                         && rightTable->isColumnHidden(0)
+                         && rightTable->isColumnHidden(1)
                          && rightTable->isColumnHidden(2)
                           && rightTable->isColumnHidden(3)
                           && rightTable->isColumnHidden(6)
+                          && !table->horizontalHeader()->stretchLastSection()
                           && nextDifference->isEnabled() && previousDifference->isEnabled()
                           && table->currentIndex().row() == rightTable->currentIndex().row()
                           && differencePosition->text().contains(QString::fromUtf8("差异 1 / 4")),
-                          "registry views should open on the first difference without repeated columns");
+                          "registry views should open on the first difference without repeated key or status columns");
     failures += !require(table->model()->headerData(2, Qt::Horizontal).toString()
                                  == QString::fromUtf8("类型")
                          && table->model()->headerData(3, Qt::Horizontal).toString()
@@ -219,7 +232,7 @@ int main(int argc, char* argv[])
                          "registry task-layer navigation should use the real paired navigation");
     table->sortByColumn(1, Qt::DescendingOrder);
     failures += !require(table->model()->index(0, 1).data().toString()
-                                .contains(QStringLiteral("zulu")),
+                                .contains(QStringLiteral("Zulu")),
                          "registry headers should trigger a real descending model sort");
     table->sortByColumn(1, Qt::AscendingOrder);
 

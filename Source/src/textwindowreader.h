@@ -40,7 +40,8 @@ TextWindowSlice readWindowAroundOffset(const QString& path,
                                        quint64 targetLineHint = 0,
                                        int contextLinesBefore = 40,
                                        int contextLinesAfter = 40,
-                                       quint64 maxWindowBytes = 256ull * 1024ull);
+                                       quint64 maxWindowBytes = 256ull * 1024ull,
+                                       const QString& encodingOverride = QString());
 
 } // namespace textwindow
 

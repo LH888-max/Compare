@@ -16,6 +16,7 @@ inline QString text(const char* value)
 }
 
 QString rowText(quint64 row);
+QString excelColumnName(int zeroBasedColumn);
 QString columnLabel(int column, const QStringList& headers);
 QString columnsText(const QVector<int>& columns, const QStringList& headers);
 QString changedFieldsText(const tablecompare::TableDifference& difference,

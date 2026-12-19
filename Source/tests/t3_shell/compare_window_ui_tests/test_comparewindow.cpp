@@ -1,6 +1,7 @@
 #include "test_comparewindow.h"
 #include "bfc_ui_test_support.h"
 #include "settingsstore.h"
+#include <QFontMetrics>
 
 void WindowTests::tabRestore()
 {
@@ -665,8 +666,44 @@ void WindowTests::startupRestore()
 
     QVERIFY(!window.openStartupArguments(QStringList() << leftFile));
     QVERIFY(!window.openStartupArguments(QStringList() << leftFile << leftFolder));
+    QVERIFY(!window.openStartupArguments(QStringList() << leftFile << rightFile << leftFolder));
     QVERIFY(!window.openStartupArguments(QStringList()
-                                         << leftFile << rightFile << sessionPath));
+                                         << leftFile << rightFile << sessionPath << leftFile));
+
+    // v6.6.0-1: 3-path startup arguments launch 3-way Text Merge / Folder Merge
+    const QString mergeBase = directory.filePath(QStringLiteral("merge_base.txt"));
+    const QString mergeLeft = directory.filePath(QStringLiteral("merge_left.txt"));
+    const QString mergeRight = directory.filePath(QStringLiteral("merge_right.txt"));
+    QVERIFY(writeTestFile(mergeBase, QByteArray("a\nb\n")));
+    QVERIFY(writeTestFile(mergeLeft, QByteArray("a\nb1\n")));
+    QVERIFY(writeTestFile(mergeRight, QByteArray("a\nb\nc\n")));
+    QVERIFY(window.openStartupArguments(QStringList() << mergeBase << mergeLeft << mergeRight));
+    QWidget* mergePage = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"))->currentWidget();
+    QCOMPARE(mergePage->objectName(), QStringLiteral("mergeWorkflowPage"));
+    QCOMPARE(mergePage->findChild<QLineEdit*>(QStringLiteral("basePathEdit"))->text(),
+             QDir::toNativeSeparators(mergeBase));
+    QCOMPARE(mergePage->findChild<QLineEdit*>(QStringLiteral("leftPathEdit"))->text(),
+             QDir::toNativeSeparators(mergeLeft));
+    QCOMPARE(mergePage->findChild<QLineEdit*>(QStringLiteral("rightPathEdit"))->text(),
+             QDir::toNativeSeparators(mergeRight));
+    if (auto* mergeDlg = qobject_cast<TextMergeDialog*>(mergePage)) {
+        QTRY_VERIFY(!mergeDlg->busy());
+    }
+
+    const QString thirdFolder = directory.filePath(QStringLiteral("third_folder"));
+    QVERIFY(QDir().mkpath(thirdFolder));
+    QVERIFY(window.openStartupArguments(QStringList() << leftFolder << rightFolder << thirdFolder));
+    QWidget* fmPage = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"))->currentWidget();
+    QCOMPARE(fmPage->objectName(), QStringLiteral("foldermergeWorkflowPage"));
+    QCOMPARE(fmPage->findChild<QLineEdit*>(QStringLiteral("folderMergeBasePath"))->text(),
+             QDir::toNativeSeparators(leftFolder));
+    QCOMPARE(fmPage->findChild<QLineEdit*>(QStringLiteral("folderMergeLeftPath"))->text(),
+             QDir::toNativeSeparators(rightFolder));
+    QCOMPARE(fmPage->findChild<QLineEdit*>(QStringLiteral("folderMergeRightPath"))->text(),
+             QDir::toNativeSeparators(thirdFolder));
+    if (auto* fmDlg = qobject_cast<FolderMergeDialog*>(fmPage)) {
+        QTRY_VERIFY(!fmDlg->busy());
+    }
 
     // V5.4-3: Explorer / CLI two-file smart routing by extension
     const QString leftTxt = directory.filePath(QStringLiteral("route_left.txt"));
@@ -1099,6 +1136,9 @@ void WindowTests::exposesComparisonWorkspace()
 
     QVERIFY(window.findChild<QFrame*>(QStringLiteral("legendFrame")) != 0);
     QVERIFY(window.findChild<QFrame*>(QStringLiteral("legendFrame"))->maximumHeight() <= 22);
+    QVERIFY(!window.findChild<QFrame*>(QStringLiteral("legendFrame"))->isVisible());
+    QVERIFY2(tabs->tabRect(0).width() >= QFontMetrics(tabs->font()).horizontalAdvance(tabs->tabText(0)) + 28,
+             "active session tab should reserve generous horizontal padding so first glyph is never clipped");
     QSplitter* comparisonSplitter = window.findChild<QSplitter*>(
         QStringLiteral("comparisonSplitter"));
     QVERIFY(comparisonSplitter != 0);
@@ -1215,8 +1255,9 @@ void WindowTests::exposesComparisonWorkspace()
     QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryDiffsButton")) != 0);
     QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryNextButton")) != 0);
     QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryPrevButton")) != 0);
-    QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryRulesButton")) != 0);
-    QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryFormatButton")) != 0);
+    QCOMPARE(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryRulesButton")), nullptr);
+    QCOMPARE(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryFormatButton")), nullptr);
+    QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("parameterToggle")) != 0);
     QVERIFY(binaryBar->findChild<QToolButton*>(QStringLiteral("binaryReloadButton")) != 0);
     QVERIFY(window.findChild<QAction*>(QStringLiteral("replaceAction")) != 0);
     QVERIFY(window.findChild<QAction*>(QStringLiteral("replaceAllAction")) != 0);
@@ -2139,6 +2180,55 @@ void WindowTests::binaryAutoCompare()
     QCOMPARE(rightHex->logicalFileSize(), static_cast<quint64>(8));
 }
 
+
+void WindowTests::fluentExperience()
+{
+    CompareWindow window;
+    window.resize(1200, 760);
+    window.show();
+    QCoreApplication::processEvents();
+
+    // 1. Fluent 2.0 QSS tokens: hover-expanding scrollbar + 22px pill + floating find card
+    const QString qss = window.styleSheet();
+    QVERIFY(qss.contains(QStringLiteral("QScrollBar::handle:vertical:hover")));
+    QVERIFY(qss.contains(QStringLiteral("min-height: 22px; max-height: 22px; border-radius: 11px;")));
+    QVERIFY(qss.contains(QStringLiteral("QFrame#textFindBar, QFrame#hexSearchBar")));
+
+    // 2. DropOverlay & ToastWidget exist
+    QWidget* dropOverlay = window.findChild<QWidget*>(QStringLiteral("compareDropOverlay"));
+    QFrame* toast = window.findChild<QFrame*>(QStringLiteral("compareToast"));
+    QPushButton* toastUndo = window.findChild<QPushButton*>(QStringLiteral("compareToastAction"));
+    QVERIFY(dropOverlay != nullptr);
+    QVERIFY(toast != nullptr);
+    QVERIFY(toastUndo != nullptr);
+
+    // 3. Path history action installed on workflow path fields
+    window.launchWorkflow(QStringLiteral("binary"));
+    QCoreApplication::processEvents();
+    QLineEdit* leftPath = window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
+    QVERIFY(leftPath != nullptr);
+    QVERIFY(leftPath->findChild<QAction*>(QStringLiteral("pathHistoryAction")) != nullptr);
+
+    // 4. Closing a tab shows undoable Toast; clicking Undo reopens the tab
+    QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(tabs != nullptr && tabs->count() == 1);
+    emit tabs->tabCloseRequested(0);
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->count(), 0);
+    QVERIFY(toast->isVisible());
+    QVERIFY(toastUndo->isVisible());
+    toastUndo->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->count(), 1);
+    QVERIFY(!toast->isVisible());
+
+    // 5. SettingsDialog smooth scrolling toggle persists via apptheme::smoothScrolling()
+    const bool prevSmooth = apptheme::smoothScrolling();
+    apptheme::setSmoothScrolling(!prevSmooth);
+    QCOMPARE(apptheme::smoothScrolling(), !prevSmooth);
+    apptheme::setSmoothScrolling(prevSmooth);
+    QCOMPARE(apptheme::smoothScrolling(), prevSmooth);
+}
 
 int main(int argc, char** argv)
 {

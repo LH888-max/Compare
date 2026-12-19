@@ -731,6 +731,7 @@ int FolderCompareDialog::selectNewer(bool rightSide)
     const foldercompare::EntryStatus wanted = rightSide
         ? foldercompare::RightNewer : foldercompare::LeftNewer;
     const qint64 tolMs = syncToleranceMs();
+    const bool ignoreDst = ignoreDstCheck_ && ignoreDstCheck_->isChecked();
     for (int r = 0; r < model_->rowCount(); ++r) {
         const int idx = model_->index(r, 0).data(Qt::UserRole).toInt();
         if (idx < 0 || idx >= entries_.size()) continue;
@@ -739,9 +740,9 @@ int FolderCompareDialog::selectNewer(bool rightSide)
         bool isNewer = (e.status == wanted);
         if (!isNewer && e.status == foldercompare::Different
             && e.leftModifiedMs >= 0 && e.rightModifiedMs >= 0) {
-            isNewer = rightSide
-                ? (e.rightModifiedMs - e.leftModifiedMs > tolMs)
-                : (e.leftModifiedMs - e.rightModifiedMs > tolMs);
+            const qint64 delta = foldercompare::effectiveTimeDeltaMs(
+                e.leftModifiedMs, e.rightModifiedMs, tolMs, ignoreDst);
+            isNewer = rightSide ? (delta < -tolMs) : (delta > tolMs);
         }
         if (isNewer) {
             table_->selectionModel()->select(

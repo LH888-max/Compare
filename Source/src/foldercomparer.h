@@ -108,6 +108,8 @@ struct FolderCompareResult {
     bool ok;
     bool canceled;
     QString error;
+    int readErrorCount = 0;
+    QString firstReadError;
     FolderProgress progress;
     QVector<FolderEntry> entries;
 };
@@ -123,6 +125,11 @@ FolderCompareResult compareFolders(const QString& leftRoot,
                                    ProgressCallback onProgress = ProgressCallback(),
                                    EntryBatchCallback onBatch = EntryBatchCallback());
 
+bool isInternalBackupPath(const QString& relativePath);
+qint64 effectiveTimeDeltaMs(qint64 leftMs,
+                            qint64 rightMs,
+                            qint64 toleranceMs,
+                            bool ignoreDstHour);
 bool matchesPatterns(const QStringList& patterns, const QString& relativePath);
 bool shouldExcludeDirectory(const FolderCompareOptions& options, const QString& relativeDir);
 bool shouldIncludePath(const FolderCompareOptions& options, const QString& relativePath);

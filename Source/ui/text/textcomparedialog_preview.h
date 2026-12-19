@@ -105,9 +105,6 @@ public:
         lineNumbersVisible_ = visible;
         lineNumberArea_->setProperty("lineNumbersVisible", visible);
         setLineWidth();
-        const QRect contents = contentsRect();
-        lineNumberArea_->setGeometry(QRect(contents.left(), contents.top(),
-                                           lineWidth(), contents.height()));
         lineNumberArea_->update();
         placeCopy();
     }
@@ -166,6 +163,16 @@ public:
         return static_cast<quint64>(blockNumber + 1);
     }
 
+    int blockForSourceLine(quint64 sourceLine) const
+    {
+        if (sourceLine == 0) return -1;
+        if (sourceLines_.isEmpty()) {
+            const int b = static_cast<int>(sourceLine - 1);
+            return (b >= 0 && b < document()->blockCount()) ? b : -1;
+        }
+        return static_cast<int>(sourceLines_.indexOf(sourceLine));
+    }
+
     void setBookmarks(const QMap<int, quint64>& bookmarks)
     {
         bookmarks_ = bookmarks;
@@ -217,16 +224,25 @@ public:
 
         QTextBlock block = document()->firstBlock();
         int index = 0;
+        bool anyChanged = false;
         while (block.isValid()) {
             const bool visible = effectiveVisibility.value(index, true);
-            block.setVisible(visible);
-            block.setLineCount(visible ? 1 : 0);
-            block.setUserState(foldedRunLengths_.value(index, 0) > 0
-                                   ? foldedRunLengths_.at(index) : -1);
+            const int targetLines = visible ? 1 : 0;
+            const int targetState = foldedRunLengths_.value(index, 0) > 0
+                ? foldedRunLengths_.at(index) : -1;
+            if (block.isVisible() != visible || block.lineCount() != targetLines
+                || block.userState() != targetState) {
+                block.setVisible(visible);
+                block.setLineCount(targetLines);
+                block.setUserState(targetState);
+                anyChanged = true;
+            }
             block = block.next();
             ++index;
         }
-        document()->markContentsDirty(0, document()->characterCount());
+        if (anyChanged) {
+            document()->markContentsDirty(0, document()->characterCount());
+        }
         viewport()->update();
         lineNumberArea_->update();
         placeCopy();
@@ -524,13 +540,11 @@ public:
                                      fontMetrics().height(), Qt::AlignRight,
                                      sourceLine == 0 ? QString() : QString::number(sourceLine));
                 }
-                const quint64 comparisonLine = static_cast<quint64>(blockNumber) + 1;
+                const quint64 srcLine = sourceLineAt(blockNumber);
                 int bookmarkNumber = -1;
-                for (auto bookmark = bookmarks_.cbegin();
-                     bookmark != bookmarks_.cend(); ++bookmark) {
-                    if (bookmark.value() == comparisonLine) {
-                        bookmarkNumber = bookmark.key();
-                        break;
+                if (srcLine != 0) {
+                    for (auto bm = bookmarks_.cbegin(); bm != bookmarks_.cend(); ++bm) {
+                        if (bm.value() == srcLine) { bookmarkNumber = bm.key(); break; }
                     }
                 }
                 if (bookmarkNumber >= 0) {
@@ -726,10 +740,13 @@ private:
     void setLineWidth()
     {
         const int w = lineWidth();
-        setViewportMargins(w, 0, 0, 0);
-        const QRect contents = contentsRect();
-        lineNumberArea_->setGeometry(QRect(contents.left(), contents.top(),
-                                           w, contents.height()));
+        setViewportMargins(w + 2, 0, 2, 0);
+        const QRect cr = contentsRect();
+        const QRect vp = viewport() ? viewport()->geometry() : cr;
+        lineNumberArea_->setGeometry(QRect(
+            vp.width() > 0 ? (std::max)(0, vp.left() - w - 2) : cr.left(),
+            vp.height() > 0 ? vp.top() : cr.top(), w,
+            vp.height() > 0 ? vp.height() : cr.height()));
     }
 
     LineArea* lineNumberArea_;

@@ -3,6 +3,7 @@ _build/
 _install/
 _staging_*/
 _extracted_*/
+_real_samples/
 baseline_out/
 
 # IDE and compiler artifacts

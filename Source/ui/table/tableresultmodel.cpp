@@ -18,11 +18,29 @@ QString rowText(quint64 row)
     return row == 0 ? text("-") : QString::number(row);
 }
 
+QString excelColumnName(int zeroBasedColumn)
+{
+    if (zeroBasedColumn < 0) return text("A");
+    int n = zeroBasedColumn;
+    QString out;
+    do {
+        out.prepend(QChar(QLatin1Char('A').unicode() + (n % 26)));
+        n = (n / 26) - 1;
+    } while (n >= 0);
+    return out;
+}
+
 QString columnLabel(int column, const QStringList& headers)
 {
-    return column >= 0 && column < headers.size() && !headers.at(column).isEmpty()
-        ? text("%1 [%2]").arg(headers.at(column)).arg(column)
-        : text("列 %1").arg(column);
+    const QString letter = excelColumnName(column);
+    if (column >= 0 && column < headers.size() && !headers.at(column).trimmed().isEmpty()) {
+        QString h = headers.at(column);
+        h.replace(QStringLiteral("\r\n"), QStringLiteral(" "));
+        h.replace(QLatin1Char('\n'), QLatin1Char(' '));
+        h.replace(QLatin1Char('\r'), QLatin1Char(' '));
+        return text("%1 [%2]").arg(h.trimmed(), letter);
+    }
+    return text("列 %1").arg(letter);
 }
 
 QString columnsText(const QVector<int>& columns, const QStringList& headers)
@@ -91,10 +109,10 @@ QVariant TableResultModel::data(const QModelIndex& index, int role) const
     const Entry entry = rows_.at(index.row());
     const tablecompare::TableDifference& difference = rowAt(entry);
     if (role == Qt::BackgroundRole) {
-        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
         if (entry.isEqual || difference.kind == tablecompare::Equal) {
-            return apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
+            return QVariant();
         }
+        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
         const bool missingLeft = difference.rowA == 0
             && (index.column() == 1 || index.column() == 3
                 || index.column() == 7 || index.column() == 9);
@@ -104,11 +122,14 @@ QVariant TableResultModel::data(const QModelIndex& index, int role) const
         if (missingLeft || missingRight) {
             return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
         }
-        if (difference.kind == tablecompare::Modified && index.column() == 7) {
-            return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
+        if (difference.kind == tablecompare::LeftOnly) {
+            return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
         }
-        if (difference.kind == tablecompare::Modified && index.column() == 8) {
-            return apptheme::diffColor(apptheme::DiffColorRole::Equal, dark);
+        if (difference.kind == tablecompare::RightOnly) {
+            return apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark);
+        }
+        if (difference.kind == tablecompare::Modified && (index.column() == 7 || index.column() == 8)) {
+            return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
         }
         return difference.kind == tablecompare::HeaderDifferent
             ? (dark ? QColor(62, 50, 22) : QColor(255, 242, 204))

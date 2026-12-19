@@ -50,9 +50,10 @@ TableGridView::TableGridView(QWidget* parent)
 
     QWidget* actionBar = new QWidget(this);
     actionBar->setObjectName(QStringLiteral("tableGridActionBar"));
+    actionBar->setMaximumHeight(24);
     QHBoxLayout* actionLayout = new QHBoxLayout(actionBar);
-    actionLayout->setContentsMargins(6, 2, 6, 2);
-    actionLayout->setSpacing(6);
+    actionLayout->setContentsMargins(6, 1, 6, 1);
+    actionLayout->setSpacing(4);
 
     copyCellLtoRButton_->setObjectName(QStringLiteral("tableGridCopyCellLtoR"));
     copyCellLtoRButton_->setText(text("复制单元格 →"));
@@ -111,10 +112,10 @@ TableGridView::TableGridView(QWidget* parent)
 
     QVBoxLayout* root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(2);
-    root->addWidget(actionBar);
+    root->setSpacing(0);
     root->addWidget(errorBanner_);
     root->addWidget(splitter_, 1);
+    root->addWidget(actionBar);
 
     connect(leftModel_, &TableGridModel::cellEditRequested,
             this, &TableGridView::cellEditRequested);
@@ -202,7 +203,8 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
     view->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     view->verticalHeader()->setVisible(false);
-    view->verticalHeader()->setDefaultSectionSize(26);
+    const int baseRowH = qMax(26, view->fontMetrics().height() + 10);
+    view->verticalHeader()->setDefaultSectionSize(baseRowH);
     view->horizontalHeader()->setMinimumSectionSize(48);
     view->horizontalHeader()->setStretchLastSection(false);
     view->horizontalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -283,6 +285,7 @@ void TableGridView::setResults(const QVector<tablecompare::TableDifference>& dif
     rightModel_->endReset();
 
     applyDefaultColumnWidths();
+    applySampledRowHeights();
     updateActionButtons();
 }
 
@@ -312,6 +315,7 @@ void TableGridView::setFilter(int filter)
     dataset_->rebuildRows();
     leftModel_->endReset();
     rightModel_->endReset();
+    applySampledRowHeights();
     updateActionButtons();
 }
 
@@ -325,6 +329,7 @@ void TableGridView::setSearchText(const QString& keyword)
     dataset_->rebuildRows();
     leftModel_->endReset();
     rightModel_->endReset();
+    applySampledRowHeights();
     updateActionButtons();
 }
 
@@ -404,13 +409,80 @@ void TableGridView::resetColumnLayout()
 void TableGridView::applyDefaultColumnWidths()
 {
     syncingResize_ = true;
-    leftView_->setColumnWidth(0, 56);
-    rightView_->setColumnWidth(0, 56);
-    for (int col = 1; col <= dataset_->dataColumnCount; ++col) {
-        leftView_->setColumnWidth(col, 124);
-        rightView_->setColumnWidth(col, 124);
+    const QFontMetrics cellFm(leftView_->font());
+    const QFontMetrics headerFm(leftView_->horizontalHeader()->font());
+    const QFontMetrics rowNumFm(apptheme::monoFont(9));
+
+    quint64 maxRowNum = 100;
+    const int totalRows = dataset_->rows.size();
+    const int sampleLimit = qMin(totalRows, 64);
+    for (int r = 0; r < sampleLimit; ++r) {
+        if (const auto* d = dataset_->rowAt(r)) {
+            maxRowNum = qMax(maxRowNum, qMax(d->rowA, d->rowB));
+        }
+    }
+    if (totalRows > sampleLimit) {
+        if (const auto* last = dataset_->rowAt(totalRows - 1)) {
+            maxRowNum = qMax(maxRowNum, qMax(last->rowA, last->rowB));
+        }
+    }
+    const int rowColW = qBound(52, rowNumFm.horizontalAdvance(QString::number(maxRowNum)) + 24, 96);
+    leftView_->setColumnWidth(0, rowColW);
+    rightView_->setColumnWidth(0, rowColW);
+
+    const int maxSampledCols = qMin(dataset_->dataColumnCount, 256);
+    for (int dataCol = 0; dataCol < dataset_->dataColumnCount; ++dataCol) {
+        const QString hL = dataset_->headerFor(dataCol, false);
+        const QString hR = dataset_->headerFor(dataCol, true);
+        int width = qMax(headerFm.horizontalAdvance(hL), headerFm.horizontalAdvance(hR)) + 28;
+        if (dataCol < maxSampledCols) {
+            for (int r = 0; r < sampleLimit; ++r) {
+                const auto* d = dataset_->rowAt(r);
+                if (!d) continue;
+                for (bool rightSide : {false, true}) {
+                    const QString val = dataset_->cellValue(*d, dataCol, rightSide);
+                    if (val.isEmpty()) continue;
+                    const qsizetype nl = val.indexOf(QLatin1Char('\n'));
+                    const QString line = (nl >= 0 ? val.left(nl) : val).left(48);
+                    width = qMax(width, cellFm.horizontalAdvance(line) + 22);
+                }
+            }
+        }
+        const int clamped = qBound(76, width, 260);
+        leftView_->setColumnWidth(dataCol + 1, clamped);
+        rightView_->setColumnWidth(dataCol + 1, clamped);
     }
     syncingResize_ = false;
+}
+
+void TableGridView::applySampledRowHeights()
+{
+    const int lineH = qMax(16, leftView_->fontMetrics().height() + 2);
+    const int baseH = qMax(26, leftView_->fontMetrics().height() + 10);
+    leftView_->verticalHeader()->setDefaultSectionSize(baseH);
+    rightView_->verticalHeader()->setDefaultSectionSize(baseH);
+    const int scanRows = qMin(dataset_->rows.size(), 4000);
+    for (int r = 0; r < scanRows; ++r) {
+        const auto* d = dataset_->rowAt(r);
+        if (!d) continue;
+        int maxLines = 1;
+        const auto checkList = [&](const QStringList& cells) {
+            for (const QString& cell : cells) {
+                if (cell.contains(QLatin1Char('\n'))) {
+                    const int lines = qMin(4, static_cast<int>(cell.count(QLatin1Char('\n'))) + 1);
+                    if (lines > maxLines) maxLines = lines;
+                    if (maxLines >= 4) return;
+                }
+            }
+        };
+        checkList(d->gridCellsA);
+        if (maxLines < 4) checkList(d->gridCellsB);
+        if (maxLines > 1) {
+            const int h = baseH + (maxLines - 1) * lineH;
+            leftView_->setRowHeight(r, h);
+            rightView_->setRowHeight(r, h);
+        }
+    }
 }
 
 QList<int> TableGridView::differenceRows() const
@@ -425,10 +497,19 @@ QList<int> TableGridView::differenceRows() const
     return list;
 }
 
-bool TableGridView::selectRow(int visualRow)
+bool TableGridView::selectRow(int visualRow, bool focusChangedColumn)
 {
     if (visualRow < 0 || visualRow >= dataset_->rows.size()) return false;
-    const int targetCol = qBound(0, currentDataColumn() + 1, leftModel_->columnCount() - 1);
+    int targetCol = qBound(0, currentDataColumn() + 1, leftModel_->columnCount() - 1);
+    if (focusChangedColumn) {
+        if (const auto* d = dataset_->rowAt(visualRow)) {
+            if (!d->changedColumns.isEmpty()) {
+                targetCol = qBound(1, d->changedColumns.first() + 1, leftModel_->columnCount() - 1);
+            } else if (leftModel_->columnCount() > 1) {
+                targetCol = 1;
+            }
+        }
+    }
     syncingSelection_ = true;
     const QModelIndex lIdx = leftModel_->index(visualRow, targetCol);
     const QModelIndex rIdx = rightModel_->index(visualRow, targetCol);
@@ -446,9 +527,9 @@ void TableGridView::selectFirstDifference()
 {
     const QList<int> diffs = differenceRows();
     if (!diffs.isEmpty()) {
-        selectRow(diffs.first());
+        selectRow(diffs.first(), true);
     } else if (rowCount() > 0) {
-        selectRow(0);
+        selectRow(0, false);
     }
 }
 
@@ -479,7 +560,7 @@ void TableGridView::selectDifference(int direction)
             }
         }
     }
-    selectRow(target);
+    selectRow(target, true);
 }
 
 void TableGridView::showWriteError(const QString& message)

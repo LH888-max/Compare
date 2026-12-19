@@ -22,6 +22,8 @@ struct FilePair {
           rightVirtual(false),
           hasLeftCrc(false),
           hasRightCrc(false),
+          leftReadError(false),
+          rightReadError(false),
           leftSize(-1),
           rightSize(-1),
           leftModifiedMs(-1),
@@ -38,6 +40,10 @@ struct FilePair {
     bool rightVirtual;
     bool hasLeftCrc;
     bool hasRightCrc;
+    bool leftReadError;
+    bool rightReadError;
+    QString leftReadErrorDetail;
+    QString rightReadErrorDetail;
     QString relativePath;
     QString leftPath;
     QString rightPath;
@@ -59,6 +65,8 @@ struct ScannedItem {
     bool hasCrc = false;
     bool isDirectory = false;
     bool isVirtual = false;
+    bool readError = false;
+    QString readErrorDetail;
 };
 
 bool isSafeRelativePath(const QString& rel);

@@ -5,6 +5,7 @@
 #include "textcodec.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -593,6 +594,24 @@ int main(int argc, char* argv[])
         failures += !require(!evilRes.ok && evilRes.error.contains(QString::fromUtf8("路径"))
                                  && !QFileInfo::exists(directory.filePath(QStringLiteral("safe_box/escape.txt"))),
                              "extractSubtree must reject path traversal entries and write nothing outside target");
+    }
+
+    // v6.6.0-2 Track 4B regressions: local DOS timestamp (no 8h UTC shift), compressionMethodName
+    {
+        const quint16 dosDate = static_cast<quint16>(((2024 - 1980) << 9) | (6 << 5) | 15);
+        const quint16 dosTime = static_cast<quint16>((14 << 11) | (30 << 5) | (20 / 2));
+        const quint32 dosTs = (static_cast<quint32>(dosDate) << 16) | dosTime;
+        const qint64 localMs = archivecompare::dosTimestampToMs(dosTs);
+        const QDateTime dt = QDateTime::fromMSecsSinceEpoch(localMs);
+        failures += !require(localMs > 0
+                                 && dt.date() == QDate(2024, 6, 15)
+                                 && dt.time() == QTime(14, 30, 20),
+                             "dosTimestampToMs should preserve local wall-clock time without UTC offset drift");
+        failures += !require(archivecompare::compressionMethodName(0) == QStringLiteral("Store")
+                                 && archivecompare::compressionMethodName(8) == QStringLiteral("Deflate")
+                                 && archivecompare::compressionMethodName(14) == QStringLiteral("LZMA")
+                                 && archivecompare::compressionMethodName(93) == QStringLiteral("Zstd"),
+                             "compressionMethodName should translate numeric ZIP methods to human names");
     }
 
     if (failures == 0) {

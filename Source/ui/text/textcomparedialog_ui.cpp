@@ -596,14 +596,14 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
     QAction* textDetailsAction = viewMenu->addAction(text("文本详情"));
     textDetailsAction->setObjectName(QStringLiteral("textDetailsAction"));
     textDetailsAction->setCheckable(true);
-    textDetailsAction->setChecked(true);
+    textDetailsAction->setChecked(!embeddedMode);
     textDetailsAction->setToolTip(text("显示或隐藏编辑窗底部的文本详情面板"));
     viewMenu->addAction(hexDetailsAction_);
     viewMenu->addAction(alignmentDetailsAction_);
     QAction* fileInfoAction = viewMenu->addAction(text("文件信息"));
     fileInfoAction->setObjectName(QStringLiteral("textFileInfoAction"));
     fileInfoAction->setCheckable(true);
-    fileInfoAction->setChecked(true);
+    fileInfoAction->setChecked(!embeddedMode);
     fileInfoAction->setToolTip(text("显示或隐藏左右编辑窗顶部的文件信息"));
     QAction* toolbarAction = viewMenu->addAction(text("工具栏"));
     toolbarAction->setObjectName(QStringLiteral("textToolbarAction"));
@@ -674,7 +674,7 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
     detailArea_ = detailArea;
     detailArea->setObjectName(QStringLiteral("textDetailArea"));
     detailArea->setFrameShape(QFrame::StyledPanel);
-    detailArea->setFixedHeight(104);
+    detailArea->setFixedHeight(76);
     connect(textDetailsAction, &QAction::toggled,
             detailArea, &QWidget::setVisible);
     detailArea->setVisible(textDetailsAction->isChecked());
@@ -735,6 +735,7 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
     sessionStatusBar->addIndicator(structuredBadgeLabel_);
     sessionStatusBar->addIndicator(editModeLabel_);
     sessionStatusBar->addIndicator(encodingLabel_);
+    setupEncodingControls(fileMenu, sessionStatusBar);
     sessionStatusBar->addIndicator(loadTimeLabel_);
     progressBar_->setMaximumWidth(180);
 

@@ -22,6 +22,7 @@ public:
     static constexpr int MissingSideRole = Qt::UserRole + 11;
     static constexpr int SpineSymbolRole = Qt::UserRole + 12;
     static constexpr int SpineKindRole = Qt::UserRole + 13;
+    static constexpr int OverviewColorRole = Qt::UserRole + 14;
     using MenuHook = std::function<void(QMenu&, int row, int viewSide)>;
     enum StatusBadge {
         NoBadge = 0,

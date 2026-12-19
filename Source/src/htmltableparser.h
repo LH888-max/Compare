@@ -11,7 +11,7 @@ constexpr quint64 kMaxCells = 1000000ull;
 
 struct ParseOptions {
     int tableIndex = 0;
-    bool expandMerged = true;
+    bool expandMerged = false;
 };
 
 bool isHtmlPath(const QString& path);

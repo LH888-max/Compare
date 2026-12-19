@@ -515,16 +515,19 @@ bool folderResultEqual(const foldercompare::FolderCompareResult& result)
 QJsonObject folderResultJson(const foldercompare::FolderCompareResult& result)
 {
     const bool equal = folderResultEqual(result);
+    const bool hasFatalOrReadError = !result.ok || result.readErrorCount > 0;
+    const QString effectiveError = !result.error.isEmpty() ? result.error : result.firstReadError;
     QJsonObject json;
     json.insert(QStringLiteral("softwareVersion"),
                 QString::fromLatin1(BINARY_FILE_COMPARER_VERSION));
     json.insert(QStringLiteral("status"),
                 result.canceled ? QStringLiteral("canceled")
-                                : result.ok ? (equal ? QStringLiteral("equal")
-                                                     : QStringLiteral("different"))
-                                            : QStringLiteral("error"));
+                                : !hasFatalOrReadError ? (equal ? QStringLiteral("equal")
+                                                                : QStringLiteral("different"))
+                                                       : QStringLiteral("error"));
     json.insert(QStringLiteral("mode"), QStringLiteral("folder"));
     json.insert(QStringLiteral("equal"), equal);
+    json.insert(QStringLiteral("readErrorCount"), result.readErrorCount);
     json.insert(QStringLiteral("filesTotal"),
                 QString::number(result.progress.filesTotal));
     json.insert(QStringLiteral("filesProcessed"),
@@ -534,8 +537,8 @@ QJsonObject folderResultJson(const foldercompare::FolderCompareResult& result)
     json.insert(QStringLiteral("bytesCompared"),
                 QString::number(result.progress.bytesCompared));
     json.insert(QStringLiteral("entriesRetained"), result.entries.size());
-    if (!result.error.isEmpty()) {
-        json.insert(QStringLiteral("error"), result.error);
+    if (!effectiveError.isEmpty()) {
+        json.insert(QStringLiteral("error"), effectiveError);
     }
     QJsonArray entries;
     for (int i = 0; i < result.entries.size(); ++i) {
@@ -578,7 +581,20 @@ QJsonObject imageResultJson(const imagecompare::ImageCompareResult& result)
     json.insert(QStringLiteral("totalPixels"), QString::number(result.totalPixels));
     json.insert(QStringLiteral("differingPixels"),
                 QString::number(result.differingPixels));
+    json.insert(QStringLiteral("differingPercent"), result.differingPercent);
+    json.insert(QStringLiteral("ignoredPixels"), QString::number(result.ignoredPixels));
     json.insert(QStringLiteral("maxChannelDifference"), result.maxChannelDifference);
+    json.insert(QStringLiteral("canvasOriginX"), result.canvasOriginX);
+    json.insert(QStringLiteral("canvasOriginY"), result.canvasOriginY);
+    json.insert(QStringLiteral("pageCountA"), result.pageCountA);
+    json.insert(QStringLiteral("pageCountB"), result.pageCountB);
+    json.insert(QStringLiteral("comparedPageIndex"), result.comparedPageIndex);
+    json.insert(QStringLiteral("differingPageCount"), result.differingPageCount);
+    QJsonArray diffPagesArr;
+    for (int p : result.differingPages) {
+        diffPagesArr.append(p);
+    }
+    json.insert(QStringLiteral("differingPages"), diffPagesArr);
     QJsonObject bounds;
     bounds.insert(QStringLiteral("x"), result.differenceBounds.x());
     bounds.insert(QStringLiteral("y"), result.differenceBounds.y());

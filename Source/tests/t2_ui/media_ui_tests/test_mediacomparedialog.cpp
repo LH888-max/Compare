@@ -6,6 +6,7 @@
 #include <QCheckBox>
 #include <QEventLoop>
 #include <QFile>
+#include <QHeaderView>
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
@@ -131,7 +132,8 @@ int main(int argc, char* argv[])
                       - rightEdit->geometry().center().y()) <= 2
                      && pairedResults->height() > dialog.height() / 2
                      && table->columnWidth(0) >= 120
-                     && rightTable->columnWidth(0) >= 120,
+                     && rightTable->isColumnHidden(0)
+                     && rightTable->columnWidth(2) >= 120,
                  "compact media layout should keep paths aligned and results dominant")) {
         return 1;
     }
@@ -169,8 +171,10 @@ int main(int argc, char* argv[])
     failures += !require(table->model()->headerData(1, Qt::Horizontal).toString()
                                  == QString::fromUtf8("值")
                          && !table->isColumnHidden(3)
-                         && rightTable->isColumnHidden(3),
-                         "media panes should show a single status column without side prefixes");
+                         && rightTable->isColumnHidden(0)
+                         && rightTable->isColumnHidden(3)
+                         && !table->horizontalHeader()->stretchLastSection(),
+                         "media panes should eliminate duplicate tag column and disable last-section stretch");
     table->sortByColumn(0, Qt::AscendingOrder);
     const QString firstAscending = table->model()->index(0, 0).data().toString();
     table->sortByColumn(0, Qt::DescendingOrder);

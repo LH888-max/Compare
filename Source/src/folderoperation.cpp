@@ -129,12 +129,19 @@ bool backupExistingFile(const QString& targetPath,
     }
     QString baseDir = plan->backupRootDir.trimmed();
     if (baseDir.isEmpty()) {
-        const QString leftCanon = QFileInfo(plan->leftRoot).absoluteFilePath();
-        const QString rightCanon = QFileInfo(plan->rightRoot).absoluteFilePath();
-        const QString absTarget = targetInfo.absoluteFilePath();
-        if (!rightCanon.isEmpty() && absTarget.startsWith(rightCanon, Qt::CaseInsensitive)) {
+        const QString leftCanon = QDir::cleanPath(QFileInfo(plan->leftRoot).absoluteFilePath());
+        const QString rightCanon = QDir::cleanPath(QFileInfo(plan->rightRoot).absoluteFilePath());
+        const QString absTarget = QDir::cleanPath(targetInfo.absoluteFilePath());
+        const auto isInside = [](const QString& path, const QString& root) {
+            if (root.isEmpty()) return false;
+            if (path.compare(root, Qt::CaseInsensitive) == 0) return true;
+            const QString prefix = root.endsWith(QLatin1Char('/'))
+                ? root : (root + QLatin1Char('/'));
+            return path.startsWith(prefix, Qt::CaseInsensitive);
+        };
+        if (isInside(absTarget, rightCanon)) {
             baseDir = QDir(rightCanon).filePath(QStringLiteral(".compare_backup"));
-        } else if (!leftCanon.isEmpty() && absTarget.startsWith(leftCanon, Qt::CaseInsensitive)) {
+        } else if (isInside(absTarget, leftCanon)) {
             baseDir = QDir(leftCanon).filePath(QStringLiteral(".compare_backup"));
         } else {
             baseDir = QDir(targetInfo.absolutePath()).filePath(QStringLiteral(".compare_backup"));

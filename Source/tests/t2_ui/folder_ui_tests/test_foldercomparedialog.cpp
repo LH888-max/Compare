@@ -239,12 +239,19 @@ int main(int argc, char* argv[])
                  "compact folder layout should keep both paths on one row and results dominant")) {
         return 1;
     }
-    if (!require(!modifiedTimeCheck->isChecked()
-                 && modifiedTimeTolerance->value() == 0
+    if (!require(modifiedTimeCheck->isChecked()
+                 && modifiedTimeTolerance->value() == 2
                  && modifiedTimeTolerance->maximum() == 315360000,
-                 "timestamp controls should preserve default folder comparison behavior")) {
+                 "timestamp controls should default to BC5-style 2s tolerance fast compare")) {
         return 1;
     }
+    QPushButton* contentBtn = dialog.findChild<QPushButton*>(QStringLiteral("folderContentCompareButton"));
+    if (!require(contentBtn && contentBtn->isCheckable() && !contentBtn->isChecked(),
+                 "1-click content compare toggle should exist and default OFF")) {
+        return 1;
+    }
+    contentBtn->click();
+    QApplication::processEvents();
 
     leftEdit->setText(left);
     rightEdit->setText(right);
@@ -322,21 +329,20 @@ int main(int argc, char* argv[])
                          && !table->model()->index(0, 6).data().toString().isEmpty(),
                          "folder results should show timestamps and synchronization advice");
     const bool darkPalette = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-    const QColor expectedEqualBg = darkPalette ? QColor(24, 48, 36) : QColor(225, 245, 230);
-    const QColor expectedDiffBg = darkPalette ? QColor(62, 30, 36) : QColor(255, 225, 228);
-    bool sawEqualColor = false;
+    const QColor expectedDiffBg = apptheme::diffColor(apptheme::DiffColorRole::Different, darkPalette);
+    bool sawEqualNeutral = false;
     bool sawDifferentColor = false;
     for (int row = 0; row < table->model()->rowCount(); ++row) {
         const QString statusText = table->model()->index(row, 0).data().toString();
         const QColor statusColor = backgroundColor(table->model()->index(row, 0));
         if (statusText == QString::fromUtf8("相同")) {
-            sawEqualColor = sawEqualColor || statusColor == expectedEqualBg;
+            sawEqualNeutral = sawEqualNeutral || !statusColor.isValid();
         } else if (statusText == QString::fromUtf8("不同")) {
             sawDifferentColor = sawDifferentColor || statusColor == expectedDiffBg;
         }
     }
-    failures += !require(sawEqualColor && sawDifferentColor,
-                         "folder result colors should distinguish equal and different rows");
+    failures += !require(sawEqualNeutral && sawDifferentColor,
+                         "folder equal rows should stay neutral while different rows use palette highlight");
     failures += !require(table->isColumnHidden(3) && table->isColumnHidden(5)
                          && table->isColumnHidden(6) && table->isColumnHidden(7)
                          && rightTable->isColumnHidden(0)
@@ -348,9 +354,14 @@ int main(int argc, char* argv[])
                          "folder panes should avoid repeated common columns and retain details in tooltips");
     failures += !require(previousDifference->isEnabled()
                          && nextDifference->isEnabled()
-                         && table->currentIndex().row() == rightTable->currentIndex().row()
+                         && table->verticalScrollBar()->value() == 0
+                         && differencePosition->text().contains(QString::fromUtf8("共 1 处差异")),
+                         "folder comparison should start at root top with difference count ready");
+    nextDifference->click();
+    QApplication::processEvents();
+    failures += !require(table->currentIndex().row() == rightTable->currentIndex().row()
                          && differencePosition->text().contains(QString::fromUtf8("差异 1 / 1")),
-                         "folder comparison should open on the first available difference");
+                         "next-difference button should jump cleanly to the first difference");
     table->sortByColumn(2, Qt::AscendingOrder);
     failures += !require(table->model()->index(0, 2).data().toString() == QStringLiteral("2 B")
                          && table->model()->index(1, 2).data().toString() == QStringLiteral("10 B"),
@@ -1006,9 +1017,9 @@ int main(int argc, char* argv[])
         auto* eTable = expDialog.findChild<QTableView*>(QStringLiteral("folderResults"));
         auto* eRightTable = expDialog.findChild<QTableView*>(QStringLiteral("folderRightResults"));
         auto* eExclude = expDialog.findChild<QLineEdit*>(QStringLiteral("folderExcludePatterns"));
-        failures += !require(spine && spine->isVisible() && crumbBar && crumbBar->isVisible()
+        failures += !require(spine && spine->isVisible() && crumbBar && !crumbBar->isVisible()
                              && eTable && eRightTable && eExclude,
-                             "status spine and breadcrumb bar should exist and be visible");
+                             "status spine should be visible and breadcrumb bar hidden at root");
 
         // Verify directory aggregation (status, counts, total bytes, and center spine symbols)
         int eqDirRow = -1, diffDirRow = -1, leftDirRow = -1;

@@ -1,0 +1,34 @@
+#ifndef BFC_TOASTWIDGET_H
+#define BFC_TOASTWIDGET_H
+
+#include <QFrame>
+#include <functional>
+
+class QLabel;
+class QPushButton;
+class QTimer;
+class QToolButton;
+
+class ToastWidget final : public QFrame {
+    Q_OBJECT
+
+public:
+    explicit ToastWidget(QWidget* parent = nullptr);
+
+    void showMessage(const QString& message,
+                     const QString& actionText = QString(),
+                     std::function<void()> onAction = {},
+                     int durationMs = 4500);
+    void dismiss();
+    void reposition();
+    QString currentMessage() const;
+
+private:
+    QLabel* messageLabel_ = nullptr;
+    QPushButton* actionButton_ = nullptr;
+    QToolButton* closeButton_ = nullptr;
+    QTimer* timer_ = nullptr;
+    std::function<void()> actionCallback_;
+};
+
+#endif // BFC_TOASTWIDGET_H

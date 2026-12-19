@@ -168,8 +168,19 @@ inline QString textFileKind(const QFileInfo& info)
         || suffix == QStringLiteral("hxx")) {
         return QStringLiteral("C++ Source");
     }
-    if (suffix == QStringLiteral("json")) {
-        return QStringLiteral("JSON");
+    if (suffix == QStringLiteral("json") || suffix == QStringLiteral("jsonc")) {
+        return suffix == QStringLiteral("jsonc") ? QStringLiteral("JSONC") : QStringLiteral("JSON");
+    }
+    if (suffix == QStringLiteral("js") || suffix == QStringLiteral("mjs")
+        || suffix == QStringLiteral("cjs") || suffix == QStringLiteral("ts")
+        || suffix == QStringLiteral("tsx")) {
+        return QStringLiteral("JavaScript");
+    }
+    if (suffix == QStringLiteral("docx")) {
+        return text("Word 文档");
+    }
+    if (suffix == QStringLiteral("pdf")) {
+        return text("PDF 文档");
     }
     if (suffix == QStringLiteral("xml")) {
         return QStringLiteral("XML");
@@ -190,13 +201,24 @@ inline QByteArray metadataSample(const QString& path)
     return file.read(64 * 1024);
 }
 
-inline QString encodingText(const QByteArray& sample)
+inline QString encodingTextForPath(const QString& path,
+                                   const QString& encodingOverride = QString())
 {
+    if (!encodingOverride.trimmed().isEmpty()) {
+        textcodec::Encoding forced = textcodec::Encoding::Utf8;
+        if (textcodec::parseEncodingName(encodingOverride, &forced)) {
+            return textcodec::encodingName(forced);
+        }
+    }
+    if (textcompare::isDocumentTextPath(path)) {
+        return QStringLiteral("UTF-8");
+    }
     textcodec::Encoding enc = textcodec::Encoding::Utf8;
-    if (textcodec::detectEncoding(sample, &enc, nullptr, true)) {
+    bool isWin1252 = false;
+    if (textcodec::detectFileEncoding(path, &enc, nullptr, &isWin1252) || isWin1252) {
         return textcodec::encodingName(enc);
     }
-    return QStringLiteral("UTF-8");
+    return text("未知编码");
 }
 
 inline QString lineEndingText(const QByteArray& sample)
@@ -233,7 +255,8 @@ inline QString bufferMetaText(const QString& content, bool fromClipboard)
     return text("%1 · %2 行 · %3 字符").arg(label).arg(lines).arg(content.size());
 }
 
-inline QString fileMetadataText(const QString& path)
+inline QString fileMetadataText(const QString& path,
+                                const QString& encodingOverride = QString())
 {
     const QFileInfo info(path);
     if (path.trimmed().isEmpty()) {
@@ -242,27 +265,88 @@ inline QString fileMetadataText(const QString& path)
     if (!info.exists()) {
         return text("文件不存在");
     }
+    const QString encLabel = encodingTextForPath(path, encodingOverride);
+    if (textcompare::isDocumentTextPath(path)) {
+        return text("%1 · %2 字节 · %3 · %4")
+            .arg(info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")))
+            .arg(QLocale().toString(info.size()))
+            .arg(textFileKind(info))
+            .arg(encLabel);
+    }
     const QByteArray sample = metadataSample(path);
     return text("%1 · %2 字节 · %3 · %4 · %5")
         .arg(info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")))
         .arg(QLocale().toString(info.size()))
         .arg(textFileKind(info))
-        .arg(encodingText(sample))
+        .arg(encLabel)
         .arg(lineEndingText(sample));
 }
 
-inline QString encodingCapsuleText(const QString& leftPath, const QString& rightPath)
+inline QString encodingCapsuleText(const QString& leftPath,
+                                   const QString& rightPath,
+                                   const QString& leftOverride = QString(),
+                                   const QString& rightOverride = QString())
 {
     const QString leftEnc = (!leftPath.trimmed().isEmpty() && QFileInfo::exists(leftPath))
-        ? encodingText(metadataSample(leftPath)) : QString();
+        ? encodingTextForPath(leftPath, leftOverride) : QString();
     const QString rightEnc = (!rightPath.trimmed().isEmpty() && QFileInfo::exists(rightPath))
-        ? encodingText(metadataSample(rightPath)) : QString();
+        ? encodingTextForPath(rightPath, rightOverride) : QString();
     if (!leftEnc.isEmpty() && !rightEnc.isEmpty()) {
         return leftEnc == rightEnc ? leftEnc : (leftEnc + QStringLiteral(" / ") + rightEnc);
     }
     if (!leftEnc.isEmpty()) return leftEnc;
     if (!rightEnc.isEmpty()) return rightEnc;
     return QStringLiteral("UTF-8");
+}
+
+inline QString truncateLongLinesForPreview(const QString& input,
+                                           bool* truncatedOut,
+                                           int maxLineChars = 16384)
+{
+    if (truncatedOut) *truncatedOut = false;
+    if (input.size() <= maxLineChars) return input;
+    bool hasLong = false;
+    int run = 0;
+    for (int i = 0; i < input.size(); ++i) {
+        if (input.at(i) == QLatin1Char('\n')) {
+            run = 0;
+        } else if (++run > maxLineChars) {
+            hasLong = true;
+            break;
+        }
+    }
+    if (!hasLong) return input;
+    if (truncatedOut) *truncatedOut = true;
+    QString out;
+    out.reserve((std::min)(input.size(), static_cast<qsizetype>(256 * 1024)));
+    qsizetype pos = 0;
+    const qsizetype total = input.size();
+    while (pos <= total) {
+        qsizetype nl = input.indexOf(QLatin1Char('\n'), pos);
+        const bool hasNl = (nl >= 0);
+        const qsizetype end = hasNl ? nl : total;
+        const qsizetype len = end - pos;
+        if (len > maxLineChars) {
+            out.append(input.mid(pos, maxLineChars));
+            out.append(text(" …（超长行，共 %1 字符，预览已截断）").arg(len));
+        } else {
+            out.append(input.mid(pos, len));
+        }
+        if (!hasNl) break;
+        out.append(QLatin1Char('\n'));
+        pos = nl + 1;
+    }
+    return out;
+}
+
+inline QString clipTooltipText(const QString& value, int maxChars = 512)
+{
+    return value.size() <= maxChars ? value : (value.left(maxChars) + QChar(0x2026));
+}
+
+inline QString clipDetailLine(const QString& value, int maxChars = 4096)
+{
+    return value.size() <= maxChars ? value : (value.left(maxChars) + QChar(0x2026));
 }
 
 inline QStringList normalizedLines(const QString& value)

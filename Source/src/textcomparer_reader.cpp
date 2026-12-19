@@ -186,23 +186,33 @@ bool isMinorOrphan(const TextSegment& seg,
     return seg.normalized.isEmpty();
 }
 
+QString segmentPreviewText(const QByteArray& rawBody)
+{
+    return segmentPreview(rawBody);
+}
+
 SegmentReader::SegmentReader(const QString& path,
                              const QString& name,
                              const TextCompareOptions& options,
                              const QVector<QRegularExpression>& ignoreRegexes,
                              const QVector<CompiledReplacement>& replacementRules,
-                             textlexer::Language language)
+                             textlexer::Language language,
+                             const QString& encodingOverride)
     : data_(),
       file_(path),
       buffer_(),
       device_(&file_),
+      path_(path),
       name_(name),
+      encodingOverride_(encodingOverride),
       options_(options),
       ignoreRegexes_(ignoreRegexes),
       replacementRules_(replacementRules),
       language_(language),
       commentState_(textlexer::LexState::Normal),
       encoding_(textcodec::Encoding::Utf8),
+      readBufPos_(0),
+      logicalPos_(0),
       lineNumber_(1),
       bytesRead_(0),
       failed_(false)
@@ -214,18 +224,23 @@ SegmentReader::SegmentReader(const QByteArray& data,
                              const TextCompareOptions& options,
                              const QVector<QRegularExpression>& ignoreRegexes,
                              const QVector<CompiledReplacement>& replacementRules,
-                             textlexer::Language language)
+                             textlexer::Language language,
+                             const QString& encodingOverride)
     : data_(data),
       file_(),
       buffer_(&data_),
       device_(&buffer_),
+      path_(),
       name_(name),
+      encodingOverride_(encodingOverride),
       options_(options),
       ignoreRegexes_(ignoreRegexes),
       replacementRules_(replacementRules),
       language_(language),
       commentState_(textlexer::LexState::Normal),
       encoding_(textcodec::Encoding::Utf8),
+      readBufPos_(0),
+      logicalPos_(0),
       lineNumber_(1),
       bytesRead_(0),
       failed_(false)
@@ -241,9 +256,23 @@ bool SegmentReader::open()
     }
     const QByteArray probe = device_->peek(65536);
     bool hasBom = false;
-    if (!textcodec::detectEncoding(probe, &encoding_, &hasBom, true)) {
-        encoding_ = textcodec::Encoding::Utf8;
-        hasBom = false;
+    textcodec::Encoding forcedEnc = textcodec::Encoding::Utf8;
+    if (textcodec::parseEncodingName(encodingOverride_, &forcedEnc)) {
+        encoding_ = forcedEnc;
+        hasBom = textcodec::bomLength(probe, encoding_) > 0;
+    } else if (!path_.isEmpty()) {
+        bool isWin1252 = false;
+        if (!textcodec::detectFileEncoding(path_, &encoding_, &hasBom, &isWin1252)) {
+            encoding_ = isWin1252 ? textcodec::Encoding::Windows1252 : textcodec::Encoding::Utf8;
+            hasBom = false;
+        }
+    } else {
+        if (!textcodec::detectEncoding(data_, &encoding_, &hasBom, false)) {
+            encoding_ = (!data_.contains('\0'))
+                ? textcodec::Encoding::Windows1252
+                : textcodec::Encoding::Utf8;
+            hasBom = false;
+        }
     }
     if (hasBom) {
         const int bom = textcodec::bomLength(probe, encoding_);
@@ -252,18 +281,31 @@ bool SegmentReader::open()
             bytesRead_ = static_cast<quint64>(device_->pos());
         }
     }
+    logicalPos_ = device_->pos();
+    readBuf_.clear();
+    readBufPos_ = 0;
     return true;
+}
+
+bool SegmentReader::refillBuffer()
+{
+    readBuf_ = device_->read(512 * 1024);
+    readBufPos_ = 0;
+    if (!readBuf_.isEmpty()) return true;
+    if (!device_->atEnd()) {
+        error_ = text("读取文本内容失败：") + name_;
+        failed_ = true;
+    }
+    return false;
 }
 
 bool SegmentReader::read(TextSegment* segment)
 {
-    if (device_->atEnd()) {
-        return false;
-    }
-    const qint64 offset = device_->pos();
-    QByteArray data;
-    if (encoding_ == textcodec::Encoding::Utf16Le
-        || encoding_ == textcodec::Encoding::Utf16Be) {
+    const bool isUtf16 = (encoding_ == textcodec::Encoding::Utf16Le
+                          || encoding_ == textcodec::Encoding::Utf16Be);
+    if (isUtf16) {
+        if (device_->atEnd()) return false;
+        const qint64 offset = device_->pos();
         QByteArray rawUtf16;
         const qint64 limit = qMax<qint64>(2, options_.maxSegmentBytes & ~qint64(1));
         char pair[2];
@@ -300,57 +342,85 @@ bool SegmentReader::read(TextSegment* segment)
             failed_ = true;
             return false;
         }
-        data = textcodec::decodeLine(rawUtf16, encoding_).toUtf8();
-    } else {
-        const qint64 limit = qMax<qint64>(1, options_.maxSegmentBytes);
-        const QByteArray peeked = device_->peek(limit);
-        if (peeked.isEmpty() && !device_->atEnd()) {
-            error_ = text("读取文本内容失败：") + name_;
-            failed_ = true;
-            return false;
+        const QByteArray data = textcodec::decodeLine(rawUtf16, encoding_).toUtf8();
+        segment->lineNumber = lineNumber_;
+        segment->offset = static_cast<quint64>(offset);
+        splitLineEnding(data, &segment->rawBody, &segment->rawEol);
+        segment->normalized = normalize(segment->rawBody, segment->rawEol,
+                                        options_, ignoreRegexes_, replacementRules_,
+                                        language_, &commentState_);
+        segment->preview.clear();
+        bytesRead_ = static_cast<quint64>(device_->pos());
+        if (data.endsWith('\n') || data.endsWith('\r')) ++lineNumber_;
+        return true;
+    }
+
+    if (readBufPos_ >= readBuf_.size() && !refillBuffer()) {
+        return false;
+    }
+    const qint64 offset = logicalPos_;
+    const qint64 limit = qMax<qint64>(1, options_.maxSegmentBytes);
+    QByteArray data;
+    bool endedOnEol = false;
+    while (data.size() < limit) {
+        if (readBufPos_ >= readBuf_.size() && !refillBuffer()) {
+            if (failed_) return false;
+            break;
         }
-        qint64 take = peeked.size();
-        for (int k = 0; k < peeked.size(); ++k) {
-            const char c = peeked.at(k);
-            if (c == '\n') {
-                take = k + 1;
-                break;
-            }
-            if (c == '\r') {
-                if (k + 1 < peeked.size() && peeked.at(k + 1) == '\n') {
-                    take = k + 2;
-                } else {
-                    take = k + 1;
+        const char* base = readBuf_.constData();
+        const int avail = readBuf_.size() - readBufPos_;
+        const int maxTake = static_cast<int>(qMin<qint64>(avail, limit - data.size()));
+        int scan = 0;
+        bool foundCr = false;
+        bool foundLf = false;
+        while (scan < maxTake) {
+            const char c = base[readBufPos_ + scan];
+            if (c == '\n') { foundLf = true; ++scan; break; }
+            if (c == '\r') { foundCr = true; ++scan; break; }
+            ++scan;
+        }
+        if (data.isEmpty() && (foundLf || foundCr || scan == limit)) {
+            data = QByteArray(base + readBufPos_, scan);
+        } else {
+            data.append(base + readBufPos_, scan);
+        }
+        readBufPos_ += scan;
+        logicalPos_ += scan;
+        if (foundLf) {
+            endedOnEol = true;
+            break;
+        }
+        if (foundCr) {
+            endedOnEol = true;
+            if (data.size() < limit) {
+                if (readBufPos_ < readBuf_.size() || refillBuffer()) {
+                    if (!failed_ && readBufPos_ < readBuf_.size() && readBuf_.at(readBufPos_) == '\n') {
+                        data.append('\n');
+                        ++readBufPos_;
+                        ++logicalPos_;
+                    }
                 }
-                break;
             }
-        }
-        data = device_->read(take);
-        if (data.size() == 1 && data.at(0) == '\r' && take == limit && !device_->atEnd()) {
-            char nextByte = 0;
-            if (device_->peek(&nextByte, 1) == 1 && nextByte == '\n') {
-                device_->read(&nextByte, 1);
-                data.append(nextByte);
-            }
-        }
-        if (data.isEmpty() && !device_->atEnd()) {
-            error_ = text("读取文本内容失败：") + name_;
-            failed_ = true;
-            return false;
+            break;
         }
     }
+    if (failed_) return false;
+    if (data.isEmpty()) return false;
+
     segment->lineNumber = lineNumber_;
     segment->offset = static_cast<quint64>(offset);
     splitLineEnding(data, &segment->rawBody, &segment->rawEol);
-    if (encoding_ == textcodec::Encoding::Gb18030 && !segment->rawBody.isEmpty()) {
+    if ((encoding_ == textcodec::Encoding::Gb18030
+         || encoding_ == textcodec::Encoding::Windows1252)
+        && !segment->rawBody.isEmpty()) {
         segment->rawBody = textcodec::decodeLine(segment->rawBody, encoding_).toUtf8();
     }
     segment->normalized = normalize(segment->rawBody, segment->rawEol,
                                     options_, ignoreRegexes_, replacementRules_,
                                     language_, &commentState_);
-    segment->preview = segmentPreview(segment->rawBody);
-    bytesRead_ = static_cast<quint64>(device_->pos());
-    if (data.endsWith('\n') || data.endsWith('\r')) {
+    segment->preview.clear();
+    bytesRead_ = static_cast<quint64>(logicalPos_);
+    if (endedOnEol) {
         ++lineNumber_;
     }
     return true;

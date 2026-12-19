@@ -132,7 +132,7 @@ QString CellRange::toString(bool row_abs, bool col_abs) const
  */
 bool CellRange::isValid() const
 {
-    return left <= right && top <= bottom;
+    return left >= 1 && top >= 1 && left <= right && top <= bottom;
 }
 
 QT_END_NAMESPACE_XLSX

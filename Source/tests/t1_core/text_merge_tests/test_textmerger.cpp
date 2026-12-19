@@ -351,6 +351,81 @@ int main(int argc, char* argv[])
                                  && nbCovered == static_cast<quint64>(nbRes.mergedText.size()),
                                  "ensureBreak newline must belong to preceding section with 100% contiguous byte coverage");
         }
+
+        // v6.6.0-1 Track 4 regressions:
+        // (1) Same-origin left-insert [p, p) + right-delete/modify [p, q) must conflict (not silently bypass)
+        {
+            const QString soB = directory.filePath(QStringLiteral("same-origin-base.txt"));
+            const QString soL = directory.filePath(QStringLiteral("same-origin-left.txt"));
+            const QString soR = directory.filePath(QStringLiteral("same-origin-right.txt"));
+            failures += !require(writeFile(soB, "h\norig\ntail\n")
+                                 && writeFile(soL, "h\nleft-inserted\norig\ntail\n")
+                                 && writeFile(soR, "h\nright-modified\ntail\n"),
+                                 "same-origin insert+modify fixtures should be written");
+            const auto soMod = textmerge::mergeTextFiles(soB, soL, soR);
+            failures += !require(soMod.ok && !soMod.clean && soMod.conflicts.size() == 1,
+                                 "same-origin left-insert + right-modify must emit a conflict");
+
+            failures += !require(writeFile(soR, "h\ntail\n"),
+                                 "same-origin insert+delete right fixture should be written");
+            const auto soDel = textmerge::mergeTextFiles(soB, soL, soR);
+            failures += !require(soDel.ok && !soDel.clean && soDel.conflicts.size() == 1,
+                                 "same-origin left-insert + right-delete must emit a conflict");
+
+            // Symmetric: right-insert [p, p) + left-delete [p, q)
+            failures += !require(writeFile(soL, "h\ntail\n")
+                                 && writeFile(soR, "h\nright-inserted\norig\ntail\n"),
+                                 "symmetric same-origin fixtures should be written");
+            const auto soSym = textmerge::mergeTextFiles(soB, soL, soR);
+            failures += !require(soSym.ok && !soSym.clean && soSym.conflicts.size() == 1,
+                                 "same-origin right-insert + left-delete must emit a conflict");
+
+            // Adjacent edits [1, 2) vs [2, 3) must still auto-merge cleanly without false conflict
+            failures += !require(writeFile(soB, "a\nb\nc\nd\n")
+                                 && writeFile(soL, "a\nB_LEFT\nc\nd\n")
+                                 && writeFile(soR, "a\nb\nC_RIGHT\nd\n"),
+                                 "adjacent edit fixtures should be written");
+            const auto adjRes = textmerge::mergeTextFiles(soB, soL, soR);
+            failures += !require(adjRes.ok && adjRes.clean
+                                 && adjRes.mergedText == QByteArray("a\nB_LEFT\nC_RIGHT\nd\n"),
+                                 "adjacent non-overlapping edits must still merge cleanly");
+        }
+
+        // (2) Pure ASCII base inherits GB18030 / UTF-8 BOM from Left/Right and normalizes mixed CRLF/LF
+        {
+            const QString eB = directory.filePath(QStringLiteral("ascii-base.h"));
+            const QString eL = directory.filePath(QStringLiteral("gbk-crlf-left.h"));
+            const QString eR = directory.filePath(QStringLiteral("bom-lf-right.h"));
+            const QByteArray asciiBase("line1\r\nline2\r\nline3\r\nno_eof_nl");
+            const QByteArray gbkLeft = textcodec::encodeText(
+                QString::fromUtf8("line1\r\n左侧中文注释\r\nline3\r\nno_eof_nl"),
+                textcodec::Encoding::Gb18030, false, QByteArray("\r\n"));
+            const QByteArray bomRight = textcodec::encodeText(
+                QString::fromUtf8("line1\nline2\n右侧中文注释\nno_eof_nl"),
+                textcodec::Encoding::Utf8Bom, true, QByteArray("\n"));
+            failures += !require(writeFile(eB, asciiBase)
+                                 && writeFile(eL, gbkLeft)
+                                 && writeFile(eR, bomRight),
+                                 "mixed ASCII/GBK/BOM CRLF/LF fixtures should be written");
+            const auto mixRes = textmerge::mergeTextFiles(eB, eL, eR);
+            const QByteArray expectedMix =
+                QString::fromUtf8("line1\r\n左侧中文注释\r\n右侧中文注释\r\nno_eof_nl").toUtf8();
+            failures += !require(mixRes.ok && mixRes.clean
+                                 && mixRes.detectedEncoding == textcodec::Encoding::Utf8Bom
+                                 && mixRes.detectedBom
+                                 && mixRes.detectedLineEnding == QByteArray("\r\n")
+                                 && mixRes.mergedText == expectedMix,
+                                 "pure ASCII base with GBK CRLF left and UTF-8 BOM LF right must preserve BOM, normalize EOL to CRLF, and keep missing EOF newline");
+
+            // Pure ASCII base + GB18030 left + pure ASCII right -> must preserve GB18030
+            failures += !require(writeFile(eR, asciiBase), "ascii right fixture should be written");
+            const auto gbOnlyRes = textmerge::mergeTextFiles(eB, eL, eR);
+            failures += !require(gbOnlyRes.ok && gbOnlyRes.clean
+                                 && gbOnlyRes.detectedEncoding == textcodec::Encoding::Gb18030
+                                 && !gbOnlyRes.detectedBom
+                                 && gbOnlyRes.detectedLineEnding == QByteArray("\r\n"),
+                                 "pure ASCII base with GB18030 left and ASCII right must inherit GB18030");
+        }
     }
 
     if (failures == 0) std::cout << "All text merger tests passed" << std::endl;

@@ -308,6 +308,9 @@ private:
                          QMenu* editMenu,
                          QMenu* searchMenu,
                          QHBoxLayout* advancedRow3);
+    void setupEncodingControls(QMenu* fileMenu, workflowux::ShellStatus* statusBar);
+    void refreshEncodingLabels();
+    void setEncodingOverride(int sideMask, const QString& encodingKey);
     void syncV63RunningState(bool running);
     bool currentTextPairForPatch(QString* leftTextOut,
                                  QString* rightTextOut,
@@ -507,6 +510,10 @@ private:
     int largeWindowTargetBlockA_ = -1;
     int largeWindowTargetBlockB_ = -1;
     int lastWrapScrollVal_ = 0;
+    QString leftEncodingOverride_;
+    QString rightEncodingOverride_;
+    bool previewReadOnlyFallback_ = false;
+    QToolButton* encodingButton_ = nullptr;
 };
 
 #endif // TEXTCOMPAREDIALOG_H

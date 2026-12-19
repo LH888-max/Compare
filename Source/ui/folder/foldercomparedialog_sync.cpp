@@ -31,7 +31,8 @@ void FolderCompareDialog::initSyncPanel(bool standaloneStyle)
     const auto applyConflictOverride = [this](foldersync::SyncAction action) {
         const auto mode = static_cast<foldersync::SyncMode>(syncOperationCombo_->currentIndex());
         const auto base = foldersync::buildOperationPlan(
-            entries_, leftRoot_, rightRoot_, mode, syncToleranceMs());
+            entries_, leftRoot_, rightRoot_, mode, syncToleranceMs(), {}, false,
+            ignoreDstCheck_ && ignoreDstCheck_->isChecked());
         for (const auto& item : base.items) {
             if (item.defaultAction == foldersync::Conflict) {
                 syncOverrides_.insert(item.relativePath.toCaseFolded(), action);
@@ -92,6 +93,7 @@ void FolderCompareDialog::startCompare()
 
     const foldercompare::FolderCompareOptions options = buildCurrentCompareOptions();
     model_->setTimestampToleranceMs(syncToleranceMs());
+    model_->setIgnoreDstHour(options.ignoreDstHour);
     model_->setSyncOverrides({});
     leftRoot_ = left;
     rightRoot_ = right;
@@ -246,20 +248,29 @@ void FolderCompareDialog::comparisonCompleted(
     model_->replaceEntries(entries);
     int equalCount = 0;
     int differenceCount = 0;
+    int readErrorCount = 0;
     for (int i = 0; i < entries_.size(); ++i) {
-        if (entries_.at(i).status == foldercompare::Equal) ++equalCount;
+        const auto st = entries_.at(i).status;
+        if (st == foldercompare::Equal) ++equalCount;
+        else if (st == foldercompare::ReadError) ++readErrorCount;
         else ++differenceCount;
     }
     refreshTable();
-    pairedResults_->selectFirstDifference();
+    table_->clearSelection();
+    pairedResults_->rightView()->clearSelection();
+    table_->scrollToTop();
+    pairedResults_->rightView()->scrollToTop();
     progressBar_->setRange(0, 1000);
     if (syncFocusedMode_ && !entries_.isEmpty()) syncSuggested();
     progressBar_->setValue(1000);
-    const QString summary = text("文件夹比较完成：相同 ")
+    QString summary = text("文件夹比较完成：相同 ")
         + QString::number(equalCount)
         + text("，不同或单侧 ")
-        + QString::number(differenceCount)
-        + text("。");
+        + QString::number(differenceCount);
+    if (readErrorCount > 0) {
+        summary += text("，读取错误 ") + QString::number(readErrorCount);
+    }
+    summary += text("。");
     if (!pendingPostRefreshStatus_.isEmpty()) {
         statusLabel_->setText(pendingPostRefreshStatus_ + text(" | ") + summary);
         pendingPostRefreshStatus_.clear();
@@ -317,7 +328,8 @@ void FolderCompareDialog::updateSyncPreview()
     const foldersync::SyncMode mode = static_cast<foldersync::SyncMode>(
         syncOperationCombo_->currentIndex());
     const foldersync::OperationPlan plan = foldersync::buildOperationPlan(
-        entries_, leftRoot_, rightRoot_, mode, syncToleranceMs(), syncOverrides_, true);
+        entries_, leftRoot_, rightRoot_, mode, syncToleranceMs(), syncOverrides_, true,
+        ignoreDstCheck_ && ignoreDstCheck_->isChecked());
     syncPreviewPlan_ = plan.plan;
     syncPreviewAccepted_ = false;
     syncNowButton_->setEnabled(false);

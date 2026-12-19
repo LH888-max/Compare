@@ -1,0 +1,149 @@
+#include "smoothscroll.h"
+#include "apptheme.h"
+
+#include <QAbstractScrollArea>
+#include <QGuiApplication>
+#include <QPointer>
+#include <QScrollBar>
+#include <QTimer>
+#include <QWheelEvent>
+
+#include <cmath>
+
+namespace {
+
+bool smoothEnabled()
+{
+    if (!apptheme::smoothScrolling()) return false;
+    return QGuiApplication::platformName() != QLatin1String("offscreen");
+}
+
+class SmoothScrollAnimator final : public QObject {
+public:
+    explicit SmoothScrollAnimator(QScrollBar* bar)
+        : QObject(bar), bar_(bar), timer_(new QTimer(this))
+    {
+        timer_->setInterval(8); // ~120Hz cadence
+        connect(timer_, &QTimer::timeout, this, &SmoothScrollAnimator::step);
+    }
+
+    void addDelta(double deltaSteps)
+    {
+        if (!bar_) return;
+        if (!timer_->isActive()) {
+            current_ = static_cast<double>(bar_->value());
+            target_ = current_;
+        }
+        target_ = qBound(static_cast<double>(bar_->minimum()),
+                         target_ + deltaSteps,
+                         static_cast<double>(bar_->maximum()));
+        if (!timer_->isActive()) timer_->start();
+    }
+
+    void scrollTo(int value)
+    {
+        if (!bar_) return;
+        const int clamped = qBound(bar_->minimum(), value, bar_->maximum());
+        if (!smoothEnabled() || qAbs(clamped - bar_->value()) <= 1) {
+            timer_->stop();
+            bar_->setValue(clamped);
+            return;
+        }
+        current_ = static_cast<double>(bar_->value());
+        target_ = static_cast<double>(clamped);
+        if (!timer_->isActive()) timer_->start();
+    }
+
+private:
+    void step()
+    {
+        if (!bar_) {
+            timer_->stop();
+            return;
+        }
+        const double diff = target_ - current_;
+        if (std::abs(diff) < 0.6) {
+            bar_->setValue(qRound(target_));
+            timer_->stop();
+            return;
+        }
+        current_ += diff * 0.26;
+        bar_->setValue(qRound(current_));
+    }
+
+    QPointer<QScrollBar> bar_;
+    QTimer* timer_;
+    double current_ = 0.0;
+    double target_ = 0.0;
+};
+
+SmoothScrollAnimator* animatorFor(QScrollBar* bar)
+{
+    if (!bar) return nullptr;
+    auto* anim = static_cast<SmoothScrollAnimator*>(
+        bar->findChild<QObject*>(QStringLiteral("bfcSmoothAnimator"), Qt::FindDirectChildrenOnly));
+    if (!anim) {
+        anim = new SmoothScrollAnimator(bar);
+        anim->setObjectName(QStringLiteral("bfcSmoothAnimator"));
+    }
+    return anim;
+}
+
+class SmoothWheelFilter final : public QObject {
+public:
+    explicit SmoothWheelFilter(QAbstractScrollArea* area)
+        : QObject(area), area_(area)
+    {
+        if (area_ && area_->viewport()) {
+            area_->viewport()->installEventFilter(this);
+        }
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (!area_ || watched != area_->viewport() || event->type() != QEvent::Wheel) {
+            return false;
+        }
+        if (!smoothEnabled()) return false;
+        auto* we = static_cast<QWheelEvent*>(event);
+        if (we->modifiers().testFlag(Qt::ControlModifier)
+            || we->modifiers().testFlag(Qt::ShiftModifier)
+            || we->angleDelta().y() == 0) {
+            return false;
+        }
+        QScrollBar* bar = area_->verticalScrollBar();
+        if (!bar || bar->maximum() <= bar->minimum()) return false;
+        const double notches = static_cast<double>(we->angleDelta().y()) / 120.0;
+        const double step = qMax(1.0, static_cast<double>(bar->singleStep()) * 3.0);
+        animatorFor(bar)->addDelta(-notches * step);
+        we->accept();
+        return true;
+    }
+
+private:
+    QPointer<QAbstractScrollArea> area_;
+};
+
+} // namespace
+
+namespace smoothscroll {
+
+void install(QAbstractScrollArea* area)
+{
+    if (!area || area->property("bfcSmoothScrollInstalled").toBool()) return;
+    area->setProperty("bfcSmoothScrollInstalled", true);
+    new SmoothWheelFilter(area);
+}
+
+void animateTo(QScrollBar* bar, int targetValue)
+{
+    if (!bar) return;
+    if (!smoothEnabled()) {
+        bar->setValue(qBound(bar->minimum(), targetValue, bar->maximum()));
+        return;
+    }
+    animatorFor(bar)->scrollTo(targetValue);
+}
+
+} // namespace smoothscroll

@@ -288,6 +288,11 @@ void CompareWindow::updateSessionTab(int index)
         + (session.locked ? text("[锁定] ") : QString())
         + displayTitle + (dirty ? QStringLiteral("*") : QString());
     sessionTabs_->setTabText(index, label);
+    if (running && tabSpinnerTimer_ && !tabSpinnerTimer_->isActive()) {
+        updateTabSpinners();
+    } else if (!running && !sessionTabs_->tabIcon(index).isNull()) {
+        sessionTabs_->setTabIcon(index, QIcon());
+    }
     QString tooltip = displayTitle
         + (running ? text("（比较中）") : QString())
         + (session.locked ? text("（已锁定）") : QString());
@@ -426,6 +431,11 @@ void CompareWindow::closeSession(int index)
         return;
     }
 
+    const QString closedWfId = session.workflowId;
+    const QString closedTitle = session.title;
+    const QJsonObject closedState = workflowState(session.workflowId, session.page);
+    const QString closedSavedPath = session.savedPath;
+    const bool closedLocked = session.locked;
     const bool wasActive = session.sessionId == activeSessionId_;
     sessions_.removeAt(index);
     synchronizingSessionTabs_ = true;
@@ -445,9 +455,7 @@ void CompareWindow::closeSession(int index)
 
     if (sessions_.isEmpty()) {
         showWorkbench();
-        return;
-    }
-    if (wasActive) {
+    } else if (wasActive) {
         activeSessionId_.clear();
         activateSession(index > 0 ? index - 1 : 0);
     } else {
@@ -456,6 +464,20 @@ void CompareWindow::closeSession(int index)
         sessionTabs_->setCurrentIndex(currentIndex);
         synchronizingSessionTabs_ = false;
         syncMenus();
+    }
+    if (isVisible()) {
+        showToast(text("已关闭「%1」").arg(closedTitle), text("撤销"),
+                  [this, closedWfId, closedState, closedTitle, closedSavedPath, closedLocked]() {
+            if (sessions_.size() >= kMaximumOpenSessions) return;
+            QWidget* page = createWorkflowPage(closedWfId);
+            if (!page) return;
+            QString err;
+            if (auto* wf = workflowContract(page)) {
+                wf->restoreWorkflowSessionState(closedState, &err);
+            }
+            addSession(QUuid::createUuid().toString(QUuid::WithoutBraces), closedWfId,
+                       closedTitle, page, closedState, true, closedLocked, closedSavedPath);
+        });
     }
 }
 

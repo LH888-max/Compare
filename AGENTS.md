@@ -12,7 +12,7 @@
   - `Source/ui/kit/`（`bfc_ui_kit`）：公共控件、主题/调色盘/快捷键总线 `PreferencesBus`、`PrintBus`、`IWorkflowPage` 统一页面契约。
   - 6 个物理隔离业务模块库（各自头文件设为 `PRIVATE` 或仅向 `bfc_shell` 暴露工厂/契约，互不可见）：
     - `Source/ui/binary/`（`bfc_ui_binary`）：独立 `BinaryComparePage`（每标签独立实例与独立线程，废除共享 `binaryPage_` 上下文切换）、`HexViewWidget`、`HexSearchBar`、`BinaryReportDialog`。
-    - `Source/ui/text/`（`bfc_ui_text`）：`TextCompareDialog`、`TextMergeDialog`、`TextEditDialog`、`TextFindBar`。
+    - `Source/ui/text/`（`bfc_ui_text`）：`TextCompareDialog`（统一主窗格实时编辑与流式只读对比）、`TextMergeDialog`、`TextFindBar`、`TextPatchDialog`、`TextRulePresetsDialog`。
     - `Source/ui/folder/`（`bfc_ui_folder`）：`FolderCompareDialog`、`FolderMergeDialog`、`FolderFilterBar`。
     - `Source/ui/table/`（`bfc_ui_table`）：`TableCompareDialog`。
     - `Source/ui/image/`（`bfc_ui_image`）：`ImageCompareDialog`。
@@ -43,7 +43,11 @@
 1. **T1 无 UI 核心与数据安全测试（`bfc_domain..bfc_application`，毫秒~秒级）**：聚焦中文多编码（GBK/GB18030/UTF-16）、超长字段不截断、列错位映射、目录段剪枝、单文件无权限容错、跨行注释词法与 64 位流式边界。
 2. **T2 单模块隔离 UI 测试（仅链接 `bfc_ui_<mod> + bfc_ui_test_support`）**：秒级增量编译链接；跑 `verifyWorkflowPageContract` + 本模块高频用户操作闭环（触发 UI → 验证底层文件/状态真实结果）。
 3. **T3 宿主集成与跨工作流闭环测试（`bfc_shell`，按专题拆分，禁止继续膨胀 6000+ 行单测文件）**：专测多标签后台未保存关闭拦截、多窗口配置广播、全部自定义快捷键真实按键触发、`FolderMerge ↔ TextMerge` 跨页合并落盘全链路。
-4. **T4 实窗 DPI（100%/150%）、性能护栏与 CI 对齐**：CTest 区分 `offscreen`（GitHub Actions Windows CI 与本地快跑 100% 绿灯，禁止在 `verify_runtime.ps1` 硬编码本机 Qt 路径）与物理桌面 `100%/150%` 实窗验收（`stderr=empty`）及 4 GB / 5 万文件性能基线护栏。
+4. **T4 实窗 DPI（100%/150%）、性能护栏、真实脏样本库与 CI 对齐**：CTest 区分 `offscreen`（GitHub Actions Windows CI 与本地快跑 100% 绿灯，禁止在 `verify_runtime.ps1` 硬编码本机 Qt 路径）与物理桌面 `100%/150%` 实窗验收（`stderr=empty`）、4 GB / 5 万文件性能基线护栏，以及本地 `_real_samples/` 真实复杂脏样本库（不入 Git，覆盖全 11 类工作流的真实复杂文件）。
+
+### 2.3 真实样本库强制红线（严禁自造数 + 最大化全场景覆盖）
+- **严禁自造假数据**：后续所有功能验证、回归测试以及 `100%/150%` 物理桌面 DPI 实窗验收，**严禁自己编造极简合成数据来跑测试或做 DPI 验收**，**必须直接读取 `_real_samples/` 样本库中的真实文件**驱动真实 `Compare.exe`（CLI 与 GUI 实窗）验证；仅 GitHub Actions 无 `_real_samples/` 的 `offscreen` CI 单元测试可使用最小夹具，本地迭代与批次验收一律以 `_real_samples/` 实测为准。
+- **最大化覆盖全场景（严禁抽样走过场）**：严禁从样本库里随机挑 1 个或只挑少数代表文件凑数；每次涉及的对应工作流样本目录（如 `01_table`、`02_text`、`03_text_merge` 等）**必须尽可能全量覆盖目录内的全部样本与边界场景**（不同编码、大体积、空/加密/畸形文件、合并单元格/多表、冲突密集/无尾换行、跨类型路由、100%/150% 物理桌面 DPI 渲染等），并在交付汇报中如实给出**样本覆盖清单与覆盖率（已测数 / 目录总数）**，确有跳过项必须逐项明示原因。
 
 ---
 
@@ -53,7 +57,7 @@
 2. **原编码原子写盘与路径安全**：落盘必校验外部修改快照、保留原文件编码并经临时文件原子提交，占用失败严禁误报成功；路径前缀判断兼容驱动器根（`E:\` 不拼 `E://`）且大小写不敏感。
 3. **64 位算术与解析器边界**：偏移、行数乘积、滚动比例统一用 `qint64`/`quint64`；所有格式解析器校验缓冲区边界、递归深度与解码体积上限并配畸形样本测试；保护 >100 GB 有界流式内存与 `.bfcworkspace`/`.bfcsession`/CLI 兼容性。
 4. **2026 全中文用户文案与状态诚实**：面向用户的提示与 CLI 报错统一自然简洁中文，**严禁泄露内部术语**（如“尚未验证”“有界流式”“原子保存”“流式临时文件”“Qt 解码器”“工作台”）；失败/取消提示不得被自动重比瞬间覆盖。
-5. **仓库整洁与自研底线**：新增/修改标识符简短清晰（1–3 个语义词）；根目录仅保留 `AGENTS.md`、`ITERATION_PLAN.md`、`BUILD_FAILURE_LOG.md`、`README.md`、`LICENSE`、`CONTRIBUTING.md`；竞品对标优先参考 Beyond Compare 5 与成熟开源项目，产品代码与资源 100% 自研。
+5. **仓库整洁与自研底线**：新增/修改标识符简短清晰（1–3 个语义词）；根目录仅保留 `AGENTS.md`、`CHANGELOG.md`、`ITERATION_PLAN.md`、`BUILD_FAILURE_LOG.md`、`README.md`、`LICENSE`、`CONTRIBUTING.md`；竞品对标优先参考 Beyond Compare 5 与成熟开源项目，产品代码与资源 100% 自研。
 6. **PowerShell 7 与用户电脑边界**：统一用 `pwsh`，分步执行并检查退出码，复杂脚本写 `.ps1`（`$ErrorActionPreference = 'Stop'` + 语法校验），失败记入 `BUILD_FAILURE_LOG.md`；保持 `.iss`/`.isl` UTF-8 BOM；**不改系统缩放或全局用户设置，未经明确同意不覆盖 `D:\software\Compare\` 既有安装**。
 
 ---
@@ -65,9 +69,9 @@
 | **纯文档 / `.gitignore`** | 免编译 | **免测**（仅改 `Source/tools/*.ps1` 时跑 `Toolchain` 静态校验） |
 | **纯注释 / 排版 / 文案微调** | 随当前批次顺带增量编译过编即可 | **免跑 CTest、免跑实窗** |
 | **批次内局部修复（单算法/单业务模块库）** | 攒齐关联修改再编；仅编对应模块目标 `--target <test> Compare` | 只跑对应 T1/T2 `ctest -R "<模块>"`（自带真实 QSS 与沙箱）；**未改布局/渲染免跑实窗** |
-| **L1 批次提交门禁（单业务模块 `bfc_ui_<mod>`）** | 复用 `_build` 增量 Release 构建 | 跑本模块 T1+T2 CTest；涉及界面布局/渲染改动时跑该页 100%/150% 实窗（`stderr=empty`） |
-| **L1 批次提交门禁（底座 `bfc_ui_kit` / `bfc_shell` / `CMakeLists.txt`）** | 复用 `_build` 增量 Release 构建 | 跑全量 CTest（含 A5/A6 架构守卫 + T1/T2/T3）+ 受影响 100%/150% 实窗 |
-| **L2 里程碑发布（阶段收官执行一次）** | 清理 `_build` / `_install` 后全量清洁构建 | `Toolchain → Configure → Build → 全量 CTest → QmlLint → Install → 依赖审计 → 100%/150% 全量实窗` → `package_release.ps1`（零 ZIP）→ clean-PATH CLI/GUI 实窗 → 更新 `LATEST.txt`、两份 README 与 Git Tag 并清理构建目录 → **合并分支回 `main`、清理旧分支并推送 `main` + Tag 至双远端** |
+| **L1 批次提交门禁（单业务模块 `bfc_ui_<mod>`）** | 复用 `_build` 增量 Release 构建 | 跑本模块 T1+T2 CTest + 对应 `_real_samples/` 目录尽量全场景样本验证（严禁自造数）；涉及界面布局/渲染改动时基于真实样本跑该页 100%/150% 实窗（`stderr=empty`） |
+| **L1 批次提交门禁（底座 `bfc_ui_kit` / `bfc_shell` / `CMakeLists.txt`）** | 复用 `_build` 增量 Release 构建 | 跑全量 CTest（含 A5/A6 架构守卫 + T1/T2/T3）+ 受影响模块 `_real_samples/` 尽量全场景样本与 100%/150% 实窗（严禁自造数） |
+| **L2 里程碑发布（阶段收官执行一次）** | 清理 `_build` / `_install` 后全量清洁构建 | `Toolchain → Configure → Build → 全量 CTest → QmlLint → Install → 依赖审计 → _real_samples/ 全库尽量全场景与 100%/150% 全量实窗（严禁自造数）` → `package_release.ps1`（零 ZIP）→ clean-PATH CLI/GUI 实窗 → 更新 `LATEST.txt`、两份 README 与 Git Tag 并清理构建目录 → **合并分支回 `main`、清理旧分支并推送 `main` + Tag 至双远端** |
 
 ---
 
@@ -93,4 +97,4 @@
 - 同一份数据只允许一个序列化来源（如会话 JSON 只由页面 `IWorkflowPage` 产出），发现两处实现时必须合并，不得只修其中一份。
 
 ### 5.4 汇报格式（只认 `gate_report.json` 与原始输出，禁止转述）
-批次结束的汇报必须原样附上：① `gate.ps1` 产出的 `gate_report.json` 核心字段（守卫自检、棘轮/下限/行数读数、Inventory 与 Honesty 状态、CTest 摘要及新增主入口测试名）；② 回滚变红验证原始输出；③ 未执行项明确写“未执行 + 原因”。任何一项缺失或手填未经脚本实测的数字，视为该批次未交付。
+批次结束的汇报必须原样附上：① `gate.ps1` 产出的 `gate_report.json` 核心字段（守卫自检、棘轮/下限/行数读数、Inventory 与 Honesty 状态、CTest 摘要及新增主入口测试名）；② 回滚变红验证原始输出；③ `_real_samples/` 真实样本测试与 100%/150% 物理桌面 DPI 实窗的覆盖清单与覆盖率（`已测/总数`，严禁自造数）；④ 未执行项明确写“未执行 + 原因”。任何一项缺失或手填未经脚本实测的数字，视为该批次未交付。

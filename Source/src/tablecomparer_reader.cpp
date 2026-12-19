@@ -25,8 +25,8 @@ QString compactFieldPreview(const QByteArray& field)
 QString compactGridCell(const QByteArray& field)
 {
     QString value = fieldText(field);
-    value.replace(QLatin1Char('\n'), text("\\n"));
-    value.replace(QLatin1Char('\r'), text("\\r"));
+    value.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    value.replace(QLatin1Char('\r'), QLatin1Char('\n'));
     return value.size() > tablecompare::kMaxGridCellChars
         ? value.left(tablecompare::kMaxGridCellChars) + QChar(0x2026) : value;
 }
@@ -151,11 +151,29 @@ bool DelimitedRecordReader::open()
         failed_ = true;
         return false;
     }
-    const QByteArray probe = file_.peek(65536);
+    QByteArray probe = file_.peek(65536);
     bool hasBom = false;
     if (!textcodec::detectEncoding(probe, &encoding_, &hasBom, true)) {
         encoding_ = textcodec::Encoding::Utf8;
         hasBom = false;
+    } else if (encoding_ == textcodec::Encoding::Utf8 && !hasBom) {
+        bool allAscii = true;
+        for (char ch : probe) {
+            if (static_cast<unsigned char>(ch) >= 0x80u) {
+                allAscii = false;
+                break;
+            }
+        }
+        if (allAscii && file_.size() > probe.size()) {
+            const qint64 scanLen = qMin<qint64>(file_.size(), 4ll * 1024ll * 1024ll);
+            const QByteArray deeper = file_.peek(scanLen);
+            textcodec::Encoding deepEnc = textcodec::Encoding::Utf8;
+            bool deepBom = false;
+            if (textcodec::detectEncoding(deeper, &deepEnc, &deepBom, true)) {
+                encoding_ = deepEnc;
+                hasBom = deepBom;
+            }
+        }
     }
     if (hasBom) {
         const int bom = textcodec::bomLength(probe, encoding_);
@@ -180,6 +198,7 @@ bool DelimitedRecordReader::read(QVector<QByteArray>* fields, quint64* rowNumber
     bool inQuotes = false;
     bool fieldStarted = false;
     bool quoteClosed = false;
+    QByteArray trailingWs;
     while (true) {
         if ((bytesConsumed_ - startOffset) % 65536ull == 0
             && shouldCancel_ && shouldCancel_()) {
@@ -189,11 +208,6 @@ bool DelimitedRecordReader::read(QVector<QByteArray>* fields, quint64* rowNumber
         char value = 0;
         if (!take(&value)) {
             if (failed_ || canceled_) {
-                return false;
-            }
-            if (inQuotes) {
-                error_ = text("表格文件包含未闭合的引号字段：") + file_.fileName();
-                failed_ = true;
                 return false;
             }
             if (!sawAny && fields->isEmpty() && field.isEmpty() && !fieldStarted) {
@@ -227,15 +241,19 @@ bool DelimitedRecordReader::read(QVector<QByteArray>* fields, quint64* rowNumber
         if (quoteClosed
             && value != delimiter_ && value != '\r' && value != '\n') {
             if (value == ' ' || value == '\t') {
+                trailingWs.append(value);
                 continue;
             }
-            error_ = text("引号字段闭合后存在无效字符：") + file_.fileName();
-            failed_ = true;
-            return false;
+            field.append(trailingWs);
+            trailingWs.clear();
+            field.append(value);
+            quoteClosed = false;
+            continue;
         }
         if (value == delimiter_) {
             fields->append(field);
             field.clear();
+            trailingWs.clear();
             fieldStarted = false;
             quoteClosed = false;
         } else if (value == '\n' || value == '\r') {
@@ -266,7 +284,10 @@ quint64 DelimitedRecordReader::bytesRead() const
     if (encoding_ == textcodec::Encoding::Utf16Le
         || encoding_ == textcodec::Encoding::Utf16Be
         || encoding_ == textcodec::Encoding::Gb18030) {
-        return static_cast<quint64>(file_.pos());
+        if (file_.atEnd() && bufferPosition_ >= buffer_.size()) {
+            return static_cast<quint64>(file_.pos());
+        }
+        return qMin<quint64>(static_cast<quint64>(file_.pos()), bytesConsumed_);
     }
     return bytesConsumed_;
 }
@@ -292,6 +313,32 @@ bool DelimitedRecordReader::refill()
             if (lastNl >= 0 && lastNl + 1 < raw.size()) {
                 pendingGb18030_ = raw.mid(lastNl + 1);
                 raw.truncate(lastNl + 1);
+            } else if (lastNl < 0 && raw.size() > 4) {
+                int cut = 0;
+                const int n = raw.size();
+                while (cut < n) {
+                    const unsigned char b0 = static_cast<unsigned char>(raw.at(cut));
+                    if (b0 < 0x80u) {
+                        ++cut;
+                    } else if (b0 >= 0x81u && b0 <= 0xFEu) {
+                        if (cut + 1 >= n) break;
+                        const unsigned char b1 = static_cast<unsigned char>(raw.at(cut + 1));
+                        if (b1 >= 0x40u && b1 <= 0xFEu && b1 != 0x7Fu) {
+                            cut += 2;
+                        } else if (b1 >= 0x30u && b1 <= 0x39u) {
+                            if (cut + 3 >= n) break;
+                            cut += 4;
+                        } else {
+                            ++cut;
+                        }
+                    } else {
+                        ++cut;
+                    }
+                }
+                if (cut > 0 && cut < n) {
+                    pendingGb18030_ = raw.mid(cut);
+                    raw.truncate(cut);
+                }
             }
         }
         buffer_ = raw.isEmpty()

@@ -26,6 +26,7 @@ struct ArchiveEntry {
     quint64 localHeaderOffset;
     quint32 crc32;
     quint32 dosTimestamp;
+    qint64 modifiedMs;
     quint16 compressionMethod;
     quint16 flags;
     bool directory;
@@ -75,6 +76,7 @@ ArchiveCompareResult compareArchives(
     ProgressCallback onProgress = ProgressCallback());
 
 QString statusName(DifferenceStatus status);
+QString compressionMethodName(quint16 method);
 
 bool isSupportedArchivePath(const QString& path);
 bool isEntryEncrypted(const ArchiveEntry& entry);

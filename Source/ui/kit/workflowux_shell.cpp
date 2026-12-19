@@ -10,6 +10,7 @@
 #include <QEvent>
 #include <QFont>
 #include <QFontDatabase>
+#include <QFontMetrics>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
@@ -146,9 +147,32 @@ QMenuBar* createSessionMenuBar(QWidget* parent,
     return menuBar;
 }
 
+class SessionTabBar final : public QTabBar {
+public:
+    explicit SessionTabBar(QWidget* parent = nullptr)
+        : QTabBar(parent)
+    {
+    }
+
+protected:
+    QSize tabSizeHint(int index) const override
+    {
+        QSize sz = QTabBar::tabSizeHint(index);
+        if (index >= 0 && index < count()) {
+            QFont boldFont = font();
+            boldFont.setWeight(QFont::DemiBold);
+            const int boldW = QFontMetrics(boldFont).horizontalAdvance(tabText(index));
+            const int rightWidgetW = tabButton(index, QTabBar::RightSide) ? 26 : 0;
+            const int needed = qBound(112, boldW + 30 + rightWidgetW, 240);
+            sz.setWidth(qMax(sz.width() + 12, needed));
+        }
+        return sz;
+    }
+};
+
 QTabBar* createTitle(QWidget* parent, const QString& title)
 {
-    QTabBar* tabs = new QTabBar(parent);
+    QTabBar* tabs = new SessionTabBar(parent);
     tabs->setObjectName(QStringLiteral("sessionTabs"));
     tabs->setDocumentMode(true);
     tabs->setDrawBase(false);

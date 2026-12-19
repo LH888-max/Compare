@@ -51,6 +51,11 @@ public:
     {
         return restoreState(state, error);
     }
+    void onRestoredFromPersistence(bool isCurrentTab) override
+    {
+        Q_UNUSED(isCurrentTab);
+        scheduleAutoAnalyze();
+    }
     void applyPreferences() override { workflowux::refreshPagePreferences(this); }
     int maxDropCount() const override { return 3; }
     bool handleDropPaths(const QStringList& paths,
@@ -83,6 +88,25 @@ public:
     {
         return markRelativePathMerged(relPath, savedPath);
     }
+    bool startWorkflowThreeWayMerge(
+        const QString& basePath,
+        const QString& leftPath,
+        const QString& rightPath,
+        const QString& outputPath,
+        QObject* receiver,
+        const std::function<void(const QString&)>& onMergedSaved) override
+    {
+        Q_UNUSED(receiver);
+        Q_UNUSED(onMergedSaved);
+        if (!leftPath.isEmpty()) setInputPath(0, leftPath);
+        if (!basePath.isEmpty()) setInputPath(1, basePath);
+        if (!rightPath.isEmpty()) setInputPath(2, rightPath);
+        if (!outputPath.isEmpty()) setInputPath(3, outputPath);
+        if (!basePath.isEmpty() && !leftPath.isEmpty() && !rightPath.isEmpty()) {
+            analyze();
+        }
+        return true;
+    }
     bool canPrint() const { return !entries_.isEmpty(); }
     void printPreview();
     void promptExportPdf();
@@ -96,6 +120,7 @@ signals:
                                 const QString& rightPath,
                                 const QString& outputPath,
                                 const QString& relativePath);
+    void openFilesRequested(const QString& leftPath, const QString& rightPath);
 
 public slots:
     void analyze();
@@ -116,6 +141,9 @@ private slots:
 private:
     void notifyInputsChanged();
     void setRunning(bool running);
+    void updateChoiceButtons();
+    bool shouldAutoAnalyze() const;
+    void scheduleAutoAnalyze();
     void choose(foldermerge::MergeChoice choice);
     bool entryMatchesFilter(const foldermerge::MergeEntry& entry) const;
     void rebuildTable();
@@ -139,6 +167,10 @@ private:
     QPushButton* baseChoiceButton_;
     QPushButton* rightChoiceButton_;
     QPushButton* skipChoiceButton_;
+    QAction* leftChoiceAction_ = nullptr;
+    QAction* baseChoiceAction_ = nullptr;
+    QAction* rightChoiceAction_ = nullptr;
+    QAction* skipChoiceAction_ = nullptr;
     QComboBox* filterCombo_ = nullptr;
     QLineEdit* filterEdit_ = nullptr;
     QToolButton* rulesToggleButton_ = nullptr;
@@ -152,6 +184,7 @@ private:
     int lastSkippedSymlinks_ = 0;
     comparetask::AsyncTaskHost* taskHost_ = nullptr;
     bool restoring_ = false;
+    bool autoAnalyzeScheduled_ = false;
 };
 
 #endif // FOLDERMERGEDIALOG_H

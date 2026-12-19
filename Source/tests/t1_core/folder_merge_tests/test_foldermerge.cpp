@@ -161,5 +161,49 @@ int main()
                               {QStringLiteral("/c"), QStringLiteral("rmdir"), junctionPath});
         }
     }
+
+    // v6.6.0-2: single-side deletion classification (LeftDeleted / RightDeleted), timestamps,
+    // and non-empty output zombie file cleanup in buildPlan().
+    {
+        QTemporaryDir delTemp;
+        if (!require(delTemp.isValid(), "v66 delete temp dir")) return 1;
+        const QString dl = delTemp.filePath(QStringLiteral("l"));
+        const QString db = delTemp.filePath(QStringLiteral("b"));
+        const QString dr = delTemp.filePath(QStringLiteral("r"));
+        const QString dout = delTemp.filePath(QStringLiteral("out"));
+        QDir().mkpath(dl);
+        QDir().mkpath(db);
+        QDir().mkpath(dr);
+        QDir().mkpath(dout);
+        if (!require(writeFile(db + "/del_by_left.txt", "same")
+                     && writeFile(dr + "/del_by_left.txt", "same")
+                     && writeFile(db + "/del_by_right.txt", "same")
+                     && writeFile(dl + "/del_by_right.txt", "same")
+                     && writeFile(dout + "/del_by_left.txt", "stale")
+                     && writeFile(dout + "/del_by_right.txt", "stale"),
+                     "write single-side delete fixtures")) return 1;
+        const foldermerge::MergeResult delRes = foldermerge::analyzeFolders(dl, db, dr);
+        if (!require(delRes.ok && delRes.entries.size() == 2, "analyze single-side deletions")) return 1;
+        bool sawLeftDel = false;
+        bool sawRightDel = false;
+        for (const auto& e : delRes.entries) {
+            if (e.relativePath == QStringLiteral("del_by_left.txt")) {
+                sawLeftDel = (e.status == foldermerge::LeftDeleted
+                              && e.choice == foldermerge::Skip
+                              && e.baseModifiedMs > 0 && e.rightModifiedMs > 0 && e.leftModifiedMs < 0);
+            }
+            if (e.relativePath == QStringLiteral("del_by_right.txt")) {
+                sawRightDel = (e.status == foldermerge::RightDeleted
+                               && e.choice == foldermerge::Skip
+                               && e.baseModifiedMs > 0 && e.leftModifiedMs > 0 && e.rightModifiedMs < 0);
+            }
+        }
+        if (!require(sawLeftDel && sawRightDel,
+                     "single-side deletions must classify as LeftDeleted/RightDeleted with timestamps")) return 1;
+        QString delErr;
+        const foldermerge::MergePlan delPlan = foldermerge::buildPlan(delRes.entries, dout, &delErr);
+        if (!require(delPlan.canExecute && delPlan.deletes.size() == 2 && delPlan.plannedCount == 2,
+                     "buildPlan must queue stale zombie files in non-empty output for deletion")) return 1;
+    }
     return 0;
 }

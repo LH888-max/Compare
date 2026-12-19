@@ -29,6 +29,8 @@
 #include <QTransform>
 #include <QWheelEvent>
 
+#include <cmath>
+
 namespace {
 
 QString text(const char* value)
@@ -55,14 +57,56 @@ void ImageCompareDialog::resetPixelInfo()
     }
 }
 
+imagecompare::PixelSample ImageCompareDialog::sampleFullPixel(int fullX, int fullY) const
+{
+    const imagecompare::ImageCompareOptions opts = currentOptions();
+    const QSize effA = fullSizeA_.isValid() ? fullSizeA_ : leftPreviewImage_.size();
+    const QSize effB = fullSizeB_.isValid() ? fullSizeB_ : rightPreviewImage_.size();
+    const bool scaledA = !leftPreviewImage_.isNull() && effA.isValid() && effA != leftPreviewImage_.size();
+    const bool scaledB = !rightPreviewImage_.isNull() && effB.isValid() && effB != rightPreviewImage_.size();
+    if (!scaledA && !scaledB) {
+        return imagecompare::samplePixel(leftPreviewImage_, rightPreviewImage_, fullX, fullY, opts);
+    }
+    const bool hasA = !leftPreviewImage_.isNull() && fullX >= 0 && fullY >= 0
+        && fullX < effA.width() && fullY < effA.height();
+    const int bxFull = fullX - opts.offsetX;
+    const int byFull = fullY - opts.offsetY;
+    const bool hasB = !rightPreviewImage_.isNull() && bxFull >= 0 && byFull >= 0
+        && bxFull < effB.width() && byFull < effB.height();
+    QImage singleA;
+    QImage singleB;
+    if (hasA) {
+        const int px = qBound(0, static_cast<int>(qint64(fullX) * leftPreviewImage_.width() / effA.width()),
+                              leftPreviewImage_.width() - 1);
+        const int py = qBound(0, static_cast<int>(qint64(fullY) * leftPreviewImage_.height() / effA.height()),
+                              leftPreviewImage_.height() - 1);
+        singleA = QImage(1, 1, QImage::Format_ARGB32);
+        singleA.setPixel(0, 0, leftPreviewImage_.pixel(px, py));
+    }
+    if (hasB) {
+        const int px = qBound(0, static_cast<int>(qint64(bxFull) * rightPreviewImage_.width() / effB.width()),
+                              rightPreviewImage_.width() - 1);
+        const int py = qBound(0, static_cast<int>(qint64(byFull) * rightPreviewImage_.height() / effB.height()),
+                              rightPreviewImage_.height() - 1);
+        singleB = QImage(1, 1, QImage::Format_ARGB32);
+        singleB.setPixel(0, 0, rightPreviewImage_.pixel(px, py));
+    }
+    imagecompare::ImageCompareOptions zeroOff = opts;
+    zeroOff.offsetX = 0;
+    zeroOff.offsetY = 0;
+    imagecompare::PixelSample s = imagecompare::samplePixel(singleA, singleB, 0, 0, zeroOff);
+    s.x = fullX;
+    s.y = fullY;
+    return s;
+}
+
 void ImageCompareDialog::inspectPixel(int x, int y)
 {
     if (leftPreviewImage_.isNull() && rightPreviewImage_.isNull()) {
         resetPixelInfo();
         return;
     }
-    const imagecompare::PixelSample s = imagecompare::samplePixel(
-        leftPreviewImage_, rightPreviewImage_, x, y, currentOptions());
+    const imagecompare::PixelSample s = sampleFullPixel(x, y);
     if (!s.hasA && !s.hasB) {
         resetPixelInfo();
         return;
@@ -135,8 +179,8 @@ QPoint ImageCompareDialog::mapPreviewPos(const QLabel* label,
     if (!label || origSize.isEmpty()) return QPoint(-1, -1);
     const QPixmap pm = label->pixmap();
     if (pm.isNull() || pm.width() <= 0 || pm.height() <= 0) return QPoint(-1, -1);
-    const int ox = (label->width() - pm.width()) / 2;
-    const int oy = (label->height() - pm.height()) / 2;
+    const int ox = qMax(0, (label->width() - pm.width()) / 2);
+    const int oy = 0;
     const int rx = pos.x() - ox;
     const int ry = pos.y() - oy;
     if (rx < 0 || rx >= pm.width() || ry < 0 || ry >= pm.height()) {
@@ -145,15 +189,14 @@ QPoint ImageCompareDialog::mapPreviewPos(const QLabel* label,
     const QSize transSize = (rotationDegrees_ == 90 || rotationDegrees_ == 270)
         ? QSize(origSize.height(), origSize.width())
         : origSize;
-    const int tx = qBound(0, rx * transSize.width() / pm.width(), transSize.width() - 1);
-    const int ty = qBound(0, ry * transSize.height() / pm.height(), transSize.height() - 1);
+    const int tx = qBound(0, static_cast<int>(qint64(rx) * transSize.width() / pm.width()), transSize.width() - 1);
+    const int ty = qBound(0, static_cast<int>(qint64(ry) * transSize.height() / pm.height()), transSize.height() - 1);
     return inverseTransformPos(QPoint(tx, ty), origSize);
 }
 
 void ImageCompareDialog::showPixelContextMenu(const QPoint& globalPos, int x, int y)
 {
-    const imagecompare::PixelSample s = imagecompare::samplePixel(
-        leftPreviewImage_, rightPreviewImage_, x, y, currentOptions());
+    const imagecompare::PixelSample s = sampleFullPixel(x, y);
     if (!s.hasA && !s.hasB) return;
     QMenu menu(this);
     QAction* ignoreLeft = nullptr;
@@ -204,18 +247,23 @@ bool ImageCompareDialog::eventFilter(QObject* watched, QEvent* event)
     const QLabel* targetLabel = nullptr;
     QScrollArea* targetScroll = nullptr;
     QSize origSize;
+    QPoint coordOffset(0, 0);
     if (watched == leftImageLabel_) {
         targetLabel = leftImageLabel_;
         targetScroll = leftScroll_;
-        origSize = leftPreviewImage_.size();
+        origSize = fullSizeA_.isValid() ? fullSizeA_ : leftPreviewImage_.size();
     } else if (watched == rightImageLabel_) {
         targetLabel = rightImageLabel_;
         targetScroll = rightScroll_;
-        origSize = rightPreviewImage_.size();
+        origSize = fullSizeB_.isValid() ? fullSizeB_ : rightPreviewImage_.size();
+        if (offsetXSpin_ && offsetYSpin_) {
+            coordOffset = QPoint(offsetXSpin_->value(), offsetYSpin_->value());
+        }
     } else if (watched == differenceImageLabel_) {
         targetLabel = differenceImageLabel_;
         targetScroll = differenceScroll_;
-        origSize = differencePreviewImage_.size();
+        origSize = effectiveFullCanvasSize();
+        coordOffset = canvasOrigin_;
     }
     if (targetLabel) {
         if (event->type() == QEvent::MouseButtonPress) {
@@ -248,7 +296,7 @@ bool ImageCompareDialog::eventFilter(QObject* watched, QEvent* event)
                 return true;
             }
             const QPoint pt = mapPreviewPos(targetLabel, me->position().toPoint(), origSize);
-            if (pt.x() >= 0) inspectPixel(pt.x(), pt.y());
+            if (pt.x() >= 0) inspectPixel(pt.x() + coordOffset.x(), pt.y() + coordOffset.y());
             else resetPixelInfo();
         } else if (event->type() == QEvent::Leave) {
             resetPixelInfo();
@@ -256,8 +304,8 @@ bool ImageCompareDialog::eventFilter(QObject* watched, QEvent* event)
             auto* ce = static_cast<QContextMenuEvent*>(event);
             const QPoint pt = mapPreviewPos(targetLabel, ce->pos(), origSize);
             if (pt.x() >= 0) {
-                inspectPixel(pt.x(), pt.y());
-                showPixelContextMenu(ce->globalPos(), pt.x(), pt.y());
+                inspectPixel(pt.x() + coordOffset.x(), pt.y() + coordOffset.y());
+                showPixelContextMenu(ce->globalPos(), pt.x() + coordOffset.x(), pt.y() + coordOffset.y());
                 return true;
             }
         }
@@ -272,11 +320,47 @@ void ImageCompareDialog::resizeEvent(QResizeEvent* event)
     resizeTimer_->start();
 }
 
+QSize ImageCompareDialog::effectiveFullCanvasSize() const
+{
+    if (fullCanvasSize_.isValid() && !fullCanvasSize_.isEmpty()) return fullCanvasSize_;
+    if (!differencePreviewImage_.isNull()) return differencePreviewImage_.size();
+    const QSize a = fullSizeA_.isValid() ? fullSizeA_ : leftPreviewImage_.size();
+    const QSize b = fullSizeB_.isValid() ? fullSizeB_ : rightPreviewImage_.size();
+    return QSize(qMax(a.width(), b.width()), qMax(a.height(), b.height()));
+}
+
+double ImageCompareDialog::sharedPreviewScale(const QScrollArea* scroll) const
+{
+    if (!fitToWindow_) {
+        return static_cast<double>(zoomPercent_) / 100.0;
+    }
+    const QSize fullCanvas = effectiveFullCanvasSize();
+    const QSize transCanvas = (rotationDegrees_ == 90 || rotationDegrees_ == 270)
+        ? QSize(fullCanvas.height(), fullCanvas.width()) : fullCanvas;
+    if (transCanvas.isEmpty()) return 1.0;
+    QSize available = scroll ? (scroll->viewport()->size() - QSize(8, 8)) : QSize(520, 520);
+    if (available.width() < 64 || available.height() < 64) {
+        available = QSize(520, 520);
+    }
+    return qMin(static_cast<double>(available.width()) / transCanvas.width(),
+                static_cast<double>(available.height()) / transCanvas.height());
+}
+
 void ImageCompareDialog::refreshPreviews()
 {
-    showImagePreview(leftImageLabel_, leftScroll_, leftPreviewImage_);
-    showImagePreview(rightImageLabel_, rightScroll_, rightPreviewImage_);
-    showImagePreview(differenceImageLabel_, differenceScroll_, differencePreviewImage_);
+    const QSize effA = fullSizeA_.isValid() ? fullSizeA_ : leftPreviewImage_.size();
+    const QSize effB = fullSizeB_.isValid() ? fullSizeB_ : rightPreviewImage_.size();
+    const QSize effC = effectiveFullCanvasSize();
+    const int offX = (offsetXSpin_ && !leftPreviewImage_.isNull() && !rightPreviewImage_.isNull())
+        ? offsetXSpin_->value() : 0;
+    const int offY = (offsetYSpin_ && !leftPreviewImage_.isNull() && !rightPreviewImage_.isNull())
+        ? offsetYSpin_->value() : 0;
+    showImagePreview(leftImageLabel_, leftScroll_, leftPreviewImage_, effA,
+                     QPoint(-canvasOrigin_.x(), -canvasOrigin_.y()));
+    showImagePreview(rightImageLabel_, rightScroll_, rightPreviewImage_, effB,
+                     QPoint(offX - canvasOrigin_.x(), offY - canvasOrigin_.y()));
+    showImagePreview(differenceImageLabel_, differenceScroll_, differencePreviewImage_, effC,
+                     QPoint(0, 0));
     refreshBlendCanvas();
     updatePreviewState();
     updateRegionState();
@@ -337,6 +421,13 @@ void ImageCompareDialog::refreshBlendCanvas()
     if (offsetXSpin_ && offsetYSpin_) {
         blendCanvas_->setRightOffset(QPoint(offsetXSpin_->value(), offsetYSpin_->value()));
     }
+    const QSize effA = fullSizeA_.isValid() ? fullSizeA_ : leftPreviewImage_.size();
+    const QSize effB = fullSizeB_.isValid() ? fullSizeB_ : rightPreviewImage_.size();
+    const QSize transA = (rotationDegrees_ == 90 || rotationDegrees_ == 270)
+        ? QSize(effA.height(), effA.width()) : effA;
+    const QSize transB = (rotationDegrees_ == 90 || rotationDegrees_ == 270)
+        ? QSize(effB.height(), effB.width()) : effB;
+    blendCanvas_->setFullSizes(transA, transB);
     blendCanvas_->setImages(transformedPreview(leftPreviewImage_),
                             transformedPreview(rightPreviewImage_));
 }
@@ -403,56 +494,84 @@ QRect ImageCompareDialog::transformedRegion(const QRect& region,
 
 void ImageCompareDialog::showImagePreview(QLabel* label,
                                           QScrollArea* scroll,
-                                          const QImage& image)
+                                          const QImage& image,
+                                          const QSize& fullPaneSize,
+                                          const QPoint& paneOriginInCanvas)
 {
     if (image.isNull()) {
+        label->setPixmap(QPixmap());
         label->setText(text("无法显示预览"));
         return;
     }
     QImage rendered = transformedPreview(image);
-    const QSize transformedSize = rendered.size();
-    if (fitToWindow_) {
-        QSize available = scroll->viewport()->size() - QSize(8, 8);
-        if (available.width() < 64 || available.height() < 64) {
-            available = QSize(520, 520);
-        }
-        rendered = rendered.scaled(available, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    } else {
-        const Qt::TransformationMode mode = zoomPercent_ >= 400
-            ? Qt::FastTransformation
-            : Qt::SmoothTransformation;
-        rendered = rendered.scaled(qMax(1, rendered.width() * zoomPercent_ / 100),
-                                   qMax(1, rendered.height() * zoomPercent_ / 100),
-                                   Qt::IgnoreAspectRatio, mode);
+    const QSize trueFull = (fullPaneSize.isValid() && !fullPaneSize.isEmpty())
+        ? fullPaneSize : image.size();
+    const QSize transFullSize = (rotationDegrees_ == 90 || rotationDegrees_ == 270)
+        ? QSize(trueFull.height(), trueFull.width()) : trueFull;
+    const double scale = sharedPreviewScale(scroll);
+    const Qt::TransformationMode mode = (!fitToWindow_ && zoomPercent_ >= 400)
+        ? Qt::FastTransformation
+        : Qt::SmoothTransformation;
+    double effScale = scale;
+    constexpr double kMaxScaledPixels = 16000000.0;
+    const double reqPixels = static_cast<double>(transFullSize.width()) * effScale
+        * static_cast<double>(transFullSize.height()) * effScale;
+    if (reqPixels > kMaxScaledPixels && reqPixels > 0.0) {
+        effScale *= std::sqrt(kMaxScaledPixels / reqPixels);
     }
-    if (currentRegionIndex_ >= 0 && currentRegionIndex_ < differenceRegions_.size()) {
-        const QRect region = transformedRegion(
-            differenceRegions_.at(currentRegionIndex_), image.size());
-        if (!region.isEmpty() && !transformedSize.isEmpty()) {
-            const QRectF renderedRegion(
-                region.x() * static_cast<double>(rendered.width()) / transformedSize.width(),
-                region.y() * static_cast<double>(rendered.height()) / transformedSize.height(),
-                qMax(1.0, region.width() * static_cast<double>(rendered.width()) / transformedSize.width()),
-                qMax(1.0, region.height() * static_cast<double>(rendered.height()) / transformedSize.height()));
-            if (rendered.format() == QImage::Format_Indexed8
-                || rendered.format() == QImage::Format_Mono
-                || rendered.format() == QImage::Format_MonoLSB) {
-                rendered = rendered.convertToFormat(QImage::Format_ARGB32);
-            }
-            QPainter painter(&rendered);
-            painter.fillRect(renderedRegion, QColor(255, 210, 0, 45));
-            QPen pen(QColor(255, 210, 0));
-            pen.setWidth(3);
+    const int targetW = qMax(1, qRound(transFullSize.width() * effScale));
+    const int targetH = qMax(1, qRound(transFullSize.height() * effScale));
+    rendered = rendered.scaled(targetW, targetH, Qt::IgnoreAspectRatio, mode);
+
+    if (!differenceRegions_.isEmpty() && !transFullSize.isEmpty()) {
+        if (rendered.format() == QImage::Format_Indexed8
+            || rendered.format() == QImage::Format_Mono
+            || rendered.format() == QImage::Format_MonoLSB) {
+            rendered = rendered.convertToFormat(QImage::Format_ARGB32);
+        }
+        QPainter painter(&rendered);
+        painter.setRenderHint(QPainter::Antialiasing, false);
+        const double activeW = qBound(1.5, 1.5 + std::sqrt(qMax(0.01, scale)) * 1.2, 4.0);
+        const double inactiveW = qBound(1.0, activeW * 0.65, 2.5);
+        const auto drawOneRegion = [&](int idx, bool active) {
+            const QRect localFull = differenceRegions_.at(idx).translated(-paneOriginInCanvas);
+            const QRect region = transformedRegion(localFull, trueFull);
+            if (region.isEmpty()) return;
+            const double rx = region.x() * static_cast<double>(rendered.width()) / transFullSize.width();
+            const double ry = region.y() * static_cast<double>(rendered.height()) / transFullSize.height();
+            const double rw = qMax(4.0, region.width() * static_cast<double>(rendered.width()) / transFullSize.width());
+            const double rh = qMax(4.0, region.height() * static_cast<double>(rendered.height()) / transFullSize.height());
+            QRectF box(rx, ry, rw, rh);
+            box = box.intersected(QRectF(0.0, 0.0, rendered.width(), rendered.height()));
+            if (box.width() < 1.0 || box.height() < 1.0) return;
+            const double pw = active ? activeW : inactiveW;
+            painter.fillRect(box, active ? QColor(255, 210, 0, 45) : QColor(255, 152, 0, 22));
+            QPen pen(active ? QColor(255, 210, 0, 240) : QColor(255, 152, 0, 190));
+            pen.setWidthF(pw);
             painter.setPen(pen);
-            painter.drawRect(renderedRegion.adjusted(1.5, 1.5, -1.5, -1.5));
+            const double inset = pw * 0.5;
+            const QRectF strokeRect = (box.width() > pw + 1.0 && box.height() > pw + 1.0)
+                ? box.adjusted(inset, inset, -inset, -inset) : box;
+            painter.drawRect(strokeRect);
+        };
+        for (int i = 0; i < differenceRegions_.size(); ++i) {
+            if (i != currentRegionIndex_) drawOneRegion(i, false);
+        }
+        if (currentRegionIndex_ >= 0 && currentRegionIndex_ < differenceRegions_.size()) {
+            drawOneRegion(currentRegionIndex_, true);
         }
     }
     const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
     const QPixmap pixmap = QPixmap::fromImage(imageui::compositeOnCheckerboard(rendered, dark));
     label->setText(QString());
     label->setPixmap(pixmap);
-    label->resize(qMax(scroll->viewport()->width(), pixmap.width()),
-                  qMax(scroll->viewport()->height(), pixmap.height()));
+    const QSize fullCanvas = effectiveFullCanvasSize();
+    const QSize transCanvas = (rotationDegrees_ == 90 || rotationDegrees_ == 270)
+        ? QSize(fullCanvas.height(), fullCanvas.width()) : fullCanvas;
+    const int canvasW = qMax(pixmap.width(), qMax(1, qRound(transCanvas.width() * scale)));
+    const int canvasH = qMax(pixmap.height(), qMax(1, qRound(transCanvas.height() * scale)));
+    label->resize(qMax(scroll->viewport()->width(), canvasW),
+                  qMax(scroll->viewport()->height(), canvasH));
 }
 
 void ImageCompareDialog::zoomIn()
@@ -527,24 +646,25 @@ void ImageCompareDialog::nextDifferenceRegion()
 
 void ImageCompareDialog::centerCurrentRegion()
 {
+    const QSize fullCanvas = effectiveFullCanvasSize();
     if (currentRegionIndex_ < 0 || currentRegionIndex_ >= differenceRegions_.size()
-        || differencePreviewImage_.isNull()
+        || fullCanvas.isEmpty()
         || differenceImageLabel_->pixmap().isNull()) {
         return;
     }
     const QRect region = transformedRegion(
-        differenceRegions_.at(currentRegionIndex_), differencePreviewImage_.size());
+        differenceRegions_.at(currentRegionIndex_), fullCanvas);
     if (region.isEmpty()) return;
     const QSize transformedSize = rotationDegrees_ == 90 || rotationDegrees_ == 270
-        ? QSize(differencePreviewImage_.height(), differencePreviewImage_.width())
-        : differencePreviewImage_.size();
+        ? QSize(fullCanvas.height(), fullCanvas.width())
+        : fullCanvas;
     const QSize renderedSize = differenceImageLabel_->pixmap().size();
     const int renderedCenterX = qRound(
         region.center().x() * static_cast<double>(renderedSize.width()) / transformedSize.width());
     const int renderedCenterY = qRound(
         region.center().y() * static_cast<double>(renderedSize.height()) / transformedSize.height());
     const int left = qMax(0, (differenceImageLabel_->width() - renderedSize.width()) / 2);
-    const int top = qMax(0, (differenceImageLabel_->height() - renderedSize.height()) / 2);
+    const int top = 0;
     differenceScroll_->horizontalScrollBar()->setValue(
         left + renderedCenterX - differenceScroll_->viewport()->width() / 2);
     differenceScroll_->verticalScrollBar()->setValue(
@@ -553,15 +673,16 @@ void ImageCompareDialog::centerCurrentRegion()
 
 void ImageCompareDialog::updateRegionState()
 {
+    const QSize fullCanvas = effectiveFullCanvasSize();
     setProperty("imageDifferenceRegionCount", differenceRegions_.size());
     setProperty("imageCurrentDifferenceRegion",
                 currentRegionIndex_ < 0 ? 0 : currentRegionIndex_ + 1);
     setProperty("imageCurrentTransformedDifferenceRegion",
                 currentRegionIndex_ < 0 || currentRegionIndex_ >= differenceRegions_.size()
-                    || differencePreviewImage_.isNull()
+                    || fullCanvas.isEmpty()
                 ? QRect()
                 : transformedRegion(differenceRegions_.at(currentRegionIndex_),
-                                    differencePreviewImage_.size()));
+                                    fullCanvas));
     if (currentRegionIndex_ < 0 || currentRegionIndex_ >= differenceRegions_.size()) {
         regionStateLabel_->setText(text("差异区域 0 / 0"));
         regionStateLabel_->setToolTip(regionStateLabel_->text());

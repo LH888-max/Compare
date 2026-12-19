@@ -22,6 +22,8 @@ enum MergeStatus {
     BothAddedSame,
     AddedConflict,
     DeletedByBoth,
+    LeftDeleted,
+    RightDeleted,
     DeleteConflict,
     ReadError,
     Merged
@@ -47,6 +49,9 @@ struct MergeEntry {
     qint64 leftSize;
     qint64 baseSize;
     qint64 rightSize;
+    qint64 leftModifiedMs = -1;
+    qint64 baseModifiedMs = -1;
+    qint64 rightModifiedMs = -1;
     MergeStatus status;
     MergeChoice choice;
     QString detail;

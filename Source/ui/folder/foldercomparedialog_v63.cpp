@@ -83,6 +83,7 @@ bool FolderCompareDialog::refreshRelativePaths(const QStringList& fileRels,
     const QVector<foldercompare::FolderEntry> existing = entries_;
     const foldercompare::FolderCompareOptions options = buildCurrentCompareOptions();
     model_->setTimestampToleranceMs(syncToleranceMs());
+    model_->setIgnoreDstHour(options.ignoreDstHour);
 
     progressBar_->setRange(0, 0);
     statusLabel_->setText(text("正在局部刷新选中项..."));

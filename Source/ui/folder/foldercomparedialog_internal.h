@@ -197,6 +197,7 @@ public:
     void setFilter(int filter);
     void setQuickFilter(const QString& pattern);
     void setTimestampToleranceMs(qint64 toleranceMs);
+    void setIgnoreDstHour(bool ignoreDstHour);
     void setSyncOverrides(const QHash<QString, foldersync::SyncAction>& overrides);
     void setInlineRenameHandler(std::function<void(int, bool, const QString&)> handler);
     void armInlineEdit(int row, int side);
@@ -235,7 +236,8 @@ private:
     int inlineEditSide_ = 0;
     int filter_;
     QString quickFilter_;
-    qint64 timestampToleranceMs_ = 0;
+    qint64 timestampToleranceMs_ = 2000;
+    bool ignoreDstHour_ = false;
     int sortColumn_;
     Qt::SortOrder sortOrder_;
     bool structured_;

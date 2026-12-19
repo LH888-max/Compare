@@ -208,6 +208,48 @@ bool readZip64Extra(const QByteArray& extra,
     return true;
 }
 
+qint64 readExtraTimestampMs(const QByteArray& extra)
+{
+    int position = 0;
+    qint64 utMs = -1;
+    qint64 ntfsMs = -1;
+    while (position + 4 <= extra.size()) {
+        const quint16 id = little16(extra, position);
+        const int size = little16(extra, position + 2);
+        position += 4;
+        if (size > extra.size() - position) break;
+        if (id == 0x5455u && size >= 5) {
+            // Extended Timestamp (UT): flags bit 0 indicates 4-byte Unix mtime (UTC)
+            const unsigned char flags = static_cast<unsigned char>(extra.at(position));
+            if ((flags & 0x01u) != 0) {
+                const quint32 sec = little32(extra, position + 1);
+                utMs = static_cast<qint64>(sec) * 1000ll;
+            }
+        } else if (id == 0x000au && size >= 16) {
+            // NTFS extra field: 4-byte reserved, then TLV tags; tag 0x0001 has Mtime (8B)
+            int cur = position + 4;
+            const int end = position + size;
+            while (cur + 4 <= end) {
+                const quint16 tag = little16(extra, cur);
+                const int tagSize = little16(extra, cur + 2);
+                cur += 4;
+                if (tagSize > end - cur) break;
+                if (tag == 0x0001u && tagSize >= 8) {
+                    const quint64 ft = little64(extra, cur);
+                    constexpr quint64 kEpochDiff100ns = 116444736000000000ull;
+                    if (ft >= kEpochDiff100ns) {
+                        ntfsMs = static_cast<qint64>((ft - kEpochDiff100ns) / 10000ull);
+                    }
+                    break;
+                }
+                cur += tagSize;
+            }
+        }
+        position += size;
+    }
+    return ntfsMs >= 0 ? ntfsMs : utMs;
+}
+
 QString decodePath(const QByteArray& bytes, quint16 flags)
 {
     return textcodec::decodeZipName(bytes, flags);
@@ -300,6 +342,8 @@ bool readZipEntries(const QString& path,
         entry.path = decodePath(nameBytes, entry.flags);
         entry.path.replace(QLatin1Char('\\'), QLatin1Char('/'));
         entry.directory = entry.path.endsWith(QLatin1Char('/'));
+        const qint64 extraMs = readExtraTimestampMs(extra);
+        entry.modifiedMs = extraMs >= 0 ? extraMs : dosTimestampToMs(entry.dosTimestamp);
         entries->append(entry);
         position += 46 + static_cast<quint64>(variableSize);
         progress.entriesProcessed = index + 1;

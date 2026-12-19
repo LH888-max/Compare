@@ -290,6 +290,64 @@ int main(int argc, char* argv[])
 #endif
     }
 
+    // v6.6.0-2 Track 4C regressions: preserve original key/value casing, decode REG_EXPAND_SZ / REG_MULTI_SZ / REG_QWORD,
+    // and verify lossless .reg patch round-trip
+    {
+        const QString richLeft = directory.filePath(QStringLiteral("rich_left.reg"));
+        const QString richRight = directory.filePath(QStringLiteral("rich_right.reg"));
+        // "C:\\App" in UTF-16LE hex + NUL: 43,00,3a,00,5c,00,41,00,70,00,70,00,00,00
+        // "A\0B\0\0" in UTF-16LE hex: 41,00,00,00,42,00,00,00,00,00
+        // QWORD 42 (0x2a) LE: 2a,00,00,00,00,00,00,00
+        const QString bodyL = header
+            + QStringLiteral("[HKEY_CURRENT_USER\\Software\\MyApp\\SubKey]\r\n")
+            + QStringLiteral("\"ExpandPath\"=hex(2):43,00,3a,00,5c,00,41,00,70,00,70,00,00,00\r\n")
+            + QStringLiteral("\"MultiList\"=hex(7):41,00,00,00,42,00,00,00,00,00\r\n")
+            + QStringLiteral("\"BigNum\"=hex(b):2a,00,00,00,00,00,00,00\r\n");
+        const QString bodyR = header
+            + QStringLiteral("[HKEY_CURRENT_USER\\Software\\MyApp\\SubKey]\r\n")
+            + QStringLiteral("\"ExpandPath\"=hex(2):44,00,3a,00,5c,00,41,00,70,00,70,00,00,00\r\n")
+            + QStringLiteral("\"MultiList\"=hex(7):41,00,00,00,43,00,00,00,00,00\r\n")
+            + QStringLiteral("\"BigNum\"=hex(b):64,00,00,00,00,00,00,00\r\n");
+        failures += !require(writeUtf16(richLeft, bodyL) && writeUtf16(richRight, bodyR),
+                             "rich registry type fixtures should be written");
+        const auto richRes = registrycompare::compareRegistryExports(richLeft, richRight, options);
+        bool sawExpand = false, sawMulti = false, sawQword = false, sawCasing = false;
+        for (const auto& d : richRes.differences) {
+            if (d.keyPath == QStringLiteral("HKEY_CURRENT_USER\\Software\\MyApp\\SubKey")) {
+                sawCasing = true;
+            }
+            if (d.valueName == QStringLiteral("ExpandPath")) {
+                sawExpand = (d.typeA == QStringLiteral("REG_EXPAND_SZ")
+                             && d.valueA == QStringLiteral("C:\\App")
+                             && d.valueB == QStringLiteral("D:\\App"));
+            } else if (d.valueName == QStringLiteral("MultiList")) {
+                sawMulti = (d.typeA == QStringLiteral("REG_MULTI_SZ")
+                            && d.valueA == QStringLiteral("A | B")
+                            && d.valueB == QStringLiteral("A | C"));
+            } else if (d.valueName == QStringLiteral("BigNum")) {
+                sawQword = (d.typeA == QStringLiteral("REG_QWORD")
+                            && d.valueA.contains(QStringLiteral("(42)"))
+                            && d.valueB.contains(QStringLiteral("(100)")));
+            }
+        }
+        failures += !require(richRes.ok && sawCasing && sawExpand && sawMulti && sawQword,
+                             "registry comparer should preserve original casing and decode REG_EXPAND_SZ/REG_MULTI_SZ/REG_QWORD");
+
+        const QString richPatch = directory.filePath(QStringLiteral("rich_patch.reg"));
+        QString richPatchErr;
+        failures += !require(registrycompare::exportRegistryPatch(richRes.differences, true, richPatch, &richPatchErr),
+                             "rich registry patch export should succeed");
+        const auto richVerify = registrycompare::compareRegistryExports(richPatch, richRight, options);
+        bool richValuesMatch = true;
+        for (const auto& d : richVerify.differences) {
+            if (d.identity.startsWith(QStringLiteral("V:"))) {
+                richValuesMatch = false;
+            }
+        }
+        failures += !require(richVerify.ok && richValuesMatch,
+                             "exported .reg patch must losslessly round-trip REG_EXPAND_SZ, REG_MULTI_SZ, and REG_QWORD");
+    }
+
     if (failures == 0) {
         std::cout << "All registry comparer tests passed" << std::endl;
     }

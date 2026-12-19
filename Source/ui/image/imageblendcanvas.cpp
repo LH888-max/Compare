@@ -242,29 +242,42 @@ void ImageBlendCanvas::paintEvent(QPaintEvent*)
         return;
     }
 
-    const QSize baseSize = !left_.isNull() ? left_.size() : right_.size();
+    const QSize baseSize = (fullLeftSize_.isValid() && !fullLeftSize_.isEmpty())
+        ? fullLeftSize_
+        : (!left_.isNull() ? left_.size()
+                           : ((fullRightSize_.isValid() && !fullRightSize_.isEmpty())
+                                  ? fullRightSize_ : right_.size()));
+    const QSize rightFull = (fullRightSize_.isValid() && !fullRightSize_.isEmpty())
+        ? fullRightSize_ : right_.size();
     const QSize avail = size() - QSize(24, 24);
     if (avail.width() <= 0 || avail.height() <= 0 || baseSize.isEmpty()) return;
-    const QSize scaled = fitToWindow_
-        ? baseSize.scaled(avail, Qt::KeepAspectRatio)
-        : QSize(qMax(1, baseSize.width() * zoomPercent_ / 100),
-                qMax(1, baseSize.height() * zoomPercent_ / 100));
+    const bool hasBoth = !left_.isNull() && !right_.isNull();
+    const QPoint effOff = hasBoth ? rightOffset_ : QPoint(0, 0);
+    const int minX = hasBoth ? qMin(0, effOff.x()) : 0;
+    const int minY = hasBoth ? qMin(0, effOff.y()) : 0;
+    const int maxX = qMax(!left_.isNull() ? baseSize.width() : 0,
+                          !right_.isNull() ? (effOff.x() + rightFull.width()) : 0);
+    const int maxY = qMax(!left_.isNull() ? baseSize.height() : 0,
+                          !right_.isNull() ? (effOff.y() + rightFull.height()) : 0);
+    const QSize unionFull(qMax(1, maxX - minX), qMax(1, maxY - minY));
+    const double scale = fitToWindow_
+        ? qMin(static_cast<double>(avail.width()) / unionFull.width(),
+               static_cast<double>(avail.height()) / unionFull.height())
+        : (static_cast<double>(zoomPercent_) / 100.0);
+    const QSize unionScaled(qMax(1, qRound(unionFull.width() * scale)),
+                            qMax(1, qRound(unionFull.height() * scale)));
+    const QPoint unionOrigin((width() - unionScaled.width()) / 2 + panOffset_.x(),
+                             12 + panOffset_.y());
     targetRect_ = QRect(
-        (width() - scaled.width()) / 2 + panOffset_.x(),
-        (height() - scaled.height()) / 2 + panOffset_.y(),
-        scaled.width(),
-        scaled.height());
-    const double scaleX = static_cast<double>(targetRect_.width()) / baseSize.width();
-    const double scaleY = static_cast<double>(targetRect_.height()) / baseSize.height();
-    const QSize rightScaled = !right_.isNull()
-        ? QSize(qMax(1, qRound(right_.width() * scaleX)),
-                qMax(1, qRound(right_.height() * scaleY)))
-        : targetRect_.size();
+        unionOrigin.x() + qRound((-minX) * scale),
+        unionOrigin.y() + qRound((-minY) * scale),
+        qMax(1, qRound(baseSize.width() * scale)),
+        qMax(1, qRound(baseSize.height() * scale)));
     const QRect rightRect(
-        targetRect_.left() + qRound(rightOffset_.x() * scaleX),
-        targetRect_.top() + qRound(rightOffset_.y() * scaleY),
-        rightScaled.width(),
-        rightScaled.height());
+        unionOrigin.x() + qRound((effOff.x() - minX) * scale),
+        unionOrigin.y() + qRound((effOff.y() - minY) * scale),
+        !rightFull.isEmpty() ? qMax(1, qRound(rightFull.width() * scale)) : targetRect_.width(),
+        !rightFull.isEmpty() ? qMax(1, qRound(rightFull.height() * scale)) : targetRect_.height());
     canvasRect_ = (!left_.isNull() && !right_.isNull())
         ? targetRect_.united(rightRect)
         : (!left_.isNull() ? targetRect_ : rightRect);
@@ -361,7 +374,10 @@ bool ImageBlendCanvas::mapPosToPixel(const QPoint& pos, QPoint* pixelOut, QSize*
     if (!hitRect.contains(pos)) {
         return false;
     }
-    const QSize baseSize = !left_.isNull() ? left_.size() : right_.size();
+    const QSize baseSize = (fullLeftSize_.isValid() && !fullLeftSize_.isEmpty())
+        ? fullLeftSize_
+        : (!left_.isNull() ? left_.size()
+                           : ((fullRightSize_.isValid() && !fullRightSize_.isEmpty()) ? fullRightSize_ : right_.size()));
     if (baseSize.isEmpty()) return false;
     const int tx = static_cast<int>(std::floor(
         static_cast<double>(pos.x() - targetRect_.left()) * baseSize.width() / targetRect_.width()));
@@ -370,6 +386,12 @@ bool ImageBlendCanvas::mapPosToPixel(const QPoint& pos, QPoint* pixelOut, QSize*
     if (pixelOut) *pixelOut = QPoint(tx, ty);
     if (baseSizeOut) *baseSizeOut = baseSize;
     return true;
+}
+
+void ImageBlendCanvas::setFullSizes(const QSize& fullLeft, const QSize& fullRight)
+{
+    fullLeftSize_ = fullLeft;
+    fullRightSize_ = fullRight;
 }
 
 void ImageBlendCanvas::emitHoverAt(const QPoint& pos)

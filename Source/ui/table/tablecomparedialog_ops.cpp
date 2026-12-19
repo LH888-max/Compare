@@ -1,5 +1,6 @@
 #include "tablecomparedialog.h"
 #include "tablegridview.h"
+#include "tablehelpers.h"
 #include "tableresultmodel.h"
 
 #include "asynctaskhost.h"
@@ -98,7 +99,7 @@ QJsonObject TableCompareDialog::sessionState() const
     if (rightSheetCombo_->isEnabled()) {
         state.insert(QStringLiteral("tableRightSheet"), rightSheetCombo_->currentText());
     }
-    if (mergeModeCombo_->currentIndex() != 0) {
+    if (mergeModeCombo_->currentIndex() != 1) {
         state.insert(QStringLiteral("tableMergeMode"), mergeModeCombo_->currentIndex());
     }
     if (formulaModeCombo_->currentIndex() != 0) {
@@ -142,8 +143,9 @@ bool TableCompareDialog::restoreState(const QJsonObject& state, QString* error)
     recordSizeSpin_->setValue(state.value(QStringLiteral("tableRecordSizeMb")).toInt(1));
     maxDifferencesSpin_->setValue(state.value(QStringLiteral("tableMaxDifferences")).toInt(10000));
     stopAtMaxCheck_->setChecked(state.value(QStringLiteral("tableStopAtMaxDifferences")).toBool());
-    mergeModeCombo_->setCurrentIndex(qBound(0, state.value(QStringLiteral("tableMergeMode")).toInt(0), 1));
+    mergeModeCombo_->setCurrentIndex(qBound(0, state.value(QStringLiteral("tableMergeMode")).toInt(1), 1));
     formulaModeCombo_->setCurrentIndex(qBound(0, state.value(QStringLiteral("tableFormulaMode")).toInt(0), 1));
+    userTouchedHeader_ = true;
     const QString viewMode = state.value(QStringLiteral("tableViewMode")).toString();
     setViewMode(viewMode != QLatin1String("summary"));
     updateSortControls();
@@ -226,10 +228,17 @@ void TableCompareDialog::refreshXlsxSheets()
     QStringList rightSheets;
     const QString leftPathRaw = leftEdit_->text().trimmed();
     const QString rightPathRaw = rightEdit_->text().trimmed();
+    const bool pathsChanged = (leftPathRaw != lastSheetLeftPath_ || rightPathRaw != lastSheetRightPath_);
+    lastSheetLeftPath_ = leftPathRaw;
+    lastSheetRightPath_ = rightPathRaw;
+    if (pathsChanged && !restoring_) {
+        userTouchedHeader_ = false;
+    }
     const bool showSheetRow = xlsxcompare::isXlsxPath(leftPathRaw)
         || xlsxcompare::isXlsxPath(rightPathRaw)
         || htmltable::isHtmlPath(leftPathRaw)
         || htmltable::isHtmlPath(rightPathRaw);
+    if (sheetBar_) sheetBar_->setVisible(showSheetRow);
     if (xlsxSheetLabel_) xlsxSheetLabel_->setVisible(showSheetRow);
     if (rightSheetLabel_) rightSheetLabel_->setVisible(showSheetRow);
     xlsxSheetCombo_->setVisible(showSheetRow);
@@ -296,9 +305,30 @@ void TableCompareDialog::startCompare()
     options.dateTimeToleranceSeconds = dateTimeToleranceSpin_->value();
     options.mergeMode = mergeModeCombo_->currentData().toInt();
     options.formulaMode = formulaModeCombo_->currentData().toInt();
-    if ((leftXlsx && (!xlsxSheetCombo_->isEnabled() || !xlsxSheetCombo_->currentData().isValid()))
-        || (rightXlsx && (!rightSheetCombo_->isEnabled() || !rightSheetCombo_->currentData().isValid()))) {
+    if (leftPath != lastSheetLeftPath_ || rightPath != lastSheetRightPath_
+        || ((leftXlsx || leftHtml) && (!xlsxSheetCombo_->isEnabled() || !xlsxSheetCombo_->currentData().isValid()))
+        || ((rightXlsx || rightHtml) && (!rightSheetCombo_->isEnabled() || !rightSheetCombo_->currentData().isValid()))) {
         refreshXlsxSheets();
+    }
+    if (!userTouchedHeader_ && !restoring_ && !alignColumnsCheck_->isChecked()) {
+        const QString probeSheet = leftXlsx && xlsxSheetCombo_->isEnabled()
+            ? xlsxSheetCombo_->currentData().toString() : QString();
+        const int probeHtml = leftHtml && xlsxSheetCombo_->isEnabled()
+            ? xlsxSheetCombo_->currentData().toInt() : 0;
+        const QString headerKey = leftPath + QLatin1Char('|') + probeSheet
+            + QLatin1Char('|') + QString::number(probeHtml);
+        if (headerKey != lastAutoHeaderKey_) {
+            lastAutoHeaderKey_ = headerKey;
+            const bool detectedHeader = tableui::detectSmartHasHeader(
+                leftPath, static_cast<char>(delimiterCombo_->currentData().toInt()), probeSheet, probeHtml);
+            if (headerCheck_->isChecked() != detectedHeader) {
+                headerCheck_->blockSignals(true);
+                headerCheck_->setChecked(detectedHeader);
+                headerCheck_->blockSignals(false);
+                alignColumnsCheck_->setEnabled(detectedHeader && !busy());
+            }
+        }
+        options.hasHeader = headerCheck_->isChecked();
     }
     if (leftXlsx) {
         if (!xlsxSheetCombo_->isEnabled() || !xlsxSheetCombo_->currentData().isValid()) {
@@ -370,9 +400,13 @@ void TableCompareDialog::startCompare()
     options.maxEqualRows = options.maxDifferences;
     options.stopAfterMaxDifferences = stopAtMaxCheck_->isChecked();
 
+    const bool sameFiles = (leftPath == lastLeftPath_ && rightPath == lastRightPath_);
     lastLeftPath_ = leftPath;
     lastRightPath_ = rightPath;
     lastOptions_ = options;
+    if (!sameFiles) {
+        gridView_->clearResults();
+    }
     lastResult_ = tablecompare::TableCompareResult();
     lastLeftSnapshot_ = atomicwriter::FileSnapshot();
     lastRightSnapshot_ = atomicwriter::FileSnapshot();
@@ -570,6 +604,8 @@ void TableCompareDialog::comparisonCompleted(const tablecompare::TableCompareRes
             gridView_->selectFirstDifference();
         }
     }
+    tableui::syncNavigationBar(gridView_, pairedResults_, gridMode_,
+                               lastResult_.progress.differencesFound, lastResult_.ok);
     updateFilterCount();
     updateCellDetail();
     progressBar_->setRange(0, 1000);

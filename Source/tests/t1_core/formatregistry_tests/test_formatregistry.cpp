@@ -96,6 +96,20 @@ void FormatRegistryTests::stateReset()
              QStringLiteral("text"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.reg"), QStringLiteral("b.txt")),
              QStringLiteral("text"));
+    // v6.6.0-1: .docx/.pdf/.jsonc route to text, .svg routes to image
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.docx"), QStringLiteral("b.docx")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.pdf"), QStringLiteral("b.pdf")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.docx"), QStringLiteral("b.txt")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.jsonc"), QStringLiteral("b.jsonc")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.svg"), QStringLiteral("b.svg")),
+             QStringLiteral("image"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.svg"), QStringLiteral("b.png")),
+             QStringLiteral("image"));
+    QVERIFY(formatregistry::fileDialogFilter(QStringLiteral("picture")).contains(QStringLiteral("*.svg")));
     {
         QTemporaryDir sampleDir;
         QVERIFY(sampleDir.isValid());

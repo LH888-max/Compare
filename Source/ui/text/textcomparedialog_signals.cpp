@@ -110,6 +110,7 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
             const bool rightMod = rightPreview_->document()->isModified();
             std::swap(inlineLeftSnapshot_, inlineRightSnapshot_);
             std::swap(comparedLeftPath_, comparedRightPath_);
+            std::swap(leftEncodingOverride_, rightEncodingOverride_);
             const QString leftPath = pathText(leftEdit_);
             setPathText(leftEdit_, pathText(rightEdit_));
             setPathText(rightEdit_, leftPath);
@@ -119,17 +120,18 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
             const QString leftMeta = leftMetadataLabel_->text();
             leftMetadataLabel_->setText(rightMetadataLabel_->text());
             rightMetadataLabel_->setText(leftMeta);
-            encodingLabel_->setText(encodingCapsuleText(pathText(leftEdit_), pathText(rightEdit_)));
+            encodingLabel_->setText(encodingCapsuleText(
+                pathText(leftEdit_), pathText(rightEdit_),
+                leftEncodingOverride_, rightEncodingOverride_));
             runInlineRecompare(true, false, true);
             return;
         }
         const QString leftPath = pathText(leftEdit_);
+        std::swap(leftEncodingOverride_, rightEncodingOverride_);
         setPathText(leftEdit_, pathText(rightEdit_));
         setPathText(rightEdit_, leftPath);
         rememberCurrentPaths();
-        leftMetadataLabel_->setText(fileMetadataText(pathText(leftEdit_)));
-        rightMetadataLabel_->setText(fileMetadataText(pathText(rightEdit_)));
-        encodingLabel_->setText(encodingCapsuleText(pathText(leftEdit_), pathText(rightEdit_)));
+        refreshEncodingLabels();
         if (comparisonAvailable_) {
             startCompare();
         }
@@ -182,22 +184,22 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
     connect(leftEdit_->lineEdit(), &QLineEdit::editingFinished, this, [this]() {
         rememberPath(leftEdit_, pathText(leftEdit_));
         leftEdit_->lineEdit()->setCursorPosition(0);
-        leftMetadataLabel_->setText(fileMetadataText(pathText(leftEdit_)));
+        refreshEncodingLabels();
     });
     connect(rightEdit_->lineEdit(), &QLineEdit::editingFinished, this, [this]() {
         rememberPath(rightEdit_, pathText(rightEdit_));
         rightEdit_->lineEdit()->setCursorPosition(0);
-        rightMetadataLabel_->setText(fileMetadataText(pathText(rightEdit_)));
+        refreshEncodingLabels();
     });
     connect(leftEdit_, &QComboBox::activated, this, [this](int) {
         rememberPath(leftEdit_, pathText(leftEdit_));
         leftEdit_->lineEdit()->setCursorPosition(0);
-        leftMetadataLabel_->setText(fileMetadataText(pathText(leftEdit_)));
+        refreshEncodingLabels();
     });
     connect(rightEdit_, &QComboBox::activated, this, [this](int) {
         rememberPath(rightEdit_, pathText(rightEdit_));
         rightEdit_->lineEdit()->setCursorPosition(0);
-        rightMetadataLabel_->setText(fileMetadataText(pathText(rightEdit_)));
+        refreshEncodingLabels();
     });
     if (QAbstractItemView* lv = leftEdit_->view()) {
         connect(lv, &QAbstractItemView::clicked, this, [this](const QModelIndex&) {

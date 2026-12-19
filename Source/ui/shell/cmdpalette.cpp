@@ -16,6 +16,15 @@ QString zh(const char* value)
     return QString::fromUtf8(value);
 }
 
+bool isSubsequence(const QString& needle, const QString& haystack)
+{
+    int ni = 0;
+    for (int hi = 0; hi < haystack.size() && ni < needle.size(); ++hi) {
+        if (haystack.at(hi) == needle.at(ni)) ++ni;
+    }
+    return ni == needle.size();
+}
+
 bool matchesQuery(const CmdItem& item, const QString& needle)
 {
     if (needle.isEmpty()) return true;
@@ -25,7 +34,9 @@ bool matchesQuery(const CmdItem& item, const QString& needle)
                               + item.shortcut).toLower();
     const QStringList terms = needle.split(QLatin1Char(' '), Qt::SkipEmptyParts);
     for (const QString& term : terms) {
-        if (!haystack.contains(term)) return false;
+        if (!haystack.contains(term) && !(term.size() >= 2 && isSubsequence(term, haystack))) {
+            return false;
+        }
     }
     return true;
 }

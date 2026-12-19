@@ -237,9 +237,16 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     touchButton_->setVisible(false);
     modifiedTimeToleranceSpin_->setRange(0, 315360000);
     modifiedTimeToleranceSpin_->setSuffix(text(" 秒"));
-    exactCheck_->setChecked(true);
+    modifiedTimeToleranceSpin_->setValue(2);
+    modifiedTimeCheck_->setChecked(true);
+    exactCheck_->setChecked(false);
     hiddenCheck_->setChecked(true);
     emptyDirsCheck_->setChecked(false);
+    contentCompareButton_ = new QPushButton(text("内容比对"), this);
+    contentCompareButton_->setObjectName(QStringLiteral("folderContentCompareButton"));
+    contentCompareButton_->setCheckable(true);
+    contentCompareButton_->setChecked(false);
+    contentCompareButton_->setToolTip(text("开启后逐字节精确比对文件内容（默认按大小+修改时间 2 秒容差快速比较）"));
     filterCombo_->addItem(text("全部"));
     filterCombo_->addItem(text("仅差异和单侧"));
     filterCombo_->addItem(text("仅相同"));
@@ -379,6 +386,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     controls->addButton(sameButton_, ResponsiveCommandBar::Essential);
     pairedResults_->attachNav(controls);
     controls->addButton(structureButton_, ResponsiveCommandBar::Secondary);
+    controls->addButton(contentCompareButton_, ResponsiveCommandBar::Secondary);
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(filtersButton_, ResponsiveCommandBar::Secondary);
     controls->addButton(expandButton_, ResponsiveCommandBar::WideOnly);
@@ -391,6 +399,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
 
     pairedResults_->setProperty("sessionSection", QStringLiteral("content"));
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
+        view->verticalHeader()->setDefaultSectionSize(22);
         view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
         view->setColumnWidth(0, 82);
@@ -585,6 +594,29 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     connect(syncAcceptButton_, &QPushButton::clicked, this, &FolderCompareDialog::acceptSyncPreview);
     connect(syncCancelPreviewButton_, &QPushButton::clicked, this, &FolderCompareDialog::cancelSyncPreview);
     connect(syncNowButton_, &QPushButton::clicked, this, &FolderCompareDialog::executeSyncPreview);
+    connect(contentCompareButton_, &QPushButton::clicked, this, [this](bool checked) {
+        if (exactCheck_->isChecked() != checked) {
+            exactCheck_->setChecked(checked);
+        }
+        if (!leftRoot_.isEmpty() && !rightRoot_.isEmpty() && !busy()) {
+            startCompare();
+        }
+    });
+    connect(exactCheck_, &QCheckBox::toggled, this, [this](bool checked) {
+        if (contentCompareButton_ && contentCompareButton_->isChecked() != checked) {
+            contentCompareButton_->setChecked(checked);
+        }
+    });
+    connect(modifiedTimeToleranceSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int) {
+        model_->setTimestampToleranceMs(syncToleranceMs());
+        if (statusSpine_) statusSpine_->update();
+        if (syncPanel_->isVisible()) updateSyncPreview();
+    });
+    connect(ignoreDstCheck_, &QCheckBox::toggled, this, [this](bool checked) {
+        model_->setIgnoreDstHour(checked);
+        if (statusSpine_) statusSpine_->update();
+        if (syncPanel_->isVisible()) updateSyncPreview();
+    });
     connect(advancedButton_, &QToolButton::toggled, this, [this](bool checked) {
         advancedWidget_->setVisible(checked);
         if (QWidget* advancedRow = advancedWidget_->parentWidget()) {

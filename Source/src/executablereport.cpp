@@ -73,6 +73,18 @@ bool saveExecutableReportCsv(const QString& path,
                        << csvField(hasLeft == hasRight && leftValue == rightValue
                                        ? text("相同") : text("不同")) << '\n';
             }
+            for (const SymbolDifference& s : result.exportDifferences) {
+                stream << csvField(text("导出符号: ") + s.symbol) << ','
+                       << csvField(s.leftValue.isEmpty() ? text("(缺失)") : s.leftValue) << ','
+                       << csvField(s.rightValue.isEmpty() ? text("(缺失)") : s.rightValue) << ','
+                       << csvField(text("不同")) << '\n';
+            }
+            for (const SymbolDifference& s : result.importDifferences) {
+                stream << csvField(text("导入函数 [") + s.group + text("]: ") + s.symbol) << ','
+                       << csvField(s.leftValue.isEmpty() ? text("(缺失)") : s.leftValue) << ','
+                       << csvField(s.rightValue.isEmpty() ? text("(缺失)") : s.rightValue) << ','
+                       << csvField(text("不同")) << '\n';
+            }
             stream.flush();
             if (stream.status() != QTextStream::Ok) {
                 if (streamErr) *streamErr = text("写入流失败。");

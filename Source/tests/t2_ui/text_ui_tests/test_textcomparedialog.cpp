@@ -1483,10 +1483,21 @@ int main(int argc, char* argv[])
         rightPreview->document()->findBlockByNumber(4)));
     toggleBookmark4Action->trigger();
     app.processEvents();
+    failures += !require(dialog.textBookmarks().size() == 2
+                         && dialog.textBookmarks().at(0).first == 3
+                         && dialog.textBookmarks().at(0).second == quint64(5)
+                         && dialog.textBookmarks().at(1).first == 4
+                         && dialog.textBookmarks().at(1).second == quint64(2),
+                         "bookmarks should record true file line numbers even across alignment placeholders");
+    leftPreview->setFocus();
+    leftPreview->setTextCursor(QTextCursor(
+        leftPreview->document()->findBlockByNumber(4)));
+    toggleBookmark4Action->trigger();
+    app.processEvents();
     failures += !require(dialog.textBookmarks().size() == 1
                          && dialog.textBookmarks().constFirst().first == 4
                          && dialog.textBookmarks().constFirst().second == quint64(5),
-                         "both sides of an aligned row should share one comparison-line bookmark");
+                         "toggling a new bookmark on the same true file line should replace the existing one");
     clearBookmarksAction->trigger();
     app.processEvents();
     filterAll->click();
@@ -1561,8 +1572,7 @@ int main(int argc, char* argv[])
     nextDifference->click();
     app.processEvents();
     failures += !require(dialog.textBookmarks().size() == 1
-                          && dialog.textBookmarks().constFirst().second
-                                 == static_cast<quint64>(alignedSourceBlock + 1)
+                          && dialog.textBookmarks().constFirst().second == quint64(6)
                           && filterDifferences->isChecked()
                           && visibleBlockCount(leftPreview) == visibleBlockCount(rightPreview)
                           && position->text().contains(QString::fromUtf8("差异"))
@@ -2683,8 +2693,8 @@ int main(int argc, char* argv[])
 
         if (clipIgnoreCase) clipIgnoreCase->setChecked(true);
         app.processEvents();
-        failures += !require(clipState && clipState->text() == QString::fromUtf8("相同"),
-                             "toggling ignore-case in clipboard mode should immediately recompare");
+        failures += !require(clipState && clipState->text() == QString::fromUtf8("仅次要差异"),
+                             "toggling ignore-case in clipboard mode should immediately recompare as minor-only");
 
         if (clipIgnoreCase) clipIgnoreCase->setChecked(false);
         app.processEvents();
@@ -2767,9 +2777,9 @@ int main(int argc, char* argv[])
 
         failures += !require(leadCheck && innerCheck && trailCheck && eolCheck
                              && commentCheck && orphanCheck && regexEdit && minorBtn && minorState
-                             && minorBtn->isEnabled() && minorBtn->isCheckable() && minorBtn->isChecked()
+                             && minorBtn->isEnabled() && minorBtn->isCheckable() && !minorBtn->isChecked()
                              && orphanCheck->isChecked(),
-                             "F1a-3 granular rules controls and minor toggle should exist with safe defaults");
+                             "F1a-3 granular rules controls and minor toggle should exist with hideMinor OFF by default");
 
         minorDialog.setBufferText(
             false, QStringLiteral("2026-12-01 int x = 1; // old\n"), true);
@@ -2781,13 +2791,18 @@ int main(int argc, char* argv[])
             QMetaObject::invokeMethod(regexEdit, "editingFinished");
         }
         app.processEvents();
+        failures += !require(minorState && minorState->text() == QString::fromUtf8("仅次要差异"),
+                             "default unchecked minor filter should reveal unimportant differences as minor-only");
+
+        if (minorBtn) minorBtn->setChecked(true);
+        app.processEvents();
         failures += !require(minorState && minorState->text() == QString::fromUtf8("相同"),
-                             "comments + regex rules with minor hidden should compare equal");
+                             "checking minor filter should treat comments + regex differences as equal");
 
         if (minorBtn) minorBtn->setChecked(false);
         app.processEvents();
         failures += !require(minorState && minorState->text() == QString::fromUtf8("仅次要差异"),
-                             "unchecking minor filter should reveal unimportant differences as minor-only");
+                             "unchecking minor filter should reveal unimportant differences again");
 
         const texttask::TextSessionState minorSession = minorDialog.sessionState();
         TextCompareDialog minorRestored(emptyPath, emptyPath);
@@ -3493,6 +3508,81 @@ int main(int argc, char* argv[])
         failures += !require(wrapSyncOk,
                              "soft-wrap visual height sync must align top/bottom rows and keep last wrapped block reachable via matching scroll range");
         wrapDlg.hide();
+    }
+
+    // v6.6.0-1 Track 3 regressions: multi-line /* */ syntax highlight no crash, super-long JS truncation,
+    // Windows-1252 equal file visible + accurate encoding + non-overlapping gutter, and manual encoding switch.
+    {
+        const QString jsL = directory.filePath(QStringLiteral("minified_l.js"));
+        const QString jsR = directory.filePath(QStringLiteral("minified_r.js"));
+        const QByteArray longBody = QByteArray("var a=1;").repeated(7000);
+        writeFile(jsL, "/*\n * license line\n */\n" + longBody + "var end=1;\n");
+        writeFile(jsR, "/*\n * license line\n */\n" + longBody + "var end=2;\n");
+
+        TextCompareDialog jsDlg(jsL, jsR);
+        jsDlg.resize(960, 620);
+        jsDlg.show();
+        jsDlg.recompare();
+        failures += !require(QTest::qWaitFor([&jsDlg]() { return !jsDlg.isComparisonRunning(); }, 5000),
+                             "multi-line block comment + 56KB single-line JS comparison should finish cleanly without crash");
+        app.processEvents();
+        auto* jsLeft = jsDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+        auto* jsLineArea = jsDlg.findChild<QWidget*>(QStringLiteral("textLeftLineNumbers"));
+        failures += !require(jsLeft && jsLeft->isReadOnly()
+                             && jsLeft->toPlainText().contains(QString::fromUtf8("预览已截断"))
+                             && jsLeft->document()->blockCount() >= 4,
+                             "super-long JS preview should truncate safely in read-only mode");
+        failures += !require(jsLineArea && jsLeft
+                             && jsLineArea->geometry().right() < jsLeft->viewport()->geometry().left(),
+                             "line number gutter must not overlap viewport text edge under production QSS");
+        jsDlg.hide();
+
+        // Equal Windows-1252 file must render text (not blank placeholder) and report Windows-1252 (not UTF-8)
+        const QString w1252L = directory.filePath(QStringLiteral("win1252_l.log"));
+        const QString w1252R = directory.filePath(QStringLiteral("win1252_r.log"));
+        const QByteArray w1252Bytes("caf\xE9 100\xB0" "C \x93" "ok\x94\r\nline two\r\n");
+        writeFile(w1252L, w1252Bytes);
+        writeFile(w1252R, w1252Bytes);
+        TextCompareDialog wDlg(w1252L, w1252R);
+        wDlg.resize(960, 620);
+        wDlg.show();
+        wDlg.recompare();
+        failures += !require(QTest::qWaitFor([&wDlg]() { return !wDlg.isComparisonRunning(); }, 5000),
+                             "equal Windows-1252 comparison should finish");
+        app.processEvents();
+        auto* wLeft = wDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+        auto* wEnc = wDlg.findChild<QLabel*>(QStringLiteral("textEncodingCapsule"));
+        auto* wMeta = wDlg.findChild<QLabel*>(QStringLiteral("textLeftMetadata"));
+        auto* wState = wDlg.findChild<QLabel*>(QStringLiteral("textComparisonState"));
+        failures += !require(wLeft && !wLeft->toPlainText().isEmpty()
+                             && wLeft->toPlainText().contains(QString::fromUtf8("café"))
+                             && wState && wState->text() == QString::fromUtf8("相同")
+                             && wEnc && wEnc->text() == QStringLiteral("Windows-1252")
+                             && wMeta && wMeta->text().contains(QStringLiteral("Windows-1252")),
+                             "equal Windows-1252 file must display decoded content and report Windows-1252 encoding");
+
+        // Manual encoding switcher should override encoding, recompare, and round-trip via workflowSessionState
+        auto* encBtn = wDlg.findChild<QToolButton*>(QStringLiteral("textEncodingButton"));
+        auto* forceGb = wDlg.findChild<QAction*>(QStringLiteral("textEncodingBothGb18030"));
+        failures += !require(encBtn && forceGb, "manual encoding switcher button and actions should exist");
+        forceGb->trigger();
+        failures += !require(QTest::qWaitFor([&wDlg]() { return !wDlg.isComparisonRunning(); }, 5000),
+                             "manual encoding override should trigger recompare");
+        app.processEvents();
+        const QJsonObject encState = wDlg.workflowSessionState();
+        failures += !require(wEnc && wEnc->text() == QStringLiteral("GB18030")
+                             && encState.value(QStringLiteral("textLeftEncoding")).toString()
+                                 == QStringLiteral("gb18030")
+                             && encState.value(QStringLiteral("textRightEncoding")).toString()
+                                 == QStringLiteral("gb18030"),
+                             "manual encoding override should update capsule and persist in session state");
+        TextCompareDialog wRestored{QString(), QString()};
+        QString encErr;
+        failures += !require(wRestored.restoreWorkflowSessionState(encState, &encErr)
+                             && wRestored.sessionState().options.leftEncodingOverride
+                                 == QStringLiteral("gb18030"),
+                             "restoreWorkflowSessionState should round-trip manual encoding overrides");
+        wDlg.hide();
     }
 
     if (failures == 0) {

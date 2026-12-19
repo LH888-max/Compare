@@ -346,27 +346,17 @@ ImageMetadata readImageMetadata(const QString& path, const QImage& decodedHint)
     }
     meta.fileSize = fi.size();
 
-    QImageReader reader(path);
-    reader.setAutoTransform(true);
-    const QByteArray fmt = reader.format();
+    QImageReader countProbe(path);
+    meta.pageCount = qMax(1, countProbe.imageCount());
+    const QByteArray fmt = QImageReader::imageFormat(path);
     if (!fmt.isEmpty()) {
         meta.format = QString::fromLatin1(fmt).toUpper();
     }
-    QSize sz = reader.size();
-    if (sz.isValid() && (reader.transformation() & QImageIOHandler::TransformationRotate90)) {
-        sz.transpose();
-    }
-    if (sz.isValid()) {
-        meta.width = sz.width();
-        meta.height = sz.height();
-        meta.valid = true;
-    }
+    const auto imgTransform = QImageReader(path).transformation();
     if (!decodedHint.isNull()) {
-        if (!meta.valid) {
-            meta.width = decodedHint.width();
-            meta.height = decodedHint.height();
-            meta.valid = true;
-        }
+        meta.width = decodedHint.width();
+        meta.height = decodedHint.height();
+        meta.valid = true;
         meta.bitDepth = decodedHint.depth();
         meta.hasAlpha = decodedHint.hasAlphaChannel();
         meta.pixelFormat = formatName(decodedHint.format());
@@ -376,8 +366,22 @@ ImageMetadata readImageMetadata(const QString& path, const QImage& decodedHint)
         if (decodedHint.dotsPerMeterY() > 0) {
             meta.dpiY = qRound(decodedHint.dotsPerMeterY() * 0.0254);
         }
-    } else if (reader.imageFormat() != QImage::Format_Invalid) {
-        meta.pixelFormat = formatName(reader.imageFormat());
+    } else {
+        QImageReader reader(path);
+        reader.setAutoTransform(true);
+        QSize sz = reader.size();
+        if (sz.isValid() && (imgTransform & QImageIOHandler::TransformationRotate90)) {
+            sz.transpose();
+        }
+        if (sz.isValid()) {
+            meta.width = sz.width();
+            meta.height = sz.height();
+            meta.valid = true;
+        }
+        QImageReader fmtReader(path);
+        if (fmtReader.imageFormat() != QImage::Format_Invalid) {
+            meta.pixelFormat = formatName(fmtReader.imageFormat());
+        }
     }
 
     // Bounded header read (<= 256 KiB) for EXIF & ICC extraction
@@ -388,13 +392,12 @@ ImageMetadata readImageMetadata(const QString& path, const QImage& decodedHint)
         parseExifFromBuffer(header, &meta);
         parseColorSpaceFromBuffer(header, &meta);
     }
-    if (meta.exifOrientation.isEmpty() && reader.transformation() != QImageIOHandler::TransformationNone) {
-        const auto t = reader.transformation();
-        if (t == QImageIOHandler::TransformationRotate90) meta.exifOrientation = text("顺时针 90° (6)");
-        else if (t == QImageIOHandler::TransformationRotate180) meta.exifOrientation = text("旋转 180° (3)");
-        else if (t == QImageIOHandler::TransformationRotate270) meta.exifOrientation = text("逆时针 90° (8)");
-        else if (t == QImageIOHandler::TransformationMirror) meta.exifOrientation = text("水平翻转 (2)");
-        else if (t == QImageIOHandler::TransformationFlip) meta.exifOrientation = text("垂直翻转 (4)");
+    if (meta.exifOrientation.isEmpty() && imgTransform != QImageIOHandler::TransformationNone) {
+        if (imgTransform == QImageIOHandler::TransformationRotate90) meta.exifOrientation = text("顺时针 90° (6)");
+        else if (imgTransform == QImageIOHandler::TransformationRotate180) meta.exifOrientation = text("旋转 180° (3)");
+        else if (imgTransform == QImageIOHandler::TransformationRotate270) meta.exifOrientation = text("逆时针 90° (8)");
+        else if (imgTransform == QImageIOHandler::TransformationMirror) meta.exifOrientation = text("水平翻转 (2)");
+        else if (imgTransform == QImageIOHandler::TransformationFlip) meta.exifOrientation = text("垂直翻转 (4)");
     }
     return meta;
 }

@@ -2442,16 +2442,24 @@ void WorksheetPrivate::loadXmlSheetData(QXmlStreamReader &reader)
                             }
 
                         } else if (reader.name() == QLatin1String("is")) {
+                            QString inlineText;
+                            int rPhDepth = 0;
                             while (!reader.atEnd() &&
                                    !(reader.name() == QLatin1String("is") &&
                                      reader.tokenType() == QXmlStreamReader::EndElement)) {
-                                if (reader.readNextStartElement()) {
-                                    //: Todo, add rich text read support
-                                    if (reader.name() == QLatin1String("t")) {
-                                        cell->d_func()->value = reader.readElementText();
+                                const auto tok = reader.readNext();
+                                if (tok == QXmlStreamReader::StartElement) {
+                                    if (reader.name() == QLatin1String("rPh")) {
+                                        ++rPhDepth;
+                                    } else if (rPhDepth == 0 && reader.name() == QLatin1String("t")) {
+                                        inlineText += reader.readElementText(QXmlStreamReader::IncludeChildElements);
                                     }
+                                } else if (tok == QXmlStreamReader::EndElement
+                                           && reader.name() == QLatin1String("rPh") && rPhDepth > 0) {
+                                    --rPhDepth;
                                 }
                             }
+                            cell->d_func()->value = inlineText;
                         } else if (reader.name() == QLatin1String("extLst")) {
                             // skip extLst element
                             while (!reader.atEnd() &&
@@ -2464,14 +2472,24 @@ void WorksheetPrivate::loadXmlSheetData(QXmlStreamReader &reader)
                 }
 
                 cellTable.setValue(pos.row(), pos.column(), cell);
+                if (pos.row() > 0 && pos.column() > 0) {
+                    if (dimension.firstRow() <= 0 || pos.row() < dimension.firstRow())
+                        dimension.setFirstRow(pos.row());
+                    if (dimension.lastRow() < pos.row())
+                        dimension.setLastRow(pos.row());
+                    if (dimension.firstColumn() <= 0 || pos.column() < dimension.firstColumn())
+                        dimension.setFirstColumn(pos.column());
+                    if (dimension.lastColumn() < pos.column())
+                        dimension.setLastColumn(pos.column());
+                }
             }
         }
     }
 
-    if (dimension.lastRow() < row_num)
+    if (row_num > 0 && dimension.lastRow() < row_num)
         dimension.setLastRow(row_num);
 
-    if (dimension.lastColumn() < col_num)
+    if (col_num > 0 && dimension.lastColumn() < col_num)
         dimension.setLastColumn(col_num);
 }
 

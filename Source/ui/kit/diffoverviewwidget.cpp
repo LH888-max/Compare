@@ -6,6 +6,7 @@
 #include <QPainter>
 #include <QPaintEvent>
 #include <QPolygon>
+#include <QToolTip>
 #include <QVariant>
 
 #include <algorithm>
@@ -26,6 +27,7 @@ DiffOverviewWidget::DiffOverviewWidget(QWidget* parent)
 {
     setMinimumWidth(28);
     setMaximumWidth(42);
+    setMouseTracking(true);
     setCursor(Qt::OpenHandCursor);
     setAccessibleName(QString::fromUtf8("二进制差异概览"));
     setToolTip(QString::fromUtf8("差异概览：点击差异可跳转，拖动灰色视口可连续浏览文件"));
@@ -162,7 +164,7 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
         painter.fillRect(QRect(lane.left() + 2, y, lane.width() - 3, h), color);
     }
 
-    painter.setPen(QPen(colors.color(QPalette::Highlight), 3));
+    painter.setPen(QPen(QColor(0x7d, 0x5b, 0xd6), 3));
     for (int i = 0; i < bookmarks_.size(); ++i) {
         const int y = yAtOffset(bookmarks_.at(i));
         painter.drawLine(lane.left() - 3, y, lane.right() + 3, y);
@@ -210,6 +212,20 @@ void DiffOverviewWidget::mousePressEvent(QMouseEvent* event)
 void DiffOverviewWidget::mouseMoveEvent(QMouseEvent* event)
 {
     if (!pointerPressed_ || !(event->buttons() & Qt::LeftButton)) {
+        const int hovered = differenceAtY(event->pos().y());
+        if (hovered >= 0 && hovered < differences_.size()) {
+            const bincompare::DifferenceRange& d = differences_.at(hovered);
+            const bool lineBased = property("textOverviewLineBased").toBool();
+            const QString tip = lineBased
+                ? QString::fromUtf8("差异 %1 / %2 · 第 %3 行（%4 行）")
+                      .arg(hovered + 1).arg(differences_.size())
+                      .arg(d.offsetA + 1).arg(qMax<quint64>(1, d.length))
+                : QString::fromUtf8("差异 %1 / %2 · 偏移 0x%3 · %4 字节")
+                      .arg(hovered + 1).arg(differences_.size())
+                      .arg(QString::number(d.offsetA, 16).toUpper())
+                      .arg(d.length);
+            QToolTip::showText(event->globalPosition().toPoint(), tip, this);
+        }
         return;
     }
     if (!draggingViewport_) {

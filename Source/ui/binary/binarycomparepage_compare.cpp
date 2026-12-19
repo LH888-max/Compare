@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -311,11 +312,9 @@ void BinaryComparePage::invalidateEdit()
     rightHexEdit_->setFirstOffset(rightOffset);
     leftHexEdit_->setCurrentRange(0, 0);
     rightHexEdit_->setCurrentRange(0, 0);
-    searchPattern_.clear();
-    searchMask_.clear();
-    searchPath_.clear();
-    searchDescription_.clear();
     hasSearchResult_ = false;
+    searchSnapDir_.reset();
+    searchSnapPath_.clear();
     hasCurrentLogicalOffset_ = false;
     progressBar_->setValue(0);
     comparedLabel_->setText(text("-"));
@@ -383,7 +382,7 @@ void BinaryComparePage::startRecompare()
         const QString temporaryError = recompareTempDir_->errorString();
         delete recompareTempDir_;
         recompareTempDir_ = nullptr;
-        statusLabel_->setText(text("无法创建动态重比临时目录：") + temporaryError);
+        statusLabel_->setText(text("无法创建对比临时目录：") + temporaryError);
         return;
     }
 
@@ -393,7 +392,7 @@ void BinaryComparePage::startRecompare()
             || !rightHexEdit_->writeSnapshot(snapshotB, &error)) {
         delete recompareTempDir_;
         recompareTempDir_ = nullptr;
-        statusLabel_->setText(text("无法准备动态重比快照：") + error);
+        statusLabel_->setText(text("无法准备对比临时文件：") + error);
         return;
     }
 
@@ -686,21 +685,28 @@ void BinaryComparePage::updateBinaryInfo()
         if (!info.exists() || !info.isFile()) {
             return emptyText + text(" · 文件不存在");
         }
-        const QString modified = info.lastModified().toString(QStringLiteral("yyyy/M/d h:mm:ss AP"));
+        const QString modified = info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
         const QString lineBytes = lineBytesEdit_->text().trimmed().isEmpty()
             ? QStringLiteral("16")
             : lineBytesEdit_->text().trimmed();
         return modified
             + text("   ")
-            + QString::number(info.size())
-            + text(" 字节   二进制   ")
+            + formatBytes(static_cast<quint64>(info.size()))
+            + text("   二进制   ")
             + lineBytes
             + text(" 字节/行");
     };
-    leftPaneInfoLabel_->setText(describeFile(
-        leftFileEdit_->text(), text("A：选择文件后显示时间、大小和行宽")));
-    rightPaneInfoLabel_->setText(describeFile(
-        rightFileEdit_->text(), text("B：选择文件后显示时间、大小和行宽")));
-    leftPaneInfoLabel_->setToolTip(leftPaneInfoLabel_->text());
-    rightPaneInfoLabel_->setToolTip(rightPaneInfoLabel_->text());
+    const auto describeTooltip = [this](const QString& path, const QString& summary) {
+        const QFileInfo info(path.trimmed());
+        if (!info.exists() || !info.isFile()) return summary;
+        return summary + text("（精确 %1 字节）").arg(QLocale().toString(info.size()));
+    };
+    const QString leftDesc = describeFile(
+        leftFileEdit_->text(), text("A：选择文件后显示时间、大小和行宽"));
+    const QString rightDesc = describeFile(
+        rightFileEdit_->text(), text("B：选择文件后显示时间、大小和行宽"));
+    leftPaneInfoLabel_->setText(leftDesc);
+    rightPaneInfoLabel_->setText(rightDesc);
+    leftPaneInfoLabel_->setToolTip(describeTooltip(leftFileEdit_->text(), leftDesc));
+    rightPaneInfoLabel_->setToolTip(describeTooltip(rightFileEdit_->text(), rightDesc));
 }
