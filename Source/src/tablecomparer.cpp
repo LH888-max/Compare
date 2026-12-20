@@ -28,8 +28,12 @@ using detail::fieldText;
 using detail::fieldsEqual;
 using detail::fieldsPreview;
 using detail::fillBuffer;
+using detail::findKeyResync;
 using detail::findResync;
+using detail::fieldsEquivalent;
 using detail::isIgnoredColumn;
+using detail::keyToleranceActive;
+using detail::keysEquivalent;
 using detail::normalizedField;
 using detail::text;
 
@@ -57,6 +61,8 @@ TableCompareOptions::TableCompareOptions()
       xlsxSheetName(),
       leftSheetName(),
       rightSheetName(),
+      leftSheetMissing(false),
+      rightSheetMissing(false),
       leftHtmlTable(0),
       rightHtmlTable(0),
       mergeMode(1),
@@ -65,7 +71,7 @@ TableCompareOptions::TableCompareOptions()
       sortMemoryBytes(64ll * 1024ll * 1024ll),
       lookaheadRecords(16),
       maxRecordBytes(1024ll * 1024ll),
-      maxDifferences(10000),
+      maxDifferences(100000),
       maxEqualRows(0),
       stopAfterMaxDifferences(true)
 {
@@ -139,6 +145,8 @@ TableCompareResult compareTables(const QString& pathA,
         return result;
     }
     const QVector<int> keyColumns = effectiveKeyColumns(options);
+    const bool tolerantKeys = !keyColumns.isEmpty()
+        && keyToleranceActive(keyColumns, options);
     if (options.sortByKeyColumns && keyColumns.isEmpty()) {
         result.error = text("按关键列外部排序需要至少一个关键列。");
         return result;
@@ -462,6 +470,130 @@ TableCompareResult compareTables(const QString& pathA,
             }
         }
 
+        if (tolerantKeys) {
+            const int window = qMax(1, options.lookaheadRecords + 1);
+            QVector<TableRecord> leftRecords;
+            QVector<TableRecord> rightRecords;
+            bool leftAtEnd = leftRun == 0;
+            bool rightAtEnd = rightRun == 0;
+            const auto fillBuffers = [&]() -> bool {
+                while (!leftAtEnd && leftRecords.size() < window) {
+                    TableRecord record;
+                    bool atEnd = false;
+                    if (!leftRun->read(&record, &atEnd, &result.error)) {
+                        return false;
+                    }
+                    leftAtEnd = atEnd;
+                    if (!atEnd) {
+                        leftRecords.append(record);
+                    }
+                }
+                while (!rightAtEnd && rightRecords.size() < window) {
+                    TableRecord record;
+                    bool atEnd = false;
+                    if (!rightRun->read(&record, &atEnd, &result.error)) {
+                        return false;
+                    }
+                    rightAtEnd = atEnd;
+                    if (!atEnd) {
+                        rightRecords.append(record);
+                    }
+                }
+                return true;
+            };
+            if (!fillBuffers()) {
+                delete leftRun;
+                delete rightRun;
+                updateProgress();
+                return result;
+            }
+
+            quint64 recordsCompared = 0;
+            while ((!leftRecords.isEmpty() || !rightRecords.isEmpty())
+                   && !(result.maxDifferencesReached && options.stopAfterMaxDifferences)) {
+                if (shouldCancel && shouldCancel()) {
+                    result.canceled = true;
+                    delete leftRun;
+                    delete rightRun;
+                    updateProgress();
+                    return result;
+                }
+                if (leftRecords.isEmpty()) {
+                    appendDifference(RightOnly, 0, &rightRecords.first());
+                    rightRecords.removeFirst();
+                } else if (rightRecords.isEmpty()) {
+                    appendDifference(LeftOnly, &leftRecords.first(), 0);
+                    leftRecords.removeFirst();
+                } else if (keysEquivalent(leftRecords.first(), rightRecords.first(),
+                                          keyColumns, options)) {
+                    if (!fieldsEqual(leftRecords.first().fields, rightRecords.first().fields,
+                                     options)) {
+                        appendDifference(Modified, &leftRecords.first(), &rightRecords.first());
+                    } else {
+                        appendEqual(&leftRecords.first(), &rightRecords.first());
+                    }
+                    leftRecords.removeFirst();
+                    rightRecords.removeFirst();
+                } else {
+                    int leftIndex = -1;
+                    int rightIndex = -1;
+                    if (findKeyResync(leftRecords, rightRecords, keyColumns, options,
+                                      &leftIndex, &rightIndex)) {
+                        // Emit the unmatched prefix in key order; the matched heads
+                        // remain and pair on the next iteration.
+                        int remainingLeft = leftIndex;
+                        int remainingRight = rightIndex;
+                        while (remainingLeft > 0 || remainingRight > 0) {
+                            if (remainingLeft == 0) {
+                                appendDifference(RightOnly, 0, &rightRecords.first());
+                                rightRecords.removeFirst();
+                                --remainingRight;
+                            } else if (remainingRight == 0
+                                       || leftRecords.first().matchKey
+                                              <= rightRecords.first().matchKey) {
+                                appendDifference(LeftOnly, &leftRecords.first(), 0);
+                                leftRecords.removeFirst();
+                                --remainingLeft;
+                            } else {
+                                appendDifference(RightOnly, 0, &rightRecords.first());
+                                rightRecords.removeFirst();
+                                --remainingRight;
+                            }
+                            if ((++recordsCompared & 1023ull) == 0) {
+                                updateProgress();
+                            }
+                        }
+                    } else if (leftRecords.first().matchKey
+                               < rightRecords.first().matchKey) {
+                        appendDifference(LeftOnly, &leftRecords.first(), 0);
+                        leftRecords.removeFirst();
+                    } else {
+                        appendDifference(RightOnly, 0, &rightRecords.first());
+                        rightRecords.removeFirst();
+                    }
+                }
+                if ((++recordsCompared & 1023ull) == 0) {
+                    updateProgress();
+                }
+                if (!fillBuffers()) {
+                    delete leftRun;
+                    delete rightRun;
+                    updateProgress();
+                    return result;
+                }
+            }
+            delete leftRun;
+            delete rightRun;
+            updateProgress();
+            if (!inputsUnchanged()) {
+                result.error = text("比较期间表格文件发生变化，请重新比较。");
+                return result;
+            }
+            result.equal = result.progress.differencesFound == 0;
+            result.ok = true;
+            return result;
+        }
+
         TableRecord leftRecord;
         TableRecord rightRecord;
         bool leftAtEnd = leftRun == 0;
@@ -598,7 +730,9 @@ TableCompareResult compareTables(const QString& pathA,
             appendDifference(LeftOnly, &left.first(), 0);
             left.removeFirst();
         } else if (keyColumns.isEmpty()
-                   || left.first().matchKey == right.first().matchKey) {
+                   || (tolerantKeys
+                           ? keysEquivalent(left.first(), right.first(), keyColumns, options)
+                           : left.first().matchKey == right.first().matchKey)) {
             if (!fieldsEqual(left.first().fields, right.first().fields, options)) {
                 appendDifference(Modified, &left.first(), &right.first());
             } else {
@@ -609,7 +743,10 @@ TableCompareResult compareTables(const QString& pathA,
         } else {
             int leftIndex = -1;
             int rightIndex = -1;
-            if (findResync(left, right, &leftIndex, &rightIndex)) {
+            const bool resynced = tolerantKeys
+                ? findKeyResync(left, right, keyColumns, options, &leftIndex, &rightIndex)
+                : findResync(left, right, &leftIndex, &rightIndex);
+            if (resynced) {
                 const int paired = qMin(leftIndex, rightIndex);
                 for (int i = 0; i < paired; ++i) {
                     appendDifference(Modified, &left.at(i), &right.at(i));

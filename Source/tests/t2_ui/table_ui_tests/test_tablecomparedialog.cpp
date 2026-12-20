@@ -695,6 +695,35 @@ int main(int argc, char* argv[])
                 && reSaved.value(QStringLiteral("tableAdditionalKeyColumns")).toString() == QStringLiteral("1, 2")
                 && reSaved.value(QStringLiteral("tableIgnoredColumns")).toString() == QStringLiteral("3"),
             "1-based table UI must round-trip canonical 0-based .bfcsession keys without shifting legacy sessions");
+
+        // v6.7.0-2: Overview bar, source info, 100k max-diff default, P0-2 horizontal scroll preservation,
+        // and header quick-rule actions.
+        auto* maxDiffSpin = compatDlg.findChild<QSpinBox*>(QStringLiteral("tableMaxDifferences"));
+        auto* overview = compatDlg.findChild<QWidget*>(QStringLiteral("tableDifferenceOverview"));
+        auto* sourceInfo = compatDlg.findChild<QLabel*>(QStringLiteral("tableSourceInfo"));
+        failures += !require(
+            maxDiffSpin && maxDiffSpin->value() == 100000 && overview && sourceInfo,
+            "v6.7.0-2 table dialog should default maxDifferences to 100000 and expose overview bar & source info");
+
+        // Verify horizontal scroll stays at 0 (row number + primary key visible) when first diff is in column 80
+        TableCompareDialog scrollDlg(wideL, wideR);
+        scrollDlg.resize(900, 540);
+        scrollDlg.show();
+        scrollDlg.runCompare();
+        waitIdle(scrollDlg);
+        auto* sLeft = scrollDlg.findChild<QTableView*>(QStringLiteral("tableGridLeft"));
+        auto* sSource = scrollDlg.findChild<QLabel*>(QStringLiteral("tableSourceInfo"));
+        failures += !require(
+            sLeft && sLeft->horizontalScrollBar()->value() == 0
+                && sSource && !sSource->text().isEmpty(),
+            "jumping to first difference must preserve horizontal scroll so row-number and key columns stay visible");
+        failures += !require(
+            scrollDlg.setPrimaryKeyColumn(2, false)
+                && scrollDlg.setAdditionalKeyColumn(3, true, false)
+                && scrollDlg.setDataColumnIgnored(4, true, false)
+                && scrollDlg.setColumnRuleType(5, 2, false),
+            "header context menu helpers should update primary/additional/ignored/type rules cleanly");
+        scrollDlg.hide();
     }
 
     dialog.hide();

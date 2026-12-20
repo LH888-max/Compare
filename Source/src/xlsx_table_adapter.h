@@ -29,10 +29,18 @@ struct ReadOptions {
     FormulaMode formulaMode = FormulaMode::CachedValue;
 };
 
+struct SheetPair {
+    QString left;
+    QString right;
+};
+
+QVector<SheetPair> sheetPairs(const QStringList& left, const QStringList& right);
+
 constexpr quint64 kMaxPackageBytes = 128ull * 1024ull * 1024ull;
 constexpr quint64 kMaxCells = 5000000ull;
 
 bool isXlsxPath(const QString& path);
+bool isSpreadsheetPath(const QString& path);
 
 QStringList sheetNames(const QString& path, QString* error);
 

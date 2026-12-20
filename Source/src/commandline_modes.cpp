@@ -331,7 +331,11 @@ int runTableCommand(const QCommandLineParser& parser,
                                output, errorOutput);
     }
     tableOptions.maxRecordBytes = static_cast<qint64>(tableValue * 1024ull * 1024ull);
-    if (!parseUnsigned(parser.value(QStringLiteral("max-differences")), text("--max-differences"),
+    // Table comparison keeps its own larger default; the shared CLI option default
+    // stays at 2000 for text and binary callers.
+    const QString tableLimit = parser.isSet(QStringLiteral("max-differences"))
+        ? parser.value(QStringLiteral("max-differences")) : QStringLiteral("100000");
+    if (!parseUnsigned(tableLimit, text("--max-differences"),
                        &tableValue, &tableParseError)
         || tableValue < 1 || tableValue > 1000000) {
         return invocationError(tableParseError.isEmpty()
@@ -352,13 +356,13 @@ int runTableCommand(const QCommandLineParser& parser,
     tableOptions.sortMemoryBytes = static_cast<qint64>(tableValue * 1024ull * 1024ull);
     tableOptions.sortTemporaryDirectory = parser.value(QStringLiteral("sort-temp")).trimmed();
 
-    const bool leftXlsx = xlsxcompare::isXlsxPath(positional.at(0));
-    const bool rightXlsx = xlsxcompare::isXlsxPath(positional.at(1));
+    const bool leftXlsx = xlsxcompare::isSpreadsheetPath(positional.at(0));
+    const bool rightXlsx = xlsxcompare::isSpreadsheetPath(positional.at(1));
     const bool leftHtml = htmltable::isHtmlPath(positional.at(0));
     const bool rightHtml = htmltable::isHtmlPath(positional.at(1));
     if ((parser.isSet(QStringLiteral("xlsx-sheet")) || parser.isSet(QStringLiteral("xlsx-right-sheet")))
         && !leftXlsx && !rightXlsx) {
-        return invocationError(text("--xlsx-sheet / --xlsx-right-sheet 仅适用于包含 XLSX 的比较。"),
+        return invocationError(text("--xlsx-sheet / --xlsx-right-sheet 仅适用于工作簿比较。"),
                                output, errorOutput);
     }
     const QString mergeModeRaw = parser.value(QStringLiteral("xlsx-merge-mode")).trimmed().toLower();

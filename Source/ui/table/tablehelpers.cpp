@@ -105,6 +105,52 @@ int nonEmptyCount(const QStringList& row)
 
 } // namespace
 
+QString sourceInfo(const QString& leftPath,
+                   const QString& rightPath,
+                   const tablecompare::TableCompareOptions& options,
+                   const tablecompare::TableCompareResult& result)
+{
+    Q_UNUSED(result);
+    const QString leftName = QFileInfo(leftPath).fileName();
+    const QString rightName = QFileInfo(rightPath).fileName();
+    auto sizeText = [](qint64 bytes) {
+        if (bytes < 1024) return text("%1 字节").arg(bytes);
+        if (bytes < 1024ll * 1024ll) return QStringLiteral("%1 KB").arg(QString::number(bytes / 1024.0, 'f', 1));
+        return QStringLiteral("%1 MB").arg(QString::number(bytes / (1024.0 * 1024.0), 'f', 1));
+    };
+    const QString sizes = sizeText(QFileInfo(leftPath).size()) + text(" / ") + sizeText(QFileInfo(rightPath).size());
+    if (xlsxcompare::isSpreadsheetPath(leftPath) || xlsxcompare::isSpreadsheetPath(rightPath)) {
+        const QString leftSheet = options.leftSheetMissing ? text("缺失")
+            : !options.leftSheetName.isEmpty() ? options.leftSheetName : options.xlsxSheetName;
+        const QString rightSheet = options.rightSheetMissing ? text("缺失")
+            : !options.rightSheetName.isEmpty() ? options.rightSheetName : options.xlsxSheetName;
+        return text("工作簿 %1（%2） / %3（%4） · %5")
+            .arg(leftName, leftSheet.isEmpty() ? text("未选择") : leftSheet,
+                 rightName, rightSheet.isEmpty() ? text("未选择") : rightSheet, sizes);
+    }
+    if (htmltable::isHtmlPath(leftPath) || htmltable::isHtmlPath(rightPath)) {
+        return text("网页表格 %1 / %2 · %3").arg(leftName, rightName, sizes);
+    }
+    auto encoding = [](const QString& path) {
+        textcodec::Encoding enc = textcodec::Encoding::Utf8;
+        return textcodec::detectFileEncoding(path, &enc) ? textcodec::encodingName(enc) : text("未知编码");
+    };
+    auto delimiter = [&options](const QString& path, bool right) {
+        if (xlsxcompare::isSpreadsheetPath(path)) return text("工作表");
+        char d = right && options.delimiterB != 0 ? options.delimiterB : options.delimiter;
+        if (d == '\0') d = ',';
+        const QString sep = QString::fromLatin1(&d, 1);
+        if (sep == QLatin1String("\t")) return text("制表符");
+        if (sep == QLatin1String(",")) return text("逗号");
+        if (sep == QLatin1String(";")) return text("分号");
+        if (sep == QLatin1String("|")) return text("竖线");
+        return sep;
+    };
+    return text("%1（%2，%3） / %4（%5，%6） · %7")
+        .arg(leftName, encoding(leftPath), delimiter(leftPath, false),
+             rightName, encoding(rightPath), delimiter(rightPath, true), sizes);
+}
+
 bool detectSmartHasHeader(const QString& leftPath,
                           char delimiter,
                           const QString& leftSheet,
@@ -114,7 +160,7 @@ bool detectSmartHasHeader(const QString& leftPath,
     if (!info.exists() || !info.isFile() || info.size() == 0) return true;
 
     QVector<QStringList> rows;
-    if (xlsxcompare::isXlsxPath(leftPath)) {
+    if (xlsxcompare::isSpreadsheetPath(leftPath)) {
         if (info.size() > 512ll * 1024ll) return true;
         QString err;
         int r0 = 1, c0 = 1;

@@ -3,10 +3,16 @@
 #include "commandline_v63.h"
 
 #include "appversion.h"
+#include "binarypatch.h"
+#include "folderpatch.h"
+#include "folderreport.h"
+#include "textpatch.h"
 #include "workflowrouter.h"
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
+#include <QDir>
+#include <QFileInfo>
 #include <QTextStream>
 
 #include <cstring>
@@ -52,7 +58,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     const QCommandLineOption textMergeOption(QStringLiteral("text-merge"),
                                               text("执行三方文本合并。"));
     const QCommandLineOption tableOption(QStringLiteral("table-compare"),
-                                         text("执行 CSV/TSV、HTML 表格或 XLSX 工作表比较。"));
+                                          text("执行 CSV/TSV、HTML 表格或 XLSX/XLSM/ODS 工作表比较。"));
     const QCommandLineOption executableOption(QStringLiteral("executable-compare"),
                                               text("比较 Windows EXE/DLL 版本信息。"));
     const QCommandLineOption mediaOption(QStringLiteral("media-compare"),
@@ -157,16 +163,16 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     const QCommandLineOption sortTempOption(QStringLiteral("sort-temp"),
                                              text("外部排序临时目录。"), text("路径"));
     const QCommandLineOption xlsxSheetOption(QStringLiteral("xlsx-sheet"),
-                                             text("XLSX 工作表名称（或左侧工作表名称）；留空时优先同名或首表。"),
+                                              text("工作簿工作表名称（或左侧工作表名称）；留空时优先同名或首表。"),
                                              text("名称"));
     const QCommandLineOption xlsxRightSheetOption(QStringLiteral("xlsx-right-sheet"),
-                                                  text("右侧 XLSX 工作表名称，支持与左侧异名工作表比对。"),
+                                                   text("右侧工作簿工作表名称，支持与左侧异名工作表比对。"),
                                                   text("名称"));
     const QCommandLineOption xlsxMergeModeOption(QStringLiteral("xlsx-merge-mode"),
                                                  text("合并单元格模式：top-left（仅左上角，默认）或 expand（展开填充）。"),
                                                  text("模式"), QStringLiteral("top-left"));
     const QCommandLineOption xlsxFormulaModeOption(QStringLiteral("xlsx-formula-mode"),
-                                                   text("XLSX 公式比较模式：value（缓存值，默认）或 formula（公式文本）。"),
+                                                    text("工作簿公式比较模式：value（缓存值，默认）或 formula（公式文本）。"),
                                                    text("模式"), QStringLiteral("value"));
     const QCommandLineOption htmlTableOption(QStringLiteral("html-table"),
                                              text("HTML 表格序号（从 0 开始，默认 0）。"),
@@ -368,3 +374,130 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
 }
 
 } // namespace commandline
+
+namespace cli_v63 {
+
+namespace {
+
+bool checkPatchPathSafe(const QString& outPath, const QStringList& inputs, QString* error)
+{
+    const QString outAbs = QDir::cleanPath(QFileInfo(outPath).absoluteFilePath());
+    for (const QString& in : inputs) {
+        if (in.isEmpty()) continue;
+        const QString inAbs = QDir::cleanPath(QFileInfo(in).absoluteFilePath());
+        if (outAbs.compare(inAbs, Qt::CaseInsensitive) == 0) {
+            if (error) *error = commandline::detail::text("补丁输出路径不能与输入文件相同。");
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+void registerOptions(QCommandLineParser* parser)
+{
+    if (!parser) return;
+    parser->addOption(QCommandLineOption(
+        QStringLiteral("patch"),
+        commandline::detail::text("导出差异补丁文件路径（文本/文件夹导出 .patch，二进制导出 .bfcpatch）。"),
+        QStringLiteral("path")));
+    parser->addOption(QCommandLineOption(
+        QStringLiteral("include-file-diffs"),
+        commandline::detail::text("导出文件夹 HTML 报告时内嵌可折叠的子文件文本差异详情。")));
+}
+
+bool hasPatchOption(const QCommandLineParser& parser)
+{
+    return parser.isSet(QStringLiteral("patch"));
+}
+
+QString patchPath(const QCommandLineParser& parser)
+{
+    return parser.value(QStringLiteral("patch"));
+}
+
+bool includeFileDiffs(const QCommandLineParser& parser)
+{
+    return parser.isSet(QStringLiteral("include-file-diffs"));
+}
+
+bool saveTextPatch(const QString& outPath,
+                   const QString& leftPath,
+                   const QString& rightPath,
+                   QString* error)
+{
+    QString patchText;
+    if (!textpatch::buildUnifiedPatchFromFiles(
+            leftPath, rightPath, textpatch::PatchOptions(), &patchText, error)) {
+        return false;
+    }
+    return textpatch::saveUnifiedPatch(outPath, patchText, error);
+}
+
+bool saveFolderPatch(const QString& outPath,
+                     const QVector<foldercompare::FolderEntry>& entries,
+                     QString* error)
+{
+    return foldercompare::saveFolderUnifiedPatch(
+        outPath, entries, foldercompare::FolderPatchOptions(), nullptr, error);
+}
+
+bool saveBinaryPatch(const QString& outPath,
+                     const QString& leftPath,
+                     const QString& rightPath,
+                     QString* error)
+{
+    const binpatch::BuildPatchResult built = binpatch::buildBinaryPatch(leftPath, rightPath);
+    if (!built.ok) {
+        if (error) *error = built.error;
+        return false;
+    }
+    return binpatch::saveBinaryPatch(outPath, built.patch, error);
+}
+
+bool maybeSaveTextPatch(const QCommandLineParser& parser,
+                        const QStringList& positional,
+                        QString* error)
+{
+    if (!hasPatchOption(parser)) return true;
+    const QString out = patchPath(parser);
+    return checkPatchPathSafe(out, positional, error)
+        && saveTextPatch(out, positional.at(0), positional.at(1), error);
+}
+
+bool maybeSaveFolderPatch(const QCommandLineParser& parser,
+                          const QVector<foldercompare::FolderEntry>& entries,
+                          QString* error)
+{
+    if (!hasPatchOption(parser)) return true;
+    return saveFolderPatch(patchPath(parser), entries, error);
+}
+
+bool maybeSaveBinaryPatch(const QCommandLineParser& parser,
+                          const QStringList& positional,
+                          QString* error)
+{
+    if (!hasPatchOption(parser)) return true;
+    const QString out = patchPath(parser);
+    return checkPatchPathSafe(out, positional, error)
+        && saveBinaryPatch(out, positional.at(0), positional.at(1), error);
+}
+
+bool saveFolderHtmlReport(const QString& reportPath,
+                          const QString& leftRoot,
+                          const QString& rightRoot,
+                          const QVector<foldercompare::FolderEntry>& entries,
+                          bool withFileDiffs,
+                          QString* error)
+{
+    if (withFileDiffs) {
+        return foldercompare::saveFolderCascadeReportHtml(
+            reportPath, leftRoot, rightRoot, entries,
+            foldercompare::CascadeHtmlOptions(), nullptr, error);
+    }
+    return foldercompare::saveFolderReportHtml(
+        reportPath, leftRoot, rightRoot, entries, error);
+}
+
+} // namespace cli_v63

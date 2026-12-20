@@ -1,4 +1,6 @@
 #include "xlsx_table_adapter.h"
+#include "ods_table_adapter.h"
+#include "xlsx_number_format.h"
 #include "xlsx_stream_reader.h"
 #include "atomicdocumentwriter.h"
 
@@ -104,7 +106,15 @@ DateKind dateKind(const QXlsx::Format& format)
 QString cellText(const QXlsx::Cell& cell, bool macEpoch)
 {
     const QVariant value = cell.value();
-    if (!cell.isDateTime()) return variantText(value);
+    if (!cell.isDateTime()) {
+        const QString raw = variantText(value);
+        if (value.typeId() == QMetaType::Double || value.typeId() == QMetaType::Float) {
+            QString code = cell.format().numberFormat();
+            if (code.isEmpty()) code = xlsxnum::builtinCode(cell.format().numberFormatIndex());
+            if (!code.isEmpty()) return xlsxnum::formatNumber(raw, code);
+        }
+        return raw;
+    }
     const DateKind kind = dateKind(cell.format());
     bool numeric = false;
     const double serial = value.toDouble(&numeric);
@@ -188,9 +198,36 @@ bool isXlsxPath(const QString& path)
     return QFileInfo(path).suffix().compare(QStringLiteral("xlsx"), Qt::CaseInsensitive) == 0;
 }
 
+bool isSpreadsheetPath(const QString& path)
+{
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    return suffix == QStringLiteral("xlsx") || suffix == QStringLiteral("xlsm")
+        || suffix == QStringLiteral("ods");
+}
+
 QStringList sheetNames(const QString& path, QString* error)
 {
+    if (odscompare::isOdsPath(path)) return odscompare::sheetNames(path, error);
     return xlsxstream::sheetNamesFast(path, error);
+}
+
+QVector<SheetPair> sheetPairs(const QStringList& left, const QStringList& right)
+{
+    QVector<SheetPair> pairs;
+    QStringList leftRest;
+    QStringList rightRest;
+    for (const QString& name : left) {
+        if (right.contains(name)) pairs.append({name, name});
+        else leftRest.append(name);
+    }
+    for (const QString& name : right) {
+        if (!left.contains(name)) rightRest.append(name);
+    }
+    const int mixed = qMin(leftRest.size(), rightRest.size());
+    for (int i = 0; i < mixed; ++i) pairs.append({leftRest.at(i), rightRest.at(i)});
+    for (int i = mixed; i < leftRest.size(); ++i) pairs.append({leftRest.at(i), QString()});
+    for (int i = mixed; i < rightRest.size(); ++i) pairs.append({QString(), rightRest.at(i)});
+    return pairs;
 }
 
 QString chooseSingleSheet(const QString& xlsxPath,
@@ -319,6 +356,10 @@ bool convertSheetToTsv(const QString& xlsxPath,
                        CancelCallback shouldCancel,
                        const ReadOptions& options)
 {
+    if (odscompare::isOdsPath(xlsxPath)) {
+        return odscompare::convertSheetToTsv(
+            xlsxPath, sheetName, tsvPath, error, shouldCancel, options);
+    }
     return xlsxstream::convertSheetStreaming(
         xlsxPath, sheetName, tsvPath, error, shouldCancel, options);
 }
@@ -329,6 +370,10 @@ bool sheetDimensionOrigin(const QString& xlsxPath,
                           int* firstCol1Based,
                           QString* error)
 {
+    if (odscompare::isOdsPath(xlsxPath)) {
+        return odscompare::sheetDimensionOrigin(
+            xlsxPath, sheetName, firstRow1Based, firstCol1Based, error);
+    }
     return xlsxstream::sheetOriginStreaming(
         xlsxPath, sheetName, firstRow1Based, firstCol1Based, error);
 }
@@ -344,6 +389,10 @@ bool readCellFromXlsx(const QString& xlsxPath,
     if (!valueOut || row1Based < 1 || col1Based < 1) {
         if (error) *error = text("XLSX 单元格读取参数无效。");
         return false;
+    }
+    if (odscompare::isOdsPath(xlsxPath)) {
+        return odscompare::readCell(
+            xlsxPath, sheetName, row1Based, col1Based, valueOut, error, options);
     }
     const std::unique_ptr<QXlsx::Document> document = loadDocument(xlsxPath, error);
     if (!document) {
@@ -393,6 +442,10 @@ bool readRowFromXlsx(const QString& xlsxPath,
     if (!rowOut || row1Based < 1) {
         if (error) *error = text("XLSX 行读取参数无效。");
         return false;
+    }
+    if (odscompare::isOdsPath(xlsxPath)) {
+        return odscompare::readRow(
+            xlsxPath, sheetName, row1Based, maxCols, rowOut, error, options);
     }
     const std::unique_ptr<QXlsx::Document> document = loadDocument(xlsxPath, error);
     if (!document) {
@@ -452,6 +505,10 @@ bool writeCellsToXlsx(const QString& xlsxPath,
         if (error) *error = text("XLSX 单元格写回参数无效。");
         return false;
     }
+    if (!isXlsxPath(xlsxPath)) {
+        if (error) *error = text("当前表格为只读格式，仅 XLSX 工作簿支持单元格编辑。");
+        return false;
+    }
     for (const auto& entry : colValues1Based) {
         if (entry.first < 1) {
             if (error) *error = text("XLSX 列索引必须从 1 开始。");
@@ -487,19 +544,116 @@ bool writeCellsToXlsx(const QString& xlsxPath,
         return false;
     }
 
-    const auto isPreservableNumber = [](const QString& s, double* outNum) -> bool {
-        const QString t = s.trimmed();
-        if (t.isEmpty()) return false;
-        const QString unsignedPart = (t.startsWith(QLatin1Char('-')) || t.startsWith(QLatin1Char('+')))
-            ? t.mid(1) : t;
-        if (unsignedPart.size() > 1 && unsignedPart.startsWith(QLatin1Char('0'))
-            && unsignedPart.at(1) != QLatin1Char('.')) {
-            return false;
+    const bool macEpoch = document->workbook() && document->workbook()->isDate1904();
+    const auto editableNumber = [](const QString& input, double* outValue) -> bool {
+        QString value = input.trimmed();
+        if (value.isEmpty()) return false;
+        bool directOk = false;
+        const double direct = QLocale::c().toDouble(value, &directOk);
+        if (directOk && std::isfinite(direct)) {
+            *outValue = direct;
+            return true;
         }
+        bool negative = false;
+        if (value.startsWith(QLatin1Char('(')) && value.endsWith(QLatin1Char(')'))) {
+            negative = true;
+            value = value.mid(1, value.size() - 2).trimmed();
+        }
+        static const QStringList currencies = {
+            QStringLiteral("¥"), QStringLiteral("￥"), QStringLiteral("$"), QStringLiteral("€"),
+            QStringLiteral("£"), QStringLiteral("₹"), QStringLiteral("₩"), QStringLiteral("₽"),
+            QStringLiteral("元"), QStringLiteral("人民币"), QStringLiteral("CNY"),
+            QStringLiteral("USD"), QStringLiteral("EUR"), QStringLiteral("GBP"),
+            QStringLiteral("JPY"), QStringLiteral("HKD")
+        };
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            value = value.trimmed();
+            if (value.startsWith(QLatin1Char('-')) && !negative) {
+                negative = true;
+                value.remove(0, 1);
+                changed = true;
+            } else if (value.startsWith(QLatin1Char('+'))) {
+                value.remove(0, 1);
+                changed = true;
+            }
+            for (const QString& token : currencies) {
+                if (value.startsWith(token, Qt::CaseInsensitive)) {
+                    value.remove(0, token.size());
+                    changed = true;
+                } else if (value.endsWith(token, Qt::CaseInsensitive)) {
+                    value.chop(token.size());
+                    changed = true;
+                }
+            }
+        }
+        bool percent = false;
+        value = value.trimmed();
+        if (value.endsWith(QLatin1Char('%')) || value.endsWith(QChar(0xFF05))) {
+            percent = true;
+            value.chop(1);
+        }
+        value.remove(QLatin1Char(' '));
+        value.remove(QLatin1Char(','));
         bool ok = false;
-        const double v = QLocale::c().toDouble(t, &ok);
-        if (!ok || !std::isfinite(v)) return false;
-        if (outNum) *outNum = v;
+        double result = QLocale::c().toDouble(value, &ok);
+        if (!ok || !std::isfinite(result)) return false;
+        if (negative) result = -result;
+        if (percent) result *= 0.01;
+        *outValue = result;
+        return true;
+    };
+    const auto dateSerial = [macEpoch](const QString& input, double* outSerial) -> bool {
+        const QString value = input.trimmed();
+        if (value.isEmpty()) return false;
+        if (!macEpoch && (value == QStringLiteral("1900-02-29")
+                          || value.startsWith(QStringLiteral("1900-02-29T")))) {
+            double fraction = 0.0;
+            const int at = value.indexOf(QLatin1Char('T'));
+            if (at >= 0) {
+                const QTime time = QTime::fromString(value.mid(at + 1), Qt::ISODateWithMs);
+                if (!time.isValid()) return false;
+                fraction = time.msecsSinceStartOfDay() / 86400000.0;
+            }
+            *outSerial = 60.0 + fraction;
+            return true;
+        }
+        QDateTime moment = QDateTime::fromString(value, Qt::ISODateWithMs);
+        if (!moment.isValid()) moment = QDateTime::fromString(value, Qt::ISODate);
+        if (!moment.isValid()) {
+            static const QStringList layouts = {
+                QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz"), QStringLiteral("yyyy-MM-dd HH:mm:ss"),
+                QStringLiteral("yyyy-MM-dd HH:mm"), QStringLiteral("yyyy/MM/dd HH:mm:ss"),
+                QStringLiteral("yyyy/MM/dd HH:mm"), QStringLiteral("yyyy/M/d H:mm:ss"),
+                QStringLiteral("yyyy/M/d H:mm"), QStringLiteral("yyyy-MM-dd"),
+                QStringLiteral("yyyy/MM/dd"), QStringLiteral("yyyy/M/d"),
+                QStringLiteral("yyyy年M月d日")
+            };
+            for (const QString& layout : layouts) {
+                moment = QDateTime::fromString(value, layout);
+                if (moment.isValid()) break;
+            }
+        }
+        if (!moment.isValid() && !value.contains(QLatin1Char('-')) && !value.contains(QLatin1Char('/'))
+            && !value.contains(QStringLiteral("年"))) {
+            QTime clock = QTime::fromString(value, Qt::ISODateWithMs);
+            if (!clock.isValid()) clock = QTime::fromString(value, QStringLiteral("HH:mm:ss.zzz"));
+            if (!clock.isValid()) clock = QTime::fromString(value, QStringLiteral("HH:mm:ss"));
+            if (!clock.isValid()) clock = QTime::fromString(value, QStringLiteral("HH:mm"));
+            if (clock.isValid()) {
+                *outSerial = clock.msecsSinceStartOfDay() / 86400000.0;
+                return true;
+            }
+        }
+        if (!moment.isValid()) return false;
+        const QDate date = moment.date();
+        double days = static_cast<double>(macEpoch ? QDate(1904, 1, 1).daysTo(date)
+                                                   : QDate(1899, 12, 31).daysTo(date));
+        if (!macEpoch && date >= QDate(1900, 3, 1)) days += 1.0;
+        if (days < 0.0) return false;
+        const double seconds = moment.time().msecsSinceStartOfDay() / 1000.0;
+        *outSerial = days + seconds / 86400.0;
         return true;
     };
 
@@ -521,8 +675,18 @@ bool writeCellsToXlsx(const QString& xlsxPath,
                 row1Based, col, val.compare(QStringLiteral("TRUE"), Qt::CaseInsensitive) == 0, fmt);
         } else {
             double num = 0.0;
-            if (existing && existing->cellType() == QXlsx::Cell::NumberType
-                && !existing->isDateTime() && isPreservableNumber(val, &num)) {
+            if (existing && existing->isDateTime()) {
+                if (!dateSerial(val, &num)) {
+                    if (error) {
+                        *error = text("无法识别日期或时间（工作表 %1，第 %2 行第 %3 列），请使用如 2026-12-19 或 2026-12-19 14:30:00 的格式。")
+                            .arg(targetSheet).arg(row1Based).arg(col);
+                    }
+                    return false;
+                }
+                wrote = worksheet->writeNumeric(row1Based, col, num, fmt);
+            } else if (existing && existing->cellType() == QXlsx::Cell::NumberType
+                       && editableNumber(val, &num)
+                       && std::isfinite(num)) {
                 wrote = worksheet->writeNumeric(row1Based, col, num, fmt);
             } else {
                 wrote = worksheet->writeString(row1Based, col, val, fmt);

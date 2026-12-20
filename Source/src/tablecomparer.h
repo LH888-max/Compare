@@ -86,6 +86,8 @@ struct TableCompareOptions {
     QString xlsxSheetName;
     QString leftSheetName;
     QString rightSheetName;
+    bool leftSheetMissing;
+    bool rightSheetMissing;
     int leftHtmlTable;
     int rightHtmlTable;
     int mergeMode;

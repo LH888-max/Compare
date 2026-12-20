@@ -8,12 +8,22 @@
 #include <QColor>
 #include <QFont>
 #include <QPalette>
+#include <QRegularExpression>
 
 #include <algorithm>
 
 using tableui::columnsText;
 using tableui::rowText;
 using tableui::text;
+
+static bool alignedNumeric(const QString& value)
+{
+    static const QRegularExpression numberPattern(
+        QStringLiteral("^\\s*[¥￥$€£]?[-+]?(?:\\d{1,3}(?:,\\d{3})*|\\d+)(?:\\.\\d+)?%?\\s*$"));
+    static const QRegularExpression datePattern(
+        QStringLiteral("^\\s*\\d{1,4}[-/.年]\\d{1,2}[-/.月]\\d{1,2}日?(?:[ T]\\d{1,2}:\\d{2}(?::\\d{2})?)?\\s*$"));
+    return numberPattern.match(value).hasMatch() || datePattern.match(value).hasMatch();
+}
 
 const tablecompare::TableDifference* TableGridDataset::rowAt(int visualRow) const
 {
@@ -270,8 +280,12 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
         }
         return QVariant();
     }
-    if (role == Qt::TextAlignmentRole && col == 0) {
-        return static_cast<int>(Qt::AlignVCenter | Qt::AlignRight);
+    if (role == Qt::TextAlignmentRole) {
+        if (col == 0) return static_cast<int>(Qt::AlignVCenter | Qt::AlignRight);
+        if (alignedNumeric(dataset_->cellValue(*diff, dataCol, rightSide_))) {
+            return static_cast<int>(Qt::AlignVCenter | Qt::AlignRight);
+        }
+        return static_cast<int>(Qt::AlignVCenter | Qt::AlignLeft);
     }
     if (role == Qt::DisplayRole || role == Qt::EditRole) {
         if (col == 0) {

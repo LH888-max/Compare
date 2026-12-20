@@ -55,7 +55,8 @@ bool looksNonTextMergeFile(const QString& path)
     if (path.isEmpty()) return false;
     const QString ext = QFileInfo(path).suffix().toLower();
     if (ext == QLatin1String("docx") || ext == QLatin1String("pdf")
-        || ext == QLatin1String("xlsx") || ext == QLatin1String("xls")) {
+        || ext == QLatin1String("xlsx") || ext == QLatin1String("xlsm")
+        || ext == QLatin1String("ods") || ext == QLatin1String("xls")) {
         return true;
     }
     const QString route = formatregistry::routeWorkflow(path, path);

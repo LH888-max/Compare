@@ -30,6 +30,7 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTableView>
+#include <QTabBar>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -101,6 +102,8 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
         text("请选择左右两个表格文件。"), this, false);
     progressBar_ = sessionStatusBar->progressBar();
     statusLabel_ = sessionStatusBar->messageLabel();
+    sourceInfoLabel_ = sessionStatusBar->addMetric(text("来源"), QString());
+    sourceInfoLabel_->setObjectName(QStringLiteral("tableSourceInfo"));
     connect(startAction_, &QAction::triggered, this, &TableCompareDialog::startCompare);
     connect(cancelAction_, &QAction::triggered, this, &TableCompareDialog::cancelCompare);
     connect(leftBrowseAction_, &QAction::triggered, this, &TableCompareDialog::browseLeft);
@@ -214,7 +217,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     recordSizeSpin_->setRange(1, 64);
     recordSizeSpin_->setValue(1);
     maxDifferencesSpin_->setRange(1, 1000000);
-    maxDifferencesSpin_->setValue(10000);
+    maxDifferencesSpin_->setValue(100000);
     stopAtMaxCheck_->setChecked(false);
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
@@ -241,6 +244,11 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
 
     sheetBar_ = new QWidget(this);
     sheetBar_->setObjectName(QStringLiteral("tableSheetBar"));
+    sheetTabs_ = new QTabBar(sheetBar_);
+    sheetTabs_->setObjectName(QStringLiteral("tableSheetTabs"));
+    sheetTabs_->setExpanding(false);
+    sheetTabs_->setDrawBase(false);
+    sheetTabs_->setElideMode(Qt::ElideRight);
     QHBoxLayout* sheetLayout = new QHBoxLayout(sheetBar_);
     sheetLayout->setContentsMargins(6, 2, 6, 2);
     sheetLayout->setSpacing(6);
@@ -253,6 +261,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     sheetLayout->addSpacing(8);
     sheetLayout->addWidget(rightSheetLabel_);
     sheetLayout->addWidget(rightSheetCombo_, 1);
+    sheetLayout->addWidget(sheetTabs_, 1);
     sheetBar_->setVisible(false);
 
     QHBoxLayout* structureOptions = new QHBoxLayout;
@@ -383,11 +392,11 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     }
     connect(pairedResults_->leftView()->horizontalHeader(), &QHeaderView::customContextMenuRequested,
             this, [this](const QPoint& pos) {
-        showColumnsMenu(pairedResults_->leftView()->horizontalHeader()->mapToGlobal(pos), false);
+        showColumnsMenu(pairedResults_->leftView()->horizontalHeader()->mapToGlobal(pos), false, -1);
     });
     connect(pairedResults_->rightView()->horizontalHeader(), &QHeaderView::customContextMenuRequested,
             this, [this](const QPoint& pos) {
-        showColumnsMenu(pairedResults_->rightView()->horizontalHeader()->mapToGlobal(pos), true);
+        showColumnsMenu(pairedResults_->rightView()->horizontalHeader()->mapToGlobal(pos), true, -1);
     });
 
     searchEdit_ = new QLineEdit(this);
@@ -524,6 +533,9 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
             this, triggerSheetRecompare);
     connect(rightSheetCombo_, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
             this, triggerSheetRecompare);
+    connect(sheetTabs_, &QTabBar::currentChanged, this, [this](int index) {
+        if (!busy() && !restoring_ && index >= 0) selectWorkbookSheet(index);
+    });
     connect(mergeModeCombo_, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
             this, &TableCompareDialog::notifyInputsChanged);
     connect(formulaModeCombo_, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
@@ -611,7 +623,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     connect(gridNextSc, &QShortcut::activated, gridView_, &TableGridView::selectNextDifference);
     connect(searchEdit_, &QLineEdit::textChanged, this, &TableCompareDialog::applySearchFilter);
     connect(columnsButton_, &QToolButton::clicked, this, [this]() {
-        showColumnsMenu(columnsButton_->mapToGlobal(QPoint(0, columnsButton_->height())), false);
+        showColumnsMenu(columnsButton_->mapToGlobal(QPoint(0, columnsButton_->height())), false, -1);
     });
     connect(detailButton_, &QToolButton::toggled, this, [this](bool) {
         updateCellDetail();

@@ -12,6 +12,7 @@ class QLabel;
 class QSplitter;
 class QTableView;
 class QToolButton;
+class TableOverviewBar;
 
 class TableGridView : public QWidget {
     Q_OBJECT
@@ -70,7 +71,7 @@ signals:
     void copyRowRequested(int visualRow, bool leftToRight);
     void ignoreColumnRequested(int dataCol);
     void currentRowChanged(int visualRow);
-    void headerMenuRequested(const QPoint& globalPos, bool rightSide);
+    void headerMenuRequested(const QPoint& globalPos, bool rightSide, int dataColumn);
 
 private:
     void configurePane(QTableView* view, TableGridModel* model, bool rightSide);
@@ -81,6 +82,8 @@ private:
     void selectDifference(int direction);
     void applyDefaultColumnWidths();
     void applySampledRowHeights();
+    void syncOverview();
+    void syncOverviewViewport();
 
     std::shared_ptr<TableGridDataset> dataset_;
     TableGridModel* leftModel_;
@@ -92,6 +95,7 @@ private:
     QLabel* editHintLabel_;
     QFrame* errorBanner_;
     QLabel* errorBannerLabel_;
+    TableOverviewBar* overviewBar_ = nullptr;
     QSplitter* splitter_;
     QTableView* leftView_;
     QTableView* rightView_;

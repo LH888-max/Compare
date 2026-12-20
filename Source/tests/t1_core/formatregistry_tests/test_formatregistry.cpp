@@ -48,7 +48,7 @@ void FormatRegistryTests::defaults()
     QVERIFY(archive.capability.contains(QStringLiteral("不支持跨卷")));
 
     QCOMPARE(formatregistry::fileDialogFilter(QStringLiteral("table")),
-             QStringLiteral("CSV / TSV / HTML / XLSX 表格 (*.csv *.tsv *.tab *.txt *.html *.htm *.xlsx);;所有文件 (*)"));
+             QStringLiteral("CSV / TSV / HTML / XLSX / XLSM / ODS 表格 (*.csv *.tsv *.tab *.txt *.html *.htm *.xlsx *.xlsm *.ods);;所有文件 (*)"));
     QCOMPARE(formatregistry::fileDialogFilter(QStringLiteral("missing")),
              QStringLiteral("所有文件 (*)"));
 }
@@ -68,6 +68,12 @@ void FormatRegistryTests::stateReset()
 
     // V5.4-3: Smart file-type workflow routing
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.xlsx"), QStringLiteral("b.csv")),
+             QStringLiteral("table"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.xlsm"), QStringLiteral("b.xlsm")),
+             QStringLiteral("table"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.ods"), QStringLiteral("b.ods")),
+             QStringLiteral("table"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.xlsm"), QStringLiteral("b.ods")),
              QStringLiteral("table"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.txt"), QStringLiteral("b.cpp")),
              QStringLiteral("text"));

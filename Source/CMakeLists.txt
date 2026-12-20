@@ -131,15 +131,11 @@ add_library(bfc_algorithms STATIC
     src/archiveextract.cpp
     src/archiveextract.h
     src/binarypatch.cpp
-    src/binarypatch_build.cpp
     src/binarypatch.h
     src/executablecomparer.cpp
-    src/executablecomparer_tables.cpp
     src/executablecomparer.h
     src/filecomparer.cpp
     src/filecomparer.h
-    src/filecomparer_align.cpp
-    src/filecomparer_internal.h
     src/filereplacer.cpp
     src/filereplacer.h
     src/filesearcher.cpp
@@ -157,8 +153,6 @@ add_library(bfc_algorithms STATIC
     src/foldermerge.h
     src/folderoperation.cpp
     src/folderoperation.h
-    src/folderoperation_internal.h
-    src/folderoperation_validate.cpp
     src/folderrename.cpp
     src/folderrename.h
     src/foldersync.cpp
@@ -167,8 +161,6 @@ add_library(bfc_algorithms STATIC
     src/imagealign.h
     src/imagecomparer.cpp
     src/imagecomparer.h
-    src/imagecomparer_internal.h
-    src/imagecomparer_regions.cpp
     src/imagemetadata.cpp
     src/imagemetadata.h
     src/linediff.cpp
@@ -184,12 +176,12 @@ add_library(bfc_algorithms STATIC
     src/peauthenticode.cpp
     src/peauthenticode.h
     src/registrycomparer.cpp
-    src/registrycomparer_patch.cpp
     src/registrycomparer.h
     src/tablecomparer.cpp
     src/tablecomparer.h
     src/tablecomparer_internal.h
     src/tablecomparer_reader.cpp
+    src/tablecomparer_value.cpp
     src/tablecomparer_sort.cpp
     src/tableedit.cpp
     src/textalignmap.cpp
@@ -211,8 +203,6 @@ add_library(bfc_algorithms STATIC
     src/textlexer_tables.cpp
     src/textmerger.cpp
     src/textmerger.h
-    src/textmerger_changes.cpp
-    src/textmerger_internal.h
     src/textpatch.cpp
     src/textpatch.h
     src/textrulepresets.cpp
@@ -276,8 +266,12 @@ add_library(bfc_infrastructure STATIC
     src/textreport.h
     src/xlsx_stream_reader.cpp
     src/xlsx_stream_reader.h
+    src/xlsx_number_format.cpp
+    src/xlsx_number_format.h
     src/xlsx_table_adapter.cpp
     src/xlsx_table_adapter.h
+    src/ods_table_adapter.cpp
+    src/ods_table_adapter.h
 )
 target_compile_options(bfc_infrastructure PRIVATE /utf-8)
 target_link_libraries(bfc_infrastructure
@@ -294,7 +288,6 @@ add_library(bfc_application STATIC
     src/commandline_internal.h
     src/commandline_modes.cpp
     src/commandline_special.cpp
-    src/commandline_v63.cpp
     src/commandline_v63.h
     src/workflowrouter.cpp
     src/workflowrouter.h
@@ -338,7 +331,6 @@ add_library(bfc_ui_kit STATIC
     ui/kit/workflowfactory.h
     ui/kit/workflowux.cpp
     ui/kit/workflowux.h
-    ui/kit/workflowux_shell.cpp
 )
 target_include_directories(bfc_ui_kit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/kit")
 target_compile_options(bfc_ui_kit PRIVATE /utf-8)
@@ -356,7 +348,6 @@ add_library(bfc_ui_binary STATIC
     ui/binary/binarycomparepage_search.cpp
     ui/binary/binarycomparepage_state.cpp
     ui/binary/binarycomparepage_ui.cpp
-    ui/binary/binarycomparepage_v63.cpp
     ui/binary/binaryreportdialog.cpp
     ui/binary/binaryreportdialog.h
     ui/binary/hexinspectorbar.cpp
@@ -381,7 +372,6 @@ add_library(bfc_ui_text STATIC
     ui/text/text_factory.cpp
     ui/text/textaligncontroller.cpp
     ui/text/textaligncontroller.h
-    ui/text/textaligncontroller_ops.cpp
     ui/text/textcomparedialog.cpp
     ui/text/textcomparedialog.h
     ui/text/textcomparedialog_edit.cpp
@@ -393,7 +383,6 @@ add_library(bfc_ui_text STATIC
     ui/text/textcomparedialog_signals.cpp
     ui/text/textcomparedialog_task.cpp
     ui/text/textcomparedialog_ui.cpp
-    ui/text/textcomparedialog_v63.cpp
     ui/text/textcomparedialog_visual.cpp
     ui/text/textcomparedialog_widgets.h
     ui/text/textfindbar.cpp
@@ -430,7 +419,6 @@ add_library(bfc_ui_folder STATIC
     ui/folder/foldercomparedialog_session.cpp
     ui/folder/foldercomparedialog_sync.cpp
     ui/folder/foldercomparedialog_tree.cpp
-    ui/folder/foldercomparedialog_v63.cpp
     ui/folder/folderfilterbar.cpp
     ui/folder/folderfilterbar.h
     ui/folder/folderwidgets.cpp
@@ -445,16 +433,22 @@ target_link_libraries(bfc_ui_folder PUBLIC bfc_ui_kit)
 
 add_library(bfc_ui_table STATIC
     ui/table/table_factory.cpp
+    ui/table/tablecelldelegate.cpp
+    ui/table/tablecelldelegate.h
     ui/table/tablecomparedialog.cpp
     ui/table/tablecomparedialog.h
     ui/table/tablecomparedialog_edit.cpp
+    ui/table/tablecomparedialog_header.cpp
     ui/table/tablecomparedialog_ops.cpp
+    ui/table/tablecomparedialog_sheets.cpp
     ui/table/tablegridmodel.cpp
     ui/table/tablegridmodel.h
     ui/table/tablegridview.cpp
     ui/table/tablegridview.h
     ui/table/tablehelpers.cpp
     ui/table/tablehelpers.h
+    ui/table/tableoverviewbar.cpp
+    ui/table/tableoverviewbar.h
     ui/table/tableresultmodel.cpp
     ui/table/tableresultmodel.h
 )
@@ -483,7 +477,6 @@ add_library(bfc_ui_viewers STATIC
     ui/viewers/viewers_factory.cpp
     ui/viewers/archivecomparedialog.cpp
     ui/viewers/archivecomparedialog.h
-    ui/viewers/archivecomparedialog_extract.cpp
     ui/viewers/archivecomparedialog_model.h
     ui/viewers/executablecomparedialog.cpp
     ui/viewers/executablecomparedialog.h
@@ -493,7 +486,6 @@ add_library(bfc_ui_viewers STATIC
     ui/viewers/mediacoverpanel.h
     ui/viewers/registrycomparedialog.cpp
     ui/viewers/registrycomparedialog.h
-    ui/viewers/registrycomparedialog_live.cpp
 )
 target_include_directories(bfc_ui_viewers PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
 target_compile_options(bfc_ui_viewers PRIVATE /utf-8)
@@ -504,7 +496,6 @@ add_library(bfc_shell STATIC
     ui/shell/cmdpalette.h
     ui/shell/comparewindow.cpp
     ui/shell/comparewindow.h
-    ui/shell/comparewindow_defaults.cpp
     ui/shell/comparewindow_drop.cpp
     ui/shell/comparewindow_events.cpp
     ui/shell/comparewindow_home.cpp

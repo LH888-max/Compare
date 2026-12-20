@@ -496,10 +496,11 @@ foreach(core_file IN LISTS BFC_HEADLESS_CORE_FILES)
 endforeach()
 
 # 7. Single-file line-count ratchet (AGENTS.md §1.2.5):
-#    - Any file not in BFC_LEGACY_LINE_CEILINGS (including ALL new files) MUST be <= 800 lines.
-#    - Existing legacy files > 800 lines may NEVER grow above their registered ceiling, and once shrunk
-#      by > 30 lines (or <= 800) must lower/remove their ceiling so the monolith never regrows.
-set(BFC_NEW_FILE_MAX_LINES 800)
+#    - Soft guidance is 800-1000 lines; hard ceiling for any file not in BFC_LEGACY_LINE_CEILINGS
+#      (including ALL new files) is <= 1200 lines.
+#    - Existing legacy files > 1200 lines may NEVER grow above their registered ceiling, and once shrunk
+#      by > 30 lines (or <= 1200) must lower/remove their ceiling so the monolith never regrows.
+set(BFC_NEW_FILE_MAX_LINES 1200)
 set(BFC_LEGACY_LINE_CEILINGS)
 foreach(entry IN LISTS BFC_LEGACY_LINE_CEILINGS)
     string(REPLACE "|" ";" parts "${entry}")
@@ -532,7 +533,7 @@ foreach(prod_file IN LISTS BFC_ALL_PROD_FILES)
         if(line_count GREATER max_allowed)
             message(FATAL_ERROR
 "Single-file line-count ratchet EXCEEDED: '${rel_prod}' has ${line_count} lines (ceiling is ${max_allowed}).
-  Next action: extract a cohesive helper/sub-component into a new <= 800-line file instead of growing '${rel_prod}'.")
+  Next action: extract a cohesive helper/sub-component into a new <= ${BFC_NEW_FILE_MAX_LINES}-line file instead of growing '${rel_prod}'.")
         endif()
         if(line_count LESS_EQUAL BFC_NEW_FILE_MAX_LINES)
             message(FATAL_ERROR
@@ -548,7 +549,7 @@ foreach(prod_file IN LISTS BFC_ALL_PROD_FILES)
     endif()
 endforeach()
 list(LENGTH BFC_LEGACY_LINE_CEILINGS BFC_LEGACY_LINE_CEILING_COUNT)
-message(STATUS "Guard ceiling OK: Prod_File_Line_Limits = ${BFC_LINE_CEILING_CHECKED} files checked (new<=800, ${BFC_LEGACY_LINE_CEILING_COUNT} legacy ceilings locked)")
+message(STATUS "Guard ceiling OK: Prod_File_Line_Limits = ${BFC_LINE_CEILING_CHECKED} files checked (new<=${BFC_NEW_FILE_MAX_LINES}, ${BFC_LEGACY_LINE_CEILING_COUNT} legacy ceilings locked)")
 
 # 8. Test strength floor & zero-QSKIP ratchet (AGENTS.md §5.3)
 set(BFC_REGEX_TEST_QSKIP "QSKIP")

@@ -102,6 +102,19 @@ bool isIgnoredColumn(int column, const TableCompareOptions& options);
 bool fieldsEqual(const QVector<QByteArray>& left,
                  const QVector<QByteArray>& right,
                  const TableCompareOptions& options);
+bool fieldsEquivalent(const QByteArray& left,
+                      const QByteArray& right,
+                      int column,
+                      const TableCompareOptions& options);
+bool keyToleranceActive(const QVector<int>& keyColumns,
+                        const TableCompareOptions& options);
+bool keysEquivalent(const TableRecord& left,
+                    const TableRecord& right,
+                    const QVector<int>& keyColumns,
+                    const TableCompareOptions& options);
+QByteArray sortField(const QByteArray& field,
+                     int column,
+                     const TableCompareOptions& options);
 QVector<int> changedColumns(const QVector<QByteArray>& left,
                             const QVector<QByteArray>& right,
                             const TableCompareOptions& options);
@@ -109,6 +122,12 @@ bool findResync(const QVector<TableRecord>& left,
                 const QVector<TableRecord>& right,
                 int* leftIndex,
                 int* rightIndex);
+bool findKeyResync(const QVector<TableRecord>& left,
+                   const QVector<TableRecord>& right,
+                   const QVector<int>& keyColumns,
+                   const TableCompareOptions& options,
+                   int* leftIndex,
+                   int* rightIndex);
 QStringList decodedFields(const QVector<QByteArray>& fields);
 QVector<int> effectiveKeyColumns(const TableCompareOptions& options);
 bool buildColumnOrder(const QVector<QByteArray>& left,

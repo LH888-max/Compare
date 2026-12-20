@@ -754,6 +754,34 @@ int main(int argc, char* argv[])
             "updateCsvCellAtomically must reject stale FileSnapshot");
     }
 
+    // v6.7.0-2: Advanced numeric/currency/percentage/multi-format date tolerance + formatted primary key sort
+    {
+        QTemporaryDir dir67;
+        failures += !require(dir67.isValid(), "v6.7.0-2 table temp dir should be valid");
+        const QString tolLeft = dir67.filePath(QStringLiteral("tol_left.csv"));
+        const QString tolRight = dir67.filePath(QStringLiteral("tol_right.csv"));
+        failures += !require(
+            writeFile(tolLeft, QByteArray(
+                "id,amount,rate,when\n"
+                "\"2,000\",\"¥1,234.50\",12.5%,2026/01/05\n"
+                "\"1,000\",$99.00,50%,2026年1月3日\n"))
+                && writeFile(tolRight, QByteArray(
+                    "id,amount,rate,when\n"
+                    "1000,99.001,0.500,2026-01-03\n"
+                    "2000,1234.502,0.125,2026-01-05\n")),
+            "v6.7.0-2 tolerance fixtures should be written");
+        tablecompare::TableCompareOptions tolOpts;
+        tolOpts.hasHeader = true;
+        tolOpts.keyColumn = 0;
+        tolOpts.sortByKeyColumns = true;
+        tolOpts.numericTolerance = 0.01;
+        tolOpts.dateTimeToleranceSeconds = 60;
+        const auto tolRes = tablecompare::compareTables(tolLeft, tolRight, tolOpts);
+        failures += !require(
+            tolRes.ok && tolRes.equal && tolRes.differences.isEmpty(),
+            "v6.7.0-2 advanced tolerance should match formatted numbers/currency/percent/dates and sort keys consistently");
+    }
+
     if (failures == 0) {
         std::cout << "All table comparer tests passed" << std::endl;
     }

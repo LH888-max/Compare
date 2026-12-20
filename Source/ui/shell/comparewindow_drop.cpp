@@ -204,7 +204,8 @@ void CompareWindow::handleDrop(const QVariantList& urls, QWidget* target,
                     return ext == QLatin1String("csv") || ext == QLatin1String("tsv")
                         || ext == QLatin1String("tab") || ext == QLatin1String("txt")
                         || ext == QLatin1String("html") || ext == QLatin1String("htm")
-                        || ext == QLatin1String("xlsx");
+                        || ext == QLatin1String("xlsx") || ext == QLatin1String("xlsm")
+                        || ext == QLatin1String("ods");
                 };
                 const bool anyDoc = isDocExt(paths.at(0)) || isDocExt(paths.at(1));
                 const bool compatible = (routed == activeId)
