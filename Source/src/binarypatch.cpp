@@ -398,11 +398,31 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
     }
 
     const bool useV2Ops = patch.formatVersion >= 2 && !patch.ops.isEmpty();
+    QVector<PatchOp> orderedV2;
     if (useV2Ops) {
-        for (const PatchOp& op : patch.ops) {
+        orderedV2 = patch.ops;
+        std::stable_sort(orderedV2.begin(), orderedV2.end(), [reverse](const PatchOp& a, const PatchOp& b) {
+            const quint64 aOff = reverse ? a.sourceOffset : a.targetOffset;
+            const quint64 bOff = reverse ? b.sourceOffset : b.targetOffset;
+            if (aOff != bOff) return aOff < bOff;
+            const quint64 aLen = (a.kind == PatchOpKind::Copy)
+                ? a.length
+                : static_cast<quint64>((reverse ? a.originalBytes : a.patchedBytes).size());
+            const quint64 bLen = (b.kind == PatchOpKind::Copy)
+                ? b.length
+                : static_cast<quint64>((reverse ? b.originalBytes : b.patchedBytes).size());
+            return (aLen == 0) && (bLen > 0);
+        });
+        quint64 checkCursor = 0;
+        for (const PatchOp& op : orderedV2) {
             if (shouldCancel && shouldCancel()) {
                 res.canceled = true;
                 res.error = text("应用二进制补丁已取消。");
+                return res;
+            }
+            const quint64 outStart = reverse ? op.sourceOffset : op.targetOffset;
+            if (outStart != checkCursor) {
+                res.error = text("二进制补丁操作序列存在空洞或重叠。");
                 return res;
             }
             if (op.kind == PatchOpKind::Copy) {
@@ -410,20 +430,28 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
                 if (readOff > actualSize || op.length > actualSize - readOff) {
                     ++res.conflictChunks;
                 }
+                checkCursor += op.length;
                 continue;
             }
             const quint64 expectOff = reverse ? op.targetOffset : op.sourceOffset;
             const QByteArray& expectBytes = reverse ? op.patchedBytes : op.originalBytes;
+            const QByteArray& writeBytes = reverse ? op.originalBytes : op.patchedBytes;
             if (!expectBytes.isEmpty()) {
                 if (expectOff > actualSize
                     || static_cast<quint64>(expectBytes.size()) > actualSize - expectOff
                     || !src.seek(static_cast<qint64>(expectOff))
                     || src.read(expectBytes.size()) != expectBytes) {
                     ++res.conflictChunks;
+                    checkCursor += static_cast<quint64>(writeBytes.size());
                     continue;
                 }
             }
+            checkCursor += static_cast<quint64>(writeBytes.size());
             ++res.appliedChunks;
+        }
+        if (res.conflictChunks == 0 && checkCursor != outputSize) {
+            res.error = text("二进制补丁输出长度与预期不符。");
+            return res;
         }
     } else {
         for (const PatchChunk& c : patch.chunks) {
@@ -473,13 +501,8 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
             }
 
             if (useV2Ops) {
-                QVector<PatchOp> ordered = patch.ops;
-                std::sort(ordered.begin(), ordered.end(), [reverse](const PatchOp& a, const PatchOp& b) {
-                    return reverse ? (a.sourceOffset < b.sourceOffset)
-                                   : (a.targetOffset < b.targetOffset);
-                });
                 quint64 dstCursor = 0;
-                for (const PatchOp& op : ordered) {
+                for (const PatchOp& op : orderedV2) {
                     const quint64 outStart = reverse ? op.sourceOffset : op.targetOffset;
                     if (outStart != dstCursor) {
                         if (streamErr) *streamErr = text("二进制补丁操作序列存在空洞或重叠。");

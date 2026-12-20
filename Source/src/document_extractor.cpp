@@ -946,7 +946,7 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
             bool okId = false, okOff = false;
             const int id = headerTokens.at(k).toInt(&okId);
             const int relOff = headerTokens.at(k + 1).toInt(&okOff);
-            if (okId && okOff && id >= 0 && relOff >= 0) {
+            if (okId && okOff && id >= 0 && relOff >= 0 && relOff <= payload.size() - firstOffset) {
                 entries.append(qMakePair(id, firstOffset + relOff));
             }
         }
@@ -986,11 +986,13 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
         }
     }
 
-    // Pass 2: Inflate & parse ToUnicode CMap streams first
+    // Pass 2: Inflate & parse ToUnicode CMap streams first (bounded decompression budget)
+    constexpr qint64 kMaxTotalInflated = 96ll * 1024ll * 1024ll;
+    qint64 totalInflated = 0;
     QHash<int, PdfCMap> cmapsByObj;
     PdfCMap fallbackCMap;
     QVector<int> cmapStreamIndices;
-    for (int idx = 0; idx < streams.size(); ++idx) {
+    for (int idx = 0; idx < streams.size() && totalInflated < kMaxTotalInflated; ++idx) {
         const PdfStreamItem& item = streams.at(idx);
         if (item.dict.contains("/Subtype/Image") || item.dict.contains("/Subtype /Image")
             || item.dict.contains("/FontFile") || item.dict.contains("/Type/XRef")
@@ -1000,6 +1002,7 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
         }
         const QByteArray payload = decodePdfStream(item);
         if (payload.isEmpty()) continue;
+        totalInflated += payload.size();
         if (payload.contains("begincmap") || payload.contains("beginbfchar")
             || payload.contains("beginbfrange")) {
             PdfCMap cmap;
@@ -1013,8 +1016,6 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
     }
 
     // Pass 3: Extract text from page / form content streams only (bounded decompression budget)
-    constexpr qint64 kMaxTotalInflated = 96ll * 1024ll * 1024ll;
-    qint64 totalInflated = 0;
     QString out;
     int cmapCursor = 0;
     for (int idx = 0; idx < streams.size() && out.size() < kMaxExtractedChars; ++idx) {

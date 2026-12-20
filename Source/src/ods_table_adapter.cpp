@@ -369,14 +369,14 @@ QStringList sheetNames(const QString& path, QString* error)
     return names;
 }
 
-bool sheetBounds(const QString& path, const QString& sheetName,
-                 int* firstRow, int* lastRow, int* firstCol, int* lastCol,
-                 quint64* totalCells, QString* error)
+bool sheetBoundsFromContent(const QByteArray& content, const QString& sheetName,
+                            int* firstRow, int* lastRow, int* firstCol, int* lastCol,
+                            quint64* totalCells, QString* error,
+                            xlsxcompare::CancelCallback shouldCancel = xlsxcompare::CancelCallback())
 {
-    QByteArray content;
-    if (!readContent(path, &content, error)) return false;
     int minR = 0, maxR = 0, minC = 0, maxC = 0;
     quint64 count = 0;
+    bool exceeded = false;
     xlsxcompare::ReadOptions options;
     options.mergeMode = xlsxcompare::MergeMode::ExpandFill;
     const bool ok = walkSheet(content, sheetName, options.mergeMode, options,
@@ -384,18 +384,22 @@ bool sheetBounds(const QString& path, const QString& sheetName,
             for (auto it = cells.constBegin(); it != cells.constEnd(); ++it) {
                 if (it.value().isEmpty()) continue;
                 ++count;
+                if (count > xlsxcompare::kMaxCells) {
+                    exceeded = true;
+                    return false;
+                }
                 if (minR == 0 || row < minR) minR = row;
                 if (row > maxR) maxR = row;
                 if (minC == 0 || it.key() < minC) minC = it.key();
                 if (it.key() > maxC) maxC = it.key();
             }
             return true;
-        }, error, xlsxcompare::CancelCallback());
-    if (!ok) return false;
-    if (count > xlsxcompare::kMaxCells) {
+        }, error, shouldCancel);
+    if (exceeded || count > xlsxcompare::kMaxCells) {
         if (error) *error = text("ODS 工作表超过单元格读取上限：") + sheetName;
         return false;
     }
+    if (!ok) return false;
     if (minR == 0) { minR = 1; minC = 1; }
     if (firstRow) *firstRow = minR;
     if (lastRow) *lastRow = maxR;
@@ -403,6 +407,15 @@ bool sheetBounds(const QString& path, const QString& sheetName,
     if (lastCol) *lastCol = maxC;
     if (totalCells) *totalCells = count;
     return true;
+}
+
+bool sheetBounds(const QString& path, const QString& sheetName,
+                 int* firstRow, int* lastRow, int* firstCol, int* lastCol,
+                 quint64* totalCells, QString* error)
+{
+    QByteArray content;
+    if (!readContent(path, &content, error)) return false;
+    return sheetBoundsFromContent(content, sheetName, firstRow, lastRow, firstCol, lastCol, totalCells, error);
 }
 
 bool convertSheetToTsv(const QString& path, const QString& sheetName, const QString& tsvPath,
@@ -413,7 +426,8 @@ bool convertSheetToTsv(const QString& path, const QString& sheetName, const QStr
     if (!readContent(path, &content, error)) return false;
     int firstRow = 0, lastRow = 0, firstCol = 0, lastCol = 0;
     quint64 count = 0;
-    if (!sheetBounds(path, sheetName, &firstRow, &lastRow, &firstCol, &lastCol, &count, error)) {
+    if (!sheetBoundsFromContent(content, sheetName, &firstRow, &lastRow, &firstCol, &lastCol,
+                                &count, error, shouldCancel)) {
         return false;
     }
     if (lastRow == 0) {

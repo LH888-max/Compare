@@ -332,6 +332,21 @@ int main(int argc, char* argv[])
         }
         failures += !require(sawDeleteRight && sawBothConflict && sawMove && bidirPlan.movedCount == 1,
                              "state-aware bidirectional sync must propagate deletion, flag both-modified conflict, and detect rename/move");
+
+        // Regression (P0-A): Same-size files with DIFFERENT content must NEVER be misclassified as rename/move
+        const QString diffLeft = directory.filePath(QStringLiteral("diff_size_left"));
+        const QString diffRight = directory.filePath(QStringLiteral("diff_size_right"));
+        QDir().mkpath(diffLeft);
+        QDir().mkpath(diffRight);
+        failures += !require(writeFile(diffLeft + QStringLiteral("/alpha.bin"), QByteArray("AAAAAAAAAAAAAAAA"))
+                             && writeFile(diffRight + QStringLiteral("/beta.bin"), QByteArray("BBBBBBBBBBBBBBBB")),
+                             "same-size different-content rename guard fixtures should be written");
+        const auto diffCmp = foldercompare::compareFolders(diffLeft, diffRight);
+        const foldersync::OperationPlan diffPlan = foldersync::buildOperationPlan(
+            diffCmp.entries, diffLeft, diffRight, foldersync::MirrorLeftToRight,
+            2000, {}, true, false, nullptr, true);
+        failures += !require(diffPlan.movedCount == 0 && diffPlan.leftToRightCount == 1 && diffPlan.deleteRightCount == 1,
+                             "same-size files with different CRC must never be paired as rename/move");
     }
 
     if (failures == 0) {

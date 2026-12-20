@@ -96,7 +96,8 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
                                  bool skipUnresolvedConflicts = false,
                                  bool ignoreDstHour = false,
                                  const SyncState* previousState = nullptr,
-                                 bool detectRenames = false);
+                                 bool detectRenames = false,
+                                 qint64 maxRenameHashBytes = 0);
 
 } // namespace foldersync
 

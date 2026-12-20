@@ -581,10 +581,11 @@ void FolderCompareDialog::initSyncPanel(bool standaloneStyle)
         foldersync::SyncState prevState;
         const bool hasPrevState = (mode == foldersync::UpdateBoth)
             && foldersync::loadSyncState(foldersync::syncStatePath(leftRoot_, rightRoot_), &prevState);
+        constexpr qint64 kUiPreviewRenameHashLimit = 32ll * 1024ll * 1024ll;
         const auto base = foldersync::buildOperationPlan(
             entries_, leftRoot_, rightRoot_, mode, syncToleranceMs(), {}, false,
             ignoreDstCheck_ && ignoreDstCheck_->isChecked(),
-            hasPrevState ? &prevState : nullptr, true);
+            hasPrevState ? &prevState : nullptr, true, kUiPreviewRenameHashLimit);
         for (const auto& item : base.items) {
             if (item.defaultAction == foldersync::Conflict) {
                 syncOverrides_.insert(item.relativePath.toCaseFolded(), action);
@@ -913,10 +914,11 @@ void FolderCompareDialog::updateSyncPreview()
     foldersync::SyncState prevState;
     const bool hasPrevState = (mode == foldersync::UpdateBoth)
         && foldersync::loadSyncState(foldersync::syncStatePath(leftRoot_, rightRoot_), &prevState);
+    constexpr qint64 kUiPreviewRenameHashLimit = 32ll * 1024ll * 1024ll;
     const foldersync::OperationPlan plan = foldersync::buildOperationPlan(
         entries_, leftRoot_, rightRoot_, mode, syncToleranceMs(), syncOverrides_, true,
         ignoreDstCheck_ && ignoreDstCheck_->isChecked(),
-        hasPrevState ? &prevState : nullptr, true);
+        hasPrevState ? &prevState : nullptr, true, kUiPreviewRenameHashLimit);
     syncPreviewPlan_ = plan.plan;
     syncPreviewAccepted_ = false;
     syncNowButton_->setEnabled(false);

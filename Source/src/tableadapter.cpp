@@ -64,8 +64,8 @@ tablecompare::TableCompareResult TableFileComparer::compare(
     QString rightSheet = !options.rightSheetName.isEmpty()
         ? options.rightSheetName : options.xlsxSheetName;
     QString error;
-    const bool blankLeft = leftXlsx && (options.leftSheetMissing || leftSheet.isEmpty());
-    const bool blankRight = rightXlsx && (options.rightSheetMissing || rightSheet.isEmpty());
+    const bool blankLeft = leftXlsx && options.leftSheetMissing;
+    const bool blankRight = rightXlsx && options.rightSheetMissing;
     if (leftXlsx && rightXlsx && !blankLeft && !blankRight) {
         if (!xlsxcompare::chooseSheetPair(left_, right_, leftSheet, rightSheet,
                                           &leftSheet, &rightSheet, &error)) {

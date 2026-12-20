@@ -122,13 +122,17 @@ bool fileFingerprintsMatch(const QString& pathA,
                            qint64 sizeA,
                            const QString& pathB,
                            qint64 sizeB,
-                           QHash<QString, quint32>* crcCache)
+                           QHash<QString, quint32>* crcCache,
+                           qint64 maxHashBytes)
 {
     if (sizeA < 0 || sizeA != sizeB || pathA.isEmpty() || pathB.isEmpty()) {
         return false;
     }
     if (sizeA == 0) {
         return false; // Avoid matching unrelated 0-byte placeholder files as renames
+    }
+    if (maxHashBytes > 0 && sizeA > maxHashBytes) {
+        return false;
     }
     auto getCrc = [crcCache](const QString& path, quint32* out) -> bool {
         const auto it = crcCache->constFind(path);
@@ -141,6 +145,7 @@ bool fileFingerprintsMatch(const QString& pathA,
             return false;
         }
         crcCache->insert(path, crc);
+        *out = crc;
         return true;
     };
     quint32 crcA = 0;
@@ -346,7 +351,8 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
                                  bool skipUnresolvedConflicts,
                                  bool ignoreDstHour,
                                  const SyncState* previousState,
-                                 bool detectRenames)
+                                 bool detectRenames,
+                                 qint64 maxRenameHashBytes)
 {
     OperationPlan result;
     result.totalCount = entries.size();
@@ -424,7 +430,8 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
                     if (pending.at(srcPos).consumedByMove) continue;
                     const foldercompare::FolderEntry& srcEntry = entries.at(pending.at(srcPos).entryIndex);
                     if (fileFingerprintsMatch(dstEntry.leftPath, dstEntry.leftSize,
-                                              srcEntry.rightPath, srcEntry.rightSize, &crcCache)) {
+                                              srcEntry.rightPath, srcEntry.rightSize,
+                                              &crcCache, maxRenameHashBytes)) {
                         pending[srcPos].consumedByMove = true;
                         dst.defaultAction = MoveLeftToRight;
                         dst.effectiveAction = MoveLeftToRight;
@@ -441,7 +448,8 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
                     if (pending.at(srcPos).consumedByMove) continue;
                     const foldercompare::FolderEntry& srcEntry = entries.at(pending.at(srcPos).entryIndex);
                     if (fileFingerprintsMatch(dstEntry.rightPath, dstEntry.rightSize,
-                                              srcEntry.leftPath, srcEntry.leftSize, &crcCache)) {
+                                              srcEntry.leftPath, srcEntry.leftSize,
+                                              &crcCache, maxRenameHashBytes)) {
                         pending[srcPos].consumedByMove = true;
                         dst.defaultAction = MoveRightToLeft;
                         dst.effectiveAction = MoveRightToLeft;

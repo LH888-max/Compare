@@ -150,6 +150,27 @@ int main(int argc, char* argv[])
     failures += !require(v2Rev.ok && readFile(insLeft) == baseBlock,
                          "v2 reverse apply must restore original file byte-for-byte");
 
+    // Regression (P0-B): Reverse-ordered v2 ops with co-located Delete/Insert must still apply/revert cleanly,
+    // and malformed v2 ops with a gap must fail even in dryRun mode.
+    {
+        binpatch::BinaryPatch reversedOps = v2Loaded;
+        std::reverse(reversedOps.ops.begin(), reversedOps.ops.end());
+        const binpatch::ApplyPatchResult revOrderFwd = binpatch::applyBinaryPatchToFile(insLeft, reversedOps, false, false);
+        const binpatch::ApplyPatchResult revOrderRev = binpatch::applyBinaryPatchToFile(insLeft, reversedOps, true, false);
+        failures += !require(revOrderFwd.ok && revOrderRev.ok && readFile(insLeft) == baseBlock,
+                             "v2 patch must stably order co-located Delete/Insert ops regardless of input order");
+
+        binpatch::BinaryPatch gapped = v2Loaded;
+        for (int i = 0; i < gapped.ops.size(); ++i) {
+            if (gapped.ops[i].kind == binpatch::PatchOpKind::Copy && gapped.ops[i].length > 10) {
+                gapped.ops[i].length -= 5;
+                break;
+            }
+        }
+        const binpatch::ApplyPatchResult dryGap = binpatch::applyBinaryPatchToFile(insLeft, gapped, false, true);
+        failures += !require(!dryGap.ok, "v2 dryRun must reject patch ops with gaps or output size mismatch");
+    }
+
     // SHA-256 tamper rejection on an untouched byte
     QByteArray tampered = baseBlock;
     tampered[tampered.size() - 5] ^= 0x01;
