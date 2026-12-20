@@ -551,11 +551,35 @@ bool readPeMetadata(const QString& path,
     metadata->fields.insert(
         text("PE 链接时间（UTC）"),
         QDateTime::fromSecsSinceEpoch(timestamp, Qt::UTC).toString(Qt::ISODate));
-    metadata->fields.insert(text("PE 特征"), hexValue(characteristics, 4));
+    const auto decodePeChars = [](quint16 ch) -> QString {
+        QStringList flags;
+        if (ch & 0x0002) flags << text("可执行");
+        if (ch & 0x0020) flags << text("大地址感知");
+        if (ch & 0x0100) flags << text("32位");
+        if (ch & 0x0200) flags << text("已剥离调试");
+        if (ch & 0x1000) flags << text("系统文件");
+        if (ch & 0x2000) flags << text("DLL");
+        return flags.isEmpty() ? hexValue(ch, 4) : (hexValue(ch, 4) + text(" (") + flags.join(QLatin1Char('|')) + QLatin1Char(')'));
+    };
+    const auto decodeDllChars = [](quint16 dc) -> QString {
+        QStringList flags;
+        if (dc & 0x0020) flags << text("高熵ASLR");
+        if (dc & 0x0040) flags << text("动态基址");
+        if (dc & 0x0080) flags << text("强制签名");
+        if (dc & 0x0100) flags << text("NX兼容");
+        if (dc & 0x0400) flags << text("无SEH");
+        if (dc & 0x4000) flags << text("CFG保护");
+        if (dc & 0x8000) flags << text("终端服务感知");
+        return flags.isEmpty() ? hexValue(dc, 4) : (hexValue(dc, 4) + text(" (") + flags.join(QLatin1Char('|')) + QLatin1Char(')'));
+    };
+    metadata->fields.insert(text("PE 特征"), decodePeChars(characteristics));
     metadata->fields.insert(text("PE 格式"),
                             magic == 0x020b ? text("PE32+ (64位, 0x020B)")
                                             : text("PE32 (32位, 0x010B)"));
     metadata->fields.insert(text("PE 子系统"), subsystemName(subsystem));
+    if (optionalSize >= 72) {
+        metadata->fields.insert(text("PE DLL 特征"), decodeDllChars(little16(optionalHeader, 70)));
+    }
     if (optionalSize >= 68) {
         metadata->fields.insert(text("入口点"), hexValue(little32(optionalHeader, 16), 8));
         metadata->fields.insert(text("镜像大小（字节）"),
@@ -668,7 +692,20 @@ bool readPeMetadata(const QString& path,
                                 QString::number(secRange.rawSize));
         metadata->fields.insert(sectionPrefix + text("原始偏移"),
                                 hexValue(secRange.rawOffset, 8));
-        metadata->fields.insert(sectionPrefix + text("特征"), hexValue(little32(section, 36), 8));
+        const quint32 secChars = little32(section, 36);
+        QStringList secFlags;
+        if (secChars & 0x00000020u) secFlags << text("代码");
+        if (secChars & 0x00000040u) secFlags << text("已初始化数据");
+        if (secChars & 0x00000080u) secFlags << text("未初始化数据");
+        if (secChars & 0x02000000u) secFlags << text("可丢弃");
+        if (secChars & 0x10000000u) secFlags << text("共享");
+        if (secChars & 0x20000000u) secFlags << text("可执行");
+        if (secChars & 0x40000000u) secFlags << text("可读");
+        if (secChars & 0x80000000u) secFlags << text("可写");
+        const QString secCharText = secFlags.isEmpty()
+            ? hexValue(secChars, 8)
+            : (hexValue(secChars, 8) + text(" (") + secFlags.join(QLatin1Char('|')) + QLatin1Char(')'));
+        metadata->fields.insert(sectionPrefix + text("特征"), secCharText);
     }
 
     const quint64 uFileSize = static_cast<quint64>(fileSize);

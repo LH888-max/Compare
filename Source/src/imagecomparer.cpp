@@ -583,9 +583,12 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
                             }
                         } else if (isDiff) {
                             differenceRow[cx] = qRgba(255, 45, 45, 255);
+                        } else if (difference > 0) {
+                            differenceRow[cx] = qRgba(59, 130, 246, 255);
                         } else {
                             const int gray = qGray(pixelA);
-                            differenceRow[cx] = qRgba(gray / 4, gray / 4, gray / 4, 255);
+                            const int bright = qBound(48, gray / 2 + 96, 232);
+                            differenceRow[cx] = qRgba(bright, bright, bright, 255);
                         }
                     }
                 }

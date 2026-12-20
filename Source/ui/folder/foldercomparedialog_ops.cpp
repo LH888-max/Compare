@@ -567,9 +567,13 @@ void FolderCompareDialog::initSyncPanel(bool standaloneStyle)
 
     const auto applyConflictOverride = [this](foldersync::SyncAction action) {
         const auto mode = static_cast<foldersync::SyncMode>(syncOperationCombo_->currentIndex());
+        foldersync::SyncState prevState;
+        const bool hasPrevState = (mode == foldersync::UpdateBoth)
+            && foldersync::loadSyncState(foldersync::syncStatePath(leftRoot_, rightRoot_), &prevState);
         const auto base = foldersync::buildOperationPlan(
             entries_, leftRoot_, rightRoot_, mode, syncToleranceMs(), {}, false,
-            ignoreDstCheck_ && ignoreDstCheck_->isChecked());
+            ignoreDstCheck_ && ignoreDstCheck_->isChecked(),
+            hasPrevState ? &prevState : nullptr, true);
         for (const auto& item : base.items) {
             if (item.defaultAction == foldersync::Conflict) {
                 syncOverrides_.insert(item.relativePath.toCaseFolded(), action);
@@ -864,9 +868,13 @@ void FolderCompareDialog::updateSyncPreview()
     if (statusSpine_) statusSpine_->update();
     const foldersync::SyncMode mode = static_cast<foldersync::SyncMode>(
         syncOperationCombo_->currentIndex());
+    foldersync::SyncState prevState;
+    const bool hasPrevState = (mode == foldersync::UpdateBoth)
+        && foldersync::loadSyncState(foldersync::syncStatePath(leftRoot_, rightRoot_), &prevState);
     const foldersync::OperationPlan plan = foldersync::buildOperationPlan(
         entries_, leftRoot_, rightRoot_, mode, syncToleranceMs(), syncOverrides_, true,
-        ignoreDstCheck_ && ignoreDstCheck_->isChecked());
+        ignoreDstCheck_ && ignoreDstCheck_->isChecked(),
+        hasPrevState ? &prevState : nullptr, true);
     syncPreviewPlan_ = plan.plan;
     syncPreviewAccepted_ = false;
     syncNowButton_->setEnabled(false);
@@ -924,14 +932,18 @@ void FolderCompareDialog::updateSyncPreview()
         return;
     }
     syncAcceptButton_->setEnabled(!syncPreviewPlan_.operations.isEmpty());
+    const QString moveSegment = plan.movedCount > 0
+        ? text("，移动/重命名 %1 个").arg(plan.movedCount)
+        : QString();
     syncSummaryLabel_->setText(
-        text("预览：A → B %1 个，B → A %2 个，删除 A %3 个，删除 B %4 个；"
-             "当前将执行 %5 个，待裁决冲突 %6 个、跳过 %7 个。"
+        text("预览：A → B %1 个，B → A %2 个，删除 A %3 个，删除 B %4 个%5；"
+             "当前将执行 %6 个，待裁决冲突 %7 个、跳过 %8 个。"
              "复制会安全写入目标文件；删除仅尝试移入系统回收站。")
             .arg(plan.leftToRightCount)
             .arg(plan.rightToLeftCount)
             .arg(plan.deleteLeftCount)
             .arg(plan.deleteRightCount)
+            .arg(moveSegment)
             .arg(syncPreviewPlan_.operations.size())
             .arg(plan.conflictCount)
             .arg(plan.skippedCount));

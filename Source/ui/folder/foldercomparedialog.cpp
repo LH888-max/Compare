@@ -187,7 +187,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
             Qt::QueuedConnection);
     });
     pairedResults_->setModel(model_);
-    pairedResults_->setVisibleColumns({0, 1, 2, 4}, {1, 3, 5, 6});
+    pairedResults_->setVisibleColumns({0, 1, 2, 4}, {1, 3, 5});
     statusSpine_ = new FolderStatusSpine(pairedResults_, this);
     statusSpine_->setContextMenuCallback([this](int row, const QPoint& globalPos) {
         QMenu menu(statusSpine_);
@@ -399,15 +399,15 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
 
     pairedResults_->setProperty("sessionSection", QStringLiteral("content"));
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
-        view->verticalHeader()->setDefaultSectionSize(22);
+        view->verticalHeader()->setDefaultSectionSize(24);
         view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
         view->setColumnWidth(0, 82);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         view->setColumnWidth(2, 92);
         view->setColumnWidth(3, 92);
-        view->setColumnWidth(4, 140);
-        view->setColumnWidth(5, 140);
+        view->setColumnWidth(4, 168);
+        view->setColumnWidth(5, 168);
         view->setColumnWidth(6, 104);
         view->setColumnWidth(7, 150);
     }

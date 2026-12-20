@@ -618,6 +618,19 @@ void PairedResultView::setCenterWidget(QWidget* widget)
     splitter_->setStretchFactor(2, 1);
 }
 
+void PairedResultView::setSplitRatio(int leftWeight, int rightWeight)
+{
+    if (!splitter_ || leftWeight <= 0 || rightWeight <= 0) return;
+    const int rightIdx = centerWidget_ ? 2 : 1;
+    splitter_->setStretchFactor(0, leftWeight);
+    splitter_->setStretchFactor(rightIdx, rightWeight);
+    if (centerWidget_) {
+        splitter_->setSizes({leftWeight * 100, centerWidget_->width(), rightWeight * 100});
+    } else {
+        splitter_->setSizes({leftWeight * 100, rightWeight * 100});
+    }
+}
+
 void PairedResultView::attachNav(ResponsiveCommandBar* bar)
 {
     if (!bar) {

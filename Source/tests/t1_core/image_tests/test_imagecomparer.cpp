@@ -552,6 +552,26 @@ int main(int argc, char* argv[])
                              && noisyRes.differenceBounds.height() < 64
                              && noisyRes.differenceBounds.contains(QPoint(210, 210)),
                              "widespread ±2 noise with localized edit must isolate salient box instead of full-frame box");
+
+        // v6.7.0-4: Two-color layered diff map (red = significant diff, blue = within-tolerance diff, bright gray = identical)
+        QImage layerA(4, 4, QImage::Format_ARGB32);
+        QImage layerB(4, 4, QImage::Format_ARGB32);
+        layerA.fill(qRgba(100, 100, 100, 255));
+        layerB.fill(qRgba(100, 100, 100, 255));
+        layerB.setPixel(1, 0, qRgba(105, 100, 100, 255)); // diff = 5 (within tol=10 -> blue)
+        layerB.setPixel(2, 0, qRgba(200, 100, 100, 255)); // diff = 100 (above tol=10 -> red)
+        const QString lPathA = directory.filePath(QStringLiteral("layer_a.png"));
+        const QString lPathB = directory.filePath(QStringLiteral("layer_b.png"));
+        failures += !require(layerA.save(lPathA, "PNG") && layerB.save(lPathB, "PNG"),
+                             "layered diff map fixtures should be saved");
+        imagecompare::ImageCompareOptions layerOpts;
+        layerOpts.channelTolerance = 10;
+        const auto layerRes = imagecompare::compareImages(lPathA, lPathB, layerOpts);
+        failures += !require(layerRes.ok && !layerRes.equal
+                                 && layerRes.differenceImage.pixel(2, 0) == qRgba(255, 45, 45, 255)
+                                 && layerRes.differenceImage.pixel(1, 0) == qRgba(59, 130, 246, 255)
+                                 && qRed(layerRes.differenceImage.pixel(0, 0)) > 100,
+                             "layered diff map must render red for significant diff, blue for within-tolerance diff, and bright gray for equal");
     }
 
     if (failures == 0) {

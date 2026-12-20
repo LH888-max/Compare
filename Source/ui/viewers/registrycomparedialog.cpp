@@ -165,6 +165,7 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     model_->setObjectName(QStringLiteral("registryResultsModel"));
     pairedResults_->setModel(model_);
     pairedResults_->setVisibleColumns({0, 1, 2, 3, 6}, {4, 5});
+    pairedResults_->setSplitRatio(68, 32);
     memorySpin_->setRange(1, 512);
     memorySpin_->setValue(64);
     memorySpin_->setSuffix(text(" MiB"));
@@ -224,14 +225,15 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     controls->addButton(exportPatchButton_, ResponsiveCommandBar::WideOnly);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
+        view->verticalHeader()->setDefaultSectionSize(24);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
-        view->setColumnWidth(0, 48);
+        view->setColumnWidth(0, 64);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Interactive);
-        view->setColumnWidth(2, 82);
+        view->setColumnWidth(2, 108);
         view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Interactive);
-        view->setColumnWidth(4, 82);
+        view->setColumnWidth(4, 108);
         view->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Fixed);
         view->setColumnWidth(6, 72);

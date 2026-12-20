@@ -235,23 +235,26 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
         rulesToggleButton_->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
     });
 
-    table_->setColumnCount(7);
+    table_->setColumnCount(9);
     table_->setHorizontalHeaderLabels({
         text("相对路径"), text("三方状态"), text("采用选择"),
-        text("左侧大小"), text("右侧大小"), text("左侧修改时间"), text("右侧修改时间")
+        text("左侧大小"), text("基准大小"), text("右侧大小"),
+        text("左侧修改时间"), text("基准修改时间"), text("右侧修改时间")
     });
     table_->verticalHeader()->setVisible(false);
-    table_->verticalHeader()->setDefaultSectionSize(22);
+    table_->verticalHeader()->setDefaultSectionSize(24);
     QHeaderView* hh = table_->horizontalHeader();
     hh->setStretchLastSection(false);
     hh->setMinimumSectionSize(64);
     hh->setSectionResizeMode(QHeaderView::Interactive);
-    table_->setColumnWidth(1, 120);
-    table_->setColumnWidth(2, 100);
-    table_->setColumnWidth(3, 84);
-    table_->setColumnWidth(4, 84);
-    table_->setColumnWidth(5, 136);
-    table_->setColumnWidth(6, 136);
+    table_->setColumnWidth(1, 112);
+    table_->setColumnWidth(2, 96);
+    table_->setColumnWidth(3, 82);
+    table_->setColumnWidth(4, 82);
+    table_->setColumnWidth(5, 82);
+    table_->setColumnWidth(6, 156);
+    table_->setColumnWidth(7, 156);
+    table_->setColumnWidth(8, 156);
     hh->setSectionResizeMode(0, QHeaderView::Stretch);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->setSelectionMode(QAbstractItemView::ExtendedSelection);

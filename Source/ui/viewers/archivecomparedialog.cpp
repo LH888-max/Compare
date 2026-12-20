@@ -157,13 +157,13 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     treeView_->setUniformRowHeights(true);
     treeView_->header()->setSectionResizeMode(QHeaderView::Interactive);
     treeView_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    treeView_->setColumnWidth(1, 72);
-    treeView_->setColumnWidth(2, 84);
-    treeView_->setColumnWidth(3, 84);
-    treeView_->setColumnWidth(4, 108);
-    treeView_->setColumnWidth(5, 138);
-    treeView_->setColumnWidth(6, 138);
-    treeView_->setColumnWidth(7, 86);
+    treeView_->setColumnWidth(1, 76);
+    treeView_->setColumnWidth(2, 92);
+    treeView_->setColumnWidth(3, 92);
+    treeView_->setColumnWidth(4, 118);
+    treeView_->setColumnWidth(5, 158);
+    treeView_->setColumnWidth(6, 158);
+    treeView_->setColumnWidth(7, 92);
     treeView_->setVisible(true);
     pairedResults_->setObjectName(QStringLiteral("archivePairedResults"));
     pairedResults_->setVisible(false);
@@ -1000,6 +1000,9 @@ void ArchiveCompareDialog::rebuildTreeView()
     const QString needle = quickFilterEdit_->text().trimmed();
     const int filter = filterCombo_->currentIndex();
     QHash<QString, QTreeWidgetItem*> folderNodes;
+    QHash<QString, quint64> folderLeftBytes;
+    QHash<QString, quint64> folderRightBytes;
+    QHash<QString, int> folderItemCount;
     for (int i = 0; i < differences_.size(); ++i) {
         const archivecompare::ArchiveDifference& diff = differences_.at(i);
         bool statusOk = true;
@@ -1032,6 +1035,11 @@ void ArchiveCompareDialog::rebuildTreeView()
             }
             if (diff.status != archivecompare::Equal && dirNode->text(1).isEmpty()) {
                 dirNode->setText(1, text("含差异"));
+            }
+            if (!entry.directory) {
+                if (diff.hasLeft) folderLeftBytes[accPath] += diff.left.uncompressedSize;
+                if (diff.hasRight) folderRightBytes[accPath] += diff.right.uncompressedSize;
+                folderItemCount[accPath] += 1;
             }
             parentItem = dirNode;
         }
@@ -1073,6 +1081,28 @@ void ArchiveCompareDialog::rebuildTreeView()
             for (int c = 0; c < 8; ++c) {
                 leaf->setBackground(c, QBrush(rowBg));
             }
+        }
+    }
+    for (auto it = folderNodes.constBegin(); it != folderNodes.constEnd(); ++it) {
+        const QString& key = it.key();
+        QTreeWidgetItem* node = it.value();
+        const quint64 lb = folderLeftBytes.value(key, 0);
+        const quint64 rb = folderRightBytes.value(key, 0);
+        if (lb > 0) {
+            node->setText(2, formatBytes(lb));
+            node->setTextAlignment(2, Qt::AlignRight | Qt::AlignVCenter);
+        }
+        if (rb > 0) {
+            node->setText(3, formatBytes(rb));
+            node->setTextAlignment(3, Qt::AlignRight | Qt::AlignVCenter);
+        }
+        if (node->text(1).isEmpty()) {
+            node->setText(1, text("相同"));
+        }
+        const int cnt = folderItemCount.value(key, 0);
+        if (cnt > 0) {
+            node->setToolTip(0, text("%1（共 %2 项，左侧 %3 / 右侧 %4）")
+                                    .arg(key).arg(cnt).arg(formatBytes(lb), formatBytes(rb)));
         }
     }
 }

@@ -273,6 +273,67 @@ int main(int argc, char* argv[])
                              "skipUnresolvedConflicts should allow executing non-conflicting items");
     }
 
+    // v6.7.0-4: Persistent bidirectional sync state (no deletion resurrection, both-modified conflict, rename/move detection)
+    {
+        const QString stateLeft = directory.filePath(QStringLiteral("state_left"));
+        const QString stateRight = directory.filePath(QStringLiteral("state_right"));
+        const QString stateJsonPath = directory.filePath(QStringLiteral("sync_state.json"));
+        QDir().mkpath(stateLeft);
+        QDir().mkpath(stateRight);
+        const QByteArray renamePayload = "unique_renamed_payload_content_v6704_1234567890";
+        failures += !require(writeFile(stateLeft + QStringLiteral("/deleted_on_left.txt"), QByteArray("old"))
+                             && writeFile(stateRight + QStringLiteral("/deleted_on_left.txt"), QByteArray("old"))
+                             && writeFile(stateLeft + QStringLiteral("/both_mod.txt"), QByteArray("base"))
+                             && writeFile(stateRight + QStringLiteral("/both_mod.txt"), QByteArray("base"))
+                             && writeFile(stateLeft + QStringLiteral("/old_name.bin"), renamePayload)
+                             && writeFile(stateRight + QStringLiteral("/old_name.bin"), renamePayload),
+                             "v6.7.0-4 sync state fixtures should be created");
+        const auto initCmp = foldercompare::compareFolders(stateLeft, stateRight);
+        const foldersync::SyncState savedState = foldersync::captureSyncState(
+            initCmp.entries, stateLeft, stateRight, true);
+        QString stateErr;
+        failures += !require(foldersync::saveSyncState(stateJsonPath, savedState, &stateErr),
+                             "saveSyncState must persist sync state atomically");
+        foldersync::SyncState loadedState;
+        failures += !require(foldersync::loadSyncState(stateJsonPath, &loadedState, &stateErr)
+                                 && loadedState.entries.size() == 3,
+                             "loadSyncState must restore all synced entries");
+
+        // Now simulate: (1) Left deletes deleted_on_left.txt, (2) Both modify both_mod.txt with different timestamps,
+        // (3) Left renames old_name.bin -> moved/new_name.bin
+        QFile::remove(stateLeft + QStringLiteral("/deleted_on_left.txt"));
+        writeFile(stateLeft + QStringLiteral("/both_mod.txt"), QByteArray("left_edit_longer"));
+        writeFile(stateRight + QStringLiteral("/both_mod.txt"), QByteArray("right_edit_even_longer"));
+        QFile::remove(stateLeft + QStringLiteral("/old_name.bin"));
+        QDir().mkpath(stateLeft + QStringLiteral("/moved"));
+        writeFile(stateLeft + QStringLiteral("/moved/new_name.bin"), renamePayload);
+
+        const auto nextCmp = foldercompare::compareFolders(stateLeft, stateRight);
+        const foldersync::OperationPlan bidirPlan = foldersync::buildOperationPlan(
+            nextCmp.entries, stateLeft, stateRight, foldersync::UpdateBoth,
+            2000, {}, true, false, &loadedState, true);
+        bool sawDeleteRight = false;
+        bool sawBothConflict = false;
+        bool sawMove = false;
+        for (const auto& item : bidirPlan.items) {
+            if (item.relativePath == QStringLiteral("deleted_on_left.txt")
+                && item.effectiveAction == foldersync::DeleteRight) {
+                sawDeleteRight = true;
+            }
+            if (item.relativePath == QStringLiteral("both_mod.txt")
+                && item.effectiveAction == foldersync::Conflict) {
+                sawBothConflict = true;
+            }
+            if (item.relativePath == QStringLiteral("moved/new_name.bin")
+                && item.effectiveAction == foldersync::MoveLeftToRight
+                && item.moveSourcePath == QStringLiteral("old_name.bin")) {
+                sawMove = true;
+            }
+        }
+        failures += !require(sawDeleteRight && sawBothConflict && sawMove && bidirPlan.movedCount == 1,
+                             "state-aware bidirectional sync must propagate deletion, flag both-modified conflict, and detect rename/move");
+    }
+
     if (failures == 0) {
         std::cout << "All folder sync tests passed" << std::endl;
     }

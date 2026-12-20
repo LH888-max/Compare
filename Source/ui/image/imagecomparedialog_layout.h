@@ -67,7 +67,7 @@ inline QSplitter* buildDifferenceSplitter(QWidget* owner,
 {
     QWidget* leftPane = imagePane(text("左侧 A"), leftImageLabel, leftScroll, owner);
     QWidget* rightPane = imagePane(text("右侧 B"), rightImageLabel, rightScroll, owner);
-    QWidget* diffPane = imagePane(text("差异图（红色）"), diffImageLabel, diffScroll, owner);
+    QWidget* diffPane = imagePane(text("差异图（红：显著差异 · 蓝：容差内差异）"), diffImageLabel, diffScroll, owner);
     QSplitter* topPair = new QSplitter(Qt::Horizontal, owner);
     topPair->setObjectName(QStringLiteral("imageTopPairSplitter"));
     topPair->addWidget(leftPane);
@@ -78,8 +78,8 @@ inline QSplitter* buildDifferenceSplitter(QWidget* owner,
     splitter->setObjectName(QStringLiteral("imageDifferenceSplitter"));
     splitter->addWidget(topPair);
     splitter->addWidget(diffPane);
-    splitter->setStretchFactor(0, 3);
-    splitter->setStretchFactor(1, 2);
+    splitter->setStretchFactor(0, 1);
+    splitter->setStretchFactor(1, 1);
 
     auto* layoutToggle = new QPushButton(text("三栏并排"), owner);
     layoutToggle->setObjectName(QStringLiteral("imageLayoutToggle"));

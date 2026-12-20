@@ -44,8 +44,8 @@ int main(int argc, char** argv)
         auto* bB = emptyDlg.findChild<QPushButton*>(QStringLiteral("folderMergeUseBase"));
         auto* bR = emptyDlg.findChild<QPushButton*>(QStringLiteral("folderMergeUseRight"));
         auto* bS = emptyDlg.findChild<QPushButton*>(QStringLiteral("folderMergeSkip"));
-        if (!emptyTable || emptyTable->columnCount() != 7
-            || emptyTable->columnWidth(1) <= 0 || emptyTable->columnWidth(6) <= 0
+        if (!emptyTable || emptyTable->columnCount() != 9
+            || emptyTable->columnWidth(1) <= 0 || emptyTable->columnWidth(8) <= 0
             || !bL || bL->isEnabled() || !bB || bB->isEnabled()
             || !bR || bR->isEnabled() || !bS || bS->isEnabled()) {
             return 1;
@@ -81,7 +81,7 @@ int main(int argc, char** argv)
     }
     QCoreApplication::processEvents();
     if (dialog.busy()) return 1;
-    if (!table || table->rowCount() != 3 || table->columnCount() != 7) return 1;
+    if (!table || table->rowCount() != 3 || table->columnCount() != 9) return 1;
 
     // v6.6.0-2: binary conflict double-click emits openFilesRequested, NOT openTextMergeRequested
     {

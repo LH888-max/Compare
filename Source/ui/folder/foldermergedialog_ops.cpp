@@ -272,10 +272,13 @@ void FolderMergeDialog::rebuildTable()
         auto* statusItem = new QTableWidgetItem(foldermerge::statusName(entry.status));
         auto* choiceItem = new QTableWidgetItem(foldermerge::choiceName(entry.choice));
         auto* leftSizeItem = new QTableWidgetItem(formatMergeSize(entry.leftSize));
+        auto* baseSizeItem = new QTableWidgetItem(formatMergeSize(entry.baseSize));
         auto* rightSizeItem = new QTableWidgetItem(formatMergeSize(entry.rightSize));
         auto* leftTimeItem = new QTableWidgetItem(formatMergeTime(entry.leftModifiedMs));
+        auto* baseTimeItem = new QTableWidgetItem(formatMergeTime(entry.baseModifiedMs));
         auto* rightTimeItem = new QTableWidgetItem(formatMergeTime(entry.rightModifiedMs));
         leftSizeItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        baseSizeItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
         rightSizeItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
         const QString tip = text("左侧：%1（%2）\n基准：%3（%4）\n右侧：%5（%6）")
             .arg(formatMergeSize(entry.leftSize), formatMergeTime(entry.leftModifiedMs),
@@ -290,12 +293,15 @@ void FolderMergeDialog::rebuildTable()
             tint = dark ? QColor(127, 29, 29, 90) : QColor(254, 226, 226);
         } else if (entry.status == foldermerge::Merged || entry.choice == foldermerge::UseMerged) {
             tint = dark ? QColor(20, 83, 45, 90) : QColor(220, 252, 231);
+        } else if (entry.status != foldermerge::Equal) {
+            tint = dark ? QColor(30, 58, 138, 65) : QColor(239, 246, 255);
         }
-        QTableWidgetItem* rowItems[7] = {
+        QTableWidgetItem* rowItems[9] = {
             pathItem, statusItem, choiceItem,
-            leftSizeItem, rightSizeItem, leftTimeItem, rightTimeItem
+            leftSizeItem, baseSizeItem, rightSizeItem,
+            leftTimeItem, baseTimeItem, rightTimeItem
         };
-        for (int col = 0; col < 7; ++col) {
+        for (int col = 0; col < 9; ++col) {
             rowItems[col]->setToolTip(tip);
             if (tint.isValid()) rowItems[col]->setBackground(tint);
             table_->setItem(row, col, rowItems[col]);
@@ -315,10 +321,20 @@ void FolderMergeDialog::updateSummary()
         return;
     }
     int mergedCount = 0;
+    int equalCount = 0;
+    int changedCount = 0;
     for (const auto& e : entries_) {
         if (e.choice == foldermerge::UseMerged) ++mergedCount;
+        if (e.status == foldermerge::Equal) {
+            ++equalCount;
+        } else {
+            ++changedCount;
+        }
     }
-    QString summary = text("待复制 %1 项；已手动合并 %2 项；未解决 %3 项；跳过 %4 项")
+    QString summary = text("共 %1 项（相同 %2，变更 %3）；待复制 %4 项；已手动合并 %5 项；未解决 %6 项；跳过 %7 项")
+                               .arg(entries_.size())
+                               .arg(equalCount)
+                               .arg(changedCount)
                                .arg(plan.copies.size())
                                .arg(mergedCount)
                                .arg(plan.unresolvedCount)
