@@ -260,6 +260,8 @@ private:
     void updateStructuredUi();
     void updateInlineNavControls();
     void focusCurrentInlineSegment();
+    void copyCurrentInlineSegment(bool leftToRight);
+    void editCurrentDetailLine(bool rightSide);
     void saveInlineWithFormat(bool rightSide);
     void goToLinePrompt();
     void updateCopyActions();
@@ -374,6 +376,10 @@ private:
     QPlainTextEdit* detailAlignView_ = nullptr;
     QToolButton* prevInlineDiffButton_ = nullptr;
     QToolButton* nextInlineDiffButton_ = nullptr;
+    QToolButton* copyInlineLeftToRightButton_ = nullptr;
+    QToolButton* copyInlineRightToLeftButton_ = nullptr;
+    QToolButton* editDetailLeftButton_ = nullptr;
+    QToolButton* editDetailRightButton_ = nullptr;
     QLabel* inlineDiffPosLabel_ = nullptr;
     QAction* prevInlineDiffAction_ = nullptr;
     QAction* nextInlineDiffAction_ = nullptr;

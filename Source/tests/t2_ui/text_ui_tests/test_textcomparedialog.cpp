@@ -3636,6 +3636,35 @@ int main(int argc, char* argv[])
             failures += !require(paneSplitter->widget(0)->width() > paneSplitter->widget(1)->width() + 200,
                                  "dragging/resizing textPaneSplitter must dynamically resize left and right panes");
         }
+        // v7.0.0-1: Bottom detail bar word-level inline copy (A->B) with undo support
+        {
+            const QString wL = directory.filePath(QStringLiteral("word_copy_l.txt"));
+            const QString wR = directory.filePath(QStringLiteral("word_copy_r.txt"));
+            writeFile(wL, QByteArray("alpha beta gamma\n"));
+            writeFile(wR, QByteArray("alpha DELTA gamma\n"));
+            TextCompareDialog wDlg(wL, wR);
+            wDlg.resize(960, 600);
+            wDlg.show();
+            wDlg.recompare();
+            failures += !require(QTest::qWaitFor([&wDlg]() { return !wDlg.isComparisonRunning(); }, 5000),
+                                 "word-copy dialog comparison should finish");
+            app.processEvents();
+            auto* copyWordL2R = wDlg.findChild<QToolButton*>(QStringLiteral("textCopyInlineLeftToRightButton"));
+            auto* wRight = wDlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+            failures += !require(copyWordL2R && copyWordL2R->isEnabled() && wRight,
+                                 "textCopyInlineLeftToRightButton should be enabled on inline diff row");
+            if (copyWordL2R && wRight) {
+                copyWordL2R->click();
+                app.processEvents();
+                failures += !require(wRight->toPlainText().contains(QStringLiteral("alpha beta gamma")),
+                                     "clicking word A->B should replace only the differing word on right side");
+                wRight->undo();
+                app.processEvents();
+                failures += !require(wRight->toPlainText().contains(QStringLiteral("alpha DELTA gamma")),
+                                     "Ctrl+Z undo should cleanly revert word-level inline copy");
+            }
+            wDlg.hide();
+        }
         rxDlg.hide();
     }
 

@@ -394,6 +394,19 @@ bool matchesDeleteRule(const QString& entryPath, const QString& deleteTarget, bo
 
 } // namespace
 
+namespace detail {
+bool isTarArchivePath(const QString& archivePath);
+bool modifyTarArchive(const QString& archivePath,
+                      const QVector<WriteOperation>& operations,
+                      QString* error);
+} // namespace detail
+
+bool isWritableArchivePath(const QString& archivePath)
+{
+    const QString lower = archivePath.trimmed().toLower();
+    return lower.endsWith(QStringLiteral(".zip")) || detail::isTarArchivePath(lower);
+}
+
 bool validateEntryPath(const QString& rawPath, QString* normalizedOut, QString* error)
 {
     QString p = rawPath.trimmed();
@@ -437,6 +450,9 @@ bool modifyArchive(const QString& zipPath,
     if (zipPath.trimmed().isEmpty()) {
         if (error) *error = QStringLiteral("目标压缩包路径不能为空。");
         return false;
+    }
+    if (detail::isTarArchivePath(zipPath)) {
+        return detail::modifyTarArchive(zipPath, operations, error);
     }
     if (operations.isEmpty()) {
         return true;

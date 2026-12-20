@@ -129,6 +129,7 @@ add_library(bfc_algorithms STATIC
     src/archiveextract.cpp
     src/archiveextract.h
     src/archivewriter.cpp
+    src/archivewriter_tar.cpp
     src/archivewriter.h
     src/binarypatch.cpp
     src/binarypatch.h
@@ -180,6 +181,7 @@ add_library(bfc_algorithms STATIC
     src/registrycomparer.cpp
     src/registrycomparer.h
     src/tablecomparer.cpp
+    src/tablecomparer_sort.cpp
     src/tablecomparer.h
     src/tablecomparer_internal.h
     src/tablecomparer_reader.cpp
@@ -511,6 +513,7 @@ add_library(bfc_shell STATIC
     ui/shell/comparewindow_events.cpp
     ui/shell/comparewindow_internal.h
     ui/shell/comparewindow_navigation.cpp
+    ui/shell/comparewindow_childnav.cpp
     ui/shell/comparewindow_sessions.cpp
     ui/shell/comparewindow_tabs.cpp
     ui/shell/helpdialog.cpp

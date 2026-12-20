@@ -444,6 +444,11 @@ void TextCompareDialog::updateInlineNavControls()
 {
     const int total = inlineSegmentCount();
     const bool hasMultiple = total > 1;
+    const bool validRow = currentDifference_ >= 0 && currentDifference_ < differences_.size();
+    const bool canEditLine = inlineEditing_ && previewDocumentsLoaded_ && validRow && !isComparisonRunning();
+    const bool hasLeftLine = canEditLine && differences_.at(currentDifference_).lineA > 0;
+    const bool hasRightLine = canEditLine && differences_.at(currentDifference_).lineB > 0;
+    const bool canInlineCopy = hasLeftLine && hasRightLine && total > 0;
     if (prevInlineDiffButton_) {
         prevInlineDiffButton_->setEnabled(hasMultiple);
         prevInlineDiffButton_->setVisible(hasMultiple);
@@ -451,6 +456,22 @@ void TextCompareDialog::updateInlineNavControls()
     if (nextInlineDiffButton_) {
         nextInlineDiffButton_->setEnabled(hasMultiple);
         nextInlineDiffButton_->setVisible(hasMultiple);
+    }
+    if (copyInlineLeftToRightButton_) {
+        copyInlineLeftToRightButton_->setEnabled(canInlineCopy);
+        copyInlineLeftToRightButton_->setVisible(canInlineCopy);
+    }
+    if (copyInlineRightToLeftButton_) {
+        copyInlineRightToLeftButton_->setEnabled(canInlineCopy);
+        copyInlineRightToLeftButton_->setVisible(canInlineCopy);
+    }
+    if (editDetailLeftButton_) {
+        editDetailLeftButton_->setEnabled(hasLeftLine);
+        editDetailLeftButton_->setVisible(hasLeftLine);
+    }
+    if (editDetailRightButton_) {
+        editDetailRightButton_->setEnabled(hasRightLine);
+        editDetailRightButton_->setVisible(hasRightLine);
     }
     if (prevInlineDiffAction_) prevInlineDiffAction_->setEnabled(hasMultiple);
     if (nextInlineDiffAction_) nextInlineDiffAction_->setEnabled(hasMultiple);
@@ -461,8 +482,99 @@ void TextCompareDialog::updateInlineNavControls()
         inlineDiffPosLabel_->setVisible(hasMultiple);
     }
     if (detailArea_) {
-        detailArea_->setFixedHeight(hasMultiple ? 124 : 104);
+        const bool showHeaderControls = hasMultiple || canInlineCopy || hasLeftLine || hasRightLine;
+        detailArea_->setFixedHeight(showHeaderControls ? 124 : 104);
     }
+}
+
+void TextCompareDialog::copyCurrentInlineSegment(bool leftToRight)
+{
+    if (!inlineEditing_ || !previewDocumentsLoaded_ || isComparisonRunning()
+        || currentDifference_ < 0 || currentDifference_ >= differences_.size()) {
+        return;
+    }
+    const textcompare::TextDifference& diff = differences_.at(currentDifference_);
+    if (diff.lineA == 0 || diff.lineB == 0) return;
+    const int blkNumA = differenceBlockA_.value(currentDifference_, -1);
+    const int blkNumB = differenceBlockB_.value(currentDifference_, -1);
+    const QTextBlock blockA = leftPreview_->document()->findBlockByNumber(blkNumA);
+    const QTextBlock blockB = rightPreview_->document()->findBlockByNumber(blkNumB);
+    if (!blockA.isValid() || !blockB.isValid()) return;
+
+    const QString textA = blockA.text();
+    const QString textB = blockB.text();
+    const textcompare::InlineDifference inl = textcompare::compareInlineText(textA, textB, comparedOptions_);
+    const int total = qMax(inl.rangesA.size(), inl.rangesB.size());
+    if (total <= 0) return;
+    const int segIdx = qBound(0, currentInlineIndex_ < 0 ? 0 : currentInlineIndex_, total - 1);
+
+    const bool hasA = segIdx < inl.rangesA.size();
+    const bool hasB = segIdx < inl.rangesB.size();
+    using RangeType = decltype(inl.rangesA)::value_type;
+    const RangeType rA = hasA ? inl.rangesA.at(segIdx) : RangeType{};
+    const RangeType rB = hasB ? inl.rangesB.at(segIdx) : RangeType{};
+
+    TextPreviewEdit* targetEdit = leftToRight ? rightPreview_ : leftPreview_;
+    const QTextBlock targetBlock = leftToRight ? blockB : blockA;
+    const QString replacement = leftToRight
+        ? (hasA ? textA.mid(rA.start, rA.length) : QString())
+        : (hasB ? textB.mid(rB.start, rB.length) : QString());
+    const int dstStart = leftToRight
+        ? (hasB ? rB.start : qBound(0, rA.start, targetBlock.text().size()))
+        : (hasA ? rA.start : qBound(0, rB.start, targetBlock.text().size()));
+    const int dstLen = leftToRight ? (hasB ? rB.length : 0) : (hasA ? rA.length : 0);
+
+    const int safeStart = qBound(0, dstStart, targetBlock.text().size());
+    const int safeEnd = qBound(safeStart, safeStart + dstLen, targetBlock.text().size());
+    QTextCursor cur(targetEdit->document());
+    cur.beginEditBlock();
+    cur.setPosition(targetBlock.position() + safeStart);
+    cur.setPosition(targetBlock.position() + safeEnd, QTextCursor::KeepAnchor);
+    cur.insertText(replacement);
+    cur.endEditBlock();
+    targetEdit->setTextCursor(cur);
+    statusLabel_->setText(leftToRight
+        ? text("已将当前行内差异片段采纳到右侧（可 Ctrl+Z 撤销）。")
+        : text("已将当前行内差异片段采纳到左侧（可 Ctrl+Z 撤销）。"));
+}
+
+void TextCompareDialog::editCurrentDetailLine(bool rightSide)
+{
+    if (!inlineEditing_ || !previewDocumentsLoaded_ || isComparisonRunning()
+        || currentDifference_ < 0 || currentDifference_ >= differences_.size()) {
+        return;
+    }
+    const textcompare::TextDifference& diff = differences_.at(currentDifference_);
+    const quint64 lineNo = rightSide ? diff.lineB : diff.lineA;
+    if (lineNo == 0) return;
+    const int blkNum = rightSide
+        ? differenceBlockB_.value(currentDifference_, -1)
+        : differenceBlockA_.value(currentDifference_, -1);
+    TextPreviewEdit* targetEdit = rightSide ? rightPreview_ : leftPreview_;
+    const QTextBlock block = targetEdit->document()->findBlockByNumber(blkNum);
+    if (!block.isValid()) return;
+
+    const QString currentText = block.text();
+    bool ok = false;
+    const QString updated = QInputDialog::getText(
+        this,
+        rightSide ? text("就地编辑右侧第 %1 行").arg(lineNo) : text("就地编辑左侧第 %1 行").arg(lineNo),
+        text("完整行内容（确认后直接更新主窗格，支持 Ctrl+Z 撤销）："),
+        QLineEdit::Normal,
+        currentText,
+        &ok);
+    if (!ok || updated == currentText) return;
+
+    QTextCursor cur(targetEdit->document());
+    cur.beginEditBlock();
+    cur.setPosition(block.position());
+    cur.setPosition(block.position() + currentText.size(), QTextCursor::KeepAnchor);
+    cur.insertText(updated);
+    cur.endEditBlock();
+    targetEdit->setTextCursor(cur);
+    statusLabel_->setText(rightSide
+        ? text("已更新右侧第 %1 行内容（可 Ctrl+Z 撤销）。").arg(lineNo)
+        : text("已更新左侧第 %1 行内容（可 Ctrl+Z 撤销）。").arg(lineNo));
 }
 
 void TextCompareDialog::stepInlineDifference(int delta)
