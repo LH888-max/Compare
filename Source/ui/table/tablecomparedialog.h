@@ -33,6 +33,7 @@ class QTableView;
 class QToolButton;
 class QTreeWidget;
 class QTreeWidgetItem;
+class QTabBar;
 
 class TableCompareDialog : public QDialog, public IWorkflowPage {
     Q_OBJECT
@@ -108,6 +109,11 @@ public:
     Q_INVOKABLE void setSearchFilter(const QString& keyword);
     Q_INVOKABLE void resetColumnLayout();
     Q_INVOKABLE bool ignoreDataColumn(int columnIndex, bool triggerRecompare = true);
+    Q_INVOKABLE bool setDataColumnIgnored(int columnIndex, bool ignored, bool triggerRecompare = true);
+    Q_INVOKABLE bool setPrimaryKeyColumn(int columnIndex, bool triggerRecompare = true);
+    Q_INVOKABLE bool setAdditionalKeyColumn(int columnIndex, bool enabled, bool triggerRecompare = true);
+    Q_INVOKABLE bool setColumnRuleType(int columnIndex, int kind, bool triggerRecompare = true);
+    Q_INVOKABLE bool selectWorkbookSheet(int index);
     Q_INVOKABLE void editGridCell(bool rightSide, int visualRow, int dataCol, const QString& newValue);
     Q_INVOKABLE void copyGridCell(int visualRow, int dataCol, bool leftToRight);
     Q_INVOKABLE void copyGridRow(int visualRow, bool leftToRight);
@@ -128,6 +134,8 @@ private slots:
     void updateSortControls();
     void startCompare();
     void exportReport();
+    void refreshSheetTabs();
+    bool showSheetRun(int index);
     void updateProgress(const tablecompare::TableProgress& progress);
     void comparisonCompleted(const tablecompare::TableCompareResult& result);
     void comparisonCanceled();
@@ -135,6 +143,7 @@ private slots:
 
 private:
     void setRunning(bool running);
+    void updateResultActions();
     void populateTable();
     void applyFilter(int filter);
     void applySearchFilter(const QString& keyword);
@@ -143,7 +152,7 @@ private:
     int findSummaryRowForDifference(quint64 rowA, quint64 rowB) const;
     int findGridRowForDifference(quint64 rowA, quint64 rowB) const;
     void updateCellDetail();
-    void showColumnsMenu(const QPoint& globalPos, bool rightPane);
+    void showColumnsMenu(const QPoint& globalPos, bool rightPane, int dataColumn);
     void showDetailContextMenu(const QPoint& pos);
     void editDetailCell(QTreeWidgetItem* item, bool rightSide);
     void copyDetailCell(QTreeWidgetItem* item, bool leftToRight);
@@ -162,6 +171,8 @@ private:
                              QString* valueOut,
                              QString* error) const;
     void notifyInputsChanged();
+    bool startWorkbookCompare(const tablecompare::TableCompareOptions& options);
+    void updateSourceInfo();
     bool parseKeyColumns(QVector<int>* columns, QString* error) const;
     bool parseIgnoredColumns(const QVector<int>& keyColumns,
                              QSet<int>* columns,
@@ -220,6 +231,7 @@ private:
     QWidget* advancedWidget_;
     QLineEdit* searchEdit_ = nullptr;
     QLabel* filterCountLabel_ = nullptr;
+    QLabel* sourceInfoLabel_ = nullptr;
     QToolButton* gridViewButton_ = nullptr;
     QToolButton* summaryViewButton_ = nullptr;
     QToolButton* columnsButton_ = nullptr;
@@ -236,6 +248,23 @@ private:
     comparetask::AsyncTaskHost* taskHost_;
     tablecompare::TableCompareOptions lastOptions_;
     tablecompare::TableCompareResult lastResult_;
+    struct SheetRun {
+        QString leftSheet;
+        QString rightSheet;
+        tablecompare::TableCompareOptions options;
+        tablecompare::TableCompareResult result;
+        atomicwriter::FileSnapshot leftSnap;
+        atomicwriter::FileSnapshot rightSnap;
+        int leftRow = 1;
+        int leftCol = 1;
+        int rightRow = 1;
+        int rightCol = 1;
+    };
+    QVector<SheetRun> sheetRuns_;
+    QTabBar* sheetTabs_ = nullptr;
+    int activeSheetRun_ = -1;
+    QStringList leftSheets_;
+    QStringList rightSheets_;
     QString lastLeftPath_;
     QString lastRightPath_;
     QString lastSheetLeftPath_;

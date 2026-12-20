@@ -28,6 +28,7 @@ class QWidget;
 namespace comparetask {
 class AsyncTaskHost;
 }
+class DiffOverviewWidget;
 class TextSyntaxHighlighter;
 class MergeCodeEdit;
 class TextFindBar;
@@ -210,6 +211,7 @@ private:
     void syncSectionsAfterEdit();
     void rebuildSourceDiffTags();
     void rebuildOutputSectionMetas();
+    void updateMergeOverview();
     void updateMergeSummaryLabel();
     void syncSourceScrollFrom(MergeCodeEdit* source);
     void syncSourceHScrollFrom(MergeCodeEdit* source);
@@ -285,6 +287,8 @@ private:
     TextSyntaxHighlighter* outputSyntax_ = nullptr;
     QSplitter* sourceSplitter_ = nullptr;
     QSplitter* contentSplitter_;
+    DiffOverviewWidget* mergeOverview_ = nullptr;
+    QVector<int> overviewSectionBlocks_;
     comparetask::AsyncTaskHost* taskHost_;
     comparetask::AsyncTaskHost* previewHosts_[3] = {nullptr, nullptr, nullptr};
     QByteArray originalMergedText_;

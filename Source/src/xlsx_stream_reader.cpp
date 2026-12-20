@@ -1,4 +1,5 @@
 #include "xlsx_stream_reader.h"
+#include "xlsx_number_format.h"
 #include "atomicdocumentwriter.h"
 
 #include "third_party/qxlsx/header/xlsxzipreader_p.h"
@@ -80,6 +81,7 @@ bool loadWorkbookMeta(const QXlsx::ZipReader& zip,
         return false;
     }
     QHash<QString, QString> relTargets;
+    QHash<QString, QString> relTypes;
     const QByteArray relsXml = readZipEntry(zip, QStringLiteral("xl/_rels/workbook.xml.rels"));
     if (!relsXml.isEmpty()) {
         QXmlStreamReader relRd(relsXml);
@@ -91,6 +93,7 @@ bool loadWorkbookMeta(const QXlsx::ZipReader& zip,
                 const QString target = attrs.value(QLatin1String("Target")).toString();
                 if (!id.isEmpty() && !target.isEmpty()) {
                     relTargets.insert(id, normalizeZipPath(target, QStringLiteral("xl/")));
+                    relTypes.insert(id, attrs.value(QLatin1String("Type")).toString());
                 }
             }
         }
@@ -120,7 +123,10 @@ bool loadWorkbookMeta(const QXlsx::ZipReader& zip,
                 }
             }
             const QString target = relTargets.value(relId);
-            if (!sheetName.isEmpty()) {
+            const QString relType = relTypes.value(relId);
+            const bool isWorksheet = relType.isEmpty()
+                || relType.endsWith(QStringLiteral("/worksheet"), Qt::CaseInsensitive);
+            if (!sheetName.isEmpty() && isWorksheet && !target.isEmpty()) {
                 out->sheets.append({sheetName, target});
             }
         }
@@ -185,9 +191,14 @@ DateKind classifyFormat(int numFmtId, const QString& rawCode)
     return DateKind::Calendar;
 }
 
-QVector<DateKind> loadStyleDateKinds(const QXlsx::ZipReader& zip)
+struct StyleFormat {
+    DateKind kind = DateKind::NotDate;
+    QString code;
+};
+
+QVector<StyleFormat> loadStyleFormats(const QXlsx::ZipReader& zip)
 {
-    QVector<DateKind> kinds;
+    QVector<StyleFormat> kinds;
     const QByteArray xml = readZipEntry(zip, QStringLiteral("xl/styles.xml"));
     if (xml.isEmpty()) return kinds;
     QHash<int, QString> customFormats;
@@ -205,7 +216,9 @@ QVector<DateKind> loadStyleDateKinds(const QXlsx::ZipReader& zip)
                 inCellXfs = true;
             } else if (inCellXfs && name == QLatin1String("xf")) {
                 const int id = rd.attributes().value(QLatin1String("numFmtId")).toInt();
-                kinds.append(classifyFormat(id, customFormats.value(id)));
+                const bool custom = customFormats.contains(id);
+                kinds.append({classifyFormat(id, customFormats.value(id)),
+                              custom ? customFormats.value(id) : xlsxnum::builtinCode(id)});
             }
         } else if (tok == QXmlStreamReader::EndElement && rd.name() == QLatin1String("cellXfs")) {
             inCellXfs = false;
@@ -570,7 +583,7 @@ bool convertSheetStreaming(const QString& xlsxPath,
         return false;
     }
 
-    const QVector<DateKind> styleDateKinds = loadStyleDateKinds(zip);
+    const QVector<StyleFormat> styleFormats = loadStyleFormats(zip);
     const QStringList sharedStrings = loadSharedStrings(zip);
 
     QHash<quint64, QVector<MergedRange>> anchorMerged;
@@ -709,9 +722,13 @@ bool convertSheetStreaming(const QString& xlsxPath,
                                       || vText.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0)
                                 ? QStringLiteral("TRUE") : QStringLiteral("FALSE");
                         } else if (!vText.isEmpty()) {
-                            const DateKind dk = (cellStyle >= 0 && cellStyle < styleDateKinds.size())
-                                ? styleDateKinds.at(cellStyle) : DateKind::NotDate;
-                            cached = formatNumberOrDate(vText, dk, meta.isDate1904);
+                            const StyleFormat sf = (cellStyle >= 0 && cellStyle < styleFormats.size())
+                                ? styleFormats.at(cellStyle) : StyleFormat();
+                            if (sf.kind == DateKind::Calendar || sf.kind == DateKind::Clock) {
+                                cached = formatNumberOrDate(vText, sf.kind, meta.isDate1904);
+                            } else {
+                                cached = xlsxnum::formatNumber(vText, sf.code);
+                            }
                         }
                         QString finalVal = cached;
                         if (hasFormula) {
@@ -734,9 +751,7 @@ bool convertSheetStreaming(const QString& xlsxPath,
                                         for (int c = c1; c <= c2; ++c) {
                                             if (r == mr.firstRow && c == mr.firstCol) continue;
                                             if (++expandedCells > xlsxcompare::kMaxCells) {
-                                                if (writerError) {
-                                                    *writerError = text("XLSX 合并单元格展开超过上限：") + sheetName;
-                                                }
+                                                if (writerError) *writerError = text("XLSX 合并单元格展开超过上限：") + sheetName;
                                                 return false;
                                             }
                                             mergedFill.insert(cellKey(r, c), finalVal);
@@ -749,8 +764,7 @@ bool convertSheetStreaming(const QString& xlsxPath,
                         inRow = false;
                         if (curRow >= nextEmitRow && curRow <= lastRow) {
                             while (nextEmitRow < curRow) {
-                                if (!emitRow(nextEmitRow, emptyRow)) return false;
-                                ++nextEmitRow;
+                                if (!emitRow(nextEmitRow++, emptyRow)) return false;
                             }
                             if (!emitRow(curRow, rowCells)) return false;
                             nextEmitRow = curRow + 1;

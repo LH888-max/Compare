@@ -1,15 +1,24 @@
 #include "tablecomparer.h"
+#include "xlsx_number_format.h"
 #include "xlsx_table_adapter.h"
 
+#include "third_party/qxlsx/header/xlsxcell.h"
 #include "third_party/qxlsx/header/xlsxcellformula.h"
 #include "third_party/qxlsx/header/xlsxdocument.h"
 #include "third_party/qxlsx/header/xlsxworkbook.h"
+#include "third_party/qxlsx/header/xlsxworksheet.h"
 
 #include <QCoreApplication>
+#include <QDate>
 #include <QFile>
+#include <QPair>
+#include <QStringList>
 #include <QTemporaryDir>
+#include <QTime>
+#include <QVector>
 
 #include <iostream>
+#include <memory>
 
 namespace {
 
@@ -19,6 +28,77 @@ bool require(bool condition, const char* message)
         std::cerr << "FAILED: " << message << std::endl;
     }
     return condition;
+}
+
+bool expectText(const QString& actual, const QString& expected, const char* message)
+{
+    if (actual == expected) {
+        return true;
+    }
+    std::cerr << "FAILED: " << message << " (expected [" << qPrintable(expected)
+              << "], actual [" << qPrintable(actual) << "])" << std::endl;
+    return false;
+}
+
+bool hasChinese(const QString& text)
+{
+    for (const QChar ch : text) {
+        if (ch.unicode() >= 0x4e00 && ch.unicode() <= 0x9fff) {
+            return true;
+        }
+    }
+    return false;
+}
+
+QString readTextFile(const QString& path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return QString();
+    }
+    return QString::fromUtf8(file.readAll());
+}
+
+QStringList tsvRows(const QString& xlsxPath, const QString& sheetName, QString* error)
+{
+    const QString tsvPath = xlsxPath + QStringLiteral(".tsv");
+    if (!xlsxcompare::convertSheetToTsv(xlsxPath, sheetName, tsvPath, error)) {
+        return {};
+    }
+    QString content = readTextFile(tsvPath);
+    content.replace(QStringLiteral("\r"), QString());
+    while (content.endsWith(QLatin1Char('\n'))) {
+        content.chop(1);
+    }
+    return content.split(QLatin1Char('\n'));
+}
+
+std::shared_ptr<QXlsx::Cell> sheetCell(QXlsx::Document& document, const QString& sheetName,
+                                       int row, int column)
+{
+    if (!document.selectSheet(sheetName) || !document.currentWorksheet()) {
+        return nullptr;
+    }
+    return document.currentWorksheet()->cellAt(row, column);
+}
+
+bool isStringCell(const std::shared_ptr<QXlsx::Cell>& cell)
+{
+    if (!cell) {
+        return false;
+    }
+    const auto type = cell->cellType();
+    return type == QXlsx::Cell::StringType || type == QXlsx::Cell::SharedStringType
+        || type == QXlsx::Cell::InlineStringType;
+}
+
+QString effectiveNumberFormat(const QXlsx::Cell& cell)
+{
+    QString code = cell.format().numberFormat();
+    if (code.isEmpty()) {
+        code = xlsxnum::builtinCode(cell.format().numberFormatIndex());
+    }
+    return code;
 }
 
 bool saveBasicWorkbook(const QString& path, bool different)
@@ -331,6 +411,356 @@ int main(int argc, char* argv[])
             xlsxcompare::sheetDimensionOrigin(offsetBookPath, QStringLiteral("Offset"), &originRow, &originCol, &err)
                 && originRow == 2 && originCol == 2,
             "sheetDimensionOrigin should report B2 origin (2, 2)");
+    }
+
+    // Regression: fraction formats must render proper mixed numbers, never rounded integers like "1 0/0".
+    {
+        const QString path = directory.filePath(QStringLiteral("fraction_formats.xlsx"));
+        QXlsx::Format builtinTwelve;
+        builtinTwelve.setNumberFormatIndex(12);
+        QXlsx::Format explicitTwelve;
+        explicitTwelve.setNumberFormat(QStringLiteral("# ?/?"));
+        QXlsx::Format explicitThirteen;
+        explicitThirteen.setNumberFormat(QStringLiteral("# ??/??"));
+        QXlsx::Format builtinThirteen;
+        builtinThirteen.setNumberFormatIndex(13);
+        QXlsx::Document doc;
+        doc.addSheet(QStringLiteral("Data"));
+        doc.selectSheet(QStringLiteral("Data"));
+        doc.write(1, 1, 1.25, builtinTwelve);
+        doc.write(1, 2, 0.5, builtinTwelve);
+        doc.write(2, 1, 1.25, explicitTwelve);
+        doc.write(2, 2, 0.5, explicitTwelve);
+        doc.write(3, 1, 1.25, explicitThirteen);
+        doc.write(3, 2, 0.5, explicitThirteen);
+        doc.write(4, 1, 1.25, builtinThirteen);
+        doc.write(4, 2, 0.5, builtinThirteen);
+        failures += !require(doc.saveAs(path), "fraction-format workbook should be written");
+
+        QString err;
+        const QStringList rows = tsvRows(path, QStringLiteral("Data"), &err);
+        failures += !require(rows.size() == 4, "fraction-format workbook should render four rows");
+        failures += !expectText(rows.value(0), QStringLiteral("1 1/4\t1/2"),
+                                "builtin format 12 (# ?/?) should render 1.25 and 0.5 as proper fractions");
+        failures += !expectText(rows.value(1), QStringLiteral("1 1/4\t1/2"),
+                                "explicit # ?/? should render 1.25 and 0.5 as proper fractions");
+        failures += !expectText(rows.value(2), QStringLiteral("1 1/4\t1/2"),
+                                "explicit # ??/?? should render 1.25 and 0.5 as proper fractions");
+        failures += !expectText(rows.value(3), QStringLiteral("1 1/4\t1/2"),
+                                "builtin format 13 (# ??/??) should render 1.25 and 0.5 as proper fractions");
+
+        QString cell;
+        const bool readBuiltin = xlsxcompare::readCellFromXlsx(
+            path, QStringLiteral("Data"), 1, 1, &cell, &err);
+        failures += !require(readBuiltin, "readCellFromXlsx should read the builtin-12 fraction cell");
+        if (readBuiltin) {
+            failures += !expectText(cell, QStringLiteral("1 1/4"),
+                                    "readCellFromXlsx should render builtin format 12 as 1 1/4");
+        }
+        const bool readExplicit = xlsxcompare::readCellFromXlsx(
+            path, QStringLiteral("Data"), 3, 2, &cell, &err);
+        failures += !require(readExplicit, "readCellFromXlsx should read the explicit ??/?? fraction cell");
+        if (readExplicit) {
+            failures += !expectText(cell, QStringLiteral("1/2"),
+                                    "readCellFromXlsx should render # ??/?? for 0.5 as 1/2");
+        }
+    }
+
+    // Regression: zero padding must work for plain masks and embedded separators like 000-000.
+    {
+        const QString path = directory.filePath(QStringLiteral("zero_padding_formats.xlsx"));
+        QXlsx::Format padded;
+        padded.setNumberFormat(QStringLiteral("000000"));
+        QXlsx::Format dashed;
+        dashed.setNumberFormat(QStringLiteral("000-000"));
+        QXlsx::Document doc;
+        doc.addSheet(QStringLiteral("Data"));
+        doc.selectSheet(QStringLiteral("Data"));
+        doc.write(1, 1, 123, padded);
+        doc.write(1, 2, 123456, dashed);
+        failures += !require(doc.saveAs(path), "zero-padding workbook should be written");
+
+        QString err;
+        const QStringList rows = tsvRows(path, QStringLiteral("Data"), &err);
+        failures += !expectText(rows.value(0), QStringLiteral("000123\t123-456"),
+                                "000000 should pad 123 to 000123 and 000-000 should render 123456 as 123-456");
+        QString cell;
+        const bool readPadded = xlsxcompare::readCellFromXlsx(
+            path, QStringLiteral("Data"), 1, 1, &cell, &err);
+        failures += !require(readPadded, "readCellFromXlsx should read the zero-padded cell");
+        if (readPadded) {
+            failures += !expectText(cell, QStringLiteral("000123"),
+                                    "readCellFromXlsx should render 000000 for 123 as 000123");
+        }
+        const bool readDashed = xlsxcompare::readCellFromXlsx(
+            path, QStringLiteral("Data"), 1, 2, &cell, &err);
+        failures += !require(readDashed, "readCellFromXlsx should read the dashed zero-padding cell");
+        if (readDashed) {
+            failures += !expectText(cell, QStringLiteral("123-456"),
+                                    "readCellFromXlsx should render 000-000 for 123456 as 123-456");
+        }
+    }
+
+    // Regression: literal percent signs must not scale the number, while a real percent format still does.
+    {
+        const QString path = directory.filePath(QStringLiteral("percent_literal_formats.xlsx"));
+        QXlsx::Format quotedLiteral;
+        quotedLiteral.setNumberFormat(QStringLiteral("0.00\"%\""));
+        QXlsx::Format escapedLiteral;
+        escapedLiteral.setNumberFormat(QStringLiteral("0.00\\%"));
+        QXlsx::Format realPercent;
+        realPercent.setNumberFormat(QStringLiteral("0.00%"));
+        QXlsx::Document doc;
+        doc.addSheet(QStringLiteral("Data"));
+        doc.selectSheet(QStringLiteral("Data"));
+        doc.write(1, 1, 12.5, quotedLiteral);
+        doc.write(1, 2, 12.5, escapedLiteral);
+        doc.write(1, 3, 12.5, realPercent);
+        failures += !require(doc.saveAs(path), "percent-literal workbook should be written");
+
+        QString err;
+        const QStringList rows = tsvRows(path, QStringLiteral("Data"), &err);
+        failures += !expectText(rows.value(0), QStringLiteral("12.50%\t12.50%\t1250.00%"),
+                                "literal % formats should render 12.50% without scaling while 0.00% scales 12.5 to 1250.00%");
+        const QStringList expected = {QStringLiteral("12.50%"), QStringLiteral("12.50%"),
+                                      QStringLiteral("1250.00%")};
+        for (int column = 1; column <= 3; ++column) {
+            QString cell;
+            const bool readOk = xlsxcompare::readCellFromXlsx(
+                path, QStringLiteral("Data"), 1, column, &cell, &err);
+            failures += !require(readOk, "readCellFromXlsx should read the percent-format cell");
+            if (readOk) {
+                failures += !expectText(cell, expected.at(column - 1),
+                                        "readCellFromXlsx should agree on literal versus real percent formats");
+            }
+        }
+    }
+
+    // Regression: trailing currency/quoted suffixes must not make values look like scientific notation.
+    {
+        const QString path = directory.filePath(QStringLiteral("currency_suffix_formats.xlsx"));
+        QXlsx::Format plainCurrency;
+        plainCurrency.setNumberFormat(QStringLiteral("0.00 \"EUR\""));
+        QXlsx::Format groupedCurrency;
+        groupedCurrency.setNumberFormat(QStringLiteral("#,##0.00 \"EUR\""));
+        QXlsx::Document doc;
+        doc.addSheet(QStringLiteral("Data"));
+        doc.selectSheet(QStringLiteral("Data"));
+        doc.write(1, 1, 12.5, plainCurrency);
+        doc.write(1, 2, 12.5, groupedCurrency);
+        doc.write(1, 3, 1234.5, groupedCurrency);
+        failures += !require(doc.saveAs(path), "currency-suffix workbook should be written");
+
+        QString err;
+        const QStringList rows = tsvRows(path, QStringLiteral("Data"), &err);
+        failures += !expectText(rows.value(0), QStringLiteral("12.50 EUR\t12.50 EUR\t1,234.50 EUR"),
+                                "EUR suffix formats should render formatted numbers instead of raw scientific notation");
+        QString cell;
+        const bool readOk = xlsxcompare::readCellFromXlsx(
+            path, QStringLiteral("Data"), 1, 3, &cell, &err);
+        failures += !require(readOk, "readCellFromXlsx should read the grouped EUR suffix cell");
+        if (readOk) {
+            failures += !expectText(cell, QStringLiteral("1,234.50 EUR"),
+                                    "readCellFromXlsx should render grouped EUR suffix as 1,234.50 EUR");
+        }
+    }
+
+    // Regression: editing a date-formatted cell must keep its date type, format and display;
+    // an invalid date must be rejected in Chinese without touching the workbook on disk.
+    {
+        const QString path = directory.filePath(QStringLiteral("date_edit_roundtrip.xlsx"));
+        const QString dateFormat = QStringLiteral("yyyy-mm-dd hh:mm:ss");
+        const auto excelSerial = [](const QDate& date, const QTime& time) {
+            double days = static_cast<double>(QDate(1899, 12, 31).daysTo(date));
+            if (date >= QDate(1900, 3, 1)) {
+                days += 1.0;
+            }
+            return days + time.msecsSinceStartOfDay() / 86400000.0;
+        };
+        const double initialSerial = excelSerial(QDate(2025, 1, 2), QTime(3, 4, 5));
+        const double targetSerial = excelSerial(QDate(2026, 12, 19), QTime(14, 30, 0));
+        {
+            QXlsx::Format dateFormatObj;
+            dateFormatObj.setNumberFormat(dateFormat);
+            QXlsx::Document doc;
+            doc.addSheet(QStringLiteral("Data"));
+            doc.selectSheet(QStringLiteral("Data"));
+            doc.write(1, 1, initialSerial, dateFormatObj);
+            failures += !require(doc.saveAs(path), "date-edit workbook should be written");
+        }
+
+        QString err;
+        QString beforeCell;
+        const bool readBefore = xlsxcompare::readCellFromXlsx(
+            path, QStringLiteral("Data"), 1, 1, &beforeCell, &err);
+        failures += !require(readBefore, "initial date cell should be readable");
+        if (readBefore) {
+            failures += !require(beforeCell.startsWith(QStringLiteral("2025-01-02T03:04:05")),
+                                 "initial date cell should display the original date and time");
+        }
+        const QStringList beforeRows = tsvRows(path, QStringLiteral("Data"), &err);
+        failures += !require(beforeRows.value(0).startsWith(QStringLiteral("2025-01-02T03:04:05")),
+                             "initial date cell should stream-render the original date and time");
+
+        atomicwriter::FileSnapshot beforeSnap;
+        failures += !require(atomicwriter::captureSnapshot(path, &beforeSnap, &err),
+                             "date-edit workbook snapshot should be captured before editing");
+        atomicwriter::FileSnapshot updatedSnap;
+        const bool wrote = xlsxcompare::writeCellToXlsx(
+            path, QStringLiteral("Data"), 1, 1, QStringLiteral("2026-12-19 14:30:00"),
+            &beforeSnap, &updatedSnap, &err);
+        failures += !require(wrote, "date cell should accept '2026-12-19 14:30:00' and save");
+        failures += !require(updatedSnap.valid && updatedSnap.sha256 != beforeSnap.sha256,
+                             "successful date edit should change the workbook and return a new snapshot");
+        {
+            QXlsx::Document verify(path);
+            auto cell = sheetCell(verify, QStringLiteral("Data"), 1, 1);
+            failures += !require(cell != nullptr, "reopened workbook should contain the edited date cell");
+            if (cell) {
+                // QXlsx reclassifies any date-formatted numeric cell as DateType on load
+                // (xlsxworksheet.cpp: Cell::isDateType), so both numeric date types are valid here.
+                const auto reopenedType = cell->cellType();
+                failures += !require(reopenedType == QXlsx::Cell::NumberType
+                                         || reopenedType == QXlsx::Cell::DateType,
+                                     "edited date cell should remain a numeric date cell after save and reopen");
+                failures += !require(cell->isDateTime(),
+                                     "edited date cell should remain isDateTime after save and reopen");
+                failures += !expectText(effectiveNumberFormat(*cell), dateFormat,
+                                        "edited date cell should preserve its date number format");
+                failures += !require(qAbs(cell->value().toDouble() - targetSerial) < 1e-6,
+                                     "edited date cell should store the serial value for 2026-12-19 14:30:00");
+            }
+        }
+        QString afterCell;
+        const bool readAfter = xlsxcompare::readCellFromXlsx(
+            path, QStringLiteral("Data"), 1, 1, &afterCell, &err);
+        failures += !require(readAfter, "edited date cell should be readable after save");
+        if (readAfter) {
+            failures += !require(afterCell.startsWith(QStringLiteral("2026-12-19T14:30:00")),
+                                 "edited date cell should display 2026-12-19 14:30:00 after save");
+        }
+        const QStringList afterRows = tsvRows(path, QStringLiteral("Data"), &err);
+        failures += !require(afterRows.value(0).startsWith(QStringLiteral("2026-12-19T14:30:00")),
+                             "edited date cell should stream-render 2026-12-19 14:30:00 after save");
+
+        atomicwriter::FileSnapshot invalidSnap;
+        QString invalidErr;
+        const bool rejected = !xlsxcompare::writeCellToXlsx(
+            path, QStringLiteral("Data"), 1, 1, QStringLiteral("2026-02-30 25:61:00"),
+            &updatedSnap, &invalidSnap, &invalidErr);
+        failures += !require(rejected, "invalid date writeback should return false");
+        failures += !require(hasChinese(invalidErr) && invalidErr.contains(QStringLiteral("日期")),
+                             "invalid date writeback should report a Chinese date error");
+        atomicwriter::FileSnapshot diskSnap;
+        failures += !require(atomicwriter::captureSnapshot(path, &diskSnap, &err)
+                                 && diskSnap.valid && diskSnap.sha256 == updatedSnap.sha256,
+                             "rejected invalid date writeback must leave on-disk workbook bytes unchanged");
+        QString stillCell;
+        const bool readStill = xlsxcompare::readCellFromXlsx(
+            path, QStringLiteral("Data"), 1, 1, &stillCell, &err);
+        failures += !require(readStill && stillCell.startsWith(QStringLiteral("2026-12-19T14:30:00")),
+                             "rejected invalid date writeback must keep the previous date value");
+    }
+
+    // Regression: editing only the numeric text of thousands/currency/percent cells must keep
+    // NumberType and the original number format; a real leading-zero string must stay text.
+    {
+        const QString path = directory.filePath(QStringLiteral("formatted_number_edit.xlsx"));
+        const QString groupedFormat = QStringLiteral("#,##0.00");
+        const QString currencyFormat = QStringLiteral("\"¥\"#,##0.00");
+        const QString percentFormat = QStringLiteral("0.00%");
+        QXlsx::Format grouped;
+        grouped.setNumberFormat(groupedFormat);
+        QXlsx::Format currency;
+        currency.setNumberFormat(currencyFormat);
+        QXlsx::Format percent;
+        percent.setNumberFormat(percentFormat);
+        QXlsx::Format text;
+        text.setNumberFormat(QStringLiteral("@"));
+        {
+            QXlsx::Document doc;
+            doc.addSheet(QStringLiteral("Data"));
+            doc.selectSheet(QStringLiteral("Data"));
+            doc.write(1, 1, 1234.5, grouped);
+            doc.write(1, 2, 1234.5, currency);
+            doc.write(1, 3, 0.125, percent);
+            doc.write(1, 4, QStringLiteral("000123"), text);
+            failures += !require(doc.saveAs(path), "formatted-number workbook should be written");
+        }
+
+        QString err;
+        const QStringList beforeRows = tsvRows(path, QStringLiteral("Data"), &err);
+        failures += !expectText(beforeRows.value(0), QStringLiteral("1,234.50\t¥1,234.50\t12.50%\t000123"),
+                                "initial formatted-number row should display thousands, currency, percent and text values");
+
+        atomicwriter::FileSnapshot beforeSnap;
+        failures += !require(atomicwriter::captureSnapshot(path, &beforeSnap, &err),
+                             "formatted-number workbook snapshot should be captured before editing");
+        atomicwriter::FileSnapshot updatedSnap;
+        const QVector<QPair<int, QString>> edits = {
+            {1, QStringLiteral("2,345.50")},
+            {2, QStringLiteral("¥2,345.50")},
+            {3, QStringLiteral("15.25%")},
+            {4, QStringLiteral("000124")},
+        };
+        failures += !require(
+            xlsxcompare::writeCellsToXlsx(path, QStringLiteral("Data"), 1, edits,
+                                          &beforeSnap, &updatedSnap, &err),
+            "formatted numeric and text cells should write back successfully");
+        {
+            QXlsx::Document verify(path);
+            auto groupedCell = sheetCell(verify, QStringLiteral("Data"), 1, 1);
+            failures += !require(groupedCell != nullptr, "reopened workbook should contain grouped numeric cell");
+            if (groupedCell) {
+                failures += !require(groupedCell->cellType() == QXlsx::Cell::NumberType,
+                                     "edited thousands-formatted cell should remain NumberType");
+                failures += !require(qAbs(groupedCell->value().toDouble() - 2345.5) < 1e-6,
+                                     "edited thousands-formatted cell should store 2345.5");
+                failures += !expectText(effectiveNumberFormat(*groupedCell), groupedFormat,
+                                        "edited thousands-formatted cell should preserve #,##0.00");
+            }
+            auto currencyCell = sheetCell(verify, QStringLiteral("Data"), 1, 2);
+            failures += !require(currencyCell != nullptr, "reopened workbook should contain currency numeric cell");
+            if (currencyCell) {
+                failures += !require(currencyCell->cellType() == QXlsx::Cell::NumberType,
+                                     "edited currency-formatted cell should remain NumberType");
+                failures += !require(qAbs(currencyCell->value().toDouble() - 2345.5) < 1e-6,
+                                     "edited currency-formatted cell should store 2345.5");
+                failures += !expectText(effectiveNumberFormat(*currencyCell), currencyFormat,
+                                        "edited currency-formatted cell should preserve its ¥ number format");
+            }
+            auto percentCell = sheetCell(verify, QStringLiteral("Data"), 1, 3);
+            failures += !require(percentCell != nullptr, "reopened workbook should contain percent numeric cell");
+            if (percentCell) {
+                failures += !require(percentCell->cellType() == QXlsx::Cell::NumberType,
+                                     "edited percent-formatted cell should remain NumberType");
+                failures += !require(qAbs(percentCell->value().toDouble() - 0.1525) < 1e-9,
+                                     "edited percent-formatted cell should store 0.1525");
+                failures += !expectText(effectiveNumberFormat(*percentCell), percentFormat,
+                                        "edited percent-formatted cell should preserve 0.00%");
+            }
+            auto textCell = sheetCell(verify, QStringLiteral("Data"), 1, 4);
+            failures += !require(textCell != nullptr, "reopened workbook should contain leading-zero text cell");
+            if (textCell) {
+                failures += !require(isStringCell(textCell),
+                                     "edited leading-zero StringType cell should stay a string after save and reopen");
+                failures += !expectText(textCell->value().toString(), QStringLiteral("000124"),
+                                        "edited leading-zero StringType cell should keep its literal zero padding");
+            }
+        }
+        QStringList displayRow;
+        const bool readRow = xlsxcompare::readRowFromXlsx(
+            path, QStringLiteral("Data"), 1, 4, &displayRow, &err);
+        failures += !require(readRow, "readRowFromXlsx should read the edited formatted row");
+        if (readRow) {
+            failures += !expectText(displayRow.join(QLatin1Char('\t')),
+                                    QStringLiteral("2,345.50\t¥2,345.50\t15.25%\t000124"),
+                                    "readRowFromXlsx should display edited formatted values with preserved formats");
+        }
+        const QStringList afterRows = tsvRows(path, QStringLiteral("Data"), &err);
+        failures += !expectText(afterRows.value(0),
+                                QStringLiteral("2,345.50\t¥2,345.50\t15.25%\t000124"),
+                                "TSV render after editing should keep thousands, currency, percent formats and literal text");
     }
 
     return failures == 0 ? 0 : 1;

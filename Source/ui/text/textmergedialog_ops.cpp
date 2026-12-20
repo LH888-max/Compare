@@ -188,10 +188,16 @@ void TextMergeDialog::updateConflictControls()
     adoptLeftSelectionButton_->setEnabled(!busy() && !leftPreview_->toPlainText().isEmpty());
     adoptRightSelectionButton_->setEnabled(!busy() && !rightPreview_->toPlainText().isEmpty());
     conflictActionsWidget_->setVisible(count > 0);
+    const int totalConflicts = conflicts_.size();
     conflictPositionLabel_->setText(count == 0
         ? text("冲突 0 / 0")
-        : text("冲突 %1 / %2").arg(qBound(1, currentConflict_ + 1, count)).arg(count));
+        : text("冲突 %1 / %2")
+              .arg(qBound(1, currentConflict_ + 1, count))
+              .arg(count));
+    conflictPositionLabel_->setToolTip(
+        text("待解冲突 %1 / 共 %2").arg(count).arg(qMax(count, totalConflicts)));
     updateMergeSummaryLabel();
+    updateMergeOverview();
 }
 
 void TextMergeDialog::highlightSourceConflict(const textmerge::TextMergeConflict& conflict)

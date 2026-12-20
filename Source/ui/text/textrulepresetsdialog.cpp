@@ -1,6 +1,8 @@
 #include "textrulepresetsdialog.h"
 
+#include <QCheckBox>
 #include <QDialogButtonBox>
+#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -23,13 +25,16 @@ QString text(const char* value)
 } // namespace
 
 TextRulePresetsDialog::TextRulePresetsDialog(const QString& currentPatterns,
-                                             QWidget* parent)
+                                             QWidget* parent,
+                                             const GrammarImportanceConfig& grammar,
+                                             textlexer::Language language)
     : QDialog(parent),
+      language_(language == textlexer::Language::Plain ? textlexer::Language::Cpp : language),
       presets_(textcompare::builtinUnimportantPresets())
 {
     setObjectName(QStringLiteral("textRulePresetsDialog"));
-    setWindowTitle(text("不重要文本规则预设"));
-    resize(780, 480);
+    setWindowTitle(text("语法元素与不重要文本规则"));
+    resize(820, 560);
 
     const QStringList existing = textcompare::splitIgnorePatternString(currentPatterns);
     QSet<QString> existingSet(existing.cbegin(), existing.cend());
@@ -39,10 +44,39 @@ TextRulePresetsDialog::TextRulePresetsDialog(const QString& currentPatterns,
     root->setSpacing(10);
 
     auto* hintLabel = new QLabel(
-        text("勾选常用不重要文本规则，或补充自定义正则表达式（多条规则以英文分号 ; 分隔）。命中的片段将降级为次要差异。"),
+        text("勾选语法元素或常用不重要文本规则，也可补充自定义正则表达式（以英文分号 ; 分隔）。命中的语法元素与文本片段将降级为次要差异。"),
         this);
     hintLabel->setWordWrap(true);
     root->addWidget(hintLabel);
+
+    auto* grammarBox = new QGroupBox(
+        text("语法元素重要性（勾选表示视为不重要 · 当前语法：%1）").arg(textlexer::languageName(language_)),
+        this);
+    grammarBox->setObjectName(QStringLiteral("ruleGrammarGroupBox"));
+    auto* grammarLayout = new QHBoxLayout(grammarBox);
+    grammarLayout->setSpacing(14);
+    ignoreCommentsCheck_ = new QCheckBox(text("注释"), grammarBox);
+    ignoreCommentsCheck_->setObjectName(QStringLiteral("ruleGrammarCommentsCheck"));
+    ignoreCommentsCheck_->setChecked(grammar.ignoreComments);
+    ignoreStringsCheck_ = new QCheckBox(text("字符串字面量"), grammarBox);
+    ignoreStringsCheck_->setObjectName(QStringLiteral("ruleGrammarStringsCheck"));
+    ignoreStringsCheck_->setChecked(grammar.ignoreStrings);
+    ignoreNumbersCheck_ = new QCheckBox(text("数字字面量"), grammarBox);
+    ignoreNumbersCheck_->setObjectName(QStringLiteral("ruleGrammarNumbersCheck"));
+    ignoreNumbersCheck_->setChecked(grammar.ignoreNumbers);
+    ignoreIdentifiersCheck_ = new QCheckBox(text("标识符"), grammarBox);
+    ignoreIdentifiersCheck_->setObjectName(QStringLiteral("ruleGrammarIdentifiersCheck"));
+    ignoreIdentifiersCheck_->setChecked(grammar.ignoreIdentifiers);
+    ignorePreprocessorCheck_ = new QCheckBox(text("预处理/指令"), grammarBox);
+    ignorePreprocessorCheck_->setObjectName(QStringLiteral("ruleGrammarPreprocessorCheck"));
+    ignorePreprocessorCheck_->setChecked(grammar.ignorePreprocessor);
+    grammarLayout->addWidget(ignoreCommentsCheck_);
+    grammarLayout->addWidget(ignoreStringsCheck_);
+    grammarLayout->addWidget(ignoreNumbersCheck_);
+    grammarLayout->addWidget(ignoreIdentifiersCheck_);
+    grammarLayout->addWidget(ignorePreprocessorCheck_);
+    grammarLayout->addStretch(1);
+    root->addWidget(grammarBox);
 
     auto* splitter = new QSplitter(Qt::Horizontal, this);
 
@@ -82,10 +116,12 @@ TextRulePresetsDialog::TextRulePresetsDialog(const QString& currentPatterns,
     customPatternsEdit_->setText(customOnly.join(QStringLiteral("; ")));
     rightLayout->addWidget(customPatternsEdit_);
 
-    rightLayout->addWidget(new QLabel(text("实时命中预览（高亮部分将被视为不重要文本）："), this));
+    rightLayout->addWidget(new QLabel(text("实时命中预览（蓝色=不重要语法元素，琥珀色=不重要正则片段）："), this));
     sampleInputEdit_ = new QPlainTextEdit(this);
     sampleInputEdit_->setObjectName(QStringLiteral("ruleSamplePreviewEdit"));
     QStringList sampleLines;
+    sampleLines.append(QStringLiteral("#include <vector> // header comment"));
+    sampleLines.append(QStringLiteral("int retryCount = 42; const char* tag = \"v6.7\"; /* block */"));
     for (const auto& preset : presets_) {
         sampleLines.append(preset.sampleText);
     }
@@ -110,6 +146,11 @@ TextRulePresetsDialog::TextRulePresetsDialog(const QString& currentPatterns,
             presetList_->item(i)->setCheckState(Qt::Unchecked);
         }
         presetList_->blockSignals(false);
+        ignoreCommentsCheck_->setChecked(false);
+        ignoreStringsCheck_->setChecked(false);
+        ignoreNumbersCheck_->setChecked(false);
+        ignoreIdentifiersCheck_->setChecked(false);
+        ignorePreprocessorCheck_->setChecked(false);
         customPatternsEdit_->clear();
         updateLivePreview();
     });
@@ -125,6 +166,11 @@ TextRulePresetsDialog::TextRulePresetsDialog(const QString& currentPatterns,
     bottomRow->addWidget(buttons);
     root->addLayout(bottomRow);
 
+    connect(ignoreCommentsCheck_, &QCheckBox::toggled, this, &TextRulePresetsDialog::updateLivePreview);
+    connect(ignoreStringsCheck_, &QCheckBox::toggled, this, &TextRulePresetsDialog::updateLivePreview);
+    connect(ignoreNumbersCheck_, &QCheckBox::toggled, this, &TextRulePresetsDialog::updateLivePreview);
+    connect(ignoreIdentifiersCheck_, &QCheckBox::toggled, this, &TextRulePresetsDialog::updateLivePreview);
+    connect(ignorePreprocessorCheck_, &QCheckBox::toggled, this, &TextRulePresetsDialog::updateLivePreview);
     connect(presetList_, &QListWidget::currentRowChanged,
             this, &TextRulePresetsDialog::onPresetSelectionChanged);
     connect(presetList_, &QListWidget::itemChanged,
@@ -138,6 +184,28 @@ TextRulePresetsDialog::TextRulePresetsDialog(const QString& currentPatterns,
         presetList_->setCurrentRow(0);
     }
     updateLivePreview();
+}
+
+TextRulePresetsDialog::GrammarImportanceConfig TextRulePresetsDialog::grammarConfig() const
+{
+    GrammarImportanceConfig cfg;
+    cfg.ignoreComments = ignoreCommentsCheck_ && ignoreCommentsCheck_->isChecked();
+    cfg.ignoreStrings = ignoreStringsCheck_ && ignoreStringsCheck_->isChecked();
+    cfg.ignoreNumbers = ignoreNumbersCheck_ && ignoreNumbersCheck_->isChecked();
+    cfg.ignoreIdentifiers = ignoreIdentifiersCheck_ && ignoreIdentifiersCheck_->isChecked();
+    cfg.ignorePreprocessor = ignorePreprocessorCheck_ && ignorePreprocessorCheck_->isChecked();
+    return cfg;
+}
+
+unsigned int TextRulePresetsDialog::currentGrammarMask() const
+{
+    unsigned int mask = textlexer::GrammarIgnoreNone;
+    if (ignoreCommentsCheck_ && ignoreCommentsCheck_->isChecked()) mask |= textlexer::GrammarIgnoreComments;
+    if (ignoreStringsCheck_ && ignoreStringsCheck_->isChecked()) mask |= textlexer::GrammarIgnoreStrings;
+    if (ignoreNumbersCheck_ && ignoreNumbersCheck_->isChecked()) mask |= textlexer::GrammarIgnoreNumbers;
+    if (ignoreIdentifiersCheck_ && ignoreIdentifiersCheck_->isChecked()) mask |= textlexer::GrammarIgnoreIdentifiers;
+    if (ignorePreprocessorCheck_ && ignorePreprocessorCheck_->isChecked()) mask |= textlexer::GrammarIgnorePreprocessor;
+    return mask;
 }
 
 QStringList TextRulePresetsDialog::collectActivePatterns() const
@@ -182,12 +250,37 @@ void TextRulePresetsDialog::onPresetCheckChanged()
 void TextRulePresetsDialog::updateLivePreview()
 {
     const QStringList active = collectActivePatterns();
+    const unsigned int grammarMask = currentGrammarMask();
     const QString sample = sampleInputEdit_->toPlainText();
     QString regexErr;
     const QVector<textcompare::InlineDifferenceRange> spans =
         textcompare::findUnimportantSpans(sample, active, &regexErr);
 
     QList<QTextEdit::ExtraSelection> sels;
+    int grammarHits = 0;
+    if (grammarMask != textlexer::GrammarIgnoreNone) {
+        QTextCharFormat gFmt;
+        gFmt.setBackground(QColor(214, 232, 255));
+        gFmt.setForeground(QColor(26, 72, 138));
+        textlexer::LexState st = textlexer::LexState::Normal;
+        const QStringList lines = sample.split(QLatin1Char('\n'));
+        int lineOffset = 0;
+        for (const QString& ln : lines) {
+            const QVector<textlexer::GrammarSpan> gSpans =
+                textlexer::findIgnoredGrammarSpans(language_, ln, grammarMask, st, &st);
+            for (const auto& gs : gSpans) {
+                QTextEdit::ExtraSelection s;
+                s.format = gFmt;
+                s.cursor = QTextCursor(sampleInputEdit_->document());
+                s.cursor.setPosition(lineOffset + gs.start);
+                s.cursor.setPosition(lineOffset + gs.start + gs.length, QTextCursor::KeepAnchor);
+                sels.append(s);
+                ++grammarHits;
+            }
+            lineOffset += ln.size() + 1;
+        }
+    }
+
     QTextCharFormat fmt;
     fmt.setBackground(QColor(255, 224, 130));
     fmt.setForeground(QColor(80, 48, 0));
@@ -203,11 +296,11 @@ void TextRulePresetsDialog::updateLivePreview()
 
     if (!regexErr.isEmpty()) {
         matchSummaryLabel_->setText(regexErr);
-    } else if (active.isEmpty()) {
-        matchSummaryLabel_->setText(text("当前未启用任何不重要文本正则规则。"));
+    } else if (active.isEmpty() && grammarMask == textlexer::GrammarIgnoreNone) {
+        matchSummaryLabel_->setText(text("当前未启用任何语法元素或不重要文本正则规则。"));
     } else {
         matchSummaryLabel_->setText(
-            text("已启用 %1 条规则，在示例文本中命中 %2 处不重要片段。")
-                .arg(active.size()).arg(spans.size()));
+            text("已启用 %1 条正则规则，命中 %2 处语法元素、%3 处正则不重要片段。")
+                .arg(active.size()).arg(grammarHits).arg(spans.size()));
     }
 }

@@ -31,61 +31,6 @@ QString compactGridCell(const QByteArray& field)
         ? value.left(tablecompare::kMaxGridCellChars) + QChar(0x2026) : value;
 }
 
-bool fieldsEquivalent(const QByteArray& left,
-                      const QByteArray& right,
-                      int column,
-                      const TableCompareOptions& options)
-{
-    if (isIgnoredColumn(column, options) || left == right) {
-        return true;
-    }
-    const auto ruleIt = options.columnRules.constFind(column);
-    const ColumnDataType colType = (ruleIt != options.columnRules.constEnd())
-        ? ruleIt.value().type
-        : ColumnDataType::Auto;
-    if (colType == ColumnDataType::Text) {
-        return false;
-    }
-    const double effNumTol = (ruleIt != options.columnRules.constEnd() && ruleIt.value().numericTolerance >= 0.0)
-        ? ruleIt.value().numericTolerance
-        : options.numericTolerance;
-    const qint64 effDtTol = (ruleIt != options.columnRules.constEnd() && ruleIt.value().dateTimeToleranceSeconds >= 0)
-        ? ruleIt.value().dateTimeToleranceSeconds
-        : options.dateTimeToleranceSeconds;
-
-    if (colType == ColumnDataType::Number || (colType == ColumnDataType::Auto && effNumTol > 0.0)) {
-        bool leftOk = false;
-        bool rightOk = false;
-        const double leftValue = fieldText(left).toDouble(&leftOk);
-        const double rightValue = fieldText(right).toDouble(&rightOk);
-        if (leftOk && rightOk
-            && qAbs(leftValue - rightValue) <= qMax(0.0, effNumTol)) {
-            return true;
-        }
-        if (colType == ColumnDataType::Number) {
-            return false;
-        }
-    }
-    if (colType == ColumnDataType::DateTime || (colType == ColumnDataType::Auto && effDtTol > 0)) {
-        QDateTime leftValue = QDateTime::fromString(fieldText(left),
-                                                    Qt::ISODateWithMs);
-        QDateTime rightValue = QDateTime::fromString(fieldText(right),
-                                                     Qt::ISODateWithMs);
-        if (!leftValue.isValid()) {
-            leftValue = QDateTime::fromString(fieldText(left), Qt::ISODate);
-        }
-        if (!rightValue.isValid()) {
-            rightValue = QDateTime::fromString(fieldText(right), Qt::ISODate);
-        }
-        const qint64 toleranceMilliseconds = qMax<qint64>(0, effDtTol) * 1000ll;
-        if (leftValue.isValid() && rightValue.isValid()
-            && qAbs(leftValue.msecsTo(rightValue)) <= toleranceMilliseconds) {
-            return true;
-        }
-    }
-    return false;
-}
-
 } // namespace
 
 QString fieldText(const QByteArray& field)
@@ -466,9 +411,10 @@ bool readRecord(DelimitedRecordReader* reader,
             }
             const QByteArray& field = record->fields.at(column);
             keyFields.append(field);
-            record->matchKey.append(QByteArray::number(field.size()));
+            const QByteArray sortKey = sortField(field, column, options);
+            record->matchKey.append(QByteArray::number(sortKey.size()));
             record->matchKey.append(':');
-            record->matchKey.append(field);
+            record->matchKey.append(sortKey);
         }
         record->key = fieldsPreview(keyFields);
     } else {
@@ -549,6 +495,35 @@ bool findResync(const QVector<TableRecord>& left,
                 continue;
             }
             if (left.at(i).matchKey != right.at(j).matchKey) {
+                continue;
+            }
+            const int score = i + j;
+            if (score < bestScore) {
+                bestScore = score;
+                *leftIndex = i;
+                *rightIndex = j;
+            }
+        }
+    }
+    return *leftIndex >= 0;
+}
+
+bool findKeyResync(const QVector<TableRecord>& left,
+                   const QVector<TableRecord>& right,
+                   const QVector<int>& keyColumns,
+                   const TableCompareOptions& options,
+                   int* leftIndex,
+                   int* rightIndex)
+{
+    int bestScore = (std::numeric_limits<int>::max)();
+    *leftIndex = -1;
+    *rightIndex = -1;
+    for (int i = 0; i < left.size(); ++i) {
+        for (int j = 0; j < right.size(); ++j) {
+            if (i == 0 && j == 0) {
+                continue;
+            }
+            if (!keysEquivalent(left.at(i), right.at(j), keyColumns, options)) {
                 continue;
             }
             const int score = i + j;

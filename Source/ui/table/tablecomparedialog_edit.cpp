@@ -114,47 +114,6 @@ void TableCompareDialog::resetColumnLayout()
     }
 }
 
-void TableCompareDialog::showColumnsMenu(const QPoint& globalPos, bool rightPane)
-{
-    QMenu menu(this);
-    if (gridMode_ && gridView_ && gridView_->dataColumnCount() > 0) {
-        menu.addAction(text("双栏网格显示列"))->setEnabled(false);
-        menu.addSeparator();
-        for (int col = 0; col < gridView_->dataColumnCount(); ++col) {
-            QAction* act = menu.addAction(gridView_->headerFor(col, rightPane));
-            act->setCheckable(true);
-            act->setChecked(!gridView_->isColumnHidden(col));
-            connect(act, &QAction::toggled, this, [this, col](bool visible) {
-                gridView_->setColumnHidden(col, !visible);
-            });
-        }
-        menu.addSeparator();
-        QAction* resetAct = menu.addAction(text("恢复默认列宽与显示"));
-        connect(resetAct, &QAction::triggered, this, &TableCompareDialog::resetColumnLayout);
-        menu.exec(globalPos);
-        return;
-    }
-
-    QTableView* view = rightPane ? pairedResults_->rightView() : pairedResults_->leftView();
-    const QList<int> columns = rightPane ? QList<int>{2, 4, 6, 8, 10}
-                                         : QList<int>{0, 1, 3, 5, 6, 7, 9};
-    menu.addAction(text(rightPane ? "右侧面板显示列" : "左侧面板显示列"))->setEnabled(false);
-    menu.addSeparator();
-    for (int col : columns) {
-        const QString title = model_->headerData(col, Qt::Horizontal).toString();
-        QAction* act = menu.addAction(title);
-        act->setCheckable(true);
-        act->setChecked(!view->isColumnHidden(col));
-        connect(act, &QAction::toggled, this, [view, col](bool visible) {
-            view->setColumnHidden(col, !visible);
-        });
-    }
-    menu.addSeparator();
-    QAction* resetAct = menu.addAction(text("恢复默认列顺序与显示"));
-    connect(resetAct, &QAction::triggered, this, &TableCompareDialog::resetColumnLayout);
-    menu.exec(globalPos);
-}
-
 bool TableCompareDialog::ignoreDataColumn(int columnIndex, bool triggerRecompare)
 {
     if (busy() || columnIndex < 0 || columnIndex > 4095) return false;
@@ -362,7 +321,7 @@ int TableCompareDialog::physicalColumnForSide(int logicalCol, bool rightSide) co
 bool TableCompareDialog::isSideEditable(bool rightSide) const
 {
     const QString path = rightSide ? lastRightPath_ : lastLeftPath_;
-    return !path.isEmpty() && !htmltable::isHtmlPath(path);
+    return !path.isEmpty() && !htmltable::isHtmlPath(path) && (!xlsxcompare::isSpreadsheetPath(path) || xlsxcompare::isXlsxPath(path));
 }
 
 QString TableCompareDialog::effectiveSheetForSide(bool rightSide) const
@@ -384,7 +343,7 @@ bool TableCompareDialog::readFullCellForSide(const tablecompare::TableDifference
         if (error) *error = text("当前行或映射列在该侧不存在对应物理单元格。");
         return false;
     }
-    if (xlsxcompare::isXlsxPath(targetPath)) {
+    if (xlsxcompare::isSpreadsheetPath(targetPath)) {
         const int originRow = rightSide ? lastRightOriginRow_ : lastLeftOriginRow_;
         const int originCol = rightSide ? lastRightOriginCol_ : lastLeftOriginCol_;
         xlsxcompare::ReadOptions opts;
@@ -502,8 +461,10 @@ void TableCompareDialog::copyGridCell(int visualRow, int dataCol, bool leftToRig
     const QString srcPath = srcRight ? lastRightPath_ : lastLeftPath_;
     const QString dstPath = dstRight ? lastRightPath_ : lastLeftPath_;
     if (srcRow == 0 || dstRow == 0 || srcPhysCol < 0 || dstPhysCol < 0
-        || srcPath.isEmpty() || dstPath.isEmpty() || htmltable::isHtmlPath(dstPath)) {
-        const QString msg = text("当前单元格无法跨侧复制（目标侧不存在对应行/列或为只读 HTML）。");
+        || srcPath.isEmpty() || dstPath.isEmpty() || htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))) {
+        const QString msg = htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))
+            ? text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。")
+            : text("当前单元格无法跨侧复制（目标侧不存在对应行/列）。");
         gridView_->showWriteError(msg);
         statusLabel_->setText(msg);
         return;
@@ -542,7 +503,7 @@ void TableCompareDialog::copyGridCell(int visualRow, int dataCol, bool leftToRig
             QString val;
             QString err;
             bool readOk = false;
-            if (xlsxcompare::isXlsxPath(srcPath)) {
+            if (xlsxcompare::isSpreadsheetPath(srcPath)) {
                 readOk = xlsxcompare::readCellFromXlsx(
                     srcPath, srcSheet, srcOriginRow + static_cast<int>(srcRow) - 1,
                     srcOriginCol + srcPhysCol, &val, &err, readOpts);
@@ -597,8 +558,10 @@ void TableCompareDialog::copyGridRow(int visualRow, bool leftToRight)
     const QString srcPath = srcRight ? lastRightPath_ : lastLeftPath_;
     const QString dstPath = dstRight ? lastRightPath_ : lastLeftPath_;
     if (srcRow == 0 || dstRow == 0 || srcPath.isEmpty() || dstPath.isEmpty()
-        || htmltable::isHtmlPath(dstPath)) {
-        const QString msg = text("当前行无法跨侧整行复制（目标侧不存在对应行或为只读 HTML）。");
+        || htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))) {
+        const QString msg = htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))
+            ? text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。")
+            : text("当前行无法跨侧整行复制（目标侧不存在对应行）。");
         gridView_->showWriteError(msg);
         statusLabel_->setText(msg);
         return;
@@ -648,7 +611,7 @@ void TableCompareDialog::copyGridRow(int visualRow, bool leftToRight)
             QStringList srcFields;
             QString err;
             bool readOk = false;
-            if (xlsxcompare::isXlsxPath(srcPath)) {
+            if (xlsxcompare::isSpreadsheetPath(srcPath)) {
                 readOk = xlsxcompare::readRowFromXlsx(
                     srcPath, srcSheet, srcOriginRow + static_cast<int>(srcRow) - 1,
                     0, &srcFields, &err, readOpts);
@@ -704,8 +667,8 @@ void TableCompareDialog::writeSideCells(bool rightSide,
 {
     if (busy() || targetRow1Based == 0 || logicalColValues.isEmpty()) return;
     const QString targetPath = rightSide ? lastRightPath_ : lastLeftPath_;
-    if (targetPath.isEmpty() || htmltable::isHtmlPath(targetPath)) {
-        const QString msg = text("当前表格为只读格式（HTML），请导出后再编辑。");
+    if (targetPath.isEmpty() || htmltable::isHtmlPath(targetPath) || (xlsxcompare::isSpreadsheetPath(targetPath) && !xlsxcompare::isXlsxPath(targetPath))) {
+        const QString msg = text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。");
         if (gridView_) gridView_->showWriteError(msg);
         statusLabel_->setText(msg);
         return;

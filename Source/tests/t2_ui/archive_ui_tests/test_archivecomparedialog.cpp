@@ -387,6 +387,25 @@ int main(int argc, char* argv[])
         failures += !require(!dialog.busy() && outF.open(QIODevice::ReadOnly)
                                  && outF.readAll() == "ui-hello",
                              "ArchiveCompareDialog subtree extraction should write expected bytes");
+        auto* expandBtn = dialog.findChild<QToolButton*>(QStringLiteral("archiveExpandAll"));
+        auto* collapseBtn = dialog.findChild<QToolButton*>(QStringLiteral("archiveCollapseAll"));
+        auto* treeBtn = dialog.findChild<QToolButton*>(QStringLiteral("archiveTreeViewButton"));
+        auto* tree = dialog.findChild<QTreeWidget*>(QStringLiteral("archiveTreeView"));
+        failures += !require(expandBtn && collapseBtn && treeBtn && tree,
+                             "archive expand/collapse buttons must exist");
+        if (expandBtn && collapseBtn && treeBtn && tree && tree->topLevelItemCount() > 0) {
+            treeBtn->setChecked(true);
+            expandBtn->click();
+            failures += !require(tree->topLevelItem(0)->isExpanded(),
+                                 "archive expand button must expand directory nodes");
+            collapseBtn->click();
+            failures += !require(!tree->topLevelItem(0)->isExpanded(),
+                                 "archive collapse button must collapse directory nodes");
+            treeBtn->setChecked(false);
+            failures += !require(!expandBtn->isEnabled() && !collapseBtn->isEnabled(),
+                                 "archive expand/collapse buttons must disable outside tree mode");
+            treeBtn->setChecked(true);
+        }
     }
 
     if (failures == 0) {

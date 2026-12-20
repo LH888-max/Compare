@@ -117,6 +117,10 @@ textcompare::TextCompareOptions TextCompareDialog::currentOptions() const
     options.ignoreCase = ignoreCaseCheck_->isChecked();
     options.compareEol = compareEolCheck_->isChecked();
     options.ignoreComments = ignoreCommentsCheck_->isChecked();
+    options.ignoreStrings = ignoreStrings_;
+    options.ignoreNumbers = ignoreNumbers_;
+    options.ignoreIdentifiers = ignoreIdentifiers_;
+    options.ignorePreprocessor = ignorePreprocessor_;
     options.orphansImportant = orphansImportantCheck_->isChecked();
     options.hideMinor = minorDifferencesButton_->isChecked();
     const QString rawRegex = ignoreRegexEdit_->text().trimmed();
@@ -193,6 +197,10 @@ QJsonObject TextCompareDialog::workflowSessionState() const
     state.insert(QStringLiteral("textIgnoreCase"), s.options.ignoreCase);
     state.insert(QStringLiteral("textCompareEol"), s.options.compareEol);
     state.insert(QStringLiteral("textIgnoreComments"), s.options.ignoreComments);
+    state.insert(QStringLiteral("textIgnoreStrings"), s.options.ignoreStrings);
+    state.insert(QStringLiteral("textIgnoreNumbers"), s.options.ignoreNumbers);
+    state.insert(QStringLiteral("textIgnoreIdentifiers"), s.options.ignoreIdentifiers);
+    state.insert(QStringLiteral("textIgnorePreprocessor"), s.options.ignorePreprocessor);
     state.insert(QStringLiteral("textOrphansImportant"), s.options.orphansImportant);
     state.insert(QStringLiteral("textHideMinor"), s.options.hideMinor);
     state.insert(QStringLiteral("textIgnoreRegex"), s.options.ignorePatterns.join(QStringLiteral("; ")));
@@ -246,6 +254,10 @@ bool TextCompareDialog::restoreWorkflowSessionState(const QJsonObject& state, QS
     s.options.ignoreCase = state.value(QStringLiteral("textIgnoreCase")).toBool();
     s.options.compareEol = state.value(QStringLiteral("textCompareEol")).toBool(false);
     s.options.ignoreComments = state.value(QStringLiteral("textIgnoreComments")).toBool(false);
+    s.options.ignoreStrings = state.value(QStringLiteral("textIgnoreStrings")).toBool(false);
+    s.options.ignoreNumbers = state.value(QStringLiteral("textIgnoreNumbers")).toBool(false);
+    s.options.ignoreIdentifiers = state.value(QStringLiteral("textIgnoreIdentifiers")).toBool(false);
+    s.options.ignorePreprocessor = state.value(QStringLiteral("textIgnorePreprocessor")).toBool(false);
     s.options.orphansImportant = state.value(QStringLiteral("textOrphansImportant")).toBool(true);
     s.options.hideMinor = state.value(QStringLiteral("textHideMinor")).toBool(false);
     const QString rawRegex = state.value(QStringLiteral("textIgnoreRegex")).toString();
@@ -400,6 +412,10 @@ bool TextCompareDialog::restoreSessionState(const texttask::TextSessionState& st
     ignoreCaseCheck_->setChecked(state.options.ignoreCase);
     compareEolCheck_->setChecked(state.options.compareEol);
     ignoreCommentsCheck_->setChecked(state.options.ignoreComments);
+    ignoreStrings_ = state.options.ignoreStrings;
+    ignoreNumbers_ = state.options.ignoreNumbers;
+    ignoreIdentifiers_ = state.options.ignoreIdentifiers;
+    ignorePreprocessor_ = state.options.ignorePreprocessor;
     orphansImportantCheck_->setChecked(state.options.orphansImportant);
     minorDifferencesButton_->setChecked(state.options.hideMinor);
     ignoreRegexEdit_->setText(state.options.ignorePatterns.join(QStringLiteral("; ")));

@@ -81,7 +81,7 @@ void install(QLineEdit* edit, const QString& bucket)
         apptheme::icon(apptheme::IconId::Sessions), QLineEdit::TrailingPosition);
     dropAction->setObjectName(QStringLiteral("pathHistoryAction"));
     dropAction->setToolTip(QString::fromUtf8("最近路径历史"));
-    dropAction->setVisible(!model->stringList().isEmpty());
+    dropAction->setVisible(true);
 
     QPointer<QLineEdit> safeEdit(edit);
     QPointer<QStringListModel> safeModel(model);
@@ -91,7 +91,7 @@ void install(QLineEdit* edit, const QString& bucket)
         if (!safeModel) return;
         const QStringList items = loadBucket(key);
         safeModel->setStringList(items);
-        if (safeAction) safeAction->setVisible(!items.isEmpty());
+        if (safeAction) safeAction->setVisible(true);
     };
 
     QObject::connect(edit, &QLineEdit::editingFinished, edit, [key, safeEdit, refreshModel]() {
@@ -106,22 +106,26 @@ void install(QLineEdit* edit, const QString& bucket)
     QObject::connect(dropAction, &QAction::triggered, edit, [key, safeEdit, refreshModel]() {
         if (!safeEdit) return;
         const QStringList items = loadBucket(key);
-        if (items.isEmpty()) return;
         QMenu menu(safeEdit);
-        for (const QString& path : items) {
-            QAction* act = menu.addAction(path);
-            QObject::connect(act, &QAction::triggered, safeEdit, [safeEdit, path]() {
-                if (!safeEdit) return;
-                safeEdit->setText(path);
-                emit safeEdit->returnPressed();
+        if (items.isEmpty()) {
+            QAction* emptyAct = menu.addAction(QString::fromUtf8("暂无最近路径记录"));
+            emptyAct->setEnabled(false);
+        } else {
+            for (const QString& path : items) {
+                QAction* act = menu.addAction(path);
+                QObject::connect(act, &QAction::triggered, safeEdit, [safeEdit, path]() {
+                    if (!safeEdit) return;
+                    safeEdit->setText(path);
+                    emit safeEdit->returnPressed();
+                });
+            }
+            menu.addSeparator();
+            QAction* clearAct = menu.addAction(QString::fromUtf8("清空此栏历史"));
+            QObject::connect(clearAct, &QAction::triggered, safeEdit, [key, refreshModel]() {
+                saveBucket(key, {});
+                refreshModel();
             });
         }
-        menu.addSeparator();
-        QAction* clearAct = menu.addAction(QString::fromUtf8("清空此栏历史"));
-        QObject::connect(clearAct, &QAction::triggered, safeEdit, [key, refreshModel]() {
-            saveBucket(key, {});
-            refreshModel();
-        });
         menu.exec(safeEdit->mapToGlobal(QPoint(0, safeEdit->height())));
     });
 }

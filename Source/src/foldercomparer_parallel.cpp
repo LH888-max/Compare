@@ -4,6 +4,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <chrono>
@@ -96,52 +97,157 @@ void accumulateEntry(const FolderEntry& entry, QHash<QString, DirectorySummary>*
 
 } // namespace
 
-bool matchesPatterns(const QStringList& patterns, const QString& relativePath)
+namespace {
+
+QRegularExpression globPatternToRegex(const QString& pattern)
 {
-    const QString normalizedPath = QDir::fromNativeSeparators(relativePath);
-    const QString fileName = QFileInfo(normalizedPath).fileName();
-    const QStringList segments = normalizedPath.split(QLatin1Char('/'), Qt::SkipEmptyParts);
-    for (int i = 0; i < patterns.size(); ++i) {
-        QString pattern = QDir::fromNativeSeparators(patterns.at(i).trimmed());
-        if (pattern.isEmpty()) {
-            continue;
-        }
-        const bool dirHint = pattern.endsWith(QLatin1Char('/'));
-        while (pattern.endsWith(QLatin1Char('/')) && pattern.size() > 1) {
-            pattern.chop(1);
-        }
-        if (dirHint) {
-            if (pattern.contains(QLatin1Char('/'))) {
-                if (normalizedPath.compare(pattern, Qt::CaseInsensitive) == 0
-                    || normalizedPath.startsWith(pattern + QLatin1Char('/'), Qt::CaseInsensitive)) {
-                    return true;
+    QString rx;
+    rx.reserve(pattern.size() * 2 + 8);
+    rx.append(QLatin1Char('^'));
+    for (int i = 0; i < pattern.size(); ++i) {
+        const QChar ch = pattern.at(i);
+        if (ch == QLatin1Char('*')) {
+            if (i + 1 < pattern.size() && pattern.at(i + 1) == QLatin1Char('*')) {
+                if (i + 2 < pattern.size() && pattern.at(i + 2) == QLatin1Char('/')) {
+                    rx.append(QStringLiteral("(?:.*/)?"));
+                    i += 2;
+                } else {
+                    rx.append(QStringLiteral(".*"));
+                    ++i;
                 }
             } else {
-                const bool pathIsDir = normalizedPath.endsWith(QLatin1Char('/'));
-                const int dirSegCount = pathIsDir ? segments.size() : qMax(0, segments.size() - 1);
-                for (int s = 0; s < dirSegCount; ++s) {
-                    if (segments.at(s).compare(pattern, Qt::CaseInsensitive) == 0
-                        || QDir::match(pattern, segments.at(s))) {
-                        return true;
-                    }
-                }
+                rx.append(QStringLiteral("[^/]*"));
             }
-            continue;
+        } else if (ch == QLatin1Char('?')) {
+            rx.append(QStringLiteral("[^/]"));
+        } else {
+            rx.append(QRegularExpression::escape(QString(ch)));
         }
-        if (QDir::match(pattern, normalizedPath) || QDir::match(pattern, fileName)) {
-            return true;
-        }
-        if (!pattern.contains(QLatin1Char('/'))) {
-            // Match directory segment names (e.g., "node_modules", ".git", "build", "dist")
-            // across any ancestor directory in relativePath.
-            for (const QString& seg : segments) {
-                if (QDir::match(pattern, seg)) {
+    }
+    rx.append(QLatin1Char('$'));
+    return QRegularExpression(rx, QRegularExpression::CaseInsensitiveOption);
+}
+
+bool matchSingleGitignoreRule(QString rule,
+                              const QString& normalizedPath,
+                              bool pathIsDir,
+                              const QString& fileName,
+                              const QStringList& segments)
+{
+    const bool anchored = rule.startsWith(QLatin1Char('/'));
+    if (anchored) {
+        rule.remove(0, 1);
+    }
+    const bool dirOnly = rule.endsWith(QLatin1Char('/'));
+    while (rule.endsWith(QLatin1Char('/')) && rule.size() > 1) {
+        rule.chop(1);
+    }
+    if (rule.isEmpty()) return false;
+
+    const bool hasSlash = rule.contains(QLatin1Char('/'));
+    const QString cleanPath = pathIsDir && normalizedPath.endsWith(QLatin1Char('/'))
+        ? normalizedPath.left(normalizedPath.size() - 1)
+        : normalizedPath;
+
+    if (dirOnly) {
+        if (anchored || hasSlash) {
+            const QRegularExpression re = globPatternToRegex(rule);
+            if (pathIsDir && re.match(cleanPath).hasMatch()) {
+                return true;
+            }
+            // Match any ancestor directory prefix for files inside the directory
+            QString prefix;
+            const int dirSegCount = pathIsDir ? segments.size() : qMax(0, segments.size() - 1);
+            for (int s = 0; s < dirSegCount; ++s) {
+                if (!prefix.isEmpty()) prefix.append(QLatin1Char('/'));
+                prefix.append(segments.at(s));
+                if (re.match(prefix).hasMatch()) {
                     return true;
                 }
             }
+            return false;
+        }
+        const QRegularExpression segRe = globPatternToRegex(rule);
+        const int dirSegCount = pathIsDir ? segments.size() : qMax(0, segments.size() - 1);
+        for (int s = 0; s < dirSegCount; ++s) {
+            if (segRe.match(segments.at(s)).hasMatch()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    if (anchored || hasSlash) {
+        const QRegularExpression re = globPatternToRegex(rule);
+        if (re.match(cleanPath).hasMatch()) {
+            return true;
+        }
+        if (!pathIsDir) {
+            // Also check ancestor directory prefixes (e.g., "a/b" excludes "a/b/c.txt")
+            QString prefix;
+            for (int s = 0; s + 1 < segments.size(); ++s) {
+                if (!prefix.isEmpty()) prefix.append(QLatin1Char('/'));
+                prefix.append(segments.at(s));
+                if (re.match(prefix).hasMatch()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // Bare pattern without slash: matches basename or any path segment (standard .gitignore + BC5)
+    const QRegularExpression segRe = globPatternToRegex(rule);
+    if (segRe.match(fileName).hasMatch() || segRe.match(cleanPath).hasMatch()) {
+        return true;
+    }
+    for (const QString& seg : segments) {
+        if (segRe.match(seg).hasMatch()) {
+            return true;
         }
     }
     return false;
+}
+
+bool hasNegationPattern(const QStringList& patterns)
+{
+    for (const QString& raw : patterns) {
+        const QString trimmed = raw.trimmed();
+        if (trimmed.startsWith(QLatin1Char('!')) && trimmed.size() > 1) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+bool matchesPatterns(const QStringList& patterns, const QString& relativePath)
+{
+    const QString normalizedPath = QDir::fromNativeSeparators(relativePath);
+    const bool pathIsDir = normalizedPath.endsWith(QLatin1Char('/'));
+    const QString cleanPath = pathIsDir ? normalizedPath.left(normalizedPath.size() - 1) : normalizedPath;
+    const QString fileName = QFileInfo(cleanPath).fileName();
+    const QStringList segments = cleanPath.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    bool matched = false;
+    for (int i = 0; i < patterns.size(); ++i) {
+        QString pattern = QDir::fromNativeSeparators(patterns.at(i).trimmed());
+        if (pattern.isEmpty() || pattern.startsWith(QLatin1Char('#'))) {
+            continue;
+        }
+        bool negated = false;
+        if (pattern.startsWith(QLatin1Char('!'))) {
+            negated = true;
+            pattern.remove(0, 1);
+            if (pattern.isEmpty()) continue;
+        } else if (pattern.startsWith(QStringLiteral("\\#")) || pattern.startsWith(QStringLiteral("\\!"))) {
+            pattern.remove(0, 1);
+        }
+        if (matchSingleGitignoreRule(pattern, normalizedPath, pathIsDir, fileName, segments)) {
+            matched = !negated;
+        }
+    }
+    return matched;
 }
 
 bool isInternalBackupPath(const QString& relativePath)
@@ -166,6 +272,11 @@ bool shouldExcludeDirectory(const FolderCompareOptions& options, const QString& 
         return true;
     }
     if (options.excludePatterns.isEmpty()) {
+        return false;
+    }
+    if (hasNegationPattern(options.excludePatterns)) {
+        // When negation rules exist (e.g. "build/" + "!build/keep.txt"), do not prune
+        // directories early so re-included descendants can still be discovered.
         return false;
     }
     return matchesPatterns(options.excludePatterns, relativeDir)

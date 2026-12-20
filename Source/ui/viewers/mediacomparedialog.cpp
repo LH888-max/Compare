@@ -173,9 +173,11 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
     differencesOnlyCheck_->setVisible(false);
 
 
+    pairedResults_->setSplitRatio(60, 40);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
+        view->verticalHeader()->setDefaultSectionSize(24);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
-        view->setColumnWidth(0, 156);
+        view->setColumnWidth(0, 176);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);

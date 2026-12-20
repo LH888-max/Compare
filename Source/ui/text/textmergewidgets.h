@@ -1,7 +1,10 @@
 #ifndef BFC_TEXTMERGEWIDGETS_H
 #define BFC_TEXTMERGEWIDGETS_H
 
+#include "textcomparer.h"
+
 #include <QColor>
+#include <QHash>
 #include <QPlainTextEdit>
 #include <QRect>
 #include <QVector>
@@ -60,6 +63,7 @@ public:
     bool hasBaseSource() const { return hasBaseSource_; }
 
     void setLineDiffTags(const QVector<MergeLineTag>& tags);
+    void setInlineDiffRanges(const QHash<int, QVector<textcompare::InlineDifferenceRange>>& ranges);
     void setOutputLineMetas(const QVector<OutputLineMeta>& metas);
     int sectionIndexAtBlock(int blockNumber) const;
     void setActiveHighlightRange(int startLine0, int endLine0);
@@ -72,7 +76,7 @@ public:
 
     int gutterWidth() const;
     int lineNumberColumnWidth() const;
-    int sourceBarColumnWidth() const { return 9; }
+    int sourceBarColumnWidth() const { return 13; }
     QRect sourceBarCellRect(int blockNumber, int column) const;
     int hitTestBlock(int y) const;
     int hitTestSourceColumn(int x) const;
@@ -101,6 +105,7 @@ private:
     bool sourceBarEnabled_ = false;
     bool hasBaseSource_ = true;
     QVector<MergeLineTag> lineTags_;
+    QHash<int, QVector<textcompare::InlineDifferenceRange>> inlineDiffRanges_;
     QVector<OutputLineMeta> outputMetas_;
     int activeStartLine_ = -1;
     int activeEndLine_ = -1;

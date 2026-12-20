@@ -327,7 +327,8 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
             return apptheme::icon(apptheme::IconId::ImageCompare);
         }
         if (ext == QLatin1String("csv") || ext == QLatin1String("tsv")
-            || ext == QLatin1String("xlsx")) {
+            || ext == QLatin1String("xlsx") || ext == QLatin1String("xlsm")
+            || ext == QLatin1String("ods")) {
             return apptheme::icon(apptheme::IconId::TableCompare);
         }
         if (ext == QLatin1String("zip") || ext == QLatin1String("7z")

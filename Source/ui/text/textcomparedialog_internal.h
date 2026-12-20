@@ -282,6 +282,31 @@ inline QString fileMetadataText(const QString& path,
         .arg(lineEndingText(sample));
 }
 
+inline QString rulerFormatText(const QString& path,
+                               const QString& encodingOverride = QString())
+{
+    if (path.trimmed().isEmpty()) {
+        return text("默认文本");
+    }
+    const textlexer::Language lang = textlexer::detectLanguage(path);
+    const QString langLabel = (lang == textlexer::Language::Plain)
+        ? textFileKind(QFileInfo(path))
+        : textlexer::languageName(lang);
+    const QFileInfo info(path);
+    if (!info.exists() || !info.isFile()) {
+        return langLabel;
+    }
+    const QString sizeStr = QLocale().formattedDataSize(info.size(), 1, QLocale::DataSizeTraditionalFormat);
+    const QString mtimeStr = info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm"));
+    if (textcompare::isDocumentTextPath(path)) {
+        return text("%1 · %2 · %3").arg(langLabel, sizeStr, mtimeStr);
+    }
+    const QByteArray sample = metadataSample(path);
+    const QString eolStr = lineEndingText(sample);
+    const QString encStr = encodingTextForPath(path, encodingOverride);
+    return text("%1 · %2 · %3 · %4 · %5").arg(langLabel, sizeStr, eolStr, encStr, mtimeStr);
+}
+
 inline QString encodingCapsuleText(const QString& leftPath,
                                    const QString& rightPath,
                                    const QString& leftOverride = QString(),

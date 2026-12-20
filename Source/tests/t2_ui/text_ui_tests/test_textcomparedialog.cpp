@@ -1398,7 +1398,7 @@ int main(int argc, char* argv[])
                           "text status bar should use the measured light-gray segmented background");
     const bool darkMainPalette = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
     const QColor expectedDiffBg = apptheme::diffColor(apptheme::DiffColorRole::Different, darkMainPalette);
-    const QColor expectedDiffFg = darkMainPalette ? QColor(255, 138, 138) : QColor(252, 48, 48);
+    const QColor expectedDiffFg = darkMainPalette ? QColor(255, 138, 138) : QColor(185, 28, 28);
     bool leftDifferenceFullWidth = false;
     for (const QTextEdit::ExtraSelection& selection : leftPreview->extraSelections()) {
         leftDifferenceFullWidth = leftDifferenceFullWidth
@@ -1737,7 +1737,7 @@ int main(int argc, char* argv[])
     const QList<QToolButton*> officialToolbarOrder = {
         toolbarHome, toolbarSessions, filterAll, filterDifferences, filterSame,
         filterContext, filterMinor, advanced, toolbarCopy,
-        nextDifference, previousDifference, toolbarSwap, start
+        previousDifference, nextDifference, toolbarSwap, start
     };
     bool toolbarOrderMatches = true;
     int previousToolbarX = -1;
@@ -1861,8 +1861,10 @@ int main(int argc, char* argv[])
                          && rightLineDetail->text().contains(QString::fromUtf8("<缺失>"))
                          && leftRulerPosition->text() == QStringLiteral("2:1")
                          && rightRulerPosition->text() == QStringLiteral("-:-")
-                         && leftRulerFormat->text() == QString::fromUtf8("默认文本")
-                         && rightRulerFormat->text() == QString::fromUtf8("默认文本")
+                         && !leftRulerFormat->text().isEmpty()
+                         && leftRulerFormat->text() != QString::fromUtf8("默认文本")
+                         && !rightRulerFormat->text().isEmpty()
+                         && rightRulerFormat->text() != QString::fromUtf8("默认文本")
                          && leftRuler->height() == 18 && rightRuler->height() == 18,
                          "text workspace should expose the measured overview, aligned panes, gutter, line numbers, ruler and Beyond Compare style compact line details");
     const auto centeredIn = [](const QWidget* container, const QWidget* child) {
@@ -2495,8 +2497,10 @@ int main(int argc, char* argv[])
     inlineLoop.exec();
 
     const bool darkInlinePalette = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-    const QColor expectedInlineBg = apptheme::diffColor(apptheme::DiffColorRole::Different, darkInlinePalette);
-    const QColor expectedInlineFg = darkInlinePalette ? QColor(255, 138, 138) : QColor(252, 48, 48);
+    const QColor expectedInlineBg = darkInlinePalette
+        ? apptheme::diffColor(apptheme::DiffColorRole::Different, true)
+        : QColor(254, 202, 202);
+    const QColor expectedInlineFg = darkInlinePalette ? QColor(255, 138, 138) : QColor(185, 28, 28);
     bool leftCharacterHighlight = false;
     bool rightCharacterHighlight = false;
     if (inlineLeftPreview && inlineRightPreview) {

@@ -141,7 +141,7 @@ bool TableCompareDialog::restoreState(const QJsonObject& state, QString* error)
     sortTemporaryEdit_->setText(state.value(QStringLiteral("tableSortTemporaryDirectory")).toString());
     lookaheadSpin_->setValue(state.value(QStringLiteral("tableLookahead")).toInt(16));
     recordSizeSpin_->setValue(state.value(QStringLiteral("tableRecordSizeMb")).toInt(1));
-    maxDifferencesSpin_->setValue(state.value(QStringLiteral("tableMaxDifferences")).toInt(10000));
+    maxDifferencesSpin_->setValue(state.value(QStringLiteral("tableMaxDifferences")).toInt(100000));
     stopAtMaxCheck_->setChecked(state.value(QStringLiteral("tableStopAtMaxDifferences")).toBool());
     mergeModeCombo_->setCurrentIndex(qBound(0, state.value(QStringLiteral("tableMergeMode")).toInt(1), 1));
     formulaModeCombo_->setCurrentIndex(qBound(0, state.value(QStringLiteral("tableFormulaMode")).toInt(0), 1));
@@ -160,6 +160,7 @@ bool TableCompareDialog::restoreState(const QJsonObject& state, QString* error)
         const int idx = rightSheetCombo_->findText(savedRightSheet);
         if (idx >= 0) rightSheetCombo_->setCurrentIndex(idx);
     }
+    refreshSheetTabs();
     restoring_ = false;
     return true;
 }
@@ -179,90 +180,6 @@ void TableCompareDialog::updateSortControls()
     sortTemporaryButton_->setEnabled(sortEditable);
 }
 
-void TableCompareDialog::refreshXlsxSheets()
-{
-    if (busy()) return;
-    const auto populateSide = [](QComboBox* combo, const QString& path, QStringList* xlsxOut) {
-        const QString prev = combo->currentText();
-        combo->blockSignals(true);
-        combo->clear();
-        if (xlsxcompare::isXlsxPath(path)) {
-            QString err;
-            const QStringList sheets = xlsxcompare::sheetNames(path, &err);
-            if (xlsxOut) *xlsxOut = sheets;
-            if (sheets.isEmpty()) {
-                combo->addItem(text("无法读取工作表"));
-                combo->setEnabled(false);
-            } else {
-                for (const QString& sheet : sheets) {
-                    combo->addItem(sheet, sheet);
-                }
-                const int idx = combo->findText(prev);
-                combo->setCurrentIndex(idx >= 0 ? idx : 0);
-                combo->setEnabled(true);
-            }
-        } else if (htmltable::isHtmlPath(path)) {
-            QString err;
-            const QStringList tables = htmltable::tableNames(path, &err);
-            if (tables.isEmpty()) {
-                combo->addItem(text("未找到 HTML 表格"));
-                combo->setEnabled(false);
-            } else {
-                for (int i = 0; i < tables.size(); ++i) {
-                    combo->addItem(tables.at(i), i);
-                }
-                const int idx = combo->findText(prev);
-                combo->setCurrentIndex(idx >= 0 ? idx : 0);
-                combo->setEnabled(true);
-            }
-        } else {
-            combo->addItem(text("当前格式无需选表"));
-            combo->setEnabled(false);
-        }
-        combo->blockSignals(false);
-    };
-
-    const QString prevLeft = xlsxSheetCombo_->isEnabled() ? xlsxSheetCombo_->currentText() : QString();
-    const QString prevRight = rightSheetCombo_->isEnabled() ? rightSheetCombo_->currentText() : QString();
-    QStringList leftSheets;
-    QStringList rightSheets;
-    const QString leftPathRaw = leftEdit_->text().trimmed();
-    const QString rightPathRaw = rightEdit_->text().trimmed();
-    const bool pathsChanged = (leftPathRaw != lastSheetLeftPath_ || rightPathRaw != lastSheetRightPath_);
-    lastSheetLeftPath_ = leftPathRaw;
-    lastSheetRightPath_ = rightPathRaw;
-    if (pathsChanged && !restoring_) {
-        userTouchedHeader_ = false;
-    }
-    const bool showSheetRow = xlsxcompare::isXlsxPath(leftPathRaw)
-        || xlsxcompare::isXlsxPath(rightPathRaw)
-        || htmltable::isHtmlPath(leftPathRaw)
-        || htmltable::isHtmlPath(rightPathRaw);
-    if (sheetBar_) sheetBar_->setVisible(showSheetRow);
-    if (xlsxSheetLabel_) xlsxSheetLabel_->setVisible(showSheetRow);
-    if (rightSheetLabel_) rightSheetLabel_->setVisible(showSheetRow);
-    xlsxSheetCombo_->setVisible(showSheetRow);
-    rightSheetCombo_->setVisible(showSheetRow);
-
-    populateSide(xlsxSheetCombo_, leftPathRaw, &leftSheets);
-    populateSide(rightSheetCombo_, rightPathRaw, &rightSheets);
-
-    if (!leftSheets.isEmpty() && !rightSheets.isEmpty()
-        && !leftSheets.contains(prevLeft) && !rightSheets.contains(prevRight)) {
-        for (const QString& sheet : leftSheets) {
-            if (rightSheets.contains(sheet)) {
-                xlsxSheetCombo_->blockSignals(true);
-                rightSheetCombo_->blockSignals(true);
-                xlsxSheetCombo_->setCurrentText(sheet);
-                rightSheetCombo_->setCurrentText(sheet);
-                xlsxSheetCombo_->blockSignals(false);
-                rightSheetCombo_->blockSignals(false);
-                break;
-            }
-        }
-    }
-}
-
 void TableCompareDialog::runCompare()
 {
     startCompare();
@@ -280,8 +197,8 @@ void TableCompareDialog::startCompare()
 
     const bool leftHtml = htmltable::isHtmlPath(leftPath);
     const bool rightHtml = htmltable::isHtmlPath(rightPath);
-    const bool leftXlsx = xlsxcompare::isXlsxPath(leftPath);
-    const bool rightXlsx = xlsxcompare::isXlsxPath(rightPath);
+    const bool leftXlsx = xlsxcompare::isSpreadsheetPath(leftPath);
+    const bool rightXlsx = xlsxcompare::isSpreadsheetPath(rightPath);
 
     tablecompare::TableCompareOptions options;
     options.keyColumn = keyColumnSpin_->value() > 0 ? (keyColumnSpin_->value() - 1) : -1;
@@ -399,6 +316,9 @@ void TableCompareDialog::startCompare()
     options.maxDifferences = static_cast<quint64>(maxDifferencesSpin_->value());
     options.maxEqualRows = options.maxDifferences;
     options.stopAfterMaxDifferences = stopAtMaxCheck_->isChecked();
+    if (leftXlsx && rightXlsx && !leftSheets_.isEmpty() && !rightSheets_.isEmpty() && startWorkbookCompare(options)) return;
+    sheetRuns_.clear(); activeSheetRun_ = -1;
+    refreshSheetTabs();
 
     const bool sameFiles = (leftPath == lastLeftPath_ && rightPath == lastRightPath_);
     lastLeftPath_ = leftPath;
@@ -417,6 +337,8 @@ void TableCompareDialog::startCompare()
     model_->replaceResults({}, {}, {});
     gridView_->clearResults();
     gridView_->clearWriteError();
+    pairedResults_->setEmptyText(text("尚未开始比较"));
+    pairedResults_->setResultAvailable(false);
     updateFilterCount();
     updateCellDetail();
     progressBar_->setRange(0, 1000);
@@ -610,6 +532,7 @@ void TableCompareDialog::comparisonCompleted(const tablecompare::TableCompareRes
     updateCellDetail();
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(1000);
+    updateSourceInfo();
     if (result.equal) {
         statusLabel_->setText(text("表格比较完成：内容相同（共 %1 行相同）。")
                                   .arg(result.equalRowsFound));
@@ -679,17 +602,24 @@ void TableCompareDialog::setRunning(bool running)
     swapButton_->setEnabled(!running);
     startButton_->setEnabled(!running);
     cancelButton_->setEnabled(running);
-    exportButton_->setEnabled(!running && lastResult_.ok);
     startAction_->setEnabled(!running);
     cancelAction_->setEnabled(running);
     leftBrowseAction_->setEnabled(!running);
     rightBrowseAction_->setEnabled(!running);
-    exportAction_->setEnabled(!running && lastResult_.ok);
-    if (printPreviewAction_) printPreviewAction_->setEnabled(canPrint());
-    if (exportPdfAction_) exportPdfAction_->setEnabled(canPrint());
     advancedAction_->setEnabled(!running);
     if (gridView_) gridView_->setBusy(running);
+    updateResultActions();
     emit busyChanged();
+}
+
+void TableCompareDialog::updateResultActions()
+{
+    // 导出/打印只跟随当前展示的结果；切到失败页时立即禁用，切回成功页再恢复。
+    const bool ready = canPrint();
+    exportButton_->setEnabled(ready);
+    exportAction_->setEnabled(ready);
+    if (printPreviewAction_) printPreviewAction_->setEnabled(ready);
+    if (exportPdfAction_) exportPdfAction_->setEnabled(ready);
 }
 
 bool TableCompareDialog::canPrint() const

@@ -78,6 +78,7 @@ bool TextCompareDialog::loadPreviewDocuments()
     previewReadOnlyFallback_ = false;
     if (leftSyntaxHighlighter_) leftSyntaxHighlighter_->setFilePath(comparedLeftPath_);
     if (rightSyntaxHighlighter_) rightSyntaxHighlighter_->setFilePath(comparedRightPath_);
+    updateRulerFormatLabels();
     differenceBlockA_.fill(-1, differences_.size());
     differenceBlockB_.fill(-1, differences_.size());
     const QFileInfo leftInfo(comparedLeftPath_);

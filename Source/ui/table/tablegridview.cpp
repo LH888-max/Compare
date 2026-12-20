@@ -1,4 +1,6 @@
 #include "tablegridview.h"
+#include "tablecelldelegate.h"
+#include "tableoverviewbar.h"
 #include "tableresultmodel.h"
 
 #include "apptheme.h"
@@ -100,6 +102,7 @@ TableGridView::TableGridView(QWidget* parent)
 
     configurePane(leftView_, leftModel_, false);
     configurePane(rightView_, rightModel_, true);
+    overviewBar_ = new TableOverviewBar(this);
 
     splitter_->setObjectName(QStringLiteral("tableGridSplitter"));
     splitter_->setChildrenCollapsible(false);
@@ -114,6 +117,7 @@ TableGridView::TableGridView(QWidget* parent)
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
     root->addWidget(errorBanner_);
+    root->addWidget(overviewBar_);
     root->addWidget(splitter_, 1);
     root->addWidget(actionBar);
 
@@ -127,12 +131,17 @@ TableGridView::TableGridView(QWidget* parent)
         syncingScroll_ = true;
         rightView_->verticalScrollBar()->setValue(val);
         syncingScroll_ = false;
+        syncOverviewViewport();
     });
     connect(rightView_->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int val) {
         if (syncingScroll_) return;
         syncingScroll_ = true;
         leftView_->verticalScrollBar()->setValue(val);
         syncingScroll_ = false;
+        syncOverviewViewport();
+    });
+    connect(overviewBar_, &TableOverviewBar::rowActivated, this, [this](int row) {
+        selectRow(row, true);
     });
     connect(leftView_->horizontalScrollBar(), &QScrollBar::valueChanged, this, [this](int val) {
         if (syncingScroll_) return;
@@ -198,12 +207,13 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
     view->setSelectionMode(QAbstractItemView::ExtendedSelection);
     view->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     view->setAlternatingRowColors(true);
+    view->setItemDelegate(new TableCellDelegate(view));
     view->setWordWrap(false);
     view->setTextElideMode(Qt::ElideRight);
     view->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     view->verticalHeader()->setVisible(false);
-    const int baseRowH = qMax(26, view->fontMetrics().height() + 10);
+    const int baseRowH = qMax(24, view->fontMetrics().height() + 8);
     view->verticalHeader()->setDefaultSectionSize(baseRowH);
     view->horizontalHeader()->setMinimumSectionSize(48);
     view->horizontalHeader()->setStretchLastSection(false);
@@ -213,7 +223,8 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
 
     connect(view->horizontalHeader(), &QHeaderView::customContextMenuRequested,
             this, [this, view, rightSide](const QPoint& pos) {
-        emit headerMenuRequested(view->horizontalHeader()->mapToGlobal(pos), rightSide);
+        auto* header = view->horizontalHeader();
+        emit headerMenuRequested(header->mapToGlobal(pos), rightSide, header->logicalIndexAt(pos) - 1);
     });
     connect(view, &QWidget::customContextMenuRequested,
             this, [this, rightSide](const QPoint& pos) {
@@ -286,6 +297,7 @@ void TableGridView::setResults(const QVector<tablecompare::TableDifference>& dif
 
     applyDefaultColumnWidths();
     applySampledRowHeights();
+    syncOverview();
     updateActionButtons();
 }
 
@@ -303,6 +315,7 @@ void TableGridView::clearResults()
     dataset_->rows.clear();
     leftModel_->endReset();
     rightModel_->endReset();
+    syncOverview();
     updateActionButtons();
 }
 
@@ -316,6 +329,7 @@ void TableGridView::setFilter(int filter)
     leftModel_->endReset();
     rightModel_->endReset();
     applySampledRowHeights();
+    syncOverview();
     updateActionButtons();
 }
 
@@ -330,6 +344,7 @@ void TableGridView::setSearchText(const QString& keyword)
     leftModel_->endReset();
     rightModel_->endReset();
     applySampledRowHeights();
+    syncOverview();
     updateActionButtons();
 }
 
@@ -458,7 +473,7 @@ void TableGridView::applyDefaultColumnWidths()
 void TableGridView::applySampledRowHeights()
 {
     const int lineH = qMax(16, leftView_->fontMetrics().height() + 2);
-    const int baseH = qMax(26, leftView_->fontMetrics().height() + 10);
+    const int baseH = qMax(24, leftView_->fontMetrics().height() + 8);
     leftView_->verticalHeader()->setDefaultSectionSize(baseH);
     rightView_->verticalHeader()->setDefaultSectionSize(baseH);
     const int scanRows = qMin(dataset_->rows.size(), 4000);
@@ -511,16 +526,40 @@ bool TableGridView::selectRow(int visualRow, bool focusChangedColumn)
         }
     }
     syncingSelection_ = true;
+    const int leftH = leftView_->horizontalScrollBar()->value();
     const QModelIndex lIdx = leftModel_->index(visualRow, targetCol);
     const QModelIndex rIdx = rightModel_->index(visualRow, targetCol);
     leftView_->setCurrentIndex(lIdx);
     rightView_->setCurrentIndex(rIdx);
     leftView_->scrollTo(lIdx, QAbstractItemView::PositionAtCenter);
     rightView_->scrollTo(rIdx, QAbstractItemView::PositionAtCenter);
+    leftView_->horizontalScrollBar()->setValue(leftH);
+    rightView_->horizontalScrollBar()->setValue(leftH);
     syncingSelection_ = false;
+    if (overviewBar_) overviewBar_->setSelectedRow(visualRow);
     updateActionButtons();
     emit currentRowChanged(visualRow);
     return true;
+}
+
+void TableGridView::syncOverview()
+{
+    if (!overviewBar_) return;
+    const QList<int> list = differenceRows();
+    const QVector<int> diffRows(list.cbegin(), list.cend());
+    overviewBar_->setRows(dataset_->rows.size(), diffRows);
+    syncOverviewViewport();
+}
+
+void TableGridView::syncOverviewViewport()
+{
+    if (!overviewBar_ || dataset_->rows.isEmpty()) return;
+    int first = leftView_->rowAt(0);
+    int last = leftView_->rowAt(leftView_->viewport()->height() - 1);
+    if (first < 0) first = 0;
+    if (last < first) last = dataset_->rows.size() - 1;
+    overviewBar_->setViewport(first, qMax(1, last - first + 1));
+    if (currentRow() >= 0) overviewBar_->setSelectedRow(currentRow());
 }
 
 void TableGridView::selectFirstDifference()

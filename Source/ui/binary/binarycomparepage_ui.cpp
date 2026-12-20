@@ -8,6 +8,8 @@
 #include "hexinspectorbar.h"
 #include "hexsearchbar.h"
 #include "hexviewwidget.h"
+#include "hexviewwidget_internal.h"
+#include <QResizeEvent>
 #include "responsivecommandbar.h"
 
 #include <QAction>
@@ -439,6 +441,9 @@ void BinaryComparePage::wireHexViews()
         toggleBookmarkAction_->setEnabled(!busy());
         inspectorBar_->updateFromView(rightHexEdit_, true);
     });
+    if (leftHexEdit_->viewport()) {
+        leftHexEdit_->viewport()->installEventFilter(this);
+    }
 }
 
 void BinaryComparePage::loadHexPreferences()
@@ -454,6 +459,7 @@ void BinaryComparePage::loadHexPreferences()
     if (showAsciiAction_) {
         showAsciiAction_->setChecked(showAscii);
     }
+    autoLineBytes_ = (bpl == 16);
     leftHexEdit_->setLineBytes(bpl);
     rightHexEdit_->setLineBytes(bpl);
     leftHexEdit_->setShowAsciiColumn(showAscii);
@@ -594,4 +600,85 @@ bool BinaryComparePage::canRecompare() const
 void BinaryComparePage::recompare()
 {
     startCompare();
+}
+
+int BinaryComparePage::recommendedLineBytes() const
+{
+    if (!leftHexEdit_ || !leftHexEdit_->viewport()) {
+        return 16;
+    }
+    const int vpWidth = leftHexEdit_->viewport()->width();
+    if (vpWidth <= 0) {
+        return 16;
+    }
+    const int charW = hexview_detail::hexCellStep(leftHexEdit_->font());
+    const int digits = 8;
+    const int bytePitch = hexview_detail::hexBytePitch(charW);
+    const int baseFixed = 6 + hexview_detail::hexBookmarkMargin(charW)
+        + digits * charW + hexview_detail::hexAddressGap(charW) + 18;
+    const bool showAscii = showAsciiCheck_ && showAsciiCheck_->isChecked();
+    for (int candidate : {32, 24, 16}) {
+        const int groupGap = hexview_detail::hexGroupGap(candidate, charW);
+        const int asciiPart = showAscii
+            ? (hexview_detail::asciiSeparatorGap(charW) + candidate * charW)
+            : 0;
+        const int needed = baseFixed + candidate * bytePitch + groupGap + asciiPart;
+        if (vpWidth >= needed) {
+            return candidate;
+        }
+    }
+    return 16;
+}
+
+int BinaryComparePage::effectiveLineBytes() const
+{
+    if (autoLineBytes_) {
+        return recommendedLineBytes();
+    }
+    bool ok = false;
+    const int val = lineBytesEdit_->text().trimmed().toInt(&ok);
+    return (ok && val >= 1 && val <= 256) ? val : 16;
+}
+
+void BinaryComparePage::applyAutoLineBytes()
+{
+    if (!autoLineBytes_ || !leftHexEdit_ || !rightHexEdit_) {
+        return;
+    }
+    const int rec = recommendedLineBytes();
+    if (leftHexEdit_->bytesPerLine() != rec || rightHexEdit_->bytesPerLine() != rec) {
+        leftHexEdit_->setLineBytes(rec);
+        rightHexEdit_->setLineBytes(rec);
+        updateBinaryInfo();
+        if (parameterSummary_) {
+            const QString range = compareLengthEdit_->text().trimmed() == QLatin1String("0")
+                ? text("全文件")
+                : text("长度 ") + compareLengthEdit_->text().trimmed();
+            const QString limit = showAllDiffCheck_->isChecked()
+                ? text("保留全部差异")
+                : (stopAtMaxCheck_->isChecked()
+                       ? text("快速扫描，保留前 ") + maxDiffEdit_->text().trimmed()
+                       : text("自动显示差异"));
+            const QString summary = range
+                + text(" · %1 字节/行（自动） · ").arg(rec)
+                + blockSizeEdit_->text().trimmed() + text(" MB · ") + limit;
+            parameterSummary_->setText(summary);
+            parameterSummary_->setToolTip(summary);
+        }
+    }
+}
+
+void BinaryComparePage::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    applyAutoLineBytes();
+}
+
+bool BinaryComparePage::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event && event->type() == QEvent::Resize
+        && leftHexEdit_ && watched == leftHexEdit_->viewport()) {
+        applyAutoLineBytes();
+    }
+    return QWidget::eventFilter(watched, event);
 }
