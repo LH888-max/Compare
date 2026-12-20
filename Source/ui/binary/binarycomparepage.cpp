@@ -117,8 +117,8 @@ BinaryComparePage::BinaryComparePage(QWidget* parent,
     progressBar_->setValue(0);
     progressBar_->setTextVisible(true);
     progressBar_->setMinimumHeight(22);
-    progressBar_->setMinimumWidth(160);
-    progressBar_->setMaximumWidth(240);
+    progressBar_->setMinimumWidth(120);
+    progressBar_->setMaximumWidth(180);
     progressBar_->setFormat(text("进度 0% · 等待比较"));
     progressBar_->setObjectName(QStringLiteral("binaryProgressBar"));
     comparedLabel_->setObjectName(QStringLiteral("binaryComparedLabel"));
