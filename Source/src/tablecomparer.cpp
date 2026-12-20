@@ -114,6 +114,117 @@ QString differenceKindName(DifferenceKind kind)
     return QString();
 }
 
+char detectDelimiter(const QString& filePath, char fallback)
+{
+    const QString suffix = QFileInfo(filePath).suffix().toLower();
+    if (suffix == QStringLiteral("tsv") || suffix == QStringLiteral("tab")) {
+        return '\t';
+    }
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return fallback;
+    }
+    const QByteArray raw = file.read(65536);
+    if (raw.isEmpty()) {
+        return fallback;
+    }
+    QString sample;
+    if (raw.size() >= 2 && static_cast<unsigned char>(raw.at(0)) == 0xFF
+        && static_cast<unsigned char>(raw.at(1)) == 0xFE) {
+        sample = QString::fromUtf16(
+            reinterpret_cast<const char16_t*>(raw.constData() + 2),
+            (raw.size() - 2) / 2);
+    } else if (raw.size() >= 2 && static_cast<unsigned char>(raw.at(0)) == 0xFE
+               && static_cast<unsigned char>(raw.at(1)) == 0xFF) {
+        QByteArray swapped = raw.mid(2);
+        for (int i = 0; i + 1 < swapped.size(); i += 2) {
+            std::swap(swapped[i], swapped[i + 1]);
+        }
+        sample = QString::fromUtf16(
+            reinterpret_cast<const char16_t*>(swapped.constData()),
+            swapped.size() / 2);
+    } else {
+        // Delimiter candidates (',', ';', '\t', '|', '"', '\r', '\n') are ASCII bytes
+        // identical in UTF-8, GBK/GB18030, and Windows-1252.
+        sample = QString::fromLatin1(raw);
+    }
+
+    static const char candidates[4] = {',', ';', '\t', '|'};
+    int counts[4][16] = {};
+    int lineCount = 0;
+    bool inQuote = false;
+    bool lineHasContent = false;
+    int lineCounts[4] = {};
+    const auto flushLine = [&]() {
+        if (!lineHasContent || lineCount >= 16) return;
+        for (int c = 0; c < 4; ++c) counts[c][lineCount] = lineCounts[c];
+        ++lineCount;
+        lineHasContent = false;
+        for (int c = 0; c < 4; ++c) lineCounts[c] = 0;
+    };
+    for (int i = 0; i < sample.size() && lineCount < 16; ++i) {
+        const QChar ch = sample.at(i);
+        if (ch == QLatin1Char('"')) {
+            if (inQuote && i + 1 < sample.size() && sample.at(i + 1) == QLatin1Char('"')) {
+                ++i;
+            } else {
+                inQuote = !inQuote;
+            }
+            lineHasContent = true;
+            continue;
+        }
+        if (!inQuote && (ch == QLatin1Char('\n') || ch == QLatin1Char('\r'))) {
+            flushLine();
+            continue;
+        }
+        if (!ch.isSpace()) lineHasContent = true;
+        if (!inQuote) {
+            for (int c = 0; c < 4; ++c) {
+                if (ch.unicode() == static_cast<ushort>(candidates[c])) {
+                    ++lineCounts[c];
+                    break;
+                }
+            }
+        }
+    }
+    flushLine();
+    if (lineCount == 0) return fallback;
+
+    char best = fallback;
+    double bestScore = 0.0;
+    for (int c = 0; c < 4; ++c) {
+        int positiveLines = 0;
+        int total = 0;
+        int minPos = 0;
+        int maxPos = 0;
+        for (int l = 0; l < lineCount; ++l) {
+            const int v = counts[c][l];
+            total += v;
+            if (v > 0) {
+                if (positiveLines == 0) minPos = maxPos = v;
+                else {
+                    minPos = qMin(minPos, v);
+                    maxPos = qMax(maxPos, v);
+                }
+                ++positiveLines;
+            }
+        }
+        if (total == 0) continue;
+        // Require majority of sampled lines to share the delimiter when >= 2 lines exist.
+        if (lineCount >= 2 && positiveLines * 2 < lineCount) continue;
+        const double coverage = static_cast<double>(positiveLines) / lineCount;
+        const double avg = static_cast<double>(total) / positiveLines;
+        const double spreadPenalty = 1.0 / (1.0 + (maxPos - minPos) * 0.35);
+        double score = coverage * coverage * spreadPenalty * (1.0 + qMin(avg, 64.0) * 0.05);
+        if (candidates[c] == fallback) score += 0.001;
+        if (score > bestScore) {
+            bestScore = score;
+            best = candidates[c];
+        }
+    }
+    return best;
+}
+
 TableCompareResult compareTables(const QString& pathA,
                                  const QString& pathB,
                                  const TableCompareOptions& options,

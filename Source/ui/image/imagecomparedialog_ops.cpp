@@ -19,7 +19,9 @@
 #include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
+#include <QSlider>
 #include <QPainter>
 #include <QPixmap>
 #include <QProgressBar>
@@ -619,6 +621,46 @@ void ImageCompareDialog::comparisonCompleted(
     currentRegionIndex_ = differenceRegions_.isEmpty() ? -1 : 0;
     differenceRegionBlockWidth_ = result.differenceRegionBlockWidth;
     differenceRegionBlockHeight_ = result.regionHeight;
+    if (sizeMismatchBanner_) {
+        const bool mismatch = result.widthA != result.widthB || result.heightA != result.heightB;
+        sizeMismatchBanner_->setVisible(mismatch);
+        if (mismatch) {
+            sizeMismatchBanner_->setText(
+                text("尺寸不一致：A %1×%2 ≠ B %3×%4")
+                    .arg(result.widthA).arg(result.heightA)
+                    .arg(result.widthB).arg(result.heightB));
+        }
+    }
+    if (regionSummaryLabel_) {
+        regionSummaryLabel_->setText(
+            text("A：%1×%2  B：%3×%4\n差异像素：%5（%6%）\n最大通道差：%7  区域：%8 个")
+                .arg(result.widthA).arg(result.heightA)
+                .arg(result.widthB).arg(result.heightB)
+                .arg(result.differingPixels)
+                .arg(result.totalPixels > 0 ? result.differingPercent : 0.0, 0, 'f', 2)
+                .arg(result.maxChannelDifference)
+                .arg(differenceRegions_.size()));
+    }
+    if (regionList_) {
+        const QSignalBlocker blocker(regionList_);
+        regionList_->clear();
+        const int limit = qMin(differenceRegions_.size(), 200);
+        for (int i = 0; i < limit; ++i) {
+            const QRect& r = differenceRegions_.at(i);
+            regionList_->addItem(text("#%1  (%2,%3)  %4×%5")
+                                     .arg(i + 1).arg(r.x()).arg(r.y())
+                                     .arg(r.width()).arg(r.height()));
+        }
+        if (differenceRegions_.size() > limit) {
+            auto* more = new QListWidgetItem(
+                text("... 其余 %1 个区域已省略").arg(differenceRegions_.size() - limit),
+                regionList_);
+            more->setFlags(Qt::NoItemFlags);
+        }
+        if (currentRegionIndex_ >= 0 && currentRegionIndex_ < limit) {
+            regionList_->setCurrentRow(currentRegionIndex_);
+        }
+    }
     refreshPreviews();
     centerCurrentRegion();
     setPreview(true);
@@ -665,6 +707,7 @@ void ImageCompareDialog::setRunning(bool running)
     leftButton_->setEnabled(!running);
     rightButton_->setEnabled(!running);
     toleranceSpin_->setEnabled(!running);
+    if (toleranceQuickSlider_) toleranceQuickSlider_->setEnabled(!running);
     alphaCheck_->setEnabled(!running);
     if (ignoreColorCheck_) ignoreColorCheck_->setEnabled(!running);
     if (ignoreColorBtn_) ignoreColorBtn_->setEnabled(!running);

@@ -146,6 +146,14 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     allButton_->setCheckable(true); differencesButton_->setCheckable(true); sameButton_->setCheckable(true); allButton_->setChecked(true);
     treeViewButton_->setCheckable(true);
     treeViewButton_->setChecked(true);
+    expandAllButton_ = new QToolButton(this);
+    expandAllButton_->setObjectName(QStringLiteral("archiveExpandAll"));
+    expandAllButton_->setText(text("展开"));
+    expandAllButton_->setToolTip(text("展开压缩包内全部目录节点"));
+    collapseAllButton_ = new QToolButton(this);
+    collapseAllButton_->setObjectName(QStringLiteral("archiveCollapseAll"));
+    collapseAllButton_->setText(text("折叠"));
+    collapseAllButton_->setToolTip(text("折叠压缩包内全部目录节点"));
     for (QToolButton* pill : {allButton_, differencesButton_, sameButton_, treeViewButton_}) {
         pill->setProperty("filterPill", true);
     }
@@ -255,7 +263,22 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(0);
+    QWidget* treeBar = new QWidget(sessionContent);
+    treeBar->setObjectName(QStringLiteral("archiveTreeActionBar"));
+    QHBoxLayout* treeBarLayout = new QHBoxLayout(treeBar);
+    treeBarLayout->setContentsMargins(6, 2, 6, 2);
+    treeBarLayout->setSpacing(6);
+    QLabel* treeBarHint = new QLabel(text("目录树视图"), treeBar);
+    treeBarHint->setProperty("paneHeader", true);
+    treeBarLayout->addWidget(treeBarHint);
+    expandAllButton_->setProperty("filterPill", true);
+    collapseAllButton_->setProperty("filterPill", true);
+    treeBarLayout->addWidget(expandAllButton_);
+    treeBarLayout->addWidget(collapseAllButton_);
+    treeBarLayout->addStretch(1);
+    treeBar->setFixedHeight(26);
     sessionContentLayout->addWidget(pairedResults_);
+    sessionContentLayout->addWidget(treeBar);
     sessionContentLayout->addWidget(treeView_);
 
     auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathsWidget, this);
@@ -285,13 +308,18 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     connect(leftEdit_, &QLineEdit::textChanged, this, &ArchiveCompareDialog::notifyInputsChanged);
     connect(rightEdit_, &QLineEdit::textChanged, this, &ArchiveCompareDialog::notifyInputsChanged);
     connect(quickFilterEdit_, &QLineEdit::textChanged, this, &ArchiveCompareDialog::populateTable);
-    connect(treeViewButton_, &QToolButton::toggled, this, [this](bool treeMode) {
+    connect(treeViewButton_, &QToolButton::toggled, this, [this, treeBar](bool treeMode) {
         pairedResults_->setVisible(!treeMode);
+        treeBar->setVisible(treeMode);
         treeView_->setVisible(treeMode);
+        if (expandAllButton_) expandAllButton_->setEnabled(treeMode);
+        if (collapseAllButton_) collapseAllButton_->setEnabled(treeMode);
         if (treeMode) {
             rebuildTreeView();
         }
     });
+    connect(expandAllButton_, &QToolButton::clicked, treeView_, &QTreeWidget::expandAll);
+    connect(collapseAllButton_, &QToolButton::clicked, treeView_, &QTreeWidget::collapseAll);
     for (QLineEdit* edit : {leftEdit_, rightEdit_}) {
         connect(edit, &QLineEdit::returnPressed, this, [this]() {
             if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();

@@ -247,17 +247,20 @@ int runTableCommand(const QCommandLineParser& parser,
     }
     tablecompare::TableCompareOptions tableOptions;
     const QString delimiter = parser.value(QStringLiteral("delimiter")).trimmed().toLower();
-    if (delimiter == QStringLiteral("comma")) {
-        tableOptions.delimiter = ',';
-    } else if (delimiter == QStringLiteral("tab")) {
-        tableOptions.delimiter = '\t';
-    } else if (delimiter == QStringLiteral("semicolon")) {
-        tableOptions.delimiter = ';';
-    } else if (delimiter == QStringLiteral("pipe")) {
-        tableOptions.delimiter = '|';
-    } else {
-        return invocationError(text("--delimiter 必须是 comma、tab、semicolon 或 pipe。"),
-                               output, errorOutput);
+    const bool delimiterExplicit = parser.isSet(QStringLiteral("delimiter"));
+    if (delimiterExplicit) {
+        if (delimiter == QStringLiteral("comma")) {
+            tableOptions.delimiter = ',';
+        } else if (delimiter == QStringLiteral("tab")) {
+            tableOptions.delimiter = '\t';
+        } else if (delimiter == QStringLiteral("semicolon")) {
+            tableOptions.delimiter = ';';
+        } else if (delimiter == QStringLiteral("pipe")) {
+            tableOptions.delimiter = '|';
+        } else {
+            return invocationError(text("--delimiter 必须是 comma、tab、semicolon 或 pipe。"),
+                                   output, errorOutput);
+        }
     }
     tableOptions.hasHeader = !parser.isSet(QStringLiteral("no-header"));
     tableOptions.alignColumnsByHeader = parser.isSet(QStringLiteral("align-columns-by-header"));
@@ -405,8 +408,12 @@ int runTableCommand(const QCommandLineParser& parser,
 
     QString leftPath = positional.at(0);
     QString rightPath = positional.at(1);
-    char leftDelim = tableOptions.delimiter;
-    char rightDelim = tableOptions.delimiter;
+    char leftDelim = (!delimiterExplicit && !leftXlsx && !leftHtml)
+        ? tablecompare::detectDelimiter(leftPath, tableOptions.delimiter)
+        : tableOptions.delimiter;
+    char rightDelim = (!delimiterExplicit && !rightXlsx && !rightHtml)
+        ? tablecompare::detectDelimiter(rightPath, leftDelim)
+        : tableOptions.delimiter;
     QTemporaryDir tableTempDir;
     consolecancel::ScopedCancelGuard cancelGuard;
     if ((leftXlsx || rightXlsx || leftHtml || rightHtml) && !tableTempDir.isValid()) {

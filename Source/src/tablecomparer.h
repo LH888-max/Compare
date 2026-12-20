@@ -140,6 +140,8 @@ TableCompareResult compareTables(
     CancelCallback shouldCancel = CancelCallback(),
     ProgressCallback onProgress = ProgressCallback());
 
+char detectDelimiter(const QString& filePath, char fallback = ',');
+
 QString differenceKindName(DifferenceKind kind);
 
 bool readCsvCell(const QString& filePath,

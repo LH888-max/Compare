@@ -444,10 +444,19 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     previewControls->addWidget(regionStateLabel_, 1);
     previewControls->addWidget(previewStateLabel_, 1);
 
-    QSplitter* splitter = imagecomparedialog_detail::buildDifferenceSplitter(
+    const auto wb = imagecomparedialog_detail::buildDifferenceSplitter(
         this, leftImageLabel_, leftScroll_, rightImageLabel_, rightScroll_,
         differenceImageLabel_, differenceScroll_, previewControls,
         [this]() { if (fitToWindow_) refreshPreviews(); });
+    QSplitter* splitter = wb.splitter;
+    toleranceQuickSlider_ = wb.toleranceSlider;
+    toleranceQuickValue_ = wb.toleranceValueLabel;
+    zoomQuickSlider_ = wb.zoomSlider;
+    zoomQuickValue_ = wb.zoomValueLabel;
+    quickFitButton_ = wb.fitButton;
+    sizeMismatchBanner_ = wb.sizeMismatchBanner;
+    regionSummaryLabel_ = wb.summaryLabel;
+    regionList_ = wb.regionList;
 
     QWidget* blendPane = new QWidget(this);
     blendPane->setObjectName(QStringLiteral("imageBlendPane"));
@@ -680,7 +689,44 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
         }
     };
     connect(toleranceSpin_, QOverload<int>::of(&QSpinBox::valueChanged),
-            this, [scheduleLiveRecompare](int) { scheduleLiveRecompare(); });
+            this, [this, scheduleLiveRecompare](int value) {
+        if (toleranceQuickSlider_) {
+            const QSignalBlocker b(toleranceQuickSlider_);
+            toleranceQuickSlider_->setValue(value);
+        }
+        if (toleranceQuickValue_) {
+            toleranceQuickValue_->setText(QStringLiteral("%1 / 255").arg(value));
+        }
+        scheduleLiveRecompare();
+    });
+    if (toleranceQuickSlider_) {
+        connect(toleranceQuickSlider_, &QSlider::valueChanged, this, [this](int value) {
+            if (toleranceQuickValue_) {
+                toleranceQuickValue_->setText(QStringLiteral("%1 / 255").arg(value));
+            }
+            if (toleranceSpin_ && toleranceSpin_->value() != value) {
+                toleranceSpin_->setValue(value);
+            }
+        });
+    }
+    if (zoomQuickSlider_) {
+        connect(zoomQuickSlider_, &QSlider::valueChanged, this, [this](int value) {
+            fitToWindow_ = false;
+            zoomPercent_ = value;
+            refreshPreviews();
+        });
+    }
+    if (quickFitButton_) {
+        connect(quickFitButton_, &QPushButton::clicked, this, &ImageCompareDialog::fitPreviews);
+    }
+    if (regionList_) {
+        connect(regionList_, &QListWidget::currentRowChanged, this, [this](int row) {
+            if (row < 0 || row >= differenceRegions_.size() || row == currentRegionIndex_) return;
+            currentRegionIndex_ = row;
+            refreshPreviews();
+            centerCurrentRegion();
+        });
+    }
     connect(alphaCheck_, &QCheckBox::toggled, this, [scheduleLiveRecompare](bool) {
         scheduleLiveRecompare();
     });

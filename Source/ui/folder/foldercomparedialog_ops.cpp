@@ -160,7 +160,8 @@ void FolderCompareDialog::startSelectedOperations(folderoperation::OperationType
 void FolderCompareDialog::startOperationPlan(folderoperation::Plan plan,
                                              const QString& confirmationText,
                                              bool askConfirmation,
-                                             bool prepareNewPlan)
+                                             bool prepareNewPlan,
+                                             bool persistSyncState)
 {
     if (busy()) return;
     const QString path = folderoperation::journalPath(plan.leftRoot, plan.rightRoot);
@@ -192,6 +193,9 @@ void FolderCompareDialog::startOperationPlan(folderoperation::Plan plan,
 
     refreshAfterOperation_ = false;
     pendingPostRefreshStatus_.clear();
+    pendingSaveSyncState_ = false;
+    pendingSyncLeftRoot_.clear();
+    pendingSyncRightRoot_.clear();
     operationPaused_ = false;
     pauseOperationsButton_->setText(text("暂停操作"));
     progressBar_->setRange(0, 1000);
@@ -223,6 +227,8 @@ void FolderCompareDialog::startOperationPlan(folderoperation::Plan plan,
     operationPause_ = pauseGate;
     auto planBox = std::make_shared<folderoperation::Plan>(plan);
     auto resultBox = std::make_shared<folderoperation::Result>();
+    const QString opLeftRoot = plan.leftRoot;
+    const QString opRightRoot = plan.rightRoot;
     operationTaskHost_->start(
         [this, planBox, path, pauseGate, resultBox](
             const std::atomic_bool& canceled,
@@ -280,7 +286,7 @@ void FolderCompareDialog::startOperationPlan(folderoperation::Plan plan,
             out.error = resultBox->error;
             return out;
         },
-        [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
+        [this, resultBox, persistSyncState, opLeftRoot, opRightRoot](const comparetask::AsyncTaskOutcome& out) {
             operationPause_.reset();
             operationPaused_ = false;
             pauseOperationsButton_->setText(text("暂停操作"));
@@ -289,6 +295,11 @@ void FolderCompareDialog::startOperationPlan(folderoperation::Plan plan,
             } else if (!out.ok || !resultBox->ok) {
                 operationsFailed(out.error);
             } else {
+                if (persistSyncState) {
+                    pendingSaveSyncState_ = true;
+                    pendingSyncLeftRoot_ = opLeftRoot;
+                    pendingSyncRightRoot_ = opRightRoot;
+                }
                 operationsCompleted();
             }
             setRunning(false);
@@ -824,11 +835,39 @@ void FolderCompareDialog::comparisonCompleted(
                               + text("比较完成：相同 %1，不同或单侧 %2。")
                                     .arg(equalCount).arg(differenceCount));
     if (syncPanel_->isVisible()) updateSyncPreview();
+    if (pendingSaveSyncState_) {
+        pendingSaveSyncState_ = false;
+        const QString cleanLeft = QDir::cleanPath(QFileInfo(leftRoot_).absoluteFilePath());
+        const QString cleanRight = QDir::cleanPath(QFileInfo(rightRoot_).absoluteFilePath());
+        const QString targetLeft = QDir::cleanPath(QFileInfo(pendingSyncLeftRoot_).absoluteFilePath());
+        const QString targetRight = QDir::cleanPath(QFileInfo(pendingSyncRightRoot_).absoluteFilePath());
+        pendingSyncLeftRoot_.clear();
+        pendingSyncRightRoot_.clear();
+        if (cleanLeft.compare(targetLeft, Qt::CaseInsensitive) == 0
+            && cleanRight.compare(targetRight, Qt::CaseInsensitive) == 0) {
+            const foldersync::SyncState state =
+                foldersync::captureSyncState(entries_, leftRoot_, rightRoot_, false);
+            QString saveError;
+            const QString statePath = foldersync::syncStatePath(leftRoot_, rightRoot_);
+            if (foldersync::saveSyncState(statePath, state, &saveError)) {
+                logView_->appendPlainText(
+                    QDateTime::currentDateTime().toString(text("HH:mm:ss "))
+                    + text("已更新双向同步基线状态（%1 项）。").arg(state.entries.size()));
+            } else {
+                logView_->appendPlainText(
+                    QDateTime::currentDateTime().toString(text("HH:mm:ss "))
+                    + text("保存双向同步基线失败：%1").arg(saveError));
+            }
+        }
+    }
     emit resultsReset();
 }
 
 void FolderCompareDialog::comparisonCanceled()
 {
+    pendingSaveSyncState_ = false;
+    pendingSyncLeftRoot_.clear();
+    pendingSyncRightRoot_.clear();
     model_->replaceEntries({});
     pairedResults_->setResultAvailable(false);
     refreshTable();
@@ -842,6 +881,9 @@ void FolderCompareDialog::comparisonCanceled()
 
 void FolderCompareDialog::comparisonFailed(const QString& error)
 {
+    pendingSaveSyncState_ = false;
+    pendingSyncLeftRoot_.clear();
+    pendingSyncRightRoot_.clear();
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
     statusLabel_->setText(text("文件夹比较失败：") + error);
@@ -991,7 +1033,9 @@ void FolderCompareDialog::executeSyncPreview()
     logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
                               + text("开始执行同步预览：%1 个文件。")
                                     .arg(plan.operations.size()));
-    startOperationPlan(plan, QString(), false, true);
+    const bool persistSyncState =
+        syncOperationCombo_ && syncOperationCombo_->currentIndex() == foldersync::UpdateBoth;
+    startOperationPlan(plan, QString(), false, true, persistSyncState);
 }
 
 void FolderCompareDialog::updateSyncButton()

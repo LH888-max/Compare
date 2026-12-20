@@ -780,6 +780,33 @@ int main(int argc, char* argv[])
         failures += !require(
             tolRes.ok && tolRes.equal && tolRes.differences.isEmpty(),
             "v6.7.0-2 advanced tolerance should match formatted numbers/currency/percent/dates and sort keys consistently");
+
+        // Auto delimiter detection (semicolon, tab, pipe, quoted comma, UTF-16LE TSV)
+        const QString semiFile = dir67.filePath(QStringLiteral("semi.csv"));
+        const QString tsvFile = dir67.filePath(QStringLiteral("tab.tsv"));
+        const QString pipeFile = dir67.filePath(QStringLiteral("pipe.txt"));
+        const QString quotedCommaFile = dir67.filePath(QStringLiteral("qcomma.csv"));
+        const QString utf16TsvFile = dir67.filePath(QStringLiteral("u16.csv"));
+        QByteArray u16Bytes("\xFF\xFE", 2);
+        const QString u16Text = QStringLiteral("a\tb\tc\r\n1\t2\t3\r\n4\t5\t6\r\n");
+        u16Bytes.append(reinterpret_cast<const char*>(u16Text.utf16()), u16Text.size() * 2);
+        failures += !require(
+            writeFile(semiFile, "a;b;c\n1;2;3\n4;5;6\n")
+                && writeFile(tsvFile, "a,b\tc\n1,2\t3\n")
+                && writeFile(pipeFile, "a|b|c\n1|2|3\n4|5|6\n")
+                && writeFile(quotedCommaFile, "\"a;b\",c,d\n\"1;2\",3,4\n\"5;6\",7,8\n")
+                && writeFile(utf16TsvFile, u16Bytes),
+            "delimiter detection fixtures should be written");
+        failures += !require(tablecompare::detectDelimiter(semiFile) == ';',
+                             "detectDelimiter should recognize semicolon CSV");
+        failures += !require(tablecompare::detectDelimiter(tsvFile) == '\t',
+                             "detectDelimiter should recognize TSV by extension");
+        failures += !require(tablecompare::detectDelimiter(pipeFile) == '|',
+                             "detectDelimiter should recognize pipe-delimited files");
+        failures += !require(tablecompare::detectDelimiter(quotedCommaFile) == ',',
+                             "detectDelimiter should ignore semicolons inside quotes");
+        failures += !require(tablecompare::detectDelimiter(utf16TsvFile) == '\t',
+                             "detectDelimiter should recognize UTF-16LE tab-delimited files");
     }
 
     if (failures == 0) {

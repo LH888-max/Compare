@@ -1,7 +1,7 @@
 #include "foldercomparedialog.h"
 #include "bfc_ui_test_support.h"
 #include "apptheme.h"
-#include "apptheme.h"
+#include "foldersync.h"
 #include "pairedresultview.h"
 
 #include <QApplication>
@@ -1187,6 +1187,69 @@ int main(int argc, char* argv[])
                                  && !QFileInfo::exists(eLeft + QStringLiteral("/drag_move.txt"))
                                  && QFileInfo::exists(eRight + QStringLiteral("/drag_move.txt")),
                                  "cross-side Shift-drop should move file from left to right");
+        }
+    }
+
+    // v6.7.0: Bidirectional UpdateBoth sync MUST persist sync state after refresh
+    // so deleting a synced file on one side proposes Delete (not resurrection Copy).
+    {
+        QTemporaryDir syncDir;
+        failures += !require(syncDir.isValid(), "bidirectional sync persistence temp dir should be valid");
+        const QString sLeft = syncDir.filePath(QStringLiteral("L"));
+        const QString sRight = syncDir.filePath(QStringLiteral("R"));
+        QDir().mkpath(sLeft);
+        QDir().mkpath(sRight);
+        const QString seededFile = sLeft + QStringLiteral("/shared.txt");
+        QFile sf(seededFile);
+        failures += !require(sf.open(QIODevice::WriteOnly) && sf.write("sync-payload") == 12,
+                             "seed file for bidirectional sync should be written");
+        sf.close();
+
+        FolderCompareDialog syncDlg;
+        syncDlg.setInputPath(false, sLeft);
+        syncDlg.setInputPath(true, sRight);
+        QMetaObject::invokeMethod(&syncDlg, "startCompare", Qt::DirectConnection);
+        failures += !require(QTest::qWaitFor([&]() { return !syncDlg.busy(); }, 5000),
+                             "initial bidirectional compare should finish");
+
+        auto* syncBtn = syncDlg.findChild<QPushButton*>(QStringLiteral("folderSyncButton"));
+        auto* syncModeCombo = syncDlg.findChild<QComboBox*>(QStringLiteral("folderSyncOperation"));
+        auto* syncAcceptBtn = syncDlg.findChild<QPushButton*>(QStringLiteral("folderSyncAccept"));
+        auto* syncNowBtn = syncDlg.findChild<QPushButton*>(QStringLiteral("folderSyncNow"));
+        failures += !require(syncBtn && syncModeCombo && syncAcceptBtn && syncNowBtn,
+                             "bidirectional sync controls must exist");
+        if (syncBtn && syncModeCombo && syncAcceptBtn && syncNowBtn) {
+            const QString stateFile = foldersync::syncStatePath(sLeft, sRight);
+            QFile::remove(stateFile);
+            syncModeCombo->setCurrentIndex(static_cast<int>(foldersync::UpdateBoth));
+            syncBtn->click();
+            QApplication::processEvents();
+            syncAcceptBtn->click();
+            QApplication::processEvents();
+            failures += !require(syncNowBtn->isEnabled(), "syncNow must enable after accepting preview");
+            syncNowBtn->click();
+            failures += !require(QTest::qWaitFor([&]() {
+                return !syncDlg.busy()
+                    && QFileInfo::exists(sRight + QStringLiteral("/shared.txt"))
+                    && QFileInfo::exists(stateFile);
+            }, 8000), "UpdateBoth sync must copy shared.txt and persist sync-state json after refresh");
+
+            foldersync::SyncState persisted;
+            failures += !require(foldersync::loadSyncState(stateFile, &persisted)
+                                 && persisted.entries.contains(QStringLiteral("shared.txt")),
+                                 "persisted sync state must record synced shared.txt");
+
+            // Now delete shared.txt on the left side -> next UpdateBoth preview must propose DeleteRight (no resurrection)
+            failures += !require(QFile::remove(seededFile), "left shared.txt removal should succeed");
+            QMetaObject::invokeMethod(&syncDlg, "startCompare", Qt::DirectConnection);
+            failures += !require(QTest::qWaitFor([&]() { return !syncDlg.busy(); }, 5000),
+                                 "post-delete recompare should finish");
+            syncBtn->click();
+            QApplication::processEvents();
+            auto* syncSummary = syncDlg.findChild<QLabel*>(QStringLiteral("folderSyncSummary"));
+            failures += !require(syncSummary && syncSummary->text().contains(QString::fromUtf8("删除 B 1")),
+                                 "after persisted UpdateBoth sync, deleting left file must propose deleting right (not resurrecting)");
+            QFile::remove(stateFile);
         }
     }
 

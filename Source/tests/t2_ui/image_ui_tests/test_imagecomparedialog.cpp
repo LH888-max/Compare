@@ -9,10 +9,12 @@
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSlider>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTemporaryDir>
@@ -632,6 +634,22 @@ int main(int argc, char* argv[])
                              && qAbs(pLeftLbl->pixmap().width() - pRightLbl->pixmap().width()) <= 1
                              && pRightLbl->pixmap().height() < pLeftLbl->pixmap().height(),
                              "different-height images must top-align and use unified fit scale");
+        auto* mismatchBanner = proDlg.findChild<QLabel*>(QStringLiteral("imageSizeMismatchBanner"));
+        auto* tolSlider = proDlg.findChild<QSlider*>(QStringLiteral("imageQuickToleranceSlider"));
+        auto* tolSpin = proDlg.findChild<QSpinBox*>(QStringLiteral("imageTolerance"));
+        auto* regionList = proDlg.findChild<QListWidget*>(QStringLiteral("imageRegionList"));
+        failures += !require(mismatchBanner && !mismatchBanner->isHidden()
+                             && mismatchBanner->text().contains(QString::fromUtf8("400×300"))
+                             && mismatchBanner->text().contains(QString::fromUtf8("400×240")),
+                             "size mismatch banner must appear when image dimensions differ");
+        failures += !require(tolSlider && tolSpin && regionList && regionList->count() > 0,
+                             "image diff workbench quick tolerance slider and region list must exist and populate");
+        if (tolSlider && tolSpin) {
+            tolSlider->setValue(18);
+            failures += !require(tolSpin->value() == 18, "quick tolerance slider must sync to tolerance spinbox");
+            tolSpin->setValue(0);
+            failures += !require(tolSlider->value() == 0, "tolerance spinbox must sync back to quick tolerance slider");
+        }
         proDlg.hide();
     }
 
