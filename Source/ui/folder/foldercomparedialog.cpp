@@ -1,4 +1,5 @@
 #include "foldercomparedialog_internal.h"
+#include "foldersyncpanel.h"
 
 using namespace foldercomparedialog_detail;
 
@@ -44,15 +45,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
       resumeOperationsButton_(new QPushButton(text("恢复未完成任务"), this)),
       discardRecoveryButton_(new QPushButton(text("放弃恢复"), this)),
       syncButton_(new QPushButton(text("文件夹同步"), this)),
-      syncPanel_(new QWidget(this)),
-      syncOperationCombo_(new QComboBox(this)),
-      syncSummaryLabel_(new QLabel(this)),
-      syncAcceptButton_(new QPushButton(text("接受预览"), this)),
-      syncCancelPreviewButton_(new QPushButton(text("取消预览"), this)),
-      syncNowButton_(new QPushButton(text("立即同步"), this)),
-      syncDecisionTree_(new QTreeWidget(this)),
-      syncConflictBar_(new QWidget(this)),
-      syncBackupCheck_(new QCheckBox(text("覆盖或删除前自动版本化备份（.compare_backup）"), this)),
+      syncPanel_(nullptr),
       allButton_(new QPushButton(text("全部"), this)),
       differencesButton_(new QPushButton(text("差异"), this)),
       sameButton_(new QPushButton(text("相同"), this)),
@@ -73,7 +66,6 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
       operationTaskHost_(new comparetask::AsyncTaskHost(this)),
       snapshotTaskHost_(new comparetask::AsyncTaskHost(this)),
       refreshAfterOperation_(false),
-      syncPreviewAccepted_(false),
       operationPaused_(false)
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
@@ -116,12 +108,6 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     resumeOperationsButton_->setObjectName(QStringLiteral("folderResumeOperationsButton"));
     discardRecoveryButton_->setObjectName(QStringLiteral("folderDiscardRecoveryButton"));
     syncButton_->setObjectName(QStringLiteral("folderSyncButton"));
-    syncPanel_->setObjectName(QStringLiteral("folderSyncPreview"));
-    syncOperationCombo_->setObjectName(QStringLiteral("folderSyncOperation"));
-    syncSummaryLabel_->setObjectName(QStringLiteral("folderSyncSummary"));
-    syncAcceptButton_->setObjectName(QStringLiteral("folderSyncAccept"));
-    syncCancelPreviewButton_->setObjectName(QStringLiteral("folderSyncCancelPreview"));
-    syncNowButton_->setObjectName(QStringLiteral("folderSyncNow"));
     allButton_->setObjectName(QStringLiteral("folderShowAllButton"));
     differencesButton_->setObjectName(QStringLiteral("folderShowDifferencesButton"));
     sameButton_->setObjectName(QStringLiteral("folderShowSameButton"));
@@ -231,7 +217,6 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     rulesIgnoreCommentsCheck_->setChecked(false);
     rulesStructuredCheck_->setChecked(false);
     expandArchivesCheck_->setObjectName(QStringLiteral("folderExpandArchives"));
-    syncBackupCheck_->setObjectName(QStringLiteral("folderSyncBackup"));
     modifiedTimeToleranceSpin_->setObjectName(QStringLiteral("folderModifiedTimeTolerance"));
     touchButton_->setObjectName(QStringLiteral("folderTouchButton"));
     touchButton_->setVisible(false);
@@ -265,13 +250,6 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     structureButton_->setChecked(true);
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
-    syncOperationCombo_->addItem(text("按建议双向更新"));
-    syncOperationCombo_->addItem(text("仅执行建议的 A → B"));
-    syncOperationCombo_->addItem(text("仅执行建议的 B → A"));
-    syncOperationCombo_->addItem(text("镜像 A → B（删除 B 侧孤立文件）"));
-    syncOperationCombo_->addItem(text("镜像 B → A（删除 A 侧孤立文件）"));
-    syncSummaryLabel_->setWordWrap(true);
-    syncNowButton_->setEnabled(false);
     for (QPushButton* button : {pauseOperationsButton_, retryOperationsButton_,
                                 resumeOperationsButton_, discardRecoveryButton_}) {
         button->setEnabled(false);
@@ -285,7 +263,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
         menuCommand->setVisible(false);
     }
 
-    initSyncPanel(menus.session.isEmpty());
+    syncPanel_ = new FolderSyncPanel(menus.session.isEmpty(), this);
 
     QGridLayout* paths = new QGridLayout;
     paths->setContentsMargins(0, 0, 0, 0);
@@ -443,10 +421,10 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     for (auto* box : {exactCheck_, hiddenCheck_, emptyDirsCheck_, modifiedTimeCheck_,
                       ignoreDstCheck_, rulesCompareCheck_, rulesIgnoreWsCheck_,
                       rulesIgnoreCaseCheck_, rulesIgnoreEolCheck_, rulesIgnoreCommentsCheck_,
-                      rulesStructuredCheck_, expandArchivesCheck_, syncBackupCheck_}) {
-        connect(box, &QCheckBox::toggled, this, [this, box](bool) {
+                      rulesStructuredCheck_, expandArchivesCheck_}) {
+        connect(box, &QCheckBox::toggled, this, [this](bool) {
             emit inputsChanged();
-            if (box != syncBackupCheck_ && !busy() && !entries_.isEmpty()
+            if (!busy() && !entries_.isEmpty()
                 && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
                 startCompare();
             }
@@ -461,8 +439,28 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
         }
         if (rulesIgnoreRegexEdit_) rulesIgnoreRegexEdit_->setEnabled(enableSub);
     });
-    connect(syncBackupCheck_, &QCheckBox::toggled, this, [this]() {
-        if (syncPanel_->isVisible()) updateSyncPreview();
+    connect(syncPanel_, &FolderSyncPanel::settingsChanged, this, &FolderCompareDialog::inputsChanged);
+    connect(syncPanel_, &FolderSyncPanel::overridesChanged, this,
+            [this](const QHash<QString, foldersync::SyncAction>& overrides) {
+        model_->setSyncOverrides(overrides);
+        if (statusSpine_) statusSpine_->update();
+    });
+    connect(syncPanel_, &FolderSyncPanel::previewAccepted, this, [this](int count) {
+        logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
+                                  + text("已接受同步预览：%1 个文件。").arg(count));
+    });
+    connect(syncPanel_, &FolderSyncPanel::previewCanceled, this, [this]() {
+        statusLabel_->setText(text("同步预览已取消，未修改任何文件。"));
+        logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
+                                  + text("同步预览已取消。"));
+    });
+    connect(syncPanel_, &FolderSyncPanel::executeRequested, this,
+            [this](const folderoperation::Plan& plan, bool persistSyncState) {
+        if (busy() || plan.operations.isEmpty()) return;
+        logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
+                                  + text("开始执行同步预览：%1 个文件。")
+                                        .arg(plan.operations.size()));
+        startOperationPlan(plan, QString(), false, true, persistSyncState);
     });
     connect(modifiedTimeToleranceSpin_, &QSpinBox::valueChanged, this, [this]() {
         model_->setTimestampToleranceMs(syncToleranceMs());
@@ -589,11 +587,6 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     connect(resumeOperationsButton_, &QPushButton::clicked, this, &FolderCompareDialog::resumeOperations);
     connect(discardRecoveryButton_, &QPushButton::clicked, this, &FolderCompareDialog::discardOperationRecovery);
     connect(syncButton_, &QPushButton::clicked, this, &FolderCompareDialog::syncSuggested);
-    connect(syncOperationCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &FolderCompareDialog::updateSyncPreview);
-    connect(syncAcceptButton_, &QPushButton::clicked, this, &FolderCompareDialog::acceptSyncPreview);
-    connect(syncCancelPreviewButton_, &QPushButton::clicked, this, &FolderCompareDialog::cancelSyncPreview);
-    connect(syncNowButton_, &QPushButton::clicked, this, &FolderCompareDialog::executeSyncPreview);
     connect(contentCompareButton_, &QPushButton::clicked, this, [this](bool checked) {
         if (exactCheck_->isChecked() != checked) {
             exactCheck_->setChecked(checked);
@@ -691,7 +684,6 @@ void FolderCompareDialog::setRunning(bool running)
     if (exportCascadeHtmlAction_) exportCascadeHtmlAction_->setEnabled(!running && !entries_.isEmpty());
     if (exportFolderPatchAction_) exportFolderPatchAction_->setEnabled(!running && !entries_.isEmpty());
     expandArchivesCheck_->setEnabled(!running);
-    if (syncBackupCheck_) syncBackupCheck_->setEnabled(!running);
     if (filterBar_) filterBar_->setControlsEnabled(!running);
     if (touchButton_) touchButton_->setEnabled(!running && !entries_.isEmpty());
     modifiedTimeToleranceSpin_->setEnabled(!running);
@@ -708,11 +700,7 @@ void FolderCompareDialog::setRunning(bool running)
     exportButton_->setEnabled(!running && !entries_.isEmpty());
     if (printPreviewAction_) printPreviewAction_->setEnabled(canPrint());
     if (exportPdfAction_) exportPdfAction_->setEnabled(canPrint());
-    syncOperationCombo_->setEnabled(!running);
-    syncAcceptButton_->setEnabled(!running && !syncPreviewPlan_.operations.isEmpty());
-    syncCancelPreviewButton_->setEnabled(!running);
-    syncNowButton_->setEnabled(!running && syncPreviewAccepted_
-                               && !syncPreviewPlan_.operations.isEmpty());
+    if (syncPanel_) syncPanel_->setControlsEnabled(!running);
     pauseOperationsButton_->setEnabled(running && operationTaskHost_ && operationTaskHost_->isRunning());
     retryOperationsButton_->setEnabled(false);
     resumeOperationsButton_->setEnabled(false);
@@ -906,7 +894,7 @@ QJsonObject FolderCompareDialog::sessionState() const
         {QStringLiteral("folderIgnoreDstHour"), ignoreDstCheck_->isChecked()},
         {QStringLiteral("folderCompareRules"), rulesCompareCheck_->isChecked()},
         {QStringLiteral("folderExpandArchives"), expandArchivesCheck_->isChecked()},
-        {QStringLiteral("folderSyncBackup"), syncBackupCheck_->isChecked()},
+        {QStringLiteral("folderSyncBackup"), syncPanel_->backupBeforeOverwrite()},
         {QStringLiteral("folderModifiedTimeTolerance"), modifiedTimeToleranceSpin_->value()}
     };
     if (rulesCompareCheck_->isChecked()) {
@@ -924,8 +912,8 @@ QJsonObject FolderCompareDialog::sessionState() const
     if (quickFilterEdit_ && !quickFilterEdit_->text().isEmpty()) {
         state.insert(QStringLiteral("folderQuickFilter"), quickFilterEdit_->text());
     }
-    if (syncOperationCombo_ && syncOperationCombo_->currentIndex() > 0) {
-        state.insert(QStringLiteral("folderSyncOperation"), syncOperationCombo_->currentIndex());
+    if (syncPanel_ && syncPanel_->syncOperationIndex() > 0) {
+        state.insert(QStringLiteral("folderSyncOperation"), syncPanel_->syncOperationIndex());
     }
     return state;
 }
@@ -967,16 +955,13 @@ bool FolderCompareDialog::restoreState(const QJsonObject& state, QString* error)
         rulesIgnoreRegexEdit_->setText(state.value(QStringLiteral("folderRulesIgnoreRegex")).toString());
     }
     expandArchivesCheck_->setChecked(state.value(QStringLiteral("folderExpandArchives")).toBool(false));
-    syncBackupCheck_->setChecked(state.value(QStringLiteral("folderSyncBackup")).toBool(syncFocusedMode_));
+    syncPanel_->setBackupBeforeOverwrite(state.value(QStringLiteral("folderSyncBackup")).toBool(syncFocusedMode_));
     modifiedTimeToleranceSpin_->setValue(state.value(QStringLiteral("folderModifiedTimeTolerance")).toInt(2));
     if (quickFilterEdit_) {
         quickFilterEdit_->setText(state.value(QStringLiteral("folderQuickFilter")).toString());
     }
-    if (syncOperationCombo_ && state.contains(QStringLiteral("folderSyncOperation"))) {
-        const int idx = state.value(QStringLiteral("folderSyncOperation")).toInt(0);
-        if (idx >= 0 && idx < syncOperationCombo_->count()) {
-            syncOperationCombo_->setCurrentIndex(idx);
-        }
+    if (syncPanel_ && state.contains(QStringLiteral("folderSyncOperation"))) {
+        syncPanel_->setSyncOperationIndex(state.value(QStringLiteral("folderSyncOperation")).toInt(0));
     }
     return true;
 }

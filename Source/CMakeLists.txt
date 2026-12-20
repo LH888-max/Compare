@@ -279,7 +279,6 @@ add_library(bfc_application STATIC
     src/commandline.h
     src/commandline_internal.h
     src/commandline_modes.cpp
-    src/commandline_v63.h
     src/workflowrouter.cpp
     src/workflowrouter.h
 )
@@ -405,6 +404,8 @@ add_library(bfc_ui_folder STATIC
     ui/folder/foldercomparedialog_tree.cpp
     ui/folder/folderfilterbar.cpp
     ui/folder/folderfilterbar.h
+    ui/folder/foldersyncpanel.cpp
+    ui/folder/foldersyncpanel.h
     ui/folder/folderwidgets.cpp
     ui/folder/folderwidgets.h
     ui/folder/foldermergedialog.cpp
@@ -423,7 +424,6 @@ add_library(bfc_ui_table STATIC
     ui/table/tablecomparedialog.h
     ui/table/tablecomparedialog_edit.cpp
     ui/table/tablecomparedialog_ops.cpp
-    ui/table/tablecomparedialog_sheets.cpp
     ui/table/tablegridmodel.cpp
     ui/table/tablegridmodel.h
     ui/table/tablegridview.cpp
@@ -480,7 +480,6 @@ add_library(bfc_shell STATIC
     ui/shell/comparewindow.cpp
     ui/shell/comparewindow.h
     ui/shell/comparewindow_events.cpp
-    ui/shell/comparewindow_home.cpp
     ui/shell/comparewindow_internal.h
     ui/shell/comparewindow_navigation.cpp
     ui/shell/comparewindow_sessions.cpp

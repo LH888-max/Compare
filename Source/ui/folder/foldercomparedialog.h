@@ -16,6 +16,7 @@
 
 class FolderBreadcrumbBar;
 class FolderFilterBar;
+class FolderSyncPanel;
 class FolderStatusSpine;
 class QAction;
 class FolderResultModel;
@@ -202,9 +203,6 @@ private slots:
     void loadSnapshot(bool rightSide);
     void syncSuggested();
     void updateSyncPreview();
-    void acceptSyncPreview();
-    void cancelSyncPreview();
-    void executeSyncPreview();
     void togglePause();
     void retryOperations();
     void resumeOperations();
@@ -226,7 +224,6 @@ private slots:
 
 private:
     void setRunning(bool running);
-    void initSyncPanel(bool standaloneStyle);
     void initShellMenus(workflowux::CompareShell* shell, const workflowux::AppMenus& menus);
     void startCopy(bool toRight);
     void startCopyOperations(const QVector<foldercopy::CopyOperation>& operations,
@@ -303,16 +300,7 @@ private:
     QPushButton* resumeOperationsButton_;
     QPushButton* discardRecoveryButton_;
     QPushButton* syncButton_;
-    QWidget* syncPanel_;
-    QComboBox* syncOperationCombo_;
-    QLabel* syncSummaryLabel_;
-    QPushButton* syncAcceptButton_;
-    QPushButton* syncCancelPreviewButton_;
-    QPushButton* syncNowButton_;
-    QTreeWidget* syncDecisionTree_;
-    QWidget* syncConflictBar_;
-    QCheckBox* syncBackupCheck_;
-    QHash<QString, foldersync::SyncAction> syncOverrides_;
+    FolderSyncPanel* syncPanel_;
     QPushButton* allButton_;
     QPushButton* differencesButton_;
     QPushButton* sameButton_;
@@ -347,14 +335,12 @@ private:
     comparetask::AsyncTaskHost* snapshotTaskHost_ = nullptr;
     std::unique_ptr<QTemporaryDir> virtualExtractDir_;
     QVector<foldercompare::FolderEntry> entries_;
-    folderoperation::Plan syncPreviewPlan_;
     QString leftRoot_;
     QString rightRoot_;
     QString pendingPostRefreshStatus_;
     QString pendingSyncLeftRoot_;
     QString pendingSyncRightRoot_;
     bool refreshAfterOperation_;
-    bool syncPreviewAccepted_;
     bool operationPaused_;
     bool syncFocusedMode_ = false;
     bool pendingSaveSyncState_ = false;
