@@ -670,14 +670,15 @@ void WindowTests::startupRestore()
     QVERIFY(!window.openStartupArguments(QStringList()
                                          << leftFile << rightFile << sessionPath << leftFile));
 
-    // v6.6.0-1: 3-path startup arguments launch 3-way Text Merge / Folder Merge
+    // v6.6.0-1 / v6.7.0-1: 3-path startup arguments launch 3-way Text Merge / Folder Merge
+    // using standard left / right / base slot order.
     const QString mergeBase = directory.filePath(QStringLiteral("merge_base.txt"));
     const QString mergeLeft = directory.filePath(QStringLiteral("merge_left.txt"));
     const QString mergeRight = directory.filePath(QStringLiteral("merge_right.txt"));
     QVERIFY(writeTestFile(mergeBase, QByteArray("a\nb\n")));
     QVERIFY(writeTestFile(mergeLeft, QByteArray("a\nb1\n")));
     QVERIFY(writeTestFile(mergeRight, QByteArray("a\nb\nc\n")));
-    QVERIFY(window.openStartupArguments(QStringList() << mergeBase << mergeLeft << mergeRight));
+    QVERIFY(window.openStartupArguments(QStringList() << mergeLeft << mergeRight << mergeBase));
     QWidget* mergePage = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"))->currentWidget();
     QCOMPARE(mergePage->objectName(), QStringLiteral("mergeWorkflowPage"));
     QCOMPARE(mergePage->findChild<QLineEdit*>(QStringLiteral("basePathEdit"))->text(),
@@ -695,11 +696,11 @@ void WindowTests::startupRestore()
     QVERIFY(window.openStartupArguments(QStringList() << leftFolder << rightFolder << thirdFolder));
     QWidget* fmPage = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"))->currentWidget();
     QCOMPARE(fmPage->objectName(), QStringLiteral("foldermergeWorkflowPage"));
-    QCOMPARE(fmPage->findChild<QLineEdit*>(QStringLiteral("folderMergeBasePath"))->text(),
-             QDir::toNativeSeparators(leftFolder));
     QCOMPARE(fmPage->findChild<QLineEdit*>(QStringLiteral("folderMergeLeftPath"))->text(),
-             QDir::toNativeSeparators(rightFolder));
+             QDir::toNativeSeparators(leftFolder));
     QCOMPARE(fmPage->findChild<QLineEdit*>(QStringLiteral("folderMergeRightPath"))->text(),
+             QDir::toNativeSeparators(rightFolder));
+    QCOMPARE(fmPage->findChild<QLineEdit*>(QStringLiteral("folderMergeBasePath"))->text(),
              QDir::toNativeSeparators(thirdFolder));
     if (auto* fmDlg = qobject_cast<FolderMergeDialog*>(fmPage)) {
         QTRY_VERIFY(!fmDlg->busy());
