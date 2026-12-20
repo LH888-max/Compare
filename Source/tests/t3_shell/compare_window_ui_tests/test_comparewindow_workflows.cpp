@@ -348,8 +348,8 @@ void WindowTests::settingsScope()
     QSlider* monoSize = dialog->findChild<QSlider*>(QStringLiteral("settingsMonoSize"));
     QPlainTextEdit* fontPreview = dialog->findChild<QPlainTextEdit*>(QStringLiteral("settingsFontPreview"));
     QVERIFY(nav != 0 && pages != 0);
-    QCOMPARE(nav->count(), 5);
-    QCOMPARE(pages->count(), 5);
+    QCOMPARE(nav->count(), 6);
+    QCOMPARE(pages->count(), 6);
     QVERIFY(themeCombo != 0 && accentCombo != 0 && startupCombo != 0);
     QVERIFY(monoFamily != 0 && monoSize != 0 && fontPreview != 0);
     QCOMPARE(themeCombo->count(), 3);
@@ -2041,11 +2041,11 @@ void WindowTests::configBundleAndScriptExport()
 
         CompareWindow win;
         win.launchWorkflow(QStringLiteral("text"));
-        auto* leftEdit = win.findChild<QLineEdit*>(QStringLiteral("textLeftEdit"));
-        auto* rightEdit = win.findChild<QLineEdit*>(QStringLiteral("textRightEdit"));
+        auto* leftEdit = win.findChild<QComboBox*>(QStringLiteral("textLeftPath"));
+        auto* rightEdit = win.findChild<QComboBox*>(QStringLiteral("textRightPath"));
         QVERIFY(leftEdit != nullptr && rightEdit != nullptr);
-        leftEdit->setText(leftFile);
-        rightEdit->setText(rightFile);
+        leftEdit->setEditText(leftFile);
+        rightEdit->setEditText(rightFile);
 
         const QString scriptOut = temp.filePath(QStringLiteral("exported_session.txt"));
         QVERIFY2(win.exportCurrentSessionScript(scriptOut, &err), qPrintable(err));
