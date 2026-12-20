@@ -43,6 +43,7 @@
 #include <algorithm>
 
 #include "archivecomparedialog_model.h"
+#include "archivewriteactions.h"
 
 namespace {
 
@@ -865,6 +866,11 @@ void ArchiveCompareDialog::setupExtractContextMenus()
             isDir ? text("提取右侧目录子树到...") : text("提取右侧条目到..."));
         rightAct->setEnabled(hasRight);
         connect(rightAct, &QAction::triggered, this, [this]() { promptExtractSelected(true); });
+        archivewriteactions::populateContextMenu(
+            menu,
+            this,
+            {leftEdit_->text().trimmed(), rightEdit_->text().trimmed(), targetPath, isDir, hasLeft, hasRight},
+            [this]() { recompare(); });
     });
 
     treeView_->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -884,6 +890,11 @@ void ArchiveCompareDialog::setupExtractContextMenus()
             isDir ? text("提取右侧目录子树到...") : text("提取右侧条目到..."));
         rightAct->setEnabled(hasRight);
         connect(rightAct, &QAction::triggered, this, [this]() { promptExtractSelected(true); });
+        archivewriteactions::populateContextMenu(
+            menu,
+            this,
+            {leftEdit_->text().trimmed(), rightEdit_->text().trimmed(), targetPath, isDir, hasLeft, hasRight},
+            [this]() { recompare(); });
         menu.exec(treeView_->viewport()->mapToGlobal(pos));
     });
 }

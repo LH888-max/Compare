@@ -128,6 +128,8 @@ add_library(bfc_algorithms STATIC
     src/archivecomparer_tar.cpp
     src/archiveextract.cpp
     src/archiveextract.h
+    src/archivewriter.cpp
+    src/archivewriter.h
     src/binarypatch.cpp
     src/binarypatch.h
     src/executablecomparer.cpp
@@ -467,6 +469,8 @@ add_library(bfc_ui_viewers STATIC
     ui/viewers/archivecomparedialog.cpp
     ui/viewers/archivecomparedialog.h
     ui/viewers/archivecomparedialog_model.h
+    ui/viewers/archivewriteactions.cpp
+    ui/viewers/archivewriteactions.h
     ui/viewers/executablecomparedialog.cpp
     ui/viewers/executablecomparedialog.h
     ui/viewers/mediacomparedialog.cpp
@@ -712,6 +716,7 @@ add_bfc_test(tests/t1_core/foundation_tests test_foundation foundation bfc_execu
 
 # T1 Infrastructure tests (verified zero Widgets/QML linkage)
 add_bfc_test(tests/t1_core/archive_tests test_archivecomparer archivecomparer bfc_infrastructure)
+add_bfc_test(tests/t1_core/archive_tests test_archivewriter archivewriter bfc_algorithms)
 add_bfc_test(tests/t1_core/binary_report_tests test_binaryreport binaryreport bfc_infrastructure)
 add_bfc_test(tests/t1_core/executable_report_tests test_executablereport executablereport bfc_infrastructure)
 add_bfc_test(tests/t1_core/explorer_integration_tests test_explorerintegration explorerintegration bfc_infrastructure)
