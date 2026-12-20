@@ -42,6 +42,7 @@ public:
     void setDifferenceRole(int role);
     void setEmptyText(const QString& emptyStateText);
     void setResultAvailable(bool available);
+    void setTotalDifferenceCount(int total);
     void refreshNavigation();
     void selectFirstDifference();
     bool selectRow(int row);
@@ -83,6 +84,7 @@ private:
     QAbstractItemModel* model_;
     MenuHook menuHook_;
     int differenceRole_;
+    int totalDifferenceCount_ = -1;
     bool resultAvailable_;
 };
 

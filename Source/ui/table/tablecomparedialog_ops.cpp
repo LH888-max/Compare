@@ -725,8 +725,10 @@ bool TableCompareDialog::parseIgnoredColumns(const QVector<int>& keyColumns,
 void TableCompareDialog::updateSourceInfo()
 {
     if (sourceInfoLabel_) {
-        sourceInfoLabel_->setText(tableui::sourceInfo(
-            lastLeftPath_, lastRightPath_, lastOptions_, lastResult_));
+        const QString info = tableui::sourceInfo(
+            lastLeftPath_, lastRightPath_, lastOptions_, lastResult_);
+        sourceInfoLabel_->setText(info);
+        sourceInfoLabel_->setToolTip(info);
     }
 }
 

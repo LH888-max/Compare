@@ -529,6 +529,7 @@ void ExecutableCompareDialog::comparisonFailed(const QString& error)
 void ExecutableCompareDialog::populateTable()
 {
     model_->refresh(&result_, differencesOnlyCheck_->isChecked(), quickFilterEdit_->text());
+    pairedResults_->setTotalDifferenceCount(model_->totalDifferenceCount());
     const bool filtered = differencesOnlyCheck_->isChecked() || !quickFilterEdit_->text().trimmed().isEmpty();
     pairedResults_->setEmptyText(
         filtered && model_->rowCount() == 0

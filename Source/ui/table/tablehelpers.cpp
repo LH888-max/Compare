@@ -124,9 +124,14 @@ QString sourceInfo(const QString& leftPath,
             : !options.leftSheetName.isEmpty() ? options.leftSheetName : options.xlsxSheetName;
         const QString rightSheet = options.rightSheetMissing ? text("缺失")
             : !options.rightSheetName.isEmpty() ? options.rightSheetName : options.xlsxSheetName;
+        const QString lText = leftSheet.isEmpty() ? text("未选择") : leftSheet;
+        const QString rText = rightSheet.isEmpty() ? text("未选择") : rightSheet;
+        if (lText == rText) {
+            return text("工作簿 %1 / %2（%3） · %4")
+                .arg(leftName, rightName, lText, sizes);
+        }
         return text("工作簿 %1（%2） / %3（%4） · %5")
-            .arg(leftName, leftSheet.isEmpty() ? text("未选择") : leftSheet,
-                 rightName, rightSheet.isEmpty() ? text("未选择") : rightSheet, sizes);
+            .arg(leftName, lText, rightName, rText, sizes);
     }
     if (htmltable::isHtmlPath(leftPath) || htmltable::isHtmlPath(rightPath)) {
         return text("网页表格 %1 / %2 · %3").arg(leftName, rightName, sizes);
