@@ -70,7 +70,7 @@ FinishedHeadingLabel=Compare {#MyAppVersionLabel} 安装完成
 AdditionalIconsGroup=快捷方式：
 CreateDesktopIcon=创建桌面快捷方式(&D)
 IntegrationGroup=系统集成（推荐）：
-AddExplorerMenu=注册 Windows 资源管理器右键菜单（选择为左侧 / 与已选左侧比较）
+AddExplorerMenu=注册 Windows 资源管理器现代右键菜单（动态对比 / 2 项直比 / 3 项三方合并）
 AssociateSession=关联 .bfcsession 会话文件与 .bfcworkspace 工作区文件（双击直接打开）
 LaunchProgram=安装完成后立即启动 Compare
 
@@ -95,37 +95,27 @@ Name: "{group}\卸载 Compare"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Compare"; Filename: "{app}\Compare.exe"; Tasks: desktopicon
 
 [Registry]
-; Windows 资源管理器文件右键菜单（与 manage_explorer_integration.ps1 保持一致）
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.SelectLeft"; ValueType: string; ValueName: ""; ValueData: "Compare：选择为左侧"; Flags: uninsdeletekey; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.SelectLeft"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Compare.exe"",0"; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.SelectLeft"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Single"; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.SelectLeft\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Compare.exe"" --shell-select-left ""%1"""; Tasks: explorermenu
+; 清理旧版静态右键菜单，避免升级后重复显示
+Root: HKA; Subkey: "Software\Classes\*\shell\Compare.SelectLeft"; Flags: deletekey; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareToLeft"; Flags: deletekey; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareSelected"; Flags: deletekey; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.SelectLeft"; Flags: deletekey; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareToLeft"; Flags: deletekey; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareSelected"; Flags: deletekey; Tasks: explorermenu
 
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareToLeft"; ValueType: string; ValueName: ""; ValueData: "Compare：与已选左侧比较"; Flags: uninsdeletekey; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareToLeft"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Compare.exe"",0"; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareToLeft"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Single"; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareToLeft\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Compare.exe"" --shell-compare-to ""%1"""; Tasks: explorermenu
+; Windows 10/11 原生 IExplorerCommand COM 右键扩展（与 manage_explorer_integration.ps1 保持一致）
+Root: HKA; Subkey: "Software\Classes\CLSID\{{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}}"; ValueType: string; ValueName: ""; ValueData: "Compare 对比大师 现代右键扩展"; Flags: uninsdeletekey; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\CLSID\{{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "{app}\CompareShellExt.dll"; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\CLSID\{{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Apartment"; Tasks: explorermenu
 
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareSelected"; ValueType: string; ValueName: ""; ValueData: "Compare：直接比较所选"; Flags: uninsdeletekey; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareSelected"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Compare.exe"",0"; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareSelected"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareSelected\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Compare.exe"" --shell-compare-selected ""%1"""; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\*\shell\Compare.ModernMenu"; ValueType: string; ValueName: "ExplorerCommandHandler"; ValueData: "{{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}}"; Flags: uninsdeletekey; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\*\shell\Compare.ModernMenu"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: explorermenu
 
-; Windows 资源管理器文件夹右键菜单
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.SelectLeft"; ValueType: string; ValueName: ""; ValueData: "Compare：选择为左侧"; Flags: uninsdeletekey; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.SelectLeft"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Compare.exe"",0"; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.SelectLeft"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Single"; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.SelectLeft\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Compare.exe"" --shell-select-left ""%1"""; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.ModernMenu"; ValueType: string; ValueName: "ExplorerCommandHandler"; ValueData: "{{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}}"; Flags: uninsdeletekey; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.ModernMenu"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: explorermenu
 
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareToLeft"; ValueType: string; ValueName: ""; ValueData: "Compare：与已选左侧比较"; Flags: uninsdeletekey; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareToLeft"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Compare.exe"",0"; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareToLeft"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Single"; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareToLeft\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Compare.exe"" --shell-compare-to ""%1"""; Tasks: explorermenu
-
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareSelected"; ValueType: string; ValueName: ""; ValueData: "Compare：直接比较所选"; Flags: uninsdeletekey; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareSelected"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Compare.exe"",0"; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareSelected"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareSelected\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Compare.exe"" --shell-compare-selected ""%1"""; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\Compare.ModernMenu"; ValueType: string; ValueName: "ExplorerCommandHandler"; ValueData: "{{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}}"; Flags: uninsdeletekey; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\Compare.ModernMenu"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: explorermenu
 
 ; .bfcsession 会话文件关联
 Root: HKA; Subkey: "Software\Classes\.bfcsession"; ValueType: string; ValueName: ""; ValueData: "Compare.SessionFile"; Flags: uninsdeletevalue; Tasks: associate

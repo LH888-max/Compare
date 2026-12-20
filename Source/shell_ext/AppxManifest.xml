@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="uap uap10 rescap desktop4 desktop5 com">
+
+  <Identity
+    Name="LiHao.Compare.ShellExtension"
+    Publisher="CN=LiHao"
+    Version="6.8.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Compare 对比大师</DisplayName>
+    <PublisherDisplayName>李昊</PublisherDisplayName>
+    <Logo>Compare.exe</Logo>
+    <uap:SupportedUsers>multiple</uap:SupportedUsers>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="zh-CN" />
+  </Resources>
+
+  <Applications>
+    <Application Id="CompareApp" Executable="Compare.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Compare 对比大师"
+        Description="本地文件、文件夹、表格、图片与二进制比较工具"
+        Square150x150Logo="Compare.exe"
+        Square44x44Logo="Compare.exe"
+        BackgroundColor="transparent"
+        AppListEntry="none" />
+      <Extensions>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type="*">
+              <desktop5:Verb Id="CompareModernMenu" Clsid="6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory">
+              <desktop5:Verb Id="CompareModernMenu" Clsid="6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory\Background">
+              <desktop5:Verb Id="CompareModernMenu" Clsid="6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10" />
+            </desktop5:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="Compare Shell Extension">
+              <com:Class Id="6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10" Path="CompareShellExt.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
