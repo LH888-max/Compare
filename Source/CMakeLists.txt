@@ -364,15 +364,17 @@ add_library(bfc_ui_text STATIC
     ui/text/textcomparedialog_inline.cpp
     ui/text/textcomparedialog_internal.h
     ui/text/textcomparedialog_preview.cpp
-    ui/text/textcomparedialog_preview.h
     ui/text/textcomparedialog_session.cpp
     ui/text/textcomparedialog_signals.cpp
     ui/text/textcomparedialog_task.cpp
     ui/text/textcomparedialog_ui.cpp
     ui/text/textcomparedialog_visual.cpp
-    ui/text/textcomparedialog_widgets.h
+    ui/text/textcomparewidgets.cpp
+    ui/text/textcomparewidgets.h
     ui/text/textfindbar.cpp
     ui/text/textfindbar.h
+    ui/text/textpreviewedit.cpp
+    ui/text/textpreviewedit.h
     ui/text/textwraplayout.h
     ui/text/textmergedialog.cpp
     ui/text/textmergedialog.h

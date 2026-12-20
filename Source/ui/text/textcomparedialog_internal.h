@@ -547,7 +547,7 @@ struct TextCompareUiCtx {
     std::function<void()> setTopHeight;
 };
 
-#include "textcomparedialog_preview.h"
-#include "textcomparedialog_widgets.h"
+#include "textpreviewedit.h"
+#include "textcomparewidgets.h"
 
 #endif // TEXTCOMPAREDIALOG_INTERNAL_H
