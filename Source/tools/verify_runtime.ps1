@@ -397,6 +397,7 @@ public static class CompareRuntimeWindowHelper {
         $resolvedQtBin = Resolve-QtBinDirectory -Requested $QtBin
         $testLog = Join-Path ([System.IO.Path]::GetTempPath()) ("compare-ui-test-" + [guid]::NewGuid().ToString('N') + '.txt')
         $defaultArguments = @(
+            'startupRestore',
             'tabRestore',
             'workspaceRoundTrip',
             'startupPage',
