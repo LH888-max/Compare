@@ -4,6 +4,17 @@
 
 ---
 
+## v6.8.0（2026-12-20 · 构建号 `20261220_164500` · Tag `v6.8.0`）
+
+> 主题：**Windows 系统深度融入与自动化（原生 `IExplorerCommand` 外壳扩展 + `@script.txt` 批处理自动化脚本引擎 + 可写 ZIP 原子归档）**
+
+- **前置质量加固与模块化治理**：在 `AGENTS.md §1.2.5` 固化 `1200` 行上限与渐进式真器官剥离规范；抽离独立 `FolderSyncPanel`、拆分 `TextPreviewEdit` / `TextCompareWidgets`；修复 PE 顶部导航差异总数、保留无输出路径的 `FolderMerge` 汇总、拓宽 Table 状态栏；修复 GitHub CI `WindowTests::startupRestore` 3 路径槽位断言并纳入本地 `verify_runtime.ps1`。
+- **`v6.8.0-1`（Windows 10/11 原生现代右键扩展 `CompareShellExt.dll`）**：新增零 Qt 依赖纯原生 Win32/COM DLL（仅依赖系统 Win32 DLL 与 CRT），实现 `IExplorerCommand` / `IEnumExplorerCommand` / `IObjectWithSite`；支持动态显示 `与“<已选文件名>”比较`、2 项直比（根除 3 秒配对竞态）、3 项三方合并（标准 `left right base`）、文件夹背景入口与清除已选左侧；提供默认方案 A（纯 COM + 注册表，零证书）与可选方案 B（`shell_ext/AppxManifest.xml` Sparse MSIX，支持 Win11 顶层右键菜单）；同步更新 `manage_explorer_integration.ps1` 与 `Compare.iss`（自动清理旧静态右键项）。
+- **`v6.8.0-2`（`@script.txt` 批处理自动化脚本引擎 & 全能 CLI）**：新增 `scriptengine.{h,cpp}` 与 `cliautomation.{h,cpp}`，支持 `Compare.exe @script.txt` / `--script`、位置变量 `%1..%9`、`set`/`${var}`/`--var`、条件分支 `if-diff`/`if-equal`、`filter`、`load`、`sync`、`folder-merge` 与 `folder-report`；新增 `--folder-sync`（持久化双向状态库与重命名检测）、`--folder-merge`（含 `ConflictExit = 4` 细粒度退出码）以及 **JSON / XML / JUnit XML / SARIF 2.1.0** 机器可读报告。
+- **`v6.8.0-3`（可写 ZIP 归档原子操作与细节收口 + L2 发版）**：新增原子可写 ZIP 引擎 `archivewriter.{h,cpp}`（未改动条目零重压缩流式透传、保留原始 GBK 编码与 CRC32、防 ZipSlip 路径穿越、安全拒绝加密包且原文件 SHA-256 零损坏）；顺带用原生 Central Directory + `zlib inflate` 替换 `archivecompare::extractEntry` 的 `QZipReader`，根治 Windows 下 UTF-8 中文名 ZIP 条目提取失败缺陷；新增 `ArchiveWriteActions` 接入归档页跨包复制/删除/添加本地文件；收紧 Binary 进度条最大宽度以缓解 150% DPI 状态栏截断。
+
+---
+
 ## v6.7.0（2026-12-20 · 构建号 `20261220_142000` · Tag `v6.7.0`）
 
 > 主题：**专业算法深度护城河补齐 + Beyond Compare 5 双边实窗审计 P0/P1 清零**
