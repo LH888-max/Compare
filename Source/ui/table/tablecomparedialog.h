@@ -10,11 +10,13 @@
 #include <QJsonObject>
 #include <QPair>
 #include <QVector>
+#include <memory>
 #include <optional>
 
 namespace comparetask {
 class AsyncTaskHost;
 }
+class QTemporaryDir;
 class TableGridView;
 class TableResultModel;
 class PairedResultView;
@@ -117,6 +119,8 @@ public:
     Q_INVOKABLE void editGridCell(bool rightSide, int visualRow, int dataCol, const QString& newValue);
     Q_INVOKABLE void copyGridCell(int visualRow, int dataCol, bool leftToRight);
     Q_INVOKABLE void copyGridRow(int visualRow, bool leftToRight);
+    Q_INVOKABLE bool pasteTableText(bool rightSide, const QString& rawText, bool autoStart = true);
+    Q_INVOKABLE bool pasteTableFromClipboard(bool rightSide, bool autoStart = true);
     bool canPrint() const;
     void printPreview();
     void promptExportPdf();
@@ -130,6 +134,7 @@ private slots:
     void browseLeft();
     void browseRight();
     void browseTempDir();
+    void autoDetectFixedWidths();
     void refreshXlsxSheets();
     void updateSortControls();
     void startCompare();
@@ -190,6 +195,8 @@ private:
     QComboBox* mergeModeCombo_;
     QComboBox* formulaModeCombo_;
     QComboBox* delimiterCombo_;
+    QLineEdit* fixedWidthsEdit_ = nullptr;
+    QPushButton* autoDetectWidthsBtn_ = nullptr;
     QCheckBox* headerCheck_;
     QCheckBox* alignColumnsCheck_;
     QSpinBox* keyColumnSpin_;
@@ -224,6 +231,8 @@ private:
     QAction* cancelAction_;
     QAction* leftBrowseAction_;
     QAction* rightBrowseAction_;
+    QAction* pasteLeftAction_ = nullptr;
+    QAction* pasteRightAction_ = nullptr;
     QAction* exportAction_;
     QAction* printPreviewAction_ = nullptr;
     QAction* exportPdfAction_ = nullptr;
@@ -280,6 +289,7 @@ private:
     bool syncingViewRow_ = false;
     bool userTouchedHeader_ = false;
     bool restoring_;
+    std::unique_ptr<QTemporaryDir> clipboardTempDir_;
 };
 
 #endif // TABLECOMPAREDIALOG_H

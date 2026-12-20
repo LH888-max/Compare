@@ -291,14 +291,10 @@ TableCompareResult compareTables(const QString& pathA,
     result.progress.sizeB = static_cast<quint64>(infoB.size());
     const QDateTime modifiedA = infoA.lastModified();
     const QDateTime modifiedB = infoB.lastModified();
-    DelimitedRecordReader readerA(pathA,
-                                  options.delimiter,
-                                  options.maxRecordBytes,
-                                  shouldCancel);
-    DelimitedRecordReader readerB(pathB,
-                                  rightDelimiter,
-                                  options.maxRecordBytes,
-                                  shouldCancel);
+    DelimitedRecordReader readerA(pathA, options.delimiter, options.maxRecordBytes,
+                                  shouldCancel, options.fixedColumnWidths);
+    DelimitedRecordReader readerB(pathB, rightDelimiter, options.maxRecordBytes,
+                                  shouldCancel, options.fixedColumnWidths);
     if (!readerA.open() || !readerB.open()) {
         result.error = readerA.failed() ? readerA.error() : readerB.error();
         return result;

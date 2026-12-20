@@ -1,4 +1,5 @@
 #include "tablecomparedialog.h"
+#include "tablefixedwidth.h"
 #include "tablegridview.h"
 #include "tablehelpers.h"
 #include "tableresultmodel.h"
@@ -13,6 +14,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QColor>
+#include <QComboBox>
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QLabel>
@@ -20,9 +22,11 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QProgressBar>
+#include <QPushButton>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTableView>
+#include <QTemporaryDir>
 #include <QToolButton>
 #include <QTreeWidget>
 
@@ -753,4 +757,82 @@ void TableCompareDialog::populateTable()
     pairedResults_->refreshNavigation();
     updateFilterCount();
     updateCellDetail();
+}
+
+void TableCompareDialog::autoDetectFixedWidths()
+{
+    const QString path = !leftEdit_->text().trimmed().isEmpty()
+        ? leftEdit_->text().trimmed()
+        : rightEdit_->text().trimmed();
+    if (path.isEmpty()) {
+        statusLabel_->setText(text("请先选择左侧或右侧文本报表文件，再自动探测固定列宽。"));
+        return;
+    }
+    const QVector<int> widths = tablecompare::detectFixedWidthColumns(path);
+    if (widths.isEmpty()) {
+        statusLabel_->setText(text("未能自动识别固定列宽，请手工填写逗号分隔列宽。"));
+        return;
+    }
+    if (fixedWidthsEdit_) {
+        fixedWidthsEdit_->setText(tablecompare::formatFixedWidthsSpec(widths));
+    }
+    statusLabel_->setText(text("已自动探测 %1 列固定宽度。").arg(widths.size()));
+    notifyInputsChanged();
+}
+
+bool TableCompareDialog::pasteTableText(bool rightSide, const QString& rawText, bool autoStart)
+{
+    if (busy() || rawText.trimmed().isEmpty()) {
+        return false;
+    }
+    if (!clipboardTempDir_) {
+        clipboardTempDir_ = std::make_unique<QTemporaryDir>();
+    }
+    if (!clipboardTempDir_->isValid()) {
+        statusLabel_->setText(text("无法创建临时目录存放剪贴板表格数据。"));
+        return false;
+    }
+    const bool hasTab = rawText.contains(QLatin1Char('\t'));
+    const QString fileName = QStringLiteral("clipboard_%1.%2")
+        .arg(rightSide ? QStringLiteral("right") : QStringLiteral("left"))
+        .arg(hasTab ? QStringLiteral("tsv") : QStringLiteral("csv"));
+    const QString filePath = clipboardTempDir_->filePath(fileName);
+    QString writeErr;
+    if (!atomicwriter::writeBytes(filePath, rawText.toUtf8(), &writeErr)) {
+        statusLabel_->setText(text("写入剪贴板表格失败：") + writeErr);
+        return false;
+    }
+
+    const int delimVal = hasTab ? static_cast<int>('\t')
+                                : static_cast<int>(tablecompare::detectDelimiter(filePath, ','));
+    const int idx = delimiterCombo_->findData(delimVal);
+    if (idx >= 0) {
+        delimiterCombo_->blockSignals(true);
+        delimiterCombo_->setCurrentIndex(idx);
+        delimiterCombo_->blockSignals(false);
+        if (fixedWidthsEdit_) fixedWidthsEdit_->setVisible(false);
+        if (autoDetectWidthsBtn_) autoDetectWidthsBtn_->setVisible(false);
+    }
+
+    setInputPath(rightSide, filePath);
+    statusLabel_->setText(rightSide ? text("已从剪贴板载入右侧表格。")
+                                    : text("已从剪贴板载入左侧表格。"));
+    if (autoStart && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+        startCompare();
+    }
+    return true;
+}
+
+bool TableCompareDialog::pasteTableFromClipboard(bool rightSide, bool autoStart)
+{
+    QClipboard* cb = QApplication::clipboard();
+    if (!cb) {
+        return false;
+    }
+    const QString content = cb->text();
+    if (content.trimmed().isEmpty()) {
+        statusLabel_->setText(text("剪贴板中没有可比较的表格文本。"));
+        return false;
+    }
+    return pasteTableText(rightSide, content, autoStart);
 }

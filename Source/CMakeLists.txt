@@ -185,6 +185,8 @@ add_library(bfc_algorithms STATIC
     src/tablecomparer_reader.cpp
     src/tablecomparer_value.cpp
     src/tableedit.cpp
+    src/tablefixedwidth.cpp
+    src/tablefixedwidth.h
     src/textalignmap.cpp
     src/textalignmap.h
     src/textcomparer.cpp
