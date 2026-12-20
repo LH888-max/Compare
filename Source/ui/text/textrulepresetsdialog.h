@@ -1,12 +1,14 @@
 #ifndef TEXTRULEPRESETSDIALOG_H
 #define TEXTRULEPRESETSDIALOG_H
 
+#include "textlexer.h"
 #include "textrulepresets.h"
 
 #include <QDialog>
 #include <QString>
 #include <QStringList>
 
+class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -16,10 +18,21 @@ class TextRulePresetsDialog : public QDialog {
     Q_OBJECT
 
 public:
+    struct GrammarImportanceConfig {
+        bool ignoreComments = false;
+        bool ignoreStrings = false;
+        bool ignoreNumbers = false;
+        bool ignoreIdentifiers = false;
+        bool ignorePreprocessor = false;
+    };
+
     explicit TextRulePresetsDialog(const QString& currentPatterns,
-                                   QWidget* parent = nullptr);
+                                   QWidget* parent = nullptr,
+                                   const GrammarImportanceConfig& grammar = GrammarImportanceConfig(),
+                                   textlexer::Language language = textlexer::Language::Cpp);
 
     QString resultPatternString() const;
+    GrammarImportanceConfig grammarConfig() const;
 
 private slots:
     void onPresetSelectionChanged();
@@ -28,8 +41,15 @@ private slots:
 
 private:
     QStringList collectActivePatterns() const;
+    unsigned int currentGrammarMask() const;
 
+    textlexer::Language language_ = textlexer::Language::Cpp;
     QVector<textcompare::UnimportantRulePreset> presets_;
+    QCheckBox* ignoreCommentsCheck_ = nullptr;
+    QCheckBox* ignoreStringsCheck_ = nullptr;
+    QCheckBox* ignoreNumbersCheck_ = nullptr;
+    QCheckBox* ignoreIdentifiersCheck_ = nullptr;
+    QCheckBox* ignorePreprocessorCheck_ = nullptr;
     QListWidget* presetList_ = nullptr;
     QLabel* descLabel_ = nullptr;
     QLineEdit* customPatternsEdit_ = nullptr;

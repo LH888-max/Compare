@@ -105,12 +105,13 @@ bool extractWordXml(const QByteArray& xmlBytes, QString* out, QString* error)
     return true;
 }
 
-QByteArray inflatePdfStream(const QByteArray& compressed)
+QByteArray inflatePdfStreamImpl(const QByteArray& compressed, bool rawDeflate)
 {
     if (compressed.isEmpty()) return QByteArray();
     z_stream strm;
     std::memset(&strm, 0, sizeof(strm));
-    if (inflateInit(&strm) != Z_OK) return QByteArray();
+    const int initRet = rawDeflate ? inflateInit2(&strm, -MAX_WBITS) : inflateInit(&strm);
+    if (initRet != Z_OK) return QByteArray();
     strm.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(compressed.constData()));
     strm.avail_in = static_cast<uInt>(compressed.size());
     QByteArray out;
@@ -131,10 +132,66 @@ QByteArray inflatePdfStream(const QByteArray& compressed)
         if (ret == Z_STREAM_END) break;
         if (ret != Z_OK) {
             inflateEnd(&strm);
-            return QByteArray();
+            return out.isEmpty() ? QByteArray() : out;
         }
     }
     inflateEnd(&strm);
+    return out;
+}
+
+QByteArray inflatePdfStream(const QByteArray& compressed)
+{
+    QByteArray out = inflatePdfStreamImpl(compressed, false);
+    if (out.isEmpty() && !compressed.isEmpty()) {
+        out = inflatePdfStreamImpl(compressed, true);
+    }
+    return out;
+}
+
+QByteArray decodeAsciiHex(const QByteArray& data)
+{
+    QByteArray hex;
+    hex.reserve(data.size());
+    for (char c : data) {
+        if (c == '>') break;
+        if (std::isxdigit(static_cast<unsigned char>(c))) hex.append(c);
+    }
+    if (hex.size() % 2 == 1) hex.append('0');
+    return QByteArray::fromHex(hex);
+}
+
+QByteArray decodeAscii85(const QByteArray& data)
+{
+    QByteArray out;
+    out.reserve(data.size() * 4 / 5 + 4);
+    quint32 tuple = 0;
+    int count = 0;
+    const int n = data.size();
+    for (int i = 0; i < n; ++i) {
+        const unsigned char c = static_cast<unsigned char>(data.at(i));
+        if (std::isspace(c)) continue;
+        if (c == '~' && i + 1 < n && data.at(i + 1) == '>') break;
+        if (c == 'z' && count == 0) {
+            out.append("\0\0\0\0", 4);
+            continue;
+        }
+        if (c < '!' || c > 'u') continue;
+        tuple = tuple * 85u + static_cast<quint32>(c - '!');
+        if (++count == 5) {
+            out.append(static_cast<char>((tuple >> 24) & 0xFFu));
+            out.append(static_cast<char>((tuple >> 16) & 0xFFu));
+            out.append(static_cast<char>((tuple >> 8) & 0xFFu));
+            out.append(static_cast<char>(tuple & 0xFFu));
+            tuple = 0;
+            count = 0;
+        }
+    }
+    if (count > 1) {
+        for (int pad = count; pad < 5; ++pad) tuple = tuple * 85u + 84u;
+        for (int b = 0; b < count - 1; ++b) {
+            out.append(static_cast<char>((tuple >> (24 - b * 8)) & 0xFFu));
+        }
+    }
     return out;
 }
 
@@ -198,8 +255,28 @@ quint32 parseHexCode(const QByteArray& hex, int* byteLenOut)
 
 void parseCMapStream(const QByteArray& cmapData, PdfCMap* out)
 {
-    // Parse beginbfchar ... endbfchar
+    // Parse begincodespacerange ... endcodespacerange
     int pos = 0;
+    while ((pos = cmapData.indexOf("begincodespacerange", pos)) >= 0) {
+        pos += 19;
+        const int end = cmapData.indexOf("endcodespacerange", pos);
+        if (end < 0) break;
+        int cur = pos;
+        while (cur < end) {
+            QByteArray loHex, hiHex;
+            if (!readHexToken(cmapData, &cur, &loHex) || cur > end) break;
+            if (!readHexToken(cmapData, &cur, &hiHex) || cur > end) break;
+            int loLen = 0, hiLen = 0;
+            parseHexCode(loHex, &loLen);
+            parseHexCode(hiHex, &hiLen);
+            if (loLen >= 2 || hiLen >= 2) out->has2Byte = true;
+            else if (loLen == 1 || hiLen == 1) out->has1Byte = true;
+        }
+        pos = end + 17;
+    }
+
+    // Parse beginbfchar ... endbfchar
+    pos = 0;
     while ((pos = cmapData.indexOf("beginbfchar", pos)) >= 0) {
         pos += 11;
         const int end = cmapData.indexOf("endbfchar", pos);
@@ -278,9 +355,29 @@ void parseCMapStream(const QByteArray& cmapData, PdfCMap* out)
     }
 }
 
-enum class PdfFontEncoding { Default, UniGbUcs2, GbkEuc };
-struct PdfFontInfo { int toUnicodeObj = -1; PdfFontEncoding encoding = PdfFontEncoding::Default; };
-struct PdfStreamItem { int objId = -1; QByteArray dict; QByteArray data; bool flate = false; };
+enum class PdfFontEncoding { Default, UniUcs2, GbkEuc };
+struct PdfFontInfo {
+    int toUnicodeObj = -1;
+    int descendantFontObj = -1;
+    PdfFontEncoding encoding = PdfFontEncoding::Default;
+};
+struct PdfStreamItem {
+    int objId = -1;
+    QByteArray dict;
+    QByteArray data;
+    bool flate = false;
+    bool ascii85 = false;
+    bool asciiHex = false;
+};
+
+QByteArray decodePdfStream(const PdfStreamItem& item)
+{
+    QByteArray payload = item.data;
+    if (item.asciiHex) payload = decodeAsciiHex(payload);
+    if (item.ascii85) payload = decodeAscii85(payload);
+    if (item.flate) payload = inflatePdfStream(payload);
+    return payload;
+}
 
 qint64 parseDirectLength(const QByteArray& dict)
 {
@@ -358,7 +455,7 @@ QString decodePdfString(const QByteArray& raw,
         const QString s = decodeWithCMap(raw, *activeCMap, &mapped);
         if (mapped > 0) return s;
     }
-    if (fontEnc == PdfFontEncoding::UniGbUcs2 && (raw.size() % 2) == 0) {
+    if (fontEnc == PdfFontEncoding::UniUcs2 && (raw.size() % 2) == 0) {
         QString out;
         for (int i = 0; i + 1 < raw.size(); i += 2) {
             const ushort code = static_cast<ushort>(
@@ -403,14 +500,22 @@ void extractPdfTextOps(const QByteArray& content,
                        const PdfCMap& fallbackCMap,
                        QString* out)
 {
+    struct PendingPiece {
+        QByteArray raw;
+        bool isSpace = false;
+    };
     const int n = content.size();
     int i = 0;
     bool inText = false;
+    bool inArray = false;
+    bool hasLastTmY = false;
+    double lastTmY = 0.0;
     QString currentLine;
     QByteArray lastName;
     const PdfCMap* activeCMap = nullptr;
     PdfFontEncoding activeEnc = PdfFontEncoding::Default;
-    QVector<QByteArray> pendingStrings;
+    QVector<PendingPiece> pendingPieces;
+    QVector<double> numStack;
 
     auto flushLine = [&]() {
         if (!currentLine.trimmed().isEmpty()) {
@@ -420,10 +525,16 @@ void extractPdfTextOps(const QByteArray& content,
         currentLine.clear();
     };
     auto emitPending = [&]() {
-        for (const QByteArray& s : pendingStrings) {
-            currentLine.append(decodePdfString(s, activeCMap, activeEnc, fallbackCMap));
+        for (const PendingPiece& p : pendingPieces) {
+            if (p.isSpace) {
+                if (!currentLine.isEmpty() && !currentLine.endsWith(QLatin1Char(' '))) {
+                    currentLine.append(QLatin1Char(' '));
+                }
+            } else {
+                currentLine.append(decodePdfString(p.raw, activeCMap, activeEnc, fallbackCMap));
+            }
         }
-        pendingStrings.clear();
+        pendingPieces.clear();
     };
     auto selectFont = [&](const QByteArray& fname) {
         activeCMap = nullptr;
@@ -485,7 +596,7 @@ void extractPdfTextOps(const QByteArray& content,
                     raw.append(c);
                 }
             }
-            if (inText) pendingStrings.append(raw);
+            if (inText) pendingPieces.append(PendingPiece{ raw, false });
             continue;
         }
         if (ch == '<' && i + 1 < n && content.at(i + 1) == '<') {
@@ -507,7 +618,7 @@ void extractPdfTextOps(const QByteArray& content,
             }
             if (i < n) ++i;
             if (hex.size() % 2 == 1) hex.append('0');
-            if (inText) pendingStrings.append(QByteArray::fromHex(hex));
+            if (inText) pendingPieces.append(PendingPiece{ QByteArray::fromHex(hex), false });
             continue;
         }
         if (ch == '/') {
@@ -516,7 +627,13 @@ void extractPdfTextOps(const QByteArray& content,
             lastName = content.mid(start, i - start);
             continue;
         }
-        if (ch == '[' || ch == ']') {
+        if (ch == '[') {
+            inArray = true;
+            ++i;
+            continue;
+        }
+        if (ch == ']') {
+            inArray = false;
             ++i;
             continue;
         }
@@ -525,6 +642,7 @@ void extractPdfTextOps(const QByteArray& content,
                 flushLine();
                 emitPending();
             }
+            numStack.clear();
             ++i;
             continue;
         }
@@ -532,25 +650,67 @@ void extractPdfTextOps(const QByteArray& content,
         while (i < n && !isPdfDelimiter(static_cast<unsigned char>(content.at(i)))) ++i;
         if (i == tokStart) { ++i; continue; }
         const QByteArray tok = content.mid(tokStart, i - tokStart);
+        bool isNum = false;
+        const double numVal = tok.toDouble(&isNum);
+        if (isNum) {
+            if (inText && inArray && numVal <= -180.0 && !pendingPieces.isEmpty() && !pendingPieces.last().isSpace) {
+                pendingPieces.append(PendingPiece{ QByteArray(), true });
+            } else if (inText && !inArray) {
+                if (numStack.size() >= 8) numStack.removeFirst();
+                numStack.append(numVal);
+            }
+            continue;
+        }
         if (tok == "BT") {
             inText = true;
-            pendingStrings.clear();
+            inArray = false;
+            hasLastTmY = false;
+            pendingPieces.clear();
+            numStack.clear();
         } else if (tok == "ET") {
             flushLine();
-            pendingStrings.clear();
+            pendingPieces.clear();
+            numStack.clear();
             inText = false;
+            inArray = false;
         } else if (inText) {
             if (tok == "Tf") {
                 selectFont(lastName);
-                pendingStrings.clear();
+                pendingPieces.clear();
             } else if (tok == "Tj" || tok == "TJ") {
                 emitPending();
-            } else if (tok == "T*" || tok == "Td" || tok == "TD" || tok == "Tm") {
+            } else if (tok == "T*") {
                 flushLine();
-                pendingStrings.clear();
+                pendingPieces.clear();
+            } else if (tok == "Td" || tok == "TD") {
+                if (numStack.size() >= 2) {
+                    const double tx = numStack.at(numStack.size() - 2);
+                    const double ty = numStack.at(numStack.size() - 1);
+                    if (qAbs(ty) >= 0.5) {
+                        flushLine();
+                    } else if (tx > 1.5 && !currentLine.isEmpty() && !currentLine.endsWith(QLatin1Char(' '))) {
+                        currentLine.append(QLatin1Char(' '));
+                    }
+                } else {
+                    flushLine();
+                }
+                pendingPieces.clear();
+            } else if (tok == "Tm") {
+                if (numStack.size() >= 6) {
+                    const double ty = numStack.at(numStack.size() - 1);
+                    if (hasLastTmY && qAbs(ty - lastTmY) >= 1.5) {
+                        flushLine();
+                    }
+                    lastTmY = ty;
+                    hasLastTmY = true;
+                } else {
+                    flushLine();
+                }
+                pendingPieces.clear();
             } else if (tok == "BDC" || tok == "BMC" || tok == "EMC") {
-                pendingStrings.clear();
+                pendingPieces.clear();
             }
+            numStack.clear();
         }
     }
     flushLine();
@@ -629,11 +789,69 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
     // Pass 1: Collect indirect objects, font dicts, resource font maps, and streams
     QHash<int, PdfFontInfo> fontObjs;
     QHash<QByteArray, int> fontNameToObj;
+    QHash<int, QByteArray> objectDictChunks;
+    QVector<int> indirectFontDictIds;
     QVector<PdfStreamItem> streams;
 
     static const QRegularExpression objHeaderRe(QStringLiteral("(\\d+)\\s+\\d+\\s+obj\\b"));
     static const QRegularExpression toUniRe(QStringLiteral("/ToUnicode\\s+(\\d+)\\s+\\d+\\s+R"));
+    static const QRegularExpression descFontRe(QStringLiteral("/DescendantFonts\\s*\\[\\s*(\\d+)\\s+\\d+\\s+R"));
+    static const QRegularExpression fontDictRefRe(QStringLiteral("/Font\\s+(\\d+)\\s+\\d+\\s+R"));
     static const QRegularExpression fontResRe(QStringLiteral("/([A-Za-z0-9_\\-\\.\\+]+)\\s+(\\d+)\\s+\\d+\\s+R"));
+    static const QRegularExpression objStmNRe(QStringLiteral("/N\\s+(\\d+)"));
+    static const QRegularExpression objStmFirstRe(QStringLiteral("/First\\s+(\\d+)"));
+
+    auto scanPdfObjectDict = [&](int objId, const QByteArray& chunk) {
+        if (chunk.isEmpty()) return;
+        if (objId >= 0 && chunk.size() <= 8192 && !objectDictChunks.contains(objId)) {
+            objectDictChunks.insert(objId, chunk);
+        }
+        const QString chunkStr = QString::fromLatin1(chunk);
+        if (chunk.contains("/Type/Font") || chunk.contains("/Type /Font")
+            || chunk.contains("/ToUnicode") || chunk.contains("/DescendantFonts")) {
+            PdfFontInfo info = fontObjs.value(objId);
+            const auto mUni = toUniRe.match(chunkStr);
+            if (mUni.hasMatch()) info.toUnicodeObj = mUni.captured(1).toInt();
+            const auto mDesc = descFontRe.match(chunkStr);
+            if (mDesc.hasMatch()) info.descendantFontObj = mDesc.captured(1).toInt();
+            if (chunk.contains("/UniGB-UCS2") || chunk.contains("/UniGB-UTF16")
+                || chunk.contains("/UniCNS-UCS2") || chunk.contains("/UniCNS-UTF16")
+                || chunk.contains("/UniJIS-UCS2") || chunk.contains("/UniJIS-UTF16")
+                || chunk.contains("/UniKS-UCS2") || chunk.contains("/UniKS-UTF16")) {
+                info.encoding = PdfFontEncoding::UniUcs2;
+            } else if (chunk.contains("/GBK-EUC") || chunk.contains("/GB-EUC")
+                       || chunk.contains("/GBpc-EUC") || chunk.contains("/GBK2K")) {
+                info.encoding = PdfFontEncoding::GbkEuc;
+            }
+            if (objId >= 0) fontObjs.insert(objId, info);
+        }
+        const auto mFontRef = fontDictRefRe.match(chunkStr);
+        if (mFontRef.hasMatch()) {
+            const int targetId = mFontRef.captured(1).toInt();
+            if (targetId >= 0 && !indirectFontDictIds.contains(targetId)) {
+                indirectFontDictIds.append(targetId);
+            }
+        }
+        const int fontDictIdx = chunk.indexOf("/Font");
+        if (fontDictIdx >= 0) {
+            const int dictOpen = chunk.indexOf("<<", fontDictIdx);
+            if (dictOpen >= 0 && dictOpen - fontDictIdx <= 12) {
+                const int dictClose = chunk.indexOf(">>", dictOpen + 2);
+                const QByteArray subBytes = (dictClose > dictOpen)
+                    ? chunk.mid(dictOpen + 2, dictClose - (dictOpen + 2))
+                    : chunk.mid(dictOpen + 2);
+                auto fm = fontResRe.globalMatch(QString::fromLatin1(subBytes));
+                while (fm.hasNext()) {
+                    const auto hit = fm.next();
+                    const QByteArray fname = hit.captured(1).toLatin1();
+                    const int targetObj = hit.captured(2).toInt();
+                    if (!fontNameToObj.contains(fname)) {
+                        fontNameToObj.insert(fname, targetObj);
+                    }
+                }
+            }
+        }
+    };
 
     int pos = 0;
     const int total = bytes.size();
@@ -682,6 +900,8 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
         item.dict = dictHeader;
         item.data = rawStream;
         item.flate = dictHeader.contains("/FlateDecode");
+        item.ascii85 = dictHeader.contains("/ASCII85Decode");
+        item.asciiHex = dictHeader.contains("/ASCIIHexDecode");
         streams.append(item);
         const int endPos = bytes.indexOf("endstream", eIdx);
         pos = (endPos >= 0) ? (endPos + 9) : (eIdx + 9);
@@ -699,34 +919,71 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
         const int dictEnd = (nextStream >= 0 && (endObj < 0 || nextStream < endObj)) ? nextStream : endObj;
         if (dictEnd < 0) break;
         if (dictEnd - scanPos <= 8192) {
-            const QByteArray chunk = bytes.mid(scanPos + 4, dictEnd - (scanPos + 4));
-            const QString chunkStr = QString::fromLatin1(chunk);
-            if (chunk.contains("/Type/Font") || chunk.contains("/Type /Font") || chunk.contains("/ToUnicode")) {
-                PdfFontInfo info = fontObjs.value(objId);
-                const auto mUni = toUniRe.match(chunkStr);
-                if (mUni.hasMatch()) info.toUnicodeObj = mUni.captured(1).toInt();
-                if (chunk.contains("/UniGB-UCS2") || chunk.contains("/UniGB-UTF16")) {
-                    info.encoding = PdfFontEncoding::UniGbUcs2;
-                } else if (chunk.contains("/GBK-EUC") || chunk.contains("/GB-EUC")) {
-                    info.encoding = PdfFontEncoding::GbkEuc;
-                }
-                if (objId >= 0) fontObjs.insert(objId, info);
-            }
-            const int fontDictIdx = chunk.indexOf("/Font");
-            if (fontDictIdx >= 0) {
-                const QString sub = QString::fromLatin1(chunk.mid(fontDictIdx));
-                auto fm = fontResRe.globalMatch(sub);
-                while (fm.hasNext()) {
-                    const auto hit = fm.next();
-                    const QByteArray fname = hit.captured(1).toLatin1();
-                    const int targetObj = hit.captured(2).toInt();
-                    if (!fontNameToObj.contains(fname)) {
-                        fontNameToObj.insert(fname, targetObj);
-                    }
-                }
-            }
+            scanPdfObjectDict(objId, bytes.mid(scanPos + 4, dictEnd - (scanPos + 4)));
         }
         scanPos = (endObj >= 0 ? endObj + 6 : dictEnd + 6);
+    }
+
+    // Pass 1.5: Unpack PDF 1.5+ /ObjStm compressed object streams for Font/Resources metadata
+    for (int idx = 0; idx < streams.size(); ++idx) {
+        const PdfStreamItem& item = streams.at(idx);
+        if (!item.dict.contains("/Type/ObjStm") && !item.dict.contains("/Type /ObjStm")) {
+            continue;
+        }
+        const QString dStr = QString::fromLatin1(item.dict);
+        const auto mN = objStmNRe.match(dStr);
+        const auto mFirst = objStmFirstRe.match(dStr);
+        if (!mN.hasMatch() || !mFirst.hasMatch()) continue;
+        const int nObjs = qMin(mN.captured(1).toInt(), 4096);
+        const int firstOffset = mFirst.captured(1).toInt();
+        if (nObjs <= 0 || firstOffset <= 0) continue;
+        const QByteArray payload = decodePdfStream(item);
+        if (payload.size() <= firstOffset) continue;
+        const QList<QByteArray> headerTokens = payload.left(firstOffset).simplified().split(' ');
+        QVector<QPair<int, int>> entries;
+        entries.reserve(nObjs);
+        for (int k = 0; k + 1 < headerTokens.size() && entries.size() < nObjs; k += 2) {
+            bool okId = false, okOff = false;
+            const int id = headerTokens.at(k).toInt(&okId);
+            const int relOff = headerTokens.at(k + 1).toInt(&okOff);
+            if (okId && okOff && id >= 0 && relOff >= 0) {
+                entries.append(qMakePair(id, firstOffset + relOff));
+            }
+        }
+        for (int e = 0; e < entries.size(); ++e) {
+            const int startOff = entries.at(e).second;
+            const int endOff = (e + 1 < entries.size()) ? entries.at(e + 1).second : payload.size();
+            if (startOff >= firstOffset && endOff > startOff && endOff <= payload.size()
+                && endOff - startOff <= 8192) {
+                scanPdfObjectDict(entries.at(e).first, payload.mid(startOff, endOff - startOff));
+            }
+        }
+    }
+
+    // Resolve indirect /Font <N> 0 R resource dictionaries
+    for (int fontDictObjId : indirectFontDictIds) {
+        const QByteArray dictChunk = objectDictChunks.value(fontDictObjId);
+        if (dictChunk.isEmpty()) continue;
+        auto fm = fontResRe.globalMatch(QString::fromLatin1(dictChunk));
+        while (fm.hasNext()) {
+            const auto hit = fm.next();
+            const QByteArray fname = hit.captured(1).toLatin1();
+            const int targetObj = hit.captured(2).toInt();
+            if (!fontNameToObj.contains(fname)) {
+                fontNameToObj.insert(fname, targetObj);
+            }
+        }
+    }
+
+    // Inherit /ToUnicode or CJK encoding from /DescendantFonts if parent Type0 font omits them
+    for (auto it = fontObjs.begin(); it != fontObjs.end(); ++it) {
+        if (it->descendantFontObj >= 0 && fontObjs.contains(it->descendantFontObj)) {
+            const PdfFontInfo desc = fontObjs.value(it->descendantFontObj);
+            if (it->toUnicodeObj < 0 && desc.toUnicodeObj >= 0) it->toUnicodeObj = desc.toUnicodeObj;
+            if (it->encoding == PdfFontEncoding::Default && desc.encoding != PdfFontEncoding::Default) {
+                it->encoding = desc.encoding;
+            }
+        }
     }
 
     // Pass 2: Inflate & parse ToUnicode CMap streams first
@@ -737,10 +994,11 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
         const PdfStreamItem& item = streams.at(idx);
         if (item.dict.contains("/Subtype/Image") || item.dict.contains("/Subtype /Image")
             || item.dict.contains("/FontFile") || item.dict.contains("/Type/XRef")
-            || item.dict.contains("/Type /XRef")) {
+            || item.dict.contains("/Type /XRef") || item.dict.contains("/Type/ObjStm")
+            || item.dict.contains("/Type /ObjStm")) {
             continue;
         }
-        const QByteArray payload = item.flate ? inflatePdfStream(item.data) : item.data;
+        const QByteArray payload = decodePdfStream(item);
         if (payload.isEmpty()) continue;
         if (payload.contains("begincmap") || payload.contains("beginbfchar")
             || payload.contains("beginbfrange")) {
@@ -774,7 +1032,7 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
             continue;
         }
         if (totalInflated >= kMaxTotalInflated) break;
-        const QByteArray payload = item.flate ? inflatePdfStream(item.data) : item.data;
+        const QByteArray payload = decodePdfStream(item);
         totalInflated += payload.size();
         if (payload.isEmpty() || !payload.contains("BT")) continue;
         extractPdfTextOps(payload, fontNameToObj, fontObjs, cmapsByObj, fallbackCMap, &out);

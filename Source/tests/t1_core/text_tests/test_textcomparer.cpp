@@ -950,6 +950,72 @@ int main(int argc, char* argv[])
                                          && gapRes.progress.differencesFound == 9003,
                                      "Myers diff across a 9001-line gap with outer edits must preserve exact alignment");
             }
+
+            // v6.7.0-3 (3A): PDF /ObjStm compressed object stream + indirect /Font dict + TJ kerning spacing
+            {
+                const QString objStmPdf = directory.filePath(QStringLiteral("objstm_zh.pdf"));
+                const QByteArray objStmBody =
+                    "10 0 11 46 "
+                    "<< /Type /Font /ToUnicode 2 0 R >>            "
+                    "<< /F1 10 0 R >>";
+                const QByteArray pdfBytes =
+                    "%PDF-1.5\n"
+                    "1 0 obj\n<< /Type /ObjStm /N 2 /First 12 /Length "
+                    + QByteArray::number(objStmBody.size()) + " >>\nstream\n"
+                    + objStmBody + "\nendstream\nendobj\n"
+                    "2 0 obj\n<< /Length 130 >>\nstream\n"
+                    "begincmap\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n"
+                    "2 beginbfchar\n<0001> <4E2D>\n<0002> <6587>\nendbfchar\nendcmap\n"
+                    "endstream\nendobj\n"
+                    "3 0 obj\n<< /Resources << /Font 11 0 R >> /Length 48 >>\nstream\n"
+                    "BT /F1 12 Tf [<0001> -250 <0002>] TJ ET\n"
+                    "endstream\nendobj\n%%EOF\n";
+                writeFile(objStmPdf, pdfBytes);
+                QString extractedObjStm, objStmErr;
+                failures += !require(textcompare::extractDocumentText(objStmPdf, &extractedObjStm, &objStmErr)
+                                         && extractedObjStm.contains(QString::fromUtf8("中 文")),
+                                     "PDF /ObjStm + indirect /Font dict + TJ kerning must decode Chinese with spacing");
+            }
+
+            // v6.7.0-3 (3B): Word-level inline diff + syntax-element importance rules
+            {
+                textcompare::TextCompareOptions wordOpts;
+                wordOpts.inlineDiffMode = textcompare::InlineDiffMode::Word;
+                const auto wordDiff = textcompare::compareInlineText(
+                    QStringLiteral("alpha_value = 100"), QStringLiteral("beta_value = 200"), wordOpts);
+                failures += !require(wordDiff.rangesA.size() == 2 && wordDiff.rangesB.size() == 2
+                                         && wordDiff.rangesA.at(0).start == 0 && wordDiff.rangesA.at(0).length == 11
+                                         && wordDiff.rangesB.at(0).start == 0 && wordDiff.rangesB.at(0).length == 10,
+                                     "Word-level inline diff must highlight whole identifier tokens without char fragmentation");
+
+                textcompare::TextCompareOptions charOpts;
+                charOpts.inlineDiffMode = textcompare::InlineDiffMode::Character;
+                const auto charDiff = textcompare::compareInlineText(
+                    QStringLiteral("abc_1"), QStringLiteral("axc_2"), charOpts);
+                failures += !require(charDiff.rangesA.size() == 2 && charDiff.rangesB.size() == 2,
+                                     "Character-level inline diff mode must remain selectable");
+
+                textcompare::TextCompareOptions gramOpts;
+                gramOpts.languageHintPath = QStringLiteral("sample.cpp");
+                gramOpts.hideMinor = true;
+                gramOpts.ignoreStrings = true;
+                gramOpts.ignoreNumbers = true;
+                gramOpts.ignoreIdentifiers = true;
+                gramOpts.ignorePreprocessor = true;
+                const auto gramRes = textcompare::compareTextContents(
+                    QStringLiteral("#include <vector>\nint oldCount = 42;\nconst char* msg = \"hello\";\n"),
+                    QStringLiteral("#include <string>\nint newCount = 99;\nconst char* msg = \"world\";\n"),
+                    gramOpts);
+                failures += !require(gramRes.ok && gramRes.equal && gramRes.differences.isEmpty(),
+                                     "Grammar-element ignore rules (strings/numbers/identifiers/preprocessor) must match equivalent structure");
+
+                const auto gramKeyDiff = textcompare::compareTextContents(
+                    QStringLiteral("int oldCount = 42;\n"),
+                    QStringLiteral("double newCount = 99;\n"),
+                    gramOpts);
+                failures += !require(gramKeyDiff.ok && !gramKeyDiff.equal,
+                                     "Grammar-element ignore rules must still report important keyword/type differences");
+            }
         }
     }
 

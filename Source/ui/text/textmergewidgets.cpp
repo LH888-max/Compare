@@ -109,6 +109,12 @@ void MergeCodeEdit::setLineDiffTags(const QVector<MergeLineTag>& tags)
     gutter_->update();
 }
 
+void MergeCodeEdit::setInlineDiffRanges(const QHash<int, QVector<textcompare::InlineDifferenceRange>>& ranges)
+{
+    inlineDiffRanges_ = ranges;
+    refreshViewportHighlights();
+}
+
 void MergeCodeEdit::setOutputLineMetas(const QVector<OutputLineMeta>& metas)
 {
     outputMetas_ = metas;
@@ -264,12 +270,12 @@ QColor MergeCodeEdit::diffTintFor(MergeLineTag tag, bool dark) const
 QColor MergeCodeEdit::barColorFor(int col, bool dark) const
 {
     if (col == 0) {
-        return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
+        return dark ? QColor(59, 130, 246) : QColor(37, 99, 235);
     }
     if (col == 1) {
-        return dark ? QColor(52, 211, 153) : QColor(16, 185, 129);
+        return dark ? QColor(16, 185, 129) : QColor(5, 150, 105);
     }
-    return apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark);
+    return dark ? QColor(245, 158, 11) : QColor(217, 119, 6);
 }
 
 void MergeCodeEdit::refreshViewportHighlights()
@@ -304,6 +310,29 @@ void MergeCodeEdit::refreshViewportHighlights()
                 sel.format.setProperty(QTextFormat::FullWidthSelection, true);
                 sel.format.setBackground(tint);
                 selections.append(sel);
+            }
+        }
+        const auto inlIt = inlineDiffRanges_.constFind(lineIdx);
+        if (inlIt != inlineDiffRanges_.constEnd() && !inlIt.value().isEmpty()) {
+            const int blkPos = block.position();
+            const int blkLen = block.text().size();
+            const QColor inlBg = (tag == MergeLineTag::Conflict)
+                ? (dark ? QColor(153, 27, 27, 185) : QColor(254, 202, 202))
+                : (dark ? QColor(30, 64, 175, 175) : QColor(191, 219, 254));
+            const QColor inlFg = (tag == MergeLineTag::Conflict)
+                ? (dark ? QColor(254, 226, 226) : QColor(153, 27, 27))
+                : (dark ? QColor(219, 234, 254) : QColor(30, 58, 138));
+            for (const auto& r : inlIt.value()) {
+                const int s = qBound(0, r.start, blkLen);
+                const int e = qBound(s, r.start + r.length, blkLen);
+                if (e <= s) continue;
+                QTextEdit::ExtraSelection inlSel;
+                inlSel.cursor = QTextCursor(doc);
+                inlSel.cursor.setPosition(blkPos + s);
+                inlSel.cursor.setPosition(blkPos + e, QTextCursor::KeepAnchor);
+                inlSel.format.setBackground(inlBg);
+                inlSel.format.setForeground(inlFg);
+                selections.append(inlSel);
             }
         }
         top += qRound(blockBoundingRect(block).height());
@@ -442,12 +471,17 @@ void MergeCodeEdit::paintGutter(QPaintEvent* event)
                     if (isHoveredRow && hoverCol_ == col && !baseDisabled) {
                         fill = barColorFor(col, dark).lighter(dark ? 125 : 115);
                         lit = true;
+                    } else if (!lit && meta.clickable && meta.sectionFirstLine && !baseDisabled) {
+                        fill = dark ? QColor(51, 65, 85) : QColor(226, 232, 240);
                     }
                     painter.fillRect(cell, fill);
-                    if (meta.clickable && meta.sectionFirstLine && !baseDisabled
-                        && (lit || isHoveredRow)) {
+                    if (meta.clickable && meta.sectionFirstLine && !baseDisabled) {
                         painter.setFont(badgeFont);
-                        painter.setPen(dark ? QColor(15, 23, 42) : QColor(255, 255, 255));
+                        if (lit) {
+                            painter.setPen(QColor(255, 255, 255));
+                        } else {
+                            painter.setPen(dark ? QColor(203, 213, 225) : QColor(51, 65, 85));
+                        }
                         const QString glyph = col == 0 ? QStringLiteral("L")
                             : (col == 1 ? QStringLiteral("B") : QStringLiteral("R"));
                         painter.drawText(cell, Qt::AlignCenter, glyph);

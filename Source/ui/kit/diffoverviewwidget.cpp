@@ -325,7 +325,7 @@ int DiffOverviewWidget::yForDifference(int index) const
 int DiffOverviewWidget::heightForDifference(int index) const
 {
     if (property("textOverviewLineBased").toBool()) {
-        return index == selectedIndex_ ? 3 : 2;
+        return index == selectedIndex_ ? 4 : 3;
     }
     if (index < 0 || index >= differences_.size() || totalBytes_ == 0) {
         return 4;

@@ -77,14 +77,20 @@ QByteArray normalize(const QByteArray& rawBody,
     const bool leadWs = options.ignoreWhitespace || options.ignoreLeadWs;
     const bool innerWs = options.ignoreWhitespace || options.ignoreInnerWs;
     const bool trailWs = options.ignoreWhitespace || options.ignoreTrailWs;
+    unsigned int grammarMask = textlexer::GrammarIgnoreNone;
+    if (options.ignoreComments) grammarMask |= textlexer::GrammarIgnoreComments;
+    if (options.ignoreStrings) grammarMask |= textlexer::GrammarIgnoreStrings;
+    if (options.ignoreNumbers) grammarMask |= textlexer::GrammarIgnoreNumbers;
+    if (options.ignoreIdentifiers) grammarMask |= textlexer::GrammarIgnoreIdentifiers;
+    if (options.ignorePreprocessor) grammarMask |= textlexer::GrammarIgnorePreprocessor;
     const bool needsTransform = leadWs || innerWs || trailWs
-        || options.ignoreCase || options.ignoreComments
+        || options.ignoreCase || grammarMask != textlexer::GrammarIgnoreNone
         || !ignoreRegexes.isEmpty() || !replacementRules.isEmpty();
     QByteArray out = rawBody;
     if (needsTransform) {
         QString value = QString::fromUtf8(rawBody);
-        if (options.ignoreComments) {
-            value = textlexer::stripComments(language, value, commentState);
+        if (grammarMask != textlexer::GrammarIgnoreNone) {
+            value = textlexer::stripIgnoredGrammar(language, value, grammarMask, commentState);
         }
         for (const CompiledReplacement& rule : replacementRules) {
             value.replace(rule.pattern, rule.replacement);
@@ -754,10 +760,180 @@ void annotateMovedBlocks(QVector<TextDifference>* differences)
 
 } // namespace detail
 
+namespace {
+
+struct InlineToken {
+    int start = 0;
+    int length = 0;
+};
+
+bool isAsciiWordChar(QChar ch)
+{
+    const ushort u = ch.unicode();
+    return (u >= 'A' && u <= 'Z') || (u >= 'a' && u <= 'z')
+        || (u >= '0' && u <= '9') || u == '_';
+}
+
+QVector<InlineToken> tokenizeInlineWords(const QString& text)
+{
+    QVector<InlineToken> tokens;
+    const int n = text.size();
+    tokens.reserve(n / 2 + 4);
+    int i = 0;
+    while (i < n) {
+        const QChar ch = text.at(i);
+        if (isAsciiWordChar(ch)) {
+            int p = i + 1;
+            while (p < n && isAsciiWordChar(text.at(p))) ++p;
+            tokens.append(InlineToken{ i, p - i });
+            i = p;
+        } else if (ch.isSpace()) {
+            int p = i + 1;
+            while (p < n && text.at(p).isSpace()) ++p;
+            tokens.append(InlineToken{ i, p - i });
+            i = p;
+        } else {
+            tokens.append(InlineToken{ i, 1 });
+            ++i;
+        }
+    }
+    return tokens;
+}
+
+bool inlineTokensEqual(const QString& textA,
+                       const InlineToken& tokA,
+                       const QString& textB,
+                       const InlineToken& tokB,
+                       const TextCompareOptions& options)
+{
+    if (options.ignoreWhitespace && textA.at(tokA.start).isSpace() && textB.at(tokB.start).isSpace()) {
+        return true;
+    }
+    if (tokA.length != tokB.length) return false;
+    for (int k = 0; k < tokA.length; ++k) {
+        if (!inlineCharactersEqual(textA.at(tokA.start + k), textB.at(tokB.start + k), options)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+InlineDifference compareInlineWordTokens(const QString& textA,
+                                         const QString& textB,
+                                         const TextCompareOptions& options)
+{
+    InlineDifference result;
+    const QVector<InlineToken> toksA = tokenizeInlineWords(textA);
+    const QVector<InlineToken> toksB = tokenizeInlineWords(textB);
+    int prefix = 0;
+    while (prefix < toksA.size() && prefix < toksB.size()
+           && inlineTokensEqual(textA, toksA.at(prefix), textB, toksB.at(prefix), options)) {
+        ++prefix;
+    }
+    int suffix = 0;
+    while (suffix < toksA.size() - prefix && suffix < toksB.size() - prefix
+           && inlineTokensEqual(textA, toksA.at(toksA.size() - suffix - 1),
+                                textB, toksB.at(toksB.size() - suffix - 1), options)) {
+        ++suffix;
+    }
+    const int lenA = toksA.size() - prefix - suffix;
+    const int lenB = toksB.size() - prefix - suffix;
+    if (lenA == 0 && lenB == 0) return result;
+
+    const quint64 matrixCells = static_cast<quint64>(lenA + 1) * static_cast<quint64>(lenB + 1);
+    const quint64 maximumMatrixCells = 1000000;
+    if (matrixCells > maximumMatrixCells) {
+        result.boundedFallback = true;
+        if (lenA > 0) {
+            const int sA = toksA.at(prefix).start;
+            const int eA = toksA.at(prefix + lenA - 1).start + toksA.at(prefix + lenA - 1).length;
+            appendInlineRange(&result.rangesA, textA, sA, eA - sA, options);
+        }
+        if (lenB > 0) {
+            const int sB = toksB.at(prefix).start;
+            const int eB = toksB.at(prefix + lenB - 1).start + toksB.at(prefix + lenB - 1).length;
+            appendInlineRange(&result.rangesB, textB, sB, eB - sB, options);
+        }
+        return result;
+    }
+
+    QVector<int> lengths(static_cast<int>(matrixCells), 0);
+    const int cols = lenB + 1;
+    for (int i = lenA - 1; i >= 0; --i) {
+        for (int j = lenB - 1; j >= 0; --j) {
+            const int idx = i * cols + j;
+            if (inlineTokensEqual(textA, toksA.at(prefix + i), textB, toksB.at(prefix + j), options)) {
+                lengths[idx] = lengths[(i + 1) * cols + j + 1] + 1;
+            } else {
+                lengths[idx] = qMax(lengths[(i + 1) * cols + j], lengths[i * cols + j + 1]);
+            }
+        }
+    }
+
+    int i = 0;
+    int j = 0;
+    int runA = -1;
+    int runB = -1;
+    const auto flush = [&]() {
+        if (runA >= 0 && i > runA) {
+            const int sA = toksA.at(prefix + runA).start;
+            const int eA = toksA.at(prefix + i - 1).start + toksA.at(prefix + i - 1).length;
+            appendInlineRange(&result.rangesA, textA, sA, eA - sA, options);
+        }
+        if (runB >= 0 && j > runB) {
+            const int sB = toksB.at(prefix + runB).start;
+            const int eB = toksB.at(prefix + j - 1).start + toksB.at(prefix + j - 1).length;
+            appendInlineRange(&result.rangesB, textB, sB, eB - sB, options);
+        }
+        runA = -1;
+        runB = -1;
+    };
+    while (i < lenA || j < lenB) {
+        if (i < lenA && j < lenB
+            && inlineTokensEqual(textA, toksA.at(prefix + i), textB, toksB.at(prefix + j), options)) {
+            flush();
+            ++i;
+            ++j;
+        } else if (j >= lenB
+                   || (i < lenA && lengths[(i + 1) * cols + j] >= lengths[i * cols + j + 1])) {
+            if (runA < 0) runA = i;
+            ++i;
+        } else {
+            if (runB < 0) runB = j;
+            ++j;
+        }
+    }
+    flush();
+    return result;
+}
+
+bool hasOversizedWordToken(const QString& text)
+{
+    int run = 0;
+    for (int i = 0; i < text.size(); ++i) {
+        const QChar ch = text.at(i);
+        const bool isAsciiWord = (ch.unicode() < 128) && (ch.isLetterOrNumber() || ch == QLatin1Char('_'));
+        if (isAsciiWord) {
+            if (++run > 64) return true;
+        } else {
+            run = 0;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 InlineDifference compareInlineText(const QString& textA,
                                    const QString& textB,
                                    const TextCompareOptions& options)
 {
+    if (options.inlineDiffMode == InlineDiffMode::Word
+        && !hasOversizedWordToken(textA)
+        && !hasOversizedWordToken(textB)) {
+        return compareInlineWordTokens(textA, textB, options);
+    }
+
     InlineDifference result;
     int prefix = 0;
     while (prefix < textA.size() && prefix < textB.size()

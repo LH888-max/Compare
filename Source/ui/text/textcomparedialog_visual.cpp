@@ -13,12 +13,15 @@ constexpr int kMaxVisibleInlineRows = 256;
 QColor softModifiedLineBg(const QColor& baseDiffColor, bool dark)
 {
     QColor soft = baseDiffColor;
-    soft.setAlpha(dark ? 145 : 135);
+    soft.setAlpha(dark ? 145 : 115);
     return soft;
 }
 
 QColor highContrastInlineBg(bool minor, bool dark)
 {
+    if (!dark) {
+        return minor ? QColor(214, 233, 255) : QColor(254, 202, 202);
+    }
     return apptheme::diffColor(
         minor ? apptheme::DiffColorRole::MinorDiff : apptheme::DiffColorRole::Different, dark);
 }
@@ -28,7 +31,7 @@ QColor highContrastInlineFg(bool minor, bool dark)
     if (minor) {
         return dark ? QColor(125, 211, 252) : QColor(29, 78, 216);
     }
-    return dark ? QColor(255, 138, 138) : QColor(252, 48, 48);
+    return dark ? QColor(255, 138, 138) : QColor(185, 28, 28);
 }
 
 QVector<quint8> mapSourceEndingsToVisual(const TextPreviewEdit* preview,
@@ -195,7 +198,7 @@ void TextCompareDialog::applyDifferenceHighlights(int row, bool moveCursor)
     int inlineStartA = -1;
     int inlineStartB = -1;
     const QColor differenceBackground = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
-    const QColor differenceText = dark ? QColor(255, 138, 138) : QColor(252, 48, 48);
+    const QColor differenceText = dark ? QColor(255, 138, 138) : QColor(185, 28, 28);
     const QColor minorBackground = apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, dark);
     const QColor minorText = dark ? QColor(125, 211, 252) : QColor(29, 78, 216);
 

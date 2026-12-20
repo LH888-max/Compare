@@ -715,13 +715,37 @@ void TextCompareDialog::openRulePresetsDialog()
     if (isComparisonRunning()) {
         return;
     }
-    TextRulePresetsDialog dlg(ignoreRegexEdit_->text(), this);
+    TextRulePresetsDialog::GrammarImportanceConfig cfg;
+    cfg.ignoreComments = ignoreCommentsCheck_->isChecked();
+    cfg.ignoreStrings = ignoreStrings_;
+    cfg.ignoreNumbers = ignoreNumbers_;
+    cfg.ignoreIdentifiers = ignoreIdentifiers_;
+    cfg.ignorePreprocessor = ignorePreprocessor_;
+    const QString leftP = pathText(leftEdit_).trimmed();
+    const QString rightP = pathText(rightEdit_).trimmed();
+    textlexer::Language lang = textlexer::detectLanguage(leftP);
+    if (lang == textlexer::Language::Plain) lang = textlexer::detectLanguage(rightP);
+    TextRulePresetsDialog dlg(ignoreRegexEdit_->text(), this, cfg, lang);
     if (dlg.exec() != QDialog::Accepted) {
         return;
     }
     const QString updated = dlg.resultPatternString();
-    if (updated != ignoreRegexEdit_->text()) {
+    const auto nextCfg = dlg.grammarConfig();
+    const bool changed = (updated != ignoreRegexEdit_->text())
+        || (nextCfg.ignoreComments != ignoreCommentsCheck_->isChecked())
+        || (nextCfg.ignoreStrings != ignoreStrings_)
+        || (nextCfg.ignoreNumbers != ignoreNumbers_)
+        || (nextCfg.ignoreIdentifiers != ignoreIdentifiers_)
+        || (nextCfg.ignorePreprocessor != ignorePreprocessor_);
+    if (changed) {
         ignoreRegexEdit_->setText(updated);
+        ignoreCommentsCheck_->blockSignals(true);
+        ignoreCommentsCheck_->setChecked(nextCfg.ignoreComments);
+        ignoreCommentsCheck_->blockSignals(false);
+        ignoreStrings_ = nextCfg.ignoreStrings;
+        ignoreNumbers_ = nextCfg.ignoreNumbers;
+        ignoreIdentifiers_ = nextCfg.ignoreIdentifiers;
+        ignorePreprocessor_ = nextCfg.ignorePreprocessor;
         emit sessionStateChanged();
         if (inlineEditing_) {
             recompareInlineText();
@@ -919,6 +943,20 @@ void TextCompareDialog::setupEncodingControls(QMenu* fileMenu,
     }
 }
 
+void TextCompareDialog::updateRulerFormatLabels()
+{
+    const QString leftPath = pathText(leftEdit_).trimmed();
+    const QString rightPath = pathText(rightEdit_).trimmed();
+    if (leftRulerFormatLabel_) {
+        leftRulerFormatLabel_->setText(rulerFormatText(leftPath, leftEncodingOverride_));
+        leftRulerFormatLabel_->setToolTip(leftRulerFormatLabel_->text());
+    }
+    if (rightRulerFormatLabel_) {
+        rightRulerFormatLabel_->setText(rulerFormatText(rightPath, rightEncodingOverride_));
+        rightRulerFormatLabel_->setToolTip(rightRulerFormatLabel_->text());
+    }
+}
+
 void TextCompareDialog::refreshEncodingLabels()
 {
     const QString leftPath = pathText(leftEdit_).trimmed();
@@ -933,6 +971,7 @@ void TextCompareDialog::refreshEncodingLabels()
         encodingLabel_->setText(encodingCapsuleText(
             leftPath, rightPath, leftEncodingOverride_, rightEncodingOverride_));
     }
+    updateRulerFormatLabels();
 }
 
 void TextCompareDialog::setEncodingOverride(int sideMask, const QString& encodingKey)

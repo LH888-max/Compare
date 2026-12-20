@@ -6,6 +6,7 @@
 
 #include "asynctaskhost.h"
 #include "apptheme.h"
+#include "diffoverviewwidget.h"
 #include "printbus.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
@@ -377,7 +378,8 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
 
     conflictTable_->setColumnCount(3);
     conflictTable_->setHorizontalHeaderLabels(QStringList()
-        << text("冲突") << text("基准行范围") << text("结果行范围"));
+        << text("冲突序号") << text("基准行范围") << text("结果行范围"));
+    conflictTable_->verticalHeader()->setVisible(false);
     conflictTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
     conflictTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
     conflictTable_->setColumnWidth(0, 88);
@@ -385,15 +387,15 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     conflictTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
     conflictTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
     conflictTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    conflictTable_->setMaximumHeight(96);
+    conflictTable_->setMaximumHeight(84);
     conflictTable_->hide();
 
     sourceSplitter_ = new QSplitter(Qt::Horizontal, this);
     sourceSplitter_->setObjectName(QStringLiteral("mergeSourceSplitter"));
     sourceSplitter_->setChildrenCollapsible(false);
-    sourceSplitter_->addWidget(sourcePane(QString(), leftPreview_, sourceSplitter_));
-    sourceSplitter_->addWidget(sourcePane(QString(), basePreview_, sourceSplitter_));
-    sourceSplitter_->addWidget(sourcePane(QString(), rightPreview_, sourceSplitter_));
+    sourceSplitter_->addWidget(sourcePane(text("左侧修改 (L)"), leftPreview_, sourceSplitter_));
+    sourceSplitter_->addWidget(sourcePane(text("基准文件 (B)"), basePreview_, sourceSplitter_));
+    sourceSplitter_->addWidget(sourcePane(text("右侧修改 (R)"), rightPreview_, sourceSplitter_));
     sourceSplitter_->setStretchFactor(0, 1);
     sourceSplitter_->setStretchFactor(1, 1);
     sourceSplitter_->setStretchFactor(2, 1);
@@ -415,7 +417,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
-    sessionContentLayout->setSpacing(4);
+    sessionContentLayout->setSpacing(3);
     findBar_ = new TextFindBar(sessionContent);
     findBar_->setObjectName(QStringLiteral("mergeFindBar"));
     findBar_->setCustomScopes({
@@ -428,7 +430,42 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     sessionContentLayout->addWidget(findBar_);
     sessionContentLayout->addWidget(conflictActionsWidget_);
     sessionContentLayout->addWidget(conflictTable_);
-    sessionContentLayout->addWidget(contentSplitter_, 1);
+
+    QWidget* mergeBody = new QWidget(sessionContent);
+    mergeBody->setObjectName(QStringLiteral("mergeBodyContainer"));
+    QHBoxLayout* mergeBodyLayout = new QHBoxLayout(mergeBody);
+    mergeBodyLayout->setContentsMargins(0, 0, 0, 0);
+    mergeBodyLayout->setSpacing(1);
+    mergeOverview_ = new DiffOverviewWidget(mergeBody);
+    mergeOverview_->setObjectName(QStringLiteral("mergeDifferenceOverview"));
+    mergeOverview_->setAccessibleName(text("三方合并差异概览"));
+    mergeOverview_->setToolTip(text("全局差异与冲突概览：点击可直接跳转至对应合并区块"));
+    mergeOverview_->setFixedWidth(34);
+    mergeOverview_->setProperty("textOverviewLineBased", true);
+    mergeOverview_->setDifferenceColors(QColor(220, 38, 38), QColor(37, 99, 235));
+    mergeOverview_->showMarker(true);
+    connect(mergeOverview_, &DiffOverviewWidget::differenceActivated, this, [this](int idx) {
+        if (idx >= 0 && idx < overviewSectionBlocks_.size()) {
+            const int blk = overviewSectionBlocks_.at(idx);
+            const QTextBlock b = outputEdit_->document()->findBlockByNumber(blk);
+            if (b.isValid()) {
+                outputEdit_->setTextCursor(QTextCursor(b));
+                outputEdit_->centerCursor();
+                outputEdit_->setFocus();
+            }
+        }
+    });
+    connect(mergeOverview_, &DiffOverviewWidget::logicalOffsetActivated, this, [this](quint64 line0) {
+        const int blk = qBound(0, static_cast<int>(line0), qMax(0, outputEdit_->document()->blockCount() - 1));
+        const QTextBlock b = outputEdit_->document()->findBlockByNumber(blk);
+        if (b.isValid()) {
+            outputEdit_->setTextCursor(QTextCursor(b));
+            outputEdit_->centerCursor();
+        }
+    });
+    mergeBodyLayout->addWidget(mergeOverview_);
+    mergeBodyLayout->addWidget(contentSplitter_, 1);
+    sessionContentLayout->addWidget(mergeBody, 1);
 
     auto* sessionHeader = new workflowux::CompareShellHeader(options, paths, this);
     sessionHeader->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);

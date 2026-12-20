@@ -989,4 +989,126 @@ QString stripComments(Language lang, const QString& line, LexState* state)
     return out;
 }
 
+QVector<GrammarSpan> findIgnoredGrammarSpans(Language lang,
+                                             const QString& line,
+                                             unsigned int ignoreMask,
+                                             LexState inState,
+                                             LexState* outState)
+{
+    QVector<GrammarSpan> spans;
+    const int n = line.size();
+    if (ignoreMask == GrammarIgnoreNone || n == 0) {
+        if (outState) *outState = inState;
+        return spans;
+    }
+
+    const Language lexLang = (lang == Language::Plain) ? Language::Cpp : lang;
+    LexState nextState = inState;
+    const QVector<Token> tokens = lexLine(lexLang, line, inState, &nextState);
+    if (outState) *outState = nextState;
+
+    QVector<bool> covered(n, false);
+    QVector<bool> ignored(n, false);
+
+    if ((ignoreMask & GrammarIgnorePreprocessor) != 0u
+        && (lang == Language::Cpp || lang == Language::Plain)) {
+        int first = 0;
+        while (first < n && (line.at(first) == QLatin1Char(' ') || line.at(first) == QLatin1Char('\t'))) {
+            ++first;
+        }
+        if (first < n && line.at(first) == QLatin1Char('#') && isCPreprocessorHash(line, first)) {
+            spans.append(GrammarSpan{ first, n - first });
+            return spans;
+        }
+    }
+
+    for (const Token& tok : tokens) {
+        const int s = qMax(0, tok.start);
+        const int e = qMin(n, tok.start + tok.length);
+        for (int p = s; p < e; ++p) covered[p] = true;
+        bool match = false;
+        if (tok.kind == TokenKind::Comment && (ignoreMask & GrammarIgnoreComments)) match = true;
+        else if (tok.kind == TokenKind::String && (ignoreMask & GrammarIgnoreStrings)) match = true;
+        else if (tok.kind == TokenKind::Number && (ignoreMask & GrammarIgnoreNumbers)) match = true;
+        else if (tok.kind == TokenKind::Accent && (ignoreMask & GrammarIgnorePreprocessor)) match = true;
+        if (match) {
+            for (int p = s; p < e; ++p) ignored[p] = true;
+        }
+    }
+
+    if ((ignoreMask & GrammarIgnoreIdentifiers) != 0u) {
+        int i = 0;
+        while (i < n) {
+            if (!covered[i] && isIdentStart(line.at(i)) && isWordBoundaryBefore(line, i)) {
+                int p = i + 1;
+                while (p < n && !covered[p] && isIdentPart(line.at(p))) ++p;
+                for (int k = i; k < p; ++k) ignored[k] = true;
+                i = p;
+                continue;
+            }
+            ++i;
+        }
+    }
+
+    int runStart = -1;
+    for (int i = 0; i < n; ++i) {
+        if (ignored[i]) {
+            if (runStart < 0) runStart = i;
+        } else if (runStart >= 0) {
+            spans.append(GrammarSpan{ runStart, i - runStart });
+            runStart = -1;
+        }
+    }
+    if (runStart >= 0) {
+        spans.append(GrammarSpan{ runStart, n - runStart });
+    }
+    return spans;
+}
+
+QString stripIgnoredGrammar(Language lang,
+                            const QString& line,
+                            unsigned int ignoreMask,
+                            LexState* state)
+{
+    if (ignoreMask == GrammarIgnoreNone) return line;
+    if (ignoreMask == GrammarIgnoreComments) {
+        return stripComments(lang, line, state);
+    }
+    const LexState inState = state ? *state : LexState::Normal;
+    LexState nextState = inState;
+    QString work = line;
+    if ((ignoreMask & GrammarIgnoreComments) != 0u) {
+        work = stripComments(lang, work, &nextState);
+        if (state) *state = nextState;
+        const unsigned int restMask = ignoreMask & ~static_cast<unsigned int>(GrammarIgnoreComments);
+        if (restMask == GrammarIgnoreNone || work.isEmpty()) return work;
+        const QVector<GrammarSpan> spans = findIgnoredGrammarSpans(lang, work, restMask, LexState::Normal, nullptr);
+        if (spans.isEmpty()) return work;
+        QString out;
+        out.reserve(work.size());
+        int cursor = 0;
+        for (const GrammarSpan& sp : spans) {
+            if (sp.start > cursor) out.append(work.mid(cursor, sp.start - cursor));
+            out.append(QChar(0x1F));
+            cursor = sp.start + sp.length;
+        }
+        if (cursor < work.size()) out.append(work.mid(cursor));
+        return out;
+    }
+
+    const QVector<GrammarSpan> spans = findIgnoredGrammarSpans(lang, work, ignoreMask, inState, &nextState);
+    if (state) *state = nextState;
+    if (spans.isEmpty()) return work;
+    QString out;
+    out.reserve(work.size());
+    int cursor = 0;
+    for (const GrammarSpan& sp : spans) {
+        if (sp.start > cursor) out.append(work.mid(cursor, sp.start - cursor));
+        out.append(QChar(0x1F));
+        cursor = sp.start + sp.length;
+    }
+    if (cursor < work.size()) out.append(work.mid(cursor));
+    return out;
+}
+
 } // namespace textlexer
