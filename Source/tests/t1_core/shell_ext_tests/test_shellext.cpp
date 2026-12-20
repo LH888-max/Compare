@@ -108,9 +108,12 @@ int wmain(int argc, wchar_t* argv[])
         std::filesystem::temp_directory_path() / (std::wstring(L"CompareShellExtTest_") + guidBuf);
     std::filesystem::create_directories(tempRoot);
 
-    const std::wstring fileLeft = createTempFile(tempRoot / L"左侧 配置 文件.txt", "left");
-    const std::wstring fileRight = createTempFile(tempRoot / L"右侧 配置 文件.txt", "right");
-    const std::wstring fileBase = createTempFile(tempRoot / L"基准 配置 文件.txt", "base");
+    const std::wstring fileLeft =
+        shell_ext::normalizeLocalPath(createTempFile(tempRoot / L"左侧 配置 文件.txt", "left"));
+    const std::wstring fileRight =
+        shell_ext::normalizeLocalPath(createTempFile(tempRoot / L"右侧 配置 文件.txt", "right"));
+    const std::wstring fileBase =
+        shell_ext::normalizeLocalPath(createTempFile(tempRoot / L"基准 配置 文件.txt", "base"));
     const auto dirLeftPath = tempRoot / L"目录 甲";
     const auto dirRightPath = tempRoot / L"目录 乙";
     std::filesystem::create_directories(dirLeftPath);

@@ -64,6 +64,15 @@ std::wstring normalizeLocalPath(const std::wstring& path)
         return std::wstring();
     }
     buffer.resize(written);
+    const DWORD longRequired = GetLongPathNameW(buffer.c_str(), nullptr, 0);
+    if (longRequired > 0) {
+        std::wstring longBuf(longRequired, L'\0');
+        const DWORD longWritten = GetLongPathNameW(buffer.c_str(), longBuf.data(), longRequired);
+        if (longWritten > 0 && longWritten < longRequired) {
+            longBuf.resize(longWritten);
+            buffer = std::move(longBuf);
+        }
+    }
     std::replace(buffer.begin(), buffer.end(), L'/', L'\\');
     if (isDriveRoot(buffer)) {
         buffer[2] = L'\\';
