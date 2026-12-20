@@ -231,7 +231,8 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Interactive);
         view->setColumnWidth(2, 108);
-        view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+        view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Interactive);
+        view->setColumnWidth(3, 240);
         view->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Interactive);
         view->setColumnWidth(4, 108);
         view->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
