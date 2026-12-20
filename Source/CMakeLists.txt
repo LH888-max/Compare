@@ -275,10 +275,14 @@ target_link_libraries(bfc_infrastructure
 # --- Layer 5: bfc_application (headless CLI & workflow orchestration) ---
 
 add_library(bfc_application STATIC
+    src/cliautomation.cpp
+    src/cliautomation.h
     src/commandline.cpp
     src/commandline.h
     src/commandline_internal.h
     src/commandline_modes.cpp
+    src/scriptengine.cpp
+    src/scriptengine.h
     src/workflowrouter.cpp
     src/workflowrouter.h
 )
@@ -730,6 +734,8 @@ target_link_libraries(test_xlsx_adapter PRIVATE bfc_qxlsx)
 # T1 Application / CLI tests (verified zero Widgets/QML linkage)
 add_bfc_test(tests/t1_core/commandline_tests test_commandline commandline bfc_application)
 add_bfc_test(tests/t1_core/cli_process_tests test_cli_process cli_process bfc_application)
+add_bfc_test(tests/t1_core/script_engine_tests test_scriptengine scriptengine bfc_application)
+add_dependencies(test_scriptengine Compare)
 
 # T2 Isolated Module UI tests (each links ONLY its own module + bfc_ui_test_support)
 add_bfc_test(tests/t2_ui/binary_ui_tests test_binarycomparepage binarycomparepage bfc_ui_binary)

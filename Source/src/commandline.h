@@ -11,7 +11,8 @@ enum ExitCode {
     EqualExit = 0,
     DifferentExit = 1,
     ErrorExit = 2,
-    CanceledExit = 3
+    CanceledExit = 3,
+    ConflictExit = 4
 };
 
 bool isCliRequest(int argc, char* argv[]);
