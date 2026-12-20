@@ -469,9 +469,9 @@ int main(int argc, char* argv[])
     failures += !require(multiPosition && multiPosition->text() == QStringLiteral("冲突 1 / 2")
                          && multiPrevious && multiPrevious->isEnabled()
                          && multiNext && multiNext->isEnabled()
-                         && multiNext->mapTo(&multiDialog, QPoint(0, 0)).x()
-                                < multiPrevious->mapTo(&multiDialog, QPoint(0, 0)).x(),
-                         "two conflicts should expose next then previous navigation");
+                         && multiPrevious->mapTo(&multiDialog, QPoint(0, 0)).x()
+                                < multiNext->mapTo(&multiDialog, QPoint(0, 0)).x(),
+                         "two conflicts should expose previous then next navigation");
     if (multiNext) multiNext->click();
     failures += !require(multiPosition->text() == QStringLiteral("冲突 2 / 2"),
                          "next conflict should advance the current position");

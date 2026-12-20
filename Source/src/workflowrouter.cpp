@@ -21,7 +21,8 @@ QString routeFiles(const QString& leftPath, const QString& rightPath)
         }
         if (wf == QLatin1String("table")) {
             const QString ext = QFileInfo(routeLeft).suffix().toLower();
-            if (ext != QLatin1String("xlsx")) {
+            if (ext != QLatin1String("xlsx") && ext != QLatin1String("xlsm")
+                && ext != QLatin1String("ods")) {
                 return QStringLiteral("text");
             }
         }

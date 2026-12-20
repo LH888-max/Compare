@@ -112,6 +112,24 @@ public:
         endResetModel();
     }
 
+    int totalDifferenceCount() const
+    {
+        int total = 0;
+        for (const auto& bucket : buckets_) {
+            total += bucket.diffCount;
+        }
+        return total;
+    }
+
+    int visibleDifferenceCount() const
+    {
+        int count = 0;
+        for (const auto& row : rows_) {
+            if (!row.isGroupHeader && !row.equal) ++count;
+        }
+        return count;
+    }
+
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override
     {
         if (!result_ || !index.isValid() || index.row() < 0

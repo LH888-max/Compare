@@ -16,6 +16,7 @@ public:
     void setDifferences(const QVector<bincompare::DifferenceRange>& differences,
                         const bincompare::CompareOptions& options,
                         quint64 totalBytes);
+    void setOverviewBins(const QVector<quint8>& bins, quint64 totalBytes);
     void clearDifferences();
     void setBookmarks(const QVector<quint64>& bookmarks);
     void clearBookmarks();
@@ -48,6 +49,7 @@ private:
     quint64 topLogicalOffset(int top) const;
 
     QVector<bincompare::DifferenceRange> differences_;
+    QVector<quint8> overviewBins_;
     QVector<quint64> bookmarks_;
     bincompare::CompareOptions options_;
     quint64 totalBytes_;

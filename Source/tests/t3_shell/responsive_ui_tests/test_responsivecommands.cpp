@@ -766,11 +766,11 @@ void ResponsiveCommandsTests::keyboardAccess()
             QAbstractButton* next = workflow.window->findChild<QAbstractButton*>(nextName);
             QAbstractButton* previous = workflow.window->findChild<QAbstractButton*>(previousName);
             QVERIFY(next != 0 && previous != 0);
-            QVERIFY2(next->isVisible() && previous->isVisible()
-                         && next->mapTo(workflow.window, QPoint(0, 0)).x()
-                                < previous->mapTo(workflow.window, QPoint(0, 0)).x(),
+            QVERIFY2(previous->isVisible() && next->isVisible()
+                         && previous->mapTo(workflow.window, QPoint(0, 0)).x()
+                                < next->mapTo(workflow.window, QPoint(0, 0)).x(),
                      qPrintable(workflow.name
-                                + QStringLiteral(" should place next before previous")));
+                                + QStringLiteral(" should place previous before next")));
             QVERIFY2(!next->isEnabled() && !previous->isEnabled(),
                      qPrintable(workflow.name
                                 + QStringLiteral(" empty navigation should be disabled")));

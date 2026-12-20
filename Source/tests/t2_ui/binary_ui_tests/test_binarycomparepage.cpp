@@ -3,6 +3,7 @@
 #include "hexinspectorbar.h"
 #include "hexsearchbar.h"
 #include "hexviewwidget.h"
+#include "settingsstore.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -39,6 +40,7 @@ private slots:
     void inlineSearchWildcardAndPrefs();
     void navHistoryAndBinaryPatch();
     void v650UnifiedPaintBookmarksAndInspector();
+    void v670OverviewBinsAutoLineBytesAndInspector();
 };
 
 void BinaryComparePageTests::workflowContractAndZoom()
@@ -473,6 +475,61 @@ void BinaryComparePageTests::v650UnifiedPaintBookmarksAndInspector()
     replOneBtn->click();
     QCoreApplication::processEvents();
     QCOMPARE(leftHex->readBytesAt(6, 5), QByteArray("HELLO"));
+}
+
+void BinaryComparePageTests::v670OverviewBinsAutoLineBytesAndInspector()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString pathA = dir.filePath(QStringLiteral("dense_a.bin"));
+    const QString pathB = dir.filePath(QStringLiteral("dense_b.bin"));
+    QByteArray dataA(256 * 1024, char(0x00));
+    QByteArray dataB = dataA;
+    // Create >20 spaced diffs early + diffs near the very end (95%-100%)
+    for (int i = 0; i < 40; ++i) {
+        dataB[i * 128] = char(0xAA);
+    }
+    dataB[dataB.size() - 64] = char(0xFF);
+    dataB[dataB.size() - 1] = char(0xEE);
+    QVERIFY(writeBytes(pathA, dataA));
+    QVERIFY(writeBytes(pathB, dataB));
+
+    // Core engine must keep full-file overview bins even past maxDifferences limit
+    bincompare::CompareOptions opts;
+    opts.maxDifferences = 10;
+    opts.stopAfterMaxDifferences = false;
+    opts.buildFullOverview = true;
+    opts.bufferSize = 64 * 1024;
+    opts.progressIntervalBytes = 64 * 1024;
+    const bincompare::CompareResult res = bincompare::compareFiles(
+        pathA.toUtf8().toStdString(), pathB.toUtf8().toStdString(), opts);
+    QVERIFY(res.ok);
+    QVERIFY(res.maxDifferencesReached);
+    QCOMPARE(res.overviewBins.size(), bincompare::CompareResult::kOverviewBinCount);
+    QVERIFY2(res.overviewBins.back() > 0, "tail overview bin must be marked even after maxDifferences cap");
+
+    settingsstore::writeBinaryBytesPerLine(16);
+    BinaryComparePage page;
+    page.resize(2560, 1100);
+    page.show();
+    QCoreApplication::processEvents();
+    QCOMPARE(page.leftHexView()->bytesPerLine(), 32);
+
+    page.resize(1000, 680);
+    QCoreApplication::processEvents();
+    QCOMPARE(page.leftHexView()->bytesPerLine(), 16);
+
+    page.openPair(pathA, pathB, true);
+    QProgressBar* bar = page.findChild<QProgressBar*>(QStringLiteral("binaryProgressBar"));
+    QVERIFY(bar != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(bar->value(), bar->maximum(), 8000);
+    auto* inspectorValues = page.findChild<QLabel*>(QStringLiteral("hexInspectorValues"));
+    QVERIFY(inspectorValues != nullptr);
+    QVERIFY2(inspectorValues->text().contains(QStringLiteral("i8:"))
+                 && inspectorValues->text().contains(QStringLiteral("UTF-8:")),
+             qPrintable(inspectorValues->text()));
+    // Completed progress bar auto-hides while retaining value() == maximum()
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 1500);
 }
 
 int main(int argc, char* argv[])

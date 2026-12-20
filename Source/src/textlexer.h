@@ -59,9 +59,34 @@ QVector<Token> lexLine(Language lang,
                        LexState inState = LexState::Normal,
                        LexState* outState = nullptr);
 
+enum GrammarIgnoreFlags : unsigned int {
+    GrammarIgnoreNone = 0u,
+    GrammarIgnoreComments = 1u << 0,
+    GrammarIgnoreStrings = 1u << 1,
+    GrammarIgnoreNumbers = 1u << 2,
+    GrammarIgnoreIdentifiers = 1u << 3,
+    GrammarIgnorePreprocessor = 1u << 4
+};
+
+struct GrammarSpan {
+    int start = 0;
+    int length = 0;
+};
+
 QString stripComments(Language lang,
                       const QString& line,
                       LexState* state);
+
+QString stripIgnoredGrammar(Language lang,
+                            const QString& line,
+                            unsigned int ignoreMask,
+                            LexState* state);
+
+QVector<GrammarSpan> findIgnoredGrammarSpans(Language lang,
+                                             const QString& line,
+                                             unsigned int ignoreMask,
+                                             LexState inState = LexState::Normal,
+                                             LexState* outState = nullptr);
 
 } // namespace textlexer
 

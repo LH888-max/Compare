@@ -86,6 +86,8 @@ struct TableCompareOptions {
     QString xlsxSheetName;
     QString leftSheetName;
     QString rightSheetName;
+    bool leftSheetMissing;
+    bool rightSheetMissing;
     int leftHtmlTable;
     int rightHtmlTable;
     int mergeMode;
@@ -137,6 +139,8 @@ TableCompareResult compareTables(
     const TableCompareOptions& options = TableCompareOptions(),
     CancelCallback shouldCancel = CancelCallback(),
     ProgressCallback onProgress = ProgressCallback());
+
+char detectDelimiter(const QString& filePath, char fallback = ',');
 
 QString differenceKindName(DifferenceKind kind);
 

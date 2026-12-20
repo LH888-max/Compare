@@ -237,7 +237,8 @@ private:
     void startOperationPlan(folderoperation::Plan plan,
                             const QString& confirmationText,
                             bool askConfirmation,
-                            bool prepareNewPlan);
+                            bool prepareNewPlan,
+                            bool persistSyncState = false);
     void updateRecoveryButtons();
     void updateSyncButton();
     void refreshTable();
@@ -350,10 +351,13 @@ private:
     QString leftRoot_;
     QString rightRoot_;
     QString pendingPostRefreshStatus_;
+    QString pendingSyncLeftRoot_;
+    QString pendingSyncRightRoot_;
     bool refreshAfterOperation_;
     bool syncPreviewAccepted_;
     bool operationPaused_;
     bool syncFocusedMode_ = false;
+    bool pendingSaveSyncState_ = false;
 };
 
 #endif // FOLDERCOMPAREDIALOG_H

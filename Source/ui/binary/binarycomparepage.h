@@ -177,6 +177,10 @@ public slots:
                        quint64 bytesCompared,
                        const QVector<bincompare::DifferenceRange>& differences);
 
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 signals:
     void inputsChanged();
     void busyChanged();
@@ -198,6 +202,9 @@ private:
     void saveBytesPerLinePreference(int bytesPerLine);
     void saveShowAsciiPreference(bool visible);
     void applyHexFont();
+    void applyAutoLineBytes();
+    int effectiveLineBytes() const;
+    int recommendedLineBytes() const;
     void setRunning(bool running);
     bool buildCompareOptions(bincompare::CompareOptions* options, QString* error) const;
     bool parseU64(const QLineEdit* edit,
@@ -320,6 +327,7 @@ private:
     QElapsedTimer timer_;
 
     QVector<bincompare::DifferenceRange> differences_;
+    QVector<quint8> lastOverviewBins_;
     bincompare::CompareOptions lastOptions_;
     QString lastLeftPath_;
     QString lastRightPath_;
@@ -361,6 +369,7 @@ private:
     bool binaryResultStale_ = false;
     bool binaryUsesEdits_ = false;
     bool restoringState_ = false;
+    bool autoLineBytes_ = true;
     int hexFontSizeOverride_ = 0;
 };
 

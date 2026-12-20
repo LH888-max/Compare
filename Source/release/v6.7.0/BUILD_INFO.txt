@@ -1,0 +1,16 @@
+Software-Version: v6.7.0
+Build: 20261220_142000
+Release-Dir: Final_Releases/v6.7.0_20261220_142000
+Installer: Compare_v6.7.0_Setup_x64.exe
+License: GPL-3.0-only (third-party notices in Source/THIRD_PARTY_NOTICES.md)
+Toolchain: MSVC 19.44.35228 (VS 2022 x64) / CMake 4.3.1 / Ninja 1.12.1 / Windows SDK 10.0.26100 / Qt 6.8.3 (win32-msvc) / C++20
+Configure: 5.0s (A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(14/14)+Ratchet(17/17)+LineCeilings verified; all 15 ratchets=0/0; Tests_QtAssertion_Floor=3059>=2847; Tests_RequireAssertion_Floor=1964>=1674; Prod_File_Line_Limits=300 files<=1200 / 0 legacy ceilings)
+Build: Release clean build (HEADER_DEPENDENCIES_READY)
+CTest: 55/55 passed (105.55s clean build; 111.63s gate.ps1 -Mode Full)
+QmlLint: QMLLINT_READY
+Install-Audit: 211 files, 125807896 bytes, 25 direct / 19 app-local deps, references=excluded
+RealSamples-CLI: 128/128 passed across all 11 directories (3695/3695 files = 100.0% coverage)
+RealSamples-Desktop-DPI: 24/24 Compare (100%/150% physical Windows desktop, all 11 workflows, stderr=empty) + 9/9 Beyond Compare 5 side-by-side captures + Binary/Hex .bin capture audited
+RevertCheck: PASS (foldersync.cpp P0-A fix verified fail-on-revert / pass-on-restore via test_foldersync)
+Legacy-Guards-SHA256: 75E6F595E2A6B7BA92E81568F894893AD4D1DE8830A15E7719366D6351183B61
+Gate-Script-SHA256: 3FC3A077569895193D31F0E78E64ED62D020E1817340C072EA4B29B0CF1D3EA2

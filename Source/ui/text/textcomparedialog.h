@@ -318,6 +318,7 @@ private:
     void openExportPatchDialog();
     void openApplyPatchDialog();
     void openRulePresetsDialog();
+    void updateRulerFormatLabels();
     void saveManualAlignmentsToJson(QJsonObject* state) const;
     void restoreManualAlignmentsFromJson(const QJsonObject& state);
     void maybeClearAlignForCompare();
@@ -336,6 +337,10 @@ private:
     QCheckBox* ignoreCaseCheck_;
     QCheckBox* compareEolCheck_;
     QCheckBox* ignoreCommentsCheck_;
+    bool ignoreStrings_ = false;
+    bool ignoreNumbers_ = false;
+    bool ignoreIdentifiers_ = false;
+    bool ignorePreprocessor_ = false;
     QCheckBox* orphansImportantCheck_;
     QLineEdit* ignoreRegexEdit_;
     QLineEdit* replacementRulesEdit_;

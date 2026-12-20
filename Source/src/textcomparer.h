@@ -72,6 +72,11 @@ struct InlineAlignment {
     bool truncated;
 };
 
+enum class InlineDiffMode {
+    Word,
+    Character
+};
+
 struct TextCompareOptions {
     TextCompareOptions();
 
@@ -82,6 +87,11 @@ struct TextCompareOptions {
     bool ignoreCase;
     bool compareEol;
     bool ignoreComments;
+    bool ignoreStrings;
+    bool ignoreNumbers;
+    bool ignoreIdentifiers;
+    bool ignorePreprocessor;
+    InlineDiffMode inlineDiffMode;
     bool orphansImportant;
     bool hideMinor;
     QStringList ignorePatterns;

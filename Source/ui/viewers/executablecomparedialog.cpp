@@ -143,6 +143,7 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     model_->setObjectName(QStringLiteral("executableResultsModel"));
     pairedResults_->setModel(model_);
     pairedResults_->setVisibleColumns({0, 1, 3}, {2});
+    pairedResults_->setSplitRatio(62, 38);
     startButton_->setProperty("primaryAction", false);
     cancelButton_->setProperty("dangerAction", true);
     statusLabel_->setProperty("statusRole", true);
@@ -190,8 +191,9 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
 
 
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
+        view->verticalHeader()->setDefaultSectionSize(24);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
-        view->setColumnWidth(0, 210);
+        view->setColumnWidth(0, 290);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);
@@ -498,16 +500,19 @@ void ExecutableCompareDialog::comparisonCompleted(
     populateTable();
     pairedResults_->selectFirstDifference();
     progressBar_->setValue(progressBar_->maximum());
-    const int totalDiffs = result.differences.size()
-        + result.exportDifferences.size()
-        + result.importDifferences.size();
+    const int totalDiffs = model_->totalDifferenceCount();
+    const int visibleDiffs = model_->visibleDifferenceCount();
+    const QString collapsedNote = visibleDiffs < totalDiffs
+        ? text("，当前展开 %1 项").arg(visibleDiffs)
+        : QString();
     statusLabel_->setText(result.equal
                               ? text("版本信息比较完成：所有已读取属性相同。")
-                              : text("版本信息比较完成：发现 %1 项差异（属性 %2、导出 %3、导入 %4）。")
+                              : text("版本信息比较完成：发现 %1 项差异（属性 %2、导出 %3、导入 %4%5）。")
                                     .arg(totalDiffs)
                                     .arg(result.differences.size())
                                     .arg(result.exportDifferences.size())
-                                    .arg(result.importDifferences.size()));
+                                    .arg(result.importDifferences.size())
+                                    .arg(collapsedNote));
 }
 
 void ExecutableCompareDialog::comparisonCanceled()

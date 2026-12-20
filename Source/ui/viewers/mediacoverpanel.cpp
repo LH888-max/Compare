@@ -67,14 +67,18 @@ MediaCoverPanel::MediaCoverPanel(QWidget* parent)
     diffBadgeLabel_->setAlignment(Qt::AlignCenter);
     diffBadgeLabel_->setWordWrap(true);
 
+    leftMetaLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    rightMetaLabel_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     auto* row = new QHBoxLayout(this);
     row->setContentsMargins(10, 6, 10, 6);
     row->setSpacing(12);
-    row->addWidget(leftThumbLabel_);
+    row->addStretch(1);
     row->addWidget(leftMetaLabel_, 1);
+    row->addWidget(leftThumbLabel_);
     row->addWidget(diffBadgeLabel_);
-    row->addWidget(rightMetaLabel_, 1);
     row->addWidget(rightThumbLabel_);
+    row->addWidget(rightMetaLabel_, 1);
+    row->addStretch(1);
 
     clearCovers();
 }

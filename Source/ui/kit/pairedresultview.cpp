@@ -93,26 +93,53 @@ public:
         }
         if (selected || background.style() != Qt::NoBrush) {
             const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
+            const bool hasRowBg = background.style() != Qt::NoBrush
+                && background.color().isValid()
+                && background.color().alpha() > 0;
             const QBrush additionalBrush = view ? view->palette().highlight()
                                                 : adjusted.palette.highlight();
             const QColor additionalText = view ? view->palette().color(QPalette::HighlightedText)
                                                : adjusted.palette.color(QPalette::HighlightedText);
-            const QBrush fill = current ? QBrush(apptheme::accentSoftColor(dark))
-                : selected ? additionalBrush
-                           : background;
+            const QColor accent = apptheme::accentColor(dark);
+            const auto blendTint = [](const QColor& base, const QColor& overlay, qreal ratio) {
+                const qreal t = std::clamp(ratio, 0.0, 1.0);
+                return QColor(
+                    qRound((base.redF() * (1.0 - t) + overlay.redF() * t) * 255.0),
+                    qRound((base.greenF() * (1.0 - t) + overlay.greenF() * t) * 255.0),
+                    qRound((base.blueF() * (1.0 - t) + overlay.blueF() * t) * 255.0));
+            };
+            QBrush fill;
+            if (current) {
+                fill = hasRowBg
+                    ? QBrush(blendTint(background.color(), accent, dark ? 0.22 : 0.14))
+                    : QBrush(apptheme::accentSoftColor(dark));
+            } else if (selected) {
+                fill = hasRowBg
+                    ? QBrush(blendTint(background.color(), accent, dark ? 0.16 : 0.10))
+                    : additionalBrush;
+            } else {
+                fill = background;
+            }
             const bool fillIsDark = fill.color().isValid() && fill.color().lightnessF() < 0.45;
             const QColor textColor = current
-                ? (dark ? QColor(232, 236, 244) : QColor(30, 41, 59))
+                ? (dark ? QColor(238, 242, 248) : QColor(24, 33, 47))
                 : selected
-                    ? additionalText
+                    ? (hasRowBg ? (fillIsDark ? QColor(235, 240, 247) : QColor(24, 33, 47)) : additionalText)
                     : (fillIsDark ? QColor(235, 240, 247) : QColor(24, 33, 47));
             adjusted.palette.setColor(QPalette::Text, textColor);
             adjusted.palette.setColor(QPalette::HighlightedText, textColor);
             painter->fillRect(option.rect, fill);
-            if (current && option.rect.left() <= 1) {
-                painter->fillRect(QRect(option.rect.left(), option.rect.top(),
-                                        3, option.rect.height()),
-                                  apptheme::accentColor(dark));
+            if (current) {
+                QColor focusEdge = accent;
+                focusEdge.setAlpha(dark ? 185 : 150);
+                painter->setPen(focusEdge);
+                painter->drawLine(option.rect.topLeft(), option.rect.topRight());
+                painter->drawLine(option.rect.bottomLeft(), option.rect.bottomRight());
+                if (option.rect.left() <= 1) {
+                    painter->fillRect(QRect(option.rect.left(), option.rect.top(),
+                                            3, option.rect.height()),
+                                      accent);
+                }
             }
             adjusted.backgroundBrush = Qt::NoBrush;
             adjusted.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus);
@@ -358,8 +385,8 @@ PairedResultView::PairedResultView(QWidget* parent)
     QHBoxLayout* navigation = new QHBoxLayout(navRow_);
     navigation->setContentsMargins(0, 0, 0, 0);
     navigation->setSpacing(4);
-    navigation->addWidget(nextButton_);
     navigation->addWidget(previousButton_);
+    navigation->addWidget(nextButton_);
     navigation->addWidget(navigationLabel_);
     navigation->addStretch(1);
 
@@ -591,6 +618,19 @@ void PairedResultView::setCenterWidget(QWidget* widget)
     splitter_->setStretchFactor(2, 1);
 }
 
+void PairedResultView::setSplitRatio(int leftWeight, int rightWeight)
+{
+    if (!splitter_ || leftWeight <= 0 || rightWeight <= 0) return;
+    const int rightIdx = centerWidget_ ? 2 : 1;
+    splitter_->setStretchFactor(0, leftWeight);
+    splitter_->setStretchFactor(rightIdx, rightWeight);
+    if (centerWidget_) {
+        splitter_->setSizes({leftWeight * 100, centerWidget_->width(), rightWeight * 100});
+    } else {
+        splitter_->setSizes({leftWeight * 100, rightWeight * 100});
+    }
+}
+
 void PairedResultView::attachNav(ResponsiveCommandBar* bar)
 {
     if (!bar) {
@@ -603,11 +643,11 @@ void PairedResultView::attachNav(ResponsiveCommandBar* bar)
     }
     navRow_->hide();
     titleRow_->hide();
-    bar->addButton(nextButton_, ResponsiveCommandBar::Essential, text("下一处"));
     bar->addButton(previousButton_, ResponsiveCommandBar::Essential, text("上一处"));
+    bar->addButton(nextButton_, ResponsiveCommandBar::Essential, text("下一处"));
     bar->addAuxiliaryWidget(navigationLabel_, ResponsiveCommandBar::Secondary);
-    workflowux::setShellAction(nextButton_, workflowux::ShellNextDifference);
     workflowux::setShellAction(previousButton_, workflowux::ShellPreviousDifference);
+    workflowux::setShellAction(nextButton_, workflowux::ShellNextDifference);
 }
 
 QTableView* PairedResultView::leftView() const { return leftView_; }

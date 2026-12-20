@@ -12,6 +12,7 @@
 #include <QEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
@@ -705,6 +706,15 @@ void ImageCompareDialog::updateRegionState()
                 .arg(region.width()).arg(region.height())
                 .arg(differenceRegionBlockWidth_).arg(differenceRegionBlockHeight_));
     }
+    if (regionList_) {
+        const QSignalBlocker blocker(regionList_);
+        if (currentRegionIndex_ >= 0 && currentRegionIndex_ < regionList_->count()
+            && regionList_->item(currentRegionIndex_)->flags().testFlag(Qt::ItemIsEnabled)) {
+            regionList_->setCurrentRow(currentRegionIndex_);
+        } else if (currentRegionIndex_ < 0) {
+            regionList_->clearSelection();
+        }
+    }
 }
 
 void ImageCompareDialog::updatePreviewState()
@@ -714,6 +724,13 @@ void ImageCompareDialog::updatePreviewState()
     setProperty("imageRotationDegrees", rotationDegrees_);
     setProperty("imageFlipHorizontal", flipHorizontal_);
     setProperty("imageFlipVertical", flipVertical_);
+    if (zoomQuickSlider_) {
+        const QSignalBlocker blocker(zoomQuickSlider_);
+        zoomQuickSlider_->setValue(qBound(zoomQuickSlider_->minimum(), zoomPercent_, zoomQuickSlider_->maximum()));
+    }
+    if (zoomQuickValue_) {
+        zoomQuickValue_->setText(fitToWindow_ ? text("适应") : text("%1%").arg(zoomPercent_));
+    }
     previewStateLabel_->setText(
         text("%1；%2°%3%4")
             .arg(fitToWindow_ ? text("适应") : text("%1%").arg(zoomPercent_))

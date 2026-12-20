@@ -42,8 +42,8 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary);
     addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(copyButton_, ResponsiveCommandBar::WideOnly);
-    controls->addButton(nextDifferenceButton_, ResponsiveCommandBar::Essential);
     controls->addButton(previousDifferenceButton_, ResponsiveCommandBar::Essential);
+    controls->addButton(nextDifferenceButton_, ResponsiveCommandBar::Essential);
     addSeparator(ResponsiveCommandBar::Essential);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary);
     controls->addButton(startButton_, ResponsiveCommandBar::Essential);
@@ -248,6 +248,7 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
     topArea->setFixedHeight(128);
     leftMetadataLabel_->setText(fileMetadataText(leftPath));
     rightMetadataLabel_->setText(fileMetadataText(rightPath));
+    updateRulerFormatLabels();
     QWidget* metadataPanel = new QWidget(topArea);
     metadataPanel->setObjectName(QStringLiteral("textFileInfoPanel"));
     QHBoxLayout* metadataLayout = new QHBoxLayout(metadataPanel);
@@ -722,8 +723,8 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
     detailAlignView_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     detailAlignView_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     detailAlignView_->setFont(apptheme::monoFont(9));
-    detailAlignView_->setFixedHeight(48);
-    detailAlignView_->setFrameShape(QFrame::NoFrame);
+    detailAlignView_->setFixedHeight(56);
+    detailAlignView_->setFrameShape(QFrame::StyledPanel);
     detailLayout->addWidget(detailAlignView_);
 
     structuredBadgeLabel_ = new QLabel(this);

@@ -633,6 +633,23 @@ int main(int argc, char* argv[])
                                  "single locked file must produce localized ReadError while keeping result.ok true");
         }
 #endif
+        // v6.7.0-4: .gitignore-grade filtering (negation, ** recursive glob, / root anchor, # comments)
+        {
+            const QStringList giRules = {
+                QStringLiteral("# ignore all logs except important.log"),
+                QStringLiteral("*.log"),
+                QStringLiteral("!important.log"),
+                QStringLiteral("**/cache/**"),
+                QStringLiteral("/dist/")
+            };
+            failures += !require(
+                foldercompare::matchesPatterns(giRules, QStringLiteral("app/debug.log"))
+                    && !foldercompare::matchesPatterns(giRules, QStringLiteral("app/important.log"))
+                    && foldercompare::matchesPatterns(giRules, QStringLiteral("a/b/cache/x/y.bin"))
+                    && foldercompare::matchesPatterns(giRules, QStringLiteral("dist/out.exe"))
+                    && !foldercompare::matchesPatterns(giRules, QStringLiteral("pkg/dist/out.exe")),
+                ".gitignore rules must support negation (!), recursive ** globs, root / anchoring, and # comments");
+        }
     }
 
     if (failures == 0) {

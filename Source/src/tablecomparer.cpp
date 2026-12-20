@@ -8,6 +8,7 @@
 #include <QSet>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <functional>
 #include <limits>
 
@@ -28,8 +29,12 @@ using detail::fieldText;
 using detail::fieldsEqual;
 using detail::fieldsPreview;
 using detail::fillBuffer;
+using detail::findKeyResync;
 using detail::findResync;
+using detail::fieldsEquivalent;
 using detail::isIgnoredColumn;
+using detail::keyToleranceActive;
+using detail::keysEquivalent;
 using detail::normalizedField;
 using detail::text;
 
@@ -57,6 +62,8 @@ TableCompareOptions::TableCompareOptions()
       xlsxSheetName(),
       leftSheetName(),
       rightSheetName(),
+      leftSheetMissing(false),
+      rightSheetMissing(false),
       leftHtmlTable(0),
       rightHtmlTable(0),
       mergeMode(1),
@@ -65,7 +72,7 @@ TableCompareOptions::TableCompareOptions()
       sortMemoryBytes(64ll * 1024ll * 1024ll),
       lookaheadRecords(16),
       maxRecordBytes(1024ll * 1024ll),
-      maxDifferences(10000),
+      maxDifferences(100000),
       maxEqualRows(0),
       stopAfterMaxDifferences(true)
 {
@@ -107,6 +114,117 @@ QString differenceKindName(DifferenceKind kind)
     return QString();
 }
 
+char detectDelimiter(const QString& filePath, char fallback)
+{
+    const QString suffix = QFileInfo(filePath).suffix().toLower();
+    if (suffix == QStringLiteral("tsv") || suffix == QStringLiteral("tab")) {
+        return '\t';
+    }
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return fallback;
+    }
+    const QByteArray raw = file.read(65536);
+    if (raw.isEmpty()) {
+        return fallback;
+    }
+    QString sample;
+    if (raw.size() >= 2 && static_cast<unsigned char>(raw.at(0)) == 0xFF
+        && static_cast<unsigned char>(raw.at(1)) == 0xFE) {
+        sample = QString::fromUtf16(
+            reinterpret_cast<const char16_t*>(raw.constData() + 2),
+            (raw.size() - 2) / 2);
+    } else if (raw.size() >= 2 && static_cast<unsigned char>(raw.at(0)) == 0xFE
+               && static_cast<unsigned char>(raw.at(1)) == 0xFF) {
+        QByteArray swapped = raw.mid(2);
+        for (int i = 0; i + 1 < swapped.size(); i += 2) {
+            std::swap(swapped[i], swapped[i + 1]);
+        }
+        sample = QString::fromUtf16(
+            reinterpret_cast<const char16_t*>(swapped.constData()),
+            swapped.size() / 2);
+    } else {
+        // Delimiter candidates (',', ';', '\t', '|', '"', '\r', '\n') are ASCII bytes
+        // identical in UTF-8, GBK/GB18030, and Windows-1252.
+        sample = QString::fromLatin1(raw);
+    }
+
+    static const char candidates[4] = {',', ';', '\t', '|'};
+    int counts[4][16] = {};
+    int lineCount = 0;
+    bool inQuote = false;
+    bool lineHasContent = false;
+    int lineCounts[4] = {};
+    const auto flushLine = [&]() {
+        if (!lineHasContent || lineCount >= 16) return;
+        for (int c = 0; c < 4; ++c) counts[c][lineCount] = lineCounts[c];
+        ++lineCount;
+        lineHasContent = false;
+        for (int c = 0; c < 4; ++c) lineCounts[c] = 0;
+    };
+    for (int i = 0; i < sample.size() && lineCount < 16; ++i) {
+        const QChar ch = sample.at(i);
+        if (ch == QLatin1Char('"')) {
+            if (inQuote && i + 1 < sample.size() && sample.at(i + 1) == QLatin1Char('"')) {
+                ++i;
+            } else {
+                inQuote = !inQuote;
+            }
+            lineHasContent = true;
+            continue;
+        }
+        if (!inQuote && (ch == QLatin1Char('\n') || ch == QLatin1Char('\r'))) {
+            flushLine();
+            continue;
+        }
+        if (!ch.isSpace()) lineHasContent = true;
+        if (!inQuote) {
+            for (int c = 0; c < 4; ++c) {
+                if (ch.unicode() == static_cast<ushort>(candidates[c])) {
+                    ++lineCounts[c];
+                    break;
+                }
+            }
+        }
+    }
+    flushLine();
+    if (lineCount == 0) return fallback;
+
+    char best = fallback;
+    double bestScore = 0.0;
+    for (int c = 0; c < 4; ++c) {
+        int positiveLines = 0;
+        int total = 0;
+        int minPos = 0;
+        int maxPos = 0;
+        for (int l = 0; l < lineCount; ++l) {
+            const int v = counts[c][l];
+            total += v;
+            if (v > 0) {
+                if (positiveLines == 0) minPos = maxPos = v;
+                else {
+                    minPos = qMin(minPos, v);
+                    maxPos = qMax(maxPos, v);
+                }
+                ++positiveLines;
+            }
+        }
+        if (total == 0) continue;
+        // Require majority of sampled lines to share the delimiter when >= 2 lines exist.
+        if (lineCount >= 2 && positiveLines * 2 < lineCount) continue;
+        const double coverage = static_cast<double>(positiveLines) / lineCount;
+        const double avg = static_cast<double>(total) / positiveLines;
+        const double spreadPenalty = 1.0 / (1.0 + (maxPos - minPos) * 0.35);
+        double score = coverage * coverage * spreadPenalty * (1.0 + qMin(avg, 64.0) * 0.05);
+        if (candidates[c] == fallback) score += 0.001;
+        if (score > bestScore) {
+            bestScore = score;
+            best = candidates[c];
+        }
+    }
+    return best;
+}
+
 TableCompareResult compareTables(const QString& pathA,
                                  const QString& pathB,
                                  const TableCompareOptions& options,
@@ -139,6 +257,8 @@ TableCompareResult compareTables(const QString& pathA,
         return result;
     }
     const QVector<int> keyColumns = effectiveKeyColumns(options);
+    const bool tolerantKeys = !keyColumns.isEmpty()
+        && keyToleranceActive(keyColumns, options);
     if (options.sortByKeyColumns && keyColumns.isEmpty()) {
         result.error = text("按关键列外部排序需要至少一个关键列。");
         return result;
@@ -462,6 +582,130 @@ TableCompareResult compareTables(const QString& pathA,
             }
         }
 
+        if (tolerantKeys) {
+            const int window = qMax(1, options.lookaheadRecords + 1);
+            QVector<TableRecord> leftRecords;
+            QVector<TableRecord> rightRecords;
+            bool leftAtEnd = leftRun == 0;
+            bool rightAtEnd = rightRun == 0;
+            const auto fillBuffers = [&]() -> bool {
+                while (!leftAtEnd && leftRecords.size() < window) {
+                    TableRecord record;
+                    bool atEnd = false;
+                    if (!leftRun->read(&record, &atEnd, &result.error)) {
+                        return false;
+                    }
+                    leftAtEnd = atEnd;
+                    if (!atEnd) {
+                        leftRecords.append(record);
+                    }
+                }
+                while (!rightAtEnd && rightRecords.size() < window) {
+                    TableRecord record;
+                    bool atEnd = false;
+                    if (!rightRun->read(&record, &atEnd, &result.error)) {
+                        return false;
+                    }
+                    rightAtEnd = atEnd;
+                    if (!atEnd) {
+                        rightRecords.append(record);
+                    }
+                }
+                return true;
+            };
+            if (!fillBuffers()) {
+                delete leftRun;
+                delete rightRun;
+                updateProgress();
+                return result;
+            }
+
+            quint64 recordsCompared = 0;
+            while ((!leftRecords.isEmpty() || !rightRecords.isEmpty())
+                   && !(result.maxDifferencesReached && options.stopAfterMaxDifferences)) {
+                if (shouldCancel && shouldCancel()) {
+                    result.canceled = true;
+                    delete leftRun;
+                    delete rightRun;
+                    updateProgress();
+                    return result;
+                }
+                if (leftRecords.isEmpty()) {
+                    appendDifference(RightOnly, 0, &rightRecords.first());
+                    rightRecords.removeFirst();
+                } else if (rightRecords.isEmpty()) {
+                    appendDifference(LeftOnly, &leftRecords.first(), 0);
+                    leftRecords.removeFirst();
+                } else if (keysEquivalent(leftRecords.first(), rightRecords.first(),
+                                          keyColumns, options)) {
+                    if (!fieldsEqual(leftRecords.first().fields, rightRecords.first().fields,
+                                     options)) {
+                        appendDifference(Modified, &leftRecords.first(), &rightRecords.first());
+                    } else {
+                        appendEqual(&leftRecords.first(), &rightRecords.first());
+                    }
+                    leftRecords.removeFirst();
+                    rightRecords.removeFirst();
+                } else {
+                    int leftIndex = -1;
+                    int rightIndex = -1;
+                    if (findKeyResync(leftRecords, rightRecords, keyColumns, options,
+                                      &leftIndex, &rightIndex)) {
+                        // Emit the unmatched prefix in key order; the matched heads
+                        // remain and pair on the next iteration.
+                        int remainingLeft = leftIndex;
+                        int remainingRight = rightIndex;
+                        while (remainingLeft > 0 || remainingRight > 0) {
+                            if (remainingLeft == 0) {
+                                appendDifference(RightOnly, 0, &rightRecords.first());
+                                rightRecords.removeFirst();
+                                --remainingRight;
+                            } else if (remainingRight == 0
+                                       || leftRecords.first().matchKey
+                                              <= rightRecords.first().matchKey) {
+                                appendDifference(LeftOnly, &leftRecords.first(), 0);
+                                leftRecords.removeFirst();
+                                --remainingLeft;
+                            } else {
+                                appendDifference(RightOnly, 0, &rightRecords.first());
+                                rightRecords.removeFirst();
+                                --remainingRight;
+                            }
+                            if ((++recordsCompared & 1023ull) == 0) {
+                                updateProgress();
+                            }
+                        }
+                    } else if (leftRecords.first().matchKey
+                               < rightRecords.first().matchKey) {
+                        appendDifference(LeftOnly, &leftRecords.first(), 0);
+                        leftRecords.removeFirst();
+                    } else {
+                        appendDifference(RightOnly, 0, &rightRecords.first());
+                        rightRecords.removeFirst();
+                    }
+                }
+                if ((++recordsCompared & 1023ull) == 0) {
+                    updateProgress();
+                }
+                if (!fillBuffers()) {
+                    delete leftRun;
+                    delete rightRun;
+                    updateProgress();
+                    return result;
+                }
+            }
+            delete leftRun;
+            delete rightRun;
+            updateProgress();
+            if (!inputsUnchanged()) {
+                result.error = text("比较期间表格文件发生变化，请重新比较。");
+                return result;
+            }
+            result.equal = result.progress.differencesFound == 0;
+            result.ok = true;
+            return result;
+        }
+
         TableRecord leftRecord;
         TableRecord rightRecord;
         bool leftAtEnd = leftRun == 0;
@@ -598,7 +842,9 @@ TableCompareResult compareTables(const QString& pathA,
             appendDifference(LeftOnly, &left.first(), 0);
             left.removeFirst();
         } else if (keyColumns.isEmpty()
-                   || left.first().matchKey == right.first().matchKey) {
+                   || (tolerantKeys
+                           ? keysEquivalent(left.first(), right.first(), keyColumns, options)
+                           : left.first().matchKey == right.first().matchKey)) {
             if (!fieldsEqual(left.first().fields, right.first().fields, options)) {
                 appendDifference(Modified, &left.first(), &right.first());
             } else {
@@ -609,7 +855,10 @@ TableCompareResult compareTables(const QString& pathA,
         } else {
             int leftIndex = -1;
             int rightIndex = -1;
-            if (findResync(left, right, &leftIndex, &rightIndex)) {
+            const bool resynced = tolerantKeys
+                ? findKeyResync(left, right, keyColumns, options, &leftIndex, &rightIndex)
+                : findResync(left, right, &leftIndex, &rightIndex);
+            if (resynced) {
                 const int paired = qMin(leftIndex, rightIndex);
                 for (int i = 0; i < paired; ++i) {
                     appendDifference(Modified, &left.at(i), &right.at(i));
@@ -639,5 +888,312 @@ TableCompareResult compareTables(const QString& pathA,
     result.ok = true;
     return result;
 }
+
+namespace detail {
+
+namespace {
+
+qint64 recordMemoryBytes(const TableRecord& record)
+{
+    qint64 bytes = 256 + record.matchKey.size()
+        + static_cast<qint64>(record.key.size() + record.preview.size()) * 2;
+    for (int i = 0; i < record.fields.size(); ++i) {
+        bytes += 32 + record.fields.at(i).size();
+    }
+    return bytes;
+}
+
+bool recordLess(const TableRecord& left, const TableRecord& right)
+{
+    if (left.matchKey != right.matchKey) {
+        return left.matchKey < right.matchKey;
+    }
+    return left.rowNumber < right.rowNumber;
+}
+
+void writeRunRecord(QDataStream* stream, const TableRecord& record)
+{
+    *stream << record.rowNumber
+            << record.offset
+            << record.fields
+            << record.matchKey
+            << record.key
+            << record.preview;
+}
+
+bool writeSortedRun(const QString& path,
+                    QVector<TableRecord>* records,
+                    QString* error)
+{
+    std::sort(records->begin(), records->end(), recordLess);
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        *error = text("无法创建表格排序临时文件：") + file.errorString();
+        return false;
+    }
+    QDataStream stream(&file);
+    stream.setVersion(QDataStream::Qt_5_12);
+    for (int i = 0; i < records->size(); ++i) {
+        writeRunRecord(&stream, records->at(i));
+        if (stream.status() != QDataStream::Ok) {
+            *error = text("写入表格排序临时文件失败：") + file.errorString();
+            return false;
+        }
+    }
+    if (!file.flush() || file.error() != QFile::NoError) {
+        *error = text("刷新表格排序临时文件失败：") + file.errorString();
+        return false;
+    }
+    records->clear();
+    return true;
+}
+
+struct MergeItem {
+    TableRecord record;
+    int readerIndex;
+};
+
+struct MergeItemGreater {
+    bool operator()(const MergeItem& left, const MergeItem& right) const
+    {
+        return recordLess(right.record, left.record);
+    }
+};
+
+bool mergeRunGroup(const QStringList& inputs,
+                   const QString& output,
+                   CancelCallback shouldCancel,
+                   const std::function<void()>& reportProgress,
+                   QString* error,
+                   bool* canceled)
+{
+    QVector<SortedRunReader*> readers;
+    QVector<MergeItem> heap;
+    for (int i = 0; i < inputs.size(); ++i) {
+        SortedRunReader* reader = new SortedRunReader(inputs.at(i));
+        if (!reader->open(error)) {
+            delete reader;
+            for (int j = 0; j < readers.size(); ++j) {
+                delete readers.at(j);
+            }
+            return false;
+        }
+        readers.append(reader);
+        MergeItem item;
+        item.readerIndex = i;
+        bool atEnd = false;
+        if (!reader->read(&item.record, &atEnd, error)) {
+            for (int j = 0; j < readers.size(); ++j) {
+                delete readers.at(j);
+            }
+            return false;
+        }
+        if (!atEnd) {
+            heap.append(item);
+        }
+    }
+    std::make_heap(heap.begin(), heap.end(), MergeItemGreater());
+
+    QFile file(output);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        *error = text("无法创建表格归并临时文件：") + file.errorString();
+        for (int i = 0; i < readers.size(); ++i) {
+            delete readers.at(i);
+        }
+        return false;
+    }
+    QDataStream stream(&file);
+    stream.setVersion(QDataStream::Qt_5_12);
+    quint64 recordsWritten = 0;
+    while (!heap.isEmpty()) {
+        if ((recordsWritten & 1023ull) == 0 && shouldCancel && shouldCancel()) {
+            *canceled = true;
+            for (int i = 0; i < readers.size(); ++i) {
+                delete readers.at(i);
+            }
+            return false;
+        }
+        std::pop_heap(heap.begin(), heap.end(), MergeItemGreater());
+        MergeItem item = heap.takeLast();
+        writeRunRecord(&stream, item.record);
+        if (stream.status() != QDataStream::Ok) {
+            *error = text("写入表格归并临时文件失败：") + file.errorString();
+            for (int i = 0; i < readers.size(); ++i) {
+                delete readers.at(i);
+            }
+            return false;
+        }
+        ++recordsWritten;
+        bool atEnd = false;
+        if (!readers.at(item.readerIndex)->read(&item.record, &atEnd, error)) {
+            for (int i = 0; i < readers.size(); ++i) {
+                delete readers.at(i);
+            }
+            return false;
+        }
+        if (!atEnd) {
+            heap.append(item);
+            std::push_heap(heap.begin(), heap.end(), MergeItemGreater());
+        }
+        if ((recordsWritten & 8191ull) == 0) {
+            reportProgress();
+        }
+    }
+    if (!file.flush() || file.error() != QFile::NoError) {
+        *error = text("刷新表格归并临时文件失败：") + file.errorString();
+        for (int i = 0; i < readers.size(); ++i) {
+            delete readers.at(i);
+        }
+        return false;
+    }
+    file.close();
+    for (int i = 0; i < readers.size(); ++i) {
+        delete readers.at(i);
+    }
+    for (int i = 0; i < inputs.size(); ++i) {
+        QFile::remove(inputs.at(i));
+    }
+    reportProgress();
+    return true;
+}
+
+} // namespace
+
+SortedRunReader::SortedRunReader(const QString& path)
+    : file_(path), stream_(&file_)
+{
+    stream_.setVersion(QDataStream::Qt_5_12);
+}
+
+bool SortedRunReader::open(QString* error)
+{
+    if (!file_.open(QIODevice::ReadOnly)) {
+        *error = text("无法读取表格排序临时文件：") + file_.errorString();
+        return false;
+    }
+    return true;
+}
+
+bool SortedRunReader::read(TableRecord* record, bool* atEnd, QString* error)
+{
+    if (file_.atEnd()) {
+        *atEnd = true;
+        return true;
+    }
+    stream_ >> record->rowNumber
+            >> record->offset
+            >> record->fields
+            >> record->matchKey
+            >> record->key
+            >> record->preview;
+    if (stream_.status() != QDataStream::Ok) {
+        *error = text("表格排序临时文件已损坏或读取失败：") + file_.fileName();
+        return false;
+    }
+    *atEnd = false;
+    return true;
+}
+
+bool buildSortedRuns(DelimitedRecordReader* reader,
+                     const TableCompareOptions& options,
+                     const QVector<int>& columnOrder,
+                     const QVector<int>& keyColumns,
+                     const QString& directory,
+                     const QString& prefix,
+                     CancelCallback shouldCancel,
+                     const std::function<void()>& reportProgress,
+                     QStringList* runs,
+                     QString* error,
+                     bool* canceled)
+{
+    QVector<TableRecord> records;
+    qint64 memoryBytes = 0;
+    quint64 lastProgressBytes = reader->bytesRead();
+    int runIndex = 0;
+    while (true) {
+        if (shouldCancel && shouldCancel()) {
+            *canceled = true;
+            return false;
+        }
+        TableRecord record;
+        if (!readRecord(reader, options, columnOrder, keyColumns, &record, error)) {
+            break;
+        }
+        memoryBytes += recordMemoryBytes(record);
+        records.append(record);
+        if (reader->bytesRead() - lastProgressBytes >= 1024ull * 1024ull) {
+            reportProgress();
+            lastProgressBytes = reader->bytesRead();
+        }
+        if (memoryBytes >= options.sortMemoryBytes) {
+            const QString path = QDir(directory).filePath(
+                prefix + text("_run_%1.bin").arg(runIndex++));
+            if (!writeSortedRun(path, &records, error)) {
+                return false;
+            }
+            runs->append(path);
+            memoryBytes = 0;
+        }
+    }
+    if (reader->canceled()) {
+        *canceled = true;
+        return false;
+    }
+    if (reader->failed()) {
+        *error = reader->error();
+        return false;
+    }
+    if (!error->isEmpty()) {
+        return false;
+    }
+    if (!records.isEmpty()) {
+        const QString path = QDir(directory).filePath(
+            prefix + text("_run_%1.bin").arg(runIndex));
+        if (!writeSortedRun(path, &records, error)) {
+            return false;
+        }
+        runs->append(path);
+    }
+    reportProgress();
+    return true;
+}
+
+bool collapseSortedRuns(QStringList* runs,
+                        const QString& directory,
+                        const QString& prefix,
+                        CancelCallback shouldCancel,
+                        const std::function<void()>& reportProgress,
+                        QString* error,
+                        bool* canceled)
+{
+    const int fanIn = 32;
+    int pass = 0;
+    while (runs->size() > 1) {
+        QStringList next;
+        for (int start = 0; start < runs->size(); start += fanIn) {
+            const QStringList group = runs->mid(start, fanIn);
+            if (group.size() == 1) {
+                next.append(group.first());
+                continue;
+            }
+            const QString output = QDir(directory).filePath(
+                prefix + text("_merge_%1_%2.bin").arg(pass).arg(start / fanIn));
+            if (!mergeRunGroup(group,
+                               output,
+                               shouldCancel,
+                               reportProgress,
+                               error,
+                               canceled)) {
+                return false;
+            }
+            next.append(output);
+        }
+        *runs = next;
+        ++pass;
+    }
+    return true;
+}
+
+} // namespace detail
 
 } // namespace tablecompare

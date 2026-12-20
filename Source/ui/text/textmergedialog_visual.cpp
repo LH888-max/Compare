@@ -1,6 +1,8 @@
 #include "textmergedialog.h"
 #include "textmergedialog_internal.h"
 #include "textmergewidgets.h"
+#include "diffoverviewwidget.h"
+#include "textcomparer.h"
 
 #include <QCheckBox>
 #include <QLabel>
@@ -213,6 +215,61 @@ void TextMergeDialog::rebuildSourceDiffTags()
     else basePreview_->setLineDiffTags({});
     buildForPane(leftPreview_, 1);
     buildForPane(rightPreview_, 2);
+
+    // Compute word-level inline diff highlights for modified/conflicted source lines
+    QHash<int, QVector<textcompare::InlineDifferenceRange>> leftInline;
+    QHash<int, QVector<textcompare::InlineDifferenceRange>> baseInline;
+    QHash<int, QVector<textcompare::InlineDifferenceRange>> rightInline;
+    textcompare::TextCompareOptions inlOpts;
+    inlOpts.ignoreWhitespace = ignoreWhitespaceCheck_ && ignoreWhitespaceCheck_->isChecked();
+    inlOpts.ignoreCase = ignoreCaseCheck_ && ignoreCaseCheck_->isChecked();
+    inlOpts.inlineDiffMode = textcompare::InlineDiffMode::Word;
+    int budget = 512;
+    for (const auto& sec : sections_) {
+        if (sec.source == textmerge::SectionSource::Common || budget <= 0) continue;
+        const int lStart = qMax(0, static_cast<int>(sec.leftStartLine) - 1);
+        const int bStart = qMax(0, static_cast<int>(sec.baseStartLine) - 1);
+        const int rStart = qMax(0, static_cast<int>(sec.rightStartLine) - 1);
+        if (hasBase && sec.baseLineCount > 0) {
+            const int pairsL = qMin<int>(qMin<int>(sec.leftLineCount, sec.baseLineCount), budget);
+            for (int k = 0; k < pairsL; ++k) {
+                const QTextBlock lb = leftPreview_->document()->findBlockByNumber(lStart + k);
+                const QTextBlock bb = basePreview_->document()->findBlockByNumber(bStart + k);
+                if (!lb.isValid() || !bb.isValid()) break;
+                if (lb.text() == bb.text()) continue;
+                const auto d = textcompare::compareInlineText(bb.text(), lb.text(), inlOpts);
+                if (!d.rangesB.isEmpty()) leftInline.insert(lStart + k, d.rangesB);
+                if (!d.rangesA.isEmpty() && !baseInline.contains(bStart + k)) baseInline.insert(bStart + k, d.rangesA);
+                --budget;
+            }
+            const int pairsR = qMin<int>(qMin<int>(sec.rightLineCount, sec.baseLineCount), budget);
+            for (int k = 0; k < pairsR; ++k) {
+                const QTextBlock rb = rightPreview_->document()->findBlockByNumber(rStart + k);
+                const QTextBlock bb = basePreview_->document()->findBlockByNumber(bStart + k);
+                if (!rb.isValid() || !bb.isValid()) break;
+                if (rb.text() == bb.text()) continue;
+                const auto d = textcompare::compareInlineText(bb.text(), rb.text(), inlOpts);
+                if (!d.rangesB.isEmpty()) rightInline.insert(rStart + k, d.rangesB);
+                if (!d.rangesA.isEmpty() && !baseInline.contains(bStart + k)) baseInline.insert(bStart + k, d.rangesA);
+                --budget;
+            }
+        } else {
+            const int pairsLR = qMin<int>(qMin<int>(sec.leftLineCount, sec.rightLineCount), budget);
+            for (int k = 0; k < pairsLR; ++k) {
+                const QTextBlock lb = leftPreview_->document()->findBlockByNumber(lStart + k);
+                const QTextBlock rb = rightPreview_->document()->findBlockByNumber(rStart + k);
+                if (!lb.isValid() || !rb.isValid()) break;
+                if (lb.text() == rb.text()) continue;
+                const auto d = textcompare::compareInlineText(lb.text(), rb.text(), inlOpts);
+                if (!d.rangesA.isEmpty()) leftInline.insert(lStart + k, d.rangesA);
+                if (!d.rangesB.isEmpty()) rightInline.insert(rStart + k, d.rangesB);
+                --budget;
+            }
+        }
+    }
+    leftPreview_->setInlineDiffRanges(leftInline);
+    basePreview_->setInlineDiffRanges(hasBase ? baseInline : QHash<int, QVector<textcompare::InlineDifferenceRange>>());
+    rightPreview_->setInlineDiffRanges(rightInline);
 }
 
 void TextMergeDialog::rebuildOutputSectionMetas()
@@ -296,6 +353,38 @@ void TextMergeDialog::rebuildOutputSectionMetas()
 
     outputEdit_->setHasBaseSource(!baseEdit_->text().trimmed().isEmpty());
     outputEdit_->setOutputLineMetas(metas);
+    updateMergeOverview();
+}
+
+void TextMergeDialog::updateMergeOverview()
+{
+    if (!mergeOverview_ || !outputEdit_) return;
+    QTextDocument* doc = outputEdit_->document();
+    const int blockCount = qMax(1, doc->blockCount());
+    const int maxPos = qMax(0, doc->characterCount() - 1);
+    QVector<bincompare::DifferenceRange> ranges;
+    overviewSectionBlocks_.clear();
+    int selectedOverviewIdx = -1;
+    const int activeConfId = (currentConflict_ >= 0 && currentConflict_ < activeConflictIndices_.size())
+        ? activeConflictIndices_.at(currentConflict_) : -1;
+    for (const TrackedSection& ts : trackedSections_) {
+        if (ts.data.source == textmerge::SectionSource::Common) continue;
+        const int s = qBound(0, ts.startPos, maxPos);
+        const int e = qBound(s, ts.endPos, maxPos);
+        const int firstBlk = doc->findBlock(s).blockNumber();
+        const int lastBlk = doc->findBlock(qMax(s, e - 1)).blockNumber();
+        bincompare::DifferenceRange r;
+        r.offsetA = static_cast<quint64>(qMax(0, firstBlk));
+        r.offsetB = r.offsetA;
+        r.length = static_cast<quint64>(qMax(1, lastBlk - firstBlk + 1));
+        if (activeConfId >= 0 && ts.data.conflictIndex == activeConfId) {
+            selectedOverviewIdx = ranges.size();
+        }
+        ranges.append(r);
+        overviewSectionBlocks_.append(firstBlk);
+    }
+    mergeOverview_->setDifferences(ranges, bincompare::CompareOptions(), static_cast<quint64>(blockCount));
+    mergeOverview_->setSelectedIndex(selectedOverviewIdx);
 }
 
 void TextMergeDialog::syncSectionsAfterEdit()

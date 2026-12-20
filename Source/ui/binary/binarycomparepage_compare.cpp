@@ -69,6 +69,7 @@ void BinaryComparePage::refreshBinary(bool autoCompare)
     lastBytesCompared_ = 0;
     lastElapsedMs_ = 0;
     differences_.clear();
+    lastOverviewBins_.clear();
     diffOverview_->clearDifferences();
     differencesOnlyAction_->setChecked(false);
     differencesOnlyAction_->setEnabled(false);
@@ -78,7 +79,7 @@ void BinaryComparePage::refreshBinary(bool autoCompare)
     const quint64 startA = leftStartEdit_->text().trimmed().toULongLong();
     const quint64 startB = rightStartEdit_->text().trimmed().toULongLong();
     const quint64 compareLength = compareLengthEdit_->text().trimmed().toULongLong();
-    const int lineBytes = lineBytesEdit_->text().trimmed().toInt();
+    const int lineBytes = effectiveLineBytes();
     if (validA) {
         leftHexEdit_->setFiles(pathA, validB ? pathB : QString(),
                                startA, startB, compareLength);
@@ -91,8 +92,17 @@ void BinaryComparePage::refreshBinary(bool autoCompare)
     } else {
         rightHexEdit_->clearView();
     }
-    leftHexEdit_->setLineBytes(lineBytes > 0 ? lineBytes : 16);
-    rightHexEdit_->setLineBytes(lineBytes > 0 ? lineBytes : 16);
+    leftHexEdit_->setLineBytes(lineBytes);
+    rightHexEdit_->setLineBytes(lineBytes);
+    if (!autoCompare && validA && leftHexEdit_->availableLogicalBytes() > 0) {
+        leftHexEdit_->selectLogicalOffset(0);
+        inspectorBar_->updateFromView(leftHexEdit_, false);
+    } else if (!autoCompare && validB && rightHexEdit_->availableLogicalBytes() > 0) {
+        rightHexEdit_->selectLogicalOffset(0);
+        inspectorBar_->updateFromView(rightHexEdit_, true);
+    } else {
+        inspectorBar_->reset();
+    }
     diffOverview_->setViewport(0, (std::max)(leftHexEdit_->visibleByteCount(),
                                              rightHexEdit_->visibleByteCount()));
 
@@ -190,6 +200,7 @@ void BinaryComparePage::startCompare()
     searchDescription_.clear();
     hasSearchResult_ = false;
     differences_.clear();
+    lastOverviewBins_.clear();
     diffOverview_->clearDifferences();
     diffOverview_->clearBookmarks();
     differencesOnlyAction_->setChecked(false);
@@ -202,8 +213,8 @@ void BinaryComparePage::startCompare()
     hasCurrentLogicalOffset_ = false;
     leftHexEdit_->setFiles(pathA, pathB, options.startOffsetA, options.startOffsetB, options.compareLength);
     rightHexEdit_->setFiles(pathB, pathA, options.startOffsetB, options.startOffsetA, options.compareLength);
-    leftHexEdit_->setLineBytes(lineBytesEdit_->text().toInt());
-    rightHexEdit_->setLineBytes(lineBytesEdit_->text().toInt());
+    leftHexEdit_->setLineBytes(effectiveLineBytes());
+    rightHexEdit_->setLineBytes(effectiveLineBytes());
     diffOverview_->setViewport(0, leftHexEdit_->visibleByteCount());
 
     progressBar_->setValue(0);
@@ -223,6 +234,7 @@ void BinaryComparePage::launchCompareTask(const QString& pathA, const QString& p
     struct BinaryRunPayload {
         bincompare::CompareResult result;
         QVector<bincompare::DifferenceRange> differences;
+        QVector<quint8> overviewBins;
     };
     auto payload = std::make_shared<BinaryRunPayload>();
     const bincompare::CompareOptions options = lastOptions_;
@@ -256,6 +268,10 @@ void BinaryComparePage::launchCompareTask(const QString& pathA, const QString& p
             for (const auto& d : payload->result.differences) {
                 payload->differences.push_back(d);
             }
+            payload->overviewBins.reserve(static_cast<int>(payload->result.overviewBins.size()));
+            for (std::uint8_t b : payload->result.overviewBins) {
+                payload->overviewBins.push_back(static_cast<quint8>(b));
+            }
             comparetask::AsyncTaskOutcome out;
             out.ok = payload->result.ok;
             out.canceled = payload->result.canceled || canceled.load(std::memory_order_acquire);
@@ -264,6 +280,7 @@ void BinaryComparePage::launchCompareTask(const QString& pathA, const QString& p
             return out;
         },
         [this, payload](const comparetask::AsyncTaskOutcome& out) {
+            lastOverviewBins_ = payload->overviewBins;
             if (out.canceled || payload->result.canceled) {
                 compareCanceled(payload->result.totalBytes,
                                 payload->result.bytesCompared,
@@ -303,6 +320,7 @@ void BinaryComparePage::invalidateEdit()
     const quint64 leftOffset = leftHexEdit_->firstOffset();
     const quint64 rightOffset = rightHexEdit_->firstOffset();
     differences_.clear();
+    lastOverviewBins_.clear();
     diffOverview_->clearDifferences();
     differencesOnlyAction_->setChecked(false);
     leftHexEdit_->clearAlignmentRanges();
@@ -466,6 +484,7 @@ void BinaryComparePage::swapSides()
     rightStartEdit_->setText(start);
 
     differences_.clear();
+    lastOverviewBins_.clear();
     diffOverview_->clearDifferences();
     leftHexEdit_->clearView();
     rightHexEdit_->clearView();
@@ -565,6 +584,27 @@ void BinaryComparePage::compareCompleted(quint64 totalBytes,
     setRunning(false);
     if (!differences_.isEmpty() && !dynamicResult) {
         showDifference(0);
+        const auto& firstDiff = differences_.first();
+        const quint64 logicalA = firstDiff.offsetA >= lastOptions_.startOffsetA
+            ? firstDiff.offsetA - lastOptions_.startOffsetA : 0;
+        const quint64 logicalB = firstDiff.offsetB >= lastOptions_.startOffsetB
+            ? firstDiff.offsetB - lastOptions_.startOffsetB : 0;
+        if (logicalA < leftHexEdit_->availableLogicalBytes()) {
+            const QSignalBlocker blockRight(rightHexEdit_);
+            if (logicalB < rightHexEdit_->availableLogicalBytes()) {
+                rightHexEdit_->selectLogicalOffset(logicalB);
+            }
+            leftHexEdit_->selectLogicalOffset(logicalA);
+            inspectorBar_->updateFromView(leftHexEdit_, false);
+        }
+    } else if (!dynamicResult && leftHexEdit_->hasLoadedFile()
+               && leftHexEdit_->availableLogicalBytes() > 0) {
+        const QSignalBlocker blockRight(rightHexEdit_);
+        if (rightHexEdit_->hasLoadedFile() && rightHexEdit_->availableLogicalBytes() > 0) {
+            rightHexEdit_->selectLogicalOffset(0);
+        }
+        leftHexEdit_->selectLogicalOffset(0);
+        inspectorBar_->updateFromView(leftHexEdit_, false);
     }
     if (!dynamicCompletionText.isEmpty()) {
         statusLabel_->setText(dynamicCompletionText);
@@ -686,12 +726,11 @@ void BinaryComparePage::updateBinaryInfo()
             return emptyText + text(" · 文件不存在");
         }
         const QString modified = info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
-        const QString lineBytes = lineBytesEdit_->text().trimmed().isEmpty()
-            ? QStringLiteral("16")
-            : lineBytesEdit_->text().trimmed();
+        const QString lineBytes = QString::number(effectiveLineBytes());
         return modified
             + text("   ")
             + formatBytes(static_cast<quint64>(info.size()))
+            + text("（") + QLocale().toString(info.size()) + text(" B）")
             + text("   二进制   ")
             + lineBytes
             + text(" 字节/行");

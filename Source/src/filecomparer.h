@@ -34,6 +34,7 @@ struct CompareOptions {
     std::size_t sampleBytes;
     std::size_t alignmentWindow;
     std::size_t alignmentAnchorBytes;
+    bool buildFullOverview;
 };
 
 struct CompareProgress {
@@ -60,6 +61,8 @@ struct CompareResult {
     std::uint64_t readOperations;
     std::uint64_t peakBufferBytes;
     std::vector<DifferenceRange> differences;
+    static constexpr std::size_t kOverviewBinCount = 512;
+    std::vector<std::uint8_t> overviewBins;
 };
 
 typedef std::function<bool()> CancelCallback;

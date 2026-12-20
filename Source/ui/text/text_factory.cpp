@@ -109,7 +109,9 @@ bool validateTextState(const QJsonObject& state, QString* error)
     }
     for (const char* optBoolKey : {"textIgnoreLeadWs", "textIgnoreInnerWs",
                                    "textIgnoreTrailWs", "textCompareEol",
-                                   "textIgnoreComments", "textOrphansImportant",
+                                   "textIgnoreComments", "textIgnoreStrings",
+                                   "textIgnoreNumbers", "textIgnoreIdentifiers",
+                                   "textIgnorePreprocessor", "textOrphansImportant",
                                    "textHideMinor"}) {
         const QString key = QString::fromLatin1(optBoolKey);
         const QJsonValue val = state.value(key);

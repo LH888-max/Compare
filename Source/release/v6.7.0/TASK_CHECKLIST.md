@@ -1,0 +1,10 @@
+# v6.7.0 正式发布与验收清单
+
+- [x] **v6.7.0-1（全局 UI 底座 P0/P1 清零 + `.bfcpatch` v2 与 Hex 升级）**：修复激活标签首字裁切（`P0-7`）、三路径 CLI 槽位 `left right base`（`P0-1`）、选中行防洗白与 100% 进度块收起；落地支持插入/删除/复制区间的流式 `.bfcpatch` v2（含稳定排序与 `dryRun` 连续性校验）；解除 Hex `差异 2000` 概览条截断（`P0-4`）、自适应 16/24/32 字节/行与默认数据解析器
+- [x] **v6.7.0-2（表格整簿多工作表、`.xlsm`/`.ods`、高级容差 + P0/P1 清零）**：修复差异单元格红底隐身与跳差异滚飞主键列（`P0-2`）、恢复 `numFmt` 与数值右对齐、底部多工作表页签、`.xlsm`/`.ods` 解析（单遍解压与超限中止）、高级数字/日期容差、表头右键规则与 `.xlsx` 日期写回
+- [x] **v6.7.0-3（语法元素级规则、词级行内 Diff、PDF 中文完整提取）**：落地注释/字符串/标识符/预处理/正则独立开关与分色规则编辑器、词级行内 Diff、PDF `ToUnicode` CMap + `/ObjStm` 中文提取（有界解压与边界加固）、底部当前行上下对齐详情栏、状态栏元信息与三方合并面板标题/词级高亮/概览条
+- [x] **v6.7.0-4（真双向同步 + 文件夹/图像/4 查看器 P0/P1 清零）**：落地持久化同步状态库、重命名/移动 CRC32 精确识别、`.gitignore` 过滤语法；文件夹修改时间列零截断（`P0-3`）、FolderMerge 基准列与 150% 路径列宽优化；注册表防撞车与键路径加宽（`P0-5`）、PE 差异口径与标志解码（`P0-6`）、图像双色差异图与三区下栏、归档宽屏目录聚合与媒体全中文化封面并排
+- [x] **独立对抗审计与 P0/P1/P2 清零**：独立审计发现并修复 `foldersync.cpp` P0 重命名 CRC 漏赋值、`binarypatch.cpp` P0 同偏移稳定排序与 `dryRun` 校验、`tableadapter.cpp` P1 空表名误判空白表、`foldercomparedialog_ops.cpp` P1 主线程大文件哈希限流、`ods_table_adapter.cpp` 与 `document_extractor.cpp` P2 解析器边界加固并补充回归测试
+- [x] **L2 空树清洁构建与门禁全绿**：空树 `Toolchain → Configure (5.0s, A5+A6+SelfTest 14/14+Ratchet 17/17+LineCeilings 300 prod files / 0 legacy ceilings) → Release Build (HEADER_DEPENDENCIES_READY) → CTest 55/55 (105.55s) → QmlLint → Install → Install-Audit (211 files, 125,807,896 bytes, 25 direct / 19 app-local)`，`gate.ps1 -Mode Full`（`55/55`，`111.63s`，`Tests_QtAssertion_Floor = 3059 >= 2847`，`Tests_RequireAssertion_Floor = 1964 >= 1674`，全部 15 条棘轮 `0/0`）与 `RevertCheck` 全绿
+- [x] **真实样本库全量实测 + BC5 双边实窗验收**：`_real_samples/` 全库 11/11 目录 `3,695 / 3,695` 文件（`100.0%` 覆盖、`128/128` CLI 用例通过）；全 11 类工作流 `100%/150%` 物理桌面实窗验收（`Compare.exe` 全 `stderr=empty`）与 9 组 `Beyond Compare 5` 同样本双边实窗截屏逐帧审计通过
+- [x] **正式封包、clean-PATH 验机与双远端同步**：`package_release.ps1`（`Stage → Publish → FormalAudit`，零 ZIP）与 `Final_Releases/v6.7.0_20261220_142000/Compare` clean-PATH CLI/GUI 100%/150% 实窗验收通过；更新 `Final_Releases/LATEST.txt`、两份 README、`CHANGELOG.md`、`ITERATION_PLAN.md`，清理构建目录，合入 `main`、清理旧特性分支、打 Tag `v6.7.0` 并推送双远端

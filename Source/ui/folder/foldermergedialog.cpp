@@ -55,7 +55,8 @@ bool looksNonTextMergeFile(const QString& path)
     if (path.isEmpty()) return false;
     const QString ext = QFileInfo(path).suffix().toLower();
     if (ext == QLatin1String("docx") || ext == QLatin1String("pdf")
-        || ext == QLatin1String("xlsx") || ext == QLatin1String("xls")) {
+        || ext == QLatin1String("xlsx") || ext == QLatin1String("xlsm")
+        || ext == QLatin1String("ods") || ext == QLatin1String("xls")) {
         return true;
     }
     const QString route = formatregistry::routeWorkflow(path, path);
@@ -234,23 +235,26 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
         rulesToggleButton_->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
     });
 
-    table_->setColumnCount(7);
+    table_->setColumnCount(9);
     table_->setHorizontalHeaderLabels({
         text("相对路径"), text("三方状态"), text("采用选择"),
-        text("左侧大小"), text("右侧大小"), text("左侧修改时间"), text("右侧修改时间")
+        text("左侧大小"), text("基准大小"), text("右侧大小"),
+        text("左侧修改时间"), text("基准修改时间"), text("右侧修改时间")
     });
     table_->verticalHeader()->setVisible(false);
-    table_->verticalHeader()->setDefaultSectionSize(22);
+    table_->verticalHeader()->setDefaultSectionSize(24);
     QHeaderView* hh = table_->horizontalHeader();
     hh->setStretchLastSection(false);
     hh->setMinimumSectionSize(64);
     hh->setSectionResizeMode(QHeaderView::Interactive);
-    table_->setColumnWidth(1, 120);
-    table_->setColumnWidth(2, 100);
-    table_->setColumnWidth(3, 84);
-    table_->setColumnWidth(4, 84);
-    table_->setColumnWidth(5, 136);
-    table_->setColumnWidth(6, 136);
+    table_->setColumnWidth(1, 92);
+    table_->setColumnWidth(2, 82);
+    table_->setColumnWidth(3, 68);
+    table_->setColumnWidth(4, 68);
+    table_->setColumnWidth(5, 68);
+    table_->setColumnWidth(6, 138);
+    table_->setColumnWidth(7, 138);
+    table_->setColumnWidth(8, 138);
     hh->setSectionResizeMode(0, QHeaderView::Stretch);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->setSelectionMode(QAbstractItemView::ExtendedSelection);

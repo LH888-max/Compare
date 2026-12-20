@@ -754,6 +754,61 @@ int main(int argc, char* argv[])
             "updateCsvCellAtomically must reject stale FileSnapshot");
     }
 
+    // v6.7.0-2: Advanced numeric/currency/percentage/multi-format date tolerance + formatted primary key sort
+    {
+        QTemporaryDir dir67;
+        failures += !require(dir67.isValid(), "v6.7.0-2 table temp dir should be valid");
+        const QString tolLeft = dir67.filePath(QStringLiteral("tol_left.csv"));
+        const QString tolRight = dir67.filePath(QStringLiteral("tol_right.csv"));
+        failures += !require(
+            writeFile(tolLeft, QByteArray(
+                "id,amount,rate,when\n"
+                "\"2,000\",\"¥1,234.50\",12.5%,2026/01/05\n"
+                "\"1,000\",$99.00,50%,2026年1月3日\n"))
+                && writeFile(tolRight, QByteArray(
+                    "id,amount,rate,when\n"
+                    "1000,99.001,0.500,2026-01-03\n"
+                    "2000,1234.502,0.125,2026-01-05\n")),
+            "v6.7.0-2 tolerance fixtures should be written");
+        tablecompare::TableCompareOptions tolOpts;
+        tolOpts.hasHeader = true;
+        tolOpts.keyColumn = 0;
+        tolOpts.sortByKeyColumns = true;
+        tolOpts.numericTolerance = 0.01;
+        tolOpts.dateTimeToleranceSeconds = 60;
+        const auto tolRes = tablecompare::compareTables(tolLeft, tolRight, tolOpts);
+        failures += !require(
+            tolRes.ok && tolRes.equal && tolRes.differences.isEmpty(),
+            "v6.7.0-2 advanced tolerance should match formatted numbers/currency/percent/dates and sort keys consistently");
+
+        // Auto delimiter detection (semicolon, tab, pipe, quoted comma, UTF-16LE TSV)
+        const QString semiFile = dir67.filePath(QStringLiteral("semi.csv"));
+        const QString tsvFile = dir67.filePath(QStringLiteral("tab.tsv"));
+        const QString pipeFile = dir67.filePath(QStringLiteral("pipe.txt"));
+        const QString quotedCommaFile = dir67.filePath(QStringLiteral("qcomma.csv"));
+        const QString utf16TsvFile = dir67.filePath(QStringLiteral("u16.csv"));
+        QByteArray u16Bytes("\xFF\xFE", 2);
+        const QString u16Text = QStringLiteral("a\tb\tc\r\n1\t2\t3\r\n4\t5\t6\r\n");
+        u16Bytes.append(reinterpret_cast<const char*>(u16Text.utf16()), u16Text.size() * 2);
+        failures += !require(
+            writeFile(semiFile, "a;b;c\n1;2;3\n4;5;6\n")
+                && writeFile(tsvFile, "a,b\tc\n1,2\t3\n")
+                && writeFile(pipeFile, "a|b|c\n1|2|3\n4|5|6\n")
+                && writeFile(quotedCommaFile, "\"a;b\",c,d\n\"1;2\",3,4\n\"5;6\",7,8\n")
+                && writeFile(utf16TsvFile, u16Bytes),
+            "delimiter detection fixtures should be written");
+        failures += !require(tablecompare::detectDelimiter(semiFile) == ';',
+                             "detectDelimiter should recognize semicolon CSV");
+        failures += !require(tablecompare::detectDelimiter(tsvFile) == '\t',
+                             "detectDelimiter should recognize TSV by extension");
+        failures += !require(tablecompare::detectDelimiter(pipeFile) == '|',
+                             "detectDelimiter should recognize pipe-delimited files");
+        failures += !require(tablecompare::detectDelimiter(quotedCommaFile) == ',',
+                             "detectDelimiter should ignore semicolons inside quotes");
+        failures += !require(tablecompare::detectDelimiter(utf16TsvFile) == '\t',
+                             "detectDelimiter should recognize UTF-16LE tab-delimited files");
+    }
+
     if (failures == 0) {
         std::cout << "All table comparer tests passed" << std::endl;
     }

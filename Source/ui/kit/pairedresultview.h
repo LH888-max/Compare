@@ -47,6 +47,7 @@ public:
     bool selectRow(int row);
     void setMenuHook(MenuHook hook);
     void setCenterWidget(QWidget* widget);
+    void setSplitRatio(int leftWeight, int rightWeight);
     void attachNav(ResponsiveCommandBar* bar);
 
     QPushButton* nextButton() const { return nextButton_; }

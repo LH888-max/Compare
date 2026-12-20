@@ -44,6 +44,9 @@ void BinaryComparePage::showDifference(int index)
 void BinaryComparePage::updateDifferenceOverview(quint64 totalBytes)
 {
     diffOverview_->setDifferences(differences_, lastOptions_, totalBytes);
+    if (!lastOverviewBins_.isEmpty()) {
+        diffOverview_->setOverviewBins(lastOverviewBins_, totalBytes);
+    }
 }
 
 void BinaryComparePage::updateHexDiffs()
@@ -131,11 +134,7 @@ void BinaryComparePage::showBytes(const bincompare::DifferenceRange& range)
         : 0;
     recordLogicalOffsetForV63(logicalOffsetA);
 
-    bool ok = false;
-    const quint64 lineBytes64 = lineBytesEdit_->text().trimmed().toULongLong(&ok);
-    const int lineBytes = ok && lineBytes64 > 0 && lineBytes64 <= 256
-        ? static_cast<int>(lineBytes64)
-        : 16;
+    const int lineBytes = effectiveLineBytes();
 
     leftHexEdit_->setLineBytes(lineBytes);
     rightHexEdit_->setLineBytes(lineBytes);
@@ -177,11 +176,7 @@ void BinaryComparePage::showOffset(quint64 logicalOffset,
                                    quint64 currentLength)
 {
     recordLogicalOffsetForV63(logicalOffset);
-    bool ok = false;
-    const quint64 lineBytes64 = lineBytesEdit_->text().trimmed().toULongLong(&ok);
-    const int lineBytes = ok && lineBytes64 > 0 && lineBytes64 <= 256
-        ? static_cast<int>(lineBytes64)
-        : 16;
+    const int lineBytes = effectiveLineBytes();
 
     const quint64 leftLogical = highlightRight ? mapBtoA(logicalOffset) : logicalOffset;
     const quint64 rightLogical = highlightRight ? logicalOffset : mapAtoB(logicalOffset);
@@ -672,6 +667,7 @@ bool BinaryComparePage::buildCompareOptions(bincompare::CompareOptions* options,
         options->stopAfterMaxDifferences = stopAtMaxCheck_->isChecked();
     }
     options->sampleBytes = 64;
+    options->buildFullOverview = true;
     return true;
 }
 
@@ -698,9 +694,13 @@ void BinaryComparePage::updateLabels(quint64 totalBytes,
         const quint64 value = qMin<quint64>(lastReportStatus_ == binaryreport::Running ? 999 : 1000, bytesCompared * 1000 / totalBytes);
         progressBar_->setValue(static_cast<int>(value));
         comparedLabel_->setText(formatBytes(bytesCompared) + text(" / ") + formatBytes(totalBytes));
+        comparedLabel_->setToolTip(text("已比对 %1 / %2 字节")
+                                       .arg(QLocale().toString(bytesCompared),
+                                            QLocale().toString(totalBytes)));
     } else {
         progressBar_->setValue(0);
         comparedLabel_->setText(formatBytes(bytesCompared));
+        comparedLabel_->setToolTip(text("已比对 %1 字节").arg(QLocale().toString(bytesCompared)));
     }
 
     if (lastReportStatus_ == binaryreport::CompletedEqual
@@ -711,7 +711,13 @@ void BinaryComparePage::updateLabels(quint64 totalBytes,
     const double seconds = qMax(0.001, elapsedMs / 1000.0);
     const double mbPerSecond = (bytesCompared / 1024.0 / 1024.0) / seconds;
     speedLabel_->setText(QString::number(mbPerSecond, 'f', 2) + text(" MB/s"));
-    diffCountLabel_->setText(QString::number(differencesFound));
+    diffCountLabel_->setText(lastMaxDifferencesReached_ && !lastOptions_.stopAfterMaxDifferences
+                                 ? (QString::number(differencesFound) + QLatin1Char('+'))
+                                 : QString::number(differencesFound));
+    diffCountLabel_->setToolTip(
+        lastMaxDifferencesReached_ && !lastOptions_.stopAfterMaxDifferences
+            ? text("已保留前 %1 处详细差异；左侧概览条已展示全文件 0%–100% 差异分布").arg(differencesFound)
+            : text("共 %1 处差异段").arg(differencesFound));
     elapsedLabel_->setText(QString::number(seconds, 'f', 1) + text(" s"));
     QString lengthDifferenceText;
     if (lastOptions_.compareLength == 0 && lastReportStatus_ == binaryreport::Running) {

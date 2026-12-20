@@ -158,6 +158,8 @@ private:
     QToolButton* differencesButton_;
     QToolButton* sameButton_;
     QToolButton* treeViewButton_;
+    QToolButton* expandAllButton_ = nullptr;
+    QToolButton* collapseAllButton_ = nullptr;
     QToolButton* swapButton_;
     QAction* startAction_;
     QAction* cancelAction_;

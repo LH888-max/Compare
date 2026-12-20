@@ -3,6 +3,7 @@
 #include "xlsx_table_adapter.h"
 
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
 
@@ -38,8 +39,8 @@ tablecompare::TableCompareResult TableFileComparer::compare(
     tablecompare::TableCompareOptions options = inputOptions;
     const bool leftHtml = htmltable::isHtmlPath(leftPath);
     const bool rightHtml = htmltable::isHtmlPath(rightPath);
-    const bool leftXlsx = xlsxcompare::isXlsxPath(leftPath);
-    const bool rightXlsx = xlsxcompare::isXlsxPath(rightPath);
+    const bool leftXlsx = xlsxcompare::isSpreadsheetPath(leftPath);
+    const bool rightXlsx = xlsxcompare::isSpreadsheetPath(rightPath);
     const char rawLeftDelim = options.delimiter;
     const char rawRightDelim = options.delimiterB != 0 ? options.delimiterB : options.delimiter;
     char leftDelim = rawLeftDelim;
@@ -63,19 +64,21 @@ tablecompare::TableCompareResult TableFileComparer::compare(
     QString rightSheet = !options.rightSheetName.isEmpty()
         ? options.rightSheetName : options.xlsxSheetName;
     QString error;
-    if (leftXlsx && rightXlsx) {
+    const bool blankLeft = leftXlsx && options.leftSheetMissing;
+    const bool blankRight = rightXlsx && options.rightSheetMissing;
+    if (leftXlsx && rightXlsx && !blankLeft && !blankRight) {
         if (!xlsxcompare::chooseSheetPair(left_, right_, leftSheet, rightSheet,
                                           &leftSheet, &rightSheet, &error)) {
             result.error = error;
             return result;
         }
-    } else if (leftXlsx) {
+    } else if (leftXlsx && !blankLeft) {
         leftSheet = xlsxcompare::chooseSingleSheet(left_, leftSheet, &error);
         if (leftSheet.isEmpty()) {
             result.error = error;
             return result;
         }
-    } else if (rightXlsx) {
+    } else if (rightXlsx && !blankRight) {
         rightSheet = xlsxcompare::chooseSingleSheet(right_, rightSheet, &error);
         if (rightSheet.isEmpty()) {
             result.error = error;
@@ -83,7 +86,15 @@ tablecompare::TableCompareResult TableFileComparer::compare(
         }
     }
 
-    if (leftXlsx) {
+    if (blankLeft) {
+        leftPath = tempDir.filePath(QStringLiteral("left.tsv"));
+        QFile blank(leftPath);
+        if (!blank.open(QIODevice::WriteOnly)) {
+            result.error = QStringLiteral("无法创建空白工作表。");
+            return result;
+        }
+        leftDelim = '\t';
+    } else if (leftXlsx) {
         leftPath = tempDir.filePath(QStringLiteral("left.tsv"));
         if (!xlsxcompare::convertSheetToTsv(left_, leftSheet, leftPath,
                                             &error, xlsxCancel, xlsxOpts)) {
@@ -110,7 +121,15 @@ tablecompare::TableCompareResult TableFileComparer::compare(
         return result;
     }
 
-    if (rightXlsx) {
+    if (blankRight) {
+        rightPath = tempDir.filePath(QStringLiteral("right.tsv"));
+        QFile blank(rightPath);
+        if (!blank.open(QIODevice::WriteOnly)) {
+            result.error = QStringLiteral("无法创建空白工作表。");
+            return result;
+        }
+        rightDelim = '\t';
+    } else if (rightXlsx) {
         rightPath = tempDir.filePath(QStringLiteral("right.tsv"));
         if (!xlsxcompare::convertSheetToTsv(right_, rightSheet, rightPath,
                                             &error, xlsxCancel, xlsxOpts)) {
