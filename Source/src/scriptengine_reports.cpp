@@ -1,0 +1,552 @@
+#include "scriptengine_reports.h"
+
+#include "atomicdocumentwriter.h"
+#include "binaryreport.h"
+#include "cliautomation.h"
+#include "commandline.h"
+#include "commandline_internal.h"
+#include "filecomparer.h"
+#include "imagecomparer.h"
+#include "tablecomparer.h"
+#include "tablereport.h"
+#include "textreport.h"
+
+#include <QDateTime>
+#include <QFileInfo>
+#include <QJsonArray>
+
+namespace scriptengine {
+namespace detail {
+
+namespace {
+
+using commandline::detail::text;
+
+QString extractKV(const QStringList& tokens, const QString& prefix)
+{
+    for (const QString& tok : tokens) {
+        if (tok.startsWith(prefix, Qt::CaseInsensitive)) {
+            return tok.mid(prefix.size());
+        }
+    }
+    return QString();
+}
+
+bool hasOptionFlag(const QStringList& tokens, const QString& flag)
+{
+    for (const QString& tok : tokens) {
+        if (tok.compare(flag, Qt::CaseInsensitive) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool isMachineLayout(const QString& layout, const QString& outputTo)
+{
+    const QString l = layout.trimmed().toLower();
+    if (l == QLatin1String("json") || l == QLatin1String("xml")
+        || l == QLatin1String("junit") || l == QLatin1String("sarif")) {
+        return true;
+    }
+    if (l == QLatin1String("html") || l == QLatin1String("htm") || l == QLatin1String("csv")) {
+        return false;
+    }
+    return cliautomation::isMachineReportPathOrFormat(outputTo, layout);
+}
+
+bool isHtmlLayout(const QString& layout, const QString& outputTo)
+{
+    const QString l = layout.trimmed().toLower();
+    if (l == QLatin1String("html") || l == QLatin1String("htm")) {
+        return true;
+    }
+    if (l == QLatin1String("csv")) {
+        return false;
+    }
+    return outputTo.endsWith(QStringLiteral(".html"), Qt::CaseInsensitive)
+           || outputTo.endsWith(QStringLiteral(".htm"), Qt::CaseInsensitive);
+}
+
+QString quoteScriptArg(const QString& arg)
+{
+    if (arg.isEmpty()) {
+        return QStringLiteral("\"\"");
+    }
+    if (arg.contains(QLatin1Char(' ')) || arg.contains(QLatin1Char('\t'))
+        || arg.contains(QLatin1Char('"'))) {
+        QString escaped = arg;
+        escaped.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+        return QLatin1Char('"') + escaped + QLatin1Char('"');
+    }
+    return arg;
+}
+
+} // namespace
+
+int executeTextReport(const QStringList& tokens,
+                      int lineNo,
+                      const textcompare::TextCompareOptions& textOpts,
+                      bool dryRun,
+                      QStringList* logs,
+                      ScriptResult* result)
+{
+    if (tokens.size() < 4) {
+        result->error = text("脚本第 %1 行 text-report 需要左侧文件、右侧文件与 output-to:<路径>。").arg(lineNo);
+        return commandline::ErrorExit;
+    }
+    const QString left = tokens.at(1);
+    const QString right = tokens.at(2);
+    const QString outputTo = extractKV(tokens, QStringLiteral("output-to:"));
+    if (outputTo.isEmpty()) {
+        result->error = text("脚本第 %1 行 text-report 缺少 output-to:<路径>。").arg(lineNo);
+        return commandline::ErrorExit;
+    }
+    const QString layout = extractKV(tokens, QStringLiteral("layout:"));
+    if (dryRun) {
+        if (logs) {
+            logs->append(QStringLiteral("[line %1] [dry-run] text-report '%2' vs '%3' -> %4")
+                             .arg(lineNo).arg(left, right, outputTo));
+        }
+        return commandline::EqualExit;
+    }
+
+    const textcompare::TextCompareResult cmp = textcompare::compareTextFiles(left, right, textOpts);
+    if (!cmp.ok) {
+        result->error = text("脚本第 %1 行 text-report 比较失败：").arg(lineNo) + cmp.error;
+        return commandline::ErrorExit;
+    }
+    if (!cmp.equal) {
+        ++result->differencesDetected;
+    }
+
+    QString saveErr;
+    bool ok = false;
+    if (isMachineLayout(layout, outputTo)) {
+        cliautomation::MachineReportFormat fmt = cliautomation::MachineReportFormat::Auto;
+        if (!layout.isEmpty() && !cliautomation::parseReportFormat(layout, &fmt, &saveErr)) {
+            result->error = text("脚本第 %1 行 ").arg(lineNo) + saveErr;
+            return commandline::ErrorExit;
+        }
+        cliautomation::StructuredReport rep;
+        rep.mode = QStringLiteral("text-compare");
+        rep.status = cmp.equal ? QStringLiteral("equal") : QStringLiteral("different");
+        rep.leftTarget = left;
+        rep.rightTarget = right;
+        rep.summary = {
+            {QStringLiteral("differences"), QString::number(cmp.progress.differencesFound)},
+            {QStringLiteral("equal"), cmp.equal ? QStringLiteral("true") : QStringLiteral("false")}
+        };
+        for (const textcompare::TextDifference& d : cmp.differences) {
+            cliautomation::ReportItem item;
+            item.path = QStringLiteral("L%1:R%2").arg(d.lineA).arg(d.lineB);
+            item.status = QStringLiteral("different");
+            item.severity = QStringLiteral("warning");
+            item.detail = d.textA + QStringLiteral(" | ") + d.textB;
+            rep.items.append(item);
+        }
+        ok = cliautomation::writeStructuredReport(outputTo, fmt, rep, &saveErr);
+    } else if (isHtmlLayout(layout, outputTo)) {
+        ok = textcompare::saveTextReportHtml(
+            outputTo, left, right, textOpts,
+            cmp.progress.differencesFound, cmp.maxDifferencesReached,
+            cmp.differences, &saveErr);
+    } else {
+        ok = textcompare::saveTextReportCsv(
+            outputTo, left, right, textOpts,
+            cmp.progress.differencesFound, cmp.maxDifferencesReached,
+            cmp.differences, &saveErr);
+    }
+    if (!ok) {
+        result->error = text("脚本第 %1 行 text-report 写入失败：").arg(lineNo) + saveErr;
+        return commandline::ErrorExit;
+    }
+    if (logs) {
+        logs->append(QStringLiteral("[line %1] text-report -> %2 (%3 diffs)")
+                         .arg(lineNo).arg(outputTo).arg(cmp.progress.differencesFound));
+    }
+    return cmp.equal ? commandline::EqualExit : commandline::DifferentExit;
+}
+
+int executeTableReport(const QStringList& tokens,
+                       int lineNo,
+                       bool dryRun,
+                       QStringList* logs,
+                       ScriptResult* result)
+{
+    if (tokens.size() < 4) {
+        result->error = text("脚本第 %1 行 table-report 需要左侧文件、右侧文件与 output-to:<路径>。").arg(lineNo);
+        return commandline::ErrorExit;
+    }
+    const QString left = tokens.at(1);
+    const QString right = tokens.at(2);
+    const QString outputTo = extractKV(tokens, QStringLiteral("output-to:"));
+    if (outputTo.isEmpty()) {
+        result->error = text("脚本第 %1 行 table-report 缺少 output-to:<路径>。").arg(lineNo);
+        return commandline::ErrorExit;
+    }
+    const QString layout = extractKV(tokens, QStringLiteral("layout:"));
+    if (dryRun) {
+        if (logs) {
+            logs->append(QStringLiteral("[line %1] [dry-run] table-report '%2' vs '%3' -> %4")
+                             .arg(lineNo).arg(left, right, outputTo));
+        }
+        return commandline::EqualExit;
+    }
+
+    tablecompare::TableCompareOptions opts;
+    const tablecompare::TableCompareResult cmp = tablecompare::compareTables(left, right, opts);
+    if (!cmp.ok) {
+        result->error = text("脚本第 %1 行 table-report 比较失败：").arg(lineNo) + cmp.error;
+        return commandline::ErrorExit;
+    }
+    if (!cmp.equal) {
+        ++result->differencesDetected;
+    }
+
+    QString saveErr;
+    bool ok = false;
+    if (isMachineLayout(layout, outputTo)) {
+        cliautomation::MachineReportFormat fmt = cliautomation::MachineReportFormat::Auto;
+        if (!layout.isEmpty() && !cliautomation::parseReportFormat(layout, &fmt, &saveErr)) {
+            result->error = text("脚本第 %1 行 ").arg(lineNo) + saveErr;
+            return commandline::ErrorExit;
+        }
+        cliautomation::StructuredReport rep;
+        rep.mode = QStringLiteral("table-compare");
+        rep.status = cmp.equal ? QStringLiteral("equal") : QStringLiteral("different");
+        rep.leftTarget = left;
+        rep.rightTarget = right;
+        rep.summary = {
+            {QStringLiteral("differences"), QString::number(cmp.progress.differencesFound)},
+            {QStringLiteral("equal"), cmp.equal ? QStringLiteral("true") : QStringLiteral("false")}
+        };
+        for (const tablecompare::TableDifference& d : cmp.differences) {
+            cliautomation::ReportItem item;
+            item.path = QStringLiteral("R%1:R%2").arg(d.rowA).arg(d.rowB);
+            item.status = QStringLiteral("different");
+            item.severity = QStringLiteral("warning");
+            item.detail = d.previewA + QStringLiteral(" | ") + d.previewB;
+            rep.items.append(item);
+        }
+        ok = cliautomation::writeStructuredReport(outputTo, fmt, rep, &saveErr);
+    } else if (isHtmlLayout(layout, outputTo)) {
+        ok = tablecompare::saveTableReportHtml(outputTo, left, right, opts, cmp, &saveErr);
+    } else {
+        ok = tablecompare::saveTableReportCsv(outputTo, left, right, opts, cmp, &saveErr);
+    }
+    if (!ok) {
+        result->error = text("脚本第 %1 行 table-report 写入失败：").arg(lineNo) + saveErr;
+        return commandline::ErrorExit;
+    }
+    if (logs) {
+        logs->append(QStringLiteral("[line %1] table-report -> %2 (%3 diffs)")
+                         .arg(lineNo).arg(outputTo).arg(cmp.progress.differencesFound));
+    }
+    return cmp.equal ? commandline::EqualExit : commandline::DifferentExit;
+}
+
+int executeHexReport(const QStringList& tokens,
+                     int lineNo,
+                     bool dryRun,
+                     QStringList* logs,
+                     ScriptResult* result)
+{
+    if (tokens.size() < 4) {
+        result->error = text("脚本第 %1 行 hex-report 需要左侧文件、右侧文件与 output-to:<路径>。").arg(lineNo);
+        return commandline::ErrorExit;
+    }
+    const QString left = tokens.at(1);
+    const QString right = tokens.at(2);
+    const QString outputTo = extractKV(tokens, QStringLiteral("output-to:"));
+    if (outputTo.isEmpty()) {
+        result->error = text("脚本第 %1 行 hex-report 缺少 output-to:<路径>。").arg(lineNo);
+        return commandline::ErrorExit;
+    }
+    const QString layout = extractKV(tokens, QStringLiteral("layout:"));
+    if (dryRun) {
+        if (logs) {
+            logs->append(QStringLiteral("[line %1] [dry-run] hex-report '%2' vs '%3' -> %4")
+                             .arg(lineNo).arg(left, right, outputTo));
+        }
+        return commandline::EqualExit;
+    }
+
+    bincompare::CompareOptions opts;
+    const bincompare::CompareResult cmp = bincompare::compareFiles(
+        left.toUtf8().constData(), right.toUtf8().constData(), opts);
+    if (!cmp.ok) {
+        result->error = text("脚本第 %1 行 hex-report 比较失败：").arg(lineNo) + QString::fromStdString(cmp.error);
+        return commandline::ErrorExit;
+    }
+    if (!cmp.equal) {
+        ++result->differencesDetected;
+    }
+
+    QString saveErr;
+    bool ok = false;
+    const QString l = layout.trimmed().toLower();
+    if (l == QLatin1String("xml") || l == QLatin1String("junit") || l == QLatin1String("sarif")
+        || outputTo.endsWith(QStringLiteral(".xml"), Qt::CaseInsensitive)
+        || outputTo.endsWith(QStringLiteral(".sarif"), Qt::CaseInsensitive)) {
+        cliautomation::MachineReportFormat fmt = cliautomation::MachineReportFormat::Auto;
+        if (!layout.isEmpty() && !cliautomation::parseReportFormat(layout, &fmt, &saveErr)) {
+            result->error = text("脚本第 %1 行 ").arg(lineNo) + saveErr;
+            return commandline::ErrorExit;
+        }
+        cliautomation::StructuredReport rep;
+        rep.mode = QStringLiteral("binary-compare");
+        rep.status = cmp.equal ? QStringLiteral("equal") : QStringLiteral("different");
+        rep.leftTarget = left;
+        rep.rightTarget = right;
+        rep.summary = {
+            {QStringLiteral("sizeA"), QString::number(cmp.sizeA)},
+            {QStringLiteral("sizeB"), QString::number(cmp.sizeB)},
+            {QStringLiteral("differences"), QString::number(cmp.differences.size())}
+        };
+        for (const bincompare::DifferenceRange& d : cmp.differences) {
+            cliautomation::ReportItem item;
+            item.path = QStringLiteral("0x%1").arg(d.offsetA, 8, 16, QLatin1Char('0'));
+            item.status = QStringLiteral("different");
+            item.severity = QStringLiteral("warning");
+            item.detail = QStringLiteral("length=%1").arg(d.length);
+            rep.items.append(item);
+        }
+        ok = cliautomation::writeStructuredReport(outputTo, fmt, rep, &saveErr);
+    } else {
+        binaryreport::Data data;
+        data.generatedAt = QDateTime::currentDateTime();
+        data.leftPath = left;
+        data.rightPath = right;
+        data.modifiedA = QFileInfo(left).lastModified();
+        data.modifiedB = QFileInfo(right).lastModified();
+        data.status = cmp.equal ? binaryreport::CompletedEqual : binaryreport::CompletedDifferent;
+        data.sizeA = cmp.sizeA;
+        data.sizeB = cmp.sizeB;
+        data.totalBytes = cmp.totalBytes;
+        data.bytesCompared = cmp.bytesCompared;
+        data.sizeDifferent = cmp.sizeDifferent;
+        data.maxDifferencesReached = cmp.maxDifferencesReached;
+        data.options = opts;
+        data.differences = QVector<bincompare::DifferenceRange>(cmp.differences.begin(), cmp.differences.end());
+        if (l == QLatin1String("json") || outputTo.endsWith(QStringLiteral(".json"), Qt::CaseInsensitive)) {
+            ok = binaryreport::saveJson(outputTo, data, &saveErr);
+        } else if (isHtmlLayout(layout, outputTo)) {
+            ok = binaryreport::saveHtml(outputTo, data, &saveErr);
+        } else {
+            ok = binaryreport::saveCsv(outputTo, data, &saveErr);
+        }
+    }
+    if (!ok) {
+        result->error = text("脚本第 %1 行 hex-report 写入失败：").arg(lineNo) + saveErr;
+        return commandline::ErrorExit;
+    }
+    if (logs) {
+        logs->append(QStringLiteral("[line %1] hex-report -> %2 (%3 ranges)")
+                         .arg(lineNo).arg(outputTo).arg(cmp.differences.size()));
+    }
+    return cmp.equal ? commandline::EqualExit : commandline::DifferentExit;
+}
+
+int executePictureReport(const QStringList& tokens,
+                         int lineNo,
+                         bool dryRun,
+                         QStringList* logs,
+                         ScriptResult* result)
+{
+    if (tokens.size() < 4) {
+        result->error = text("脚本第 %1 行 picture-report 需要左侧图片、右侧图片与 output-to:<路径>。").arg(lineNo);
+        return commandline::ErrorExit;
+    }
+    const QString left = tokens.at(1);
+    const QString right = tokens.at(2);
+    const QString outputTo = extractKV(tokens, QStringLiteral("output-to:"));
+    if (outputTo.isEmpty()) {
+        result->error = text("脚本第 %1 行 picture-report 缺少 output-to:<路径>。").arg(lineNo);
+        return commandline::ErrorExit;
+    }
+    const QString layout = extractKV(tokens, QStringLiteral("layout:"));
+    const QString diffImagePath = extractKV(tokens, QStringLiteral("diff-image:"));
+    const QString tolStr = extractKV(tokens, QStringLiteral("tolerance:"));
+    int tolerance = 0;
+    if (!tolStr.isEmpty()) {
+        bool okTol = false;
+        tolerance = tolStr.toInt(&okTol);
+        if (!okTol || tolerance < 0 || tolerance > 255) {
+            result->error = text("脚本第 %1 行 picture-report tolerance 必须在 0 到 255 之间。").arg(lineNo);
+            return commandline::ErrorExit;
+        }
+    }
+    if (dryRun) {
+        if (logs) {
+            logs->append(QStringLiteral("[line %1] [dry-run] picture-report '%2' vs '%3' -> %4")
+                             .arg(lineNo).arg(left, right, outputTo));
+        }
+        return commandline::EqualExit;
+    }
+
+    imagecompare::ImageCompareOptions opts;
+    opts.channelTolerance = tolerance;
+    opts.createDifferenceImage = !diffImagePath.isEmpty();
+    const imagecompare::ImageCompareResult cmp = imagecompare::compareImages(left, right, opts);
+    if (!cmp.ok) {
+        result->error = text("脚本第 %1 行 picture-report 比较失败：").arg(lineNo) + cmp.error;
+        return commandline::ErrorExit;
+    }
+    if (!cmp.equal) {
+        ++result->differencesDetected;
+    }
+
+    QString saveErr;
+    if (!diffImagePath.isEmpty() && !imagecompare::saveDifferenceImage(diffImagePath, cmp.differenceImage, &saveErr)) {
+        result->error = text("脚本第 %1 行差异图保存失败：").arg(lineNo) + saveErr;
+        return commandline::ErrorExit;
+    }
+
+    bool ok = false;
+    if (isHtmlLayout(layout, outputTo) && !isMachineLayout(layout, outputTo)) {
+        QVector<QStringList> rows;
+        for (const QRect& r : cmp.differenceRegions) {
+            rows.append({QString::number(r.x()), QString::number(r.y()),
+                         QString::number(r.width()), QString::number(r.height())});
+        }
+        ok = commandline::detail::saveCliHtmlReport(
+            outputTo, text("图片比较报告"),
+            {{text("左侧图片"), left},
+             {text("右侧图片"), right},
+             {text("尺寸"), QStringLiteral("%1x%2 vs %3x%4").arg(cmp.widthA).arg(cmp.heightA).arg(cmp.widthB).arg(cmp.heightB)},
+             {text("差异像素"), QStringLiteral("%1 (%2%)").arg(cmp.differingPixels).arg(QString::number(cmp.differingPercent, 'f', 2))}},
+            {QStringLiteral("X"), QStringLiteral("Y"), text("宽度"), text("高度")},
+            rows, &saveErr);
+    } else {
+        cliautomation::MachineReportFormat fmt = cliautomation::MachineReportFormat::Json;
+        if (!layout.isEmpty() && !cliautomation::parseReportFormat(layout, &fmt, &saveErr)) {
+            result->error = text("脚本第 %1 行 ").arg(lineNo) + saveErr;
+            return commandline::ErrorExit;
+        }
+        if (layout.isEmpty()) {
+            fmt = cliautomation::resolveReportFormat(outputTo, cliautomation::MachineReportFormat::Auto);
+        }
+        cliautomation::StructuredReport rep;
+        rep.mode = QStringLiteral("image-compare");
+        rep.status = cmp.equal ? QStringLiteral("equal") : QStringLiteral("different");
+        rep.leftTarget = left;
+        rep.rightTarget = right;
+        rep.summary = {
+            {QStringLiteral("differingPixels"), QString::number(cmp.differingPixels)},
+            {QStringLiteral("differingPercent"), QString::number(cmp.differingPercent, 'f', 4)},
+            {QStringLiteral("sameDimensions"), cmp.sameDimensions ? QStringLiteral("true") : QStringLiteral("false")}
+        };
+        for (const QRect& r : cmp.differenceRegions) {
+            cliautomation::ReportItem item;
+            item.path = QStringLiteral("(%1,%2)+%3x%4").arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height());
+            item.status = QStringLiteral("different");
+            item.severity = QStringLiteral("warning");
+            item.detail = QStringLiteral("maxChannelDiff=%1").arg(cmp.maxChannelDifference);
+            rep.items.append(item);
+        }
+        ok = cliautomation::writeStructuredReport(outputTo, fmt, rep, &saveErr);
+    }
+    if (!ok) {
+        result->error = text("脚本第 %1 行 picture-report 写入失败：").arg(lineNo) + saveErr;
+        return commandline::ErrorExit;
+    }
+    if (logs) {
+        logs->append(QStringLiteral("[line %1] picture-report -> %2 (%3 diff pixels)")
+                         .arg(lineNo).arg(outputTo).arg(cmp.differingPixels));
+    }
+    return cmp.equal ? commandline::EqualExit : commandline::DifferentExit;
+}
+
+} // namespace detail
+
+QString generateSessionScript(const QString& workflowId, const QJsonObject& state)
+{
+    QStringList lines;
+    lines << QStringLiteral("# Compare 自动化脚本 (@script.txt)");
+    lines << QStringLiteral("# 用法: Compare.exe @script.txt [--dry-run] [--var out=report.html]");
+    lines << QStringLiteral("log \"compare_script_%datetime%.log\"");
+    lines << QString();
+
+    const QString left = state.value(QStringLiteral("leftPath")).toString(
+        state.value(QStringLiteral("fileA")).toString());
+    const QString right = state.value(QStringLiteral("rightPath")).toString(
+        state.value(QStringLiteral("fileB")).toString());
+    const QString base = state.value(QStringLiteral("basePath")).toString();
+
+    if (workflowId == QLatin1String("folder")) {
+        QStringList criteriaTokens;
+        if (state.value(QStringLiteral("compareRules")).toBool(false)) {
+            criteriaTokens << QStringLiteral("rules-based");
+        } else if (state.value(QStringLiteral("compareContent")).toBool(true)) {
+            criteriaTokens << QStringLiteral("binary");
+        } else {
+            criteriaTokens << QStringLiteral("timestamp");
+        }
+        lines << QStringLiteral("criteria ") + criteriaTokens.join(QLatin1Char(' '));
+        const QString inc = state.value(QStringLiteral("includeFilter")).toString().trimmed();
+        const QString exc = state.value(QStringLiteral("excludeFilter")).toString().trimmed();
+        if (!inc.isEmpty() || !exc.isEmpty()) {
+            QStringList parts;
+            if (!inc.isEmpty()) {
+                parts << inc;
+            }
+            for (const QString& ex : exc.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+                parts << (QLatin1Char('-') + ex.trimmed());
+            }
+            lines << QStringLiteral("filter ") + detail::quoteScriptArg(parts.join(QLatin1Char(';')));
+        }
+        lines << QStringLiteral("load %1 %2")
+                     .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),
+                          detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("%2") : right));
+        lines << QStringLiteral("folder-report layout:json only-diffs output-to:\"folder_report_%date%.json\"");
+    } else if (workflowId == QLatin1String("text")) {
+        QStringList criteriaTokens;
+        if (state.value(QStringLiteral("ignoreCase")).toBool(false)) {
+            criteriaTokens << QStringLiteral("ignore-case");
+        }
+        if (state.value(QStringLiteral("ignoreWhitespace")).toBool(false)) {
+            criteriaTokens << QStringLiteral("ignore-whitespace");
+        }
+        if (state.value(QStringLiteral("ignoreComments")).toBool(false)) {
+            criteriaTokens << QStringLiteral("ignore-comments");
+        }
+        if (state.value(QStringLiteral("ignoreStrings")).toBool(false)) {
+            criteriaTokens << QStringLiteral("ignore-strings");
+        }
+        if (state.value(QStringLiteral("ignoreNumbers")).toBool(false)) {
+            criteriaTokens << QStringLiteral("ignore-numbers");
+        }
+        if (!criteriaTokens.isEmpty()) {
+            lines << QStringLiteral("criteria ") + criteriaTokens.join(QLatin1Char(' '));
+        }
+        lines << QStringLiteral("text-report %1 %2 layout:html output-to:\"text_report_%date%.html\"")
+                     .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),
+                          detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("%2") : right));
+    } else if (workflowId == QLatin1String("table")) {
+        lines << QStringLiteral("table-report %1 %2 layout:html output-to:\"table_report_%date%.html\"")
+                     .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),
+                          detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("%2") : right));
+    } else if (workflowId == QLatin1String("binary")) {
+        lines << QStringLiteral("hex-report %1 %2 layout:html output-to:\"hex_report_%date%.html\"")
+                     .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),
+                          detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("%2") : right));
+    } else if (workflowId == QLatin1String("image")) {
+        lines << QStringLiteral("picture-report %1 %2 layout:html output-to:\"picture_report_%date%.html\"")
+                     .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),
+                          detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("%2") : right));
+    } else if (workflowId == QLatin1String("folder_merge")) {
+        lines << QStringLiteral("folder-merge %1 %2 %3 output:\"merged_out\" report:\"merge_report_%date%.json\"")
+                     .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),
+                          detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("%2") : right),
+                          detail::quoteScriptArg(base.isEmpty() ? QStringLiteral("%3") : base));
+    } else {
+        lines << QStringLiteral("compare auto %1 %2 report:\"compare_report_%date%.json\"")
+                     .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),
+                          detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("%2") : right));
+    }
+
+    return lines.join(QLatin1Char('\n')) + QLatin1Char('\n');
+}
+
+} // namespace scriptengine

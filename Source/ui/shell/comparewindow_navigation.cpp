@@ -969,6 +969,9 @@ void CompareWindow::showWorkbench()
     workflowStack_->setCurrentWidget(workbenchPage_);
     saveSessionAction_->setEnabled(false);
     saveSessionAsAction_->setEnabled(false);
+    if (exportScriptAction_) {
+        exportScriptAction_->setEnabled(false);
+    }
     lockSessionAction_->setChecked(false);
     lockSessionAction_->setEnabled(false);
     clearStatus();
@@ -1153,6 +1156,10 @@ void CompareWindow::showCmdPalette()
                       QStringLiteral("dy print preview report"), QStringLiteral("Ctrl+P"),
                       apptheme::IconId::File,
                       [this]() { printActivePage(false); }});
+        items.append({QStringLiteral("export_script"), text("导出当前会话为自动化脚本 (@script.txt)"), text("打印与导出"),
+                      QStringLiteral("dc jb script automation export"), QString(),
+                      apptheme::IconId::File,
+                      [this]() { exportSessionScript(); }});
         items.append({QStringLiteral("export_pdf"), text("导出当前比较结果为 PDF"), text("打印与导出"),
                       QStringLiteral("dc pdf export report"), QString(),
                       apptheme::IconId::Save,

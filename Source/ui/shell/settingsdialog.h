@@ -15,6 +15,7 @@ class QPushButton;
 class QSlider;
 class QStackedWidget;
 class QTableWidget;
+class SettingsIntegrationPage;
 
 class SettingsDialog : public QDialog {
     Q_OBJECT
@@ -35,6 +36,7 @@ private:
     void checkShortcutConflicts();
     bool previewPaletteDark() const;
     void refreshPaletteSwatches();
+    void reloadFromPreferences();
 
     QListWidget* navList_;
     QStackedWidget* pageStack_;
@@ -60,6 +62,7 @@ private:
     QVector<QKeySequenceEdit*> shortcutEdits_;
     QVector<QString> shortcutIds_;
     QLabel* shortcutConflictLabel_ = nullptr;
+    SettingsIntegrationPage* integrationPage_ = nullptr;
 };
 
 #endif // SETTINGSDIALOG_H

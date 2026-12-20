@@ -1,4 +1,6 @@
 #include "comparewindow_internal.h"
+#include "atomicdocumentwriter.h"
+#include "scriptengine.h"
 #include "sessiondefaults.h"
 
 using namespace comparewindow_detail;
@@ -244,6 +246,49 @@ void CompareWindow::saveSessionAs()
     QString error;
     if (!saveCurrentSessionFile(path, true, &error)) {
         QMessageBox::warning(this, text("会话另存失败"), error);
+    }
+}
+
+bool CompareWindow::exportCurrentSessionScript(const QString& path, QString* error)
+{
+    const int index = activeSessionIndex();
+    if (index < 0 || index >= sessions_.size()) {
+        if (error) {
+            *error = text("当前没有可导出的活动比较会话。");
+        }
+        return false;
+    }
+    captureSessionState(index);
+    const OpenSession& openSession = sessions_.at(index);
+    const QString scriptText =
+        scriptengine::generateSessionScript(openSession.workflowId, openSession.state);
+    if (!atomicwriter::writeBytes(path, scriptText.toUtf8(), error)) {
+        return false;
+    }
+    showStatus(text("自动化脚本已导出：") + path, 10000);
+    return true;
+}
+
+void CompareWindow::exportSessionScript()
+{
+    const int index = activeSessionIndex();
+    if (index < 0) {
+        showStatus(text("当前没有可导出的活动比较会话。"), 5000);
+        return;
+    }
+    const QString suggested = sessions_.at(index).title + QStringLiteral("_script.txt");
+    QString path = QFileDialog::getSaveFileName(
+        this, text("导出自动化脚本 (@script.txt)"), suggested,
+        text("Compare 自动化脚本 (*.txt)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    if (QFileInfo(path).suffix().isEmpty()) {
+        path += QStringLiteral(".txt");
+    }
+    QString error;
+    if (!exportCurrentSessionScript(path, &error)) {
+        QMessageBox::warning(this, text("导出脚本失败"), error);
     }
 }
 

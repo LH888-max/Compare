@@ -64,6 +64,7 @@ public:
     bool saveCurrentSessionFile(const QString& path,
                                 bool saveAsCopy,
                                 QString* error);
+    bool exportCurrentSessionScript(const QString& path, QString* error);
     bool loadSessionFile(const QString& path, QString* error);
     bool renameSavedSession(int index, const QString& title, QString* error);
     bool removeSavedSession(int index, QString* error);
@@ -104,6 +105,7 @@ protected:
 private slots:
     void saveSession();
     void saveSessionAs();
+    void exportSessionScript();
     void saveActiveOrSession();
     void loadSession();
     void lockSession(bool locked);
@@ -272,6 +274,7 @@ private:
     workflowux::AppMenus appMenus_;
     QAction* saveSessionAction_ = nullptr;
     QAction* saveSessionAsAction_ = nullptr;
+    QAction* exportScriptAction_ = nullptr;
     QAction* loadSessionAction_ = nullptr;
     QAction* lockSessionAction_ = nullptr;
     QAction* saveSessionDefaultAction_ = nullptr;

@@ -9,6 +9,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     : QMainWindow(parent),
       saveSessionAction_(new QAction(text("保存会话"), this)),
       saveSessionAsAction_(new QAction(text("会话另存为"), this)),
+      exportScriptAction_(new QAction(text("导出为自动化脚本 (@script.txt)..."), this)),
       loadSessionAction_(new QAction(text("载入会话"), this)),
       lockSessionAction_(new QAction(text("锁定会话"), this)),
       saveWorkspaceAction_(new QAction(text("保存完整工作区"), this)),
@@ -184,6 +185,10 @@ CompareWindow::CompareWindow(QWidget* parent)
                    text("保存当前会话，便于以后继续载入。"));
     describeAction(saveSessionAsAction_, QStringLiteral("saveSessionAsAction"),
                    text("把当前会话另存为新的会话文件。"));
+    describeAction(exportScriptAction_, QStringLiteral("exportScriptAction"),
+                   text("将当前比较会话导出为可由命令行自动执行的 @script.txt 脚本。"));
+    exportScriptAction_->setIcon(apptheme::icon(apptheme::IconId::File));
+    exportScriptAction_->setEnabled(false);
     describeAction(loadSessionAction_, QStringLiteral("loadSessionAction"),
                    text("载入已有 Compare 会话文件。"));
     describeAction(lockSessionAction_, QStringLiteral("lockSessionAction"),
@@ -323,6 +328,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     sessionMenu->addSeparator();
     sessionMenu->addAction(saveSessionAction_);
     sessionMenu->addAction(saveSessionAsAction_);
+    sessionMenu->addAction(exportScriptAction_);
     sessionMenu->addAction(loadSessionAction_);
     sessionMenu->addAction(lockSessionAction_);
     initSessionDefaultActions(sessionMenu);
@@ -364,6 +370,7 @@ CompareWindow::CompareWindow(QWidget* parent)
                          nextFileAction_, prevFileAction_, parentDirAction_,
                          copyRightNextAction_, copyLeftNextAction_,
                          loadSessionAction_, saveSessionAction_, saveSessionAsAction_,
+                         exportScriptAction_,
                          lockSessionAction_, saveSessionDefaultAction_, resetSessionDefaultAction_,
                          loadWorkspaceAction_, saveWorkspaceAction_};
     appMenus_.settings = settingsAction;
@@ -570,6 +577,7 @@ CompareWindow::CompareWindow(QWidget* parent)
 
     connect(saveSessionAction_, &QAction::triggered, this, &CompareWindow::saveSession);
     connect(saveSessionAsAction_, &QAction::triggered, this, &CompareWindow::saveSessionAs);
+    connect(exportScriptAction_, &QAction::triggered, this, &CompareWindow::exportSessionScript);
     connect(loadSessionAction_, &QAction::triggered, this, &CompareWindow::loadSession);
     connect(lockSessionAction_, &QAction::triggered, this, &CompareWindow::lockSession);
     connect(saveWorkspaceAction_, &QAction::triggered, this, &CompareWindow::saveWorkspaceAs);

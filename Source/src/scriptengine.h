@@ -2,6 +2,7 @@
 #define BFC_SCRIPTENGINE_H
 
 #include <QHash>
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 #include <QTextStream>
@@ -12,6 +13,7 @@ struct ScriptOptions {
     QString scriptPath;
     QStringList positionalArgs; // %1 .. %9
     QHash<QString, QString> initialVars;
+    bool dryRun = false;
 };
 
 struct ScriptResult {
@@ -19,6 +21,7 @@ struct ScriptResult {
     int commandsExecuted = 0;
     int differencesDetected = 0;
     int conflictsDetected = 0;
+    bool dryRun = false;
     QString logPath;
     QString error;
     QStringList logs;
@@ -35,6 +38,8 @@ ScriptResult executeScriptFile(const ScriptOptions& options);
 ScriptResult executeScriptText(const QString& scriptText, const ScriptOptions& options);
 
 int runScriptCli(const QStringList& arguments, QTextStream* output, QTextStream* errorOutput);
+
+QString generateSessionScript(const QString& workflowId, const QJsonObject& state);
 
 } // namespace scriptengine
 

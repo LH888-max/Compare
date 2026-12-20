@@ -246,6 +246,8 @@ add_library(bfc_infrastructure STATIC
     src/executablereport.h
     src/explorerintegration.cpp
     src/explorerintegration.h
+    src/externaltoolconfig.cpp
+    src/externaltoolconfig.h
     src/folderreport.cpp
     src/folderreport.h
     src/folderpatch.cpp
@@ -290,6 +292,8 @@ add_library(bfc_application STATIC
     src/commandline_modes.cpp
     src/scriptengine.cpp
     src/scriptengine.h
+    src/scriptengine_reports.cpp
+    src/scriptengine_reports.h
     src/workflowrouter.cpp
     src/workflowrouter.h
 )
@@ -302,6 +306,8 @@ add_library(bfc_ui_kit STATIC
     ui/kit/apptheme.cpp
     ui/kit/apptheme.h
     ui/kit/apptheme_icons.cpp
+    ui/kit/configbundle.cpp
+    ui/kit/configbundle.h
     ui/kit/diffoverviewwidget.cpp
     ui/kit/diffoverviewwidget.h
     ui/kit/dropoverlay.cpp
@@ -509,6 +515,8 @@ add_library(bfc_shell STATIC
     ui/shell/helpdialog.h
     ui/shell/settingsdialog.cpp
     ui/shell/settingsdialog.h
+    ui/shell/settingsintegrationpage.cpp
+    ui/shell/settingsintegrationpage.h
 )
 target_include_directories(bfc_shell PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/shell")
 target_compile_options(bfc_shell PRIVATE /utf-8)

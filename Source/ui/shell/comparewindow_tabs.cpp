@@ -316,6 +316,9 @@ void CompareWindow::updateSessionTab(int index)
     if (index == activeSessionIndex() && lockSessionAction_) {
         saveSessionAction_->setEnabled(true);
         saveSessionAsAction_->setEnabled(true);
+        if (exportScriptAction_) {
+            exportScriptAction_->setEnabled(true);
+        }
         lockSessionAction_->setChecked(session.locked);
         lockSessionAction_->setEnabled(!session.savedPath.isEmpty()
                                        && !taskRunning(session));
