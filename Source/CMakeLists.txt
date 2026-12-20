@@ -125,9 +125,7 @@ add_library(bfc_algorithms STATIC
     src/archivecomparer.cpp
     src/archivecomparer.h
     src/archivecomparer_internal.h
-    src/archivecomparer_streams.cpp
     src/archivecomparer_tar.cpp
-    src/archivecomparer_zip.cpp
     src/archiveextract.cpp
     src/archiveextract.h
     src/binarypatch.cpp
@@ -168,8 +166,6 @@ add_library(bfc_algorithms STATIC
     src/mediacomparer.cpp
     src/mediacomparer.h
     src/mediacomparer_internal.h
-    src/mediacomparer_containers.cpp
-    src/mediacomparer_mkv.cpp
     src/mediacomparer_mp4.cpp
     src/mediacover.cpp
     src/mediacover.h
@@ -182,13 +178,11 @@ add_library(bfc_algorithms STATIC
     src/tablecomparer_internal.h
     src/tablecomparer_reader.cpp
     src/tablecomparer_value.cpp
-    src/tablecomparer_sort.cpp
     src/tableedit.cpp
     src/textalignmap.cpp
     src/textalignmap.h
     src/textcomparer.cpp
     src/textcomparer.h
-    src/textcomparer_align.cpp
     src/textcomparer_internal.h
     src/textcomparer_reader.cpp
     src/document_extractor.cpp
@@ -198,7 +192,6 @@ add_library(bfc_algorithms STATIC
     src/texteditfile.h
     src/textlexer.cpp
     src/textlexer.h
-    src/textlexer_comments.cpp
     src/textlexer_internal.h
     src/textlexer_tables.cpp
     src/textmerger.cpp
@@ -284,10 +277,8 @@ target_link_libraries(bfc_infrastructure
 add_library(bfc_application STATIC
     src/commandline.cpp
     src/commandline.h
-    src/commandline_format.cpp
     src/commandline_internal.h
     src/commandline_modes.cpp
-    src/commandline_special.cpp
     src/commandline_v63.h
     src/workflowrouter.cpp
     src/workflowrouter.h
@@ -301,7 +292,6 @@ add_library(bfc_ui_kit STATIC
     ui/kit/apptheme.cpp
     ui/kit/apptheme.h
     ui/kit/apptheme_icons.cpp
-    ui/kit/apptheme_qss.cpp
     ui/kit/diffoverviewwidget.cpp
     ui/kit/diffoverviewwidget.h
     ui/kit/dropoverlay.cpp
@@ -345,7 +335,6 @@ add_library(bfc_ui_binary STATIC
     ui/binary/binarycomparepage.h
     ui/binary/binarycomparepage_compare.cpp
     ui/binary/binarycomparepage_ops.cpp
-    ui/binary/binarycomparepage_search.cpp
     ui/binary/binarycomparepage_state.cpp
     ui/binary/binarycomparepage_ui.cpp
     ui/binary/binaryreportdialog.cpp
@@ -357,9 +346,7 @@ add_library(bfc_ui_binary STATIC
     ui/binary/hexviewwidget.cpp
     ui/binary/hexviewwidget.h
     ui/binary/hexviewwidget_edit.cpp
-    ui/binary/hexviewwidget_input.cpp
     ui/binary/hexviewwidget_internal.h
-    ui/binary/hexviewwidget_paint.cpp
 )
 target_include_directories(bfc_ui_binary PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary")
 target_compile_options(bfc_ui_binary PRIVATE /utf-8)
@@ -390,7 +377,6 @@ add_library(bfc_ui_text STATIC
     ui/text/textwraplayout.h
     ui/text/textmergedialog.cpp
     ui/text/textmergedialog.h
-    ui/text/textmergedialog_find.cpp
     ui/text/textmergedialog_internal.h
     ui/text/textmergedialog_ops.cpp
     ui/text/textmergedialog_state.cpp
@@ -416,8 +402,6 @@ add_library(bfc_ui_folder STATIC
     ui/folder/foldercomparedialog_internal.h
     ui/folder/foldercomparedialog_menu.cpp
     ui/folder/foldercomparedialog_ops.cpp
-    ui/folder/foldercomparedialog_session.cpp
-    ui/folder/foldercomparedialog_sync.cpp
     ui/folder/foldercomparedialog_tree.cpp
     ui/folder/folderfilterbar.cpp
     ui/folder/folderfilterbar.h
@@ -438,7 +422,6 @@ add_library(bfc_ui_table STATIC
     ui/table/tablecomparedialog.cpp
     ui/table/tablecomparedialog.h
     ui/table/tablecomparedialog_edit.cpp
-    ui/table/tablecomparedialog_header.cpp
     ui/table/tablecomparedialog_ops.cpp
     ui/table/tablecomparedialog_sheets.cpp
     ui/table/tablegridmodel.cpp
@@ -496,14 +479,12 @@ add_library(bfc_shell STATIC
     ui/shell/cmdpalette.h
     ui/shell/comparewindow.cpp
     ui/shell/comparewindow.h
-    ui/shell/comparewindow_drop.cpp
     ui/shell/comparewindow_events.cpp
     ui/shell/comparewindow_home.cpp
     ui/shell/comparewindow_internal.h
     ui/shell/comparewindow_navigation.cpp
     ui/shell/comparewindow_sessions.cpp
     ui/shell/comparewindow_tabs.cpp
-    ui/shell/comparewindow_workspace.cpp
     ui/shell/helpdialog.cpp
     ui/shell/helpdialog.h
     ui/shell/settingsdialog.cpp
