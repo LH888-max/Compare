@@ -134,6 +134,9 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
     QFrame* leftPreviewGroup = new QFrame(this);
     leftPreviewGroup->setObjectName(QStringLiteral("textLeftPane"));
     leftPreviewGroup->setFrameShape(QFrame::StyledPanel);
+    leftPreviewGroup->setMinimumWidth(120);
+    leftRulerFormatLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    leftRulerFormatLabel_->setMinimumWidth(0);
     QVBoxLayout* leftPreviewLayout = new QVBoxLayout(leftPreviewGroup);
     leftPreviewLayout->setContentsMargins(0, 0, 0, 0);
     leftPreviewLayout->setSpacing(0);
@@ -157,6 +160,9 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
         widget->setProperty("textDropRight", true);
     }
     rightPreviewGroup->setFrameShape(QFrame::StyledPanel);
+    rightPreviewGroup->setMinimumWidth(120);
+    rightRulerFormatLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    rightRulerFormatLabel_->setMinimumWidth(0);
     QVBoxLayout* rightPreviewLayout = new QVBoxLayout(rightPreviewGroup);
     rightPreviewLayout->setContentsMargins(0, 0, 0, 0);
     rightPreviewLayout->setSpacing(0);
@@ -173,17 +179,36 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
     QFrame* mainContent = new QFrame(this);
     mainContent->setObjectName(QStringLiteral("textMainContent"));
     mainContent->setProperty("sessionSection", QStringLiteral("content"));
+    leftPreview_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     QSplitter* paneSplitter = new QSplitter(Qt::Horizontal, mainContent);
     paneSplitter->setObjectName(QStringLiteral("textPaneSplitter"));
     paneSplitter->setChildrenCollapsible(false);
-    paneSplitter->setHandleWidth(4);
+    paneSplitter->setHandleWidth(18);
     paneSplitter->setOpaqueResize(true);
     paneSplitter->addWidget(leftPreviewGroup);
-    paneSplitter->addWidget(gutter_);
     paneSplitter->addWidget(rightPreviewGroup);
     paneSplitter->setStretchFactor(0, 1);
-    paneSplitter->setStretchFactor(1, 0);
-    paneSplitter->setStretchFactor(2, 1);
+    paneSplitter->setStretchFactor(1, 1);
+    if (QSplitterHandle* handle = paneSplitter->handle(1)) {
+        auto* handleLayout = new QVBoxLayout(handle);
+        handleLayout->setContentsMargins(0, 0, 0, 0);
+        handleLayout->setSpacing(0);
+        gutter_->setParent(handle);
+        handleLayout->addWidget(gutter_);
+    }
+    auto syncPathBarStretch = [pathContent = ctx->pathContent, paneSplitter]() {
+        if (!pathContent || !paneSplitter) return;
+        auto* grid = qobject_cast<QGridLayout*>(pathContent->layout());
+        const QList<int> sizes = paneSplitter->sizes();
+        if (!grid || sizes.size() != 2) return;
+        const int lw = (std::max)(1, sizes.at(0));
+        const int rw = (std::max)(1, sizes.at(1));
+        grid->setColumnStretch(1, lw);
+        grid->setColumnStretch(5, rw);
+    };
+    connect(paneSplitter, &QSplitter::splitterMoved, this,
+            [syncPathBarStretch](int, int) { syncPathBarStretch(); });
+    gutter_->setResetSplitHandler(syncPathBarStretch);
 
     QHBoxLayout* mainContentLayout = new QHBoxLayout(mainContent);
     mainContentLayout->setContentsMargins(0, 0, 0, 0);

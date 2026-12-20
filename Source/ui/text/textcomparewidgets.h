@@ -56,6 +56,7 @@ public:
     TextDiffGutter(TextPreviewEdit* left, TextPreviewEdit* right, QWidget* parent);
 
     void setSelectHandler(const std::function<void(int)>& handler);
+    void setResetSplitHandler(const std::function<void()>& handler);
     void setHoveredSection(int index);
     void setRows(const QVector<textcompare::TextDifference>& differences,
                  const QVector<int>& blocksA,
@@ -68,6 +69,7 @@ public:
 protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
     void leaveEvent(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
@@ -95,6 +97,7 @@ private:
     QVector<int> blocksB_;
     QVector<Section> sections_;
     std::function<void(int)> selectHandler_;
+    std::function<void()> resetSplitHandler_;
     int currentRow_;
     int hoveredSection_;
 };

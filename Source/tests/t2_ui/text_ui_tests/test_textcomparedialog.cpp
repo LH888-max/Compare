@@ -33,6 +33,7 @@
 #include <QPlainTextEdit>
 #include <QPixmap>
 #include <QProgressBar>
+#include <QSplitter>
 #include <QScrollBar>
 #include <QScreen>
 #include <QStringList>
@@ -1815,7 +1816,7 @@ int main(int argc, char* argv[])
                               > static_cast<qulonglong>(overview->differenceCount())
                           && overviewRedTickPixels >= minimumOverviewRedPixels
                           && overviewRedTickPixels <= maximumOverviewRedPixels
-                          && gutter->width() == 40
+                          && gutter->width() == 18
                          && gutter->property("textDifferenceRowCount").toInt() == 6
                          && gutter->property("textDifferenceSectionCount").toInt() == 2
                          && menuBar->height() + topArea->height() + 2 == 128
@@ -1935,9 +1936,9 @@ int main(int argc, char* argv[])
         QStringLiteral("textGutterCopyRight"));
     QToolButton* gutterCopyLeft = gutter->findChild<QToolButton*>(
         QStringLiteral("textGutterCopyLeft"));
-    failures += !require(gutter->width() >= 36
+    failures += !require(gutter->width() >= 16 && gutter->width() <= 24
                          && gutterCopyRight == nullptr && gutterCopyLeft == nullptr,
-                         "center diff ribbon gutter should be 36-44px wide without duplicate hover copy buttons");
+                         "center diff ribbon gutter should be 16-24px wide without duplicate hover copy buttons");
     failures += !require(copyArrowCount(dialog,
                                                QStringLiteral("textCopySectionLeftToRight")) == 2
                          && copyArrowCount(dialog,
@@ -3620,6 +3621,20 @@ int main(int argc, char* argv[])
             failures += !require(rxLeft->toPlainText().contains(QStringLiteral("alice:101"))
                                      && rxLeft->toPlainText().contains(QStringLiteral("bob:202")),
                                  "TextCompareDialog regex replace must expand $1/$2 capture groups");
+        }
+        // BC5-style center splitter: 2 resizable panes with 18px TextDiffGutter embedded in handle(1) & hidden left VScrollBar
+        auto* paneSplitter = rxDlg.findChild<QSplitter*>(QStringLiteral("textPaneSplitter"));
+        auto* centerGutter = rxDlg.findChild<QWidget*>(QStringLiteral("textCenterGutter"));
+        failures += !require(paneSplitter && paneSplitter->count() == 2
+                                 && centerGutter && paneSplitter->handle(1)
+                                 && paneSplitter->handle(1)->isAncestorOf(centerGutter)
+                                 && rxLeft && rxLeft->verticalScrollBarPolicy() == Qt::ScrollBarAlwaysOff,
+                             "textPaneSplitter must have 2 panes, embed textCenterGutter in handle(1), and hide left redundant scrollbar");
+        if (paneSplitter && paneSplitter->count() == 2) {
+            paneSplitter->setSizes({640, 260});
+            app.processEvents();
+            failures += !require(paneSplitter->widget(0)->width() > paneSplitter->widget(1)->width() + 200,
+                                 "dragging/resizing textPaneSplitter must dynamically resize left and right panes");
         }
         rxDlg.hide();
     }

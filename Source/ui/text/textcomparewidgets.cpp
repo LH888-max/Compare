@@ -12,6 +12,7 @@
 #include <QPainterPath>
 #include <QPaintEvent>
 #include <QResizeEvent>
+#include <QSplitter>
 #include <QToolButton>
 
 #include <algorithm>
@@ -143,8 +144,9 @@ TextDiffGutter::TextDiffGutter(TextPreviewEdit* left, TextPreviewEdit* right, QW
 {
     setObjectName(QStringLiteral("textCenterGutter"));
     setAccessibleName(QString::fromUtf8("左右文本差异对应沟槽"));
-    setToolTip(QString::fromUtf8("点击差异连接桥可直接选中对应差异块"));
-    setFixedWidth(40);
+    setToolTip(QString::fromUtf8("拖动空白区可调整左右栏宽度（双击恢复均分）；点击差异连接桥可直接选中对应差异块"));
+    setMinimumWidth(18);
+    setCursor(Qt::SplitHCursor);
     setMouseTracking(true);
     setProperty("hoveredSection", -1);
     setProperty("visibleBridgeCount", 0);
@@ -155,13 +157,18 @@ void TextDiffGutter::setSelectHandler(const std::function<void(int)>& handler)
     selectHandler_ = handler;
 }
 
+void TextDiffGutter::setResetSplitHandler(const std::function<void()>& handler)
+{
+    resetSplitHandler_ = handler;
+}
+
 void TextDiffGutter::setHoveredSection(int index)
 {
     const int normalized = (index >= 0 && index < sections_.size()) ? index : -1;
     if (hoveredSection_ == normalized) return;
     hoveredSection_ = normalized;
     setProperty("hoveredSection", hoveredSection_);
-    setCursor(hoveredSection_ >= 0 ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    setCursor(hoveredSection_ >= 0 ? Qt::PointingHandCursor : Qt::SplitHCursor);
     update();
 }
 
@@ -239,7 +246,7 @@ int TextDiffGutter::sectionIndexAtPoint(const QPointF& pos) const
 void TextDiffGutter::mouseMoveEvent(QMouseEvent* event)
 {
     setHoveredSection(sectionAtPoint(event->position()));
-    QWidget::mouseMoveEvent(event);
+    event->ignore();
 }
 
 void TextDiffGutter::mousePressEvent(QMouseEvent* event)
@@ -255,7 +262,23 @@ void TextDiffGutter::mousePressEvent(QMouseEvent* event)
             return;
         }
     }
-    QWidget::mousePressEvent(event);
+    event->ignore();
+}
+
+void TextDiffGutter::mouseDoubleClickEvent(QMouseEvent* event)
+{
+    if (event->button() == Qt::LeftButton && sectionAtPoint(event->position()) < 0) {
+        if (auto* handle = qobject_cast<QSplitterHandle*>(parentWidget())) {
+            if (auto* splitter = handle->splitter(); splitter && splitter->count() == 2) {
+                const int half = (std::max)(1, (splitter->width() - splitter->handleWidth()) / 2);
+                splitter->setSizes({half, half});
+                if (resetSplitHandler_) resetSplitHandler_();
+                event->accept();
+                return;
+            }
+        }
+    }
+    QWidget::mouseDoubleClickEvent(event);
 }
 
 void TextDiffGutter::leaveEvent(QEvent* event)
@@ -350,10 +373,14 @@ bool TextDiffGutter::buildViewportCtx(ViewportCtx* ctx) const
     ctx->vpHA = (std::max)(1, left_->viewport()->height());
     ctx->vpHB = (std::max)(1, right_->viewport()->height());
     QWidget* common = parentWidget();
+    while (common && !common->isAncestorOf(left_->viewport())) {
+        common = common->parentWidget();
+    }
+    const int gutterY = common ? mapTo(common, QPoint(0, 0)).y() : y();
     ctx->offA = (common && common->isAncestorOf(left_->viewport()))
-        ? (left_->viewport()->mapTo(common, QPoint(0, 0)).y() - y()) : 0;
+        ? (left_->viewport()->mapTo(common, QPoint(0, 0)).y() - gutterY) : 0;
     ctx->offB = (common && common->isAncestorOf(right_->viewport()))
-        ? (right_->viewport()->mapTo(common, QPoint(0, 0)).y() - y()) : 0;
+        ? (right_->viewport()->mapTo(common, QPoint(0, 0)).y() - gutterY) : 0;
     return true;
 }
 
