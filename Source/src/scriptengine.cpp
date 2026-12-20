@@ -245,9 +245,16 @@ int executeSingleCommand(const QStringList& tokens,
             return commandline::ErrorExit;
         }
         QString modeText = QStringLiteral("update-both");
-        if (tokens.size() >= 2 && !tokens.at(1).contains(QLatin1Char('='))
-            && tokens.at(1).compare(QLatin1String("dry-run"), Qt::CaseInsensitive) != 0) {
-            modeText = tokens.at(1);
+        if (tokens.size() >= 2) {
+            const QString firstArg = tokens.at(1);
+            const QString lowerArg = firstArg.toLower();
+            if (!firstArg.contains(QLatin1Char(':'))
+                && !firstArg.contains(QLatin1Char('='))
+                && lowerArg != QLatin1String("dry-run")
+                && lowerArg != QLatin1String("detect-renames")
+                && lowerArg != QLatin1String("skip-conflicts")) {
+                modeText = firstArg;
+            }
         }
         QStringList args = {QStringLiteral("Compare"),
                             QStringLiteral("--folder-sync"),
@@ -406,6 +413,14 @@ int executeSingleCommand(const QStringList& tokens,
 
         QStringList args = {QStringLiteral("Compare"), flag};
         const QString reportPath = extractKeyValue(tokens, QStringLiteral("report:"));
+        if (state->dryRun) {
+            appendLog(state, QStringLiteral("[dry-run][line %1] compare (%2) \"%3\" \"%4\"%5")
+                                 .arg(lineNo)
+                                 .arg(mode, tokens.at(2), tokens.at(3),
+                                      reportPath.isEmpty() ? QString() : QStringLiteral(" -> ") + reportPath));
+            state->lastCommandExit = commandline::EqualExit;
+            return commandline::EqualExit;
+        }
         if (!reportPath.isEmpty()) {
             args << QStringLiteral("--report") << reportPath;
         }
@@ -442,6 +457,13 @@ QStringList tokenizeLine(const QString& line, QString* error)
     bool hasToken = false;
     for (int i = 0; i < line.size(); ++i) {
         const QChar ch = line.at(i);
+        if (inQuotes && ch == QLatin1Char('\\') && i + 1 < line.size()
+            && line.at(i + 1) == QLatin1Char('"')) {
+            current.append(QLatin1Char('"'));
+            hasToken = true;
+            ++i;
+            continue;
+        }
         if (ch == QLatin1Char('"')) {
             inQuotes = !inQuotes;
             hasToken = true;

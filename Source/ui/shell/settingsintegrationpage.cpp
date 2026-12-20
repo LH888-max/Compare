@@ -1,10 +1,13 @@
 #include "settingsintegrationpage.h"
 
 #include "apptheme.h"
+#include "asynctaskhost.h"
 #include "configbundle.h"
 #include "externaltoolconfig.h"
 
 #include <QApplication>
+#include <QShowEvent>
+#include <memory>
 #include <QClipboard>
 #include <QComboBox>
 #include <QFileDialog>
@@ -114,6 +117,11 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     snippetPreview_->setFont(apptheme::monoFont(9));
     snippetPreview_->setMaximumHeight(140);
     snippetLayout->addWidget(snippetPreview_);
+    snippetStatusLabel_ = new QLabel(snippetCard);
+    snippetStatusLabel_->setObjectName(QStringLiteral("settingsSnippetStatusLabel"));
+    snippetStatusLabel_->setWordWrap(true);
+    snippetStatusLabel_->setVisible(false);
+    snippetLayout->addWidget(snippetStatusLabel_);
     root->addWidget(snippetCard);
 
     // Card 3: Portable Config Bundle (.bfcconfig)
@@ -159,8 +167,22 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     connect(exportBundleBtn_, &QPushButton::clicked, this, &SettingsIntegrationPage::exportConfigBundle);
     connect(importBundleBtn_, &QPushButton::clicked, this, &SettingsIntegrationPage::importConfigBundle);
 
+    gitTaskHost_ = new comparetask::AsyncTaskHost(this);
+    gitStatusLabel_->setText(text("Git 状态：点击进入本页后自动检测..."));
+    gitDiffBtn_->setEnabled(false);
+    gitMergeBtn_->setEnabled(false);
+    gitBothBtn_->setEnabled(false);
+    gitRemoveBtn_->setEnabled(false);
     updateSnippetPreview();
-    refreshGitStatus();
+}
+
+void SettingsIntegrationPage::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
+    if (!gitInspectedOnce_) {
+        gitInspectedOnce_ = true;
+        refreshGitStatus();
+    }
 }
 
 QString SettingsIntegrationPage::currentExePath() const
@@ -171,30 +193,49 @@ QString SettingsIntegrationPage::currentExePath() const
 
 void SettingsIntegrationPage::refreshGitStatus()
 {
-    const externaltoolconfig::GitIntegrationStatus st = externaltoolconfig::inspectGitIntegration();
-    if (!st.gitAvailable) {
-        gitStatusLabel_->setText(text("Git 状态：未检测到 Git（请安装 Git 并确认已加入系统 PATH）"));
-        gitDetailLabel_->setText(text("下方仍可复制手动配置模板。"));
-        gitDiffBtn_->setEnabled(false);
-        gitMergeBtn_->setEnabled(false);
-        gitBothBtn_->setEnabled(false);
-        gitRemoveBtn_->setEnabled(false);
+    if (!gitTaskHost_ || gitTaskHost_->isRunning()) {
         return;
     }
-    gitStatusLabel_->setText(text("Git 状态：已检测到 %1").arg(st.gitVersion));
-    const QString diffState = st.compareConfiguredAsDiff
-        ? text("已设为 Compare")
-        : (st.currentDiffTool.isEmpty() ? text("未配置") : st.currentDiffTool);
-    const QString mergeState = st.compareConfiguredAsMerge
-        ? text("已设为 Compare")
-        : (st.currentMergeTool.isEmpty() ? text("未配置") : st.currentMergeTool);
-    gitDetailLabel_->setText(
-        text("当前全局 diff.tool：%1    |    merge.tool：%2").arg(diffState, mergeState));
-    gitDiffBtn_->setEnabled(true);
-    gitMergeBtn_->setEnabled(true);
-    gitBothBtn_->setEnabled(true);
-    gitRemoveBtn_->setEnabled(st.compareConfiguredAsDiff || st.compareConfiguredAsMerge
-                              || !st.currentDiffCmd.isEmpty() || !st.currentMergeCmd.isEmpty());
+    gitStatusLabel_->setText(text("Git 状态：正在检测本机 Git 配置..."));
+    gitDiffBtn_->setEnabled(false);
+    gitMergeBtn_->setEnabled(false);
+    gitBothBtn_->setEnabled(false);
+    gitRemoveBtn_->setEnabled(false);
+    auto statusPtr = std::make_shared<externaltoolconfig::GitIntegrationStatus>();
+    gitTaskHost_->start(
+        [statusPtr](const std::atomic_bool&,
+                    const comparetask::AsyncTaskHost::ProgressReporter&) {
+            *statusPtr = externaltoolconfig::inspectGitIntegration();
+            comparetask::AsyncTaskOutcome res;
+            res.ok = true;
+            return res;
+        },
+        [this, statusPtr](const comparetask::AsyncTaskOutcome&) {
+            const externaltoolconfig::GitIntegrationStatus& st = *statusPtr;
+            if (!st.gitAvailable) {
+                gitStatusLabel_->setText(text("Git 状态：未检测到 Git（请安装 Git 并确认已加入系统 PATH）"));
+                gitDetailLabel_->setText(text("下方仍可复制手动配置模板。"));
+                gitDiffBtn_->setEnabled(false);
+                gitMergeBtn_->setEnabled(false);
+                gitBothBtn_->setEnabled(false);
+                gitRemoveBtn_->setEnabled(false);
+                return;
+            }
+            gitStatusLabel_->setText(text("Git 状态：已检测到 %1").arg(st.gitVersion));
+            const QString diffState = st.compareConfiguredAsDiff
+                ? text("已设为 Compare")
+                : (st.currentDiffTool.isEmpty() ? text("未配置") : st.currentDiffTool);
+            const QString mergeState = st.compareConfiguredAsMerge
+                ? text("已设为 Compare")
+                : (st.currentMergeTool.isEmpty() ? text("未配置") : st.currentMergeTool);
+            gitDetailLabel_->setText(
+                text("当前全局 diff.tool：%1    |    merge.tool：%2").arg(diffState, mergeState));
+            gitDiffBtn_->setEnabled(true);
+            gitMergeBtn_->setEnabled(true);
+            gitBothBtn_->setEnabled(true);
+            gitRemoveBtn_->setEnabled(st.compareConfiguredAsDiff || st.compareConfiguredAsMerge
+                                      || !st.currentDiffCmd.isEmpty() || !st.currentMergeCmd.isEmpty());
+        });
 }
 
 void SettingsIntegrationPage::configureGitDiff()
@@ -266,8 +307,8 @@ void SettingsIntegrationPage::copySnippet()
     if (QClipboard* cb = QApplication::clipboard()) {
         cb->setText(snippetPreview_->toPlainText());
     }
-    bundleStatusLabel_->setText(text("已将当前工具的配置模板复制到剪贴板。"));
-    bundleStatusLabel_->setVisible(true);
+    snippetStatusLabel_->setText(text("已将当前工具的配置模板复制到剪贴板。"));
+    snippetStatusLabel_->setVisible(true);
 }
 
 void SettingsIntegrationPage::exportConfigBundle()

@@ -20,7 +20,7 @@ FolderAlignOverrideDialog::FolderAlignOverrideDialog(
     : QDialog(parent)
 {
     setObjectName(QStringLiteral("folderAlignOverrideDialog"));
-    setWindowTitle(trUtf8("文件夹对齐覆盖规则 (Alignment Overrides)"));
+    setWindowTitle(trUtf8("文件夹对齐覆盖规则"));
     resize(740, 460);
 
     auto* root = new QVBoxLayout(this);

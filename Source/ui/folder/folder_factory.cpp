@@ -41,6 +41,13 @@ bool validateFolderState(const QString& workflowId, const QJsonObject& state, QS
                              "工作区文件夹同步模式参数无效。", &expectedKeys, error)) {
         return false;
     }
+    if (const QJsonValue ao = state.value(QStringLiteral("folderAlignmentOverrides")); !ao.isUndefined()) {
+        if (!ao.isArray() || ao.toArray().size() > 256) {
+            if (error) *error = QString::fromUtf8("工作区文件夹对齐覆盖规则参数无效。");
+            return false;
+        }
+        expectedKeys.insert(QStringLiteral("folderAlignmentOverrides"));
+    }
     return validateExactKeys(state, expectedKeys, workflowId, error);
 }
 

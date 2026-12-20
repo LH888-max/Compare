@@ -14,6 +14,7 @@
 #include <QTemporaryDir>
 
 #include <atomic>
+#include <optional>
 
 namespace externalconverter {
 
@@ -238,15 +239,16 @@ bool runRule(const Rule& rule,
         return false;
     }
 
-    QTemporaryDir tempDir;
+    std::optional<QTemporaryDir> tempDir;
     const bool usesTargetFile = cmdLine.contains(QStringLiteral("%t"), Qt::CaseInsensitive);
     QString targetPath;
     if (usesTargetFile) {
-        if (!tempDir.isValid()) {
+        tempDir.emplace();
+        if (!tempDir->isValid()) {
             if (error) *error = trUtf8("无法创建临时目录用于外部转换器输出。");
             return false;
         }
-        targetPath = tempDir.filePath(QStringLiteral("converted_output.txt"));
+        targetPath = tempDir->filePath(QStringLiteral("converted_output.txt"));
     }
 
     QStringList tokens = splitCommandArguments(cmdLine);
@@ -259,13 +261,26 @@ bool runRule(const Rule& rule,
     const QString nativeDst = QDir::toNativeSeparators(targetPath);
     bool substitutedSource = false;
     for (QString& tok : tokens) {
-        if (tok.contains(QStringLiteral("%s"), Qt::CaseInsensitive)) {
-            tok.replace(QStringLiteral("%s"), nativeSrc, Qt::CaseInsensitive);
-            substitutedSource = true;
+        QString expanded;
+        expanded.reserve(tok.size());
+        for (int i = 0; i < tok.size(); ++i) {
+            if (tok.at(i) == QLatin1Char('%') && i + 1 < tok.size()) {
+                const QChar next = tok.at(i + 1).toLower();
+                if (next == QLatin1Char('s')) {
+                    expanded.append(nativeSrc);
+                    substitutedSource = true;
+                    ++i;
+                    continue;
+                }
+                if (usesTargetFile && next == QLatin1Char('t')) {
+                    expanded.append(nativeDst);
+                    ++i;
+                    continue;
+                }
+            }
+            expanded.append(tok.at(i));
         }
-        if (usesTargetFile && tok.contains(QStringLiteral("%t"), Qt::CaseInsensitive)) {
-            tok.replace(QStringLiteral("%t"), nativeDst, Qt::CaseInsensitive);
-        }
+        tok = expanded;
     }
     const QString program = tokens.takeFirst();
     if (!substitutedSource) {
@@ -309,17 +324,15 @@ bool runRule(const Rule& rule,
             return false;
         }
         proc.waitForReadyRead(50);
-        if (!usesTargetFile) {
-            const QByteArray chunk = proc.readAllStandardOutput();
-            if (!chunk.isEmpty()) {
-                if (stdoutBuf.size() + chunk.size() > kMaxOutputBytes) {
-                    overflow = true;
-                    proc.kill();
-                    proc.waitForFinished(1000);
-                    break;
-                }
-                stdoutBuf.append(chunk);
+        const QByteArray chunk = proc.readAllStandardOutput();
+        if (!usesTargetFile && !chunk.isEmpty()) {
+            if (stdoutBuf.size() + chunk.size() > kMaxOutputBytes) {
+                overflow = true;
+                proc.kill();
+                proc.waitForFinished(1000);
+                break;
             }
+            stdoutBuf.append(chunk);
         }
         const QByteArray errChunk = proc.readAllStandardError();
         if (!errChunk.isEmpty() && stderrBuf.size() < 4096) {

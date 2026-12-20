@@ -124,9 +124,11 @@ bool AlignmentOverrideMatcher::compile(const QVector<AlignmentOverrideRule>& rul
         const QString right = rule.rightTemplate.trimmed();
         if (left.isEmpty() || right.isEmpty()) continue;
 
+        const QString normLeft = rule.useRegex ? left : QString(left).replace(QLatin1Char('\\'), QLatin1Char('/'));
+        const QString normRight = rule.useRegex ? right : QString(right).replace(QLatin1Char('\\'), QLatin1Char('/'));
         CompiledAlignmentRule compiled;
-        compiled.matchFullPath = left.contains(QLatin1Char('/')) || right.contains(QLatin1Char('/'));
-        const QString rxText = rule.useRegex ? left : wildcardToRegex(left);
+        compiled.matchFullPath = normLeft.contains(QLatin1Char('/')) || normRight.contains(QLatin1Char('/'));
+        const QString rxText = rule.useRegex ? normLeft : wildcardToRegex(normLeft);
         compiled.regex = QRegularExpression(rxText, QRegularExpression::CaseInsensitiveOption);
         if (!compiled.regex.isValid()) {
             if (error) {
@@ -137,7 +139,7 @@ bool AlignmentOverrideMatcher::compile(const QVector<AlignmentOverrideRule>& rul
             compiled_.clear();
             return false;
         }
-        compiled.rightTemplate = rule.useRegex ? right : wildcardTemplateToCaptureTemplate(right);
+        compiled.rightTemplate = rule.useRegex ? normRight : wildcardTemplateToCaptureTemplate(normRight);
         compiled_.append(compiled);
     }
     return true;

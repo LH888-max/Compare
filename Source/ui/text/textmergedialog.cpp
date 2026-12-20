@@ -964,9 +964,19 @@ void TextMergeDialog::runReplace(bool replaceAll)
     }
 
     QTextCursor cur = outputEdit_->textCursor();
-    QRegularExpressionMatch m = re.match(docText, cur.selectionStart());
-    if (!m.hasMatch()) m = re.match(docText, 0);
-    if (!m.hasMatch() || m.capturedLength() == 0) {
+    auto findNextNonEmpty = [&](int startPos) -> QRegularExpressionMatch {
+        int pos = startPos;
+        while (pos <= docText.size()) {
+            QRegularExpressionMatch cand = re.match(docText, pos);
+            if (!cand.hasMatch()) return {};
+            if (cand.capturedLength() > 0) return cand;
+            pos = static_cast<int>(cand.capturedStart()) + 1;
+        }
+        return {};
+    };
+    QRegularExpressionMatch m = findNextNonEmpty(cur.selectionStart());
+    if (!m.hasMatch()) m = findNextNonEmpty(0);
+    if (!m.hasMatch()) {
         findBar_->setStatusText(text("合并结果中未找到匹配项"));
         return;
     }

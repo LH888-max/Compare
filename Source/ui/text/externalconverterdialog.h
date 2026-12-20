@@ -10,6 +10,8 @@ class QLabel;
 class QPushButton;
 class QTableWidget;
 
+namespace comparetask { class AsyncTaskHost; }
+
 class ExternalConverterDialog : public QDialog {
     Q_OBJECT
 
@@ -30,6 +32,8 @@ private:
 
     QTableWidget* table_ = nullptr;
     QLabel* statusLabel_ = nullptr;
+    QPushButton* testBtn_ = nullptr;
+    comparetask::AsyncTaskHost* taskHost_ = nullptr;
 };
 
 #endif // BFC_EXTERNALCONVERTERDIALOG_H

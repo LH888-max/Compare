@@ -146,7 +146,7 @@ bool DelimitedRecordReader::read(QVector<QByteArray>* fields, quint64* rowNumber
     const quint64 startOffset = bytesConsumed_;
 
     // Fixed-width mode: read one physical line using fast buffer scanning and split by character widths.
-    if (!fixedWidths_.isEmpty()) {
+    if (!fixedWidths_.isEmpty() || delimiter_ == '\0') {
         QByteArray line;
         bool sawAny = false;
         while (true) {
@@ -193,7 +193,9 @@ bool DelimitedRecordReader::read(QVector<QByteArray>* fields, quint64* rowNumber
                 break;
             }
         }
-        *fields = splitFixedWidthLine(line, fixedWidths_, true);
+        *fields = fixedWidths_.isEmpty()
+            ? QVector<QByteArray>{line}
+            : splitFixedWidthLine(line, fixedWidths_, true);
         ++recordNumber_;
         *rowNumber = recordNumber_;
         *offset = startOffset;

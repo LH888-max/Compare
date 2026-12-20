@@ -1,6 +1,8 @@
 #include "externalconverterdialog.h"
+#include "asynctaskhost.h"
 
 #include <QFileDialog>
+#include <memory>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -19,8 +21,9 @@ ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
     : QDialog(parent)
 {
     setObjectName(QStringLiteral("externalConverterDialog"));
-    setWindowTitle(trUtf8("外部文件转换器 (External Conversion)"));
+    setWindowTitle(trUtf8("外部文件转换器"));
     resize(820, 460);
+    taskHost_ = new comparetask::AsyncTaskHost(this);
 
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(12, 12, 12, 12);
@@ -28,7 +31,7 @@ ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
 
     auto* hint = new QLabel(
         trUtf8("按文件掩码调用外部命令行程序，将任意格式预处理为纯文本后再比较（只读）。\n"
-               "占位符：%s = 源文件路径；%t = 可选临时输出文件路径（省略 %t 时直接读取标准输出 stdout）。"),
+               "占位符：%s = 源文件路径；%t = 可选临时输出文件路径（省略 %t 时直接读取标准输出）。"),
         this);
     hint->setWordWrap(true);
     root->addWidget(hint);
@@ -38,7 +41,8 @@ ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
     auto* addBtn = new QPushButton(trUtf8("新增转换器"), this);
     addBtn->setObjectName(QStringLiteral("extConvAddButton"));
     auto* delBtn = new QPushButton(trUtf8("删除所选"), this);
-    auto* testBtn = new QPushButton(trUtf8("测试所选规则..."), this);
+    testBtn_ = new QPushButton(trUtf8("测试所选规则..."), this);
+    auto* testBtn = testBtn_;
     auto* presetBtn = new QPushButton(trUtf8("示例模板 ▾"), this);
     auto* presetMenu = new QMenu(presetBtn);
     for (const auto& preset : externalconverter::samplePresets()) {
@@ -157,7 +161,7 @@ QVector<externalconverter::Rule> ExternalConverterDialog::collectRules() const
         if (auto* it = table_->item(r, 4)) {
             bool ok = false;
             const int sec = it->text().trimmed().toInt(&ok);
-            rule.timeoutMs = ok ? qBound(1000, sec * 1000, 120000) : 15000;
+            rule.timeoutMs = ok ? qBound(1, sec, 120) * 1000 : 15000;
         }
         if (!rule.masks.isEmpty() && !rule.command.isEmpty()) {
             out.append(rule);
@@ -173,6 +177,10 @@ QVector<externalconverter::Rule> ExternalConverterDialog::rules() const
 
 void ExternalConverterDialog::testSelectedRule()
 {
+    if (taskHost_ && taskHost_->isRunning()) {
+        statusLabel_->setText(trUtf8("正在执行转换测试，请稍候..."));
+        return;
+    }
     const int row = table_->currentRow();
     if (row < 0) {
         statusLabel_->setText(trUtf8("请先选中一条要测试的外部转换器规则。"));
@@ -185,7 +193,7 @@ void ExternalConverterDialog::testSelectedRule()
     if (auto* it = table_->item(row, 4)) {
         bool ok = false;
         const int sec = it->text().trimmed().toInt(&ok);
-        rule.timeoutMs = ok ? qBound(1000, sec * 1000, 120000) : 15000;
+        rule.timeoutMs = ok ? qBound(1, sec, 120) * 1000 : 15000;
     }
     if (rule.command.isEmpty()) {
         statusLabel_->setText(trUtf8("当前规则命令行为空，无法测试。"));
@@ -194,20 +202,40 @@ void ExternalConverterDialog::testSelectedRule()
     const QString filePath = QFileDialog::getOpenFileName(this, trUtf8("选择测试源文件"));
     if (filePath.isEmpty()) return;
 
-    QString output;
-    QString err;
-    if (!externalconverter::runRule(rule, filePath, &output, &err)) {
-        statusLabel_->setText(err);
-        QMessageBox::warning(this, trUtf8("转换测试失败"), err);
-        return;
-    }
-    const QString preview = output.left(400);
-    statusLabel_->setText(trUtf8("测试成功：输出 %1 个字符。").arg(output.size()));
-    QMessageBox::information(this,
-                             trUtf8("转换测试成功"),
-                             trUtf8("共输出 %1 个字符，前段预览：\n\n%2")
-                                 .arg(output.size())
-                                 .arg(preview));
+    auto outputPtr = std::make_shared<QString>();
+    if (testBtn_) testBtn_->setEnabled(false);
+    statusLabel_->setText(trUtf8("正在后台运行外部转换器测试..."));
+    taskHost_->start(
+        [rule, filePath, outputPtr](const std::atomic_bool& cancel,
+                                    const comparetask::AsyncTaskHost::ProgressReporter&) {
+            comparetask::AsyncTaskOutcome res;
+            QString err;
+            res.ok = externalconverter::runRule(
+                rule, filePath, outputPtr.get(), &err,
+                [&cancel]() { return cancel.load(std::memory_order_relaxed); });
+            res.canceled = cancel.load(std::memory_order_relaxed);
+            res.error = err;
+            return res;
+        },
+        [this, outputPtr](const comparetask::AsyncTaskOutcome& res) {
+            if (testBtn_) testBtn_->setEnabled(true);
+            if (res.canceled) {
+                statusLabel_->setText(trUtf8("转换测试已取消。"));
+                return;
+            }
+            if (!res.ok) {
+                statusLabel_->setText(res.error);
+                QMessageBox::warning(this, trUtf8("转换测试失败"), res.error);
+                return;
+            }
+            const QString preview = outputPtr->left(400);
+            statusLabel_->setText(trUtf8("测试成功：输出 %1 个字符。").arg(outputPtr->size()));
+            QMessageBox::information(this,
+                                     trUtf8("转换测试成功"),
+                                     trUtf8("共输出 %1 个字符，前段预览：\n\n%2")
+                                         .arg(outputPtr->size())
+                                         .arg(preview));
+        });
 }
 
 void ExternalConverterDialog::saveAndAccept()

@@ -111,13 +111,13 @@ bool unsetGitConfigValue(const QString& gitExecutable,
 QString buildGitDiffCommand(const QString& compareExePath)
 {
     const QString exe = normalizeCompareExePath(compareExePath);
-    return QStringLiteral("\"%1\" --text-compare \"$LOCAL\" \"$REMOTE\"").arg(exe);
+    return QStringLiteral("\"%1\" \"$LOCAL\" \"$REMOTE\"").arg(exe);
 }
 
 QString buildGitMergeCommand(const QString& compareExePath)
 {
     const QString exe = normalizeCompareExePath(compareExePath);
-    return QStringLiteral("\"%1\" --text-merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"").arg(exe);
+    return QStringLiteral("\"%1\" --merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"").arg(exe);
 }
 
 } // namespace
@@ -253,14 +253,14 @@ QString gitConfigSnippet(const QString& compareExePath)
                "[difftool]\n"
                "    prompt = false\n"
                "[difftool \"compare\"]\n"
-               "    cmd = \"%1\" --text-compare \"$LOCAL\" \"$REMOTE\"\n"
+               "    cmd = \"%1\" \"$LOCAL\" \"$REMOTE\"\n"
                "\n"
                "[merge]\n"
                "    tool = compare\n"
                "[mergetool]\n"
                "    prompt = false\n"
                "[mergetool \"compare\"]\n"
-               "    cmd = \"%1\" --text-merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"\n"
+               "    cmd = \"%1\" --merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"\n"
                "    trustExitCode = true\n")
         .arg(exe);
 }
@@ -303,10 +303,10 @@ QString tortoiseGitSnippet(const QString& compareExePath)
     const QString nativeExe = QDir::toNativeSeparators(normalizeCompareExePath(compareExePath));
     return QStringLiteral(
                "# TortoiseGit -> 设置 -> 差异查看器 (Diff Viewer) -> 外部：\n"
-               "\"%1\" --text-compare \"%%base\" \"%%mine\"\n"
+               "\"%1\" \"%%base\" \"%%mine\"\n"
                "\n"
                "# TortoiseGit -> 设置 -> 合并工具 (Merge Tool) -> 外部：\n"
-               "\"%1\" --text-merge \"%%mine\" \"%%theirs\" \"%%base\" \"%%merged\"\n")
+               "\"%1\" --merge \"%%mine\" \"%%theirs\" \"%%base\" \"%%merged\"\n")
         .arg(nativeExe);
 }
 

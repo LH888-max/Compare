@@ -105,7 +105,7 @@ bool CompareWindow::openStartupArguments(const QStringList& arguments)
         return true;
     }
 
-    if (arguments.size() == 4 && arguments.at(0) == QLatin1String("--merge")) {
+    if ((arguments.size() == 4 || arguments.size() == 5) && arguments.at(0) == QLatin1String("--merge")) {
         return openLocalPaths(arguments.mid(1), text("启动参数"));
     }
 
@@ -146,10 +146,11 @@ bool CompareWindow::openExplorerComparison(const QStringList& paths)
 
 bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sourceName)
 {
-    if (paths.size() == 3) {
+    if (paths.size() == 3 || paths.size() == 4) {
         const QString leftPath = QDir::toNativeSeparators(paths.at(0));
         const QString rightPath = QDir::toNativeSeparators(paths.at(1));
         const QString basePath = QDir::toNativeSeparators(paths.at(2));
+        const QString outputPath = paths.size() == 4 ? QDir::toNativeSeparators(paths.at(3)) : QString();
         const QFileInfo leftInfo(leftPath);
         const QFileInfo rightInfo(rightPath);
         const QFileInfo baseInfo(basePath);
@@ -160,7 +161,7 @@ bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sour
         if (baseInfo.isDir() && leftInfo.isDir() && rightInfo.isDir()) {
             openSession(QStringLiteral("foldermerge"));
             if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
-                wf->startWorkflowThreeWayMerge(basePath, leftPath, rightPath, QString(), nullptr, nullptr);
+                wf->startWorkflowThreeWayMerge(basePath, leftPath, rightPath, outputPath, nullptr, nullptr);
                 showStatus(text("已从") + sourceName + text("打开三方文件夹合并并开始分析。"), 6000);
                 return true;
             }
@@ -169,7 +170,7 @@ bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sour
         if (baseInfo.isFile() && leftInfo.isFile() && rightInfo.isFile()) {
             openSession(QStringLiteral("merge"));
             if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
-                wf->startWorkflowThreeWayMerge(basePath, leftPath, rightPath, QString(), nullptr, nullptr);
+                wf->startWorkflowThreeWayMerge(basePath, leftPath, rightPath, outputPath, nullptr, nullptr);
                 showStatus(text("已从") + sourceName + text("打开三方文本合并并开始合并。"), 6000);
                 return true;
             }

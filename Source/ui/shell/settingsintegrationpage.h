@@ -7,6 +7,9 @@ class QComboBox;
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
+class QShowEvent;
+
+namespace comparetask { class AsyncTaskHost; }
 
 class SettingsIntegrationPage : public QWidget {
     Q_OBJECT
@@ -18,6 +21,9 @@ public:
 
 signals:
     void bundleImported();
+
+protected:
+    void showEvent(QShowEvent* event) override;
 
 private slots:
     void configureGitDiff();
@@ -41,9 +47,12 @@ private:
     QComboBox* snippetToolCombo_ = nullptr;
     QPlainTextEdit* snippetPreview_ = nullptr;
     QPushButton* copySnippetBtn_ = nullptr;
+    QLabel* snippetStatusLabel_ = nullptr;
     QPushButton* exportBundleBtn_ = nullptr;
     QPushButton* importBundleBtn_ = nullptr;
     QLabel* bundleStatusLabel_ = nullptr;
+    comparetask::AsyncTaskHost* gitTaskHost_ = nullptr;
+    bool gitInspectedOnce_ = false;
 };
 
 #endif // SETTINGSINTEGRATIONPAGE_H

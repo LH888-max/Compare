@@ -2,6 +2,7 @@
 #define BFC_TABLECOMPARER_INTERNAL_H
 
 #include "tablecomparer.h"
+#include "tablefixedwidth.h"
 #include "textcodec.h"
 
 #include <QByteArray>

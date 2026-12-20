@@ -468,24 +468,64 @@ QString generateSessionScript(const QString& workflowId, const QJsonObject& stat
     lines << QStringLiteral("log \"compare_script_%datetime%.log\"");
     lines << QString();
 
-    const QString left = state.value(QStringLiteral("leftPath")).toString(
-        state.value(QStringLiteral("fileA")).toString());
-    const QString right = state.value(QStringLiteral("rightPath")).toString(
-        state.value(QStringLiteral("fileB")).toString());
-    const QString base = state.value(QStringLiteral("basePath")).toString();
+    const auto pickStr = [&](std::initializer_list<const char*> keys) -> QString {
+        for (const char* k : keys) {
+            const QString v = state.value(QLatin1String(k)).toString().trimmed();
+            if (!v.isEmpty()) return v;
+        }
+        return QString();
+    };
+    const auto pickBool = [&](std::initializer_list<const char*> keys, bool fallback) -> bool {
+        for (const char* k : keys) {
+            const QString key = QLatin1String(k);
+            if (state.contains(key)) return state.value(key).toBool(fallback);
+        }
+        return fallback;
+    };
+
+    const QString left = pickStr({"folderLeftPath", "textLeftPath", "tableLeftPath",
+                                  "binaryLeftPath", "imageLeftPath", "folderMergeLeftPath",
+                                  "leftPath", "fileA"});
+    const QString right = pickStr({"folderRightPath", "textRightPath", "tableRightPath",
+                                   "binaryRightPath", "imageRightPath", "folderMergeRightPath",
+                                   "rightPath", "fileB"});
+    const QString base = pickStr({"folderMergeBasePath", "basePath"});
+    const QString mergeOut = pickStr({"folderMergeOutputPath", "outputPath"});
 
     if (workflowId == QLatin1String("folder")) {
         QStringList criteriaTokens;
-        if (state.value(QStringLiteral("compareRules")).toBool(false)) {
+        if (pickBool({"folderCompareRules", "compareRules"}, false)) {
             criteriaTokens << QStringLiteral("rules-based");
-        } else if (state.value(QStringLiteral("compareContent")).toBool(true)) {
+        } else if (pickBool({"folderExactContent", "compareContent"}, false)) {
             criteriaTokens << QStringLiteral("binary");
         } else {
             criteriaTokens << QStringLiteral("timestamp");
         }
+        const QJsonValue alignVal = state.value(QStringLiteral("folderAlignmentOverrides"));
+        if (alignVal.isArray()) {
+            for (const QJsonValue& item : alignVal.toArray()) {
+                const QJsonObject obj = item.toObject();
+                if (!obj.value(QStringLiteral("enabled")).toBool(true)) continue;
+                const QString lp = obj.value(QStringLiteral("leftPattern")).toString().trimmed();
+                const QString rt = obj.value(QStringLiteral("rightTemplate")).toString().trimmed();
+                if (!lp.isEmpty() && !rt.isEmpty()) {
+                    const QString prefix = obj.value(QStringLiteral("useRegex")).toBool(true)
+                        ? QStringLiteral("regex:") : QStringLiteral("wildcard:");
+                    criteriaTokens << (QStringLiteral("align-override:")
+                                       + detail::quoteScriptArg(prefix + lp + QStringLiteral(" => ") + rt));
+                }
+            }
+        } else {
+            for (const QString& ruleLine : alignVal.toString().split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+                const QString trimmed = ruleLine.trimmed();
+                if (!trimmed.isEmpty()) {
+                    criteriaTokens << (QStringLiteral("align-override:") + detail::quoteScriptArg(trimmed));
+                }
+            }
+        }
         lines << QStringLiteral("criteria ") + criteriaTokens.join(QLatin1Char(' '));
-        const QString inc = state.value(QStringLiteral("includeFilter")).toString().trimmed();
-        const QString exc = state.value(QStringLiteral("excludeFilter")).toString().trimmed();
+        const QString inc = pickStr({"folderIncludePatterns", "includeFilter"});
+        const QString exc = pickStr({"folderExcludePatterns", "excludeFilter"});
         if (!inc.isEmpty() || !exc.isEmpty()) {
             QStringList parts;
             if (!inc.isEmpty()) {
@@ -502,19 +542,19 @@ QString generateSessionScript(const QString& workflowId, const QJsonObject& stat
         lines << QStringLiteral("folder-report layout:json only-diffs output-to:\"folder_report_%date%.json\"");
     } else if (workflowId == QLatin1String("text")) {
         QStringList criteriaTokens;
-        if (state.value(QStringLiteral("ignoreCase")).toBool(false)) {
+        if (pickBool({"textIgnoreCase", "ignoreCase"}, false)) {
             criteriaTokens << QStringLiteral("ignore-case");
         }
-        if (state.value(QStringLiteral("ignoreWhitespace")).toBool(false)) {
+        if (pickBool({"textIgnoreWhitespace", "ignoreWhitespace"}, false)) {
             criteriaTokens << QStringLiteral("ignore-whitespace");
         }
-        if (state.value(QStringLiteral("ignoreComments")).toBool(false)) {
+        if (pickBool({"textIgnoreComments", "ignoreComments"}, false)) {
             criteriaTokens << QStringLiteral("ignore-comments");
         }
-        if (state.value(QStringLiteral("ignoreStrings")).toBool(false)) {
+        if (pickBool({"textIgnoreStrings", "ignoreStrings"}, false)) {
             criteriaTokens << QStringLiteral("ignore-strings");
         }
-        if (state.value(QStringLiteral("ignoreNumbers")).toBool(false)) {
+        if (pickBool({"textIgnoreNumbers", "ignoreNumbers"}, false)) {
             criteriaTokens << QStringLiteral("ignore-numbers");
         }
         if (!criteriaTokens.isEmpty()) {
@@ -535,11 +575,12 @@ QString generateSessionScript(const QString& workflowId, const QJsonObject& stat
         lines << QStringLiteral("picture-report %1 %2 layout:html output-to:\"picture_report_%date%.html\"")
                      .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),
                           detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("%2") : right));
-    } else if (workflowId == QLatin1String("folder_merge")) {
-        lines << QStringLiteral("folder-merge %1 %2 %3 output:\"merged_out\" report:\"merge_report_%date%.json\"")
+    } else if (workflowId == QLatin1String("folder_merge") || workflowId == QLatin1String("foldermerge")) {
+        lines << QStringLiteral("folder-merge %1 %2 %3 output:%4 report:\"merge_report_%date%.json\"")
                      .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),
                           detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("%2") : right),
-                          detail::quoteScriptArg(base.isEmpty() ? QStringLiteral("%3") : base));
+                          detail::quoteScriptArg(base.isEmpty() ? QStringLiteral("%3") : base),
+                          detail::quoteScriptArg(mergeOut.isEmpty() ? QStringLiteral("merged_out") : mergeOut));
     } else {
         lines << QStringLiteral("compare auto %1 %2 report:\"compare_report_%date%.json\"")
                      .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),

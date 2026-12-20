@@ -291,10 +291,15 @@ TableCompareResult compareTables(const QString& pathA,
     result.progress.sizeB = static_cast<quint64>(infoB.size());
     const QDateTime modifiedA = infoA.lastModified();
     const QDateTime modifiedB = infoB.lastModified();
+    QVector<int> resolvedFixedWidths = options.fixedColumnWidths;
+    if (resolvedFixedWidths.isEmpty() && options.delimiter == '\0') {
+        resolvedFixedWidths = detectFixedWidthColumns(pathA);
+        if (resolvedFixedWidths.isEmpty()) resolvedFixedWidths = detectFixedWidthColumns(pathB);
+    }
     DelimitedRecordReader readerA(pathA, options.delimiter, options.maxRecordBytes,
-                                  shouldCancel, options.fixedColumnWidths);
+                                  shouldCancel, resolvedFixedWidths);
     DelimitedRecordReader readerB(pathB, rightDelimiter, options.maxRecordBytes,
-                                  shouldCancel, options.fixedColumnWidths);
+                                  shouldCancel, resolvedFixedWidths);
     if (!readerA.open() || !readerB.open()) {
         result.error = readerA.failed() ? readerA.error() : readerB.error();
         return result;

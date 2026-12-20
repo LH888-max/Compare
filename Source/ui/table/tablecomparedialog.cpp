@@ -198,7 +198,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     delimiterCombo_->addItem(text("制表符 (Tab)"), static_cast<int>('\t'));
     delimiterCombo_->addItem(text("分号 (; )"), static_cast<int>(';'));
     delimiterCombo_->addItem(text("竖线 (|)"), static_cast<int>('|'));
-    delimiterCombo_->addItem(text("固定宽度 (Fixed-Width)"), 0);
+    delimiterCombo_->addItem(text("固定宽度"), 0);
     fixedWidthsEdit_ = new QLineEdit(this);
     fixedWidthsEdit_->setObjectName(QStringLiteral("tableFixedWidthsEdit"));
     fixedWidthsEdit_->setPlaceholderText(text("列宽如 10,16,12（留空自动探测）"));

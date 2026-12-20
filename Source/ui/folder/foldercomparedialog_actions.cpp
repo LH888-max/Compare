@@ -293,12 +293,16 @@ void FolderCompareDialog::touchSelected()
 {
     if (busy()) return;
     const QVector<int> indices = selectedIndices();
-    if (indices.isEmpty()) {
-        QMessageBox::information(this, text("修改时间戳与属性"), text("请先选择至少一个文件或目录。"));
+    int fileCount = 0;
+    for (int idx : indices) {
+        if (idx >= 0 && idx < entries_.size() && !entries_.at(idx).isDirectory) ++fileCount;
+    }
+    if (fileCount == 0) {
+        QMessageBox::information(this, text("修改时间戳与属性"), text("请先选择至少一个文件条目（目录本身不支持批量修改时间戳）。"));
         return;
     }
 
-    FolderTouchDialog dlg(indices.size(), this);
+    FolderTouchDialog dlg(fileCount, this);
     if (dlg.exec() != QDialog::Accepted) return;
     const FolderTouchOptions opts = dlg.options();
     if (opts.timeAction == FolderTouchOptions::TimeAction::Keep

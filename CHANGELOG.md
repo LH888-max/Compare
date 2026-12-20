@@ -4,6 +4,27 @@
 
 ---
 
+## v6.9.0（2026-12-20 · 构建号 `20261220_211000` · Tag `v6.9.0`）
+
+> 主题：**补齐 Beyond Compare 5 最后 10% 高频护城河 + 开发者生态闭环（文件夹对齐覆盖/批量 Touch + 外部转换器/26 语言文法/正则捕获组 + Git/IDE 集成与 `@script.txt` 2.0 + 便携配置包 + 固定宽度/剪贴板表格与超大 CSV 提速）**
+
+- **`v6.9.0-1`（文件夹对齐覆盖 / 批量 Touch + 文本外部转换器 / 26 语言文法 / 正则捕获组替换）**：
+  - 新增 `folderalignoverride.{h,cpp}` 与 `FolderAlignOverrideDialog`，支持正则表达式（含 `$1`/`$2` 捕获组）与通配符文件名/路径映射覆盖对齐并持久化会话；
+  - 新增 `FolderTouchDialog` 与批量 Touch 动作，支持多选文件批量对齐对侧修改时间、设为当前/指定时间及切换只读属性；
+  - 新增 `externalconverter.{h,cpp}` 与 `ExternalConverterDialog`，按通配符掩码调用外部命令行预处理任意格式为纯文本比较（含 16 MiB 输出上限、超时/取消安全与后台异步测试）；
+  - 跨行词法语言库由 14 种扩充至 **26 种**（补齐 Rust/Go/Kotlin/Swift/YAML/TOML/SQL/PowerShell/CMake/Lua/Dockerfile/Shell 等），并在 `TextFindBar` / `TextMergeDialog` 统一支持正则捕获组替换（`$0..$9`、`\1..\9`、`$$`）。
+- **`v6.9.0-2`（开发者生态一键集成、`@script.txt` 脚本 2.0 与配置便携打包）**：
+  - 新增 `externaltoolconfig.{h,cpp}` 与设置页 `SettingsIntegrationPage`：支持一键配置/移除 **`git difftool` / `git mergetool`**（启动 GUI 并支持 `--merge left right base output` 4 参），以及 Git / VS Code / SVN / TortoiseGit 命令模板一键复制；
+  - 新增 `scriptengine_reports.{h,cpp}` 升级 `@script.txt` 2.0：补齐 `text-report` / `table-report` / `hex-report` / `picture-report`（含 HTML/CSV/JSON/XML/JUnit/SARIF 与 `diff-image:`/`tolerance:`）、`criteria` 细粒度规则与 `--dry-run` 预演；GUI 菜单与 `Ctrl+K` 命令面板支持“将当前会话导出为 `@script.txt` 脚本”；
+  - 新增 `configbundle.{h,cpp}` 支持原子导出/导入 `.bfcconfig` 便携配置包（外观、浅/深差异调色盘、13 项快捷键、格式掩码、外部转换器与会话模板）。
+- **`v6.9.0-3`（表格固定宽度切分、剪贴板表格直比、超大 CSV 流式提速与基线刷新）**：
+  - 新增 `tablefixedwidth.{h,cpp}`：支持自定义固定宽度列切分与空白列自动探测（双侧统一探测对齐、只读写保护、会话持久化）；
+  - 表格比较页支持从剪贴板直接粘贴 TSV/CSV/Excel 选区进入左右网格对比；
+  - 重构 `DelimitedRecordReader` 为 4 MiB 读缓冲 + 64 KiB 分块快路径指针扫描（每 64 KiB 响应取消），50 万行 × 10 列（194.34 MiB）CSV 全量比对仅 `4.68 s`（`106,837 rows/s`），并刷新 `PERFORMANCE_BASELINE.md`。
+- **`v6.9.0-4`（独立对抗审计清零 + L2 里程碑正式发布）**：独立只读对抗审计清零 3 P0 + 6 P1 + 6 P2 及 2 项工作区会话白名单缺口；完成空树清洁构建、`gate.ps1 -Mode Full & RevertCheck`、全库真实样本验收、25 轮长稳压测、100%/150% 物理实窗与 BC5 双边对照、Inno Setup 封包与 clean-PATH 验机。
+
+---
+
 ## v6.8.0（2026-12-20 · 构建号 `20261220_164500` · Tag `v6.8.0`）
 
 > 主题：**Windows 系统深度融入与自动化（原生 `IExplorerCommand` 外壳扩展 + `@script.txt` 批处理自动化脚本引擎 + 可写 ZIP 原子归档）**

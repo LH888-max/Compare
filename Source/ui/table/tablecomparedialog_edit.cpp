@@ -324,6 +324,9 @@ int TableCompareDialog::physicalColumnForSide(int logicalCol, bool rightSide) co
 
 bool TableCompareDialog::isSideEditable(bool rightSide) const
 {
+    if (lastOptions_.delimiter == '\0' || !lastOptions_.fixedColumnWidths.isEmpty()) {
+        return false;
+    }
     const QString path = rightSide ? lastRightPath_ : lastLeftPath_;
     return !path.isEmpty() && !htmltable::isHtmlPath(path) && (!xlsxcompare::isSpreadsheetPath(path) || xlsxcompare::isXlsxPath(path));
 }
@@ -464,11 +467,15 @@ void TableCompareDialog::copyGridCell(int visualRow, int dataCol, bool leftToRig
     const int dstPhysCol = physicalColumnForSide(dataCol, dstRight);
     const QString srcPath = srcRight ? lastRightPath_ : lastLeftPath_;
     const QString dstPath = dstRight ? lastRightPath_ : lastLeftPath_;
+    const bool fixedWidthReadOnly = (lastOptions_.delimiter == '\0' || !lastOptions_.fixedColumnWidths.isEmpty());
     if (srcRow == 0 || dstRow == 0 || srcPhysCol < 0 || dstPhysCol < 0
-        || srcPath.isEmpty() || dstPath.isEmpty() || htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))) {
-        const QString msg = htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))
-            ? text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。")
-            : text("当前单元格无法跨侧复制（目标侧不存在对应行/列）。");
+        || srcPath.isEmpty() || dstPath.isEmpty() || fixedWidthReadOnly
+        || htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))) {
+        const QString msg = fixedWidthReadOnly
+            ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
+            : (htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))
+                   ? text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。")
+                   : text("当前单元格无法跨侧复制（目标侧不存在对应行/列）。"));
         gridView_->showWriteError(msg);
         statusLabel_->setText(msg);
         return;
@@ -561,11 +568,14 @@ void TableCompareDialog::copyGridRow(int visualRow, bool leftToRight)
     const quint64 dstRow = dstRight ? diff->rowB : diff->rowA;
     const QString srcPath = srcRight ? lastRightPath_ : lastLeftPath_;
     const QString dstPath = dstRight ? lastRightPath_ : lastLeftPath_;
-    if (srcRow == 0 || dstRow == 0 || srcPath.isEmpty() || dstPath.isEmpty()
+    const bool fixedWidthReadOnly = (lastOptions_.delimiter == '\0' || !lastOptions_.fixedColumnWidths.isEmpty());
+    if (srcRow == 0 || dstRow == 0 || srcPath.isEmpty() || dstPath.isEmpty() || fixedWidthReadOnly
         || htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))) {
-        const QString msg = htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))
-            ? text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。")
-            : text("当前行无法跨侧整行复制（目标侧不存在对应行）。");
+        const QString msg = fixedWidthReadOnly
+            ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
+            : (htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))
+                   ? text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。")
+                   : text("当前行无法跨侧整行复制（目标侧不存在对应行）。"));
         gridView_->showWriteError(msg);
         statusLabel_->setText(msg);
         return;
@@ -671,8 +681,11 @@ void TableCompareDialog::writeSideCells(bool rightSide,
 {
     if (busy() || targetRow1Based == 0 || logicalColValues.isEmpty()) return;
     const QString targetPath = rightSide ? lastRightPath_ : lastLeftPath_;
-    if (targetPath.isEmpty() || htmltable::isHtmlPath(targetPath) || (xlsxcompare::isSpreadsheetPath(targetPath) && !xlsxcompare::isXlsxPath(targetPath))) {
-        const QString msg = text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。");
+    const bool fixedWidthReadOnly = (lastOptions_.delimiter == '\0' || !lastOptions_.fixedColumnWidths.isEmpty());
+    if (targetPath.isEmpty() || fixedWidthReadOnly || htmltable::isHtmlPath(targetPath) || (xlsxcompare::isSpreadsheetPath(targetPath) && !xlsxcompare::isXlsxPath(targetPath))) {
+        const QString msg = fixedWidthReadOnly
+            ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
+            : text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。");
         if (gridView_) gridView_->showWriteError(msg);
         statusLabel_->setText(msg);
         return;

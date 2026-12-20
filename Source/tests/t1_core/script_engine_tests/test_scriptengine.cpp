@@ -367,16 +367,17 @@ int main(int argc, char* argv[])
                     "picture-report html and diff-image png should be created");
         }
 
-        // Generated session script must parse cleanly in dry-run mode
+        // Generated session script must read real dialog sessionState() keys and parse cleanly in dry-run mode
         {
             QJsonObject st;
-            st.insert(QStringLiteral("leftPath"), txtL);
-            st.insert(QStringLiteral("rightPath"), txtR);
-            st.insert(QStringLiteral("ignoreCase"), true);
+            st.insert(QStringLiteral("textLeftPath"), txtL);
+            st.insert(QStringLiteral("textRightPath"), txtR);
+            st.insert(QStringLiteral("textIgnoreCase"), true);
             const QString gen = scriptengine::generateSessionScript(QStringLiteral("text"), st);
             require(gen.contains(QStringLiteral("criteria ignore-case"))
+                        && gen.contains(txtL) && gen.contains(txtR)
                         && gen.contains(QStringLiteral("text-report")),
-                    "generateSessionScript(text) should emit criteria and text-report");
+                    "generateSessionScript(text) should emit criteria, real paths, and text-report");
             scriptengine::ScriptOptions dryOpts;
             dryOpts.dryRun = true;
             const scriptengine::ScriptResult dryRes = scriptengine::executeScriptText(gen, dryOpts);
@@ -388,8 +389,11 @@ int main(int argc, char* argv[])
     // 5. ExternalToolConfig (isolated temp gitconfig, never touches user's ~/.gitconfig)
     {
         const QString fakeExe = QStringLiteral("D:/Tools/Compare/Compare.exe");
-        require(externaltoolconfig::gitConfigSnippet(fakeExe).contains(QStringLiteral("--text-compare")),
-                "git snippet should contain --text-compare");
+        const QString gitSnip = externaltoolconfig::gitConfigSnippet(fakeExe);
+        require(!gitSnip.contains(QStringLiteral("--text-compare"))
+                    && gitSnip.contains(QStringLiteral("\"$LOCAL\" \"$REMOTE\""))
+                    && gitSnip.contains(QStringLiteral("--merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"")),
+                "git snippet should launch GUI diff and --merge with $MERGED");
         require(externaltoolconfig::vsCodeSettingsSnippet(fakeExe).contains(fakeExe),
                 "vscode snippet should contain exe path");
         require(externaltoolconfig::svnConfigSnippet(fakeExe).contains(QStringLiteral("diff-cmd")),
@@ -412,9 +416,10 @@ int main(int argc, char* argv[])
                 externaltoolconfig::inspectGitIntegration(QStringLiteral("git"), isolatedGitCfg);
             require(afterSt.compareConfiguredAsDiff && afterSt.compareConfiguredAsMerge,
                     "inspectGitIntegration should report both diff and merge configured");
-            require(afterSt.currentDiffCmd.contains(QStringLiteral("--text-compare"))
-                        && afterSt.currentMergeCmd.contains(QStringLiteral("--text-merge")),
-                    "configured git commands should invoke Compare CLI flags");
+            require(!afterSt.currentDiffCmd.contains(QStringLiteral("--text-compare"))
+                        && afterSt.currentDiffCmd.contains(QStringLiteral("\"$LOCAL\" \"$REMOTE\""))
+                        && afterSt.currentMergeCmd.contains(QStringLiteral("--merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"")),
+                    "configured git commands should launch GUI diff and --merge");
             require(externaltoolconfig::removeGitIntegration(
                         &cfgErr, QStringLiteral("git"), isolatedGitCfg),
                     "removeGitIntegration should succeed");

@@ -18,7 +18,7 @@ FolderTouchDialog::FolderTouchDialog(int selectedCount, QWidget* parent)
     : QDialog(parent)
 {
     setObjectName(QStringLiteral("folderTouchDialog"));
-    setWindowTitle(trUtf8("修改时间戳与属性 (Touch)"));
+    setWindowTitle(trUtf8("修改时间戳与属性"));
     resize(440, 340);
 
     auto* lay = new QVBoxLayout(this);
