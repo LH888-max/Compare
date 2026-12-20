@@ -97,7 +97,7 @@ TextFindBar::TextFindBar(QWidget* parent)
     replaceLayout->setSpacing(6);
     auto* replaceLabel = new QLabel(text("替换："), replaceRow_);
     replaceEdit_->setObjectName(QStringLiteral("textReplaceEdit"));
-    replaceEdit_->setPlaceholderText(text("替换为（支持正则分组 \\1 或普通文本）"));
+    replaceEdit_->setPlaceholderText(text("替换为（支持正则捕获组 $1 / \\1、\\n、\\t 或普通文本）"));
     replaceEdit_->setClearButtonEnabled(true);
     replaceOneButton_->setObjectName(QStringLiteral("textReplaceOneButton"));
     replaceAllButton_->setObjectName(QStringLiteral("textReplaceAllButton"));
@@ -217,4 +217,86 @@ void TextFindBar::setStatusText(const QString& value)
 void TextFindBar::clearStatus()
 {
     statusLabel_->clear();
+}
+
+QString TextFindBar::expandRegexReplacement(const QString& tpl, const QRegularExpressionMatch& match)
+{
+    QString out;
+    out.reserve(tpl.size() + 16);
+    const int n = tpl.size();
+    for (int i = 0; i < n; ++i) {
+        const QChar ch = tpl.at(i);
+        if (ch == QLatin1Char('$') && i + 1 < n) {
+            const QChar next = tpl.at(i + 1);
+            if (next == QLatin1Char('$')) {
+                out.append(QLatin1Char('$'));
+                ++i;
+                continue;
+            }
+            if (next.isDigit()) {
+                int idx = next.digitValue();
+                int advance = 1;
+                if (i + 2 < n && tpl.at(i + 2).isDigit()) {
+                    const int two = idx * 10 + tpl.at(i + 2).digitValue();
+                    if (two <= match.lastCapturedIndex()) {
+                        idx = two;
+                        advance = 2;
+                    }
+                }
+                if (idx >= 0 && idx <= match.lastCapturedIndex()) {
+                    out.append(match.captured(idx));
+                }
+                i += advance;
+                continue;
+            }
+            if (next == QLatin1Char('{')) {
+                const int close = tpl.indexOf(QLatin1Char('}'), i + 2);
+                if (close > i + 2) {
+                    const QString key = tpl.mid(i + 2, close - (i + 2));
+                    bool ok = false;
+                    const int idx = key.toInt(&ok);
+                    if (ok && idx >= 0 && idx <= match.lastCapturedIndex()) {
+                        out.append(match.captured(idx));
+                    } else if (!ok) {
+                        const QString named = match.captured(key);
+                        if (!named.isNull()) out.append(named);
+                    }
+                    i = close;
+                    continue;
+                }
+            }
+        } else if (ch == QLatin1Char('\\') && i + 1 < n) {
+            const QChar next = tpl.at(i + 1);
+            if (next == QLatin1Char('\\')) {
+                out.append(QLatin1Char('\\'));
+                ++i;
+                continue;
+            }
+            if (next == QLatin1Char('n')) {
+                out.append(QLatin1Char('\n'));
+                ++i;
+                continue;
+            }
+            if (next == QLatin1Char('r')) {
+                out.append(QLatin1Char('\r'));
+                ++i;
+                continue;
+            }
+            if (next == QLatin1Char('t')) {
+                out.append(QLatin1Char('\t'));
+                ++i;
+                continue;
+            }
+            if (next.isDigit()) {
+                const int idx = next.digitValue();
+                if (idx >= 0 && idx <= match.lastCapturedIndex()) {
+                    out.append(match.captured(idx));
+                }
+                ++i;
+                continue;
+            }
+        }
+        out.append(ch);
+    }
+    return out;
 }

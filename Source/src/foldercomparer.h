@@ -1,6 +1,8 @@
 #ifndef FOLDERCOMPARER_H
 #define FOLDERCOMPARER_H
 
+#include "folderalignoverride.h"
+
 #include <QHash>
 #include <QString>
 #include <QStringList>
@@ -31,6 +33,7 @@ struct FolderEntry {
     FolderEntry();
 
     QString relativePath;
+    QString rightRelativePath;
     QString leftPath;
     QString rightPath;
     qint64 leftSize;
@@ -71,6 +74,7 @@ struct FolderCompareOptions {
     bool rulesIgnoreComments;
     bool rulesStructuredNormalize = false;
     QStringList rulesIgnorePatterns;
+    QVector<AlignmentOverrideRule> alignmentOverrides;
     bool expandArchives;
     int maxThreads = 0;
 };
@@ -139,6 +143,7 @@ QHash<QString, DirectorySummary> summarizeDirectoriesSubset(const QVector<Folder
 
 QString statusName(EntryStatus status);
 bool touchFile(const QString& path, qint64 modifiedMs, QString* error = nullptr);
+bool setFileReadOnly(const QString& path, bool readOnly, QString* error = nullptr);
 bool isSnapshotPath(const QString& path);
 bool computeFileCrc32(const QString& filePath,
                       quint32* crcOut,

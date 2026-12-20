@@ -55,6 +55,13 @@ bool continueMultilineState(const QString& line,
                             QVector<Token>* tokens,
                             bool emitTokens);
 
+bool lexExtraLanguageLine(Language lang,
+                          const QString& line,
+                          int i,
+                          int firstNonSpace,
+                          LexState* state,
+                          QVector<Token>* tokens);
+
 } // namespace detail
 } // namespace textlexer
 

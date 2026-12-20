@@ -134,12 +134,16 @@ add_library(bfc_algorithms STATIC
     src/binarypatch.h
     src/executablecomparer.cpp
     src/executablecomparer.h
+    src/externalconverter.cpp
+    src/externalconverter.h
     src/filecomparer.cpp
     src/filecomparer.h
     src/filereplacer.cpp
     src/filereplacer.h
     src/filesearcher.cpp
     src/filesearcher.h
+    src/folderalignoverride.cpp
+    src/folderalignoverride.h
     src/foldercomparer.cpp
     src/foldercomparer.h
     src/foldercomparer_internal.h
@@ -194,6 +198,7 @@ add_library(bfc_algorithms STATIC
     src/texteditfile.h
     src/textlexer.cpp
     src/textlexer.h
+    src/textlexer_extra.cpp
     src/textlexer_internal.h
     src/textlexer_tables.cpp
     src/textmerger.cpp
@@ -361,6 +366,8 @@ target_link_libraries(bfc_ui_binary
 )
 
 add_library(bfc_ui_text STATIC
+    ui/text/externalconverterdialog.cpp
+    ui/text/externalconverterdialog.h
     ui/text/text_factory.cpp
     ui/text/textaligncontroller.cpp
     ui/text/textaligncontroller.h
@@ -403,6 +410,8 @@ target_link_libraries(bfc_ui_text PUBLIC bfc_ui_kit)
 
 add_library(bfc_ui_folder STATIC
     ui/folder/folder_factory.cpp
+    ui/folder/folderalignoverridedialog.cpp
+    ui/folder/folderalignoverridedialog.h
     ui/folder/foldercomparedialog.cpp
     ui/folder/foldercomparedialog.h
     ui/folder/foldercomparedialog_actions.cpp
@@ -414,6 +423,8 @@ add_library(bfc_ui_folder STATIC
     ui/folder/folderfilterbar.h
     ui/folder/foldersyncpanel.cpp
     ui/folder/foldersyncpanel.h
+    ui/folder/foldertouchdialog.cpp
+    ui/folder/foldertouchdialog.h
     ui/folder/folderwidgets.cpp
     ui/folder/folderwidgets.h
     ui/folder/foldermergedialog.cpp

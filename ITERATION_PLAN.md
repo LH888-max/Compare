@@ -1,4 +1,4 @@
-# Compare 对比大师 — 迭代路线图（v6.7.0–v6.8.0）
+# Compare 对比大师 — 迭代路线图（v6.7.0–v6.9.0）
 
 更新日期：2026-12-20 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前正式基线：**v6.8.0**（构建号 `20261220_164500`，Tag `v6.8.0`） · 工程规则：[AGENTS.md](AGENTS.md) · 完整历史变更见 [CHANGELOG.md](CHANGELOG.md)
 
@@ -6,7 +6,7 @@
 
 ## 1. 产品定位与边界
 
-- **目标**：立足本地文件/文件夹比较、合并与同步，以**商业级零误报与零数据损坏、Content-First 高密度现代 Fluent 2.0 丝滑体验、大文件流式性能与专业算法深度**全面替代并超越 Beyond Compare 5 / WinMerge / FreeFileSync。
+- **目标**：立足本地文件/文件夹比较、合并与同步，坚持 **“先与 Beyond Compare 5 本地核心能力全面持平，再在性能、现代体验与工程自动化上持续优化反超”** 的长期路线，以**商业级零误报与零数据损坏、Content-First 高密度现代 Fluent 2.0 丝滑体验、大文件流式性能与专业算法深度**全面替代并超越 Beyond Compare 5 / WinMerge / FreeFileSync。
 - **范围**：本地文件、文件夹、表格、图片、归档、注册表导出/只读快照、PE/版本、媒体标签与封面、三方合并与文件夹同步；**不做**远程、FTP/SFTP/WebDAV、VFS、云存储和 VCS。
 - **底线**：保护 >100 GB 有界流式内存边界、纯净现代 v3 会话/工作区格式、回收站安全删除、100% 面向用户的自然简体中文界面；所有工作流交付必须通过**真实复杂脏样本库**（本地 `_real_samples/`，不入 Git）实测对标 BC5，禁止仅凭极简玩具用例验收。
 
@@ -43,6 +43,17 @@
 | **v6.8.0-1** | **Windows 10/11 原生现代右键扩展（`IExplorerCommand`）**<br/>`CompareShellExt` / `tools` / `installer` | 零 Qt 依赖纯原生 Win32/COM DLL（`CompareShellExt.dll`），支持动态显示 `与“<已选文件名>”比较`、2 项直比（根除 3 秒配对竞态）、3 项三方合并（标准 `left right base`）、文件夹背景右键与清除已选左侧；默认方案 A（纯 COM 注册表，零证书）+ 可选方案 B（`shell_ext/AppxManifest.xml` Sparse MSIX Win11 顶层菜单开关）；同步升级 `manage_explorer_integration.ps1` 与 `Compare.iss` 并自动清理旧静态菜单。 | L1（`CompareShellExt` + 脚本 + COM 单测） | 已完成本地提交（`test_shellext` + `test_explorer_integration_script` 全绿） |
 | **v6.8.0-2** | **`@script.txt` 批处理自动化脚本引擎 & 全能 CLI**<br/>`bfc_application` | 新增独立 `scriptengine.{h,cpp}` 与 `cliautomation.{h,cpp}`：支持 `Compare.exe @script.txt` / `--script`、位置变量 `%1..%9` / `set` / `${var}` / `--var`、条件分支 `if-diff`/`if-equal`、过滤 `filter`、自动同步 `sync` 与三方合并 `folder-merge`；新增 `--folder-sync`（复用持久化双向状态库与重命名检测）、`--folder-merge`（含 `ConflictExit=4` 细粒度退出码）及 **JSON / XML / JUnit XML / SARIF 2.1.0** 机器可读报告。 | L1（CLI + 脚本 + 真实样本 539 文件） | 已完成本地提交（`test_scriptengine` + 真实样本 SARIF/JUnit/XML 全绿） |
 | **v6.8.0-3** | **可写 ZIP 归档原子操作与细节收口**<br/>`bfc_algorithms` / `bfc_ui_viewers` / `bfc_ui_binary` | 新增原子可写 ZIP 引擎 `archivewriter.{h,cpp}`（零重压缩流式透传未改动条目、防 ZipSlip、安全拒绝加密包且原文件 SHA-256 零损坏、GBK 旧包兼容）；顺手修复 `archivecompare::extractEntry` 在 Windows 下提取 UTF-8 中文 ZIP 条目的 `QZipReader` 编码缺陷；新增 `ArchiveWriteActions` 子控制器接入归档页跨包复制/删除/添加本地文件；收紧 Binary 进度条最大宽度以缓解 150% DPI 左下角状态截断。 | L2（全量 58/58 CTest + `gate.ps1` + 封包） | 已完成 |
+
+### v6.9.0 — 补齐 BC5 最后 10% 高频护城河 + 开发者生态闭环（L1×3 → L2，规划中）
+
+> 战略定位：**先全面持平 Beyond Compare 5 本地核心能力（95%+），再在工程自动化、大文件性能与现代交互上拉大反超优势**。
+
+| 批次 | 主题与模块归属 | 核心交付（全量真实复杂样本 + 真实主入口验收） | 门禁 | 状态 |
+| --- | --- | --- | --- | --- |
+| **v6.9.0-1** | **文件夹对齐覆盖 / 批量 Touch + 文本外部转换器 / 文法扩容 / 正则捕获组替换**<br/>`bfc_algorithms` / `bfc_execution` / `bfc_ui_folder` / `bfc_ui_text` / `bfc_ui_kit` | ① **文件夹对齐覆盖（Alignment Overrides）**：独立规则引擎支持正则文件名映射对齐（如 `^(.*)_old(\..*)$` → `$1_new$2`），接入文件夹引擎、会话持久化与可视化规则弹窗；<br/>② **文件夹批量 Touch（时间戳/只读属性）**：支持多选文件/目录批量对齐对侧修改时间、设为指定时间/当前时间及切换只读属性，全后台安全执行并增量刷新；<br/>③ **外部文件转换器（External Conversion）**：按通配符掩码配置外部命令行预处理（超时/体积上限/取消安全/中文报错），将任意专有格式转为纯文本比较；<br/>④ **内置语言文法扩容 + 正则捕获组替换**：跨行词法语言库由 14 种扩充至 **26+ 种**（补齐 Rust/Go/Kotlin/Swift/YAML/TOML/SQL/PowerShell/CMake/Lua/Dockerfile/Shell 等），并在 `TextFindBar` 支持标准正则捕获组替换（`$1`、`$2`、`\1`、`$0`）。 | L1（核心+`folder`+`text`） | 已完成本地提交（5/5 核心+UI CTest + `_real_samples/02_text` 68/68 + `04_folder` 4/4 全绿） |
+| **v6.9.0-2** | **开发者生态一键集成、`@script.txt` 脚本 2.0 与配置便携打包**<br/>`bfc_application` / `bfc_ui_kit` / `bfc_shell` | ① **外部工具一键集成向导**：设置页支持一键配置/还原 **`git difftool` / `git mergetool`**，并提供 VS Code / SVN / TortoiseGit 外部比较器命令模板一键复制与环境检测；<br/>② **`@script.txt` 脚本引擎 2.0**：补齐 `text-report` / `table-report` / `hex-report` / `picture-report` 全工作流脚本报告指令、`criteria` 细粒度规则与 `--dry-run` 预演；GUI 增加“将当前会话导出为 `@script.txt` 脚本”；<br/>③ **配置便携打包（`.bfcconfig`）**：一键导出/导入全部偏好、差异调色盘、13 项快捷键、格式掩码、外部转换器与规则预设，支持原子读写与版本校验。 | L1（核心+`kit`+`shell`） | 待启动 |
+| **v6.9.0-3** | **表格固定宽度切分、剪贴板表格直比、超大 CSV 流式提速与文档/基线刷新**<br/>`bfc_algorithms` / `bfc_ui_table` / `bfc_shell` / `docs` | ① **固定宽度（Fixed-Width）列切分**：支持自定义列宽或自动空白列探测切分纯文本报表并持久化会话；<br/>② **剪贴板表格直比**：支持左右直接粘贴 TSV/CSV/Excel 选区进入双栏电子表格网格对比；<br/>③ **超大 CSV（100 MB+ / 50 万行）低内存提速** + 联网扩充真实 Fixed-Width / 大 CSV 样本入 `_real_samples/01_table`；<br/>④ 修正 `README.md` 历史版本文案残留，重跑并刷新 `PERFORMANCE_BASELINE.md` 性能基线。 | L1（核心+`table`） | 待启动 |
+| **v6.9.0-4** | **全量对抗审计、BC5 双边实窗复验、长稳压测与 L2 发版**<br/>全模块 L2 | 独立对抗审计 + 多标签 25 轮长稳压测 + `_real_samples/` 全库 100% 覆盖 + 100%/150% 实窗与 BC5 双边对照 + 空树清洁构建、`gate.ps1 -Mode Full & RevertCheck`、Inno Setup 封包、clean-PATH 验机、合并 `main` 打 Tag `v6.9.0` 推双远端。 | L2 | 待启动 |
 
 ---
 

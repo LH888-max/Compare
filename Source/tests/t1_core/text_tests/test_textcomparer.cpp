@@ -1,10 +1,12 @@
 #include "textcomparer.h"
+#include "externalconverter.h"
 #include "textwindowreader.h"
 #include "textcodec.h"
 #include "textlexer.h"
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QSettings>
 #include <QTemporaryDir>
 
 #include <iostream>
@@ -1015,6 +1017,99 @@ int main(int argc, char* argv[])
                     gramOpts);
                 failures += !require(gramKeyDiff.ok && !gramKeyDiff.equal,
                                      "Grammar-element ignore rules must still report important keyword/type differences");
+            }
+
+            // v6.9.0-1: Expanded 26-language lexer detection, highlighting, and comment stripping
+            {
+                failures += !require(
+                    textlexer::detectLanguage(QStringLiteral("main.rs")) == textlexer::Language::Rust
+                        && textlexer::detectLanguage(QStringLiteral("server.go")) == textlexer::Language::Go
+                        && textlexer::detectLanguage(QStringLiteral("App.java")) == textlexer::Language::Java
+                        && textlexer::detectLanguage(QStringLiteral("Program.cs")) == textlexer::Language::CSharp
+                        && textlexer::detectLanguage(QStringLiteral("Main.kt")) == textlexer::Language::Kotlin
+                        && textlexer::detectLanguage(QStringLiteral("View.swift")) == textlexer::Language::Swift
+                        && textlexer::detectLanguage(QStringLiteral("Cargo.toml")) == textlexer::Language::Toml
+                        && textlexer::detectLanguage(QStringLiteral("init.lua")) == textlexer::Language::Lua
+                        && textlexer::detectLanguage(QStringLiteral("Rakefile.rb")) == textlexer::Language::Ruby
+                        && textlexer::detectLanguage(QStringLiteral("build.bat")) == textlexer::Language::Batch
+                        && textlexer::detectLanguage(QStringLiteral("theme.css")) == textlexer::Language::Css
+                        && textlexer::detectLanguage(QStringLiteral("Dockerfile")) == textlexer::Language::Dockerfile,
+                    "expanded lexer must detect all 12 newly added first-class languages");
+
+                const auto rsToks = textlexer::lexLine(
+                    textlexer::Language::Rust, QStringLiteral("pub fn main() -> usize { 42 } // note"));
+                const auto luaToks = textlexer::lexLine(
+                    textlexer::Language::Lua, QStringLiteral("local x = 1 -- lua comment"));
+                const auto dockToks = textlexer::lexLine(
+                    textlexer::Language::Dockerfile, QStringLiteral("FROM alpine:3.20 # base"));
+                failures += !require(!rsToks.isEmpty() && !luaToks.isEmpty() && !dockToks.isEmpty(),
+                                     "newly added languages must emit syntax tokens");
+
+                textcompare::TextCompareOptions luaOpts;
+                luaOpts.ignoreComments = true;
+                luaOpts.hideMinor = true;
+                luaOpts.languageHintPath = QStringLiteral("script.lua");
+                const auto luaCmp = textcompare::compareTextContents(
+                    QStringLiteral("local a = 1 -- old comment\n"),
+                    QStringLiteral("local a = 1 -- new comment\n"),
+                    luaOpts);
+                failures += !require(luaCmp.ok && luaCmp.equal,
+                                     "Lua -- comments must be ignored when ignoreComments=true");
+
+                textcompare::TextCompareOptions rbOpts = luaOpts;
+                rbOpts.languageHintPath = QStringLiteral("app.rb");
+                const auto rbCmp = textcompare::compareTextContents(
+                    QStringLiteral("def run # old\nend\n"),
+                    QStringLiteral("def run # new\nend\n"),
+                    rbOpts);
+                failures += !require(rbCmp.ok && rbCmp.equal,
+                                     "Ruby # comments must be ignored when ignoreComments=true");
+            }
+
+            // v6.9.0-1: External file converter (stdout & %t modes + compareTextFiles integration)
+            {
+                QSettings::setDefaultFormat(QSettings::IniFormat);
+                QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
+                                   directory.filePath(QStringLiteral("ext_conv_cfg")));
+
+                const QString cA = directory.filePath(QStringLiteral("alpha.extconv"));
+                const QString cB = directory.filePath(QStringLiteral("beta.extconv"));
+                writeFile(cA, "line-one\nline-two\n");
+                writeFile(cB, "line-one\nline-two\n");
+
+                externalconverter::Rule stdoutRule;
+                stdoutRule.id = QStringLiteral("test-stdout");
+                stdoutRule.name = QStringLiteral("CmdType");
+                stdoutRule.masks = {QStringLiteral("*.extconv")};
+                stdoutRule.command = QStringLiteral("cmd /c type \"%s\"");
+                stdoutRule.timeoutMs = 10000;
+                stdoutRule.enabled = true;
+                externalconverter::setRules({stdoutRule});
+
+                failures += !require(externalconverter::hasConverterForPath(cA)
+                                         && textcompare::isDocumentTextPath(cA),
+                                     "external converter mask must register into isDocumentTextPath");
+                const auto convCmp = textcompare::compareTextFiles(cA, cB);
+                failures += !require(convCmp.ok && convCmp.equal,
+                                     "compareTextFiles must transparently execute external converter rules");
+
+                externalconverter::Rule targetFileRule = stdoutRule;
+                targetFileRule.command = QStringLiteral("cmd /c copy /y \"%s\" \"%t\" >nul");
+                QString targetOut, targetErr;
+                failures += !require(
+                    externalconverter::runRule(targetFileRule, cA, &targetOut, &targetErr)
+                        && targetOut.contains(QStringLiteral("line-two")),
+                    "external converter %t temp output file mode must succeed");
+
+                externalconverter::Rule failRule = stdoutRule;
+                failRule.command = QStringLiteral("cmd /c exit /b 7");
+                QString failOut, failErr;
+                failures += !require(
+                    !externalconverter::runRule(failRule, cA, &failOut, &failErr)
+                        && failErr.contains(QStringLiteral("7")),
+                    "external converter non-zero exit must fail with Chinese error containing exit code");
+
+                externalconverter::reset();
             }
         }
     }

@@ -437,8 +437,11 @@ Language detectLanguage(const QString& path)
     if (fileNameLower == QLatin1String("cmakelists.txt")) {
         return Language::CMake;
     }
-    if (fileNameLower == QLatin1String("makefile")
-        || fileNameLower == QLatin1String("dockerfile")) {
+    if (fileNameLower == QLatin1String("dockerfile")
+        || fileNameLower.startsWith(QLatin1String("dockerfile."))) {
+        return Language::Dockerfile;
+    }
+    if (fileNameLower == QLatin1String("makefile")) {
         return Language::Shell;
     }
     const QString ext = info.suffix().toLower();
@@ -448,12 +451,28 @@ Language detectLanguage(const QString& path)
         || ext == QLatin1String("cpp") || ext == QLatin1String("cxx")
         || ext == QLatin1String("h") || ext == QLatin1String("hh")
         || ext == QLatin1String("hpp") || ext == QLatin1String("hxx")
-        || ext == QLatin1String("inl") || ext == QLatin1String("cs")
-        || ext == QLatin1String("java") || ext == QLatin1String("go")
-        || ext == QLatin1String("rs") || ext == QLatin1String("swift")
-        || ext == QLatin1String("kt")) {
+        || ext == QLatin1String("inl") || ext == QLatin1String("m")
+        || ext == QLatin1String("mm")) {
         return Language::Cpp;
     }
+    if (ext == QLatin1String("rs")) return Language::Rust;
+    if (ext == QLatin1String("go")) return Language::Go;
+    if (ext == QLatin1String("java")) return Language::Java;
+    if (ext == QLatin1String("cs")) return Language::CSharp;
+    if (ext == QLatin1String("kt") || ext == QLatin1String("kts")) return Language::Kotlin;
+    if (ext == QLatin1String("swift")) return Language::Swift;
+    if (ext == QLatin1String("toml")) return Language::Toml;
+    if (ext == QLatin1String("lua")) return Language::Lua;
+    if (ext == QLatin1String("rb") || ext == QLatin1String("rake")
+        || ext == QLatin1String("gemspec")) {
+        return Language::Ruby;
+    }
+    if (ext == QLatin1String("bat") || ext == QLatin1String("cmd")) return Language::Batch;
+    if (ext == QLatin1String("css") || ext == QLatin1String("scss")
+        || ext == QLatin1String("less") || ext == QLatin1String("qss")) {
+        return Language::Css;
+    }
+    if (ext == QLatin1String("dockerfile")) return Language::Dockerfile;
     if (ext == QLatin1String("js") || ext == QLatin1String("jsx")
         || ext == QLatin1String("mjs") || ext == QLatin1String("cjs")
         || ext == QLatin1String("ts") || ext == QLatin1String("tsx")
@@ -496,9 +515,8 @@ Language detectLanguage(const QString& path)
         return Language::CMake;
     }
     if (ext == QLatin1String("ini") || ext == QLatin1String("cfg")
-        || ext == QLatin1String("conf") || ext == QLatin1String("toml")
-        || ext == QLatin1String("properties") || ext == QLatin1String("reg")
-        || ext == QLatin1String("iss")) {
+        || ext == QLatin1String("conf") || ext == QLatin1String("properties")
+        || ext == QLatin1String("reg") || ext == QLatin1String("iss")) {
         return Language::Ini;
     }
     if (ext == QLatin1String("pas") || ext == QLatin1String("pp")
@@ -528,6 +546,18 @@ QString languageName(Language lang)
     case Language::Shell: return QStringLiteral("shell");
     case Language::PowerShell: return QStringLiteral("powershell");
     case Language::CMake: return QStringLiteral("cmake");
+    case Language::Rust: return QStringLiteral("rust");
+    case Language::Go: return QStringLiteral("go");
+    case Language::Java: return QStringLiteral("java");
+    case Language::CSharp: return QStringLiteral("csharp");
+    case Language::Kotlin: return QStringLiteral("kotlin");
+    case Language::Swift: return QStringLiteral("swift");
+    case Language::Toml: return QStringLiteral("toml");
+    case Language::Lua: return QStringLiteral("lua");
+    case Language::Ruby: return QStringLiteral("ruby");
+    case Language::Batch: return QStringLiteral("batch");
+    case Language::Css: return QStringLiteral("css");
+    case Language::Dockerfile: return QStringLiteral("dockerfile");
     case Language::Plain:
     default: return QStringLiteral("plain");
     }

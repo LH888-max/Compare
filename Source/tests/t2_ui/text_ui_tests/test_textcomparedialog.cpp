@@ -3589,6 +3589,41 @@ int main(int argc, char* argv[])
         wDlg.hide();
     }
 
+    // v6.9.0-1: Regex capture-group replacement ($1/$2/\t) in TextCompareDialog & External Converter menu action
+    {
+        const QString rxL = directory.filePath(QStringLiteral("regex_rep_l.txt"));
+        const QString rxR = directory.filePath(QStringLiteral("regex_rep_r.txt"));
+        writeFile(rxL, QByteArray("user_101=alice\nuser_202=bob\n"));
+        writeFile(rxR, QByteArray("user_101=alice\nuser_202=bob\n"));
+        TextCompareDialog rxDlg(rxL, rxR);
+        rxDlg.resize(960, 600);
+        rxDlg.show();
+        rxDlg.recompare();
+        failures += !require(QTest::qWaitFor([&rxDlg]() { return !rxDlg.isComparisonRunning(); }, 5000),
+                             "regex replace dialog comparison should finish");
+        app.processEvents();
+        auto* extAct = rxDlg.findChild<QAction*>(QStringLiteral("textExternalConverterAction"));
+        auto* findEdit = rxDlg.findChild<QLineEdit*>(QStringLiteral("textFindEdit"));
+        auto* repEdit = rxDlg.findChild<QLineEdit*>(QStringLiteral("textReplaceEdit"));
+        auto* rxCheck = rxDlg.findChild<QCheckBox*>(QStringLiteral("textFindRegex"));
+        auto* repAllBtn = rxDlg.findChild<QPushButton*>(QStringLiteral("textReplaceAllButton"));
+        auto* rxLeft = rxDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+        failures += !require(extAct && findEdit && repEdit && rxCheck && repAllBtn && rxLeft,
+                             "external converter action and find/replace controls must exist");
+        if (findEdit && repEdit && rxCheck && repAllBtn && rxLeft) {
+            rxLeft->setFocus();
+            rxCheck->setChecked(true);
+            findEdit->setText(QStringLiteral("user_(\\d+)=(\\w+)"));
+            repEdit->setText(QStringLiteral("$2:$1"));
+            repAllBtn->click();
+            app.processEvents();
+            failures += !require(rxLeft->toPlainText().contains(QStringLiteral("alice:101"))
+                                     && rxLeft->toPlainText().contains(QStringLiteral("bob:202")),
+                                 "TextCompareDialog regex replace must expand $1/$2 capture groups");
+        }
+        rxDlg.hide();
+    }
+
     if (failures == 0) {
         std::cout << "All text compare dialog tests passed" << std::endl;
     }

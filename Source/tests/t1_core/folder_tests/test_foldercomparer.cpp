@@ -650,6 +650,69 @@ int main(int argc, char* argv[])
                     && !foldercompare::matchesPatterns(giRules, QStringLiteral("pkg/dist/out.exe")),
                 ".gitignore rules must support negation (!), recursive ** globs, root / anchoring, and # comments");
         }
+        // v6.9.0-1: Alignment overrides (regex + wildcard, exact-match precedence, invalid regex rejection) & setFileReadOnly
+        {
+            const QString alLeft = directory.filePath(QStringLiteral("align_left"));
+            const QString alRight = directory.filePath(QStringLiteral("align_right"));
+            failures += !require(
+                writeFile(alLeft + QStringLiteral("/sub/report_v1.json"), "{\"v\":1}")
+                    && writeFile(alRight + QStringLiteral("/sub/report_v2.json"), "{\"v\":1}")
+                    && writeFile(alLeft + QStringLiteral("/notes_old.txt"), "hello-a")
+                    && writeFile(alRight + QStringLiteral("/notes_new.txt"), "hello-b")
+                    && writeFile(alLeft + QStringLiteral("/exact_v1.txt"), "same")
+                    && writeFile(alRight + QStringLiteral("/exact_v1.txt"), "same")
+                    && writeFile(alRight + QStringLiteral("/exact_v2.txt"), "orphan"),
+                "alignment override fixtures should be written");
+
+            foldercompare::FolderCompareOptions alOpts;
+            alOpts.compareContent = true;
+            alOpts.compareModifiedTimes = false;
+            alOpts.alignmentOverrides = {
+                {QStringLiteral("^(.*)_v1(\\.[^.]+)$"), QStringLiteral("$1_v2$2"), true, true},
+                {QStringLiteral("*_old.*"), QStringLiteral("*_new.*"), false, true}
+            };
+            const auto alRes = foldercompare::compareFolders(alLeft, alRight, alOpts);
+            const auto* repEntry = findEntry(alRes.entries, QStringLiteral("sub/report_v1.json"));
+            const auto* notesEntry = findEntry(alRes.entries, QStringLiteral("notes_old.txt"));
+            const auto* exactEntry = findEntry(alRes.entries, QStringLiteral("exact_v1.txt"));
+            const auto* rightOrphan = findEntry(alRes.entries, QStringLiteral("exact_v2.txt"));
+            failures += !require(
+                alRes.ok
+                    && repEntry && repEntry->status == foldercompare::Equal
+                    && repEntry->rightRelativePath == QStringLiteral("sub/report_v2.json")
+                    && notesEntry && notesEntry->status == foldercompare::Different
+                    && notesEntry->rightRelativePath == QStringLiteral("notes_new.txt")
+                    && exactEntry && exactEntry->status == foldercompare::Equal
+                    && exactEntry->rightRelativePath.isEmpty()
+                    && rightOrphan && rightOrphan->status == foldercompare::RightOnly,
+                "alignment overrides must pair regex/wildcard orphans while keeping exact matches intact");
+
+            // Invalid regex must fail cleanly with Chinese error
+            foldercompare::FolderCompareOptions badAlOpts;
+            badAlOpts.alignmentOverrides = {{QStringLiteral("[invalid("), QStringLiteral("$1"), true, true}};
+            const auto badAlRes = foldercompare::compareFolders(alLeft, alRight, badAlOpts);
+            failures += !require(!badAlRes.ok && !badAlRes.error.isEmpty(),
+                                 "invalid alignment override regex must return error");
+
+            // JSON round-trip
+            const auto roundTripped = foldercompare::alignmentRulesFromJson(
+                foldercompare::alignmentRulesToJson(alOpts.alignmentOverrides));
+            failures += !require(roundTripped.size() == 2
+                                     && roundTripped.at(0).leftPattern == QStringLiteral("^(.*)_v1(\\.[^.]+)$")
+                                     && !roundTripped.at(1).useRegex,
+                                 "alignment override rules must round-trip through JSON");
+
+            // setFileReadOnly toggle
+            const QString roFile = directory.filePath(QStringLiteral("ro_probe.txt"));
+            failures += !require(writeFile(roFile, "readonly-test"), "ro probe file should be created");
+            QString roErr;
+            failures += !require(foldercompare::setFileReadOnly(roFile, true, &roErr)
+                                     && !QFileInfo(roFile).isWritable(),
+                                 "setFileReadOnly(true) should mark file read-only");
+            failures += !require(foldercompare::setFileReadOnly(roFile, false, &roErr)
+                                     && QFileInfo(roFile).isWritable(),
+                                 "setFileReadOnly(false) should restore writable permission");
+        }
     }
 
     if (failures == 0) {

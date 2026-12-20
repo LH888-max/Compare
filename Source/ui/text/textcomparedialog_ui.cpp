@@ -1,4 +1,5 @@
 #include "textcomparedialog_internal.h"
+#include "externalconverterdialog.h"
 
 using namespace textcomparedialog_detail;
 
@@ -655,6 +656,15 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
     setTopHeight();
     QMenu* toolsMenu = menuBar->addMenu(text("工具(T)"));
     addButtonAction(toolsMenu, text("高级规则"), advancedButton_);
+    QAction* extConvAction = toolsMenu->addAction(text("外部文件转换器..."));
+    extConvAction->setObjectName(QStringLiteral("textExternalConverterAction"));
+    connect(extConvAction, &QAction::triggered, this, [this]() {
+        if (isComparisonRunning()) return;
+        ExternalConverterDialog dlg(this);
+        if (dlg.exec() == QDialog::Accepted && canRecompare()) {
+            recompare();
+        }
+    });
     if (appMenus.settings) toolsMenu->addAction(appMenus.settings);
     QMenu* helpMenu = menuBar->addMenu(text("帮助(H)"));
     QAction* helpAction = helpMenu->addAction(text("文本比较说明"));

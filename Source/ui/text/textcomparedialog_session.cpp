@@ -712,9 +712,11 @@ void TextCompareDialog::runReplace(bool replaceAll)
         if (matchesSelection) {
             cur.beginEditBlock();
             if (useRegex) {
-                QString out = cur.selectedText();
-                out.replace(re, replacement);
-                cur.insertText(out);
+                const QString sel = cur.selectedText();
+                const QRegularExpressionMatch m = re.match(sel);
+                cur.insertText(m.hasMatch()
+                                   ? TextFindBar::expandRegexReplacement(replacement, m)
+                                   : replacement);
             } else {
                 cur.insertText(replacement);
             }
@@ -734,9 +736,11 @@ void TextCompareDialog::runReplace(bool replaceAll)
                 editCur.setPosition(h.start);
                 editCur.setPosition(h.end, QTextCursor::KeepAnchor);
                 if (useRegex) {
-                    QString out = editCur.selectedText();
-                    out.replace(re, replacement);
-                    editCur.insertText(out);
+                    const QString sel = editCur.selectedText();
+                    const QRegularExpressionMatch m = re.match(sel);
+                    editCur.insertText(m.hasMatch()
+                                           ? TextFindBar::expandRegexReplacement(replacement, m)
+                                           : replacement);
                 } else {
                     editCur.insertText(replacement);
                 }

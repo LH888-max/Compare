@@ -1,5 +1,6 @@
 #include "textcomparer_internal.h"
 #include "document_extractor.h"
+#include "externalconverter.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -619,7 +620,10 @@ bool preprocessStructuredText(const QString& input,
 bool isDocumentTextPath(const QString& path)
 {
     const QString lower = path.toLower();
-    return lower.endsWith(QLatin1String(".docx")) || lower.endsWith(QLatin1String(".pdf"));
+    if (lower.endsWith(QLatin1String(".docx")) || lower.endsWith(QLatin1String(".pdf"))) {
+        return true;
+    }
+    return externalconverter::hasConverterForPath(path);
 }
 
 bool extractDocumentText(const QString& path, QString* textOut, QString* error)
@@ -633,6 +637,9 @@ bool extractDocumentText(const QString& path, QString* textOut, QString* error)
     if (!info.exists() || !info.isFile()) {
         if (error) *error = text("文档文件不存在：") + path;
         return false;
+    }
+    if (externalconverter::hasConverterForPath(path)) {
+        return externalconverter::convertToText(path, textOut, error);
     }
     const QString lower = path.toLower();
     if (lower.endsWith(QLatin1String(".docx"))) {

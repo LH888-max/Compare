@@ -1253,6 +1253,39 @@ int main(int argc, char* argv[])
         }
     }
 
+    // v6.9.0-1: FolderCompareDialog alignment overrides session round-trip & live compare
+    {
+        QTemporaryDir alDir;
+        failures += !require(alDir.isValid(), "v6.9.0-1 alignment UI temp dir");
+        const QString aLeft = alDir.filePath(QStringLiteral("L"));
+        const QString aRight = alDir.filePath(QStringLiteral("R"));
+        QDir().mkpath(aLeft);
+        QDir().mkpath(aRight);
+        failures += !require(
+            writeFile(aLeft + QStringLiteral("/item_old.txt"), QByteArray("same-body"))
+                && writeFile(aRight + QStringLiteral("/item_new.txt"), QByteArray("same-body")),
+            "v6.9.0-1 alignment UI fixtures should be written");
+
+        FolderCompareDialog alDlg;
+        alDlg.setInputPath(false, aLeft);
+        alDlg.setInputPath(true, aRight);
+        alDlg.setAlignmentOverrides({{QStringLiteral("*_old.*"), QStringLiteral("*_new.*"), false, true}});
+        const QJsonObject saved = alDlg.sessionState();
+        FolderCompareDialog alRestored;
+        QString restoreErr;
+        failures += !require(alRestored.restoreState(saved, &restoreErr)
+                                 && alRestored.alignmentOverrides().size() == 1
+                                 && alRestored.alignmentOverrides().first().leftPattern == QStringLiteral("*_old.*"),
+                             "folderAlignmentOverrides must round-trip through FolderCompareDialog sessionState");
+        alRestored.recompare();
+        failures += !require(QTest::qWaitFor([&]() { return !alRestored.busy(); }, 5000),
+                             "alignment override folder compare should complete");
+        const auto item = alRestored.findByRel(QStringLiteral("item_old.txt"));
+        failures += !require(item.valid() && !item.rightPath.isEmpty()
+                                 && item.rightPath.endsWith(QStringLiteral("item_new.txt")),
+                             "alignment override in FolderCompareDialog must pair item_old.txt with item_new.txt");
+    }
+
     if (failures == 0) {
         std::cout << "All folder compare dialog tests passed" << std::endl;
     }

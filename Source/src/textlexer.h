@@ -20,7 +20,19 @@ enum class Language {
     Yaml,
     Shell,
     PowerShell,
-    CMake
+    CMake,
+    Rust,
+    Go,
+    Java,
+    CSharp,
+    Kotlin,
+    Swift,
+    Toml,
+    Lua,
+    Ruby,
+    Batch,
+    Css,
+    Dockerfile
 };
 
 enum class LexState : int {
