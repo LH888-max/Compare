@@ -1,6 +1,6 @@
 # Compare 对比大师 — 迭代路线图（v6.7.0–v6.8.0）
 
-更新日期：2026-12-20 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前正式基线：**v6.7.0**（构建号 `20261220_142000`，Tag `v6.7.0`） · 工程规则：[AGENTS.md](AGENTS.md) · 完整历史变更见 [CHANGELOG.md](CHANGELOG.md)
+更新日期：2026-12-20 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前正式基线：**v6.8.0**（构建号 `20261220_164500`，Tag `v6.8.0`） · 工程规则：[AGENTS.md](AGENTS.md) · 完整历史变更见 [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
@@ -36,10 +36,13 @@
 | **v6.7.0-3** | **文本语法元素级规则、词级行内 Diff、PDF 中文完整提取 + 文本/合并 P1 清零**<br/>`bfc_algorithms` / `bfc_ui_text` | ① **专业算法深度**：BC5 风格**语法元素级“重要 / 不重要”可视化规则编辑器**（注释、字符串、标识符、预处理、自定义正则独立开关与分色）；**词级行内 Diff**；PDF **`ToUnicode` CMap（`bfchar`/`bfrange`/CID）与 `/ObjStm` 对象流**中文完整提取（联网扩充真实复杂中文 PDF 样本入 `_real_samples/02_text`）；<br/>② **文本 & 三方合并 P1 清零**：修复状态栏语言标识恒显 `默认文本` 并补齐文件字节大小/修改时间/换行符；新增底部**当前行上下对齐详情对比栏**；加强浅色差异与注释行差异可读性、单行差异概览条最小 3px 保底、增强行侧块级复制按钮；三方合并精简顶栏与重复序号列、补齐与路径栏严格对齐的“左侧/基准/右侧”面板标题条、行内词级高亮、提升 `L/B/R` 来源按钮对比度、统一冲突计数口径并增加全局差异概览条。 | L1（核心+`text`） | 已完成（L1 门禁 55/55 全绿） |
 | **v6.7.0-4** | **文件夹真双向同步 + 文件夹/图像/4 查看器 P0/P1 清零 + L2 发版**<br/>`bfc_algorithms` / `bfc_execution` / `bfc_ui_folder` / `bfc_ui_image` / `bfc_ui_viewers` / 全模块 L2 | ① **真双向同步引擎**：引入持久化同步状态库（根治“一侧删文件复活”与“双侧同改静默覆盖”冲突）+ **重命名 / 移动识别** + **`.gitignore` 级过滤语法**；<br/>② **文件夹/合并 P0/P1 清零**：修改时间列绝不截断日期（完整 `yyyy-MM-dd HH:mm:ss`）并校准目录时间口径（`P0-3`）、消除三列重复同步方向冗余、收紧行高至 ~24px；FolderMerge 补齐基准大小/时间列、汇总计数与非相同行底色；<br/>③ **图像/4 查看器 P0/P1 清零**：注册表废除 50/50 死平分栏根治 `系巨 ^`/`REG...ORD` 撞车与键路径 100% 截断（`P0-5`）；修复 PE 差异总数 `74` vs `89` 分裂（`P0-6`）、加宽属性列、解码 PE 十六进制标志位与行内高亮；图像差异图升级**显著(红) vs 容差内(蓝)**双色分层 + 明亮灰度 UI 底图 + 重构下方 75% 空白区（左实时容差/缩放滑块 + 中 2× 差异图 + 右元数据/区域列表，图顶栏标红不一致尺寸）；归档铺满宽屏补目录聚合大小与展开/折叠；媒体标签全中文化、左右封面居中并排对齐并补行内高亮与文件元信息；<br/>④ **L2 里程碑收官**：全 `_real_samples/` 100% 覆盖 + 100%/150% DPI + **重跑 Compare v6.7.0 vs BC5 28 张双边实窗截屏复验** + 清洁构建、`gate.ps1`、`RevertCheck`、Inno Setup 封包、clean-PATH 验机、合并 `main` 打 Tag `v6.7.0` 推双远端。 | L2 | 已完成（L2 门禁 55/55、`RevertCheck`、3,695/3,695 全库 100% + 100%/150% 实窗 + BC5 双边对照与正式封包全绿） |
 
-### v6.8.0 — Windows 系统深度融入与自动化（规划中）
-1. **Windows 10/11 原生现代右键扩展（`IExplorerCommand`）**：直出 Win11 顶层右键菜单、动态显示 `与 <已选文件名> 比较`、支持三方合并与文件夹背景入口、根除 3 秒注册表配对竞态；
-2. **`@script.txt` 批处理自动化脚本引擎 & 全能 CLI**：脚本变量、条件过滤、自动同步、细粒度退出码、XML/JUnit/SARIF/JSON 报告与 `--folder-sync` / `--folder-merge`；
-3. **可写 ZIP 归档**与 `bfc_shell` 剩余细节收口。
+### v6.8.0 — Windows 系统深度融入与自动化（L1×3 → L2，已完成）
+
+| 批次 | 主题与模块归属 | 核心交付 | 门禁 | 状态 |
+| --- | --- | --- | --- | --- |
+| **v6.8.0-1** | **Windows 10/11 原生现代右键扩展（`IExplorerCommand`）**<br/>`CompareShellExt` / `tools` / `installer` | 零 Qt 依赖纯原生 Win32/COM DLL（`CompareShellExt.dll`），支持动态显示 `与“<已选文件名>”比较`、2 项直比（根除 3 秒配对竞态）、3 项三方合并（标准 `left right base`）、文件夹背景右键与清除已选左侧；默认方案 A（纯 COM 注册表，零证书）+ 可选方案 B（`shell_ext/AppxManifest.xml` Sparse MSIX Win11 顶层菜单开关）；同步升级 `manage_explorer_integration.ps1` 与 `Compare.iss` 并自动清理旧静态菜单。 | L1（`CompareShellExt` + 脚本 + COM 单测） | 已完成本地提交（`test_shellext` + `test_explorer_integration_script` 全绿） |
+| **v6.8.0-2** | **`@script.txt` 批处理自动化脚本引擎 & 全能 CLI**<br/>`bfc_application` | 新增独立 `scriptengine.{h,cpp}` 与 `cliautomation.{h,cpp}`：支持 `Compare.exe @script.txt` / `--script`、位置变量 `%1..%9` / `set` / `${var}` / `--var`、条件分支 `if-diff`/`if-equal`、过滤 `filter`、自动同步 `sync` 与三方合并 `folder-merge`；新增 `--folder-sync`（复用持久化双向状态库与重命名检测）、`--folder-merge`（含 `ConflictExit=4` 细粒度退出码）及 **JSON / XML / JUnit XML / SARIF 2.1.0** 机器可读报告。 | L1（CLI + 脚本 + 真实样本 539 文件） | 已完成本地提交（`test_scriptengine` + 真实样本 SARIF/JUnit/XML 全绿） |
+| **v6.8.0-3** | **可写 ZIP 归档原子操作与细节收口**<br/>`bfc_algorithms` / `bfc_ui_viewers` / `bfc_ui_binary` | 新增原子可写 ZIP 引擎 `archivewriter.{h,cpp}`（零重压缩流式透传未改动条目、防 ZipSlip、安全拒绝加密包且原文件 SHA-256 零损坏、GBK 旧包兼容）；顺手修复 `archivecompare::extractEntry` 在 Windows 下提取 UTF-8 中文 ZIP 条目的 `QZipReader` 编码缺陷；新增 `ArchiveWriteActions` 子控制器接入归档页跨包复制/删除/添加本地文件；收紧 Binary 进度条最大宽度以缓解 150% DPI 左下角状态截断。 | L2（全量 58/58 CTest + `gate.ps1` + 封包） | 已完成 |
 
 ---
 
@@ -57,6 +60,7 @@
 | **v6.5.0** | `v6.5.0` | 全库欠账清零（512 列/注册表完整补丁）、文本无闪烁与全视口行内差、Myers/Patience 三方合并、多线程流式文件夹与 BC5 脊柱 | 已发布 |
 | **v6.6.0** | `v6.6.0` | 全工作流 716 MB 真实文件硬伤清零、BC5 默认对齐、Content-First 空间瘦身、列宽/调色盘统一与 Fluent 2.0 丝滑体验底座 | 已发布 |
 | **v6.7.0** | `v6.7.0` | `.bfcpatch` v2、表格多工作表/`.xlsm`/`.ods`/高级容差、语法规则/词级 Diff/PDF 中文提取、真双向同步与 BC5 双边审计 P0/P1 清零 | 已发布 |
+| **v6.8.0** | `v6.8.0` | 原生 `IExplorerCommand` 右键扩展（ClassicCom + 可选 SparseMsix）、`@script.txt` 批处理自动化脚本引擎、CLI `--folder-sync`/`--folder-merge` 与 XML/JUnit/SARIF/JSON 报告、原子可写 ZIP 归档 | 已发布 |
 
 ---
 

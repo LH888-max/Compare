@@ -10,6 +10,7 @@
 #include "folderrename.h"
 #include "folderreport.h"
 #include "foldersync.h"
+#include "foldersyncpanel.h"
 #include "folderwidgets.h"
 #include "pairedresultview.h"
 #include "printbus.h"

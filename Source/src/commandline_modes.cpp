@@ -1,7 +1,7 @@
 #include "commandline_internal.h"
-#include "commandline_v63.h"
 
 #include "archivecomparer.h"
+#include "cliautomation.h"
 #include "archivereport.h"
 #include "consolecancel.h"
 #include "executablereport.h"
@@ -802,15 +802,27 @@ int runFolderCommand(const QCommandLineParser& parser,
             }
         }
         const QString reportPath = parser.value(QStringLiteral("report"));
-        const bool isHtml = reportPath.endsWith(QLatin1String(".html"), Qt::CaseInsensitive)
-            || reportPath.endsWith(QLatin1String(".htm"), Qt::CaseInsensitive);
-        const bool saved = isHtml
-            ? cli_v63::saveFolderHtmlReport(
-                  reportPath, positional.at(0), positional.at(1),
-                  folderResult.entries, cli_v63::includeFileDiffs(parser), &reportError)
-            : foldercompare::saveFolderReportCsv(
-                  reportPath, positional.at(0), positional.at(1),
-                  folderResult.entries, &reportError);
+        const QString reportFmtText = parser.value(QStringLiteral("report-format"));
+        bool saved = false;
+        if (cliautomation::isMachineReportPathOrFormat(reportPath, reportFmtText)) {
+            cliautomation::MachineReportFormat fmt = cliautomation::MachineReportFormat::Auto;
+            if (!cliautomation::parseReportFormat(reportFmtText, &fmt, &reportError)) {
+                return invocationError(reportError, output, errorOutput);
+            }
+            const cliautomation::StructuredReport rep = cliautomation::buildFolderCompareReport(
+                positional.at(0), positional.at(1), folderResult);
+            saved = cliautomation::writeStructuredReport(reportPath, fmt, rep, &reportError);
+        } else {
+            const bool isHtml = reportPath.endsWith(QLatin1String(".html"), Qt::CaseInsensitive)
+                || reportPath.endsWith(QLatin1String(".htm"), Qt::CaseInsensitive);
+            saved = isHtml
+                ? cli_v63::saveFolderHtmlReport(
+                      reportPath, positional.at(0), positional.at(1),
+                      folderResult.entries, cli_v63::includeFileDiffs(parser), &reportError)
+                : foldercompare::saveFolderReportCsv(
+                      reportPath, positional.at(0), positional.at(1),
+                      folderResult.entries, &reportError);
+        }
         if (!saved) {
             return invocationError(reportError, output, errorOutput);
         }

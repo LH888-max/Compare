@@ -1,0 +1,4 @@
+Version: v6.8.0
+Build: 20261220_164500
+Platform: Windows x64 (MSVC 2022 v143 / Qt 6.8.3 / C++20)
+Installer: Compare_v6.8.0_Setup_x64.exe

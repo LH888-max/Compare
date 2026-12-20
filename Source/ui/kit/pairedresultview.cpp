@@ -564,6 +564,12 @@ void PairedResultView::setResultAvailable(bool available)
     updateNavigationLabel();
 }
 
+void PairedResultView::setTotalDifferenceCount(int total)
+{
+    totalDifferenceCount_ = total;
+    updateNavigationLabel();
+}
+
 void PairedResultView::refreshNavigation()
 {
     static_cast<RowDifferenceOverview*>(overview_)->rebuildCache();
@@ -714,7 +720,10 @@ void PairedResultView::updateNavigationLabel()
     }
     const int current = leftView_->currentIndex().row();
     const int position = rows.indexOf(current);
+    const QString totalSuffix = (totalDifferenceCount_ > rows.size())
+        ? text("（共 %1）").arg(totalDifferenceCount_)
+        : QString();
     navigationLabel_->setText(position >= 0
-        ? text("差异 %1 / %2").arg(position + 1).arg(rows.size())
-        : text("共 %1 处差异").arg(rows.size()));
+        ? text("差异 %1 / %2%3").arg(position + 1).arg(rows.size()).arg(totalSuffix)
+        : text("共 %1 处差异%2").arg(rows.size()).arg(totalSuffix));
 }

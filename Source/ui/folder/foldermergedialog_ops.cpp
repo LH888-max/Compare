@@ -312,24 +312,39 @@ void FolderMergeDialog::rebuildTable()
 
 void FolderMergeDialog::updateSummary()
 {
-    QString error;
-    const foldermerge::MergePlan plan = foldermerge::buildPlan(entries_, outputEdit_->text().trimmed(), &error);
-    if (!error.isEmpty()) {
-        summaryLabel_->setText(error);
-        executeButton_->setEnabled(false);
-        executeAction_->setEnabled(false);
-        return;
-    }
     int mergedCount = 0;
     int equalCount = 0;
     int changedCount = 0;
+    int unresolvedCount = 0;
     for (const auto& e : entries_) {
         if (e.choice == foldermerge::UseMerged) ++mergedCount;
+        if (e.choice == foldermerge::Unresolved) ++unresolvedCount;
         if (e.status == foldermerge::Equal) {
             ++equalCount;
         } else {
             ++changedCount;
         }
+    }
+    QString error;
+    const foldermerge::MergePlan plan = foldermerge::buildPlan(entries_, outputEdit_->text().trimmed(), &error);
+    if (!error.isEmpty()) {
+        if (!entries_.isEmpty()) {
+            QString summary = text("共 %1 项（相同 %2，变更 %3，未解决冲突 %4） · %5")
+                                  .arg(entries_.size())
+                                  .arg(equalCount)
+                                  .arg(changedCount)
+                                  .arg(unresolvedCount)
+                                  .arg(error);
+            if (lastSkippedSymlinks_ > 0) {
+                summary += text("（已安全跳过 %1 个符号链接）").arg(lastSkippedSymlinks_);
+            }
+            summaryLabel_->setText(summary);
+        } else {
+            summaryLabel_->setText(error);
+        }
+        executeButton_->setEnabled(false);
+        executeAction_->setEnabled(false);
+        return;
     }
     QString summary = text("共 %1 项（相同 %2，变更 %3）；待复制 %4 项；已手动合并 %5 项；未解决 %6 项；跳过 %7 项")
                                .arg(entries_.size())

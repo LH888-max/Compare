@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 6.7.0.0 LANGUAGES CXX RC)
+project(Compare VERSION 6.8.0.0 LANGUAGES CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -128,6 +128,8 @@ add_library(bfc_algorithms STATIC
     src/archivecomparer_tar.cpp
     src/archiveextract.cpp
     src/archiveextract.h
+    src/archivewriter.cpp
+    src/archivewriter.h
     src/binarypatch.cpp
     src/binarypatch.h
     src/executablecomparer.cpp
@@ -275,11 +277,14 @@ target_link_libraries(bfc_infrastructure
 # --- Layer 5: bfc_application (headless CLI & workflow orchestration) ---
 
 add_library(bfc_application STATIC
+    src/cliautomation.cpp
+    src/cliautomation.h
     src/commandline.cpp
     src/commandline.h
     src/commandline_internal.h
     src/commandline_modes.cpp
-    src/commandline_v63.h
+    src/scriptengine.cpp
+    src/scriptengine.h
     src/workflowrouter.cpp
     src/workflowrouter.h
 )
@@ -365,15 +370,17 @@ add_library(bfc_ui_text STATIC
     ui/text/textcomparedialog_inline.cpp
     ui/text/textcomparedialog_internal.h
     ui/text/textcomparedialog_preview.cpp
-    ui/text/textcomparedialog_preview.h
     ui/text/textcomparedialog_session.cpp
     ui/text/textcomparedialog_signals.cpp
     ui/text/textcomparedialog_task.cpp
     ui/text/textcomparedialog_ui.cpp
     ui/text/textcomparedialog_visual.cpp
-    ui/text/textcomparedialog_widgets.h
+    ui/text/textcomparewidgets.cpp
+    ui/text/textcomparewidgets.h
     ui/text/textfindbar.cpp
     ui/text/textfindbar.h
+    ui/text/textpreviewedit.cpp
+    ui/text/textpreviewedit.h
     ui/text/textwraplayout.h
     ui/text/textmergedialog.cpp
     ui/text/textmergedialog.h
@@ -405,6 +412,8 @@ add_library(bfc_ui_folder STATIC
     ui/folder/foldercomparedialog_tree.cpp
     ui/folder/folderfilterbar.cpp
     ui/folder/folderfilterbar.h
+    ui/folder/foldersyncpanel.cpp
+    ui/folder/foldersyncpanel.h
     ui/folder/folderwidgets.cpp
     ui/folder/folderwidgets.h
     ui/folder/foldermergedialog.cpp
@@ -423,7 +432,6 @@ add_library(bfc_ui_table STATIC
     ui/table/tablecomparedialog.h
     ui/table/tablecomparedialog_edit.cpp
     ui/table/tablecomparedialog_ops.cpp
-    ui/table/tablecomparedialog_sheets.cpp
     ui/table/tablegridmodel.cpp
     ui/table/tablegridmodel.h
     ui/table/tablegridview.cpp
@@ -461,6 +469,8 @@ add_library(bfc_ui_viewers STATIC
     ui/viewers/archivecomparedialog.cpp
     ui/viewers/archivecomparedialog.h
     ui/viewers/archivecomparedialog_model.h
+    ui/viewers/archivewriteactions.cpp
+    ui/viewers/archivewriteactions.h
     ui/viewers/executablecomparedialog.cpp
     ui/viewers/executablecomparedialog.h
     ui/viewers/mediacomparedialog.cpp
@@ -480,7 +490,6 @@ add_library(bfc_shell STATIC
     ui/shell/comparewindow.cpp
     ui/shell/comparewindow.h
     ui/shell/comparewindow_events.cpp
-    ui/shell/comparewindow_home.cpp
     ui/shell/comparewindow_internal.h
     ui/shell/comparewindow_navigation.cpp
     ui/shell/comparewindow_sessions.cpp
@@ -547,6 +556,32 @@ set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
 set(CMAKE_INSTALL_UCRT_LIBRARIES TRUE)
 include(InstallRequiredSystemLibraries)
 install(TARGETS Compare RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+if(WIN32)
+    add_library(CompareShellExt SHARED
+        shell_ext/shell_ext_guids.h
+        shell_ext/shell_ext_logic.h
+        shell_ext/shell_ext_logic.cpp
+        shell_ext/explorer_command.h
+        shell_ext/explorer_command.cpp
+        shell_ext/dllmain.cpp
+        shell_ext/CompareShellExt.def
+    )
+    target_compile_definitions(CompareShellExt PRIVATE
+        UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
+    )
+    target_compile_options(CompareShellExt PRIVATE /utf-8)
+    target_link_libraries(CompareShellExt PRIVATE
+        ole32 shell32 shlwapi advapi32 uuid
+    )
+    set_target_properties(CompareShellExt PROPERTIES
+        PREFIX ""
+        OUTPUT_NAME "CompareShellExt"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    )
+    install(TARGETS CompareShellExt RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    install(FILES shell_ext/AppxManifest.xml DESTINATION shell_ext)
+endif()
 install(FILES
     THIRD_PARTY_NOTICES.md
     VERSION.txt
@@ -607,6 +642,7 @@ add_test(NAME test_explorer_integration_script
         -File "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_explorer_integration.ps1"
         -ManagerScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/manage_explorer_integration.ps1"
         -TestExecutable $<TARGET_FILE:Compare>
+        -ShellExtensionDll $<TARGET_FILE:CompareShellExt>
 )
 set_tests_properties(test_explorer_integration_script PROPERTIES TIMEOUT 300)
 set_tests_properties(test_large_file_validation_tool PROPERTIES
@@ -680,6 +716,7 @@ add_bfc_test(tests/t1_core/foundation_tests test_foundation foundation bfc_execu
 
 # T1 Infrastructure tests (verified zero Widgets/QML linkage)
 add_bfc_test(tests/t1_core/archive_tests test_archivecomparer archivecomparer bfc_infrastructure)
+add_bfc_test(tests/t1_core/archive_tests test_archivewriter archivewriter bfc_algorithms)
 add_bfc_test(tests/t1_core/binary_report_tests test_binaryreport binaryreport bfc_infrastructure)
 add_bfc_test(tests/t1_core/executable_report_tests test_executablereport executablereport bfc_infrastructure)
 add_bfc_test(tests/t1_core/explorer_integration_tests test_explorerintegration explorerintegration bfc_infrastructure)
@@ -702,6 +739,8 @@ target_link_libraries(test_xlsx_adapter PRIVATE bfc_qxlsx)
 # T1 Application / CLI tests (verified zero Widgets/QML linkage)
 add_bfc_test(tests/t1_core/commandline_tests test_commandline commandline bfc_application)
 add_bfc_test(tests/t1_core/cli_process_tests test_cli_process cli_process bfc_application)
+add_bfc_test(tests/t1_core/script_engine_tests test_scriptengine scriptengine bfc_application)
+add_dependencies(test_scriptengine Compare)
 
 # T2 Isolated Module UI tests (each links ONLY its own module + bfc_ui_test_support)
 add_bfc_test(tests/t2_ui/binary_ui_tests test_binarycomparepage binarycomparepage bfc_ui_binary)
@@ -794,3 +833,23 @@ set_target_properties(test_cli_process PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/cli_process_tests/release"
 )
 add_dependencies(test_cli_process Compare)
+
+if(WIN32)
+    add_executable(test_shellext
+        tests/t1_core/shell_ext_tests/test_shellext.cpp
+        shell_ext/shell_ext_logic.cpp
+    )
+    target_include_directories(test_shellext PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/shell_ext")
+    target_compile_definitions(test_shellext PRIVATE
+        UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
+    )
+    target_compile_options(test_shellext PRIVATE /utf-8)
+    target_link_libraries(test_shellext PRIVATE
+        ole32 shell32 shlwapi advapi32 uuid
+    )
+    add_dependencies(test_shellext CompareShellExt)
+    add_test(NAME test_shellext
+        COMMAND test_shellext $<TARGET_FILE:CompareShellExt>
+    )
+    set_tests_properties(test_shellext PROPERTIES TIMEOUT 120)
+endif()

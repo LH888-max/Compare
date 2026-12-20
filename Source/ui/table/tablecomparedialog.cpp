@@ -108,6 +108,10 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     statusLabel_ = sessionStatusBar->messageLabel();
     sourceInfoLabel_ = sessionStatusBar->addMetric(text("来源"), QString());
     sourceInfoLabel_->setObjectName(QStringLiteral("tableSourceInfo"));
+    sourceInfoLabel_->setMinimumWidth(0);
+    sourceInfoLabel_->setMaximumWidth(820);
+    sourceInfoLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    statusLabel_->setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::Preferred);
     connect(startAction_, &QAction::triggered, this, &TableCompareDialog::startCompare);
     connect(cancelAction_, &QAction::triggered, this, &TableCompareDialog::cancelCompare);
     connect(leftBrowseAction_, &QAction::triggered, this, &TableCompareDialog::browseLeft);
