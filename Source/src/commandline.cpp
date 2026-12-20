@@ -4,8 +4,10 @@
 #include "appversion.h"
 #include "atomicdocumentwriter.h"
 #include "binarypatch.h"
+#include "cliautomation.h"
 #include "folderpatch.h"
 #include "folderreport.h"
+#include "scriptengine.h"
 #include "textpatch.h"
 #include "workflowrouter.h"
 
@@ -38,6 +40,10 @@ bool isCliRequest(int argc, char* argv[])
             || std::strcmp(argv[i], "--media-compare") == 0
             || std::strcmp(argv[i], "--registry-compare") == 0
             || std::strcmp(argv[i], "--folder-compare") == 0
+            || std::strcmp(argv[i], "--folder-sync") == 0
+            || std::strcmp(argv[i], "--folder-merge") == 0
+            || std::strcmp(argv[i], "--script") == 0
+            || (argv[i][0] == '@' && argv[i][1] != '\0')
             || std::strcmp(argv[i], "--image-compare") == 0
             || std::strcmp(argv[i], "--archive-compare") == 0
             || std::strcmp(argv[i], "--auto-compare") == 0
@@ -51,6 +57,15 @@ bool isCliRequest(int argc, char* argv[])
 
 int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOutput)
 {
+    scriptengine::ScriptOptions scriptOpts;
+    QString scriptParseErr;
+    if (scriptengine::extractScriptRequest(arguments, &scriptOpts, &scriptParseErr)) {
+        return scriptengine::runScriptCli(arguments, output, errorOutput);
+    }
+    if (!scriptParseErr.isEmpty()) {
+        return invocationError(scriptParseErr, output, errorOutput);
+    }
+
     QCommandLineParser parser;
     parser.setApplicationDescription(text("Compare 对比大师命令行模式"));
     parser.addPositionalArgument(text("路径"),
@@ -283,6 +298,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     parser.addOption(ignoreAlphaOption);
     parser.addOption(differenceImageOption);
     parser.addOption(archiveTimestampOption);
+    cliautomation::registerOptions(&parser);
     if (!parser.parse(arguments)) {
         return invocationError(parser.errorText(), output, errorOutput);
     }
@@ -305,6 +321,8 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     bool mediaMode = parser.isSet(mediaOption);
     bool registryMode = parser.isSet(registryOption);
     bool folderMode = parser.isSet(folderOption);
+    const bool folderSyncMode = parser.isSet(QStringLiteral("folder-sync"));
+    const bool folderMergeMode = parser.isSet(QStringLiteral("folder-merge"));
     bool imageMode = parser.isSet(imageOption);
     bool archiveMode = parser.isSet(archiveOption);
     const bool autoMode = parser.isSet(autoOption);
@@ -312,17 +330,21 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
         + static_cast<int>(textMergeMode)
         + static_cast<int>(tableMode) + static_cast<int>(executableMode)
         + static_cast<int>(mediaMode) + static_cast<int>(registryMode)
-        + static_cast<int>(folderMode) + static_cast<int>(imageMode)
+        + static_cast<int>(folderMode) + static_cast<int>(folderSyncMode)
+        + static_cast<int>(folderMergeMode) + static_cast<int>(imageMode)
         + static_cast<int>(archiveMode) + static_cast<int>(autoMode) != 1) {
         return invocationError(text("必须且只能选择一种比较模式。"),
                                output, errorOutput);
     }
     const QStringList positional = parser.positionalArguments();
-    if ((textMergeMode && positional.size() != 3)
-        || (!textMergeMode && positional.size() != 2)) {
-        return invocationError(textMergeMode
-                                   ? text("文本合并命令需要基准、左侧和右侧三个文件路径。")
-                                   : text("比较命令需要左右两个文件路径。"),
+    const bool needsThree = textMergeMode || folderMergeMode;
+    if ((needsThree && positional.size() != 3)
+        || (!needsThree && positional.size() != 2)) {
+        return invocationError(folderMergeMode
+                                   ? text("文件夹三方合并需要左侧、右侧和基准三个目录路径。")
+                                   : (textMergeMode
+                                          ? text("文本合并命令需要基准、左侧和右侧三个文件路径。")
+                                          : text("比较命令需要左右两个文件路径。")),
                                output, errorOutput);
     }
     if (autoMode) {
@@ -365,6 +387,12 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     }
     if (registryMode) {
         return detail::runRegistryCommand(parser, positional, output, errorOutput);
+    }
+    if (folderSyncMode) {
+        return cliautomation::runFolderSyncCommand(parser, positional, output, errorOutput);
+    }
+    if (folderMergeMode) {
+        return cliautomation::runFolderMergeCommand(parser, positional, output, errorOutput);
     }
     if (folderMode) {
         return detail::runFolderCommand(parser, positional, output, errorOutput);
