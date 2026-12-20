@@ -548,6 +548,32 @@ set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
 set(CMAKE_INSTALL_UCRT_LIBRARIES TRUE)
 include(InstallRequiredSystemLibraries)
 install(TARGETS Compare RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+if(WIN32)
+    add_library(CompareShellExt SHARED
+        shell_ext/shell_ext_guids.h
+        shell_ext/shell_ext_logic.h
+        shell_ext/shell_ext_logic.cpp
+        shell_ext/explorer_command.h
+        shell_ext/explorer_command.cpp
+        shell_ext/dllmain.cpp
+        shell_ext/CompareShellExt.def
+    )
+    target_compile_definitions(CompareShellExt PRIVATE
+        UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
+    )
+    target_compile_options(CompareShellExt PRIVATE /utf-8)
+    target_link_libraries(CompareShellExt PRIVATE
+        ole32 shell32 shlwapi advapi32 uuid
+    )
+    set_target_properties(CompareShellExt PROPERTIES
+        PREFIX ""
+        OUTPUT_NAME "CompareShellExt"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    )
+    install(TARGETS CompareShellExt RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    install(FILES shell_ext/AppxManifest.xml DESTINATION shell_ext)
+endif()
 install(FILES
     THIRD_PARTY_NOTICES.md
     VERSION.txt
@@ -608,6 +634,7 @@ add_test(NAME test_explorer_integration_script
         -File "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_explorer_integration.ps1"
         -ManagerScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/manage_explorer_integration.ps1"
         -TestExecutable $<TARGET_FILE:Compare>
+        -ShellExtensionDll $<TARGET_FILE:CompareShellExt>
 )
 set_tests_properties(test_explorer_integration_script PROPERTIES TIMEOUT 300)
 set_tests_properties(test_large_file_validation_tool PROPERTIES
@@ -795,3 +822,23 @@ set_target_properties(test_cli_process PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/cli_process_tests/release"
 )
 add_dependencies(test_cli_process Compare)
+
+if(WIN32)
+    add_executable(test_shellext
+        tests/t1_core/shell_ext_tests/test_shellext.cpp
+        shell_ext/shell_ext_logic.cpp
+    )
+    target_include_directories(test_shellext PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/shell_ext")
+    target_compile_definitions(test_shellext PRIVATE
+        UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
+    )
+    target_compile_options(test_shellext PRIVATE /utf-8)
+    target_link_libraries(test_shellext PRIVATE
+        ole32 shell32 shlwapi advapi32 uuid
+    )
+    add_dependencies(test_shellext CompareShellExt)
+    add_test(NAME test_shellext
+        COMMAND test_shellext $<TARGET_FILE:CompareShellExt>
+    )
+    set_tests_properties(test_shellext PROPERTIES TIMEOUT 120)
+endif()
