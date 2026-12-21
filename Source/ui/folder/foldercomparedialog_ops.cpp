@@ -168,7 +168,10 @@ void FolderCompareDialog::startCopy(bool toRight)
                 QVector<VirtualArchiveCopyOp> extractOnly;
                 for (const VirtualArchiveCopyOp& op : archiveOps) {
                     if (op.dstIsArchive) {
-                        const QString key = QFileInfo(op.dstPath).absoluteFilePath().toLower();
+                        QString key = QFileInfo(op.dstPath).absoluteFilePath();
+#ifdef Q_OS_WIN
+                        key = key.toLower();
+#endif
                         if (!byDestArchive.contains(key)) destOrder.append(key);
                         byDestArchive[key].append(op);
                     } else if (op.srcIsArchive) {
@@ -249,12 +252,21 @@ void FolderCompareDialog::startCopy(bool toRight)
                 setRunning(false);
                 progressBar_->setRange(0, 1000);
                 if (out.canceled) {
-                    statusLabel_->setText(text("已取消压缩包条目写入。"));
+                    if (*okCount > 0) {
+                        statusLabel_->setText(text("已取消压缩包条目写入（取消前已提交 %1 个条目），正在刷新...").arg(*okCount));
+                        startCompare();
+                    } else {
+                        statusLabel_->setText(text("已取消压缩包条目写入。"));
+                    }
                     return;
                 }
                 if (!out.ok) {
-                    QMessageBox::warning(this, text("压缩包写入失败"), out.error);
+                    const QString msg = (*okCount > 0)
+                        ? out.error + text("\n\n此前已成功提交 %1 个条目，已刷新视图。").arg(*okCount)
+                        : out.error;
+                    QMessageBox::warning(this, text("压缩包写入失败"), msg);
                     statusLabel_->setText(text("压缩包写入失败：") + out.error);
+                    if (*okCount > 0) startCompare();
                     return;
                 }
                 statusLabel_->setText(text("已完成 %1 个压缩包条目写入，正在刷新...").arg(*okCount));
@@ -358,7 +370,10 @@ void FolderCompareDialog::startSelectedOperations(folderoperation::OperationType
                 QHash<QString, QPair<QString, QVector<archivewriter::WriteOperation>>> byArchive;
                 QStringList order;
                 for (const auto& pair : archiveDeletes) {
-                    const QString key = QFileInfo(pair.first).absoluteFilePath().toLower();
+                    QString key = QFileInfo(pair.first).absoluteFilePath();
+#ifdef Q_OS_WIN
+                    key = key.toLower();
+#endif
                     if (!byArchive.contains(key)) {
                         order.append(key);
                         byArchive.insert(key, {pair.first, {}});
@@ -390,9 +405,22 @@ void FolderCompareDialog::startSelectedOperations(folderoperation::OperationType
             [this, okCount](const comparetask::AsyncTaskOutcome& out) {
                 setRunning(false);
                 progressBar_->setRange(0, 1000);
-                if (!out.ok && !out.canceled) {
-                    QMessageBox::warning(this, text("删除压缩包条目失败"), out.error);
+                if (out.canceled) {
+                    if (*okCount > 0) {
+                        statusLabel_->setText(text("已取消删除压缩包条目（取消前已删除 %1 个条目），正在刷新...").arg(*okCount));
+                        startCompare();
+                    } else {
+                        statusLabel_->setText(text("已取消删除压缩包条目。"));
+                    }
+                    return;
+                }
+                if (!out.ok) {
+                    const QString msg = (*okCount > 0)
+                        ? out.error + text("\n\n此前已成功删除 %1 个条目，已刷新视图。").arg(*okCount)
+                        : out.error;
+                    QMessageBox::warning(this, text("删除压缩包条目失败"), msg);
                     statusLabel_->setText(text("删除压缩包条目失败：") + out.error);
+                    if (*okCount > 0) startCompare();
                     return;
                 }
                 statusLabel_->setText(text("已删除 %1 个压缩包条目，正在刷新...").arg(*okCount));

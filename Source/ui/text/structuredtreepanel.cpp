@@ -315,8 +315,8 @@ void StructuredTreePanel::updateYamlDocCombo()
 void StructuredTreePanel::commitActiveYamlSlot(bool rightSide)
 {
     auto& slices = rightSide ? rightYamlSlices_ : leftYamlSlices_;
-    const bool isMulti = rightSide ? rightYamlMulti_ : leftYamlMulti_;
-    if (!isMulti || format_ != textcompare::StructuredFormat::Yaml || activeYamlDocIdx_ < 0) {
+    const bool anyMulti = (leftYamlMulti_ || rightYamlMulti_);
+    if (!anyMulti || format_ != textcompare::StructuredFormat::Yaml || activeYamlDocIdx_ < 0) {
         return;
     }
     const QString& origSlotText = rightSide ? origRightText_ : origLeftText_;
@@ -344,6 +344,9 @@ void StructuredTreePanel::commitActiveYamlSlot(bool rightSide)
         appended.hasExplicitStart = true;
         appended.hasTrailingNewline = true;
         slices.append(std::move(appended));
+        if (rightSide) rightYamlMulti_ = (slices.size() > 1);
+        else leftYamlMulti_ = (slices.size() > 1);
+        updateYamlDocCombo();
     }
 }
 
@@ -767,17 +770,26 @@ bool StructuredTreePanel::mergeSelected(bool leftToRight)
         op.onRightSide = leftToRight;
         op.steps = steps;
         semantic::captureNodeAtSteps(target, steps, &op.beforeSnap);
+        semantic::CapturedNode srcSnap;
+        semantic::captureNodeAtSteps(source, steps, &srcSnap);
+        if (op.beforeSnap.existed && !srcSnap.existed) op.kind = PatchOp::Delete;
+        else if (!op.beforeSnap.existed && srcSnap.existed) op.kind = PatchOp::Insert;
+        else op.kind = PatchOp::Replace;
         if (!semantic::applySubtreeMerge(&target, source, steps, &lastErr)) {
             // Roll back partial batch so state stays atomic
             for (int r = batch.ops.size() - 1; r >= 0; --r) {
                 const PatchOp& rop = batch.ops.at(r);
-                const bool wasReplace = (rop.beforeSnap.existed && rop.afterSnap.existed);
-                semantic::applyCapturedNode(&target, rop.steps, rop.beforeSnap, wasReplace);
+                const bool replaceInPlace = (rop.kind == PatchOp::Replace);
+                semantic::applyCapturedNode(&target, rop.steps, rop.beforeSnap, replaceInPlace);
             }
             emit statusMessage(zh("节点合并失败：") + lastErr);
             return false;
         }
-        semantic::captureNodeAtSteps(target, steps, &op.afterSnap);
+        if (op.kind != PatchOp::Delete) {
+            semantic::captureNodeAtSteps(target, steps, &op.afterSnap);
+        } else {
+            op.afterSnap.existed = false;
+        }
         batch.ops.append(std::move(op));
         ++applied;
     }
@@ -810,8 +822,8 @@ void StructuredTreePanel::undo()
     for (int i = batch.ops.size() - 1; i >= 0; --i) {
         const PatchOp& op = batch.ops.at(i);
         semantic::Document& target = op.onRightSide ? rightDoc_ : leftDoc_;
-        const bool wasReplace = (op.beforeSnap.existed && op.afterSnap.existed);
-        semantic::applyCapturedNode(&target, op.steps, op.beforeSnap, wasReplace);
+        const bool replaceInPlace = (op.kind == PatchOp::Replace);
+        semantic::applyCapturedNode(&target, op.steps, op.beforeSnap, replaceInPlace);
     }
     leftDirty_ = batch.prevLeftDirty;
     rightDirty_ = batch.prevRightDirty;
@@ -828,8 +840,10 @@ void StructuredTreePanel::redo()
     HistoryBatch batch = redoStack_.takeLast();
     for (const PatchOp& op : batch.ops) {
         semantic::Document& target = op.onRightSide ? rightDoc_ : leftDoc_;
-        const bool wasReplace = (op.beforeSnap.existed && op.afterSnap.existed);
-        semantic::applyCapturedNode(&target, op.steps, op.afterSnap, wasReplace);
+        const bool replaceInPlace = (op.kind == PatchOp::Replace);
+        const semantic::CapturedNode emptySnap;
+        const semantic::CapturedNode& targetSnap = (op.kind == PatchOp::Delete) ? emptySnap : op.afterSnap;
+        semantic::applyCapturedNode(&target, op.steps, targetSnap, replaceInPlace);
     }
     leftDirty_ = batch.nextLeftDirty;
     rightDirty_ = batch.nextRightDirty;

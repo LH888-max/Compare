@@ -1409,6 +1409,73 @@ int main(int argc, char* argv[])
                     && !yPatched.contains(QStringLiteral("old:")),
                     "YAML patch save must preserve comments and key order without fallback");
 
+                // (c2) v7.1.0-4 audit regressions: YAML next-key comment, quoted key colon, %YAML directive, JSON single-line comma, INI trailing text
+                {
+                    const QString ycOrig = QStringLiteral(
+                        "a: 1\n"
+                        "# comment for b\n"
+                        "b: 2\n"
+                        "\"http://example\": old\n");
+                    const QString ycDonorText = QStringLiteral(
+                        "b: 2\n"
+                        "\"http://example\": new\n");
+                    semantic::Document ycO, ycT, ycD;
+                    failures += !require(
+                        semantic::parseDocument(ycOrig, textcompare::StructuredFormat::Yaml, &ycO)
+                        && semantic::parseDocument(ycDonorText, textcompare::StructuredFormat::Yaml, &ycD),
+                        "YAML comment-boundary regression docs must parse");
+                    ycT = ycO;
+                    QVector<semantic::PathStep> sDelA{
+                        {semantic::PathStep::Root, {}, {}, {}, {}, {}, -1},
+                        {semantic::PathStep::Key, QStringLiteral("a"), {}, {}, {}, {}, -1}};
+                    QVector<semantic::PathStep> sUrl{
+                        {semantic::PathStep::Root, {}, {}, {}, {}, {}, -1},
+                        {semantic::PathStep::Key, QStringLiteral("http://example"), {}, {}, {}, {}, -1}};
+                    semantic::applySubtreeMerge(&ycT, ycD, sDelA, &pErr);
+                    semantic::applySubtreeMerge(&ycT, ycD, sUrl, &pErr);
+                    QString ycOut;
+                    bool ycFb = true;
+                    failures += !require(
+                        semantic::patchDocumentText(ycOrig, ycO, ycT, &ycOut, &ycFb, &pErr)
+                        && !ycFb
+                        && ycOut.contains(QStringLiteral("# comment for b"))
+                        && ycOut.contains(QStringLiteral("new")),
+                        "YAML patch must preserve next key's comment on delete and handle quoted key colons");
+
+                    QVector<semantic::YamlDocSlice> dirSlices;
+                    failures += !require(
+                        semantic::splitYamlDocuments(
+                            QStringLiteral("%YAML 1.2\n---\nkind: ConfigMap\nname: one\n---\nkind: Secret\nname: two\n"),
+                            &dirSlices)
+                        && dirSlices.size() == 2
+                        && dirSlices.at(0).rawText.contains(QStringLiteral("ConfigMap")),
+                        "splitYamlDocuments must not flush %YAML directive as a separate document");
+
+                    const QString sjOrig = QStringLiteral("{\"a\": 1, \"b\": 2}");
+                    const QString sjDonorText = QStringLiteral("{\"a\": 1, \"c\": 3}");
+                    semantic::Document sjO, sjT, sjD;
+                    failures += !require(
+                        semantic::parseDocument(sjOrig, textcompare::StructuredFormat::Json, &sjO)
+                        && semantic::parseDocument(sjDonorText, textcompare::StructuredFormat::Json, &sjD),
+                        "single-line JSON regression docs must parse");
+                    sjT = sjO;
+                    QVector<semantic::PathStep> sDelB{
+                        {semantic::PathStep::Root, {}, {}, {}, {}, {}, -1},
+                        {semantic::PathStep::Key, QStringLiteral("b"), {}, {}, {}, {}, -1}};
+                    QVector<semantic::PathStep> sAddC{
+                        {semantic::PathStep::Root, {}, {}, {}, {}, {}, -1},
+                        {semantic::PathStep::Key, QStringLiteral("c"), {}, {}, {}, {}, -1}};
+                    semantic::applySubtreeMerge(&sjT, sjD, sDelB, &pErr);
+                    semantic::applySubtreeMerge(&sjT, sjD, sAddC, &pErr);
+                    QString sjOut;
+                    bool sjFb = true;
+                    failures += !require(
+                        semantic::patchDocumentText(sjOrig, sjO, sjT, &sjOut, &sjFb, &pErr)
+                        && !sjFb
+                        && !sjOut.contains(QStringLiteral(",,")),
+                        "single-line JSON delete-last + add must not produce double commas");
+                }
+
                 // (d) Multi-document YAML split (ignoring --- inside block scalar) and lossless slice replace
                 const QString multiYaml = QStringLiteral(
                     "kind: Service\n"

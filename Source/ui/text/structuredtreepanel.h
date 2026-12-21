@@ -74,6 +74,8 @@ private:
     };
 
     struct PatchOp {
+        enum Kind { Replace, Insert, Delete };
+        Kind kind = Replace;
         bool onRightSide = true;
         QVector<semantic::PathStep> steps;
         semantic::CapturedNode beforeSnap;

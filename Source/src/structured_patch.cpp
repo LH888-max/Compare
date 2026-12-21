@@ -524,7 +524,7 @@ bool patchJsonc(const QString& originalText,
                 insertBuf.append(closeInd);
             }
         } else if (lastSurviving) {
-            insertBuf.prepend(QStringLiteral(", "));
+            insertBuf.prepend(QStringLiteral(" "));
         }
         textEdits.append(TextEdit{insPos, insPos, insertBuf});
     }
@@ -605,15 +605,19 @@ bool patchIni(const QString& originalText,
         if (trimmed.startsWith(QLatin1Char('['))) {
             const int cb = trimmed.indexOf(QLatin1Char(']'));
             if (cb > 0) {
-                if (curSec >= 0) sections[curSec].endLine = i;
-                const QString name = trimmed.mid(1, cb - 1).trimmed().toLower();
-                SecInfo info;
-                info.nameLower = name;
-                info.headerLine = i;
-                info.endLine = lines.size();
-                sections.append(std::move(info));
-                curSec = sections.size() - 1;
-                continue;
+                const QString trailing = trimmed.mid(cb + 1).trimmed();
+                if (trailing.isEmpty() || trailing.startsWith(QLatin1Char(';'))
+                    || trailing.startsWith(QLatin1Char('#'))) {
+                    if (curSec >= 0) sections[curSec].endLine = i;
+                    const QString name = trimmed.mid(1, cb - 1).trimmed().toLower();
+                    SecInfo info;
+                    info.nameLower = name;
+                    info.headerLine = i;
+                    info.endLine = lines.size();
+                    sections.append(std::move(info));
+                    curSec = sections.size() - 1;
+                    continue;
+                }
             }
         }
         const int eq = trimmed.indexOf(QLatin1Char('='));
@@ -795,11 +799,28 @@ bool patchYaml(const QString& originalText,
             if (trimmed.startsWith(QLatin1String("- "))) continue;
             const int cm = findInlineCommentPos(trimmed, QLatin1Char('#'), QLatin1Char('#'));
             const QString clean = cm >= 0 ? trimmed.left(cm).trimmed() : trimmed.trimmed();
-            // Match key followed by `:`
+            // Match key followed by `:` (ignoring colons inside quotes)
             QString candidateKey;
             int colon = -1;
+            bool inSq = false;
+            bool inDq = false;
             for (int p = 0; p < clean.size(); ++p) {
-                if (clean.at(p) == QLatin1Char(':')
+                const QChar ch = clean.at(p);
+                if (inSq) {
+                    if (ch == QLatin1Char('\'')) {
+                        if (p + 1 < clean.size() && clean.at(p + 1) == QLatin1Char('\'')) ++p;
+                        else inSq = false;
+                    }
+                    continue;
+                }
+                if (inDq) {
+                    if (ch == QLatin1Char('\\')) { ++p; continue; }
+                    if (ch == QLatin1Char('"')) inDq = false;
+                    continue;
+                }
+                if (ch == QLatin1Char('\'')) { inSq = true; continue; }
+                if (ch == QLatin1Char('"')) { inDq = true; continue; }
+                if (ch == QLatin1Char(':')
                     && (p + 1 >= clean.size() || clean.at(p + 1) == QLatin1Char(' ')
                         || clean.at(p + 1) == QLatin1Char('\t'))) {
                     colon = ind + p;
@@ -822,7 +843,11 @@ bool patchYaml(const QString& originalText,
                     if (bi <= blockIndent) break;
                     ++bend;
                 }
-                while (bend > i + 1 && lines.at(bend - 1).trimmed().isEmpty()) --bend;
+                while (bend > i + 1) {
+                    const QString prevTrim = lines.at(bend - 1).trimmed();
+                    if (prevTrim.isEmpty() || prevTrim.startsWith(QLatin1Char('#'))) --bend;
+                    else break;
+                }
                 *keyLineOut = i;
                 *blockEndOut = bend;
                 *colonOut = colon;

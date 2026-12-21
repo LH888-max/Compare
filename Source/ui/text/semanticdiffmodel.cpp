@@ -87,8 +87,16 @@ void SemanticDiffModel::setDarkMode(bool dark)
     if (dark_ == dark) return;
     dark_ = dark;
     if (root_) {
-        emit dataChanged(index(0, 0), index(rowCount() - 1, 4),
-                         {Qt::BackgroundRole, Qt::ForegroundRole});
+        auto emitAll = [&](auto&& self, const QModelIndex& parent) -> void {
+            const int rows = rowCount(parent);
+            if (rows <= 0) return;
+            emit dataChanged(index(0, 0, parent), index(rows - 1, 4, parent),
+                             {Qt::BackgroundRole, Qt::ForegroundRole});
+            for (int r = 0; r < rows; ++r) {
+                self(self, index(r, 0, parent));
+            }
+        };
+        emitAll(emitAll, QModelIndex());
     }
 }
 

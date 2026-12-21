@@ -899,7 +899,9 @@ bool splitYamlDocuments(const QString& input, QVector<YamlDocSlice>* out)
             continue;
         }
 
-        if (!trimmed.isEmpty() && !trimmed.startsWith(QLatin1Char('#'))) {
+        const bool isDirective = (!curHasStart && !curHasContent && ind == 0
+                                  && trimmed.startsWith(QLatin1Char('%')));
+        if (!trimmed.isEmpty() && !trimmed.startsWith(QLatin1Char('#')) && !isDirective) {
             curHasContent = true;
             const QString clean = stripYamlComment(trimmed);
             const int colon = findYamlColon(clean);

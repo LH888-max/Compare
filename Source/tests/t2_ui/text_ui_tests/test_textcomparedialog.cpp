@@ -1,4 +1,5 @@
 #include "textcomparedialog.h"
+#include "structuredtreepanel.h"
 #include "textcodec.h"
 #include "textpatchdialog.h"
 #include "textrulepresets.h"
@@ -3767,6 +3768,102 @@ int main(int argc, char* argv[])
                                      "Multi-doc YAML save must preserve untouched doc 1 and doc 2 inline comment");
             }
             mDlg.hide();
+        }
+
+        // v7.1.0-4 audit regressions: (1) array deletion undo/redo preserves sibling, (2) asymmetric multi-doc YAML save
+        {
+            const QString arrL = directory.filePath(QStringLiteral("del_undo_l.json"));
+            const QString arrR = directory.filePath(QStringLiteral("del_undo_r.json"));
+            writeFile(arrL, QByteArray("[\"a\", \"b\"]\n"));
+            writeFile(arrR, QByteArray("[\"a\", \"b\", \"c\", \"d\"]\n"));
+            TextCompareDialog uDlg(arrL, arrR);
+            uDlg.resize(1100, 680);
+            uDlg.show();
+            uDlg.recompare();
+            failures += !require(QTest::qWaitFor([&uDlg]() { return !uDlg.isComparisonRunning(); }, 5000),
+                                 "array delete undo comparison should finish");
+            app.processEvents();
+            auto* uToggle = uDlg.findChild<QToolButton*>(QStringLiteral("textStructuredTreeToggle"));
+            auto* uNext = uDlg.findChild<QToolButton*>(QStringLiteral("structuredNextDiffBtn"));
+            auto* uMerge = uDlg.findChild<QToolButton*>(QStringLiteral("structuredMergeL2RBtn"));
+            auto* uUndo = uDlg.findChild<QToolButton*>(QStringLiteral("structuredUndoBtn"));
+            auto* uRedo = uDlg.findChild<QToolButton*>(QStringLiteral("structuredRedoBtn"));
+            if (uToggle && uNext && uMerge && uUndo && uRedo) {
+                uToggle->click();
+                app.processEvents();
+                auto* uPanel = uDlg.findChild<StructuredTreePanel*>();
+                failures += !require(uPanel && uPanel->selectNodeByPath(QStringLiteral("$[2]")),
+                                     "must be able to select $[2] (\"c\") with following sibling \"d\"");
+                app.processEvents();
+                uMerge->click();
+                app.processEvents();
+                uUndo->click();
+                app.processEvents();
+                failures += !require(uDlg.saveUnsavedChanges() || !uDlg.hasUnsavedChanges(),
+                                     "after undo of array deletion right side should be clean or savable");
+                QString restoredJson;
+                if (uPanel && uPanel->serializedText(true, &restoredJson)) {
+                    failures += !require(restoredJson.contains(QStringLiteral("\"c\""))
+                                             && restoredJson.contains(QStringLiteral("\"d\"")),
+                                         qPrintable(QStringLiteral("undo of array element deletion must restore deleted item without overwriting sibling (got=%1)").arg(restoredJson)));
+                }
+                uRedo->click();
+                app.processEvents();
+                QString redoneJson;
+                if (uPanel && uPanel->serializedText(true, &redoneJson)) {
+                    failures += !require(!redoneJson.contains(QStringLiteral("\"c\""))
+                                             && redoneJson.contains(QStringLiteral("\"d\"")),
+                                         qPrintable(QStringLiteral("redo of array element deletion must remove target while preserving sibling (got=%1, canUndo=%2, canRedo=%3, sel=%4)").arg(redoneJson).arg(uPanel->canUndo()).arg(uPanel->canRedo()).arg(uPanel->selectedPath())));
+                }
+            }
+            uDlg.hide();
+
+            const QString amL = directory.filePath(QStringLiteral("asym_left.yaml"));
+            const QString amR = directory.filePath(QStringLiteral("asym_right.yaml"));
+            writeFile(amL, QByteArray("name: one\nval: 2\n---\nname: two\nval: 99\n"));
+            writeFile(amR, QByteArray("name: one\nval: 1\n"));
+            TextCompareDialog aDlg(amL, amR);
+            aDlg.resize(1100, 680);
+            aDlg.show();
+            aDlg.recompare();
+            failures += !require(QTest::qWaitFor([&aDlg]() { return !aDlg.isComparisonRunning(); }, 5000),
+                                 "asymmetric multi-doc YAML comparison should finish");
+            app.processEvents();
+            auto* aToggle = aDlg.findChild<QToolButton*>(QStringLiteral("textStructuredTreeToggle"));
+            auto* aDoc = aDlg.findChild<QComboBox*>(QStringLiteral("structuredYamlDocCombo"));
+            auto* aNext = aDlg.findChild<QToolButton*>(QStringLiteral("structuredNextDiffBtn"));
+            auto* aMerge = aDlg.findChild<QToolButton*>(QStringLiteral("structuredMergeL2RBtn"));
+            if (aToggle && aDoc && aNext && aMerge) {
+                aToggle->click();
+                app.processEvents();
+                auto* aPanel = aDlg.findChild<StructuredTreePanel*>();
+                aDoc->setCurrentIndex(1);
+                app.processEvents();
+                failures += !require(aPanel && aPanel->selectNodeByPath(QStringLiteral("$")),
+                                     "must be able to select root $ in asymmetric multi-doc YAML doc 2");
+                app.processEvents();
+                aMerge->click();
+                app.processEvents();
+                failures += !require(aDlg.saveUnsavedChanges(),
+                                     "first save of asymmetric multi-doc YAML doc 2 must succeed");
+                aDoc->setCurrentIndex(0);
+                app.processEvents();
+                aNext->click();
+                app.processEvents();
+                aMerge->click();
+                app.processEvents();
+                failures += !require(aDlg.saveUnsavedChanges(),
+                                     "second save of asymmetric multi-doc YAML doc 1 must succeed");
+                QFile checkA(amR);
+                const bool okA = checkA.open(QIODevice::ReadOnly);
+                const QString aSaved = okA ? QString::fromUtf8(checkA.readAll()) : QString();
+                failures += !require(okA
+                                         && aSaved.contains(QStringLiteral("val: 2"))
+                                         && aSaved.contains(QStringLiteral("name: two"))
+                                         && aSaved.contains(QStringLiteral("val: 99")),
+                                     qPrintable(QStringLiteral("asymmetric multi-doc YAML second save must NOT wipe previously saved doc 2 (got=%1)").arg(aSaved)));
+            }
+            aDlg.hide();
         }
 
         // v7.1.0-3: compact Text metadata strip toggle + session persistence

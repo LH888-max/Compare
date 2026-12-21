@@ -533,6 +533,8 @@ void TableCompareDialog::comparisonCompleted(const tablecompare::TableCompareRes
                           lastResult_.headerA, lastResult_.headerB,
                           lastResult_.rightColumnOrder, lastOptions_.ignoredColumns,
                           isSideEditable(false), isSideEditable(true));
+    gridView_->setHighlightNullToken(
+        sqlitecompare::isSqlitePath(lastLeftPath_) || sqlitecompare::isSqlitePath(lastRightPath_));
     gridView_->setEditHint(tableui::editHintText(
         lastLeftPath_, lastRightPath_, isSideEditable(false), isSideEditable(true),
         !lastOptions_.fixedColumnWidths.isEmpty()));
@@ -920,14 +922,16 @@ bool TableCompareDialog::showSheetRun(int index)
         const QSignalBlocker leftBlock(xlsxSheetCombo_);
         const QSignalBlocker rightBlock(rightSheetCombo_);
         const QSignalBlocker tabBlock(sheetTabs_);
-        if (!run.leftSheet.isEmpty()) {
+        const bool isSchema = (index == sheetRuns_.size() - 1
+            && run.leftSheet == sqlitecompare::schemaTabName()
+            && (sqlitecompare::isSqlitePath(lastLeftPath_) || sqlitecompare::isSqlitePath(lastRightPath_)));
+        if (!isSchema && !run.leftSheet.isEmpty()) {
             const int at = xlsxSheetCombo_->findData(run.leftSheet);
             if (at >= 0) xlsxSheetCombo_->setCurrentIndex(at);
         } else {
-            // 该页左侧工作簿缺少此工作表：清空选择，避免下拉仍显示上一张表造成错配。
             xlsxSheetCombo_->setCurrentIndex(-1);
         }
-        if (!run.rightSheet.isEmpty()) {
+        if (!isSchema && !run.rightSheet.isEmpty()) {
             const int at = rightSheetCombo_->findData(run.rightSheet);
             if (at >= 0) rightSheetCombo_->setCurrentIndex(at);
         } else {
@@ -986,7 +990,8 @@ bool TableCompareDialog::selectWorkbookSheet(int index)
     }
     if (index < 0 || index >= pairs.size()) return false;
     const auto& pair = pairs.at(index);
-    if (sheetRuns_.size() == pairs.size()) {
+    if (sheetRuns_.size() == pairs.size()
+        || (sheetRuns_.size() == pairs.size() + 1 && sheetRuns_.last().leftSheet == sqlitecompare::schemaTabName())) {
         bool cacheMatches = true;
         for (int i = 0; i < pairs.size(); ++i) {
             if (sheetRuns_.at(i).leftSheet != pairs.at(i).left

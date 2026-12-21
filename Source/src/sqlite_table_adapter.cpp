@@ -549,6 +549,7 @@ QVector<SchemaDiffItem> diffSchemas(const QString& leftDbPath,
                                     const QString& rightDbPath,
                                     QString* error)
 {
+    if (error) error->clear();
     const QVector<SchemaObject> leftObjs = readSchema(leftDbPath, error);
     if (error && !error->isEmpty()) return {};
     const QVector<SchemaObject> rightObjs = readSchema(rightDbPath, error);

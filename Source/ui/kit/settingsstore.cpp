@@ -23,6 +23,20 @@ QString normalizeSessionPathForKey(const QString& sessionPath)
     return normalized;
 }
 
+QString legacySessionFolderKey(const QString& sessionPath)
+{
+    return QString::fromLatin1(kSavedSessionFoldersPrefix)
+        + QString::fromLatin1(
+            QCryptographicHash::hash(sessionPath.toUtf8(), QCryptographicHash::Sha1).toHex());
+}
+
+QString legacySessionPinnedKey(const QString& sessionPath)
+{
+    return QString::fromLatin1(kSavedSessionPinnedPrefix)
+        + QString::fromLatin1(
+            QCryptographicHash::hash(sessionPath.toUtf8(), QCryptographicHash::Sha1).toHex());
+}
+
 QString sessionFolderKey(const QString& sessionPath)
 {
     const QString canonical = normalizeSessionPathForKey(sessionPath);
@@ -149,18 +163,30 @@ QString normalizeSessionFolderPath(const QString& raw)
 QString readSavedSessionFolder(const QString& sessionPath)
 {
     const QSettings settings = open();
-    return normalizeSessionFolderPath(settings.value(sessionFolderKey(sessionPath)).toString());
+    const QString key = sessionFolderKey(sessionPath);
+    if (settings.contains(key)) {
+        return normalizeSessionFolderPath(settings.value(key).toString());
+    }
+    const QString legacyKey = legacySessionFolderKey(sessionPath);
+    if (legacyKey != key && settings.contains(legacyKey)) {
+        return normalizeSessionFolderPath(settings.value(legacyKey).toString());
+    }
+    return QString();
 }
 
 void writeSavedSessionFolder(const QString& sessionPath, const QString& folder)
 {
     QSettings settings = open();
     const QString key = sessionFolderKey(sessionPath);
+    const QString legacyKey = legacySessionFolderKey(sessionPath);
     const QString trimmed = normalizeSessionFolderPath(folder);
     if (trimmed.isEmpty()) {
         settings.remove(key);
     } else {
         settings.setValue(key, trimmed);
+    }
+    if (legacyKey != key) {
+        settings.remove(legacyKey);
     }
     settings.sync();
 }
@@ -168,17 +194,29 @@ void writeSavedSessionFolder(const QString& sessionPath, const QString& folder)
 bool readSavedSessionPinned(const QString& sessionPath)
 {
     const QSettings settings = open();
-    return settings.value(sessionPinnedKey(sessionPath), false).toBool();
+    const QString key = sessionPinnedKey(sessionPath);
+    if (settings.contains(key)) {
+        return settings.value(key, false).toBool();
+    }
+    const QString legacyKey = legacySessionPinnedKey(sessionPath);
+    if (legacyKey != key && settings.contains(legacyKey)) {
+        return settings.value(legacyKey, false).toBool();
+    }
+    return false;
 }
 
 void writeSavedSessionPinned(const QString& sessionPath, bool pinned)
 {
     QSettings settings = open();
     const QString key = sessionPinnedKey(sessionPath);
+    const QString legacyKey = legacySessionPinnedKey(sessionPath);
     if (!pinned) {
         settings.remove(key);
     } else {
         settings.setValue(key, true);
+    }
+    if (legacyKey != key) {
+        settings.remove(legacyKey);
     }
     settings.sync();
 }

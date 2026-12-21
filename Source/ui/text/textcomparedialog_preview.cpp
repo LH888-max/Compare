@@ -837,6 +837,19 @@ bool TextCompareDialog::saveStructuredTreeSide(bool rightSide)
             QMessageBox::critical(this, text("保存失败"), msg);
             return false;
         }
+        for (const semantic::YamlDocSlice& slice : verifySlices) {
+            if (slice.rawText.trimmed().isEmpty()) continue;
+            semantic::Document verifyDoc;
+            if (!semantic::parseDocument(slice.rawText, textcompare::StructuredFormat::Yaml, &verifyDoc)) {
+                const QString msg = text("合并后的 %1 多文档 YAML（第 %2 份）语法校验未通过，已取消写盘：%3")
+                                        .arg(sideName)
+                                        .arg(slice.index + 1)
+                                        .arg(verifyDoc.error);
+                statusLabel_->setText(msg);
+                QMessageBox::critical(this, text("保存失败"), msg);
+                return false;
+            }
+        }
     }
 
     textedit::TextDocumentSnapshot* snapshot = rightSide ? &inlineRightSnapshot_ : &inlineLeftSnapshot_;

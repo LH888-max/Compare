@@ -9,6 +9,7 @@
 #include "htmltableparser.h"
 #include "jsonl_table_adapter.h"
 #include "pairedresultview.h"
+#include "sqlite_table_adapter.h"
 #include "xlsx_table_adapter.h"
 
 #include <QAction>
@@ -775,6 +776,8 @@ void TableCompareDialog::populateTable()
                           lastResult_.headerA, lastResult_.headerB,
                           lastResult_.rightColumnOrder, lastOptions_.ignoredColumns,
                           isSideEditable(false), isSideEditable(true));
+    gridView_->setHighlightNullToken(
+        sqlitecompare::isSqlitePath(lastLeftPath_) || sqlitecompare::isSqlitePath(lastRightPath_));
     gridView_->setEditHint(tableui::editHintText(
         lastLeftPath_, lastRightPath_, isSideEditable(false), isSideEditable(true),
         !lastOptions_.fixedColumnWidths.isEmpty()));
