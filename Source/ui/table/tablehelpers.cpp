@@ -15,7 +15,10 @@
 #include <QFileInfo>
 #include <QLabel>
 #include <QLocale>
+#include <QPainter>
+#include <QPixmap>
 #include <QPushButton>
+#include <QTabBar>
 #include <QTemporaryDir>
 
 namespace tableui {
@@ -164,6 +167,88 @@ QString sourceInfo(const QString& leftPath,
     return text("%1（%2，%3） / %4（%5，%6） · %7")
         .arg(leftName, encoding(leftPath), delimiter(leftPath, false),
              rightName, encoding(rightPath), delimiter(rightPath, true), sizes);
+}
+
+QString editHintText(const QString& leftPath,
+                     const QString& rightPath,
+                     bool leftEditable,
+                     bool rightEditable,
+                     bool fixedWidth)
+{
+    if (fixedWidth) {
+        return text("当前为固定宽度视图（只读）");
+    }
+    if (leftEditable && rightEditable) {
+        const bool leftXlsx = xlsxcompare::isXlsxPath(leftPath);
+        const bool rightXlsx = xlsxcompare::isXlsxPath(rightPath);
+        if (leftXlsx && rightXlsx) return text("双击单元格可直接编辑（XLSX）");
+        if (!leftXlsx && !rightXlsx) return text("双击单元格可直接编辑（CSV / TSV）");
+        return text("双击单元格可直接编辑（CSV / TSV / XLSX）");
+    }
+    if (leftEditable != rightEditable) {
+        return leftEditable
+            ? text("双击可编辑左侧单元格（右侧只读）")
+            : text("双击可编辑右侧单元格（左侧只读）");
+    }
+    if (sqlitecompare::isSqlitePath(leftPath) || sqlitecompare::isSqlitePath(rightPath)) {
+        return text("当前为 SQLite 数据库视图（只读）");
+    }
+    if (jsonlcompare::isJsonlPath(leftPath) || jsonlcompare::isJsonlPath(rightPath)) {
+        return text("当前为 JSONL 表格视图（只读）");
+    }
+    if (htmltable::isHtmlPath(leftPath) || htmltable::isHtmlPath(rightPath)) {
+        return text("当前为网页表格视图（只读）");
+    }
+    if (xlsxcompare::isSpreadsheetPath(leftPath) || xlsxcompare::isSpreadsheetPath(rightPath)) {
+        return text("当前为只读电子表格格式（仅支持查看）");
+    }
+    return text("当前表格为只读视图");
+}
+
+QIcon sheetTabStatusIcon(bool hasRun, bool failed, bool differs, bool dark)
+{
+    if (!hasRun) return QIcon();
+    QPixmap pm(20, 20);
+    pm.setDevicePixelRatio(2.0);
+    pm.fill(Qt::transparent);
+    QPainter painter(&pm);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    if (failed) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(dark ? QColor(245, 158, 11) : QColor(217, 119, 6));
+        painter.drawEllipse(QRectF(1.0, 1.0, 8.0, 8.0));
+        painter.setPen(QPen(Qt::white, 1.3, Qt::SolidLine, Qt::RoundCap));
+        painter.drawLine(QPointF(5.0, 2.7), QPointF(5.0, 5.4));
+        painter.drawPoint(QPointF(5.0, 7.1));
+    } else if (differs) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(dark ? QColor(248, 113, 113) : QColor(220, 38, 38));
+        painter.drawEllipse(QRectF(1.5, 1.5, 7.0, 7.0));
+    } else {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(dark ? QColor(74, 222, 128) : QColor(22, 163, 74));
+        painter.drawEllipse(QRectF(2.5, 2.5, 5.0, 5.0));
+    }
+    return QIcon(pm);
+}
+
+int appendSheetTab(QTabBar* tabs,
+                   const QString& label,
+                   const QString& tip,
+                   bool hasRun,
+                   bool failed,
+                   bool differs,
+                   bool dark)
+{
+    if (!tabs) return -1;
+    const QIcon icon = sheetTabStatusIcon(hasRun, failed, differs, dark);
+    const int idx = icon.isNull() ? tabs->addTab(label) : tabs->addTab(icon, label);
+    tabs->setTabToolTip(idx, tip);
+    tabs->setTabData(idx, failed ? QStringLiteral("failed")
+        : differs ? QStringLiteral("diff")
+        : hasRun ? QStringLiteral("equal")
+        : QStringLiteral("pending"));
+    return idx;
 }
 
 bool detectSmartHasHeader(const QString& leftPath,

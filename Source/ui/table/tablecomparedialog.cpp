@@ -275,6 +275,7 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     sheetTabs_->setExpanding(false);
     sheetTabs_->setDrawBase(false);
     sheetTabs_->setElideMode(Qt::ElideRight);
+    sheetTabs_->setIconSize(QSize(10, 10));
     QHBoxLayout* sheetLayout = new QHBoxLayout(sheetBar_);
     sheetLayout->setContentsMargins(6, 2, 6, 2);
     sheetLayout->setSpacing(6);

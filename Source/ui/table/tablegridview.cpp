@@ -383,6 +383,13 @@ void TableGridView::setHighlightNullToken(bool enabled)
     rightView_->viewport()->update();
 }
 
+void TableGridView::setEditHint(const QString& hint)
+{
+    if (!editHintLabel_) return;
+    editHintLabel_->setText(hint);
+    editHintLabel_->setToolTip(hint);
+}
+
 void TableGridView::setBusy(bool busy)
 {
     dataset_->busy = busy;

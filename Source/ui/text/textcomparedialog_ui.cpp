@@ -44,6 +44,14 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
     connect(structuredTreeToggle_, &QToolButton::toggled,
             this, &TextCompareDialog::toggleStructuredTreeMode);
     controls->addButton(structuredTreeToggle_, ResponsiveCommandBar::Secondary);
+    fileInfoButton_ = new QToolButton(this);
+    fileInfoButton_->setObjectName(QStringLiteral("textFileInfoToggle"));
+    fileInfoButton_->setText(text("信息"));
+    fileInfoButton_->setToolTip(text("显示或隐藏紧凑文件元信息条（编码 / 换行 / 大小 / 修改时间）"));
+    fileInfoButton_->setCheckable(true);
+    fileInfoButton_->setChecked(!embeddedMode);
+    fileInfoButton_->setProperty("compactAction", true);
+    controls->addButton(fileInfoButton_, ResponsiveCommandBar::WideOnly);
     addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(copyButton_, ResponsiveCommandBar::WideOnly);
     controls->addButton(previousDifferenceButton_, ResponsiveCommandBar::Essential);
@@ -298,8 +306,13 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
     updateRulerFormatLabels();
     QWidget* metadataPanel = new QWidget(topArea);
     metadataPanel->setObjectName(QStringLiteral("textFileInfoPanel"));
+    metadataPanel->setMaximumHeight(20);
     QHBoxLayout* metadataLayout = new QHBoxLayout(metadataPanel);
-    metadataLayout->setContentsMargins(0, 0, 0, 0);
+    metadataLayout->setContentsMargins(8, 1, 8, 1);
+    metadataLayout->setSpacing(12);
+    for (QLabel* metaLabel : {leftMetadataLabel_, rightMetadataLabel_}) {
+        metaLabel->setStyleSheet(QStringLiteral("color: palette(placeholder-text);"));
+    }
     metadataLayout->addWidget(leftMetadataLabel_, 1);
     metadataLayout->addWidget(rightMetadataLabel_, 1);
     auto* topLayout = static_cast<QVBoxLayout*>(topArea->layout());
@@ -657,10 +670,11 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
     viewMenu->addAction(hexDetailsAction_);
     viewMenu->addAction(alignmentDetailsAction_);
     QAction* fileInfoAction = viewMenu->addAction(text("文件信息"));
+    fileInfoAction_ = fileInfoAction;
     fileInfoAction->setObjectName(QStringLiteral("textFileInfoAction"));
     fileInfoAction->setCheckable(true);
     fileInfoAction->setChecked(!embeddedMode);
-    fileInfoAction->setToolTip(text("显示或隐藏左右编辑窗顶部的文件信息"));
+    fileInfoAction->setToolTip(text("显示或隐藏左右编辑窗顶部的紧凑文件元信息条（编码 / 换行 / 大小 / 修改时间）"));
     QAction* toolbarAction = viewMenu->addAction(text("工具栏"));
     toolbarAction->setObjectName(QStringLiteral("textToolbarAction"));
     toolbarAction->setCheckable(true);
@@ -697,10 +711,17 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
                                 - (controls->isHidden() ? toolbarHeight : 0));
     };
     connect(fileInfoAction, &QAction::toggled, this,
-            [metadataPanel, setTopHeight](bool visible) {
+            [metadataPanel, setTopHeight, this](bool visible) {
+        if (fileInfoButton_ && fileInfoButton_->isChecked() != visible) {
+            const QSignalBlocker block(fileInfoButton_);
+            fileInfoButton_->setChecked(visible);
+        }
         metadataPanel->setVisible(visible);
         setTopHeight();
     });
+    if (fileInfoButton_) {
+        connect(fileInfoButton_, &QToolButton::toggled, fileInfoAction, &QAction::setChecked);
+    }
     connect(toolbarAction, &QAction::toggled, this,
             [controls, setTopHeight](bool visible) {
         controls->setVisible(visible);

@@ -3768,6 +3768,38 @@ int main(int argc, char* argv[])
             }
             mDlg.hide();
         }
+
+        // v7.1.0-3: compact Text metadata strip toggle + session persistence
+        {
+            TextCompareDialog infoDlg(rxL, rxR);
+            infoDlg.resize(1280, 760);
+            infoDlg.show();
+            app.processEvents();
+            auto* infoToggle = infoDlg.findChild<QToolButton*>(QStringLiteral("textFileInfoToggle"));
+            auto* infoAction = infoDlg.findChild<QAction*>(QStringLiteral("textFileInfoAction"));
+            auto* infoPanel = infoDlg.findChild<QWidget*>(QStringLiteral("textFileInfoPanel"));
+            failures += !require(infoToggle && infoAction && infoPanel,
+                                 "TextCompareDialog must expose compact file info toggle, action, and panel");
+            if (infoToggle && infoAction && infoPanel) {
+                const bool initialChecked = infoAction->isChecked();
+                infoToggle->click();
+                app.processEvents();
+                failures += !require(infoAction->isChecked() == !initialChecked
+                                         && infoPanel->isVisible() == !initialChecked,
+                                     "textFileInfoToggle must sync action and metadata panel visibility");
+                const QJsonObject savedInfoState = infoDlg.workflowSessionState();
+                failures += !require(savedInfoState.value(QStringLiteral("textShowFileInfo")).toBool() == !initialChecked,
+                                     "workflowSessionState must persist textShowFileInfo");
+                TextCompareDialog infoRestoreDlg(QString{}, QString{});
+                QString restoreErr;
+                failures += !require(infoRestoreDlg.restoreWorkflowSessionState(savedInfoState, &restoreErr),
+                                     "restoreWorkflowSessionState should restore textShowFileInfo");
+                auto* restoredAct = infoRestoreDlg.findChild<QAction*>(QStringLiteral("textFileInfoAction"));
+                failures += !require(restoredAct && restoredAct->isChecked() == !initialChecked,
+                                     "restored TextCompareDialog must preserve textShowFileInfo toggle");
+            }
+            infoDlg.hide();
+        }
         rxDlg.hide();
     }
 

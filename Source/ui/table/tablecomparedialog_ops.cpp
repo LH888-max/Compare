@@ -533,6 +533,9 @@ void TableCompareDialog::comparisonCompleted(const tablecompare::TableCompareRes
                           lastResult_.headerA, lastResult_.headerB,
                           lastResult_.rightColumnOrder, lastOptions_.ignoredColumns,
                           isSideEditable(false), isSideEditable(true));
+    gridView_->setEditHint(tableui::editHintText(
+        lastLeftPath_, lastRightPath_, isSideEditable(false), isSideEditable(true),
+        !lastOptions_.fixedColumnWidths.isEmpty()));
     pairedResults_->refreshNavigation();
     if (prevGridRow >= 0 && prevGridRow < gridView_->rowCount()) {
         gridView_->selectRow(prevGridRow);
@@ -755,47 +758,41 @@ void TableCompareDialog::refreshSheetTabs()
     const QSignalBlocker block(sheetTabs_);
     while (sheetTabs_->count() > 0) sheetTabs_->removeTab(0);
     if (leftSheets_.isEmpty() || rightSheets_.isEmpty()) return;
+    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
     const auto pairs = xlsxcompare::sheetPairs(leftSheets_, rightSheets_);
     for (int i = 0; i < pairs.size(); ++i) {
         const auto& pair = pairs.at(i);
-        QString label = pair.left.isEmpty() ? pair.right
+        const QString label = pair.left.isEmpty() ? pair.right
             : pair.right.isEmpty() ? pair.left
             : pair.left == pair.right ? pair.left
             : pair.left + text(" ↔ ") + pair.right;
         QString tip = text("左侧：") + (pair.left.isEmpty() ? text("（缺失）") : pair.left)
             + QLatin1Char('\n') + text("右侧：") + (pair.right.isEmpty() ? text("（缺失）") : pair.right);
+        bool hasRun = false;
         bool differs = false;
         bool failed = false;
         for (const SheetRun& run : sheetRuns_) {
             if (run.leftSheet == pair.left && run.rightSheet == pair.right) {
-                const auto& result = run.result;
-                failed = !result.ok;
-                differs = failed || !result.equal || result.progress.differencesFound > 0;
-                if (failed) {
-                    tip += QLatin1Char('\n') + (result.error.isEmpty() ? text("无法比较") : result.error);
-                } else {
-                    tip += QLatin1Char('\n') + text("差异 %1 处").arg(result.progress.differencesFound);
-                }
+                hasRun = true;
+                failed = !run.result.ok;
+                differs = failed || !run.result.equal || run.result.progress.differencesFound > 0;
+                tip += QLatin1Char('\n') + (failed
+                    ? (run.result.error.isEmpty() ? text("无法比较") : run.result.error)
+                    : text("差异 %1 处").arg(run.result.progress.differencesFound));
                 break;
             }
         }
-        if (failed) label.prepend(text("! "));
-        else if (differs) label.prepend(text("● "));
-        sheetTabs_->addTab(label);
-        sheetTabs_->setTabToolTip(i, tip);
-        sheetTabs_->setTabTextColor(i, differs ? QColor(209, 67, 67) : palette().color(QPalette::WindowText));
+        tableui::appendSheetTab(sheetTabs_, label, tip, hasRun, failed, differs, dark);
     }
     if (sheetRuns_.size() == pairs.size() + 1) {
         const SheetRun& srun = sheetRuns_.last();
         const bool differs = !srun.result.ok || !srun.result.equal || srun.result.progress.differencesFound > 0;
-        QString label = sqlitecompare::schemaTabName();
-        if (!srun.result.ok) label.prepend(text("! "));
-        else if (differs) label.prepend(text("● "));
-        const int idx = sheetTabs_->addTab(label);
-        sheetTabs_->setTabToolTip(idx, srun.result.ok
-            ? text("整库 DDL 结构差异（表/视图/索引/触发器）：%1 处").arg(srun.result.progress.differencesFound)
-            : srun.result.error);
-        sheetTabs_->setTabTextColor(idx, differs ? QColor(209, 67, 67) : palette().color(QPalette::WindowText));
+        tableui::appendSheetTab(
+            sheetTabs_, sqlitecompare::schemaTabName(),
+            srun.result.ok
+                ? text("整库 DDL 结构差异（表/视图/索引/触发器）：%1 处").arg(srun.result.progress.differencesFound)
+                : srun.result.error,
+            true, !srun.result.ok, differs, dark);
     }
     int active = -1;
     if (activeSheetRun_ >= 0 && activeSheetRun_ < sheetTabs_->count()) {

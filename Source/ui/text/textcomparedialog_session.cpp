@@ -231,6 +231,9 @@ QJsonObject TextCompareDialog::workflowSessionState() const
     if (!s.options.rightEncodingOverride.isEmpty()) {
         state.insert(QStringLiteral("textRightEncoding"), s.options.rightEncodingOverride);
     }
+    if (fileInfoAction_) {
+        state.insert(QStringLiteral("textShowFileInfo"), fileInfoAction_->isChecked());
+    }
     return state;
 }
 
@@ -318,6 +321,9 @@ bool TextCompareDialog::restoreWorkflowSessionState(const QJsonObject& state, QS
         s.options.rightEncodingOverride = state.value(QStringLiteral("textRightEncoding")).toString().trimmed();
     }
     if (!restoreSessionState(s, error)) return false;
+    if (fileInfoAction_ && state.value(QStringLiteral("textShowFileInfo")).isBool()) {
+        fileInfoAction_->setChecked(state.value(QStringLiteral("textShowFileInfo")).toBool());
+    }
     restoreManualAlignmentsFromJson(state);
     return true;
 }

@@ -775,6 +775,9 @@ void TableCompareDialog::populateTable()
                           lastResult_.headerA, lastResult_.headerB,
                           lastResult_.rightColumnOrder, lastOptions_.ignoredColumns,
                           isSideEditable(false), isSideEditable(true));
+    gridView_->setEditHint(tableui::editHintText(
+        lastLeftPath_, lastRightPath_, isSideEditable(false), isSideEditable(true),
+        !lastOptions_.fixedColumnWidths.isEmpty()));
     pairedResults_->refreshNavigation();
     updateFilterCount();
     updateCellDetail();

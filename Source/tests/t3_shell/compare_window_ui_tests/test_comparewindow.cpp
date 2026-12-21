@@ -2332,6 +2332,13 @@ void WindowTests::sessionTreeGroupingAndPinning()
     QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("homeSessionFolderNode_项目/后端/API")) != nullptr);
     QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("homeSessionPinButton")) != nullptr);
 
+    // v7.1.0-3: Windows session folder/pin key normalization across separator/case/dot variants
+    const QString s1Variant = QDir::toNativeSeparators(s1).replace(QStringLiteral("\\s1.bfcsession"),
+                                                                   QStringLiteral("\\.\\s1.bfcsession")).toUpper();
+    const QString s2Variant = QString(s2).replace(QLatin1Char('\\'), QLatin1Char('/')).toLower();
+    QCOMPARE(settingsstore::readSavedSessionFolder(s1Variant), QStringLiteral("项目/后端/API"));
+    QCOMPARE(settingsstore::readSavedSessionPinned(s2Variant), true);
+
     // Batch open all sessions under "项目" (should open s1 + s2, skipping "个人").
     const int opened = window.openHomeSessionFolder(QStringLiteral("项目"));
     QCOMPARE(opened, 2);

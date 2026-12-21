@@ -138,7 +138,9 @@ bool validateTextState(const QJsonObject& state, QString* error)
         || !checkOptionalString(state, "textLeftEncoding", 32,
                                 "工作区文本左侧编码参数无效。", &expectedKeys, error)
         || !checkOptionalString(state, "textRightEncoding", 32,
-                                "工作区文本右侧编码参数无效。", &expectedKeys, error)) {
+                                "工作区文本右侧编码参数无效。", &expectedKeys, error)
+        || !checkOptionalBool(state, "textShowFileInfo",
+                              "工作区文本文件信息栏参数无效。", &expectedKeys, error)) {
         return false;
     }
     if (const QJsonValue alignModeValue = state.value(QStringLiteral("textAlignMode"));

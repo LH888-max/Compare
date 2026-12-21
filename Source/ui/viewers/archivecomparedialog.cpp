@@ -68,8 +68,8 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
       startButton_(new QPushButton(text("重新比较"), this)),
       cancelButton_(new QPushButton(text("取消"), this)),
       exportButton_(new QPushButton(text("导出 JSON"), this)),
-      extractLeftButton_(new QPushButton(text("提取左侧..."), this)),
-      extractRightButton_(new QPushButton(text("提取右侧..."), this)),
+      extractLeftButton_(new QPushButton(text("提取左侧"), this)),
+      extractRightButton_(new QPushButton(text("提取右侧"), this)),
       filterCombo_(new QComboBox(this)),
       progressBar_(nullptr),
       statusLabel_(nullptr),
@@ -696,9 +696,17 @@ void ArchiveCompareDialog::comparisonCompleted(
     populateTable();
     pairedResults_->selectFirstDifference();
     progressBar_->setValue(1000);
-    QString summary = text("压缩包比较完成：相同 %1，差异或单侧 %2。内容依据未压缩大小与 ZIP CRC32 判断。")
+    const QString leftFmt = archivecompare::archiveFormatName(leftEdit_->text().trimmed());
+    const QString rightFmt = archivecompare::archiveFormatName(rightEdit_->text().trimmed());
+    const QString crcBasis = (leftFmt == rightFmt && !leftFmt.isEmpty())
+        ? text("%1 CRC32").arg(leftFmt)
+        : (!leftFmt.isEmpty() && !rightFmt.isEmpty())
+            ? text("%1 / %2 CRC32").arg(leftFmt, rightFmt)
+            : text("CRC32");
+    QString summary = text("压缩包比较完成：相同 %1，差异或单侧 %2。内容依据未压缩大小与 %3 判断。")
         .arg(equalCount)
-        .arg(differences_.size() - equalCount);
+        .arg(differences_.size() - equalCount)
+        .arg(crcBasis);
     if (encryptedCount > 0) {
         summary += text("（含 %1 个已加密条目，仅显示目录与元数据）").arg(encryptedCount);
     }

@@ -1,4 +1,5 @@
 #include "archivecomparedialog.h"
+#include "archivecomparer.h"
 #include "bfc_ui_test_support.h"
 
 #include <QApplication>
@@ -378,7 +379,13 @@ int main(int argc, char* argv[])
         waitLoop.exec();
 
         const QString extractOut = directory.filePath(QStringLiteral("ui_extracted"));
-        failures += !require(dialog.findChild<QPushButton*>(QStringLiteral("archiveExtractLeftButton")) != nullptr
+        auto* extLeftBtn = dialog.findChild<QPushButton*>(QStringLiteral("archiveExtractLeftButton"));
+        auto* extRightBtn = dialog.findChild<QPushButton*>(QStringLiteral("archiveExtractRightButton"));
+        failures += !require(extLeftBtn && extRightBtn
+                                 && extLeftBtn->text() == QString::fromUtf8("提取左侧")
+                                 && extRightBtn->text() == QString::fromUtf8("提取右侧"),
+                             "Archive extract buttons must not contain trailing ellipsis");
+        failures += !require(extLeftBtn != nullptr
                                  && dialog.extractPathTo(false, QStringLiteral("pkg"), true, extractOut),
                              "ArchiveCompareDialog should launch async subtree extraction");
         waitTimeout.start();
@@ -407,6 +414,16 @@ int main(int argc, char* argv[])
             treeBtn->setChecked(true);
         }
     }
+
+    // v7.1.0-3: format-accurate archive format labels + status bar for TAR.GZ
+    failures += !require(
+        archivecompare::archiveFormatName(QStringLiteral("a.tar.gz")) == QStringLiteral("TAR.GZ")
+            && archivecompare::archiveFormatName(QStringLiteral("a.tgz")) == QStringLiteral("TAR.GZ")
+            && archivecompare::archiveFormatName(QStringLiteral("a.tar")) == QStringLiteral("TAR")
+            && archivecompare::archiveFormatName(QStringLiteral("a.7z")) == QStringLiteral("7z")
+            && archivecompare::archiveFormatName(QStringLiteral("a.rar")) == QStringLiteral("RAR")
+            && archivecompare::archiveFormatName(leftPath) == QStringLiteral("ZIP"),
+        "archiveFormatName must report exact format names instead of assuming ZIP");
 
     if (failures == 0) {
         std::cout << "All archive compare dialog tests passed" << std::endl;

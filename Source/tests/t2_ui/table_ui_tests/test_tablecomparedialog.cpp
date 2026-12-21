@@ -763,6 +763,90 @@ int main(int argc, char* argv[])
         auto* clipGrid = clipDlg.findChild<QTableView*>(QStringLiteral("tableGridLeft"));
         failures += !require(clipGrid && clipGrid->model() && clipGrid->model()->rowCount() >= 2,
                              "clipboard table compare should populate dual-pane spreadsheet grid");
+
+        // v7.1.0-3: Dynamic bottom edit hint (CSV vs JSONL vs Fixed-Width) + colored dot sheet tab icons
+        auto* clipHint = clipDlg.findChild<QLabel*>(QStringLiteral("tableGridEditHint"));
+        failures += !require(clipHint && clipHint->text().contains(QStringLiteral("CSV / TSV")),
+                             "editable CSV/TSV grid should show CSV/TSV edit hint");
+
+        const QString jsonlL = directory.filePath(QStringLiteral("hint_l.jsonl"));
+        const QString jsonlR = directory.filePath(QStringLiteral("hint_r.jsonl"));
+        writeFile(jsonlL, QByteArray("{\"id\":1,\"name\":\"a\"}\n"));
+        writeFile(jsonlR, QByteArray("{\"id\":1,\"name\":\"b\"}\n"));
+        TableCompareDialog jsonlDlg(jsonlL, jsonlR);
+        jsonlDlg.runCompare();
+        waitIdle(jsonlDlg);
+        auto* jsonlHint = jsonlDlg.findChild<QLabel*>(QStringLiteral("tableGridEditHint"));
+        failures += !require(jsonlHint && jsonlHint->text().contains(QStringLiteral("JSONL"))
+                                 && jsonlHint->text().contains(QString::fromUtf8("只读")),
+                             "JSONL grid should dynamically show read-only JSONL hint");
+
+        const QString fwL = directory.filePath(QStringLiteral("hint_fw_l.txt"));
+        const QString fwR = directory.filePath(QStringLiteral("hint_fw_r.txt"));
+        writeFile(fwL, QByteArray("AAA     10\nBBB     20\n"));
+        writeFile(fwR, QByteArray("AAA     10\nBBB     25\n"));
+        TableCompareDialog fwHintDlg(fwL, fwR);
+        auto* fwDelim = fwHintDlg.findChild<QComboBox*>(QStringLiteral("tableDelimiter"));
+        auto* fwWidths = fwHintDlg.findChild<QLineEdit*>(QStringLiteral("tableFixedWidthsEdit"));
+        if (fwDelim && fwWidths) {
+            fwDelim->setCurrentIndex(fwDelim->findData(0));
+            fwWidths->setText(QStringLiteral("8, 2"));
+        }
+        fwHintDlg.runCompare();
+        waitIdle(fwHintDlg);
+        auto* fwHint = fwHintDlg.findChild<QLabel*>(QStringLiteral("tableGridEditHint"));
+        failures += !require(fwHint && fwHint->text().contains(QString::fromUtf8("固定宽度"))
+                                 && fwHint->text().contains(QString::fromUtf8("只读")),
+                             "fixed-width grid should dynamically show read-only fixed-width hint");
+
+        const QString dotXlsxL = directory.filePath(QStringLiteral("dots_l.xlsx"));
+        const QString dotXlsxR = directory.filePath(QStringLiteral("dots_r.xlsx"));
+        {
+            QXlsx::Document dl;
+            dl.renameSheet(dl.sheetNames().value(0), QStringLiteral("SameSheet"));
+            dl.write(1, 1, QStringLiteral("K"));
+            dl.write(2, 1, QStringLiteral("1"));
+            dl.addSheet(QStringLiteral("DiffSheet"));
+            dl.selectSheet(QStringLiteral("DiffSheet"));
+            dl.write(1, 1, QStringLiteral("K"));
+            dl.write(2, 1, QStringLiteral("old"));
+            dl.saveAs(dotXlsxL);
+
+            QXlsx::Document dr;
+            dr.renameSheet(dr.sheetNames().value(0), QStringLiteral("SameSheet"));
+            dr.write(1, 1, QStringLiteral("K"));
+            dr.write(2, 1, QStringLiteral("1"));
+            dr.addSheet(QStringLiteral("DiffSheet"));
+            dr.selectSheet(QStringLiteral("DiffSheet"));
+            dr.write(1, 1, QStringLiteral("K"));
+            dr.write(2, 1, QStringLiteral("new"));
+            dr.saveAs(dotXlsxR);
+        }
+        TableCompareDialog dotDlg(dotXlsxL, dotXlsxR);
+        dotDlg.resize(1100, 680);
+        dotDlg.show();
+        dotDlg.runCompare();
+        waitIdle(dotDlg);
+        auto* dotTabs = dotDlg.findChild<QTabBar*>(QStringLiteral("tableSheetTabs"));
+        failures += !require(dotTabs && dotTabs->count() == 2,
+                             "multi-sheet xlsx compare should populate 2 sheet tabs");
+        if (dotTabs && dotTabs->count() == 2) {
+            bool sawDiffIcon = false;
+            bool sawEqualIcon = false;
+            bool noBulletPrefix = true;
+            for (int ti = 0; ti < dotTabs->count(); ++ti) {
+                const QString t = dotTabs->tabText(ti);
+                if (t.startsWith(QString::fromUtf8("● ")) || t.startsWith(QStringLiteral("! "))) {
+                    noBulletPrefix = false;
+                }
+                const QString state = dotTabs->tabData(ti).toString();
+                if (state == QLatin1String("diff") && !dotTabs->tabIcon(ti).isNull()) sawDiffIcon = true;
+                if (state == QLatin1String("equal") && !dotTabs->tabIcon(ti).isNull()) sawEqualIcon = true;
+            }
+            failures += !require(noBulletPrefix && sawDiffIcon && sawEqualIcon,
+                                 "sheet tabs must render colored icon dots without text bullet prefixes");
+        }
+        dotDlg.hide();
     }
 
     dialog.hide();

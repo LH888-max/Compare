@@ -8,18 +8,35 @@ namespace settingsstore {
 
 namespace {
 
+QString normalizeSessionPathForKey(const QString& sessionPath)
+{
+    QString normalized = QDir::cleanPath(QDir::fromNativeSeparators(sessionPath.trimmed()));
+    while (normalized.size() > 1 && normalized.endsWith(QLatin1Char('/'))) {
+        if (normalized.size() == 3 && normalized.at(1) == QLatin1Char(':')) {
+            break;
+        }
+        normalized.chop(1);
+    }
+#ifdef Q_OS_WIN
+    normalized = normalized.toLower();
+#endif
+    return normalized;
+}
+
 QString sessionFolderKey(const QString& sessionPath)
 {
+    const QString canonical = normalizeSessionPathForKey(sessionPath);
     return QString::fromLatin1(kSavedSessionFoldersPrefix)
         + QString::fromLatin1(
-            QCryptographicHash::hash(sessionPath.toUtf8(), QCryptographicHash::Sha1).toHex());
+            QCryptographicHash::hash(canonical.toUtf8(), QCryptographicHash::Sha1).toHex());
 }
 
 QString sessionPinnedKey(const QString& sessionPath)
 {
+    const QString canonical = normalizeSessionPathForKey(sessionPath);
     return QString::fromLatin1(kSavedSessionPinnedPrefix)
         + QString::fromLatin1(
-            QCryptographicHash::hash(sessionPath.toUtf8(), QCryptographicHash::Sha1).toHex());
+            QCryptographicHash::hash(canonical.toUtf8(), QCryptographicHash::Sha1).toHex());
 }
 
 } // namespace

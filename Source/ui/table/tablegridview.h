@@ -32,6 +32,7 @@ public:
     void setFilter(int filter);
     void setSearchText(const QString& keyword);
     void setHighlightNullToken(bool enabled);
+    void setEditHint(const QString& hint);
     void setBusy(bool busy);
 
     int rowCount() const;

@@ -537,6 +537,8 @@ private:
     QString rightEncodingOverride_;
     bool previewReadOnlyFallback_ = false;
     QToolButton* encodingButton_ = nullptr;
+    QAction* fileInfoAction_ = nullptr;
+    QToolButton* fileInfoButton_ = nullptr;
 };
 
 #endif // TEXTCOMPAREDIALOG_H
