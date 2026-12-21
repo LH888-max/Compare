@@ -84,12 +84,20 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
     rightPreview_->setAlignHandler(
         [this](quint64 line) { return completeManualAlignment(false, line); });
     connect(previousDifferenceAction_, &QAction::triggered, this, [this]() {
+        if (isStructuredTreeActive()) {
+            structuredTreePanel_->stepDiff(-1);
+            return;
+        }
         if (inlineRecomparePending_ || differences_.isEmpty()) return;
         int row = currentDifference_ > 0 ? currentDifference_ - 1 : differences_.size() - 1;
         table_->selectRow(row);
         showDifferencePreview(row);
     });
     connect(nextDifferenceAction_, &QAction::triggered, this, [this]() {
+        if (isStructuredTreeActive()) {
+            structuredTreePanel_->stepDiff(1);
+            return;
+        }
         if (inlineRecomparePending_ || differences_.isEmpty()) return;
         int row = currentDifference_ >= 0 ? currentDifference_ + 1 : 0;
         if (row >= differences_.size()) row = 0;
@@ -257,6 +265,9 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
             [this](int) {
         emit sessionStateChanged();
         if (isComparisonRunning()) return;
+        if (isStructuredTreeActive()) {
+            reloadStructuredTree();
+        }
         if (inlineEditing_ && !applyingInlineDocument_) {
             recompareInlineText();
         } else if (comparisonAvailable_) {

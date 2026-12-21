@@ -1,4 +1,5 @@
 #include "textcomparer.h"
+#include "structuredsemantic.h"
 #include "externalconverter.h"
 #include "textwindowreader.h"
 #include "textcodec.h"
@@ -1110,6 +1111,156 @@ int main(int argc, char* argv[])
                     "external converter non-zero exit must fail with Chinese error containing exit code");
 
                 externalconverter::reset();
+            }
+
+            // v7.0.0-2: Native structured semantic compare (JSON / YAML / TOML / XML / INI)
+            {
+                // 1. YAML: key order, same-indent sequence, flow mapping, block scalar, merge + round-trip
+                const QString yamlA = QStringLiteral(
+                    "name: ci\n"
+                    "on:\n"
+                    "  push:\n"
+                    "    branches:\n"
+                    "    - main\n"
+                    "jobs:\n"
+                    "  test:\n"
+                    "    steps:\n"
+                    "      - {name: Build, run: make}\n"
+                    "    note: |\n"
+                    "      line one\n"
+                    "      line two\n");
+                const QString yamlB = QStringLiteral(
+                    "jobs:\n"
+                    "  test:\n"
+                    "    note: |\n"
+                    "      line one\n"
+                    "      line two\n"
+                    "    steps:\n"
+                    "      - {run: make, name: Build}\n"
+                    "on:\n"
+                    "  push:\n"
+                    "    branches:\n"
+                    "      - main\n"
+                    "name: ci\n");
+                textcompare::TextCompareOptions yamlOpts;
+                yamlOpts.structuredFormat = textcompare::StructuredFormat::Yaml;
+                const auto yamlEq = textcompare::compareTextContents(yamlA, yamlB, yamlOpts);
+                failures += !require(yamlEq.ok && yamlEq.equal && yamlEq.differences.isEmpty(),
+                                     "YAML semantic compare must ignore key order, sequence indent, and flow formatting");
+
+                semantic::Document yDocA, yDocB;
+                const bool yParsedA = semantic::parseDocument(yamlA, textcompare::StructuredFormat::Yaml, &yDocA);
+                const bool yParsedB = semantic::parseDocument(
+                    QStringLiteral("name: ci-prod\njobs:\n  test:\n    retries: 3\n"),
+                    textcompare::StructuredFormat::Yaml, &yDocB);
+                failures += !require(yParsedA && yParsedB, "YAML documents must parse cleanly");
+                if (yParsedA && yParsedB) {
+                    const auto yDiff = semantic::diffDocuments(yDocA, yDocB);
+                    failures += !require(yDiff.ok && yDiff.totalLeafDiffs >= 3,
+                                         "YAML semantic diff must report modified and single-side nodes");
+                    QVector<QVector<semantic::PathStep>> dPaths;
+                    semantic::collectDiffPaths(yDiff.root, &dPaths);
+                    QVector<semantic::PathStep> nameStep;
+                    nameStep.append({semantic::PathStep::Root, {}, {}, {}, {}, {}, -1});
+                    nameStep.append({semantic::PathStep::Key, QStringLiteral("name"), {}, {}, {}, {}, -1});
+                    QString mErr;
+                    const bool merged = semantic::applySubtreeMerge(&yDocB, yDocA, nameStep, &mErr);
+                    QString serializedYaml;
+                    const bool serOk = merged && semantic::serializeDocument(yDocB, &serializedYaml, &mErr);
+                    semantic::Document yVerify;
+                    const bool reparsed = serOk && semantic::parseDocument(
+                        serializedYaml, textcompare::StructuredFormat::Yaml, &yVerify);
+                    failures += !require(merged && serOk && reparsed
+                                             && serializedYaml.contains(QStringLiteral("name: ci")),
+                                         "YAML subtree merge must produce valid round-trippable YAML");
+                }
+
+                // 2. TOML: dotted keys, [table], [[array_of_tables]], multiline string, inline table, merge
+                const QString tomlA = QStringLiteral(
+                    "[package]\n"
+                    "name = \"demo\"\n"
+                    "version = \"1.0.0\" # comment\n"
+                    "meta.author = \"alice\"\n"
+                    "desc = \"\"\"\nhello\nworld\"\"\"\n"
+                    "[[bin]]\n"
+                    "name = \"app\"\n"
+                    "dep = { ver = \"0.1\", opt = true }\n");
+                const QString tomlB = QStringLiteral(
+                    "[[bin]]\n"
+                    "dep = { opt = true, ver = \"0.1\" }\n"
+                    "name = \"app\"\n"
+                    "[package]\n"
+                    "desc = \"hello\\nworld\"\n"
+                    "version = \"1.0.0\"\n"
+                    "name = \"demo\"\n"
+                    "[package.meta]\n"
+                    "author = \"alice\"\n");
+                textcompare::TextCompareOptions tomlOpts;
+                tomlOpts.structuredFormat = textcompare::StructuredFormat::Toml;
+                const auto tomlEq = textcompare::compareTextContents(tomlA, tomlB, tomlOpts);
+                failures += !require(tomlEq.ok && tomlEq.equal && tomlEq.differences.isEmpty(),
+                                     "TOML semantic compare must normalize dotted keys, table order, comments, and inline tables");
+
+                semantic::Document tDocA, tDocB;
+                failures += !require(
+                    semantic::parseDocument(tomlA, textcompare::StructuredFormat::Toml, &tDocA)
+                    && semantic::parseDocument(
+                        QStringLiteral("[package]\nname = \"demo\"\nversion = \"2.0.0\"\n"),
+                        textcompare::StructuredFormat::Toml, &tDocB),
+                    "TOML documents must parse cleanly");
+                QVector<semantic::PathStep> verStep;
+                verStep.append({semantic::PathStep::Root, {}, {}, {}, {}, {}, -1});
+                verStep.append({semantic::PathStep::Key, QStringLiteral("package"), {}, {}, {}, {}, -1});
+                verStep.append({semantic::PathStep::Key, QStringLiteral("version"), {}, {}, {}, {}, -1});
+                QString tErr, tOut;
+                semantic::Document tVerify;
+                failures += !require(
+                    semantic::applySubtreeMerge(&tDocB, tDocA, verStep, &tErr)
+                    && semantic::serializeDocument(tDocB, &tOut, &tErr)
+                    && semantic::parseDocument(tOut, textcompare::StructuredFormat::Toml, &tVerify)
+                    && tOut.contains(QStringLiteral("version = \"1.0.0\"")),
+                    "TOML subtree merge must round-trip cleanly");
+
+                // 3. XML: keyed child XPath & attribute merge
+                semantic::Document xDocA, xDocB;
+                failures += !require(
+                    semantic::parseDocument(
+                        QStringLiteral("<cfg><item id=\"b\" val=\"2\"/><item id=\"a\" val=\"1\"/></cfg>"),
+                        textcompare::StructuredFormat::Xml, &xDocA)
+                    && semantic::parseDocument(
+                        QStringLiteral("<cfg><item id=\"a\" val=\"1\"/><item id=\"b\" val=\"9\"/></cfg>"),
+                        textcompare::StructuredFormat::Xml, &xDocB),
+                    "XML documents must parse cleanly");
+                const auto xDiff = semantic::diffDocuments(xDocA, xDocB);
+                failures += !require(xDiff.ok && xDiff.totalLeafDiffs == 1 && xDiff.modifiedCount == 1,
+                                     "XML keyed child matching should report only 1 attribute diff despite reordered elements");
+                QVector<QVector<semantic::PathStep>> xPaths;
+                semantic::collectDiffPaths(xDiff.root, &xPaths);
+                failures += !require(!xPaths.isEmpty()
+                                         && semantic::applySubtreeMerge(&xDocB, xDocA, xPaths.first(), &tErr)
+                                         && semantic::diffDocuments(xDocA, xDocB).totalLeafDiffs == 0,
+                                     "XML attribute merge via collected path steps should eliminate the diff");
+
+                // 4. JSON: big-int precision, special key JSONPath escaping, delete via merge
+                semantic::Document jDocA, jDocB;
+                failures += !require(
+                    semantic::parseDocument(
+                        QStringLiteral("{\"a.b\":9007199254740993,\"keep\":1}"),
+                        textcompare::StructuredFormat::Json, &jDocA)
+                    && semantic::parseDocument(
+                        QStringLiteral("{\"a.b\":9007199254740995,\"keep\":1,\"extra\":2}"),
+                        textcompare::StructuredFormat::Json, &jDocB),
+                    "JSON documents with bigints and dotted keys must parse cleanly");
+                const auto jDiff = semantic::diffDocuments(jDocA, jDocB);
+                failures += !require(jDiff.ok && jDiff.totalLeafDiffs == 2 && jDiff.rightOnlyCount == 1,
+                                     "JSON semantic diff must preserve bigint precision and detect extra node");
+                QString jOut;
+                failures += !require(
+                    semantic::serializeDocument(jDocA, &jOut, &tErr)
+                    && jOut.contains(QStringLiteral("9007199254740993"))
+                    && semantic::formatJsonPathChild(QStringLiteral("$"), QStringLiteral("a.b"))
+                        == QStringLiteral("$['a.b']"),
+                    "JSON serializer must preserve lossless bigint lexeme and quote dotted keys in JSONPath");
             }
         }
     }

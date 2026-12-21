@@ -206,17 +206,27 @@ void TextCompareDialog::saveInlineRight()
 
 bool TextCompareDialog::saveDirty()
 {
-    if (!hasInlineChanges()) {
+    if (!hasUnsavedChanges()) {
         return true;
     }
     bool ok = true;
-    if (leftPreview_->document()->isModified()) {
-        ok = saveInlineSide(&inlineLeftSnapshot_, leftPreview_, text("左侧")) && ok;
+    if (inlineEditing_) {
+        if (leftPreview_->document()->isModified()) {
+            ok = saveInlineSide(&inlineLeftSnapshot_, leftPreview_, text("左侧")) && ok;
+        }
+        if (rightPreview_->document()->isModified()) {
+            ok = saveInlineSide(&inlineRightSnapshot_, rightPreview_, text("右侧")) && ok;
+        }
     }
-    if (rightPreview_->document()->isModified()) {
-        ok = saveInlineSide(&inlineRightSnapshot_, rightPreview_, text("右侧")) && ok;
+    if (structuredTreePanel_) {
+        if (structuredTreePanel_->hasDirtySide(false)) {
+            ok = saveStructuredTreeSide(false) && ok;
+        }
+        if (structuredTreePanel_->hasDirtySide(true)) {
+            ok = saveStructuredTreeSide(true) && ok;
+        }
     }
-    return ok && !hasInlineChanges();
+    return ok && !hasUnsavedChanges();
 }
 
 bool TextCompareDialog::saveInlineSide(textedit::TextDocumentSnapshot* snapshot,

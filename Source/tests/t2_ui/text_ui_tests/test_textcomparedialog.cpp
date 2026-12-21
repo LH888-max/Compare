@@ -33,6 +33,7 @@
 #include <QPlainTextEdit>
 #include <QPixmap>
 #include <QProgressBar>
+#include <QTreeView>
 #include <QSplitter>
 #include <QScrollBar>
 #include <QScreen>
@@ -3664,6 +3665,63 @@ int main(int argc, char* argv[])
                                      "Ctrl+Z undo should cleanly revert word-level inline copy");
             }
             wDlg.hide();
+        }
+        // v7.0.0-2: Native structured semantic tree view (YAML/TOML/JSON/XML/INI), merge, undo/redo, atomic GB18030/UTF-8 save
+        {
+            const QString yL = directory.filePath(QStringLiteral("sem_left.yaml"));
+            const QString yR = directory.filePath(QStringLiteral("sem_right.yaml"));
+            writeFile(yL, QByteArray("name: alpha\nport: 8080\ntitle: \"\xE4\xB8\xAD\xE6\x96\x87\"\n"));
+            writeFile(yR, QByteArray("port: 9090\ntitle: \"\xE4\xB8\xAD\xE6\x96\x87\"\nname: alpha\n"));
+            TextCompareDialog sDlg(yL, yR);
+            sDlg.resize(1100, 680);
+            sDlg.show();
+            sDlg.recompare();
+            failures += !require(QTest::qWaitFor([&sDlg]() { return !sDlg.isComparisonRunning(); }, 5000),
+                                 "semantic YAML dialog comparison should finish");
+            app.processEvents();
+            auto* treeToggle = sDlg.findChild<QToolButton*>(QStringLiteral("textStructuredTreeToggle"));
+            auto* treeView = sDlg.findChild<QTreeView*>(QStringLiteral("structuredDiffTree"));
+            auto* nextBtn = sDlg.findChild<QToolButton*>(QStringLiteral("structuredNextDiffBtn"));
+            auto* pathEdit = sDlg.findChild<QLineEdit*>(QStringLiteral("structuredSelectedPath"));
+            auto* mergeL2R = sDlg.findChild<QToolButton*>(QStringLiteral("structuredMergeL2RBtn"));
+            auto* undoBtn = sDlg.findChild<QToolButton*>(QStringLiteral("structuredUndoBtn"));
+            auto* redoBtn = sDlg.findChild<QToolButton*>(QStringLiteral("structuredRedoBtn"));
+            auto* summaryLbl = sDlg.findChild<QLabel*>(QStringLiteral("structuredTreeSummary"));
+            failures += !require(treeToggle && treeView && nextBtn && pathEdit && mergeL2R && undoBtn && redoBtn,
+                                 "StructuredTreePanel controls must exist in TextCompareDialog");
+            if (treeToggle && nextBtn && pathEdit && mergeL2R && undoBtn && redoBtn && summaryLbl) {
+                treeToggle->click();
+                app.processEvents();
+                failures += !require(summaryLbl->text().contains(QStringLiteral("1")),
+                                     "YAML semantic tree should ignore key order and report exactly 1 diff (port)");
+                nextBtn->click();
+                app.processEvents();
+                failures += !require(pathEdit->text() == QStringLiteral("$.port"),
+                                     "Next diff in semantic tree should select $.port JSONPath");
+                mergeL2R->click();
+                app.processEvents();
+                failures += !require(sDlg.hasUnsavedChanges()
+                                         && summaryLbl->text().contains(QString::fromUtf8("语义完全相同")),
+                                     "Node A->B merge must mark dialog dirty and eliminate the semantic diff");
+                undoBtn->click();
+                app.processEvents();
+                failures += !require(!sDlg.hasUnsavedChanges() && summaryLbl->text().contains(QStringLiteral("1")),
+                                     "Undo must revert semantic merge and clear dirty flag");
+                redoBtn->click();
+                app.processEvents();
+                failures += !require(sDlg.hasUnsavedChanges() && sDlg.saveUnsavedChanges(),
+                                     "Redo + saveUnsavedChanges must persist merged YAML atomically");
+                QFile checkR(yR);
+                const bool openedCheckR = checkR.open(QIODevice::ReadOnly);
+                const QString savedText = openedCheckR ? QString::fromUtf8(checkR.readAll()) : QString();
+                failures += !require(openedCheckR
+                                         && savedText.contains(QStringLiteral("port: 8080"))
+                                         && savedText.contains(QString::fromUtf8("中文")),
+                                     "Saved YAML must contain merged port 8080 and preserve UTF-8 Chinese text");
+                treeToggle->click();
+                app.processEvents();
+            }
+            sDlg.hide();
         }
         rxDlg.hide();
     }

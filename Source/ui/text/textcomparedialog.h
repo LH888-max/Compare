@@ -41,6 +41,8 @@ class QProgressBar;
 class QPushButton;
 class QShowEvent;
 class QSpinBox;
+class QStackedWidget;
+class StructuredTreePanel;
 class QTableView;
 class QTimer;
 class QToolButton;
@@ -258,6 +260,10 @@ private:
     void runReplace(bool replaceAll);
     void updateFindMatchSummary();
     void updateStructuredUi();
+    void toggleStructuredTreeMode(bool enabled);
+    bool reloadStructuredTree();
+    bool saveStructuredTreeSide(bool rightSide);
+    bool isStructuredTreeActive() const { return structuredTreeMode_ && structuredTreePanel_; }
     void updateInlineNavControls();
     void focusCurrentInlineSegment();
     void copyCurrentInlineSegment(bool leftToRight);
@@ -384,6 +390,12 @@ private:
     QAction* prevInlineDiffAction_ = nullptr;
     QAction* nextInlineDiffAction_ = nullptr;
     QLabel* structuredBadgeLabel_ = nullptr;
+    QToolButton* structuredTreeToggle_ = nullptr;
+    QAction* structuredTreeToggleAction_ = nullptr;
+    QStackedWidget* viewStack_ = nullptr;
+    StructuredTreePanel* structuredTreePanel_ = nullptr;
+    bool structuredTreeMode_ = false;
+    bool structuredTreeSaved_ = false;
     QPushButton* exportNormalizedButton_ = nullptr;
     QAction* exportNormalizedAction_ = nullptr;
     QAction* undoEditAction_ = nullptr;

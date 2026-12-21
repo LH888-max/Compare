@@ -386,6 +386,9 @@ void TextCompareDialog::bindHostSignals(QObject* receiver,
 void TextCompareDialog::applyPreferences()
 {
     workflowux::refreshPagePreferences(this);
+    if (structuredTreePanel_) {
+        structuredTreePanel_->applyThemePalette();
+    }
     if (previewDocumentsLoaded_) {
         applyDifferenceHighlights(currentDifference_);
     }

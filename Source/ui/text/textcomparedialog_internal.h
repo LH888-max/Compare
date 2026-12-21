@@ -7,6 +7,7 @@
 #include "textcodec.h"
 #include "textfindbar.h"
 #include "textsyntax.h"
+#include "structuredtreepanel.h"
 
 #include "apptheme.h"
 #include "asynctaskhost.h"
@@ -67,6 +68,7 @@
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QTabBar>
 #include <QStyle>
 #include <QTableView>

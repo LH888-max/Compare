@@ -656,13 +656,15 @@ void TextCompareDialog::updateStructuredUi()
             QString fmtName;
             switch (activeStructuredFormat_) {
             case textcompare::StructuredFormat::Json: fmtName = QStringLiteral("JSON"); break;
-            case textcompare::StructuredFormat::Xml: fmtName = QStringLiteral("XML"); break;
-            case textcompare::StructuredFormat::Ini: fmtName = QStringLiteral("INI"); break;
+            case textcompare::StructuredFormat::Yaml: fmtName = QStringLiteral("YAML"); break;
+            case textcompare::StructuredFormat::Toml: fmtName = QStringLiteral("TOML"); break;
+            case textcompare::StructuredFormat::Xml:  fmtName = QStringLiteral("XML"); break;
+            case textcompare::StructuredFormat::Ini:  fmtName = QStringLiteral("INI"); break;
             default: fmtName = textcompare::structuredFormatLabel(activeStructuredFormat_); break;
             }
             structuredBadgeLabel_->setText(text("结构化：%1").arg(fmtName));
             structuredBadgeLabel_->setToolTip(
-                text("当前已按 %1 规范化排序与缩进对比，可通过“导出规范化文件”保存规范化结果").arg(fmtName));
+                text("当前已按 %1 规范化排序与缩进对比，可通过“导出规范化文件”保存规范化结果或切换“树形语义”视图").arg(fmtName));
             structuredBadgeLabel_->show();
         } else {
             structuredBadgeLabel_->hide();
@@ -672,6 +674,150 @@ void TextCompareDialog::updateStructuredUi()
     const bool canExport = !isComparisonRunning() && active;
     if (exportNormalizedButton_) exportNormalizedButton_->setEnabled(canExport);
     if (exportNormalizedAction_) exportNormalizedAction_->setEnabled(canExport);
+}
+
+void TextCompareDialog::toggleStructuredTreeMode(bool enabled)
+{
+    if (!viewStack_ || !structuredTreePanel_) return;
+    if (structuredTreeMode_ == enabled) {
+        if (structuredTreeToggle_ && structuredTreeToggle_->isChecked() != enabled) {
+            QSignalBlocker b(structuredTreeToggle_);
+            structuredTreeToggle_->setChecked(enabled);
+        }
+        if (structuredTreeToggleAction_ && structuredTreeToggleAction_->isChecked() != enabled) {
+            QSignalBlocker b(structuredTreeToggleAction_);
+            structuredTreeToggleAction_->setChecked(enabled);
+        }
+        return;
+    }
+    if (!enabled && (structuredTreePanel_->hasDirtySide(false) || structuredTreePanel_->hasDirtySide(true))) {
+        const auto choice = QMessageBox::question(
+            this, text("未保存的语义合并"),
+            text("树形语义视图中存在未保存的节点合并修改，切回纯文本视图前是否保存？"),
+            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
+            QMessageBox::Save);
+        if (choice == QMessageBox::Cancel) {
+            if (structuredTreeToggle_) { QSignalBlocker b(structuredTreeToggle_); structuredTreeToggle_->setChecked(true); }
+            if (structuredTreeToggleAction_) { QSignalBlocker b(structuredTreeToggleAction_); structuredTreeToggleAction_->setChecked(true); }
+            return;
+        }
+        if (choice == QMessageBox::Save) {
+            bool ok = true;
+            if (structuredTreePanel_->hasDirtySide(false)) ok = saveStructuredTreeSide(false) && ok;
+            if (structuredTreePanel_->hasDirtySide(true)) ok = saveStructuredTreeSide(true) && ok;
+            if (!ok) {
+                if (structuredTreeToggle_) { QSignalBlocker b(structuredTreeToggle_); structuredTreeToggle_->setChecked(true); }
+                if (structuredTreeToggleAction_) { QSignalBlocker b(structuredTreeToggleAction_); structuredTreeToggleAction_->setChecked(true); }
+                return;
+            }
+        }
+    }
+
+    const bool hadSavedChanges = !enabled && structuredTreeMode_ && structuredTreeSaved_;
+    structuredTreeMode_ = enabled;
+    if (enabled) structuredTreeSaved_ = false;
+    if (structuredTreeToggle_) {
+        QSignalBlocker b(structuredTreeToggle_);
+        structuredTreeToggle_->setChecked(enabled);
+    }
+    if (structuredTreeToggleAction_) {
+        QSignalBlocker b(structuredTreeToggleAction_);
+        structuredTreeToggleAction_->setChecked(enabled);
+    }
+    viewStack_->setCurrentIndex(enabled ? 1 : 0);
+    if (enabled) {
+        structuredTreePanel_->applyThemePalette();
+        reloadStructuredTree();
+    } else if (hadSavedChanges && comparisonAvailable_ && !isComparisonRunning()) {
+        recompare();
+    }
+}
+
+bool TextCompareDialog::reloadStructuredTree()
+{
+    if (!structuredTreePanel_) return false;
+    const QString leftPath = !comparedLeftPath_.isEmpty() ? comparedLeftPath_ : inputPath(false);
+    const QString rightPath = !comparedRightPath_.isEmpty() ? comparedRightPath_ : inputPath(true);
+    QString leftRaw;
+    QString rightRaw;
+    if (inlineEditing_ && alignController_) {
+        leftRaw = alignController_->realText(false);
+        rightRaw = alignController_->realText(true);
+    } else if (!inlineLeftSnapshot_.text.isEmpty() || !inlineRightSnapshot_.text.isEmpty()) {
+        leftRaw = inlineLeftSnapshot_.text;
+        rightRaw = inlineRightSnapshot_.text;
+    } else if (!leftPath.isEmpty() && !rightPath.isEmpty()) {
+        QString err;
+        if (!textedit::loadTextDocument(leftPath, kMaximumPreviewBytes, &inlineLeftSnapshot_, &err, leftEncodingOverride_)
+            || !textedit::loadTextDocument(rightPath, kMaximumPreviewBytes, &inlineRightSnapshot_, &err, rightEncodingOverride_)) {
+            statusLabel_->setText(text("无法加载结构化树视图：") + err);
+            return false;
+        }
+        leftRaw = inlineLeftSnapshot_.text;
+        rightRaw = inlineRightSnapshot_.text;
+    }
+    const auto reqFmt = static_cast<textcompare::StructuredFormat>(
+        structuredFormatCombo_->currentData().toInt());
+    const bool ok = structuredTreePanel_->loadTexts(leftRaw, rightRaw, reqFmt, leftPath, rightPath);
+    if (ok) {
+        statusLabel_->setText(
+            text("已进入原生树形语义对比视图（%1 处语义差异）。")
+                .arg(structuredTreePanel_->totalLeafDiffs()));
+    }
+    return ok;
+}
+
+bool TextCompareDialog::saveStructuredTreeSide(bool rightSide)
+{
+    if (!structuredTreePanel_ || !structuredTreePanel_->isLoaded()) return false;
+    const QString sideName = rightSide ? text("右侧") : text("左侧");
+    QString serialized;
+    QString err;
+    if (!structuredTreePanel_->serializedText(rightSide, &serialized, &err)) {
+        statusLabel_->setText(sideName + text("序列化失败：") + err);
+        QMessageBox::critical(this, text("保存失败"), err);
+        return false;
+    }
+    // Safety verification: re-parse serialized output before touching disk
+    semantic::Document verifyDoc;
+    if (!semantic::parseDocument(serialized, structuredTreePanel_->activeFormat(), &verifyDoc)) {
+        const QString msg = text("合并后的 %1 内容语法校验未通过，已取消写盘：%2")
+                                .arg(sideName, verifyDoc.error);
+        statusLabel_->setText(msg);
+        QMessageBox::critical(this, text("保存失败"), msg);
+        return false;
+    }
+
+    textedit::TextDocumentSnapshot* snapshot = rightSide ? &inlineRightSnapshot_ : &inlineLeftSnapshot_;
+    if (snapshot->path.isEmpty()) {
+        const QString targetPath = QFileDialog::getSaveFileName(
+            this, text("保存") + sideName + text("结构化文件"),
+            rightSide ? inputPath(true) : inputPath(false),
+            text("结构化文件 (*.json *.jsonc *.yaml *.yml *.toml *.xml *.ini);;所有文件 (*.*)"));
+        if (targetPath.isEmpty()) return false;
+        if (!textedit::saveTextDocumentAs(targetPath, snapshot, serialized, &err)) {
+            statusLabel_->setText(sideName + text("保存失败：") + err);
+            QMessageBox::critical(this, text("保存失败"), err);
+            return false;
+        }
+        setInputPath(rightSide, targetPath);
+        if (rightSide) comparedRightPath_ = targetPath;
+        else comparedLeftPath_ = targetPath;
+    } else {
+        if (!textedit::saveTextDocument(snapshot, serialized, &err)) {
+            statusLabel_->setText(sideName + text("保存失败：") + err);
+            QMessageBox::critical(this, text("保存失败"), err);
+            return false;
+        }
+    }
+    snapshot->text = serialized;
+    structuredTreeSaved_ = true;
+    structuredTreePanel_->markSideSaved(rightSide);
+    if (rightSide) rightMetadataLabel_->setText(fileMetadataText(comparedRightPath_));
+    else leftMetadataLabel_->setText(fileMetadataText(comparedLeftPath_));
+    emit inlineDirtyChanged(hasUnsavedChanges());
+    statusLabel_->setText(sideName + text("结构化文件已保留原编码安全保存。"));
+    return true;
 }
 
 bool TextCompareDialog::exportNormalizedFiles(const QString& leftOutPath,
@@ -705,7 +851,7 @@ void TextCompareDialog::promptExportNormalized()
     if (activeStructuredFormat_ == textcompare::StructuredFormat::None
         || (normalizedLeftText_.isEmpty() && normalizedRightText_.isEmpty())) {
         QMessageBox::information(this, text("导出规范化文件"),
-                                 text("当前未处于 JSON / XML / INI 结构化对比状态。"));
+                                 text("当前未处于 JSON / YAML / TOML / XML / INI 结构化对比状态。"));
         return;
     }
     const QString dir = QFileDialog::getExistingDirectory(

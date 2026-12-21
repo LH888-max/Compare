@@ -488,6 +488,9 @@ void TextCompareDialog::comparisonCompleted(
     if (autoLiveEdit) {
         attachAutoLiveEdit(equal);
     }
+    if (isStructuredTreeActive()) {
+        reloadStructuredTree();
+    }
     syncLineEndingsToPreviews();
     gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
     showDifferencePreview(differences_.isEmpty() ? -1 : 0);

@@ -41,6 +41,9 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
     controls->addButton(minorDifferencesButton_, ResponsiveCommandBar::Secondary);
     addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary);
+    connect(structuredTreeToggle_, &QToolButton::toggled,
+            this, &TextCompareDialog::toggleStructuredTreeMode);
+    controls->addButton(structuredTreeToggle_, ResponsiveCommandBar::Secondary);
     addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(copyButton_, ResponsiveCommandBar::WideOnly);
     controls->addButton(previousDifferenceButton_, ResponsiveCommandBar::Essential);
@@ -83,7 +86,7 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
     exportNormalizedButton_->setObjectName(QStringLiteral("textExportNormalizedButton"));
     exportNormalizedButton_->setProperty("compactAction", true);
     exportNormalizedButton_->setToolTip(
-        text("将当前 JSON / XML / INI 规范化结果一键导出为独立文件"));
+        text("将当前 JSON / YAML / TOML / XML / INI 规范化结果一键导出为独立文件"));
     exportNormalizedButton_->setEnabled(false);
     connect(exportNormalizedButton_, &QPushButton::clicked,
             this, &TextCompareDialog::promptExportNormalized);
@@ -229,7 +232,25 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(0);
-    sessionContentLayout->addWidget(contentSplitter, 1);
+    viewStack_ = new QStackedWidget(sessionContent);
+    viewStack_->setObjectName(QStringLiteral("textViewStack"));
+    viewStack_->addWidget(contentSplitter);
+    structuredTreePanel_ = new StructuredTreePanel(viewStack_);
+    viewStack_->addWidget(structuredTreePanel_);
+    connect(structuredTreePanel_, &StructuredTreePanel::switchToTextRequested, this, [this]() {
+        toggleStructuredTreeMode(false);
+    });
+    connect(structuredTreePanel_, &StructuredTreePanel::statusMessage, this, [this](const QString& msg) {
+        statusLabel_->setText(msg);
+    });
+    connect(structuredTreePanel_, &StructuredTreePanel::saveRequested, this, [this](bool rightSide) {
+        saveStructuredTreeSide(rightSide);
+    });
+    connect(structuredTreePanel_, &StructuredTreePanel::dirtyChanged, this, [this](bool, bool) {
+        emit inlineDirtyChanged(hasUnsavedChanges());
+        updateWindowTitle();
+    });
+    sessionContentLayout->addWidget(viewStack_, 1);
 
     findBar_ = new TextFindBar(sessionContent);
     sessionContentLayout->addWidget(findBar_);
@@ -537,6 +558,14 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
         connect(action, &QAction::triggered, this, [this, i]() { applyPreviewFilter(i); });
     }
     addButtonAction(viewMenu, text("差异列表"), differenceListButton_);
+    structuredTreeToggleAction_ = viewMenu->addAction(text("树形语义对比视图"));
+    structuredTreeToggleAction_->setObjectName(QStringLiteral("textStructuredTreeViewAction"));
+    structuredTreeToggleAction_->setCheckable(true);
+    structuredTreeToggleAction_->setChecked(false);
+    structuredTreeToggleAction_->setToolTip(
+        text("在纯文本视图与原生结构化语义树视图之间切换"));
+    connect(structuredTreeToggleAction_, &QAction::toggled,
+            this, &TextCompareDialog::toggleStructuredTreeMode);
     viewMenu->addSeparator();
     QAction* visibleWhitespaceAction = viewMenu->addAction(text("可见空白字符"));
     visibleWhitespaceAction->setObjectName(
