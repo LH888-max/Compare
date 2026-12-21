@@ -47,6 +47,7 @@ Rectangle {
     readonly property string workflowIds: "binary,folder,foldersync,text,merge,foldermerge,image,archive,table,executable,media,registry"
     property string sessionSearchText: ""
     property string selectedFolderFilter: ""
+    property var collapsedFolders: ({})
     readonly property var savedFolders: {
         let seen = {}
         let out = []
@@ -62,7 +63,75 @@ Rectangle {
     readonly property var filteredSavedSessions: savedSessions.filter(
         entry => root.sessionMatches(entry)
                  && (root.selectedFolderFilter.length === 0
-                     || (entry.folder ? String(entry.folder) : "默认") === root.selectedFolderFilter))
+                     || (entry.folder ? String(entry.folder) : "默认") === root.selectedFolderFilter
+                     || (entry.folder ? String(entry.folder) : "默认").indexOf(root.selectedFolderFilter + "/") === 0))
+    readonly property var savedSessionTreeRows: {
+        const list = root.filteredSavedSessions
+        const searching = root.sessionSearchText.trim().length > 0
+        const rows = []
+        let flatIdx = 0
+
+        // Pinned section at top for quick access
+        const pinned = list.filter(e => Boolean(e.pinned))
+        if (pinned.length > 0) {
+            rows.push({ kind: "section", label: "已置顶", count: pinned.length, depth: 0, path: "__pinned__" })
+            for (let i = 0; i < pinned.length; ++i) {
+                rows.push({ kind: "session", entry: pinned[i], depth: 0, flatIndex: flatIdx++, pinnedRow: true })
+            }
+        }
+
+        // Build multi-level folder tree
+        const rootNode = { name: "", path: "", children: {}, order: [], sessions: [] }
+        for (let i = 0; i < list.length; ++i) {
+            const e = list[i]
+            const folderPath = e.folder ? String(e.folder) : "默认"
+            const parts = folderPath.split("/").filter(p => p.length > 0)
+            let cur = rootNode
+            let acc = ""
+            for (let d = 0; d < parts.length; ++d) {
+                const seg = parts[d]
+                acc = acc.length > 0 ? (acc + "/" + seg) : seg
+                if (!cur.children[seg]) {
+                    cur.children[seg] = { name: seg, path: acc, children: {}, order: [], sessions: [] }
+                    cur.order.push(seg)
+                }
+                cur = cur.children[seg]
+            }
+            cur.sessions.push(e)
+        }
+
+        const singleDefault = rootNode.order.length === 1 && rootNode.order[0] === "默认"
+            && rootNode.children["默认"].order.length === 0
+        function countSubtree(node) {
+            let n = node.sessions.length
+            for (let i = 0; i < node.order.length; ++i) {
+                n += countSubtree(node.children[node.order[i]])
+            }
+            return n
+        }
+        function emitNode(node, depth) {
+            const sorted = node.order.slice().sort((a, b) => a.localeCompare(b))
+            for (let i = 0; i < sorted.length; ++i) {
+                const child = node.children[sorted[i]]
+                const collapsed = !searching && Boolean(root.collapsedFolders[child.path])
+                const cnt = countSubtree(child)
+                if (!singleDefault) {
+                    rows.push({ kind: "folder", name: child.name, path: child.path,
+                                depth: depth, count: cnt, expanded: !collapsed })
+                }
+                if (!collapsed) {
+                    emitNode(child, singleDefault ? depth : (depth + 1))
+                    for (let j = 0; j < child.sessions.length; ++j) {
+                        rows.push({ kind: "session", entry: child.sessions[j],
+                                    depth: singleDefault ? depth : (depth + 1),
+                                    flatIndex: flatIdx++, pinnedRow: false })
+                    }
+                }
+            }
+        }
+        emitNode(rootNode, 0)
+        return rows
+    }
     readonly property var filteredAutoSavedSessions: autoSavedSessions.filter(
         entry => root.sessionMatches(entry))
     readonly property int totalSavedSessionCount: savedSessions.length
@@ -123,6 +192,24 @@ Rectangle {
         // qmllint enable unqualified
     }
 
+    function togglePinHomeSession(index) {
+        // qmllint disable unqualified
+        workspace.togglePinHomeSession(index)
+        // qmllint enable unqualified
+    }
+
+    function openHomeSessionFolder(folderPath) {
+        // qmllint disable unqualified
+        workspace.openHomeSessionFolder(folderPath)
+        // qmllint enable unqualified
+    }
+
+    function toggleFolderExpanded(folderPath) {
+        const next = Object.assign({}, collapsedFolders)
+        next[folderPath] = !next[folderPath]
+        collapsedFolders = next
+    }
+
     function removeHomeSession(index) {
         // qmllint disable unqualified
         workspace.removeHomeSession(index)
@@ -146,6 +233,7 @@ Rectangle {
         if (needle.length === 0)
             return true
         const haystack = (entry.title + " " + entry.type + " "
+                          + (entry.folder ? String(entry.folder) : "") + " "
                           + entry.leftPath + " " + entry.rightPath)
             .toLocaleLowerCase()
         return haystack.indexOf(needle) >= 0
@@ -169,7 +257,7 @@ Rectangle {
         { id: "foldermerge", icon: "foldermerge", title: "三方文件夹合并", description: "分析三方目录差异并安全输出", accent: "0d9488", accentDark: "2dd4bf" },
         { id: "image", icon: "image", title: "图像比较", description: "并排热力图、卷帘滑块与洋葱皮", accent: "db2777", accentDark: "f472b6" },
         { id: "archive", icon: "archive", title: "压缩包比较", description: "比对 ZIP/TAR/GZ/7z/RAR 条目与下钻内容比较", accent: "d97706", accentDark: "fbbf24" },
-        { id: "table", icon: "table", title: "表格比较", description: "CSV / TSV / HTML / XLSX 关键列比对", accent: "0891b2", accentDark: "22d3ee" },
+        { id: "table", icon: "table", title: "表格比较", description: "CSV / JSONL / HTML / XLSX / SQLite 关键列比对", accent: "0891b2", accentDark: "22d3ee" },
         { id: "executable", icon: "executable", title: "EXE / DLL 信息", description: "比对 PE 架构与版本资源元数据", accent: "475569", accentDark: "94a3b8" },
         { id: "media", icon: "media", title: "媒体标签", description: "比对音视频编码参数与元数据标签", accent: "e11d48", accentDark: "fb7185" },
         { id: "registry", icon: "registry", title: "注册表导出", description: "比对两个 .reg 文件的键、值与数据", accent: "4f46e5", accentDark: "818cf8" }
@@ -327,6 +415,34 @@ Rectangle {
                                 Layout.fillWidth: true
                             }
                             Button {
+                                id: pinSessionButton
+                                objectName: "homeSessionPinButton"
+                                visible: root.selectedSessionGroup === "saved" && root.selectedSessionEntry !== null
+                                Layout.preferredHeight: 22
+                                text: root.selectedSessionEntry && root.selectedSessionEntry.pinned ? "取消置顶" : "置顶"
+                                font.pixelSize: 10
+                                background: Rectangle {
+                                    radius: 5
+                                    color: pinSessionButton.hovered ? root.bgPillActive : root.bgSubtle
+                                    border.color: root.borderHairline
+                                    border.width: 1
+                                }
+                                contentItem: Label {
+                                    text: pinSessionButton.text
+                                    color: root.textPrimary
+                                    font.pixelSize: 10
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    leftPadding: 6
+                                    rightPadding: 6
+                                }
+                                onClicked: {
+                                    if (root.selectedSessionEntry) {
+                                        root.togglePinHomeSession(root.selectedSessionEntry.sourceIndex)
+                                    }
+                                }
+                            }
+                            Button {
                                 id: folderAssignButton
                                 objectName: "homeSessionFolderButton"
                                 visible: root.selectedSessionGroup === "saved" && root.selectedSessionEntry !== null
@@ -436,66 +552,164 @@ Rectangle {
                             spacing: 2
 
                             Repeater {
-                                model: root.filteredSavedSessions
+                                model: root.savedSessionTreeRows
 
-                                delegate: Button {
-                                    id: savedSessionButton
-                                    required property int index
+                                delegate: Item {
+                                    id: treeRowDelegate
                                     required property var modelData
-                                    readonly property bool selected: root.selectedSessionGroup === "saved"
-                                        && root.selectedSessionIndex === index
-                                    objectName: "homeSavedSession_" + index
+                                    readonly property string rowKind: modelData.kind
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 32
-                                    highlighted: selected
-                                    enabled: true
-                                    activeFocusOnTab: true
-                                    Accessible.name: "选择保存的会话 " + modelData.title
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: modelData.path
-                                    onClicked: root.selectHomeSession("saved", index)
-                                    onDoubleClicked: {
-                                        if (modelData.available)
-                                            root.openHomeSession("saved", modelData.sourceIndex)
+                                    Layout.preferredHeight: rowKind === "section" ? 22 : (rowKind === "folder" ? 26 : 30)
+
+                                    // Section label (e.g. 已置顶)
+                                    Label {
+                                        visible: treeRowDelegate.rowKind === "section"
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 6
+                                        text: treeRowDelegate.rowKind === "section"
+                                            ? (treeRowDelegate.modelData.label + " (" + treeRowDelegate.modelData.count + ")")
+                                            : ""
+                                        color: root.accent
+                                        font.pixelSize: 10
+                                        font.weight: Font.DemiBold
+                                        verticalAlignment: Text.AlignVCenter
                                     }
-                                    Keys.onPressed: event => {
-                                        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                                            root.selectHomeSession("saved", index)
-                                            if (modelData.available)
-                                                root.openHomeSession("saved", modelData.sourceIndex)
-                                            event.accepted = true
-                                        } else if (event.key === Qt.Key_Space) {
-                                            root.selectHomeSession("saved", index)
-                                            event.accepted = true
+
+                                    // Multi-level collapsible folder row with batch open
+                                    RowLayout {
+                                        visible: treeRowDelegate.rowKind === "folder"
+                                        anchors.fill: parent
+                                        anchors.leftMargin: treeRowDelegate.modelData.depth * 12
+                                        spacing: 2
+
+                                        Button {
+                                            id: folderToggleBtn
+                                            objectName: treeRowDelegate.rowKind === "folder"
+                                                ? ("homeSessionFolderNode_" + treeRowDelegate.modelData.path) : ""
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            onClicked: root.toggleFolderExpanded(treeRowDelegate.modelData.path)
+                                            background: Rectangle {
+                                                radius: 6
+                                                color: folderToggleBtn.hovered ? root.bgSubtle : "transparent"
+                                            }
+                                            contentItem: Label {
+                                                leftPadding: 6
+                                                text: treeRowDelegate.rowKind === "folder"
+                                                    ? ((treeRowDelegate.modelData.expanded ? "▾ " : "▸ ")
+                                                       + treeRowDelegate.modelData.name
+                                                       + " (" + treeRowDelegate.modelData.count + ")")
+                                                    : ""
+                                                color: root.textSecondary
+                                                font.pixelSize: 11
+                                                font.weight: Font.DemiBold
+                                                elide: Text.ElideRight
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+                                        }
+
+                                        Button {
+                                            id: folderBatchOpenBtn
+                                            objectName: treeRowDelegate.rowKind === "folder"
+                                                ? ("homeSessionFolderOpen_" + treeRowDelegate.modelData.path) : ""
+                                            Layout.preferredHeight: 20
+                                            text: "打开"
+                                            ToolTip.visible: hovered
+                                            ToolTip.text: "批量打开此分组（含子分组）下的全部会话"
+                                            onClicked: root.openHomeSessionFolder(treeRowDelegate.modelData.path)
+                                            background: Rectangle {
+                                                radius: 4
+                                                color: folderBatchOpenBtn.hovered ? root.bgPillActive : root.bgSubtle
+                                                border.color: root.borderHairline
+                                                border.width: 1
+                                            }
+                                            contentItem: Label {
+                                                text: folderBatchOpenBtn.text
+                                                color: root.textSecondary
+                                                font.pixelSize: 10
+                                                leftPadding: 5
+                                                rightPadding: 5
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
                                         }
                                     }
 
-                                    background: Rectangle {
-                                        radius: 7
-                                        color: savedSessionButton.selected
-                                            ? root.bgPillActive
-                                            : (savedSessionButton.hovered ? root.bgSubtle : "transparent")
-                                        Rectangle {
-                                            visible: savedSessionButton.selected
-                                            anchors.left: parent.left
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            width: 3
-                                            height: 16
-                                            radius: 2
-                                            color: root.accent
+                                    // Session leaf row
+                                    Button {
+                                        id: savedSessionButton
+                                        visible: treeRowDelegate.rowKind === "session"
+                                        readonly property var entry: treeRowDelegate.rowKind === "session"
+                                            ? treeRowDelegate.modelData.entry : ({})
+                                        readonly property int flatIndex: treeRowDelegate.rowKind === "session"
+                                            ? treeRowDelegate.modelData.flatIndex : -1
+                                        readonly property bool selected: root.selectedSessionGroup === "saved"
+                                            && root.selectedSessionEntry !== null
+                                            && entry.sourceIndex === root.selectedSessionEntry.sourceIndex
+                                        objectName: treeRowDelegate.rowKind === "session"
+                                            ? ("homeSavedSession_" + flatIndex) : ""
+                                        anchors.fill: parent
+                                        anchors.leftMargin: treeRowDelegate.modelData.depth * 12
+                                        highlighted: selected
+                                        enabled: true
+                                        activeFocusOnTab: true
+                                        Accessible.name: treeRowDelegate.rowKind === "session"
+                                            ? ("选择保存的会话 " + entry.title) : ""
+                                        ToolTip.visible: hovered
+                                        ToolTip.text: treeRowDelegate.rowKind === "session"
+                                            ? (entry.folder ? (entry.folder + " · " + entry.path) : entry.path) : ""
+                                        onClicked: {
+                                            const idx = root.filteredSavedSessions.indexOf(entry)
+                                            root.selectHomeSession("saved", idx >= 0 ? idx : 0)
                                         }
-                                    }
-                                    contentItem: Label {
-                                        leftPadding: 10
-                                        text: (savedSessionButton.modelData.locked ? "[锁定] " : "")
-                                            + savedSessionButton.modelData.title
-                                        color: !savedSessionButton.enabled
-                                            ? root.textMuted
-                                            : (savedSessionButton.selected ? root.accent : root.textPrimary)
-                                        font.pixelSize: 12
-                                        font.weight: savedSessionButton.selected ? Font.DemiBold : Font.Normal
-                                        elide: Text.ElideMiddle
-                                        verticalAlignment: Text.AlignVCenter
+                                        onDoubleClicked: {
+                                            if (entry.available)
+                                                root.openHomeSession("saved", entry.sourceIndex)
+                                        }
+                                        Keys.onPressed: event => {
+                                            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                                const idx = root.filteredSavedSessions.indexOf(entry)
+                                                root.selectHomeSession("saved", idx >= 0 ? idx : 0)
+                                                if (entry.available)
+                                                    root.openHomeSession("saved", entry.sourceIndex)
+                                                event.accepted = true
+                                            } else if (event.key === Qt.Key_Space) {
+                                                const idx = root.filteredSavedSessions.indexOf(entry)
+                                                root.selectHomeSession("saved", idx >= 0 ? idx : 0)
+                                                event.accepted = true
+                                            }
+                                        }
+
+                                        background: Rectangle {
+                                            radius: 7
+                                            color: savedSessionButton.selected
+                                                ? root.bgPillActive
+                                                : (savedSessionButton.hovered ? root.bgSubtle : "transparent")
+                                            Rectangle {
+                                                visible: savedSessionButton.selected
+                                                anchors.left: parent.left
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: 3
+                                                height: 16
+                                                radius: 2
+                                                color: root.accent
+                                            }
+                                        }
+                                        contentItem: Label {
+                                            leftPadding: 10
+                                            text: treeRowDelegate.rowKind === "session"
+                                                ? ((savedSessionButton.entry.pinned ? "★ " : "")
+                                                   + (savedSessionButton.entry.locked ? "[锁定] " : "")
+                                                   + savedSessionButton.entry.title)
+                                                : ""
+                                            color: !savedSessionButton.enabled
+                                                ? root.textMuted
+                                                : (savedSessionButton.selected ? root.accent : root.textPrimary)
+                                            font.pixelSize: 12
+                                            font.weight: savedSessionButton.selected ? Font.DemiBold : Font.Normal
+                                            elide: Text.ElideMiddle
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
                                     }
                                 }
                             }

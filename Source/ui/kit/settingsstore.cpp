@@ -15,6 +15,13 @@ QString sessionFolderKey(const QString& sessionPath)
             QCryptographicHash::hash(sessionPath.toUtf8(), QCryptographicHash::Sha1).toHex());
 }
 
+QString sessionPinnedKey(const QString& sessionPath)
+{
+    return QString::fromLatin1(kSavedSessionPinnedPrefix)
+        + QString::fromLatin1(
+            QCryptographicHash::hash(sessionPath.toUtf8(), QCryptographicHash::Sha1).toHex());
+}
+
 } // namespace
 
 BinaryHexPreferences readBinaryHexPreferences()
@@ -101,21 +108,60 @@ void writeSavedSessionPaths(const QStringList& paths)
     settings.sync();
 }
 
+QString normalizeSessionFolderPath(const QString& raw)
+{
+    QString normalized = raw;
+    normalized.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    const QStringList rawParts = normalized.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    QStringList parts;
+    parts.reserve(rawParts.size());
+    for (const QString& p : rawParts) {
+        const QString t = p.trimmed();
+        if (t.isEmpty() || t == QLatin1String(".") || t == QLatin1String("..")) {
+            continue;
+        }
+        parts.append(t);
+    }
+    const QString joined = parts.join(QLatin1Char('/'));
+    if (joined.isEmpty() || joined == QString::fromUtf8("默认")) {
+        return QString();
+    }
+    return joined;
+}
+
 QString readSavedSessionFolder(const QString& sessionPath)
 {
     const QSettings settings = open();
-    return settings.value(sessionFolderKey(sessionPath)).toString().trimmed();
+    return normalizeSessionFolderPath(settings.value(sessionFolderKey(sessionPath)).toString());
 }
 
 void writeSavedSessionFolder(const QString& sessionPath, const QString& folder)
 {
     QSettings settings = open();
     const QString key = sessionFolderKey(sessionPath);
-    const QString trimmed = folder.trimmed();
-    if (trimmed.isEmpty() || trimmed == QString::fromUtf8("默认")) {
+    const QString trimmed = normalizeSessionFolderPath(folder);
+    if (trimmed.isEmpty()) {
         settings.remove(key);
     } else {
         settings.setValue(key, trimmed);
+    }
+    settings.sync();
+}
+
+bool readSavedSessionPinned(const QString& sessionPath)
+{
+    const QSettings settings = open();
+    return settings.value(sessionPinnedKey(sessionPath), false).toBool();
+}
+
+void writeSavedSessionPinned(const QString& sessionPath, bool pinned)
+{
+    QSettings settings = open();
+    const QString key = sessionPinnedKey(sessionPath);
+    if (!pinned) {
+        settings.remove(key);
+    } else {
+        settings.setValue(key, true);
     }
     settings.sync();
 }

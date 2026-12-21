@@ -248,6 +248,7 @@ QVariantList CompareWindow::savedSessionEntries() const
     for (int index = 0; index < paths.size(); ++index) {
         const QString path = paths.at(index);
         const QString folder = folderFor(path);
+        const bool pinned = settingsstore::readSavedSessionPinned(path);
         bincompare::WorkflowSession workflowSession;
         QString workflowError;
         if (bincompare::loadWorkflowSession(path,
@@ -255,6 +256,7 @@ QVariantList CompareWindow::savedSessionEntries() const
                                             &workflowError)) {
             QVariantMap m = workflowSessionEntry(workflowSession, path, true, index);
             m.insert(QStringLiteral("folder"), folder);
+            m.insert(QStringLiteral("pinned"), pinned);
             entries.append(m);
             continue;
         }
@@ -272,6 +274,7 @@ QVariantList CompareWindow::savedSessionEntries() const
         entry.insert(QStringLiteral("locked"), false);
         entry.insert(QStringLiteral("sourceIndex"), index);
         entry.insert(QStringLiteral("folder"), folder);
+        entry.insert(QStringLiteral("pinned"), pinned);
         entries.append(entry);
     }
     return entries;
@@ -495,6 +498,63 @@ void CompareWindow::renameHomeSession(int index, const QString& title)
     }
 }
 
+void CompareWindow::setHomeSessionFolder(int index, const QString& folder)
+{
+    const QStringList paths = rememberedSessionPaths();
+    if (index < 0 || index >= paths.size()) return;
+    settingsstore::writeSavedSessionFolder(paths.at(index), folder);
+    emit homeListsChanged();
+}
+
+void CompareWindow::togglePinHomeSession(int index)
+{
+    const QStringList paths = rememberedSessionPaths();
+    if (index < 0 || index >= paths.size()) return;
+    const QString path = paths.at(index);
+    const bool pinned = settingsstore::readSavedSessionPinned(path);
+    settingsstore::writeSavedSessionPinned(path, !pinned);
+    emit homeListsChanged();
+}
+
+int CompareWindow::openHomeSessionFolder(const QString& folderPath)
+{
+    const QString normTarget = settingsstore::normalizeSessionFolderPath(folderPath);
+    const bool matchDefault = folderPath.trimmed() == text("默认") || normTarget.isEmpty();
+    const QStringList paths = rememberedSessionPaths();
+    QVector<QWidget*> openedPages;
+    for (int i = 0; i < paths.size(); ++i) {
+        const QString p = paths.at(i);
+        const QString f = settingsstore::readSavedSessionFolder(p);
+        const bool match = matchDefault
+            ? f.isEmpty()
+            : (f == normTarget || f.startsWith(normTarget + QLatin1Char('/')));
+        if (!match) continue;
+        QString error;
+        if (!loadSessionFile(p, &error)) continue;
+        const int activeIdx = activeSessionIndex();
+        if (activeIdx >= 0) {
+            openedPages.append(sessions_.at(activeIdx).page);
+        }
+    }
+    if (!openedPages.isEmpty()) {
+        // Trigger auto-compare on the last opened tab after all tabs are loaded
+        // so an in-flight task does not block loading subsequent tabs in the batch.
+        const int activeIdx = activeSessionIndex();
+        if (activeIdx >= 0) {
+            const OpenSession& s = sessions_.at(activeIdx);
+            const QStringList vis = workflowfactory::visibleSessionPaths(s.workflowId, s.state);
+            const QString p0 = vis.value(0).trimmed();
+            const QString p1 = vis.value(1).trimmed();
+            if (!p0.isEmpty() && !p1.isEmpty()
+                && QFileInfo::exists(p0) && QFileInfo::exists(p1)) {
+                startWorkflowCompare(s.page);
+            }
+        }
+        showStatus(text("已批量打开分组中的 %1 个会话。").arg(openedPages.size()), 4500);
+    }
+    return openedPages.size();
+}
+
 void CompareWindow::promptHomeSessionFolder(int index)
 {
     const QStringList paths = rememberedSessionPaths();
@@ -504,7 +564,7 @@ void CompareWindow::promptHomeSessionFolder(int index)
     bool ok = false;
     const QString folder = QInputDialog::getText(
         this, text("设置会话分组"),
-        text("请输入分组文件夹名称（留空则归入“默认”）："),
+        text("请输入分组路径（支持多级，用 / 分隔，例如：项目/后端/API；留空归入“默认”）："),
         QLineEdit::Normal, current, &ok).trimmed();
     if (!ok) return;
     settingsstore::writeSavedSessionFolder(path, folder);

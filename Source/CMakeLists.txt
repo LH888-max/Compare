@@ -261,8 +261,14 @@ add_library(bfc_infrastructure STATIC
     src/folderreport.h
     src/folderpatch.cpp
     src/folderpatch.h
+    src/htmlreport2.cpp
+    src/htmlreport2.h
     src/htmltableparser.cpp
     src/htmltableparser.h
+    src/jsonl_table_adapter.cpp
+    src/jsonl_table_adapter.h
+    src/sqlite_table_adapter.cpp
+    src/sqlite_table_adapter.h
     src/mediareport.cpp
     src/mediareport.h
     src/registryreport.cpp

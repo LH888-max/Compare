@@ -1,7 +1,9 @@
 #include "textreport.h"
 
 #include "atomicdocumentwriter.h"
+#include "htmlreport2.h"
 
+#include <QDateTime>
 #include <QIODevice>
 #include <QStringConverter>
 #include <QTextStream>
@@ -112,54 +114,61 @@ QString buildTextReportHtml(const QString& leftPath,
                             bool maxDifferencesReached,
                             const QVector<TextDifference>& differences)
 {
-    const auto esc = [](const QString& v) { return v.toHtmlEscaped(); };
-    QString html;
-    QTextStream stream(&html);
-    stream << QStringLiteral("<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">")
-           << QStringLiteral("<title>") << esc(text("Compare 文本比较报告")) << QStringLiteral("</title>")
-           << QStringLiteral("<style>"
-                             "body{font-family:'Segoe UI','Microsoft YaHei UI',sans-serif;margin:20px;color:#111827;background:#fff;}"
-                             "h1{font-size:18px;margin:0 0 10px;}h2{font-size:14px;margin:16px 0 8px;}"
-                             "table{border-collapse:collapse;width:100%;font-size:12px;border:1px solid #cbd5e1;}"
-                             "th,td{border:1px solid #e2e8f0;padding:5px 8px;text-align:left;vertical-align:top;}"
-                             "th{background:#f1f5f9;font-weight:600;}"
-                             ".mono{font-family:'Cascadia Mono','Consolas',monospace;white-space:pre-wrap;word-break:break-all;}"
-                             "tr.mod td{background:#fff7ed;}tr.left td{background:#fef2f2;}tr.right td{background:#ecfdf5;}tr.minor td{background:#eff6ff;}"
-                             "</style></head><body>");
-    stream << QStringLiteral("<h1>") << esc(text("Compare 文本比较报告")) << QStringLiteral("</h1>");
-    stream << QStringLiteral("<table><tbody>");
-    const auto addMeta = [&](const QString& k, const QString& v) {
-        stream << QStringLiteral("<tr><th style=\"width:150px\">") << esc(k)
-               << QStringLiteral("</th><td class=\"mono\">") << esc(v)
-               << QStringLiteral("</td></tr>");
-    };
-    addMeta(text("左侧文件"), leftPath);
-    addMeta(text("右侧文件"), rightPath);
-    addMeta(text("对齐算法"), alignModeLabel(options.alignMode));
-    addMeta(text("忽略规则"),
-            text("空白：%1 · 大小写：%2 · 注释：%3")
-                .arg(yesNo(options.ignoreWhitespace),
-                     yesNo(options.ignoreCase),
-                     yesNo(options.ignoreComments)));
-    addMeta(text("发现差异数"), QString::number(differencesFound));
-    addMeta(text("导出差异数"), QString::number(differences.size()));
-    addMeta(text("扫描完整性"),
-            maxDifferencesReached && options.stopAfterMaxDifferences
-                ? text("达到保留上限后提前停止，后续内容未扫描")
-                : text("已完整扫描输入范围"));
-    stream << QStringLiteral("</tbody></table>");
+    int countMod = 0, countLeft = 0, countRight = 0, countMinor = 0;
+    for (const TextDifference& d : differences) {
+        if (d.minor) ++countMinor;
+        else if (d.kind == Modified) ++countMod;
+        else if (d.kind == LeftOnly) ++countLeft;
+        else if (d.kind == RightOnly) ++countRight;
+    }
 
-    stream << QStringLiteral("<h2>") << esc(text("差异明细")) << QStringLiteral("</h2>");
-    stream << QStringLiteral("<table><thead><tr>")
-           << QStringLiteral("<th>") << esc(text("类型")) << QStringLiteral("</th>")
-           << QStringLiteral("<th>") << esc(text("A 行")) << QStringLiteral("</th>")
-           << QStringLiteral("<th>") << esc(text("B 行")) << QStringLiteral("</th>")
-           << QStringLiteral("<th>") << esc(text("左侧内容 A")) << QStringLiteral("</th>")
-           << QStringLiteral("<th>") << esc(text("右侧内容 B")) << QStringLiteral("</th>")
-           << QStringLiteral("</tr></thead><tbody>");
+    htmlreport2::ReportShell shell;
+    shell.title = text("Compare 文本比较报告");
+    shell.subtitle = text("交互式离线报告 · 支持浅/深色切换、搜索过滤、差异跳转（F7/F8）与一键复制");
+    shell.meta = {
+        {text("左侧文件"), leftPath},
+        {text("右侧文件"), rightPath},
+        {text("对齐算法"), alignModeLabel(options.alignMode)},
+        {text("忽略规则"),
+         text("空白：%1 · 大小写：%2 · 注释：%3")
+             .arg(yesNo(options.ignoreWhitespace),
+                  yesNo(options.ignoreCase),
+                  yesNo(options.ignoreComments))},
+        {text("扫描完整性"),
+         maxDifferencesReached && options.stopAfterMaxDifferences
+             ? text("达到保留上限后提前停止，后续内容未扫描")
+             : text("已完整扫描输入范围")},
+        {text("生成时间 (UTC)"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}
+    };
+    shell.stats = {
+        {text("发现差异数"), QString::number(differencesFound), QStringLiteral("diff")},
+        {text("导出差异数"), QString::number(differences.size()), QString()},
+        {text("修改"), QString::number(countMod), QStringLiteral("mod")},
+        {text("仅左侧"), QString::number(countLeft), QStringLiteral("left")},
+        {text("仅右侧"), QString::number(countRight), QStringLiteral("right")},
+        {text("次要差异"), QString::number(countMinor), QString()}
+    };
+    shell.filters = {
+        {QStringLiteral("all"), text("全部"), true},
+        {QStringLiteral("mod"), text("修改"), false},
+        {QStringLiteral("left"), text("仅左侧"), false},
+        {QStringLiteral("right"), text("仅右侧"), false},
+        {QStringLiteral("minor"), text("次要"), false}
+    };
+
+    QString body;
+    QTextStream s(&body);
+    s << QStringLiteral("<div class=\"table-wrap\"><table><thead><tr>")
+      << QStringLiteral("<th>") << htmlreport2::escape(text("类型")) << QStringLiteral("</th>")
+      << QStringLiteral("<th class=\"num\">") << htmlreport2::escape(text("A 行")) << QStringLiteral("</th>")
+      << QStringLiteral("<th class=\"num\">") << htmlreport2::escape(text("B 行")) << QStringLiteral("</th>")
+      << QStringLiteral("<th>") << htmlreport2::escape(text("左侧内容 A")) << QStringLiteral("</th>")
+      << QStringLiteral("<th>") << htmlreport2::escape(text("右侧内容 B")) << QStringLiteral("</th>")
+      << QStringLiteral("<th class=\"copy-col\">") << htmlreport2::escape(text("操作")) << QStringLiteral("</th>")
+      << QStringLiteral("</tr></thead><tbody id=\"rows\">");
     if (differences.isEmpty()) {
-        stream << QStringLiteral("<tr><td colspan=\"5\" style=\"text-align:center;color:#64748b;\">")
-               << esc(text("未发现差异，两侧内容一致。")) << QStringLiteral("</td></tr>");
+        s << QStringLiteral("<tr><td colspan=\"6\" style=\"text-align:center;color:var(--text-muted);padding:18px;\">")
+          << htmlreport2::escape(text("未发现差异，两侧内容一致。")) << QStringLiteral("</td></tr>");
     } else {
         for (const TextDifference& d : differences) {
             const QString cls = d.minor ? QStringLiteral("minor")
@@ -168,17 +177,20 @@ QString buildTextReportHtml(const QString& leftPath,
             const QString kindLabel = d.minor
                 ? differenceKindName(d.kind) + text("（次要）")
                 : differenceKindName(d.kind);
-            stream << QStringLiteral("<tr class=\"") << cls << QStringLiteral("\">")
-                   << QStringLiteral("<td>") << esc(kindLabel) << QStringLiteral("</td>")
-                   << QStringLiteral("<td class=\"mono\">") << esc(optionalNumber(d.lineA, d.lineA)) << QStringLiteral("</td>")
-                   << QStringLiteral("<td class=\"mono\">") << esc(optionalNumber(d.lineB, d.lineB)) << QStringLiteral("</td>")
-                   << QStringLiteral("<td class=\"mono\">") << esc(d.textA) << QStringLiteral("</td>")
-                   << QStringLiteral("<td class=\"mono\">") << esc(d.textB) << QStringLiteral("</td>")
-                   << QStringLiteral("</tr>");
+            s << QStringLiteral("<tr class=\"") << cls << QStringLiteral("\" data-k=\"") << cls << QStringLiteral("\">")
+              << QStringLiteral("<td><span class=\"badge\">") << htmlreport2::escape(kindLabel) << QStringLiteral("</span></td>")
+              << QStringLiteral("<td class=\"mono num\">") << htmlreport2::escape(optionalNumber(d.lineA, d.lineA)) << QStringLiteral("</td>")
+              << QStringLiteral("<td class=\"mono num\">") << htmlreport2::escape(optionalNumber(d.lineB, d.lineB)) << QStringLiteral("</td>")
+              << QStringLiteral("<td class=\"mono\">") << htmlreport2::escape(d.textA) << QStringLiteral("</td>")
+              << QStringLiteral("<td class=\"mono\">") << htmlreport2::escape(d.textB) << QStringLiteral("</td>")
+              << QStringLiteral("<td class=\"copy-col\"><button type=\"button\" class=\"btn btn-copy\" data-copy-row>复制</button></td>")
+              << QStringLiteral("</tr>\n");
         }
     }
-    stream << QStringLiteral("</tbody></table></body></html>\n");
-    return html;
+    s << QStringLiteral("</tbody></table></div>");
+    shell.bodyHtml = body;
+    shell.footerNote = text("提示：按 F8 / F7 或 Alt+↓ / Alt+↑ 可在差异间快速跳转；本报告为单文件离线 HTML，无需联网。");
+    return htmlreport2::render(shell);
 }
 
 bool saveTextReportHtml(const QString& path,

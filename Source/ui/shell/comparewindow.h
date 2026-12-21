@@ -77,6 +77,9 @@ public:
     Q_INVOKABLE void editHomeSession(const QString& group, int index);
     Q_INVOKABLE void renameHomeSession(int index, const QString& title);
     Q_INVOKABLE void promptHomeSessionFolder(int index);
+    Q_INVOKABLE void setHomeSessionFolder(int index, const QString& folder);
+    Q_INVOKABLE void togglePinHomeSession(int index);
+    Q_INVOKABLE int openHomeSessionFolder(const QString& folderPath);
     Q_INVOKABLE void removeHomeSession(int index);
     Q_INVOKABLE void lockHome(int index, bool locked);
     Q_INVOKABLE void showWorkbench();

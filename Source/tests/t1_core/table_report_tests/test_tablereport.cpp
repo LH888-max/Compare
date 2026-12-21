@@ -108,6 +108,14 @@ int main(int argc, char* argv[])
     const QString htmlPath = directory.filePath(QStringLiteral("table-report.html"));
     options.leftSheetName = QStringLiteral("清单_旧");
     options.rightSheetName = QStringLiteral("清单_新");
+    tablecompare::TableDifference eqRow;
+    eqRow.kind = tablecompare::Equal;
+    eqRow.rowA = 2;
+    eqRow.rowB = 2;
+    eqRow.key = QStringLiteral("k2");
+    eqRow.previewA = QStringLiteral("same");
+    eqRow.previewB = QStringLiteral("same");
+    result.equalRows.append(eqRow);
     result.equalRowsFound = 12;
     failures += !require(tablecompare::saveTableReportHtml(
                              htmlPath,
@@ -124,8 +132,15 @@ int main(int argc, char* argv[])
                              && htmlContent.contains(QStringLiteral("清单_旧"))
                              && htmlContent.contains(QStringLiteral("清单_新"))
                              && htmlContent.contains(QStringLiteral("Compare 表格差异报告"))
-                             && htmlContent.contains(QStringLiteral("12")),
-                         "HTML table report should contain Chinese metadata, sheets, and equal row count");
+                             && htmlContent.contains(QStringLiteral("12"))
+                             && htmlContent.contains(QStringLiteral("themeToggleBtn"))
+                             && htmlContent.contains(QStringLiteral("collapseEqBtn"))
+                             && htmlContent.contains(QStringLiteral("searchInput"))
+                             && htmlContent.contains(QStringLiteral("diffMinimap"))
+                             && htmlContent.contains(QStringLiteral("copyVisibleBtn"))
+                             && htmlContent.contains(QStringLiteral("data-k=\"eq\""))
+                             && htmlContent.contains(QStringLiteral("data-copy-row")),
+                         "HTML table report 2.0 should contain metadata, equal rows, and interactive controls");
 
     if (failures == 0) {
         std::cout << "All table report tests passed" << std::endl;

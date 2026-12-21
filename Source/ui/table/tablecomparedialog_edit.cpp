@@ -7,6 +7,7 @@
 #include "apptheme.h"
 #include "asynctaskhost.h"
 #include "htmltableparser.h"
+#include "jsonl_table_adapter.h"
 #include "pairedresultview.h"
 #include "xlsx_table_adapter.h"
 
@@ -328,7 +329,10 @@ bool TableCompareDialog::isSideEditable(bool rightSide) const
         return false;
     }
     const QString path = rightSide ? lastRightPath_ : lastLeftPath_;
-    return !path.isEmpty() && !htmltable::isHtmlPath(path) && (!xlsxcompare::isSpreadsheetPath(path) || xlsxcompare::isXlsxPath(path));
+    return !path.isEmpty()
+        && !htmltable::isHtmlPath(path)
+        && !jsonlcompare::isJsonlPath(path)
+        && (!xlsxcompare::isSpreadsheetPath(path) || xlsxcompare::isXlsxPath(path));
 }
 
 QString TableCompareDialog::effectiveSheetForSide(bool rightSide) const
@@ -470,12 +474,14 @@ void TableCompareDialog::copyGridCell(int visualRow, int dataCol, bool leftToRig
     const bool fixedWidthReadOnly = (lastOptions_.delimiter == '\0' || !lastOptions_.fixedColumnWidths.isEmpty());
     if (srcRow == 0 || dstRow == 0 || srcPhysCol < 0 || dstPhysCol < 0
         || srcPath.isEmpty() || dstPath.isEmpty() || fixedWidthReadOnly
-        || htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))) {
+        || jsonlcompare::isJsonlPath(srcPath) || !isSideEditable(dstRight)) {
         const QString msg = fixedWidthReadOnly
             ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
-            : (htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))
+            : (!isSideEditable(dstRight)
                    ? text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。")
-                   : text("当前单元格无法跨侧复制（目标侧不存在对应行/列）。"));
+                   : (jsonlcompare::isJsonlPath(srcPath)
+                          ? text("暂不支持直接从 JSONL 源单元格跨侧写回。")
+                          : text("当前单元格无法跨侧复制（目标侧不存在对应行/列）。")));
         gridView_->showWriteError(msg);
         statusLabel_->setText(msg);
         return;
@@ -570,12 +576,14 @@ void TableCompareDialog::copyGridRow(int visualRow, bool leftToRight)
     const QString dstPath = dstRight ? lastRightPath_ : lastLeftPath_;
     const bool fixedWidthReadOnly = (lastOptions_.delimiter == '\0' || !lastOptions_.fixedColumnWidths.isEmpty());
     if (srcRow == 0 || dstRow == 0 || srcPath.isEmpty() || dstPath.isEmpty() || fixedWidthReadOnly
-        || htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))) {
+        || jsonlcompare::isJsonlPath(srcPath) || !isSideEditable(dstRight)) {
         const QString msg = fixedWidthReadOnly
             ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
-            : (htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))
+            : (!isSideEditable(dstRight)
                    ? text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。")
-                   : text("当前行无法跨侧整行复制（目标侧不存在对应行）。"));
+                   : (jsonlcompare::isJsonlPath(srcPath)
+                          ? text("暂不支持直接从 JSONL 源单元格跨侧写回。")
+                          : text("当前行无法跨侧整行复制（目标侧不存在对应行）。")));
         gridView_->showWriteError(msg);
         statusLabel_->setText(msg);
         return;
@@ -682,7 +690,7 @@ void TableCompareDialog::writeSideCells(bool rightSide,
     if (busy() || targetRow1Based == 0 || logicalColValues.isEmpty()) return;
     const QString targetPath = rightSide ? lastRightPath_ : lastLeftPath_;
     const bool fixedWidthReadOnly = (lastOptions_.delimiter == '\0' || !lastOptions_.fixedColumnWidths.isEmpty());
-    if (targetPath.isEmpty() || fixedWidthReadOnly || htmltable::isHtmlPath(targetPath) || (xlsxcompare::isSpreadsheetPath(targetPath) && !xlsxcompare::isXlsxPath(targetPath))) {
+    if (targetPath.isEmpty() || fixedWidthReadOnly || !isSideEditable(rightSide)) {
         const QString msg = fixedWidthReadOnly
             ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
             : text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。");

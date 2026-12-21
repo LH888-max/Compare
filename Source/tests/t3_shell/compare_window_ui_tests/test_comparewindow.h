@@ -297,6 +297,7 @@ private slots:
     void preferencesBusAndShortcuts();
     void configBundleAndScriptExport();
     void fluentExperience();
+    void sessionTreeGroupingAndPinning();
     void visualShowcase();
 
 private:

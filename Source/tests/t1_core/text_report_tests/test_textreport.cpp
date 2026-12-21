@@ -97,6 +97,30 @@ int main(int argc, char* argv[])
                          && error.contains(QStringLiteral("写入")) && !error.contains(invalidPath),
                          "unwritable report path should return a diagnostic");
 
+    const QString htmlPath = directory.filePath(QStringLiteral("text-report.html"));
+    failures += !require(textcompare::saveTextReportHtml(
+                             htmlPath,
+                             QString::fromUtf8("C:/左/<a>.txt"),
+                             QString::fromUtf8("D:/右/b.txt"),
+                             options,
+                             2,
+                             false,
+                             QVector<textcompare::TextDifference>() << modified << leftOnly,
+                             &error),
+                         "HTML text report should save atomically");
+    QFile htmlFile(htmlPath);
+    failures += !require(htmlFile.open(QIODevice::ReadOnly), "HTML text report should be readable");
+    const QString html = QString::fromUtf8(htmlFile.readAll());
+    failures += !require(html.contains(QStringLiteral("<!DOCTYPE html>"))
+                             && html.contains(QStringLiteral("&lt;a&gt;.txt"))
+                             && html.contains(QStringLiteral("themeToggleBtn"))
+                             && html.contains(QStringLiteral("searchInput"))
+                             && html.contains(QStringLiteral("diffMinimap"))
+                             && html.contains(QStringLiteral("copyVisibleBtn"))
+                             && html.contains(QStringLiteral("data-copy-row"))
+                             && html.contains(QStringLiteral("F8 / F7")),
+                         "HTML text report 2.0 should escape paths and include interactive controls");
+
     if (failures == 0) {
         std::cout << "All text report tests passed" << std::endl;
     }

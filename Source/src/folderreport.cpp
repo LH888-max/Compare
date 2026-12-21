@@ -1,6 +1,7 @@
 #include "folderreport.h"
 #include "atomicdocumentwriter.h"
 #include "foldersync.h"
+#include "htmlreport2.h"
 
 #include <QIODevice>
 #include <QStringConverter>
@@ -36,19 +37,7 @@ QString modifiedField(qint64 modifiedMs)
 
 QString htmlEscape(const QString& value)
 {
-    QString out;
-    out.reserve(value.size() + 16);
-    for (QChar ch : value) {
-        switch (ch.unicode()) {
-        case '&': out += QLatin1String("&amp;"); break;
-        case '<': out += QLatin1String("&lt;"); break;
-        case '>': out += QLatin1String("&gt;"); break;
-        case '"': out += QLatin1String("&quot;"); break;
-        case '\'': out += QLatin1String("&#39;"); break;
-        default: out += ch; break;
-        }
-    }
-    return out;
+    return htmlreport2::escape(value);
 }
 
 QString statusClass(foldercompare::EntryStatus status)
@@ -154,64 +143,34 @@ QString buildFolderReportHtml(const QString& leftRoot,
         }
     }
 
-    QString html;
-    QTextStream stream(&html);
-    stream << QStringLiteral("<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">")
-           << QStringLiteral("<title>") << htmlEscape(text("Compare 文件夹比较报告")) << QStringLiteral("</title>")
-           << QStringLiteral("<style>"
-                             "body{font-family:'Segoe UI','Microsoft YaHei UI',sans-serif;margin:24px;color:#111827;background:#f8fafc;}"
-                             "h1{font-size:20px;margin:0 0 12px;}"
-                             ".meta{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:12px 16px;margin-bottom:16px;font-size:13px;line-height:1.7;}"
-                             ".cards{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;}"
-                             ".card{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;min-width:110px;}"
-                             ".card .n{font-size:20px;font-weight:700;margin-top:2px;}"
-                             ".card .k{font-size:12px;color:#64748b;}"
-                             ".filters{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;}"
-                             ".filters button{border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:5px 12px;cursor:pointer;font-size:13px;}"
-                             ".filters button.active{background:#0f6cbd;color:#fff;border-color:#0f6cbd;}"
-                             "table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e2e8f0;font-size:13px;}"
-                             "th,td{border-bottom:1px solid #e2e8f0;padding:7px 10px;text-align:left;vertical-align:top;}"
-                             "th{background:#f1f5f9;font-weight:600;position:sticky;top:0;}"
-                             ".mono{font-family:'Cascadia Mono','Consolas',monospace;font-size:12px;white-space:nowrap;}"
-                             ".num{text-align:right;}"
-                             ".badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;}"
-                             ".eq .badge{background:#dcfce7;color:#166534;}"
-                             ".diff .badge{background:#fee2e2;color:#991b1b;}"
-                             ".left .badge{background:#ede9fe;color:#5b21b6;}"
-                             ".right .badge{background:#e0f2fe;color:#075985;}"
-                             ".err .badge{background:#fef3c7;color:#92400e;}"
-                             "tr.diff{background:#fff7f7;}tr.left{background:#faf5ff;}tr.right{background:#f0f9ff;}tr.err{background:#fffbeb;}"
-                             "@media print{.filters{display:none;}body{margin:8px;background:#fff;}}"
-                             "</style></head><body>");
+    htmlreport2::ReportShell shell;
+    shell.title = text("Compare 文件夹比较报告");
+    shell.subtitle = text("交互式离线报告 · 支持浅/深色切换、折叠相同行、搜索过滤、差异跳转（F7/F8）与一键复制");
+    shell.hasEqualRows = countEqual > 0;
+    shell.meta = {
+        {text("左侧根目录"), leftRoot},
+        {text("右侧根目录"), rightRoot},
+        {text("生成时间 (UTC)"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}
+    };
+    shell.stats = {
+        {text("导出总数"), QString::number(entries.size()), QString()},
+        {text("不同"), QString::number(countDiff), QStringLiteral("diff")},
+        {text("仅左侧"), QString::number(countLeft), QStringLiteral("left")},
+        {text("仅右侧"), QString::number(countRight), QStringLiteral("right")},
+        {text("相同"), QString::number(countEqual), QStringLiteral("eq")},
+        {text("读取错误"), QString::number(countErr), QStringLiteral("err")}
+    };
+    shell.filters = {
+        {QStringLiteral("all"), text("全部"), true},
+        {QStringLiteral("changed"), text("仅差异"), false},
+        {QStringLiteral("left"), text("仅左侧"), false},
+        {QStringLiteral("right"), text("仅右侧"), false},
+        {QStringLiteral("eq"), text("相同"), false}
+    };
 
-    stream << QStringLiteral("<h1>") << htmlEscape(text("Compare 文件夹比较报告")) << QStringLiteral("</h1>");
-    stream << QStringLiteral("<div class=\"meta\">")
-           << QStringLiteral("<div><strong>") << htmlEscape(text("左侧根目录：")) << QStringLiteral("</strong>")
-           << htmlEscape(leftRoot) << QStringLiteral("</div>")
-           << QStringLiteral("<div><strong>") << htmlEscape(text("右侧根目录：")) << QStringLiteral("</strong>")
-           << htmlEscape(rightRoot) << QStringLiteral("</div>")
-           << QStringLiteral("<div><strong>") << htmlEscape(text("生成时间 (UTC)：")) << QStringLiteral("</strong>")
-           << htmlEscape(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)) << QStringLiteral("</div>")
-           << QStringLiteral("</div>");
-
-    stream << QStringLiteral("<div class=\"cards\">")
-           << QStringLiteral("<div class=\"card\"><div class=\"k\">") << htmlEscape(text("导出总数")) << QStringLiteral("</div><div class=\"n\">") << entries.size() << QStringLiteral("</div></div>")
-           << QStringLiteral("<div class=\"card\"><div class=\"k\">") << htmlEscape(text("不同")) << QStringLiteral("</div><div class=\"n\">") << countDiff << QStringLiteral("</div></div>")
-           << QStringLiteral("<div class=\"card\"><div class=\"k\">") << htmlEscape(text("仅左侧")) << QStringLiteral("</div><div class=\"n\">") << countLeft << QStringLiteral("</div></div>")
-           << QStringLiteral("<div class=\"card\"><div class=\"k\">") << htmlEscape(text("仅右侧")) << QStringLiteral("</div><div class=\"n\">") << countRight << QStringLiteral("</div></div>")
-           << QStringLiteral("<div class=\"card\"><div class=\"k\">") << htmlEscape(text("相同")) << QStringLiteral("</div><div class=\"n\">") << countEqual << QStringLiteral("</div></div>")
-           << QStringLiteral("<div class=\"card\"><div class=\"k\">") << htmlEscape(text("读取错误")) << QStringLiteral("</div><div class=\"n\">") << countErr << QStringLiteral("</div></div>")
-           << QStringLiteral("</div>");
-
-    stream << QStringLiteral("<div class=\"filters\">")
-           << QStringLiteral("<button class=\"active\" onclick=\"flt('all',this)\">") << htmlEscape(text("全部")) << QStringLiteral("</button>")
-           << QStringLiteral("<button onclick=\"flt('changed',this)\">") << htmlEscape(text("仅差异")) << QStringLiteral("</button>")
-           << QStringLiteral("<button onclick=\"flt('left',this)\">") << htmlEscape(text("仅左侧")) << QStringLiteral("</button>")
-           << QStringLiteral("<button onclick=\"flt('right',this)\">") << htmlEscape(text("仅右侧")) << QStringLiteral("</button>")
-           << QStringLiteral("<button onclick=\"flt('eq',this)\">") << htmlEscape(text("相同")) << QStringLiteral("</button>")
-           << QStringLiteral("</div>");
-
-    stream << QStringLiteral("<table><thead><tr>")
+    QString body;
+    QTextStream stream(&body);
+    stream << QStringLiteral("<div class=\"table-wrap\"><table><thead><tr>")
            << QStringLiteral("<th>") << htmlEscape(text("状态")) << QStringLiteral("</th>")
            << QStringLiteral("<th>") << htmlEscape(text("相对路径")) << QStringLiteral("</th>")
            << QStringLiteral("<th class=\"num\">") << htmlEscape(text("左侧大小")) << QStringLiteral("</th>")
@@ -220,6 +179,7 @@ QString buildFolderReportHtml(const QString& leftRoot,
            << QStringLiteral("<th>") << htmlEscape(text("右侧修改时间 (UTC)")) << QStringLiteral("</th>")
            << QStringLiteral("<th>") << htmlEscape(text("同步建议")) << QStringLiteral("</th>")
            << QStringLiteral("<th>") << htmlEscape(text("说明")) << QStringLiteral("</th>")
+           << QStringLiteral("<th class=\"copy-col\">") << htmlEscape(text("操作")) << QStringLiteral("</th>")
            << QStringLiteral("</tr></thead><tbody id=\"rows\">");
 
     for (const FolderEntry& entry : entries) {
@@ -236,20 +196,14 @@ QString buildFolderReportHtml(const QString& leftRoot,
                << QStringLiteral("<td class=\"mono\">") << htmlEscape(rightMod.isEmpty() ? QStringLiteral("-") : rightMod) << QStringLiteral("</td>")
                << QStringLiteral("<td>") << htmlEscape(syncText) << QStringLiteral("</td>")
                << QStringLiteral("<td>") << htmlEscape(entry.detail) << QStringLiteral("</td>")
+               << QStringLiteral("<td class=\"copy-col\"><button type=\"button\" class=\"btn btn-copy\" data-copy-row>复制</button></td>")
                << QStringLiteral("</tr>\n");
     }
 
-    stream << QStringLiteral("</tbody></table>"
-                             "<script>"
-                             "function flt(mode,btn){"
-                             "document.querySelectorAll('.filters button').forEach(b=>b.classList.remove('active'));"
-                             "btn.classList.add('active');"
-                             "document.querySelectorAll('#rows tr').forEach(tr=>{"
-                             "var k=tr.getAttribute('data-k');"
-                             "tr.style.display=(mode==='all'||(mode==='changed'&&k!=='eq')||mode===k)?'':'none';"
-                             "});}"
-                             "</script></body></html>");
-    return html;
+    stream << QStringLiteral("</tbody></table></div>");
+    shell.bodyHtml = body;
+    shell.footerNote = text("提示：按 F8 / F7 或 Alt+↓ / Alt+↑ 可在差异间快速跳转；本报告为单文件离线 HTML，无需联网。");
+    return htmlreport2::render(shell);
 }
 
 bool saveFolderReportHtml(const QString& path,
