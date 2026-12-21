@@ -2,10 +2,14 @@
 #include "atomicdocumentwriter.h"
 #include "tablecomparer.h"
 
+#include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
 #include <QIODevice>
 #include <QLocale>
+
+#include <charconv>
+#include <mutex>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -43,11 +47,11 @@ struct SqliteApi {
     using ColumnInt64Fn = long long (*)(sqlite3_stmt*, int);
     using ColumnDoubleFn = double (*)(sqlite3_stmt*, int);
     using ColumnBytesFn = int (*)(sqlite3_stmt*, int);
+    using ColumnBlobFn = const void* (*)(sqlite3_stmt*, int);
     using ErrMsgFn = const char* (*)(sqlite3*);
     using BusyTimeoutFn = int (*)(sqlite3*, int);
 
     bool loaded = false;
-    bool tried = false;
     OpenV2Fn openV2 = nullptr;
     CloseFn close = nullptr;
     PrepareV2Fn prepareV2 = nullptr;
@@ -60,6 +64,7 @@ struct SqliteApi {
     ColumnInt64Fn columnInt64 = nullptr;
     ColumnDoubleFn columnDouble = nullptr;
     ColumnBytesFn columnBytes = nullptr;
+    ColumnBlobFn columnBlob = nullptr;
     ErrMsgFn errMsg = nullptr;
     BusyTimeoutFn busyTimeout = nullptr;
 };
@@ -72,45 +77,39 @@ QString text(const char* value)
 const SqliteApi* loadSqliteApi(QString* error)
 {
     static SqliteApi api;
-    if (api.tried) {
-        if (!api.loaded && error) {
-            *error = text("未找到可用的 SQLite 读取组件（winsqlite3.dll）。");
-        }
-        return api.loaded ? &api : nullptr;
-    }
-    api.tried = true;
+    static std::once_flag initFlag;
+    std::call_once(initFlag, []() {
 #ifdef Q_OS_WIN
-    HMODULE mod = LoadLibraryW(L"winsqlite3.dll");
-    if (!mod) {
-        mod = LoadLibraryW(L"sqlite3.dll");
-    }
-    if (!mod) {
-        if (error) {
-            *error = text("未找到可用的 SQLite 读取组件（winsqlite3.dll / sqlite3.dll）。");
+        HMODULE mod = LoadLibraryExW(L"winsqlite3.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (!mod) {
+            mod = LoadLibraryExW(L"sqlite3.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
         }
-        return nullptr;
-    }
-    auto bind = [mod](const char* name) { return GetProcAddress(mod, name); };
-    api.openV2 = reinterpret_cast<SqliteApi::OpenV2Fn>(bind("sqlite3_open_v2"));
-    api.close = reinterpret_cast<SqliteApi::CloseFn>(bind("sqlite3_close"));
-    api.prepareV2 = reinterpret_cast<SqliteApi::PrepareV2Fn>(bind("sqlite3_prepare_v2"));
-    api.step = reinterpret_cast<SqliteApi::StepFn>(bind("sqlite3_step"));
-    api.finalize = reinterpret_cast<SqliteApi::FinalizeFn>(bind("sqlite3_finalize"));
-    api.columnCount = reinterpret_cast<SqliteApi::ColumnCountFn>(bind("sqlite3_column_count"));
-    api.columnName = reinterpret_cast<SqliteApi::ColumnNameFn>(bind("sqlite3_column_name"));
-    api.columnType = reinterpret_cast<SqliteApi::ColumnTypeFn>(bind("sqlite3_column_type"));
-    api.columnText = reinterpret_cast<SqliteApi::ColumnTextFn>(bind("sqlite3_column_text"));
-    api.columnInt64 = reinterpret_cast<SqliteApi::ColumnInt64Fn>(bind("sqlite3_column_int64"));
-    api.columnDouble = reinterpret_cast<SqliteApi::ColumnDoubleFn>(bind("sqlite3_column_double"));
-    api.columnBytes = reinterpret_cast<SqliteApi::ColumnBytesFn>(bind("sqlite3_column_bytes"));
-    api.errMsg = reinterpret_cast<SqliteApi::ErrMsgFn>(bind("sqlite3_errmsg"));
-    api.busyTimeout = reinterpret_cast<SqliteApi::BusyTimeoutFn>(bind("sqlite3_busy_timeout"));
-    api.loaded = api.openV2 && api.close && api.prepareV2 && api.step && api.finalize
-        && api.columnCount && api.columnName && api.columnType && api.columnText
-        && api.columnInt64 && api.columnDouble && api.columnBytes && api.errMsg;
+        if (!mod) {
+            return;
+        }
+        auto bind = [mod](const char* name) { return GetProcAddress(mod, name); };
+        api.openV2 = reinterpret_cast<SqliteApi::OpenV2Fn>(bind("sqlite3_open_v2"));
+        api.close = reinterpret_cast<SqliteApi::CloseFn>(bind("sqlite3_close"));
+        api.prepareV2 = reinterpret_cast<SqliteApi::PrepareV2Fn>(bind("sqlite3_prepare_v2"));
+        api.step = reinterpret_cast<SqliteApi::StepFn>(bind("sqlite3_step"));
+        api.finalize = reinterpret_cast<SqliteApi::FinalizeFn>(bind("sqlite3_finalize"));
+        api.columnCount = reinterpret_cast<SqliteApi::ColumnCountFn>(bind("sqlite3_column_count"));
+        api.columnName = reinterpret_cast<SqliteApi::ColumnNameFn>(bind("sqlite3_column_name"));
+        api.columnType = reinterpret_cast<SqliteApi::ColumnTypeFn>(bind("sqlite3_column_type"));
+        api.columnText = reinterpret_cast<SqliteApi::ColumnTextFn>(bind("sqlite3_column_text"));
+        api.columnInt64 = reinterpret_cast<SqliteApi::ColumnInt64Fn>(bind("sqlite3_column_int64"));
+        api.columnDouble = reinterpret_cast<SqliteApi::ColumnDoubleFn>(bind("sqlite3_column_double"));
+        api.columnBytes = reinterpret_cast<SqliteApi::ColumnBytesFn>(bind("sqlite3_column_bytes"));
+        api.columnBlob = reinterpret_cast<SqliteApi::ColumnBlobFn>(bind("sqlite3_column_blob"));
+        api.errMsg = reinterpret_cast<SqliteApi::ErrMsgFn>(bind("sqlite3_errmsg"));
+        api.busyTimeout = reinterpret_cast<SqliteApi::BusyTimeoutFn>(bind("sqlite3_busy_timeout"));
+        api.loaded = api.openV2 && api.close && api.prepareV2 && api.step && api.finalize
+            && api.columnCount && api.columnName && api.columnType && api.columnText
+            && api.columnInt64 && api.columnDouble && api.columnBytes && api.columnBlob && api.errMsg;
 #endif
+    });
     if (!api.loaded && error) {
-        *error = text("SQLite 读取组件缺少必要接口，无法打开数据库文件。");
+        *error = text("未找到可用的 SQLite 读取组件（winsqlite3.dll）。");
     }
     return api.loaded ? &api : nullptr;
 }
@@ -171,11 +170,25 @@ QString readColumnString(const SqliteApi* api, sqlite3_stmt* stmt, int col)
         return QString();
     case kSqliteInteger:
         return QString::number(static_cast<qint64>(api->columnInt64(stmt, col)));
-    case kSqliteFloat:
-        return QLocale::c().toString(api->columnDouble(stmt, col), 'g', 15);
+    case kSqliteFloat: {
+        const double d = api->columnDouble(stmt, col);
+        char buf[64];
+        const auto [ptr, ec] = std::to_chars(buf, buf + sizeof(buf), d);
+        if (ec == std::errc{}) {
+            return QString::fromLatin1(buf, static_cast<qsizetype>(ptr - buf));
+        }
+        return QLocale::c().toString(d, 'g', 15);
+    }
     case kSqliteBlob: {
+        const void* ptr = api->columnBlob(stmt, col);
         const int bytes = api->columnBytes(stmt, col);
-        return text("[二进制 %1 字节]").arg(bytes);
+        if (!ptr || bytes <= 0) {
+            return text("[二进制 0 字节]");
+        }
+        const QByteArray digest = QCryptographicHash::hash(
+            QByteArrayView(static_cast<const char*>(ptr), bytes),
+            QCryptographicHash::Sha1).toHex().left(8);
+        return text("[二进制 %1 字节 #%2]").arg(bytes).arg(QString::fromLatin1(digest));
     }
     case kSqliteText:
     default: {
@@ -278,7 +291,7 @@ QStringList tableNames(const QString& dbPath, QString* error)
     ScopedStmt stmt;
     const QString sql = QStringLiteral(
         "SELECT name FROM sqlite_master "
-        "WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' "
+        "WHERE type IN ('table','view') AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' "
         "ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, name COLLATE NOCASE");
     if (!prepareQuery(api, db.db, sql, &stmt, error)) return {};
 
@@ -325,11 +338,16 @@ bool tableBounds(const QString& dbPath,
     qint64 dataRows = 0;
     {
         ScopedStmt countStmt;
-        if (prepareQuery(api, db.db, QStringLiteral("SELECT COUNT(*) FROM %1").arg(quoted),
-                         &countStmt, error)
-            && api->step(countStmt.stmt) == kSqliteRow) {
-            dataRows = static_cast<qint64>(api->columnInt64(countStmt.stmt, 0));
+        if (!prepareQuery(api, db.db, QStringLiteral("SELECT COUNT(*) FROM %1").arg(quoted),
+                          &countStmt, error)) {
+            return false;
         }
+        const int rc = api->step(countStmt.stmt);
+        if (rc != kSqliteRow) {
+            if (error) *error = text("读取 SQLite 数据表行数失败：") + tableName;
+            return false;
+        }
+        dataRows = static_cast<qint64>(api->columnInt64(countStmt.stmt, 0));
     }
     const int totalRows = static_cast<int>(qMin<qint64>(dataRows + 1, 2000000));
     if (firstRow) *firstRow = 1;

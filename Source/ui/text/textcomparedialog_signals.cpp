@@ -266,6 +266,25 @@ void TextCompareDialog::connectDialogSignals(const TextCompareUiCtx& ctx)
         emit sessionStateChanged();
         if (isComparisonRunning()) return;
         if (isStructuredTreeActive()) {
+            if (structuredTreePanel_->hasDirtySide(false) || structuredTreePanel_->hasDirtySide(true)) {
+                const auto choice = QMessageBox::question(
+                    this, text("未保存的语义合并"),
+                    text("树形语义视图中存在未保存的节点合并修改，切换格式前是否保存？"),
+                    QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
+                    QMessageBox::Save);
+                if (choice == QMessageBox::Cancel) {
+                    return;
+                }
+                if (choice == QMessageBox::Save) {
+                    bool ok = true;
+                    if (structuredTreePanel_->hasDirtySide(false)) ok = saveStructuredTreeSide(false) && ok;
+                    if (structuredTreePanel_->hasDirtySide(true)) ok = saveStructuredTreeSide(true) && ok;
+                    if (!ok) return;
+                } else {
+                    structuredTreePanel_->clear();
+                    emit inlineDirtyChanged(hasUnsavedChanges());
+                }
+            }
             reloadStructuredTree();
         }
         if (inlineEditing_ && !applyingInlineDocument_) {

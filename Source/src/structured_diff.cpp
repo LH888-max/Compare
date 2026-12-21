@@ -195,6 +195,9 @@ DiffNode buildSingleSideNode(const Node& node,
         }
         QHash<QString, int> tagSeen;
         int textIdx = 0;
+        int commentIdx = 0;
+        int piIdx = 0;
+        int dtdIdx = 0;
         for (const Node& c : node.children) {
             if (opts.ignoreXmlComments && c.kind == Node::XmlComment) continue;
             if (c.kind == Node::XmlElement) {
@@ -210,6 +213,25 @@ DiffNode buildSingleSideNode(const Node& node,
                 const QString cp = (path == QLatin1String("/") ? QString() : path) + QStringLiteral("/text()");
                 out.children.append(buildSingleSideNode(c, isLeft, QStringLiteral("#text"), cp, cs, opts));
                 ++textIdx;
+            } else if (c.kind == Node::XmlComment) {
+                QVector<PathStep> cs = steps;
+                cs.append(PathStep{PathStep::XmlChildIndex, QStringLiteral("#comment"), {}, {}, {}, {}, commentIdx});
+                const QString cp = (path == QLatin1String("/") ? QString() : path) + QStringLiteral("/comment()");
+                out.children.append(buildSingleSideNode(c, isLeft, QStringLiteral("#comment"), cp, cs, opts));
+                ++commentIdx;
+            } else if (c.kind == Node::XmlPI) {
+                QVector<PathStep> cs = steps;
+                cs.append(PathStep{PathStep::XmlChildIndex, QStringLiteral("#pi"), {}, {}, {}, {}, piIdx});
+                const QString cp = (path == QLatin1String("/") ? QString() : path)
+                    + QStringLiteral("/processing-instruction()");
+                out.children.append(buildSingleSideNode(c, isLeft, QStringLiteral("?") + c.key, cp, cs, opts));
+                ++piIdx;
+            } else if (c.kind == Node::XmlDtd) {
+                QVector<PathStep> cs = steps;
+                cs.append(PathStep{PathStep::XmlChildIndex, QStringLiteral("#dtd"), {}, {}, {}, {}, dtdIdx});
+                const QString cp = (path == QLatin1String("/") ? QString() : path) + QStringLiteral("/#dtd");
+                out.children.append(buildSingleSideNode(c, isLeft, QStringLiteral("#dtd"), cp, cs, opts));
+                ++dtdIdx;
             }
         }
     }
@@ -342,7 +364,7 @@ DiffNode diffPair(const Node& left,
         // 2. Group child elements by tag name (preserving tag discovery order)
         QVector<QString> tagOrder;
         QHash<QString, QVector<const Node*>> lByTag, rByTag;
-        QVector<const Node*> lText, rText;
+        QVector<const Node*> lText, rText, lComments, rComments, lPis, rPis, lDtds, rDtds;
         for (const Node& c : left.children) {
             if (opts.ignoreXmlComments && c.kind == Node::XmlComment) continue;
             if (c.kind == Node::XmlElement) {
@@ -350,6 +372,12 @@ DiffNode diffPair(const Node& left,
                 lByTag[c.key].append(&c);
             } else if (c.kind == Node::XmlText || c.kind == Node::XmlCData) {
                 lText.append(&c);
+            } else if (c.kind == Node::XmlComment) {
+                lComments.append(&c);
+            } else if (c.kind == Node::XmlPI) {
+                lPis.append(&c);
+            } else if (c.kind == Node::XmlDtd) {
+                lDtds.append(&c);
             }
         }
         for (const Node& c : right.children) {
@@ -359,8 +387,39 @@ DiffNode diffPair(const Node& left,
                 rByTag[c.key].append(&c);
             } else if (c.kind == Node::XmlText || c.kind == Node::XmlCData) {
                 rText.append(&c);
+            } else if (c.kind == Node::XmlComment) {
+                rComments.append(&c);
+            } else if (c.kind == Node::XmlPI) {
+                rPis.append(&c);
+            } else if (c.kind == Node::XmlDtd) {
+                rDtds.append(&c);
             }
         }
+        auto emitMiscList = [&](const QVector<const Node*>& lList,
+                                const QVector<const Node*>& rList,
+                                const QString& stepKey,
+                                const QString& labelKey,
+                                const QString& pathSuffix) {
+            const int maxN = qMax(lList.size(), rList.size());
+            for (int i = 0; i < maxN; ++i) {
+                QVector<PathStep> cs = steps;
+                cs.append(PathStep{PathStep::XmlChildIndex, stepKey, {}, {}, {}, {}, i});
+                const QString cp = (path == QLatin1String("/") ? QString() : path) + pathSuffix;
+                if (i < lList.size() && i < rList.size()) {
+                    const QString lbl = labelKey.isEmpty() ? (QLatin1Char('?') + lList.at(i)->key) : labelKey;
+                    out.children.append(diffPair(*lList.at(i), *rList.at(i), lbl, cp, cs, opts));
+                } else if (i < lList.size()) {
+                    const QString lbl = labelKey.isEmpty() ? (QLatin1Char('?') + lList.at(i)->key) : labelKey;
+                    out.children.append(buildSingleSideNode(*lList.at(i), true, lbl, cp, cs, opts));
+                } else {
+                    const QString lbl = labelKey.isEmpty() ? (QLatin1Char('?') + rList.at(i)->key) : labelKey;
+                    out.children.append(buildSingleSideNode(*rList.at(i), false, lbl, cp, cs, opts));
+                }
+            }
+        };
+        emitMiscList(lDtds, rDtds, QStringLiteral("#dtd"), QStringLiteral("#dtd"), QStringLiteral("/#dtd"));
+        emitMiscList(lPis, rPis, QStringLiteral("#pi"), QString(), QStringLiteral("/processing-instruction()"));
+        emitMiscList(lComments, rComments, QStringLiteral("#comment"), QStringLiteral("#comment"), QStringLiteral("/comment()"));
         // Text children
         const int maxTxt = qMax(lText.size(), rText.size());
         for (int i = 0; i < maxTxt; ++i) {
@@ -525,8 +584,12 @@ QString formatJsonPathIndex(const QString& parentPath, int index)
 bool isSemanticNumberLexeme(const QString& s)
 {
     static const QRegularExpression kNumRe(
-        QStringLiteral("^[+-]?(?:0[xX][0-9a-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+|"
-                       "(?:0|[1-9][0-9_]*)(?:\\.[0-9_]+)?(?:[eE][+-]?[0-9_]+)?)$"));
+        QStringLiteral("^[+-]?(?:0[xX][0-9a-fA-F](?:[0-9a-fA-F_]*[0-9a-fA-F])?|"
+                       "0[oO][0-7](?:[0-7_]*[0-7])?|"
+                       "0[bB][01](?:[01_]*[01])?|"
+                       "(?:0|[1-9](?:[0-9_]*[0-9])?)"
+                       "(?:\\.[0-9](?:[0-9_]*[0-9])?)?"
+                       "(?:[eE][+-]?[0-9](?:[0-9_]*[0-9])?)?)$"));
     return kNumRe.match(s).hasMatch();
 }
 

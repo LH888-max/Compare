@@ -1258,9 +1258,62 @@ int main(int argc, char* argv[])
                 failures += !require(
                     semantic::serializeDocument(jDocA, &jOut, &tErr)
                     && jOut.contains(QStringLiteral("9007199254740993"))
+                    && jOut.contains(QStringLiteral("\"a.b\""))
                     && semantic::formatJsonPathChild(QStringLiteral("$"), QStringLiteral("a.b"))
                         == QStringLiteral("$['a.b']"),
                     "JSON serializer must preserve lossless bigint lexeme and quote dotted keys in JSONPath");
+
+                // v7.0.0-4 regressions: YAML multi-doc/alias-bomb/unparsed-line, TOML nested [[arr]], XML comments
+                semantic::Document yMulti;
+                failures += !require(
+                    !semantic::parseDocument(QStringLiteral("a: 1\n---\nb: 2\n"),
+                                             textcompare::StructuredFormat::Yaml, &yMulti),
+                    "Multi-document YAML must be rejected rather than silently merged");
+                semantic::Document yBomb;
+                const QString yamlBomb = QStringLiteral(
+                    "a: &a [1, 2]\n"
+                    "b: &b [*a, *a, *a, *a]\n"
+                    "c: &c [*b, *b, *b, *b]\n"
+                    "d: &d [*c, *c, *c, *c]\n"
+                    "e: &e [*d, *d, *d, *d]\n"
+                    "f: &f [*e, *e, *e, *e]\n"
+                    "g: &g [*f, *f, *f, *f]\n"
+                    "h: &h [*g, *g, *g, *g]\n"
+                    "i: &i [*h, *h, *h, *h]\n"
+                    "j: &j [*i, *i, *i, *i]\n");
+                failures += !require(
+                    !semantic::parseDocument(yamlBomb, textcompare::StructuredFormat::Yaml, &yBomb),
+                    "YAML billion-laughs alias bomb must fail cleanly within memory cap");
+                semantic::Document yBadTail;
+                failures += !require(
+                    !semantic::parseDocument(QStringLiteral("a: 1\n\tbad_tab: 2\n"),
+                                             textcompare::StructuredFormat::Yaml, &yBadTail),
+                    "YAML with unparsed trailing tab-indented lines must fail rather than truncate");
+
+                semantic::Document tNested, tNestedRound;
+                QString tNestedOut;
+                failures += !require(
+                    semantic::parseDocument(
+                        QStringLiteral("[[bin]]\nname = \"app\"\n[bin.meta]\nowner = \"ops\"\n"),
+                        textcompare::StructuredFormat::Toml, &tNested)
+                    && semantic::serializeDocument(tNested, &tNestedOut, &tErr)
+                    && tNestedOut.contains(QStringLiteral("[bin.meta]"))
+                    && semantic::parseDocument(tNestedOut, textcompare::StructuredFormat::Toml, &tNestedRound)
+                    && semantic::diffDocuments(tNested, tNestedRound).totalLeafDiffs == 0,
+                    "TOML nested table inside [[array_of_tables]] must preserve [bin.meta] hierarchy");
+
+                semantic::Document xcA, xcB;
+                failures += !require(
+                    semantic::parseDocument(QStringLiteral("<r><!-- old --><a/></r>"),
+                                            textcompare::StructuredFormat::Xml, &xcA)
+                    && semantic::parseDocument(QStringLiteral("<r><!-- new --><a/></r>"),
+                                               textcompare::StructuredFormat::Xml, &xcB),
+                    "XML comment docs must parse cleanly");
+                semantic::DiffOptions xcOpts;
+                xcOpts.ignoreXmlComments = false;
+                failures += !require(
+                    semantic::diffDocuments(xcA, xcB, xcOpts).totalLeafDiffs == 1,
+                    "XML comment difference must be reported when ignoreXmlComments is false");
             }
         }
     }

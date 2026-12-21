@@ -122,8 +122,11 @@ QString sourceInfo(const QString& leftPath,
     };
     const QString sizes = sizeText(QFileInfo(leftPath).size()) + text(" / ") + sizeText(QFileInfo(rightPath).size());
     if (xlsxcompare::isSpreadsheetPath(leftPath) || xlsxcompare::isSpreadsheetPath(rightPath)) {
-        const bool anySqlite = sqlitecompare::isSqlitePath(leftPath) || sqlitecompare::isSqlitePath(rightPath);
-        const QString kindLabel = anySqlite ? text("数据库") : text("工作簿");
+        const bool leftSqlite = sqlitecompare::isSqlitePath(leftPath);
+        const bool rightSqlite = sqlitecompare::isSqlitePath(rightPath);
+        const QString kindLabel = (leftSqlite && rightSqlite) ? text("数据库")
+            : (leftSqlite || rightSqlite) ? text("数据库/工作簿")
+            : text("工作簿");
         const QString leftSheet = options.leftSheetMissing ? text("缺失")
             : !options.leftSheetName.isEmpty() ? options.leftSheetName : options.xlsxSheetName;
         const QString rightSheet = options.rightSheetMissing ? text("缺失")

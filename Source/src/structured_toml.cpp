@@ -93,7 +93,7 @@ struct TomlParser {
                     if (pos + 8 <= src.size()) {
                         bool ok = false;
                         const uint u = QStringView(src).mid(pos, 8).toUInt(&ok, 16);
-                        if (ok) {
+                        if (ok && u <= 0x10FFFFu && !(u >= 0xD800u && u <= 0xDFFFu)) {
                             val.append(QString::fromUcs4(reinterpret_cast<const char32_t*>(&u), 1));
                             pos += 8;
                             break;
@@ -315,22 +315,27 @@ QString tomlKeySegment(const QString& key)
     return kBareKey.match(key).hasMatch() ? key : jsonEscape(key);
 }
 
-QString tomlInlineValue(const Node& node, int depth, QString* err)
+bool tomlInlineValue(const Node& node, int depth, QString* outVal, QString* err)
 {
     if (depth > kMaxSemanticDepth) {
         if (err) *err = zh("TOML 嵌套层级过深，已回退为原始文本");
-        return QString();
+        return false;
     }
     switch (node.kind) {
-    case Node::Bool: return node.boolVal ? QStringLiteral("true") : QStringLiteral("false");
-    case Node::Number: return node.textVal.isEmpty() ? QStringLiteral("0") : node.textVal;
-    case Node::Null: return QStringLiteral("\"\"");
-    case Node::String: return jsonEscape(node.textVal);
+    case Node::Bool: *outVal = node.boolVal ? QStringLiteral("true") : QStringLiteral("false"); return true;
+    case Node::Number: *outVal = node.textVal.isEmpty() ? QStringLiteral("0") : node.textVal; return true;
+    case Node::Null: *outVal = QStringLiteral("\"\""); return true;
+    case Node::String: *outVal = jsonEscape(node.textVal); return true;
     case Node::Array: {
         QStringList parts;
         parts.reserve(node.children.size());
-        for (const Node& item : node.children) parts.append(tomlInlineValue(item, depth + 1, err));
-        return QLatin1Char('[') + parts.join(QStringLiteral(", ")) + QLatin1Char(']');
+        for (const Node& item : node.children) {
+            QString sub;
+            if (!tomlInlineValue(item, depth + 1, &sub, err)) return false;
+            parts.append(sub);
+        }
+        *outVal = QLatin1Char('[') + parts.join(QStringLiteral(", ")) + QLatin1Char(']');
+        return true;
     }
     case Node::Object: {
         QVector<QPair<QString, Node>> entries = node.entries;
@@ -340,13 +345,16 @@ QString tomlInlineValue(const Node& node, int depth, QString* err)
         QStringList parts;
         parts.reserve(entries.size());
         for (const auto& e : entries) {
-            parts.append(tomlKeySegment(e.first) + QStringLiteral(" = ")
-                         + tomlInlineValue(e.second, depth + 1, err));
+            QString sub;
+            if (!tomlInlineValue(e.second, depth + 1, &sub, err)) return false;
+            parts.append(tomlKeySegment(e.first) + QStringLiteral(" = ") + sub);
         }
-        return QStringLiteral("{ ") + parts.join(QStringLiteral(", ")) + QStringLiteral(" }");
+        *outVal = QStringLiteral("{ ") + parts.join(QStringLiteral(", ")) + QStringLiteral(" }");
+        return true;
     }
     default:
-        return jsonEscape(node.textVal);
+        *outVal = jsonEscape(node.textVal);
+        return true;
     }
 }
 
@@ -359,7 +367,12 @@ bool isArrayOfTables(const Node& node)
     return true;
 }
 
-bool emitTomlTable(const QString& tablePath, const Node& obj, int depth, QString* out, QString* err)
+bool emitTomlTable(const QString& tablePath,
+                   const Node& obj,
+                   int depth,
+                   QString* out,
+                   QString* err,
+                   bool headerAlreadyEmitted = false)
 {
     if (depth > kMaxSemanticDepth) {
         if (err) *err = zh("TOML 嵌套层级过深，已回退为原始文本");
@@ -380,13 +393,15 @@ bool emitTomlTable(const QString& tablePath, const Node& obj, int depth, QString
     std::sort(tables.begin(), tables.end(), byKey);
     std::sort(arrayTables.begin(), arrayTables.end(), byKey);
 
-    if (!tablePath.isEmpty() && (!scalars.isEmpty() || (tables.isEmpty() && arrayTables.isEmpty()))) {
+    if (!headerAlreadyEmitted && !tablePath.isEmpty()
+        && (!scalars.isEmpty() || (tables.isEmpty() && arrayTables.isEmpty()))) {
         if (!out->isEmpty()) out->append(QLatin1Char('\n'));
         out->append(QLatin1Char('[') + tablePath + QStringLiteral("]\n"));
     }
     for (const auto& kv : scalars) {
-        out->append(tomlKeySegment(kv.first) + QStringLiteral(" = ")
-                    + tomlInlineValue(kv.second, depth + 1, err) + QLatin1Char('\n'));
+        QString valStr;
+        if (!tomlInlineValue(kv.second, depth + 1, &valStr, err)) return false;
+        out->append(tomlKeySegment(kv.first) + QStringLiteral(" = ") + valStr + QLatin1Char('\n'));
     }
     for (const auto& arr : arrayTables) {
         const QString fullPath = tablePath.isEmpty()
@@ -395,14 +410,14 @@ bool emitTomlTable(const QString& tablePath, const Node& obj, int depth, QString
         for (const Node& item : arr.second.children) {
             if (!out->isEmpty()) out->append(QLatin1Char('\n'));
             out->append(QStringLiteral("[[") + fullPath + QStringLiteral("]]\n"));
-            if (!emitTomlTable(QString(), item, depth + 1, out, err)) return false;
+            if (!emitTomlTable(fullPath, item, depth + 1, out, err, true)) return false;
         }
     }
     for (const auto& tbl : tables) {
         const QString fullPath = tablePath.isEmpty()
             ? tomlKeySegment(tbl.first)
             : tablePath + QLatin1Char('.') + tomlKeySegment(tbl.first);
-        if (!emitTomlTable(fullPath, tbl.second, depth + 1, out, err)) return false;
+        if (!emitTomlTable(fullPath, tbl.second, depth + 1, out, err, false)) return false;
     }
     return true;
 }

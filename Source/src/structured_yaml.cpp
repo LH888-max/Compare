@@ -249,6 +249,20 @@ struct YamlParser {
     QString error;
     QHash<QString, Node> anchors;
     int aliasExpansions = 0;
+    int aliasNodesBudget = 200000;
+
+    static bool countNodeBudget(const Node& node, int* budget, int depth)
+    {
+        if (depth > kMaxSemanticDepth || *budget <= 0) return false;
+        --(*budget);
+        for (const Node& c : node.children) {
+            if (!countNodeBudget(c, budget, depth + 1)) return false;
+        }
+        for (const auto& e : node.entries) {
+            if (!countNodeBudget(e.second, budget, depth + 1)) return false;
+        }
+        return true;
+    }
 
     bool parseFlowValue(const QString& s, int* posOut, Node* out, int depth)
     {
@@ -340,6 +354,32 @@ struct YamlParser {
             *posOut = pos;
             return true;
         }
+        if (c == QLatin1Char('*')) {
+            const int start = pos + 1;
+            int end = start;
+            while (end < n && s.at(end) != QLatin1Char(',') && s.at(end) != QLatin1Char(']')
+                   && s.at(end) != QLatin1Char('}') && !s.at(end).isSpace()) {
+                ++end;
+            }
+            const QString refName = s.mid(start, end - start).trimmed();
+            if (anchors.contains(refName)) {
+                if (aliasExpansions >= 4096) {
+                    error = zh("YAML 别名展开次数超过安全上限，已回退为原始文本");
+                    return false;
+                }
+                const Node& targetNode = anchors.value(refName);
+                int budget = aliasNodesBudget;
+                if (!countNodeBudget(targetNode, &budget, depth)) {
+                    error = zh("YAML 别名展开节点数超过安全上限，已回退为原始文本");
+                    return false;
+                }
+                aliasNodesBudget = budget;
+                ++aliasExpansions;
+                *out = targetNode;
+                *posOut = end;
+                return true;
+            }
+        }
         const int start = pos;
         while (pos < n && s.at(pos) != QLatin1Char(',') && s.at(pos) != QLatin1Char(']') && s.at(pos) != QLatin1Char('}')) {
             ++pos;
@@ -366,8 +406,15 @@ struct YamlParser {
         if (val.startsWith(QLatin1Char('*')) && !val.contains(QLatin1Char(' '))) {
             const QString refName = val.mid(1).trimmed();
             if (anchors.contains(refName) && aliasExpansions < 4096) {
+                const Node& targetNode = anchors.value(refName);
+                int budget = aliasNodesBudget;
+                if (!countNodeBudget(targetNode, &budget, depth)) {
+                    error = zh("YAML 别名展开节点数超过安全上限，已回退为原始文本");
+                    return false;
+                }
+                aliasNodesBudget = budget;
                 ++aliasExpansions;
-                *out = anchors.value(refName);
+                *out = targetNode;
                 return true;
             }
         }
@@ -423,6 +470,7 @@ struct YamlParser {
                 if (!anchor.isEmpty()) anchors.insert(anchor, *out);
                 return true;
             }
+            if (!error.isEmpty()) return false;
         }
         *out = parseYamlScalar(val);
         if (!anchor.isEmpty()) anchors.insert(anchor, *out);
@@ -528,13 +576,20 @@ struct YamlParser {
 QString yamlQuoteIfNeeded(const QString& s, bool isKey = false)
 {
     if (s.isEmpty()) return QStringLiteral("\"\"");
+    const QString lower = s.toLower();
+    bool hasCtrl = false;
+    for (const QChar ch : s) {
+        if (ch.unicode() < 0x20u) { hasCtrl = true; break; }
+    }
     const bool needsQuote =
-        s == QLatin1String("true") || s == QLatin1String("false")
-        || s == QLatin1String("null") || s == QLatin1String("~")
-        || s == QLatin1String("True") || s == QLatin1String("False")
-        || s == QLatin1String("Null") || s == QLatin1String("NULL")
+        lower == QLatin1String("true") || lower == QLatin1String("false")
+        || lower == QLatin1String("null") || lower == QLatin1String("yes")
+        || lower == QLatin1String("no") || lower == QLatin1String("on")
+        || lower == QLatin1String("off") || s == QLatin1String("~")
         || isSemanticNumberLexeme(s)
+        || hasCtrl
         || s.startsWith(QLatin1Char(' ')) || s.endsWith(QLatin1Char(' '))
+        || s.startsWith(QLatin1Char('\t')) || s.endsWith(QLatin1Char('\t'))
         || s.startsWith(QLatin1Char('#')) || s.startsWith(QLatin1Char('*'))
         || s.startsWith(QLatin1Char('&')) || s.startsWith(QLatin1Char('!'))
         || s.startsWith(QLatin1Char('[')) || s.startsWith(QLatin1Char('{'))
@@ -543,8 +598,7 @@ QString yamlQuoteIfNeeded(const QString& s, bool isKey = false)
         || s.startsWith(QLatin1Char('>')) || s.startsWith(QLatin1Char('@'))
         || s.startsWith(QLatin1Char('`')) || s.startsWith(QLatin1Char('%'))
         || s.contains(QLatin1String(": ")) || s.endsWith(QLatin1Char(':'))
-        || s.contains(QLatin1String(" #")) || s.contains(QLatin1Char('\n'))
-        || s.contains(QLatin1Char('\r')) || s.contains(QLatin1Char('\t'))
+        || s.contains(QLatin1String(" #"))
         || (isKey && s.contains(QLatin1Char(':')));
     return needsQuote ? jsonEscape(s) : s;
 }
@@ -587,9 +641,18 @@ bool emitYamlNode(const Node& node, int indent, bool isSeqTop, int depth, QStrin
                 const bool hasTrailingNl = v.textVal.endsWith(QLatin1Char('\n'));
                 QString body = v.textVal;
                 if (hasTrailingNl) body.chop(1);
-                out->append(hasTrailingNl ? QLatin1String(" |\n") : QLatin1String(" |-\n"));
+                const QStringList bodyLines = body.split(QLatin1Char('\n'));
+                bool firstStartsSpace = false;
+                for (const QString& ln : bodyLines) {
+                    if (!ln.isEmpty()) { firstStartsSpace = ln.startsWith(QLatin1Char(' ')); break; }
+                }
+                if (firstStartsSpace) {
+                    out->append(hasTrailingNl ? QLatin1String(" |2\n") : QLatin1String(" |2-\n"));
+                } else {
+                    out->append(hasTrailingNl ? QLatin1String(" |\n") : QLatin1String(" |-\n"));
+                }
                 const QString bodyPad(indent + 2, QLatin1Char(' '));
-                for (const QString& ln : body.split(QLatin1Char('\n'))) {
+                for (const QString& ln : bodyLines) {
                     if (!ln.isEmpty()) out->append(bodyPad + ln);
                     out->append(QLatin1Char('\n'));
                 }
@@ -647,16 +710,39 @@ bool parseYamlDocument(const QString& input, Document* docOut)
     QVector<YamlLine> lines;
     const QStringList rawLines = input.split(QLatin1Char('\n'));
     lines.reserve(rawLines.size());
+    bool seenContent = false;
+    bool seenDocEnd = false;
     for (int i = 0; i < rawLines.size(); ++i) {
         QString raw = rawLines.at(i);
         if (raw.endsWith(QLatin1Char('\r'))) raw.chop(1);
         const int ind = leadingSpaces(raw);
         const QString trimmed = raw.mid(ind);
-        if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char('#'))
-            || trimmed == QLatin1String("---") || trimmed == QLatin1String("...")) {
+        if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char('#'))) {
             lines.append(YamlLine{i + 1, ind, raw, QString()});
             continue;
         }
+        if (trimmed == QLatin1String("---")) {
+            if (seenContent) {
+                docOut->error = zh("检测到多文档 YAML（第 %1 行），暂不支持树形语义视图，已回退为原始文本").arg(i + 1);
+                return false;
+            }
+            lines.append(YamlLine{i + 1, ind, raw, QString()});
+            continue;
+        }
+        if (trimmed == QLatin1String("...")) {
+            seenDocEnd = true;
+            lines.append(YamlLine{i + 1, ind, raw, QString()});
+            continue;
+        }
+        if (seenDocEnd) {
+            docOut->error = zh("YAML 文档结束符后存在多余内容（第 %1 行），已回退为原始文本").arg(i + 1);
+            return false;
+        }
+        if (trimmed.startsWith(QLatin1Char('\t'))) {
+            docOut->error = zh("YAML 第 %1 行使用制表符缩进，暂不支持树形语义视图，已回退为原始文本").arg(i + 1);
+            return false;
+        }
+        seenContent = true;
         lines.append(YamlLine{i + 1, ind, raw, trimmed});
     }
 
@@ -665,6 +751,14 @@ bool parseYamlDocument(const QString& input, Document* docOut)
     Node root;
     if (!parser.parseBlock(0, &root, 0)) {
         docOut->error = !parser.error.isEmpty() ? parser.error : zh("YAML 解析失败，已回退为原始文本");
+        return false;
+    }
+    while (parser.idx < parser.lines.size() && parser.lines.at(parser.idx).content.isEmpty()) {
+        ++parser.idx;
+    }
+    if (parser.idx < parser.lines.size()) {
+        docOut->error = zh("YAML 在第 %1 行存在无法解析的内容，已回退为原始文本")
+                            .arg(parser.lines.at(parser.idx).lineNo);
         return false;
     }
     docOut->root = std::move(root);

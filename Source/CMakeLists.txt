@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 6.9.0.0 LANGUAGES CXX RC)
+project(Compare VERSION 7.0.0.0 LANGUAGES CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -501,6 +501,7 @@ target_link_libraries(bfc_ui_image PUBLIC bfc_ui_kit)
 add_library(bfc_ui_viewers STATIC
     ui/viewers/viewers_factory.cpp
     ui/viewers/archivecomparedialog.cpp
+    ui/viewers/archivecomparedialog_tree.cpp
     ui/viewers/archivecomparedialog.h
     ui/viewers/archivecomparedialog_model.h
     ui/viewers/archivewriteactions.cpp

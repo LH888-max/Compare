@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 
 namespace archivewriter {
 namespace detail {
@@ -100,8 +101,58 @@ void writeTarHeader(QByteArray* out,
     out->append(hdr, kTarBlockSize);
 }
 
+bool normalizeExistingTarPath(const QString& raw, QString* normalizedOut, bool* isRootDot)
+{
+    if (isRootDot) *isRootDot = false;
+    QString p = raw;
+    p.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    if (p.contains(QLatin1Char(':')) || p.contains(QChar(0)) || p.startsWith(QLatin1Char('/'))) {
+        return false;
+    }
+    const QStringList rawParts = p.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    QStringList parts;
+    parts.reserve(rawParts.size());
+    for (const QString& seg : rawParts) {
+        if (seg == QLatin1String(".")) continue;
+        if (seg == QLatin1String("..")) return false;
+        parts.append(seg);
+    }
+    if (parts.isEmpty()) {
+        if (isRootDot) *isRootDot = true;
+        return false;
+    }
+    QString clean = parts.join(QLatin1Char('/'));
+    if (p.endsWith(QLatin1Char('/'))) clean.append(QLatin1Char('/'));
+    if (normalizedOut) *normalizedOut = clean;
+    return true;
+}
+
+bool appendTarChecked(QByteArray* outTar, const char* data, qint64 len, QString* error)
+{
+    if (len <= 0) return true;
+    if (static_cast<quint64>(outTar->size()) > kMaxTarBytes
+        || static_cast<quint64>(len) > kMaxTarBytes - static_cast<quint64>(outTar->size())) {
+        if (error) *error = QStringLiteral("输出 TAR 归档体积超过 256 MiB 上限。");
+        return false;
+    }
+    outTar->append(data, static_cast<qsizetype>(len));
+    return true;
+}
+
+bool appendZeroPad(QByteArray* outTar, qint64 payloadSize, QString* error)
+{
+    const int rem = static_cast<int>(payloadSize % kTarBlockSize);
+    if (rem == 0) return true;
+    const QByteArray pad(kTarBlockSize - rem, '\0');
+    return appendTarChecked(outTar, pad.constData(), pad.size(), error);
+}
+
 bool gunzipBytes(const QByteArray& gzData, QByteArray* tarOut, QString* error)
 {
+    if (static_cast<quint64>(gzData.size()) > static_cast<quint64>(std::numeric_limits<uInt>::max())) {
+        if (error) *error = QStringLiteral("TAR.GZ 压缩包体积超过单次处理上限。");
+        return false;
+    }
     z_stream zs{};
     if (inflateInit2(&zs, 16 + MAX_WBITS) != Z_OK) {
         if (error) *error = QStringLiteral("无法初始化 GZIP 解压引擎。");
@@ -117,7 +168,8 @@ bool gunzipBytes(const QByteArray& gzData, QByteArray* tarOut, QString* error)
         const int rc = inflate(&zs, Z_NO_FLUSH);
         const int produced = chunk.size() - static_cast<int>(zs.avail_out);
         if (produced > 0) {
-            if (static_cast<quint64>(tarOut->size() + produced) > kMaxTarBytes) {
+            if (static_cast<quint64>(tarOut->size()) > kMaxTarBytes
+                || static_cast<quint64>(produced) > kMaxTarBytes - static_cast<quint64>(tarOut->size())) {
                 inflateEnd(&zs);
                 if (error) *error = QStringLiteral("TAR.GZ 解压后体积超过 256 MiB 写入上限。");
                 return false;
@@ -137,6 +189,10 @@ bool gunzipBytes(const QByteArray& gzData, QByteArray* tarOut, QString* error)
 
 bool gzipWriteStream(const QByteArray& tarBytes, QIODevice& out, QString* error)
 {
+    if (static_cast<quint64>(tarBytes.size()) > static_cast<quint64>(std::numeric_limits<uInt>::max())) {
+        if (error) *error = QStringLiteral("TAR 归档体积超过压缩上限。");
+        return false;
+    }
     z_stream zs{};
     if (deflateInit2(&zs, Z_DEFAULT_COMPRESSION, Z_DEFLATED, 16 + MAX_WBITS, 8, Z_DEFAULT_STRATEGY) != Z_OK) {
         if (error) *error = QStringLiteral("无法初始化 GZIP 压缩引擎。");
@@ -168,16 +224,43 @@ bool gzipWriteStream(const QByteArray& tarBytes, QIODevice& out, QString* error)
 
 struct TarEntryItem {
     QString path;
+    QByteArray rawHeader;
+    QByteArray rawMetaBlocks;
     QByteArray payload;
     qint64 mtimeSec = 0;
     char typeFlag = '0';
 };
 
-bool parseTarEntries(const QByteArray& tarBytes, QVector<TarEntryItem>* entries, QString* error)
+QByteArray extractPaxPath(const QByteArray& paxData)
+{
+    qsizetype p = 0;
+    while (p < paxData.size()) {
+        const qsizetype sp = paxData.indexOf(' ', p);
+        if (sp <= p) break;
+        bool ok = false;
+        const int recLen = paxData.mid(p, sp - p).toInt(&ok);
+        if (!ok || recLen <= 0 || p + recLen > paxData.size()) break;
+        const QByteArray rec = paxData.mid(sp + 1, recLen - (sp - p) - 1);
+        if (rec.startsWith("path=")) {
+            QByteArray val = rec.mid(5);
+            if (val.endsWith('\n')) val.chop(1);
+            return val;
+        }
+        p += recLen;
+    }
+    return {};
+}
+
+bool parseTarEntries(const QByteArray& tarBytes,
+                     QVector<TarEntryItem>* entries,
+                     QVector<QByteArray>* globalHeaders,
+                     QString* error)
 {
     entries->clear();
+    if (globalHeaders) globalHeaders->clear();
     qint64 pos = 0;
     QString pendingLongName;
+    QByteArray pendingMetaBlocks;
     while (pos + kTarBlockSize <= tarBytes.size()) {
         const char* hdr = tarBytes.constData() + pos;
         bool allZero = true;
@@ -204,30 +287,66 @@ bool parseTarEntries(const QByteArray& tarBytes, QVector<TarEntryItem>* entries,
             entryName = QString::fromUtf8(full);
         }
 
+        const qint64 headerPos = pos;
         pos += kTarBlockSize;
-        if (pos + static_cast<qint64>(size) > tarBytes.size()) {
+        const quint64 avail = static_cast<quint64>(tarBytes.size() - pos);
+        if (size > avail) {
             if (error) *error = QStringLiteral("TAR 归档数据被截断。");
             return false;
         }
-        const QByteArray data = tarBytes.mid(static_cast<int>(pos), static_cast<int>(size));
-        const quint64 padded = ((size + kTarBlockSize - 1) / kTarBlockSize) * kTarBlockSize;
-        pos += static_cast<qint64>(padded);
+        const quint64 rem = size % static_cast<quint64>(kTarBlockSize);
+        const quint64 pad = rem == 0 ? 0 : (static_cast<quint64>(kTarBlockSize) - rem);
+        if (pad > avail - size) {
+            if (error) *error = QStringLiteral("TAR 归档数据块对齐被截断。");
+            return false;
+        }
+        const QByteArray rawHdr = tarBytes.mid(static_cast<qsizetype>(headerPos), kTarBlockSize);
+        const QByteArray data = tarBytes.mid(static_cast<qsizetype>(pos), static_cast<qsizetype>(size));
+        const QByteArray rawBlockAndData = tarBytes.mid(
+            static_cast<qsizetype>(headerPos),
+            static_cast<qsizetype>(static_cast<quint64>(kTarBlockSize) + size + pad));
+        pos += static_cast<qint64>(size + pad);
 
         if (typeFlag == 'L') {
             QByteArray ln = data;
             while (ln.endsWith('\0')) ln.chop(1);
             pendingLongName = QString::fromUtf8(ln);
+            pendingMetaBlocks.append(rawBlockAndData);
             continue;
         }
-        if (typeFlag == 'x' || typeFlag == 'g') {
+        if (typeFlag == 'x') {
+            const QByteArray paxPath = extractPaxPath(data);
+            if (!paxPath.isEmpty()) pendingLongName = QString::fromUtf8(paxPath);
+            pendingMetaBlocks.append(rawBlockAndData);
             continue;
         }
+        if (typeFlag == 'g') {
+            if (globalHeaders) globalHeaders->append(rawBlockAndData);
+            continue;
+        }
+        bool isRootDot = false;
         QString norm;
-        if (!validateEntryPath(entryName, &norm, nullptr)) {
-            continue;
+        if (!normalizeExistingTarPath(entryName, &norm, &isRootDot)) {
+            if (isRootDot) {
+                TarEntryItem item;
+                item.path = QStringLiteral(".");
+                item.rawHeader = rawHdr;
+                item.rawMetaBlocks = std::move(pendingMetaBlocks);
+                pendingMetaBlocks.clear();
+                item.payload = data;
+                item.mtimeSec = static_cast<qint64>(mtime);
+                item.typeFlag = typeFlag;
+                entries->append(std::move(item));
+                continue;
+            }
+            if (error) *error = QStringLiteral("TAR 归档包含不安全路径条目，已中止修改以防数据损坏：") + entryName;
+            return false;
         }
         TarEntryItem item;
         item.path = norm;
+        item.rawHeader = rawHdr;
+        item.rawMetaBlocks = std::move(pendingMetaBlocks);
+        pendingMetaBlocks.clear();
         item.payload = data;
         item.mtimeSec = static_cast<qint64>(mtime);
         item.typeFlag = typeFlag;
@@ -238,11 +357,11 @@ bool parseTarEntries(const QByteArray& tarBytes, QVector<TarEntryItem>* entries,
 
 bool matchesTarDelete(const QString& entryPath, const QString& deleteTarget, bool dirPrefix)
 {
-    if (entryPath.compare(deleteTarget, Qt::CaseInsensitive) == 0) return true;
+    if (entryPath.compare(deleteTarget, Qt::CaseSensitive) == 0) return true;
     if (dirPrefix) {
         QString prefix = deleteTarget;
         if (!prefix.endsWith(QLatin1Char('/'))) prefix.append(QLatin1Char('/'));
-        return entryPath.startsWith(prefix, Qt::CaseInsensitive);
+        return entryPath.startsWith(prefix, Qt::CaseSensitive);
     }
     return false;
 }
@@ -274,7 +393,7 @@ bool modifyTarArchive(const QString& archivePath,
     };
     QVector<PreparedPut> puts;
     QVector<PreparedDel> dels;
-    QHash<QString, int> putIndexByLower;
+    QHash<QString, int> putIndexByPath;
 
     for (const WriteOperation& op : operations) {
         QString norm;
@@ -305,11 +424,10 @@ bool modifyTarArchive(const QString& archivePath,
             put.mtimeSec = (op.modifiedUtc.isValid() ? op.modifiedUtc.toUTC() : QDateTime::currentDateTimeUtc())
                                .toSecsSinceEpoch();
         }
-        const QString lower = norm.toLower();
-        if (putIndexByLower.contains(lower)) {
-            puts[putIndexByLower.value(lower)] = std::move(put);
+        if (putIndexByPath.contains(norm)) {
+            puts[putIndexByPath.value(norm)] = std::move(put);
         } else {
-            putIndexByLower.insert(lower, puts.size());
+            putIndexByPath.insert(norm, puts.size());
             puts.append(std::move(put));
         }
     }
@@ -317,8 +435,12 @@ bool modifyTarArchive(const QString& archivePath,
     const bool exists = QFileInfo::exists(archivePath);
     atomicwriter::FileSnapshot snap;
     QVector<TarEntryItem> existing;
+    QVector<QByteArray> globalHeaders;
     if (exists) {
-        atomicwriter::captureSnapshot(archivePath, &snap);
+        if (!atomicwriter::captureSnapshot(archivePath, &snap)) {
+            if (error) *error = QStringLiteral("无法读取目标归档文件快照：") + archivePath;
+            return false;
+        }
         QFile inFile(archivePath);
         if (!inFile.open(QIODevice::ReadOnly)) {
             if (error) *error = QStringLiteral("无法打开目标归档文件：") + archivePath;
@@ -336,13 +458,16 @@ bool modifyTarArchive(const QString& archivePath,
         } else {
             tarBytes = raw;
         }
-        if (!parseTarEntries(tarBytes, &existing, error)) return false;
+        if (!parseTarEntries(tarBytes, &existing, &globalHeaders, error)) return false;
     }
 
     QByteArray outTar;
     outTar.reserve(64 * 1024);
+    for (const QByteArray& gh : globalHeaders) {
+        if (!appendTarChecked(&outTar, gh.constData(), gh.size(), error)) return false;
+    }
     for (const TarEntryItem& item : existing) {
-        bool drop = putIndexByLower.contains(item.path.toLower());
+        bool drop = putIndexByPath.contains(item.path);
         if (!drop) {
             for (const PreparedDel& d : dels) {
                 if (matchesTarDelete(item.path, d.path, d.dirPrefix)) {
@@ -352,24 +477,26 @@ bool modifyTarArchive(const QString& archivePath,
             }
         }
         if (drop) continue;
-        writeTarHeader(&outTar, item.path.toUtf8(), static_cast<quint64>(item.payload.size()),
-                       item.mtimeSec, item.typeFlag);
-        if (!item.payload.isEmpty()) {
-            outTar.append(item.payload);
-            const int pad = (kTarBlockSize - (item.payload.size() % kTarBlockSize)) % kTarBlockSize;
-            if (pad > 0) outTar.append(QByteArray(pad, '\0'));
+        if (!item.rawHeader.isEmpty()) {
+            if (!appendTarChecked(&outTar, item.rawMetaBlocks.constData(), item.rawMetaBlocks.size(), error)) return false;
+            if (!appendTarChecked(&outTar, item.rawHeader.constData(), item.rawHeader.size(), error)) return false;
+        } else {
+            writeTarHeader(&outTar, item.path.toUtf8(), static_cast<quint64>(item.payload.size()),
+                           item.mtimeSec, item.typeFlag);
         }
+        if (!appendTarChecked(&outTar, item.payload.constData(), item.payload.size(), error)) return false;
+        if (!appendZeroPad(&outTar, item.payload.size(), error)) return false;
     }
     for (const PreparedPut& put : puts) {
-        writeTarHeader(&outTar, put.path.toUtf8(), static_cast<quint64>(put.payload.size()),
+        QByteArray hdrBuf;
+        writeTarHeader(&hdrBuf, put.path.toUtf8(), static_cast<quint64>(put.payload.size()),
                        put.mtimeSec, '0');
-        if (!put.payload.isEmpty()) {
-            outTar.append(put.payload);
-            const int pad = (kTarBlockSize - (put.payload.size() % kTarBlockSize)) % kTarBlockSize;
-            if (pad > 0) outTar.append(QByteArray(pad, '\0'));
-        }
+        if (!appendTarChecked(&outTar, hdrBuf.constData(), hdrBuf.size(), error)) return false;
+        if (!appendTarChecked(&outTar, put.payload.constData(), put.payload.size(), error)) return false;
+        if (!appendZeroPad(&outTar, put.payload.size(), error)) return false;
     }
-    outTar.append(QByteArray(kTarBlockSize * 2, '\0'));
+    const QByteArray trailer(kTarBlockSize * 2, '\0');
+    if (!appendTarChecked(&outTar, trailer.constData(), trailer.size(), error)) return false;
 
     const bool gzip = isGzipTarPath(archivePath);
     const auto writer = [&](QIODevice& out, QString* writeErr) -> bool {

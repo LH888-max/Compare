@@ -776,7 +776,7 @@ bool StructuredTreePanel::mergeSelected(bool leftToRight)
         return false;
     }
     undoStack_.append(snapshot);
-    if (undoStack_.size() > 64) undoStack_.removeFirst();
+    if (undoStack_.size() > 20) undoStack_.removeFirst();
     redoStack_.clear();
     if (leftToRight) rightDirty_ = true;
     else leftDirty_ = true;
@@ -796,6 +796,7 @@ void StructuredTreePanel::undo()
 {
     if (undoStack_.isEmpty()) return;
     redoStack_.append(HistoryEntry{leftDoc_, rightDoc_, leftDirty_, rightDirty_});
+    if (redoStack_.size() > 20) redoStack_.removeFirst();
     HistoryEntry prev = undoStack_.takeLast();
     leftDoc_ = std::move(prev.leftDoc);
     rightDoc_ = std::move(prev.rightDoc);
@@ -810,6 +811,7 @@ void StructuredTreePanel::redo()
 {
     if (redoStack_.isEmpty()) return;
     undoStack_.append(HistoryEntry{leftDoc_, rightDoc_, leftDirty_, rightDirty_});
+    if (undoStack_.size() > 20) undoStack_.removeFirst();
     HistoryEntry next = redoStack_.takeLast();
     leftDoc_ = std::move(next.leftDoc);
     rightDoc_ = std::move(next.rightDoc);

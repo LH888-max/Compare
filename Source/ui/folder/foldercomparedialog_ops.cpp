@@ -9,11 +9,17 @@ namespace {
 
 bool splitVirtualArchivePath(const QString& path, QString* archOut, QString* innerOut)
 {
-    const int bang = path.indexOf(QLatin1Char('!'));
-    if (bang <= 0 || bang + 1 >= path.size()) return false;
-    if (archOut) *archOut = path.left(bang);
-    if (innerOut) *innerOut = path.mid(bang + 1);
-    return true;
+    int bang = path.indexOf(QLatin1Char('!'));
+    while (bang > 0 && bang + 1 < path.size()) {
+        const QString candidate = path.left(bang);
+        if (QFileInfo(candidate).isFile() && archivewriter::isWritableArchivePath(candidate)) {
+            if (archOut) *archOut = candidate;
+            if (innerOut) *innerOut = path.mid(bang + 1);
+            return true;
+        }
+        bang = path.indexOf(QLatin1Char('!'), bang + 1);
+    }
+    return false;
 }
 
 bool resolveTargetArchiveInRoot(const QString& rootDir,
@@ -130,6 +136,15 @@ void FolderCompareDialog::startCopy(bool toRight)
         }
         plan.operations.append(operation);
     }
+    if (!archiveOps.isEmpty() && !plan.operations.isEmpty()) {
+        QMessageBox::warning(
+            this,
+            text("不支持混合选择"),
+            text("当前同时选中了普通文件（%1 项）和压缩包内部条目（%2 项）。请分开选择后再执行复制，以免遗漏条目。")
+                .arg(plan.operations.size())
+                .arg(archiveOps.size()));
+        return;
+    }
     if (!archiveOps.isEmpty() && plan.operations.isEmpty()) {
         const auto answer = QMessageBox::question(
             this,
@@ -180,7 +195,11 @@ void FolderCompareDialog::startCopy(bool toRight)
             [this, errBox, okCount](const comparetask::AsyncTaskOutcome& out) {
                 setRunning(false);
                 progressBar_->setRange(0, 1000);
-                if (!out.ok && !out.canceled) {
+                if (out.canceled) {
+                    statusLabel_->setText(text("已取消压缩包条目写入。"));
+                    return;
+                }
+                if (!out.ok) {
                     QMessageBox::warning(this, text("压缩包写入失败"), out.error);
                     statusLabel_->setText(text("压缩包写入失败：") + out.error);
                     return;

@@ -519,10 +519,44 @@ void TextCompareDialog::copyCurrentInlineSegment(bool leftToRight)
     const QString replacement = leftToRight
         ? (hasA ? textA.mid(rA.start, rA.length) : QString())
         : (hasB ? textB.mid(rB.start, rB.length) : QString());
-    const int dstStart = leftToRight
-        ? (hasB ? rB.start : qBound(0, rA.start, targetBlock.text().size()))
-        : (hasA ? rA.start : qBound(0, rB.start, targetBlock.text().size()));
-    const int dstLen = leftToRight ? (hasB ? rB.length : 0) : (hasA ? rA.length : 0);
+    const bool leftToRightInsertion = leftToRight && hasA && !hasB;
+    const bool rightToLeftInsertion = !leftToRight && hasB && !hasA;
+    int dstStart = 0;
+    int dstLen = 0;
+    if (leftToRight) {
+        if (hasB) {
+            dstStart = rB.start;
+            dstLen = rB.length;
+        } else if (leftToRightInsertion) {
+            // Derive insertion position in B from preceding equal span after previous range.
+            int prevEndA = 0;
+            int prevEndB = 0;
+            if (segIdx > 0 && segIdx - 1 < inl.rangesA.size()) {
+                prevEndA = inl.rangesA.at(segIdx - 1).start + inl.rangesA.at(segIdx - 1).length;
+            }
+            if (segIdx > 0 && segIdx - 1 < inl.rangesB.size()) {
+                prevEndB = inl.rangesB.at(segIdx - 1).start + inl.rangesB.at(segIdx - 1).length;
+            }
+            dstStart = qBound(0, prevEndB + qMax(0, rA.start - prevEndA), targetBlock.text().size());
+            dstLen = 0;
+        }
+    } else {
+        if (hasA) {
+            dstStart = rA.start;
+            dstLen = rA.length;
+        } else if (rightToLeftInsertion) {
+            int prevEndA = 0;
+            int prevEndB = 0;
+            if (segIdx > 0 && segIdx - 1 < inl.rangesA.size()) {
+                prevEndA = inl.rangesA.at(segIdx - 1).start + inl.rangesA.at(segIdx - 1).length;
+            }
+            if (segIdx > 0 && segIdx - 1 < inl.rangesB.size()) {
+                prevEndB = inl.rangesB.at(segIdx - 1).start + inl.rangesB.at(segIdx - 1).length;
+            }
+            dstStart = qBound(0, prevEndA + qMax(0, rB.start - prevEndB), targetBlock.text().size());
+            dstLen = 0;
+        }
+    }
 
     const int safeStart = qBound(0, dstStart, targetBlock.text().size());
     const int safeEnd = qBound(safeStart, safeStart + dstLen, targetBlock.text().size());
@@ -710,6 +744,9 @@ void TextCompareDialog::toggleStructuredTreeMode(bool enabled)
                 if (structuredTreeToggleAction_) { QSignalBlocker b(structuredTreeToggleAction_); structuredTreeToggleAction_->setChecked(true); }
                 return;
             }
+        } else if (choice == QMessageBox::Discard) {
+            structuredTreePanel_->clear();
+            emit inlineDirtyChanged(hasUnsavedChanges());
         }
     }
 
@@ -743,7 +780,8 @@ bool TextCompareDialog::reloadStructuredTree()
     if (inlineEditing_ && alignController_) {
         leftRaw = alignController_->realText(false);
         rightRaw = alignController_->realText(true);
-    } else if (!inlineLeftSnapshot_.text.isEmpty() || !inlineRightSnapshot_.text.isEmpty()) {
+    } else if (!inlineLeftSnapshot_.text.isEmpty() && inlineLeftSnapshot_.path == leftPath
+               && inlineRightSnapshot_.path == rightPath) {
         leftRaw = inlineLeftSnapshot_.text;
         rightRaw = inlineRightSnapshot_.text;
     } else if (!leftPath.isEmpty() && !rightPath.isEmpty()) {
@@ -813,10 +851,15 @@ bool TextCompareDialog::saveStructuredTreeSide(bool rightSide)
     snapshot->text = serialized;
     structuredTreeSaved_ = true;
     structuredTreePanel_->markSideSaved(rightSide);
+    if (TextPreviewEdit* editor = rightSide ? rightPreview_ : leftPreview_) {
+        if (editor->document()) {
+            editor->document()->setModified(false);
+        }
+    }
     if (rightSide) rightMetadataLabel_->setText(fileMetadataText(comparedRightPath_));
     else leftMetadataLabel_->setText(fileMetadataText(comparedLeftPath_));
     emit inlineDirtyChanged(hasUnsavedChanges());
-    statusLabel_->setText(sideName + text("结构化文件已保留原编码安全保存。"));
+    statusLabel_->setText(sideName + text("结构化文件已保留原编码安全保存（注：树形重写会规范化格式）。"));
     return true;
 }
 

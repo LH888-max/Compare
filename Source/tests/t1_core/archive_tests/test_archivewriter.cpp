@@ -217,6 +217,56 @@ int main(int argc, char* argv[])
         QVector<archivecompare::ArchiveEntry> afterDel;
         require(archivecompare::listArchiveEntries(tgzPath, &afterDel, &err) && afterDel.size() == 1,
                 "remaining entry count in .tar.gz should be 1 after delete");
+
+        // v7.0.0-4 regression: preserve ./-prefixed TAR entries and case-sensitive names
+        const QString dotTarPath = temp.filePath(QStringLiteral("dot_prefix.tar"));
+        {
+            auto makeHeader = [](const char* name, quint64 size) {
+                QByteArray hdr(512, '\0');
+                const int n = static_cast<int>(strlen(name));
+                memcpy(hdr.data(), name, static_cast<size_t>(n));
+                memcpy(hdr.data() + 100, "0000644\0", 8);
+                memcpy(hdr.data() + 108, "0000000\0", 8);
+                memcpy(hdr.data() + 116, "0000000\0", 8);
+                const QByteArray sz = QByteArray::number(size, 8).rightJustified(11, '0');
+                memcpy(hdr.data() + 124, sz.constData(), 11);
+                memcpy(hdr.data() + 136, "00000000000\0", 12);
+                memset(hdr.data() + 148, ' ', 8);
+                hdr[156] = '0';
+                memcpy(hdr.data() + 257, "ustar", 6);
+                hdr[263] = '0';
+                hdr[264] = '0';
+                quint64 sum = 0;
+                for (int i = 0; i < 512; ++i) sum += static_cast<unsigned char>(hdr[i]);
+                const QByteArray cs = QByteArray::number(sum, 8).rightJustified(6, '0');
+                memcpy(hdr.data() + 148, cs.constData(), 6);
+                hdr[154] = '\0';
+                hdr[155] = ' ';
+                return hdr;
+            };
+            QFile tf(dotTarPath);
+            if (require(tf.open(QIODevice::WriteOnly), "create ./-prefixed tar fixture")) {
+                const QByteArray p1("keep dot A");
+                const QByteArray p2("keep dot B");
+                const QByteArray p3("drop me");
+                tf.write(makeHeader("./alpha.txt", static_cast<quint64>(p1.size())));
+                tf.write(p1);
+                tf.write(QByteArray(512 - p1.size(), '\0'));
+                tf.write(makeHeader("./Alpha.txt", static_cast<quint64>(p2.size())));
+                tf.write(p2);
+                tf.write(QByteArray(512 - p2.size(), '\0'));
+                tf.write(makeHeader("./remove.txt", static_cast<quint64>(p3.size())));
+                tf.write(p3);
+                tf.write(QByteArray(512 - p3.size(), '\0'));
+                tf.write(QByteArray(1024, '\0'));
+                tf.close();
+            }
+        }
+        require(archivewriter::deleteEntryFromArchive(dotTarPath, QStringLiteral("remove.txt"), false, &err),
+                "delete single entry from ./-prefixed TAR should succeed");
+        QVector<archivecompare::ArchiveEntry> afterDotDel;
+        require(archivecompare::listArchiveEntries(dotTarPath, &afterDotDel, &err) && afterDotDel.size() == 2,
+                "./-prefixed and case-sensitive TAR entries must NOT be silently dropped");
     }
 
     if (g_failures == 0) {

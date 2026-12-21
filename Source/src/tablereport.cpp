@@ -261,6 +261,13 @@ QString buildTableReportHtml(const QString& leftPath,
         for (int i = 0; i < maxEqEmit; ++i) {
             emitRow(result.equalRows.at(i), QStringLiteral("eq"));
         }
+        if (result.equalRows.size() > maxEqEmit) {
+            s << QStringLiteral("<tr class=\"eq\" data-k=\"eq\"><td colspan=\"8\" style=\"text-align:center;color:var(--muted)\">%1</td></tr>")
+                     .arg(htmlreport2::escape(
+                         text("（相同行仅展示前 %1 行，其余 %2 行已省略以保证浏览器流畅打开）")
+                             .arg(maxEqEmit)
+                             .arg(result.equalRows.size() - maxEqEmit)));
+        }
     }
     s << QStringLiteral("</tbody></table></div>");
     shell.bodyHtml = body;

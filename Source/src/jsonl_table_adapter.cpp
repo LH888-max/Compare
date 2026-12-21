@@ -15,6 +15,7 @@
 #include <QLocale>
 #include <QStringList>
 
+#include <charconv>
 #include <cmath>
 
 namespace {
@@ -94,20 +95,99 @@ private:
     bool eof_ = false;
 };
 
-bool hasLongDigitRun(const QByteArray& line)
+bool needsSemanticJsonParse(const QByteArray& line)
 {
     int digits = 0;
+    bool hasExp = false;
     const char* data = line.constData();
     const int size = line.size();
     for (int i = 0; i < size; ++i) {
         const unsigned char c = static_cast<unsigned char>(data[i]);
         if (c >= '0' && c <= '9') {
             if (++digits >= 16) return true;
-        } else {
+        } else if (c == '.' && digits > 0) {
+            continue;
+        } else if ((c == 'e' || c == 'E') && digits > 0) {
+            hasExp = true;
+            if (digits >= 14) return true;
             digits = 0;
+        } else {
+            if (hasExp && digits >= 14) return true;
+            digits = 0;
+            hasExp = false;
         }
     }
     return false;
+}
+
+void appendJsonStringEscaped(const QString& s, QString* out)
+{
+    out->append(QLatin1Char('"'));
+    for (const QChar ch : s) {
+        const ushort u = ch.unicode();
+        switch (u) {
+        case '"': out->append(QLatin1String("\\\"")); break;
+        case '\\': out->append(QLatin1String("\\\\")); break;
+        case '\b': out->append(QLatin1String("\\b")); break;
+        case '\f': out->append(QLatin1String("\\f")); break;
+        case '\n': out->append(QLatin1String("\\n")); break;
+        case '\r': out->append(QLatin1String("\\r")); break;
+        case '\t': out->append(QLatin1String("\\t")); break;
+        default:
+            if (u < 0x20u) {
+                out->append(QStringLiteral("\\u%1").arg(u, 4, 16, QLatin1Char('0')));
+            } else {
+                out->append(ch);
+            }
+            break;
+        }
+    }
+    out->append(QLatin1Char('"'));
+}
+
+void appendCompactSemanticJson(const semantic::Node& node, QString* out, int depth = 0)
+{
+    if (depth > 64 || out->size() > tablecompare::kMaxGridCellChars + 64) {
+        out->append(QLatin1String("null"));
+        return;
+    }
+    switch (node.kind) {
+    case semantic::Node::Null:
+        out->append(QLatin1String("null"));
+        break;
+    case semantic::Node::Bool:
+        out->append(node.boolVal ? QLatin1String("true") : QLatin1String("false"));
+        break;
+    case semantic::Node::Number:
+        out->append(node.textVal);
+        break;
+    case semantic::Node::String:
+        appendJsonStringEscaped(node.textVal, out);
+        break;
+    case semantic::Node::Array:
+        out->append(QLatin1Char('['));
+        for (int i = 0; i < node.children.size(); ++i) {
+            if (i > 0) out->append(QLatin1Char(','));
+            appendCompactSemanticJson(node.children.at(i), out, depth + 1);
+            if (out->size() > tablecompare::kMaxGridCellChars + 64) break;
+        }
+        out->append(QLatin1Char(']'));
+        break;
+    case semantic::Node::Object:
+        out->append(QLatin1Char('{'));
+        for (int i = 0; i < node.entries.size(); ++i) {
+            if (i > 0) out->append(QLatin1Char(','));
+            appendJsonStringEscaped(node.entries.at(i).first, out);
+            out->append(QLatin1Char(':'));
+            appendCompactSemanticJson(node.entries.at(i).second, out, depth + 1);
+            if (out->size() > tablecompare::kMaxGridCellChars + 64) break;
+        }
+        out->append(QLatin1Char('}'));
+        break;
+    default:
+        appendJsonStringEscaped(semantic::formatNodeSummary(node), out);
+        break;
+    }
 }
 
 QString formatJsonValue(const QJsonValue& value)
@@ -123,6 +203,11 @@ QString formatJsonValue(const QJsonValue& value)
         if (std::isfinite(d) && std::trunc(d) == d
             && d >= -9007199254740992.0 && d <= 9007199254740992.0) {
             return QString::number(value.toInteger());
+        }
+        char buf[64];
+        const auto [ptr, ec] = std::to_chars(buf, buf + sizeof(buf), d);
+        if (ec == std::errc{}) {
+            return QString::fromLatin1(buf, static_cast<qsizetype>(ptr - buf));
         }
         return QLocale::c().toString(d, 'g', 15);
     }
@@ -149,15 +234,10 @@ QString formatSemanticNode(const semantic::Node& node)
     case semantic::Node::String:
         return node.textVal;
     default: {
-        semantic::Document tmpDoc;
-        tmpDoc.format = textcompare::StructuredFormat::Json;
-        tmpDoc.ok = true;
-        tmpDoc.root = node;
         QString out;
-        if (semantic::serializeJsonDocument(tmpDoc, &out)) {
-            return out.simplified();
-        }
-        return semantic::formatNodeSummary(node);
+        out.reserve(128);
+        appendCompactSemanticJson(node, &out, 0);
+        return out;
     }
     }
 }
@@ -337,7 +417,7 @@ bool convertToTsv(const QString& jsonlPath,
 
                 // Preserve exact 64-bit / arbitrary-precision number lexemes via semantic JSON parser.
                 bool usedSemantic = false;
-                if (hasLongDigitRun(trimmed)) {
+                if (needsSemanticJsonParse(trimmed)) {
                     semantic::Document sdoc;
                     if (semantic::parseJsonDocument(QString::fromUtf8(trimmed), &sdoc) && sdoc.ok) {
                         usedSemantic = true;
@@ -400,7 +480,7 @@ bool convertToTsv(const QString& jsonlPath,
         nullptr,
         &writeErr);
 
-    if (!ok && error && error->isEmpty()) {
+    if (!ok && error && error->isEmpty() && !(shouldCancel && shouldCancel())) {
         *error = writeErr.isEmpty() ? text("转换 JSONL 表格失败。") : writeErr;
     }
     return ok;

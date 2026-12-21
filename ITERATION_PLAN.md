@@ -1,6 +1,6 @@
-# Compare 对比大师 — 迭代路线图（v6.7.0–v6.9.0）
+# Compare 对比大师 — 迭代路线图（v6.7.0–v7.0.0）
 
-更新日期：2026-12-20 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前正式基线：**v6.9.0**（构建号 `20261220_211000`，Tag `v6.9.0`） · 工程规则：[AGENTS.md](AGENTS.md) · 完整历史变更见 [CHANGELOG.md](CHANGELOG.md)
+更新日期：2026-12-21 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前正式基线：**v7.0.0**（构建号 `20261221_105000`，Tag `v7.0.0`） · 工程规则：[AGENTS.md](AGENTS.md) · 完整历史变更见 [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
@@ -55,7 +55,7 @@
 | **v6.9.0-3** | **表格固定宽度切分、剪贴板表格直比、超大 CSV 流式提速与文档/基线刷新**<br/>`bfc_algorithms` / `bfc_ui_table` / `bfc_shell` / `docs` | ① **固定宽度（Fixed-Width）列切分**：支持自定义列宽或自动空白列探测切分纯文本报表并持久化会话；<br/>② **剪贴板表格直比**：支持左右直接粘贴 TSV/CSV/Excel 选区进入双栏电子表格网格对比；<br/>③ **超大 CSV（100 MB+ / 50 万行）低内存提速** + 联网扩充真实 Fixed-Width / 大 CSV 样本入 `_real_samples/01_table`；<br/>④ 修正 `README.md` 历史版本文案残留，重跑并刷新 `PERFORMANCE_BASELINE.md` 性能基线。 | L1（核心+`table`） | 已完成本地提交（表格 3/3 CTest + `_real_samples/01_table` 37/37 + 50 万行 CSV `4.68s` + 4GB/5万文件性能基线已刷新） |
 | **v6.9.0-4** | **全量对抗审计、BC5 双边实窗复验、长稳压测与 L2 发版**<br/>全模块 L2 | 独立对抗审计（清零 3 P0 + 6 P1 + 6 P2 + 2 会话白名单）+ 多标签 25 轮长稳压测 + `_real_samples/` 全库覆盖 + 100%/150% 实窗与 BC5 双边对照 + 空树清洁构建、`gate.ps1 -Mode Full & RevertCheck`、Inno Setup 封包、clean-PATH 验机、合并 `main` 打 Tag `v6.9.0` 推双远端。 | L2 | 已完成 |
 
-### v7.0.0 — 从追平迈向全面反超 Beyond Compare 5（L1×3 → L2，进行中）
+### v7.0.0 — 从追平迈向全面反超 Beyond Compare 5（L1×3 → L2，已完成）
 
 > 战略定位：**先补齐 BC5 最后 5% 高频手感细节（含文本中央 18px 拖条/单滚动条/路径栏联动、底部详情栏就地编辑与词级采纳、文件夹展开 ZIP 写入与 TAR/TAR.GZ 原子可写），再以原生结构化语义对比、JSONL/SQLite 现代格式、交互式 HTML 报告 2.0 与会话分组树全面反超 BC5**。
 
@@ -64,7 +64,7 @@
 | **v7.0.0-1** | **BC5 最后 5% 高频手感细节 + 归档/文件夹融合写入 + 大文件瘦身**<br/>`bfc_algorithms` / `bfc_ui_text` / `bfc_ui_folder` / `bfc_ui_viewers` / `bfc_shell` | ① **文本分隔条与底部详情升级**：18px 中央差异连接桥嵌柄拖动 + 隐藏左栏冗余垂直滚动条 + 顶部路径栏联动 + 二进制假拖条清理（已完成 `a66cfe9`）；底部当前行上下对齐详情栏升级为**支持就地编辑与词级局部采纳**；<br/>② **TAR / TAR.GZ 原子可写 + 文件夹展开 ZIP 跨侧写入**：在 `archivewriter` 补齐无外部依赖的 TAR / TAR.GZ 原子读写（防路径穿越、原文件无损回滚），并支持文件夹比较中对已展开 ZIP 归档跨侧更新/删除条目；<br/>③ **历史大文件瘦身**：拆分逼近 `1200` 行红线的 `tablecomparer.cpp` 与 `comparewindow_navigation.cpp`。 | L1（核心+`text`+`folder`+`viewers`+`shell`） | 已完成本地提交（6/6 核心+UI+壳层 CTest 全绿，333 生产文件 100% ≤ 1200 行） |
 | **v7.0.0-2** | **反超点 ①：原生结构化语义对比（JSON / YAML / TOML / XML / INI）**<br/>`bfc_algorithms` / `bfc_ui_text` | 原生结构化树形语义对比模式（可与纯文本一键切换）：忽略键顺序与无意义格式、按 JSONPath/XPath 精准定位增删改节点，支持按节点/子树一键 L↔R 合并并合法原编码原子回写。 | L1（核心+`text`） | 已完成本地提交（58/58 CTest + `gate.ps1` Full 全绿，8/8 真实样本 16/16 文件往返通过） |
 | **v7.0.0-3** | **反超点 ②：JSONL/SQLite 现代格式 + 交互式 HTML 报告 2.0 + 会话分组树**<br/>`bfc_algorithms` / `bfc_application` / `bfc_ui_table` / `bfc_shell` | ① 表格新增 **JSONL (NDJSON)** 与 **SQLite (`.db`/`.sqlite`)** 多表只读直比；<br/>② 升级单文件离线**交互式 HTML 报告 2.0**（浅/深色切换、折叠相同行、搜索过滤、差异跳转条与一键复制）；<br/>③ 主页/侧边栏新增**多级文件夹分组会话树**（分类/置顶/搜索/批量打开）。 | L1（核心+`table`+`shell`） | 已完成本地提交（58/58 CTest + `gate.ps1` Full 全绿，12/12 真实 JSONL/NDJSON/SQLite/HTML2.0 样本与实屏验收通过） |
-| **v7.0.0-4** | **全量对抗审计、BC5 双边实窗复验、长稳压测与 `v7.0.0` L2 发版**<br/>全模块 L2 | 联网扩充 JSONL/SQLite/复杂 YAML/TAR.GZ 真实样本入 `_real_samples/` + 独立对抗审计 + 多标签 25 轮长稳压测 + 全库 100% 覆盖 + 100%/150% 物理实窗与 BC5 双边对照 + 空树清洁构建、`gate.ps1 -Mode Full & RevertCheck`、Inno Setup 封包、clean-PATH 验机、合并 `main` 打 Tag `v7.0.0` 推双远端。 | L2 | 待启动 |
+| **v7.0.0-4** | **全量对抗审计、BC5 双边实窗复验、长稳压测与 `v7.0.0` L2 发版**<br/>全模块 L2 | 联网扩充 JSONL/SQLite/复杂 YAML/TAR.GZ 真实样本入 `_real_samples/` + 独立对抗审计 + 多标签 25 轮长稳压测 + 全库 100% 覆盖 + 100%/150% 物理实窗与 BC5 双边对照 + 空树清洁构建、`gate.ps1 -Mode Full & RevertCheck`、Inno Setup 封包、clean-PATH 验机、合并 `main` 打 Tag `v7.0.0` 推双远端。 | L2 | 已完成（L2 门禁 58/58、`RevertCheck`、21/21 新真实样本 + 25/25 长稳 + `2582×1390` 实窗/BC5 对照与正式封包全绿） |
 
 ---
 
@@ -84,6 +84,7 @@
 | **v6.7.0** | `v6.7.0` | `.bfcpatch` v2、表格多工作表/`.xlsm`/`.ods`/高级容差、语法规则/词级 Diff/PDF 中文提取、真双向同步与 BC5 双边审计 P0/P1 清零 | 已发布 |
 | **v6.8.0** | `v6.8.0` | 原生 `IExplorerCommand` 右键扩展（ClassicCom + 可选 SparseMsix）、`@script.txt` 批处理自动化脚本引擎、CLI `--folder-sync`/`--folder-merge` 与 XML/JUnit/SARIF/JSON 报告、原子可写 ZIP 归档 | 已发布 |
 | **v6.9.0** | `v6.9.0` | 文件夹对齐覆盖/批量 Touch、外部文件转换器、26 语言词法与正则捕获组替换、Git/IDE 一键集成、`@script.txt` 2.0、`.bfcconfig` 便携配置包、表格固定宽度/剪贴板直比与 50 万行超大 CSV 提速 | 已发布 |
+| **v7.0.0** | `v7.0.0` | 文本 18px 中央分隔条与就地详情词级采纳、原子可写 TAR/TAR.GZ、原生结构化树形语义对比（JSON/YAML/TOML/XML/INI）、JSONL/SQLite 现代格式、交互式 HTML 报告 2.0 与多级会话分组树 | 已发布 |
 
 ---
 

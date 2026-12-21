@@ -445,8 +445,6 @@ bool parseXmlDocument(const QString& input, Document* docOut)
     docRoot.kind = Node::XmlElement;
     docRoot.key = QStringLiteral("#document");
 
-    QVector<Node*> stack;
-    stack.append(&docRoot);
     int depth = 0;
 
     // Keep track of indices inside parents instead of raw pointers because QVector reallocates

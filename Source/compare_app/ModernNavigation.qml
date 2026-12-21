@@ -49,7 +49,7 @@ Rectangle {
     property string selectedFolderFilter: ""
     property var collapsedFolders: ({})
     readonly property var savedFolders: {
-        let seen = {}
+        let seen = Object.create(null)
         let out = []
         for (let i = 0; i < savedSessions.length; ++i) {
             const f = savedSessions[i].folder ? String(savedSessions[i].folder) : "默认"
@@ -81,7 +81,7 @@ Rectangle {
         }
 
         // Build multi-level folder tree
-        const rootNode = { name: "", path: "", children: {}, order: [], sessions: [] }
+        const rootNode = { name: "", path: "", children: Object.create(null), order: [], sessions: [] }
         for (let i = 0; i < list.length; ++i) {
             const e = list[i]
             const folderPath = e.folder ? String(e.folder) : "默认"
@@ -92,7 +92,7 @@ Rectangle {
                 const seg = parts[d]
                 acc = acc.length > 0 ? (acc + "/" + seg) : seg
                 if (!cur.children[seg]) {
-                    cur.children[seg] = { name: seg, path: acc, children: {}, order: [], sessions: [] }
+                    cur.children[seg] = { name: seg, path: acc, children: Object.create(null), order: [], sessions: [] }
                     cur.order.push(seg)
                 }
                 cur = cur.children[seg]
