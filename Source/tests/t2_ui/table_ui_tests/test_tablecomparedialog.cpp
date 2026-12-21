@@ -713,10 +713,20 @@ int main(int argc, char* argv[])
         waitIdle(scrollDlg);
         auto* sLeft = scrollDlg.findChild<QTableView*>(QStringLiteral("tableGridLeft"));
         auto* sSource = scrollDlg.findChild<QLabel*>(QStringLiteral("tableSourceInfo"));
+        auto* nextDiffColBtn = scrollDlg.findChild<QToolButton*>(QStringLiteral("tableGridNextDiffCol"));
+        auto* prevDiffColBtn = scrollDlg.findChild<QToolButton*>(QStringLiteral("tableGridPrevDiffCol"));
         failures += !require(
             sLeft && sLeft->horizontalScrollBar()->value() == 0
                 && sSource && !sSource->text().isEmpty(),
             "jumping to first difference must preserve horizontal scroll so row-number and key columns stay visible");
+        failures += !require(
+            nextDiffColBtn && nextDiffColBtn->isVisible() && prevDiffColBtn && !prevDiffColBtn->isVisible(),
+            "wide table with off-screen changed column should show right-side diff-column jump indicator");
+        nextDiffColBtn->click();
+        QApplication::processEvents();
+        failures += !require(
+            sLeft->horizontalScrollBar()->value() > 0,
+            "clicking off-screen diff-column jump button must scroll horizontally to the differing column");
         failures += !require(
             scrollDlg.setPrimaryKeyColumn(2, false)
                 && scrollDlg.setAdditionalKeyColumn(3, true, false)

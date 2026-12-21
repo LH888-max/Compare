@@ -31,6 +31,7 @@ public:
     void clearResults();
     void setFilter(int filter);
     void setSearchText(const QString& keyword);
+    void setHighlightNullToken(bool enabled);
     void setBusy(bool busy);
 
     int rowCount() const;
@@ -45,6 +46,8 @@ public:
     void resetColumnLayout();
 
     QList<int> differenceRows() const;
+    QList<int> offscreenDiffColumns(bool rightOfViewport) const;
+    bool jumpToDiffColumn(int direction);
     bool selectRow(int visualRow, bool focusChangedColumn = false);
     void selectFirstDifference();
     void selectNextDifference();
@@ -60,6 +63,7 @@ public:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 signals:
     void cellEditRequested(bool rightSide,
@@ -84,6 +88,7 @@ private:
     void applySampledRowHeights();
     void syncOverview();
     void syncOverviewViewport();
+    void updateOffscreenDiffColumns();
 
     std::shared_ptr<TableGridDataset> dataset_;
     TableGridModel* leftModel_;
@@ -92,6 +97,8 @@ private:
     QToolButton* copyCellRtoLButton_;
     QToolButton* copyRowLtoRButton_;
     QToolButton* copyRowRtoLButton_;
+    QToolButton* prevDiffColButton_ = nullptr;
+    QToolButton* nextDiffColButton_ = nullptr;
     QLabel* editHintLabel_;
     QFrame* errorBanner_;
     QLabel* errorBannerLabel_;

@@ -73,7 +73,7 @@
 | 批次 | 主题与模块归属 | 核心交付 | 门禁 | 状态 |
 | --- | --- | --- | --- | --- |
 | **v7.1.0-1** | **结构化语义对比 2.0**<br/>`bfc_algorithms` / `bfc_ui_text` | 注释与原格式保留的 Span/行级回写（JSON/JSONC/YAML/TOML/INI，附写前二次解析语义验证与诚实回退）；多文档 YAML 切分/标签识别/无损槽位切换与保存；增量快照 `HistoryBatch` 撤销/重做（100 步）；防索引偏移的多选节点合并；JSONC 未闭合块注释、XML 混合内容空白/DTD 往返、`#comment/#pi/#dtd` 索引定位、INI 行内注释与未闭合节头加固；拆分 `semanticdiffmodel.{h,cpp}` / `structured_patch.cpp` / `structured_history.cpp`。 | L1（核心+`text`） | 已完成本地提交（58/58 CTest + `RevertCheck` + 18/18 真实结构化样本全绿） |
-| **v7.1.0-2** | **现代数据格式 2.0**<br/>`bfc_algorithms` / `bfc_infrastructure` / `bfc_ui_table` / `bfc_ui_folder` | SQLite 长连接游标缓存、`NULL` 与 `""` 区分、`.db` 魔数嗅探防误路由、整库 DDL Schema 差异总览、宽表离屏差异列指示/跳转、文件夹归档批量原子写回。 | L1（核心+`table`+`folder`） | 待启动 |
+| **v7.1.0-2** | **现代数据格式 2.0**<br/>`bfc_algorithms` / `bfc_infrastructure` / `bfc_ui_table` / `bfc_ui_folder` | SQLite 长连接游标缓存、`NULL` 与 `""` 区分、`.db` 魔数嗅探防误路由、整库 DDL Schema 差异总览、宽表离屏差异列指示/跳转、文件夹归档批量原子写回。 | L1（核心+`table`+`folder`） | 已完成本地提交（58/58 CTest + 双 `RevertCheck` + 20/20 真实 SQLite/JSONL/ZIP 样本全绿） |
 | **v7.1.0-3** | **视觉 QA P2 清零与细节打磨**<br/>`bfc_ui_table` / `bfc_ui_viewers` / `bfc_ui_text` / `bfc_infrastructure` | JSONL/SQLite 动态底部编辑提示、多表页签彩色差异圆点、归档状态栏格式准确文案（去 `.tar.gz` 下 `ZIP CRC32`）、展开归档提取按钮防省略号、可选紧凑文本元信息条、Windows 会话文件夹/置顶键路径归一化哈希。 | L1（`table`+`viewers`+`text`） | 待启动 |
 | **v7.1.0-4** | **全量验收与 `v7.1.0` L2 发版**<br/>全模块 L2 | 独立对抗审查 + 全库真实样本回归 + 100%/150% 物理实窗复验 + 空树清洁构建、`gate.ps1 -Mode Full & RevertCheck`、Inno Setup 封包、clean-PATH 验机、合并 `main` 打 Tag `v7.1.0` 推双远端。 | L2 | 待启动 |
 

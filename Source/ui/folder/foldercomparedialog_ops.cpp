@@ -163,31 +163,84 @@ void FolderCompareDialog::startCopy(bool toRight)
             [archiveOps, errBox, okCount](const std::atomic_bool& cancel,
                                           const comparetask::AsyncTaskHost::ProgressReporter&) {
                 comparetask::AsyncTaskOutcome out;
+                QHash<QString, QVector<VirtualArchiveCopyOp>> byDestArchive;
+                QStringList destOrder;
+                QVector<VirtualArchiveCopyOp> extractOnly;
                 for (const VirtualArchiveCopyOp& op : archiveOps) {
+                    if (op.dstIsArchive) {
+                        const QString key = QFileInfo(op.dstPath).absoluteFilePath().toLower();
+                        if (!byDestArchive.contains(key)) destOrder.append(key);
+                        byDestArchive[key].append(op);
+                    } else if (op.srcIsArchive) {
+                        extractOnly.append(op);
+                    }
+                }
+                for (const VirtualArchiveCopyOp& op : extractOnly) {
                     if (cancel.load(std::memory_order_acquire)) {
                         out.canceled = true;
                         return out;
                     }
                     QString err;
-                    bool ok = false;
-                    if (op.srcIsArchive && op.dstIsArchive) {
-                        ok = archivewriter::copyEntryBetweenArchives(
-                            op.srcPath, op.srcInner, op.dstPath, op.dstInner, &err);
-                    } else if (!op.srcIsArchive && op.dstIsArchive) {
-                        ok = archivewriter::addLocalFileToArchive(
-                            op.dstPath, op.srcPath, op.dstInner, &err);
-                    } else if (op.srcIsArchive && !op.dstIsArchive) {
-                        QDir().mkpath(QFileInfo(op.dstPath).absolutePath());
-                        ok = archivecompare::extractEntry(
-                            op.srcPath, op.srcInner, op.dstPath, 512ull * 1024ull * 1024ull, &err);
-                    }
-                    if (!ok) {
+                    QDir().mkpath(QFileInfo(op.dstPath).absolutePath());
+                    if (!archivecompare::extractEntry(
+                            op.srcPath, op.srcInner, op.dstPath, 512ull * 1024ull * 1024ull, &err)) {
                         *errBox = err.isEmpty() ? text("写入压缩包条目失败：") + op.relPath : err;
                         out.ok = false;
                         out.error = *errBox;
                         return out;
                     }
                     ++(*okCount);
+                }
+                // Batch all writes per destination archive into a single atomic modifyArchive call.
+                for (const QString& key : destOrder) {
+                    if (cancel.load(std::memory_order_acquire)) {
+                        out.canceled = true;
+                        return out;
+                    }
+                    const QVector<VirtualArchiveCopyOp>& group = byDestArchive.value(key);
+                    const QString dstPath = group.first().dstPath;
+                    QTemporaryDir tempDir;
+                    QVector<archivewriter::WriteOperation> batchOps;
+                    batchOps.reserve(group.size());
+                    int tempIdx = 0;
+                    for (const VirtualArchiveCopyOp& op : group) {
+                        if (cancel.load(std::memory_order_acquire)) {
+                            out.canceled = true;
+                            return out;
+                        }
+                        archivewriter::WriteOperation wop;
+                        wop.kind = archivewriter::WriteOperation::PutFile;
+                        wop.entryPath = op.dstInner;
+                        if (op.srcIsArchive) {
+                            if (!tempDir.isValid()) {
+                                *errBox = text("无法创建临时解压目录。");
+                                out.ok = false;
+                                out.error = *errBox;
+                                return out;
+                            }
+                            const QString extracted = tempDir.filePath(QStringLiteral("entry_%1.bin").arg(tempIdx++));
+                            QString err;
+                            if (!archivecompare::extractEntry(
+                                    op.srcPath, op.srcInner, extracted, 512ull * 1024ull * 1024ull, &err)) {
+                                *errBox = err.isEmpty() ? text("写入压缩包条目失败：") + op.relPath : err;
+                                out.ok = false;
+                                out.error = *errBox;
+                                return out;
+                            }
+                            wop.localSourcePath = extracted;
+                        } else {
+                            wop.localSourcePath = op.srcPath;
+                        }
+                        batchOps.append(wop);
+                    }
+                    QString err;
+                    if (!archivewriter::modifyArchive(dstPath, batchOps, &err)) {
+                        *errBox = err.isEmpty() ? text("写入压缩包条目失败：") + dstPath : err;
+                        out.ok = false;
+                        out.error = *errBox;
+                        return out;
+                    }
+                    *okCount += group.size();
                 }
                 out.ok = true;
                 return out;
@@ -302,18 +355,34 @@ void FolderCompareDialog::startSelectedOperations(folderoperation::OperationType
             [archiveDeletes, okCount](const std::atomic_bool& cancel,
                                       const comparetask::AsyncTaskHost::ProgressReporter&) {
                 comparetask::AsyncTaskOutcome out;
+                QHash<QString, QPair<QString, QVector<archivewriter::WriteOperation>>> byArchive;
+                QStringList order;
                 for (const auto& pair : archiveDeletes) {
+                    const QString key = QFileInfo(pair.first).absoluteFilePath().toLower();
+                    if (!byArchive.contains(key)) {
+                        order.append(key);
+                        byArchive.insert(key, {pair.first, {}});
+                    }
+                    archivewriter::WriteOperation wop;
+                    wop.kind = archivewriter::WriteOperation::DeletePath;
+                    wop.entryPath = pair.second;
+                    wop.deleteDirectoryPrefix = false;
+                    byArchive[key].second.append(wop);
+                }
+                // Batch all deletions per archive into a single atomic modifyArchive call.
+                for (const QString& key : order) {
                     if (cancel.load(std::memory_order_acquire)) {
                         out.canceled = true;
                         return out;
                     }
+                    const auto& entry = byArchive.value(key);
                     QString err;
-                    if (!archivewriter::deleteEntryFromArchive(pair.first, pair.second, false, &err)) {
+                    if (!archivewriter::modifyArchive(entry.first, entry.second, &err)) {
                         out.ok = false;
                         out.error = err;
                         return out;
                     }
-                    ++(*okCount);
+                    *okCount += entry.second.size();
                 }
                 out.ok = true;
                 return out;

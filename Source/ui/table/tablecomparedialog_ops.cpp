@@ -8,6 +8,7 @@
 #include "htmltableparser.h"
 #include "pairedresultview.h"
 #include "printbus.h"
+#include "sqlite_table_adapter.h"
 #include "tableadapter.h"
 #include "tablereport.h"
 #include "xlsx_table_adapter.h"
@@ -784,6 +785,18 @@ void TableCompareDialog::refreshSheetTabs()
         sheetTabs_->setTabToolTip(i, tip);
         sheetTabs_->setTabTextColor(i, differs ? QColor(209, 67, 67) : palette().color(QPalette::WindowText));
     }
+    if (sheetRuns_.size() == pairs.size() + 1) {
+        const SheetRun& srun = sheetRuns_.last();
+        const bool differs = !srun.result.ok || !srun.result.equal || srun.result.progress.differencesFound > 0;
+        QString label = sqlitecompare::schemaTabName();
+        if (!srun.result.ok) label.prepend(text("! "));
+        else if (differs) label.prepend(text("● "));
+        const int idx = sheetTabs_->addTab(label);
+        sheetTabs_->setTabToolTip(idx, srun.result.ok
+            ? text("整库 DDL 结构差异（表/视图/索引/触发器）：%1 处").arg(srun.result.progress.differencesFound)
+            : srun.result.error);
+        sheetTabs_->setTabTextColor(idx, differs ? QColor(209, 67, 67) : palette().color(QPalette::WindowText));
+    }
     int active = -1;
     if (activeSheetRun_ >= 0 && activeSheetRun_ < sheetTabs_->count()) {
         active = activeSheetRun_;
@@ -930,6 +943,10 @@ bool TableCompareDialog::showSheetRun(int index)
         xlsxSheetCombo_->setEnabled(xlsxSheetCombo_->currentData().isValid());
         rightSheetCombo_->setEnabled(rightSheetCombo_->currentData().isValid());
     }
+    if (gridView_) {
+        gridView_->setHighlightNullToken(
+            sqlitecompare::isSqlitePath(lastLeftPath_) || sqlitecompare::isSqlitePath(lastRightPath_));
+    }
     if (run.result.ok) {
         if (gridView_) gridView_->clearWriteError();
         pairedResults_->setEmptyText(text("尚未开始比较"));
@@ -967,6 +984,9 @@ bool TableCompareDialog::selectWorkbookSheet(int index)
     if (busy()) return false;
     if (leftSheets_.isEmpty() || rightSheets_.isEmpty()) return false;
     const auto pairs = xlsxcompare::sheetPairs(leftSheets_, rightSheets_);
+    if (index == pairs.size() && sheetRuns_.size() == pairs.size() + 1) {
+        return showSheetRun(index);
+    }
     if (index < 0 || index >= pairs.size()) return false;
     const auto& pair = pairs.at(index);
     if (sheetRuns_.size() == pairs.size()) {
@@ -1035,6 +1055,7 @@ bool TableCompareDialog::startWorkbookCompare(const tablecompare::TableCompareOp
         [leftPath, rightPath, base, pairs, payload](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter& report) {
+            sqlitecompare::ConnectionScope sqliteScope;
             constexpr quint64 kMaxEditableBytes = 64ull * 1024ull * 1024ull;
             if (QFileInfo(leftPath).size() <= static_cast<qint64>(kMaxEditableBytes)) {
                 atomicwriter::captureSnapshot(leftPath, &payload->leftSnap, nullptr, kMaxEditableBytes);
@@ -1106,6 +1127,21 @@ bool TableCompareDialog::startWorkbookCompare(const tablecompare::TableCompareOp
                 report(done * 1000 / pairs.size(), 1000,
                        text("正在比较工作表 %1/%2：%3").arg(done).arg(pairs.size())
                            .arg(pair.left.isEmpty() ? pair.right : pair.left));
+            }
+            if (!canceled.load(std::memory_order_acquire)
+                && sqlitecompare::isSqlitePath(leftPath) && sqlitecompare::isSqlitePath(rightPath)) {
+                SheetRun srun;
+                srun.leftSheet = sqlitecompare::schemaTabName();
+                srun.rightSheet = sqlitecompare::schemaTabName();
+                srun.options = base;
+                srun.options.leftSheetName = srun.leftSheet;
+                srun.options.rightSheetName = srun.rightSheet;
+                srun.options.xlsxSheetName = srun.leftSheet;
+                srun.options.hasHeader = true;
+                QString schemaErr;
+                srun.result = sqlitecompare::buildSchemaDiffResult(leftPath, rightPath, &schemaErr);
+                if (srun.result.ok) any = true;
+                payload->runs.append(srun);
             }
             comparetask::AsyncTaskOutcome out;
             out.ok = any && !payload->runs.isEmpty();

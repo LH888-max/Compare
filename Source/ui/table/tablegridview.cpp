@@ -69,8 +69,17 @@ TableGridView::TableGridView(QWidget* parent)
     copyRowRtoLButton_->setObjectName(QStringLiteral("tableGridCopyRowRtoL"));
     copyRowRtoLButton_->setText(text("← 复制整行"));
     copyRowRtoLButton_->setToolTip(text("将右侧当前行所有映射列写回左侧对应行"));
+    prevDiffColButton_ = new QToolButton(this);
+    prevDiffColButton_->setObjectName(QStringLiteral("tableGridPrevDiffCol"));
+    prevDiffColButton_->setToolTip(text("横向滚动到当前行左侧视口外的差异列"));
+    prevDiffColButton_->setVisible(false);
+    nextDiffColButton_ = new QToolButton(this);
+    nextDiffColButton_->setObjectName(QStringLiteral("tableGridNextDiffCol"));
+    nextDiffColButton_->setToolTip(text("横向滚动到当前行右侧视口外的差异列"));
+    nextDiffColButton_->setVisible(false);
     for (QToolButton* btn : {copyCellLtoRButton_, copyCellRtoLButton_,
-                             copyRowLtoRButton_, copyRowRtoLButton_}) {
+                             copyRowLtoRButton_, copyRowRtoLButton_,
+                             prevDiffColButton_, nextDiffColButton_}) {
         btn->setProperty("compactAction", true);
         btn->setEnabled(false);
     }
@@ -80,6 +89,8 @@ TableGridView::TableGridView(QWidget* parent)
     actionLayout->addWidget(copyCellRtoLButton_);
     actionLayout->addWidget(copyRowLtoRButton_);
     actionLayout->addWidget(copyRowRtoLButton_);
+    actionLayout->addWidget(prevDiffColButton_);
+    actionLayout->addWidget(nextDiffColButton_);
     actionLayout->addStretch(1);
     actionLayout->addWidget(editHintLabel_);
 
@@ -148,12 +159,14 @@ TableGridView::TableGridView(QWidget* parent)
         syncingScroll_ = true;
         rightView_->horizontalScrollBar()->setValue(val);
         syncingScroll_ = false;
+        updateOffscreenDiffColumns();
     });
     connect(rightView_->horizontalScrollBar(), &QScrollBar::valueChanged, this, [this](int val) {
         if (syncingScroll_) return;
         syncingScroll_ = true;
         leftView_->horizontalScrollBar()->setValue(val);
         syncingScroll_ = false;
+        updateOffscreenDiffColumns();
     });
 
     connect(leftView_->horizontalHeader(), &QHeaderView::sectionResized,
@@ -197,6 +210,12 @@ TableGridView::TableGridView(QWidget* parent)
     connect(copyRowRtoLButton_, &QToolButton::clicked, this, [this]() {
         const int r = currentRow();
         if (r >= 0) emit copyRowRequested(r, false);
+    });
+    connect(prevDiffColButton_, &QToolButton::clicked, this, [this]() {
+        jumpToDiffColumn(-1);
+    });
+    connect(nextDiffColButton_, &QToolButton::clicked, this, [this]() {
+        jumpToDiffColumn(1);
     });
 }
 
@@ -261,6 +280,12 @@ bool TableGridView::eventFilter(QObject* watched, QEvent* event)
         }
     }
     return QWidget::eventFilter(watched, event);
+}
+
+void TableGridView::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    updateOffscreenDiffColumns();
 }
 
 void TableGridView::setResults(const QVector<tablecompare::TableDifference>& differences,
@@ -348,6 +373,14 @@ void TableGridView::setSearchText(const QString& keyword)
     applySampledRowHeights();
     syncOverview();
     updateActionButtons();
+}
+
+void TableGridView::setHighlightNullToken(bool enabled)
+{
+    if (dataset_->highlightNullToken == enabled) return;
+    dataset_->highlightNullToken = enabled;
+    leftView_->viewport()->update();
+    rightView_->viewport()->update();
 }
 
 void TableGridView::setBusy(bool busy)
@@ -514,6 +547,95 @@ QList<int> TableGridView::differenceRows() const
     return list;
 }
 
+QList<int> TableGridView::offscreenDiffColumns(bool rightOfViewport) const
+{
+    QList<int> out;
+    const tablecompare::TableDifference* diff = dataset_->rowAt(currentRow());
+    if (!diff || diff->kind == tablecompare::Equal || diff->changedColumns.isEmpty()) {
+        return out;
+    }
+    const int vpWidth = leftView_->viewport()->width();
+    if (vpWidth <= 0) {
+        return out;
+    }
+    QList<int> sorted(diff->changedColumns.cbegin(), diff->changedColumns.cend());
+    std::sort(sorted.begin(), sorted.end());
+    for (int dataCol : sorted) {
+        const int col = dataCol + 1;
+        if (col < 1 || col >= leftModel_->columnCount() || leftView_->isColumnHidden(col)) {
+            continue;
+        }
+        const int colLeft = leftView_->columnViewportPosition(col);
+        const int colRight = colLeft + leftView_->columnWidth(col);
+        if (rightOfViewport) {
+            if (colLeft >= vpWidth - 4) {
+                out.append(dataCol);
+            }
+        } else {
+            if (colRight <= 4) {
+                out.append(dataCol);
+            }
+        }
+    }
+    return out;
+}
+
+bool TableGridView::jumpToDiffColumn(int direction)
+{
+    const int row = currentRow();
+    if (row < 0) return false;
+    const QList<int> cols = offscreenDiffColumns(direction > 0);
+    if (cols.isEmpty()) return false;
+    const int dataCol = direction > 0 ? cols.first() : cols.last();
+    const int targetCol = dataCol + 1;
+    syncingSelection_ = true;
+    const QModelIndex lIdx = leftModel_->index(row, targetCol);
+    const QModelIndex rIdx = rightModel_->index(row, targetCol);
+    leftView_->setCurrentIndex(lIdx);
+    rightView_->setCurrentIndex(rIdx);
+    leftView_->scrollTo(lIdx, QAbstractItemView::PositionAtCenter);
+    rightView_->scrollTo(rIdx, QAbstractItemView::PositionAtCenter);
+    syncingSelection_ = false;
+    updateActionButtons();
+    return true;
+}
+
+void TableGridView::updateOffscreenDiffColumns()
+{
+    if (!prevDiffColButton_ || !nextDiffColButton_) return;
+    const QList<int> leftCols = offscreenDiffColumns(false);
+    const QList<int> rightCols = offscreenDiffColumns(true);
+    const auto formatNames = [this](const QList<int>& cols) {
+        QStringList names;
+        for (int c : cols) names.append(dataset_->headerFor(c, false));
+        return names;
+    };
+    if (leftCols.isEmpty()) {
+        prevDiffColButton_->setVisible(false);
+        prevDiffColButton_->setEnabled(false);
+    } else {
+        const QStringList names = formatNames(leftCols);
+        prevDiffColButton_->setText(leftCols.size() == 1
+            ? text("← 差异列 %1").arg(names.first().left(12))
+            : text("← %1 个差异列").arg(leftCols.size()));
+        prevDiffColButton_->setToolTip(text("左侧视口外差异列：") + names.join(QStringLiteral("、")));
+        prevDiffColButton_->setEnabled(!dataset_->busy);
+        prevDiffColButton_->setVisible(true);
+    }
+    if (rightCols.isEmpty()) {
+        nextDiffColButton_->setVisible(false);
+        nextDiffColButton_->setEnabled(false);
+    } else {
+        const QStringList names = formatNames(rightCols);
+        nextDiffColButton_->setText(rightCols.size() == 1
+            ? text("差异列 %1 →").arg(names.first().left(12))
+            : text("%1 个差异列 →").arg(rightCols.size()));
+        nextDiffColButton_->setToolTip(text("右侧视口外差异列：") + names.join(QStringLiteral("、")));
+        nextDiffColButton_->setEnabled(!dataset_->busy);
+        nextDiffColButton_->setVisible(true);
+    }
+}
+
 bool TableGridView::selectRow(int visualRow, bool focusChangedColumn)
 {
     if (visualRow < 0 || visualRow >= dataset_->rows.size()) return false;
@@ -655,6 +777,7 @@ void TableGridView::updateActionButtons()
     copyCellRtoLButton_->setEnabled(canRtoL);
     copyRowLtoRButton_->setEnabled(canRowLtoR);
     copyRowRtoLButton_->setEnabled(canRowRtoL);
+    updateOffscreenDiffColumns();
 }
 
 void TableGridView::copySelectionToClipboard(QTableView* view) const

@@ -1,6 +1,7 @@
 #include "tableadapter.h"
 #include "htmltableparser.h"
 #include "jsonl_table_adapter.h"
+#include "sqlite_table_adapter.h"
 #include "xlsx_table_adapter.h"
 
 #include <QElapsedTimer>
@@ -44,6 +45,7 @@ tablecompare::TableCompareResult TableFileComparer::compare(
     const bool rightJsonl = jsonlcompare::isJsonlPath(rightPath);
     const bool leftXlsx = xlsxcompare::isSpreadsheetPath(leftPath);
     const bool rightXlsx = xlsxcompare::isSpreadsheetPath(rightPath);
+    sqlitecompare::ConnectionScope sqliteScope;
     const char rawLeftDelim = options.delimiter;
     const char rawRightDelim = options.delimiterB != 0 ? options.delimiterB : options.delimiter;
     char leftDelim = rawLeftDelim;

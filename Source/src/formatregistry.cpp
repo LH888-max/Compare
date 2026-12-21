@@ -281,6 +281,24 @@ bool looksLikeLocalTextFile(const QString& path)
     return controlBytes * 20 <= sample.size();
 }
 
+bool looksLikeSqliteFile(const QString& path)
+{
+    const QFileInfo info(path);
+    if (!info.exists()) {
+        // Non-existent paths (e.g. rule probes) keep extension-based routing.
+        return true;
+    }
+    if (!info.isFile() || info.size() < 16) {
+        return false;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+    static const QByteArray kSqliteMagic("SQLite format 3\0", 16);
+    return file.read(16) == kSqliteMagic;
+}
+
 QString classifySingleFile(const QString& path,
                            const QVector<formatregistry::Rule>& configuredRules,
                            const QVector<formatregistry::Rule>& defaults)
@@ -321,8 +339,9 @@ QString classifySingleFile(const QString& path,
             || ext == QLatin1String("ods") || ext == QLatin1String("csv")
             || ext == QLatin1String("tsv") || ext == QLatin1String("tab")
             || ext == QLatin1String("jsonl") || ext == QLatin1String("ndjson")
-            || ext == QLatin1String("sqlite") || ext == QLatin1String("sqlite3")
-            || ext == QLatin1String("db"))) {
+            || ((ext == QLatin1String("sqlite") || ext == QLatin1String("sqlite3")
+                 || ext == QLatin1String("db"))
+                && looksLikeSqliteFile(path)))) {
         return QStringLiteral("table");
     }
     if (!suppressedWorkflows.contains(QStringLiteral("image"))

@@ -26,6 +26,7 @@ struct TableGridDataset {
     int dataColumnCount = 0;
     bool leftEditable = false;
     bool rightEditable = false;
+    bool highlightNullToken = false;
     bool busy = false;
     int filter = 0;
     QString searchText;

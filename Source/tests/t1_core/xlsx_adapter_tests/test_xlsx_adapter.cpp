@@ -22,6 +22,13 @@
 #include <iostream>
 #include <memory>
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace {
 
 bool require(bool condition, const char* message)
@@ -825,6 +832,96 @@ int main(int argc, char* argv[])
                                  && serr.contains(QStringLiteral("SQLite")),
                              "non-SQLite .db file should be rejected with clear diagnostic");
     }
+
+#ifdef Q_OS_WIN
+    // v7.1.0-2: SQLite NULL vs "" distinction, ConnectionScope cursor reuse + Windows unlock,
+    // and whole-DB DDL schema diff overview.
+    {
+        struct SqliteHandle;
+        using OpenFn = int (*)(const char*, SqliteHandle**, int, const char*);
+        using ExecFn = int (*)(SqliteHandle*, const char*, void*, void*, char**);
+        using CloseFn = int (*)(SqliteHandle*);
+        using FreeFn = void (*)(void*);
+        HMODULE mod = LoadLibraryExW(L"winsqlite3.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (mod) {
+            auto openFn = reinterpret_cast<OpenFn>(GetProcAddress(mod, "sqlite3_open_v2"));
+            auto execFn = reinterpret_cast<ExecFn>(GetProcAddress(mod, "sqlite3_exec"));
+            auto closeFn = reinterpret_cast<CloseFn>(GetProcAddress(mod, "sqlite3_close"));
+            auto freeFn = reinterpret_cast<FreeFn>(GetProcAddress(mod, "sqlite3_free"));
+            if (openFn && execFn && closeFn && freeFn) {
+                const auto buildDb = [&](const QString& path, const char* sql) -> bool {
+                    SqliteHandle* db = nullptr;
+                    const QByteArray u = path.toUtf8();
+                    if (openFn(u.constData(), &db, 6 /* READWRITE|CREATE */, nullptr) != 0 || !db) {
+                        if (db) closeFn(db);
+                        return false;
+                    }
+                    char* errMsg = nullptr;
+                    const int rc = execFn(db, sql, nullptr, nullptr, &errMsg);
+                    if (errMsg) freeFn(errMsg);
+                    closeFn(db);
+                    return rc == 0;
+                };
+                const QString db1 = directory.filePath(QStringLiteral("v710_1.sqlite"));
+                const QString db2 = directory.filePath(QStringLiteral("v710_2.sqlite"));
+                failures += !require(
+                    buildDb(db1,
+                            "CREATE TABLE items(id INTEGER PRIMARY KEY, note TEXT);"
+                            "INSERT INTO items VALUES(1, NULL);"
+                            "INSERT INTO items VALUES(2, '');"
+                            "INSERT INTO items VALUES(3, 'hello');"
+                            "CREATE TABLE only_left(k INTEGER);")
+                        && buildDb(db2,
+                                   "CREATE TABLE items(id INTEGER PRIMARY KEY, note TEXT, extra INTEGER);"
+                                   "INSERT INTO items VALUES(1, '', 0);"
+                                   "INSERT INTO items VALUES(2, NULL, 0);"
+                                   "INSERT INTO items VALUES(3, 'hello', 0);"
+                                   "CREATE INDEX idx_items_extra ON items(extra);"
+                                   "CREATE VIEW v_items AS SELECT id, note FROM items;"),
+                    "creating SQLite v7.1.0-2 fixture DBs should succeed");
+                {
+                    sqlitecompare::ConnectionScope scope;
+                    QStringList row1, row2, row3;
+                    QString rerr;
+                    failures += !require(
+                        sqlitecompare::readRow(db1, QStringLiteral("items"), 2, 2, &row1, &rerr)
+                            && sqlitecompare::readRow(db1, QStringLiteral("items"), 3, 2, &row2, &rerr)
+                            && sqlitecompare::readRow(db1, QStringLiteral("items"), 4, 2, &row3, &rerr)
+                            && row1.size() == 2 && row2.size() == 2 && row3.size() == 2
+                            && row1.at(1) == sqlitecompare::nullDisplayToken()
+                            && row2.at(1).isEmpty()
+                            && row3.at(1) == QStringLiteral("hello"),
+                        "SQLite readRow inside ConnectionScope must distinguish SQL NULL from empty string");
+                    const QString tsv1 = directory.filePath(QStringLiteral("v710_1.tsv"));
+                    const QString tsv2 = directory.filePath(QStringLiteral("v710_2.tsv"));
+                    failures += !require(
+                        sqlitecompare::convertTableToTsv(db1, QStringLiteral("items"), tsv1, &rerr)
+                            && sqlitecompare::convertTableToTsv(db2, QStringLiteral("items"), tsv2, &rerr),
+                        "convertTableToTsv should succeed inside ConnectionScope");
+                    const QString text1 = readTextFile(tsv1);
+                    const QString text2 = readTextFile(tsv2);
+                    failures += !require(
+                        text1.contains(QStringLiteral("1\t<NULL>"))
+                            && text2.contains(QStringLiteral("2\t<NULL>")),
+                        "SQLite TSV export must emit <NULL> for NULL and empty field for empty string");
+
+                    QString derr;
+                    const auto schemaDiffs = sqlitecompare::diffSchemas(db1, db2, &derr);
+                    failures += !require(
+                        derr.isEmpty() && schemaDiffs.size() == 4,
+                        "diffSchemas must detect modified table, left-only table, added index, and added view");
+                    const auto schemaRes = sqlitecompare::buildSchemaDiffResult(db1, db2, &derr);
+                    failures += !require(
+                        schemaRes.ok && !schemaRes.equal && schemaRes.differences.size() == 4,
+                        "buildSchemaDiffResult must produce a valid non-equal TableCompareResult");
+                }
+                // After ConnectionScope exits, Windows file locks must be completely released.
+                failures += !require(QFile::remove(db1) && QFile::remove(db2),
+                                     "ConnectionScope destructor must release Windows SQLite file locks");
+            }
+        }
+    }
+#endif
 
     return failures == 0 ? 0 : 1;
 }
