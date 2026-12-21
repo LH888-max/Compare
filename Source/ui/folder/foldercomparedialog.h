@@ -156,6 +156,8 @@ public:
     Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
     void setSyncFocusedMode(bool enabled);
     bool isSyncFocusedMode() const { return syncFocusedMode_; }
+    QVector<foldercompare::AlignmentOverrideRule> alignmentOverrides() const { return alignmentOverrides_; }
+    void setAlignmentOverrides(const QVector<foldercompare::AlignmentOverrideRule>& rules);
     Q_INVOKABLE int selectNewer(bool rightSide);
     Q_INVOKABLE int selectOrphans(bool rightSide);
     Q_INVOKABLE bool setSubfolderAsBase(const QString& dirRel);
@@ -199,6 +201,7 @@ private slots:
     void renameSelectedLeft();
     void renameSelectedRight();
     void touchSelected();
+    void editAlignmentOverrides();
     void saveSnapshot(bool rightSide);
     void loadSnapshot(bool rightSide);
     void syncSuggested();
@@ -271,6 +274,7 @@ private:
     QCheckBox* rulesStructuredCheck_ = nullptr;
     QLineEdit* rulesIgnoreRegexEdit_ = nullptr;
     QCheckBox* expandArchivesCheck_;
+    QPushButton* alignOverridesButton_ = nullptr;
     QSpinBox* modifiedTimeToleranceSpin_;
     FolderFilterBar* filterBar_ = nullptr;
     QLineEdit* quickFilterEdit_;
@@ -335,6 +339,7 @@ private:
     comparetask::AsyncTaskHost* snapshotTaskHost_ = nullptr;
     std::unique_ptr<QTemporaryDir> virtualExtractDir_;
     QVector<foldercompare::FolderEntry> entries_;
+    QVector<foldercompare::AlignmentOverrideRule> alignmentOverrides_;
     QString leftRoot_;
     QString rightRoot_;
     QString pendingPostRefreshStatus_;

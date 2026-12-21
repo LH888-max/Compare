@@ -1,6 +1,8 @@
 #include "foldercomparedialog_internal.h"
+#include "folderalignoverridedialog.h"
 #include "folderincremental.h"
 #include "folderpatch.h"
+#include "foldertouchdialog.h"
 #include "textrulepresets.h"
 
 #include <QFileDialog>
@@ -257,89 +259,122 @@ void FolderCompareDialog::renameSelected(bool onRight)
                        true);
 }
 
+void FolderCompareDialog::setAlignmentOverrides(
+    const QVector<foldercompare::AlignmentOverrideRule>& rules)
+{
+    alignmentOverrides_ = rules;
+    if (alignOverridesButton_) {
+        int enabledCount = 0;
+        for (const auto& r : alignmentOverrides_) {
+            if (r.enabled && !r.leftPattern.trimmed().isEmpty() && !r.rightTemplate.trimmed().isEmpty()) {
+                ++enabledCount;
+            }
+        }
+        alignOverridesButton_->setText(
+            enabledCount > 0
+                ? text("对齐覆盖规则 (%1)...").arg(enabledCount)
+                : text("对齐覆盖规则..."));
+    }
+}
+
+void FolderCompareDialog::editAlignmentOverrides()
+{
+    if (busy()) return;
+    FolderAlignOverrideDialog dlg(alignmentOverrides_, this);
+    if (dlg.exec() != QDialog::Accepted) return;
+    setAlignmentOverrides(dlg.rules());
+    emit inputsChanged();
+    if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+        startCompare();
+    }
+}
+
 void FolderCompareDialog::touchSelected()
 {
     if (busy()) return;
     const QVector<int> indices = selectedIndices();
-    if (indices.isEmpty()) {
-        QMessageBox::information(this, text("修改时间"), text("请先选择至少一个文件。"));
+    int fileCount = 0;
+    for (int idx : indices) {
+        if (idx >= 0 && idx < entries_.size() && !entries_.at(idx).isDirectory) ++fileCount;
+    }
+    if (fileCount == 0) {
+        QMessageBox::information(this, text("修改时间戳与属性"), text("请先选择至少一个文件条目（目录本身不支持批量修改时间戳）。"));
         return;
     }
 
-    QDialog dlg(this);
-    dlg.setWindowTitle(text("修改文件时间戳 (Touch)"));
-    auto* lay = new QVBoxLayout(&dlg);
-    auto* infoLbl = new QLabel(text("已选 %1 个条目，请选择修改方式：").arg(indices.size()), &dlg);
-    auto* rbNow = new QRadioButton(text("设为当前时间（双侧存在的文件）"), &dlg);
-    auto* rbCopyL2R = new QRadioButton(text("复制左侧时间到右侧 (A → B)"), &dlg);
-    auto* rbCopyR2L = new QRadioButton(text("复制右侧时间到左侧 (B → A)"), &dlg);
-    auto* rbCustom = new QRadioButton(text("设为指定时间："), &dlg);
-    auto* dtEdit = new QDateTimeEdit(QDateTime::currentDateTime(), &dlg);
-    dtEdit->setDisplayFormat(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
-    dtEdit->setCalendarPopup(true);
-    dtEdit->setEnabled(false);
-    rbNow->setChecked(true);
-    connect(rbCustom, &QRadioButton::toggled, dtEdit, &QDateTimeEdit::setEnabled);
-
-    lay->addWidget(infoLbl);
-    lay->addWidget(rbNow);
-    lay->addWidget(rbCopyL2R);
-    lay->addWidget(rbCopyR2L);
-    auto* customRow = new QHBoxLayout;
-    customRow->addWidget(rbCustom);
-    customRow->addWidget(dtEdit, 1);
-    lay->addLayout(customRow);
-
-    auto* btnRow = new QHBoxLayout;
-    btnRow->addStretch();
-    auto* okBtn = new QPushButton(text("应用"), &dlg);
-    auto* cancelBtn = new QPushButton(text("取消"), &dlg);
-    okBtn->setDefault(true);
-    connect(okBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
-    connect(cancelBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
-    btnRow->addWidget(okBtn);
-    btnRow->addWidget(cancelBtn);
-    lay->addLayout(btnRow);
-
+    FolderTouchDialog dlg(fileCount, this);
     if (dlg.exec() != QDialog::Accepted) return;
+    const FolderTouchOptions opts = dlg.options();
+    if (opts.timeAction == FolderTouchOptions::TimeAction::Keep
+        && opts.readOnlyAction == FolderTouchOptions::ReadOnlyAction::Keep) {
+        return;
+    }
 
     int updated = 0;
     QStringList errors;
+    QStringList touchedRels;
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-    const qint64 customMs = dtEdit->dateTime().toMSecsSinceEpoch();
+    const bool affectLeft = opts.sideScope != FolderTouchOptions::SideScope::RightOnly;
+    const bool affectRight = opts.sideScope != FolderTouchOptions::SideScope::LeftOnly;
+
+    const auto applyToPath = [&](const QString& path, bool applyTime, qint64 targetMs) -> bool {
+        if (path.isEmpty()) return false;
+        bool changed = false;
+        QString err;
+        // Clear read-only before touching timestamp if user requested ClearReadOnly.
+        if (opts.readOnlyAction == FolderTouchOptions::ReadOnlyAction::ClearReadOnly) {
+            if (foldercompare::setFileReadOnly(path, false, &err)) changed = true;
+            else errors << err;
+        }
+        if (applyTime) {
+            if (foldercompare::touchFile(path, targetMs, &err)) changed = true;
+            else errors << err;
+        }
+        if (opts.readOnlyAction == FolderTouchOptions::ReadOnlyAction::SetReadOnly) {
+            if (foldercompare::setFileReadOnly(path, true, &err)) changed = true;
+            else errors << err;
+        }
+        return changed;
+    };
+
     for (int idx : indices) {
         if (idx < 0 || idx >= entries_.size()) continue;
         const foldercompare::FolderEntry& e = entries_.at(idx);
         if (e.isDirectory) continue;
-        QString err;
-        if (rbCopyL2R->isChecked()) {
+        bool entryChanged = false;
+        if (opts.timeAction == FolderTouchOptions::TimeAction::CopyLeftToRight) {
             if (!e.leftPath.isEmpty() && !e.rightPath.isEmpty() && e.leftModifiedMs >= 0) {
-                if (foldercompare::touchFile(e.rightPath, e.leftModifiedMs, &err)) ++updated;
-                else errors << err;
+                if (applyToPath(e.rightPath, true, e.leftModifiedMs)) { ++updated; entryChanged = true; }
             }
-        } else if (rbCopyR2L->isChecked()) {
+        } else if (opts.timeAction == FolderTouchOptions::TimeAction::CopyRightToLeft) {
             if (!e.leftPath.isEmpty() && !e.rightPath.isEmpty() && e.rightModifiedMs >= 0) {
-                if (foldercompare::touchFile(e.leftPath, e.rightModifiedMs, &err)) ++updated;
-                else errors << err;
+                if (applyToPath(e.leftPath, true, e.rightModifiedMs)) { ++updated; entryChanged = true; }
             }
         } else {
-            const qint64 targetMs = rbCustom->isChecked() ? customMs : nowMs;
-            if (!e.leftPath.isEmpty()) {
-                if (foldercompare::touchFile(e.leftPath, targetMs, &err)) ++updated;
-                else errors << err;
+            const bool applyTime = (opts.timeAction != FolderTouchOptions::TimeAction::Keep);
+            const qint64 targetMs = (opts.timeAction == FolderTouchOptions::TimeAction::SetCustom)
+                ? opts.customMs : nowMs;
+            if (affectLeft && !e.leftPath.isEmpty()) {
+                if (applyToPath(e.leftPath, applyTime, targetMs)) { ++updated; entryChanged = true; }
             }
-            if (!e.rightPath.isEmpty()) {
-                if (foldercompare::touchFile(e.rightPath, targetMs, &err)) ++updated;
-                else errors << err;
+            if (affectRight && !e.rightPath.isEmpty()) {
+                if (applyToPath(e.rightPath, applyTime, targetMs)) { ++updated; entryChanged = true; }
             }
+        }
+        if (entryChanged && e.rightRelativePath.isEmpty()) {
+            touchedRels.append(e.relativePath);
         }
     }
     if (!errors.isEmpty()) {
-        QMessageBox::warning(this, text("部分时间修改失败"), errors.mid(0, 5).join(QLatin1Char('\n')));
+        QMessageBox::warning(this, text("部分时间戳/属性修改失败"), errors.mid(0, 5).join(QLatin1Char('\n')));
     }
     if (updated > 0) {
-        pendingPostRefreshStatus_ = text("已修改 %1 个文件的时间戳").arg(updated);
-        startCompare();
+        pendingPostRefreshStatus_ = text("已更新 %1 个文件的时间戳/属性").arg(updated);
+        if (!touchedRels.isEmpty() && alignmentOverrides_.isEmpty() && touchedRels.size() <= 200) {
+            refreshRelativePaths(touchedRels, {});
+        } else {
+            startCompare();
+        }
     }
 }
 
@@ -620,6 +655,7 @@ foldercompare::FolderCompareOptions FolderCompareDialog::buildCurrentCompareOpti
             rulesIgnoreRegexEdit_->text());
     }
     options.expandArchives = expandArchivesCheck_->isChecked();
+    options.alignmentOverrides = alignmentOverrides_;
     options.modifiedTimeToleranceSeconds = modifiedTimeToleranceSpin_->value();
     options.includePatterns = splitPatterns(includeEdit_->text());
     options.excludePatterns = splitPatterns(excludeEdit_->text());

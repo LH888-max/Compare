@@ -1,5 +1,6 @@
 #include "tableadapter.h"
 #include "htmltableparser.h"
+#include "jsonl_table_adapter.h"
 #include "xlsx_table_adapter.h"
 
 #include <QElapsedTimer>
@@ -39,6 +40,8 @@ tablecompare::TableCompareResult TableFileComparer::compare(
     tablecompare::TableCompareOptions options = inputOptions;
     const bool leftHtml = htmltable::isHtmlPath(leftPath);
     const bool rightHtml = htmltable::isHtmlPath(rightPath);
+    const bool leftJsonl = jsonlcompare::isJsonlPath(leftPath);
+    const bool rightJsonl = jsonlcompare::isJsonlPath(rightPath);
     const bool leftXlsx = xlsxcompare::isSpreadsheetPath(leftPath);
     const bool rightXlsx = xlsxcompare::isSpreadsheetPath(rightPath);
     const char rawLeftDelim = options.delimiter;
@@ -47,7 +50,7 @@ tablecompare::TableCompareResult TableFileComparer::compare(
     char rightDelim = rawRightDelim;
 
     QTemporaryDir tempDir;
-    if ((leftXlsx || rightXlsx || leftHtml || rightHtml) && !tempDir.isValid()) {
+    if ((leftXlsx || rightXlsx || leftHtml || rightHtml || leftJsonl || rightJsonl) && !tempDir.isValid()) {
         result.error = QStringLiteral("无法创建表格转换临时目录。");
         return result;
     }
@@ -104,6 +107,14 @@ tablecompare::TableCompareResult TableFileComparer::compare(
         }
         leftDelim = '\t';
         options.leftSheetName = leftSheet;
+    } else if (leftJsonl) {
+        leftPath = tempDir.filePath(QStringLiteral("left.tsv"));
+        if (!jsonlcompare::convertToTsv(left_, leftPath, &error, xlsxCancel)) {
+            if (isCanceled()) result.canceled = true;
+            else result.error = error;
+            return result;
+        }
+        leftDelim = '\t';
     } else if (leftHtml) {
         leftPath = tempDir.filePath(QStringLiteral("left.tsv"));
         htmltable::ParseOptions htmlOpts;
@@ -139,6 +150,14 @@ tablecompare::TableCompareResult TableFileComparer::compare(
         }
         rightDelim = '\t';
         options.rightSheetName = rightSheet;
+    } else if (rightJsonl) {
+        rightPath = tempDir.filePath(QStringLiteral("right.tsv"));
+        if (!jsonlcompare::convertToTsv(right_, rightPath, &error, xlsxCancel)) {
+            if (isCanceled()) result.canceled = true;
+            else result.error = error;
+            return result;
+        }
+        rightDelim = '\t';
     } else if (rightHtml) {
         rightPath = tempDir.filePath(QStringLiteral("right.tsv"));
         htmltable::ParseOptions htmlOpts;

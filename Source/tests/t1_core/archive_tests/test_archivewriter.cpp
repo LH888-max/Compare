@@ -165,6 +165,110 @@ int main(int argc, char* argv[])
         }
     }
 
+    // 4. v7.0.0-1: Atomic TAR & TAR.GZ write (Chinese names, >100-byte GNU LongLink, delete, cross-format ZIP <-> TAR.GZ)
+    {
+        require(archivewriter::isWritableArchivePath(QStringLiteral("a.zip"))
+                    && archivewriter::isWritableArchivePath(QStringLiteral("a.tar"))
+                    && archivewriter::isWritableArchivePath(QStringLiteral("a.tar.gz"))
+                    && archivewriter::isWritableArchivePath(QStringLiteral("a.tgz"))
+                    && !archivewriter::isWritableArchivePath(QStringLiteral("a.7z")),
+                "isWritableArchivePath should accept zip/tar/tar.gz/tgz and reject 7z");
+
+        const QString tarPath = temp.filePath(QStringLiteral("sample.tar"));
+        const QString tgzPath = temp.filePath(QStringLiteral("sample.tar.gz"));
+        const QString longName = QStringLiteral("very/deep/nested/directory/structure/for/gnu/longlink/verification/")
+                                 + QStringLiteral("long_filename_exceeding_one_hundred_bytes_中文报告_v700.txt");
+        QString err;
+
+        archivewriter::WriteOperation t1;
+        t1.kind = archivewriter::WriteOperation::PutBytes;
+        t1.entryPath = QStringLiteral("docs/中文说明.txt");
+        t1.payload = QByteArray("hello tar chinese");
+        archivewriter::WriteOperation t2;
+        t2.kind = archivewriter::WriteOperation::PutBytes;
+        t2.entryPath = longName;
+        t2.payload = QByteArray("long path payload");
+
+        require(archivewriter::modifyArchive(tarPath, {t1, t2}, &err),
+                "create .tar with Chinese and >100-byte GNU LongLink entries");
+        require(archivewriter::modifyArchive(tgzPath, {t1, t2}, &err),
+                "create .tar.gz with Chinese and >100-byte GNU LongLink entries");
+
+        QVector<archivecompare::ArchiveEntry> tgzEntries;
+        require(archivecompare::listArchiveEntries(tgzPath, &tgzEntries, &err) && tgzEntries.size() == 2,
+                "listArchiveEntries should read back both entries from .tar.gz");
+
+        const QString extracted = temp.filePath(QStringLiteral("tgz_extracted.txt"));
+        require(archivecompare::extractEntry(tgzPath, longName, extracted, 1024 * 1024, &err),
+                "extract >100-byte GNU LongLink entry from .tar.gz");
+        QFile ef(extracted);
+        require(ef.open(QIODevice::ReadOnly) && ef.readAll() == QByteArray("long path payload"),
+                "extracted .tar.gz entry payload must match byte-for-byte");
+
+        // Cross-format copy: TAR.GZ -> ZIP
+        const QString destZip = temp.filePath(QStringLiteral("from_tgz.zip"));
+        require(archivewriter::copyEntryBetweenArchives(
+                    tgzPath, QStringLiteral("docs/中文说明.txt"), destZip, QStringLiteral("copied/说明.txt"), &err),
+                "cross-format copyEntryBetweenArchives(tar.gz -> zip) should succeed");
+
+        // Delete entry from .tar.gz
+        require(archivewriter::deleteEntryFromArchive(tgzPath, longName, false, &err),
+                "deleteEntryFromArchive on .tar.gz should succeed");
+        QVector<archivecompare::ArchiveEntry> afterDel;
+        require(archivecompare::listArchiveEntries(tgzPath, &afterDel, &err) && afterDel.size() == 1,
+                "remaining entry count in .tar.gz should be 1 after delete");
+
+        // v7.0.0-4 regression: preserve ./-prefixed TAR entries and case-sensitive names
+        const QString dotTarPath = temp.filePath(QStringLiteral("dot_prefix.tar"));
+        {
+            auto makeHeader = [](const char* name, quint64 size) {
+                QByteArray hdr(512, '\0');
+                const int n = static_cast<int>(strlen(name));
+                memcpy(hdr.data(), name, static_cast<size_t>(n));
+                memcpy(hdr.data() + 100, "0000644\0", 8);
+                memcpy(hdr.data() + 108, "0000000\0", 8);
+                memcpy(hdr.data() + 116, "0000000\0", 8);
+                const QByteArray sz = QByteArray::number(size, 8).rightJustified(11, '0');
+                memcpy(hdr.data() + 124, sz.constData(), 11);
+                memcpy(hdr.data() + 136, "00000000000\0", 12);
+                memset(hdr.data() + 148, ' ', 8);
+                hdr[156] = '0';
+                memcpy(hdr.data() + 257, "ustar", 6);
+                hdr[263] = '0';
+                hdr[264] = '0';
+                quint64 sum = 0;
+                for (int i = 0; i < 512; ++i) sum += static_cast<unsigned char>(hdr[i]);
+                const QByteArray cs = QByteArray::number(sum, 8).rightJustified(6, '0');
+                memcpy(hdr.data() + 148, cs.constData(), 6);
+                hdr[154] = '\0';
+                hdr[155] = ' ';
+                return hdr;
+            };
+            QFile tf(dotTarPath);
+            if (require(tf.open(QIODevice::WriteOnly), "create ./-prefixed tar fixture")) {
+                const QByteArray p1("keep dot A");
+                const QByteArray p2("keep dot B");
+                const QByteArray p3("drop me");
+                tf.write(makeHeader("./alpha.txt", static_cast<quint64>(p1.size())));
+                tf.write(p1);
+                tf.write(QByteArray(512 - p1.size(), '\0'));
+                tf.write(makeHeader("./Alpha.txt", static_cast<quint64>(p2.size())));
+                tf.write(p2);
+                tf.write(QByteArray(512 - p2.size(), '\0'));
+                tf.write(makeHeader("./remove.txt", static_cast<quint64>(p3.size())));
+                tf.write(p3);
+                tf.write(QByteArray(512 - p3.size(), '\0'));
+                tf.write(QByteArray(1024, '\0'));
+                tf.close();
+            }
+        }
+        require(archivewriter::deleteEntryFromArchive(dotTarPath, QStringLiteral("remove.txt"), false, &err),
+                "delete single entry from ./-prefixed TAR should succeed");
+        QVector<archivecompare::ArchiveEntry> afterDotDel;
+        require(archivecompare::listArchiveEntries(dotTarPath, &afterDotDel, &err) && afterDotDel.size() == 2,
+                "./-prefixed and case-sensitive TAR entries must NOT be silently dropped");
+    }
+
     if (g_failures == 0) {
         std::cout << "All archive writer tests passed." << std::endl;
     }

@@ -10,7 +10,7 @@ bool validateTableState(const QJsonObject& state, QString* error)
     static const QVector<StateFieldSpec> kFields = {
         {"tableLeftPath", StateFieldType::String},
         {"tableRightPath", StateFieldType::String},
-        {"tableDelimiter", StateFieldType::Int, 0, 3},
+        {"tableDelimiter", StateFieldType::Int, 0, 4},
         {"tableHasHeader", StateFieldType::Bool},
         {"tableAlignColumns", StateFieldType::Bool},
         {"tableKeyColumn", StateFieldType::Int, -1, 4096},
@@ -40,6 +40,8 @@ bool validateTableState(const QJsonObject& state, QString* error)
                                 "工作区表格列映射或列规则参数无效。", &expectedKeys, error)
         || !checkOptionalString(state, "tableColumnRules", 4096,
                                 "工作区表格列映射或列规则参数无效。", &expectedKeys, error)
+        || !checkOptionalString(state, "tableFixedWidths", 1024,
+                                "工作区表格固定宽度列参数无效。", &expectedKeys, error)
         || !checkOptionalInt(state, "tableMergeMode", 0, 1,
                              "工作区表格合并或公式模式参数无效。", &expectedKeys, error)
         || !checkOptionalInt(state, "tableFormulaMode", 0, 1,

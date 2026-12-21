@@ -2,6 +2,7 @@
 #define BFC_TABLECOMPARER_INTERNAL_H
 
 #include "tablecomparer.h"
+#include "tablefixedwidth.h"
 #include "textcodec.h"
 
 #include <QByteArray>
@@ -35,7 +36,8 @@ public:
     DelimitedRecordReader(const QString& path,
                           char delimiter,
                           qint64 maxRecordBytes,
-                          CancelCallback shouldCancel);
+                          CancelCallback shouldCancel,
+                          const QVector<int>& fixedWidths = QVector<int>());
 
     bool open();
     bool read(QVector<QByteArray>* fields, quint64* rowNumber, quint64* offset);
@@ -51,6 +53,7 @@ private:
 
     QFile file_;
     char delimiter_;
+    QVector<int> fixedWidths_;
     qint64 maxRecordBytes_;
     CancelCallback shouldCancel_;
     textcodec::Encoding encoding_;

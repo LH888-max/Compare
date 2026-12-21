@@ -7,6 +7,7 @@
 #include "executablereport.h"
 #include "folderreport.h"
 #include "htmltableparser.h"
+#include "jsonl_table_adapter.h"
 #include "mediareport.h"
 #include "registryreport.h"
 #include "tablereport.h"
@@ -369,6 +370,8 @@ int runTableCommand(const QCommandLineParser& parser,
     const bool rightXlsx = xlsxcompare::isSpreadsheetPath(positional.at(1));
     const bool leftHtml = htmltable::isHtmlPath(positional.at(0));
     const bool rightHtml = htmltable::isHtmlPath(positional.at(1));
+    const bool leftJsonl = jsonlcompare::isJsonlPath(positional.at(0));
+    const bool rightJsonl = jsonlcompare::isJsonlPath(positional.at(1));
     if ((parser.isSet(QStringLiteral("xlsx-sheet")) || parser.isSet(QStringLiteral("xlsx-right-sheet")))
         && !leftXlsx && !rightXlsx) {
         return invocationError(text("--xlsx-sheet / --xlsx-right-sheet 仅适用于工作簿比较。"),
@@ -408,15 +411,15 @@ int runTableCommand(const QCommandLineParser& parser,
 
     QString leftPath = positional.at(0);
     QString rightPath = positional.at(1);
-    char leftDelim = (!delimiterExplicit && !leftXlsx && !leftHtml)
+    char leftDelim = (!delimiterExplicit && !leftXlsx && !leftHtml && !leftJsonl)
         ? tablecompare::detectDelimiter(leftPath, tableOptions.delimiter)
         : tableOptions.delimiter;
-    char rightDelim = (!delimiterExplicit && !rightXlsx && !rightHtml)
+    char rightDelim = (!delimiterExplicit && !rightXlsx && !rightHtml && !rightJsonl)
         ? tablecompare::detectDelimiter(rightPath, leftDelim)
         : tableOptions.delimiter;
     QTemporaryDir tableTempDir;
     consolecancel::ScopedCancelGuard cancelGuard;
-    if ((leftXlsx || rightXlsx || leftHtml || rightHtml) && !tableTempDir.isValid()) {
+    if ((leftXlsx || rightXlsx || leftHtml || rightHtml || leftJsonl || rightJsonl) && !tableTempDir.isValid()) {
         return invocationError(text("无法创建表格转换临时目录。"), output, errorOutput);
     }
 
@@ -455,6 +458,13 @@ int runTableCommand(const QCommandLineParser& parser,
         }
         leftDelim = '\t';
         tableOptions.leftSheetName = leftSheet;
+    } else if (leftJsonl) {
+        leftPath = tableTempDir.filePath(QStringLiteral("left.tsv"));
+        if (!jsonlcompare::convertToTsv(positional.at(0), leftPath, &xlsxError, shouldCancel)) {
+            if (consolecancel::ScopedCancelGuard::isCanceled()) return CanceledExit;
+            return invocationError(xlsxError, output, errorOutput);
+        }
+        leftDelim = '\t';
     } else if (leftHtml) {
         leftPath = tableTempDir.filePath(QStringLiteral("left.tsv"));
         htmltable::ParseOptions htmlOpts;
@@ -475,6 +485,13 @@ int runTableCommand(const QCommandLineParser& parser,
         }
         rightDelim = '\t';
         tableOptions.rightSheetName = rightSheet;
+    } else if (rightJsonl) {
+        rightPath = tableTempDir.filePath(QStringLiteral("right.tsv"));
+        if (!jsonlcompare::convertToTsv(positional.at(1), rightPath, &xlsxError, shouldCancel)) {
+            if (consolecancel::ScopedCancelGuard::isCanceled()) return CanceledExit;
+            return invocationError(xlsxError, output, errorOutput);
+        }
+        rightDelim = '\t';
     } else if (rightHtml) {
         rightPath = tableTempDir.filePath(QStringLiteral("right.tsv"));
         htmltable::ParseOptions htmlOpts;

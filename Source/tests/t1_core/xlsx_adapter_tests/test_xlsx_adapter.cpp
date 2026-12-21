@@ -1,3 +1,5 @@
+#include "jsonl_table_adapter.h"
+#include "sqlite_table_adapter.h"
 #include "tablecomparer.h"
 #include "xlsx_number_format.h"
 #include "xlsx_table_adapter.h"
@@ -761,6 +763,67 @@ int main(int argc, char* argv[])
         failures += !expectText(afterRows.value(0),
                                 QStringLiteral("2,345.50\t¥2,345.50\t15.25%\t000124"),
                                 "TSV render after editing should keep thousands, currency, percent formats and literal text");
+    }
+
+    // v7.0.0-3: JSONL (NDJSON) adapter tests
+    {
+        const QString j1 = directory.filePath(QStringLiteral("events_v1.jsonl"));
+        const QString j2 = directory.filePath(QStringLiteral("events_v2.ndjson"));
+        const QString tsv1 = directory.filePath(QStringLiteral("events_v1.tsv"));
+        const QString tsv2 = directory.filePath(QStringLiteral("events_v2.tsv"));
+        failures += !require(jsonlcompare::isJsonlPath(j1) && jsonlcompare::isJsonlPath(j2)
+                                 && !jsonlcompare::isJsonlPath(QStringLiteral("a.csv")),
+                             "isJsonlPath should recognize .jsonl and .ndjson");
+        QFile f1(j1), f2(j2);
+        failures += !require(f1.open(QIODevice::WriteOnly) && f2.open(QIODevice::WriteOnly),
+                             "JSONL fixtures should be writable");
+        f1.write("\xEF\xBB\xBF{\"id\":1,\"name\":\"\xe4\xb8\xad\xe6\x96\x87\",\"meta\":{\"ok\":true}}\n"
+                 "\n"
+                 "{\"id\":2,\"name\":\"two\",\"extra\":42}\n");
+        f2.write("{\"id\":1,\"name\":\"\xe4\xb8\xad\xe6\x96\x87\",\"meta\":{\"ok\":true}}\n"
+                 "{\"id\":2,\"name\":\"TWO_MOD\",\"extra\":42,\"tags\":[1,2]}\n");
+        f1.close();
+        f2.close();
+        QString jerr;
+        failures += !require(jsonlcompare::convertToTsv(j1, tsv1, &jerr)
+                                 && jsonlcompare::convertToTsv(j2, tsv2, &jerr),
+                             "JSONL files with BOM, blank lines, Chinese, and nested JSON should convert");
+        tablecompare::TableCompareOptions jopts;
+        jopts.delimiter = '\t';
+        jopts.hasHeader = true;
+        jopts.alignColumnsByHeader = true;
+        const tablecompare::TableCompareResult jres = tablecompare::compareTables(tsv1, tsv2, jopts);
+        failures += !require(jres.ok && !jres.equal && jres.progress.differencesFound >= 2,
+                             "JSONL comparison should detect header and row diffs");
+
+        const QString badJsonl = directory.filePath(QStringLiteral("bad.jsonl"));
+        QFile bf(badJsonl);
+        bf.open(QIODevice::WriteOnly);
+        bf.write("{\"ok\":1}\n{not-json}\n");
+        bf.close();
+        QString badErr;
+        failures += !require(!jsonlcompare::convertToTsv(badJsonl, directory.filePath(QStringLiteral("bad.tsv")), &badErr)
+                                 && badErr.contains(QStringLiteral("2")),
+                             "malformed JSONL line should report line number diagnostic");
+    }
+
+    // v7.0.0-3: SQLite path recognition and magic validation
+    {
+        failures += !require(sqlitecompare::isSqlitePath(QStringLiteral("a.db"))
+                                 && sqlitecompare::isSqlitePath(QStringLiteral("b.sqlite"))
+                                 && sqlitecompare::isSqlitePath(QStringLiteral("c.sqlite3"))
+                                 && xlsxcompare::isSpreadsheetPath(QStringLiteral("d.sqlite"))
+                                 && !sqlitecompare::isSqlitePath(QStringLiteral("e.xlsx")),
+                             "SQLite extensions should be routed via multi-table adapter");
+        const QString fakeDb = directory.filePath(QStringLiteral("fake.db"));
+        QFile ff(fakeDb);
+        ff.open(QIODevice::WriteOnly);
+        ff.write("not a sqlite database");
+        ff.close();
+        QString serr;
+        failures += !require(sqlitecompare::tableNames(fakeDb, &serr).isEmpty()
+                                 && serr.contains(QStringLiteral("SQLite")),
+                             "non-SQLite .db file should be rejected with clear diagnostic");
     }
 
     return failures == 0 ? 0 : 1;

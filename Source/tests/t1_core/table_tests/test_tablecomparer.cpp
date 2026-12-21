@@ -1,4 +1,5 @@
 #include "tablecomparer.h"
+#include "tablefixedwidth.h"
 #include "atomicdocumentwriter.h"
 #include "textcodec.h"
 
@@ -807,6 +808,59 @@ int main(int argc, char* argv[])
                              "detectDelimiter should ignore semicolons inside quotes");
         failures += !require(tablecompare::detectDelimiter(utf16TsvFile) == '\t',
                              "detectDelimiter should recognize UTF-16LE tab-delimited files");
+    }
+
+    // v6.9.0-3: Fixed-width column splitting (explicit widths, auto-detect, Chinese UTF-8 safety)
+    {
+        QTemporaryDir dir69;
+        failures += !require(dir69.isValid(), "v6.9.0-3 temp dir should be valid");
+        const QString fwLeft = dir69.filePath(QStringLiteral("fw_left.txt"));
+        const QString fwRight = dir69.filePath(QStringLiteral("fw_right.txt"));
+        const QByteArray leftContent =
+            "ID    Name        Amount    City\n"
+            "001   Alice       1200.50   Beijing\n"
+            "002   Bob         850.00    Shanghai\n"
+            "003   张三        999.99    深圳\n";
+        const QByteArray rightContent =
+            "ID    Name        Amount    City\n"
+            "001   Alice       1200.50   Beijing\n"
+            "002   Bob         900.00    Shanghai\n"
+            "003   张三        999.99    深圳\n";
+        failures += !require(writeFile(fwLeft, leftContent) && writeFile(fwRight, rightContent),
+                             "fixed-width fixtures should be written");
+
+        QString fwErr;
+        const QVector<int> parsed = tablecompare::parseFixedWidthsSpec(QStringLiteral("6, 12, 10, 12"), &fwErr);
+        failures += !require(fwErr.isEmpty() && parsed == QVector<int>({6, 12, 10, 12}),
+                             "parseFixedWidthsSpec should parse comma-separated widths");
+        QString badErr;
+        failures += !require(tablecompare::parseFixedWidthsSpec(QStringLiteral("6,abc"), &badErr).isEmpty()
+                                 && !badErr.isEmpty(),
+                             "parseFixedWidthsSpec should reject invalid tokens");
+
+        // Auto-detect fixed widths
+        const QVector<int> autoWidths = tablecompare::detectFixedWidthColumns(fwLeft);
+        failures += !require(autoWidths.size() >= 3,
+                             "detectFixedWidthColumns should identify whitespace-separated columns");
+
+        tablecompare::TableCompareOptions fwOpts;
+        fwOpts.delimiter = '\0';
+        fwOpts.fixedColumnWidths = parsed;
+        fwOpts.hasHeader = true;
+        const tablecompare::TableCompareResult fwRes = tablecompare::compareTables(fwLeft, fwRight, fwOpts);
+        failures += !require(fwRes.ok && !fwRes.equal && fwRes.differences.size() == 1
+                                 && fwRes.headerA == QStringList({QStringLiteral("ID"), QStringLiteral("Name"),
+                                                                  QStringLiteral("Amount"), QStringLiteral("City")})
+                                 && fwRes.differences.at(0).changedColumns == QVector<int>({2}),
+                             "fixed-width compareTables should detect single modified Amount column without breaking UTF-8 Chinese");
+
+        // Auto-detect mode when delimiter == 0 and fixedColumnWidths is empty
+        tablecompare::TableCompareOptions autoOpts;
+        autoOpts.delimiter = '\0';
+        autoOpts.hasHeader = true;
+        const tablecompare::TableCompareResult autoRes = tablecompare::compareTables(fwLeft, fwRight, autoOpts);
+        failures += !require(autoRes.ok && !autoRes.equal && autoRes.differences.size() == 1,
+                             "auto fixed-width mode (delimiter==0) should detect columns and diff cleanly");
     }
 
     if (failures == 0) {

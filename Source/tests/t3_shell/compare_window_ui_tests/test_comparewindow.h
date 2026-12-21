@@ -5,6 +5,9 @@
 #include "apptheme.h"
 #include "bfc_ui_test_support.h"
 #include "preferencesbus.h"
+#include "configbundle.h"
+#include "externalconverter.h"
+#include "sessiondefaults.h"
 #include "settingsdialog.h"
 #include "appversion.h"
 #include "binaryreportdialog.h"
@@ -292,7 +295,9 @@ private slots:
     void folderChildOrphanCopyAndNext();
     void schemaAndContractRestore();
     void preferencesBusAndShortcuts();
+    void configBundleAndScriptExport();
     void fluentExperience();
+    void sessionTreeGroupingAndPinning();
     void visualShowcase();
 
 private:

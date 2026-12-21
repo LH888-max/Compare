@@ -72,6 +72,7 @@ struct TableCompareOptions {
 
     char delimiter;
     char delimiterB;
+    QVector<int> fixedColumnWidths;
     bool hasHeader;
     int keyColumn;
     QVector<int> keyColumns;

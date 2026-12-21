@@ -116,8 +116,14 @@ int main(int argc, char* argv[])
                          && html.contains(QString::fromUtf8("C:/左&lt;根&gt;"))
                          && html.contains(QString::fromUtf8("D:/右&amp;根"))
                          && html.contains(QStringLiteral("2.00 KiB"))
-                         && html.contains(QString::fromUtf8("仅左侧")),
-                         "HTML folder report should escape special chars and render summary/table");
+                         && html.contains(QString::fromUtf8("仅左侧"))
+                         && html.contains(QStringLiteral("themeToggleBtn"))
+                         && html.contains(QStringLiteral("collapseEqBtn"))
+                         && html.contains(QStringLiteral("searchInput"))
+                         && html.contains(QStringLiteral("diffMinimap"))
+                         && html.contains(QStringLiteral("copyVisibleBtn"))
+                         && html.contains(QStringLiteral("data-copy-row")),
+                         "HTML folder report 2.0 should escape special chars and include interactive controls");
     failures += !require(!foldercompare::saveFolderReportHtml(
                              directory.filePath(QStringLiteral("missing/report.html")),
                              QString(),

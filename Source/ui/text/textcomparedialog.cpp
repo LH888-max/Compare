@@ -32,6 +32,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
       stopAtMaxCheck_(new QCheckBox(text("达到保留上限后提前停止"), this)),
       titleBar_(new TextTitle(this)),
       advancedButton_(new QToolButton(this)),
+      structuredTreeToggle_(new QToolButton(this)),
       advancedWidget_(new QWidget(this)),
       homeButton_(new QToolButton(this)),
       sessionsButton_(new QToolButton(this)),
@@ -213,13 +214,15 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     for (const auto fmt : {textcompare::StructuredFormat::None,
                            textcompare::StructuredFormat::Auto,
                            textcompare::StructuredFormat::Json,
+                           textcompare::StructuredFormat::Yaml,
+                           textcompare::StructuredFormat::Toml,
                            textcompare::StructuredFormat::Xml,
                            textcompare::StructuredFormat::Ini}) {
         structuredFormatCombo_->addItem(textcompare::structuredFormatLabel(fmt),
                                         static_cast<int>(fmt));
     }
     structuredFormatCombo_->setToolTip(
-        text("比较前自动规范化 JSON / XML / INI（键排序与统一缩进），消除纯格式噪音差异"));
+        text("比较前自动规范化 JSON / YAML / TOML / XML / INI（键排序与统一缩进），并可切换至原生树形语义对比视图"));
     alignModeCombo_->setObjectName(QStringLiteral("textAlignMode"));
     alignModeCombo_->addItem(textcompare::alignModeLabel(textcompare::AlignMode::Standard),
                              static_cast<int>(textcompare::AlignMode::Standard));
@@ -244,6 +247,12 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     maxDifferencesSpin_->setObjectName(QStringLiteral("textMaxDifferences"));
     stopAtMaxCheck_->setObjectName(QStringLiteral("textStopAtMaxDifferences"));
     advancedButton_->setObjectName(QStringLiteral("textAdvancedToggle"));
+    structuredTreeToggle_->setObjectName(QStringLiteral("textStructuredTreeToggle"));
+    structuredTreeToggle_->setText(text("树形"));
+    structuredTreeToggle_->setToolTip(
+        text("在纯文本视图与原生结构化语义树视图（JSON / YAML / TOML / XML / INI）之间一键切换"));
+    structuredTreeToggle_->setCheckable(true);
+    structuredTreeToggle_->setProperty("sectionToggle", true);
     advancedWidget_->setObjectName(QStringLiteral("textAdvancedOptions"));
     homeButton_->setObjectName(QStringLiteral("textToolbarHome"));
     sessionsButton_->setObjectName(QStringLiteral("textToolbarSessions"));
@@ -421,6 +430,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     contextFilterButton_->setIcon(apptheme::icon(apptheme::IconId::FilterContext));
     minorDifferencesButton_->setIcon(apptheme::icon(apptheme::IconId::FilterMinor));
     advancedButton_->setIcon(apptheme::icon(apptheme::IconId::Rules));
+    structuredTreeToggle_->setIcon(apptheme::icon(apptheme::IconId::Structure));
     copyButton_->setIcon(apptheme::icon(apptheme::IconId::CopyRight));
     nextDifferenceButton_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
     previousDifferenceButton_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
@@ -430,6 +440,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     const QList<QToolButton*> toolbarButtons = {
         homeButton_, sessionsButton_, allFilterButton_, differencesFilterButton_,
         sameFilterButton_, contextFilterButton_, minorDifferencesButton_, advancedButton_,
+        structuredTreeToggle_,
         copyButton_, previousDifferenceButton_, nextDifferenceButton_,
         swapButton_, startButton_
     };

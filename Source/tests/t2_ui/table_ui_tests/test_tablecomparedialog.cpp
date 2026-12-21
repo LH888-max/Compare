@@ -724,6 +724,35 @@ int main(int argc, char* argv[])
                 && scrollDlg.setColumnRuleType(5, 2, false),
             "header context menu helpers should update primary/additional/ignored/type rules cleanly");
         scrollDlg.hide();
+
+        // v6.9.0-3: Fixed-width UI controls + session round-trip + clipboard TSV direct compare
+        TableCompareDialog clipDlg{QString{}, QString{}};
+        auto* delimCombo = clipDlg.findChild<QComboBox*>(QStringLiteral("tableDelimiter"));
+        auto* fwEdit = clipDlg.findChild<QLineEdit*>(QStringLiteral("tableFixedWidthsEdit"));
+        failures += !require(delimCombo && fwEdit && delimCombo->findData(0) >= 0,
+                             "TableCompareDialog should expose Fixed-Width delimiter option and widths editor");
+        delimCombo->setCurrentIndex(delimCombo->findData(0));
+        fwEdit->setText(QStringLiteral("8, 12, 10"));
+        const QJsonObject fwSession = clipDlg.sessionState();
+        failures += !require(fwSession.value(QStringLiteral("tableFixedWidths")).toString() == QStringLiteral("8, 12, 10"),
+                             "sessionState should persist tableFixedWidths");
+        TableCompareDialog fwRestoreDlg{QString{}, QString{}};
+        QString fwRestoreErr;
+        failures += !require(fwRestoreDlg.restoreState(fwSession, &fwRestoreErr),
+                             "restoreState should restore tableFixedWidths");
+        auto* fwEdit2 = fwRestoreDlg.findChild<QLineEdit*>(QStringLiteral("tableFixedWidthsEdit"));
+        failures += !require(fwEdit2 && fwEdit2->text() == QStringLiteral("8, 12, 10"),
+                             "restored TableCompareDialog should preserve fixed-width spec");
+
+        // Clipboard TSV paste direct compare
+        failures += !require(
+            clipDlg.pasteTableText(false, QStringLiteral("Name\tScore\nAlice\t90\nBob\t80\n"), false)
+                && clipDlg.pasteTableText(true, QStringLiteral("Name\tScore\nAlice\t90\nBob\t95\n"), true),
+            "pasteTableText should load left & right TSV clipboard tables and trigger compare");
+        waitIdle(clipDlg);
+        auto* clipGrid = clipDlg.findChild<QTableView*>(QStringLiteral("tableGridLeft"));
+        failures += !require(clipGrid && clipGrid->model() && clipGrid->model()->rowCount() >= 2,
+                             "clipboard table compare should populate dual-pane spreadsheet grid");
     }
 
     dialog.hide();

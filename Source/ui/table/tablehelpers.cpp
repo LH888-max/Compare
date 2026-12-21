@@ -3,7 +3,9 @@
 #include "tableresultmodel.h"
 
 #include "htmltableparser.h"
+#include "jsonl_table_adapter.h"
 #include "pairedresultview.h"
+#include "sqlite_table_adapter.h"
 #include "textcodec.h"
 #include "xlsx_table_adapter.h"
 
@@ -120,6 +122,11 @@ QString sourceInfo(const QString& leftPath,
     };
     const QString sizes = sizeText(QFileInfo(leftPath).size()) + text(" / ") + sizeText(QFileInfo(rightPath).size());
     if (xlsxcompare::isSpreadsheetPath(leftPath) || xlsxcompare::isSpreadsheetPath(rightPath)) {
+        const bool leftSqlite = sqlitecompare::isSqlitePath(leftPath);
+        const bool rightSqlite = sqlitecompare::isSqlitePath(rightPath);
+        const QString kindLabel = (leftSqlite && rightSqlite) ? text("数据库")
+            : (leftSqlite || rightSqlite) ? text("数据库/工作簿")
+            : text("工作簿");
         const QString leftSheet = options.leftSheetMissing ? text("缺失")
             : !options.leftSheetName.isEmpty() ? options.leftSheetName : options.xlsxSheetName;
         const QString rightSheet = options.rightSheetMissing ? text("缺失")
@@ -127,11 +134,14 @@ QString sourceInfo(const QString& leftPath,
         const QString lText = leftSheet.isEmpty() ? text("未选择") : leftSheet;
         const QString rText = rightSheet.isEmpty() ? text("未选择") : rightSheet;
         if (lText == rText) {
-            return text("工作簿 %1 / %2（%3） · %4")
-                .arg(leftName, rightName, lText, sizes);
+            return text("%1 %2 / %3（%4） · %5")
+                .arg(kindLabel, leftName, rightName, lText, sizes);
         }
-        return text("工作簿 %1（%2） / %3（%4） · %5")
-            .arg(leftName, lText, rightName, rText, sizes);
+        return text("%1 %2（%3） / %4（%5） · %6")
+            .arg(kindLabel, leftName, lText, rightName, rText, sizes);
+    }
+    if (jsonlcompare::isJsonlPath(leftPath) || jsonlcompare::isJsonlPath(rightPath)) {
+        return text("JSONL 表格 %1 / %2 · %3").arg(leftName, rightName, sizes);
     }
     if (htmltable::isHtmlPath(leftPath) || htmltable::isHtmlPath(rightPath)) {
         return text("网页表格 %1 / %2 · %3").arg(leftName, rightName, sizes);
@@ -179,6 +189,8 @@ bool detectSmartHasHeader(const QString& leftPath,
                 rows.append(r);
             }
         }
+    } else if (jsonlcompare::isJsonlPath(leftPath)) {
+        return true;
     } else if (htmltable::isHtmlPath(leftPath)) {
         if (info.size() > 256ll * 1024ll) return true;
         QTemporaryDir dir;

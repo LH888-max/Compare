@@ -33,6 +33,8 @@
 #include <QPlainTextEdit>
 #include <QPixmap>
 #include <QProgressBar>
+#include <QTreeView>
+#include <QSplitter>
 #include <QScrollBar>
 #include <QScreen>
 #include <QStringList>
@@ -1815,7 +1817,7 @@ int main(int argc, char* argv[])
                               > static_cast<qulonglong>(overview->differenceCount())
                           && overviewRedTickPixels >= minimumOverviewRedPixels
                           && overviewRedTickPixels <= maximumOverviewRedPixels
-                          && gutter->width() == 40
+                          && gutter->width() == 18
                          && gutter->property("textDifferenceRowCount").toInt() == 6
                          && gutter->property("textDifferenceSectionCount").toInt() == 2
                          && menuBar->height() + topArea->height() + 2 == 128
@@ -1935,9 +1937,9 @@ int main(int argc, char* argv[])
         QStringLiteral("textGutterCopyRight"));
     QToolButton* gutterCopyLeft = gutter->findChild<QToolButton*>(
         QStringLiteral("textGutterCopyLeft"));
-    failures += !require(gutter->width() >= 36
+    failures += !require(gutter->width() >= 16 && gutter->width() <= 24
                          && gutterCopyRight == nullptr && gutterCopyLeft == nullptr,
-                         "center diff ribbon gutter should be 36-44px wide without duplicate hover copy buttons");
+                         "center diff ribbon gutter should be 16-24px wide without duplicate hover copy buttons");
     failures += !require(copyArrowCount(dialog,
                                                QStringLiteral("textCopySectionLeftToRight")) == 2
                          && copyArrowCount(dialog,
@@ -3587,6 +3589,141 @@ int main(int argc, char* argv[])
                                  == QStringLiteral("gb18030"),
                              "restoreWorkflowSessionState should round-trip manual encoding overrides");
         wDlg.hide();
+    }
+
+    // v6.9.0-1: Regex capture-group replacement ($1/$2/\t) in TextCompareDialog & External Converter menu action
+    {
+        const QString rxL = directory.filePath(QStringLiteral("regex_rep_l.txt"));
+        const QString rxR = directory.filePath(QStringLiteral("regex_rep_r.txt"));
+        writeFile(rxL, QByteArray("user_101=alice\nuser_202=bob\n"));
+        writeFile(rxR, QByteArray("user_101=alice\nuser_202=bob\n"));
+        TextCompareDialog rxDlg(rxL, rxR);
+        rxDlg.resize(960, 600);
+        rxDlg.show();
+        rxDlg.recompare();
+        failures += !require(QTest::qWaitFor([&rxDlg]() { return !rxDlg.isComparisonRunning(); }, 5000),
+                             "regex replace dialog comparison should finish");
+        app.processEvents();
+        auto* extAct = rxDlg.findChild<QAction*>(QStringLiteral("textExternalConverterAction"));
+        auto* findEdit = rxDlg.findChild<QLineEdit*>(QStringLiteral("textFindEdit"));
+        auto* repEdit = rxDlg.findChild<QLineEdit*>(QStringLiteral("textReplaceEdit"));
+        auto* rxCheck = rxDlg.findChild<QCheckBox*>(QStringLiteral("textFindRegex"));
+        auto* repAllBtn = rxDlg.findChild<QPushButton*>(QStringLiteral("textReplaceAllButton"));
+        auto* rxLeft = rxDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+        failures += !require(extAct && findEdit && repEdit && rxCheck && repAllBtn && rxLeft,
+                             "external converter action and find/replace controls must exist");
+        if (findEdit && repEdit && rxCheck && repAllBtn && rxLeft) {
+            rxLeft->setFocus();
+            rxCheck->setChecked(true);
+            findEdit->setText(QStringLiteral("user_(\\d+)=(\\w+)"));
+            repEdit->setText(QStringLiteral("$2:$1"));
+            repAllBtn->click();
+            app.processEvents();
+            failures += !require(rxLeft->toPlainText().contains(QStringLiteral("alice:101"))
+                                     && rxLeft->toPlainText().contains(QStringLiteral("bob:202")),
+                                 "TextCompareDialog regex replace must expand $1/$2 capture groups");
+        }
+        // BC5-style center splitter: 2 resizable panes with 18px TextDiffGutter embedded in handle(1) & hidden left VScrollBar
+        auto* paneSplitter = rxDlg.findChild<QSplitter*>(QStringLiteral("textPaneSplitter"));
+        auto* centerGutter = rxDlg.findChild<QWidget*>(QStringLiteral("textCenterGutter"));
+        failures += !require(paneSplitter && paneSplitter->count() == 2
+                                 && centerGutter && paneSplitter->handle(1)
+                                 && paneSplitter->handle(1)->isAncestorOf(centerGutter)
+                                 && rxLeft && rxLeft->verticalScrollBarPolicy() == Qt::ScrollBarAlwaysOff,
+                             "textPaneSplitter must have 2 panes, embed textCenterGutter in handle(1), and hide left redundant scrollbar");
+        if (paneSplitter && paneSplitter->count() == 2) {
+            paneSplitter->setSizes({640, 260});
+            app.processEvents();
+            failures += !require(paneSplitter->widget(0)->width() > paneSplitter->widget(1)->width() + 200,
+                                 "dragging/resizing textPaneSplitter must dynamically resize left and right panes");
+        }
+        // v7.0.0-1: Bottom detail bar word-level inline copy (A->B) with undo support
+        {
+            const QString wL = directory.filePath(QStringLiteral("word_copy_l.txt"));
+            const QString wR = directory.filePath(QStringLiteral("word_copy_r.txt"));
+            writeFile(wL, QByteArray("alpha beta gamma\n"));
+            writeFile(wR, QByteArray("alpha DELTA gamma\n"));
+            TextCompareDialog wDlg(wL, wR);
+            wDlg.resize(960, 600);
+            wDlg.show();
+            wDlg.recompare();
+            failures += !require(QTest::qWaitFor([&wDlg]() { return !wDlg.isComparisonRunning(); }, 5000),
+                                 "word-copy dialog comparison should finish");
+            app.processEvents();
+            auto* copyWordL2R = wDlg.findChild<QToolButton*>(QStringLiteral("textCopyInlineLeftToRightButton"));
+            auto* wRight = wDlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+            failures += !require(copyWordL2R && copyWordL2R->isEnabled() && wRight,
+                                 "textCopyInlineLeftToRightButton should be enabled on inline diff row");
+            if (copyWordL2R && wRight) {
+                copyWordL2R->click();
+                app.processEvents();
+                failures += !require(wRight->toPlainText().contains(QStringLiteral("alpha beta gamma")),
+                                     "clicking word A->B should replace only the differing word on right side");
+                wRight->undo();
+                app.processEvents();
+                failures += !require(wRight->toPlainText().contains(QStringLiteral("alpha DELTA gamma")),
+                                     "Ctrl+Z undo should cleanly revert word-level inline copy");
+            }
+            wDlg.hide();
+        }
+        // v7.0.0-2: Native structured semantic tree view (YAML/TOML/JSON/XML/INI), merge, undo/redo, atomic GB18030/UTF-8 save
+        {
+            const QString yL = directory.filePath(QStringLiteral("sem_left.yaml"));
+            const QString yR = directory.filePath(QStringLiteral("sem_right.yaml"));
+            writeFile(yL, QByteArray("name: alpha\nport: 8080\ntitle: \"\xE4\xB8\xAD\xE6\x96\x87\"\n"));
+            writeFile(yR, QByteArray("port: 9090\ntitle: \"\xE4\xB8\xAD\xE6\x96\x87\"\nname: alpha\n"));
+            TextCompareDialog sDlg(yL, yR);
+            sDlg.resize(1100, 680);
+            sDlg.show();
+            sDlg.recompare();
+            failures += !require(QTest::qWaitFor([&sDlg]() { return !sDlg.isComparisonRunning(); }, 5000),
+                                 "semantic YAML dialog comparison should finish");
+            app.processEvents();
+            auto* treeToggle = sDlg.findChild<QToolButton*>(QStringLiteral("textStructuredTreeToggle"));
+            auto* treeView = sDlg.findChild<QTreeView*>(QStringLiteral("structuredDiffTree"));
+            auto* nextBtn = sDlg.findChild<QToolButton*>(QStringLiteral("structuredNextDiffBtn"));
+            auto* pathEdit = sDlg.findChild<QLineEdit*>(QStringLiteral("structuredSelectedPath"));
+            auto* mergeL2R = sDlg.findChild<QToolButton*>(QStringLiteral("structuredMergeL2RBtn"));
+            auto* undoBtn = sDlg.findChild<QToolButton*>(QStringLiteral("structuredUndoBtn"));
+            auto* redoBtn = sDlg.findChild<QToolButton*>(QStringLiteral("structuredRedoBtn"));
+            auto* summaryLbl = sDlg.findChild<QLabel*>(QStringLiteral("structuredTreeSummary"));
+            failures += !require(treeToggle && treeView && nextBtn && pathEdit && mergeL2R && undoBtn && redoBtn,
+                                 "StructuredTreePanel controls must exist in TextCompareDialog");
+            if (treeToggle && nextBtn && pathEdit && mergeL2R && undoBtn && redoBtn && summaryLbl) {
+                treeToggle->click();
+                app.processEvents();
+                failures += !require(summaryLbl->text().contains(QStringLiteral("1")),
+                                     "YAML semantic tree should ignore key order and report exactly 1 diff (port)");
+                nextBtn->click();
+                app.processEvents();
+                failures += !require(pathEdit->text() == QStringLiteral("$.port"),
+                                     "Next diff in semantic tree should select $.port JSONPath");
+                mergeL2R->click();
+                app.processEvents();
+                failures += !require(sDlg.hasUnsavedChanges()
+                                         && summaryLbl->text().contains(QString::fromUtf8("语义完全相同")),
+                                     "Node A->B merge must mark dialog dirty and eliminate the semantic diff");
+                undoBtn->click();
+                app.processEvents();
+                failures += !require(!sDlg.hasUnsavedChanges() && summaryLbl->text().contains(QStringLiteral("1")),
+                                     "Undo must revert semantic merge and clear dirty flag");
+                redoBtn->click();
+                app.processEvents();
+                failures += !require(sDlg.hasUnsavedChanges() && sDlg.saveUnsavedChanges(),
+                                     "Redo + saveUnsavedChanges must persist merged YAML atomically");
+                QFile checkR(yR);
+                const bool openedCheckR = checkR.open(QIODevice::ReadOnly);
+                const QString savedText = openedCheckR ? QString::fromUtf8(checkR.readAll()) : QString();
+                failures += !require(openedCheckR
+                                         && savedText.contains(QStringLiteral("port: 8080"))
+                                         && savedText.contains(QString::fromUtf8("中文")),
+                                     "Saved YAML must contain merged port 8080 and preserve UTF-8 Chinese text");
+                treeToggle->click();
+                app.processEvents();
+            }
+            sDlg.hide();
+        }
+        rxDlg.hide();
     }
 
     if (failures == 0) {

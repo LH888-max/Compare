@@ -167,6 +167,7 @@ foldercompare::FolderEntry evaluatePair(const FilePair& pair,
 {
     foldercompare::FolderEntry entry;
     entry.relativePath = pair.relativePath;
+    entry.rightRelativePath = pair.rightRelativePath;
     entry.leftPath = pair.leftPath;
     entry.rightPath = pair.rightPath;
     entry.leftSize = pair.leftSize;
@@ -315,7 +316,52 @@ foldercompare::FolderEntry evaluatePair(const FilePair& pair,
                       .arg(absDelta / 1000.0, 0, 'f', 3);
         }
     }
+    if (pair.alignedOverride && !pair.rightRelativePath.isEmpty()) {
+        const QString rightTag = QString::fromUtf8("对齐覆盖（右：%1）")
+                                     .arg(QFileInfo(pair.rightRelativePath).fileName());
+        entry.detail = entry.detail.isEmpty()
+            ? rightTag
+            : (entry.detail + QString::fromUtf8(" · ") + rightTag);
+    }
     return entry;
+}
+
+void applyAlignmentOverrides(const foldercompare::AlignmentOverrideMatcher& matcher,
+                             QMap<QString, FilePair>* pairs)
+{
+    if (!pairs || matcher.isEmpty()) return;
+    QStringList leftOnlyKeys;
+    for (auto it = pairs->constBegin(); it != pairs->constEnd(); ++it) {
+        const FilePair& p = it.value();
+        if (p.hasLeft && !p.hasRight && !p.isDirectory) {
+            leftOnlyKeys.append(it.key());
+        }
+    }
+    for (const QString& leftKey : leftOnlyKeys) {
+        auto leftIt = pairs->find(leftKey);
+        if (leftIt == pairs->end() || leftIt->hasRight) continue;
+        const QString mappedRight = matcher.mapLeftPath(leftIt->relativePath);
+        if (mappedRight.isEmpty()) continue;
+        const QString rightKey = mappedRight.toCaseFolded();
+        auto rightIt = pairs->find(rightKey);
+        if (rightIt == pairs->end() || rightIt->hasLeft || !rightIt->hasRight || rightIt->isDirectory) {
+            continue;
+        }
+        FilePair& dst = leftIt.value();
+        const FilePair src = rightIt.value();
+        dst.hasRight = true;
+        dst.rightVirtual = src.rightVirtual;
+        dst.rightPath = src.rightPath;
+        dst.rightSize = src.rightSize;
+        dst.rightModifiedMs = src.rightModifiedMs;
+        dst.hasRightCrc = src.hasRightCrc;
+        dst.rightCrc32 = src.rightCrc32;
+        dst.rightReadError = src.rightReadError;
+        dst.rightReadErrorDetail = src.rightReadErrorDetail;
+        dst.rightRelativePath = src.relativePath;
+        dst.alignedOverride = true;
+        pairs->erase(rightIt);
+    }
 }
 
 } // namespace
@@ -419,6 +465,29 @@ bool touchFile(const QString& path, qint64 modifiedMs, QString* error)
     return true;
 }
 
+bool setFileReadOnly(const QString& path, bool readOnly, QString* error)
+{
+    if (path.isEmpty() || !QFileInfo::exists(path)) {
+        if (error) *error = QString::fromUtf8("文件不存在：%1").arg(path);
+        return false;
+    }
+    QFile file(path);
+    QFileDevice::Permissions perms = file.permissions();
+    const QFileDevice::Permissions writeMask =
+        QFileDevice::WriteOwner | QFileDevice::WriteUser
+        | QFileDevice::WriteGroup | QFileDevice::WriteOther;
+    if (readOnly) {
+        perms &= ~writeMask;
+    } else {
+        perms |= (QFileDevice::WriteOwner | QFileDevice::WriteUser);
+    }
+    if (!file.setPermissions(perms)) {
+        if (error) *error = QString::fromUtf8("设置只读属性失败：%1（%2）").arg(path, file.errorString());
+        return false;
+    }
+    return true;
+}
+
 FolderCompareResult compareFolders(const QString& leftRoot,
                                    const QString& rightRoot,
                                    const FolderCompareOptions& options,
@@ -448,6 +517,15 @@ FolderCompareResult compareFolders(const QString& leftRoot,
     if (shouldCancel && shouldCancel()) {
         result.canceled = true;
         return result;
+    }
+
+    AlignmentOverrideMatcher alignMatcher;
+    if (!options.alignmentOverrides.isEmpty()) {
+        QString alignErr;
+        if (!alignMatcher.compile(options.alignmentOverrides, &alignErr)) {
+            result.error = alignErr;
+            return result;
+        }
     }
 
     const int workers = resolveWorkerCount(options.maxThreads);
@@ -526,6 +604,10 @@ FolderCompareResult compareFolders(const QString& leftRoot,
             }
             detail::mergeScannedItems(rightItems, false, &pairs);
         }
+    }
+
+    if (!alignMatcher.isEmpty()) {
+        applyAlignmentOverrides(alignMatcher, &pairs);
     }
 
     QVector<FilePair> pairList;

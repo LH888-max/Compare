@@ -317,7 +317,12 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     rulesSubLayout->addWidget(rulesStructuredCheck_);
     rulesSubLayout->addWidget(rulesIgnoreRegexEdit_, 1);
     advanced->addWidget(rulesSubRow, 5, 1, 1, 3);
-    advanced->addWidget(expandArchivesCheck_, 6, 1, 1, 3);
+    advanced->addWidget(expandArchivesCheck_, 6, 1, 1, 2);
+    alignOverridesButton_ = new QPushButton(text("对齐覆盖规则..."), advancedWidget_);
+    alignOverridesButton_->setObjectName(QStringLiteral("folderAlignOverridesButton"));
+    alignOverridesButton_->setToolTip(text("配置正则或通配符文件名映射，将不同名称的左右文件强制对齐比较"));
+    advanced->addWidget(alignOverridesButton_, 6, 3);
+    connect(alignOverridesButton_, &QPushButton::clicked, this, &FolderCompareDialog::editAlignmentOverrides);
     advancedWidget_->setVisible(false);
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
@@ -915,6 +920,10 @@ QJsonObject FolderCompareDialog::sessionState() const
     if (syncPanel_ && syncPanel_->syncOperationIndex() > 0) {
         state.insert(QStringLiteral("folderSyncOperation"), syncPanel_->syncOperationIndex());
     }
+    if (!alignmentOverrides_.isEmpty()) {
+        state.insert(QStringLiteral("folderAlignmentOverrides"),
+                     foldercompare::alignmentRulesToJson(alignmentOverrides_));
+    }
     return state;
 }
 
@@ -963,6 +972,8 @@ bool FolderCompareDialog::restoreState(const QJsonObject& state, QString* error)
     if (syncPanel_ && state.contains(QStringLiteral("folderSyncOperation"))) {
         syncPanel_->setSyncOperationIndex(state.value(QStringLiteral("folderSyncOperation")).toInt(0));
     }
+    setAlignmentOverrides(foldercompare::alignmentRulesFromJson(
+        state.value(QStringLiteral("folderAlignmentOverrides")).toArray()));
     return true;
 }
 

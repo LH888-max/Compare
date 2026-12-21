@@ -48,7 +48,7 @@ void FormatRegistryTests::defaults()
     QVERIFY(archive.capability.contains(QStringLiteral("不支持跨卷")));
 
     QCOMPARE(formatregistry::fileDialogFilter(QStringLiteral("table")),
-             QStringLiteral("CSV / TSV / HTML / XLSX / XLSM / ODS 表格 (*.csv *.tsv *.tab *.txt *.html *.htm *.xlsx *.xlsm *.ods);;所有文件 (*)"));
+             QStringLiteral("CSV / TSV / JSONL / HTML / XLSX / XLSM / ODS / SQLite 表格 (*.csv *.tsv *.tab *.txt *.jsonl *.ndjson *.html *.htm *.xlsx *.xlsm *.ods *.sqlite *.sqlite3 *.db);;所有文件 (*)"));
     QCOMPARE(formatregistry::fileDialogFilter(QStringLiteral("missing")),
              QStringLiteral("所有文件 (*)"));
 }
@@ -177,6 +177,18 @@ void FormatRegistryTests::customMasksAndRouting()
              QStringLiteral("image"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.mycsv"), QStringLiteral("b.mycsv")),
              QStringLiteral("binary"));
+    // v7.0.0-3: JSONL/NDJSON and SQLite route directly to table workflow
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.jsonl"), QStringLiteral("b.jsonl")),
+             QStringLiteral("table"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.ndjson"), QStringLiteral("b.ndjson")),
+             QStringLiteral("table"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.sqlite"), QStringLiteral("b.sqlite")),
+             QStringLiteral("table"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.sqlite3"), QStringLiteral("b.sqlite3")),
+             QStringLiteral("table"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.db"), QStringLiteral("b.db")),
+             QStringLiteral("table"));
+
     formatregistry::reset();
 }
 

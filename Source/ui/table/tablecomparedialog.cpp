@@ -1,4 +1,5 @@
 #include "tablecomparedialog.h"
+#include "apptheme.h"
 #include "tablegridview.h"
 #include "tablehelpers.h"
 #include "tableresultmodel.h"
@@ -33,6 +34,7 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTableView>
+#include <QTemporaryDir>
 #include <QTabBar>
 #include <QTimer>
 #include <QToolButton>
@@ -196,6 +198,22 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     delimiterCombo_->addItem(text("制表符 (Tab)"), static_cast<int>('\t'));
     delimiterCombo_->addItem(text("分号 (; )"), static_cast<int>(';'));
     delimiterCombo_->addItem(text("竖线 (|)"), static_cast<int>('|'));
+    delimiterCombo_->addItem(text("固定宽度"), 0);
+    fixedWidthsEdit_ = new QLineEdit(this);
+    fixedWidthsEdit_->setObjectName(QStringLiteral("tableFixedWidthsEdit"));
+    fixedWidthsEdit_->setPlaceholderText(text("列宽如 10,16,12（留空自动探测）"));
+    fixedWidthsEdit_->setToolTip(text("以逗号或空格分隔每列字符宽度；留空时自动按空白列探测。"));
+    fixedWidthsEdit_->setMaximumWidth(200);
+    fixedWidthsEdit_->setVisible(false);
+    autoDetectWidthsBtn_ = new QPushButton(text("自动探测列宽"), this);
+    autoDetectWidthsBtn_->setObjectName(QStringLiteral("tableAutoDetectWidthsBtn"));
+    autoDetectWidthsBtn_->setVisible(false);
+    pasteLeftAction_ = new QAction(text("从剪贴板粘贴为左侧表格"), this);
+    pasteLeftAction_->setObjectName(QStringLiteral("tablePasteLeftAction"));
+    pasteLeftAction_->setIcon(apptheme::icon(apptheme::IconId::Clipboard));
+    pasteRightAction_ = new QAction(text("从剪贴板粘贴为右侧表格"), this);
+    pasteRightAction_->setObjectName(QStringLiteral("tablePasteRightAction"));
+    pasteRightAction_->setIcon(apptheme::icon(apptheme::IconId::Clipboard));
     headerCheck_->setChecked(true);
     keyColumnSpin_->setRange(0, 4096);
     keyColumnSpin_->setSpecialValueText(text("按行顺序"));
@@ -275,6 +293,8 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     QHBoxLayout* structureOptions = new QHBoxLayout;
     structureOptions->addWidget(new QLabel(text("分隔符"), this));
     structureOptions->addWidget(delimiterCombo_);
+    structureOptions->addWidget(fixedWidthsEdit_);
+    structureOptions->addWidget(autoDetectWidthsBtn_);
     structureOptions->addWidget(headerCheck_);
     structureOptions->addWidget(alignColumnsCheck_);
     structureOptions->addWidget(new QLabel(text("关键列"), this));
@@ -516,6 +536,8 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
                              {QString(), nullptr, cancelAction_}};
     shellCommands.file = {{QString(), nullptr, leftBrowseAction_},
                           {QString(), nullptr, rightBrowseAction_},
+                          {QString(), nullptr, pasteLeftAction_},
+                          {QString(), nullptr, pasteRightAction_},
                           {QString(), nullptr, exportAction_},
                           {QString(), nullptr, printPreviewAction_},
                           {QString(), nullptr, exportPdfAction_}};
@@ -586,7 +608,16 @@ TableCompareDialog::TableCompareDialog(const QString& leftPath,
     }
     connect(stopAtMaxCheck_, &QCheckBox::toggled, this, &TableCompareDialog::notifyInputsChanged);
     connect(delimiterCombo_, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
-            this, [recompareIfLoaded](int) { recompareIfLoaded(); });
+            this, [this, recompareIfLoaded](int) {
+                const bool fixedMode = (delimiterCombo_->currentData().toInt() == 0);
+                if (fixedWidthsEdit_) fixedWidthsEdit_->setVisible(fixedMode);
+                if (autoDetectWidthsBtn_) autoDetectWidthsBtn_->setVisible(fixedMode);
+                recompareIfLoaded();
+            });
+    connect(autoDetectWidthsBtn_, &QPushButton::clicked, this, &TableCompareDialog::autoDetectFixedWidths);
+    connect(fixedWidthsEdit_, &QLineEdit::editingFinished, this, [recompareIfLoaded]() { recompareIfLoaded(); });
+    connect(pasteLeftAction_, &QAction::triggered, this, [this]() { pasteTableFromClipboard(false, true); });
+    connect(pasteRightAction_, &QAction::triggered, this, [this]() { pasteTableFromClipboard(true, true); });
     for (QSpinBox* spin : {dateTimeToleranceSpin_, sortMemorySpin_, lookaheadSpin_,
                            recordSizeSpin_, maxDifferencesSpin_}) {
         connect(spin, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),

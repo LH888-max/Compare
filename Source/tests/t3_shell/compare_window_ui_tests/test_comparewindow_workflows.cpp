@@ -348,8 +348,8 @@ void WindowTests::settingsScope()
     QSlider* monoSize = dialog->findChild<QSlider*>(QStringLiteral("settingsMonoSize"));
     QPlainTextEdit* fontPreview = dialog->findChild<QPlainTextEdit*>(QStringLiteral("settingsFontPreview"));
     QVERIFY(nav != 0 && pages != 0);
-    QCOMPARE(nav->count(), 5);
-    QCOMPARE(pages->count(), 5);
+    QCOMPARE(nav->count(), 6);
+    QCOMPARE(pages->count(), 6);
     QVERIFY(themeCombo != 0 && accentCombo != 0 && startupCombo != 0);
     QVERIFY(monoFamily != 0 && monoSize != 0 && fontPreview != 0);
     QCOMPARE(themeCombo->count(), 3);
@@ -1948,5 +1948,121 @@ void WindowTests::preferencesBusAndShortcuts()
     apptheme::resetDiffColors();
     apptheme::setMode(apptheme::Mode::Light);
     apptheme::setMonoFontSize(10);
+    PreferencesBus::instance().notifyAllChanged();
+}
+
+void WindowTests::configBundleAndScriptExport()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+
+    // 1. Portable .bfcconfig round-trip across theme, palette, shortcuts, formats, converters, defaults
+    apptheme::setMode(apptheme::Mode::Dark);
+    apptheme::setMonoFontSize(13);
+    apptheme::setDiffColor(apptheme::DiffColorRole::Different, QColor(QStringLiteral("#AB1234")), true);
+    apptheme::setCustomShortcut(QStringLiteral("nextDiff"), QStringLiteral("Ctrl+Alt+N"));
+    formatregistry::setMasks(QStringLiteral("table"), {QStringLiteral("*.csv"), QStringLiteral("*.mycsv")});
+
+    externalconverter::Rule conv;
+    conv.id = QStringLiteral("test_conv_1");
+    conv.name = QStringLiteral("Test Converter");
+    conv.masks = {QStringLiteral("*.mybin")};
+    conv.command = QStringLiteral("cmd /c echo ok");
+    conv.enabled = true;
+    externalconverter::setRules({conv});
+
+    QJsonObject defState;
+    defState.insert(QStringLiteral("ignoreCase"), true);
+    QVERIFY(sessiondefaults::saveDefaultState(QStringLiteral("text"), defState));
+
+    const QString bundlePath = temp.filePath(QStringLiteral("export.bfcconfig"));
+    QString err;
+    QVERIFY2(configbundle::saveBundleFile(bundlePath, &err), qPrintable(err));
+    QVERIFY(QFileInfo::exists(bundlePath));
+
+    // Reset everything to defaults
+    apptheme::setMode(apptheme::Mode::Light);
+    apptheme::setMonoFontSize(10);
+    apptheme::resetDiffColors();
+    apptheme::resetCustomShortcuts();
+    formatregistry::reset();
+    externalconverter::reset();
+    sessiondefaults::clearAllDefaults();
+
+    // Import back and assert exact restoration
+    configbundle::ImportSummary summary;
+    QVERIFY2(configbundle::loadBundleFile(bundlePath, &summary, &err), qPrintable(err));
+    QVERIFY(summary.appliedAppearance);
+    QCOMPARE(apptheme::currentMode(), apptheme::Mode::Dark);
+    QCOMPARE(apptheme::monoFontSize(), 13);
+    QCOMPARE(apptheme::diffColor(apptheme::DiffColorRole::Different, true).name(QColor::HexRgb).toUpper(),
+             QStringLiteral("#AB1234"));
+    QCOMPARE(apptheme::customShortcut(QStringLiteral("nextDiff")), QStringLiteral("Ctrl+Alt+N"));
+    QVERIFY(formatregistry::rules().size() > 0);
+    bool foundMyCsv = false;
+    for (const auto& r : formatregistry::rules()) {
+        if (r.id == QLatin1String("table") && r.masks.contains(QStringLiteral("*.mycsv"))) {
+            foundMyCsv = true;
+        }
+    }
+    QVERIFY(foundMyCsv);
+    QCOMPARE(externalconverter::rules().size(), 1);
+    QCOMPARE(externalconverter::rules().at(0).name, QStringLiteral("Test Converter"));
+    QVERIFY(sessiondefaults::hasDefaultState(QStringLiteral("text")));
+    QCOMPARE(sessiondefaults::loadDefaultState(QStringLiteral("text")).value(QStringLiteral("ignoreCase")).toBool(), true);
+
+    // Reject invalid schema & unsupported future version
+    QJsonObject badSchema;
+    badSchema.insert(QStringLiteral("schema"), QStringLiteral("wrong"));
+    QVERIFY(!configbundle::applyBundleJson(badSchema, nullptr, &err));
+    QJsonObject futureVer;
+    futureVer.insert(QStringLiteral("schema"), QStringLiteral("compare.config.bundle"));
+    futureVer.insert(QStringLiteral("schemaVersion"), 99);
+    QVERIFY(!configbundle::applyBundleJson(futureVer, nullptr, &err));
+
+    // 2. SettingsDialog integration page renders and updates snippets
+    {
+        SettingsDialog dlg;
+        auto* combo = dlg.findChild<QComboBox*>(QStringLiteral("settingsSnippetCombo"));
+        auto* preview = dlg.findChild<QPlainTextEdit*>(QStringLiteral("settingsSnippetPreview"));
+        QVERIFY(combo != nullptr && preview != nullptr);
+        combo->setCurrentIndex(combo->findData(QStringLiteral("tortoisegit")));
+        QVERIFY(preview->toPlainText().contains(QStringLiteral("%merged")));
+        combo->setCurrentIndex(combo->findData(QStringLiteral("vscode")));
+        QVERIFY(preview->toPlainText().contains(QStringLiteral("tasks.json")));
+    }
+
+    // 3. CompareWindow main entry: export active text session as @script.txt
+    {
+        const QString leftFile = temp.filePath(QStringLiteral("win_l.txt"));
+        const QString rightFile = temp.filePath(QStringLiteral("win_r.txt"));
+        QVERIFY(writeTestFile(leftFile, "alpha\n"));
+        QVERIFY(writeTestFile(rightFile, "beta\n"));
+
+        CompareWindow win;
+        win.launchWorkflow(QStringLiteral("text"));
+        auto* leftEdit = win.findChild<QComboBox*>(QStringLiteral("textLeftPath"));
+        auto* rightEdit = win.findChild<QComboBox*>(QStringLiteral("textRightPath"));
+        QVERIFY(leftEdit != nullptr && rightEdit != nullptr);
+        leftEdit->setEditText(leftFile);
+        rightEdit->setEditText(rightFile);
+
+        const QString scriptOut = temp.filePath(QStringLiteral("exported_session.txt"));
+        QVERIFY2(win.exportCurrentSessionScript(scriptOut, &err), qPrintable(err));
+        QFile f(scriptOut);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString content = QString::fromUtf8(f.readAll());
+        QVERIFY(content.contains(QStringLiteral("text-report")));
+        QVERIFY(content.contains(QFileInfo(leftFile).fileName()));
+    }
+
+    // Clean up sandbox preferences
+    apptheme::resetCustomShortcuts();
+    apptheme::resetDiffColors();
+    apptheme::setMode(apptheme::Mode::Light);
+    apptheme::setMonoFontSize(10);
+    formatregistry::reset();
+    externalconverter::reset();
+    sessiondefaults::clearAllDefaults();
     PreferencesBus::instance().notifyAllChanged();
 }

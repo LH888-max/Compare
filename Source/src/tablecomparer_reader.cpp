@@ -1,4 +1,5 @@
 #include "tablecomparer_internal.h"
+#include "tablefixedwidth.h"
 
 #include <QDateTime>
 #include <QHash>
@@ -75,9 +76,11 @@ QString fieldsPreview(const QVector<QByteArray>& fields)
 DelimitedRecordReader::DelimitedRecordReader(const QString& path,
                                              char delimiter,
                                              qint64 maxRecordBytes,
-                                             CancelCallback shouldCancel)
+                                             CancelCallback shouldCancel,
+                                             const QVector<int>& fixedWidths)
     : file_(path),
       delimiter_(delimiter),
+      fixedWidths_(fixedWidths),
       maxRecordBytes_(maxRecordBytes),
       shouldCancel_(shouldCancel),
       encoding_(textcodec::Encoding::Utf8),
@@ -131,36 +134,168 @@ bool DelimitedRecordReader::open()
             bytesConsumed_ = static_cast<quint64>(bom);
         }
     }
+    if (fixedWidths_.isEmpty() && delimiter_ == '\0') {
+        fixedWidths_ = detectFixedWidthColumns(file_.fileName());
+    }
     return true;
 }
 
 bool DelimitedRecordReader::read(QVector<QByteArray>* fields, quint64* rowNumber, quint64* offset)
 {
     fields->clear();
-    QByteArray field;
     const quint64 startOffset = bytesConsumed_;
+
+    // Fixed-width mode: read one physical line using fast buffer scanning and split by character widths.
+    if (!fixedWidths_.isEmpty() || delimiter_ == '\0') {
+        QByteArray line;
+        bool sawAny = false;
+        while (true) {
+            if (bufferPosition_ >= buffer_.size()) {
+                if (shouldCancel_ && shouldCancel_()) {
+                    canceled_ = true;
+                    return false;
+                }
+                if (!refill()) {
+                    if (failed_ || canceled_) return false;
+                    if (!sawAny) return false;
+                    break;
+                }
+            }
+            const char* data = buffer_.constData();
+            const int bufSize = buffer_.size();
+            int pos = bufferPosition_;
+            while (pos < bufSize && data[pos] != '\n' && data[pos] != '\r') {
+                ++pos;
+            }
+            const int runLen = pos - bufferPosition_;
+            if (runLen > 0) {
+                sawAny = true;
+                if (bytesConsumed_ - startOffset + static_cast<quint64>(runLen)
+                    > static_cast<quint64>(maxRecordBytes_)) {
+                    error_ = text("单条表格记录超过配置上限：") + file_.fileName();
+                    failed_ = true;
+                    return false;
+                }
+                line.append(data + bufferPosition_, runLen);
+                bufferPosition_ = pos;
+                bytesConsumed_ += static_cast<quint64>(runLen);
+            }
+            if (bufferPosition_ < bufSize) {
+                sawAny = true;
+                const char eol = data[bufferPosition_++];
+                ++bytesConsumed_;
+                if (eol == '\r') {
+                    char next = 0;
+                    if (peek(&next) && next == '\n') {
+                        take(&next);
+                    }
+                }
+                break;
+            }
+        }
+        *fields = fixedWidths_.isEmpty()
+            ? QVector<QByteArray>{line}
+            : splitFixedWidthLine(line, fixedWidths_, true);
+        ++recordNumber_;
+        *rowNumber = recordNumber_;
+        *offset = startOffset;
+        return true;
+    }
+
+    QByteArray field;
     bool sawAny = false;
     bool inQuotes = false;
     bool fieldStarted = false;
     bool quoteClosed = false;
     QByteArray trailingWs;
     while (true) {
-        if ((bytesConsumed_ - startOffset) % 65536ull == 0
-            && shouldCancel_ && shouldCancel_()) {
-            canceled_ = true;
-            return false;
-        }
-        char value = 0;
-        if (!take(&value)) {
-            if (failed_ || canceled_) {
+        if (bufferPosition_ >= buffer_.size()) {
+            if (shouldCancel_ && shouldCancel_()) {
+                canceled_ = true;
                 return false;
             }
-            if (!sawAny && fields->isEmpty() && field.isEmpty() && !fieldStarted) {
-                return false;
+            if (!refill()) {
+                if (failed_ || canceled_) {
+                    return false;
+                }
+                if (!sawAny && fields->isEmpty() && field.isEmpty() && !fieldStarted) {
+                    return false;
+                }
+                fields->append(field);
+                break;
             }
-            fields->append(field);
-            break;
         }
+
+        // Fast-path block scan (64 KiB chunks so long records stay cancel-responsive).
+        const char* data = buffer_.constData();
+        const int bufSize = buffer_.size();
+        const int scanLimit = qMin(bufSize, bufferPosition_ + 65536);
+        if (!inQuotes && !quoteClosed) {
+            const int startPos = bufferPosition_;
+            int pos = startPos;
+            if (!fieldStarted && pos < bufSize && data[pos] == '"') {
+                // Fall through to single-byte quote opener below.
+            } else {
+                const char delim = delimiter_;
+                while (pos < scanLimit) {
+                    const char c = data[pos];
+                    if (c == delim || c == '\n' || c == '\r') {
+                        break;
+                    }
+                    ++pos;
+                }
+                const int runLen = pos - startPos;
+                if (runLen > 0) {
+                    sawAny = true;
+                    if (bytesConsumed_ - startOffset + static_cast<quint64>(runLen)
+                        > static_cast<quint64>(maxRecordBytes_)) {
+                        error_ = text("单条表格记录超过配置上限：") + file_.fileName();
+                        failed_ = true;
+                        return false;
+                    }
+                    field.append(data + startPos, runLen);
+                    bufferPosition_ = pos;
+                    bytesConsumed_ += static_cast<quint64>(runLen);
+                    fieldStarted = true;
+                    if (bufferPosition_ >= scanLimit) {
+                        if (shouldCancel_ && shouldCancel_()) {
+                            canceled_ = true;
+                            return false;
+                        }
+                        continue;
+                    }
+                }
+            }
+        } else if (inQuotes) {
+            const int startPos = bufferPosition_;
+            int pos = startPos;
+            while (pos < scanLimit && data[pos] != '"') {
+                ++pos;
+            }
+            const int runLen = pos - startPos;
+            if (runLen > 0) {
+                sawAny = true;
+                if (bytesConsumed_ - startOffset + static_cast<quint64>(runLen)
+                    > static_cast<quint64>(maxRecordBytes_)) {
+                    error_ = text("单条表格记录超过配置上限：") + file_.fileName();
+                    failed_ = true;
+                    return false;
+                }
+                field.append(data + startPos, runLen);
+                bufferPosition_ = pos;
+                bytesConsumed_ += static_cast<quint64>(runLen);
+                if (bufferPosition_ >= scanLimit) {
+                    if (shouldCancel_ && shouldCancel_()) {
+                        canceled_ = true;
+                        return false;
+                    }
+                    continue;
+                }
+            }
+        }
+
+        const char value = data[bufferPosition_++];
+        ++bytesConsumed_;
         sawAny = true;
         if (bytesConsumed_ - startOffset > static_cast<quint64>(maxRecordBytes_)) {
             error_ = text("单条表格记录超过配置上限：") + file_.fileName();
@@ -290,7 +425,7 @@ bool DelimitedRecordReader::refill()
             ? QByteArray()
             : textcodec::decodeLine(raw, encoding_).toUtf8();
     } else {
-        buffer_ = file_.read(1024 * 1024);
+        buffer_ = file_.read(4 * 1024 * 1024);
     }
     bufferPosition_ = 0;
     if (!buffer_.isEmpty()) {

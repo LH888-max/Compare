@@ -1,12 +1,12 @@
-# Compare 对比大师 — 迭代路线图（v6.7.0–v6.8.0）
+# Compare 对比大师 — 迭代路线图（v6.7.0–v7.0.0）
 
-更新日期：2026-12-20 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前正式基线：**v6.8.0**（构建号 `20261220_164500`，Tag `v6.8.0`） · 工程规则：[AGENTS.md](AGENTS.md) · 完整历史变更见 [CHANGELOG.md](CHANGELOG.md)
+更新日期：2026-12-21 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前正式基线：**v7.0.0**（构建号 `20261221_105000`，Tag `v7.0.0`） · 工程规则：[AGENTS.md](AGENTS.md) · 完整历史变更见 [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
 ## 1. 产品定位与边界
 
-- **目标**：立足本地文件/文件夹比较、合并与同步，以**商业级零误报与零数据损坏、Content-First 高密度现代 Fluent 2.0 丝滑体验、大文件流式性能与专业算法深度**全面替代并超越 Beyond Compare 5 / WinMerge / FreeFileSync。
+- **目标**：立足本地文件/文件夹比较、合并与同步，坚持 **“先与 Beyond Compare 5 本地核心能力全面持平，再在性能、现代体验与工程自动化上持续优化反超”** 的长期路线，以**商业级零误报与零数据损坏、Content-First 高密度现代 Fluent 2.0 丝滑体验、大文件流式性能与专业算法深度**全面替代并超越 Beyond Compare 5 / WinMerge / FreeFileSync。
 - **范围**：本地文件、文件夹、表格、图片、归档、注册表导出/只读快照、PE/版本、媒体标签与封面、三方合并与文件夹同步；**不做**远程、FTP/SFTP/WebDAV、VFS、云存储和 VCS。
 - **底线**：保护 >100 GB 有界流式内存边界、纯净现代 v3 会话/工作区格式、回收站安全删除、100% 面向用户的自然简体中文界面；所有工作流交付必须通过**真实复杂脏样本库**（本地 `_real_samples/`，不入 Git）实测对标 BC5，禁止仅凭极简玩具用例验收。
 
@@ -44,6 +44,28 @@
 | **v6.8.0-2** | **`@script.txt` 批处理自动化脚本引擎 & 全能 CLI**<br/>`bfc_application` | 新增独立 `scriptengine.{h,cpp}` 与 `cliautomation.{h,cpp}`：支持 `Compare.exe @script.txt` / `--script`、位置变量 `%1..%9` / `set` / `${var}` / `--var`、条件分支 `if-diff`/`if-equal`、过滤 `filter`、自动同步 `sync` 与三方合并 `folder-merge`；新增 `--folder-sync`（复用持久化双向状态库与重命名检测）、`--folder-merge`（含 `ConflictExit=4` 细粒度退出码）及 **JSON / XML / JUnit XML / SARIF 2.1.0** 机器可读报告。 | L1（CLI + 脚本 + 真实样本 539 文件） | 已完成本地提交（`test_scriptengine` + 真实样本 SARIF/JUnit/XML 全绿） |
 | **v6.8.0-3** | **可写 ZIP 归档原子操作与细节收口**<br/>`bfc_algorithms` / `bfc_ui_viewers` / `bfc_ui_binary` | 新增原子可写 ZIP 引擎 `archivewriter.{h,cpp}`（零重压缩流式透传未改动条目、防 ZipSlip、安全拒绝加密包且原文件 SHA-256 零损坏、GBK 旧包兼容）；顺手修复 `archivecompare::extractEntry` 在 Windows 下提取 UTF-8 中文 ZIP 条目的 `QZipReader` 编码缺陷；新增 `ArchiveWriteActions` 子控制器接入归档页跨包复制/删除/添加本地文件；收紧 Binary 进度条最大宽度以缓解 150% DPI 左下角状态截断。 | L2（全量 58/58 CTest + `gate.ps1` + 封包） | 已完成 |
 
+### v6.9.0 — 补齐 BC5 最后 10% 高频护城河 + 开发者生态闭环（L1×3 → L2，已完成）
+
+> 战略定位：**先全面持平 Beyond Compare 5 本地核心能力（95%+），再在工程自动化、大文件性能与现代交互上拉大反超优势**。
+
+| 批次 | 主题与模块归属 | 核心交付（全量真实复杂样本 + 真实主入口验收） | 门禁 | 状态 |
+| --- | --- | --- | --- | --- |
+| **v6.9.0-1** | **文件夹对齐覆盖 / 批量 Touch + 文本外部转换器 / 文法扩容 / 正则捕获组替换**<br/>`bfc_algorithms` / `bfc_execution` / `bfc_ui_folder` / `bfc_ui_text` / `bfc_ui_kit` | ① **文件夹对齐覆盖（Alignment Overrides）**：独立规则引擎支持正则文件名映射对齐（如 `^(.*)_old(\..*)$` → `$1_new$2`），接入文件夹引擎、会话持久化与可视化规则弹窗；<br/>② **文件夹批量 Touch（时间戳/只读属性）**：支持多选文件/目录批量对齐对侧修改时间、设为指定时间/当前时间及切换只读属性，全后台安全执行并增量刷新；<br/>③ **外部文件转换器（External Conversion）**：按通配符掩码配置外部命令行预处理（超时/体积上限/取消安全/中文报错），将任意专有格式转为纯文本比较；<br/>④ **内置语言文法扩容 + 正则捕获组替换**：跨行词法语言库由 14 种扩充至 **26+ 种**（补齐 Rust/Go/Kotlin/Swift/YAML/TOML/SQL/PowerShell/CMake/Lua/Dockerfile/Shell 等），并在 `TextFindBar` 支持标准正则捕获组替换（`$1`、`$2`、`\1`、`$0`）。 | L1（核心+`folder`+`text`） | 已完成本地提交（5/5 核心+UI CTest + `_real_samples/02_text` 68/68 + `04_folder` 4/4 全绿） |
+| **v6.9.0-2** | **开发者生态一键集成、`@script.txt` 脚本 2.0 与配置便携打包**<br/>`bfc_application` / `bfc_ui_kit` / `bfc_shell` | ① **外部工具一键集成向导**：设置页支持一键配置/还原 **`git difftool` / `git mergetool`**，并提供 VS Code / SVN / TortoiseGit 外部比较器命令模板一键复制与环境检测；<br/>② **`@script.txt` 脚本引擎 2.0**：补齐 `text-report` / `table-report` / `hex-report` / `picture-report` 全工作流脚本报告指令、`criteria` 细粒度规则与 `--dry-run` 预演；GUI 增加“将当前会话导出为 `@script.txt` 脚本”；<br/>③ **配置便携打包（`.bfcconfig`）**：一键导出/导入全部偏好、差异调色盘、13 项快捷键、格式掩码、外部转换器与规则预设，支持原子读写与版本校验。 | L1（核心+`kit`+`shell`） | 已完成本地提交（全量 58/58 CTest + `_real_samples/` 5 大类 `@script.txt` 2.0 与 `--dry-run` 实测全绿） |
+| **v6.9.0-3** | **表格固定宽度切分、剪贴板表格直比、超大 CSV 流式提速与文档/基线刷新**<br/>`bfc_algorithms` / `bfc_ui_table` / `bfc_shell` / `docs` | ① **固定宽度（Fixed-Width）列切分**：支持自定义列宽或自动空白列探测切分纯文本报表并持久化会话；<br/>② **剪贴板表格直比**：支持左右直接粘贴 TSV/CSV/Excel 选区进入双栏电子表格网格对比；<br/>③ **超大 CSV（100 MB+ / 50 万行）低内存提速** + 联网扩充真实 Fixed-Width / 大 CSV 样本入 `_real_samples/01_table`；<br/>④ 修正 `README.md` 历史版本文案残留，重跑并刷新 `PERFORMANCE_BASELINE.md` 性能基线。 | L1（核心+`table`） | 已完成本地提交（表格 3/3 CTest + `_real_samples/01_table` 37/37 + 50 万行 CSV `4.68s` + 4GB/5万文件性能基线已刷新） |
+| **v6.9.0-4** | **全量对抗审计、BC5 双边实窗复验、长稳压测与 L2 发版**<br/>全模块 L2 | 独立对抗审计（清零 3 P0 + 6 P1 + 6 P2 + 2 会话白名单）+ 多标签 25 轮长稳压测 + `_real_samples/` 全库覆盖 + 100%/150% 实窗与 BC5 双边对照 + 空树清洁构建、`gate.ps1 -Mode Full & RevertCheck`、Inno Setup 封包、clean-PATH 验机、合并 `main` 打 Tag `v6.9.0` 推双远端。 | L2 | 已完成 |
+
+### v7.0.0 — 从追平迈向全面反超 Beyond Compare 5（L1×3 → L2，已完成）
+
+> 战略定位：**先补齐 BC5 最后 5% 高频手感细节（含文本中央 18px 拖条/单滚动条/路径栏联动、底部详情栏就地编辑与词级采纳、文件夹展开 ZIP 写入与 TAR/TAR.GZ 原子可写），再以原生结构化语义对比、JSONL/SQLite 现代格式、交互式 HTML 报告 2.0 与会话分组树全面反超 BC5**。
+
+| 批次 | 主题与模块归属 | 核心交付（全量真实复杂样本 + 真实主入口验收） | 门禁 | 状态 |
+| --- | --- | --- | --- | --- |
+| **v7.0.0-1** | **BC5 最后 5% 高频手感细节 + 归档/文件夹融合写入 + 大文件瘦身**<br/>`bfc_algorithms` / `bfc_ui_text` / `bfc_ui_folder` / `bfc_ui_viewers` / `bfc_shell` | ① **文本分隔条与底部详情升级**：18px 中央差异连接桥嵌柄拖动 + 隐藏左栏冗余垂直滚动条 + 顶部路径栏联动 + 二进制假拖条清理（已完成 `a66cfe9`）；底部当前行上下对齐详情栏升级为**支持就地编辑与词级局部采纳**；<br/>② **TAR / TAR.GZ 原子可写 + 文件夹展开 ZIP 跨侧写入**：在 `archivewriter` 补齐无外部依赖的 TAR / TAR.GZ 原子读写（防路径穿越、原文件无损回滚），并支持文件夹比较中对已展开 ZIP 归档跨侧更新/删除条目；<br/>③ **历史大文件瘦身**：拆分逼近 `1200` 行红线的 `tablecomparer.cpp` 与 `comparewindow_navigation.cpp`。 | L1（核心+`text`+`folder`+`viewers`+`shell`） | 已完成本地提交（6/6 核心+UI+壳层 CTest 全绿，333 生产文件 100% ≤ 1200 行） |
+| **v7.0.0-2** | **反超点 ①：原生结构化语义对比（JSON / YAML / TOML / XML / INI）**<br/>`bfc_algorithms` / `bfc_ui_text` | 原生结构化树形语义对比模式（可与纯文本一键切换）：忽略键顺序与无意义格式、按 JSONPath/XPath 精准定位增删改节点，支持按节点/子树一键 L↔R 合并并合法原编码原子回写。 | L1（核心+`text`） | 已完成本地提交（58/58 CTest + `gate.ps1` Full 全绿，8/8 真实样本 16/16 文件往返通过） |
+| **v7.0.0-3** | **反超点 ②：JSONL/SQLite 现代格式 + 交互式 HTML 报告 2.0 + 会话分组树**<br/>`bfc_algorithms` / `bfc_application` / `bfc_ui_table` / `bfc_shell` | ① 表格新增 **JSONL (NDJSON)** 与 **SQLite (`.db`/`.sqlite`)** 多表只读直比；<br/>② 升级单文件离线**交互式 HTML 报告 2.0**（浅/深色切换、折叠相同行、搜索过滤、差异跳转条与一键复制）；<br/>③ 主页/侧边栏新增**多级文件夹分组会话树**（分类/置顶/搜索/批量打开）。 | L1（核心+`table`+`shell`） | 已完成本地提交（58/58 CTest + `gate.ps1` Full 全绿，12/12 真实 JSONL/NDJSON/SQLite/HTML2.0 样本与实屏验收通过） |
+| **v7.0.0-4** | **全量对抗审计、BC5 双边实窗复验、长稳压测与 `v7.0.0` L2 发版**<br/>全模块 L2 | 联网扩充 JSONL/SQLite/复杂 YAML/TAR.GZ 真实样本入 `_real_samples/` + 独立对抗审计 + 多标签 25 轮长稳压测 + 全库 100% 覆盖 + 100%/150% 物理实窗与 BC5 双边对照 + 空树清洁构建、`gate.ps1 -Mode Full & RevertCheck`、Inno Setup 封包、clean-PATH 验机、合并 `main` 打 Tag `v7.0.0` 推双远端。 | L2 | 已完成（L2 门禁 58/58、`RevertCheck`、21/21 新真实样本 + 25/25 长稳 + `2582×1390` 实窗/BC5 对照与正式封包全绿） |
+
 ---
 
 ## 3. 已完成里程碑索引（详述见 [CHANGELOG.md](CHANGELOG.md)）
@@ -61,6 +83,8 @@
 | **v6.6.0** | `v6.6.0` | 全工作流 716 MB 真实文件硬伤清零、BC5 默认对齐、Content-First 空间瘦身、列宽/调色盘统一与 Fluent 2.0 丝滑体验底座 | 已发布 |
 | **v6.7.0** | `v6.7.0` | `.bfcpatch` v2、表格多工作表/`.xlsm`/`.ods`/高级容差、语法规则/词级 Diff/PDF 中文提取、真双向同步与 BC5 双边审计 P0/P1 清零 | 已发布 |
 | **v6.8.0** | `v6.8.0` | 原生 `IExplorerCommand` 右键扩展（ClassicCom + 可选 SparseMsix）、`@script.txt` 批处理自动化脚本引擎、CLI `--folder-sync`/`--folder-merge` 与 XML/JUnit/SARIF/JSON 报告、原子可写 ZIP 归档 | 已发布 |
+| **v6.9.0** | `v6.9.0` | 文件夹对齐覆盖/批量 Touch、外部文件转换器、26 语言词法与正则捕获组替换、Git/IDE 一键集成、`@script.txt` 2.0、`.bfcconfig` 便携配置包、表格固定宽度/剪贴板直比与 50 万行超大 CSV 提速 | 已发布 |
+| **v7.0.0** | `v7.0.0` | 文本 18px 中央分隔条与就地详情词级采纳、原子可写 TAR/TAR.GZ、原生结构化树形语义对比（JSON/YAML/TOML/XML/INI）、JSONL/SQLite 现代格式、交互式 HTML 报告 2.0 与多级会话分组树 | 已发布 |
 
 ---
 

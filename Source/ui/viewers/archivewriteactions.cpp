@@ -11,10 +11,9 @@ namespace archivewriteactions {
 
 namespace {
 
-bool isWritableZip(const QString& path)
+bool isWritableArchive(const QString& path)
 {
-    return path.trimmed().endsWith(QStringLiteral(".zip"), Qt::CaseInsensitive)
-           && QFileInfo::exists(path);
+    return archivewriter::isWritableArchivePath(path) && QFileInfo::exists(path);
 }
 
 QString normalizeSubdirPrefix(const QString& entryPath, bool isDir)
@@ -41,16 +40,16 @@ void populateContextMenu(QMenu& menu,
                          const TargetContext& ctx,
                          const std::function<void()>& onModified)
 {
-    const bool leftZip = isWritableZip(ctx.leftArchivePath);
-    const bool rightZip = isWritableZip(ctx.rightArchivePath);
-    if (!leftZip && !rightZip) {
+    const bool leftWritable = isWritableArchive(ctx.leftArchivePath);
+    const bool rightWritable = isWritableArchive(ctx.rightArchivePath);
+    if (!leftWritable && !rightWritable) {
         return;
     }
 
     menu.addSeparator();
 
-    if (!ctx.isDirectory && ctx.hasLeft && leftZip && rightZip) {
-        QAction* copyL2R = menu.addAction(QStringLiteral("复制到右侧 ZIP 压缩包"));
+    if (!ctx.isDirectory && ctx.hasLeft && leftWritable && rightWritable) {
+        QAction* copyL2R = menu.addAction(QStringLiteral("复制到右侧压缩包"));
         QObject::connect(copyL2R, &QAction::triggered, parent, [parent, ctx, onModified]() {
             QString err;
             if (!archivewriter::copyEntryBetweenArchives(
@@ -62,8 +61,8 @@ void populateContextMenu(QMenu& menu,
         });
     }
 
-    if (!ctx.isDirectory && ctx.hasRight && leftZip && rightZip) {
-        QAction* copyR2L = menu.addAction(QStringLiteral("复制到左侧 ZIP 压缩包"));
+    if (!ctx.isDirectory && ctx.hasRight && leftWritable && rightWritable) {
+        QAction* copyR2L = menu.addAction(QStringLiteral("复制到左侧压缩包"));
         QObject::connect(copyR2L, &QAction::triggered, parent, [parent, ctx, onModified]() {
             QString err;
             if (!archivewriter::copyEntryBetweenArchives(
@@ -75,10 +74,10 @@ void populateContextMenu(QMenu& menu,
         });
     }
 
-    if (ctx.hasLeft && leftZip) {
+    if (ctx.hasLeft && leftWritable) {
         QAction* delLeft = menu.addAction(
-            ctx.isDirectory ? QStringLiteral("从左侧 ZIP 删除目录...")
-                            : QStringLiteral("从左侧 ZIP 删除条目..."));
+            ctx.isDirectory ? QStringLiteral("从左侧压缩包删除目录...")
+                            : QStringLiteral("从左侧压缩包删除条目..."));
         QObject::connect(delLeft, &QAction::triggered, parent, [parent, ctx, onModified]() {
             const auto btn = QMessageBox::question(
                 parent,
@@ -97,10 +96,10 @@ void populateContextMenu(QMenu& menu,
         });
     }
 
-    if (ctx.hasRight && rightZip) {
+    if (ctx.hasRight && rightWritable) {
         QAction* delRight = menu.addAction(
-            ctx.isDirectory ? QStringLiteral("从右侧 ZIP 删除目录...")
-                            : QStringLiteral("从右侧 ZIP 删除条目..."));
+            ctx.isDirectory ? QStringLiteral("从右侧压缩包删除目录...")
+                            : QStringLiteral("从右侧压缩包删除条目..."));
         QObject::connect(delRight, &QAction::triggered, parent, [parent, ctx, onModified]() {
             const auto btn = QMessageBox::question(
                 parent,
@@ -119,8 +118,8 @@ void populateContextMenu(QMenu& menu,
         });
     }
 
-    if (leftZip) {
-        QAction* addLeft = menu.addAction(QStringLiteral("向左侧 ZIP 添加本地文件..."));
+    if (leftWritable) {
+        QAction* addLeft = menu.addAction(QStringLiteral("向左侧压缩包添加本地文件..."));
         QObject::connect(addLeft, &QAction::triggered, parent, [parent, ctx, onModified]() {
             const QString localFile = QFileDialog::getOpenFileName(
                 parent, QStringLiteral("选择要添加到左侧压缩包的本地文件"));
@@ -136,8 +135,8 @@ void populateContextMenu(QMenu& menu,
         });
     }
 
-    if (rightZip) {
-        QAction* addRight = menu.addAction(QStringLiteral("向右侧 ZIP 添加本地文件..."));
+    if (rightWritable) {
+        QAction* addRight = menu.addAction(QStringLiteral("向右侧压缩包添加本地文件..."));
         QObject::connect(addRight, &QAction::triggered, parent, [parent, ctx, onModified]() {
             const QString localFile = QFileDialog::getOpenFileName(
                 parent, QStringLiteral("选择要添加到右侧压缩包的本地文件"));

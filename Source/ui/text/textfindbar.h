@@ -3,6 +3,7 @@
 
 #include <QFrame>
 #include <QPair>
+#include <QRegularExpressionMatch>
 #include <QString>
 #include <QVector>
 
@@ -43,6 +44,8 @@ public:
 
     void setStatusText(const QString& text);
     void clearStatus();
+
+    static QString expandRegexReplacement(const QString& tpl, const QRegularExpressionMatch& match);
 
 signals:
     void findRequested(bool backwards);

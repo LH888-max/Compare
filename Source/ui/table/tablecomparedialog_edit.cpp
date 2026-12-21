@@ -1,4 +1,5 @@
 #include "tablecomparedialog.h"
+#include "tablefixedwidth.h"
 #include "tablegridview.h"
 #include "tablehelpers.h"
 #include "tableresultmodel.h"
@@ -6,6 +7,7 @@
 #include "apptheme.h"
 #include "asynctaskhost.h"
 #include "htmltableparser.h"
+#include "jsonl_table_adapter.h"
 #include "pairedresultview.h"
 #include "xlsx_table_adapter.h"
 
@@ -13,6 +15,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QColor>
+#include <QComboBox>
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QLabel>
@@ -20,9 +23,11 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QProgressBar>
+#include <QPushButton>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTableView>
+#include <QTemporaryDir>
 #include <QToolButton>
 #include <QTreeWidget>
 
@@ -320,8 +325,14 @@ int TableCompareDialog::physicalColumnForSide(int logicalCol, bool rightSide) co
 
 bool TableCompareDialog::isSideEditable(bool rightSide) const
 {
+    if (lastOptions_.delimiter == '\0' || !lastOptions_.fixedColumnWidths.isEmpty()) {
+        return false;
+    }
     const QString path = rightSide ? lastRightPath_ : lastLeftPath_;
-    return !path.isEmpty() && !htmltable::isHtmlPath(path) && (!xlsxcompare::isSpreadsheetPath(path) || xlsxcompare::isXlsxPath(path));
+    return !path.isEmpty()
+        && !htmltable::isHtmlPath(path)
+        && !jsonlcompare::isJsonlPath(path)
+        && (!xlsxcompare::isSpreadsheetPath(path) || xlsxcompare::isXlsxPath(path));
 }
 
 QString TableCompareDialog::effectiveSheetForSide(bool rightSide) const
@@ -460,11 +471,17 @@ void TableCompareDialog::copyGridCell(int visualRow, int dataCol, bool leftToRig
     const int dstPhysCol = physicalColumnForSide(dataCol, dstRight);
     const QString srcPath = srcRight ? lastRightPath_ : lastLeftPath_;
     const QString dstPath = dstRight ? lastRightPath_ : lastLeftPath_;
+    const bool fixedWidthReadOnly = (lastOptions_.delimiter == '\0' || !lastOptions_.fixedColumnWidths.isEmpty());
     if (srcRow == 0 || dstRow == 0 || srcPhysCol < 0 || dstPhysCol < 0
-        || srcPath.isEmpty() || dstPath.isEmpty() || htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))) {
-        const QString msg = htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))
-            ? text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。")
-            : text("当前单元格无法跨侧复制（目标侧不存在对应行/列）。");
+        || srcPath.isEmpty() || dstPath.isEmpty() || fixedWidthReadOnly
+        || jsonlcompare::isJsonlPath(srcPath) || !isSideEditable(dstRight)) {
+        const QString msg = fixedWidthReadOnly
+            ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
+            : (!isSideEditable(dstRight)
+                   ? text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。")
+                   : (jsonlcompare::isJsonlPath(srcPath)
+                          ? text("暂不支持直接从 JSONL 源单元格跨侧写回。")
+                          : text("当前单元格无法跨侧复制（目标侧不存在对应行/列）。")));
         gridView_->showWriteError(msg);
         statusLabel_->setText(msg);
         return;
@@ -557,11 +574,16 @@ void TableCompareDialog::copyGridRow(int visualRow, bool leftToRight)
     const quint64 dstRow = dstRight ? diff->rowB : diff->rowA;
     const QString srcPath = srcRight ? lastRightPath_ : lastLeftPath_;
     const QString dstPath = dstRight ? lastRightPath_ : lastLeftPath_;
-    if (srcRow == 0 || dstRow == 0 || srcPath.isEmpty() || dstPath.isEmpty()
-        || htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))) {
-        const QString msg = htmltable::isHtmlPath(dstPath) || (xlsxcompare::isSpreadsheetPath(dstPath) && !xlsxcompare::isXlsxPath(dstPath))
-            ? text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。")
-            : text("当前行无法跨侧整行复制（目标侧不存在对应行）。");
+    const bool fixedWidthReadOnly = (lastOptions_.delimiter == '\0' || !lastOptions_.fixedColumnWidths.isEmpty());
+    if (srcRow == 0 || dstRow == 0 || srcPath.isEmpty() || dstPath.isEmpty() || fixedWidthReadOnly
+        || jsonlcompare::isJsonlPath(srcPath) || !isSideEditable(dstRight)) {
+        const QString msg = fixedWidthReadOnly
+            ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
+            : (!isSideEditable(dstRight)
+                   ? text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。")
+                   : (jsonlcompare::isJsonlPath(srcPath)
+                          ? text("暂不支持直接从 JSONL 源单元格跨侧写回。")
+                          : text("当前行无法跨侧整行复制（目标侧不存在对应行）。")));
         gridView_->showWriteError(msg);
         statusLabel_->setText(msg);
         return;
@@ -667,8 +689,11 @@ void TableCompareDialog::writeSideCells(bool rightSide,
 {
     if (busy() || targetRow1Based == 0 || logicalColValues.isEmpty()) return;
     const QString targetPath = rightSide ? lastRightPath_ : lastLeftPath_;
-    if (targetPath.isEmpty() || htmltable::isHtmlPath(targetPath) || (xlsxcompare::isSpreadsheetPath(targetPath) && !xlsxcompare::isXlsxPath(targetPath))) {
-        const QString msg = text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。");
+    const bool fixedWidthReadOnly = (lastOptions_.delimiter == '\0' || !lastOptions_.fixedColumnWidths.isEmpty());
+    if (targetPath.isEmpty() || fixedWidthReadOnly || !isSideEditable(rightSide)) {
+        const QString msg = fixedWidthReadOnly
+            ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
+            : text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。");
         if (gridView_) gridView_->showWriteError(msg);
         statusLabel_->setText(msg);
         return;
@@ -753,4 +778,82 @@ void TableCompareDialog::populateTable()
     pairedResults_->refreshNavigation();
     updateFilterCount();
     updateCellDetail();
+}
+
+void TableCompareDialog::autoDetectFixedWidths()
+{
+    const QString path = !leftEdit_->text().trimmed().isEmpty()
+        ? leftEdit_->text().trimmed()
+        : rightEdit_->text().trimmed();
+    if (path.isEmpty()) {
+        statusLabel_->setText(text("请先选择左侧或右侧文本报表文件，再自动探测固定列宽。"));
+        return;
+    }
+    const QVector<int> widths = tablecompare::detectFixedWidthColumns(path);
+    if (widths.isEmpty()) {
+        statusLabel_->setText(text("未能自动识别固定列宽，请手工填写逗号分隔列宽。"));
+        return;
+    }
+    if (fixedWidthsEdit_) {
+        fixedWidthsEdit_->setText(tablecompare::formatFixedWidthsSpec(widths));
+    }
+    statusLabel_->setText(text("已自动探测 %1 列固定宽度。").arg(widths.size()));
+    notifyInputsChanged();
+}
+
+bool TableCompareDialog::pasteTableText(bool rightSide, const QString& rawText, bool autoStart)
+{
+    if (busy() || rawText.trimmed().isEmpty()) {
+        return false;
+    }
+    if (!clipboardTempDir_) {
+        clipboardTempDir_ = std::make_unique<QTemporaryDir>();
+    }
+    if (!clipboardTempDir_->isValid()) {
+        statusLabel_->setText(text("无法创建临时目录存放剪贴板表格数据。"));
+        return false;
+    }
+    const bool hasTab = rawText.contains(QLatin1Char('\t'));
+    const QString fileName = QStringLiteral("clipboard_%1.%2")
+        .arg(rightSide ? QStringLiteral("right") : QStringLiteral("left"))
+        .arg(hasTab ? QStringLiteral("tsv") : QStringLiteral("csv"));
+    const QString filePath = clipboardTempDir_->filePath(fileName);
+    QString writeErr;
+    if (!atomicwriter::writeBytes(filePath, rawText.toUtf8(), &writeErr)) {
+        statusLabel_->setText(text("写入剪贴板表格失败：") + writeErr);
+        return false;
+    }
+
+    const int delimVal = hasTab ? static_cast<int>('\t')
+                                : static_cast<int>(tablecompare::detectDelimiter(filePath, ','));
+    const int idx = delimiterCombo_->findData(delimVal);
+    if (idx >= 0) {
+        delimiterCombo_->blockSignals(true);
+        delimiterCombo_->setCurrentIndex(idx);
+        delimiterCombo_->blockSignals(false);
+        if (fixedWidthsEdit_) fixedWidthsEdit_->setVisible(false);
+        if (autoDetectWidthsBtn_) autoDetectWidthsBtn_->setVisible(false);
+    }
+
+    setInputPath(rightSide, filePath);
+    statusLabel_->setText(rightSide ? text("已从剪贴板载入右侧表格。")
+                                    : text("已从剪贴板载入左侧表格。"));
+    if (autoStart && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+        startCompare();
+    }
+    return true;
+}
+
+bool TableCompareDialog::pasteTableFromClipboard(bool rightSide, bool autoStart)
+{
+    QClipboard* cb = QApplication::clipboard();
+    if (!cb) {
+        return false;
+    }
+    const QString content = cb->text();
+    if (content.trimmed().isEmpty()) {
+        statusLabel_->setText(text("剪贴板中没有可比较的表格文本。"));
+        return false;
+    }
+    return pasteTableText(rightSide, content, autoStart);
 }

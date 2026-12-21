@@ -1,4 +1,5 @@
 #include "settingsdialog.h"
+#include "settingsintegrationpage.h"
 
 #include "apptheme.h"
 #include "formatregistry.h"
@@ -512,6 +513,14 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     checkShortcutConflicts();
     addNav(text("快捷键"), apptheme::IconId::Search, shortcutsPage);
 
+    // 6. 工具集成与配置包
+    integrationPage_ = new SettingsIntegrationPage(this);
+    connect(integrationPage_, &SettingsIntegrationPage::bundleImported, this, [this]() {
+        reloadFromPreferences();
+        PreferencesBus::instance().notifyAllChanged();
+    });
+    addNav(text("工具集成与配置"), apptheme::IconId::Settings, integrationPage_);
+
     connect(navList_, &QListWidget::currentRowChanged,
             pageStack_, &QStackedWidget::setCurrentIndex);
     navList_->setCurrentRow(0);
@@ -716,6 +725,73 @@ void SettingsDialog::savePaletteAndShortcuts()
             apptheme::setCustomShortcut(shortcutIds_.at(i), seq);
         }
     }
+}
+
+void SettingsDialog::reloadFromPreferences()
+{
+    if (themeCombo_) {
+        const int idx = themeCombo_->findData(apptheme::modeKey(apptheme::currentMode()));
+        themeCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
+    }
+    if (accentCombo_) {
+        const int idx = accentCombo_->findData(apptheme::accentModeKey(apptheme::currentAccentMode()));
+        accentCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
+    }
+    if (smoothScrollCheck_) {
+        smoothScrollCheck_->setChecked(apptheme::smoothScrolling());
+    }
+    if (startupCombo_) {
+        const int idx = startupCombo_->findData(apptheme::startupPage());
+        startupCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
+    }
+    if (monoFamilyCombo_) {
+        const QString fam = apptheme::monoFontFamily();
+        if (!fam.isEmpty() && monoFamilyCombo_->findData(fam) < 0) {
+            monoFamilyCombo_->addItem(fam, fam);
+        }
+        const int idx = monoFamilyCombo_->findData(fam);
+        monoFamilyCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
+    }
+    if (monoSizeSlider_) {
+        monoSizeSlider_->setValue(apptheme::monoFontSize());
+    }
+    updateFontPreview();
+
+    const QVector<apptheme::DiffColorRole> roles = {
+        apptheme::DiffColorRole::Equal,
+        apptheme::DiffColorRole::Different,
+        apptheme::DiffColorRole::LeftOnly,
+        apptheme::DiffColorRole::RightOnly,
+        apptheme::DiffColorRole::Conflict,
+        apptheme::DiffColorRole::MinorDiff
+    };
+    for (int i = 0; i < roles.size() && i < pendingDiffColorsLight_.size(); ++i) {
+        pendingDiffColorsLight_[i] = apptheme::diffColor(roles.at(i), false);
+    }
+    for (int i = 0; i < roles.size() && i < pendingDiffColorsDark_.size(); ++i) {
+        pendingDiffColorsDark_[i] = apptheme::diffColor(roles.at(i), true);
+    }
+    paletteDirtyLight_ = false;
+    paletteDirtyDark_ = false;
+    refreshPaletteSwatches();
+
+    const QVector<formatregistry::Rule> formatRules = formatregistry::rules();
+    for (int i = 0; i < formatIds_.size() && i < formatChecks_.size(); ++i) {
+        for (const formatregistry::Rule& r : formatRules) {
+            if (r.id == formatIds_.at(i)) {
+                formatChecks_.at(i)->setChecked(r.enabled);
+                if (i < formatMaskEdits_.size()) {
+                    formatMaskEdits_.at(i)->setText(r.masks.join(QLatin1Char(' ')));
+                }
+                break;
+            }
+        }
+    }
+    for (int i = 0; i < shortcutIds_.size() && i < shortcutEdits_.size(); ++i) {
+        shortcutEdits_.at(i)->setKeySequence(QKeySequence(apptheme::customShortcut(shortcutIds_.at(i))));
+    }
+    checkShortcutConflicts();
+    refreshSessionDefaultsTable();
 }
 
 void SettingsDialog::accept()

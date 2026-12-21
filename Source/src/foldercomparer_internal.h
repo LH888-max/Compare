@@ -42,9 +42,11 @@ struct FilePair {
     bool hasRightCrc;
     bool leftReadError;
     bool rightReadError;
+    bool alignedOverride = false;
     QString leftReadErrorDetail;
     QString rightReadErrorDetail;
     QString relativePath;
+    QString rightRelativePath;
     QString leftPath;
     QString rightPath;
     qint64 leftSize;

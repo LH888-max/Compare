@@ -1,4 +1,5 @@
 #include "tablecomparedialog.h"
+#include "tablefixedwidth.h"
 #include "tablegridview.h"
 #include "tablehelpers.h"
 #include "tableresultmodel.h"
@@ -75,6 +76,7 @@ QJsonObject TableCompareDialog::sessionState() const
         {QStringLiteral("tableLeftPath"), leftEdit_->text()},
         {QStringLiteral("tableRightPath"), rightEdit_->text()},
         {QStringLiteral("tableDelimiter"), delimiterCombo_->currentIndex()},
+        {QStringLiteral("tableFixedWidths"), fixedWidthsEdit_ ? fixedWidthsEdit_->text() : QString()},
         {QStringLiteral("tableHasHeader"), headerCheck_->isChecked()},
         {QStringLiteral("tableAlignColumns"), alignColumnsCheck_->isChecked()},
         {QStringLiteral("tableKeyColumn"), canonicalKeyColumn},
@@ -120,6 +122,12 @@ bool TableCompareDialog::restoreState(const QJsonObject& state, QString* error)
     leftEdit_->setText(state.value(QStringLiteral("tableLeftPath")).toString());
     rightEdit_->setText(state.value(QStringLiteral("tableRightPath")).toString());
     delimiterCombo_->setCurrentIndex(state.value(QStringLiteral("tableDelimiter")).toInt());
+    if (fixedWidthsEdit_) {
+        fixedWidthsEdit_->setText(state.value(QStringLiteral("tableFixedWidths")).toString());
+        const bool fixedMode = (delimiterCombo_->currentData().toInt() == 0);
+        fixedWidthsEdit_->setVisible(fixedMode);
+        if (autoDetectWidthsBtn_) autoDetectWidthsBtn_->setVisible(fixedMode);
+    }
     headerCheck_->setChecked(state.value(QStringLiteral("tableHasHeader")).toBool());
     alignColumnsCheck_->setChecked(state.value(QStringLiteral("tableAlignColumns")).toBool());
     const int canonicalKeyColumn = state.value(QStringLiteral("tableKeyColumn")).toInt(-1);
@@ -216,6 +224,14 @@ void TableCompareDialog::startCompare()
         return;
     }
     options.delimiter = static_cast<char>(delimiterCombo_->currentData().toInt());
+    if (options.delimiter == 0 && fixedWidthsEdit_ && !fixedWidthsEdit_->text().trimmed().isEmpty()) {
+        QString fwErr;
+        options.fixedColumnWidths = tablecompare::parseFixedWidthsSpec(fixedWidthsEdit_->text(), &fwErr);
+        if (!fwErr.isEmpty()) {
+            QMessageBox::warning(this, text("固定列宽无效"), fwErr);
+            return;
+        }
+    }
     options.hasHeader = headerCheck_->isChecked();
     options.alignColumnsByHeader = alignColumnsCheck_->isChecked();
     options.ignoreWhitespace = whitespaceCheck_->isChecked();

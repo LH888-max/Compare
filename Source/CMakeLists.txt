@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 6.8.0.0 LANGUAGES CXX RC)
+project(Compare VERSION 7.0.0.0 LANGUAGES CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -129,17 +129,22 @@ add_library(bfc_algorithms STATIC
     src/archiveextract.cpp
     src/archiveextract.h
     src/archivewriter.cpp
+    src/archivewriter_tar.cpp
     src/archivewriter.h
     src/binarypatch.cpp
     src/binarypatch.h
     src/executablecomparer.cpp
     src/executablecomparer.h
+    src/externalconverter.cpp
+    src/externalconverter.h
     src/filecomparer.cpp
     src/filecomparer.h
     src/filereplacer.cpp
     src/filereplacer.h
     src/filesearcher.cpp
     src/filesearcher.h
+    src/folderalignoverride.cpp
+    src/folderalignoverride.h
     src/foldercomparer.cpp
     src/foldercomparer.h
     src/foldercomparer_internal.h
@@ -176,11 +181,14 @@ add_library(bfc_algorithms STATIC
     src/registrycomparer.cpp
     src/registrycomparer.h
     src/tablecomparer.cpp
+    src/tablecomparer_sort.cpp
     src/tablecomparer.h
     src/tablecomparer_internal.h
     src/tablecomparer_reader.cpp
     src/tablecomparer_value.cpp
     src/tableedit.cpp
+    src/tablefixedwidth.cpp
+    src/tablefixedwidth.h
     src/textalignmap.cpp
     src/textalignmap.h
     src/textcomparer.cpp
@@ -189,11 +197,17 @@ add_library(bfc_algorithms STATIC
     src/textcomparer_reader.cpp
     src/document_extractor.cpp
     src/document_extractor.h
+    src/structuredsemantic.h
+    src/structured_formats.cpp
+    src/structured_yaml.cpp
+    src/structured_toml.cpp
+    src/structured_diff.cpp
     src/textcomparer_structured.cpp
     src/texteditfile.cpp
     src/texteditfile.h
     src/textlexer.cpp
     src/textlexer.h
+    src/textlexer_extra.cpp
     src/textlexer_internal.h
     src/textlexer_tables.cpp
     src/textmerger.cpp
@@ -241,12 +255,20 @@ add_library(bfc_infrastructure STATIC
     src/executablereport.h
     src/explorerintegration.cpp
     src/explorerintegration.h
+    src/externaltoolconfig.cpp
+    src/externaltoolconfig.h
     src/folderreport.cpp
     src/folderreport.h
     src/folderpatch.cpp
     src/folderpatch.h
+    src/htmlreport2.cpp
+    src/htmlreport2.h
     src/htmltableparser.cpp
     src/htmltableparser.h
+    src/jsonl_table_adapter.cpp
+    src/jsonl_table_adapter.h
+    src/sqlite_table_adapter.cpp
+    src/sqlite_table_adapter.h
     src/mediareport.cpp
     src/mediareport.h
     src/registryreport.cpp
@@ -285,6 +307,8 @@ add_library(bfc_application STATIC
     src/commandline_modes.cpp
     src/scriptengine.cpp
     src/scriptengine.h
+    src/scriptengine_reports.cpp
+    src/scriptengine_reports.h
     src/workflowrouter.cpp
     src/workflowrouter.h
 )
@@ -297,6 +321,8 @@ add_library(bfc_ui_kit STATIC
     ui/kit/apptheme.cpp
     ui/kit/apptheme.h
     ui/kit/apptheme_icons.cpp
+    ui/kit/configbundle.cpp
+    ui/kit/configbundle.h
     ui/kit/diffoverviewwidget.cpp
     ui/kit/diffoverviewwidget.h
     ui/kit/dropoverlay.cpp
@@ -361,6 +387,10 @@ target_link_libraries(bfc_ui_binary
 )
 
 add_library(bfc_ui_text STATIC
+    ui/text/externalconverterdialog.cpp
+    ui/text/externalconverterdialog.h
+    ui/text/structuredtreepanel.cpp
+    ui/text/structuredtreepanel.h
     ui/text/text_factory.cpp
     ui/text/textaligncontroller.cpp
     ui/text/textaligncontroller.h
@@ -403,6 +433,8 @@ target_link_libraries(bfc_ui_text PUBLIC bfc_ui_kit)
 
 add_library(bfc_ui_folder STATIC
     ui/folder/folder_factory.cpp
+    ui/folder/folderalignoverridedialog.cpp
+    ui/folder/folderalignoverridedialog.h
     ui/folder/foldercomparedialog.cpp
     ui/folder/foldercomparedialog.h
     ui/folder/foldercomparedialog_actions.cpp
@@ -414,6 +446,8 @@ add_library(bfc_ui_folder STATIC
     ui/folder/folderfilterbar.h
     ui/folder/foldersyncpanel.cpp
     ui/folder/foldersyncpanel.h
+    ui/folder/foldertouchdialog.cpp
+    ui/folder/foldertouchdialog.h
     ui/folder/folderwidgets.cpp
     ui/folder/folderwidgets.h
     ui/folder/foldermergedialog.cpp
@@ -467,6 +501,7 @@ target_link_libraries(bfc_ui_image PUBLIC bfc_ui_kit)
 add_library(bfc_ui_viewers STATIC
     ui/viewers/viewers_factory.cpp
     ui/viewers/archivecomparedialog.cpp
+    ui/viewers/archivecomparedialog_tree.cpp
     ui/viewers/archivecomparedialog.h
     ui/viewers/archivecomparedialog_model.h
     ui/viewers/archivewriteactions.cpp
@@ -492,12 +527,15 @@ add_library(bfc_shell STATIC
     ui/shell/comparewindow_events.cpp
     ui/shell/comparewindow_internal.h
     ui/shell/comparewindow_navigation.cpp
+    ui/shell/comparewindow_childnav.cpp
     ui/shell/comparewindow_sessions.cpp
     ui/shell/comparewindow_tabs.cpp
     ui/shell/helpdialog.cpp
     ui/shell/helpdialog.h
     ui/shell/settingsdialog.cpp
     ui/shell/settingsdialog.h
+    ui/shell/settingsintegrationpage.cpp
+    ui/shell/settingsintegrationpage.h
 )
 target_include_directories(bfc_shell PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/shell")
 target_compile_options(bfc_shell PRIVATE /utf-8)

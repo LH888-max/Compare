@@ -4,7 +4,10 @@ using namespace textcomparedialog_detail;
 
 bool TextCompareDialog::hasUnsavedChanges() const
 {
-    return hasInlineChanges();
+    return hasInlineChanges()
+        || (structuredTreePanel_
+            && (structuredTreePanel_->hasDirtySide(false)
+                || structuredTreePanel_->hasDirtySide(true)));
 }
 
 QVector<QPair<int, quint64> > TextCompareDialog::textBookmarks() const

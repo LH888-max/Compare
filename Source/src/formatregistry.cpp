@@ -83,12 +83,14 @@ QVector<Rule> defaultRules()
         {QStringLiteral("text"), QStringLiteral("文件格式"), QStringLiteral("文本（UTF-8 / UTF-16 / GB18030）"),
          {QStringLiteral("*")}, QStringLiteral("文本比较"), 20, true, true,
          QStringLiteral("自动识别 UTF-8 / UTF-16 / GB18030 编码并原样保存，支持语法高亮与双栏编辑。")},
-        {QStringLiteral("table"), QStringLiteral("文件格式"), QStringLiteral("CSV / TSV / HTML / XLSX / XLSM / ODS 表格"),
+        {QStringLiteral("table"), QStringLiteral("文件格式"), QStringLiteral("CSV / TSV / JSONL / HTML / XLSX / XLSM / ODS / SQLite 表格"),
          {QStringLiteral("*.csv"), QStringLiteral("*.tsv"), QStringLiteral("*.tab"),
-          QStringLiteral("*.txt"), QStringLiteral("*.html"), QStringLiteral("*.htm"),
-          QStringLiteral("*.xlsx"), QStringLiteral("*.xlsm"), QStringLiteral("*.ods")},
+          QStringLiteral("*.txt"), QStringLiteral("*.jsonl"), QStringLiteral("*.ndjson"),
+          QStringLiteral("*.html"), QStringLiteral("*.htm"),
+          QStringLiteral("*.xlsx"), QStringLiteral("*.xlsm"), QStringLiteral("*.ods"),
+          QStringLiteral("*.sqlite"), QStringLiteral("*.sqlite3"), QStringLiteral("*.db")},
          QStringLiteral("表格比较"), 30, true, true,
-         QStringLiteral("支持 CSV/TSV、HTML 表格、XLSX/XLSM/ODS 工作簿（含多工作表、合并单元格与公式）、跨格式比较与关键列排序。")},
+         QStringLiteral("支持 CSV/TSV、JSONL/NDJSON、HTML 表格、XLSX/XLSM/ODS 工作簿、SQLite 多表只读直比与跨格式关键列比较。")},
         {QStringLiteral("picture"), QStringLiteral("文件格式"), QStringLiteral("常见图像格式"),
          {QStringLiteral("*.png"), QStringLiteral("*.jpg"), QStringLiteral("*.jpeg"),
           QStringLiteral("*.bmp"), QStringLiteral("*.gif"), QStringLiteral("*.tif"),
@@ -238,7 +240,7 @@ bool isKnownBinaryExt(const QString& ext)
         QStringLiteral("a"), QStringLiteral("so"), QStringLiteral("dylib"),
         QStringLiteral("pdb"), QStringLiteral("iso"), QStringLiteral("img"),
         QStringLiteral("class"), QStringLiteral("pyc"), QStringLiteral("wasm"),
-        QStringLiteral("sqlite"), QStringLiteral("db"), QStringLiteral("doc"),
+        QStringLiteral("doc"),
         QStringLiteral("xls"), QStringLiteral("ppt"), QStringLiteral("pptx")
     };
     return kBinaryExts.contains(ext);
@@ -317,7 +319,10 @@ QString classifySingleFile(const QString& path,
     if (!suppressedWorkflows.contains(QStringLiteral("table"))
         && (ext == QLatin1String("xlsx") || ext == QLatin1String("xlsm")
             || ext == QLatin1String("ods") || ext == QLatin1String("csv")
-            || ext == QLatin1String("tsv") || ext == QLatin1String("tab"))) {
+            || ext == QLatin1String("tsv") || ext == QLatin1String("tab")
+            || ext == QLatin1String("jsonl") || ext == QLatin1String("ndjson")
+            || ext == QLatin1String("sqlite") || ext == QLatin1String("sqlite3")
+            || ext == QLatin1String("db"))) {
         return QStringLiteral("table");
     }
     if (!suppressedWorkflows.contains(QStringLiteral("image"))

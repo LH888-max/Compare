@@ -23,6 +23,8 @@ struct WriteOperation {
     QDateTime modifiedUtc;   // Optional; defaults to file mtime or current time
 };
 
+bool isWritableArchivePath(const QString& archivePath);
+
 bool validateEntryPath(const QString& rawPath, QString* normalizedOut, QString* error = nullptr);
 
 bool modifyArchive(const QString& zipPath,

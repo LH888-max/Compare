@@ -444,6 +444,11 @@ void TextCompareDialog::updateInlineNavControls()
 {
     const int total = inlineSegmentCount();
     const bool hasMultiple = total > 1;
+    const bool validRow = currentDifference_ >= 0 && currentDifference_ < differences_.size();
+    const bool canEditLine = inlineEditing_ && previewDocumentsLoaded_ && validRow && !isComparisonRunning();
+    const bool hasLeftLine = canEditLine && differences_.at(currentDifference_).lineA > 0;
+    const bool hasRightLine = canEditLine && differences_.at(currentDifference_).lineB > 0;
+    const bool canInlineCopy = hasLeftLine && hasRightLine && total > 0;
     if (prevInlineDiffButton_) {
         prevInlineDiffButton_->setEnabled(hasMultiple);
         prevInlineDiffButton_->setVisible(hasMultiple);
@@ -451,6 +456,22 @@ void TextCompareDialog::updateInlineNavControls()
     if (nextInlineDiffButton_) {
         nextInlineDiffButton_->setEnabled(hasMultiple);
         nextInlineDiffButton_->setVisible(hasMultiple);
+    }
+    if (copyInlineLeftToRightButton_) {
+        copyInlineLeftToRightButton_->setEnabled(canInlineCopy);
+        copyInlineLeftToRightButton_->setVisible(canInlineCopy);
+    }
+    if (copyInlineRightToLeftButton_) {
+        copyInlineRightToLeftButton_->setEnabled(canInlineCopy);
+        copyInlineRightToLeftButton_->setVisible(canInlineCopy);
+    }
+    if (editDetailLeftButton_) {
+        editDetailLeftButton_->setEnabled(hasLeftLine);
+        editDetailLeftButton_->setVisible(hasLeftLine);
+    }
+    if (editDetailRightButton_) {
+        editDetailRightButton_->setEnabled(hasRightLine);
+        editDetailRightButton_->setVisible(hasRightLine);
     }
     if (prevInlineDiffAction_) prevInlineDiffAction_->setEnabled(hasMultiple);
     if (nextInlineDiffAction_) nextInlineDiffAction_->setEnabled(hasMultiple);
@@ -461,8 +482,133 @@ void TextCompareDialog::updateInlineNavControls()
         inlineDiffPosLabel_->setVisible(hasMultiple);
     }
     if (detailArea_) {
-        detailArea_->setFixedHeight(hasMultiple ? 124 : 104);
+        const bool showHeaderControls = hasMultiple || canInlineCopy || hasLeftLine || hasRightLine;
+        detailArea_->setFixedHeight(showHeaderControls ? 124 : 104);
     }
+}
+
+void TextCompareDialog::copyCurrentInlineSegment(bool leftToRight)
+{
+    if (!inlineEditing_ || !previewDocumentsLoaded_ || isComparisonRunning()
+        || currentDifference_ < 0 || currentDifference_ >= differences_.size()) {
+        return;
+    }
+    const textcompare::TextDifference& diff = differences_.at(currentDifference_);
+    if (diff.lineA == 0 || diff.lineB == 0) return;
+    const int blkNumA = differenceBlockA_.value(currentDifference_, -1);
+    const int blkNumB = differenceBlockB_.value(currentDifference_, -1);
+    const QTextBlock blockA = leftPreview_->document()->findBlockByNumber(blkNumA);
+    const QTextBlock blockB = rightPreview_->document()->findBlockByNumber(blkNumB);
+    if (!blockA.isValid() || !blockB.isValid()) return;
+
+    const QString textA = blockA.text();
+    const QString textB = blockB.text();
+    const textcompare::InlineDifference inl = textcompare::compareInlineText(textA, textB, comparedOptions_);
+    const int total = qMax(inl.rangesA.size(), inl.rangesB.size());
+    if (total <= 0) return;
+    const int segIdx = qBound(0, currentInlineIndex_ < 0 ? 0 : currentInlineIndex_, total - 1);
+
+    const bool hasA = segIdx < inl.rangesA.size();
+    const bool hasB = segIdx < inl.rangesB.size();
+    using RangeType = decltype(inl.rangesA)::value_type;
+    const RangeType rA = hasA ? inl.rangesA.at(segIdx) : RangeType{};
+    const RangeType rB = hasB ? inl.rangesB.at(segIdx) : RangeType{};
+
+    TextPreviewEdit* targetEdit = leftToRight ? rightPreview_ : leftPreview_;
+    const QTextBlock targetBlock = leftToRight ? blockB : blockA;
+    const QString replacement = leftToRight
+        ? (hasA ? textA.mid(rA.start, rA.length) : QString())
+        : (hasB ? textB.mid(rB.start, rB.length) : QString());
+    const bool leftToRightInsertion = leftToRight && hasA && !hasB;
+    const bool rightToLeftInsertion = !leftToRight && hasB && !hasA;
+    int dstStart = 0;
+    int dstLen = 0;
+    if (leftToRight) {
+        if (hasB) {
+            dstStart = rB.start;
+            dstLen = rB.length;
+        } else if (leftToRightInsertion) {
+            // Derive insertion position in B from preceding equal span after previous range.
+            int prevEndA = 0;
+            int prevEndB = 0;
+            if (segIdx > 0 && segIdx - 1 < inl.rangesA.size()) {
+                prevEndA = inl.rangesA.at(segIdx - 1).start + inl.rangesA.at(segIdx - 1).length;
+            }
+            if (segIdx > 0 && segIdx - 1 < inl.rangesB.size()) {
+                prevEndB = inl.rangesB.at(segIdx - 1).start + inl.rangesB.at(segIdx - 1).length;
+            }
+            dstStart = qBound(0, prevEndB + qMax(0, rA.start - prevEndA), targetBlock.text().size());
+            dstLen = 0;
+        }
+    } else {
+        if (hasA) {
+            dstStart = rA.start;
+            dstLen = rA.length;
+        } else if (rightToLeftInsertion) {
+            int prevEndA = 0;
+            int prevEndB = 0;
+            if (segIdx > 0 && segIdx - 1 < inl.rangesA.size()) {
+                prevEndA = inl.rangesA.at(segIdx - 1).start + inl.rangesA.at(segIdx - 1).length;
+            }
+            if (segIdx > 0 && segIdx - 1 < inl.rangesB.size()) {
+                prevEndB = inl.rangesB.at(segIdx - 1).start + inl.rangesB.at(segIdx - 1).length;
+            }
+            dstStart = qBound(0, prevEndA + qMax(0, rB.start - prevEndB), targetBlock.text().size());
+            dstLen = 0;
+        }
+    }
+
+    const int safeStart = qBound(0, dstStart, targetBlock.text().size());
+    const int safeEnd = qBound(safeStart, safeStart + dstLen, targetBlock.text().size());
+    QTextCursor cur(targetEdit->document());
+    cur.beginEditBlock();
+    cur.setPosition(targetBlock.position() + safeStart);
+    cur.setPosition(targetBlock.position() + safeEnd, QTextCursor::KeepAnchor);
+    cur.insertText(replacement);
+    cur.endEditBlock();
+    targetEdit->setTextCursor(cur);
+    statusLabel_->setText(leftToRight
+        ? text("已将当前行内差异片段采纳到右侧（可 Ctrl+Z 撤销）。")
+        : text("已将当前行内差异片段采纳到左侧（可 Ctrl+Z 撤销）。"));
+}
+
+void TextCompareDialog::editCurrentDetailLine(bool rightSide)
+{
+    if (!inlineEditing_ || !previewDocumentsLoaded_ || isComparisonRunning()
+        || currentDifference_ < 0 || currentDifference_ >= differences_.size()) {
+        return;
+    }
+    const textcompare::TextDifference& diff = differences_.at(currentDifference_);
+    const quint64 lineNo = rightSide ? diff.lineB : diff.lineA;
+    if (lineNo == 0) return;
+    const int blkNum = rightSide
+        ? differenceBlockB_.value(currentDifference_, -1)
+        : differenceBlockA_.value(currentDifference_, -1);
+    TextPreviewEdit* targetEdit = rightSide ? rightPreview_ : leftPreview_;
+    const QTextBlock block = targetEdit->document()->findBlockByNumber(blkNum);
+    if (!block.isValid()) return;
+
+    const QString currentText = block.text();
+    bool ok = false;
+    const QString updated = QInputDialog::getText(
+        this,
+        rightSide ? text("就地编辑右侧第 %1 行").arg(lineNo) : text("就地编辑左侧第 %1 行").arg(lineNo),
+        text("完整行内容（确认后直接更新主窗格，支持 Ctrl+Z 撤销）："),
+        QLineEdit::Normal,
+        currentText,
+        &ok);
+    if (!ok || updated == currentText) return;
+
+    QTextCursor cur(targetEdit->document());
+    cur.beginEditBlock();
+    cur.setPosition(block.position());
+    cur.setPosition(block.position() + currentText.size(), QTextCursor::KeepAnchor);
+    cur.insertText(updated);
+    cur.endEditBlock();
+    targetEdit->setTextCursor(cur);
+    statusLabel_->setText(rightSide
+        ? text("已更新右侧第 %1 行内容（可 Ctrl+Z 撤销）。").arg(lineNo)
+        : text("已更新左侧第 %1 行内容（可 Ctrl+Z 撤销）。").arg(lineNo));
 }
 
 void TextCompareDialog::stepInlineDifference(int delta)
@@ -544,13 +690,15 @@ void TextCompareDialog::updateStructuredUi()
             QString fmtName;
             switch (activeStructuredFormat_) {
             case textcompare::StructuredFormat::Json: fmtName = QStringLiteral("JSON"); break;
-            case textcompare::StructuredFormat::Xml: fmtName = QStringLiteral("XML"); break;
-            case textcompare::StructuredFormat::Ini: fmtName = QStringLiteral("INI"); break;
+            case textcompare::StructuredFormat::Yaml: fmtName = QStringLiteral("YAML"); break;
+            case textcompare::StructuredFormat::Toml: fmtName = QStringLiteral("TOML"); break;
+            case textcompare::StructuredFormat::Xml:  fmtName = QStringLiteral("XML"); break;
+            case textcompare::StructuredFormat::Ini:  fmtName = QStringLiteral("INI"); break;
             default: fmtName = textcompare::structuredFormatLabel(activeStructuredFormat_); break;
             }
             structuredBadgeLabel_->setText(text("结构化：%1").arg(fmtName));
             structuredBadgeLabel_->setToolTip(
-                text("当前已按 %1 规范化排序与缩进对比，可通过“导出规范化文件”保存规范化结果").arg(fmtName));
+                text("当前已按 %1 规范化排序与缩进对比，可通过“导出规范化文件”保存规范化结果或切换“树形语义”视图").arg(fmtName));
             structuredBadgeLabel_->show();
         } else {
             structuredBadgeLabel_->hide();
@@ -560,6 +708,159 @@ void TextCompareDialog::updateStructuredUi()
     const bool canExport = !isComparisonRunning() && active;
     if (exportNormalizedButton_) exportNormalizedButton_->setEnabled(canExport);
     if (exportNormalizedAction_) exportNormalizedAction_->setEnabled(canExport);
+}
+
+void TextCompareDialog::toggleStructuredTreeMode(bool enabled)
+{
+    if (!viewStack_ || !structuredTreePanel_) return;
+    if (structuredTreeMode_ == enabled) {
+        if (structuredTreeToggle_ && structuredTreeToggle_->isChecked() != enabled) {
+            QSignalBlocker b(structuredTreeToggle_);
+            structuredTreeToggle_->setChecked(enabled);
+        }
+        if (structuredTreeToggleAction_ && structuredTreeToggleAction_->isChecked() != enabled) {
+            QSignalBlocker b(structuredTreeToggleAction_);
+            structuredTreeToggleAction_->setChecked(enabled);
+        }
+        return;
+    }
+    if (!enabled && (structuredTreePanel_->hasDirtySide(false) || structuredTreePanel_->hasDirtySide(true))) {
+        const auto choice = QMessageBox::question(
+            this, text("未保存的语义合并"),
+            text("树形语义视图中存在未保存的节点合并修改，切回纯文本视图前是否保存？"),
+            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
+            QMessageBox::Save);
+        if (choice == QMessageBox::Cancel) {
+            if (structuredTreeToggle_) { QSignalBlocker b(structuredTreeToggle_); structuredTreeToggle_->setChecked(true); }
+            if (structuredTreeToggleAction_) { QSignalBlocker b(structuredTreeToggleAction_); structuredTreeToggleAction_->setChecked(true); }
+            return;
+        }
+        if (choice == QMessageBox::Save) {
+            bool ok = true;
+            if (structuredTreePanel_->hasDirtySide(false)) ok = saveStructuredTreeSide(false) && ok;
+            if (structuredTreePanel_->hasDirtySide(true)) ok = saveStructuredTreeSide(true) && ok;
+            if (!ok) {
+                if (structuredTreeToggle_) { QSignalBlocker b(structuredTreeToggle_); structuredTreeToggle_->setChecked(true); }
+                if (structuredTreeToggleAction_) { QSignalBlocker b(structuredTreeToggleAction_); structuredTreeToggleAction_->setChecked(true); }
+                return;
+            }
+        } else if (choice == QMessageBox::Discard) {
+            structuredTreePanel_->clear();
+            emit inlineDirtyChanged(hasUnsavedChanges());
+        }
+    }
+
+    const bool hadSavedChanges = !enabled && structuredTreeMode_ && structuredTreeSaved_;
+    structuredTreeMode_ = enabled;
+    if (enabled) structuredTreeSaved_ = false;
+    if (structuredTreeToggle_) {
+        QSignalBlocker b(structuredTreeToggle_);
+        structuredTreeToggle_->setChecked(enabled);
+    }
+    if (structuredTreeToggleAction_) {
+        QSignalBlocker b(structuredTreeToggleAction_);
+        structuredTreeToggleAction_->setChecked(enabled);
+    }
+    viewStack_->setCurrentIndex(enabled ? 1 : 0);
+    if (enabled) {
+        structuredTreePanel_->applyThemePalette();
+        reloadStructuredTree();
+    } else if (hadSavedChanges && comparisonAvailable_ && !isComparisonRunning()) {
+        recompare();
+    }
+}
+
+bool TextCompareDialog::reloadStructuredTree()
+{
+    if (!structuredTreePanel_) return false;
+    const QString leftPath = !comparedLeftPath_.isEmpty() ? comparedLeftPath_ : inputPath(false);
+    const QString rightPath = !comparedRightPath_.isEmpty() ? comparedRightPath_ : inputPath(true);
+    QString leftRaw;
+    QString rightRaw;
+    if (inlineEditing_ && alignController_) {
+        leftRaw = alignController_->realText(false);
+        rightRaw = alignController_->realText(true);
+    } else if (!inlineLeftSnapshot_.text.isEmpty() && inlineLeftSnapshot_.path == leftPath
+               && inlineRightSnapshot_.path == rightPath) {
+        leftRaw = inlineLeftSnapshot_.text;
+        rightRaw = inlineRightSnapshot_.text;
+    } else if (!leftPath.isEmpty() && !rightPath.isEmpty()) {
+        QString err;
+        if (!textedit::loadTextDocument(leftPath, kMaximumPreviewBytes, &inlineLeftSnapshot_, &err, leftEncodingOverride_)
+            || !textedit::loadTextDocument(rightPath, kMaximumPreviewBytes, &inlineRightSnapshot_, &err, rightEncodingOverride_)) {
+            statusLabel_->setText(text("无法加载结构化树视图：") + err);
+            return false;
+        }
+        leftRaw = inlineLeftSnapshot_.text;
+        rightRaw = inlineRightSnapshot_.text;
+    }
+    const auto reqFmt = static_cast<textcompare::StructuredFormat>(
+        structuredFormatCombo_->currentData().toInt());
+    const bool ok = structuredTreePanel_->loadTexts(leftRaw, rightRaw, reqFmt, leftPath, rightPath);
+    if (ok) {
+        statusLabel_->setText(
+            text("已进入原生树形语义对比视图（%1 处语义差异）。")
+                .arg(structuredTreePanel_->totalLeafDiffs()));
+    }
+    return ok;
+}
+
+bool TextCompareDialog::saveStructuredTreeSide(bool rightSide)
+{
+    if (!structuredTreePanel_ || !structuredTreePanel_->isLoaded()) return false;
+    const QString sideName = rightSide ? text("右侧") : text("左侧");
+    QString serialized;
+    QString err;
+    if (!structuredTreePanel_->serializedText(rightSide, &serialized, &err)) {
+        statusLabel_->setText(sideName + text("序列化失败：") + err);
+        QMessageBox::critical(this, text("保存失败"), err);
+        return false;
+    }
+    // Safety verification: re-parse serialized output before touching disk
+    semantic::Document verifyDoc;
+    if (!semantic::parseDocument(serialized, structuredTreePanel_->activeFormat(), &verifyDoc)) {
+        const QString msg = text("合并后的 %1 内容语法校验未通过，已取消写盘：%2")
+                                .arg(sideName, verifyDoc.error);
+        statusLabel_->setText(msg);
+        QMessageBox::critical(this, text("保存失败"), msg);
+        return false;
+    }
+
+    textedit::TextDocumentSnapshot* snapshot = rightSide ? &inlineRightSnapshot_ : &inlineLeftSnapshot_;
+    if (snapshot->path.isEmpty()) {
+        const QString targetPath = QFileDialog::getSaveFileName(
+            this, text("保存") + sideName + text("结构化文件"),
+            rightSide ? inputPath(true) : inputPath(false),
+            text("结构化文件 (*.json *.jsonc *.yaml *.yml *.toml *.xml *.ini);;所有文件 (*.*)"));
+        if (targetPath.isEmpty()) return false;
+        if (!textedit::saveTextDocumentAs(targetPath, snapshot, serialized, &err)) {
+            statusLabel_->setText(sideName + text("保存失败：") + err);
+            QMessageBox::critical(this, text("保存失败"), err);
+            return false;
+        }
+        setInputPath(rightSide, targetPath);
+        if (rightSide) comparedRightPath_ = targetPath;
+        else comparedLeftPath_ = targetPath;
+    } else {
+        if (!textedit::saveTextDocument(snapshot, serialized, &err)) {
+            statusLabel_->setText(sideName + text("保存失败：") + err);
+            QMessageBox::critical(this, text("保存失败"), err);
+            return false;
+        }
+    }
+    snapshot->text = serialized;
+    structuredTreeSaved_ = true;
+    structuredTreePanel_->markSideSaved(rightSide);
+    if (TextPreviewEdit* editor = rightSide ? rightPreview_ : leftPreview_) {
+        if (editor->document()) {
+            editor->document()->setModified(false);
+        }
+    }
+    if (rightSide) rightMetadataLabel_->setText(fileMetadataText(comparedRightPath_));
+    else leftMetadataLabel_->setText(fileMetadataText(comparedLeftPath_));
+    emit inlineDirtyChanged(hasUnsavedChanges());
+    statusLabel_->setText(sideName + text("结构化文件已保留原编码安全保存（注：树形重写会规范化格式）。"));
+    return true;
 }
 
 bool TextCompareDialog::exportNormalizedFiles(const QString& leftOutPath,
@@ -593,7 +894,7 @@ void TextCompareDialog::promptExportNormalized()
     if (activeStructuredFormat_ == textcompare::StructuredFormat::None
         || (normalizedLeftText_.isEmpty() && normalizedRightText_.isEmpty())) {
         QMessageBox::information(this, text("导出规范化文件"),
-                                 text("当前未处于 JSON / XML / INI 结构化对比状态。"));
+                                 text("当前未处于 JSON / YAML / TOML / XML / INI 结构化对比状态。"));
         return;
     }
     const QString dir = QFileDialog::getExistingDirectory(

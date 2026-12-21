@@ -1,4 +1,5 @@
 #include "textcomparedialog_internal.h"
+#include "externalconverterdialog.h"
 
 using namespace textcomparedialog_detail;
 
@@ -40,6 +41,9 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
     controls->addButton(minorDifferencesButton_, ResponsiveCommandBar::Secondary);
     addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary);
+    connect(structuredTreeToggle_, &QToolButton::toggled,
+            this, &TextCompareDialog::toggleStructuredTreeMode);
+    controls->addButton(structuredTreeToggle_, ResponsiveCommandBar::Secondary);
     addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(copyButton_, ResponsiveCommandBar::WideOnly);
     controls->addButton(previousDifferenceButton_, ResponsiveCommandBar::Essential);
@@ -82,7 +86,7 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
     exportNormalizedButton_->setObjectName(QStringLiteral("textExportNormalizedButton"));
     exportNormalizedButton_->setProperty("compactAction", true);
     exportNormalizedButton_->setToolTip(
-        text("将当前 JSON / XML / INI 规范化结果一键导出为独立文件"));
+        text("将当前 JSON / YAML / TOML / XML / INI 规范化结果一键导出为独立文件"));
     exportNormalizedButton_->setEnabled(false);
     connect(exportNormalizedButton_, &QPushButton::clicked,
             this, &TextCompareDialog::promptExportNormalized);
@@ -133,6 +137,9 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
     QFrame* leftPreviewGroup = new QFrame(this);
     leftPreviewGroup->setObjectName(QStringLiteral("textLeftPane"));
     leftPreviewGroup->setFrameShape(QFrame::StyledPanel);
+    leftPreviewGroup->setMinimumWidth(120);
+    leftRulerFormatLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    leftRulerFormatLabel_->setMinimumWidth(0);
     QVBoxLayout* leftPreviewLayout = new QVBoxLayout(leftPreviewGroup);
     leftPreviewLayout->setContentsMargins(0, 0, 0, 0);
     leftPreviewLayout->setSpacing(0);
@@ -156,6 +163,9 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
         widget->setProperty("textDropRight", true);
     }
     rightPreviewGroup->setFrameShape(QFrame::StyledPanel);
+    rightPreviewGroup->setMinimumWidth(120);
+    rightRulerFormatLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    rightRulerFormatLabel_->setMinimumWidth(0);
     QVBoxLayout* rightPreviewLayout = new QVBoxLayout(rightPreviewGroup);
     rightPreviewLayout->setContentsMargins(0, 0, 0, 0);
     rightPreviewLayout->setSpacing(0);
@@ -172,17 +182,36 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
     QFrame* mainContent = new QFrame(this);
     mainContent->setObjectName(QStringLiteral("textMainContent"));
     mainContent->setProperty("sessionSection", QStringLiteral("content"));
+    leftPreview_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     QSplitter* paneSplitter = new QSplitter(Qt::Horizontal, mainContent);
     paneSplitter->setObjectName(QStringLiteral("textPaneSplitter"));
     paneSplitter->setChildrenCollapsible(false);
-    paneSplitter->setHandleWidth(4);
+    paneSplitter->setHandleWidth(18);
     paneSplitter->setOpaqueResize(true);
     paneSplitter->addWidget(leftPreviewGroup);
-    paneSplitter->addWidget(gutter_);
     paneSplitter->addWidget(rightPreviewGroup);
     paneSplitter->setStretchFactor(0, 1);
-    paneSplitter->setStretchFactor(1, 0);
-    paneSplitter->setStretchFactor(2, 1);
+    paneSplitter->setStretchFactor(1, 1);
+    if (QSplitterHandle* handle = paneSplitter->handle(1)) {
+        auto* handleLayout = new QVBoxLayout(handle);
+        handleLayout->setContentsMargins(0, 0, 0, 0);
+        handleLayout->setSpacing(0);
+        gutter_->setParent(handle);
+        handleLayout->addWidget(gutter_);
+    }
+    auto syncPathBarStretch = [pathContent = ctx->pathContent, paneSplitter]() {
+        if (!pathContent || !paneSplitter) return;
+        auto* grid = qobject_cast<QGridLayout*>(pathContent->layout());
+        const QList<int> sizes = paneSplitter->sizes();
+        if (!grid || sizes.size() != 2) return;
+        const int lw = (std::max)(1, sizes.at(0));
+        const int rw = (std::max)(1, sizes.at(1));
+        grid->setColumnStretch(1, lw);
+        grid->setColumnStretch(5, rw);
+    };
+    connect(paneSplitter, &QSplitter::splitterMoved, this,
+            [syncPathBarStretch](int, int) { syncPathBarStretch(); });
+    gutter_->setResetSplitHandler(syncPathBarStretch);
 
     QHBoxLayout* mainContentLayout = new QHBoxLayout(mainContent);
     mainContentLayout->setContentsMargins(0, 0, 0, 0);
@@ -203,7 +232,25 @@ void TextCompareDialog::buildWorkspaceLayout(TextCompareUiCtx* ctx,
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(0);
-    sessionContentLayout->addWidget(contentSplitter, 1);
+    viewStack_ = new QStackedWidget(sessionContent);
+    viewStack_->setObjectName(QStringLiteral("textViewStack"));
+    viewStack_->addWidget(contentSplitter);
+    structuredTreePanel_ = new StructuredTreePanel(viewStack_);
+    viewStack_->addWidget(structuredTreePanel_);
+    connect(structuredTreePanel_, &StructuredTreePanel::switchToTextRequested, this, [this]() {
+        toggleStructuredTreeMode(false);
+    });
+    connect(structuredTreePanel_, &StructuredTreePanel::statusMessage, this, [this](const QString& msg) {
+        statusLabel_->setText(msg);
+    });
+    connect(structuredTreePanel_, &StructuredTreePanel::saveRequested, this, [this](bool rightSide) {
+        saveStructuredTreeSide(rightSide);
+    });
+    connect(structuredTreePanel_, &StructuredTreePanel::dirtyChanged, this, [this](bool, bool) {
+        emit inlineDirtyChanged(hasUnsavedChanges());
+        updateWindowTitle();
+    });
+    sessionContentLayout->addWidget(viewStack_, 1);
 
     findBar_ = new TextFindBar(sessionContent);
     sessionContentLayout->addWidget(findBar_);
@@ -511,6 +558,14 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
         connect(action, &QAction::triggered, this, [this, i]() { applyPreviewFilter(i); });
     }
     addButtonAction(viewMenu, text("差异列表"), differenceListButton_);
+    structuredTreeToggleAction_ = viewMenu->addAction(text("树形语义对比视图"));
+    structuredTreeToggleAction_->setObjectName(QStringLiteral("textStructuredTreeViewAction"));
+    structuredTreeToggleAction_->setCheckable(true);
+    structuredTreeToggleAction_->setChecked(false);
+    structuredTreeToggleAction_->setToolTip(
+        text("在纯文本视图与原生结构化语义树视图之间切换"));
+    connect(structuredTreeToggleAction_, &QAction::toggled,
+            this, &TextCompareDialog::toggleStructuredTreeMode);
     viewMenu->addSeparator();
     QAction* visibleWhitespaceAction = viewMenu->addAction(text("可见空白字符"));
     visibleWhitespaceAction->setObjectName(
@@ -655,6 +710,15 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
     setTopHeight();
     QMenu* toolsMenu = menuBar->addMenu(text("工具(T)"));
     addButtonAction(toolsMenu, text("高级规则"), advancedButton_);
+    QAction* extConvAction = toolsMenu->addAction(text("外部文件转换器..."));
+    extConvAction->setObjectName(QStringLiteral("textExternalConverterAction"));
+    connect(extConvAction, &QAction::triggered, this, [this]() {
+        if (isComparisonRunning()) return;
+        ExternalConverterDialog dlg(this);
+        if (dlg.exec() == QDialog::Accepted && canRecompare()) {
+            recompare();
+        }
+    });
     if (appMenus.settings) toolsMenu->addAction(appMenus.settings);
     QMenu* helpMenu = menuBar->addMenu(text("帮助(H)"));
     QAction* helpAction = helpMenu->addAction(text("文本比较说明"));
@@ -709,6 +773,42 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
     detailHeaderLayout->addWidget(prevInlineDiffButton_);
     detailHeaderLayout->addWidget(inlineDiffPosLabel_);
     detailHeaderLayout->addWidget(nextInlineDiffButton_);
+    copyInlineLeftToRightButton_ = new QToolButton(detailArea);
+    copyInlineLeftToRightButton_->setObjectName(QStringLiteral("textCopyInlineLeftToRightButton"));
+    copyInlineLeftToRightButton_->setText(text("词 A→B"));
+    copyInlineLeftToRightButton_->setAutoRaise(true);
+    copyInlineLeftToRightButton_->setToolTip(text("仅将当前行内差异词/片段从左侧采纳到右侧（保留撤销栈）"));
+    copyInlineLeftToRightButton_->setEnabled(false);
+    copyInlineLeftToRightButton_->hide();
+    copyInlineRightToLeftButton_ = new QToolButton(detailArea);
+    copyInlineRightToLeftButton_->setObjectName(QStringLiteral("textCopyInlineRightToLeftButton"));
+    copyInlineRightToLeftButton_->setText(text("词 B→A"));
+    copyInlineRightToLeftButton_->setAutoRaise(true);
+    copyInlineRightToLeftButton_->setToolTip(text("仅将当前行内差异词/片段从右侧采纳到左侧（保留撤销栈）"));
+    copyInlineRightToLeftButton_->setEnabled(false);
+    copyInlineRightToLeftButton_->hide();
+    editDetailLeftButton_ = new QToolButton(detailArea);
+    editDetailLeftButton_->setObjectName(QStringLiteral("textEditDetailLeftButton"));
+    editDetailLeftButton_->setText(text("改左行"));
+    editDetailLeftButton_->setAutoRaise(true);
+    editDetailLeftButton_->setToolTip(text("在详情区就地编辑当前左侧完整行"));
+    editDetailLeftButton_->setEnabled(false);
+    editDetailLeftButton_->hide();
+    editDetailRightButton_ = new QToolButton(detailArea);
+    editDetailRightButton_->setObjectName(QStringLiteral("textEditDetailRightButton"));
+    editDetailRightButton_->setText(text("改右行"));
+    editDetailRightButton_->setAutoRaise(true);
+    editDetailRightButton_->setToolTip(text("在详情区就地编辑当前右侧完整行"));
+    editDetailRightButton_->setEnabled(false);
+    editDetailRightButton_->hide();
+    connect(copyInlineLeftToRightButton_, &QToolButton::clicked, this, [this]() { copyCurrentInlineSegment(true); });
+    connect(copyInlineRightToLeftButton_, &QToolButton::clicked, this, [this]() { copyCurrentInlineSegment(false); });
+    connect(editDetailLeftButton_, &QToolButton::clicked, this, [this]() { editCurrentDetailLine(false); });
+    connect(editDetailRightButton_, &QToolButton::clicked, this, [this]() { editCurrentDetailLine(true); });
+    detailHeaderLayout->addWidget(copyInlineLeftToRightButton_);
+    detailHeaderLayout->addWidget(copyInlineRightToLeftButton_);
+    detailHeaderLayout->addWidget(editDetailLeftButton_);
+    detailHeaderLayout->addWidget(editDetailRightButton_);
     detailLayout->addLayout(detailHeaderLayout);
     QVBoxLayout* lineDetailLayout = new QVBoxLayout;
     lineDetailLayout->setContentsMargins(0, 0, 0, 0);
@@ -725,6 +825,24 @@ void TextCompareDialog::buildMenusAndShell(TextCompareUiCtx* ctx,
     detailAlignView_->setFont(apptheme::monoFont(9));
     detailAlignView_->setFixedHeight(56);
     detailAlignView_->setFrameShape(QFrame::StyledPanel);
+    detailAlignView_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(detailAlignView_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+        QMenu menu(detailAlignView_);
+        QAction* actCopyL2R = menu.addAction(text("采纳当前行内词到右侧 (A→B)"));
+        actCopyL2R->setEnabled(copyInlineLeftToRightButton_ && copyInlineLeftToRightButton_->isEnabled());
+        connect(actCopyL2R, &QAction::triggered, this, [this]() { copyCurrentInlineSegment(true); });
+        QAction* actCopyR2L = menu.addAction(text("采纳当前行内词到左侧 (B→A)"));
+        actCopyR2L->setEnabled(copyInlineRightToLeftButton_ && copyInlineRightToLeftButton_->isEnabled());
+        connect(actCopyR2L, &QAction::triggered, this, [this]() { copyCurrentInlineSegment(false); });
+        menu.addSeparator();
+        QAction* actEditL = menu.addAction(text("就地编辑左侧当前行..."));
+        actEditL->setEnabled(editDetailLeftButton_ && editDetailLeftButton_->isEnabled());
+        connect(actEditL, &QAction::triggered, this, [this]() { editCurrentDetailLine(false); });
+        QAction* actEditR = menu.addAction(text("就地编辑右侧当前行..."));
+        actEditR->setEnabled(editDetailRightButton_ && editDetailRightButton_->isEnabled());
+        connect(actEditR, &QAction::triggered, this, [this]() { editCurrentDetailLine(true); });
+        menu.exec(detailAlignView_->mapToGlobal(pos));
+    });
     detailLayout->addWidget(detailAlignView_);
 
     structuredBadgeLabel_ = new QLabel(this);

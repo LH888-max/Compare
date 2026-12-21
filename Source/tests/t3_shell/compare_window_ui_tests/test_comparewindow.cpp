@@ -2268,6 +2268,78 @@ void WindowTests::fluentExperience()
     QCOMPARE(apptheme::smoothScrolling(), prevSmooth);
 }
 
+void WindowTests::sessionTreeGroupingAndPinning()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString leftA = dir.filePath(QStringLiteral("a1.txt"));
+    const QString rightA = dir.filePath(QStringLiteral("a2.txt"));
+    const QString leftB = dir.filePath(QStringLiteral("b1.txt"));
+    const QString rightB = dir.filePath(QStringLiteral("b2.txt"));
+    for (const QString& p : {leftA, rightA, leftB, rightB}) {
+        QFile f(p);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("hello\n");
+    }
+
+    // Create 3 real .bfcsession files via production CompareWindow::saveCurrentSessionFile.
+    QString saveErr;
+    CompareWindow saver;
+    auto saveRealSession = [&](const QString& fileName, const QString& l, const QString& r) -> QString {
+        saver.launchWorkflow(QStringLiteral("text"));
+        QComboBox* lp = saver.findChild<QComboBox*>(QStringLiteral("textLeftPath"));
+        QComboBox* rp = saver.findChild<QComboBox*>(QStringLiteral("textRightPath"));
+        Q_ASSERT(lp && rp);
+        lp->setCurrentText(l);
+        rp->setCurrentText(r);
+        const QString path = QDir::toNativeSeparators(dir.filePath(fileName));
+        const bool ok = saver.saveCurrentSessionFile(path, true, &saveErr);
+        Q_ASSERT(ok);
+        return path;
+    };
+
+    const QString s1 = saveRealSession(QStringLiteral("s1.bfcsession"), leftA, rightA);
+    const QString s2 = saveRealSession(QStringLiteral("s2.bfcsession"), leftB, rightB);
+    const QString s3 = saveRealSession(QStringLiteral("s3.bfcsession"), leftA, rightB);
+    settingsstore::writeSavedSessionPaths({s1, s2, s3});
+
+    CompareWindow window;
+    window.resize(1280, 760);
+    window.show();
+    QCoreApplication::processEvents();
+
+    window.setHomeSessionFolder(0, QStringLiteral(" 项目\\后端 / API "));
+    window.setHomeSessionFolder(1, QStringLiteral("项目/前端"));
+    window.setHomeSessionFolder(2, QStringLiteral("个人"));
+    window.togglePinHomeSession(1);
+    QCoreApplication::processEvents();
+
+    const QVariantList entries = window.savedSessionEntries();
+    QCOMPARE(entries.size(), 3);
+    QCOMPARE(entries.at(0).toMap().value(QStringLiteral("folder")).toString(),
+             QStringLiteral("项目/后端/API"));
+    QCOMPARE(entries.at(0).toMap().value(QStringLiteral("pinned")).toBool(), false);
+    QCOMPARE(entries.at(1).toMap().value(QStringLiteral("folder")).toString(),
+             QStringLiteral("项目/前端"));
+    QCOMPARE(entries.at(1).toMap().value(QStringLiteral("pinned")).toBool(), true);
+
+    QQuickWidget* navigation = window.findChild<QQuickWidget*>(QStringLiteral("workbenchPage"));
+    QVERIFY(navigation != nullptr);
+    QTRY_COMPARE(navigation->status(), QQuickWidget::Ready);
+    QVERIFY(navigation->rootObject() != nullptr);
+    QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("homeSessionFolderNode_项目")) != nullptr);
+    QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("homeSessionFolderNode_项目/后端")) != nullptr);
+    QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("homeSessionFolderNode_项目/后端/API")) != nullptr);
+    QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("homeSessionPinButton")) != nullptr);
+
+    // Batch open all sessions under "项目" (should open s1 + s2, skipping "个人").
+    const int opened = window.openHomeSessionFolder(QStringLiteral("项目"));
+    QCOMPARE(opened, 2);
+    QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(tabs != nullptr);
+    QCOMPARE(tabs->count(), 2);
+}
+
 int main(int argc, char** argv)
 {
     bfctest::BfcUiTestApp uiApp(argc, argv);

@@ -524,6 +524,12 @@ void FolderCompareDialog::populateContextMenu(QMenu& menu, int row, int viewSide
             ensureRowSelected(row);
             renameSelectedRight();
         });
+        QAction* touchDirAct = menu.addAction(text("批量修改时间与属性 (Touch)..."));
+        touchDirAct->setEnabled(!busy() && (leftCount > 0 || rightCount > 0));
+        connect(touchDirAct, &QAction::triggered, this, [this, row, ensureRowSelected]() {
+            ensureRowSelected(row);
+            touchSelected();
+        });
         menu.addSeparator();
         menu.addAction(text("展开全部目录"), this, [this]() {
             model_->expandAll();
@@ -629,7 +635,7 @@ void FolderCompareDialog::populateContextMenu(QMenu& menu, int row, int viewSide
         ensureRowSelected(row);
         renameSelected(viewSide == 2);
     });
-    QAction* touchAct = menu.addAction(text("修改时间 (Touch)..."));
+    QAction* touchAct = menu.addAction(text("修改时间与属性 (Touch)..."));
     touchAct->setEnabled(!busy());
     connect(touchAct, &QAction::triggered, this, [this, row, ensureRowSelected]() {
         ensureRowSelected(row);

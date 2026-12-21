@@ -64,6 +64,7 @@ public:
     bool saveCurrentSessionFile(const QString& path,
                                 bool saveAsCopy,
                                 QString* error);
+    bool exportCurrentSessionScript(const QString& path, QString* error);
     bool loadSessionFile(const QString& path, QString* error);
     bool renameSavedSession(int index, const QString& title, QString* error);
     bool removeSavedSession(int index, QString* error);
@@ -76,6 +77,9 @@ public:
     Q_INVOKABLE void editHomeSession(const QString& group, int index);
     Q_INVOKABLE void renameHomeSession(int index, const QString& title);
     Q_INVOKABLE void promptHomeSessionFolder(int index);
+    Q_INVOKABLE void setHomeSessionFolder(int index, const QString& folder);
+    Q_INVOKABLE void togglePinHomeSession(int index);
+    Q_INVOKABLE int openHomeSessionFolder(const QString& folderPath);
     Q_INVOKABLE void removeHomeSession(int index);
     Q_INVOKABLE void lockHome(int index, bool locked);
     Q_INVOKABLE void showWorkbench();
@@ -104,6 +108,7 @@ protected:
 private slots:
     void saveSession();
     void saveSessionAs();
+    void exportSessionScript();
     void saveActiveOrSession();
     void loadSession();
     void lockSession(bool locked);
@@ -272,6 +277,7 @@ private:
     workflowux::AppMenus appMenus_;
     QAction* saveSessionAction_ = nullptr;
     QAction* saveSessionAsAction_ = nullptr;
+    QAction* exportScriptAction_ = nullptr;
     QAction* loadSessionAction_ = nullptr;
     QAction* lockSessionAction_ = nullptr;
     QAction* saveSessionDefaultAction_ = nullptr;

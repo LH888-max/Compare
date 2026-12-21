@@ -488,6 +488,13 @@ void TextCompareDialog::comparisonCompleted(
     if (autoLiveEdit) {
         attachAutoLiveEdit(equal);
     }
+    if (isStructuredTreeActive()) {
+        if (!structuredTreePanel_->hasDirtySide(false) && !structuredTreePanel_->hasDirtySide(true)) {
+            reloadStructuredTree();
+        } else {
+            statusLabel_->setText(text("树形语义视图存在未保存修改，已保留当前合并状态。"));
+        }
+    }
     syncLineEndingsToPreviews();
     gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
     showDifferencePreview(differences_.isEmpty() ? -1 : 0);

@@ -1,10 +1,13 @@
 #include "textcomparer.h"
+#include "structuredsemantic.h"
+#include "externalconverter.h"
 #include "textwindowreader.h"
 #include "textcodec.h"
 #include "textlexer.h"
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QSettings>
 #include <QTemporaryDir>
 
 #include <iostream>
@@ -1015,6 +1018,302 @@ int main(int argc, char* argv[])
                     gramOpts);
                 failures += !require(gramKeyDiff.ok && !gramKeyDiff.equal,
                                      "Grammar-element ignore rules must still report important keyword/type differences");
+            }
+
+            // v6.9.0-1: Expanded 26-language lexer detection, highlighting, and comment stripping
+            {
+                failures += !require(
+                    textlexer::detectLanguage(QStringLiteral("main.rs")) == textlexer::Language::Rust
+                        && textlexer::detectLanguage(QStringLiteral("server.go")) == textlexer::Language::Go
+                        && textlexer::detectLanguage(QStringLiteral("App.java")) == textlexer::Language::Java
+                        && textlexer::detectLanguage(QStringLiteral("Program.cs")) == textlexer::Language::CSharp
+                        && textlexer::detectLanguage(QStringLiteral("Main.kt")) == textlexer::Language::Kotlin
+                        && textlexer::detectLanguage(QStringLiteral("View.swift")) == textlexer::Language::Swift
+                        && textlexer::detectLanguage(QStringLiteral("Cargo.toml")) == textlexer::Language::Toml
+                        && textlexer::detectLanguage(QStringLiteral("init.lua")) == textlexer::Language::Lua
+                        && textlexer::detectLanguage(QStringLiteral("Rakefile.rb")) == textlexer::Language::Ruby
+                        && textlexer::detectLanguage(QStringLiteral("build.bat")) == textlexer::Language::Batch
+                        && textlexer::detectLanguage(QStringLiteral("theme.css")) == textlexer::Language::Css
+                        && textlexer::detectLanguage(QStringLiteral("Dockerfile")) == textlexer::Language::Dockerfile,
+                    "expanded lexer must detect all 12 newly added first-class languages");
+
+                const auto rsToks = textlexer::lexLine(
+                    textlexer::Language::Rust, QStringLiteral("pub fn main() -> usize { 42 } // note"));
+                const auto luaToks = textlexer::lexLine(
+                    textlexer::Language::Lua, QStringLiteral("local x = 1 -- lua comment"));
+                const auto dockToks = textlexer::lexLine(
+                    textlexer::Language::Dockerfile, QStringLiteral("FROM alpine:3.20 # base"));
+                failures += !require(!rsToks.isEmpty() && !luaToks.isEmpty() && !dockToks.isEmpty(),
+                                     "newly added languages must emit syntax tokens");
+
+                textcompare::TextCompareOptions luaOpts;
+                luaOpts.ignoreComments = true;
+                luaOpts.hideMinor = true;
+                luaOpts.languageHintPath = QStringLiteral("script.lua");
+                const auto luaCmp = textcompare::compareTextContents(
+                    QStringLiteral("local a = 1 -- old comment\n"),
+                    QStringLiteral("local a = 1 -- new comment\n"),
+                    luaOpts);
+                failures += !require(luaCmp.ok && luaCmp.equal,
+                                     "Lua -- comments must be ignored when ignoreComments=true");
+
+                textcompare::TextCompareOptions rbOpts = luaOpts;
+                rbOpts.languageHintPath = QStringLiteral("app.rb");
+                const auto rbCmp = textcompare::compareTextContents(
+                    QStringLiteral("def run # old\nend\n"),
+                    QStringLiteral("def run # new\nend\n"),
+                    rbOpts);
+                failures += !require(rbCmp.ok && rbCmp.equal,
+                                     "Ruby # comments must be ignored when ignoreComments=true");
+            }
+
+            // v6.9.0-1: External file converter (stdout & %t modes + compareTextFiles integration)
+            {
+                QSettings::setDefaultFormat(QSettings::IniFormat);
+                QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
+                                   directory.filePath(QStringLiteral("ext_conv_cfg")));
+
+                const QString cA = directory.filePath(QStringLiteral("alpha.extconv"));
+                const QString cB = directory.filePath(QStringLiteral("beta.extconv"));
+                writeFile(cA, "line-one\nline-two\n");
+                writeFile(cB, "line-one\nline-two\n");
+
+                externalconverter::Rule stdoutRule;
+                stdoutRule.id = QStringLiteral("test-stdout");
+                stdoutRule.name = QStringLiteral("CmdType");
+                stdoutRule.masks = {QStringLiteral("*.extconv")};
+                stdoutRule.command = QStringLiteral("cmd /c type \"%s\"");
+                stdoutRule.timeoutMs = 10000;
+                stdoutRule.enabled = true;
+                externalconverter::setRules({stdoutRule});
+
+                failures += !require(externalconverter::hasConverterForPath(cA)
+                                         && textcompare::isDocumentTextPath(cA),
+                                     "external converter mask must register into isDocumentTextPath");
+                const auto convCmp = textcompare::compareTextFiles(cA, cB);
+                failures += !require(convCmp.ok && convCmp.equal,
+                                     "compareTextFiles must transparently execute external converter rules");
+
+                externalconverter::Rule targetFileRule = stdoutRule;
+                targetFileRule.command = QStringLiteral("cmd /c copy /y \"%s\" \"%t\" >nul");
+                QString targetOut, targetErr;
+                failures += !require(
+                    externalconverter::runRule(targetFileRule, cA, &targetOut, &targetErr)
+                        && targetOut.contains(QStringLiteral("line-two")),
+                    "external converter %t temp output file mode must succeed");
+
+                externalconverter::Rule failRule = stdoutRule;
+                failRule.command = QStringLiteral("cmd /c exit /b 7");
+                QString failOut, failErr;
+                failures += !require(
+                    !externalconverter::runRule(failRule, cA, &failOut, &failErr)
+                        && failErr.contains(QStringLiteral("7")),
+                    "external converter non-zero exit must fail with Chinese error containing exit code");
+
+                externalconverter::reset();
+            }
+
+            // v7.0.0-2: Native structured semantic compare (JSON / YAML / TOML / XML / INI)
+            {
+                // 1. YAML: key order, same-indent sequence, flow mapping, block scalar, merge + round-trip
+                const QString yamlA = QStringLiteral(
+                    "name: ci\n"
+                    "on:\n"
+                    "  push:\n"
+                    "    branches:\n"
+                    "    - main\n"
+                    "jobs:\n"
+                    "  test:\n"
+                    "    steps:\n"
+                    "      - {name: Build, run: make}\n"
+                    "    note: |\n"
+                    "      line one\n"
+                    "      line two\n");
+                const QString yamlB = QStringLiteral(
+                    "jobs:\n"
+                    "  test:\n"
+                    "    note: |\n"
+                    "      line one\n"
+                    "      line two\n"
+                    "    steps:\n"
+                    "      - {run: make, name: Build}\n"
+                    "on:\n"
+                    "  push:\n"
+                    "    branches:\n"
+                    "      - main\n"
+                    "name: ci\n");
+                textcompare::TextCompareOptions yamlOpts;
+                yamlOpts.structuredFormat = textcompare::StructuredFormat::Yaml;
+                const auto yamlEq = textcompare::compareTextContents(yamlA, yamlB, yamlOpts);
+                failures += !require(yamlEq.ok && yamlEq.equal && yamlEq.differences.isEmpty(),
+                                     "YAML semantic compare must ignore key order, sequence indent, and flow formatting");
+
+                semantic::Document yDocA, yDocB;
+                const bool yParsedA = semantic::parseDocument(yamlA, textcompare::StructuredFormat::Yaml, &yDocA);
+                const bool yParsedB = semantic::parseDocument(
+                    QStringLiteral("name: ci-prod\njobs:\n  test:\n    retries: 3\n"),
+                    textcompare::StructuredFormat::Yaml, &yDocB);
+                failures += !require(yParsedA && yParsedB, "YAML documents must parse cleanly");
+                if (yParsedA && yParsedB) {
+                    const auto yDiff = semantic::diffDocuments(yDocA, yDocB);
+                    failures += !require(yDiff.ok && yDiff.totalLeafDiffs >= 3,
+                                         "YAML semantic diff must report modified and single-side nodes");
+                    QVector<QVector<semantic::PathStep>> dPaths;
+                    semantic::collectDiffPaths(yDiff.root, &dPaths);
+                    QVector<semantic::PathStep> nameStep;
+                    nameStep.append({semantic::PathStep::Root, {}, {}, {}, {}, {}, -1});
+                    nameStep.append({semantic::PathStep::Key, QStringLiteral("name"), {}, {}, {}, {}, -1});
+                    QString mErr;
+                    const bool merged = semantic::applySubtreeMerge(&yDocB, yDocA, nameStep, &mErr);
+                    QString serializedYaml;
+                    const bool serOk = merged && semantic::serializeDocument(yDocB, &serializedYaml, &mErr);
+                    semantic::Document yVerify;
+                    const bool reparsed = serOk && semantic::parseDocument(
+                        serializedYaml, textcompare::StructuredFormat::Yaml, &yVerify);
+                    failures += !require(merged && serOk && reparsed
+                                             && serializedYaml.contains(QStringLiteral("name: ci")),
+                                         "YAML subtree merge must produce valid round-trippable YAML");
+                }
+
+                // 2. TOML: dotted keys, [table], [[array_of_tables]], multiline string, inline table, merge
+                const QString tomlA = QStringLiteral(
+                    "[package]\n"
+                    "name = \"demo\"\n"
+                    "version = \"1.0.0\" # comment\n"
+                    "meta.author = \"alice\"\n"
+                    "desc = \"\"\"\nhello\nworld\"\"\"\n"
+                    "[[bin]]\n"
+                    "name = \"app\"\n"
+                    "dep = { ver = \"0.1\", opt = true }\n");
+                const QString tomlB = QStringLiteral(
+                    "[[bin]]\n"
+                    "dep = { opt = true, ver = \"0.1\" }\n"
+                    "name = \"app\"\n"
+                    "[package]\n"
+                    "desc = \"hello\\nworld\"\n"
+                    "version = \"1.0.0\"\n"
+                    "name = \"demo\"\n"
+                    "[package.meta]\n"
+                    "author = \"alice\"\n");
+                textcompare::TextCompareOptions tomlOpts;
+                tomlOpts.structuredFormat = textcompare::StructuredFormat::Toml;
+                const auto tomlEq = textcompare::compareTextContents(tomlA, tomlB, tomlOpts);
+                failures += !require(tomlEq.ok && tomlEq.equal && tomlEq.differences.isEmpty(),
+                                     "TOML semantic compare must normalize dotted keys, table order, comments, and inline tables");
+
+                semantic::Document tDocA, tDocB;
+                failures += !require(
+                    semantic::parseDocument(tomlA, textcompare::StructuredFormat::Toml, &tDocA)
+                    && semantic::parseDocument(
+                        QStringLiteral("[package]\nname = \"demo\"\nversion = \"2.0.0\"\n"),
+                        textcompare::StructuredFormat::Toml, &tDocB),
+                    "TOML documents must parse cleanly");
+                QVector<semantic::PathStep> verStep;
+                verStep.append({semantic::PathStep::Root, {}, {}, {}, {}, {}, -1});
+                verStep.append({semantic::PathStep::Key, QStringLiteral("package"), {}, {}, {}, {}, -1});
+                verStep.append({semantic::PathStep::Key, QStringLiteral("version"), {}, {}, {}, {}, -1});
+                QString tErr, tOut;
+                semantic::Document tVerify;
+                failures += !require(
+                    semantic::applySubtreeMerge(&tDocB, tDocA, verStep, &tErr)
+                    && semantic::serializeDocument(tDocB, &tOut, &tErr)
+                    && semantic::parseDocument(tOut, textcompare::StructuredFormat::Toml, &tVerify)
+                    && tOut.contains(QStringLiteral("version = \"1.0.0\"")),
+                    "TOML subtree merge must round-trip cleanly");
+
+                // 3. XML: keyed child XPath & attribute merge
+                semantic::Document xDocA, xDocB;
+                failures += !require(
+                    semantic::parseDocument(
+                        QStringLiteral("<cfg><item id=\"b\" val=\"2\"/><item id=\"a\" val=\"1\"/></cfg>"),
+                        textcompare::StructuredFormat::Xml, &xDocA)
+                    && semantic::parseDocument(
+                        QStringLiteral("<cfg><item id=\"a\" val=\"1\"/><item id=\"b\" val=\"9\"/></cfg>"),
+                        textcompare::StructuredFormat::Xml, &xDocB),
+                    "XML documents must parse cleanly");
+                const auto xDiff = semantic::diffDocuments(xDocA, xDocB);
+                failures += !require(xDiff.ok && xDiff.totalLeafDiffs == 1 && xDiff.modifiedCount == 1,
+                                     "XML keyed child matching should report only 1 attribute diff despite reordered elements");
+                QVector<QVector<semantic::PathStep>> xPaths;
+                semantic::collectDiffPaths(xDiff.root, &xPaths);
+                failures += !require(!xPaths.isEmpty()
+                                         && semantic::applySubtreeMerge(&xDocB, xDocA, xPaths.first(), &tErr)
+                                         && semantic::diffDocuments(xDocA, xDocB).totalLeafDiffs == 0,
+                                     "XML attribute merge via collected path steps should eliminate the diff");
+
+                // 4. JSON: big-int precision, special key JSONPath escaping, delete via merge
+                semantic::Document jDocA, jDocB;
+                failures += !require(
+                    semantic::parseDocument(
+                        QStringLiteral("{\"a.b\":9007199254740993,\"keep\":1}"),
+                        textcompare::StructuredFormat::Json, &jDocA)
+                    && semantic::parseDocument(
+                        QStringLiteral("{\"a.b\":9007199254740995,\"keep\":1,\"extra\":2}"),
+                        textcompare::StructuredFormat::Json, &jDocB),
+                    "JSON documents with bigints and dotted keys must parse cleanly");
+                const auto jDiff = semantic::diffDocuments(jDocA, jDocB);
+                failures += !require(jDiff.ok && jDiff.totalLeafDiffs == 2 && jDiff.rightOnlyCount == 1,
+                                     "JSON semantic diff must preserve bigint precision and detect extra node");
+                QString jOut;
+                failures += !require(
+                    semantic::serializeDocument(jDocA, &jOut, &tErr)
+                    && jOut.contains(QStringLiteral("9007199254740993"))
+                    && jOut.contains(QStringLiteral("\"a.b\""))
+                    && semantic::formatJsonPathChild(QStringLiteral("$"), QStringLiteral("a.b"))
+                        == QStringLiteral("$['a.b']"),
+                    "JSON serializer must preserve lossless bigint lexeme and quote dotted keys in JSONPath");
+
+                // v7.0.0-4 regressions: YAML multi-doc/alias-bomb/unparsed-line, TOML nested [[arr]], XML comments
+                semantic::Document yMulti;
+                failures += !require(
+                    !semantic::parseDocument(QStringLiteral("a: 1\n---\nb: 2\n"),
+                                             textcompare::StructuredFormat::Yaml, &yMulti),
+                    "Multi-document YAML must be rejected rather than silently merged");
+                semantic::Document yBomb;
+                const QString yamlBomb = QStringLiteral(
+                    "a: &a [1, 2]\n"
+                    "b: &b [*a, *a, *a, *a]\n"
+                    "c: &c [*b, *b, *b, *b]\n"
+                    "d: &d [*c, *c, *c, *c]\n"
+                    "e: &e [*d, *d, *d, *d]\n"
+                    "f: &f [*e, *e, *e, *e]\n"
+                    "g: &g [*f, *f, *f, *f]\n"
+                    "h: &h [*g, *g, *g, *g]\n"
+                    "i: &i [*h, *h, *h, *h]\n"
+                    "j: &j [*i, *i, *i, *i]\n");
+                failures += !require(
+                    !semantic::parseDocument(yamlBomb, textcompare::StructuredFormat::Yaml, &yBomb),
+                    "YAML billion-laughs alias bomb must fail cleanly within memory cap");
+                semantic::Document yBadTail;
+                failures += !require(
+                    !semantic::parseDocument(QStringLiteral("a: 1\n\tbad_tab: 2\n"),
+                                             textcompare::StructuredFormat::Yaml, &yBadTail),
+                    "YAML with unparsed trailing tab-indented lines must fail rather than truncate");
+
+                semantic::Document tNested, tNestedRound;
+                QString tNestedOut;
+                failures += !require(
+                    semantic::parseDocument(
+                        QStringLiteral("[[bin]]\nname = \"app\"\n[bin.meta]\nowner = \"ops\"\n"),
+                        textcompare::StructuredFormat::Toml, &tNested)
+                    && semantic::serializeDocument(tNested, &tNestedOut, &tErr)
+                    && tNestedOut.contains(QStringLiteral("[bin.meta]"))
+                    && semantic::parseDocument(tNestedOut, textcompare::StructuredFormat::Toml, &tNestedRound)
+                    && semantic::diffDocuments(tNested, tNestedRound).totalLeafDiffs == 0,
+                    "TOML nested table inside [[array_of_tables]] must preserve [bin.meta] hierarchy");
+
+                semantic::Document xcA, xcB;
+                failures += !require(
+                    semantic::parseDocument(QStringLiteral("<r><!-- old --><a/></r>"),
+                                            textcompare::StructuredFormat::Xml, &xcA)
+                    && semantic::parseDocument(QStringLiteral("<r><!-- new --><a/></r>"),
+                                               textcompare::StructuredFormat::Xml, &xcB),
+                    "XML comment docs must parse cleanly");
+                semantic::DiffOptions xcOpts;
+                xcOpts.ignoreXmlComments = false;
+                failures += !require(
+                    semantic::diffDocuments(xcA, xcB, xcOpts).totalLeafDiffs == 1,
+                    "XML comment difference must be reported when ignoreXmlComments is false");
             }
         }
     }

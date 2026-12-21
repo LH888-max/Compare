@@ -28,6 +28,8 @@ enum class StructuredFormat {
     None,
     Auto,
     Json,
+    Yaml,
+    Toml,
     Xml,
     Ini
 };

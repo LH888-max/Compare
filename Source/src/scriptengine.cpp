@@ -1,14 +1,17 @@
 #include "scriptengine.h"
+#include "scriptengine_reports.h"
 
 #include "appversion.h"
 #include "atomicdocumentwriter.h"
 #include "cliautomation.h"
 #include "commandline.h"
 #include "commandline_internal.h"
+#include "folderalignoverride.h"
 #include "foldercomparer.h"
 #include "folderoperation.h"
 #include "foldersync.h"
 #include "textcodec.h"
+#include "textcomparer.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -29,12 +32,14 @@ using commandline::detail::writeJson;
 struct ScriptRuntimeState {
     QHash<QString, QString> vars;
     foldercompare::FolderCompareOptions folderOpts;
+    textcompare::TextCompareOptions textOpts;
     QString loadedLeft;
     QString loadedRight;
     bool hasLoadedFolder = false;
     foldercompare::FolderCompareResult lastFolderResult;
     int lastCommandExit = commandline::EqualExit;
     bool stopOnError = true;
+    bool dryRun = false;
     QString logPath;
     QStringList logs;
 };
@@ -155,7 +160,8 @@ int executeSingleCommand(const QStringList& tokens,
 
     if (cmd == QLatin1String("criteria")) {
         for (int i = 1; i < tokens.size(); ++i) {
-            const QString tok = tokens.at(i).toLower();
+            const QString rawTok = tokens.at(i);
+            const QString tok = rawTok.toLower();
             if (tok == QLatin1String("timestamp") || tok == QLatin1String("size")) {
                 state->folderOpts.compareContent = false;
                 state->folderOpts.compareModifiedTimes = (tok == QLatin1String("timestamp"));
@@ -164,6 +170,23 @@ int executeSingleCommand(const QStringList& tokens,
                 state->folderOpts.compareModifiedTimes = false;
             } else if (tok == QLatin1String("rules-based")) {
                 state->folderOpts.compareRules = true;
+            } else if (tok == QLatin1String("ignore-case")) {
+                state->textOpts.ignoreCase = true;
+            } else if (tok == QLatin1String("ignore-whitespace")) {
+                state->textOpts.ignoreWhitespace = true;
+            } else if (tok == QLatin1String("ignore-comments")) {
+                state->textOpts.ignoreComments = true;
+            } else if (tok == QLatin1String("ignore-strings")) {
+                state->textOpts.ignoreStrings = true;
+            } else if (tok == QLatin1String("ignore-numbers")) {
+                state->textOpts.ignoreNumbers = true;
+            } else if (tok.startsWith(QLatin1String("align-override:"))) {
+                const QString expr = rawTok.mid(15);
+                const QVector<foldercompare::AlignmentOverrideRule> parsed =
+                    foldercompare::parseAlignmentRules(QStringList{expr});
+                for (const auto& r : parsed) {
+                    state->folderOpts.alignmentOverrides.append(r);
+                }
             } else if (tok.startsWith(QLatin1String("tolerance:"))) {
                 bool ok = false;
                 const qint64 tolSec = tok.mid(10).toLongLong(&ok);
@@ -222,15 +245,22 @@ int executeSingleCommand(const QStringList& tokens,
             return commandline::ErrorExit;
         }
         QString modeText = QStringLiteral("update-both");
-        if (tokens.size() >= 2 && !tokens.at(1).contains(QLatin1Char('='))
-            && tokens.at(1).compare(QLatin1String("dry-run"), Qt::CaseInsensitive) != 0) {
-            modeText = tokens.at(1);
+        if (tokens.size() >= 2) {
+            const QString firstArg = tokens.at(1);
+            const QString lowerArg = firstArg.toLower();
+            if (!firstArg.contains(QLatin1Char(':'))
+                && !firstArg.contains(QLatin1Char('='))
+                && lowerArg != QLatin1String("dry-run")
+                && lowerArg != QLatin1String("detect-renames")
+                && lowerArg != QLatin1String("skip-conflicts")) {
+                modeText = firstArg;
+            }
         }
         QStringList args = {QStringLiteral("Compare"),
                             QStringLiteral("--folder-sync"),
                             QStringLiteral("--sync-mode"),
                             modeText};
-        if (hasFlag(tokens, QStringLiteral("dry-run"))) {
+        if (state->dryRun || hasFlag(tokens, QStringLiteral("dry-run"))) {
             args << QStringLiteral("--dry-run");
         }
         if (hasFlag(tokens, QStringLiteral("detect-renames"))) {
@@ -244,7 +274,7 @@ int executeSingleCommand(const QStringList& tokens,
             args << QStringLiteral("--sync-state") << stateFile;
         }
         const QString reportPath = extractKeyValue(tokens, QStringLiteral("report:"));
-        if (!reportPath.isEmpty()) {
+        if (!reportPath.isEmpty() && !state->dryRun) {
             args << QStringLiteral("--report") << reportPath;
         }
         for (const QString& inc : state->folderOpts.includePatterns) {
@@ -284,11 +314,11 @@ int executeSingleCommand(const QStringList& tokens,
         if (!conflictPolicy.isEmpty()) {
             args << QStringLiteral("--conflict-policy") << conflictPolicy;
         }
-        if (hasFlag(tokens, QStringLiteral("dry-run"))) {
+        if (state->dryRun || hasFlag(tokens, QStringLiteral("dry-run"))) {
             args << QStringLiteral("--dry-run");
         }
         const QString reportPath = extractKeyValue(tokens, QStringLiteral("report:"));
-        if (!reportPath.isEmpty()) {
+        if (!reportPath.isEmpty() && !state->dryRun) {
             args << QStringLiteral("--report") << reportPath;
         }
         args << tokens.at(1) << tokens.at(2) << tokens.at(3);
@@ -316,6 +346,10 @@ int executeSingleCommand(const QStringList& tokens,
             result->error = text("脚本第 %1 行 folder-report 缺少 output-to:<路径>。").arg(lineNo);
             return commandline::ErrorExit;
         }
+        if (state->dryRun) {
+            appendLog(state, QStringLiteral("[line %1] [dry-run] folder-report -> %2").arg(lineNo).arg(outputTo));
+            return commandline::EqualExit;
+        }
         const QString layout = extractKeyValue(tokens, QStringLiteral("layout:"));
         cliautomation::MachineReportFormat fmt = cliautomation::MachineReportFormat::Auto;
         QString fmtErr;
@@ -335,6 +369,34 @@ int executeSingleCommand(const QStringList& tokens,
         return commandline::EqualExit;
     }
 
+    if (cmd == QLatin1String("text-report")) {
+        const int rc = detail::executeTextReport(
+            tokens, lineNo, state->textOpts, state->dryRun, &state->logs, result);
+        state->lastCommandExit = rc;
+        return rc;
+    }
+
+    if (cmd == QLatin1String("table-report")) {
+        const int rc = detail::executeTableReport(
+            tokens, lineNo, state->dryRun, &state->logs, result);
+        state->lastCommandExit = rc;
+        return rc;
+    }
+
+    if (cmd == QLatin1String("hex-report")) {
+        const int rc = detail::executeHexReport(
+            tokens, lineNo, state->dryRun, &state->logs, result);
+        state->lastCommandExit = rc;
+        return rc;
+    }
+
+    if (cmd == QLatin1String("picture-report")) {
+        const int rc = detail::executePictureReport(
+            tokens, lineNo, state->dryRun, &state->logs, result);
+        state->lastCommandExit = rc;
+        return rc;
+    }
+
     if (cmd == QLatin1String("compare")) {
         if (tokens.size() < 4) {
             result->error = text("脚本第 %1 行 compare 指令需要模式与左右两个路径。").arg(lineNo);
@@ -351,6 +413,14 @@ int executeSingleCommand(const QStringList& tokens,
 
         QStringList args = {QStringLiteral("Compare"), flag};
         const QString reportPath = extractKeyValue(tokens, QStringLiteral("report:"));
+        if (state->dryRun) {
+            appendLog(state, QStringLiteral("[dry-run][line %1] compare (%2) \"%3\" \"%4\"%5")
+                                 .arg(lineNo)
+                                 .arg(mode, tokens.at(2), tokens.at(3),
+                                      reportPath.isEmpty() ? QString() : QStringLiteral(" -> ") + reportPath));
+            state->lastCommandExit = commandline::EqualExit;
+            return commandline::EqualExit;
+        }
         if (!reportPath.isEmpty()) {
             args << QStringLiteral("--report") << reportPath;
         }
@@ -387,6 +457,13 @@ QStringList tokenizeLine(const QString& line, QString* error)
     bool hasToken = false;
     for (int i = 0; i < line.size(); ++i) {
         const QChar ch = line.at(i);
+        if (inQuotes && ch == QLatin1Char('\\') && i + 1 < line.size()
+            && line.at(i + 1) == QLatin1Char('"')) {
+            current.append(QLatin1Char('"'));
+            hasToken = true;
+            ++i;
+            continue;
+        }
         if (ch == QLatin1Char('"')) {
             inQuotes = !inQuotes;
             hasToken = true;
@@ -482,6 +559,10 @@ bool extractScriptRequest(const QStringList& arguments, ScriptOptions* out, QStr
             found = true;
             continue;
         }
+        if (arg == QLatin1String("--dry-run")) {
+            opts.dryRun = true;
+            continue;
+        }
         if (arg == QLatin1String("--var")) {
             if (i + 1 >= arguments.size()) {
                 if (error) {
@@ -514,7 +595,9 @@ bool extractScriptRequest(const QStringList& arguments, ScriptOptions* out, QStr
 ScriptResult executeScriptText(const QString& scriptText, const ScriptOptions& options)
 {
     ScriptResult result;
+    result.dryRun = options.dryRun;
     ScriptRuntimeState state;
+    state.dryRun = options.dryRun;
     state.vars = options.initialVars;
     const QDateTime now = QDateTime::currentDateTime();
     state.vars.insert(QStringLiteral("date"), now.toString(QStringLiteral("yyyy-MM-dd")));
@@ -558,7 +641,7 @@ ScriptResult executeScriptText(const QString& scriptText, const ScriptOptions& o
 
     result.logs = state.logs;
     result.exitCode = aggregateExit;
-    if (!state.logPath.isEmpty()) {
+    if (!state.logPath.isEmpty() && !state.dryRun) {
         const QByteArray logBytes = (state.logs.join(QLatin1Char('\n')) + QLatin1Char('\n')).toUtf8();
         QString logErr;
         if (!atomicwriter::writeBytes(state.logPath, logBytes, &logErr) && result.error.isEmpty()) {
@@ -605,6 +688,14 @@ int runScriptCli(const QStringList& arguments, QTextStream* output, QTextStream*
     json.insert(QStringLiteral("commandsExecuted"), res.commandsExecuted);
     json.insert(QStringLiteral("differencesDetected"), res.differencesDetected);
     json.insert(QStringLiteral("conflictsDetected"), res.conflictsDetected);
+    json.insert(QStringLiteral("dryRun"), res.dryRun);
+    if (res.dryRun) {
+        QJsonArray planArr;
+        for (const QString& line : res.logs) {
+            planArr.append(line);
+        }
+        json.insert(QStringLiteral("plan"), planArr);
+    }
     json.insert(QStringLiteral("exitCode"), res.exitCode);
     json.insert(QStringLiteral("status"),
                 res.exitCode == commandline::ErrorExit

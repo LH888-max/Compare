@@ -370,6 +370,10 @@ BinaryComparePage::BinaryComparePage(QWidget* parent,
     mainSplitter->setStretchFactor(1, 1);
     mainSplitter->setCollapsible(0, false);
     mainSplitter->setCollapsible(1, false);
+    mainSplitter->setHandleWidth(1);
+    if (QSplitterHandle* h = mainSplitter->handle(1)) {
+        h->setEnabled(false);
+    }
     mainSplitter->setSizes(QList<int>() << 30 << 1200);
 
     QWidget* sessionContent = new QWidget(this);

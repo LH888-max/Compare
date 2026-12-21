@@ -105,7 +105,7 @@ bool CompareWindow::openStartupArguments(const QStringList& arguments)
         return true;
     }
 
-    if (arguments.size() == 4 && arguments.at(0) == QLatin1String("--merge")) {
+    if ((arguments.size() == 4 || arguments.size() == 5) && arguments.at(0) == QLatin1String("--merge")) {
         return openLocalPaths(arguments.mid(1), text("启动参数"));
     }
 
@@ -146,10 +146,11 @@ bool CompareWindow::openExplorerComparison(const QStringList& paths)
 
 bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sourceName)
 {
-    if (paths.size() == 3) {
+    if (paths.size() == 3 || paths.size() == 4) {
         const QString leftPath = QDir::toNativeSeparators(paths.at(0));
         const QString rightPath = QDir::toNativeSeparators(paths.at(1));
         const QString basePath = QDir::toNativeSeparators(paths.at(2));
+        const QString outputPath = paths.size() == 4 ? QDir::toNativeSeparators(paths.at(3)) : QString();
         const QFileInfo leftInfo(leftPath);
         const QFileInfo rightInfo(rightPath);
         const QFileInfo baseInfo(basePath);
@@ -160,7 +161,7 @@ bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sour
         if (baseInfo.isDir() && leftInfo.isDir() && rightInfo.isDir()) {
             openSession(QStringLiteral("foldermerge"));
             if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
-                wf->startWorkflowThreeWayMerge(basePath, leftPath, rightPath, QString(), nullptr, nullptr);
+                wf->startWorkflowThreeWayMerge(basePath, leftPath, rightPath, outputPath, nullptr, nullptr);
                 showStatus(text("已从") + sourceName + text("打开三方文件夹合并并开始分析。"), 6000);
                 return true;
             }
@@ -169,7 +170,7 @@ bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sour
         if (baseInfo.isFile() && leftInfo.isFile() && rightInfo.isFile()) {
             openSession(QStringLiteral("merge"));
             if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
-                wf->startWorkflowThreeWayMerge(basePath, leftPath, rightPath, QString(), nullptr, nullptr);
+                wf->startWorkflowThreeWayMerge(basePath, leftPath, rightPath, outputPath, nullptr, nullptr);
                 showStatus(text("已从") + sourceName + text("打开三方文本合并并开始合并。"), 6000);
                 return true;
             }
@@ -212,381 +213,6 @@ bool CompareWindow::openLocalPaths(const QStringList& paths, const QString& sour
     return false;
 }
 
-int CompareWindow::childIndex(const QString& parentId, const QString& relPath) const
-{
-    if (parentId.isEmpty() || relPath.isEmpty()) {
-        return -1;
-    }
-    const QString normRel = QDir::fromNativeSeparators(relPath.trimmed());
-    for (int i = 0; i < sessions_.size(); ++i) {
-        const OpenSession& s = sessions_.at(i);
-        if (s.parentId == parentId
-            && QString::compare(QDir::fromNativeSeparators(s.relPath),
-                                normRel, Qt::CaseInsensitive) == 0) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-QString CompareWindow::childTitle(const QString& leftPath,
-                                  const QString& rightPath,
-                                  const QString& relPath) const
-{
-    const QString leftName = leftPath.trimmed().isEmpty()
-        ? QString()
-        : QFileInfo(leftPath.trimmed()).fileName();
-    const QString rightName = rightPath.trimmed().isEmpty()
-        ? QString()
-        : QFileInfo(rightPath.trimmed()).fileName();
-    if (!leftName.isEmpty() && !rightName.isEmpty()
-        && QString::compare(leftName, rightName, Qt::CaseInsensitive) != 0) {
-        return leftName + QString::fromUtf8(" ↔ ") + rightName;
-    }
-    if (!leftName.isEmpty()) {
-        return leftName;
-    }
-    if (!rightName.isEmpty()) {
-        return rightName;
-    }
-    const QString relName = QFileInfo(QDir::fromNativeSeparators(relPath.trimmed())).fileName();
-    return relName.isEmpty() ? text("文件比较") : relName;
-}
-
-QString CompareWindow::routeForFiles(const QString& leftPath,
-                                     const QString& rightPath) const
-{
-    return workflowrouter::routeFiles(leftPath, rightPath);
-}
-
-void CompareWindow::syncChildActions()
-{
-    bool hasParent = false;
-    bool canCopyRight = false;
-    bool canCopyLeft = false;
-    const int idx = activeSessionIndex();
-    if (idx >= 0 && workflowStack_ && workflowStack_->currentWidget() != workbenchPage_) {
-        const OpenSession& s = sessions_.at(idx);
-        if (!s.parentId.isEmpty()) {
-            const int pIdx = sessionIndex(s.parentId);
-            auto* folder = pIdx >= 0
-                ? folderParentContract(sessions_.at(pIdx).page)
-                : nullptr;
-            if (folder) {
-                hasParent = true;
-                const WorkflowChildItem item = folder->findChildByRel(s.relPath);
-                canCopyRight = !item.leftPath.isEmpty();
-                canCopyLeft = !item.rightPath.isEmpty();
-            }
-        }
-    }
-    if (nextFileAction_) nextFileAction_->setEnabled(hasParent);
-    if (prevFileAction_) prevFileAction_->setEnabled(hasParent);
-    if (parentDirAction_) parentDirAction_->setEnabled(hasParent);
-    if (copyRightNextAction_) copyRightNextAction_->setEnabled(canCopyRight);
-    if (copyLeftNextAction_) copyLeftNextAction_->setEnabled(canCopyLeft);
-}
-
-bool CompareWindow::confirmLeaveEdits(const OpenSession& session,
-                                      const QString& title,
-                                      const QString& prompt,
-                                      const QString& saveText,
-                                      const QString& discardText)
-{
-    if (!pageHasUnsavedEdits(session)) {
-        return true;
-    }
-    QMessageBox box(QMessageBox::Question, title, prompt,
-                    QMessageBox::Save | QMessageBox::Yes | QMessageBox::No, this);
-    box.setDefaultButton(QMessageBox::No);
-    if (auto* btn = box.button(QMessageBox::Save)) btn->setText(saveText);
-    if (auto* btn = box.button(QMessageBox::Yes)) btn->setText(discardText);
-    if (auto* btn = box.button(QMessageBox::No)) btn->setText(text("取消"));
-    const int chosen = box.exec();
-    if (chosen == QMessageBox::No) {
-        return false;
-    }
-    if (chosen == QMessageBox::Save) {
-        return session.contract ? session.contract->saveUnsavedChanges() : true;
-    }
-    if (chosen == QMessageBox::Yes) {
-        if (session.contract) {
-            session.contract->discardUnsavedChanges();
-        }
-    }
-    return true;
-}
-
-bool CompareWindow::loadChildFile(int index,
-                                  const QString& parentId,
-                                  const QString& relPath,
-                                  const QString& leftPath,
-                                  const QString& rightPath)
-{
-    if (index < 0 || index >= sessions_.size()) {
-        return false;
-    }
-    const QString targetWf = routeForFiles(leftPath, rightPath);
-    const bool singleSide = leftPath.isEmpty() != rightPath.isEmpty();
-    const bool isRight = leftPath.isEmpty();
-    const QString& singlePath = isRight ? rightPath : leftPath;
-
-    OpenSession& s = sessions_[index];
-    if (s.workflowId != targetWf) {
-        QWidget* newPage = createWorkflowPage(targetWf);
-        if (!newPage) {
-            return false;
-        }
-        QWidget* oldPage = s.page;
-        if (oldPage) {
-            if (classicMenuBar_) {
-                for (QAction* act : classicMenuBar_->actions()) {
-                    classicMenuBar_->removeAction(act);
-                }
-            }
-            workflowStack_->removeWidget(oldPage);
-            oldPage->deleteLater();
-        }
-        newPage->setObjectName(targetWf + QStringLiteral("WorkflowPage"));
-        newPage->setAttribute(Qt::WA_DeleteOnClose, false);
-        if (newPage->isWindow()) {
-            newPage->setWindowFlags(Qt::Widget);
-        }
-        newPage->setMinimumSize(0, 0);
-        for (QTabBar* tab : newPage->findChildren<QTabBar*>(QStringLiteral("sessionTabs"))) {
-            tab->setObjectName(QStringLiteral("embeddedSessionTitle"));
-            tab->hide();
-        }
-        if (QWidget* nestedTitle = newPage->findChild<QWidget*>(QStringLiteral("textCustomTitleBar"))) {
-            nestedTitle->hide();
-        }
-        for (QMenuBar* bar : newPage->findChildren<QMenuBar*>(QStringLiteral("sessionMenuBar"))) {
-            bar->hide();
-        }
-        workflowux::embedShell(newPage);
-        if (workflowStack_->indexOf(newPage) < 0) {
-            workflowStack_->addWidget(newPage);
-        }
-        s.workflowId = targetWf;
-        s.page = newPage;
-        s.contract = workflowContract(newPage);
-        Q_ASSERT(s.contract != nullptr);
-        if (s.contract) {
-            s.contract->setWorkflowSessionId(s.sessionId);
-        }
-        trackDirty(s.sessionId, targetWf, newPage);
-        activateWorkflowPage(targetWf, s.title, newPage);
-    }
-
-    QWidget* page = sessions_.at(index).page;
-    IWorkflowPage* wf = workflowContract(page);
-    if (singleSide) {
-        if (wf) {
-            wf->previewWorkflowSingleSide(isRight, singlePath);
-        }
-    } else if (wf) {
-        wf->openWorkflowPair(leftPath, rightPath, true);
-    }
-
-    bindChild(index, parentId, relPath, leftPath, rightPath);
-    return true;
-}
-
-void CompareWindow::stepChildFile(int dir)
-{
-    const int idx = activeSessionIndex();
-    if (idx < 0 || !workflowStack_ || workflowStack_->currentWidget() == workbenchPage_) {
-        return;
-    }
-    const QString parentId = sessions_.at(idx).parentId;
-    const QString curRel = sessions_.at(idx).relPath;
-    if (parentId.isEmpty()) {
-        return;
-    }
-    const int parentIdx = sessionIndex(parentId);
-    auto* folder = parentIdx >= 0
-        ? folderParentContract(sessions_.at(parentIdx).page)
-        : nullptr;
-    if (!folder) {
-        detachChildren(parentId);
-        return;
-    }
-    if (folder->isBusy()) {
-        showStatus(text("父文件夹正在运行任务，请等待完成后再切换差异文件。"), 6000);
-        return;
-    }
-    if (taskRunning(sessions_.at(idx))) {
-        showStatus(text("请先结束当前子会话中的比较任务再切换文件。"), 6000);
-        return;
-    }
-    const WorkflowChildItem next = folder->stepDiffChild(curRel, dir);
-    if (!next.valid()) {
-        showStatus(dir > 0 ? text("已到达父文件夹最后一个差异文件。")
-                           : text("已到达父文件夹第一个差异文件。"), 5000);
-        return;
-    }
-    if (!confirmLeaveEdits(sessions_.at(idx),
-                           text("切换差异文件"),
-                           text("当前文件包含未保存的文本或字节修改。是否先保存再切换？"),
-                           text("保存并切换"),
-                           text("放弃并切换"))) {
-        return;
-    }
-    const int existing = childIndex(parentId, next.relPath);
-    if (existing >= 0 && existing != idx) {
-        activateSession(existing);
-        folder->selectChildByRel(next.relPath);
-        int pos = 0;
-        int total = 0;
-        folder->childDiffPosition(next.relPath, &pos, &total);
-        showStatus(text("子会话 %1/%2：%3").arg(pos).arg(total).arg(sessions_.at(existing).title), 5000);
-        return;
-    }
-    if (loadChildFile(idx, parentId, next.relPath, next.leftPath, next.rightPath)) {
-        folder->selectChildByRel(next.relPath);
-        int pos = 0;
-        int total = 0;
-        folder->childDiffPosition(next.relPath, &pos, &total);
-        showStatus(text("子会话 %1/%2：%3").arg(pos).arg(total).arg(sessions_.at(idx).title), 5000);
-    }
-}
-
-void CompareWindow::gotoParentFolder()
-{
-    const int idx = activeSessionIndex();
-    if (idx < 0 || !workflowStack_ || workflowStack_->currentWidget() == workbenchPage_) {
-        return;
-    }
-    const QString parentId = sessions_.at(idx).parentId;
-    const QString curRel = sessions_.at(idx).relPath;
-    if (parentId.isEmpty()) {
-        return;
-    }
-    const int parentIdx = sessionIndex(parentId);
-    if (parentIdx < 0) {
-        detachChildren(parentId);
-        return;
-    }
-    if (activateSession(parentIdx)) {
-        if (auto* folder = folderParentContract(sessions_.at(parentIdx).page)) {
-            folder->selectChildByRel(curRel);
-        }
-    }
-}
-
-void CompareWindow::copyChildAndNext(bool toRight)
-{
-    const int idx = activeSessionIndex();
-    if (idx < 0 || !workflowStack_ || workflowStack_->currentWidget() == workbenchPage_) {
-        return;
-    }
-    const QString parentId = sessions_.at(idx).parentId;
-    const QString curRel = sessions_.at(idx).relPath;
-    if (parentId.isEmpty() || curRel.isEmpty()) {
-        return;
-    }
-    const int parentIdx = sessionIndex(parentId);
-    auto* folder = parentIdx >= 0
-        ? folderParentContract(sessions_.at(parentIdx).page)
-        : nullptr;
-    if (!folder) {
-        detachChildren(parentId);
-        return;
-    }
-    if (folder->isBusy()) {
-        showStatus(text("父文件夹正在运行任务，请等待完成后再复制文件。"), 6000);
-        return;
-    }
-    if (taskRunning(sessions_.at(idx))) {
-        showStatus(text("请先结束当前子会话中的比较任务再复制文件。"), 6000);
-        return;
-    }
-    if (!confirmLeaveEdits(sessions_.at(idx),
-                           text("复制文件并切换"),
-                           text("当前文件包含未保存的文本或字节修改。是否先保存再复制？"),
-                           text("保存并复制"),
-                           text("放弃并复制"))) {
-        return;
-    }
-    const WorkflowChildItem next = folder->stepDiffChild(curRel, 1);
-    QString error;
-    if (!folder->copyChildByRel(curRel, toRight, &error)) {
-        showStatus(error, 8000);
-        QMessageBox::warning(this, text("复制文件失败"), error);
-        return;
-    }
-    if (next.valid()) {
-        const int existing = childIndex(parentId, next.relPath);
-        if (existing >= 0 && existing != idx) {
-            activateSession(existing);
-            folder->selectChildByRel(next.relPath);
-            showStatus((toRight ? text("已复制到右侧，已切换到下一差异文件：")
-                                : text("已复制到左侧，已切换到下一差异文件："))
-                           + sessions_.at(existing).title, 5000);
-            return;
-        }
-        if (loadChildFile(idx, parentId, next.relPath, next.leftPath, next.rightPath)) {
-            folder->selectChildByRel(next.relPath);
-            int pos = 0;
-            int total = 0;
-            folder->childDiffPosition(next.relPath, &pos, &total);
-            showStatus((toRight ? text("已复制到右侧；子会话 %1/%2：%3")
-                                : text("已复制到左侧；子会话 %1/%2：%3"))
-                           .arg(pos).arg(total).arg(sessions_.at(idx).title), 5000);
-        }
-        return;
-    }
-    const WorkflowChildItem updated = folder->findChildByRel(curRel);
-    if (updated.valid()) {
-        loadChildFile(idx, parentId, updated.relPath, updated.leftPath, updated.rightPath);
-        folder->selectChildByRel(updated.relPath);
-    }
-    showStatus(toRight ? text("已复制到右侧；已到达父文件夹最后一个差异文件。")
-                       : text("已复制到左侧；已到达父文件夹最后一个差异文件。"), 6000);
-}
-
-void CompareWindow::bindChild(int index,
-                              const QString& parentId,
-                              const QString& relPath,
-                              const QString& leftPath,
-                              const QString& rightPath)
-{
-    if (index < 0 || index >= sessions_.size() || parentId.isEmpty()) {
-        return;
-    }
-    OpenSession& s = sessions_[index];
-    s.parentId = parentId;
-    s.relPath = QDir::fromNativeSeparators(relPath.trimmed());
-    s.title = childTitle(leftPath, rightPath, s.relPath);
-    s.state = workflowState(s.workflowId, s.page);
-    s.baselineState = s.state;
-    s.dirty = false;
-    updateSessionTab(index);
-    if (index == activeSessionIndex()) {
-        setWindowTitle(s.title);
-    }
-    syncChildActions();
-}
-
-void CompareWindow::detachChildren(const QString& parentId,
-                                   const QWidget* keepExisting)
-{
-    if (parentId.isEmpty()) return;
-    const auto* keepFolder = folderParentContract(keepExisting);
-    for (int i = 0; i < sessions_.size(); ++i) {
-        OpenSession& s = sessions_[i];
-        if (s.parentId != parentId) continue;
-        if (keepFolder && !s.relPath.isEmpty() && keepFolder->findChildByRel(s.relPath).valid()) {
-            updateSessionTab(i);
-            continue;
-        }
-        s.parentId.clear();
-        s.relPath.clear();
-        updateSessionTab(i);
-    }
-    syncChildActions();
-}
-
 QVariantMap CompareWindow::workflowSessionEntry(
     const bincompare::WorkflowSession& session,
     const QString& path,
@@ -622,6 +248,7 @@ QVariantList CompareWindow::savedSessionEntries() const
     for (int index = 0; index < paths.size(); ++index) {
         const QString path = paths.at(index);
         const QString folder = folderFor(path);
+        const bool pinned = settingsstore::readSavedSessionPinned(path);
         bincompare::WorkflowSession workflowSession;
         QString workflowError;
         if (bincompare::loadWorkflowSession(path,
@@ -629,6 +256,7 @@ QVariantList CompareWindow::savedSessionEntries() const
                                             &workflowError)) {
             QVariantMap m = workflowSessionEntry(workflowSession, path, true, index);
             m.insert(QStringLiteral("folder"), folder);
+            m.insert(QStringLiteral("pinned"), pinned);
             entries.append(m);
             continue;
         }
@@ -646,6 +274,7 @@ QVariantList CompareWindow::savedSessionEntries() const
         entry.insert(QStringLiteral("locked"), false);
         entry.insert(QStringLiteral("sourceIndex"), index);
         entry.insert(QStringLiteral("folder"), folder);
+        entry.insert(QStringLiteral("pinned"), pinned);
         entries.append(entry);
     }
     return entries;
@@ -869,6 +498,63 @@ void CompareWindow::renameHomeSession(int index, const QString& title)
     }
 }
 
+void CompareWindow::setHomeSessionFolder(int index, const QString& folder)
+{
+    const QStringList paths = rememberedSessionPaths();
+    if (index < 0 || index >= paths.size()) return;
+    settingsstore::writeSavedSessionFolder(paths.at(index), folder);
+    emit homeListsChanged();
+}
+
+void CompareWindow::togglePinHomeSession(int index)
+{
+    const QStringList paths = rememberedSessionPaths();
+    if (index < 0 || index >= paths.size()) return;
+    const QString path = paths.at(index);
+    const bool pinned = settingsstore::readSavedSessionPinned(path);
+    settingsstore::writeSavedSessionPinned(path, !pinned);
+    emit homeListsChanged();
+}
+
+int CompareWindow::openHomeSessionFolder(const QString& folderPath)
+{
+    const QString normTarget = settingsstore::normalizeSessionFolderPath(folderPath);
+    const bool matchDefault = folderPath.trimmed() == text("默认") || normTarget.isEmpty();
+    const QStringList paths = rememberedSessionPaths();
+    QVector<QWidget*> openedPages;
+    for (int i = 0; i < paths.size(); ++i) {
+        const QString p = paths.at(i);
+        const QString f = settingsstore::readSavedSessionFolder(p);
+        const bool match = matchDefault
+            ? f.isEmpty()
+            : (f == normTarget || f.startsWith(normTarget + QLatin1Char('/')));
+        if (!match) continue;
+        QString error;
+        if (!loadSessionFile(p, &error)) continue;
+        const int activeIdx = activeSessionIndex();
+        if (activeIdx >= 0) {
+            openedPages.append(sessions_.at(activeIdx).page);
+        }
+    }
+    if (!openedPages.isEmpty()) {
+        // Trigger auto-compare on the last opened tab after all tabs are loaded
+        // so an in-flight task does not block loading subsequent tabs in the batch.
+        const int activeIdx = activeSessionIndex();
+        if (activeIdx >= 0) {
+            const OpenSession& s = sessions_.at(activeIdx);
+            const QStringList vis = workflowfactory::visibleSessionPaths(s.workflowId, s.state);
+            const QString p0 = vis.value(0).trimmed();
+            const QString p1 = vis.value(1).trimmed();
+            if (!p0.isEmpty() && !p1.isEmpty()
+                && QFileInfo::exists(p0) && QFileInfo::exists(p1)) {
+                startWorkflowCompare(s.page);
+            }
+        }
+        showStatus(text("已批量打开分组中的 %1 个会话。").arg(openedPages.size()), 4500);
+    }
+    return openedPages.size();
+}
+
 void CompareWindow::promptHomeSessionFolder(int index)
 {
     const QStringList paths = rememberedSessionPaths();
@@ -878,7 +564,7 @@ void CompareWindow::promptHomeSessionFolder(int index)
     bool ok = false;
     const QString folder = QInputDialog::getText(
         this, text("设置会话分组"),
-        text("请输入分组文件夹名称（留空则归入“默认”）："),
+        text("请输入分组路径（支持多级，用 / 分隔，例如：项目/后端/API；留空归入“默认”）："),
         QLineEdit::Normal, current, &ok).trimmed();
     if (!ok) return;
     settingsstore::writeSavedSessionFolder(path, folder);
@@ -969,6 +655,9 @@ void CompareWindow::showWorkbench()
     workflowStack_->setCurrentWidget(workbenchPage_);
     saveSessionAction_->setEnabled(false);
     saveSessionAsAction_->setEnabled(false);
+    if (exportScriptAction_) {
+        exportScriptAction_->setEnabled(false);
+    }
     lockSessionAction_->setChecked(false);
     lockSessionAction_->setEnabled(false);
     clearStatus();
@@ -1153,6 +842,10 @@ void CompareWindow::showCmdPalette()
                       QStringLiteral("dy print preview report"), QStringLiteral("Ctrl+P"),
                       apptheme::IconId::File,
                       [this]() { printActivePage(false); }});
+        items.append({QStringLiteral("export_script"), text("导出当前会话为自动化脚本 (@script.txt)"), text("打印与导出"),
+                      QStringLiteral("dc jb script automation export"), QString(),
+                      apptheme::IconId::File,
+                      [this]() { exportSessionScript(); }});
         items.append({QStringLiteral("export_pdf"), text("导出当前比较结果为 PDF"), text("打印与导出"),
                       QStringLiteral("dc pdf export report"), QString(),
                       apptheme::IconId::Save,

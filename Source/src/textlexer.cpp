@@ -724,7 +724,9 @@ QVector<Token> lexLine(Language lang,
         break;
     }
     case Language::Plain:
+        break;
     default:
+        detail::lexExtraLanguageLine(lang, line, i, firstNonSpace, &state, &tokens);
         break;
     }
 
@@ -792,24 +794,35 @@ QString stripComments(Language lang, const QString& line, LexState* state)
 
     const bool allowSlash = (lang == Language::Cpp || lang == Language::Js
                              || lang == Language::Json || lang == Language::Pascal
+                             || lang == Language::Rust || lang == Language::Go
+                             || lang == Language::Java || lang == Language::CSharp
+                             || lang == Language::Kotlin || lang == Language::Swift
+                             || lang == Language::Css
                              || lang == Language::Plain || lang == Language::Markdown);
     const bool allowCBlock = (lang == Language::Cpp || lang == Language::Js
                               || lang == Language::Json || lang == Language::Sql
+                              || lang == Language::Rust || lang == Language::Go
+                              || lang == Language::Java || lang == Language::CSharp
+                              || lang == Language::Kotlin || lang == Language::Swift
+                              || lang == Language::Css
                               || lang == Language::Plain || lang == Language::Markdown);
     const bool allowHash = (lang == Language::Python || lang == Language::Yaml
                             || lang == Language::Shell || lang == Language::PowerShell
                             || lang == Language::CMake || lang == Language::Ini
+                            || lang == Language::Toml || lang == Language::Ruby
+                            || lang == Language::Dockerfile
                             || lang == Language::Plain || lang == Language::Markdown);
     const bool guardCPreproc = (lang == Language::Plain || lang == Language::Markdown);
-    const bool allowSqlDash = (lang == Language::Sql || lang == Language::Plain || lang == Language::Markdown);
-    const bool strictSqlDash = (lang == Language::Sql);
+    const bool allowSqlDash = (lang == Language::Sql || lang == Language::Lua
+                               || lang == Language::Plain || lang == Language::Markdown);
+    const bool strictSqlDash = (lang == Language::Sql || lang == Language::Lua);
     const bool allowXml = (lang == Language::Xml);
     const bool allowPascal = (lang == Language::Pascal);
     const bool allowPsBlock = (lang == Language::PowerShell);
-    const bool allowCMakeBlock = (lang == Language::CMake);
+    const bool allowCMakeBlock = (lang == Language::CMake || lang == Language::Lua);
     const bool allowIniSemi = (lang == Language::Ini);
     const bool allowTriplePy = (lang == Language::Python);
-    const bool allowBacktick = (lang == Language::Js);
+    const bool allowBacktick = (lang == Language::Js || lang == Language::Go);
 
     bool inSingle = false;
     bool inDouble = false;

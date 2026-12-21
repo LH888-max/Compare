@@ -709,32 +709,6 @@ bool buildMergeFindRegex(const QString& needle,
     return true;
 }
 
-QString expandRegexReplacement(const QString& tmpl, const QRegularExpressionMatch& match)
-{
-    QString out;
-    out.reserve(tmpl.size() + 16);
-    for (int i = 0; i < tmpl.size(); ++i) {
-        if (tmpl.at(i) == QLatin1Char('\\') && i + 1 < tmpl.size()) {
-            const QChar next = tmpl.at(i + 1);
-            if (next == QLatin1Char('\\')) {
-                out.append(QLatin1Char('\\'));
-                ++i;
-                continue;
-            }
-            if (next.isDigit()) {
-                const int grp = next.digitValue();
-                if (grp >= 0 && grp <= match.lastCapturedIndex()) {
-                    out.append(match.captured(grp));
-                    ++i;
-                    continue;
-                }
-            }
-        }
-        out.append(tmpl.at(i));
-    }
-    return out;
-}
-
 } // namespace
 
 void TextMergeDialog::clearSearchHighlights()
@@ -978,7 +952,7 @@ void TextMergeDialog::runReplace(bool replaceAll)
         edit.beginEditBlock();
         for (int i = matches.size() - 1; i >= 0; --i) {
             const auto& m = matches.at(i);
-            const QString rep = useRegex ? expandRegexReplacement(replacement, m) : replacement;
+            const QString rep = useRegex ? TextFindBar::expandRegexReplacement(replacement, m) : replacement;
             edit.setPosition(static_cast<int>(m.capturedStart()));
             edit.setPosition(static_cast<int>(m.capturedEnd()), QTextCursor::KeepAnchor);
             edit.insertText(rep);
@@ -990,13 +964,23 @@ void TextMergeDialog::runReplace(bool replaceAll)
     }
 
     QTextCursor cur = outputEdit_->textCursor();
-    QRegularExpressionMatch m = re.match(docText, cur.selectionStart());
-    if (!m.hasMatch()) m = re.match(docText, 0);
-    if (!m.hasMatch() || m.capturedLength() == 0) {
+    auto findNextNonEmpty = [&](int startPos) -> QRegularExpressionMatch {
+        int pos = startPos;
+        while (pos <= docText.size()) {
+            QRegularExpressionMatch cand = re.match(docText, pos);
+            if (!cand.hasMatch()) return {};
+            if (cand.capturedLength() > 0) return cand;
+            pos = static_cast<int>(cand.capturedStart()) + 1;
+        }
+        return {};
+    };
+    QRegularExpressionMatch m = findNextNonEmpty(cur.selectionStart());
+    if (!m.hasMatch()) m = findNextNonEmpty(0);
+    if (!m.hasMatch()) {
         findBar_->setStatusText(text("合并结果中未找到匹配项"));
         return;
     }
-    const QString rep = useRegex ? expandRegexReplacement(replacement, m) : replacement;
+    const QString rep = useRegex ? TextFindBar::expandRegexReplacement(replacement, m) : replacement;
     QTextCursor edit(outputEdit_->document());
     edit.beginEditBlock();
     edit.setPosition(static_cast<int>(m.capturedStart()));

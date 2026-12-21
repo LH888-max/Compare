@@ -1,6 +1,8 @@
 #include "tablereport.h"
 #include "atomicdocumentwriter.h"
+#include "htmlreport2.h"
 
+#include <QDateTime>
 #include <QIODevice>
 #include <QStringConverter>
 #include <QTextStream>
@@ -169,73 +171,108 @@ QString buildTableReportHtml(const QString& leftPath,
                              const TableCompareOptions& options,
                              const TableCompareResult& result)
 {
-    const auto esc = [](const QString& value) { return value.toHtmlEscaped(); };
     const QString leftSheet = !options.leftSheetName.isEmpty()
         ? options.leftSheetName : options.xlsxSheetName;
     const QString rightSheet = !options.rightSheetName.isEmpty()
         ? options.rightSheetName : options.xlsxSheetName;
 
-    QString html;
-    QTextStream stream(&html);
-    stream << QStringLiteral("<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">")
-           << QStringLiteral("<title>") << esc(text("Compare 表格比较报告")) << QStringLiteral("</title>")
-           << QStringLiteral("<style>"
-                             "body{font-family:'Segoe UI','Microsoft YaHei UI',sans-serif;margin:24px;color:#111827;background:#f8fafc;}"
-                             "h1{font-size:20px;margin:0 0 12px;}h2{font-size:15px;margin:20px 0 8px;}"
-                             "table{border-collapse:collapse;width:100%;background:#fff;border:1px solid #d8dee6;font-size:13px;}"
-                             "th,td{border:1px solid #e2e8f0;padding:6px 10px;text-align:left;vertical-align:top;}"
-                             "th{background:#f1f5f9;font-weight:600;}"
-                             "tr.mod td{background:#fff7ed;}tr.left td{background:#fef2f2;}tr.right td{background:#ecfdf5;}tr.hdr td{background:#fefce8;}"
-                             ".mono{font-family:'Cascadia Mono','Consolas',monospace;white-space:pre-wrap;word-break:break-all;}"
-                             "</style></head><body>");
-    stream << QStringLiteral("<h1>") << esc(text("Compare 表格差异报告")) << QStringLiteral("</h1>");
-    stream << QStringLiteral("<table><tbody>");
-    const auto addMeta = [&](const QString& k, const QString& v) {
-        stream << QStringLiteral("<tr><th style=\"width:180px\">") << esc(k)
-               << QStringLiteral("</th><td class=\"mono\">") << esc(v)
-               << QStringLiteral("</td></tr>");
-    };
-    addMeta(text("左侧文件"), leftPath);
-    addMeta(text("右侧文件"), rightPath);
-    if (!leftSheet.isEmpty()) addMeta(text("左侧工作表"), leftSheet);
-    if (!rightSheet.isEmpty()) addMeta(text("右侧工作表"), rightSheet);
-    addMeta(text("关键列"), keyColumnList(options).isEmpty() ? text("按行顺序") : keyColumnList(options));
-    addMeta(text("发现差异数"), QString::number(result.progress.differencesFound));
-    addMeta(text("相同行数"), QString::number(result.equalRowsFound));
-    addMeta(text("导出差异数"), QString::number(result.differences.size()));
-    addMeta(text("扫描完整性"),
-            result.maxDifferencesReached && options.stopAfterMaxDifferences
-                ? text("达到保留上限后提前停止，后续记录未扫描")
-                : text("已完整扫描输入范围"));
-    stream << QStringLiteral("</tbody></table>");
-
-    stream << QStringLiteral("<h2>") << esc(text("差异明细")) << QStringLiteral("</h2>");
-    stream << QStringLiteral("<table><thead><tr>")
-           << QStringLiteral("<th>") << esc(text("类型")) << QStringLiteral("</th>")
-           << QStringLiteral("<th>") << esc(text("A 行")) << QStringLiteral("</th>")
-           << QStringLiteral("<th>") << esc(text("B 行")) << QStringLiteral("</th>")
-           << QStringLiteral("<th>") << esc(text("键")) << QStringLiteral("</th>")
-           << QStringLiteral("<th>") << esc(text("变化列")) << QStringLiteral("</th>")
-           << QStringLiteral("<th>") << esc(text("左侧内容 A")) << QStringLiteral("</th>")
-           << QStringLiteral("<th>") << esc(text("右侧内容 B")) << QStringLiteral("</th>")
-           << QStringLiteral("</tr></thead><tbody>");
+    int countMod = 0, countLeft = 0, countRight = 0, countHdr = 0;
     for (const TableDifference& diff : result.differences) {
-        const QString rowClass = diff.kind == Modified ? QStringLiteral("mod")
-            : diff.kind == LeftOnly ? QStringLiteral("left")
-            : diff.kind == RightOnly ? QStringLiteral("right")
-            : QStringLiteral("hdr");
-        stream << QStringLiteral("<tr class=\"") << rowClass << QStringLiteral("\">")
-               << QStringLiteral("<td>") << esc(differenceKindName(diff.kind)) << QStringLiteral("</td>")
-               << QStringLiteral("<td class=\"mono\">") << esc(optionalNumber(diff.rowA, diff.rowA)) << QStringLiteral("</td>")
-               << QStringLiteral("<td class=\"mono\">") << esc(optionalNumber(diff.rowB, diff.rowB)) << QStringLiteral("</td>")
-               << QStringLiteral("<td class=\"mono\">") << esc(diff.key) << QStringLiteral("</td>")
-               << QStringLiteral("<td class=\"mono\">") << esc(columnList(diff.changedColumns)) << QStringLiteral("</td>")
-               << QStringLiteral("<td class=\"mono\">") << esc(diff.previewA) << QStringLiteral("</td>")
-               << QStringLiteral("<td class=\"mono\">") << esc(diff.previewB) << QStringLiteral("</td>")
-               << QStringLiteral("</tr>");
+        if (diff.kind == Modified) ++countMod;
+        else if (diff.kind == LeftOnly) ++countLeft;
+        else if (diff.kind == RightOnly) ++countRight;
+        else if (diff.kind == HeaderDifferent) ++countHdr;
     }
-    stream << QStringLiteral("</tbody></table></body></html>\n");
-    return html;
+
+    htmlreport2::ReportShell shell;
+    shell.title = text("Compare 表格差异报告");
+    shell.subtitle = text("交互式离线报告 · 支持浅/深色切换、折叠相同行、搜索过滤、差异跳转（F7/F8）与一键复制");
+    shell.hasEqualRows = !result.equalRows.isEmpty();
+    shell.meta = {
+        {text("左侧文件"), leftPath},
+        {text("右侧文件"), rightPath},
+        {text("关键列"), keyColumnList(options).isEmpty() ? text("按行顺序") : keyColumnList(options)},
+        {text("扫描完整性"),
+         result.maxDifferencesReached && options.stopAfterMaxDifferences
+             ? text("达到保留上限后提前停止，后续记录未扫描")
+             : text("已完整扫描输入范围")},
+        {text("生成时间 (UTC)"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}
+    };
+    if (!leftSheet.isEmpty()) shell.meta.append({text("左侧工作表/数据表"), leftSheet});
+    if (!rightSheet.isEmpty()) shell.meta.append({text("右侧工作表/数据表"), rightSheet});
+
+    shell.stats = {
+        {text("发现差异数"), QString::number(result.progress.differencesFound), QStringLiteral("diff")},
+        {text("修改"), QString::number(countMod), QStringLiteral("mod")},
+        {text("仅左侧"), QString::number(countLeft), QStringLiteral("left")},
+        {text("仅右侧"), QString::number(countRight), QStringLiteral("right")},
+        {text("表头不同"), QString::number(countHdr), QString()},
+        {text("相同行数"), QString::number(result.equalRowsFound), QStringLiteral("eq")}
+    };
+    shell.filters = {
+        {QStringLiteral("all"), text("全部"), true},
+        {QStringLiteral("changed"), text("仅差异"), false},
+        {QStringLiteral("mod"), text("修改"), false},
+        {QStringLiteral("left"), text("仅左侧"), false},
+        {QStringLiteral("right"), text("仅右侧"), false}
+    };
+    if (!result.equalRows.isEmpty()) {
+        shell.filters.append({QStringLiteral("eq"), text("相同"), false});
+    }
+
+    QString body;
+    QTextStream s(&body);
+    s << QStringLiteral("<div class=\"table-wrap\"><table><thead><tr>")
+      << QStringLiteral("<th>") << htmlreport2::escape(text("类型")) << QStringLiteral("</th>")
+      << QStringLiteral("<th class=\"num\">") << htmlreport2::escape(text("A 行")) << QStringLiteral("</th>")
+      << QStringLiteral("<th class=\"num\">") << htmlreport2::escape(text("B 行")) << QStringLiteral("</th>")
+      << QStringLiteral("<th>") << htmlreport2::escape(text("键")) << QStringLiteral("</th>")
+      << QStringLiteral("<th>") << htmlreport2::escape(text("变化列")) << QStringLiteral("</th>")
+      << QStringLiteral("<th>") << htmlreport2::escape(text("左侧内容 A")) << QStringLiteral("</th>")
+      << QStringLiteral("<th>") << htmlreport2::escape(text("右侧内容 B")) << QStringLiteral("</th>")
+      << QStringLiteral("<th class=\"copy-col\">") << htmlreport2::escape(text("操作")) << QStringLiteral("</th>")
+      << QStringLiteral("</tr></thead><tbody id=\"rows\">");
+
+    const auto emitRow = [&](const TableDifference& diff, const QString& rowClass) {
+        s << QStringLiteral("<tr class=\"") << rowClass << QStringLiteral("\" data-k=\"") << rowClass << QStringLiteral("\">")
+          << QStringLiteral("<td><span class=\"badge\">") << htmlreport2::escape(differenceKindName(diff.kind)) << QStringLiteral("</span></td>")
+          << QStringLiteral("<td class=\"mono num\">") << htmlreport2::escape(optionalNumber(diff.rowA, diff.rowA)) << QStringLiteral("</td>")
+          << QStringLiteral("<td class=\"mono num\">") << htmlreport2::escape(optionalNumber(diff.rowB, diff.rowB)) << QStringLiteral("</td>")
+          << QStringLiteral("<td class=\"mono\">") << htmlreport2::escape(diff.key) << QStringLiteral("</td>")
+          << QStringLiteral("<td class=\"mono\">") << htmlreport2::escape(columnList(diff.changedColumns)) << QStringLiteral("</td>")
+          << QStringLiteral("<td class=\"mono\">") << htmlreport2::escape(diff.previewA) << QStringLiteral("</td>")
+          << QStringLiteral("<td class=\"mono\">") << htmlreport2::escape(diff.previewB) << QStringLiteral("</td>")
+          << QStringLiteral("<td class=\"copy-col\"><button type=\"button\" class=\"btn btn-copy\" data-copy-row>复制</button></td>")
+          << QStringLiteral("</tr>\n");
+    };
+
+    if (result.differences.isEmpty() && result.equalRows.isEmpty()) {
+        s << QStringLiteral("<tr><td colspan=\"8\" style=\"text-align:center;color:var(--text-muted);padding:18px;\">")
+          << htmlreport2::escape(text("未发现差异，两侧表格一致。")) << QStringLiteral("</td></tr>");
+    } else {
+        for (const TableDifference& diff : result.differences) {
+            const QString rowClass = diff.kind == Modified ? QStringLiteral("mod")
+                : diff.kind == LeftOnly ? QStringLiteral("left")
+                : diff.kind == RightOnly ? QStringLiteral("right")
+                : QStringLiteral("hdr");
+            emitRow(diff, rowClass);
+        }
+        const int maxEqEmit = qMin(result.equalRows.size(), 5000);
+        for (int i = 0; i < maxEqEmit; ++i) {
+            emitRow(result.equalRows.at(i), QStringLiteral("eq"));
+        }
+        if (result.equalRows.size() > maxEqEmit) {
+            s << QStringLiteral("<tr class=\"eq\" data-k=\"eq\"><td colspan=\"8\" style=\"text-align:center;color:var(--muted)\">%1</td></tr>")
+                     .arg(htmlreport2::escape(
+                         text("（相同行仅展示前 %1 行，其余 %2 行已省略以保证浏览器流畅打开）")
+                             .arg(maxEqEmit)
+                             .arg(result.equalRows.size() - maxEqEmit)));
+        }
+    }
+    s << QStringLiteral("</tbody></table></div>");
+    shell.bodyHtml = body;
+    shell.footerNote = text("提示：按 F8 / F7 或 Alt+↓ / Alt+↑ 可在差异间快速跳转；本报告为单文件离线 HTML，无需联网。");
+    return htmlreport2::render(shell);
 }
 
 bool saveTableReportHtml(const QString& path,

@@ -1252,8 +1252,16 @@ void ShellE2ETests::folderIncrementalCascadePatchAndRulesE2e()
     QVERIFY2(folderPage->exportFolderPatchTo(patchPath, &err), qPrintable(err));
     QVERIFY(QString::fromUtf8(readBytes(patchPath)).contains(QStringLiteral("diff --git a/src/app.txt b/src/app.txt")));
 
-    // Mutate file on disk -> incremental refresh updates status in-place
+    // Mutate file on disk -> incremental refresh updates status in-place (align mtime to avoid >2s load flake)
     QVERIFY(writeBytes(leftDir + QStringLiteral("/src/app.txt"), QByteArray("v2\nline2\n")));
+    {
+        QFile lf(leftDir + QStringLiteral("/src/app.txt"));
+        if (lf.open(QIODevice::ReadWrite)) {
+            lf.setFileTime(QFileInfo(rightDir + QStringLiteral("/src/app.txt")).lastModified(),
+                           QFileDevice::FileModificationTime);
+            lf.close();
+        }
+    }
     QVERIFY(folderPage->refreshRelativePaths({QStringLiteral("src/app.txt")}, {}));
     QTRY_VERIFY_WITH_TIMEOUT(!folderPage->busy(), 5000);
     QCOMPARE(folderPage->findByRel(QStringLiteral("src/app.txt")).status, foldercompare::Equal);

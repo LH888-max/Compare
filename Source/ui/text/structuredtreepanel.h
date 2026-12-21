@@ -1,0 +1,117 @@
+#ifndef BFC_STRUCTUREDTREEPANEL_H
+#define BFC_STRUCTUREDTREEPANEL_H
+
+#include "structuredsemantic.h"
+
+#include <QWidget>
+
+class QLabel;
+class QLineEdit;
+class QPushButton;
+class QToolButton;
+class QTreeView;
+class SemanticDiffModel;
+
+class StructuredTreePanel : public QWidget {
+    Q_OBJECT
+
+public:
+    explicit StructuredTreePanel(QWidget* parent = nullptr);
+
+    bool loadTexts(const QString& leftText,
+                   const QString& rightText,
+                   textcompare::StructuredFormat format,
+                   const QString& leftPath = QString(),
+                   const QString& rightPath = QString());
+
+    void clear();
+    void applyThemePalette();
+
+    textcompare::StructuredFormat activeFormat() const { return format_; }
+    bool isLoaded() const { return diffResult_.ok; }
+    int totalLeafDiffs() const { return diffResult_.totalLeafDiffs; }
+    bool hasDirtySide(bool rightSide) const { return rightSide ? rightDirty_ : leftDirty_; }
+    void markSideSaved(bool rightSide);
+
+    bool serializedText(bool rightSide, QString* out, QString* error = nullptr) const;
+    QString selectedPath() const;
+    bool selectNodeByPath(const QString& path);
+    bool mergeSelected(bool leftToRight);
+    void stepDiff(int delta);
+    void expandDiffs();
+    void collapseAll();
+    void undo();
+    void redo();
+    bool canUndo() const { return !undoStack_.isEmpty(); }
+    bool canRedo() const { return !redoStack_.isEmpty(); }
+
+signals:
+    void dirtyChanged(bool leftDirty, bool rightDirty);
+    void saveRequested(bool rightSide);
+    void statusMessage(const QString& message);
+    void switchToTextRequested();
+
+protected:
+    void showEvent(QShowEvent* event) override;
+    void changeEvent(QEvent* event) override;
+
+private:
+    enum FilterMode {
+        FilterAll = 0,
+        FilterDiff = 1,
+        FilterLeftOnly = 2,
+        FilterRightOnly = 3,
+        FilterEqual = 4
+    };
+
+    struct HistoryEntry {
+        semantic::Document leftDoc;
+        semantic::Document rightDoc;
+        bool leftDirty = false;
+        bool rightDirty = false;
+    };
+
+    void rebuildDiff(bool expandDiffNodes);
+    void applyFilterAndSearch();
+    void updateSummaryAndButtons();
+    void updateSelectionDetails();
+    void showContextMenu(const QPoint& pos);
+    void copyTextToClipboard(const QString& value, const QString& label);
+    void setFilterMode(FilterMode mode);
+
+    textcompare::StructuredFormat format_ = textcompare::StructuredFormat::None;
+    semantic::Document leftDoc_;
+    semantic::Document rightDoc_;
+    semantic::DiffResult diffResult_;
+    QVector<QVector<semantic::PathStep>> diffPaths_;
+    int currentDiffIdx_ = -1;
+    bool leftDirty_ = false;
+    bool rightDirty_ = false;
+    FilterMode filterMode_ = FilterAll;
+
+    QVector<HistoryEntry> undoStack_;
+    QVector<HistoryEntry> redoStack_;
+
+    QLabel* formatBadge_ = nullptr;
+    QLabel* summaryLabel_ = nullptr;
+    QLabel* errorBanner_ = nullptr;
+    QToolButton* filterButtons_[5] = {};
+    QLineEdit* searchEdit_ = nullptr;
+    QToolButton* prevDiffBtn_ = nullptr;
+    QToolButton* nextDiffBtn_ = nullptr;
+    QToolButton* expandDiffBtn_ = nullptr;
+    QToolButton* collapseAllBtn_ = nullptr;
+    QToolButton* mergeL2RBtn_ = nullptr;
+    QToolButton* mergeR2LBtn_ = nullptr;
+    QToolButton* undoBtn_ = nullptr;
+    QToolButton* redoBtn_ = nullptr;
+    QToolButton* saveLeftBtn_ = nullptr;
+    QToolButton* saveRightBtn_ = nullptr;
+    QToolButton* backToTextBtn_ = nullptr;
+    QTreeView* treeView_ = nullptr;
+    SemanticDiffModel* model_ = nullptr;
+    QLineEdit* pathEdit_ = nullptr;
+    QPushButton* copyPathBtn_ = nullptr;
+};
+
+#endif // BFC_STRUCTUREDTREEPANEL_H

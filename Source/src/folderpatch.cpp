@@ -2,6 +2,7 @@
 
 #include "atomicdocumentwriter.h"
 #include "foldersync.h"
+#include "htmlreport2.h"
 #include "textpatch.h"
 
 #include <QDateTime>
@@ -269,70 +270,45 @@ CascadeHtmlSummary buildFolderCascadeReportHtml(const QString& leftRoot,
     }
     summary.embeddedFileDiffs = embedded.size();
 
-    QString html;
-    QTextStream s(&html);
-    s << QStringLiteral("<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">")
-      << QStringLiteral("<title>") << htmlEscape(text("Compare 文件夹级联比较报告")) << QStringLiteral("</title>")
-      << QStringLiteral("<style>"
-                        "body{font-family:'Segoe UI','Microsoft YaHei UI',sans-serif;margin:24px;color:#111827;background:#f8fafc;}"
-                        "h1{font-size:20px;margin:0 0 12px;}h2{font-size:16px;margin:24px 0 10px;}"
-                        ".meta,.card{background:#fff;border:1px solid #e2e8f0;border-radius:10px;}"
-                        ".meta{padding:12px 16px;margin-bottom:16px;font-size:13px;line-height:1.7;}"
-                        ".cards{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;}"
-                        ".card{padding:10px 14px;min-width:110px;}.card .n{font-size:20px;font-weight:700;}.card .k{font-size:12px;color:#64748b;}"
-                        ".toolbar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;}"
-                        ".toolbar button{border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:5px 12px;cursor:pointer;font-size:13px;}"
-                        ".toolbar button.active{background:#0f6cbd;color:#fff;border-color:#0f6cbd;}"
-                        "table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e2e8f0;font-size:13px;}"
-                        "th,td{border-bottom:1px solid #e2e8f0;padding:7px 10px;text-align:left;vertical-align:top;}"
-                        "th{background:#f1f5f9;font-weight:600;}"
-                        ".mono{font-family:'Cascadia Mono','Consolas',monospace;font-size:12px;}"
-                        ".num{text-align:right;white-space:nowrap;}"
-                        ".badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;}"
-                        ".eq .badge{background:#dcfce7;color:#166534;}.diff .badge{background:#fee2e2;color:#991b1b;}"
-                        ".left .badge{background:#ede9fe;color:#5b21b6;}.right .badge{background:#e0f2fe;color:#075985;}"
-                        ".err .badge{background:#fef3c7;color:#92400e;}"
-                        "details.filediff{background:#fff;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:12px;overflow:hidden;}"
-                        "details.filediff summary{padding:9px 14px;background:#f1f5f9;font-weight:600;cursor:pointer;font-size:13px;}"
-                        "pre.udiff{margin:0;padding:8px 0;overflow-x:auto;font-family:'Cascadia Mono','Consolas',monospace;font-size:12px;line-height:1.5;}"
-                        ".dl{display:block;padding:0 12px;white-space:pre;}"
-                        ".dl.add{background:#dcfce7;color:#14532d;}.dl.del{background:#fee2e2;color:#7f1d1d;}"
-                        ".dl.hunk{background:#e0f2fe;color:#0c4a6e;font-weight:600;}.dl.hdr{color:#64748b;}"
-                        ".trunc{padding:6px 12px;background:#fef3c7;color:#92400e;font-size:12px;}"
-                        "a.jump{color:#0f6cbd;text-decoration:none;}a.jump:hover{text-decoration:underline;}"
-                        "</style></head><body>");
+    htmlreport2::ReportShell shell;
+    shell.title = text("Compare 文件夹级联比较报告");
+    shell.subtitle = text("交互式离线报告 · 支持浅/深色切换、折叠相同行、搜索过滤、差异跳转（F7/F8）、子差异展开与一键复制");
+    shell.hasEqualRows = countEqual > 0;
+    shell.meta = {
+        {text("左侧根目录"), leftRoot},
+        {text("右侧根目录"), rightRoot},
+        {text("生成时间 (UTC)"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}
+    };
+    shell.stats = {
+        {text("总条目"), QString::number(entries.size()), QString()},
+        {text("内容不同"), QString::number(countDiff), QStringLiteral("diff")},
+        {text("仅左侧"), QString::number(countLeft), QStringLiteral("left")},
+        {text("仅右侧"), QString::number(countRight), QStringLiteral("right")},
+        {text("相同"), QString::number(countEqual), QStringLiteral("eq")},
+        {text("内嵌文本差异"), QString::number(summary.embeddedFileDiffs), QString()},
+        {text("跳过二进制/大文件"), QString::number(summary.skippedBinaryFiles + summary.skippedLargeFiles), QStringLiteral("err")}
+    };
+    shell.filters = {
+        {QStringLiteral("all"), text("全部"), true},
+        {QStringLiteral("changed"), text("仅差异"), false},
+        {QStringLiteral("left"), text("仅左侧"), false},
+        {QStringLiteral("right"), text("仅右侧"), false},
+        {QStringLiteral("eq"), text("相同"), false}
+    };
+    shell.extraToolbarHtml = QStringLiteral(
+        "<button type=\"button\" class=\"btn\" onclick=\"toggleDiffs(true)\">展开子差异</button>"
+        "<button type=\"button\" class=\"btn\" onclick=\"toggleDiffs(false)\">折叠子差异</button>");
 
-    s << QStringLiteral("<h1>") << htmlEscape(text("Compare 文件夹级联比较报告")) << QStringLiteral("</h1>")
-      << QStringLiteral("<div class=\"meta\">")
-      << QStringLiteral("<div><strong>") << htmlEscape(text("左侧根目录：")) << QStringLiteral("</strong>") << htmlEscape(leftRoot) << QStringLiteral("</div>")
-      << QStringLiteral("<div><strong>") << htmlEscape(text("右侧根目录：")) << QStringLiteral("</strong>") << htmlEscape(rightRoot) << QStringLiteral("</div>")
-      << QStringLiteral("<div><strong>") << htmlEscape(text("生成时间 (UTC)：")) << QStringLiteral("</strong>") << htmlEscape(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)) << QStringLiteral("</div>")
-      << QStringLiteral("</div>");
-
-    s << QStringLiteral("<div class=\"cards\">")
-      << QStringLiteral("<div class=\"card\"><div class=\"k\">") << htmlEscape(text("总条目")) << QStringLiteral("</div><div class=\"n\">") << entries.size() << QStringLiteral("</div></div>")
-      << QStringLiteral("<div class=\"card\"><div class=\"k\">") << htmlEscape(text("内容不同")) << QStringLiteral("</div><div class=\"n\">") << countDiff << QStringLiteral("</div></div>")
-      << QStringLiteral("<div class=\"card\"><div class=\"k\">") << htmlEscape(text("仅左侧")) << QStringLiteral("</div><div class=\"n\">") << countLeft << QStringLiteral("</div></div>")
-      << QStringLiteral("<div class=\"card\"><div class=\"k\">") << htmlEscape(text("仅右侧")) << QStringLiteral("</div><div class=\"n\">") << countRight << QStringLiteral("</div></div>")
-      << QStringLiteral("<div class=\"card\"><div class=\"k\">") << htmlEscape(text("相同")) << QStringLiteral("</div><div class=\"n\">") << countEqual << QStringLiteral("</div></div>")
-      << QStringLiteral("<div class=\"card\"><div class=\"k\">") << htmlEscape(text("内嵌文本差异")) << QStringLiteral("</div><div class=\"n\">") << summary.embeddedFileDiffs << QStringLiteral("</div></div>")
-      << QStringLiteral("<div class=\"card\"><div class=\"k\">") << htmlEscape(text("跳过二进制/大文件")) << QStringLiteral("</div><div class=\"n\">") << (summary.skippedBinaryFiles + summary.skippedLargeFiles) << QStringLiteral("</div></div>")
-      << QStringLiteral("</div>");
-
-    s << QStringLiteral("<div class=\"toolbar\">")
-      << QStringLiteral("<button class=\"active\" onclick=\"flt('all',this)\">") << htmlEscape(text("全部")) << QStringLiteral("</button>")
-      << QStringLiteral("<button onclick=\"flt('changed',this)\">") << htmlEscape(text("仅差异")) << QStringLiteral("</button>")
-      << QStringLiteral("<button onclick=\"toggleDiffs(true)\">") << htmlEscape(text("展开全部子差异")) << QStringLiteral("</button>")
-      << QStringLiteral("<button onclick=\"toggleDiffs(false)\">") << htmlEscape(text("折叠全部子差异")) << QStringLiteral("</button>")
-      << QStringLiteral("</div>");
-
-    s << QStringLiteral("<table><thead><tr><th>") << htmlEscape(text("状态"))
+    QString body;
+    QTextStream s(&body);
+    s << QStringLiteral("<div class=\"table-wrap\"><table><thead><tr><th>") << htmlEscape(text("状态"))
       << QStringLiteral("</th><th>") << htmlEscape(text("相对路径"))
       << QStringLiteral("</th><th class=\"num\">") << htmlEscape(text("左侧大小"))
       << QStringLiteral("</th><th class=\"num\">") << htmlEscape(text("右侧大小"))
       << QStringLiteral("</th><th>") << htmlEscape(text("左侧修改时间"))
       << QStringLiteral("</th><th>") << htmlEscape(text("右侧修改时间"))
       << QStringLiteral("</th><th>") << htmlEscape(text("说明"))
+      << QStringLiteral("</th><th class=\"copy-col\">") << htmlEscape(text("操作"))
       << QStringLiteral("</th></tr></thead><tbody id=\"rows\">");
 
     for (int i = 0; i < entries.size(); ++i) {
@@ -353,9 +329,9 @@ CascadeHtmlSummary buildFolderCascadeReportHtml(const QString& leftRoot,
           << QStringLiteral("</td><td class=\"mono\">") << htmlEscape(modifiedField(entry.leftModifiedMs))
           << QStringLiteral("</td><td class=\"mono\">") << htmlEscape(modifiedField(entry.rightModifiedMs))
           << QStringLiteral("</td><td>") << htmlEscape(entry.detail)
-          << QStringLiteral("</td></tr>\n");
+          << QStringLiteral("</td><td class=\"copy-col\"><button type=\"button\" class=\"btn btn-copy\" data-copy-row>复制</button></td></tr>\n");
     }
-    s << QStringLiteral("</tbody></table>");
+    s << QStringLiteral("</tbody></table></div>");
 
     if (!embedded.isEmpty()) {
         s << QStringLiteral("<h2>") << htmlEscape(text("子文件文本差异详情（共 %1 个文件）").arg(embedded.size())) << QStringLiteral("</h2>");
@@ -383,15 +359,9 @@ CascadeHtmlSummary buildFolderCascadeReportHtml(const QString& leftRoot,
         }
     }
 
-    s << QStringLiteral("<script>"
-                        "function flt(m,b){document.querySelectorAll('.toolbar button').forEach(x=>x.classList.remove('active'));"
-                        "if(b)b.classList.add('active');"
-                        "document.querySelectorAll('#rows tr').forEach(tr=>{var k=tr.getAttribute('data-k');"
-                        "tr.style.display=(m==='all'||(m==='changed'&&k!=='eq'))?'':'none';});}"
-                        "function toggleDiffs(open){document.querySelectorAll('details.filediff').forEach(d=>d.open=open);}"
-                        "</script></body></html>");
-
-    summary.html = html;
+    shell.bodyHtml = body;
+    shell.footerNote = text("提示：按 F8 / F7 或 Alt+↓ / Alt+↑ 可在差异间快速跳转；本报告为单文件离线 HTML，无需联网。");
+    summary.html = htmlreport2::render(shell);
     summary.ok = true;
     return summary;
 }

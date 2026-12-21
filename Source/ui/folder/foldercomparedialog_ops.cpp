@@ -1,7 +1,58 @@
 #include "foldercomparedialog_internal.h"
+#include "archivecomparer.h"
+#include "archivewriter.h"
 #include "foldersyncpanel.h"
 
 using namespace foldercomparedialog_detail;
+
+namespace {
+
+bool splitVirtualArchivePath(const QString& path, QString* archOut, QString* innerOut)
+{
+    int bang = path.indexOf(QLatin1Char('!'));
+    while (bang > 0 && bang + 1 < path.size()) {
+        const QString candidate = path.left(bang);
+        if (QFileInfo(candidate).isFile() && archivewriter::isWritableArchivePath(candidate)) {
+            if (archOut) *archOut = candidate;
+            if (innerOut) *innerOut = path.mid(bang + 1);
+            return true;
+        }
+        bang = path.indexOf(QLatin1Char('!'), bang + 1);
+    }
+    return false;
+}
+
+bool resolveTargetArchiveInRoot(const QString& rootDir,
+                                const QString& relativePath,
+                                QString* archOut,
+                                QString* innerOut)
+{
+    const QString norm = QDir::fromNativeSeparators(relativePath);
+    int slash = norm.indexOf(QLatin1Char('/'));
+    while (slash > 0) {
+        const QString prefix = norm.left(slash);
+        const QString candidate = QDir(rootDir).filePath(prefix);
+        if (QFileInfo(candidate).isFile() && archivewriter::isWritableArchivePath(candidate)) {
+            if (archOut) *archOut = candidate;
+            if (innerOut) *innerOut = norm.mid(slash + 1);
+            return true;
+        }
+        slash = norm.indexOf(QLatin1Char('/'), slash + 1);
+    }
+    return false;
+}
+
+struct VirtualArchiveCopyOp {
+    bool srcIsArchive = false;
+    bool dstIsArchive = false;
+    QString srcPath;
+    QString srcInner;
+    QString dstPath;
+    QString dstInner;
+    QString relPath;
+};
+
+} // namespace
 
 void FolderCompareDialog::copyLeftSide()
 {
@@ -39,11 +90,35 @@ void FolderCompareDialog::startCopy(bool toRight)
     folderoperation::Plan plan;
     plan.leftRoot = leftRoot_;
     plan.rightRoot = rightRoot_;
+    QVector<VirtualArchiveCopyOp> archiveOps;
     for (int entryIndex : selectedIndices()) {
         const foldercompare::FolderEntry& entry = entries_.at(entryIndex);
         if (entry.isDirectory) continue;
         const QString source = toRight ? entry.leftPath : entry.rightPath;
+        const QString existingTarget = toRight ? entry.rightPath : entry.leftPath;
         if (source.isEmpty()) continue;
+
+        QString srcArch, srcInner;
+        const bool srcVirt = splitVirtualArchivePath(source, &srcArch, &srcInner);
+        QString dstArch, dstInner;
+        bool dstVirt = splitVirtualArchivePath(existingTarget, &dstArch, &dstInner);
+        if (!dstVirt) {
+            dstVirt = resolveTargetArchiveInRoot(
+                toRight ? rightRoot_ : leftRoot_, entry.relativePath, &dstArch, &dstInner);
+        }
+        if (srcVirt || dstVirt) {
+            VirtualArchiveCopyOp aop;
+            aop.srcIsArchive = srcVirt;
+            aop.dstIsArchive = dstVirt;
+            aop.srcPath = srcVirt ? srcArch : source;
+            aop.srcInner = srcInner;
+            aop.dstPath = dstVirt ? dstArch : QDir(toRight ? rightRoot_ : leftRoot_).filePath(entry.relativePath);
+            aop.dstInner = dstInner;
+            aop.relPath = entry.relativePath;
+            archiveOps.append(aop);
+            continue;
+        }
+
         folderoperation::Operation operation;
         operation.type = folderoperation::CopyFile;
         operation.sourcePath = source;
@@ -60,6 +135,80 @@ void FolderCompareDialog::startCopy(bool toRight)
             operation.targetModifiedMs = entry.leftModifiedMs;
         }
         plan.operations.append(operation);
+    }
+    if (!archiveOps.isEmpty() && !plan.operations.isEmpty()) {
+        QMessageBox::warning(
+            this,
+            text("不支持混合选择"),
+            text("当前同时选中了普通文件（%1 项）和压缩包内部条目（%2 项）。请分开选择后再执行复制，以免遗漏条目。")
+                .arg(plan.operations.size())
+                .arg(archiveOps.size()));
+        return;
+    }
+    if (!archiveOps.isEmpty() && plan.operations.isEmpty()) {
+        const auto answer = QMessageBox::question(
+            this,
+            text("确认归档条目复制"),
+            text("将跨侧写入 %1 个压缩包内部条目到%2（目标压缩包将原子更新）。是否继续？")
+                .arg(archiveOps.size())
+                .arg(toRight ? text("右侧") : text("左侧")),
+            QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No);
+        if (answer != QMessageBox::Yes || busy()) return;
+        statusLabel_->setText(text("正在后台更新压缩包条目..."));
+        progressBar_->setRange(0, 0);
+        auto errBox = std::make_shared<QString>();
+        auto okCount = std::make_shared<int>(0);
+        operationTaskHost_->start(
+            [archiveOps, errBox, okCount](const std::atomic_bool& cancel,
+                                          const comparetask::AsyncTaskHost::ProgressReporter&) {
+                comparetask::AsyncTaskOutcome out;
+                for (const VirtualArchiveCopyOp& op : archiveOps) {
+                    if (cancel.load(std::memory_order_acquire)) {
+                        out.canceled = true;
+                        return out;
+                    }
+                    QString err;
+                    bool ok = false;
+                    if (op.srcIsArchive && op.dstIsArchive) {
+                        ok = archivewriter::copyEntryBetweenArchives(
+                            op.srcPath, op.srcInner, op.dstPath, op.dstInner, &err);
+                    } else if (!op.srcIsArchive && op.dstIsArchive) {
+                        ok = archivewriter::addLocalFileToArchive(
+                            op.dstPath, op.srcPath, op.dstInner, &err);
+                    } else if (op.srcIsArchive && !op.dstIsArchive) {
+                        QDir().mkpath(QFileInfo(op.dstPath).absolutePath());
+                        ok = archivecompare::extractEntry(
+                            op.srcPath, op.srcInner, op.dstPath, 512ull * 1024ull * 1024ull, &err);
+                    }
+                    if (!ok) {
+                        *errBox = err.isEmpty() ? text("写入压缩包条目失败：") + op.relPath : err;
+                        out.ok = false;
+                        out.error = *errBox;
+                        return out;
+                    }
+                    ++(*okCount);
+                }
+                out.ok = true;
+                return out;
+            },
+            [this, errBox, okCount](const comparetask::AsyncTaskOutcome& out) {
+                setRunning(false);
+                progressBar_->setRange(0, 1000);
+                if (out.canceled) {
+                    statusLabel_->setText(text("已取消压缩包条目写入。"));
+                    return;
+                }
+                if (!out.ok) {
+                    QMessageBox::warning(this, text("压缩包写入失败"), out.error);
+                    statusLabel_->setText(text("压缩包写入失败：") + out.error);
+                    return;
+                }
+                statusLabel_->setText(text("已完成 %1 个压缩包条目写入，正在刷新...").arg(*okCount));
+                startCompare();
+            });
+        setRunning(true);
+        return;
     }
     if (plan.operations.isEmpty()) {
         QMessageBox::information(this,
@@ -104,11 +253,19 @@ void FolderCompareDialog::startSelectedOperations(folderoperation::OperationType
     folderoperation::Plan plan;
     plan.leftRoot = leftRoot_;
     plan.rightRoot = rightRoot_;
+    QVector<QPair<QString, QString>> archiveDeletes;
     for (int entryIndex : selectedIndices()) {
         const foldercompare::FolderEntry& entry = entries_.at(entryIndex);
         if (entry.isDirectory) continue;
         const QString source = onRight ? entry.rightPath : entry.leftPath;
         if (source.isEmpty()) continue;
+        QString archPath, innerPath;
+        if (type == folderoperation::DeleteFile
+            && splitVirtualArchivePath(source, &archPath, &innerPath)
+            && archivewriter::isWritableArchivePath(archPath)) {
+            archiveDeletes.append({archPath, innerPath});
+            continue;
+        }
         folderoperation::Operation operation;
         operation.type = type;
         operation.sourcePath = source;
@@ -127,6 +284,53 @@ void FolderCompareDialog::startSelectedOperations(folderoperation::OperationType
             }
         }
         plan.operations.append(operation);
+    }
+    if (!archiveDeletes.isEmpty() && plan.operations.isEmpty()) {
+        const auto answer = QMessageBox::question(
+            this,
+            text("确认删除压缩包条目"),
+            text("确定从%1压缩包中永久删除选中的 %2 个内部条目吗？")
+                .arg(onRight ? text("右侧") : text("左侧"))
+                .arg(archiveDeletes.size()),
+            QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No);
+        if (answer != QMessageBox::Yes || busy()) return;
+        statusLabel_->setText(text("正在后台删除压缩包条目..."));
+        progressBar_->setRange(0, 0);
+        auto okCount = std::make_shared<int>(0);
+        operationTaskHost_->start(
+            [archiveDeletes, okCount](const std::atomic_bool& cancel,
+                                      const comparetask::AsyncTaskHost::ProgressReporter&) {
+                comparetask::AsyncTaskOutcome out;
+                for (const auto& pair : archiveDeletes) {
+                    if (cancel.load(std::memory_order_acquire)) {
+                        out.canceled = true;
+                        return out;
+                    }
+                    QString err;
+                    if (!archivewriter::deleteEntryFromArchive(pair.first, pair.second, false, &err)) {
+                        out.ok = false;
+                        out.error = err;
+                        return out;
+                    }
+                    ++(*okCount);
+                }
+                out.ok = true;
+                return out;
+            },
+            [this, okCount](const comparetask::AsyncTaskOutcome& out) {
+                setRunning(false);
+                progressBar_->setRange(0, 1000);
+                if (!out.ok && !out.canceled) {
+                    QMessageBox::warning(this, text("删除压缩包条目失败"), out.error);
+                    statusLabel_->setText(text("删除压缩包条目失败：") + out.error);
+                    return;
+                }
+                statusLabel_->setText(text("已删除 %1 个压缩包条目，正在刷新...").arg(*okCount));
+                startCompare();
+            });
+        setRunning(true);
+        return;
     }
     if (plan.operations.isEmpty()) {
         QMessageBox::information(this,

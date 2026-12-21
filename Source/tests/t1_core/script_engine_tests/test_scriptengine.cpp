@@ -1,11 +1,13 @@
 #include "cliautomation.h"
 #include "commandline.h"
+#include "externaltoolconfig.h"
 #include "scriptengine.h"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -277,6 +279,154 @@ int main(int argc, char* argv[])
             require(cliJson.isObject()
                         && cliJson.object().value(QStringLiteral("mode")).toString() == QLatin1String("script"),
                     "Compare.exe @script.txt should emit JSON script summary");
+        }
+    }
+
+    // 4. @script.txt 2.0: text-report, table-report, hex-report, picture-report, criteria, --dry-run, session generator
+    {
+        const QString txtL = temp.filePath(QStringLiteral("s2_left.txt"));
+        const QString txtR = temp.filePath(QStringLiteral("s2_right.txt"));
+        const QString csvL = temp.filePath(QStringLiteral("s2_left.csv"));
+        const QString csvR = temp.filePath(QStringLiteral("s2_right.csv"));
+        const QString binL = temp.filePath(QStringLiteral("s2_left.bin"));
+        const QString binR = temp.filePath(QStringLiteral("s2_right.bin"));
+        const QString imgL = temp.filePath(QStringLiteral("s2_left.png"));
+        const QString imgR = temp.filePath(QStringLiteral("s2_right.png"));
+
+        require(writeTextFile(txtL, "Hello World\nLine Two\n"), "write text left");
+        require(writeTextFile(txtR, "hello   world\nLine Changed\n"), "write text right");
+        require(writeTextFile(csvL, "id,name,val\n1,Alpha,100\n2,Beta,200\n"), "write csv left");
+        require(writeTextFile(csvR, "id,name,val\n1,Alpha,100\n2,Beta,250\n"), "write csv right");
+        require(writeTextFile(binL, QByteArray::fromHex("001122334455")), "write bin left");
+        require(writeTextFile(binR, QByteArray::fromHex("0011FF334455")), "write bin right");
+
+        QImage im1(8, 8, QImage::Format_ARGB32);
+        im1.fill(Qt::white);
+        QImage im2 = im1;
+        im2.setPixelColor(3, 3, Qt::red);
+        require(im1.save(imgL, "PNG") && im2.save(imgR, "PNG"), "save test images");
+
+        const QString repTxtHtml = temp.filePath(QStringLiteral("rep_text.html"));
+        const QString repTxtSarif = temp.filePath(QStringLiteral("rep_text.sarif"));
+        const QString repTabHtml = temp.filePath(QStringLiteral("rep_table.html"));
+        const QString repHexJson = temp.filePath(QStringLiteral("rep_hex.json"));
+        const QString repPicHtml = temp.filePath(QStringLiteral("rep_pic.html"));
+        const QString repPicDiff = temp.filePath(QStringLiteral("rep_pic_diff.png"));
+        const QString dryScript = temp.filePath(QStringLiteral("s2_reports.txt"));
+
+        const QString script2 = QStringLiteral(
+            "criteria ignore-case ignore-whitespace\n"
+            "text-report \"%1\" \"%2\" layout:html output-to:\"%3\"\n"
+            "text-report \"%1\" \"%2\" layout:sarif output-to:\"%4\"\n"
+            "table-report \"%5\" \"%6\" layout:html output-to:\"%7\"\n"
+            "hex-report \"%8\" \"%9\" layout:json output-to:\"%10\"\n"
+            "picture-report \"%11\" \"%12\" layout:html diff-image:\"%13\" output-to:\"%14\"\n")
+            .arg(txtL, txtR, repTxtHtml, repTxtSarif, csvL, csvR, repTabHtml,
+                 binL, binR, repHexJson)
+            .arg(imgL, imgR, repPicDiff, repPicHtml);
+        require(writeTextFile(dryScript, script2.toUtf8()), "write v2 script");
+
+        // Dry-run first: must NOT create any output files, must return plan JSON
+        {
+            QString outBuf, errBuf;
+            QTextStream out(&outBuf), err(&errBuf);
+            const int rc = scriptengine::runScriptCli(
+                {QStringLiteral("Compare"), QStringLiteral("--dry-run"), QStringLiteral("@") + dryScript},
+                &out, &err);
+            require(rc == commandline::EqualExit, "script --dry-run should exit 0");
+            const QJsonDocument doc = QJsonDocument::fromJson(outBuf.toUtf8());
+            require(doc.isObject() && doc.object().value(QStringLiteral("dryRun")).toBool()
+                        && doc.object().value(QStringLiteral("plan")).toArray().size() >= 5,
+                    "script --dry-run should emit dryRun=true and plan array");
+            require(!QFileInfo::exists(repTxtHtml) && !QFileInfo::exists(repTabHtml)
+                        && !QFileInfo::exists(repHexJson) && !QFileInfo::exists(repPicHtml)
+                        && !QFileInfo::exists(repPicDiff),
+                    "script --dry-run must not write any report or diff-image files");
+        }
+
+        // Real execution: generates all 5 reports + diff PNG
+        {
+            QString outBuf, errBuf;
+            QTextStream out(&outBuf), err(&errBuf);
+            const int rc = scriptengine::runScriptCli(
+                {QStringLiteral("Compare"), QStringLiteral("@") + dryScript},
+                &out, &err);
+            require(rc == commandline::DifferentExit, "v2 report script with diffs should exit 1");
+            require(QFileInfo::exists(repTxtHtml) && readAllBytes(repTxtHtml).contains("<html"),
+                    "text-report html should be created");
+            require(QFileInfo::exists(repTxtSarif)
+                        && QJsonDocument::fromJson(readAllBytes(repTxtSarif)).object()
+                               .value(QStringLiteral("version")).toString() == QLatin1String("2.1.0"),
+                    "text-report sarif should be valid SARIF 2.1.0");
+            require(QFileInfo::exists(repTabHtml) && readAllBytes(repTabHtml).contains("<html"),
+                    "table-report html should be created");
+            require(QFileInfo::exists(repHexJson)
+                        && QJsonDocument::fromJson(readAllBytes(repHexJson)).isObject(),
+                    "hex-report json should be valid JSON");
+            require(QFileInfo::exists(repPicHtml) && QFileInfo::exists(repPicDiff),
+                    "picture-report html and diff-image png should be created");
+        }
+
+        // Generated session script must read real dialog sessionState() keys and parse cleanly in dry-run mode
+        {
+            QJsonObject st;
+            st.insert(QStringLiteral("textLeftPath"), txtL);
+            st.insert(QStringLiteral("textRightPath"), txtR);
+            st.insert(QStringLiteral("textIgnoreCase"), true);
+            const QString gen = scriptengine::generateSessionScript(QStringLiteral("text"), st);
+            require(gen.contains(QStringLiteral("criteria ignore-case"))
+                        && gen.contains(txtL) && gen.contains(txtR)
+                        && gen.contains(QStringLiteral("text-report")),
+                    "generateSessionScript(text) should emit criteria, real paths, and text-report");
+            scriptengine::ScriptOptions dryOpts;
+            dryOpts.dryRun = true;
+            const scriptengine::ScriptResult dryRes = scriptengine::executeScriptText(gen, dryOpts);
+            require(dryRes.exitCode == commandline::EqualExit && dryRes.error.isEmpty(),
+                    "generated session script must execute cleanly in dry-run mode");
+        }
+    }
+
+    // 5. ExternalToolConfig (isolated temp gitconfig, never touches user's ~/.gitconfig)
+    {
+        const QString fakeExe = QStringLiteral("D:/Tools/Compare/Compare.exe");
+        const QString gitSnip = externaltoolconfig::gitConfigSnippet(fakeExe);
+        require(!gitSnip.contains(QStringLiteral("--text-compare"))
+                    && gitSnip.contains(QStringLiteral("\"$LOCAL\" \"$REMOTE\""))
+                    && gitSnip.contains(QStringLiteral("--merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"")),
+                "git snippet should launch GUI diff and --merge with $MERGED");
+        require(externaltoolconfig::vsCodeSettingsSnippet(fakeExe).contains(fakeExe),
+                "vscode snippet should contain exe path");
+        require(externaltoolconfig::svnConfigSnippet(fakeExe).contains(QStringLiteral("diff-cmd")),
+                "svn snippet should contain diff-cmd");
+        require(externaltoolconfig::tortoiseGitSnippet(fakeExe).contains(QStringLiteral("%merged")),
+                "tortoisegit snippet should contain %merged");
+
+        const QString isolatedGitCfg = temp.filePath(QStringLiteral("isolated.gitconfig"));
+        const externaltoolconfig::GitIntegrationStatus initSt =
+            externaltoolconfig::inspectGitIntegration(QStringLiteral("git"), isolatedGitCfg);
+        if (initSt.gitAvailable) {
+            QString cfgErr;
+            require(externaltoolconfig::configureGitDiffTool(
+                        fakeExe, true, &cfgErr, QStringLiteral("git"), isolatedGitCfg),
+                    "configureGitDiffTool should succeed on isolated gitconfig");
+            require(externaltoolconfig::configureGitMergeTool(
+                        fakeExe, true, &cfgErr, QStringLiteral("git"), isolatedGitCfg),
+                    "configureGitMergeTool should succeed on isolated gitconfig");
+            const externaltoolconfig::GitIntegrationStatus afterSt =
+                externaltoolconfig::inspectGitIntegration(QStringLiteral("git"), isolatedGitCfg);
+            require(afterSt.compareConfiguredAsDiff && afterSt.compareConfiguredAsMerge,
+                    "inspectGitIntegration should report both diff and merge configured");
+            require(!afterSt.currentDiffCmd.contains(QStringLiteral("--text-compare"))
+                        && afterSt.currentDiffCmd.contains(QStringLiteral("\"$LOCAL\" \"$REMOTE\""))
+                        && afterSt.currentMergeCmd.contains(QStringLiteral("--merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"")),
+                    "configured git commands should launch GUI diff and --merge");
+            require(externaltoolconfig::removeGitIntegration(
+                        &cfgErr, QStringLiteral("git"), isolatedGitCfg),
+                    "removeGitIntegration should succeed");
+            const externaltoolconfig::GitIntegrationStatus cleanedSt =
+                externaltoolconfig::inspectGitIntegration(QStringLiteral("git"), isolatedGitCfg);
+            require(!cleanedSt.compareConfiguredAsDiff && !cleanedSt.compareConfiguredAsMerge,
+                    "removeGitIntegration should clear Compare diff and merge config");
         }
     }
 

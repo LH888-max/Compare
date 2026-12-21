@@ -14,6 +14,7 @@ inline constexpr const char* kApplication = "Compare";
 
 inline constexpr const char* kMainWindowGeometry = "mainWindow/geometry";
 inline constexpr const char* kSavedSessionFoldersPrefix = "savedSessionFolders/";
+inline constexpr const char* kSavedSessionPinnedPrefix = "savedSessionPinned/";
 inline constexpr const char* kThemeMode = "appearance/themeMode";
 inline constexpr const char* kAccentMode = "appearance/accentMode";
 inline constexpr const char* kClassicMenu = "appearance/classicMenu";
@@ -51,8 +52,12 @@ void writeMainWindowGeometry(const QByteArray& geometry);
 QStringList readSavedSessionPaths(int limit);
 void writeSavedSessionPaths(const QStringList& paths);
 
+QString normalizeSessionFolderPath(const QString& raw);
 QString readSavedSessionFolder(const QString& sessionPath);
 void writeSavedSessionFolder(const QString& sessionPath, const QString& folder);
+
+bool readSavedSessionPinned(const QString& sessionPath);
+void writeSavedSessionPinned(const QString& sessionPath, bool pinned);
 
 struct AutoSessionRecord {
     QString workflowId;
