@@ -1,5 +1,6 @@
 #include "formatregistry.h"
 
+#include <QFile>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -188,6 +189,31 @@ void FormatRegistryTests::customMasksAndRouting()
              QStringLiteral("table"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.db"), QStringLiteral("b.db")),
              QStringLiteral("table"));
+
+    // v7.1.0-2: Existing .db files must pass SQLite 3 magic sniffing before routing to table compare.
+    {
+        QTemporaryDir probeDir;
+        QVERIFY(probeDir.isValid());
+        const QString thumbsA = probeDir.filePath(QStringLiteral("Thumbs_a.db"));
+        const QString thumbsB = probeDir.filePath(QStringLiteral("Thumbs_b.db"));
+        const QByteArray oleHeader("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1""not-sqlite-data", 23);
+        for (const QString& p : {thumbsA, thumbsB}) {
+            QFile f(p);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(oleHeader);
+        }
+        QCOMPARE(formatregistry::routeWorkflow(thumbsA, thumbsB), QStringLiteral("binary"));
+
+        const QString sqlA = probeDir.filePath(QStringLiteral("real_a.db"));
+        const QString sqlB = probeDir.filePath(QStringLiteral("real_b.db"));
+        const QByteArray magicHeader("SQLite format 3\0" "0123456789abcdef", 32);
+        for (const QString& p : {sqlA, sqlB}) {
+            QFile f(p);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(magicHeader);
+        }
+        QCOMPARE(formatregistry::routeWorkflow(sqlA, sqlB), QStringLiteral("table"));
+    }
 
     formatregistry::reset();
 }

@@ -1,0 +1,4 @@
+Version: v7.1.0
+Build: 20261221_193500
+Platform: Windows x64 (MSVC 2022 v143 / Qt 6.8.3 / C++20)
+Installer: Compare_v7.1.0_Setup_x64.exe

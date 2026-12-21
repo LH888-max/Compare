@@ -3,12 +3,17 @@
 #include "tablecomparer.h"
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QIODevice>
 #include <QLocale>
+#include <QSet>
 
+#include <algorithm>
 #include <charconv>
+#include <limits>
 #include <mutex>
 
 #ifdef Q_OS_WIN
@@ -167,7 +172,7 @@ QString readColumnString(const SqliteApi* api, sqlite3_stmt* stmt, int col)
 {
     switch (api->columnType(stmt, col)) {
     case kSqliteNull:
-        return QString();
+        return sqlitecompare::nullDisplayToken();
     case kSqliteInteger:
         return QString::number(static_cast<qint64>(api->columnInt64(stmt, col)));
     case kSqliteFloat: {
@@ -200,53 +205,234 @@ QString readColumnString(const SqliteApi* api, sqlite3_stmt* stmt, int col)
     }
 }
 
-struct ScopedDb {
-    const SqliteApi* api = nullptr;
-    sqlite3* db = nullptr;
-    ~ScopedDb() { if (api && db) api->close(db); }
-};
-
 struct ScopedStmt {
     const SqliteApi* api = nullptr;
     sqlite3_stmt* stmt = nullptr;
     ~ScopedStmt() { if (api && stmt) api->finalize(stmt); }
 };
 
-bool openReadOnly(const SqliteApi* api, const QString& dbPath, ScopedDb* out, QString* error)
+bool openRawReadOnly(const SqliteApi* api, const QString& dbPath, sqlite3** outDb, QString* error)
 {
+    *outDb = nullptr;
     if (!hasSqliteMagic(dbPath, error)) {
         return false;
     }
-    out->api = api;
     const QByteArray utf8Path = dbPath.toUtf8();
-    int rc = api->openV2(utf8Path.constData(), &out->db, kSqliteOpenReadOnly, nullptr);
+    int rc = api->openV2(utf8Path.constData(), outDb, kSqliteOpenReadOnly, nullptr);
     if (rc != kSqliteOk) {
-        if (out->db) {
-            api->close(out->db);
-            out->db = nullptr;
+        if (*outDb) {
+            api->close(*outDb);
+            *outDb = nullptr;
         }
         // Fallback to immutable read-only URI for databases on read-only media.
         const QByteArray absUtf8 = QFileInfo(dbPath).absoluteFilePath().toUtf8();
         const QByteArray encoded = absUtf8.toPercentEncoding("/:");
         const QByteArray uriUtf8 = "file:///" + encoded + "?immutable=1";
-        rc = api->openV2(uriUtf8.constData(), &out->db, kSqliteOpenReadOnly | kSqliteOpenUri, nullptr);
+        rc = api->openV2(uriUtf8.constData(), outDb, kSqliteOpenReadOnly | kSqliteOpenUri, nullptr);
     }
-    if (rc != kSqliteOk || !out->db) {
+    if (rc != kSqliteOk || !*outDb) {
         if (error) {
-            const QString msg = out->db ? QString::fromUtf8(api->errMsg(out->db)) : QString();
+            const QString msg = *outDb ? QString::fromUtf8(api->errMsg(*outDb)) : QString();
             *error = text("无法以只读方式打开 SQLite 数据库：%1%2")
                 .arg(QFileInfo(dbPath).fileName(), msg.isEmpty() ? QString() : text("（%1）").arg(msg));
         }
-        if (out->db) {
-            api->close(out->db);
-            out->db = nullptr;
+        if (*outDb) {
+            api->close(*outDb);
+            *outDb = nullptr;
         }
         return false;
     }
     if (api->busyTimeout) {
-        api->busyTimeout(out->db, 1000);
+        api->busyTimeout(*outDb, 1000);
     }
     return true;
+}
+
+struct CachedConnection {
+    const SqliteApi* api = nullptr;
+    sqlite3* db = nullptr;
+    QString normPath;
+    qint64 fileSize = -1;
+    qint64 modifiedMs = -1;
+    QString cursorTable;
+    sqlite3_stmt* cursorStmt = nullptr;
+    int cursorRow = -1; // 1-based data row (row 2 = first data row)
+    quint64 lastUsed = 0;
+
+    void finalizeCursor()
+    {
+        if (api && cursorStmt) {
+            api->finalize(cursorStmt);
+        }
+        cursorStmt = nullptr;
+        cursorTable.clear();
+        cursorRow = -1;
+    }
+
+    void closeAll()
+    {
+        finalizeCursor();
+        if (api && db) {
+            api->close(db);
+        }
+        db = nullptr;
+        api = nullptr;
+    }
+};
+
+struct ThreadConnectionPool {
+    int depth = 0;
+    quint64 tick = 0;
+    QHash<QString, CachedConnection> entries;
+
+    void clear()
+    {
+        for (auto it = entries.begin(); it != entries.end(); ++it) {
+            it.value().closeAll();
+        }
+        entries.clear();
+        tick = 0;
+    }
+
+    ~ThreadConnectionPool()
+    {
+        clear();
+    }
+};
+
+thread_local ThreadConnectionPool t_pool;
+
+constexpr int kMaxCachedConnections = 8;
+
+QString normalizeCacheKey(const QString& path)
+{
+    QString norm = QFileInfo(path).absoluteFilePath();
+#ifdef Q_OS_WIN
+    norm = norm.toLower();
+#endif
+    return norm;
+}
+
+struct DbLease {
+    const SqliteApi* api = nullptr;
+    sqlite3* db = nullptr;
+    CachedConnection* cached = nullptr;
+    bool owned = false;
+
+    ~DbLease()
+    {
+        if (owned && api && db) {
+            api->close(db);
+        }
+    }
+};
+
+bool acquireReadOnly(const SqliteApi* api, const QString& dbPath, DbLease* out, QString* error)
+{
+    out->api = api;
+    out->db = nullptr;
+    out->cached = nullptr;
+    out->owned = false;
+
+    if (t_pool.depth > 0) {
+        const QFileInfo info(dbPath);
+        const QString key = normalizeCacheKey(dbPath);
+        const qint64 sz = info.isFile() ? info.size() : -1;
+        const qint64 mtime = info.isFile() ? info.lastModified().toMSecsSinceEpoch() : -1;
+
+        auto it = t_pool.entries.find(key);
+        if (it != t_pool.entries.end()) {
+            if (it.value().db && it.value().fileSize == sz && it.value().modifiedMs == mtime) {
+                it.value().lastUsed = ++t_pool.tick;
+                out->db = it.value().db;
+                out->cached = &it.value();
+                out->owned = false;
+                return true;
+            }
+            it.value().closeAll();
+            t_pool.entries.erase(it);
+        }
+
+        if (t_pool.entries.size() >= kMaxCachedConnections) {
+            QString oldestKey;
+            quint64 oldestTick = std::numeric_limits<quint64>::max();
+            for (auto p = t_pool.entries.cbegin(); p != t_pool.entries.cend(); ++p) {
+                if (p.value().lastUsed < oldestTick) {
+                    oldestTick = p.value().lastUsed;
+                    oldestKey = p.key();
+                }
+            }
+            if (!oldestKey.isEmpty()) {
+                auto drop = t_pool.entries.find(oldestKey);
+                if (drop != t_pool.entries.end()) {
+                    drop.value().closeAll();
+                    t_pool.entries.erase(drop);
+                }
+            }
+        }
+
+        sqlite3* rawDb = nullptr;
+        if (!openRawReadOnly(api, dbPath, &rawDb, error)) {
+            return false;
+        }
+        CachedConnection entry;
+        entry.api = api;
+        entry.db = rawDb;
+        entry.normPath = key;
+        entry.fileSize = sz;
+        entry.modifiedMs = mtime;
+        entry.lastUsed = ++t_pool.tick;
+        auto inserted = t_pool.entries.insert(key, entry);
+        out->db = rawDb;
+        out->cached = &inserted.value();
+        out->owned = false;
+        return true;
+    }
+
+    sqlite3* rawDb = nullptr;
+    if (!openRawReadOnly(api, dbPath, &rawDb, error)) {
+        return false;
+    }
+    out->db = rawDb;
+    out->owned = true;
+    return true;
+}
+
+QString normalizeSqlForCompare(const QString& raw)
+{
+    QString s = raw;
+    s.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    s.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    s = s.trimmed();
+    while (s.endsWith(QLatin1Char(';'))) {
+        s.chop(1);
+        s = s.trimmed();
+    }
+    return s;
+}
+
+QString schemaTypeLabel(const QString& type)
+{
+    if (type == QLatin1String("table")) return text("表");
+    if (type == QLatin1String("index")) return text("索引");
+    if (type == QLatin1String("view")) return text("视图");
+    if (type == QLatin1String("trigger")) return text("触发器");
+    return type;
+}
+
+QString schemaObjectKey(const sqlitecompare::SchemaObject& obj)
+{
+    return obj.type.toLower() + QLatin1Char(':') + obj.name.toLower();
+}
+
+int schemaTypeOrder(const QString& type)
+{
+    const QString lower = type.toLower();
+    if (lower == QLatin1String("table")) return 0;
+    if (lower == QLatin1String("view")) return 1;
+    if (lower == QLatin1String("index")) return 2;
+    if (lower == QLatin1String("trigger")) return 3;
+    return 4;
 }
 
 bool prepareQuery(const SqliteApi* api, sqlite3* db, const QString& sql, ScopedStmt* out, QString* error)
@@ -267,12 +453,34 @@ bool prepareQuery(const SqliteApi* api, sqlite3* db, const QString& sql, ScopedS
 
 namespace sqlitecompare {
 
+ConnectionScope::ConnectionScope()
+    : active_(true)
+{
+    ++t_pool.depth;
+}
+
+ConnectionScope::~ConnectionScope()
+{
+    if (!active_) return;
+    if (t_pool.depth > 0) {
+        --t_pool.depth;
+    }
+    if (t_pool.depth == 0) {
+        t_pool.clear();
+    }
+}
+
 bool isSqlitePath(const QString& path)
 {
     const QString suffix = QFileInfo(path).suffix().toLower();
     return suffix == QLatin1String("db")
         || suffix == QLatin1String("sqlite")
         || suffix == QLatin1String("sqlite3");
+}
+
+bool hasSqliteMagicHeader(const QString& path, QString* error)
+{
+    return hasSqliteMagic(path, error);
 }
 
 bool isAvailable(QString* error)
@@ -285,8 +493,8 @@ QStringList tableNames(const QString& dbPath, QString* error)
     const SqliteApi* api = loadSqliteApi(error);
     if (!api) return {};
 
-    ScopedDb db;
-    if (!openReadOnly(api, dbPath, &db, error)) return {};
+    DbLease db;
+    if (!acquireReadOnly(api, dbPath, &db, error)) return {};
 
     ScopedStmt stmt;
     const QString sql = QStringLiteral(
@@ -305,6 +513,217 @@ QStringList tableNames(const QString& dbPath, QString* error)
     return names;
 }
 
+QVector<SchemaObject> readSchema(const QString& dbPath, QString* error)
+{
+    const SqliteApi* api = loadSqliteApi(error);
+    if (!api) return {};
+
+    DbLease db;
+    if (!acquireReadOnly(api, dbPath, &db, error)) return {};
+
+    ScopedStmt stmt;
+    const QString sql = QStringLiteral(
+        "SELECT type, name, tbl_name, sql FROM sqlite_master "
+        "WHERE type IN ('table','view','index','trigger') "
+        "AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' "
+        "AND sql IS NOT NULL "
+        "ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'view' THEN 1 WHEN 'index' THEN 2 ELSE 3 END, "
+        "name COLLATE NOCASE");
+    if (!prepareQuery(api, db.db, sql, &stmt, error)) return {};
+
+    QVector<SchemaObject> out;
+    while (api->step(stmt.stmt) == kSqliteRow) {
+        SchemaObject obj;
+        obj.type = readColumnString(api, stmt.stmt, 0);
+        obj.name = readColumnString(api, stmt.stmt, 1);
+        obj.tblName = readColumnString(api, stmt.stmt, 2);
+        obj.sql = readColumnString(api, stmt.stmt, 3);
+        if (!obj.name.isEmpty()) {
+            out.append(obj);
+        }
+    }
+    return out;
+}
+
+QVector<SchemaDiffItem> diffSchemas(const QString& leftDbPath,
+                                    const QString& rightDbPath,
+                                    QString* error)
+{
+    if (error) error->clear();
+    const QVector<SchemaObject> leftObjs = readSchema(leftDbPath, error);
+    if (error && !error->isEmpty()) return {};
+    const QVector<SchemaObject> rightObjs = readSchema(rightDbPath, error);
+    if (error && !error->isEmpty()) return {};
+
+    QHash<QString, SchemaObject> rightMap;
+    for (const SchemaObject& obj : rightObjs) {
+        rightMap.insert(schemaObjectKey(obj), obj);
+    }
+
+    QVector<SchemaDiffItem> diffs;
+    QSet<QString> seen;
+    for (const SchemaObject& l : leftObjs) {
+        const QString key = schemaObjectKey(l);
+        seen.insert(key);
+        auto it = rightMap.constFind(key);
+        if (it == rightMap.cend()) {
+            SchemaDiffItem item;
+            item.kind = SchemaDiffItem::LeftOnly;
+            item.type = l.type;
+            item.name = l.name;
+            item.leftTblName = l.tblName;
+            item.leftSql = l.sql;
+            diffs.append(item);
+        } else {
+            const SchemaObject& r = it.value();
+            if (normalizeSqlForCompare(l.sql) != normalizeSqlForCompare(r.sql)
+                || l.tblName != r.tblName) {
+                SchemaDiffItem item;
+                item.kind = SchemaDiffItem::Modified;
+                item.type = l.type;
+                item.name = l.name;
+                item.leftTblName = l.tblName;
+                item.rightTblName = r.tblName;
+                item.leftSql = l.sql;
+                item.rightSql = r.sql;
+                diffs.append(item);
+            }
+        }
+    }
+    for (const SchemaObject& r : rightObjs) {
+        if (seen.contains(schemaObjectKey(r))) continue;
+        SchemaDiffItem item;
+        item.kind = SchemaDiffItem::RightOnly;
+        item.type = r.type;
+        item.name = r.name;
+        item.rightTblName = r.tblName;
+        item.rightSql = r.sql;
+        diffs.append(item);
+    }
+
+    std::sort(diffs.begin(), diffs.end(), [](const SchemaDiffItem& a, const SchemaDiffItem& b) {
+        const int ta = schemaTypeOrder(a.type);
+        const int tb = schemaTypeOrder(b.type);
+        if (ta != tb) return ta < tb;
+        return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
+    });
+    return diffs;
+}
+
+tablecompare::TableCompareResult buildSchemaDiffResult(const QString& leftDbPath,
+                                                       const QString& rightDbPath,
+                                                       QString* error)
+{
+    tablecompare::TableCompareResult result;
+    QString err;
+    const QVector<SchemaObject> leftObjs = readSchema(leftDbPath, &err);
+    if (!err.isEmpty()) {
+        if (error) *error = err;
+        result.error = err;
+        return result;
+    }
+    const QVector<SchemaObject> rightObjs = readSchema(rightDbPath, &err);
+    if (!err.isEmpty()) {
+        if (error) *error = err;
+        result.error = err;
+        return result;
+    }
+
+    QHash<QString, SchemaObject> rightMap;
+    for (const SchemaObject& obj : rightObjs) {
+        rightMap.insert(schemaObjectKey(obj), obj);
+    }
+
+    struct PairedObj {
+        bool hasLeft = false;
+        bool hasRight = false;
+        SchemaObject left;
+        SchemaObject right;
+    };
+    QVector<PairedObj> paired;
+    QSet<QString> seen;
+    for (const SchemaObject& l : leftObjs) {
+        const QString key = schemaObjectKey(l);
+        seen.insert(key);
+        PairedObj p;
+        p.hasLeft = true;
+        p.left = l;
+        auto it = rightMap.constFind(key);
+        if (it != rightMap.cend()) {
+            p.hasRight = true;
+            p.right = it.value();
+        }
+        paired.append(p);
+    }
+    for (const SchemaObject& r : rightObjs) {
+        if (seen.contains(schemaObjectKey(r))) continue;
+        PairedObj p;
+        p.hasRight = true;
+        p.right = r;
+        paired.append(p);
+    }
+    std::sort(paired.begin(), paired.end(), [](const PairedObj& a, const PairedObj& b) {
+        const SchemaObject& oa = a.hasLeft ? a.left : a.right;
+        const SchemaObject& ob = b.hasLeft ? b.left : b.right;
+        const int ta = schemaTypeOrder(oa.type);
+        const int tb = schemaTypeOrder(ob.type);
+        if (ta != tb) return ta < tb;
+        return oa.name.compare(ob.name, Qt::CaseInsensitive) < 0;
+    });
+
+    result.headerA = {text("类型"), text("对象名"), text("所属表"), text("DDL 定义")};
+    result.headerB = result.headerA;
+    result.rightColumnOrder = {0, 1, 2, 3};
+
+    quint64 rowA = 1;
+    quint64 rowB = 1;
+    for (const PairedObj& p : paired) {
+        tablecompare::TableDifference row;
+        row.fieldCountA = p.hasLeft ? 4 : 0;
+        row.fieldCountB = p.hasRight ? 4 : 0;
+        const SchemaObject& primary = p.hasLeft ? p.left : p.right;
+        row.key = schemaTypeLabel(primary.type) + QLatin1Char(':') + primary.name;
+        if (p.hasLeft) {
+            row.rowA = rowA++;
+            row.gridCellsA = {schemaTypeLabel(p.left.type), p.left.name, p.left.tblName, p.left.sql};
+            row.previewA = p.left.sql;
+        }
+        if (p.hasRight) {
+            row.rowB = rowB++;
+            row.gridCellsB = {schemaTypeLabel(p.right.type), p.right.name, p.right.tblName, p.right.sql};
+            row.previewB = p.right.sql;
+        }
+        if (p.hasLeft && !p.hasRight) {
+            row.kind = tablecompare::LeftOnly;
+            row.changedColumns = {0, 1, 2, 3};
+            result.differences.append(row);
+        } else if (!p.hasLeft && p.hasRight) {
+            row.kind = tablecompare::RightOnly;
+            row.changedColumns = {0, 1, 2, 3};
+            result.differences.append(row);
+        } else {
+            QVector<int> changed;
+            if (p.left.tblName != p.right.tblName) changed.append(2);
+            if (normalizeSqlForCompare(p.left.sql) != normalizeSqlForCompare(p.right.sql)) {
+                changed.append(3);
+            }
+            if (changed.isEmpty()) {
+                row.kind = tablecompare::Equal;
+                result.equalRows.append(row);
+            } else {
+                row.kind = tablecompare::Modified;
+                row.changedColumns = changed;
+                result.differences.append(row);
+            }
+        }
+    }
+    result.ok = true;
+    result.equal = result.differences.isEmpty();
+    result.equalRowsFound = static_cast<quint64>(result.equalRows.size());
+    result.progress.differencesFound = static_cast<quint64>(result.differences.size());
+    return result;
+}
+
 bool tableBounds(const QString& dbPath,
                  const QString& tableName,
                  int* firstRow,
@@ -321,8 +740,8 @@ bool tableBounds(const QString& dbPath,
     const SqliteApi* api = loadSqliteApi(error);
     if (!api) return false;
 
-    ScopedDb db;
-    if (!openReadOnly(api, dbPath, &db, error)) return false;
+    DbLease db;
+    if (!acquireReadOnly(api, dbPath, &db, error)) return false;
 
     const QString quoted = quoteIdent(tableName);
     int colCount = 0;
@@ -374,8 +793,8 @@ bool convertTableToTsv(const QString& dbPath,
     const SqliteApi* api = loadSqliteApi(error);
     if (!api) return false;
 
-    ScopedDb db;
-    if (!openReadOnly(api, dbPath, &db, error)) return false;
+    DbLease db;
+    if (!acquireReadOnly(api, dbPath, &db, error)) return false;
 
     ScopedStmt stmt;
     const QString sql = QStringLiteral("SELECT * FROM %1").arg(quoteIdent(tableName));
@@ -458,8 +877,8 @@ bool readRow(const QString& dbPath,
     const SqliteApi* api = loadSqliteApi(error);
     if (!api) return false;
 
-    ScopedDb db;
-    if (!openReadOnly(api, dbPath, &db, error)) return false;
+    DbLease db;
+    if (!acquireReadOnly(api, dbPath, &db, error)) return false;
 
     const QString quoted = quoteIdent(tableName);
     if (row == 1) {
@@ -474,6 +893,50 @@ bool readRow(const QString& dbPath,
             values->append(cname ? QString::fromUtf8(cname) : QString());
         }
         return true;
+    }
+
+    // Fast path: reuse sequential cursor when reading consecutive rows inside a ConnectionScope.
+    if (db.cached) {
+        CachedConnection& cc = *db.cached;
+        if (cc.cursorStmt && cc.cursorTable == tableName && row == cc.cursorRow + 1) {
+            const int rc = api->step(cc.cursorStmt);
+            if (rc != kSqliteRow) {
+                cc.finalizeCursor();
+                return false;
+            }
+            cc.cursorRow = row;
+            const int cols = qMin(api->columnCount(cc.cursorStmt),
+                                  maxCols > 0 ? maxCols : tablecompare::kMaxGridColumns);
+            for (int c = 0; c < cols; ++c) {
+                values->append(readColumnString(api, cc.cursorStmt, c));
+            }
+            return true;
+        }
+        if (row <= 64) {
+            cc.finalizeCursor();
+            const QByteArray utf8Sql = QStringLiteral("SELECT * FROM %1").arg(quoted).toUtf8();
+            sqlite3_stmt* cursor = nullptr;
+            if (api->prepareV2(db.db, utf8Sql.constData(), utf8Sql.size(), &cursor, nullptr) == kSqliteOk && cursor) {
+                cc.cursorStmt = cursor;
+                cc.cursorTable = tableName;
+                cc.cursorRow = 1;
+                int rc = kSqliteRow;
+                while (cc.cursorRow < row) {
+                    rc = api->step(cc.cursorStmt);
+                    if (rc != kSqliteRow) {
+                        cc.finalizeCursor();
+                        return false;
+                    }
+                    ++cc.cursorRow;
+                }
+                const int cols = qMin(api->columnCount(cc.cursorStmt),
+                                      maxCols > 0 ? maxCols : tablecompare::kMaxGridColumns);
+                for (int c = 0; c < cols; ++c) {
+                    values->append(readColumnString(api, cc.cursorStmt, c));
+                }
+                return true;
+            }
+        }
     }
 
     ScopedStmt stmt;

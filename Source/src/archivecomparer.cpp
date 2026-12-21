@@ -141,6 +141,32 @@ QString statusName(DifferenceStatus status)
     return QString();
 }
 
+QString archiveFormatName(const QString& path)
+{
+    const QString lower = QFileInfo(path).fileName().toLower();
+    if (lower.isEmpty()) return QString();
+    if (lower.endsWith(QLatin1String(".tar.gz")) || lower.endsWith(QLatin1String(".tgz"))) {
+        return QStringLiteral("TAR.GZ");
+    }
+    if (lower.endsWith(QLatin1String(".tar.bz2")) || lower.endsWith(QLatin1String(".tbz2"))) {
+        return QStringLiteral("TAR.BZ2");
+    }
+    if (lower.endsWith(QLatin1String(".tar.xz")) || lower.endsWith(QLatin1String(".txz"))) {
+        return QStringLiteral("TAR.XZ");
+    }
+    if (lower.endsWith(QLatin1String(".tar.zst"))) {
+        return QStringLiteral("TAR.ZST");
+    }
+    if (lower.endsWith(QLatin1String(".tar"))) return QStringLiteral("TAR");
+    if (lower.endsWith(QLatin1String(".7z"))) return QStringLiteral("7z");
+    if (lower.endsWith(QLatin1String(".rar"))) return QStringLiteral("RAR");
+    const ArchiveKind kind = detectArchiveKind(path);
+    if (kind == ArchiveKind::Zip) return QStringLiteral("ZIP");
+    if (kind == ArchiveKind::Gzip) return QStringLiteral("GZ");
+    if (kind == ArchiveKind::Tar) return QStringLiteral("TAR");
+    return QString();
+}
+
 QString compressionMethodName(quint16 method)
 {
     switch (method) {

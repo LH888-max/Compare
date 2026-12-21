@@ -524,6 +524,8 @@ DiffNode diffPair(const Node& left,
     return out;
 }
 
+} // namespace
+
 int findXmlChildIndex(const Node& parent, const PathStep& step)
 {
     if (step.kind == PathStep::XmlChildKey) {
@@ -543,8 +545,11 @@ int findXmlChildIndex(const Node& parent, const PathStep& step)
             const Node& c = parent.children.at(i);
             const bool isText = (step.name == QLatin1String("#text")
                                  && (c.kind == Node::XmlText || c.kind == Node::XmlCData));
+            const bool isComment = (step.name == QLatin1String("#comment") && c.kind == Node::XmlComment);
+            const bool isPi = (step.name == QLatin1String("#pi") && c.kind == Node::XmlPI);
+            const bool isDtd = (step.name == QLatin1String("#dtd") && c.kind == Node::XmlDtd);
             const bool isElem = (c.kind == Node::XmlElement && c.key == step.name);
-            if (isText || isElem) {
+            if (isText || isComment || isPi || isDtd || isElem) {
                 if (occ == step.index) return i;
                 ++occ;
             }
@@ -561,8 +566,6 @@ int findObjectEntryIndex(const Node& parent, const QString& key, bool ci)
     }
     return -1;
 }
-
-} // namespace
 
 QString formatJsonPathChild(const QString& parentPath, const QString& key)
 {

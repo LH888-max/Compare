@@ -2,6 +2,7 @@
 #include "tableresultmodel.h"
 
 #include "apptheme.h"
+#include "sqlite_table_adapter.h"
 
 #include <QApplication>
 #include <QBrush>
@@ -267,15 +268,22 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
         if (isIgnored) {
             return dark ? QColor(125, 136, 154) : QColor(138, 148, 166);
         }
+        if (dataCol >= 0 && !isMissingSide && dataset_->highlightNullToken
+            && dataset_->cellValue(*diff, dataCol, rightSide_) == sqlitecompare::nullDisplayToken()) {
+            return dark ? QColor(148, 163, 184) : QColor(100, 116, 139);
+        }
         return QVariant();
     }
     if (role == Qt::FontRole) {
         if (col == 0) {
             return apptheme::monoFont(9);
         }
-        if (isChangedCell) {
+        const bool isNullCell = dataCol >= 0 && !isMissingSide && dataset_->highlightNullToken
+            && dataset_->cellValue(*diff, dataCol, rightSide_) == sqlitecompare::nullDisplayToken();
+        if (isChangedCell || isNullCell) {
             QFont font;
-            font.setBold(true);
+            if (isChangedCell) font.setBold(true);
+            if (isNullCell) font.setItalic(true);
             return font;
         }
         return QVariant();

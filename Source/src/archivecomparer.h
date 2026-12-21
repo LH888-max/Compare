@@ -77,6 +77,7 @@ ArchiveCompareResult compareArchives(
 
 QString statusName(DifferenceStatus status);
 QString compressionMethodName(quint16 method);
+QString archiveFormatName(const QString& path);
 
 bool isSupportedArchivePath(const QString& path);
 bool isEntryEncrypted(const ArchiveEntry& entry);

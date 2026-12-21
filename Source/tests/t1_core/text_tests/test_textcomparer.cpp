@@ -1314,6 +1314,313 @@ int main(int argc, char* argv[])
                 failures += !require(
                     semantic::diffDocuments(xcA, xcB, xcOpts).totalLeafDiffs == 1,
                     "XML comment difference must be reported when ignoreXmlComments is false");
+
+                // XML DTD round-trip must preserve equality across auto-formatted re-serialization
+                semantic::Document xdA, xdB;
+                QString xdOut;
+                failures += !require(
+                    semantic::parseDocument(
+                        QStringLiteral("<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE ldml SYSTEM \"ldml.dtd\">\n<ldml><a/></ldml>\n"),
+                        textcompare::StructuredFormat::Xml, &xdA)
+                    && semantic::serializeDocument(xdA, &xdOut, &tErr)
+                    && semantic::parseDocument(xdOut, textcompare::StructuredFormat::Xml, &xdB)
+                    && semantic::diffDocuments(xdA, xdB).totalLeafDiffs == 0,
+                    "XML DTD node must round-trip cleanly with zero phantom diffs");
+
+                // v7.1.0-1: Structured Semantic Compare 2.0 tests
+                // (a) JSONC unterminated block comment must fail
+                semantic::Document jBadComment;
+                failures += !require(
+                    !semantic::parseDocument(QStringLiteral("{\"a\": 1} /* unclosed"),
+                                             textcompare::StructuredFormat::Json, &jBadComment),
+                    "JSONC with unterminated /* block comment must fail cleanly");
+
+                // (b) JSONC comment-preserving span patch save (modify + add + delete)
+                const QString jsoncOrig = QStringLiteral(
+                    "{\n"
+                    "  // keep this header comment\n"
+                    "  \"zKey\": 1,\n"
+                    "  \"dropMe\": \"bye\",\n"
+                    "  \"big\": 9007199254740993 /* inline note */\n"
+                    "}\n");
+                semantic::Document jcOrigDoc, jcTargetDoc;
+                failures += !require(
+                    semantic::parseDocument(jsoncOrig, textcompare::StructuredFormat::Json, &jcOrigDoc),
+                    "JSONC orig must parse cleanly");
+                jcTargetDoc = jcOrigDoc;
+                semantic::Document jcDonor;
+                failures += !require(
+                    semantic::parseDocument(
+                        QStringLiteral("{\"zKey\": 2, \"big\": 9007199254740993, \"added\": \"ok\"}"),
+                        textcompare::StructuredFormat::Json, &jcDonor),
+                    "JSONC donor must parse cleanly");
+                QString pErr;
+                const auto makeKeyStep = [](const QString& k) {
+                    QVector<semantic::PathStep> s;
+                    s.append({semantic::PathStep::Root, {}, {}, {}, {}, {}, -1});
+                    s.append({semantic::PathStep::Key, k, {}, {}, {}, {}, -1});
+                    return s;
+                };
+                failures += !require(
+                    semantic::applySubtreeMerge(&jcTargetDoc, jcDonor, makeKeyStep(QStringLiteral("zKey")), &pErr)
+                    && semantic::applySubtreeMerge(&jcTargetDoc, jcDonor, makeKeyStep(QStringLiteral("dropMe")), &pErr)
+                    && semantic::applySubtreeMerge(&jcTargetDoc, jcDonor, makeKeyStep(QStringLiteral("added")), &pErr),
+                    "JSONC merge ops must succeed");
+                QString jcPatched;
+                bool jcFallback = true;
+                failures += !require(
+                    semantic::patchDocumentText(jsoncOrig, jcOrigDoc, jcTargetDoc, &jcPatched, &jcFallback, &pErr)
+                    && !jcFallback
+                    && jcPatched.contains(QStringLiteral("// keep this header comment"))
+                    && jcPatched.contains(QStringLiteral("/* inline note */"))
+                    && jcPatched.contains(QStringLiteral("9007199254740993"))
+                    && jcPatched.contains(QStringLiteral("\"zKey\": 2"))
+                    && jcPatched.contains(QStringLiteral("\"added\": \"ok\""))
+                    && !jcPatched.contains(QStringLiteral("dropMe"))
+                    && jcPatched.indexOf(QStringLiteral("\"zKey\"")) < jcPatched.indexOf(QStringLiteral("\"big\"")),
+                    "JSONC patch save must preserve comments, key order, and bigints without fallback");
+
+                // (c) YAML comment-preserving patch save
+                const QString yamlOrig = QStringLiteral(
+                    "# app config\n"
+                    "name: demo # service name\n"
+                    "port: 8080\n"
+                    "old: true\n");
+                semantic::Document yOrigDoc, yTargetDoc, yDonor;
+                failures += !require(
+                    semantic::parseDocument(yamlOrig, textcompare::StructuredFormat::Yaml, &yOrigDoc)
+                    && semantic::parseDocument(
+                        QStringLiteral("name: prod\nport: 8080\nextra: yes\n"),
+                        textcompare::StructuredFormat::Yaml, &yDonor),
+                    "YAML patch docs must parse cleanly");
+                yTargetDoc = yOrigDoc;
+                semantic::applySubtreeMerge(&yTargetDoc, yDonor, makeKeyStep(QStringLiteral("name")), &pErr);
+                semantic::applySubtreeMerge(&yTargetDoc, yDonor, makeKeyStep(QStringLiteral("old")), &pErr);
+                semantic::applySubtreeMerge(&yTargetDoc, yDonor, makeKeyStep(QStringLiteral("extra")), &pErr);
+                QString yPatched;
+                bool yFallback = true;
+                failures += !require(
+                    semantic::patchDocumentText(yamlOrig, yOrigDoc, yTargetDoc, &yPatched, &yFallback, &pErr)
+                    && !yFallback
+                    && yPatched.contains(QStringLiteral("# app config"))
+                    && yPatched.contains(QStringLiteral("# service name"))
+                    && yPatched.contains(QStringLiteral("name: prod"))
+                    && yPatched.contains(QStringLiteral("extra: \"yes\""))
+                    && !yPatched.contains(QStringLiteral("old:")),
+                    "YAML patch save must preserve comments and key order without fallback");
+
+                // (c2) v7.1.0-4 audit regressions: YAML next-key comment, quoted key colon, %YAML directive, JSON single-line comma, INI trailing text
+                {
+                    const QString ycOrig = QStringLiteral(
+                        "a: 1\n"
+                        "# comment for b\n"
+                        "b: 2\n"
+                        "\"http://example\": old\n");
+                    const QString ycDonorText = QStringLiteral(
+                        "b: 2\n"
+                        "\"http://example\": new\n");
+                    semantic::Document ycO, ycT, ycD;
+                    failures += !require(
+                        semantic::parseDocument(ycOrig, textcompare::StructuredFormat::Yaml, &ycO)
+                        && semantic::parseDocument(ycDonorText, textcompare::StructuredFormat::Yaml, &ycD),
+                        "YAML comment-boundary regression docs must parse");
+                    ycT = ycO;
+                    QVector<semantic::PathStep> sDelA{
+                        {semantic::PathStep::Root, {}, {}, {}, {}, {}, -1},
+                        {semantic::PathStep::Key, QStringLiteral("a"), {}, {}, {}, {}, -1}};
+                    QVector<semantic::PathStep> sUrl{
+                        {semantic::PathStep::Root, {}, {}, {}, {}, {}, -1},
+                        {semantic::PathStep::Key, QStringLiteral("http://example"), {}, {}, {}, {}, -1}};
+                    semantic::applySubtreeMerge(&ycT, ycD, sDelA, &pErr);
+                    semantic::applySubtreeMerge(&ycT, ycD, sUrl, &pErr);
+                    QString ycOut;
+                    bool ycFb = true;
+                    failures += !require(
+                        semantic::patchDocumentText(ycOrig, ycO, ycT, &ycOut, &ycFb, &pErr)
+                        && !ycFb
+                        && ycOut.contains(QStringLiteral("# comment for b"))
+                        && ycOut.contains(QStringLiteral("new")),
+                        "YAML patch must preserve next key's comment on delete and handle quoted key colons");
+
+                    QVector<semantic::YamlDocSlice> dirSlices;
+                    failures += !require(
+                        semantic::splitYamlDocuments(
+                            QStringLiteral("%YAML 1.2\n---\nkind: ConfigMap\nname: one\n---\nkind: Secret\nname: two\n"),
+                            &dirSlices)
+                        && dirSlices.size() == 2
+                        && dirSlices.at(0).rawText.contains(QStringLiteral("ConfigMap")),
+                        "splitYamlDocuments must not flush %YAML directive as a separate document");
+
+                    const QString sjOrig = QStringLiteral("{\"a\": 1, \"b\": 2}");
+                    const QString sjDonorText = QStringLiteral("{\"a\": 1, \"c\": 3}");
+                    semantic::Document sjO, sjT, sjD;
+                    failures += !require(
+                        semantic::parseDocument(sjOrig, textcompare::StructuredFormat::Json, &sjO)
+                        && semantic::parseDocument(sjDonorText, textcompare::StructuredFormat::Json, &sjD),
+                        "single-line JSON regression docs must parse");
+                    sjT = sjO;
+                    QVector<semantic::PathStep> sDelB{
+                        {semantic::PathStep::Root, {}, {}, {}, {}, {}, -1},
+                        {semantic::PathStep::Key, QStringLiteral("b"), {}, {}, {}, {}, -1}};
+                    QVector<semantic::PathStep> sAddC{
+                        {semantic::PathStep::Root, {}, {}, {}, {}, {}, -1},
+                        {semantic::PathStep::Key, QStringLiteral("c"), {}, {}, {}, {}, -1}};
+                    semantic::applySubtreeMerge(&sjT, sjD, sDelB, &pErr);
+                    semantic::applySubtreeMerge(&sjT, sjD, sAddC, &pErr);
+                    QString sjOut;
+                    bool sjFb = true;
+                    failures += !require(
+                        semantic::patchDocumentText(sjOrig, sjO, sjT, &sjOut, &sjFb, &pErr)
+                        && !sjFb
+                        && !sjOut.contains(QStringLiteral(",,")),
+                        "single-line JSON delete-last + add must not produce double commas");
+                }
+
+                // (d) Multi-document YAML split (ignoring --- inside block scalar) and lossless slice replace
+                const QString multiYaml = QStringLiteral(
+                    "kind: Service\n"
+                    "metadata:\n"
+                    "  name: mysql\n"
+                    "notes: |\n"
+                    "  line1\n"
+                    "  ---\n"
+                    "  line2\n"
+                    "---\n"
+                    "# second doc comment\n"
+                    "kind: Deployment\n"
+                    "metadata:\n"
+                    "  name: api\n"
+                    "replicas: 2\n");
+                QVector<semantic::YamlDocSlice> ySlices;
+                failures += !require(
+                    semantic::splitYamlDocuments(multiYaml, &ySlices)
+                    && ySlices.size() == 2
+                    && ySlices.at(0).label.contains(QStringLiteral("Service/mysql"))
+                    && ySlices.at(1).label.contains(QStringLiteral("Deployment/api")),
+                    "Multi-doc YAML split must find 2 docs, ignore indented ---, and generate labels");
+                const QString replacedYaml = semantic::replaceYamlDocumentSlice(
+                    ySlices, 1, ySlices.at(1).rawText.trimmed().replace(QStringLiteral("replicas: 2"), QStringLiteral("replicas: 5")));
+                failures += !require(
+                    replacedYaml.contains(QStringLiteral("replicas: 5"))
+                    && replacedYaml.contains(QStringLiteral("# second doc comment"))
+                    && replacedYaml.contains(QStringLiteral("  ---\n  line2")),
+                    "Replacing one YAML slice must preserve untouched doc and block scalar verbatim");
+
+                // (e) TOML comment-preserving patch save
+                const QString tomlOrig = QStringLiteral(
+                    "# cargo cfg\n"
+                    "[package]\n"
+                    "name = \"app\" # pkg\n"
+                    "version = \"1.0.0\"\n");
+                semantic::Document tmOrig, tmTarget, tmDonor;
+                failures += !require(
+                    semantic::parseDocument(tomlOrig, textcompare::StructuredFormat::Toml, &tmOrig)
+                    && semantic::parseDocument(
+                        QStringLiteral("[package]\nname = \"app2\"\nversion = \"1.0.0\"\n"),
+                        textcompare::StructuredFormat::Toml, &tmDonor),
+                    "TOML patch docs must parse");
+                tmTarget = tmOrig;
+                QVector<semantic::PathStep> tmStep;
+                tmStep.append({semantic::PathStep::Root, {}, {}, {}, {}, {}, -1});
+                tmStep.append({semantic::PathStep::Key, QStringLiteral("package"), {}, {}, {}, {}, -1});
+                tmStep.append({semantic::PathStep::Key, QStringLiteral("name"), {}, {}, {}, {}, -1});
+                semantic::applySubtreeMerge(&tmTarget, tmDonor, tmStep, &pErr);
+                QString tmPatched;
+                bool tmFallback = true;
+                failures += !require(
+                    semantic::patchDocumentText(tomlOrig, tmOrig, tmTarget, &tmPatched, &tmFallback, &pErr)
+                    && !tmFallback
+                    && tmPatched.contains(QStringLiteral("# cargo cfg"))
+                    && tmPatched.contains(QStringLiteral("# pkg"))
+                    && tmPatched.contains(QStringLiteral("name = \"app2\"")),
+                    "TOML patch save must preserve comments without fallback");
+
+                // (f) INI inline comment handling, unclosed section rejection, comment-preserving save
+                semantic::Document iniBad, iniOrig, iniTarget, iniDonor;
+                failures += !require(
+                    !semantic::parseDocument(QStringLiteral("[unclosed\na=1\n"),
+                                             textcompare::StructuredFormat::Ini, &iniBad),
+                    "INI with unclosed section bracket must fail cleanly");
+                const QString iniText = QStringLiteral(
+                    "; header\n"
+                    "[sec]\n"
+                    "url = http://a.b#frag ; real comment\n"
+                    "port = 80 # http port\n");
+                failures += !require(
+                    semantic::parseDocument(iniText, textcompare::StructuredFormat::Ini, &iniOrig)
+                    && semantic::parseDocument(
+                        QStringLiteral("[sec]\nurl = http://a.b#frag\nport = 443\n"),
+                        textcompare::StructuredFormat::Ini, &iniDonor),
+                    "INI inline comment docs must parse cleanly");
+                failures += !require(
+                    semantic::diffDocuments(iniOrig, iniDonor).totalLeafDiffs == 1,
+                    "INI parser must preserve #frag inside URL while ignoring space-preceded inline comment");
+                iniTarget = iniOrig;
+                QVector<semantic::PathStep> iniStep;
+                iniStep.append({semantic::PathStep::Root, {}, {}, {}, {}, {}, -1});
+                iniStep.append({semantic::PathStep::Key, QStringLiteral("sec"), {}, {}, {}, {}, -1});
+                iniStep.append({semantic::PathStep::Key, QStringLiteral("port"), {}, {}, {}, {}, -1});
+                semantic::applySubtreeMerge(&iniTarget, iniDonor, iniStep, &pErr);
+                QString iniPatched;
+                bool iniFallback = true;
+                failures += !require(
+                    semantic::patchDocumentText(iniText, iniOrig, iniTarget, &iniPatched, &iniFallback, &pErr)
+                    && !iniFallback
+                    && iniPatched.contains(QStringLiteral("; header"))
+                    && iniPatched.contains(QStringLiteral("# http port"))
+                    && iniPatched.contains(QStringLiteral("port = 443")),
+                    "INI patch save must preserve comments without fallback");
+
+                // (g) XML mixed-content whitespace preservation
+                semantic::Document xmA, xmB;
+                failures += !require(
+                    semantic::parseDocument(QStringLiteral("<p>Hello <b>world</b>!</p>"),
+                                            textcompare::StructuredFormat::Xml, &xmA)
+                    && semantic::parseDocument(QStringLiteral("<p>Hello<b>world</b>!</p>"),
+                                               textcompare::StructuredFormat::Xml, &xmB)
+                    && semantic::diffDocuments(xmA, xmB).totalLeafDiffs > 0,
+                    "XML mixed-content whitespace difference must not be silently trimmed away");
+
+                // (h) Delta-patch capture/restore & index-shift-safe multi-merge sorting
+                semantic::Document arrA, arrB;
+                failures += !require(
+                    semantic::parseDocument(QStringLiteral("[10]"), textcompare::StructuredFormat::Json, &arrA)
+                    && semantic::parseDocument(QStringLiteral("[10, 20, 30, 40]"),
+                                               textcompare::StructuredFormat::Json, &arrB),
+                    "Array multi-merge docs must parse");
+                QVector<QVector<semantic::PathStep>> rawMulti;
+                auto makeIdxStep = [](int i) {
+                    QVector<semantic::PathStep> s;
+                    s.append({semantic::PathStep::Root, {}, {}, {}, {}, {}, -1});
+                    s.append({semantic::PathStep::Index, {}, {}, {}, {}, {}, i});
+                    return s;
+                };
+                rawMulti.append(makeIdxStep(1));
+                rawMulti.append(makeIdxStep(3));
+                QVector<QVector<semantic::PathStep>> safeMulti;
+                semantic::sortMergeStepsSafe(rawMulti, arrB, arrA, &safeMulti);
+                failures += !require(
+                    safeMulti.size() == 2 && safeMulti.at(0).last().index == 3
+                    && safeMulti.at(1).last().index == 1,
+                    "Array multi-delete must sort descending to prevent index shift");
+                semantic::CapturedNode snap3, snap1;
+                semantic::captureNodeAtSteps(arrB, safeMulti.at(0), &snap3);
+                semantic::applySubtreeMerge(&arrB, arrA, safeMulti.at(0), &pErr);
+                semantic::captureNodeAtSteps(arrB, safeMulti.at(1), &snap1);
+                semantic::applySubtreeMerge(&arrB, arrA, safeMulti.at(1), &pErr);
+                failures += !require(
+                    arrB.root.children.size() == 2
+                    && arrB.root.children.at(0).textVal == QStringLiteral("10")
+                    && arrB.root.children.at(1).textVal == QStringLiteral("30"),
+                    "Deleting array [3] and [1] must leave [10, 30]");
+                // Roll back in reverse order using delta snapshots (replaceInPlace=false for deleted items)
+                semantic::applyCapturedNode(&arrB, safeMulti.at(1), snap1, false, &pErr);
+                semantic::applyCapturedNode(&arrB, safeMulti.at(0), snap3, false, &pErr);
+                failures += !require(
+                    arrB.root.children.size() == 4
+                    && arrB.root.children.at(1).textVal == QStringLiteral("20")
+                    && arrB.root.children.at(3).textVal == QStringLiteral("40"),
+                    "Delta-patch rollback must restore deleted array items at their exact original indices");
             }
         }
     }

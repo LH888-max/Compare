@@ -776,4 +776,196 @@ bool serializeYamlDocument(const Document& doc, QString* out, QString* error)
     return true;
 }
 
+static QString buildYamlSliceLabel(const QString& rawText, int index)
+{
+    QString kindVal;
+    QString nameVal;
+    bool inMetadata = false;
+    int metadataIndent = -1;
+    const QStringList lines = rawText.split(QLatin1Char('\n'));
+    for (QString line : lines) {
+        if (line.endsWith(QLatin1Char('\r'))) line.chop(1);
+        const int ind = leadingSpaces(line);
+        const QString t = stripYamlComment(line.mid(ind));
+        if (t.isEmpty() || t == QLatin1String("---") || t == QLatin1String("...")) continue;
+        if (ind == 0 && t.startsWith(QLatin1String("kind:"))) {
+            kindVal = unquoteYamlKey(t.mid(5));
+        } else if (ind == 0 && t == QLatin1String("metadata:")) {
+            inMetadata = true;
+            metadataIndent = ind;
+        } else if (inMetadata) {
+            if (ind <= metadataIndent) {
+                inMetadata = false;
+            } else if (t.startsWith(QLatin1String("name:"))) {
+                nameVal = unquoteYamlKey(t.mid(5));
+                inMetadata = false;
+            }
+        }
+        if (!kindVal.isEmpty() && !nameVal.isEmpty()) break;
+    }
+    if (!kindVal.isEmpty() && !nameVal.isEmpty()) {
+        return zh("文档 %1 · %2/%3").arg(index + 1).arg(kindVal, nameVal);
+    }
+    if (!kindVal.isEmpty()) {
+        return zh("文档 %1 · %2").arg(index + 1).arg(kindVal);
+    }
+    return zh("文档 %1").arg(index + 1);
+}
+
+bool splitYamlDocuments(const QString& input, QVector<YamlDocSlice>* out)
+{
+    if (!out) return false;
+    out->clear();
+
+    const bool hadTrailingNl = input.endsWith(QLatin1Char('\n'));
+    const bool useCrlf = input.contains(QStringLiteral("\r\n"));
+    const QString eol = useCrlf ? QStringLiteral("\r\n") : QStringLiteral("\n");
+
+    QStringList lines = input.split(QLatin1Char('\n'));
+    if (hadTrailingNl && !lines.isEmpty() && lines.last().isEmpty()) {
+        lines.removeLast();
+    }
+    for (QString& l : lines) {
+        if (l.endsWith(QLatin1Char('\r'))) l.chop(1);
+    }
+
+    QVector<YamlDocSlice> slices;
+    QStringList curLines;
+    int curStartLine = 1;
+    bool curHasStart = false;
+    bool curHasContent = false;
+    int blockScalarParentIndent = -1;
+
+    auto flushSlice = [&](int endLine, bool forceKeep) {
+        if (!forceKeep && !curHasContent && curLines.isEmpty()) return;
+        if (!forceKeep && !curHasContent && !slices.isEmpty()) {
+            // Trailing comment-only / blank lines after last `...` stay attached if needed
+            slices.last().rawText += eol + curLines.join(eol);
+            curLines.clear();
+            curHasStart = false;
+            return;
+        }
+        YamlDocSlice slice;
+        slice.index = slices.size();
+        slice.startLine = curStartLine;
+        slice.endLine = qMax(curStartLine, endLine);
+        slice.rawText = curLines.join(eol);
+        slice.hasExplicitStart = curHasStart;
+        slice.hasTrailingNewline = true;
+        slice.label = buildYamlSliceLabel(slice.rawText, slice.index);
+        slices.append(std::move(slice));
+        curLines.clear();
+        curHasStart = false;
+        curHasContent = false;
+    };
+
+    for (int i = 0; i < lines.size(); ++i) {
+        const QString& line = lines.at(i);
+        const int ind = leadingSpaces(line);
+        const QString trimmed = line.mid(ind);
+
+        // Track block scalar indentation so "---" inside `|` / `>` doesn't split documents
+        if (blockScalarParentIndent >= 0) {
+            if (trimmed.isEmpty() || ind > blockScalarParentIndent) {
+                curLines.append(line);
+                continue;
+            }
+            blockScalarParentIndent = -1;
+        }
+
+        const bool isDocStart = (ind == 0 && (trimmed == QLatin1String("---")
+                                              || trimmed.startsWith(QLatin1String("--- "))
+                                              || trimmed.startsWith(QLatin1String("---\t"))));
+        const bool isDocEnd = (ind == 0 && trimmed == QLatin1String("..."));
+
+        if (isDocStart) {
+            if (curHasContent) {
+                flushSlice(i, false);
+                curStartLine = i + 1;
+            }
+            curHasStart = true;
+            // Skip placing the separator line itself inside rawText if we reconstruct with `---`
+            if (trimmed.size() > 3) {
+                curLines.append(trimmed.mid(3).trimmed());
+                curHasContent = true;
+            }
+            continue;
+        }
+
+        if (isDocEnd) {
+            curLines.append(line);
+            flushSlice(i + 1, curHasContent);
+            curStartLine = i + 2;
+            continue;
+        }
+
+        const bool isDirective = (!curHasStart && !curHasContent && ind == 0
+                                  && trimmed.startsWith(QLatin1Char('%')));
+        if (!trimmed.isEmpty() && !trimmed.startsWith(QLatin1Char('#')) && !isDirective) {
+            curHasContent = true;
+            const QString clean = stripYamlComment(trimmed);
+            const int colon = findYamlColon(clean);
+            if (colon >= 0) {
+                const QString rhs = clean.mid(colon + 1).trimmed();
+                if (rhs.startsWith(QLatin1Char('|')) || rhs.startsWith(QLatin1Char('>'))) {
+                    blockScalarParentIndent = ind;
+                }
+            } else if (isSeqLine(clean)) {
+                const QString rhs = clean.size() > 1 ? clean.mid(2).trimmed() : QString();
+                if (rhs.startsWith(QLatin1Char('|')) || rhs.startsWith(QLatin1Char('>'))) {
+                    blockScalarParentIndent = ind;
+                }
+            }
+        }
+        curLines.append(line);
+    }
+
+    if (!curLines.isEmpty() || curHasContent || slices.isEmpty()) {
+        flushSlice(lines.size(), slices.isEmpty());
+    }
+    if (!slices.isEmpty()) {
+        slices.last().hasTrailingNewline = hadTrailingNl;
+    }
+    *out = std::move(slices);
+    return !out->isEmpty();
+}
+
+QString joinYamlDocumentSlices(const QVector<YamlDocSlice>& slices)
+{
+    if (slices.isEmpty()) return QString();
+    bool useCrlf = false;
+    for (const YamlDocSlice& s : slices) {
+        if (s.rawText.contains(QStringLiteral("\r\n"))) { useCrlf = true; break; }
+    }
+    const QString eol = useCrlf ? QStringLiteral("\r\n") : QStringLiteral("\n");
+    QString out;
+    for (int i = 0; i < slices.size(); ++i) {
+        const YamlDocSlice& s = slices.at(i);
+        if (i > 0 || s.hasExplicitStart) {
+            if (!out.isEmpty() && !out.endsWith(QLatin1Char('\n'))) out.append(eol);
+            out.append(QStringLiteral("---"));
+            out.append(eol);
+        }
+        out.append(s.rawText);
+        if (s.hasTrailingNewline && !out.endsWith(QLatin1Char('\n'))) {
+            out.append(eol);
+        }
+    }
+    return out;
+}
+
+QString replaceYamlDocumentSlice(const QVector<YamlDocSlice>& slices,
+                                 int docIndex,
+                                 const QString& newBody)
+{
+    QVector<YamlDocSlice> copy = slices;
+    if (docIndex >= 0 && docIndex < copy.size()) {
+        QString body = newBody;
+        if (body.endsWith(QStringLiteral("\r\n"))) body.chop(2);
+        else if (body.endsWith(QLatin1Char('\n'))) body.chop(1);
+        copy[docIndex].rawText = body;
+    }
+    return joinYamlDocumentSlices(copy);
+}
+
 } // namespace semantic

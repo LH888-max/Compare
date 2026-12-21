@@ -811,19 +811,45 @@ bool TextCompareDialog::saveStructuredTreeSide(bool rightSide)
     const QString sideName = rightSide ? text("右侧") : text("左侧");
     QString serialized;
     QString err;
-    if (!structuredTreePanel_->serializedText(rightSide, &serialized, &err)) {
-        statusLabel_->setText(sideName + text("序列化失败：") + err);
+    bool usedFallback = false;
+    if (!structuredTreePanel_->patchedText(rightSide, &serialized, &usedFallback, &err)) {
+        statusLabel_->setText(sideName + text("保存准备失败：") + err);
         QMessageBox::critical(this, text("保存失败"), err);
         return false;
     }
-    // Safety verification: re-parse serialized output before touching disk
-    semantic::Document verifyDoc;
-    if (!semantic::parseDocument(serialized, structuredTreePanel_->activeFormat(), &verifyDoc)) {
-        const QString msg = text("合并后的 %1 内容语法校验未通过，已取消写盘：%2")
-                                .arg(sideName, verifyDoc.error);
-        statusLabel_->setText(msg);
-        QMessageBox::critical(this, text("保存失败"), msg);
-        return false;
+    // Safety verification: re-parse output before touching disk (skip single-doc check for multi-doc YAML)
+    const bool isMultiDocYaml = (structuredTreePanel_->activeFormat() == textcompare::StructuredFormat::Yaml
+                                 && structuredTreePanel_->yamlDocCount() > 1);
+    if (!isMultiDocYaml) {
+        semantic::Document verifyDoc;
+        if (!semantic::parseDocument(serialized, structuredTreePanel_->activeFormat(), &verifyDoc)) {
+            const QString msg = text("合并后的 %1 内容语法校验未通过，已取消写盘：%2")
+                                    .arg(sideName, verifyDoc.error);
+            statusLabel_->setText(msg);
+            QMessageBox::critical(this, text("保存失败"), msg);
+            return false;
+        }
+    } else {
+        QVector<semantic::YamlDocSlice> verifySlices;
+        if (!semantic::splitYamlDocuments(serialized, &verifySlices) || verifySlices.isEmpty()) {
+            const QString msg = text("合并后的 %1 多文档 YAML 校验未通过，已取消写盘。").arg(sideName);
+            statusLabel_->setText(msg);
+            QMessageBox::critical(this, text("保存失败"), msg);
+            return false;
+        }
+        for (const semantic::YamlDocSlice& slice : verifySlices) {
+            if (slice.rawText.trimmed().isEmpty()) continue;
+            semantic::Document verifyDoc;
+            if (!semantic::parseDocument(slice.rawText, textcompare::StructuredFormat::Yaml, &verifyDoc)) {
+                const QString msg = text("合并后的 %1 多文档 YAML（第 %2 份）语法校验未通过，已取消写盘：%3")
+                                        .arg(sideName)
+                                        .arg(slice.index + 1)
+                                        .arg(verifyDoc.error);
+                statusLabel_->setText(msg);
+                QMessageBox::critical(this, text("保存失败"), msg);
+                return false;
+            }
+        }
     }
 
     textedit::TextDocumentSnapshot* snapshot = rightSide ? &inlineRightSnapshot_ : &inlineLeftSnapshot_;
@@ -859,7 +885,9 @@ bool TextCompareDialog::saveStructuredTreeSide(bool rightSide)
     if (rightSide) rightMetadataLabel_->setText(fileMetadataText(comparedRightPath_));
     else leftMetadataLabel_->setText(fileMetadataText(comparedLeftPath_));
     emit inlineDirtyChanged(hasUnsavedChanges());
-    statusLabel_->setText(sideName + text("结构化文件已保留原编码安全保存（注：树形重写会规范化格式）。"));
+    statusLabel_->setText(usedFallback
+        ? sideName + text("结构化文件已保留原编码安全保存（部分结构变更已规范化格式）。")
+        : sideName + text("结构化文件已保留原编码、注释与格式安全保存。"));
     return true;
 }
 

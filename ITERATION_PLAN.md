@@ -1,6 +1,6 @@
-# Compare 对比大师 — 迭代路线图（v6.7.0–v7.0.0）
+# Compare 对比大师 — 迭代路线图（v6.7.0–v7.1.0）
 
-更新日期：2026-12-21 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前正式基线：**v7.0.0**（构建号 `20261221_105000`，Tag `v7.0.0`） · 工程规则：[AGENTS.md](AGENTS.md) · 完整历史变更见 [CHANGELOG.md](CHANGELOG.md)
+更新日期：2026-12-21 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前正式基线：**v7.1.0**（构建号 `20261221_193500`，Tag `v7.1.0`） · 工程规则：[AGENTS.md](AGENTS.md) · 完整历史变更见 [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
@@ -66,6 +66,17 @@
 | **v7.0.0-3** | **反超点 ②：JSONL/SQLite 现代格式 + 交互式 HTML 报告 2.0 + 会话分组树**<br/>`bfc_algorithms` / `bfc_application` / `bfc_ui_table` / `bfc_shell` | ① 表格新增 **JSONL (NDJSON)** 与 **SQLite (`.db`/`.sqlite`)** 多表只读直比；<br/>② 升级单文件离线**交互式 HTML 报告 2.0**（浅/深色切换、折叠相同行、搜索过滤、差异跳转条与一键复制）；<br/>③ 主页/侧边栏新增**多级文件夹分组会话树**（分类/置顶/搜索/批量打开）。 | L1（核心+`table`+`shell`） | 已完成本地提交（58/58 CTest + `gate.ps1` Full 全绿，12/12 真实 JSONL/NDJSON/SQLite/HTML2.0 样本与实屏验收通过） |
 | **v7.0.0-4** | **全量对抗审计、BC5 双边实窗复验、长稳压测与 `v7.0.0` L2 发版**<br/>全模块 L2 | 联网扩充 JSONL/SQLite/复杂 YAML/TAR.GZ 真实样本入 `_real_samples/` + 独立对抗审计 + 多标签 25 轮长稳压测 + 全库 100% 覆盖 + 100%/150% 物理实窗与 BC5 双边对照 + 空树清洁构建、`gate.ps1 -Mode Full & RevertCheck`、Inno Setup 封包、clean-PATH 验机、合并 `main` 打 Tag `v7.0.0` 推双远端。 | L2 | 已完成（L2 门禁 58/58、`RevertCheck`、21/21 新真实样本 + 25/25 长稳 + `2582×1390` 实窗/BC5 对照与正式封包全绿） |
 
+### v7.1.0 — 精修 + 深度反超（L1×3 → L2，已完成）
+
+> 战略定位：**针对 `v7.0.0-4` 独立对抗审计与实窗视觉 QA 的剩余改进点做深度精修，补齐注释/格式保留语义回写、多文档 YAML、SQLite 长连接与整库 DDL 对比、视觉 P2 清零等高频体验细节**。
+
+| 批次 | 主题与模块归属 | 核心交付 | 门禁 | 状态 |
+| --- | --- | --- | --- | --- |
+| **v7.1.0-1** | **结构化语义对比 2.0**<br/>`bfc_algorithms` / `bfc_ui_text` | 注释与原格式保留的 Span/行级回写（JSON/JSONC/YAML/TOML/INI，附写前二次解析语义验证与诚实回退）；多文档 YAML 切分/标签识别/无损槽位切换与保存；增量快照 `HistoryBatch` 撤销/重做（100 步）；防索引偏移的多选节点合并；JSONC 未闭合块注释、XML 混合内容空白/DTD 往返、`#comment/#pi/#dtd` 索引定位、INI 行内注释与未闭合节头加固；拆分 `semanticdiffmodel.{h,cpp}` / `structured_patch.cpp` / `structured_history.cpp`。 | L1（核心+`text`） | 已完成本地提交（58/58 CTest + `RevertCheck` + 18/18 真实结构化样本全绿） |
+| **v7.1.0-2** | **现代数据格式 2.0**<br/>`bfc_algorithms` / `bfc_infrastructure` / `bfc_ui_table` / `bfc_ui_folder` | SQLite 长连接游标缓存、`NULL` 与 `""` 区分、`.db` 魔数嗅探防误路由、整库 DDL Schema 差异总览、宽表离屏差异列指示/跳转、文件夹归档批量原子写回。 | L1（核心+`table`+`folder`） | 已完成本地提交（58/58 CTest + 双 `RevertCheck` + 20/20 真实 SQLite/JSONL/ZIP 样本全绿） |
+| **v7.1.0-3** | **视觉 QA P2 清零与细节打磨**<br/>`bfc_ui_table` / `bfc_ui_viewers` / `bfc_ui_text` / `bfc_infrastructure` | JSONL/SQLite 动态底部编辑提示、多表页签彩色差异圆点、归档状态栏格式准确文案（去 `.tar.gz` 下 `ZIP CRC32`）、展开归档提取按钮防省略号、可选紧凑文本元信息条、Windows 会话文件夹/置顶键路径归一化哈希。 | L1（`table`+`viewers`+`text`） | 已完成本地提交（58/58 CTest + `RevertCheck` + 15/15 真实样本全绿） |
+| **v7.1.0-4** | **全量验收与 `v7.1.0` L2 发版**<br/>全模块 L2 | 独立对抗审查（2 P0 + 5 P1 + 7 P2 清零）+ 全库真实样本回归 + 25/25 长稳压测 + 100%/150% 物理实窗与 BC5 `/solo` 对照 + 空树清洁构建、`gate.ps1 -Mode Full`（58/58）、`RevertCheck`、Inno Setup 封包、clean-PATH 验机、合并 `main` 打 Tag `v7.1.0` 推双远端。 | L2 | 已完成（L2 门禁 58/58、351 生产文件 `<=1200`、双 P0 `RevertCheck`、真实样本与实窗/BC5 对照与正式封包全绿） |
+
 ---
 
 ## 3. 已完成里程碑索引（详述见 [CHANGELOG.md](CHANGELOG.md)）
@@ -85,6 +96,7 @@
 | **v6.8.0** | `v6.8.0` | 原生 `IExplorerCommand` 右键扩展（ClassicCom + 可选 SparseMsix）、`@script.txt` 批处理自动化脚本引擎、CLI `--folder-sync`/`--folder-merge` 与 XML/JUnit/SARIF/JSON 报告、原子可写 ZIP 归档 | 已发布 |
 | **v6.9.0** | `v6.9.0` | 文件夹对齐覆盖/批量 Touch、外部文件转换器、26 语言词法与正则捕获组替换、Git/IDE 一键集成、`@script.txt` 2.0、`.bfcconfig` 便携配置包、表格固定宽度/剪贴板直比与 50 万行超大 CSV 提速 | 已发布 |
 | **v7.0.0** | `v7.0.0` | 文本 18px 中央分隔条与就地详情词级采纳、原子可写 TAR/TAR.GZ、原生结构化树形语义对比（JSON/YAML/TOML/XML/INI）、JSONL/SQLite 现代格式、交互式 HTML 报告 2.0 与多级会话分组树 | 已发布 |
+| **v7.1.0** | `v7.1.0` | 注释/格式保留语义回写、多文档 YAML 槽位切换/保存、增量快照 100 步撤销重做、SQLite 长连接与整库 DDL `结构差异`、宽表差异列跳转、动态编辑提示、2× HiDPI 彩色页签圆点、归档格式准确状态栏、紧凑文本元信息开关与 Windows 会话键归一化 | 已发布 |
 
 ---
 

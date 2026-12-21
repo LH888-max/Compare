@@ -8,6 +8,7 @@
 #include "htmltableparser.h"
 #include "pairedresultview.h"
 #include "printbus.h"
+#include "sqlite_table_adapter.h"
 #include "tableadapter.h"
 #include "tablereport.h"
 #include "xlsx_table_adapter.h"
@@ -532,6 +533,11 @@ void TableCompareDialog::comparisonCompleted(const tablecompare::TableCompareRes
                           lastResult_.headerA, lastResult_.headerB,
                           lastResult_.rightColumnOrder, lastOptions_.ignoredColumns,
                           isSideEditable(false), isSideEditable(true));
+    gridView_->setHighlightNullToken(
+        sqlitecompare::isSqlitePath(lastLeftPath_) || sqlitecompare::isSqlitePath(lastRightPath_));
+    gridView_->setEditHint(tableui::editHintText(
+        lastLeftPath_, lastRightPath_, isSideEditable(false), isSideEditable(true),
+        !lastOptions_.fixedColumnWidths.isEmpty()));
     pairedResults_->refreshNavigation();
     if (prevGridRow >= 0 && prevGridRow < gridView_->rowCount()) {
         gridView_->selectRow(prevGridRow);
@@ -754,35 +760,41 @@ void TableCompareDialog::refreshSheetTabs()
     const QSignalBlocker block(sheetTabs_);
     while (sheetTabs_->count() > 0) sheetTabs_->removeTab(0);
     if (leftSheets_.isEmpty() || rightSheets_.isEmpty()) return;
+    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
     const auto pairs = xlsxcompare::sheetPairs(leftSheets_, rightSheets_);
     for (int i = 0; i < pairs.size(); ++i) {
         const auto& pair = pairs.at(i);
-        QString label = pair.left.isEmpty() ? pair.right
+        const QString label = pair.left.isEmpty() ? pair.right
             : pair.right.isEmpty() ? pair.left
             : pair.left == pair.right ? pair.left
             : pair.left + text(" ↔ ") + pair.right;
         QString tip = text("左侧：") + (pair.left.isEmpty() ? text("（缺失）") : pair.left)
             + QLatin1Char('\n') + text("右侧：") + (pair.right.isEmpty() ? text("（缺失）") : pair.right);
+        bool hasRun = false;
         bool differs = false;
         bool failed = false;
         for (const SheetRun& run : sheetRuns_) {
             if (run.leftSheet == pair.left && run.rightSheet == pair.right) {
-                const auto& result = run.result;
-                failed = !result.ok;
-                differs = failed || !result.equal || result.progress.differencesFound > 0;
-                if (failed) {
-                    tip += QLatin1Char('\n') + (result.error.isEmpty() ? text("无法比较") : result.error);
-                } else {
-                    tip += QLatin1Char('\n') + text("差异 %1 处").arg(result.progress.differencesFound);
-                }
+                hasRun = true;
+                failed = !run.result.ok;
+                differs = failed || !run.result.equal || run.result.progress.differencesFound > 0;
+                tip += QLatin1Char('\n') + (failed
+                    ? (run.result.error.isEmpty() ? text("无法比较") : run.result.error)
+                    : text("差异 %1 处").arg(run.result.progress.differencesFound));
                 break;
             }
         }
-        if (failed) label.prepend(text("! "));
-        else if (differs) label.prepend(text("● "));
-        sheetTabs_->addTab(label);
-        sheetTabs_->setTabToolTip(i, tip);
-        sheetTabs_->setTabTextColor(i, differs ? QColor(209, 67, 67) : palette().color(QPalette::WindowText));
+        tableui::appendSheetTab(sheetTabs_, label, tip, hasRun, failed, differs, dark);
+    }
+    if (sheetRuns_.size() == pairs.size() + 1) {
+        const SheetRun& srun = sheetRuns_.last();
+        const bool differs = !srun.result.ok || !srun.result.equal || srun.result.progress.differencesFound > 0;
+        tableui::appendSheetTab(
+            sheetTabs_, sqlitecompare::schemaTabName(),
+            srun.result.ok
+                ? text("整库 DDL 结构差异（表/视图/索引/触发器）：%1 处").arg(srun.result.progress.differencesFound)
+                : srun.result.error,
+            true, !srun.result.ok, differs, dark);
     }
     int active = -1;
     if (activeSheetRun_ >= 0 && activeSheetRun_ < sheetTabs_->count()) {
@@ -910,14 +922,16 @@ bool TableCompareDialog::showSheetRun(int index)
         const QSignalBlocker leftBlock(xlsxSheetCombo_);
         const QSignalBlocker rightBlock(rightSheetCombo_);
         const QSignalBlocker tabBlock(sheetTabs_);
-        if (!run.leftSheet.isEmpty()) {
+        const bool isSchema = (index == sheetRuns_.size() - 1
+            && run.leftSheet == sqlitecompare::schemaTabName()
+            && (sqlitecompare::isSqlitePath(lastLeftPath_) || sqlitecompare::isSqlitePath(lastRightPath_)));
+        if (!isSchema && !run.leftSheet.isEmpty()) {
             const int at = xlsxSheetCombo_->findData(run.leftSheet);
             if (at >= 0) xlsxSheetCombo_->setCurrentIndex(at);
         } else {
-            // 该页左侧工作簿缺少此工作表：清空选择，避免下拉仍显示上一张表造成错配。
             xlsxSheetCombo_->setCurrentIndex(-1);
         }
-        if (!run.rightSheet.isEmpty()) {
+        if (!isSchema && !run.rightSheet.isEmpty()) {
             const int at = rightSheetCombo_->findData(run.rightSheet);
             if (at >= 0) rightSheetCombo_->setCurrentIndex(at);
         } else {
@@ -929,6 +943,10 @@ bool TableCompareDialog::showSheetRun(int index)
     if (!busy()) {
         xlsxSheetCombo_->setEnabled(xlsxSheetCombo_->currentData().isValid());
         rightSheetCombo_->setEnabled(rightSheetCombo_->currentData().isValid());
+    }
+    if (gridView_) {
+        gridView_->setHighlightNullToken(
+            sqlitecompare::isSqlitePath(lastLeftPath_) || sqlitecompare::isSqlitePath(lastRightPath_));
     }
     if (run.result.ok) {
         if (gridView_) gridView_->clearWriteError();
@@ -967,9 +985,13 @@ bool TableCompareDialog::selectWorkbookSheet(int index)
     if (busy()) return false;
     if (leftSheets_.isEmpty() || rightSheets_.isEmpty()) return false;
     const auto pairs = xlsxcompare::sheetPairs(leftSheets_, rightSheets_);
+    if (index == pairs.size() && sheetRuns_.size() == pairs.size() + 1) {
+        return showSheetRun(index);
+    }
     if (index < 0 || index >= pairs.size()) return false;
     const auto& pair = pairs.at(index);
-    if (sheetRuns_.size() == pairs.size()) {
+    if (sheetRuns_.size() == pairs.size()
+        || (sheetRuns_.size() == pairs.size() + 1 && sheetRuns_.last().leftSheet == sqlitecompare::schemaTabName())) {
         bool cacheMatches = true;
         for (int i = 0; i < pairs.size(); ++i) {
             if (sheetRuns_.at(i).leftSheet != pairs.at(i).left
@@ -1035,6 +1057,7 @@ bool TableCompareDialog::startWorkbookCompare(const tablecompare::TableCompareOp
         [leftPath, rightPath, base, pairs, payload](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter& report) {
+            sqlitecompare::ConnectionScope sqliteScope;
             constexpr quint64 kMaxEditableBytes = 64ull * 1024ull * 1024ull;
             if (QFileInfo(leftPath).size() <= static_cast<qint64>(kMaxEditableBytes)) {
                 atomicwriter::captureSnapshot(leftPath, &payload->leftSnap, nullptr, kMaxEditableBytes);
@@ -1106,6 +1129,21 @@ bool TableCompareDialog::startWorkbookCompare(const tablecompare::TableCompareOp
                 report(done * 1000 / pairs.size(), 1000,
                        text("正在比较工作表 %1/%2：%3").arg(done).arg(pairs.size())
                            .arg(pair.left.isEmpty() ? pair.right : pair.left));
+            }
+            if (!canceled.load(std::memory_order_acquire)
+                && sqlitecompare::isSqlitePath(leftPath) && sqlitecompare::isSqlitePath(rightPath)) {
+                SheetRun srun;
+                srun.leftSheet = sqlitecompare::schemaTabName();
+                srun.rightSheet = sqlitecompare::schemaTabName();
+                srun.options = base;
+                srun.options.leftSheetName = srun.leftSheet;
+                srun.options.rightSheetName = srun.rightSheet;
+                srun.options.xlsxSheetName = srun.leftSheet;
+                srun.options.hasHeader = true;
+                QString schemaErr;
+                srun.result = sqlitecompare::buildSchemaDiffResult(leftPath, rightPath, &schemaErr);
+                if (srun.result.ok) any = true;
+                payload->runs.append(srun);
             }
             comparetask::AsyncTaskOutcome out;
             out.ok = any && !payload->runs.isEmpty();

@@ -1,6 +1,7 @@
 #include "test_comparewindow.h"
 #include "bfc_ui_test_support.h"
 #include "settingsstore.h"
+#include <QCryptographicHash>
 #include <QFontMetrics>
 
 void WindowTests::tabRestore()
@@ -2331,6 +2332,29 @@ void WindowTests::sessionTreeGroupingAndPinning()
     QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("homeSessionFolderNode_项目/后端")) != nullptr);
     QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("homeSessionFolderNode_项目/后端/API")) != nullptr);
     QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("homeSessionPinButton")) != nullptr);
+
+    // v7.1.0-3: Windows session folder/pin key normalization across separator/case/dot variants
+    const QString s1Variant = QDir::toNativeSeparators(s1).replace(QStringLiteral("\\s1.bfcsession"),
+                                                                   QStringLiteral("\\.\\s1.bfcsession")).toUpper();
+    const QString s2Variant = QString(s2).replace(QLatin1Char('\\'), QLatin1Char('/')).toLower();
+    QCOMPARE(settingsstore::readSavedSessionFolder(s1Variant), QStringLiteral("项目/后端/API"));
+    QCOMPARE(settingsstore::readSavedSessionPinned(s2Variant), true);
+
+    // v7.1.0-4: Legacy pre-v7.1.0 raw-path SHA-1 keys remain readable and migrate cleanly on write
+    const QString legacyPath = QStringLiteral("C:\\LegacyDir\\MySession.bfcsession");
+    const QByteArray legacyHash = QCryptographicHash::hash(legacyPath.toUtf8(), QCryptographicHash::Sha1).toHex();
+    {
+        QSettings raw = settingsstore::open();
+        raw.setValue(QString::fromLatin1(settingsstore::kSavedSessionFoldersPrefix) + QString::fromLatin1(legacyHash),
+                     QStringLiteral("旧分类/子组"));
+        raw.setValue(QString::fromLatin1(settingsstore::kSavedSessionPinnedPrefix) + QString::fromLatin1(legacyHash),
+                     true);
+        raw.sync();
+    }
+    QCOMPARE(settingsstore::readSavedSessionFolder(legacyPath), QStringLiteral("旧分类/子组"));
+    QCOMPARE(settingsstore::readSavedSessionPinned(legacyPath), true);
+    settingsstore::writeSavedSessionFolder(legacyPath, QStringLiteral("新分类"));
+    QCOMPARE(settingsstore::readSavedSessionFolder(legacyPath), QStringLiteral("新分类"));
 
     // Batch open all sessions under "项目" (should open s1 + s2, skipping "个人").
     const int opened = window.openHomeSessionFolder(QStringLiteral("项目"));
