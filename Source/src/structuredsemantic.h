@@ -106,6 +106,25 @@ struct DiffResult {
     DiffNode root;
 };
 
+struct YamlDocSlice {
+    int index = 0;
+    int startLine = 1;
+    int endLine = 1;
+    QString rawText;
+    QString label;
+    bool hasExplicitStart = false;
+    bool hasTrailingNewline = false;
+};
+
+struct CapturedNode {
+    bool existed = false;
+    bool isXmlAttr = false;
+    int insertIndex = -1;
+    QString key;
+    Node node;
+    QString attrVal;
+};
+
 // Format-specific parse/serialize (internal helpers shared across TUs)
 bool parseJsonDocument(const QString& input, Document* docOut);
 bool serializeJsonDocument(const Document& doc, QString* out, QString* error = nullptr);
@@ -118,9 +137,17 @@ bool serializeIniDocument(const Document& doc, QString* out, QString* error = nu
 
 bool parseYamlDocument(const QString& input, Document* docOut);
 bool serializeYamlDocument(const Document& doc, QString* out, QString* error = nullptr);
+bool splitYamlDocuments(const QString& input, QVector<YamlDocSlice>* out);
+QString joinYamlDocumentSlices(const QVector<YamlDocSlice>& slices);
+QString replaceYamlDocumentSlice(const QVector<YamlDocSlice>& slices,
+                                 int docIndex,
+                                 const QString& newBody);
 
 bool parseTomlDocument(const QString& input, Document* docOut);
 bool serializeTomlDocument(const Document& doc, QString* out, QString* error = nullptr);
+
+int findXmlChildIndex(const Node& parent, const PathStep& step);
+int findObjectEntryIndex(const Node& parent, const QString& key, bool caseInsensitive);
 
 // Public unified API
 bool parseDocument(const QString& input,
@@ -143,6 +170,30 @@ DiffResult diffDocuments(const Document& leftDoc,
 bool applySubtreeMerge(Document* targetDoc,
                        const Document& sourceDoc,
                        const QVector<PathStep>& steps,
+                       QString* error = nullptr);
+
+bool captureNodeAtSteps(const Document& doc,
+                        const QVector<PathStep>& steps,
+                        CapturedNode* out);
+
+bool applyCapturedNode(Document* doc,
+                       const QVector<PathStep>& steps,
+                       const CapturedNode& snap,
+                       bool replaceInPlace = true,
+                       QString* error = nullptr);
+
+bool stepsEqual(const QVector<PathStep>& a, const QVector<PathStep>& b);
+
+void sortMergeStepsSafe(const QVector<QVector<PathStep>>& input,
+                        const Document& targetDoc,
+                        const Document& sourceDoc,
+                        QVector<QVector<PathStep>>* out);
+
+bool patchDocumentText(const QString& originalText,
+                       const Document& originalDoc,
+                       const Document& targetDoc,
+                       QString* out,
+                       bool* usedFallback = nullptr,
                        QString* error = nullptr);
 
 const Node* findNodeBySteps(const Document& doc,

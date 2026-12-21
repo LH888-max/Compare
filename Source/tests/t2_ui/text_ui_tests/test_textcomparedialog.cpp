@@ -3671,7 +3671,7 @@ int main(int argc, char* argv[])
             const QString yL = directory.filePath(QStringLiteral("sem_left.yaml"));
             const QString yR = directory.filePath(QStringLiteral("sem_right.yaml"));
             writeFile(yL, QByteArray("name: alpha\nport: 8080\ntitle: \"\xE4\xB8\xAD\xE6\x96\x87\"\n"));
-            writeFile(yR, QByteArray("port: 9090\ntitle: \"\xE4\xB8\xAD\xE6\x96\x87\"\nname: alpha\n"));
+            writeFile(yR, QByteArray("# keep right comment\nport: 9090 # keep inline\ntitle: \"\xE4\xB8\xAD\xE6\x96\x87\"\nname: alpha\n"));
             TextCompareDialog sDlg(yL, yR);
             sDlg.resize(1100, 680);
             sDlg.show();
@@ -3716,12 +3716,57 @@ int main(int argc, char* argv[])
                 const QString savedText = openedCheckR ? QString::fromUtf8(checkR.readAll()) : QString();
                 failures += !require(openedCheckR
                                          && savedText.contains(QStringLiteral("port: 8080"))
+                                         && savedText.contains(QStringLiteral("# keep right comment"))
+                                         && savedText.contains(QStringLiteral("# keep inline"))
                                          && savedText.contains(QString::fromUtf8("中文")),
-                                     "Saved YAML must contain merged port 8080 and preserve UTF-8 Chinese text");
+                                     "Saved YAML must contain merged port 8080 and preserve comments and UTF-8 Chinese text");
                 treeToggle->click();
                 app.processEvents();
             }
             sDlg.hide();
+        }
+        // v7.1.0-1: Multi-document YAML slot switching & lossless untouched-document save
+        {
+            const QString myL = directory.filePath(QStringLiteral("multi_left.yaml"));
+            const QString myR = directory.filePath(QStringLiteral("multi_right.yaml"));
+            writeFile(myL, QByteArray(
+                "kind: Service\nmetadata:\n  name: db\n---\nkind: Deployment\nmetadata:\n  name: web\nreplicas: 3\n"));
+            writeFile(myR, QByteArray(
+                "# untouched doc 1\nkind: Service\nmetadata:\n  name: db\n---\nkind: Deployment\nmetadata:\n  name: web\nreplicas: 1 # old\n"));
+            TextCompareDialog mDlg(myL, myR);
+            mDlg.resize(1100, 680);
+            mDlg.show();
+            mDlg.recompare();
+            failures += !require(QTest::qWaitFor([&mDlg]() { return !mDlg.isComparisonRunning(); }, 5000),
+                                 "multi-doc YAML comparison should finish");
+            app.processEvents();
+            auto* mToggle = mDlg.findChild<QToolButton*>(QStringLiteral("textStructuredTreeToggle"));
+            auto* docCombo = mDlg.findChild<QComboBox*>(QStringLiteral("structuredYamlDocCombo"));
+            auto* mNext = mDlg.findChild<QToolButton*>(QStringLiteral("structuredNextDiffBtn"));
+            auto* mMerge = mDlg.findChild<QToolButton*>(QStringLiteral("structuredMergeL2RBtn"));
+            if (mToggle && docCombo && mNext && mMerge) {
+                mToggle->click();
+                app.processEvents();
+                failures += !require(docCombo->isVisible() && docCombo->count() == 2,
+                                     "Multi-doc YAML must display slot combo with 2 documents");
+                docCombo->setCurrentIndex(1);
+                app.processEvents();
+                mNext->click();
+                app.processEvents();
+                mMerge->click();
+                app.processEvents();
+                failures += !require(mDlg.saveUnsavedChanges(),
+                                     "Saving merged multi-doc YAML slot must succeed");
+                QFile checkM(myR);
+                const bool okM = checkM.open(QIODevice::ReadOnly);
+                const QString mSaved = okM ? QString::fromUtf8(checkM.readAll()) : QString();
+                failures += !require(okM
+                                         && mSaved.contains(QStringLiteral("# untouched doc 1"))
+                                         && mSaved.contains(QStringLiteral("replicas: 3"))
+                                         && mSaved.contains(QStringLiteral("# old")),
+                                     "Multi-doc YAML save must preserve untouched doc 1 and doc 2 inline comment");
+            }
+            mDlg.hide();
         }
         rxDlg.hide();
     }

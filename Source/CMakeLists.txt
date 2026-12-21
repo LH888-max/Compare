@@ -202,6 +202,8 @@ add_library(bfc_algorithms STATIC
     src/structured_yaml.cpp
     src/structured_toml.cpp
     src/structured_diff.cpp
+    src/structured_history.cpp
+    src/structured_patch.cpp
     src/textcomparer_structured.cpp
     src/texteditfile.cpp
     src/texteditfile.h
@@ -389,6 +391,8 @@ target_link_libraries(bfc_ui_binary
 add_library(bfc_ui_text STATIC
     ui/text/externalconverterdialog.cpp
     ui/text/externalconverterdialog.h
+    ui/text/semanticdiffmodel.cpp
+    ui/text/semanticdiffmodel.h
     ui/text/structuredtreepanel.cpp
     ui/text/structuredtreepanel.h
     ui/text/text_factory.cpp

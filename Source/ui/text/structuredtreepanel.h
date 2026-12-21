@@ -5,6 +5,7 @@
 
 #include <QWidget>
 
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -30,10 +31,18 @@ public:
     textcompare::StructuredFormat activeFormat() const { return format_; }
     bool isLoaded() const { return diffResult_.ok; }
     int totalLeafDiffs() const { return diffResult_.totalLeafDiffs; }
+    int yamlDocCount() const { return qMax(leftYamlSlices_.size(), rightYamlSlices_.size()); }
+    int activeYamlDocIndex() const { return activeYamlDocIdx_; }
+    bool selectYamlDoc(int index);
+
     bool hasDirtySide(bool rightSide) const { return rightSide ? rightDirty_ : leftDirty_; }
     void markSideSaved(bool rightSide);
 
     bool serializedText(bool rightSide, QString* out, QString* error = nullptr) const;
+    bool patchedText(bool rightSide,
+                     QString* out,
+                     bool* usedFallback = nullptr,
+                     QString* error = nullptr) const;
     QString selectedPath() const;
     bool selectNodeByPath(const QString& path);
     bool mergeSelected(bool leftToRight);
@@ -64,12 +73,29 @@ private:
         FilterEqual = 4
     };
 
-    struct HistoryEntry {
-        semantic::Document leftDoc;
-        semantic::Document rightDoc;
-        bool leftDirty = false;
-        bool rightDirty = false;
+    struct PatchOp {
+        bool onRightSide = true;
+        QVector<semantic::PathStep> steps;
+        semantic::CapturedNode beforeSnap;
+        semantic::CapturedNode afterSnap;
     };
+
+    struct HistoryBatch {
+        QVector<PatchOp> ops;
+        bool prevLeftDirty = false;
+        bool prevRightDirty = false;
+        bool nextLeftDirty = false;
+        bool nextRightDirty = false;
+    };
+
+    bool loadActiveYamlSlot();
+    void commitActiveYamlSlot(bool rightSide);
+    void updateYamlDocCombo();
+    bool buildSideOutput(bool rightSide,
+                         bool preferPatch,
+                         QString* out,
+                         bool* usedFallback,
+                         QString* error) const;
 
     void rebuildDiff(bool expandDiffNodes);
     void applyFilterAndSearch();
@@ -80,6 +106,10 @@ private:
     void setFilterMode(FilterMode mode);
 
     textcompare::StructuredFormat format_ = textcompare::StructuredFormat::None;
+    QString origLeftText_;
+    QString origRightText_;
+    semantic::Document origLeftDoc_;
+    semantic::Document origRightDoc_;
     semantic::Document leftDoc_;
     semantic::Document rightDoc_;
     semantic::DiffResult diffResult_;
@@ -89,10 +119,19 @@ private:
     bool rightDirty_ = false;
     FilterMode filterMode_ = FilterAll;
 
-    QVector<HistoryEntry> undoStack_;
-    QVector<HistoryEntry> redoStack_;
+    // Multi-document YAML state (empty when single-doc or non-YAML)
+    QVector<semantic::YamlDocSlice> leftYamlSlices_;
+    QVector<semantic::YamlDocSlice> rightYamlSlices_;
+    bool leftYamlMulti_ = false;
+    bool rightYamlMulti_ = false;
+    int activeYamlDocIdx_ = 0;
+
+    // Compact delta-patch undo/redo stack (avoids cloning full ASTs)
+    QVector<HistoryBatch> undoStack_;
+    QVector<HistoryBatch> redoStack_;
 
     QLabel* formatBadge_ = nullptr;
+    QComboBox* yamlDocCombo_ = nullptr;
     QLabel* summaryLabel_ = nullptr;
     QLabel* errorBanner_ = nullptr;
     QToolButton* filterButtons_[5] = {};

@@ -20,7 +20,7 @@ struct JsoncParser {
     qsizetype pos = 0;
     QString error;
 
-    void skipWsAndComments()
+    bool skipWsAndComments()
     {
         const qsizetype n = src.size();
         while (pos < n) {
@@ -40,16 +40,28 @@ struct JsoncParser {
                     continue;
                 }
                 if (c2 == QLatin1Char('*')) {
+                    const qsizetype commentStart = pos;
                     pos += 2;
-                    while (pos + 1 < n && !(src.at(pos) == QLatin1Char('*') && src.at(pos + 1) == QLatin1Char('/'))) {
+                    bool closed = false;
+                    while (pos + 1 < n) {
+                        if (src.at(pos) == QLatin1Char('*') && src.at(pos + 1) == QLatin1Char('/')) {
+                            pos += 2;
+                            closed = true;
+                            break;
+                        }
                         ++pos;
                     }
-                    pos = (pos + 1 < n) ? (pos + 2) : n;
+                    if (!closed) {
+                        pos = commentStart;
+                        error = zh("JSONC 存在未闭合的块注释 /*（偏移 %1）").arg(commentStart);
+                        return false;
+                    }
                     continue;
                 }
             }
             break;
         }
+        return true;
     }
 
     bool parseString(QString* out)
@@ -133,27 +145,27 @@ struct JsoncParser {
             error = zh("JSON 嵌套层级过深，已回退为原始文本");
             return false;
         }
-        skipWsAndComments();
+        if (!skipWsAndComments()) return false;
         const qsizetype n = src.size();
         if (pos >= n) return false;
         const QChar c = src.at(pos);
         if (c == QLatin1Char('{')) {
             ++pos;
             out->kind = Node::Object;
-            skipWsAndComments();
+            if (!skipWsAndComments()) return false;
             if (pos < n && src.at(pos) == QLatin1Char('}')) { ++pos; return true; }
             while (pos < n) {
-                skipWsAndComments();
+                if (!skipWsAndComments()) return false;
                 if (pos < n && src.at(pos) == QLatin1Char('}')) { ++pos; return true; }
                 QString key;
                 if (!parseString(&key)) return false;
-                skipWsAndComments();
+                if (!skipWsAndComments()) return false;
                 if (pos >= n || src.at(pos) != QLatin1Char(':')) return false;
                 ++pos;
                 Node val;
                 if (!parseValue(&val, depth + 1)) return false;
                 out->entries.append({key, std::move(val)});
-                skipWsAndComments();
+                if (!skipWsAndComments()) return false;
                 if (pos < n && src.at(pos) == QLatin1Char(',')) { ++pos; continue; }
                 if (pos < n && src.at(pos) == QLatin1Char('}')) { ++pos; return true; }
                 return false;
@@ -163,15 +175,15 @@ struct JsoncParser {
         if (c == QLatin1Char('[')) {
             ++pos;
             out->kind = Node::Array;
-            skipWsAndComments();
+            if (!skipWsAndComments()) return false;
             if (pos < n && src.at(pos) == QLatin1Char(']')) { ++pos; return true; }
             while (pos < n) {
-                skipWsAndComments();
+                if (!skipWsAndComments()) return false;
                 if (pos < n && src.at(pos) == QLatin1Char(']')) { ++pos; return true; }
                 Node item;
                 if (!parseValue(&item, depth + 1)) return false;
                 out->children.append(std::move(item));
-                skipWsAndComments();
+                if (!skipWsAndComments()) return false;
                 if (pos < n && src.at(pos) == QLatin1Char(',')) { ++pos; continue; }
                 if (pos < n && src.at(pos) == QLatin1Char(']')) { ++pos; return true; }
                 return false;
@@ -354,7 +366,7 @@ bool writeXmlNode(const Node& node, QXmlStreamWriter* writer, int depth, QString
         writer->writeProcessingInstruction(node.key, node.textVal);
         return true;
     case Node::XmlDtd:
-        writer->writeDTD(node.textVal);
+        writer->writeDTD(node.textVal.trimmed());
         return true;
     default:
         if (!node.textVal.isEmpty()) writer->writeCharacters(node.textVal);
@@ -403,8 +415,8 @@ bool parseJsonDocument(const QString& input, Document* docOut)
     JsoncParser parser{input, 0, QString()};
     Node root;
     const bool parsed = parser.parseValue(&root, 0);
-    if (parsed) parser.skipWsAndComments();
-    if (!parsed || parser.pos < input.size()
+    const bool tailOk = parsed && parser.skipWsAndComments();
+    if (!tailOk || parser.pos < input.size()
         || (root.kind != Node::Object && root.kind != Node::Array)) {
         docOut->error = !parser.error.isEmpty()
             ? parser.error
@@ -497,21 +509,68 @@ bool parseXmlDocument(const QString& input, Document* docOut)
             pathIdx.append(newIdx);
             break;
         }
-        case QXmlStreamReader::EndElement:
+        case QXmlStreamReader::EndElement: {
+            Node* finished = currentParent();
+            bool hasElemChild = false;
+            bool hasNonWsText = false;
+            for (const Node& ch : finished->children) {
+                if (ch.kind == Node::XmlElement) hasElemChild = true;
+                else if (ch.kind == Node::XmlText && !ch.textVal.trimmed().isEmpty()) hasNonWsText = true;
+                else if (ch.kind == Node::XmlCData) hasNonWsText = true;
+            }
+            if (hasElemChild && hasNonWsText) {
+                // Mixed content: keep significant inline spaces around elements, drop pure indentation newlines
+                QVector<Node> cleaned;
+                cleaned.reserve(finished->children.size());
+                for (Node& ch : finished->children) {
+                    if (ch.kind == Node::XmlText) {
+                        const bool wsOnly = ch.textVal.trimmed().isEmpty();
+                        if (wsOnly && (ch.textVal.contains(QLatin1Char('\n')) || ch.textVal.contains(QLatin1Char('\r')))) {
+                            continue;
+                        }
+                        if (!wsOnly) {
+                            const bool leadSp = ch.textVal.at(0).isSpace();
+                            const bool trailSp = ch.textVal.at(ch.textVal.size() - 1).isSpace();
+                            QString t = ch.textVal.trimmed();
+                            if (leadSp) t.prepend(QLatin1Char(' '));
+                            if (trailSp) t.append(QLatin1Char(' '));
+                            ch.textVal = t;
+                        }
+                    }
+                    cleaned.append(std::move(ch));
+                }
+                finished->children = std::move(cleaned);
+            } else {
+                QVector<Node> cleaned;
+                cleaned.reserve(finished->children.size());
+                for (Node& ch : finished->children) {
+                    if (ch.kind == Node::XmlText) {
+                        const QString t = ch.textVal.trimmed();
+                        if (t.isEmpty()) continue;
+                        ch.textVal = t;
+                    }
+                    cleaned.append(std::move(ch));
+                }
+                finished->children = std::move(cleaned);
+            }
             if (!pathIdx.isEmpty()) pathIdx.removeLast();
             if (depth > 0) --depth;
             break;
+        }
         case QXmlStreamReader::Characters:
             if (reader.isCDATA()) {
                 Node cd;
                 cd.kind = Node::XmlCData;
                 cd.textVal = reader.text().toString();
                 currentParent()->children.append(std::move(cd));
-            } else if (!reader.isWhitespace()) {
-                Node txt;
-                txt.kind = Node::XmlText;
-                txt.textVal = reader.text().toString().trimmed();
-                currentParent()->children.append(std::move(txt));
+            } else {
+                const QString rawTxt = reader.text().toString();
+                if (!rawTxt.isEmpty()) {
+                    Node txt;
+                    txt.kind = Node::XmlText;
+                    txt.textVal = rawTxt;
+                    currentParent()->children.append(std::move(txt));
+                }
             }
             break;
         case QXmlStreamReader::Comment: {
@@ -532,7 +591,7 @@ bool parseXmlDocument(const QString& input, Document* docOut)
         case QXmlStreamReader::DTD: {
             Node dtd;
             dtd.kind = Node::XmlDtd;
-            dtd.textVal = reader.text().toString();
+            dtd.textVal = reader.text().toString().trimmed();
             currentParent()->children.append(std::move(dtd));
             break;
         }
@@ -576,6 +635,10 @@ bool serializeXmlDocument(const Document& doc, QString* out, QString* error)
     if (doc.hasXmlDecl && !doc.xmlVersion.isEmpty()) {
         writer.writeEndDocument();
     }
+    if (writer.hasError()) {
+        if (error) *error = zh("XML 序列化失败，已取消写入。");
+        return false;
+    }
     if (!out->endsWith(QLatin1Char('\n'))) out->append(QLatin1Char('\n'));
     return true;
 }
@@ -605,18 +668,52 @@ bool parseIniDocument(const QString& input, Document* docOut)
         return idx;
     };
 
+    auto stripIniInlineComment = [](const QString& valuePart) -> QString {
+        bool inSingle = false;
+        bool inDouble = false;
+        for (int i = 0; i < valuePart.size(); ++i) {
+            const QChar c = valuePart.at(i);
+            if (inSingle) {
+                if (c == QLatin1Char('\'')) inSingle = false;
+                continue;
+            }
+            if (inDouble) {
+                if (c == QLatin1Char('\\')) { ++i; continue; }
+                if (c == QLatin1Char('"')) inDouble = false;
+                continue;
+            }
+            if (c == QLatin1Char('\'')) inSingle = true;
+            else if (c == QLatin1Char('"')) inDouble = true;
+            else if ((c == QLatin1Char(';') || c == QLatin1Char('#'))
+                     && i > 0 && (valuePart.at(i - 1) == QLatin1Char(' ')
+                                  || valuePart.at(i - 1) == QLatin1Char('\t'))) {
+                return valuePart.left(i).trimmed();
+            }
+        }
+        return valuePart.trimmed();
+    };
+
     int currentSecIdx = -1;
     const QStringList lines = input.split(QLatin1Char('\n'));
-    for (QString line : lines) {
+    for (int lineIdx = 0; lineIdx < lines.size(); ++lineIdx) {
+        QString line = lines.at(lineIdx);
         if (line.endsWith(QLatin1Char('\r'))) line.chop(1);
         const QString trimmed = line.trimmed();
         if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char(';')) || trimmed.startsWith(QLatin1Char('#'))) {
             continue;
         }
-        if (trimmed.startsWith(QLatin1Char('[')) && trimmed.endsWith(QLatin1Char(']')) && trimmed.size() >= 2) {
-            const QString secName = trimmed.mid(1, trimmed.size() - 2).trimmed();
-            currentSecIdx = ensureSection(secName);
-            continue;
+        if (trimmed.startsWith(QLatin1Char('['))) {
+            const int closeBracket = trimmed.indexOf(QLatin1Char(']'));
+            if (closeBracket < 0) {
+                docOut->error = zh("INI 第 %1 行节标题缺少右方括号 ]，已回退为原始文本").arg(lineIdx + 1);
+                return false;
+            }
+            const QString trailing = stripIniInlineComment(trimmed.mid(closeBracket + 1));
+            if (trailing.isEmpty()) {
+                const QString secName = trimmed.mid(1, closeBracket - 1).trimmed();
+                currentSecIdx = ensureSection(secName);
+                continue;
+            }
         }
         const int eqPos = trimmed.indexOf(QLatin1Char('='));
         QString k;
@@ -624,9 +721,9 @@ bool parseIniDocument(const QString& input, Document* docOut)
         if (eqPos > 0) {
             k = trimmed.left(eqPos).trimmed();
             val.kind = Node::String;
-            val.textVal = trimmed.mid(eqPos + 1).trimmed();
+            val.textVal = stripIniInlineComment(trimmed.mid(eqPos + 1));
         } else {
-            k = trimmed;
+            k = stripIniInlineComment(trimmed);
             val.kind = Node::Null;
         }
         if (currentSecIdx >= 0) {

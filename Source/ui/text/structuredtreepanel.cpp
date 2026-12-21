@@ -1,28 +1,27 @@
 #include "structuredtreepanel.h"
 
-#include "apptheme.h"
+#include "semanticdiffmodel.h"
 
-#include <QAbstractItemModel>
 #include <QApplication>
-#include <QBrush>
 #include <QClipboard>
-#include <QColor>
+#include <QComboBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPalette>
 #include <QPushButton>
 #include <QShowEvent>
+#include <QSignalBlocker>
 #include <QToolButton>
 #include <QTreeView>
 #include <QVBoxLayout>
 
-#include <memory>
-#include <vector>
-
 namespace {
+
+constexpr int kMaxUndoBatches = 100;
 
 inline QString zh(const char* s)
 {
@@ -41,287 +40,7 @@ QString formatShortName(textcompare::StructuredFormat format)
     }
 }
 
-struct TreeItem {
-    const semantic::DiffNode* data = nullptr;
-    TreeItem* parent = nullptr;
-    std::vector<std::unique_ptr<TreeItem>> children;
-    int rowInParent = 0;
-};
-
-bool matchesFilter(const semantic::DiffNode& node, int filterMode)
-{
-    switch (filterMode) {
-    case 0: return true;
-    case 1: return node.status != semantic::DiffStatus::Equal;
-    case 2: return node.status == semantic::DiffStatus::LeftOnly;
-    case 3: return node.status == semantic::DiffStatus::RightOnly;
-    case 4: return node.status == semantic::DiffStatus::Equal;
-    default: return true;
-    }
-}
-
-bool selfMatchesSearch(const semantic::DiffNode& node, const QString& needle)
-{
-    if (needle.isEmpty()) return true;
-    return node.key.contains(needle, Qt::CaseInsensitive)
-        || node.path.contains(needle, Qt::CaseInsensitive)
-        || node.leftValue.contains(needle, Qt::CaseInsensitive)
-        || node.rightValue.contains(needle, Qt::CaseInsensitive);
-}
-
-bool buildFilteredTree(const semantic::DiffNode& src,
-                       TreeItem* parentItem,
-                       int filterMode,
-                       const QString& needle,
-                       bool isRoot,
-                       std::unique_ptr<TreeItem>* outItem)
-{
-    auto item = std::make_unique<TreeItem>();
-    item->data = &src;
-    item->parent = parentItem;
-
-    const bool selfSearch = selfMatchesSearch(src, needle);
-    bool anyChildKept = false;
-    for (const semantic::DiffNode& child : src.children) {
-        std::unique_ptr<TreeItem> childItem;
-        if (buildFilteredTree(child, item.get(), filterMode, needle, false, &childItem)) {
-            childItem->rowInParent = static_cast<int>(item->children.size());
-            item->children.push_back(std::move(childItem));
-            anyChildKept = true;
-        }
-    }
-
-    const bool keepStatus = matchesFilter(src, filterMode);
-    const bool keep = isRoot || anyChildKept || (keepStatus && selfSearch);
-    if (!keep) return false;
-    *outItem = std::move(item);
-    return true;
-}
-
 } // namespace
-
-class SemanticDiffModel : public QAbstractItemModel {
-public:
-    explicit SemanticDiffModel(QObject* parent = nullptr)
-        : QAbstractItemModel(parent)
-    {
-    }
-
-    void setSource(const semantic::DiffResult* result, int filterMode, const QString& needle)
-    {
-        beginResetModel();
-        root_.reset();
-        if (result && result->ok) {
-            std::unique_ptr<TreeItem> built;
-            if (buildFilteredTree(result->root, nullptr, filterMode, needle.trimmed(), true, &built)) {
-                root_ = std::move(built);
-            }
-        }
-        endResetModel();
-    }
-
-    void setDarkMode(bool dark)
-    {
-        if (dark_ == dark) return;
-        dark_ = dark;
-        if (root_) {
-            emit dataChanged(index(0, 0), index(rowCount() - 1, 4),
-                             {Qt::BackgroundRole, Qt::ForegroundRole});
-        }
-    }
-
-    const semantic::DiffNode* nodeForIndex(const QModelIndex& idx) const
-    {
-        if (!idx.isValid()) return nullptr;
-        auto* item = static_cast<const TreeItem*>(idx.internalPointer());
-        return item ? item->data : nullptr;
-    }
-
-    QModelIndex indexForSteps(const QVector<semantic::PathStep>& steps) const
-    {
-        if (!root_) return QModelIndex();
-        return findStepsRecursive(root_.get(), steps);
-    }
-
-    QModelIndex indexForPath(const QString& path) const
-    {
-        if (!root_) return QModelIndex();
-        return findPathRecursive(root_.get(), path);
-    }
-
-    void collectDiffExpandIndexes(QVector<QModelIndex>* out) const
-    {
-        if (!root_ || !out) return;
-        collectExpandRec(root_.get(), out);
-    }
-
-    QModelIndex index(int row, int column, const QModelIndex& parent = QModelIndex()) const override
-    {
-        if (!root_ || row < 0 || column < 0 || column >= 5) return QModelIndex();
-        if (!parent.isValid()) {
-            return row == 0 ? createIndex(0, column, root_.get()) : QModelIndex();
-        }
-        auto* pItem = static_cast<TreeItem*>(parent.internalPointer());
-        if (!pItem || row >= static_cast<int>(pItem->children.size())) return QModelIndex();
-        return createIndex(row, column, pItem->children.at(static_cast<size_t>(row)).get());
-    }
-
-    QModelIndex parent(const QModelIndex& child) const override
-    {
-        if (!child.isValid() || !root_) return QModelIndex();
-        auto* item = static_cast<TreeItem*>(child.internalPointer());
-        if (!item || !item->parent) return QModelIndex();
-        TreeItem* p = item->parent;
-        return createIndex(p->rowInParent, 0, p);
-    }
-
-    int rowCount(const QModelIndex& parent = QModelIndex()) const override
-    {
-        if (!root_) return 0;
-        if (!parent.isValid()) return 1;
-        auto* item = static_cast<TreeItem*>(parent.internalPointer());
-        return item ? static_cast<int>(item->children.size()) : 0;
-    }
-
-    int columnCount(const QModelIndex& parent = QModelIndex()) const override
-    {
-        Q_UNUSED(parent);
-        return 5;
-    }
-
-    QVariant headerData(int section, Qt::Orientation orientation, int role) const override
-    {
-        if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return QVariant();
-        switch (section) {
-        case 0: return zh("节点");
-        case 1: return zh("状态");
-        case 2: return zh("左侧值");
-        case 3: return zh("右侧值");
-        case 4: return zh("类型");
-        default: return QVariant();
-        }
-    }
-
-    QVariant data(const QModelIndex& idx, int role) const override
-    {
-        if (!idx.isValid()) return QVariant();
-        auto* item = static_cast<TreeItem*>(idx.internalPointer());
-        if (!item || !item->data) return QVariant();
-        const semantic::DiffNode& n = *item->data;
-
-        if (role == Qt::DisplayRole) {
-            switch (idx.column()) {
-            case 0:
-                if (!n.children.isEmpty() && n.leafDiffCount > 0) {
-                    return QStringLiteral("%1  (%2)").arg(n.key).arg(n.leafDiffCount);
-                }
-                return n.key;
-            case 1: return semantic::statusLabel(n.status);
-            case 2: return n.leftValue;
-            case 3: return n.rightValue;
-            case 4: return n.displayType;
-            default: return QVariant();
-            }
-        }
-        if (role == Qt::ToolTipRole) {
-            if (idx.column() == 0) return n.path;
-            if (idx.column() == 2) return n.leftValue;
-            if (idx.column() == 3) return n.rightValue;
-        }
-        if (role == Qt::TextAlignmentRole) {
-            if (idx.column() == 1 || idx.column() == 4) {
-                return static_cast<int>(Qt::AlignCenter);
-            }
-        }
-        if (role == Qt::BackgroundRole) {
-            switch (n.status) {
-            case semantic::DiffStatus::Modified:
-                return QBrush(dark_ ? QColor(88, 66, 24, 150) : QColor(255, 244, 206));
-            case semantic::DiffStatus::LeftOnly:
-                return QBrush(dark_ ? QColor(96, 40, 44, 150) : QColor(255, 232, 232));
-            case semantic::DiffStatus::RightOnly:
-                return QBrush(dark_ ? QColor(30, 82, 56, 150) : QColor(229, 247, 234));
-            case semantic::DiffStatus::Equal:
-                return QVariant();
-            }
-        }
-        if (role == Qt::ForegroundRole) {
-            if (idx.column() == 1) {
-                switch (n.status) {
-                case semantic::DiffStatus::Modified:
-                    return QBrush(dark_ ? QColor(255, 204, 102) : QColor(153, 84, 0));
-                case semantic::DiffStatus::LeftOnly:
-                    return QBrush(dark_ ? QColor(255, 138, 138) : QColor(180, 35, 24));
-                case semantic::DiffStatus::RightOnly:
-                    return QBrush(dark_ ? QColor(126, 231, 135) : QColor(24, 121, 78));
-                case semantic::DiffStatus::Equal:
-                    return QBrush(dark_ ? QColor(150, 156, 165) : QColor(115, 122, 132));
-                }
-            }
-            if (n.status == semantic::DiffStatus::Equal && idx.column() == 4) {
-                return QBrush(dark_ ? QColor(150, 156, 165) : QColor(115, 122, 132));
-            }
-        }
-        return QVariant();
-    }
-
-private:
-    static bool stepsEqual(const QVector<semantic::PathStep>& a,
-                           const QVector<semantic::PathStep>& b)
-    {
-        if (a.size() != b.size()) return false;
-        for (int i = 0; i < a.size(); ++i) {
-            const auto& x = a.at(i);
-            const auto& y = b.at(i);
-            if (x.kind != y.kind || x.index != y.index || x.name != y.name
-                || x.matchAttr != y.matchAttr || x.matchValue != y.matchValue
-                || x.matchAttr2 != y.matchAttr2 || x.matchValue2 != y.matchValue2) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    QModelIndex findStepsRecursive(TreeItem* item, const QVector<semantic::PathStep>& steps) const
-    {
-        if (!item || !item->data) return QModelIndex();
-        if (stepsEqual(item->data->steps, steps)) {
-            return createIndex(item->rowInParent, 0, item);
-        }
-        for (const auto& ch : item->children) {
-            const QModelIndex hit = findStepsRecursive(ch.get(), steps);
-            if (hit.isValid()) return hit;
-        }
-        return QModelIndex();
-    }
-
-    QModelIndex findPathRecursive(TreeItem* item, const QString& path) const
-    {
-        if (!item || !item->data) return QModelIndex();
-        if (item->data->path == path) {
-            return createIndex(item->rowInParent, 0, item);
-        }
-        for (const auto& ch : item->children) {
-            const QModelIndex hit = findPathRecursive(ch.get(), path);
-            if (hit.isValid()) return hit;
-        }
-        return QModelIndex();
-    }
-
-    void collectExpandRec(TreeItem* item, QVector<QModelIndex>* out) const
-    {
-        if (!item || !item->data) return;
-        if (item->data->status != semantic::DiffStatus::Equal && !item->children.empty()) {
-            out->append(createIndex(item->rowInParent, 0, item));
-            for (const auto& ch : item->children) {
-                collectExpandRec(ch.get(), out);
-            }
-        }
-    }
-
-    std::unique_ptr<TreeItem> root_;
-    bool dark_ = false;
-};
 
 StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     : QWidget(parent)
@@ -344,6 +63,17 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     formatBadge_->setObjectName(QStringLiteral("structuredTreeFormatBadge"));
     formatBadge_->setProperty("statusPill", true);
     tb->addWidget(formatBadge_);
+
+    yamlDocCombo_ = new QComboBox(toolbar);
+    yamlDocCombo_->setObjectName(QStringLiteral("structuredYamlDocCombo"));
+    yamlDocCombo_->setToolTip(zh("切换多文档 YAML 中的当前文档槽位"));
+    yamlDocCombo_->setMinimumWidth(140);
+    yamlDocCombo_->setMaximumWidth(260);
+    yamlDocCombo_->hide();
+    connect(yamlDocCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int idx) {
+        if (idx >= 0) selectYamlDoc(idx);
+    });
+    tb->addWidget(yamlDocCombo_);
 
     summaryLabel_ = new QLabel(zh("未加载"), toolbar);
     summaryLabel_->setObjectName(QStringLiteral("structuredTreeSummary"));
@@ -415,7 +145,7 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     mergeL2RBtn_->setObjectName(QStringLiteral("structuredMergeL2RBtn"));
     mergeL2RBtn_->setText(zh("A→B"));
     mergeL2RBtn_->setAutoRaise(true);
-    mergeL2RBtn_->setToolTip(zh("将选中节点或子树从左侧合并到右侧"));
+    mergeL2RBtn_->setToolTip(zh("将选中节点或子树（支持多选）从左侧合并到右侧"));
     connect(mergeL2RBtn_, &QToolButton::clicked, this, [this]() { mergeSelected(true); });
     tb->addWidget(mergeL2RBtn_);
 
@@ -423,7 +153,7 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     mergeR2LBtn_->setObjectName(QStringLiteral("structuredMergeR2LBtn"));
     mergeR2LBtn_->setText(zh("B→A"));
     mergeR2LBtn_->setAutoRaise(true);
-    mergeR2LBtn_->setToolTip(zh("将选中节点或子树从右侧合并到左侧"));
+    mergeR2LBtn_->setToolTip(zh("将选中节点或子树（支持多选）从右侧合并到左侧"));
     connect(mergeR2LBtn_, &QToolButton::clicked, this, [this]() { mergeSelected(false); });
     tb->addWidget(mergeR2LBtn_);
 
@@ -478,7 +208,7 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     treeView_->setUniformRowHeights(true);
     treeView_->setAlternatingRowColors(false);
     treeView_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    treeView_->setSelectionMode(QAbstractItemView::SingleSelection);
+    treeView_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     treeView_->setAllColumnsShowFocus(true);
     treeView_->setContextMenuPolicy(Qt::CustomContextMenu);
     treeView_->header()->setStretchLastSection(false);
@@ -492,6 +222,8 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     treeView_->setColumnWidth(4, 72);
     connect(treeView_, &QWidget::customContextMenuRequested,
             this, &StructuredTreePanel::showContextMenu);
+    connect(treeView_->selectionModel(), &QItemSelectionModel::selectionChanged,
+            this, [this](const QItemSelection&, const QItemSelection&) { updateSelectionDetails(); });
     connect(treeView_->selectionModel(), &QItemSelectionModel::currentRowChanged,
             this, [this](const QModelIndex&, const QModelIndex&) { updateSelectionDetails(); });
     rootLayout->addWidget(treeView_, 1);
@@ -506,7 +238,7 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     pathEdit_ = new QLineEdit(pathBar);
     pathEdit_->setObjectName(QStringLiteral("structuredSelectedPath"));
     pathEdit_->setReadOnly(true);
-    pathEdit_->setPlaceholderText(zh("选中任意节点以查看 JSONPath / XPath"));
+    pathEdit_->setPlaceholderText(zh("选中任意节点以查看 JSONPath / XPath（支持 Ctrl/Shift 多选合并）"));
     copyPathBtn_ = new QPushButton(zh("复制路径"), pathBar);
     copyPathBtn_->setObjectName(QStringLiteral("structuredCopyPathBtn"));
     copyPathBtn_->setProperty("compactAction", true);
@@ -543,12 +275,142 @@ void StructuredTreePanel::applyThemePalette()
     errorBanner_->setStyleSheet(dark
         ? QStringLiteral("background:#4a2b2c;color:#ffd0d0;border-bottom:1px solid #6b383a;")
         : QStringLiteral("background:#fff1f0;color:#a8071a;border-bottom:1px solid #ffa39e;"));
-    // Keep selection highlight translucent so diff tint stays legible
     treeView_->setStyleSheet(dark
         ? QStringLiteral("QTreeView::item { height: 24px; } "
                          "QTreeView::item:selected { background: rgba(76, 154, 255, 0.34); color: #ffffff; }")
         : QStringLiteral("QTreeView::item { height: 24px; } "
                          "QTreeView::item:selected { background: rgba(0, 120, 212, 0.20); color: #111111; }"));
+}
+
+void StructuredTreePanel::updateYamlDocCombo()
+{
+    if (!yamlDocCombo_) return;
+    QSignalBlocker blocker(yamlDocCombo_);
+    yamlDocCombo_->clear();
+    const bool multi = leftYamlMulti_ || rightYamlMulti_;
+    if (!multi || format_ != textcompare::StructuredFormat::Yaml) {
+        yamlDocCombo_->hide();
+        return;
+    }
+    const int count = qMax(leftYamlSlices_.size(), rightYamlSlices_.size());
+    for (int i = 0; i < count; ++i) {
+        QString label;
+        if (i < leftYamlSlices_.size() && !leftYamlSlices_.at(i).label.isEmpty()) {
+            label = leftYamlSlices_.at(i).label;
+        } else if (i < rightYamlSlices_.size() && !rightYamlSlices_.at(i).label.isEmpty()) {
+            label = rightYamlSlices_.at(i).label;
+        } else {
+            label = zh("文档 %1").arg(i + 1);
+        }
+        const bool hasL = (i < leftYamlSlices_.size());
+        const bool hasR = (i < rightYamlSlices_.size());
+        if (hasL && !hasR) label += zh(" (仅左)");
+        else if (!hasL && hasR) label += zh(" (仅右)");
+        yamlDocCombo_->addItem(label);
+    }
+    yamlDocCombo_->setCurrentIndex(qBound(0, activeYamlDocIdx_, qMax(0, count - 1)));
+    yamlDocCombo_->show();
+}
+
+void StructuredTreePanel::commitActiveYamlSlot(bool rightSide)
+{
+    auto& slices = rightSide ? rightYamlSlices_ : leftYamlSlices_;
+    const bool isMulti = rightSide ? rightYamlMulti_ : leftYamlMulti_;
+    if (!isMulti || format_ != textcompare::StructuredFormat::Yaml || activeYamlDocIdx_ < 0) {
+        return;
+    }
+    const QString& origSlotText = rightSide ? origRightText_ : origLeftText_;
+    const semantic::Document& origSlotDoc = rightSide ? origRightDoc_ : origLeftDoc_;
+    const semantic::Document& curDoc = rightSide ? rightDoc_ : leftDoc_;
+    if (!curDoc.ok) return;
+
+    const semantic::DiffResult slotDiff = semantic::diffDocuments(origSlotDoc, curDoc);
+    if (origSlotDoc.ok && slotDiff.ok && slotDiff.totalLeafDiffs == 0) {
+        return; // Untouched slot keeps original bytes verbatim
+    }
+    QString updated;
+    if (!semantic::patchDocumentText(origSlotText, origSlotDoc, curDoc, &updated)) {
+        return;
+    }
+    if (updated.endsWith(QStringLiteral("\r\n"))) updated.chop(2);
+    else if (updated.endsWith(QLatin1Char('\n'))) updated.chop(1);
+
+    if (activeYamlDocIdx_ < slices.size()) {
+        slices[activeYamlDocIdx_].rawText = updated;
+    } else if (!slices.isEmpty()) {
+        semantic::YamlDocSlice appended;
+        appended.index = slices.size();
+        appended.rawText = updated;
+        appended.hasExplicitStart = true;
+        appended.hasTrailingNewline = true;
+        slices.append(std::move(appended));
+    }
+}
+
+bool StructuredTreePanel::loadActiveYamlSlot()
+{
+    const QString leftSlot = (activeYamlDocIdx_ < leftYamlSlices_.size())
+        ? leftYamlSlices_.at(activeYamlDocIdx_).rawText
+        : QString();
+    const QString rightSlot = (activeYamlDocIdx_ < rightYamlSlices_.size())
+        ? rightYamlSlices_.at(activeYamlDocIdx_).rawText
+        : QString();
+    origLeftText_ = leftSlot;
+    origRightText_ = rightSlot;
+    undoStack_.clear();
+    redoStack_.clear();
+    currentDiffIdx_ = -1;
+    diffResult_ = semantic::DiffResult();
+    diffPaths_.clear();
+
+    const bool okL = leftSlot.trimmed().isEmpty()
+        ? (leftDoc_ = semantic::Document{textcompare::StructuredFormat::Yaml, true, QString(),
+                                         semantic::Node{semantic::Node::Object}, false, QString(), false}, true)
+        : semantic::parseDocument(leftSlot, format_, &leftDoc_);
+    const bool okR = rightSlot.trimmed().isEmpty()
+        ? (rightDoc_ = semantic::Document{textcompare::StructuredFormat::Yaml, true, QString(),
+                                          semantic::Node{semantic::Node::Object}, false, QString(), false}, true)
+        : semantic::parseDocument(rightSlot, format_, &rightDoc_);
+    origLeftDoc_ = leftDoc_;
+    origRightDoc_ = rightDoc_;
+
+    if (!okL || !okR) {
+        QString msg;
+        if (!okL) msg = zh("左侧文档 %1 解析失败：%2").arg(activeYamlDocIdx_ + 1).arg(leftDoc_.error);
+        if (!okR) {
+            if (!msg.isEmpty()) msg.append(zh("；"));
+            msg.append(zh("右侧文档 %1 解析失败：%2").arg(activeYamlDocIdx_ + 1).arg(rightDoc_.error));
+        }
+        errorBanner_->setText(msg);
+        errorBanner_->show();
+        model_->setSource(nullptr, filterMode_, searchEdit_->text());
+        updateSummaryAndButtons();
+        return false;
+    }
+
+    errorBanner_->hide();
+    rebuildDiff(true);
+    return true;
+}
+
+bool StructuredTreePanel::selectYamlDoc(int index)
+{
+    if (format_ != textcompare::StructuredFormat::Yaml || (!leftYamlMulti_ && !rightYamlMulti_)) {
+        return false;
+    }
+    const int count = qMax(leftYamlSlices_.size(), rightYamlSlices_.size());
+    if (index < 0 || index >= count || index == activeYamlDocIdx_) return false;
+
+    if (leftDirty_) commitActiveYamlSlot(false);
+    if (rightDirty_) commitActiveYamlSlot(true);
+    activeYamlDocIdx_ = index;
+    if (yamlDocCombo_ && yamlDocCombo_->currentIndex() != index) {
+        QSignalBlocker b(yamlDocCombo_);
+        yamlDocCombo_->setCurrentIndex(index);
+    }
+    const bool ok = loadActiveYamlSlot();
+    emit statusMessage(zh("已切换到 YAML %1 / %2").arg(index + 1).arg(count));
+    return ok;
 }
 
 bool StructuredTreePanel::loadTexts(const QString& leftText,
@@ -572,8 +434,14 @@ bool StructuredTreePanel::loadTexts(const QString& leftText,
     currentDiffIdx_ = -1;
     diffResult_ = semantic::DiffResult();
     diffPaths_.clear();
+    leftYamlSlices_.clear();
+    rightYamlSlices_.clear();
+    leftYamlMulti_ = false;
+    rightYamlMulti_ = false;
+    activeYamlDocIdx_ = 0;
 
     if (eff == textcompare::StructuredFormat::None) {
+        updateYamlDocCombo();
         errorBanner_->setText(zh("当前文件不是支持的 JSON / YAML / TOML / XML / INI 结构化格式，请在高级规则中手动指定格式或切回纯文本视图。"));
         errorBanner_->show();
         formatBadge_->setText(zh("不支持"));
@@ -584,8 +452,28 @@ bool StructuredTreePanel::loadTexts(const QString& leftText,
     }
 
     formatBadge_->setText(formatShortName(eff));
+
+    if (eff == textcompare::StructuredFormat::Yaml) {
+        semantic::splitYamlDocuments(leftText, &leftYamlSlices_);
+        semantic::splitYamlDocuments(rightText, &rightYamlSlices_);
+        leftYamlMulti_ = (leftYamlSlices_.size() > 1);
+        rightYamlMulti_ = (rightYamlSlices_.size() > 1);
+        if (leftYamlMulti_ || rightYamlMulti_) {
+            updateYamlDocCombo();
+            const bool ok = loadActiveYamlSlot();
+            emit dirtyChanged(false, false);
+            return ok;
+        }
+    }
+    updateYamlDocCombo();
+
+    origLeftText_ = leftText;
+    origRightText_ = rightText;
     const bool okL = semantic::parseDocument(leftText, eff, &leftDoc_);
     const bool okR = semantic::parseDocument(rightText, eff, &rightDoc_);
+    origLeftDoc_ = leftDoc_;
+    origRightDoc_ = rightDoc_;
+
     if (!okL || !okR) {
         QString msg;
         if (!okL) msg = zh("左侧解析失败：") + leftDoc_.error;
@@ -610,15 +498,25 @@ bool StructuredTreePanel::loadTexts(const QString& leftText,
 void StructuredTreePanel::clear()
 {
     format_ = textcompare::StructuredFormat::None;
+    origLeftText_.clear();
+    origRightText_.clear();
+    origLeftDoc_ = semantic::Document();
+    origRightDoc_ = semantic::Document();
     leftDoc_ = semantic::Document();
     rightDoc_ = semantic::Document();
     diffResult_ = semantic::DiffResult();
     diffPaths_.clear();
+    leftYamlSlices_.clear();
+    rightYamlSlices_.clear();
+    leftYamlMulti_ = false;
+    rightYamlMulti_ = false;
+    activeYamlDocIdx_ = 0;
     undoStack_.clear();
     redoStack_.clear();
     leftDirty_ = false;
     rightDirty_ = false;
     currentDiffIdx_ = -1;
+    updateYamlDocCombo();
     errorBanner_->hide();
     model_->setSource(nullptr, filterMode_, QString());
     pathEdit_->clear();
@@ -627,20 +525,88 @@ void StructuredTreePanel::clear()
 
 void StructuredTreePanel::markSideSaved(bool rightSide)
 {
-    if (rightSide) rightDirty_ = false;
-    else leftDirty_ = false;
+    if (rightSide) {
+        rightDirty_ = false;
+        if (format_ == textcompare::StructuredFormat::Yaml && (leftYamlMulti_ || rightYamlMulti_)) {
+            commitActiveYamlSlot(true);
+        }
+        QString refreshed;
+        if (semantic::patchDocumentText(origRightText_, origRightDoc_, rightDoc_, &refreshed)) {
+            origRightText_ = refreshed;
+            origRightDoc_ = rightDoc_;
+        }
+    } else {
+        leftDirty_ = false;
+        if (format_ == textcompare::StructuredFormat::Yaml && (leftYamlMulti_ || rightYamlMulti_)) {
+            commitActiveYamlSlot(false);
+        }
+        QString refreshed;
+        if (semantic::patchDocumentText(origLeftText_, origLeftDoc_, leftDoc_, &refreshed)) {
+            origLeftText_ = refreshed;
+            origLeftDoc_ = leftDoc_;
+        }
+    }
     updateSummaryAndButtons();
     emit dirtyChanged(leftDirty_, rightDirty_);
 }
 
-bool StructuredTreePanel::serializedText(bool rightSide, QString* out, QString* error) const
+bool StructuredTreePanel::buildSideOutput(bool rightSide,
+                                          bool preferPatch,
+                                          QString* out,
+                                          bool* usedFallback,
+                                          QString* error) const
 {
     const semantic::Document& doc = rightSide ? rightDoc_ : leftDoc_;
     if (!doc.ok) {
         if (error) *error = zh("当前文档未完成结构化解析。");
         return false;
     }
-    return semantic::serializeDocument(doc, out, error);
+    const QString& origText = rightSide ? origRightText_ : origLeftText_;
+    const semantic::Document& origDoc = rightSide ? origRightDoc_ : origLeftDoc_;
+    QString slotOut;
+    bool fallback = false;
+    const bool ok = preferPatch
+        ? semantic::patchDocumentText(origText, origDoc, doc, &slotOut, &fallback, error)
+        : semantic::serializeDocument(doc, &slotOut, error);
+    if (!ok) return false;
+    if (usedFallback) *usedFallback = fallback;
+
+    if (format_ == textcompare::StructuredFormat::Yaml && (leftYamlMulti_ || rightYamlMulti_)) {
+        const auto& slices = rightSide ? rightYamlSlices_ : leftYamlSlices_;
+        if (slices.isEmpty()) {
+            *out = slotOut;
+        } else if (activeYamlDocIdx_ >= slices.size()) {
+            QVector<semantic::YamlDocSlice> copy = slices;
+            QString body = slotOut;
+            if (body.endsWith(QStringLiteral("\r\n"))) body.chop(2);
+            else if (body.endsWith(QLatin1Char('\n'))) body.chop(1);
+            semantic::YamlDocSlice added;
+            added.index = copy.size();
+            added.rawText = body;
+            added.hasExplicitStart = true;
+            added.hasTrailingNewline = true;
+            copy.append(std::move(added));
+            *out = semantic::joinYamlDocumentSlices(copy);
+        } else {
+            *out = semantic::replaceYamlDocumentSlice(slices, activeYamlDocIdx_, slotOut);
+        }
+        return true;
+    }
+    *out = std::move(slotOut);
+    return true;
+}
+
+bool StructuredTreePanel::serializedText(bool rightSide, QString* out, QString* error) const
+{
+    return buildSideOutput(rightSide, false, out, nullptr, error);
+}
+
+bool StructuredTreePanel::patchedText(bool rightSide,
+                                      QString* out,
+                                      bool* usedFallback,
+                                      QString* error) const
+{
+    return buildSideOutput(rightSide, true, out, usedFallback, error);
 }
 
 QString StructuredTreePanel::selectedPath() const
@@ -762,30 +728,75 @@ void StructuredTreePanel::collapseAll()
 bool StructuredTreePanel::mergeSelected(bool leftToRight)
 {
     if (!diffResult_.ok) return false;
-    const semantic::DiffNode* node = model_->nodeForIndex(treeView_->currentIndex());
-    if (!node) {
+    QVector<QVector<semantic::PathStep>> selectedSteps;
+    QString firstPath;
+    const QModelIndexList rows = treeView_->selectionModel()->selectedRows(0);
+    for (const QModelIndex& idx : rows) {
+        const semantic::DiffNode* n = model_->nodeForIndex(idx);
+        if (n) {
+            selectedSteps.append(n->steps);
+            if (firstPath.isEmpty()) firstPath = n->path;
+        }
+    }
+    if (selectedSteps.isEmpty()) {
+        const semantic::DiffNode* cur = model_->nodeForIndex(treeView_->currentIndex());
+        if (cur) {
+            selectedSteps.append(cur->steps);
+            firstPath = cur->path;
+        }
+    }
+    if (selectedSteps.isEmpty()) {
         emit statusMessage(zh("请先在语义树中选中要合并的节点。"));
         return false;
     }
-    const HistoryEntry snapshot{leftDoc_, rightDoc_, leftDirty_, rightDirty_};
+
     semantic::Document& target = leftToRight ? rightDoc_ : leftDoc_;
     const semantic::Document& source = leftToRight ? leftDoc_ : rightDoc_;
-    QString err;
-    if (!semantic::applySubtreeMerge(&target, source, node->steps, &err)) {
-        emit statusMessage(zh("节点合并失败：") + err);
-        return false;
+
+    QVector<QVector<semantic::PathStep>> ordered;
+    semantic::sortMergeStepsSafe(selectedSteps, target, source, &ordered);
+
+    HistoryBatch batch;
+    batch.prevLeftDirty = leftDirty_;
+    batch.prevRightDirty = rightDirty_;
+
+    QString lastErr;
+    int applied = 0;
+    for (const auto& steps : ordered) {
+        PatchOp op;
+        op.onRightSide = leftToRight;
+        op.steps = steps;
+        semantic::captureNodeAtSteps(target, steps, &op.beforeSnap);
+        if (!semantic::applySubtreeMerge(&target, source, steps, &lastErr)) {
+            // Roll back partial batch so state stays atomic
+            for (int r = batch.ops.size() - 1; r >= 0; --r) {
+                const PatchOp& rop = batch.ops.at(r);
+                const bool wasReplace = (rop.beforeSnap.existed && rop.afterSnap.existed);
+                semantic::applyCapturedNode(&target, rop.steps, rop.beforeSnap, wasReplace);
+            }
+            emit statusMessage(zh("节点合并失败：") + lastErr);
+            return false;
+        }
+        semantic::captureNodeAtSteps(target, steps, &op.afterSnap);
+        batch.ops.append(std::move(op));
+        ++applied;
     }
-    undoStack_.append(snapshot);
-    if (undoStack_.size() > 20) undoStack_.removeFirst();
-    redoStack_.clear();
+
     if (leftToRight) rightDirty_ = true;
     else leftDirty_ = true;
+    batch.nextLeftDirty = leftDirty_;
+    batch.nextRightDirty = rightDirty_;
+    undoStack_.append(std::move(batch));
+    if (undoStack_.size() > kMaxUndoBatches) undoStack_.removeFirst();
+    redoStack_.clear();
 
-    const QString mergedPath = node->path;
     rebuildDiff(true);
     emit dirtyChanged(leftDirty_, rightDirty_);
+    const QString label = applied > 1
+        ? zh("%1 个节点").arg(applied)
+        : firstPath;
     emit statusMessage(zh("已将 %1 从%2合并到%3（可点击“撤销”还原，点击“%4”写入磁盘）。")
-                           .arg(mergedPath)
+                           .arg(label)
                            .arg(leftToRight ? zh("左侧") : zh("右侧"))
                            .arg(leftToRight ? zh("右侧") : zh("左侧"))
                            .arg(leftToRight ? zh("保存右") : zh("保存左")));
@@ -795,13 +806,17 @@ bool StructuredTreePanel::mergeSelected(bool leftToRight)
 void StructuredTreePanel::undo()
 {
     if (undoStack_.isEmpty()) return;
-    redoStack_.append(HistoryEntry{leftDoc_, rightDoc_, leftDirty_, rightDirty_});
-    if (redoStack_.size() > 20) redoStack_.removeFirst();
-    HistoryEntry prev = undoStack_.takeLast();
-    leftDoc_ = std::move(prev.leftDoc);
-    rightDoc_ = std::move(prev.rightDoc);
-    leftDirty_ = prev.leftDirty;
-    rightDirty_ = prev.rightDirty;
+    HistoryBatch batch = undoStack_.takeLast();
+    for (int i = batch.ops.size() - 1; i >= 0; --i) {
+        const PatchOp& op = batch.ops.at(i);
+        semantic::Document& target = op.onRightSide ? rightDoc_ : leftDoc_;
+        const bool wasReplace = (op.beforeSnap.existed && op.afterSnap.existed);
+        semantic::applyCapturedNode(&target, op.steps, op.beforeSnap, wasReplace);
+    }
+    leftDirty_ = batch.prevLeftDirty;
+    rightDirty_ = batch.prevRightDirty;
+    redoStack_.append(std::move(batch));
+    if (redoStack_.size() > kMaxUndoBatches) redoStack_.removeFirst();
     rebuildDiff(true);
     emit dirtyChanged(leftDirty_, rightDirty_);
     emit statusMessage(zh("已撤销上一步语义合并操作。"));
@@ -810,13 +825,16 @@ void StructuredTreePanel::undo()
 void StructuredTreePanel::redo()
 {
     if (redoStack_.isEmpty()) return;
-    undoStack_.append(HistoryEntry{leftDoc_, rightDoc_, leftDirty_, rightDirty_});
-    if (undoStack_.size() > 20) undoStack_.removeFirst();
-    HistoryEntry next = redoStack_.takeLast();
-    leftDoc_ = std::move(next.leftDoc);
-    rightDoc_ = std::move(next.rightDoc);
-    leftDirty_ = next.leftDirty;
-    rightDirty_ = next.rightDirty;
+    HistoryBatch batch = redoStack_.takeLast();
+    for (const PatchOp& op : batch.ops) {
+        semantic::Document& target = op.onRightSide ? rightDoc_ : leftDoc_;
+        const bool wasReplace = (op.beforeSnap.existed && op.afterSnap.existed);
+        semantic::applyCapturedNode(&target, op.steps, op.afterSnap, wasReplace);
+    }
+    leftDirty_ = batch.nextLeftDirty;
+    rightDirty_ = batch.nextRightDirty;
+    undoStack_.append(std::move(batch));
+    if (undoStack_.size() > kMaxUndoBatches) undoStack_.removeFirst();
     rebuildDiff(true);
     emit dirtyChanged(leftDirty_, rightDirty_);
     emit statusMessage(zh("已重做语义合并操作。"));
@@ -853,11 +871,17 @@ void StructuredTreePanel::updateSummaryAndButtons()
 
 void StructuredTreePanel::updateSelectionDetails()
 {
+    const int selCount = treeView_->selectionModel()
+        ? treeView_->selectionModel()->selectedRows(0).size() : 0;
     const semantic::DiffNode* node = model_->nodeForIndex(treeView_->currentIndex());
-    const bool hasNode = (node != nullptr && diffResult_.ok);
+    const bool hasNode = ((node != nullptr || selCount > 0) && diffResult_.ok);
     mergeL2RBtn_->setEnabled(hasNode);
     mergeR2LBtn_->setEnabled(hasNode);
-    pathEdit_->setText(node ? node->path : QString());
+    if (selCount > 1) {
+        pathEdit_->setText(zh("已选中 %1 个节点").arg(selCount));
+    } else {
+        pathEdit_->setText(node ? node->path : QString());
+    }
     copyPathBtn_->setEnabled(node != nullptr && !node->path.isEmpty());
 }
 
@@ -874,16 +898,23 @@ void StructuredTreePanel::showContextMenu(const QPoint& pos)
 {
     const QModelIndex idx = treeView_->indexAt(pos);
     if (!idx.isValid()) return;
-    treeView_->setCurrentIndex(idx);
+    if (!treeView_->selectionModel()->isRowSelected(idx.row(), idx.parent())) {
+        treeView_->setCurrentIndex(idx);
+    }
     const semantic::DiffNode* node = model_->nodeForIndex(idx);
     if (!node) return;
+    const int selCount = treeView_->selectionModel()->selectedRows(0).size();
 
     QMenu menu(this);
-    QAction* actL2R = menu.addAction(zh("将当前节点/子树合并到右侧 (A→B)"));
+    QAction* actL2R = menu.addAction(selCount > 1
+        ? zh("将选中的 %1 个节点合并到右侧 (A→B)").arg(selCount)
+        : zh("将当前节点/子树合并到右侧 (A→B)"));
     actL2R->setEnabled(diffResult_.ok);
     connect(actL2R, &QAction::triggered, this, [this]() { mergeSelected(true); });
 
-    QAction* actR2L = menu.addAction(zh("将当前节点/子树合并到左侧 (B→A)"));
+    QAction* actR2L = menu.addAction(selCount > 1
+        ? zh("将选中的 %1 个节点合并到左侧 (B→A)").arg(selCount)
+        : zh("将当前节点/子树合并到左侧 (B→A)"));
     actR2L->setEnabled(diffResult_.ok);
     connect(actR2L, &QAction::triggered, this, [this]() { mergeSelected(false); });
 
