@@ -1124,7 +1124,10 @@ bool readZipEntryData(QFile& zipFile,
         if (error) *error = text("无法定位压缩包条目数据。");
         return false;
     }
-    if (entry.compressedSize > kMaxSignedOffset) {
+    constexpr quint64 kMaxZlibIn = static_cast<quint64>((std::numeric_limits<uInt>::max)());
+    const quint64 compCap = (maxBytes > 0 && maxBytes <= kMaxZlibIn - 1024ull * 1024ull)
+        ? (maxBytes + 1024ull * 1024ull) : kMaxZlibIn;
+    if (entry.compressedSize > kMaxSignedOffset || entry.compressedSize > compCap) {
         if (error) *error = text("压缩包条目数据大小超出安全上限。");
         return false;
     }
@@ -1139,44 +1142,51 @@ bool readZipEntryData(QFile& zipFile,
             return false;
         }
         *plainBytesOut = compData;
-        return true;
-    }
-    if (entry.uncompressedSize == 0 && compData.isEmpty()) {
-        return true;
-    }
-    z_stream zs{};
-    if (inflateInit2(&zs, -MAX_WBITS) != Z_OK) {
-        if (error) *error = text("初始化解压器失败。");
-        return false;
-    }
-    zs.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(compData.constData()));
-    zs.avail_in = static_cast<uInt>(compData.size());
-    if (entry.uncompressedSize > 0 && entry.uncompressedSize <= 64ull * 1024ull * 1024ull) {
-        plainBytesOut->reserve(static_cast<int>(entry.uncompressedSize));
-    }
-    QByteArray chunk(65536, Qt::Uninitialized);
-    int rc = Z_OK;
-    while (rc == Z_OK) {
-        zs.next_out = reinterpret_cast<Bytef*>(chunk.data());
-        zs.avail_out = static_cast<uInt>(chunk.size());
-        rc = inflate(&zs, Z_NO_FLUSH);
-        const int produced = chunk.size() - static_cast<int>(zs.avail_out);
-        if (produced > 0) {
-            const quint64 nextSize = static_cast<quint64>(plainBytesOut->size()) + static_cast<quint64>(produced);
-            if (maxBytes > 0 && nextSize > maxBytes) {
-                inflateEnd(&zs);
-                plainBytesOut->clear();
-                if (error) *error = text("压缩包条目超过安全上限（%1 字节）。").arg(maxBytes);
-                return false;
+    } else if (!(entry.uncompressedSize == 0 && compData.isEmpty())) {
+        z_stream zs{};
+        if (inflateInit2(&zs, -MAX_WBITS) != Z_OK) {
+            if (error) *error = text("初始化解压器失败。");
+            return false;
+        }
+        zs.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(compData.constData()));
+        zs.avail_in = static_cast<uInt>(compData.size());
+        if (entry.uncompressedSize > 0 && entry.uncompressedSize <= 64ull * 1024ull * 1024ull) {
+            plainBytesOut->reserve(static_cast<int>(entry.uncompressedSize));
+        }
+        QByteArray chunk(65536, Qt::Uninitialized);
+        int rc = Z_OK;
+        while (rc == Z_OK) {
+            zs.next_out = reinterpret_cast<Bytef*>(chunk.data());
+            zs.avail_out = static_cast<uInt>(chunk.size());
+            rc = inflate(&zs, Z_NO_FLUSH);
+            const int produced = chunk.size() - static_cast<int>(zs.avail_out);
+            if (produced > 0) {
+                const quint64 nextSize = static_cast<quint64>(plainBytesOut->size()) + static_cast<quint64>(produced);
+                if (maxBytes > 0 && nextSize > maxBytes) {
+                    inflateEnd(&zs);
+                    plainBytesOut->clear();
+                    if (error) *error = text("压缩包条目超过安全上限（%1 字节）。").arg(maxBytes);
+                    return false;
+                }
+                plainBytesOut->append(chunk.constData(), produced);
             }
-            plainBytesOut->append(chunk.constData(), produced);
+        }
+        inflateEnd(&zs);
+        if (rc != Z_STREAM_END) {
+            plainBytesOut->clear();
+            if (error) *error = text("提取压缩包条目失败（压缩流已损坏或不受支持）。");
+            return false;
         }
     }
-    inflateEnd(&zs);
-    if (rc != Z_STREAM_END) {
-        plainBytesOut->clear();
-        if (error) *error = text("提取压缩包条目失败（压缩流已损坏或不受支持）。");
-        return false;
+    if (entry.crc32 != 0 || !plainBytesOut->isEmpty()) {
+        const quint32 actualCrc = static_cast<quint32>(calcCrc32(
+            0u, reinterpret_cast<const Bytef*>(plainBytesOut->constData()),
+            static_cast<uInt>(plainBytesOut->size())));
+        if (actualCrc != entry.crc32) {
+            plainBytesOut->clear();
+            if (error) *error = text("提取压缩包条目失败（CRC32 校验不匹配，数据已损坏）。");
+            return false;
+        }
     }
     return true;
 }

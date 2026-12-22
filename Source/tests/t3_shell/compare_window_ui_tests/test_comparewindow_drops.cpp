@@ -1782,6 +1782,12 @@ void WindowTests::readonlyLifecycle()
     mediaPage->setInputPath(true, dummyB);
     mediaPage->findChild<QCheckBox*>(QStringLiteral("mediaDifferencesOnly"))->setChecked(true);
 
+    // Wait for any option-triggered background comparisons to finish before saving a stable workspace.
+    QTRY_VERIFY_WITH_TIMEOUT(
+        !imagePage->busy() && !regPage->busy() && !archivePage->busy()
+            && !execPage->busy() && !mediaPage->busy(),
+        10000);
+
     // 4. Multi-tab workspace save & restore across all 5 read-only viewers.
     const QString workspacePath = dir.filePath(QStringLiteral("readonly.bfcworkspace"));
     QString error;

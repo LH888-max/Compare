@@ -2,7 +2,6 @@
 #include "archiveextract.h"
 #include "archivereport.h"
 #include "textcodec.h"
-#include "textcodec.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -612,6 +611,77 @@ int main(int argc, char* argv[])
                                  && archivecompare::compressionMethodName(14) == QStringLiteral("LZMA")
                                  && archivecompare::compressionMethodName(93) == QStringLiteral("Zstd"),
                              "compressionMethodName should translate numeric ZIP methods to human names");
+    }
+
+    // v7.2.0 audit regressions: ZIP CRC32 verification & forged oversized compressedSize rejection
+    {
+        auto buildStoredZip = [](const QByteArray& name, const QByteArray& payload,
+                                 quint32 declaredCrc, quint32 declaredCompSize, quint32 declaredUncompSize) {
+            QByteArray zip;
+            append32(&zip, 0x04034b50u);
+            append16(&zip, 20);
+            append16(&zip, 0x0800u);
+            append16(&zip, 0);
+            append16(&zip, 0);
+            append16(&zip, 0);
+            append32(&zip, declaredCrc);
+            append32(&zip, declaredCompSize);
+            append32(&zip, declaredUncompSize);
+            append16(&zip, static_cast<quint16>(name.size()));
+            append16(&zip, 0);
+            zip += name;
+            zip += payload;
+            const quint32 cdOffset = static_cast<quint32>(zip.size());
+            QByteArray cd;
+            append32(&cd, 0x02014b50u);
+            append16(&cd, 20);
+            append16(&cd, 20);
+            append16(&cd, 0x0800u);
+            append16(&cd, 0);
+            append16(&cd, 0);
+            append16(&cd, 0);
+            append32(&cd, declaredCrc);
+            append32(&cd, declaredCompSize);
+            append32(&cd, declaredUncompSize);
+            append16(&cd, static_cast<quint16>(name.size()));
+            append16(&cd, 0);
+            append16(&cd, 0);
+            append16(&cd, 0);
+            append16(&cd, 0);
+            append32(&cd, 0);
+            append32(&cd, 0);
+            cd += name;
+            zip += cd;
+            append32(&zip, 0x06054b50u);
+            append16(&zip, 0);
+            append16(&zip, 0);
+            append16(&zip, 1);
+            append16(&zip, 1);
+            append32(&zip, static_cast<quint32>(cd.size()));
+            append32(&zip, cdOffset);
+            append16(&zip, 0);
+            return zip;
+        };
+
+        const QString badCrcZip = directory.filePath(QStringLiteral("bad_crc.zip"));
+        const QString badCrcOut = directory.filePath(QStringLiteral("bad_crc_out.txt"));
+        failures += !require(writeFile(badCrcZip, buildStoredZip("note.txt", "hello world", 0xdeadbeefu, 11, 11)),
+                             "corrupted CRC32 ZIP fixture should be written");
+        QString err;
+        failures += !require(!archivecompare::extractEntry(badCrcZip, QStringLiteral("note.txt"), badCrcOut, 1024 * 1024, &err)
+                                 && err.contains(QStringLiteral("CRC32"))
+                                 && !QFileInfo::exists(badCrcOut),
+                             "extractEntry must reject STORED ZIP entry with mismatched CRC32");
+
+        const QString forgedCompZip = directory.filePath(QStringLiteral("forged_comp.zip"));
+        const QString forgedCompOut = directory.filePath(QStringLiteral("forged_comp_out.txt"));
+        failures += !require(writeFile(forgedCompZip, buildStoredZip("bomb.txt", "tiny", 0x12345678u, 50u * 1024u * 1024u, 4)),
+                             "forged compressedSize ZIP fixture should be written");
+        err.clear();
+        failures += !require(!archivecompare::extractEntry(forgedCompZip, QStringLiteral("bomb.txt"), forgedCompOut, 1024 * 1024, &err)
+                                 && err.contains(QString::fromUtf8("安全上限"))
+                                 && !QFileInfo::exists(forgedCompOut),
+                             "extractEntry must reject forged oversized compressedSize before reading");
     }
 
     if (failures == 0) {

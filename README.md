@@ -58,7 +58,7 @@ Compare 面向本地文件和文件夹工作流，提供双栏比较、差异导
 
 - [正式构建信息](Source/release/v7.2.0/BUILD_INFO.txt)
 - [正式发布与验收清单](Source/release/v7.2.0/TASK_CHECKLIST.md)
-- [本版发行说明](Source/release/v7.1.0/README.md) · [完整更新日志](CHANGELOG.md)
+- [本版发行说明](Source/release/v7.2.0/README.md) · [完整更新日志](CHANGELOG.md)
 - [开源许可证（GPLv3）](LICENSE) · [贡献指南](CONTRIBUTING.md)
 
 ## 相关文档

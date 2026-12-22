@@ -225,7 +225,7 @@ add_library(bfc_algorithms STATIC
 target_compile_options(bfc_algorithms PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
 target_link_libraries(bfc_algorithms
     PUBLIC bfc_io Qt6::Gui
-    PRIVATE Qt6::Core5Compat Qt6::GuiPrivate Qt6::ZlibPrivate version crypt32
+    PRIVATE Qt6::ZlibPrivate version crypt32
 )
 
 # --- Layer 3: bfc_execution (task lifecycle, cancellation, workers, sinks) ---
@@ -298,7 +298,7 @@ add_library(bfc_infrastructure STATIC
 target_compile_options(bfc_infrastructure PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
 target_link_libraries(bfc_infrastructure
     PUBLIC bfc_execution
-    PRIVATE bfc_qxlsx Qt6::Core5Compat advapi32
+    PRIVATE bfc_qxlsx advapi32
 )
 
 # --- Layer 5: bfc_application (headless CLI & workflow orchestration) ---
