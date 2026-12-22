@@ -1,6 +1,6 @@
-# Compare 对比大师 — 迭代路线图（v6.7.0–v7.1.0）
+# Compare 对比大师 — 迭代路线图（v6.7.0–v7.2.0）
 
-更新日期：2026-12-21 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前正式基线：**v7.1.0**（构建号 `20261221_193500`，Tag `v7.1.0`） · 工程规则：[AGENTS.md](AGENTS.md) · 完整历史变更见 [CHANGELOG.md](CHANGELOG.md)
+更新日期：2026-12-22 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前正式基线：**v7.2.0**（构建号 `20261222_152000`，Tag `v7.2.0`） · 工程规则：[AGENTS.md](AGENTS.md) · 完整历史变更见 [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
@@ -77,6 +77,20 @@
 | **v7.1.0-3** | **视觉 QA P2 清零与细节打磨**<br/>`bfc_ui_table` / `bfc_ui_viewers` / `bfc_ui_text` / `bfc_infrastructure` | JSONL/SQLite 动态底部编辑提示、多表页签彩色差异圆点、归档状态栏格式准确文案（去 `.tar.gz` 下 `ZIP CRC32`）、展开归档提取按钮防省略号、可选紧凑文本元信息条、Windows 会话文件夹/置顶键路径归一化哈希。 | L1（`table`+`viewers`+`text`） | 已完成本地提交（58/58 CTest + `RevertCheck` + 15/15 真实样本全绿） |
 | **v7.1.0-4** | **全量验收与 `v7.1.0` L2 发版**<br/>全模块 L2 | 独立对抗审查（2 P0 + 5 P1 + 7 P2 清零）+ 全库真实样本回归 + 25/25 长稳压测 + 100%/150% 物理实窗与 BC5 `/solo` 对照 + 空树清洁构建、`gate.ps1 -Mode Full`（58/58）、`RevertCheck`、Inno Setup 封包、clean-PATH 验机、合并 `main` 打 Tag `v7.1.0` 推双远端。 | L2 | 已完成（L2 门禁 58/58、351 生产文件 `<=1200`、双 P0 `RevertCheck`、真实样本与实窗/BC5 对照与正式封包全绿） |
 
+### v7.2.0 — 架构健康、编译期防线与全仓“真·0 残留”彻底清零（冻结新功能，L1×6 → L2，已完成）
+
+> 战略定位：**冻结一切新功能，一次性彻底清零 `v7.1.0` 首席架构师全仓审计暴露的全部 6 类系统性技术债与全部 7 个历史大类（合计 32,790 行），不留任何 `DELETE_IN` 尾巴与门禁豁免。交付底线：全仓生产文件 `≤ 1,200` 行（含 QML/原生 DLL）、全仓单类聚合 `≤ 2,500` 行、全仓 `.h ≤ 300` 行、11/11 嵌入式工作流页 100% 继承 `QWidget`、全仓 0 门禁豁免、0 Qt 私有 ZIP 头依赖**。
+
+| 批次 | 主题与模块归属 | 核心交付（先锁门禁防反弹，再逐类彻底清零并实时下调棘轮） | 门禁 | 状态 |
+| --- | --- | --- | --- | --- |
+| **v7.2.0-1** | **门禁全覆盖、编译期防线与入口卫生**<br/>`CMakeLists.txt` / `legacy_guards.cmake` / `ci.yml` / `compare_app` / `kit` | ① **补齐门禁与 CI 盲区**（经维护者授权）：将 `compare_app/`（含 `.qml`）与 `shell_ext/` 纳入行数与红线守卫，CI 增加 `guard_selftest/*.txt` SHA-256 校验，建立 7 个历史大类的类聚合行数只降不升棘轮（每清零一个即下调归零）；<br/>② **超线与入口卫生**：拆分 `ModernNavigation.qml`（1,539 行）为独立 QML 子组件；修 `main.cpp` 改走 `settingsstore::open()` 与 RAII 互斥锁句柄；清理 `.gitignore` 脏改动；<br/>③ **编译期防线**：在核心层与全库逐步启用 MSVC `/W4` + 关键 `/we4062`（漏枚举）/`/we4267`（64→32 位截断）/`/we4834`（丢弃 `[[nodiscard]]`）并清零告警。 | L1（底座全量 + QmlLint + `RevertCheck`） | 已完成 |
+| **v7.2.0-2** | **并发/资源安全底座加固 + 崩溃现场捕获 + T1 ASan**<br/>`bfc_io` / `bfc_algorithms` / `bfc_execution` / `bfc_infrastructure` | ① **线程与 OS 句柄 100% RAII**：`foldercomparer.cpp` & `foldercomparer_parallel.cpp` 裸 `std::thread` 升级为 C++20 `std::jthread`；新增 `ScopedWinHandle` / `ScopedRegKey` 收口 `filecomparer`/`folderoperation`/`regsnapshot`/`main.cpp` 裸句柄；<br/>② **加固 `AsyncTaskHost`**：跨槽 `emit` 前后加 `QPointer<AsyncTaskHost>` 防对象销毁/重入，内建 33ms 进度上报底座节流防热循环打爆主线程事件队列；<br/>③ **崩溃可取证 + 动态体检**：新增轻量级本地原生 `MiniDump` 异常捕获模块（写入诊断目录）；以 MSVC `/fsanitize=address`（ASan）跑通全量 T1 无 UI 核心解析器单测并清零越界/UAF 隐患。 | L1（核心+执行层 CTest + ASan + 并发/高频进度压测 + `RevertCheck`） | 已完成 |
+| **v7.2.0-3** | **头文件实现清零、拆胖接口 + `CompareWindow` 彻底清零**<br/>`bfc_ui_kit` / `bfc_ui_viewers` / `bfc_ui_image` / `bfc_shell` | ① **消灭头文件塞实现**：将 `executablecomparedialog_model.h`（472 行）、`archivecomparedialog_model.h`（413 行）、`registrycomparedialog_model.h`（262 行）、`imagecomparedialog_layout.h`（258 行）全部拆为正规 `.h + .cpp` 并显式登记进 `CMakeLists.txt`；<br/>② **拆分 `IWorkflowPage` 胖接口（ISP）**：公共基类仅保留全员通用契约，抽离可选能力接口（`IFolderChildHost` / `IMergeWorkflowPage` / `IOffsetJumpPage`）；<br/>③ **`CompareWindow`（4,910 行 → `≤ 2,000` 行，`.h ≤ 300` 行）彻底清零**：剥离独立 `TabSessionCoordinator`、`DropNavigationRouter`、`FolderChildNavigator`、`WindowShortcutBinder`，还原真正薄宿主并锁死棘轮。 | L1（底座+`shell`+`viewers`+`image` 全量 CTest + 100%/150% 实窗验图） | 已完成 |
+| **v7.2.0-4** | **`TextCompareDialog` + `TextMergeDialog` 彻底清零**<br/>`bfc_ui_text` | ① **`TextCompareDialog`（8,447 行 → `≤ 2,500` 行，`.h ≤ 300` 行）彻底清零**：剥离拥有独立状态的正规子控制器/子面板（文本会话序列化器、实时编辑与撤销控制器、行内差异与预览渲染控制器、结构化语义桥接控制器、后台比较任务调度器），彻底消灭 11 文件横向切片假拆分；<br/>② **`TextMergeDialog`（3,513 行 → `≤ 2,500` 行，`.h ≤ 300` 行）彻底清零**：剥离合并操作/导航与状态同步控制器；完成后同步下调两类门禁棘轮。 | L1（`text` T1+T2+T3 CTest + `_real_samples/02_text` & `03_text_merge` + 100%/150% 实窗验图） | 已完成 |
+| **v7.2.0-5** | **`FolderCompareDialog` 彻底清零**<br/>`bfc_ui_folder` | ① **`FolderCompareDialog`（5,304 行 → `≤ 2,500` 行，`.h ≤ 300` 行）彻底清零**：剥离树形模型/展示控制器、右键菜单与文件操作执行器、对齐覆盖/同步面板协调器与会话存取器；完成后同步下调门禁棘轮。 | L1（`folder` T1+T2+T3 CTest + `_real_samples/04_folder` & `05_folder_merge` + 100%/150% 实窗验图） | 已完成 |
+| **v7.2.0-6** | **剩余 3 大类彻底清零 + 全 11 页 `QDialog → QWidget` 归位**<br/>`bfc_ui_binary` / `bfc_ui_table` / `bfc_ui_image` / 全 UI 模块 | ① **`BinaryComparePage`（4,168 行 → `≤ 2,500` 行）**、**`TableCompareDialog`（3,439 行 → `≤ 2,500` 行，消除 1,194 行贴线）**、**`ImageCompareDialog`（3,009 行 → `≤ 2,500` 行）**全部完成真器官剥离与 `.h ≤ 300` 行收口，全仓类聚合行数棘轮彻底归零（0 豁免）；<br/>② **全 11 类嵌入式工作流页 100% 统一继承 `QWidget`**（10 个历史 `QDialog` 嵌入式页全部完成迁移，仅独立弹窗保留 `QDialog`），验证 Esc/焦点/快捷键/会话无回归。 | L1（全量 CTest + 受影响真实样本 + 全 11 页 100%/150% 实窗验图） | 已完成 |
+| **v7.2.0-7** | **测试反假绿瘦身、脱 Qt 私有头、脏样本库与全仓 0 豁免 L2 发版**<br/>`tests/` / `src/` / `_real_samples/` / 全模块 L2 | ① **测试体系加固**：修复 `verifyWorkflowPageContract` 对 `bfcZoomTarget` 缺失的静默跳过（显式 `expectZoomable` 契约）；清零 `QTest::qWaitFor` 丢返回值；拆分 `test_textcomparedialog.cpp`（3,907 行）为专题文件；重命名历史残留 `test_texteditdialog`；为 `atomicdocumentwriter` / `structured_diff` / `sqlite_table_adapter` / `document_extractor` 补独立 T1 单测；<br/>② **脱 Qt 私有头与防腐层隔离**：复用自研 ZIP 解析能力替换 `archivecomparer`/`archiveextract`/`document_extractor` 中的 `<private/qzipreader_p.h>`，将 `QTextCodec` 统一收敛在 `textcodec.cpp` 内部（移除 `mediacomparer.cpp` 直接依赖）；<br/>③ **显式边界脏样本库 + 0 豁免 L2 收官**：在 `_real_samples/` 建立 `00_malformed_edge/`（0 字节、截断包、损坏 SQLite、非法 UTF-8、锁定文件），完成空树清洁构建、全量 CTest、`gate.ps1 -Mode Full & RevertCheck`、全库真实样本与 100%/150% 实窗/BC5 双边复验、Inno Setup 封包、clean-PATH 验机与双远端发布。 | L2 全量门禁 + `RevertCheck` + clean-PATH 验机 | 已完成（L2 门禁 62/62、390 生产文件 `<=1200`、185 头文件 `<=300`、0 豁免、`RevertCheck`、16/16 脏样本、12/12 CLI 与 22/22 实窗 + BC5 对照全绿） |
+
 ---
 
 ## 3. 已完成里程碑索引（详述见 [CHANGELOG.md](CHANGELOG.md)）
@@ -97,6 +111,7 @@
 | **v6.9.0** | `v6.9.0` | 文件夹对齐覆盖/批量 Touch、外部文件转换器、26 语言词法与正则捕获组替换、Git/IDE 一键集成、`@script.txt` 2.0、`.bfcconfig` 便携配置包、表格固定宽度/剪贴板直比与 50 万行超大 CSV 提速 | 已发布 |
 | **v7.0.0** | `v7.0.0` | 文本 18px 中央分隔条与就地详情词级采纳、原子可写 TAR/TAR.GZ、原生结构化树形语义对比（JSON/YAML/TOML/XML/INI）、JSONL/SQLite 现代格式、交互式 HTML 报告 2.0 与多级会话分组树 | 已发布 |
 | **v7.1.0** | `v7.1.0` | 注释/格式保留语义回写、多文档 YAML 槽位切换/保存、增量快照 100 步撤销重做、SQLite 长连接与整库 DDL `结构差异`、宽表差异列跳转、动态编辑提示、2× HiDPI 彩色页签圆点、归档格式准确状态栏、紧凑文本元信息开关与 Windows 会话键归一化 | 已发布 |
+| **v7.2.0** | `v7.2.0` | 全仓架构与技术债彻底清零：核心层 MSVC `/W4` 防线、`std::jthread` + OS 句柄 RAII、`MiniDump`、T1 ASan、7 大历史类（32,790 → 9,995 行）全部 `<= 2,500`、11/11 嵌入式页 `QWidget`、18/18 棘轮归零、脱自研 Qt 私有 ZIP 与 `QTextCodec` 收口、补齐 4 项 T1 单测与 `00_malformed_edge/` 脏样本集 | 已发布 |
 
 ---
 

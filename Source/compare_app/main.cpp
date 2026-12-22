@@ -1,7 +1,10 @@
 #include "comparewindow.h"
 #include "appversion.h"
 #include "commandline.h"
+#include "crashdump.h"
 #include "explorerintegration.h"
+#include "settingsstore.h"
+#include "winhandle.h"
 #include "workflowux.h"
 
 #include <QApplication>
@@ -10,12 +13,10 @@
 #include <QIODevice>
 #include <QLibraryInfo>
 #include <QMessageBox>
-#include <QSettings>
 #include <QStringConverter>
 #include <QTextStream>
 #include <QTranslator>
 
-#include <cstdio>
 #include <cstring>
 
 #ifdef Q_OS_WIN
@@ -23,6 +24,22 @@
 #endif
 
 namespace {
+
+#ifdef Q_OS_WIN
+class ScopedCrashDumpGuard final {
+public:
+    ScopedCrashDumpGuard()
+    {
+        crashdump::installUnhandledExceptionFilter();
+    }
+    ~ScopedCrashDumpGuard()
+    {
+        crashdump::uninstallUnhandledExceptionFilter();
+    }
+    ScopedCrashDumpGuard(const ScopedCrashDumpGuard&) = delete;
+    ScopedCrashDumpGuard& operator=(const ScopedCrashDumpGuard&) = delete;
+};
+#endif
 
 bool hasExplorerOption(int argc, char* argv[])
 {
@@ -52,13 +69,14 @@ int main(int argc, char* argv[])
         return commandline::run(QCoreApplication::arguments(), &output, &errorOutput);
     }
     QApplication app(argc, argv);
-    QApplication::setOrganizationName(QStringLiteral("LiHao"));
-    QApplication::setApplicationName(QStringLiteral("Compare"));
-    QApplication::setApplicationDisplayName(QStringLiteral("Compare"));
+    QApplication::setOrganizationName(QString::fromLatin1(settingsstore::kOrganization));
+    QApplication::setApplicationName(QString::fromLatin1(settingsstore::kApplication));
+    QApplication::setApplicationDisplayName(QString::fromLatin1(settingsstore::kApplication));
     QApplication::setApplicationVersion(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION));
 
 #ifdef Q_OS_WIN
-    HANDLE appMutex = CreateMutexW(nullptr, FALSE, L"CompareAppMutex_7E8E6F2B");
+    const ScopedCrashDumpGuard crashDumpGuard;
+    const winraii::ScopedNamedMutex appMutex(L"CompareAppMutex_7E8E6F2B");
 #endif
 
     QTranslator qtTranslator;
@@ -78,22 +96,14 @@ int main(int argc, char* argv[])
 
     explorerintegration::Result explorerResult;
     if (explorerShellRequest) {
+        {
 #ifdef Q_OS_WIN
-        HANDLE shellMutex = CreateMutexW(nullptr, FALSE, L"CompareShellPairMutex_7E8E6F2B");
-        if (shellMutex) WaitForSingleObject(shellMutex, 3000);
+            const winraii::ScopedNamedMutex shellMutex(L"CompareShellPairMutex_7E8E6F2B", 3000);
 #endif
-        QSettings settings(QSettings::defaultFormat(),
-                           QSettings::UserScope,
-                           QStringLiteral("LiHao"),
-                           QStringLiteral("Compare"));
-        explorerResult = explorerintegration::handleStartupArguments(
-            QCoreApplication::arguments().mid(1), &settings);
-#ifdef Q_OS_WIN
-        if (shellMutex) {
-            ReleaseMutex(shellMutex);
-            CloseHandle(shellMutex);
+            QSettings settings = settingsstore::open();
+            explorerResult = explorerintegration::handleStartupArguments(
+                QCoreApplication::arguments().mid(1), &settings);
         }
-#endif
         if (explorerResult.outcome == explorerintegration::Outcome::Error) {
             QMessageBox::critical(nullptr,
                                   QStringLiteral("资源管理器命令错误"),
@@ -116,11 +126,5 @@ int main(int argc, char* argv[])
         window.openStartupArguments(QCoreApplication::arguments().mid(1));
     }
 
-    const int exitCode = app.exec();
-#ifdef Q_OS_WIN
-    if (appMutex) {
-        CloseHandle(appMutex);
-    }
-#endif
-    return exitCode;
+    return app.exec();
 }

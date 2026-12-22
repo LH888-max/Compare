@@ -1,0 +1,202 @@
+#include "folderbatchrenamedialog.h"
+
+#include "folderrename.h"
+#include "folderresultmodel.h"
+
+#include <QAbstractItemView>
+#include <QCheckBox>
+#include <QColor>
+#include <QComboBox>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPalette>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QTableWidget>
+#include <QVBoxLayout>
+
+using foldercommon::text;
+
+BatchRenameDialog::BatchRenameDialog(const QVector<foldercompare::FolderEntry>& entries,
+                                     bool onRight,
+                                     const QString& leftRoot,
+                                     const QString& rightRoot,
+                                     QWidget* parent)
+    : QDialog(parent),
+      entries_(entries),
+      onRight_(onRight),
+      leftRoot_(leftRoot),
+      rightRoot_(rightRoot)
+{
+    setObjectName(QStringLiteral("batchRenameDialog"));
+    setWindowTitle(onRight ? text("批量重命名右侧文件") : text("批量重命名左侧文件"));
+    resize(720, 480);
+
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(12, 12, 12, 12);
+    root->setSpacing(8);
+
+    auto* form = new QGridLayout();
+    form->setHorizontalSpacing(8);
+    form->setVerticalSpacing(6);
+
+    findEdit_ = new QLineEdit(this);
+    findEdit_->setObjectName(QStringLiteral("batchRenameFind"));
+    findEdit_->setPlaceholderText(text("要查找的文本或正则"));
+    replaceEdit_ = new QLineEdit(this);
+    replaceEdit_->setObjectName(QStringLiteral("batchRenameReplace"));
+    replaceEdit_->setPlaceholderText(text("替换为"));
+    regexCheck_ = new QCheckBox(text("使用正则"), this);
+    regexCheck_->setObjectName(QStringLiteral("batchRenameRegex"));
+    caseCheck_ = new QCheckBox(text("区分大小写"), this);
+    caseCheck_->setObjectName(QStringLiteral("batchRenameCaseSensitive"));
+
+    prefixEdit_ = new QLineEdit(this);
+    prefixEdit_->setObjectName(QStringLiteral("batchRenamePrefix"));
+    prefixEdit_->setPlaceholderText(text("前缀"));
+    suffixEdit_ = new QLineEdit(this);
+    suffixEdit_->setObjectName(QStringLiteral("batchRenameSuffix"));
+    suffixEdit_->setPlaceholderText(text("后缀（扩展名前）"));
+
+    caseCombo_ = new QComboBox(this);
+    caseCombo_->setObjectName(QStringLiteral("batchRenameCase"));
+    caseCombo_->addItems({text("保持大小写"), text("全部小写"), text("全部大写")});
+    includeExtCheck_ = new QCheckBox(text("包含扩展名"), this);
+    includeExtCheck_->setObjectName(QStringLiteral("batchRenameIncludeExt"));
+
+    numberCheck_ = new QCheckBox(text("追加序号"), this);
+    numberCheck_->setObjectName(QStringLiteral("batchRenameNumber"));
+    startSpin_ = new QSpinBox(this);
+    startSpin_->setObjectName(QStringLiteral("batchRenameStart"));
+    startSpin_->setRange(0, 999999);
+    startSpin_->setValue(1);
+    startSpin_->setPrefix(text("起始 "));
+    widthSpin_ = new QSpinBox(this);
+    widthSpin_->setObjectName(QStringLiteral("batchRenameWidth"));
+    widthSpin_->setRange(1, 6);
+    widthSpin_->setValue(3);
+    widthSpin_->setPrefix(text("位数 "));
+
+    form->addWidget(new QLabel(text("查找："), this), 0, 0);
+    form->addWidget(findEdit_, 0, 1);
+    form->addWidget(new QLabel(text("替换："), this), 0, 2);
+    form->addWidget(replaceEdit_, 0, 3);
+    form->addWidget(regexCheck_, 0, 4);
+    form->addWidget(caseCheck_, 0, 5);
+
+    form->addWidget(new QLabel(text("前缀："), this), 1, 0);
+    form->addWidget(prefixEdit_, 1, 1);
+    form->addWidget(new QLabel(text("后缀："), this), 1, 2);
+    form->addWidget(suffixEdit_, 1, 3);
+    form->addWidget(caseCombo_, 1, 4);
+    form->addWidget(includeExtCheck_, 1, 5);
+
+    auto* seqRow = new QHBoxLayout();
+    seqRow->setSpacing(8);
+    seqRow->addWidget(numberCheck_);
+    seqRow->addWidget(startSpin_);
+    seqRow->addWidget(widthSpin_);
+    seqRow->addStretch();
+    form->addLayout(seqRow, 2, 0, 1, 6);
+    root->addLayout(form);
+
+    previewTable_ = new QTableWidget(0, 4, this);
+    previewTable_->setObjectName(QStringLiteral("batchRenamePreview"));
+    previewTable_->setHorizontalHeaderLabels(
+        {text("相对路径"), text("原文件名"), text("新文件名"), text("状态")});
+    previewTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    previewTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    previewTable_->verticalHeader()->setVisible(false);
+    previewTable_->horizontalHeader()->setStretchLastSection(true);
+    previewTable_->setColumnWidth(0, 220);
+    previewTable_->setColumnWidth(1, 160);
+    previewTable_->setColumnWidth(2, 180);
+    root->addWidget(previewTable_, 1);
+
+    statusLabel_ = new QLabel(this);
+    statusLabel_->setObjectName(QStringLiteral("batchRenameStatus"));
+    statusLabel_->setWordWrap(true);
+    root->addWidget(statusLabel_);
+
+    auto* btnRow = new QHBoxLayout();
+    btnRow->addStretch();
+    cancelBtn_ = new QPushButton(text("取消"), this);
+    acceptBtn_ = new QPushButton(text("执行重命名"), this);
+    acceptBtn_->setObjectName(QStringLiteral("batchRenameAccept"));
+    acceptBtn_->setDefault(true);
+    btnRow->addWidget(cancelBtn_);
+    btnRow->addWidget(acceptBtn_);
+    root->addLayout(btnRow);
+
+    const auto refresh = [this]() { updatePreview(); };
+    connect(findEdit_, &QLineEdit::textChanged, this, refresh);
+    connect(replaceEdit_, &QLineEdit::textChanged, this, refresh);
+    connect(prefixEdit_, &QLineEdit::textChanged, this, refresh);
+    connect(suffixEdit_, &QLineEdit::textChanged, this, refresh);
+    connect(regexCheck_, &QCheckBox::toggled, this, refresh);
+    connect(caseCheck_, &QCheckBox::toggled, this, refresh);
+    connect(includeExtCheck_, &QCheckBox::toggled, this, refresh);
+    connect(numberCheck_, &QCheckBox::toggled, this, refresh);
+    connect(caseCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, refresh);
+    connect(startSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, refresh);
+    connect(widthSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, refresh);
+    connect(cancelBtn_, &QPushButton::clicked, this, &QDialog::reject);
+    connect(acceptBtn_, &QPushButton::clicked, this, &QDialog::accept);
+    updatePreview();
+}
+
+void BatchRenameDialog::updatePreview()
+{
+    folderrename::Rule rule;
+    rule.find = findEdit_->text();
+    rule.replace = replaceEdit_->text();
+    rule.useRegex = regexCheck_->isChecked();
+    rule.caseSensitive = caseCheck_->isChecked();
+    rule.prefix = prefixEdit_->text();
+    rule.suffix = suffixEdit_->text();
+    rule.caseMode = static_cast<folderrename::CaseMode>(caseCombo_->currentIndex());
+    rule.addNumber = numberCheck_->isChecked();
+    rule.startNumber = startSpin_->value();
+    rule.numberWidth = widthSpin_->value();
+    rule.includeExt = includeExtCheck_->isChecked();
+
+    startSpin_->setEnabled(rule.addNumber);
+    widthSpin_->setEnabled(rule.addNumber);
+
+    QVector<folderrename::Item> items;
+    QString error;
+    const bool valid = folderrename::buildPlan(
+        entries_, onRight_, leftRoot_, rightRoot_, rule, &items, &plan_, &error);
+
+    previewTable_->setRowCount(items.size());
+    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    for (int i = 0; i < items.size(); ++i) {
+        const folderrename::Item& item = items.at(i);
+        previewTable_->setItem(i, 0, new QTableWidgetItem(item.relativePath));
+        previewTable_->setItem(i, 1, new QTableWidgetItem(item.oldName));
+        previewTable_->setItem(i, 2, new QTableWidgetItem(item.newName));
+        const QString state = !item.error.isEmpty()
+            ? item.error
+            : (item.changed ? text("待重命名") : text("无变化"));
+        auto* stateItem = new QTableWidgetItem(state);
+        if (!item.error.isEmpty()) {
+            stateItem->setForeground(dark ? QColor(248, 113, 113) : QColor(185, 28, 28));
+        } else if (item.changed) {
+            stateItem->setForeground(dark ? QColor(96, 165, 250) : QColor(15, 108, 189));
+        }
+        previewTable_->setItem(i, 3, stateItem);
+    }
+
+    if (valid) {
+        statusLabel_->setText(
+            text("共 %1 个文件，其中 %2 个将被重命名；目标已存在时会停止，不会覆盖。")
+                .arg(items.size()).arg(plan_.operations.size()));
+        acceptBtn_->setEnabled(true);
+    } else {
+        statusLabel_->setText(error);
+        acceptBtn_->setEnabled(false);
+    }
+}

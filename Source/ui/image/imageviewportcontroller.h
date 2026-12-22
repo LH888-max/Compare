@@ -1,0 +1,152 @@
+#ifndef BFC_IMAGEVIEWPORTCONTROLLER_H
+#define BFC_IMAGEVIEWPORTCONTROLLER_H
+
+#include "imagecomparer.h"
+
+#include <QColor>
+#include <QImage>
+#include <QObject>
+#include <QPoint>
+#include <QRect>
+#include <QSize>
+#include <QVector>
+#include <functional>
+
+class ImageBlendCanvas;
+class ImageFlickerController;
+class QComboBox;
+class QEvent;
+class QLabel;
+class QListWidget;
+class QPushButton;
+class QScrollArea;
+class QSlider;
+class QSpinBox;
+class QStackedWidget;
+class QWidget;
+
+class ImageViewportController : public QObject {
+    Q_OBJECT
+
+public:
+    struct Widgets {
+        QWidget* owner = nullptr;
+        QLabel* leftImageLabel = nullptr;
+        QLabel* rightImageLabel = nullptr;
+        QLabel* diffImageLabel = nullptr;
+        QScrollArea* leftScroll = nullptr;
+        QScrollArea* rightScroll = nullptr;
+        QScrollArea* diffScroll = nullptr;
+        QComboBox* channelCombo = nullptr;
+        QSpinBox* offsetXSpin = nullptr;
+        QSpinBox* offsetYSpin = nullptr;
+        QStackedWidget* viewportStack = nullptr;
+        ImageBlendCanvas* blendCanvas = nullptr;
+        QWidget* blendSliderBar = nullptr;
+        QSlider* blendSlider = nullptr;
+        QLabel* blendSliderLabel = nullptr;
+        QWidget* flickerBar = nullptr;
+        QPushButton* flickerPlayPauseButton = nullptr;
+        QLabel* flickerStateLabel = nullptr;
+        ImageFlickerController* flickerController = nullptr;
+        QLabel* leftSwatch = nullptr;
+        QLabel* rightSwatch = nullptr;
+        QLabel* pixelInfoLabel = nullptr;
+        QLabel* regionStateLabel = nullptr;
+        QLabel* previewStateLabel = nullptr;
+        QSlider* zoomQuickSlider = nullptr;
+        QLabel* zoomQuickValue = nullptr;
+        QListWidget* regionList = nullptr;
+    };
+
+    explicit ImageViewportController(QObject* parent = nullptr);
+
+    void setWidgets(const Widgets& w) { w_ = w; }
+    void setOptionsProvider(std::function<imagecompare::ImageCompareOptions()> fn) { optionsProvider_ = std::move(fn); }
+    void setBusyProvider(std::function<bool()> fn) { busyProvider_ = std::move(fn); }
+    void setIgnoreColorHandler(std::function<void(const QColor&)> fn) { ignoreColorHandler_ = std::move(fn); }
+
+    void setImages(const QImage& left, const QImage& right, const QImage& diff,
+                   const QSize& fullA, const QSize& fullB, const QSize& fullCanvas,
+                   const QPoint& canvasOrigin, const QVector<QRect>& regions,
+                   int blockW, int blockH);
+    void clearImages();
+
+    const QImage& leftImage() const { return leftPreviewImage_; }
+    const QImage& rightImage() const { return rightPreviewImage_; }
+    const QImage& diffImage() const { return differencePreviewImage_; }
+    const QVector<QRect>& regions() const { return differenceRegions_; }
+    int currentRegionIndex() const { return currentRegionIndex_; }
+    void setCurrentRegionIndex(int idx) { currentRegionIndex_ = idx; }
+    int zoomPercent() const { return zoomPercent_; }
+    void setZoomPercent(int z) { zoomPercent_ = z; }
+    bool fitToWindow() const { return fitToWindow_; }
+    void setFitToWindow(bool f) { fitToWindow_ = f; }
+    int rotationDegrees() const { return rotationDegrees_; }
+    bool flipHorizontal() const { return flipHorizontal_; }
+    bool flipVertical() const { return flipVertical_; }
+    int viewMode() const { return viewMode_; }
+    const QPoint& lastInspectedPos() const { return lastInspectedPos_; }
+
+    void resetPixelInfo();
+    void inspectPixel(int x, int y);
+    void refreshPreviews();
+    void refreshBlendCanvas();
+    void centerCurrentRegion();
+    void updateRegionState();
+    void updatePreviewState();
+    void updateFlickerControls();
+    void setViewMode(int mode);
+    void zoomIn();
+    void zoomOut();
+    void fitPreviews();
+    void rotateLeft();
+    void rotateRight();
+    void flipHorizontalToggle();
+    void flipVerticalToggle();
+    void previousRegion();
+    void nextRegion();
+    void connectScrollSync();
+    bool handleEventFilter(QObject* watched, QEvent* event);
+    QImage transformedPreview(const QImage& image) const;
+
+private:
+    QSize effectiveFullCanvasSize() const;
+    double sharedPreviewScale(const QScrollArea* scroll) const;
+    imagecompare::PixelSample sampleFullPixel(int fullX, int fullY) const;
+    QPoint inverseTransformPos(const QPoint& transPos, const QSize& origSize) const;
+    QPoint mapPreviewPos(const QLabel* label, const QPoint& pos, const QSize& origSize) const;
+    QRect transformedRegion(const QRect& region, const QSize& imageSize) const;
+    void showImagePreview(QLabel* label, QScrollArea* scroll, const QImage& image,
+                          const QSize& fullPaneSize, const QPoint& paneOriginInCanvas);
+    void showPixelContextMenu(const QPoint& globalPos, int x, int y);
+
+    Widgets w_;
+    std::function<imagecompare::ImageCompareOptions()> optionsProvider_;
+    std::function<bool()> busyProvider_;
+    std::function<void(const QColor&)> ignoreColorHandler_;
+
+    QImage leftPreviewImage_;
+    QImage rightPreviewImage_;
+    QImage differencePreviewImage_;
+    QSize fullSizeA_;
+    QSize fullSizeB_;
+    QSize fullCanvasSize_;
+    QPoint canvasOrigin_;
+    QVector<QRect> differenceRegions_;
+    int currentRegionIndex_ = -1;
+    int blockWidth_ = 0;
+    int blockHeight_ = 0;
+    int zoomPercent_ = 100;
+    int rotationDegrees_ = 0;
+    int viewMode_ = 0;
+    bool fitToWindow_ = true;
+    bool flipHorizontal_ = false;
+    bool flipVertical_ = false;
+    bool panDragging_ = false;
+    QPoint panLastPos_;
+    QPoint lastInspectedPos_ = QPoint(-1, -1);
+    QScrollArea* panSourceScroll_ = nullptr;
+};
+
+#endif // BFC_IMAGEVIEWPORTCONTROLLER_H

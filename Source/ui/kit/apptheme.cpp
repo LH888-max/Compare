@@ -712,7 +712,7 @@ QString buildStyleSheet(bool dark)
 
     QString qss = QStringLiteral(
         "QWidget { color: {{TEXT_PRIMARY}}; }"
-        "QMainWindow, QDialog { background: {{CANVAS}}; color: {{TEXT_PRIMARY}}; }"
+        "QMainWindow, QDialog, QWidget[compareShellPage=\"true\"] { background: {{CANVAS}}; color: {{TEXT_PRIMARY}}; }"
         "QToolTip { background: {{ELEVATED}}; color: {{TEXT_PRIMARY}}; border: 1px solid {{BORDER_STRONG}}; border-radius: 6px; padding: 4px 8px; }"
         "QMenuBar { background: {{CANVAS}}; color: {{TEXT_PRIMARY}}; border-bottom: 1px solid {{BORDER}}; padding: 1px 6px; }"
         "QMenuBar::item { padding: 2px 8px; border-radius: 5px; background: transparent; }"

@@ -1,0 +1,53 @@
+#ifndef BFC_IMAGECOMPAREDIALOG_LAYOUT_H
+#define BFC_IMAGECOMPAREDIALOG_LAYOUT_H
+
+#include <QString>
+#include <functional>
+
+class QComboBox;
+class QLabel;
+class QListWidget;
+class QPushButton;
+class QScrollArea;
+class QSlider;
+class QSplitter;
+class QWidget;
+class ResponsiveCommandBar;
+
+namespace imagecomparedialog_detail {
+
+QString text(const char* value);
+
+QWidget* imagePane(const QString& title,
+                   QLabel* label,
+                   QScrollArea* scroll,
+                   QWidget* parent,
+                   QLabel* headerBadge = nullptr);
+
+struct DiffWorkbenchWidgets {
+    QSplitter* splitter = nullptr;
+    QSlider* toleranceSlider = nullptr;
+    QLabel* toleranceValueLabel = nullptr;
+    QSlider* zoomSlider = nullptr;
+    QLabel* zoomValueLabel = nullptr;
+    QPushButton* fitButton = nullptr;
+    QLabel* sizeMismatchBanner = nullptr;
+    QLabel* summaryLabel = nullptr;
+    QListWidget* regionList = nullptr;
+};
+
+QComboBox* makeRotationCombo(const QString& objectName, QWidget* parent);
+
+DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
+                                             QLabel* leftImageLabel,
+                                             QScrollArea* leftScroll,
+                                             QLabel* rightImageLabel,
+                                             QScrollArea* rightScroll,
+                                             QLabel* diffImageLabel,
+                                             QScrollArea* diffScroll,
+                                             ResponsiveCommandBar* previewControls,
+                                             std::function<void()> onLayoutChanged = {});
+
+} // namespace imagecomparedialog_detail
+
+#endif // BFC_IMAGECOMPAREDIALOG_LAYOUT_H

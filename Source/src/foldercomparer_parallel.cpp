@@ -570,13 +570,10 @@ bool enumerateSideParallel(const QString& rootPath,
     if (threads <= 1) {
         workerFn(0);
     } else {
-        std::vector<std::thread> pool;
+        std::vector<std::jthread> pool;
         pool.reserve(static_cast<size_t>(threads));
         for (int t = 0; t < threads; ++t) {
             pool.emplace_back(workerFn, t);
-        }
-        for (std::thread& th : pool) {
-            th.join();
         }
     }
 

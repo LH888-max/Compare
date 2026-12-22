@@ -6,9 +6,17 @@
 
 #include <functional>
 
+class FolderFilterBar;
 class PairedResultView;
+class ResponsiveCommandBar;
+class QCheckBox;
+class QComboBox;
 class QHBoxLayout;
+class QLabel;
+class QLineEdit;
+class QPlainTextEdit;
 class QPushButton;
+class QSpinBox;
 class QToolButton;
 
 class FolderStatusSpine : public QWidget {
@@ -70,5 +78,75 @@ private:
     QWidget* trailHost_ = nullptr;
     QStringList segments_;
 };
+
+namespace foldercomparewidgets {
+
+struct LayoutControls {
+    QWidget* owner = nullptr;
+    QLineEdit* leftEdit = nullptr;
+    QLineEdit* rightEdit = nullptr;
+    QPushButton* leftButton = nullptr;
+    QPushButton* rightButton = nullptr;
+    FolderFilterBar* filterBar = nullptr;
+    QWidget* advancedWidget = nullptr;
+    QLineEdit* includeEdit = nullptr;
+    QLineEdit* excludeEdit = nullptr;
+    QCheckBox* exactCheck = nullptr;
+    QCheckBox* hiddenCheck = nullptr;
+    QCheckBox* emptyDirsCheck = nullptr;
+    QCheckBox* modifiedTimeCheck = nullptr;
+    QSpinBox* modifiedTimeToleranceSpin = nullptr;
+    QCheckBox* ignoreDstCheck = nullptr;
+    QCheckBox* rulesCompareCheck = nullptr;
+    QCheckBox* rulesIgnoreWsCheck = nullptr;
+    QCheckBox* rulesIgnoreCaseCheck = nullptr;
+    QCheckBox* rulesIgnoreEolCheck = nullptr;
+    QCheckBox* rulesIgnoreCommentsCheck = nullptr;
+    QCheckBox* rulesStructuredCheck = nullptr;
+    QLineEdit* rulesIgnoreRegexEdit = nullptr;
+    QCheckBox* expandArchivesCheck = nullptr;
+    QPushButton* alignOverridesButton = nullptr;
+    QPushButton* startButton = nullptr;
+    QPushButton* cancelButton = nullptr;
+    QPushButton* allButton = nullptr;
+    QPushButton* differencesButton = nullptr;
+    QPushButton* sameButton = nullptr;
+    QPushButton* structureButton = nullptr;
+    QPushButton* contentCompareButton = nullptr;
+    QToolButton* advancedButton = nullptr;
+    QPushButton* filtersButton = nullptr;
+    QPushButton* expandButton = nullptr;
+    QPushButton* collapseButton = nullptr;
+    QPushButton* refreshButton = nullptr;
+    QPushButton* exportButton = nullptr;
+    QPushButton* copyToLeftButton = nullptr;
+    QPushButton* copyToRightButton = nullptr;
+    QPushButton* syncButton = nullptr;
+    PairedResultView* pairedResults = nullptr;
+    QComboBox* filterCombo = nullptr;
+    QPlainTextEdit* logView = nullptr;
+    QLabel* statusLabel = nullptr;
+    QPushButton* moveToLeftButton = nullptr;
+    QPushButton* moveToRightButton = nullptr;
+    QPushButton* deleteLeftButton = nullptr;
+    QPushButton* deleteRightButton = nullptr;
+    QPushButton* renameLeftButton = nullptr;
+    QPushButton* renameRightButton = nullptr;
+    QPushButton* touchButton = nullptr;
+    QPushButton* pauseOperationsButton = nullptr;
+    QPushButton* retryOperationsButton = nullptr;
+    QPushButton* resumeOperationsButton = nullptr;
+    QPushButton* discardRecoveryButton = nullptr;
+};
+
+void configureControlDefaults(const LayoutControls& c);
+QWidget* buildPathBar(const LayoutControls& c);
+QWidget* buildAdvancedPanel(LayoutControls& c);
+ResponsiveCommandBar* buildCommandBar(const LayoutControls& c);
+void applyToolbarIcons(const LayoutControls& c);
+void configurePairedTableViews(PairedResultView* pairedResults);
+void applyRunningControls(const LayoutControls& c, bool running, bool hasEntries, bool opRunning);
+
+} // namespace foldercomparewidgets
 
 #endif // FOLDERWIDGETS_H

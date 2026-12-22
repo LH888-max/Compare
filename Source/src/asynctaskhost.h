@@ -55,6 +55,8 @@ public:
     using CompletionHandler = std::function<void(const AsyncTaskOutcome& outcome)>;
     using ProgressHandler = std::function<void(int current, int total, const QString& message)>;
 
+    static constexpr qint64 kProgressThrottleIntervalMs = 33;
+
     explicit AsyncTaskHost(QObject* parent = nullptr);
     ~AsyncTaskHost() override;
 

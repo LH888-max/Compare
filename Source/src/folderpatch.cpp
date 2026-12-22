@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QTextStream>
+#include <QTimeZone>
 
 namespace {
 
@@ -80,7 +81,7 @@ QString modifiedField(qint64 modifiedMs)
 {
     return modifiedMs < 0
         ? QStringLiteral("-")
-        : QDateTime::fromMSecsSinceEpoch(modifiedMs, Qt::UTC).toString(Qt::ISODateWithMs);
+        : QDateTime::fromMSecsSinceEpoch(modifiedMs, QTimeZone::UTC).toString(Qt::ISODateWithMs);
 }
 
 bool isVirtualOrNonFile(const foldercompare::FolderEntry& entry)

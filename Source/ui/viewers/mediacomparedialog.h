@@ -6,7 +6,7 @@
 #include "iworkflowpage.h"
 #include "workflowux.h"
 
-#include <QDialog>
+#include <QWidget>
 #include <QJsonObject>
 #include <optional>
 
@@ -25,7 +25,7 @@ class QPushButton;
 class QTableView;
 class QToolButton;
 
-class MediaCompareDialog : public QDialog, public IWorkflowPage {
+class MediaCompareDialog : public QWidget, public IWorkflowPage {
     Q_OBJECT
 
 public:

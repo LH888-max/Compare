@@ -3,6 +3,7 @@
 #include <QDate>
 #include <QDateTime>
 #include <QTime>
+#include <QTimeZone>
 
 #include <cmath>
 #include <cstring>
@@ -338,7 +339,7 @@ bool parseDate(const QByteArray& field, QDateTime* result)
     if (!parseClock(timePart, &time)) {
         return false;
     }
-    const QDateTime parsed(date, time, Qt::LocalTime);
+    const QDateTime parsed(date, time, QTimeZone::LocalTime);
     if (!parsed.isValid()) {
         return false;
     }

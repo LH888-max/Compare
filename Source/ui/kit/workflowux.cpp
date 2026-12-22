@@ -276,6 +276,7 @@ CompareShell::CompareShell(CompareShellHeader* header, QWidget* content,
 {
     setObjectName(QStringLiteral("compareSessionShell"));
     setProperty("compareShellPage", true);
+    setAttribute(Qt::WA_StyledBackground, true);
     auto* contents = new QVBoxLayout(this);
     contents->setContentsMargins(0, 0, 0, 0);
     contents->setSpacing(details ? 0 : 4);
@@ -780,6 +781,7 @@ void embedShell(QWidget* page)
         return;
     }
     page->setProperty("compareShellPage", true);
+    page->setAttribute(Qt::WA_StyledBackground, true);
     const QList<QPair<QString, QString> > sections = {
         {QStringLiteral("sessionHeader"), QStringLiteral("header")},
         {QStringLiteral("sessionCommandRow"), QStringLiteral("command")},

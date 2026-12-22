@@ -6,7 +6,7 @@
 #include "iworkflowpage.h"
 #include "workflowux.h"
 
-#include <QDialog>
+#include <QWidget>
 #include <QJsonObject>
 #include <optional>
 
@@ -27,7 +27,7 @@ class QTemporaryDir;
 class QToolButton;
 class QTreeWidget;
 
-class ArchiveCompareDialog : public QDialog, public IWorkflowPage {
+class ArchiveCompareDialog : public QWidget, public IWorkflowPage {
     Q_OBJECT
 
 public:

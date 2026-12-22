@@ -1,3 +1,4 @@
+#include "archivecomparer_internal.h"
 #include "document_extractor.h"
 #include "textcodec.h"
 
@@ -10,7 +11,6 @@
 #include <QVector>
 #include <QXmlStreamReader>
 #include <QtZlib/zlib.h>
-#include <private/qzipreader_p.h>
 
 #include <cctype>
 #include <cstring>
@@ -725,17 +725,37 @@ bool extractDocxText(const QString& path, QString* textOut, QString* error)
         if (error) *error = text("DOCX 文档不存在或超过 32 MiB 读取上限：") + path;
         return false;
     }
-    QZipReader zip(path, QIODevice::ReadOnly);
-    if (!zip.exists() || zip.status() != QZipReader::NoError) {
+    QVector<archivecompare::ArchiveEntry> zipEntries;
+    QString zipErr;
+    bool canceled = false;
+    if (!archivecompare::detail::readZipEntries(path, text("读取 DOCX 结构"), &zipEntries,
+                                                &zipErr, {}, {}, &canceled)) {
         if (error) *error = text("无法打开 DOCX 文档（不是有效的 ZIP/OOXML 包）：") + path;
+        return false;
+    }
+    QFile zipFile(path);
+    if (!zipFile.open(QIODevice::ReadOnly)) {
+        if (error) *error = text("无法打开 DOCX 文档：") + path;
         return false;
     }
     const auto readBoundedEntry = [&](const QString& entryName, bool* oversized) -> QByteArray {
         if (oversized) *oversized = false;
-        for (const QZipReader::FileInfo& info : zip.fileInfoList()) {
-            if (info.filePath == entryName) {
-                if (info.size > kMaxDocFileBytes) { if (oversized) *oversized = true; return QByteArray(); }
-                return zip.fileData(entryName);
+        for (const archivecompare::ArchiveEntry& info : std::as_const(zipEntries)) {
+            if (info.path == entryName) {
+                if (info.uncompressedSize > static_cast<quint64>(kMaxDocFileBytes)) {
+                    if (oversized) *oversized = true;
+                    return QByteArray();
+                }
+                QByteArray payload;
+                QString readErr;
+                if (!archivecompare::detail::readZipEntryData(
+                        zipFile, info, static_cast<quint64>(kMaxDocFileBytes), &payload, &readErr)) {
+                    if (oversized && readErr.contains(text("安全上限"))) {
+                        *oversized = true;
+                    }
+                    return QByteArray();
+                }
+                return payload;
             }
         }
         return QByteArray();

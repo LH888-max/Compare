@@ -21,11 +21,11 @@
   - **CMake A6 守卫**：严禁任何 `bfc_ui_<A>` 链接或 `#include` 另一个 `bfc_ui_<B>` 或 `bfc_shell`；跨工作流跳转（如 `Folder → Text`、`FolderMerge ↔ TextMerge`）统一发强类型请求信号由 `bfc_shell` 编排。
 
 ### 1.2 五大统一基础设施（消灭各页面重复手写高危代码）
-1. **统一异步任务宿主（`AsyncTaskHost`，`bfc_execution`）**：收口取消令牌、析构自动 `requestCancel() + wait()`、先置空任务句柄再派发完成/错误回调，并与页面运行态控件禁用自动联动，禁止各 Dialog 再手写裸 `QThread` 子类。
+1. **统一异步任务宿主（`AsyncTaskHost`，`bfc_execution`）**：收口取消令牌、析构自动 `requestCancel() + wait()`、先置空任务句柄再派发完成/错误回调，跨槽派发用 `QPointer` 防对象销毁/重入，并内建进度上报时间窗节流（防热循环打爆主线程事件队列）；与页面运行态控件禁用自动联动，禁止各页面手写裸 `QThread` 子类。
 2. **统一原编码原子落盘器（`AtomicDocumentWriter`，复用 `textcodec` + `texteditfile`）**：所有文本、合并、CSV 单元格写回、补丁与报表统一经由“快照防外部篡改校验 → 保留原编码（UTF-8/BOM/UTF-16/GB18030）与换行符 → 临时文件原子提交 → 自然中文错误转换”落盘；**严禁从 UI 截断预览回读文本写盘**。
-3. **统一页面生命周期契约（`IWorkflowPage`，`bfc_ui_kit`）**：全部 11 类工作流页面统一实现 `isBusy` / `requestCancel` / `hasUnsavedChanges` / `resolveUnsavedChanges` / `saveSessionState` / `restoreSessionState` / `applyPreferences`，主窗口循环调用契约接口，彻底终结“漏查后台标签、漏存会话、漏热刷某页”。
+3. **统一页面生命周期契约（`IWorkflowPage`，`bfc_ui_kit`）**：全部 11 类工作流页面统一实现生命周期、未保存校验、会话存取与偏好刷新；遵循**最小契约原则（ISP）**，公共基类只放全员通用契约，少数页面专有能力（如文件夹子项导航、合并、偏移跳转）拆为可选能力接口；嵌入式工作流页统一继承 `QWidget`（仅独立弹窗继承 `QDialog`）。
 4. **统一偏好与快捷键总线（`PreferencesBus`，`bfc_ui_kit`）**：集中管理深浅主题、按主题隔离的差异调色盘、应用字体与等宽缩放、全部可配置快捷键，并向所有已打开窗口与全部标签页实时广播。
-5. **单文件规模与模块化治理红线（防巨石回潮与机械碎片）**：分离“算”（无 UI 层状态机/对齐映射/词法扫描）与“画”（薄 UI 视图）；**CMake 构建硬上限维持 `1200` 行**，严禁为凑行数上限把同一类成员函数机械切成半满碎片（如 `*_v63.cpp`）或把大段实现体塞进 `.h` 头文件绕过检查；新增独立 UI 面板、弹窗或边界清晰的子能力必须新建正规 `.h` + `.cpp` 的独立子控件/子控制器类（只通过信号与数据结构通信，禁止反向持有 `Dialog*` 友元伪子类）；对 `TextCompareDialog` / `FolderCompareDialog` / `CompareWindow` 等历史大类实行**“真器官逐批剥离”**，每次触碰或迭代优先剥离其中边界清晰的子面板、任务控制器或无状态服务，不允许只增不减。
+5. **规模、资产全覆盖与模块化治理红线（防巨石假拆分与盲区）**：分离“算”（无 UI 层状态机/对齐映射/词法扫描）与“画”（薄 UI 视图）；**全仓生产资产**（含 `Source/src/`、`Source/ui/`、`Source/compare_app/*.qml`、`Source/shell_ext/`）统一受 `1200` 行硬上限约束，且所有参与编译的 `.h` 必须显式登记进 CMake `SOURCES`；严禁通过 `*_ops.cpp` 把 God Class 横向切片或把 >50 行非模板实现塞进 `.h` 绕过检查——**单类聚合 > 2,500 行或 `.h` > 300 行时，禁止继续追加切片，必须先剥离拥有独立状态的正规 `.h + .cpp` 子控件/子控制器**（只通过信号与数据结构通信，禁止反向持有 `Dialog*` 友元伪子类）。
 
 ---
 
@@ -42,8 +42,8 @@
 ### 2.2 四层测试分工与 CI/本地双轨对齐
 1. **T1 无 UI 核心与数据安全测试（`bfc_domain..bfc_application`，毫秒~秒级）**：聚焦中文多编码（GBK/GB18030/UTF-16）、超长字段不截断、列错位映射、目录段剪枝、单文件无权限容错、跨行注释词法与 64 位流式边界。
 2. **T2 单模块隔离 UI 测试（仅链接 `bfc_ui_<mod> + bfc_ui_test_support`）**：秒级增量编译链接；跑 `verifyWorkflowPageContract` + 本模块高频用户操作闭环（触发 UI → 验证底层文件/状态真实结果）。
-3. **T3 宿主集成与跨工作流闭环测试（`bfc_shell`，按专题拆分，禁止继续膨胀 6000+ 行单测文件）**：专测多标签后台未保存关闭拦截、多窗口配置广播、全部自定义快捷键真实按键触发、`FolderMerge ↔ TextMerge` 跨页合并落盘全链路。
-4. **T4 实窗 DPI（100%/150%）、性能护栏、真实脏样本库与 CI 对齐**：CTest 区分 `offscreen`（GitHub Actions Windows CI 与本地快跑 100% 绿灯，禁止在 `verify_runtime.ps1` 硬编码本机 Qt 路径）与物理桌面 `100%/150%` 实窗验收（`stderr=empty`）、4 GB / 5 万文件性能基线护栏，以及本地 `_real_samples/` 真实复杂脏样本库（不入 Git，覆盖全 11 类工作流的真实复杂文件）。
+3. **T3 宿主集成与跨工作流闭环测试（`bfc_shell`，单测文件超 1,500 行按专题拆分）**：专测多标签后台未保存关闭拦截、多窗口配置广播、全部自定义快捷键真实按键触发、`FolderMerge ↔ TextMerge` 跨页合并落盘全链路；优先通过公共契约与主入口驱动，避免直接依赖具体业务模块内部头。
+4. **T4 实窗 DPI（100%/150%）、性能护栏、真实脏样本库与反假绿底线**：CTest 区分 `offscreen`（GitHub Actions Windows CI 与本地快跑 100% 绿灯，禁止在 `verify_runtime.ps1` 硬编码本机 Qt 路径）与物理桌面 `100%/150%` 实窗验收（`stderr=empty`）、4 GB / 5 万文件性能基线护栏，以及本地 `_real_samples/` 真实复杂样本库与显式边界/畸形脏样本集（0 字节、截断包、损坏库头、乱码混合编码、锁定文件，不入 Git）；**所有测试严禁条件静默跳过（如 `if (target)` 缺失直接返回 `true`）或丢弃 `QTest::qWaitFor` 等等待返回值**，每个独立核心解析/写盘模块应配独立 T1 单测。
 
 ### 2.3 自主测试与验收硬标准（替代 BC5 主力自用 → 开源演进，不折腾极端冷门）
 > 执行纪律：以下验收闭环由实施者**主动执行并兜底**，无需用户逐步提醒；聚焦日常高频真实体验与数据安全，**不为极端冷门场景（如恶意畸形 Fuzz/企业域权限）空耗精力**。
@@ -55,14 +55,16 @@
 
 ---
 
-## 3. 六条 C++/Qt 工程安全红线
+## 3. 八条 C++20 / Qt 6 工程安全红线
 
-1. **Qt 生命周期与渲染安全**：`QThread::finished` 先置空句柄再发结果/弹窗；析构必 `requestCancel(); wait();`；`wakeAll()` 前必持锁；Model 重置先 `beginResetModel()` 再清容器；**严禁在控件信号回调栈内同步 `clear()`/销毁自身**；**严禁在 `paintEvent` 或 GUI 主线程做同步磁盘 I/O 与全量哈希/扫描**；全局 QSS 禁止在通用 `QWidget` 上锁死 `font-size`/`font-family`。
+1. **Qt 生命周期、对象树与渲染安全**：`QObject` 对象树严禁与 `std::unique_ptr`/`std::shared_ptr` 混用（防 Double-Free），跨异步弱引用一律 `QPointer<T>`；`connect` lambda 必传 `receiver` 且异步严禁 `[&]` 捕获栈变量，彻底禁用旧式 `SIGNAL()`/`SLOT()`；范围 `for` 遍历非 `const` Qt 容器必用 `std::as_const` 防隐式深拷贝；`QThread::finished` 先置空句柄再发结果/弹窗，析构必 `requestCancel(); wait();`，Model 重置先 `beginResetModel()` 再清容器；**严禁在控件信号回调栈内同步 `clear()`/销毁自身或嵌套 `exec()` 重入**；**严禁在 `paintEvent` 或 GUI 主线程做同步磁盘 I/O 与全量哈希/扫描**；全局 QSS 禁止在通用 `QWidget` 上锁死 `font-size`/`font-family`。
 2. **原编码原子写盘与路径安全**：落盘必校验外部修改快照、保留原文件编码并经临时文件原子提交，占用失败严禁误报成功；路径前缀判断兼容驱动器根（`E:\` 不拼 `E://`）且大小写不敏感。
 3. **64 位算术与解析器边界**：偏移、行数乘积、滚动比例统一用 `qint64`/`quint64`；所有格式解析器校验缓冲区边界、递归深度与解码体积上限并配畸形样本测试；保护 >100 GB 有界流式内存与 `.bfcworkspace`/`.bfcsession`/CLI 兼容性。
 4. **2026 全中文用户文案与状态诚实**：面向用户的提示与 CLI 报错统一自然简洁中文，**严禁泄露内部术语**（如“尚未验证”“有界流式”“原子保存”“流式临时文件”“Qt 解码器”“工作台”）；失败/取消提示不得被自动重比瞬间覆盖。
 5. **仓库整洁与自研底线**：新增/修改标识符简短清晰（1–3 个语义词）；根目录仅保留 `AGENTS.md`、`CHANGELOG.md`、`ITERATION_PLAN.md`、`BUILD_FAILURE_LOG.md`、`README.md`、`LICENSE`、`CONTRIBUTING.md`；竞品对标优先参考 Beyond Compare 5 与成熟开源项目，产品代码与资源 100% 自研。
 6. **PowerShell 7 与用户电脑边界**：统一用 `pwsh`，分步执行并检查退出码，复杂脚本写 `.ps1`（`$ErrorActionPreference = 'Stop'` + 语法校验），失败记入 `BUILD_FAILURE_LOG.md`；保持 `.iss`/`.isl` UTF-8 BOM；**不改系统缩放或全局用户设置，未经明确同意不覆盖 `D:\software\Compare\` 既有安装**。
+7. **所有权语义、RAII 与防腐层隔离**：裸指针仅表示观察、永不传所有权；非内存资源（Win32 `HANDLE`/`HKEY`、互斥锁）与多线程 100% 使用 RAII 封装与 C++20 `std::jthread`，杜绝早退/异常漏释放或 `std::terminate()`；框架私有头（如 `*Private`）、过渡兼容层（`Core5Compat`）与平台 OS API 必须收敛至单一防腐层适配文件，严禁在业务模块中散落直调；多参数与状态开关使用强类型 `enum class` / 选项结构体，关键失败路径标注 `[[nodiscard]]`。
+8. **编译期强防护、动态检测与崩溃可取证**：约束能交编译器的绝不只靠文档或正则——逐步推行 MSVC `/W4` 及关键 `/we`（阻断漏枚举 `C4062`、64→32 位截断 `C4267`、丢弃 `[[nodiscard]]` `C4834`），辅以 `clang-tidy`/`clazy`（L0/L1）与 T1 无 UI 核心层 ASan（`/fsanitize=address`）动态查越界与 UAF；发布版具备轻量级本地原生 `MiniDump` 崩溃转储，与主动诊断报告形成排障闭环。
 
 ---
 
@@ -89,7 +91,7 @@
 
 ### 5.2 完成必须同时具备四项实证，缺一项即“未完成”
 1. **机器产出报告（`gate_report.json` 唯真）**：运行 `pwsh -NoProfile -File Source/tools/gate.ps1`，所有计数、守卫状态与 CTest 摘要**只认 `gate_report.json` 原始输出**，严禁手打数字或抄用外部报告数字。
-2. **配置期语义守卫与自检夹具**：[Source/cmake/legacy_guards.cmake](Source/cmake/legacy_guards.cmake) 对所有旧写法按**类型名/语义**登记棘轮（超额报错、低于额度也报错强制下调）、对 `QUOTA > 0` 强制要求 `DELETE_IN` 删除批次、对所有守卫正则运行 `Source/cmake/guard_selftest/*.txt` 自检（命中不了夹具直接 `FATAL_ERROR`）、对核心层执行递归 `GLOB_RECURSE` 隔离，并对生产文件行数上限与测试断言数下限（`QSKIP == 0`）执行棘轮锁定。
+2. **配置期语义守卫与自检夹具**：[Source/cmake/legacy_guards.cmake](Source/cmake/legacy_guards.cmake) 对所有旧写法按**类型名/语义**登记棘轮（超额报错、低于额度也报错强制下调）、对 `QUOTA > 0` 强制要求 `DELETE_IN` 删除批次、对所有守卫正则运行 `Source/cmake/guard_selftest/*.txt` 自检（命中不了夹具直接 `FATAL_ERROR`）、对核心层执行递归 `GLOB_RECURSE` 隔离，并对全仓生产资产行数上限、类聚合规模与测试断言数下限（`QSKIP == 0`）执行棘轮锁定；CI 完整性校验须同步覆盖 `guard_selftest/*` 夹具全集。
 3. **回滚必须变红（Revert-Must-Fail）**：每项修复与每条新守卫必须通过 `gate.ps1 -Mode RevertCheck`（或手工回滚对照）证明“将修复回滚后门禁/测试必定失败，恢复后重新通过”；回滚不变红视为测试/守卫空转，直接打回。
 4. **真实主入口集成测试**：测试必须经由生产入口（`CompareWindow` / `main` / CLI 进程）驱动，例如由 `CompareWindow` 真实保存 `.bfcsession` 再加载并逐字段比对；**只直接调用新接口的契约单测不算数**。
 

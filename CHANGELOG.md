@@ -4,6 +4,30 @@
 
 ---
 
+## v7.2.0（2026-12-22 · 构建号 `20261222_152000` · Tag `v7.2.0`）
+
+> 主题：**架构健康、编译期防线与全仓“真·0 残留”彻底清零（冻结新功能 · 390 生产文件 `≤ 1,200` 行 · 185 头文件 `≤ 300` 行且全量登记 · 7 大历史类全部 `≤ 2,500` 行 · 11/11 嵌入式页 `QWidget` · 18/18 棘轮归零 · 0 门禁豁免 · 0 自研 Qt 私有 ZIP 头）**
+
+- **`v7.2.0-1`（门禁全覆盖、编译期防线与入口卫生）**：
+  - 将 `Source/compare_app/`（含 `.qml`）与 `Source/shell_ext/` 纳入行数与红线守卫，CI 增加 `guard_selftest/*.txt`（17/17）SHA-256 校验；
+  - 拆分 `ModernNavigation.qml` 为独立子组件（`qmllint` 全绿）；修复 `main.cpp` 改走 `settingsstore::open()` 与 RAII 互斥锁句柄；
+  - 核心 6 层库启用 MSVC `/W4` + `/we4062`/`/we4267`/`/we4834` 并清零阻断告警。
+- **`v7.2.0-2`（并发/资源安全底座加固 + 崩溃现场捕获 + T1 ASan）**：
+  - `foldercomparer.cpp`/`foldercomparer_parallel.cpp` 裸 `std::thread` 升级 `std::jthread`；新增 `ScopedWinHandle`/`ScopedRegKey` 收口全部 OS 句柄；
+  - 加固 `AsyncTaskHost`（`QPointer<AsyncTaskHost>` 防重入 + 33ms 进度节流 + 单测）；新增零依赖原生 `MiniDump` 崩溃转储（`crashdump.{h,cpp}`）；完成 T1 ASan 独立构建验证。
+- **`v7.2.0-3` ~ `v7.2.0-6`（头文件清零、拆胖接口、7 大历史类彻底瘦身与 `QWidget` 归位）**：
+  - 4 个头文件实现（`executable`/`archive`/`registry`/`image`）全部拆为正规 `.h + .cpp`；`IWorkflowPage` 拆分可选能力接口（`IFolderChildHost`/`IMergeWorkflowPage`/`IBinaryOffsetPage`/`IClipboardWorkflowPage`）；
+  - 7 大历史类从 32,790 行压降至 **9,995 行**（零 `friend class` 反向指针，全部硬锁 `≤ 2,500` 行）：`CompareWindow` `1,967`、`TextCompareDialog` `1,480`、`FolderCompareDialog` `1,451`、`TextMergeDialog` `1,442`、`BinaryComparePage` `1,392`、`TableCompareDialog` `1,176`、`ImageCompareDialog` `1,093`；
+  - 全 11 类嵌入式工作流页 100% 统一继承 `QWidget`（仅独立弹窗保留 `QDialog`）；`legacy_guards.cmake` 全部豁免表彻底归零。
+- **`v7.2.0-7`（测试反假绿加固、脱 Qt 私有头、脏样本库与 L2 里程碑正式发布）**：
+  - 加固 `verifyWorkflowPageContract`（新增显式 `expectZoomable` 契约，非图像页强制命中 `bfcZoomTarget`）；清零测试中丢弃 `QTest::qWaitFor` 返回值；
+  - 无损拆分 `test_textcomparedialog.cpp`（3,907 行 → `common`/`main`/`nav`/`editing`/`advanced`，均 `≤ 1,269` 行）；重命名 `test_texteditdialog` → `test_textliveedit`；
+  - 新增 4 项独立 T1 单测（`test_atomicdocumentwriter`、`test_structured_diff`、`test_sqlite_table_adapter`、`test_document_extractor`），全量 **`62/62` CTest**，`Tests_RequireAssertion_Floor = 2346 >= 1674`；
+  - 自研 ZIP 读取引擎替换 `archivecomparer`/`archiveextract`/`document_extractor` 中全部 `<private/qzipreader_p.h>`；新增 `textcodec::decodeGb18030Strict` 将 `QTextCodec` 完全收敛在 `textcodec.cpp` 内；
+  - 建立 `_real_samples/00_malformed_edge/`（27 个边界脏样本），clean-PATH 实测 **16/16 零崩溃**；通过空树清洁构建、`gate.ps1 -Mode Full` & `RevertCheck`、12/12 真实样本 CLI 扫描、22/22 100%/150% DPI 实窗与 BC5 `/solo` 对照、Inno Setup 封包与 clean-PATH 验机。
+
+---
+
 ## v7.1.0（2026-12-21 · 构建号 `20261221_193500` · Tag `v7.1.0`）
 
 > 主题：**精修 + 深度反超（注释/格式保留语义回写 + 多文档 YAML + SQLite 长连接与整库 DDL 差异 + 视觉 P2 清零 + 独立对抗审计清零）**

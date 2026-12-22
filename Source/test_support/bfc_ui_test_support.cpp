@@ -161,7 +161,14 @@ bool verifyWorkflowPageContract(QWidget* pageWidget,
     }
 
     if (options.checkCtrlWheelZoom) {
-        if (QWidget* zoomTarget = findZoomableChild(pageWidget)) {
+        QWidget* zoomTarget = findZoomableChild(pageWidget);
+        if (!zoomTarget) {
+            if (options.expectZoomable) {
+                return fail(failureReason,
+                            QStringLiteral("expected a child widget with property bfcZoomTarget=true on workflow '%1'")
+                                .arg(page->workflowId()));
+            }
+        } else {
             const int beforeSize = zoomTarget->font().pointSize() > 0
                 ? zoomTarget->font().pointSize()
                 : apptheme::monoFontSize();

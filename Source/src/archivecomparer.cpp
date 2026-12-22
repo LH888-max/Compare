@@ -10,7 +10,6 @@
 #include <QIODevice>
 #include <QStandardPaths>
 #include <QTimeZone>
-#include <private/qzipreader_p.h>
 
 #include <algorithm>
 #include <cstring>
@@ -455,70 +454,13 @@ bool extractEntry(const QString& archivePath,
         return false;
     }
     QFile zipFile(archivePath);
-    if (!zipFile.open(QIODevice::ReadOnly)
-        || !zipFile.seek(static_cast<qint64>(matched->localHeaderOffset))) {
+    if (!zipFile.open(QIODevice::ReadOnly)) {
         if (error) *error = text("无法打开压缩包进行提取：") + archivePath;
         return false;
     }
-    const QByteArray localHdr = zipFile.read(30);
-    const auto u16At = [&](int off) -> quint16 {
-        return static_cast<quint16>(static_cast<uchar>(localHdr.at(off)))
-               | (static_cast<quint16>(static_cast<uchar>(localHdr.at(off + 1))) << 8);
-    };
-    const auto u32At = [&](int off) -> quint32 {
-        return static_cast<quint32>(static_cast<uchar>(localHdr.at(off)))
-               | (static_cast<quint32>(static_cast<uchar>(localHdr.at(off + 1))) << 8)
-               | (static_cast<quint32>(static_cast<uchar>(localHdr.at(off + 2))) << 16)
-               | (static_cast<quint32>(static_cast<uchar>(localHdr.at(off + 3))) << 24);
-    };
-    if (localHdr.size() != 30 || u32At(0) != 0x04034b50u) {
-        if (error) *error = text("压缩包本地条目头无效。");
-        return false;
-    }
-    const quint16 nameLen = u16At(26);
-    const quint16 extraLen = u16At(28);
-    if (!zipFile.seek(static_cast<qint64>(matched->localHeaderOffset) + 30 + nameLen + extraLen)) {
-        if (error) *error = text("无法定位压缩包条目数据。");
-        return false;
-    }
-    const QByteArray compData = zipFile.read(static_cast<qint64>(matched->compressedSize));
-    if (static_cast<quint64>(compData.size()) != matched->compressedSize) {
-        if (error) *error = text("读取压缩包条目数据不完整。");
-        return false;
-    }
     QByteArray plainBytes;
-    if (matched->compressionMethod == 0) {
-        plainBytes = compData;
-    } else if (matched->uncompressedSize > 0) {
-        z_stream zs{};
-        if (inflateInit2(&zs, -MAX_WBITS) != Z_OK) {
-            if (error) *error = text("初始化解压器失败。");
-            return false;
-        }
-        zs.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(compData.constData()));
-        zs.avail_in = static_cast<uInt>(compData.size());
-        plainBytes.reserve(static_cast<int>(matched->uncompressedSize));
-        QByteArray chunk(65536, Qt::Uninitialized);
-        int rc = Z_OK;
-        while (rc == Z_OK) {
-            zs.next_out = reinterpret_cast<Bytef*>(chunk.data());
-            zs.avail_out = static_cast<uInt>(chunk.size());
-            rc = inflate(&zs, Z_NO_FLUSH);
-            const int produced = chunk.size() - static_cast<int>(zs.avail_out);
-            if (produced > 0) {
-                if (static_cast<quint64>(plainBytes.size() + produced) > maxBytes) {
-                    inflateEnd(&zs);
-                    if (error) *error = text("压缩包条目超过 64 MiB 预览上限，无法展开比较。");
-                    return false;
-                }
-                plainBytes.append(chunk.constData(), produced);
-            }
-        }
-        inflateEnd(&zs);
-        if (rc != Z_STREAM_END) {
-            if (error) *error = text("提取压缩包条目失败（压缩流已损坏或不受支持）。");
-            return false;
-        }
+    if (!detail::readZipEntryData(zipFile, *matched, maxBytes, &plainBytes, error)) {
+        return false;
     }
     if (!QDir().mkpath(QFileInfo(outputPath).absolutePath())) {
         if (error) *error = text("无法创建临时预览目录。");
@@ -1131,6 +1073,120 @@ bool readZipEntries(const QString& path,
     if (position > directory.directoryOffset + directory.directorySize) {
         *error = text("ZIP 中央目录条目超出声明范围。");
         return false;
+    }
+    return true;
+}
+
+bool readZipEntryData(QFile& zipFile,
+                      const ArchiveEntry& entry,
+                      quint64 maxBytes,
+                      QByteArray* plainBytesOut,
+                      QString* error)
+{
+    if (!plainBytesOut) {
+        if (error) *error = text("解压输出缓冲区为空。");
+        return false;
+    }
+    plainBytesOut->clear();
+    if (entry.directory) {
+        if (error) *error = text("所选压缩包条目是目录，无法按文件内容读取。");
+        return false;
+    }
+    if (isEntryEncrypted(entry)) {
+        if (error) {
+            *error = text("压缩包条目已加密（受密码保护），当前仅支持查看目录与元数据，不支持直接提取内容。");
+        }
+        return false;
+    }
+    if (maxBytes > 0 && entry.uncompressedSize > maxBytes) {
+        if (error) *error = text("压缩包条目超过安全上限（%1 字节）。").arg(maxBytes);
+        return false;
+    }
+    if (entry.compressionMethod != 0 && entry.compressionMethod != 8) {
+        if (error) *error = text("提取压缩包条目失败（不支持的压缩方式）。");
+        return false;
+    }
+    constexpr quint64 kMaxSignedOffset = static_cast<quint64>((std::numeric_limits<qint64>::max)());
+    if (entry.localHeaderOffset > kMaxSignedOffset || !zipFile.seek(static_cast<qint64>(entry.localHeaderOffset))) {
+        if (error) *error = text("无法定位压缩包条目本地头。");
+        return false;
+    }
+    const QByteArray localHdr = zipFile.read(30);
+    if (localHdr.size() != 30 || little32(localHdr, 0) != 0x04034b50u) {
+        if (error) *error = text("压缩包本地条目头无效。");
+        return false;
+    }
+    const quint16 nameLen = little16(localHdr, 26);
+    const quint16 extraLen = little16(localHdr, 28);
+    const quint64 dataOffset = entry.localHeaderOffset + 30ull + static_cast<quint64>(nameLen) + static_cast<quint64>(extraLen);
+    if (dataOffset < entry.localHeaderOffset || dataOffset > kMaxSignedOffset
+        || !zipFile.seek(static_cast<qint64>(dataOffset))) {
+        if (error) *error = text("无法定位压缩包条目数据。");
+        return false;
+    }
+    constexpr quint64 kMaxZlibIn = static_cast<quint64>((std::numeric_limits<uInt>::max)());
+    const quint64 compCap = (maxBytes > 0 && maxBytes <= kMaxZlibIn - 1024ull * 1024ull)
+        ? (maxBytes + 1024ull * 1024ull) : kMaxZlibIn;
+    if (entry.compressedSize > kMaxSignedOffset || entry.compressedSize > compCap) {
+        if (error) *error = text("压缩包条目数据大小超出安全上限。");
+        return false;
+    }
+    const QByteArray compData = zipFile.read(static_cast<qint64>(entry.compressedSize));
+    if (static_cast<quint64>(compData.size()) != entry.compressedSize) {
+        if (error) *error = text("读取压缩包条目数据不完整。");
+        return false;
+    }
+    if (entry.compressionMethod == 0) {
+        if (maxBytes > 0 && static_cast<quint64>(compData.size()) > maxBytes) {
+            if (error) *error = text("压缩包条目超过安全上限（%1 字节）。").arg(maxBytes);
+            return false;
+        }
+        *plainBytesOut = compData;
+    } else if (!(entry.uncompressedSize == 0 && compData.isEmpty())) {
+        z_stream zs{};
+        if (inflateInit2(&zs, -MAX_WBITS) != Z_OK) {
+            if (error) *error = text("初始化解压器失败。");
+            return false;
+        }
+        zs.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(compData.constData()));
+        zs.avail_in = static_cast<uInt>(compData.size());
+        if (entry.uncompressedSize > 0 && entry.uncompressedSize <= 64ull * 1024ull * 1024ull) {
+            plainBytesOut->reserve(static_cast<int>(entry.uncompressedSize));
+        }
+        QByteArray chunk(65536, Qt::Uninitialized);
+        int rc = Z_OK;
+        while (rc == Z_OK) {
+            zs.next_out = reinterpret_cast<Bytef*>(chunk.data());
+            zs.avail_out = static_cast<uInt>(chunk.size());
+            rc = inflate(&zs, Z_NO_FLUSH);
+            const int produced = chunk.size() - static_cast<int>(zs.avail_out);
+            if (produced > 0) {
+                const quint64 nextSize = static_cast<quint64>(plainBytesOut->size()) + static_cast<quint64>(produced);
+                if (maxBytes > 0 && nextSize > maxBytes) {
+                    inflateEnd(&zs);
+                    plainBytesOut->clear();
+                    if (error) *error = text("压缩包条目超过安全上限（%1 字节）。").arg(maxBytes);
+                    return false;
+                }
+                plainBytesOut->append(chunk.constData(), produced);
+            }
+        }
+        inflateEnd(&zs);
+        if (rc != Z_STREAM_END) {
+            plainBytesOut->clear();
+            if (error) *error = text("提取压缩包条目失败（压缩流已损坏或不受支持）。");
+            return false;
+        }
+    }
+    if (entry.crc32 != 0 || !plainBytesOut->isEmpty()) {
+        const quint32 actualCrc = static_cast<quint32>(calcCrc32(
+            0u, reinterpret_cast<const Bytef*>(plainBytesOut->constData()),
+            static_cast<uInt>(plainBytesOut->size())));
+        if (actualCrc != entry.crc32) {
+            plainBytesOut->clear();
+            if (error) *error = text("提取压缩包条目失败（CRC32 校验不匹配，数据已损坏）。");
+            return false;
+        }
     }
     return true;
 }

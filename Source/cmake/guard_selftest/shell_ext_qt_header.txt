@@ -1,0 +1,2 @@
+// Known-bad fixture for ShellExt_QtHeader_Forbidden guard self-test.
+#include <QString>

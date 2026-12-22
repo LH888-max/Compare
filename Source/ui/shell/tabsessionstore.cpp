@@ -1,0 +1,706 @@
+#include "tabsessionstore.h"
+
+#include "atomicdocumentwriter.h"
+#include "comparesession.h"
+#include "iworkflowpage.h"
+#include "scriptengine.h"
+#include "settingsstore.h"
+#include "workflowfactory.h"
+
+#include <QApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QSet>
+#include <QStackedWidget>
+#include <QUuid>
+#include <QWidget>
+
+namespace {
+
+QString text(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+
+QString compactPathName(const QString& path)
+{
+    const QFileInfo info(path);
+    const QString name = info.fileName();
+    return name.isEmpty() ? QDir::toNativeSeparators(path) : name;
+}
+
+IWorkflowPage* contractOf(QWidget* page)
+{
+    return page ? dynamic_cast<IWorkflowPage*>(page) : nullptr;
+}
+
+} // namespace
+
+TabSessionStore::TabSessionStore(QObject* parent)
+    : QObject(parent)
+{
+}
+
+int TabSessionStore::sessionIndex(const QString& sessionId) const
+{
+    for (int index = 0; index < sessions_.size(); ++index) {
+        if (sessions_.at(index).sessionId == sessionId) {
+            return index;
+        }
+    }
+    return -1;
+}
+
+int TabSessionStore::activeSessionIndex() const
+{
+    return sessionIndex(activeSessionId_);
+}
+
+int TabSessionStore::childIndex(const QString& parentId, const QString& relPath) const
+{
+    if (parentId.isEmpty() || relPath.isEmpty()) {
+        return -1;
+    }
+    const QString normRel = QDir::fromNativeSeparators(relPath.trimmed());
+    for (int i = 0; i < sessions_.size(); ++i) {
+        const OpenSession& s = sessions_.at(i);
+        if (s.parentId == parentId
+            && QString::compare(QDir::fromNativeSeparators(s.relPath),
+                                normRel, Qt::CaseInsensitive) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+QString TabSessionStore::findSessionIdByPage(const QWidget* page) const
+{
+    if (!page) return {};
+    for (const OpenSession& s : sessions_) {
+        if (s.page == page) {
+            return s.sessionId;
+        }
+    }
+    return {};
+}
+
+void TabSessionStore::move(int from, int to)
+{
+    if (from < 0 || to < 0 || from >= sessions_.size() || to >= sessions_.size() || from == to) {
+        return;
+    }
+    sessions_.move(from, to);
+}
+
+void TabSessionStore::clear()
+{
+    sessions_.clear();
+    activeSessionId_.clear();
+}
+
+QString TabSessionStore::workflowTitle(const QString& workflowId)
+{
+    return workflowfactory::workflowTitle(workflowId);
+}
+
+QString TabSessionStore::nextSessionTitle(const QString& workflowId) const
+{
+    const QString base = workflowTitle(workflowId);
+    QSet<QString> existingTitles;
+    for (const OpenSession& session : sessions_) {
+        if (session.workflowId == workflowId) {
+            existingTitles.insert(session.title);
+        }
+    }
+    if (!existingTitles.contains(base)) {
+        return base;
+    }
+    for (int number = 2; ; ++number) {
+        const QString candidate = base + text(" (") + QString::number(number) + text(")");
+        if (!existingTitles.contains(candidate)) {
+            return candidate;
+        }
+    }
+}
+
+QJsonObject TabSessionStore::workflowState(const QString& workflowId, QWidget* page)
+{
+    Q_UNUSED(workflowId);
+    if (const auto* wf = contractOf(page)) {
+        return wf->workflowSessionState();
+    }
+    return {};
+}
+
+bool TabSessionStore::applyWorkflowState(const QString& workflowId,
+                                         QWidget* page,
+                                         const QJsonObject& state,
+                                         QString* error)
+{
+    if (!page) {
+        if (error) *error = text("无法创建工作区页面：") + workflowId;
+        return false;
+    }
+    auto* wf = contractOf(page);
+    if (!wf) {
+        if (error) *error = text("不支持恢复工作流：") + workflowId;
+        return false;
+    }
+    return wf->restoreWorkflowSessionState(state, error);
+}
+
+bool TabSessionStore::taskRunning(const OpenSession& session)
+{
+    return session.contract && session.contract->isBusy();
+}
+
+bool TabSessionStore::pageHasUnsavedEdits(const OpenSession& session)
+{
+    return session.contract && session.contract->hasUnsavedChanges();
+}
+
+bool TabSessionStore::hasBlockingParamDirty(const OpenSession& session)
+{
+    return session.trackParamDirty && session.dirty;
+}
+
+bool TabSessionStore::hasRunningTask() const
+{
+    for (const OpenSession& session : sessions_) {
+        if (taskRunning(session)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void TabSessionStore::cancelAllTasks() const
+{
+    for (const OpenSession& session : sessions_) {
+        if (session.contract && session.contract->isBusy()) {
+            session.contract->requestCancel();
+        }
+    }
+}
+
+void TabSessionStore::captureState(int index)
+{
+    if (index < 0 || index >= sessions_.size()) {
+        return;
+    }
+    OpenSession& session = sessions_[index];
+    QWidget* focus = QApplication::focusWidget();
+    if (focus && session.page && (focus == session.page || session.page->isAncestorOf(focus))
+        && !focus->objectName().isEmpty()) {
+        session.focusObjectName = focus->objectName();
+    }
+    session.state = workflowState(session.workflowId, session.page);
+    session.dirty = session.state != session.baselineState;
+    emit sessionTabChanged(index);
+}
+
+bool TabSessionStore::markDirty(const QString& sessionId, bool restoring, int* outIndex)
+{
+    if (restoring || sessionId.isEmpty()) {
+        return false;
+    }
+    const int index = sessionIndex(sessionId);
+    if (index < 0) {
+        return false;
+    }
+    OpenSession& session = sessions_[index];
+    session.state = workflowState(session.workflowId, session.page);
+    session.dirty = session.state != session.baselineState;
+    if (outIndex) *outIndex = index;
+    emit sessionTabChanged(index);
+    return true;
+}
+
+void TabSessionStore::dirtySummary(int* dirtyCount, bool* hasUnsavedEdits, bool* hasBinaryEdits) const
+{
+    int dirty = 0;
+    bool unsaved = false;
+    bool binaryEdits = false;
+    for (const OpenSession& session : sessions_) {
+        const bool contentDirty = pageHasUnsavedEdits(session);
+        if (contentDirty) {
+            unsaved = true;
+            if (session.workflowId == QLatin1String("binary")) {
+                binaryEdits = true;
+            }
+        }
+        if (hasBlockingParamDirty(session) || contentDirty) {
+            ++dirty;
+        }
+    }
+    if (dirtyCount) *dirtyCount = dirty;
+    if (hasUnsavedEdits) *hasUnsavedEdits = unsaved;
+    if (hasBinaryEdits) *hasBinaryEdits = binaryEdits;
+}
+
+QStringList TabSessionStore::rememberedSessionPaths() const
+{
+    return settingsstore::readSavedSessionPaths(kHomeSessionLimit);
+}
+
+void TabSessionStore::rememberSession(const QString& path)
+{
+    const QString normalized = QDir::toNativeSeparators(path.trimmed());
+    if (normalized.isEmpty()) {
+        return;
+    }
+    QStringList paths = rememberedSessionPaths();
+    paths.removeAll(normalized);
+    paths.prepend(normalized);
+    while (paths.size() > kHomeSessionLimit) {
+        paths.removeLast();
+    }
+    settingsstore::writeSavedSessionPaths(paths);
+    emit homeListsChanged();
+}
+
+void TabSessionStore::forgetSession(const QString& path)
+{
+    const QString normalized = QDir::toNativeSeparators(path.trimmed());
+    QStringList paths = rememberedSessionPaths();
+    paths.removeAll(normalized);
+    settingsstore::writeSavedSessionPaths(paths);
+    emit homeListsChanged();
+}
+
+bool TabSessionStore::currentBinaryState(QStackedWidget* stack, QJsonObject* state) const
+{
+    if (!state) {
+        return false;
+    }
+    const auto extract = [&](QWidget* page) {
+        const QJsonObject st = workflowState(QStringLiteral("binary"), page);
+        if (st.value(QStringLiteral("binaryLeftPath")).toString().trimmed().isEmpty()
+            || st.value(QStringLiteral("binaryRightPath")).toString().trimmed().isEmpty()) {
+            return false;
+        }
+        *state = st;
+        return true;
+    };
+    const int activeIdx = activeSessionIndex();
+    if (activeIdx >= 0 && sessions_.at(activeIdx).workflowId == QLatin1String("binary")
+        && stack && stack->currentWidget() == sessions_.at(activeIdx).page) {
+        return extract(sessions_.at(activeIdx).page);
+    }
+    for (int i = sessions_.size() - 1; i >= 0; --i) {
+        if (sessions_.at(i).workflowId == QLatin1String("binary") && sessions_.at(i).page) {
+            if (extract(sessions_.at(i).page)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool TabSessionStore::currentAutoSession(QStackedWidget* stack,
+                                         QString* workflowId,
+                                         QString* title,
+                                         QJsonObject* state) const
+{
+    if (!workflowId || !title || !state) {
+        return false;
+    }
+    const auto extract = [&](const OpenSession& s) {
+        if (!s.page) {
+            return false;
+        }
+        const QJsonObject st = workflowState(s.workflowId, s.page);
+        const QStringList paths = workflowfactory::visibleSessionPaths(s.workflowId, st);
+        if (paths.value(0).trimmed().isEmpty() || paths.value(1).trimmed().isEmpty()) {
+            return false;
+        }
+        *workflowId = s.workflowId;
+        *title = text("上次") + workflowTitle(s.workflowId);
+        *state = st;
+        return true;
+    };
+    const int activeIdx = activeSessionIndex();
+    if (activeIdx >= 0 && stack && stack->currentWidget() == sessions_.at(activeIdx).page
+        && extract(sessions_.at(activeIdx))) {
+        return true;
+    }
+    for (int i = sessions_.size() - 1; i >= 0; --i) {
+        if (extract(sessions_.at(i))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool TabSessionStore::autoSavedSessionState(QJsonObject* state) const
+{
+    return settingsstore::readAutoBinarySessionState(state);
+}
+
+void TabSessionStore::saveAutoSession(QStackedWidget* stack)
+{
+    settingsstore::AutoSessionRecord record;
+    if (!currentAutoSession(stack, &record.workflowId, &record.title, &record.state)) {
+        return;
+    }
+    settingsstore::writeAutoSessionRecord(record);
+    emit homeListsChanged();
+}
+
+QVariantMap TabSessionStore::workflowSessionEntry(
+    const bincompare::WorkflowSession& session,
+    const QString& path,
+    bool available,
+    int sourceIndex) const
+{
+    const QStringList paths = workflowfactory::visibleSessionPaths(session.workflowId, session.state);
+    QVariantMap entry;
+    entry.insert(QStringLiteral("title"), session.title);
+    entry.insert(QStringLiteral("subtitle"),
+                 compactPathName(paths.value(0)) + text("  ↔  ")
+                     + compactPathName(paths.value(1)));
+    entry.insert(QStringLiteral("leftPath"), QDir::toNativeSeparators(paths.value(0)));
+    entry.insert(QStringLiteral("rightPath"), QDir::toNativeSeparators(paths.value(1)));
+    entry.insert(QStringLiteral("path"), path);
+    entry.insert(QStringLiteral("type"), workflowTitle(session.workflowId));
+    entry.insert(QStringLiteral("available"), available);
+    entry.insert(QStringLiteral("locked"), session.locked);
+    entry.insert(QStringLiteral("sourceIndex"), sourceIndex);
+    return entry;
+}
+
+QVariantList TabSessionStore::savedSessionEntries() const
+{
+    QVariantList entries;
+    const QStringList paths = rememberedSessionPaths();
+    for (int index = 0; index < paths.size(); ++index) {
+        const QString path = paths.at(index);
+        const QString rawFolder = settingsstore::readSavedSessionFolder(path);
+        const QString folder = rawFolder.isEmpty() ? QString::fromUtf8("默认") : rawFolder;
+        const bool pinned = settingsstore::readSavedSessionPinned(path);
+        bincompare::WorkflowSession workflowSession;
+        QString workflowError;
+        if (bincompare::loadWorkflowSession(path, &workflowSession, &workflowError)) {
+            QVariantMap m = workflowSessionEntry(workflowSession, path, true, index);
+            m.insert(QStringLiteral("folder"), folder);
+            m.insert(QStringLiteral("pinned"), pinned);
+            entries.append(m);
+            continue;
+        }
+        const QFileInfo info(path);
+        const QString title = info.completeBaseName().isEmpty()
+            ? info.fileName() : info.completeBaseName();
+        QVariantMap entry;
+        entry.insert(QStringLiteral("title"), title.isEmpty() ? path : title);
+        entry.insert(QStringLiteral("subtitle"), text("会话文件不可用或格式不受支持"));
+        entry.insert(QStringLiteral("path"), path);
+        entry.insert(QStringLiteral("type"), text("会话"));
+        entry.insert(QStringLiteral("available"), false);
+        entry.insert(QStringLiteral("locked"), false);
+        entry.insert(QStringLiteral("sourceIndex"), index);
+        entry.insert(QStringLiteral("folder"), folder);
+        entry.insert(QStringLiteral("pinned"), pinned);
+        entries.append(entry);
+    }
+    return entries;
+}
+
+QVariantList TabSessionStore::savedEntries() const
+{
+    QVariantList entries;
+    settingsstore::AutoSessionRecord record;
+    if (settingsstore::readAutoSessionRecord(&record)) {
+        bincompare::WorkflowSession autoSession;
+        autoSession.workflowId = record.workflowId;
+        autoSession.title = record.title.isEmpty()
+            ? text("上次") + workflowTitle(record.workflowId)
+            : record.title;
+        autoSession.state = record.state;
+        entries.append(workflowSessionEntry(autoSession, QString(), true, 0));
+    }
+    return entries;
+}
+
+bool TabSessionStore::renameSavedSession(int index, const QString& title, QString* error)
+{
+    const QStringList paths = rememberedSessionPaths();
+    if (index < 0 || index >= paths.size()) {
+        if (error) *error = text("保存会话索引无效。");
+        return false;
+    }
+    const QString trimmedTitle = title.trimmed();
+    if (trimmedTitle.isEmpty() || trimmedTitle.size() > 128) {
+        if (error) *error = text("会话名称不能为空且不能超过 128 个字符。");
+        return false;
+    }
+    bincompare::WorkflowSession session;
+    QString loadError;
+    if (!bincompare::loadWorkflowSession(paths.at(index), &session, &loadError)) {
+        if (error) *error = text("会话文件不可用或已损坏，无法重命名。");
+        return false;
+    }
+    if (session.locked) {
+        if (error) *error = text("会话已锁定，不能重命名；请先解锁。");
+        return false;
+    }
+    session.title = trimmedTitle;
+    if (!bincompare::saveWorkflowSession(paths.at(index), session, error)) {
+        return false;
+    }
+    for (int openIndex = 0; openIndex < sessions_.size(); ++openIndex) {
+        if (sessions_.at(openIndex).savedPath == paths.at(index)) {
+            sessions_[openIndex].title = trimmedTitle;
+            emit sessionTabChanged(openIndex);
+        }
+    }
+    emit homeListsChanged();
+    return true;
+}
+
+bool TabSessionStore::removeSavedSession(int index, QString* error)
+{
+    const QStringList paths = rememberedSessionPaths();
+    if (index < 0 || index >= paths.size()) {
+        if (error) *error = text("保存会话索引无效。");
+        return false;
+    }
+    bincompare::WorkflowSession session;
+    QString loadError;
+    if (bincompare::loadWorkflowSession(paths.at(index), &session, &loadError)
+        && session.locked) {
+        if (error) *error = text("会话已锁定，不能删除保存记录；请先解锁。");
+        return false;
+    }
+    forgetSession(paths.at(index));
+    return true;
+}
+
+bool TabSessionStore::lockSaved(int index, bool locked, QString* error)
+{
+    const QStringList paths = rememberedSessionPaths();
+    if (index < 0 || index >= paths.size()) {
+        if (error) *error = text("保存会话索引无效。");
+        return false;
+    }
+    bincompare::WorkflowSession session;
+    QString loadError;
+    if (!bincompare::loadWorkflowSession(paths.at(index), &session, &loadError)) {
+        if (error) *error = text("会话文件不可用或已损坏，无法锁定。");
+        return false;
+    }
+    session.locked = locked;
+    if (!bincompare::saveWorkflowSession(paths.at(index), session, error)) {
+        return false;
+    }
+    for (int openIndex = 0; openIndex < sessions_.size(); ++openIndex) {
+        if (sessions_.at(openIndex).savedPath == paths.at(index)) {
+            sessions_[openIndex].locked = locked;
+            emit sessionTabChanged(openIndex);
+        }
+    }
+    emit homeListsChanged();
+    return true;
+}
+
+void TabSessionStore::setHomeSessionFolder(int index, const QString& folder)
+{
+    const QStringList paths = rememberedSessionPaths();
+    if (index < 0 || index >= paths.size()) return;
+    settingsstore::writeSavedSessionFolder(paths.at(index), folder);
+    emit homeListsChanged();
+}
+
+void TabSessionStore::togglePinHomeSession(int index)
+{
+    const QStringList paths = rememberedSessionPaths();
+    if (index < 0 || index >= paths.size()) return;
+    const QString path = paths.at(index);
+    settingsstore::writeSavedSessionPinned(path, !settingsstore::readSavedSessionPinned(path));
+    emit homeListsChanged();
+}
+
+bincompare::CompareWorkspace TabSessionStore::buildWorkspace(const QRect& windowGeometry, bool maximized)
+{
+    captureState(activeSessionIndex());
+    bincompare::CompareWorkspace workspace;
+    workspace.windowX = windowGeometry.x();
+    workspace.windowY = windowGeometry.y();
+    workspace.windowWidth = windowGeometry.width();
+    workspace.windowHeight = windowGeometry.height();
+    workspace.maximized = maximized;
+    workspace.activeSessionId = activeSessionId_.isEmpty()
+        ? QStringLiteral("workbench") : activeSessionId_;
+    for (int index = 0; index < sessions_.size(); ++index) {
+        OpenSession& session = sessions_[index];
+        session.state = workflowState(session.workflowId, session.page);
+        bincompare::WorkspaceEntry entry;
+        entry.sessionId = session.sessionId;
+        entry.workflowId = session.workflowId;
+        entry.title = session.title;
+        entry.state = session.state;
+        entry.locked = session.locked;
+        workspace.entries.append(entry);
+    }
+    return workspace;
+}
+
+bool TabSessionStore::validateWorkspace(const bincompare::CompareWorkspace& workspace,
+                                        QString* error) const
+{
+    if (!bincompare::validateCompareWorkspace(workspace, error)) {
+        return false;
+    }
+    for (const bincompare::WorkspaceEntry& entry : workspace.entries) {
+        if (!workflowfactory::validateWorkflowState(entry.workflowId, entry.state, error)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool TabSessionStore::validateWorkspaceEntry(const bincompare::WorkspaceEntry& entry,
+                                             QString* error) const
+{
+    bincompare::CompareWorkspace workspace;
+    workspace.activeSessionId = entry.sessionId;
+    workspace.entries.append(entry);
+    return validateWorkspace(workspace, error);
+}
+
+bool TabSessionStore::saveCurrentSessionFile(const QString& path,
+                                             bool saveAsCopy,
+                                             QString* error)
+{
+    const int index = activeSessionIndex();
+    if (index < 0) {
+        if (error) *error = text("当前没有可保存的会话。");
+        return false;
+    }
+    if (hasRunningTask()) {
+        if (error) *error = text("当前任务正在运行，不能保存稳定会话。");
+        return false;
+    }
+    if (path.trimmed().isEmpty()) {
+        if (error) *error = text("会话保存路径不能为空。");
+        return false;
+    }
+    captureState(index);
+    OpenSession& openSession = sessions_[index];
+    if (openSession.locked && !saveAsCopy) {
+        if (error) *error = text("会话已锁定，不能覆盖保存；请先解锁或使用会话另存为。");
+        return false;
+    }
+    bincompare::WorkspaceEntry entry;
+    entry.sessionId = openSession.sessionId;
+    entry.workflowId = openSession.workflowId;
+    entry.title = openSession.title;
+    entry.state = openSession.state;
+    entry.locked = saveAsCopy ? false : openSession.locked;
+    if (!validateWorkspaceEntry(entry, error)) {
+        return false;
+    }
+    bincompare::WorkflowSession session;
+    session.sessionId = entry.sessionId;
+    session.workflowId = entry.workflowId;
+    session.title = entry.title;
+    session.state = entry.state;
+    session.locked = entry.locked;
+    if (!bincompare::saveWorkflowSession(path, session, error)) {
+        return false;
+    }
+    openSession.savedPath = QDir::toNativeSeparators(path);
+    openSession.locked = session.locked;
+    openSession.baselineState = openSession.state;
+    openSession.dirty = false;
+    openSession.trackParamDirty = true;
+    rememberSession(path);
+    emit sessionTabChanged(index);
+    return true;
+}
+
+bool TabSessionStore::loadSessionEntry(const QString& path,
+                                       bincompare::WorkspaceEntry* outEntry,
+                                       QString* error) const
+{
+    if (!outEntry) return false;
+    if (hasRunningTask()) {
+        if (error) *error = text("当前任务正在运行，不能载入会话。");
+        return false;
+    }
+    if (sessions_.size() >= kMaximumOpenSessions) {
+        if (error) *error = text("当前工作区最多只能打开 64 个会话。");
+        return false;
+    }
+    bincompare::WorkflowSession saved;
+    if (!bincompare::loadWorkflowSession(path, &saved, error)) {
+        return false;
+    }
+    bincompare::WorkspaceEntry entry;
+    entry.sessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    entry.workflowId = saved.workflowId;
+    entry.title = saved.title;
+    entry.state = saved.state;
+    entry.locked = saved.locked;
+    if (!validateWorkspaceEntry(entry, error)) {
+        return false;
+    }
+    *outEntry = entry;
+    return true;
+}
+
+bool TabSessionStore::exportCurrentSessionScript(const QString& path, QString* error)
+{
+    const int index = activeSessionIndex();
+    if (index < 0 || index >= sessions_.size()) {
+        if (error) *error = text("当前没有可导出的活动比较会话。");
+        return false;
+    }
+    captureState(index);
+    const OpenSession& openSession = sessions_.at(index);
+    const QString scriptText =
+        scriptengine::generateSessionScript(openSession.workflowId, openSession.state);
+    return atomicwriter::writeBytes(path, scriptText.toUtf8(), error);
+}
+
+bool TabSessionStore::saveWorkspaceFile(const QString& path,
+                                        const QRect& windowGeometry,
+                                        bool maximized,
+                                        QString* error)
+{
+    if (hasRunningTask()) {
+        if (error) *error = text("当前任务正在运行，不能保存稳定工作区。");
+        return false;
+    }
+    const bincompare::CompareWorkspace workspace = buildWorkspace(windowGeometry, maximized);
+    if (!validateWorkspace(workspace, error)) {
+        return false;
+    }
+    if (!bincompare::saveCompareWorkspace(path, workspace, error)) {
+        return false;
+    }
+    for (int index = 0; index < sessions_.size(); ++index) {
+        sessions_[index].baselineState = sessions_.at(index).state;
+        sessions_[index].dirty = false;
+        sessions_[index].trackParamDirty = true;
+        emit sessionTabChanged(index);
+    }
+    return true;
+}
+
+bool TabSessionStore::loadWorkspaceData(const QString& path,
+                                        bincompare::CompareWorkspace* outWorkspace,
+                                        QString* error) const
+{
+    if (!outWorkspace) return false;
+    if (hasRunningTask()) {
+        if (error) *error = text("当前任务正在运行，不能载入工作区。");
+        return false;
+    }
+    bincompare::CompareWorkspace workspace;
+    if (!bincompare::loadCompareWorkspace(path, &workspace, error)
+        || !validateWorkspace(workspace, error)) {
+        return false;
+    }
+    *outWorkspace = workspace;
+    return true;
+}

@@ -1,4 +1,5 @@
 #include "filecomparer.h"
+#include "winhandle.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -378,17 +379,17 @@ std::wstring toWide(const std::string& text)
     return wide;
 }
 
-std::FILE* fileFromHandle(HANDLE handle, int flags, const char* mode)
+std::FILE* fileFromHandle(winraii::ScopedWinHandle&& handle, int flags, const char* mode)
 {
-    if (handle == INVALID_HANDLE_VALUE) {
+    if (!handle) {
         return 0;
     }
 
-    const int descriptor = _open_osfhandle(reinterpret_cast<intptr_t>(handle), flags);
+    const int descriptor = _open_osfhandle(reinterpret_cast<intptr_t>(handle.get()), flags);
     if (descriptor < 0) {
-        CloseHandle(handle);
         return 0;
     }
+    (void)handle.release();
 
     std::FILE* file = _fdopen(descriptor, mode);
     if (!file) {
@@ -406,14 +407,14 @@ std::FILE* openInputFile(const std::string& path)
         return 0;
     }
 
-    HANDLE handle = CreateFileW(widePath.c_str(),
-                                GENERIC_READ,
-                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                                0,
-                                OPEN_EXISTING,
-                                FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN,
-                                0);
-    return fileFromHandle(handle, _O_RDONLY | _O_BINARY, "rb");
+    winraii::ScopedWinHandle handle(CreateFileW(widePath.c_str(),
+                                                GENERIC_READ,
+                                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                                0,
+                                                OPEN_EXISTING,
+                                                FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN,
+                                                0));
+    return fileFromHandle(std::move(handle), _O_RDONLY | _O_BINARY, "rb");
 }
 
 std::uint64_t getFileSize(std::FILE* file)

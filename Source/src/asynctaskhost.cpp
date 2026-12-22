@@ -1,7 +1,9 @@
 #include "asynctaskhost.h"
 
 #include <QMetaObject>
+#include <QPointer>
 
+#include <chrono>
 #include <exception>
 
 namespace comparetask {
@@ -80,20 +82,48 @@ bool AsyncTaskHost::start(WorkFunction work,
     }
 
     auto cancelFlag = std::make_shared<std::atomic_bool>(false);
+    auto lastProgressTickMs = std::make_shared<std::atomic<qint64>>(-1);
     cancelFlag_ = cancelFlag;
+    const QPointer<AsyncTaskHost> self(this);
 
-    ProgressReporter reporter = [this, cancelFlag, onProgress](
+    ProgressReporter reporter = [self, cancelFlag, lastProgressTickMs, onProgress](
                                     int current, int total, const QString& message) {
         if (cancelFlag->load(std::memory_order_acquire)) {
             return;
         }
-        QMetaObject::invokeMethod(
-            this,
-            [this, cancelFlag, onProgress, current, total, message]() {
-                if (cancelFlag != cancelFlag_ || cancelFlag->load(std::memory_order_acquire)) {
+        const qint64 nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                 std::chrono::steady_clock::now().time_since_epoch())
+                                 .count();
+        const bool isFinal = (total > 0 && current >= total);
+        if (!isFinal) {
+            qint64 prevMs = lastProgressTickMs->load(std::memory_order_acquire);
+            while (true) {
+                if (prevMs >= 0 && (nowMs - prevMs) < kProgressThrottleIntervalMs) {
                     return;
                 }
-                emit progressUpdated(current, total, message);
+                if (lastProgressTickMs->compare_exchange_weak(
+                        prevMs, nowMs, std::memory_order_acq_rel, std::memory_order_acquire)) {
+                    break;
+                }
+            }
+        } else {
+            lastProgressTickMs->store(nowMs, std::memory_order_release);
+        }
+        if (!self) {
+            return;
+        }
+        QMetaObject::invokeMethod(
+            self.data(),
+            [self, cancelFlag, onProgress, current, total, message]() {
+                if (!self || cancelFlag != self->cancelFlag_
+                    || cancelFlag->load(std::memory_order_acquire)) {
+                    return;
+                }
+                emit self->progressUpdated(current, total, message);
+                if (!self || cancelFlag != self->cancelFlag_
+                    || cancelFlag->load(std::memory_order_acquire)) {
+                    return;
+                }
                 if (onProgress) {
                     onProgress(current, total, message);
                 }
@@ -102,26 +132,39 @@ bool AsyncTaskHost::start(WorkFunction work,
     };
 
     auto* thread = new WorkerThread(std::move(work), cancelFlag, std::move(reporter), this);
+    const QPointer<WorkerThread> weakThread(thread);
     worker_ = thread;
     running_ = true;
 
-    connect(thread, &QThread::finished, this, [this, thread, onFinished]() {
+    connect(thread, &QThread::finished, this, [self, thread, onFinished]() {
+        if (!self) {
+            return;
+        }
         const AsyncTaskOutcome result = thread->outcome();
         // Safety rule: clear handle before emitting signals or invoking user callback.
-        if (worker_ == thread) {
-            worker_ = nullptr;
-            running_ = false;
+        if (self->worker_ == thread) {
+            self->worker_ = nullptr;
+            self->running_ = false;
         }
         thread->deleteLater();
-        emit busyChanged(false);
-        emit taskFinished(result.ok, result.canceled, result.error);
+        emit self->busyChanged(false);
+        if (!self) {
+            return;
+        }
+        emit self->taskFinished(result.ok, result.canceled, result.error);
+        if (!self) {
+            return;
+        }
         if (onFinished) {
             onFinished(result);
         }
     });
 
-    emit busyChanged(true);
-    thread->start();
+    emit self->busyChanged(true);
+    if (!self || !weakThread) {
+        return false;
+    }
+    weakThread->start();
     return true;
 }
 

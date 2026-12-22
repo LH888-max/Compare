@@ -7,6 +7,7 @@
 #include <QStringConverter>
 #include <QTextStream>
 #include <QDateTime>
+#include <QTimeZone>
 
 namespace {
 
@@ -31,7 +32,7 @@ QString modifiedField(qint64 modifiedMs)
 {
     return modifiedMs < 0
         ? QString()
-        : QDateTime::fromMSecsSinceEpoch(modifiedMs, Qt::UTC)
+        : QDateTime::fromMSecsSinceEpoch(modifiedMs, QTimeZone::UTC)
               .toString(Qt::ISODateWithMs);
 }
 

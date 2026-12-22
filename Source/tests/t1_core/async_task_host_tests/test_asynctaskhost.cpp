@@ -4,6 +4,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QMutex>
+#include <QPointer>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -13,6 +14,7 @@
 
 #include "asynctaskhost.h"
 #include "binarysession.h"
+#include "crashdump.h"
 #include "filecomparer.h"
 #include "tableadapter.h"
 #include "texttask.h"
@@ -24,8 +26,11 @@ class AsyncTaskHostTest final : public QObject {
 
 private slots:
     void asyncHostLifecycleAndProgress();
+    void asyncHostThrottlesRapidProgress();
+    void asyncHostDestroysDuringCallbackSafely();
     void asyncHostRejectsConcurrentStart();
     void asyncHostDestructorCancelsSafely();
+    void crashDumpWritesValidMiniDump();
     void dropTargetSide();
     void dropUnsafe();
     void threadCancel();
@@ -57,7 +62,9 @@ void AsyncTaskHostTest::asyncHostLifecycleAndProgress()
                 return AsyncTaskOutcome{false, true, QString()};
             }
             report(1, 3, QStringLiteral("阶段一"));
+            QThread::msleep(AsyncTaskHost::kProgressThrottleIntervalMs + 10);
             report(2, 3, QStringLiteral("阶段二"));
+            QThread::msleep(AsyncTaskHost::kProgressThrottleIntervalMs + 10);
             report(3, 3, QStringLiteral("完成"));
             return AsyncTaskOutcome{true, false, QString()};
         },
@@ -86,6 +93,115 @@ void AsyncTaskHostTest::asyncHostLifecycleAndProgress()
     QCOMPARE(finishedSpy.count(), 1);
     QCOMPARE(finishedSpy.first().at(0).toBool(), true);
     QCOMPARE(finishedSpy.first().at(1).toBool(), false);
+}
+
+void AsyncTaskHostTest::asyncHostThrottlesRapidProgress()
+{
+    AsyncTaskHost host;
+    QSignalSpy progressSpy(&host, &AsyncTaskHost::progressUpdated);
+    QVector<int> progressValues;
+    QEventLoop loop;
+    AsyncTaskOutcome observed;
+
+    constexpr int kIterations = 5000;
+    QVERIFY(host.start(
+        [](const std::atomic_bool& canceled, const AsyncTaskHost::ProgressReporter& report) {
+            for (int i = 1; i <= kIterations; ++i) {
+                if (canceled.load(std::memory_order_acquire)) {
+                    return AsyncTaskOutcome{false, true, QString()};
+                }
+                report(i, kIterations, QStringLiteral("高频进度"));
+            }
+            return AsyncTaskOutcome{true, false, QString()};
+        },
+        [&](const AsyncTaskOutcome& out) {
+            observed = out;
+            loop.quit();
+        },
+        [&](int current, int total, const QString&) {
+            QCOMPARE(total, kIterations);
+            progressValues.append(current);
+        }));
+
+    QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+    loop.exec();
+
+    QVERIFY(observed.ok);
+    QVERIFY(!host.isRunning());
+    QVERIFY2(progressValues.size() >= 2 && progressValues.size() <= 30,
+             qPrintable(QStringLiteral("Expected throttled progress count in [2,30], got %1")
+                            .arg(progressValues.size())));
+    QCOMPARE(progressValues.last(), kIterations);
+    QCOMPARE(progressSpy.count(), progressValues.size());
+}
+
+void AsyncTaskHostTest::asyncHostDestroysDuringCallbackSafely()
+{
+    // Delete host inside taskFinished signal slot; QPointer must prevent UAF before onFinished.
+    {
+        auto* host = new AsyncTaskHost();
+        QPointer<AsyncTaskHost> weakHost(host);
+        bool onFinishedCalled = false;
+        QEventLoop loop;
+
+        QObject::connect(host, &AsyncTaskHost::taskFinished, host, [&]() {
+            delete host;
+            QTimer::singleShot(20, &loop, &QEventLoop::quit);
+        });
+        QVERIFY(host->start(
+            [](const std::atomic_bool&, const AsyncTaskHost::ProgressReporter&) {
+                return AsyncTaskOutcome{true, false, QString()};
+            },
+            [&](const AsyncTaskOutcome&) {
+                onFinishedCalled = true;
+            }));
+        QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+        loop.exec();
+        QVERIFY(!weakHost);
+        QVERIFY(!onFinishedCalled);
+    }
+
+    // Delete host inside busyChanged(true) slot; start() must not touch destroyed thread/self.
+    {
+        auto* host = new AsyncTaskHost();
+        QPointer<AsyncTaskHost> weakHost(host);
+        QObject::connect(host, &AsyncTaskHost::busyChanged, host, [&](bool running) {
+            if (running) {
+                delete host;
+            }
+        });
+        const bool started = host->start(
+            [](const std::atomic_bool&, const AsyncTaskHost::ProgressReporter&) {
+                return AsyncTaskOutcome{true, false, QString()};
+            });
+        QVERIFY(!started);
+        QVERIFY(!weakHost);
+    }
+}
+
+void AsyncTaskHostTest::crashDumpWritesValidMiniDump()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString dumpDir = dir.filePath(QStringLiteral("nested/crashdumps"));
+    crashdump::installUnhandledExceptionFilter(dumpDir);
+    QVERIFY(QDir(dumpDir).exists());
+    QVERIFY(crashdump::lastInstalledDumpDirectory().contains(QStringLiteral("crashdumps")));
+
+    const QString dumpPath = dir.filePath(QStringLiteral("nested/crashdumps/probe.dmp"));
+    QString error;
+    const bool ok = crashdump::writeMiniDumpForCurrentProcess(dumpPath, &error);
+#ifdef Q_OS_WIN
+    QVERIFY2(ok, qPrintable(error));
+    QFile file(dumpPath);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QByteArray magic = file.read(4);
+    QCOMPARE(magic, QByteArrayLiteral("MDMP"));
+    QVERIFY(file.size() > 64);
+#else
+    QVERIFY(!ok);
+#endif
+    crashdump::uninstallUnhandledExceptionFilter();
 }
 
 void AsyncTaskHostTest::asyncHostRejectsConcurrentStart()

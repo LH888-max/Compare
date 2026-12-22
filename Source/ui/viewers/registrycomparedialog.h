@@ -6,7 +6,7 @@
 #include "iworkflowpage.h"
 #include "workflowux.h"
 
-#include <QDialog>
+#include <QWidget>
 #include <QJsonObject>
 #include <optional>
 
@@ -24,7 +24,7 @@ class RegistryResultModel;
 class PairedResultView;
 class QToolButton;
 
-class RegistryCompareDialog : public QDialog, public IWorkflowPage {
+class RegistryCompareDialog : public QWidget, public IWorkflowPage {
     Q_OBJECT
 
 public:

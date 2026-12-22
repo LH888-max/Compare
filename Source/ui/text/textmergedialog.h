@@ -1,27 +1,26 @@
 #ifndef TEXTMERGEDIALOG_H
 #define TEXTMERGEDIALOG_H
 
-#include "textmerger.h"
 #include "iworkflowpage.h"
+#include "textmerger.h"
 #include "workflowux.h"
 
-#include <QDialog>
+#include <QWidget>
 #include <QJsonObject>
-#include <QTextCursor>
+#include <memory>
 #include <optional>
 
-class QCheckBox;
 class QAction;
+class QCheckBox;
 class QCloseEvent;
 class QGridLayout;
 class QLabel;
 class QLineEdit;
-class QPlainTextEdit;
 class QProgressBar;
 class QPushButton;
 class QResizeEvent;
-class QSplitter;
 class QSpinBox;
+class QSplitter;
 class QTableWidget;
 class QToolButton;
 class QWidget;
@@ -29,11 +28,13 @@ namespace comparetask {
 class AsyncTaskHost;
 }
 class DiffOverviewWidget;
-class TextSyntaxHighlighter;
 class MergeCodeEdit;
 class TextFindBar;
+class TextMergeStateController;
+class TextMergeVisualController;
+enum class MergeConflictChoice;
 
-class TextMergeDialog : public QDialog, public IWorkflowPage {
+class TextMergeDialog : public QWidget, public IWorkflowPage, public IMergeWorkflowPage {
     Q_OBJECT
 
 public:
@@ -117,9 +118,7 @@ public:
             connect(this, &TextMergeDialog::mergedFileSaved, receiver,
                     [onMergedSaved](const QString& savedPath) { onMergedSaved(savedPath); });
         }
-        if (!leftPath.isEmpty() && !rightPath.isEmpty()) {
-            startMerge();
-        }
+        if (!leftPath.isEmpty() && !rightPath.isEmpty()) startMerge();
         return true;
     }
     QJsonObject sessionState() const;
@@ -128,10 +127,10 @@ public:
     bool pinCurrentLine(bool rightSide);
     void undoAnchor();
     void clearAnchors();
-    int anchorCount() const { return anchors_.size(); }
+    int anchorCount() const;
     bool saveResult();
     void setOutputPath(const QString& path);
-    QString outputPath() const { return outputPath_; }
+    QString outputPath() const;
     Q_INVOKABLE void startMerge();
     void startTwoWayMerge(const QString& leftPath, const QString& rightPath);
     bool adoptSelectionFrom(bool rightSide);
@@ -139,6 +138,8 @@ public:
     void printPreview();
     void promptExportPdf();
     Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
+    Q_INVOKABLE void runFind(bool backwards);
+    Q_INVOKABLE void runReplace(bool replaceAll);
 
 signals:
     void dirtyChanged(bool dirty);
@@ -155,9 +156,6 @@ private slots:
     void browseBase();
     void browseLeft();
     void browseRight();
-    void updateProgress(quint64 totalInputBytes,
-                        quint64 inputBytesRead,
-                        quint64 conflictsFound);
     void mergeCompleted(bool clean,
                         const QByteArray& mergedText,
                         const QVector<textmerge::TextMergeConflict>& conflicts);
@@ -171,29 +169,8 @@ private slots:
     void useRightConflict();
     void useBothConflict();
     void useBothRightFirstConflict();
-    void openFindBar(bool withReplace = false);
-    void runFind(bool backwards);
-    void runReplace(bool replaceAll);
-    void updateFindSummary();
 
 private:
-    enum ConflictChoice { UseBase, UseLeft, UseRight, UseBoth, UseBothRightFirst };
-
-    struct TrackedConflict {
-        textmerge::TextMergeConflict data;
-        int startPos = 0;
-        int endPos = 0;
-        bool active = true;
-    };
-
-    struct TrackedSection {
-        textmerge::TextMergeSection data;
-        int startPos = 0;
-        int endPos = 0;
-        ConflictChoice lastChoice = UseLeft;
-        bool hasManualChoice = false;
-    };
-
     void setRunning(bool running);
     bool shouldAutoRunMerge() const;
     void scheduleAutoMerge();
@@ -202,123 +179,80 @@ private:
     void rebuildConflictTable();
     void updateConflictControls();
     void selectConflict(int index);
-    void applyConflictChoice(ConflictChoice choice);
-    bool applySectionChoice(int sectionIndex, ConflictChoice choice);
+    void applyConflictChoice(MergeConflictChoice choice);
+    bool applySectionChoice(int sectionIndex, MergeConflictChoice choice);
     void handleOutputGutterClick(int blockNumber, int column);
     void showOutputGutterMenu(int blockNumber, const QPoint& globalPos);
-    void onOutputContentsChange(int position, int charsRemoved, int charsAdded);
-    void syncConflictsAfterEdit();
-    void syncSectionsAfterEdit();
-    void rebuildSourceDiffTags();
-    void rebuildOutputSectionMetas();
-    void updateMergeOverview();
-    void updateMergeSummaryLabel();
-    void syncSourceScrollFrom(MergeCodeEdit* source);
-    void syncSourceHScrollFrom(MergeCodeEdit* source);
-    void clearSearchHighlights();
-    void highlightSourceConflict(const textmerge::TextMergeConflict& conflict);
-    void clearSourceConflictHighlights();
+    void syncUiAfterOutputEdit();
     void notifyDirty();
     void notifyInputsChanged();
-    void updateAnchorMarks();
     void syncAnchorActions();
-    QByteArray buildChoiceReplacement(const QByteArray& baseTxt,
-                                      const QByteArray& leftTxt,
-                                      const QByteArray& rightTxt,
-                                      ConflictChoice choice) const;
 
-    workflowux::CompareShell* shell_;
-    workflowux::ShellStatus* statusBar_;
-    QLineEdit* baseEdit_;
-    QLineEdit* leftEdit_;
-    QLineEdit* rightEdit_;
-    QPushButton* baseButton_;
-    QPushButton* leftButton_;
-    QPushButton* rightButton_;
-    QWidget* basePathField_;
-    QWidget* leftPathField_;
-    QWidget* rightPathField_;
-    QGridLayout* pathLayout_;
-    QCheckBox* ignoreWhitespaceCheck_;
-    QCheckBox* ignoreCaseCheck_;
-    QCheckBox* ignoreCommentsCheck_;
-    QSpinBox* lookaheadSpin_;
-    QToolButton* rulesButton_;
-    QWidget* rulesWidget_;
-    QPushButton* mergeButton_;
-    QPushButton* cancelButton_;
-    QPushButton* saveButton_;
-    QAction* mergeAction_;
-    QAction* cancelAction_;
-    QAction* baseBrowseAction_;
-    QAction* leftBrowseAction_;
-    QAction* rightBrowseAction_;
-    QAction* saveAction_;
-    QAction* pinLeftAction_;
-    QAction* pinRightAction_;
-    QAction* undoAlignAction_;
-    QAction* clearAlignAction_;
-    QAction* findAction_;
-    QAction* replaceAction_;
-    QProgressBar* progressBar_;
-    QLabel* statusLabel_;
-    QLabel* mergeSummaryLabel_;
-    QCheckBox* syncScrollCheck_;
-    TextFindBar* findBar_;
-    QWidget* conflictActionsWidget_;
-    QPushButton* previousConflictButton_;
-    QPushButton* nextConflictButton_;
-    QLabel* conflictPositionLabel_;
-    QPushButton* useBaseButton_;
-    QPushButton* useLeftButton_;
-    QPushButton* useRightButton_;
-    QPushButton* useBothButton_;
-    QPushButton* useBothRightFirstButton_;
-    QPushButton* adoptLeftSelectionButton_;
-    QPushButton* adoptRightSelectionButton_;
-    QTableWidget* conflictTable_;
-    MergeCodeEdit* basePreview_;
-    MergeCodeEdit* leftPreview_;
-    MergeCodeEdit* rightPreview_;
-    MergeCodeEdit* outputEdit_;
-    TextSyntaxHighlighter* baseSyntax_ = nullptr;
-    TextSyntaxHighlighter* leftSyntax_ = nullptr;
-    TextSyntaxHighlighter* rightSyntax_ = nullptr;
-    TextSyntaxHighlighter* outputSyntax_ = nullptr;
+    std::unique_ptr<TextMergeStateController> state_;
+    std::unique_ptr<TextMergeVisualController> visual_;
+
+    workflowux::CompareShell* shell_ = nullptr;
+    workflowux::ShellStatus* statusBar_ = nullptr;
+    QLineEdit* baseEdit_ = nullptr;
+    QLineEdit* leftEdit_ = nullptr;
+    QLineEdit* rightEdit_ = nullptr;
+    QPushButton* baseButton_ = nullptr;
+    QPushButton* leftButton_ = nullptr;
+    QPushButton* rightButton_ = nullptr;
+    QWidget* basePathField_ = nullptr;
+    QWidget* leftPathField_ = nullptr;
+    QWidget* rightPathField_ = nullptr;
+    QGridLayout* pathLayout_ = nullptr;
+    QCheckBox* ignoreWhitespaceCheck_ = nullptr;
+    QCheckBox* ignoreCaseCheck_ = nullptr;
+    QCheckBox* ignoreCommentsCheck_ = nullptr;
+    QSpinBox* lookaheadSpin_ = nullptr;
+    QToolButton* rulesButton_ = nullptr;
+    QWidget* rulesWidget_ = nullptr;
+    QPushButton* mergeButton_ = nullptr;
+    QPushButton* cancelButton_ = nullptr;
+    QPushButton* saveButton_ = nullptr;
+    QAction* mergeAction_ = nullptr;
+    QAction* cancelAction_ = nullptr;
+    QAction* baseBrowseAction_ = nullptr;
+    QAction* leftBrowseAction_ = nullptr;
+    QAction* rightBrowseAction_ = nullptr;
+    QAction* saveAction_ = nullptr;
+    QAction* pinLeftAction_ = nullptr;
+    QAction* pinRightAction_ = nullptr;
+    QAction* undoAlignAction_ = nullptr;
+    QAction* clearAlignAction_ = nullptr;
+    QAction* findAction_ = nullptr;
+    QAction* replaceAction_ = nullptr;
+    QProgressBar* progressBar_ = nullptr;
+    QLabel* statusLabel_ = nullptr;
+    QLabel* mergeSummaryLabel_ = nullptr;
+    QCheckBox* syncScrollCheck_ = nullptr;
+    TextFindBar* findBar_ = nullptr;
+    QWidget* conflictActionsWidget_ = nullptr;
+    QPushButton* previousConflictButton_ = nullptr;
+    QPushButton* nextConflictButton_ = nullptr;
+    QLabel* conflictPositionLabel_ = nullptr;
+    QPushButton* useBaseButton_ = nullptr;
+    QPushButton* useLeftButton_ = nullptr;
+    QPushButton* useRightButton_ = nullptr;
+    QPushButton* useBothButton_ = nullptr;
+    QPushButton* useBothRightFirstButton_ = nullptr;
+    QPushButton* adoptLeftSelectionButton_ = nullptr;
+    QPushButton* adoptRightSelectionButton_ = nullptr;
+    QTableWidget* conflictTable_ = nullptr;
+    MergeCodeEdit* basePreview_ = nullptr;
+    MergeCodeEdit* leftPreview_ = nullptr;
+    MergeCodeEdit* rightPreview_ = nullptr;
+    MergeCodeEdit* outputEdit_ = nullptr;
     QSplitter* sourceSplitter_ = nullptr;
-    QSplitter* contentSplitter_;
+    QSplitter* contentSplitter_ = nullptr;
     DiffOverviewWidget* mergeOverview_ = nullptr;
-    QVector<int> overviewSectionBlocks_;
-    comparetask::AsyncTaskHost* taskHost_;
+    comparetask::AsyncTaskHost* taskHost_ = nullptr;
     comparetask::AsyncTaskHost* previewHosts_[3] = {nullptr, nullptr, nullptr};
-    QByteArray originalMergedText_;
-    textcodec::Encoding detectedEncoding_ = textcodec::Encoding::Utf8;
-    bool detectedBom_ = false;
-    QByteArray detectedLineEnding_ = QByteArray("\n");
-    QVector<textmerge::TextMergeConflict> conflicts_;
-    QVector<textmerge::TextMergeSection> sections_;
-    textmerge::TextMergeSummary mergeSummary_;
-    QVector<TrackedConflict> trackedConflicts_;
-    QVector<TrackedSection> trackedSections_;
-    QVector<int> activeConflictIndices_;
-    QVector<textmerge::MergeAnchor> anchors_;
-    QVector<QVector<textmerge::MergeAnchor> > anchorUndo_;
-    int currentConflict_;
-    bool conflictNavigationValid_;
-    bool choicesModified_ = false;
-    bool lastDirty_ = false;
-    bool updatingOutput_;
     bool restoring_ = false;
     bool autoMergeScheduled_ = false;
     bool pathFieldsPlaced_ = false;
-    bool syncingSourceScroll_ = false;
-    bool hasSourceConflictHighlight_ = false;
-    MergeCodeEdit* lastFindPane_ = nullptr;
-    int lastFindStart_ = -1;
-    int lastFindEnd_ = -1;
-    textmerge::TextMergeConflict highlightedConflict_;
-    QString outputPath_;
-    atomicwriter::FileSnapshot outputSnapshot_;
 };
 
 #endif // TEXTMERGEDIALOG_H

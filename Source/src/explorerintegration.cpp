@@ -10,6 +10,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include "winhandle.h"
 #endif
 
 namespace {
@@ -18,28 +19,14 @@ namespace {
 class ScopedPairMutex {
 public:
     ScopedPairMutex()
-        : handle_(CreateMutexW(nullptr, FALSE, L"Local\\Compare_ExplorerPairMutex_v1"))
+        : mutex_(L"Local\\Compare_ExplorerPairMutex_v1", 5000)
     {
-        if (handle_) {
-            const DWORD rc = WaitForSingleObject(handle_, 5000);
-            locked_ = (rc == WAIT_OBJECT_0 || rc == WAIT_ABANDONED);
-        }
-    }
-    ~ScopedPairMutex()
-    {
-        if (handle_) {
-            if (locked_) {
-                ReleaseMutex(handle_);
-            }
-            CloseHandle(handle_);
-        }
     }
     ScopedPairMutex(const ScopedPairMutex&) = delete;
     ScopedPairMutex& operator=(const ScopedPairMutex&) = delete;
 
 private:
-    HANDLE handle_ = nullptr;
-    bool locked_ = false;
+    winraii::ScopedNamedMutex mutex_;
 };
 #endif
 

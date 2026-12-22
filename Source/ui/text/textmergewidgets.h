@@ -118,4 +118,28 @@ private:
     int hoverCol_ = -2;
 };
 
+#include <functional>
+
+class QGridLayout;
+class QLineEdit;
+class QPlainTextEdit;
+class QPushButton;
+class QSplitter;
+class QTableWidget;
+class QWidget;
+
+namespace textmergewidgets {
+QWidget* createPathField(const QString& badge,
+                         const QString& toolTip,
+                         QLineEdit* edit,
+                         QPushButton* button,
+                         QWidget* parent);
+QWidget* createSourcePane(const QString& title,
+                          QPlainTextEdit* editor,
+                          QWidget* parent,
+                          QWidget* headerTrailing = nullptr,
+                          QWidget* headerExtra = nullptr);
+void updatePathGridStretch(QGridLayout* pathLayout, QSplitter* sourceSplitter);
+} // namespace textmergewidgets
+
 #endif // BFC_TEXTMERGEWIDGETS_H

@@ -5,7 +5,7 @@
 #include "iworkflowpage.h"
 #include "workflowux.h"
 
-#include <QDialog>
+#include <QWidget>
 #include <QJsonObject>
 #include <optional>
 
@@ -23,7 +23,7 @@ namespace comparetask {
 class AsyncTaskHost;
 }
 
-class FolderMergeDialog : public QDialog, public IWorkflowPage {
+class FolderMergeDialog : public QWidget, public IWorkflowPage, public IMergeWorkflowPage {
     Q_OBJECT
 
 public:

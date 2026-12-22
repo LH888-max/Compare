@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QMap>
+#include <QTimeZone>
 
 #include <atomic>
 #include <chrono>
@@ -456,7 +457,7 @@ bool touchFile(const QString& path, qint64 modifiedMs, QString* error)
         if (error) *error = QString::fromUtf8("无法打开文件修改时间：%1（%2）").arg(path, file.errorString());
         return false;
     }
-    const QDateTime dt = QDateTime::fromMSecsSinceEpoch(modifiedMs, Qt::UTC);
+    const QDateTime dt = QDateTime::fromMSecsSinceEpoch(modifiedMs, QTimeZone::UTC);
     if (!file.setFileTime(dt, QFileDevice::FileModificationTime)) {
         if (error) *error = QString::fromUtf8("设置修改时间失败：%1（%2）").arg(path, file.errorString());
         return false;
@@ -554,7 +555,7 @@ FolderCompareResult compareFolders(const QString& leftRoot,
                     &progressMutex, &sharedProgress, shouldCancel, onProgress, &rightCanceled);
             }
         } else {
-            std::thread rightThread([&]() {
+            std::jthread rightThread([&]() {
                 rightOk = detail::enumerateSideParallel(
                     rightRoot, options, sideThreads, &rightItems, &discoveredCount,
                     &progressMutex, &sharedProgress, shouldCancel, onProgress, &rightCanceled);
@@ -562,7 +563,6 @@ FolderCompareResult compareFolders(const QString& leftRoot,
             leftOk = detail::enumerateSideParallel(
                 leftRoot, options, sideThreads, &leftItems, &discoveredCount,
                 &progressMutex, &sharedProgress, shouldCancel, onProgress, &leftCanceled);
-            rightThread.join();
         }
 
         if (leftCanceled || rightCanceled || !leftOk || !rightOk) {
@@ -719,13 +719,10 @@ FolderCompareResult compareFolders(const QString& leftRoot,
     if (compareThreads <= 1) {
         compareWorker();
     } else {
-        std::vector<std::thread> pool;
+        std::vector<std::jthread> pool;
         pool.reserve(static_cast<size_t>(compareThreads));
         for (int t = 0; t < compareThreads; ++t) {
             pool.emplace_back(compareWorker);
-        }
-        for (std::thread& th : pool) {
-            th.join();
         }
     }
 

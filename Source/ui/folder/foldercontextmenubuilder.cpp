@@ -1,0 +1,426 @@
+#include "foldercontextmenubuilder.h"
+
+#include "folderresultmodel.h"
+#include "foldertreecontroller.h"
+#include "pairedresultview.h"
+
+#include <QAction>
+#include <QComboBox>
+#include <QDir>
+#include <QFileInfo>
+#include <QItemSelectionModel>
+#include <QLabel>
+#include <QMenu>
+#include <QProcess>
+#include <QPushButton>
+#include <QTableView>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+using namespace foldercommon;
+
+FolderContextMenuBuilder::FolderContextMenuBuilder(QObject* parent)
+    : QObject(parent)
+{
+}
+
+void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
+                                                   int row,
+                                                   int viewSide,
+                                                   FolderTreeController* tree,
+                                                   PairedResultView* pairedResults,
+                                                   QLabel* statusLabel,
+                                                   const QString& leftRoot,
+                                                   const QString& rightRoot,
+                                                   const FolderContextMenuCallbacks& cb)
+{
+    if (!tree || !tree->model() || !pairedResults || !pairedResults->leftView()) return;
+    FolderResultModel* model = tree->model();
+    const auto& entries = tree->entries();
+    const bool isBusy = cb.isBusy && cb.isBusy();
+
+    const auto ensureRowSelected = [pairedResults](int targetRow) {
+        QTableView* table = pairedResults->leftView();
+        if (!table || !table->selectionModel()) return;
+        const QModelIndexList selected = table->selectionModel()->selectedRows();
+        for (const QModelIndex& sel : selected) {
+            if (sel.row() == targetRow) return;
+        }
+        pairedResults->selectRow(targetRow);
+    };
+
+    const QModelIndex idx = model->index(row, 0);
+    const int entryIndex = idx.isValid() ? idx.data(Qt::UserRole).toInt() : -1;
+    if (entryIndex < 0) {
+        const QString dirRel = idx.isValid() ? idx.data(Qt::UserRole + 2).toString() : QString();
+        if (dirRel.isEmpty()) return;
+        const QVector<int> dirEntries = tree->indicesUnderDir(dirRel);
+        int leftCount = 0;
+        int rightCount = 0;
+        for (int ei : dirEntries) {
+            if (!entries.at(ei).leftPath.isEmpty()) ++leftCount;
+            if (!entries.at(ei).rightPath.isEmpty()) ++rightCount;
+        }
+        const QString leftDir = QDir(leftRoot).filePath(dirRel);
+        const QString rightDir = QDir(rightRoot).filePath(dirRel);
+        QAction* setBaseAct = menu.addAction(text("设为基准文件夹"));
+        setBaseAct->setEnabled(!isBusy && QFileInfo(leftDir).isDir() && QFileInfo(rightDir).isDir());
+        connect(setBaseAct, &QAction::triggered, this, [cb, dirRel]() {
+            if (cb.setSubfolderAsBase) cb.setSubfolderAsBase(dirRel);
+        });
+        QAction* toggleAct = menu.addAction(text("展开 / 折叠此目录 (Space)"));
+        connect(toggleAct, &QAction::triggered, this, [model, pairedResults, row]() {
+            if (model->toggleDirectory(row)) pairedResults->refreshNavigation();
+        });
+        QAction* refreshDirAct = menu.addAction(text("局部刷新此目录"));
+        refreshDirAct->setEnabled(!isBusy);
+        connect(refreshDirAct, &QAction::triggered, this, [cb, dirRel]() {
+            if (cb.refreshRelativePaths) cb.refreshRelativePaths({}, {dirRel});
+        });
+        menu.addSeparator();
+        QAction* toRightAct = menu.addAction(text("复制目录到右侧"));
+        toRightAct->setEnabled(!isBusy && leftCount > 0);
+        connect(toRightAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
+            ensureRowSelected(row);
+            if (cb.copyRight) cb.copyRight();
+        });
+        QAction* toLeftAct = menu.addAction(text("复制目录到左侧"));
+        toLeftAct->setEnabled(!isBusy && rightCount > 0);
+        connect(toLeftAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
+            ensureRowSelected(row);
+            if (cb.copyLeft) cb.copyLeft();
+        });
+        QString cleanDirRel = QDir::fromNativeSeparators(dirRel).trimmed();
+        while (cleanDirRel.startsWith(QLatin1Char('/'))) cleanDirRel.remove(0, 1);
+        while (cleanDirRel.endsWith(QLatin1Char('/'))) cleanDirRel.chop(1);
+        QAction* excludeDirAct = menu.addAction(
+            cleanDirRel.isEmpty()
+                ? text("排除此目录...")
+                : text("排除此目录 (%1)").arg(cleanDirRel));
+        excludeDirAct->setEnabled(!isBusy && !cleanDirRel.isEmpty());
+        connect(excludeDirAct, &QAction::triggered, this, [cb, cleanDirRel]() {
+            if (cb.applyQuickExclude) cb.applyQuickExclude(cleanDirRel + QLatin1Char('/'));
+        });
+        menu.addSeparator();
+        QAction* renLeftAct = menu.addAction(text("批量重命名左侧目录文件..."));
+        renLeftAct->setEnabled(!isBusy && leftCount > 0);
+        connect(renLeftAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
+            ensureRowSelected(row);
+            if (cb.renameSelected) cb.renameSelected(false);
+        });
+        QAction* renRightAct = menu.addAction(text("批量重命名右侧目录文件..."));
+        renRightAct->setEnabled(!isBusy && rightCount > 0);
+        connect(renRightAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
+            ensureRowSelected(row);
+            if (cb.renameSelected) cb.renameSelected(true);
+        });
+        QAction* touchDirAct = menu.addAction(text("批量修改时间与属性 (Touch)..."));
+        touchDirAct->setEnabled(!isBusy && (leftCount > 0 || rightCount > 0));
+        connect(touchDirAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
+            ensureRowSelected(row);
+            if (cb.touchSelected) cb.touchSelected();
+        });
+        menu.addSeparator();
+        menu.addAction(text("展开全部目录"), this, [model, pairedResults]() {
+            model->expandAll();
+            pairedResults->refreshNavigation();
+        });
+        menu.addAction(text("折叠全部目录"), this, [model, pairedResults]() {
+            model->collapseAll();
+            pairedResults->refreshNavigation();
+        });
+        const QString revealDir = (viewSide == 2 && QFileInfo::exists(rightDir))
+            ? rightDir : (QFileInfo::exists(leftDir) ? leftDir : rightDir);
+        QAction* revealAct = menu.addAction(text("在资源管理器中显示"));
+        revealAct->setEnabled(!revealDir.isEmpty() && QFileInfo::exists(revealDir));
+        connect(revealAct, &QAction::triggered, this, [revealDir]() {
+            QProcess::startDetached(QStringLiteral("explorer.exe"),
+                                    {QDir::toNativeSeparators(revealDir)});
+        });
+        return;
+    }
+
+    if (entryIndex >= entries.size()) return;
+    const foldercompare::FolderEntry entry = entries.at(entryIndex);
+    if (entry.isDirectory || (entry.leftPath.isEmpty() && entry.rightPath.isEmpty())) return;
+    QAction* openAct = menu.addAction(text("打开比较 / 查看内容 (Enter)"));
+    connect(openAct, &QAction::triggered, this, [cb, row]() {
+        if (cb.openSelectedFile) cb.openSelectedFile(row);
+    });
+    QAction* openTextAct = menu.addAction(text("以文本方式打开"));
+    connect(openTextAct, &QAction::triggered, this, [cb, statusLabel, entry]() {
+        if (!cb.resolveVirtualPath || !cb.openAsText) return;
+        bool ls = false, rs = false;
+        QString err;
+        const QString rl = cb.resolveVirtualPath(entry.leftPath, &ls, &err);
+        if (!err.isEmpty()) { if (statusLabel) statusLabel->setText(err); return; }
+        const QString rr = cb.resolveVirtualPath(entry.rightPath, &rs, &err);
+        if (!err.isEmpty()) { if (statusLabel) statusLabel->setText(err); return; }
+        cb.openAsText(rl, rr);
+    });
+    QAction* refreshFileAct = menu.addAction(text("局部刷新此文件"));
+    refreshFileAct->setEnabled(!isBusy && !isVirtualPath(entry.leftPath) && !isVirtualPath(entry.rightPath));
+    connect(refreshFileAct, &QAction::triggered, this, [cb, entry]() {
+        if (cb.refreshRelativePaths) cb.refreshRelativePaths({entry.relativePath}, {});
+    });
+    menu.addSeparator();
+    QAction* toRightAct = menu.addAction(text("复制到右侧 (Ctrl+Alt+Right)"));
+    toRightAct->setEnabled(!isBusy && !entry.leftPath.isEmpty());
+    connect(toRightAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
+        ensureRowSelected(row);
+        if (cb.copyRight) cb.copyRight();
+    });
+    QAction* toLeftAct = menu.addAction(text("复制到左侧 (Ctrl+Alt+Left)"));
+    toLeftAct->setEnabled(!isBusy && !entry.rightPath.isEmpty());
+    connect(toLeftAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
+        ensureRowSelected(row);
+        if (cb.copyLeft) cb.copyLeft();
+    });
+    QAction* moveRightAct = menu.addAction(text("移动到右侧"));
+    moveRightAct->setEnabled(!isBusy && !entry.leftPath.isEmpty());
+    connect(moveRightAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
+        ensureRowSelected(row);
+        if (cb.moveRight) cb.moveRight();
+    });
+    QAction* moveLeftAct = menu.addAction(text("移动到左侧"));
+    moveLeftAct->setEnabled(!isBusy && !entry.rightPath.isEmpty());
+    connect(moveLeftAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
+        ensureRowSelected(row);
+        if (cb.moveLeft) cb.moveLeft();
+    });
+    QAction* delLeftAct = menu.addAction(text("删除左侧选中项..."));
+    delLeftAct->setEnabled(!isBusy && !entry.leftPath.isEmpty());
+    connect(delLeftAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
+        ensureRowSelected(row);
+        if (cb.deleteLeft) cb.deleteLeft();
+    });
+    QAction* delRightAct = menu.addAction(text("删除右侧选中项..."));
+    delRightAct->setEnabled(!isBusy && !entry.rightPath.isEmpty());
+    connect(delRightAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
+        ensureRowSelected(row);
+        if (cb.deleteRight) cb.deleteRight();
+    });
+    menu.addSeparator();
+    const QFileInfo relInfo(entry.relativePath);
+    QAction* excludeFileAct = menu.addAction(text("排除此文件 (%1)").arg(relInfo.fileName()));
+    excludeFileAct->setEnabled(!isBusy);
+    connect(excludeFileAct, &QAction::triggered, this, [cb, relInfo]() {
+        if (cb.applyQuickExclude) cb.applyQuickExclude(relInfo.fileName());
+    });
+    if (!relInfo.suffix().isEmpty()) {
+        const QString extPat = QStringLiteral("*.") + relInfo.suffix();
+        QAction* excludeExtAct = menu.addAction(text("排除所有 %1 文件").arg(extPat));
+        excludeExtAct->setEnabled(!isBusy);
+        connect(excludeExtAct, &QAction::triggered, this, [cb, extPat]() {
+            if (cb.applyQuickExclude) cb.applyQuickExclude(extPat);
+        });
+    }
+    const bool sideHasLocal = (viewSide == 2)
+        ? (!entry.rightPath.isEmpty() && !isVirtualPath(entry.rightPath))
+        : (!entry.leftPath.isEmpty() && !isVirtualPath(entry.leftPath));
+    QAction* inlineRenAct = menu.addAction(text("原地重命名 (F2)"));
+    inlineRenAct->setEnabled(!isBusy && sideHasLocal);
+    connect(inlineRenAct, &QAction::triggered, this, [cb, row, viewSide]() {
+        if (cb.beginInlineRename) cb.beginInlineRename(row, viewSide == 2);
+    });
+    QAction* renAct = menu.addAction(viewSide == 2 ? text("重命名右侧...") : text("重命名左侧..."));
+    renAct->setEnabled(!isBusy && sideHasLocal);
+    connect(renAct, &QAction::triggered, this, [cb, row, viewSide, ensureRowSelected]() {
+        ensureRowSelected(row);
+        if (cb.renameSelected) cb.renameSelected(viewSide == 2);
+    });
+    QAction* touchAct = menu.addAction(text("修改时间与属性 (Touch)..."));
+    touchAct->setEnabled(!isBusy);
+    connect(touchAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
+        ensureRowSelected(row);
+        if (cb.touchSelected) cb.touchSelected();
+    });
+    const QString revealPath = (viewSide == 2 && !entry.rightPath.isEmpty())
+        ? entry.rightPath : (!entry.leftPath.isEmpty() ? entry.leftPath : entry.rightPath);
+    QAction* revealAct = menu.addAction(text("在资源管理器中显示"));
+    revealAct->setEnabled(!revealPath.isEmpty() && !isVirtualPath(revealPath));
+    connect(revealAct, &QAction::triggered, this, [revealPath]() {
+        QProcess::startDetached(QStringLiteral("explorer.exe"),
+                                {QStringLiteral("/select,") + QDir::toNativeSeparators(revealPath)});
+    });
+}
+
+void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell,
+                                                 QObject* actionOwner,
+                                                 const workflowux::AppMenus& menus,
+                                                 const FolderShellControls& c,
+                                                 const FolderShellCallbacks& cb,
+                                                 FolderShellMenuRefs* outRefs)
+{
+    if (!shell || !outRefs) return;
+    auto* recompareAction = new QAction(text("重新比较"), shell);
+    recompareAction->setObjectName(QStringLiteral("folderStartButtonMenuAction"));
+    connect(recompareAction, &QAction::triggered, actionOwner, [cb]() {
+        if (cb.startCompare) cb.startCompare();
+    });
+    connect(recompareAction, &QAction::changed, c.startButton, [recompareAction, btn = c.startButton]() {
+        if (btn) btn->setEnabled(recompareAction->isEnabled());
+    });
+    outRefs->recompareAction = recompareAction;
+
+    auto* cancelAction = new QAction(text("取消"), shell);
+    cancelAction->setObjectName(QStringLiteral("folderCancelButtonMenuAction"));
+    connect(cancelAction, &QAction::triggered, actionOwner, [cb]() {
+        if (cb.cancelCompare) cb.cancelCompare();
+    });
+    connect(cancelAction, &QAction::changed, c.cancelButton, [cancelAction, btn = c.cancelButton]() {
+        if (btn) btn->setEnabled(cancelAction->isEnabled());
+    });
+    outRefs->cancelAction = cancelAction;
+
+    workflowux::SessionShellCommands shellCommands;
+    shellCommands.session = {{text("重新比较"), nullptr, recompareAction},
+                             {text("取消"), nullptr, cancelAction}};
+
+    auto* printPreviewAction = new QAction(text("打印预览..."), shell);
+    printPreviewAction->setObjectName(QStringLiteral("folderPrintPreviewAction"));
+    printPreviewAction->setEnabled(false);
+    connect(printPreviewAction, &QAction::triggered, actionOwner, [cb]() {
+        if (cb.printPreview) cb.printPreview();
+    });
+    outRefs->printPreviewAction = printPreviewAction;
+
+    auto* exportPdfAction = new QAction(text("导出 PDF..."), shell);
+    exportPdfAction->setObjectName(QStringLiteral("folderExportPdfAction"));
+    exportPdfAction->setEnabled(false);
+    connect(exportPdfAction, &QAction::triggered, actionOwner, [cb]() {
+        if (cb.promptExportPdf) cb.promptExportPdf();
+    });
+    outRefs->exportPdfAction = exportPdfAction;
+
+    auto* exportCascadeHtmlAction = new QAction(text("导出级联 HTML 报告 (含子文件差异)..."), shell);
+    exportCascadeHtmlAction->setObjectName(QStringLiteral("folderExportCascadeHtmlAction"));
+    exportCascadeHtmlAction->setEnabled(false);
+    connect(exportCascadeHtmlAction, &QAction::triggered, actionOwner, [cb]() {
+        if (cb.promptExportCascadeHtml) cb.promptExportCascadeHtml();
+    });
+    outRefs->exportCascadeHtmlAction = exportCascadeHtmlAction;
+
+    auto* exportFolderPatchAction = new QAction(text("导出多文件差异补丁 (.patch)..."), shell);
+    exportFolderPatchAction->setObjectName(QStringLiteral("folderExportPatchAction"));
+    exportFolderPatchAction->setEnabled(false);
+    connect(exportFolderPatchAction, &QAction::triggered, actionOwner, [cb]() {
+        if (cb.promptExportFolderPatch) cb.promptExportFolderPatch();
+    });
+    outRefs->exportFolderPatchAction = exportFolderPatchAction;
+
+    auto* refreshSelectedAction = new QAction(text("刷新选中项/子目录"), shell);
+    refreshSelectedAction->setObjectName(QStringLiteral("folderRefreshSelectedAction"));
+    refreshSelectedAction->setShortcut(QKeySequence(QStringLiteral("Shift+F5")));
+    refreshSelectedAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    refreshSelectedAction->setEnabled(false);
+    connect(refreshSelectedAction, &QAction::triggered, actionOwner, [cb]() {
+        if (cb.refreshSelectedSubset) cb.refreshSelectedSubset();
+    });
+    outRefs->refreshSelectedAction = refreshSelectedAction;
+
+    auto* saveLeftSnapAct = new QAction(text("保存左侧目录快照 (.bfcsnap)..."), actionOwner);
+    saveLeftSnapAct->setObjectName(QStringLiteral("folderSaveLeftSnapshotAction"));
+    connect(saveLeftSnapAct, &QAction::triggered, actionOwner, [cb]() { if (cb.saveSnapshot) cb.saveSnapshot(false); });
+    auto* saveRightSnapAct = new QAction(text("保存右侧目录快照 (.bfcsnap)..."), actionOwner);
+    saveRightSnapAct->setObjectName(QStringLiteral("folderSaveRightSnapshotAction"));
+    connect(saveRightSnapAct, &QAction::triggered, actionOwner, [cb]() { if (cb.saveSnapshot) cb.saveSnapshot(true); });
+    auto* loadLeftSnapAct = new QAction(text("加载快照到左侧 (.bfcsnap)..."), actionOwner);
+    loadLeftSnapAct->setObjectName(QStringLiteral("folderLoadLeftSnapshotAction"));
+    connect(loadLeftSnapAct, &QAction::triggered, actionOwner, [cb]() { if (cb.loadSnapshot) cb.loadSnapshot(false); });
+    auto* loadRightSnapAct = new QAction(text("加载快照到右侧 (.bfcsnap)..."), actionOwner);
+    loadRightSnapAct->setObjectName(QStringLiteral("folderLoadRightSnapshotAction"));
+    connect(loadRightSnapAct, &QAction::triggered, actionOwner, [cb]() { if (cb.loadSnapshot) cb.loadSnapshot(true); });
+
+    shellCommands.file = {{text("选择左侧文件夹..."), c.leftButton},
+                          {text("选择右侧文件夹..."), c.rightButton},
+                          {QString(), nullptr, saveLeftSnapAct},
+                          {QString(), nullptr, saveRightSnapAct},
+                          {QString(), nullptr, loadLeftSnapAct},
+                          {QString(), nullptr, loadRightSnapAct},
+                          {text("导出报告..."), c.exportButton},
+                          {QString(), nullptr, exportCascadeHtmlAction},
+                          {QString(), nullptr, exportFolderPatchAction},
+                          {QString(), nullptr, printPreviewAction},
+                          {QString(), nullptr, exportPdfAction}};
+
+    auto* selectLeftNewerAct = new QAction(text("选中左侧较新文件"), actionOwner);
+    selectLeftNewerAct->setObjectName(QStringLiteral("folderSelectLeftNewerAction"));
+    connect(selectLeftNewerAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectNewer) cb.selectNewer(false); });
+    auto* selectRightNewerAct = new QAction(text("选中右侧较新文件"), actionOwner);
+    selectRightNewerAct->setObjectName(QStringLiteral("folderSelectRightNewerAction"));
+    connect(selectRightNewerAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectNewer) cb.selectNewer(true); });
+    auto* selectLeftOrphanAct = new QAction(text("选中左侧孤立项"), actionOwner);
+    selectLeftOrphanAct->setObjectName(QStringLiteral("folderSelectLeftOrphansAction"));
+    connect(selectLeftOrphanAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectOrphans) cb.selectOrphans(false); });
+    auto* selectRightOrphanAct = new QAction(text("选中右侧孤立项"), actionOwner);
+    selectRightOrphanAct->setObjectName(QStringLiteral("folderSelectRightOrphansAction"));
+    connect(selectRightOrphanAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectOrphans) cb.selectOrphans(true); });
+
+    shellCommands.edit = {{text("复制到左侧"), c.copyToLeftButton},
+                          {text("复制到右侧"), c.copyToRightButton},
+                          {text("移动到左侧"), c.moveToLeftButton},
+                          {text("移动到右侧"), c.moveToRightButton},
+                          {text("删除左侧"), c.deleteLeftButton},
+                          {text("删除右侧"), c.deleteRightButton},
+                          {text("重命名左侧"), c.renameLeftButton},
+                          {text("重命名右侧"), c.renameRightButton},
+                          {text("修改时间 (Touch)..."), c.touchButton},
+                          {QString(), nullptr, selectLeftNewerAct},
+                          {QString(), nullptr, selectRightNewerAct},
+                          {QString(), nullptr, selectLeftOrphanAct},
+                          {QString(), nullptr, selectRightOrphanAct}};
+
+    const QList<QPushButton*> shellFilterButtons = {c.allButton, c.differencesButton, c.sameButton};
+    for (int i = 0; i < shellFilterButtons.size(); ++i) {
+        auto* button = shellFilterButtons.at(i);
+        auto* action = new QAction(button->text(), shell);
+        outRefs->filterActions[i] = action;
+        action->setObjectName(button->objectName() + QStringLiteral("MenuAction"));
+        action->setCheckable(true);
+        action->setChecked(c.filterCombo && i == c.filterCombo->currentIndex());
+        action->setToolTip(button->toolTip());
+        connect(action, &QAction::changed, button, [action, button]() {
+            button->setEnabled(action->isEnabled());
+            button->setChecked(action->isChecked());
+        });
+        connect(button, &QPushButton::clicked, action, &QAction::trigger);
+        connect(action, &QAction::triggered, actionOwner, [combo = c.filterCombo, cb, i]() {
+            if (!combo) return;
+            if (combo->currentIndex() == i) {
+                if (cb.applyFilter) cb.applyFilter(i);
+            } else {
+                combo->setCurrentIndex(i);
+            }
+        });
+    }
+
+    auto* leftOnlyAct = new QAction(text("仅左侧"), shell);
+    connect(leftOnlyAct, &QAction::triggered, actionOwner, [combo = c.filterCombo]() { if (combo) combo->setCurrentIndex(3); });
+    auto* rightOnlyAct = new QAction(text("仅右侧"), shell);
+    connect(rightOnlyAct, &QAction::triggered, actionOwner, [combo = c.filterCombo]() { if (combo) combo->setCurrentIndex(4); });
+    auto* readErrAct = new QAction(text("仅读取错误"), shell);
+    connect(readErrAct, &QAction::triggered, actionOwner, [combo = c.filterCombo]() { if (combo) combo->setCurrentIndex(5); });
+    auto* leftNewerAct = new QAction(text("仅左侧较新"), shell);
+    connect(leftNewerAct, &QAction::triggered, actionOwner, [combo = c.filterCombo]() { if (combo) combo->setCurrentIndex(6); });
+    auto* rightNewerAct = new QAction(text("仅右侧较新"), shell);
+    connect(rightNewerAct, &QAction::triggered, actionOwner, [combo = c.filterCombo]() { if (combo) combo->setCurrentIndex(7); });
+
+    shellCommands.view = {{text("全部"), nullptr, outRefs->filterActions[0]},
+                          {text("差异"), nullptr, outRefs->filterActions[1]},
+                          {text("相同"), nullptr, outRefs->filterActions[2]},
+                          {QString(), nullptr, leftOnlyAct},
+                          {QString(), nullptr, rightOnlyAct},
+                          {QString(), nullptr, readErrAct},
+                          {QString(), nullptr, leftNewerAct},
+                          {QString(), nullptr, rightNewerAct},
+                          {text("结构"), c.structureButton}, {text("展开全部"), c.expandButton},
+                          {text("折叠全部"), c.collapseButton}, {text("刷新"), c.refreshButton},
+                          {QString(), nullptr, refreshSelectedAction}};
+    shellCommands.tools = {{text("高级规则"), c.advancedButton}, {text("名称过滤"), c.filtersButton},
+                           {text("文件夹同步"), c.syncButton}, {text("暂停/继续操作"), c.pauseOperationsButton},
+                           {text("重试失败项"), c.retryOperationsButton}, {text("恢复未完成任务"), c.resumeOperationsButton},
+                           {text("放弃恢复"), c.discardRecoveryButton}};
+    workflowux::installSessionShell(
+        static_cast<QVBoxLayout*>(shell->layout()), shell, text("递归文件夹比较"), shellCommands, menus);
+}
