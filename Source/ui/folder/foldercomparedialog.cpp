@@ -498,7 +498,8 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     connect(advancedButton_, &QToolButton::toggled, this, [this](bool checked) {
         advancedWidget_->setVisible(checked);
         if (QWidget* advancedRow = advancedWidget_->parentWidget()) advancedRow->setVisible(checked);
-        advancedButton_->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
+        advancedButton_->setArrowType(Qt::NoArrow);
+        workflowux::setDisclosureButton(advancedButton_, checked);
     });
     connect(table_->selectionModel(), &QItemSelectionModel::selectionChanged, this, &FolderCompareDialog::updateCopyButtons);
     connect(pairedResults_, &PairedResultView::rowActivated, this, &FolderCompareDialog::openSelectedFile);

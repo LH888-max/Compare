@@ -8,6 +8,7 @@
 #include "hexviewwidget.h"
 #include "hexviewwidget_internal.h"
 #include "responsivecommandbar.h"
+#include "segmentedgroup.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -452,7 +453,7 @@ void buildLayout(QWidget* page, Controls* c)
     auto* rightPathLayout = new QHBoxLayout(c->rightPathPane);
     rightPathLayout->setContentsMargins(4, 0, 4, 0);
     auto* rightBadge = new QLabel(QStringLiteral("B"), page);
-    rightBadge->setObjectName(QStringLiteral("sideBadge"));
+    rightBadge->setObjectName(QStringLiteral("sideBadgeRight"));
     rightBadge->setBuddy(c->rightFileEdit);
     c->rightFileEdit->setObjectName(QStringLiteral("binaryRightPath"));
     c->rightFileButton->setObjectName(QStringLiteral("binaryRightBrowse"));
@@ -483,11 +484,8 @@ void buildLayout(QWidget* page, Controls* c)
     };
     c->parameterToggle = new QToolButton(page);
     c->parameterToggle->setObjectName(QStringLiteral("parameterToggle"));
-    c->parameterToggle->setText(text("参数与规则"));
-    c->parameterToggle->setProperty("sectionToggle", true);
     c->parameterToggle->setCheckable(true);
-    c->parameterToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    c->parameterToggle->setArrowType(Qt::RightArrow);
+    workflowux::setDisclosureButton(c->parameterToggle, false, text("参数与规则"));
 
     c->parameterSummary = new QLabel(text("全文件 · 16 字节/行 · 64 MB · 自动显示差异"), page);
     c->parameterSummary->setObjectName(QStringLiteral("parameterSummary"));
@@ -495,8 +493,12 @@ void buildLayout(QWidget* page, Controls* c)
     c->parameterSummary->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     c->parameterSummary->setToolTip(c->parameterSummary->text());
 
-    commandLayout->addButton(makeBarButton(QStringLiteral("binaryAllButton"), c->allAction, true), ResponsiveCommandBar::Essential, text("全部"));
-    commandLayout->addButton(makeBarButton(QStringLiteral("binaryDiffsButton"), c->differencesOnlyAction, true), ResponsiveCommandBar::Essential, text("仅差异"));
+    auto* filterSeg = new SegmentedGroup(page);
+    filterSeg->setObjectName(QStringLiteral("binaryFilterSegment"));
+    auto* allBtn = makeBarButton(QStringLiteral("binaryAllButton"), c->allAction, true);
+    auto* diffBtn = makeBarButton(QStringLiteral("binaryDiffsButton"), c->differencesOnlyAction, true);
+    filterSeg->setButtons({allBtn, diffBtn});
+    commandLayout->addWidget(filterSeg);
     commandLayout->addButton(makeBarButton(QStringLiteral("binaryPrevButton"), c->previousAction), ResponsiveCommandBar::Essential, text("上一处"));
     commandLayout->addButton(makeBarButton(QStringLiteral("binaryNextButton"), c->nextAction), ResponsiveCommandBar::Essential, text("下一处"));
     commandLayout->addButton(makeBarButton(QStringLiteral("binaryCopyRightButton"), c->copyLeftToRightAction), ResponsiveCommandBar::Secondary, text("复制到右"));
@@ -542,7 +544,7 @@ void buildLayout(QWidget* page, Controls* c)
     sessionAdvancedRow->hide();
     QObject::connect(c->parameterToggle, &QToolButton::toggled, page,
                      [c, parameterFrame, sessionAdvancedRow](bool expanded) {
-                         c->parameterToggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+                         workflowux::setDisclosureButton(c->parameterToggle, expanded);
                          parameterFrame->setVisible(expanded);
                          sessionAdvancedRow->setVisible(expanded);
                      });

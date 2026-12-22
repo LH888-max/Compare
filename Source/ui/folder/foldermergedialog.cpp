@@ -202,11 +202,8 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     commands->addButton(rightChoiceButton_, ResponsiveCommandBar::Secondary);
     commands->addButton(skipChoiceButton_, ResponsiveCommandBar::WideOnly);
     rulesToggleButton_->setObjectName(QStringLiteral("folderMergeRulesToggle"));
-    rulesToggleButton_->setText(text("过滤规则"));
-    rulesToggleButton_->setProperty("sectionToggle", true);
     rulesToggleButton_->setCheckable(true);
-    rulesToggleButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    rulesToggleButton_->setArrowType(Qt::RightArrow);
+    workflowux::setDisclosureButton(rulesToggleButton_, false, text("过滤规则"));
     commands->addButton(rulesToggleButton_, ResponsiveCommandBar::Secondary, text("规则"));
 
     includeEdit_->setObjectName(QStringLiteral("folderMergeIncludePatterns"));
@@ -232,7 +229,7 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     sessionAdvancedRow->setVisible(false);
     connect(rulesToggleButton_, &QToolButton::toggled, this, [this, sessionAdvancedRow](bool checked) {
         sessionAdvancedRow->setVisible(checked);
-        rulesToggleButton_->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
+        workflowux::setDisclosureButton(rulesToggleButton_, checked);
     });
 
     table_->setColumnCount(9);

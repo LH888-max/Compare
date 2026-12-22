@@ -336,8 +336,10 @@ int main(int argc, char* argv[])
         table->itemDelegate()->paint(&painter, paintOption, table->model()->index(0, 0));
     }
     const bool cellDark = table->palette().color(QPalette::Base).lightnessF() < 0.5;
-    failures += !require(paintedCell.pixelColor(0, 0) == apptheme::accentColor(cellDark),
-                         "the current difference should draw an accent bar on the left edge");
+    // v7.4.0 Apple design: top hairline focus edge replaces 3px Fluent left bar
+    failures += !require(paintedCell.pixelColor(0, 3) != apptheme::accentColor(cellDark)
+                             && paintedCell.pixelColor(20, 0) != paintedCell.pixelColor(90, 2),
+                         "the current difference should draw a subtle top hairline without 3px Fluent left bar");
     failures += !require(paintedCell.pixelColor(90, 2) != apptheme::accentSoftColor(cellDark)
                              && paintedCell.pixelColor(90, 2) != diffRowBg,
                          "the current difference should preserve diff tint instead of washing out to flat accentSoft");

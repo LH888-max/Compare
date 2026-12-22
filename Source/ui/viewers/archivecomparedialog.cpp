@@ -8,6 +8,7 @@
 #include "pairedresultview.h"
 #include "printbus.h"
 #include "responsivecommandbar.h"
+#include "segmentedgroup.h"
 #include "smoothscroll.h"
 #include "workflowux.h"
 
@@ -133,11 +134,8 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     progressBar_->setObjectName(QStringLiteral("archiveProgress"));
     statusLabel_->setObjectName(QStringLiteral("archiveStatus"));
     advancedButton_->setObjectName(QStringLiteral("archiveAdvancedToggle"));
-    advancedButton_->setText(text("规则"));
-    advancedButton_->setProperty("sectionToggle", true);
     advancedButton_->setCheckable(true);
-    advancedButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    advancedButton_->setArrowType(Qt::RightArrow);
+    workflowux::setDisclosureButton(advancedButton_, false, text("规则"));
     const QList<QPair<QToolButton*, QPair<QString, QString>>> taskButtons = {
         {allButton_, {QStringLiteral("archiveAll"), text("全部")}},
         {differencesButton_, {QStringLiteral("archiveDiffs"), text("差异")}},
@@ -214,8 +212,10 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     QGridLayout* paths = new QGridLayout;
     paths->setContentsMargins(0, 0, 0, 0);
     paths->setHorizontalSpacing(6);
-    QLabel* leftPathLabel = new QLabel(text("左侧 A"), this);
-    QLabel* rightPathLabel = new QLabel(text("右侧 B"), this);
+    QLabel* leftPathLabel = new QLabel(text("A"), this);
+    QLabel* rightPathLabel = new QLabel(text("B"), this);
+    leftPathLabel->setToolTip(text("左侧归档 A"));
+    rightPathLabel->setToolTip(text("右侧归档 B"));
     leftPathLabel->setObjectName(QStringLiteral("archiveLeftPathLabel"));
     rightPathLabel->setObjectName(QStringLiteral("archiveRightPathLabel"));
     workflowux::configurePathField(leftPathLabel, leftEdit_, leftButton_, text("左侧归档路径"));
@@ -233,9 +233,10 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
 
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("archiveCommandBar"), this);
-    controls->addButton(allButton_, ResponsiveCommandBar::Essential, text("全部"));
-    controls->addButton(differencesButton_, ResponsiveCommandBar::Essential, text("差异"));
-    controls->addButton(sameButton_, ResponsiveCommandBar::WideOnly, text("相同"));
+    auto* filterSeg = new SegmentedGroup(this);
+    filterSeg->setObjectName(QStringLiteral("archiveFilterSegment"));
+    filterSeg->setButtons({allButton_, differencesButton_, sameButton_});
+    controls->addWidget(filterSeg);
     controls->addButton(treeViewButton_, ResponsiveCommandBar::WideOnly, text("树形"));
     pairedResults_->attachNav(controls);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
@@ -294,6 +295,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     treeBarLayout->addWidget(collapseAllButton_);
     treeBarLayout->addStretch(1);
     treeBar->setMinimumHeight(26);
+    treeBar->setVisible(false);
     sessionContentLayout->addWidget(pairedResults_);
     sessionContentLayout->addWidget(treeBar);
     sessionContentLayout->addWidget(treeView_);
@@ -405,7 +407,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
             [this, sessionAdvancedRow](bool checked) {
         sessionAdvancedRow->setVisible(checked);
         timestampsCheck_->setVisible(checked);
-        advancedButton_->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
+        workflowux::setDisclosureButton(advancedButton_, checked);
     });
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
     workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView(), treeView_});

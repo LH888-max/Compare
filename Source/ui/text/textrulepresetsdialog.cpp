@@ -1,9 +1,10 @@
 #include "textrulepresetsdialog.h"
 #include "apptheme.h"
+#include "toggleswitch.h"
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
-#include <QGroupBox>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -42,33 +43,41 @@ TextRulePresetsDialog::TextRulePresetsDialog(const QString& currentPatterns,
     QSet<QString> presetPatterns;
 
     auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(16, 14, 16, 14);
     root->setSpacing(10);
 
     auto* hintLabel = new QLabel(
         text("勾选语法元素或常用不重要文本规则，也可补充自定义正则表达式（以英文分号 ; 分隔）。命中的语法元素与文本片段将降级为次要差异。"),
         this);
+    hintLabel->setProperty("role", QStringLiteral("mutedHint"));
     hintLabel->setWordWrap(true);
     root->addWidget(hintLabel);
 
-    auto* grammarBox = new QGroupBox(
-        text("语法元素重要性（勾选表示视为不重要 · 当前语法：%1）").arg(textlexer::languageName(language_)),
+    auto* grammarHeader = new QLabel(
+        text("语法元素重要性（开启表示视为不重要 · 当前语法：%1）").arg(textlexer::languageName(language_)),
         this);
+    grammarHeader->setProperty("role", QStringLiteral("groupHeader"));
+    root->addWidget(grammarHeader);
+
+    auto* grammarBox = new QFrame(this);
     grammarBox->setObjectName(QStringLiteral("ruleGrammarGroupBox"));
+    grammarBox->setProperty("unifiedGroup", true);
     auto* grammarLayout = new QHBoxLayout(grammarBox);
+    grammarLayout->setContentsMargins(14, 10, 14, 10);
     grammarLayout->setSpacing(14);
-    ignoreCommentsCheck_ = new QCheckBox(text("注释"), grammarBox);
+    ignoreCommentsCheck_ = new ToggleSwitch(text("注释"), grammarBox);
     ignoreCommentsCheck_->setObjectName(QStringLiteral("ruleGrammarCommentsCheck"));
     ignoreCommentsCheck_->setChecked(grammar.ignoreComments);
-    ignoreStringsCheck_ = new QCheckBox(text("字符串字面量"), grammarBox);
+    ignoreStringsCheck_ = new ToggleSwitch(text("字符串"), grammarBox);
     ignoreStringsCheck_->setObjectName(QStringLiteral("ruleGrammarStringsCheck"));
     ignoreStringsCheck_->setChecked(grammar.ignoreStrings);
-    ignoreNumbersCheck_ = new QCheckBox(text("数字字面量"), grammarBox);
+    ignoreNumbersCheck_ = new ToggleSwitch(text("数字"), grammarBox);
     ignoreNumbersCheck_->setObjectName(QStringLiteral("ruleGrammarNumbersCheck"));
     ignoreNumbersCheck_->setChecked(grammar.ignoreNumbers);
-    ignoreIdentifiersCheck_ = new QCheckBox(text("标识符"), grammarBox);
+    ignoreIdentifiersCheck_ = new ToggleSwitch(text("标识符"), grammarBox);
     ignoreIdentifiersCheck_->setObjectName(QStringLiteral("ruleGrammarIdentifiersCheck"));
     ignoreIdentifiersCheck_->setChecked(grammar.ignoreIdentifiers);
-    ignorePreprocessorCheck_ = new QCheckBox(text("预处理/指令"), grammarBox);
+    ignorePreprocessorCheck_ = new ToggleSwitch(text("预处理"), grammarBox);
     ignorePreprocessorCheck_->setObjectName(QStringLiteral("ruleGrammarPreprocessorCheck"));
     ignorePreprocessorCheck_->setChecked(grammar.ignorePreprocessor);
     grammarLayout->addWidget(ignoreCommentsCheck_);

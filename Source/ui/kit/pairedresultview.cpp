@@ -71,9 +71,11 @@ public:
                                   current ? QBrush(apptheme::accentSoftColor(dark))
                                           : additionalBrush);
                 if (current && option.rect.left() <= 1) {
-                    painter->fillRect(QRect(option.rect.left(), option.rect.top(),
-                                            3, option.rect.height()),
-                                      apptheme::accentColor(dark));
+                    QColor edge = apptheme::accentColor(dark);
+                    edge.setAlpha(dark ? 160 : 120);
+                    painter->setPen(edge);
+                    painter->drawLine(option.rect.topLeft(), option.rect.topRight());
+                    painter->drawLine(option.rect.bottomLeft(), option.rect.bottomRight());
                 }
                 painter->save();
                 painter->setClipRect(option.rect);
@@ -132,15 +134,10 @@ public:
             painter->fillRect(option.rect, fill);
             if (current) {
                 QColor focusEdge = accent;
-                focusEdge.setAlpha(dark ? 185 : 150);
+                focusEdge.setAlpha(dark ? 160 : 120);
                 painter->setPen(focusEdge);
                 painter->drawLine(option.rect.topLeft(), option.rect.topRight());
                 painter->drawLine(option.rect.bottomLeft(), option.rect.bottomRight());
-                if (option.rect.left() <= 1) {
-                    painter->fillRect(QRect(option.rect.left(), option.rect.top(),
-                                            3, option.rect.height()),
-                                      accent);
-                }
             }
             adjusted.backgroundBrush = Qt::NoBrush;
             adjusted.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus);
@@ -185,12 +182,13 @@ public:
                 pillText = tk.dangerText;
                 break;
             }
-            const QRect pillRect = option.rect.adjusted(6, 3, -5, -3);
+            const QRect pillRect = option.rect.adjusted(6, 4, -6, -4);
             if (pillRect.width() > 16 && pillRect.height() >= 12) {
+                Q_UNUSED(pillBorder);
                 painter->save();
                 painter->setRenderHint(QPainter::Antialiasing, true);
                 const qreal radius = pillRect.height() / 2.0;
-                painter->setPen(QPen(pillBorder, 1.0));
+                painter->setPen(Qt::NoPen);
                 painter->setBrush(pillBg);
                 painter->drawRoundedRect(pillRect, radius, radius);
 
@@ -284,10 +282,35 @@ protected:
             return;
         }
         QPainter painter(viewport());
-        painter.setPen(palette().color(QPalette::PlaceholderText));
-        painter.drawText(viewport()->rect().adjusted(24, 24, -24, -24),
-                         Qt::AlignCenter | Qt::TextWordWrap,
-                         emptyStateText_);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+        const apptheme::Tokens tk = apptheme::tokens(dark);
+        const QRect vp = viewport()->rect();
+        if (vp.width() > 120 && vp.height() > 100) {
+            const int iconBox = 44;
+            const QRect badge(vp.center().x() - iconBox / 2,
+                              vp.center().y() - iconBox + 4,
+                              iconBox, iconBox);
+            painter.setPen(QPen(tk.border, 1.0));
+            painter.setBrush(tk.sunken);
+            painter.drawRoundedRect(badge, 12.0, 12.0);
+            const QPixmap pm = apptheme::renderIcon(
+                apptheme::iconName(apptheme::IconId::FolderCompare),
+                QSize(22, 22), tk.textSecondary, devicePixelRatioF());
+            painter.drawPixmap(QRect(badge.center().x() - 11, badge.center().y() - 11, 22, 22), pm);
+            QFont titleFont = font();
+            titleFont.setWeight(QFont::DemiBold);
+            painter.setFont(titleFont);
+            painter.setPen(tk.textSecondary);
+            painter.drawText(QRect(vp.left() + 24, badge.bottom() + 10, vp.width() - 48, 28),
+                             Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap,
+                             emptyStateText_);
+        } else {
+            painter.setPen(tk.textSecondary);
+            painter.drawText(vp.adjusted(20, 16, -20, -16),
+                             Qt::AlignCenter | Qt::TextWordWrap,
+                             emptyStateText_);
+        }
     }
 
 private:
@@ -300,11 +323,12 @@ void configureTable(QTableView* table)
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::SingleSelection);
     table->setAlternatingRowColors(true);
+    table->setShowGrid(false);
     table->setSortingEnabled(true);
     table->setWordWrap(false);
     table->setTextElideMode(Qt::ElideMiddle);
     table->verticalHeader()->setVisible(false);
-    table->verticalHeader()->setDefaultSectionSize(24);
+    table->verticalHeader()->setDefaultSectionSize(26);
     table->horizontalHeader()->setMinimumSectionSize(44);
     table->horizontalHeader()->setStretchLastSection(false);
     table->setItemDelegate(new ResultItemDelegate(table));
@@ -391,12 +415,12 @@ PairedResultView::PairedResultView(QWidget* parent)
 
     QVBoxLayout* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(4);
+    layout->setSpacing(0);
     layout->addWidget(navRow_);
     layout->addWidget(titleRow_);
     QHBoxLayout* content = new QHBoxLayout;
     content->setContentsMargins(0, 0, 0, 0);
-    content->setSpacing(3);
+    content->setSpacing(0);
     content->addWidget(overview_);
     content->addWidget(splitter_, 1);
     layout->addLayout(content, 1);

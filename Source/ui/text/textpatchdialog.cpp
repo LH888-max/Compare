@@ -1,6 +1,7 @@
 #include "textpatchdialog.h"
 #include "apptheme.h"
 #include "texteditfile.h"
+#include "toggleswitch.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -147,7 +148,7 @@ void TextPatchDialog::setupApplyUi()
             this, &TextPatchDialog::parseAndPreviewPatch);
     entryRow->addWidget(patchEntryCombo_, 1);
 
-    reverseCheck_ = new QCheckBox(text("反向撤销补丁"), this);
+    reverseCheck_ = new ToggleSwitch(text("反向撤销补丁"), this);
     reverseCheck_->setObjectName(QStringLiteral("patchReverseCheck"));
     connect(reverseCheck_, &QCheckBox::toggled, this, &TextPatchDialog::parseAndPreviewPatch);
     entryRow->addWidget(reverseCheck_);

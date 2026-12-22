@@ -4,6 +4,23 @@
 
 ---
 
+## v7.4.0（2026-12-23 · 构建号 `20261223_000500` · Tag `v7.4.0`）
+
+> 主题：**深度 Apple UI 视觉与交互重塑（BC5 高效骨架 × 一眼可见的 Apple 设计语言 · 401 生产文件 `≤ 1,200` 行 · `190/190` 头文件 `≤ 300` 行且全量登记 · `22/22` 棘轮全部 `0/0` · `19/19` 自检夹具 · `4/4` QmlLint · `63/63` CTest · 0 业务内联 `setStyleSheet` · 0 裸 `Qt::BDiagPattern` · 0 `QGroupBox` · 0 `Qt::RightArrow`）**
+
+- **`v7.4.0-1`（Apple 视觉基座、3 大 L3 原语、SF Symbols 图标重绘与顶栏/QSS）**：
+  - `apptheme::Tokens` 新增 `sidebar`/`segmentedTrack`/`edgeLight`/`edgeShadow` 并透传至 QML；升级 `configureApplicationFont()`（优先 `Segoe UI Variable Text` + 雅黑中文回退）；
+  - 新增 `ToggleSwitch`（继承 `QCheckBox`）、`SegmentedGroup`（凹槽滑块包裹既有按钮，析构期 `destroying_` 防 UAF）、`EmptyStateOverlay` 并登记 `Source/CMakeLists.txt`；
+  - `42px` 一体化顶栏 + 悬浮圆角胶囊 Tab（去折耳与顶部 `2px` 蓝杠）+ 胶囊搜索；修正 `QWidget QToolButton` 与 `ResponsiveCommandBar QToolButton` 同优先级覆盖问题实现真无边框工具栏；扁平表头、去 Fluent `3px` 左侧蓝条、`15–16px` 纤细概览条；全量重绘 50 枚 `1.5px` SF Symbols 风格圆头 SVG 图标。
+- **`v7.4.0-2` ~ `v7.4.0-3`（Spotlight 命令面板、macOS 系统设置、全仓弹窗与 QML 主页重塑）**：
+  - `CmdPalette` 新增 `SpotlightItemDelegate` 浮层；`SettingsDialog` 重塑为 macOS 系统设置（独立灰侧栏 + `groupHeader` + `unifiedGroup` + `ToggleSwitch` + 主题/强调色分段器双向同步既有契约）；`HelpDialog` 升级现代文档排版（修复 CSS 模板 `%3`/`%9`，`canvas`/`surface` 分层零警告）；彻底清零全仓 `QGroupBox` 与死 CSS，统一 7 个业务弹窗；
+  - QML 主页 4 文件确立 `sidebar` 灰侧栏 + `surface` 纯净画布层次，移除 12 色彩虹方框墙（4 蓝系核心卡 + 4×2 Unified 细线面板，`1380×860` 一屏完整无裁切），优化副标题防两字孤行，通过 `4/4 qmllint`。
+- **`v7.4.0-4` ~ `v7.4.0-5` & L2 收官（11 类工作流对齐、双主题实窗 QA 与正式发布）**：
+  - 全 11 类工作流接入 `SegmentedGroup` 与线性 Chevron（清零 7 处原生 `Qt::RightArrow`），统一蓝 `A`/灰 `B` 徽章，轻量化图像侧板为 `appleInspector`，隐藏归档默认平铺视图多余 `archiveTreeActionBar`，文本时间补齐秒级 `HH:mm:ss`，表格 `sourceInfoLabel` 设为 `stretchFactor(1)` 兼顾宽窄屏；严格守住 `textcomparedialog.cpp=1199` / `textmergedialog.cpp=1181` / `textcomparewidgets.cpp=1177`；
+  - 通过 `gate.ps1 -Mode Full`（`63/63` CTest、`4/4` QmlLint、`19/19` 自检、`22/22` 棘轮 `0/0`、`Tests_QtAssertion_Floor=3306>=2847`、`Tests_RequireAssertion_Floor=2353>=1674`）、`RevertCheck`（回滚 `apptheme_qss.cpp` 必红 `8` / 恢复 `0`）、空树清洁构建 + `audit_install.ps1`（`213` 文件、`127,749,523` 字节）、clean-PATH `--cli-version`、`27/27` 畸形脏样本零崩溃、`25` 轮实窗启停压测（`avgWsMB=258.9`、`maxWsMB=309.5`、`maxCloseMs=210`、`stderrNonEmpty=0`）、三轮浅/深双主题 `PerMonitorV2` 实窗独立审计 PASS 与 BC5 双边对照及 Inno Setup 封包。
+
+---
+
 ## v7.3.0（2026-12-22 · 构建号 `20261222_211000` · Tag `v7.3.0`）
 
 > 主题：**全仓视觉统一、三层样式解耦与 Apple 风格重塑（BC5 骨架 + Apple 皮肤 · 395 生产文件 `≤ 1,200` 行 · 187 头文件 `≤ 300` 行且全量登记 · `22/22` 棘轮全部 `0/0` · `19/19` 自检夹具 · `68/68` 样式清单清零 · 0 业务内联 `setStyleSheet` · 0 裸 `Qt::BDiagPattern`）**

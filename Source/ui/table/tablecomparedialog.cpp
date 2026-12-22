@@ -177,7 +177,7 @@ void TableCompareDialog::wireSignals()
     connect(ui_.advancedButton, &QToolButton::toggled, this, [this](bool checked) {
         ui_.sessionAdvancedRow->setVisible(checked);
         ui_.advancedWidget->setVisible(checked);
-        ui_.advancedButton->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
+        workflowux::setDisclosureButton(ui_.advancedButton, checked);
     });
     connect(ui_.formatButton, &QToolButton::clicked, this, [this]() {
         ui_.advancedButton->setChecked(true);

@@ -24,13 +24,14 @@ FolderAlignOverrideDialog::FolderAlignOverrideDialog(
     resize(740, 460);
 
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(12, 12, 12, 12);
-    root->setSpacing(8);
+    root->setContentsMargins(16, 14, 16, 14);
+    root->setSpacing(10);
 
     auto* hint = new QLabel(
         trUtf8("按从上到下顺序将未精确匹配的左侧文件映射到右侧文件名或路径。"
                "规则不含“/”时仅匹配文件名；正则支持 $1/$2 捕获组，通配符支持 */?。"),
         this);
+    hint->setProperty("role", QStringLiteral("mutedHint"));
     hint->setWordWrap(true);
     root->addWidget(hint);
 

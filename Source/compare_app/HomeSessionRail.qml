@@ -62,17 +62,18 @@ Rectangle {
         anchors.margins: 12
         spacing: 8
 
+        // Borderless recessed macOS sidebar search field
         TextField {
             id: sessionSearchField
             objectName: "homeSessionSearch"
             Layout.fillWidth: true
-            Layout.preferredHeight: 32
+            Layout.preferredHeight: 30
             placeholderText: "搜索会话或路径..."
             placeholderTextColor: rail.textMuted
             color: rail.textPrimary
             font.pixelSize: 12
             text: rail.sessionSearchText
-            leftPadding: 10
+            leftPadding: 28
             rightPadding: 10
             onTextEdited: rail.searchTextEdited(text)
             Keys.onEscapePressed: event => {
@@ -90,11 +91,22 @@ Rectangle {
                 event.accepted = true
             }
             Accessible.name: "搜索会话"
+            Image {
+                anchors.left: parent.left
+                anchors.leftMargin: 9
+                anchors.verticalCenter: parent.verticalCenter
+                width: 13
+                height: 13
+                source: rail.iconUrl("search", rail.iconMutedHex)
+                sourceSize.width: 26
+                sourceSize.height: 26
+                smooth: true
+            }
             background: Rectangle {
                 radius: 8
                 color: rail.bgSubtle
-                border.width: sessionSearchField.activeFocus ? 1.5 : 1
-                border.color: sessionSearchField.activeFocus ? rail.accent : rail.borderHairline
+                border.width: sessionSearchField.activeFocus ? 1.5 : 0
+                border.color: sessionSearchField.activeFocus ? rail.accent : "transparent"
                 Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                 Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
             }
@@ -116,7 +128,7 @@ Rectangle {
                     font.pixelSize: 11
                     font.weight: Font.DemiBold
                     Layout.topMargin: 4
-                    Layout.leftMargin: 6
+                    Layout.leftMargin: 8
                 }
                 Label {
                     objectName: "homeAutoSavedSessionsEmpty"
@@ -145,7 +157,7 @@ Rectangle {
                                 && rail.selectedSessionIndex === index
                             objectName: "homeAutoSavedSession_" + index
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 32
+                            Layout.preferredHeight: 30
                             highlighted: selected
                             activeFocusOnTab: true
                             Accessible.name: "选择自动保存会话 " + modelData.title
@@ -165,25 +177,17 @@ Rectangle {
                             }
 
                             background: Rectangle {
-                                radius: 6
+                                radius: 7
                                 color: autoSessionButton.selected
                                     ? rail.bgPillActive
                                     : (autoSessionButton.hovered ? rail.bgSubtle : "transparent")
-                                Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                                Rectangle {
-                                    visible: autoSessionButton.selected
-                                    anchors.left: parent.left
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 3
-                                    height: 16
-                                    radius: 2
-                                    color: rail.accent
-                                }
+                                Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
                             }
                             contentItem: Label {
                                 leftPadding: 10
+                                rightPadding: 8
                                 text: autoSessionButton.modelData.title
-                                color: rail.textPrimary
+                                color: autoSessionButton.selected ? rail.accent : rail.textPrimary
                                 font.pixelSize: 12
                                 font.weight: autoSessionButton.selected ? Font.DemiBold : Font.Normal
                                 elide: Text.ElideMiddle
@@ -203,7 +207,7 @@ Rectangle {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 6
+                    Layout.leftMargin: 8
                     Layout.rightMargin: 4
                     spacing: 4
                     Label {
@@ -217,15 +221,13 @@ Rectangle {
                         id: pinSessionButton
                         objectName: "homeSessionPinButton"
                         visible: rail.selectedSessionGroup === "saved" && rail.selectedSessionEntry !== null
-                        Layout.preferredHeight: 24
+                        Layout.preferredHeight: 22
                         text: rail.selectedSessionEntry && rail.selectedSessionEntry.pinned ? "取消置顶" : "置顶"
                         font.pixelSize: 11
                         background: Rectangle {
                             radius: 6
                             color: pinSessionButton.hovered ? rail.bgPillActive : rail.bgSubtle
-                            border.color: rail.borderHairline
-                            border.width: 1
-                            Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
                         }
                         contentItem: Label {
                             text: pinSessionButton.text
@@ -246,15 +248,13 @@ Rectangle {
                         id: folderAssignButton
                         objectName: "homeSessionFolderButton"
                         visible: rail.selectedSessionGroup === "saved" && rail.selectedSessionEntry !== null
-                        Layout.preferredHeight: 24
+                        Layout.preferredHeight: 22
                         text: "分组"
                         font.pixelSize: 11
                         background: Rectangle {
                             radius: 6
                             color: folderAssignButton.hovered ? rail.bgPillActive : rail.bgSubtle
-                            border.color: rail.borderHairline
-                            border.width: 1
-                            Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
                         }
                         contentItem: Label {
                             text: folderAssignButton.text
@@ -281,7 +281,7 @@ Rectangle {
                     visible: rail.savedFolders.length > 1
                     Button {
                         id: allFoldersPill
-                        height: 24
+                        height: 22
                         text: "全部"
                         font.pixelSize: 11
                         checkable: true
@@ -291,14 +291,11 @@ Rectangle {
                             color: allFoldersPill.checked
                                 ? rail.bgPillActive
                                 : (allFoldersPill.hovered ? rail.bgSubtle : "transparent")
-                            border.color: allFoldersPill.checked ? rail.accent : rail.borderHairline
-                            border.width: 1
-                            Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                            Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
                         }
                         contentItem: Label {
                             text: allFoldersPill.text
-                            color: allFoldersPill.checked ? rail.textPrimary : rail.textSecondary
+                            color: allFoldersPill.checked ? rail.accent : rail.textSecondary
                             font.pixelSize: 11
                             font.weight: allFoldersPill.checked ? Font.DemiBold : Font.Normal
                             horizontalAlignment: Text.AlignHCenter
@@ -313,7 +310,7 @@ Rectangle {
                         delegate: Button {
                             id: folderFilterPill
                             required property string modelData
-                            height: 24
+                            height: 22
                             text: modelData
                             font.pixelSize: 11
                             checkable: true
@@ -323,14 +320,11 @@ Rectangle {
                                 color: folderFilterPill.checked
                                     ? rail.bgPillActive
                                     : (folderFilterPill.hovered ? rail.bgSubtle : "transparent")
-                                border.color: folderFilterPill.checked ? rail.accent : rail.borderHairline
-                                border.width: 1
-                                Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                                Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
                             }
                             contentItem: Label {
                                 text: folderFilterPill.text
-                                color: folderFilterPill.checked ? rail.textPrimary : rail.textSecondary
+                                color: folderFilterPill.checked ? rail.accent : rail.textSecondary
                                 font.pixelSize: 11
                                 font.weight: folderFilterPill.checked ? Font.DemiBold : Font.Normal
                                 horizontalAlignment: Text.AlignHCenter
@@ -371,7 +365,7 @@ Rectangle {
                             Label {
                                 visible: treeRowDelegate.rowKind === "section"
                                 anchors.fill: parent
-                                anchors.leftMargin: 6
+                                anchors.leftMargin: 8
                                 text: treeRowDelegate.rowKind === "section"
                                     ? (treeRowDelegate.modelData.label + " (" + treeRowDelegate.modelData.count + ")")
                                     : ""
@@ -397,20 +391,34 @@ Rectangle {
                                     background: Rectangle {
                                         radius: 6
                                         color: folderToggleBtn.hovered ? rail.bgSubtle : "transparent"
-                                        Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                                        Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
                                     }
-                                    contentItem: Label {
-                                        leftPadding: 6
-                                        text: treeRowDelegate.rowKind === "folder"
-                                            ? ((treeRowDelegate.modelData.expanded ? "▾ " : "▸ ")
-                                               + treeRowDelegate.modelData.name
-                                               + " (" + treeRowDelegate.modelData.count + ")")
-                                            : ""
-                                        color: rail.textSecondary
-                                        font.pixelSize: 11
-                                        font.weight: Font.DemiBold
-                                        elide: Text.ElideRight
-                                        verticalAlignment: Text.AlignVCenter
+                                    contentItem: RowLayout {
+                                        spacing: 4
+                                        Image {
+                                            Layout.leftMargin: 6
+                                            Layout.preferredWidth: 11
+                                            Layout.preferredHeight: 11
+                                            source: rail.iconUrl(
+                                                treeRowDelegate.rowKind === "folder" && treeRowDelegate.modelData.expanded
+                                                    ? "chevrondown" : "chevronright",
+                                                rail.iconMutedHex)
+                                            sourceSize.width: 22
+                                            sourceSize.height: 22
+                                            smooth: true
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: treeRowDelegate.rowKind === "folder"
+                                                ? (treeRowDelegate.modelData.name
+                                                   + " (" + treeRowDelegate.modelData.count + ")")
+                                                : ""
+                                            color: rail.textSecondary
+                                            font.pixelSize: 11
+                                            font.weight: Font.DemiBold
+                                            elide: Text.ElideRight
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
                                     }
                                 }
 
@@ -426,9 +434,7 @@ Rectangle {
                                     background: Rectangle {
                                         radius: 6
                                         color: folderBatchOpenBtn.hovered ? rail.bgPillActive : rail.bgSubtle
-                                        border.color: rail.borderHairline
-                                        border.width: 1
-                                        Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                                        Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
                                     }
                                     contentItem: Label {
                                         text: folderBatchOpenBtn.text
@@ -487,23 +493,15 @@ Rectangle {
                                 }
 
                                 background: Rectangle {
-                                    radius: 6
+                                    radius: 7
                                     color: savedSessionButton.selected
                                         ? rail.bgPillActive
                                         : (savedSessionButton.hovered ? rail.bgSubtle : "transparent")
-                                    Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                                    Rectangle {
-                                        visible: savedSessionButton.selected
-                                        anchors.left: parent.left
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: 3
-                                        height: 16
-                                        radius: 2
-                                        color: rail.accent
-                                    }
+                                    Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
                                 }
                                 contentItem: Label {
                                     leftPadding: 10
+                                    rightPadding: 8
                                     text: treeRowDelegate.rowKind === "session"
                                         ? ((savedSessionButton.entry.pinned ? "★ " : "")
                                            + (savedSessionButton.entry.locked ? "[锁定] " : "")
@@ -511,7 +509,7 @@ Rectangle {
                                         : ""
                                     color: !savedSessionButton.enabled
                                         ? rail.textMuted
-                                        : rail.textPrimary
+                                        : (savedSessionButton.selected ? rail.accent : rail.textPrimary)
                                     font.pixelSize: 12
                                     font.weight: savedSessionButton.selected ? Font.DemiBold : Font.Normal
                                     elide: Text.ElideMiddle
@@ -532,7 +530,7 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 4
+            spacing: 2
 
             Repeater {
                 model: [
@@ -546,7 +544,7 @@ Rectangle {
                     required property var modelData
                     objectName: "nav_" + modelData.id
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 30
+                    Layout.preferredHeight: 28
                     activeFocusOnTab: true
                     Accessible.name: modelData.text
                     onClicked: rail.utilityActivated(modelData.id)
@@ -556,10 +554,10 @@ Rectangle {
                         color: railFooterBtn.down
                             ? rail.bgPillActive
                             : (railFooterBtn.hovered ? rail.bgSubtle : "transparent")
-                        Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                        Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
                     }
                     contentItem: RowLayout {
-                        spacing: 5
+                        spacing: 4
                         Item { Layout.fillWidth: true }
                         Image {
                             Layout.preferredWidth: 13

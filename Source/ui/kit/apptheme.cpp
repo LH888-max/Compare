@@ -515,12 +515,16 @@ Tokens tokens(bool dark)
 
     if (dark) {
         tk.canvas = QColor(QStringLiteral("#1C1C1E"));
+        tk.sidebar = QColor(QStringLiteral("#222225"));
         tk.surface = QColor(QStringLiteral("#2C2C2E"));
         tk.elevated = QColor(QStringLiteral("#3A3A3C"));
         tk.sunken = QColor(QStringLiteral("#141416"));
-        tk.border = QColor(255, 255, 255, 26);        // rgba(255,255,255,0.10)
-        tk.borderStrong = QColor(255, 255, 255, 46);  // rgba(255,255,255,0.18)
+        tk.segmentedTrack = QColor(255, 255, 255, 20);  // rgba(255,255,255,0.08)
+        tk.border = QColor(255, 255, 255, 23);          // rgba(255,255,255,0.09)
+        tk.borderStrong = QColor(255, 255, 255, 41);    // rgba(255,255,255,0.16)
         tk.borderOpaque = blendOver(tk.border, tk.canvas);
+        tk.edgeLight = QColor(255, 255, 255, 36);       // rgba(255,255,255,0.14)
+        tk.edgeShadow = QColor(0, 0, 0, 96);            // rgba(0,0,0,0.38)
         tk.textPrimary = QColor(QStringLiteral("#F5F5F7"));
         tk.textSecondary = QColor(QStringLiteral("#98989D"));
         tk.textMuted = QColor(QStringLiteral("#98989D"));
@@ -543,12 +547,16 @@ Tokens tokens(bool dark)
         tk.success = QColor(QStringLiteral("#30D158"));
     } else {
         tk.canvas = QColor(QStringLiteral("#F5F5F7"));
+        tk.sidebar = QColor(QStringLiteral("#F1F1F4"));
         tk.surface = QColor(QStringLiteral("#FFFFFF"));
         tk.elevated = QColor(QStringLiteral("#FFFFFF"));
         tk.sunken = QColor(QStringLiteral("#EBEBF0"));
-        tk.border = QColor(0, 0, 0, 20);              // rgba(0,0,0,0.08)
-        tk.borderStrong = QColor(0, 0, 0, 41);        // rgba(0,0,0,0.16)
+        tk.segmentedTrack = QColor(0, 0, 0, 15);        // rgba(0,0,0,0.06)
+        tk.border = QColor(0, 0, 0, 20);                // rgba(0,0,0,0.08)
+        tk.borderStrong = QColor(0, 0, 0, 38);          // rgba(0,0,0,0.15)
         tk.borderOpaque = blendOver(tk.border, tk.canvas);
+        tk.edgeLight = QColor(255, 255, 255, 204);      // rgba(255,255,255,0.80)
+        tk.edgeShadow = QColor(0, 0, 0, 41);            // rgba(0,0,0,0.16)
         tk.textPrimary = QColor(QStringLiteral("#1D1D1F"));
         tk.textSecondary = QColor(QStringLiteral("#6E6E73"));
         tk.textMuted = QColor(QStringLiteral("#6E6E73"));
@@ -594,15 +602,19 @@ QVariantMap themeTokensMap(bool dark)
     return {
         {QStringLiteral("isDark"), dark},
         {QStringLiteral("canvas"), toQmlColor(tk.canvas)},
+        {QStringLiteral("sidebar"), toQmlColor(tk.sidebar)},
         {QStringLiteral("surface"), toQmlColor(tk.surface)},
         {QStringLiteral("elevated"), toQmlColor(tk.elevated)},
         {QStringLiteral("sunken"), toQmlColor(tk.sunken)},
+        {QStringLiteral("segmentedTrack"), toQmlColor(tk.segmentedTrack)},
         {QStringLiteral("hover"), toQmlColor(hoverSurface)},
         {QStringLiteral("cardHover"), toQmlColor(cardHoverSurface)},
         {QStringLiteral("pressed"), toQmlColor(pressedSurface)},
         {QStringLiteral("border"), toQmlColor(tk.border)},
         {QStringLiteral("borderStrong"), toQmlColor(tk.borderStrong)},
         {QStringLiteral("borderOpaque"), toQmlColor(tk.borderOpaque)},
+        {QStringLiteral("edgeLight"), toQmlColor(tk.edgeLight)},
+        {QStringLiteral("edgeShadow"), toQmlColor(tk.edgeShadow)},
         {QStringLiteral("textPrimary"), toQmlColor(tk.textPrimary)},
         {QStringLiteral("textSecondary"), toQmlColor(tk.textSecondary)},
         {QStringLiteral("textMuted"), toQmlColor(tk.textMuted)},

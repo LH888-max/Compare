@@ -1434,7 +1434,7 @@ void WindowTests::u2ShellSkeletonRegression()
     QVERIFY(QTest::qWaitForWindowExposed(&window));
 
     TitleBar* titleBar = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
-    QVERIFY(titleBar != 0 && titleBar->isVisible() && titleBar->height() == 38);
+    QVERIFY(titleBar != 0 && titleBar->isVisible() && titleBar->height() == 42);
     QCOMPARE(window.findChild<QToolBar*>(QStringLiteral("mainToolBar")), nullptr);
     QMenuBar* classicMenus = window.centralWidget()->findChild<QMenuBar*>(
         QStringLiteral("sessionMenuBar"), Qt::FindDirectChildrenOnly);

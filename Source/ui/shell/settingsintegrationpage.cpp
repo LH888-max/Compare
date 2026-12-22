@@ -27,26 +27,27 @@ QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
-QFrame* makeCard(const QString& title, QWidget* parent, QVBoxLayout** outLayout)
+QWidget* makeCard(const QString& title, QWidget* parent, QVBoxLayout** outLayout)
 {
-    QFrame* card = new QFrame(parent);
-    card->setProperty("surfacePane", true);
-    QVBoxLayout* layout = new QVBoxLayout(card);
-    layout->setContentsMargins(16, 14, 16, 14);
-    layout->setSpacing(10);
+    auto* wrap = new QWidget(parent);
+    auto* wrapLay = new QVBoxLayout(wrap);
+    wrapLay->setContentsMargins(0, 0, 0, 0);
+    wrapLay->setSpacing(6);
     if (!title.isEmpty()) {
-        QLabel* header = new QLabel(title, card);
-        header->setProperty("paneHeader", true);
-        layout->addWidget(header);
-        QFrame* divider = new QFrame(card);
-        divider->setFrameShape(QFrame::HLine);
-        divider->setFrameShadow(QFrame::Plain);
-        layout->addWidget(divider);
+        auto* header = new QLabel(title, wrap);
+        header->setProperty("role", QStringLiteral("groupHeader"));
+        wrapLay->addWidget(header);
     }
+    auto* card = new QFrame(wrap);
+    card->setProperty("unifiedGroup", true);
+    auto* layout = new QVBoxLayout(card);
+    layout->setContentsMargins(16, 12, 16, 12);
+    layout->setSpacing(10);
+    wrapLay->addWidget(card);
     if (outLayout) {
         *outLayout = layout;
     }
-    return card;
+    return wrap;
 }
 
 } // namespace
@@ -61,7 +62,7 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
 
     // Card 1: Git One-Click Integration
     QVBoxLayout* gitLayout = nullptr;
-    QFrame* gitCard = makeCard(text("Git 一键集成（difftool / mergetool）"), this, &gitLayout);
+    QWidget* gitCard = makeCard(text("Git 一键集成（difftool / mergetool）"), this, &gitLayout);
     gitCard->setObjectName(QStringLiteral("settingsGitCard"));
 
     gitStatusLabel_ = new QLabel(gitCard);
@@ -97,7 +98,7 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
 
     // Card 2: Developer Tool CLI Snippets
     QVBoxLayout* snippetLayout = nullptr;
-    QFrame* snippetCard = makeCard(text("开发者工具集成模板（一键复制）"), this, &snippetLayout);
+    QWidget* snippetCard = makeCard(text("开发者工具集成模板（一键复制）"), this, &snippetLayout);
     snippetCard->setObjectName(QStringLiteral("settingsSnippetCard"));
 
     QHBoxLayout* snippetTop = new QHBoxLayout();
@@ -130,7 +131,7 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
 
     // Card 3: Portable Config Bundle (.bfcconfig)
     QVBoxLayout* bundleLayout = nullptr;
-    QFrame* bundleCard = makeCard(text("便携配置包（.bfcconfig 跨机迁移与备份）"), this, &bundleLayout);
+    QWidget* bundleCard = makeCard(text("便携配置包（.bfcconfig 跨机迁移与备份）"), this, &bundleLayout);
     bundleCard->setObjectName(QStringLiteral("settingsBundleCard"));
 
     QLabel* bundleHint = new QLabel(

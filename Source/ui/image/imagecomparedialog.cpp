@@ -8,6 +8,7 @@
 #include "imageflickercontroller.h"
 #include "imagemetadatapanel.h"
 #include "responsivecommandbar.h"
+#include "segmentedgroup.h"
 #include "workflowux.h"
 
 #include <QAction>
@@ -179,8 +180,12 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     auto* paths = new QGridLayout;
     paths->setContentsMargins(0, 0, 0, 0);
     paths->setHorizontalSpacing(6);
-    auto* leftBadge = new QLabel(text("左侧 A"), this);
-    auto* rightBadge = new QLabel(text("右侧 B"), this);
+    auto* leftBadge = new QLabel(text("A"), this);
+    auto* rightBadge = new QLabel(text("B"), this);
+    leftBadge->setObjectName(QStringLiteral("imageLeftPathSideBadge"));
+    rightBadge->setObjectName(QStringLiteral("imageRightPathSideBadge"));
+    leftBadge->setToolTip(text("左侧图像 A"));
+    rightBadge->setToolTip(text("右侧图像 B"));
     leftBadge->setObjectName(QStringLiteral("imageLeftPathSideBadge"));
     rightBadge->setObjectName(QStringLiteral("imageRightPathSideBadge"));
     workflowux::configurePathField(leftBadge, leftEdit_, leftButton_, text("左侧图像路径"));
@@ -203,11 +208,8 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
 
     auto* advancedButton = new QToolButton(this);
     advancedButton->setObjectName(QStringLiteral("imageAdvancedToggle"));
-    advancedButton->setText(text("比较规则"));
-    advancedButton->setProperty("sectionToggle", true);
     advancedButton->setCheckable(true);
-    advancedButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    advancedButton->setArrowType(Qt::RightArrow);
+    workflowux::setDisclosureButton(advancedButton, false, text("比较规则"));
 
     auto* controls = new ResponsiveCommandBar(QStringLiteral("imageCommandBar"), this);
     auto* diffModeBtn = new QPushButton(text("差异图"), this);
@@ -241,10 +243,10 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     metadataToggleButton_->setProperty("compactAction", true);
     metadataToggleButton_->setToolTip(text("展开/收起 EXIF、DPI、色深与色彩空间并排对照面板"));
     startButton_->setText(text("重新比较"));
-    controls->addButton(diffModeBtn, ResponsiveCommandBar::Essential);
-    controls->addButton(splitModeBtn, ResponsiveCommandBar::Essential);
-    controls->addButton(onionModeBtn, ResponsiveCommandBar::Essential);
-    controls->addButton(flickerModeBtn, ResponsiveCommandBar::Essential);
+    auto* modeSeg = new SegmentedGroup(this);
+    modeSeg->setObjectName(QStringLiteral("imageViewModeSegment"));
+    modeSeg->setButtons({diffModeBtn, splitModeBtn, onionModeBtn, flickerModeBtn});
+    controls->addWidget(modeSeg);
     controls->addButton(autoAlignButton_, ResponsiveCommandBar::Secondary, text("自动对齐"));
     controls->addButton(metadataToggleButton_, ResponsiveCommandBar::Secondary, text("元数据"));
     controls->addButton(advancedButton, ResponsiveCommandBar::Secondary, text("规则"));
@@ -518,7 +520,7 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     connect(nextRegionButton_, &QPushButton::clicked, viewport_, &ImageViewportController::nextRegion);
     connect(saveDifferenceButton_, &QPushButton::clicked, this, &ImageCompareDialog::saveDifferenceImage);
     connect(swapButton_, &QPushButton::clicked, this, &ImageCompareDialog::swapSides);
-    connect(advancedButton, &QToolButton::toggled, this, [advancedButton, advRow](bool ch) { advRow->setVisible(ch); advancedButton->setArrowType(ch ? Qt::DownArrow : Qt::RightArrow); });
+    connect(advancedButton, &QToolButton::toggled, this, [advancedButton, advRow](bool ch) { advRow->setVisible(ch); workflowux::setDisclosureButton(advancedButton, ch); });
 
     workflowux::setShellAction(swapButton_, workflowux::ShellSwap);
     workflowux::setShellAction(startButton_, workflowux::ShellReload);

@@ -746,14 +746,14 @@ int main(int argc, char* argv[])
     if (!require(thumbnailAction->isCheckable() && !thumbnailAction->isChecked()
                      && !overview->isVisible()
                      && leftPane->width() + rightPane->width()
-                         >= paneWidthWithThumbnail + 40,
-                 "Thumbnail should hide the 40 px overview and return its width to the text panes")) {
+                         >= paneWidthWithThumbnail + 16,
+                 "Thumbnail should hide the 16 px overview and return its width to the text panes")) {
         return 1;
     }
     thumbnailAction->setChecked(true);
     app.processEvents();
     if (!require(thumbnailAction->isChecked() && overview->isVisible()
-                     && overview->width() == 40
+                     && overview->width() == 16
                      && leftPane->width() + rightPane->width() == paneWidthWithThumbnail,
                  "Thumbnail should restore the measured default overview width")) {
         return 1;

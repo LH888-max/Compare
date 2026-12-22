@@ -2,12 +2,17 @@
 #include "bfc_ui_test_support.h"
 #include "colorswatchwidget.h"
 #include "diffoverviewwidget.h"
+#include "emptystateoverlay.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
+#include "segmentedgroup.h"
 #include "toastwidget.h"
+#include "toggleswitch.h"
 #include "workflowux.h"
 
 #include <QApplication>
+#include <QButtonGroup>
+#include <QCheckBox>
 #include <QDialog>
 #include <QFile>
 #include <QGuiApplication>
@@ -151,8 +156,8 @@ private slots:
         // QML token map: must emit QColor/QML-parseable hex strings (never CSS rgba())
         for (bool dark : {false, true}) {
             const QVariantMap map = apptheme::themeTokensMap(dark);
-            for (const char* key : {"canvas", "surface", "elevated", "sunken", "cardHover",
-                                    "border", "borderStrong", "borderOpaque",
+            for (const char* key : {"canvas", "sidebar", "surface", "elevated", "sunken", "segmentedTrack", "cardHover",
+                                    "border", "borderStrong", "borderOpaque", "edgeLight", "edgeShadow",
                                     "textPrimary", "textSecondary", "textMuted", "textDisabled",
                                     "accent", "accentFill", "accentHover", "accentSoft", "accentBorder",
                                     "accentForeground", "danger", "dangerText", "dangerSoft", "dangerBorder",
@@ -182,6 +187,11 @@ private slots:
             QVERIFY(qss.contains(QStringLiteral("QFrame#compareToast")));
             QVERIFY(qss.contains(QStringLiteral("QToolButton[compactAction=\"true\"]")));
             QVERIFY(qss.contains(QStringLiteral("border-radius: 11px")));
+            QVERIFY(qss.contains(QStringLiteral("segmentedItem=\"true\"")));
+            QVERIFY(qss.contains(QStringLiteral("unifiedGroup=\"true\"")));
+            const QString accentHex = apptheme::toCssRgba(apptheme::tokens(dark).accent);
+            QVERIFY(!qss.contains(QStringLiteral("border-top: 2px solid ") + accentHex));
+            QVERIFY(!qss.contains(QStringLiteral("border-top-left-radius: 8px")));
             QVERIFY(qss.contains(QStringLiteral("rgba(")));
             QVERIFY(!qss.contains(QStringLiteral("{{")));
             QVERIFY(!qss.contains(QStringLiteral("font-size: 12px")));
@@ -314,6 +324,79 @@ private slots:
         QVERIFY(!darkImg.isNull());
         QCOMPARE(countAccentPixelsInMidBand(darkImg, apptheme::tokens(true).accent), 0);
         apptheme::setMode(saved);
+    }
+
+    void testV74ApplePrimitivesAndContracts()
+    {
+        QWidget host;
+        auto* lay = new QVBoxLayout(&host);
+
+        // ToggleSwitch must inherit QCheckBox and expose standard API
+        auto* sw = new ToggleSwitch(QStringLiteral("启用平滑滚动"), &host);
+        sw->setObjectName(QStringLiteral("testToggleSwitch"));
+        QVERIFY(host.findChild<QCheckBox*>(QStringLiteral("testToggleSwitch")) == sw);
+        QVERIFY(!sw->isChecked());
+        sw->setChecked(true);
+        QVERIFY(sw->isChecked());
+        QCOMPARE(sw->thumbPos(), 1.0);
+        QVERIFY(sw->styleSheet().isEmpty());
+        QVERIFY(!sw->grab().isNull());
+        lay->addWidget(sw);
+
+        // SegmentedGroup wraps existing buttons without altering objectName
+        auto* seg = new SegmentedGroup(&host);
+        auto* group = new QButtonGroup(seg);
+        auto* bAll = new QPushButton(QStringLiteral("全部"), seg);
+        auto* bDiff = new QPushButton(QStringLiteral("差异"), seg);
+        bAll->setObjectName(QStringLiteral("keepAllObj"));
+        bDiff->setObjectName(QStringLiteral("keepDiffObj"));
+        bAll->setCheckable(true);
+        bDiff->setCheckable(true);
+        bAll->setChecked(true);
+        group->addButton(bAll);
+        group->addButton(bDiff);
+        seg->setButtons({bAll, bDiff});
+        QCOMPARE(seg->findChild<QPushButton*>(QStringLiteral("keepAllObj")), bAll);
+        QCOMPARE(seg->findChild<QPushButton*>(QStringLiteral("keepDiffObj")), bDiff);
+        QVERIFY(bAll->property("segmentedItem").toBool());
+        bDiff->setChecked(true);
+        QVERIFY(bDiff->isChecked());
+        lay->addWidget(seg);
+
+        // EmptyStateOverlay attaches, renders, and fires action
+        QWidget pane(&host);
+        pane.resize(320, 220);
+        auto* overlay = new EmptyStateOverlay;
+        overlay->setIcon(apptheme::IconId::FolderCompare);
+        overlay->setTitle(QStringLiteral("尚未选择比较文件"));
+        overlay->setDescription(QStringLiteral("拖入文件或点击下方按钮开始比较"));
+        bool clicked = false;
+        overlay->setAction(QStringLiteral("选择文件"), [&clicked]() { clicked = true; });
+        overlay->attachTo(&pane);
+        overlay->show();
+        lay->addWidget(&pane);
+
+        host.resize(420, 360);
+        host.show();
+        QCoreApplication::processEvents();
+        QCOMPARE(overlay->size(), pane.size());
+        QVERIFY(!overlay->grab().isNull());
+        auto* cta = overlay->findChild<QPushButton*>(QStringLiteral("emptyStateAction"));
+        QVERIFY(cta != nullptr && cta->isVisible());
+        cta->click();
+        QVERIFY(clicked);
+
+        // Disclosure button helper replaces Qt::RightArrow with SF Symbols chevron
+        QToolButton disc;
+        workflowux::setDisclosureButton(&disc, false, QStringLiteral("高级选项"));
+        QCOMPARE(disc.arrowType(), Qt::NoArrow);
+        QVERIFY(!disc.icon().isNull());
+        workflowux::setDisclosureButton(&disc, true);
+        QCOMPARE(disc.arrowType(), Qt::NoArrow);
+
+        // Slimmed DiffOverviewWidget default sizeHint is 14-16px
+        DiffOverviewWidget overview;
+        QVERIFY(overview.sizeHint().width() >= 14 && overview.sizeHint().width() <= 16);
     }
 };
 

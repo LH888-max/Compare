@@ -5,9 +5,12 @@
 #include "colorswatchwidget.h"
 #include "formatregistry.h"
 #include "preferencesbus.h"
+#include "segmentedgroup.h"
 #include "sessiondefaults.h"
+#include "toggleswitch.h"
 
 #include <QAbstractItemView>
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -44,24 +47,63 @@ QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
-QFrame* makeCard(const QString& title, QWidget* parent, QVBoxLayout** outLayout)
+QFrame* makeDivider(QWidget* parent)
 {
-    QFrame* card = new QFrame(parent);
-    card->setProperty("surfacePane", true);
-    QVBoxLayout* layout = new QVBoxLayout(card);
-    layout->setContentsMargins(16, 14, 16, 14);
-    layout->setSpacing(10);
+    auto* divider = new QFrame(parent);
+    divider->setProperty("unifiedDivider", true);
+    divider->setFrameShape(QFrame::HLine);
+    divider->setFrameShadow(QFrame::Plain);
+    return divider;
+}
+
+QLabel* makeGroupHeader(const QString& title, QWidget* parent)
+{
+    auto* header = new QLabel(title, parent);
+    header->setProperty("role", QStringLiteral("groupHeader"));
+    return header;
+}
+
+// macOS System Settings style: external small muted title + white/surface rounded Unified Panel
+QWidget* makeCard(const QString& title, QWidget* parent, QVBoxLayout** outLayout)
+{
+    auto* wrap = new QWidget(parent);
+    auto* wrapLay = new QVBoxLayout(wrap);
+    wrapLay->setContentsMargins(0, 0, 0, 0);
+    wrapLay->setSpacing(6);
     if (!title.isEmpty()) {
-        QLabel* header = new QLabel(title, card);
-        header->setProperty("paneHeader", true);
-        layout->addWidget(header);
-        QFrame* divider = new QFrame(card);
-        divider->setFrameShape(QFrame::HLine);
-        divider->setFrameShadow(QFrame::Plain);
-        layout->addWidget(divider);
+        wrapLay->addWidget(makeGroupHeader(title, wrap));
     }
+    auto* card = new QFrame(wrap);
+    card->setProperty("unifiedGroup", true);
+    auto* layout = new QVBoxLayout(card);
+    layout->setContentsMargins(16, 12, 16, 12);
+    layout->setSpacing(10);
+    wrapLay->addWidget(card);
     if (outLayout) *outLayout = layout;
-    return card;
+    return wrap;
+}
+
+QWidget* makeSettingRow(const QString& title, const QString& subtitle, QWidget* control, QWidget* parent)
+{
+    auto* row = new QWidget(parent);
+    auto* rowLay = new QHBoxLayout(row);
+    rowLay->setContentsMargins(0, 2, 0, 2);
+    rowLay->setSpacing(12);
+    auto* textCol = new QVBoxLayout;
+    textCol->setSpacing(1);
+    auto* titleLbl = new QLabel(title, row);
+    rowLay->addLayout(textCol, 1);
+    textCol->addWidget(titleLbl);
+    if (!subtitle.isEmpty()) {
+        auto* subLbl = new QLabel(subtitle, row);
+        subLbl->setProperty("role", QStringLiteral("mutedHint"));
+        subLbl->setWordWrap(true);
+        textCol->addWidget(subLbl);
+    }
+    if (control) {
+        rowLay->addWidget(control, 0, Qt::AlignVCenter | Qt::AlignRight);
+    }
+    return row;
 }
 
 QScrollArea* wrapPageInScrollArea(QWidget* content, QWidget* parent)
@@ -81,7 +123,7 @@ QWidget* shortcutCard(const QString& title,
                       QWidget* parent)
 {
     QVBoxLayout* cardLayout = nullptr;
-    QFrame* card = makeCard(title, parent, &cardLayout);
+    QWidget* card = makeCard(title, parent, &cardLayout);
     QGridLayout* grid = new QGridLayout();
     grid->setHorizontalSpacing(12);
     grid->setVerticalSpacing(8);
@@ -126,6 +168,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     navList_->setIconSize(QSize(16, 16));
     navList_->setSpacing(3);
     pageStack_->setObjectName(QStringLiteral("settingsPages"));
+    setProperty("settingsWindow", true);
 
     const auto addNav = [this](const QString& label, apptheme::IconId icon, QWidget* page) {
         QListWidgetItem* item = new QListWidgetItem(apptheme::icon(icon), label, navList_);
@@ -138,15 +181,14 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     QWidget* appearancePage = new QWidget(this);
     appearancePage->setObjectName(QStringLiteral("settingsAppearancePage"));
     QVBoxLayout* appearanceLayout = new QVBoxLayout(appearancePage);
-    appearanceLayout->setContentsMargins(16, 12, 16, 12);
-    appearanceLayout->setSpacing(12);
+    appearanceLayout->setContentsMargins(20, 16, 20, 16);
+    appearanceLayout->setSpacing(16);
 
     QVBoxLayout* themeCardLayout = nullptr;
-    QFrame* themeCard = makeCard(text("外观与主题"), appearancePage, &themeCardLayout);
+    QWidget* themeCard = makeCard(text("外观与主题"), appearancePage, &themeCardLayout);
     themeCard->setObjectName(QStringLiteral("settingsThemeCard"));
-    QFormLayout* themeForm = new QFormLayout();
-    themeForm->setSpacing(10);
 
+    // Keep QComboBox#settingsThemeMode synced bidirectionally behind the Apple segmented control
     themeCombo_->setObjectName(QStringLiteral("settingsThemeMode"));
     themeCombo_->addItem(text("跟随 Windows 系统（自动）"), QStringLiteral("system"));
     themeCombo_->addItem(text("现代浅色"), QStringLiteral("light"));
@@ -154,9 +196,46 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     const int modeIndex = themeCombo_->findData(apptheme::modeKey(apptheme::currentMode()));
     themeCombo_->setCurrentIndex(modeIndex >= 0 ? modeIndex : 0);
     themeCombo_->setAccessibleName(text("界面主题模式"));
-    themeCombo_->setToolTip(text("切换浅色、深色或跟随系统主题，保存后立即生效。"));
-    themeForm->addRow(text("主题模式："), themeCombo_);
+    themeCombo_->setVisible(false);
 
+    auto* themeSeg = new SegmentedGroup(themeCard);
+    themeSeg->setObjectName(QStringLiteral("settingsThemeSegment"));
+    auto* themeBtnGroup = new QButtonGroup(themeSeg);
+    themeBtnGroup->setExclusive(true);
+    const QVector<QPair<QString, QString>> modeSpecs = {
+        {QStringLiteral("system"), text("跟随系统")},
+        {QStringLiteral("light"), text("浅色")},
+        {QStringLiteral("dark"), text("深色")}
+    };
+    QList<QAbstractButton*> modeBtns;
+    for (int i = 0; i < modeSpecs.size(); ++i) {
+        auto* btn = new QPushButton(modeSpecs.at(i).second, themeSeg);
+        btn->setCheckable(true);
+        btn->setAutoDefault(false);
+        btn->setProperty("modeKey", modeSpecs.at(i).first);
+        themeBtnGroup->addButton(btn, i);
+        themeSeg->addButton(btn);
+        modeBtns.append(btn);
+    }
+    auto syncThemeSeg = [this, modeBtns]() {
+        const QString cur = themeCombo_->currentData().toString();
+        for (QAbstractButton* b : modeBtns) {
+            b->setChecked(b->property("modeKey").toString() == cur);
+        }
+    };
+    syncThemeSeg();
+    connect(themeBtnGroup, &QButtonGroup::idClicked, this, [this](int id) {
+        if (id >= 0 && id < themeCombo_->count()) {
+            themeCombo_->setCurrentIndex(id);
+        }
+    });
+    connect(themeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [syncThemeSeg](int) { syncThemeSeg(); });
+    themeCardLayout->addWidget(makeSettingRow(
+        text("主题模式"), text("选择浅色、深色或自动跟随 Windows 系统"), themeSeg, themeCard));
+    themeCardLayout->addWidget(makeDivider(themeCard));
+
+    // Keep QComboBox#settingsAccentMode synced bidirectionally behind the Apple segmented control
     accentCombo_->setObjectName(QStringLiteral("settingsAccentMode"));
     accentCombo_->addItem(text("品牌湛蓝（默认）"), QStringLiteral("brand"));
     accentCombo_->addItem(text("跟随 Windows 系统强调色"), QStringLiteral("system"));
@@ -164,20 +243,52 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         apptheme::accentModeKey(apptheme::currentAccentMode()));
     accentCombo_->setCurrentIndex(accentIndex >= 0 ? accentIndex : 0);
     accentCombo_->setAccessibleName(text("强调色模式"));
-    accentCombo_->setToolTip(text("选择品牌湛蓝或跟随 Windows 11 系统强调色。"));
-    themeForm->addRow(text("强调色："), accentCombo_);
+    accentCombo_->setVisible(false);
 
-    smoothScrollCheck_ = new QCheckBox(text("启用 60/120Hz 平滑滚动与 F7/F8 差异缓动跳转"), themeCard);
+    auto* accentSeg = new SegmentedGroup(themeCard);
+    accentSeg->setObjectName(QStringLiteral("settingsAccentSegment"));
+    auto* accentBtnGroup = new QButtonGroup(accentSeg);
+    accentBtnGroup->setExclusive(true);
+    auto* brandAccentBtn = new QPushButton(text("Apple 蓝"), accentSeg);
+    brandAccentBtn->setCheckable(true);
+    brandAccentBtn->setAutoDefault(false);
+    auto* sysAccentBtn = new QPushButton(text("跟随系统"), accentSeg);
+    sysAccentBtn->setCheckable(true);
+    sysAccentBtn->setAutoDefault(false);
+    accentBtnGroup->addButton(brandAccentBtn, 0);
+    accentBtnGroup->addButton(sysAccentBtn, 1);
+    accentSeg->addButton(brandAccentBtn);
+    accentSeg->addButton(sysAccentBtn);
+    auto syncAccentSeg = [this, brandAccentBtn, sysAccentBtn]() {
+        const bool isSys = (accentCombo_->currentData().toString() == QLatin1String("system"));
+        brandAccentBtn->setChecked(!isSys);
+        sysAccentBtn->setChecked(isSys);
+    };
+    syncAccentSeg();
+    connect(accentBtnGroup, &QButtonGroup::idClicked, this, [this](int id) {
+        if (id >= 0 && id < accentCombo_->count()) {
+            accentCombo_->setCurrentIndex(id);
+        }
+    });
+    connect(accentCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [syncAccentSeg](int) { syncAccentSeg(); });
+    themeCardLayout->addWidget(makeSettingRow(
+        text("强调色"), text("使用品牌蓝或跟随 Windows 11 系统强调色"), accentSeg, themeCard));
+    themeCardLayout->addWidget(makeDivider(themeCard));
+
+    smoothScrollCheck_ = new ToggleSwitch(themeCard);
     smoothScrollCheck_->setObjectName(QStringLiteral("settingsSmoothScroll"));
     smoothScrollCheck_->setChecked(apptheme::smoothScrolling());
     smoothScrollCheck_->setToolTip(text("开启后滚轮滚动与差异跳转使用平滑缓动动画；关闭后立即定位。"));
-    themeForm->addRow(text("滚动手感："), smoothScrollCheck_);
-    themeCardLayout->addLayout(themeForm);
+    themeCardLayout->addWidget(makeSettingRow(
+        text("平滑滚动与差异跳转动画"),
+        text("启用 60/120Hz 惯性滚动与 F7/F8 缓动定位"),
+        smoothScrollCheck_, themeCard));
     appearanceLayout->addWidget(themeCard);
 
     // Diff Color Palette Card (theme-isolated Light & Dark slots)
     QVBoxLayout* paletteCardLayout = nullptr;
-    QFrame* paletteCard = makeCard(text("差异调色盘（按浅/深主题独立保存）"), appearancePage, &paletteCardLayout);
+    QWidget* paletteCard = makeCard(text("差异调色盘（按浅/深主题独立保存）"), appearancePage, &paletteCardLayout);
     paletteCard->setObjectName(QStringLiteral("settingsDiffPaletteCard"));
     QGridLayout* paletteGrid = new QGridLayout();
     paletteGrid->setHorizontalSpacing(12);
@@ -252,7 +363,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     fontLayout->setSpacing(12);
 
     QVBoxLayout* fontCardLayout = nullptr;
-    QFrame* fontCard = makeCard(text("等宽对比字体与字号"), fontPage, &fontCardLayout);
+    QWidget* fontCard = makeCard(text("等宽对比字体与字号"), fontPage, &fontCardLayout);
     QFormLayout* fontForm = new QFormLayout();
     fontForm->setSpacing(10);
 
@@ -312,7 +423,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     fontLayout->addWidget(fontCard);
 
     QVBoxLayout* previewCardLayout = nullptr;
-    QFrame* previewCard = makeCard(text("实时代码与十六进制预览"), fontPage, &previewCardLayout);
+    QWidget* previewCard = makeCard(text("实时代码与十六进制预览"), fontPage, &previewCardLayout);
     fontPreview_->setObjectName(QStringLiteral("settingsFontPreview"));
     fontPreview_->setReadOnly(true);
     fontPreview_->setMaximumHeight(130);
@@ -339,7 +450,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     startupLayout->setSpacing(12);
 
     QVBoxLayout* startupCardLayout = nullptr;
-    QFrame* startupCard = makeCard(text("启动页与智能路由"), startupPage, &startupCardLayout);
+    QWidget* startupCard = makeCard(text("启动页与智能路由"), startupPage, &startupCardLayout);
     QFormLayout* startupForm = new QFormLayout();
     startupForm->setSpacing(10);
     startupCombo_->setObjectName(QStringLiteral("settingsStartupPage"));
@@ -361,7 +472,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     startupLayout->addWidget(startupCard);
 
     QVBoxLayout* defaultsCardLayout = nullptr;
-    QFrame* defaultsCard = makeCard(text("工作流会话默认模板"), startupPage, &defaultsCardLayout);
+    QWidget* defaultsCard = makeCard(text("工作流会话默认模板"), startupPage, &defaultsCardLayout);
     defaultsCard->setObjectName(QStringLiteral("settingsSessionDefaultsCard"));
     QHBoxLayout* defaultsTop = new QHBoxLayout();
     QLabel* defaultsHint = new QLabel(
@@ -466,7 +577,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         QHBoxLayout* checkLayout = new QHBoxLayout(checkCell);
         checkLayout->setContentsMargins(0, 0, 0, 0);
         checkLayout->setAlignment(Qt::AlignCenter);
-        QCheckBox* enabled = new QCheckBox(text("启用"), checkCell);
+        QCheckBox* enabled = new ToggleSwitch(checkCell);
         enabled->setObjectName(QStringLiteral("formatEnabled_") + rule.id);
         enabled->setChecked(rule.enabled);
         enabled->setAccessibleDescription(
@@ -574,11 +685,21 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     body->addWidget(sep);
     body->addWidget(pageStack_, 1);
 
+    auto* bottomDivider = new QFrame(this);
+    bottomDivider->setFrameShape(QFrame::HLine);
+    bottomDivider->setFrameShadow(QFrame::Plain);
+
+    auto* buttonsWrap = new QWidget(this);
+    auto* buttonsRow = new QHBoxLayout(buttonsWrap);
+    buttonsRow->setContentsMargins(16, 10, 16, 12);
+    buttonsRow->addWidget(buttons);
+
     QVBoxLayout* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(12, 12, 12, 12);
-    layout->setSpacing(10);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     layout->addLayout(body, 1);
-    layout->addWidget(buttons);
+    layout->addWidget(bottomDivider);
+    layout->addWidget(buttonsWrap);
 
     connect(buttons, &QDialogButtonBox::accepted, this, &SettingsDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &SettingsDialog::reject);

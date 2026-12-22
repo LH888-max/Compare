@@ -41,7 +41,8 @@ QLabel* makeThumbLabel(const QString& objectName, QWidget* parent)
     lbl->setObjectName(objectName);
     lbl->setFixedSize(88, 88);
     lbl->setAlignment(Qt::AlignCenter);
-    lbl->setFrameShape(QFrame::StyledPanel);
+    lbl->setFrameShape(QFrame::NoFrame);
+    lbl->setProperty("unifiedGroup", true);
     lbl->setText(text("无封面"));
     return lbl;
 }
@@ -57,7 +58,8 @@ MediaCoverPanel::MediaCoverPanel(QWidget* parent)
       rightMetaLabel_(new QLabel(this))
 {
     setObjectName(QStringLiteral("mediaCoverPanel"));
-    setFrameShape(QFrame::StyledPanel);
+    setFrameShape(QFrame::NoFrame);
+    setProperty("appleInspector", true);
 
     leftMetaLabel_->setObjectName(QStringLiteral("mediaLeftCoverInfo"));
     leftMetaLabel_->setWordWrap(true);

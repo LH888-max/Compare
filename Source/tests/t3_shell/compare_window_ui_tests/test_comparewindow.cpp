@@ -1169,7 +1169,7 @@ void WindowTests::exposesComparisonWorkspace()
     QMenuBar* menuBar = window.findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
     ResponsiveCommandBar* binaryBar = window.findChild<ResponsiveCommandBar*>(
         QStringLiteral("binaryCommandBar"));
-    QVERIFY(titleBar != 0 && titleBar->isVisible() && titleBar->height() == 38);
+    QVERIFY(titleBar != 0 && titleBar->isVisible() && titleBar->height() == 42);
     QVERIFY(menuBar != 0);
     QVERIFY(binaryBar != 0 && binaryBar->isVisible());
 
@@ -1195,7 +1195,8 @@ void WindowTests::exposesComparisonWorkspace()
     QVERIFY(window.findChild<QWidget*>(QStringLiteral("binaryRightContentPane")) != 0);
     QCOMPARE(window.findChildren<HexViewWidget*>().size(), 2);
     QCOMPARE(window.findChildren<QLabel*>(QStringLiteral("paneInfoLabel")).size(), 2);
-    QCOMPARE(window.findChildren<QLabel*>(QStringLiteral("sideBadge")).size(), 2);
+    QCOMPARE(window.findChildren<QLabel*>(QStringLiteral("sideBadge")).size(), 1);
+    QCOMPARE(window.findChildren<QLabel*>(QStringLiteral("sideBadgeRight")).size(), 1);
     QVERIFY(window.styleSheet().contains(QStringLiteral("QTabBar#sessionTabs")));
     QVERIFY(window.styleSheet().contains(QStringLiteral("QLabel#paneInfoLabel")));
     QVERIFY(window.styleSheet().contains(QStringLiteral("sectionToggle")));
@@ -1432,9 +1433,11 @@ void WindowTests::lightTheme()
     {
         const apptheme::Tokens expectedTk = apptheme::tokens(window.isDarkTheme());
         const QColor qmlCanvas = navigation->rootObject()->property("bgCanvas").value<QColor>();
+        const QColor qmlRail = navigation->rootObject()->property("bgRail").value<QColor>();
         const QColor qmlBorder = navigation->rootObject()->property("borderHairline").value<QColor>();
         const QColor qmlText = navigation->rootObject()->property("textPrimary").value<QColor>();
-        QCOMPARE(qmlCanvas, expectedTk.canvas);
+        QCOMPARE(qmlCanvas, expectedTk.surface);
+        QCOMPARE(qmlRail, expectedTk.sidebar);
         QCOMPARE(qmlText, expectedTk.textPrimary);
         QVERIFY(qmlBorder.isValid() && qmlBorder.alpha() > 0 && qmlBorder.alpha() < 255);
         QCOMPARE(qmlBorder.alpha(), expectedTk.border.alpha());
@@ -1652,7 +1655,7 @@ void WindowTests::lightTheme()
     QVERIFY(window.styleSheet().contains(
         QStringLiteral("QAbstractItemView { background: ") + lightTk.surface.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QHeaderView::section { background: ") + lightTk.canvas.name(), Qt::CaseInsensitive));
+        QStringLiteral("QHeaderView::section { background: ") + lightTk.surface.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(
         QStringLiteral("QMenu { background: ") + lightTk.elevated.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(QStringLiteral("QScrollBar:vertical")));
@@ -2017,7 +2020,7 @@ void WindowTests::pagesFit()
         }
         QCOMPARE(window.findChild<QToolBar*>(QStringLiteral("mainToolBar")), nullptr);
         TitleBar* titleBar = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
-        QVERIFY(titleBar != 0 && titleBar->isVisible() && titleBar->height() == 38);
+        QVERIFY(titleBar != 0 && titleBar->isVisible() && titleBar->height() == 42);
         QStatusBar* globalStatusBar = window.findChild<QStatusBar*>();
         QVERIFY(globalStatusBar != 0);
         QVERIFY(!globalStatusBar->isVisible());
@@ -2259,7 +2262,7 @@ void WindowTests::binaryAutoCompare()
         QStringLiteral("binaryProgressBar"));
     QVERIFY(progress != 0);
     QTRY_COMPARE(progress->value(), progress->maximum());
-    QVERIFY(status->text().contains(QString::fromUtf8("当前差异")));
+    QVERIFY(status->text().contains(QString::fromUtf8("差异：")));
     QCOMPARE(leftHex->logicalFileSize(), static_cast<quint64>(8));
     QCOMPARE(rightHex->logicalFileSize(), static_cast<quint64>(8));
 }

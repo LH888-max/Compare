@@ -735,11 +735,11 @@ QString BinaryPatchAndExportController::applyShowBytes(DiffOverviewWidget* diffO
     *synchronizingScroll = false;
     diffOverview->setViewport(leftHex->firstOffset(), leftHex->visibleByteCount());
     const quint64 lineNumber = (logicalA / static_cast<quint64>(lineBytes)) + 1;
-    return text("当前差异：第 ") + QString::number(lineNumber)
-        + text(" 行，A ") + BinaryCompareRunner::formatHexOffset(range.offsetA)
-        + text("，B ") + BinaryCompareRunner::formatHexOffset(range.offsetB)
-        + text("，A 长度 ") + BinaryCompareRunner::formatBytes(range.lengthA)
-        + text("，B 长度 ") + BinaryCompareRunner::formatBytes(range.lengthB);
+    return text("差异：第 ") + QString::number(lineNumber)
+        + text(" 行 · A ") + BinaryCompareRunner::formatHexOffset(range.offsetA)
+        + text(" · B ") + BinaryCompareRunner::formatHexOffset(range.offsetB)
+        + text(" · ") + BinaryCompareRunner::formatBytes(range.lengthA)
+        + text(" / ") + BinaryCompareRunner::formatBytes(range.lengthB);
 }
 
 void BinaryPatchAndExportController::applyShowOffset(DiffOverviewWidget* diffOverview,

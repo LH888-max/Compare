@@ -94,6 +94,13 @@ void ResponsiveCommandBar::addWidget(QWidget* widget, int stretch)
 {
     const int overflowIndex = layout_->indexOf(overflowButton_);
     layout_->insertWidget(overflowIndex >= 0 ? overflowIndex : layout_->count(), widget, stretch);
+    if (widget && stretch == 0) {
+        AuxiliaryItem* item = new AuxiliaryItem;
+        item->widget = widget;
+        item->priority = Essential;
+        auxiliaryItems_.append(item);
+        updateMode();
+    }
 }
 
 void ResponsiveCommandBar::addAuxiliaryWidget(QWidget* widget, Priority priority,

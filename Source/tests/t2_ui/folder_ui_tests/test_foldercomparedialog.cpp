@@ -417,15 +417,18 @@ int main(int argc, char* argv[])
     const QRect currentRect = table->visualRect(table->model()->index(0, 0));
     const QRect additionalRect = table->visualRect(table->model()->index(1, 0));
     const bool selDark = table->palette().color(QPalette::Base).lightnessF() < 0.5;
+    // v7.4.0 Apple design: no 3px solid Fluent left accent bar; top hairline marks current row
     const QColor currentBarColor = selectionImage.pixelColor(currentRect.topLeft() + QPoint(1, 3));
+    const QColor currentTopEdge = selectionImage.pixelColor(currentRect.topLeft() + QPoint(10, 0));
     const QColor currentColor = selectionImage.pixelColor(
         QPoint(currentRect.right() - 2, currentRect.top() + 2));
     const QColor additionalColor = selectionImage.pixelColor(
         additionalRect.topLeft() + QPoint(3, 3));
-    failures += !require(currentBarColor == apptheme::accentColor(selDark)
+    failures += !require(currentBarColor != apptheme::accentColor(selDark)
+                          && currentTopEdge != currentColor
                           && currentColor != apptheme::accentSoftColor(selDark)
                           && additionalColor != currentColor,
-                          "batch selection should distinguish the accent current row from additional selections without washing out diff tint");
+                          "batch selection should distinguish current row via Apple hairline without 3px Fluent bar or washing out diff tint");
     if (!captureDir.isEmpty()) {
         failures += !require(dialog.grab().save(
                                  captureDir + QStringLiteral("/folder_batch_selection.png")),

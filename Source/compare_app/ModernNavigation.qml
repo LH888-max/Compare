@@ -29,11 +29,12 @@ Rectangle {
         return s
     }
 
-    readonly property color bgCanvas: tok("canvas", "transparent")
-    readonly property color bgRail: tok("surface", "transparent")
-    readonly property color bgCard: tok("surface", "transparent")
+    // macOS inverted hierarchy: soft gray sidebar + crisp pure main canvas
+    readonly property color bgCanvas: tok("surface", "transparent")
+    readonly property color bgRail: tok("sidebar", tok("canvas", "transparent"))
+    readonly property color bgCard: tok("canvas", "transparent")
     readonly property color bgCardHover: tok("cardHover", "transparent")
-    readonly property color bgSubtle: tok("sunken", "transparent")
+    readonly property color bgSubtle: tok("segmentedTrack", tok("sunken", "transparent"))
     readonly property color bgPillActive: tok("accentSoft", "transparent")
     readonly property color borderHairline: tok("border", "transparent")
     readonly property color borderControl: tok("borderStrong", "transparent")
@@ -49,6 +50,7 @@ Rectangle {
     readonly property color dangerBgHover: tok("dangerSoft", "transparent")
     readonly property string iconHex: toIconHex(textPrimary)
     readonly property string iconMutedHex: toIconHex(textMuted)
+    readonly property string iconSecondaryHex: toIconHex(textSecondary)
     readonly property string iconAccentHex: toIconHex(accent)
 
     color: bgCanvas
@@ -281,19 +283,20 @@ Rectangle {
         return "image://themeicon/" + name + "/" + hex
     }
 
+    // Restrained Apple monochrome palette (no 12-color rainbow box wall)
     readonly property var workflows: [
-        { id: "binary", icon: "binary", title: "二进制比较", description: "64 位流式 Hex 浏览编辑", accent: "0a66c2", accentDark: "409cff" },
-        { id: "folder", icon: "foldercompare", title: "文件夹比较", description: "目录树对比、过滤与快照", accent: "2e9a4e", accentDark: "5ad17a" },
-        { id: "foldersync", icon: "sync", title: "文件夹同步", description: "双向/镜像同步预览、冲突裁决与覆盖前备份", accent: "1d8f74", accentDark: "4ecba8" },
-        { id: "text", icon: "text", title: "文本比较", description: "行/词级差异与语法高亮", accent: "6e56cf", accentDark: "9e8cfc" },
-        { id: "merge", icon: "merge", title: "三方文本合并", description: "基于基准文件解决左右冲突并输出", accent: "8944ab", accentDark: "bf7ce0" },
-        { id: "foldermerge", icon: "foldermerge", title: "三方文件夹合并", description: "分析三方目录差异并安全输出", accent: "168599", accentDark: "4dc0d4" },
-        { id: "image", icon: "image", title: "图像比较", description: "并排热力图、卷帘滑块与洋葱皮", accent: "c4457a", accentDark: "ea7aa8" },
-        { id: "archive", icon: "archive", title: "压缩包比较", description: "比对 ZIP/TAR/GZ/7z/RAR 条目与下钻内容比较", accent: "c97a16", accentDark: "f0a849" },
-        { id: "table", icon: "table", title: "表格比较", description: "CSV / XLSX / SQLite 比对", accent: "0f7e9b", accentDark: "45b8d6" },
-        { id: "executable", icon: "executable", title: "EXE / DLL 信息", description: "比对 PE 架构与版本资源元数据", accent: "5e6673", accentDark: "98a0ad" },
-        { id: "media", icon: "media", title: "媒体标签", description: "比对音视频编码参数与元数据标签", accent: "c84654", accentDark: "ee7a86" },
-        { id: "registry", icon: "registry", title: "注册表导出", description: "比对两个 .reg 文件的键、值与数据", accent: "4f5ec4", accentDark: "8795e8" }
+        { id: "binary", icon: "binary", title: "二进制比较", description: "64 位流式 Hex 编辑" },
+        { id: "folder", icon: "foldercompare", title: "文件夹比较", description: "目录对比、过滤与快照" },
+        { id: "foldersync", icon: "sync", title: "文件夹同步", description: "双向/镜像同步预览、冲突裁决与覆盖前备份" },
+        { id: "text", icon: "text", title: "文本比较", description: "行词差异与语法高亮" },
+        { id: "merge", icon: "merge", title: "三方文本合并", description: "基于基准文件解决左右冲突并输出" },
+        { id: "foldermerge", icon: "foldermerge", title: "三方文件夹合并", description: "分析三方目录差异并安全输出" },
+        { id: "image", icon: "image", title: "图像比较", description: "并排热力图、卷帘滑块与洋葱皮" },
+        { id: "archive", icon: "archive", title: "压缩包比较", description: "比对 ZIP/TAR/GZ/7z/RAR 条目与下钻内容比较" },
+        { id: "table", icon: "table", title: "表格比较", description: "CSV / XLSX / SQLite 比对" },
+        { id: "executable", icon: "executable", title: "EXE / DLL 信息", description: "比对 PE 架构与版本资源元数据" },
+        { id: "media", icon: "media", title: "媒体标签", description: "比对音视频编码参数与元数据标签" },
+        { id: "registry", icon: "registry", title: "注册表导出", description: "比对两个 .reg 文件的键、值与数据" }
     ]
 
     RowLayout {
@@ -302,7 +305,7 @@ Rectangle {
 
         HomeSessionRail {
             id: sessionRail
-            Layout.preferredWidth: Math.max(232, Math.min(276, root.width * 0.24))
+            Layout.preferredWidth: Math.max(232, Math.min(272, root.width * 0.23))
             bgRail: root.bgRail
             bgSubtle: root.bgSubtle
             bgPillActive: root.bgPillActive
@@ -355,36 +358,36 @@ Rectangle {
 
                 Item {
                     width: parent.width
-                    implicitHeight: centeredCol.implicitHeight + 32
+                    implicitHeight: centeredCol.implicitHeight + 28
 
                     ColumnLayout {
                         id: centeredCol
-                        width: Math.min(parent.width - 32, 960)
+                        width: Math.min(parent.width - 36, 960)
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.top: parent.top
-                        anchors.topMargin: 16
-                        spacing: 16
+                        anchors.topMargin: 14
+                        spacing: 14
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 8
+                            spacing: 10
 
                             Image {
                                 objectName: "brandIcon"
-                                Layout.preferredWidth: 26
-                                Layout.preferredHeight: 26
+                                Layout.preferredWidth: 28
+                                Layout.preferredHeight: 28
                                 source: "qrc:/app/app_icon_1024.png"
-                                sourceSize.width: 52
-                                sourceSize.height: 52
+                                sourceSize.width: 56
+                                sourceSize.height: 56
                                 fillMode: Image.PreserveAspectFit
                                 smooth: true
                                 mipmap: true
                             }
 
                             Label {
-                                text: "Compare 对比大师"
+                                text: "开始新的比较"
                                 color: root.textPrimary
-                                font.pixelSize: 17
+                                font.pixelSize: 20
                                 font.weight: Font.DemiBold
                             }
 
@@ -392,15 +395,15 @@ Rectangle {
                                 Layout.preferredHeight: 20
                                 Layout.preferredWidth: versionPillLabel.implicitWidth + 14
                                 radius: 10
-                                color: root.bgPillActive
+                                color: root.bgSubtle
 
                                 Label {
                                     id: versionPillLabel
                                     anchors.centerIn: parent
                                     text: root.shortVersion
-                                    color: root.accent
+                                    color: root.textSecondary
                                     font.pixelSize: 11
-                                    font.weight: Font.DemiBold
+                                    font.weight: Font.Medium
                                 }
                             }
 
@@ -418,12 +421,12 @@ Rectangle {
                                 onClicked: root.activateWorkflow("clipboard")
 
                                 background: Rectangle {
-                                    radius: 6
+                                    radius: 7
                                     color: clipboardCompareBtn.hovered ? root.bgPillActive : root.bgCard
                                     border.width: 1
                                     border.color: clipboardCompareBtn.hovered ? root.accent : root.borderHairline
-                                    Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                                    Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                                    Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                    Behavior on border.color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
                                 }
                                 contentItem: RowLayout {
                                     id: clipBtnContent
@@ -447,14 +450,13 @@ Rectangle {
                                 }
                             }
 
+                            // Recessed Apple segmented theme switcher (borderless track)
                             Rectangle {
                                 objectName: "themeModeSwitcher"
                                 Layout.preferredHeight: 30
                                 Layout.preferredWidth: themeRow.implicitWidth + 6
                                 radius: 8
                                 color: root.bgSubtle
-                                border.width: 1
-                                border.color: root.borderHairline
 
                                 RowLayout {
                                     id: themeRow
@@ -484,11 +486,11 @@ Rectangle {
                                             background: Rectangle {
                                                 radius: 6
                                                 color: themeBtn.active
-                                                    ? root.bgCard
+                                                    ? root.bgCanvas
                                                     : (themeBtn.hovered ? root.bgCardHover : "transparent")
                                                 border.width: themeBtn.active ? 1 : 0
                                                 border.color: root.borderHairline
-                                                Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                                                Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
                                             }
                                             contentItem: RowLayout {
                                                 id: themeBtnContent
@@ -527,23 +529,24 @@ Rectangle {
                             onUrlsDropped: urls => root.openDroppedUrls(urls)
                         }
 
+                        // 4 core workflows in cohesive restrained Apple Blue system
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 8
 
                             Label {
                                 text: "常用比较"
-                                color: root.textPrimary
-                                font.pixelSize: 13
+                                color: root.textSecondary
+                                font.pixelSize: 12
                                 font.weight: Font.DemiBold
                             }
 
                             GridLayout {
                                 objectName: "homePrimaryActions"
                                 Layout.fillWidth: true
-                                columns: centeredCol.width >= 760 ? 4 : 2
-                                columnSpacing: 12
-                                rowSpacing: 12
+                                columns: centeredCol.width >= 580 ? 4 : 2
+                                columnSpacing: 10
+                                rowSpacing: 10
 
                                 Repeater {
                                     model: [
@@ -556,11 +559,9 @@ Rectangle {
                                     delegate: Button {
                                         id: primaryCard
                                         required property var modelData
-                                        readonly property string cardAccent: root.darkMode
-                                            ? modelData.accentDark : modelData.accent
                                         objectName: "homePrimaryAction_" + modelData.id
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 92
+                                        Layout.preferredHeight: 74
                                         activeFocusOnTab: true
                                         Accessible.name: "打开" + modelData.title
                                         onClicked: root.activateWorkflow(modelData.id)
@@ -574,16 +575,16 @@ Rectangle {
                                         }
 
                                         background: Rectangle {
-                                            radius: 10
+                                            radius: 12
                                             color: primaryCard.down
                                                 ? root.bgPillActive
                                                 : (primaryCard.hovered ? root.bgCardHover : root.bgCard)
-                                            border.width: primaryCard.hovered || primaryCard.activeFocus ? 1.5 : 1
+                                            border.width: 1
                                             border.color: primaryCard.hovered || primaryCard.activeFocus
-                                                ? "#" + primaryCard.cardAccent
+                                                ? root.accent
                                                 : root.borderHairline
-                                            Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                                            Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                                            Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                            Behavior on border.color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
                                         }
 
                                         contentItem: RowLayout {
@@ -593,18 +594,14 @@ Rectangle {
                                                 Layout.leftMargin: 4
                                                 Layout.preferredWidth: 38
                                                 Layout.preferredHeight: 38
-                                                radius: 8
-                                                color: Qt.rgba(
-                                                    parseInt(primaryCard.cardAccent.substring(0, 2), 16) / 255.0,
-                                                    parseInt(primaryCard.cardAccent.substring(2, 4), 16) / 255.0,
-                                                    parseInt(primaryCard.cardAccent.substring(4, 6), 16) / 255.0,
-                                                    root.darkMode ? 0.18 : 0.11)
+                                                radius: 10
+                                                color: root.bgPillActive
 
                                                 Image {
                                                     anchors.centerIn: parent
                                                     width: 19
                                                     height: 19
-                                                    source: root.iconUrl(primaryCard.modelData.icon, primaryCard.cardAccent)
+                                                    source: root.iconUrl(primaryCard.modelData.icon, root.iconAccentHex)
                                                     sourceSize.width: 38
                                                     sourceSize.height: 38
                                                     smooth: true
@@ -638,91 +635,120 @@ Rectangle {
                             }
                         }
 
+                        // 8 secondary & merge tools inside one Unified 4×2 hairline-divided panel
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 8
 
                             Label {
                                 text: "更多比较与合并工具"
-                                color: root.textMuted
+                                color: root.textSecondary
                                 font.pixelSize: 12
                                 font.weight: Font.DemiBold
                             }
 
-                            GridLayout {
-                                objectName: "homeStartList"
+                            Rectangle {
                                 Layout.fillWidth: true
-                                columns: centeredCol.width >= 760 ? 4 : (centeredCol.width >= 520 ? 3 : 2)
-                                columnSpacing: 8
-                                rowSpacing: 8
+                                Layout.preferredHeight: startGrid.implicitHeight + 2
+                                radius: 12
+                                color: root.bgCard
+                                border.width: 1
+                                border.color: root.borderHairline
+                                clip: true
 
-                                Repeater {
-                                    model: [
-                                        root.workflows[2],
-                                        root.workflows[4],
-                                        root.workflows[5],
-                                        root.workflows[6],
-                                        root.workflows[7],
-                                        root.workflows[9],
-                                        root.workflows[10],
-                                        root.workflows[11]
-                                    ]
+                                readonly property int gridCols: centeredCol.width >= 580 ? 4 : (centeredCol.width >= 440 ? 3 : 2)
 
-                                    delegate: Button {
-                                        id: sessionButton
-                                        required property var modelData
-                                        readonly property string itemAccent: root.darkMode
-                                            ? modelData.accentDark : modelData.accent
-                                        objectName: "workflowCard_" + modelData.id
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: 36
-                                        activeFocusOnTab: true
-                                        Accessible.name: "新建" + modelData.title + "会话"
-                                        ToolTip.visible: hovered
-                                        ToolTip.text: modelData.description
-                                        onClicked: root.activateWorkflow(modelData.id)
-                                        Keys.onPressed: event => {
-                                            if (event.key === Qt.Key_Return
-                                                    || event.key === Qt.Key_Enter
-                                                    || event.key === Qt.Key_Space) {
-                                                root.activateWorkflow(modelData.id)
-                                                event.accepted = true
+                                GridLayout {
+                                    id: startGrid
+                                    objectName: "homeStartList"
+                                    anchors.fill: parent
+                                    anchors.margins: 1
+                                    columns: parent.gridCols
+                                    columnSpacing: 0
+                                    rowSpacing: 0
+
+                                    Repeater {
+                                        model: [
+                                            root.workflows[2],
+                                            root.workflows[4],
+                                            root.workflows[5],
+                                            root.workflows[6],
+                                            root.workflows[7],
+                                            root.workflows[9],
+                                            root.workflows[10],
+                                            root.workflows[11]
+                                        ]
+
+                                        delegate: Button {
+                                            id: sessionButton
+                                            required property int index
+                                            required property var modelData
+                                            objectName: "workflowCard_" + modelData.id
+                                            readonly property int cols: startGrid.columns
+                                            readonly property bool isRightEdge: (index % cols) === (cols - 1)
+                                            readonly property bool isBottomRow: index >= (8 - cols)
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 38
+                                            activeFocusOnTab: true
+                                            Accessible.name: "新建" + modelData.title + "会话"
+                                            ToolTip.visible: hovered
+                                            ToolTip.text: modelData.description
+                                            onClicked: root.activateWorkflow(modelData.id)
+                                            Keys.onPressed: event => {
+                                                if (event.key === Qt.Key_Return
+                                                        || event.key === Qt.Key_Enter
+                                                        || event.key === Qt.Key_Space) {
+                                                    root.activateWorkflow(modelData.id)
+                                                    event.accepted = true
+                                                }
                                             }
-                                        }
 
-                                        background: Rectangle {
-                                            radius: 6
-                                            color: sessionButton.down
-                                                ? root.bgPillActive
-                                                : (sessionButton.hovered ? root.bgCardHover : root.bgCard)
-                                            border.width: sessionButton.hovered || sessionButton.activeFocus ? 1.5 : 1
-                                            border.color: sessionButton.hovered || sessionButton.activeFocus
-                                                ? "#" + sessionButton.itemAccent
-                                                : root.borderHairline
-                                            Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                                            Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                                        }
+                                            background: Rectangle {
+                                                color: sessionButton.down
+                                                    ? root.bgPillActive
+                                                    : (sessionButton.hovered ? root.bgCardHover : "transparent")
+                                                Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
-                                        contentItem: RowLayout {
-                                            spacing: 8
-                                            Image {
-                                                Layout.leftMargin: 4
-                                                Layout.preferredWidth: 15
-                                                Layout.preferredHeight: 15
-                                                source: root.iconUrl(
-                                                    sessionButton.modelData.icon,
-                                                    sessionButton.itemAccent)
-                                                sourceSize.width: 30
-                                                sourceSize.height: 30
-                                                smooth: true
+                                                Rectangle {
+                                                    visible: !sessionButton.isRightEdge
+                                                    anchors.top: parent.top
+                                                    anchors.bottom: parent.bottom
+                                                    anchors.right: parent.right
+                                                    width: 1
+                                                    color: root.borderHairline
+                                                }
+                                                Rectangle {
+                                                    visible: !sessionButton.isBottomRow
+                                                    anchors.left: parent.left
+                                                    anchors.right: parent.right
+                                                    anchors.bottom: parent.bottom
+                                                    height: 1
+                                                    color: root.borderHairline
+                                                }
                                             }
-                                            Label {
-                                                Layout.fillWidth: true
-                                                text: sessionButton.modelData.title
-                                                color: sessionButton.enabled ? root.textPrimary : root.textMuted
-                                                font.pixelSize: 12
-                                                elide: Text.ElideRight
-                                                verticalAlignment: Text.AlignVCenter
+
+                                            contentItem: RowLayout {
+                                                spacing: 9
+                                                Image {
+                                                    Layout.leftMargin: 10
+                                                    Layout.preferredWidth: 16
+                                                    Layout.preferredHeight: 16
+                                                    source: root.iconUrl(
+                                                        sessionButton.modelData.icon,
+                                                        sessionButton.hovered ? root.iconAccentHex : root.iconSecondaryHex)
+                                                    sourceSize.width: 32
+                                                    sourceSize.height: 32
+                                                    smooth: true
+                                                }
+                                                Label {
+                                                    Layout.fillWidth: true
+                                                    text: sessionButton.modelData.title
+                                                    color: sessionButton.hovered ? root.accent : root.textPrimary
+                                                    font.pixelSize: 12
+                                                    font.weight: Font.Medium
+                                                    elide: Text.ElideRight
+                                                    verticalAlignment: Text.AlignVCenter
+                                                }
                                             }
                                         }
                                     }

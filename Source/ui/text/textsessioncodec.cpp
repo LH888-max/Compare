@@ -209,7 +209,7 @@ QString rulerFormatText(const QString& path, const QString& encodingOverride)
     const QFileInfo info(path);
     if (!info.exists() || !info.isFile()) return langLabel;
     const QString sizeStr = QLocale().formattedDataSize(info.size(), 1, QLocale::DataSizeTraditionalFormat);
-    const QString mtimeStr = info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm"));
+    const QString mtimeStr = info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
     if (textcompare::isDocumentTextPath(path)) {
         return text("%1 · %2 · %3").arg(langLabel, sizeStr, mtimeStr);
     }

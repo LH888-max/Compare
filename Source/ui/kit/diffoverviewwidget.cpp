@@ -26,8 +26,9 @@ DiffOverviewWidget::DiffOverviewWidget(QWidget* parent)
       currentMarkerVisible_(false)
 {
     setProperty("bfcThemeAware", true);
-    setMinimumWidth(28);
-    setMaximumWidth(42);
+    setMinimumWidth(16);
+    setMaximumWidth(40);
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     setMouseTracking(true);
     setCursor(Qt::OpenHandCursor);
     setAccessibleName(QString::fromUtf8("二进制差异概览"));
@@ -141,30 +142,36 @@ int DiffOverviewWidget::differenceCount() const
     return differences_.size();
 }
 
+QSize DiffOverviewWidget::sizeHint() const
+{
+    return QSize(16, 120);
+}
+
 void DiffOverviewWidget::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     const QPalette colors = palette();
     painter.fillRect(rect(), colors.color(QPalette::Base));
 
-    const QRect lane = rect().adjusted(10, 8, -10, -8);
+    const int insetX = width() <= 20 ? 3 : 8;
+    const QRect lane = rect().adjusted(insetX, 6, -insetX, -6);
     const bool dark = colors.color(QPalette::Base).lightnessF() < 0.5;
     const apptheme::Tokens tk = apptheme::tokens(dark);
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setPen(tk.border);
     painter.setBrush(tk.sunken);
-    painter.drawRoundedRect(lane.adjusted(0, 0, -1, -1), 4.0, 4.0);
+    painter.drawRoundedRect(lane.adjusted(0, 0, -1, -1), 3.0, 3.0);
     painter.restore();
 
     const QRect indicator = viewportIndicatorRect();
     QColor indicatorColor = apptheme::accentColor(dark);
-    indicatorColor.setAlpha(dark ? 54 : 38);
+    indicatorColor.setAlpha(dark ? 48 : 30);
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setPen(Qt::NoPen);
     painter.setBrush(indicatorColor);
-    painter.drawRoundedRect(indicator.adjusted(0, 0, -1, -1), 4.0, 4.0);
+    painter.drawRoundedRect(indicator.adjusted(0, 0, -1, -1), 3.0, 3.0);
     painter.restore();
 
     const QColor activeDiffColor = hasCustomColors_ ? differenceColor_ : tk.danger;
@@ -183,7 +190,7 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
             const int y0 = lane.top() + static_cast<int>(static_cast<quint64>(b) * available / binCount);
             const int y1 = lane.top() + static_cast<int>(static_cast<quint64>(b + 1) * available / binCount);
             const int bh = (std::max)(2, y1 - y0);
-            painter.fillRect(QRect(lane.left() + 2, y0, lane.width() - 3, bh),
+            painter.fillRect(QRect(lane.left() + 1, y0, qMax(1, lane.width() - 2), bh),
                              lvl >= 2 ? denseColor : sparseColor);
         }
     }
@@ -194,36 +201,47 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
         const QColor color = i == selectedIndex_
             ? activeSelectedColor
             : activeDiffColor;
-        painter.fillRect(QRect(lane.left() + 2, y, lane.width() - 3, h), color);
+        painter.fillRect(QRect(lane.left() + 1, y, qMax(1, lane.width() - 2), h), color);
     }
 
-    painter.setPen(QPen(apptheme::bookmarkColor(dark), 3));
+    painter.setPen(QPen(apptheme::bookmarkColor(dark), 2));
     for (int i = 0; i < bookmarks_.size(); ++i) {
         const int y = yAtOffset(bookmarks_.at(i));
-        painter.drawLine(lane.left() - 3, y, lane.right() + 3, y);
+        painter.drawLine(lane.left() - 2, y, lane.right() + 2, y);
     }
 
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setBrush(Qt::NoBrush);
-    painter.setPen(QPen(apptheme::accentColor(dark), 1.0));
-    painter.drawRoundedRect(indicator.adjusted(0, 0, -1, -1), 4.0, 4.0);
+    QColor vpEdge = apptheme::accentColor(dark);
+    vpEdge.setAlpha(dark ? 165 : 130);
+    painter.setPen(QPen(vpEdge, 1.0));
+    painter.drawRoundedRect(indicator.adjusted(0, 0, -1, -1), 3.0, 3.0);
     painter.restore();
 
     if (currentMarkerVisible_ && selectedIndex_ >= 0 && selectedIndex_ < differences_.size()) {
         const int centerY = yForDifference(selectedIndex_)
             + heightForDifference(selectedIndex_) / 2;
-        const int markerHalfHeight = 5;
-        const QPolygon marker({
-            QPoint(lane.left() - 1, centerY),
-            QPoint((std::max)(0, lane.left() - 8), centerY - markerHalfHeight),
-            QPoint((std::max)(0, lane.left() - 8), centerY + markerHalfHeight)
-        });
+        painter.save();
         painter.setRenderHint(QPainter::Antialiasing, true);
         const QColor markerColor = tk.accentFill;
-        painter.setPen(QPen(markerColor, 1));
-        painter.setBrush(markerColor);
-        painter.drawPolygon(marker);
+        if (width() <= 20) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(markerColor);
+            painter.drawRoundedRect(QRectF(lane.left() - 1.0, centerY - 2.0,
+                                           lane.width() + 2.0, 4.0), 2.0, 2.0);
+        } else {
+            const int markerHalfHeight = 5;
+            const QPolygon marker({
+                QPoint(lane.left() - 1, centerY),
+                QPoint((std::max)(0, lane.left() - 8), centerY - markerHalfHeight),
+                QPoint((std::max)(0, lane.left() - 8), centerY + markerHalfHeight)
+            });
+            painter.setPen(QPen(markerColor, 1));
+            painter.setBrush(markerColor);
+            painter.drawPolygon(marker);
+        }
+        painter.restore();
     }
 }
 
@@ -260,7 +278,8 @@ void DiffOverviewWidget::mouseMoveEvent(QMouseEvent* event)
                       .arg(d.length);
             QToolTip::showText(event->globalPosition().toPoint(), tip, this);
         } else if (!overviewBins_.isEmpty() && totalBytes_ > 0) {
-            const QRect lane = rect().adjusted(10, 8, -10, -8);
+            const int insetX = width() <= 20 ? 3 : 8;
+            const QRect lane = rect().adjusted(insetX, 6, -insetX, -6);
             const int relY = qBound(0, event->pos().y() - lane.top(), (std::max)(0, lane.height() - 1));
             const int binIdx = qBound(0, relY * overviewBins_.size() / (std::max)(1, lane.height()),
                                       overviewBins_.size() - 1);
@@ -379,7 +398,8 @@ int DiffOverviewWidget::differenceAtY(int y) const
 
 QRect DiffOverviewWidget::viewportIndicatorRect() const
 {
-    const QRect lane = rect().adjusted(3, 8, -3, -8);
+    const int insetX = width() <= 20 ? 1 : 3;
+    const QRect lane = rect().adjusted(insetX, 6, -insetX, -6);
     if (lane.height() <= 0) {
         return QRect();
     }
@@ -402,7 +422,8 @@ QRect DiffOverviewWidget::viewportIndicatorRect() const
 
 quint64 DiffOverviewWidget::topLogicalOffset(int top) const
 {
-    const QRect lane = rect().adjusted(3, 8, -3, -8);
+    const int insetX = width() <= 20 ? 1 : 3;
+    const QRect lane = rect().adjusted(insetX, 6, -insetX, -6);
     const int indicatorHeight = viewportIndicatorRect().height();
     const int travel = (std::max)(0, lane.height() - indicatorHeight);
     const quint64 visible = (std::min)(viewportBytes_, totalBytes_);

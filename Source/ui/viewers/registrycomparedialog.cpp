@@ -9,6 +9,7 @@
 #include "regsnapshot.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
+#include "segmentedgroup.h"
 #include "workflowux.h"
 
 #include <QAbstractTableModel>
@@ -131,11 +132,8 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     progressBar_->setObjectName(QStringLiteral("registryProgress"));
     statusLabel_->setObjectName(QStringLiteral("registryStatus"));
     advancedButton_->setObjectName(QStringLiteral("registryAdvancedToggle"));
-    advancedButton_->setText(text("规则"));
-    advancedButton_->setProperty("sectionToggle", true);
     advancedButton_->setCheckable(true);
-    advancedButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    advancedButton_->setArrowType(Qt::RightArrow);
+    workflowux::setDisclosureButton(advancedButton_, false, text("规则"));
     const QList<QPair<QToolButton*, QPair<QString, QString>>> taskButtons = {
         {allButton_, {QStringLiteral("registryAll"), text("全部")}},
         {differencesButton_, {QStringLiteral("registryDifferences"), text("差异")}},
@@ -214,9 +212,10 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
 
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("registryCommandBar"), this);
-    controls->addButton(allButton_, ResponsiveCommandBar::Essential, text("全部"));
-    controls->addButton(differencesButton_, ResponsiveCommandBar::Essential, text("差异"));
-    controls->addButton(sameButton_, ResponsiveCommandBar::Secondary, text("相同"));
+    auto* filterSeg = new SegmentedGroup(this);
+    filterSeg->setObjectName(QStringLiteral("registryFilterSegment"));
+    filterSeg->setButtons({allButton_, differencesButton_, sameButton_});
+    controls->addWidget(filterSeg);
     pairedResults_->attachNav(controls);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
@@ -310,7 +309,7 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
             [this, sessionAdvancedRow](bool checked) {
         sessionAdvancedRow->setVisible(checked);
         advancedWidget_->setVisible(checked);
-        advancedButton_->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
+        workflowux::setDisclosureButton(advancedButton_, checked);
     });
     workflowux::configureExport(exportButton_, text("当前保留的注册表差异"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);

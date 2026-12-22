@@ -30,6 +30,7 @@
 #include <QTabBar>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QWidget>
@@ -279,14 +280,12 @@ CompareShell::CompareShell(CompareShellHeader* header, QWidget* content,
     setAttribute(Qt::WA_StyledBackground, true);
     auto* contents = new QVBoxLayout(this);
     contents->setContentsMargins(0, 0, 0, 0);
-    contents->setSpacing(details ? 0 : 4);
+    contents->setSpacing(0);
     contents->setProperty("compareShellLayout", true);
     contents->addWidget(header);
-    if (details) contents->addSpacing(2);
     contents->addWidget(content, 1);
     if (details) {
         contents->addWidget(details);
-        contents->addSpacing(2);
     }
     contents->addWidget(status);
 }
@@ -372,20 +371,32 @@ void setShellAction(QAbstractButton* button,
 void configureApplicationFont(QApplication& app)
 {
 #ifdef Q_OS_WIN
-    const QStringList preferredFamilies = {
+    const QStringList preferredPrimary = {
+        QStringLiteral("Segoe UI Variable Text"),
+        QStringLiteral("Segoe UI"),
         QStringLiteral("Microsoft YaHei UI"),
-        QStringLiteral("Microsoft YaHei"),
-        QStringLiteral("Segoe UI")
+        QStringLiteral("Microsoft YaHei")
     };
-    for (const QString& family : preferredFamilies) {
-        if (!QFontDatabase::hasFamily(family)) {
-            continue;
+    QString primaryFamily;
+    for (const QString& family : preferredPrimary) {
+        if (QFontDatabase::hasFamily(family)) {
+            primaryFamily = family;
+            break;
         }
+    }
+    if (!primaryFamily.isEmpty()) {
         QFont font = app.font();
-        font.setFamily(family);
+        QStringList families{primaryFamily};
+        for (const QString& fb : {QStringLiteral("Microsoft YaHei UI"),
+                                  QStringLiteral("Microsoft YaHei"),
+                                  QStringLiteral("Segoe UI")}) {
+            if (!families.contains(fb) && QFontDatabase::hasFamily(fb)) {
+                families.append(fb);
+            }
+        }
+        font.setFamilies(families);
         font.setPointSize(9);
         app.setFont(font);
-        return;
     }
 #else
     Q_UNUSED(app);
@@ -733,7 +744,7 @@ protected:
                 left += isz.width() + 6;
             }
             if (right > left) {
-                const QRect textRect(left, r.top() + (selected ? 1 : 2), right - left, r.height() - 3);
+                const QRect textRect(left, r.top(), right - left, r.height());
                 const QString elided = QFontMetrics(textFont).elidedText(
                     fullText, Qt::ElideRight, textRect.width());
                 const bool isDark = apptheme::isDark();
@@ -741,7 +752,7 @@ protected:
                 const bool hovered = (opt.state & QStyle::State_MouseOver) != 0;
                 const QColor textColor = selected
                     ? tk.textPrimary
-                    : (hovered ? tk.textPrimary : tk.textMuted);
+                    : (hovered ? tk.textPrimary : tk.textSecondary);
                 painter.setPen(textColor);
                 painter.drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, elided);
             }
@@ -884,6 +895,25 @@ void setRetryState(QAbstractButton* button,
     button->setText(buttonText);
     button->setToolTip(retry ? text("修正输入或规则后按 F5 重试。") : QString());
     button->setAccessibleDescription(button->toolTip());
+}
+
+void setDisclosureButton(QToolButton* button,
+                         bool expanded,
+                         const QString& label)
+{
+    if (!button) {
+        return;
+    }
+    button->setArrowType(Qt::NoArrow);
+    button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    button->setIcon(apptheme::icon(expanded ? apptheme::IconId::ChevronDown
+                                            : apptheme::IconId::ChevronRight));
+    button->setIconSize(QSize(12, 12));
+    button->setProperty("sectionToggle", true);
+    button->setProperty("bfcThemeAware", true);
+    if (!label.isEmpty()) {
+        button->setText(label);
+    }
 }
 
 void setTabSequence(const QList<QWidget*>& widgets)

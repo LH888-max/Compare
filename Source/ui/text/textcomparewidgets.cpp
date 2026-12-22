@@ -706,7 +706,7 @@ void configureToolbarButtons(const ToolbarButtons& b, bool embeddedMode)
 void configureOverviewWidget(DiffOverviewWidget* overview, bool embeddedMode)
 {
     overview->setObjectName(QStringLiteral("textDifferenceOverview"));
-    overview->setFixedWidth(40);
+    overview->setFixedWidth(16);
     const bool darkOv = embeddedMode && apptheme::isDark();
     const apptheme::Tokens tk = apptheme::tokens(darkOv);
     QPalette ovPal = overview->palette();

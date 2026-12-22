@@ -104,8 +104,9 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
 
     QFrame* leftControls = new QFrame(owner);
     leftControls->setObjectName(QStringLiteral("imageQuickControlPanel"));
-    leftControls->setProperty("surfacePane", true);
-    leftControls->setFixedWidth(168);
+    leftControls->setProperty("appleInspector", true);
+    leftControls->setProperty("appleInspectorSide", QStringLiteral("left"));
+    leftControls->setFixedWidth(172);
     auto* ctrlLayout = new QVBoxLayout(leftControls);
     ctrlLayout->setContentsMargins(6, 4, 6, 4);
     ctrlLayout->setSpacing(3);
@@ -155,7 +156,8 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
 
     QFrame* rightInspector = new QFrame(owner);
     rightInspector->setObjectName(QStringLiteral("imageRegionInspectorPanel"));
-    rightInspector->setProperty("surfacePane", true);
+    rightInspector->setProperty("appleInspector", true);
+    rightInspector->setProperty("appleInspectorSide", QStringLiteral("right"));
     rightInspector->setFixedWidth(216);
     auto* inspLayout = new QVBoxLayout(rightInspector);
     inspLayout->setContentsMargins(6, 4, 6, 4);
@@ -182,7 +184,7 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     workbench->setMinimumHeight(0);
     auto* wbLayout = new QHBoxLayout(workbench);
     wbLayout->setContentsMargins(0, 0, 0, 0);
-    wbLayout->setSpacing(4);
+    wbLayout->setSpacing(0);
     wbLayout->addWidget(leftControls);
     wbLayout->addWidget(diffPane, 1);
     wbLayout->addWidget(rightInspector);

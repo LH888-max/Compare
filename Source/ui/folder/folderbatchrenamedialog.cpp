@@ -2,11 +2,13 @@
 #include "apptheme.h"
 #include "folderrename.h"
 #include "folderresultmodel.h"
+#include "toggleswitch.h"
 
 #include <QAbstractItemView>
 #include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
+#include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -36,72 +38,79 @@ BatchRenameDialog::BatchRenameDialog(const QVector<foldercompare::FolderEntry>& 
     resize(720, 480);
 
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(12, 12, 12, 12);
-    root->setSpacing(8);
+    root->setContentsMargins(16, 14, 16, 14);
+    root->setSpacing(10);
 
-    auto* form = new QGridLayout();
-    form->setHorizontalSpacing(8);
-    form->setVerticalSpacing(6);
+    auto* rulesHeader = new QLabel(text("重命名规则"), this);
+    rulesHeader->setProperty("role", QStringLiteral("groupHeader"));
+    root->addWidget(rulesHeader);
 
-    findEdit_ = new QLineEdit(this);
+    auto* rulesBox = new QFrame(this);
+    rulesBox->setProperty("unifiedGroup", true);
+    auto* form = new QGridLayout(rulesBox);
+    form->setContentsMargins(14, 12, 14, 12);
+    form->setHorizontalSpacing(10);
+    form->setVerticalSpacing(8);
+
+    findEdit_ = new QLineEdit(rulesBox);
     findEdit_->setObjectName(QStringLiteral("batchRenameFind"));
     findEdit_->setPlaceholderText(text("要查找的文本或正则"));
-    replaceEdit_ = new QLineEdit(this);
+    replaceEdit_ = new QLineEdit(rulesBox);
     replaceEdit_->setObjectName(QStringLiteral("batchRenameReplace"));
     replaceEdit_->setPlaceholderText(text("替换为"));
-    regexCheck_ = new QCheckBox(text("使用正则"), this);
+    regexCheck_ = new ToggleSwitch(text("使用正则"), rulesBox);
     regexCheck_->setObjectName(QStringLiteral("batchRenameRegex"));
-    caseCheck_ = new QCheckBox(text("区分大小写"), this);
+    caseCheck_ = new ToggleSwitch(text("区分大小写"), rulesBox);
     caseCheck_->setObjectName(QStringLiteral("batchRenameCaseSensitive"));
 
-    prefixEdit_ = new QLineEdit(this);
+    prefixEdit_ = new QLineEdit(rulesBox);
     prefixEdit_->setObjectName(QStringLiteral("batchRenamePrefix"));
     prefixEdit_->setPlaceholderText(text("前缀"));
-    suffixEdit_ = new QLineEdit(this);
+    suffixEdit_ = new QLineEdit(rulesBox);
     suffixEdit_->setObjectName(QStringLiteral("batchRenameSuffix"));
     suffixEdit_->setPlaceholderText(text("后缀（扩展名前）"));
 
-    caseCombo_ = new QComboBox(this);
+    caseCombo_ = new QComboBox(rulesBox);
     caseCombo_->setObjectName(QStringLiteral("batchRenameCase"));
     caseCombo_->addItems({text("保持大小写"), text("全部小写"), text("全部大写")});
-    includeExtCheck_ = new QCheckBox(text("包含扩展名"), this);
+    includeExtCheck_ = new ToggleSwitch(text("包含扩展名"), rulesBox);
     includeExtCheck_->setObjectName(QStringLiteral("batchRenameIncludeExt"));
 
-    numberCheck_ = new QCheckBox(text("追加序号"), this);
+    numberCheck_ = new ToggleSwitch(text("追加序号"), rulesBox);
     numberCheck_->setObjectName(QStringLiteral("batchRenameNumber"));
-    startSpin_ = new QSpinBox(this);
+    startSpin_ = new QSpinBox(rulesBox);
     startSpin_->setObjectName(QStringLiteral("batchRenameStart"));
     startSpin_->setRange(0, 999999);
     startSpin_->setValue(1);
     startSpin_->setPrefix(text("起始 "));
-    widthSpin_ = new QSpinBox(this);
+    widthSpin_ = new QSpinBox(rulesBox);
     widthSpin_->setObjectName(QStringLiteral("batchRenameWidth"));
     widthSpin_->setRange(1, 6);
     widthSpin_->setValue(3);
     widthSpin_->setPrefix(text("位数 "));
 
-    form->addWidget(new QLabel(text("查找："), this), 0, 0);
+    form->addWidget(new QLabel(text("查找："), rulesBox), 0, 0);
     form->addWidget(findEdit_, 0, 1);
-    form->addWidget(new QLabel(text("替换："), this), 0, 2);
+    form->addWidget(new QLabel(text("替换："), rulesBox), 0, 2);
     form->addWidget(replaceEdit_, 0, 3);
     form->addWidget(regexCheck_, 0, 4);
     form->addWidget(caseCheck_, 0, 5);
 
-    form->addWidget(new QLabel(text("前缀："), this), 1, 0);
+    form->addWidget(new QLabel(text("前缀："), rulesBox), 1, 0);
     form->addWidget(prefixEdit_, 1, 1);
-    form->addWidget(new QLabel(text("后缀："), this), 1, 2);
+    form->addWidget(new QLabel(text("后缀："), rulesBox), 1, 2);
     form->addWidget(suffixEdit_, 1, 3);
     form->addWidget(caseCombo_, 1, 4);
     form->addWidget(includeExtCheck_, 1, 5);
 
     auto* seqRow = new QHBoxLayout();
-    seqRow->setSpacing(8);
+    seqRow->setSpacing(10);
     seqRow->addWidget(numberCheck_);
     seqRow->addWidget(startSpin_);
     seqRow->addWidget(widthSpin_);
     seqRow->addStretch();
     form->addLayout(seqRow, 2, 0, 1, 6);
-    root->addLayout(form);
+    root->addWidget(rulesBox);
 
     previewTable_ = new QTableWidget(0, 4, this);
     previewTable_->setObjectName(QStringLiteral("batchRenamePreview"));

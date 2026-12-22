@@ -33,12 +33,16 @@ enum class AccentMode {
 
 struct Tokens {
     QColor canvas;
+    QColor sidebar;
     QColor surface;
     QColor elevated;
     QColor sunken;
+    QColor segmentedTrack;
     QColor border;
     QColor borderStrong;
     QColor borderOpaque;
+    QColor edgeLight;
+    QColor edgeShadow;
     QColor textPrimary;
     QColor textSecondary;
     QColor textMuted;
@@ -104,7 +108,9 @@ enum class IconId {
     Close,
     Menu,
     Plus,
-    Search
+    Search,
+    ChevronRight,
+    ChevronDown
 };
 
 Mode currentMode();

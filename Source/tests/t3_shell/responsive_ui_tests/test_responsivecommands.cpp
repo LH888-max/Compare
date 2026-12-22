@@ -276,7 +276,7 @@ void checkHeader(const Workflow& workflow)
         QWidget* titleBar = workflow.window->findChild<QWidget*>(QStringLiteral("mainTitleBar"));
         QVERIFY2(titleBar != 0 && titleBar->isVisible(),
                  "CompareWindow mainTitleBar should be visible");
-        QCOMPARE(titleBar->height(), 38);
+        QCOMPARE(titleBar->height(), 42);
         QVERIFY2(!menuBar->isVisible(),
                  "CompareWindow classic menu bar should stay collapsed by default");
         QVERIFY2(workflow.window->findChild<QToolBar*>(QStringLiteral("mainToolBar")) == 0,
@@ -893,7 +893,7 @@ void ResponsiveCommandsTests::embeddedShellsFitSizes()
             QTest::qWait(1);
             QApplication::processEvents();
             QWidget* mainTitle = window.findChild<QWidget*>(QStringLiteral("mainTitleBar"));
-            QVERIFY2(mainTitle && mainTitle->isVisible() && mainTitle->height() == 38,
+            QVERIFY2(mainTitle && mainTitle->isVisible() && mainTitle->height() == 42,
                      qPrintable(spec.kind + QStringLiteral(" mainTitleBar check failed")));
             QMenuBar* classicMenus = window.findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
             QVERIFY(classicMenus != 0 && !classicMenus->isVisible());

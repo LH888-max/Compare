@@ -7,6 +7,7 @@
 #include "jsonl_table_adapter.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
+#include "segmentedgroup.h"
 #include "sqlite_table_adapter.h"
 #include "textcodec.h"
 #include "xlsx_table_adapter.h"
@@ -464,8 +465,11 @@ void buildTableUi(QWidget* page,
     c->sourceInfoLabel = statusBar->addMetric(text("来源"), QString());
     c->sourceInfoLabel->setObjectName(QStringLiteral("tableSourceInfo"));
     c->sourceInfoLabel->setMinimumWidth(0);
-    c->sourceInfoLabel->setMaximumWidth(820);
+    c->sourceInfoLabel->setMaximumWidth(680);
     c->sourceInfoLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    if (auto* statusLayout = qobject_cast<QHBoxLayout*>(statusBar->layout())) {
+        statusLayout->setStretchFactor(c->sourceInfoLabel, 1);
+    }
     c->statusLabel->setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::Preferred);
     c->printPreviewAction->setObjectName(QStringLiteral("tablePrintPreviewAction"));
     c->exportPdfAction->setObjectName(QStringLiteral("tableExportPdfAction"));
@@ -515,11 +519,8 @@ void buildTableUi(QWidget* page,
     c->progressBar->setObjectName(QStringLiteral("tableProgress"));
     c->statusLabel->setObjectName(QStringLiteral("tableStatus"));
     c->advancedButton->setObjectName(QStringLiteral("tableAdvancedToggle"));
-    c->advancedButton->setText(text("比较规则"));
-    c->advancedButton->setProperty("sectionToggle", true);
     c->advancedButton->setCheckable(true);
-    c->advancedButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    c->advancedButton->setArrowType(Qt::RightArrow);
+    workflowux::setDisclosureButton(c->advancedButton, false, text("比较规则"));
     c->advancedWidget->setObjectName(QStringLiteral("tableAdvancedOptions"));
     c->pairedResults->setObjectName(QStringLiteral("tablePairedResults"));
     c->pairedResults->setSideTitles(text("左侧表格 A"), text("右侧表格 B"));
@@ -590,10 +591,14 @@ void buildTableUi(QWidget* page,
     auto* paths = new QGridLayout;
     paths->setContentsMargins(0, 0, 0, 0);
     paths->setHorizontalSpacing(6);
-    auto* leftBadge = new QLabel(text("左侧表格 A"), page);
-    auto* rightBadge = new QLabel(text("右侧表格 B"), page);
+    auto* leftBadge = new QLabel(text("A"), page);
+    auto* rightBadge = new QLabel(text("B"), page);
     leftBadge->setObjectName(QStringLiteral("tableLeftPathSideBadge"));
     rightBadge->setObjectName(QStringLiteral("tableRightPathSideBadge"));
+    leftBadge->setAlignment(Qt::AlignCenter);
+    rightBadge->setAlignment(Qt::AlignCenter);
+    leftBadge->setToolTip(text("左侧表格 A"));
+    rightBadge->setToolTip(text("右侧表格 B"));
     workflowux::configurePathField(leftBadge, c->leftEdit, c->leftButton, text("左侧表格路径"));
     workflowux::configurePathField(rightBadge, c->rightEdit, c->rightButton, text("右侧表格路径"));
     paths->addWidget(leftBadge, 0, 0);
@@ -697,9 +702,10 @@ void buildTableUi(QWidget* page,
     c->allButton->setToolTip(text("显示保留的全部行（差异行与相同行）"));
     c->differencesButton->setToolTip(text("仅显示存在差异的行"));
     c->sameButton->setToolTip(text("仅显示内容相同的行"));
-    controls->addButton(c->allButton, ResponsiveCommandBar::Essential);
-    controls->addButton(c->differencesButton, ResponsiveCommandBar::Secondary, text("差异"));
-    controls->addButton(c->sameButton, ResponsiveCommandBar::Secondary);
+    auto* filterSeg = new SegmentedGroup(page);
+    filterSeg->setObjectName(QStringLiteral("tableFilterSegment"));
+    filterSeg->setButtons({c->allButton, c->differencesButton, c->sameButton});
+    controls->addWidget(filterSeg);
     c->pairedResults->attachNav(controls);
     controls->addButton(c->advancedButton, ResponsiveCommandBar::Essential, text("规则"));
     controls->addButton(c->formatButton, ResponsiveCommandBar::Secondary);
@@ -779,8 +785,10 @@ void buildTableUi(QWidget* page,
     c->detailButton->setChecked(false);
     c->detailButton->setProperty("compactAction", true);
     c->detailButton->setToolTip(text("显示或隐藏底部逐列单元格差异对比面板"));
-    controls->addButton(c->gridViewButton, ResponsiveCommandBar::WideOnly);
-    controls->addButton(c->summaryViewButton, ResponsiveCommandBar::WideOnly);
+    auto* viewSeg = new SegmentedGroup(page);
+    viewSeg->setObjectName(QStringLiteral("tableViewSegment"));
+    viewSeg->setButtons({c->gridViewButton, c->summaryViewButton});
+    controls->addAuxiliaryWidget(viewSeg, ResponsiveCommandBar::WideOnly);
     controls->addButton(c->columnsButton, ResponsiveCommandBar::WideOnly);
     controls->addButton(c->detailButton, ResponsiveCommandBar::WideOnly);
     controls->addAuxiliaryWidget(c->searchEdit, ResponsiveCommandBar::WideOnly);

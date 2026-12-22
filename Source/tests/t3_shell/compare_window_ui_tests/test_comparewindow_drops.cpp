@@ -866,7 +866,7 @@ void WindowTests::textViewport()
     auto* page = window.findChild<TextCompareDialog*>(QStringLiteral("textWorkflowPage"));
     QVERIFY(page);
     auto* mainTitle = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
-    QVERIFY(mainTitle && mainTitle->isVisible() && mainTitle->height() == 38);
+    QVERIFY(mainTitle && mainTitle->isVisible() && mainTitle->height() == 42);
     QMenuBar* classicMenus = window.centralWidget()->findChild<QMenuBar*>(
         QStringLiteral("sessionMenuBar"), Qt::FindDirectChildrenOnly);
     QVERIFY(classicMenus && !classicMenus->isVisible());
@@ -1262,7 +1262,7 @@ void WindowTests::folderShell()
     auto* page = window.findChild<FolderCompareDialog*>();
     QVERIFY(page);
     auto* mainTitle = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
-    QVERIFY(mainTitle && mainTitle->isVisible() && mainTitle->height() == 38);
+    QVERIFY(mainTitle && mainTitle->isVisible() && mainTitle->height() == 42);
     auto* nestedMenus = page->findChild<QMenuBar*>();
     QVERIFY(!nestedMenus || !nestedMenus->isVisible());
     auto* classicMenus = window.centralWidget()->findChild<QMenuBar*>(
@@ -1479,7 +1479,7 @@ void WindowTests::tableShell()
     auto* page = window.findChild<TableCompareDialog*>();
     QVERIFY(page);
     auto* mainTitle = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
-    QVERIFY(mainTitle && mainTitle->isVisible() && mainTitle->height() == 38);
+    QVERIFY(mainTitle && mainTitle->isVisible() && mainTitle->height() == 42);
     auto* nestedMenus = page->findChild<QMenuBar*>();
     QVERIFY(!nestedMenus || !nestedMenus->isVisible());
     auto* classicMenus = window.centralWidget()->findChild<QMenuBar*>(
@@ -1662,7 +1662,7 @@ void WindowTests::readonlyShell()
         QWidget* page = stack->currentWidget();
         QVERIFY2(page != nullptr, spec.workflow);
         auto* mainTitle = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
-        QVERIFY2(mainTitle && mainTitle->isVisible() && mainTitle->height() == 38, spec.workflow);
+        QVERIFY2(mainTitle && mainTitle->isVisible() && mainTitle->height() == 42, spec.workflow);
         auto* nestedMenus = page->findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
         QVERIFY2(!nestedMenus || !nestedMenus->isVisible(), spec.workflow);
         auto* classicMenus = window.centralWidget()->findChild<QMenuBar*>(
@@ -1867,7 +1867,7 @@ void WindowTests::mergeShell()
         QWidget* page = stack->currentWidget();
         QVERIFY2(page != nullptr, spec.first);
         auto* mainTitle = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
-        QVERIFY2(mainTitle && mainTitle->isVisible() && mainTitle->height() == 38, spec.first);
+        QVERIFY2(mainTitle && mainTitle->isVisible() && mainTitle->height() == 42, spec.first);
         auto* nestedMenus = page->findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
         QVERIFY2(!nestedMenus || !nestedMenus->isVisible(), spec.first);
         auto* classicMenus = window.centralWidget()->findChild<QMenuBar*>(

@@ -37,8 +37,8 @@ Rectangle {
     signal deleteRequested(int sourceIndex)
 
     Layout.fillWidth: true
-    Layout.preferredHeight: sessionCardCol.implicitHeight + 32
-    radius: 10
+    Layout.preferredHeight: sessionCardCol.implicitHeight + 28
+    radius: 12
     color: detailCard.bgCard
     border.width: 1
     border.color: detailCard.borderHairline
@@ -49,8 +49,8 @@ Rectangle {
     ColumnLayout {
         id: sessionCardCol
         anchors.fill: parent
-        anchors.margins: 16
-        spacing: 12
+        anchors.margins: 14
+        spacing: 10
 
         RowLayout {
             Layout.fillWidth: true

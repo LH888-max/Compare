@@ -179,7 +179,7 @@ int main(int argc, char* argv[])
                      && qAbs(leftEdit->geometry().center().y()
                      - rightEdit->geometry().center().y()) <= 2
                      && pairedResults->height() > dialog.height() / 2
-                     && overview->width() == 18
+                     && overview->width() == 15
                      && !overview->accessibleName().isEmpty()
                      && table->columnWidth(0) >= 64
                      && rightTable->columnWidth(1) >= 48,

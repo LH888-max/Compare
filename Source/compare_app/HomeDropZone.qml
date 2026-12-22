@@ -19,7 +19,7 @@ Rectangle {
     signal urlsDropped(var urls)
 
     Layout.fillWidth: true
-    Layout.preferredHeight: 92
+    Layout.preferredHeight: 80
     radius: 12
     color: homeDropArea.containsDrag ? dropZone.bgPillActive : dropZone.bgCard
 
@@ -29,7 +29,7 @@ Rectangle {
         id: dashedBorder
         anchors.fill: parent
         property color strokeColor: homeDropArea.containsDrag ? dropZone.accent : dropZone.borderControl
-        property real strokeWidth: homeDropArea.containsDrag ? 2.0 : 1.25
+        property real strokeWidth: homeDropArea.containsDrag ? 2.0 : 1.0
         onStrokeColorChanged: requestPaint()
         onStrokeWidthChanged: requestPaint()
         onWidthChanged: requestPaint()
@@ -44,7 +44,7 @@ Rectangle {
                 + Math.round(strokeColor.b * 255) + ", "
                 + strokeColor.a.toFixed(3) + ")"
             ctx.lineWidth = strokeWidth
-            ctx.setLineDash([6, 4])
+            ctx.setLineDash([6, 5])
             const r = 12
             const pad = strokeWidth
             const w = Math.max(0, width - pad * 2)
@@ -70,9 +70,9 @@ Rectangle {
         spacing: 16
 
         Rectangle {
-            Layout.preferredWidth: 40
-            Layout.preferredHeight: 40
-            radius: 10
+            Layout.preferredWidth: 42
+            Layout.preferredHeight: 42
+            radius: 11
             color: dropZone.bgPillActive
             Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
             Image {
@@ -89,13 +89,13 @@ Rectangle {
         ColumnLayout {
             spacing: 4
             Label {
-                text: "拖放两个文件或两个文件夹立即开始比较"
+                text: "拖放两个文件或文件夹即可开始比较"
                 color: homeDropArea.containsDrag ? dropZone.accent : dropZone.textPrimary
                 font.pixelSize: 14
                 font.weight: Font.DemiBold
             }
             Label {
-                text: "自动识别文本、文件夹、表格、图片、归档或二进制类型 · 按 Ctrl+K 唤出全局命令面板"
+                text: "自动识别文本、文件夹、表格、图像、归档与二进制格式 · Ctrl+K 唤出命令面板"
                 color: dropZone.textSecondary
                 font.pixelSize: 12
             }

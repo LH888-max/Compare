@@ -468,7 +468,7 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
     const int maximumOverviewRedPixels = qRound(350 * overviewDpr * overviewDpr);
     failures += !require(overview->differenceCount() == 6
                           && overview->selectedIndex() == 0
-                          && overview->width() == 40
+                          && overview->width() == 16
                           && overview->palette().color(QPalette::Base)
                               == apptheme::tokens(false).canvas
                           && overview->palette().color(QPalette::AlternateBase)

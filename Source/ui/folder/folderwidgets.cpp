@@ -3,6 +3,7 @@
 #include "folderfilterbar.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
+#include "segmentedgroup.h"
 #include "workflowux.h"
 
 #include <QAbstractItemModel>
@@ -439,11 +440,8 @@ void configureControlDefaults(const LayoutControls& c)
     c.statusLabel->setObjectName(QStringLiteral("folderStatus"));
     c.statusLabel->setProperty("statusRole", true);
     c.advancedButton->setObjectName(QStringLiteral("folderAdvancedToggle"));
-    c.advancedButton->setText(text("高级选项"));
-    c.advancedButton->setProperty("sectionToggle", true);
     c.advancedButton->setCheckable(true);
-    c.advancedButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    c.advancedButton->setArrowType(Qt::RightArrow);
+    workflowux::setDisclosureButton(c.advancedButton, false, text("高级选项"));
     c.advancedWidget->setObjectName(QStringLiteral("folderAdvancedOptions"));
     c.pairedResults->setObjectName(QStringLiteral("folderPairedResults"));
     c.pairedResults->setSideTitles(text("左侧文件夹 A"), text("右侧文件夹 B"));
@@ -608,9 +606,10 @@ ResponsiveCommandBar* buildCommandBar(const LayoutControls& c)
     controls->setProperty("responsiveWideWidth", 1360);
     controls->addButton(c.startButton, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(c.cancelButton, ResponsiveCommandBar::Essential, text("取消"));
-    controls->addButton(c.allButton, ResponsiveCommandBar::Essential);
-    controls->addButton(c.differencesButton, ResponsiveCommandBar::Essential);
-    controls->addButton(c.sameButton, ResponsiveCommandBar::Essential);
+    auto* filterSeg = new SegmentedGroup(c.owner);
+    filterSeg->setObjectName(QStringLiteral("folderFilterSegment"));
+    filterSeg->setButtons({c.allButton, c.differencesButton, c.sameButton});
+    controls->addWidget(filterSeg);
     c.pairedResults->attachNav(controls);
     controls->addButton(c.structureButton, ResponsiveCommandBar::Secondary);
     controls->addButton(c.contentCompareButton, ResponsiveCommandBar::Secondary);
@@ -630,11 +629,11 @@ void configurePairedTableViews(PairedResultView* pairedResults)
 {
     pairedResults->setProperty("sessionSection", QStringLiteral("content"));
     const QFontMetrics monoFm(apptheme::monoFont(9));
-    const int sizeColW = qMax(104, monoFm.horizontalAdvance(QStringLiteral("999.99 MB")) + 22);
-    const int timeColW = qMax(188, monoFm.horizontalAdvance(QStringLiteral("2026-12-31 23:59:59")) + 24);
+    const int sizeColW = qMax(82, monoFm.horizontalAdvance(QStringLiteral("999.9 MB")) + 14);
+    const int timeColW = qMax(148, monoFm.horizontalAdvance(QStringLiteral("2026-12-31 23:59:59")) + 12);
     for (QTableView* view : {pairedResults->leftView(), pairedResults->rightView()}) {
-        const int statusColW = qMax(98, view->fontMetrics().horizontalAdvance(text("→ 右侧较新")) + 28);
-        view->verticalHeader()->setDefaultSectionSize(24);
+        const int statusColW = qMax(88, view->fontMetrics().horizontalAdvance(text("→ 右侧较新")) + 18);
+        view->verticalHeader()->setDefaultSectionSize(26);
         view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
         view->setColumnWidth(0, statusColW);
@@ -643,8 +642,8 @@ void configurePairedTableViews(PairedResultView* pairedResults)
         view->setColumnWidth(3, sizeColW);
         view->setColumnWidth(4, timeColW);
         view->setColumnWidth(5, timeColW);
-        view->setColumnWidth(6, 104);
-        view->setColumnWidth(7, 150);
+        view->setColumnWidth(6, 96);
+        view->setColumnWidth(7, 140);
     }
 }
 

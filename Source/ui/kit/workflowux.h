@@ -19,6 +19,7 @@ class QMenuBar;
 class QProgressBar;
 class QShortcut;
 class QTabBar;
+class QToolButton;
 class QVBoxLayout;
 class QWidget;
 
@@ -142,6 +143,9 @@ void setStatusBar(QWidget* statusBar);
 void setRetryState(QAbstractButton* button,
                    const QString& normalText,
                    bool retry);
+void setDisclosureButton(QToolButton* button,
+                         bool expanded,
+                         const QString& label = QString());
 void setTabSequence(const QList<QWidget*>& widgets);
 bool isNeutralDropTarget(const QWidget* container, const QWidget* hit);
 std::optional<bool> resolveDropSide(const QWidget* container,

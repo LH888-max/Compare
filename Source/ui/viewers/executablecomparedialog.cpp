@@ -7,6 +7,7 @@
 #include "executablereport.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
+#include "segmentedgroup.h"
 #include "workflowux.h"
 
 #include <QAbstractTableModel>
@@ -175,8 +176,10 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
 
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("executableCommandBar"), this);
-    controls->addButton(allButton_, ResponsiveCommandBar::Essential, text("全部"));
-    controls->addButton(differencesButton_, ResponsiveCommandBar::Essential, text("差异"));
+    auto* filterSeg = new SegmentedGroup(this);
+    filterSeg->setObjectName(QStringLiteral("executableFilterSegment"));
+    filterSeg->setButtons({allButton_, differencesButton_});
+    controls->addWidget(filterSeg);
     pairedResults_->attachNav(controls);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));

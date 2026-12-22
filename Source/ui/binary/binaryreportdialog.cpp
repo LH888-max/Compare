@@ -149,6 +149,7 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
 
     QFrame* summary = new QFrame(this);
     summary->setObjectName(QStringLiteral("reportSummary"));
+    summary->setProperty("unifiedGroup", true);
     QGridLayout* summaryLayout = new QGridLayout(summary);
     summaryLayout->addWidget(new QLabel(text("比较结果"), summary), 0, 0);
     summaryLayout->addWidget(summaryValue(binaryreport::statusName(data_.status),
@@ -172,6 +173,7 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
 
     QFrame* files = new QFrame(this);
     files->setObjectName(QStringLiteral("reportFiles"));
+    files->setProperty("unifiedGroup", true);
     QGridLayout* fileLayout = new QGridLayout(files);
     fileLayout->addWidget(new QLabel(text("左侧文件"), files), 0, 0);
     fileLayout->addWidget(summaryValue(data_.leftPath, QStringLiteral("reportLeftPath"), files), 0, 1);

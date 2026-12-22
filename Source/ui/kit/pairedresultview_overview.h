@@ -28,7 +28,7 @@ public:
     explicit RowDifferenceOverview(QTableView* view, QWidget* parent)
         : QWidget(parent), view_(view), model_(nullptr), role_(Qt::UserRole + 1)
     {
-        setFixedWidth(18);
+        setFixedWidth(15);
         setProperty("bfcThemeAware", true);
         setMouseTracking(true);
         setCursor(Qt::PointingHandCursor);
@@ -72,17 +72,21 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
         const QPalette colors = view_->palette();
+        const bool dark = colors.color(QPalette::Base).lightnessF() < 0.5;
+        const apptheme::Tokens tk = apptheme::tokens(dark);
         painter.fillRect(rect(), colors.color(QPalette::Base));
-        const QRect lane = rect().adjusted(5, 2, -5, -2);
+        painter.setPen(tk.border);
+        painter.drawLine(rect().right(), rect().top(), rect().right(), rect().bottom());
+
+        const QRect lane = rect().adjusted(4, 2, -4, -2);
         painter.fillRect(lane, colors.color(QPalette::AlternateBase));
         if (!model_ || totalRows_ <= 0) {
             return;
         }
         const int rows = totalRows_;
         const int current = view_->currentIndex().row();
-        const bool dark = colors.color(QPalette::Base).lightnessF() < 0.5;
-        const apptheme::Tokens tk = apptheme::tokens(dark);
         const QColor curColor = tk.accent;
         const QColor fallbackDiff = tk.danger;
         int lastY = -1;
@@ -92,31 +96,37 @@ protected:
             const int row = entry.row;
             const int y = lane.top() + static_cast<int>(qint64(row) * lane.height() / rows);
             const int nextY = lane.top() + static_cast<int>(qint64(row + 1) * lane.height() / rows);
-            const int h = (std::min)(12, (std::max)(2, nextY - y));
+            const int h = (std::min)(10, (std::max)(2, nextY - y));
             if (row == current) {
                 currentY = y;
-                currentH = (std::min)(6, (std::max)(3, h));
+                currentH = (std::min)(5, (std::max)(3, h));
             }
             if (y == lastY && h <= 2) {
                 continue;
             }
             lastY = y;
             const QColor c = entry.color.isValid() ? entry.color : fallbackDiff;
-            painter.fillRect(lane.left(), y, lane.width(), h, c);
+            painter.fillRect(lane.left() + 1, y, qMax(1, lane.width() - 2), h, c);
         }
         if (currentY >= 0) {
-            painter.fillRect(lane.left() - 1, currentY, lane.width() + 2, currentH, curColor);
+            painter.setBrush(curColor);
+            painter.drawRoundedRect(QRectF(lane.left(), currentY, lane.width(), currentH), 1.5, 1.5);
         }
         QScrollBar* scroll = view_->verticalScrollBar();
         const qint64 range = qint64(scroll->maximum()) - scroll->minimum() + scroll->pageStep();
         if (range > 0) {
             const int top = lane.top() + static_cast<int>(
                 (qint64(scroll->value()) - scroll->minimum()) * lane.height() / range);
-            const int height = (std::max)(8, static_cast<int>(qint64(scroll->pageStep()) * lane.height() / range));
-            painter.setPen(colors.color(QPalette::Mid));
-            painter.drawRect(QRect(lane.left() - 2, top,
-                                   lane.width() + 3,
-                                   (std::min)(height, lane.bottom() - top + 1)));
+            const int height = (std::max)(10, static_cast<int>(qint64(scroll->pageStep()) * lane.height() / range));
+            QColor vpFill = tk.accent;
+            vpFill.setAlpha(dark ? 44 : 28);
+            QColor vpEdge = tk.accent;
+            vpEdge.setAlpha(dark ? 140 : 110);
+            painter.setPen(QPen(vpEdge, 1.0));
+            painter.setBrush(vpFill);
+            painter.drawRoundedRect(QRectF(lane.left() - 1.5, top,
+                                           lane.width() + 2.5,
+                                           (std::min)(height, lane.bottom() - top + 1)), 3.0, 3.0);
         }
     }
 
@@ -154,7 +164,7 @@ protected:
 private:
     int nearestDiffRow(int yPos) const
     {
-        const QRect lane = rect().adjusted(5, 2, -5, -2);
+        const QRect lane = rect().adjusted(4, 2, -4, -2);
         const int approximate = qBound(0,
             static_cast<int>(qint64(yPos - lane.top()) * totalRows_
                 / (std::max)(1, lane.height())),

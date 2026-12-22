@@ -29,6 +29,7 @@ public:
     bool currentMarkerVisible() const;
     int selectedIndex() const;
     int differenceCount() const;
+    QSize sizeHint() const override;
 
 signals:
     void differenceActivated(int index);

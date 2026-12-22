@@ -159,10 +159,8 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     lookaheadSpin_->setToolTip(text("保留会话兼容参数；当前已默认采用全局 Patience/Myers 对齐"));
     rulesButton_->setText(text("合并规则"));
     rulesButton_->setToolTip(text("显示或隐藏低频合并规则"));
-    rulesButton_->setProperty("sectionToggle", true);
     rulesButton_->setCheckable(true);
-    rulesButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    rulesButton_->setArrowType(Qt::RightArrow);
+    workflowux::setDisclosureButton(rulesButton_, false, text("合并规则"));
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
     cancelButton_->setEnabled(false);
@@ -397,7 +395,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     connect(rulesButton_, &QToolButton::toggled, this, [this, sessionAdvancedRow](bool visible) {
         sessionAdvancedRow->setVisible(visible);
         rulesWidget_->setVisible(visible);
-        rulesButton_->setArrowType(visible ? Qt::DownArrow : Qt::RightArrow);
+        workflowux::setDisclosureButton(rulesButton_, visible);
     });
     connect(conflictTable_, &QTableWidget::cellClicked, this, &TextMergeDialog::jumpToConflict);
     connect(conflictTable_, &QTableWidget::cellDoubleClicked, this, &TextMergeDialog::jumpToConflict);
