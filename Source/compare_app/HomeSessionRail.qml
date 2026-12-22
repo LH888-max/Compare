@@ -38,9 +38,15 @@ Rectangle {
     signal folderBatchOpenRequested(string folderPath)
     signal sessionSelected(string group, int index)
     signal sessionOpened(string group, int sourceIndex)
+    signal openSelectedRequested()
     signal pinSessionRequested(int sourceIndex)
     signal assignFolderRequested(int sourceIndex)
     signal utilityActivated(string workflowId)
+
+    function focusSearch() {
+        sessionSearchField.forceActiveFocus()
+        sessionSearchField.selectAll()
+    }
 
     function iconUrl(name, hex) {
         return "image://themeicon/" + name + "/" + hex
@@ -48,6 +54,8 @@ Rectangle {
 
     Layout.fillHeight: true
     color: rail.bgRail
+
+    Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
 
     ColumnLayout {
         anchors.fill: parent
@@ -67,12 +75,28 @@ Rectangle {
             leftPadding: 10
             rightPadding: 10
             onTextEdited: rail.searchTextEdited(text)
+            Keys.onEscapePressed: event => {
+                if (sessionSearchField.text.length > 0) {
+                    rail.searchTextEdited("")
+                    event.accepted = true
+                }
+            }
+            Keys.onReturnPressed: event => {
+                rail.openSelectedRequested()
+                event.accepted = true
+            }
+            Keys.onEnterPressed: event => {
+                rail.openSelectedRequested()
+                event.accepted = true
+            }
             Accessible.name: "搜索会话"
             background: Rectangle {
                 radius: 8
                 color: rail.bgSubtle
                 border.width: sessionSearchField.activeFocus ? 1.5 : 1
                 border.color: sessionSearchField.activeFocus ? rail.accent : rail.borderHairline
+                Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
             }
         }
 
@@ -141,10 +165,11 @@ Rectangle {
                             }
 
                             background: Rectangle {
-                                radius: 7
+                                radius: 6
                                 color: autoSessionButton.selected
                                     ? rail.bgPillActive
                                     : (autoSessionButton.hovered ? rail.bgSubtle : "transparent")
+                                Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                                 Rectangle {
                                     visible: autoSessionButton.selected
                                     anchors.left: parent.left
@@ -158,7 +183,7 @@ Rectangle {
                             contentItem: Label {
                                 leftPadding: 10
                                 text: autoSessionButton.modelData.title
-                                color: autoSessionButton.selected ? rail.accent : rail.textPrimary
+                                color: rail.textPrimary
                                 font.pixelSize: 12
                                 font.weight: autoSessionButton.selected ? Font.DemiBold : Font.Normal
                                 elide: Text.ElideMiddle
@@ -192,23 +217,24 @@ Rectangle {
                         id: pinSessionButton
                         objectName: "homeSessionPinButton"
                         visible: rail.selectedSessionGroup === "saved" && rail.selectedSessionEntry !== null
-                        Layout.preferredHeight: 22
+                        Layout.preferredHeight: 24
                         text: rail.selectedSessionEntry && rail.selectedSessionEntry.pinned ? "取消置顶" : "置顶"
-                        font.pixelSize: 10
+                        font.pixelSize: 11
                         background: Rectangle {
-                            radius: 5
+                            radius: 6
                             color: pinSessionButton.hovered ? rail.bgPillActive : rail.bgSubtle
                             border.color: rail.borderHairline
                             border.width: 1
+                            Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                         }
                         contentItem: Label {
                             text: pinSessionButton.text
                             color: rail.textPrimary
-                            font.pixelSize: 10
+                            font.pixelSize: 11
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
-                            leftPadding: 6
-                            rightPadding: 6
+                            leftPadding: 8
+                            rightPadding: 8
                         }
                         onClicked: {
                             if (rail.selectedSessionEntry) {
@@ -220,23 +246,24 @@ Rectangle {
                         id: folderAssignButton
                         objectName: "homeSessionFolderButton"
                         visible: rail.selectedSessionGroup === "saved" && rail.selectedSessionEntry !== null
-                        Layout.preferredHeight: 22
+                        Layout.preferredHeight: 24
                         text: "分组"
-                        font.pixelSize: 10
+                        font.pixelSize: 11
                         background: Rectangle {
-                            radius: 5
+                            radius: 6
                             color: folderAssignButton.hovered ? rail.bgPillActive : rail.bgSubtle
                             border.color: rail.borderHairline
                             border.width: 1
+                            Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                         }
                         contentItem: Label {
                             text: folderAssignButton.text
                             color: rail.textPrimary
-                            font.pixelSize: 10
+                            font.pixelSize: 11
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
-                            leftPadding: 6
-                            rightPadding: 6
+                            leftPadding: 8
+                            rightPadding: 8
                         }
                         onClicked: {
                             if (rail.selectedSessionEntry) {
@@ -254,27 +281,30 @@ Rectangle {
                     visible: rail.savedFolders.length > 1
                     Button {
                         id: allFoldersPill
-                        height: 22
+                        height: 24
                         text: "全部"
-                        font.pixelSize: 10
+                        font.pixelSize: 11
                         checkable: true
                         checked: rail.selectedFolderFilter.length === 0
                         background: Rectangle {
-                            radius: 5
+                            radius: 6
                             color: allFoldersPill.checked
                                 ? rail.bgPillActive
                                 : (allFoldersPill.hovered ? rail.bgSubtle : "transparent")
                             border.color: allFoldersPill.checked ? rail.accent : rail.borderHairline
                             border.width: 1
+                            Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                            Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                         }
                         contentItem: Label {
                             text: allFoldersPill.text
-                            color: allFoldersPill.checked ? rail.accent : rail.textPrimary
-                            font.pixelSize: 10
+                            color: allFoldersPill.checked ? rail.textPrimary : rail.textSecondary
+                            font.pixelSize: 11
+                            font.weight: allFoldersPill.checked ? Font.DemiBold : Font.Normal
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
-                            leftPadding: 6
-                            rightPadding: 6
+                            leftPadding: 8
+                            rightPadding: 8
                         }
                         onClicked: rail.folderFilterSelected("")
                     }
@@ -283,27 +313,30 @@ Rectangle {
                         delegate: Button {
                             id: folderFilterPill
                             required property string modelData
-                            height: 22
+                            height: 24
                             text: modelData
-                            font.pixelSize: 10
+                            font.pixelSize: 11
                             checkable: true
                             checked: rail.selectedFolderFilter === modelData
                             background: Rectangle {
-                                radius: 5
+                                radius: 6
                                 color: folderFilterPill.checked
                                     ? rail.bgPillActive
                                     : (folderFilterPill.hovered ? rail.bgSubtle : "transparent")
                                 border.color: folderFilterPill.checked ? rail.accent : rail.borderHairline
                                 border.width: 1
+                                Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                                Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                             }
                             contentItem: Label {
                                 text: folderFilterPill.text
-                                color: folderFilterPill.checked ? rail.accent : rail.textPrimary
-                                font.pixelSize: 10
+                                color: folderFilterPill.checked ? rail.textPrimary : rail.textSecondary
+                                font.pixelSize: 11
+                                font.weight: folderFilterPill.checked ? Font.DemiBold : Font.Normal
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
-                                leftPadding: 6
-                                rightPadding: 6
+                                leftPadding: 8
+                                rightPadding: 8
                             }
                             onClicked: rail.folderFilterSelected(modelData)
                         }
@@ -343,7 +376,7 @@ Rectangle {
                                     ? (treeRowDelegate.modelData.label + " (" + treeRowDelegate.modelData.count + ")")
                                     : ""
                                 color: rail.accent
-                                font.pixelSize: 10
+                                font.pixelSize: 11
                                 font.weight: Font.DemiBold
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -364,6 +397,7 @@ Rectangle {
                                     background: Rectangle {
                                         radius: 6
                                         color: folderToggleBtn.hovered ? rail.bgSubtle : "transparent"
+                                        Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                                     }
                                     contentItem: Label {
                                         leftPadding: 6
@@ -384,23 +418,24 @@ Rectangle {
                                     id: folderBatchOpenBtn
                                     objectName: treeRowDelegate.rowKind === "folder"
                                         ? ("homeSessionFolderOpen_" + treeRowDelegate.modelData.path) : ""
-                                    Layout.preferredHeight: 20
+                                    Layout.preferredHeight: 22
                                     text: "打开"
                                     ToolTip.visible: hovered
                                     ToolTip.text: "批量打开此分组（含子分组）下的全部会话"
                                     onClicked: rail.folderBatchOpenRequested(treeRowDelegate.modelData.path)
                                     background: Rectangle {
-                                        radius: 4
+                                        radius: 6
                                         color: folderBatchOpenBtn.hovered ? rail.bgPillActive : rail.bgSubtle
                                         border.color: rail.borderHairline
                                         border.width: 1
+                                        Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                                     }
                                     contentItem: Label {
                                         text: folderBatchOpenBtn.text
                                         color: rail.textSecondary
-                                        font.pixelSize: 10
-                                        leftPadding: 5
-                                        rightPadding: 5
+                                        font.pixelSize: 11
+                                        leftPadding: 6
+                                        rightPadding: 6
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                     }
@@ -452,10 +487,11 @@ Rectangle {
                                 }
 
                                 background: Rectangle {
-                                    radius: 7
+                                    radius: 6
                                     color: savedSessionButton.selected
                                         ? rail.bgPillActive
                                         : (savedSessionButton.hovered ? rail.bgSubtle : "transparent")
+                                    Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                                     Rectangle {
                                         visible: savedSessionButton.selected
                                         anchors.left: parent.left
@@ -475,7 +511,7 @@ Rectangle {
                                         : ""
                                     color: !savedSessionButton.enabled
                                         ? rail.textMuted
-                                        : (savedSessionButton.selected ? rail.accent : rail.textPrimary)
+                                        : rail.textPrimary
                                     font.pixelSize: 12
                                     font.weight: savedSessionButton.selected ? Font.DemiBold : Font.Normal
                                     elide: Text.ElideMiddle
@@ -520,6 +556,7 @@ Rectangle {
                         color: railFooterBtn.down
                             ? rail.bgPillActive
                             : (railFooterBtn.hovered ? rail.bgSubtle : "transparent")
+                        Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                     }
                     contentItem: RowLayout {
                         spacing: 5

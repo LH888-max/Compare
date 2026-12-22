@@ -576,31 +576,44 @@ QVariantMap themeTokensMap(bool dark)
                                      : QColor(QStringLiteral("#ECECF1"));
     const QColor pressedSurface = dark ? QColor(QStringLiteral("#545458"))
                                        : QColor(QStringLiteral("#E2E2E8"));
+    const QColor cardHoverSurface = detail::blendColors(tk.surface, tk.textPrimary, dark ? 0.05 : 0.025);
+    const QColor dangerSoft = detail::blendColors(tk.surface, tk.danger, dark ? 0.18 : 0.09);
+    const QColor dangerBorder = detail::blendColors(blendOver(tk.borderStrong, tk.surface), tk.danger, dark ? 0.50 : 0.40);
+    auto toQmlColor = [](const QColor& color) -> QString {
+        if (!color.isValid()) {
+            return QStringLiteral("transparent");
+        }
+        return color.alpha() >= 255 ? color.name(QColor::HexRgb) : color.name(QColor::HexArgb);
+    };
     return {
         {QStringLiteral("isDark"), dark},
-        {QStringLiteral("canvas"), toCssRgba(tk.canvas)},
-        {QStringLiteral("surface"), toCssRgba(tk.surface)},
-        {QStringLiteral("elevated"), toCssRgba(tk.elevated)},
-        {QStringLiteral("sunken"), toCssRgba(tk.sunken)},
-        {QStringLiteral("hover"), toCssRgba(hoverSurface)},
-        {QStringLiteral("pressed"), toCssRgba(pressedSurface)},
-        {QStringLiteral("border"), toCssRgba(tk.border)},
-        {QStringLiteral("borderStrong"), toCssRgba(tk.borderStrong)},
-        {QStringLiteral("borderOpaque"), toCssRgba(tk.borderOpaque)},
-        {QStringLiteral("textPrimary"), toCssRgba(tk.textPrimary)},
-        {QStringLiteral("textSecondary"), toCssRgba(tk.textSecondary)},
-        {QStringLiteral("textMuted"), toCssRgba(tk.textMuted)},
-        {QStringLiteral("textDisabled"), toCssRgba(tk.textDisabled)},
-        {QStringLiteral("accent"), toCssRgba(tk.accent)},
-        {QStringLiteral("accentFill"), toCssRgba(tk.accentFill)},
-        {QStringLiteral("accentHover"), toCssRgba(tk.accentHover)},
-        {QStringLiteral("accentPressed"), toCssRgba(tk.accentPressed)},
-        {QStringLiteral("accentSoft"), toCssRgba(tk.accentSoft)},
-        {QStringLiteral("accentBorder"), toCssRgba(tk.accentBorder)},
-        {QStringLiteral("danger"), toCssRgba(tk.danger)},
-        {QStringLiteral("dangerText"), toCssRgba(tk.dangerText)},
-        {QStringLiteral("warning"), toCssRgba(tk.warning)},
-        {QStringLiteral("success"), toCssRgba(tk.success)}
+        {QStringLiteral("canvas"), toQmlColor(tk.canvas)},
+        {QStringLiteral("surface"), toQmlColor(tk.surface)},
+        {QStringLiteral("elevated"), toQmlColor(tk.elevated)},
+        {QStringLiteral("sunken"), toQmlColor(tk.sunken)},
+        {QStringLiteral("hover"), toQmlColor(hoverSurface)},
+        {QStringLiteral("cardHover"), toQmlColor(cardHoverSurface)},
+        {QStringLiteral("pressed"), toQmlColor(pressedSurface)},
+        {QStringLiteral("border"), toQmlColor(tk.border)},
+        {QStringLiteral("borderStrong"), toQmlColor(tk.borderStrong)},
+        {QStringLiteral("borderOpaque"), toQmlColor(tk.borderOpaque)},
+        {QStringLiteral("textPrimary"), toQmlColor(tk.textPrimary)},
+        {QStringLiteral("textSecondary"), toQmlColor(tk.textSecondary)},
+        {QStringLiteral("textMuted"), toQmlColor(tk.textMuted)},
+        {QStringLiteral("textDisabled"), toQmlColor(tk.textDisabled)},
+        {QStringLiteral("accent"), toQmlColor(tk.accent)},
+        {QStringLiteral("accentFill"), toQmlColor(tk.accentFill)},
+        {QStringLiteral("accentHover"), toQmlColor(tk.accentHover)},
+        {QStringLiteral("accentPressed"), toQmlColor(tk.accentPressed)},
+        {QStringLiteral("accentSoft"), toQmlColor(tk.accentSoft)},
+        {QStringLiteral("accentBorder"), toQmlColor(tk.accentBorder)},
+        {QStringLiteral("accentForeground"), QStringLiteral("#ffffff")},
+        {QStringLiteral("danger"), toQmlColor(tk.danger)},
+        {QStringLiteral("dangerText"), toQmlColor(tk.dangerText)},
+        {QStringLiteral("dangerSoft"), toQmlColor(dangerSoft)},
+        {QStringLiteral("dangerBorder"), toQmlColor(dangerBorder)},
+        {QStringLiteral("warning"), toQmlColor(tk.warning)},
+        {QStringLiteral("success"), toQmlColor(tk.success)}
     };
 }
 

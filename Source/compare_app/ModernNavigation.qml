@@ -11,37 +11,65 @@ Rectangle {
     // qmllint disable unqualified
     readonly property bool darkMode: workspace ? workspace.darkTheme : false
     readonly property string themeMode: workspace ? workspace.themeMode : "system"
-    readonly property color dynAccent: workspace && workspace.accentHex ? workspace.accentHex : (darkMode ? "#60a5fa" : "#2563eb")
-    readonly property color dynAccentSoft: workspace && workspace.accentSoftHex ? workspace.accentSoftHex : (darkMode ? "#1c3147" : "#dbeafe")
-    readonly property string dynAccentFg: workspace && workspace.accentFgHex ? workspace.accentFgHex : (darkMode ? "60a5fa" : "2563eb")
+    readonly property var themeTokens: workspace && workspace.themeTokens ? workspace.themeTokens : ({})
     readonly property var savedSessions: workspace ? workspace.savedSessionEntries : []
     readonly property var autoSavedSessions: workspace ? workspace.savedEntries : []
     readonly property string versionText: applicationVersion + " · 会话主页"
     readonly property string shortVersion: applicationVersion
     // qmllint enable unqualified
 
-    readonly property color bgCanvas: darkMode ? "#0f1115" : "#f6f7f9"
-    readonly property color bgRail: darkMode ? "#14171d" : "#ffffff"
-    readonly property color bgCard: darkMode ? "#161920" : "#ffffff"
-    readonly property color bgCardHover: darkMode ? "#1e232e" : "#f8fbff"
-    readonly property color bgSubtle: darkMode ? "#1d212a" : "#f1f4f8"
-    readonly property color bgPillActive: dynAccentSoft
-    readonly property color borderHairline: darkMode ? "#262b36" : "#e2e8f0"
-    readonly property color borderControl: darkMode ? "#343b49" : "#cbd5e1"
-    readonly property color textPrimary: darkMode ? "#e8ecf4" : "#1e293b"
-    readonly property color textSecondary: darkMode ? "#cbd5e1" : "#475569"
-    readonly property color textMuted: darkMode ? "#94a3b8" : "#64748b"
-    readonly property color accent: dynAccent
-    readonly property color accentFill: darkMode ? "#2563eb" : dynAccent
-    readonly property color accentFillHover: darkMode ? "#3b82f6" : "#1d4ed8"
-    readonly property color dangerText: darkMode ? "#fca5a5" : "#dc2626"
-    readonly property color dangerBorder: darkMode ? "#7f1d1d" : "#fecaca"
-    readonly property color dangerBgHover: darkMode ? "#3a1f24" : "#fef2f2"
-    readonly property string iconHex: darkMode ? "dce3ec" : "2c3440"
-    readonly property string iconMutedHex: darkMode ? "94a3b8" : "64748b"
-    readonly property string iconAccentHex: dynAccentFg
+    function tok(name, fallback) {
+        return themeTokens && themeTokens[name] !== undefined ? themeTokens[name] : fallback
+    }
+
+    function toIconHex(c) {
+        const s = String(c)
+        if (s.startsWith("#"))
+            return s.length === 9 ? s.substring(3) : s.substring(1)
+        return s
+    }
+
+    readonly property color bgCanvas: tok("canvas", "transparent")
+    readonly property color bgRail: tok("surface", "transparent")
+    readonly property color bgCard: tok("surface", "transparent")
+    readonly property color bgCardHover: tok("cardHover", "transparent")
+    readonly property color bgSubtle: tok("sunken", "transparent")
+    readonly property color bgPillActive: tok("accentSoft", "transparent")
+    readonly property color borderHairline: tok("border", "transparent")
+    readonly property color borderControl: tok("borderStrong", "transparent")
+    readonly property color textPrimary: tok("textPrimary", "transparent")
+    readonly property color textSecondary: tok("textSecondary", "transparent")
+    readonly property color textMuted: tok("textMuted", "transparent")
+    readonly property color accent: tok("accent", "transparent")
+    readonly property color accentFill: tok("accentFill", "transparent")
+    readonly property color accentFillHover: tok("accentHover", "transparent")
+    readonly property color accentForeground: tok("accentForeground", "white")
+    readonly property color dangerText: tok("dangerText", "transparent")
+    readonly property color dangerBorder: tok("dangerBorder", "transparent")
+    readonly property color dangerBgHover: tok("dangerSoft", "transparent")
+    readonly property string iconHex: toIconHex(textPrimary)
+    readonly property string iconMutedHex: toIconHex(textMuted)
+    readonly property string iconAccentHex: toIconHex(accent)
 
     color: bgCanvas
+    focus: true
+
+    Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+
+    Keys.onPressed: event => {
+        if ((event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier))
+                || event.matches(StandardKey.Find)) {
+            sessionRail.focusSearch()
+            event.accepted = true
+        } else if (event.key === Qt.Key_Escape && root.sessionSearchText.length > 0) {
+            root.sessionSearchText = ""
+            event.accepted = true
+        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                   && root.hasSelectedSession) {
+            root.openSelectedHomeSession()
+            event.accepted = true
+        }
+    }
 
     readonly property int workflowCount: workflows.length
     readonly property string workflowIds: "binary,folder,foldersync,text,merge,foldermerge,image,archive,table,executable,media,registry"
@@ -172,6 +200,13 @@ Rectangle {
         // qmllint enable unqualified
     }
 
+    function openSelectedHomeSession() {
+        const entry = root.selectedSessionEntry
+        if (!entry || !entry.available)
+            return
+        root.openHomeSession(root.selectedSessionGroup, entry.sourceIndex)
+    }
+
     function editHomeSession(group, index) {
         // qmllint disable unqualified
         workspace.editHomeSession(group, index)
@@ -247,18 +282,18 @@ Rectangle {
     }
 
     readonly property var workflows: [
-        { id: "binary", icon: "binary", title: "二进制比较", description: "64 位流式十六进制浏览与编辑", accent: "0284c7", accentDark: "38bdf8" },
-        { id: "folder", icon: "foldercompare", title: "文件夹比较", description: "递归目录树对比、过滤与快照", accent: "15803d", accentDark: "4ade80" },
-        { id: "foldersync", icon: "sync", title: "文件夹同步", description: "双向/镜像同步预览、冲突裁决与覆盖前备份", accent: "059669", accentDark: "34d399" },
-        { id: "text", icon: "text", title: "文本比较", description: "行级与字符级差异、语法高亮与编辑", accent: "7c3aed", accentDark: "a78bfa" },
-        { id: "merge", icon: "merge", title: "三方文本合并", description: "基于基准文件解决左右冲突并输出", accent: "9333ea", accentDark: "c084fc" },
-        { id: "foldermerge", icon: "foldermerge", title: "三方文件夹合并", description: "分析三方目录差异并安全输出", accent: "0d9488", accentDark: "2dd4bf" },
-        { id: "image", icon: "image", title: "图像比较", description: "并排热力图、卷帘滑块与洋葱皮", accent: "db2777", accentDark: "f472b6" },
-        { id: "archive", icon: "archive", title: "压缩包比较", description: "比对 ZIP/TAR/GZ/7z/RAR 条目与下钻内容比较", accent: "d97706", accentDark: "fbbf24" },
-        { id: "table", icon: "table", title: "表格比较", description: "CSV / JSONL / HTML / XLSX / SQLite 关键列比对", accent: "0891b2", accentDark: "22d3ee" },
-        { id: "executable", icon: "executable", title: "EXE / DLL 信息", description: "比对 PE 架构与版本资源元数据", accent: "475569", accentDark: "94a3b8" },
-        { id: "media", icon: "media", title: "媒体标签", description: "比对音视频编码参数与元数据标签", accent: "e11d48", accentDark: "fb7185" },
-        { id: "registry", icon: "registry", title: "注册表导出", description: "比对两个 .reg 文件的键、值与数据", accent: "4f46e5", accentDark: "818cf8" }
+        { id: "binary", icon: "binary", title: "二进制比较", description: "64 位流式 Hex 浏览编辑", accent: "0a66c2", accentDark: "409cff" },
+        { id: "folder", icon: "foldercompare", title: "文件夹比较", description: "目录树对比、过滤与快照", accent: "2e9a4e", accentDark: "5ad17a" },
+        { id: "foldersync", icon: "sync", title: "文件夹同步", description: "双向/镜像同步预览、冲突裁决与覆盖前备份", accent: "1d8f74", accentDark: "4ecba8" },
+        { id: "text", icon: "text", title: "文本比较", description: "行/词级差异与语法高亮", accent: "6e56cf", accentDark: "9e8cfc" },
+        { id: "merge", icon: "merge", title: "三方文本合并", description: "基于基准文件解决左右冲突并输出", accent: "8944ab", accentDark: "bf7ce0" },
+        { id: "foldermerge", icon: "foldermerge", title: "三方文件夹合并", description: "分析三方目录差异并安全输出", accent: "168599", accentDark: "4dc0d4" },
+        { id: "image", icon: "image", title: "图像比较", description: "并排热力图、卷帘滑块与洋葱皮", accent: "c4457a", accentDark: "ea7aa8" },
+        { id: "archive", icon: "archive", title: "压缩包比较", description: "比对 ZIP/TAR/GZ/7z/RAR 条目与下钻内容比较", accent: "c97a16", accentDark: "f0a849" },
+        { id: "table", icon: "table", title: "表格比较", description: "CSV / XLSX / SQLite 比对", accent: "0f7e9b", accentDark: "45b8d6" },
+        { id: "executable", icon: "executable", title: "EXE / DLL 信息", description: "比对 PE 架构与版本资源元数据", accent: "5e6673", accentDark: "98a0ad" },
+        { id: "media", icon: "media", title: "媒体标签", description: "比对音视频编码参数与元数据标签", accent: "c84654", accentDark: "ee7a86" },
+        { id: "registry", icon: "registry", title: "注册表导出", description: "比对两个 .reg 文件的键、值与数据", accent: "4f5ec4", accentDark: "8795e8" }
     ]
 
     RowLayout {
@@ -266,6 +301,7 @@ Rectangle {
         spacing: 0
 
         HomeSessionRail {
+            id: sessionRail
             Layout.preferredWidth: Math.max(232, Math.min(276, root.width * 0.24))
             bgRail: root.bgRail
             bgSubtle: root.bgSubtle
@@ -297,6 +333,7 @@ Rectangle {
             onFolderBatchOpenRequested: path => root.openHomeSessionFolder(path)
             onSessionSelected: (group, idx) => root.selectHomeSession(group, idx)
             onSessionOpened: (group, sourceIndex) => root.openHomeSession(group, sourceIndex)
+            onOpenSelectedRequested: root.openSelectedHomeSession()
             onPinSessionRequested: sourceIndex => root.togglePinHomeSession(sourceIndex)
             onAssignFolderRequested: sourceIndex => root.promptHomeSessionFolder(sourceIndex)
             onUtilityActivated: workflowId => root.activateWorkflow(workflowId)
@@ -309,6 +346,8 @@ Rectangle {
             Layout.fillHeight: true
             color: root.bgCanvas
 
+            Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+
             ScrollView {
                 anchors.fill: parent
                 clip: true
@@ -316,19 +355,19 @@ Rectangle {
 
                 Item {
                     width: parent.width
-                    implicitHeight: centeredCol.implicitHeight + 36
+                    implicitHeight: centeredCol.implicitHeight + 32
 
                     ColumnLayout {
                         id: centeredCol
-                        width: Math.min(parent.width - 40, 960)
+                        width: Math.min(parent.width - 32, 960)
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.top: parent.top
-                        anchors.topMargin: 18
+                        anchors.topMargin: 16
                         spacing: 16
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 10
+                            spacing: 8
 
                             Image {
                                 objectName: "brandIcon"
@@ -379,10 +418,12 @@ Rectangle {
                                 onClicked: root.activateWorkflow("clipboard")
 
                                 background: Rectangle {
-                                    radius: 7
+                                    radius: 6
                                     color: clipboardCompareBtn.hovered ? root.bgPillActive : root.bgCard
                                     border.width: 1
                                     border.color: clipboardCompareBtn.hovered ? root.accent : root.borderHairline
+                                    Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                                    Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                                 }
                                 contentItem: RowLayout {
                                     id: clipBtnContent
@@ -447,6 +488,7 @@ Rectangle {
                                                     : (themeBtn.hovered ? root.bgCardHover : "transparent")
                                                 border.width: themeBtn.active ? 1 : 0
                                                 border.color: root.borderHairline
+                                                Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                                             }
                                             contentItem: RowLayout {
                                                 id: themeBtnContent
@@ -487,7 +529,7 @@ Rectangle {
 
                         ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 10
+                            spacing: 8
 
                             Label {
                                 text: "常用比较"
@@ -540,6 +582,8 @@ Rectangle {
                                             border.color: primaryCard.hovered || primaryCard.activeFocus
                                                 ? "#" + primaryCard.cardAccent
                                                 : root.borderHairline
+                                            Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                                            Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                                         }
 
                                         contentItem: RowLayout {
@@ -549,7 +593,7 @@ Rectangle {
                                                 Layout.leftMargin: 4
                                                 Layout.preferredWidth: 38
                                                 Layout.preferredHeight: 38
-                                                radius: 10
+                                                radius: 8
                                                 color: Qt.rgba(
                                                     parseInt(primaryCard.cardAccent.substring(0, 2), 16) / 255.0,
                                                     parseInt(primaryCard.cardAccent.substring(2, 4), 16) / 255.0,
@@ -647,7 +691,7 @@ Rectangle {
                                         }
 
                                         background: Rectangle {
-                                            radius: 8
+                                            radius: 6
                                             color: sessionButton.down
                                                 ? root.bgPillActive
                                                 : (sessionButton.hovered ? root.bgCardHover : root.bgCard)
@@ -655,6 +699,8 @@ Rectangle {
                                             border.color: sessionButton.hovered || sessionButton.activeFocus
                                                 ? "#" + sessionButton.itemAccent
                                                 : root.borderHairline
+                                            Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                                            Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                                         }
 
                                         contentItem: RowLayout {
@@ -695,6 +741,7 @@ Rectangle {
                             accent: root.accent
                             accentFill: root.accentFill
                             accentFillHover: root.accentFillHover
+                            accentForeground: root.accentForeground
                             dangerText: root.dangerText
                             dangerBorder: root.dangerBorder
                             dangerBgHover: root.dangerBgHover

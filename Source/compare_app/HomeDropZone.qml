@@ -23,6 +23,8 @@ Rectangle {
     radius: 12
     color: homeDropArea.containsDrag ? dropZone.bgPillActive : dropZone.bgCard
 
+    Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+
     Canvas {
         id: dashedBorder
         anchors.fill: parent
@@ -36,7 +38,11 @@ Rectangle {
             const ctx = getContext("2d")
             ctx.clearRect(0, 0, width, height)
             ctx.save()
-            ctx.strokeStyle = strokeColor
+            ctx.strokeStyle = "rgba("
+                + Math.round(strokeColor.r * 255) + ", "
+                + Math.round(strokeColor.g * 255) + ", "
+                + Math.round(strokeColor.b * 255) + ", "
+                + strokeColor.a.toFixed(3) + ")"
             ctx.lineWidth = strokeWidth
             ctx.setLineDash([6, 4])
             const r = 12
@@ -61,13 +67,14 @@ Rectangle {
 
     RowLayout {
         anchors.centerIn: parent
-        spacing: 14
+        spacing: 16
 
         Rectangle {
             Layout.preferredWidth: 40
             Layout.preferredHeight: 40
             radius: 10
             color: dropZone.bgPillActive
+            Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
             Image {
                 anchors.centerIn: parent
                 width: 20
@@ -80,7 +87,7 @@ Rectangle {
         }
 
         ColumnLayout {
-            spacing: 3
+            spacing: 4
             Label {
                 text: "拖放两个文件或两个文件夹立即开始比较"
                 color: homeDropArea.containsDrag ? dropZone.accent : dropZone.textPrimary
@@ -90,7 +97,7 @@ Rectangle {
             Label {
                 text: "自动识别文本、文件夹、表格、图片、归档或二进制类型 · 按 Ctrl+K 唤出全局命令面板"
                 color: dropZone.textSecondary
-                font.pixelSize: 11
+                font.pixelSize: 12
             }
         }
     }

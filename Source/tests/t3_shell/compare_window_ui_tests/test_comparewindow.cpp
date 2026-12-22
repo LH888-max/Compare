@@ -1429,6 +1429,16 @@ void WindowTests::lightTheme()
     QCOMPARE(navigation->rootObject()->property("savedSessionCount").toInt(), 1);
     QCOMPARE(navigation->rootObject()->property("autoSavedSessionCount").toInt(), 1);
     QVERIFY(navigation->rootObject()->property("darkMode").isValid());
+    {
+        const apptheme::Tokens expectedTk = apptheme::tokens(window.isDarkTheme());
+        const QColor qmlCanvas = navigation->rootObject()->property("bgCanvas").value<QColor>();
+        const QColor qmlBorder = navigation->rootObject()->property("borderHairline").value<QColor>();
+        const QColor qmlText = navigation->rootObject()->property("textPrimary").value<QColor>();
+        QCOMPARE(qmlCanvas, expectedTk.canvas);
+        QCOMPARE(qmlText, expectedTk.textPrimary);
+        QVERIFY(qmlBorder.isValid() && qmlBorder.alpha() > 0 && qmlBorder.alpha() < 255);
+        QCOMPARE(qmlBorder.alpha(), expectedTk.border.alpha());
+    }
     QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("themeModeSwitcher")) != 0);
     QQuickItem* brandIcon = navigation->rootObject()->findChild<QQuickItem*>(
         QStringLiteral("brandIcon"));
@@ -1462,6 +1472,9 @@ void WindowTests::lightTheme()
     QVERIFY(openSelectedSession != 0);
     QVERIFY(editSelectedSession != 0);
     QVERIFY(openSelectedSession->property("enabled").toBool());
+    auto* openContent = openSelectedSession->property("contentItem").value<QQuickItem*>();
+    QVERIFY(openContent != 0);
+    QCOMPARE(openContent->property("color").value<QColor>(), QColor(QStringLiteral("#ffffff")));
     QVERIFY(!editSelectedSession->property("enabled").toBool());
     QVERIFY(findQuickItem(navigation->rootObject(),
                           QStringLiteral("homeSavedSessionsList")) != 0);
@@ -1554,6 +1567,32 @@ void WindowTests::lightTheme()
         }
     }
     window.showWorkbench();
+    // v7.3.0-3 keyboard flow: Ctrl+F focuses search, Esc clears, Enter opens selected session
+    QQuickItem* searchField = findQuickItem(navigation->rootObject(), QStringLiteral("homeSessionSearch"));
+    QVERIFY(searchField != 0);
+    binaryCard->forceActiveFocus();
+    QTRY_VERIFY(binaryCard->hasActiveFocus());
+    QTest::keyClick(navigation, Qt::Key_F, Qt::ControlModifier);
+    QTRY_VERIFY(searchField->hasActiveFocus());
+    navigation->rootObject()->setProperty("sessionSearchText", QStringLiteral("__nomatch__"));
+    QTRY_COMPARE(navigation->rootObject()->property("savedSessionCount").toInt(), 0);
+    QTest::keyClick(navigation, Qt::Key_Escape);
+    QTRY_COMPARE(navigation->rootObject()->property("sessionSearchText").toString(), QString());
+    QTRY_COMPARE(navigation->rootObject()->property("savedSessionCount").toInt(), 1);
+    QVERIFY(QMetaObject::invokeMethod(navigation->rootObject(), "selectHomeSession",
+                                      Q_ARG(QVariant, QStringLiteral("saved")),
+                                      Q_ARG(QVariant, 0)));
+    QTest::keyClick(navigation, Qt::Key_Return);
+    QTRY_VERIFY_WITH_TIMEOUT(stack->currentWidget() != workbench, 3000);
+    if (QWidget* kbBinaryPage = stack->currentWidget()) {
+        if (QAction* binStart = kbBinaryPage->findChild<QAction*>(QStringLiteral("binaryStartAction"))) {
+            QTRY_VERIFY_WITH_TIMEOUT(binStart->isEnabled(), 5000);
+        }
+    }
+    window.showWorkbench();
+    // Search filtering recreates Repeater delegates; re-fetch homeSavedSession_0.
+    savedSessionButton = findQuickItem(navigation->rootObject(), QStringLiteral("homeSavedSession_0"));
+    QVERIFY(savedSessionButton != 0);
     savedSessionButton->forceActiveFocus();
     QTRY_VERIFY(savedSessionButton->hasActiveFocus());
     QTest::keyClick(navigation, Qt::Key_Space);

@@ -17,6 +17,7 @@ Rectangle {
     required property color accent
     required property color accentFill
     required property color accentFillHover
+    required property color accentForeground
     required property color dangerText
     required property color dangerBorder
     required property color dangerBgHover
@@ -26,6 +27,9 @@ Rectangle {
     required property int selectedSessionIndex
     required property var selectedSessionEntry
 
+    readonly property var entry: detailCard.hasSelectedSession && detailCard.selectedSessionEntry
+        ? detailCard.selectedSessionEntry : null
+
     signal openRequested(string group, int sourceIndex)
     signal editRequested(string group, int sourceIndex)
     signal renameRequested(int sourceIndex, string newTitle)
@@ -33,41 +37,43 @@ Rectangle {
     signal deleteRequested(int sourceIndex)
 
     Layout.fillWidth: true
-    Layout.preferredHeight: sessionCardCol.implicitHeight + 28
+    Layout.preferredHeight: sessionCardCol.implicitHeight + 32
     radius: 10
     color: detailCard.bgCard
     border.width: 1
     border.color: detailCard.borderHairline
 
+    Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+    Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+
     ColumnLayout {
         id: sessionCardCol
         anchors.fill: parent
-        anchors.margins: 14
-        spacing: 10
+        anchors.margins: 16
+        spacing: 12
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 10
+            spacing: 8
 
             Label {
                 objectName: "homeSelectedSessionTitle"
-                text: detailCard.hasSelectedSession
-                    ? detailCard.selectedSessionEntry.title : "选择或新建会话"
+                text: detailCard.entry ? detailCard.entry.title : "选择或新建会话"
                 color: detailCard.textPrimary
                 font.pixelSize: 15
                 font.weight: Font.DemiBold
             }
 
             Rectangle {
-                visible: detailCard.hasSelectedSession
+                visible: detailCard.entry !== null
                 Layout.preferredHeight: 22
-                Layout.preferredWidth: sessionTypeBadge.implicitWidth + 14
+                Layout.preferredWidth: sessionTypeBadge.implicitWidth + 16
                 radius: 6
                 color: detailCard.bgSubtle
                 Label {
                     id: sessionTypeBadge
                     anchors.centerIn: parent
-                    text: detailCard.hasSelectedSession ? detailCard.selectedSessionEntry.type : ""
+                    text: detailCard.entry ? detailCard.entry.type : ""
                     color: detailCard.textSecondary
                     font.pixelSize: 11
                 }
@@ -79,9 +85,9 @@ Rectangle {
         Label {
             Layout.fillWidth: true
             objectName: "homeSelectedSessionType"
-            visible: !detailCard.hasSelectedSession
-            text: detailCard.hasSelectedSession
-                ? detailCard.selectedSessionEntry.type : "从左侧列表选择最近会话继续，或直接拖入两个文件/文件夹发起比较。"
+            visible: detailCard.entry === null
+            text: detailCard.entry
+                ? detailCard.entry.type : "从左侧列表选择最近会话继续，或直接拖入两个文件/文件夹发起比较。"
             color: detailCard.textSecondary
             font.pixelSize: 12
             wrapMode: Text.WordWrap
@@ -102,8 +108,8 @@ Rectangle {
                 Label {
                     objectName: "homeSelectedLeftPath"
                     Layout.fillWidth: true
-                    text: detailCard.hasSelectedSession && detailCard.selectedSessionEntry.leftPath
-                        ? "左：" + detailCard.selectedSessionEntry.leftPath : "左：—"
+                    text: detailCard.entry && detailCard.entry.leftPath
+                        ? "左：" + detailCard.entry.leftPath : "左：—"
                     color: detailCard.textPrimary
                     font.pixelSize: 12
                     elide: Text.ElideMiddle
@@ -111,8 +117,8 @@ Rectangle {
                 Label {
                     objectName: "homeSelectedRightPath"
                     Layout.fillWidth: true
-                    text: detailCard.hasSelectedSession && detailCard.selectedSessionEntry.rightPath
-                        ? "右：" + detailCard.selectedSessionEntry.rightPath : "右：—"
+                    text: detailCard.entry && detailCard.entry.rightPath
+                        ? "右：" + detailCard.entry.rightPath : "右：—"
                     color: detailCard.textPrimary
                     font.pixelSize: 12
                     elide: Text.ElideMiddle
@@ -129,23 +135,27 @@ Rectangle {
                 Layout.preferredHeight: 32
                 implicitWidth: 88
                 text: "打开"
-                enabled: detailCard.hasSelectedSession
-                    && detailCard.selectedSessionEntry.available
+                enabled: detailCard.entry !== null && Boolean(detailCard.entry.available)
                 activeFocusOnTab: true
                 Accessible.name: "打开所选会话"
-                onClicked: detailCard.openRequested(
-                    detailCard.selectedSessionGroup,
-                    detailCard.selectedSessionEntry.sourceIndex)
+                onClicked: {
+                    if (detailCard.entry) {
+                        detailCard.openRequested(
+                            detailCard.selectedSessionGroup,
+                            detailCard.entry.sourceIndex)
+                    }
+                }
 
                 background: Rectangle {
-                    radius: 7
+                    radius: 6
                     color: !openSessionBtn.enabled
                         ? detailCard.bgSubtle
                         : (openSessionBtn.hovered ? detailCard.accentFillHover : detailCard.accentFill)
+                    Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                 }
                 contentItem: Label {
                     text: openSessionBtn.text
-                    color: openSessionBtn.enabled ? "#ffffff" : detailCard.textMuted
+                    color: openSessionBtn.enabled ? detailCard.accentForeground : detailCard.textMuted
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
@@ -159,25 +169,31 @@ Rectangle {
                 Layout.preferredHeight: 32
                 implicitWidth: 86
                 text: "编辑"
-                enabled: detailCard.hasSelectedSession
+                enabled: detailCard.entry !== null
                     && detailCard.selectedSessionGroup === "saved"
-                    && detailCard.selectedSessionEntry.available
+                    && Boolean(detailCard.entry.available)
                 activeFocusOnTab: true
                 Accessible.name: "编辑所选保存会话"
-                onClicked: detailCard.editRequested(
-                    detailCard.selectedSessionGroup,
-                    detailCard.selectedSessionEntry.sourceIndex)
+                onClicked: {
+                    if (detailCard.entry) {
+                        detailCard.editRequested(
+                            detailCard.selectedSessionGroup,
+                            detailCard.entry.sourceIndex)
+                    }
+                }
                 ToolTip.visible: hovered
                 ToolTip.text: enabled
                     ? "载入参数页，修改后按 Ctrl+S 保存"
                     : "请选择可用的保存会话"
 
                 background: Rectangle {
-                    radius: 7
+                    radius: 6
                     color: editSessionBtn.hovered && editSessionBtn.enabled
                         ? detailCard.bgSubtle : detailCard.bgCard
                     border.width: 1
                     border.color: editSessionBtn.enabled ? detailCard.borderControl : detailCard.borderHairline
+                    Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                    Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                 }
                 contentItem: Label {
                     text: editSessionBtn.text
@@ -191,7 +207,7 @@ Rectangle {
 
         RowLayout {
             visible: detailCard.selectedSessionGroup === "saved"
-                && detailCard.hasSelectedSession
+                && detailCard.entry !== null
             Layout.fillWidth: true
             spacing: 8
 
@@ -204,26 +220,25 @@ Rectangle {
                 font.pixelSize: 12
                 leftPadding: 10
                 rightPadding: 10
-                text: detailCard.hasSelectedSession
-                    ? detailCard.selectedSessionEntry.title : ""
+                text: detailCard.entry ? detailCard.entry.title : ""
                 Connections {
                     target: detailCard
                     function onSelectedSessionIndexChanged() {
-                        sessionNameEdit.text = detailCard.hasSelectedSession
-                            ? detailCard.selectedSessionEntry.title : ""
+                        sessionNameEdit.text = detailCard.entry ? detailCard.entry.title : ""
                     }
                     function onSelectedSessionGroupChanged() {
-                        sessionNameEdit.text = detailCard.hasSelectedSession
-                            ? detailCard.selectedSessionEntry.title : ""
+                        sessionNameEdit.text = detailCard.entry ? detailCard.entry.title : ""
                     }
                 }
                 maximumLength: 128
                 Accessible.name: "保存会话名称"
                 background: Rectangle {
-                    radius: 7
+                    radius: 6
                     color: detailCard.bgSubtle
-                    border.width: sessionNameEdit.activeFocus ? 2 : 1
+                    border.width: sessionNameEdit.activeFocus ? 1.5 : 1
                     border.color: sessionNameEdit.activeFocus ? detailCard.accent : detailCard.borderControl
+                    Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                    Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                 }
             }
             Button {
@@ -232,18 +247,24 @@ Rectangle {
                 Layout.preferredHeight: 32
                 implicitWidth: 74
                 text: "重命名"
-                enabled: detailCard.hasSelectedSession
+                enabled: detailCard.entry !== null
                     && detailCard.selectedSessionGroup === "saved"
-                    && detailCard.selectedSessionEntry.available
-                    && !detailCard.selectedSessionEntry.locked
-                onClicked: detailCard.renameRequested(
-                    detailCard.selectedSessionEntry.sourceIndex,
-                    sessionNameEdit.text)
+                    && Boolean(detailCard.entry.available)
+                    && !detailCard.entry.locked
+                onClicked: {
+                    if (detailCard.entry) {
+                        detailCard.renameRequested(
+                            detailCard.entry.sourceIndex,
+                            sessionNameEdit.text)
+                    }
+                }
                 background: Rectangle {
-                    radius: 7
+                    radius: 6
                     color: renameBtn.hovered && renameBtn.enabled ? detailCard.bgSubtle : detailCard.bgCard
                     border.width: 1
                     border.color: renameBtn.enabled ? detailCard.borderControl : detailCard.borderHairline
+                    Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                    Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                 }
                 contentItem: Label {
                     text: renameBtn.text
@@ -258,19 +279,24 @@ Rectangle {
                 objectName: "homeLockSelectedSession"
                 Layout.preferredHeight: 32
                 implicitWidth: 66
-                text: detailCard.hasSelectedSession
-                    && detailCard.selectedSessionEntry.locked ? "解锁" : "锁定"
-                enabled: detailCard.hasSelectedSession
+                text: detailCard.entry && detailCard.entry.locked ? "解锁" : "锁定"
+                enabled: detailCard.entry !== null
                     && detailCard.selectedSessionGroup === "saved"
-                    && detailCard.selectedSessionEntry.available
-                onClicked: detailCard.lockRequested(
-                    detailCard.selectedSessionEntry.sourceIndex,
-                    !detailCard.selectedSessionEntry.locked)
+                    && Boolean(detailCard.entry.available)
+                onClicked: {
+                    if (detailCard.entry) {
+                        detailCard.lockRequested(
+                            detailCard.entry.sourceIndex,
+                            !detailCard.entry.locked)
+                    }
+                }
                 background: Rectangle {
-                    radius: 7
+                    radius: 6
                     color: lockBtn.hovered && lockBtn.enabled ? detailCard.bgSubtle : detailCard.bgCard
                     border.width: 1
                     border.color: lockBtn.enabled ? detailCard.borderControl : detailCard.borderHairline
+                    Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                    Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                 }
                 contentItem: Label {
                     text: lockBtn.text
@@ -286,16 +312,21 @@ Rectangle {
                 Layout.preferredHeight: 32
                 implicitWidth: 66
                 text: "删除"
-                enabled: detailCard.hasSelectedSession
+                enabled: detailCard.entry !== null
                     && detailCard.selectedSessionGroup === "saved"
-                    && !detailCard.selectedSessionEntry.locked
-                onClicked: detailCard.deleteRequested(
-                    detailCard.selectedSessionEntry.sourceIndex)
+                    && !detailCard.entry.locked
+                onClicked: {
+                    if (detailCard.entry) {
+                        detailCard.deleteRequested(detailCard.entry.sourceIndex)
+                    }
+                }
                 background: Rectangle {
-                    radius: 7
+                    radius: 6
                     color: deleteBtn.hovered && deleteBtn.enabled ? detailCard.dangerBgHover : detailCard.bgCard
                     border.width: 1
                     border.color: deleteBtn.enabled ? detailCard.dangerBorder : detailCard.borderHairline
+                    Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                    Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                 }
                 contentItem: Label {
                     text: deleteBtn.text

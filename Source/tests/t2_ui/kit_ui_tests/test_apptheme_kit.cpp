@@ -139,13 +139,22 @@ private slots:
         QCOMPARE(apptheme::missingHatchBrush(true).style(), Qt::BDiagPattern);
         QVERIFY(apptheme::missingHatchBrush(false).color() != apptheme::missingHatchBrush(true).color());
 
-        // QML token map
-        const QVariantMap map = apptheme::themeTokensMap(false);
-        for (const char* key : {"canvas", "surface", "elevated", "sunken", "border", "borderStrong",
-                                "textPrimary", "textSecondary", "textDisabled", "accent",
-                                "accentFill", "accentHover", "accentSoft", "danger", "warning", "success"}) {
-            QVERIFY2(map.contains(QLatin1String(key)) && !map.value(QLatin1String(key)).toString().isEmpty(),
-                     key);
+        // QML token map: must emit QColor/QML-parseable hex strings (never CSS rgba())
+        for (bool dark : {false, true}) {
+            const QVariantMap map = apptheme::themeTokensMap(dark);
+            for (const char* key : {"canvas", "surface", "elevated", "sunken", "cardHover",
+                                    "border", "borderStrong", "borderOpaque",
+                                    "textPrimary", "textSecondary", "textMuted", "textDisabled",
+                                    "accent", "accentFill", "accentHover", "accentSoft", "accentBorder",
+                                    "accentForeground", "danger", "dangerText", "dangerSoft", "dangerBorder",
+                                    "warning", "success"}) {
+                const QString value = map.value(QLatin1String(key)).toString();
+                QVERIFY2(map.contains(QLatin1String(key)) && !value.isEmpty(), key);
+                QVERIFY2(!value.startsWith(QStringLiteral("rgba(")), key);
+                QVERIFY2(QColor::fromString(value).isValid(), key);
+            }
+            const QColor borderColor = QColor::fromString(map.value(QStringLiteral("border")).toString());
+            QVERIFY(borderColor.isValid() && borderColor.alpha() > 0 && borderColor.alpha() < 255);
         }
     }
 

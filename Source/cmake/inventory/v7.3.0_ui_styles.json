@@ -1,5 +1,5 @@
 {
-  "batch": "v7.3.0-2",
+  "batch": "v7.3.0-3",
   "guard": "UI_Style_Unification_v7_3",
   "description": "v7.3.0 全仓视觉统一、三层样式解耦与 Apple 风格重塑盘点清单（含局部 setStyleSheet、斜线画刷、深色标题栏钩子、QML、HTML 报告、字体/DPR 与 kit 底座升级）。",
   "items": [
@@ -32,10 +32,10 @@
     { "id": "shell-help-css", "file": "ui/shell/helpdialog.cpp", "status": "converted", "old": "Hardcoded Slate/GitHub/Fluent light & dark HTML CSS", "new": "Dynamic apptheme::tokens()/blendOver() CSS with live PaletteChange refresh" },
     { "id": "shell-comparewindow-events", "file": "ui/shell/comparewindow_events.cpp", "status": "converted", "old": "Missing themeTokens Q_PROPERTY, transparent QQuickWidget clearColor, hardcoded workflowId exclusions", "new": "themeTokens Q_PROPERTY, synced QQuickWidget clearColor, syncColorScheme/refreshTopLevelFrames/bfcThemeAware broadcast, IWorkflowPage::supportsMenuRecompare()" },
 
-    { "id": "qml-modern-nav", "file": "compare_app/ModernNavigation.qml", "status": "deferred", "delete_in": "v7.3.0-3", "reason": "Replace hardcoded Slate palette with workspace.themeTokens and pure QML micro-animations in v7.3.0-3" },
-    { "id": "qml-session-rail", "file": "compare_app/HomeSessionRail.qml", "status": "deferred", "delete_in": "v7.3.0-3", "reason": "Replace hardcoded colors, radius 5/7, margins 14 and 10px font sizes with themeTokens in v7.3.0-3" },
-    { "id": "qml-session-detail", "file": "compare_app/HomeSessionDetailCard.qml", "status": "deferred", "delete_in": "v7.3.0-3", "reason": "Replace hardcoded colors, radius 5/7, margins 14 and 10px font sizes with themeTokens in v7.3.0-3" },
-    { "id": "qml-drop-zone", "file": "compare_app/HomeDropZone.qml", "status": "deferred", "delete_in": "v7.3.0-3", "reason": "Replace hardcoded Slate colors with themeTokens and add border/color Behavior in v7.3.0-3" },
+    { "id": "qml-modern-nav", "file": "compare_app/ModernNavigation.qml", "status": "converted", "old": "Hardcoded Slate palette, radius 7, spacing 10/14, no transitions or Ctrl+F/Esc/Enter keyboard flow", "new": "workspace.themeTokens (zero Slate hexes), low-saturation Apple System workflow badges, pure QML ColorAnimation transitions, Ctrl+F/Esc/Enter keyboard flow" },
+    { "id": "qml-session-rail", "file": "compare_app/HomeSessionRail.qml", "status": "converted", "old": "10 font.pixelSize: 10, radius 4/5/7, accent active text, no search Esc/Enter handling", "new": "11px min helper font, 6px/8px radii, calm textPrimary selection, search Esc clear + Enter open + focusSearch(), pure QML ColorAnimation" },
+    { "id": "qml-session-detail", "file": "compare_app/HomeSessionDetailCard.qml", "status": "converted", "old": "Hardcoded #ffffff, margins 14, radius 7, unguarded selectedSessionEntry reads", "new": "accentForeground token (avoids QML onAccent signal collision), 4px-grid margins 16 / spacing 12, radius 6, null-safe entry binding, pure QML ColorAnimation" },
+    { "id": "qml-drop-zone", "file": "compare_app/HomeDropZone.qml", "status": "converted", "old": "spacing 14, 11px subtitle, direct QColor strokeStyle on Canvas", "new": "spacing 16, 12px subtitle, rgba() Canvas strokeStyle for translucent borderStrong, pure QML ColorAnimation" },
 
     { "id": "text-menubar-ss", "file": "ui/text/textcomparemenubar.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "1 inline setStyleSheet migrating to semantic QSS role in v7.3.0-4" },
     { "id": "text-widgets-ss", "file": "ui/text/textcomparewidgets.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "7 inline setStyleSheet calls and old QColors (keep <=1200 lines & headerHeight==128) in v7.3.0-4" },
