@@ -12,6 +12,7 @@ TableOverviewBar::TableOverviewBar(QWidget* parent)
     setAccessibleName(QStringLiteral("表格差异概览"));
     setToolTip(QStringLiteral("表格差异概览：点击可跳转到对应行"));
     setCursor(Qt::PointingHandCursor);
+    setProperty("bfcThemeAware", true);
     setFixedHeight(16);
 }
 
@@ -59,7 +60,7 @@ void TableOverviewBar::paintEvent(QPaintEvent*)
     painter.drawRoundedRect(lane.adjusted(0, 0, -1, -1), 3, 3);
     if (totalRows_ <= 0) return;
 
-    QColor diffColor = dark ? QColor(248, 113, 113) : QColor(220, 38, 38);
+    const QColor diffColor = tk.danger;
     for (int row : diffRows_) {
         const int x = lane.left() + int(qint64(row) * qMax(1, lane.width() - 1) / totalRows_);
         painter.fillRect(QRect(x, lane.top() + 1, 1, qMax(1, lane.height() - 2)), diffColor);

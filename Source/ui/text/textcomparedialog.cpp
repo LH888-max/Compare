@@ -205,6 +205,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     mcLay->addWidget(overview_); mcLay->addSpacing(1); mcLay->addWidget(paneSplitter, 1);
 
     auto* contentSplitter = new QSplitter(Qt::Vertical, this); contentSplitter->setObjectName(QStringLiteral("textContentSplitter"));
+    contentSplitter->setChildrenCollapsible(false);
     contentSplitter->addWidget(mainContent); contentSplitter->addWidget(table_);
     contentSplitter->setStretchFactor(0, 3); contentSplitter->setStretchFactor(1, 1); table_->hide();
 

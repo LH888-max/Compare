@@ -61,12 +61,7 @@ TextPreviewEdit::TextPreviewEdit(const QString& lineNumberObjectName,
     copyButton_->setAutoRaise(true);
     copyButton_->setFixedSize(18, 18);
     copyButton_->setFocusPolicy(Qt::StrongFocus);
-    copyButton_->setStyleSheet(QStringLiteral(
-        "QToolButton { background: transparent; border: 1px solid transparent; "
-        "border-radius: 5px; padding: 0; }"
-        "QToolButton:hover { background: rgba(37, 99, 235, 34); "
-        "border-color: rgba(37, 99, 235, 115); }"
-        "QToolButton:focus { border: 1px solid #2563EB; }"));
+    copyButton_->setProperty("inlineGutterCopy", true);
     copyButton_->setProperty("textDifferenceRow", -1);
     copyButton_->hide();
     connect(copyButton_, &QToolButton::clicked, this, [this]() {
@@ -334,7 +329,7 @@ void TextPreviewEdit::setCopyActions(const QVector<CopyMarker>& markers)
         button->setAutoRaise(true);
         button->setFixedSize(18, 18);
         button->setFocusPolicy(Qt::StrongFocus);
-        button->setStyleSheet(copyButton_->styleSheet());
+        button->setProperty("inlineGutterCopy", true);
         button->setAccessibleName(copyAccessibleName_);
         button->setProperty("textDifferenceRow", -1);
         button->hide();

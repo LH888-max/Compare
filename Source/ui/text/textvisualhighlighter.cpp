@@ -465,18 +465,20 @@ void TextVisualHighlighter::applyDifferenceHighlights(
     QList<QTextEdit::ExtraSelection> rightSels = (inlineEditing && alignController)
         ? alignController->placeholderSelections(true, dark) : QList<QTextEdit::ExtraSelection>();
     int inlineStartA = -1, inlineStartB = -1, inlineHighlightedRows = 0;
+    const apptheme::Tokens tk = apptheme::tokens(dark);
     const QColor diffBg = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
-    const QColor diffFg = dark ? QColor(255, 138, 138) : QColor(185, 28, 28);
+    const QColor diffFg = tk.dangerText;
     const QColor minorBg = apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, dark);
-    const QColor minorFg = dark ? QColor(125, 211, 252) : QColor(29, 78, 216);
+    const QColor minorFg = tk.accent;
+    const QBrush hatchBrush = apptheme::missingHatchBrush(dark);
 
-    const auto addLineSel = [](QPlainTextEdit* p, int blk, const QColor& bg, const QColor& fg,
-                               bool missing, QList<QTextEdit::ExtraSelection>* sels) {
+    const auto addLineSel = [&hatchBrush](QPlainTextEdit* p, int blk, const QColor& bg, const QColor& fg,
+                                          bool missing, QList<QTextEdit::ExtraSelection>* sels) {
         if (blk < 0 || blk >= p->document()->blockCount()) return;
         QTextEdit::ExtraSelection s;
         s.cursor = QTextCursor(p->document()->findBlockByNumber(blk));
         s.format.setProperty(QTextFormat::FullWidthSelection, true);
-        s.format.setBackground(missing ? QBrush(QColor(155, 155, 155), Qt::BDiagPattern) : QBrush(bg));
+        s.format.setBackground(missing ? hatchBrush : QBrush(bg));
         if (!missing && fg.isValid()) s.format.setForeground(fg);
         sels->append(s);
     };
@@ -716,8 +718,14 @@ void TextVisualHighlighter::updateCopyMarkers(
 
 void TextVisualHighlighter::setRulerFormats(const QString& leftFmt, const QString& rightFmt)
 {
-    if (w_.leftRulerFormatLabel) w_.leftRulerFormatLabel->setText(leftFmt);
-    if (w_.rightRulerFormatLabel) w_.rightRulerFormatLabel->setText(rightFmt);
+    if (w_.leftRulerFormatLabel) {
+        w_.leftRulerFormatLabel->setText(leftFmt);
+        w_.leftRulerFormatLabel->setToolTip(leftFmt);
+    }
+    if (w_.rightRulerFormatLabel) {
+        w_.rightRulerFormatLabel->setText(rightFmt);
+        w_.rightRulerFormatLabel->setToolTip(rightFmt);
+    }
 }
 
 void TextVisualHighlighter::setRulerCursor(bool rightSide, quint64 line, int col)

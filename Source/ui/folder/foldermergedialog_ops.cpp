@@ -284,17 +284,21 @@ void FolderMergeDialog::rebuildTable()
             .arg(formatMergeSize(entry.leftSize), formatMergeTime(entry.leftModifiedMs),
                  formatMergeSize(entry.baseSize), formatMergeTime(entry.baseModifiedMs),
                  formatMergeSize(entry.rightSize), formatMergeTime(entry.rightModifiedMs));
+        const apptheme::Tokens tk = apptheme::tokens(dark);
+        auto tintFor = [&](const QColor& c, int alpha) {
+            return apptheme::blendOver(QColor(c.red(), c.green(), c.blue(), alpha), tk.surface);
+        };
         QColor tint;
         if (entry.choice == foldermerge::Unresolved
             || entry.status == foldermerge::Conflict
             || entry.status == foldermerge::AddedConflict
             || entry.status == foldermerge::DeleteConflict
             || entry.status == foldermerge::ReadError) {
-            tint = dark ? QColor(127, 29, 29, 90) : QColor(254, 226, 226);
+            tint = tintFor(tk.danger, dark ? 64 : 36);
         } else if (entry.status == foldermerge::Merged || entry.choice == foldermerge::UseMerged) {
-            tint = dark ? QColor(20, 83, 45, 90) : QColor(220, 252, 231);
+            tint = tintFor(tk.success, dark ? 56 : 34);
         } else if (entry.status != foldermerge::Equal) {
-            tint = dark ? QColor(30, 58, 138, 65) : QColor(239, 246, 255);
+            tint = tintFor(tk.accent, dark ? 44 : 26);
         }
         QTableWidgetItem* rowItems[9] = {
             pathItem, statusItem, choiceItem,

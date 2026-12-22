@@ -92,7 +92,8 @@ QVariant statusBackground(foldercompare::EntryStatus status, int column, bool da
         return QVariant();
     }
     if (status == foldercompare::ReadError) {
-        return dark ? QColor(58, 42, 22) : QColor(255, 230, 190);
+        const apptheme::Tokens tk = apptheme::tokens(dark);
+        return apptheme::blendOver(QColor(tk.warning.red(), tk.warning.green(), tk.warning.blue(), dark ? 68 : 44), tk.surface);
     }
     if (status == foldercompare::LeftOnly) {
         return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
@@ -104,13 +105,13 @@ QVariant statusBackground(foldercompare::EntryStatus status, int column, bool da
         const bool leftCol = (column == 0 || column == 1 || column == 2 || column == 4);
         return leftCol
             ? apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark)
-            : (dark ? QColor(36, 41, 52) : QColor(241, 245, 249));
+            : apptheme::tokens(dark).sunken;
     }
     if (status == foldercompare::RightNewer) {
         const bool rightCol = (column == 0 || column == 1 || column == 3 || column == 5);
         return rightCol
             ? apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark)
-            : (dark ? QColor(36, 41, 52) : QColor(241, 245, 249));
+            : apptheme::tokens(dark).sunken;
     }
     return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
 }
@@ -241,7 +242,7 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
             const bool missingLeft = !hasLeft && (index.column() == 2 || index.column() == 4);
             const bool missingRight = !hasRight && (index.column() == 3 || index.column() == 5);
             if (missingLeft || missingRight) {
-                return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
+                return apptheme::missingHatchBrush(dark);
             }
             return statusBackground(sum.status, index.column(), dark);
         }
@@ -326,7 +327,7 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
         const bool missingRight = entry.rightPath.isEmpty()
             && (index.column() == 3 || index.column() == 5);
         if (missingLeft || missingRight) {
-            return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
+            return apptheme::missingHatchBrush(dark);
         }
         return statusBackground(entry.status, index.column(), dark);
     }

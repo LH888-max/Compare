@@ -2,6 +2,7 @@
 #include "imageworkbenchlayout.h"
 
 #include "apptheme.h"
+#include "colorswatchwidget.h"
 #include "formatregistry.h"
 #include "imageblendcanvas.h"
 #include "imageflickercontroller.h"
@@ -363,10 +364,10 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     setProperty("imageViewMode", 0); setProperty("imageFlickerShowingRight", false);
 
     metadataPanel_ = new ImageMetadataPanel(this); metadataPanel_->setVisible(false);
-    auto* pixelBar = new QWidget(this); pixelBar->setObjectName(QStringLiteral("imagePixelBar")); pixelBar->setFixedHeight(20);
-    auto* pixelLayout = new QHBoxLayout(pixelBar); pixelLayout->setContentsMargins(8, 1, 8, 1); pixelLayout->setSpacing(6);
-    auto* leftSwatch = new QLabel(pixelBar); leftSwatch->setObjectName(QStringLiteral("imageLeftPixelSwatch")); leftSwatch->setFixedSize(14, 14);
-    auto* rightSwatch = new QLabel(pixelBar); rightSwatch->setObjectName(QStringLiteral("imageRightPixelSwatch")); rightSwatch->setFixedSize(14, 14);
+    auto* pixelBar = new QWidget(this); pixelBar->setObjectName(QStringLiteral("imagePixelBar")); pixelBar->setMinimumHeight(24);
+    auto* pixelLayout = new QHBoxLayout(pixelBar); pixelLayout->setContentsMargins(8, 2, 8, 2); pixelLayout->setSpacing(6);
+    auto* leftSwatch = new ColorSwatchWidget(pixelBar); leftSwatch->setObjectName(QStringLiteral("imageLeftPixelSwatch")); leftSwatch->setFixedSize(14, 14); leftSwatch->setCornerRadius(3.0);
+    auto* rightSwatch = new ColorSwatchWidget(pixelBar); rightSwatch->setObjectName(QStringLiteral("imageRightPixelSwatch")); rightSwatch->setFixedSize(14, 14); rightSwatch->setCornerRadius(3.0);
     auto* pixelInfo = new QLabel(pixelBar); pixelInfo->setObjectName(QStringLiteral("imagePixelInfo")); pixelInfo->setFont(apptheme::monoFont(8)); pixelInfo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     pixelLayout->addWidget(new QLabel(text("A"), pixelBar)); pixelLayout->addWidget(leftSwatch);
     pixelLayout->addWidget(new QLabel(text("B"), pixelBar)); pixelLayout->addWidget(rightSwatch); pixelLayout->addWidget(pixelInfo, 1);
@@ -694,8 +695,16 @@ imagecompare::ImageCompareOptions ImageCompareDialog::currentOptions() const
 void ImageCompareDialog::updateIgnoreColorBtn()
 {
     if (!ignoreColorBtn_) return;
-    QPixmap sw(12, 12); sw.fill(ignoreColor_); QPainter p(&sw); p.setPen(QColor(120, 128, 140)); p.drawRect(0, 0, 11, 11);
-    ignoreColorBtn_->setIcon(QIcon(sw)); ignoreColorBtn_->setText(ignoreColor_.name(QColor::HexRgb).toUpper());
+    const qreal dpr = qApp ? qMax<qreal>(1.0, qApp->devicePixelRatio()) : 1.0;
+    const int px = qMax(12, qRound(12.0 * dpr));
+    QPixmap sw(px, px);
+    sw.setDevicePixelRatio(dpr);
+    sw.fill(ignoreColor_);
+    QPainter p(&sw);
+    p.setPen(apptheme::tokens(apptheme::isDark()).borderStrong);
+    p.drawRect(0, 0, 11, 11);
+    ignoreColorBtn_->setIcon(QIcon(sw));
+    ignoreColorBtn_->setText(ignoreColor_.name(QColor::HexRgb).toUpper());
 }
 void ImageCompareDialog::setIgnoreColor(const QColor& c, bool en) { if (!c.isValid()) return; ignoreColor_ = c; ignoreColorCheck_->setChecked(en); updateIgnoreColorBtn(); notifyInputsChanged(); if (viewport_->lastInspectedPos().x() >= 0) viewport_->inspectPixel(viewport_->lastInspectedPos().x(), viewport_->lastInspectedPos().y()); }
 void ImageCompareDialog::pickIgnoreColor() { if (busy()) return; const QColor c = QColorDialog::getColor(ignoreColor_, this, text("选择忽略颜色"), QColorDialog::ShowAlphaChannel); if (c.isValid()) setIgnoreColor(c, true); }

@@ -53,6 +53,7 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     decisionTree_->setColumnCount(3);
     decisionTree_->setHeaderLabels({text("冲突文件"), text("状态"), text("裁决方式")});
     decisionTree_->setRootIsDecorated(false);
+    decisionTree_->setUniformRowHeights(true);
     decisionTree_->setMaximumHeight(130);
     decisionTree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     decisionTree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
@@ -97,11 +98,7 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     layout->addWidget(decisionTree_, 4, 0, 1, 5);
     layout->setColumnStretch(1, 1);
 
-    if (standaloneStyle) {
-        setStyleSheet(QStringLiteral(
-            "QWidget#folderSyncPreview { background: #eef5fb; border: 1px solid #a9bfd2; }"
-            "QWidget#folderSyncPreview QLabel { color: #183247; background: transparent; }"));
-    }
+    Q_UNUSED(standaloneStyle);
     setVisible(false);
 
     connect(backupCheck_, &QCheckBox::toggled, this, [this]() {

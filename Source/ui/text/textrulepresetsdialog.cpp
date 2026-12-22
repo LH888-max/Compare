@@ -1,4 +1,5 @@
 #include "textrulepresetsdialog.h"
+#include "apptheme.h"
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
@@ -79,6 +80,7 @@ TextRulePresetsDialog::TextRulePresetsDialog(const QString& currentPatterns,
     root->addWidget(grammarBox);
 
     auto* splitter = new QSplitter(Qt::Horizontal, this);
+    splitter->setChildrenCollapsible(false);
 
     presetList_ = new QListWidget(this);
     presetList_->setObjectName(QStringLiteral("rulePresetsList"));
@@ -160,6 +162,7 @@ TextRulePresetsDialog::TextRulePresetsDialog(const QString& currentPatterns,
     auto* buttons = new QDialogButtonBox(
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     buttons->button(QDialogButtonBox::Ok)->setText(text("应用规则"));
+    buttons->button(QDialogButtonBox::Ok)->setProperty("primaryAction", true);
     buttons->button(QDialogButtonBox::Cancel)->setText(text("取消"));
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -256,12 +259,14 @@ void TextRulePresetsDialog::updateLivePreview()
     const QVector<textcompare::InlineDifferenceRange> spans =
         textcompare::findUnimportantSpans(sample, active, &regexErr);
 
+    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const apptheme::Tokens tk = apptheme::tokens(dark);
     QList<QTextEdit::ExtraSelection> sels;
     int grammarHits = 0;
     if (grammarMask != textlexer::GrammarIgnoreNone) {
         QTextCharFormat gFmt;
-        gFmt.setBackground(QColor(214, 232, 255));
-        gFmt.setForeground(QColor(26, 72, 138));
+        gFmt.setBackground(tk.accentSoft);
+        gFmt.setForeground(tk.accent);
         textlexer::LexState st = textlexer::LexState::Normal;
         const QStringList lines = sample.split(QLatin1Char('\n'));
         int lineOffset = 0;
@@ -282,8 +287,9 @@ void TextRulePresetsDialog::updateLivePreview()
     }
 
     QTextCharFormat fmt;
-    fmt.setBackground(QColor(255, 224, 130));
-    fmt.setForeground(QColor(80, 48, 0));
+    const QColor warnTint(tk.warning.red(), tk.warning.green(), tk.warning.blue(), dark ? 80 : 56);
+    fmt.setBackground(apptheme::blendOver(warnTint, tk.surface));
+    fmt.setForeground(tk.textPrimary);
     for (const auto& sp : spans) {
         QTextEdit::ExtraSelection s;
         s.format = fmt;

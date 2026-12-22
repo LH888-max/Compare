@@ -233,17 +233,18 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
     if (role == Qt::BackgroundRole) {
         const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
         if (isMissingSide) {
-            return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
+            return apptheme::missingHatchBrush(dark);
         }
+        const apptheme::Tokens tk = apptheme::tokens(dark);
         if (isIgnored) {
-            return dark ? QColor(34, 38, 46) : QColor(241, 245, 249);
+            return tk.sunken;
         }
         if (col == 0) {
             if (isEqual) {
                 return QVariant();
             }
             if (diff->kind == tablecompare::HeaderDifferent) {
-                return dark ? QColor(62, 50, 22) : QColor(255, 242, 204);
+                return apptheme::blendOver(QColor(tk.warning.red(), tk.warning.green(), tk.warning.blue(), dark ? 64 : 40), tk.surface);
             }
             return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
         }
@@ -255,7 +256,7 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
         }
         if (diff->kind == tablecompare::HeaderDifferent) {
             return isChangedCell
-                ? (dark ? QColor(78, 60, 22) : QColor(254, 235, 178))
+                ? apptheme::blendOver(QColor(tk.warning.red(), tk.warning.green(), tk.warning.blue(), dark ? 84 : 56), tk.surface)
                 : QVariant();
         }
         if (isChangedCell) {
@@ -265,12 +266,13 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
     }
     if (role == Qt::ForegroundRole) {
         const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const apptheme::Tokens tk = apptheme::tokens(dark);
         if (isIgnored) {
-            return dark ? QColor(125, 136, 154) : QColor(138, 148, 166);
+            return tk.textMuted;
         }
         if (dataCol >= 0 && !isMissingSide && dataset_->highlightNullToken
             && dataset_->cellValue(*diff, dataCol, rightSide_) == sqlitecompare::nullDisplayToken()) {
-            return dark ? QColor(148, 163, 184) : QColor(100, 116, 139);
+            return tk.textSecondary;
         }
         return QVariant();
     }

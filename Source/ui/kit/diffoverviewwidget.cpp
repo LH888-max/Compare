@@ -84,6 +84,7 @@ void DiffOverviewWidget::setDifferenceColors(const QColor& color,
 {
     differenceColor_ = color;
     selectedDifferenceColor_ = selectedColor;
+    hasCustomColors_ = true;
     update();
 }
 
@@ -166,12 +167,15 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
     painter.drawRoundedRect(indicator.adjusted(0, 0, -1, -1), 4.0, 4.0);
     painter.restore();
 
+    const QColor activeDiffColor = hasCustomColors_ ? differenceColor_ : tk.danger;
+    const QColor activeSelectedColor = hasCustomColors_ ? selectedDifferenceColor_ : tk.accent;
+
     if (!overviewBins_.isEmpty()) {
         const int binCount = overviewBins_.size();
         const int available = (std::max)(1, lane.height());
-        QColor denseColor = differenceColor_;
+        QColor denseColor = activeDiffColor;
         denseColor.setAlpha(dark ? 175 : 145);
-        QColor sparseColor = differenceColor_;
+        QColor sparseColor = activeDiffColor;
         sparseColor.setAlpha(dark ? 115 : 90);
         for (int b = 0; b < binCount; ++b) {
             const quint8 lvl = overviewBins_.at(b);
@@ -188,8 +192,8 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
         const int y = yForDifference(i);
         const int h = heightForDifference(i);
         const QColor color = i == selectedIndex_
-            ? selectedDifferenceColor_
-            : differenceColor_;
+            ? activeSelectedColor
+            : activeDiffColor;
         painter.fillRect(QRect(lane.left() + 2, y, lane.width() - 3, h), color);
     }
 

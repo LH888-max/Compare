@@ -37,18 +37,19 @@ QString text(const char* value)
 
 QColor spineSymbolColor(int kind, bool dark)
 {
+    const apptheme::Tokens tk = apptheme::tokens(dark);
     switch (kind) {
     case FolderStatusSpine::Equal:
-        return dark ? QColor(120, 134, 154) : QColor(148, 163, 184);
+        return tk.textMuted;
     case FolderStatusSpine::LeftToRight:
-        return dark ? QColor(96, 165, 250) : QColor(37, 99, 235);
+        return tk.accent;
     case FolderStatusSpine::RightToLeft:
-        return dark ? QColor(192, 132, 252) : QColor(126, 34, 206);
+        return dark ? QColor(191, 90, 242) : QColor(175, 82, 222);
     case FolderStatusSpine::ErrorOrDelete:
-        return dark ? QColor(251, 191, 36) : QColor(217, 119, 6);
+        return tk.warning;
     case FolderStatusSpine::Different:
     default:
-        return dark ? QColor(248, 113, 113) : QColor(220, 38, 38);
+        return tk.danger;
     }
 }
 
@@ -148,17 +149,18 @@ void FolderStatusSpine::paintEvent(QPaintEvent*)
         ? paired_->leftView()->palette()
         : palette();
     const bool dark = pal.color(QPalette::Base).lightnessF() < 0.5;
-    const QColor borderColor = dark ? QColor(58, 66, 80) : QColor(212, 220, 230);
-    const QColor baseBg = dark ? QColor(28, 32, 40) : QColor(246, 248, 251);
+    const apptheme::Tokens tk = apptheme::tokens(dark);
+    const QColor borderColor = tk.borderOpaque;
+    const QColor baseBg = tk.canvas;
     p.fillRect(rect(), baseBg);
 
     const int topY = headerHeight();
     if (topY > 0) {
         const QRect hdrRect(0, 0, width(), topY);
-        p.fillRect(hdrRect, dark ? QColor(36, 42, 52) : QColor(238, 242, 247));
+        p.fillRect(hdrRect, tk.sunken);
         p.setPen(borderColor);
         p.drawLine(0, topY - 1, width() - 1, topY - 1);
-        p.setPen(dark ? QColor(196, 204, 218) : QColor(71, 85, 105));
+        p.setPen(tk.textSecondary);
         QFont hdrFont = font();
         hdrFont.setBold(true);
         p.setFont(hdrFont);
@@ -627,16 +629,20 @@ ResponsiveCommandBar* buildCommandBar(const LayoutControls& c)
 void configurePairedTableViews(PairedResultView* pairedResults)
 {
     pairedResults->setProperty("sessionSection", QStringLiteral("content"));
+    const QFontMetrics monoFm(apptheme::monoFont(9));
+    const int sizeColW = qMax(104, monoFm.horizontalAdvance(QStringLiteral("999.99 MB")) + 22);
+    const int timeColW = qMax(188, monoFm.horizontalAdvance(QStringLiteral("2026-12-31 23:59:59")) + 24);
     for (QTableView* view : {pairedResults->leftView(), pairedResults->rightView()}) {
+        const int statusColW = qMax(98, view->fontMetrics().horizontalAdvance(text("→ 右侧较新")) + 28);
         view->verticalHeader()->setDefaultSectionSize(24);
         view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
-        view->setColumnWidth(0, 82);
+        view->setColumnWidth(0, statusColW);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-        view->setColumnWidth(2, 92);
-        view->setColumnWidth(3, 92);
-        view->setColumnWidth(4, 168);
-        view->setColumnWidth(5, 168);
+        view->setColumnWidth(2, sizeColW);
+        view->setColumnWidth(3, sizeColW);
+        view->setColumnWidth(4, timeColW);
+        view->setColumnWidth(5, timeColW);
         view->setColumnWidth(6, 104);
         view->setColumnWidth(7, 150);
     }

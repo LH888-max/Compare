@@ -120,7 +120,7 @@ QVariant TableResultModel::data(const QModelIndex& index, int role) const
             && (index.column() == 2 || index.column() == 4
                 || index.column() == 8 || index.column() == 10);
         if (missingLeft || missingRight) {
-            return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
+            return apptheme::missingHatchBrush(dark);
         }
         if (difference.kind == tablecompare::LeftOnly) {
             return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
@@ -131,9 +131,11 @@ QVariant TableResultModel::data(const QModelIndex& index, int role) const
         if (difference.kind == tablecompare::Modified && (index.column() == 7 || index.column() == 8)) {
             return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
         }
-        return difference.kind == tablecompare::HeaderDifferent
-            ? (dark ? QColor(62, 50, 22) : QColor(255, 242, 204))
-            : apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
+        if (difference.kind == tablecompare::HeaderDifferent) {
+            const apptheme::Tokens tk = apptheme::tokens(dark);
+            return apptheme::blendOver(QColor(tk.warning.red(), tk.warning.green(), tk.warning.blue(), dark ? 64 : 40), tk.surface);
+        }
+        return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
     }
     if (role == Qt::UserRole + 1) {
         return !entry.isEqual && difference.kind != tablecompare::Equal;

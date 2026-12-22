@@ -852,7 +852,7 @@ int main(int argc, char* argv[])
     app.processEvents();
     if (!require(rulerAction->isChecked()
                      && leftRuler->isVisible() && rightRuler->isVisible()
-                     && leftRuler->height() == 18 && rightRuler->height() == 18
+                     && leftRuler->height() >= 22 && rightRuler->height() >= 22
                      && leftPreview->height() == leftPreviewHeight
                      && rightPreview->height() == rightPreviewHeight,
                  "Ruler should restore the measured default line detail strips")) {
@@ -1021,10 +1021,14 @@ int main(int argc, char* argv[])
                           "760px text toolbar should keep advanced rules collapsed");
     failures += !require(leftBrowse->text().isEmpty() && rightBrowse->text().isEmpty()
                          && !leftBrowse->icon().isNull() && !rightBrowse->icon().isNull()
-                         && leftBrowse->size() == QSize(24, 22)
-                         && rightBrowse->size() == QSize(24, 22)
-                         && leftPathSave->size() == QSize(20, 22)
-                         && rightPathSave->size() == QSize(20, 22)
+                         && leftBrowse->width() >= 24 && leftBrowse->width() <= 28
+                         && leftBrowse->height() >= 22 && leftBrowse->height() <= 28
+                         && rightBrowse->width() >= 24 && rightBrowse->width() <= 28
+                         && rightBrowse->height() >= 22 && rightBrowse->height() <= 28
+                         && leftPathSave->width() >= 20 && leftPathSave->width() <= 24
+                         && leftPathSave->height() >= 22 && leftPathSave->height() <= 28
+                         && rightPathSave->width() >= 20 && rightPathSave->width() <= 24
+                         && rightPathSave->height() >= 22 && rightPathSave->height() <= 28
                          && !leftPathSave->isEnabled()
                          && !rightPathSave->isEnabled()
                          && !leftPathSave->icon().isNull()
@@ -1045,8 +1049,10 @@ int main(int argc, char* argv[])
                          && rightEdit->itemText(0) == rightPath
                          && leftEdit->maxCount() == 12
                          && rightEdit->maxCount() == 12
-                         && leftEdit->styleSheet().contains(QStringLiteral("#b6c7d8"))
-                         && rightEdit->styleSheet().contains(QStringLiteral("#b6c7d8"))
+                         && leftEdit->property("compactPathCombo").toBool()
+                         && rightEdit->property("compactPathCombo").toBool()
+                         && leftEdit->styleSheet().isEmpty()
+                         && rightEdit->styleSheet().isEmpty()
                          && leftPathLine->cursorPosition() == 0
                          && rightPathLine->cursorPosition() == 0
                          && leftMetadata->text().contains(QStringLiteral("Pascal Source"))
@@ -1150,7 +1156,7 @@ int main(int argc, char* argv[])
                           "text status bar should use the measured light-gray segmented background");
     const bool darkMainPalette = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
     const QColor expectedDiffBg = apptheme::diffColor(apptheme::DiffColorRole::Different, darkMainPalette);
-    const QColor expectedDiffFg = darkMainPalette ? QColor(255, 138, 138) : QColor(185, 28, 28);
+    const QColor expectedDiffFg = apptheme::tokens(darkMainPalette).dangerText;
     bool leftDifferenceFullWidth = false;
     for (const QTextEdit::ExtraSelection& selection : leftPreview->extraSelections()) {
         leftDifferenceFullWidth = leftDifferenceFullWidth

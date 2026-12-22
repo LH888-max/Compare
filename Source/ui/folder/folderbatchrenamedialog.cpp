@@ -1,5 +1,5 @@
 #include "folderbatchrenamedialog.h"
-
+#include "apptheme.h"
 #include "folderrename.h"
 #include "folderresultmodel.h"
 
@@ -126,6 +126,7 @@ BatchRenameDialog::BatchRenameDialog(const QVector<foldercompare::FolderEntry>& 
     cancelBtn_ = new QPushButton(text("取消"), this);
     acceptBtn_ = new QPushButton(text("执行重命名"), this);
     acceptBtn_->setObjectName(QStringLiteral("batchRenameAccept"));
+    acceptBtn_->setProperty("primaryAction", true);
     acceptBtn_->setDefault(true);
     btnRow->addWidget(cancelBtn_);
     btnRow->addWidget(acceptBtn_);
@@ -183,9 +184,9 @@ void BatchRenameDialog::updatePreview()
             : (item.changed ? text("待重命名") : text("无变化"));
         auto* stateItem = new QTableWidgetItem(state);
         if (!item.error.isEmpty()) {
-            stateItem->setForeground(dark ? QColor(248, 113, 113) : QColor(185, 28, 28));
+            stateItem->setForeground(apptheme::tokens(dark).dangerText);
         } else if (item.changed) {
-            stateItem->setForeground(dark ? QColor(96, 165, 250) : QColor(15, 108, 189));
+            stateItem->setForeground(apptheme::tokens(dark).accent);
         }
         previewTable_->setItem(i, 3, stateItem);
     }

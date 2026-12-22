@@ -1,4 +1,5 @@
 #include "textaligncontroller.h"
+#include "apptheme.h"
 #include "asynctaskhost.h"
 #include "textpreviewedit.h"
 
@@ -150,8 +151,7 @@ QList<QTextEdit::ExtraSelection> TextAlignController::placeholderSelections(
     const QVector<quint64> lines = alignMap_.sourceLines(rightSide);
     const int blockCount = editor->document()->blockCount();
     const int limit = (std::min)(static_cast<int>(lines.size()), blockCount);
-    const QBrush hatchBrush(dark ? QColor(120, 128, 140, 145) : QColor(155, 155, 155),
-                            Qt::BDiagPattern);
+    const QBrush hatchBrush = apptheme::missingHatchBrush(dark);
     for (int b = 0; b < limit; ++b) {
         if (lines.at(b) != 0) continue;
         QTextEdit::ExtraSelection sel;

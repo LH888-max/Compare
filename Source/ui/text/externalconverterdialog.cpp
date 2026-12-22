@@ -84,6 +84,7 @@ ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
     auto* cancelBtn = new QPushButton(trUtf8("取消"), this);
     auto* okBtn = new QPushButton(trUtf8("保存"), this);
     okBtn->setObjectName(QStringLiteral("extConvSaveButton"));
+    okBtn->setProperty("primaryAction", true);
     okBtn->setDefault(true);
     btnRow->addWidget(cancelBtn);
     btnRow->addWidget(okBtn);

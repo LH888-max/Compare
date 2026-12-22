@@ -1,4 +1,5 @@
 #include "imageviewportcontroller.h"
+#include "colorswatchwidget.h"
 #include "imageblendcanvas.h"
 #include "imageflickercontroller.h"
 #include "imageworkbenchlayout.h"
@@ -74,8 +75,8 @@ void ImageViewportController::resetPixelInfo()
 {
     lastInspectedPos_ = QPoint(-1, -1);
     if (w_.owner) w_.owner->setProperty("imageLastInspectedPixel", QPoint(-1, -1));
-    if (w_.leftSwatch) w_.leftSwatch->setStyleSheet(QStringLiteral("border:1px solid #888;border-radius:3px;"));
-    if (w_.rightSwatch) w_.rightSwatch->setStyleSheet(QStringLiteral("border:1px solid #888;border-radius:3px;"));
+    if (w_.leftSwatch) w_.leftSwatch->clearColor();
+    if (w_.rightSwatch) w_.rightSwatch->clearColor();
     if (w_.pixelInfoLabel) {
         w_.pixelInfoLabel->setText(text("移动鼠标至图像查看坐标与 RGBA 差值（右键可将当前像素设为忽略色）"));
         w_.pixelInfoLabel->setToolTip(w_.pixelInfoLabel->text());
@@ -129,12 +130,10 @@ void ImageViewportController::inspectPixel(int x, int y)
         const QColor c = QColor::fromRgba(rgb);
         return text("%1 (%2,%3,%4,%5)").arg(c.name(QColor::HexRgb).toUpper()).arg(c.red()).arg(c.green()).arg(c.blue()).arg(c.alpha());
     };
-    auto swatch = [](QLabel* lbl, bool has, QRgb rgb) {
-        if (!lbl) return;
-        if (!has) { lbl->setStyleSheet(QStringLiteral("border:1px dashed #888;border-radius:3px;")); return; }
-        const QColor c = QColor::fromRgba(rgb);
-        lbl->setStyleSheet(QStringLiteral("background:rgba(%1,%2,%3,%4);border:1px solid #888;border-radius:3px;")
-                               .arg(c.red()).arg(c.green()).arg(c.blue()).arg(c.alpha()));
+    auto swatch = [](ColorSwatchWidget* sw, bool has, QRgb rgb) {
+        if (!sw) return;
+        if (!has) { sw->clearColor(); return; }
+        sw->setColor(QColor::fromRgba(rgb));
     };
     swatch(w_.leftSwatch, s.hasA, s.colorA);
     swatch(w_.rightSwatch, s.hasB, s.colorB);

@@ -1,5 +1,5 @@
 #include "imageworkbenchlayout.h"
-
+#include "apptheme.h"
 #include "responsivecommandbar.h"
 
 #include <QComboBox>
@@ -82,9 +82,7 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     DiffWorkbenchWidgets out;
     out.sizeMismatchBanner = new QLabel(owner);
     out.sizeMismatchBanner->setObjectName(QStringLiteral("imageSizeMismatchBanner"));
-    out.sizeMismatchBanner->setStyleSheet(
-        QStringLiteral("QLabel { color: #FFFFFF; background: #DC2626; border-radius: 3px;"
-                       " padding: 1px 6px; font-weight: 600; font-size: 11px; }"));
+    out.sizeMismatchBanner->setProperty("role", QStringLiteral("dangerBanner"));
     out.sizeMismatchBanner->setVisible(false);
 
     QWidget* leftPane = imagePane(text("左侧 A"), leftImageLabel, leftScroll, owner);
@@ -133,13 +131,15 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     out.fitButton->setProperty("compactAction", true);
     ctrlLayout->addWidget(out.fitButton);
 
+    const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
     auto* legend = new QLabel(
-        text("<span style='color:#dc2626;'>●</span>超容差 "
-             "<span style='color:#2563eb;'>●</span>容差内 "
-             "<span style='color:#6b7280;'>●</span>一致"),
+        text("<span style='white-space:nowrap;'><span style='color:%1;'>●</span>&nbsp;超容差</span> "
+             "<span style='white-space:nowrap;'><span style='color:%2;'>●</span>&nbsp;容差内</span> "
+             "<span style='white-space:nowrap;'><span style='color:%3;'>●</span>&nbsp;一致</span>")
+            .arg(tk.danger.name(), tk.accent.name(), tk.textMuted.name()),
         leftControls);
     legend->setTextFormat(Qt::RichText);
-    legend->setStyleSheet(QStringLiteral("QLabel { font-size: 11px; color: palette(windowText); }"));
+    legend->setProperty("role", QStringLiteral("mutedHint"));
     legend->setWordWrap(true);
     ctrlLayout->addWidget(legend);
     ctrlLayout->addStretch(1);
@@ -159,7 +159,7 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     out.summaryLabel = new QLabel(text("等待比较..."), rightInspector);
     out.summaryLabel->setObjectName(QStringLiteral("imageQuickMetaSummary"));
     out.summaryLabel->setWordWrap(true);
-    out.summaryLabel->setStyleSheet(QStringLiteral("QLabel { font-size: 11px; }"));
+    out.summaryLabel->setProperty("role", QStringLiteral("mutedHint"));
     inspLayout->addWidget(out.summaryLabel);
     out.regionList = new QListWidget(rightInspector);
     out.regionList->setObjectName(QStringLiteral("imageRegionList"));
@@ -182,12 +182,14 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
 
     QSplitter* topPair = new QSplitter(Qt::Horizontal, owner);
     topPair->setObjectName(QStringLiteral("imageTopPairSplitter"));
+    topPair->setChildrenCollapsible(false);
     topPair->addWidget(leftPane);
     topPair->addWidget(rightPane);
     topPair->setStretchFactor(0, 1);
     topPair->setStretchFactor(1, 1);
     QSplitter* splitter = new QSplitter(Qt::Vertical, owner);
     splitter->setObjectName(QStringLiteral("imageDifferenceSplitter"));
+    splitter->setChildrenCollapsible(false);
     splitter->addWidget(topPair);
     splitter->addWidget(workbench);
     splitter->setStretchFactor(0, 1);

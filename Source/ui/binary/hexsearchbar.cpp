@@ -7,6 +7,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QStyle>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -226,11 +227,9 @@ void HexSearchBar::setStatusMessage(const QString& message, bool isError)
 {
     statusLabel_->setText(message);
     statusLabel_->setToolTip(message);
-    if (isError) {
-        statusLabel_->setStyleSheet(QStringLiteral("color: #dc2626;"));
-    } else {
-        statusLabel_->setStyleSheet(QString());
-    }
+    statusLabel_->setProperty("role", isError ? QStringLiteral("dangerText") : QString());
+    statusLabel_->style()->unpolish(statusLabel_);
+    statusLabel_->style()->polish(statusLabel_);
 }
 
 void HexSearchBar::setBusy(bool busy)

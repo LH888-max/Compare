@@ -22,6 +22,7 @@
 #include <QFileInfo>
 #include <QFrame>
 #include <QGridLayout>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -228,25 +229,28 @@ QString editHintText(const QString& leftPath,
 QIcon sheetTabStatusIcon(bool hasRun, bool failed, bool differs, bool dark)
 {
     if (!hasRun) return QIcon();
-    QPixmap pm(20, 20);
-    pm.setDevicePixelRatio(2.0);
+    const qreal dpr = qGuiApp ? qMax<qreal>(1.0, qGuiApp->devicePixelRatio()) : 1.0;
+    const int px = qMax(10, qRound(10.0 * dpr));
+    QPixmap pm(px, px);
+    pm.setDevicePixelRatio(dpr);
     pm.fill(Qt::transparent);
+    const apptheme::Tokens tk = apptheme::tokens(dark);
     QPainter painter(&pm);
     painter.setRenderHint(QPainter::Antialiasing, true);
     if (failed) {
         painter.setPen(Qt::NoPen);
-        painter.setBrush(dark ? QColor(245, 158, 11) : QColor(217, 119, 6));
+        painter.setBrush(tk.warning);
         painter.drawEllipse(QRectF(1.0, 1.0, 8.0, 8.0));
         painter.setPen(QPen(Qt::white, 1.3, Qt::SolidLine, Qt::RoundCap));
         painter.drawLine(QPointF(5.0, 2.7), QPointF(5.0, 5.4));
         painter.drawPoint(QPointF(5.0, 7.1));
     } else if (differs) {
         painter.setPen(Qt::NoPen);
-        painter.setBrush(dark ? QColor(248, 113, 113) : QColor(220, 38, 38));
+        painter.setBrush(tk.danger);
         painter.drawEllipse(QRectF(1.5, 1.5, 7.0, 7.0));
     } else {
         painter.setPen(Qt::NoPen);
-        painter.setBrush(dark ? QColor(74, 222, 128) : QColor(22, 163, 74));
+        painter.setBrush(tk.success);
         painter.drawEllipse(QRectF(2.5, 2.5, 5.0, 5.0));
     }
     return QIcon(pm);
@@ -817,6 +821,7 @@ void buildTableUi(QWidget* page,
 
     c->contentSplitter = new QSplitter(Qt::Vertical, page);
     c->contentSplitter->setObjectName(QStringLiteral("tableContentSplitter"));
+    c->contentSplitter->setChildrenCollapsible(false);
     c->contentSplitter->addWidget(c->viewStack);
     c->contentSplitter->addWidget(c->detailPane);
     c->contentSplitter->setStretchFactor(0, 4);

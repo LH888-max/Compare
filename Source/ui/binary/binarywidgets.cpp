@@ -601,6 +601,7 @@ void buildLayout(QWidget* page, Controls* c)
 
     auto* hexSplitter = new QSplitter(Qt::Horizontal, page);
     hexSplitter->setObjectName(QStringLiteral("comparisonSplitter"));
+    hexSplitter->setChildrenCollapsible(false);
     hexSplitter->addWidget(leftPane);
     hexSplitter->addWidget(rightPane);
     hexSplitter->setStretchFactor(0, 1);
@@ -608,6 +609,7 @@ void buildLayout(QWidget* page, Controls* c)
 
     auto* mainSplitter = new QSplitter(Qt::Horizontal, page);
     mainSplitter->setObjectName(QStringLiteral("binaryMainSplitter"));
+    mainSplitter->setChildrenCollapsible(false);
     mainSplitter->setProperty("sessionSection", QStringLiteral("content"));
     c->diffOverview->setFixedWidth(30);
     mainSplitter->addWidget(c->diffOverview);
@@ -711,7 +713,9 @@ void applyThemeAndFont(Controls* c, int hexFontSizeOverride)
         c->legendCurrentLabel->setText(QStringLiteral("<span style='color:%1;'>■</span> ").arg(currentMarker.name()) + text("当前差异"));
     }
     if (c->legendBookmarkLabel) {
-        c->legendBookmarkLabel->setText(QStringLiteral("<span style='color:#7d5bd6;'>◆</span> ") + text("书签"));
+        const bool darkBm = apptheme::isDark();
+        const QColor bmColor = darkBm ? QColor(168, 140, 238) : QColor(109, 75, 196);
+        c->legendBookmarkLabel->setText(QStringLiteral("<span style='color:%1;'>◆</span> ").arg(bmColor.name()) + text("书签"));
     }
     const QFont f = hexFontSizeOverride >= 8 ? apptheme::monoFont(hexFontSizeOverride) : apptheme::monoFont();
     c->leftHexEdit->setFont(f);

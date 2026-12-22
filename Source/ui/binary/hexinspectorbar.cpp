@@ -26,7 +26,7 @@ HexInspectorBar::HexInspectorBar(QWidget* parent)
     layout->setSpacing(8);
 
     auto* title = new QLabel(text("数据解析"), this);
-    title->setStyleSheet(QStringLiteral("font-weight: 600;"));
+    title->setProperty("paneHeader", true);
 
     endianButton_ = new QToolButton(this);
     endianButton_->setObjectName(QStringLiteral("hexInspectorEndianButton"));

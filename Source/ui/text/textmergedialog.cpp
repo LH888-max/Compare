@@ -285,7 +285,6 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     mergeOverview_->setToolTip(text("全局差异与冲突概览：点击可直接跳转至对应合并区块"));
     mergeOverview_->setFixedWidth(34);
     mergeOverview_->setProperty("textOverviewLineBased", true);
-    mergeOverview_->setDifferenceColors(QColor(220, 38, 38), QColor(37, 99, 235));
     mergeOverview_->showMarker(true);
     mergeBodyLayout->addWidget(mergeOverview_);
     mergeBodyLayout->addWidget(contentSplitter_, 1);

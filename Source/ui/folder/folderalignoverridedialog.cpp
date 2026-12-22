@@ -96,6 +96,7 @@ FolderAlignOverrideDialog::FolderAlignOverrideDialog(
     auto* cancelBtn = new QPushButton(trUtf8("取消"), this);
     okButton_ = new QPushButton(trUtf8("确定并应用"), this);
     okButton_->setObjectName(QStringLiteral("alignOkButton"));
+    okButton_->setProperty("primaryAction", true);
     okButton_->setDefault(true);
     btnRow->addWidget(cancelBtn);
     btnRow->addWidget(okButton_);

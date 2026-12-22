@@ -342,16 +342,10 @@ void TextDiffGutter::paintEvent(QPaintEvent*)
         const Section& section = sections_.at(i);
         const bool current = currentRow_ >= section.firstRow && currentRow_ <= section.lastRow;
         const bool hovered = (i == hoveredSection_);
-        const QColor accent = apptheme::accentColor(dark);
-        const QColor accentSoft = apptheme::accentSoftColor(dark);
-        QColor stroke = current ? accent
-            : (section.minor
-                ? (dark ? QColor(96, 165, 250) : QColor(59, 130, 246))
-                : (dark ? QColor(248, 113, 113) : QColor(225, 75, 92)));
-        QColor fill = current ? accentSoft
-            : (section.minor
-                ? (dark ? QColor(30, 58, 138) : QColor(219, 234, 254))
-                : (dark ? QColor(127, 29, 29) : QColor(252, 230, 230)));
+        const QColor stroke = current ? tk.accent : (section.minor ? tk.accent : tk.danger);
+        QColor fill = current ? tk.accentSoft
+            : (section.minor ? tk.accentSoft
+                             : apptheme::blendOver(QColor(tk.danger.red(), tk.danger.green(), tk.danger.blue(), dark ? 72 : 42), tk.surface));
         fill.setAlpha(current ? 175 : (hovered ? 175 : (dark ? 120 : 115)));
 
         QPainterPath ribbon;
@@ -541,18 +535,26 @@ namespace textcomparewidgets {
 
 namespace {
 inline QString text(const char* value) { return QString::fromUtf8(value); }
+
+class RulerFormatLabel final : public QLabel {
+public:
+    using QLabel::QLabel;
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter p(this);
+        const QRect r = contentsRect();
+        const QString elided = fontMetrics().elidedText(text(), Qt::ElideRight, r.width());
+        p.setPen(palette().color(foregroundRole()));
+        p.setFont(font());
+        p.drawText(r, alignment(), elided);
+    }
+};
 }
 
 void installStandalonePalette(QWidget* widget)
 {
-    QPalette p = widget->palette();
-    p.setColor(QPalette::Window, QColor(240, 240, 240));
-    p.setColor(QPalette::Button, QColor(240, 240, 240));
-    p.setColor(QPalette::Base, Qt::white);
-    p.setColor(QPalette::AlternateBase, QColor(252, 252, 252));
-    p.setColor(QPalette::Highlight, QColor(204, 232, 255));
-    p.setColor(QPalette::HighlightedText, Qt::black);
-    widget->setPalette(p);
+    widget->setPalette(apptheme::buildPalette(false));
 }
 
 void configurePathCombos(QComboBox* leftEdit, QComboBox* rightEdit,
@@ -569,7 +571,7 @@ void configurePathCombos(QComboBox* leftEdit, QComboBox* rightEdit,
         c->setMaxCount(12);
         c->setMaxVisibleItems(12);
         c->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        c->setFixedHeight(22);
+        c->setMinimumHeight(24);
     }
     leftEdit->lineEdit()->setObjectName(QStringLiteral("textLeftPathEdit"));
     rightEdit->lineEdit()->setObjectName(QStringLiteral("textRightPathEdit"));
@@ -581,7 +583,7 @@ void configurePathCombos(QComboBox* leftEdit, QComboBox* rightEdit,
         b->setText(QString());
         b->setIcon(apptheme::icon(apptheme::IconId::Open));
         b->setFlat(true);
-        b->setFixedSize(24, 22);
+        b->setMinimumSize(24, 22);
     }
     leftBtn->setToolTip(text("选择左侧文件"));
     rightBtn->setToolTip(text("选择右侧文件"));
@@ -690,15 +692,6 @@ void configureToolbarButtons(const ToolbarButtons& b, bool embeddedMode)
         tb->setFixedHeight(embeddedMode ? 28 : 44);
         tb->setMinimumWidth(48);
         tb->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
-        if (!embeddedMode) {
-            tb->setStyleSheet(QStringLiteral(
-                "QToolButton { background: #f7f9fb; color: #1f2933; border: 1px solid #c7d3df; border-radius: 3px; padding: 2px 7px; }"
-                "QToolButton:hover:enabled { background: #eef6fc; border-color: #7cb7e3; color: #075985; }"
-                "QToolButton:pressed:enabled { background: #dcecf8; }"
-                "QToolButton:checked { background-color: #cce8ff; border-color: #99d1ff; color: #000000; }"
-                "QToolButton:checked:hover { background-color: #b8dcf8; border-color: #66bfff; }"
-                "QToolButton:disabled { background: #f1f4f7; color: #8794a1; border-color: #d7dee6; }"));
-        }
     }
     auto* filterGroup = new QButtonGroup(b.allFilter);
     filterGroup->setExclusive(true);
@@ -715,22 +708,13 @@ void configureOverviewWidget(DiffOverviewWidget* overview, bool embeddedMode)
     overview->setObjectName(QStringLiteral("textDifferenceOverview"));
     overview->setFixedWidth(40);
     const bool darkOv = embeddedMode && apptheme::isDark();
+    const apptheme::Tokens tk = apptheme::tokens(darkOv);
     QPalette ovPal = overview->palette();
-    if (darkOv) {
-        const apptheme::Tokens tk = apptheme::tokens(true);
-        ovPal.setColor(QPalette::Base, tk.surface);
-        ovPal.setColor(QPalette::AlternateBase, tk.elevated);
-        ovPal.setColor(QPalette::Mid, tk.border);
-        ovPal.setColor(QPalette::Highlight, tk.accent);
-    } else {
-        ovPal.setColor(QPalette::Base, QColor(240, 240, 240));
-        ovPal.setColor(QPalette::AlternateBase, QColor(252, 252, 252));
-        ovPal.setColor(QPalette::Mid, QColor(158, 158, 158));
-        ovPal.setColor(QPalette::Highlight, Qt::white);
-    }
+    ovPal.setColor(QPalette::Base, darkOv ? tk.surface : tk.canvas);
+    ovPal.setColor(QPalette::AlternateBase, tk.elevated);
+    ovPal.setColor(QPalette::Mid, tk.borderStrong);
+    ovPal.setColor(QPalette::Highlight, darkOv ? tk.accent : tk.surface);
     overview->setPalette(ovPal);
-    overview->setDifferenceColors(darkOv ? QColor(248, 113, 113) : QColor(239, 68, 68),
-                                  apptheme::accentColor(darkOv));
     overview->showMarker(true);
     overview->setAccessibleName(text("文本差异概览"));
     overview->setToolTip(text("差异概览：点击差异跳转；白色视口框表示当前可见范围，蓝色小三角表示当前行"));
@@ -785,15 +769,13 @@ QWidget* buildPathBar(QWidget* owner, QComboBox* leftEdit, QComboBox* rightEdit,
     }
     workflowux::configurePathField(leftLabel, leftEdit, leftBtn, text("左侧文本路径"));
     workflowux::configurePathField(rightLabel, rightEdit, rightBtn, text("右侧文本路径"));
-    const QString pathStyle = embeddedMode
-        ? QStringLiteral("QComboBox { min-height: 20px; max-height: 20px; padding: 0px 16px 0px 4px; } QComboBox::drop-down { width: 14px; border-left: 0px; } QComboBox QLineEdit { border: 0px; min-height: 0px; padding: 0px; }")
-        : QStringLiteral("QComboBox { background: #ffffff; border: 1px solid #b6c7d8; min-height: 20px; max-height: 20px; padding: 0px 16px 0px 2px; } QComboBox::drop-down { width: 14px; border-left: 0px; } QComboBox QLineEdit { border: 0px; min-height: 0px; padding: 0px; }");
-    leftEdit->setStyleSheet(pathStyle);
-    rightEdit->setStyleSheet(pathStyle);
+    Q_UNUSED(embeddedMode);
+    leftEdit->setProperty("compactPathCombo", true);
+    rightEdit->setProperty("compactPathCombo", true);
     leftSave->setObjectName(QStringLiteral("textLeftPathSavePlaceholder"));
     rightSave->setObjectName(QStringLiteral("textRightPathSavePlaceholder"));
     for (QToolButton* b : {leftSave, rightSave}) {
-        b->setFixedSize(20, 22);
+        b->setMinimumSize(20, 22);
         b->setAutoRaise(true);
         b->setEnabled(false);
         b->setIcon(apptheme::icon(apptheme::IconId::Save));
@@ -812,7 +794,7 @@ QWidget* buildPathBar(QWidget* owner, QComboBox* leftEdit, QComboBox* rightEdit,
     paths->setColumnStretch(1, 1);
     paths->setColumnStretch(5, 1);
     auto* pathContent = new QWidget(owner);
-    pathContent->setStyleSheet(QStringLiteral("QPushButton, QToolButton { padding: 0px; min-height: 20px; max-height: 20px; border-width: 1px; } QPushButton { min-width: 22px; max-width: 22px; } QToolButton { min-width: 18px; max-width: 18px; }"));
+    pathContent->setObjectName(QStringLiteral("textPathContent"));
     pathContent->setLayout(paths);
     if (leftBadgeOut) *leftBadgeOut = leftLabel;
     if (rightBadgeOut) *rightBadgeOut = rightLabel;
@@ -868,13 +850,13 @@ QWidget* buildRulerWidget(QWidget* owner, const QString& name, const QString& po
 {
     auto* ruler = new QWidget(owner);
     ruler->setObjectName(name);
-    ruler->setFixedHeight(18);
+    ruler->setMinimumHeight(22);
     auto* pos = new QLabel(text("-:-"), ruler);
     pos->setObjectName(posName);
     pos->setFont(fixedFont);
-    pos->setMinimumWidth(64);
+    pos->setMinimumWidth(44);
     pos->setAlignment(Qt::AlignVCenter | Qt::AlignLeft);
-    auto* fmt = new QLabel(text("默认文本"), ruler);
+    auto* fmt = new RulerFormatLabel(text("默认文本"), ruler);
     fmt->setObjectName(fmtName);
     fmt->setFont(fixedFont);
     fmt->setAlignment(Qt::AlignCenter);
@@ -885,7 +867,7 @@ QWidget* buildRulerWidget(QWidget* owner, const QString& name, const QString& po
     lay->setSpacing(0);
     lay->addWidget(pos);
     lay->addWidget(fmt, 1);
-    lay->addSpacing(64);
+    lay->addSpacing(44);
     if (posOut) *posOut = pos;
     if (fmtOut) *fmtOut = fmt;
     return ruler;
@@ -956,7 +938,7 @@ QFrame* buildDetailArea(QWidget* owner, QLabel* diffPos, QLabel* diffDetail,
         l->setFont(fixedFont);
         l->setTextInteractionFlags(Qt::TextSelectableByMouse);
         l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        l->setFixedHeight(22);
+        l->setMinimumHeight(22);
         l->setAlignment(Qt::AlignVCenter | Qt::AlignLeft);
         l->setProperty("textLineDetail", true);
     }
@@ -1020,7 +1002,6 @@ void configureStatusLabels(QProgressBar* progressBar, QLabel* statusIcon, QLabel
     progressBar->setRange(0, 1000); progressBar->setValue(0); progressBar->hide();
     statusIcon->setObjectName(QStringLiteral("textStatusIcon"));
     statusIcon->setFixedSize(14, 18); statusIcon->setAlignment(Qt::AlignCenter);
-    statusIcon->setStyleSheet(QStringLiteral("QLabel#textStatusIcon { color: #d00000; font-size: 12px; font-weight: 700; background: transparent; }"));
     statusIcon->hide();
     status->setObjectName(QStringLiteral("textStatus")); status->setProperty("statusRole", true);
     compState->setObjectName(QStringLiteral("textComparisonState"));
@@ -1034,8 +1015,8 @@ void configureStatusLabels(QProgressBar* progressBar, QLabel* statusIcon, QLabel
     diffDetail->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     leftMeta->setObjectName(QStringLiteral("textLeftMetadata"));
     rightMeta->setObjectName(QStringLiteral("textRightMetadata"));
-    leftMeta->setStyleSheet(QStringLiteral("color: palette(placeholder-text);"));
-    rightMeta->setStyleSheet(QStringLiteral("color: palette(placeholder-text);"));
+    leftMeta->setProperty("role", QStringLiteral("mutedHint"));
+    rightMeta->setProperty("role", QStringLiteral("mutedHint"));
     leftLineDetail->setObjectName(QStringLiteral("textLeftLineDetail"));
     rightLineDetail->setObjectName(QStringLiteral("textRightLineDetail"));
 }

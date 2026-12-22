@@ -1,5 +1,5 @@
 #include "textpatchdialog.h"
-
+#include "apptheme.h"
 #include "texteditfile.h"
 
 #include <QApplication>
@@ -99,9 +99,7 @@ void TextPatchDialog::setupExportUi()
     exportPreviewEdit_->setObjectName(QStringLiteral("patchExportPreviewEdit"));
     exportPreviewEdit_->setReadOnly(true);
     exportPreviewEdit_->setLineWrapMode(QPlainTextEdit::NoWrap);
-    QFont mono = QFont(QStringLiteral("Consolas"));
-    mono.setStyleHint(QFont::Monospace);
-    exportPreviewEdit_->setFont(mono);
+    exportPreviewEdit_->setFont(apptheme::monoFont());
     root->addWidget(exportPreviewEdit_, 1);
 
     auto* bottomRow = new QHBoxLayout;
@@ -112,6 +110,7 @@ void TextPatchDialog::setupExportUi()
 
     auto* saveBtn = new QPushButton(text("保存为 .patch 文件..."), this);
     saveBtn->setObjectName(QStringLiteral("patchSaveFileButton"));
+    saveBtn->setProperty("primaryAction", true);
     saveBtn->setDefault(true);
     connect(saveBtn, &QPushButton::clicked, this, &TextPatchDialog::saveExportPatch);
     bottomRow->addWidget(saveBtn);
@@ -178,12 +177,11 @@ void TextPatchDialog::setupApplyUi()
     root->addLayout(targetRow);
 
     auto* splitter = new QSplitter(Qt::Vertical, this);
+    splitter->setChildrenCollapsible(false);
     patchInputEdit_ = new QPlainTextEdit(this);
     patchInputEdit_->setObjectName(QStringLiteral("patchInputEdit"));
     patchInputEdit_->setPlaceholderText(text("在此粘贴统一差异补丁（包含 --- / +++ / @@ ... @@ 区段）..."));
-    QFont mono = QFont(QStringLiteral("Consolas"));
-    mono.setStyleHint(QFont::Monospace);
-    patchInputEdit_->setFont(mono);
+    patchInputEdit_->setFont(apptheme::monoFont());
     connect(patchInputEdit_, &QPlainTextEdit::textChanged,
             this, &TextPatchDialog::parseAndPreviewPatch);
     splitter->addWidget(patchInputEdit_);
@@ -209,6 +207,7 @@ void TextPatchDialog::setupApplyUi()
     bottomRow->addStretch(1);
     applyButton_ = new QPushButton(text("应用并保存"), this);
     applyButton_->setObjectName(QStringLiteral("patchApplyConfirmButton"));
+    applyButton_->setProperty("primaryAction", true);
     applyButton_->setEnabled(false);
     connect(applyButton_, &QPushButton::clicked, this, &TextPatchDialog::applyPatchNow);
     bottomRow->addWidget(applyButton_);

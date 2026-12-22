@@ -72,6 +72,7 @@ FolderTouchDialog::FolderTouchDialog(int selectedCount, QWidget* parent)
     btnRow->addStretch();
     auto* okBtn = new QPushButton(trUtf8("应用"), this);
     okBtn->setObjectName(QStringLiteral("touchOkButton"));
+    okBtn->setProperty("primaryAction", true);
     auto* cancelBtn = new QPushButton(trUtf8("取消"), this);
     okBtn->setDefault(true);
     connect(okBtn, &QPushButton::clicked, this, &QDialog::accept);

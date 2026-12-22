@@ -1,4 +1,5 @@
 #include "tablecelldelegate.h"
+#include "apptheme.h"
 
 #include <QApplication>
 #include <QPainter>
@@ -23,8 +24,10 @@ void TableCellDelegate::paint(QPainter* painter,
     QStyledItemDelegate::paint(painter, base, index);
 
     const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-    QColor tint = dark ? QColor(96, 165, 250, 62) : QColor(59, 130, 246, 48);
-    QColor edge = dark ? QColor(147, 197, 253) : QColor(37, 99, 235);
+    const apptheme::Tokens tk = apptheme::tokens(dark);
+    QColor tint = tk.accentSoft;
+    tint.setAlpha(dark ? 72 : 52);
+    const QColor edge = tk.accent;
     painter->save();
     painter->fillRect(option.rect, tint);
     painter->setPen(QPen(edge, 1));

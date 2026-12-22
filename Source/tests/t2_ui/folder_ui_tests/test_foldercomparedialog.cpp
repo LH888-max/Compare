@@ -597,7 +597,7 @@ int main(int argc, char* argv[])
                                      && syncSummary->text().contains(QStringLiteral("A → B 1"))
                                      && syncSummary->text().contains(QStringLiteral("B → A 1"))
                                      && syncSummary->palette().color(QPalette::WindowText)
-                                            == QColor(QStringLiteral("#183247"))
+                                            == apptheme::tokens(apptheme::isDark()).textPrimary
                                      && !syncNow->isEnabled(),
                                  "Folder Sync should show a readable bidirectional preview before execution");
             syncOperation->setCurrentIndex(1);

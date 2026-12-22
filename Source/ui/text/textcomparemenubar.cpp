@@ -24,12 +24,8 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
                                        const TextCompareMenuButtons& b)
     : QMenuBar(parent)
 {
+    Q_UNUSED(embeddedMode);
     setObjectName(QStringLiteral("sessionMenuBar"));
-    if (!embeddedMode) {
-        setStyleSheet(QStringLiteral(
-            "QMenuBar { background-color: #ffffff; }"
-            "QMenuBar::item:selected { background-color: #cce8ff; }"));
-    }
     a_.copyToRight = new QAction(parent); a_.copyToLeft = new QAction(parent);
     a_.prevDiff = new QAction(parent); a_.nextDiff = new QAction(parent);
     a_.hexDetails = new QAction(parent); a_.alignDetails = new QAction(parent);

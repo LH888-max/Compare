@@ -4,6 +4,7 @@
 #include "tableresultmodel.h"
 
 #include "apptheme.h"
+#include "smoothscroll.h"
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -84,7 +85,7 @@ TableGridView::TableGridView(QWidget* parent)
         btn->setEnabled(false);
     }
     editHintLabel_->setObjectName(QStringLiteral("tableGridEditHint"));
-    editHintLabel_->setStyleSheet(QStringLiteral("color: palette(placeholder-text);"));
+    editHintLabel_->setProperty("role", QStringLiteral("mutedHint"));
     actionLayout->addWidget(copyCellLtoRButton_);
     actionLayout->addWidget(copyCellRtoLButton_);
     actionLayout->addWidget(copyRowLtoRButton_);
@@ -95,10 +96,7 @@ TableGridView::TableGridView(QWidget* parent)
     actionLayout->addWidget(editHintLabel_);
 
     errorBanner_->setObjectName(QStringLiteral("tableWriteErrorBanner"));
-    errorBanner_->setProperty("surfacePane", true);
-    errorBanner_->setStyleSheet(
-        QStringLiteral("#tableWriteErrorBanner { background: rgba(220, 38, 38, 0.14); "
-                       "border: 1px solid rgba(220, 38, 38, 0.45); border-radius: 4px; }"));
+    errorBanner_->setProperty("role", QStringLiteral("dangerBanner"));
     QHBoxLayout* errLayout = new QHBoxLayout(errorBanner_);
     errLayout->setContentsMargins(8, 3, 6, 3);
     errorBannerLabel_->setObjectName(QStringLiteral("tableWriteErrorText"));
@@ -231,6 +229,7 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
     view->setTextElideMode(Qt::ElideRight);
     view->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    smoothscroll::install(view);
     view->verticalHeader()->setVisible(false);
     const int baseRowH = qMax(24, view->fontMetrics().height() + 8);
     view->verticalHeader()->setDefaultSectionSize(baseRowH);

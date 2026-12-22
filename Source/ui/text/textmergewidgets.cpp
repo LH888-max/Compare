@@ -236,15 +236,14 @@ int MergeCodeEdit::hitTestSourceColumn(int x) const
 QColor MergeCodeEdit::diffTintFor(MergeLineTag tag, bool dark) const
 {
     const QColor baseBg = palette().color(QPalette::Base);
+    const apptheme::Tokens tk = apptheme::tokens(dark);
     switch (tag) {
     case MergeLineTag::LeftDiff: {
         const QColor c = apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
         return blendTint(baseBg, c, dark ? 0.22 : 0.14);
     }
-    case MergeLineTag::BaseDiff: {
-        const QColor c = dark ? QColor(52, 211, 153) : QColor(16, 185, 129);
-        return blendTint(baseBg, c, dark ? 0.18 : 0.12);
-    }
+    case MergeLineTag::BaseDiff:
+        return blendTint(baseBg, tk.success, dark ? 0.18 : 0.12);
     case MergeLineTag::RightDiff: {
         const QColor c = apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark);
         return blendTint(baseBg, c, dark ? 0.22 : 0.14);
@@ -257,10 +256,8 @@ QColor MergeCodeEdit::diffTintFor(MergeLineTag tag, bool dark) const
         const QColor c = apptheme::diffColor(apptheme::DiffColorRole::Conflict, dark);
         return blendTint(baseBg, c, dark ? 0.28 : 0.18);
     }
-    case MergeLineTag::Manual: {
-        const QColor c = dark ? QColor(148, 163, 184) : QColor(100, 116, 139);
-        return blendTint(baseBg, c, dark ? 0.16 : 0.09);
-    }
+    case MergeLineTag::Manual:
+        return blendTint(baseBg, tk.textMuted, dark ? 0.16 : 0.09);
     case MergeLineTag::Normal:
         break;
     }
@@ -269,13 +266,10 @@ QColor MergeCodeEdit::diffTintFor(MergeLineTag tag, bool dark) const
 
 QColor MergeCodeEdit::barColorFor(int col, bool dark) const
 {
-    if (col == 0) {
-        return dark ? QColor(59, 130, 246) : QColor(37, 99, 235);
-    }
-    if (col == 1) {
-        return dark ? QColor(16, 185, 129) : QColor(5, 150, 105);
-    }
-    return dark ? QColor(245, 158, 11) : QColor(217, 119, 6);
+    const apptheme::Tokens tk = apptheme::tokens(dark);
+    if (col == 0) return tk.accent;
+    if (col == 1) return tk.success;
+    return tk.warning;
 }
 
 void MergeCodeEdit::refreshViewportHighlights()
@@ -316,12 +310,11 @@ void MergeCodeEdit::refreshViewportHighlights()
         if (inlIt != inlineDiffRanges_.constEnd() && !inlIt.value().isEmpty()) {
             const int blkPos = block.position();
             const int blkLen = block.text().size();
-            const QColor inlBg = (tag == MergeLineTag::Conflict)
-                ? (dark ? QColor(153, 27, 27, 185) : QColor(254, 202, 202))
-                : (dark ? QColor(30, 64, 175, 175) : QColor(191, 219, 254));
-            const QColor inlFg = (tag == MergeLineTag::Conflict)
-                ? (dark ? QColor(254, 226, 226) : QColor(153, 27, 27))
-                : (dark ? QColor(219, 234, 254) : QColor(30, 58, 138));
+            const apptheme::Tokens tk = apptheme::tokens(dark);
+            const QColor inlTone = (tag == MergeLineTag::Conflict) ? tk.danger : tk.accent;
+            const QColor inlBg = apptheme::blendOver(
+                QColor(inlTone.red(), inlTone.green(), inlTone.blue(), dark ? 96 : 52), tk.surface);
+            const QColor inlFg = (tag == MergeLineTag::Conflict) ? tk.dangerText : tk.textPrimary;
             for (const auto& r : inlIt.value()) {
                 const int s = qBound(0, r.start, blkLen);
                 const int e = qBound(s, r.start + r.length, blkLen);
@@ -340,8 +333,11 @@ void MergeCodeEdit::refreshViewportHighlights()
     }
 
     // 2. Active conflict focus highlight (clamped to visible viewport for O(viewport) performance)
-    const QColor activeBg = dark ? QColor(88, 66, 20) : QColor(254, 243, 199);
-    const QColor activeFg = dark ? QColor(248, 250, 252) : QColor(30, 41, 59);
+    const apptheme::Tokens activeTk = apptheme::tokens(dark);
+    const QColor activeBg = apptheme::blendOver(
+        QColor(activeTk.warning.red(), activeTk.warning.green(), activeTk.warning.blue(), dark ? 76 : 48),
+        activeTk.surface);
+    const QColor activeFg = activeTk.textPrimary;
     if (activeCharStart_ >= 0 && activeCharEnd_ > activeCharStart_) {
         QTextEdit::ExtraSelection sel;
         sel.cursor = QTextCursor(doc);

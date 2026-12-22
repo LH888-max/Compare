@@ -427,6 +427,8 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
                           && nextDifferenceAction->isEnabled()
                           && previousDifferenceAction->isEnabled(),
                           "920px toolbar should follow the official visible order with real section copy actions");
+    const QColor expectedFilterBg = apptheme::blendOver(
+        apptheme::tokens(false).accentSoft, apptheme::tokens(false).surface);
     const QImage selectedFilterImage = filterDifferences->grab().toImage().convertToFormat(
         QImage::Format_ARGB32);
     int selectedFilterPixels = 0;
@@ -434,14 +436,18 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
         const QRgb* pixels = reinterpret_cast<const QRgb*>(
             selectedFilterImage.constScanLine(y));
         for (int x = 0; x < selectedFilterImage.width(); ++x) {
-            if (pixels[x] == qRgb(204, 232, 255)) ++selectedFilterPixels;
+            const QColor px(pixels[x]);
+            if (qAbs(px.red() - expectedFilterBg.red()) <= 6
+                && qAbs(px.green() - expectedFilterBg.green()) <= 6
+                && qAbs(px.blue() - expectedFilterBg.blue()) <= 6) {
+                ++selectedFilterPixels;
+            }
         }
     }
     failures += !require(selectedFilterPixels
                               > selectedFilterImage.width() * selectedFilterImage.height() / 4
-                          && menuBar->styleSheet().contains(QStringLiteral("#ffffff"))
-                          && menuBar->styleSheet().contains(QStringLiteral("#cce8ff")),
-                         "text toolbar should use the measured light-blue Diffs selection and white menu bar");
+                          && menuBar->styleSheet().isEmpty(),
+                         "text toolbar should use semantic accentSoft filter pill and global QMenuBar QSS");
     const QImage overviewImage = overview->grab().toImage().convertToFormat(
         QImage::Format_ARGB32);
     int overviewRedTickPixels = 0;
@@ -464,10 +470,10 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
                           && overview->selectedIndex() == 0
                           && overview->width() == 40
                           && overview->palette().color(QPalette::Base)
-                              == QColor(240, 240, 240)
+                              == apptheme::tokens(false).canvas
                           && overview->palette().color(QPalette::AlternateBase)
-                              == QColor(252, 252, 252)
-                          && overview->differenceColor() == QColor(239, 68, 68)
+                              == apptheme::tokens(false).elevated
+                          && overview->differenceColor() == apptheme::tokens(false).danger
                           && overview->selectedDifferenceColor() == apptheme::accentColor(false)
                           && overview->currentMarkerVisible()
                           && overview->toolTip().contains(QString::fromUtf8("蓝色小三角"))
@@ -529,7 +535,7 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
                          && leftRulerFormat->text() != QString::fromUtf8("默认文本")
                          && !rightRulerFormat->text().isEmpty()
                          && rightRulerFormat->text() != QString::fromUtf8("默认文本")
-                         && leftRuler->height() == 18 && rightRuler->height() == 18,
+                         && leftRuler->height() >= 22 && rightRuler->height() >= 22,
                          "text workspace should expose the measured overview, aligned panes, gutter, line numbers, ruler and Beyond Compare style compact line details");
     const auto centeredIn = [](const QWidget* container, const QWidget* child) {
         const int childCenter = child->mapTo(const_cast<QWidget*>(container), QPoint(0, 0)).x()

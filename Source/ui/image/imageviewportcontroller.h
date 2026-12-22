@@ -12,6 +12,7 @@
 #include <QVector>
 #include <functional>
 
+class ColorSwatchWidget;
 class ImageBlendCanvas;
 class ImageFlickerController;
 class QComboBox;
@@ -49,8 +50,8 @@ public:
         QPushButton* flickerPlayPauseButton = nullptr;
         QLabel* flickerStateLabel = nullptr;
         ImageFlickerController* flickerController = nullptr;
-        QLabel* leftSwatch = nullptr;
-        QLabel* rightSwatch = nullptr;
+        ColorSwatchWidget* leftSwatch = nullptr;
+        ColorSwatchWidget* rightSwatch = nullptr;
         QLabel* pixelInfoLabel = nullptr;
         QLabel* regionStateLabel = nullptr;
         QLabel* previewStateLabel = nullptr;

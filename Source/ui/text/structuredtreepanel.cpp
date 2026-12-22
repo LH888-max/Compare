@@ -15,6 +15,7 @@
 #include <QPushButton>
 #include <QShowEvent>
 #include <QSignalBlocker>
+#include <QStyle>
 #include <QToolButton>
 #include <QTreeView>
 #include <QVBoxLayout>
@@ -272,14 +273,9 @@ void StructuredTreePanel::applyThemePalette()
 {
     const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
     model_->setDarkMode(dark);
-    errorBanner_->setStyleSheet(dark
-        ? QStringLiteral("background:#4a2b2c;color:#ffd0d0;border-bottom:1px solid #6b383a;")
-        : QStringLiteral("background:#fff1f0;color:#a8071a;border-bottom:1px solid #ffa39e;"));
-    treeView_->setStyleSheet(dark
-        ? QStringLiteral("QTreeView::item { height: 24px; } "
-                         "QTreeView::item:selected { background: rgba(76, 154, 255, 0.34); color: #ffffff; }")
-        : QStringLiteral("QTreeView::item { height: 24px; } "
-                         "QTreeView::item:selected { background: rgba(0, 120, 212, 0.20); color: #111111; }"));
+    errorBanner_->setProperty("role", QStringLiteral("dangerBanner"));
+    errorBanner_->style()->unpolish(errorBanner_);
+    errorBanner_->style()->polish(errorBanner_);
 }
 
 void StructuredTreePanel::updateYamlDocCombo()

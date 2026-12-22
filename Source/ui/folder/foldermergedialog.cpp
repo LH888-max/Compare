@@ -173,7 +173,7 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     paths->setHorizontalSpacing(6);
     paths->setVerticalSpacing(2);
     for (QLineEdit* ed : {leftEdit_, baseEdit_, rightEdit_, outputEdit_}) {
-        ed->setFixedHeight(22);
+        ed->setMinimumHeight(24);
     }
     paths->addWidget(leftLabel, 0, 0);
     paths->addWidget(leftEdit_, 0, 1);
