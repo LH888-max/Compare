@@ -36,20 +36,22 @@ HexSearchBar::HexSearchBar(QWidget* parent)
     targetCombo_->setObjectName(QStringLiteral("hexSearchTarget"));
     targetCombo_->addItem(text("左侧 A"), true);
     targetCombo_->addItem(text("右侧 B"), false);
-    targetCombo_->setFixedHeight(24);
-    targetCombo_->setMaximumWidth(92);
+    targetCombo_->setMinimumHeight(24);
+    targetCombo_->setMinimumWidth(88);
+    targetCombo_->setMaximumWidth(120);
 
     formatCombo_ = new QComboBox(this);
     formatCombo_->setObjectName(QStringLiteral("hexSearchFormat"));
     formatCombo_->addItem(text("十六进制"), true);
     formatCombo_->addItem(text("UTF-8 文本"), false);
-    formatCombo_->setFixedHeight(24);
-    formatCombo_->setMaximumWidth(104);
+    formatCombo_->setMinimumHeight(24);
+    formatCombo_->setMinimumWidth(100);
+    formatCombo_->setMaximumWidth(128);
 
     searchEdit_ = new QLineEdit(this);
     searchEdit_->setObjectName(QStringLiteral("hexSearchInput"));
     searchEdit_->setPlaceholderText(text("查找字节（支持 ?? 通配，如 EB 9? ?? FF）"));
-    searchEdit_->setFixedHeight(24);
+    searchEdit_->setMinimumHeight(24);
     searchEdit_->setClearButtonEnabled(true);
     searchEdit_->installEventFilter(this);
 
@@ -103,7 +105,7 @@ HexSearchBar::HexSearchBar(QWidget* parent)
     replaceEdit_ = new QLineEdit(replaceRow_);
     replaceEdit_->setObjectName(QStringLiteral("hexReplaceInput"));
     replaceEdit_->setPlaceholderText(text("输入十六进制字节（如 90 90；全部替换留空表示删除）"));
-    replaceEdit_->setFixedHeight(24);
+    replaceEdit_->setMinimumHeight(24);
     replaceEdit_->setClearButtonEnabled(true);
     replaceEdit_->installEventFilter(this);
 

@@ -238,7 +238,7 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
         view->setColumnWidth(4, 108);
         view->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Fixed);
-        view->setColumnWidth(6, 72);
+        view->setColumnWidth(6, qMax(108, view->fontMetrics().horizontalAdvance(text("类型和数据已修改")) + 22));
     }
     auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
     focusFilterSc->setContext(Qt::WidgetWithChildrenShortcut);

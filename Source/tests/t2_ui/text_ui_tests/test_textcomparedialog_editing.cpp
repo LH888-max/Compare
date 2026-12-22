@@ -247,10 +247,11 @@ void runTextEditingAndPatchTests(QApplication& app,
     inlineLoop.exec();
 
     const bool darkInlinePalette = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const apptheme::Tokens inlineTk = apptheme::tokens(darkInlinePalette);
     const QColor expectedInlineBg = darkInlinePalette
         ? apptheme::diffColor(apptheme::DiffColorRole::Different, true)
-        : QColor(254, 202, 202);
-    const QColor expectedInlineFg = darkInlinePalette ? QColor(255, 138, 138) : QColor(185, 28, 28);
+        : apptheme::blendOver(QColor(inlineTk.danger.red(), inlineTk.danger.green(), inlineTk.danger.blue(), 46), inlineTk.surface);
+    const QColor expectedInlineFg = inlineTk.dangerText;
     bool leftCharacterHighlight = false;
     bool rightCharacterHighlight = false;
     if (inlineLeftPreview && inlineRightPreview) {

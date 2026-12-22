@@ -1,0 +1,1 @@
+QBrush probe(bool dark) { return QBrush(QColor(45, 52, 64), Qt::BDiagPattern); }

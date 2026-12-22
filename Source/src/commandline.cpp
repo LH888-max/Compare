@@ -631,11 +631,15 @@ bool saveCliHtmlReport(const QString& path,
         s.setEncoding(QStringConverter::Utf8);
         s << "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>"
           << cliHtmlEscape(title)
-          << "</title><style>body{font-family:'Microsoft YaHei UI',sans-serif;font-size:13px;color:#1e293b;margin:20px;}"
-             "h1{font-size:18px;margin:0 0 10px;}table{border-collapse:collapse;width:100%;margin-top:12px;}"
-             "th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;vertical-align:top;}"
-             "th{background:#f1f5f9;}tr:nth-child(even) td{background:#f8fafc;}"
-             ".meta{color:#475569;margin-bottom:8px;}</style></head><body><h1>"
+          << "</title><style>"
+             ":root{--bg:#F5F5F7;--surface:#FFFFFF;--alt:#F5F5F7;--border:rgba(0,0,0,0.12);--text:#1D1D1F;--sub:#6E6E73;}"
+             "@media(prefers-color-scheme:dark){:root{--bg:#1C1C1E;--surface:#2C2C2E;--alt:#3A3A3C;--border:rgba(255,255,255,0.12);--text:#F5F5F7;--sub:#AEAEB2;}}"
+             "@media print{:root{--bg:#FFFFFF;--surface:#FFFFFF;--alt:#F5F5F7;--border:rgba(0,0,0,0.16);--text:#1D1D1F;--sub:#6E6E73;}body{margin:0;}}"
+             "body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei UI',sans-serif;font-size:13px;background:var(--bg);color:var(--text);margin:20px;line-height:1.45;}"
+             "h1{font-size:18px;margin:0 0 10px;}table{border-collapse:collapse;width:100%;margin-top:12px;background:var(--surface);border:1px solid var(--border);}"
+             "th,td{border:1px solid var(--border);padding:6px 8px;text-align:left;vertical-align:top;}"
+             "th{background:var(--alt);font-weight:600;}tr:nth-child(even) td{background:var(--alt);}"
+             ".meta{color:var(--sub);margin-bottom:8px;}</style></head><body><h1>"
           << cliHtmlEscape(title) << "</h1><div class=\"meta\">";
         for (const auto& kv : summary) {
             s << "<div><b>" << cliHtmlEscape(kv.first) << "：</b>" << cliHtmlEscape(kv.second) << "</div>";

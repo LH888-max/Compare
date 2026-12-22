@@ -113,7 +113,7 @@ QVariant RegistryResultModel::data(const QModelIndex& index, int role) const
         const bool missingRight = difference.kind == registrycompare::LeftOnly
             && (index.column() == 4 || index.column() == 5);
         if (missingLeft || missingRight) {
-            return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
+            return apptheme::missingHatchBrush(dark);
         }
         const bool typeChanged = difference.kind == registrycompare::Modified
             && difference.typeA != difference.typeB;

@@ -35,6 +35,10 @@ QString buildStyleSheet(bool dark)
     const QColor scrollHover = dark ? QColor(255, 255, 255, 118)
                                     : QColor(0, 0, 0, 102);
     const QColor progressChunk = dark ? tk.accentFill : tk.accent;
+    const QColor accentText = dark ? QColor(QStringLiteral("#64B5FF")) : tk.accentFill;
+    const QColor primaryFg = dark ? tk.canvas : QColor(QStringLiteral("#FFFFFF"));
+    const QColor cancelBg = dark ? tk.danger : tk.dangerText;
+    const QColor cancelFg = dark ? tk.canvas : QColor(QStringLiteral("#FFFFFF"));
     const QColor dangerBg = dark ? QColor(QStringLiteral("#3D2020"))
                                  : QColor(QStringLiteral("#FFF5F5"));
     const QColor dangerHover = dark ? QColor(QStringLiteral("#4D2727"))
@@ -98,7 +102,7 @@ QString buildStyleSheet(bool dark)
         "QToolButton#homeTabButton { border: 1px solid transparent; border-bottom: 0; border-top-left-radius: 8px; border-top-right-radius: 8px; background: transparent; color: {{TEXT_MUTED}}; padding: 3px 10px; margin-top: 4px; min-height: 28px; }"
         "QToolButton#homeTabButton:hover:!checked { background: {{HOVER}}; color: {{TEXT_PRIMARY}}; }"
         "QToolButton#homeTabButton:checked { background: {{SURFACE}}; color: {{TEXT_PRIMARY}}; border-color: {{BORDER}}; border-top: 2px solid {{ACCENT}}; padding-top: 2px; font-weight: 600; }"
-        "QToolButton#titleSearchButton { background: {{SURFACE}}; color: {{TEXT_MUTED}}; border: 1px solid {{BORDER}}; border-radius: 6px; padding: 2px 8px; min-height: 22px; max-height: 24px; font-size: 8.5pt; }"
+        "QToolButton#titleSearchButton { background: {{SURFACE}}; color: {{TEXT_MUTED}}; border: 1px solid {{BORDER}}; border-radius: 6px; padding: 2px 8px; min-height: 22px; font-size: 8.5pt; }"
         "QToolButton#titleSearchButton:hover { background: {{HOVER}}; border-color: {{BORDER_STRONG}}; color: {{TEXT_PRIMARY}}; }"
         "QTabBar#sessionTabs { background: transparent; border-bottom: 0; }"
         "QTabBar#sessionTabs::tab { background: transparent; color: {{TEXT_MUTED}}; border: 1px solid transparent; border-bottom: 0; border-top-left-radius: 8px; border-top-right-radius: 8px; min-width: 112px; max-width: 340px; padding: 4px 10px 4px 16px; margin-left: 2px; margin-top: 4px; }"
@@ -140,8 +144,8 @@ QString buildStyleSheet(bool dark)
         "QLabel#pairedDifferencePosition, QLabel#textEncodingCapsule { color: {{TEXT_SECONDARY}}; font-size: 8.5pt; padding: 1px 6px; }"
         "QAbstractButton[filterPill=\"true\"] { min-height: 22px; max-height: 22px; border-radius: 11px; padding: 0px 10px; }"
         "QFrame#textFindBar, QFrame#hexSearchBar { background: {{ELEVATED}}; border: 1px solid {{BORDER_STRONG}}; border-radius: 8px; margin: 2px 6px; }"
-        "QAbstractButton[filterPill=\"true\"]:checked:enabled { background: {{ACCENT_SOFT}}; color: {{ACCENT}}; border-color: {{ACCENT_BORDER}}; font-weight: 600; }"
-        "QLabel#sideBadge, QLabel#folderLeftPathSideBadge, QLabel#textLeftPathSideBadge { background: {{ACCENT_SOFT}}; color: {{ACCENT}}; border: 1px solid {{ACCENT_BORDER}}; border-radius: 4px; font-weight: 600; min-width: 20px; max-width: 20px; qproperty-alignment: AlignCenter; }"
+        "QAbstractButton[filterPill=\"true\"]:checked:enabled { background: {{ACCENT_SOFT}}; color: {{ACCENT_TEXT}}; border-color: {{ACCENT_BORDER}}; font-weight: 600; }"
+        "QLabel#sideBadge, QLabel#folderLeftPathSideBadge, QLabel#textLeftPathSideBadge { background: {{ACCENT_SOFT}}; color: {{ACCENT_TEXT}}; border: 1px solid {{ACCENT_BORDER}}; border-radius: 4px; font-weight: 600; min-width: 20px; max-width: 20px; qproperty-alignment: AlignCenter; }"
         "QLabel#folderRightPathSideBadge, QLabel#textRightPathSideBadge { background: {{SUNKEN}}; color: {{TEXT_PRIMARY}}; border: 1px solid {{BORDER_STRONG}}; border-radius: 4px; font-weight: 600; min-width: 20px; max-width: 20px; qproperty-alignment: AlignCenter; }"
         "QFrame#ruleFrame { background: {{CANVAS}}; border-bottom: 1px solid {{BORDER}}; }"
         "QWidget[sessionSection=\"commandBar\"] QPushButton, QWidget[sessionSection=\"commandBar\"] QToolButton, ResponsiveCommandBar QPushButton, ResponsiveCommandBar QToolButton { min-width: 0px; min-height: 22px; border-radius: 6px; padding: 1px 7px; }"
@@ -225,13 +229,13 @@ QString buildStyleSheet(bool dark)
         "QCheckBox:disabled, QRadioButton:disabled { color: {{TEXT_DISABLED}}; }"
         "QCheckBox::indicator { width: 15px; height: 15px; border: 1px solid {{BORDER_STRONG}}; border-radius: 4px; background: {{SURFACE}}; }"
         "QCheckBox::indicator:hover:enabled { border-color: {{ACCENT}}; }"
-        "QCheckBox::indicator:focus:enabled { border: 2px solid {{ACCENT}}; }"
+        "QCheckBox::indicator:focus:enabled { border: 1px solid {{ACCENT}}; background: {{ACCENT_SOFT}}; }"
         "QCheckBox::indicator:checked { background: {{ACCENT_FILL}}; border-color: {{ACCENT_FILL}}; image: url(:/bfc_qss/check_white.svg); }"
         "QCheckBox::indicator:indeterminate { background: {{ACCENT_FILL}}; border-color: {{ACCENT_FILL}}; image: url(:/bfc_qss/check_indeterminate.svg); }"
         "QCheckBox::indicator:disabled { background: {{SUNKEN}}; border-color: {{BORDER}}; }"
         "QRadioButton::indicator { width: 15px; height: 15px; border: 1px solid {{BORDER_STRONG}}; border-radius: 8px; background: {{SURFACE}}; }"
         "QRadioButton::indicator:hover:enabled { border-color: {{ACCENT}}; }"
-        "QRadioButton::indicator:focus:enabled { border: 2px solid {{ACCENT}}; }"
+        "QRadioButton::indicator:focus:enabled { border: 1px solid {{ACCENT}}; background: {{ACCENT_SOFT}}; }"
         "QRadioButton::indicator:checked { border-color: {{ACCENT_FILL}}; background: qradialgradient(cx:0.5, cy:0.5, radius:0.48, fx:0.5, fy:0.5, stop:0 #ffffff, stop:0.38 #ffffff, stop:0.44 {{ACCENT_FILL}}, stop:1 {{ACCENT_FILL}}); }"
         "QRadioButton::indicator:disabled { background: {{SUNKEN}}; border-color: {{BORDER}}; }"
         "QSlider::groove:horizontal { height: 4px; background: {{GROOVE}}; border-radius: 2px; }"
@@ -244,15 +248,15 @@ QString buildStyleSheet(bool dark)
         "QSlider::sub-page:vertical { width: 4px; background: {{ACCENT_FILL}}; border-radius: 2px; }"
         "QSlider::handle:vertical { width: 14px; height: 14px; margin: 0 -5px; border-radius: 7px; background: {{SLIDER_HANDLE}}; border: 1px solid {{SLIDER_BORDER}}; }"
         "QPushButton { min-width: 68px; min-height: 28px; border: 1px solid {{BORDER_STRONG}}; border-radius: 6px; padding: 2px 10px; background: {{SURFACE}}; color: {{TEXT_PRIMARY}}; }"
-        "QPushButton[compactAction=\"true\"] { min-width: 44px; padding-left: 6px; padding-right: 6px; }"
+        "QPushButton[compactAction=\"true\"], QToolButton[compactAction=\"true\"] { min-width: 44px; min-height: 20px; padding: 1px 6px; }"
         "QPushButton[hexSwatch=\"true\"] { min-width: 88px; padding: 2px 10px; }"
         "QPushButton:hover:enabled { background: {{HOVER}}; border-color: {{TEXT_MUTED}}; color: {{TEXT_PRIMARY}}; }"
         "QPushButton:pressed:enabled { background: {{PRESSED}}; }"
         "QPushButton:focus:enabled { border: 1px solid {{ACCENT}}; }"
-        "QPushButton#primaryButton:enabled, QPushButton[primaryAction=\"true\"]:enabled { background: {{ACCENT_FILL}}; color: #ffffff; border-color: {{ACCENT_FILL}}; font-weight: 600; }"
-        "QPushButton#primaryButton:hover:enabled, QPushButton[primaryAction=\"true\"]:hover:enabled { background: {{ACCENT_HOVER}}; border-color: {{ACCENT_HOVER}}; color: #ffffff; }"
+        "QPushButton#primaryButton:enabled, QPushButton[primaryAction=\"true\"]:enabled { background: {{ACCENT_FILL}}; color: {{PRIMARY_FG}}; border-color: {{ACCENT_FILL}}; font-weight: 600; }"
+        "QPushButton#primaryButton:hover:enabled, QPushButton[primaryAction=\"true\"]:hover:enabled { background: {{ACCENT_HOVER}}; border-color: {{ACCENT_HOVER}}; color: {{PRIMARY_FG}}; }"
         "QPushButton#primaryButton:pressed:enabled, QPushButton[primaryAction=\"true\"]:pressed:enabled { background: {{ACCENT_PRESSED}}; }"
-        "QPushButton#cancelButton:enabled { background: {{DANGER}}; color: #ffffff; border-color: {{DANGER}}; }"
+        "QPushButton#cancelButton:enabled { background: {{CANCEL_BG}}; color: {{CANCEL_FG}}; border-color: {{CANCEL_BG}}; font-weight: 600; }"
         "QPushButton#cancelButton:pressed:enabled { background: {{DANGER_TEXT}}; }"
         "QPushButton[dangerAction=\"true\"]:enabled { background: {{DANGER_BG}}; color: {{DANGER_TEXT}}; border-color: {{DANGER_BORDER}}; }"
         "QPushButton[dangerAction=\"true\"]:enabled:hover { background: {{DANGER_HOVER}}; border-color: {{DANGER_TEXT}}; }"
@@ -297,6 +301,10 @@ QString buildStyleSheet(bool dark)
         {"{{TEXT_DISABLED}}", toCssRgba(tk.textDisabled)},
         {"{{ACCENT}}", toCssRgba(tk.accent)},
         {"{{ACCENT_FILL}}", toCssRgba(tk.accentFill)},
+        {"{{ACCENT_TEXT}}", toCssRgba(accentText)},
+        {"{{PRIMARY_FG}}", toCssRgba(primaryFg)},
+        {"{{CANCEL_BG}}", toCssRgba(cancelBg)},
+        {"{{CANCEL_FG}}", toCssRgba(cancelFg)},
         {"{{ACCENT_HOVER}}", toCssRgba(tk.accentHover)},
         {"{{ACCENT_PRESSED}}", toCssRgba(tk.accentPressed)},
         {"{{ACCENT_SOFT}}", toCssRgba(tk.accentSoft)},

@@ -181,7 +181,7 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);
-        view->setColumnWidth(3, 68);
+        view->setColumnWidth(3, qMax(72, view->fontMetrics().horizontalAdvance(text("不同")) + 24));
     }
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));

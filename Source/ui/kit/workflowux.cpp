@@ -760,7 +760,6 @@ QTabBar* createTitle(QWidget* parent, const QString& title)
     tabs->addTab(title);
     tabs->setTabToolTip(0, text("当前会话标签"));
     tabs->setAccessibleName(text("当前会话"));
-    tabs->setMaximumHeight(24);
     return tabs;
 }
 

@@ -587,7 +587,9 @@ void TextPreviewEdit::paintEvent(QPaintEvent* event)
         const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
         painter.save();
         painter.setClipRect(event->rect());
-        painter.setPen(QColor(100, 116, 139, dark ? 42 : 34));
+        QColor emptyPen = apptheme::tokens(dark).borderStrong;
+        emptyPen.setAlpha(dark ? 70 : 55);
+        painter.setPen(emptyPen);
         const QRect r = viewport()->rect();
         for (int x = r.left() - r.height(); x < r.right(); x += 10) {
             painter.drawLine(x, r.bottom(), x + r.height(), r.top());
@@ -616,7 +618,10 @@ void TextPreviewEdit::paintEvent(QPaintEvent* event)
             painter.drawLine(rowRect.left(), rowRect.bottom(), rowRect.right(), rowRect.bottom());
 
             QFont foldFont = painter.font();
-            foldFont.setPixelSize(11);
+            const qreal basePt = foldFont.pointSizeF();
+            if (basePt > 0.0) {
+                foldFont.setPointSizeF(qMax(8.0, basePt - 1.0));
+            }
             painter.setFont(foldFont);
             const QString label = QString::fromUtf8("↕ 展开 %1 行相同代码").arg(foldedLines);
             const int textWidth = painter.fontMetrics().horizontalAdvance(label);
@@ -659,11 +664,12 @@ void TextPreviewEdit::paintEvent(QPaintEvent* event)
                     const int badgeW = painter.fontMetrics().horizontalAdvance(tag) + 6;
                     const int badgeH = (std::max)(11, lineH - 3);
                     const QRect badgeRect(xEnd, lineTop + (lineH - badgeH) / 2, badgeW, badgeH);
-                    QColor bg = (eol == textwindow::LineEndingCrLf)
-                        ? (dark ? QColor(59, 130, 246, 46) : QColor(37, 99, 235, 24))
-                        : (dark ? QColor(148, 163, 184, 38) : QColor(100, 116, 139, 22));
+                    const QColor crlfBg = QColor(tk.accent.red(), tk.accent.green(), tk.accent.blue(), dark ? 48 : 26);
+                    QColor otherBg = tk.borderStrong;
+                    otherBg.setAlpha(dark ? 42 : 28);
+                    QColor bg = (eol == textwindow::LineEndingCrLf) ? crlfBg : otherBg;
                     QColor fg = (eol == textwindow::LineEndingCrLf)
-                        ? (dark ? QColor(147, 197, 253) : QColor(29, 78, 216))
+                        ? (dark ? tk.accentHover : tk.accentFill)
                         : tk.textSecondary;
                     painter.setPen(Qt::NoPen);
                     painter.setBrush(bg);

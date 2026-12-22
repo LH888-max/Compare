@@ -4,6 +4,24 @@
 
 ---
 
+## v7.3.0（2026-12-22 · 构建号 `20261222_211000` · Tag `v7.3.0`）
+
+> 主题：**全仓视觉统一、三层样式解耦与 Apple 风格重塑（BC5 骨架 + Apple 皮肤 · 395 生产文件 `≤ 1,200` 行 · 187 头文件 `≤ 300` 行且全量登记 · `22/22` 棘轮全部 `0/0` · `19/19` 自检夹具 · `68/68` 样式清单清零 · 0 业务内联 `setStyleSheet` · 0 裸 `Qt::BDiagPattern`）**
+
+- **`v7.3.0-1` ~ `v7.3.0-2`（三层 UI 样式底座、Qt 6.8 收口与 `kit`/`shell` 清零）**：
+  - 将 `apptheme.cpp` 按职责拆分为 `apptheme.cpp`、`apptheme_qss.cpp`、`apptheme_win.cpp`；新增单一入口 `apptheme::applyApplicationStyle(QApplication&)`（启用 `Fusion`、右键快捷键与 Qt 6.8 `colorScheme` 防递归同步）；
+  - 补齐 6 类基础控件 QSS（`QSlider`/`QCheckBox`/`QRadioButton`/`QTableCornerButton`/`QComboBox`/`QSpinBox`/`QTreeView::branch`/`QFrame` Hairline）、`ColorSwatchWidget` 原语、`missingHatchBrush(dark)`、`bookmarkColor(dark)` 与顶层 `QDialog` 深色标题栏全局钩子；
+  - 升级 `SmoothScroll` 与 `ResponsiveCommandBar`；为 `CmdPalette`/`ToastWidget` 补柔和阴影与轻量淡入动效；`SettingsDialog` 右侧 6 页补无边框 `QScrollArea`；`CompareWindow` 通过 `PreferencesBus` 广播全窗口主题并同步更新 `qApp->setStyleSheet(qss)`。
+- **`v7.3.0-3` ~ `v7.3.0-4`（QML 主页重塑与五大核心工作流对齐）**：
+  - 4 个 QML 主页全量接入 `themeTokens` 单一真源、`QQuickWidget::setClearColor()`、键盘流与零 Shader 轻动效（`4/4 qmllint`）；
+  - `text`/`folder`/`table`/`binary`/`image` 清零局部 `setStyleSheet`/旧色板/硬编码 `Consolas`/定高裁切，补齐 `QSplitter::setChildrenCollapsible(false)` 与 `smoothscroll::install()`；校色浅/深主/取消按钮至 WCAG AA。
+- **`v7.3.0-5` & L2 收官（四大查看器、三处核心 HTML 报告、对抗审计、棘轮归零与正式发布）**：
+  - 四大查看器统一切换 `missingHatchBrush(dark)` 与动态 `QFontMetrics` 列宽；**修复 2 个真实 Archive P1**（`TAR.GZ` 目录项 `Source/` 聚合 `含差异`、`1280×800` 路径列挤压空白）并补齐无条件单测与语义 `RevertCheck`；
+  - `htmlreport2.cpp`、`commandline.cpp`、`binaryreport.cpp` 在 A5 无 UI 隔离下对齐 Apple 浅/深色 Token 并补齐完整 `@media print` 浅色打印重置；
+  - 受保护棘轮 `UI_Inline_SetStyleSheet` 与 `UI_Raw_BDiagPattern` 下调至 **`0/0`** 并同步 `.github/workflows/ci.yml` SHA-256；通过空树清洁构建、`gate.ps1 -Mode Full`（`63/63` CTest、`4/4` QML、`22/22` 棘轮 `0/0`、`19/19` 自检、`68/68` 清单、`deferred: 0`）、`audit_install.ps1`（`213` 文件 / `127,686,547` 字节）、clean-PATH `27/27` 畸形脏样本零崩溃、`20/20` 实窗启停（`maxCloseMs=270`）、`7/7` 最终截图 QA PASS（含 `v7.3.0` 徽章、`左侧 A v`/`十六进制 v` 与 3 份浅色 HTML）、BC5 `/solo` 双边对照与 Inno Setup 封包。
+
+---
+
 ## v7.2.0（2026-12-22 · 构建号 `20261222_152000` · Tag `v7.2.0`）
 
 > 主题：**架构健康、编译期防线与全仓“真·0 残留”彻底清零（冻结新功能 · 390 生产文件 `≤ 1,200` 行 · 185 头文件 `≤ 300` 行且全量登记 · 7 大历史类全部 `≤ 2,500` 行 · 11/11 嵌入式页 `QWidget` · 18/18 棘轮归零 · 0 门禁豁免 · 0 自研 Qt 私有 ZIP 头）**

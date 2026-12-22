@@ -1133,7 +1133,7 @@ QWidget* buildMetadataPanel(QWidget* parent, QLabel* leftMeta, QLabel* rightMeta
 {
     auto* panel = new QWidget(parent);
     panel->setObjectName(QStringLiteral("textFileInfoPanel"));
-    panel->setMaximumHeight(20);
+    panel->setMinimumHeight(20);
     auto* lay = new QHBoxLayout(panel);
     lay->setContentsMargins(8, 1, 8, 1);
     lay->setSpacing(12);

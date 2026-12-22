@@ -646,7 +646,7 @@ void WindowMenuActionBinder::openQuickSwitch(TitleBar* titleBar)
     const bool dark = apptheme::isDark();
     QAction* toggleThemeAction = menu->addAction(
         apptheme::icon(dark ? apptheme::IconId::Sun : apptheme::IconId::Moon),
-        dark ? text("切换到现代浅色") : text("切换到石墨深色"));
+        dark ? text("切换到浅色模式") : text("切换到深色模式"));
     connect(toggleThemeAction, &QAction::triggered, owner_, [this, dark]() {
         if (callbacks_.setThemeMode) callbacks_.setThemeMode(dark ? QStringLiteral("light") : QStringLiteral("dark"));
     });

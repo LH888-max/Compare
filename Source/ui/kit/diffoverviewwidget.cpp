@@ -197,7 +197,7 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
         painter.fillRect(QRect(lane.left() + 2, y, lane.width() - 3, h), color);
     }
 
-    painter.setPen(QPen(QColor(0x7d, 0x5b, 0xd6), 3));
+    painter.setPen(QPen(apptheme::bookmarkColor(dark), 3));
     for (int i = 0; i < bookmarks_.size(); ++i) {
         const int y = yAtOffset(bookmarks_.at(i));
         painter.drawLine(lane.left() - 3, y, lane.right() + 3, y);

@@ -63,7 +63,7 @@ public:
     {
         return restoreState(state, error);
     }
-    void applyPreferences() override { workflowux::refreshPagePreferences(this); }
+    void applyPreferences() override;
     bool triggerRecompare() override { recompare(); return true; }
     bool openWorkflowPair(const QString& leftPath, const QString& rightPath, bool autoStart = true) override;
     bool handleDropPaths(const QStringList& paths,
@@ -139,6 +139,7 @@ private:
     QLabel* zoomQuickValue_ = nullptr;
     QPushButton* quickFitButton_ = nullptr;
     QLabel* sizeMismatchBanner_ = nullptr;
+    QLabel* legendLabel_ = nullptr;
     QLabel* regionSummaryLabel_ = nullptr;
     QListWidget* regionList_ = nullptr;
     QCheckBox* alphaCheck_ = nullptr;

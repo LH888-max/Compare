@@ -49,15 +49,20 @@ QColor softModifiedLineBg(const QColor& baseDiffColor, bool dark)
 
 QColor highContrastInlineBg(bool minor, bool dark)
 {
-    if (!dark) return minor ? QColor(214, 233, 255) : QColor(254, 202, 202);
+    if (!dark) {
+        const apptheme::Tokens tk = apptheme::tokens(false);
+        const QColor tint = minor ? tk.accent : tk.danger;
+        return apptheme::blendOver(QColor(tint.red(), tint.green(), tint.blue(), minor ? 42 : 46), tk.surface);
+    }
     return apptheme::diffColor(
         minor ? apptheme::DiffColorRole::MinorDiff : apptheme::DiffColorRole::Different, dark);
 }
 
 QColor highContrastInlineFg(bool minor, bool dark)
 {
-    if (minor) return dark ? QColor(125, 211, 252) : QColor(29, 78, 216);
-    return dark ? QColor(255, 138, 138) : QColor(185, 28, 28);
+    const apptheme::Tokens tk = apptheme::tokens(dark);
+    if (minor) return dark ? tk.accentHover : tk.accentFill;
+    return tk.dangerText;
 }
 
 QVector<quint8> mapSourceEndingsToVisual(const TextPreviewEdit* preview,
@@ -382,11 +387,14 @@ void TextVisualHighlighter::setLineDetails(int row,
             const auto raw = textcompare::compareInlineText(dl, dr, options);
             const auto inl = diff.minor ? raw : textcompare::filterInlineByUnimportantRules(dl, dr, raw, options.ignorePatterns);
             const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+            const apptheme::Tokens tk = apptheme::tokens(dark);
             QTextCharFormat redFmt, blueFmt;
-            redFmt.setBackground(dark ? QColor(110, 38, 42) : QColor(255, 200, 204));
-            redFmt.setForeground(dark ? QColor(255, 210, 210) : QColor(150, 20, 25));
-            blueFmt.setBackground(dark ? QColor(30, 62, 108) : QColor(198, 226, 255));
-            blueFmt.setForeground(dark ? QColor(208, 232, 255) : QColor(18, 70, 145));
+            redFmt.setBackground(apptheme::blendOver(
+                QColor(tk.danger.red(), tk.danger.green(), tk.danger.blue(), dark ? 82 : 48), tk.surface));
+            redFmt.setForeground(tk.dangerText);
+            blueFmt.setBackground(apptheme::blendOver(
+                QColor(tk.accent.red(), tk.accent.green(), tk.accent.blue(), dark ? 80 : 42), tk.surface));
+            blueFmt.setForeground(dark ? tk.accentHover : tk.accentFill);
             const QTextBlock b0 = w_.detailAlignView->document()->findBlockByNumber(0);
             const QTextBlock b1 = w_.detailAlignView->document()->findBlockByNumber(1);
             const auto pushRanges = [&](const QTextBlock& blk, int pLen, const auto& ranges, const QTextCharFormat& fmt) {

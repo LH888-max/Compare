@@ -53,7 +53,6 @@ TableGridView::TableGridView(QWidget* parent)
 
     QWidget* actionBar = new QWidget(this);
     actionBar->setObjectName(QStringLiteral("tableGridActionBar"));
-    actionBar->setMaximumHeight(24);
     QHBoxLayout* actionLayout = new QHBoxLayout(actionBar);
     actionLayout->setContentsMargins(6, 1, 6, 1);
     actionLayout->setSpacing(4);

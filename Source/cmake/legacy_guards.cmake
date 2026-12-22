@@ -428,9 +428,7 @@ bfc_assert_guard_ratchet(
     HINT "Wrap Win32 mutex handles in RAII (e.g. ScopedNamedMutex) so early returns cannot leak handles."
 )
 
-file(GLOB_RECURSE BFC_NON_KIT_UI_SOURCE_FILES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.cpp")
+set(BFC_NON_KIT_UI_SOURCE_FILES ${BFC_ALL_UI_SOURCE_FILES})
 list(FILTER BFC_NON_KIT_UI_SOURCE_FILES EXCLUDE REGEX "/ui/kit/")
 
 set(BFC_REGEX_UI_FEATURE_QSETTINGS "QSettings")
@@ -767,4 +765,26 @@ bfc_assert_guard_ratchet(
     HINT "Restore removed require(...) assertions in T1 tests. Test assertion coverage may only grow, never shrink."
 )
 
-message(STATUS "A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(17/17)+Ratchet(20/20)+LineCeilings(0)+HeaderCeilings(0)+ClassAggregates(0 exemptions, 7 locked) architecture guards verified.")
+set(BFC_REGEX_UI_INLINE_STYLESHEET "setStyleSheet[ \t]*\\(")
+bfc_assert_guard_selftest("UI_Inline_SetStyleSheet" "${BFC_REGEX_UI_INLINE_STYLESHEET}" "${BFC_GUARD_SELFTEST_DIR}/ui_inline_stylesheet.txt")
+bfc_assert_guard_ratchet(
+    NAME "UI_Inline_SetStyleSheet"
+    FILES ${BFC_ALL_UI_SOURCE_FILES}
+    EXCLUDE apptheme.cpp comparewindow_events.cpp
+    REGEX "${BFC_REGEX_UI_INLINE_STYLESHEET}"
+    QUOTA 0
+    HINT "Migrate inline setStyleSheet(...) to global semantic roles in Source/ui/kit/apptheme_qss.cpp or L3 primitives (e.g. ColorSwatchWidget)."
+)
+
+set(BFC_REGEX_UI_RAW_BDIAG "Qt::BDiagPattern")
+bfc_assert_guard_selftest("UI_Raw_BDiagPattern" "${BFC_REGEX_UI_RAW_BDIAG}" "${BFC_GUARD_SELFTEST_DIR}/ui_bdiag_hatch.txt")
+bfc_assert_guard_ratchet(
+    NAME "UI_Raw_BDiagPattern"
+    FILES ${BFC_ALL_UI_SOURCE_FILES}
+    EXCLUDE apptheme.cpp
+    REGEX "${BFC_REGEX_UI_RAW_BDIAG}"
+    QUOTA 0
+    HINT "Replace raw Qt::BDiagPattern hatch brush with apptheme::missingHatchBrush(dark)."
+)
+
+message(STATUS "A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(19/19)+Ratchet(22/22)+LineCeilings(0)+HeaderCeilings(0)+ClassAggregates(0 exemptions, 7 locked) architecture guards verified.")

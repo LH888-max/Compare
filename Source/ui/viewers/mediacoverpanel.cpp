@@ -92,8 +92,12 @@ void MediaCoverPanel::setCovers(const mediacompare::CoverArtInfo& leftInfo,
 
     auto applyThumb = [](QLabel* label, const mediacompare::CoverArtInfo& info, const QImage& img) {
         if (info.present && !img.isNull()) {
-            label->setPixmap(QPixmap::fromImage(img).scaled(
-                label->size() - QSize(4, 4), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+            const qreal dpr = qMax(1.0, label->devicePixelRatioF());
+            const QSize targetLogical = label->size() - QSize(4, 4);
+            QPixmap pm = QPixmap::fromImage(img).scaled(
+                targetLogical * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            pm.setDevicePixelRatio(dpr);
+            label->setPixmap(pm);
             label->setText(QString());
         } else {
             label->setPixmap(QPixmap());

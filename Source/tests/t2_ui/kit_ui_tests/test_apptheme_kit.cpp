@@ -120,6 +120,15 @@ private slots:
                  "Light text.secondary on canvas must be >= 4.5:1");
         QVERIFY2(contrastRatio(dk.textSecondary, dk.canvas) >= 4.5,
                  "Dark text.secondary on canvas must be >= 4.5:1");
+        QVERIFY2(contrastRatio(QColor(Qt::white), lt.accentFill) >= 4.5,
+                 "Light primary button text on accentFill must be >= 4.5:1");
+        QVERIFY2(contrastRatio(dk.canvas, dk.accentFill) >= 4.5,
+                 "Dark primary button text on accentFill must be >= 4.5:1");
+        QVERIFY2(contrastRatio(QColor(Qt::white), lt.dangerText) >= 4.5,
+                 "Light cancel button text on dangerText must be >= 4.5:1");
+        QVERIFY2(contrastRatio(dk.canvas, dk.danger) >= 4.5,
+                 "Dark cancel button text on danger must be >= 4.5:1");
+        QVERIFY(apptheme::bookmarkColor(false) != apptheme::bookmarkColor(true));
 
         // Alpha-preserving CSS serialization & opaque blend for DWM
         QVERIFY(lt.border.alpha() < 255);
@@ -171,6 +180,7 @@ private slots:
             QVERIFY(qss.contains(QStringLiteral("QTreeView::branch")));
             QVERIFY(qss.contains(QStringLiteral("QFrame[frameShape=\"4\"]")));
             QVERIFY(qss.contains(QStringLiteral("QFrame#compareToast")));
+            QVERIFY(qss.contains(QStringLiteral("QToolButton[compactAction=\"true\"]")));
             QVERIFY(qss.contains(QStringLiteral("border-radius: 11px")));
             QVERIFY(qss.contains(QStringLiteral("rgba(")));
             QVERIFY(!qss.contains(QStringLiteral("{{")));

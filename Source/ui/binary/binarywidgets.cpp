@@ -39,7 +39,7 @@ QLineEdit* makeParamEdit(QWidget* parent, const QString& initial)
 {
     auto* edit = new QLineEdit(initial, parent);
     edit->setMaximumWidth(84);
-    edit->setFixedHeight(24);
+    edit->setMinimumHeight(24);
     return edit;
 }
 
@@ -95,7 +95,6 @@ void buildControls(QWidget* page, Controls* c)
     c->stopAtMaxCheck->setObjectName(QStringLiteral("stopAtMaxDifferences"));
     c->showAsciiCheck->setObjectName(QStringLiteral("binaryShowAscii"));
 
-    c->cancelButton->setFixedHeight(22);
     c->startButton->setObjectName(QStringLiteral("primaryButton"));
     c->cancelButton->setObjectName(QStringLiteral("cancelButton"));
     c->cancelButton->setProperty("dangerAction", true);
@@ -441,7 +440,7 @@ void buildLayout(QWidget* page, Controls* c)
     leftBadge->setBuddy(c->leftFileEdit);
     c->leftFileEdit->setObjectName(QStringLiteral("binaryLeftPath"));
     c->leftFileButton->setObjectName(QStringLiteral("binaryLeftBrowse"));
-    c->leftFileEdit->setFixedHeight(24);
+    c->leftFileEdit->setMinimumHeight(24);
     workflowux::configurePathField(leftBadge, c->leftFileEdit, c->leftFileButton, text("左侧二进制文件路径"));
     leftPathLayout->addWidget(leftBadge);
     leftPathLayout->addWidget(c->leftFileEdit, 1);
@@ -457,7 +456,7 @@ void buildLayout(QWidget* page, Controls* c)
     rightBadge->setBuddy(c->rightFileEdit);
     c->rightFileEdit->setObjectName(QStringLiteral("binaryRightPath"));
     c->rightFileButton->setObjectName(QStringLiteral("binaryRightBrowse"));
-    c->rightFileEdit->setFixedHeight(24);
+    c->rightFileEdit->setMinimumHeight(24);
     workflowux::configurePathField(rightBadge, c->rightFileEdit, c->rightFileButton, text("右侧二进制文件路径"));
     rightPathLayout->addWidget(rightBadge);
     rightPathLayout->addWidget(c->rightFileEdit, 1);
@@ -713,8 +712,7 @@ void applyThemeAndFont(Controls* c, int hexFontSizeOverride)
         c->legendCurrentLabel->setText(QStringLiteral("<span style='color:%1;'>■</span> ").arg(currentMarker.name()) + text("当前差异"));
     }
     if (c->legendBookmarkLabel) {
-        const bool darkBm = apptheme::isDark();
-        const QColor bmColor = darkBm ? QColor(168, 140, 238) : QColor(109, 75, 196);
+        const QColor bmColor = apptheme::bookmarkColor(apptheme::isDark());
         c->legendBookmarkLabel->setText(QStringLiteral("<span style='color:%1;'>◆</span> ").arg(bmColor.name()) + text("书签"));
     }
     const QFont f = hexFontSizeOverride >= 8 ? apptheme::monoFont(hexFontSizeOverride) : apptheme::monoFont();

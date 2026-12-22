@@ -328,28 +328,32 @@ int main(int argc, char* argv[])
 
     // v6.2.0-4b: Async subtree extraction from ArchiveCompareDialog
     {
-        auto buildTar = [](const QVector<QPair<QString, QByteArray>>& items) {
+        const auto buildTarWithDir = [&](const QVector<QPair<QString, QByteArray>>& entries) {
             QByteArray tar;
-            for (const auto& entry : items) {
+            auto appendEntry = [&](const QString& entryName, const QByteArray& body, char typeFlag) {
                 QByteArray header(512, '\0');
-                const QByteArray name = entry.first.toUtf8();
+                const QByteArray name = entryName.toUtf8();
                 header.replace(0, qMin(name.size(), 99), name.left(99));
-                header.replace(100, 8, QByteArray("0000644\0", 8));
+                header.replace(100, 8, QByteArray(typeFlag == '5' ? "0000755\0" : "0000644\0", 8));
                 header.replace(108, 8, QByteArray("0000000\0", 8));
                 header.replace(116, 8, QByteArray("0000000\0", 8));
-                header.replace(124, 12, QByteArray::number(entry.second.size(), 8).rightJustified(11, '0') + '\0');
+                header.replace(124, 12, QByteArray::number(body.size(), 8).rightJustified(11, '0') + '\0');
                 header.replace(136, 12, QByteArray("14500000000\0", 12));
                 header.replace(148, 8, QByteArray("        ", 8));
-                header[156] = '0';
+                header[156] = typeFlag;
                 header.replace(257, 6, QByteArray("ustar\0", 6));
                 header.replace(263, 2, QByteArray("00", 2));
                 quint32 sum = 0;
                 for (int i = 0; i < 512; ++i) sum += static_cast<unsigned char>(header[i]);
                 header.replace(148, 8, QByteArray::number(sum, 8).rightJustified(6, '0') + QByteArray("\0 ", 2));
                 tar += header;
-                tar += entry.second;
-                const int pad = (512 - (entry.second.size() % 512)) % 512;
+                tar += body;
+                const int pad = (512 - (body.size() % 512)) % 512;
                 if (pad > 0) tar += QByteArray(pad, '\0');
+            };
+            appendEntry(QStringLiteral("pkg/"), QByteArray(), '5');
+            for (const auto& entry : entries) {
+                appendEntry(entry.first, entry.second, '0');
             }
             tar += QByteArray(1024, '\0');
             return tar;
@@ -358,9 +362,9 @@ int main(int argc, char* argv[])
         const QString tarR = directory.filePath(QStringLiteral("ui_ext_right.tar"));
         QFile fL(tarL), fR(tarR);
         failures += !require(fL.open(QIODevice::WriteOnly)
-                                 && fL.write(buildTar({{QStringLiteral("pkg/x.txt"), "ui-hello"}})) > 0
+                                 && fL.write(buildTarWithDir({{QStringLiteral("pkg/x.txt"), "ui-hello"}})) > 0
                                  && fR.open(QIODevice::WriteOnly)
-                                 && fR.write(buildTar({{QStringLiteral("pkg/x.txt"), "ui-world"}})) > 0,
+                                 && fR.write(buildTarWithDir({{QStringLiteral("pkg/x.txt"), "ui-world"}})) > 0,
                              "UI extract TAR fixtures should be written");
         fL.close();
         fR.close();
@@ -400,8 +404,16 @@ int main(int argc, char* argv[])
         auto* tree = dialog.findChild<QTreeWidget*>(QStringLiteral("archiveTreeView"));
         failures += !require(expandBtn && collapseBtn && treeBtn && tree,
                              "archive expand/collapse buttons must exist");
+        filter->setCurrentIndex(0);
+        treeBtn->setChecked(true);
+        QApplication::processEvents();
+        failures += !require(tree->topLevelItemCount() > 0,
+                             "archive tree must populate directory nodes when showing all entries");
         if (expandBtn && collapseBtn && treeBtn && tree && tree->topLevelItemCount() > 0) {
-            treeBtn->setChecked(true);
+            failures += !require(tree->topLevelItem(0)->text(1) == QString::fromUtf8("含差异"),
+                                 "parent directory entry appearing before differing children must roll up to '含差异'");
+            failures += !require(tree->columnWidth(0) >= 260,
+                                 "archive tree path column must keep readable minimum width");
             expandBtn->click();
             failures += !require(tree->topLevelItem(0)->isExpanded(),
                                  "archive expand button must expand directory nodes");

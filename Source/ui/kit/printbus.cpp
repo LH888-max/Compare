@@ -303,11 +303,11 @@ QString buildTableHtml(const QString& title,
                            "tr:nth-child(even) td{background:%4;}"
                            ".meta{font-size:9pt;color:%5;margin-bottom:8px;}"
                            "</style></head><body><h1>")
-                .arg(tk.textPrimary.name(),
-                     borderRgb.name(),
-                     tk.sunken.name(),
-                     tk.canvas.name(),
-                     tk.textSecondary.name())
+                .arg(apptheme::toCssRgba(tk.textPrimary),
+                     apptheme::toCssRgba(borderRgb),
+                     apptheme::toCssRgba(tk.sunken),
+                     apptheme::toCssRgba(tk.canvas),
+                     apptheme::toCssRgba(tk.textSecondary))
         + esc(title) + QStringLiteral("</h1><div class=\"meta\">");
     for (const auto& kv : summary) {
         html += QStringLiteral("<div><b>") + esc(kv.first) + QStringLiteral("：</b>")

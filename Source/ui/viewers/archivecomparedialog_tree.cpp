@@ -28,6 +28,8 @@ void ArchiveCompareDialog::rebuildTreeView()
     const QString needle = quickFilterEdit_->text().trimmed();
     const int filter = filterCombo_->currentIndex();
     QHash<QString, QTreeWidgetItem*> folderNodes;
+    QHash<QString, bool> folderHasDiff;
+    QHash<QString, bool> folderExplicitStatus;
     QHash<QString, quint64> folderLeftBytes;
     QHash<QString, quint64> folderRightBytes;
     QHash<QString, int> folderItemCount;
@@ -61,8 +63,8 @@ void ArchiveCompareDialog::rebuildTreeView()
                 dirNode->setExpanded(true);
                 folderNodes.insert(accPath, dirNode);
             }
-            if (diff.status != archivecompare::Equal && dirNode->text(1).isEmpty()) {
-                dirNode->setText(1, text("含差异"));
+            if (diff.status != archivecompare::Equal) {
+                folderHasDiff[accPath] = true;
             }
             if (!entry.directory) {
                 if (diff.hasLeft) folderLeftBytes[accPath] += diff.left.uncompressedSize;
@@ -89,8 +91,10 @@ void ArchiveCompareDialog::rebuildTreeView()
                 dirNode->setData(0, Qt::UserRole, entry.path);
                 dirNode->setData(0, Qt::UserRole + 2, i);
             }
-            if (dirNode->text(1).isEmpty()) {
-                dirNode->setText(1, archivecompare::statusName(diff.status));
+            folderExplicitStatus[dirKey] = true;
+            dirNode->setText(1, archivecompare::statusName(diff.status));
+            if (diff.status != archivecompare::Equal) {
+                folderHasDiff[dirKey] = true;
             }
             dirNode->setText(5, timeText(diff.hasLeft, diff.left));
             dirNode->setText(6, timeText(diff.hasRight, diff.right));
@@ -154,7 +158,9 @@ void ArchiveCompareDialog::rebuildTreeView()
             node->setText(3, formatBytes(rb));
             node->setTextAlignment(3, Qt::AlignRight | Qt::AlignVCenter);
         }
-        if (node->text(1).isEmpty()) {
+        if (folderHasDiff.value(key, false)) {
+            node->setText(1, text("含差异"));
+        } else if (!folderExplicitStatus.value(key, false) || node->text(1).isEmpty()) {
             node->setText(1, text("相同"));
         }
         const int cnt = folderItemCount.value(key, 0);

@@ -11,10 +11,10 @@ jobs:
     runs-on: windows-2022
     env:
       QT_VERSION: 6.8.3
-      EXPECTED_LEGACY_GUARDS_SHA256: 2E8A6BC7D2586B5404A2E3035814720D5F6B386FE0ABE93E0AB0125640429EA5
-      EXPECTED_GATE_SCRIPT_SHA256: E2BA839015B37D9A62CA8FCB5153A5BA14C25E4052262845818113A31311F73A
-      EXPECTED_GUARD_SELFTEST_COUNT: '17'
-      EXPECTED_GUARD_SELFTEST_SHA256: 460946E903DF673909CC0DAC841E310BEE9963561E3C3FAB1D14732D179A8FA4
+      EXPECTED_LEGACY_GUARDS_SHA256: 3147EB6D2E040F040394E787FE8EF8E8ECA845363025F5F83A0386BC19B7E92E
+      EXPECTED_GATE_SCRIPT_SHA256: 43BCBA28830C0BF0457E40745926F5E4CD81A596CD55E66E7D6A54FBADF0590E
+      EXPECTED_GUARD_SELFTEST_COUNT: '19'
+      EXPECTED_GUARD_SELFTEST_SHA256: DE5BDDBFF25883ED1A0B2062BFBAE321643A66FEE6EF41E6000473B958A5ABE5
 
     steps:
       - name: Checkout repository
@@ -56,7 +56,7 @@ jobs:
           host: windows
           target: desktop
           arch: win64_msvc2022_64
-          modules: qt5compat qtimageformats qtshadertools
+          modules: qt5compat qtimageformats
           cache: true
           install-deps: 'false'
 
@@ -70,32 +70,8 @@ jobs:
         run: |
           choco install ninja -y --no-progress
 
-      - name: Run Gate (Guards + Inventory + Honesty + Report)
+      - name: Run Full Gate (Guards + Inventory + Honesty + Build + Parallel CTest + QmlLint)
         shell: pwsh
         run: |
           $qtRoot = if ($env:QT_ROOT_DIR) { $env:QT_ROOT_DIR } else { $env:Qt6_DIR }
-          pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Quick -BuildDir _build/ci-release -QtPrefix "$qtRoot" -OffscreenTests -ExpectedGuardsSha256 "$env:EXPECTED_LEGACY_GUARDS_SHA256" -ExpectedGateSha256 "$env:EXPECTED_GATE_SCRIPT_SHA256"
-
-      - name: Build (Release)
-        shell: pwsh
-        run: |
-          cmake --build _build/ci-release
-
-      - name: Run QmlLint
-        shell: pwsh
-        run: |
-          $qtRoot = if ($env:QT_ROOT_DIR) { $env:QT_ROOT_DIR } else { $env:Qt6_DIR }
-          $qmlFiles = Get-ChildItem -LiteralPath Source/compare_app -Filter '*.qml' -File | Sort-Object Name
-          foreach ($qf in $qmlFiles) {
-            & "$qtRoot\bin\qmllint.exe" $qf.FullName
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-
-      - name: Run CTest (offscreen)
-        shell: pwsh
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          $qtRoot = if ($env:QT_ROOT_DIR) { $env:QT_ROOT_DIR } else { $env:Qt6_DIR }
-          $env:PATH = "$qtRoot\bin;$env:PATH"
-          ctest --test-dir _build/ci-release --output-on-failure --timeout 300
+          pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Full -BuildDir _build/ci-release -QtPrefix "$qtRoot" -OffscreenTests -ExpectedGuardsSha256 "$env:EXPECTED_LEGACY_GUARDS_SHA256" -ExpectedGateSha256 "$env:EXPECTED_GATE_SCRIPT_SHA256"

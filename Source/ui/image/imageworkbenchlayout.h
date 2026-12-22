@@ -32,9 +32,12 @@ struct DiffWorkbenchWidgets {
     QLabel* zoomValueLabel = nullptr;
     QPushButton* fitButton = nullptr;
     QLabel* sizeMismatchBanner = nullptr;
+    QLabel* legendLabel = nullptr;
     QLabel* summaryLabel = nullptr;
     QListWidget* regionList = nullptr;
 };
+
+void updateLegendText(QLabel* legend);
 
 QComboBox* makeRotationCombo(const QString& objectName, QWidget* parent);
 

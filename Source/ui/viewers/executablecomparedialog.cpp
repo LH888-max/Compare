@@ -197,7 +197,7 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);
-        view->setColumnWidth(3, 68);
+        view->setColumnWidth(3, qMax(72, view->fontMetrics().horizontalAdvance(text("含差异")) + 24));
         connect(view, &QTableView::clicked, this, [this](const QModelIndex& idx) {
             if (idx.isValid() && model_->isGroupHeaderRow(idx.row())) {
                 model_->toggleGroupAtRow(idx.row());

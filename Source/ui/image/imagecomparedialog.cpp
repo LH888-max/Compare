@@ -335,6 +335,7 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     toleranceQuickSlider_ = wb.toleranceSlider; toleranceQuickValue_ = wb.toleranceValueLabel;
     zoomQuickSlider_ = wb.zoomSlider; zoomQuickValue_ = wb.zoomValueLabel;
     quickFitButton_ = wb.fitButton; sizeMismatchBanner_ = wb.sizeMismatchBanner;
+    legendLabel_ = wb.legendLabel;
     regionSummaryLabel_ = wb.summaryLabel; regionList_ = wb.regionList;
 
     auto* blendPane = new QWidget(this); blendPane->setObjectName(QStringLiteral("imageBlendPane"));
@@ -692,6 +693,13 @@ imagecompare::ImageCompareOptions ImageCompareDialog::currentOptions() const
     return opts;
 }
 
+void ImageCompareDialog::applyPreferences()
+{
+    workflowux::refreshPagePreferences(this);
+    imagecomparedialog_detail::updateLegendText(legendLabel_);
+    updateIgnoreColorBtn();
+}
+
 void ImageCompareDialog::updateIgnoreColorBtn()
 {
     if (!ignoreColorBtn_) return;
@@ -784,7 +792,7 @@ void ImageCompareDialog::comparisonCompleted(const ImageCompareRunner::ComparePa
         if (mm) sizeMismatchBanner_->setText(text("尺寸不一致：A %1×%2 ≠ B %3×%4").arg(r.widthA).arg(r.heightA).arg(r.widthB).arg(r.heightB));
     }
     if (regionSummaryLabel_) {
-        regionSummaryLabel_->setText(text("A：%1×%2  B：%3×%4\n差异像素：%5（%6%）\n最大通道差：%7  区域：%8 个")
+        regionSummaryLabel_->setText(text("A：%1×%2  B：%3×%4\n差异像素：%5（%6%）\n最大通道差：%7\n差异区域：%8 个")
             .arg(r.widthA).arg(r.heightA).arg(r.widthB).arg(r.heightB).arg(r.differingPixels)
             .arg(r.totalPixels > 0 ? r.differingPercent : 0.0, 0, 'f', 2).arg(r.maxChannelDifference).arg(r.differenceRegions.size()));
     }

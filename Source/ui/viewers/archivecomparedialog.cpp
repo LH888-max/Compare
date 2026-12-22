@@ -8,6 +8,7 @@
 #include "pairedresultview.h"
 #include "printbus.h"
 #include "responsivecommandbar.h"
+#include "smoothscroll.h"
 #include "workflowux.h"
 
 #include <QAbstractTableModel>
@@ -21,6 +22,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFontMetrics>
 #include <QGridLayout>
 #include <QHash>
 #include <QHeaderView>
@@ -164,15 +166,27 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
                                 text("右侧修改时间"), text("方法")});
     treeView_->setAlternatingRowColors(true);
     treeView_->setUniformRowHeights(true);
+    smoothscroll::install(treeView_);
+    const QFontMetrics archFm(treeView_->font());
+    const QFontMetrics archMonoFm(apptheme::monoFont(9));
+    const int archPathW = qBound(260, archFm.horizontalAdvance(text("compare_source_v650/Source/README.md")) + 24, 380);
+    const int archStatusW = qMax(76, archFm.horizontalAdvance(text("含差异")) + 20);
+    const int archSizeW = qMax(90, archMonoFm.horizontalAdvance(QStringLiteral("999.99 MB")) + 14);
+    const int archCompW = qMax(118, archMonoFm.horizontalAdvance(QStringLiteral("99.9 MB / 99.9 MB")) + 12);
+    const int archTimeW = qMax(168, archMonoFm.horizontalAdvance(QStringLiteral("2026-12-31 23:59:59")) + 16);
+    const int archMethodW = qMax(92, archFm.horizontalAdvance(text("Deflate / Store")) + 14);
+    treeView_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    treeView_->header()->setStretchLastSection(false);
     treeView_->header()->setSectionResizeMode(QHeaderView::Interactive);
-    treeView_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    treeView_->setColumnWidth(1, 76);
-    treeView_->setColumnWidth(2, 92);
-    treeView_->setColumnWidth(3, 92);
-    treeView_->setColumnWidth(4, 118);
-    treeView_->setColumnWidth(5, 158);
-    treeView_->setColumnWidth(6, 158);
-    treeView_->setColumnWidth(7, 92);
+    treeView_->header()->setSectionResizeMode(0, QHeaderView::Interactive);
+    treeView_->setColumnWidth(0, archPathW);
+    treeView_->setColumnWidth(1, archStatusW);
+    treeView_->setColumnWidth(2, archSizeW);
+    treeView_->setColumnWidth(3, archSizeW);
+    treeView_->setColumnWidth(4, archCompW);
+    treeView_->setColumnWidth(5, archTimeW);
+    treeView_->setColumnWidth(6, archTimeW);
+    treeView_->setColumnWidth(7, archMethodW);
     treeView_->setVisible(true);
     pairedResults_->setObjectName(QStringLiteral("archivePairedResults"));
     pairedResults_->setVisible(false);
@@ -243,21 +257,23 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     sessionAdvancedLayout->addWidget(timestampsCheck_);
     sessionAdvancedLayout->addStretch(1);
     sessionAdvancedRow->setVisible(false);
+    const int archCrcW = qMax(96, archMonoFm.horizontalAdvance(QStringLiteral("0xFFFFFFFF")) + 18);
+    const int archSingleMethodW = qMax(78, archFm.horizontalAdvance(text("Deflate")) + 18);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
         view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
-        view->setColumnWidth(0, 64);
+        view->setColumnWidth(0, archStatusW);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-        view->setColumnWidth(2, 82);
-        view->setColumnWidth(3, 82);
-        view->setColumnWidth(4, 82);
-        view->setColumnWidth(5, 82);
-        view->setColumnWidth(6, 134);
-        view->setColumnWidth(7, 134);
-        view->setColumnWidth(8, 92);
-        view->setColumnWidth(9, 92);
-        view->setColumnWidth(10, 76);
-        view->setColumnWidth(11, 76);
+        view->setColumnWidth(2, archSizeW);
+        view->setColumnWidth(3, archSizeW);
+        view->setColumnWidth(4, archSizeW);
+        view->setColumnWidth(5, archSizeW);
+        view->setColumnWidth(6, archTimeW);
+        view->setColumnWidth(7, archTimeW);
+        view->setColumnWidth(8, archCrcW);
+        view->setColumnWidth(9, archCrcW);
+        view->setColumnWidth(10, archSingleMethodW);
+        view->setColumnWidth(11, archSingleMethodW);
     }
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
@@ -277,7 +293,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     treeBarLayout->addWidget(expandAllButton_);
     treeBarLayout->addWidget(collapseAllButton_);
     treeBarLayout->addStretch(1);
-    treeBar->setFixedHeight(26);
+    treeBar->setMinimumHeight(26);
     sessionContentLayout->addWidget(pairedResults_);
     sessionContentLayout->addWidget(treeBar);
     sessionContentLayout->addWidget(treeView_);

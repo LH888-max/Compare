@@ -77,7 +77,9 @@ public:
                 }
                 painter->save();
                 painter->setClipRect(option.rect);
-                painter->setPen(dark ? QColor(148, 163, 184, 55) : QColor(148, 163, 184, 70));
+                QColor hatchPen = apptheme::tokens(dark).borderStrong;
+                hatchPen.setAlpha(dark ? 84 : 68);
+                painter->setPen(hatchPen);
                 for (int x = option.rect.left() - option.rect.height();
                      x < option.rect.right(); x += 10) {
                     painter->drawLine(x, option.rect.bottom(),
@@ -147,43 +149,40 @@ public:
         const int badgeKind = index.data(PairedResultView::BadgeRole).toInt();
         if (badgeKind > PairedResultView::NoBadge && !adjusted.text.isEmpty()) {
             const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
+            const apptheme::Tokens tk = apptheme::tokens(dark);
             QColor pillBg;
             QColor pillBorder;
-            QColor dotColor;
             QColor pillText;
             QString prefix = QString::fromUtf8("● ");
+            const auto tintPill = [&](const QColor& base, qreal bgAlpha, qreal borderAlpha) {
+                QColor b = base; b.setAlphaF(bgAlpha);
+                QColor br = base; br.setAlphaF(borderAlpha);
+                pillBg = apptheme::blendOver(b, tk.surface);
+                pillBorder = apptheme::blendOver(br, tk.surface);
+            };
             switch (badgeKind) {
             case PairedResultView::EqualBadge:
-                pillBg = dark ? QColor(34, 39, 50) : QColor(241, 245, 249);
-                pillBorder = dark ? QColor(56, 64, 80) : QColor(203, 213, 225);
-                dotColor = dark ? QColor(148, 163, 184) : QColor(100, 116, 139);
-                pillText = dark ? QColor(186, 198, 214) : QColor(71, 85, 105);
+                pillBg = tk.sunken;
+                pillBorder = apptheme::blendOver(tk.borderStrong, tk.surface);
+                pillText = tk.textSecondary;
                 prefix = QStringLiteral("= ");
                 break;
             case PairedResultView::LeftBadge:
-                pillBg = dark ? QColor(28, 52, 86) : QColor(219, 234, 254);
-                pillBorder = dark ? QColor(59, 108, 176) : QColor(147, 197, 253);
-                dotColor = dark ? QColor(96, 165, 250) : QColor(37, 99, 235);
-                pillText = dark ? QColor(191, 219, 254) : QColor(29, 78, 216);
+                tintPill(tk.accent, dark ? 0.24 : 0.14, dark ? 0.55 : 0.42);
+                pillText = dark ? tk.accentHover : tk.accentFill;
                 break;
             case PairedResultView::RightBadge:
-                pillBg = dark ? QColor(54, 38, 86) : QColor(243, 232, 255);
-                pillBorder = dark ? QColor(109, 76, 176) : QColor(216, 180, 254);
-                dotColor = dark ? QColor(192, 132, 252) : QColor(147, 51, 234);
-                pillText = dark ? QColor(233, 213, 255) : QColor(107, 33, 168);
+                tintPill(apptheme::bookmarkColor(dark), dark ? 0.24 : 0.14, dark ? 0.55 : 0.42);
+                pillText = dark ? apptheme::bookmarkColor(true).lighter(128) : apptheme::bookmarkColor(false).darker(115);
                 break;
             case PairedResultView::WarnBadge:
-                pillBg = dark ? QColor(74, 54, 20) : QColor(254, 243, 199);
-                pillBorder = dark ? QColor(146, 102, 28) : QColor(252, 211, 77);
-                dotColor = dark ? QColor(251, 191, 36) : QColor(217, 119, 6);
-                pillText = dark ? QColor(253, 230, 138) : QColor(146, 64, 14);
+                tintPill(tk.warning, dark ? 0.24 : 0.16, dark ? 0.58 : 0.46);
+                pillText = dark ? tk.warning.lighter(122) : tk.warning.darker(160);
                 break;
             case PairedResultView::DiffBadge:
             default:
-                pillBg = dark ? QColor(82, 32, 40) : QColor(254, 226, 226);
-                pillBorder = dark ? QColor(168, 62, 74) : QColor(252, 165, 165);
-                dotColor = dark ? QColor(248, 113, 113) : QColor(220, 38, 38);
-                pillText = dark ? QColor(254, 202, 202) : QColor(185, 28, 28);
+                tintPill(tk.danger, dark ? 0.24 : 0.14, dark ? 0.55 : 0.42);
+                pillText = tk.dangerText;
                 break;
             }
             const QRect pillRect = option.rect.adjusted(6, 3, -5, -3);
@@ -205,7 +204,6 @@ public:
                     prefix + adjusted.text, Qt::ElideRight, pillRect.width() - 8);
                 painter->setPen(pillText);
                 painter->drawText(pillRect.adjusted(4, 0, -4, 0), Qt::AlignCenter, label);
-                Q_UNUSED(dotColor);
                 painter->restore();
                 return;
             }
@@ -222,7 +220,9 @@ public:
         const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
         painter->save();
         painter->setClipRect(option.rect);
-        painter->setPen(dark ? QColor(148, 163, 184, 55) : QColor(148, 163, 184, 70));
+        QColor selHatchPen = apptheme::tokens(dark).borderStrong;
+        selHatchPen.setAlpha(dark ? 84 : 68);
+        painter->setPen(selHatchPen);
         for (int x = option.rect.left() - option.rect.height();
              x < option.rect.right(); x += 10) {
             painter->drawLine(x, option.rect.bottom(),

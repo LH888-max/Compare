@@ -362,7 +362,9 @@ void MergeCodeEdit::refreshViewportHighlights()
     }
 
     // 3. Manual anchor lines
-    const QColor anchorBg = dark ? QColor(20, 68, 82) : QColor(214, 244, 250);
+    const QColor anchorBg = apptheme::blendOver(
+        QColor(activeTk.success.red(), activeTk.success.green(), activeTk.success.blue(), dark ? 48 : 30),
+        activeTk.surface);
     for (int ln : anchorLines_) {
         if (ln < 0) continue;
         const QTextBlock b = doc->findBlockByNumber(ln);
@@ -380,8 +382,8 @@ void MergeCodeEdit::refreshViewportHighlights()
         sel.cursor = QTextCursor(doc);
         sel.cursor.setPosition(qMin(searchStartPos_, maxPos));
         sel.cursor.setPosition(qMin(searchEndPos_, maxPos), QTextCursor::KeepAnchor);
-        sel.format.setBackground(dark ? QColor(180, 120, 20) : QColor(253, 224, 71));
-        sel.format.setForeground(dark ? QColor(15, 23, 42) : QColor(15, 23, 42));
+        sel.format.setBackground(activeTk.warning);
+        sel.format.setForeground(dark ? activeTk.canvas : activeTk.textPrimary);
         selections.append(sel);
     }
 
@@ -416,8 +418,10 @@ void MergeCodeEdit::paintGutter(QPaintEvent* event)
     const QColor numColor = palette().color(QPalette::PlaceholderText);
     const QColor resolvedNumColor = numColor.isValid() ? numColor : palette().color(QPalette::Text);
     const QColor conflictColor = apptheme::diffColor(apptheme::DiffColorRole::Conflict, dark);
-    const QColor manualColor = dark ? QColor(148, 163, 184) : QColor(100, 116, 139);
-    const QColor trackColor = dark ? QColor(255, 255, 255, 16) : QColor(15, 23, 42, 16);
+    const apptheme::Tokens gutterTk = apptheme::tokens(dark);
+    const QColor manualColor = gutterTk.textSecondary;
+    QColor trackColor = gutterTk.borderStrong;
+    trackColor.setAlpha(dark ? 38 : 28);
 
     QFont badgeFont = font();
     badgeFont.setPointSize(qMax(6, badgeFont.pointSize() - 3));
@@ -468,15 +472,15 @@ void MergeCodeEdit::paintGutter(QPaintEvent* event)
                         fill = barColorFor(col, dark).lighter(dark ? 125 : 115);
                         lit = true;
                     } else if (!lit && meta.clickable && meta.sectionFirstLine && !baseDisabled) {
-                        fill = dark ? QColor(51, 65, 85) : QColor(226, 232, 240);
+                        fill = apptheme::blendOver(gutterTk.borderStrong, gutterTk.surface);
                     }
                     painter.fillRect(cell, fill);
                     if (meta.clickable && meta.sectionFirstLine && !baseDisabled) {
                         painter.setFont(badgeFont);
                         if (lit) {
-                            painter.setPen(QColor(255, 255, 255));
+                            painter.setPen(fill.lightnessF() > 0.45 ? gutterTk.textPrimary : QColor(Qt::white));
                         } else {
-                            painter.setPen(dark ? QColor(203, 213, 225) : QColor(51, 65, 85));
+                            painter.setPen(gutterTk.textPrimary);
                         }
                         const QString glyph = col == 0 ? QStringLiteral("L")
                             : (col == 1 ? QStringLiteral("B") : QStringLiteral("R"));

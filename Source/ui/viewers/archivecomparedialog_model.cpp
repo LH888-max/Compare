@@ -142,7 +142,7 @@ QVariant ArchiveResultModel::data(const QModelIndex& index, int role) const
             && (index.column() == 3 || index.column() == 5 || index.column() == 7
                 || index.column() == 9 || index.column() == 11);
         if (missingLeft || missingRight) {
-            return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
+            return apptheme::missingHatchBrush(dark);
         }
         if (difference.status == archivecompare::LeftOnly) {
             return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);

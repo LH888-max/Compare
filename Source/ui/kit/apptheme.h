@@ -163,6 +163,7 @@ QVariantMap themeTokensMap(bool dark = isDark());
 QColor blendOver(const QColor& fg, const QColor& bg);
 QString toCssRgba(const QColor& color);
 QBrush missingHatchBrush(bool dark = isDark());
+QColor bookmarkColor(bool dark = isDark());
 QColor accentColor(bool dark);
 QColor accentSoftColor(bool dark);
 QFont monoFont(int pointSize = -1);

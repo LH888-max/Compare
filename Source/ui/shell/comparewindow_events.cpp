@@ -5,6 +5,7 @@
 #include "folderchildnavigator.h"
 #include "helpdialog.h"
 #include "iworkflowpage.h"
+#include "preferencesbus.h"
 #include "sessiondefaults.h"
 #include "settingsdialog.h"
 #include "settingsstore.h"
@@ -75,7 +76,11 @@ QString CompareWindow::accentFgHex() const
     return hex;
 }
 QVariantMap CompareWindow::themeTokens() const { return apptheme::themeTokensMap(apptheme::isDark()); }
-void CompareWindow::setThemeMode(const QString& mode) { apptheme::setMode(apptheme::parseMode(mode)); applyStyle(); }
+void CompareWindow::setThemeMode(const QString& mode)
+{
+    apptheme::setMode(apptheme::parseMode(mode));
+    PreferencesBus::instance().notifyThemeChanged();
+}
 void CompareWindow::openCmdPalette() { showCmdPalette(); }
 void CompareWindow::showCmdPalette() { if (menuBinder_) menuBinder_->openCmdPalette(isOnWorkflowPage()); }
 bool CompareWindow::openStartupArguments(const QStringList& args) { return dropRouter_ && dropRouter_->openStartupArguments(args); }
@@ -723,8 +728,12 @@ void CompareWindow::applyStyle()
     const bool dark = apptheme::isDark();
     QPixmapCache::clear();
     apptheme::syncColorScheme(apptheme::currentMode());
-    if (qApp) qApp->setPalette(apptheme::buildPalette(dark));
-    setStyleSheet(apptheme::buildStyleSheet(dark));
+    const QString qss = apptheme::buildStyleSheet(dark);
+    if (qApp) {
+        qApp->setPalette(apptheme::buildPalette(dark));
+        qApp->setStyleSheet(qss);
+    }
+    setStyleSheet(qss);
     ensureNativeFrame();
     apptheme::refreshTopLevelFrames(dark);
     if (auto* nav = qobject_cast<QQuickWidget*>(workbenchPage_)) {

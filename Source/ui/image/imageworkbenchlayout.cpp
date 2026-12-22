@@ -57,6 +57,17 @@ QWidget* imagePane(const QString& title,
     return pane;
 }
 
+void updateLegendText(QLabel* legend)
+{
+    if (!legend) return;
+    const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
+    legend->setText(
+        text("<span style='white-space:nowrap;'><span style='color:%1;'>●</span>&nbsp;超容差</span> "
+             "<span style='white-space:nowrap;'><span style='color:%2;'>●</span>&nbsp;容差内</span> "
+             "<span style='white-space:nowrap;'><span style='color:%3;'>●</span>&nbsp;一致</span>")
+            .arg(tk.danger.name(), tk.accent.name(), tk.textMuted.name()));
+}
+
 QComboBox* makeRotationCombo(const QString& objectName, QWidget* parent)
 {
     auto* combo = new QComboBox(parent);
@@ -131,17 +142,13 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     out.fitButton->setProperty("compactAction", true);
     ctrlLayout->addWidget(out.fitButton);
 
-    const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
-    auto* legend = new QLabel(
-        text("<span style='white-space:nowrap;'><span style='color:%1;'>●</span>&nbsp;超容差</span> "
-             "<span style='white-space:nowrap;'><span style='color:%2;'>●</span>&nbsp;容差内</span> "
-             "<span style='white-space:nowrap;'><span style='color:%3;'>●</span>&nbsp;一致</span>")
-            .arg(tk.danger.name(), tk.accent.name(), tk.textMuted.name()),
-        leftControls);
+    auto* legend = new QLabel(leftControls);
     legend->setTextFormat(Qt::RichText);
     legend->setProperty("role", QStringLiteral("mutedHint"));
     legend->setWordWrap(true);
+    updateLegendText(legend);
     ctrlLayout->addWidget(legend);
+    out.legendLabel = legend;
     ctrlLayout->addStretch(1);
     leftControls->setMinimumHeight(0);
     leftControls->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);

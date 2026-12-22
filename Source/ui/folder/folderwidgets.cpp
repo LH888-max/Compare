@@ -44,7 +44,7 @@ QColor spineSymbolColor(int kind, bool dark)
     case FolderStatusSpine::LeftToRight:
         return tk.accent;
     case FolderStatusSpine::RightToLeft:
-        return dark ? QColor(191, 90, 242) : QColor(175, 82, 222);
+        return apptheme::bookmarkColor(dark);
     case FolderStatusSpine::ErrorOrDelete:
         return tk.warning;
     case FolderStatusSpine::Different:
@@ -304,7 +304,7 @@ FolderBreadcrumbBar::FolderBreadcrumbBar(QWidget* parent)
       trailHost_(new QWidget(this))
 {
     setObjectName(QStringLiteral("folderBreadcrumbBar"));
-    setFixedHeight(26);
+    setMinimumHeight(26);
 
     upButton_->setObjectName(QStringLiteral("folderBreadcrumbUp"));
     upButton_->setText(text("↑ 上级"));

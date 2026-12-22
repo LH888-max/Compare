@@ -756,7 +756,7 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     pal.focusEdge = pal.selectBorder;
     pal.focusEdge.setAlpha(140);
     pal.multiSelBg = QColor(tk.accent.red(), tk.accent.green(), tk.accent.blue(), dark ? 92 : 56);
-    pal.bookmarkColor = dark ? QColor(168, 140, 238) : QColor(109, 75, 196);
+    pal.bookmarkColor = apptheme::bookmarkColor(dark);
 
     // Column header bar (偏移 | 00 01 ... 0F | ASCII)
     painter.fillRect(QRect(0, 0, viewport()->width(), headerH), tk.canvas);

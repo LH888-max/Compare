@@ -66,7 +66,7 @@ public:
             if (equal) return QVariant();
             const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
             if ((index.column() == 1 && !hasLeft) || (index.column() == 2 && !hasRight)) {
-                return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
+                return apptheme::missingHatchBrush(dark);
             }
             if (hasLeft && !hasRight) {
                 return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);

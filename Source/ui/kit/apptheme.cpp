@@ -279,6 +279,12 @@ QBrush missingHatchBrush(bool dark)
                   Qt::BDiagPattern);
 }
 
+QColor bookmarkColor(bool dark)
+{
+    return dark ? QColor(QStringLiteral("#BF5AF2"))
+                : QColor(QStringLiteral("#7D5BD6"));
+}
+
 QString modeKey(Mode mode)
 {
     switch (mode) {
@@ -552,10 +558,10 @@ Tokens tokens(bool dark)
             : QColor(QStringLiteral("#007AFF"));
         tk.accentFill = useSystemAccent
             ? clampAccentContrast(sysAccent, false, true)
-            : QColor(QStringLiteral("#007AFF"));
+            : QColor(QStringLiteral("#0066D6"));
         tk.accentHover = useSystemAccent
             ? detail::blendColors(tk.accentFill, Qt::black, 0.14)
-            : QColor(QStringLiteral("#0066D6"));
+            : QColor(QStringLiteral("#0055B3"));
         tk.accentPressed = detail::blendColors(tk.accentFill, Qt::black, 0.24);
         tk.accentSoft = detail::blendColors(tk.surface, tk.accent, 0.11);
         tk.accentBorder = detail::blendColors(blendOver(tk.borderStrong, tk.surface), tk.accent, 0.45);
@@ -680,7 +686,6 @@ QFont monoFont(int pointSize)
 
 QPalette buildPalette(bool dark)
 {
-    clearThemeCache();
     const Tokens tk = tokens(dark);
     QPalette palette;
     palette.setColor(QPalette::Window, tk.canvas);
