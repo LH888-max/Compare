@@ -1,0 +1,12 @@
+<RCC>
+    <qresource prefix="/bfc_qss">
+        <file alias="check_white.svg">qss_icons/check_white.svg</file>
+        <file alias="check_indeterminate.svg">qss_icons/check_indeterminate.svg</file>
+        <file alias="chevron_down_light.svg">qss_icons/chevron_down_light.svg</file>
+        <file alias="chevron_down_dark.svg">qss_icons/chevron_down_dark.svg</file>
+        <file alias="chevron_up_light.svg">qss_icons/chevron_up_light.svg</file>
+        <file alias="chevron_up_dark.svg">qss_icons/chevron_up_dark.svg</file>
+        <file alias="chevron_right_light.svg">qss_icons/chevron_right_light.svg</file>
+        <file alias="chevron_right_dark.svg">qss_icons/chevron_right_dark.svg</file>
+    </qresource>
+</RCC>

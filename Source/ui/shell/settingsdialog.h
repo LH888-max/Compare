@@ -4,8 +4,10 @@
 #include <QDialog>
 #include <QVector>
 
+class ColorSwatchWidget;
 class QCheckBox;
 class QComboBox;
+class QEvent;
 class QKeySequenceEdit;
 class QLabel;
 class QLineEdit;
@@ -26,6 +28,10 @@ public:
 public slots:
     void accept() override;
 
+protected:
+    void changeEvent(QEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
     void saveAppearanceSettings();
     void saveFormatSettings();
@@ -37,6 +43,7 @@ private:
     bool previewPaletteDark() const;
     void refreshPaletteSwatches();
     void reloadFromPreferences();
+    void openPalettePicker(int index);
 
     QListWidget* navList_;
     QStackedWidget* pageStack_;
@@ -58,6 +65,7 @@ private:
     bool paletteDirtyLight_ = false;
     bool paletteDirtyDark_ = false;
     QVector<QPushButton*> paletteSwatches_;
+    QVector<ColorSwatchWidget*> paletteColorPreviews_;
     QTableWidget* shortcutTable_ = nullptr;
     QVector<QKeySequenceEdit*> shortcutEdits_;
     QVector<QString> shortcutIds_;

@@ -9,11 +9,13 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDialogButtonBox>
+#include <QEvent>
 #include <QFileDialog>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QPushButton>
 #include <QMessageBox>
+#include <QScrollBar>
 #include <QTabWidget>
 #include <QTextBrowser>
 #include <QVBoxLayout>
@@ -25,23 +27,42 @@ QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
+QColor withAlpha(QColor color, int alpha)
+{
+    color.setAlpha(alpha);
+    return color;
+}
+
+QString hexRgb(const QColor& color)
+{
+    return color.name(QColor::HexRgb);
+}
+
 QString pageHtml(const QString& title, const QString& introduction, const QString& body)
 {
-    const QString colors = apptheme::isDark()
-        ? text("body{background:#1e222a;color:#e6edf3;}"
-               "h1{color:#f0f6fc;}h2{color:#60cdff;border-color:#2d3440;}h3{color:#cbd5e1;}"
-               "code{background:#28303d;color:#e6edf3;}"
-               ".note{background:#1c2b3d;color:#d8ecff;border-color:#4cc2ff;}"
-               ".warn{background:#332814;color:#fde68a;border-color:#eab308;}"
-               "table,td{background:#1e222a;color:#e6edf3;border-color:#303846;}"
-               "th{background:#242a35;color:#e6edf3;border-color:#303846;}")
-        : text("body{background:#ffffff;color:#20252b;}"
-               "h1{color:#153a5b;}h2{color:#1d5683;border-color:#d8e1e8;}h3{color:#263f54;}"
-               "code{background:#eef2f5;color:#20252b;}"
-               ".note{background:#eef6fc;color:#20252b;border-color:#2f80b7;}"
-               ".warn{background:#fff6df;color:#20252b;border-color:#d79416;}"
-               "table,td{background:#ffffff;color:#20252b;border-color:#ccd6df;}"
-               "th{background:#edf3f7;color:#20252b;border-color:#ccd6df;}");
+    const bool dark = apptheme::isDark();
+    const apptheme::Tokens tk = apptheme::tokens(dark);
+    const QString canvas = hexRgb(tk.canvas);
+    const QString surface = hexRgb(tk.surface);
+    const QString sunken = hexRgb(tk.sunken);
+    const QString border = hexRgb(tk.borderOpaque);
+    const QString textPrimary = hexRgb(tk.textPrimary);
+    const QString textSecondary = hexRgb(tk.textSecondary);
+    const QString accent = hexRgb(tk.accent);
+    const QString noteBg = hexRgb(apptheme::blendOver(withAlpha(tk.accent, dark ? 42 : 24), tk.surface));
+    const QString warnBg = hexRgb(apptheme::blendOver(withAlpha(tk.warning, dark ? 46 : 32), tk.surface));
+    const QString warnBorder = hexRgb(tk.warning);
+
+    const QString colors = text(
+        "body{background:%1;color:%2;}"
+        "h1{color:%2;}h2{color:%3;border-color:%4;}h3{color:%5;}"
+        "code{background:%6;color:%2;}"
+        ".note{background:%7;color:%2;border-color:%3;}"
+        ".warn{background:%8;color:%2;border-color:%9;}"
+        "table,td{background:%10;color:%2;border-color:%4;}"
+        "th{background:%6;color:%2;border-color:%4;}")
+        .arg(canvas, textPrimary, accent, border, textSecondary,
+             sunken, noteBg, warnBg, warnBorder, surface);
     return text("<html><head><style>%1"
                 "body{font-family:'Microsoft YaHei UI','Segoe UI';font-size:10pt;line-height:1.55;margin:18px;}"
                 "h1{font-size:19pt;margin:0 0 8px 0;}"
@@ -147,15 +168,19 @@ HelpDialog::HelpDialog(Page page, QWidget* parent)
       tabs_(new QTabWidget(this))
 {
     setObjectName(QStringLiteral("helpDialog"));
+    setProperty("bfcThemeAware", true);
     setWindowTitle(text("帮助与关于 - Compare 对比大师"));
     resize(820, 560);
     setMinimumSize(640, 440);
     setAttribute(Qt::WA_DeleteOnClose);
 
     tabs_->setObjectName(QStringLiteral("helpTabs"));
-    tabs_->addTab(browser(quickStartHtml(), QStringLiteral("quickStartHelp"), tabs_), text("快速上手"));
-    tabs_->addTab(browser(shortcutsHtml(), QStringLiteral("shortcutsCliHelp"), tabs_), text("快捷键速查"));
-    tabs_->addTab(browser(softwareInformationHtml(), QStringLiteral("softwareInformation"), tabs_), text("关于"));
+    quickStartBrowser_ = browser(quickStartHtml(), QStringLiteral("quickStartHelp"), tabs_);
+    shortcutsBrowser_ = browser(shortcutsHtml(), QStringLiteral("shortcutsCliHelp"), tabs_);
+    aboutBrowser_ = browser(softwareInformationHtml(), QStringLiteral("softwareInformation"), tabs_);
+    tabs_->addTab(quickStartBrowser_, text("快速上手"));
+    tabs_->addTab(shortcutsBrowser_, text("快捷键速查"));
+    tabs_->addTab(aboutBrowser_, text("关于"));
     int tabIndex = 0;
     if (page == ShortcutsAndCliPage) tabIndex = 1;
     else if (page == SoftwareInformationPage) tabIndex = 2;
@@ -181,6 +206,27 @@ HelpDialog::HelpDialog(Page page, QWidget* parent)
     connect(copyButton, &QPushButton::clicked, this, &HelpDialog::copySoftwareInformation);
     connect(diagnosticButton, &QPushButton::clicked, this, &HelpDialog::saveDiagnosticReport);
     connect(closeButton, &QPushButton::clicked, this, &QDialog::close);
+}
+
+void HelpDialog::changeEvent(QEvent* event)
+{
+    QDialog::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange) {
+        refreshContent();
+    }
+}
+
+void HelpDialog::refreshContent()
+{
+    const auto updateBrowser = [](QTextBrowser* target, const QString& html) {
+        if (!target) return;
+        const int scrollPos = target->verticalScrollBar() ? target->verticalScrollBar()->value() : 0;
+        target->setHtml(html);
+        if (target->verticalScrollBar()) target->verticalScrollBar()->setValue(scrollPos);
+    };
+    updateBrowser(quickStartBrowser_, quickStartHtml());
+    updateBrowser(shortcutsBrowser_, shortcutsHtml());
+    updateBrowser(aboutBrowser_, softwareInformationHtml());
 }
 
 QString HelpDialog::softwareInformationText()

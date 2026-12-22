@@ -1,6 +1,11 @@
 #include "test_comparewindow.h"
 #include "settingsstore.h"
 
+#include <QDialogButtonBox>
+#include <QGraphicsDropShadowEffect>
+#include <QQuickWindow>
+#include <QScrollArea>
+
 void WindowTests::binaryProgress()
 {
     CompareWindow window;
@@ -236,6 +241,18 @@ void WindowTests::helpContent()
     QVERIFY(featureText.contains(QString::fromUtf8(".reg 注册表导出")));
     QVERIFY(featureText.contains(QString::fromUtf8("F5")));
     QVERIFY(featureText.contains(QString::fromUtf8("Ctrl+K")));
+    const QString lightHtml = quickStart->toHtml().toLower();
+    QVERIFY(!lightHtml.contains(QStringLiteral("#1e222a")));
+    QVERIFY(!lightHtml.contains(QStringLiteral("#153a5b")));
+    QVERIFY(!lightHtml.contains(QStringLiteral("#1d5683")));
+    window.setThemeMode(QStringLiteral("dark"));
+    QCoreApplication::processEvents();
+    const QString darkHtml = quickStart->toHtml().toLower();
+    QVERIFY(!darkHtml.contains(QStringLiteral("#1e222a")));
+    QVERIFY(!darkHtml.contains(QStringLiteral("#60cdff")));
+    QVERIFY(darkHtml.contains(apptheme::tokens(true).canvas.name(QColor::HexRgb).toLower()));
+    window.setThemeMode(QStringLiteral("light"));
+    QCoreApplication::processEvents();
     help->close();
     QCoreApplication::sendPostedEvents(help, QEvent::DeferredDelete);
 
@@ -310,9 +327,10 @@ void WindowTests::helpContent()
     QTRY_VERIFY(about != 0);
     information = about->findChild<QTextBrowser*>(QStringLiteral("softwareInformation"));
     QVERIFY(information != 0);
-    const QString lightThemeInformationHtml = information->toHtml();
-    QVERIFY(lightThemeInformationHtml.contains(QStringLiteral("#ffffff")));
-    QVERIFY(lightThemeInformationHtml.contains(QStringLiteral("#20252b")));
+    const QString lightThemeInformationHtml = information->toHtml().toLower();
+    QVERIFY(lightThemeInformationHtml.contains(apptheme::tokens(false).surface.name(QColor::HexRgb).toLower()));
+    QVERIFY(lightThemeInformationHtml.contains(apptheme::tokens(false).textPrimary.name(QColor::HexRgb).toLower()));
+    QVERIFY(!lightThemeInformationHtml.contains(QStringLiteral("#20252b")));
     QVERIFY(!lightThemeInformationHtml.contains(QStringLiteral("#20242b")));
     window.setThemeMode(QStringLiteral("system"));
 }
@@ -353,6 +371,42 @@ void WindowTests::settingsScope()
     QVERIFY(themeCombo != 0 && accentCombo != 0 && startupCombo != 0);
     QVERIFY(monoFamily != 0 && monoSize != 0 && fontPreview != 0);
     QCOMPARE(themeCombo->count(), 3);
+    for (int i = 0; i < themeCombo->count(); ++i) {
+        QVERIFY(!themeCombo->itemText(i).contains(QStringLiteral("Fluent"), Qt::CaseInsensitive));
+    }
+    for (int i = 0; i < pages->count(); ++i) {
+        auto* scroll = qobject_cast<QScrollArea*>(pages->widget(i));
+        QVERIFY2(scroll != nullptr, qPrintable(QStringLiteral("settings page %1 must be wrapped in QScrollArea").arg(i)));
+        QVERIFY(scroll->property("borderlessScroll").toBool());
+        QCOMPARE(scroll->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+    }
+    auto* buttonBox = dialog->findChild<QDialogButtonBox*>(QStringLiteral("settingsButtons"));
+    QVERIFY(buttonBox != nullptr);
+    QPushButton* saveBtn = buttonBox->button(QDialogButtonBox::Save);
+    QVERIFY(saveBtn != nullptr && saveBtn->property("primaryAction").toBool());
+    {
+        QCoreApplication::processEvents();
+        const QImage saveImg = saveBtn->grab().toImage();
+        const QColor px = saveImg.pixelColor(6, saveImg.height() / 2);
+        const QColor accentFill = apptheme::tokens(window.isDarkTheme()).accentFill;
+        QVERIFY2(qAbs(px.red() - accentFill.red()) < 35
+                     && qAbs(px.green() - accentFill.green()) < 35
+                     && qAbs(px.blue() - accentFill.blue()) < 35,
+                 qPrintable(QStringLiteral("Expected primaryAction save button fill near %1, got %2")
+                                .arg(accentFill.name(), px.name())));
+    }
+    auto* conflictLabel = dialog->findChild<QLabel*>(QStringLiteral("settingsShortcutConflictLabel"));
+    QVERIFY(conflictLabel != nullptr && conflictLabel->styleSheet().isEmpty());
+    QCOMPARE(conflictLabel->property("role").toString(), QStringLiteral("dangerText"));
+    QVERIFY(fontPreview->styleSheet().isEmpty());
+    QVERIFY(dialog->findChild<QWidget*>(QStringLiteral("settingsDiffColorPreview_0")) != nullptr);
+    for (int i = 0; i < 6; ++i) {
+        auto* swBtn = dialog->findChild<QPushButton*>(QStringLiteral("settingsDiffColor_%1").arg(i));
+        QVERIFY(swBtn != nullptr && swBtn->styleSheet().isEmpty());
+        QVERIFY(swBtn->property("hexSwatch").toBool());
+        QVERIFY2(swBtn->width() >= 96,
+                 qPrintable(QStringLiteral("Expected swatch button width >= 96, got %1").arg(swBtn->width())));
+    }
     QTableWidget* formatTable = dialog->findChild<QTableWidget*>(
         QStringLiteral("settingsFormatTable"));
     QCheckBox* archiveFormat = dialog->findChild<QCheckBox*>(
@@ -384,6 +438,18 @@ void WindowTests::settingsScope()
     archiveFormat->setChecked(false);
     dialog->accept();
     QTRY_VERIFY(window.isDarkTheme());
+    const QVariantMap darkTokens = window.themeTokens();
+    QCOMPARE(darkTokens.value(QStringLiteral("isDark")).toBool(), true);
+    QVERIFY(darkTokens.contains(QStringLiteral("canvas")));
+    QVERIFY(darkTokens.contains(QStringLiteral("surface")));
+    QVERIFY(darkTokens.contains(QStringLiteral("accent")));
+    QVERIFY(darkTokens.contains(QStringLiteral("danger")));
+    QVERIFY(darkTokens.contains(QStringLiteral("warning")));
+    QVERIFY(darkTokens.contains(QStringLiteral("success")));
+    if (auto* nav = window.findChild<QQuickWidget*>(QStringLiteral("workbenchPage"))) {
+        QVERIFY(nav->quickWindow() != nullptr);
+        QCOMPARE(nav->quickWindow()->color(), apptheme::tokens(true).canvas);
+    }
     QTRY_VERIFY(window.styleSheet().contains(
         apptheme::tokens(true).canvas.name(), Qt::CaseInsensitive));
     QSettings settings = settingsstore::open();
@@ -399,6 +465,11 @@ void WindowTests::settingsScope()
     QVERIFY(!archiveAction->isEnabled());
     QVERIFY(archiveAction->toolTip().contains(QString::fromUtf8("设置中禁用")));
     window.setThemeMode(QStringLiteral("system"));
+    QCoreApplication::processEvents();
+    if (auto* nav = window.findChild<QQuickWidget*>(QStringLiteral("workbenchPage"))) {
+        QVERIFY(nav->quickWindow() != nullptr);
+        QCOMPARE(nav->quickWindow()->color(), apptheme::tokens(apptheme::isDark()).canvas);
+    }
 }
 
 void WindowTests::commandPalette()
@@ -420,6 +491,19 @@ void WindowTests::commandPalette()
     QListWidget* list = palette->findChild<QListWidget*>(QStringLiteral("cmdPaletteList"));
     QVERIFY(search != nullptr && list != nullptr);
     QVERIFY(list->count() >= 12);
+    auto* card = palette->findChild<QFrame*>(QStringLiteral("cmdPaletteCard"));
+    QVERIFY(card != nullptr && card->styleSheet().isEmpty());
+    QVERIFY(qobject_cast<QGraphicsDropShadowEffect*>(card->graphicsEffect()) != nullptr);
+    QVERIFY(palette->layout() != nullptr && palette->layout()->contentsMargins().bottom() >= 12);
+    QCOMPARE(palette->windowOpacity(), 1.0);
+    bool foundHintRole = false;
+    for (QLabel* lbl : card->findChildren<QLabel*>()) {
+        if (lbl->property("role").toString() == QStringLiteral("mutedHint")) {
+            QVERIFY(lbl->styleSheet().isEmpty());
+            foundHintRole = true;
+        }
+    }
+    QVERIFY(foundHintRole);
     QTest::keyClick(search, Qt::Key_Escape);
     QTRY_VERIFY(window.findChild<QDialog*>(QStringLiteral("cmdPaletteDialog")) == nullptr);
 

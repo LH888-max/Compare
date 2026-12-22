@@ -38,6 +38,10 @@ QFrame* makeCard(const QString& title, QWidget* parent, QVBoxLayout** outLayout)
         QLabel* header = new QLabel(title, card);
         header->setProperty("paneHeader", true);
         layout->addWidget(header);
+        QFrame* divider = new QFrame(card);
+        divider->setFrameShape(QFrame::HLine);
+        divider->setFrameShadow(QFrame::Plain);
+        layout->addWidget(divider);
     }
     if (outLayout) {
         *outLayout = layout;

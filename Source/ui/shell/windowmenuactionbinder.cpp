@@ -490,25 +490,13 @@ void WindowMenuActionBinder::updateActiveSessionMenuState(bool onWorkbench,
     }
 }
 
-void WindowMenuActionBinder::setViewActions(const QString& workflowId, QWidget* page)
+void WindowMenuActionBinder::setViewActions(const QString& /*workflowId*/, QWidget* page)
 {
     if (!viewRecompareAction_) return;
-    const bool ordinaryTwoFileView = workflowId == QLatin1String("folder")
-        || workflowId == QLatin1String("foldersync")
-        || workflowId == QLatin1String("text")
-        || workflowId == QLatin1String("image")
-        || workflowId == QLatin1String("archive")
-        || workflowId == QLatin1String("table")
-        || workflowId == QLatin1String("executable")
-        || workflowId == QLatin1String("media")
-        || workflowId == QLatin1String("registry");
-    viewRecompareAction_->setVisible(ordinaryTwoFileView);
-    if (!ordinaryTwoFileView || !page) {
-        viewRecompareAction_->setEnabled(false);
-        return;
-    }
     auto* wf = dynamic_cast<IWorkflowPage*>(page);
-    viewRecompareAction_->setEnabled(wf && wf->canRecompare());
+    const bool supportsViewRecompare = wf && wf->supportsMenuRecompare();
+    viewRecompareAction_->setVisible(supportsViewRecompare);
+    viewRecompareAction_->setEnabled(supportsViewRecompare && wf->canRecompare());
 }
 
 void WindowMenuActionBinder::applyPreferences()

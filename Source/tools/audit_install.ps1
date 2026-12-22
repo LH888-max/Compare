@@ -5,11 +5,34 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$RuntimeDir,
 
-    [string]$QtRoot = 'C:\Qt\6.8.3\msvc2022_64',
+    [string]$QtRoot = '',
     [string]$Dumpbin = ''
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($QtRoot)) {
+    $qtCandidates = [System.Collections.Generic.List[string]]::new()
+    if (-not [string]::IsNullOrWhiteSpace($env:Qt6_DIR)) { $qtCandidates.Add($env:Qt6_DIR.Trim()) }
+    if (-not [string]::IsNullOrWhiteSpace($env:CMAKE_PREFIX_PATH)) {
+        foreach ($entry in ($env:CMAKE_PREFIX_PATH -split ';')) {
+            if (-not [string]::IsNullOrWhiteSpace($entry)) { $qtCandidates.Add($entry.Trim()) }
+        }
+    }
+    foreach ($base in @('C:\Qt', 'D:\Qt', 'E:\Qt')) {
+        if (Test-Path -LiteralPath $base) {
+            Get-ChildItem -LiteralPath $base -Directory -Filter '6.8*' -ErrorAction SilentlyContinue |
+                Sort-Object Name -Descending |
+                ForEach-Object { Join-Path $_.FullName 'msvc2022_64' } |
+                Where-Object { Test-Path -LiteralPath (Join-Path $_ 'bin\Qt6Core.dll') } |
+                ForEach-Object { $qtCandidates.Add($_) }
+        }
+    }
+    $QtRoot = $qtCandidates | Select-Object -Unique | Where-Object { Test-Path -LiteralPath (Join-Path $_ 'bin\Qt6Core.dll') } | Select-Object -First 1
+}
+if ([string]::IsNullOrWhiteSpace($QtRoot)) {
+    throw '未找到 Qt 6.8.x 路径，请通过 -QtRoot、$env:Qt6_DIR 或 $env:CMAKE_PREFIX_PATH 指定。'
+}
 
 if ([string]::IsNullOrWhiteSpace($Dumpbin)) {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
@@ -70,6 +93,8 @@ $requiredFiles = @(
     'ucrtbase.dll',
     'plugins\platforms\qwindows.dll',
     'plugins\styles\qmodernwindowsstyle.dll',
+    'plugins\imageformats\qsvg.dll',
+    'plugins\iconengines\qsvgicon.dll',
     'qml\QtQuick\qtquick2plugin.dll',
     'qml\QtQml\qmlplugin.dll'
 )

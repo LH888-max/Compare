@@ -1,0 +1,74 @@
+{
+  "batch": "v7.3.0-2",
+  "guard": "UI_Style_Unification_v7_3",
+  "description": "v7.3.0 全仓视觉统一、三层样式解耦与 Apple 风格重塑盘点清单（含局部 setStyleSheet、斜线画刷、深色标题栏钩子、QML、HTML 报告、字体/DPR 与 kit 底座升级）。",
+  "items": [
+    { "id": "kit-apptheme-split", "file": "ui/kit/apptheme.cpp", "status": "converted", "old": "993-line monolithic apptheme.cpp (Slate tokens, QSS, Win32 DWM)", "new": "Split into apptheme.cpp + apptheme_qss.cpp + apptheme_win.cpp + apptheme_internal.h with Apple HIG tokens and Qt 6.8 applyApplicationStyle" },
+    { "id": "kit-icons-fallback", "file": "ui/kit/apptheme_icons.cpp", "status": "converted", "old": "Hardcoded #dce3ec / #2c3440 fallback icon colors", "new": "apptheme::tokens(isDark()).textPrimary" },
+    { "id": "kit-pairedresult-ss-left", "file": "ui/kit/pairedresultview.cpp", "status": "converted", "old": "leftTitle_->setStyleSheet(\"font-weight: 600;\")", "new": "leftTitle_->setProperty(\"paneHeader\", true) + apptheme_qss.cpp" },
+    { "id": "kit-pairedresult-ss-right", "file": "ui/kit/pairedresultview.cpp", "status": "converted", "old": "rightTitle_->setStyleSheet(\"font-weight: 600;\")", "new": "rightTitle_->setProperty(\"paneHeader\", true) + apptheme_qss.cpp" },
+    { "id": "kit-pairedresult-hatch", "file": "ui/kit/pairedresultview.cpp", "status": "converted", "old": "QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern)", "new": "apptheme::missingHatchBrush(dark)" },
+    { "id": "kit-pairedresult-overview", "file": "ui/kit/pairedresultview_overview.h", "status": "converted", "old": "Hardcoded fallbackDiff QColor(248,113,113)/QColor(239,68,68)", "new": "apptheme::tokens(dark).danger + bfcThemeAware property" },
+    { "id": "kit-toast-ss", "file": "ui/kit/toastwidget.cpp", "status": "converted", "old": "setStyleSheet(\"QFrame#compareToast { ... }\")", "new": "Global QSS QFrame#compareToast selector in apptheme_qss.cpp + theme-reactive close icon" },
+    { "id": "kit-dropoverlay-colors", "file": "ui/kit/dropoverlay.cpp", "status": "converted", "old": "Hardcoded Slate scrim QColor(12,15,22,148)/QColor(248,250,252,168)", "new": "apptheme::tokens(dark) derived scrim and border tokens" },
+    { "id": "kit-diffoverview-colors", "file": "ui/kit/diffoverviewwidget.cpp", "status": "converted", "old": "Hardcoded QColor(239,68,68) / QColor(30,95,190) marker", "new": "apptheme::tokens(dark).danger / accent + bfcThemeAware property" },
+    { "id": "kit-titlebar-colors", "file": "ui/kit/titlebar.cpp", "status": "converted", "old": "Hardcoded caption hover Slate rgba(15,23,42,12/22) and close red", "new": "apptheme::tokens(dark) border/danger tokens" },
+    { "id": "kit-printbus-css", "file": "ui/kit/printbus.cpp", "status": "converted", "old": "Old Slate HTML/PDF colors (#1e293b/#0f172a/#cbd5e1/#f1f5f9/#f8fafc/#475569)", "new": "apptheme::tokens(false) derived print CSS & image report palette" },
+    { "id": "kit-smoothscroll-trackpad", "file": "ui/kit/smoothscroll.cpp", "status": "converted", "old": "Fixed 8ms timer + 0.26 factor + angleDelta only", "new": "pixelDelta() high-precision trackpad passthrough + QElapsedTimer frame-rate independent damping" },
+    { "id": "kit-workflowux-refresh", "file": "ui/kit/workflowux.cpp", "status": "converted", "old": "refreshPagePreferences only updated pairedDifferenceOverview; setStatusBar hard-capped at 28px", "new": "refreshPagePreferences updates all bfcThemeAware widgets; setStatusBar lifts 28px hard cap for larger font metrics while keeping default <=28px" },
+    { "id": "kit-responsivebar-dynamic", "file": "ui/kit/responsivecommandbar.cpp", "status": "converted", "old": "Static width threshold collapse only", "new": "Dynamic child sizeHint()-aware overflow fallback preserving modeForWidth() contract" },
+    { "id": "kit-main-applystyle", "file": "compare_app/main.cpp", "status": "converted", "old": "Only called workflowux::configureApplicationFont(app)", "new": "Calls apptheme::applyApplicationStyle(app) (Fusion + shortcuts + Qt 6.8 colorScheme + dialog hook)" },
+    { "id": "kit-testapp-applystyle", "file": "test_support/bfc_ui_test_support.cpp", "status": "converted", "old": "Manual configureApplicationFont + buildPalette + buildStyleSheet", "new": "apptheme::applyApplicationStyle(app) shared single entry" },
+
+    { "id": "dlg-frame-folderalign", "file": "ui/folder/folderalignoverridedialog.cpp", "status": "converted", "old": "Missing apptheme::applyWindowFrame in dark mode", "new": "Global top-level QDialog dark frame hook in apptheme::installDialogFrameHook()" },
+    { "id": "dlg-frame-folderrename", "file": "ui/folder/folderbatchrenamedialog.cpp", "status": "converted", "old": "Missing apptheme::applyWindowFrame in dark mode", "new": "Global top-level QDialog dark frame hook in apptheme::installDialogFrameHook()" },
+    { "id": "dlg-frame-foldertouch", "file": "ui/folder/foldertouchdialog.cpp", "status": "converted", "old": "Missing apptheme::applyWindowFrame in dark mode", "new": "Global top-level QDialog dark frame hook in apptheme::installDialogFrameHook()" },
+    { "id": "dlg-frame-extconv", "file": "ui/text/externalconverterdialog.cpp", "status": "converted", "old": "Missing apptheme::applyWindowFrame in dark mode", "new": "Global top-level QDialog dark frame hook in apptheme::installDialogFrameHook()" },
+    { "id": "dlg-frame-textpatch", "file": "ui/text/textpatchdialog.cpp", "status": "converted", "old": "Missing apptheme::applyWindowFrame in dark mode", "new": "Global top-level QDialog dark frame hook in apptheme::installDialogFrameHook()" },
+    { "id": "dlg-frame-textrules", "file": "ui/text/textrulepresetsdialog.cpp", "status": "converted", "old": "Missing apptheme::applyWindowFrame in dark mode", "new": "Global top-level QDialog dark frame hook in apptheme::installDialogFrameHook()" },
+
+    { "id": "shell-cmdpalette-ss", "file": "ui/shell/cmdpalette.cpp", "status": "converted", "old": "2 inline setStyleSheet calls and hardcoded 11px hint font", "new": "Global QFrame#cmdPaletteCard (12px radius) + mutedHint role + unclipped QGraphicsDropShadowEffect + offscreen-safe opacity animation" },
+    { "id": "shell-settings-ss", "file": "ui/shell/settingsdialog.cpp", "status": "converted", "old": "4 inline setStyleSheet calls (keyCap/conflict/fontPreview/swatch), Fluent labels, bright pink conflict row", "new": "Global role QSS, ColorSwatchWidget previews, document defaultFont preview, borderless QScrollArea wrappers, primaryAction Save CTA, theme-aware conflict row" },
+    { "id": "shell-help-css", "file": "ui/shell/helpdialog.cpp", "status": "converted", "old": "Hardcoded Slate/GitHub/Fluent light & dark HTML CSS", "new": "Dynamic apptheme::tokens()/blendOver() CSS with live PaletteChange refresh" },
+    { "id": "shell-comparewindow-events", "file": "ui/shell/comparewindow_events.cpp", "status": "converted", "old": "Missing themeTokens Q_PROPERTY, transparent QQuickWidget clearColor, hardcoded workflowId exclusions", "new": "themeTokens Q_PROPERTY, synced QQuickWidget clearColor, syncColorScheme/refreshTopLevelFrames/bfcThemeAware broadcast, IWorkflowPage::supportsMenuRecompare()" },
+
+    { "id": "qml-modern-nav", "file": "compare_app/ModernNavigation.qml", "status": "deferred", "delete_in": "v7.3.0-3", "reason": "Replace hardcoded Slate palette with workspace.themeTokens and pure QML micro-animations in v7.3.0-3" },
+    { "id": "qml-session-rail", "file": "compare_app/HomeSessionRail.qml", "status": "deferred", "delete_in": "v7.3.0-3", "reason": "Replace hardcoded colors, radius 5/7, margins 14 and 10px font sizes with themeTokens in v7.3.0-3" },
+    { "id": "qml-session-detail", "file": "compare_app/HomeSessionDetailCard.qml", "status": "deferred", "delete_in": "v7.3.0-3", "reason": "Replace hardcoded colors, radius 5/7, margins 14 and 10px font sizes with themeTokens in v7.3.0-3" },
+    { "id": "qml-drop-zone", "file": "compare_app/HomeDropZone.qml", "status": "deferred", "delete_in": "v7.3.0-3", "reason": "Replace hardcoded Slate colors with themeTokens and add border/color Behavior in v7.3.0-3" },
+
+    { "id": "text-menubar-ss", "file": "ui/text/textcomparemenubar.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "1 inline setStyleSheet migrating to semantic QSS role in v7.3.0-4" },
+    { "id": "text-widgets-ss", "file": "ui/text/textcomparewidgets.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "7 inline setStyleSheet calls and old QColors (keep <=1200 lines & headerHeight==128) in v7.3.0-4" },
+    { "id": "text-preview-ss", "file": "ui/text/textpreviewedit.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "2 inline setStyleSheet calls migrating to semantic QSS role in v7.3.0-4" },
+    { "id": "text-tree-ss", "file": "ui/text/structuredtreepanel.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "2 inline setStyleSheet calls migrating to semantic QSS role in v7.3.0-4" },
+    { "id": "text-align-hatch", "file": "ui/text/textaligncontroller.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "Qt::BDiagPattern missing hatch brush migrating to apptheme::missingHatchBrush() in v7.3.0-4" },
+    { "id": "text-highlighter-hatch", "file": "ui/text/textvisualhighlighter.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "Qt::BDiagPattern missing hatch brush and old QColor migrating in v7.3.0-4" },
+    { "id": "text-patch-font", "file": "ui/text/textpatchdialog.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "2 hardcoded QFont(\"Consolas\") migrating to apptheme::monoFont() in v7.3.0-4" },
+
+    { "id": "folder-sync-ss", "file": "ui/folder/foldersyncpanel.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "1 inline setStyleSheet + setUniformRowHeights(true) in v7.3.0-4" },
+    { "id": "folder-model-hatch-1", "file": "ui/folder/folderresultmodel.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "2 Qt::BDiagPattern missing hatch brushes and old QColors migrating in v7.3.0-4" },
+    { "id": "folder-widgets-colors", "file": "ui/folder/folderwidgets.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "Legacy Slate QColor cleanup in v7.3.0-4" },
+    { "id": "folder-merge-colors", "file": "ui/folder/foldermergedialog_ops.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "Legacy Slate QColor cleanup and smoothscroll in v7.3.0-4" },
+
+    { "id": "table-gridview-ss", "file": "ui/table/tablegridview.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "2 inline setStyleSheet calls migrating to semantic QSS roles in v7.3.0-4" },
+    { "id": "table-gridmodel-hatch", "file": "ui/table/tablegridmodel.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "Qt::BDiagPattern missing hatch brush and Tailwind QColor cleanup in v7.3.0-4" },
+    { "id": "table-resultmodel-hatch", "file": "ui/table/tableresultmodel.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "Qt::BDiagPattern missing hatch brush and Tailwind QColor cleanup in v7.3.0-4" },
+    { "id": "table-helpers-dpr", "file": "ui/table/tablehelpers.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "Hardcoded DPR 2.0 icon rendering and old QColor cleanup in v7.3.0-4" },
+
+    { "id": "binary-inspector-ss", "file": "ui/binary/hexinspectorbar.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "1 inline setStyleSheet migrating to paneHeader QSS role in v7.3.0-4" },
+    { "id": "binary-searchbar-ss", "file": "ui/binary/hexsearchbar.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "2 inline setStyleSheet calls migrating to dangerText semantic role in v7.3.0-4" },
+    { "id": "binary-hexview-colors", "file": "ui/binary/hexviewwidget.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "Legacy Slate QColor cleanup in v7.3.0-4" },
+
+    { "id": "image-viewport-ss", "file": "ui/image/imageviewportcontroller.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "4 inline setStyleSheet calls (mouse-move hot path) migrating to ColorSwatchWidget in v7.3.0-4" },
+    { "id": "image-layout-ss", "file": "ui/image/imageworkbenchlayout.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "3 inline setStyleSheet calls (11px/banner/rich legend) migrating to semantic QSS roles in v7.3.0-4" },
+    { "id": "image-dialog-dpr", "file": "ui/image/imagecomparedialog.cpp", "status": "deferred", "delete_in": "v7.3.0-4", "reason": "1x icon rendering and 20px fixed bar cleanup in v7.3.0-4" },
+
+    { "id": "viewers-archive-hatch", "file": "ui/viewers/archivecomparedialog_model.cpp", "status": "deferred", "delete_in": "v7.3.0-5", "reason": "Qt::BDiagPattern missing hatch brush migrating to apptheme::missingHatchBrush() in v7.3.0-5" },
+    { "id": "viewers-exec-hatch", "file": "ui/viewers/executablecomparedialog_model.cpp", "status": "deferred", "delete_in": "v7.3.0-5", "reason": "Qt::BDiagPattern missing hatch brush and Slate QColor cleanup in v7.3.0-5" },
+    { "id": "viewers-media-hatch", "file": "ui/viewers/mediacomparedialog_model.h", "status": "deferred", "delete_in": "v7.3.0-5", "reason": "Qt::BDiagPattern missing hatch brush migrating to apptheme::missingHatchBrush() in v7.3.0-5" },
+    { "id": "viewers-reg-hatch", "file": "ui/viewers/registrycomparedialog_model.cpp", "status": "deferred", "delete_in": "v7.3.0-5", "reason": "Qt::BDiagPattern missing hatch brush migrating to apptheme::missingHatchBrush() in v7.3.0-5" },
+
+    { "id": "core-htmlreport2-css", "file": "src/htmlreport2.cpp", "status": "deferred", "delete_in": "v7.3.0-5", "reason": "Headless A5-isolated HTML report CSS palette sync to Apple light/dark tokens in v7.3.0-5" },
+    { "id": "core-commandline-css", "file": "src/commandline.cpp", "status": "deferred", "delete_in": "v7.3.0-5", "reason": "Headless A5-isolated CLI HTML report CSS palette sync in v7.3.0-5" }
+  ]
+}

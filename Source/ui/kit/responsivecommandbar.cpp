@@ -27,6 +27,7 @@ struct ResponsiveCommandBar::Item {
     QString overflowText;
     QString compactText;
     QAction* overflowAction;
+    int requestedMinWidth = 0;
 };
 
 struct ResponsiveCommandBar::AuxiliaryItem {
@@ -75,6 +76,7 @@ void ResponsiveCommandBar::addButton(QAbstractButton* button, Priority priority,
     item->fullText = button->text();
     item->overflowText = button->toolTip().isEmpty() ? button->text() : button->toolTip();
     item->compactText = compactText;
+    item->requestedMinWidth = button->minimumWidth();
     item->overflowAction = new QAction(item->overflowText, overflowMenu_);
     item->overflowAction->setCheckable(button->isCheckable());
     overflowMenu_->addAction(item->overflowAction);
@@ -167,13 +169,8 @@ void ResponsiveCommandBar::showEvent(QShowEvent* event)
 void ResponsiveCommandBar::syncOverflowActions()
 {
     for (Item* item : items_) {
-        const bool buttonVisible = item->priority == Essential
-            || (item->priority == Secondary
-                && currentMode_ != QStringLiteral("overflow"))
-            || (item->priority == WideOnly
-                && currentMode_ == QStringLiteral("wide"));
         item->overflowAction->setEnabled(item->button->isEnabled());
-        item->overflowAction->setVisible(!buttonVisible);
+        item->overflowAction->setVisible(item->button->isHidden());
         if (item->button->isCheckable()) {
             item->overflowAction->setChecked(item->button->isChecked());
         }
@@ -220,6 +217,72 @@ void ResponsiveCommandBar::updateMode()
             || (item->priority == WideOnly && mode == QStringLiteral("wide"));
         item->widget->setVisible(visible);
     }
+
+    // Dynamic sizeHint()-aware overflow fallback when real child widths exceed the bar.
+    const int availWidth = width();
+    if (availWidth > 0) {
+        const auto effectiveWidth = [](QWidget* w, int requestedMinW) {
+            if (!w) return 0;
+            if (requestedMinW > 0) {
+                return requestedMinW;
+            }
+            const auto policy = w->sizePolicy().horizontalPolicy();
+            if (policy == QSizePolicy::Fixed) {
+                return w->sizeHint().width();
+            }
+            return w->minimumSizeHint().width();
+        };
+        const auto computeNeeded = [this, &effectiveWidth](bool includeOverflowBtn) {
+            const QMargins m = layout_->contentsMargins();
+            const int spacing = qMax(0, layout_->spacing());
+            int total = m.left() + m.right();
+            int count = 0;
+            for (const Item* item : items_) {
+                if (item->button && !item->button->isHidden()) {
+                    total += effectiveWidth(item->button, item->requestedMinWidth);
+                    ++count;
+                }
+            }
+            for (const AuxiliaryItem* item : auxiliaryItems_) {
+                if (item->widget && !item->widget->isHidden()) {
+                    total += effectiveWidth(item->widget, 0);
+                    ++count;
+                }
+            }
+            if (includeOverflowBtn && overflowButton_) {
+                total += effectiveWidth(overflowButton_, 0);
+                ++count;
+            }
+            if (count > 1) {
+                total += spacing * (count - 1);
+            }
+            return total;
+        };
+        const auto foldTier = [&](Priority tier) {
+            for (auto it = items_.crbegin(); it != items_.crend(); ++it) {
+                if (computeNeeded(hasOverflow) <= availWidth) break;
+                Item* item = *it;
+                if (item->priority == tier && !item->button->isHidden()) {
+                    item->button->setVisible(false);
+                    hasOverflow = true;
+                }
+            }
+            for (auto it = auxiliaryItems_.crbegin(); it != auxiliaryItems_.crend(); ++it) {
+                if (computeNeeded(hasOverflow) <= availWidth) break;
+                AuxiliaryItem* item = *it;
+                if (item->priority == tier && !item->widget->isHidden()) {
+                    item->widget->setVisible(false);
+                }
+            }
+        };
+        if (computeNeeded(hasOverflow) > availWidth) {
+            foldTier(WideOnly);
+        }
+        if (computeNeeded(hasOverflow) > availWidth) {
+            foldTier(Secondary);
+        }
+    }
+
     overflowButton_->setVisible(hasOverflow);
     syncOverflowActions();
 }

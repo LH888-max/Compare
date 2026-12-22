@@ -46,7 +46,8 @@ void DropOverlay::paintEvent(QPaintEvent*)
 
     const bool dark = apptheme::isDark();
     const apptheme::Tokens tk = apptheme::tokens(dark);
-    QColor scrim = dark ? QColor(12, 15, 22, 148) : QColor(248, 250, 252, 168);
+    QColor scrim = tk.canvas;
+    scrim.setAlpha(dark ? 156 : 176);
     p.fillRect(rect(), scrim);
 
     const int margin = 16;

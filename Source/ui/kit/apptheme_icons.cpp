@@ -397,7 +397,7 @@ public:
             color = QColor(rawColor);
         }
         if (!color.isValid()) {
-            color = isDark() ? QColor(QStringLiteral("#dce3ec")) : QColor(QStringLiteral("#2c3440"));
+            color = tokens(isDark()).textPrimary;
         }
         const QSize target = requestedSize.isValid() && !requestedSize.isEmpty()
             ? requestedSize

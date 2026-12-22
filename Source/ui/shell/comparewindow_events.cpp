@@ -35,6 +35,7 @@
 #include <QPainter>
 #include <QPen>
 #include <QPixmapCache>
+#include <QQuickWidget>
 #include <QShowEvent>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -73,6 +74,7 @@ QString CompareWindow::accentFgHex() const
     if (hex.startsWith(QLatin1Char('#'))) hex.remove(0, 1);
     return hex;
 }
+QVariantMap CompareWindow::themeTokens() const { return apptheme::themeTokensMap(apptheme::isDark()); }
 void CompareWindow::setThemeMode(const QString& mode) { apptheme::setMode(apptheme::parseMode(mode)); applyStyle(); }
 void CompareWindow::openCmdPalette() { showCmdPalette(); }
 void CompareWindow::showCmdPalette() { if (menuBinder_) menuBinder_->openCmdPalette(isOnWorkflowPage()); }
@@ -720,9 +722,14 @@ void CompareWindow::applyStyle()
 {
     const bool dark = apptheme::isDark();
     QPixmapCache::clear();
+    apptheme::syncColorScheme(apptheme::currentMode());
     if (qApp) qApp->setPalette(apptheme::buildPalette(dark));
     setStyleSheet(apptheme::buildStyleSheet(dark));
     ensureNativeFrame();
+    apptheme::refreshTopLevelFrames(dark);
+    if (auto* nav = qobject_cast<QQuickWidget*>(workbenchPage_)) {
+        nav->setClearColor(apptheme::tokens(dark).canvas);
+    }
     if (titleBar_) { titleBar_->setDark(dark); titleBar_->setMaximized(isMaximized()); }
     if (sessionTabs_) {
         for (int i = 0; i < sessionTabs_->count(); ++i) {
@@ -734,6 +741,9 @@ void CompareWindow::applyStyle()
         if (entry.contract) entry.contract->applyPreferences();
     }
     if (menuBinder_) menuBinder_->applyPreferences();
+    for (QWidget* w : findChildren<QWidget*>()) {
+        if (w->property("bfcThemeAware").toBool()) w->update();
+    }
     for (QAbstractItemView* iv : findChildren<QAbstractItemView*>()) {
         if (iv->viewport()) iv->viewport()->update();
     }

@@ -64,6 +64,7 @@ public:
     }
     bool canRecompare() const override;
     bool triggerRecompare() override;
+    bool supportsMenuRecompare() const override { return false; }
     void applyPreferences() override { workflowux::refreshPagePreferences(this); }
     int maxDropCount() const override { return 3; }
     QString inputPath(int slot) const;

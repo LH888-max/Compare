@@ -1220,7 +1220,10 @@ void WindowTests::exposesComparisonWorkspace()
         QStringLiteral("QCheckBox:focus:enabled")));
     QVERIFY(window.styleSheet().contains(
         QStringLiteral("QCheckBox:disabled")));
-    QVERIFY(!window.styleSheet().contains(QStringLiteral("QCheckBox::indicator")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QCheckBox::indicator:checked")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral(":/bfc_qss/check_white.svg")));
     QVERIFY(window.styleSheet().lastIndexOf(QStringLiteral("QCheckBox:disabled"))
             > window.styleSheet().lastIndexOf(
                 QStringLiteral("QCheckBox:focus:enabled")));
@@ -1599,7 +1602,10 @@ void WindowTests::lightTheme()
     const apptheme::Tokens lightTk = apptheme::tokens(false);
     QVERIFY(window.styleSheet().contains(lightTk.canvas.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(lightTk.accent.name(), Qt::CaseInsensitive));
-    QVERIFY(!window.styleSheet().contains(QStringLiteral("QCheckBox::indicator")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QCheckBox::indicator:checked")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral(":/bfc_qss/check_white.svg")));
     QVERIFY(window.styleSheet().contains(
         QStringLiteral("QWidget QToolButton { min-height: 24px;")));
     QVERIFY(!window.styleSheet().startsWith(QStringLiteral("QToolButton {")));
@@ -1607,7 +1613,7 @@ void WindowTests::lightTheme()
     QVERIFY(window.styleSheet().contains(
         QStringLiteral("QAbstractItemView { background: ") + lightTk.surface.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QHeaderView::section { background: ") + lightTk.elevated.name(), Qt::CaseInsensitive));
+        QStringLiteral("QHeaderView::section { background: ") + lightTk.canvas.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(
         QStringLiteral("QMenu { background: ") + lightTk.elevated.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(QStringLiteral("QScrollBar:vertical")));
@@ -2240,6 +2246,7 @@ void WindowTests::fluentExperience()
     QVERIFY(dropOverlay != nullptr);
     QVERIFY(toast != nullptr);
     QVERIFY(toastUndo != nullptr);
+    QVERIFY(toast->graphicsEffect() != nullptr);
 
     // 3. Path history action installed on workflow path fields
     window.launchWorkflow(QStringLiteral("binary"));

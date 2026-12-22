@@ -4,7 +4,10 @@
 #include <QFrame>
 #include <functional>
 
+class QEvent;
+class QGraphicsDropShadowEffect;
 class QLabel;
+class QPropertyAnimation;
 class QPushButton;
 class QTimer;
 class QToolButton;
@@ -23,11 +26,19 @@ public:
     void reposition();
     QString currentMessage() const;
 
+protected:
+    void changeEvent(QEvent* event) override;
+
 private:
+    void updateShadowColor();
+    QPoint targetPosition() const;
+
     QLabel* messageLabel_ = nullptr;
     QPushButton* actionButton_ = nullptr;
     QToolButton* closeButton_ = nullptr;
     QTimer* timer_ = nullptr;
+    QGraphicsDropShadowEffect* shadowEffect_ = nullptr;
+    QPropertyAnimation* showAnim_ = nullptr;
     std::function<void()> actionCallback_;
 };
 

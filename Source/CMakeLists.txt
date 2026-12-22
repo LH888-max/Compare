@@ -326,7 +326,13 @@ add_library(bfc_ui_kit STATIC
     ui/kit/apptheme.cpp
     ui/kit/apptheme.h
     ui/kit/apptheme_icons.cpp
+    ui/kit/apptheme_internal.h
+    ui/kit/apptheme_qss.cpp
+    ui/kit/apptheme_win.cpp
+    ui/kit/colorswatchwidget.cpp
+    ui/kit/colorswatchwidget.h
     ui/kit/configbundle.cpp
+    ui/kit/qss_icons.qrc
     ui/kit/configbundle.h
     ui/kit/diffoverviewwidget.cpp
     ui/kit/diffoverviewwidget.h
@@ -858,6 +864,7 @@ target_sources(test_textcomparedialog PRIVATE
     tests/t2_ui/text_ui_tests/test_textcomparedialog_editing.cpp
     tests/t2_ui/text_ui_tests/test_textcomparedialog_advanced.cpp
     compare_app/compare_resources.qrc)
+add_bfc_test(tests/t2_ui/kit_ui_tests test_apptheme_kit apptheme_kit bfc_ui_kit)
 add_bfc_test(tests/t2_ui/printbus_ui_tests test_printbus printbus bfc_ui_kit)
 # Intentional test-only link: verifies PrintBus PDF export against real Binary/Image widgets
 target_link_libraries(test_printbus PRIVATE bfc_ui_binary bfc_ui_image)

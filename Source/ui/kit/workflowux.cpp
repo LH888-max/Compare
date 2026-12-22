@@ -502,6 +502,12 @@ void refreshPagePreferences(QWidget* page)
     for (QWidget* ov : overviews) {
         if (ov) ov->update();
     }
+    const QList<QWidget*> allWidgets = page->findChildren<QWidget*>();
+    for (QWidget* w : allWidgets) {
+        if (w && w->property("bfcThemeAware").toBool()) {
+            w->update();
+        }
+    }
     page->update();
 }
 
@@ -687,8 +693,8 @@ protected:
             const int iconW = tabIcon(index).isNull() ? 0 : (iconSize().width() + 6);
             const int rightWidgetW = tabButton(index, QTabBar::RightSide) ? 26 : 0;
             const int boldW = QFontMetrics(boldFont).horizontalAdvance(tabText(index));
-            const int needed = qBound(112, boldW + 30 + iconW + rightWidgetW, 260);
-            sz.setWidth(qBound(112, qMax(sz.width() + 12, needed), 260));
+            const int needed = qBound(112, boldW + 30 + iconW + rightWidgetW, 340);
+            sz.setWidth(qBound(112, qMax(sz.width() + 12, needed), 340));
         }
         return sz;
     }
@@ -730,11 +736,11 @@ protected:
                 const QRect textRect(left, r.top() + (selected ? 1 : 2), right - left, r.height() - 3);
                 const QString elided = QFontMetrics(textFont).elidedText(
                     fullText, Qt::ElideRight, textRect.width());
-                const bool isDark = palette().color(QPalette::Window).lightnessF() < 0.5;
+                const bool isDark = apptheme::isDark();
                 const apptheme::Tokens tk = apptheme::tokens(isDark);
                 const bool hovered = (opt.state & QStyle::State_MouseOver) != 0;
                 const QColor textColor = selected
-                    ? tk.accent
+                    ? tk.textPrimary
                     : (hovered ? tk.textPrimary : tk.textMuted);
                 painter.setPen(textColor);
                 painter.drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, elided);
@@ -865,7 +871,7 @@ void setStatusBar(QWidget* statusBar)
     statusBar->setProperty("sessionSection", QStringLiteral("statusBar"));
     statusBar->setProperty("compareShellSection", QStringLiteral("status"));
     statusBar->setProperty("compareShellContainer", QStringLiteral("status"));
-    const int preferredHeight = qBound(26, statusBar->fontMetrics().height() + 8, 28);
+    const int preferredHeight = qMax(26, statusBar->fontMetrics().height() + 8);
     statusBar->setMinimumHeight(preferredHeight);
     statusBar->setMaximumHeight(preferredHeight);
 }

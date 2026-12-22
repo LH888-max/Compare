@@ -52,6 +52,7 @@ public:
     // Recompare capability
     virtual bool canRecompare() const { return false; }
     virtual bool triggerRecompare() { return false; }
+    virtual bool supportsMenuRecompare() const { return true; }
 
     // Drop target capability
     virtual int maxDropCount() const { return 2; }

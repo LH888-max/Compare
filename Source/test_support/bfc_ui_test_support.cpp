@@ -69,10 +69,8 @@ QString BfcUiTestApp::settingsDirPath() const
 
 void BfcUiTestApp::applyProductionStyle(QApplication& app, bool dark)
 {
-    workflowux::configureApplicationFont(app);
     apptheme::setMode(dark ? apptheme::Mode::Dark : apptheme::Mode::Light);
-    app.setPalette(apptheme::buildPalette(dark));
-    app.setStyleSheet(apptheme::buildStyleSheet(dark));
+    apptheme::applyApplicationStyle(app);
 }
 
 namespace {

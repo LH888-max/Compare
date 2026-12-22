@@ -44,6 +44,7 @@ class CompareWindow : public QMainWindow {
     Q_PROPERTY(QString accentHex READ accentHex NOTIFY themeChanged)
     Q_PROPERTY(QString accentSoftHex READ accentSoftHex NOTIFY themeChanged)
     Q_PROPERTY(QString accentFgHex READ accentFgHex NOTIFY themeChanged)
+    Q_PROPERTY(QVariantMap themeTokens READ themeTokens NOTIFY themeChanged)
 
 public:
     explicit CompareWindow(QWidget* parent = nullptr);
@@ -56,6 +57,7 @@ public:
     QString accentHex() const;
     QString accentSoftHex() const;
     QString accentFgHex() const;
+    QVariantMap themeTokens() const;
     Q_INVOKABLE void setThemeMode(const QString& mode);
     Q_INVOKABLE void openCmdPalette();
     bool openStartupArguments(const QStringList& arguments);

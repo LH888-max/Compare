@@ -85,9 +85,7 @@ public:
                 }
                 painter->restore();
             } else {
-                painter->fillRect(
-                    option.rect,
-                    QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern));
+                painter->fillRect(option.rect, apptheme::missingHatchBrush(dark));
             }
             return;
         }
@@ -121,11 +119,12 @@ public:
                 fill = background;
             }
             const bool fillIsDark = fill.color().isValid() && fill.color().lightnessF() < 0.45;
+            const apptheme::Tokens tk = apptheme::tokens(dark);
             const QColor textColor = current
-                ? (dark ? QColor(238, 242, 248) : QColor(24, 33, 47))
+                ? tk.textPrimary
                 : selected
-                    ? (hasRowBg ? (fillIsDark ? QColor(235, 240, 247) : QColor(24, 33, 47)) : additionalText)
-                    : (fillIsDark ? QColor(235, 240, 247) : QColor(24, 33, 47));
+                    ? (hasRowBg ? (fillIsDark ? QColor(245, 245, 247) : QColor(29, 29, 31)) : additionalText)
+                    : (fillIsDark ? QColor(245, 245, 247) : QColor(29, 29, 31));
             adjusted.palette.setColor(QPalette::Text, textColor);
             adjusted.palette.setColor(QPalette::HighlightedText, textColor);
             painter->fillRect(option.rect, fill);
@@ -357,8 +356,8 @@ PairedResultView::PairedResultView(QWidget* parent)
     rightView_->setAccessibleName(text("右侧比较结果"));
     previousButton_->setAutoDefault(false);
     nextButton_->setAutoDefault(false);
-    leftTitle_->setStyleSheet(QStringLiteral("font-weight: 600;"));
-    rightTitle_->setStyleSheet(QStringLiteral("font-weight: 600;"));
+    leftTitle_->setProperty("paneHeader", true);
+    rightTitle_->setProperty("paneHeader", true);
 
     configureTable(leftView_);
     configureTable(rightView_);

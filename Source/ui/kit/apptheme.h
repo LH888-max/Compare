@@ -1,6 +1,7 @@
 #ifndef APPTHEME_H
 #define APPTHEME_H
 
+#include <QBrush>
 #include <QColor>
 #include <QFont>
 #include <QIcon>
@@ -10,8 +11,10 @@
 #include <QPixmap>
 #include <QSize>
 #include <QString>
+#include <QVariantMap>
 #include <QVector>
 
+class QApplication;
 class QQmlImageProviderBase;
 class QWidget;
 
@@ -35,6 +38,7 @@ struct Tokens {
     QColor sunken;
     QColor border;
     QColor borderStrong;
+    QColor borderOpaque;
     QColor textPrimary;
     QColor textSecondary;
     QColor textMuted;
@@ -45,6 +49,10 @@ struct Tokens {
     QColor accentPressed;
     QColor accentSoft;
     QColor accentBorder;
+    QColor danger;
+    QColor dangerText;
+    QColor warning;
+    QColor success;
 };
 
 enum class IconId {
@@ -120,6 +128,7 @@ QString startupPage();
 void setStartupPage(const QString& page);
 QString monoFontFamily();
 void setMonoFontFamily(const QString& family);
+
 enum class DiffColorRole {
     Equal = 0,
     Different = 1,
@@ -150,12 +159,23 @@ int monoFontSize();
 void setMonoFontSize(int pointSize);
 
 Tokens tokens(bool dark);
+QVariantMap themeTokensMap(bool dark = isDark());
+QColor blendOver(const QColor& fg, const QColor& bg);
+QString toCssRgba(const QColor& color);
+QBrush missingHatchBrush(bool dark = isDark());
 QColor accentColor(bool dark);
 QColor accentSoftColor(bool dark);
 QFont monoFont(int pointSize = -1);
 
 QPalette buildPalette(bool dark);
 QString buildStyleSheet(bool dark);
+
+// Unified Qt 6.8 platform entry shared by production main() and BfcUiTestApp.
+void applyApplicationStyle(QApplication& app);
+void syncColorScheme(Mode mode);
+void installDialogFrameHook(QApplication& app);
+void refreshTopLevelFrames(bool dark);
+
 void applyWindowFrame(QWidget* window, bool dark);
 void applyMainChrome(QWidget* window, bool dark);
 

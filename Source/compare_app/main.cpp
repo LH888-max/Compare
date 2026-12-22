@@ -1,11 +1,11 @@
 #include "comparewindow.h"
+#include "apptheme.h"
 #include "appversion.h"
 #include "commandline.h"
 #include "crashdump.h"
 #include "explorerintegration.h"
 #include "settingsstore.h"
 #include "winhandle.h"
-#include "workflowux.h"
 
 #include <QApplication>
 #include <QCoreApplication>
@@ -115,7 +115,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    workflowux::configureApplicationFont(app);
+    apptheme::applyApplicationStyle(app);
     app.setWindowIcon(QIcon(QStringLiteral(":/app/app_icon.ico")));
 
     CompareWindow window;

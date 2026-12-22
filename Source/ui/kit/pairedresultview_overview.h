@@ -29,6 +29,7 @@ public:
         : QWidget(parent), view_(view), model_(nullptr), role_(Qt::UserRole + 1)
     {
         setFixedWidth(18);
+        setProperty("bfcThemeAware", true);
         setMouseTracking(true);
         setCursor(Qt::PointingHandCursor);
         setAccessibleName(QString::fromUtf8("差异概览"));
@@ -81,8 +82,9 @@ protected:
         const int rows = totalRows_;
         const int current = view_->currentIndex().row();
         const bool dark = colors.color(QPalette::Base).lightnessF() < 0.5;
-        const QColor curColor = apptheme::accentColor(dark);
-        const QColor fallbackDiff = dark ? QColor(248, 113, 113) : QColor(239, 68, 68);
+        const apptheme::Tokens tk = apptheme::tokens(dark);
+        const QColor curColor = tk.accent;
+        const QColor fallbackDiff = tk.danger;
         int lastY = -1;
         int currentY = -1;
         int currentH = 3;

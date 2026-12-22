@@ -1,12 +1,16 @@
 #include "cmdpalette.h"
 
 #include <QApplication>
+#include <QEasingCurve>
 #include <QFrame>
+#include <QGraphicsDropShadowEffect>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPropertyAnimation>
 #include <QVBoxLayout>
 
 namespace {
@@ -44,29 +48,30 @@ bool matchesQuery(const CmdItem& item, const QString& needle)
 } // namespace
 
 CmdPalette::CmdPalette(QWidget* parent)
-    : QDialog(parent, Qt::Popup | Qt::FramelessWindowHint),
+    : QDialog(parent, Qt::Popup | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint),
       searchEdit_(new QLineEdit(this)),
       listWidget_(new QListWidget(this))
 {
     setObjectName(QStringLiteral("cmdPaletteDialog"));
     setAttribute(Qt::WA_TranslucentBackground, true);
     setModal(false);
-    setMinimumWidth(520);
-    setMaximumWidth(640);
+    setMinimumWidth(552);
+    setMaximumWidth(672);
 
     const bool dark = apptheme::isDark();
-    const apptheme::Tokens tk = apptheme::tokens(dark);
 
     QVBoxLayout* outer = new QVBoxLayout(this);
-    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setContentsMargins(16, 12, 16, 20);
 
     QFrame* card = new QFrame(this);
     card->setObjectName(QStringLiteral("cmdPaletteCard"));
-    card->setStyleSheet(QStringLiteral(
-        "QFrame#cmdPaletteCard { background: %1; border: 1px solid %2; border-radius: 10px; }")
-        .arg(tk.elevated.name(), tk.borderStrong.name()));
+    auto* shadow = new QGraphicsDropShadowEffect(card);
+    shadow->setBlurRadius(24);
+    shadow->setOffset(0, 6);
+    shadow->setColor(QColor(0, 0, 0, dark ? 115 : 48));
+    card->setGraphicsEffect(shadow);
     QVBoxLayout* cardLayout = new QVBoxLayout(card);
-    cardLayout->setContentsMargins(10, 10, 10, 10);
+    cardLayout->setContentsMargins(12, 10, 12, 10);
     cardLayout->setSpacing(6);
 
     QHBoxLayout* searchRow = new QHBoxLayout();
@@ -75,7 +80,7 @@ CmdPalette::CmdPalette(QWidget* parent)
     QLabel* iconLbl = new QLabel(card);
     iconLbl->setPixmap(apptheme::icon(apptheme::IconId::Search).pixmap(16, 16));
     searchEdit_->setObjectName(QStringLiteral("cmdPaletteSearch"));
-    searchEdit_->setPlaceholderText(zh("搜索命令、新建会话或最近会话…（↑/↓ 选择，Enter 执行，Esc 关闭）"));
+    searchEdit_->setPlaceholderText(zh("搜索命令、新建或最近会话…（↑↓ 选择，Enter 执行）"));
     searchEdit_->setClearButtonEnabled(true);
     searchEdit_->installEventFilter(this);
     searchRow->addWidget(iconLbl);
@@ -91,12 +96,17 @@ CmdPalette::CmdPalette(QWidget* parent)
     listWidget_->setSelectionMode(QAbstractItemView::SingleSelection);
     cardLayout->addWidget(listWidget_, 1);
 
-    QLabel* hint = new QLabel(zh("提示：输入「文本」「文件夹」「设置」「深色」或拼音首字母如 wb / wjj / sz 快速定位"), card);
-    hint->setStyleSheet(QStringLiteral("color: %1; font-size: 11px; padding: 0 4px;")
-                        .arg(tk.textMuted.name()));
+    QLabel* hint = new QLabel(zh("提示：输入功能、主题或拼音首字母（wb / wjj / sz）"), card);
+    hint->setProperty("role", QStringLiteral("mutedHint"));
+    hint->setWordWrap(true);
+    hint->setContentsMargins(4, 2, 4, 0);
     cardLayout->addWidget(hint);
 
     outer->addWidget(card);
+
+    showAnim_ = new QPropertyAnimation(this, "windowOpacity", this);
+    showAnim_->setDuration(120);
+    showAnim_->setEasingCurve(QEasingCurve::OutCubic);
 
     connect(searchEdit_, &QLineEdit::textChanged, this, &CmdPalette::rebuildList);
     connect(listWidget_, &QListWidget::itemActivated, this, [this](QListWidgetItem*) {
@@ -121,9 +131,22 @@ void CmdPalette::openCentered(QWidget* anchor)
         const int y = topLeft.y() + qMin(92, qMax(42, anchor->height() / 7));
         move(x, y);
     }
-    show();
-    raise();
-    activateWindow();
+    const bool allowAnim = QGuiApplication::platformName() != QLatin1String("offscreen");
+    if (allowAnim && showAnim_) {
+        showAnim_->stop();
+        setWindowOpacity(0.0);
+        show();
+        raise();
+        activateWindow();
+        showAnim_->setStartValue(0.0);
+        showAnim_->setEndValue(1.0);
+        showAnim_->start();
+    } else {
+        setWindowOpacity(1.0);
+        show();
+        raise();
+        activateWindow();
+    }
     searchEdit_->setFocus(Qt::PopupFocusReason);
 }
 

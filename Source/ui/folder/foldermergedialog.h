@@ -46,6 +46,7 @@ public:
     QString workflowId() const override { return QStringLiteral("foldermerge"); }
     bool isBusy() const override { return busy(); }
     void requestCancel() override { cancelTask(); }
+    bool supportsMenuRecompare() const override { return false; }
     QJsonObject workflowSessionState() const override { return sessionState(); }
     bool restoreWorkflowSessionState(const QJsonObject& state, QString* error = nullptr) override
     {

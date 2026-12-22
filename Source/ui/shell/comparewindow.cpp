@@ -189,21 +189,21 @@ void CompareWindow::initSubObjects()
         const int index = store_->activeSessionIndex();
         if (index < 0 || index >= store_->count()) return;
         const auto& session = store_->at(index);
-        if (session.workflowId == QLatin1String("binary")
-            || session.workflowId == QLatin1String("merge")
-            || session.workflowId == QLatin1String("foldermerge")) {
+        if (!session.contract) {
+            showStatus(text("当前比较页暂不支持从公共菜单重新比较。"), 5000);
+            return;
+        }
+        if (!session.contract->supportsMenuRecompare()) {
             return;
         }
         QPointer<QWidget> page(session.page);
-        if (session.contract && page) {
+        if (page) {
             QTimer::singleShot(0, page, [page]() {
                 if (auto* wf = workflowContract(page)) {
                     wf->triggerRecompare();
                 }
             });
-            return;
         }
-        showStatus(text("当前比较页暂不支持从公共菜单重新比较。"), 5000);
     };
     menuCb.focusPrimaryInput = [this]() { focusPrimaryInput(); };
     menuCb.printActivePage = [this](bool exportPdf) { printActivePage(exportPdf); };
@@ -314,7 +314,7 @@ void CompareWindow::initWorkspaceShell()
     auto* navigation = new QQuickWidget(workflowStack_);
     navigation->setObjectName(text("modernNavigation"));
     navigation->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    navigation->setClearColor(Qt::transparent);
+    navigation->setClearColor(apptheme::tokens(apptheme::isDark()).canvas);
     navigation->engine()->addImageProvider(QStringLiteral("themeicon"), apptheme::createIconProvider());
     navigation->rootContext()->setContextProperty(QStringLiteral("workspace"), this);
     navigation->rootContext()->setContextProperty(

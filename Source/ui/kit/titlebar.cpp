@@ -101,17 +101,17 @@ protected:
         QColor fg = tk.textPrimary;
         if (kind_ == Close) {
             if (pressed) {
-                bg = QColor(179, 38, 30);
+                bg = tk.dangerText;
                 fg = Qt::white;
             } else if (hovered) {
-                bg = QColor(196, 43, 28);
+                bg = tk.danger;
                 fg = Qt::white;
             }
         } else {
             if (pressed) {
-                bg = dark_ ? QColor(255, 255, 255, 28) : QColor(15, 23, 42, 22);
+                bg = dark_ ? QColor(255, 255, 255, 36) : QColor(0, 0, 0, 24);
             } else if (hovered) {
-                bg = dark_ ? QColor(255, 255, 255, 16) : QColor(15, 23, 42, 12);
+                bg = dark_ ? QColor(255, 255, 255, 20) : QColor(0, 0, 0, 14);
             }
         }
         if (bg.alpha() > 0) {

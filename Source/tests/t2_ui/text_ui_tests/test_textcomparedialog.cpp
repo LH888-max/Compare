@@ -1140,7 +1140,7 @@ int main(int argc, char* argv[])
         const QRgb* pixels = reinterpret_cast<const QRgb*>(
             statusImage.constScanLine(y));
         for (int x = 0; x < statusImage.width(); ++x) {
-            if (pixels[x] == lightTk.elevated.rgb() || pixels[x] == qRgb(240, 240, 240)) {
+            if (pixels[x] == lightTk.canvas.rgb() || pixels[x] == qRgb(240, 240, 240)) {
                 ++statusBackgroundPixels;
             }
         }

@@ -18,13 +18,14 @@ DiffOverviewWidget::DiffOverviewWidget(QWidget* parent)
       totalBytes_(0),
       viewportOffset_(0),
       viewportBytes_(0),
-      differenceColor_(239, 68, 68),
-      selectedDifferenceColor_(apptheme::accentColor(false)),
+      differenceColor_(apptheme::tokens(apptheme::isDark()).danger),
+      selectedDifferenceColor_(apptheme::accentColor(apptheme::isDark())),
       selectedIndex_(-1),
       dragAnchorY_(0),
       draggingViewport_(false),
       currentMarkerVisible_(false)
 {
+    setProperty("bfcThemeAware", true);
     setMinimumWidth(28);
     setMaximumWidth(42);
     setMouseTracking(true);
@@ -215,8 +216,9 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
             QPoint((std::max)(0, lane.left() - 8), centerY + markerHalfHeight)
         });
         painter.setRenderHint(QPainter::Antialiasing, true);
-        painter.setPen(QPen(QColor(30, 95, 190), 1));
-        painter.setBrush(QColor(30, 95, 190));
+        const QColor markerColor = tk.accentFill;
+        painter.setPen(QPen(markerColor, 1));
+        painter.setBrush(markerColor);
         painter.drawPolygon(marker);
     }
 }
