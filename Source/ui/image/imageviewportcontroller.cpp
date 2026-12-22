@@ -1,0 +1,544 @@
+#include "imageviewportcontroller.h"
+#include "imageblendcanvas.h"
+#include "imageflickercontroller.h"
+#include "imageworkbenchlayout.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QClipboard>
+#include <QComboBox>
+#include <QContextMenuEvent>
+#include <QEvent>
+#include <QLabel>
+#include <QListWidget>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPen>
+#include <QPixmap>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QSignalBlocker>
+#include <QSlider>
+#include <QSpinBox>
+#include <QStackedWidget>
+#include <QTransform>
+#include <QWheelEvent>
+
+#include <cmath>
+
+namespace {
+QString text(const char* value)
+{
+    return QString::fromUtf8(value);
+}
+} // namespace
+
+ImageViewportController::ImageViewportController(QObject* parent) : QObject(parent) {}
+
+void ImageViewportController::setImages(const QImage& left, const QImage& right, const QImage& diff,
+                                        const QSize& fullA, const QSize& fullB, const QSize& fullCanvas,
+                                        const QPoint& canvasOrigin, const QVector<QRect>& regions,
+                                        int blockW, int blockH)
+{
+    leftPreviewImage_ = left;
+    rightPreviewImage_ = right;
+    differencePreviewImage_ = diff;
+    fullSizeA_ = fullA;
+    fullSizeB_ = fullB;
+    fullCanvasSize_ = fullCanvas;
+    canvasOrigin_ = canvasOrigin;
+    differenceRegions_ = regions;
+    currentRegionIndex_ = regions.isEmpty() ? -1 : 0;
+    blockWidth_ = blockW;
+    blockHeight_ = blockH;
+}
+
+void ImageViewportController::clearImages()
+{
+    if (w_.leftImageLabel) w_.leftImageLabel->clear();
+    if (w_.rightImageLabel) w_.rightImageLabel->clear();
+    if (w_.diffImageLabel) w_.diffImageLabel->clear();
+    leftPreviewImage_ = QImage();
+    rightPreviewImage_ = QImage();
+    differencePreviewImage_ = QImage();
+    differenceRegions_.clear();
+    currentRegionIndex_ = -1;
+    blockWidth_ = 0;
+    blockHeight_ = 0;
+    updateRegionState();
+}
+
+void ImageViewportController::resetPixelInfo()
+{
+    lastInspectedPos_ = QPoint(-1, -1);
+    if (w_.owner) w_.owner->setProperty("imageLastInspectedPixel", QPoint(-1, -1));
+    if (w_.leftSwatch) w_.leftSwatch->setStyleSheet(QStringLiteral("border:1px solid #888;border-radius:3px;"));
+    if (w_.rightSwatch) w_.rightSwatch->setStyleSheet(QStringLiteral("border:1px solid #888;border-radius:3px;"));
+    if (w_.pixelInfoLabel) {
+        w_.pixelInfoLabel->setText(text("移动鼠标至图像查看坐标与 RGBA 差值（右键可将当前像素设为忽略色）"));
+        w_.pixelInfoLabel->setToolTip(w_.pixelInfoLabel->text());
+    }
+}
+
+imagecompare::PixelSample ImageViewportController::sampleFullPixel(int fullX, int fullY) const
+{
+    const imagecompare::ImageCompareOptions opts = optionsProvider_ ? optionsProvider_() : imagecompare::ImageCompareOptions();
+    const QSize effA = fullSizeA_.isValid() ? fullSizeA_ : leftPreviewImage_.size();
+    const QSize effB = fullSizeB_.isValid() ? fullSizeB_ : rightPreviewImage_.size();
+    const bool scaledA = !leftPreviewImage_.isNull() && effA.isValid() && effA != leftPreviewImage_.size();
+    const bool scaledB = !rightPreviewImage_.isNull() && effB.isValid() && effB != rightPreviewImage_.size();
+    if (!scaledA && !scaledB) {
+        return imagecompare::samplePixel(leftPreviewImage_, rightPreviewImage_, fullX, fullY, opts);
+    }
+    const bool hasA = !leftPreviewImage_.isNull() && fullX >= 0 && fullY >= 0 && fullX < effA.width() && fullY < effA.height();
+    const int bxFull = fullX - opts.offsetX, byFull = fullY - opts.offsetY;
+    const bool hasB = !rightPreviewImage_.isNull() && bxFull >= 0 && byFull >= 0 && bxFull < effB.width() && byFull < effB.height();
+    QImage singleA, singleB;
+    if (hasA) {
+        singleA = QImage(1, 1, QImage::Format_ARGB32);
+        singleA.setPixel(0, 0, leftPreviewImage_.pixel(
+            qBound(0, static_cast<int>(qint64(fullX) * leftPreviewImage_.width() / effA.width()), leftPreviewImage_.width() - 1),
+            qBound(0, static_cast<int>(qint64(fullY) * leftPreviewImage_.height() / effA.height()), leftPreviewImage_.height() - 1)));
+    }
+    if (hasB) {
+        singleB = QImage(1, 1, QImage::Format_ARGB32);
+        singleB.setPixel(0, 0, rightPreviewImage_.pixel(
+            qBound(0, static_cast<int>(qint64(bxFull) * rightPreviewImage_.width() / effB.width()), rightPreviewImage_.width() - 1),
+            qBound(0, static_cast<int>(qint64(byFull) * rightPreviewImage_.height() / effB.height()), rightPreviewImage_.height() - 1)));
+    }
+    imagecompare::ImageCompareOptions zeroOff = opts;
+    zeroOff.offsetX = 0;
+    zeroOff.offsetY = 0;
+    imagecompare::PixelSample s = imagecompare::samplePixel(singleA, singleB, 0, 0, zeroOff);
+    s.x = fullX;
+    s.y = fullY;
+    return s;
+}
+
+void ImageViewportController::inspectPixel(int x, int y)
+{
+    if (leftPreviewImage_.isNull() && rightPreviewImage_.isNull()) { resetPixelInfo(); return; }
+    const imagecompare::PixelSample s = sampleFullPixel(x, y);
+    if (!s.hasA && !s.hasB) { resetPixelInfo(); return; }
+    lastInspectedPos_ = QPoint(x, y);
+    if (w_.owner) w_.owner->setProperty("imageLastInspectedPixel", lastInspectedPos_);
+    auto fmt = [](bool has, QRgb rgb) -> QString {
+        if (!has) return text("<无>");
+        const QColor c = QColor::fromRgba(rgb);
+        return text("%1 (%2,%3,%4,%5)").arg(c.name(QColor::HexRgb).toUpper()).arg(c.red()).arg(c.green()).arg(c.blue()).arg(c.alpha());
+    };
+    auto swatch = [](QLabel* lbl, bool has, QRgb rgb) {
+        if (!lbl) return;
+        if (!has) { lbl->setStyleSheet(QStringLiteral("border:1px dashed #888;border-radius:3px;")); return; }
+        const QColor c = QColor::fromRgba(rgb);
+        lbl->setStyleSheet(QStringLiteral("background:rgba(%1,%2,%3,%4);border:1px solid #888;border-radius:3px;")
+                               .arg(c.red()).arg(c.green()).arg(c.blue()).arg(c.alpha()));
+    };
+    swatch(w_.leftSwatch, s.hasA, s.colorA);
+    swatch(w_.rightSwatch, s.hasB, s.colorB);
+    const QString info = text("(%1, %2)  A %3  |  B %4  |  Δ(%5,%6,%7,%8) 最大 %9 · %10")
+        .arg(x).arg(y).arg(fmt(s.hasA, s.colorA), fmt(s.hasB, s.colorB))
+        .arg(s.diffR).arg(s.diffG).arg(s.diffB).arg(s.diffA).arg(s.maxDiff)
+        .arg(s.ignored ? text("已忽略") : (s.different ? text("差异") : text("相同")));
+    if (w_.pixelInfoLabel) { w_.pixelInfoLabel->setText(info); w_.pixelInfoLabel->setToolTip(info); }
+}
+
+QPoint ImageViewportController::inverseTransformPos(const QPoint& tp, const QSize& origSize) const
+{
+    if (origSize.isEmpty()) return QPoint(-1, -1);
+    const int w = origSize.width(), h = origSize.height();
+    int fx = tp.x(), fy = tp.y();
+    if (rotationDegrees_ == 90) { fx = tp.y(); fy = h - 1 - tp.x(); }
+    else if (rotationDegrees_ == 180) { fx = w - 1 - tp.x(); fy = h - 1 - tp.y(); }
+    else if (rotationDegrees_ == 270) { fx = w - 1 - tp.y(); fy = tp.x(); }
+    const int x = flipHorizontal_ ? (w - 1 - fx) : fx;
+    const int y = flipVertical_ ? (h - 1 - fy) : fy;
+    return QPoint(qBound(0, x, w - 1), qBound(0, y, h - 1));
+}
+
+QPoint ImageViewportController::mapPreviewPos(const QLabel* label, const QPoint& pos, const QSize& origSize) const
+{
+    if (!label || origSize.isEmpty()) return QPoint(-1, -1);
+    const QPixmap pm = label->pixmap();
+    if (pm.isNull() || pm.width() <= 0 || pm.height() <= 0) return QPoint(-1, -1);
+    const int rx = pos.x() - qMax(0, (label->width() - pm.width()) / 2), ry = pos.y();
+    if (rx < 0 || rx >= pm.width() || ry < 0 || ry >= pm.height()) return QPoint(-1, -1);
+    const QSize ts = (rotationDegrees_ == 90 || rotationDegrees_ == 270) ? QSize(origSize.height(), origSize.width()) : origSize;
+    return inverseTransformPos(QPoint(qBound(0, static_cast<int>(qint64(rx) * ts.width() / pm.width()), ts.width() - 1),
+                                      qBound(0, static_cast<int>(qint64(ry) * ts.height() / pm.height()), ts.height() - 1)), origSize);
+}
+
+void ImageViewportController::showPixelContextMenu(const QPoint& globalPos, int x, int y)
+{
+    const imagecompare::PixelSample s = sampleFullPixel(x, y);
+    if (!s.hasA && !s.hasB) return;
+    QMenu menu(w_.owner);
+    const bool busy = busyProvider_ && busyProvider_();
+    QAction *ignoreLeft = nullptr, *ignoreRight = nullptr;
+    if (s.hasA) { ignoreLeft = menu.addAction(text("将左侧像素 %1 设为忽略色并重比").arg(QColor::fromRgba(s.colorA).name(QColor::HexRgb).toUpper())); ignoreLeft->setEnabled(!busy); }
+    if (s.hasB) { ignoreRight = menu.addAction(text("将右侧像素 %1 设为忽略色并重比").arg(QColor::fromRgba(s.colorB).name(QColor::HexRgb).toUpper())); ignoreRight->setEnabled(!busy); }
+    menu.addSeparator();
+    QAction* copyInfo = menu.addAction(text("复制当前像素详情"));
+    QAction* picked = menu.exec(globalPos);
+    if (!picked) return;
+    if (picked == ignoreLeft && ignoreColorHandler_) ignoreColorHandler_(QColor::fromRgba(s.colorA));
+    else if (picked == ignoreRight && ignoreColorHandler_) ignoreColorHandler_(QColor::fromRgba(s.colorB));
+    else if (picked == copyInfo && w_.pixelInfoLabel) QApplication::clipboard()->setText(w_.pixelInfoLabel->text());
+}
+
+bool ImageViewportController::handleEventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() == QEvent::Wheel) {
+        auto* we = static_cast<QWheelEvent*>(event);
+        if (we->modifiers().testFlag(Qt::ControlModifier)) {
+            if (we->angleDelta().y() > 0) zoomIn();
+            else if (we->angleDelta().y() < 0) zoomOut();
+            we->accept();
+            return true;
+        }
+    }
+    const QLabel* targetLabel = nullptr;
+    QScrollArea* targetScroll = nullptr;
+    QSize origSize;
+    QPoint coordOffset(0, 0);
+    if (watched == w_.leftImageLabel) {
+        targetLabel = w_.leftImageLabel; targetScroll = w_.leftScroll;
+        origSize = fullSizeA_.isValid() ? fullSizeA_ : leftPreviewImage_.size();
+    } else if (watched == w_.rightImageLabel) {
+        targetLabel = w_.rightImageLabel; targetScroll = w_.rightScroll;
+        origSize = fullSizeB_.isValid() ? fullSizeB_ : rightPreviewImage_.size();
+        if (w_.offsetXSpin && w_.offsetYSpin) coordOffset = QPoint(w_.offsetXSpin->value(), w_.offsetYSpin->value());
+    } else if (watched == w_.diffImageLabel) {
+        targetLabel = w_.diffImageLabel; targetScroll = w_.diffScroll;
+        origSize = effectiveFullCanvasSize();
+        coordOffset = canvasOrigin_;
+    }
+    if (!targetLabel) return false;
+    if (event->type() == QEvent::MouseButtonPress) {
+        auto* me = static_cast<QMouseEvent*>(event);
+        if (me->button() == Qt::LeftButton && !fitToWindow_ && targetScroll) {
+            panDragging_ = true; panLastPos_ = me->globalPosition().toPoint(); panSourceScroll_ = targetScroll;
+            const_cast<QLabel*>(targetLabel)->setCursor(Qt::ClosedHandCursor);
+            return true;
+        }
+    } else if (event->type() == QEvent::MouseButtonRelease) {
+        auto* me = static_cast<QMouseEvent*>(event);
+        if (panDragging_ && me->button() == Qt::LeftButton) {
+            panDragging_ = false; panSourceScroll_ = nullptr;
+            const_cast<QLabel*>(targetLabel)->unsetCursor();
+            return true;
+        }
+    } else if (event->type() == QEvent::MouseMove) {
+        auto* me = static_cast<QMouseEvent*>(event);
+        if (panDragging_ && panSourceScroll_) {
+            const QPoint cur = me->globalPosition().toPoint(), delta = cur - panLastPos_;
+            panLastPos_ = cur;
+            panSourceScroll_->horizontalScrollBar()->setValue(panSourceScroll_->horizontalScrollBar()->value() - delta.x());
+            panSourceScroll_->verticalScrollBar()->setValue(panSourceScroll_->verticalScrollBar()->value() - delta.y());
+            return true;
+        }
+        const QPoint pt = mapPreviewPos(targetLabel, me->position().toPoint(), origSize);
+        if (pt.x() >= 0) inspectPixel(pt.x() + coordOffset.x(), pt.y() + coordOffset.y());
+        else resetPixelInfo();
+    } else if (event->type() == QEvent::Leave) {
+        resetPixelInfo();
+    } else if (event->type() == QEvent::ContextMenu) {
+        auto* ce = static_cast<QContextMenuEvent*>(event);
+        const QPoint pt = mapPreviewPos(targetLabel, ce->pos(), origSize);
+        if (pt.x() >= 0) {
+            inspectPixel(pt.x() + coordOffset.x(), pt.y() + coordOffset.y());
+            showPixelContextMenu(ce->globalPos(), pt.x() + coordOffset.x(), pt.y() + coordOffset.y());
+            return true;
+        }
+    }
+    return false;
+}
+
+QSize ImageViewportController::effectiveFullCanvasSize() const
+{
+    if (fullCanvasSize_.isValid() && !fullCanvasSize_.isEmpty()) return fullCanvasSize_;
+    if (!differencePreviewImage_.isNull()) return differencePreviewImage_.size();
+    const QSize a = fullSizeA_.isValid() ? fullSizeA_ : leftPreviewImage_.size();
+    const QSize b = fullSizeB_.isValid() ? fullSizeB_ : rightPreviewImage_.size();
+    return QSize(qMax(a.width(), b.width()), qMax(a.height(), b.height()));
+}
+
+double ImageViewportController::sharedPreviewScale(const QScrollArea* scroll) const
+{
+    if (!fitToWindow_) return static_cast<double>(zoomPercent_) / 100.0;
+    const QSize full = effectiveFullCanvasSize();
+    const QSize trans = (rotationDegrees_ == 90 || rotationDegrees_ == 270) ? QSize(full.height(), full.width()) : full;
+    if (trans.isEmpty()) return 1.0;
+    QSize avail = scroll ? (scroll->viewport()->size() - QSize(8, 8)) : QSize(520, 520);
+    if (avail.width() < 64 || avail.height() < 64) avail = QSize(520, 520);
+    return qMin(static_cast<double>(avail.width()) / trans.width(), static_cast<double>(avail.height()) / trans.height());
+}
+
+void ImageViewportController::refreshPreviews()
+{
+    const QSize effA = fullSizeA_.isValid() ? fullSizeA_ : leftPreviewImage_.size();
+    const QSize effB = fullSizeB_.isValid() ? fullSizeB_ : rightPreviewImage_.size();
+    const QSize effC = effectiveFullCanvasSize();
+    const int offX = (w_.offsetXSpin && !leftPreviewImage_.isNull() && !rightPreviewImage_.isNull()) ? w_.offsetXSpin->value() : 0;
+    const int offY = (w_.offsetYSpin && !leftPreviewImage_.isNull() && !rightPreviewImage_.isNull()) ? w_.offsetYSpin->value() : 0;
+    showImagePreview(w_.leftImageLabel, w_.leftScroll, leftPreviewImage_, effA, QPoint(-canvasOrigin_.x(), -canvasOrigin_.y()));
+    showImagePreview(w_.rightImageLabel, w_.rightScroll, rightPreviewImage_, effB, QPoint(offX - canvasOrigin_.x(), offY - canvasOrigin_.y()));
+    showImagePreview(w_.diffImageLabel, w_.diffScroll, differencePreviewImage_, effC, QPoint(0, 0));
+    refreshBlendCanvas();
+    updatePreviewState();
+    updateRegionState();
+}
+
+void ImageViewportController::updateFlickerControls()
+{
+    if (!w_.flickerController) return;
+    if (w_.flickerPlayPauseButton) w_.flickerPlayPauseButton->setText(w_.flickerController->isPlaying() ? text("暂停") : text("继续"));
+    if (w_.flickerStateLabel) w_.flickerStateLabel->setText(w_.flickerController->showingRight() ? text("当前显示：B") : text("当前显示：A"));
+}
+
+void ImageViewportController::setViewMode(int mode)
+{
+    viewMode_ = qBound(0, mode, 3);
+    if (w_.owner) w_.owner->setProperty("imageViewMode", viewMode_);
+    if (!w_.viewportStack || !w_.blendCanvas || !w_.blendSlider) return;
+    if (w_.flickerController) w_.flickerController->setActive(viewMode_ == 3);
+    if (viewMode_ == 0) { w_.viewportStack->setCurrentIndex(0); return; }
+    w_.viewportStack->setCurrentIndex(1);
+    w_.blendCanvas->setMode(viewMode_);
+    const bool isFlicker = (viewMode_ == 3);
+    if (w_.blendSliderBar) w_.blendSliderBar->setVisible(!isFlicker);
+    if (w_.flickerBar) w_.flickerBar->setVisible(isFlicker);
+    if (!isFlicker) {
+        const QSignalBlocker block(w_.blendSlider);
+        w_.blendSlider->setRange(0, 100);
+        if (viewMode_ == 1) {
+            w_.blendSlider->setValue(qBound(0, w_.blendSlider->value(), 100));
+            w_.blendSliderLabel->setText(text("卷帘位置：%1%").arg(w_.blendSlider->value()));
+        } else {
+            w_.blendSlider->setValue(50);
+            w_.blendSliderLabel->setText(text("洋葱皮透明度：50%"));
+        }
+        w_.blendCanvas->setRatio(w_.blendSlider->value());
+    } else if (w_.flickerController) {
+        w_.blendCanvas->setFlickerShowRight(w_.flickerController->showingRight());
+        updateFlickerControls();
+    }
+    refreshBlendCanvas();
+}
+
+void ImageViewportController::refreshBlendCanvas()
+{
+    if (!w_.blendCanvas) return;
+    w_.blendCanvas->setZoom(fitToWindow_, zoomPercent_);
+    if (w_.offsetXSpin && w_.offsetYSpin) w_.blendCanvas->setRightOffset(QPoint(w_.offsetXSpin->value(), w_.offsetYSpin->value()));
+    const QSize effA = fullSizeA_.isValid() ? fullSizeA_ : leftPreviewImage_.size();
+    const QSize effB = fullSizeB_.isValid() ? fullSizeB_ : rightPreviewImage_.size();
+    w_.blendCanvas->setFullSizes((rotationDegrees_ == 90 || rotationDegrees_ == 270) ? QSize(effA.height(), effA.width()) : effA,
+                                 (rotationDegrees_ == 90 || rotationDegrees_ == 270) ? QSize(effB.height(), effB.width()) : effB);
+    w_.blendCanvas->setImages(transformedPreview(leftPreviewImage_), transformedPreview(rightPreviewImage_));
+}
+
+QImage ImageViewportController::transformedPreview(const QImage& image) const
+{
+    if (image.isNull()) return image;
+    QImage out = (flipHorizontal_ || flipVertical_) ? image.mirrored(flipHorizontal_, flipVertical_) : image;
+    if (rotationDegrees_ != 0) {
+        QTransform t;
+        t.rotate(rotationDegrees_);
+        out = out.transformed(t, Qt::SmoothTransformation);
+    }
+    const int ch = w_.channelCombo ? w_.channelCombo->currentIndex() : 0;
+    if (ch > 0 && ch <= 4) {
+        QImage filtered = out.convertToFormat(QImage::Format_ARGB32);
+        for (int y = 0; y < filtered.height(); ++y) {
+            QRgb* line = reinterpret_cast<QRgb*>(filtered.scanLine(y));
+            for (int x = 0; x < filtered.width(); ++x) {
+                const QRgb px = line[x];
+                if (ch == 1) line[x] = qRgba(qRed(px), 0, 0, 255);
+                else if (ch == 2) line[x] = qRgba(0, qGreen(px), 0, 255);
+                else if (ch == 3) line[x] = qRgba(0, 0, qBlue(px), 255);
+                else { const int a = qAlpha(px); line[x] = qRgba(a, a, a, 255); }
+            }
+        }
+        return filtered;
+    }
+    return out;
+}
+
+QRect ImageViewportController::transformedRegion(const QRect& region, const QSize& imageSize) const
+{
+    QRect t = region.intersected(QRect(QPoint(0, 0), imageSize));
+    if (t.isEmpty()) return QRect();
+    if (flipHorizontal_) t.moveLeft(imageSize.width() - t.x() - t.width());
+    if (flipVertical_) t.moveTop(imageSize.height() - t.y() - t.height());
+    if (rotationDegrees_ == 90) return QRect(imageSize.height() - t.y() - t.height(), t.x(), t.height(), t.width());
+    if (rotationDegrees_ == 180) return QRect(imageSize.width() - t.x() - t.width(), imageSize.height() - t.y() - t.height(), t.width(), t.height());
+    if (rotationDegrees_ == 270) return QRect(t.y(), imageSize.width() - t.x() - t.width(), t.height(), t.width());
+    return t;
+}
+
+void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scroll, const QImage& image,
+                                               const QSize& fullPaneSize, const QPoint& paneOriginInCanvas)
+{
+    if (!label || !scroll) return;
+    if (image.isNull()) { label->setPixmap(QPixmap()); label->setText(text("无法显示预览")); return; }
+    QImage rendered = transformedPreview(image);
+    const QSize trueFull = (fullPaneSize.isValid() && !fullPaneSize.isEmpty()) ? fullPaneSize : image.size();
+    const QSize transFull = (rotationDegrees_ == 90 || rotationDegrees_ == 270) ? QSize(trueFull.height(), trueFull.width()) : trueFull;
+    const double scale = sharedPreviewScale(scroll);
+    double effScale = scale;
+    const double reqPixels = double(transFull.width()) * effScale * double(transFull.height()) * effScale;
+    if (reqPixels > 16000000.0 && reqPixels > 0.0) effScale *= std::sqrt(16000000.0 / reqPixels);
+    rendered = rendered.scaled(qMax(1, qRound(transFull.width() * effScale)),
+                               qMax(1, qRound(transFull.height() * effScale)),
+                               Qt::IgnoreAspectRatio,
+                               (!fitToWindow_ && zoomPercent_ >= 400) ? Qt::FastTransformation : Qt::SmoothTransformation);
+    if (!differenceRegions_.isEmpty() && !transFull.isEmpty()) {
+        if (rendered.format() == QImage::Format_Indexed8 || rendered.format() == QImage::Format_Mono || rendered.format() == QImage::Format_MonoLSB) {
+            rendered = rendered.convertToFormat(QImage::Format_ARGB32);
+        }
+        QPainter painter(&rendered);
+        painter.setRenderHint(QPainter::Antialiasing, false);
+        const double activeW = qBound(1.5, 1.5 + std::sqrt(qMax(0.01, scale)) * 1.2, 4.0);
+        const double inactiveW = qBound(1.0, activeW * 0.65, 2.5);
+        const auto drawOne = [&](int idx, bool active) {
+            const QRect region = transformedRegion(differenceRegions_.at(idx).translated(-paneOriginInCanvas), trueFull);
+            if (region.isEmpty()) return;
+            QRectF box(region.x() * double(rendered.width()) / transFull.width(),
+                       region.y() * double(rendered.height()) / transFull.height(),
+                       qMax(4.0, region.width() * double(rendered.width()) / transFull.width()),
+                       qMax(4.0, region.height() * double(rendered.height()) / transFull.height()));
+            box = box.intersected(QRectF(0.0, 0.0, rendered.width(), rendered.height()));
+            if (box.width() < 1.0 || box.height() < 1.0) return;
+            const double pw = active ? activeW : inactiveW;
+            painter.fillRect(box, active ? QColor(255, 210, 0, 45) : QColor(255, 152, 0, 22));
+            QPen pen(active ? QColor(255, 210, 0, 240) : QColor(255, 152, 0, 190));
+            pen.setWidthF(pw);
+            painter.setPen(pen);
+            painter.drawRect((box.width() > pw + 1.0 && box.height() > pw + 1.0) ? box.adjusted(pw * 0.5, pw * 0.5, -pw * 0.5, -pw * 0.5) : box);
+        };
+        for (int i = 0; i < differenceRegions_.size(); ++i) if (i != currentRegionIndex_) drawOne(i, false);
+        if (currentRegionIndex_ >= 0 && currentRegionIndex_ < differenceRegions_.size()) drawOne(currentRegionIndex_, true);
+    }
+    const bool dark = w_.owner && w_.owner->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const QPixmap pixmap = QPixmap::fromImage(imageui::compositeOnCheckerboard(rendered, dark));
+    label->setText(QString());
+    label->setPixmap(pixmap);
+    const QSize full = effectiveFullCanvasSize();
+    const QSize trans = (rotationDegrees_ == 90 || rotationDegrees_ == 270) ? QSize(full.height(), full.width()) : full;
+    label->resize(qMax(scroll->viewport()->width(), qMax(pixmap.width(), qMax(1, qRound(trans.width() * scale)))),
+                  qMax(scroll->viewport()->height(), qMax(pixmap.height(), qMax(1, qRound(trans.height() * scale)))));
+}
+
+void ImageViewportController::zoomIn() { const bool wf = fitToWindow_; fitToWindow_ = false; zoomPercent_ = qMin(800, zoomPercent_ + 25); refreshPreviews(); if (wf) centerCurrentRegion(); }
+void ImageViewportController::zoomOut() { const bool wf = fitToWindow_; fitToWindow_ = false; zoomPercent_ = qMax(25, zoomPercent_ - 25); refreshPreviews(); if (wf) centerCurrentRegion(); }
+void ImageViewportController::fitPreviews() { fitToWindow_ = true; zoomPercent_ = 100; refreshPreviews(); }
+void ImageViewportController::rotateLeft() { rotationDegrees_ = (rotationDegrees_ + 270) % 360; refreshPreviews(); centerCurrentRegion(); }
+void ImageViewportController::rotateRight() { rotationDegrees_ = (rotationDegrees_ + 90) % 360; refreshPreviews(); centerCurrentRegion(); }
+void ImageViewportController::flipHorizontalToggle() { flipHorizontal_ = !flipHorizontal_; refreshPreviews(); centerCurrentRegion(); }
+void ImageViewportController::flipVerticalToggle() { flipVertical_ = !flipVertical_; refreshPreviews(); centerCurrentRegion(); }
+void ImageViewportController::previousRegion() { if (differenceRegions_.isEmpty()) return; currentRegionIndex_ = (currentRegionIndex_ + differenceRegions_.size() - 1) % differenceRegions_.size(); refreshPreviews(); centerCurrentRegion(); }
+void ImageViewportController::nextRegion() { if (differenceRegions_.isEmpty()) return; currentRegionIndex_ = (currentRegionIndex_ + 1) % differenceRegions_.size(); refreshPreviews(); centerCurrentRegion(); }
+
+void ImageViewportController::centerCurrentRegion()
+{
+    const QSize full = effectiveFullCanvasSize();
+    if (currentRegionIndex_ < 0 || currentRegionIndex_ >= differenceRegions_.size() || full.isEmpty() || !w_.diffImageLabel || w_.diffImageLabel->pixmap().isNull()) return;
+    const QRect region = transformedRegion(differenceRegions_.at(currentRegionIndex_), full);
+    if (region.isEmpty()) return;
+    const QSize ts = (rotationDegrees_ == 90 || rotationDegrees_ == 270) ? QSize(full.height(), full.width()) : full;
+    const QSize rs = w_.diffImageLabel->pixmap().size();
+    const int cx = qRound(region.center().x() * double(rs.width()) / ts.width());
+    const int cy = qRound(region.center().y() * double(rs.height()) / ts.height());
+    const int left = qMax(0, (w_.diffImageLabel->width() - rs.width()) / 2);
+    w_.diffScroll->horizontalScrollBar()->setValue(left + cx - w_.diffScroll->viewport()->width() / 2);
+    w_.diffScroll->verticalScrollBar()->setValue(cy - w_.diffScroll->viewport()->height() / 2);
+}
+
+void ImageViewportController::updateRegionState()
+{
+    const QSize full = effectiveFullCanvasSize();
+    if (w_.owner) {
+        w_.owner->setProperty("imageDifferenceRegionCount", differenceRegions_.size());
+        w_.owner->setProperty("imageCurrentDifferenceRegion", currentRegionIndex_ < 0 ? 0 : currentRegionIndex_ + 1);
+        w_.owner->setProperty("imageCurrentTransformedDifferenceRegion",
+                              (currentRegionIndex_ < 0 || currentRegionIndex_ >= differenceRegions_.size() || full.isEmpty())
+                                  ? QRect() : transformedRegion(differenceRegions_.at(currentRegionIndex_), full));
+    }
+    if (w_.regionStateLabel) {
+        if (currentRegionIndex_ < 0 || currentRegionIndex_ >= differenceRegions_.size()) {
+            w_.regionStateLabel->setText(text("差异区域 0 / 0"));
+            w_.regionStateLabel->setToolTip(w_.regionStateLabel->text());
+        } else {
+            const QRect r = differenceRegions_.at(currentRegionIndex_);
+            const QString cb = (blockWidth_ > 1 || blockHeight_ > 1) ? text("；块 %1×%2").arg(blockWidth_).arg(blockHeight_) : QString();
+            w_.regionStateLabel->setText(text("区域 %1 / %2；(%3,%4) %5×%6%7").arg(currentRegionIndex_ + 1).arg(differenceRegions_.size()).arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()).arg(cb));
+            w_.regionStateLabel->setToolTip(text("差异区域 %1 / %2；原图坐标 (%3,%4) %5×%6；按 %7×%8 像素块归并").arg(currentRegionIndex_ + 1).arg(differenceRegions_.size()).arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()).arg(blockWidth_).arg(blockHeight_));
+        }
+    }
+    if (w_.regionList) {
+        const QSignalBlocker block(w_.regionList);
+        if (currentRegionIndex_ >= 0 && currentRegionIndex_ < w_.regionList->count()
+            && w_.regionList->item(currentRegionIndex_)->flags().testFlag(Qt::ItemIsEnabled)) {
+            w_.regionList->setCurrentRow(currentRegionIndex_);
+        } else if (currentRegionIndex_ < 0) w_.regionList->clearSelection();
+    }
+}
+
+void ImageViewportController::updatePreviewState()
+{
+    if (w_.owner) {
+        w_.owner->setProperty("imageZoomPercent", zoomPercent_);
+        w_.owner->setProperty("imageFitToWindow", fitToWindow_);
+        w_.owner->setProperty("imageRotationDegrees", rotationDegrees_);
+        w_.owner->setProperty("imageFlipHorizontal", flipHorizontal_);
+        w_.owner->setProperty("imageFlipVertical", flipVertical_);
+    }
+    if (w_.zoomQuickSlider) {
+        const QSignalBlocker block(w_.zoomQuickSlider);
+        w_.zoomQuickSlider->setValue(qBound(w_.zoomQuickSlider->minimum(), zoomPercent_, w_.zoomQuickSlider->maximum()));
+    }
+    if (w_.zoomQuickValue) w_.zoomQuickValue->setText(fitToWindow_ ? text("适应") : text("%1%").arg(zoomPercent_));
+    if (w_.previewStateLabel) {
+        w_.previewStateLabel->setText(text("%1；%2°%3%4").arg(fitToWindow_ ? text("适应") : text("%1%").arg(zoomPercent_)).arg(rotationDegrees_).arg(flipHorizontal_ ? text("；横翻") : QString(), flipVertical_ ? text("；纵翻") : QString()));
+        w_.previewStateLabel->setToolTip(text("%1；旋转 %2°%3%4").arg(fitToWindow_ ? text("适应窗口") : text("缩放 %1%").arg(zoomPercent_)).arg(rotationDegrees_).arg(flipHorizontal_ ? text("；水平翻转") : QString(), flipVertical_ ? text("；垂直翻转") : QString()));
+    }
+}
+
+void ImageViewportController::connectScrollSync()
+{
+    if (w_.blendCanvas) {
+        w_.blendCanvas->setHoverHandler([this](const QPoint& transPos, const QSize&) {
+            const QSize os = !leftPreviewImage_.isNull() ? leftPreviewImage_.size() : rightPreviewImage_.size();
+            if (os.isEmpty()) return;
+            const QPoint orig = inverseTransformPos(transPos, os);
+            inspectPixel(orig.x(), orig.y());
+        });
+        w_.blendCanvas->setLeaveHandler([this]() { resetPixelInfo(); });
+        w_.blendCanvas->setZoomStepHandler([this](int step) { if (step > 0) zoomIn(); else zoomOut(); });
+        w_.blendCanvas->setContextMenuHandler([this](const QPoint& globalPos, const QPoint& transPos, const QSize&) {
+            const QSize os = !leftPreviewImage_.isNull() ? leftPreviewImage_.size() : rightPreviewImage_.size();
+            const QPoint pt = inverseTransformPos(transPos, os);
+            if (pt.x() >= 0) { inspectPixel(pt.x(), pt.y()); showPixelContextMenu(globalPos, pt.x(), pt.y()); }
+        });
+    }
+    const QList<QScrollArea*> scrolls = {w_.leftScroll, w_.rightScroll, w_.diffScroll};
+    for (QScrollArea* src : scrolls) {
+        connect(src->horizontalScrollBar(), &QScrollBar::valueChanged, this, [src, scrolls](int val) {
+            for (QScrollArea* dst : scrolls) {
+                if (dst == src) continue;
+                const QSignalBlocker b(dst->horizontalScrollBar());
+                dst->horizontalScrollBar()->setValue(val);
+            }
+        });
+        connect(src->verticalScrollBar(), &QScrollBar::valueChanged, this, [src, scrolls](int val) {
+            for (QScrollArea* dst : scrolls) {
+                if (dst == src) continue;
+                const QSignalBlocker b(dst->verticalScrollBar());
+                dst->verticalScrollBar()->setValue(val);
+            }
+        });
+    }
+}

@@ -48,6 +48,7 @@ private:
 
 struct PageContractOptions {
     bool checkCtrlWheelZoom = true;
+    bool expectZoomable = true;
     bool checkSessionRoundTrip = true;
     bool checkPreferencesRefresh = true;
 };

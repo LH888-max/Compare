@@ -6,7 +6,6 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QStringList>
-#include <private/qzipreader_p.h>
 
 namespace {
 
@@ -359,18 +358,25 @@ ArchiveExtractResult extractSubtree(const QString& archivePath,
         return result;
     }
 
-    // ZIP: open QZipReader once for the entire batch
-    QZipReader reader(archivePath, QIODevice::ReadOnly);
-    if (!reader.exists() || !reader.isReadable()) {
+    // ZIP: use self-written ZIP reader (supports ZIP64, UTF-8/GBK names, encryption rejection)
+    QVector<ArchiveEntry> zipEntries;
+    bool zipCanceled = false;
+    if (!detail::readZipEntries(archivePath, text("读取归档条目"), &zipEntries,
+                                &extractErr, shouldCancel, ProgressCallback(), &zipCanceled)) {
+        result.canceled = zipCanceled;
+        result.error = zipCanceled ? QString() : extractErr;
+        return result;
+    }
+    QFile zipFile(archivePath);
+    if (!zipFile.open(QIODevice::ReadOnly)) {
         result.error = text("无法打开压缩包进行提取：") + archivePath;
         return result;
     }
-    QHash<QString, QString> normToZipKey;
-    const QList<QZipReader::FileInfo> infos = reader.fileInfoList();
-    normToZipKey.reserve(infos.size());
-    for (const QZipReader::FileInfo& info : infos) {
-        if (!info.isDir) {
-            normToZipKey.insert(QDir::fromNativeSeparators(info.filePath), info.filePath);
+    QHash<QString, const ArchiveEntry*> normToEntry;
+    normToEntry.reserve(zipEntries.size());
+    for (const ArchiveEntry& entry : std::as_const(zipEntries)) {
+        if (!entry.directory) {
+            normToEntry.insert(QDir::fromNativeSeparators(entry.path), &entry);
         }
     }
 
@@ -380,39 +386,25 @@ ArchiveExtractResult extractSubtree(const QString& archivePath,
             return result;
         }
         const QString targetNorm = QDir::fromNativeSeparators(pair.first);
-        const QString zipKey = normToZipKey.value(targetNorm);
-        if (zipKey.isEmpty()) {
-            // Fallback to single-entry extractor (handles GBK-encoded ZIP names via fallback path)
-            bool capExhausted = false;
-            const quint64 remainingCap = effectiveByteCap(
-                options.maxFileBytes, options.maxTotalBytes, result.bytesExtracted, &capExhausted);
-            if (capExhausted) {
-                result.error = text("累计解压体积超过总体积安全上限（%1 字节）。")
-                                   .arg(options.maxTotalBytes);
-                return result;
-            }
-            if (!extractEntry(archivePath, pair.first, pair.second, remainingCap, &extractErr)) {
-                result.error = extractErr;
-                return result;
-            }
-            const qint64 sz = QFileInfo(pair.second).size();
-            recordExtracted(pair.first, sz > 0 ? static_cast<quint64>(sz) : 0ull);
-            continue;
-        }
-        const QByteArray payload = reader.fileData(zipKey);
-        const quint64 sz = static_cast<quint64>(payload.size());
-        if (options.maxFileBytes > 0 && sz > options.maxFileBytes) {
-            result.error = text("条目 %1 解压大小超过单文件安全上限（%2 字节）。")
-                               .arg(pair.first).arg(options.maxFileBytes);
+        const ArchiveEntry* matched = normToEntry.value(targetNorm, nullptr);
+        if (!matched) {
+            result.error = text("压缩包中未找到条目：") + pair.first;
             return result;
         }
-        if (options.maxTotalBytes > 0
-            && (result.bytesExtracted >= options.maxTotalBytes
-                || sz > options.maxTotalBytes - result.bytesExtracted)) {
+        bool capExhausted = false;
+        const quint64 remainingCap = effectiveByteCap(
+            options.maxFileBytes, options.maxTotalBytes, result.bytesExtracted, &capExhausted);
+        if (capExhausted) {
             result.error = text("累计解压体积超过总体积安全上限（%1 字节）。")
                                .arg(options.maxTotalBytes);
             return result;
         }
+        QByteArray payload;
+        if (!detail::readZipEntryData(zipFile, *matched, remainingCap, &payload, &extractErr)) {
+            result.error = extractErr;
+            return result;
+        }
+        const quint64 sz = static_cast<quint64>(payload.size());
         if (!atomicwriter::writeBytes(pair.second, payload, &extractErr)) {
             result.error = extractErr;
             return result;

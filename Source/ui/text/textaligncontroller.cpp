@@ -1,7 +1,20 @@
-#include "textcomparedialog_internal.h"
+#include "textaligncontroller.h"
+#include "asynctaskhost.h"
+#include "textpreviewedit.h"
 
+#include <QApplication>
+#include <QBrush>
+#include <QClipboard>
+#include <QColor>
+#include <QEvent>
 #include <QKeyEvent>
+#include <QKeySequence>
+#include <QScrollBar>
+#include <QTextBlock>
+#include <QTextDocument>
+#include <QTextFormat>
 
+#include <algorithm>
 #include <memory>
 
 namespace {

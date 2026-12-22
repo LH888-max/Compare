@@ -8,7 +8,6 @@
 #include <QMap>
 #include <QPair>
 #include <QSet>
-#include <QTextCodec>
 #include <QVector>
 
 #include <algorithm>
@@ -467,7 +466,8 @@ QString decodeUtf16(const QByteArray& bytes, bool bigEndian)
         characters.append(bigEndian ? static_cast<ushort>((first << 8) | second)
                                     : static_cast<ushort>((second << 8) | first));
     }
-    return QString::fromUtf16(characters.constData(), characters.size());
+    return QString::fromUtf16(
+        reinterpret_cast<const char16_t*>(characters.constData()), characters.size());
 }
 
 QString decodeLegacyText(const QByteArray& bytes)
@@ -486,11 +486,9 @@ QString decodeLegacyText(const QByteArray& bytes)
     if (textcodec::isValidUtf8(bytes)) {
         return QString::fromUtf8(bytes);
     }
-    if (QTextCodec* gb = QTextCodec::codecForName("GB18030")) {
-        const QString decoded = gb->toUnicode(bytes);
-        if (!decoded.contains(QChar(0xFFFD))) {
-            return decoded;
-        }
+    QString decoded;
+    if (textcodec::decodeGb18030Strict(bytes, &decoded)) {
+        return decoded;
     }
     return QString::fromLatin1(bytes);
 }

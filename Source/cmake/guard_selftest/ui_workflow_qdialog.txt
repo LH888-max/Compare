@@ -1,0 +1,2 @@
+class LegacySamplePage : public QDialog, public IWorkflowPage {
+};

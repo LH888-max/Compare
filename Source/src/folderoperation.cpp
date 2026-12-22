@@ -18,6 +18,7 @@
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
+#include "winhandle.h"
 #undef CopyFile
 #undef MoveFile
 #undef DeleteFile
@@ -70,14 +71,12 @@ QString fileId(const QFileInfo& info)
 {
 #ifdef Q_OS_WIN
     const auto path = info.filesystemAbsoluteFilePath();
-    HANDLE handle = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES,
+    const winraii::ScopedWinHandle handle(CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-        OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-    if (handle == INVALID_HANDLE_VALUE) return {};
+        OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+    if (!handle) return {};
     BY_HANDLE_FILE_INFORMATION data{};
-    const bool ok = GetFileInformationByHandle(handle, &data);
-    CloseHandle(handle);
-    if (ok) return QStringLiteral("%1:%2:%3:%4:%5").arg(data.dwVolumeSerialNumber)
+    if (GetFileInformationByHandle(handle.get(), &data)) return QStringLiteral("%1:%2:%3:%4:%5").arg(data.dwVolumeSerialNumber)
         .arg(data.nFileIndexHigh).arg(data.nFileIndexLow)
         .arg(data.ftLastWriteTime.dwHighDateTime).arg(data.ftLastWriteTime.dwLowDateTime);
 #else

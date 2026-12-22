@@ -388,6 +388,9 @@ bool decodeBytes(const QByteArray& raw,
             return false;
         }
         break;
+    case Encoding::Windows1252:
+        decoded = decodeWindows1252(payload);
+        break;
     }
     if (out) *out = decoded;
     if (enc) *enc = detected;
@@ -507,6 +510,11 @@ QString decodeZipName(const QByteArray& bytes, quint16 flags)
         return ibm437->toUnicode(bytes);
     }
     return QString::fromLocal8Bit(bytes);
+}
+
+bool decodeGb18030Strict(const QByteArray& bytes, QString* out)
+{
+    return isValidGb18030(bytes, false, out);
 }
 
 } // namespace textcodec

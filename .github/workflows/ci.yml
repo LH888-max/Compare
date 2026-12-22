@@ -11,8 +11,10 @@ jobs:
     runs-on: windows-2022
     env:
       QT_VERSION: 6.8.3
-      EXPECTED_LEGACY_GUARDS_SHA256: 75E6F595E2A6B7BA92E81568F894893AD4D1DE8830A15E7719366D6351183B61
-      EXPECTED_GATE_SCRIPT_SHA256: 3FC3A077569895193D31F0E78E64ED62D020E1817340C072EA4B29B0CF1D3EA2
+      EXPECTED_LEGACY_GUARDS_SHA256: 2E8A6BC7D2586B5404A2E3035814720D5F6B386FE0ABE93E0AB0125640429EA5
+      EXPECTED_GATE_SCRIPT_SHA256: E2BA839015B37D9A62CA8FCB5153A5BA14C25E4052262845818113A31311F73A
+      EXPECTED_GUARD_SELFTEST_COUNT: '17'
+      EXPECTED_GUARD_SELFTEST_SHA256: 460946E903DF673909CC0DAC841E310BEE9963561E3C3FAB1D14732D179A8FA4
 
     steps:
       - name: Checkout repository
@@ -35,7 +37,17 @@ jobs:
           if ($sSha -cne $env:EXPECTED_GATE_SCRIPT_SHA256) {
             throw "gate.ps1 SHA-256 mismatch! expected=$env:EXPECTED_GATE_SCRIPT_SHA256 actual=$sSha"
           }
-          Write-Host "Guard integrity OK: legacy_guards=$gSha gate=$sSha"
+          $fixtures = @(Get-ChildItem -LiteralPath 'Source/cmake/guard_selftest' -Filter '*.txt' -File | Sort-Object Name)
+          if ($fixtures.Count -ne [int]$env:EXPECTED_GUARD_SELFTEST_COUNT) {
+            throw "guard_selftest count mismatch! expected=$env:EXPECTED_GUARD_SELFTEST_COUNT actual=$($fixtures.Count)"
+          }
+          $manifest = (@($fixtures | ForEach-Object { "$($_.Name):$(Get-NormSha256 $_.FullName)" })) -join "`n"
+          $stBytes = [System.Text.Encoding]::UTF8.GetBytes($manifest)
+          $stSha = ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData($stBytes))).Replace('-', '').ToUpperInvariant()
+          if ($stSha -cne $env:EXPECTED_GUARD_SELFTEST_SHA256) {
+            throw "guard_selftest SHA-256 mismatch! expected=$env:EXPECTED_GUARD_SELFTEST_SHA256 actual=$stSha"
+          }
+          Write-Host "Guard integrity OK: legacy_guards=$gSha gate=$sSha selftest($($fixtures.Count))=$stSha"
 
       - name: Install Qt ${{ env.QT_VERSION }}
         uses: jurplel/install-qt-action@v4
@@ -73,7 +85,11 @@ jobs:
         shell: pwsh
         run: |
           $qtRoot = if ($env:QT_ROOT_DIR) { $env:QT_ROOT_DIR } else { $env:Qt6_DIR }
-          & "$qtRoot\bin\qmllint.exe" Source/compare_app/ModernNavigation.qml
+          $qmlFiles = Get-ChildItem -LiteralPath Source/compare_app -Filter '*.qml' -File | Sort-Object Name
+          foreach ($qf in $qmlFiles) {
+            & "$qtRoot\bin\qmllint.exe" $qf.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
       - name: Run CTest (offscreen)
         shell: pwsh

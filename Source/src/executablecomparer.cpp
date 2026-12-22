@@ -9,6 +9,7 @@
 #include <QHash>
 #include <QMap>
 #include <QSet>
+#include <QTimeZone>
 #include <QVector>
 
 #include <algorithm>
@@ -264,7 +265,7 @@ void parseExportTable(QFile& file,
         QCryptographicHash digest(QCryptographicHash::Sha256);
         for (const QString& e : allEntriesForDigest) {
             digest.addData(e.toUtf8());
-            digest.addData("\n", 1);
+            digest.addData(QByteArrayView("\n", 1));
         }
         metadata->fields.insert(text("导出符号摘要 SHA-256"),
                                 QString::fromLatin1(digest.result().toHex().toUpper()));
@@ -550,7 +551,7 @@ bool readPeMetadata(const QString& path,
     metadata->fields.insert(text("节数量"), QString::number(sectionCount));
     metadata->fields.insert(
         text("PE 链接时间（UTC）"),
-        QDateTime::fromSecsSinceEpoch(timestamp, Qt::UTC).toString(Qt::ISODate));
+        QDateTime::fromSecsSinceEpoch(timestamp, QTimeZone::UTC).toString(Qt::ISODate));
     const auto decodePeChars = [](quint16 ch) -> QString {
         QStringList flags;
         if (ch & 0x0002) flags << text("可执行");

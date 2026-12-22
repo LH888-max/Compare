@@ -1,0 +1,642 @@
+#include "tablesheetcoordinator.h"
+#include "asynctaskhost.h"
+#include "htmltableparser.h"
+#include "sqlite_table_adapter.h"
+#include "tableadapter.h"
+#include "tablefixedwidth.h"
+#include "tablehelpers.h"
+#include "tableresultmodel.h"
+#include "xlsx_table_adapter.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QFileInfo>
+#include <QLineEdit>
+#include <QPointer>
+#include <QSignalBlocker>
+#include <QSpinBox>
+#include <QTabBar>
+#include <QWidget>
+
+#include <algorithm>
+
+using tableui::text;
+
+namespace {
+
+QString joinColumns(const QList<int>& columns)
+{
+    QList<int> sorted = columns;
+    std::sort(sorted.begin(), sorted.end());
+    QStringList parts;
+    for (int col : sorted) parts.append(QString::number(col + 1));
+    return parts.join(QLatin1Char(','));
+}
+
+int columnFromToken(const QString& token)
+{
+    bool ok = false;
+    const int value = token.section(QLatin1Char(':'), 0, 0).trimmed().toInt(&ok);
+    return ok && value > 0 && value <= 4096 ? value - 1 : -1;
+}
+
+QString kindName(int kind)
+{
+    if (kind == TableSheetCoordinator::TextKind) return QStringLiteral("text");
+    if (kind == TableSheetCoordinator::NumberKind) return QStringLiteral("number");
+    if (kind == TableSheetCoordinator::DateKind) return QStringLiteral("datetime");
+    return QString();
+}
+
+} // namespace
+
+TableSheetCoordinator::TableSheetCoordinator(QObject* parent) : QObject(parent) {}
+
+void TableSheetCoordinator::clearRuns()
+{
+    sheetRuns_.clear();
+    activeSheetRun_ = -1;
+}
+
+int TableSheetCoordinator::ruleKind(const QString& raw, int column)
+{
+    const QStringList tokens = raw.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+    for (const QString& token : tokens) {
+        const QString part = token.trimmed();
+        if (columnFromToken(part) != column) continue;
+        const QString kind = part.section(QLatin1Char(':'), 1, 1).trimmed().toLower();
+        if (kind == QStringLiteral("text")) return TextKind;
+        if (kind == QStringLiteral("number")) return NumberKind;
+        if (kind == QStringLiteral("datetime")) return DateKind;
+    }
+    return AutoKind;
+}
+
+QString TableSheetCoordinator::shiftColumnListText(const QString& raw, int delta)
+{
+    const QString trimmed = raw.trimmed();
+    if (trimmed.isEmpty()) return QString();
+    QString normalized = trimmed;
+    normalized.replace(QLatin1Char(';'), QLatin1Char(','));
+    normalized.replace(QLatin1Char(' '), QLatin1Char(','));
+    const QStringList parts = normalized.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    QStringList out;
+    out.reserve(parts.size());
+    for (const QString& part : parts) {
+        bool ok = false;
+        const int val = part.toInt(&ok);
+        if (!ok) { out.append(part); continue; }
+        const int shifted = val + delta;
+        if ((delta < 0 && val < 1) || (delta > 0 && val < 0)) out.append(part);
+        else out.append(QString::number(shifted));
+    }
+    return out.join(QStringLiteral(", "));
+}
+
+bool TableSheetCoordinator::isSchemaTab(const SheetRun& run, int index, int totalCount,
+                                        const QString& leftPath, const QString& rightPath)
+{
+    return index == totalCount - 1
+        && run.leftSheet == sqlitecompare::schemaTabName()
+        && (sqlitecompare::isSqlitePath(leftPath) || sqlitecompare::isSqlitePath(rightPath));
+}
+
+void TableSheetCoordinator::refreshSheetTabs(QTabBar* sheetTabs,
+                                             QComboBox* leftSheetCombo,
+                                             QComboBox* rightSheetCombo,
+                                             bool dark) const
+{
+    if (!sheetTabs) return;
+    const QSignalBlocker block(sheetTabs);
+    while (sheetTabs->count() > 0) sheetTabs->removeTab(0);
+    if (leftSheets_.isEmpty() || rightSheets_.isEmpty()) return;
+    const auto pairs = xlsxcompare::sheetPairs(leftSheets_, rightSheets_);
+    for (int i = 0; i < pairs.size(); ++i) {
+        const auto& pair = pairs.at(i);
+        const QString label = pair.left.isEmpty() ? pair.right
+            : pair.right.isEmpty() ? pair.left
+            : pair.left == pair.right ? pair.left
+            : pair.left + text(" ↔ ") + pair.right;
+        QString tip = text("左侧：") + (pair.left.isEmpty() ? text("（缺失）") : pair.left)
+            + QLatin1Char('\n') + text("右侧：") + (pair.right.isEmpty() ? text("（缺失）") : pair.right);
+        bool hasRun = false, differs = false, failed = false;
+        for (const SheetRun& run : std::as_const(sheetRuns_)) {
+            if (run.leftSheet == pair.left && run.rightSheet == pair.right) {
+                hasRun = true;
+                failed = !run.result.ok;
+                differs = failed || !run.result.equal || run.result.progress.differencesFound > 0;
+                tip += QLatin1Char('\n') + (failed
+                    ? (run.result.error.isEmpty() ? text("无法比较") : run.result.error)
+                    : text("差异 %1 处").arg(run.result.progress.differencesFound));
+                break;
+            }
+        }
+        tableui::appendSheetTab(sheetTabs, label, tip, hasRun, failed, differs, dark);
+    }
+    if (sheetRuns_.size() == pairs.size() + 1) {
+        const SheetRun& srun = sheetRuns_.last();
+        const bool differs = !srun.result.ok || !srun.result.equal || srun.result.progress.differencesFound > 0;
+        tableui::appendSheetTab(
+            sheetTabs, sqlitecompare::schemaTabName(),
+            srun.result.ok
+                ? text("整库 DDL 结构差异（表/视图/索引/触发器）：%1 处").arg(srun.result.progress.differencesFound)
+                : srun.result.error,
+            true, !srun.result.ok, differs, dark);
+    }
+    int active = (activeSheetRun_ >= 0 && activeSheetRun_ < sheetTabs->count()) ? activeSheetRun_ : -1;
+    if (active < 0) {
+        const QString left = leftSheetCombo->currentData().toString();
+        const QString right = rightSheetCombo->currentData().toString();
+        for (int i = 0; i < pairs.size(); ++i) {
+            if (pairs.at(i).left == left && pairs.at(i).right == right) { active = i; break; }
+        }
+    }
+    if (active < 0 && sheetTabs->count() > 0) active = 0;
+    sheetTabs->setCurrentIndex(active);
+}
+
+void TableSheetCoordinator::refreshSheets(const QString& leftPathRaw,
+                                          const QString& rightPathRaw,
+                                          bool restoring,
+                                          QWidget* sheetBar,
+                                          QWidget* leftSheetLabel,
+                                          QWidget* rightSheetLabel,
+                                          QComboBox* leftSheetCombo,
+                                          QComboBox* rightSheetCombo,
+                                          QTabBar* sheetTabs,
+                                          bool dark)
+{
+    const auto populateSide = [](QComboBox* combo, const QString& path, QStringList* xlsxOut) {
+        const QString prev = combo->currentText();
+        const QSignalBlocker block(combo);
+        combo->clear();
+        if (xlsxcompare::isSpreadsheetPath(path)) {
+            QString err;
+            const QStringList sheets = xlsxcompare::sheetNames(path, &err);
+            if (xlsxOut) *xlsxOut = sheets;
+            if (sheets.isEmpty()) {
+                combo->addItem(text("无法读取工作表"));
+                combo->setEnabled(false);
+            } else {
+                for (const QString& sheet : sheets) combo->addItem(sheet, sheet);
+                const int idx = combo->findText(prev);
+                combo->setCurrentIndex(idx >= 0 ? idx : 0);
+                combo->setEnabled(true);
+            }
+        } else if (htmltable::isHtmlPath(path)) {
+            QString err;
+            const QStringList tables = htmltable::tableNames(path, &err);
+            if (tables.isEmpty()) {
+                combo->addItem(text("未找到 HTML 表格"));
+                combo->setEnabled(false);
+            } else {
+                for (int i = 0; i < tables.size(); ++i) combo->addItem(tables.at(i), i);
+                const int idx = combo->findText(prev);
+                combo->setCurrentIndex(idx >= 0 ? idx : 0);
+                combo->setEnabled(true);
+            }
+        } else {
+            combo->addItem(text("当前格式无需选表"));
+            combo->setEnabled(false);
+        }
+    };
+
+    const QString prevLeft = leftSheetCombo->isEnabled() ? leftSheetCombo->currentText() : QString();
+    const QString prevRight = rightSheetCombo->isEnabled() ? rightSheetCombo->currentText() : QString();
+    leftSheets_.clear();
+    rightSheets_.clear();
+    const bool pathsChanged = (leftPathRaw != lastSheetLeftPath_ || rightPathRaw != lastSheetRightPath_);
+    lastSheetLeftPath_ = leftPathRaw;
+    lastSheetRightPath_ = rightPathRaw;
+    if (pathsChanged) clearRuns();
+    if (pathsChanged && !restoring) userTouchedHeader_ = false;
+    const bool showSheetRow = xlsxcompare::isSpreadsheetPath(leftPathRaw)
+        || xlsxcompare::isSpreadsheetPath(rightPathRaw)
+        || htmltable::isHtmlPath(leftPathRaw)
+        || htmltable::isHtmlPath(rightPathRaw);
+    if (sheetBar) sheetBar->setVisible(showSheetRow);
+    const bool pairedWorkbooks = xlsxcompare::isSpreadsheetPath(leftPathRaw) && xlsxcompare::isSpreadsheetPath(rightPathRaw);
+    const bool showSelectors = showSheetRow && !pairedWorkbooks && !(sheetRuns_.size() > 1);
+    if (leftSheetLabel) leftSheetLabel->setVisible(showSelectors);
+    if (rightSheetLabel) rightSheetLabel->setVisible(showSelectors);
+    leftSheetCombo->setVisible(showSelectors);
+    rightSheetCombo->setVisible(showSelectors);
+    if (sheetTabs) sheetTabs->setVisible(false);
+
+    populateSide(leftSheetCombo, leftPathRaw, &leftSheets_);
+    populateSide(rightSheetCombo, rightPathRaw, &rightSheets_);
+
+    if (!leftSheets_.isEmpty() && !rightSheets_.isEmpty()
+        && !leftSheets_.contains(prevLeft) && !rightSheets_.contains(prevRight)) {
+        for (const QString& sheet : std::as_const(leftSheets_)) {
+            if (!rightSheets_.contains(sheet)) continue;
+            const QSignalBlocker bl(leftSheetCombo), br(rightSheetCombo);
+            leftSheetCombo->setCurrentText(sheet);
+            rightSheetCombo->setCurrentText(sheet);
+            break;
+        }
+    }
+    refreshSheetTabs(sheetTabs, leftSheetCombo, rightSheetCombo, dark);
+    if (sheetTabs) {
+        sheetTabs->setVisible(showSheetRow && !leftSheets_.isEmpty() && !rightSheets_.isEmpty() && sheetTabs->count() > 0);
+    }
+}
+
+bool TableSheetCoordinator::startWorkbookCompare(
+    comparetask::AsyncTaskHost* taskHost,
+    const QString& leftPath,
+    const QString& rightPath,
+    const tablecompare::TableCompareOptions& base,
+    const std::function<void(int current, int total, const QString& msg)>& onProgress,
+    const std::function<void(bool canceled, const QString& error, int showIndex)>& onFinished,
+    QComboBox* leftSheetCombo,
+    QComboBox* rightSheetCombo)
+{
+    if (leftSheets_.isEmpty() || rightSheets_.isEmpty()) return false;
+    const auto pairs = xlsxcompare::sheetPairs(leftSheets_, rightSheets_);
+    if (pairs.isEmpty()) return false;
+    const int wanted = activeSheetRun_;
+    clearRuns();
+
+    struct Payload {
+        QVector<SheetRun> runs;
+        atomicwriter::FileSnapshot leftSnap;
+        atomicwriter::FileSnapshot rightSnap;
+        QString error;
+    };
+    auto payload = std::make_shared<Payload>();
+    const QPointer<TableSheetCoordinator> self(this);
+    const QPointer<QComboBox> leftCb(leftSheetCombo);
+    const QPointer<QComboBox> rightCb(rightSheetCombo);
+
+    taskHost->start(
+        [leftPath, rightPath, base, pairs, payload](
+            const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter& report) {
+            sqlitecompare::ConnectionScope sqliteScope;
+            constexpr quint64 kMaxEditableBytes = 64ull * 1024ull * 1024ull;
+            if (QFileInfo(leftPath).size() <= static_cast<qint64>(kMaxEditableBytes)) {
+                atomicwriter::captureSnapshot(leftPath, &payload->leftSnap, nullptr, kMaxEditableBytes);
+            }
+            if (QFileInfo(rightPath).size() <= static_cast<qint64>(kMaxEditableBytes)) {
+                atomicwriter::captureSnapshot(rightPath, &payload->rightSnap, nullptr, kMaxEditableBytes);
+            }
+            bool any = false;
+            int done = 0;
+            for (const auto& pair : pairs) {
+                if (canceled.load(std::memory_order_acquire)) break;
+                SheetRun run;
+                run.leftSheet = pair.left;
+                run.rightSheet = pair.right;
+                run.leftSnap = payload->leftSnap;
+                run.rightSnap = payload->rightSnap;
+                run.options = base;
+                run.options.xlsxSheetName.clear();
+                run.options.leftSheetName = pair.left;
+                run.options.rightSheetName = pair.right;
+                run.options.leftSheetMissing = pair.left.isEmpty();
+                run.options.rightSheetMissing = pair.right.isEmpty();
+                if (!pair.left.isEmpty() && pair.left == pair.right) run.options.xlsxSheetName = pair.left;
+                if (!pair.left.isEmpty()) xlsxcompare::sheetDimensionOrigin(leftPath, pair.left, &run.leftRow, &run.leftCol);
+                if (!pair.right.isEmpty()) xlsxcompare::sheetDimensionOrigin(rightPath, pair.right, &run.rightRow, &run.rightCol);
+                report(done * 1000 / pairs.size(), 1000,
+                       text("正在比较工作表 %1/%2：%3").arg(done + 1).arg(pairs.size()).arg(pair.left.isEmpty() ? pair.right : pair.left));
+                if (pair.left.isEmpty() || pair.right.isEmpty()) {
+                    run.result.ok = false;
+                    run.result.error = (pair.left.isEmpty() && pair.right.isEmpty())
+                        ? text("左右两侧工作簿都缺少对应的工作表。")
+                        : (pair.left.isEmpty() ? text("左侧工作簿缺少工作表：") + pair.right
+                                               : text("右侧工作簿缺少工作表：") + pair.left);
+                    if (payload->error.isEmpty()) payload->error = run.result.error;
+                    payload->runs.append(run);
+                    ++done;
+                    continue;
+                }
+                tableadapter::TableFileComparer adapter;
+                if (!adapter.open(leftPath, rightPath, &run.result.error)) {
+                    run.result.ok = false;
+                } else {
+                    run.result = adapter.compare([&canceled]() { return canceled.load(std::memory_order_acquire); }, run.options);
+                }
+                if (canceled.load(std::memory_order_acquire)) break;
+                if (run.result.ok) any = true;
+                else if (payload->error.isEmpty()) payload->error = run.result.error.isEmpty() ? text("无法比较工作表。") : run.result.error;
+                payload->runs.append(run);
+                ++done;
+                report(done * 1000 / pairs.size(), 1000,
+                       text("正在比较工作表 %1/%2：%3").arg(done).arg(pairs.size()).arg(pair.left.isEmpty() ? pair.right : pair.left));
+            }
+            if (!canceled.load(std::memory_order_acquire)
+                && sqlitecompare::isSqlitePath(leftPath) && sqlitecompare::isSqlitePath(rightPath)) {
+                SheetRun srun;
+                srun.leftSheet = sqlitecompare::schemaTabName();
+                srun.rightSheet = sqlitecompare::schemaTabName();
+                srun.options = base;
+                srun.options.leftSheetName = srun.leftSheet;
+                srun.options.rightSheetName = srun.rightSheet;
+                srun.options.xlsxSheetName = srun.leftSheet;
+                srun.options.hasHeader = true;
+                QString schemaErr;
+                srun.result = sqlitecompare::buildSchemaDiffResult(leftPath, rightPath, &schemaErr);
+                if (srun.result.ok) any = true;
+                payload->runs.append(srun);
+            }
+            comparetask::AsyncTaskOutcome out;
+            out.ok = any && !payload->runs.isEmpty();
+            out.canceled = canceled.load(std::memory_order_acquire);
+            out.error = payload->error.isEmpty() ? text("无法比较工作簿。") : payload->error;
+            return out;
+        },
+        [self, leftCb, rightCb, payload, wanted, onFinished](const comparetask::AsyncTaskOutcome& out) {
+            if (!self) return;
+            if (out.canceled || payload->runs.isEmpty()) {
+                if (onFinished) onFinished(out.canceled, out.error, -1);
+                return;
+            }
+            self->sheetRuns_ = payload->runs;
+            const auto pairs = xlsxcompare::sheetPairs(self->leftSheets_, self->rightSheets_);
+            int show = (wanted >= 0 && wanted < self->sheetRuns_.size()) ? wanted : -1;
+            if (show < 0 && leftCb && rightCb) {
+                const QString left = leftCb->currentData().toString();
+                const QString right = rightCb->currentData().toString();
+                for (int i = 0; i < pairs.size() && i < self->sheetRuns_.size(); ++i) {
+                    if (pairs.at(i).left == left && pairs.at(i).right == right) { show = i; break; }
+                }
+            }
+            if (show < 0) {
+                for (int i = 0; i < self->sheetRuns_.size(); ++i) {
+                    if (self->sheetRuns_.at(i).result.ok) { show = i; break; }
+                }
+            }
+            if (show < 0 && !self->sheetRuns_.isEmpty()) show = 0;
+            self->activeSheetRun_ = show;
+            if (onFinished) onFinished(false, QString(), show);
+        },
+        onProgress);
+    return true;
+}
+
+bool TableSheetCoordinator::parseKeyColumns(const QSpinBox* keyColumnSpin,
+                                            const QLineEdit* additionalKeyColumnsEdit,
+                                            QVector<int>* columns,
+                                            QString* error) const
+{
+    columns->clear();
+    QString input = additionalKeyColumnsEdit->text().trimmed();
+    input.replace(QLatin1Char(';'), QLatin1Char(','));
+    input.replace(QLatin1Char(' '), QLatin1Char(','));
+    const QStringList values = input.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    const int primaryZero = keyColumnSpin->value() > 0 ? (keyColumnSpin->value() - 1) : -1;
+    for (const QString& v : values) {
+        bool ok = false;
+        const int colOne = v.toInt(&ok);
+        const int colZero = colOne - 1;
+        if (!ok || colOne < 1 || colOne > 4096 || columns->contains(colZero) || colZero == primaryZero) {
+            *error = text("附加关键列必须是 1 到 4096 之间且不重复的列编号（从 1 开始），以逗号分隔。");
+            return false;
+        }
+        columns->append(colZero);
+    }
+    return true;
+}
+
+bool TableSheetCoordinator::parseIgnoredColumns(const QLineEdit* ignoredColumnsEdit,
+                                                const QVector<int>& keyColumns,
+                                                QSet<int>* columns,
+                                                QString* error) const
+{
+    columns->clear();
+    QString input = ignoredColumnsEdit->text().trimmed();
+    input.replace(QLatin1Char(';'), QLatin1Char(','));
+    input.replace(QLatin1Char(' '), QLatin1Char(','));
+    const QStringList values = input.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    for (const QString& v : values) {
+        bool ok = false;
+        const int colOne = v.toInt(&ok);
+        const int colZero = colOne - 1;
+        if (!ok || colOne < 1 || colOne > 4096 || columns->contains(colZero)) {
+            *error = text("忽略列必须是 1 到 4096 之间且不重复的列编号（从 1 开始），以逗号分隔。");
+            return false;
+        }
+        if (keyColumns.contains(colZero)) {
+            *error = text("关键列不能同时设为忽略列。");
+            return false;
+        }
+        columns->insert(colZero);
+    }
+    return true;
+}
+
+bool TableSheetCoordinator::buildCompareOptions(const OptionsControls& c,
+                                                bool busy,
+                                                bool restoring,
+                                                tablecompare::TableCompareOptions* optionsOut,
+                                                QString* titleOut,
+                                                QString* errorOut)
+{
+    const QString leftPath = c.leftEdit->text().trimmed();
+    const QString rightPath = c.rightEdit->text().trimmed();
+    const bool leftHtml = htmltable::isHtmlPath(leftPath);
+    const bool rightHtml = htmltable::isHtmlPath(rightPath);
+    const bool leftXlsx = xlsxcompare::isSpreadsheetPath(leftPath);
+    const bool rightXlsx = xlsxcompare::isSpreadsheetPath(rightPath);
+
+    tablecompare::TableCompareOptions options;
+    options.keyColumn = c.keyColumnSpin->value() > 0 ? (c.keyColumnSpin->value() - 1) : -1;
+    if (!parseKeyColumns(c.keyColumnSpin, c.additionalKeyColumnsEdit, &options.keyColumns, errorOut)) {
+        if (titleOut) *titleOut = text("表格规则无效");
+        return false;
+    }
+    QVector<int> allKeys = options.keyColumns;
+    if (options.keyColumn >= 0) allKeys.prepend(options.keyColumn);
+    if (!parseIgnoredColumns(c.ignoredColumnsEdit, allKeys, &options.ignoredColumns, errorOut)) {
+        if (titleOut) *titleOut = text("表格规则无效");
+        return false;
+    }
+    options.delimiter = static_cast<char>(c.delimiterCombo->currentData().toInt());
+    if (options.delimiter == 0 && c.fixedWidthsEdit && !c.fixedWidthsEdit->text().trimmed().isEmpty()) {
+        QString fwErr;
+        options.fixedColumnWidths = tablecompare::parseFixedWidthsSpec(c.fixedWidthsEdit->text(), &fwErr);
+        if (!fwErr.isEmpty()) {
+            if (titleOut) *titleOut = text("固定列宽无效");
+            if (errorOut) *errorOut = fwErr;
+            return false;
+        }
+    }
+    options.hasHeader = c.headerCheck->isChecked();
+    options.alignColumnsByHeader = c.alignColumnsCheck->isChecked();
+    options.ignoreWhitespace = c.whitespaceCheck->isChecked();
+    options.ignoreCase = c.caseCheck->isChecked();
+    options.numericTolerance = c.numericToleranceSpin->value();
+    options.dateTimeToleranceSeconds = c.dateTimeToleranceSpin->value();
+    options.mergeMode = c.mergeModeCombo->currentData().toInt();
+    options.formulaMode = c.formulaModeCombo->currentData().toInt();
+
+    if (!userTouchedHeader_ && !restoring && !c.alignColumnsCheck->isChecked()) {
+        const QString probeSheet = leftXlsx && c.leftSheetCombo->isEnabled() ? c.leftSheetCombo->currentData().toString() : QString();
+        const int probeHtml = leftHtml && c.leftSheetCombo->isEnabled() ? c.leftSheetCombo->currentData().toInt() : 0;
+        const QString headerKey = leftPath + QLatin1Char('|') + probeSheet + QLatin1Char('|') + QString::number(probeHtml);
+        if (headerKey != lastAutoHeaderKey_) {
+            lastAutoHeaderKey_ = headerKey;
+            const bool detected = tableui::detectSmartHasHeader(leftPath, options.delimiter, probeSheet, probeHtml);
+            if (c.headerCheck->isChecked() != detected) {
+                const QSignalBlocker block(c.headerCheck);
+                c.headerCheck->setChecked(detected);
+                c.alignColumnsCheck->setEnabled(detected && !busy);
+            }
+        }
+        options.hasHeader = c.headerCheck->isChecked();
+    }
+    if (leftXlsx) {
+        if (!c.leftSheetCombo->isEnabled() || !c.leftSheetCombo->currentData().isValid()) {
+            if (titleOut) *titleOut = text("XLSX 工作表无效");
+            if (errorOut) *errorOut = text("无法读取左侧 XLSX 工作表，请检查文件是否有效。");
+            return false;
+        }
+        options.leftSheetName = c.leftSheetCombo->currentData().toString();
+    } else if (leftHtml && c.leftSheetCombo->isEnabled()) {
+        options.leftHtmlTable = c.leftSheetCombo->currentData().toInt();
+    }
+    if (rightXlsx) {
+        if (!c.rightSheetCombo->isEnabled() || !c.rightSheetCombo->currentData().isValid()) {
+            if (titleOut) *titleOut = text("XLSX 工作表无效");
+            if (errorOut) *errorOut = text("无法读取右侧 XLSX 工作表，请检查文件是否有效。");
+            return false;
+        }
+        options.rightSheetName = c.rightSheetCombo->currentData().toString();
+    } else if (rightHtml && c.rightSheetCombo->isEnabled()) {
+        options.rightHtmlTable = c.rightSheetCombo->currentData().toInt();
+    }
+    if (leftXlsx && rightXlsx && options.leftSheetName == options.rightSheetName) options.xlsxSheetName = options.leftSheetName;
+
+    const QString mapRaw = c.columnMappingEdit->text().trimmed();
+    if (!mapRaw.isEmpty()) {
+        const QStringList parts = mapRaw.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        for (const QString& part : parts) {
+            const int eq = part.indexOf(QLatin1Char('='));
+            if (eq > 0) {
+                const QString k = part.left(eq).trimmed();
+                const QString v = part.mid(eq + 1).trimmed();
+                if (!k.isEmpty() && !v.isEmpty()) options.columnNameMapping.insert(k, v);
+            }
+        }
+    }
+    const QString rulesRaw = c.columnRulesEdit->text().trimmed();
+    if (!rulesRaw.isEmpty()) {
+        const QStringList parts = rulesRaw.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        for (const QString& part : parts) {
+            const QStringList segs = part.trimmed().split(QLatin1Char(':'), Qt::SkipEmptyParts);
+            if (segs.size() < 2) continue;
+            bool okCol = false;
+            const int colOne = segs.at(0).trimmed().toInt(&okCol);
+            if (!okCol || colOne <= 0) continue;
+            tablecompare::ColumnRule rule;
+            const QString kind = segs.at(1).trimmed().toLower();
+            if (kind == QLatin1String("text")) rule.type = tablecompare::ColumnDataType::Text;
+            else if (kind == QLatin1String("number")) rule.type = tablecompare::ColumnDataType::Number;
+            else if (kind == QLatin1String("datetime")) rule.type = tablecompare::ColumnDataType::DateTime;
+            if (segs.size() >= 3) {
+                bool okTol = false;
+                if (rule.type == tablecompare::ColumnDataType::DateTime) {
+                    const qint64 t = segs.at(2).trimmed().toLongLong(&okTol);
+                    if (okTol && t >= 0) rule.dateTimeToleranceSeconds = t;
+                } else {
+                    const double t = segs.at(2).trimmed().toDouble(&okTol);
+                    if (okTol && t >= 0.0) rule.numericTolerance = t;
+                }
+            }
+            options.columnRules.insert(colOne - 1, rule);
+        }
+    }
+    options.sortByKeyColumns = c.sortCheck->isChecked();
+    options.sortMemoryBytes = static_cast<qint64>(c.sortMemorySpin->value()) * 1024ll * 1024ll;
+    options.sortTemporaryDirectory = c.sortTemporaryEdit->text().trimmed();
+    options.lookaheadRecords = c.lookaheadSpin->value();
+    options.maxRecordBytes = static_cast<qint64>(c.recordSizeSpin->value()) * 1024ll * 1024ll;
+    options.maxDifferences = static_cast<quint64>(c.maxDifferencesSpin->value());
+    options.maxEqualRows = options.maxDifferences;
+    options.stopAfterMaxDifferences = c.stopAtMaxCheck->isChecked();
+    *optionsOut = options;
+    return true;
+}
+
+bool TableSheetCoordinator::setDataColumnIgnored(const OptionsControls& c, int columnIndex, bool ignored, QString* errorOut)
+{
+    if (columnIndex < 0 || columnIndex > 4095) return false;
+    QVector<int> keys;
+    if (!parseKeyColumns(c.keyColumnSpin, c.additionalKeyColumnsEdit, &keys, errorOut)) return false;
+    if (c.keyColumnSpin->value() > 0) keys.prepend(c.keyColumnSpin->value() - 1);
+    if (ignored && keys.contains(columnIndex)) {
+        if (errorOut) *errorOut = text("关键列不能同时设为忽略列。");
+        return false;
+    }
+    QSet<int> cols;
+    if (!parseIgnoredColumns(c.ignoredColumnsEdit, keys, &cols, errorOut)) return false;
+    if (ignored) cols.insert(columnIndex);
+    else cols.remove(columnIndex);
+    c.ignoredColumnsEdit->setText(joinColumns(QList<int>(cols.begin(), cols.end())));
+    return true;
+}
+
+bool TableSheetCoordinator::setPrimaryKeyColumn(const OptionsControls& c, int columnIndex, QString* errorOut)
+{
+    if (columnIndex < 0 || columnIndex > 4095) return false;
+    QVector<int> extra;
+    if (!parseKeyColumns(c.keyColumnSpin, c.additionalKeyColumnsEdit, &extra, errorOut)) return false;
+    extra.removeAll(columnIndex);
+    c.additionalKeyColumnsEdit->setText(joinColumns(QList<int>(extra.begin(), extra.end())));
+    if (!setDataColumnIgnored(c, columnIndex, false, errorOut)) return false;
+    c.keyColumnSpin->setValue(columnIndex + 1);
+    return true;
+}
+
+bool TableSheetCoordinator::setAdditionalKeyColumn(const OptionsControls& c, int columnIndex, bool enabled, QString* errorOut)
+{
+    if (columnIndex < 0 || columnIndex > 4095) return false;
+    QVector<int> extra;
+    if (!parseKeyColumns(c.keyColumnSpin, c.additionalKeyColumnsEdit, &extra, errorOut)) return false;
+    if (enabled && c.keyColumnSpin->value() == columnIndex + 1) {
+        if (errorOut) *errorOut = text("该列已是主关键列。");
+        return false;
+    }
+    if (enabled) {
+        if (!setDataColumnIgnored(c, columnIndex, false, errorOut)) return false;
+        if (!extra.contains(columnIndex)) extra.append(columnIndex);
+    } else {
+        extra.removeAll(columnIndex);
+    }
+    c.additionalKeyColumnsEdit->setText(joinColumns(QList<int>(extra.begin(), extra.end())));
+    return true;
+}
+
+bool TableSheetCoordinator::setColumnRuleType(const OptionsControls& c, int columnIndex, int kind)
+{
+    if (columnIndex < 0 || columnIndex > 4095 || kind < AutoKind || kind > DateKind) return false;
+    const QStringList raw = c.columnRulesEdit->text().split(QLatin1Char(';'), Qt::SkipEmptyParts);
+    QStringList kept;
+    QString old;
+    for (const QString& token : raw) {
+        const QString part = token.trimmed();
+        if (part.isEmpty()) continue;
+        if (columnFromToken(part) == columnIndex) old = part;
+        else kept.append(part);
+    }
+    if (kind != AutoKind) {
+        QString rule = QString::number(columnIndex + 1) + QLatin1Char(':') + kindName(kind);
+        const QStringList fields = old.split(QLatin1Char(':'));
+        if (fields.size() >= 3) {
+            bool ok = false;
+            const QString tol = fields.at(2).trimmed();
+            if (kind == NumberKind && fields.at(1).trimmed().toLower() == QStringLiteral("number")) {
+                if (tol.toDouble(&ok) >= 0.0 && ok) rule += QLatin1Char(':') + tol;
+            } else if (kind == DateKind && fields.at(1).trimmed().toLower() == QStringLiteral("datetime")) {
+                if (tol.toLongLong(&ok) >= 0 && ok) rule += QLatin1Char(':') + tol;
+            }
+        }
+        kept.append(rule);
+    }
+    const QString joined = kept.join(QLatin1Char(';'));
+    if (joined != c.columnRulesEdit->text().trimmed()) c.columnRulesEdit->setText(joined);
+    return true;
+}

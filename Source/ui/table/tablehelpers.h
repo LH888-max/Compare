@@ -1,15 +1,120 @@
 #ifndef TABLEHELPERS_H
 #define TABLEHELPERS_H
 
+#include "tablecomparer.h"
+#include "tablesheetcoordinator.h"
+#include "workflowux.h"
+
 #include <QIcon>
 #include <QString>
-#include "tablecomparer.h"
 
 class PairedResultView;
+class QAction;
+class QCheckBox;
+class QComboBox;
+class QDoubleSpinBox;
+class QLabel;
+class QLineEdit;
+class QProgressBar;
+class QPushButton;
+class QSpinBox;
+class QSplitter;
+class QStackedWidget;
 class QTabBar;
+class QTableView;
+class QToolButton;
+class QTreeWidget;
+class QWidget;
 class TableGridView;
+class TableResultModel;
 
 namespace tableui {
+
+struct TableControls {
+    QLineEdit* leftEdit = nullptr;
+    QLineEdit* rightEdit = nullptr;
+    QPushButton* leftButton = nullptr;
+    QPushButton* rightButton = nullptr;
+    QWidget* sheetBar = nullptr;
+    QLabel* xlsxSheetLabel = nullptr;
+    QLabel* rightSheetLabel = nullptr;
+    QComboBox* xlsxSheetCombo = nullptr;
+    QComboBox* rightSheetCombo = nullptr;
+    QComboBox* mergeModeCombo = nullptr;
+    QComboBox* formulaModeCombo = nullptr;
+    QComboBox* delimiterCombo = nullptr;
+    QLineEdit* fixedWidthsEdit = nullptr;
+    QPushButton* autoDetectWidthsBtn = nullptr;
+    QCheckBox* headerCheck = nullptr;
+    QCheckBox* alignColumnsCheck = nullptr;
+    QSpinBox* keyColumnSpin = nullptr;
+    QLineEdit* additionalKeyColumnsEdit = nullptr;
+    QCheckBox* whitespaceCheck = nullptr;
+    QCheckBox* caseCheck = nullptr;
+    QLineEdit* ignoredColumnsEdit = nullptr;
+    QLineEdit* columnMappingEdit = nullptr;
+    QLineEdit* columnRulesEdit = nullptr;
+    QDoubleSpinBox* numericToleranceSpin = nullptr;
+    QSpinBox* dateTimeToleranceSpin = nullptr;
+    QCheckBox* sortCheck = nullptr;
+    QSpinBox* sortMemorySpin = nullptr;
+    QLineEdit* sortTemporaryEdit = nullptr;
+    QPushButton* sortTemporaryButton = nullptr;
+    QSpinBox* lookaheadSpin = nullptr;
+    QSpinBox* recordSizeSpin = nullptr;
+    QSpinBox* maxDifferencesSpin = nullptr;
+    QCheckBox* stopAtMaxCheck = nullptr;
+    QPushButton* startButton = nullptr;
+    QPushButton* cancelButton = nullptr;
+    QPushButton* exportButton = nullptr;
+    QProgressBar* progressBar = nullptr;
+    QLabel* statusLabel = nullptr;
+    QToolButton* allButton = nullptr;
+    QToolButton* differencesButton = nullptr;
+    QToolButton* sameButton = nullptr;
+    QToolButton* advancedButton = nullptr;
+    QToolButton* formatButton = nullptr;
+    QToolButton* swapButton = nullptr;
+    QAction* startAction = nullptr;
+    QAction* cancelAction = nullptr;
+    QAction* leftBrowseAction = nullptr;
+    QAction* rightBrowseAction = nullptr;
+    QAction* pasteLeftAction = nullptr;
+    QAction* pasteRightAction = nullptr;
+    QAction* exportAction = nullptr;
+    QAction* printPreviewAction = nullptr;
+    QAction* exportPdfAction = nullptr;
+    QAction* advancedAction = nullptr;
+    QWidget* advancedWidget = nullptr;
+    QWidget* sessionAdvancedRow = nullptr;
+    QLineEdit* searchEdit = nullptr;
+    QLabel* filterCountLabel = nullptr;
+    QLabel* sourceInfoLabel = nullptr;
+    QToolButton* gridViewButton = nullptr;
+    QToolButton* summaryViewButton = nullptr;
+    QToolButton* columnsButton = nullptr;
+    QToolButton* detailButton = nullptr;
+    QSplitter* contentSplitter = nullptr;
+    QStackedWidget* viewStack = nullptr;
+    TableGridView* gridView = nullptr;
+    QWidget* detailPane = nullptr;
+    QLabel* detailTitleLabel = nullptr;
+    QTreeWidget* detailTree = nullptr;
+    PairedResultView* pairedResults = nullptr;
+    QTableView* table = nullptr;
+    QTabBar* sheetTabs = nullptr;
+
+    TableSheetCoordinator::OptionsControls toOptionsControls() const;
+};
+
+void buildTableUi(QWidget* page,
+                  const QString& leftPath,
+                  const QString& rightPath,
+                  TableResultModel* model,
+                  const workflowux::AppMenus& menus,
+                  TableControls* c);
+
+void applyTableRunningState(TableControls* c, bool running, bool canPrint);
 
 QString sourceInfo(const QString& leftPath,
                    const QString& rightPath,

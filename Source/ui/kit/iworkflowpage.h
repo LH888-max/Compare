@@ -86,7 +86,7 @@ public:
         Q_UNUSED(onDirtyChanged);
     }
 
-    // Cross-workflow navigation & launch capabilities (implemented by participating pages)
+    // Cross-workflow launch capabilities (shared by paired comparison pages)
     virtual bool openWorkflowPair(const QString& leftPath,
                                   const QString& rightPath,
                                   bool autoStart = true)
@@ -102,18 +102,25 @@ public:
         Q_UNUSED(path);
         return false;
     }
-    virtual bool openWorkflowAtOffsets(const QString& leftPath,
-                                       const QString& rightPath,
-                                       quint64 offsetA,
-                                       quint64 offsetB)
-    {
-        Q_UNUSED(leftPath);
-        Q_UNUSED(rightPath);
-        Q_UNUSED(offsetA);
-        Q_UNUSED(offsetB);
-        return false;
-    }
-    virtual bool enterWorkflowClipboardMode() { return false; }
+};
+
+// Optional ISP capability: folder compare pages acting as parent hosts for child files.
+class IFolderChildHost {
+public:
+    virtual ~IFolderChildHost() = default;
+    virtual WorkflowChildItem findChildByRel(const QString& relPath) const = 0;
+    virtual WorkflowChildItem findChildByPaths(const QString& leftPath,
+                                               const QString& rightPath) const = 0;
+    virtual WorkflowChildItem stepDiffChild(const QString& currentRel, int dir) const = 0;
+    virtual bool selectChildByRel(const QString& relPath) = 0;
+    virtual void childDiffPosition(const QString& currentRel, int* pos, int* total) const = 0;
+    virtual bool copyChildByRel(const QString& relPath, bool toRight, QString* error = nullptr) = 0;
+};
+
+// Optional ISP capability: text/folder merge pages.
+class IMergeWorkflowPage {
+public:
+    virtual ~IMergeWorkflowPage() = default;
     virtual bool startWorkflowTwoWayMerge(const QString& leftPath, const QString& rightPath)
     {
         Q_UNUSED(leftPath);
@@ -142,45 +149,23 @@ public:
         Q_UNUSED(savedPath);
         return false;
     }
+};
 
-    // Parent folder child-session navigation contract (implemented by folder compare pages)
-    virtual bool supportsFolderChildren() const { return false; }
-    virtual WorkflowChildItem findChildByRel(const QString& relPath) const
-    {
-        Q_UNUSED(relPath);
-        return {};
-    }
-    virtual WorkflowChildItem findChildByPaths(const QString& leftPath,
-                                               const QString& rightPath) const
-    {
-        Q_UNUSED(leftPath);
-        Q_UNUSED(rightPath);
-        return {};
-    }
-    virtual WorkflowChildItem stepDiffChild(const QString& currentRel, int dir) const
-    {
-        Q_UNUSED(currentRel);
-        Q_UNUSED(dir);
-        return {};
-    }
-    virtual bool selectChildByRel(const QString& relPath)
-    {
-        Q_UNUSED(relPath);
-        return false;
-    }
-    virtual void childDiffPosition(const QString& currentRel, int* pos, int* total) const
-    {
-        Q_UNUSED(currentRel);
-        if (pos) *pos = 0;
-        if (total) *total = 0;
-    }
-    virtual bool copyChildByRel(const QString& relPath, bool toRight, QString* error = nullptr)
-    {
-        Q_UNUSED(relPath);
-        Q_UNUSED(toRight);
-        Q_UNUSED(error);
-        return false;
-    }
+// Optional ISP capability: binary comparison pages supporting offset jumps.
+class IBinaryOffsetPage {
+public:
+    virtual ~IBinaryOffsetPage() = default;
+    virtual bool openWorkflowAtOffsets(const QString& leftPath,
+                                       const QString& rightPath,
+                                       quint64 offsetA,
+                                       quint64 offsetB) = 0;
+};
+
+// Optional ISP capability: pages supporting direct clipboard comparison entry.
+class IClipboardWorkflowPage {
+public:
+    virtual ~IClipboardWorkflowPage() = default;
+    virtual bool enterWorkflowClipboardMode() = 0;
 };
 
 #endif // IWORKFLOWPAGE_H

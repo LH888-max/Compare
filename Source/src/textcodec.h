@@ -48,6 +48,7 @@ QByteArray encodeText(const QString& value,
                       const QByteArray& lineEnding);
 QByteArray detectLineEnding(const QString& decoded);
 QString decodeZipName(const QByteArray& bytes, quint16 flags);
+bool decodeGb18030Strict(const QByteArray& bytes, QString* out);
 
 } // namespace textcodec
 

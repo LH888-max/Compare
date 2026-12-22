@@ -10,6 +10,7 @@
 
 #ifdef Q_OS_WIN
 #include <windows.h>
+#include "winhandle.h"
 #endif
 
 namespace {
@@ -191,17 +192,17 @@ LiveSnapshotResult exportLiveKeyToRegFile(const QString& liveKeyPath,
     }
 
     // Verify root target opens cleanly (strictly KEY_READ)
-    HKEY probeKey = nullptr;
+    winraii::ScopedRegKey probeKey;
     const std::wstring wideRootSub = rootSubKey.toStdWString();
     const LONG openStatus = RegOpenKeyExW(
-        rootHive, rootSubKey.isEmpty() ? nullptr : wideRootSub.c_str(), 0, KEY_READ, &probeKey);
+        rootHive, rootSubKey.isEmpty() ? nullptr : wideRootSub.c_str(), 0, KEY_READ, probeKey.put());
     if (openStatus != ERROR_SUCCESS) {
         result.error = openStatus == ERROR_ACCESS_DENIED
             ? text("没有读取该注册表键的权限：") + result.canonicalKeyPath
             : text("无法打开本机注册表键（不存在或无法访问）：") + result.canonicalKeyPath;
         return result;
     }
-    RegCloseKey(probeKey);
+    probeKey.reset();
 
     QString regContent;
     regContent.reserve(64 * 1024);
@@ -224,10 +225,10 @@ LiveSnapshotResult exportLiveKeyToRegFile(const QString& liveKeyPath,
             break;
         }
         const StackItem cur = stack.takeLast();
-        HKEY hKey = nullptr;
+        winraii::ScopedRegKey scopedKey;
         const std::wstring wideSub = cur.subKey.toStdWString();
         const LONG st = RegOpenKeyExW(
-            rootHive, cur.subKey.isEmpty() ? nullptr : wideSub.c_str(), 0, KEY_READ, &hKey);
+            rootHive, cur.subKey.isEmpty() ? nullptr : wideSub.c_str(), 0, KEY_READ, scopedKey.put());
         if (st == ERROR_ACCESS_DENIED) {
             ++result.accessDeniedSkipped;
             continue;
@@ -236,10 +237,7 @@ LiveSnapshotResult exportLiveKeyToRegFile(const QString& liveKeyPath,
             continue;
         }
 
-        struct KeyCloser {
-            HKEY k = nullptr;
-            ~KeyCloser() { if (k) RegCloseKey(k); }
-        } closer{hKey};
+        const HKEY hKey = scopedKey.get();
 
         const QString fullPath = cur.subKey.isEmpty()
             ? rootName

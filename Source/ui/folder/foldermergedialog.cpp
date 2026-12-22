@@ -90,7 +90,7 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
                                      const QString& rightPath,
                                      QWidget* parent,
                                      const workflowux::AppMenus& menus)
-    : QDialog(parent),
+    : QWidget(parent),
       leftEdit_(pathEdit(this, leftPath)),
       baseEdit_(pathEdit(this, basePath)),
       rightEdit_(pathEdit(this, rightPath)),

@@ -121,6 +121,12 @@ bool readZipEntries(const QString& path,
                     ProgressCallback onProgress,
                     bool* canceled);
 
+bool readZipEntryData(QFile& zipFile,
+                      const ArchiveEntry& entry,
+                      quint64 maxBytes,
+                      QByteArray* plainBytesOut,
+                      QString* error);
+
 bool isValidTarHeader(const char* block);
 ArchiveKind detectArchiveKind(const QString& path);
 QString readGzipOriginalName(const QString& path);

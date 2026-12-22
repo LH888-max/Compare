@@ -17,6 +17,7 @@
 #include <QBrush>
 #include <QColor>
 #include <QComboBox>
+#include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFileDialog>
@@ -53,7 +54,7 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
                                              const QString& rightPath,
                                              QWidget* parent,
                                              const workflowux::AppMenus& menus)
-    : QDialog(parent),
+    : QWidget(parent),
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
       quickFilterEdit_(new QLineEdit(this)),

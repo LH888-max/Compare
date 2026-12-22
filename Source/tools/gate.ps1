@@ -284,11 +284,19 @@ if ($Mode -eq 'Full' -and $cfgRes.ExitCode -eq 0) {
         }
 
         $qmllint = Join-Path $qtPrefixResolved 'bin\qmllint.exe'
-        $qmlFile = Join-Path $sourceDir 'compare_app\ModernNavigation.qml'
-        $qlOut = & $qmllint $qmlFile 2>&1
+        $qmlDir = Join-Path $sourceDir 'compare_app'
+        $qmlFiles = @(Get-ChildItem -LiteralPath $qmlDir -Filter '*.qml' -File | Sort-Object Name)
+        $qlExit = 0
+        $qlAllOut = @()
+        foreach ($qf in $qmlFiles) {
+            $qlOut = & $qmllint $qf.FullName 2>&1
+            if ($LASTEXITCODE -ne 0 -and $qlExit -eq 0) { $qlExit = $LASTEXITCODE }
+            $qlAllOut += @($qlOut | ForEach-Object { $_.ToString() })
+        }
         $qmlLintRes = [ordered]@{
-            exitCode = $LASTEXITCODE
-            output   = @($qlOut | ForEach-Object { $_.ToString() })
+            exitCode = $qlExit
+            files    = @($qmlFiles | ForEach-Object { $_.Name })
+            output   = $qlAllOut
         }
     }
 }

@@ -56,7 +56,10 @@ int main(int argc, char* argv[])
     {
         ImageCompareDialog contractPage{QString{}, QString{}};
         QString contractError;
-        if (!require(bfctest::verifyWorkflowPageContract(&contractPage, &contractPage, &contractError),
+        bfctest::PageContractOptions contractOptions;
+        contractOptions.checkCtrlWheelZoom = false;
+        contractOptions.expectZoomable = false;
+        if (!require(bfctest::verifyWorkflowPageContract(&contractPage, &contractPage, &contractError, contractOptions),
                      contractError.toUtf8().constData())) {
             return 1;
         }
@@ -302,14 +305,16 @@ int main(int argc, char* argv[])
     const QString originalLeftPath = leftEdit->text();
     const QString originalRightPath = rightEdit->text();
     swap->click();
-    QTest::qWaitFor([&]() { return !dialog.busy(); }, 5000);
+    failures += !require(QTest::qWaitFor([&]() { return !dialog.busy(); }, 5000),
+                         "image compare should settle after swapping sides");
     failures += !require(leftEdit->text() == originalRightPath
                          && rightEdit->text() == originalLeftPath
                          && leftMetadata->text().contains(QStringLiteral("800 × 600"))
                          && rightMetadata->text().contains(QStringLiteral("800 × 600")),
                          "swap should exchange the real input paths with their metadata");
     swap->click();
-    QTest::qWaitFor([&]() { return !dialog.busy(); }, 5000);
+    failures += !require(QTest::qWaitFor([&]() { return !dialog.busy(); }, 5000),
+                         "image compare should settle after swapping sides back");
     // v6.6.0-3: verify 2-top-1-bottom default layout, layout toggle, and slim hidden metadata row
     auto* diffSplitter = dialog.findChild<QSplitter*>(QStringLiteral("imageDifferenceSplitter"));
     auto* layoutToggle = dialog.findChild<QPushButton*>(QStringLiteral("imageLayoutToggle"));

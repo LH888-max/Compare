@@ -105,7 +105,6 @@ QVector<Token> lexLine(Language lang,
                     ++p;
                 }
                 while (p < n && line.at(p).isSpace()) ++p;
-                const int nameStart = p;
                 while (p < n && (line.at(p).isLetterOrNumber() || line.at(p) == QLatin1Char('_')
                                  || line.at(p) == QLatin1Char('-') || line.at(p) == QLatin1Char(':')
                                  || line.at(p) == QLatin1Char('.'))) {

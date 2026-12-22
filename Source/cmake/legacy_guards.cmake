@@ -215,7 +215,7 @@ set(BFC_ALLOWED_CORE_QT_HEADERS
     QCryptographicHash QDataStream QDate QDateTime QDir QDirIterator
     QElapsedTimer QFile QFileInfo QGuiApplication QHash QImage QImageReader
     QIODevice QJsonArray QJsonDocument QJsonObject QJsonParseError QJsonValue
-    QLocale QMap QMetaObject QMetaType QObject QPair QProcess QRandomGenerator
+    QLocale QMap QMetaObject QMetaType QObject QPair QPointer QProcess QRandomGenerator
     QRect QRegularExpression QSaveFile QScreen QSet QSettings QStandardPaths
     QString QStringConverter QStringDecoder QStringList QSysInfo QTemporaryDir
     QTemporaryFile QTextCodec QTextCursor QTextDocument QTextStream QTextTable
@@ -294,6 +294,14 @@ file(GLOB_RECURSE BFC_SHELL_SOURCE_FILES CONFIGURE_DEPENDS
 file(GLOB_RECURSE BFC_ALL_UI_SOURCE_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.cpp")
+file(GLOB_RECURSE BFC_COMPARE_APP_CPP_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/compare_app/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/compare_app/*.cpp")
+file(GLOB_RECURSE BFC_COMPARE_APP_QML_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/compare_app/*.qml")
+file(GLOB_RECURSE BFC_SHELL_EXT_SOURCE_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/shell_ext/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shell_ext/*.cpp")
 file(GLOB_RECURSE BFC_ALL_TEST_CPP_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
 
@@ -352,7 +360,7 @@ set(BFC_REGEX_UI_QSAVEFILE "QSaveFile")
 bfc_assert_guard_selftest("UI_Direct_QSaveFile" "${BFC_REGEX_UI_QSAVEFILE}" "${BFC_GUARD_SELFTEST_DIR}/ui_qsavefile.txt")
 bfc_assert_guard_ratchet(
     NAME "UI_Direct_QSaveFile"
-    FILES ${BFC_ALL_UI_SOURCE_FILES}
+    FILES ${BFC_ALL_UI_SOURCE_FILES} ${BFC_COMPARE_APP_CPP_FILES} ${BFC_SHELL_EXT_SOURCE_FILES}
     REGEX "${BFC_REGEX_UI_QSAVEFILE}"
     QUOTA 0
     HINT "Route UI file writes through atomicwriter::writeBytes / writeStream / writeTextDocument in Source/src/atomicdocumentwriter.h."
@@ -362,7 +370,7 @@ set(BFC_REGEX_UI_THREAD "(QThread|CompareThread|MergeThread|OperationThread|Sear
 bfc_assert_guard_selftest("UI_Raw_QThread_Or_LegacyThread" "${BFC_REGEX_UI_THREAD}" "${BFC_GUARD_SELFTEST_DIR}/ui_thread.txt")
 bfc_assert_guard_ratchet(
     NAME "UI_Raw_QThread_Or_LegacyThread"
-    FILES ${BFC_ALL_UI_SOURCE_FILES}
+    FILES ${BFC_ALL_UI_SOURCE_FILES} ${BFC_COMPARE_APP_CPP_FILES} ${BFC_SHELL_EXT_SOURCE_FILES}
     REGEX "${BFC_REGEX_UI_THREAD}"
     QUOTA 0
     HINT "Run background work through AsyncTaskHost (Source/src/asynctaskhost.h). Never introduce raw QThread subclasses in UI modules."
@@ -393,11 +401,31 @@ set(BFC_REGEX_UI_SETTINGS "(QSettings[ \t]*\\([ \t]*QSettings::defaultFormat|QSe
 bfc_assert_guard_selftest("UI_Direct_QSettings_OrgApp" "${BFC_REGEX_UI_SETTINGS}" "${BFC_GUARD_SELFTEST_DIR}/ui_settings.txt")
 bfc_assert_guard_ratchet(
     NAME "UI_Direct_QSettings_OrgApp"
-    FILES ${BFC_ALL_UI_SOURCE_FILES}
+    FILES ${BFC_ALL_UI_SOURCE_FILES} ${BFC_COMPARE_APP_CPP_FILES}
     EXCLUDE "settingsstore.h"
     REGEX "${BFC_REGEX_UI_SETTINGS}"
     QUOTA 0
     HINT "Open user settings via settingsstore::open() (Source/ui/kit/settingsstore.h) instead of constructing QSettings directly."
+)
+
+set(BFC_REGEX_SHELLEXT_QT "#include[ \t]*<(Q[A-Za-z0-9_]+|Qt[A-Za-z0-9_/]+)>")
+bfc_assert_guard_selftest("ShellExt_QtHeader_Forbidden" "${BFC_REGEX_SHELLEXT_QT}" "${BFC_GUARD_SELFTEST_DIR}/shell_ext_qt_header.txt")
+bfc_assert_guard_ratchet(
+    NAME "ShellExt_QtHeader_Forbidden"
+    FILES ${BFC_SHELL_EXT_SOURCE_FILES}
+    REGEX "${BFC_REGEX_SHELLEXT_QT}"
+    QUOTA 0
+    HINT "CompareShellExt.dll must remain pure Win32/COM with zero Qt dependencies."
+)
+
+set(BFC_REGEX_COMPAREAPP_RAW_MUTEX "HANDLE[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*CreateMutexW")
+bfc_assert_guard_selftest("CompareApp_Raw_CreateMutex" "${BFC_REGEX_COMPAREAPP_RAW_MUTEX}" "${BFC_GUARD_SELFTEST_DIR}/compare_app_raw_mutex.txt")
+bfc_assert_guard_ratchet(
+    NAME "CompareApp_Raw_CreateMutex"
+    FILES ${BFC_COMPARE_APP_CPP_FILES}
+    REGEX "${BFC_REGEX_COMPAREAPP_RAW_MUTEX}"
+    QUOTA 0
+    HINT "Wrap Win32 mutex handles in RAII (e.g. ScopedNamedMutex) so early returns cannot leak handles."
 )
 
 file(GLOB_RECURSE BFC_NON_KIT_UI_SOURCE_FILES CONFIGURE_DEPENDS
@@ -513,7 +541,7 @@ foreach(entry IN LISTS BFC_LEGACY_LINE_CEILINGS)
     set(BFC_LINE_CEILING_${rel_path} "${ceiling}")
 endforeach()
 
-set(BFC_ALL_PROD_FILES ${BFC_HEADLESS_CORE_FILES} ${BFC_ALL_UI_SOURCE_FILES})
+set(BFC_ALL_PROD_FILES ${BFC_HEADLESS_CORE_FILES} ${BFC_ALL_UI_SOURCE_FILES} ${BFC_COMPARE_APP_CPP_FILES} ${BFC_COMPARE_APP_QML_FILES} ${BFC_SHELL_EXT_SOURCE_FILES})
 set(BFC_LINE_CEILING_CHECKED 0)
 foreach(prod_file IN LISTS BFC_ALL_PROD_FILES)
     file(RELATIVE_PATH rel_prod "${CMAKE_CURRENT_SOURCE_DIR}" "${prod_file}")
@@ -551,6 +579,165 @@ endforeach()
 list(LENGTH BFC_LEGACY_LINE_CEILINGS BFC_LEGACY_LINE_CEILING_COUNT)
 message(STATUS "Guard ceiling OK: Prod_File_Line_Limits = ${BFC_LINE_CEILING_CHECKED} files checked (new<=${BFC_NEW_FILE_MAX_LINES}, ${BFC_LEGACY_LINE_CEILING_COUNT} legacy ceilings locked)")
 
+# 7b. Header line-count ratchet (AGENTS.md §1.2.5: headers <= 300 lines; 0 legacy exemptions)
+set(BFC_HEADER_MAX_LINES 300)
+set(BFC_LEGACY_HEADER_CEILINGS)
+foreach(entry IN LISTS BFC_LEGACY_HEADER_CEILINGS)
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 rel_path)
+    list(GET parts 1 ceiling)
+    list(GET parts 2 target_batch)
+    if(NOT target_batch MATCHES "^(v[0-9]+\\.[0-9]+\\.[0-9]+-[0-9]+|Arch-[0-9]+)$")
+        message(FATAL_ERROR "Header line ceiling entry '${rel_path}' missing valid target batch.")
+    endif()
+    set(BFC_HDR_CEILING_${rel_path} "${ceiling}")
+    set(BFC_HDR_BATCH_${rel_path} "${target_batch}")
+endforeach()
+
+set(BFC_ALL_PROD_HEADERS ${BFC_ALL_PROD_FILES})
+list(FILTER BFC_ALL_PROD_HEADERS INCLUDE REGEX "\\.h$")
+set(BFC_HEADER_CEILING_CHECKED 0)
+foreach(hdr_file IN LISTS BFC_ALL_PROD_HEADERS)
+    file(RELATIVE_PATH rel_hdr "${CMAKE_CURRENT_SOURCE_DIR}" "${hdr_file}")
+    file(READ "${hdr_file}" hdr_raw)
+    string(REGEX MATCHALL "\n" hdr_newlines "${hdr_raw}")
+    list(LENGTH hdr_newlines nl_count)
+    if(hdr_raw STREQUAL "")
+        set(line_count 0)
+    elseif(hdr_raw MATCHES "\n$")
+        set(line_count "${nl_count}")
+    else()
+        math(EXPR line_count "${nl_count} + 1")
+    endif()
+    math(EXPR BFC_HEADER_CEILING_CHECKED "${BFC_HEADER_CEILING_CHECKED} + 1")
+    if(DEFINED BFC_HDR_CEILING_${rel_hdr})
+        set(max_allowed "${BFC_HDR_CEILING_${rel_hdr}}")
+        if(line_count GREATER max_allowed)
+            message(FATAL_ERROR
+"Header line-count ratchet EXCEEDED: '${rel_hdr}' has ${line_count} lines (ceiling is ${max_allowed}, delete_in=${BFC_HDR_BATCH_${rel_hdr}}).
+  Next action: move implementation into .cpp or extract a cohesive sub-component header.")
+        endif()
+        if(line_count LESS_EQUAL BFC_HEADER_MAX_LINES)
+            message(FATAL_ERROR
+"Header line-count ratchet UNDERSHOT: '${rel_hdr}' is now ${line_count} lines (<= ${BFC_HEADER_MAX_LINES}).
+  Next action: remove '${rel_hdr}' from BFC_LEGACY_HEADER_CEILINGS in Source/cmake/legacy_guards.cmake.")
+        endif()
+    else()
+        if(line_count GREATER BFC_HEADER_MAX_LINES)
+            message(FATAL_ERROR
+"Header line-count limit EXCEEDED: '${rel_hdr}' has ${line_count} lines (max for headers is ${BFC_HEADER_MAX_LINES}).
+  Next action: move non-template implementations to .cpp or split cohesive types into separate headers (AGENTS.md §1.2.5).")
+        endif()
+    endif()
+endforeach()
+list(LENGTH BFC_LEGACY_HEADER_CEILINGS BFC_LEGACY_HEADER_CEILING_COUNT)
+message(STATUS "Guard ceiling OK: Prod_Header_Line_Limits = ${BFC_HEADER_CEILING_CHECKED} headers checked (new<=${BFC_HEADER_MAX_LINES}, ${BFC_LEGACY_HEADER_CEILING_COUNT} legacy ceilings locked)")
+
+# 7c. Class aggregate hard-lock (AGENTS.md §1.2.5: <= 2500 lines; 0 legacy exemptions)
+set(BFC_CLASS_AGGREGATE_MAX_LINES 2500)
+set(BFC_CLASS_AGGREGATE_RATCHETS)
+set(BFC_HARD_LOCKED_CLASSES
+    "TextCompareDialog|ui/text/textcomparedialog*"
+    "FolderCompareDialog|ui/folder/foldercomparedialog*"
+    "CompareWindow|ui/shell/comparewindow*"
+    "BinaryComparePage|ui/binary/binarycomparepage*"
+    "TextMergeDialog|ui/text/textmergedialog*"
+    "TableCompareDialog|ui/table/tablecomparedialog*"
+    "ImageCompareDialog|ui/image/imagecomparedialog*"
+)
+foreach(entry IN LISTS BFC_HARD_LOCKED_CLASSES)
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 cls_name)
+    list(GET parts 1 cls_glob)
+    file(GLOB cls_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${cls_glob}")
+    list(FILTER cls_files INCLUDE REGEX "\\.(h|cpp)$")
+    set(cls_total 0)
+    foreach(cf IN LISTS cls_files)
+        file(READ "${cf}" cf_raw)
+        string(REGEX MATCHALL "\n" cf_newlines "${cf_raw}")
+        list(LENGTH cf_newlines nl_count)
+        if(cf_raw STREQUAL "")
+            set(cf_lines 0)
+        elseif(cf_raw MATCHES "\n$")
+            set(cf_lines "${nl_count}")
+        else()
+            math(EXPR cf_lines "${nl_count} + 1")
+        endif()
+        math(EXPR cls_total "${cls_total} + ${cf_lines}")
+    endforeach()
+    if(cls_total GREATER BFC_CLASS_AGGREGATE_MAX_LINES)
+        message(FATAL_ERROR
+"Class aggregate hard limit EXCEEDED for '${cls_name}': ${cls_total} lines > ${BFC_CLASS_AGGREGATE_MAX_LINES}.
+  Next action: extract an independent stateful sub-widget/sub-controller (.h + .cpp) instead of growing '${cls_name}' (AGENTS.md §1.2.5).")
+    endif()
+    message(STATUS "Guard ceiling OK: Class_Aggregate_${cls_name} = ${cls_total}/${BFC_CLASS_AGGREGATE_MAX_LINES}")
+endforeach()
+
+# 7c2. Embedded workflow pages must inherit QWidget, never QDialog (AGENTS.md §1.2.3)
+set(BFC_REGEX_WORKFLOW_QDIALOG "class[ \t]+[A-Za-z0-9_]+[ \t]*:[ \t]*public[ \t]+QDialog[^{]*IWorkflowPage")
+bfc_assert_guard_selftest("UI_WorkflowPage_QDialog_Forbidden" "${BFC_REGEX_WORKFLOW_QDIALOG}" "${BFC_GUARD_SELFTEST_DIR}/ui_workflow_qdialog.txt")
+bfc_assert_guard_ratchet(
+    NAME "UI_WorkflowPage_QDialog_Forbidden"
+    FILES ${BFC_ALL_UI_SOURCE_FILES}
+    REGEX "${BFC_REGEX_WORKFLOW_QDIALOG}"
+    QUOTA 0
+    HINT "Embedded workflow pages implementing IWorkflowPage must inherit QWidget, never QDialog (only standalone popups use QDialog)."
+)
+foreach(entry IN LISTS BFC_CLASS_AGGREGATE_RATCHETS)
+    string(REPLACE "|" ";" parts "${entry}")
+    list(GET parts 0 cls_name)
+    list(GET parts 1 cls_glob)
+    list(GET parts 2 cls_ceiling)
+    list(GET parts 3 cls_batch)
+    if(NOT cls_batch MATCHES "^(v[0-9]+\\.[0-9]+\\.[0-9]+-[0-9]+|Arch-[0-9]+)$")
+        message(FATAL_ERROR "Class aggregate ratchet '${cls_name}' missing valid DELETE_IN batch.")
+    endif()
+    file(GLOB cls_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${cls_glob}")
+    list(FILTER cls_files INCLUDE REGEX "\\.(h|cpp)$")
+    set(cls_total 0)
+    foreach(cf IN LISTS cls_files)
+        file(READ "${cf}" cf_raw)
+        string(REGEX MATCHALL "\n" cf_newlines "${cf_raw}")
+        list(LENGTH cf_newlines nl_count)
+        if(cf_raw STREQUAL "")
+            set(cf_lines 0)
+        elseif(cf_raw MATCHES "\n$")
+            set(cf_lines "${nl_count}")
+        else()
+            math(EXPR cf_lines "${nl_count} + 1")
+        endif()
+        math(EXPR cls_total "${cls_total} + ${cf_lines}")
+    endforeach()
+    if(cls_total GREATER cls_ceiling)
+        message(FATAL_ERROR
+"Class aggregate ratchet EXCEEDED for '${cls_name}': ${cls_total} lines > ceiling ${cls_ceiling} (delete_in=${cls_batch}).
+  Next action: extract an independent stateful sub-widget/sub-controller (.h + .cpp) instead of adding slices to '${cls_name}' (AGENTS.md §1.2.5).")
+    endif()
+    if(cls_total LESS_EQUAL BFC_CLASS_AGGREGATE_MAX_LINES)
+        message(FATAL_ERROR
+"Class aggregate ratchet UNDERSHOT for '${cls_name}': ${cls_total} lines <= ${BFC_CLASS_AGGREGATE_MAX_LINES}.
+  Next action: remove '${cls_name}' from BFC_CLASS_AGGREGATE_RATCHETS in Source/cmake/legacy_guards.cmake.")
+    endif()
+    message(STATUS "Guard ceiling OK: Class_Aggregate_${cls_name} = ${cls_total}/${cls_ceiling} (target<=${BFC_CLASS_AGGREGATE_MAX_LINES}, delete_in=${cls_batch})")
+endforeach()
+
+# 7d. Ensure every production header is registered in CMakeLists.txt
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt" BFC_CMAKE_TEXT)
+set(BFC_UNREGISTERED_HEADERS)
+foreach(hdr_file IN LISTS BFC_ALL_PROD_HEADERS)
+    file(RELATIVE_PATH rel_hdr "${CMAKE_CURRENT_SOURCE_DIR}" "${hdr_file}")
+    string(FIND "${BFC_CMAKE_TEXT}" "${rel_hdr}" reg_pos)
+    if(reg_pos EQUAL -1)
+        list(APPEND BFC_UNREGISTERED_HEADERS "${rel_hdr}")
+    endif()
+endforeach()
+if(BFC_UNREGISTERED_HEADERS)
+    message(FATAL_ERROR
+"Unregistered production header(s) missing from Source/CMakeLists.txt: ${BFC_UNREGISTERED_HEADERS}
+  Next action: explicitly list these headers in their target SOURCES in Source/CMakeLists.txt (AGENTS.md §1.2.5).")
+endif()
+message(STATUS "Guard ceiling OK: Prod_Headers_Registered = ${BFC_HEADER_CEILING_CHECKED}/${BFC_HEADER_CEILING_CHECKED}")
+
 # 8. Test strength floor & zero-QSKIP ratchet (AGENTS.md §5.3)
 set(BFC_REGEX_TEST_QSKIP "QSKIP")
 bfc_assert_guard_selftest("Tests_QSkip_Forbidden" "${BFC_REGEX_TEST_QSKIP}" "${BFC_GUARD_SELFTEST_DIR}/test_qskip.txt")
@@ -580,4 +767,4 @@ bfc_assert_guard_ratchet(
     HINT "Restore removed require(...) assertions in T1 tests. Test assertion coverage may only grow, never shrink."
 )
 
-message(STATUS "A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(14/14)+Ratchet(17/17)+LineCeilings architecture guards verified.")
+message(STATUS "A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(17/17)+Ratchet(20/20)+LineCeilings(0)+HeaderCeilings(0)+ClassAggregates(0 exemptions, 7 locked) architecture guards verified.")

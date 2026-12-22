@@ -1,0 +1,2 @@
+// Known-bad fixture for CompareApp_Raw_CreateMutex guard self-test.
+HANDLE appMutex = CreateMutexW(nullptr, FALSE, L"Probe");

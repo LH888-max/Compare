@@ -2,39 +2,38 @@
 #define COMPAREWINDOW_H
 
 #include "compareworkspace.h"
-#include "workflowux.h"
 
+#include <QJsonObject>
 #include <QMainWindow>
 #include <QPointer>
+#include <QPoint>
 #include <QPointF>
 #include <QStringList>
 #include <QVariant>
-#include <QVector>
 #include <functional>
+#include <memory>
 
 class DropOverlay;
+class FolderChildNavigator;
 class IWorkflowPage;
-class QAction;
 class QCloseEvent;
 class QDragEnterEvent;
 class QDragLeaveEvent;
+class QDragMoveEvent;
 class QDropEvent;
 class QEvent;
 class QLabel;
-class QMenu;
-class QMenuBar;
 class QResizeEvent;
 class QShowEvent;
 class QStackedWidget;
 class QTabBar;
 class QTimer;
 class QWidget;
+class TabSessionStore;
 class TitleBar;
 class ToastWidget;
-
-namespace bincompare {
-struct WorkflowSession;
-}
+class WindowDropRouter;
+class WindowMenuActionBinder;
 
 class CompareWindow : public QMainWindow {
     Q_OBJECT
@@ -47,8 +46,8 @@ class CompareWindow : public QMainWindow {
     Q_PROPERTY(QString accentFgHex READ accentFgHex NOTIFY themeChanged)
 
 public:
-    explicit CompareWindow(QWidget* parent = 0);
-    ~CompareWindow();
+    explicit CompareWindow(QWidget* parent = nullptr);
+    ~CompareWindow() override;
 
     QVariantList savedSessionEntries() const;
     QVariantList savedEntries() const;
@@ -61,9 +60,7 @@ public:
     Q_INVOKABLE void openCmdPalette();
     bool openStartupArguments(const QStringList& arguments);
     bool openExplorerComparison(const QStringList& paths);
-    bool saveCurrentSessionFile(const QString& path,
-                                bool saveAsCopy,
-                                QString* error);
+    bool saveCurrentSessionFile(const QString& path, bool saveAsCopy, QString* error);
     bool exportCurrentSessionScript(const QString& path, QString* error);
     bool loadSessionFile(const QString& path, QString* error);
     bool renameSavedSession(int index, const QString& title, QString* error);
@@ -114,17 +111,8 @@ private slots:
     void lockSession(bool locked);
     void saveWorkspaceAs();
     void loadWorkspace();
-    void showFolderCompare();
-    void showTextCompare();
-    void showClipboardCompare();
-    void showTextMerge();
-    void showFolderMerge();
-    void showImageCompare();
-    void showArchiveCompare();
-    void showTableCompare();
-    void showExecutableCompare();
-    void showMediaCompare();
-    void showRegistryCompare();
+    void showSettings();
+    void showCmdPalette();
     void openFolderFiles(const QString& leftPath, const QString& rightPath);
     void openFolderAsText(const QString& leftPath, const QString& rightPath);
     void openArchiveFiles(const QString& leftPath, const QString& rightPath);
@@ -132,40 +120,14 @@ private slots:
                          const QString& rightPath,
                          quint64 offsetA,
                          quint64 offsetB);
-    void showSettings();
-    void updateFormatActions();
-    void openDroppedPath(const QString& path, bool rightSide);
-    void handleDrop(const QVariantList& urls, QWidget* target,
-                    const QPointF& dropPosition = QPointF(-1, -1));
-    void showCmdPalette();
-    void stepChildFile(int dir);
-    void gotoParentFolder();
-    void copyChildAndNext(bool toRight);
     void printActivePage(bool exportPdf = false);
 
 private:
-    struct OpenSession {
-        QString sessionId;
-        QString workflowId;
-        QString title;
-        QWidget* page = nullptr;
-        IWorkflowPage* contract = nullptr;
-        QJsonObject state;
-        QJsonObject baselineState;
-        QString focusObjectName;
-        QString savedPath;
-        QString parentId;
-        QString relPath;
-        bool locked = false;
-        bool dirty = false;
-        bool trackParamDirty = false;
-    };
-
+    void initSubObjects();
+    void initWorkspaceShell();
+    bool isOnWorkflowPage() const;
     QWidget* createWorkflowPage(const QString& workflowId);
-    QString workflowTitle(const QString& workflowId) const;
-    QString nextSessionTitle(const QString& workflowId) const;
-    int sessionIndex(const QString& sessionId) const;
-    int activeSessionIndex() const;
+    void embedWorkflowPage(const QString& workflowId, QWidget* page);
     void openSession(const QString& workflowId);
     void addSession(const QString& sessionId,
                     const QString& workflowId,
@@ -178,88 +140,23 @@ private:
     bool activateSession(int index);
     void closeSession(int index);
     void moveSession(int from, int to);
-    void captureSessionState(int index);
-    void trackDirty(const QString& sessionId,
-                    const QString& workflowId,
-                    QWidget* page);
-    void setSessionDirty(const QString& sessionId);
+    void trackDirty(const QString& sessionId, const QString& workflowId, QWidget* page);
     void updateSessionTab(int index);
-    bool taskRunning(const OpenSession& session) const;
-    bool pageHasUnsavedEdits(const OpenSession& session) const;
-    bool hasBlockingParamDirty(const OpenSession& session) const;
-    void focusSession(OpenSession& session);
+    void focusSession(int index);
     void clearOpenSessions();
-    void activateWorkflowPage(const QString& workflowId,
-                              const QString& title,
-                              QWidget* page);
+    void activateWorkflowPage(const QString& workflowId, const QString& title, QWidget* page);
     bool startWorkflowCompare(QWidget* page);
-    bincompare::CompareWorkspace currentWorkspace();
-    bool validateWorkspaceForWindow(const bincompare::CompareWorkspace& workspace,
-                                    QString* error) const;
-    QJsonObject workflowState(const QString& workflowId, QWidget* page) const;
-    bool applyWorkflowState(const QString& workflowId,
-                            QWidget* page,
-                            const QJsonObject& state,
-                            QString* error);
-    bool validateWorkspaceEntry(const bincompare::WorkspaceEntry& entry,
-                                QString* error) const;
+    void focusPrimaryInput();
     bool applyWorkspace(const bincompare::CompareWorkspace& workspace, QString* error);
-    bool hasRunningTask() const;
-    void cancelTasks();
     void finishClose();
-    void showBinaryWorkspace();
     bool openStartup();
-    bool openLocalPaths(const QStringList& paths, const QString& sourceName);
     bool openRoutedFiles(const QString& leftPath,
                          const QString& rightPath,
                          const QString& sourceName,
                          const QString& parentId = QString(),
                          const QString& relPath = QString());
-    int childIndex(const QString& parentId, const QString& relPath) const;
-    QString routeForFiles(const QString& leftPath, const QString& rightPath) const;
-    QString childTitle(const QString& leftPath,
-                       const QString& rightPath,
-                       const QString& relPath) const;
-    void bindChild(int index,
-                   const QString& parentId,
-                   const QString& relPath,
-                   const QString& leftPath,
-                   const QString& rightPath);
-    void detachChildren(const QString& parentId,
-                        const QWidget* keepExisting = nullptr);
-    void initSessionDefaultActions(QMenu* sessionMenu);
-    void updateSessionDefaultActions();
-    void syncChildActions();
-    bool confirmLeaveEdits(const OpenSession& session,
-                           const QString& title,
-                           const QString& prompt,
-                           const QString& saveText,
-                           const QString& discardText);
-    bool loadChildFile(int index,
-                       const QString& parentId,
-                       const QString& relPath,
-                       const QString& leftPath,
-                       const QString& rightPath);
-    QStringList rememberedSessionPaths() const;
-    void rememberSession(const QString& path);
-    void forgetSession(const QString& path);
-    bool currentBinaryState(QJsonObject* state) const;
-    bool currentAutoSession(QString* workflowId, QString* title, QJsonObject* state) const;
-    bool autoSavedSessionState(QJsonObject* state) const;
-    QVariantMap workflowSessionEntry(const bincompare::WorkflowSession& session,
-                                     const QString& path,
-                                     bool available,
-                                     int sourceIndex) const;
-    bool applyBinarySessionState(const QJsonObject& state,
-                                 const QString& statusText);
-    bool applyAutoSessionState(const QString& workflowId,
-                               const QJsonObject& state,
-                               const QString& statusText,
-                               bool autoCompare);
-    void saveAutoSession();
     void ensureNativeFrame();
     void syncMenus();
-    void openQuickSwitch();
     void showToast(const QString& message,
                    const QString& actionText = QString(),
                    std::function<void()> onAction = {});
@@ -267,52 +164,20 @@ private:
     void showStatus(const QString& message, int timeoutMs = 0);
     void clearStatus();
     QLabel* activeStatusLabel() const;
-    void setViewActions(const QString& workflowId, QWidget* page);
-    void dispatchViewAction(const QString& commandId);
     void applyStyle();
+
+    TabSessionStore* store_ = nullptr;
+    WindowMenuActionBinder* menuBinder_ = nullptr;
+    std::unique_ptr<FolderChildNavigator> childNav_;
+    std::unique_ptr<WindowDropRouter> dropRouter_;
 
     bool tabTearDragging_ = false;
     int tabTearIndex_ = -1;
     QPoint tabTearPressPos_;
-    workflowux::AppMenus appMenus_;
-    QAction* saveSessionAction_ = nullptr;
-    QAction* saveSessionAsAction_ = nullptr;
-    QAction* exportScriptAction_ = nullptr;
-    QAction* loadSessionAction_ = nullptr;
-    QAction* lockSessionAction_ = nullptr;
-    QAction* saveSessionDefaultAction_ = nullptr;
-    QAction* resetSessionDefaultAction_ = nullptr;
-    QAction* saveWorkspaceAction_ = nullptr;
-    QAction* loadWorkspaceAction_ = nullptr;
-    QAction* binaryCompareAction_ = nullptr;
-    QAction* folderCompareAction_ = nullptr;
-    QAction* textCompareAction_ = nullptr;
-    QAction* clipboardCompareAction_ = nullptr;
-    QAction* textMergeAction_ = nullptr;
-    QAction* folderMergeAction_ = nullptr;
-    QAction* imageCompareAction_ = nullptr;
-    QAction* archiveCompareAction_ = nullptr;
-    QAction* tableCompareAction_ = nullptr;
-    QAction* executableCompareAction_ = nullptr;
-    QAction* mediaCompareAction_ = nullptr;
-    QAction* registryCompareAction_ = nullptr;
-    QAction* workbenchAction_ = nullptr;
-    QAction* viewRecompareAction_ = nullptr;
-    QAction* nextFileAction_ = nullptr;
-    QAction* prevFileAction_ = nullptr;
-    QAction* parentDirAction_ = nullptr;
-    QAction* copyRightNextAction_ = nullptr;
-    QAction* copyLeftNextAction_ = nullptr;
     TitleBar* titleBar_ = nullptr;
-    QMenuBar* classicMenuBar_ = nullptr;
-    QMenu* mainMenuPopup_ = nullptr;
-    QMenu* newSessionMenu_ = nullptr;
-    QVector<QMenu*> defaultMenus_;
     QTabBar* sessionTabs_ = nullptr;
     QStackedWidget* workflowStack_ = nullptr;
     QWidget* workbenchPage_ = nullptr;
-    QVector<OpenSession> sessions_;
-    QString activeSessionId_;
     bool synchronizingSessionTabs_ = false;
     bool restoringSessionState_ = false;
     bool closePending_ = false;

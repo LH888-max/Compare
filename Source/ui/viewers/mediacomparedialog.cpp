@@ -49,7 +49,7 @@ MediaCompareDialog::MediaCompareDialog(const QString& leftPath,
                                        const QString& rightPath,
                                        QWidget* parent,
                                        const workflowux::AppMenus& menus)
-    : QDialog(parent),
+    : QWidget(parent),
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
       quickFilterEdit_(new QLineEdit(this)),
