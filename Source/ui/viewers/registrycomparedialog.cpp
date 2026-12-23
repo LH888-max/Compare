@@ -216,13 +216,16 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     filterSeg->setObjectName(QStringLiteral("registryFilterSegment"));
     filterSeg->setButtons({allButton_, differencesButton_, sameButton_});
     controls->addWidget(filterSeg);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     pairedResults_->attachNav(controls);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
     controls->addButton(exportPatchButton_, ResponsiveCommandBar::WideOnly);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
         view->verticalHeader()->setDefaultSectionSize(24);

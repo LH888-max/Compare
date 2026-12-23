@@ -597,7 +597,7 @@ QToolButton* buildEncodingMenuButton(
     encodingButton->setText(text("切换编码"));
     encodingButton->setAutoRaise(true);
     encodingButton->setPopupMode(QToolButton::InstantPopup);
-    encodingButton->setProperty("compactAction", true);
+    encodingButton->setProperty("statusBarControl", true);
     encodingButton->setToolTip(text("手动指定左侧或右侧文件的解码编码（如 GB18030 / Windows-1252 / UTF-8）"));
     encodingButton->setAccessibleName(text("切换文本编码"));
 

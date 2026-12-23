@@ -235,21 +235,47 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
 
     autoAlignButton_ = new QPushButton(text("自动对齐"), this);
     autoAlignButton_->setObjectName(QStringLiteral("imageAutoAlignButton"));
+    autoAlignButton_->setIcon(apptheme::icon(apptheme::IconId::Format));
+    autoAlignButton_->setIconSize(QSize(14, 14));
     autoAlignButton_->setProperty("compactAction", true);
     autoAlignButton_->setToolTip(text("自动计算最佳像素偏移 (X, Y) 并重新比较"));
     metadataToggleButton_ = new QPushButton(text("元数据"), this);
     metadataToggleButton_->setObjectName(QStringLiteral("imageMetadataToggle"));
+    metadataToggleButton_->setIcon(apptheme::icon(apptheme::IconId::Info));
+    metadataToggleButton_->setIconSize(QSize(14, 14));
     metadataToggleButton_->setCheckable(true);
     metadataToggleButton_->setProperty("compactAction", true);
     metadataToggleButton_->setToolTip(text("展开/收起 EXIF、DPI、色深与色彩空间并排对照面板"));
     startButton_->setText(text("重新比较"));
+    startButton_->setIcon(apptheme::icon(apptheme::IconId::Reload));
+    cancelButton_->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+    swapButton_->setIcon(apptheme::icon(apptheme::IconId::Swap));
+    previousRegionButton_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
+    nextRegionButton_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
+    saveDifferenceButton_->setIcon(apptheme::icon(apptheme::IconId::Save));
+    zoomOutButton_->setIcon(apptheme::icon(apptheme::IconId::ZoomOut));
+    zoomInButton_->setIcon(apptheme::icon(apptheme::IconId::ZoomIn));
+    fitButton_->setIcon(apptheme::icon(apptheme::IconId::FitView));
+    rotateLeftButton_->setIcon(apptheme::icon(apptheme::IconId::RotateLeft));
+    rotateRightButton_->setIcon(apptheme::icon(apptheme::IconId::RotateRight));
+    flipHorizontalButton_->setIcon(apptheme::icon(apptheme::IconId::FlipHorizontal));
+    flipVerticalButton_->setIcon(apptheme::icon(apptheme::IconId::FlipVertical));
+    for (QPushButton* ib : {startButton_, cancelButton_, swapButton_,
+                            previousRegionButton_, nextRegionButton_, saveDifferenceButton_,
+                            zoomOutButton_, zoomInButton_, fitButton_,
+                            rotateLeftButton_, rotateRightButton_,
+                            flipHorizontalButton_, flipVerticalButton_}) {
+        ib->setIconSize(QSize(14, 14));
+    }
     auto* modeSeg = new SegmentedGroup(this);
     modeSeg->setObjectName(QStringLiteral("imageViewModeSegment"));
     modeSeg->setButtons({diffModeBtn, splitModeBtn, onionModeBtn, flickerModeBtn});
     controls->addWidget(modeSeg);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(autoAlignButton_, ResponsiveCommandBar::Secondary, text("自动对齐"));
     controls->addButton(metadataToggleButton_, ResponsiveCommandBar::Secondary, text("元数据"));
     controls->addButton(advancedButton, ResponsiveCommandBar::Secondary, text("规则"));
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(swapButton_, ResponsiveCommandBar::Essential, text("交换"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
@@ -318,15 +344,19 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     advRow->setVisible(false);
 
     auto* previewControls = new ResponsiveCommandBar(QStringLiteral("imagePreviewCommandBar"), this);
+    previewControls->setProperty("flatActionBar", true);
     previewControls->addButton(previousRegionButton_, ResponsiveCommandBar::Essential);
     previewControls->addButton(nextRegionButton_, ResponsiveCommandBar::Essential);
+    previewControls->addSeparator(ResponsiveCommandBar::Essential);
     previewControls->addButton(zoomOutButton_, ResponsiveCommandBar::Essential, text("缩小"));
     previewControls->addButton(zoomInButton_, ResponsiveCommandBar::Essential, text("放大"));
     previewControls->addButton(fitButton_, ResponsiveCommandBar::Essential, text("适应"));
+    previewControls->addSeparator(ResponsiveCommandBar::WideOnly);
     previewControls->addButton(rotateLeftButton_, ResponsiveCommandBar::WideOnly);
     previewControls->addButton(rotateRightButton_, ResponsiveCommandBar::WideOnly);
     previewControls->addButton(flipHorizontalButton_, ResponsiveCommandBar::WideOnly);
     previewControls->addButton(flipVerticalButton_, ResponsiveCommandBar::WideOnly);
+    previewControls->addSeparator(ResponsiveCommandBar::Secondary);
     previewControls->addButton(saveDifferenceButton_, ResponsiveCommandBar::Secondary, text("保存差异图"));
     previewControls->addWidget(regionStateLabel, 1); previewControls->addWidget(previewStateLabel, 1);
 
@@ -367,10 +397,10 @@ ImageCompareDialog::ImageCompareDialog(const QString& leftPath,
     setProperty("imageViewMode", 0); setProperty("imageFlickerShowingRight", false);
 
     metadataPanel_ = new ImageMetadataPanel(this); metadataPanel_->setVisible(false);
-    auto* pixelBar = new QWidget(this); pixelBar->setObjectName(QStringLiteral("imagePixelBar")); pixelBar->setMinimumHeight(24);
-    auto* pixelLayout = new QHBoxLayout(pixelBar); pixelLayout->setContentsMargins(8, 2, 8, 2); pixelLayout->setSpacing(6);
-    auto* leftSwatch = new ColorSwatchWidget(pixelBar); leftSwatch->setObjectName(QStringLiteral("imageLeftPixelSwatch")); leftSwatch->setFixedSize(14, 14); leftSwatch->setCornerRadius(3.0);
-    auto* rightSwatch = new ColorSwatchWidget(pixelBar); rightSwatch->setObjectName(QStringLiteral("imageRightPixelSwatch")); rightSwatch->setFixedSize(14, 14); rightSwatch->setCornerRadius(3.0);
+    auto* pixelBar = new QWidget(this); pixelBar->setObjectName(QStringLiteral("imagePixelBar")); pixelBar->setMinimumHeight(26);
+    auto* pixelLayout = new QHBoxLayout(pixelBar); pixelLayout->setContentsMargins(10, 3, 10, 3); pixelLayout->setSpacing(6);
+    auto* leftSwatch = new ColorSwatchWidget(pixelBar); leftSwatch->setObjectName(QStringLiteral("imageLeftPixelSwatch")); leftSwatch->setFixedSize(16, 16); leftSwatch->setCornerRadius(4.0);
+    auto* rightSwatch = new ColorSwatchWidget(pixelBar); rightSwatch->setObjectName(QStringLiteral("imageRightPixelSwatch")); rightSwatch->setFixedSize(16, 16); rightSwatch->setCornerRadius(4.0);
     auto* pixelInfo = new QLabel(pixelBar); pixelInfo->setObjectName(QStringLiteral("imagePixelInfo")); pixelInfo->setFont(apptheme::monoFont(8)); pixelInfo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     pixelLayout->addWidget(new QLabel(text("A"), pixelBar)); pixelLayout->addWidget(leftSwatch);
     pixelLayout->addWidget(new QLabel(text("B"), pixelBar)); pixelLayout->addWidget(rightSwatch); pixelLayout->addWidget(pixelInfo, 1);

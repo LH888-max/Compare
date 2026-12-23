@@ -110,7 +110,15 @@ enum class IconId {
     Plus,
     Search,
     ChevronRight,
-    ChevronDown
+    ChevronDown,
+    ZoomIn,
+    ZoomOut,
+    FitView,
+    RotateLeft,
+    RotateRight,
+    FlipHorizontal,
+    FlipVertical,
+    Keyboard
 };
 
 Mode currentMode();

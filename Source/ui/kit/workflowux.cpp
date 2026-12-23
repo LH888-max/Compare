@@ -694,7 +694,35 @@ public:
         setUsesScrollButtons(true);
     }
 
+    QSize sizeHint() const override
+    {
+        if (count() == 0) {
+            return QSize(0, 32);
+        }
+        return QTabBar::sizeHint();
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        if (count() == 0) {
+            return QSize(0, 32);
+        }
+        return QTabBar::minimumSizeHint();
+    }
+
 protected:
+    void tabInserted(int index) override
+    {
+        QTabBar::tabInserted(index);
+        updateGeometry();
+    }
+
+    void tabRemoved(int index) override
+    {
+        QTabBar::tabRemoved(index);
+        updateGeometry();
+    }
+
     QSize tabSizeHint(int index) const override
     {
         QSize sz = QTabBar::tabSizeHint(index);
@@ -907,7 +935,7 @@ void setDisclosureButton(QToolButton* button,
     button->setArrowType(Qt::NoArrow);
     button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     button->setIcon(apptheme::icon(expanded ? apptheme::IconId::ChevronDown
-                                            : apptheme::IconId::ChevronRight));
+                                            : apptheme::IconId::Rules));
     button->setIconSize(QSize(12, 12));
     button->setProperty("sectionToggle", true);
     button->setProperty("bfcThemeAware", true);

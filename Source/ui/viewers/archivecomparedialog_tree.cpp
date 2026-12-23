@@ -127,7 +127,7 @@ void ArchiveCompareDialog::rebuildTreeView()
             : (sizeText(diff.hasLeft, diff.left.compressedSize) + QStringLiteral(" / ")
                + sizeText(diff.hasRight, diff.right.compressedSize));
         leaf->setText(4, compText);
-        leaf->setTextAlignment(4, Qt::AlignRight | Qt::AlignVCenter);
+        leaf->setTextAlignment(4, Qt::AlignLeft | Qt::AlignVCenter);
         leaf->setText(5, timeText(diff.hasLeft, diff.left));
         leaf->setText(6, timeText(diff.hasRight, diff.right));
         const QString leftM = diff.hasLeft ? archivecompare::compressionMethodName(diff.left.compressionMethod) : text("-");

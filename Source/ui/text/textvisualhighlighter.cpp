@@ -475,10 +475,16 @@ void TextVisualHighlighter::applyDifferenceHighlights(
     int inlineStartA = -1, inlineStartB = -1, inlineHighlightedRows = 0;
     const apptheme::Tokens tk = apptheme::tokens(dark);
     const QColor diffBg = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
-    const QColor diffFg = tk.dangerText;
+    const QColor leftOnlyBg = apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
+    const QColor rightOnlyBg = apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark);
     const QColor minorBg = apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, dark);
-    const QColor minorFg = tk.accent;
     const QBrush hatchBrush = apptheme::missingHatchBrush(dark);
+    const auto lineBgForDiff = [&](const textcompare::TextDifference& d) -> QColor {
+        if (d.minor) return minorBg;
+        if (d.kind == textcompare::LeftOnly) return leftOnlyBg;
+        if (d.kind == textcompare::RightOnly) return rightOnlyBg;
+        return softModifiedLineBg(diffBg, dark);
+    };
 
     const auto addLineSel = [&hatchBrush](QPlainTextEdit* p, int blk, const QColor& bg, const QColor& fg,
                                           bool missing, QList<QTextEdit::ExtraSelection>* sels) {
@@ -531,9 +537,8 @@ void TextVisualHighlighter::applyDifferenceHighlights(
         QSet<QPair<int, int>> seenBlocks;
         for (int i = 0; i < differences.size(); ++i) {
             const auto& d = differences.at(i);
-            const QColor rawBg = d.minor ? minorBg : diffBg;
-            const QColor bg = d.kind == textcompare::Modified ? softModifiedLineBg(rawBg, dark) : rawBg;
-            const QColor fg = d.kind == textcompare::Modified ? QColor() : (d.minor ? minorFg : diffFg);
+            const QColor bg = lineBgForDiff(d);
+            const QColor fg;
             const int bA = blockA.value(i, -1), bB = blockB.value(i, -1);
             const QPair<int, int> key(bA, bB);
             const bool dup = seenBlocks.contains(key);
@@ -579,8 +584,8 @@ void TextVisualHighlighter::applyDifferenceHighlights(
         }
     } else if (row >= 0 && row < differences.size()) {
         const auto& d = differences.at(row);
-        const QColor bg = d.minor ? minorBg : diffBg;
-        const QColor fg = d.kind == textcompare::Modified ? QColor() : (d.minor ? minorFg : diffFg);
+        const QColor bg = lineBgForDiff(d);
+        const QColor fg;
         const int tA = largeTargetA >= 0 ? largeTargetA : 0;
         const int tB = largeTargetB >= 0 ? largeTargetB : 0;
         addLineSel(w_.leftPreview, tA, bg, fg, d.lineA == 0, &leftSels);

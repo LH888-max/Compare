@@ -53,8 +53,9 @@ TableGridView::TableGridView(QWidget* parent)
 
     QWidget* actionBar = new QWidget(this);
     actionBar->setObjectName(QStringLiteral("tableGridActionBar"));
+    actionBar->setProperty("flatActionBar", true);
     QHBoxLayout* actionLayout = new QHBoxLayout(actionBar);
-    actionLayout->setContentsMargins(6, 1, 6, 1);
+    actionLayout->setContentsMargins(8, 3, 8, 3);
     actionLayout->setSpacing(4);
 
     copyCellLtoRButton_->setObjectName(QStringLiteral("tableGridCopyCellLtoR"));
@@ -118,8 +119,13 @@ TableGridView::TableGridView(QWidget* parent)
     splitter_->setOpaqueResize(true);
     splitter_->addWidget(leftView_);
     splitter_->addWidget(rightView_);
-    splitter_->setStretchFactor(0, 1);
-    splitter_->setStretchFactor(1, 1);
+    splitter_->setStretchFactor(0, 100);
+    splitter_->setStretchFactor(1, 102);
+    connect(splitter_, &QSplitter::splitterMoved, this, [this](int, int) {
+        if (!syncingSplitter_) {
+            userDraggedSplitter_ = true;
+        }
+    });
 
     QVBoxLayout* root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
@@ -227,10 +233,13 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
     view->setWordWrap(false);
     view->setTextElideMode(Qt::ElideRight);
     view->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
-    view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    view->setVerticalScrollMode(QAbstractItemView::ScrollPerItem);
+    if (!rightSide) {
+        view->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    }
     smoothscroll::install(view);
     view->verticalHeader()->setVisible(false);
-    const int baseRowH = qMax(24, view->fontMetrics().height() + 8);
+    const int baseRowH = qMax(28, view->fontMetrics().height() + 10);
     view->verticalHeader()->setDefaultSectionSize(baseRowH);
     view->horizontalHeader()->setMinimumSectionSize(48);
     view->horizontalHeader()->setStretchLastSection(false);
@@ -283,6 +292,17 @@ bool TableGridView::eventFilter(QObject* watched, QEvent* event)
 void TableGridView::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
+    if (splitter_ && width() > 160 && !userDraggedSplitter_) {
+        const int sbW = rightView_ && rightView_->verticalScrollBar()
+            ? qMax(10, rightView_->verticalScrollBar()->sizeHint().width())
+            : 12;
+        const int avail = qMax(100, width() - splitter_->handleWidth());
+        const int leftW = qMax(40, (avail - sbW) / 2);
+        const int rightW = qMax(40, avail - leftW);
+        syncingSplitter_ = true;
+        splitter_->setSizes({leftW, rightW});
+        syncingSplitter_ = false;
+    }
     updateOffscreenDiffColumns();
 }
 
@@ -512,8 +532,8 @@ void TableGridView::applyDefaultColumnWidths()
 
 void TableGridView::applySampledRowHeights()
 {
-    const int lineH = qMax(16, leftView_->fontMetrics().height() + 2);
-    const int baseH = qMax(24, leftView_->fontMetrics().height() + 8);
+    const int lineH = qMax(18, leftView_->fontMetrics().height() + 4);
+    const int baseH = qMax(28, leftView_->fontMetrics().height() + 10);
     leftView_->verticalHeader()->setDefaultSectionSize(baseH);
     rightView_->verticalHeader()->setDefaultSectionSize(baseH);
     const int scanRows = qMin(dataset_->rows.size(), 4000);

@@ -151,6 +151,7 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     logToggleButton_->setObjectName(QStringLiteral("folderLogToggle"));
     logToggleButton_->setCheckable(true);
     logToggleButton_->setAutoRaise(true);
+    logToggleButton_->setProperty("statusBarControl", true);
     logToggleButton_->setText(text("日志 (0) ▴"));
     logToggleButton_->setToolTip(text("展开或收起底部操作日志抽屉"));
     sessionStatusBar->addIndicator(logToggleButton_);

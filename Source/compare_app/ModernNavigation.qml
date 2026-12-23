@@ -29,11 +29,12 @@ Rectangle {
         return s
     }
 
-    // macOS inverted hierarchy: soft gray sidebar + crisp pure main canvas
-    readonly property color bgCanvas: tok("surface", "transparent")
+    // Authentic Apple macOS hierarchy: soft sidebar + canvas backdrop + crisp elevated cards
+    readonly property color bgCanvas: tok("canvas", "transparent")
     readonly property color bgRail: tok("sidebar", tok("canvas", "transparent"))
-    readonly property color bgCard: tok("canvas", "transparent")
+    readonly property color bgCard: tok("surface", "transparent")
     readonly property color bgCardHover: tok("cardHover", "transparent")
+    readonly property color cardShadow: tok("cardShadow", "transparent")
     readonly property color bgSubtle: tok("segmentedTrack", tok("sunken", "transparent"))
     readonly property color bgPillActive: tok("accentSoft", "transparent")
     readonly property color borderHairline: tok("border", "transparent")
@@ -263,6 +264,12 @@ Rectangle {
         // qmllint enable unqualified
     }
 
+    function openCmdPalette() {
+        // qmllint disable unqualified
+        if (workspace) workspace.openCmdPalette()
+        // qmllint enable unqualified
+    }
+
     function sessionMatches(entry) {
         const needle = sessionSearchText.trim().toLocaleLowerCase()
         if (needle.length === 0)
@@ -358,52 +365,63 @@ Rectangle {
 
                 Item {
                     width: parent.width
-                    implicitHeight: centeredCol.implicitHeight + 28
+                    implicitHeight: centeredCol.implicitHeight + 36
 
                     ColumnLayout {
                         id: centeredCol
-                        width: Math.min(parent.width - 36, 960)
+                        width: Math.min(parent.width - 48, 980)
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.top: parent.top
-                        anchors.topMargin: 14
-                        spacing: 14
+                        anchors.topMargin: 22
+                        spacing: 18
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 10
+                            spacing: 12
 
                             Image {
                                 objectName: "brandIcon"
-                                Layout.preferredWidth: 28
-                                Layout.preferredHeight: 28
+                                Layout.preferredWidth: 32
+                                Layout.preferredHeight: 32
                                 source: "qrc:/app/app_icon_1024.png"
-                                sourceSize.width: 56
-                                sourceSize.height: 56
+                                sourceSize.width: 64
+                                sourceSize.height: 64
                                 fillMode: Image.PreserveAspectFit
                                 smooth: true
                                 mipmap: true
                             }
 
-                            Label {
-                                text: "开始新的比较"
-                                color: root.textPrimary
-                                font.pixelSize: 20
-                                font.weight: Font.DemiBold
-                            }
+                            ColumnLayout {
+                                spacing: 2
+                                RowLayout {
+                                    spacing: 8
+                                    Label {
+                                        text: "开始新的比较"
+                                        color: root.textPrimary
+                                        font.pixelSize: 22
+                                        font.weight: Font.DemiBold
+                                    }
 
-                            Rectangle {
-                                Layout.preferredHeight: 20
-                                Layout.preferredWidth: versionPillLabel.implicitWidth + 14
-                                radius: 10
-                                color: root.bgSubtle
+                                    Rectangle {
+                                        Layout.preferredHeight: 20
+                                        Layout.preferredWidth: versionPillLabel.implicitWidth + 14
+                                        radius: 10
+                                        color: root.bgSubtle
 
+                                        Label {
+                                            id: versionPillLabel
+                                            anchors.centerIn: parent
+                                            text: root.shortVersion
+                                            color: root.textSecondary
+                                            font.pixelSize: 11
+                                            font.weight: Font.Medium
+                                        }
+                                    }
+                                }
                                 Label {
-                                    id: versionPillLabel
-                                    anchors.centerIn: parent
-                                    text: root.shortVersion
+                                    text: "选择比较类型、拖入文件，或从左侧继续最近会话"
                                     color: root.textSecondary
-                                    font.pixelSize: 11
-                                    font.weight: Font.Medium
+                                    font.pixelSize: 12
                                 }
                             }
 
@@ -412,8 +430,8 @@ Rectangle {
                             Button {
                                 id: clipboardCompareBtn
                                 objectName: "homeClipboardCompareButton"
-                                Layout.preferredHeight: 30
-                                implicitWidth: clipBtnContent.implicitWidth + 18
+                                Layout.preferredHeight: 32
+                                implicitWidth: clipBtnContent.implicitWidth + 20
                                 activeFocusOnTab: true
                                 Accessible.name: "剪贴板比较"
                                 ToolTip.visible: hovered
@@ -421,7 +439,7 @@ Rectangle {
                                 onClicked: root.activateWorkflow("clipboard")
 
                                 background: Rectangle {
-                                    radius: 7
+                                    radius: 8
                                     color: clipboardCompareBtn.hovered ? root.bgPillActive : root.bgCard
                                     border.width: 1
                                     border.color: clipboardCompareBtn.hovered ? root.accent : root.borderHairline
@@ -450,12 +468,12 @@ Rectangle {
                                 }
                             }
 
-                            // Recessed Apple segmented theme switcher (borderless track)
+                            // Recessed Apple segmented theme switcher (elevated card thumb)
                             Rectangle {
                                 objectName: "themeModeSwitcher"
-                                Layout.preferredHeight: 30
+                                Layout.preferredHeight: 32
                                 Layout.preferredWidth: themeRow.implicitWidth + 6
-                                radius: 8
+                                radius: 9
                                 color: root.bgSubtle
 
                                 RowLayout {
@@ -475,7 +493,7 @@ Rectangle {
                                             required property var modelData
                                             readonly property bool active: root.themeMode === modelData.mode
                                             objectName: "themeMode_" + modelData.mode
-                                            Layout.preferredHeight: 24
+                                            Layout.preferredHeight: 26
                                             implicitWidth: themeBtnContent.implicitWidth + 14
                                             activeFocusOnTab: true
                                             Accessible.name: modelData.tip
@@ -484,9 +502,9 @@ Rectangle {
                                             onClicked: root.setTheme(modelData.mode)
 
                                             background: Rectangle {
-                                                radius: 6
+                                                radius: 7
                                                 color: themeBtn.active
-                                                    ? root.bgCanvas
+                                                    ? root.bgCard
                                                     : (themeBtn.hovered ? root.bgCardHover : "transparent")
                                                 border.width: themeBtn.active ? 1 : 0
                                                 border.color: root.borderHairline
@@ -523,16 +541,20 @@ Rectangle {
                             bgPillActive: root.bgPillActive
                             borderControl: root.borderControl
                             accent: root.accent
+                            accentFill: root.accentFill
+                            accentFillHover: root.accentFillHover
+                            accentForeground: root.accentForeground
                             textPrimary: root.textPrimary
                             textSecondary: root.textSecondary
                             iconAccentHex: root.iconAccentHex
                             onUrlsDropped: urls => root.openDroppedUrls(urls)
+                            onQuickStartRequested: root.openCmdPalette()
                         }
 
-                        // 4 core workflows in cohesive restrained Apple Blue system
+                        // 4 core workflows in spacious vertical Apple cards
                         ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 8
+                            spacing: 10
 
                             Label {
                                 text: "常用比较"
@@ -545,8 +567,8 @@ Rectangle {
                                 objectName: "homePrimaryActions"
                                 Layout.fillWidth: true
                                 columns: centeredCol.width >= 580 ? 4 : 2
-                                columnSpacing: 10
-                                rowSpacing: 10
+                                columnSpacing: 12
+                                rowSpacing: 12
 
                                 Repeater {
                                     model: [
@@ -561,7 +583,7 @@ Rectangle {
                                         required property var modelData
                                         objectName: "homePrimaryAction_" + modelData.id
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 74
+                                        Layout.preferredHeight: 114
                                         activeFocusOnTab: true
                                         Accessible.name: "打开" + modelData.title
                                         onClicked: root.activateWorkflow(modelData.id)
@@ -574,24 +596,35 @@ Rectangle {
                                             }
                                         }
 
-                                        background: Rectangle {
-                                            radius: 12
-                                            color: primaryCard.down
-                                                ? root.bgPillActive
-                                                : (primaryCard.hovered ? root.bgCardHover : root.bgCard)
-                                            border.width: 1
-                                            border.color: primaryCard.hovered || primaryCard.activeFocus
-                                                ? root.accent
-                                                : root.borderHairline
-                                            Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                                            Behavior on border.color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                        background: Item {
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                anchors.topMargin: 2
+                                                anchors.bottomMargin: -1
+                                                radius: 13
+                                                color: root.cardShadow
+                                            }
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                radius: 13
+                                                color: primaryCard.down
+                                                    ? root.bgPillActive
+                                                    : (primaryCard.hovered ? root.bgCardHover : root.bgCard)
+                                                border.width: 1
+                                                border.color: primaryCard.hovered || primaryCard.activeFocus
+                                                    ? root.accent
+                                                    : root.borderHairline
+                                                Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                                Behavior on border.color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                            }
                                         }
 
-                                        contentItem: RowLayout {
-                                            spacing: 12
+                                        contentItem: ColumnLayout {
+                                            anchors.fill: parent
+                                            anchors.margins: 14
+                                            spacing: 8
 
                                             Rectangle {
-                                                Layout.leftMargin: 4
                                                 Layout.preferredWidth: 38
                                                 Layout.preferredHeight: 38
                                                 radius: 10
@@ -615,7 +648,7 @@ Rectangle {
                                                     Layout.fillWidth: true
                                                     text: primaryCard.modelData.title
                                                     color: root.textPrimary
-                                                    font.pixelSize: 13
+                                                    font.pixelSize: 14
                                                     font.weight: Font.DemiBold
                                                     elide: Text.ElideRight
                                                 }
@@ -624,11 +657,10 @@ Rectangle {
                                                     text: primaryCard.modelData.description
                                                     color: root.textSecondary
                                                     font.pixelSize: 11
-                                                    wrapMode: Text.WordWrap
-                                                    maximumLineCount: 2
                                                     elide: Text.ElideRight
                                                 }
                                             }
+                                            Item { Layout.fillHeight: true }
                                         }
                                     }
                                 }
@@ -688,7 +720,7 @@ Rectangle {
                                             readonly property bool isRightEdge: (index % cols) === (cols - 1)
                                             readonly property bool isBottomRow: index >= (8 - cols)
                                             Layout.fillWidth: true
-                                            Layout.preferredHeight: 38
+                                            Layout.preferredHeight: 42
                                             activeFocusOnTab: true
                                             Accessible.name: "新建" + modelData.title + "会话"
                                             ToolTip.visible: hovered

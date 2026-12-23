@@ -427,27 +427,30 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
                           && nextDifferenceAction->isEnabled()
                           && previousDifferenceAction->isEnabled(),
                           "920px toolbar should follow the official visible order with real section copy actions");
-    const QColor expectedFilterBg = apptheme::blendOver(
-        apptheme::tokens(false).accentSoft, apptheme::tokens(false).surface);
-    const QImage selectedFilterImage = filterDifferences->grab().toImage().convertToFormat(
-        QImage::Format_ARGB32);
+    QWidget* filterSegment = dialog.findChild<QWidget*>(QStringLiteral("textFilterSegment"));
+    const QColor expectedThumbBg = apptheme::tokens(false).surface;
+    const QImage selectedFilterImage = (filterSegment ? filterSegment->grab(filterDifferences->geometry())
+                                                      : filterDifferences->grab())
+        .toImage().convertToFormat(QImage::Format_ARGB32);
     int selectedFilterPixels = 0;
     for (int y = 0; y < selectedFilterImage.height(); ++y) {
         const QRgb* pixels = reinterpret_cast<const QRgb*>(
             selectedFilterImage.constScanLine(y));
         for (int x = 0; x < selectedFilterImage.width(); ++x) {
             const QColor px(pixels[x]);
-            if (qAbs(px.red() - expectedFilterBg.red()) <= 6
-                && qAbs(px.green() - expectedFilterBg.green()) <= 6
-                && qAbs(px.blue() - expectedFilterBg.blue()) <= 6) {
+            if (qAbs(px.red() - expectedThumbBg.red()) <= 8
+                && qAbs(px.green() - expectedThumbBg.green()) <= 8
+                && qAbs(px.blue() - expectedThumbBg.blue()) <= 8) {
                 ++selectedFilterPixels;
             }
         }
     }
-    failures += !require(selectedFilterPixels
+    failures += !require(filterSegment != nullptr
+                          && filterDifferences->property("segmentedItem").toBool()
+                          && selectedFilterPixels
                               > selectedFilterImage.width() * selectedFilterImage.height() / 4
                           && menuBar->styleSheet().isEmpty(),
-                         "text toolbar should use semantic accentSoft filter pill and global QMenuBar QSS");
+                         "text toolbar should use SegmentedGroup thumb surface and global QMenuBar QSS");
     const QImage overviewImage = overview->grab().toImage().convertToFormat(
         QImage::Format_ARGB32);
     int overviewRedTickPixels = 0;

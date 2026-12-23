@@ -1155,15 +1155,14 @@ int main(int argc, char* argv[])
                               > statusImage.width() * statusImage.height() / 2,
                           "text status bar should use the measured light-gray segmented background");
     const bool darkMainPalette = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
-    const QColor expectedDiffBg = apptheme::diffColor(apptheme::DiffColorRole::Different, darkMainPalette);
-    const QColor expectedDiffFg = apptheme::tokens(darkMainPalette).dangerText;
+    const QColor expectedLeftOnlyBg = apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, darkMainPalette);
     bool leftDifferenceFullWidth = false;
     for (const QTextEdit::ExtraSelection& selection : leftPreview->extraSelections()) {
         leftDifferenceFullWidth = leftDifferenceFullWidth
             || (selection.cursor.blockNumber() == 1
                 && selection.format.property(QTextFormat::FullWidthSelection).toBool()
-                && selection.format.background().color() == expectedDiffBg
-                && selection.format.foreground().color() == expectedDiffFg);
+                && selection.format.background().color() == expectedLeftOnlyBg
+                && !selection.format.hasProperty(QTextFormat::ForegroundBrush));
     }
     bool rightMissingHatched = false;
     for (const QTextEdit::ExtraSelection& selection : rightPreview->extraSelections()) {

@@ -159,14 +159,14 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
     const apptheme::Tokens tk = apptheme::tokens(dark);
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.setPen(tk.border);
+    painter.setPen(Qt::NoPen);
     painter.setBrush(tk.sunken);
-    painter.drawRoundedRect(lane.adjusted(0, 0, -1, -1), 3.0, 3.0);
+    painter.drawRoundedRect(lane, 4.0, 4.0);
     painter.restore();
 
     const QRect indicator = viewportIndicatorRect();
     QColor indicatorColor = apptheme::accentColor(dark);
-    indicatorColor.setAlpha(dark ? 48 : 30);
+    indicatorColor.setAlpha(dark ? 42 : 24);
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setPen(Qt::NoPen);
@@ -174,16 +174,21 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
     painter.drawRoundedRect(indicator.adjusted(0, 0, -1, -1), 3.0, 3.0);
     painter.restore();
 
-    const QColor activeDiffColor = hasCustomColors_ ? differenceColor_ : tk.danger;
+    QColor activeDiffColor = hasCustomColors_ ? differenceColor_ : tk.danger;
+    if (!hasCustomColors_) {
+        activeDiffColor.setAlpha(dark ? 170 : 148);
+    }
     const QColor activeSelectedColor = hasCustomColors_ ? selectedDifferenceColor_ : tk.accent;
 
+    painter.save();
+    painter.setClipRect(lane.adjusted(1, 1, -1, -1));
     if (!overviewBins_.isEmpty()) {
         const int binCount = overviewBins_.size();
         const int available = (std::max)(1, lane.height());
         QColor denseColor = activeDiffColor;
-        denseColor.setAlpha(dark ? 175 : 145);
+        denseColor.setAlpha(dark ? 155 : 130);
         QColor sparseColor = activeDiffColor;
-        sparseColor.setAlpha(dark ? 115 : 90);
+        sparseColor.setAlpha(dark ? 95 : 75);
         for (int b = 0; b < binCount; ++b) {
             const quint8 lvl = overviewBins_.at(b);
             if (lvl == 0) continue;
@@ -203,6 +208,7 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
             : activeDiffColor;
         painter.fillRect(QRect(lane.left() + 1, y, qMax(1, lane.width() - 2), h), color);
     }
+    painter.restore();
 
     painter.setPen(QPen(apptheme::bookmarkColor(dark), 2));
     for (int i = 0; i < bookmarks_.size(); ++i) {

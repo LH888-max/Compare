@@ -2,6 +2,7 @@
 
 #include <QAbstractButton>
 #include <QAction>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QMenu>
 #include <QResizeEvent>
@@ -45,9 +46,9 @@ ResponsiveCommandBar::ResponsiveCommandBar(const QString& objectName, QWidget* p
 {
     setObjectName(objectName);
     layout_->setContentsMargins(0, 0, 0, 0);
-    layout_->setSpacing(4);
+    layout_->setSpacing(3);
     overflowButton_->setObjectName(objectName + QStringLiteral("Overflow"));
-    overflowButton_->setText(text("更多命令"));
+    overflowButton_->setText(text("更多"));
     overflowButton_->setToolTip(text("显示当前宽度下收起的命令"));
     overflowButton_->setAccessibleName(text("更多命令"));
     overflowButton_->setPopupMode(QToolButton::InstantPopup);
@@ -88,6 +89,15 @@ void ResponsiveCommandBar::addButton(QAbstractButton* button, Priority priority,
     const int overflowIndex = layout_->indexOf(overflowButton_);
     layout_->insertWidget(overflowIndex >= 0 ? overflowIndex : layout_->count(), button);
     updateMode();
+}
+
+void ResponsiveCommandBar::addSeparator(Priority priority)
+{
+    auto* sep = new QFrame(this);
+    sep->setProperty("commandSeparator", true);
+    sep->setFrameShape(QFrame::NoFrame);
+    sep->setFixedSize(3, 16);
+    addAuxiliaryWidget(sep, priority, 0);
 }
 
 void ResponsiveCommandBar::addWidget(QWidget* widget, int stretch)
@@ -234,7 +244,7 @@ void ResponsiveCommandBar::updateMode()
                 return requestedMinW;
             }
             const auto policy = w->sizePolicy().horizontalPolicy();
-            if (policy == QSizePolicy::Fixed) {
+            if (policy == QSizePolicy::Fixed || policy == QSizePolicy::Maximum) {
                 return w->sizeHint().width();
             }
             return w->minimumSizeHint().width();
@@ -282,6 +292,17 @@ void ResponsiveCommandBar::updateMode()
                 }
             }
         };
+        if (computeNeeded(hasOverflow) > availWidth) {
+            // Drop purely decorative separators before folding real action buttons
+            for (auto it = auxiliaryItems_.crbegin(); it != auxiliaryItems_.crend(); ++it) {
+                if (computeNeeded(hasOverflow) <= availWidth) break;
+                AuxiliaryItem* item = *it;
+                if (item->widget && !item->widget->isHidden()
+                    && item->widget->property("commandSeparator").toBool()) {
+                    item->widget->setVisible(false);
+                }
+            }
+        }
         if (computeNeeded(hasOverflow) > availWidth) {
             foldTier(WideOnly);
         }

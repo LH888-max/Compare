@@ -1,6 +1,6 @@
-# Compare 对比大师 — 迭代路线图（v6.7.0–v7.4.0）
+# Compare 对比大师 — 迭代路线图（v6.7.0–v7.5.0）
 
-更新日期：2026-12-22 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前正式基线：**v7.3.0**（构建号 `20261222_211000`，Tag `v7.3.0`） · 工程规则：[AGENTS.md](AGENTS.md) · UI 设计规范：[DESIGN_SYSTEM.md](Source/ui/DESIGN_SYSTEM.md) · 完整历史变更见 [CHANGELOG.md](CHANGELOG.md)
+更新日期：2026-12-23 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前正式基线：**v7.5.0**（构建号 `20261223_091500`，Tag `v7.5.0`） · 工程规则：[AGENTS.md](AGENTS.md) · UI 设计规范：[DESIGN_SYSTEM.md](Source/ui/DESIGN_SYSTEM.md) · 完整历史变更见 [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
@@ -138,6 +138,12 @@
 | **v7.4.0-4** | **五大高频核心对比工作页深度统一（BC5 效率 × Apple 质感）**<br/>`bfc_ui_text` / `bfc_ui_folder` / `bfc_ui_table` / `bfc_ui_binary` / `bfc_ui_image` | ① **跨 5 大模块共性一刀切统一**：全部互斥过滤/视图按钮接入 `SegmentedGroup`；全部 7 处原生 `Qt::RightArrow` 折叠三角替换为平滑线性 Chevron；统一全页路径条为通栏无缝极简风格与规范 `A / B / 基准` 徽章（修正二进制双蓝 `sideBadge` 与表格超长路径文字标签）；高级面板布尔项适度启用 `ToggleSwitch`；确保全页对比视口占比 ≥ 85%（**严控 `textcomparedialog.cpp`/`textmergedialog.cpp`/`textcomparewidgets.cpp` 不超 `1,200` 行**）；<br/>② **文本 & 三方合并**：精调 `TextPreviewEdit` 行号区纯净底色与发丝边界、精致悬停块复制按钮、`TextDiffGutter` 柔和贝塞尔连接桥、`TextFindBar` 浮层胶囊搜索条、`StructuredTreePanel` 清爽树层级与 `TextMergeDialog` 冲突操作分组节奏；<br/>③ **文件夹 & 同步 & 合并 / 表格 / 二进制 / 图像**：文件夹与同步精简表头与现代无框面包屑；表格优化 `TableCellDelegate` 柔和差异格与不洗白选中框、Apple 轻胶囊底栏工作表页签与纤细 `TableOverviewBar`；二进制优化 `HexViewWidget` 三区发丝分隔、圆角字节高亮与 `HexSearchBar`/`HexInspectorBar` 精炼底栏；图像将左右厚卡片侧板轻量化为通透 Apple Inspector 面板（1px 发丝线分隔），最大化画布视口。 | L1（5 模块 T1+T2+T3 CTest + `_real_samples/` 全场景 + 动态实屏双主题 100%/150% 实窗与初轮 BC5 对照） | 已完成 |
 | **v7.4.0-5** | **四大专业查看器收官、全量对抗视觉审计、BC5 双边实窗复验与 `v7.4.0` L2 发布**<br/>`bfc_ui_viewers` / `bfc_application` + 全仓 L2 | ① **4 个专业查看器对齐**：`Archive` / `Executable` / `Media` / `Registry` 全面接入 `SegmentedGroup`、无边框工具栏、统一 `A/B` 路径条、纤细概览条、`EmptyStateOverlay` 与清爽表头；优化 `MediaCoverPanel` 圆角封面框与元信息排版；同步微调 `htmlreport2.cpp` / `commandline.cpp` / `binaryreport.cpp` 视觉细节（守住 A5 隔离）；<br/>② **独立对抗视觉与功能双轨审计**：逐页检查全部 11 类工作流 + 首页 + 10 个弹窗的浅/深双主题、`1280×800` 与实测物理工作区最大尺寸（`PerMonitorV2` 实时读取，绝不超实屏）`100%/150%` DPI 表现，核验零截断、零撞色、零双线框残留、零效率退化；<br/>③ **本机 Beyond Compare 5 双边实窗对照 + L2 正式收官**：用 `_real_samples/` 真实复杂样本同屏对照 `Compare.exe` 与 `BCompare.exe`（确认差异结果准确、屏占比不输 BC5 且视觉质感形成代差优势）；完成空树清洁构建、`gate.ps1 -Mode Full`、`RevertCheck`、25 轮实窗/多标签长稳压测、clean-PATH 验机、Inno Setup 封包、`LATEST.txt`/两份 README/`CHANGELOG.md`/Tag `v7.4.0` 更新与双远端推送。 | L2（全量门禁 + `RevertCheck` + 动态实屏双主题与 BC5 对照 + clean-PATH 验机） | 已完成（`63/63` CTest、`4/4` QmlLint、`22/22` 棘轮 `0/0`、`27/27` 脏样本、`25` 轮压测 `avgWsMB=258.9`、`RevertCheck` 通过、正式封包与双远端发布） |
 
+### v7.5.0 — 全仓深度 Apple 视觉质感精修与实窗像素级硬伤清零（4 轮对抗 QA + BC5 对照，已完成）
+
+| 批次 | 主题与模块归属 | 核心交付 | 门禁 | 状态 |
+| --- | --- | --- | --- | --- |
+| **v7.5.0-1** | **底座/原语/图标/QML 主页与全工作页像素级硬伤清零 + L2 发布**<br/>全 UI 模块 + `compare_app` | ① **底座与原语**：修空 `SessionTabBar` 推远 `+`、去 Tab 脏黑底线与滚动条白角块、统一柔和路径槽与无框 ghost 按钮、清零工具栏 `:focus` 误刷灰底、`SvgIconEngine` 选中态纯白反色、全站规则图标统一 `IconId::Rules`、新增 8 枚 SF Symbols 图标与 `ResponsiveCommandBar::addSeparator()`、盘活 `EmptyStateOverlay`、优化 `PairedResultView` 胶囊色相与单侧竖滚条；<br/>② **QML 主页**：修正浅/深画布-卡片层级颠倒、4 张 `114px` 纵排浮卡、带 `快速命令 Ctrl+K` 蓝按钮的拖放区、双行会话边栏与紧凑单行恢复栏；<br/>③ **全工作页精修**：文本接入 `SegmentedGroup`/去双套框/2px 贴边色标与柔光 Bezier 桥/行号分界/保留语法高亮并修深色热切换与左侧概览条白边；文件夹路径栏 50/50 对称对齐 `⇄`/脊柱表头统一；表格 `ScrollPerItem` 去首行残影/右表滚动条宽度补偿根治末列切边/底部无框条；图像去双套框并补全顶底图标；归档列 0 `Stretch` 消右侧死白墙并左对齐 `压缩后` 拉开列距；通过 4 轮独立实窗对抗 QA（含 Spotlight、Settings、深浅双主题与 BC5 双边对照）及完整 L2 门禁发布。 | L2（全量门禁 + `RevertCheck` + 4 轮实窗/BC5 对照 + clean-PATH 验机） | 已完成 |
+
 ---
 
 ## 3. 已完成里程碑索引（详述见 [CHANGELOG.md](CHANGELOG.md)）
@@ -160,6 +166,8 @@
 | **v7.1.0** | `v7.1.0` | 注释/格式保留语义回写、多文档 YAML 槽位切换/保存、增量快照 100 步撤销重做、SQLite 长连接与整库 DDL `结构差异`、宽表差异列跳转、动态编辑提示、2× HiDPI 彩色页签圆点、归档格式准确状态栏、紧凑文本元信息开关与 Windows 会话键归一化 | 已发布 |
 | **v7.2.0** | `v7.2.0` | 全仓架构与技术债彻底清零：核心层 MSVC `/W4` 防线、`std::jthread` + OS 句柄 RAII、`MiniDump`、T1 ASan、7 大历史类（32,790 → 9,995 行）全部 `<= 2,500`、11/11 嵌入式页 `QWidget`、18/18 棘轮归零、脱自研 Qt 私有 ZIP 与 `QTextCodec` 收口、补齐 4 项 T1 单测与 `00_malformed_edge/` 脏样本集 | 已发布 |
 | **v7.3.0** | `v7.3.0` | 全仓视觉统一、三层样式解耦与 Apple 风格重塑（BC5 骨架 + Apple 皮肤）：`apptheme` 按职责拆三件套、Qt 6.8 统一 `Fusion`/`colorScheme`、6 类基础控件 QSS、`ColorSwatchWidget`、全 11 页 + QML + 3 核心 HTML 报告（含 `@media print` 重置）统一 Token、修复 2 个 Archive 真实 P1、`22/22` 棘轮全 `0/0`、`68/68` 清单清零、`63/63` CTest 与 L2 正式发布 | 已发布 |
+| **v7.4.0** | `v7.4.0` | 深度 Apple UI 视觉与交互重塑：`42px` 一体化顶栏与悬浮胶囊 Tab、`ToggleSwitch`/`SegmentedGroup`/`EmptyStateOverlay` 新原语、50 枚 SF Symbols 图标、Spotlight `CmdPalette`、macOS 系统设置 `SettingsDialog`、QML 主页重塑与全 11 页对齐 | 已发布 |
+| **v7.5.0** | `v7.5.0` | 全仓深度 Apple 视觉质感精修与实窗像素级硬伤清零：4 轮实窗像素级对抗 QA + BC5 双边对照，彻底根治浅/深主页层级、文本分段器/中缝/语法高亮/深色概览条白边、文件夹路径中线与双滚条、表格首行残影与右列数字切边、归档死白墙与列粘连、图像双框缺图标与设置导航选中态图标反白 | 已发布 |
 
 ---
 

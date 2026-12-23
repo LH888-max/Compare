@@ -39,8 +39,8 @@ FolderFilterBar::FolderFilterBar(QWidget* parent)
     combo_->setInsertPolicy(QComboBox::NoInsert);
     combo_->setDuplicatesEnabled(false);
     combo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    combo_->setMinimumContentsLength(12);
-    combo_->setMaximumWidth(220);
+    combo_->setMinimumContentsLength(10);
+    combo_->setMaximumWidth(185);
 
     if (QLineEdit* edit = combo_->lineEdit()) {
         edit->setObjectName(QStringLiteral("folderQuickFilter"));

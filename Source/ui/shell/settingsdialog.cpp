@@ -647,7 +647,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         checkShortcutConflicts();
     });
     checkShortcutConflicts();
-    addNav(text("快捷键"), apptheme::IconId::Search, shortcutsPage);
+    addNav(text("快捷键"), apptheme::IconId::Keyboard, shortcutsPage);
 
     // 6. 工具集成与配置包
     integrationPage_ = new SettingsIntegrationPage(this);

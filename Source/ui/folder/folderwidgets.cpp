@@ -158,12 +158,12 @@ void FolderStatusSpine::paintEvent(QPaintEvent*)
     const int topY = headerHeight();
     if (topY > 0) {
         const QRect hdrRect(0, 0, width(), topY);
-        p.fillRect(hdrRect, tk.sunken);
+        p.fillRect(hdrRect, tk.surface);
         p.setPen(borderColor);
         p.drawLine(0, topY - 1, width() - 1, topY - 1);
         p.setPen(tk.textSecondary);
         QFont hdrFont = font();
-        hdrFont.setBold(true);
+        hdrFont.setWeight(QFont::DemiBold);
         p.setFont(hdrFont);
         p.drawText(hdrRect, Qt::AlignCenter, QString::fromUtf8("⇄"));
     }
@@ -525,7 +525,6 @@ QWidget* buildPathBar(const LayoutControls& c)
     paths->addWidget(rightPathLabel, 0, 3);
     paths->addWidget(c.rightEdit, 0, 4);
     paths->addWidget(c.rightButton, 0, 5);
-    paths->addWidget(c.filterBar, 0, 6);
     paths->setColumnStretch(1, 1);
     paths->setColumnStretch(4, 1);
     auto* pathContent = new QWidget(c.owner);
@@ -588,6 +587,7 @@ void applyToolbarIcons(const LayoutControls& c)
     setCmdIcon(c.differencesButton, apptheme::IconId::FilterDiff);
     setCmdIcon(c.sameButton, apptheme::IconId::FilterSame);
     setCmdIcon(c.structureButton, apptheme::IconId::Structure);
+    setCmdIcon(c.contentCompareButton, apptheme::IconId::TextCompare);
     setCmdIcon(c.filtersButton, apptheme::IconId::Rules);
     setCmdIcon(c.expandButton, apptheme::IconId::ExpandAll);
     setCmdIcon(c.collapseButton, apptheme::IconId::CollapseAll);
@@ -610,11 +610,14 @@ ResponsiveCommandBar* buildCommandBar(const LayoutControls& c)
     filterSeg->setObjectName(QStringLiteral("folderFilterSegment"));
     filterSeg->setButtons({c.allButton, c.differencesButton, c.sameButton});
     controls->addWidget(filterSeg);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     c.pairedResults->attachNav(controls);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(c.structureButton, ResponsiveCommandBar::Secondary);
     controls->addButton(c.contentCompareButton, ResponsiveCommandBar::Secondary);
     controls->addButton(c.advancedButton, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(c.filtersButton, ResponsiveCommandBar::Secondary);
+    controls->addSeparator(ResponsiveCommandBar::WideOnly);
     controls->addButton(c.expandButton, ResponsiveCommandBar::WideOnly);
     controls->addButton(c.collapseButton, ResponsiveCommandBar::WideOnly);
     controls->addButton(c.refreshButton, ResponsiveCommandBar::WideOnly);
@@ -622,6 +625,10 @@ ResponsiveCommandBar* buildCommandBar(const LayoutControls& c)
     controls->addButton(c.copyToLeftButton, ResponsiveCommandBar::WideOnly);
     controls->addButton(c.copyToRightButton, ResponsiveCommandBar::WideOnly);
     controls->addButton(c.syncButton, ResponsiveCommandBar::WideOnly);
+    if (c.filterBar) {
+        controls->addSeparator(ResponsiveCommandBar::Secondary);
+        controls->addAuxiliaryWidget(c.filterBar, ResponsiveCommandBar::Secondary);
+    }
     return controls;
 }
 

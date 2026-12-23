@@ -38,7 +38,6 @@ EmptyStateOverlay::EmptyStateOverlay(QWidget* parent)
     descLabel_->setMaximumWidth(360);
 
     actionButton_->setObjectName(QStringLiteral("emptyStateAction"));
-    actionButton_->setProperty("primaryAction", true);
     actionButton_->setAutoDefault(false);
     actionButton_->setVisible(false);
 
@@ -95,6 +94,7 @@ void EmptyStateOverlay::setAction(const QString& text, std::function<void()> cal
     actionCallback_ = std::move(callback);
     const bool hasAction = !text.isEmpty() && static_cast<bool>(actionCallback_);
     actionButton_->setText(text);
+    actionButton_->setProperty("primaryAction", hasAction);
     actionButton_->setVisible(hasAction);
     setAttribute(Qt::WA_TransparentForMouseEvents, !hasAction);
 }
@@ -102,6 +102,7 @@ void EmptyStateOverlay::setAction(const QString& text, std::function<void()> cal
 void EmptyStateOverlay::clearAction()
 {
     actionCallback_ = nullptr;
+    actionButton_->setProperty("primaryAction", false);
     actionButton_->setVisible(false);
     setAttribute(Qt::WA_TransparentForMouseEvents, true);
 }

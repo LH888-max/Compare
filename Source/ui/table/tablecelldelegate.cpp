@@ -14,13 +14,23 @@ void TableCellDelegate::paint(QPainter* painter,
                               const QStyleOptionViewItem& option,
                               const QModelIndex& index) const
 {
+    QStyleOptionViewItem padded = option;
+    padded.rect = option.rect.adjusted(5, 0, -8, 0);
     const bool selected = option.state & QStyle::State_Selected;
     if (!selected) {
-        QStyledItemDelegate::paint(painter, option, index);
+        const QVariant bg = index.data(Qt::BackgroundRole);
+        if (bg.canConvert<QBrush>() && bg.value<QBrush>().style() != Qt::NoBrush) {
+            painter->fillRect(option.rect, bg.value<QBrush>());
+        }
+        QStyledItemDelegate::paint(painter, padded, index);
         return;
     }
-    QStyleOptionViewItem base = option;
+    QStyleOptionViewItem base = padded;
     base.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus);
+    const QVariant bg = index.data(Qt::BackgroundRole);
+    if (bg.canConvert<QBrush>() && bg.value<QBrush>().style() != Qt::NoBrush) {
+        painter->fillRect(option.rect, bg.value<QBrush>());
+    }
     QStyledItemDelegate::paint(painter, base, index);
 
     const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;

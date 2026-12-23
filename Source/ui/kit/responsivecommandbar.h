@@ -25,6 +25,7 @@ public:
 
     void addButton(QAbstractButton* button, Priority priority,
                    const QString& compactText = QString());
+    void addSeparator(Priority priority = Secondary);
     void addWidget(QWidget* widget, int stretch = 0);
     void addAuxiliaryWidget(QWidget* widget, Priority priority, int stretch = 0);
     void addStretch(int stretch = 1);

@@ -157,7 +157,7 @@ Rectangle {
                                 && rail.selectedSessionIndex === index
                             objectName: "homeAutoSavedSession_" + index
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 30
+                            Layout.preferredHeight: 44
                             highlighted: selected
                             activeFocusOnTab: true
                             Accessible.name: "选择自动保存会话 " + modelData.title
@@ -177,21 +177,47 @@ Rectangle {
                             }
 
                             background: Rectangle {
-                                radius: 7
+                                radius: 8
                                 color: autoSessionButton.selected
                                     ? rail.bgPillActive
                                     : (autoSessionButton.hovered ? rail.bgSubtle : "transparent")
                                 Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+                                Rectangle {
+                                    visible: autoSessionButton.selected
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 3
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 3
+                                    height: 18
+                                    radius: 1.5
+                                    color: rail.accent
+                                }
                             }
-                            contentItem: Label {
-                                leftPadding: 10
-                                rightPadding: 8
-                                text: autoSessionButton.modelData.title
-                                color: autoSessionButton.selected ? rail.accent : rail.textPrimary
-                                font.pixelSize: 12
-                                font.weight: autoSessionButton.selected ? Font.DemiBold : Font.Normal
-                                elide: Text.ElideMiddle
-                                verticalAlignment: Text.AlignVCenter
+                            contentItem: ColumnLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 8
+                                anchors.topMargin: 5
+                                anchors.bottomMargin: 5
+                                spacing: 1
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: autoSessionButton.modelData.title
+                                    color: autoSessionButton.selected ? rail.accent : rail.textPrimary
+                                    font.pixelSize: 12
+                                    font.weight: autoSessionButton.selected ? Font.DemiBold : Font.Medium
+                                    elide: Text.ElideMiddle
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: autoSessionButton.modelData.type
+                                        ? autoSessionButton.modelData.type
+                                        : (autoSessionButton.modelData.subtitle || "最近会话")
+                                    color: rail.textMuted
+                                    font.pixelSize: 10
+                                    elide: Text.ElideRight
+                                }
                             }
                         }
                     }
@@ -360,7 +386,7 @@ Rectangle {
                             required property var modelData
                             readonly property string rowKind: modelData.kind
                             Layout.fillWidth: true
-                            Layout.preferredHeight: rowKind === "section" ? 22 : (rowKind === "folder" ? 26 : 30)
+                            Layout.preferredHeight: rowKind === "section" ? 22 : (rowKind === "folder" ? 26 : 44)
 
                             Label {
                                 visible: treeRowDelegate.rowKind === "section"
@@ -493,27 +519,53 @@ Rectangle {
                                 }
 
                                 background: Rectangle {
-                                    radius: 7
+                                    radius: 8
                                     color: savedSessionButton.selected
                                         ? rail.bgPillActive
                                         : (savedSessionButton.hovered ? rail.bgSubtle : "transparent")
                                     Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+                                    Rectangle {
+                                        visible: savedSessionButton.selected
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 3
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 3
+                                        height: 18
+                                        radius: 1.5
+                                        color: rail.accent
+                                    }
                                 }
-                                contentItem: Label {
-                                    leftPadding: 10
-                                    rightPadding: 8
-                                    text: treeRowDelegate.rowKind === "session"
-                                        ? ((savedSessionButton.entry.pinned ? "★ " : "")
-                                           + (savedSessionButton.entry.locked ? "[锁定] " : "")
-                                           + savedSessionButton.entry.title)
-                                        : ""
-                                    color: !savedSessionButton.enabled
-                                        ? rail.textMuted
-                                        : (savedSessionButton.selected ? rail.accent : rail.textPrimary)
-                                    font.pixelSize: 12
-                                    font.weight: savedSessionButton.selected ? Font.DemiBold : Font.Normal
-                                    elide: Text.ElideMiddle
-                                    verticalAlignment: Text.AlignVCenter
+                                contentItem: ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 8
+                                    anchors.topMargin: 5
+                                    anchors.bottomMargin: 5
+                                    spacing: 1
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: treeRowDelegate.rowKind === "session"
+                                            ? ((savedSessionButton.entry.pinned ? "★ " : "")
+                                               + (savedSessionButton.entry.locked ? "[锁定] " : "")
+                                               + savedSessionButton.entry.title)
+                                            : ""
+                                        color: !savedSessionButton.enabled
+                                            ? rail.textMuted
+                                            : (savedSessionButton.selected ? rail.accent : rail.textPrimary)
+                                        font.pixelSize: 12
+                                        font.weight: savedSessionButton.selected ? Font.DemiBold : Font.Medium
+                                        elide: Text.ElideMiddle
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: treeRowDelegate.rowKind === "session"
+                                            ? (savedSessionButton.entry.type || "保存的会话")
+                                            : ""
+                                        color: rail.textMuted
+                                        font.pixelSize: 10
+                                        elide: Text.ElideRight
+                                    }
                                 }
                             }
                         }

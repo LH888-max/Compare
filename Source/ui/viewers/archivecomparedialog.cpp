@@ -169,14 +169,15 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     const QFontMetrics archMonoFm(apptheme::monoFont(9));
     const int archPathW = qBound(260, archFm.horizontalAdvance(text("compare_source_v650/Source/README.md")) + 24, 380);
     const int archStatusW = qMax(76, archFm.horizontalAdvance(text("含差异")) + 20);
-    const int archSizeW = qMax(90, archMonoFm.horizontalAdvance(QStringLiteral("999.99 MB")) + 14);
-    const int archCompW = qMax(118, archMonoFm.horizontalAdvance(QStringLiteral("99.9 MB / 99.9 MB")) + 12);
+    const int archSizeW = qMax(98, archMonoFm.horizontalAdvance(QStringLiteral("999.99 MB")) + 22);
+    const int archCompW = qMax(136, archMonoFm.horizontalAdvance(QStringLiteral("99.9 MB / 99.9 MB")) + 28);
     const int archTimeW = qMax(168, archMonoFm.horizontalAdvance(QStringLiteral("2026-12-31 23:59:59")) + 16);
     const int archMethodW = qMax(92, archFm.horizontalAdvance(text("Deflate / Store")) + 14);
     treeView_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    treeView_->header()->setMinimumSectionSize(72);
     treeView_->header()->setStretchLastSection(false);
     treeView_->header()->setSectionResizeMode(QHeaderView::Interactive);
-    treeView_->header()->setSectionResizeMode(0, QHeaderView::Interactive);
+    treeView_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     treeView_->setColumnWidth(0, archPathW);
     treeView_->setColumnWidth(1, archStatusW);
     treeView_->setColumnWidth(2, archSizeW);
@@ -231,14 +232,32 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     QWidget* pathsWidget = new QWidget(this);
     pathsWidget->setLayout(paths);
 
+    allButton_->setIcon(apptheme::icon(apptheme::IconId::FilterAll));
+    differencesButton_->setIcon(apptheme::icon(apptheme::IconId::FilterDiff));
+    sameButton_->setIcon(apptheme::icon(apptheme::IconId::FilterSame));
+    treeViewButton_->setIcon(apptheme::icon(apptheme::IconId::Structure));
+    swapButton_->setIcon(apptheme::icon(apptheme::IconId::Swap));
+    startButton_->setIcon(apptheme::icon(apptheme::IconId::Reload));
+    cancelButton_->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+    exportButton_->setIcon(apptheme::icon(apptheme::IconId::Save));
+    for (QToolButton* tb : {allButton_, differencesButton_, sameButton_, treeViewButton_, swapButton_}) {
+        tb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        tb->setIconSize(QSize(14, 14));
+    }
+    for (QPushButton* pb : {startButton_, cancelButton_, exportButton_}) {
+        pb->setIconSize(QSize(14, 14));
+    }
+    quickFilterEdit_->setMaximumHeight(24);
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("archiveCommandBar"), this);
     auto* filterSeg = new SegmentedGroup(this);
     filterSeg->setObjectName(QStringLiteral("archiveFilterSegment"));
     filterSeg->setButtons({allButton_, differencesButton_, sameButton_});
     controls->addWidget(filterSeg);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(treeViewButton_, ResponsiveCommandBar::WideOnly, text("树形"));
     pairedResults_->attachNav(controls);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
@@ -246,6 +265,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     controls->addButton(extractLeftButton_, ResponsiveCommandBar::WideOnly);
     controls->addButton(extractRightButton_, ResponsiveCommandBar::WideOnly);
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
 
     timestampsCheck_->setVisible(false);
@@ -283,6 +303,7 @@ ArchiveCompareDialog::ArchiveCompareDialog(const QString& leftPath,
     sessionContentLayout->setSpacing(0);
     QWidget* treeBar = new QWidget(sessionContent);
     treeBar->setObjectName(QStringLiteral("archiveTreeActionBar"));
+    treeBar->setProperty("flatActionBar", true);
     QHBoxLayout* treeBarLayout = new QHBoxLayout(treeBar);
     treeBarLayout->setContentsMargins(6, 2, 6, 2);
     treeBarLayout->setSpacing(6);

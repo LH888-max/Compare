@@ -1433,10 +1433,12 @@ void WindowTests::lightTheme()
     {
         const apptheme::Tokens expectedTk = apptheme::tokens(window.isDarkTheme());
         const QColor qmlCanvas = navigation->rootObject()->property("bgCanvas").value<QColor>();
+        const QColor qmlCard = navigation->rootObject()->property("bgCard").value<QColor>();
         const QColor qmlRail = navigation->rootObject()->property("bgRail").value<QColor>();
         const QColor qmlBorder = navigation->rootObject()->property("borderHairline").value<QColor>();
         const QColor qmlText = navigation->rootObject()->property("textPrimary").value<QColor>();
-        QCOMPARE(qmlCanvas, expectedTk.surface);
+        QCOMPARE(qmlCanvas, expectedTk.canvas);
+        QCOMPARE(qmlCard, expectedTk.surface);
         QCOMPARE(qmlRail, expectedTk.sidebar);
         QCOMPARE(qmlText, expectedTk.textPrimary);
         QVERIFY(qmlBorder.isValid() && qmlBorder.alpha() > 0 && qmlBorder.alpha() < 255);

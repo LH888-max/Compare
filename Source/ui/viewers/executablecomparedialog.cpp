@@ -155,8 +155,10 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     QGridLayout* paths = new QGridLayout;
     paths->setContentsMargins(0, 0, 0, 0);
     paths->setHorizontalSpacing(6);
-    QLabel* leftPathLabel = new QLabel(text("左侧 A"), this);
-    QLabel* rightPathLabel = new QLabel(text("右侧 B"), this);
+    QLabel* leftPathLabel = new QLabel(text("A"), this);
+    QLabel* rightPathLabel = new QLabel(text("B"), this);
+    leftPathLabel->setToolTip(text("左侧可执行文件 A"));
+    rightPathLabel->setToolTip(text("右侧可执行文件 B"));
     leftPathLabel->setObjectName(QStringLiteral("executableLeftPathLabel"));
     rightPathLabel->setObjectName(QStringLiteral("executableRightPathLabel"));
     workflowux::configurePathField(leftPathLabel, leftEdit_, leftButton_,
@@ -180,11 +182,14 @@ ExecutableCompareDialog::ExecutableCompareDialog(const QString& leftPath,
     filterSeg->setObjectName(QStringLiteral("executableFilterSegment"));
     filterSeg->setButtons({allButton_, differencesButton_});
     controls->addWidget(filterSeg);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     pairedResults_->attachNav(controls);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
 
     QWidget* sessionAdvancedRow = new QWidget(this);

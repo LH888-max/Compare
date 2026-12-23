@@ -529,8 +529,12 @@ bool TextPreviewEdit::visibleBlockRange(int* firstOut, int* lastOut) const
 void TextPreviewEdit::paintLineArea(QPaintEvent* event)
 {
     QPainter painter(lineNumberArea_);
-    painter.fillRect(event->rect(), palette().color(QPalette::AlternateBase));
-    painter.setPen(palette().color(QPalette::Mid));
+    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const apptheme::Tokens tk = apptheme::tokens(dark);
+    const QColor gutterBg = dark ? QColor(QStringLiteral("#232326"))
+                                 : QColor(QStringLiteral("#F3F3F6"));
+    painter.fillRect(event->rect(), gutterBg);
+    painter.setPen(tk.border);
     painter.drawLine(lineNumberArea_->width() - 1, event->rect().top(),
                      lineNumberArea_->width() - 1, event->rect().bottom());
 
@@ -542,7 +546,7 @@ void TextPreviewEdit::paintLineArea(QPaintEvent* event)
         if (block.isVisible() && bottom >= event->rect().top()) {
             if (lineNumbersVisible_ && foldedCount(blockNumber) == 0) {
                 const quint64 sourceLine = sourceLineAt(blockNumber);
-                painter.setPen(palette().color(QPalette::Text));
+                painter.setPen(tk.textMuted);
                 painter.drawText(18, top, lineNumberArea_->width() - 43,
                                  fontMetrics().height(), Qt::AlignRight,
                                  sourceLine == 0 ? QString() : QString::number(sourceLine));

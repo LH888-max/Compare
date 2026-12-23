@@ -499,10 +499,13 @@ void buildLayout(QWidget* page, Controls* c)
     auto* diffBtn = makeBarButton(QStringLiteral("binaryDiffsButton"), c->differencesOnlyAction, true);
     filterSeg->setButtons({allBtn, diffBtn});
     commandLayout->addWidget(filterSeg);
+    commandLayout->addSeparator(ResponsiveCommandBar::Secondary);
     commandLayout->addButton(makeBarButton(QStringLiteral("binaryPrevButton"), c->previousAction), ResponsiveCommandBar::Essential, text("上一处"));
     commandLayout->addButton(makeBarButton(QStringLiteral("binaryNextButton"), c->nextAction), ResponsiveCommandBar::Essential, text("下一处"));
+    commandLayout->addSeparator(ResponsiveCommandBar::Secondary);
     commandLayout->addButton(makeBarButton(QStringLiteral("binaryCopyRightButton"), c->copyLeftToRightAction), ResponsiveCommandBar::Secondary, text("复制到右"));
     commandLayout->addButton(makeBarButton(QStringLiteral("binaryCopyLeftButton"), c->copyRightToLeftAction), ResponsiveCommandBar::Secondary, text("复制到左"));
+    commandLayout->addSeparator(ResponsiveCommandBar::Secondary);
     commandLayout->addButton(c->parameterToggle, ResponsiveCommandBar::Essential, text("参数与规则"));
     commandLayout->addButton(makeBarButton(QStringLiteral("binarySwapButton"), c->swapAction), ResponsiveCommandBar::Secondary, text("互换"));
     commandLayout->addButton(makeBarButton(QStringLiteral("binaryReloadButton"), c->reloadAction), ResponsiveCommandBar::Essential, text("重新比较"));

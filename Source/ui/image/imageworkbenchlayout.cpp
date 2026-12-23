@@ -29,31 +29,33 @@ QWidget* imagePane(const QString& title,
                    QLabel* headerBadge)
 {
     QFrame* pane = new QFrame(parent);
-    pane->setProperty("surfacePane", true);
+    pane->setFrameShape(QFrame::NoFrame);
     QVBoxLayout* layout = new QVBoxLayout(pane);
-    layout->setContentsMargins(6, 4, 6, 6);
-    layout->setSpacing(3);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    auto* hdrBar = new QWidget(pane);
+    auto* headerRow = new QHBoxLayout(hdrBar);
+    headerRow->setContentsMargins(10, 4, 10, 4);
+    headerRow->setSpacing(8);
+    QLabel* header = new QLabel(title, hdrBar);
+    header->setProperty("paneHeader", true);
+    headerRow->addWidget(header);
     if (headerBadge) {
-        auto* headerRow = new QHBoxLayout;
-        headerRow->setContentsMargins(0, 0, 0, 0);
-        headerRow->setSpacing(8);
-        QLabel* header = new QLabel(title, pane);
-        header->setProperty("paneHeader", true);
-        headerRow->addWidget(header);
         headerRow->addWidget(headerBadge);
-        headerRow->addStretch(1);
-        layout->addLayout(headerRow);
-    } else {
-        QLabel* header = new QLabel(title, pane);
-        header->setProperty("paneHeader", true);
-        layout->addWidget(header);
     }
+    headerRow->addStretch(1);
+    layout->addWidget(hdrBar);
+    auto* divider = new QFrame(pane);
+    divider->setFrameShape(QFrame::HLine);
+    divider->setFrameShadow(QFrame::Plain);
+    layout->addWidget(divider);
+    scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidgetResizable(false);
     scroll->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     label->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     label->resize(280, 280);
     scroll->setWidget(label);
-    layout->addWidget(scroll);
+    layout->addWidget(scroll, 1);
     return pane;
 }
 
@@ -106,10 +108,10 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     leftControls->setObjectName(QStringLiteral("imageQuickControlPanel"));
     leftControls->setProperty("appleInspector", true);
     leftControls->setProperty("appleInspectorSide", QStringLiteral("left"));
-    leftControls->setFixedWidth(172);
+    leftControls->setFixedWidth(182);
     auto* ctrlLayout = new QVBoxLayout(leftControls);
-    ctrlLayout->setContentsMargins(6, 4, 6, 4);
-    ctrlLayout->setSpacing(3);
+    ctrlLayout->setContentsMargins(10, 8, 10, 8);
+    ctrlLayout->setSpacing(6);
     auto* ctrlTitle = new QLabel(text("实时控制"), leftControls);
     ctrlTitle->setProperty("paneHeader", true);
     ctrlLayout->addWidget(ctrlTitle);
@@ -140,6 +142,8 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
 
     out.fitButton = new QPushButton(text("适应窗口"), leftControls);
     out.fitButton->setObjectName(QStringLiteral("imageQuickFitButton"));
+    out.fitButton->setIcon(apptheme::icon(apptheme::IconId::FitView));
+    out.fitButton->setIconSize(QSize(14, 14));
     out.fitButton->setProperty("compactAction", true);
     ctrlLayout->addWidget(out.fitButton);
 
@@ -158,10 +162,10 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     rightInspector->setObjectName(QStringLiteral("imageRegionInspectorPanel"));
     rightInspector->setProperty("appleInspector", true);
     rightInspector->setProperty("appleInspectorSide", QStringLiteral("right"));
-    rightInspector->setFixedWidth(216);
+    rightInspector->setFixedWidth(224);
     auto* inspLayout = new QVBoxLayout(rightInspector);
-    inspLayout->setContentsMargins(6, 4, 6, 4);
-    inspLayout->setSpacing(3);
+    inspLayout->setContentsMargins(10, 8, 10, 8);
+    inspLayout->setSpacing(6);
     auto* inspTitle = new QLabel(text("差异摘要与区域"), rightInspector);
     inspTitle->setProperty("paneHeader", true);
     inspLayout->addWidget(inspTitle);

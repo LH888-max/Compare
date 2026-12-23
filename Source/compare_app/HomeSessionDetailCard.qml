@@ -37,8 +37,8 @@ Rectangle {
     signal deleteRequested(int sourceIndex)
 
     Layout.fillWidth: true
-    Layout.preferredHeight: sessionCardCol.implicitHeight + 28
-    radius: 12
+    Layout.preferredHeight: sessionCardCol.implicitHeight + 24
+    radius: 13
     color: detailCard.bgCard
     border.width: 1
     border.color: detailCard.borderHairline
@@ -49,158 +49,163 @@ Rectangle {
     ColumnLayout {
         id: sessionCardCol
         anchors.fill: parent
-        anchors.margins: 14
+        anchors.margins: 12
         spacing: 10
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
-
-            Label {
-                objectName: "homeSelectedSessionTitle"
-                text: detailCard.entry ? detailCard.entry.title : "选择或新建会话"
-                color: detailCard.textPrimary
-                font.pixelSize: 15
-                font.weight: Font.DemiBold
-            }
-
-            Rectangle {
-                visible: detailCard.entry !== null
-                Layout.preferredHeight: 22
-                Layout.preferredWidth: sessionTypeBadge.implicitWidth + 16
-                radius: 6
-                color: detailCard.bgSubtle
-                Label {
-                    id: sessionTypeBadge
-                    anchors.centerIn: parent
-                    text: detailCard.entry ? detailCard.entry.type : ""
-                    color: detailCard.textSecondary
-                    font.pixelSize: 11
-                }
-            }
-
-            Item { Layout.fillWidth: true }
-        }
-
-        Label {
-            Layout.fillWidth: true
-            objectName: "homeSelectedSessionType"
-            visible: detailCard.entry === null
-            text: detailCard.entry
-                ? detailCard.entry.type : "从左侧列表选择最近会话继续，或直接拖入两个文件/文件夹发起比较。"
-            color: detailCard.textSecondary
-            font.pixelSize: 12
-            wrapMode: Text.WordWrap
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: pathInfoCol.implicitHeight + 16
-            radius: 8
-            color: detailCard.bgSubtle
+            spacing: 14
 
             ColumnLayout {
-                id: pathInfoCol
-                anchors.fill: parent
-                anchors.margins: 8
+                Layout.fillWidth: true
                 spacing: 4
 
-                Label {
-                    objectName: "homeSelectedLeftPath"
+                RowLayout {
                     Layout.fillWidth: true
-                    text: detailCard.entry && detailCard.entry.leftPath
-                        ? "左：" + detailCard.entry.leftPath : "左：—"
-                    color: detailCard.textPrimary
-                    font.pixelSize: 12
-                    elide: Text.ElideMiddle
+                    spacing: 8
+
+                    Label {
+                        objectName: "homeSelectedSessionTitle"
+                        text: detailCard.entry ? detailCard.entry.title : "选择或新建会话"
+                        color: detailCard.textPrimary
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+
+                    Rectangle {
+                        visible: detailCard.entry !== null
+                        Layout.preferredHeight: 20
+                        Layout.preferredWidth: sessionTypeBadge.implicitWidth + 14
+                        radius: 6
+                        color: detailCard.bgSubtle
+                        Label {
+                            id: sessionTypeBadge
+                            anchors.centerIn: parent
+                            text: detailCard.entry ? detailCard.entry.type : ""
+                            color: detailCard.textSecondary
+                            font.pixelSize: 11
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
                 }
+
                 Label {
-                    objectName: "homeSelectedRightPath"
                     Layout.fillWidth: true
-                    text: detailCard.entry && detailCard.entry.rightPath
-                        ? "右：" + detailCard.entry.rightPath : "右：—"
-                    color: detailCard.textPrimary
+                    objectName: "homeSelectedSessionType"
+                    visible: detailCard.entry === null
+                    text: detailCard.entry
+                        ? detailCard.entry.type : "从左侧列表选择最近会话继续，或直接拖入两个文件/文件夹发起比较。"
+                    color: detailCard.textSecondary
                     font.pixelSize: 12
-                    elide: Text.ElideMiddle
+                    elide: Text.ElideRight
+                }
+
+                ColumnLayout {
+                    visible: detailCard.entry !== null
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        objectName: "homeSelectedLeftPath"
+                        Layout.fillWidth: true
+                        text: detailCard.entry && detailCard.entry.leftPath
+                            ? "左：" + detailCard.entry.leftPath : "左：—"
+                        color: detailCard.textSecondary
+                        font.pixelSize: 11
+                        elide: Text.ElideMiddle
+                    }
+                    Label {
+                        objectName: "homeSelectedRightPath"
+                        Layout.fillWidth: true
+                        text: detailCard.entry && detailCard.entry.rightPath
+                            ? "右：" + detailCard.entry.rightPath : "右：—"
+                        color: detailCard.textSecondary
+                        font.pixelSize: 11
+                        elide: Text.ElideMiddle
+                    }
                 }
             }
-        }
 
-        RowLayout {
-            spacing: 8
+            RowLayout {
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 8
 
-            Button {
-                id: openSessionBtn
-                objectName: "homeOpenSelectedSession"
-                Layout.preferredHeight: 32
-                implicitWidth: 88
-                text: "打开"
-                enabled: detailCard.entry !== null && Boolean(detailCard.entry.available)
-                activeFocusOnTab: true
-                Accessible.name: "打开所选会话"
-                onClicked: {
-                    if (detailCard.entry) {
-                        detailCard.openRequested(
-                            detailCard.selectedSessionGroup,
-                            detailCard.entry.sourceIndex)
+                Button {
+                    id: openSessionBtn
+                    objectName: "homeOpenSelectedSession"
+                    Layout.preferredHeight: 32
+                    implicitWidth: 84
+                    text: "打开"
+                    enabled: detailCard.entry !== null && Boolean(detailCard.entry.available)
+                    activeFocusOnTab: true
+                    Accessible.name: "打开所选会话"
+                    onClicked: {
+                        if (detailCard.entry) {
+                            detailCard.openRequested(
+                                detailCard.selectedSessionGroup,
+                                detailCard.entry.sourceIndex)
+                        }
+                    }
+
+                    background: Rectangle {
+                        radius: 8
+                        color: !openSessionBtn.enabled
+                            ? detailCard.bgSubtle
+                            : (openSessionBtn.hovered ? detailCard.accentFillHover : detailCard.accentFill)
+                        Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                    }
+                    contentItem: Label {
+                        text: openSessionBtn.text
+                        color: openSessionBtn.enabled ? detailCard.accentForeground : detailCard.textMuted
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                     }
                 }
 
-                background: Rectangle {
-                    radius: 6
-                    color: !openSessionBtn.enabled
-                        ? detailCard.bgSubtle
-                        : (openSessionBtn.hovered ? detailCard.accentFillHover : detailCard.accentFill)
-                    Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                }
-                contentItem: Label {
-                    text: openSessionBtn.text
-                    color: openSessionBtn.enabled ? detailCard.accentForeground : detailCard.textMuted
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-            }
-
-            Button {
-                id: editSessionBtn
-                objectName: "homeEditSelectedSession"
-                Layout.preferredHeight: 32
-                implicitWidth: 86
-                text: "编辑"
-                enabled: detailCard.entry !== null
-                    && detailCard.selectedSessionGroup === "saved"
-                    && Boolean(detailCard.entry.available)
-                activeFocusOnTab: true
-                Accessible.name: "编辑所选保存会话"
-                onClicked: {
-                    if (detailCard.entry) {
-                        detailCard.editRequested(
-                            detailCard.selectedSessionGroup,
-                            detailCard.entry.sourceIndex)
+                Button {
+                    id: editSessionBtn
+                    objectName: "homeEditSelectedSession"
+                    Layout.preferredHeight: 32
+                    implicitWidth: 74
+                    text: "编辑"
+                    visible: detailCard.selectedSessionGroup === "saved" || detailCard.entry === null
+                    enabled: detailCard.entry !== null
+                        && detailCard.selectedSessionGroup === "saved"
+                        && Boolean(detailCard.entry.available)
+                    activeFocusOnTab: true
+                    Accessible.name: "编辑所选保存会话"
+                    onClicked: {
+                        if (detailCard.entry) {
+                            detailCard.editRequested(
+                                detailCard.selectedSessionGroup,
+                                detailCard.entry.sourceIndex)
+                        }
                     }
-                }
-                ToolTip.visible: hovered
-                ToolTip.text: enabled
-                    ? "载入参数页，修改后按 Ctrl+S 保存"
-                    : "请选择可用的保存会话"
+                    ToolTip.visible: hovered
+                    ToolTip.text: enabled
+                        ? "载入参数页，修改后按 Ctrl+S 保存"
+                        : "请选择可用的保存会话"
 
-                background: Rectangle {
-                    radius: 6
-                    color: editSessionBtn.hovered && editSessionBtn.enabled
-                        ? detailCard.bgSubtle : detailCard.bgCard
-                    border.width: 1
-                    border.color: editSessionBtn.enabled ? detailCard.borderControl : detailCard.borderHairline
-                    Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                    Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                }
-                contentItem: Label {
-                    text: editSessionBtn.text
-                    color: editSessionBtn.enabled ? detailCard.textPrimary : detailCard.textMuted
-                    font.pixelSize: 12
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+                    background: Rectangle {
+                        radius: 8
+                        color: editSessionBtn.hovered && editSessionBtn.enabled
+                            ? detailCard.bgSubtle : detailCard.bgCard
+                        border.width: 1
+                        border.color: editSessionBtn.enabled ? detailCard.borderControl : detailCard.borderHairline
+                        Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                        Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                    }
+                    contentItem: Label {
+                        text: editSessionBtn.text
+                        color: editSessionBtn.enabled ? detailCard.textPrimary : detailCard.textMuted
+                        font.pixelSize: 12
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
             }
         }

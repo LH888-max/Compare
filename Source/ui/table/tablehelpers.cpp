@@ -702,14 +702,35 @@ void buildTableUi(QWidget* page,
     c->allButton->setToolTip(text("显示保留的全部行（差异行与相同行）"));
     c->differencesButton->setToolTip(text("仅显示存在差异的行"));
     c->sameButton->setToolTip(text("仅显示内容相同的行"));
+    c->allButton->setIcon(apptheme::icon(apptheme::IconId::FilterAll));
+    c->differencesButton->setIcon(apptheme::icon(apptheme::IconId::FilterDiff));
+    c->sameButton->setIcon(apptheme::icon(apptheme::IconId::FilterSame));
+    c->formatButton->setIcon(apptheme::icon(apptheme::IconId::Format));
+    c->swapButton->setIcon(apptheme::icon(apptheme::IconId::Swap));
+    c->startButton->setIcon(apptheme::icon(apptheme::IconId::Reload));
+    c->cancelButton->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+    c->exportButton->setIcon(apptheme::icon(apptheme::IconId::Save));
+    for (QAbstractButton* btn : {static_cast<QAbstractButton*>(c->allButton),
+                                 static_cast<QAbstractButton*>(c->differencesButton),
+                                 static_cast<QAbstractButton*>(c->sameButton),
+                                 static_cast<QAbstractButton*>(c->formatButton),
+                                 static_cast<QAbstractButton*>(c->swapButton),
+                                 static_cast<QAbstractButton*>(c->startButton),
+                                 static_cast<QAbstractButton*>(c->cancelButton),
+                                 static_cast<QAbstractButton*>(c->exportButton)}) {
+        btn->setIconSize(QSize(14, 14));
+    }
     auto* filterSeg = new SegmentedGroup(page);
     filterSeg->setObjectName(QStringLiteral("tableFilterSegment"));
     filterSeg->setButtons({c->allButton, c->differencesButton, c->sameButton});
     controls->addWidget(filterSeg);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     c->pairedResults->attachNav(controls);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(c->advancedButton, ResponsiveCommandBar::Essential, text("规则"));
     controls->addButton(c->formatButton, ResponsiveCommandBar::Secondary);
     controls->addButton(c->swapButton, ResponsiveCommandBar::Secondary);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(c->startButton, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(c->cancelButton, ResponsiveCommandBar::Essential, text("取消"));
     controls->addButton(c->exportButton, ResponsiveCommandBar::WideOnly);

@@ -81,17 +81,22 @@ protected:
         painter.drawLine(rect().right(), rect().top(), rect().right(), rect().bottom());
 
         const QRect lane = rect().adjusted(4, 2, -4, -2);
-        painter.fillRect(lane, colors.color(QPalette::AlternateBase));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(colors.color(QPalette::AlternateBase));
+        painter.drawRoundedRect(lane, 3.0, 3.0);
         if (!model_ || totalRows_ <= 0) {
             return;
         }
         const int rows = totalRows_;
         const int current = view_->currentIndex().row();
         const QColor curColor = tk.accent;
-        const QColor fallbackDiff = tk.danger;
+        QColor fallbackDiff = tk.danger;
+        fallbackDiff.setAlpha(dark ? 165 : 140);
         int lastY = -1;
         int currentY = -1;
         int currentH = 3;
+        painter.save();
+        painter.setClipRect(lane.adjusted(1, 1, -1, -1));
         for (const OverviewEntry& entry : diffEntries_) {
             const int row = entry.row;
             const int y = lane.top() + static_cast<int>(qint64(row) * lane.height() / rows);
@@ -105,9 +110,13 @@ protected:
                 continue;
             }
             lastY = y;
-            const QColor c = entry.color.isValid() ? entry.color : fallbackDiff;
+            QColor c = entry.color.isValid() ? entry.color : fallbackDiff;
+            if (entry.color.isValid() && c.alpha() > 175) {
+                c.setAlpha(dark ? 170 : 145);
+            }
             painter.fillRect(lane.left() + 1, y, qMax(1, lane.width() - 2), h, c);
         }
+        painter.restore();
         if (currentY >= 0) {
             painter.setBrush(curColor);
             painter.drawRoundedRect(QRectF(lane.left(), currentY, lane.width(), currentH), 1.5, 1.5);

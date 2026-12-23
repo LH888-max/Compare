@@ -1,6 +1,7 @@
 #include "pairedresultview.h"
 #include "pairedresultview_overview.h"
 #include "apptheme.h"
+#include "emptystateoverlay.h"
 #include "responsivecommandbar.h"
 #include "smoothscroll.h"
 #include "workflowux.h"
@@ -165,12 +166,12 @@ public:
                 prefix = QStringLiteral("= ");
                 break;
             case PairedResultView::LeftBadge:
-                tintPill(tk.accent, dark ? 0.24 : 0.14, dark ? 0.55 : 0.42);
-                pillText = dark ? tk.accentHover : tk.accentFill;
+                tintPill(tk.warning, dark ? 0.24 : 0.16, dark ? 0.56 : 0.44);
+                pillText = dark ? tk.warning.lighter(122) : tk.warning.darker(160);
                 break;
             case PairedResultView::RightBadge:
-                tintPill(apptheme::bookmarkColor(dark), dark ? 0.24 : 0.14, dark ? 0.55 : 0.42);
-                pillText = dark ? apptheme::bookmarkColor(true).lighter(128) : apptheme::bookmarkColor(false).darker(115);
+                tintPill(tk.accent, dark ? 0.24 : 0.14, dark ? 0.55 : 0.42);
+                pillText = dark ? tk.accentHover : tk.accentFill;
                 break;
             case PairedResultView::WarnBadge:
                 tintPill(tk.warning, dark ? 0.24 : 0.16, dark ? 0.58 : 0.46);
@@ -182,21 +183,27 @@ public:
                 pillText = tk.dangerText;
                 break;
             }
-            const QRect pillRect = option.rect.adjusted(6, 4, -6, -4);
+            const QRect pillRect = option.rect.adjusted(6, 3, -6, -3);
             if (pillRect.width() > 16 && pillRect.height() >= 12) {
-                Q_UNUSED(pillBorder);
                 painter->save();
                 painter->setRenderHint(QPainter::Antialiasing, true);
                 const qreal radius = pillRect.height() / 2.0;
+                // Clean translucent card backing so badge stays crisp even over tinted diff rows
+                QColor backing = dark ? QColor(28, 28, 30, 175) : QColor(255, 255, 255, 210);
+                painter->setPen(QPen(pillBorder, 0.75));
+                painter->setBrush(backing);
+                painter->drawRoundedRect(QRectF(pillRect).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+                QColor subtleTint = pillBg;
+                subtleTint.setAlpha(dark ? 90 : 75);
                 painter->setPen(Qt::NoPen);
-                painter->setBrush(pillBg);
-                painter->drawRoundedRect(pillRect, radius, radius);
+                painter->setBrush(subtleTint);
+                painter->drawRoundedRect(QRectF(pillRect).adjusted(1.0, 1.0, -1.0, -1.0), radius - 0.5, radius - 0.5);
 
                 QFont badgeFont = adjusted.font;
                 if (badgeFont.pointSize() > 8) {
                     badgeFont.setPointSize(badgeFont.pointSize() - 1);
                 }
-                badgeFont.setWeight(QFont::Medium);
+                badgeFont.setWeight(QFont::DemiBold);
                 painter->setFont(badgeFont);
                 const QString label = painter->fontMetrics().elidedText(
                     prefix + adjusted.text, Qt::ElideRight, pillRect.width() - 8);
@@ -260,10 +267,17 @@ public:
 class EmptyTable : public QTableView {
 public:
     explicit EmptyTable(QWidget* parent)
-        : QTableView(parent), emptyStateText_(text("尚未开始比较"))
+        : QTableView(parent),
+          emptyStateText_(text("尚未开始比较")),
+          overlay_(new EmptyStateOverlay(viewport()))
     {
         setProperty("emptyStateText", emptyStateText_);
         setAccessibleDescription(emptyStateText_);
+        overlay_->setIcon(apptheme::IconId::FolderCompare);
+        overlay_->setTitle(emptyStateText_);
+        overlay_->setDescription(text("选择或拖入左右路径即可自动开始比较"));
+        overlay_->attachTo(viewport());
+        syncOverlay();
     }
 
     void setEmptyText(const QString& emptyStateText)
@@ -271,50 +285,49 @@ public:
         emptyStateText_ = emptyStateText;
         setProperty("emptyStateText", emptyStateText_);
         setAccessibleDescription(emptyStateText_);
+        if (overlay_) {
+            overlay_->setTitle(emptyStateText_);
+        }
+        syncOverlay();
         viewport()->update();
+    }
+
+    void setModel(QAbstractItemModel* model) override
+    {
+        if (QAbstractItemModel* prev = this->model()) {
+            disconnect(prev, nullptr, this, nullptr);
+        }
+        QTableView::setModel(model);
+        if (model) {
+            connect(model, &QAbstractItemModel::modelReset, this, [this]() { syncOverlay(); });
+            connect(model, &QAbstractItemModel::rowsInserted, this, [this]() { syncOverlay(); });
+            connect(model, &QAbstractItemModel::rowsRemoved, this, [this]() { syncOverlay(); });
+            connect(model, &QAbstractItemModel::layoutChanged, this, [this]() { syncOverlay(); });
+        }
+        syncOverlay();
     }
 
 protected:
     void paintEvent(QPaintEvent* event) override
     {
+        syncOverlay();
         QTableView::paintEvent(event);
-        if (!model() || model()->rowCount() != 0 || emptyStateText_.isEmpty()) {
-            return;
-        }
-        QPainter painter(viewport());
-        painter.setRenderHint(QPainter::Antialiasing, true);
-        const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
-        const apptheme::Tokens tk = apptheme::tokens(dark);
-        const QRect vp = viewport()->rect();
-        if (vp.width() > 120 && vp.height() > 100) {
-            const int iconBox = 44;
-            const QRect badge(vp.center().x() - iconBox / 2,
-                              vp.center().y() - iconBox + 4,
-                              iconBox, iconBox);
-            painter.setPen(QPen(tk.border, 1.0));
-            painter.setBrush(tk.sunken);
-            painter.drawRoundedRect(badge, 12.0, 12.0);
-            const QPixmap pm = apptheme::renderIcon(
-                apptheme::iconName(apptheme::IconId::FolderCompare),
-                QSize(22, 22), tk.textSecondary, devicePixelRatioF());
-            painter.drawPixmap(QRect(badge.center().x() - 11, badge.center().y() - 11, 22, 22), pm);
-            QFont titleFont = font();
-            titleFont.setWeight(QFont::DemiBold);
-            painter.setFont(titleFont);
-            painter.setPen(tk.textSecondary);
-            painter.drawText(QRect(vp.left() + 24, badge.bottom() + 10, vp.width() - 48, 28),
-                             Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap,
-                             emptyStateText_);
-        } else {
-            painter.setPen(tk.textSecondary);
-            painter.drawText(vp.adjusted(20, 16, -20, -16),
-                             Qt::AlignCenter | Qt::TextWordWrap,
-                             emptyStateText_);
-        }
     }
 
 private:
+    void syncOverlay()
+    {
+        if (!overlay_) return;
+        const bool isEmpty = (!model() || model()->rowCount() == 0) && !emptyStateText_.isEmpty();
+        const QRect vp = viewport() ? viewport()->rect() : QRect();
+        overlay_->setVisible(isEmpty && vp.width() > 140 && vp.height() > 120);
+        if (overlay_->isVisible()) {
+            overlay_->raise();
+        }
+    }
+
     QString emptyStateText_;
+    EmptyStateOverlay* overlay_ = nullptr;
 };
 
 void configureTable(QTableView* table)
@@ -385,6 +398,7 @@ PairedResultView::PairedResultView(QWidget* parent)
 
     configureTable(leftView_);
     configureTable(rightView_);
+    leftView_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     smoothscroll::install(leftView_);
     smoothscroll::install(rightView_);
     leftView_->setProperty("pairedSide", 1);

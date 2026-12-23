@@ -12,15 +12,19 @@ Rectangle {
     required property color bgPillActive
     required property color borderControl
     required property color accent
+    required property color accentFill
+    required property color accentFillHover
+    required property color accentForeground
     required property color textPrimary
     required property color textSecondary
     required property string iconAccentHex
 
     signal urlsDropped(var urls)
+    signal quickStartRequested()
 
     Layout.fillWidth: true
-    Layout.preferredHeight: 80
-    radius: 12
+    Layout.preferredHeight: 82
+    radius: 13
     color: homeDropArea.containsDrag ? dropZone.bgPillActive : dropZone.bgCard
 
     Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
@@ -66,13 +70,15 @@ Rectangle {
     }
 
     RowLayout {
-        anchors.centerIn: parent
+        anchors.fill: parent
+        anchors.leftMargin: 20
+        anchors.rightMargin: 20
         spacing: 16
 
         Rectangle {
-            Layout.preferredWidth: 42
-            Layout.preferredHeight: 42
-            radius: 11
+            Layout.preferredWidth: 44
+            Layout.preferredHeight: 44
+            radius: 12
             color: dropZone.bgPillActive
             Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
             Image {
@@ -87,17 +93,47 @@ Rectangle {
         }
 
         ColumnLayout {
+            Layout.fillWidth: true
             spacing: 4
             Label {
+                Layout.fillWidth: true
                 text: "拖放两个文件或文件夹即可开始比较"
                 color: homeDropArea.containsDrag ? dropZone.accent : dropZone.textPrimary
                 font.pixelSize: 14
                 font.weight: Font.DemiBold
+                elide: Text.ElideRight
             }
             Label {
+                Layout.fillWidth: true
                 text: "自动识别文本、文件夹、表格、图像、归档与二进制格式 · Ctrl+K 唤出命令面板"
                 color: dropZone.textSecondary
                 font.pixelSize: 12
+                elide: Text.ElideRight
+            }
+        }
+
+        Button {
+            id: quickStartBtn
+            objectName: "homeDropQuickStartButton"
+            Layout.preferredHeight: 32
+            implicitWidth: quickStartLabel.implicitWidth + 28
+            activeFocusOnTab: true
+            Accessible.name: "快速开始比较"
+            onClicked: dropZone.quickStartRequested()
+
+            background: Rectangle {
+                radius: 8
+                color: quickStartBtn.hovered ? dropZone.accentFillHover : dropZone.accentFill
+                Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+            }
+            contentItem: Label {
+                id: quickStartLabel
+                text: "快速命令  Ctrl+K"
+                color: dropZone.accentForeground
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
             }
         }
     }

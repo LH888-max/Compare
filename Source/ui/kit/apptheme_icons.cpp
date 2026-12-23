@@ -158,6 +158,48 @@ QString svgBodyForName(const QString& name)
             "<circle cx='15' cy='12' r='2.1' fill='none'/>"
             "<circle cx='10.25' cy='17.25' r='2.1' fill='none'/>");
     }
+    if (name == QLatin1String("zoomin")) {
+        return QStringLiteral(
+            "<circle cx='10.8' cy='10.8' r='6.5'/>"
+            "<path d='M15.6 15.6l4.4 4.4M8.1 10.8h5.4M10.8 8.1v5.4'/>");
+    }
+    if (name == QLatin1String("zoomout")) {
+        return QStringLiteral(
+            "<circle cx='10.8' cy='10.8' r='6.5'/>"
+            "<path d='M15.6 15.6l4.4 4.4M8.1 10.8h5.4'/>");
+    }
+    if (name == QLatin1String("fitview")) {
+        return QStringLiteral(
+            "<path d='M4 8.5V5.5A1.5 1.5 0 0 1 5.5 4h3M15.5 4h3A1.5 1.5 0 0 1 20 5.5v3"
+            "M20 15.5v3a1.5 1.5 0 0 1-1.5 1.5h-3M8.5 20h-3A1.5 1.5 0 0 1 4 18.5v-3'/>"
+            "<rect x='8.5' y='8.5' width='7' height='7' rx='1.2'/>");
+    }
+    if (name == QLatin1String("rotateleft")) {
+        return QStringLiteral(
+            "<path d='M6.2 8.2A7 7 0 1 1 5.6 15'/>"
+            "<path d='M4.2 5.2v4.1h4.1'/>");
+    }
+    if (name == QLatin1String("rotateright")) {
+        return QStringLiteral(
+            "<path d='M17.8 8.2A7 7 0 1 0 18.4 15'/>"
+            "<path d='M19.8 5.2v4.1h-4.1'/>");
+    }
+    if (name == QLatin1String("fliph")) {
+        return QStringLiteral(
+            "<path d='M12 4v16'/>"
+            "<path d='M8.5 7.5L4.5 12l4 4.5zM15.5 7.5l4 4.5-4 4.5z'/>");
+    }
+    if (name == QLatin1String("flipv")) {
+        return QStringLiteral(
+            "<path d='M4 12h16'/>"
+            "<path d='M7.5 8.5L12 4.5l4.5 4zM7.5 15.5L12 19.5l4.5-4z'/>");
+    }
+    if (name == QLatin1String("keyboard")) {
+        return QStringLiteral(
+            "<rect x='3' y='5.5' width='18' height='13' rx='2.5'/>"
+            "<path d='M7 9.5h.01M10.3 9.5h.01M13.7 9.5h.01M17 9.5h.01"
+            "M7 12.5h.01M10.3 12.5h.01M13.7 12.5h.01M17 12.5h.01M8.5 15.5h7'/>");
+    }
     if (name == QLatin1String("play")) {
         // Optically centered SF Symbols rounded play glyph
         return QStringLiteral(
@@ -307,7 +349,10 @@ QColor resolveIconColor(QIcon::Mode mode, QIcon::State state, const QColor& tint
     if (mode == QIcon::Disabled) {
         return tk.textDisabled;
     }
-    if (mode == QIcon::Selected || state == QIcon::On) {
+    if (mode == QIcon::Selected) {
+        return QColor(Qt::white);
+    }
+    if (state == QIcon::On) {
         return tk.accent;
     }
     if (mode == QIcon::Active) {
@@ -478,6 +523,14 @@ QString iconName(IconId id)
     case IconId::Search: return QStringLiteral("search");
     case IconId::ChevronRight: return QStringLiteral("chevronright");
     case IconId::ChevronDown: return QStringLiteral("chevrondown");
+    case IconId::ZoomIn: return QStringLiteral("zoomin");
+    case IconId::ZoomOut: return QStringLiteral("zoomout");
+    case IconId::FitView: return QStringLiteral("fitview");
+    case IconId::RotateLeft: return QStringLiteral("rotateleft");
+    case IconId::RotateRight: return QStringLiteral("rotateright");
+    case IconId::FlipHorizontal: return QStringLiteral("fliph");
+    case IconId::FlipVertical: return QStringLiteral("flipv");
+    case IconId::Keyboard: return QStringLiteral("keyboard");
     }
     return QStringLiteral("file");
 }

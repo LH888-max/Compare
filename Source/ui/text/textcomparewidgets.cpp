@@ -3,6 +3,7 @@
 #include "apptheme.h"
 #include "diffoverviewwidget.h"
 #include "responsivecommandbar.h"
+#include "segmentedgroup.h"
 #include "textpreviewedit.h"
 #include "textsessioncodec.h"
 #include "textvisualhighlighter.h"
@@ -320,7 +321,7 @@ void TextDiffGutter::paintEvent(QPaintEvent*)
     painter.setClipRect(rect());
     const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
     const apptheme::Tokens tk = apptheme::tokens(dark);
-    painter.fillRect(rect(), tk.sunken);
+    painter.fillRect(rect(), tk.surface);
     painter.setPen(tk.border);
     painter.drawLine(0, 0, 0, height());
     painter.drawLine(width() - 1, 0, width() - 1, height());
@@ -329,11 +330,11 @@ void TextDiffGutter::paintEvent(QPaintEvent*)
     if (!buildViewportCtx(&ctx)) return;
 
     painter.setRenderHint(QPainter::Antialiasing, true);
-    const qreal xLeft = 1.5;
-    const qreal xRight = static_cast<qreal>(width()) - 1.5;
+    const qreal xLeft = 1.0;
+    const qreal xRight = static_cast<qreal>(width()) - 1.0;
     const qreal span = xRight - xLeft;
-    const qreal cx1 = xLeft + span * 0.48;
-    const qreal cx2 = xRight - span * 0.48;
+    const qreal cx1 = xLeft + span * 0.46;
+    const qreal cx2 = xRight - span * 0.46;
 
     for (int i = 0; i < sections_.size(); ++i) {
         int topA = 0, bottomA = 0, topB = 0, bottomB = 0;
@@ -342,11 +343,25 @@ void TextDiffGutter::paintEvent(QPaintEvent*)
         const Section& section = sections_.at(i);
         const bool current = currentRow_ >= section.firstRow && currentRow_ <= section.lastRow;
         const bool hovered = (i == hoveredSection_);
-        const QColor stroke = current ? tk.accent : (section.minor ? tk.accent : tk.danger);
-        QColor fill = current ? tk.accentSoft
-            : (section.minor ? tk.accentSoft
-                             : apptheme::blendOver(QColor(tk.danger.red(), tk.danger.green(), tk.danger.blue(), dark ? 72 : 42), tk.surface));
-        fill.setAlpha(current ? 175 : (hovered ? 175 : (dark ? 120 : 115)));
+        const QColor base = (current || section.minor) ? tk.accent : tk.danger;
+        const bool aligned = qAbs(topA - topB) <= 2 && qAbs(bottomA - bottomB) <= 2;
+
+        if (aligned && !hovered) {
+            QColor tick = base;
+            tick.setAlpha(current ? (dark ? 150 : 120) : (dark ? 95 : 70));
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(tick);
+            const qreal hA = (std::max)(3, bottomA - topA);
+            const qreal hB = (std::max)(3, bottomB - topB);
+            painter.drawRoundedRect(QRectF(1.0, topA + 1.0, 2.0, qMax<qreal>(2.0, hA - 2.0)), 1.0, 1.0);
+            painter.drawRoundedRect(QRectF(width() - 3.0, topB + 1.0, 2.0, qMax<qreal>(2.0, hB - 2.0)), 1.0, 1.0);
+            continue;
+        }
+
+        QColor fill = base;
+        fill.setAlpha(current ? (dark ? 54 : 28) : (hovered ? (dark ? 44 : 24) : (dark ? 30 : 16)));
+        QColor edge = base;
+        edge.setAlpha(current ? (dark ? 110 : 70) : (hovered ? 80 : 42));
 
         QPainterPath ribbon;
         ribbon.moveTo(xLeft, topA);
@@ -365,18 +380,10 @@ void TextDiffGutter::paintEvent(QPaintEvent*)
         QPainterPath bottomEdge;
         bottomEdge.moveTo(xLeft, bottomA);
         bottomEdge.cubicTo(cx1, bottomA, cx2, bottomB, xRight, bottomB);
-
         painter.setBrush(Qt::NoBrush);
-        QColor edgeColor = stroke;
-        edgeColor.setAlpha(current || hovered ? 235 : 155);
-        painter.setPen(QPen(edgeColor, current || hovered ? 1.5 : 1.0));
+        painter.setPen(QPen(edge, 0.75));
         painter.drawPath(topEdge);
         painter.drawPath(bottomEdge);
-
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(stroke);
-        painter.drawRoundedRect(QRectF(0.5, topA, 2.5, (std::max)(2, bottomA - topA)), 1.0, 1.0);
-        painter.drawRoundedRect(QRectF(width() - 3.0, topB, 2.5, (std::max)(2, bottomB - topB)), 1.0, 1.0);
     }
 }
 
@@ -684,18 +691,20 @@ void configureToolbarButtons(const ToolbarButtons& b, bool embeddedMode)
     b.nextDiff->setText(text("下一处")); b.nextDiff->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
     b.swap->setText(text("交换")); b.swap->setIcon(apptheme::icon(apptheme::IconId::Swap));
     b.start->setText(text("重新比较")); b.start->setIcon(apptheme::icon(apptheme::IconId::Reload));
-    for (QToolButton* tb : {b.home, b.sessions, b.allFilter, b.diffFilter, b.sameFilter,
-                            b.contextFilter, b.minorFilter, b.advanced, b.structuredTree,
+    for (QToolButton* tb : {b.home, b.sessions, b.minorFilter, b.advanced, b.structuredTree,
                             b.copy, b.prevDiff, b.nextDiff, b.swap, b.start}) {
         tb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        tb->setIconSize(QSize(16, 16));
-        tb->setFixedHeight(embeddedMode ? 28 : 44);
-        tb->setMinimumWidth(48);
+        tb->setIconSize(QSize(14, 14));
+        tb->setFixedHeight(embeddedMode ? 26 : 36);
+        tb->setMinimumWidth(44);
         tb->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
     }
     auto* filterGroup = new QButtonGroup(b.allFilter);
     filterGroup->setExclusive(true);
     for (QToolButton* fb : {b.allFilter, b.diffFilter, b.sameFilter, b.contextFilter}) {
+        fb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        fb->setIconSize(QSize(14, 14));
+        fb->setFixedHeight(embeddedMode ? 22 : 24);
         fb->setCheckable(true);
         fb->setAutoRaise(true);
         filterGroup->addButton(fb);
@@ -707,14 +716,15 @@ void configureOverviewWidget(DiffOverviewWidget* overview, bool embeddedMode)
 {
     overview->setObjectName(QStringLiteral("textDifferenceOverview"));
     overview->setFixedWidth(16);
-    const bool darkOv = embeddedMode && apptheme::isDark();
-    const apptheme::Tokens tk = apptheme::tokens(darkOv);
-    QPalette ovPal = overview->palette();
-    ovPal.setColor(QPalette::Base, darkOv ? tk.surface : tk.canvas);
-    ovPal.setColor(QPalette::AlternateBase, tk.elevated);
-    ovPal.setColor(QPalette::Mid, tk.borderStrong);
-    ovPal.setColor(QPalette::Highlight, darkOv ? tk.accent : tk.surface);
-    overview->setPalette(ovPal);
+    if (!embeddedMode) {
+        const apptheme::Tokens tk = apptheme::tokens(false);
+        QPalette ovPal = overview->palette();
+        ovPal.setColor(QPalette::Base, tk.canvas);
+        ovPal.setColor(QPalette::AlternateBase, tk.elevated);
+        ovPal.setColor(QPalette::Mid, tk.borderStrong);
+        ovPal.setColor(QPalette::Highlight, tk.surface);
+        overview->setPalette(ovPal);
+    }
     overview->showMarker(true);
     overview->setAccessibleName(text("文本差异概览"));
     overview->setToolTip(text("差异概览：点击差异跳转；白色视口框表示当前可见范围，蓝色小三角表示当前行"));
@@ -746,6 +756,8 @@ void configureTextEditors(TextPreviewEdit* left, TextPreviewEdit* right, const Q
     for (TextPreviewEdit* p : {left, right}) {
         p->setReadOnly(true);
         p->setLineWrapMode(QPlainTextEdit::NoWrap);
+        p->setFrameShape(QFrame::NoFrame);
+        p->setProperty("flushViewport", true);
         p->setFont(fixedFont);
     }
     left->setPlaceholderText(text("选择一处差异后显示左侧内容"));
@@ -878,7 +890,7 @@ QFrame* buildPaneFrame(QWidget* owner, const QString& frameName, TextPreviewEdit
 {
     auto* grp = new QFrame(owner);
     grp->setObjectName(frameName);
-    grp->setFrameShape(QFrame::StyledPanel);
+    grp->setFrameShape(QFrame::NoFrame);
     grp->setMinimumWidth(120);
     grp->setProperty("textDropRight", rightSide);
     auto* paneTitle = new QLabel(rightSide ? text("右侧内容 B") : text("左侧内容 A"), grp);
@@ -897,7 +909,7 @@ QFrame* buildDetailArea(QWidget* owner, QLabel* diffPos, QLabel* diffDetail,
 {
     auto* area = new QFrame(owner);
     area->setObjectName(QStringLiteral("textDetailArea"));
-    area->setFrameShape(QFrame::StyledPanel);
+    area->setFrameShape(QFrame::NoFrame);
     area->setFixedHeight(76);
     auto* dLay = new QVBoxLayout(area);
     dLay->setContentsMargins(0, 2, 0, 2);
@@ -952,7 +964,7 @@ QFrame* buildDetailArea(QWidget* owner, QLabel* diffPos, QLabel* diffDetail,
     vw->detailAlignView->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     vw->detailAlignView->setFont(apptheme::monoFont(9));
     vw->detailAlignView->setFixedHeight(56);
-    vw->detailAlignView->setFrameShape(QFrame::StyledPanel);
+    vw->detailAlignView->setFrameShape(QFrame::NoFrame);
     dLay->addWidget(vw->detailAlignView);
     vw->detailArea = area;
     return area;
@@ -1057,21 +1069,30 @@ ResponsiveCommandBar* buildCommandBar(QWidget* owner, const ToolbarButtons& b,
     if (!embeddedMode) {
         controls->addButton(b.home, ResponsiveCommandBar::Secondary);
         controls->addButton(b.sessions, ResponsiveCommandBar::Secondary);
+        controls->addSeparator(ResponsiveCommandBar::Secondary);
     } else { b.home->hide(); b.sessions->hide(); }
-    for (QToolButton* fb : {b.allFilter, b.diffFilter, b.sameFilter, b.contextFilter}) {
-        controls->addButton(fb, ResponsiveCommandBar::Essential);
-    }
+    auto* filterSeg = new SegmentedGroup(owner);
+    filterSeg->setObjectName(QStringLiteral("textFilterSegment"));
+    filterSeg->setButtons({b.allFilter, b.diffFilter, b.sameFilter, b.contextFilter});
+    controls->addWidget(filterSeg);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(b.minorFilter, ResponsiveCommandBar::Secondary);
     controls->addButton(b.advanced, ResponsiveCommandBar::Secondary);
-    controls->addButton(b.structuredTree, ResponsiveCommandBar::Secondary);
+    controls->addButton(b.structuredTree, ResponsiveCommandBar::WideOnly);
     auto* infoBtn = new QToolButton(owner);
     infoBtn->setObjectName(QStringLiteral("textFileInfoToggle"));
-    infoBtn->setText(text("信息")); infoBtn->setCheckable(true); infoBtn->setChecked(!embeddedMode);
+    infoBtn->setText(text("信息"));
+    infoBtn->setIcon(apptheme::icon(apptheme::IconId::Info));
+    infoBtn->setIconSize(QSize(14, 14));
+    infoBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    infoBtn->setCheckable(true); infoBtn->setChecked(!embeddedMode);
     infoBtn->setProperty("compactAction", true);
     controls->addButton(infoBtn, ResponsiveCommandBar::WideOnly);
-    controls->addButton(b.copy, ResponsiveCommandBar::WideOnly);
+    controls->addSeparator(ResponsiveCommandBar::WideOnly);
+    controls->addButton(b.copy, ResponsiveCommandBar::Secondary);
     controls->addButton(b.prevDiff, ResponsiveCommandBar::Essential);
     controls->addButton(b.nextDiff, ResponsiveCommandBar::Essential);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(b.swap, ResponsiveCommandBar::Secondary);
     controls->addButton(b.start, ResponsiveCommandBar::Essential);
     controls->addStretch(1);

@@ -4,6 +4,26 @@
 
 ---
 
+## v7.5.0（2026-12-23 · 构建号 `20261223_091500` · Tag `v7.5.0`）
+
+> 主题：**全仓深度 Apple 视觉质感精修与实窗硬伤彻底清零（4 轮实窗像素级对抗 QA + Beyond Compare 5 双边对照全面过关 · 浅/深双主题零割裂、零白边、零双套框、零截断）**
+
+- **主题底座与全仓视觉语言统一（`Source/ui/kit/`）**：
+  - **标题栏与 Tab 胶囊**：修复空 `QTabBar` 占位将 `+` 按钮推远至中部的布局问题；去除选中 Tab 底部生硬灰黑线，明确标题栏/工具栏/路径栏 1px 分层；
+  - **全仓路径栏、滚动条与底栏统一**：路径栏升级为 Apple 柔和内嵌槽与无框 ghost 按钮，`B` 徽章改为高对比中性胶囊并覆盖全部 11 类工作流；清零全仓 `QAbstractScrollArea::corner` 白色空心角块；新增 `statusBarControl` 与 `flatActionBar` 语义角色消灭底栏白框控件与底部厚框传统按钮；移除工具栏 `:focus:enabled` 误刷灰底（彻底消除 `树形`/`规则` 突兀浅灰底）；
+  - **全站图标与原语收口**：修复 `SvgIconEngine` `QIcon::Selected` 蓝上画蓝隐形缺陷，统一反白 `#FFFFFF`（覆盖设置/帮助左侧导航）；`workflowux::setDisclosureButton` 折叠态统一为 `IconId::Rules`，新增 `ZoomIn`/`ZoomOut`/`FitView`/`RotateLeft`/`RotateRight`/`FlipHorizontal`/`FlipVertical`/`Keyboard` 8 枚 1.5px SF Symbols 图标；给 `ResponsiveCommandBar` 新增响应式 `addSeparator()` 分组竖线；盘活 `EmptyStateOverlay` 接入 `PairedResultView` 空态；优化 `PairedResultView` 状态胶囊净底与左右色相统一（`LeftBadge` 琥珀 / `RightBadge` 蓝）并隐藏左表中缝冗余竖滚动条；柔化 `DiffOverviewWidget` / `RowDifferenceOverview` / `TableOverviewBar` 差异条。
+- **QML 现代主页 1:1 对齐 Apple 设计层级（`Source/compare_app/*.qml`）**：
+  - 修正浅/深主题画布与卡片层级颠倒问题（恢复 `#F5F5F7` 画布 + `#FFFFFF` 微影浮卡 / `#1C1C1E` 深空画布 + `#2C2C2E` 浮卡）；
+  - 4 张核心卡片重构为 `114px` 纵排呼吸感浮卡；拖放区右侧补齐 Apple 蓝 `快速命令 Ctrl+K` 主按钮；左侧会话边栏升级为 `44px` 双行信息项 + 3px 左侧蓝指示条；底部详情卡瘦身为横向紧凑单行快速恢复栏。
+- **全工作页像素级硬伤清零（`text`/`folder`/`table`/`image`/`binary`/`viewers`/`shell`）**：
+  - **文本比较**：`全部/差异/相同/上下文` 接入 `SegmentedGroup` + 分组竖线 + 补 `信息` 图标；去双层 `StyledPanel` 套框与焦点蓝粗框；重绘 `TextDiffGutter`（平齐单行用贴边 2px 语义色标，错位/悬停绘柔光 Bezier 丝带）；行号列改用 `#F3F3F6`/`#232326` 柔和分界；修复整行差异抹杀代码语法高亮及深色热切换时语法高亮与左侧概览条白边残留；底栏 `切换编码` 去白框；
+  - **文件夹比较**：`FolderFilterBar` 移至工具栏右侧修复路径栏左右不对称及中线与 `⇄` 错位；统一中间脊柱表头底色为 `surface`；补 `内容比对` 图标；底栏 `日志` 按钮去白框；
+  - **表格比较**：`ScrollPerItem` 根治表头下方第 2 行文字滚动裁切残影；隐藏左表冗余竖滚动条并在 `TableGridView::resizeEvent` 中精确补偿右表滚动条宽度彻底消除右表 `数量` 列数字切边；舒展行高至 `28px` + `TableCellDelegate` 左右留白；补齐工具栏图标与分组线；底部 5 个复制按钮转为无框极简工具条；
+  - **图像比较**：移除双层套框最大化画布占比；顶部与底部全部控制按钮补齐 SF Symbols 图标并扁平分组；像素拾色块放大至 `16×16` 圆角；
+  - **压缩包 & 专业查看器 & 二进制**：修复压缩包树表右侧 300px 截断死白墙（列 0 `Stretch` 铺满全宽）；`压缩后` 列改为左对齐拉开与时间列呼吸间距；统一工具栏分组线、搜索框高度与 `A/B` 路径徽章；设置页快捷键导航换用键盘图标。
+
+---
+
 ## v7.4.0（2026-12-23 · 构建号 `20261223_000500` · Tag `v7.4.0`）
 
 > 主题：**深度 Apple UI 视觉与交互重塑（BC5 高效骨架 × 一眼可见的 Apple 设计语言 · 401 生产文件 `≤ 1,200` 行 · `190/190` 头文件 `≤ 300` 行且全量登记 · `22/22` 棘轮全部 `0/0` · `19/19` 自检夹具 · `4/4` QmlLint · `63/63` CTest · 0 业务内联 `setStyleSheet` · 0 裸 `Qt::BDiagPattern` · 0 `QGroupBox` · 0 `Qt::RightArrow`）**

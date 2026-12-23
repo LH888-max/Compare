@@ -110,6 +110,8 @@ private:
     bool syncingScroll_ = false;
     bool syncingSelection_ = false;
     bool syncingResize_ = false;
+    bool syncingSplitter_ = false;
+    bool userDraggedSplitter_ = false;
 };
 
 #endif // TABLEGRIDVIEW_H

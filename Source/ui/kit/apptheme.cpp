@@ -591,6 +591,7 @@ QVariantMap themeTokensMap(bool dark)
     const QColor pressedSurface = dark ? QColor(QStringLiteral("#545458"))
                                        : QColor(QStringLiteral("#E2E2E8"));
     const QColor cardHoverSurface = detail::blendColors(tk.surface, tk.textPrimary, dark ? 0.05 : 0.025);
+    const QColor cardShadow = dark ? QColor(0, 0, 0, 96) : QColor(0, 0, 0, 18);
     const QColor dangerSoft = detail::blendColors(tk.surface, tk.danger, dark ? 0.18 : 0.09);
     const QColor dangerBorder = detail::blendColors(blendOver(tk.borderStrong, tk.surface), tk.danger, dark ? 0.50 : 0.40);
     auto toQmlColor = [](const QColor& color) -> QString {
@@ -609,6 +610,7 @@ QVariantMap themeTokensMap(bool dark)
         {QStringLiteral("segmentedTrack"), toQmlColor(tk.segmentedTrack)},
         {QStringLiteral("hover"), toQmlColor(hoverSurface)},
         {QStringLiteral("cardHover"), toQmlColor(cardHoverSurface)},
+        {QStringLiteral("cardShadow"), toQmlColor(cardShadow)},
         {QStringLiteral("pressed"), toQmlColor(pressedSurface)},
         {QStringLiteral("border"), toQmlColor(tk.border)},
         {QStringLiteral("borderStrong"), toQmlColor(tk.borderStrong)},
@@ -741,14 +743,14 @@ static QString diffRoleKey(DiffColorRole role)
 QColor defaultDiffColor(DiffColorRole role, bool dark)
 {
     switch (role) {
-    case DiffColorRole::Equal:     return dark ? QColor(35, 56, 41) : QColor(232, 245, 236);
-    case DiffColorRole::Different: return dark ? QColor(77, 41, 44) : QColor(255, 231, 234);
-    case DiffColorRole::LeftOnly:  return dark ? QColor(71, 56, 34) : QColor(255, 241, 220);
-    case DiffColorRole::RightOnly: return dark ? QColor(34, 58, 82) : QColor(226, 240, 255);
-    case DiffColorRole::Conflict:  return dark ? QColor(82, 41, 63) : QColor(255, 224, 239);
-    case DiffColorRole::MinorDiff: return dark ? QColor(56, 56, 60) : QColor(242, 242, 247);
+    case DiffColorRole::Equal:     return dark ? QColor(34, 52, 40) : QColor(238, 248, 241);
+    case DiffColorRole::Different: return dark ? QColor(72, 40, 44) : QColor(255, 239, 241);
+    case DiffColorRole::LeftOnly:  return dark ? QColor(66, 53, 34) : QColor(255, 246, 232);
+    case DiffColorRole::RightOnly: return dark ? QColor(33, 54, 76) : QColor(236, 245, 255);
+    case DiffColorRole::Conflict:  return dark ? QColor(78, 40, 62) : QColor(255, 232, 244);
+    case DiffColorRole::MinorDiff: return dark ? QColor(52, 52, 56) : QColor(244, 244, 248);
     }
-    return dark ? QColor(77, 41, 44) : QColor(255, 231, 234);
+    return dark ? QColor(72, 40, 44) : QColor(255, 239, 241);
 }
 
 static QHash<int, QColor>& diffColorCache()
