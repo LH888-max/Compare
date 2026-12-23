@@ -588,9 +588,18 @@ void TextAlignController::onDocumentContentsChange(bool rightSide,
                                 static_cast<quint64>(rightPreview_->document()->blockCount()));
     }
     const int oldBlocks = alignMap_.sideRowCount(rightSide);
+    const QVector<quint64> oldLines = alignMap_.sourceLines(rightSide);
+    quint64 oldRealCount = 0;
+    for (quint64 ln : oldLines) if (ln > oldRealCount) oldRealCount = ln;
     const int delta = newBlocks - oldBlocks;
     const int clampedPos = qBound(0, pos, (std::max)(0, doc->characterCount() - 1));
     const int editBlock = doc->findBlock(clampedPos).blockNumber();
+    quint64 anchorLine = alignMap_.sourceLineAt(rightSide, editBlock);
+    if (anchorLine == 0) {
+        const int nearest = alignMap_.nearestRealVisualRow(rightSide, editBlock, 1);
+        if (nearest >= 0) anchorLine = alignMap_.sourceLineAt(rightSide, nearest);
+    }
+    if (anchorLine == 0) anchorLine = oldRealCount + 1;
     if (delta != 0) {
         alignMap_.applyVisualBlockDelta(rightSide, editBlock, delta);
     }
@@ -603,7 +612,14 @@ void TextAlignController::onDocumentContentsChange(bool rightSide,
     if (alignMap_.sideRowCount(rightSide) != newBlocks) {
         alignMap_.setSideSourceLines(rightSide, buildLinearLines(newBlocks));
     }
-    editor->setSourceLines(alignMap_.sourceLines(rightSide));
+    const QVector<quint64> newLines = alignMap_.sourceLines(rightSide);
+    quint64 newRealCount = 0;
+    for (quint64 ln : newLines) if (ln > newRealCount) newRealCount = ln;
+    editor->setSourceLines(newLines);
+    const int realDelta = static_cast<int>(newRealCount) - static_cast<int>(oldRealCount);
+    if (realDelta != 0) {
+        emit sourceLinesEdited(rightSide, anchorLine, realDelta);
+    }
 
     pruneRedoMapEntries(h.undoStepLines, curSteps);
     h.undoStepLines.insert(curSteps, alignMap_.sourceLines(rightSide));

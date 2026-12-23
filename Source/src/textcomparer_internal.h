@@ -144,6 +144,27 @@ QVector<AlignPair> closenessPairs(const QVector<TextSegment>& segsA,
                                   int gb0,
                                   int gb1);
 
+using DifferenceEmitter = std::function<void(DifferenceKind kind,
+                                             const TextSegment* segA,
+                                             const TextSegment* segB,
+                                             quint64 insertionLineA,
+                                             quint64 insertionLineB,
+                                             bool minor)>;
+
+void compareSegmentRange(const QVector<TextSegment>& left,
+                         int a0,
+                         int a1,
+                         const QVector<TextSegment>& right,
+                         int b0,
+                         int b1,
+                         const QVector<bool>* isolatedA,
+                         const QVector<bool>* isolatedB,
+                         const TextCompareOptions& options,
+                         const CancelCallback& shouldCancel,
+                         const std::function<bool()>& shouldStopEarly,
+                         bool* canceled,
+                         const DifferenceEmitter& emitDiff);
+
 } // namespace detail
 } // namespace textcompare
 

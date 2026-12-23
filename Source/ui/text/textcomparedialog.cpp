@@ -343,6 +343,7 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     connect(inlineRecompareTimer_, &QTimer::timeout, this, [this]() { runInlineRecompare(false, false, true); });
     connect(alignController_, &TextAlignController::statusHint, statusLabel_, &QLabel::setText);
     connect(alignController_, &TextAlignController::undoRedoApplied, this, [this](bool) { setInlineDirty(); runInlineRecompare(false, false, true); });
+    connect(alignController_, &TextAlignController::sourceLinesEdited, this, [this](bool r, quint64 ln, int d) { if (edit_->shiftManualAlignmentsForEdit(r, ln, d)) { syncAlign(); emit sessionStateChanged(); } });
     for (TextPreviewEdit* p : {leftPreview_, rightPreview_}) {
         connect(p->document(), &QTextDocument::contentsChange, this, [this](int, int r, int a) {
             if (r > 0 || a > 0) { scheduleInlineRecompare(); if (acts_.wordWrap && acts_.wordWrap->isChecked()) scheduleWrapHeightSync(); }
@@ -356,12 +357,12 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     connect(acts_.copyToRight, &QAction::triggered, this, [this]() { applyCurrentSectionCopy(true); });
     connect(acts_.copyToLeft, &QAction::triggered, this, [this]() { applyCurrentSectionCopy(false); });
     connect(acts_.alignWith, &QAction::triggered, this, [this]() {
-        if (!comparisonAvailable_ || !previewDocumentsLoaded_ || edit_->hasInlineChanges() || isComparisonRunning()) { statusLabel_->setText(text("当前存在未保存编辑或尚未完成比较，无法进行手工对齐。")); return; }
+        if (!comparisonAvailable_ || !previewDocumentsLoaded_ || isComparisonRunning()) { statusLabel_->setText(text("当前尚未完成比较，无法进行手工对齐。")); return; }
         if (previewFilter_ != 0) applyPreviewFilter(0);
         QString st; edit_->beginManualAlignment(previewDocumentsLoaded_, &st); statusLabel_->setText(st); syncAlign();
     });
     connect(acts_.isolateLines, &QAction::triggered, this, [this]() {
-        if (!comparisonAvailable_ || !previewDocumentsLoaded_ || edit_->hasInlineChanges() || isComparisonRunning()) { statusLabel_->setText(text("当前存在未保存编辑或尚未完成比较，无法隔离选中行。")); return; }
+        if (!comparisonAvailable_ || !previewDocumentsLoaded_ || isComparisonRunning()) { statusLabel_->setText(text("当前尚未完成比较，无法隔离选中行。")); return; }
         if (previewFilter_ != 0) applyPreviewFilter(0);
         QString st; const bool ok = edit_->isolateSelectedLines(previewDocumentsLoaded_, &st); statusLabel_->setText(st); if (ok) buildAlignPreview();
     });
@@ -526,7 +527,7 @@ textcompare::TextCompareOptions TextCompareDialog::currentOptions() const
     o.lookaheadLines = comparedOptions_.lookaheadLines; o.maxSegmentBytes = comparedOptions_.maxSegmentBytes;
     const QString lp = inputPath(false).trimmed(), rp = inputPath(true).trimmed();
     o.languageHintPath = textlexer::detectLanguage(lp) != textlexer::Language::Plain ? lp : rp;
-    o.leftEncodingOverride = edit_->encodingOverride(false); o.rightEncodingOverride = edit_->encodingOverride(true);
+    o.leftEncodingOverride = edit_->encodingOverride(false); o.rightEncodingOverride = edit_->encodingOverride(true); o.manualAlignments = edit_->manualAlignments();
     return o;
 }
 
@@ -650,7 +651,7 @@ void TextCompareDialog::handleComparisonCompleted(bool equal, bool maxDiffReache
     visual_->updateOverviewFromDifferences(differences_, differenceBlockA_, differenceBlockB_, previewDocumentsLoaded_, comparedLeftPath_, comparedRightPath_);
     const qint64 ls = (std::max)(qint64(0), QFileInfo(comparedLeftPath_).size()), rs = (std::max)(qint64(0), QFileInfo(comparedRightPath_).size());
     const bool autoLive = previewDocumentsLoaded_ && !edit_->previewReadOnlyFallback() && !maxDiffReached
-        && structured_->activeFormat() == textcompare::StructuredFormat::None && edit_->manualAlignmentCount() == 0
+        && structured_->activeFormat() == textcompare::StructuredFormat::None
         && static_cast<quint64>(ls) + static_cast<quint64>(rs) <= 8ull * 1024ull * 1024ull;
     if (autoLive) attachAutoLiveEdit(equal);
     if (structured_->isTreeActive() && !structured_->hasDirtySide()) reloadStructuredTree();
@@ -719,7 +720,7 @@ bool TextCompareDialog::loadPreviewDocuments()
     const QString dR = textsessioncodec::truncateLongLinesForPreview(right.text, &rT);
     if (lT || rT) edit_->setPreviewReadOnlyFallback(true);
     structured_->updateUi(structuredBadgeLabel_, exportNormalizedButton_, acts_.exportNormalized, isComparisonRunning());
-    visual_->populateAlignedPreview(dL, dR, differences_, maxDifferencesReached_, edit_->manualAlignments(), &differenceBlockA_, &differenceBlockB_);
+    visual_->populateAlignedPreview(dL, dR, differences_, maxDifferencesReached_, &differenceBlockA_, &differenceBlockB_);
     return true;
 }
 
@@ -1101,19 +1102,25 @@ void TextCompareDialog::setManualAlignments(const QVector<TextManualAlignment>& 
 }
 void TextCompareDialog::syncAlign()
 {
-    const bool av = !isComparisonRunning() && comparisonAvailable_ && previewDocumentsLoaded_ && !edit_->hasInlineChanges();
+    const bool av = !isComparisonRunning() && comparisonAvailable_ && previewDocumentsLoaded_;
     acts_.alignWith->setEnabled(av); acts_.isolateLines->setEnabled(av);
-    acts_.undoManualAlign->setEnabled(av && edit_->canUndoManualAlignment());
-    acts_.redoManualAlign->setEnabled(av && edit_->canRedoManualAlignment());
+    acts_.undoManualAlign->setEnabled(av && edit_->canUndoManualAlignment()); acts_.redoManualAlign->setEnabled(av && edit_->canRedoManualAlignment());
     acts_.clearManualAligns->setEnabled(av && edit_->manualAlignmentCount() > 0);
     setProperty("textManualAlignmentCount", edit_->manualAlignmentCount()); setProperty("textManualAlignmentPending", edit_->manualAlignmentPending());
 }
 void TextCompareDialog::buildAlignPreview()
 {
-    const int sel = currentDifference_; if (edit_->inlineEditing() && !edit_->hasInlineChanges()) leaveInline();
-    previewDocumentsLoaded_ = loadPreviewDocuments(); if (previewDocumentsLoaded_) updateInlineOverview();
-    gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_); applyPreviewFilter(0);
-    showDifferencePreview(sel >= 0 ? sel : (differences_.isEmpty() ? -1 : 0)); edit_->markAlign(); syncAlign();
+    const QString keptStatus = statusLabel_->text(); comparedOptions_ = currentOptions();
+    if (edit_->inlineEditing()) {
+        applyInlineCompareResult(textcompare::compareTextContents(alignController_->realText(false), alignController_->realText(true), comparedOptions_), true, false, false);
+    } else {
+        const auto res = textcompare::compareTextContents(edit_->leftSnapshot().text, edit_->rightSnapshot().text, comparedOptions_);
+        if (res.ok) { differencesFound_ = res.progress.differencesFound; maxDifferencesReached_ = res.maxDifferencesReached; model_->setRows(res.differences); }
+        previewDocumentsLoaded_ = loadPreviewDocuments(); if (previewDocumentsLoaded_) updateInlineOverview();
+        gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_); applyPreviewFilter(0); showDifferencePreview(differences_.isEmpty() ? -1 : 0);
+    }
+    if (!keptStatus.isEmpty()) statusLabel_->setText(keptStatus);
+    edit_->markAlign(); syncAlign();
 }
 void TextCompareDialog::toggleStructuredTreeMode(bool enabled)
 {
@@ -1174,25 +1181,7 @@ void TextCompareDialog::setEncodingOverride(int mask, const QString& key)
 QString TextCompareDialog::pathText(const QComboBox* combo) const { return combo ? combo->currentText() : QString(); }
 void TextCompareDialog::setPathText(QComboBox* combo, const QString& path) { textsessioncodec::setPathText(combo, path); if (combo == leftEdit_) updateWindowTitle(); }
 void TextCompareDialog::updateWindowTitle() { QString fn = QFileInfo(pathText(leftEdit_).trimmed()).fileName(); setWindowTitle((fn.isEmpty() ? text("未命名") : fn) + text(" - 文本比较 - Compare")); titleBar_->setTitle(windowTitle()); }
-void TextCompareDialog::rememberCurrentPaths()
-{
-    textsessioncodec::rememberPath(leftEdit_, pathText(leftEdit_), QStringLiteral("text/leftPathHistory"));
-    textsessioncodec::rememberPath(rightEdit_, pathText(rightEdit_), QStringLiteral("text/rightPathHistory"));
-    updateWindowTitle();
-}
-void TextCompareDialog::closeEvent(QCloseEvent* event)
-{
-    if (!edit_->hasInlineChanges()) { requestCancel(); QWidget::closeEvent(event); return; }
-    if (QMessageBox::question(this, text("放弃未保存修改"), text("文本主窗格仍有未保存修改，确定关闭吗？"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) { requestCancel(); event->accept(); } else event->ignore();
-}
-void TextCompareDialog::changeEvent(QEvent* event)
-{
-    QWidget::changeEvent(event);
-    if (edit_ && visual_ && event && (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)) {
-        const bool p = edit_->applyingInlineDocument(); edit_->setApplyingInlineDocument(true); visual_->rehighlightAll(); edit_->setApplyingInlineDocument(p);
-    }
-}
-void TextCompareDialog::showEvent(QShowEvent* event)
-{
-    QWidget::showEvent(event); if (isWindow()) { titleBar_->updateMaximizeButton(); textsessioncodec::applyDwmCaption(this); }
-}
+void TextCompareDialog::rememberCurrentPaths() { textsessioncodec::rememberPath(leftEdit_, pathText(leftEdit_), QStringLiteral("text/leftPathHistory")); textsessioncodec::rememberPath(rightEdit_, pathText(rightEdit_), QStringLiteral("text/rightPathHistory")); updateWindowTitle(); }
+void TextCompareDialog::closeEvent(QCloseEvent* event) { if (!edit_->hasInlineChanges()) { requestCancel(); QWidget::closeEvent(event); return; } if (QMessageBox::question(this, text("放弃未保存修改"), text("文本主窗格仍有未保存修改，确定关闭吗？"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) { requestCancel(); event->accept(); } else event->ignore(); }
+void TextCompareDialog::changeEvent(QEvent* event) { QWidget::changeEvent(event); if (edit_ && visual_ && event && (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)) { const bool p = edit_->applyingInlineDocument(); edit_->setApplyingInlineDocument(true); visual_->rehighlightAll(); edit_->setApplyingInlineDocument(p); } }
+void TextCompareDialog::showEvent(QShowEvent* event) { QWidget::showEvent(event); if (isWindow()) { titleBar_->updateMaximizeButton(); textsessioncodec::applyDwmCaption(this); } }

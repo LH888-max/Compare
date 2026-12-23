@@ -829,7 +829,6 @@ void TextVisualHighlighter::populateAlignedPreview(
     const QString& displayRight,
     const QVector<textcompare::TextDifference>& differences,
     bool maxDifferencesReached,
-    const QVector<TextManualAlignment>& manualAlignments,
     QVector<int>* blockA,
     QVector<int>* blockB)
 {
@@ -849,7 +848,7 @@ void TextVisualHighlighter::populateAlignedPreview(
             mB = qMax(mB, d.lineB);
         }
         AlignedTextPreview aligned = textsessioncodec::alignTextPreview(displayLeft, displayRight, uniq);
-        if (aligned.valid && (manualAlignments.isEmpty() || textsessioncodec::applyManualAlignments(&aligned, manualAlignments))) {
+        if (aligned.valid) {
             w_.leftPreview->setPlainText(aligned.textA);
             w_.rightPreview->setPlainText(aligned.textB);
             w_.leftPreview->setSourceLines(aligned.linesA);

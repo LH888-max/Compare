@@ -80,6 +80,7 @@ public:
 signals:
     void statusHint(const QString& message);
     void undoRedoApplied(bool rightSide);
+    void sourceLinesEdited(bool rightSide, quint64 startLine, int lineDelta);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;

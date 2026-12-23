@@ -719,6 +719,64 @@ int main(int argc, char* argv[])
                                  "Move Detection 2.0 must not flag trivial boilerplate runs as moved");
         }
 
+        // v7.7.0-2: True Core Manual Align 2.0 — AlignLines forces real diff recomputation,
+        // IsolateLeft/IsolateRight emit pure single-sided differences, and invalid rules yield notice
+        {
+            const QString maL = QStringLiteral("header\nalpha_old\nbeta_common\ngamma_old\nfooter\n");
+            const QString maR = QStringLiteral("header\ninserted_1\ninserted_2\nalpha_new\nbeta_common\ngamma_old\nfooter\n");
+            textcompare::TextCompareOptions maOpts;
+            textcompare::ManualAlignment pin;
+            pin.kind = textcompare::ManualAlignment::AlignLines;
+            pin.firstLineA = 2; pin.lastLineA = 2;
+            pin.firstLineB = 4; pin.lastLineB = 4;
+            maOpts.manualAlignments.append(pin);
+            const auto pinRes = textcompare::compareTextContents(maL, maR, maOpts);
+            bool foundPinnedModified = false;
+            int rightOnlyBeforePin = 0;
+            for (const auto& d : pinRes.differences) {
+                if (d.kind == textcompare::Modified && d.lineA == 2 && d.lineB == 4) foundPinnedModified = true;
+                if (d.kind == textcompare::RightOnly && (d.lineB == 2 || d.lineB == 3)) ++rightOnlyBeforePin;
+            }
+            failures += !require(pinRes.ok && foundPinnedModified && rightOnlyBeforePin == 2
+                                     && pinRes.differences.size() == 3,
+                                 "Core AlignLines must force real Modified diff at pinned lines and re-diff surrounding slices");
+
+            // IsolateRightLines on an equal line must force pure RightOnly + LeftOnly (never Modified)
+            textcompare::TextCompareOptions isoOpts;
+            textcompare::ManualAlignment iso;
+            iso.kind = textcompare::ManualAlignment::IsolateRightLines;
+            iso.firstLineB = 2; iso.lastLineB = 2;
+            isoOpts.manualAlignments.append(iso);
+            const auto isoRes = textcompare::compareTextContents(
+                QStringLiteral("line1\nsame_line\nline3\n"),
+                QStringLiteral("line1\nsame_line\nline3\n"),
+                isoOpts);
+            bool hasRightOnly2 = false, hasLeftOnly2 = false, hasModified2 = false;
+            for (const auto& d : isoRes.differences) {
+                if (d.kind == textcompare::RightOnly && d.lineB == 2) hasRightOnly2 = true;
+                if (d.kind == textcompare::LeftOnly && d.lineA == 2) hasLeftOnly2 = true;
+                if (d.kind == textcompare::Modified) hasModified2 = true;
+            }
+            failures += !require(isoRes.ok && hasRightOnly2 && hasLeftOnly2 && !hasModified2,
+                                 "Core IsolateRightLines must produce pure RightOnly + LeftOnly without pairing as Modified");
+
+            // Out-of-bounds rule is gracefully skipped with Chinese notice; Unaligned mode emits notice
+            textcompare::TextCompareOptions badOpts;
+            textcompare::ManualAlignment oob;
+            oob.kind = textcompare::ManualAlignment::AlignLines;
+            oob.firstLineA = 99; oob.lastLineA = 99; oob.firstLineB = 1; oob.lastLineB = 1;
+            badOpts.manualAlignments.append(oob);
+            const auto oobRes = textcompare::compareTextContents(QStringLiteral("a\nb\n"), QStringLiteral("a\nb\n"), badOpts);
+            failures += !require(oobRes.ok && oobRes.equal && !oobRes.notice.isEmpty(),
+                                 "Out-of-bounds manual alignment must be safely skipped with a Chinese notice");
+            textcompare::TextCompareOptions unalOpts;
+            unalOpts.alignMode = textcompare::AlignMode::Unaligned;
+            unalOpts.manualAlignments.append(pin);
+            const auto unalRes = textcompare::compareTextContents(maL, maR, unalOpts);
+            failures += !require(unalRes.ok && !unalRes.notice.isEmpty(),
+                                 "Unaligned mode with manual alignments must report a Chinese notice");
+        }
+
         // 2. Equivalence replacement rules
         textcompare::TextCompareOptions repOpts;
         repOpts.replacementRules << QStringLiteral("^v1_ => v2_") << QStringLiteral("old_host => new_host");

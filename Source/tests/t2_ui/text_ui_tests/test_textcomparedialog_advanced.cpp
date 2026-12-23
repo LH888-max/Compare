@@ -653,6 +653,47 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
             }
             mvDlg.hide();
         }
+
+        // v7.7.0-2: Core Manual Align 2.0 coexists with live editing and auto-shifts anchor line numbers
+        {
+            const QString maL = directory.filePath(QStringLiteral("core_manual_align_left.txt"));
+            const QString maR = directory.filePath(QStringLiteral("core_manual_align_right.txt"));
+            writeFile(maL, QByteArray("hdr\nleft_target_old\ncommon_mid\ntail\n"));
+            writeFile(maR, QByteArray("hdr\nnoise_1\nnoise_2\nright_target_new\ncommon_mid\ntail\n"));
+            TextCompareDialog maDlg(maL, maR);
+            maDlg.resize(1280, 760);
+            maDlg.show();
+            maDlg.recompare();
+            failures += !require(QTest::qWaitFor([&maDlg]() { return !maDlg.isComparisonRunning(); }, 5000),
+                                 "Core Manual Align 2.0 UI comparison should finish");
+            app.processEvents();
+            TextManualAlignment pin;
+            pin.kind = TextManualAlignment::AlignLines;
+            pin.firstLineA = 2; pin.lastLineA = 2;
+            pin.firstLineB = 4; pin.lastLineB = 4;
+            maDlg.setManualAlignments({pin});
+            app.processEvents();
+            auto* leftEd = maDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+            auto* rightEd = maDlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+            failures += !require(leftEd && rightEd
+                                     && maDlg.manualAlignmentCount() == 1
+                                     && !leftEd->isReadOnly(),
+                                 "Manual alignment must stay compatible with live editing (editor remains writable)");
+            if (leftEd && rightEd) {
+                // Insert 2 lines at the top of the left editor -> anchor lineA (2..2) must shift to (4..4)
+                QTextCursor ins(leftEd->document()->firstBlock());
+                ins.insertText(QStringLiteral("prepended_1\nprepended_2\n"));
+                app.processEvents();
+                const auto shifted = maDlg.manualAlignments();
+                failures += !require(shifted.size() == 1
+                                         && shifted.first().firstLineA == 4
+                                         && shifted.first().lastLineA == 4
+                                         && shifted.first().firstLineB == 4,
+                                     qPrintable(QStringLiteral("Live edit above anchor must shift firstLineA 2->4 (got=%1)")
+                                                    .arg(shifted.isEmpty() ? 0 : shifted.first().firstLineA)));
+            }
+            maDlg.hide();
+        }
         rxDlg.hide();
     }
 }

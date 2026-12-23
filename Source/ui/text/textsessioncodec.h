@@ -17,28 +17,7 @@ namespace workflowux {
 class ShellStatus;
 }
 
-struct TextManualAlignment {
-    enum Kind {
-        AlignLines,
-        IsolateLeftLines,
-        IsolateRightLines
-    };
-
-    Kind kind = AlignLines;
-    quint64 firstLineA = 0;
-    quint64 lastLineA = 0;
-    quint64 firstLineB = 0;
-    quint64 lastLineB = 0;
-
-    bool operator==(const TextManualAlignment& other) const
-    {
-        return kind == other.kind
-            && firstLineA == other.firstLineA
-            && lastLineA == other.lastLineA
-            && firstLineB == other.firstLineB
-            && lastLineB == other.lastLineB;
-    }
-};
+using TextManualAlignment = textcompare::ManualAlignment;
 
 struct AlignedTextPreview {
     QStringList displayA;
@@ -87,8 +66,6 @@ AlignedTextPreview alignTextPreview(
     const QString& textA,
     const QString& textB,
     const QVector<textcompare::TextDifference>& differences);
-bool applyManualAlignments(AlignedTextPreview* preview,
-                           const QVector<TextManualAlignment>& alignments);
 bool manualAlignmentConflicts(const QVector<TextManualAlignment>& existing,
                               const TextManualAlignment& candidate);
 
