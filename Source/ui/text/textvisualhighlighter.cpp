@@ -125,6 +125,23 @@ void TextVisualHighlighter::invalidateInlineDiffCache()
     inlineDiffCache_.clear();
 }
 
+void TextVisualHighlighter::invalidateInlineDiffRange(int startRow, int oldEnd, int newEnd)
+{
+    if (inlineDiffCache_.isEmpty()) return;
+    const int delta = newEnd - oldEnd;
+    QHash<int, textcompare::InlineDifference> shifted;
+    shifted.reserve(inlineDiffCache_.size());
+    for (auto it = inlineDiffCache_.constBegin(); it != inlineDiffCache_.constEnd(); ++it) {
+        const int key = it.key();
+        if (key < startRow) {
+            shifted.insert(key, it.value());
+        } else if (key >= oldEnd) {
+            shifted.insert(key + delta, it.value());
+        }
+    }
+    inlineDiffCache_ = std::move(shifted);
+}
+
 int TextVisualHighlighter::inlineSegmentCount() const
 {
     return qMax(currentInlineDiff_.rangesA.size(), currentInlineDiff_.rangesB.size());

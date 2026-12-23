@@ -34,7 +34,7 @@ struct AlignedTextPreview {
 namespace textsessioncodec {
 
 constexpr quint64 kMaximumPreviewBytes = 64ull * 1024ull * 1024ull;
-constexpr int kAutoRecompareMax = 4 * 1024 * 1024;
+constexpr int kAutoRecompareMax = 32 * 1024 * 1024;
 
 QString lineText(quint64 line);
 QString offsetText(quint64 line, quint64 offset);

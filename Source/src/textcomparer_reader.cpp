@@ -199,6 +199,17 @@ QString segmentPreviewText(const QByteArray& rawBody)
     return segmentPreview(rawBody);
 }
 
+QByteArray normalizeSegmentLine(const QByteArray& rawBody,
+                                const QByteArray& rawEol,
+                                const TextCompareOptions& options,
+                                const QVector<QRegularExpression>& ignoreRegexes,
+                                const QVector<CompiledReplacement>& replacementRules,
+                                textlexer::Language language,
+                                textlexer::LexState* commentState)
+{
+    return normalize(rawBody, rawEol, options, ignoreRegexes, replacementRules, language, commentState);
+}
+
 SegmentReader::SegmentReader(const QString& path,
                              const QString& name,
                              const TextCompareOptions& options,

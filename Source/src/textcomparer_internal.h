@@ -58,6 +58,13 @@ bool rawSegmentsDiffer(const TextSegment& a,
 bool isMinorOrphan(const TextSegment& seg,
                    const TextCompareOptions& options);
 QString segmentPreviewText(const QByteArray& rawBody);
+QByteArray normalizeSegmentLine(const QByteArray& rawBody,
+                                const QByteArray& rawEol,
+                                const TextCompareOptions& options,
+                                const QVector<QRegularExpression>& ignoreRegexes,
+                                const QVector<CompiledReplacement>& replacementRules,
+                                textlexer::Language language,
+                                textlexer::LexState* commentState);
 
 class SegmentReader {
 public:

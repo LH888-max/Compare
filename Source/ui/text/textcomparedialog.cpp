@@ -345,8 +345,8 @@ TextCompareDialog::TextCompareDialog(const QString& leftPath,
     connect(alignController_, &TextAlignController::undoRedoApplied, this, [this](bool) { setInlineDirty(); runInlineRecompare(false, false, true); });
     connect(alignController_, &TextAlignController::sourceLinesEdited, this, [this](bool r, quint64 ln, int d) { if (edit_->shiftManualAlignmentsForEdit(r, ln, d)) { syncAlign(); emit sessionStateChanged(); } });
     for (TextPreviewEdit* p : {leftPreview_, rightPreview_}) {
-        connect(p->document(), &QTextDocument::contentsChange, this, [this](int, int r, int a) {
-            if (r > 0 || a > 0) { scheduleInlineRecompare(); if (acts_.wordWrap && acts_.wordWrap->isChecked()) scheduleWrapHeightSync(); }
+        connect(p, &QPlainTextEdit::textChanged, this, [this]() {
+            scheduleInlineRecompare(); if (acts_.wordWrap && acts_.wordWrap->isChecked()) scheduleWrapHeightSync();
         });
         connect(p->document(), &QTextDocument::modificationChanged, this, [this](bool) { setInlineDirty(); });
         connect(p, &QPlainTextEdit::cursorPositionChanged, this, [this, p]() { syncBookmarks(); syncAlign(); syncCursorStatus(p); });
@@ -992,11 +992,22 @@ void TextCompareDialog::runInlineRecompare(bool forceRebuildDocs, bool resetUndo
     const QString rl = alignController_->realText(false), rr = alignController_->realText(true);
     if (edit_->leftSnapshot().path.isEmpty()) leftMetadataLabel_->setText(textsessioncodec::bufferMetaText(rl, true));
     if (edit_->rightSnapshot().path.isEmpty()) rightMetadataLabel_->setText(textsessioncodec::bufferMetaText(rr, true));
+    textcompare::IncrementalUpdateResult inc;
+    if (!forceRebuildDocs && alignController_->tryIncrementalRecompare(rl, rr, comparedOptions_, &inc)) {
+        visual_->invalidateInlineDiffRange(inc.affectedDiffStart, inc.affectedDiffOldEnd, inc.affectedDiffNewEnd);
+        applyInlineCompareResult(inc.result, false, false, preserveCursor); return;
+    }
     if (rl.size() + rr.size() > 256 * 1024 && !forceRebuildDocs) {
-        alignController_->requestAsyncRecompare(rl, rr, comparedOptions_, [this, preserveCursor](const textcompare::TextCompareResult& res) { if (edit_->inlineEditing()) applyInlineCompareResult(res, false, false, preserveCursor); });
+        alignController_->requestAsyncRecompare(rl, rr, comparedOptions_, [this, rl, rr, preserveCursor](const textcompare::TextCompareResult& res) {
+            if (!edit_->inlineEditing()) return;
+            alignController_->syncIncrementalBaseline(rl, rr, comparedOptions_, res);
+            applyInlineCompareResult(res, false, false, preserveCursor);
+        });
         return;
     }
-    applyInlineCompareResult(textcompare::compareTextContents(rl, rr, comparedOptions_), forceRebuildDocs, resetUndo, preserveCursor);
+    const auto fullRes = textcompare::compareTextContents(rl, rr, comparedOptions_);
+    alignController_->syncIncrementalBaseline(rl, rr, comparedOptions_, fullRes);
+    applyInlineCompareResult(fullRes, forceRebuildDocs, resetUndo, preserveCursor);
 }
 void TextCompareDialog::applyInlineCompareResult(const textcompare::TextCompareResult& result, bool forceRebuildDocs, bool resetUndo, bool preserveCursor)
 {
@@ -1031,6 +1042,7 @@ void TextCompareDialog::attachAutoLiveEdit(bool equal)
     edit_->setApplyingInlineDocument(true); leftPreview_->setPlainText(edit_->leftSnapshot().text); rightPreview_->setPlainText(edit_->rightSnapshot().text);
     edit_->enterInlineBuffers(this, editButton_, startButton_); alignController_->reset(); alignController_->setActive(true); alignController_->syncLinearFromEditors(true);
     const auto al = alignController_->applyCompareResult(res, true, true, true); differenceBlockA_ = al.diffBlocksA; differenceBlockB_ = al.diffBlocksB;
+    alignController_->syncIncrementalBaseline(alignController_->realText(false), alignController_->realText(true), comparedOptions_, res);
     leftPreview_->document()->setModified(false); rightPreview_->document()->setModified(false); edit_->setApplyingInlineDocument(false); setInlineDirty();
 }
 void TextCompareDialog::applyCurrentSectionCopy(bool l2r)

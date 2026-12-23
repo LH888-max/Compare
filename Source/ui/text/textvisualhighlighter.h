@@ -65,6 +65,7 @@ public:
     void rehighlightAll();
 
     void invalidateInlineDiffCache();
+    void invalidateInlineDiffRange(int startRow, int oldEnd, int newEnd);
     void setOverviewUsesPreviewLines(bool usesPreviewLines) { overviewUsesPreviewLines_ = usesPreviewLines; }
     bool overviewUsesPreviewLines() const { return overviewUsesPreviewLines_; }
 

@@ -101,9 +101,28 @@ void TextAlignController::reset()
 {
     cancelAsyncRecompare();
     alignMap_.clear();
+    incrementalSession_.clear();
     for (int s = 0; s < 2; ++s) {
         history_[s] = SideHistory();
     }
+}
+
+void TextAlignController::syncIncrementalBaseline(const QString& realLeft,
+                                                  const QString& realRight,
+                                                  const textcompare::TextCompareOptions& options,
+                                                  const textcompare::TextCompareResult& baseline)
+{
+    incrementalSession_.reset(realLeft, realRight, options, baseline);
+}
+
+bool TextAlignController::tryIncrementalRecompare(const QString& realLeft,
+                                                  const QString& realRight,
+                                                  const textcompare::TextCompareOptions& options,
+                                                  textcompare::IncrementalUpdateResult* out)
+{
+    if (!out || !incrementalSession_.isValid()) return false;
+    *out = incrementalSession_.updateFromTexts(realLeft, realRight, options);
+    return out->applied && out->result.ok;
 }
 
 void TextAlignController::syncLinearFromEditors(bool resetHistory)
@@ -452,6 +471,7 @@ void TextAlignController::swapSides(bool leftWasModified, bool rightWasModified)
 {
     if (!leftPreview_ || !rightPreview_) return;
     cancelAsyncRecompare();
+    incrementalSession_.clear();
     const QString leftReal = realText(false);
     const QString rightReal = realText(true);
     suppressTracking_ = true;
@@ -570,6 +590,10 @@ void TextAlignController::onDocumentContentsChange(bool rightSide,
     const int newBlocks = doc->blockCount();
     const int curSteps = doc->availableUndoSteps();
     const int curRedo = doc->availableRedoSteps();
+    if (charsRemoved == charsAdded && curSteps == h.lastUndoSteps && curRedo == h.lastRedoSteps
+        && alignMap_.isValid() && alignMap_.sideRowCount(rightSide) == newBlocks) {
+        return;
+    }
 
     const bool isUndo = (curSteps < h.lastUndoSteps);
     const bool isRedo = (curSteps > h.lastUndoSteps && curRedo < h.lastRedoSteps);

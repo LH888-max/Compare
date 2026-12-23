@@ -694,6 +694,63 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
             }
             maDlg.hide();
         }
+
+        // v7.7.0-3: Large-file (>300KB) live edit hits incremental local diff and preserves Qt Undo stack
+        {
+            const QString incL = directory.filePath(QStringLiteral("inc_large_left.txt"));
+            const QString incR = directory.filePath(QStringLiteral("inc_large_right.txt"));
+            QByteArray bigPayload;
+            bigPayload.reserve(360 * 1024);
+            for (int i = 0; i < 6000; ++i) {
+                bigPayload.append("record_line_");
+                bigPayload.append(QByteArray::number(i));
+                bigPayload.append("_payload_alpha_beta_gamma_delta_epsilon_0123456789\n");
+            }
+            writeFile(incL, bigPayload);
+            writeFile(incR, bigPayload);
+            TextCompareDialog incDlg(incL, incR);
+            incDlg.resize(1280, 760);
+            incDlg.show();
+            incDlg.recompare();
+            failures += !require(QTest::qWaitFor([&incDlg]() { return !incDlg.isComparisonRunning(); }, 8000),
+                                 "Large 360KB file comparison should finish");
+            app.processEvents();
+            auto* rEd = incDlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+            auto* stLbl = incDlg.findChild<QLabel*>(QStringLiteral("textComparisonState"));
+            auto* statusLbl = incDlg.findChild<QLabel*>(QStringLiteral("textStatus"));
+            auto* tbl = incDlg.findChild<QTableView*>(QStringLiteral("textResults"));
+            failures += !require(rEd && stLbl && statusLbl && tbl && !rEd->isReadOnly(),
+                                 "360KB file pair must enter auto live-edit mode");
+            if (rEd && stLbl && statusLbl && tbl) {
+                auto* reTimer = incDlg.findChild<QTimer*>(QStringLiteral("textInlineRecompareTimer"));
+                // Edit line 3000 in the middle of the 6000-line file
+                QTextCursor c(rEd->document()->findBlockByNumber(3000));
+                c.movePosition(QTextCursor::EndOfBlock);
+                c.insertText(QStringLiteral("_edited"));
+                QEventLoop incLoop;
+                QTimer incTimeout;
+                incTimeout.setSingleShot(true);
+                incTimeout.setInterval(3000);
+                QTimer incPoll;
+                incPoll.setInterval(20);
+                QObject::connect(&incTimeout, &QTimer::timeout, &incLoop, &QEventLoop::quit);
+                QObject::connect(&incPoll, &QTimer::timeout, &incLoop, [&]() {
+                    if (stLbl->text().contains(QStringLiteral("差异"))) incLoop.quit();
+                });
+                incTimeout.start();
+                incPoll.start();
+                incLoop.exec();
+                failures += !require(stLbl->text().contains(QStringLiteral("差异"))
+                                         && tbl->model()->rowCount() == 1,
+                                     qPrintable(QStringLiteral("Incremental local recompare on 360KB live edit must detect the new difference (state=%1, rows=%2, timerActive=%3)")
+                                                    .arg(stLbl->text())
+                                                    .arg(tbl->model()->rowCount())
+                                                    .arg(reTimer ? reTimer->isActive() : false)));
+                failures += !require(rEd->document()->isUndoAvailable(),
+                                     "Same-layout incremental live edit must preserve native Qt Undo stack");
+            }
+            incDlg.hide();
+        }
         rxDlg.hide();
     }
 }

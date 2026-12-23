@@ -231,6 +231,8 @@ add_library(bfc_algorithms STATIC
     src/textcomparer_reader.cpp
     src/textmovedetect.cpp
     src/textmovedetect.h
+    src/textincrementaldiff.cpp
+    src/textincrementaldiff.h
     src/document_extractor.cpp
     src/document_extractor.h
     src/structuredsemantic.h
@@ -913,6 +915,7 @@ add_bfc_test(tests/t1_core/text_merge_tests test_textmerger textmerger bfc_algor
 add_bfc_test(tests/t1_core/text_align_tests test_textalignmap textalignmap bfc_algorithms)
 add_bfc_test(tests/t1_core/text_patch_tests test_textpatch textpatch bfc_algorithms)
 add_bfc_test(tests/t1_core/text_tests test_textcomparer textcomparer bfc_algorithms)
+add_bfc_test(tests/t1_core/text_tests test_textincrementaldiff textincrementaldiff bfc_algorithms)
 
 # T1 Execution tests (verified zero Widgets/QML/QXlsx linkage)
 add_bfc_test(tests/t1_core/folder_operation_tests test_folderoperation folderoperation bfc_execution)
