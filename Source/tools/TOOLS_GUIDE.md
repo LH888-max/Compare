@@ -34,7 +34,7 @@
 - `v3-msvc2022-release`：Release + Ninja + 实窗测试（6 并发 + 桌面互斥锁）→ `_build/v3-msvc2022-release`
 - `asan`：RelWithDebInfo + Ninja + MSVC `/fsanitize=address`（专用于 T1 无 UI 核心层内存越界/UAF 检测）→ `_build/asan`
 
-> **编译加速建议**：若本机安装 `sccache`（`winget install Mozilla.sccache`），`Source/CMakeLists.txt` 会自动检测并启用 `CMAKE_CXX_COMPILER_LAUNCHER=sccache`，可将清空 `_build` 后的重编时间从 ~8–10 分钟压缩至 ~30 秒级。
+> **编译加速说明**：中文 Windows MSVC 环境下 `sccache` 会将 `/showIncludes` 输出转为 CP936 导致 Ninja 丢失头文件依赖，`Source/CMakeLists.txt` 会自动检测非 ASCII 前缀并禁用 `sccache`、保留 Qt Widgets PCH；在纯英文 MSVC 环境下仍会自动启用 `sccache`。
 
 ### 2.2 CTest `LABELS` 分层（配合 `dev.ps1 -Labels` 使用）
 - **层级标签**：`t1_core`、`t2_ui`、`t3_shell`
