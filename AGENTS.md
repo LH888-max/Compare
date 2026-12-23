@@ -8,7 +8,7 @@
 
 ## 1. 环境与工具一行速查表（零探测直调，严禁临时重写）
 
-- **本机固定环境**：`pwsh` 7（**禁止** Windows PowerShell 5.1 语法或 `powershell.exe`）、VS2022 `v143` x64 + Ninja + Qt `6.8.3` + Inno Setup 6 + `clang-tidy`/`clang-format`/`qmllint`/MSVC ASan + 本机 BC5（`D:\software\Beyond Compare 5\BCompare.exe`）+ 真实复杂样本库 `_real_samples/`（不入 Git）。
+- **本机固定环境**：VS2022 `v143` x64 + Ninja + Qt `6.8.3` + Inno Setup 6 + `clang-tidy`/`clang-format`/`qmllint`/MSVC ASan + 本机 BC5（`D:\software\Beyond Compare 5\BCompare.exe`）+ `_real_samples/`（不入 Git）；**所有项目 `.ps1` 脚本一律用 `pwsh -NoProfile -File ...`（PowerShell 7）执行，严禁用 `powershell.exe`**（在默认 PS 5.1 壳中避免嵌套 `pwsh -Command` 传双引号变量）。
 - **常用命令（直接执行，不再翻脚本或手动探测 Qt/VS 路径）**：
   - **增量编 + 定向测（自动加载 vcvars64/Qt/Ninja，缺 `_build` 自动 Configure，加 `-Compact` 降噪输出）**：
     `pwsh -NoProfile -File Source/tools/dev.ps1 -Targets <t1,t2> -TestRegex "<regex>"` 或 `-Labels <t1_core|ui_text|ui_kit|shell>`
@@ -25,7 +25,7 @@
   - **完整门禁 & 回滚必红（收尾仅跑 1 次）**：
     `pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Full -OffscreenTests`
     `pwsh -NoProfile -File Source/tools/gate.ps1 -Mode RevertCheck -RevertCheckPhase CTest -RevertFiles <file> -RevertTestRegex <re> -OffscreenTests`
-  - **CMake 官方预设**（位于 `Source/CMakePresets.json`）：`cmake --preset dev` / `asan` / `v3-msvc2022-release`（本机若装有 `sccache` 自动启用缓存）。
+  - **CMake 官方预设**（`Source/CMakePresets.json`）：`cmake --preset dev` / `asan` / `v3-msvc2022-release`（中文 MSVC `/showIncludes` 环境下 `CMakeLists.txt` 会自动禁用 `sccache` 并保留 Qt Widgets PCH，保障 Ninja 头文件依赖追踪）。
 
 ---
 
@@ -38,26 +38,26 @@
   2. `AtomicDocumentWriter`：快照防篡改 → 保原编码/换行符 → 临时文件原子提交；**禁从截断预览回读写盘**。
   3. `IWorkflowPage`（ISP 最小契约）：11 类嵌入式工作流页统一继承 `QWidget`（仅独立弹窗继承 `QDialog`），专项能力走可选接口。
   4. `PreferencesBus + apptheme`：L1 Design Tokens 四端适配 → L2 语义属性 → L3 薄原语（`ToggleSwitch`/`SegmentedGroup`/`ColorSwatchWidget`/`EmptyStateOverlay`）；**禁业务内联 `setStyleSheet` 硬编码与裸 `Qt::BDiagPattern`**。
-  5. **边界清晰与反淤积治理（契约/实现分离 + 软水位减压）**：
-     - **契约与实现彻底解耦（全局适用）**：接口契约层（`.h`/`.hpp`、协议、公共接口）只放稳定声明（类型、枚举、结构体、签名、`constexpr` 及语法必需模板，最多 1 行 trivial getter/setter 或 `= default`/`= delete`）；实现层（`.c`/`.cpp`/适配器）隐藏全部业务逻辑与私有细节，**严禁串写**（禁非模板函数体塞 `.h`，禁 `.c`/`.cpp` 用裸 `extern` 替代头文件或散落跨文件契约）。
-     - **反贴线与留余量治理**：守住硬红线（生产实现 `.c`/`.cpp`/`.qml`/`shell_ext/` `≤ 1,200` 行、头文件 `≤ 300` 行且全登记 `SOURCES`、单类 `≤ 2,500` 行），**绝不靠放宽阈值掩盖结构淤积**；以 **`950–1,000` 行**为软水位线，触及已 `> 1,050` 行热点/枢纽文件时须顺手抽离 1 个高内聚子模块（200–300 行）压回 `800–900` 行留足余量（防 `*_ops.cpp` 假拆、防 300–900 行机械碎拆）。
+  5. **契约/实现解耦与反贴线治理**：
+     - **声明与实现严禁串写**：接口契约层（`.h`/`.hpp`、协议）只放稳定声明（类型、枚举、结构体、签名、`constexpr` 及语法必需模板，最多 1 行 trivial getter/setter 或 `= default`/`= delete`）；实现层（`.c`/`.cpp`/适配器）隐藏全部逻辑与细节（禁非模板函数体塞 `.h`，禁 `.c`/`.cpp` 用裸 `extern` 替代头文件或散落跨文件契约）。
+     - **硬红线 + 软水位减压**：守住生产实现（`.c`/`.cpp`/`.qml`/`shell_ext/`）`≤ 1,200` 行、头文件 `≤ 300` 行（全登记 `SOURCES`）、单类 `≤ 2,500` 行，**绝不靠放宽阈值掩盖膨胀**；以 `950–1,000` 行为软水位线，触及 `> 1,050` 行枢纽/热点文件时须顺手抽离 1 个高内聚子模块（200–300 行）压回 `800–900` 行（防 `*_ops.cpp` 假拆与 300–900 行机械碎拆）。
 
 ---
 
 ## 3. 六大通用工程与 AI 协作硬规则
 
-1. **成本漏斗、工具优先与前置防返工（防空耗 Token）**：
-   - 严格按 **编译器/静态检查 → 增量 T1/T2 单测 → 自动 UI 几何/对比度断言 → 少量核心截图审审美 → 全量 L2 门禁** 逐级推进；严禁跳级全量编或批量看图找低级 Bug。
-   - 凡 `Source/tools/` 已有脚本严禁临时重写；同类辅助脚本预计复用 ≥ 2 次必须参数化沉淀入 `Source/tools/` 并登记速查表；查文件/测试目标优先查 [CODE_MAP.md](Source/docs/CODE_MAP.md)。
-   - **先复现锁红、再改实现**（修 Bug 先落 1 条最小失败回归）；触及公共头文件（`apptheme.h`/`iworkflowpage.h`/`CMakeLists.txt`）或 ≥ 5 个文件前先盘清影响面与精准验证命令再批量修改。
-2. **能交机器绝不靠人/AI 肉眼（防错下沉）**：
-   - **跨文件同步一律单源派生**：版本号 5 处（`VERSION.txt`/`CMakeLists.txt`/`appversion.h`/`Compare.iss`/`AppxManifest.xml`）、Design Tokens、枚举文案禁止人工多点手改。
-   - **编译期与静态分析覆盖全生产**：优先用强类型 `enum class`、RAII、`[[nodiscard]]`、`[[deprecated("...")]]`（迁移期由编译器列全量调用点）、`/W4 /we4062 /we4267 /we4834`、Qt 防护宏、`clang-tidy` 增量扫描与 T1 ASan。
-   - **可计算 UI 缺陷归代码断言**：文字截断、同层控件重叠/越界、零尺寸交互控件、深浅 WCAG 对比度（正文 ≥ 4.5:1）、Win95 助记符 `(S)(F)` 残留，统一用 `bfctest::auditWidgetTree()` 秒级扫描；视觉看图聚焦审美、呼吸感与 BC5 对标。
-3. **全局投入产出律（实证规划 + 核心自研/外围开源 + 存量置换）**：
-   - **实证短板驱动迭代**：每次立项先核查真实源码、性能基线与已落地能力，以“用户痛点 × 工程 ROI”排期，避免按陈旧路线图惯性开发或重复建设；依托 A5/A6 双轨交替（核心零 UI 先行过测 → UI 薄胶水接入）。
-   - **护城河自研，外围借力成熟开源（含算法与 UI）**：把自研精力聚焦核心竞争力（对比/合并算法、有界流式内存边界、原子写盘与 Apple 体验）；复杂格式解析、压缩/哈希、通用 UI 分屏/停靠等外围设施，**开工前必先调研业内成熟且许可安全（MIT/BSD/Apache-2.0/Zlib/LGPL，禁 GPL/AGPL）的开源库**，隔离在 `third_party/` 独立静态库并保留 `LICENSE`，业务层仅走薄适配器。
-   - **反沉没成本与反熵增**：定期审视既有手写模块——若某自研底层在规范覆盖或维护成本上明显弱于成熟开源替代，果断整块置换而非继续打补丁；禁止保留双套旧路径，新增兼容开关须标退出条件，热路径改动须附量化对比。
+1. **成本漏斗与前置防返工**：
+   - 严格按 **编译/静态检查 → 增量 T1/T2 单测 → 自动 UI 断言 → 少量核心截图审审美 → 全量 L2 门禁** 推进；严禁跳级全量编或靠批量看图找低级 Bug。
+   - 复用 `Source/tools/` 既有脚本，预计复用 ≥ 2 次的新脚本须参数化沉淀并登记速查表；查源码/测试优先查 [CODE_MAP.md](Source/docs/CODE_MAP.md)。
+   - **先复现锁红、再改实现**；触及公共头文件（`apptheme.h`/`iworkflowpage.h`/`CMakeLists.txt`）或 ≥ 5 文件前先盘清影响面与验证命令。
+2. **能交机器绝不靠肉眼**：
+   - **单源派生**：版本号 5 处（`VERSION.txt`/`CMakeLists.txt`/`appversion.h`/`Compare.iss`/`AppxManifest.xml`）、Design Tokens、枚举文案禁止人工多点手改。
+   - **静态防护**：强类型 `enum class`、RAII、`[[nodiscard]]`、`[[deprecated("...")]]`、`/W4 /we4062 /we4267 /we4834`、Qt 防护宏、`clang-tidy` 增量扫描与 T1 ASan。
+   - **可计算 UI 缺陷归断言**：截断、重叠/越界、零尺寸控件、深浅 WCAG 对比度（正文 ≥ 4.5:1）、Win95 助记符 `(S)(F)` 统一由 `bfctest::auditWidgetTree()` 扫描；视觉看图只审审美、呼吸感与 BC5 对标。
+3. **全局投入产出与技术选型律**：
+   - **实证先行**：每次立项先核查真实源码与实测基线，不盲信旧路线图，杜绝重复建设；依托 A5/A6 双轨交替（核心零 UI 先行过测 → UI 薄胶水接入）。
+   - **护城河自研，外围借力开源（含算法与 UI）**：自研聚焦核心竞争力（对比/合并引擎、有界流式内存、原子写盘与 Apple 体验）；复杂格式解析、压缩/哈希、通用 UI 分屏/停靠等外围能力，**开工前先调研许可安全（MIT/BSD/Apache-2.0/Zlib/LGPL，禁 GPL/AGPL）的成熟开源库**，优先**纯源码静态编入 `third_party/`**（源码树严禁预编译 `.dll`/`.lib`）并保留 `LICENSE`，业务层仅走薄适配器。
+   - **反沉没成本与反熵增**：定期审视既有手写模块——若规范覆盖或维护成本明显弱于成熟开源替代，果断整块置换；禁保留双套旧路径，兼容开关须标退出条件，热路径改动须附量化对比。
 4. **真实样本、全表面交互与写盘四重不变量**：
    - 本地验收一律驱动 `_real_samples/` 真实复杂样本与真实 `Compare.exe`（严禁手造玩具数冒充真实场景，覆盖不足先主动联网扩库入 `_real_samples/`，不入 Git）；UI 验收必须覆盖 **全可点击浮层 × 动态交互（拖分割条/三档缩放/`Ctrl+滚轮`/排序）× 热切换（浅↔深、100%↔150% DPI）**，窗口尺寸严禁超过实时读取的 `PerMonitorV2` 物理工作区；涉及 UI 布局/核心算法改动须与本机 BC5 同样本双边实窗对照。
    - 写盘/合并/同步/归档修改必须满足四重不变量：① 原编码/换行符零静默篡改；② 失败/取消/占用时原文件 SHA-256 零损坏且零垃圾残留；③ 撤销/回滚可还原；④ 畸形/截断/超限输入零崩溃并输出自然中文提示。
