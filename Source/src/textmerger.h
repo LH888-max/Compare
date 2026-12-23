@@ -35,6 +35,9 @@ struct TextMergeOptions {
     bool ignoreWhitespace;
     bool ignoreCase;
     bool ignoreComments;
+    bool refineConflictHunks;
+    bool enableIntraLineMerge;
+    bool preferSubstantiveOverWhitespace;
     int lookaheadLines;
     quint64 maxInputBytes;
     quint64 maxOutputBytes;
@@ -66,7 +69,8 @@ enum class SectionSource {
     Left = 1,
     Right = 2,
     BothSame = 3,
-    Conflict = 4
+    Conflict = 4,
+    AutoMerged = 5
 };
 
 struct TextMergeSection {
@@ -85,12 +89,14 @@ struct TextMergeSection {
     QByteArray baseText;
     QByteArray leftText;
     QByteArray rightText;
+    QString resolutionNote;
 };
 
 struct TextMergeSummary {
     int autoLeftCount = 0;
     int autoRightCount = 0;
     int autoBothSameCount = 0;
+    int autoMergedCount = 0;
     int conflictCount = 0;
 };
 

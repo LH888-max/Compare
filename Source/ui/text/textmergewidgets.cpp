@@ -258,6 +258,10 @@ QColor MergeCodeEdit::diffTintFor(MergeLineTag tag, bool dark) const
     }
     case MergeLineTag::Manual:
         return blendTint(baseBg, tk.textMuted, dark ? 0.16 : 0.09);
+    case MergeLineTag::AutoMerged: {
+        const QColor c = apptheme::diffColor(apptheme::DiffColorRole::Moved, dark);
+        return blendTint(baseBg, c, dark ? 0.26 : 0.18);
+    }
     case MergeLineTag::Normal:
         break;
     }
@@ -463,6 +467,9 @@ void MergeCodeEdit::paintGutter(QPaintEvent* event)
                         } else if (meta.tag == MergeLineTag::BothDiff && (col == 0 || col == 2)) {
                             lit = true;
                             fill = barColorFor(col, dark);
+                        } else if (meta.tag == MergeLineTag::AutoMerged && (col == 0 || col == 2)) {
+                            lit = true;
+                            fill = dark ? QColor(175, 140, 255) : QColor(126, 87, 194);
                         } else if (meta.tag == MergeLineTag::Manual) {
                             lit = true;
                             fill = manualColor;

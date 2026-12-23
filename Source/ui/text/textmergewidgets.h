@@ -22,7 +22,8 @@ enum class MergeLineTag : quint8 {
     RightDiff = 3,
     BothDiff = 4,
     Conflict = 5,
-    Manual = 6
+    Manual = 6,
+    AutoMerged = 7
 };
 
 struct OutputLineMeta {

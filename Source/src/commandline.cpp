@@ -834,6 +834,8 @@ QJsonObject textMergeResultJson(const textmerge::TextMergeResult& result,
                 QString::number(result.progress.inputBytesRead));
     json.insert(QStringLiteral("conflictsFound"),
                 QString::number(result.progress.conflictsFound));
+    json.insert(QStringLiteral("autoMergedCount"),
+                result.summary.autoMergedCount);
     if (!outputPath.isEmpty()) json.insert(QStringLiteral("outputPath"), outputPath);
     if (!result.error.isEmpty()) json.insert(QStringLiteral("error"), result.error);
     QJsonArray conflicts;

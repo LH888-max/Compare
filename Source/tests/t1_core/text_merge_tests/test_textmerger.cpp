@@ -426,6 +426,76 @@ int main(int argc, char* argv[])
                                  && gbOnlyRes.detectedLineEnding == QByteArray("\r\n"),
                                  "pure ASCII base with GB18030 left and ASCII right must inherit GB18030");
         }
+
+        // v7.7.0-4: Intra-Hunk Smart 3-Way Merge (L1 zdiff3 refinement, L2 non-overlapping token merge,
+        // strict conflict safety guards, and L3 optional whitespace deference)
+        {
+            const QString smB = directory.filePath(QStringLiteral("smart-base.cpp"));
+            const QString smL = directory.filePath(QStringLiteral("smart-left.cpp"));
+            const QString smR = directory.filePath(QStringLiteral("smart-right.cpp"));
+
+            // (a) L2: Strict non-overlapping token edits on the same line -> clean AutoMerged
+            failures += !require(
+                writeFile(smB, "int computePrice(int count, int unit) // 基准注释\n")
+                && writeFile(smL, "double computePrice(int count, int unit) // 基准注释\n")
+                && writeFile(smR, "int computePrice(int count, int unit) // 更新说明\n"),
+                "smart intra-line fixtures should be written");
+            const auto intraRes = textmerge::mergeTextFiles(smB, smL, smR);
+            const QByteArray expectedIntra =
+                QString::fromUtf8("double computePrice(int count, int unit) // 更新说明\n").toUtf8();
+            failures += !require(intraRes.ok && intraRes.clean
+                                     && intraRes.summary.autoMergedCount == 1
+                                     && intraRes.mergedText == expectedIntra,
+                                 "strict non-overlapping intra-line edits must auto-merge cleanly with UTF-8 preservation");
+
+            // (b) L2 Safety Guard: overlapping edits, same-point insertion, and quote edits MUST stay Conflict
+            failures += !require(
+                writeFile(smB, "items = [];\n")
+                && writeFile(smL, "items = [alpha];\n")
+                && writeFile(smR, "items = [beta];\n"),
+                "same-point token insertion fixtures should be written");
+            const auto samePtRes = textmerge::mergeTextFiles(smB, smL, smR);
+            failures += !require(samePtRes.ok && !samePtRes.clean && samePtRes.conflicts.size() == 1,
+                                 "same-point intra-line insertion must NEVER guess order and must remain Conflict");
+
+            failures += !require(
+                writeFile(smB, "const char* msg = \"hello world\";\n")
+                && writeFile(smL, "const char* msg = \"hi\" + \" world\";\n")
+                && writeFile(smR, "const char* msg = \"hello\" + \" earth\";\n"),
+                "dual quote-modifying fixtures should be written");
+            const auto quoteRes = textmerge::mergeTextFiles(smB, smL, smR);
+            failures += !require(quoteRes.ok && !quoteRes.clean && quoteRes.conflicts.size() == 1,
+                                 "both sides altering quote tokens must stay Conflict");
+
+            // (c) L1 zdiff3 prefix/suffix both-same trimming + minimal true conflict shrinking
+            failures += !require(
+                writeFile(smB, "top\nold_body\nbottom\n")
+                && writeFile(smL, "top\nshared_new_head\nleft_only_val\nshared_new_tail\nbottom\n")
+                && writeFile(smR, "top\nshared_new_head\nright_only_val\nshared_new_tail\nbottom\n"),
+                "zdiff3 trimming fixtures should be written");
+            const auto z3Res = textmerge::mergeTextFiles(smB, smL, smR);
+            failures += !require(z3Res.ok && !z3Res.clean && z3Res.conflicts.size() == 1
+                                     && z3Res.conflicts.first().leftText == QByteArray("left_only_val\n")
+                                     && z3Res.conflicts.first().rightText == QByteArray("right_only_val\n")
+                                     && z3Res.summary.autoBothSameCount >= 2,
+                                 "zdiff3 refinement must trim identical both-side prefix/suffix out of conflict block");
+
+            // (d) L3 optional whitespace deference: off by default -> conflict; enabled -> AutoMerged
+            failures += !require(
+                writeFile(smB, "int x=1;\n")
+                && writeFile(smL, "int   x = 1;\n")
+                && writeFile(smR, "int x=2;\n"),
+                "whitespace deference fixtures should be written");
+            const auto wsDefOff = textmerge::mergeTextFiles(smB, smL, smR);
+            textmerge::TextMergeOptions wsOnOpts;
+            wsOnOpts.preferSubstantiveOverWhitespace = true;
+            const auto wsDefOn = textmerge::mergeTextFiles(smB, smL, smR, wsOnOpts);
+            failures += !require(wsDefOff.ok && !wsDefOff.clean
+                                     && wsDefOn.ok && wsDefOn.clean
+                                     && wsDefOn.mergedText == QByteArray("int x=2;\n")
+                                     && wsDefOn.summary.autoMergedCount == 1,
+                                 "preferSubstantiveOverWhitespace must stay off by default and resolve when opted in");
+        }
     }
 
     if (failures == 0) std::cout << "All text merger tests passed" << std::endl;

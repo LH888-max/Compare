@@ -156,6 +156,8 @@ void TextMergeVisualController::rebuildSourceDiffTags(const TextMergeStateContro
                 tag = MergeLineTag::Conflict;
             } else if (sec.source == textmerge::SectionSource::BothSame) {
                 tag = (pane == 0) ? MergeLineTag::BaseDiff : MergeLineTag::BothDiff;
+            } else if (sec.source == textmerge::SectionSource::AutoMerged) {
+                tag = (pane == 0) ? MergeLineTag::BaseDiff : MergeLineTag::AutoMerged;
             } else if (sec.source == textmerge::SectionSource::Left) {
                 tag = (pane == 1) ? MergeLineTag::LeftDiff
                     : (pane == 0 ? MergeLineTag::BaseDiff : MergeLineTag::Normal);
@@ -291,6 +293,8 @@ void TextMergeVisualController::rebuildOutputSectionMetas(const TextMergeStateCo
                 }
             } else if (ts.data.source == textmerge::SectionSource::BothSame && matches(curText, leftNorm)) {
                 tag = MergeLineTag::BothDiff;
+            } else if (ts.data.source == textmerge::SectionSource::AutoMerged) {
+                tag = MergeLineTag::AutoMerged;
             } else if (ts.data.source == textmerge::SectionSource::Left && matches(curText, leftNorm)) {
                 tag = MergeLineTag::LeftDiff;
             } else if (ts.data.source == textmerge::SectionSource::Right && matches(curText, rightNorm)) {

@@ -252,6 +252,8 @@ add_library(bfc_algorithms STATIC
     src/textlexer_tables.cpp
     src/textmerger.cpp
     src/textmerger.h
+    src/textmerger_resolve.cpp
+    src/textmerger_resolve.h
     src/textpatch.cpp
     src/textpatch.h
     src/textrulepresets.cpp
