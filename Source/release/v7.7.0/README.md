@@ -6,7 +6,7 @@
 
 1. **文本代码块移动检测 2.0（`Source/src/textmovedetect.{h,cpp}`）**：
    - 升级三阶段移动检测引擎：Phase 1 精确子块提取 + Phase 1.5 相邻同向片段合并与边界扩展（根治跨函数单行改写造成的块断裂与编号跳号）+ Phase 2 近似“移动并轻微修改”块 Myers 局部对齐 + 按文档出现顺序紧凑重编 `1..K`；
-   - 新增独立语义色角色 `DiffColorRole::Moved`（浅/深双主题青绿色系，WCAG ≥ 4.5:1），并接入配置导入导出与设置调色盘；
+   - 新增独立语义色角色 `DiffColorRole::Moved`（浅色 `#F2ECFF` / 深色 `#382C4E` 淡紫/薰衣草色系，WCAG ≥ 4.5:1），并接入配置导入导出与设置调色盘；
    - 文本双栏补齐 `Moved` 高亮、中央沟槽 `↕#N` 跳转标记、右键“跳转到对应移动块”（仅在真实移动侧出现）以及 HTML 报告 2.0 移动块样式与统计。
 2. **核心层真·手工强制行对齐 2.0（`Source/src/textcomparer.{h,cpp}`）**：
    - 将 `ManualAlignment` 与 `manualAlignmentConflicts()` 下沉至无 UI 核心层作为单一真源，移除旧版 UI 伪对齐后补空白行逻辑（`applyManualAlignments`）；

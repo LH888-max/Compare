@@ -10,7 +10,7 @@
 
 - **文本代码块移动检测 2.0（`Source/src/textmovedetect.{h,cpp}` + `ui/text/` + `ui/kit/`）**：
   - 实现三阶段检测管线（Phase 1 精确子块提取 → Phase 1.5 相邻同向片段合并与边界扩展 → Phase 2 近似“移动并轻微修改”块 Myers 对齐 → 紧凑 `1..K` 顺序编号），修复跨函数单行改写导致的块断裂与编号跳号；
-  - 新增 `DiffColorRole::Moved` 独立青绿语义色（双主题 WCAG ≥ 4.5:1），接通 `configbundle`、`SettingsDialog` 调色盘、文本双栏着色、中央沟槽 `↕#N`、真实移动侧右键跳转与 HTML 报告 2.0。
+  - 新增 `DiffColorRole::Moved` 独立淡紫/薰衣草语义色（浅色 `#F2ECFF` / 深色 `#382C4E`，WCAG ≥ 4.5:1），接通 `configbundle`、`SettingsDialog` 调色盘、文本双栏着色、中央沟槽 `↕#N`、真实移动侧右键跳转与 HTML 报告 2.0。
 - **核心层真·手工强制行对齐 2.0（`Source/src/textcomparer.{h,cpp}` + `ui/text/`）**：
   - 将 `ManualAlignment` 与冲突校验下沉核心层单一真源，移除旧版 UI 假补空行逻辑 `applyManualAlignments()`；新增 `detail::compareSegmentRange()` 实现锚点/隔离点真分段独立 Diff；
   - 打通手工对齐与对齐态实时编辑共存（编辑与 `Ctrl+Z` 撤销/重做自动联动平移锚点行号），修复 `TextPreviewEdit` 占位空行点击被光标吸附回弹问题。
