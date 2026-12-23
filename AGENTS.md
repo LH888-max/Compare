@@ -18,12 +18,14 @@
     `pwsh -NoProfile -File Source/tools/lint_diff.ps1`
   - **版本号 5 处一键同步 / 校验**：
     `pwsh -NoProfile -File Source/tools/bump_version.ps1 -Version vX.Y.Z -Build YYYYMMDD_HHMMSS`（加 `-CheckOnly` 仅校验）
+  - **真实复杂样本一键回归（27 脏样本 + 全工作流样本）**：
+    `pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick`（发版前加 `-Full -CleanPath`）
   - **动态 `PerMonitorV2` 实屏截屏（自动读取真实物理屏/DPI 上限）**：
     `pwsh -NoProfile -File Source/tools/capture_ui.ps1 -CompareExe <exe> -OutDir <dir> -Theme both`
   - **完整门禁 & 回滚必红（收尾仅跑 1 次）**：
     `pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Full -OffscreenTests`
     `pwsh -NoProfile -File Source/tools/gate.ps1 -Mode RevertCheck -RevertCheckPhase CTest -RevertFiles <file> -RevertTestRegex <re> -OffscreenTests`
-  - **CMake 官方预设**（位于 `Source/CMakePresets.json`）：`cmake --preset dev` / `asan` / `release`（本机若装有 `sccache` 自动启用缓存）。
+  - **CMake 官方预设**（位于 `Source/CMakePresets.json`）：`cmake --preset dev` / `asan` / `v3-msvc2022-release`（本机若装有 `sccache` 自动启用缓存）。
 
 ---
 

@@ -448,7 +448,7 @@ void TextVisualHighlighter::updateInlineNavControls(int currentRow,
     }
     if (w_.detailArea) {
         const bool showHeaderControls = hasMultiple || canInlineCopy || hasLeftLine || hasRightLine;
-        w_.detailArea->setFixedHeight(showHeaderControls ? 124 : 104);
+        w_.detailArea->setFixedHeight(showHeaderControls ? 124 : 108);
     }
 }
 

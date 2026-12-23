@@ -362,7 +362,7 @@ QColor resolveIconColor(QIcon::Mode mode, QIcon::State state, const QColor& tint
     if (tint.isValid()) {
         QColor result = tint;
         if (mode == QIcon::Disabled) {
-            result.setAlphaF(0.40);
+            result.setAlphaF(0.40f);
         }
         return result;
     }

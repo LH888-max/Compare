@@ -161,7 +161,7 @@ protected:
                 de->ignore();
                 return false;
             }
-            const bool moveIntent = (de->keyboardModifiers() & Qt::ShiftModifier) != 0;
+            const bool moveIntent = (de->modifiers() & Qt::ShiftModifier) != 0;
             de->setDropAction(moveIntent ? Qt::MoveAction : Qt::CopyAction);
             de->accept();
             return true;
@@ -173,7 +173,7 @@ protected:
                 de->ignore();
                 return false;
             }
-            const bool moveIntent = (de->keyboardModifiers() & Qt::ShiftModifier) != 0;
+            const bool moveIntent = (de->modifiers() & Qt::ShiftModifier) != 0;
             de->setDropAction(moveIntent ? Qt::MoveAction : Qt::CopyAction);
             de->accept();
             if (tokenOwner_ && onDropFn_) {

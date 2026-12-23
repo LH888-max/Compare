@@ -910,7 +910,7 @@ QFrame* buildDetailArea(QWidget* owner, QLabel* diffPos, QLabel* diffDetail,
     auto* area = new QFrame(owner);
     area->setObjectName(QStringLiteral("textDetailArea"));
     area->setFrameShape(QFrame::NoFrame);
-    area->setFixedHeight(76);
+    area->setFixedHeight(108);
     auto* dLay = new QVBoxLayout(area);
     dLay->setContentsMargins(0, 2, 0, 2);
     dLay->setSpacing(1);

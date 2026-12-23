@@ -46,15 +46,17 @@ option(BFC_ENABLE_PCH "Enable Qt Widgets precompiled headers for faster local bu
 option(BFC_ENABLE_ASAN "Enable MSVC AddressSanitizer (/fsanitize=address) for memory safety verification" OFF)
 
 if(NOT CMAKE_CXX_COMPILER_LAUNCHER)
-    find_program(BFC_SCCACHE_PROGRAM sccache)
+    find_program(BFC_SCCACHE_PROGRAM sccache
+        HINTS "$ENV{LOCALAPPDATA}/Microsoft/WinGet/Links")
     if(BFC_SCCACHE_PROGRAM)
         set(CMAKE_CXX_COMPILER_LAUNCHER "${BFC_SCCACHE_PROGRAM}")
-        message(STATUS "Compiler cache enabled: ${BFC_SCCACHE_PROGRAM}")
+        set(BFC_ENABLE_PCH OFF CACHE BOOL "" FORCE)
+        message(STATUS "Compiler cache enabled: ${BFC_SCCACHE_PROGRAM} (PCH auto-disabled for max cache hit)")
     endif()
 endif()
 
 if(BFC_ENABLE_ASAN)
-    add_compile_options(/fsanitize=address /Zi)
+    add_compile_options(/fsanitize=address /Z7)
     set(BFC_ENABLE_PCH OFF CACHE BOOL "" FORCE)
     message(STATUS "MSVC AddressSanitizer enabled (/fsanitize=address)")
 endif()
@@ -404,7 +406,8 @@ add_library(bfc_ui_kit STATIC
     ui/kit/workflowux.h
 )
 target_include_directories(bfc_ui_kit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/kit")
-target_compile_options(bfc_ui_kit PRIVATE /utf-8)
+target_compile_options(bfc_ui_kit PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(bfc_ui_kit PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 target_link_libraries(bfc_ui_kit
     PUBLIC bfc_application Qt6::Widgets
     PRIVATE Qt6::PrintSupport Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg
@@ -432,7 +435,8 @@ add_library(bfc_ui_binary STATIC
     ui/binary/hexviewwidget_internal.h
 )
 target_include_directories(bfc_ui_binary PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary")
-target_compile_options(bfc_ui_binary PRIVATE /utf-8)
+target_compile_options(bfc_ui_binary PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(bfc_ui_binary PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 target_link_libraries(bfc_ui_binary
     PUBLIC bfc_ui_kit
     PRIVATE bfc_qhexedit2
@@ -485,7 +489,8 @@ add_library(bfc_ui_text STATIC
     ui/text/textsyntax.h
 )
 target_include_directories(bfc_ui_text PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/text")
-target_compile_options(bfc_ui_text PRIVATE /utf-8)
+target_compile_options(bfc_ui_text PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(bfc_ui_text PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 target_link_libraries(bfc_ui_text PUBLIC bfc_ui_kit)
 
 add_library(bfc_ui_folder STATIC
@@ -521,7 +526,8 @@ add_library(bfc_ui_folder STATIC
     ui/folder/foldermergedialog_ops.cpp
 )
 target_include_directories(bfc_ui_folder PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder")
-target_compile_options(bfc_ui_folder PRIVATE /utf-8)
+target_compile_options(bfc_ui_folder PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(bfc_ui_folder PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 target_link_libraries(bfc_ui_folder PUBLIC bfc_ui_kit)
 
 add_library(bfc_ui_table STATIC
@@ -546,7 +552,8 @@ add_library(bfc_ui_table STATIC
     ui/table/tablesheetcoordinator.h
 )
 target_include_directories(bfc_ui_table PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/table")
-target_compile_options(bfc_ui_table PRIVATE /utf-8)
+target_compile_options(bfc_ui_table PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(bfc_ui_table PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 target_link_libraries(bfc_ui_table PUBLIC bfc_ui_kit)
 
 add_library(bfc_ui_image STATIC
@@ -567,7 +574,8 @@ add_library(bfc_ui_image STATIC
     ui/image/imageworkbenchlayout.h
 )
 target_include_directories(bfc_ui_image PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/image")
-target_compile_options(bfc_ui_image PRIVATE /utf-8)
+target_compile_options(bfc_ui_image PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(bfc_ui_image PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 target_link_libraries(bfc_ui_image PUBLIC bfc_ui_kit)
 
 add_library(bfc_ui_viewers STATIC
@@ -594,7 +602,8 @@ add_library(bfc_ui_viewers STATIC
     ui/viewers/registrycomparedialog_model.h
 )
 target_include_directories(bfc_ui_viewers PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
-target_compile_options(bfc_ui_viewers PRIVATE /utf-8)
+target_compile_options(bfc_ui_viewers PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(bfc_ui_viewers PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 target_link_libraries(bfc_ui_viewers PUBLIC bfc_ui_kit)
 
 add_library(bfc_shell STATIC
@@ -619,7 +628,8 @@ add_library(bfc_shell STATIC
     ui/shell/settingsintegrationpage.h
 )
 target_include_directories(bfc_shell PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/shell")
-target_compile_options(bfc_shell PRIVATE /utf-8)
+target_compile_options(bfc_shell PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(bfc_shell PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 target_link_libraries(bfc_shell
     PUBLIC bfc_ui_kit
     PRIVATE
@@ -658,7 +668,8 @@ target_link_libraries(Compare PRIVATE
     Qt6::QuickControls2
     Qt6::QuickWidgets
 )
-target_compile_options(Compare PRIVATE /utf-8)
+target_compile_options(Compare PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(Compare PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 
 set_source_files_properties(compare_app/ModernNavigation.qml PROPERTIES
     QT_RESOURCE_ALIAS ModernNavigation.qml
@@ -821,7 +832,29 @@ function(add_bfc_test directory target source_stem layer)
         bfc_assert_no_forbidden_deps(${target} FORBIDDEN ${BFC_UI_AND_QML_DEPS})
     endif()
     target_compile_options(${target} PRIVATE /utf-8)
-    if(target STREQUAL "test_comparewindow_ui" AND NOT BFC_OFFSCREEN_TESTS)
+    if(target STREQUAL "test_comparewindow_ui" AND BFC_OFFSCREEN_TESTS)
+        foreach(shard_idx RANGE 0 3)
+            add_test(NAME ${target}_shard${shard_idx} COMMAND ${target} --bfc-shard ${shard_idx}/4)
+            set_tests_properties(${target}_shard${shard_idx} PROPERTIES
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_ASSUME_STDERR_HAS_CONSOLE=1"
+                ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/bin"
+                LABELS "t3_shell;shell"
+                TIMEOUT 300
+            )
+        endforeach()
+        return()
+    elseif(target STREQUAL "test_shell_e2e")
+        foreach(shard_idx RANGE 0 3)
+            add_test(NAME ${target}_shard${shard_idx} COMMAND ${target} --bfc-shard ${shard_idx}/4)
+            set_tests_properties(${target}_shard${shard_idx} PROPERTIES
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_ASSUME_STDERR_HAS_CONSOLE=1"
+                ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/bin"
+                LABELS "t3_shell;shell"
+                TIMEOUT 300
+            )
+        endforeach()
+        return()
+    elseif(target STREQUAL "test_comparewindow_ui" AND NOT BFC_OFFSCREEN_TESTS)
         add_test(NAME ${target}
             COMMAND pwsh -NoProfile
                 -File "${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_runtime.ps1"
@@ -960,6 +993,7 @@ target_include_directories(test_comparewindow_ui PRIVATE
 if(NOT BFC_OFFSCREEN_TESTS)
     set_tests_properties(test_comparewindow_ui PROPERTIES
         SKIP_REGULAR_EXPRESSION "UITEST_SKIPPED_HOST_LIMIT"
+        RESOURCE_LOCK "real_desktop_window"
         ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_QUICK_BACKEND=software")
 endif()
 
@@ -999,6 +1033,7 @@ foreach(scale IN ITEMS 150 200)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_SCALE_FACTOR=${scale_whole}.${scale_fraction}"
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/bin"
+        LABELS "t3_shell;shell"
         TIMEOUT 300
     )
 endforeach()
@@ -1025,5 +1060,5 @@ if(WIN32)
     add_test(NAME test_shellext
         COMMAND test_shellext $<TARGET_FILE:CompareShellExt>
     )
-    set_tests_properties(test_shellext PROPERTIES TIMEOUT 120)
+    set_tests_properties(test_shellext PROPERTIES LABELS "t1_core;core_shellext" TIMEOUT 120)
 endif()

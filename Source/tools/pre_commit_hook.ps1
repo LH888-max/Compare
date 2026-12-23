@@ -12,5 +12,5 @@ if ($staged.Count -eq 0) {
     exit 0
 }
 
-& pwsh -NoProfile -File (Join-Path $PSScriptRoot 'lint_diff.ps1') -Files $staged
+& (Join-Path $PSScriptRoot 'lint_diff.ps1') -Files $staged
 exit $LASTEXITCODE

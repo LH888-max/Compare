@@ -11,6 +11,7 @@
 | `dev.ps1` | 增量配置 + 单目标编译 + 定向/分层 CTest（自动加载 vcvars64/Qt/Ninja，支持 `-Asan`） | `pwsh -NoProfile -File Source/tools/dev.ps1 -Targets test_apptheme_kit,Compare -Labels ui_kit` |
 | `lint_diff.ps1` | 对 `git diff` 增量改动跑版本号一致、BOM、门禁防误改、`qmllint`、`clang-tidy`、`clang-format` | `pwsh -NoProfile -File Source/tools/lint_diff.ps1`（加 `-FormatCheck` 校验排版） |
 | `bump_version.ps1` | 一键同步/校验 5 处版本号（`VERSION.txt` / `CMakeLists.txt` / `appversion.h` / `Compare.iss` / `AppxManifest.xml`）及 `.iss`/`.isl` UTF-8 BOM | `pwsh -NoProfile -File Source/tools/bump_version.ps1 -Version v7.7.0 -Build 20261224_100000` |
+| `test_real_samples.ps1` | 一键回归 `_real_samples/`（27 脏样本零崩溃 + 全工作流样本 + JSON 报告） | `pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick`（或 `-Full -CleanPath`） |
 | `capture_ui.ps1` | `PerMonitorV2` 实时读取真实物理屏与 DPI，钳制窗口不超物理屏并自动截屏 | `pwsh -NoProfile -File Source/tools/capture_ui.ps1 -CompareExe <exe> -OutDir <dir> -Theme both` |
 | `gate.ps1` | **受保护门禁**：完整性 SHA-256 + Configure 守卫 + Build + 全量 CTest + QmlLint + `RevertCheck` | `pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Full -OffscreenTests` |
 | `verify_toolchain.ps1` | 校验 PowerShell 7 活动脚本、CMake、Ninja、VS2022、SDK、Qt 6.8.x、windeployqt | `pwsh -NoProfile -File Source/tools/verify_toolchain.ps1` |
@@ -30,7 +31,7 @@
 
 ### 2.1 `Source/CMakePresets.json` 预设
 - `dev`：Release + Ninja + `BFC_OFFSCREEN_TESTS=ON` + `CMAKE_EXPORT_COMPILE_COMMANDS=ON` → `_build/gate-check`
-- `release`：Release + Ninja + 实窗测试 → `_build/v3-msvc2022-release`
+- `v3-msvc2022-release`：Release + Ninja + 实窗测试（6 并发 + 桌面互斥锁）→ `_build/v3-msvc2022-release`
 - `asan`：RelWithDebInfo + Ninja + MSVC `/fsanitize=address`（专用于 T1 无 UI 核心层内存越界/UAF 检测）→ `_build/asan`
 
 > **编译加速建议**：若本机安装 `sccache`（`winget install Mozilla.sccache`），`Source/CMakeLists.txt` 会自动检测并启用 `CMAKE_CXX_COMPILER_LAUNCHER=sccache`，可将清空 `_build` 后的重编时间从 ~8–10 分钟压缩至 ~30 秒级。
@@ -84,6 +85,6 @@ Set-Content -LiteralPath .git/hooks/pre-commit -Encoding ascii -Value "#!/bin/sh
 - `01_table/`：CSV / TSV / XLSX / XLSM / ODS / HTML / JSONL / SQLite / 固定宽度样本
 - `02_text/` & `03_text_merge/`：多编码源码、大日志、JSON/JSONC/YAML/TOML/XML/INI、中文 PDF/DOCX、三方冲突样本
 - `04_folder/` & `05_folder_merge/`：复杂工程目录与三方文件夹合并样本
-- `06_binary/`：大二进制与密集差异样本
+- `06_binary_hex/`：大二进制与密集差异样本
 - `07_image/`：高像素实拍图、透明 PNG、多页 TIFF
-- `08_archive/` / `09_executable/` / `10_registry/` / `11_media/`：四大专业查看器真实样本
+- `08_archive/` / `09_pe_executable/` / `10_media/` / `11_registry/`：四大专业查看器真实样本

@@ -18,6 +18,7 @@ param(
     [switch]$Configure,
     [switch]$Asan,
     [switch]$NoBuild,
+    [switch]$KeepGoing,
     [switch]$Offscreen = $true
 )
 
@@ -74,6 +75,7 @@ if (Test-Path -LiteralPath $vswhere) {
 
 $env:VSLANG = '1033'
 $extraPath = @(
+    (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links'),
     'C:\Qt\Tools\Ninja',
     'C:\Program Files\CMake\bin',
     (Join-Path $qtRoot 'bin')
@@ -119,11 +121,19 @@ if (-not $NoBuild) {
     if ($targetList.Count -eq 0 -and -not [string]::IsNullOrWhiteSpace($Labels)) {
         $listed = @(& ctest --test-dir $BuildDir -N -L $Labels)
         $targetList = @($listed | ForEach-Object {
-            if ($_ -match '^\s*Test\s+#\d+:\s+(\S+)\s*$') { $Matches[1] }
-        } | Where-Object { $_ -and $_ -notmatch '^test_(large_file_validation_tool|explorer_integration_script)$' })
+            if ($_ -match '^\s*Test\s+#\d+:\s+(\S+)\s*$') {
+                $t = $Matches[1]
+                $t = $t -replace '_shard\d+$', ''
+                $t = $t -replace '_150$|_200$', ''
+                $t
+            }
+        } | Where-Object { $_ -and $_ -notmatch '^test_(large_file_validation_tool|explorer_integration_script)$' } | Select-Object -Unique)
     }
     if ($targetList.Count -gt 0) {
         $buildCmd += ' --target ' + ($targetList -join ' ')
+    }
+    if ($KeepGoing) {
+        $buildCmd += ' -- -k 0'
     }
     Invoke-InMsvc $buildCmd
 }

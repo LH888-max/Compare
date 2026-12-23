@@ -89,8 +89,8 @@ int main(int argc, char* argv[])
     {
         TextMergeDialog contractPage{QString{}, QString{}, QString{}};
         QString contractError;
-        if (!require(bfctest::verifyWorkflowPageContract(&contractPage, &contractPage, &contractError),
-                     contractError.toUtf8().constData())) {
+        const bool contractOk = bfctest::verifyWorkflowPageContract(&contractPage, &contractPage, &contractError);
+        if (!require(contractOk, contractError.toUtf8().constData())) {
             return 1;
         }
     }

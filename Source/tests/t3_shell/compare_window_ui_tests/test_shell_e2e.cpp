@@ -1555,7 +1555,7 @@ int main(int argc, char** argv)
         return 1;
     }
     ShellE2ETests suite;
-    return QTest::qExec(&suite, argc, argv);
+    return bfctest::runShardedQTest(suite, argc, argv);
 }
 
 #include "test_shell_e2e.moc"

@@ -1163,11 +1163,10 @@ void WindowTests::visualShowcase()
     CompareWindow window;
     window.resize(1240, 760);
     window.show();
-    QTest::qWait(250);
+    QTRY_VERIFY_WITH_TIMEOUT(window.isVisible(), 2000);
 
     const auto capture = [&](const QString& fileName) {
         QCoreApplication::processEvents();
-        QTest::qWait(180);
         QVERIFY(window.grab().save(QDir(outDir).filePath(fileName)));
     };
 
@@ -1185,7 +1184,8 @@ void WindowTests::visualShowcase()
     QAction* startAction = window.findChild<QAction*>(QStringLiteral("binaryStartAction"));
     QVERIFY(startAction != 0);
     startAction->trigger();
-    QTest::qWait(500);
+    auto* binStatus = window.findChild<QLabel*>(QStringLiteral("binaryStatusLabel"));
+    QTRY_VERIFY_WITH_TIMEOUT(binStatus == nullptr || !binStatus->text().contains(QStringLiteral("正在")), 5000);
     window.setThemeMode(QStringLiteral("light"));
     capture(QStringLiteral("03_binary_light.png"));
     window.setThemeMode(QStringLiteral("dark"));
@@ -1232,7 +1232,7 @@ void WindowTests::visualShowcase()
     settingsAction->trigger();
     SettingsDialog* settingsDlg = window.findChild<SettingsDialog*>(QStringLiteral("settingsDialog"));
     QTRY_VERIFY(settingsDlg != 0);
-    QTest::qWait(150);
+    QCoreApplication::processEvents();
     QVERIFY(settingsDlg->grab().save(QDir(outDir).filePath(QStringLiteral("09_settings_dark.png"))));
     settingsDlg->reject();
 

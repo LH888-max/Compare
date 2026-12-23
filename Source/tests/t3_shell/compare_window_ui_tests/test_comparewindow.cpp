@@ -2422,5 +2422,5 @@ int main(int argc, char** argv)
         return 1;
     }
     WindowTests tc;
-    return QTest::qExec(&tc, argc, argv);
+    return bfctest::runShardedQTest(tc, argc, argv);
 }

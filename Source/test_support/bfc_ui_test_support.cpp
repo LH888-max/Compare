@@ -15,12 +15,14 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMetaMethod>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QStyle>
 #include <QTabBar>
+#include <QTest>
 #include <QWheelEvent>
 #include <QWidget>
 
@@ -159,6 +161,32 @@ bool verifyWorkflowPageContract(QWidget* pageWidget,
         page->applyPreferences();
         QCoreApplication::processEvents();
 
+        if (options.checkUiAudit) {
+            const bool wasVisible = pageWidget->isVisible();
+            const QSize savedGeom = pageWidget->size();
+            pageWidget->resize(1280, 760);
+            if (!wasVisible) {
+                pageWidget->show();
+            }
+            QCoreApplication::processEvents();
+            const UiAuditReport darkAudit = auditWidgetTree(pageWidget);
+            if (!darkAudit.ok()) {
+                if (!wasVisible) {
+                    pageWidget->hide();
+                }
+                pageWidget->resize(savedGeom);
+                apptheme::setMonoFontSize(savedSize);
+                apptheme::setMode(savedMode);
+                return fail(failureReason,
+                            QStringLiteral("UI audit failed (dark) on '%1':\n%2")
+                                .arg(page->workflowId(), darkAudit.summary()));
+            }
+            if (!wasVisible) {
+                pageWidget->hide();
+            }
+            pageWidget->resize(savedGeom);
+        }
+
         apptheme::setMode(apptheme::Mode::Light);
         apptheme::setMonoFontSize(savedSize);
         if (auto* qapp = qobject_cast<QApplication*>(QCoreApplication::instance())) {
@@ -166,6 +194,33 @@ bool verifyWorkflowPageContract(QWidget* pageWidget,
             qapp->setStyleSheet(apptheme::buildStyleSheet(false));
         }
         page->applyPreferences();
+        QCoreApplication::processEvents();
+
+        if (options.checkUiAudit) {
+            const bool wasVisible = pageWidget->isVisible();
+            const QSize savedGeom = pageWidget->size();
+            pageWidget->resize(1280, 760);
+            if (!wasVisible) {
+                pageWidget->show();
+            }
+            QCoreApplication::processEvents();
+            const UiAuditReport lightAudit = auditWidgetTree(pageWidget);
+            if (!lightAudit.ok()) {
+                if (!wasVisible) {
+                    pageWidget->hide();
+                }
+                pageWidget->resize(savedGeom);
+                apptheme::setMode(savedMode);
+                return fail(failureReason,
+                            QStringLiteral("UI audit failed (light) on '%1':\n%2")
+                                .arg(page->workflowId(), lightAudit.summary()));
+            }
+            if (!wasVisible) {
+                pageWidget->hide();
+            }
+            pageWidget->resize(savedGeom);
+        }
+
         apptheme::setMode(savedMode);
         QCoreApplication::processEvents();
     }
@@ -241,7 +296,7 @@ QString widgetLabelPath(const QWidget* w)
 
 bool hasLegacyMnemonic(const QString& text)
 {
-    static const QRegularExpression re(QStringLiteral("\\([SFERNVTH]\\)"));
+    static const QRegularExpression re(QStringLiteral("[\\x{4E00}-\\x{9FFF}]\\([SFERNVTH]\\)"));
     return re.match(text).hasMatch();
 }
 
@@ -394,6 +449,67 @@ UiAuditReport auditWidgetTree(QWidget* root, const UiAuditOptions& options)
     }
 
     return report;
+}
+
+int runShardedQTest(QObject& testObject, int argc, char** argv)
+{
+    int shardIndex = -1;
+    int shardTotal = 0;
+    QStringList filteredArgs;
+    for (int i = 0; i < argc; ++i) {
+        const QString arg = QString::fromLocal8Bit(argv[i]);
+        if (arg == QStringLiteral("--bfc-shard") && i + 1 < argc) {
+            const QString spec = QString::fromLocal8Bit(argv[++i]);
+            const QStringList parts = spec.split(QLatin1Char('/'));
+            if (parts.size() == 2) {
+                shardIndex = parts[0].toInt();
+                shardTotal = parts[1].toInt();
+            }
+            continue;
+        }
+        if (arg.startsWith(QStringLiteral("--bfc-shard="))) {
+            const QString spec = arg.mid(12);
+            const QStringList parts = spec.split(QLatin1Char('/'));
+            if (parts.size() == 2) {
+                shardIndex = parts[0].toInt();
+                shardTotal = parts[1].toInt();
+            }
+            continue;
+        }
+        filteredArgs.append(arg);
+    }
+
+    if (shardTotal <= 1 || shardIndex < 0 || shardIndex >= shardTotal) {
+        return QTest::qExec(&testObject, argc, argv);
+    }
+
+    const QMetaObject* mo = testObject.metaObject();
+    QStringList allSlots;
+    for (int i = mo->methodOffset(); i < mo->methodCount(); ++i) {
+        const QMetaMethod m = mo->method(i);
+        if (m.methodType() != QMetaMethod::Slot || m.access() != QMetaMethod::Private || m.parameterCount() != 0) {
+            continue;
+        }
+        const QString name = QString::fromLatin1(m.name());
+        if (name == QStringLiteral("initTestCase") || name == QStringLiteral("initTestCase_data")
+            || name == QStringLiteral("cleanupTestCase") || name == QStringLiteral("init")
+            || name == QStringLiteral("cleanup") || name.endsWith(QStringLiteral("_data"))) {
+            continue;
+        }
+        allSlots.append(name);
+    }
+
+    int picked = 0;
+    for (int i = 0; i < allSlots.size(); ++i) {
+        if ((i % shardTotal) == shardIndex) {
+            filteredArgs.append(allSlots.at(i));
+            ++picked;
+        }
+    }
+    if (picked == 0) {
+        return 0;
+    }
+    return QTest::qExec(&testObject, filteredArgs);
 }
 
 } // namespace bfctest

@@ -54,7 +54,10 @@ struct PageContractOptions {
     bool expectZoomable = true;
     bool checkSessionRoundTrip = true;
     bool checkPreferencesRefresh = true;
+    bool checkUiAudit = true;
 };
+
+int runShardedQTest(QObject& testObject, int argc, char** argv);
 
 bool verifyWorkflowPageContract(QWidget* pageWidget,
                                 IWorkflowPage* page,
