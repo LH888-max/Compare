@@ -1,4 +1,5 @@
 #include "textmerger.h"
+#include "textmerger_resolve.h"
 #include "linediff.h"
 #include "textcodec.h"
 #include "textlexer.h"
@@ -52,7 +53,8 @@ struct OutputTracker {
                        int conflictIdx,
                        const QByteArray& baseTxt,
                        const QByteArray& leftTxt,
-                       const QByteArray& rightTxt);
+                       const QByteArray& rightTxt,
+                       const QString& resolutionNote = QString());
 };
 
 namespace {
@@ -438,7 +440,8 @@ void OutputTracker::recordSection(SectionSource source,
                                   int conflictIdx,
                                   const QByteArray& baseTxt,
                                   const QByteArray& leftTxt,
-                                  const QByteArray& rightTxt)
+                                  const QByteArray& rightTxt,
+                                  const QString& resolutionNote)
 {
     const quint64 len = static_cast<quint64>(output->size()) - offsetBefore;
     const quint64 outLines = len == 0
@@ -458,10 +461,14 @@ void OutputTracker::recordSection(SectionSource source,
     sec.outputOffset = offsetBefore;
     sec.outputLength = len;
     sec.conflictIndex = conflictIdx;
+    sec.resolutionNote = resolutionNote;
     if (source != SectionSource::Common) {
         sec.baseText = baseTxt;
         sec.leftText = leftTxt;
         sec.rightText = rightTxt;
+        if (source == SectionSource::AutoMerged) {
+            sec.mergedText = output->mid(static_cast<int>(offsetBefore), static_cast<int>(len));
+        }
     }
     sections->append(sec);
     currentLine += outLines;
@@ -475,6 +482,9 @@ TextMergeOptions::TextMergeOptions()
     : ignoreWhitespace(false),
       ignoreCase(false),
       ignoreComments(false),
+      refineConflictHunks(true),
+      enableIntraLineMerge(true),
+      preferSubstantiveOverWhitespace(false),
       lookaheadLines(64),
       maxInputBytes(kDefaultMaxInputBytes),
       maxOutputBytes(256ull * 1024ull * 1024ull),
@@ -918,38 +928,65 @@ TextMergeResult mergeTextFiles(const QString& basePath,
                                   off, -1, baseOutput, leftOutput, rightOutput);
             ++result.summary.autoLeftCount;
         } else {
-            if (!tracker.ensureBreak(true, &result.error)) return result;
-            TextMergeConflict conflict;
-            conflict.baseStartLine = static_cast<quint64>(clusterStart) + 1;
-            conflict.baseEndLine = static_cast<quint64>(clusterEnd);
-            conflict.leftStartLine = static_cast<quint64>(leftStart0) + 1;
-            conflict.leftEndLine = static_cast<quint64>(leftStart0 + leftLineCount);
-            conflict.rightStartLine = static_cast<quint64>(rightStart0) + 1;
-            conflict.rightEndLine = static_cast<quint64>(rightStart0 + rightLineCount);
-            conflict.outputOffset = static_cast<quint64>(output.size());
-            conflict.baseText = baseOutput;
-            conflict.leftText = leftOutput;
-            conflict.rightText = rightOutput;
-            if (!appendConflictSection(&output, QByteArray("<<<<<<< ") + options.leftLabel.toUtf8(),
-                                       leftOutput, lineEnding, options.maxOutputBytes, &result.error)
-                || !appendConflictSection(&output, QByteArray("||||||| ") + options.baseLabel.toUtf8(),
-                                           baseOutput, lineEnding, options.maxOutputBytes, &result.error)
-                || !appendConflictSection(&output, QByteArray("======="),
-                                           rightOutput, lineEnding, options.maxOutputBytes, &result.error)
-                || !appendBytes(&output, QByteArray(">>>>>>> ") + options.rightLabel.toUtf8()
-                                + lineEnding, options.maxOutputBytes, &result.error)) {
-                return result;
+            const QVector<QByteArray> cBaseLines = splitLines(baseOutput);
+            const QVector<QByteArray> cLeftLines = splitLines(leftOutput);
+            const QVector<QByteArray> cRightLines = splitLines(rightOutput);
+            const QVector<ResolvedSubHunk> subHunks = resolveConflictCluster(
+                cBaseLines, cLeftLines, cRightLines, lineEnding, options, language);
+            for (const ResolvedSubHunk& sub : subHunks) {
+                const int sb = clusterStart + sub.baseOffset;
+                const int sl = leftStart0 + sub.leftOffset;
+                const int sr = rightStart0 + sub.rightOffset;
+                if (sub.source != SectionSource::Conflict) {
+                    if (!tracker.ensureBreak(!sub.mergedBytes.isEmpty(), &result.error)) return result;
+                    const quint64 off = static_cast<quint64>(output.size());
+                    if (!appendBytes(&output, sub.mergedBytes, options.maxOutputBytes, &result.error)) return result;
+                    tracker.recordSection(sub.source,
+                                          sb, sub.baseCount,
+                                          sl, sub.leftCount,
+                                          sr, sub.rightCount,
+                                          off, -1, sub.baseBytes, sub.leftBytes, sub.rightBytes,
+                                          sub.resolutionNote);
+                    if (sub.source == SectionSource::Left) ++result.summary.autoLeftCount;
+                    else if (sub.source == SectionSource::Right) ++result.summary.autoRightCount;
+                    else if (sub.source == SectionSource::BothSame) ++result.summary.autoBothSameCount;
+                    else if (sub.source == SectionSource::AutoMerged) ++result.summary.autoMergedCount;
+                } else {
+                    if (!tracker.ensureBreak(true, &result.error)) return result;
+                    TextMergeConflict conflict;
+                    conflict.baseStartLine = static_cast<quint64>(sb) + 1;
+                    conflict.baseEndLine = static_cast<quint64>(sb + sub.baseCount);
+                    conflict.leftStartLine = static_cast<quint64>(sl) + 1;
+                    conflict.leftEndLine = static_cast<quint64>(sl + sub.leftCount);
+                    conflict.rightStartLine = static_cast<quint64>(sr) + 1;
+                    conflict.rightEndLine = static_cast<quint64>(sr + sub.rightCount);
+                    conflict.outputOffset = static_cast<quint64>(output.size());
+                    conflict.baseText = sub.baseBytes;
+                    conflict.leftText = sub.leftBytes;
+                    conflict.rightText = sub.rightBytes;
+                    if (!appendConflictSection(&output, QByteArray("<<<<<<< ") + options.leftLabel.toUtf8(),
+                                               sub.leftBytes, lineEnding, options.maxOutputBytes, &result.error)
+                        || !appendConflictSection(&output, QByteArray("||||||| ") + options.baseLabel.toUtf8(),
+                                                   sub.baseBytes, lineEnding, options.maxOutputBytes, &result.error)
+                        || !appendConflictSection(&output, QByteArray("======="),
+                                                   sub.rightBytes, lineEnding, options.maxOutputBytes, &result.error)
+                        || !appendBytes(&output, QByteArray(">>>>>>> ") + options.rightLabel.toUtf8()
+                                        + lineEnding, options.maxOutputBytes, &result.error)) {
+                        return result;
+                    }
+                    conflict.outputLength = static_cast<quint64>(output.size()) - conflict.outputOffset;
+                    const int cIdx = result.conflicts.size();
+                    result.conflicts.append(conflict);
+                    ++result.summary.conflictCount;
+                    result.progress.conflictsFound = static_cast<quint64>(result.conflicts.size());
+                    tracker.recordSection(SectionSource::Conflict,
+                                          sb, sub.baseCount,
+                                          sl, sub.leftCount,
+                                          sr, sub.rightCount,
+                                          conflict.outputOffset, cIdx,
+                                          sub.baseBytes, sub.leftBytes, sub.rightBytes);
+                }
             }
-            conflict.outputLength = static_cast<quint64>(output.size()) - conflict.outputOffset;
-            const int cIdx = result.conflicts.size();
-            result.conflicts.append(conflict);
-            ++result.summary.conflictCount;
-            result.progress.conflictsFound = static_cast<quint64>(result.conflicts.size());
-            tracker.recordSection(SectionSource::Conflict,
-                                  clusterStart, baseLineCount,
-                                  leftStart0, leftLineCount,
-                                  rightStart0, rightLineCount,
-                                  conflict.outputOffset, cIdx, baseOutput, leftOutput, rightOutput);
         }
         for (int k = leftIndex; k < leftEndIndex; ++k) {
             leftDelta += leftChanges.at(k).replacement.size()

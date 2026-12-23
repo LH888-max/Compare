@@ -1,6 +1,6 @@
 # Compare 对比大师 — 迭代路线图（活跃精简版）
 
-> 更新日期：2026-12-23 · 当前正式基线：**`v7.6.0`**（构建号 `20261223_113000`，Tag `v7.6.0`）
+> 更新日期：2026-12-23 · 当前正式基线：**`v7.7.0`**（构建号 `20261223_194500`，Tag `v7.7.0`）
 > 工程规范：[AGENTS.md](AGENTS.md) · 工具手册：[TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md) · 代码地图：[CODE_MAP.md](Source/docs/CODE_MAP.md) · UI 规范：[DESIGN_SYSTEM.md](Source/ui/DESIGN_SYSTEM.md) · 历史详细批次归档（`v6.6–v7.5`）：[ITERATION_ARCHIVE.md](Source/docs/ITERATION_ARCHIVE.md) · 完整变更日志：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -12,11 +12,10 @@
 
 ---
 
-## 2. 后续迭代规划（`v7.7.0 → v8.0.0`）
+## 2. 后续迭代规划（`v7.8.0 → v8.0.0`）
 
 | 建议版本 | 主攻轨道 | 核心目标（待立项细化批次后开工） |
 | --- | --- | --- |
-| **`v7.7.0`** | **算法深度版（核心层）** | ① 文本 **代码块移动检测（Move Detection）** + **手动强制行对齐（Manual Align）**；<br/>② 大文件编辑 **增量局部 Diff 重算**；<br/>③ 三方合并更强的块内自动消解（同处相邻改写智能合并）。 |
 | **`v7.8.0`** | **格式广度 + 极限性能版（核心层）** | ① 归档原生只读补齐 **7z / RAR / `.zst` / `.xz`**；<br/>② 文档/表格补齐 **`.xls`（BIFF8）/ `.pptx` / `.rtf`** 与复杂版面 PDF 优化；<br/>③ 文件夹 **50 万+ 小文件极速增量扫描缓存** + **NTFS 软/硬链接与属性精细对比**。 |
 | **`v7.9.0`** | **高阶交互与手感版（UI 层）** | ① 文本双栏 **代码缩略地图（Minimap）** 与多光标/列选编辑；<br/>② 主窗口 **多标签左右分屏** 与自定义工具栏；<br/>③ 图像 **R/G/B/A 独立通道差异视图** 与手动像素微调对齐；<br/>④ 120Hz 动效细节与 Win11 Sparse MSIX 右键菜单打磨。 |
 | **`v8.0.0`** | **工程化与跨平台基座版** | ① 持续性能回归看门狗与发版自动化签名流水线；<br/>② 评估基于无 UI 核心层 `Source/src/` 向 macOS / Linux 扩展。 |
@@ -27,6 +26,7 @@
 
 | 版本 | Tag | 核心里程碑主题 |
 | --- | --- | --- |
+| **v7.7.0** | `v7.7.0` | **算法深度版（核心文本引擎四大跃迁）**：代码块移动检测 2.0（三阶段 + `DiffColorRole::Moved` + 沟槽跳转）、核心层真·手工对齐 2.0（分段 Diff + 实时编辑锚点平移）、32 MiB 增量局部 Diff（80k 行 7–10 ms + 120 步模糊等价）、三方合并块内智能消解（`zdiff3` + 非重叠词元合并 + `AutoMerged`） |
 | **v7.6.0** | `v7.6.0` | **全表面 Apple UI 精修、Plan A 顶栏菜单重构与 100% 交互实窗验收**（`AppleProxyStyle`、Win11 DWM 弹窗圆角、级联 `+6px`、`QCalendarWidget` 定制、全仓零 Win95 助记符、40/40 交互断言 + 90 图 0 P0/P1） |
 | **v7.5.0** | `v7.5.0` | 全仓深度 Apple 视觉质感精修与实窗像素级硬伤清零（4 轮对抗 QA + BC5 双边对照） |
 | **v7.4.0** | `v7.4.0` | 深度 Apple UI 重塑：42px 胶囊顶栏、`ToggleSwitch`/`SegmentedGroup`/`EmptyStateOverlay`、50 枚 SF Symbols、Spotlight `CmdPalette`、macOS 系统设置与 QML 主页重构 |

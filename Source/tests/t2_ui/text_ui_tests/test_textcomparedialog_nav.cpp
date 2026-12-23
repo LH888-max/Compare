@@ -307,13 +307,22 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
                          && status->text().contains(QString::fromUtf8("已隔离右侧"))
                           && status->text().contains(QString::fromUtf8("文件内容未修改")),
                           "Isolate should create a right-side standalone display group without editing text");
-    leftPreview->setFocus();
-    leftPreview->setTextCursor(QTextCursor(
-        leftPreview->document()->findBlockByNumber(4)));
+    // In v7.7.0-2 live-editing mode, cursor is kept off placeholders; verify clicking the left
+    // isolation placeholder opposite the isolated "beta" line is rejected in Chinese without adding a rule.
+    const int isoBetaBlock = exactBlock(rightPreview, QStringLiteral("beta"));
+    rightPreview->setFocus();
+    rightPreview->setTextCursor(QTextCursor(rightPreview->document()->findBlockByNumber(0)));
     alignWithAction->trigger();
     app.processEvents();
+    leftPreview->verticalScrollBar()->setValue(0);
+    app.processEvents();
+    QTextBlock isoPlaceholderBlock = leftPreview->document()->findBlockByNumber(isoBetaBlock);
+    QTest::mouseClick(leftPreview->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      leftPreview->cursorRect(QTextCursor(isoPlaceholderBlock)).center());
+    app.processEvents();
     failures += !require(dialog.manualAlignmentCount() == 1
-                          && !dialog.property("textManualAlignmentPending").toBool()
+                          && isoBetaBlock >= 0
+                          && isoPlaceholderBlock.text().isEmpty()
                           && status->text().contains(QString::fromUtf8("占位行")),
                           "manual alignment should reject an isolation placeholder in Chinese");
     clearManualAlignmentsAction->trigger();
@@ -364,11 +373,13 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
     app.processEvents();
     failures += !require(dialog.manualAlignmentCount() == 1,
                          "an opposite-side click should complete the pending manual alignment");
+    const int rowsBeforeReload = table->model()->rowCount();
     beforeRows.clear();
     afterRows.clear();
     start->click();
     failures += !require(!beforeRows.isEmpty() && !afterRows.isEmpty()
-                         && beforeRows.first() == 6 && afterRows.first() == 0,
+                         && rowsBeforeReload > 0
+                         && beforeRows.first() == rowsBeforeReload && afterRows.first() == 0,
                          "clearing for reload must notify while old rows are still accessible");
     app.processEvents();
     failures += !require(dialog.manualAlignmentCount() == 0

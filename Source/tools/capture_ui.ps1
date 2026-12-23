@@ -31,7 +31,12 @@ if (-not (Test-Path -LiteralPath $CompareExe -PathType Leaf)) {
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 
 if (-not ('BfcCaptureWin32' -as [type])) {
-    Add-Type -ReferencedAssemblies 'System.Drawing', 'System.Windows.Forms' -TypeDefinition @"
+    Add-Type -AssemblyName System.Drawing
+    Add-Type -AssemblyName System.Windows.Forms
+    $refAsm = @([AppDomain]::CurrentDomain.GetAssemblies() |
+        Where-Object { -not $_.IsDynamic -and -not [string]::IsNullOrWhiteSpace($_.Location) } |
+        Select-Object -ExpandProperty Location -Unique)
+    Add-Type -ReferencedAssemblies $refAsm -TypeDefinition @"
 using System;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -51,6 +56,7 @@ public static class BfcCaptureWin32 {
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("kernel32.dll")] private static extern void Sleep(uint dwMilliseconds);
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
     [StructLayout(LayoutKind.Sequential)]
@@ -89,7 +95,7 @@ public static class BfcCaptureWin32 {
     public static void PlaceAndCapture(IntPtr hwnd, int physW, int physH, string pngPath) {
         MoveWindow(hwnd, 0, 0, physW, physH, true);
         SetWindowPos(hwnd, new IntPtr(-1), 0, 0, physW, physH, 0x0040);
-        System.Threading.Thread.Sleep(300);
+        Sleep(300);
         RECT rc;
         GetWindowRect(hwnd, out rc);
         int w = Math.Max(1, rc.Right - rc.Left);

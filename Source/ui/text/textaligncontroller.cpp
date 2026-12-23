@@ -101,9 +101,28 @@ void TextAlignController::reset()
 {
     cancelAsyncRecompare();
     alignMap_.clear();
+    incrementalSession_.clear();
     for (int s = 0; s < 2; ++s) {
         history_[s] = SideHistory();
     }
+}
+
+void TextAlignController::syncIncrementalBaseline(const QString& realLeft,
+                                                  const QString& realRight,
+                                                  const textcompare::TextCompareOptions& options,
+                                                  const textcompare::TextCompareResult& baseline)
+{
+    incrementalSession_.reset(realLeft, realRight, options, baseline);
+}
+
+bool TextAlignController::tryIncrementalRecompare(const QString& realLeft,
+                                                  const QString& realRight,
+                                                  const textcompare::TextCompareOptions& options,
+                                                  textcompare::IncrementalUpdateResult* out)
+{
+    if (!out || !incrementalSession_.isValid()) return false;
+    *out = incrementalSession_.updateFromTexts(realLeft, realRight, options);
+    return out->applied && out->result.ok;
 }
 
 void TextAlignController::syncLinearFromEditors(bool resetHistory)
@@ -318,11 +337,17 @@ TextAlignController::RecompareOutput TextAlignController::applyCompareResult(
         const bool isClean = !doc->isModified() && doc->availableUndoSteps() == 0;
         if (forceRebuildDocs) {
             const bool keepMod = resetUndo ? false : doc->isModified();
-            rewriteSidePreservingCursor(rightSide, freshDisp, freshLines, resetUndo, keepMod);
-            if (resetUndo) {
-                resetSideHistory(rightSide, curReal);
-            } else {
+            if (!resetUndo && keepMod) {
+                recordFallbackBeforeRebuild(rightSide, curReal);
+                rewriteSidePreservingCursor(rightSide, freshDisp, freshLines, true, true);
                 history_[rightSide ? 1 : 0].lastStableReal = curReal;
+            } else {
+                rewriteSidePreservingCursor(rightSide, freshDisp, freshLines, resetUndo, keepMod);
+                if (resetUndo) {
+                    resetSideHistory(rightSide, curReal);
+                } else {
+                    history_[rightSide ? 1 : 0].lastStableReal = curReal;
+                }
             }
             return;
         }
@@ -452,6 +477,7 @@ void TextAlignController::swapSides(bool leftWasModified, bool rightWasModified)
 {
     if (!leftPreview_ || !rightPreview_) return;
     cancelAsyncRecompare();
+    incrementalSession_.clear();
     const QString leftReal = realText(false);
     const QString rightReal = realText(true);
     suppressTracking_ = true;
@@ -570,16 +596,40 @@ void TextAlignController::onDocumentContentsChange(bool rightSide,
     const int newBlocks = doc->blockCount();
     const int curSteps = doc->availableUndoSteps();
     const int curRedo = doc->availableRedoSteps();
+    if (charsRemoved == charsAdded && curSteps == h.lastUndoSteps && curRedo == h.lastRedoSteps
+        && alignMap_.isValid() && alignMap_.sideRowCount(rightSide) == newBlocks) {
+        return;
+    }
 
     const bool isUndo = (curSteps < h.lastUndoSteps);
     const bool isRedo = (curSteps > h.lastUndoSteps && curRedo < h.lastRedoSteps);
     if ((isUndo || isRedo) && h.undoStepLines.contains(curSteps)
         && h.undoStepLines.value(curSteps).size() == newBlocks) {
+        const QVector<quint64> oldLinesUndo = alignMap_.sourceLines(rightSide);
+        quint64 oldRealUndo = 0;
+        for (quint64 ln : oldLinesUndo) if (ln > oldRealUndo) oldRealUndo = ln;
+        const int clampedUndoPos = qBound(0, pos, (std::max)(0, doc->characterCount() - 1));
+        const QTextBlock undoBlk = doc->findBlock(clampedUndoPos);
+        const int undoBlockNum = undoBlk.blockNumber();
+        const int undoCol = clampedUndoPos - undoBlk.position();
         const QVector<quint64> restored = h.undoStepLines.value(curSteps);
+        quint64 newRealUndo = 0;
+        for (quint64 ln : restored) if (ln > newRealUndo) newRealUndo = ln;
+        quint64 anchorUndo = alignMap_.sourceLineAt(rightSide, undoBlockNum);
+        if (anchorUndo == 0) {
+            const int nearest = alignMap_.nearestRealVisualRow(rightSide, undoBlockNum, 1);
+            if (nearest >= 0) anchorUndo = alignMap_.sourceLineAt(rightSide, nearest);
+        }
+        if (anchorUndo == 0) anchorUndo = oldRealUndo + 1;
+        else if (undoCol > 0) ++anchorUndo;
         alignMap_.setSideSourceLines(rightSide, restored);
         editor->setSourceLines(restored);
         h.lastUndoSteps = curSteps;
         h.lastRedoSteps = curRedo;
+        const int undoRealDelta = static_cast<int>(newRealUndo) - static_cast<int>(oldRealUndo);
+        if (undoRealDelta != 0) {
+            emit sourceLinesEdited(rightSide, anchorUndo, undoRealDelta);
+        }
         return;
     }
 
@@ -588,9 +638,21 @@ void TextAlignController::onDocumentContentsChange(bool rightSide,
                                 static_cast<quint64>(rightPreview_->document()->blockCount()));
     }
     const int oldBlocks = alignMap_.sideRowCount(rightSide);
+    const QVector<quint64> oldLines = alignMap_.sourceLines(rightSide);
+    quint64 oldRealCount = 0;
+    for (quint64 ln : oldLines) if (ln > oldRealCount) oldRealCount = ln;
     const int delta = newBlocks - oldBlocks;
     const int clampedPos = qBound(0, pos, (std::max)(0, doc->characterCount() - 1));
-    const int editBlock = doc->findBlock(clampedPos).blockNumber();
+    const QTextBlock editBlkObj = doc->findBlock(clampedPos);
+    const int editBlock = editBlkObj.blockNumber();
+    const int editCol = clampedPos - editBlkObj.position();
+    quint64 anchorLine = alignMap_.sourceLineAt(rightSide, editBlock);
+    if (anchorLine == 0) {
+        const int nearest = alignMap_.nearestRealVisualRow(rightSide, editBlock, 1);
+        if (nearest >= 0) anchorLine = alignMap_.sourceLineAt(rightSide, nearest);
+    }
+    if (anchorLine == 0) anchorLine = oldRealCount + 1;
+    else if (editCol > 0) ++anchorLine;
     if (delta != 0) {
         alignMap_.applyVisualBlockDelta(rightSide, editBlock, delta);
     }
@@ -603,7 +665,14 @@ void TextAlignController::onDocumentContentsChange(bool rightSide,
     if (alignMap_.sideRowCount(rightSide) != newBlocks) {
         alignMap_.setSideSourceLines(rightSide, buildLinearLines(newBlocks));
     }
-    editor->setSourceLines(alignMap_.sourceLines(rightSide));
+    const QVector<quint64> newLines = alignMap_.sourceLines(rightSide);
+    quint64 newRealCount = 0;
+    for (quint64 ln : newLines) if (ln > newRealCount) newRealCount = ln;
+    editor->setSourceLines(newLines);
+    const int realDelta = static_cast<int>(newRealCount) - static_cast<int>(oldRealCount);
+    if (realDelta != 0) {
+        emit sourceLinesEdited(rightSide, anchorLine, realDelta);
+    }
 
     pruneRedoMapEntries(h.undoStepLines, curSteps);
     h.undoStepLines.insert(curSteps, alignMap_.sourceLines(rightSide));

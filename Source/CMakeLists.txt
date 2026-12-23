@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 7.6.0.0 LANGUAGES CXX RC)
+project(Compare VERSION 7.7.0.0 LANGUAGES CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -44,15 +44,24 @@ endif()
 
 option(BFC_ENABLE_PCH "Enable Qt Widgets precompiled headers for faster local builds" ON)
 option(BFC_ENABLE_ASAN "Enable MSVC AddressSanitizer (/fsanitize=address) for memory safety verification" OFF)
+option(BFC_ENABLE_SCCACHE "Auto-enable sccache when compatible with MSVC /showIncludes encoding" ON)
 
-if(NOT CMAKE_CXX_COMPILER_LAUNCHER)
-    file(GLOB BFC_WINGET_SCCACHE_DIRS "$ENV{LOCALAPPDATA}/Microsoft/WinGet/Packages/Mozilla.sccache*/sccache*")
-    find_program(BFC_SCCACHE_PROGRAM sccache
-        HINTS "$ENV{LOCALAPPDATA}/Microsoft/WinGet/Links" ${BFC_WINGET_SCCACHE_DIRS})
-    if(BFC_SCCACHE_PROGRAM)
-        set(CMAKE_CXX_COMPILER_LAUNCHER "${BFC_SCCACHE_PROGRAM}")
-        set(BFC_ENABLE_PCH OFF CACHE BOOL "" FORCE)
-        message(STATUS "Compiler cache enabled: ${BFC_SCCACHE_PROGRAM} (PCH auto-disabled for max cache hit)")
+if(BFC_ENABLE_SCCACHE AND NOT CMAKE_CXX_COMPILER_LAUNCHER AND NOT BFC_ENABLE_ASAN)
+    set(_bfc_sccache_showincludes_safe TRUE)
+    if(MSVC AND NOT CMAKE_CL_SHOWINCLUDES_PREFIX MATCHES "^[ -~]*$")
+        set(_bfc_sccache_showincludes_safe FALSE)
+    endif()
+    if(_bfc_sccache_showincludes_safe)
+        file(GLOB BFC_WINGET_SCCACHE_DIRS "$ENV{LOCALAPPDATA}/Microsoft/WinGet/Packages/Mozilla.sccache*/sccache*")
+        find_program(BFC_SCCACHE_PROGRAM sccache
+            HINTS "$ENV{LOCALAPPDATA}/Microsoft/WinGet/Links" ${BFC_WINGET_SCCACHE_DIRS})
+        if(BFC_SCCACHE_PROGRAM)
+            set(CMAKE_CXX_COMPILER_LAUNCHER "${BFC_SCCACHE_PROGRAM}")
+            set(BFC_ENABLE_PCH OFF CACHE BOOL "" FORCE)
+            message(STATUS "Compiler cache enabled: ${BFC_SCCACHE_PROGRAM} (PCH auto-disabled for max cache hit)")
+        endif()
+    else()
+        message(STATUS "Compiler cache auto-disabled: non-ASCII MSVC /showIncludes prefix breaks Ninja header deps under sccache (PCH remains enabled)")
     endif()
 endif()
 
@@ -229,6 +238,10 @@ add_library(bfc_algorithms STATIC
     src/textcomparer.h
     src/textcomparer_internal.h
     src/textcomparer_reader.cpp
+    src/textmovedetect.cpp
+    src/textmovedetect.h
+    src/textincrementaldiff.cpp
+    src/textincrementaldiff.h
     src/document_extractor.cpp
     src/document_extractor.h
     src/structuredsemantic.h
@@ -248,6 +261,8 @@ add_library(bfc_algorithms STATIC
     src/textlexer_tables.cpp
     src/textmerger.cpp
     src/textmerger.h
+    src/textmerger_resolve.cpp
+    src/textmerger_resolve.h
     src/textpatch.cpp
     src/textpatch.h
     src/textrulepresets.cpp
@@ -911,6 +926,7 @@ add_bfc_test(tests/t1_core/text_merge_tests test_textmerger textmerger bfc_algor
 add_bfc_test(tests/t1_core/text_align_tests test_textalignmap textalignmap bfc_algorithms)
 add_bfc_test(tests/t1_core/text_patch_tests test_textpatch textpatch bfc_algorithms)
 add_bfc_test(tests/t1_core/text_tests test_textcomparer textcomparer bfc_algorithms)
+add_bfc_test(tests/t1_core/text_tests test_textincrementaldiff textincrementaldiff bfc_algorithms)
 
 # T1 Execution tests (verified zero Widgets/QML/QXlsx linkage)
 add_bfc_test(tests/t1_core/folder_operation_tests test_folderoperation folderoperation bfc_execution)

@@ -48,6 +48,8 @@ struct TextDifference {
     QString textB;
     bool minor;
     bool moved;
+    bool movedModified;
+    int movedBlockId;
     quint64 movedPairLine;
 };
 
@@ -77,6 +79,29 @@ struct InlineAlignment {
 enum class InlineDiffMode {
     Word,
     Character
+};
+
+struct ManualAlignment {
+    enum Kind {
+        AlignLines,
+        IsolateLeftLines,
+        IsolateRightLines
+    };
+
+    Kind kind = AlignLines;
+    quint64 firstLineA = 0;
+    quint64 lastLineA = 0;
+    quint64 firstLineB = 0;
+    quint64 lastLineB = 0;
+
+    bool operator==(const ManualAlignment& other) const
+    {
+        return kind == other.kind
+            && firstLineA == other.firstLineA
+            && lastLineA == other.lastLineA
+            && firstLineB == other.firstLineB
+            && lastLineB == other.lastLineB;
+    }
 };
 
 struct TextCompareOptions {
@@ -111,6 +136,7 @@ struct TextCompareOptions {
     QString languageHintPath;
     QString leftEncodingOverride;
     QString rightEncodingOverride;
+    QVector<ManualAlignment> manualAlignments;
 };
 
 struct TextProgress {
@@ -166,6 +192,8 @@ bool preprocessStructuredText(const QString& input,
                               QString* warningOut = nullptr);
 bool isDocumentTextPath(const QString& path);
 bool extractDocumentText(const QString& path, QString* textOut, QString* error = nullptr);
+bool manualAlignmentConflicts(const QVector<ManualAlignment>& existing,
+                              const ManualAlignment& candidate);
 
 InlineDifference compareInlineText(const QString& textA,
                                    const QString& textB,

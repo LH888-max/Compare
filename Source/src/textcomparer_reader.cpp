@@ -199,6 +199,17 @@ QString segmentPreviewText(const QByteArray& rawBody)
     return segmentPreview(rawBody);
 }
 
+QByteArray normalizeSegmentLine(const QByteArray& rawBody,
+                                const QByteArray& rawEol,
+                                const TextCompareOptions& options,
+                                const QVector<QRegularExpression>& ignoreRegexes,
+                                const QVector<CompiledReplacement>& replacementRules,
+                                textlexer::Language language,
+                                textlexer::LexState* commentState)
+{
+    return normalize(rawBody, rawEol, options, ignoreRegexes, replacementRules, language, commentState);
+}
+
 SegmentReader::SegmentReader(const QString& path,
                              const QString& name,
                              const TextCompareOptions& options,
@@ -685,77 +696,6 @@ QVector<AlignPair> closenessPairs(const QVector<TextSegment>& segsA,
         }
     }
     return pairs;
-}
-
-void annotateMovedBlocks(QVector<TextDifference>* differences)
-{
-    if (!differences || differences->size() < 2) {
-        return;
-    }
-    struct Run {
-        int startIdx;
-        int count;
-        QString signature;
-        quint64 firstLine;
-        bool matched = false;
-    };
-    auto collectRuns = [&](DifferenceKind kind) {
-        QVector<Run> runs;
-        int i = 0;
-        const int n = differences->size();
-        while (i < n) {
-            if (differences->at(i).kind != kind) {
-                ++i;
-                continue;
-            }
-            const int start = i;
-            QStringList sigLines;
-            quint64 prevLine = (kind == LeftOnly) ? differences->at(i).lineA
-                                                  : differences->at(i).lineB;
-            const quint64 firstLine = prevLine;
-            while (i < n && differences->at(i).kind == kind) {
-                const auto& d = differences->at(i);
-                const quint64 curLine = (kind == LeftOnly) ? d.lineA : d.lineB;
-                if (i > start && curLine != prevLine + 1) {
-                    break;
-                }
-                prevLine = curLine;
-                const QString t = ((kind == LeftOnly) ? d.textA : d.textB).trimmed();
-                if (!t.isEmpty()) sigLines.append(t);
-                ++i;
-            }
-            const int count = i - start;
-            const QString sig = sigLines.join(QLatin1Char('\n'));
-            if (!sig.isEmpty() && (sigLines.size() >= 2 || sig.size() >= 6)) {
-                runs.append({start, count, sig, firstLine, false});
-            }
-        }
-        return runs;
-    };
-    QVector<Run> leftRuns = collectRuns(LeftOnly);
-    QVector<Run> rightRuns = collectRuns(RightOnly);
-    QHash<QString, QVector<int>> rightBySig;
-    for (int r = 0; r < rightRuns.size(); ++r) {
-        rightBySig[rightRuns.at(r).signature].append(r);
-    }
-    for (Run& lr : leftRuns) {
-        auto it = rightBySig.find(lr.signature);
-        if (it == rightBySig.end()) continue;
-        for (int rIdx : it.value()) {
-            if (rightRuns[rIdx].matched) continue;
-            lr.matched = true;
-            rightRuns[rIdx].matched = true;
-            for (int k = 0; k < lr.count; ++k) {
-                (*differences)[lr.startIdx + k].moved = true;
-                (*differences)[lr.startIdx + k].movedPairLine = rightRuns[rIdx].firstLine;
-            }
-            for (int k = 0; k < rightRuns[rIdx].count; ++k) {
-                (*differences)[rightRuns[rIdx].startIdx + k].moved = true;
-                (*differences)[rightRuns[rIdx].startIdx + k].movedPairLine = lr.firstLine;
-            }
-            break;
-        }
-    }
 }
 
 } // namespace detail

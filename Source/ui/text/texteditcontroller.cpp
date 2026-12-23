@@ -777,6 +777,58 @@ void TextEditController::maybeClearAlignForCompare()
     preserveManualAlignmentsOnNextCompare_ = false;
 }
 
+bool TextEditController::shiftManualAlignmentsForEdit(bool rightSide, quint64 startLine, int lineDelta)
+{
+    if (manualAlignments_.isEmpty() || lineDelta == 0 || startLine == 0) return false;
+    const auto shiftSpan = [startLine, lineDelta](quint64& first, quint64& last) -> bool {
+        if (first == 0 || last == 0) return true;
+        if (lineDelta > 0) {
+            const quint64 d = static_cast<quint64>(lineDelta);
+            if (startLine <= first) { first += d; last += d; }
+            else if (startLine <= last) { last += d; }
+            return true;
+        }
+        const quint64 removed = static_cast<quint64>(-lineDelta);
+        const quint64 delStart = startLine;
+        const quint64 delEnd = startLine + removed - 1;
+        if (delEnd < first) {
+            first -= removed;
+            last -= removed;
+            return true;
+        }
+        if (delStart > last) return true;
+        if (delStart <= first && delEnd >= last) return false;
+        const quint64 newFirst = (delStart < first) ? delStart : first;
+        const quint64 overlapStart = (std::max)(delStart, first);
+        const quint64 overlapEnd = (std::min)(delEnd, last);
+        const quint64 overlapLen = overlapEnd - overlapStart + 1;
+        const quint64 newLen = (last - first + 1) - overlapLen;
+        if (newLen == 0) return false;
+        first = newFirst;
+        last = newFirst + newLen - 1;
+        return true;
+    };
+    QVector<TextManualAlignment> updated;
+    updated.reserve(manualAlignments_.size());
+    bool changed = false;
+    for (TextManualAlignment a : manualAlignments_) {
+        const TextManualAlignment orig = a;
+        bool keep = true;
+        if (!rightSide && a.firstLineA != 0) keep = shiftSpan(a.firstLineA, a.lastLineA);
+        if (keep && rightSide && a.firstLineB != 0) keep = shiftSpan(a.firstLineB, a.lastLineB);
+        if (keep) {
+            if (!(a == orig)) changed = true;
+            updated.append(a);
+        } else {
+            changed = true;
+        }
+    }
+    if (!changed) return false;
+    manualAlignments_ = updated;
+    markAlign();
+    return true;
+}
+
 void TextEditController::markAlign() const
 {
     QSet<quint64> leftLines, rightLines;

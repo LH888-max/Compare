@@ -125,6 +125,23 @@ void TextVisualHighlighter::invalidateInlineDiffCache()
     inlineDiffCache_.clear();
 }
 
+void TextVisualHighlighter::invalidateInlineDiffRange(int startRow, int oldEnd, int newEnd)
+{
+    if (inlineDiffCache_.isEmpty()) return;
+    const int delta = newEnd - oldEnd;
+    QHash<int, textcompare::InlineDifference> shifted;
+    shifted.reserve(inlineDiffCache_.size());
+    for (auto it = inlineDiffCache_.constBegin(); it != inlineDiffCache_.constEnd(); ++it) {
+        const int key = it.key();
+        if (key < startRow) {
+            shifted.insert(key, it.value());
+        } else if (key >= oldEnd) {
+            shifted.insert(key + delta, it.value());
+        }
+    }
+    inlineDiffCache_ = std::move(shifted);
+}
+
 int TextVisualHighlighter::inlineSegmentCount() const
 {
     return qMax(currentInlineDiff_.rangesA.size(), currentInlineDiff_.rangesB.size());
@@ -374,16 +391,35 @@ void TextVisualHighlighter::setLineDetails(int row,
     w_.rightLineDetailLabel->setToolTip(showAlignment ? tip : textsessioncodec::clipTooltipText(text("B 行 %1：%2").arg(textsessioncodec::lineText(diff.lineB), showHex ? rightVal : rightText)));
 
     if (w_.detailAlignView) {
-        const QString dl = textsessioncodec::clipDetailLine(leftText);
-        const QString dr = textsessioncodec::clipDetailLine(rightText);
-        const QString movedTag = diff.moved ? text("[已移动↔L%1] ").arg(diff.movedPairLine) : QString();
-        const QString pA = movedTag + text("A %1 | ").arg(textsessioncodec::lineText(diff.lineA));
-        const QString pB = movedTag + text("B %1 | ").arg(textsessioncodec::lineText(diff.lineB));
+        const bool movedWithEdit = diff.moved && diff.movedModified && diff.movedPairLine > 0 && previewLoaded;
+        QString detailLeft = leftText;
+        QString detailRight = rightText;
+        quint64 displayLineA = diff.lineA;
+        quint64 displayLineB = diff.lineB;
+        if (movedWithEdit) {
+            if (diff.kind == textcompare::LeftOnly) {
+                const int peerBlk = w_.rightPreview->blockForSourceLine(diff.movedPairLine);
+                const QTextBlock pb = w_.rightPreview->document()->findBlockByNumber(peerBlk);
+                if (pb.isValid()) { detailRight = pb.text(); displayLineB = diff.movedPairLine; }
+            } else if (diff.kind == textcompare::RightOnly) {
+                const int peerBlk = w_.leftPreview->blockForSourceLine(diff.movedPairLine);
+                const QTextBlock pb = w_.leftPreview->document()->findBlockByNumber(peerBlk);
+                if (pb.isValid()) { detailLeft = pb.text(); displayLineA = diff.movedPairLine; }
+            }
+        }
+        const QString dl = textsessioncodec::clipDetailLine(detailLeft);
+        const QString dr = textsessioncodec::clipDetailLine(detailRight);
+        const QString movedTag = !diff.moved ? QString()
+            : (diff.movedModified
+               ? text("[移动并修改 #%1↔L%2] ").arg(diff.movedBlockId).arg(diff.movedPairLine)
+               : text("[已移动 #%1↔L%2] ").arg(diff.movedBlockId).arg(diff.movedPairLine));
+        const QString pA = (diff.kind == textcompare::LeftOnly ? movedTag : QString()) + text("A %1 | ").arg(textsessioncodec::lineText(displayLineA));
+        const QString pB = (diff.kind == textcompare::RightOnly ? movedTag : QString()) + text("B %1 | ").arg(textsessioncodec::lineText(displayLineB));
         w_.detailAlignView->setPlainText(
-            pA + (diff.lineA == 0 ? text("<缺失>") : dl) + QLatin1Char('\n')
-            + pB + (diff.lineB == 0 ? text("<缺失>") : dr));
+            pA + (displayLineA == 0 ? text("<缺失>") : dl) + QLatin1Char('\n')
+            + pB + (displayLineB == 0 ? text("<缺失>") : dr));
         QList<QTextEdit::ExtraSelection> sels;
-        if (diff.lineA > 0 && diff.lineB > 0) {
+        if (displayLineA > 0 && displayLineB > 0) {
             const auto raw = textcompare::compareInlineText(dl, dr, options);
             const auto inl = diff.minor ? raw : textcompare::filterInlineByUnimportantRules(dl, dr, raw, options.ignorePatterns);
             const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
@@ -478,8 +514,10 @@ void TextVisualHighlighter::applyDifferenceHighlights(
     const QColor leftOnlyBg = apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
     const QColor rightOnlyBg = apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark);
     const QColor minorBg = apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, dark);
+    const QColor movedBg = apptheme::diffColor(apptheme::DiffColorRole::Moved, dark);
     const QBrush hatchBrush = apptheme::missingHatchBrush(dark);
     const auto lineBgForDiff = [&](const textcompare::TextDifference& d) -> QColor {
+        if (d.moved) return movedBg;
         if (d.minor) return minorBg;
         if (d.kind == textcompare::LeftOnly) return leftOnlyBg;
         if (d.kind == textcompare::RightOnly) return rightOnlyBg;
@@ -547,7 +585,36 @@ void TextVisualHighlighter::applyDifferenceHighlights(
                 addLineSel(w_.leftPreview, bA, bg, fg, d.lineA == 0, &leftSels);
                 addLineSel(w_.rightPreview, bB, bg, fg, d.lineB == 0, &rightSels);
             }
-            if (d.kind != textcompare::Modified) continue;
+            if (d.kind != textcompare::Modified) {
+                if (d.moved && d.movedModified && d.movedPairLine > 0) {
+                    const bool isCurMoved = (i == row);
+                    const bool inVisMoved = (hasVisA && bA >= visFA - 4 && bA <= visLA + 4)
+                        || (hasVisB && bB >= visFB - 4 && bB <= visLB + 4);
+                    if ((isCurMoved || (inVisMoved && inlineHighlightedRows < kMaxVisibleInlineRows))
+                        && (!dup || isCurMoved)) {
+                        const bool isLeftMoved = (d.kind == textcompare::LeftOnly);
+                        TextPreviewEdit* srcEdit = isLeftMoved ? w_.leftPreview : w_.rightPreview;
+                        TextPreviewEdit* dstEdit = isLeftMoved ? w_.rightPreview : w_.leftPreview;
+                        const QTextBlock srcBlk = srcEdit->document()->findBlockByNumber(isLeftMoved ? bA : bB);
+                        const QTextBlock dstBlk = dstEdit->document()->findBlockByNumber(dstEdit->blockForSourceLine(d.movedPairLine));
+                        if (srcBlk.isValid() && dstBlk.isValid()
+                            && srcBlk.text().size() <= 16384 && dstBlk.text().size() <= 16384) {
+                            const auto raw = textcompare::compareInlineText(
+                                isLeftMoved ? srcBlk.text() : dstBlk.text(),
+                                isLeftMoved ? dstBlk.text() : srcBlk.text(), options);
+                            const auto& ranges = isLeftMoved ? raw.rangesA : raw.rangesB;
+                            if (!ranges.isEmpty()) {
+                                addInlineRanges(srcEdit, srcBlk, ranges,
+                                                highContrastInlineBg(false, dark),
+                                                highContrastInlineFg(false, dark), -1,
+                                                isLeftMoved ? &leftSels : &rightSels);
+                                ++inlineHighlightedRows;
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
             const bool isCur = (i == row);
             if (dup && !isCur) continue;
             const bool inVisA = hasVisA && bA >= visFA - 4 && bA <= visLA + 4;
@@ -779,7 +846,6 @@ void TextVisualHighlighter::populateAlignedPreview(
     const QString& displayRight,
     const QVector<textcompare::TextDifference>& differences,
     bool maxDifferencesReached,
-    const QVector<TextManualAlignment>& manualAlignments,
     QVector<int>* blockA,
     QVector<int>* blockB)
 {
@@ -799,7 +865,7 @@ void TextVisualHighlighter::populateAlignedPreview(
             mB = qMax(mB, d.lineB);
         }
         AlignedTextPreview aligned = textsessioncodec::alignTextPreview(displayLeft, displayRight, uniq);
-        if (aligned.valid && (manualAlignments.isEmpty() || textsessioncodec::applyManualAlignments(&aligned, manualAlignments))) {
+        if (aligned.valid) {
             w_.leftPreview->setPlainText(aligned.textA);
             w_.rightPreview->setPlainText(aligned.textB);
             w_.leftPreview->setSourceLines(aligned.linesA);

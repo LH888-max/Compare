@@ -149,7 +149,8 @@ enum class DiffColorRole {
     LeftOnly = 2,
     RightOnly = 3,
     Conflict = 4,
-    MinorDiff = 5
+    MinorDiff = 5,
+    Moved = 6
 };
 
 QColor defaultDiffColor(DiffColorRole role, bool dark);

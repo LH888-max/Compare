@@ -1023,6 +1023,52 @@ int main(int argc, char* argv[])
                              && rLbl && rLbl->text() == QString::fromUtf8("右侧"),
                              "session restore must auto-run 3-way merge and display full Chinese Left/Base/Right labels");
         restoredDlg.hide();
+
+        // 8. v7.7.0-4: Intra-line smart auto-merge UI summary, purple gutter badge & 1-click rollback + Ctrl+Z
+        {
+            const QString smB = directory.filePath(QStringLiteral("ui-smart-base.cpp"));
+            const QString smL = directory.filePath(QStringLiteral("ui-smart-left.cpp"));
+            const QString smR = directory.filePath(QStringLiteral("ui-smart-right.cpp"));
+            failures += !require(
+                writeFile(smB, "hdr\nint calc(int a, int b) // old\ntail\n")
+                && writeFile(smL, "hdr\ndouble calc(int a, int b) // old\ntail\n")
+                && writeFile(smR, "hdr\nint calc(int a, int b) // new\ntail\n"),
+                "v7.7.0-4 smart merge UI fixtures should be written");
+            TextMergeDialog smDlg(smB, smL, smR);
+            smDlg.resize(960, 640);
+            smDlg.show();
+            app.processEvents();
+            smDlg.startMerge();
+            timer.restart();
+            while (timer.elapsed() < 5000 && smDlg.busy()) {
+                app.processEvents();
+                QThread::msleep(5);
+            }
+            auto* smOut = qobject_cast<MergeCodeEdit*>(
+                smDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit")));
+            auto* smSummary = smDlg.findChild<QLabel*>(QStringLiteral("mergeSummaryLabel"));
+            failures += !require(smOut
+                                     && smOut->toPlainText() == QStringLiteral("hdr\ndouble calc(int a, int b) // new\ntail\n")
+                                     && smSummary && smSummary->text().contains(QStringLiteral("智能合并 1"))
+                                     && smSummary->text().contains(QStringLiteral("零冲突")),
+                                 "UI must show clean smart intra-line auto-merge with summary count");
+            // 1-click rollback on gutter Left col switches smart-merged line back to Left side; Ctrl+Z restores smart result
+            const QRect leftCell = smOut ? smOut->sourceBarCellRect(1, 0) : QRect();
+            if (leftCell.isValid()) {
+                const QPoint pt = leftCell.center();
+                QMouseEvent press(QEvent::MouseButtonPress, pt, smOut->gutterWidget()->mapToGlobal(pt),
+                                  Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(smOut->gutterWidget(), &press);
+                app.processEvents();
+            }
+            failures += !require(smOut && smOut->toPlainText() == QStringLiteral("hdr\ndouble calc(int a, int b) // old\ntail\n"),
+                                 "clicking Left gutter on an AutoMerged line must roll back to Left side");
+            if (smOut) smOut->undo();
+            app.processEvents();
+            failures += !require(smOut && smOut->toPlainText() == QStringLiteral("hdr\ndouble calc(int a, int b) // new\ntail\n"),
+                                 "Ctrl+Z after rolling back AutoMerged line must restore smart merged output");
+            smDlg.hide();
+        }
     }
 
     if (failures == 0) std::cout << "All text merge dialog tests passed" << std::endl;

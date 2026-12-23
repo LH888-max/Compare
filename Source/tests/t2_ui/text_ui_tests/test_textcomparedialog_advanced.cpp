@@ -587,6 +587,182 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
             }
             infoDlg.hide();
         }
+
+        // v7.7.0-1: Move Detection 2.0 UI highlight + detail tag + jump-to-moved-pair action
+        {
+            const QString mvL = directory.filePath(QStringLiteral("move_ui_left.cpp"));
+            const QString mvR = directory.filePath(QStringLiteral("move_ui_right.cpp"));
+            writeFile(mvL, QByteArray(
+                          "header_anchor()\n"
+                          "int calcMovedSum(int alpha, int beta) {\n"
+                          "    int sum = alpha + beta;\n"
+                          "    if (sum < 0) return 0;\n"
+                          "    return sum;\n"
+                          "}\n"
+                          "mid_anchor_1()\n"
+                          "mid_anchor_2()\n"
+                          "mid_anchor_3()\n"
+                          "mid_anchor_4()\n"
+                          "mid_anchor_5()\n"
+                          "mid_anchor_6()\n"
+                          "mid_anchor_7()\n"
+                          "footer_anchor()\n"));
+            writeFile(mvR, QByteArray(
+                          "header_anchor()\n"
+                          "mid_anchor_1()\n"
+                          "mid_anchor_2()\n"
+                          "mid_anchor_3()\n"
+                          "mid_anchor_4()\n"
+                          "mid_anchor_5()\n"
+                          "mid_anchor_6()\n"
+                          "mid_anchor_7()\n"
+                          "int calcMovedSum(int alpha, int beta) {\n"
+                          "    int sum = alpha + beta + 1;\n"
+                          "    if (sum < 0) return 0;\n"
+                          "    return sum;\n"
+                          "}\n"
+                          "footer_anchor()\n"));
+            TextCompareDialog mvDlg(mvL, mvR);
+            mvDlg.resize(1280, 760);
+            mvDlg.show();
+            mvDlg.recompare();
+            failures += !require(QTest::qWaitFor([&mvDlg]() { return !mvDlg.isComparisonRunning(); }, 5000),
+                                 "Move Detection 2.0 UI comparison should finish");
+            app.processEvents();
+            auto* leftEd = mvDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+            auto* detailEd = mvDlg.findChild<QPlainTextEdit*>(QStringLiteral("textDetailAlignView"));
+            failures += !require(leftEd && detailEd,
+                                 "Move Detection 2.0 UI must expose left preview and detail align view");
+            if (leftEd && detailEd) {
+                const bool dark = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+                const QColor expectedMovedBg = apptheme::diffColor(apptheme::DiffColorRole::Moved, dark);
+                bool hasMovedSelection = false;
+                for (const QTextEdit::ExtraSelection& sel : leftEd->extraSelections()) {
+                    if (sel.format.background().color() == expectedMovedBg) {
+                        hasMovedSelection = true;
+                        break;
+                    }
+                }
+                failures += !require(hasMovedSelection,
+                                     "Moved lines in editor must use DiffColorRole::Moved background highlight");
+                const QString detailTxt = detailEd->toPlainText();
+                failures += !require(detailTxt.contains(QStringLiteral("#1"))
+                                         && (detailTxt.contains(QStringLiteral("已移动"))
+                                             || detailTxt.contains(QStringLiteral("移动并修改"))),
+                                     qPrintable(QStringLiteral("Detail view should show moved block tag (got=%1)").arg(detailTxt)));
+            }
+            mvDlg.hide();
+        }
+
+        // v7.7.0-2: Core Manual Align 2.0 coexists with live editing and auto-shifts anchor line numbers
+        {
+            const QString maL = directory.filePath(QStringLiteral("core_manual_align_left.txt"));
+            const QString maR = directory.filePath(QStringLiteral("core_manual_align_right.txt"));
+            writeFile(maL, QByteArray("hdr\nleft_target_old\ncommon_mid\ntail\n"));
+            writeFile(maR, QByteArray("hdr\nnoise_1\nnoise_2\nright_target_new\ncommon_mid\ntail\n"));
+            TextCompareDialog maDlg(maL, maR);
+            maDlg.resize(1280, 760);
+            maDlg.show();
+            maDlg.recompare();
+            failures += !require(QTest::qWaitFor([&maDlg]() { return !maDlg.isComparisonRunning(); }, 5000),
+                                 "Core Manual Align 2.0 UI comparison should finish");
+            app.processEvents();
+            TextManualAlignment pin;
+            pin.kind = TextManualAlignment::AlignLines;
+            pin.firstLineA = 2; pin.lastLineA = 2;
+            pin.firstLineB = 4; pin.lastLineB = 4;
+            maDlg.setManualAlignments({pin});
+            app.processEvents();
+            auto* leftEd = maDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+            auto* rightEd = maDlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+            failures += !require(leftEd && rightEd
+                                     && maDlg.manualAlignmentCount() == 1
+                                     && !leftEd->isReadOnly(),
+                                 "Manual alignment must stay compatible with live editing (editor remains writable)");
+            if (leftEd && rightEd) {
+                // Insert 2 lines at the top of the left editor -> anchor lineA (2..2) must shift to (4..4)
+                QTextCursor ins(leftEd->document()->firstBlock());
+                ins.insertText(QStringLiteral("prepended_1\nprepended_2\n"));
+                app.processEvents();
+                const auto shifted = maDlg.manualAlignments();
+                failures += !require(shifted.size() == 1
+                                         && shifted.first().firstLineA == 4
+                                         && shifted.first().lastLineA == 4
+                                         && shifted.first().firstLineB == 4,
+                                     qPrintable(QStringLiteral("Live edit above anchor must shift firstLineA 2->4 (got=%1)")
+                                                    .arg(shifted.isEmpty() ? 0 : shifted.first().firstLineA)));
+                // Audit P1 #5: pressing Enter at the END of aligned line 4 ("left_target_old") must NOT shift anchor 4 -> 5
+                const int alignedBlkIdx = exactBlock(leftEd, QStringLiteral("left_target_old"));
+                QTextBlock blk4 = leftEd->document()->findBlockByNumber(alignedBlkIdx);
+                QTextCursor endOf4(blk4);
+                endOf4.movePosition(QTextCursor::EndOfBlock);
+                endOf4.insertText(QStringLiteral("\nappended_after_anchor"));
+                app.processEvents();
+                const auto afterEndEnter = maDlg.manualAlignments();
+                failures += !require(alignedBlkIdx >= 0 && afterEndEnter.size() == 1 && afterEndEnter.first().firstLineA == 4,
+                                     qPrintable(QStringLiteral("P1 #5: Enter at end of aligned line 4 must keep anchor at line 4 (blk=%1, got=%2)")
+                                                    .arg(alignedBlkIdx)
+                                                    .arg(afterEndEnter.isEmpty() ? 0 : afterEndEnter.first().firstLineA)));
+            }
+            maDlg.hide();
+        }
+
+        // v7.7.0-3: Large-file (>300KB) live edit hits incremental local diff and preserves Qt Undo stack
+        {
+            const QString incL = directory.filePath(QStringLiteral("inc_large_left.txt"));
+            const QString incR = directory.filePath(QStringLiteral("inc_large_right.txt"));
+            QByteArray bigPayload;
+            bigPayload.reserve(360 * 1024);
+            for (int i = 0; i < 6000; ++i) {
+                bigPayload.append("record_line_");
+                bigPayload.append(QByteArray::number(i));
+                bigPayload.append("_payload_alpha_beta_gamma_delta_epsilon_0123456789\n");
+            }
+            writeFile(incL, bigPayload);
+            writeFile(incR, bigPayload);
+            TextCompareDialog incDlg(incL, incR);
+            incDlg.resize(1280, 760);
+            incDlg.show();
+            incDlg.recompare();
+            failures += !require(QTest::qWaitFor([&incDlg]() { return !incDlg.isComparisonRunning(); }, 8000),
+                                 "Large 360KB file comparison should finish");
+            app.processEvents();
+            auto* rEd = incDlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+            auto* stLbl = incDlg.findChild<QLabel*>(QStringLiteral("textComparisonState"));
+            auto* statusLbl = incDlg.findChild<QLabel*>(QStringLiteral("textStatus"));
+            auto* tbl = incDlg.findChild<QTableView*>(QStringLiteral("textResults"));
+            failures += !require(rEd && stLbl && statusLbl && tbl && !rEd->isReadOnly(),
+                                 "360KB file pair must enter auto live-edit mode");
+            if (rEd && stLbl && statusLbl && tbl) {
+                auto* reTimer = incDlg.findChild<QTimer*>(QStringLiteral("textInlineRecompareTimer"));
+                // Edit line 3000 in the middle of the 6000-line file
+                QTextCursor c(rEd->document()->findBlockByNumber(3000));
+                c.movePosition(QTextCursor::EndOfBlock);
+                c.insertText(QStringLiteral("_edited"));
+                QEventLoop incLoop;
+                QTimer incTimeout;
+                incTimeout.setSingleShot(true);
+                incTimeout.setInterval(3000);
+                QTimer incPoll;
+                incPoll.setInterval(20);
+                QObject::connect(&incTimeout, &QTimer::timeout, &incLoop, &QEventLoop::quit);
+                QObject::connect(&incPoll, &QTimer::timeout, &incLoop, [&]() {
+                    if (stLbl->text().contains(QStringLiteral("差异"))) incLoop.quit();
+                });
+                incTimeout.start();
+                incPoll.start();
+                incLoop.exec();
+                failures += !require(stLbl->text().contains(QStringLiteral("差异"))
+                                         && tbl->model()->rowCount() == 1,
+                                     qPrintable(QStringLiteral("Incremental local recompare on 360KB live edit must detect the new difference (state=%1, rows=%2, timerActive=%3)")
+                                                    .arg(stLbl->text())
+                                                    .arg(tbl->model()->rowCount())
+                                                    .arg(reTimer ? reTimer->isActive() : false)));
+                failures += !require(rEd->document()->isUndoAvailable(),
+                                     "Same-layout incremental live edit must preserve native Qt Undo stack");
+            }
+            incDlg.hide();
+        }
         rxDlg.hide();
     }
 }

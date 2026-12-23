@@ -20,7 +20,6 @@ class TextAlignController;
 class TextDiffGutter;
 class TextPreviewEdit;
 class TextSyntaxHighlighter;
-struct TextManualAlignment;
 
 struct TextVisualWidgets {
     TextPreviewEdit* leftPreview = nullptr;
@@ -66,6 +65,7 @@ public:
     void rehighlightAll();
 
     void invalidateInlineDiffCache();
+    void invalidateInlineDiffRange(int startRow, int oldEnd, int newEnd);
     void setOverviewUsesPreviewLines(bool usesPreviewLines) { overviewUsesPreviewLines_ = usesPreviewLines; }
     bool overviewUsesPreviewLines() const { return overviewUsesPreviewLines_; }
 
@@ -152,7 +152,6 @@ public:
                                 const QString& displayRight,
                                 const QVector<textcompare::TextDifference>& differences,
                                 bool maxDifferencesReached,
-                                const QVector<TextManualAlignment>& manualAlignments,
                                 QVector<int>* blockA,
                                 QVector<int>* blockB);
     void updateComparisonStatus(QLabel* iconLabel,

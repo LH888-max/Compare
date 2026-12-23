@@ -4,6 +4,27 @@
 
 ---
 
+## v7.7.0（2026-12-23 · 构建号 `20261223_194500` · Tag `v7.7.0`）
+
+> 主题：**算法深度版（代码块移动检测 2.0 + 核心层真·手工行对齐 2.0 + 32 MiB 实时编辑增量局部 Diff 引擎 + 三方合并块内智能消解 · 独立对抗审计 3 P0 / 6 P1 / 6 P2 清零 · 80,000 行局部编辑 7–10 ms · 全库 409 生产文件 `<= 1,200` 行 · `194/194` 头文件 `<= 300` 行且全量登记 · `22/22` 棘轮 `0/0` · `19/19` 自检 · `70/70` CTest · `4/4` QmlLint）**
+
+- **文本代码块移动检测 2.0（`Source/src/textmovedetect.{h,cpp}` + `ui/text/` + `ui/kit/`）**：
+  - 实现三阶段检测管线（Phase 1 精确子块提取 → Phase 1.5 相邻同向片段合并与边界扩展 → Phase 2 近似“移动并轻微修改”块 Myers 对齐 → 紧凑 `1..K` 顺序编号），修复跨函数单行改写导致的块断裂与编号跳号；
+  - 新增 `DiffColorRole::Moved` 独立淡紫/薰衣草语义色（浅色 `#F2ECFF` / 深色 `#382C4E`，WCAG ≥ 4.5:1），接通 `configbundle`、`SettingsDialog` 调色盘、文本双栏着色、中央沟槽 `↕#N`、真实移动侧右键跳转与 HTML 报告 2.0。
+- **核心层真·手工强制行对齐 2.0（`Source/src/textcomparer.{h,cpp}` + `ui/text/`）**：
+  - 将 `ManualAlignment` 与冲突校验下沉核心层单一真源，移除旧版 UI 假补空行逻辑 `applyManualAlignments()`；新增 `detail::compareSegmentRange()` 实现锚点/隔离点真分段独立 Diff；
+  - 打通手工对齐与对齐态实时编辑共存（编辑与 `Ctrl+Z` 撤销/重做自动联动平移锚点行号），修复 `TextPreviewEdit` 占位空行点击被光标吸附回弹问题。
+- **大文件实时编辑增量局部 Diff 引擎（`Source/src/textincrementaldiff.{h,cpp}` + `test_textincrementaldiff`）**：
+  - 新增有状态 `IncrementalDiffSession` 按锚定编辑窗口局部重算 Diff 与移动块，自动重比上限由 4 MiB 跃升至 **32 MiB**，保留完整 Qt `Ctrl+Z` 撤销栈与未改动区词级差异缓存；
+  - 120 步随机差异模糊测试 100% 等价于全量 `compareTextContents`，覆盖跨行 `/*` 词法变更、CRLF/EOF 边界与选项回退，实测 80,000 行（~10 MiB）单行编辑增量重算 **7–10 ms**。
+- **三方合并块内智能消解（`Source/src/textmerger_resolve.{h,cpp}` + `textmerger.cpp` + `ui/text/` + `commandline.cpp`）**：
+  - 实现 L1 `zdiff3` 公共前后缀与块内锚点拆分（带跨行词法状态）、L2 严格非重叠词元级同行三方合并（任一侧触及引号/转义/注释定界符或 EOL 分歧保守回退冲突，零误合并）、L3 可选空白让步（默认关）；
+  - 新增 `SectionSource::AutoMerged`、`autoMergedCount`（含 CLI JSON）、`resolutionNote`、输出窗格紫蓝归属条、汇总计数 `"· 智能合并 N"`、沟槽右键消解说明与一键回退（手改转 `Manual`，`Ctrl+Z` 还原 `AutoMerged`）。
+- **独立对抗审计与门禁实证**：
+  - 清零 3 P0 / 6 P1 / 6 P2 全部缺陷并固化回归单测；`gate.ps1 -Mode Full -OffscreenTests`（`70/70` CTest、`4/4` QmlLint、`Tests_QtAssertion_Floor=3325`、`Tests_RequireAssertion_Floor=2412`）、双项核心 `RevertCheck`（`8/0`）、4 项 T1 ASan 与 `_real_samples/` 全量（`27/27` 脏样本 + `58/58` 工作流对，`0` 失败）全绿。
+
+---
+
 ## v7.6.0（2026-12-23 · 构建号 `20261223_113000` · Tag `v7.6.0`）
 
 > 主题：**全软件可点击表面深度 Apple 视觉与交互收口（`AppleProxyStyle` 原生级弹出菜单 + Win11 DWM 弹窗圆角 + Plan A 扁平主页菜单 + 全仓去 Win95 助记符/双箭头 + 深色纯白主按钮与 Apple 日历 + 40 项实窗交互硬断言与 90 张浅/深双主题对抗审计 0 P0 / 0 P1 · 全仓 403 生产文件 `<= 1,200` 行 · `191/191` 头文件 `<= 300` 行且全量登记 · `22/22` 棘轮 `0/0` · `19/19` 自检 · `63/63` CTest · `4/4` QmlLint）**

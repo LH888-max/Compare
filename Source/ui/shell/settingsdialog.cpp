@@ -299,7 +299,8 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         {apptheme::DiffColorRole::LeftOnly, text("仅左侧 / 左侧较新")},
         {apptheme::DiffColorRole::RightOnly, text("仅右侧 / 右侧较新")},
         {apptheme::DiffColorRole::Conflict, text("冲突项")},
-        {apptheme::DiffColorRole::MinorDiff, text("次要差异")}
+        {apptheme::DiffColorRole::MinorDiff, text("次要差异")},
+        {apptheme::DiffColorRole::Moved, text("移动代码块")}
     };
     for (int i = 0; i < paletteRoles.size(); ++i) {
         pendingDiffColorsLight_.append(apptheme::diffColor(paletteRoles.at(i).first, false));
@@ -937,7 +938,8 @@ void SettingsDialog::savePaletteAndShortcuts()
         apptheme::DiffColorRole::LeftOnly,
         apptheme::DiffColorRole::RightOnly,
         apptheme::DiffColorRole::Conflict,
-        apptheme::DiffColorRole::MinorDiff
+        apptheme::DiffColorRole::MinorDiff,
+        apptheme::DiffColorRole::Moved
     };
     if (paletteDirtyLight_) {
         for (int i = 0; i < roles.size() && i < pendingDiffColorsLight_.size(); ++i) {
@@ -993,7 +995,8 @@ void SettingsDialog::reloadFromPreferences()
         apptheme::DiffColorRole::LeftOnly,
         apptheme::DiffColorRole::RightOnly,
         apptheme::DiffColorRole::Conflict,
-        apptheme::DiffColorRole::MinorDiff
+        apptheme::DiffColorRole::MinorDiff,
+        apptheme::DiffColorRole::Moved
     };
     for (int i = 0; i < roles.size() && i < pendingDiffColorsLight_.size(); ++i) {
         pendingDiffColorsLight_[i] = apptheme::diffColor(roles.at(i), false);

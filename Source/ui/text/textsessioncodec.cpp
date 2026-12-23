@@ -46,27 +46,6 @@ QByteArray metadataSample(const QString& path)
     return file.read(64 * 1024);
 }
 
-int sourceLineIndex(const QVector<quint64>& lines, quint64 sourceLine)
-{
-    return sourceLine == 0 ? -1 : lines.indexOf(sourceLine);
-}
-
-void addAlignGaps(AlignedTextPreview* preview, bool leftSide, int index, int count)
-{
-    if (!preview || count <= 0 || index < 0) return;
-    QStringList& display = leftSide ? preview->displayA : preview->displayB;
-    QVector<quint64>& lines = leftSide ? preview->linesA : preview->linesB;
-    QVector<int>& blocks = leftSide ? preview->differenceBlocksA : preview->differenceBlocksB;
-    index = (std::min)(index, static_cast<int>(display.size()));
-    for (int gap = 0; gap < count; ++gap) {
-        display.insert(index, QString());
-        lines.insert(index, 0);
-    }
-    for (int& block : blocks) {
-        if (block >= index) block += count;
-    }
-}
-
 #ifdef Q_OS_WIN
 void setDwmColor(QWidget* widget, DWORD attribute, COLORREF color)
 {
@@ -325,67 +304,10 @@ AlignedTextPreview alignTextPreview(const QString& textA,
     return result;
 }
 
-bool applyManualAlignments(AlignedTextPreview* preview,
-                           const QVector<TextManualAlignment>& alignments)
-{
-    if (!preview || !preview->valid) return false;
-    for (const TextManualAlignment& alignment : alignments) {
-        if (alignment.kind == TextManualAlignment::AlignLines) {
-            const int startA = sourceLineIndex(preview->linesA, alignment.firstLineA);
-            const int startB = sourceLineIndex(preview->linesB, alignment.firstLineB);
-            if (startA < 0 || startB < 0) return false;
-            if (startA < startB) addAlignGaps(preview, true, startA, startB - startA);
-            else if (startB < startA) addAlignGaps(preview, false, startB, startA - startB);
-            const int endA = sourceLineIndex(preview->linesA, alignment.lastLineA);
-            const int endB = sourceLineIndex(preview->linesB, alignment.lastLineB);
-            if (endA < 0 || endB < 0) return false;
-            const int resumeA = endA + 1;
-            const int resumeB = endB + 1;
-            if (resumeA < resumeB) addAlignGaps(preview, true, resumeA, resumeB - resumeA);
-            else if (resumeB < resumeA) addAlignGaps(preview, false, resumeB, resumeA - resumeB);
-            continue;
-        }
-        const bool isolateLeft = alignment.kind == TextManualAlignment::IsolateLeftLines;
-        const QVector<quint64>& selectedLines = isolateLeft ? preview->linesA : preview->linesB;
-        const int first = sourceLineIndex(selectedLines, isolateLeft ? alignment.firstLineA : alignment.firstLineB);
-        const int last = sourceLineIndex(selectedLines, isolateLeft ? alignment.lastLineA : alignment.lastLineB);
-        if (first < 0 || last < first) return false;
-        const int span = last - first + 1;
-        addAlignGaps(preview, !isolateLeft, first, span);
-        addAlignGaps(preview, isolateLeft, last + 1, span);
-    }
-    while (preview->displayA.size() < preview->displayB.size()) {
-        addAlignGaps(preview, true, preview->displayA.size(), 1);
-    }
-    while (preview->displayB.size() < preview->displayA.size()) {
-        addAlignGaps(preview, false, preview->displayB.size(), 1);
-    }
-    preview->textA = preview->displayA.join(QLatin1Char('\n'));
-    preview->textB = preview->displayB.join(QLatin1Char('\n'));
-    return preview->linesA.size() == preview->linesB.size();
-}
-
 bool manualAlignmentConflicts(const QVector<TextManualAlignment>& existingList,
                               const TextManualAlignment& alignment)
 {
-    const auto overlaps = [](quint64 fA, quint64 lA, quint64 fB, quint64 lB) {
-        return fA != 0 && fB != 0 && fA <= lB && fB <= lA;
-    };
-    for (const TextManualAlignment& existing : existingList) {
-        if (overlaps(alignment.firstLineA, alignment.lastLineA, existing.firstLineA, existing.lastLineA)
-            || overlaps(alignment.firstLineB, alignment.lastLineB, existing.firstLineB, existing.lastLineB)) {
-            return true;
-        }
-        if (alignment.kind == TextManualAlignment::AlignLines
-            && existing.kind == TextManualAlignment::AlignLines) {
-            const bool beforeA = alignment.lastLineA < existing.firstLineA;
-            const bool beforeB = alignment.lastLineB < existing.firstLineB;
-            const bool afterA = alignment.firstLineA > existing.lastLineA;
-            const bool afterB = alignment.firstLineB > existing.lastLineB;
-            if ((beforeA && !beforeB) || (afterA && !afterB)) return true;
-        }
-    }
-    return false;
+    return textcompare::manualAlignmentConflicts(existingList, alignment);
 }
 
 void applyDwmCaption(QWidget* widget)
@@ -513,7 +435,7 @@ bool parseWorkflowState(const QJsonObject& state,
         const QString trimmed = part.trimmed();
         if (!trimmed.isEmpty()) s.options.replacementRules.append(trimmed);
     }
-    s.options.detectMovedBlocks = state.value(QStringLiteral("textDetectMovedBlocks")).toBool(false);
+    s.options.detectMovedBlocks = state.value(QStringLiteral("textDetectMovedBlocks")).toBool(textcompare::TextCompareOptions().detectMovedBlocks);
     if (state.value(QStringLiteral("textAlignMode")).isString()) {
         s.options.alignMode = textcompare::parseAlignMode(state.value(QStringLiteral("textAlignMode")).toString());
     }

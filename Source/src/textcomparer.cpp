@@ -1,5 +1,6 @@
 #include "textcomparer.h"
 #include "textcomparer_internal.h"
+#include "textmovedetect.h"
 #include "textcodec.h"
 #include "textlexer.h"
 
@@ -9,6 +10,7 @@
 #include <QIODevice>
 #include <QRegularExpression>
 
+#include <algorithm>
 #include <deque>
 #include <limits>
 #include <utility>
@@ -19,7 +21,6 @@ using detail::AlignPair;
 using detail::CompiledReplacement;
 using detail::SegmentReader;
 using detail::TextSegment;
-using detail::annotateMovedBlocks;
 using detail::closenessPairs;
 using detail::compileIgnorePatterns;
 using detail::compileReplacementRules;
@@ -43,6 +44,8 @@ TextDifference::TextDifference()
       offsetB(0),
       minor(false),
       moved(false),
+      movedModified(false),
+      movedBlockId(0),
       movedPairLine(0)
 {
 }
@@ -171,6 +174,200 @@ QString alignModeLabel(AlignMode mode)
     }
     return text("标准对齐");
 }
+
+bool manualAlignmentConflicts(const QVector<ManualAlignment>& existingList,
+                              const ManualAlignment& alignment)
+{
+    const auto overlaps = [](quint64 fA, quint64 lA, quint64 fB, quint64 lB) {
+        return fA != 0 && fB != 0 && fA <= lB && fB <= lA;
+    };
+    for (const ManualAlignment& existing : existingList) {
+        if (overlaps(alignment.firstLineA, alignment.lastLineA, existing.firstLineA, existing.lastLineA)
+            || overlaps(alignment.firstLineB, alignment.lastLineB, existing.firstLineB, existing.lastLineB)) {
+            return true;
+        }
+        if (alignment.kind == ManualAlignment::AlignLines
+            && existing.kind == ManualAlignment::AlignLines) {
+            const bool beforeA = alignment.lastLineA < existing.firstLineA;
+            const bool beforeB = alignment.lastLineB < existing.firstLineB;
+            const bool afterA = alignment.firstLineA > existing.lastLineA;
+            const bool afterB = alignment.firstLineB > existing.lastLineB;
+            if ((beforeA && !beforeB) || (afterA && !afterB)) return true;
+        }
+    }
+    return false;
+}
+
+namespace detail {
+
+void compareSegmentRange(const QVector<TextSegment>& left,
+                         int a0,
+                         int a1,
+                         const QVector<TextSegment>& right,
+                         int b0,
+                         int b1,
+                         const QVector<bool>* isolatedA,
+                         const QVector<bool>* isolatedB,
+                         const TextCompareOptions& options,
+                         const CancelCallback& shouldCancel,
+                         const std::function<bool()>& shouldStopEarly,
+                         bool* canceled,
+                         const DifferenceEmitter& emitDiff)
+{
+    if (canceled) *canceled = false;
+    if (a0 >= a1 && b0 >= b1) return;
+
+    const auto isIsoA = [&](int idx) {
+        return isolatedA && idx >= 0 && idx < isolatedA->size() && isolatedA->at(idx);
+    };
+    const auto isIsoB = [&](int idx) {
+        return isolatedB && idx >= 0 && idx < isolatedB->size() && isolatedB->at(idx);
+    };
+
+    const auto emitPlainGap = [&](int ga0, int ga1, int gb0, int gb1,
+                                  quint64 nextLineA, quint64 nextLineB) {
+        if (options.neverAlignDiffs) {
+            const quint64 gapStartB = gb0 < right.size() ? right.at(gb0).lineNumber : nextLineB;
+            for (int i = ga0; i < ga1; ++i) emitDiff(LeftOnly, &left.at(i), 0, 0, gapStartB, false);
+            for (int j = gb0; j < gb1; ++j) emitDiff(RightOnly, 0, &right.at(j), nextLineA, 0, false);
+            return;
+        }
+        const int lenA = ga1 - ga0;
+        const int lenB = gb1 - gb0;
+        const int paired = qMin(lenA, lenB);
+        for (int k = 0; k < paired; ++k) emitDiff(Modified, &left.at(ga0 + k), &right.at(gb0 + k), 0, 0, false);
+        for (int k = paired; k < lenA; ++k) emitDiff(LeftOnly, &left.at(ga0 + k), 0, 0, nextLineB, false);
+        for (int k = paired; k < lenB; ++k) emitDiff(RightOnly, 0, &right.at(gb0 + k), nextLineA, 0, false);
+    };
+
+    const auto emitFreeGap = [&](int ga0, int ga1, int gb0, int gb1) {
+        if (ga0 >= ga1 && gb0 >= gb1) return;
+        const quint64 nextLineA = ga1 < left.size() ? left.at(ga1).lineNumber : 0;
+        const quint64 nextLineB = gb1 < right.size() ? right.at(gb1).lineNumber : 0;
+        const int lenA = ga1 - ga0;
+        const int lenB = gb1 - gb0;
+        if (!options.neverAlignDiffs
+            && options.alignMode == AlignMode::Standard
+            && options.useCloseness
+            && lenA > 0 && lenB > 0
+            && (lenA > 1 || lenB > 1)
+            && static_cast<qint64>(lenA) * static_cast<qint64>(lenB) <= 4096) {
+            const QVector<AlignPair> close = closenessPairs(left, ga0, ga1, right, gb0, gb1);
+            if (!close.isEmpty()) {
+                int subA = ga0;
+                int subB = gb0;
+                for (const AlignPair& pair : close) {
+                    const quint64 subNextA = left.at(pair.a).lineNumber;
+                    const quint64 subNextB = right.at(pair.b).lineNumber;
+                    emitPlainGap(subA, pair.a, subB, pair.b, subNextA, subNextB);
+                    emitDiff(Modified, &left.at(pair.a), &right.at(pair.b), 0, 0, false);
+                    subA = pair.a + 1;
+                    subB = pair.b + 1;
+                }
+                emitPlainGap(subA, ga1, subB, gb1, nextLineA, nextLineB);
+                return;
+            }
+        }
+        emitPlainGap(ga0, ga1, gb0, gb1, nextLineA, nextLineB);
+    };
+
+    bool hasIsoInRange = false;
+    if (isolatedA) {
+        for (int i = a0; i < a1; ++i) { if (isIsoA(i)) { hasIsoInRange = true; break; } }
+    }
+    if (!hasIsoInRange && isolatedB) {
+        for (int j = b0; j < b1; ++j) { if (isIsoB(j)) { hasIsoInRange = true; break; } }
+    }
+
+    const auto emitGap = [&](int ga0, int ga1, int gb0, int gb1) {
+        if (!hasIsoInRange) {
+            emitFreeGap(ga0, ga1, gb0, gb1);
+            return;
+        }
+        int pa = ga0;
+        int pb = gb0;
+        while (pa < ga1 || pb < gb1) {
+            if (pb < gb1 && isIsoB(pb)) {
+                const quint64 insA = pa < left.size() ? left.at(pa).lineNumber : 0;
+                while (pb < gb1 && isIsoB(pb)) {
+                    emitDiff(RightOnly, 0, &right.at(pb), insA, 0, false);
+                    ++pb;
+                }
+                continue;
+            }
+            if (pa < ga1 && isIsoA(pa)) {
+                const quint64 insB = pb < right.size() ? right.at(pb).lineNumber : 0;
+                while (pa < ga1 && isIsoA(pa)) {
+                    emitDiff(LeftOnly, &left.at(pa), 0, 0, insB, false);
+                    ++pa;
+                }
+                continue;
+            }
+            int na = pa;
+            while (na < ga1 && !isIsoA(na)) ++na;
+            int nb = pb;
+            while (nb < gb1 && !isIsoB(nb)) ++nb;
+            emitFreeGap(pa, na, pb, nb);
+            pa = na;
+            pb = nb;
+        }
+    };
+
+    const int maxSteps = qBound(256, options.skewTolerance * 2, 100000);
+    QVector<AlignPair> matches;
+    bool localCanceled = false;
+    if (!hasIsoInRange) {
+        if (options.alignMode == AlignMode::Patience) {
+            patienceMatches(left, a0, a1, right, b0, b1, maxSteps, shouldCancel, &localCanceled, &matches);
+        } else {
+            myersMatches(left, a0, a1, right, b0, b1, maxSteps, shouldCancel, &localCanceled, &matches);
+        }
+    } else {
+        QVector<TextSegment> filtA;
+        QVector<int> mapA;
+        filtA.reserve(a1 - a0);
+        mapA.reserve(a1 - a0);
+        for (int i = a0; i < a1; ++i) {
+            if (!isIsoA(i)) { filtA.append(left.at(i)); mapA.append(i); }
+        }
+        QVector<TextSegment> filtB;
+        QVector<int> mapB;
+        filtB.reserve(b1 - b0);
+        mapB.reserve(b1 - b0);
+        for (int j = b0; j < b1; ++j) {
+            if (!isIsoB(j)) { filtB.append(right.at(j)); mapB.append(j); }
+        }
+        QVector<AlignPair> filtMatches;
+        if (options.alignMode == AlignMode::Patience) {
+            patienceMatches(filtA, 0, filtA.size(), filtB, 0, filtB.size(), maxSteps, shouldCancel, &localCanceled, &filtMatches);
+        } else {
+            myersMatches(filtA, 0, filtA.size(), filtB, 0, filtB.size(), maxSteps, shouldCancel, &localCanceled, &filtMatches);
+        }
+        matches.reserve(filtMatches.size());
+        for (const AlignPair& m : std::as_const(filtMatches)) {
+            matches.append(AlignPair{ mapA.at(m.a), mapB.at(m.b) });
+        }
+    }
+    if (localCanceled) {
+        if (canceled) *canceled = true;
+        return;
+    }
+
+    int curA = a0;
+    int curB = b0;
+    for (const AlignPair& m : std::as_const(matches)) {
+        emitGap(curA, m.a, curB, m.b);
+        if (!options.hideMinor && rawSegmentsDiffer(left.at(m.a), right.at(m.b), options)) {
+            emitDiff(Modified, &left.at(m.a), &right.at(m.b), 0, 0, true);
+        }
+        if (shouldStopEarly && shouldStopEarly()) return;
+        curA = m.a + 1;
+        curB = m.b + 1;
+    }
+    emitGap(curA, a1, curB, b1);
+}
+
+} // namespace detail
 
 static TextCompareResult compareTextReaders(SegmentReader& readerA,
                                             SegmentReader& readerB,
@@ -306,6 +503,9 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
             }
         }
         updateProgress(true);
+        if (!options.manualAlignments.isEmpty()) {
+            result.notice = text("当前为逐行不对齐模式，手动行对齐规则未生效。");
+        }
         result.equal = result.progress.differencesFound == 0;
         result.ok = true;
         return result;
@@ -363,101 +563,129 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
         }
         if (!overflowed) {
             updateProgress(true);
-            const int maxSteps = qBound(256, options.skewTolerance * 2, 100000);
-            bool canceled = false;
-            QVector<AlignPair> matches;
-            if (options.alignMode == AlignMode::Patience) {
-                patienceMatches(left, 0, left.size(), right, 0, right.size(),
-                                maxSteps, shouldCancel, &canceled, &matches);
-            } else {
-                myersMatches(left, 0, left.size(), right, 0, right.size(),
-                             maxSteps, shouldCancel, &canceled, &matches);
-            }
-            if (canceled) {
-                result.canceled = true;
-                updateProgress();
-                return result;
-            }
-
-            const auto emitPlainGap = [&](int ga0, int ga1, int gb0, int gb1,
-                                          quint64 nextLineA, quint64 nextLineB) {
-                if (options.neverAlignDiffs) {
-                    const quint64 gapStartB = gb0 < right.size()
-                        ? right.at(gb0).lineNumber : nextLineB;
-                    for (int i = ga0; i < ga1; ++i) {
-                        appendDifference(LeftOnly, &left.at(i), 0, 0, gapStartB);
+            QVector<ManualAlignment> alignAnchors;
+            QVector<bool> isolatedA;
+            QVector<bool> isolatedB;
+            int skippedManual = 0;
+            if (!options.manualAlignments.isEmpty()) {
+                QVector<ManualAlignment> accepted;
+                for (const ManualAlignment& a : options.manualAlignments) {
+                    bool validRange = false;
+                    if (a.kind == ManualAlignment::AlignLines) {
+                        validRange = (a.firstLineA >= 1 && a.lastLineA >= a.firstLineA
+                                      && a.lastLineA <= static_cast<quint64>(left.size())
+                                      && a.firstLineB >= 1 && a.lastLineB >= a.firstLineB
+                                      && a.lastLineB <= static_cast<quint64>(right.size()));
+                    } else if (a.kind == ManualAlignment::IsolateLeftLines) {
+                        validRange = (a.firstLineA >= 1 && a.lastLineA >= a.firstLineA
+                                      && a.lastLineA <= static_cast<quint64>(left.size()));
+                    } else if (a.kind == ManualAlignment::IsolateRightLines) {
+                        validRange = (a.firstLineB >= 1 && a.lastLineB >= a.firstLineB
+                                      && a.lastLineB <= static_cast<quint64>(right.size()));
                     }
-                    for (int j = gb0; j < gb1; ++j) {
-                        appendDifference(RightOnly, 0, &right.at(j), nextLineA, 0);
+                    if (!validRange || manualAlignmentConflicts(accepted, a)) {
+                        ++skippedManual;
+                        continue;
                     }
-                    return;
-                }
-                const int lenA = ga1 - ga0;
-                const int lenB = gb1 - gb0;
-                const int paired = qMin(lenA, lenB);
-                for (int k = 0; k < paired; ++k) {
-                    appendDifference(Modified, &left.at(ga0 + k), &right.at(gb0 + k), 0, 0);
-                }
-                for (int k = paired; k < lenA; ++k) {
-                    appendDifference(LeftOnly, &left.at(ga0 + k), 0, 0, nextLineB);
-                }
-                for (int k = paired; k < lenB; ++k) {
-                    appendDifference(RightOnly, 0, &right.at(gb0 + k), nextLineA, 0);
-                }
-            };
-
-            const auto emitGap = [&](int ga0, int ga1, int gb0, int gb1) {
-                if (ga0 >= ga1 && gb0 >= gb1) return;
-                const quint64 nextLineA = ga1 < left.size() ? left.at(ga1).lineNumber : 0;
-                const quint64 nextLineB = gb1 < right.size() ? right.at(gb1).lineNumber : 0;
-                const int lenA = ga1 - ga0;
-                const int lenB = gb1 - gb0;
-                if (!options.neverAlignDiffs
-                    && options.alignMode == AlignMode::Standard
-                    && options.useCloseness
-                    && lenA > 0 && lenB > 0
-                    && (lenA > 1 || lenB > 1)
-                    && static_cast<qint64>(lenA) * static_cast<qint64>(lenB) <= 4096) {
-                    const QVector<AlignPair> close = closenessPairs(
-                        left, ga0, ga1, right, gb0, gb1);
-                    if (!close.isEmpty()) {
-                        int subA = ga0;
-                        int subB = gb0;
-                        for (const AlignPair& pair : close) {
-                            const quint64 subNextA = left.at(pair.a).lineNumber;
-                            const quint64 subNextB = right.at(pair.b).lineNumber;
-                            emitPlainGap(subA, pair.a, subB, pair.b, subNextA, subNextB);
-                            appendDifference(Modified, &left.at(pair.a), &right.at(pair.b), 0, 0);
-                            subA = pair.a + 1;
-                            subB = pair.b + 1;
+                    accepted.append(a);
+                    if (a.kind == ManualAlignment::AlignLines) {
+                        alignAnchors.append(a);
+                    } else if (a.kind == ManualAlignment::IsolateLeftLines) {
+                        if (isolatedA.isEmpty()) isolatedA.fill(false, left.size());
+                        for (quint64 ln = a.firstLineA; ln <= a.lastLineA; ++ln) {
+                            isolatedA[static_cast<int>(ln - 1)] = true;
                         }
-                        emitPlainGap(subA, ga1, subB, gb1, nextLineA, nextLineB);
-                        return;
+                    } else if (a.kind == ManualAlignment::IsolateRightLines) {
+                        if (isolatedB.isEmpty()) isolatedB.fill(false, right.size());
+                        for (quint64 ln = a.firstLineB; ln <= a.lastLineB; ++ln) {
+                            isolatedB[static_cast<int>(ln - 1)] = true;
+                        }
                     }
                 }
-                emitPlainGap(ga0, ga1, gb0, gb1, nextLineA, nextLineB);
-            };
-
-            int curA = 0;
-            int curB = 0;
-            for (const AlignPair& m : matches) {
-                emitGap(curA, m.a, curB, m.b);
-                if (!options.hideMinor
-                    && rawSegmentsDiffer(left.at(m.a), right.at(m.b), options)) {
-                    appendDifference(Modified, &left.at(m.a), &right.at(m.b), 0, 0, true);
+                std::sort(alignAnchors.begin(), alignAnchors.end(),
+                          [](const ManualAlignment& x, const ManualAlignment& y) {
+                              return x.firstLineA != y.firstLineA
+                                  ? x.firstLineA < y.firstLineA : x.firstLineB < y.firstLineB;
+                          });
+                if (skippedManual > 0) {
+                    result.notice = text("已忽略 %1 条超出范围或冲突的手动对齐规则。").arg(skippedManual);
                 }
-                if (result.maxDifferencesReached && options.stopAfterMaxDifferences) {
+            }
+
+            const auto shouldStopEarly = [&]() {
+                return result.maxDifferencesReached && options.stopAfterMaxDifferences;
+            };
+            const QVector<bool>* isoAPtr = isolatedA.isEmpty() ? nullptr : &isolatedA;
+            const QVector<bool>* isoBPtr = isolatedB.isEmpty() ? nullptr : &isolatedB;
+            bool canceled = false;
+            int posA = 0;
+            int posB = 0;
+            for (const ManualAlignment& anchor : std::as_const(alignAnchors)) {
+                const int la0 = static_cast<int>(anchor.firstLineA - 1);
+                const int la1 = static_cast<int>(anchor.lastLineA);
+                const int lb0 = static_cast<int>(anchor.firstLineB - 1);
+                const int lb1 = static_cast<int>(anchor.lastLineB);
+                detail::compareSegmentRange(left, posA, la0, right, posB, lb0,
+                                            isoAPtr, isoBPtr, options, shouldCancel,
+                                            shouldStopEarly, &canceled, appendDifference);
+                if (canceled) {
+                    result.canceled = true;
+                    updateProgress();
+                    return result;
+                }
+                if (shouldStopEarly()) {
                     updateProgress();
                     result.equal = false;
                     result.ok = true;
                     return result;
                 }
-                curA = m.a + 1;
-                curB = m.b + 1;
+                const int lenA = la1 - la0;
+                const int lenB = lb1 - lb0;
+                const int paired = qMin(lenA, lenB);
+                for (int k = 0; k < paired; ++k) {
+                    const TextSegment& sA = left.at(la0 + k);
+                    const TextSegment& sB = right.at(lb0 + k);
+                    if (sA.normalized == sB.normalized) {
+                        if (!options.hideMinor && rawSegmentsDiffer(sA, sB, options)) {
+                            appendDifference(Modified, &sA, &sB, 0, 0, true);
+                        }
+                    } else {
+                        appendDifference(Modified, &sA, &sB, 0, 0, false);
+                    }
+                }
+                const quint64 nextLineA = la1 < left.size() ? left.at(la1).lineNumber : 0;
+                const quint64 nextLineB = lb1 < right.size() ? right.at(lb1).lineNumber : 0;
+                for (int k = paired; k < lenA; ++k) {
+                    appendDifference(LeftOnly, &left.at(la0 + k), 0, 0, nextLineB, false);
+                }
+                for (int k = paired; k < lenB; ++k) {
+                    appendDifference(RightOnly, 0, &right.at(lb0 + k), nextLineA, 0, false);
+                }
+                if (shouldStopEarly()) {
+                    updateProgress();
+                    result.equal = false;
+                    result.ok = true;
+                    return result;
+                }
+                posA = la1;
+                posB = lb1;
             }
-            emitGap(curA, left.size(), curB, right.size());
+            detail::compareSegmentRange(left, posA, left.size(), right, posB, right.size(),
+                                        isoAPtr, isoBPtr, options, shouldCancel,
+                                        shouldStopEarly, &canceled, appendDifference);
+            if (canceled) {
+                result.canceled = true;
+                updateProgress();
+                return result;
+            }
+            if (shouldStopEarly()) {
+                updateProgress();
+                result.equal = false;
+                result.ok = true;
+                return result;
+            }
             if (options.detectMovedBlocks) {
-                annotateMovedBlocks(&result.differences);
+                annotateMovedBlocks(&result.differences, options, shouldCancel);
             }
             updateProgress(true);
             result.equal = result.progress.differencesFound == 0;
@@ -554,7 +782,10 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
     }
 
     if (options.detectMovedBlocks) {
-        annotateMovedBlocks(&result.differences);
+        annotateMovedBlocks(&result.differences, options, shouldCancel);
+    }
+    if (!options.manualAlignments.isEmpty()) {
+        result.notice = text("当前文件过大，已切换至大文件快速比较模式，手动行对齐规则未生效。");
     }
 
     updateProgress(true);

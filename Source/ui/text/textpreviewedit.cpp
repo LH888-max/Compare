@@ -705,10 +705,11 @@ void TextPreviewEdit::mousePressEvent(QMouseEvent* event)
         event->accept();
         return;
     }
+    const int clickedBlock = cursorForPosition(event->position().toPoint()).blockNumber();
     QPlainTextEdit::mousePressEvent(event);
     if (focusActivated_) focusActivated_();
     if (event->button() == Qt::LeftButton && manualAlignmentTargetActivated_) {
-        const int targetBlock = textCursor().blockNumber();
+        const int targetBlock = clickedBlock >= 0 ? clickedBlock : textCursor().blockNumber();
         if (manualAlignmentTargetActivated_(sourceLineAt(targetBlock))) {
             event->accept();
         }

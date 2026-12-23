@@ -67,6 +67,7 @@ public:
         int firstRow;
         int lastRow;
         bool minor;
+        bool moved;
     };
 
     TextDiffGutter(TextPreviewEdit* left, TextPreviewEdit* right, QWidget* parent);
@@ -235,8 +236,10 @@ QWidget* buildMetadataPanel(QWidget* parent, QLabel* leftMeta, QLabel* rightMeta
                              const QString& leftPath, const QString& rightPath);
 void populateEditorContextMenu(QWidget* owner, QMenu* menu, bool isRight, int blk,
                                bool canCopySection, const QVector<int>& diffBlocks,
+                               const QVector<textcompare::TextDifference>& differences,
                                QAction* alignWithAct, QAction* isolateLinesAct,
                                const std::function<void(int)>& onCopySection,
+                               const std::function<void(quint64, bool)>& onJumpMovedPair,
                                const std::function<void(bool)>& onShowFind,
                                const std::function<void()>& onGoToLine);
 
