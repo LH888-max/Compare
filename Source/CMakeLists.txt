@@ -46,8 +46,9 @@ option(BFC_ENABLE_PCH "Enable Qt Widgets precompiled headers for faster local bu
 option(BFC_ENABLE_ASAN "Enable MSVC AddressSanitizer (/fsanitize=address) for memory safety verification" OFF)
 
 if(NOT CMAKE_CXX_COMPILER_LAUNCHER)
+    file(GLOB BFC_WINGET_SCCACHE_DIRS "$ENV{LOCALAPPDATA}/Microsoft/WinGet/Packages/Mozilla.sccache*/sccache*")
     find_program(BFC_SCCACHE_PROGRAM sccache
-        HINTS "$ENV{LOCALAPPDATA}/Microsoft/WinGet/Links")
+        HINTS "$ENV{LOCALAPPDATA}/Microsoft/WinGet/Links" ${BFC_WINGET_SCCACHE_DIRS})
     if(BFC_SCCACHE_PROGRAM)
         set(CMAKE_CXX_COMPILER_LAUNCHER "${BFC_SCCACHE_PROGRAM}")
         set(BFC_ENABLE_PCH OFF CACHE BOOL "" FORCE)
@@ -839,6 +840,7 @@ function(add_bfc_test directory target source_stem layer)
                 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_ASSUME_STDERR_HAS_CONSOLE=1"
                 ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/bin"
                 LABELS "t3_shell;shell"
+                COST 100
                 TIMEOUT 300
             )
         endforeach()
@@ -850,6 +852,7 @@ function(add_bfc_test directory target source_stem layer)
                 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_ASSUME_STDERR_HAS_CONSOLE=1"
                 ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/bin"
                 LABELS "t3_shell;shell"
+                COST 90
                 TIMEOUT 300
             )
         endforeach()
@@ -1034,6 +1037,7 @@ foreach(scale IN ITEMS 150 200)
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/bin"
         LABELS "t3_shell;shell"
+        COST 40
         TIMEOUT 300
     )
 endforeach()

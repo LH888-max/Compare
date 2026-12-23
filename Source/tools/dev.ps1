@@ -19,6 +19,7 @@ param(
     [switch]$Asan,
     [switch]$NoBuild,
     [switch]$KeepGoing,
+    [switch]$Compact,
     [switch]$Offscreen = $true
 )
 
@@ -74,12 +75,15 @@ if (Test-Path -LiteralPath $vswhere) {
 }
 
 $env:VSLANG = '1033'
+$wingetSccache = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages') -Recurse -Filter 'sccache.exe' -ErrorAction SilentlyContinue |
+    Select-Object -First 1 -ExpandProperty DirectoryName
 $extraPath = @(
     (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links'),
     'C:\Qt\Tools\Ninja',
     'C:\Program Files\CMake\bin',
     (Join-Path $qtRoot 'bin')
 )
+if ($wingetSccache) { $extraPath = @($wingetSccache) + $extraPath }
 if ($Asan -and $vsPath) {
     $msvcBin = Get-ChildItem -LiteralPath (Join-Path $vsPath 'VC\Tools\MSVC') -Directory -ErrorAction SilentlyContinue |
         Sort-Object Name -Descending |
@@ -92,15 +96,31 @@ if ($Asan -and $vsPath) {
 }
 $env:PATH = ($extraPath -join ';') + ';' + $env:PATH
 
-function Invoke-InMsvc([string]$CmdLine) {
-    if ($vcvars -and -not $env:VSCMD_VER) {
-        & cmd.exe /c "`"$vcvars`" >nul && $CmdLine"
-    } else {
-        & cmd.exe /c "$CmdLine"
+function Invoke-InMsvc([string]$CmdLine, [bool]$CompactOutput = $false) {
+    $fullCmd = if ($vcvars -and -not $env:VSCMD_VER) { "`"$vcvars`" >nul && $CmdLine" } else { $CmdLine }
+    if (-not $CompactOutput) {
+        & cmd.exe /c $fullCmd
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        return
     }
-    if ($LASTEXITCODE -ne 0) {
-        exit $LASTEXITCODE
+    $lines = @(& cmd.exe /c $fullCmd 2>&1)
+    $code = $LASTEXITCODE
+    if ($code -eq 0) {
+        $warns = @($lines | Where-Object { $_ -match ':\s*warning C\d+' })
+        Write-Output ("BUILD_OK (warnings=$($warns.Count))")
+        foreach ($w in ($warns | Select-Object -First 20)) { Write-Output $w }
+        return
     }
+    $filtered = @($lines | Where-Object {
+        ($_ -match '^(FAILED:|ninja:|CMake Error|LINK :|fatal error)') -or
+        ($_ -match ':\s*(error|warning) C\d+') -or
+        ($_ -match ':\s*error LNK\d+')
+    })
+    foreach ($l in ($filtered | Select-Object -First 60)) { Write-Output $l }
+    if ($filtered.Count -eq 0) {
+        foreach ($l in ($lines | Select-Object -Last 30)) { Write-Output $l }
+    }
+    exit $code
 }
 
 $cacheFile = Join-Path $BuildDir 'CMakeCache.txt'
@@ -135,7 +155,7 @@ if (-not $NoBuild) {
     if ($KeepGoing) {
         $buildCmd += ' -- -k 0'
     }
-    Invoke-InMsvc $buildCmd
+    Invoke-InMsvc $buildCmd $Compact.IsPresent
 }
 
 if (-not [string]::IsNullOrWhiteSpace($TestRegex) -or -not [string]::IsNullOrWhiteSpace($Labels)) {

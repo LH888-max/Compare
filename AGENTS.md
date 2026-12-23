@@ -2,7 +2,7 @@
 
 > 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容）。定位：纯本地文件/文件夹/表格/二进制/图像/归档/PE/注册表/媒体对比、合并与同步（**不做**远程/FTP/云盘/VFS/VCS），以零数据损坏、BC5 高效骨架 + Apple 皮肤与专业算法深度替代并超越 Beyond Compare 5。
 >
-> **文档分层（控常驻 Token、零截断）**：本文件仅保留高频硬红线与一行速查命令；详细脚本参数、L2 发版流程与汇报模板见 [TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md)，UI 视觉与 Token 细则见 [DESIGN_SYSTEM.md](Source/ui/DESIGN_SYSTEM.md)，路线图见 [ITERATION_PLAN.md](ITERATION_PLAN.md)。
+> **文档分层（控常驻 Token、零截断）**：所有高频入口文档（`AGENTS.md`/`ITERATION_PLAN.md`/`CODE_MAP.md`）单文件严控 `≤ 12 KB`（1 次读完、历史明细滚存至 `Source/docs/`）；详细脚本参数与发版模板见 [TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md)，模块与测试映射见 [CODE_MAP.md](Source/docs/CODE_MAP.md)，UI 细则见 [DESIGN_SYSTEM.md](Source/ui/DESIGN_SYSTEM.md)，路线图见 [ITERATION_PLAN.md](ITERATION_PLAN.md)。
 
 ---
 
@@ -10,7 +10,7 @@
 
 - **本机固定环境**：`pwsh` 7（**禁止** Windows PowerShell 5.1 语法或 `powershell.exe`）、VS2022 `v143` x64 + Ninja + Qt `6.8.3` + Inno Setup 6 + `clang-tidy`/`clang-format`/`qmllint`/MSVC ASan + 本机 BC5（`D:\software\Beyond Compare 5\BCompare.exe`）+ 真实复杂样本库 `_real_samples/`（不入 Git）。
 - **常用命令（直接执行，不再翻脚本或手动探测 Qt/VS 路径）**：
-  - **增量编 + 定向测（自动加载 vcvars64/Qt/Ninja，缺 `_build` 自动 Configure）**：
+  - **增量编 + 定向测（自动加载 vcvars64/Qt/Ninja，缺 `_build` 自动 Configure，加 `-Compact` 降噪输出）**：
     `pwsh -NoProfile -File Source/tools/dev.ps1 -Targets <t1,t2> -TestRegex "<regex>"` 或 `-Labels <t1_core|ui_text|ui_kit|shell>`
   - **ASan 内存安全快测（T1 核心层）**：
     `pwsh -NoProfile -File Source/tools/dev.ps1 -Asan -Targets <t1_target> -TestRegex "<regex>"`
@@ -44,9 +44,10 @@
 
 ## 3. 六大通用工程与 AI 协作硬规则
 
-1. **成本漏斗与工具优先（防空耗 Token）**：
+1. **成本漏斗、工具优先与前置防返工（防空耗 Token）**：
    - 严格按 **编译器/静态检查 → 增量 T1/T2 单测 → 自动 UI 几何/对比度断言 → 少量核心截图审审美 → 全量 L2 门禁** 逐级推进；严禁跳级全量编或批量看图找低级 Bug。
-   - 凡 `Source/tools/` 已有脚本严禁临时重写；同类辅助脚本预计复用 ≥ 2 次必须参数化沉淀入 `Source/tools/` 并登记速查表。
+   - 凡 `Source/tools/` 已有脚本严禁临时重写；同类辅助脚本预计复用 ≥ 2 次必须参数化沉淀入 `Source/tools/` 并登记速查表；查文件/测试目标优先查 [CODE_MAP.md](Source/docs/CODE_MAP.md)。
+   - **先复现锁红、再改实现**（修 Bug 先落 1 条最小失败回归）；触及公共头文件（`apptheme.h`/`iworkflowpage.h`/`CMakeLists.txt`）或 ≥ 5 个文件前先盘清影响面与精准验证命令再批量修改。
 2. **能交机器绝不靠人/AI 肉眼（防错下沉）**：
    - **跨文件同步一律单源派生**：版本号 5 处（`VERSION.txt`/`CMakeLists.txt`/`appversion.h`/`Compare.iss`/`AppxManifest.xml`）、Design Tokens、枚举文案禁止人工多点手改。
    - **编译期与静态分析覆盖全生产**：优先用强类型 `enum class`、RAII、`[[nodiscard]]`、`[[deprecated("...")]]`（迁移期由编译器列全量调用点）、`/W4 /we4062 /we4267 /we4834`、Qt 防护宏、`clang-tidy` 增量扫描与 T1 ASan。

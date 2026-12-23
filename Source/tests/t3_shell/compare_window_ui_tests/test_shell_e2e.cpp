@@ -617,9 +617,12 @@ void ShellE2ETests::shellSessionSaveLoadRoundTripAllWorkflows()
         QStringLiteral("registry")
     };
 
+    CompareWindow saveWin;
+    saveWin.resize(1200, 760);
+    CompareWindow loadWin;
+    loadWin.resize(1200, 760);
+
     for (const QString& wf : workflows) {
-        CompareWindow saveWin;
-        saveWin.resize(1200, 760);
         saveWin.launchWorkflow(wf);
         QCoreApplication::processEvents();
 
@@ -667,9 +670,7 @@ void ShellE2ETests::shellSessionSaveLoadRoundTripAllWorkflows()
                                      QString::fromUtf8(QJsonDocument(diskSession.state).toJson(QJsonDocument::Compact)),
                                      QString::fromUtf8(QJsonDocument(expectedState).toJson(QJsonDocument::Compact)))));
 
-        // Reload through a fresh CompareWindow and verify restored page state matches field-for-field.
-        CompareWindow loadWin;
-        loadWin.resize(1200, 760);
+        // Reload through a separate CompareWindow and verify restored page state matches field-for-field.
         QVERIFY2(loadWin.loadSessionFile(sessionPath, &error),
                  qPrintable(QStringLiteral("loadSessionFile failed for %1: %2").arg(wf, error)));
         QCoreApplication::processEvents();
@@ -684,6 +685,14 @@ void ShellE2ETests::shellSessionSaveLoadRoundTripAllWorkflows()
                                 .arg(wf,
                                      QString::fromUtf8(QJsonDocument(expectedState).toJson(QJsonDocument::Compact)),
                                      QString::fromUtf8(QJsonDocument(restoredState).toJson(QJsonDocument::Compact)))));
+
+        if (auto* saveTabs = saveWin.findChild<QTabBar*>(QStringLiteral("sessionTabs")); saveTabs && saveTabs->count() > 0) {
+            emit saveTabs->tabCloseRequested(saveTabs->currentIndex());
+        }
+        if (auto* loadTabs = loadWin.findChild<QTabBar*>(QStringLiteral("sessionTabs")); loadTabs && loadTabs->count() > 0) {
+            emit loadTabs->tabCloseRequested(loadTabs->currentIndex());
+        }
+        QCoreApplication::processEvents();
     }
 }
 
