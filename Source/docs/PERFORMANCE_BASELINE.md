@@ -3,6 +3,16 @@
 - **工具**：`Source/performance_benchmark/`（`CompareLargeFileValidation`）
 - **原则**：禁止用稀疏文件或小文件推算 100/300 GB 结论；每次大阶段架构或核心引擎改动后重跑本机 4 GB 非稀疏文件与 5 万小文件/侧基线防退化。
 
+## v7.7.0 算法专项实测基线（2026-12-23，`feat/v7.7.0`）
+
+- **测试环境**：Windows 11 Version 26H2 x86_64 · 18 逻辑核 · 31.6 GiB 物理内存 · D 盘本地 SSD
+
+| 场景 | 样本规格 | 实测耗时 / 结果 | 正确性验证 |
+| --- | --- | --- | --- |
+| 大文件实时编辑增量局部 Diff（`IncrementalDiffSession`） | 80,000 行/侧（~5 MiB/侧，总计 ~10 MiB）单行插入/修改/删除 | **`7–10 ms`**（32 MiB 内自动实时重比） | 120 步随机差异模糊测试与全量 `compareTextContents` 100% 等价 |
+| 三方合并块内智能消解（CLI `--text-merge` 真实仓库样本） | `_real_samples/03_text_merge/` 5 组多语言三方样本（Python/QML/CMake/TypeScript/C++） | `flask` `clean(0)` / `qml` `clean(0)` / `cmake` `14` 冲突 / `vue` `27` 冲突 / `dense` `90` 冲突 | 零引号/注释/行尾误合并（ASan + `test_textmerger` 全绿） |
+| 全量真实复杂样本回归（`test_real_samples.ps1 -Full`） | 27 畸形脏样本 + 58 组跨工作流样本 | `8.70 s`（`malformed=27/27`, `workflowPairs=58/58`, `failures=0`） | 零崩溃、零断言失败 |
+
 ## v6.9.0 实测基线（2026-12-20，`feat/v6.9.0-3`）
 
 - **测试环境**：Windows 11 Version 26H2 x86_64 · 18 逻辑核 · 31.6 GiB 物理内存 · D 盘本地 SSD
