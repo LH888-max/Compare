@@ -4,16 +4,28 @@
 #include "iworkflowpage.h"
 #include "workflowux.h"
 
+#include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QAbstractScrollArea>
 #include <QApplication>
+#include <QComboBox>
 #include <QCoreApplication>
+#include <QFontMetrics>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
+#include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QPushButton>
+#include <QRegularExpression>
 #include <QSettings>
+#include <QStyle>
+#include <QTabBar>
 #include <QWheelEvent>
 #include <QWidget>
+
+#include <algorithm>
+#include <cmath>
 
 namespace bfctest {
 
@@ -201,6 +213,187 @@ bool verifyWorkflowPageContract(QWidget* pageWidget,
     }
 
     return true;
+}
+
+namespace {
+
+double linearizeSrgbChannel(int channel255)
+{
+    const double s = std::clamp(channel255 / 255.0, 0.0, 1.0);
+    return (s <= 0.03928) ? (s / 12.92) : std::pow((s + 0.055) / 1.055, 2.4);
+}
+
+double relativeLuminance(const QColor& c)
+{
+    return 0.2126 * linearizeSrgbChannel(c.red())
+        + 0.7152 * linearizeSrgbChannel(c.green())
+        + 0.0722 * linearizeSrgbChannel(c.blue());
+}
+
+QString widgetLabelPath(const QWidget* w)
+{
+    if (!w) {
+        return QStringLiteral("<null>");
+    }
+    const QString cls = QString::fromLatin1(w->metaObject()->className());
+    return w->objectName().isEmpty() ? cls : QStringLiteral("%1#%2").arg(cls, w->objectName());
+}
+
+bool hasLegacyMnemonic(const QString& text)
+{
+    static const QRegularExpression re(QStringLiteral("\\([SFERNVTH]\\)"));
+    return re.match(text).hasMatch();
+}
+
+} // namespace
+
+QString UiAuditReport::summary() const
+{
+    if (issues.isEmpty()) {
+        return QStringLiteral("UI audit OK (%1 widgets scanned)").arg(widgetsScanned);
+    }
+    QStringList lines;
+    lines.reserve(issues.size() + 1);
+    lines << QStringLiteral("UI audit found %1 issue(s) across %2 widget(s):")
+                 .arg(issues.size())
+                 .arg(widgetsScanned);
+    for (const UiAuditIssue& issue : issues) {
+        lines << QStringLiteral("  [%1] %2: %3").arg(issue.category, issue.widgetPath, issue.detail);
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
+double contrastRatio(const QColor& fg, const QColor& bg)
+{
+    QColor effectiveFg = fg;
+    if (fg.alpha() < 255) {
+        const double a = fg.alpha() / 255.0;
+        effectiveFg = QColor(
+            qRound(fg.red() * a + bg.red() * (1.0 - a)),
+            qRound(fg.green() * a + bg.green() * (1.0 - a)),
+            qRound(fg.blue() * a + bg.blue() * (1.0 - a)));
+    }
+    const double l1 = relativeLuminance(effectiveFg);
+    const double l2 = relativeLuminance(bg);
+    const double lighter = std::max(l1, l2);
+    const double darker = std::min(l1, l2);
+    return (lighter + 0.05) / (darker + 0.05);
+}
+
+UiAuditReport auditWidgetTree(QWidget* root, const UiAuditOptions& options)
+{
+    UiAuditReport report;
+    if (!root) {
+        return report;
+    }
+
+    QList<QWidget*> all = root->findChildren<QWidget*>();
+    all.prepend(root);
+
+    for (QWidget* w : std::as_const(all)) {
+        if (!w || !w->isVisibleTo(root)) {
+            continue;
+        }
+        ++report.widgetsScanned;
+        const QString path = widgetLabelPath(w);
+
+        if (options.checkZeroSizeInteractive) {
+            const bool interactive = qobject_cast<QAbstractButton*>(w) != nullptr
+                || qobject_cast<QLineEdit*>(w) != nullptr
+                || qobject_cast<QComboBox*>(w) != nullptr;
+            if (interactive && (w->width() <= 0 || w->height() <= 0)) {
+                report.issues.append({QStringLiteral("ZeroSize"), path,
+                                      QStringLiteral("size=%1x%2").arg(w->width()).arg(w->height())});
+            }
+        }
+
+        if (options.checkChildBounds && w != root && w->parentWidget() && w->parentWidget()->isVisibleTo(root)) {
+            QWidget* parent = w->parentWidget();
+            if (!qobject_cast<QAbstractScrollArea*>(parent) && parent->objectName() != QStringLiteral("qt_scrollarea_viewport")) {
+                const QRect pr = parent->rect();
+                const QRect g = w->geometry();
+                if (g.left() < pr.left() - options.clippingTolerancePx
+                    || g.top() < pr.top() - options.clippingTolerancePx
+                    || g.right() > pr.right() + options.clippingTolerancePx
+                    || g.bottom() > pr.bottom() + options.clippingTolerancePx) {
+                    report.issues.append({QStringLiteral("OutOfBounds"), path,
+                                          QStringLiteral("child=(%1,%2 %3x%4) parent=(%5x%6)")
+                                              .arg(g.x()).arg(g.y()).arg(g.width()).arg(g.height())
+                                              .arg(pr.width()).arg(pr.height())});
+                }
+            }
+        }
+
+        if (options.checkTextClipping) {
+            if (const auto* lbl = qobject_cast<const QLabel*>(w)) {
+                const QString t = lbl->text();
+                if (!t.isEmpty() && !lbl->wordWrap() && lbl->textFormat() != Qt::RichText
+                    && !t.contains(QLatin1Char('<')) && !t.contains(QLatin1Char('\n'))) {
+                    const int needed = lbl->fontMetrics().horizontalAdvance(t);
+                    const int avail = lbl->contentsRect().width();
+                    if (avail > 0 && needed > avail + options.clippingTolerancePx) {
+                        report.issues.append({QStringLiteral("TextClipped"), path,
+                                              QStringLiteral("text='%1' needed=%2px avail=%3px")
+                                                  .arg(t.left(32)).arg(needed).arg(avail)});
+                    }
+                }
+            } else if (const auto* btn = qobject_cast<const QPushButton*>(w)) {
+                const QString t = btn->text();
+                if (!t.isEmpty() && !t.contains(QLatin1Char('\n'))) {
+                    const int needed = btn->fontMetrics().horizontalAdvance(t);
+                    const int avail = btn->contentsRect().width();
+                    if (avail > 0 && needed > avail + options.clippingTolerancePx) {
+                        report.issues.append({QStringLiteral("TextClipped"), path,
+                                              QStringLiteral("button='%1' needed=%2px avail=%3px")
+                                                  .arg(t.left(32)).arg(needed).arg(avail)});
+                    }
+                }
+            }
+        }
+
+        if (options.checkLegacyMnemonics) {
+            QString textToCheck;
+            if (const auto* btn = qobject_cast<const QAbstractButton*>(w)) {
+                textToCheck = btn->text();
+            } else if (const auto* lbl = qobject_cast<const QLabel*>(w)) {
+                textToCheck = lbl->text();
+            }
+            if (!textToCheck.isEmpty() && hasLegacyMnemonic(textToCheck)) {
+                report.issues.append({QStringLiteral("LegacyMnemonic"), path,
+                                      QStringLiteral("text='%1'").arg(textToCheck.left(40))});
+            }
+        }
+
+        if (options.checkSiblingOverlap) {
+            QList<QWidget*> directVisible;
+            for (QObject* childObj : std::as_const(w->children())) {
+                auto* cw = qobject_cast<QWidget*>(childObj);
+                if (!cw || !cw->isVisibleTo(root) || cw->isWindow()) {
+                    continue;
+                }
+                if (cw->property("bfcOverlayWidget").toBool()
+                    || cw->objectName().contains(QStringLiteral("Overlay"), Qt::CaseInsensitive)
+                    || cw->objectName().contains(QStringLiteral("Toast"), Qt::CaseInsensitive)) {
+                    continue;
+                }
+                directVisible.append(cw);
+            }
+            for (int i = 0; i < directVisible.size(); ++i) {
+                for (int j = i + 1; j < directVisible.size(); ++j) {
+                    const QRect inter = directVisible[i]->geometry().intersected(directVisible[j]->geometry());
+                    if (inter.width() > options.overlapTolerancePx && inter.height() > options.overlapTolerancePx) {
+                        report.issues.append({QStringLiteral("SiblingOverlap"), path,
+                                              QStringLiteral("%1 overlaps %2 by %3x%4px")
+                                                  .arg(widgetLabelPath(directVisible[i]),
+                                                       widgetLabelPath(directVisible[j]))
+                                                  .arg(inter.width()).arg(inter.height())});
+                    }
+                }
+            }
+        }
+    }
+
+    return report;
 }
 
 } // namespace bfctest

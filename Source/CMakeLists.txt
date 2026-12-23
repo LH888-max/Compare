@@ -29,6 +29,36 @@ foreach(expected_define IN ITEMS
     endif()
 endforeach()
 
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION.txt" BFC_VERSION_TXT)
+string(FIND "${BFC_VERSION_TXT}" "Software-Version: v${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}" BFC_VTXT_POS)
+if(BFC_VTXT_POS EQUAL -1)
+    message(FATAL_ERROR "CMake project version and VERSION.txt disagree: expected v${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}")
+endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/shell_ext/AppxManifest.xml")
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/shell_ext/AppxManifest.xml" BFC_APPX_XML)
+    string(FIND "${BFC_APPX_XML}" "Version=\"${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}.0\"" BFC_APPX_POS)
+    if(BFC_APPX_POS EQUAL -1)
+        message(FATAL_ERROR "CMake project version and shell_ext/AppxManifest.xml disagree: expected ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}.0")
+    endif()
+endif()
+
+option(BFC_ENABLE_PCH "Enable Qt Widgets precompiled headers for faster local builds" ON)
+option(BFC_ENABLE_ASAN "Enable MSVC AddressSanitizer (/fsanitize=address) for memory safety verification" OFF)
+
+if(NOT CMAKE_CXX_COMPILER_LAUNCHER)
+    find_program(BFC_SCCACHE_PROGRAM sccache)
+    if(BFC_SCCACHE_PROGRAM)
+        set(CMAKE_CXX_COMPILER_LAUNCHER "${BFC_SCCACHE_PROGRAM}")
+        message(STATUS "Compiler cache enabled: ${BFC_SCCACHE_PROGRAM}")
+    endif()
+endif()
+
+if(BFC_ENABLE_ASAN)
+    add_compile_options(/fsanitize=address /Zi)
+    set(BFC_ENABLE_PCH OFF CACHE BOOL "" FORCE)
+    message(STATUS "MSVC AddressSanitizer enabled (/fsanitize=address)")
+endif()
+
 if(NOT CMAKE_GENERATOR MATCHES "^Ninja")
     message(FATAL_ERROR "Compare requires the Ninja generator.")
 endif()
@@ -721,6 +751,25 @@ install(TARGETS performance_benchmark RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR
 install(FILES tools/run_large_file.ps1 DESTINATION validation)
 install(FILES tools/manage_explorer_integration.ps1 DESTINATION tools)
 
+if(BFC_ENABLE_PCH)
+    foreach(bfc_pch_target IN ITEMS
+            bfc_ui_kit bfc_ui_binary bfc_ui_text bfc_ui_folder
+            bfc_ui_table bfc_ui_image bfc_ui_viewers bfc_shell)
+        target_precompile_headers(${bfc_pch_target} PRIVATE
+            <QColor>
+            <QEvent>
+            <QFont>
+            <QJsonObject>
+            <QLayout>
+            <QList>
+            <QObject>
+            <QPainter>
+            <QString>
+            <QWidget>
+        )
+    endforeach()
+endif()
+
 enable_testing()
 
 option(BFC_OFFSCREEN_TESTS "Run all UI tests with Qt offscreen platform (for CI / headless environments)" OFF)
@@ -789,6 +838,17 @@ function(add_bfc_test directory target source_stem layer)
             "PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/bin"
         TIMEOUT 300
     )
+    set(bfc_test_labels "")
+    if(layer STREQUAL "bfc_shell")
+        list(APPEND bfc_test_labels "t3_shell" "shell")
+    elseif(layer MATCHES "^bfc_ui_(.+)$")
+        list(APPEND bfc_test_labels "t2_ui" "ui_${CMAKE_MATCH_1}")
+    elseif(layer MATCHES "^bfc_(.+)$")
+        list(APPEND bfc_test_labels "t1_core" "core_${CMAKE_MATCH_1}")
+    endif()
+    if(bfc_test_labels)
+        set_tests_properties(${target} PROPERTIES LABELS "${bfc_test_labels}")
+    endif()
 endfunction()
 
 # T1 Domain, I/O & Algorithm tests (verified zero Widgets/QML/QXlsx linkage)

@@ -1,17 +1,23 @@
 ﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
-    Fast local incremental build & targeted CTest runner (auto-loads vcvars64 + VSLANG=1033 + Qt).
+    Fast local incremental configure, build & targeted CTest runner (auto-loads vcvars64 + VSLANG=1033 + Qt + Ninja).
 .EXAMPLE
-    pwsh -NoProfile -File Source/tools/dev.ps1 -Targets test_comparewindow_ui,Compare -TestRegex "^test_comparewindow_ui$"
+    pwsh -NoProfile -File Source/tools/dev.ps1 -Targets test_apptheme_kit,Compare -TestRegex "^test_apptheme_kit$"
+    pwsh -NoProfile -File Source/tools/dev.ps1 -Targets test_textcomparer -Labels core_algorithms
+    pwsh -NoProfile -File Source/tools/dev.ps1 -Asan -Targets test_textcomparer -TestRegex "^test_textcomparer$"
 #>
 [CmdletBinding()]
 param(
     [string]$BuildDir = '',
     [string]$Targets = '',
     [string]$TestRegex = '',
+    [string]$Labels = '',
     [string]$QtPrefix = '',
     [int]$Jobs = 0,
+    [switch]$Configure,
+    [switch]$Asan,
+    [switch]$NoBuild,
     [switch]$Offscreen = $true
 )
 
@@ -19,7 +25,11 @@ $ErrorActionPreference = 'Stop'
 $sourceDir = Split-Path $PSScriptRoot -Parent
 $repoRoot = Split-Path $sourceDir -Parent
 if ([string]::IsNullOrWhiteSpace($BuildDir)) {
-    $BuildDir = Join-Path $repoRoot '_build\gate-check'
+    $BuildDir = if ($Asan) {
+        Join-Path $repoRoot '_build\asan'
+    } else {
+        Join-Path $repoRoot '_build\gate-check'
+    }
 }
 if ($Jobs -le 0) {
     $Jobs = [Math]::Max(2, [Math]::Min(6, [Environment]::ProcessorCount))
@@ -63,26 +73,71 @@ if (Test-Path -LiteralPath $vswhere) {
 }
 
 $env:VSLANG = '1033'
-$env:PATH = "C:\Qt\Tools\Ninja;C:\Program Files\CMake\bin;$qtRoot\bin;$env:PATH"
+$extraPath = @(
+    'C:\Qt\Tools\Ninja',
+    'C:\Program Files\CMake\bin',
+    (Join-Path $qtRoot 'bin')
+)
+if ($Asan -and $vsPath) {
+    $msvcBin = Get-ChildItem -LiteralPath (Join-Path $vsPath 'VC\Tools\MSVC') -Directory -ErrorAction SilentlyContinue |
+        Sort-Object Name -Descending |
+        ForEach-Object { Join-Path $_.FullName 'bin\Hostx64\x64' } |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_ 'clang_rt.asan_dynamic-x86_64.dll') } |
+        Select-Object -First 1
+    if ($msvcBin) {
+        $extraPath += $msvcBin
+    }
+}
+$env:PATH = ($extraPath -join ';') + ';' + $env:PATH
 
-$buildCmd = "cmake --build `"$BuildDir`""
-$targetList = @($Targets -split ',' | ForEach-Object { $_.Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-if ($targetList.Count -gt 0) {
-    $buildCmd += ' --target ' + ($targetList -join ' ')
+function Invoke-InMsvc([string]$CmdLine) {
+    if ($vcvars -and -not $env:VSCMD_VER) {
+        & cmd.exe /c "`"$vcvars`" >nul && $CmdLine"
+    } else {
+        & cmd.exe /c "$CmdLine"
+    }
+    if ($LASTEXITCODE -ne 0) {
+        exit $LASTEXITCODE
+    }
 }
 
-if ($vcvars -and -not $env:VSCMD_VER) {
-    & cmd.exe /c "`"$vcvars`" >nul && $buildCmd"
-} else {
-    & cmd.exe /c "$buildCmd"
-}
-if ($LASTEXITCODE -ne 0) {
-    exit $LASTEXITCODE
+$cacheFile = Join-Path $BuildDir 'CMakeCache.txt'
+if ($Configure -or -not (Test-Path -LiteralPath $cacheFile -PathType Leaf)) {
+    $buildType = if ($Asan) { 'RelWithDebInfo' } else { 'Release' }
+    $offscreenFlag = if ($Offscreen) { 'ON' } else { 'OFF' }
+    $asanFlag = if ($Asan) { 'ON' } else { 'OFF' }
+    $pchFlag = if ($Asan) { 'OFF' } else { 'ON' }
+    $cfgCmd = "cmake -S `"$sourceDir`" -B `"$BuildDir`" -G Ninja -DCMAKE_BUILD_TYPE=$buildType " +
+              "-DBFC_OFFSCREEN_TESTS=$offscreenFlag -DBFC_ENABLE_ASAN=$asanFlag -DBFC_ENABLE_PCH=$pchFlag " +
+              "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON `"-DCMAKE_PREFIX_PATH=$qtRoot`""
+    Invoke-InMsvc $cfgCmd
 }
 
-if (-not [string]::IsNullOrWhiteSpace($TestRegex)) {
+if (-not $NoBuild) {
+    $buildCmd = "cmake --build `"$BuildDir`""
+    $targetList = @($Targets -split ',' | ForEach-Object { $_.Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    if ($targetList.Count -eq 0 -and -not [string]::IsNullOrWhiteSpace($Labels)) {
+        $listed = @(& ctest --test-dir $BuildDir -N -L $Labels)
+        $targetList = @($listed | ForEach-Object {
+            if ($_ -match '^\s*Test\s+#\d+:\s+(\S+)\s*$') { $Matches[1] }
+        } | Where-Object { $_ -and $_ -notmatch '^test_(large_file_validation_tool|explorer_integration_script)$' })
+    }
+    if ($targetList.Count -gt 0) {
+        $buildCmd += ' --target ' + ($targetList -join ' ')
+    }
+    Invoke-InMsvc $buildCmd
+}
+
+if (-not [string]::IsNullOrWhiteSpace($TestRegex) -or -not [string]::IsNullOrWhiteSpace($Labels)) {
     if ($Offscreen) { $env:QT_QPA_PLATFORM = 'offscreen' }
-    & ctest --test-dir $BuildDir -j $Jobs -R $TestRegex --output-on-failure --timeout 180
+    $ctestArgs = @('--test-dir', $BuildDir, '-j', "$Jobs", '--output-on-failure', '--timeout', '180')
+    if (-not [string]::IsNullOrWhiteSpace($TestRegex)) {
+        $ctestArgs += @('-R', $TestRegex)
+    }
+    if (-not [string]::IsNullOrWhiteSpace($Labels)) {
+        $ctestArgs += @('-L', $Labels)
+    }
+    & ctest @ctestArgs
     exit $LASTEXITCODE
 }
 exit 0

@@ -398,6 +398,66 @@ private slots:
         DiffOverviewWidget overview;
         QVERIFY(overview.sizeHint().width() >= 14 && overview.sizeHint().width() <= 16);
     }
+
+    void testUiAuditGeometryAndContrast()
+    {
+        // 1. Both Light & Dark production tokens must satisfy WCAG AA (>= 4.5:1)
+        for (const bool dark : {false, true}) {
+            const apptheme::Tokens tk = apptheme::tokens(dark);
+            QVERIFY2(bfctest::contrastRatio(tk.textPrimary, tk.surface) >= 4.5,
+                     qPrintable(QStringLiteral("textPrimary/surface contrast low (dark=%1)").arg(dark)));
+            QVERIFY2(bfctest::contrastRatio(tk.textPrimary, tk.canvas) >= 4.5,
+                     qPrintable(QStringLiteral("textPrimary/canvas contrast low (dark=%1)").arg(dark)));
+            QVERIFY2(bfctest::contrastRatio(tk.textSecondary, tk.surface) >= 4.5,
+                     qPrintable(QStringLiteral("textSecondary/surface contrast low (dark=%1)").arg(dark)));
+            QVERIFY2(bfctest::contrastRatio(QColor(Qt::white), tk.accentFill) >= 4.5,
+                     qPrintable(QStringLiteral("white/accentFill contrast low (dark=%1)").arg(dark)));
+            QVERIFY2(bfctest::contrastRatio(tk.dangerText, tk.surface) >= 4.5,
+                     qPrintable(QStringLiteral("dangerText/surface contrast low (dark=%1)").arg(dark)));
+        }
+        // Sanity check: low-contrast pair is detected (< 4.5)
+        QVERIFY(bfctest::contrastRatio(QColor(QStringLiteral("#999999")), QColor(QStringLiteral("#BBBBBB"))) < 2.0);
+
+        // 2. Clean Apple layout passes with 0 issues
+        QWidget cleanHost;
+        auto* cleanLay = new QHBoxLayout(&cleanHost);
+        auto* okLabel = new QLabel(QStringLiteral("比较结果"), &cleanHost);
+        auto* okBtn = new QPushButton(QStringLiteral("重新比较"), &cleanHost);
+        cleanLay->addWidget(okLabel);
+        cleanLay->addWidget(okBtn);
+        cleanHost.resize(320, 48);
+        cleanHost.show();
+        QCoreApplication::processEvents();
+        const bfctest::UiAuditReport cleanRep = bfctest::auditWidgetTree(&cleanHost);
+        QVERIFY2(cleanRep.ok(), qPrintable(cleanRep.summary()));
+        QVERIFY(cleanRep.widgetsScanned >= 3);
+
+        // 3. Adversarial broken layout: auditor MUST catch clipping, overlap, out-of-bounds & legacy mnemonic
+        QWidget brokenHost;
+        brokenHost.resize(200, 80);
+        auto* clipped = new QLabel(QStringLiteral("这是一段一定会被截断的超长标签文本内容"), &brokenHost);
+        clipped->setObjectName(QStringLiteral("clippedLabel"));
+        clipped->setGeometry(8, 8, 36, 22);
+        auto* overlapA = new QPushButton(QStringLiteral("会话(S)"), &brokenHost);
+        overlapA->setObjectName(QStringLiteral("overlapA"));
+        overlapA->setGeometry(10, 36, 90, 28);
+        auto* overlapB = new QPushButton(QStringLiteral("重叠按钮"), &brokenHost);
+        overlapB->setObjectName(QStringLiteral("overlapB"));
+        overlapB->setGeometry(50, 36, 180, 28); // overlaps overlapA AND overflows brokenHost width=200
+        brokenHost.show();
+        QCoreApplication::processEvents();
+
+        const bfctest::UiAuditReport brokenRep = bfctest::auditWidgetTree(&brokenHost);
+        QVERIFY(!brokenRep.ok());
+        QStringList cats;
+        for (const auto& issue : brokenRep.issues) {
+            cats << issue.category;
+        }
+        QVERIFY2(cats.contains(QStringLiteral("TextClipped")), qPrintable(brokenRep.summary()));
+        QVERIFY2(cats.contains(QStringLiteral("SiblingOverlap")), qPrintable(brokenRep.summary()));
+        QVERIFY2(cats.contains(QStringLiteral("OutOfBounds")), qPrintable(brokenRep.summary()));
+        QVERIFY2(cats.contains(QStringLiteral("LegacyMnemonic")), qPrintable(brokenRep.summary()));
+    }
 };
 
 int main(int argc, char** argv)
