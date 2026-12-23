@@ -41,8 +41,8 @@ TextFindBar::TextFindBar(QWidget* parent)
 {
     setObjectName(QStringLiteral("textFindBar"));
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(8, 4, 8, 4);
-    root->setSpacing(4);
+    root->setContentsMargins(10, 5, 10, 5);
+    root->setSpacing(5);
 
     auto* findLayout = new QHBoxLayout;
     findLayout->setContentsMargins(0, 0, 0, 0);
@@ -55,9 +55,15 @@ TextFindBar::TextFindBar(QWidget* parent)
     findEdit_->setClearButtonEnabled(true);
 
     prevButton_->setObjectName(QStringLiteral("textFindPrevButton"));
+    prevButton_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
+    prevButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    prevButton_->setIconSize(QSize(12, 12));
     prevButton_->setText(text("上一个"));
     prevButton_->setAutoRaise(true);
     nextButton_->setObjectName(QStringLiteral("textFindNextButton"));
+    nextButton_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
+    nextButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    nextButton_->setIconSize(QSize(12, 12));
     nextButton_->setText(text("下一个"));
     nextButton_->setAutoRaise(true);
 
@@ -76,6 +82,7 @@ TextFindBar::TextFindBar(QWidget* parent)
 
     closeButton_->setObjectName(QStringLiteral("textFindCloseButton"));
     closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close));
+    closeButton_->setIconSize(QSize(12, 12));
     closeButton_->setToolTip(text("关闭查找栏 (Esc)"));
     closeButton_->setAutoRaise(true);
 
@@ -100,7 +107,9 @@ TextFindBar::TextFindBar(QWidget* parent)
     replaceEdit_->setPlaceholderText(text("替换为（支持正则捕获组 $1 / \\1、\\n、\\t 或普通文本）"));
     replaceEdit_->setClearButtonEnabled(true);
     replaceOneButton_->setObjectName(QStringLiteral("textReplaceOneButton"));
+    replaceOneButton_->setProperty("compactAction", true);
     replaceAllButton_->setObjectName(QStringLiteral("textReplaceAllButton"));
+    replaceAllButton_->setProperty("compactAction", true);
     replaceLayout->addWidget(replaceLabel);
     replaceLayout->addWidget(replaceEdit_, 1);
     replaceLayout->addWidget(replaceOneButton_);

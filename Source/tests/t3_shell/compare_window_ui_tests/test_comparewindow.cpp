@@ -1659,7 +1659,7 @@ void WindowTests::lightTheme()
     QVERIFY(window.styleSheet().contains(
         QStringLiteral("QHeaderView::section { background: ") + lightTk.surface.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QMenu { background: ") + lightTk.elevated.name(), Qt::CaseInsensitive));
+        QStringLiteral("QComboBox QAbstractItemView { background: ") + lightTk.elevated.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(QStringLiteral("QScrollBar:vertical")));
 
     window.setThemeMode(QStringLiteral("dark"));

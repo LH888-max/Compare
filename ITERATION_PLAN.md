@@ -1,6 +1,6 @@
-# Compare 对比大师 — 迭代路线图（v6.7.0–v7.5.0）
+# Compare 对比大师 — 迭代路线图（v6.7.0–v7.6.0）
 
-更新日期：2026-12-23 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前正式基线：**v7.5.0**（构建号 `20261223_091500`，Tag `v7.5.0`） · 工程规则：[AGENTS.md](AGENTS.md) · UI 设计规范：[DESIGN_SYSTEM.md](Source/ui/DESIGN_SYSTEM.md) · 完整历史变更见 [CHANGELOG.md](CHANGELOG.md)
+更新日期：2026-12-23 · 产品名：**Compare 对比大师**（可执行文件、CLI 与持久化契约保持 `Compare` 兼容） · 当前正式基线：**v7.6.0**（构建号 `20261223_113000`，Tag `v7.6.0`） · 工程规则：[AGENTS.md](AGENTS.md) · UI 设计规范：[DESIGN_SYSTEM.md](Source/ui/DESIGN_SYSTEM.md) · 完整历史变更见 [CHANGELOG.md](CHANGELOG.md)
 
 ---
 

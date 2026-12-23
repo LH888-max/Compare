@@ -25,8 +25,8 @@ HexSearchBar::HexSearchBar(QWidget* parent)
     setFrameShape(QFrame::NoFrame);
 
     auto* rootLayout = new QVBoxLayout(this);
-    rootLayout->setContentsMargins(8, 3, 8, 3);
-    rootLayout->setSpacing(3);
+    rootLayout->setContentsMargins(10, 5, 10, 5);
+    rootLayout->setSpacing(5);
 
     auto* findRow = new QHBoxLayout();
     findRow->setContentsMargins(0, 0, 0, 0);
@@ -57,12 +57,18 @@ HexSearchBar::HexSearchBar(QWidget* parent)
 
     prevButton_ = new QToolButton(this);
     prevButton_->setObjectName(QStringLiteral("hexFindPrevButton"));
+    prevButton_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
+    prevButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    prevButton_->setIconSize(QSize(12, 12));
     prevButton_->setText(text("上一个"));
     prevButton_->setToolTip(text("查找上一个匹配 (Shift+F3)"));
     prevButton_->setAutoRaise(true);
 
     nextButton_ = new QToolButton(this);
     nextButton_->setObjectName(QStringLiteral("hexFindNextButton"));
+    nextButton_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
+    nextButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    nextButton_->setIconSize(QSize(12, 12));
     nextButton_->setText(text("下一个"));
     nextButton_->setToolTip(text("查找下一个匹配 (F3 / Enter)"));
     nextButton_->setAutoRaise(true);

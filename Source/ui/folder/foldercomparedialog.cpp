@@ -152,14 +152,18 @@ FolderCompareDialog::FolderCompareDialog(QWidget* parent, const workflowux::AppM
     logToggleButton_->setCheckable(true);
     logToggleButton_->setAutoRaise(true);
     logToggleButton_->setProperty("statusBarControl", true);
-    logToggleButton_->setText(text("日志 (0) ▴"));
+    logToggleButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    logToggleButton_->setIconSize(QSize(11, 11));
+    logToggleButton_->setIcon(apptheme::icon(apptheme::IconId::ChevronRight));
+    logToggleButton_->setText(text("日志 (0)"));
     logToggleButton_->setToolTip(text("展开或收起底部操作日志抽屉"));
     sessionStatusBar->addIndicator(logToggleButton_);
     const auto updateLogToggle = [this]() {
         const int count = logView_->document()->isEmpty() ? 0 : logView_->document()->blockCount();
         const bool open = logView_->isVisible();
         logToggleButton_->setChecked(open);
-        logToggleButton_->setText(open ? text("日志 (%1) ▾").arg(count) : text("日志 (%1) ▴").arg(count));
+        logToggleButton_->setIcon(apptheme::icon(open ? apptheme::IconId::ChevronDown : apptheme::IconId::ChevronRight));
+        logToggleButton_->setText(text("日志 (%1)").arg(count));
     };
     connect(logToggleButton_, &QToolButton::toggled, this, [this, updateLogToggle](bool checked) {
         logView_->setVisible(checked);

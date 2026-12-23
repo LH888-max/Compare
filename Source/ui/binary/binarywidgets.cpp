@@ -309,14 +309,14 @@ void buildMenus(QWidget* page,
 
     c->menuBar = new QMenuBar(page);
     c->menuBar->setObjectName(QStringLiteral("sessionMenuBar"));
-    QMenu* sessionMenu = c->menuBar->addMenu(text("会话(S)"));
+    QMenu* sessionMenu = c->menuBar->addMenu(text("会话"));
     for (QAction* act : menus.session) {
         if (act) sessionMenu->addAction(act);
     }
     if (!menus.session.isEmpty()) sessionMenu->addSeparator();
     sessionMenu->addAction(c->startAction);
 
-    QMenu* fileMenu = c->menuBar->addMenu(text("文件(F)"));
+    QMenu* fileMenu = c->menuBar->addMenu(text("文件"));
     fileMenu->addAction(c->openLeftAction);
     fileMenu->addAction(c->openRightAction);
     fileMenu->addSeparator();
@@ -337,7 +337,7 @@ void buildMenus(QWidget* page,
     c->applyPatchAction->setEnabled(false);
     QObject::connect(c->applyPatchAction, &QAction::triggered, page, [cb]() { cb.applyPatch(); });
 
-    QMenu* editMenu = c->menuBar->addMenu(text("编辑(E)"));
+    QMenu* editMenu = c->menuBar->addMenu(text("编辑"));
     editMenu->addAction(c->undoEditAction);
     editMenu->addAction(c->redoEditAction);
     editMenu->addSeparator();
@@ -347,7 +347,7 @@ void buildMenus(QWidget* page,
     editMenu->addAction(c->insertByteAction);
     editMenu->addAction(c->deleteByteAction);
 
-    QMenu* searchMenu = c->menuBar->addMenu(text("搜索(R)"));
+    QMenu* searchMenu = c->menuBar->addMenu(text("搜索"));
     searchMenu->addAction(c->nextAction);
     searchMenu->addAction(c->previousAction);
     searchMenu->addSeparator();
@@ -377,19 +377,19 @@ void buildMenus(QWidget* page,
     c->navForwardAction->setEnabled(false);
     QObject::connect(c->navForwardAction, &QAction::triggered, page, [cb]() { cb.navForward(); });
 
-    QMenu* viewMenu = c->menuBar->addMenu(text("视图(V)"));
+    QMenu* viewMenu = c->menuBar->addMenu(text("视图"));
     viewMenu->addAction(c->differencesOnlyAction);
     viewMenu->addAction(c->showAsciiAction);
     viewMenu->addAction(c->viewReportAction);
 
-    QMenu* toolsMenu = c->menuBar->addMenu(text("工具(T)"));
+    QMenu* toolsMenu = c->menuBar->addMenu(text("工具"));
     toolsMenu->addAction(c->swapAction);
     if (menus.settings) {
         toolsMenu->addSeparator();
         toolsMenu->addAction(menus.settings);
     }
     if (!menus.help.isEmpty()) {
-        QMenu* helpMenu = c->menuBar->addMenu(text("帮助(H)"));
+        QMenu* helpMenu = c->menuBar->addMenu(text("帮助"));
         for (QAction* act : menus.help) {
             if (act) helpMenu->addAction(act);
         }

@@ -32,7 +32,7 @@ ToastWidget::ToastWidget(QWidget* parent)
     actionButton_->setVisible(false);
 
     closeButton_->setObjectName(QStringLiteral("compareToastClose"));
-    closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close));
+    closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close, apptheme::tokens(apptheme::isDark()).textPrimary));
     closeButton_->setIconSize(QSize(12, 12));
     closeButton_->setAutoRaise(true);
     closeButton_->setFixedSize(22, 22);
@@ -71,7 +71,7 @@ void ToastWidget::changeEvent(QEvent* event)
     QFrame::changeEvent(event);
     if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {
         updateShadowColor();
-        if (closeButton_) closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close));
+        if (closeButton_) closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close, apptheme::tokens(apptheme::isDark()).textPrimary));
     }
 }
 
@@ -87,7 +87,7 @@ QPoint ToastWidget::targetPosition() const
     QWidget* host = parentWidget();
     if (!host) return QPoint(0, 0);
     const int margin = 16;
-    const int bottomOffset = 34;
+    const int bottomOffset = 42;
     const int x = qMax(margin, host->width() - width() - margin);
     const int y = qMax(margin, host->height() - height() - bottomOffset);
     return QPoint(x, y);
@@ -103,7 +103,7 @@ void ToastWidget::showMessage(const QString& message,
     const bool hasAction = !actionText.trimmed().isEmpty() && static_cast<bool>(actionCallback_);
     actionButton_->setText(actionText);
     actionButton_->setVisible(hasAction);
-    closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close));
+    closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close, apptheme::tokens(apptheme::isDark()).textPrimary));
     updateShadowColor();
 
     adjustSize();

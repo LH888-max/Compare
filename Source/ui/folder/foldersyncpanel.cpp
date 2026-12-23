@@ -1,4 +1,5 @@
 #include "foldersyncpanel.h"
+#include "toggleswitch.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -31,11 +32,12 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
       syncNowButton_(new QPushButton(text("立即同步"), this)),
       decisionTree_(new QTreeWidget(this)),
       conflictBar_(new QWidget(this)),
-      backupCheck_(new QCheckBox(text("覆盖或删除前自动版本化备份（.compare_backup）"), this))
+      backupCheck_(new ToggleSwitch(text("覆盖或删除前自动版本化备份（.compare_backup）"), this))
 {
     setObjectName(QStringLiteral("folderSyncPreview"));
     operationCombo_->setObjectName(QStringLiteral("folderSyncOperation"));
     summaryLabel_->setObjectName(QStringLiteral("folderSyncSummary"));
+    summaryLabel_->setProperty("role", QStringLiteral("mutedHint"));
     acceptButton_->setObjectName(QStringLiteral("folderSyncAccept"));
     cancelPreviewButton_->setObjectName(QStringLiteral("folderSyncCancelPreview"));
     syncNowButton_->setObjectName(QStringLiteral("folderSyncNow"));
@@ -67,6 +69,9 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     QPushButton* allLeftBtn = new QPushButton(text("冲突全用左侧 (A → B)"), conflictBar_);
     QPushButton* allRightBtn = new QPushButton(text("冲突全用右侧 (B → A)"), conflictBar_);
     QPushButton* allSkipBtn = new QPushButton(text("冲突全部跳过"), conflictBar_);
+    for (QPushButton* b : {allLeftBtn, allRightBtn, allSkipBtn}) {
+        b->setProperty("compactAction", true);
+    }
     conflictBarLayout->addWidget(conflictHint);
     conflictBarLayout->addWidget(allLeftBtn);
     conflictBarLayout->addWidget(allRightBtn);
@@ -85,8 +90,9 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     });
 
     QGridLayout* layout = new QGridLayout(this);
-    layout->setContentsMargins(8, 6, 8, 6);
+    layout->setContentsMargins(12, 10, 12, 10);
     layout->setHorizontalSpacing(8);
+    layout->setVerticalSpacing(8);
     layout->addWidget(new QLabel(text("操作"), this), 0, 0);
     layout->addWidget(operationCombo_, 0, 1);
     layout->addWidget(acceptButton_, 0, 2);

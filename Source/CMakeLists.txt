@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 7.5.0.0 LANGUAGES CXX RC)
+project(Compare VERSION 7.6.0.0 LANGUAGES CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -327,6 +327,8 @@ add_library(bfc_ui_kit STATIC
     ui/kit/apptheme.h
     ui/kit/apptheme_icons.cpp
     ui/kit/apptheme_internal.h
+    ui/kit/appleproxystyle.cpp
+    ui/kit/appleproxystyle.h
     ui/kit/apptheme_qss.cpp
     ui/kit/apptheme_win.cpp
     ui/kit/colorswatchwidget.cpp

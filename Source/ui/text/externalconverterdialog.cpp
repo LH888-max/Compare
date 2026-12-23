@@ -44,7 +44,8 @@ ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
     auto* delBtn = new QPushButton(trUtf8("删除所选"), this);
     testBtn_ = new QPushButton(trUtf8("测试所选规则..."), this);
     auto* testBtn = testBtn_;
-    auto* presetBtn = new QPushButton(trUtf8("示例模板 ▾"), this);
+    auto* presetBtn = new QPushButton(trUtf8("示例模板"), this);
+    presetBtn->setProperty("menuButton", true);
     auto* presetMenu = new QMenu(presetBtn);
     for (const auto& preset : externalconverter::samplePresets()) {
         connect(presetMenu->addAction(preset.name), &QAction::triggered, this, [this, preset]() {

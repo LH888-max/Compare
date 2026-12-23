@@ -224,6 +224,9 @@ QString svgBodyForName(const QString& name)
     if (name == QLatin1String("nextdiff")) {
         return QStringLiteral("<path d='M6.5 9.5L12 15l5.5-5.5'/>");
     }
+    if (name == QLatin1String("chevronleft")) {
+        return QStringLiteral("<path d='M14.75 6.5L9.25 12l5.5 5.5'/>");
+    }
     if (name == QLatin1String("chevronright")) {
         return QStringLiteral("<path d='M9.25 6.5L14.75 12l-5.5 5.5'/>");
     }
@@ -314,6 +317,22 @@ QString svgBodyForName(const QString& name)
     return QStringLiteral("<circle cx='12' cy='12' r='6.5'/>");
 }
 
+void injectSoftFill(QString& body, const QString& tagPrefix, const QString& fillAttr)
+{
+    qsizetype pos = 0;
+    while ((pos = body.indexOf(tagPrefix, pos)) >= 0) {
+        const qsizetype end = body.indexOf(QLatin1Char('>'), pos);
+        if (end < 0) break;
+        const QStringView tag = QStringView(body).mid(pos, end - pos);
+        if (!tag.contains(QLatin1String("fill="))) {
+            body.insert(pos + tagPrefix.size() - 1, fillAttr);
+            pos = end + fillAttr.size() + 1;
+        } else {
+            pos = end + 1;
+        }
+    }
+}
+
 QByteArray buildSvgBytes(const QString& name, const QColor& color, bool active)
 {
     const QString stroke = color.name(QColor::HexRgb);
@@ -322,10 +341,10 @@ QByteArray buildSvgBytes(const QString& name, const QColor& color, bool active)
     QString body = svgBodyForName(name);
     body.replace(QLatin1String("currentColor"), stroke);
     if (active) {
-        // Hierarchical SF Symbols tint: soft dual-tone fill on closed shapes
-        const QString fillAttr = QStringLiteral(" fill='%1' fill-opacity='0.14' ").arg(stroke);
-        body.replace(QLatin1String("<rect "), QLatin1String("<rect") + fillAttr);
-        body.replace(QLatin1String("<circle "), QLatin1String("<circle") + fillAttr);
+        // Hierarchical SF Symbols tint: soft dual-tone fill only on shapes without explicit fill
+        const QString fillAttr = QStringLiteral(" fill='%1' fill-opacity='0.14'").arg(stroke);
+        injectSoftFill(body, QStringLiteral("<rect "), fillAttr);
+        injectSoftFill(body, QStringLiteral("<circle "), fillAttr);
     }
     const QString svg = QStringLiteral(
         "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' "
@@ -337,6 +356,9 @@ QByteArray buildSvgBytes(const QString& name, const QColor& color, bool active)
 
 QColor resolveIconColor(QIcon::Mode mode, QIcon::State state, const QColor& tint)
 {
+    if (mode == QIcon::Selected) {
+        return QColor(Qt::white);
+    }
     if (tint.isValid()) {
         QColor result = tint;
         if (mode == QIcon::Disabled) {
@@ -348,9 +370,6 @@ QColor resolveIconColor(QIcon::Mode mode, QIcon::State state, const QColor& tint
     const Tokens tk = tokens(dark);
     if (mode == QIcon::Disabled) {
         return tk.textDisabled;
-    }
-    if (mode == QIcon::Selected) {
-        return QColor(Qt::white);
     }
     if (state == QIcon::On) {
         return tk.accent;

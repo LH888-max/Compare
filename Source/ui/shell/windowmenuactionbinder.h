@@ -122,10 +122,15 @@ private:
     QAction* parentDirAction_ = nullptr;
     QAction* copyRightNextAction_ = nullptr;
     QAction* copyLeftNextAction_ = nullptr;
+    QAction* settingsAction_ = nullptr;
+    QAction* helpAction_ = nullptr;
+    QAction* aboutAction_ = nullptr;
     QMenuBar* classicMenuBar_ = nullptr;
     QMenu* mainMenuPopup_ = nullptr;
     QMenu* newSessionMenu_ = nullptr;
     QVector<QMenu*> defaultMenus_;
+    QVector<QAction*> homeMenuSeparators_;
+    bool onWorkbench_ = true;
 };
 
 #endif // WINDOWMENUACTIONBINDER_H

@@ -4,6 +4,25 @@
 
 ---
 
+## v7.6.0（2026-12-23 · 构建号 `20261223_113000` · Tag `v7.6.0`）
+
+> 主题：**全软件可点击表面深度 Apple 视觉与交互收口（`AppleProxyStyle` 原生级弹出菜单 + Win11 DWM 弹窗圆角 + Plan A 扁平主页菜单 + 全仓去 Win95 助记符/双箭头 + 深色纯白主按钮与 Apple 日历 + 40 项实窗交互硬断言与 90 张浅/深双主题对抗审计 0 P0 / 0 P1 · 全仓 403 生产文件 `<= 1,200` 行 · `191/191` 头文件 `<= 300` 行且全量登记 · `22/22` 棘轮 `0/0` · `19/19` 自检 · `63/63` CTest · `4/4` QmlLint）**
+
+- **弹出菜单与全站浮层引擎（`Source/ui/kit/`）**：
+  - 新增 `AppleProxyStyle` 全面接管 `QMenu` 渲染（实心 Apple 蓝选中胶囊、纯白反白文本与图标、右对齐快捷键、1.5px SF Symbols 细箭头与勾选标记）；
+  - 升级 `DialogFrameEventFilter`：为全站 `QMenu`/`QComboBox` 下拉/`QCalendarWidget` 启用 Win11 DWM 原生圆角与描边，自动保持级联子菜单 `+6px` 呼吸间距，自动中文化 `QMessageBox`/`QInputDialog` 按钮与全部文本框右键内置菜单项（消除英文 `Undo/Copy/Yes/OK` 与下划线助记符）并自动挂载蓝底主 CTA；
+  - 新增 `AppleCalendarDayDelegate` 与日历统一样式（单色 Apple `<`/`>` 箭头、柔和深色周末珊瑚红 `#FF6961`、6px 圆角蓝胶囊选中日零残边）；
+  - 修复 `apptheme_icons.cpp` 选中态 SVG 对已有 `fill=` 元素重复注入属性导致的 `?`/`i` 图标隐身缺陷；升级深色 `accentFill`（`#0070E0`）与 `cancelBg`（`#C92A2A`），实现全站深色主/取消按钮纯白清晰文字且满足 WCAG ≥ 4.5:1；
+  - 修复 6+ 标签溢出时 `QTabBar#sessionTabs` 滚动 `<`/`>` 按钮变空白胶囊、`QSplitter::handle` 1px 极细发丝分割线、深色 `Toast` 关闭按钮可见性与底栏避让、深色 `SegmentedGroup` 对比度。
+- **Plan A 顶栏菜单与全仓旧助记符/箭头清零（`shell`/`kit`/`binary`/`text`/`folder`/`viewers`）**：
+  - 主页 `≡` 展开 7 项扁平可用菜单（零套娃、零灰选项），工作页保留无助记符分类菜单并按上下文隐藏未激活的父文件夹子会话项；打开 `CmdPalette` 时自动关闭活跃菜单并垂直对齐分类徽章；
+  - 清零全仓 Win95 `(S)(F)(E)(R)(V)(T)(H)(N)` 助记符、清零「常用预设」「示例模板」双箭头，日志抽屉/行内差异/分组行统一线性图标与细箭头。
+- **全工作页与全业务弹窗像素级收口**：
+  - 修复 `SettingsDialog` Tab 2/3/4 表格行高（36–38px）、单元格内边距与列宽消除边框碰撞与右侧截断，补强 `ModernNavigation.qml` 深色主题分段器对比度；
+  - 精修 `TextMergeDialog`、`FolderMergeDialog`、`FolderSyncPanel`（`ToggleSwitch` + Apple 表面卡）、`RegistryCompareDialog`（紧凑 `A/B` 徽章与本机键弹窗）、`HexInspectorBar`/`HexSearchBar`/`TextFindBar`、`TextRulePresetsDialog`（30px 列表行高与深色复选框）、`TextPatchDialog`、`BinaryReportDialog`（加宽 64 位偏移列零 `...`）、`HelpDialog`（`Keyboard` 图标与 Qt RichText 提示框）、`FolderTouchDialog`（下拉框对齐）与 `SettingsIntegrationPage`。
+
+---
+
 ## v7.5.0（2026-12-23 · 构建号 `20261223_091500` · Tag `v7.5.0`）
 
 > 主题：**全仓深度 Apple 视觉质感精修与实窗硬伤彻底清零（4 轮实窗像素级对抗 QA + Beyond Compare 5 双边对照全面过关 · 浅/深双主题零割裂、零白边、零双套框、零截断）**

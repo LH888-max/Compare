@@ -420,7 +420,7 @@ void ExecutableResultModel::rebuildVisibleRows()
         header.isGroupHeader = true;
         header.groupKey = b.key;
         header.field = QStringLiteral("%1 %2（共 %3 项%4）")
-            .arg(collapsed ? QString::fromUtf8("▶") : QString::fromUtf8("▼"))
+            .arg(collapsed ? QString::fromUtf8("›") : QString::fromUtf8("⌄"))
             .arg(b.title)
             .arg(b.items.size())
             .arg(b.diffCount > 0 ? text("，差异 %1 项").arg(b.diffCount) : QString());

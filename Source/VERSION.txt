@@ -1,3 +1,3 @@
-Software-Version: v7.5.0
-Build: 20261223_091500
+Software-Version: v7.6.0
+Build: 20261223_113000
 Version-Policy: SemVer (vMAJOR.MINOR.PATCH)

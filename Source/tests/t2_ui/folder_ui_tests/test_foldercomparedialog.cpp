@@ -183,13 +183,13 @@ int main(int argc, char* argv[])
         return 1;
     }
     const QStringList expectedMenuTitles = {
-        QString::fromUtf8("会话(S)"),
-        QString::fromUtf8("文件(F)"),
-        QString::fromUtf8("编辑(E)"),
-        QString::fromUtf8("搜索(R)"),
-        QString::fromUtf8("视图(V)"),
-        QString::fromUtf8("工具(T)"),
-        QString::fromUtf8("帮助(H)")
+        QString::fromUtf8("会话"),
+        QString::fromUtf8("文件"),
+        QString::fromUtf8("编辑"),
+        QString::fromUtf8("搜索"),
+        QString::fromUtf8("视图"),
+        QString::fromUtf8("工具"),
+        QString::fromUtf8("帮助")
     };
     QStringList actualMenuTitles;
     if (menuBar) {

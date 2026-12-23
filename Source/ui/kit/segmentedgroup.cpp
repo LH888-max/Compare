@@ -185,8 +185,8 @@ void SegmentedGroup::paintEvent(QPaintEvent*)
 
     // Recessed Apple track
     const QRectF trackRect = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-    p.setPen(QPen(dark ? QColor(255, 255, 255, 16) : QColor(0, 0, 0, 14), 1.0));
-    p.setBrush(tk.segmentedTrack);
+    p.setPen(QPen(dark ? QColor(255, 255, 255, 22) : QColor(0, 0, 0, 14), 1.0));
+    p.setBrush(dark ? tk.sunken : tk.segmentedTrack);
     p.drawRoundedRect(trackRect, 8.0, 8.0);
 
     // Subtle hairline dividers between adjacent unselected buttons
@@ -215,8 +215,8 @@ void SegmentedGroup::paintEvent(QPaintEvent*)
         p.setBrush(QColor(0, 0, 0, dark ? 72 : 24));
         p.drawRoundedRect(pill.translated(0.0, 1.0), 6.0, 6.0);
 
-        const QColor thumbBg = dark ? tk.elevated : tk.surface;
-        const QColor thumbBorder = dark ? tk.edgeLight : QColor(0, 0, 0, 18);
+        const QColor thumbBg = dark ? QColor(QStringLiteral("#48484A")) : tk.surface;
+        const QColor thumbBorder = dark ? QColor(255, 255, 255, 48) : QColor(0, 0, 0, 18);
         p.setPen(QPen(thumbBorder, 0.75));
         p.setBrush(thumbBg);
         p.drawRoundedRect(pill, 6.0, 6.0);

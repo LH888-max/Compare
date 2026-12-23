@@ -474,7 +474,9 @@ Rectangle {
                                 Layout.preferredHeight: 32
                                 Layout.preferredWidth: themeRow.implicitWidth + 6
                                 radius: 9
-                                color: root.bgSubtle
+                                color: root.darkMode ? tok("sunken", "#141416") : root.bgSubtle
+                                border.width: root.darkMode ? 1 : 0
+                                border.color: root.borderHairline
 
                                 RowLayout {
                                     id: themeRow
@@ -504,10 +506,10 @@ Rectangle {
                                             background: Rectangle {
                                                 radius: 7
                                                 color: themeBtn.active
-                                                    ? root.bgCard
+                                                    ? (root.darkMode ? tok("elevated", "#3A3A3C") : root.bgCard)
                                                     : (themeBtn.hovered ? root.bgCardHover : "transparent")
                                                 border.width: themeBtn.active ? 1 : 0
-                                                border.color: root.borderHairline
+                                                border.color: root.darkMode ? root.borderControl : root.borderHairline
                                                 Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
                                             }
                                             contentItem: RowLayout {
@@ -518,14 +520,15 @@ Rectangle {
                                                     Layout.preferredHeight: 12
                                                     source: root.iconUrl(
                                                         themeBtn.modelData.icon,
-                                                        themeBtn.active ? root.iconAccentHex : root.iconMutedHex)
+                                                        themeBtn.active ? root.iconAccentHex : (root.darkMode ? root.iconHex : root.iconSecondaryHex))
                                                     sourceSize.width: 24
                                                     sourceSize.height: 24
                                                     smooth: true
                                                 }
                                                 Label {
                                                     text: themeBtn.modelData.label
-                                                    color: themeBtn.active ? root.textPrimary : root.textSecondary
+                                                    color: themeBtn.active ? root.textPrimary : (root.darkMode ? tok("textPrimary", "#F5F5F7") : root.textSecondary)
+                                                    opacity: themeBtn.active ? 1.0 : (root.darkMode ? 0.72 : 1.0)
                                                     font.pixelSize: 11
                                                     font.weight: themeBtn.active ? Font.DemiBold : Font.Normal
                                                 }

@@ -63,8 +63,8 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
       memorySpin_(new QSpinBox(this)),
       leftButton_(new QPushButton(text("浏览..."), this)),
       rightButton_(new QPushButton(text("浏览..."), this)),
-      leftLiveButton_(new QPushButton(text("本机键..."), this)),
-      rightLiveButton_(new QPushButton(text("本机键..."), this)),
+      leftLiveButton_(new QPushButton(text("本机键"), this)),
+      rightLiveButton_(new QPushButton(text("本机键"), this)),
       temporaryButton_(new QPushButton(text("选择目录..."), this)),
       startButton_(new QPushButton(text("重新比较"), this)),
       cancelButton_(new QPushButton(text("取消"), this)),
@@ -120,6 +120,8 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     rightButton_->setObjectName(QStringLiteral("registryRightBrowse"));
     leftLiveButton_->setObjectName(QStringLiteral("registryLeftLiveButton"));
     rightLiveButton_->setObjectName(QStringLiteral("registryRightLiveButton"));
+    leftLiveButton_->setProperty("compactAction", true);
+    rightLiveButton_->setProperty("compactAction", true);
     const QString liveTip = text("以只读方式抓取 Windows 本机注册表子树快照（绝不写入系统注册表）。");
     leftLiveButton_->setToolTip(liveTip);
     rightLiveButton_->setToolTip(liveTip);
@@ -159,7 +161,13 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     table_->setObjectName(QStringLiteral("registryResults"));
     pairedResults_->rightView()->setObjectName(QStringLiteral("registryRightResults"));
     startButton_->setProperty("primaryAction", false);
+    startButton_->setIcon(apptheme::icon(apptheme::IconId::Reload));
     cancelButton_->setProperty("dangerAction", true);
+    cancelButton_->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+    swapButton_->setIcon(apptheme::icon(apptheme::IconId::Swap));
+    swapButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    advancedButton_->setIcon(apptheme::icon(apptheme::IconId::Rules));
+    advancedButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     statusLabel_->setProperty("statusRole", true);
     model_->setObjectName(QStringLiteral("registryResultsModel"));
     pairedResults_->setModel(model_);
@@ -173,8 +181,8 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     QGridLayout* inputs = new QGridLayout;
     inputs->setContentsMargins(0, 0, 0, 0);
     inputs->setHorizontalSpacing(6);
-    QLabel* leftPathLabel = new QLabel(text("左侧 A"), this);
-    QLabel* rightPathLabel = new QLabel(text("右侧 B"), this);
+    QLabel* leftPathLabel = new QLabel(text("A"), this);
+    QLabel* rightPathLabel = new QLabel(text("B"), this);
     leftPathLabel->setObjectName(QStringLiteral("registryLeftPathLabel"));
     rightPathLabel->setObjectName(QStringLiteral("registryRightPathLabel"));
     workflowux::configurePathField(leftPathLabel, leftEdit_, leftButton_,
@@ -228,7 +236,7 @@ RegistryCompareDialog::RegistryCompareDialog(const QString& leftPath,
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
-        view->verticalHeader()->setDefaultSectionSize(24);
+        view->verticalHeader()->setDefaultSectionSize(26);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
         view->setColumnWidth(0, 64);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
@@ -657,10 +665,13 @@ void RegistryCompareDialog::promptLiveKey(bool rightSide)
     picker.resize(520, 170);
 
     auto* layout = new QVBoxLayout(&picker);
+    layout->setContentsMargins(16, 14, 16, 14);
+    layout->setSpacing(10);
     auto* hint = new QLabel(
         text("输入或选择要读取的本机 Windows 注册表键路径（例如 HKCU\\Software\\...）。\n"
              "提示：本功能严格只读抓取快照用于差异对比与 .reg 补丁导出，绝不修改系统注册表。"),
         &picker);
+    hint->setProperty("role", QStringLiteral("mutedHint"));
     hint->setWordWrap(true);
     auto* keyCombo = new QComboBox(&picker);
     keyCombo->setObjectName(QStringLiteral("registryLiveKeyInput"));
@@ -678,6 +689,7 @@ void RegistryCompareDialog::promptLiveKey(bool rightSide)
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &picker);
     buttons->button(QDialogButtonBox::Ok)->setText(text("确定（只读）"));
+    buttons->button(QDialogButtonBox::Ok)->setProperty("primaryAction", true);
     buttons->button(QDialogButtonBox::Cancel)->setText(text("取消"));
     connect(buttons, &QDialogButtonBox::accepted, &picker, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &picker, &QDialog::reject);

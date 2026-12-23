@@ -107,7 +107,9 @@ public:
 
         qreal rightEdge = rowRect.right() - 12.0;
 
-        // Right-aligned monospace shortcut keycap badge
+        // Right-aligned monospace shortcut keycap badge (reserve consistent slot so category pills align vertically)
+        constexpr qreal kMinShortcutSlot = 92.0;
+        const qreal baseRight = rightEdge;
         if (!shortcut.isEmpty()) {
             QFont keyFont = apptheme::monoFont(8);
             keyFont.setWeight(QFont::DemiBold);
@@ -121,7 +123,9 @@ public:
             painter->setFont(keyFont);
             painter->setPen(selected ? QColor(Qt::white) : tk.textSecondary);
             painter->drawText(keyRect, Qt::AlignCenter, shortcut);
-            rightEdge = keyRect.left() - 8.0;
+            rightEdge = qMin(keyRect.left() - 8.0, baseRight - kMinShortcutSlot);
+        } else {
+            rightEdge = baseRight - kMinShortcutSlot;
         }
 
         // Category pill next to right edge

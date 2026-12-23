@@ -60,20 +60,20 @@ QString pageHtml(const QString& title, const QString& introduction, const QStrin
         "h1{color:%2;}h2{color:%2;border-bottom:1px solid %4;}h3{color:%5;}"
         "p.lead{color:%5;}"
         "code{background:%6;color:%2;border:1px solid %4;}"
-        ".note{background:%7;color:%2;border:1px solid %8;}"
         "table{background:%9;color:%2;}"
+        ".note-box{background:%7;border:1px solid %8;margin-top:14px;}"
+        ".note-cell{color:%2;background:%7;border:none;}"
         "td{color:%2;border-bottom:1px solid %4;}"
         "th{color:%5;border-bottom:1px solid %4;}")
         .arg(canvas, textPrimary, accent, border, textSecondary,
              sunken, noteBg, noteBorder, surface);
     return text("<html><head><style>%1"
-                "body{font-family:'Segoe UI Variable Text','Microsoft YaHei UI','Segoe UI';font-size:10pt;line-height:1.65;margin:22px 26px;}"
-                "h1{font-size:19pt;font-weight:600;margin:0 0 6px 0;}"
+                "body{font-family:'Segoe UI Variable Text','Microsoft YaHei UI','Segoe UI';font-size:10pt;line-height:1.65;margin:0;}"
+                "h1{font-size:18pt;font-weight:600;margin:0 0 6px 0;}"
                 "p.lead{font-size:10pt;margin:0 0 18px 0;}"
-                "h2{font-size:12pt;font-weight:600;margin:22px 0 10px 0;padding-bottom:6px;}"
+                "h2{font-size:12pt;font-weight:600;margin:20px 0 10px 0;padding-bottom:6px;}"
                 "p{margin:6px 0;} ol,ul{margin-top:6px;margin-bottom:10px;padding-left:20px;} li{margin:5px 0;}"
-                "code{font-family:'Cascadia Mono','JetBrains Mono',Consolas,monospace;font-size:9pt;padding:1px 6px;border-radius:4px;}"
-                ".note{padding:10px 14px;margin:14px 0;border-radius:8px;white-space:normal;}"
+                "code{font-family:'Cascadia Mono','JetBrains Mono',Consolas,monospace;font-size:9pt;padding:1px 6px;}"
                 "table{border-collapse:collapse;width:100%;margin-top:6px;}"
                 "th{text-align:left;font-size:9pt;font-weight:600;padding:7px 8px;}"
                 "td{padding:8px 8px;vertical-align:top;}"
@@ -86,6 +86,7 @@ QTextBrowser* browser(const QString& html, const QString& objectName, QWidget* p
     auto* result = new QTextBrowser(parent);
     result->setObjectName(objectName);
     result->setFrameShape(QFrame::NoFrame);
+    result->document()->setDocumentMargin(22);
     result->setHtml(html);
     result->setOpenExternalLinks(false);
     return result;
@@ -122,7 +123,7 @@ QString quickStartHtml()
              "<li>按 <code>F7</code> / <code>F8</code> 在差异处之间快速跳转，按 <code>Ctrl+P</code> 打印预览或导出 PDF。</li>"
              "<li>按 <code>Ctrl+K</code> 打开全局命令面板，可随时快速检索任意功能、切换主题或打开已保存的会话。</li>"
              "</ol>"
-             "<div class='note'><b>大文件提示：</b>二进制比较默认完整扫描并保留前 2000 处差异段；若只需快速判断超大文件是否一致，可在规则中将差异上限设为 1 并开启“达到上限后提前停止”。</div>"));
+             "<table class='note-box' cellpadding='12' cellspacing='0' width='100%'><tr><td class='note-cell'><b>大文件提示：</b>二进制比较默认完整扫描并保留前 2000 处差异段；若只需快速判断超大文件是否一致，可在规则中将差异上限设为 1 并开启“达到上限后提前停止”。</td></tr></table>"));
 }
 
 QString shortcutsHtml()
@@ -161,7 +162,7 @@ QString softwareInformationHtml()
              "<tr><td>运行平台</td><td>Windows 10 / 11（64 位）</td></tr>"
              "<tr><td>构建时间</td><td>%3（北京时间）</td></tr>"
              "</table>"
-             "<div class='note'><b>隐私说明：</b>Compare 对比大师所有比较与合并操作均在本地完成，不会联网上传您的文件、路径或差异内容。</div>")
+             "<table class='note-box' cellpadding='12' cellspacing='0' width='100%'><tr><td class='note-cell'><b>隐私说明：</b>Compare 对比大师所有比较与合并操作均在本地完成，不会联网上传您的文件、路径或差异内容。</td></tr></table>")
             .arg(text(BINARY_FILE_COMPARER_AUTHOR))
             .arg(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION))
             .arg(formattedBuildTime()));
@@ -191,7 +192,7 @@ HelpDialog::HelpDialog(Page page, QWidget* parent)
         item->setSizeHint(QSize(0, 34));
     };
     addNavItem(text("快速上手"), apptheme::IconId::Help);
-    addNavItem(text("快捷键速查"), apptheme::IconId::Search);
+    addNavItem(text("快捷键速查"), apptheme::IconId::Keyboard);
     addNavItem(text("关于"), apptheme::IconId::Info);
 
     tabs_->setObjectName(QStringLiteral("helpTabs"));

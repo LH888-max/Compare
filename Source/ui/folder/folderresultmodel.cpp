@@ -284,7 +284,7 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
         case 0: return foldercompare::statusName(sum.status);
         case 1: {
             const QString marker = collapsedDirectories_.contains(row.path)
-                ? text("▸ ") : text("▾ ");
+                ? text("› ") : text("⌄ ");
             return QString(row.depth * 2, QLatin1Char(' ')) + marker
                 + QFileInfo(row.path).fileName() + text(" (") + dirCountLabel(sum) + text(")");
         }

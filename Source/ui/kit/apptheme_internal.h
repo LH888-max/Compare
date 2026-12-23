@@ -10,6 +10,7 @@ QColor blendColors(const QColor& base, const QColor& overlay, qreal ratio);
 
 #ifdef Q_OS_WIN
 quint32 windowsBuildNumber();
+void applyPopupFrame(QWidget* popup, bool dark);
 #endif
 
 } // namespace apptheme::detail

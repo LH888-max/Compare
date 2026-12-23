@@ -62,6 +62,7 @@ FolderTouchDialog::FolderTouchDialog(int selectedCount, QWidget* parent)
     sideRow->addWidget(new QLabel(trUtf8("作用范围"), scopeBox), 1);
     sideCombo_ = new QComboBox(scopeBox);
     sideCombo_->setObjectName(QStringLiteral("touchSideCombo"));
+    sideCombo_->setMinimumWidth(164);
     sideCombo_->addItems({trUtf8("左右两侧"), trUtf8("仅左侧 (A)"), trUtf8("仅右侧 (B)")});
     sideRow->addWidget(sideCombo_);
     scopeLay->addLayout(sideRow);
@@ -70,6 +71,7 @@ FolderTouchDialog::FolderTouchDialog(int selectedCount, QWidget* parent)
     attrRow->addWidget(new QLabel(trUtf8("只读属性"), scopeBox), 1);
     readOnlyCombo_ = new QComboBox(scopeBox);
     readOnlyCombo_->setObjectName(QStringLiteral("touchReadOnlyCombo"));
+    readOnlyCombo_->setMinimumWidth(164);
     readOnlyCombo_->addItems({trUtf8("保持不变"), trUtf8("设为只读"), trUtf8("清除只读（可写）")});
     attrRow->addWidget(readOnlyCombo_);
     scopeLay->addLayout(attrRow);

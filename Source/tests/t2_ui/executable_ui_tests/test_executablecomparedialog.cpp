@@ -129,8 +129,8 @@ int main(int argc, char* argv[])
                               Q_ARG(QModelIndex, table->model()->index(0, 0)));
     const int collapsedRows = table->model()->rowCount();
     const QString group0After = table->model()->index(0, 0).data().toString();
-    failures += !require(group0Before.startsWith(QString::fromUtf8("▼"))
-                         && group0After.startsWith(QString::fromUtf8("▶"))
+    failures += !require(group0Before.startsWith(QString::fromUtf8("⌄"))
+                         && group0After.startsWith(QString::fromUtf8("›"))
                          && collapsedRows < expandedRows,
                          "clicking executable group header should collapse and hide its child rows");
     QMetaObject::invokeMethod(table, "clicked", Qt::DirectConnection,

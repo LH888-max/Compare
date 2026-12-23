@@ -151,7 +151,13 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     adoptLeftSelectionButton_->setToolTip(text("将左侧预览中选中的文本（未选则取当前行）采用到当前冲突或合并结果光标处"));
     adoptRightSelectionButton_->setToolTip(text("将右侧预览中选中的文本（未选则取当前行）采用到当前冲突或合并结果光标处"));
     mergeButton_->setProperty("primaryAction", true);
+    mergeButton_->setIcon(apptheme::icon(apptheme::IconId::Play));
     cancelButton_->setProperty("dangerAction", true);
+    cancelButton_->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+    saveButton_->setIcon(apptheme::icon(apptheme::IconId::Save));
+    rulesButton_->setIcon(apptheme::icon(apptheme::IconId::Rules));
+    previousConflictButton_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
+    nextConflictButton_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
     statusLabel_->setProperty("statusRole", true);
 
     lookaheadSpin_->setRange(1, 4096);
@@ -173,8 +179,10 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     for (MergeCodeEdit* preview : {basePreview_, leftPreview_, rightPreview_}) {
         preview->setReadOnly(true);
         preview->setLineWrapMode(QPlainTextEdit::NoWrap);
+        preview->setProperty("flushViewport", true);
         preview->setFont(fixedFont);
     }
+    outputEdit_->setProperty("flushViewport", true);
     outputEdit_->setFont(fixedFont);
     useLeftButton_->setShortcut(QKeySequence(QStringLiteral("Alt+L")));
     useBaseButton_->setShortcut(QKeySequence(QStringLiteral("Alt+B")));
@@ -184,8 +192,9 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     useBothRightFirstButton_->setShortcut(QKeySequence(QStringLiteral("Alt+Shift+R")));
     useBothRightFirstButton_->setToolTip(text("采用两侧：先右侧后左侧 (Alt+Shift+R)"));
 
+    conflictActionsWidget_->setProperty("flatActionBar", true);
     auto* conflictActionsLayout = new QHBoxLayout(conflictActionsWidget_);
-    conflictActionsLayout->setContentsMargins(0, 0, 0, 0); conflictActionsLayout->setSpacing(4);
+    conflictActionsLayout->setContentsMargins(8, 3, 8, 3); conflictActionsLayout->setSpacing(4);
     for (QWidget* w : QWidgetList{useLeftButton_, useBaseButton_, useRightButton_, useBothButton_,
                                   useBothRightFirstButton_, adoptLeftSelectionButton_, adoptRightSelectionButton_}) {
         conflictActionsLayout->addWidget(w);
@@ -231,6 +240,7 @@ TextMergeDialog::TextMergeDialog(const QString& basePath,
     auto* options = new ResponsiveCommandBar(QStringLiteral("mergeCommandBar"), this);
     options->addButton(mergeButton_, ResponsiveCommandBar::Essential, text("合并"));
     options->addButton(cancelButton_, ResponsiveCommandBar::Essential, text("取消"));
+    options->addSeparator(ResponsiveCommandBar::Secondary);
     options->addButton(rulesButton_, ResponsiveCommandBar::Secondary, text("规则"));
     options->addStretch(1);
     options->addButton(saveButton_, ResponsiveCommandBar::WideOnly);

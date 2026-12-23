@@ -93,11 +93,13 @@ TextRulePresetsDialog::TextRulePresetsDialog(const QString& currentPatterns,
 
     presetList_ = new QListWidget(this);
     presetList_->setObjectName(QStringLiteral("rulePresetsList"));
+    presetList_->setSpacing(2);
     for (int i = 0; i < presets_.size(); ++i) {
         const auto& preset = presets_.at(i);
         presetPatterns.insert(preset.pattern);
         auto* item = new QListWidgetItem(
             text("[%1] %2").arg(preset.category, preset.name), presetList_);
+        item->setSizeHint(QSize(0, 30));
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(existingSet.contains(preset.pattern) ? Qt::Checked : Qt::Unchecked);
         item->setData(Qt::UserRole, i);

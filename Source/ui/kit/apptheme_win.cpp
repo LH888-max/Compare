@@ -33,6 +33,45 @@ quint32 windowsBuildNumber()
     return build;
 }
 
+void applyPopupFrame(QWidget* popup, bool dark)
+{
+    if (!popup || !popup->testAttribute(Qt::WA_WState_Created)
+        || QGuiApplication::platformName() != QLatin1String("windows")) {
+        return;
+    }
+    const HWND hwnd = reinterpret_cast<HWND>(popup->winId());
+    if (!hwnd) {
+        return;
+    }
+    using DwmSetWindowAttributeFn = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+    static DwmSetWindowAttributeFn setAttr = []() -> DwmSetWindowAttributeFn {
+        QLibrary dwm(QStringLiteral("dwmapi"));
+        return reinterpret_cast<DwmSetWindowAttributeFn>(
+            dwm.resolve("DwmSetWindowAttribute"));
+    }();
+    if (!setAttr) {
+        return;
+    }
+    const BOOL value = dark ? TRUE : FALSE;
+    constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
+    constexpr DWORD kDwmwaUseImmersiveDarkModeLegacy = 19;
+    if (FAILED(setAttr(hwnd, kDwmwaUseImmersiveDarkMode, &value, sizeof(value)))) {
+        setAttr(hwnd, kDwmwaUseImmersiveDarkModeLegacy, &value, sizeof(value));
+    }
+    if (windowsBuildNumber() >= 22000) {
+        constexpr DWORD kDwmwaWindowCornerPreference = 33;
+        constexpr DWORD kDwmwcpRound = 2;
+        const DWORD corner = kDwmwcpRound;
+        setAttr(hwnd, kDwmwaWindowCornerPreference, &corner, sizeof(corner));
+
+        const Tokens tk = tokens(dark);
+        const QColor borderRgb = blendOver(tk.borderStrong, tk.elevated);
+        constexpr DWORD kDwmwaBorderColor = 34;
+        const COLORREF borderColor = RGB(borderRgb.red(), borderRgb.green(), borderRgb.blue());
+        setAttr(hwnd, kDwmwaBorderColor, &borderColor, sizeof(borderColor));
+    }
+}
+
 } // namespace detail
 #endif
 

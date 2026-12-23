@@ -209,11 +209,13 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
         text("差异类型：替换 %1  ·  插入 %2  ·  删除 %3  ·  长度变化 %4    双击明细可返回左右内容定位")
             .arg(replacements).arg(insertions).arg(deletions).arg(lengthChanges), this);
     typeSummary->setObjectName(QStringLiteral("reportTypeSummary"));
+    typeSummary->setProperty("role", QStringLiteral("mutedHint"));
 
     QLabel* scope = new QLabel(
         text("导出范围：当前保留的二进制差异及完整性状态。支持 HTML、JSON、CSV、PDF 导出与直接打印预览。"),
         this);
     scope->setObjectName(QStringLiteral("reportExportScope"));
+    scope->setProperty("role", QStringLiteral("mutedHint"));
     scope->setWordWrap(true);
 
     table_->setObjectName(QStringLiteral("reportDifferenceTable"));
@@ -227,8 +229,9 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     table_->setSelectionMode(QAbstractItemView::SingleSelection);
     table_->setAlternatingRowColors(true);
     table_->verticalHeader()->setVisible(false);
+    table_->verticalHeader()->setDefaultSectionSize(26);
     table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
-    const int colWidths[6] = {60, 76, 112, 112, 112, 84};
+    const int colWidths[6] = {54, 72, 166, 166, 94, 80};
     for (int col = 0; col < 6; ++col) {
         table_->setColumnWidth(col, colWidths[col]);
     }
@@ -270,6 +273,8 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     buttonLayout->addWidget(buttons);
 
     QVBoxLayout* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(16, 14, 16, 14);
+    layout->setSpacing(10);
     layout->addWidget(title);
     layout->addWidget(status);
     layout->addWidget(summary);

@@ -663,23 +663,23 @@ QMenuBar* createSessionMenuBar(QWidget* parent,
         return menu;
     };
 
-    QMenu* session = addMenu(text("会话(S)"), QStringLiteral("sessionMenu"), commands.session);
+    QMenu* session = addMenu(text("会话"), QStringLiteral("sessionMenu"), commands.session);
     if (!appMenus.session.isEmpty()) {
         QAction* first = session->actions().value(0);
         session->insertActions(first, appMenus.session);
         if (first) session->insertSeparator(first);
         session->menuAction()->setEnabled(true);
     }
-    addMenu(text("文件(F)"), QStringLiteral("fileMenu"), commands.file);
-    addMenu(text("编辑(E)"), QStringLiteral("editMenu"), commands.edit);
-    addMenu(text("搜索(R)"), QStringLiteral("searchMenu"), commands.search);
-    addMenu(text("视图(V)"), QStringLiteral("viewMenu"), commands.view);
-    QMenu* tools = addMenu(text("工具(T)"), QStringLiteral("toolsMenu"), commands.tools);
+    addMenu(text("文件"), QStringLiteral("fileMenu"), commands.file);
+    addMenu(text("编辑"), QStringLiteral("editMenu"), commands.edit);
+    addMenu(text("搜索"), QStringLiteral("searchMenu"), commands.search);
+    addMenu(text("视图"), QStringLiteral("viewMenu"), commands.view);
+    QMenu* tools = addMenu(text("工具"), QStringLiteral("toolsMenu"), commands.tools);
     if (appMenus.settings) {
         tools->addAction(appMenus.settings);
         tools->menuAction()->setEnabled(true);
     }
-    QMenu* help = addMenu(text("帮助(H)"), QStringLiteral("helpMenu"), {});
+    QMenu* help = addMenu(text("帮助"), QStringLiteral("helpMenu"), {});
     help->addActions(appMenus.help);
     help->menuAction()->setEnabled(!help->isEmpty());
     return menuBar;

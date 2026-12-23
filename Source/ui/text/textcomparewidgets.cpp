@@ -918,20 +918,18 @@ QFrame* buildDetailArea(QWidget* owner, QLabel* diffPos, QLabel* diffDetail,
     dhLay->setSpacing(8);
     dhLay->addWidget(diffPos);
     dhLay->addWidget(diffDetail, 1);
-    const auto mkDtb = [area](const QString& name, const QString& label) {
+    const auto mkDtb = [area](const QString& name, const QString& label, apptheme::IconId iconId = apptheme::IconId::File, bool withIcon = false) {
         auto* b = new QToolButton(area);
-        b->setObjectName(name);
-        b->setText(label);
-        b->setAutoRaise(true);
-        b->setEnabled(false);
-        b->hide();
+        b->setObjectName(name); b->setText(label);
+        if (withIcon) { b->setIcon(apptheme::icon(iconId)); b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); b->setIconSize(QSize(12, 12)); }
+        b->setAutoRaise(true); b->setEnabled(false); b->hide();
         return b;
     };
-    vw->prevInlineDiffButton = mkDtb(QStringLiteral("textPrevInlineDiffButton"), text("◀ 行内"));
+    vw->prevInlineDiffButton = mkDtb(QStringLiteral("textPrevInlineDiffButton"), text("上一行内"), apptheme::IconId::PrevDiff, true);
     vw->inlineDiffPosLabel = new QLabel(text("行内 0 / 0"), area);
     vw->inlineDiffPosLabel->setObjectName(QStringLiteral("textInlineDiffPosLabel"));
     vw->inlineDiffPosLabel->hide();
-    vw->nextInlineDiffButton = mkDtb(QStringLiteral("textNextInlineDiffButton"), text("行内 ▶"));
+    vw->nextInlineDiffButton = mkDtb(QStringLiteral("textNextInlineDiffButton"), text("下一行内"), apptheme::IconId::NextDiff, true);
     vw->copyInlineLeftToRightButton = mkDtb(QStringLiteral("textCopyInlineLeftToRightButton"), text("词 A→B"));
     vw->copyInlineRightToLeftButton = mkDtb(QStringLiteral("textCopyInlineRightToLeftButton"), text("词 B→A"));
     vw->editDetailLeftButton = mkDtb(QStringLiteral("textEditDetailLeftButton"), text("改左行"));
@@ -1187,9 +1185,12 @@ void populateEditorContextMenu(QWidget* owner, QMenu* menu, bool isRight, int bl
         }
     }
     menu->addSeparator();
-    menu->addAction(text("查找 (Ctrl+F)"), owner, [onShowFind]() { onShowFind(false); });
-    menu->addAction(text("查找并替换 (Ctrl+H)"), owner, [onShowFind]() { onShowFind(true); });
-    menu->addAction(text("跳转到行 (Ctrl+G)"), owner, onGoToLine);
+    QAction* findAct = menu->addAction(text("查找"), owner, [onShowFind]() { onShowFind(false); });
+    findAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+F")));
+    QAction* replaceAct = menu->addAction(text("查找并替换"), owner, [onShowFind]() { onShowFind(true); });
+    replaceAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+H")));
+    QAction* gotoAct = menu->addAction(text("跳转到行"), owner, onGoToLine);
+    gotoAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+G")));
     menu->addSeparator();
     menu->addAction(alignWithAct);
     menu->addAction(isolateLinesAct);

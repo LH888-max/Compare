@@ -105,9 +105,12 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     copyRightNextAction_ = new QAction(text("复制到右侧并打开下一差异文件"), owner_);
     copyLeftNextAction_ = new QAction(text("复制到左侧并打开下一差异文件"), owner_);
 
-    QAction* helpAction = new QAction(text("使用帮助"), owner_);
-    QAction* aboutAction = new QAction(text("关于 Compare"), owner_);
-    QAction* settingsAction = new QAction(text("设置"), owner_);
+    QAction* helpAction = new QAction(apptheme::icon(apptheme::IconId::Help), text("使用帮助"), owner_);
+    QAction* aboutAction = new QAction(apptheme::icon(apptheme::IconId::Info), text("关于 Compare"), owner_);
+    QAction* settingsAction = new QAction(apptheme::icon(apptheme::IconId::Settings), text("设置"), owner_);
+    helpAction_ = helpAction;
+    aboutAction_ = aboutAction;
+    settingsAction_ = settingsAction;
     describeAction(viewRecompareAction_, QStringLiteral("viewRecompareAction"),
                    text("按当前视图的输入和规则重新比较；三方合并/同步保留各自确认流程。"));
     viewRecompareAction_->setProperty("viewActionModel", true);
@@ -183,6 +186,7 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     for (QAction* act : {nextFileAction_, prevFileAction_, parentDirAction_, copyRightNextAction_, copyLeftNextAction_}) {
         act->setShortcutContext(Qt::WindowShortcut);
         act->setEnabled(false);
+        act->setVisible(false);
     }
     nextFileAction_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
     prevFileAction_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
@@ -206,7 +210,11 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     registryCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+R")));
 
     saveSessionAction_->setIcon(apptheme::icon(apptheme::IconId::Save));
+    saveSessionAsAction_->setIcon(apptheme::icon(apptheme::IconId::Save));
     loadSessionAction_->setIcon(apptheme::icon(apptheme::IconId::Open));
+    saveWorkspaceAction_->setIcon(apptheme::icon(apptheme::IconId::Save));
+    loadWorkspaceAction_->setIcon(apptheme::icon(apptheme::IconId::Open));
+    viewRecompareAction_->setIcon(apptheme::icon(apptheme::IconId::Reload));
     binaryCompareAction_->setIcon(apptheme::icon(apptheme::IconId::Binary));
     folderCompareAction_->setIcon(apptheme::icon(apptheme::IconId::FolderCompare));
     textCompareAction_->setIcon(apptheme::icon(apptheme::IconId::TextCompare));
@@ -227,9 +235,9 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     classicMenuBar_->hide();
     classicMenuBar_->setMaximumHeight(0);
 
-    QMenu* sessionMenu = new QMenu(text("会话(S)"), owner_);
+    QMenu* sessionMenu = new QMenu(text("会话"), owner_);
     sessionMenu->setObjectName(QStringLiteral("sessionMenu"));
-    newSessionMenu_ = sessionMenu->addMenu(text("新建会话(N)"));
+    newSessionMenu_ = sessionMenu->addMenu(apptheme::icon(apptheme::IconId::Plus), text("新建会话"));
     newSessionMenu_->setObjectName(QStringLiteral("newSessionMenu"));
     newSessionMenu_->menuAction()->setObjectName(QStringLiteral("newSessionRootAction"));
     newSessionMenu_->menuAction()->setToolTip(text("按比较类型新建会话，入口与成熟比较工具习惯保持一致。"));
@@ -283,16 +291,16 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     sessionMenu->addAction(saveWorkspaceAction_);
     sessionMenu->addAction(loadWorkspaceAction_);
 
-    QMenu* fileMenu = new QMenu(text("文件(F)"), owner_);
+    QMenu* fileMenu = new QMenu(text("文件"), owner_);
     fileMenu->addAction(loadSessionAction_);
     fileMenu->addAction(saveSessionAction_);
     fileMenu->addAction(saveSessionAsAction_);
     fileMenu->addSeparator();
     fileMenu->addAction(loadWorkspaceAction_);
     fileMenu->addAction(saveWorkspaceAction_);
-    QMenu* toolsMenu = new QMenu(text("工具(T)"), owner_);
+    QMenu* toolsMenu = new QMenu(text("工具"), owner_);
     toolsMenu->addAction(settingsAction);
-    QMenu* helpMenu = new QMenu(text("帮助(H)"), owner_);
+    QMenu* helpMenu = new QMenu(text("帮助"), owner_);
     helpMenu->addAction(helpAction);
     helpMenu->addSeparator();
     helpMenu->addAction(aboutAction);
@@ -370,6 +378,24 @@ void WindowMenuActionBinder::bindTitleBarMenus(TitleBar* titleBar)
     connect(mainMenuPopup_, &QMenu::aboutToShow, owner_, [this]() {
         const QList<QAction*> old = mainMenuPopup_->actions();
         for (QAction* a : old) mainMenuPopup_->removeAction(a);
+        for (QAction* sep : std::as_const(homeMenuSeparators_)) {
+            delete sep;
+        }
+        homeMenuSeparators_.clear();
+
+        if (onWorkbench_) {
+            if (newSessionMenu_) mainMenuPopup_->addAction(newSessionMenu_->menuAction());
+            homeMenuSeparators_.append(mainMenuPopup_->addSeparator());
+            if (loadSessionAction_) mainMenuPopup_->addAction(loadSessionAction_);
+            if (loadWorkspaceAction_) mainMenuPopup_->addAction(loadWorkspaceAction_);
+            if (saveWorkspaceAction_) mainMenuPopup_->addAction(saveWorkspaceAction_);
+            homeMenuSeparators_.append(mainMenuPopup_->addSeparator());
+            if (settingsAction_) mainMenuPopup_->addAction(settingsAction_);
+            if (helpAction_) mainMenuPopup_->addAction(helpAction_);
+            if (aboutAction_) mainMenuPopup_->addAction(aboutAction_);
+            return;
+        }
+
         for (QAction* top : classicMenuBar_->actions()) {
             if (!top || !top->isVisible()) continue;
             if (QMenu* sub = top->menu()) {
@@ -415,9 +441,10 @@ void WindowMenuActionBinder::syncMenus(QWidget* currentPage, QWidget* workbenchP
             classicMenuBar_->addMenu(menu);
         }
     }
+    onWorkbench_ = (!currentPage || currentPage == workbenchPage);
     classicMenuBar_->hide();
     classicMenuBar_->setMaximumHeight(0);
-    if (titleBar) titleBar->setHomeActive(!currentPage || currentPage == workbenchPage);
+    if (titleBar) titleBar->setHomeActive(onWorkbench_);
     if (callbacks_.syncChildActions) callbacks_.syncChildActions();
     if (callbacks_.updateSessionDefaultActions) callbacks_.updateSessionDefaultActions();
 }
@@ -467,11 +494,26 @@ void WindowMenuActionBinder::updateSessionDefaultActions(bool onWorkflow, const 
 
 void WindowMenuActionBinder::updateChildActions(bool hasParent, bool canCopyRight, bool canCopyLeft)
 {
-    if (nextFileAction_) nextFileAction_->setEnabled(hasParent);
-    if (prevFileAction_) prevFileAction_->setEnabled(hasParent);
-    if (parentDirAction_) parentDirAction_->setEnabled(hasParent);
-    if (copyRightNextAction_) copyRightNextAction_->setEnabled(canCopyRight);
-    if (copyLeftNextAction_) copyLeftNextAction_->setEnabled(canCopyLeft);
+    if (nextFileAction_) {
+        nextFileAction_->setVisible(hasParent);
+        nextFileAction_->setEnabled(hasParent);
+    }
+    if (prevFileAction_) {
+        prevFileAction_->setVisible(hasParent);
+        prevFileAction_->setEnabled(hasParent);
+    }
+    if (parentDirAction_) {
+        parentDirAction_->setVisible(hasParent);
+        parentDirAction_->setEnabled(hasParent);
+    }
+    if (copyRightNextAction_) {
+        copyRightNextAction_->setVisible(hasParent);
+        copyRightNextAction_->setEnabled(canCopyRight);
+    }
+    if (copyLeftNextAction_) {
+        copyLeftNextAction_->setVisible(hasParent);
+        copyLeftNextAction_->setEnabled(canCopyLeft);
+    }
 }
 
 void WindowMenuActionBinder::updateActiveSessionMenuState(bool onWorkbench,
@@ -508,6 +550,11 @@ void WindowMenuActionBinder::applyPreferences()
 void WindowMenuActionBinder::openCmdPalette(bool onWorkflow)
 {
     if (!owner_ || !store_) return;
+    for (QWidget* top : QApplication::topLevelWidgets()) {
+        if (auto* menu = qobject_cast<QMenu*>(top)) {
+            if (menu->isVisible()) menu->close();
+        }
+    }
     QVector<CmdItem> items;
     const auto addWorkflow = [&](const QString& id, const QString& title,
                                  const QString& kw, apptheme::IconId icon,

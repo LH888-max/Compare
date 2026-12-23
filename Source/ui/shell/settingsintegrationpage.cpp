@@ -82,8 +82,10 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     gitMergeBtn_->setObjectName(QStringLiteral("settingsGitMergeBtn"));
     gitBothBtn_ = new QPushButton(text("一键全部配置"), gitCard);
     gitBothBtn_->setObjectName(QStringLiteral("settingsGitBothBtn"));
+    gitBothBtn_->setProperty("primaryAction", true);
     gitRemoveBtn_ = new QPushButton(text("移除 Compare 配置"), gitCard);
     gitRemoveBtn_->setObjectName(QStringLiteral("settingsGitRemoveBtn"));
+    gitRemoveBtn_->setProperty("dangerAction", true);
     QPushButton* refreshBtn = new QPushButton(text("刷新检测"), gitCard);
     refreshBtn->setObjectName(QStringLiteral("settingsGitRefreshBtn"));
 

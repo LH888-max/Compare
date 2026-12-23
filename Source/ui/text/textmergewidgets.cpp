@@ -638,12 +638,12 @@ QWidget* createSourcePane(const QString& title,
     auto* pane = new QFrame(parent);
     pane->setProperty("surfacePane", true);
     auto* layout = new QVBoxLayout(pane);
-    layout->setContentsMargins(4, 4, 4, 4);
-    layout->setSpacing(4);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     if (!title.isEmpty() || headerTrailing || headerExtra) {
         auto* headerRow = new QWidget(pane);
         auto* headerLayout = new QHBoxLayout(headerRow);
-        headerLayout->setContentsMargins(4, 0, 4, 0);
+        headerLayout->setContentsMargins(8, 4, 8, 4);
         headerLayout->setSpacing(8);
         if (!title.isEmpty()) {
             auto* header = new QLabel(title, headerRow);
@@ -660,8 +660,11 @@ QWidget* createSourcePane(const QString& title,
             headerLayout->addWidget(headerTrailing, 1);
         }
         layout->addWidget(headerRow);
+        auto* divider = new QFrame(pane);
+        divider->setProperty("unifiedDivider", true);
+        layout->addWidget(divider);
     }
-    layout->addWidget(editor);
+    layout->addWidget(editor, 1);
     return pane;
 }
 

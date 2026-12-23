@@ -1,5 +1,6 @@
 #include "foldermergedialog.h"
 
+#include "apptheme.h"
 #include "asynctaskhost.h"
 #include "foldercopy.h"
 #include "formatregistry.h"
@@ -139,6 +140,9 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     skipChoiceButton_->setObjectName(QStringLiteral("folderMergeSkip"));
     summaryLabel_->setObjectName(QStringLiteral("folderMergeStatus"));
     analyzeButton_->setProperty("primaryAction", true);
+    analyzeButton_->setIcon(apptheme::icon(apptheme::IconId::Play));
+    executeButton_->setIcon(apptheme::icon(apptheme::IconId::Sync));
+    cancelButton_->setIcon(apptheme::icon(apptheme::IconId::Cancel));
     cancelButton_->setEnabled(false);
     cancelAction_->setEnabled(false);
     summaryLabel_->setProperty("statusRole", true);
@@ -197,11 +201,14 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
     commands->addButton(analyzeButton_, ResponsiveCommandBar::Essential, text("分析"));
     commands->addButton(executeButton_, ResponsiveCommandBar::Essential, text("执行"));
     commands->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
+    commands->addSeparator(ResponsiveCommandBar::Secondary);
     commands->addButton(leftChoiceButton_, ResponsiveCommandBar::Secondary);
     commands->addButton(baseChoiceButton_, ResponsiveCommandBar::Secondary);
     commands->addButton(rightChoiceButton_, ResponsiveCommandBar::Secondary);
     commands->addButton(skipChoiceButton_, ResponsiveCommandBar::WideOnly);
+    commands->addSeparator(ResponsiveCommandBar::Secondary);
     rulesToggleButton_->setObjectName(QStringLiteral("folderMergeRulesToggle"));
+    rulesToggleButton_->setIcon(apptheme::icon(apptheme::IconId::Rules));
     rulesToggleButton_->setCheckable(true);
     workflowux::setDisclosureButton(rulesToggleButton_, false, text("过滤规则"));
     commands->addButton(rulesToggleButton_, ResponsiveCommandBar::Secondary, text("规则"));
@@ -239,12 +246,13 @@ FolderMergeDialog::FolderMergeDialog(const QString& basePath,
         text("左侧修改时间"), text("基准修改时间"), text("右侧修改时间")
     });
     table_->verticalHeader()->setVisible(false);
-    table_->verticalHeader()->setDefaultSectionSize(24);
+    table_->verticalHeader()->setDefaultSectionSize(26);
+    table_->setAlternatingRowColors(true);
     QHeaderView* hh = table_->horizontalHeader();
     hh->setStretchLastSection(false);
     hh->setMinimumSectionSize(64);
     hh->setSectionResizeMode(QHeaderView::Interactive);
-    table_->setColumnWidth(1, 92);
+    table_->setColumnWidth(1, 128);
     table_->setColumnWidth(2, 82);
     table_->setColumnWidth(3, 68);
     table_->setColumnWidth(4, 68);

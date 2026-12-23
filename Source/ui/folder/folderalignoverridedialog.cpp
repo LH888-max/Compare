@@ -42,7 +42,8 @@ FolderAlignOverrideDialog::FolderAlignOverrideDialog(
     auto* delBtn = new QPushButton(trUtf8("删除所选"), this);
     auto* upBtn = new QPushButton(trUtf8("上移"), this);
     auto* downBtn = new QPushButton(trUtf8("下移"), this);
-    auto* presetBtn = new QPushButton(trUtf8("常用预设 ▾"), this);
+    auto* presetBtn = new QPushButton(trUtf8("常用预设"), this);
+    presetBtn->setProperty("menuButton", true);
     auto* presetMenu = new QMenu(presetBtn);
     for (const auto& preset : foldercompare::builtinAlignmentPresets()) {
         const QString title = QStringLiteral("%1  →  %2  (%3)")
