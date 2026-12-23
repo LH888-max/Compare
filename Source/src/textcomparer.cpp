@@ -1,5 +1,6 @@
 #include "textcomparer.h"
 #include "textcomparer_internal.h"
+#include "textmovedetect.h"
 #include "textcodec.h"
 #include "textlexer.h"
 
@@ -19,7 +20,6 @@ using detail::AlignPair;
 using detail::CompiledReplacement;
 using detail::SegmentReader;
 using detail::TextSegment;
-using detail::annotateMovedBlocks;
 using detail::closenessPairs;
 using detail::compileIgnorePatterns;
 using detail::compileReplacementRules;
@@ -43,6 +43,8 @@ TextDifference::TextDifference()
       offsetB(0),
       minor(false),
       moved(false),
+      movedModified(false),
+      movedBlockId(0),
       movedPairLine(0)
 {
 }
@@ -457,7 +459,7 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
             }
             emitGap(curA, left.size(), curB, right.size());
             if (options.detectMovedBlocks) {
-                annotateMovedBlocks(&result.differences);
+                annotateMovedBlocks(&result.differences, options, shouldCancel);
             }
             updateProgress(true);
             result.equal = result.progress.differencesFound == 0;
@@ -554,7 +556,7 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
     }
 
     if (options.detectMovedBlocks) {
-        annotateMovedBlocks(&result.differences);
+        annotateMovedBlocks(&result.differences, options, shouldCancel);
     }
 
     updateProgress(true);

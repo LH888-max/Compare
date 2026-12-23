@@ -48,6 +48,8 @@ struct TextDifference {
     QString textB;
     bool minor;
     bool moved;
+    bool movedModified;
+    int movedBlockId;
     quint64 movedPairLine;
 };
 

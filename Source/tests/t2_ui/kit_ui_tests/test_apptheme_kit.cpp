@@ -143,10 +143,15 @@ private slots:
         QCOMPARE(opaqueBorder.alpha(), 255);
         QVERIFY(opaqueBorder != Qt::black);
 
-        // Diff colors distinct from surface
+        // Diff colors distinct from surface (including Moved v7.7.0-1 WCAG >= 4.5:1)
         QVERIFY(apptheme::defaultDiffColor(apptheme::DiffColorRole::Different, false) != lt.surface);
         QVERIFY(apptheme::defaultDiffColor(apptheme::DiffColorRole::Different, true) != dk.surface);
         QVERIFY(apptheme::defaultDiffColor(apptheme::DiffColorRole::Equal, true) != dk.surface);
+        const QColor movedLt = apptheme::defaultDiffColor(apptheme::DiffColorRole::Moved, false);
+        const QColor movedDk = apptheme::defaultDiffColor(apptheme::DiffColorRole::Moved, true);
+        QVERIFY(movedLt != lt.surface && movedDk != dk.surface);
+        QVERIFY(bfctest::contrastRatio(lt.textPrimary, movedLt) >= 4.5);
+        QVERIFY(bfctest::contrastRatio(dk.textPrimary, movedDk) >= 4.5);
 
         // Hatch brush
         QCOMPARE(apptheme::missingHatchBrush(false).style(), Qt::BDiagPattern);

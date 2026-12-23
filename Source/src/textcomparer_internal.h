@@ -143,7 +143,6 @@ QVector<AlignPair> closenessPairs(const QVector<TextSegment>& segsA,
                                   const QVector<TextSegment>& segsB,
                                   int gb0,
                                   int gb1);
-void annotateMovedBlocks(QVector<TextDifference>* differences);
 
 } // namespace detail
 } // namespace textcompare

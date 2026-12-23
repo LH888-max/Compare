@@ -400,7 +400,7 @@ void WindowTests::settingsScope()
     QCOMPARE(conflictLabel->property("role").toString(), QStringLiteral("dangerText"));
     QVERIFY(fontPreview->styleSheet().isEmpty());
     QVERIFY(dialog->findChild<QWidget*>(QStringLiteral("settingsDiffColorPreview_0")) != nullptr);
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 7; ++i) {
         auto* swBtn = dialog->findChild<QPushButton*>(QStringLiteral("settingsDiffColor_%1").arg(i));
         QVERIFY(swBtn != nullptr && swBtn->styleSheet().isEmpty());
         QVERIFY(swBtn->property("hexSwatch").toBool());

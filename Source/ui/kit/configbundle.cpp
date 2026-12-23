@@ -38,7 +38,8 @@ const PaletteRoleName kPaletteRoles[] = {
     {apptheme::DiffColorRole::LeftOnly, "leftOnly"},
     {apptheme::DiffColorRole::RightOnly, "rightOnly"},
     {apptheme::DiffColorRole::Conflict, "conflict"},
-    {apptheme::DiffColorRole::MinorDiff, "minorDiff"}
+    {apptheme::DiffColorRole::MinorDiff, "minorDiff"},
+    {apptheme::DiffColorRole::Moved, "moved"}
 };
 
 QJsonObject exportPaletteBucket(bool dark)

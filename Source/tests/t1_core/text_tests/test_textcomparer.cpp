@@ -590,6 +590,135 @@ int main(int argc, char* argv[])
         failures += !require(moveRes.ok && movedCount >= 4,
                              "detectMovedBlocks should flag moved code blocks with paired line numbers");
 
+        // v7.7.0-1: Move Detection 2.0 — sub-block extraction from mixed runs, moved-with-edit,
+        // per-line 1:1 movedPairLine mapping, boilerplate guard, and HTML report badge
+        {
+            // (a) Mixed run sub-block extraction: unrelated lines adjacent to moved block must not break detection
+            const QString mixedA = QStringLiteral(
+                "top_anchor_1()\n"
+                "// deleted before moved block\n"
+                "int computeRevenue(int units, int price) {\n"
+                "    const int subtotal = units * price;\n"
+                "    return subtotal + 10;\n"
+                "}\n"
+                "// deleted after moved block\n"
+                "mid_anchor_1()\n"
+                "mid_anchor_2()\n"
+                "mid_anchor_3()\n"
+                "bottom_anchor()\n");
+            const QString mixedB = QStringLiteral(
+                "top_anchor_1()\n"
+                "mid_anchor_1()\n"
+                "mid_anchor_2()\n"
+                "mid_anchor_3()\n"
+                "// newly added header comment\n"
+                "    int computeRevenue(int units, int price) {\n"
+                "        const int subtotal = units * price;\n"
+                "        return subtotal + 10;\n"
+                "    }\n"
+                "// newly added trailer\n"
+                "bottom_anchor()\n");
+            textcompare::TextCompareOptions opts;
+            opts.detectMovedBlocks = true;
+            const auto res = textcompare::compareTextContents(mixedA, mixedB, opts);
+            int exactMovedLines = 0;
+            int blockId = 0;
+            bool perLineDistinct = false;
+            quint64 firstPair = 0;
+            for (const auto& d : res.differences) {
+                if (d.moved && !d.movedModified && d.kind == textcompare::LeftOnly) {
+                    ++exactMovedLines;
+                    if (blockId == 0) blockId = d.movedBlockId;
+                    if (firstPair == 0) firstPair = d.movedPairLine;
+                    else if (d.movedPairLine != firstPair) perLineDistinct = true;
+                }
+            }
+            failures += !require(res.ok && exactMovedLines == 4 && blockId > 0 && perLineDistinct,
+                                 "Move Detection 2.0 must extract exact sub-block from mixed runs with 1:1 per-line pair mapping");
+
+            // (b) Moved-with-edit (Phase 1.5 bridging): relocated function with one modified line inside
+            const QString editMoveA = QStringLiteral(
+                "anchor_alpha()\n"
+                "int validateUserOrder(const Order& order) {\n"
+                "    if (order.items.empty()) return -1;\n"
+                "    int totalAmount = order.basePrice;\n"
+                "    if (totalAmount < 0) return -2;\n"
+                "    return totalAmount;\n"
+                "}\n"
+                "anchor_beta_1()\nanchor_beta_2()\nanchor_beta_3()\nanchor_beta_4()\n"
+                "anchor_beta_5()\nanchor_beta_6()\nanchor_beta_7()\nanchor_beta_8()\n"
+                "anchor_gamma()\n");
+            const QString editMoveB = QStringLiteral(
+                "anchor_alpha()\n"
+                "anchor_beta_1()\nanchor_beta_2()\nanchor_beta_3()\nanchor_beta_4()\n"
+                "anchor_beta_5()\nanchor_beta_6()\nanchor_beta_7()\nanchor_beta_8()\n"
+                "int validateUserOrder(const Order& order) {\n"
+                "    if (order.items.empty()) return -1;\n"
+                "    int totalAmount = order.basePrice + order.tax;\n"
+                "    if (totalAmount < 0) return -2;\n"
+                "    return totalAmount;\n"
+                "}\n"
+                "anchor_gamma()\n");
+            const auto editMoveRes = textcompare::compareTextContents(editMoveA, editMoveB, opts);
+            int approxMovedLeft = 0;
+            int approxModifiedLeft = 0;
+            int firstBlockId = 0;
+            bool singleUnifiedBlock = true;
+            for (const auto& d : editMoveRes.differences) {
+                if (d.kind == textcompare::LeftOnly && d.moved) {
+                    ++approxMovedLeft;
+                    if (d.movedModified) ++approxModifiedLeft;
+                    if (firstBlockId == 0) firstBlockId = d.movedBlockId;
+                    else if (d.movedBlockId != firstBlockId) singleUnifiedBlock = false;
+                }
+            }
+            failures += !require(editMoveRes.ok && approxMovedLeft == 6
+                                     && approxModifiedLeft == 1 && firstBlockId > 0 && singleUnifiedBlock,
+                                 "Move Detection 2.0 must bridge moved-with-edit function into one unified block");
+
+            // (c) Heavy moved-with-edit (Phase 2 approximate block matching): renamed variable across lines
+            const QString heavyMoveA = QStringLiteral(
+                "top_anchor()\n"
+                "double computeDiscount(double rawPrice, int tier) {\n"
+                "    double rate = tier > 2 ? 0.15 : 0.05;\n"
+                "    double discount = rawPrice * rate;\n"
+                "    return rawPrice - discount;\n"
+                "}\n"
+                "ctx_1()\nctx_2()\nctx_3()\nctx_4()\nctx_5()\nctx_6()\nctx_7()\nctx_8()\n"
+                "end_anchor()\n");
+            const QString heavyMoveB = QStringLiteral(
+                "top_anchor()\n"
+                "ctx_1()\nctx_2()\nctx_3()\nctx_4()\nctx_5()\nctx_6()\nctx_7()\nctx_8()\n"
+                "double computeDiscount(double basePrice, int tier) {\n"
+                "    double rate = tier > 2 ? 0.15 : 0.05;\n"
+                "    double discount = basePrice * rate;\n"
+                "    return basePrice - discount;\n"
+                "}\n"
+                "end_anchor()\n");
+            const auto heavyRes = textcompare::compareTextContents(heavyMoveA, heavyMoveB, opts);
+            int heavyMovedLeft = 0;
+            int heavyModLeft = 0;
+            for (const auto& d : heavyRes.differences) {
+                if (d.kind == textcompare::LeftOnly && d.moved) {
+                    ++heavyMovedLeft;
+                    if (d.movedModified) ++heavyModLeft;
+                }
+            }
+            failures += !require(heavyRes.ok && heavyMovedLeft == 5 && heavyModLeft >= 2,
+                                 "Move Detection 2.0 Phase 2 must detect renamed-variable moved blocks");
+
+            // (d) Boilerplate guard: isolated closing braces or return statements must NOT be flagged as moved
+            const QString bpA = QStringLiteral("head\n}\nreturn;\nmid1\nmid2\nmid3\ntail\n");
+            const QString bpB = QStringLiteral("head\nmid1\nmid2\nmid3\n}\nreturn;\ntail\n");
+            const auto bpRes = textcompare::compareTextContents(bpA, bpB, opts);
+            bool anyBpMoved = false;
+            for (const auto& d : bpRes.differences) {
+                if (d.moved) anyBpMoved = true;
+            }
+            failures += !require(bpRes.ok && !anyBpMoved,
+                                 "Move Detection 2.0 must not flag trivial boilerplate runs as moved");
+        }
+
         // 2. Equivalence replacement rules
         textcompare::TextCompareOptions repOpts;
         repOpts.replacementRules << QStringLiteral("^v1_ => v2_") << QStringLiteral("old_host => new_host");

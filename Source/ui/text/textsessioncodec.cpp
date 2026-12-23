@@ -513,7 +513,7 @@ bool parseWorkflowState(const QJsonObject& state,
         const QString trimmed = part.trimmed();
         if (!trimmed.isEmpty()) s.options.replacementRules.append(trimmed);
     }
-    s.options.detectMovedBlocks = state.value(QStringLiteral("textDetectMovedBlocks")).toBool(false);
+    s.options.detectMovedBlocks = state.value(QStringLiteral("textDetectMovedBlocks")).toBool(textcompare::TextCompareOptions().detectMovedBlocks);
     if (state.value(QStringLiteral("textAlignMode")).isString()) {
         s.options.alignMode = textcompare::parseAlignMode(state.value(QStringLiteral("textAlignMode")).toString());
     }

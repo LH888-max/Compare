@@ -114,8 +114,9 @@ QString buildTextReportHtml(const QString& leftPath,
                             bool maxDifferencesReached,
                             const QVector<TextDifference>& differences)
 {
-    int countMod = 0, countLeft = 0, countRight = 0, countMinor = 0;
+    int countMod = 0, countLeft = 0, countRight = 0, countMinor = 0, countMoved = 0;
     for (const TextDifference& d : differences) {
+        if (d.moved) ++countMoved;
         if (d.minor) ++countMinor;
         else if (d.kind == Modified) ++countMod;
         else if (d.kind == LeftOnly) ++countLeft;
@@ -146,6 +147,7 @@ QString buildTextReportHtml(const QString& leftPath,
         {text("修改"), QString::number(countMod), QStringLiteral("mod")},
         {text("仅左侧"), QString::number(countLeft), QStringLiteral("left")},
         {text("仅右侧"), QString::number(countRight), QStringLiteral("right")},
+        {text("已移动"), QString::number(countMoved), QString()},
         {text("次要差异"), QString::number(countMinor), QString()}
     };
     shell.filters = {
@@ -174,9 +176,15 @@ QString buildTextReportHtml(const QString& leftPath,
             const QString cls = d.minor ? QStringLiteral("minor")
                 : (d.kind == Modified ? QStringLiteral("mod")
                    : (d.kind == LeftOnly ? QStringLiteral("left") : QStringLiteral("right")));
-            const QString kindLabel = d.minor
+            QString kindLabel = d.minor
                 ? differenceKindName(d.kind) + text("（次要）")
                 : differenceKindName(d.kind);
+            if (d.moved) {
+                const QString moveTag = d.movedModified
+                    ? text(" · 移动并修改#%1↔L%2").arg(d.movedBlockId).arg(d.movedPairLine)
+                    : text(" · 已移动#%1↔L%2").arg(d.movedBlockId).arg(d.movedPairLine);
+                kindLabel += moveTag;
+            }
             s << QStringLiteral("<tr class=\"") << cls << QStringLiteral("\" data-k=\"") << cls << QStringLiteral("\">")
               << QStringLiteral("<td><span class=\"badge\">") << htmlreport2::escape(kindLabel) << QStringLiteral("</span></td>")
               << QStringLiteral("<td class=\"mono num\">") << htmlreport2::escape(optionalNumber(d.lineA, d.lineA)) << QStringLiteral("</td>")

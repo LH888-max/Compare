@@ -45,7 +45,7 @@ endif()
 option(BFC_ENABLE_PCH "Enable Qt Widgets precompiled headers for faster local builds" ON)
 option(BFC_ENABLE_ASAN "Enable MSVC AddressSanitizer (/fsanitize=address) for memory safety verification" OFF)
 
-if(NOT CMAKE_CXX_COMPILER_LAUNCHER)
+if(NOT CMAKE_CXX_COMPILER_LAUNCHER AND NOT BFC_ENABLE_ASAN)
     file(GLOB BFC_WINGET_SCCACHE_DIRS "$ENV{LOCALAPPDATA}/Microsoft/WinGet/Packages/Mozilla.sccache*/sccache*")
     find_program(BFC_SCCACHE_PROGRAM sccache
         HINTS "$ENV{LOCALAPPDATA}/Microsoft/WinGet/Links" ${BFC_WINGET_SCCACHE_DIRS})
@@ -229,6 +229,8 @@ add_library(bfc_algorithms STATIC
     src/textcomparer.h
     src/textcomparer_internal.h
     src/textcomparer_reader.cpp
+    src/textmovedetect.cpp
+    src/textmovedetect.h
     src/document_extractor.cpp
     src/document_extractor.h
     src/structuredsemantic.h

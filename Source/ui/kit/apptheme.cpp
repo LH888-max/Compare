@@ -969,6 +969,7 @@ static QString diffRoleKey(DiffColorRole role)
     case DiffColorRole::RightOnly: return QStringLiteral("rightOnly");
     case DiffColorRole::Conflict: return QStringLiteral("conflict");
     case DiffColorRole::MinorDiff: return QStringLiteral("minorDiff");
+    case DiffColorRole::Moved: return QStringLiteral("moved");
     }
     return QStringLiteral("different");
 }
@@ -982,6 +983,7 @@ QColor defaultDiffColor(DiffColorRole role, bool dark)
     case DiffColorRole::RightOnly: return dark ? QColor(33, 54, 76) : QColor(236, 245, 255);
     case DiffColorRole::Conflict:  return dark ? QColor(78, 40, 62) : QColor(255, 232, 244);
     case DiffColorRole::MinorDiff: return dark ? QColor(52, 52, 56) : QColor(244, 244, 248);
+    case DiffColorRole::Moved:     return dark ? QColor(56, 44, 78) : QColor(242, 236, 255);
     }
     return dark ? QColor(72, 40, 44) : QColor(255, 239, 241);
 }

@@ -812,10 +812,9 @@ void TextCompareDialog::populateEditorContextMenu(TextPreviewEdit* editor, QMenu
     if (!editor) return;
     const bool isR = (editor == rightPreview_);
     const bool canCopy = comparisonAvailable_ && previewDocumentsLoaded_ && !maxDifferencesReached_ && !edit_->inlineRecomparePending();
-    textcomparewidgets::populateEditorContextMenu(
-        this, menu, isR, blk, canCopy, isR ? differenceBlockB_ : differenceBlockA_,
-        acts_.alignWith, acts_.isolateLines,
+    textcomparewidgets::populateEditorContextMenu(this, menu, isR, blk, canCopy, isR ? differenceBlockB_ : differenceBlockA_, differences_, acts_.alignWith, acts_.isolateLines,
         [this, isR](int i) { showDifferencePreview(i, false); applyCurrentSectionCopy(!isR); },
+        [this](quint64 pl, bool tr) { if (previewFilter_ != 0) applyPreviewFilter(0); TextPreviewEdit* d = tr ? rightPreview_ : leftPreview_; if (const int tb = d ? d->blockForSourceLine(pl) : -1; tb >= 0) { d->setTextCursor(QTextCursor(d->document()->findBlockByNumber(tb))); d->centerCursor(); statusLabel_->setText(text("已跳转到移动配对行：第 %1 行。").arg(pl)); } },
         [this](bool rep) { edit_->showFindBar(rep); },
         [this]() { QString st; edit_->goToLinePrompt(this, previewDocumentsLoaded_, &st); if (!st.isEmpty()) statusLabel_->setText(st); });
 }

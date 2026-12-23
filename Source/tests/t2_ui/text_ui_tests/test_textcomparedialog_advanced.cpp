@@ -587,6 +587,72 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
             }
             infoDlg.hide();
         }
+
+        // v7.7.0-1: Move Detection 2.0 UI highlight + detail tag + jump-to-moved-pair action
+        {
+            const QString mvL = directory.filePath(QStringLiteral("move_ui_left.cpp"));
+            const QString mvR = directory.filePath(QStringLiteral("move_ui_right.cpp"));
+            writeFile(mvL, QByteArray(
+                          "header_anchor()\n"
+                          "int calcMovedSum(int alpha, int beta) {\n"
+                          "    int sum = alpha + beta;\n"
+                          "    if (sum < 0) return 0;\n"
+                          "    return sum;\n"
+                          "}\n"
+                          "mid_anchor_1()\n"
+                          "mid_anchor_2()\n"
+                          "mid_anchor_3()\n"
+                          "mid_anchor_4()\n"
+                          "mid_anchor_5()\n"
+                          "mid_anchor_6()\n"
+                          "mid_anchor_7()\n"
+                          "footer_anchor()\n"));
+            writeFile(mvR, QByteArray(
+                          "header_anchor()\n"
+                          "mid_anchor_1()\n"
+                          "mid_anchor_2()\n"
+                          "mid_anchor_3()\n"
+                          "mid_anchor_4()\n"
+                          "mid_anchor_5()\n"
+                          "mid_anchor_6()\n"
+                          "mid_anchor_7()\n"
+                          "int calcMovedSum(int alpha, int beta) {\n"
+                          "    int sum = alpha + beta + 1;\n"
+                          "    if (sum < 0) return 0;\n"
+                          "    return sum;\n"
+                          "}\n"
+                          "footer_anchor()\n"));
+            TextCompareDialog mvDlg(mvL, mvR);
+            mvDlg.resize(1280, 760);
+            mvDlg.show();
+            mvDlg.recompare();
+            failures += !require(QTest::qWaitFor([&mvDlg]() { return !mvDlg.isComparisonRunning(); }, 5000),
+                                 "Move Detection 2.0 UI comparison should finish");
+            app.processEvents();
+            auto* leftEd = mvDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+            auto* detailEd = mvDlg.findChild<QPlainTextEdit*>(QStringLiteral("textDetailAlignView"));
+            failures += !require(leftEd && detailEd,
+                                 "Move Detection 2.0 UI must expose left preview and detail align view");
+            if (leftEd && detailEd) {
+                const bool dark = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+                const QColor expectedMovedBg = apptheme::diffColor(apptheme::DiffColorRole::Moved, dark);
+                bool hasMovedSelection = false;
+                for (const QTextEdit::ExtraSelection& sel : leftEd->extraSelections()) {
+                    if (sel.format.background().color() == expectedMovedBg) {
+                        hasMovedSelection = true;
+                        break;
+                    }
+                }
+                failures += !require(hasMovedSelection,
+                                     "Moved lines in editor must use DiffColorRole::Moved background highlight");
+                const QString detailTxt = detailEd->toPlainText();
+                failures += !require(detailTxt.contains(QStringLiteral("#1"))
+                                         && (detailTxt.contains(QStringLiteral("已移动"))
+                                             || detailTxt.contains(QStringLiteral("移动并修改"))),
+                                     qPrintable(QStringLiteral("Detail view should show moved block tag (got=%1)").arg(detailTxt)));
+            }
+            mvDlg.hide();
+        }
         rxDlg.hide();
     }
 }
