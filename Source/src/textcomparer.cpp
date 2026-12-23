@@ -344,7 +344,7 @@ void compareSegmentRange(const QVector<TextSegment>& left,
             myersMatches(filtA, 0, filtA.size(), filtB, 0, filtB.size(), maxSteps, shouldCancel, &localCanceled, &filtMatches);
         }
         matches.reserve(filtMatches.size());
-        for (const AlignPair& m : filtMatches) {
+        for (const AlignPair& m : std::as_const(filtMatches)) {
             matches.append(AlignPair{ mapA.at(m.a), mapB.at(m.b) });
         }
     }
@@ -355,7 +355,7 @@ void compareSegmentRange(const QVector<TextSegment>& left,
 
     int curA = a0;
     int curB = b0;
-    for (const AlignPair& m : matches) {
+    for (const AlignPair& m : std::as_const(matches)) {
         emitGap(curA, m.a, curB, m.b);
         if (!options.hideMinor && rawSegmentsDiffer(left.at(m.a), right.at(m.b), options)) {
             emitDiff(Modified, &left.at(m.a), &right.at(m.b), 0, 0, true);
@@ -785,7 +785,7 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
         annotateMovedBlocks(&result.differences, options, shouldCancel);
     }
     if (!options.manualAlignments.isEmpty()) {
-        result.notice = text("当前文件过大，已使用分段流式比较，手动行对齐规则未生效。");
+        result.notice = text("当前文件过大，已切换至大文件快速比较模式，手动行对齐规则未生效。");
     }
 
     updateProgress(true);

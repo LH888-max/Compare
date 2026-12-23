@@ -1099,8 +1099,9 @@ void TextMergeDialog::showOutputGutterMenu(int blockNumber, const QPoint& global
     if (busy() || blockNumber < 0) return;
     const int secIdx = outputEdit_->sectionIndexAtBlock(blockNumber);
     if (secIdx < 0 || secIdx >= state_->trackedSections().size()) return;
+    const QString note = state_->trackedSections().at(secIdx).data.resolutionNote;
     visual_->showOutputGutterMenu(this, secIdx, globalPos,
-                                  [this](int idx, MergeConflictChoice c) { applySectionChoice(idx, c); });
+                                  [this](int idx, MergeConflictChoice c) { applySectionChoice(idx, c); }, note);
 }
 
 void TextMergeDialog::setRunning(bool running)

@@ -195,7 +195,8 @@ private:
     void scheduleInlineRecompare();
     void runInlineRecompare(bool forceRebuildDocs, bool resetUndo, bool preserveCursor);
     void applyInlineCompareResult(const textcompare::TextCompareResult& result,
-                                  bool forceRebuildDocs, bool resetUndo, bool preserveCursor);
+                                  bool forceRebuildDocs, bool resetUndo, bool preserveCursor,
+                                  bool keepInlineCache = false);
     void invalidateInlineDifferences();
     void updateInlineOverview();
     void updateCopyActions();

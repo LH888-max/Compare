@@ -65,7 +65,7 @@ QString normalizeMoveLine(const QString& raw, const TextCompareOptions& options)
     if (options.ignoreWhitespace) {
         QString compact;
         compact.reserve(s.size());
-        for (const QChar ch : s) {
+        for (const QChar ch : std::as_const(s)) {
             if (!ch.isSpace()) compact.append(ch);
         }
         s = compact;
@@ -73,7 +73,7 @@ QString normalizeMoveLine(const QString& raw, const TextCompareOptions& options)
         QString collapsed;
         collapsed.reserve(s.size());
         bool prevWs = false;
-        for (const QChar ch : s) {
+        for (const QChar ch : std::as_const(s)) {
             if (ch.isSpace()) {
                 if (!prevWs) {
                     collapsed.append(QLatin1Char(' '));
@@ -302,7 +302,7 @@ void runExactSubBlockPhase(QVector<TextDifference>* differences,
                   return a.rightStart < b.rightStart;
               });
 
-    for (const ExactCandidate& cand : candidates) {
+    for (const ExactCandidate& cand : std::as_const(candidates)) {
         if ((++tick & 255) == 0 && shouldCancel && shouldCancel()) return;
         // Trim any prefix/suffix already claimed by a higher-priority block
         int startOff = 0;
@@ -466,7 +466,7 @@ void coalesceAndExtendMovedBlocks(QVector<TextDifference>* differences,
             cl.matched = true;
             TextDifference& dL = (*differences)[cl.diffIdx];
             dL.moved = true;
-            dL.movedModified = true;
+            dL.movedModified = false;
             dL.movedBlockId = mergedId;
             dL.movedPairLine = rightAnchor;
         }
@@ -476,7 +476,7 @@ void coalesceAndExtendMovedBlocks(QVector<TextDifference>* differences,
             cr.matched = true;
             TextDifference& dR = (*differences)[cr.diffIdx];
             dR.moved = true;
-            dR.movedModified = true;
+            dR.movedModified = false;
             dR.movedBlockId = mergedId;
             dR.movedPairLine = leftAnchor;
         }
@@ -681,7 +681,7 @@ void runApproxMovedPhase(QVector<TextDifference>* differences,
 
             int curA = 0;
             int curB = 0;
-            for (const linediff::MatchPair& m : matches) {
+            for (const linediff::MatchPair& m : std::as_const(matches)) {
                 scoreGap(curA, m.a, curB, m.b);
                 const DiffLineRef& dl = leftLines->at(lr.linePositions.at(m.a));
                 if (dl.nonEmpty) {
@@ -716,7 +716,7 @@ void runApproxMovedPhase(QVector<TextDifference>* differences,
                   return a.score > b.score;
               });
 
-    for (const ApproxCandidate& cand : candidates) {
+    for (const ApproxCandidate& cand : std::as_const(candidates)) {
         ApproxRun& lr = leftRuns[cand.leftRunIdx];
         ApproxRun& rr = rightRuns[cand.rightRunIdx];
         if (lr.matched || rr.matched) continue;
@@ -725,9 +725,9 @@ void runApproxMovedPhase(QVector<TextDifference>* differences,
 
         const int blockId = (*nextBlockId)++;
         QVector<quint64> pairForLeft(lr.linePositions.size(), 0);
-        QVector<bool> modForLeft(lr.linePositions.size(), true);
+        QVector<bool> modForLeft(lr.linePositions.size(), false);
         QVector<quint64> pairForRight(rr.linePositions.size(), 0);
-        QVector<bool> modForRight(rr.linePositions.size(), true);
+        QVector<bool> modForRight(rr.linePositions.size(), false);
 
         for (const auto& p : cand.exactPairs) {
             const quint64 lineL = leftLines->at(lr.linePositions.at(p.first)).lineNumber;
@@ -788,7 +788,7 @@ void annotateMovedBlocks(QVector<TextDifference>* differences,
                          const TextCompareOptions& options,
                          const CancelCallback& shouldCancel)
 {
-    if (!differences || differences->size() < 2) {
+    if (!differences || differences->isEmpty()) {
         return;
     }
     for (TextDifference& d : *differences) {
@@ -796,6 +796,9 @@ void annotateMovedBlocks(QVector<TextDifference>* differences,
         d.movedModified = false;
         d.movedBlockId = 0;
         d.movedPairLine = 0;
+    }
+    if (differences->size() < 2) {
+        return;
     }
 
     QVector<DiffLineRef> leftLines;

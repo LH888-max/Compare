@@ -54,15 +54,20 @@ QByteArray stripAllWhitespace(const QByteArray& bytes)
 
 QByteArray normalizeLineForCompare(const QByteArray& raw,
                                    const TextMergeOptions& options,
-                                   textlexer::Language language)
+                                   textlexer::Language language,
+                                   textlexer::LexState* lexState = nullptr)
 {
+    if (!options.ignoreWhitespace && !options.ignoreCase && !options.ignoreComments) {
+        return raw;
+    }
     QByteArray body = stripEol(raw);
     if (options.ignoreComments) {
-        textlexer::LexState st = textlexer::LexState::Normal;
-        body = textlexer::stripComments(language, QString::fromUtf8(body), &st).toUtf8();
+        textlexer::LexState localState = textlexer::LexState::Normal;
+        textlexer::LexState* st = lexState ? lexState : &localState;
+        body = textlexer::stripComments(language, QString::fromUtf8(body), st).toUtf8();
     }
     if (options.ignoreWhitespace) {
-        body = stripAllWhitespace(body);
+        body = QString::fromUtf8(body).simplified().toUtf8();
     }
     if (options.ignoreCase) {
         body = QString::fromUtf8(body).toCaseFolded().toUtf8();
@@ -77,7 +82,7 @@ bool linesEquivalent(const QByteArray& a,
 {
     if (a == b) return true;
     if (!options.ignoreWhitespace && !options.ignoreCase && !options.ignoreComments) {
-        return stripEol(a) == stripEol(b) && extractEol(a) == extractEol(b);
+        return false;
     }
     return normalizeLineForCompare(a, options, language)
         == normalizeLineForCompare(b, options, language);
@@ -139,6 +144,26 @@ bool touchesQuoteOrEscape(const QVector<QByteArray>& toks, int start, int end)
     return false;
 }
 
+bool touchesCommentDelimiter(const QVector<QByteArray>& toks, int start, int end)
+{
+    const int s = (std::max)(0, start - 1);
+    const int e = (std::min)(static_cast<int>(toks.size()), end + 1);
+    for (int i = s; i < e; ++i) {
+        const QByteArray& t = toks.at(i);
+        if (t == "#" || t == ";") {
+            if (i >= start && i < end && t == "#") return true;
+        }
+        if (i + 1 < e) {
+            const QByteArray pair = t + toks.at(i + 1);
+            if ((pair == "//" || pair == "/*" || pair == "*/" || pair == "--")
+                && (i + 1 >= start && i < end)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 struct TokenEdit {
     int baseStart = 0;
     int baseEnd = 0;
@@ -156,7 +181,7 @@ QVector<TokenEdit> diffTokens(const QVector<QByteArray>& baseToks,
     QVector<TokenEdit> edits;
     int curB = 0;
     int curS = 0;
-    for (const linediff::MatchPair& m : matches) {
+    for (const linediff::MatchPair& m : std::as_const(matches)) {
         if (m.a > curB || m.b > curS) {
             TokenEdit e;
             e.baseStart = curB;
@@ -201,12 +226,11 @@ bool tryIntraLineMerge(const QByteArray& baseLine,
     const QByteArray eolB = extractEol(baseLine);
     const QByteArray eolL = extractEol(leftLine);
     const QByteArray eolR = extractEol(rightLine);
-    // Preserve strict EOF-newline safety: refuse if one side stripped EOF newline while the other kept it
-    if (eolL.isEmpty() != eolR.isEmpty() && eolB.isEmpty() != eolL.isEmpty() && eolB.isEmpty() != eolR.isEmpty()) {
+    // Strict EOL guard: if either side changed EOL differently from the other, stay Conflict
+    if ((eolL != eolB || eolR != eolB) && eolL != eolR) {
         return false;
     }
-    const QByteArray outEol = (!eolL.isEmpty() && eolL == eolR) ? eolL
-        : (!eolB.isEmpty() ? eolB : (eolL.isEmpty() ? eolR : fallbackEol));
+    const QByteArray outEol = (eolL == eolR) ? eolL : fallbackEol;
 
     const QString strB = QString::fromUtf8(stripEol(baseLine));
     const QString strL = QString::fromUtf8(stripEol(leftLine));
@@ -228,24 +252,20 @@ bool tryIntraLineMerge(const QByteArray& baseLine,
         return false;
     }
 
-    // Quote/escape safety guard: if BOTH sides modify quotes/escapes, stay conservative
-    bool leftTouchesQuote = false;
-    for (const TokenEdit& e : leftEdits) {
-        if (touchesQuoteOrEscape(tokB, e.baseStart, e.baseEnd)
-            || touchesQuoteOrEscape(e.replacement, 0, e.replacement.size())) {
-            leftTouchesQuote = true;
-            break;
+    // Safety guard: refuse auto-merge if EITHER side modifies quotes/escapes or comment delimiters
+    const auto editUnsafe = [&](const QVector<TokenEdit>& edits, const QVector<QByteArray>& sideToks) {
+        Q_UNUSED(sideToks);
+        for (const TokenEdit& e : edits) {
+            if (touchesQuoteOrEscape(tokB, e.baseStart, e.baseEnd)
+                || touchesQuoteOrEscape(e.replacement, 0, e.replacement.size())
+                || touchesCommentDelimiter(tokB, e.baseStart, e.baseEnd)
+                || touchesCommentDelimiter(e.replacement, 0, e.replacement.size())) {
+                return true;
+            }
         }
-    }
-    bool rightTouchesQuote = false;
-    for (const TokenEdit& e : rightEdits) {
-        if (touchesQuoteOrEscape(tokB, e.baseStart, e.baseEnd)
-            || touchesQuoteOrEscape(e.replacement, 0, e.replacement.size())) {
-            rightTouchesQuote = true;
-            break;
-        }
-    }
-    if (leftTouchesQuote && rightTouchesQuote) {
+        return false;
+    };
+    if (editUnsafe(leftEdits, tokL) || editUnsafe(rightEdits, tokR)) {
         return false;
     }
 
@@ -295,7 +315,7 @@ bool tryIntraLineMerge(const QByteArray& baseLine,
 
     QByteArray out;
     int posB = 0;
-    for (const MergedOp& op : ops) {
+    for (const MergedOp& op : std::as_const(ops)) {
         for (; posB < op.baseStart; ++posB) out.append(tokB.at(posB));
         for (const QByteArray& t : op.replacement) out.append(t);
         posB = op.baseEnd;
@@ -512,9 +532,12 @@ void resolveClusterRecursive(const QVector<QByteArray>& baseLines, int b0, int b
     if (bCount >= 2 && lCount >= 1 && rCount >= 1 && bCount <= 512 && lCount <= 512 && rCount <= 512) {
         QVector<QByteArray> bNorm, lNorm, rNorm;
         bNorm.reserve(bCount); lNorm.reserve(lCount); rNorm.reserve(rCount);
-        for (int i = 0; i < bCount; ++i) bNorm.append(normalizeLineForCompare(baseLines.at(b0 + i), options, language));
-        for (int i = 0; i < lCount; ++i) lNorm.append(normalizeLineForCompare(leftLines.at(l0 + i), options, language));
-        for (int i = 0; i < rCount; ++i) rNorm.append(normalizeLineForCompare(rightLines.at(r0 + i), options, language));
+        textlexer::LexState bLex = textlexer::LexState::Normal;
+        textlexer::LexState lLex = textlexer::LexState::Normal;
+        textlexer::LexState rLex = textlexer::LexState::Normal;
+        for (int i = 0; i < bCount; ++i) bNorm.append(normalizeLineForCompare(baseLines.at(b0 + i), options, language, &bLex));
+        for (int i = 0; i < lCount; ++i) lNorm.append(normalizeLineForCompare(leftLines.at(l0 + i), options, language, &lLex));
+        for (int i = 0; i < rCount; ++i) rNorm.append(normalizeLineForCompare(rightLines.at(r0 + i), options, language, &rLex));
 
         bool canceled = false;
         QVector<linediff::MatchPair> mL, mR;
@@ -522,10 +545,10 @@ void resolveClusterRecursive(const QVector<QByteArray>& baseLines, int b0, int b
         linediff::myersMatches(bNorm, 0, bCount, rNorm, 0, rCount, 2048, {}, &canceled, &mR);
 
         QHash<int, int> baseToLeft;
-        for (const auto& p : mL) baseToLeft.insert(p.a, p.b);
+        for (const auto& p : std::as_const(mL)) baseToLeft.insert(p.a, p.b);
         struct Anchor3 { int b; int l; int r; };
         QVector<Anchor3> anchors;
-        for (const auto& p : mR) {
+        for (const auto& p : std::as_const(mR)) {
             const auto it = baseToLeft.constFind(p.a);
             if (it == baseToLeft.constEnd()) continue;
             if (stripAllWhitespace(baseLines.at(b0 + p.a)).isEmpty()) continue;
@@ -535,7 +558,7 @@ void resolveClusterRecursive(const QVector<QByteArray>& baseLines, int b0, int b
         if (!anchors.isEmpty()) {
             didSplit = true;
             int cb = 0, cl = 0, cr = 0;
-            for (const Anchor3& an : anchors) {
+            for (const Anchor3& an : std::as_const(anchors)) {
                 resolveLeafSlice(baseLines, b0 + cb, an.b - cb,
                                  leftLines, l0 + cl, an.l - cl,
                                  rightLines, r0 + cr, an.r - cr,

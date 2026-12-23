@@ -195,6 +195,88 @@ int main()
         std::cout << "80k-line incremental edit latency: " << incMs << " ms" << std::endl;
     }
 
+    // 4. Audit P0 #1 regression: hideMinor + suppressed minor orphan must NEVER misalign anchors
+    {
+        QStringList lLines, rLines;
+        lLines.append(QString()); // suppressed blank orphan line at top
+        for (int i = 1; i <= 25; ++i) {
+            lLines.append(QStringLiteral("body_line_%1").arg(i));
+            rLines.append(QStringLiteral("body_line_%1").arg(i));
+        }
+        textcompare::TextCompareOptions hmOpts;
+        hmOpts.hideMinor = true;
+        hmOpts.orphansImportant = false;
+        const QString lTxt = joinWithLf(lLines);
+        const QString rTxt = joinWithLf(rLines);
+        const auto baseRes = textcompare::compareTextContents(lTxt, rTxt, hmOpts);
+        textcompare::IncrementalDiffSession s;
+        // Must decline incremental reset cleanly (rather than shifting anchors off by 1)
+        const bool okReset = s.reset(lTxt, rTxt, hmOpts, baseRes);
+        failures += !require(!okReset,
+                             "P0 #1: reset() must decline when hideMinor suppresses orphan lines");
+    }
+
+    // 5. Audit P0 #2 regression: EOF no-trailing-LF double Enter + typing must not create 0-byte phantom segments
+    {
+        textcompare::TextCompareOptions eofOpts;
+        const QString initL = QStringLiteral("a\nb");
+        const QString initR = QStringLiteral("a\nb");
+        const auto baseRes = textcompare::compareTextContents(initL, initR, eofOpts);
+        textcompare::IncrementalDiffSession s;
+        failures += !require(s.reset(initL, initR, eofOpts, baseRes), "EOF session init");
+        const QString step1L = QStringLiteral("a\nb\n\n");
+        const auto full1 = textcompare::compareTextContents(step1L, initR, eofOpts);
+        const auto inc1 = s.updateFromTexts(step1L, initR, eofOpts);
+        if (inc1.applied) {
+            failures += !require(resultsEquivalent(inc1.result, full1),
+                                 "P0 #2 step1: EOF double-Enter incremental must equal full compare");
+        } else {
+            s.reset(step1L, initR, eofOpts, full1);
+        }
+        const QString step2L = QStringLiteral("a\nb\n\nx");
+        const auto full2 = textcompare::compareTextContents(step2L, initR, eofOpts);
+        const auto inc2 = s.updateFromTexts(step2L, initR, eofOpts);
+        if (inc2.applied) {
+            failures += !require(resultsEquivalent(inc2.result, full2),
+                                 "P0 #2 step2: typing after EOF double-Enter must not spawn phantom line 5");
+        }
+    }
+
+    // 6. Audit P1 #4 regression: toggling detectMovedBlocks off and deleting moved peer must clear stale moved* fields
+    {
+        QStringList lLines, rLines;
+        lLines << QStringLiteral("unique_long_moved_identifier_statement();");
+        for (int i = 0; i < 15; ++i) {
+            lLines << QStringLiteral("common_anchor_line_%1").arg(i);
+            rLines << QStringLiteral("common_anchor_line_%1").arg(i);
+        }
+        rLines << QStringLiteral("unique_long_moved_identifier_statement();");
+        textcompare::TextCompareOptions mvOpts;
+        mvOpts.detectMovedBlocks = true;
+        const QString lTxt = joinWithLf(lLines);
+        const QString rTxt = joinWithLf(rLines);
+        const auto baseRes = textcompare::compareTextContents(lTxt, rTxt, mvOpts);
+        textcompare::IncrementalDiffSession s;
+        failures += !require(s.reset(lTxt, rTxt, mvOpts, baseRes), "Move clear session init");
+
+        // Deleting the moved peer on right leaves 1 diff -> annotateMovedBlocks must clear stale moved=true
+        rLines.removeLast();
+        const QString rTxtDel = joinWithLf(rLines);
+        const auto fullDel = textcompare::compareTextContents(lTxt, rTxtDel, mvOpts);
+        const auto incDel = s.updateFromTexts(lTxt, rTxtDel, mvOpts);
+        failures += !require(incDel.applied && resultsEquivalent(incDel.result, fullDel)
+                                 && incDel.result.differences.size() == 1
+                                 && !incDel.result.differences.first().moved
+                                 && incDel.result.differences.first().movedBlockId == 0,
+                             "P1 #4: deleting moved peer must clear moved/movedBlockId/movedPairLine on remaining diff");
+
+        // Toggling detectMovedBlocks off must decline stale incremental cache
+        mvOpts.detectMovedBlocks = false;
+        const auto toggleRes = s.updateFromTexts(lTxt, rTxtDel, mvOpts);
+        failures += !require(!toggleRes.applied,
+                             "P1 #4: toggling detectMovedBlocks must fall back cleanly instead of reusing stale move flags");
+    }
+
     if (failures == 0) {
         std::cout << "All incremental diff tests passed" << std::endl;
     }

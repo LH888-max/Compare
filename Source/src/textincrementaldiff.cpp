@@ -32,6 +32,7 @@ bool optionsCompatibleForIncremental(const TextCompareOptions& a, const TextComp
         && a.hideMinor == b.hideMinor
         && a.ignorePatterns == b.ignorePatterns
         && a.replacementRules == b.replacementRules
+        && a.detectMovedBlocks == b.detectMovedBlocks
         && a.structuredFormat == b.structuredFormat
         && a.alignMode == b.alignMode
         && a.skewTolerance == b.skewTolerance
@@ -54,11 +55,12 @@ bool optionsEligible(const TextCompareOptions& o)
     if (o.structuredFormat != StructuredFormat::None) return false;
     if (o.alignMode == AlignMode::Unaligned) return false;
     if (!o.manualAlignments.isEmpty()) return false;
+    if (o.compareEol) return false;
     if (o.maxDifferences == 0) return false;
     return true;
 }
 
-void splitIntoSegments(const QByteArray& utf8,
+bool splitIntoSegments(const QByteArray& utf8,
                        const TextCompareOptions& options,
                        const QVector<QRegularExpression>& ignoreRegexes,
                        const QVector<detail::CompiledReplacement>& replacementRules,
@@ -68,7 +70,7 @@ void splitIntoSegments(const QByteArray& utf8,
 {
     outSegs->clear();
     outEndStates->clear();
-    if (utf8.isEmpty()) return;
+    if (utf8.isEmpty()) return true;
 
     const bool trackLex = usesLexState(options);
     textlexer::LexState lexState = textlexer::LexState::Normal;
@@ -90,6 +92,11 @@ void splitIntoSegments(const QByteArray& utf8,
                 ++eolEnd;
             }
         }
+        if (eolEnd - lineStart > options.maxSegmentBytes) {
+            outSegs->clear();
+            outEndStates->clear();
+            return false;
+        }
         detail::TextSegment seg;
         seg.lineNumber = lineNum++;
         seg.offset = static_cast<quint64>(lineStart);
@@ -104,14 +111,17 @@ void splitIntoSegments(const QByteArray& utf8,
         }
         pos = eolEnd;
     }
+    return true;
 }
 
-void rebuildMatchArrays(int leftCount,
-                        int rightCount,
+bool rebuildMatchArrays(const QVector<detail::TextSegment>& leftSegs,
+                        const QVector<detail::TextSegment>& rightSegs,
                         const QVector<TextDifference>& diffs,
                         QVector<int>* leftToRight,
                         QVector<int>* rightToLeft)
 {
+    const int leftCount = leftSegs.size();
+    const int rightCount = rightSegs.size();
     leftToRight->fill(-1, leftCount);
     rightToLeft->fill(-1, rightCount);
 
@@ -131,11 +141,18 @@ void rebuildMatchArrays(int leftCount,
     while (i < leftCount && j < rightCount) {
         if (diffLeft.at(i)) { ++i; continue; }
         if (diffRight.at(j)) { ++j; continue; }
+        if (leftSegs.at(i).normalized != rightSegs.at(j).normalized) {
+            // Suppressed minor orphan or desynchronized baseline -> decline incremental path
+            return false;
+        }
         (*leftToRight)[i] = j;
         (*rightToLeft)[j] = i;
         ++i;
         ++j;
     }
+    while (i < leftCount && diffLeft.at(i)) ++i;
+    while (j < rightCount && diffRight.at(j)) ++j;
+    return (i == leftCount && j == rightCount);
 }
 
 bool isValidStrictAnchorRun(const QVector<int>& sideToPeer,
@@ -302,10 +319,13 @@ bool IncrementalDiffSession::reset(const QString& leftText,
     d_->language = textlexer::detectLanguage(options.languageHintPath);
     d_->rawLeftUtf8 = bytesA;
     d_->rawRightUtf8 = bytesB;
-    splitIntoSegments(bytesA, options, d_->ignoreRegexes, d_->replacementRules,
-                      d_->language, &d_->leftSegs, &d_->leftEndStates);
-    splitIntoSegments(bytesB, options, d_->ignoreRegexes, d_->replacementRules,
-                      d_->language, &d_->rightSegs, &d_->rightEndStates);
+    if (!splitIntoSegments(bytesA, options, d_->ignoreRegexes, d_->replacementRules,
+                           d_->language, &d_->leftSegs, &d_->leftEndStates)
+        || !splitIntoSegments(bytesB, options, d_->ignoreRegexes, d_->replacementRules,
+                              d_->language, &d_->rightSegs, &d_->rightEndStates)) {
+        clear();
+        return false;
+    }
     if (d_->leftSegs.size() > detail::kMaxAlignSegments
         || d_->rightSegs.size() > detail::kMaxAlignSegments) {
         clear();
@@ -313,8 +333,11 @@ bool IncrementalDiffSession::reset(const QString& leftText,
     }
 
     d_->currentResult = baselineResult;
-    rebuildMatchArrays(d_->leftSegs.size(), d_->rightSegs.size(),
-                       d_->currentResult.differences, &d_->leftToRight, &d_->rightToLeft);
+    if (!rebuildMatchArrays(d_->leftSegs, d_->rightSegs,
+                            d_->currentResult.differences, &d_->leftToRight, &d_->rightToLeft)) {
+        clear();
+        return false;
+    }
     d_->valid = true;
     return true;
 }
@@ -413,17 +436,27 @@ IncrementalUpdateResult IncrementalDiffSession::applyEdit(const EditDelta& delta
         && delta.removedLineCount > 0
         && editSegs.at(delta.startLine0 + delta.removedLineCount - 1).rawEol.isEmpty();
 
+    const bool hasExplicitEols = (delta.insertedEols.size() == insCount);
     for (int k = 0; k < insCount; ++k) {
         detail::TextSegment seg;
         seg.lineNumber = static_cast<quint64>(delta.startLine0 + k + 1);
         seg.offset = runningOffset;
         seg.rawBody = delta.insertedLines.at(k).toUtf8();
         const bool isLastInFile = (k + 1 == insCount) && (delta.startLine0 + delta.removedLineCount == oldSideCount);
-        seg.rawEol = (isLastInFile && replacesTailWithoutEol) ? QByteArray() : defaultEol;
+        seg.rawEol = hasExplicitEols
+            ? delta.insertedEols.at(k)
+            : ((isLastInFile && replacesTailWithoutEol) ? QByteArray() : defaultEol);
+        if (seg.rawBody.isEmpty() && seg.rawEol.isEmpty()) {
+            // Never create a 0-byte phantom segment; defer to full compare
+            return out;
+        }
+        const qint64 segBytes = seg.rawBody.size() + seg.rawEol.size();
+        if (segBytes > options.maxSegmentBytes) {
+            return out;
+        }
         seg.normalized = detail::normalizeSegmentLine(
             seg.rawBody, seg.rawEol, options, d_->ignoreRegexes, d_->replacementRules,
             d_->language, &curState);
-        const qint64 segBytes = seg.rawBody.size() + seg.rawEol.size();
         runningOffset += static_cast<quint64>(segBytes);
         newRegionBytes += segBytes;
         newSegs.append(std::move(seg));
@@ -580,10 +613,17 @@ IncrementalUpdateResult IncrementalDiffSession::applyEdit(const EditDelta& delta
 
     if (options.detectMovedBlocks) {
         annotateMovedBlocks(&merged, options, shouldCancel);
+    } else {
+        for (TextDifference& d : merged) {
+            d.moved = false;
+            d.movedModified = false;
+            d.movedBlockId = 0;
+            d.movedPairLine = 0;
+        }
     }
 
     quint64 minorFound = 0;
-    for (const TextDifference& d : merged) {
+    for (const TextDifference& d : std::as_const(merged)) {
         if (d.minor) ++minorFound;
     }
 
@@ -600,9 +640,12 @@ IncrementalUpdateResult IncrementalDiffSession::applyEdit(const EditDelta& delta
     newRes.progress.minorFound = minorFound;
     newRes.differences = std::move(merged);
 
+    if (!rebuildMatchArrays(d_->leftSegs, d_->rightSegs,
+                            newRes.differences, &d_->leftToRight, &d_->rightToLeft)) {
+        d_->valid = false;
+        return out;
+    }
     d_->currentResult = newRes;
-    rebuildMatchArrays(d_->leftSegs.size(), d_->rightSegs.size(),
-                       d_->currentResult.differences, &d_->leftToRight, &d_->rightToLeft);
 
     out.applied = true;
     out.affectedDiffStart = prefixEnd;
@@ -659,24 +702,37 @@ IncrementalUpdateResult IncrementalDiffSession::updateFromTexts(const QString& n
         ++suffix;
     }
 
-    // Snap prefix back to line start and suffix forward to line end
+    // Snap prefix back to line start (never split inside CRLF) and suffix forward to line end
     int oldLineStartByte = prefix;
+    if (oldLineStartByte > 0 && oldLineStartByte < oldLen
+        && oldBytes.at(oldLineStartByte - 1) == '\r' && oldBytes.at(oldLineStartByte) == '\n') {
+        --oldLineStartByte;
+    }
     while (oldLineStartByte > 0 && oldBytes.at(oldLineStartByte - 1) != '\n'
            && oldBytes.at(oldLineStartByte - 1) != '\r') {
         --oldLineStartByte;
     }
     int oldLineEndByte = oldLen - suffix;
-    while (oldLineEndByte < oldLen && oldBytes.at(oldLineEndByte) != '\n'
-           && oldBytes.at(oldLineEndByte) != '\r') {
+    if (oldLineEndByte > 0 && oldLineEndByte < oldLen
+        && oldBytes.at(oldLineEndByte - 1) == '\r' && oldBytes.at(oldLineEndByte) == '\n') {
         ++oldLineEndByte;
-    }
-    if (oldLineEndByte < oldLen) {
-        if (oldBytes.at(oldLineEndByte) == '\r') {
-            ++oldLineEndByte;
-            if (oldLineEndByte < oldLen && oldBytes.at(oldLineEndByte) == '\n') ++oldLineEndByte;
-        } else if (oldBytes.at(oldLineEndByte) == '\n') {
+    } else {
+        while (oldLineEndByte < oldLen && oldBytes.at(oldLineEndByte) != '\n'
+               && oldBytes.at(oldLineEndByte) != '\r') {
             ++oldLineEndByte;
         }
+        if (oldLineEndByte < oldLen) {
+            if (oldBytes.at(oldLineEndByte) == '\r') {
+                ++oldLineEndByte;
+                if (oldLineEndByte < oldLen && oldBytes.at(oldLineEndByte) == '\n') ++oldLineEndByte;
+            } else if (oldBytes.at(oldLineEndByte) == '\n') {
+                ++oldLineEndByte;
+            }
+        }
+    }
+    // If editing right at EOF after a line without trailing EOL, include that line so its new EOL is captured
+    if (oldLineStartByte == oldLen && !oldSegs.isEmpty() && oldSegs.last().rawEol.isEmpty()) {
+        oldLineStartByte = static_cast<int>(oldSegs.last().offset);
     }
     const int tailKeep = oldLen - oldLineEndByte;
     const int newLineStartByte = oldLineStartByte;
@@ -696,24 +752,28 @@ IncrementalUpdateResult IncrementalDiffSession::updateFromTexts(const QString& n
         ++endLine0;
     }
 
-    // Parse replacement lines from newBytes[newLineStartByte .. newLineEndByte)
+    // Parse replacement lines + exact raw EOLs from newBytes[newLineStartByte .. newLineEndByte)
     QStringList inserted;
+    QVector<QByteArray> insertedEols;
     int p = newLineStartByte;
     while (p < newLineEndByte) {
         int bEnd = p;
         while (bEnd < newLineEndByte && newBytes.at(bEnd) != '\n' && newBytes.at(bEnd) != '\r') {
             ++bEnd;
         }
-        inserted.append(QString::fromUtf8(newBytes.constData() + p, bEnd - p));
-        p = bEnd;
-        if (p < newLineEndByte) {
-            if (newBytes.at(p) == '\r') {
-                ++p;
-                if (p < newLineEndByte && newBytes.at(p) == '\n') ++p;
-            } else if (newBytes.at(p) == '\n') {
-                ++p;
+        const int eStart = bEnd;
+        int eEnd = eStart;
+        if (eEnd < newLineEndByte) {
+            if (newBytes.at(eEnd) == '\r') {
+                ++eEnd;
+                if (eEnd < newLineEndByte && newBytes.at(eEnd) == '\n') ++eEnd;
+            } else if (newBytes.at(eEnd) == '\n') {
+                ++eEnd;
             }
         }
+        inserted.append(QString::fromUtf8(newBytes.constData() + p, eStart - p));
+        insertedEols.append(newBytes.mid(eStart, eEnd - eStart));
+        p = eEnd;
     }
 
     EditDelta delta;
@@ -721,6 +781,7 @@ IncrementalUpdateResult IncrementalDiffSession::updateFromTexts(const QString& n
     delta.startLine0 = startLine0;
     delta.removedLineCount = endLine0 - startLine0;
     delta.insertedLines = std::move(inserted);
+    delta.insertedEols = std::move(insertedEols);
     return applyEdit(delta, options, shouldCancel);
 }
 

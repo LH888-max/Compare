@@ -994,8 +994,9 @@ void TextCompareDialog::runInlineRecompare(bool forceRebuildDocs, bool resetUndo
     if (edit_->rightSnapshot().path.isEmpty()) rightMetadataLabel_->setText(textsessioncodec::bufferMetaText(rr, true));
     textcompare::IncrementalUpdateResult inc;
     if (!forceRebuildDocs && alignController_->tryIncrementalRecompare(rl, rr, comparedOptions_, &inc)) {
-        visual_->invalidateInlineDiffRange(inc.affectedDiffStart, inc.affectedDiffOldEnd, inc.affectedDiffNewEnd);
-        applyInlineCompareResult(inc.result, false, false, preserveCursor); return;
+        const bool keepCache = !comparedOptions_.detectMovedBlocks;
+        if (keepCache) visual_->invalidateInlineDiffRange(inc.affectedDiffStart, inc.affectedDiffOldEnd, inc.affectedDiffNewEnd);
+        applyInlineCompareResult(inc.result, false, false, preserveCursor, keepCache); return;
     }
     if (rl.size() + rr.size() > 256 * 1024 && !forceRebuildDocs) {
         alignController_->requestAsyncRecompare(rl, rr, comparedOptions_, [this, rl, rr, preserveCursor](const textcompare::TextCompareResult& res) {
@@ -1009,10 +1010,10 @@ void TextCompareDialog::runInlineRecompare(bool forceRebuildDocs, bool resetUndo
     alignController_->syncIncrementalBaseline(rl, rr, comparedOptions_, fullRes);
     applyInlineCompareResult(fullRes, forceRebuildDocs, resetUndo, preserveCursor);
 }
-void TextCompareDialog::applyInlineCompareResult(const textcompare::TextCompareResult& result, bool forceRebuildDocs, bool resetUndo, bool preserveCursor)
+void TextCompareDialog::applyInlineCompareResult(const textcompare::TextCompareResult& result, bool forceRebuildDocs, bool resetUndo, bool preserveCursor, bool keepInlineCache)
 {
     if (!result.ok) { invalidateInlineDifferences(); statusLabel_->setText(text("动态重比较失败：") + result.error); return; }
-    edit_->setInlineRecomparePending(false); visual_->invalidateInlineDiffCache();
+    edit_->setInlineRecomparePending(false); if (!keepInlineCache) visual_->invalidateInlineDiffCache();
     const bool allowPh = !result.maxDifferencesReached && (!alignController_->realText(false).isEmpty() || !edit_->leftSnapshot().path.isEmpty()) && (!alignController_->realText(true).isEmpty() || !edit_->rightSnapshot().path.isEmpty());
     const bool pl = leftPreview_->viewport()->updatesEnabled(), pr = rightPreview_->viewport()->updatesEnabled();
     leftPreview_->viewport()->setUpdatesEnabled(false); rightPreview_->viewport()->setUpdatesEnabled(false);
@@ -1108,31 +1109,25 @@ void TextCompareDialog::syncBookmarks()
     const bool any = idle && !edit_->bookmarkMap().isEmpty();
     acts_.clearBookmarks->setEnabled(any); if (acts_.nextBookmark) acts_.nextBookmark->setEnabled(any); if (acts_.prevBookmark) acts_.prevBookmark->setEnabled(any);
 }
-void TextCompareDialog::setManualAlignments(const QVector<TextManualAlignment>& aligns)
-{
-    edit_->setManualAlignments(aligns); if (previewDocumentsLoaded_) { buildAlignPreview(); applyDifferenceHighlights(currentDifference_, false); } syncAlign(); emit sessionStateChanged();
-}
+void TextCompareDialog::setManualAlignments(const QVector<TextManualAlignment>& aligns) { edit_->setManualAlignments(aligns); if (previewDocumentsLoaded_) { buildAlignPreview(); applyDifferenceHighlights(currentDifference_, false); } syncAlign(); emit sessionStateChanged(); }
 void TextCompareDialog::syncAlign()
 {
     const bool av = !isComparisonRunning() && comparisonAvailable_ && previewDocumentsLoaded_;
-    acts_.alignWith->setEnabled(av); acts_.isolateLines->setEnabled(av);
-    acts_.undoManualAlign->setEnabled(av && edit_->canUndoManualAlignment()); acts_.redoManualAlign->setEnabled(av && edit_->canRedoManualAlignment());
-    acts_.clearManualAligns->setEnabled(av && edit_->manualAlignmentCount() > 0);
+    acts_.alignWith->setEnabled(av); acts_.isolateLines->setEnabled(av); acts_.undoManualAlign->setEnabled(av && edit_->canUndoManualAlignment()); acts_.redoManualAlign->setEnabled(av && edit_->canRedoManualAlignment()); acts_.clearManualAligns->setEnabled(av && edit_->manualAlignmentCount() > 0);
     setProperty("textManualAlignmentCount", edit_->manualAlignmentCount()); setProperty("textManualAlignmentPending", edit_->manualAlignmentPending());
 }
 void TextCompareDialog::buildAlignPreview()
 {
-    const QString keptStatus = statusLabel_->text(); comparedOptions_ = currentOptions();
-    if (edit_->inlineEditing()) {
-        applyInlineCompareResult(textcompare::compareTextContents(alignController_->realText(false), alignController_->realText(true), comparedOptions_), true, false, false);
-    } else {
-        const auto res = textcompare::compareTextContents(edit_->leftSnapshot().text, edit_->rightSnapshot().text, comparedOptions_);
-        if (res.ok) { differencesFound_ = res.progress.differencesFound; maxDifferencesReached_ = res.maxDifferencesReached; model_->setRows(res.differences); }
+    inlineRecompareTimer_->stop(); alignController_->cancelAsyncRecompare(); const QString keptStatus = statusLabel_->text(); comparedOptions_ = currentOptions();
+    if (edit_->inlineEditing()) applyInlineCompareResult(textcompare::compareTextContents(alignController_->realText(false), alignController_->realText(true), comparedOptions_), true, false, false);
+    else {
+        QString lt = edit_->leftSnapshot().text, rt = edit_->rightSnapshot().text; textcompare::TextCompareOptions eff = comparedOptions_;
+        if (eff.structuredFormat != textcompare::StructuredFormat::None) { structured_->preprocessPair(comparedLeftPath_, comparedRightPath_, eff.structuredFormat, &lt, &rt); eff.structuredFormat = textcompare::StructuredFormat::None; }
+        if (const auto res = textcompare::compareTextContents(lt, rt, eff); res.ok) { differencesFound_ = res.progress.differencesFound; maxDifferencesReached_ = res.maxDifferencesReached; model_->setRows(res.differences); }
         previewDocumentsLoaded_ = loadPreviewDocuments(); if (previewDocumentsLoaded_) updateInlineOverview();
         gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_); applyPreviewFilter(0); showDifferencePreview(differences_.isEmpty() ? -1 : 0);
     }
-    if (!keptStatus.isEmpty()) statusLabel_->setText(keptStatus);
-    edit_->markAlign(); syncAlign();
+    if (!keptStatus.isEmpty()) statusLabel_->setText(keptStatus); edit_->markAlign(); syncAlign();
 }
 void TextCompareDialog::toggleStructuredTreeMode(bool enabled)
 {

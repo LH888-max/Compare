@@ -413,8 +413,8 @@ void TextVisualHighlighter::setLineDetails(int row,
             : (diff.movedModified
                ? text("[移动并修改 #%1↔L%2] ").arg(diff.movedBlockId).arg(diff.movedPairLine)
                : text("[已移动 #%1↔L%2] ").arg(diff.movedBlockId).arg(diff.movedPairLine));
-        const QString pA = movedTag + text("A %1 | ").arg(textsessioncodec::lineText(displayLineA));
-        const QString pB = movedTag + text("B %1 | ").arg(textsessioncodec::lineText(displayLineB));
+        const QString pA = (diff.kind == textcompare::LeftOnly ? movedTag : QString()) + text("A %1 | ").arg(textsessioncodec::lineText(displayLineA));
+        const QString pB = (diff.kind == textcompare::RightOnly ? movedTag : QString()) + text("B %1 | ").arg(textsessioncodec::lineText(displayLineB));
         w_.detailAlignView->setPlainText(
             pA + (displayLineA == 0 ? text("<缺失>") : dl) + QLatin1Char('\n')
             + pB + (displayLineB == 0 ? text("<缺失>") : dr));

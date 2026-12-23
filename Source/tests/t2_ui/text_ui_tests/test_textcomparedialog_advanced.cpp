@@ -691,6 +691,18 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
                                          && shifted.first().firstLineB == 4,
                                      qPrintable(QStringLiteral("Live edit above anchor must shift firstLineA 2->4 (got=%1)")
                                                     .arg(shifted.isEmpty() ? 0 : shifted.first().firstLineA)));
+                // Audit P1 #5: pressing Enter at the END of aligned line 4 ("left_target_old") must NOT shift anchor 4 -> 5
+                const int alignedBlkIdx = exactBlock(leftEd, QStringLiteral("left_target_old"));
+                QTextBlock blk4 = leftEd->document()->findBlockByNumber(alignedBlkIdx);
+                QTextCursor endOf4(blk4);
+                endOf4.movePosition(QTextCursor::EndOfBlock);
+                endOf4.insertText(QStringLiteral("\nappended_after_anchor"));
+                app.processEvents();
+                const auto afterEndEnter = maDlg.manualAlignments();
+                failures += !require(alignedBlkIdx >= 0 && afterEndEnter.size() == 1 && afterEndEnter.first().firstLineA == 4,
+                                     qPrintable(QStringLiteral("P1 #5: Enter at end of aligned line 4 must keep anchor at line 4 (blk=%1, got=%2)")
+                                                    .arg(alignedBlkIdx)
+                                                    .arg(afterEndEnter.isEmpty() ? 0 : afterEndEnter.first().firstLineA)));
             }
             maDlg.hide();
         }

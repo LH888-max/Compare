@@ -343,7 +343,8 @@ void TextDiffGutter::paintEvent(QPaintEvent*)
         const Section& section = sections_.at(i);
         const bool current = currentRow_ >= section.firstRow && currentRow_ <= section.lastRow;
         const bool hovered = (i == hoveredSection_);
-        const QColor movedTone = dark ? QColor(175, 140, 255) : QColor(126, 87, 194);
+        const QColor movedBase = apptheme::diffColor(apptheme::DiffColorRole::Moved, dark);
+        const QColor movedTone = dark ? movedBase.lighter(240) : movedBase.darker(190);
         const QColor base = current ? tk.accent : (section.moved ? movedTone : (section.minor ? tk.accent : tk.danger));
         const bool aligned = qAbs(topA - topB) <= 2 && qAbs(bottomA - bottomB) <= 2;
 
@@ -1164,23 +1165,22 @@ QWidget* buildMetadataPanel(QWidget* parent, QLabel* leftMeta, QLabel* rightMeta
     return panel;
 }
 
-void populateEditorContextMenu(QWidget* owner, QMenu* menu, bool isRight, int blk,
-                               bool canCopySection, const QVector<int>& diffBlocks,
-                               const QVector<textcompare::TextDifference>& differences,
-                               QAction* alignWithAct, QAction* isolateLinesAct,
-                               const std::function<void(int)>& onCopySection,
-                               const std::function<void(quint64, bool)>& onJumpMovedPair,
-                               const std::function<void(bool)>& onShowFind,
-                               const std::function<void()>& onGoToLine)
+void populateEditorContextMenu(QWidget* owner, QMenu* menu, bool isRight, int blk, bool canCopySection, const QVector<int>& diffBlocks,
+                               const QVector<textcompare::TextDifference>& differences, QAction* alignWithAct, QAction* isolateLinesAct,
+                               const std::function<void(int)>& onCopySection, const std::function<void(quint64, bool)>& onJumpMovedPair,
+                               const std::function<void(bool)>& onShowFind, const std::function<void()>& onGoToLine)
 {
     if (!menu) return;
     int hitIdx = -1;
     for (int i = 0; i < diffBlocks.size(); ++i) { if (diffBlocks.at(i) == blk) { hitIdx = i; break; } }
-    if (hitIdx >= 0 && hitIdx < differences.size() && differences.at(hitIdx).moved && differences.at(hitIdx).movedPairLine > 0 && onJumpMovedPair) {
-        const quint64 pairLine = differences.at(hitIdx).movedPairLine;
-        QAction* jumpAct = new QAction(text("跳转到移动配对行（%1 第 %2 行）").arg(isRight ? text("左侧") : text("右侧")).arg(pairLine), menu);
-        QObject::connect(jumpAct, &QAction::triggered, owner, [onJumpMovedPair, pairLine, isRight]() { onJumpMovedPair(pairLine, !isRight); });
-        if (!menu->actions().isEmpty()) menu->insertAction(menu->actions().first(), jumpAct); else menu->addAction(jumpAct);
+    if (hitIdx >= 0 && hitIdx < differences.size() && onJumpMovedPair) {
+        const auto& md = differences.at(hitIdx);
+        if (((!isRight && md.kind == textcompare::LeftOnly) || (isRight && md.kind == textcompare::RightOnly)) && md.moved && md.movedPairLine > 0) {
+            const quint64 pl = md.movedPairLine;
+            QAction* jumpAct = new QAction(text("跳转到移动配对行（%1 第 %2 行）").arg(isRight ? text("左侧") : text("右侧")).arg(pl), menu);
+            QObject::connect(jumpAct, &QAction::triggered, owner, [onJumpMovedPair, pl, isRight]() { onJumpMovedPair(pl, !isRight); });
+            if (!menu->actions().isEmpty()) menu->insertAction(menu->actions().first(), jumpAct); else menu->addAction(jumpAct);
+        }
     }
     if (canCopySection && hitIdx >= 0) {
         QAction* act = new QAction(isRight ? text("复制到左侧（当前差异段）") : text("复制到右侧（当前差异段）"), menu);

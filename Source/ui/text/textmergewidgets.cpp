@@ -469,7 +469,8 @@ void MergeCodeEdit::paintGutter(QPaintEvent* event)
                             fill = barColorFor(col, dark);
                         } else if (meta.tag == MergeLineTag::AutoMerged && (col == 0 || col == 2)) {
                             lit = true;
-                            fill = dark ? QColor(175, 140, 255) : QColor(126, 87, 194);
+                            const QColor mv = apptheme::diffColor(apptheme::DiffColorRole::Moved, dark);
+                            fill = dark ? mv.lighter(240) : mv.darker(190);
                         } else if (meta.tag == MergeLineTag::Manual) {
                             lit = true;
                             fill = manualColor;

@@ -16,6 +16,7 @@ struct EditDelta {
     int startLine0 = 0;         // 0-based line index in side's real lines
     int removedLineCount = 0;   // number of lines replaced/removed starting at startLine0
     QStringList insertedLines;  // replacement line bodies (without trailing '\n')
+    QVector<QByteArray> insertedEols; // optional per-line raw EOL bytes (auto-inferred when empty)
 };
 
 struct IncrementalUpdateResult {

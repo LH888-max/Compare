@@ -89,6 +89,7 @@ struct TextMergeSection {
     QByteArray baseText;
     QByteArray leftText;
     QByteArray rightText;
+    QByteArray mergedText;
     QString resolutionNote;
 };
 

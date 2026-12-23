@@ -53,7 +53,8 @@ public:
     void showOutputGutterMenu(QWidget* parent,
                               int sectionIndex,
                               const QPoint& globalPos,
-                              const std::function<void(int, MergeConflictChoice)>& onChoice) const;
+                              const std::function<void(int, MergeConflictChoice)>& onChoice,
+                              const QString& resolutionNote = QString()) const;
     void showOutputContextMenu(QWidget* parent,
                                const QPoint& localPos,
                                bool canChooseConflict,

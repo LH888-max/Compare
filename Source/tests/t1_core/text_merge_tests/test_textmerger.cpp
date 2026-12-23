@@ -495,6 +495,46 @@ int main(int argc, char* argv[])
                                      && wsDefOn.mergedText == QByteArray("int x=2;\n")
                                      && wsDefOn.summary.autoMergedCount == 1,
                                  "preferSubstantiveOverWhitespace must stay off by default and resolve when opted in");
+
+            // (e) Audit P0 #3 & P1 #8 regressions: comment-out, EOF-newline strip, one-side quote,
+            //     and ignoreWhitespace identifier-merge must NEVER silently auto-merge
+            failures += !require(
+                writeFile(smB, "return foo(alpha, beta);\n")
+                && writeFile(smL, "// return foo(alpha, beta);\n")
+                && writeFile(smR, "return foo(alpha, gamma);\n"),
+                "comment-out conflict fixtures should be written");
+            const auto commentOutRes = textmerge::mergeTextFiles(smB, smL, smR);
+            failures += !require(commentOutRes.ok && !commentOutRes.clean && commentOutRes.conflicts.size() == 1,
+                                 "P0 #3: commenting out a line on Left while editing Right must stay Conflict");
+
+            failures += !require(
+                writeFile(smB, "a = 1; b = 2;\n")
+                && writeFile(smL, "a = 10; b = 2;")
+                && writeFile(smR, "a = 1; b = 20;\n"),
+                "EOF newline strip conflict fixtures should be written");
+            const auto eolStripRes = textmerge::mergeTextFiles(smB, smL, smR);
+            failures += !require(eolStripRes.ok && !eolStripRes.clean && eolStripRes.conflicts.size() == 1,
+                                 "P0 #3: stripping EOF newline on one side during intra-line edit must stay Conflict");
+
+            failures += !require(
+                writeFile(smB, "log(tag, count);\n")
+                && writeFile(smL, "log(\"tag\", count);\n")
+                && writeFile(smR, "log(tag, total);\n"),
+                "single-side quote edit fixtures should be written");
+            const auto oneQuoteRes = textmerge::mergeTextFiles(smB, smL, smR);
+            failures += !require(oneQuoteRes.ok && !oneQuoteRes.clean && oneQuoteRes.conflicts.size() == 1,
+                                 "P0 #3: modifying quotes on even one side must stay Conflict");
+
+            failures += !require(
+                writeFile(smB, "int x = 1;\n")
+                && writeFile(smL, "intx = 1;\n")
+                && writeFile(smR, "int y = 1;\n"),
+                "ignoreWhitespace identifier-merge fixtures should be written");
+            textmerge::TextMergeOptions igWsOpts;
+            igWsOpts.ignoreWhitespace = true;
+            const auto igWsRes = textmerge::mergeTextFiles(smB, smL, smR, igWsOpts);
+            failures += !require(igWsRes.ok && !igWsRes.clean && igWsRes.conflicts.size() == 1,
+                                 "P1 #8: ignoreWhitespace must use simplified() and never collapse 'int x' into 'intx'");
         }
     }
 

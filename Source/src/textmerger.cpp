@@ -466,6 +466,9 @@ void OutputTracker::recordSection(SectionSource source,
         sec.baseText = baseTxt;
         sec.leftText = leftTxt;
         sec.rightText = rightTxt;
+        if (source == SectionSource::AutoMerged) {
+            sec.mergedText = output->mid(static_cast<int>(offsetBefore), static_cast<int>(len));
+        }
     }
     sections->append(sec);
     currentLine += outLines;
