@@ -321,6 +321,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     ac.setRunning = [this](bool r) { setRunning(r); };
     ac.requestCompare = [this]() { startCompare(); };
     ac.requestRefreshPaths = [this](const QStringList& f, const QStringList& d) { refreshRelativePaths(f, d); };
+    ac.invalidateScanCache = [this]() { if (session_ && session_->scanCache()) session_->scanCache()->invalidateAll(); };
     ac.getRoots = [this]() { return QPair<QString, QString>{leftRoot_, rightRoot_}; };
     ac.alignmentOverridesEmpty = [this]() { return session_->alignmentOverrides().isEmpty(); };
     actions_->attachContext(ac);

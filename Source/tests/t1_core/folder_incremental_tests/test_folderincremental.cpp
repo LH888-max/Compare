@@ -204,6 +204,21 @@ int main(int argc, char* argv[])
                                  && mixedPe && mixedPe->status != foldercompare::Equal
                                  && !mixedPe->leftVersion().isEmpty(),
                                  "real PE readPeFileVersionFast callback should extract matching/differing versions in folder compare");
+
+            // 6b. Incremental refresh preserves PE versions, metadata filters, and special '#' names
+            failures += !require(QFile::copy(kernel32, peLeft + QStringLiteral("/left_only.dll"))
+                                 && writeFile(peLeft + QStringLiteral("/#sharp.txt"), "left-v1")
+                                 && writeFile(peRight + QStringLiteral("/#sharp.txt"), "right-v2"),
+                                 "incremental audit fixtures should be created");
+            foldercompare::IncrementalRefreshRequest auditReq;
+            auditReq.relativeFilePaths = {QStringLiteral("left_only.dll"), QStringLiteral("#sharp.txt")};
+            const auto auditInc = foldercompare::refreshFolderSubset(
+                peLeft, peRight, peRes.entries, auditReq, peOpts);
+            const auto* loDll = findEntry(auditInc.mergedEntries, QStringLiteral("left_only.dll"));
+            const auto* sharpTxt = findEntry(auditInc.mergedEntries, QStringLiteral("#sharp.txt"));
+            failures += !require(auditInc.ok && loDll != nullptr && !loDll->leftVersion().isEmpty()
+                                     && sharpTxt != nullptr && sharpTxt->status == foldercompare::Different,
+                                 "incremental refresh must preserve single-side PE version and '#'-prefixed filenames");
         }
     }
 #endif

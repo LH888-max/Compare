@@ -75,6 +75,7 @@ void applyAttrState(int state, quint32 flag, foldercompare::AttributeFilter* out
 constexpr qint64 kKB = 1024ll;
 constexpr qint64 kMB = 1024ll * 1024ll;
 constexpr qint64 kGB = 1024ll * 1024ll * 1024ll;
+constexpr qint64 kMaxSafeFilterBytes = 9007199254740991ll; // IEEE-754 max safe integer (matches compareworkspace)
 
 } // namespace
 
@@ -259,6 +260,17 @@ void FolderAdvancedFilterDialog::setBytesToSpin(qint64 bytes,
     } else if (bytes > 0 && (bytes % kKB) == 0) {
         unit->setCurrentIndex(1);
         spin->setValue(static_cast<double>(bytes / kKB));
+    } else if (bytes > 999999999ll) {
+        if (bytes >= kGB) {
+            unit->setCurrentIndex(3);
+            spin->setValue(static_cast<double>(bytes) / static_cast<double>(kGB));
+        } else if (bytes >= kMB) {
+            unit->setCurrentIndex(2);
+            spin->setValue(static_cast<double>(bytes) / static_cast<double>(kMB));
+        } else {
+            unit->setCurrentIndex(1);
+            spin->setValue(static_cast<double>(bytes) / static_cast<double>(kKB));
+        }
     } else {
         unit->setCurrentIndex(0);
         spin->setValue(static_cast<double>(bytes));
@@ -281,6 +293,7 @@ qint64 FolderAdvancedFilterDialog::readBytesFromSpin(const QCheckBox* check,
     }
     const double raw = spin->value() * static_cast<double>(mult);
     if (raw < 0.0) return 0;
+    if (raw >= static_cast<double>(kMaxSafeFilterBytes)) return kMaxSafeFilterBytes;
     return static_cast<qint64>(std::llround(raw));
 }
 

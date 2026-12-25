@@ -755,6 +755,9 @@ void ArchiveComparePage::exportReport()
     archivecompare::ArchiveCompareResult result;
     result.ok = comparisonComplete_;
     result.differences = differences_;
+    result.authStatus = lastAuthStatus_;
+    result.leftNeedsPassword = leftNeedsPassword_;
+    result.rightNeedsPassword = rightNeedsPassword_;
     QString error;
     if (!archivecompare::saveArchiveReportJson(path, leftEdit_->text().trimmed(),
                                                rightEdit_->text().trimmed(), result, &error)) {

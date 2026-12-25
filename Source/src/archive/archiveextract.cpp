@@ -111,8 +111,8 @@ ArchiveExtractResult extractSubtree(const QString& archivePath,
     ArchiveAuthStatus listAuth = ArchiveAuthStatus::None;
     // List structure without decrypting every unrelated entry in the archive first;
     // actual decryption happens only on the matched target files during extractLibArchiveBatch.
-    if (!listArchiveEntries(archivePath, &allEntries, &listErr, shouldCancel, &listCanceled,
-                            QString(), PassphraseCallback(), &listAuth)) {
+    if (!listArchiveEntryMetadata(archivePath, &allEntries, &listErr, shouldCancel, &listCanceled,
+                                  &listAuth)) {
         result.canceled = listCanceled;
         result.authStatus = listAuth;
         result.error = listCanceled ? QString() : listErr;
@@ -214,7 +214,7 @@ ArchiveExtractResult extractSubtree(const QString& archivePath,
             return result;
         }
         if (options.maxTotalBytes > 0
-            && (plannedBytes >= options.maxTotalBytes
+            && (plannedBytes > options.maxTotalBytes
                 || entry.uncompressedSize > options.maxTotalBytes - plannedBytes)) {
             result.error = text("累计解压体积超过总体积安全上限（%1 字节）。")
                                .arg(options.maxTotalBytes);

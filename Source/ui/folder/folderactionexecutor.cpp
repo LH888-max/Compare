@@ -446,6 +446,7 @@ void FolderActionExecutor::startOperationPlan(folderoperation::Plan plan,
             ctx_.logView->appendPlainText(text("  ... 其余 %1 项已省略显示").arg(suppressedItems));
         }
     }
+    if (ctx_.invalidateScanCache) ctx_.invalidateScanCache();
     auto pauseGate = std::make_shared<OperationPauseGate>();
     operationPause_ = pauseGate;
     auto planBox = std::make_shared<folderoperation::Plan>(plan);

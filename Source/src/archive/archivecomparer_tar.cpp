@@ -444,7 +444,8 @@ bool readLibArchiveEntries(const QString& path,
                            bool* canceled,
                            const QString& passphrase,
                            PassphraseCallback passphraseCallback,
-                           ArchiveAuthStatus* authStatusOut)
+                           ArchiveAuthStatus* authStatusOut,
+                           bool computeCrc)
 {
     if (authStatusOut) *authStatusOut = ArchiveAuthStatus::None;
     PassphraseBridgeContext passCtx;
@@ -525,7 +526,7 @@ bool readLibArchiveEntries(const QString& path,
             ae.flags |= 0x0001u;
         }
 
-        const bool shouldReadData = !isDir && (!isEncrypted || (isZip && hasPasswordSource));
+        const bool shouldReadData = computeCrc && !isDir && (!isEncrypted || (isZip && hasPasswordSource));
         if (shouldReadData) {
             uLong crc = calcCrc32(0L, Z_NULL, 0);
             quint64 actualSize = 0;

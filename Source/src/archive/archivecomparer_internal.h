@@ -46,7 +46,8 @@ bool readLibArchiveEntries(const QString& path,
                            bool* canceled,
                            const QString& passphrase = QString(),
                            PassphraseCallback passphraseCallback = PassphraseCallback(),
-                           ArchiveAuthStatus* authStatusOut = nullptr);
+                           ArchiveAuthStatus* authStatusOut = nullptr,
+                           bool computeCrc = true);
 
 bool extractLibArchiveEntry(const QString& path,
                             const QString& targetPath,

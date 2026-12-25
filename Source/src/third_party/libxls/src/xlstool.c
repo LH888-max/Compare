@@ -332,10 +332,6 @@ extern char *xls_win_codepage_to_utf8(const char *s, size_t len, unsigned int co
 // by the workbook. Returns a NUL-terminated string
 char* codepage_decode(const char *s, size_t len, xlsWorkBook *pWB) {
     if (!pWB->is5ver && strcmp(pWB->charset, "UTF-8") == 0) {
-#if defined(_WIN32) && !defined(HAVE_ICONV)
-        if (pWB->codepage == 936 || pWB->codepage == 950 || pWB->codepage == 932 || pWB->codepage == 949)
-            return xls_win_codepage_to_utf8(s, len, pWB->codepage);
-#endif
         return transcode_latin1_to_utf8(s, len);
     }
 

@@ -110,6 +110,13 @@ bool listArchiveEntries(const QString& archivePath,
                         PassphraseCallback passphraseCallback = PassphraseCallback(),
                         ArchiveAuthStatus* authStatusOut = nullptr);
 
+bool listArchiveEntryMetadata(const QString& archivePath,
+                              QVector<ArchiveEntry>* entries,
+                              QString* error,
+                              CancelCallback shouldCancel = CancelCallback(),
+                              bool* canceled = nullptr,
+                              ArchiveAuthStatus* authStatusOut = nullptr);
+
 bool extractEntry(const QString& archivePath,
                   const QString& entryPath,
                   const QString& outputPath,

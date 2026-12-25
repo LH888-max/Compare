@@ -498,7 +498,7 @@ bool extractDocxText(const QString& path, QString* textOut, QString* error)
     }
     QVector<archivecompare::ArchiveEntry> zipList;
     QString listErr;
-    if (!archivecompare::listArchiveEntries(path, &zipList, &listErr)) {
+    if (!archivecompare::listArchiveEntryMetadata(path, &zipList, &listErr)) {
         if (error) *error = text("无法打开 DOCX 文档（不是有效的 ZIP/OOXML 包）：") + path;
         return false;
     }
@@ -662,7 +662,7 @@ bool extractPptxText(const QString& path, QString* textOut, QString* error)
     }
     QVector<archivecompare::ArchiveEntry> zipList;
     QString listErr;
-    if (!archivecompare::listArchiveEntries(path, &zipList, &listErr)) {
+    if (!archivecompare::listArchiveEntryMetadata(path, &zipList, &listErr)) {
         if (error) *error = text("无法打开 PPTX 演示文稿（不是有效的 ZIP/OOXML 包）：") + path;
         return false;
     }

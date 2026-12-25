@@ -999,14 +999,15 @@ bool readPeFileVersionFast(const QString& path, QString* versionOut)
     }
     probe.close();
 #ifdef Q_OS_WIN
-    const std::wstring widePath = path.toStdWString();
+    QString np = path; np.replace(QLatin1Char('/'), QLatin1Char('\\'));
+    if (np.size() >= 240 && !np.startsWith(QLatin1String("\\\\?\\")))
+        np = np.startsWith(QLatin1String("\\\\")) ? (QStringLiteral("\\\\?\\UNC\\") + np.mid(2)) : (QStringLiteral("\\\\?\\") + np);
+    const std::wstring widePath = np.toStdWString();
     DWORD ignored = 0;
     const DWORD size = GetFileVersionInfoSizeExW(FILE_VER_GET_NEUTRAL, widePath.c_str(), &ignored);
     if (size == 0 || size > 64u * 1024u * 1024u) return false;
     QByteArray buffer(static_cast<int>(size), 0);
-    if (!GetFileVersionInfoExW(FILE_VER_GET_NEUTRAL, widePath.c_str(), 0, size, buffer.data())) {
-        return false;
-    }
+    if (!GetFileVersionInfoExW(FILE_VER_GET_NEUTRAL, widePath.c_str(), 0, size, buffer.data())) return false;
     bool hasFixedZero = false;
     LPVOID fixedValue = nullptr;
     UINT fixedLength = 0;

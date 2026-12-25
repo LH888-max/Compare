@@ -39,14 +39,14 @@ bool filterCachedItemsToBatch(const QVector<CachedScanItem>& cached,
     outBatch->clear();
     outBatch->items.reserve(cached.size());
     for (const CachedScanItem& raw : cached) {
-        if (!options.includeHidden && raw.isHidden && !raw.linkBroken) continue;
+        if (!options.includeHidden && raw.isHidden && (options.compareSymlinks || !raw.linkBroken)) continue;
         if (isReparseLinkKind(raw.linkKind)) {
             if (options.compareSymlinks) {
                 if (!filter.shouldInclude(raw.relativePath)) continue;
                 detail::ScannedItem item;
                 item.relativePath = raw.relativePath;
-                item.size = raw.size;
-                item.modifiedMs = raw.modifiedMs;
+                item.size = raw.isDirectory ? 0 : (raw.rawSize >= 0 ? raw.rawSize : 0);
+                item.modifiedMs = raw.rawModifiedMs >= 0 ? raw.rawModifiedMs : raw.modifiedMs;
                 item.attributes = raw.attributes;
                 item.linkKind = raw.linkKind;
                 if (raw.linkBroken) item.flags |= detail::ScanLinkBroken;
@@ -285,12 +285,13 @@ bool enumerateSideParallel(const QString& rootPath,
         QString absPath;
         QString relPrefix;
         bool inheritedHidden = false;
+        quint32 attributes = AttrNone;
     };
 
     std::mutex queueMutex;
     std::condition_variable queueCv;
     QVector<PendingDir> pendingDirs;
-    pendingDirs.append(PendingDir{cleanRoot, QString(), false});
+    pendingDirs.append(PendingDir{cleanRoot, QString(), false, AttrNone});
     int activeWorkers = 0;
     std::atomic<bool> canceled{false};
     std::atomic<qint64> lastReportMs{0};
@@ -363,6 +364,7 @@ bool enumerateSideParallel(const QString& rootPath,
                 if (localCache) {
                     CachedScanItem ci;
                     ci.relativePath = relWithSlash;
+                    ci.attributes = curDir.attributes;
                     ci.isDirectory = true;
                     ci.isHidden = curDir.inheritedHidden;
                     ci.readError = true;
@@ -371,6 +373,7 @@ bool enumerateSideParallel(const QString& rootPath,
                 } else {
                     ScannedItem item;
                     item.relativePath = relWithSlash;
+                    item.attributes = curDir.attributes;
                     item.flags = ScanIsDirectory | ScanReadError;
                     ScannedItemExtra ex;
                     ex.readErrorDetail = QStringLiteral("目录不可读或无访问权限");
@@ -382,6 +385,7 @@ bool enumerateSideParallel(const QString& rootPath,
                     if (localCache) {
                         CachedScanItem ci;
                         ci.relativePath = relWithSlash;
+                        ci.attributes = curDir.attributes;
                         ci.isDirectory = true;
                         ci.isHidden = curDir.inheritedHidden;
                         localCache->append(std::move(ci));
@@ -390,6 +394,7 @@ bool enumerateSideParallel(const QString& rootPath,
                     } else if (options.compareEmptyDirs && filter.shouldInclude(curDir.relPrefix)) {
                         ScannedItem item;
                         item.relativePath = relWithSlash;
+                        item.attributes = curDir.attributes;
                         item.flags = ScanIsDirectory;
                         localBatch.items.append(std::move(item));
                         discoveredCount->fetch_add(1, std::memory_order_relaxed);
@@ -443,6 +448,8 @@ bool enumerateSideParallel(const QString& rootPath,
                             ci.relativePath = relativePath;
                             ci.size = linkSize;
                             ci.modifiedMs = linkMtime;
+                            ci.rawSize = raw.isDirectory ? 0 : raw.size;
+                            ci.rawModifiedMs = raw.modifiedMs;
                             ci.attributes = raw.attributes;
                             ci.linkKind = resolvedKind;
                             ci.linkTarget = linkMeta.target;
@@ -532,7 +539,7 @@ bool enumerateSideParallel(const QString& rootPath,
                             }
                             continue;
                         }
-                        localSubdirs.append(PendingDir{ensureAbsPath(), std::move(relativePath), entryHidden});
+                        localSubdirs.append(PendingDir{ensureAbsPath(), std::move(relativePath), entryHidden, raw.attributes});
                         continue;
                     }
 
@@ -635,6 +642,7 @@ bool enumerateSideParallel(const QString& rootPath,
                     && options.compareEmptyDirs && filter.shouldInclude(curDir.relPrefix)) {
                     ScannedItem item;
                     item.relativePath = curDir.relPrefix + QLatin1Char('/');
+                    item.attributes = curDir.attributes;
                     item.flags = ScanIsDirectory;
                     localBatch.items.append(std::move(item));
                     discoveredCount->fetch_add(1, std::memory_order_relaxed);

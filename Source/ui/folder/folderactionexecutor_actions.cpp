@@ -322,6 +322,7 @@ bool FolderActionExecutor::copyRel(const QString& relPath, bool toRight, QString
         if (error) *error = res.error.isEmpty() ? text("复制失败。") : res.error;
         return false;
     }
+    if (ctx_.invalidateScanCache) ctx_.invalidateScanCache();
     const QFileInfo dstInfo(dest);
     if (toRight) {
         entry.rightPath = dest;

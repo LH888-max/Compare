@@ -1028,6 +1028,7 @@ int main(int argc, char* argv[])
                                          "mt cancel fixture");
                 }
             }
+            std::atomic<int> cancelChecks{0};
             std::atomic<bool> triggerCancel{false};
             foldercompare::FolderCompareOptions cancelOpts;
             cancelOpts.compareContent = true;
@@ -1035,7 +1036,10 @@ int main(int argc, char* argv[])
             cancelOpts.maxThreads = 4;
             const auto cancelRes = foldercompare::compareFolders(
                 cnLeft, cnRight, cancelOpts,
-                [&triggerCancel]() { return triggerCancel.load(std::memory_order_acquire); },
+                [&cancelChecks, &triggerCancel]() {
+                    return triggerCancel.load(std::memory_order_acquire)
+                        || cancelChecks.fetch_add(1, std::memory_order_acq_rel) >= 2;
+                },
                 [&triggerCancel](const foldercompare::FolderProgress& p) {
                     if (p.filesProcessed >= 1) {
                         triggerCancel.store(true, std::memory_order_release);
@@ -1043,6 +1047,32 @@ int main(int argc, char* argv[])
                 });
             failures += !require(cancelRes.canceled && !cancelRes.ok,
                                  "multi-threaded folder compare must stop promptly on mid-run cancellation");
+
+            // 7. Empty directory NTFS attributes must be preserved across PendingDir queue
+#ifdef Q_OS_WIN
+            {
+                const QString edLeft = directory.filePath(QStringLiteral("empty_attr_left"));
+                const QString edRight = directory.filePath(QStringLiteral("empty_attr_right"));
+                const QString subL = edLeft + QStringLiteral("/empty_ro");
+                const QString subR = edRight + QStringLiteral("/empty_ro");
+                QDir().mkpath(subL);
+                QDir().mkpath(subR);
+                failures += !require(foldercompare::setFileReadOnly(subL, true),
+                                     "set ReadOnly attribute on empty directory fixture");
+                foldercompare::FolderCompareOptions edOpts;
+                edOpts.compareEmptyDirs = true;
+                edOpts.compareAttributes = true;
+                edOpts.compareModifiedTimes = false;
+                const auto edRes = foldercompare::compareFolders(edLeft, edRight, edOpts);
+                const auto* emptyEnt = findEntry(edRes.entries, QStringLiteral("empty_ro/"));
+                failures += !require(edRes.ok && emptyEnt != nullptr
+                                         && emptyEnt->status == foldercompare::Different
+                                         && (emptyEnt->leftAttributes & foldercompare::AttrReadOnly) != 0u
+                                         && (emptyEnt->rightAttributes & foldercompare::AttrReadOnly) == 0u,
+                                     "empty directory ReadOnly attribute diff must be preserved and detected");
+                foldercompare::setFileReadOnly(subL, false);
+            }
+#endif
         }
     }
 

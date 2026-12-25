@@ -17,6 +17,8 @@ struct CachedScanItem {
     QString virtualPath;
     qint64 size = -1;
     qint64 modifiedMs = -1;
+    qint64 rawSize = -1;
+    qint64 rawModifiedMs = -1;
     quint32 attributes = AttrNone;
     quint32 crc32 = 0;
     LinkKind linkKind = LinkKind::None;

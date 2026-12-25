@@ -20,8 +20,16 @@ namespace {
 
 bool entryEqual(const archivecompare::ArchiveEntry& left,
                 const archivecompare::ArchiveEntry& right,
-                const archivecompare::ArchiveCompareOptions& options)
+                const archivecompare::ArchiveCompareOptions& options,
+                bool leftLocked,
+                bool rightLocked)
 {
+    if (!left.directory && !right.directory
+        && ((leftLocked && archivecompare::isEntryEncrypted(left))
+            || (rightLocked && archivecompare::isEntryEncrypted(right)))) {
+        // Encrypted entries whose data was skipped (no password) cannot be verified equal.
+        return false;
+    }
     bool timeEqual = true;
     if (options.compareTimestamps) {
         const qint64 leftMs = left.modifiedMs >= 0
@@ -222,6 +230,40 @@ bool listArchiveEntries(const QString& archivePath,
     return true;
 }
 
+bool listArchiveEntryMetadata(const QString& archivePath,
+                              QVector<ArchiveEntry>* entries,
+                              QString* error,
+                              CancelCallback shouldCancel,
+                              bool* canceled,
+                              ArchiveAuthStatus* authStatusOut)
+{
+    if (authStatusOut) *authStatusOut = ArchiveAuthStatus::None;
+    if (!entries) {
+        if (error) *error = text("归档条目输出目标为空。");
+        return false;
+    }
+    entries->clear();
+    bool localCanceled = false;
+    QString localError;
+    const bool ok = readLibArchiveEntries(archivePath,
+                                          text("读取归档结构"),
+                                          entries,
+                                          &localError,
+                                          shouldCancel,
+                                          ProgressCallback(),
+                                          &localCanceled,
+                                          QString(),
+                                          PassphraseCallback(),
+                                          authStatusOut,
+                                          false);
+    if (canceled) *canceled = localCanceled;
+    if (!ok) {
+        if (error) *error = localError;
+        return false;
+    }
+    return true;
+}
+
 ArchiveCompareResult compareArchives(const QString& leftPath,
                                      const QString& rightPath,
                                      const ArchiveCompareOptions& options,
@@ -319,7 +361,8 @@ ArchiveCompareResult compareArchives(const QString& leftPath,
             difference.hasRight = true;
             difference.left = std::move(left[leftIndex++]);
             difference.right = std::move(right[rightIndex++]);
-            difference.status = entryEqual(difference.left, difference.right, options)
+            difference.status = entryEqual(difference.left, difference.right, options,
+                                           result.leftNeedsPassword, result.rightNeedsPassword)
                 ? Equal
                 : Different;
         }

@@ -36,7 +36,9 @@ namespace archivecompare {
 
 bool archiveResultEqual(const ArchiveCompareResult& result)
 {
-    if (!result.ok || result.canceled) {
+    if (!result.ok || result.canceled
+        || result.authStatus == ArchiveAuthStatus::PasswordRequired
+        || result.leftNeedsPassword || result.rightNeedsPassword) {
         return false;
     }
     for (int i = 0; i < result.differences.size(); ++i) {

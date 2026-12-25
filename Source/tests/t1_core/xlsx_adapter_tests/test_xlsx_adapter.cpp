@@ -1458,6 +1458,14 @@ int main(int argc, char* argv[])
                                            directory.filePath(QStringLiteral("bomb.tsv")), &badXlsErr)
                 && badXlsErr.contains(QStringLiteral("上限")),
             "16.7M-cell .xls bomb must be rejected by 1,000,000 cell cap before OOM");
+
+        // Row/col >= 65536 must return empty instead of wrapping uint16 WORD to row 0
+        QString oobCell;
+        QString oobErr;
+        failures += !require(
+            xlscompare::readCell(xlsLeft, QStringLiteral("清单"), 65537, 1, &oobCell, &oobErr)
+                && oobCell.isEmpty(),
+            "XLS readCell at row 65537 must return empty without 16-bit WORD wrap to row 1");
     }
 
     return failures == 0 ? 0 : 1;

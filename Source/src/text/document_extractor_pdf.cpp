@@ -711,23 +711,33 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
         }
     }
 
-    // Pass 2: Inflate & parse ToUnicode CMap streams first (bounded decompression budget)
+    // Pass 2: Inflate & parse ToUnicode CMap streams first (dedicated budget, skip non-text streams)
+    auto isNonTextStream = [](const PdfStreamItem& item) {
+        return item.dict.contains("/Subtype/Image") || item.dict.contains("/Subtype /Image")
+            || item.dict.contains("/FontFile") || item.dict.contains("/Metadata")
+            || item.dict.contains("/Type/XRef") || item.dict.contains("/Type /XRef")
+            || item.dict.contains("/Type/ObjStm") || item.dict.contains("/Type /ObjStm")
+            || item.dict.contains("/EmbeddedFile") || item.dict.contains("/DCTDecode")
+            || item.dict.contains("/JPXDecode") || item.dict.contains("/CCITTFaxDecode");
+    };
+
+    QSet<int> toUnicodeObjIds;
+    for (auto it = fontObjs.constBegin(); it != fontObjs.constEnd(); ++it) {
+        if (it->toUnicodeObj >= 0) toUnicodeObjIds.insert(it->toUnicodeObj);
+    }
+
+    constexpr qint64 kMaxCmapPassInflated = 32ll * 1024ll * 1024ll;
     constexpr qint64 kMaxTotalInflated = 96ll * 1024ll * 1024ll;
-    qint64 totalInflated = 0;
+    qint64 cmapInflated = 0;
     QHash<int, PdfCMap> cmapsByObj;
     PdfCMap fallbackCMap;
     QVector<int> cmapStreamIndices;
-    for (int idx = 0; idx < streams.size() && totalInflated < kMaxTotalInflated; ++idx) {
+    auto tryParseCmapStream = [&](int idx) {
         const PdfStreamItem& item = streams.at(idx);
-        if (item.dict.contains("/Subtype/Image") || item.dict.contains("/Subtype /Image")
-            || item.dict.contains("/FontFile") || item.dict.contains("/Type/XRef")
-            || item.dict.contains("/Type /XRef") || item.dict.contains("/Type/ObjStm")
-            || item.dict.contains("/Type /ObjStm")) {
-            continue;
-        }
+        if (isNonTextStream(item)) return;
         const QByteArray payload = decodePdfStream(item);
-        if (payload.isEmpty()) continue;
-        totalInflated += payload.size();
+        if (payload.isEmpty()) return;
+        cmapInflated += payload.size();
         if (payload.contains("begincmap") || payload.contains("beginbfchar")
             || payload.contains("beginbfrange")) {
             PdfCMap cmap;
@@ -738,17 +748,20 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
                 cmapStreamIndices.append(idx);
             }
         }
+    };
+    for (int idx = 0; idx < streams.size() && cmapInflated < kMaxCmapPassInflated; ++idx) {
+        if (streams.at(idx).objId >= 0 && toUnicodeObjIds.contains(streams.at(idx).objId)) {
+            tryParseCmapStream(idx);
+        }
+    }
+    for (int idx = 0; idx < streams.size() && cmapInflated < kMaxCmapPassInflated; ++idx) {
+        if (streams.at(idx).objId >= 0 && toUnicodeObjIds.contains(streams.at(idx).objId)) continue;
+        if (streams.at(idx).data.size() > 512 * 1024) continue;
+        tryParseCmapStream(idx);
     }
 
-    // Pass 3: Coordinate-aware layout reflow over page / form content streams (bounded budget)
-    auto isNonTextStream = [](const PdfStreamItem& item) {
-        return item.dict.contains("/Subtype/Image") || item.dict.contains("/Subtype /Image")
-            || item.dict.contains("/FontFile") || item.dict.contains("/Metadata")
-            || item.dict.contains("/Type/XRef") || item.dict.contains("/Type /XRef")
-            || item.dict.contains("/Type/ObjStm") || item.dict.contains("/Type /ObjStm")
-            || item.dict.contains("/EmbeddedFile") || item.dict.contains("/DCTDecode")
-            || item.dict.contains("/JPXDecode") || item.dict.contains("/CCITTFaxDecode");
-    };
+    // Pass 3: Coordinate-aware layout reflow over page / form content streams (full 96 MiB budget)
+    qint64 totalInflated = 0;
 
     QHash<int, int> objIdToStreamIdx;
     QSet<int> cmapStreamSet(cmapStreamIndices.cbegin(), cmapStreamIndices.cend());

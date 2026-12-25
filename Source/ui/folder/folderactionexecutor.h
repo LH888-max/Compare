@@ -45,6 +45,7 @@ struct FolderActionContext {
     std::function<void(bool)> setRunning;
     std::function<void()> requestCompare;
     std::function<void(const QStringList&, const QStringList&)> requestRefreshPaths;
+    std::function<void()> invalidateScanCache;
     std::function<QPair<QString, QString>()> getRoots;
     std::function<bool()> alignmentOverridesEmpty;
 };

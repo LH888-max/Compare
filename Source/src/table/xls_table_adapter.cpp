@@ -353,7 +353,9 @@ QString resolvedCellValue(const xls::xlsWorkBook* wb,
                           int row0,
                           int col0)
 {
-    const xls::xlsCell* cell = (row0 >= 0 && col0 >= 0)
+    const xls::xlsCell* cell = (row0 >= 0 && col0 >= 0
+                                && row0 <= static_cast<int>(ws->rows.lastrow)
+                                && col0 <= static_cast<int>(ws->rows.lastcol))
         ? xls::xls_cell(ws, static_cast<xls::WORD>(row0), static_cast<xls::WORD>(col0))
         : nullptr;
     if (cell) {

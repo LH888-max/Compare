@@ -686,13 +686,35 @@ int main(int argc, char* argv[])
                     && writeEncryptedZipFixture(encZipB, {{cnSecretName, secretBodyB}}, secretPwd, m.mode),
                 "encrypted ZIP fixtures should be written via libarchive");
 
-            // 1) No password: compareArchives exposes metadata + PasswordRequired status
+            // 1) No password: compareArchives exposes metadata + PasswordRequired status,
+            //    and MUST NOT falsely report unverified encrypted entries as Equal.
             const auto noPwdCmp = archivecompare::compareArchives(encZipA, encZipA);
             failures += !require(noPwdCmp.ok && noPwdCmp.differences.size() == 1
                                      && archivecompare::isEntryEncrypted(noPwdCmp.differences.first().left)
+                                     && noPwdCmp.differences.first().status == archivecompare::Different
+                                     && !archivecompare::archiveResultEqual(noPwdCmp)
                                      && noPwdCmp.authStatus == archivecompare::ArchiveAuthStatus::PasswordRequired
                                      && noPwdCmp.leftNeedsPassword,
-                                 "encrypted ZIP compare without passphrase should report PasswordRequired and encrypted flag");
+                                 "encrypted ZIP compare without passphrase must report PasswordRequired and never claim Equal");
+
+            // 1b) Two different same-length encrypted payloads without password must report Different
+            const QString encSameLenA = directory.filePath(QStringLiteral("enc_%1_sl_a.zip").arg(QString::fromLatin1(m.fileTag)));
+            const QString encSameLenB = directory.filePath(QStringLiteral("enc_%1_sl_b.zip").arg(QString::fromLatin1(m.fileTag)));
+            failures += !require(
+                writeEncryptedZipFixture(encSameLenA, {{cnSecretName, QByteArray("SECRET_A")}}, secretPwd, m.mode)
+                    && writeEncryptedZipFixture(encSameLenB, {{cnSecretName, QByteArray("SECRET_B")}}, secretPwd, m.mode),
+                "same-length encrypted ZIP fixtures should be written");
+            const auto noPwdDiffLen = archivecompare::compareArchives(encSameLenA, encSameLenB);
+            failures += !require(noPwdDiffLen.ok && noPwdDiffLen.differences.size() == 1
+                                     && noPwdDiffLen.differences.first().status == archivecompare::Different
+                                     && !archivecompare::archiveResultEqual(noPwdDiffLen),
+                                 "different same-length encrypted ZIPs without password must never falsely report Equal");
+
+            QVector<archivecompare::ArchiveEntry> metaOnly;
+            QString metaErr;
+            failures += !require(archivecompare::listArchiveEntryMetadata(plainRefPath, &metaOnly, &metaErr)
+                                     && metaOnly.size() == 1 && metaOnly.first().crc32 == 0,
+                                 "listArchiveEntryMetadata should enumerate entries without full decompression");
 
             // 2) No password: extractEntry & extractSubtree return PasswordRequired and write nothing
             QString noPwdErr;
