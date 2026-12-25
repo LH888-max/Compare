@@ -5,10 +5,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QMutex>
-#include <QMutexLocker>
 #include <QRegularExpression>
 #include <QSet>
+#include <mutex>
 
 namespace {
 
@@ -113,9 +112,9 @@ QVector<Rule> defaultRules()
 
 namespace {
 
-QMutex& ruleCacheMutex()
+std::mutex& ruleCacheMutex()
 {
-    static QMutex mtx;
+    static std::mutex mtx;
     return mtx;
 }
 
@@ -133,7 +132,7 @@ bool& cachedRulesValid()
 
 void invalidateRuleCache()
 {
-    QMutexLocker lock(&ruleCacheMutex());
+    std::lock_guard<std::mutex> lock(ruleCacheMutex());
     cachedRulesValid() = false;
     cachedRulesStore().clear();
 }
@@ -469,7 +468,7 @@ QString classifyFileNameWorkflow(const QString& fileName)
     }
     QVector<Rule> configured;
     {
-        QMutexLocker lock(&ruleCacheMutex());
+        std::lock_guard<std::mutex> lock(ruleCacheMutex());
         if (!cachedRulesValid()) {
             cachedRulesStore() = rules();
             cachedRulesValid() = true;
