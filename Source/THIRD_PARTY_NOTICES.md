@@ -36,7 +36,7 @@
 - 来源：[QtExcel/QXlsx](https://github.com/QtExcel/QXlsx)，集成提交 `4e82d6c0726dcc39020cc5491d0de77f787c18ef`
 - 许可证：MIT License
 - 用途：读取 `.xlsx` 工作簿选定工作表并转换为 Table Compare 使用的 UTF-8 TSV 输入，以及保留多工作表与既有格式的 `.xlsx` 单元格/整行原位写回
-- 本项目边界：支持合并单元格双模式（填充/锚点）与公式缓存值/公式文本双模式，不做实时公式重算；XLSX 包限制为 64 MiB，单工作表限制为 1,000,000 个单元格，不支持 `.xls`
+- 本项目边界：支持合并单元格双模式（填充/锚点）与公式缓存值/公式文本双模式，不做实时公式重算；XLSX 包限制为 64 MiB，单工作表限制为 1,000,000 个单元格；旧版 `.xls`（BIFF5/BIFF8）由下方静态编入的 `libxls` 提供只读对比
 - 本项目修改：仅调整 CMake 集成和调用适配，不修改 QXlsx 源码
 
 许可证原文：源码包内为 `src/third_party/qxlsx/LICENSE`，运行包内为 `licenses/QXlsx-MIT.txt`。
@@ -118,7 +118,7 @@
 - 来源：[libarchive/libarchive](https://github.com/libarchive/libarchive) · [bzip2](https://sourceware.org/bzip2/) · [tukaani-project/xz](https://github.com/tukaani-project/xz)
 - 许可证：libarchive 采用 BSD-2-Clause License；bzip2 采用 bzip2 License（BSD 风格）；xz / liblzma 采用 0BSD / Public Domain
 - 链接方式：纯源码静态编入（`archive_static`、`bfc_bzip2`、`liblzma`，零外部 `tar.exe` 依赖）
-- 用途：TAR / TAR.GZ / TAR.BZ2 / TAR.XZ / 7z / RAR / GZ 跨格式只读流式归档对比、安全提取与 TAR/TAR.GZ 写入
+- 用途：ZIP / ZIP64（含 Windows CNG ZipCrypto 与 WinZip AES-128/256 加密包只读解密）/ TAR / TAR.GZ / TAR.BZ2 / TAR.XZ / 7z / RAR / GZ 跨格式单轨流式归档对比、安全提取与 TAR/TAR.GZ 写入
 
 许可证原文：源码包内为 `src/third_party/libarchive/LICENSE`、`deps/bzip2/LICENSE`、`deps/xz/COPYING.0BSD`；运行包内为 `licenses/libarchive-BSD-2-Clause.txt`、`licenses/bzip2-LICENSE.txt`、`licenses/xz-0BSD.txt`。
 

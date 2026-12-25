@@ -4,6 +4,29 @@
 
 ---
 
+## v7.8.0（2026-12-25 · 构建号 `20261225_171500` · Tag `v7.8.0`）
+
+> 主题：**格式广度、专业对比维度与极限性能版（四轨并行自研 + 许可安全静态开源库融合 · 原生 Win32 文件夹引擎 10.9× 提速 · `.xls`/`.pptx`/`.odt`/`.rtf`/复杂 PDF 坐标重排 · 纯 `libarchive` 加密 ZIP 解密 · 图像单通道与感知色差 · 独立只读对抗审查 11 项发现清零 · `70/70` CTest · `43/43` T1 ASan · `4/4` QmlLint · `23/23` 自检 · `26` 棘轮/下限 · `21/21` 重构总账 · `1,518` 畸形 + `66` 工作流对 + `7` 超大样本全绿）**
+
+- **文件夹极限性能与专业对比维度（Track A：`src/folder/` + `src/platform/` + `ui/folder/`）**：
+  - 全新 Win32 `FindFirstFileExW`（`FindExInfoBasic` + `FIND_FIRST_EX_LARGE_FETCH` + `\\?\` 长路径）多线程扫描与 50 万级内存扫描缓存 `FolderScanCache`（切换规则/过滤零重扫、手动 `F5` 与磁盘变更自动失效）：5 万文件/侧快速扫描由 `3.46s` 降至 **`0.317s`（10.9× 提速、`157,744 files/s`）**，峰值私有内存由 `54.13 MiB` 降至 **`25.93 MiB`（-52%）**，取消延迟 `4ms`；50 万文件/侧 `1.55s`（`287.85 MiB`）；
+  - 新增 **PE 文件版本**（`executablecompare::readPeFileVersionFast`，支持 `\\?\` 长路径与 `bfc_algo_core`/`bfc_algo_platform` 回调解耦）、**NTFS 文件/空目录属性（R/H/S/A）**、**符号链接/目录联接目标与硬链接比对**，以及 **高级文件夹过滤器 `FolderAdvancedFilterDialog`**（最小/最大文件大小、修改日期区间、NTFS 属性包含/排除）与全套 CLI/脚本选项（`--compare-versions`/`--compare-attributes`/`--compare-symlinks`/`--min-size`/`--max-size`/`--min-modified`/`--max-modified`/`--include-attributes`/`--exclude-attributes`）。
+- **办公富文档广度、PDF 坐标重排与文本乱序对齐（Track B：`src/text/` + `ui/text/`）**：
+  - 新增纯流式有界提取器：`.pptx`（按幻灯片序号提取正文、表格与演讲者备注）、`.odt`（`content.xml` 段落/列表/表格）、`.rtf`（完整状态机、`\uN` Unicode、`\ansicpg` 与 `\fonttbl` 字体字符集映射、跳过图片/对象等可忽略目标），并升级 `.docx` 提取覆盖页眉/页脚/脚注/尾注/批注；
+  - 新增 PDF 页面坐标重排引擎 `document_extractor_pdf_layout.{h,cpp}`：追踪 `q`/`Q`/`cm`/`BT`/`Tm`/`Td`/`TD`/`T*`/`TJ` 坐标矩阵，正确处理多栏正文阅读序、表格 `\t` 分列、倒置 CTM 与内联图像（`BI ... ID ... EI`）跳过，同时独立 CMap 解压预算防挤占正文页；
+  - 新增文本 **乱序对齐（`AlignMode::Unsorted`）**（GUI 下拉框、CLI `--align unsorted`、`@script` `criteria unsorted` 与会话往返全贯通）。
+- **旧版 `.xls` 静态开源接入与表格高阶规则（Track C：`third_party/libxls/` + `src/table/` + `ui/table/`）**：
+  - 纯源码静态编入 **`libxls v1.6.4`（BSD-2-Clause，0 预编译二进制）** 与 Win32 原生转码适配（替代 `libiconv`），补齐旧版 Excel `.xls`（BIFF5/BIFF8）多工作表、日期序列号/数字格式、合并单元格与 CP936/Latin-1/UTF-16LE 只读表格对比（单表 1,000,000 单元格安全上限守卫）；
+  - 新增表格 **不重要列（Unimportant Columns）** 次要差异（`isMinor`）标记与“隐藏次要差异”一键切换、**无键乱序行对齐（`alignUnsortedRows`）** 及全套 CLI 参数（`--unimportant-column`/`--align-unsorted-rows`）。
+- **纯 `libarchive` 加密 ZIP 解密与图像专业差异（Track D：`src/archive/` + `src/media/` + `ui/{viewers,image}/`）**：
+  - 彻底删除 `archivecomparer_tar.cpp` 中残留的手写 ZIP 中央目录回退逻辑，实现 **100% 纯 `libarchive` 单轨**；启用 Windows CNG 支持 **ZipCrypto 与 WinZip AES-128 / AES-256 加密 ZIP** 会话级内存密码解密比对与安全提取（无密码对比绝不误判为相同；口令绝不落盘、绝不入报告、CLI 零回显）；加密 `.7z`/`.rar` 清晰返回中文解压指引；新增元数据免解压列表接口 `listArchiveEntryMetadata()` 保护 DOCX/PPTX/子树提取；
+  - 图像对比新增 **单通道独立差异（R/G/B/A/RGBA）** 与 **人眼感知色差容差（CIE76 / Redmean）** 及 CLI `--image-channel` / `--image-perceptual`。
+- **独立对抗审查与真实样本高压验收**：
+  - 独立只读对抗审查定位 11 项跨层与边界问题（含无密码加密 ZIP 假相同、空目录属性丢失、扫描缓存失效、`libxls` BIFF8 拉丁字节错码、DOCX/PPTX 解压越界、PDF 双重解压与局部刷新遗漏）并全部清零固化单测；
+  - 新增 63 份来自官方上游解析器测试集的真实 `.xls`/`.pptx`/`.odt`/`.rtf`/`.docx` 样本，`verify_v780_real_samples` 66/66 全绿、`test_real_samples.ps1 -Full -Large` 1,518/1,518 畸形 + 66/66 跨工作流配对 + 7/7 超大样本 0 失败通过。
+
+---
+
 ## v7.7.1（2026-12-25 · 构建号 `20261225_132500` · Tag `v7.7.1`）
 
 > 主题：**内部架构纯化与开源底座彻底重构版（零 UI 布局变动 · 9 个许可安全开源库纯源码静态编入 · 零外部 `tar.exe`/`winsqlite3.dll` 依赖 · 10 页正名 `*Page` 与 `Source/src/` 9 子目录物理重构 · 重构总账 `21/21` 清零 · `23/23` 自检 · `26` 条棘轮/下限 · `70/70` CTest · `43/43` T1 ASan · `4/4` QmlLint）**

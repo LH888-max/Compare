@@ -1,6 +1,6 @@
 # Compare 对比大师 — 迭代路线图（活跃精简版）
 
-> 更新日期：2026-12-25 · 当前正式基线：**`v7.7.1`**（构建号 `20261225_132500`，Tag `v7.7.1`）
+> 更新日期：2026-12-25 · 当前正式基线：**`v7.8.0`**（构建号 `20261225_171500`，Tag `v7.8.0`）
 > 工程规范：[AGENTS.md](AGENTS.md) · 工具手册：[TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md) · 代码地图：[CODE_MAP.md](Source/docs/CODE_MAP.md) · UI 规范：[DESIGN_SYSTEM.md](Source/ui/DESIGN_SYSTEM.md) · 已发布里程碑索引：[MILESTONES.md](Source/docs/MILESTONES.md) · 变更日志：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -12,19 +12,18 @@
 
 ---
 
-## 2. 后续迭代规划（`v7.8.0 → v8.0.0`）
+## 2. 后续迭代规划（`v7.9.0 → v8.0.0`）
 
 | 版本 | 主攻轨道 | 核心目标 |
 | --- | --- | --- |
-| **`v7.8.0`** | **格式广度 + 极限性能版（核心层）** | ① 文档/表格补齐 **`.xls`（BIFF8）/ `.pptx` / `.rtf`** 与复杂版面 PDF 优化；<br/>② 文件夹 **50 万+ 小文件极速增量扫描缓存** + **NTFS 软/硬链接与属性精细对比**。 |
-| **`v7.9.0`** | **高阶交互与视觉补完版（UI 层）** | ① 补齐剩余 5 个工作流页 `EmptyStateOverlay` 等视觉统一；<br/>② 文本双栏 **代码缩略地图（Minimap）** 与多光标/列选编辑；<br/>③ 主窗口 **多标签左右分屏**、自定义工具栏、图像 **R/G/B/A 独立通道差异视图** 与 120Hz/Win11 Sparse MSIX 打磨。 |
+| **`v7.9.0`** | **高阶交互与视觉补完版（UI 层）** | ① 补齐剩余 5 个工作流页 `EmptyStateOverlay` 等视觉统一；<br/>② 文本双栏 **代码缩略地图（Minimap）** 与多光标/列选编辑；<br/>③ 主窗口 **多标签左右分屏**、自定义工具栏与 120Hz/Win11 Sparse MSIX 打磨。 |
 | **`v8.0.0`** | **工程化与跨平台基座版** | ① 持续性能回归看门狗与发版自动化签名流水线；<br/>② 基于纯净无 UI 核心层评估向 macOS / Linux 扩展。 |
 
 ---
 
 ## 3. 历史版本按需查阅（不常驻本文件）
 
-- 如需回顾已发布里程碑（`v5.07–v7.7.1`），按需读取 [Source/docs/MILESTONES.md](Source/docs/MILESTONES.md)；
+- 如需回顾已发布里程碑（`v5.07–v7.8.0`），按需读取 [Source/docs/MILESTONES.md](Source/docs/MILESTONES.md)；
 - 如需查看 `v6.6–v7.5` 详细批次归档或逐条变更，分别读取 [Source/docs/ITERATION_ARCHIVE.md](Source/docs/ITERATION_ARCHIVE.md) 与 [CHANGELOG.md](CHANGELOG.md)。
 
 ---

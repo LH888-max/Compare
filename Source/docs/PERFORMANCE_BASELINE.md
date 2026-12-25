@@ -3,6 +3,20 @@
 - **工具**：`Source/performance_benchmark/`（`CompareLargeFileValidation`）
 - **原则**：禁止用稀疏文件或小文件推算 100/300 GB 结论；每次大阶段架构或核心引擎改动后重跑本机 4 GB 非稀疏文件与 5 万小文件/侧基线防退化。
 
+## v7.8.0 收官实测快照（2026-12-25，`feat/v7.8.0`）
+
+- **测试环境**：Windows 11 Version 26H2 x86_64 · 18 逻辑核 · 31.6 GiB 物理内存 · D 盘本地 SSD · Release（VS2022 `v143` x64 / MSVC `19.44` / Qt `6.8.3` / Ninja）
+
+| 维度 | 指标项 | v7.7.1 基线 | v7.8.0 实测 | 结论 |
+| --- | --- | --- | --- | --- |
+| **文件夹快速扫描** | 50,000 小文件/侧（`folder_quick`） | `3.455 s`（`14,473 files/s`），`PeakPriv=54.13 MiB` | **`0.317 s`（`157,744 files/s`）**，`PeakPriv=25.93 MiB` / `PeakWS=31.63 MiB` | **10.9× 提速**，峰值内存 **-52%** |
+| **文件夹精确内容扫描** | 50,000 小文件/侧（`folder_exact`） | `7.330 s`（`6,822 files/s`），`PeakPriv=65.82 MiB` | **`5.845 s`（`8,555 files/s`）**，`PeakPriv=37.24 MiB` / `PeakWS=44.28 MiB` | **1.25× 提速**，峰值内存 **-43%** |
+| **文件夹中途取消** | 50,000 小文件/侧（`folder_cancel`） | 取消延迟 `32 ms`（总耗时 `3.735 s`） | 取消延迟 **`4 ms`**（总耗时 `0.479 s`），`PeakPriv=28.82 MiB` | 毫秒级响应 |
+| **超大文件夹压测** | 500,000 小文件/侧（`folder_quick`，Track A 专项） | 未达标（>30s） | **`1.546 s`**，`PeakPriv=287.85 MiB` | 50 万级目录亚两秒完成 |
+| **断言与门禁** | CTest / ASan / 守卫 / 重构总账 | Qt `3,367` / `REQUIRE` `2,444`；70/70 CTest + 43/43 ASan | Qt `3,377` / `REQUIRE` **`2,718+`**；70/70 CTest + 43/43 T1 ASan + 4/4 QmlLint + 21/21 总账 | 断言大幅抬升、0 告警、0 ASan 越界 |
+| **真实样本全量** | `test_real_samples.ps1 -Full -Large` + v7.8.0 专项 66 例 | `1,511` 畸形 + `66` 配对 + `7` 大样本 | **`1,518/1,518` 畸形（fallback=820, err=21, html5=17）+ `66/66` 配对与三方合并 + `7/7` 大样本 + `66/66` v7.8.0 专项（`.xls`/`.pptx`/`.odt`/`.rtf`/PDF/加密 ZIP）** | `failures=0`，全项 `PeakWs ≤ 148 MiB` |
+| **真实大样本（二进制 & 归档）** | 5.91 GiB Ubuntu ISO / 3.71 GiB Debian ISO / 141 MiB Linux tar.xz / 135 MiB LLVM tar.xz | `PeakWs ≤ 147 MiB` | Ubuntu ISO `PeakWs=146.08 MiB` / Debian ISO `PeakWs=146.07 MiB` / Linux tar.xz `69.50 MiB` / LLVM tar.xz `121.80 MiB` | O(1) 恒定有界内存（预算 `≤ 512 MiB`） |
+
 ## v7.7.1 P4 收官实测快照（2026-12-25，`refactor/v7.7.1-architecture`）
 
 - **构建配置**：Release（VS2022 `v143` x64 / MSVC `19.44` / Qt `6.8.3` / Ninja） · 洁净部署包 `_build/p4-install/`（0 预编译三方 DLL，18 份 `licenses/` 文件）
