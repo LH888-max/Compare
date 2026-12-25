@@ -34,6 +34,7 @@ using detail::findKeyResync;
 using detail::findResync;
 using detail::fieldsEquivalent;
 using detail::isIgnoredColumn;
+using detail::isMinorDifference;
 using detail::keyToleranceActive;
 using detail::keysEquivalent;
 using detail::normalizedField;
@@ -41,6 +42,7 @@ using detail::text;
 
 TableDifference::TableDifference()
     : kind(Modified),
+      isMinor(false),
       rowA(0),
       rowB(0),
       offsetA(0),
@@ -70,6 +72,7 @@ TableCompareOptions::TableCompareOptions()
       mergeMode(1),
       formulaMode(0),
       sortByKeyColumns(false),
+      alignUnsortedRows(false),
       sortMemoryBytes(64ll * 1024ll * 1024ll),
       lookaheadRecords(16),
       maxRecordBytes(1024ll * 1024ll),
@@ -94,7 +97,8 @@ TableCompareResult::TableCompareResult()
       canceled(false),
       equal(false),
       maxDifferencesReached(false),
-      equalRowsFound(0)
+      equalRowsFound(0),
+      minorDifferencesFound(0)
 {
 }
 
@@ -287,6 +291,14 @@ TableCompareResult compareTables(const QString& pathA,
             return result;
         }
     }
+    for (QSet<int>::const_iterator it = options.unimportantColumns.constBegin();
+         it != options.unimportantColumns.constEnd(); ++it) {
+        const int column = *it;
+        if (column < 0 || column > 4095 || uniqueKeyColumns.contains(column)) {
+            result.error = text("不重要列参数无效，且关键列不能设为不重要列。");
+            return result;
+        }
+    }
 
     result.progress.sizeA = static_cast<quint64>(infoA.size());
     result.progress.sizeB = static_cast<quint64>(infoB.size());
@@ -330,10 +342,27 @@ TableCompareResult compareTables(const QString& pathA,
             return;
         }
         ++result.progress.differencesFound;
+        QVector<int> diffCols;
+        bool minor = false;
+        if (left && right) {
+            TableCompareOptions differenceOptions = options;
+            if (kind == HeaderDifferent) {
+                differenceOptions.numericTolerance = 0.0;
+                differenceOptions.dateTimeToleranceSeconds = 0;
+            }
+            diffCols = changedColumns(left->fields, right->fields, differenceOptions);
+            if (kind == Modified) {
+                minor = isMinorDifference(diffCols, options);
+            }
+        }
+        if (minor) {
+            ++result.minorDifferencesFound;
+        }
         if (static_cast<quint64>(result.differences.size()) < options.maxDifferences
             && result.differences.size() < (std::numeric_limits<int>::max)()) {
             TableDifference difference;
             difference.kind = kind;
+            difference.isMinor = minor;
             if (left) {
                 difference.rowA = left->rowNumber;
                 difference.offsetA = left->offset;
@@ -348,15 +377,7 @@ TableCompareResult compareTables(const QString& pathA,
                     difference.key = right->key;
                 }
             }
-            if (left && right) {
-                TableCompareOptions differenceOptions = options;
-                if (kind == HeaderDifferent) {
-                    differenceOptions.numericTolerance = 0.0;
-                    differenceOptions.dateTimeToleranceSeconds = 0;
-                }
-                difference.changedColumns = changedColumns(
-                    left->fields, right->fields, differenceOptions);
-            }
+            difference.changedColumns = std::move(diffCols);
             captureFieldPreviews(left, right, &difference);
             result.differences.append(difference);
         }
@@ -762,6 +783,36 @@ TableCompareResult compareTables(const QString& pathA,
         }
         leftRun.reset();
         rightRun.reset();
+        updateProgress();
+        if (!inputsUnchanged()) {
+            result.error = text("比较期间表格文件发生变化，请重新比较。");
+            return result;
+        }
+        result.equal = result.progress.differencesFound == 0;
+        result.ok = true;
+        return result;
+    }
+
+    if (options.alignUnsortedRows && keyColumns.isEmpty()) {
+        bool unsortedCanceled = false;
+        const auto shouldStop = [&]() {
+            return result.maxDifferencesReached && options.stopAfterMaxDifferences;
+        };
+        if (!detail::compareUnsortedTables(&readerA,
+                                           &readerB,
+                                           options,
+                                           rightColumnOrder,
+                                           shouldCancel,
+                                           updateProgress,
+                                           appendDifference,
+                                           appendEqual,
+                                           shouldStop,
+                                           &result.error,
+                                           &unsortedCanceled)) {
+            result.canceled = unsortedCanceled;
+            updateProgress();
+            return result;
+        }
         updateProgress();
         if (!inputsUnchanged()) {
             result.error = text("比较期间表格文件发生变化，请重新比较。");

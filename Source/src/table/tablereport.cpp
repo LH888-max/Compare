@@ -113,6 +113,13 @@ bool saveTableReportCsv(const QString& path,
                                    : options.sortTemporaryDirectory.trimmed()) << '\n';
             stream << csvField(text("忽略列")) << ','
                    << csvField(ignoredColumnList(options.ignoredColumns)) << '\n';
+            if (!options.unimportantColumns.isEmpty()) {
+                stream << csvField(text("不重要列")) << ','
+                       << csvField(ignoredColumnList(options.unimportantColumns)) << '\n';
+            }
+            if (options.alignUnsortedRows) {
+                stream << csvField(text("无主键智能行对齐")) << ',' << csvField(yesNo(true)) << '\n';
+            }
             stream << csvField(text("忽略空白")) << ',' << csvField(yesNo(options.ignoreWhitespace)) << '\n';
             stream << csvField(text("忽略大小写")) << ',' << csvField(yesNo(options.ignoreCase)) << '\n';
             stream << csvField(text("数字容差")) << ','
@@ -138,7 +145,10 @@ bool saveTableReportCsv(const QString& path,
                    << csvField(text("B 预览")) << '\n';
             for (int i = 0; i < result.differences.size(); ++i) {
                 const TableDifference& difference = result.differences.at(i);
-                stream << csvField(differenceKindName(difference.kind)) << ','
+                const QString kindLabel = difference.isMinor
+                    ? (differenceKindName(difference.kind) + text("（次要）"))
+                    : differenceKindName(difference.kind);
+                stream << csvField(kindLabel) << ','
                        << csvField(optionalNumber(difference.rowA, difference.rowA)) << ','
                        << csvField(optionalNumber(difference.rowB, difference.rowB)) << ','
                        << csvField(optionalNumber(difference.rowA, difference.offsetA)) << ','
@@ -191,7 +201,9 @@ QString buildTableReportHtml(const QString& leftPath,
     shell.meta = {
         {text("左侧文件"), leftPath},
         {text("右侧文件"), rightPath},
-        {text("关键列"), keyColumnList(options).isEmpty() ? text("按行顺序") : keyColumnList(options)},
+        {text("关键列"), keyColumnList(options).isEmpty()
+             ? (options.alignUnsortedRows ? text("无主键智能行对齐") : text("按行顺序"))
+             : keyColumnList(options)},
         {text("扫描完整性"),
          result.maxDifferencesReached && options.stopAfterMaxDifferences
              ? text("达到保留上限后提前停止，后续记录未扫描")

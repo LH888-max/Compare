@@ -2,6 +2,7 @@
 #include "atomicdocumentwriter.h"
 #include "bfc_ui_test_support.h"
 #include "apptheme.h"
+#include "xls_table_adapter.h"
 #include "xlsx_table_adapter.h"
 
 #include "third_party/qxlsx/header/xlsxdocument.h"
@@ -33,6 +34,7 @@
 #include <QToolTip>
 #include <QTreeWidget>
 
+#include <cstring>
 #include <iostream>
 
 namespace {
@@ -49,6 +51,102 @@ bool writeFile(const QString& path, const QByteArray& data)
 {
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+}
+
+bool writeMinimalMultiSheetXls(const QString& path, const QString& valB2)
+{
+    auto u16 = [](QByteArray& b, quint16 v) {
+        b.append(static_cast<char>(v & 0xFF));
+        b.append(static_cast<char>((v >> 8) & 0xFF));
+    };
+    auto u32 = [](QByteArray& b, quint32 v) {
+        b.append(static_cast<char>(v & 0xFF));
+        b.append(static_cast<char>((v >> 8) & 0xFF));
+        b.append(static_cast<char>((v >> 16) & 0xFF));
+        b.append(static_cast<char>((v >> 24) & 0xFF));
+    };
+    auto rec = [&](QByteArray& b, quint16 id, const QByteArray& p) {
+        u16(b, id); u16(b, static_cast<quint16>(p.size())); b.append(p);
+    };
+    auto b8Str = [&](const QString& s, bool twoByte) {
+        QByteArray o;
+        if (twoByte) u16(o, static_cast<quint16>(s.size()));
+        else o.append(static_cast<char>(static_cast<quint8>(s.size())));
+        o.append(static_cast<char>(1)); // UTF-16LE
+        for (QChar ch : s) u16(o, ch.unicode());
+        return o;
+    };
+    auto bof = [&](quint16 type) {
+        QByteArray p; u16(p, 0x0600); u16(p, type); u16(p, 0); u16(p, 0); u32(p, 0); u32(p, 0);
+        return p;
+    };
+    auto lsst = [&](quint16 r, quint16 c, quint32 idx) {
+        QByteArray p; u16(p, r); u16(p, c); u16(p, 0); u32(p, idx);
+        return p;
+    };
+
+    const QStringList sst = {QStringLiteral("编号"), QStringLiteral("名称"), QStringLiteral("1"),
+                             valB2, QStringLiteral("第二表"), QStringLiteral("一致值")};
+    QByteArray s0, s1;
+    rec(s0, 0x0809, bof(0x0010));
+    rec(s0, 0x00FD, lsst(0, 0, 0)); rec(s0, 0x00FD, lsst(0, 1, 1));
+    rec(s0, 0x00FD, lsst(1, 0, 2)); rec(s0, 0x00FD, lsst(1, 1, 3));
+    rec(s0, 0x000A, QByteArray());
+    rec(s1, 0x0809, bof(0x0010));
+    rec(s1, 0x00FD, lsst(0, 0, 4)); rec(s1, 0x00FD, lsst(1, 0, 5));
+    rec(s1, 0x000A, QByteArray());
+
+    auto makeGlobals = [&](quint32 o0, quint32 o1) {
+        QByteArray g;
+        rec(g, 0x0809, bof(0x0005));
+        QByteArray cp; u16(cp, 1200); rec(g, 0x0042, cp);
+        QByteArray b0; u32(b0, o0); b0.append('\0'); b0.append('\0'); b0.append(b8Str(QStringLiteral("明细"), false));
+        QByteArray b1; u32(b1, o1); b1.append('\0'); b1.append('\0'); b1.append(b8Str(QStringLiteral("附表"), false));
+        rec(g, 0x0085, b0); rec(g, 0x0085, b1);
+        QByteArray sb; u32(sb, static_cast<quint32>(sst.size())); u32(sb, static_cast<quint32>(sst.size()));
+        for (const QString& t : sst) sb.append(b8Str(t, true));
+        rec(g, 0x00FC, sb);
+        rec(g, 0x000A, QByteArray());
+        return g;
+    };
+    const quint32 gLen = static_cast<quint32>(makeGlobals(0, 0).size());
+    QByteArray wb = makeGlobals(gLen, gLen + static_cast<quint32>(s0.size()));
+    wb.append(s0); wb.append(s1);
+    const int padded = qMax(4096, ((wb.size() + 511) / 512) * 512);
+    wb.append(QByteArray(padded - wb.size(), '\0'));
+    const quint32 secs = static_cast<quint32>(wb.size() / 512);
+
+    QByteArray ole;
+    u32(ole, 0xE011CFD0u); u32(ole, 0xE11AB1A1u); ole.append(QByteArray(16, '\0'));
+    u16(ole, 0x003Eu); u16(ole, 0x0003u); u16(ole, 0xFFFEu); u16(ole, 9u); u16(ole, 6u);
+    ole.append(QByteArray(10, '\0'));
+    u32(ole, 1u); u32(ole, 1u); u32(ole, 0u); u32(ole, 4096u);
+    u32(ole, 0xFFFFFFFEu); u32(ole, 0u); u32(ole, 0xFFFFFFFEu); u32(ole, 0u);
+    u32(ole, 0u); for (int i = 1; i < 109; ++i) u32(ole, 0xFFFFFFFFu);
+    u32(ole, 0xFFFFFFFDu); u32(ole, 0xFFFFFFFEu);
+    for (quint32 k = 0; k < secs; ++k) u32(ole, (k + 1 < secs) ? (2u + k + 1u) : 0xFFFFFFFEu);
+    for (quint32 k = 2 + secs; k < 128; ++k) u32(ole, 0xFFFFFFFFu);
+    auto pss = [](const QString& name, quint8 type, quint32 child, quint32 start, quint32 size) {
+        QByteArray e(128, '\0');
+        for (int i = 0; i < name.size() && i < 31; ++i) {
+            e[i * 2] = static_cast<char>(name.at(i).unicode() & 0xFF);
+            e[i * 2 + 1] = static_cast<char>((name.at(i).unicode() >> 8) & 0xFF);
+        }
+        const quint16 bs = static_cast<quint16>((name.size() + 1) * 2);
+        e[64] = static_cast<char>(bs & 0xFF); e[65] = static_cast<char>((bs >> 8) & 0xFF);
+        e[66] = static_cast<char>(type); e[67] = 1;
+        auto w32 = [&](int o, quint32 v) {
+            e[o] = static_cast<char>(v & 0xFF); e[o + 1] = static_cast<char>((v >> 8) & 0xFF);
+            e[o + 2] = static_cast<char>((v >> 16) & 0xFF); e[o + 3] = static_cast<char>((v >> 24) & 0xFF);
+        };
+        w32(68, 0xFFFFFFFFu); w32(72, 0xFFFFFFFFu); w32(76, child); w32(116, start); w32(120, size);
+        return e;
+    };
+    ole.append(pss(QStringLiteral("Root Entry"), 5, 1, 0xFFFFFFFEu, 0));
+    ole.append(pss(QStringLiteral("Workbook"), 2, 0xFFFFFFFFu, 2, static_cast<quint32>(wb.size())));
+    ole.append(QByteArray(256, '\0'));
+    ole.append(wb);
+    return writeFile(path, ole);
 }
 
 } // namespace
@@ -849,6 +947,147 @@ int main(int argc, char* argv[])
                                  "sheet tabs must render colored icon dots without text bullet prefixes");
         }
         dotDlg.hide();
+
+        // v7.8.0-1: Important vs Unimportant columns + "忽略次要" toggle + MinorDiff semantic color + session round-trip
+        const QString minorL = directory.filePath(QStringLiteral("ui_minor_l.csv"));
+        const QString minorR = directory.filePath(QStringLiteral("ui_minor_r.csv"));
+        failures += !require(
+            writeFile(minorL, QByteArray(
+                "id,name,note\n"
+                "1,Alice,old_note\n"
+                "2,Bob,same_note\n"
+                "3,Carol,old_c\n"))
+                && writeFile(minorR, QByteArray(
+                    "id,name,note\n"
+                    "1,Alice,new_note\n"
+                    "2,Bob,same_note\n"
+                    "3,Carol_Mod,new_c\n")),
+            "UI minor-diff fixtures should be written");
+        TableComparePage minorDlg(minorL, minorR);
+        minorDlg.resize(1100, 640);
+        minorDlg.show();
+        auto* unimpEdit = minorDlg.findChild<QLineEdit*>(QStringLiteral("tableUnimportantColumns"));
+        auto* ignoreMinorBtn = minorDlg.findChild<QToolButton*>(QStringLiteral("tableIgnoreMinorButton"));
+        auto* minorDiffBtn = minorDlg.findChild<QToolButton*>(QStringLiteral("tableDifferencesButton"));
+        auto* minorAllBtn = minorDlg.findChild<QToolButton*>(QStringLiteral("tableAllButton"));
+        auto* minorSameBtn = minorDlg.findChild<QToolButton*>(QStringLiteral("tableSameButton"));
+        auto* minorGridL = minorDlg.findChild<QTableView*>(QStringLiteral("tableGridLeft"));
+        auto* minorStatus = minorDlg.findChild<QLabel*>(QStringLiteral("tableStatus"));
+        auto* alignUnsortedChk = minorDlg.findChild<QCheckBox*>(QStringLiteral("tableAlignUnsortedRows"));
+        failures += !require(unimpEdit && ignoreMinorBtn && minorDiffBtn && minorAllBtn && minorSameBtn
+                                 && minorGridL && minorStatus && alignUnsortedChk,
+                             "v7.8.0 unimportant-column, ignore-minor, and align-unsorted controls should exist");
+        failures += !require(minorDlg.setPrimaryKeyColumn(0, false)
+                                 && !minorDlg.setDataColumnUnimportant(0, true, false)
+                                 && minorDlg.setDataColumnUnimportant(2, true, true),
+                             "setDataColumnUnimportant should reject key col and mark col 3 as unimportant");
+        waitIdle(minorDlg);
+        const bool mDark = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const QColor expectedMinorBg = apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, mDark);
+        const QColor expectedMajorBg = apptheme::diffColor(apptheme::DiffColorRole::Different, mDark);
+        failures += !require(
+            minorGridL->model()->rowCount() == 3
+                && !minorGridL->isColumnHidden(3)
+                && minorGridL->model()->headerData(3, Qt::Horizontal).toString().contains(QStringLiteral("[次要]"))
+                && minorGridL->model()->index(0, 3).data(Qt::BackgroundRole).value<QColor>() == expectedMinorBg
+                && minorGridL->model()->index(2, 2).data(Qt::BackgroundRole).value<QColor>() == expectedMajorBg
+                && minorStatus->text().contains(QStringLiteral("次要差异")),
+            "unimportant column should stay visible with [次要] header and paint minor diffs using MinorDiff semantic color");
+
+        minorDiffBtn->click();
+        QApplication::processEvents();
+        failures += !require(minorGridL->model()->rowCount() == 2,
+                             "with Ignore Minor OFF, Diff filter should show both minor and major differing rows");
+        ignoreMinorBtn->click();
+        QApplication::processEvents();
+        failures += !require(minorDlg.isIgnoringMinorDifferences() && minorGridL->model()->rowCount() == 1,
+                             "with Ignore Minor ON, Diff filter should hide minor-only rows and keep major differing rows");
+        minorAllBtn->click();
+        QApplication::processEvents();
+        failures += !require(
+            minorGridL->model()->rowCount() == 3
+                && !minorGridL->isColumnHidden(3)
+                && minorGridL->model()->index(0, 3).data(Qt::DisplayRole).toString() == QStringLiteral("old_note")
+                && !minorGridL->model()->index(0, 3).data(Qt::BackgroundRole).isValid(),
+            "with Ignore Minor ON in All mode, unimportant column content remains visible with neutral background");
+        minorSameBtn->click();
+        QApplication::processEvents();
+        failures += !require(minorGridL->model()->rowCount() == 2,
+                             "with Ignore Minor ON, Same filter should include both equal and minor-only rows");
+
+        // Session round-trip for unimportant columns, ignoreMinorDifferences, and alignUnsortedRows
+        const QJsonObject minorSess = minorDlg.sessionState();
+        failures += !require(
+            minorSess.value(QStringLiteral("tableUnimportantColumns")).toString() == QStringLiteral("2")
+                && minorSess.value(QStringLiteral("tableIgnoreMinorDifferences")).toBool(false),
+            "sessionState should persist canonical 0-based tableUnimportantColumns and tableIgnoreMinorDifferences");
+        TableComparePage minorRestored{QString{}, QString{}};
+        QString mRestErr;
+        failures += !require(minorRestored.restoreState(minorSess, &mRestErr),
+                             "restoreState should restore minor-diff session state");
+        auto* unimpEdit2 = minorRestored.findChild<QLineEdit*>(QStringLiteral("tableUnimportantColumns"));
+        failures += !require(unimpEdit2 && unimpEdit2->text() == QStringLiteral("3")
+                                 && minorRestored.isIgnoringMinorDifferences(),
+                             "restored TableComparePage should preserve 1-based unimportant edit and ignoreMinor toggle");
+        minorDlg.hide();
+
+        // v7.8.0-2: Unsorted similar-row alignment UI toggle (keyless)
+        const QString unsUiL = directory.filePath(QStringLiteral("ui_uns_l.csv"));
+        const QString unsUiR = directory.filePath(QStringLiteral("ui_uns_r.csv"));
+        writeFile(unsUiL, QByteArray("name,dept,city,val\nAlice,Eng,BJ,10\nBob,Ops,SH,20\nCarol,HR,SZ,30\n"));
+        writeFile(unsUiR, QByteArray("name,dept,city,val\nInserted,Sec,HZ,99\nAlice,Eng,BJ,10\nBob,Ops,SH,25\nCarol,HR,SZ,30\n"));
+        TableComparePage unsDlg(unsUiL, unsUiR);
+        auto* unsChk = unsDlg.findChild<QCheckBox*>(QStringLiteral("tableAlignUnsortedRows"));
+        auto* unsDiffBtn = unsDlg.findChild<QToolButton*>(QStringLiteral("tableDifferencesButton"));
+        auto* unsGridL = unsDlg.findChild<QTableView*>(QStringLiteral("tableGridLeft"));
+        failures += !require(unsChk && unsChk->isEnabled() && unsDiffBtn && unsGridL,
+                             "alignUnsortedRows checkbox should be enabled when no key column is set");
+        unsChk->setChecked(true);
+        unsDlg.runCompare();
+        waitIdle(unsDlg);
+        unsDiffBtn->click();
+        QApplication::processEvents();
+        failures += !require(unsGridL->model()->rowCount() == 2,
+                             "keyless alignUnsortedRows in UI should isolate 1 RightOnly + 1 Modified row instead of cascading 4 diffs");
+
+        // v7.8.0-3: Real multi-sheet .xls (BIFF8) in TableComparePage + read-only writeback guard
+        const QString xlsUiL = directory.filePath(QStringLiteral("ui_book_l.xls"));
+        const QString xlsUiR = directory.filePath(QStringLiteral("ui_book_r.xls"));
+        failures += !require(writeMinimalMultiSheetXls(xlsUiL, QStringLiteral("旧产品"))
+                                 && writeMinimalMultiSheetXls(xlsUiR, QStringLiteral("新产品")),
+                             "multi-sheet BIFF8 .xls UI fixtures should be written");
+        atomicwriter::FileSnapshot xlsSnapBefore, xlsSnapAfter;
+        QString xlsSnapErr;
+        failures += !require(atomicwriter::captureSnapshot(xlsUiR, &xlsSnapBefore, &xlsSnapErr),
+                             "capture .xls snapshot before UI test");
+        TableComparePage xlsDlg(xlsUiL, xlsUiR);
+        xlsDlg.resize(1100, 660);
+        xlsDlg.show();
+        xlsDlg.runCompare();
+        waitIdle(xlsDlg);
+        auto* xlsTabs = xlsDlg.findChild<QTabBar*>(QStringLiteral("tableSheetTabs"));
+        auto* xlsGridL = xlsDlg.findChild<QTableView*>(QStringLiteral("tableGridLeft"));
+        auto* xlsGridR = xlsDlg.findChild<QTableView*>(QStringLiteral("tableGridRight"));
+        auto* xlsHint = xlsDlg.findChild<QLabel*>(QStringLiteral("tableGridEditHint"));
+        auto* xlsErrBanner = xlsDlg.findChild<QWidget*>(QStringLiteral("tableWriteErrorBanner"));
+        auto* xlsErrText = xlsDlg.findChild<QLabel*>(QStringLiteral("tableWriteErrorText"));
+        failures += !require(
+            xlsTabs && xlsTabs->count() == 2
+                && xlsGridL && xlsGridR && xlsGridL->model()->rowCount() == 1
+                && xlsGridL->model()->index(0, 2).data(Qt::DisplayRole).toString() == QStringLiteral("旧产品")
+                && xlsGridR->model()->index(0, 2).data(Qt::DisplayRole).toString() == QStringLiteral("新产品")
+                && xlsHint && xlsHint->text().contains(QStringLiteral("XLS"))
+                && xlsHint->text().contains(QStringLiteral("只读")),
+            "TableComparePage should display multi-sheet .xls tabs, Chinese cells, and read-only XLS hint");
+        xlsDlg.editGridCell(true, 0, 1, QStringLiteral("不应写回"));
+        waitIdle(xlsDlg);
+        failures += !require(
+            xlsErrBanner && xlsErrBanner->isVisible()
+                && xlsErrText && xlsErrText->text().contains(QStringLiteral("只读"))
+                && atomicwriter::captureSnapshot(xlsUiR, &xlsSnapAfter, &xlsSnapErr)
+                && xlsSnapAfter.sha256 == xlsSnapBefore.sha256,
+            "editing read-only .xls in UI must be rejected cleanly with error banner and untouched disk file");
+        xlsDlg.hide();
     }
 
     dialog.hide();

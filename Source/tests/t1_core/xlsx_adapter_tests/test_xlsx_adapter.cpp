@@ -1,6 +1,8 @@
 #include "jsonl_table_adapter.h"
 #include "sqlite_table_adapter.h"
+#include "tableadapter.h"
 #include "tablecomparer.h"
+#include "xls_table_adapter.h"
 #include "xlsx_number_format.h"
 #include "xlsx_table_adapter.h"
 
@@ -21,6 +23,7 @@
 #include <QTime>
 #include <QVector>
 
+#include <cstring>
 #include <iostream>
 #include <memory>
 
@@ -142,6 +145,380 @@ bool saveMergedWorkbook(const QString& path)
     document.currentWorksheet()->mergeCells(QXlsx::CellRange(1, 1, 1, 2));
     document.write(1, 1, QStringLiteral("merged"));
     return document.saveAs(path);
+}
+
+// --- Minimal spec-compliant OLE2 + BIFF8 / BIFF5 .xls fixture builders ---
+void putU16(QByteArray& out, quint16 v)
+{
+    out.append(static_cast<char>(v & 0xFF));
+    out.append(static_cast<char>((v >> 8) & 0xFF));
+}
+
+void putU32(QByteArray& out, quint32 v)
+{
+    out.append(static_cast<char>(v & 0xFF));
+    out.append(static_cast<char>((v >> 8) & 0xFF));
+    out.append(static_cast<char>((v >> 16) & 0xFF));
+    out.append(static_cast<char>((v >> 24) & 0xFF));
+}
+
+void putDouble(QByteArray& out, double v)
+{
+    char raw[8];
+    std::memcpy(raw, &v, 8);
+    out.append(raw, 8);
+}
+
+void putBiffRecord(QByteArray& out, quint16 id, const QByteArray& payload)
+{
+    putU16(out, id);
+    putU16(out, static_cast<quint16>(payload.size()));
+    out.append(payload);
+}
+
+QByteArray biff8String(const QString& s, bool twoByteLen)
+{
+    QByteArray out;
+    bool ascii = true;
+    for (QChar ch : s) {
+        if (ch.unicode() > 0xFF) { ascii = false; break; }
+    }
+    if (twoByteLen) putU16(out, static_cast<quint16>(s.size()));
+    else out.append(static_cast<char>(static_cast<quint8>(s.size())));
+    out.append(static_cast<char>(ascii ? 0 : 1));
+    if (ascii) {
+        for (QChar ch : s) out.append(static_cast<char>(ch.unicode() & 0xFF));
+    } else {
+        for (QChar ch : s) putU16(out, ch.unicode());
+    }
+    return out;
+}
+
+QByteArray biffBof(quint16 ver, quint16 type)
+{
+    QByteArray p;
+    putU16(p, ver);
+    putU16(p, type);
+    putU16(p, 0);
+    putU16(p, 0);
+    putU32(p, 0);
+    putU32(p, 0);
+    return p;
+}
+
+QByteArray biffXf8(quint16 fmtId)
+{
+    QByteArray p(20, '\0');
+    p[2] = static_cast<char>(fmtId & 0xFF);
+    p[3] = static_cast<char>((fmtId >> 8) & 0xFF);
+    return p;
+}
+
+QByteArray biffFormat(quint16 fmtId, const QString& code)
+{
+    QByteArray p;
+    putU16(p, fmtId);
+    p.append(biff8String(code, true));
+    return p;
+}
+
+QByteArray biffLabelSst(quint16 row, quint16 col, quint16 xf, quint32 sstIdx)
+{
+    QByteArray p;
+    putU16(p, row); putU16(p, col); putU16(p, xf); putU32(p, sstIdx);
+    return p;
+}
+
+QByteArray biffNumber(quint16 row, quint16 col, quint16 xf, double value)
+{
+    QByteArray p;
+    putU16(p, row); putU16(p, col); putU16(p, xf); putDouble(p, value);
+    return p;
+}
+
+QByteArray biffBoolErr(quint16 row, quint16 col, quint16 xf, quint8 value, quint8 isErr)
+{
+    QByteArray p;
+    putU16(p, row); putU16(p, col); putU16(p, xf);
+    p.append(static_cast<char>(value));
+    p.append(static_cast<char>(isErr));
+    return p;
+}
+
+QByteArray biffFormulaNum(quint16 row, quint16 col, quint16 xf, double cached)
+{
+    QByteArray p;
+    putU16(p, row); putU16(p, col); putU16(p, xf);
+    putDouble(p, cached);
+    putU16(p, 0); putU32(p, 0); putU16(p, 0);
+    return p;
+}
+
+QByteArray biffFormulaStrHeader(quint16 row, quint16 col, quint16 xf)
+{
+    QByteArray p;
+    putU16(p, row); putU16(p, col); putU16(p, xf);
+    p.append(static_cast<char>(0)); // resid = 0 (string)
+    p.append(QByteArray(5, '\0'));
+    putU16(p, 0xFFFF);
+    putU16(p, 0); putU32(p, 0); putU16(p, 0);
+    return p;
+}
+
+QByteArray wrapOle2CompoundFile(const QByteArray& streamData, const QString& streamName)
+{
+    QByteArray wb = streamData;
+    const int minSize = 4096;
+    const int paddedSize = qMax(minSize, ((wb.size() + 511) / 512) * 512);
+    wb.append(QByteArray(paddedSize - wb.size(), '\0'));
+    const quint32 wbSectors = static_cast<quint32>(wb.size() / 512);
+
+    QByteArray out;
+    out.reserve(512 * (2 + static_cast<int>(wbSectors)));
+
+    // 512-byte OLE2 Header
+    putU32(out, 0xE011CFD0u);
+    putU32(out, 0xE11AB1A1u);
+    out.append(QByteArray(16, '\0'));
+    putU16(out, 0x003Eu);
+    putU16(out, 0x0003u);
+    putU16(out, 0xFFFEu);
+    putU16(out, 9u);
+    putU16(out, 6u);
+    out.append(QByteArray(10, '\0'));
+    putU32(out, 1u);           // cfat
+    putU32(out, 1u);           // dirstart
+    putU32(out, 0u);
+    putU32(out, 4096u);        // sectorcutoff
+    putU32(out, 0xFFFFFFFEu);  // sfatstart
+    putU32(out, 0u);           // csfat
+    putU32(out, 0xFFFFFFFEu);  // difstart
+    putU32(out, 0u);           // cdif
+    putU32(out, 0u);           // MSAT[0] = sector 0
+    for (int i = 1; i < 109; ++i) putU32(out, 0xFFFFFFFFu);
+
+    // Sector 0: FAT
+    putU32(out, 0xFFFFFFFDu); // FAT[0] = FATSECT
+    putU32(out, 0xFFFFFFFEu); // FAT[1] = Directory ENDOFCHAIN
+    for (quint32 k = 0; k < wbSectors; ++k) {
+        putU32(out, (k + 1 < wbSectors) ? (2u + k + 1u) : 0xFFFFFFFEu);
+    }
+    for (quint32 k = 2 + wbSectors; k < 128; ++k) putU32(out, 0xFFFFFFFFu);
+
+    // Sector 1: Directory (4 x 128-byte PSS entries)
+    auto makePss = [](const QString& name, quint8 type, quint32 child, quint32 start, quint32 size) {
+        QByteArray e(128, '\0');
+        for (int i = 0; i < name.size() && i < 31; ++i) {
+            const quint16 ch = name.at(i).unicode();
+            e[i * 2] = static_cast<char>(ch & 0xFF);
+            e[i * 2 + 1] = static_cast<char>((ch >> 8) & 0xFF);
+        }
+        const quint16 bsize = static_cast<quint16>((qMin(name.size(), 31) + 1) * 2);
+        e[64] = static_cast<char>(bsize & 0xFF);
+        e[65] = static_cast<char>((bsize >> 8) & 0xFF);
+        e[66] = static_cast<char>(type);
+        e[67] = 1; // BLACK
+        const auto setU32 = [&](int off, quint32 val) {
+            e[off] = static_cast<char>(val & 0xFF);
+            e[off + 1] = static_cast<char>((val >> 8) & 0xFF);
+            e[off + 2] = static_cast<char>((val >> 16) & 0xFF);
+            e[off + 3] = static_cast<char>((val >> 24) & 0xFF);
+        };
+        setU32(68, 0xFFFFFFFFu);
+        setU32(72, 0xFFFFFFFFu);
+        setU32(76, child);
+        setU32(116, start);
+        setU32(120, size);
+        return e;
+    };
+    out.append(makePss(QStringLiteral("Root Entry"), 5, 1, 0xFFFFFFFEu, 0));
+    out.append(makePss(streamName, 2, 0xFFFFFFFFu, 2, static_cast<quint32>(wb.size())));
+    out.append(QByteArray(256, '\0'));
+
+    // Sector 2..: Workbook stream
+    out.append(wb);
+    return out;
+}
+
+bool saveRichBiff8Xls(const QString& path, bool macEpoch, bool modifiedVariant)
+{
+    const QStringList sst = {
+        QStringLiteral("编号"),
+        QStringLiteral("产品名称"),
+        QStringLiteral("日期"),
+        QStringLiteral("金额"),
+        QStringLiteral("比率"),
+        QStringLiteral("红富士苹果"),
+        modifiedVariant ? QStringLiteral("烟台红富士") : QStringLiteral("北京\t朝阳"),
+        QStringLiteral("合并标题"),
+        QStringLiteral("汇总表头"),
+        QStringLiteral("汇总项"),
+        QStringLiteral("公式结果文本")
+    };
+
+    // Build worksheets first so we know exact offsets after globals
+    QByteArray sheet0;
+    putBiffRecord(sheet0, 0x0809, biffBof(0x0600, 0x0010));
+    // Row 0: headers
+    for (quint16 c = 0; c < 5; ++c) putBiffRecord(sheet0, 0x00FD, biffLabelSst(0, c, 0, c));
+    // Row 1: Chinese UTF-16LE, date (45292.5 -> 2024-01-01T12:00:00 in 1900, or 45292.5-1462 in 1904),
+    // formatted currency/number (1234.5 -> 1,234.50), percent (0.125 -> 12.50%)
+    putBiffRecord(sheet0, 0x0203, biffNumber(1, 0, 0, 1.0));
+    putBiffRecord(sheet0, 0x00FD, biffLabelSst(1, 1, 0, 5));
+    putBiffRecord(sheet0, 0x0203, biffNumber(1, 2, 1, macEpoch ? (45292.5 - 1462.0) : 45292.5));
+    putBiffRecord(sheet0, 0x0203, biffNumber(1, 3, 2, modifiedVariant ? 2345.5 : 1234.5));
+    putBiffRecord(sheet0, 0x0203, biffNumber(1, 4, 3, 0.125));
+    // Row 2: tab string, 1900-02-29 leap day (or clock), bool, numeric formula, string formula
+    putBiffRecord(sheet0, 0x0203, biffNumber(2, 0, 0, 2.0));
+    putBiffRecord(sheet0, 0x00FD, biffLabelSst(2, 1, 0, 6));
+    putBiffRecord(sheet0, 0x0203, biffNumber(2, 2, 1, macEpoch ? 0.0 : 60.0));
+    putBiffRecord(sheet0, 0x0205, biffBoolErr(2, 3, 0, 1, 0)); // TRUE
+    putBiffRecord(sheet0, 0x0006, biffFormulaStrHeader(2, 4, 0));
+    putBiffRecord(sheet0, 0x0207, biff8String(sst.at(10), true));
+    // Row 3: merged cell across cols 0..2 + numeric cached formula at col 3
+    putBiffRecord(sheet0, 0x00FD, biffLabelSst(3, 0, 0, 7));
+    putBiffRecord(sheet0, 0x0006, biffFormulaNum(3, 3, 0, 42.5));
+    {
+        QByteArray m;
+        putU16(m, 1); // count
+        putU16(m, 3); putU16(m, 3); putU16(m, 0); putU16(m, 2); // row 3, col 0..2
+        putBiffRecord(sheet0, 0x00E5, m);
+    }
+    putBiffRecord(sheet0, 0x000A, QByteArray());
+
+    // Sheet 1: offset B2 origin (row 1, col 1 in 0-based)
+    QByteArray sheet1;
+    putBiffRecord(sheet1, 0x0809, biffBof(0x0600, 0x0010));
+    putBiffRecord(sheet1, 0x00FD, biffLabelSst(1, 1, 0, 8));
+    putBiffRecord(sheet1, 0x00FD, biffLabelSst(2, 1, 0, 9));
+    putBiffRecord(sheet1, 0x0203, biffNumber(2, 2, 0, modifiedVariant ? 99.0 : 88.0));
+    putBiffRecord(sheet1, 0x000A, QByteArray());
+
+    auto buildGlobals = [&](quint32 off0, quint32 off1) {
+        QByteArray g;
+        putBiffRecord(g, 0x0809, biffBof(0x0600, 0x0005));
+        QByteArray cp; putU16(cp, 1200);
+        putBiffRecord(g, 0x0042, cp);
+        QByteArray ep; putU16(ep, macEpoch ? 1 : 0);
+        putBiffRecord(g, 0x0022, ep);
+        putBiffRecord(g, 0x041E, biffFormat(164, QStringLiteral("yyyy-mm-dd hh:mm:ss")));
+        putBiffRecord(g, 0x041E, biffFormat(165, QStringLiteral("#,##0.00")));
+        putBiffRecord(g, 0x041E, biffFormat(166, QStringLiteral("0.00%")));
+        putBiffRecord(g, 0x00E0, biffXf8(0));   // xf 0: General
+        putBiffRecord(g, 0x00E0, biffXf8(164)); // xf 1: DateTime
+        putBiffRecord(g, 0x00E0, biffXf8(165)); // xf 2: #,##0.00
+        putBiffRecord(g, 0x00E0, biffXf8(166)); // xf 3: 0.00%
+        auto putBs = [&](quint32 pos, const QString& name) {
+            QByteArray bs;
+            putU32(bs, pos);
+            bs.append('\0'); // hsState = visible
+            bs.append('\0'); // dt = worksheet
+            bs.append(biff8String(name, false));
+            putBiffRecord(g, 0x0085, bs);
+        };
+        putBs(off0, QStringLiteral("清单"));
+        putBs(off1, QStringLiteral("汇总_Summary"));
+        QByteArray sstBuf;
+        putU32(sstBuf, static_cast<quint32>(sst.size()));
+        putU32(sstBuf, static_cast<quint32>(sst.size()));
+        for (const QString& s : sst) sstBuf.append(biff8String(s, true));
+        putBiffRecord(g, 0x00FC, sstBuf);
+        putBiffRecord(g, 0x000A, QByteArray());
+        return g;
+    };
+
+    const quint32 globalsLen = static_cast<quint32>(buildGlobals(0, 0).size());
+    QByteArray wb = buildGlobals(globalsLen, globalsLen + static_cast<quint32>(sheet0.size()));
+    wb.append(sheet0);
+    wb.append(sheet1);
+
+    const QByteArray ole = wrapOle2CompoundFile(wb, QStringLiteral("Workbook"));
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(ole) == ole.size();
+}
+
+bool saveBiff5Cp936Xls(const QString& path)
+{
+    // CP936 GBK bytes: "表格" = B1 ED B8 F1, "中文测试" = D6 D0 CE C4 B2 E2 CA D4, "上海" = C9 CF BA A3
+    const QByteArray sheetNameCp936("\xB1\xED\xB8\xF1", 4);
+    const QByteArray cell1Cp936("\xD6\xD0\xCE\xC4\xB2\xE2\xCA\xD4", 8);
+    const QByteArray cell2Cp936("\xC9\xCF\xBA\xA3", 4);
+
+    QByteArray sheet;
+    putBiffRecord(sheet, 0x0809, biffBof(0x0500, 0x0010));
+    auto putBiff5Label = [&](quint16 r, quint16 c, const QByteArray& raw) {
+        QByteArray p;
+        putU16(p, r); putU16(p, c); putU16(p, 0);
+        putU16(p, static_cast<quint16>(raw.size()));
+        p.append(raw);
+        putBiffRecord(sheet, 0x0204, p);
+    };
+    putBiff5Label(0, 0, cell1Cp936);
+    putBiff5Label(0, 1, cell2Cp936);
+    putBiffRecord(sheet, 0x0203, biffNumber(1, 0, 0, 2026.0));
+    putBiffRecord(sheet, 0x000A, QByteArray());
+
+    auto buildGlobals = [&](quint32 off0) {
+        QByteArray g;
+        putBiffRecord(g, 0x0809, biffBof(0x0500, 0x0005));
+        QByteArray cp; putU16(cp, 936); // CP936 GBK
+        putBiffRecord(g, 0x0042, cp);
+        QByteArray bs;
+        putU32(bs, off0);
+        bs.append('\0');
+        bs.append('\0');
+        bs.append(static_cast<char>(sheetNameCp936.size()));
+        bs.append(sheetNameCp936);
+        putBiffRecord(g, 0x0085, bs);
+        putBiffRecord(g, 0x000A, QByteArray());
+        return g;
+    };
+    const quint32 gLen = static_cast<quint32>(buildGlobals(0).size());
+    QByteArray wb = buildGlobals(gLen);
+    wb.append(sheet);
+
+    const QByteArray ole = wrapOle2CompoundFile(wb, QStringLiteral("Book"));
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(ole) == ole.size();
+}
+
+bool saveOversizedCellBombXls(const QString& path)
+{
+    QByteArray sheet;
+    putBiffRecord(sheet, 0x0809, biffBof(0x0600, 0x0010));
+    // Row 65535, Col 255 -> 65536 * 256 = 16,777,216 cells (> 1,000,000 cap!)
+    putBiffRecord(sheet, 0x0203, biffNumber(65535, 255, 0, 1.0));
+    putBiffRecord(sheet, 0x000A, QByteArray());
+
+    auto buildGlobals = [&](quint32 off0) {
+        QByteArray g;
+        putBiffRecord(g, 0x0809, biffBof(0x0600, 0x0005));
+        QByteArray cp; putU16(cp, 1200);
+        putBiffRecord(g, 0x0042, cp);
+        QByteArray bs;
+        putU32(bs, off0); bs.append('\0'); bs.append('\0');
+        bs.append(biff8String(QStringLiteral("Bomb"), false));
+        putBiffRecord(g, 0x0085, bs);
+        putBiffRecord(g, 0x000A, QByteArray());
+        return g;
+    };
+    const quint32 gLen = static_cast<quint32>(buildGlobals(0).size());
+    QByteArray wb = buildGlobals(gLen);
+    wb.append(sheet);
+    const QByteArray ole = wrapOle2CompoundFile(wb, QStringLiteral("Workbook"));
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(ole) == ole.size();
+}
+
+bool saveEncryptedXls(const QString& path)
+{
+    QByteArray wb;
+    putBiffRecord(wb, 0x0809, biffBof(0x0600, 0x0005));
+    putBiffRecord(wb, 0x002F, QByteArray(16, '\x01')); // FILEPASS
+    putBiffRecord(wb, 0x000A, QByteArray());
+    const QByteArray ole = wrapOle2CompoundFile(wb, QStringLiteral("Workbook"));
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(ole) == ole.size();
 }
 
 } // namespace
@@ -902,6 +1279,185 @@ int main(int argc, char* argv[])
         // After ConnectionScope exits, Windows file locks must be completely released.
         failures += !require(QFile::remove(db1) && QFile::remove(db2),
                              "ConnectionScope destructor must release Windows SQLite file locks");
+    }
+
+    // v7.8.0: libxls v1.6.4 (.xls BIFF8 & BIFF5 CP936) multi-sheet, Chinese, dates, formats,
+    // merged cells, read-only writeback guard, and malformed/OOM-bomb ASan safety tests.
+    {
+        const QString xlsLeft = directory.filePath(QStringLiteral("biff8_left.xls"));
+        const QString xlsRight = directory.filePath(QStringLiteral("biff8_right.xls"));
+        const QString xlsMac = directory.filePath(QStringLiteral("biff8_mac1904.xls"));
+        const QString xlsCp936 = directory.filePath(QStringLiteral("biff5_cp936.xls"));
+        failures += !require(
+            saveRichBiff8Xls(xlsLeft, false, false)
+                && saveRichBiff8Xls(xlsRight, false, true)
+                && saveRichBiff8Xls(xlsMac, true, false)
+                && saveBiff5Cp936Xls(xlsCp936),
+            "BIFF8 and BIFF5 CP936 .xls fixtures should be created");
+
+        failures += !require(
+            xlscompare::isXlsPath(xlsLeft)
+                && xlsxcompare::isSpreadsheetPath(xlsLeft)
+                && !xlsxcompare::isXlsxPath(xlsLeft)
+                && !xlscompare::isXlsPath(leftPath),
+            ".xls path should route as read-only spreadsheet without claiming writable .xlsx");
+
+        QString xErr;
+        const QStringList sheets = xlsxcompare::sheetNames(xlsLeft, &xErr);
+        failures += !require(
+            sheets == QStringList({QStringLiteral("清单"), QStringLiteral("汇总_Summary")}),
+            ".xls sheetNames should decode UTF-16LE Chinese multi-sheet names");
+
+        // Convert Sheet 0 in ExpandFill vs TopLeft merge modes
+        const QString tsvExp = directory.filePath(QStringLiteral("xls_exp.tsv"));
+        const QString tsvTop = directory.filePath(QStringLiteral("xls_top.tsv"));
+        xlsxcompare::ReadOptions expOpts;
+        expOpts.mergeMode = xlsxcompare::MergeMode::ExpandFill;
+        xlsxcompare::ReadOptions topOpts;
+        topOpts.mergeMode = xlsxcompare::MergeMode::TopLeft;
+        failures += !require(
+            xlsxcompare::convertSheetToTsv(xlsLeft, QStringLiteral("清单"), tsvExp, &xErr, {}, expOpts)
+                && xlsxcompare::convertSheetToTsv(xlsLeft, QStringLiteral("清单"), tsvTop, &xErr, {}, topOpts),
+            ".xls sheet should convert to TSV in both ExpandFill and TopLeft modes");
+
+        const QStringList expLines = readTextFile(tsvExp).replace(QLatin1Char('\r'), QString())
+            .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        const QStringList topLines = readTextFile(tsvTop).replace(QLatin1Char('\r'), QString())
+            .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        failures += !require(expLines.size() == 4 && topLines.size() == 4,
+                             ".xls sheet 0 should emit 4 TSV rows");
+        if (expLines.size() == 4 && topLines.size() == 4) {
+            failures += !expectText(expLines.at(0), QStringLiteral("编号\t产品名称\t日期\t金额\t比率"),
+                                    ".xls header row should decode UTF-16LE Chinese");
+            failures += !expectText(expLines.at(1),
+                                    QStringLiteral("1\t红富士苹果\t2024-01-01T12:00:00.000\t1,234.50\t12.50%"),
+                                    ".xls row 1 should format 1900 date serial, #,##0.00, and 0.00%");
+            failures += !expectText(expLines.at(2),
+                                    QStringLiteral("2\t\"北京\t朝阳\"\t1900-02-29\tTRUE\t公式结果文本"),
+                                    ".xls row 2 should quote tabs, preserve 1900-02-29, decode BOOLERR and formula string");
+            failures += !expectText(expLines.at(3),
+                                    QStringLiteral("合并标题\t合并标题\t合并标题\t42.5\t"),
+                                    ".xls ExpandFill mode should expand merged cells and format numeric cached formula");
+            failures += !expectText(topLines.at(3),
+                                    QStringLiteral("合并标题\t\t\t42.5\t"),
+                                    ".xls TopLeft mode should keep merged cells only in top-left anchor");
+        }
+
+        // Verify 1904 Mac epoch date serial matches 1900 epoch calendar date
+        QString macDateCell;
+        failures += !require(
+            xlsxcompare::readCellFromXlsx(xlsMac, QStringLiteral("清单"), 2, 3, &macDateCell, &xErr)
+                && macDateCell == QStringLiteral("2024-01-01T12:00:00.000"),
+            ".xls 1904 Mac epoch date serial must resolve to identical calendar date");
+
+        // Verify non-A1 origin (B2) on second worksheet
+        int orgR = 0, orgC = 0;
+        QStringList s1Row;
+        failures += !require(
+            xlsxcompare::sheetDimensionOrigin(xlsLeft, QStringLiteral("汇总_Summary"), &orgR, &orgC, &xErr)
+                && orgR == 2 && orgC == 2
+                && xlsxcompare::readRowFromXlsx(xlsLeft, QStringLiteral("汇总_Summary"), 3, 2, &s1Row, &xErr)
+                && s1Row == QStringList({QStringLiteral("汇总项"), QStringLiteral("88")}),
+            ".xls second sheet should report B2 origin (2,2) and read rows cleanly");
+
+        // Verify BIFF5 CP936 Simplified Chinese native Win32 transcoding (zero libiconv)
+        const QStringList cp936Sheets = xlsxcompare::sheetNames(xlsCp936, &xErr);
+        QString cpCell0, cpCell1;
+        failures += !require(
+            cp936Sheets == QStringList({QStringLiteral("表格")})
+                && xlsxcompare::readCellFromXlsx(xlsCp936, QStringLiteral("表格"), 1, 1, &cpCell0, &xErr)
+                && xlsxcompare::readCellFromXlsx(xlsCp936, QStringLiteral("表格"), 1, 2, &cpCell1, &xErr)
+                && cpCell0 == QStringLiteral("中文测试")
+                && cpCell1 == QStringLiteral("上海"),
+            "BIFF5 CP936 .xls sheet names and cells must decode Chinese cleanly via Win32 MultiByteToWideChar");
+
+        // End-to-end TableFileComparer on .xls vs .xls
+        tableadapter::TableFileComparer xlsCmp;
+        failures += !require(xlsCmp.open(xlsLeft, xlsRight, &xErr),
+                             "TableFileComparer should open .xls pair");
+        tablecompare::TableCompareOptions xlsCmpOpts;
+        xlsCmpOpts.leftSheetName = QStringLiteral("清单");
+        xlsCmpOpts.rightSheetName = QStringLiteral("清单");
+        xlsCmpOpts.hasHeader = true;
+        xlsCmpOpts.maxEqualRows = 100;
+        const auto xlsRes = xlsCmp.compare({}, xlsCmpOpts);
+        failures += !require(xlsRes.ok && !xlsRes.equal && xlsRes.differences.size() == 2
+                                 && xlsRes.equalRowsFound == 1,
+                             "TableFileComparer should compare .xls sheets and locate exact 2 differing rows");
+
+        // Read-only protection: writeback to .xls MUST fail cleanly and preserve exact SHA-256
+        atomicwriter::FileSnapshot beforeXlsSnap, afterXlsSnap;
+        failures += !require(atomicwriter::captureSnapshot(xlsLeft, &beforeXlsSnap, &xErr) && beforeXlsSnap.valid,
+                             "snapshot of .xls before rejected write should succeed");
+        QString roErr1, roErr2;
+        failures += !require(
+            !xlsxcompare::writeCellToXlsx(xlsLeft, QStringLiteral("清单"), 2, 2, QStringLiteral("篡改"),
+                                          &beforeXlsSnap, nullptr, &roErr1)
+                && roErr1.contains(QStringLiteral("只读"))
+                && !tablecompare::updateCsvCellAtomically(xlsLeft, ',', 2, 1, QStringLiteral("篡改"), &roErr2)
+                && roErr2.contains(QStringLiteral("只读"))
+                && atomicwriter::captureSnapshot(xlsLeft, &afterXlsSnap, &xErr)
+                && afterXlsSnap.sha256 == beforeXlsSnap.sha256,
+            ".xls writeback must be safely rejected with Chinese read-only diagnostic and zero file modification");
+
+        // Cancellation honoring
+        QString xlsCancelErr;
+        failures += !require(
+            !xlscompare::convertSheetToTsv(xlsLeft, QStringLiteral("清单"),
+                                           directory.filePath(QStringLiteral("xls_cancel.tsv")),
+                                           &xlsCancelErr, []() { return true; })
+                && xlsCancelErr.contains(QStringLiteral("取消")),
+            ".xls conversion must honor cancellation callback");
+
+        // Malformed / truncated / encrypted / OOM cell-bomb .xls files (ASan zero-OOB verification!)
+        const QString truncXls = directory.filePath(QStringLiteral("truncated.xls"));
+        const QString junkXls = directory.filePath(QStringLiteral("junk.xls"));
+        const QString loopXls = directory.filePath(QStringLiteral("fat_loop.xls"));
+        const QString bombXls = directory.filePath(QStringLiteral("cell_bomb.xls"));
+        const QString encXls = directory.filePath(QStringLiteral("encrypted.xls"));
+        {
+            QFile srcF(xlsLeft);
+            failures += !require(srcF.open(QIODevice::ReadOnly), "read valid xls for truncation test");
+            const QByteArray validBytes = srcF.readAll();
+            // Truncated OLE2 (128 bytes)
+            QFile tf(truncXls);
+            failures += !require(tf.open(QIODevice::WriteOnly) && tf.write(validBytes.left(128)) == 128,
+                                 "write truncated.xls");
+            // Non-OLE2 junk
+            QFile jf(junkXls);
+            failures += !require(jf.open(QIODevice::WriteOnly) && jf.write("not an OLE2 workbook") == 20,
+                                 "write junk.xls");
+            // Corrupted FAT sector self-loop (FAT[2] = 2)
+            QByteArray looped = validBytes;
+            if (looped.size() > 512 + 12) {
+                looped[512 + 8] = 2; looped[512 + 9] = 0; looped[512 + 10] = 0; looped[512 + 11] = 0;
+            }
+            QFile lf(loopXls);
+            failures += !require(lf.open(QIODevice::WriteOnly) && lf.write(looped) == looped.size(),
+                                 "write fat_loop.xls");
+        }
+        failures += !require(saveOversizedCellBombXls(bombXls) && saveEncryptedXls(encXls),
+                             "write cell_bomb.xls and encrypted.xls");
+
+        QString badXlsErr;
+        failures += !require(xlscompare::sheetNames(truncXls, &badXlsErr).isEmpty() && !badXlsErr.isEmpty(),
+                             "truncated OLE2 .xls must fail cleanly without crash/OOB");
+        badXlsErr.clear();
+        failures += !require(xlscompare::sheetNames(junkXls, &badXlsErr).isEmpty() && !badXlsErr.isEmpty(),
+                             "non-OLE2 .xls must fail cleanly");
+        badXlsErr.clear();
+        failures += !require(xlscompare::sheetNames(loopXls, &badXlsErr).isEmpty() && !badXlsErr.isEmpty(),
+                             "FAT sector loop .xls must fail cleanly without infinite loop");
+        badXlsErr.clear();
+        failures += !require(xlscompare::sheetNames(encXls, &badXlsErr).isEmpty()
+                                 && badXlsErr.contains(QStringLiteral("加密")),
+                             "encrypted FILEPASS .xls must be rejected with Chinese encryption diagnostic");
+        badXlsErr.clear();
+        failures += !require(
+            !xlscompare::convertSheetToTsv(bombXls, QStringLiteral("Bomb"),
+                                           directory.filePath(QStringLiteral("bomb.tsv")), &badXlsErr)
+                && badXlsErr.contains(QStringLiteral("上限")),
+            "16.7M-cell .xls bomb must be rejected by 1,000,000 cell cap before OOM");
     }
 
     return failures == 0 ? 0 : 1;

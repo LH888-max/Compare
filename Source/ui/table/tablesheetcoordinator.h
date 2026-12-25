@@ -53,11 +53,13 @@ public:
         QCheckBox* whitespaceCheck = nullptr;
         QCheckBox* caseCheck = nullptr;
         QLineEdit* ignoredColumnsEdit = nullptr;
+        QLineEdit* unimportantColumnsEdit = nullptr;
         QLineEdit* columnMappingEdit = nullptr;
         QLineEdit* columnRulesEdit = nullptr;
         QDoubleSpinBox* numericToleranceSpin = nullptr;
         QSpinBox* dateTimeToleranceSpin = nullptr;
         QCheckBox* sortCheck = nullptr;
+        QCheckBox* alignUnsortedCheck = nullptr;
         QSpinBox* sortMemorySpin = nullptr;
         QLineEdit* sortTemporaryEdit = nullptr;
         QSpinBox* lookaheadSpin = nullptr;
@@ -113,6 +115,10 @@ public:
                              const QVector<int>& keyColumns,
                              QSet<int>* columns,
                              QString* error) const;
+    bool parseUnimportantColumns(const QLineEdit* unimportantColumnsEdit,
+                                 const QVector<int>& keyColumns,
+                                 QSet<int>* columns,
+                                 QString* error) const;
 
     bool buildCompareOptions(const OptionsControls& c,
                              bool busy,
@@ -122,6 +128,7 @@ public:
                              QString* errorOut);
 
     bool setDataColumnIgnored(const OptionsControls& c, int columnIndex, bool ignored, QString* errorOut);
+    bool setDataColumnUnimportant(const OptionsControls& c, int columnIndex, bool unimportant, QString* errorOut);
     bool setPrimaryKeyColumn(const OptionsControls& c, int columnIndex, QString* errorOut);
     bool setAdditionalKeyColumn(const OptionsControls& c, int columnIndex, bool enabled, QString* errorOut);
     bool setColumnRuleType(const OptionsControls& c, int columnIndex, int kind);

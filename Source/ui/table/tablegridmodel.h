@@ -23,16 +23,19 @@ struct TableGridDataset {
     QStringList headerB;
     QVector<int> rightColumnOrder;
     QSet<int> ignoredColumns;
+    QSet<int> unimportantColumns;
     int dataColumnCount = 0;
     bool leftEditable = false;
     bool rightEditable = false;
     bool highlightNullToken = false;
+    bool ignoreMinorDifferences = false;
     bool busy = false;
     int filter = 0;
     QString searchText;
     QVector<RowRef> rows;
 
     const tablecompare::TableDifference* rowAt(int visualRow) const;
+    bool isEffectiveEqual(const tablecompare::TableDifference& diff) const;
     int physicalColumn(int logicalCol, bool rightSide) const;
     QString headerFor(int logicalCol, bool rightSide) const;
     QString cellValue(const tablecompare::TableDifference& diff,
@@ -52,6 +55,9 @@ class TableGridModel : public QAbstractTableModel {
     Q_OBJECT
 
 public:
+    static constexpr int MinorDiffRole = Qt::UserRole + 2;
+    static constexpr int UnimportantColumnRole = Qt::UserRole + 3;
+
     TableGridModel(std::shared_ptr<TableGridDataset> dataset,
                    bool rightSide,
                    QObject* parent = nullptr);

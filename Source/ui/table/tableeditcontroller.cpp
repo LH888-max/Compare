@@ -9,12 +9,14 @@
 #include "tablehelpers.h"
 #include "tablereport.h"
 #include "tableresultmodel.h"
+#include "xls_table_adapter.h"
 #include "xlsx_table_adapter.h"
 
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
@@ -111,7 +113,9 @@ void TableEditAndExportController::startCopyGridCellTask(
             *immediateErrorOut = fixedReadOnly
                 ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
                 : (!isSideEditable(ctx, dstRight)
-                       ? text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。")
+                       ? (xlscompare::isXlsPath(dstPath)
+                              ? text("XLS（BIFF8）工作簿为只读格式，不支持原位写回；请另存为 XLSX 或 CSV 后再编辑。")
+                              : text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"))
                        : (jsonlcompare::isJsonlPath(srcPath)
                               ? text("暂不支持直接从 JSONL 源单元格跨侧写回。")
                               : text("当前单元格无法跨侧复制（目标侧不存在对应行/列）。")));
@@ -177,7 +181,9 @@ void TableEditAndExportController::startCopyGridRowTask(
             *immediateErrorOut = fixedReadOnly
                 ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
                 : (!isSideEditable(ctx, dstRight)
-                       ? text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。")
+                       ? (xlscompare::isXlsPath(dstPath)
+                              ? text("XLS（BIFF8）工作簿为只读格式，不支持原位写回；请另存为 XLSX 或 CSV 后再编辑。")
+                              : text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"))
                        : (jsonlcompare::isJsonlPath(srcPath)
                               ? text("暂不支持直接从 JSONL 源单元格跨侧写回。")
                               : text("当前行无法跨侧整行复制（目标侧不存在对应行）。")));
@@ -251,7 +257,9 @@ void TableEditAndExportController::startWriteSideCellsTask(
         if (immediateErrorOut) {
             *immediateErrorOut = fixedReadOnly
                 ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
-                : text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。");
+                : (xlscompare::isXlsPath(targetPath)
+                       ? text("XLS（BIFF8）工作簿为只读格式，不支持原位写回；请另存为 XLSX 或 CSV 后再编辑。")
+                       : text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"));
         }
         return;
     }
@@ -335,7 +343,8 @@ void TableEditAndExportController::updateCellDetail(QWidget* detailPane,
                                                     bool gridMode,
                                                     TableGridView* gridView,
                                                     TableResultModel* model,
-                                                    const tablecompare::TableDifference* diff)
+                                                    const tablecompare::TableDifference* diff,
+                                                    const QSet<int>& unimportantColumns)
 {
     if (!detailPane || !detailTree || !detailTitleLabel) return;
     const int activeRows = gridMode && gridView ? gridView->rowCount() : model->rowCount();
@@ -346,20 +355,24 @@ void TableEditAndExportController::updateCellDetail(QWidget* detailPane,
         detailTitleLabel->setText(text("单元格详情：未选中行"));
         return;
     }
+    const QString kindTitle = diff->isMinor
+        ? text("修改（次要）")
+        : tablecompare::differenceKindName(diff->kind);
     detailTitleLabel->setText(text("单元格详情 · %1 · 左侧行 %2 / 右侧行 %3 · 键 %4")
-                                  .arg(tablecompare::differenceKindName(diff->kind))
+                                  .arg(kindTitle)
                                   .arg(rowText(diff->rowA)).arg(rowText(diff->rowB))
                                   .arg(diff->key.isEmpty() ? text("-") : diff->key));
     const QStringList& headers = model->headers();
     const bool dark = apptheme::isAppDarkPalette();
     const QColor diffTint = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
+    const QColor minorTint = apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, dark);
     const QVector<int>& cols = !diff->changedColumns.isEmpty() ? diff->changedColumns : diff->fieldPreviewColumns;
     if (cols.isEmpty()) {
         auto* item = new QTreeWidgetItem(detailTree);
         item->setText(0, text("整行"));
         item->setText(1, diff->previewA.isEmpty() ? text("<无>") : diff->previewA);
         item->setText(2, diff->previewB.isEmpty() ? text("<无>") : diff->previewB);
-        item->setText(3, tablecompare::differenceKindName(diff->kind));
+        item->setText(3, kindTitle);
         item->setData(0, Qt::UserRole, -1);
     } else {
         for (int col : cols) {
@@ -370,6 +383,7 @@ void TableEditAndExportController::updateCellDetail(QWidget* detailPane,
                 : (pos >= 0 && pos < diff->fieldPreviewsA.size() ? diff->fieldPreviewsA.at(pos) : QString(QChar(0x2026)));
             const QString valB = !hasB ? text("<缺失>")
                 : (pos >= 0 && pos < diff->fieldPreviewsB.size() ? diff->fieldPreviewsB.at(pos) : QString(QChar(0x2026)));
+            const bool colUnimportant = unimportantColumns.contains(col);
             QString note;
             if (!hasA && hasB) note = text("仅右侧存在");
             else if (hasA && !hasB) note = text("仅左侧存在");
@@ -382,6 +396,7 @@ void TableEditAndExportController::updateCellDetail(QWidget* detailPane,
                     ? text("数值差 %1%2").arg(numB - numA >= 0.0 ? QStringLiteral("+") : QString()).arg(QString::number(numB - numA, 'g', 10))
                     : text("内容不同");
             }
+            if (colUnimportant) note += text("（不重要列）");
             auto* item = new QTreeWidgetItem(detailTree);
             item->setText(0, columnLabel(col, headers));
             item->setText(1, valA);
@@ -389,8 +404,9 @@ void TableEditAndExportController::updateCellDetail(QWidget* detailPane,
             item->setText(3, note);
             item->setData(0, Qt::UserRole, col);
             if (diff->changedColumns.contains(col)) {
-                item->setBackground(1, diffTint);
-                item->setBackground(2, diffTint);
+                const QColor tint = (colUnimportant || diff->isMinor) ? minorTint : diffTint;
+                item->setBackground(1, tint);
+                item->setBackground(2, tint);
             }
         }
     }
@@ -443,6 +459,15 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
             ignoreAct->setChecked(ignoredOk && ignored.contains(column));
             QObject::connect(ignoreAct, &QAction::triggered, parent, [column, cb](bool checked) {
                 if (cb.setIgnored && cb.setIgnored(column, checked) && cb.scheduleCompare) cb.scheduleCompare();
+            });
+            QSet<int> unimportant;
+            const bool unimportantOk = sheets->parseUnimportantColumns(opts.unimportantColumnsEdit, {}, &unimportant, &err);
+            QAction* unimportantAct = menu.addAction(text("设为不重要列"));
+            unimportantAct->setCheckable(true);
+            unimportantAct->setEnabled(unimportantOk);
+            unimportantAct->setChecked(unimportantOk && unimportant.contains(column));
+            QObject::connect(unimportantAct, &QAction::triggered, parent, [column, cb](bool checked) {
+                if (cb.setUnimportant && cb.setUnimportant(column, checked) && cb.scheduleCompare) cb.scheduleCompare();
             });
             QMenu* typeMenu = menu.addMenu(text("列数据类型"));
             auto* group = new QActionGroup(typeMenu);
@@ -501,6 +526,52 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
     menu.exec(globalPos);
 }
 
+void TableEditAndExportController::showDetailContextMenu(QWidget* parent,
+                                                         QTreeWidget* detailTree,
+                                                         const QPoint& pos,
+                                                         bool busy,
+                                                         bool leftEditable,
+                                                         bool rightEditable,
+                                                         const QSet<int>& unimportantColumns,
+                                                         const DetailMenuCallbacks& cb)
+{
+    QTreeWidgetItem* item = detailTree ? detailTree->itemAt(pos) : nullptr;
+    if (!item) return;
+    const int colIndex = item->data(0, Qt::UserRole).toInt();
+    QMenu menu(parent);
+    QAction* copyL = menu.addAction(text("复制左侧值"));
+    QAction* copyR = menu.addAction(text("复制右侧值"));
+    QAction* copyRow = menu.addAction(text("复制该列对比"));
+    QAction *editL = nullptr, *editR = nullptr, *syncLtoR = nullptr, *syncRtoL = nullptr;
+    QAction *unimpCol = nullptr, *ignoreCol = nullptr;
+    const bool isUnimp = colIndex >= 0 && unimportantColumns.contains(colIndex);
+    if (colIndex >= 0) {
+        menu.addSeparator();
+        editL = menu.addAction(text("编辑左侧单元格...")); editL->setEnabled(!busy && leftEditable);
+        editR = menu.addAction(text("编辑右侧单元格...")); editR->setEnabled(!busy && rightEditable);
+        syncLtoR = menu.addAction(text("用左侧值覆写右侧单元格")); syncLtoR->setEnabled(!busy && rightEditable);
+        syncRtoL = menu.addAction(text("用右侧值覆写左侧单元格")); syncRtoL->setEnabled(!busy && leftEditable);
+        menu.addSeparator();
+        unimpCol = menu.addAction(isUnimp
+            ? text("取消不重要列 (%1) 并重比").arg(item->text(0))
+            : text("设为不重要列 (%1) 并重比").arg(item->text(0)));
+        unimpCol->setEnabled(!busy);
+        ignoreCol = menu.addAction(text("忽略此列 (%1) 并重比").arg(item->text(0)));
+        ignoreCol->setEnabled(!busy);
+    }
+    QAction* picked = menu.exec(detailTree->viewport()->mapToGlobal(pos));
+    if (!picked) return;
+    if (picked == copyL) QApplication::clipboard()->setText(item->text(1));
+    else if (picked == copyR) QApplication::clipboard()->setText(item->text(2));
+    else if (picked == copyRow) QApplication::clipboard()->setText(text("%1\t%2\t%3\t%4").arg(item->text(0), item->text(1), item->text(2), item->text(3)));
+    else if (picked == editL && cb.editCell) cb.editCell(item, false);
+    else if (picked == editR && cb.editCell) cb.editCell(item, true);
+    else if (picked == syncLtoR && cb.copyCell) cb.copyCell(item, true);
+    else if (picked == syncRtoL && cb.copyCell) cb.copyCell(item, false);
+    else if (picked == unimpCol && cb.setUnimportant) cb.setUnimportant(colIndex, !isUnimp);
+    else if (picked == ignoreCol && cb.ignoreColumn) cb.ignoreColumn(colIndex);
+}
+
 void TableEditAndExportController::exportReport(QWidget* parent, const WriteContext& ctx, QString* statusOut)
 {
     if (!ctx.result.ok) return;
@@ -547,7 +618,9 @@ bool TableEditAndExportController::exportPdfReport(const WriteContext& ctx, cons
     return printbus::exportPdf(job, path, error);
 }
 
-QJsonObject TableEditAndExportController::buildSessionState(const TableSheetCoordinator::OptionsControls& c, bool gridMode)
+QJsonObject TableEditAndExportController::buildSessionState(const TableSheetCoordinator::OptionsControls& c,
+                                                            bool gridMode,
+                                                            bool ignoreMinor)
 {
     const int canonicalKey = c.keyColumnSpin->value() > 0 ? (c.keyColumnSpin->value() - 1) : -1;
     QJsonObject state{
@@ -562,11 +635,14 @@ QJsonObject TableEditAndExportController::buildSessionState(const TableSheetCoor
         {QStringLiteral("tableIgnoreWhitespace"), c.whitespaceCheck->isChecked()},
         {QStringLiteral("tableIgnoreCase"), c.caseCheck->isChecked()},
         {QStringLiteral("tableIgnoredColumns"), TableSheetCoordinator::shiftColumnListText(c.ignoredColumnsEdit->text(), -1)},
+        {QStringLiteral("tableUnimportantColumns"), c.unimportantColumnsEdit ? TableSheetCoordinator::shiftColumnListText(c.unimportantColumnsEdit->text(), -1) : QString()},
+        {QStringLiteral("tableIgnoreMinorDifferences"), ignoreMinor},
         {QStringLiteral("tableColumnMapping"), c.columnMappingEdit->text()},
         {QStringLiteral("tableColumnRules"), c.columnRulesEdit->text()},
         {QStringLiteral("tableNumericTolerance"), c.numericToleranceSpin->value()},
         {QStringLiteral("tableDateTimeTolerance"), c.dateTimeToleranceSpin->value()},
         {QStringLiteral("tableExternalSort"), c.sortCheck->isChecked()},
+        {QStringLiteral("tableAlignUnsortedRows"), c.alignUnsortedCheck ? c.alignUnsortedCheck->isChecked() : false},
         {QStringLiteral("tableSortMemoryMb"), c.sortMemorySpin->value()},
         {QStringLiteral("tableSortTemporaryDirectory"), c.sortTemporaryEdit->text()},
         {QStringLiteral("tableLookahead"), c.lookaheadSpin->value()},
@@ -586,7 +662,8 @@ void TableEditAndExportController::restoreSessionState(const TableSheetCoordinat
                                                        const QJsonObject& state,
                                                        QWidget* fixedWidthsEdit,
                                                        QWidget* autoDetectWidthsBtn,
-                                                       bool* gridModeOut)
+                                                       bool* gridModeOut,
+                                                       bool* ignoreMinorOut)
 {
     c.leftEdit->setText(state.value(QStringLiteral("tableLeftPath")).toString());
     c.rightEdit->setText(state.value(QStringLiteral("tableRightPath")).toString());
@@ -605,11 +682,15 @@ void TableEditAndExportController::restoreSessionState(const TableSheetCoordinat
     c.whitespaceCheck->setChecked(state.value(QStringLiteral("tableIgnoreWhitespace")).toBool());
     c.caseCheck->setChecked(state.value(QStringLiteral("tableIgnoreCase")).toBool());
     c.ignoredColumnsEdit->setText(TableSheetCoordinator::shiftColumnListText(state.value(QStringLiteral("tableIgnoredColumns")).toString(), +1));
+    if (c.unimportantColumnsEdit) {
+        c.unimportantColumnsEdit->setText(TableSheetCoordinator::shiftColumnListText(state.value(QStringLiteral("tableUnimportantColumns")).toString(), +1));
+    }
     if (state.contains(QStringLiteral("tableColumnMapping"))) c.columnMappingEdit->setText(state.value(QStringLiteral("tableColumnMapping")).toString());
     if (state.contains(QStringLiteral("tableColumnRules"))) c.columnRulesEdit->setText(state.value(QStringLiteral("tableColumnRules")).toString());
     c.numericToleranceSpin->setValue(state.value(QStringLiteral("tableNumericTolerance")).toDouble());
     c.dateTimeToleranceSpin->setValue(state.value(QStringLiteral("tableDateTimeTolerance")).toInt());
     c.sortCheck->setChecked(state.value(QStringLiteral("tableExternalSort")).toBool());
+    if (c.alignUnsortedCheck) c.alignUnsortedCheck->setChecked(state.value(QStringLiteral("tableAlignUnsortedRows")).toBool());
     c.sortMemorySpin->setValue(state.value(QStringLiteral("tableSortMemoryMb")).toInt(64));
     c.sortTemporaryEdit->setText(state.value(QStringLiteral("tableSortTemporaryDirectory")).toString());
     c.lookaheadSpin->setValue(state.value(QStringLiteral("tableLookahead")).toInt(16));
@@ -619,4 +700,5 @@ void TableEditAndExportController::restoreSessionState(const TableSheetCoordinat
     c.mergeModeCombo->setCurrentIndex(qBound(0, state.value(QStringLiteral("tableMergeMode")).toInt(1), 1));
     c.formulaModeCombo->setCurrentIndex(qBound(0, state.value(QStringLiteral("tableFormulaMode")).toInt(0), 1));
     if (gridModeOut) *gridModeOut = (state.value(QStringLiteral("tableViewMode")).toString() != QLatin1String("summary"));
+    if (ignoreMinorOut) *ignoreMinorOut = state.value(QStringLiteral("tableIgnoreMinorDifferences")).toBool(false);
 }

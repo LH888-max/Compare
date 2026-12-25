@@ -36,6 +36,11 @@ const tablecompare::TableDifference* TableGridDataset::rowAt(int visualRow) cons
     return (ref.index >= 0 && ref.index < list.size()) ? &list.at(ref.index) : nullptr;
 }
 
+bool TableGridDataset::isEffectiveEqual(const tablecompare::TableDifference& diff) const
+{
+    return diff.kind == tablecompare::Equal || (ignoreMinorDifferences && diff.isMinor);
+}
+
 int TableGridDataset::physicalColumn(int logicalCol, bool rightSide) const
 {
     if (logicalCol < 0) return -1;
@@ -77,6 +82,8 @@ QString TableGridDataset::headerFor(int logicalCol, bool rightSide) const
     }
     if (ignoredColumns.contains(logicalCol)) {
         base += text(" [忽略]");
+    } else if (unimportantColumns.contains(logicalCol)) {
+        base += text(" [次要]");
     }
     return base;
 }
@@ -130,8 +137,24 @@ bool TableGridDataset::isSideCellEditable(const tablecompare::TableDifference& d
 int TableGridDataset::totalRowsForMode() const
 {
     int total = 0;
-    if (filter == 0 || filter == 1) total += differences.size();
-    if (filter == 0 || filter == 2) total += equalRows.size();
+    if (filter == 0) {
+        return differences.size() + equalRows.size();
+    }
+    if (filter == 1) {
+        if (!ignoreMinorDifferences) return differences.size();
+        for (const auto& d : differences) {
+            if (!d.isMinor) ++total;
+        }
+        return total;
+    }
+    if (filter == 2) {
+        total = equalRows.size();
+        if (ignoreMinorDifferences) {
+            for (const auto& d : differences) {
+                if (d.isMinor) ++total;
+            }
+        }
+    }
     return total;
 }
 
@@ -156,11 +179,14 @@ void TableGridDataset::rebuildRows()
         return false;
     };
 
-    if (filter == 0 || filter == 1) {
-        for (int i = 0; i < differences.size(); ++i) {
-            if (matches(differences.at(i))) {
-                rows.append({false, i});
-            }
+    for (int i = 0; i < differences.size(); ++i) {
+        const auto& diff = differences.at(i);
+        const bool treatedEqual = ignoreMinorDifferences && diff.isMinor;
+        const bool keep = (filter == 0)
+            || (filter == 1 && !treatedEqual)
+            || (filter == 2 && treatedEqual);
+        if (keep && matches(diff)) {
+            rows.append({false, i});
         }
     }
     if (filter == 0 || filter == 2) {
@@ -223,12 +249,25 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
     const int dataCol = col - 1;
     const quint64 sideRow = rightSide_ ? diff->rowB : diff->rowA;
     const bool isMissingSide = (sideRow == 0);
-    const bool isEqual = (diff->kind == tablecompare::Equal);
+    const bool isEqual = dataset_->isEffectiveEqual(*diff);
     const bool isIgnored = (dataCol >= 0 && dataset_->ignoredColumns.contains(dataCol));
-    const bool isChangedCell = (dataCol >= 0 && !isEqual && diff->changedColumns.contains(dataCol));
+    const bool isUnimportantCol = (dataCol >= 0 && !isIgnored
+        && dataset_->unimportantColumns.contains(dataCol));
+    const bool isChangedCell = (dataCol >= 0 && diff->kind != tablecompare::Equal
+        && diff->changedColumns.contains(dataCol));
+    const bool isMinorCell = !dataset_->ignoreMinorDifferences && diff->kind == tablecompare::Modified
+        && ((col == 0 && diff->isMinor)
+            || (dataCol >= 0 && isChangedCell && (isUnimportantCol || diff->isMinor)));
+    const bool isImportantChangedCell = isChangedCell && !isUnimportantCol && !diff->isMinor;
 
     if (role == Qt::UserRole + 1) {
         return !isEqual;
+    }
+    if (role == MinorDiffRole) {
+        return isMinorCell;
+    }
+    if (role == UnimportantColumnRole) {
+        return isUnimportantCol;
     }
     if (role == Qt::BackgroundRole) {
         const bool dark = apptheme::isAppDarkPalette();
@@ -242,6 +281,9 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
         if (col == 0) {
             if (isEqual) {
                 return QVariant();
+            }
+            if (diff->isMinor) {
+                return apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, dark);
             }
             if (diff->kind == tablecompare::HeaderDifferent) {
                 return apptheme::blendOver(QColor(tk.warning.red(), tk.warning.green(), tk.warning.blue(), dark ? 64 : 40), tk.surface);
@@ -260,6 +302,11 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
                 : QVariant();
         }
         if (isChangedCell) {
+            if (isUnimportantCol || diff->isMinor) {
+                return dataset_->ignoreMinorDifferences
+                    ? QVariant()
+                    : apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, dark);
+            }
             return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
         }
         return QVariant();
@@ -282,9 +329,9 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
         }
         const bool isNullCell = dataCol >= 0 && !isMissingSide && dataset_->highlightNullToken
             && dataset_->cellValue(*diff, dataCol, rightSide_) == sqlitecompare::nullDisplayToken();
-        if (isChangedCell || isNullCell) {
+        if (isImportantChangedCell || isNullCell) {
             QFont font;
-            if (isChangedCell) font.setBold(true);
+            if (isImportantChangedCell) font.setBold(true);
             if (isNullCell) font.setItalic(true);
             return font;
         }
@@ -305,8 +352,11 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
     }
     if (role == Qt::ToolTipRole) {
         if (col == 0) {
+            const QString kindName = diff->isMinor
+                ? text("修改（次要）")
+                : tablecompare::differenceKindName(diff->kind);
             return text("%1 · 左侧行 %2 / 右侧行 %3")
-                .arg(tablecompare::differenceKindName(diff->kind),
+                .arg(kindName,
                      rowText(diff->rowA),
                      rowText(diff->rowB));
         }

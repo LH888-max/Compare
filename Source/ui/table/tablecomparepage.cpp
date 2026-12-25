@@ -100,6 +100,7 @@ void TableComparePage::wireSignals()
     filterGroup->addButton(ui_.differencesButton, 1);
     filterGroup->addButton(ui_.sameButton, 2);
     connect(filterGroup, &QButtonGroup::idClicked, this, &TableComparePage::applyFilter);
+    if (ui_.ignoreMinorButton) connect(ui_.ignoreMinorButton, &QToolButton::toggled, this, &TableComparePage::setIgnoreMinorDifferences);
 
     auto* viewGroup = new QButtonGroup(this);
     viewGroup->setExclusive(true);
@@ -148,8 +149,8 @@ void TableComparePage::wireSignals()
     connect(ui_.keyColumnSpin, qOverload<int>(&QSpinBox::valueChanged), this, [this]() { updateSortControls(); notifyInputsChanged(); });
     connect(ui_.additionalKeyColumnsEdit, &QLineEdit::textChanged, this, [this]() { updateSortControls(); notifyInputsChanged(); });
     connect(ui_.sortCheck, &QCheckBox::toggled, this, [this]() { updateSortControls(); notifyInputsChanged(); });
-    for (QLineEdit* edit : {ui_.leftEdit, ui_.rightEdit, ui_.ignoredColumnsEdit, ui_.columnMappingEdit, ui_.columnRulesEdit, ui_.sortTemporaryEdit}) {
-        connect(edit, &QLineEdit::textChanged, this, &TableComparePage::notifyInputsChanged);
+    for (QLineEdit* edit : {ui_.leftEdit, ui_.rightEdit, ui_.ignoredColumnsEdit, ui_.unimportantColumnsEdit, ui_.columnMappingEdit, ui_.columnRulesEdit, ui_.sortTemporaryEdit}) {
+        if (edit) connect(edit, &QLineEdit::textChanged, this, &TableComparePage::notifyInputsChanged);
     }
     for (QLineEdit* edit : {ui_.leftEdit, ui_.rightEdit}) {
         connect(edit, &QLineEdit::returnPressed, this, [this]() {
@@ -157,8 +158,8 @@ void TableComparePage::wireSignals()
             if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
         });
     }
-    for (QCheckBox* check : {ui_.alignColumnsCheck, ui_.whitespaceCheck, ui_.caseCheck}) {
-        connect(check, &QCheckBox::toggled, this, [recompareIfLoaded](bool) { recompareIfLoaded(); });
+    for (QCheckBox* check : {ui_.alignColumnsCheck, ui_.whitespaceCheck, ui_.caseCheck, ui_.alignUnsortedCheck}) {
+        if (check) connect(check, &QCheckBox::toggled, this, [recompareIfLoaded](bool) { recompareIfLoaded(); });
     }
     connect(ui_.stopAtMaxCheck, &QCheckBox::toggled, this, &TableComparePage::notifyInputsChanged);
     connect(ui_.delimiterCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, recompareIfLoaded](int) {
@@ -238,6 +239,7 @@ void TableComparePage::wireSignals()
     connect(ui_.gridView, &TableGridView::copyCellRequested, this, &TableComparePage::copyGridCell);
     connect(ui_.gridView, &TableGridView::copyRowRequested, this, &TableComparePage::copyGridRow);
     connect(ui_.gridView, &TableGridView::ignoreColumnRequested, this, [this](int col) { ignoreDataColumn(col, true); });
+    connect(ui_.gridView, &TableGridView::toggleUnimportantColumnRequested, this, [this](int col, bool u) { setDataColumnUnimportant(col, u, true); });
     connect(ui_.gridView, &TableGridView::headerMenuRequested, this, &TableComparePage::showColumnsMenu);
     connect(ui_.detailTree, &QTreeWidget::customContextMenuRequested, this, &TableComparePage::showDetailContextMenu);
     connect(ui_.detailTree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int col) {
@@ -351,17 +353,18 @@ void TableComparePage::browseTempDir()
 
 QJsonObject TableComparePage::sessionState() const
 {
-    return TableEditAndExportController::buildSessionState(ui_.toOptionsControls(), gridMode_);
+    return TableEditAndExportController::buildSessionState(ui_.toOptionsControls(), gridMode_, ignoreMinorDifferences_);
 }
 
 bool TableComparePage::restoreState(const QJsonObject& state, QString* error)
 {
     if (busy()) { if (error) *error = text("表格任务仍在运行，请等待结束后再恢复会话。"); return false; }
     restoring_ = true;
-    bool nextGrid = true;
-    TableEditAndExportController::restoreSessionState(ui_.toOptionsControls(), state, ui_.fixedWidthsEdit, ui_.autoDetectWidthsBtn, &nextGrid);
+    bool nextGrid = true, nextIgnoreMinor = false;
+    TableEditAndExportController::restoreSessionState(ui_.toOptionsControls(), state, ui_.fixedWidthsEdit, ui_.autoDetectWidthsBtn, &nextGrid, &nextIgnoreMinor);
     sheets_->setUserTouchedHeader(true);
     setViewMode(nextGrid);
+    setIgnoreMinorDifferences(nextIgnoreMinor);
     updateSortControls();
     refreshXlsxSheets();
     const QString savedLeft = state.value(QStringLiteral("tableLeftSheet")).toString();
@@ -379,6 +382,7 @@ void TableComparePage::updateSortControls()
     if (!hasKey && ui_.sortCheck->isChecked()) ui_.sortCheck->setChecked(false);
     const bool en = !busy() && hasKey && ui_.sortCheck->isChecked();
     ui_.sortCheck->setEnabled(!busy() && hasKey);
+    if (ui_.alignUnsortedCheck) ui_.alignUnsortedCheck->setEnabled(!busy() && !hasKey);
     ui_.sortMemorySpin->setEnabled(en);
     ui_.sortTemporaryEdit->setEnabled(en);
     ui_.sortTemporaryButton->setEnabled(en);
@@ -545,6 +549,7 @@ void TableComparePage::comparisonCompleted(const tablecompare::TableCompareResul
     const auto ctx = writeContext();
     ui_.gridView->setResults(diffs, eqRows, lastResult_.headerA, lastResult_.headerB,
                              lastResult_.rightColumnOrder, lastOptions_.ignoredColumns,
+                             lastOptions_.unimportantColumns,
                              editor_->isSideEditable(ctx, false), editor_->isSideEditable(ctx, true));
     ui_.gridView->setHighlightNullToken(sqlitecompare::isSqlitePath(lastLeftPath_) || sqlitecompare::isSqlitePath(lastRightPath_));
     ui_.gridView->setEditHint(tableui::editHintText(lastLeftPath_, lastRightPath_,
@@ -567,6 +572,7 @@ void TableComparePage::comparisonCompleted(const tablecompare::TableCompareResul
     if (result.equal) ui_.statusLabel->setText(text("表格比较完成：内容相同（共 %1 行相同）。").arg(result.equalRowsFound));
     else if (result.maxDifferencesReached && lastOptions_.stopAfterMaxDifferences) ui_.statusLabel->setText(text("表格比较提前停止：已保留前 %1 处差异。").arg(result.differences.size()));
     else if (result.maxDifferencesReached) ui_.statusLabel->setText(text("表格比较完成：共 %1 处差异，已保留前 %2 处。").arg(result.progress.differencesFound).arg(result.differences.size()));
+    else if (result.minorDifferencesFound > 0) ui_.statusLabel->setText(text("表格比较完成：共 %1 处差异（含 %2 处次要差异），%3 行相同。").arg(result.progress.differencesFound).arg(result.minorDifferencesFound).arg(result.equalRowsFound));
     else ui_.statusLabel->setText(text("表格比较完成：共 %1 处差异，%2 行相同。").arg(result.progress.differencesFound).arg(result.equalRowsFound));
 }
 
@@ -764,6 +770,26 @@ bool TableComparePage::setDataColumnIgnored(int col, bool ignored, bool recompar
     if (recompareNow && canRecompare() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
     return true;
 }
+bool TableComparePage::setDataColumnUnimportant(int col, bool unimportant, bool recompareNow)
+{
+    QString err;
+    if (busy() || !sheets_->setDataColumnUnimportant(ui_.toOptionsControls(), col, unimportant, &err)) { if (!err.isEmpty()) ui_.statusLabel->setText(err); return false; }
+    if (recompareNow && canRecompare() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
+    return true;
+}
+void TableComparePage::setIgnoreMinorDifferences(bool ignore)
+{
+    if (ignoreMinorDifferences_ == ignore) return;
+    ignoreMinorDifferences_ = ignore;
+    if (ui_.ignoreMinorButton && ui_.ignoreMinorButton->isChecked() != ignore) { const QSignalBlocker b(ui_.ignoreMinorButton); ui_.ignoreMinorButton->setChecked(ignore); }
+    ui_.table->setSortingEnabled(false); ui_.pairedResults->rightView()->setSortingEnabled(false);
+    model_->setIgnoreMinorDifferences(ignore);
+    ui_.table->setSortingEnabled(true); ui_.pairedResults->rightView()->setSortingEnabled(true);
+    ui_.gridView->setIgnoreMinorDifferences(ignore);
+    ui_.pairedResults->refreshNavigation();
+    tableui::syncNavigationBar(ui_.gridView, ui_.pairedResults, gridMode_, lastResult_.progress.differencesFound, lastResult_.ok);
+    updateFilterCount(); updateCellDetail(); notifyInputsChanged();
+}
 bool TableComparePage::setPrimaryKeyColumn(int col, bool recompareNow)
 {
     QString err;
@@ -808,7 +834,7 @@ void TableComparePage::updateCellDetail()
     TableEditAndExportController::updateCellDetail(
         ui_.detailPane, ui_.detailTitleLabel, ui_.detailTree, ui_.contentSplitter,
         ui_.detailButton && ui_.detailButton->isChecked(), gridMode_, ui_.gridView, model_,
-        activeDifferenceAtCurrentRow());
+        activeDifferenceAtCurrentRow(), lastOptions_.unimportantColumns);
 }
 
 void TableComparePage::showColumnsMenu(const QPoint& globalPos, bool rightPane, int dataColumn)
@@ -817,6 +843,7 @@ void TableComparePage::showColumnsMenu(const QPoint& globalPos, bool rightPane, 
     cb.setPrimaryKey = [this](int c) { return setPrimaryKeyColumn(c, false); };
     cb.setAdditionalKey = [this](int c, bool en) { return setAdditionalKeyColumn(c, en, false); };
     cb.setIgnored = [this](int c, bool ig) { return setDataColumnIgnored(c, ig, false); };
+    cb.setUnimportant = [this](int c, bool u) { return setDataColumnUnimportant(c, u, false); };
     cb.setRuleType = [this](int c, int k) { return setColumnRuleType(c, k, false); };
     cb.resetLayout = [this]() { resetColumnLayout(); };
     cb.scheduleCompare = [this]() {
@@ -831,34 +858,16 @@ void TableComparePage::showColumnsMenu(const QPoint& globalPos, bool rightPane, 
 
 void TableComparePage::showDetailContextMenu(const QPoint& pos)
 {
-    QTreeWidgetItem* item = ui_.detailTree ? ui_.detailTree->itemAt(pos) : nullptr;
-    if (!item) return;
-    const int colIndex = item->data(0, Qt::UserRole).toInt();
     const auto ctx = writeContext();
-    QMenu menu(this);
-    QAction* copyL = menu.addAction(text("复制左侧值"));
-    QAction* copyR = menu.addAction(text("复制右侧值"));
-    QAction* copyRow = menu.addAction(text("复制该列对比"));
-    QAction *editL = nullptr, *editR = nullptr, *syncLtoR = nullptr, *syncRtoL = nullptr, *ignoreCol = nullptr;
-    if (colIndex >= 0) {
-        menu.addSeparator();
-        editL = menu.addAction(text("编辑左侧单元格...")); editL->setEnabled(!busy() && editor_->isSideEditable(ctx, false));
-        editR = menu.addAction(text("编辑右侧单元格...")); editR->setEnabled(!busy() && editor_->isSideEditable(ctx, true));
-        syncLtoR = menu.addAction(text("用左侧值覆写右侧单元格")); syncLtoR->setEnabled(!busy() && editor_->isSideEditable(ctx, true));
-        syncRtoL = menu.addAction(text("用右侧值覆写左侧单元格")); syncRtoL->setEnabled(!busy() && editor_->isSideEditable(ctx, false));
-        menu.addSeparator();
-        ignoreCol = menu.addAction(text("忽略此列 (%1) 并重比").arg(item->text(0))); ignoreCol->setEnabled(!busy());
-    }
-    QAction* picked = menu.exec(ui_.detailTree->viewport()->mapToGlobal(pos));
-    if (!picked) return;
-    if (picked == copyL) QApplication::clipboard()->setText(item->text(1));
-    else if (picked == copyR) QApplication::clipboard()->setText(item->text(2));
-    else if (picked == copyRow) QApplication::clipboard()->setText(text("%1\t%2\t%3\t%4").arg(item->text(0), item->text(1), item->text(2), item->text(3)));
-    else if (picked == editL) editDetailCell(item, false);
-    else if (picked == editR) editDetailCell(item, true);
-    else if (picked == syncLtoR) copyDetailCell(item, true);
-    else if (picked == syncRtoL) copyDetailCell(item, false);
-    else if (picked == ignoreCol) ignoreDataColumn(colIndex, true);
+    TableEditAndExportController::DetailMenuCallbacks cb;
+    cb.editCell = [this](QTreeWidgetItem* it, bool r) { editDetailCell(it, r); };
+    cb.copyCell = [this](QTreeWidgetItem* it, bool lr) { copyDetailCell(it, lr); };
+    cb.ignoreColumn = [this](int col) { ignoreDataColumn(col, true); };
+    cb.setUnimportant = [this](int col, bool u) { setDataColumnUnimportant(col, u, true); };
+    TableEditAndExportController::showDetailContextMenu(
+        this, ui_.detailTree, pos, busy(),
+        editor_->isSideEditable(ctx, false), editor_->isSideEditable(ctx, true),
+        lastOptions_.unimportantColumns, cb);
 }
 
 void TableComparePage::editDetailCell(QTreeWidgetItem* item, bool rightSide)

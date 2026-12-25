@@ -52,11 +52,13 @@ struct TableControls {
     QCheckBox* whitespaceCheck = nullptr;
     QCheckBox* caseCheck = nullptr;
     QLineEdit* ignoredColumnsEdit = nullptr;
+    QLineEdit* unimportantColumnsEdit = nullptr;
     QLineEdit* columnMappingEdit = nullptr;
     QLineEdit* columnRulesEdit = nullptr;
     QDoubleSpinBox* numericToleranceSpin = nullptr;
     QSpinBox* dateTimeToleranceSpin = nullptr;
     QCheckBox* sortCheck = nullptr;
+    QCheckBox* alignUnsortedCheck = nullptr;
     QSpinBox* sortMemorySpin = nullptr;
     QLineEdit* sortTemporaryEdit = nullptr;
     QPushButton* sortTemporaryButton = nullptr;
@@ -72,6 +74,7 @@ struct TableControls {
     QToolButton* allButton = nullptr;
     QToolButton* differencesButton = nullptr;
     QToolButton* sameButton = nullptr;
+    QToolButton* ignoreMinorButton = nullptr;
     QToolButton* advancedButton = nullptr;
     QToolButton* formatButton = nullptr;
     QToolButton* swapButton = nullptr;

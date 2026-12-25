@@ -603,6 +603,25 @@ bool isIgnoredColumn(int column, const TableCompareOptions& options)
     return options.ignoredColumns.contains(column);
 }
 
+bool isUnimportantColumn(int column, const TableCompareOptions& options)
+{
+    return !options.ignoredColumns.contains(column)
+        && options.unimportantColumns.contains(column);
+}
+
+bool isMinorDifference(const QVector<int>& changedCols, const TableCompareOptions& options)
+{
+    if (changedCols.isEmpty() || options.unimportantColumns.isEmpty()) {
+        return false;
+    }
+    for (int col : changedCols) {
+        if (!isUnimportantColumn(col, options)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool fieldsEqual(const QVector<QByteArray>& left,
                  const QVector<QByteArray>& right,
                  const TableCompareOptions& options)

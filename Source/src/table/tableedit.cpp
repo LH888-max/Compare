@@ -24,9 +24,14 @@ bool parseCsvFileWithEncoding(const QString& filePath,
         return false;
     }
     const QString lower = filePath.toLower();
-    if (lower.endsWith(QLatin1String(".xlsx")) || lower.endsWith(QLatin1String(".html"))
-        || lower.endsWith(QLatin1String(".htm"))) {
-        if (error) *error = text("当前仅支持直接读写 CSV / TSV / 文本分隔表格文件，XLSX 请走工作簿写回通道，HTML 请先导出再编辑。");
+    if (lower.endsWith(QLatin1String(".xlsx")) || lower.endsWith(QLatin1String(".xlsm"))
+        || lower.endsWith(QLatin1String(".xls")) || lower.endsWith(QLatin1String(".ods"))
+        || lower.endsWith(QLatin1String(".html")) || lower.endsWith(QLatin1String(".htm"))) {
+        if (error) {
+            *error = lower.endsWith(QLatin1String(".xls"))
+                ? text("XLS（BIFF8）工作簿为只读格式，不支持原位写回；请另存为 XLSX 或 CSV 后再编辑。")
+                : text("当前仅支持直接读写 CSV / TSV / 文本分隔表格文件，XLSX 请走工作簿写回通道，HTML 请先导出再编辑。");
+        }
         return false;
     }
     const QFileInfo info(filePath);

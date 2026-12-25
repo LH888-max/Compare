@@ -45,6 +45,7 @@ public:
     void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override;
 
     void setFilter(int filter);
+    void setIgnoreMinorDifferences(bool ignore);
     void setSearchText(const QString& query);
     int totalRowsForMode() const;
     const tablecompare::TableDifference* differenceAtRow(int row) const;
@@ -65,6 +66,7 @@ private:
     QStringList headers_;
     QVector<Entry> rows_;
     int filter_;
+    bool ignoreMinor_;
     QString searchText_;
     int sortColumn_;
     Qt::SortOrder sortOrder_;

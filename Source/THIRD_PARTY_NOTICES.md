@@ -121,3 +121,13 @@
 - 用途：TAR / TAR.GZ / TAR.BZ2 / TAR.XZ / 7z / RAR / GZ 跨格式只读流式归档对比、安全提取与 TAR/TAR.GZ 写入
 
 许可证原文：源码包内为 `src/third_party/libarchive/LICENSE`、`deps/bzip2/LICENSE`、`deps/xz/COPYING.0BSD`；运行包内为 `licenses/libarchive-BSD-2-Clause.txt`、`licenses/bzip2-LICENSE.txt`、`licenses/xz-0BSD.txt`。
+
+## libxls (`v1.6.4`)
+
+- 来源：[libxls/libxls](https://github.com/libxls/libxls)，发布标签 `v1.6.4`（提交 `34c7cc6da1c005c1385992c73529546b66838c78`）
+- 许可证：BSD-2-Clause License
+- 链接方式：纯源码静态编入（`bfc_libxls`，仅链接至 `bfc_infrastructure`，零 `libiconv` 与零外部 DLL 依赖）
+- 用途：读取旧版 Excel `.xls`（BIFF5/BIFF8）多工作表、日期序列号/数字格式、合并单元格与 CP936/UTF-16LE 文本，提供只读表格对比
+- 本项目修改：新增 `config.h` 与 `src/win_codepage.c` 以使用 Win32 `MultiByteToWideChar`/`WideCharToMultiByte` 原生转码替代 `libiconv`，并在 `xls_makeTable` 增加单工作表 1,000,000 单元格安全上限守卫以防畸形文件内存爆仓
+
+许可证原文：源码包内为 `src/third_party/libxls/LICENSE`，运行包内为 `licenses/libxls-BSD-2-Clause.txt`。

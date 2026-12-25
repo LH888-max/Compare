@@ -407,6 +407,7 @@ bool TableSheetCoordinator::parseIgnoredColumns(const QLineEdit* ignoredColumnsE
                                                 QString* error) const
 {
     columns->clear();
+    if (!ignoredColumnsEdit) return true;
     QString input = ignoredColumnsEdit->text().trimmed();
     input.replace(QLatin1Char(';'), QLatin1Char(','));
     input.replace(QLatin1Char(' '), QLatin1Char(','));
@@ -416,11 +417,39 @@ bool TableSheetCoordinator::parseIgnoredColumns(const QLineEdit* ignoredColumnsE
         const int colOne = v.toInt(&ok);
         const int colZero = colOne - 1;
         if (!ok || colOne < 1 || colOne > 4096 || columns->contains(colZero)) {
-            *error = text("忽略列必须是 1 到 4096 之间且不重复的列编号（从 1 开始），以逗号分隔。");
+            if (error) *error = text("忽略列必须是 1 到 4096 之间且不重复的列编号（从 1 开始），以逗号分隔。");
             return false;
         }
         if (keyColumns.contains(colZero)) {
-            *error = text("关键列不能同时设为忽略列。");
+            if (error) *error = text("关键列不能同时设为忽略列。");
+            return false;
+        }
+        columns->insert(colZero);
+    }
+    return true;
+}
+
+bool TableSheetCoordinator::parseUnimportantColumns(const QLineEdit* unimportantColumnsEdit,
+                                                    const QVector<int>& keyColumns,
+                                                    QSet<int>* columns,
+                                                    QString* error) const
+{
+    columns->clear();
+    if (!unimportantColumnsEdit) return true;
+    QString input = unimportantColumnsEdit->text().trimmed();
+    input.replace(QLatin1Char(';'), QLatin1Char(','));
+    input.replace(QLatin1Char(' '), QLatin1Char(','));
+    const QStringList values = input.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    for (const QString& v : values) {
+        bool ok = false;
+        const int colOne = v.toInt(&ok);
+        const int colZero = colOne - 1;
+        if (!ok || colOne < 1 || colOne > 4096 || columns->contains(colZero)) {
+            if (error) *error = text("不重要列必须是 1 到 4096 之间且不重复的列编号（从 1 开始），以逗号分隔。");
+            return false;
+        }
+        if (keyColumns.contains(colZero)) {
+            if (error) *error = text("关键列不能同时设为不重要列。");
             return false;
         }
         columns->insert(colZero);
@@ -454,6 +483,11 @@ bool TableSheetCoordinator::buildCompareOptions(const OptionsControls& c,
         if (titleOut) *titleOut = text("表格规则无效");
         return false;
     }
+    if (!parseUnimportantColumns(c.unimportantColumnsEdit, allKeys, &options.unimportantColumns, errorOut)) {
+        if (titleOut) *titleOut = text("表格规则无效");
+        return false;
+    }
+    options.unimportantColumns.subtract(options.ignoredColumns);
     options.delimiter = static_cast<char>(c.delimiterCombo->currentData().toInt());
     if (options.delimiter == 0 && c.fixedWidthsEdit && !c.fixedWidthsEdit->text().trimmed().isEmpty()) {
         QString fwErr;
@@ -550,6 +584,7 @@ bool TableSheetCoordinator::buildCompareOptions(const OptionsControls& c,
         }
     }
     options.sortByKeyColumns = c.sortCheck->isChecked();
+    options.alignUnsortedRows = allKeys.isEmpty() && c.alignUnsortedCheck && c.alignUnsortedCheck->isChecked();
     options.sortMemoryBytes = static_cast<qint64>(c.sortMemorySpin->value()) * 1024ll * 1024ll;
     options.sortTemporaryDirectory = c.sortTemporaryEdit->text().trimmed();
     options.lookaheadRecords = c.lookaheadSpin->value();
@@ -573,9 +608,43 @@ bool TableSheetCoordinator::setDataColumnIgnored(const OptionsControls& c, int c
     }
     QSet<int> cols;
     if (!parseIgnoredColumns(c.ignoredColumnsEdit, keys, &cols, errorOut)) return false;
-    if (ignored) cols.insert(columnIndex);
-    else cols.remove(columnIndex);
+    if (ignored) {
+        cols.insert(columnIndex);
+        if (c.unimportantColumnsEdit) {
+            QSet<int> unimp;
+            if (parseUnimportantColumns(c.unimportantColumnsEdit, keys, &unimp, nullptr) && unimp.remove(columnIndex)) {
+                c.unimportantColumnsEdit->setText(joinColumns(QList<int>(unimp.begin(), unimp.end())));
+            }
+        }
+    } else {
+        cols.remove(columnIndex);
+    }
     c.ignoredColumnsEdit->setText(joinColumns(QList<int>(cols.begin(), cols.end())));
+    return true;
+}
+
+bool TableSheetCoordinator::setDataColumnUnimportant(const OptionsControls& c, int columnIndex, bool unimportant, QString* errorOut)
+{
+    if (columnIndex < 0 || columnIndex > 4095 || !c.unimportantColumnsEdit) return false;
+    QVector<int> keys;
+    if (!parseKeyColumns(c.keyColumnSpin, c.additionalKeyColumnsEdit, &keys, errorOut)) return false;
+    if (c.keyColumnSpin->value() > 0) keys.prepend(c.keyColumnSpin->value() - 1);
+    if (unimportant && keys.contains(columnIndex)) {
+        if (errorOut) *errorOut = text("关键列不能同时设为不重要列。");
+        return false;
+    }
+    QSet<int> cols;
+    if (!parseUnimportantColumns(c.unimportantColumnsEdit, keys, &cols, errorOut)) return false;
+    if (unimportant) {
+        cols.insert(columnIndex);
+        QSet<int> ign;
+        if (parseIgnoredColumns(c.ignoredColumnsEdit, keys, &ign, nullptr) && ign.remove(columnIndex)) {
+            c.ignoredColumnsEdit->setText(joinColumns(QList<int>(ign.begin(), ign.end())));
+        }
+    } else {
+        cols.remove(columnIndex);
+    }
+    c.unimportantColumnsEdit->setText(joinColumns(QList<int>(cols.begin(), cols.end())));
     return true;
 }
 
@@ -587,6 +656,7 @@ bool TableSheetCoordinator::setPrimaryKeyColumn(const OptionsControls& c, int co
     extra.removeAll(columnIndex);
     c.additionalKeyColumnsEdit->setText(joinColumns(QList<int>(extra.begin(), extra.end())));
     if (!setDataColumnIgnored(c, columnIndex, false, errorOut)) return false;
+    if (c.unimportantColumnsEdit && !setDataColumnUnimportant(c, columnIndex, false, errorOut)) return false;
     c.keyColumnSpin->setValue(columnIndex + 1);
     return true;
 }
@@ -602,6 +672,7 @@ bool TableSheetCoordinator::setAdditionalKeyColumn(const OptionsControls& c, int
     }
     if (enabled) {
         if (!setDataColumnIgnored(c, columnIndex, false, errorOut)) return false;
+        if (c.unimportantColumnsEdit && !setDataColumnUnimportant(c, columnIndex, false, errorOut)) return false;
         if (!extra.contains(columnIndex)) extra.append(columnIndex);
     } else {
         extra.removeAll(columnIndex);
