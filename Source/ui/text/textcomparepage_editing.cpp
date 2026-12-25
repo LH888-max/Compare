@@ -270,6 +270,8 @@ void TextComparePage::applyInlineCompareResult(const textcompare::TextCompareRes
     comparisonAvailable_ = true; previewDocumentsLoaded_ = true; currentDifference_ = -1;
     model_->setRows(result.differences); differenceBlockA_ = aligned.diffBlocksA; differenceBlockB_ = aligned.diffBlocksB;
     updateInlineOverview(); gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
+    if (leftMinimap_) leftMinimap_->setDifferences(differences_, differenceBlockA_);
+    if (rightMinimap_) rightMinimap_->setDifferences(differences_, differenceBlockB_);
     applyPreviewFilter(previewFilter_); visual_->syncLineEndings(edit_->leftSnapshot(), edit_->rightSnapshot());
     int targetRow = differences_.isEmpty() ? -1 : 0;
     if (preserveCursor && !differences_.isEmpty()) {
@@ -285,10 +287,11 @@ void TextComparePage::updateInlineOverview() { visual_->updateOverviewFromDiffer
 void TextComparePage::attachAutoLiveEdit(bool equal)
 {
     textcompare::TextCompareResult res; res.ok = true; res.equal = equal; res.maxDifferencesReached = maxDifferencesReached_; res.differences = differences_; res.progress.differencesFound = differencesFound_;
-    edit_->setApplyingInlineDocument(true); leftPreview_->setPlainText(edit_->leftSnapshot().text); rightPreview_->setPlainText(edit_->rightSnapshot().text);
-    edit_->enterInlineBuffers(this, editButton_, startButton_); alignController_->reset(); alignController_->setActive(true); alignController_->syncLinearFromEditors(true);
+    edit_->setApplyingInlineDocument(true);
+    edit_->enterInlineBuffers(this, editButton_, startButton_); alignController_->reset(); alignController_->setActive(true);
     const bool allowPh = comparedOptions_.alignMode != textcompare::AlignMode::Unsorted;
-    const auto al = alignController_->applyCompareResult(res, allowPh, true, true); differenceBlockA_ = al.diffBlocksA; differenceBlockB_ = al.diffBlocksB;
+    const auto al = alignController_->applyCompareResultFromTexts(edit_->leftSnapshot().text, edit_->rightSnapshot().text, res, allowPh, true, true);
+    differenceBlockA_ = al.diffBlocksA; differenceBlockB_ = al.diffBlocksB;
     alignController_->syncIncrementalBaseline(alignController_->realText(false), alignController_->realText(true), comparedOptions_, res);
     leftPreview_->document()->setModified(false); rightPreview_->document()->setModified(false); edit_->setApplyingInlineDocument(false); setInlineDirty();
 }
@@ -372,7 +375,10 @@ void TextComparePage::buildAlignPreview()
         if (eff.structuredFormat != textcompare::StructuredFormat::None) { structured_->preprocessPair(comparedLeftPath_, comparedRightPath_, eff.structuredFormat, &lt, &rt); eff.structuredFormat = textcompare::StructuredFormat::None; }
         if (const auto res = textcompare::compareTextContents(lt, rt, eff); res.ok) { differencesFound_ = res.progress.differencesFound; maxDifferencesReached_ = res.maxDifferencesReached; model_->setRows(res.differences); }
         previewDocumentsLoaded_ = loadPreviewDocuments(); if (previewDocumentsLoaded_) updateInlineOverview();
-        gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_); applyPreviewFilter(0); showDifferencePreview(differences_.isEmpty() ? -1 : 0);
+        gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
+        if (leftMinimap_) leftMinimap_->setDifferences(differences_, differenceBlockA_);
+        if (rightMinimap_) rightMinimap_->setDifferences(differences_, differenceBlockB_);
+        applyPreviewFilter(0); showDifferencePreview(differences_.isEmpty() ? -1 : 0);
     }
     if (!keptStatus.isEmpty()) statusLabel_->setText(keptStatus); edit_->markAlign(); syncAlign();
 }

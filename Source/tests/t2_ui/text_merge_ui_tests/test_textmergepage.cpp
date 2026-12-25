@@ -20,6 +20,7 @@
 #include <QScrollBar>
 #include <QSpinBox>
 #include <QSplitter>
+#include <QTableView>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTextCursor>
@@ -117,7 +118,9 @@ int main(int argc, char* argv[])
         QStringLiteral("mergeLeftPreview"));
     QPlainTextEdit* rightPreview = dialog.findChild<QPlainTextEdit*>(
         QStringLiteral("mergeRightPreview"));
-    QTableWidget* conflicts = dialog.findChild<QTableWidget*>(QStringLiteral("conflictTable"));
+    QTableView* conflicts = dialog.findChild<QTableView*>(QStringLiteral("conflictTable"));
+    failures += !require(dialog.findChild<QTableWidget*>() == nullptr,
+                         "merge conflict table should use virtualized QTableView instead of QTableWidget");
     QPushButton* saveButton = dialog.findChild<QPushButton*>(QStringLiteral("mergeSaveButton"));
     QPushButton* previousConflict = dialog.findChild<QPushButton*>(
         QStringLiteral("previousConflictButton"));
@@ -183,7 +186,7 @@ int main(int argc, char* argv[])
         emptyDlg.resize(760, 520);
         emptyDlg.show();
         app.processEvents();
-        auto* emptyConflicts = emptyDlg.findChild<QTableWidget*>(QStringLiteral("conflictTable"));
+        auto* emptyConflicts = emptyDlg.findChild<QTableView*>(QStringLiteral("conflictTable"));
         auto* emptyRules = emptyDlg.findChild<QWidget*>(QStringLiteral("mergeRulesWidget"));
         auto* emptySplitter = emptyDlg.findChild<QSplitter*>(QStringLiteral("mergeContentSplitter"));
         failures += !require(emptyConflicts && !emptyConflicts->isVisible()
@@ -242,7 +245,7 @@ int main(int argc, char* argv[])
     failures += !require(output && output->toPlainText().contains(QStringLiteral("<<<<<<< LEFT"))
                          && output->toPlainText().contains(QStringLiteral(">>>>>>> RIGHT")),
                          "pre-filled 3-way merge paths should auto-run merge and populate editable conflict markers");
-    failures += !require(conflicts && conflicts->rowCount() == 1,
+    failures += !require(conflicts && conflicts->model() && conflicts->model()->rowCount() == 1,
                          "conflict table should contain one navigable row");
     failures += !require(conflicts->isVisible(),
                          "conflict table should appear only when conflicts exist");
@@ -402,7 +405,7 @@ int main(int argc, char* argv[])
         QPlainTextEdit* choiceOutput = choiceDialog.findChild<QPlainTextEdit*>(
             QStringLiteral("mergeOutputEdit"));
         QPushButton* choiceButton = choiceDialog.findChild<QPushButton*>(buttonName);
-        QTableWidget* choiceTable = choiceDialog.findChild<QTableWidget*>(
+        QTableView* choiceTable = choiceDialog.findChild<QTableView*>(
             QStringLiteral("conflictTable"));
         QElapsedTimer choiceTimer;
         choiceTimer.start();
@@ -415,7 +418,7 @@ int main(int argc, char* argv[])
         if (choiceButton) choiceButton->click();
         app.processEvents();
         failures += !require(choiceOutput && choiceOutput->toPlainText() == expected
-                             && choiceTable && choiceTable->rowCount() == 0
+                             && choiceTable && choiceTable->model() && choiceTable->model()->rowCount() == 0
                              && !choiceOutput->toPlainText().contains(QStringLiteral("<<<<<<<")),
                              message);
     };
@@ -497,7 +500,7 @@ int main(int argc, char* argv[])
     QPushButton* cleanMerge = cleanDialog.findChild<QPushButton*>(QStringLiteral("mergeButton"));
     QPlainTextEdit* cleanOutput = cleanDialog.findChild<QPlainTextEdit*>(
         QStringLiteral("mergeOutputEdit"));
-    QTableWidget* cleanConflicts = cleanDialog.findChild<QTableWidget*>(
+    QTableView* cleanConflicts = cleanDialog.findChild<QTableView*>(
         QStringLiteral("conflictTable"));
     QSplitter* cleanContent = cleanDialog.findChild<QSplitter*>(
         QStringLiteral("mergeContentSplitter"));
@@ -510,7 +513,7 @@ int main(int argc, char* argv[])
     }
     failures += !require(cleanOutput
                          && cleanOutput->toPlainText() == QStringLiteral("alpha\nleft\nomega\n")
-                         && cleanConflicts && cleanConflicts->rowCount() == 0
+                         && cleanConflicts && cleanConflicts->model() && cleanConflicts->model()->rowCount() == 0
                          && !cleanConflicts->isVisible()
                          && contentRatio(cleanDialog, cleanContent),
                          "clean merge should keep the empty conflict table collapsed and content dominant");

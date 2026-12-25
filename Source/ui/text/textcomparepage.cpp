@@ -737,16 +737,19 @@ void TextComparePage::handleComparisonCompleted(bool equal, bool maxDiffReached,
 {
     differencesFound_ = diffFound; maxDifferencesReached_ = maxDiffReached; comparisonAvailable_ = true;
     model_->setRows(diffs);
-    previewDocumentsLoaded_ = loadPreviewDocuments();
-    visual_->updateOverviewFromDifferences(differences_, differenceBlockA_, differenceBlockB_, previewDocumentsLoaded_, comparedLeftPath_, comparedRightPath_);
     const qint64 ls = (std::max)(qint64(0), QFileInfo(comparedLeftPath_).size()), rs = (std::max)(qint64(0), QFileInfo(comparedRightPath_).size());
-    const bool autoLive = previewDocumentsLoaded_ && !edit_->previewReadOnlyFallback() && !maxDiffReached
+    const bool canAutoLiveCandidate = !maxDiffReached
         && structured_->activeFormat() == textcompare::StructuredFormat::None
         && static_cast<quint64>(ls) + static_cast<quint64>(rs) <= 8ull * 1024ull * 1024ull;
+    previewDocumentsLoaded_ = loadPreviewDocuments(canAutoLiveCandidate);
+    const bool autoLive = previewDocumentsLoaded_ && !edit_->previewReadOnlyFallback() && canAutoLiveCandidate;
     if (autoLive) attachAutoLiveEdit(equal);
+    visual_->updateOverviewFromDifferences(differences_, differenceBlockA_, differenceBlockB_, previewDocumentsLoaded_, comparedLeftPath_, comparedRightPath_);
     if (structured_->isTreeActive() && !structured_->hasDirtySide()) reloadStructuredTree();
     visual_->syncLineEndings(edit_->leftSnapshot(), edit_->rightSnapshot());
     gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
+    if (leftMinimap_) leftMinimap_->setDifferences(differences_, differenceBlockA_);
+    if (rightMinimap_) rightMinimap_->setDifferences(differences_, differenceBlockB_);
     showDifferencePreview(differences_.isEmpty() ? -1 : 0);
     applyPreviewFilter(previewFilter_); scheduleWrapHeightSync();
     progressBar_->setValue(maxDiffReached && comparedOptions_.stopAfterMaxDifferences ? progressBar_->value() : 1000);
@@ -794,7 +797,7 @@ void TextComparePage::setRunning(bool running)
     if (wasEn != (acts_.recompare && acts_.recompare->isEnabled())) emit recompareAvailabilityChanged();
 }
 
-bool TextComparePage::loadPreviewDocuments()
+bool TextComparePage::loadPreviewDocuments(bool deferPopulateIfEditable)
 {
     edit_->setPreviewReadOnlyFallback(false);
     visual_->setSyntaxPaths(comparedLeftPath_, comparedRightPath_);
@@ -816,6 +819,10 @@ bool TextComparePage::loadPreviewDocuments()
     const QString dR = textsessioncodec::truncateLongLinesForPreview(right.text, &rT);
     if (lT || rT) edit_->setPreviewReadOnlyFallback(true);
     structured_->updateUi(structuredBadgeLabel_, exportNormalizedButton_, acts_.exportNormalized, isComparisonRunning());
+    if (deferPopulateIfEditable && !edit_->previewReadOnlyFallback()) {
+        visual_->invalidateInlineDiffCache();
+        return true;
+    }
     const bool disableAlignedPlaceholders = maxDifferencesReached_
         || comparedOptions_.alignMode == textcompare::AlignMode::Unsorted;
     visual_->populateAlignedPreview(dL, dR, differences_, disableAlignedPlaceholders, &differenceBlockA_, &differenceBlockB_);
@@ -854,8 +861,6 @@ void TextComparePage::showDifferencePreview(int row, bool moveCursor)
 void TextComparePage::applyDifferenceHighlights(int row, bool moveCursor)
 {
     visual_->applyDifferenceHighlights(row, moveCursor, differences_, differenceBlockA_, differenceBlockB_, comparedOptions_, previewDocumentsLoaded_, edit_->inlineEditing(), isComparisonRunning(), taskRunner_->largeWindowTargetBlockA(), taskRunner_->largeWindowTargetBlockB(), alignController_, &navigatingDifference_);
-    if (leftMinimap_) leftMinimap_->setDifferences(differences_, differenceBlockA_);
-    if (rightMinimap_) rightMinimap_->setDifferences(differences_, differenceBlockB_);
 }
 
 void TextComparePage::applyPreviewFilter(int filter)

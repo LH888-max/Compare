@@ -171,7 +171,7 @@ private:
     void setRunning(bool running);
     textcompare::TextCompareOptions currentOptions() const;
     void showDifferencePreview(int row, bool moveCursor = true);
-    bool loadPreviewDocuments();
+    bool loadPreviewDocuments(bool deferPopulateIfEditable = false);
     void applyDifferenceHighlights(int row, bool moveCursor = true);
     void refreshViewportHighlights();
     void scheduleWrapHeightSync();

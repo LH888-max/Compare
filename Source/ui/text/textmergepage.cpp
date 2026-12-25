@@ -39,8 +39,7 @@
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QSplitter>
-#include <QTableWidget>
-#include <QTableWidgetItem>
+#include <QTableView>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -77,9 +76,11 @@ TextMergePage::TextMergePage(const QString& basePath,
       conflictPositionLabel_(new QLabel(text("冲突 0 / 0"), this)), useBaseButton_(new QPushButton(text("基准"), this)), useLeftButton_(new QPushButton(text("左侧"), this)),
       useRightButton_(new QPushButton(text("右侧"), this)), useBothButton_(new QPushButton(text("左+右"), this)), useBothRightFirstButton_(new QPushButton(text("右+左"), this)),
       adoptLeftSelectionButton_(new QPushButton(text("采左选区"), this)), adoptRightSelectionButton_(new QPushButton(text("采右选区"), this)),
-      conflictTable_(new QTableWidget(this)), basePreview_(new MergeCodeEdit(this)), leftPreview_(new MergeCodeEdit(this)),
+      conflictTable_(new QTableView(this)), conflictModel_(new MergeConflictTableModel(this)),
+      basePreview_(new MergeCodeEdit(this)), leftPreview_(new MergeCodeEdit(this)),
       rightPreview_(new MergeCodeEdit(this)), outputEdit_(new MergeCodeEdit(this)),
-      contentSplitter_(new QSplitter(Qt::Vertical, this)), taskHost_(new comparetask::AsyncTaskHost(this))
+      contentSplitter_(new QSplitter(Qt::Vertical, this)),
+      outputEditSyncTimer_(new QTimer(this)), taskHost_(new comparetask::AsyncTaskHost(this))
 {
     statusBar_ = new workflowux::ShellStatus(
         text("选择左侧和右侧文本文件（基准留空则按两方直接合并）。"), this, false);
@@ -305,7 +306,7 @@ TextMergePage::TextMergePage(const QString& basePath,
         mergeOverview_, mergeSummaryLabel_, findBar_};
     visual_ = std::make_unique<TextMergeVisualController>(visualPanes);
     visual_->initSyntaxHighlighters();
-    visual_->configureConflictTable(conflictTable_);
+    visual_->configureConflictTable(conflictTable_, conflictModel_);
 
     connect(mergeOverview_, &DiffOverviewWidget::differenceActivated, this, [this](int idx) {
         visual_->scrollToOverviewDifference(idx);
@@ -414,8 +415,12 @@ TextMergePage::TextMergePage(const QString& basePath,
             }
         });
     }
-    connect(conflictTable_, &QTableWidget::cellClicked, this, &TextMergePage::jumpToConflict);
-    connect(conflictTable_, &QTableWidget::cellDoubleClicked, this, &TextMergePage::jumpToConflict);
+    connect(conflictTable_, &QTableView::clicked, this, [this](const QModelIndex& index) {
+        if (index.isValid()) jumpToConflict(index.row(), index.column());
+    });
+    connect(conflictTable_, &QTableView::doubleClicked, this, [this](const QModelIndex& index) {
+        if (index.isValid()) jumpToConflict(index.row(), index.column());
+    });
     outputEdit_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(outputEdit_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
         visual_->showOutputContextMenu(
@@ -457,10 +462,19 @@ TextMergePage::TextMergePage(const QString& basePath,
             this, [this](int pos, int rem, int add) {
         state_->onOutputContentsChange(outputEdit_->document(), pos, rem, add);
     });
+    outputEditSyncTimer_->setSingleShot(true);
+    outputEditSyncTimer_->setInterval(60);
+    connect(outputEditSyncTimer_, &QTimer::timeout, this, &TextMergePage::syncUiAfterOutputEdit);
     connect(outputEdit_->document(), &QTextDocument::contentsChanged, this, [this]() {
         if (!state_->updatingOutput()
             && (!state_->trackedConflicts().isEmpty() || !state_->trackedSections().isEmpty())) {
-            syncUiAfterOutputEdit();
+            if (outputEdit_->document()->blockCount() <= 1500
+                && state_->trackedSections().size() <= 256) {
+                outputEditSyncTimer_->stop();
+                syncUiAfterOutputEdit();
+            } else {
+                outputEditSyncTimer_->start();
+            }
         }
     });
     connect(outputEdit_->document(), &QTextDocument::modificationChanged, this, [this](bool) {
@@ -743,6 +757,10 @@ void TextMergePage::setOutputPath(const QString& path)
 
 bool TextMergePage::saveResult()
 {
+    if (outputEditSyncTimer_ && outputEditSyncTimer_->isActive()) {
+        outputEditSyncTimer_->stop();
+        syncUiAfterOutputEdit();
+    }
     const QString textToSave = outputEdit_->toPlainText();
     const QByteArray utf8Check = textToSave.toUtf8();
     if (TextMergeStateController::hasConflictMarker(utf8Check)

@@ -655,7 +655,19 @@ void StructuredTreePanel::rebuildDiff(bool expandDiffNodes)
 void StructuredTreePanel::applyFilterAndSearch()
 {
     model_->setSource(&diffResult_, filterMode_, searchEdit_->text());
-    if (!searchEdit_->text().trimmed().isEmpty() || filterMode_ != FilterAll) {
+    constexpr int kMaxAutoExpand = 2000;
+    int nodeCount = 0;
+    std::function<void(const QModelIndex&)> countNodes = [&](const QModelIndex& parent) {
+        if (nodeCount > kMaxAutoExpand) return;
+        const int rows = model_->rowCount(parent);
+        for (int r = 0; r < rows && nodeCount <= kMaxAutoExpand; ++r) {
+            ++nodeCount;
+            countNodes(model_->index(r, 0, parent));
+        }
+    };
+    countNodes(QModelIndex());
+    if ((!searchEdit_->text().trimmed().isEmpty() || filterMode_ != FilterAll)
+        && nodeCount <= kMaxAutoExpand) {
         treeView_->expandAll();
     } else {
         expandDiffs();

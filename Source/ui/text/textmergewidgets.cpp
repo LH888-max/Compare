@@ -694,3 +694,58 @@ void updatePathGridStretch(QGridLayout* pathLayout, QSplitter* sourceSplitter)
 }
 
 } // namespace textmergewidgets
+
+MergeConflictTableModel::MergeConflictTableModel(QObject* parent)
+    : QAbstractTableModel(parent)
+{
+}
+
+void MergeConflictTableModel::setRows(QVector<MergeConflictTableRow> rows)
+{
+    beginResetModel();
+    rows_ = std::move(rows);
+    endResetModel();
+}
+
+int MergeConflictTableModel::rowCount(const QModelIndex& parent) const
+{
+    return parent.isValid() ? 0 : static_cast<int>(rows_.size());
+}
+
+int MergeConflictTableModel::columnCount(const QModelIndex& parent) const
+{
+    return parent.isValid() ? 0 : 3;
+}
+
+QVariant MergeConflictTableModel::data(const QModelIndex& index, int role) const
+{
+    if (!index.isValid() || role != Qt::DisplayRole) return {};
+    const int row = index.row();
+    if (row < 0 || row >= rows_.size()) return {};
+    const MergeConflictTableRow& item = rows_.at(row);
+    switch (index.column()) {
+    case 0:
+        return QString::number(item.number);
+    case 1:
+        return QStringLiteral("%1-%2").arg(item.baseStartLine).arg(item.baseEndLine);
+    case 2:
+        return QString::fromUtf8("第 %1-%2 行").arg(item.outputStartLine).arg(item.outputEndLine);
+    default:
+        return {};
+    }
+}
+
+QVariant MergeConflictTableModel::headerData(int section, Qt::Orientation orientation, int role) const
+{
+    if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
+    switch (section) {
+    case 0:
+        return QString::fromUtf8("冲突序号");
+    case 1:
+        return QString::fromUtf8("基准行范围");
+    case 2:
+        return QString::fromUtf8("结果行范围");
+    default:
+        return {};
+    }
+}

@@ -1,7 +1,7 @@
 {
   "schema": "bfc.perf_ux_ledger.v1",
-  "generated_at": "2026-12-25T23:14:58",
-  "total_violations": 52,
+  "generated_at": "2026-12-25T23:23:47",
+  "total_violations": 35,
   "rules": {
     "UI_DOUBLE_STYLESHEET": {
       "batch": "Batch-1",
@@ -15,12 +15,12 @@
     },
     "UI_TO_PLAIN_TEXT_ISEMPTY": {
       "batch": "Batch-3",
-      "baseline_count": 3,
+      "baseline_count": 0,
       "target_count": 0
     },
     "UI_LARGE_VIEW_NON_VIRTUAL": {
       "batch": "Batch-4",
-      "baseline_count": 32,
+      "baseline_count": 19,
       "target_count": 0
     },
     "UI_DATA_HOT_ALLOC_OR_IO": {
@@ -70,29 +70,11 @@
     },
     "UNBOUNDED_TREE_EXPAND_ALL": {
       "batch": "Batch-3",
-      "baseline_count": 1,
+      "baseline_count": 0,
       "target_count": 0
     }
   },
   "findings": [
-    {
-      "rule": "UI_TO_PLAIN_TEXT_ISEMPTY",
-      "path": "Source/ui/text/textmergepage_conflicts.cpp",
-      "line": 241,
-      "detail": "toPlainText().isEmpty() deep-copies entire document"
-    },
-    {
-      "rule": "UI_TO_PLAIN_TEXT_ISEMPTY",
-      "path": "Source/ui/text/textmergepage_conflicts.cpp",
-      "line": 242,
-      "detail": "toPlainText().isEmpty() deep-copies entire document"
-    },
-    {
-      "rule": "UI_TO_PLAIN_TEXT_ISEMPTY",
-      "path": "Source/ui/text/textmergevisualcontroller.cpp",
-      "line": 923,
-      "detail": "toPlainText().isEmpty() deep-copies entire document"
-    },
     {
       "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
       "path": "Source/ui/folder/foldermergepage.cpp",
@@ -128,54 +110,6 @@
       "path": "Source/ui/folder/foldersyncpanel.cpp",
       "line": 33,
       "detail": "non-virtual QTreeWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/text/textmergepage.cpp",
-      "line": 42,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/text/textmergepage.cpp",
-      "line": 80,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/text/textmergepage.cpp",
-      "line": 417,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/text/textmergepage.cpp",
-      "line": 418,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/text/textmergepage_conflicts.cpp",
-      "line": 39,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/text/textmergevisualcontroller.cpp",
-      "line": 22,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/text/textmergevisualcontroller.cpp",
-      "line": 377,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/text/textmergevisualcontroller.cpp",
-      "line": 454,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
     },
     {
       "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
@@ -242,36 +176,6 @@
       "path": "Source/ui/folder/foldersyncpanel.h",
       "line": 65,
       "detail": "non-virtual QTreeWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/text/textmergepage.h",
-      "line": 24,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/text/textmergepage.h",
-      "line": 245,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/text/textmergevisualcontroller.h",
-      "line": 17,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/text/textmergevisualcontroller.h",
-      "line": 51,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/text/textmergevisualcontroller.h",
-      "line": 52,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
     },
     {
       "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
@@ -378,14 +282,8 @@
     {
       "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",
       "path": "Source/ui/text/textmergepage.cpp",
-      "line": 192,
+      "line": 193,
       "detail": "workflow button shortcut defaults to Qt::WindowShortcut (collides in split view)"
-    },
-    {
-      "rule": "UNBOUNDED_TREE_EXPAND_ALL",
-      "path": "Source/ui/text/structuredtreepanel.cpp",
-      "line": 659,
-      "detail": "unbounded treeView_->expandAll() in rebuildDiff() stalls large trees"
     }
   ]
 }

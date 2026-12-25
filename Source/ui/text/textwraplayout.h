@@ -13,6 +13,7 @@ public:
     explicit SyncedWrapLayout(QTextDocument* document);
 
     void setWrapSyncEnabled(bool enabled);
+    bool isWrapSyncEnabled() const { return wrapSyncEnabled_; }
     void setExtraLines(const QVector<int>& extraLines, const QVector<int>& prefixVisualLines);
 
     QSizeF documentSize() const override;

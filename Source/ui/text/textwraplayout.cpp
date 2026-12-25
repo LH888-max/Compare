@@ -140,6 +140,9 @@ void synchronizeWrappedPair(QPlainTextEdit* left,
     if (!leftLayout || !rightLayout) return;
 
     if (!wrapEnabled) {
+        if (!leftLayout->isWrapSyncEnabled() && !rightLayout->isWrapSyncEnabled()) {
+            return;
+        }
         for (QPlainTextEdit* ed : {left, right}) {
             QTextBlock blk = ed->document()->firstBlock();
             while (blk.isValid()) {

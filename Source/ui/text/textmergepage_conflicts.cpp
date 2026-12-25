@@ -36,8 +36,7 @@
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QSplitter>
-#include <QTableWidget>
-#include <QTableWidgetItem>
+#include <QTableView>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -123,6 +122,7 @@ void TextMergePage::mergeCompleted(bool clean,
                                      const QByteArray& mergedText,
                                      const QVector<textmerge::TextMergeConflict>& conflicts)
 {
+    if (outputEditSyncTimer_) outputEditSyncTimer_->stop();
     state_->setUpdatingOutput(true);
     outputEdit_->clearActiveHighlight();
     outputEdit_->clearSearchHighlight();
@@ -223,7 +223,7 @@ void TextMergePage::useBothRightFirstConflict() { applyConflictChoice(MergeConfl
 
 void TextMergePage::rebuildConflictTable()
 {
-    visual_->rebuildConflictTable(conflictTable_, *state_);
+    visual_->rebuildConflictTable(conflictTable_, conflictModel_, *state_);
 }
 
 void TextMergePage::updateConflictControls()
@@ -238,8 +238,8 @@ void TextMergePage::updateConflictControls()
     useRightButton_->setEnabled(enabled);
     useBothButton_->setEnabled(enabled);
     useBothRightFirstButton_->setEnabled(enabled);
-    adoptLeftSelectionButton_->setEnabled(!busy() && !leftPreview_->toPlainText().isEmpty());
-    adoptRightSelectionButton_->setEnabled(!busy() && !rightPreview_->toPlainText().isEmpty());
+    adoptLeftSelectionButton_->setEnabled(!busy() && !leftPreview_->document()->isEmpty());
+    adoptRightSelectionButton_->setEnabled(!busy() && !rightPreview_->document()->isEmpty());
     conflictActionsWidget_->setVisible(count > 0);
     conflictPositionLabel_->setText(count == 0
         ? text("冲突 0 / 0")
@@ -272,6 +272,7 @@ void TextMergePage::selectConflict(int index)
 
 void TextMergePage::syncUiAfterOutputEdit()
 {
+    if (outputEditSyncTimer_) outputEditSyncTimer_->stop();
     state_->syncConflictsAfterEdit(outputEdit_->document());
     state_->syncSectionsAfterEdit(outputEdit_->document());
     const auto& active = state_->activeConflictIndices();
@@ -285,7 +286,8 @@ void TextMergePage::syncUiAfterOutputEdit()
     visual_->rebuildOutputSectionMetas(*state_);
     visual_->updateMergeSummaryLabel(*state_);
     rebuildConflictTable();
-    if (state_->currentConflict() >= 0 && state_->currentConflict() < conflictTable_->rowCount()) {
+    if (state_->currentConflict() >= 0 && conflictModel_
+        && state_->currentConflict() < conflictModel_->rowCount()) {
         conflictTable_->selectRow(state_->currentConflict());
     }
     updateConflictControls();

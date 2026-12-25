@@ -100,10 +100,8 @@ int TextPreviewEdit::lineWidth() const
     if (!lineNumbersVisible_) {
         return copyButton_->width() + 24;
     }
-    quint64 maximumLine = static_cast<quint64>((std::max)(1, blockCount()));
-    for (quint64 line : sourceLines_) {
-        maximumLine = (std::max)(maximumLine, line);
-    }
+    quint64 maximumLine = (std::max)(static_cast<quint64>((std::max)(1, blockCount())),
+                                     cachedMaxSourceLine_);
     int digits = 1;
     while (maximumLine >= 10) {
         maximumLine /= 10;
@@ -125,6 +123,11 @@ void TextPreviewEdit::setLineNumbers(bool visible)
 void TextPreviewEdit::setSourceLines(const QVector<quint64>& sourceLines)
 {
     sourceLines_ = sourceLines;
+    quint64 maxVal = 0;
+    for (quint64 line : sourceLines_) {
+        if (line > maxVal) maxVal = line;
+    }
+    cachedMaxSourceLine_ = maxVal;
     setLineWidth();
     lineNumberArea_->update();
 }
@@ -200,11 +203,7 @@ void TextPreviewEdit::setAlignLines(const QSet<quint64>& lines)
 
 quint64 TextPreviewEdit::maximumSourceLine() const
 {
-    quint64 maximum = 0;
-    for (quint64 line : sourceLines_) {
-        maximum = (std::max)(maximum, line);
-    }
-    return maximum;
+    return cachedMaxSourceLine_;
 }
 
 void TextPreviewEdit::setAlignHandler(const std::function<bool(quint64)>& handler)
@@ -321,46 +320,10 @@ void TextPreviewEdit::setCopyAction(int blockNumber, bool enabled, const QString
 void TextPreviewEdit::setCopyActions(const QVector<CopyMarker>& markers)
 {
     copyMarkers_ = markers;
-    while (extraCopyButtons_.size() + 1 < copyMarkers_.size()) {
-        QToolButton* button = new QToolButton(lineNumberArea_);
-        button->setObjectName(copyName_ + QStringLiteral("_section%1")
-                                  .arg(extraCopyButtons_.size() + 2));
-        button->setIcon(copyIcon_);
-        button->setIconSize(QSize(16, 16));
-        button->setAutoRaise(true);
-        button->setFixedSize(18, 18);
-        button->setFocusPolicy(Qt::StrongFocus);
-        button->setProperty("inlineGutterCopy", true);
-        button->setAccessibleName(copyAccessibleName_);
-        button->setProperty("textDifferenceRow", -1);
-        button->hide();
-        connect(button, &QToolButton::clicked, this, [this, button]() {
-            if (copyActivated_) {
-                copyActivated_(button->property("textDifferenceRow").toInt());
-            }
-        });
-        extraCopyButtons_.append(button);
-    }
-
-    QList<QToolButton*> buttons;
-    buttons.append(copyButton_);
-    for (QToolButton* button : extraCopyButtons_) {
-        buttons.append(button);
-    }
-    for (int i = 0; i < buttons.size(); ++i) {
-        QToolButton* button = buttons.at(i);
-        if (i >= copyMarkers_.size()) {
-            button->setProperty("textDifferenceRow", -1);
-            button->hide();
-            continue;
-        }
-        const CopyMarker& marker = copyMarkers_.at(i);
-        button->setEnabled(marker.enabled);
-        button->setToolTip(marker.toolTip);
-        button->setAccessibleDescription(marker.toolTip);
-        button->setAccessibleName(copyAccessibleName_);
-        button->setProperty("textDifferenceRow", marker.differenceRow);
-    }
+    std::stable_sort(copyMarkers_.begin(), copyMarkers_.end(),
+                     [](const CopyMarker& a, const CopyMarker& b) {
+                         return a.blockNumber < b.blockNumber;
+                     });
     placeCopy();
 }
 
@@ -380,31 +343,77 @@ QToolButton* TextPreviewEdit::copyButton() const
 
 void TextPreviewEdit::placeCopy()
 {
-    QList<QToolButton*> buttons;
-    buttons.append(copyButton_);
-    for (QToolButton* button : extraCopyButtons_) {
-        buttons.append(button);
+    // Bounded visible-viewport button pool: allocate only for markers visible on screen.
+    constexpr int kMaxCopyButtonPool = 64;
+    int visFirst = 0, visLast = -1;
+    const bool hasVis = visibleBlockRange(&visFirst, &visLast);
+    int poolIdx = 0;
+
+    if (hasVis && !copyMarkers_.isEmpty()) {
+        auto it = std::lower_bound(
+            copyMarkers_.cbegin(), copyMarkers_.cend(), visFirst,
+            [](const CopyMarker& m, int blk) { return m.blockNumber < blk; });
+        for (; it != copyMarkers_.cend() && it->blockNumber <= visLast && poolIdx < kMaxCopyButtonPool; ++it) {
+            if (it->blockNumber < 0) continue;
+            const int centerY = blockCenterY(it->blockNumber);
+            if (centerY < 0 || centerY >= lineNumberArea_->height()) continue;
+
+            QToolButton* button = nullptr;
+            if (poolIdx == 0) {
+                button = copyButton_;
+            } else {
+                const int extraIdx = poolIdx - 1;
+                if (extraIdx >= extraCopyButtons_.size()) {
+                    auto* b = new QToolButton(lineNumberArea_);
+                    b->setObjectName(copyName_ + QStringLiteral("_section%1").arg(extraCopyButtons_.size() + 2));
+                    b->setIcon(copyIcon_);
+                    b->setIconSize(QSize(16, 16));
+                    b->setAutoRaise(true);
+                    b->setFixedSize(18, 18);
+                    b->setFocusPolicy(Qt::StrongFocus);
+                    b->setProperty("inlineGutterCopy", true);
+                    b->setAccessibleName(copyAccessibleName_);
+                    b->setProperty("textDifferenceRow", -1);
+                    b->hide();
+                    connect(b, &QToolButton::clicked, this, [this, b]() {
+                        if (copyActivated_) {
+                            copyActivated_(b->property("textDifferenceRow").toInt());
+                        }
+                    });
+                    extraCopyButtons_.append(b);
+                }
+                button = extraCopyButtons_.at(extraIdx);
+            }
+            button->setEnabled(it->enabled);
+            button->setToolTip(it->toolTip);
+            button->setAccessibleDescription(it->toolTip);
+            button->setAccessibleName(copyAccessibleName_);
+            button->setProperty("textDifferenceRow", it->differenceRow);
+            button->move(lineNumberArea_->width() - button->width() - 1,
+                         centerY - button->height() / 2);
+            if (!button->isVisible()) button->show();
+            button->raise();
+            ++poolIdx;
+        }
     }
-    for (int i = 0; i < buttons.size(); ++i) {
-        QToolButton* button = buttons.at(i);
-        if (i >= copyMarkers_.size()) {
-            button->hide();
-            continue;
+
+    // Hide any unused pool buttons (preserve copyButton_ metadata for first marker when scrolled off-screen).
+    if (poolIdx == 0) {
+        if (!copyMarkers_.isEmpty()) {
+            const CopyMarker& first = copyMarkers_.first();
+            copyButton_->setEnabled(first.enabled);
+            copyButton_->setToolTip(first.toolTip);
+            copyButton_->setAccessibleDescription(first.toolTip);
+            copyButton_->setProperty("textDifferenceRow", first.differenceRow);
+        } else {
+            copyButton_->setProperty("textDifferenceRow", -1);
         }
-        const int blockNumber = copyMarkers_.at(i).blockNumber;
-        if (blockNumber < 0) {
-            button->hide();
-            continue;
-        }
-        const int centerY = blockCenterY(blockNumber);
-        if (centerY < 0 || centerY >= lineNumberArea_->height()) {
-            button->hide();
-            continue;
-        }
-        button->move(lineNumberArea_->width() - button->width() - 1,
-                     centerY - button->height() / 2);
-        button->show();
-        button->raise();
+        copyButton_->hide();
+    }
+    const int hideFrom = poolIdx > 0 ? (poolIdx - 1) : 0;
+    for (int i = hideFrom; i < extraCopyButtons_.size(); ++i) {
+        extraCopyButtons_.at(i)->setProperty("textDifferenceRow", -1);
+        extraCopyButtons_.at(i)->hide();
     }
 }
 
@@ -758,11 +767,17 @@ void TextPreviewEdit::changeEvent(QEvent* event)
 void TextPreviewEdit::setLineWidth()
 {
     const int w = lineWidth();
-    setViewportMargins(w + 2, 0, 2, 0);
+    if (w != lastLineAreaWidth_) {
+        lastLineAreaWidth_ = w;
+        setViewportMargins(w + 2, 0, 2, 0);
+    }
     const QRect cr = contentsRect();
     const QRect vp = viewport() ? viewport()->geometry() : cr;
-    lineNumberArea_->setGeometry(QRect(
+    const QRect targetGeo(
         vp.width() > 0 ? (std::max)(0, vp.left() - w - 2) : cr.left(),
         vp.height() > 0 ? vp.top() : cr.top(), w,
-        vp.height() > 0 ? vp.height() : cr.height()));
+        vp.height() > 0 ? vp.height() : cr.height());
+    if (lineNumberArea_->geometry() != targetGeo) {
+        lineNumberArea_->setGeometry(targetGeo);
+    }
 }

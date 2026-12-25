@@ -170,8 +170,16 @@ QList<QTextEdit::ExtraSelection> TextAlignController::placeholderSelections(
     const QVector<quint64> lines = alignMap_.sourceLines(rightSide);
     const int blockCount = editor->document()->blockCount();
     const int limit = (std::min)(static_cast<int>(lines.size()), blockCount);
+    int visF = 0, visL = limit - 1;
+    if (editor->visibleBlockRange(&visF, &visL)) {
+        visF = (std::max)(0, visF - 24);
+        visL = (std::min)(limit - 1, visL + 24);
+    } else {
+        visF = 0;
+        visL = limit - 1;
+    }
     const QBrush hatchBrush = apptheme::missingHatchBrush(dark);
-    for (int b = 0; b < limit; ++b) {
+    for (int b = visF; b <= visL; ++b) {
         if (lines.at(b) != 0) continue;
         QTextEdit::ExtraSelection sel;
         sel.cursor = QTextCursor(editor->document()->findBlockByNumber(b));
@@ -219,7 +227,17 @@ void TextAlignController::recordFallbackBeforeRebuild(bool rightSide,
         h.realSnapshots.append(currentRealText);
         h.snapshotIndex = h.realSnapshots.size() - 1;
     }
-    while (h.realSnapshots.size() > kMaxFallbackSnapshots) {
+    constexpr qint64 kMaxFallbackSnapshotBytes = 64ll * 1024ll * 1024ll;
+    auto totalSnapshotBytes = [&h]() -> qint64 {
+        qint64 bytes = 0;
+        for (const QString& snap : h.realSnapshots) {
+            bytes += static_cast<qint64>(snap.size()) * 2;
+        }
+        return bytes;
+    };
+    while (h.realSnapshots.size() > 1
+           && (h.realSnapshots.size() > kMaxFallbackSnapshots
+               || totalSnapshotBytes() > kMaxFallbackSnapshotBytes)) {
         h.realSnapshots.removeFirst();
         if (h.snapshotIndex > 0) --h.snapshotIndex;
         if (h.savedSnapshotIndex > 0) --h.savedSnapshotIndex;
@@ -290,11 +308,38 @@ TextAlignController::RecompareOutput TextAlignController::applyCompareResult(
     bool forceRebuildDocs,
     bool resetUndo)
 {
+    if (!leftPreview_ || !rightPreview_) return {};
+    return applyCompareResultFromTexts(
+        realText(false), realText(true), result, allowPlaceholders, forceRebuildDocs, resetUndo);
+}
+
+TextAlignController::RecompareOutput TextAlignController::applyCompareResultFromTexts(
+    const QString& realLeftInput,
+    const QString& realRightInput,
+    const textcompare::TextCompareResult& result,
+    bool allowPlaceholders,
+    bool forceRebuildDocs,
+    bool resetUndo)
+{
     RecompareOutput out;
     if (!leftPreview_ || !rightPreview_) return out;
 
-    const QString realLeft = realText(false);
-    const QString realRight = realText(true);
+    const auto normalizeLf = [](const QString& s) -> QString {
+        if (!s.contains(QLatin1Char('\r'))) return s;
+        QString outText;
+        outText.reserve(s.size());
+        for (qsizetype i = 0; i < s.size(); ++i) {
+            if (s.at(i) == QLatin1Char('\r')) {
+                if (i + 1 < s.size() && s.at(i + 1) == QLatin1Char('\n')) ++i;
+                outText.append(QLatin1Char('\n'));
+            } else {
+                outText.append(s.at(i));
+            }
+        }
+        return outText;
+    };
+    const QString realLeft = normalizeLf(realLeftInput);
+    const QString realRight = normalizeLf(realRightInput);
 
     textcompare::TextAlignMap freshMap;
     QString freshDispLeft;
