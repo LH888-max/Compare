@@ -400,26 +400,34 @@ void HomeSessionRail::rebuildFolderFilterBar(const QStringList& savedFolders,
     currentRow->setContentsMargins(0, 0, 0, 0);
     currentRow->setSpacing(4);
     vbox->addLayout(currentRow);
-    int itemsInRow = 0;
+    const int availW = qMax(188, (folderFilterBar_->width() > 60 ? folderFilterBar_->width() : 232) - 4);
+    int rowWidth = 0;
 
     auto addPill = [&](const QString& label, const QString& filterValue) {
-        if (itemsInRow >= 3) {
+        auto* btn = new QPushButton(folderFilterBar_);
+        btn->setProperty("homeRailFilterPill", true);
+        btn->setCheckable(true);
+        btn->setChecked(selectedFilter == filterValue);
+        btn->setToolTip(label);
+        const QFontMetrics fm(btn->font());
+        const int maxTextW = qMax(60, availW - 22);
+        const QString display = fm.elidedText(label, Qt::ElideMiddle, maxTextW);
+        btn->setText(display);
+        const int pillW = qMin(availW, fm.horizontalAdvance(display) + 20);
+        btn->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+        if (rowWidth > 0 && rowWidth + 4 + pillW > availW) {
             currentRow->addStretch(1);
             currentRow = new QHBoxLayout();
             currentRow->setContentsMargins(0, 0, 0, 0);
             currentRow->setSpacing(4);
             vbox->addLayout(currentRow);
-            itemsInRow = 0;
+            rowWidth = 0;
         }
-        auto* btn = new QPushButton(label, folderFilterBar_);
-        btn->setProperty("homeRailFilterPill", true);
-        btn->setCheckable(true);
-        btn->setChecked(selectedFilter == filterValue);
         connect(btn, &QPushButton::clicked, this, [this, filterValue]() {
             emit folderFilterSelected(filterValue);
         });
         currentRow->addWidget(btn);
-        ++itemsInRow;
+        rowWidth += (rowWidth > 0 ? 4 : 0) + pillW;
     };
 
     addPill(QString::fromUtf8("全部"), QString());

@@ -28,7 +28,9 @@ QString buildStyleSheet(bool dark)
     const QColor altRowBg = tk.altRow;
     const QColor scrollHandle = dark ? tk.borderStrong : tk.borderStrong;
     const QColor scrollHover = tk.textMuted;
-    const QColor progressChunk = dark ? tk.accentFill : tk.accent;
+    const QColor progressChunk = dark
+        ? detail::blendColors(tk.surface, tk.accentFill, 0.72)
+        : detail::blendColors(tk.surface, tk.accent, 0.30);
     const QColor accentText = tk.accentText;
     const QColor primaryFg = QColor(Qt::white);
     const QColor cancelBg = dark ? tk.danger.darker(125) : tk.dangerText;
@@ -96,9 +98,9 @@ QString buildStyleSheet(bool dark)
         "QTabBar#sessionTabs QToolButton { min-width: 18px; min-height: 20px; padding: 0px; border: 1px solid {{BORDER}}; border-radius: 5px; background: {{SURFACE}}; color: {{TEXT_PRIMARY}}; }"
         "QTabBar#sessionTabs QToolButton:hover:enabled { background: {{HOVER}}; border-color: {{BORDER_STRONG}}; }"
         "QTabBar#sessionTabs QToolButton:disabled { color: {{TEXT_DISABLED}}; background: transparent; border-color: transparent; }"
-        "QTabBar#sessionTabs::tab { background: transparent; color: {{TEXT_SECONDARY}}; border: 1px solid transparent; border-radius: 8px; min-width: 112px; max-width: 340px; padding: 4px 10px 4px 14px; margin: 1px 2px; }"
+        "QTabBar#sessionTabs::tab { background: transparent; color: {{TEXT_SECONDARY}}; border: 1px solid transparent; border-radius: 8px; min-width: 100px; max-width: 196px; padding: 4px 10px 4px 12px; margin: 1px 2px; }"
         "QTabBar#sessionTabs::tab:hover:!selected { background: {{HOVER}}; color: {{TEXT_PRIMARY}}; }"
-        "QTabBar#sessionTabs::tab:selected { background: {{SURFACE}}; color: {{TEXT_PRIMARY}}; border: 1px solid {{BORDER}}; padding: 4px 10px 4px 14px; font-weight: 600; }"
+        "QTabBar#sessionTabs::tab:selected { background: {{SURFACE}}; color: {{TEXT_PRIMARY}}; border: 1px solid {{BORDER}}; padding: 4px 10px 4px 12px; font-weight: 600; }"
         "QToolButton#sessionTabCloseButton { min-width: 18px; max-width: 18px; min-height: 18px; max-height: 18px; padding: 0px; margin: 0px; border: 1px solid transparent; border-radius: 9px; background: transparent; }"
         "QToolButton#sessionTabCloseButton:hover { background: {{PRESSED}}; border-color: transparent; }"
         "QFrame#pathFrame { background: {{CANVAS}}; border-bottom: 1px solid {{BORDER}}; }"
@@ -359,8 +361,8 @@ QString buildStyleSheet(bool dark)
         "QLabel[statusRole=\"true\"] { background: {{ACCENT_SOFT}}; color: {{TEXT_PRIMARY}}; border: 1px solid {{ACCENT_BORDER}}; border-radius: 6px; padding: 4px 8px; }"
         "QLabel#reportTitle { color: {{TEXT_PRIMARY}}; font-size: 18pt; font-weight: 700; }"
         "QFrame#reportSummary, QFrame#reportFiles { background: {{SURFACE}}; border: 1px solid {{BORDER}}; border-radius: 8px; }"
-        "QLabel[reportValue=\"true\"] { color: {{ACCENT}}; font-weight: 600; }"
-        "QProgressBar { height: 14px; border: 1px solid {{BORDER}}; border-radius: 6px; background: {{SUNKEN}}; text-align: center; color: {{TEXT_SECONDARY}}; font-size: 8pt; font-weight: 600; }"
+        "QLabel[reportValue=\"true\"] { color: {{ACCENT_TEXT}}; font-weight: 600; }"
+        "QProgressBar { height: 14px; border: 1px solid {{BORDER}}; border-radius: 6px; background: {{SUNKEN}}; text-align: center; color: {{TEXT_PRIMARY}}; font-size: 8pt; font-weight: 600; }"
         "QProgressBar::chunk { background: {{PROGRESS_CHUNK}}; border-radius: 5px; }"
         "HexViewWidget { background: {{SURFACE}}; border: 0; border-radius: 0px; color: {{TEXT_PRIMARY}}; }"
         "QSplitter::handle { background: {{BORDER}}; }"

@@ -164,10 +164,16 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     files->setProperty("unifiedGroup", true);
     QGridLayout* fileLayout = new QGridLayout(files);
     fileLayout->addWidget(new QLabel(text("左侧文件"), files), 0, 0);
-    fileLayout->addWidget(summaryValue(data_.leftPath, QStringLiteral("reportLeftPath"), files), 0, 1);
+    QLabel* leftPathLbl = summaryValue(data_.leftPath, QStringLiteral("reportLeftPath"), files);
+    leftPathLbl->setWordWrap(true);
+    leftPathLbl->setToolTip(data_.leftPath);
+    fileLayout->addWidget(leftPathLbl, 0, 1);
     fileLayout->addWidget(new QLabel(formatutils::formatBytes(data_.sizeA), files), 0, 2);
     fileLayout->addWidget(new QLabel(text("右侧文件"), files), 1, 0);
-    fileLayout->addWidget(summaryValue(data_.rightPath, QStringLiteral("reportRightPath"), files), 1, 1);
+    QLabel* rightPathLbl = summaryValue(data_.rightPath, QStringLiteral("reportRightPath"), files);
+    rightPathLbl->setWordWrap(true);
+    rightPathLbl->setToolTip(data_.rightPath);
+    fileLayout->addWidget(rightPathLbl, 1, 1);
     fileLayout->addWidget(new QLabel(formatutils::formatBytes(data_.sizeB), files), 1, 2);
     fileLayout->setColumnStretch(1, 1);
 

@@ -576,7 +576,7 @@ Tokens tokens(bool dark)
         tk.textPrimary = QColor(QStringLiteral("#F5F5F7"));
         tk.textSecondary = QColor(QStringLiteral("#98989D"));
         tk.textMuted = QColor(QStringLiteral("#98989D"));
-        tk.textDisabled = QColor(QStringLiteral("#636366"));
+        tk.textDisabled = QColor(QStringLiteral("#84848A"));
         tk.accent = useSystemAccent
             ? clampAccentContrast(sysAccent, true, false)
             : QColor(QStringLiteral("#0A84FF"));
@@ -590,7 +590,7 @@ Tokens tokens(bool dark)
         tk.accentSoft = detail::blendColors(tk.surface, tk.accent, 0.20);
         tk.accentBorder = detail::blendColors(blendOver(tk.borderStrong, tk.surface), tk.accent, 0.45);
         tk.danger = QColor(QStringLiteral("#FF453A"));
-        tk.dangerText = QColor(QStringLiteral("#FF6961"));
+        tk.dangerText = QColor(QStringLiteral("#FF9B95"));
         tk.warning = QColor(QStringLiteral("#FF9F0A"));
         tk.success = QColor(QStringLiteral("#30D158"));
         tk.hoverSurface = QColor(QStringLiteral("#48484A"));

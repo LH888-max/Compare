@@ -424,6 +424,7 @@ QWidget* buildRulerWidget(QWidget* owner, const QString& name, const QString& po
     pos->setAlignment(Qt::AlignVCenter | Qt::AlignLeft);
     auto* fmt = new RulerFormatLabel(text("默认文本"), ruler);
     fmt->setObjectName(fmtName);
+    fmt->setProperty("bfcElidedLabel", true);
     fmt->setFont(fixedFont);
     fmt->setAlignment(Qt::AlignCenter);
     fmt->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -574,7 +575,7 @@ void configureStatusLabels(QProgressBar* progressBar, QLabel* statusIcon, QLabel
     progressBar->setObjectName(QStringLiteral("textProgress"));
     progressBar->setRange(0, 1000); progressBar->setValue(0); progressBar->hide();
     statusIcon->setObjectName(QStringLiteral("textStatusIcon"));
-    statusIcon->setFixedSize(14, 18); statusIcon->setAlignment(Qt::AlignCenter);
+    statusIcon->setFixedSize(18, 18); statusIcon->setAlignment(Qt::AlignCenter);
     statusIcon->hide();
     status->setObjectName(QStringLiteral("textStatus")); status->setProperty("statusRole", true);
     compState->setObjectName(QStringLiteral("textComparisonState"));
@@ -776,10 +777,25 @@ QWidget* buildMetadataPanel(QWidget* parent, QLabel* leftMeta, QLabel* rightMeta
         };
         for (const LangItem& li : kLangs) {
             QAction* a = langMenu->addAction(text(li.label));
+            a->setCheckable(true);
             QObject::connect(a, &QAction::triggered, parent, [onSelectLanguage, rightSide, code = li.code]() {
                 if (onSelectLanguage) onSelectLanguage(rightSide, code);
             });
         }
+        QObject::connect(langMenu, &QMenu::aboutToShow, langMenu, [langMenu, langBtn]() {
+            const QString current = langBtn ? langBtn->text().trimmed().toLower() : QString();
+            for (QAction* act : langMenu->actions()) {
+                const QString label = act->text().trimmed().toLower();
+                const bool exact = !current.isEmpty() && label == current;
+                const bool aliasMatch = !current.isEmpty()
+                    && ((current == QLatin1String("c++") && label.contains(QLatin1String("c++")))
+                        || (current == QLatin1String("cpp") && label.contains(QLatin1String("c++")))
+                        || (current.contains(QLatin1String("js")) && label.contains(QLatin1String("javascript")))
+                        || (current.contains(QLatin1String("xml")) && label.contains(QLatin1String("xml")))
+                        || (current.contains(QLatin1String("自动")) && label.contains(QLatin1String("自动"))));
+                act->setChecked(exact || aliasMatch);
+            }
+        });
         langBtn->setMenu(langMenu);
 
         auto* encMenu = new QMenu(encBtn);

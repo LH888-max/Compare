@@ -168,18 +168,35 @@ void configureBrowseButton(QAbstractButton* browse, const QString& accessibleNam
     browse->setAccessibleDescription(text("使用文件选择器选择") + accessibleName + text("。"));
 }
 
+class ElidedStatusLabel final : public QLabel {
+public:
+    using QLabel::QLabel;
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter p(this);
+        const QRect r = contentsRect();
+        const QString elided = fontMetrics().elidedText(text(), Qt::ElideRight, qMax(0, r.width()));
+        p.setPen(palette().color(foregroundRole()));
+        p.setFont(font());
+        p.drawText(r, alignment() | Qt::TextSingleLine, elided);
+    }
+};
+
 } // namespace
 
 namespace workflowux {
 
 ShellStatus::ShellStatus(const QString& initialText, QWidget* parent, bool centerProgress)
     : QWidget(parent),
-      messageLabel_(new QLabel(initialText, this)),
+      messageLabel_(new ElidedStatusLabel(initialText, this)),
       progressBar_(new QProgressBar(this))
 {
     auto* contents = new QHBoxLayout(this);
     contents->setContentsMargins(0, 0, 0, 0);
     contents->setSpacing(4);
+    messageLabel_->setProperty("bfcElidedLabel", true);
     messageLabel_->setWordWrap(false);
     messageLabel_->setMinimumWidth(80);
     messageLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -231,8 +248,9 @@ QLabel* ShellStatus::addMetric(const QString& title, const QString& initialValue
     titleLabel->setProperty("compareMetricTitle", true);
     titleLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
     contents->addWidget(titleLabel);
-    auto* value = new QLabel(initialValue, this);
+    auto* value = new ElidedStatusLabel(initialValue, this);
     value->setProperty("compareMetricValue", true);
+    value->setProperty("bfcElidedLabel", true);
     value->setMinimumWidth(0);
     value->setMaximumWidth(220);
     value->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
@@ -947,8 +965,10 @@ void setDisclosureButton(QToolButton* button,
 void setTabSequence(const QList<QWidget*>& widgets)
 {
     for (int index = 1; index < widgets.size(); ++index) {
-        if (widgets.at(index - 1) && widgets.at(index)) {
-            QWidget::setTabOrder(widgets.at(index - 1), widgets.at(index));
+        QWidget* prev = widgets.at(index - 1);
+        QWidget* curr = widgets.at(index);
+        if (prev && curr && prev->window() == curr->window()) {
+            QWidget::setTabOrder(prev, curr);
         }
     }
 }

@@ -348,7 +348,7 @@ UiAuditReport auditWidgetTree(QWidget* root, const UiAuditOptions& options)
     all.prepend(root);
 
     for (QWidget* w : std::as_const(all)) {
-        if (!w || !w->isVisibleTo(root)) {
+        if (!w || (w != root && w->isWindow()) || !w->isVisibleTo(root)) {
             continue;
         }
         ++report.widgetsScanned;
@@ -385,6 +385,7 @@ UiAuditReport auditWidgetTree(QWidget* root, const UiAuditOptions& options)
             if (const auto* lbl = qobject_cast<const QLabel*>(w)) {
                 const QString t = lbl->text();
                 if (!t.isEmpty() && !lbl->wordWrap() && lbl->textFormat() != Qt::RichText
+                    && !lbl->property("bfcElidedLabel").toBool()
                     && !t.contains(QLatin1Char('<')) && !t.contains(QLatin1Char('\n'))) {
                     const int needed = lbl->fontMetrics().horizontalAdvance(t);
                     const int avail = lbl->contentsRect().width();

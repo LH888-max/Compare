@@ -178,7 +178,9 @@ void SessionRulesDialog::openRules()
         if (parentWidget()) {
             const QRect pr = parentWidget()->window()->frameGeometry();
             adjustSize();
-            const QSize target = size().boundedTo(QSize(720, 560));
+            const QSize maxTarget(qMin(800, qMax(620, pr.width() - 48)),
+                                  qMin(660, qMax(360, pr.height() - 48)));
+            const QSize target = sizeHint().expandedTo(size()).boundedTo(maxTarget);
             resize(qMax(target.width(), 580), qMax(target.height(), 280));
             move(pr.center() - QPoint(width() / 2, height() / 2));
         }

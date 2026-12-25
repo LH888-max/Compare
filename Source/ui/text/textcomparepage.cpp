@@ -307,7 +307,9 @@ TextComparePage::TextComparePage(const QString& leftPath,
     shellLayout->insertWidget(0, menuBar_);
     for (QAction* a : {acts_.recompare, acts_.cancel, acts_.swap, acts_.prevSection, acts_.nextSection, acts_.prevDiff, acts_.nextDiff}) a->setParent(shell);
     for (QAction* a : acts_.filter) a->setParent(shell);
-    layout->addWidget(shell, 1); statusLabel_->setWordWrap(true);
+    layout->addWidget(shell, 1);
+    statusLabel_->setWordWrap(false);
+    statusLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
     // Menu action wiring
     const auto openPresets = [this]() {
@@ -526,6 +528,15 @@ TextComparePage::TextComparePage(const QString& leftPath,
 
 TextComparePage::~TextComparePage()
 {
+    // Disconnect child input signals before std::unique_ptr members (edit_/visual_/structured_)
+    // are destroyed and QWidget::~QWidget() clears focus (emitting QLineEdit::editingFinished).
+    for (QComboBox* c : {leftEdit_, rightEdit_}) {
+        if (!c) continue;
+        c->disconnect(this);
+        if (c->lineEdit()) c->lineEdit()->disconnect(this);
+    }
+    if (ignoreRegexEdit_) ignoreRegexEdit_->disconnect(this);
+    if (replacementRulesEdit_) replacementRulesEdit_->disconnect(this);
     if (taskRunner_) taskRunner_->cancelAndWait();
     if (alignController_) alignController_->cancelAndWait();
 }

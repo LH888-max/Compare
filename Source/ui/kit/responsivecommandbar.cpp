@@ -196,7 +196,12 @@ void ResponsiveCommandBar::syncOverflowActions()
 
 void ResponsiveCommandBar::updateMode()
 {
-    const int logicalWidth = window() ? window()->width() : width();
+    const int winW = window() ? window()->width() : 0;
+    const int selfW = width();
+    // Respect narrow containers (such as split-view panes) rather than only the full window width.
+    const int logicalWidth = (selfW > 120 && (winW <= 0 || selfW < winW - 80))
+        ? selfW
+        : (winW > 0 ? winW : selfW);
     const int configuredWideWidth = property("responsiveWideWidth").toInt();
     const int configuredCompactWidth = property("responsiveCompactWidth").toInt();
     const int wideWidth = configuredWideWidth > 0 ? configuredWideWidth : 1200;

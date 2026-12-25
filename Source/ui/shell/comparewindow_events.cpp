@@ -562,8 +562,12 @@ void CompareWindow::resizeEvent(QResizeEvent* event)
 {
     QMainWindow::resizeEvent(event);
     if (toastWidget_ && toastWidget_->isVisible()) toastWidget_->reposition();
-    if (dropOverlay_ && dropOverlay_->isVisible() && dropOverlay_->parentWidget()) {
-        dropOverlay_->setGeometry(dropOverlay_->parentWidget()->rect());
+    if (dropOverlay_ && dropOverlay_->isVisible()) {
+        if (splitView_) {
+            dropOverlay_->setGeometry(splitView_->geometry());
+        } else if (dropOverlay_->parentWidget()) {
+            dropOverlay_->setGeometry(dropOverlay_->parentWidget()->rect());
+        }
     }
 }
 

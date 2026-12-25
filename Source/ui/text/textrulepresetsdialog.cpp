@@ -93,6 +93,7 @@ TextRulePresetsDialog::TextRulePresetsDialog(const QString& currentPatterns,
 
     presetList_ = new QListWidget(this);
     presetList_->setObjectName(QStringLiteral("rulePresetsList"));
+    presetList_->setMinimumWidth(268);
     presetList_->setSpacing(2);
     for (int i = 0; i < presets_.size(); ++i) {
         const auto& preset = presets_.at(i);
@@ -277,7 +278,7 @@ void TextRulePresetsDialog::updateLivePreview()
     if (grammarMask != textlexer::GrammarIgnoreNone) {
         QTextCharFormat gFmt;
         gFmt.setBackground(tk.accentSoft);
-        gFmt.setForeground(tk.accent);
+        gFmt.setForeground(tk.accentText);
         textlexer::LexState st = textlexer::LexState::Normal;
         const QStringList lines = sample.split(QLatin1Char('\n'));
         int lineOffset = 0;

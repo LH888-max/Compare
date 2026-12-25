@@ -12,7 +12,7 @@
   <Identity
     Name="LiHao.Compare.ShellExtension"
     Publisher="CN=LiHao"
-    Version="7.9.0.0"
+    Version="7.9.1.0"
     ProcessorArchitecture="x64" />
 
   <Properties>

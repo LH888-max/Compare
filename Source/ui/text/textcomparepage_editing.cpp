@@ -416,6 +416,7 @@ void TextComparePage::promptExportPdf() { QString p; if (canPrint() && textsessi
 void TextComparePage::openSelectedOffset(int row, int col) { Q_UNUSED(col); if (row < 0 || row >= differences_.size()) return; const auto& d = differences_.at(row); emit openOffsetsRequested(comparedLeftPath_, comparedRightPath_, d.lineA != 0 ? d.offsetA : d.offsetB, d.lineB != 0 ? d.offsetB : d.offsetA); }
 void TextComparePage::refreshEncodingLabels()
 {
+    if (!edit_ || !visual_) return;
     const QString lp = pathText(leftEdit_).trimmed(), rp = pathText(rightEdit_).trimmed();
     leftMetadataLabel_->setText(textsessioncodec::fileMetadataText(lp, edit_->encodingOverride(false)));
     rightMetadataLabel_->setText(textsessioncodec::fileMetadataText(rp, edit_->encodingOverride(true)));
