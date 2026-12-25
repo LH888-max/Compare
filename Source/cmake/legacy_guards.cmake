@@ -910,4 +910,5 @@ bfc_assert_guard_ratchet(
     HINT "Replace raw Qt::BDiagPattern hatch brush with apptheme::missingHatchBrush(dark)."
 )
 
-message(STATUS "A5(Recursive+Whitelist+LayerHeaders+AlgoSplit+Subdirs+InternalHeaders)+A6+SelfTest(23/23)+Ratchet(26/26)+LineCeilings(0)+HeaderCeilings(0)+ClassAggregates(0 exemptions, 12 locked) architecture guards verified.")
+list(LENGTH BFC_HARD_LOCKED_CLASSES BFC_HARD_LOCKED_CLASS_COUNT)
+message(STATUS "A5(Recursive+Whitelist+LayerHeaders+AlgoSplit+Subdirs+InternalHeaders)+A6+SelfTest(23/23)+Ratchet(26/26)+LineCeilings(0)+HeaderCeilings(0)+ClassAggregates(0 exemptions, ${BFC_HARD_LOCKED_CLASS_COUNT} locked) architecture guards verified.")
