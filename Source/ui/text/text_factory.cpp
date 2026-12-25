@@ -205,7 +205,7 @@ bool validateTextState(const QJsonObject& state, QString* error)
     if (!validateTextManualAlignments(state, &expectedKeys, error)) {
         return false;
     }
-    return validateExactKeys(state, expectedKeys, QStringLiteral("text"), error);
+    return validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kText), error);
 }
 
 bool validateTextMergeState(const QJsonObject& state, QString* error)
@@ -215,14 +215,13 @@ bool validateTextMergeState(const QJsonObject& state, QString* error)
         {"leftPathEdit", StateFieldType::String},
         {"rightPathEdit", StateFieldType::String},
         {"mergeIgnoreWhitespace", StateFieldType::Bool},
-        {"mergeIgnoreCase", StateFieldType::Bool},
-        {"mergeLookahead", StateFieldType::Int, 1, 4096}
+        {"mergeIgnoreCase", StateFieldType::Bool}
     };
     QSet<QString> expectedKeys;
     return validateFields(state, kFields, &expectedKeys, error)
         && checkOptionalBool(state, "mergeIgnoreComments",
                              "工作区三方合并注释规则参数无效。", &expectedKeys, error)
-        && validateExactKeys(state, expectedKeys, QStringLiteral("merge"), error);
+        && validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kTextMerge), error);
 }
 
 } // namespace
@@ -230,7 +229,7 @@ bool validateTextMergeState(const QJsonObject& state, QString* error)
 QVector<WorkflowDescriptor> textWorkflowDescriptors()
 {
     WorkflowDescriptor textDesc;
-    textDesc.id = QStringLiteral("text");
+    textDesc.id = workflowid::id(workflowid::kText);
     textDesc.title = QString::fromUtf8("文本比较");
     textDesc.primaryFocusObjectName = QStringLiteral("textLeftPath");
     textDesc.leftPathKey = QStringLiteral("textLeftPath");
@@ -261,7 +260,7 @@ QVector<WorkflowDescriptor> textWorkflowDescriptors()
     textDesc.validateState = &validateTextState;
 
     WorkflowDescriptor mergeDesc;
-    mergeDesc.id = QStringLiteral("merge");
+    mergeDesc.id = workflowid::id(workflowid::kTextMerge);
     mergeDesc.title = QString::fromUtf8("三方文本合并");
     mergeDesc.primaryFocusObjectName = QStringLiteral("leftPathEdit");
     mergeDesc.leftPathKey = QStringLiteral("leftPathEdit");

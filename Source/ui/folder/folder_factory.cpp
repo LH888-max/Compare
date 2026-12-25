@@ -71,7 +71,7 @@ bool validateFolderMergeState(const QJsonObject& state, QString* error)
                               "工作区三方合并隐藏文件参数无效。", &expectedKeys, error)) {
         return false;
     }
-    return validateExactKeys(state, expectedKeys, QStringLiteral("foldermerge"), error);
+    return validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kFolderMerge), error);
 }
 
 QWidget* makeFolderComparePage(bool syncFocused,
@@ -112,7 +112,7 @@ QWidget* makeFolderComparePage(bool syncFocused,
 QVector<WorkflowDescriptor> folderWorkflowDescriptors()
 {
     WorkflowDescriptor folder;
-    folder.id = QStringLiteral("folder");
+    folder.id = workflowid::id(workflowid::kFolder);
     folder.title = QString::fromUtf8("文件夹比较");
     folder.primaryFocusObjectName = QStringLiteral("folderLeftPath");
     folder.leftPathKey = QStringLiteral("folderLeftPath");
@@ -123,11 +123,11 @@ QVector<WorkflowDescriptor> folderWorkflowDescriptors()
         return makeFolderComparePage(false, parent, menus, bridge);
     };
     folder.validateState = [](const QJsonObject& state, QString* error) {
-        return validateFolderState(QStringLiteral("folder"), state, error);
+        return validateFolderState(workflowid::id(workflowid::kFolder), state, error);
     };
 
     WorkflowDescriptor sync = folder;
-    sync.id = QStringLiteral("foldersync");
+    sync.id = workflowid::id(workflowid::kFolderSync);
     sync.title = QString::fromUtf8("文件夹同步");
     sync.createPage = [](const QString&, const QString&,
                          QWidget* parent, const workflowux::AppMenus& menus,
@@ -135,11 +135,11 @@ QVector<WorkflowDescriptor> folderWorkflowDescriptors()
         return makeFolderComparePage(true, parent, menus, bridge);
     };
     sync.validateState = [](const QJsonObject& state, QString* error) {
-        return validateFolderState(QStringLiteral("foldersync"), state, error);
+        return validateFolderState(workflowid::id(workflowid::kFolderSync), state, error);
     };
 
     WorkflowDescriptor merge;
-    merge.id = QStringLiteral("foldermerge");
+    merge.id = workflowid::id(workflowid::kFolderMerge);
     merge.title = QString::fromUtf8("三方文件夹合并");
     merge.primaryFocusObjectName = QStringLiteral("folderMergeLeftPath");
     merge.leftPathKey = QStringLiteral("folderMergeLeftPath");

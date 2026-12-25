@@ -10,6 +10,7 @@
 #include "foldersyncpanel.h"
 #include "foldertreecontroller.h"
 #include "folderwidgets.h"
+#include "formatutils.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
 
@@ -208,7 +209,7 @@ void FolderComparePage::updateProgress(bool enumerating, quint64 filesTotal, qui
     progressBar_->setValue(static_cast<int>(qMin<quint64>(1000, value)));
     statusLabel_->setText(text("正在比较：") + QString::number(filesProcessed) + text(" / ")
                           + QString::number(filesTotal) + text(" 个文件，已读取 ")
-                          + formatSize(static_cast<qint64>(bytesCompared)));
+                          + formatutils::formatBytes(static_cast<qint64>(bytesCompared), formatutils::ByteUnitStyle::Short));
 }
 
 void FolderComparePage::comparisonCompleted(const QVector<foldercompare::FolderEntry>& entries)

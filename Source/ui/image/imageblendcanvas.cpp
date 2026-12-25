@@ -233,7 +233,7 @@ void ImageBlendCanvas::mouseReleaseEvent(QMouseEvent* event)
 void ImageBlendCanvas::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(this);
     const apptheme::Tokens tk = apptheme::tokens(dark);
     painter.fillRect(rect(), tk.sunken);
 

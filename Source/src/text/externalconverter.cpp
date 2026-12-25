@@ -1,6 +1,5 @@
 #include "externalconverter.h"
 #include "atomicdocumentwriter.h"
-#include "settingsstore.h"
 #include "textcodec.h"
 
 #include <QDateTime>
@@ -15,6 +14,7 @@
 #include <QTemporaryDir>
 
 #include <atomic>
+#include <mutex>
 #include <optional>
 
 namespace externalconverter {
@@ -167,9 +167,37 @@ QVector<Rule> rulesFromJson(const QJsonArray& array)
     return out;
 }
 
+namespace {
+
+struct PersistenceState {
+    std::mutex mutex;
+    PersistenceBackend backend;
+    QByteArray memoryJson;
+};
+
+PersistenceState& persistenceState()
+{
+    static PersistenceState state;
+    return state;
+}
+
+} // namespace
+
+void setPersistenceBackend(PersistenceBackend backend)
+{
+    PersistenceState& st = persistenceState();
+    const std::lock_guard<std::mutex> lock(st.mutex);
+    st.backend = std::move(backend);
+}
+
 QVector<Rule> rules()
 {
-    const QByteArray raw = settingsstore::readExternalConvertersJson();
+    QByteArray raw;
+    {
+        PersistenceState& st = persistenceState();
+        const std::lock_guard<std::mutex> lock(st.mutex);
+        raw = st.backend.readJson ? st.backend.readJson() : st.memoryJson;
+    }
     if (raw.isEmpty()) return {};
     const QJsonDocument doc = QJsonDocument::fromJson(raw);
     if (!doc.isArray()) return {};
@@ -179,12 +207,24 @@ QVector<Rule> rules()
 void setRules(const QVector<Rule>& newRules)
 {
     const QByteArray payload = QJsonDocument(rulesToJson(newRules)).toJson(QJsonDocument::Compact);
-    settingsstore::writeExternalConvertersJson(payload);
+    PersistenceState& st = persistenceState();
+    const std::lock_guard<std::mutex> lock(st.mutex);
+    if (st.backend.writeJson) {
+        st.backend.writeJson(payload);
+    } else {
+        st.memoryJson = payload;
+    }
 }
 
 void reset()
 {
-    settingsstore::resetExternalConverters();
+    PersistenceState& st = persistenceState();
+    const std::lock_guard<std::mutex> lock(st.mutex);
+    if (st.backend.resetStore) {
+        st.backend.resetStore();
+    } else {
+        st.memoryJson.clear();
+    }
 }
 
 std::optional<Rule> matchRule(const QString& filePath)

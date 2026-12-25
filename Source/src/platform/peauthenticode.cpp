@@ -5,8 +5,8 @@
 #include <QTimeZone>
 
 #ifdef Q_OS_WIN
-#include <windows.h>
-#include <wincrypt.h>
+#define BFC_WINHANDLE_WINCRYPT
+#include "winhandle.h"
 #endif
 
 namespace {
@@ -121,8 +121,8 @@ AuthenticodeInfo inspectAuthenticodeSignature(const QString& filePath)
     DWORD encoding = 0;
     DWORD contentType = 0;
     DWORD formatType = 0;
-    HCERTSTORE hStore = nullptr;
-    HCRYPTMSG hMsg = nullptr;
+    winraii::ScopedCertStore storeGuard;
+    winraii::ScopedCryptMsg msgGuard;
     if (!CryptQueryObject(CERT_QUERY_OBJECT_FILE,
                           widePath.c_str(),
                           CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED_EMBED,
@@ -131,35 +131,23 @@ AuthenticodeInfo inspectAuthenticodeSignature(const QString& filePath)
                           &encoding,
                           &contentType,
                           &formatType,
-                          &hStore,
-                          &hMsg,
+                          storeGuard.put(),
+                          msgGuard.put(),
                           nullptr)) {
         info.diagnostic = text("无法解析内嵌 PKCS#7 证书结构");
         return info;
     }
 
-    struct HandleGuard {
-        HCERTSTORE store = nullptr;
-        HCRYPTMSG msg = nullptr;
-        PCCERT_CONTEXT cert = nullptr;
-        ~HandleGuard()
-        {
-            if (cert) CertFreeCertificateContext(cert);
-            if (store) CertCloseStore(store, 0);
-            if (msg) CryptMsgClose(msg);
-        }
-    } guard{hStore, hMsg, nullptr};
-
     info.hasEmbeddedSignature = true;
 
     DWORD signerInfoSize = 0;
-    if (!CryptMsgGetParam(hMsg, CMSG_SIGNER_INFO_PARAM, 0, nullptr, &signerInfoSize)
+    if (!CryptMsgGetParam(msgGuard.get(), CMSG_SIGNER_INFO_PARAM, 0, nullptr, &signerInfoSize)
         || signerInfoSize == 0 || signerInfoSize > 1024u * 1024u) {
         info.diagnostic = text("签名消息中缺少签名者信息");
         return info;
     }
     QByteArray signerBuf(static_cast<int>(signerInfoSize), '\0');
-    if (!CryptMsgGetParam(hMsg, CMSG_SIGNER_INFO_PARAM, 0, signerBuf.data(), &signerInfoSize)) {
+    if (!CryptMsgGetParam(msgGuard.get(), CMSG_SIGNER_INFO_PARAM, 0, signerBuf.data(), &signerInfoSize)) {
         info.diagnostic = text("读取签名者信息失败");
         return info;
     }
@@ -169,25 +157,26 @@ AuthenticodeInfo inspectAuthenticodeSignature(const QString& filePath)
     CERT_INFO searchInfo = {};
     searchInfo.Issuer = signerInfo->Issuer;
     searchInfo.SerialNumber = signerInfo->SerialNumber;
-    guard.cert = CertFindCertificateInStore(
-        hStore,
+    winraii::ScopedCertContext certGuard(CertFindCertificateInStore(
+        storeGuard.get(),
         X509_ASN_ENCODING | PKCS_7_ASN_ENCODING,
         0,
         CERT_FIND_SUBJECT_CERT,
         &searchInfo,
-        nullptr);
-    if (!guard.cert || !guard.cert->pCertInfo) {
+        nullptr));
+    if (!certGuard || !certGuard.get()->pCertInfo) {
         info.diagnostic = text("签名证书存储中未找到匹配的签名者证书");
         return info;
     }
 
-    info.subjectName = certSimpleName(guard.cert, 0);
-    info.subjectFullDn = certFullSubjectDn(guard.cert);
-    info.issuerName = certSimpleName(guard.cert, CERT_NAME_ISSUER_FLAG);
-    info.serialNumberHex = formatSerialBigEndian(guard.cert->pCertInfo->SerialNumber);
-    info.thumbprintSha1 = certThumbprintSha1(guard.cert);
-    info.notBeforeUtc = formatFileTimeUtc(guard.cert->pCertInfo->NotBefore);
-    info.notAfterUtc = formatFileTimeUtc(guard.cert->pCertInfo->NotAfter);
+    const PCCERT_CONTEXT cert = certGuard.get();
+    info.subjectName = certSimpleName(cert, 0);
+    info.subjectFullDn = certFullSubjectDn(cert);
+    info.issuerName = certSimpleName(cert, CERT_NAME_ISSUER_FLAG);
+    info.serialNumberHex = formatSerialBigEndian(cert->pCertInfo->SerialNumber);
+    info.thumbprintSha1 = certThumbprintSha1(cert);
+    info.notBeforeUtc = formatFileTimeUtc(cert->pCertInfo->NotBefore);
+    info.notAfterUtc = formatFileTimeUtc(cert->pCertInfo->NotAfter);
     info.parsed = true;
 #else
     Q_UNUSED(filePath);

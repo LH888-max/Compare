@@ -19,6 +19,9 @@ QString formatBytes(quint64 bytes,
                     ByteUnitStyle style = ByteUnitStyle::Iec,
                     int precision = 2);
 
+QString formatTimestampMs(qint64 modifiedMs,
+                          const QString& emptyPlaceholder = QStringLiteral("-"));
+
 } // namespace formatutils
 
 #endif // BFC_FORMATUTILS_H

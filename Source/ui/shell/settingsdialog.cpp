@@ -4,6 +4,7 @@
 #include "apptheme.h"
 #include "colorswatchwidget.h"
 #include "formatregistry.h"
+#include "workflowid.h"
 #include "preferencesbus.h"
 #include "segmentedgroup.h"
 #include "sessiondefaults.h"
@@ -455,10 +456,10 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     QFormLayout* startupForm = new QFormLayout();
     startupForm->setSpacing(10);
     startupCombo_->setObjectName(QStringLiteral("settingsStartupPage"));
-    startupCombo_->addItem(text("现代主页（默认）"), QStringLiteral("home"));
-    startupCombo_->addItem(text("二进制比较"), QStringLiteral("binary"));
-    startupCombo_->addItem(text("文本比较"), QStringLiteral("text"));
-    startupCombo_->addItem(text("文件夹比较"), QStringLiteral("folder"));
+    startupCombo_->addItem(text("现代主页（默认）"), workflowid::id(workflowid::kHome));
+    startupCombo_->addItem(text("二进制比较"), workflowid::id(workflowid::kBinary));
+    startupCombo_->addItem(text("文本比较"), workflowid::id(workflowid::kText));
+    startupCombo_->addItem(text("文件夹比较"), workflowid::id(workflowid::kFolder));
     const int startupIndex = startupCombo_->findData(apptheme::startupPage());
     startupCombo_->setCurrentIndex(startupIndex >= 0 ? startupIndex : 0);
     startupCombo_->setAccessibleName(text("默认启动页"));

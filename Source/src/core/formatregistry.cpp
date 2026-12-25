@@ -60,13 +60,13 @@ namespace formatregistry {
 QVector<Rule> defaultRules()
 {
     return {
-        {QStringLiteral("binary"), QStringLiteral("文件格式"), QStringLiteral("二进制 / 十六进制"),
+        {workflowid::id(workflowid::kBinary), QStringLiteral("文件格式"), QStringLiteral("二进制 / 十六进制"),
          {QStringLiteral("*")}, QStringLiteral("二进制 / 十六进制"), 10, true, true,
          QStringLiteral("支持超大文件逐字节比较、偏移定位、查找替换与字节编辑。")},
-        {QStringLiteral("text"), QStringLiteral("文件格式"), QStringLiteral("文本（UTF-8 / UTF-16 / GB18030）"),
+        {workflowid::id(workflowid::kText), QStringLiteral("文件格式"), QStringLiteral("文本（UTF-8 / UTF-16 / GB18030）"),
          {QStringLiteral("*")}, QStringLiteral("文本比较"), 20, true, true,
          QStringLiteral("自动识别 UTF-8 / UTF-16 / GB18030 编码并原样保存，支持语法高亮与双栏编辑。")},
-        {QStringLiteral("table"), QStringLiteral("文件格式"), QStringLiteral("CSV / TSV / JSONL / HTML / XLSX / XLSM / ODS / SQLite 表格"),
+        {workflowid::id(workflowid::kTable), QStringLiteral("文件格式"), QStringLiteral("CSV / TSV / JSONL / HTML / XLSX / XLSM / ODS / SQLite 表格"),
          {QStringLiteral("*.csv"), QStringLiteral("*.tsv"), QStringLiteral("*.tab"),
           QStringLiteral("*.txt"), QStringLiteral("*.jsonl"), QStringLiteral("*.ndjson"),
           QStringLiteral("*.html"), QStringLiteral("*.htm"),
@@ -80,25 +80,25 @@ QVector<Rule> defaultRules()
           QStringLiteral("*.tiff"), QStringLiteral("*.webp"), QStringLiteral("*.svg")},
          QStringLiteral("图像比较"), 40, true, true,
          QStringLiteral("逐像素比较，支持通道容差、Alpha 通道、EXIF 方向校正与差异图导出。")},
-        {QStringLiteral("archive"), QStringLiteral("归档类型"), QStringLiteral("ZIP / TAR / GZ / 7z / RAR 压缩包"),
+        {workflowid::id(workflowid::kArchive), QStringLiteral("归档类型"), QStringLiteral("ZIP / TAR / GZ / 7z / RAR 压缩包"),
          {QStringLiteral("*.zip"), QStringLiteral("*.tar"), QStringLiteral("*.tar.gz"),
           QStringLiteral("*.tgz"), QStringLiteral("*.gz"), QStringLiteral("*.7z"),
           QStringLiteral("*.rar")},
          QStringLiteral("压缩包比较"), 50, true, true,
          QStringLiteral("支持 ZIP/ZIP64、TAR、TAR.GZ/TGZ、GZ、7z、RAR 只读比较与条目下钻查看（不支持跨卷）。")},
-        {QStringLiteral("executable"), QStringLiteral("文件格式"), QStringLiteral("Windows 程序 / 动态库（EXE / DLL）"),
+        {workflowid::id(workflowid::kExecutable), QStringLiteral("文件格式"), QStringLiteral("Windows 程序 / 动态库（EXE / DLL）"),
          {QStringLiteral("*.exe"), QStringLiteral("*.dll"), QStringLiteral("*.sys"),
           QStringLiteral("*.ocx"), QStringLiteral("*.cpl")},
          QStringLiteral("版本信息比较"), 60, true, true,
          QStringLiteral("比较文件版本、产品信息、签名与 PE 头元数据。")},
-        {QStringLiteral("media"), QStringLiteral("文件格式"), QStringLiteral("音视频媒体标签"),
+        {workflowid::id(workflowid::kMedia), QStringLiteral("文件格式"), QStringLiteral("音视频媒体标签"),
          {QStringLiteral("*.mp3"), QStringLiteral("*.flac"), QStringLiteral("*.wav"),
           QStringLiteral("*.wave"), QStringLiteral("*.ogg"), QStringLiteral("*.opus"),
           QStringLiteral("*.mp4"), QStringLiteral("*.m4a"), QStringLiteral("*.m4b"),
           QStringLiteral("*.mov"), QStringLiteral("*.mkv"), QStringLiteral("*.webm")},
          QStringLiteral("媒体标签比较"), 70, true, true,
          QStringLiteral("比较音视频元数据标签、轨道流信息与封面哈希。")},
-        {QStringLiteral("registry"), QStringLiteral("文件格式"), QStringLiteral("注册表导出（.reg）"),
+        {workflowid::id(workflowid::kRegistry), QStringLiteral("文件格式"), QStringLiteral("注册表导出（.reg）"),
          {QStringLiteral("*.reg")}, QStringLiteral("注册表比较"), 80, true, true,
          QStringLiteral("仅读取本地 .reg 导出文件进行键值比较，不读写系统注册表。")}
     };
@@ -160,7 +160,7 @@ void setEnabled(const QString& id, bool enabled)
 
 void setMasks(const QString& id, const QStringList& masks)
 {
-    if (id == QLatin1String("binary")) {
+    if (id == QLatin1String(workflowid::kBinary)) {
         return;
     }
     for (const Rule& rule : defaultRules()) {

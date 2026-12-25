@@ -1,6 +1,7 @@
 #include "workflowrouter.h"
 
 #include "formatregistry.h"
+#include "workflowid.h"
 
 #include <QFileInfo>
 
@@ -13,20 +14,20 @@ QString routeFiles(const QString& leftPath, const QString& rightPath)
     const QString routeRight = rightPath.isEmpty() ? leftPath : rightPath;
     const QString wf = formatregistry::routeWorkflow(routeLeft, routeRight);
     if (singleSide) {
-        if (wf == QLatin1String("text") || wf == QLatin1String("image")) {
+        if (wf == QLatin1String(workflowid::kText) || wf == QLatin1String(workflowid::kImage)) {
             return wf;
         }
-        if (wf == QLatin1String("registry")) {
-            return QStringLiteral("text");
+        if (wf == QLatin1String(workflowid::kRegistry)) {
+            return workflowid::id(workflowid::kText);
         }
-        if (wf == QLatin1String("table")) {
+        if (wf == QLatin1String(workflowid::kTable)) {
             const QString ext = QFileInfo(routeLeft).suffix().toLower();
             if (ext != QLatin1String("xlsx") && ext != QLatin1String("xlsm")
                 && ext != QLatin1String("ods")) {
-                return QStringLiteral("text");
+                return workflowid::id(workflowid::kText);
             }
         }
-        return QStringLiteral("binary");
+        return workflowid::id(workflowid::kBinary);
     }
     return wf;
 }
@@ -40,7 +41,7 @@ QString routePaths(const QString& leftPath, const QString& rightPath)
     if ((leftIsDir && rightIsDir)
         || (leftIsDir && rightPath.isEmpty())
         || (rightIsDir && leftPath.isEmpty())) {
-        return QStringLiteral("folder");
+        return workflowid::id(workflowid::kFolder);
     }
     return routeFiles(leftPath, rightPath);
 }

@@ -49,7 +49,7 @@ public:
     bool saveUnsavedChanges() override { return saveResult(); }
     bool busy() const;
     void cancelMerge();
-    QString workflowId() const override { return QStringLiteral("merge"); }
+    QString workflowId() const override { return workflowid::id(workflowid::kTextMerge); }
     bool isBusy() const override { return busy(); }
     void requestCancel() override { cancelMerge(); }
     QJsonObject workflowSessionState() const override { return sessionState(); }
@@ -207,7 +207,6 @@ private:
     QCheckBox* ignoreWhitespaceCheck_ = nullptr;
     QCheckBox* ignoreCaseCheck_ = nullptr;
     QCheckBox* ignoreCommentsCheck_ = nullptr;
-    QSpinBox* lookaheadSpin_ = nullptr;
     QToolButton* rulesButton_ = nullptr;
     QWidget* rulesWidget_ = nullptr;
     QPushButton* mergeButton_ = nullptr;

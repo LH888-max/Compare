@@ -1,4 +1,5 @@
 #include "compareworkspace.h"
+#include "workflowid.h"
 #include "atomicdocumentwriter.h"
 
 #include <QFile>
@@ -154,18 +155,18 @@ CompareWorkspace::CompareWorkspace()
 bool supportsWorkspace(const QString& workflowId)
 {
     static const QSet<QString> workflowIds = {
-        QStringLiteral("binary"),
-        QStringLiteral("folder"),
-        QStringLiteral("foldersync"),
-        QStringLiteral("text"),
-        QStringLiteral("merge"),
-        QStringLiteral("foldermerge"),
-        QStringLiteral("image"),
-        QStringLiteral("archive"),
-        QStringLiteral("table"),
-        QStringLiteral("executable"),
-        QStringLiteral("media"),
-        QStringLiteral("registry")
+        workflowid::id(workflowid::kBinary),
+        workflowid::id(workflowid::kFolder),
+        workflowid::id(workflowid::kFolderSync),
+        workflowid::id(workflowid::kText),
+        workflowid::id(workflowid::kTextMerge),
+        workflowid::id(workflowid::kFolderMerge),
+        workflowid::id(workflowid::kImage),
+        workflowid::id(workflowid::kArchive),
+        workflowid::id(workflowid::kTable),
+        workflowid::id(workflowid::kExecutable),
+        workflowid::id(workflowid::kMedia),
+        workflowid::id(workflowid::kRegistry)
     };
     return workflowIds.contains(workflowId);
 }

@@ -100,7 +100,7 @@ void ImageMetadataPanel::setMetadata(const imagecompare::ImageMetadata& left,
 {
     tree_->clear();
     diffCount_ = 0;
-    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(this);
     const QColor diffBg = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
 
     const QString leftCs = !left.colorSpace.isEmpty() ? left.colorSpace : leftColorSpaceFallback;

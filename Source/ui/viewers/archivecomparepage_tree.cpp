@@ -21,7 +21,7 @@ using archivecomparepage_detail::timeText;
 void ArchiveComparePage::rebuildTreeView()
 {
     treeView_->clear();
-    const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isAppDarkPalette();
     const QColor diffBg = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
     const QColor leftBg = apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
     const QColor rightBg = apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark);

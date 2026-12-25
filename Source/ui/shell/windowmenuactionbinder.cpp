@@ -340,18 +340,18 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     const auto bindLaunch = [this](QAction* act, const QString& id) {
         connect(act, &QAction::triggered, owner_, [this, id]() { if (callbacks_.launchWorkflow) callbacks_.launchWorkflow(id); });
     };
-    bindLaunch(binaryCompareAction_, QStringLiteral("binary"));
-    bindLaunch(folderCompareAction_, QStringLiteral("folder"));
-    bindLaunch(textCompareAction_, QStringLiteral("text"));
+    bindLaunch(binaryCompareAction_, workflowid::id(workflowid::kBinary));
+    bindLaunch(folderCompareAction_, workflowid::id(workflowid::kFolder));
+    bindLaunch(textCompareAction_, workflowid::id(workflowid::kText));
     bindLaunch(clipboardCompareAction_, QStringLiteral("clipboard"));
-    bindLaunch(textMergeAction_, QStringLiteral("merge"));
-    bindLaunch(folderMergeAction_, QStringLiteral("foldermerge"));
-    bindLaunch(imageCompareAction_, QStringLiteral("image"));
-    bindLaunch(archiveCompareAction_, QStringLiteral("archive"));
-    bindLaunch(tableCompareAction_, QStringLiteral("table"));
-    bindLaunch(executableCompareAction_, QStringLiteral("executable"));
-    bindLaunch(mediaCompareAction_, QStringLiteral("media"));
-    bindLaunch(registryCompareAction_, QStringLiteral("registry"));
+    bindLaunch(textMergeAction_, workflowid::id(workflowid::kTextMerge));
+    bindLaunch(folderMergeAction_, workflowid::id(workflowid::kFolderMerge));
+    bindLaunch(imageCompareAction_, workflowid::id(workflowid::kImage));
+    bindLaunch(archiveCompareAction_, workflowid::id(workflowid::kArchive));
+    bindLaunch(tableCompareAction_, workflowid::id(workflowid::kTable));
+    bindLaunch(executableCompareAction_, workflowid::id(workflowid::kExecutable));
+    bindLaunch(mediaCompareAction_, workflowid::id(workflowid::kMedia));
+    bindLaunch(registryCompareAction_, workflowid::id(workflowid::kRegistry));
     connect(workbenchAction_, &QAction::triggered, owner_, [this]() { if (callbacks_.showWorkbench) callbacks_.showWorkbench(); });
     connect(settingsAction, &QAction::triggered, owner_, [this]() { if (callbacks_.showSettings) callbacks_.showSettings(); });
     connect(helpAction, &QAction::triggered, owner_, [this]() {
@@ -564,18 +564,18 @@ void WindowMenuActionBinder::openCmdPalette(bool onWorkflow)
         items.append({id, title, text("新建会话"), kw, shortcut, icon,
                       [this, id]() { if (callbacks_.launchWorkflow) callbacks_.launchWorkflow(id); }});
     };
-    addWorkflow(QStringLiteral("text"), text("文本比较"), QStringLiteral("wb text txt code"), apptheme::IconId::TextCompare, QStringLiteral("Ctrl+Shift+T"));
+    addWorkflow(workflowid::id(workflowid::kText), text("文本比较"), QStringLiteral("wb text txt code"), apptheme::IconId::TextCompare, QStringLiteral("Ctrl+Shift+T"));
     addWorkflow(QStringLiteral("clipboard"), text("剪贴板即时比较"), QStringLiteral("jtb clip clipboard"), apptheme::IconId::Clipboard, QStringLiteral("Ctrl+Shift+C"));
-    addWorkflow(QStringLiteral("folder"), text("文件夹比较"), QStringLiteral("wjj dir folder"), apptheme::IconId::FolderCompare, QStringLiteral("Ctrl+Shift+D"));
-    addWorkflow(QStringLiteral("binary"), text("二进制比较"), QStringLiteral("ejz bin hex binary"), apptheme::IconId::Binary);
-    addWorkflow(QStringLiteral("image"), text("图像比较"), QStringLiteral("tx tp image png jpg"), apptheme::IconId::ImageCompare, QStringLiteral("Ctrl+Shift+I"));
-    addWorkflow(QStringLiteral("table"), text("表格比较"), QStringLiteral("bg csv xlsx html table"), apptheme::IconId::TableCompare, QStringLiteral("Ctrl+Shift+B"));
-    addWorkflow(QStringLiteral("merge"), text("三方文本合并"), QStringLiteral("hb merge 3way"), apptheme::IconId::TextMerge, QStringLiteral("Ctrl+Shift+G"));
-    addWorkflow(QStringLiteral("foldermerge"), text("文件夹合并"), QStringLiteral("wjjhb folder merge"), apptheme::IconId::FolderMerge, QStringLiteral("Ctrl+Shift+F"));
-    addWorkflow(QStringLiteral("archive"), text("ZIP / ZIP64 比较"), QStringLiteral("ysb zip tar gz 7z rar archive"), apptheme::IconId::ArchiveCompare, QStringLiteral("Ctrl+Shift+Z"));
-    addWorkflow(QStringLiteral("executable"), text("EXE / DLL 版本比较"), QStringLiteral("exe dll pe"), apptheme::IconId::ExecutableCompare, QStringLiteral("Ctrl+Shift+V"));
-    addWorkflow(QStringLiteral("media"), text("媒体标签比较"), QStringLiteral("mt media audio video"), apptheme::IconId::MediaCompare, QStringLiteral("Ctrl+Shift+M"));
-    addWorkflow(QStringLiteral("registry"), text("注册表导出比较"), QStringLiteral("zcb reg registry"), apptheme::IconId::RegistryCompare, QStringLiteral("Ctrl+Shift+R"));
+    addWorkflow(workflowid::id(workflowid::kFolder), text("文件夹比较"), QStringLiteral("wjj dir folder"), apptheme::IconId::FolderCompare, QStringLiteral("Ctrl+Shift+D"));
+    addWorkflow(workflowid::id(workflowid::kBinary), text("二进制比较"), QStringLiteral("ejz bin hex binary"), apptheme::IconId::Binary);
+    addWorkflow(workflowid::id(workflowid::kImage), text("图像比较"), QStringLiteral("tx tp image png jpg"), apptheme::IconId::ImageCompare, QStringLiteral("Ctrl+Shift+I"));
+    addWorkflow(workflowid::id(workflowid::kTable), text("表格比较"), QStringLiteral("bg csv xlsx html table"), apptheme::IconId::TableCompare, QStringLiteral("Ctrl+Shift+B"));
+    addWorkflow(workflowid::id(workflowid::kTextMerge), text("三方文本合并"), QStringLiteral("hb merge 3way"), apptheme::IconId::TextMerge, QStringLiteral("Ctrl+Shift+G"));
+    addWorkflow(workflowid::id(workflowid::kFolderMerge), text("文件夹合并"), QStringLiteral("wjjhb folder merge"), apptheme::IconId::FolderMerge, QStringLiteral("Ctrl+Shift+F"));
+    addWorkflow(workflowid::id(workflowid::kArchive), text("ZIP / ZIP64 比较"), QStringLiteral("ysb zip tar gz 7z rar archive"), apptheme::IconId::ArchiveCompare, QStringLiteral("Ctrl+Shift+Z"));
+    addWorkflow(workflowid::id(workflowid::kExecutable), text("EXE / DLL 版本比较"), QStringLiteral("exe dll pe"), apptheme::IconId::ExecutableCompare, QStringLiteral("Ctrl+Shift+V"));
+    addWorkflow(workflowid::id(workflowid::kMedia), text("媒体标签比较"), QStringLiteral("mt media audio video"), apptheme::IconId::MediaCompare, QStringLiteral("Ctrl+Shift+M"));
+    addWorkflow(workflowid::id(workflowid::kRegistry), text("注册表导出比较"), QStringLiteral("zcb reg registry"), apptheme::IconId::RegistryCompare, QStringLiteral("Ctrl+Shift+R"));
 
     const QVariantList saved = store_->savedSessionEntries();
     for (int i = 0; i < saved.size() && i < 8; ++i) {
@@ -597,7 +597,7 @@ void WindowMenuActionBinder::openCmdPalette(bool onWorkflow)
                       QString(), apptheme::IconId::Sessions,
                       [this, i]() { if (callbacks_.openHomeSession) callbacks_.openHomeSession(QStringLiteral("auto"), i); }});
     }
-    items.append({QStringLiteral("home"), text("返回现代主页"), text("导航"), QStringLiteral("zy home start"), QString(), apptheme::IconId::Home,
+    items.append({workflowid::id(workflowid::kHome), text("返回现代主页"), text("导航"), QStringLiteral("zy home start"), QString(), apptheme::IconId::Home,
                   [this]() { if (callbacks_.showWorkbench) callbacks_.showWorkbench(); }});
     items.append({QStringLiteral("new_window"), text("新建独立窗口"), text("窗口"), QStringLiteral("xjck new window"), QStringLiteral("Ctrl+N"), apptheme::IconId::Sessions,
                   [this]() { if (callbacks_.openNewWindow) callbacks_.openNewWindow(); }});

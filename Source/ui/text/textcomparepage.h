@@ -69,7 +69,7 @@ public:
     bool restoreSessionState(const texttask::TextSessionState& state, QString* error = 0);
     bool hasUnsavedChanges() const override;
     bool saveUnsavedChanges() override { return saveDirty(); }
-    QString workflowId() const override { return QStringLiteral("text"); }
+    QString workflowId() const override { return workflowid::id(workflowid::kText); }
     bool isBusy() const override { return isComparisonRunning(); }
     QJsonObject workflowSessionState() const override;
     bool restoreWorkflowSessionState(const QJsonObject& state, QString* error = nullptr) override;

@@ -1,6 +1,7 @@
 #include "archivecomparer.h"
 #include "archiveextract.h"
 #include "archivereport.h"
+#include "archivewriter.h"
 #include "textcodec.h"
 
 #include <QCoreApplication>
@@ -12,7 +13,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QList>
-#include <QProcess>
 #include <QTemporaryDir>
 
 #include <iostream>
@@ -406,80 +406,83 @@ int main(int argc, char* argv[])
                              && fGz.open(QIODevice::ReadOnly) && fGz.readAll() == "hello\n",
                              "extractEntry should extract single-file GZ payload");
 
-        const QString tarExe = QStringLiteral("C:/Windows/System32/tar.exe");
-        if (QFileInfo::exists(tarExe)) {
-            const QString srcLeft = directory.filePath(QStringLiteral("src_left"));
-            const QString srcRight = directory.filePath(QStringLiteral("src_right"));
-            QDir().mkpath(srcLeft + QStringLiteral("/sub"));
-            QDir().mkpath(srcRight + QStringLiteral("/sub"));
-            failures += !require(writeFile(srcLeft + QStringLiteral("/sub/same.txt"), "same-content-123")
-                                 && writeFile(srcLeft + QStringLiteral("/sub/diff.txt"), "left-ver")
-                                 && writeFile(srcRight + QStringLiteral("/sub/same.txt"), "same-content-123")
-                                 && writeFile(srcRight + QStringLiteral("/sub/diff.txt"), "right-ver-mod"),
-                                 "multi-format archive source files should be created");
+        // Generate TAR.GZ archives in-process via static libarchive writer (zero external host tools)
+        const QString leftTgz = directory.filePath(QStringLiteral("left.tar.gz"));
+        const QString rightTgz = directory.filePath(QStringLiteral("right.tar.gz"));
+        const QString left7z = directory.filePath(QStringLiteral("left.7z"));
+        const QString right7z = directory.filePath(QStringLiteral("right.7z"));
 
-            const QString leftTgz = directory.filePath(QStringLiteral("left.tar.gz"));
-            const QString rightTgz = directory.filePath(QStringLiteral("right.tar.gz"));
-            const QString left7z = directory.filePath(QStringLiteral("left.7z"));
-            const QString right7z = directory.filePath(QStringLiteral("right.7z"));
+        const QVector<archivewriter::WriteOperation> leftOps = {
+            {archivewriter::WriteOperation::PutBytes, QStringLiteral("sub/same.txt"), QByteArray("same-content-123")},
+            {archivewriter::WriteOperation::PutBytes, QStringLiteral("sub/diff.txt"), QByteArray("left-ver")}
+        };
+        const QVector<archivewriter::WriteOperation> rightOps = {
+            {archivewriter::WriteOperation::PutBytes, QStringLiteral("sub/same.txt"), QByteArray("same-content-123")},
+            {archivewriter::WriteOperation::PutBytes, QStringLiteral("sub/diff.txt"), QByteArray("right-ver-mod")}
+        };
+        QString writeErr;
+        failures += !require(archivewriter::modifyArchive(leftTgz, leftOps, &writeErr)
+                             && archivewriter::modifyArchive(rightTgz, rightOps, &writeErr),
+                             "test TAR.GZ archives should be generated via static libarchive writer");
 
-            const auto runTar = [&](const QStringList& args) {
-                QProcess p;
-                p.start(tarExe, args);
-                return p.waitForFinished(10000) && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
-            };
-            const QStringList asciiItems = {QStringLiteral("sub/same.txt"), QStringLiteral("sub/diff.txt")};
-            failures += !require(runTar(QStringList{QStringLiteral("-czf"), leftTgz, QStringLiteral("-C"), srcLeft} + asciiItems)
-                                 && runTar(QStringList{QStringLiteral("-czf"), rightTgz, QStringLiteral("-C"), srcRight} + asciiItems),
-                                 "test TAR.GZ archives should be generated");
+        const auto tgzRes = archivecompare::compareArchives(leftTgz, rightTgz);
+        failures += !require(tgzRes.ok
+                             && statusCount(tgzRes.differences, archivecompare::Equal) == 1
+                             && statusCount(tgzRes.differences, archivecompare::Different) == 1,
+                             "TAR.GZ streaming gunzip comparison should detect 1 equal and 1 diff");
 
-            const auto tgzRes = archivecompare::compareArchives(leftTgz, rightTgz);
-            failures += !require(tgzRes.ok
-                                 && statusCount(tgzRes.differences, archivecompare::Equal) == 1
-                                 && statusCount(tgzRes.differences, archivecompare::Different) == 1,
-                                 "TAR.GZ streaming gunzip comparison should detect 1 equal and 1 diff");
+        const QString outTgz = directory.filePath(QStringLiteral("ext_tgz.txt"));
+        QFile fTgz(outTgz);
+        failures += !require(archivecompare::extractEntry(leftTgz, QStringLiteral("sub/same.txt"), outTgz, 1024 * 1024, &extErr)
+                             && fTgz.open(QIODevice::ReadOnly) && fTgz.readAll() == "same-content-123",
+                             "extractEntry should extract TAR.GZ payload");
 
-            const QString outTgz = directory.filePath(QStringLiteral("ext_tgz.txt"));
-            QFile fTgz(outTgz);
-            failures += !require(archivecompare::extractEntry(leftTgz, QStringLiteral("sub/same.txt"), outTgz, 1024 * 1024, &extErr)
-                                 && fTgz.open(QIODevice::ReadOnly) && fTgz.readAll() == "same-content-123",
-                                 "extractEntry should extract TAR.GZ payload");
+        // Embedded deterministic 2-file 7z fixtures (sub/same.txt & sub/diff.txt) decoded by static libarchive
+        const QByteArray left7zBytes = QByteArray::fromHex(
+            "377abcaf271c000479a6313d7d00000000000000210000000000000048902098"
+            "6c6566742d76657273616d652d636f6e74656e742d3132330000813307ae3198"
+            "b921b7a7ec70037dc55a6ef44e070c95840a12891278ad4d35e45acbaf0d550b"
+            "d94d34839db4485feebfe35e2f1b3e63d863d8988657a36202ff1bfaf6b9e4fa"
+            "382f0b1ebfe0b2804c1a5f7290d854c7dfb2397559a97a8b3e287c7000170618"
+            "01096500070b01000123030101055d001000000c80860a0195e3bee10000");
+        const QByteArray right7zBytes = QByteArray::fromHex(
+            "377abcaf271c0004261d955680000000000000002100000000000000dc34dbc4"
+            "72696768742d7665722d6d6f6473616d652d636f6e74656e742d313233000081"
+            "3307ae31991de10f5731efcdc9eb2548b8f2c4a2e2dcea4789321cd4af48e451"
+            "85a6ee2edb07782253fa07ec888dcda96366cf8a7c3f949aae36baf0b6710b27"
+            "205e81668637548f793102360a7fd83b7871cc996a17524db7ea1ff3145aac00"
+            "17061d01096300070b01000123030101055d001000000c80860a019512eb670000");
+        failures += !require(writeFile(left7z, left7zBytes) && writeFile(right7z, right7zBytes),
+                             "embedded 7z fixtures should be written");
+        const auto sevenZRes = archivecompare::compareArchives(left7z, right7z);
+        failures += !require(sevenZRes.ok
+                             && statusCount(sevenZRes.differences, archivecompare::Equal) == 1
+                             && statusCount(sevenZRes.differences, archivecompare::Different) == 1,
+                             "7z static libarchive comparison should detect 1 equal and 1 diff");
 
-            // Windows 11 23H2+ bsdtar supports creating/reading 7z; older Windows Server 2022 bsdtar does not.
-            const bool hostSupports7z = runTar(QStringList{QStringLiteral("-a"), QStringLiteral("-cf"), left7z, QStringLiteral("-C"), srcLeft} + asciiItems)
-                && runTar(QStringList{QStringLiteral("-a"), QStringLiteral("-cf"), right7z, QStringLiteral("-C"), srcRight} + asciiItems);
-            if (hostSupports7z) {
-                const auto sevenZRes = archivecompare::compareArchives(left7z, right7z);
-                failures += !require(sevenZRes.ok
-                                     && statusCount(sevenZRes.differences, archivecompare::Equal) == 1
-                                     && statusCount(sevenZRes.differences, archivecompare::Different) == 1,
-                                     "7z read-only PAX stream comparison should detect 1 equal and 1 diff");
+        const auto crossRes = archivecompare::compareArchives(leftTgz, left7z);
+        failures += !require(crossRes.ok
+                             && crossRes.differences.size() == 2
+                             && statusCount(crossRes.differences, archivecompare::Equal) == 2,
+                             "cross-format TAR.GZ vs 7z with identical files must compare as Equal");
 
-                const auto crossRes = archivecompare::compareArchives(leftTgz, left7z);
-                failures += !require(crossRes.ok
-                                     && crossRes.differences.size() == 2
-                                     && statusCount(crossRes.differences, archivecompare::Equal) == 2,
-                                     "cross-format TAR.GZ vs 7z with identical files must compare as Equal");
+        const QString out7z = directory.filePath(QStringLiteral("ext_7z.txt"));
+        QFile f7z(out7z);
+        failures += !require(archivecompare::extractEntry(left7z, QStringLiteral("sub/diff.txt"), out7z, 1024 * 1024, &extErr)
+                             && f7z.open(QIODevice::ReadOnly) && f7z.readAll() == "left-ver",
+                             "extractEntry should extract 7z payload");
 
-                const QString out7z = directory.filePath(QStringLiteral("ext_7z.txt"));
-                QFile f7z(out7z);
-                failures += !require(archivecompare::extractEntry(left7z, QStringLiteral("sub/diff.txt"), out7z, 1024 * 1024, &extErr)
-                                     && f7z.open(QIODevice::ReadOnly) && f7z.readAll() == "left-ver",
-                                     "extractEntry should extract 7z payload");
-            }
-
-            // Corrupted .7z and .rar must return Chinese diagnostics regardless of host bsdtar version.
-            const QString bad7z = directory.filePath(QStringLiteral("corrupt.7z"));
-            const QString badRar = directory.filePath(QStringLiteral("corrupt.rar"));
-            failures += !require(writeFile(bad7z, QByteArray("7z\xbc\xaf\x27\x1c" "corrupt", 13))
-                                 && writeFile(badRar, QByteArray("Rar!\x1a\x07\x00" "corrupt", 14)),
-                                 "corrupt 7z/rar fixtures should be written");
-            const auto bad7zRes = archivecompare::compareArchives(bad7z, leftTgz);
-            const auto badRarRes = archivecompare::compareArchives(badRar, leftTgz);
-            failures += !require(!bad7zRes.ok && bad7zRes.error.contains(QString::fromUtf8("无法读取归档"))
-                                 && !badRarRes.ok && badRarRes.error.contains(QString::fromUtf8("无法读取归档")),
-                                 "corrupted 7z and rar archives should return Chinese diagnostics");
-        }
+        // Corrupted .7z and .rar must return Chinese diagnostics.
+        const QString bad7z = directory.filePath(QStringLiteral("corrupt.7z"));
+        const QString badRar = directory.filePath(QStringLiteral("corrupt.rar"));
+        failures += !require(writeFile(bad7z, QByteArray("7z\xbc\xaf\x27\x1c" "corrupt", 13))
+                             && writeFile(badRar, QByteArray("Rar!\x1a\x07\x00" "corrupt", 14)),
+                             "corrupt 7z/rar fixtures should be written");
+        const auto bad7zRes = archivecompare::compareArchives(bad7z, leftTgz);
+        const auto badRarRes = archivecompare::compareArchives(badRar, leftTgz);
+        failures += !require(!bad7zRes.ok && bad7zRes.error.contains(QString::fromUtf8("无法读取归档"))
+                             && !badRarRes.ok && badRarRes.error.contains(QString::fromUtf8("无法读取归档")),
+                             "corrupted 7z and rar archives should return Chinese diagnostics");
     }
 
     // V5.9-4: Encrypted ZIP entry flag detection
@@ -684,7 +687,7 @@ int main(int argc, char* argv[])
                              "extractEntry must reject forged oversized compressedSize before reading");
     }
 
-    // v7.7.1 P1-1D: Static libarchive format recognition (.tar.bz2/.tar.xz) & real 7z/RAR decoding without tar.exe
+    // v7.7.1 P1-1D: Static libarchive format recognition (.tar.bz2/.tar.xz) & real 7z/RAR decoding
     {
         failures += !require(archivecompare::isSupportedArchivePath(QStringLiteral("release.tar.bz2"))
                                  && archivecompare::isSupportedArchivePath(QStringLiteral("release.tbz2"))
@@ -692,22 +695,31 @@ int main(int argc, char* argv[])
                                  && archivecompare::isSupportedArchivePath(QStringLiteral("release.txz")),
                              "isSupportedArchivePath must recognize tar.bz2/tbz2/tar.xz/txz");
 
-        const QString realArchiveDir = QStringLiteral("D:/software/CompareDev/_real_samples/08_archive");
-        const QString real7z = realArchiveDir + QStringLiteral("/eng_bin_23mb.7z");
-        const QString realRar = realArchiveDir + QStringLiteral("/fpga_golden_bit_9mb.rar");
-        if (QFileInfo::exists(real7z)) {
+        QDir probeDir(QCoreApplication::applicationDirPath());
+        QString realArchiveDir;
+        for (int depth = 0; depth < 6; ++depth) {
+            const QString candidate = probeDir.filePath(QStringLiteral("_real_samples/08_archive"));
+            if (QFileInfo::exists(candidate)) {
+                realArchiveDir = candidate;
+                break;
+            }
+            if (!probeDir.cdUp()) break;
+        }
+        const QString real7z = realArchiveDir.isEmpty() ? QString() : realArchiveDir + QStringLiteral("/eng_bin_23mb.7z");
+        const QString realRar = realArchiveDir.isEmpty() ? QString() : realArchiveDir + QStringLiteral("/fpga_golden_bit_9mb.rar");
+        if (!real7z.isEmpty() && QFileInfo::exists(real7z)) {
             QVector<archivecompare::ArchiveEntry> entries7z;
             QString err7z;
             failures += !require(archivecompare::listArchiveEntries(real7z, &entries7z, &err7z)
                                      && !entries7z.isEmpty(),
                                  "static libarchive + liblzma must decode real LZMA/LZMA2 7z archive");
         }
-        if (QFileInfo::exists(realRar)) {
+        if (!realRar.isEmpty() && QFileInfo::exists(realRar)) {
             QVector<archivecompare::ArchiveEntry> entriesRar;
             QString errRar;
             failures += !require(archivecompare::listArchiveEntries(realRar, &entriesRar, &errRar)
                                      && !entriesRar.isEmpty(),
-                                 "static libarchive must decode real RAR archive without tar.exe");
+                                 "static libarchive must decode real RAR archive cleanly");
         }
     }
 

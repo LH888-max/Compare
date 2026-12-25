@@ -1,6 +1,7 @@
 #ifndef WORKFLOWFACTORY_H
 #define WORKFLOWFACTORY_H
 
+#include "workflowid.h"
 #include "workflowux.h"
 
 #include <QJsonObject>

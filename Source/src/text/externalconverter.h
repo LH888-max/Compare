@@ -20,6 +20,14 @@ struct Rule {
     bool enabled = true;
 };
 
+struct PersistenceBackend {
+    std::function<QByteArray()> readJson;
+    std::function<void(const QByteArray&)> writeJson;
+    std::function<void()> resetStore;
+};
+
+void setPersistenceBackend(PersistenceBackend backend);
+
 QVector<Rule> rules();
 void setRules(const QVector<Rule>& newRules);
 void reset();

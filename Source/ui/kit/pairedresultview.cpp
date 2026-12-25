@@ -64,7 +64,7 @@ public:
         const bool blankMissingPath = missingSide != 0 && missingSide == viewSide
             && index.column() == 1;
         if (blankMissingPath) {
-            const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
+            const bool dark = apptheme::isDarkPalette(adjusted.palette);
             if (selected) {
                 const QBrush additionalBrush = view ? view->palette().highlight()
                                                     : adjusted.palette.highlight();
@@ -95,7 +95,7 @@ public:
             return;
         }
         if (selected || background.style() != Qt::NoBrush) {
-            const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
+            const bool dark = apptheme::isDarkPalette(adjusted.palette);
             const bool hasRowBg = background.style() != Qt::NoBrush
                 && background.color().isValid()
                 && background.color().alpha() > 0;
@@ -123,7 +123,7 @@ public:
             } else {
                 fill = background;
             }
-            const bool fillIsDark = fill.color().isValid() && fill.color().lightnessF() < 0.45;
+            const bool fillIsDark = apptheme::isDarkColor(fill.color(), 0.45);
             const apptheme::Tokens tk = apptheme::tokens(dark);
             const QColor textColor = current
                 ? tk.textPrimary
@@ -146,7 +146,7 @@ public:
         }
         const int badgeKind = index.data(PairedResultView::BadgeRole).toInt();
         if (badgeKind > PairedResultView::NoBadge && !adjusted.text.isEmpty()) {
-            const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
+            const bool dark = apptheme::isDarkPalette(adjusted.palette);
             const apptheme::Tokens tk = apptheme::tokens(dark);
             QColor pillBg;
             QColor pillBorder;
@@ -222,7 +222,7 @@ public:
             || background.style() == Qt::SolidPattern) {
             return;
         }
-        const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isDarkPalette(adjusted.palette);
         painter->save();
         painter->setClipRect(option.rect);
         QColor selHatchPen = apptheme::tokens(dark).borderStrong;

@@ -317,15 +317,12 @@ add_library(bfc_domain STATIC
     src/core/appversion.h
     src/core/formatutils.cpp
     src/core/formatutils.h
+    src/core/maskedpattern.cpp
     src/core/maskedpattern.h
-    src/core/settingsstore.cpp
-    src/core/settingsstore.h
     src/core/winhandle.h
     src/core/workflowid.h
     src/binary/binarysession.cpp
     src/binary/binarysession.h
-    src/core/formatregistry.cpp
-    src/core/formatregistry.h
     src/core/textcodec.cpp
     src/core/textcodec.h
 )
@@ -536,6 +533,10 @@ add_library(bfc_infrastructure STATIC
     src/platform/explorerintegration.h
     src/core/externaltoolconfig.cpp
     src/core/externaltoolconfig.h
+    src/core/formatregistry.cpp
+    src/core/formatregistry.h
+    src/core/settingsstore.cpp
+    src/core/settingsstore.h
     src/folder/folderreport.cpp
     src/folder/folderreport.h
     src/folder/folderpatch.cpp
@@ -1153,7 +1154,7 @@ function(add_bfc_test directory target source_stem layer)
 endfunction()
 
 # T1 Domain, I/O & Algorithm tests (verified zero Widgets/QML/QXlsx linkage)
-add_bfc_test(tests/t1_core/formatregistry_tests test_formatregistry formatregistry bfc_domain)
+add_bfc_test(tests/t1_core/formatregistry_tests test_formatregistry formatregistry bfc_infrastructure)
 add_bfc_test(tests/t1_core/atomic_writer_tests test_atomicdocumentwriter atomicdocumentwriter bfc_io)
 
 add_bfc_test(tests/t1_core/text_edit_tests test_texteditfile texteditfile bfc_algo_core)

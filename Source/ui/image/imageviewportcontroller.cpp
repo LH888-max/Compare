@@ -1,4 +1,5 @@
 #include "imageviewportcontroller.h"
+#include "apptheme.h"
 #include "colorswatchwidget.h"
 #include "imageblendcanvas.h"
 #include "imageflickercontroller.h"
@@ -421,7 +422,7 @@ void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scrol
         for (int i = 0; i < differenceRegions_.size(); ++i) if (i != currentRegionIndex_) drawOne(i, false);
         if (currentRegionIndex_ >= 0 && currentRegionIndex_ < differenceRegions_.size()) drawOne(currentRegionIndex_, true);
     }
-    const bool dark = w_.owner && w_.owner->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(w_.owner);
     const QPixmap pixmap = QPixmap::fromImage(imageui::compositeOnCheckerboard(rendered, dark));
     label->setText(QString());
     label->setPixmap(pixmap);

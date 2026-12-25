@@ -9,6 +9,7 @@
 #include "foldersync.h"
 #include "foldertouchdialog.h"
 #include "foldertreecontroller.h"
+#include "formatutils.h"
 #include "pairedresultview.h"
 
 #include <QDateTime>
@@ -587,8 +588,8 @@ void FolderActionExecutor::updateOperationProgress(quint64 operationsTotal,
                                            currentPath,
                                            QString::number(operationsCompleted),
                                            QString::number(operationsTotal),
-                                           formatSize(static_cast<qint64>(bytesCompleted)),
-                                           formatSize(static_cast<qint64>(bytesTotal))));
+                                           formatutils::formatBytes(static_cast<qint64>(bytesCompleted), formatutils::ByteUnitStyle::Short),
+                                           formatutils::formatBytes(static_cast<qint64>(bytesTotal), formatutils::ByteUnitStyle::Short)));
     }
 }
 

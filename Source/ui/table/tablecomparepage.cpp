@@ -1,4 +1,5 @@
 #include "tablecomparepage.h"
+#include "apptheme.h"
 #include "asynctaskhost.h"
 #include "formatregistry.h"
 #include "htmltableparser.h"
@@ -608,7 +609,7 @@ void TableComparePage::updateSourceInfo() { if (ui_.sourceInfoLabel) { const QSt
 
 void TableComparePage::refreshSheetTabs()
 {
-    sheets_->refreshSheetTabs(ui_.sheetTabs, ui_.xlsxSheetCombo, ui_.rightSheetCombo, palette().color(QPalette::Base).lightnessF() < 0.5);
+    sheets_->refreshSheetTabs(ui_.sheetTabs, ui_.xlsxSheetCombo, ui_.rightSheetCombo, apptheme::isDarkPalette(this));
 }
 
 void TableComparePage::refreshXlsxSheets()
@@ -617,7 +618,7 @@ void TableComparePage::refreshXlsxSheets()
     sheets_->refreshSheets(ui_.leftEdit->text().trimmed(), ui_.rightEdit->text().trimmed(), restoring_,
                            ui_.sheetBar, ui_.xlsxSheetLabel, ui_.rightSheetLabel,
                            ui_.xlsxSheetCombo, ui_.rightSheetCombo, ui_.sheetTabs,
-                           palette().color(QPalette::Base).lightnessF() < 0.5);
+                           apptheme::isDarkPalette(this));
 }
 
 bool TableComparePage::showSheetRun(int index)

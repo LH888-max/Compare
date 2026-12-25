@@ -115,10 +115,24 @@ if ($RunClangTidy -and $tuFiles.Count -gt 0) {
     }
     $ctPath = Resolve-BfcLlvmTool -ToolName 'clang-tidy.exe'
     if (-not $ctPath) { throw '未找到 clang-tidy.exe' }
-    foreach ($tf in $tuFiles) {
-        Write-Output "CLANG_TIDY: $tf"
-        & $ctPath -p $BuildDir --quiet (Join-Path $repoRoot $tf)
-        if ($LASTEXITCODE -ne 0) { throw "clang-tidy 检查未通过：$tf" }
+    # Strip MSVC binary PCH flags (/Yu, /Fp) so clang-tidy parses the /FI header directly instead of failing on MSVC .pch
+    $tidyDbDir = Join-Path $BuildDir 'clang-tidy-db'
+    New-Item -ItemType Directory -Path $tidyDbDir -Force | Out-Null
+    $tidyDbPath = Join-Path $tidyDbDir 'compile_commands.json'
+    $dbRaw = Get-Content -LiteralPath $compileDb -Raw -Encoding utf8
+    $dbFiltered = [regex]::Replace($dbRaw, '\s+/Y[uc](?:\\"[^\\"]*\\"|\S+)|\s+/Fp(?:\\"[^\\"]*\\"|\S+)', '')
+    Set-Content -LiteralPath $tidyDbPath -Value $dbFiltered -Encoding utf8 -NoNewline
+    $jobs = [Math]::Max(2, [Math]::Min(4, [Environment]::ProcessorCount))
+    $tidyErrors = $tuFiles | ForEach-Object -ThrottleLimit $jobs -Parallel {
+        $tf = $_
+        $out = & $using:ctPath -p $using:tidyDbDir --quiet --extra-arg=/D_CRT_USE_BUILTIN_OFFSETOF (Join-Path $using:repoRoot $tf) 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            return "clang-tidy 检查未通过：$tf`n$($out -join "`n")"
+        }
+        return $null
+    } | Where-Object { $_ }
+    if (@($tidyErrors).Count -gt 0) {
+        throw (@($tidyErrors) -join "`n---`n")
     }
     Write-Output "CLANG_TIDY_DIFF_OK: $($tuFiles.Count) file(s)"
 }

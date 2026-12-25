@@ -33,7 +33,7 @@ void TableCellDelegate::paint(QPainter* painter,
     }
     QStyledItemDelegate::paint(painter, base, index);
 
-    const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isAppDarkPalette();
     const apptheme::Tokens tk = apptheme::tokens(dark);
     QColor tint = tk.accentSoft;
     tint.setAlpha(dark ? 72 : 52);

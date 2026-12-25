@@ -62,7 +62,7 @@ void RowDifferenceOverview::paintEvent(QPaintEvent*)
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
     const QPalette colors = view_->palette();
-    const bool dark = colors.color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(colors);
     const apptheme::Tokens tk = apptheme::tokens(dark);
     painter.fillRect(rect(), colors.color(QPalette::Base));
     painter.setPen(tk.border);

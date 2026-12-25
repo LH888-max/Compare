@@ -43,7 +43,7 @@ public:
     void dropFolders(const QStringList& paths, std::optional<int> slot);
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error);
-    QString workflowId() const override { return QStringLiteral("foldermerge"); }
+    QString workflowId() const override { return workflowid::id(workflowid::kFolderMerge); }
     bool isBusy() const override { return busy(); }
     void requestCancel() override { cancelTask(); }
     bool supportsMenuRecompare() const override { return false; }

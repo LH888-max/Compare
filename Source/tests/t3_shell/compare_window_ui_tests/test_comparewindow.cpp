@@ -906,7 +906,8 @@ void WindowTests::workspaceRoundTrip()
         ->setChecked(true);
     source.findChild<QLineEdit*>(QStringLiteral("basePathEdit"))->setText(
         QStringLiteral("C:/merge/base.txt"));
-    source.findChild<QSpinBox*>(QStringLiteral("mergeLookahead"))->setValue(300);
+    QVERIFY(source.findChild<QSpinBox*>(QStringLiteral("mergeLookahead")) == nullptr);
+    source.findChild<QCheckBox*>(QStringLiteral("mergeIgnoreComments"))->setChecked(true);
     source.findChild<QSpinBox*>(QStringLiteral("imageTolerance"))->setValue(17);
     source.findChild<QCheckBox*>(QStringLiteral("archiveCompareTimestamps"))
         ->setChecked(false);
@@ -961,7 +962,8 @@ void WindowTests::workspaceRoundTrip()
                 ->isChecked());
     QCOMPARE(restored.findChild<QLineEdit*>(QStringLiteral("basePathEdit"))->text(),
              QStringLiteral("C:/merge/base.txt"));
-    QCOMPARE(restored.findChild<QSpinBox*>(QStringLiteral("mergeLookahead"))->value(), 300);
+    QVERIFY(restored.findChild<QSpinBox*>(QStringLiteral("mergeLookahead")) == nullptr);
+    QVERIFY(restored.findChild<QCheckBox*>(QStringLiteral("mergeIgnoreComments"))->isChecked());
     QCOMPARE(restored.findChild<QSpinBox*>(QStringLiteral("imageTolerance"))->value(), 17);
     QVERIFY(!restored.findChild<QCheckBox*>(
                 QStringLiteral("archiveCompareTimestamps"))->isChecked());

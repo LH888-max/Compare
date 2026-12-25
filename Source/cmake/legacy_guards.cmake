@@ -510,14 +510,17 @@ bfc_assert_guard_ratchet(
     HINT "All T2/T3 UI tests must bootstrap via bfctest::BfcUiTestApp (Source/test_support/bfc_ui_test_support.h) instead of QTEST_MAIN."
 )
 
+file(GLOB_RECURSE BFC_ALL_TEST_SOURCE_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
 set(BFC_REGEX_EXTERNAL_TAR_WINSQLITE "(tar\\.exe|winsqlite3)")
 bfc_assert_guard_selftest("V771_NO_EXTERNAL_TAR_OR_WINSQLITE" "${BFC_REGEX_EXTERNAL_TAR_WINSQLITE}" "${BFC_GUARD_SELFTEST_DIR}/v771_external_tar_winsqlite.txt")
 bfc_assert_guard_ratchet(
     NAME "V771_NO_EXTERNAL_TAR_OR_WINSQLITE"
-    FILES ${BFC_HEADLESS_CORE_FILES} ${BFC_ALL_UI_SOURCE_FILES} ${BFC_COMPARE_APP_CPP_FILES} ${BFC_SHELL_EXT_SOURCE_FILES}
+    FILES ${BFC_HEADLESS_CORE_FILES} ${BFC_ALL_UI_SOURCE_FILES} ${BFC_COMPARE_APP_CPP_FILES} ${BFC_SHELL_EXT_SOURCE_FILES} ${BFC_ALL_TEST_SOURCE_FILES}
     REGEX "${BFC_REGEX_EXTERNAL_TAR_WINSQLITE}"
     QUOTA 0
-    HINT "Never invoke host tar.exe or winsqlite3.dll; use embedded static libarchive and static SQLite (AGENTS.md §3.3)."
+    HINT "Never invoke host tar.exe or winsqlite3.dll (including tests); use embedded static libarchive and static SQLite (AGENTS.md §3.3)."
 )
 
 set(BFC_REGEX_OPS_FAKE_SPLIT "_ops\\.(cpp|h)")
@@ -539,7 +542,7 @@ if(BFC_OPS_FAKE_SPLIT_FILES)
   Next action: replace *_ops.cpp with a cohesive, domain-named sub-module.")
 endif()
 
-set(BFC_REGEX_RAW_WIN32_HANDLE "(RegOpenKeyEx[AW]?|RegCreateKeyEx[AW]?|RegCloseKey|LoadLibraryEx[AW]?|LoadLibrary[AW]?|FreeLibrary)[ \t]*\\(")
+set(BFC_REGEX_RAW_WIN32_HANDLE "(RegOpenKeyEx[AW]?|RegCreateKeyEx[AW]?|RegCloseKey|LoadLibraryEx[AW]?|LoadLibrary[AW]?|FreeLibrary|CertCloseStore|CryptMsgClose|CertFreeCertificateContext)[ \t]*\\(")
 bfc_assert_guard_selftest("V771_NO_RAW_WIN32_HANDLE" "${BFC_REGEX_RAW_WIN32_HANDLE}" "${BFC_GUARD_SELFTEST_DIR}/v771_raw_win32_handle.txt")
 bfc_assert_guard_ratchet(
     NAME "V771_NO_RAW_WIN32_HANDLE"
@@ -753,6 +756,7 @@ set(BFC_HARD_LOCKED_CLASSES
     "FolderComparePage|ui/folder/foldercomparepage*"
     "CompareWindow|ui/shell/comparewindow*"
     "BinaryComparePage|ui/binary/binarycomparepage*"
+    "HexViewWidget|ui/binary/hexviewwidget*"
     "TextMergePage|ui/text/textmergepage*"
     "FolderMergePage|ui/folder/foldermergepage*"
     "TableComparePage|ui/table/tablecomparepage*"

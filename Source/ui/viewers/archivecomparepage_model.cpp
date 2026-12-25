@@ -108,7 +108,7 @@ QVariant ArchiveResultModel::data(const QModelIndex& index, int role) const
     }
     if (role == PairedResultView::OverviewColorRole) {
         if (difference.status == archivecompare::Equal) return QVariant();
-        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isAppDarkPalette();
         if (difference.status == archivecompare::LeftOnly) {
             return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark).darker(dark ? 65 : 135);
         }
@@ -121,7 +121,7 @@ QVariant ArchiveResultModel::data(const QModelIndex& index, int role) const
         if (difference.status == archivecompare::Equal) {
             return QVariant();
         }
-        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isAppDarkPalette();
         const bool missingLeft = !difference.hasLeft
             && (index.column() == 2 || index.column() == 4 || index.column() == 6
                 || index.column() == 8 || index.column() == 10);

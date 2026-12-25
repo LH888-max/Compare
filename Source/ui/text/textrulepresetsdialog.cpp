@@ -270,7 +270,7 @@ void TextRulePresetsDialog::updateLivePreview()
     const QVector<textcompare::InlineDifferenceRange> spans =
         textcompare::findUnimportantSpans(sample, active, &regexErr);
 
-    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(this);
     const apptheme::Tokens tk = apptheme::tokens(dark);
     QList<QTextEdit::ExtraSelection> sels;
     int grammarHits = 0;

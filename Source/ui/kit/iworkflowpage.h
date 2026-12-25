@@ -1,6 +1,8 @@
 #ifndef IWORKFLOWPAGE_H
 #define IWORKFLOWPAGE_H
 
+#include "workflowid.h"
+
 #include <QJsonObject>
 #include <QPointF>
 #include <QString>

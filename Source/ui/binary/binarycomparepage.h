@@ -22,7 +22,7 @@ public:
     ~BinaryComparePage() override;
 
     // IWorkflowPage contract
-    QString workflowId() const override { return QStringLiteral("binary"); }
+    QString workflowId() const override { return workflowid::id(workflowid::kBinary); }
     bool isBusy() const override { return busy(); }
     void requestCancel() override { cancelTask(); }
     bool hasUnsavedChanges() const override { return hasUnsavedEdits(); }

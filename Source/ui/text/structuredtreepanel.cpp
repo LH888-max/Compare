@@ -1,4 +1,5 @@
 #include "structuredtreepanel.h"
+#include "apptheme.h"
 
 #include "semanticdiffmodel.h"
 
@@ -271,7 +272,7 @@ void StructuredTreePanel::changeEvent(QEvent* event)
 
 void StructuredTreePanel::applyThemePalette()
 {
-    const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isAppDarkPalette();
     model_->setDarkMode(dark);
     errorBanner_->setProperty("role", QStringLiteral("dangerBanner"));
     errorBanner_->style()->unpolish(errorBanner_);

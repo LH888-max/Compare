@@ -144,7 +144,7 @@ void TextSyntaxHighlighter::highlightBlock(const QString& value)
     }
 
     if (!tokens.isEmpty()) {
-        const bool dark = preview_ && preview_->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isDarkPalette(preview_);
         const QTextCharFormat kwFmt = makeFmt(keywordColor(dark), true);
         const QTextCharFormat typeFmt = makeFmt(typeColor(dark));
         const QTextCharFormat strFmt = makeFmt(stringColor(dark));

@@ -62,7 +62,7 @@ TextMergePage::TextMergePage(const QString& basePath,
       baseEdit_(new QLineEdit(basePath, this)), leftEdit_(new QLineEdit(leftPath, this)), rightEdit_(new QLineEdit(rightPath, this)),
       baseButton_(new QPushButton(text("浏览"), this)), leftButton_(new QPushButton(text("浏览"), this)), rightButton_(new QPushButton(text("浏览"), this)),
       ignoreWhitespaceCheck_(new QCheckBox(text("忽略空白差异"), this)), ignoreCaseCheck_(new QCheckBox(text("忽略大小写"), this)), ignoreCommentsCheck_(new QCheckBox(text("忽略注释"), this)),
-      lookaheadSpin_(new QSpinBox(this)), rulesButton_(new QToolButton(this)), rulesWidget_(new QWidget(this)),
+      rulesButton_(new QToolButton(this)), rulesWidget_(new QWidget(this)),
       mergeButton_(new QPushButton(text("开始合并"), this)), cancelButton_(new QPushButton(text("取消"), this)), saveButton_(new QPushButton(text("保存结果"), this)),
       mergeAction_(new QAction(text("开始合并"), this)), cancelAction_(new QAction(text("取消"), this)),
       baseBrowseAction_(new QAction(text("选择基准文件..."), this)), leftBrowseAction_(new QAction(text("选择左侧文件..."), this)), rightBrowseAction_(new QAction(text("选择右侧文件..."), this)),
@@ -105,7 +105,7 @@ TextMergePage::TextMergePage(const QString& basePath,
         {baseButton_, "mergeBaseBrowse"}, {leftButton_, "mergeLeftBrowse"}, {rightButton_, "mergeRightBrowse"},
         {rulesButton_, "mergeRulesToggle"}, {rulesWidget_, "mergeRulesWidget"},
         {ignoreWhitespaceCheck_, "mergeIgnoreWhitespace"}, {ignoreCaseCheck_, "mergeIgnoreCase"},
-        {ignoreCommentsCheck_, "mergeIgnoreComments"}, {lookaheadSpin_, "mergeLookahead"},
+        {ignoreCommentsCheck_, "mergeIgnoreComments"},
         {pinLeftAction_, "mergePinLeftAction"}, {pinRightAction_, "mergePinRightAction"},
         {undoAlignAction_, "mergeUndoAlignAction"}, {clearAlignAction_, "mergeClearAlignAction"},
         {mergeButton_, "mergeButton"}, {cancelButton_, "mergeCancelButton"}, {saveButton_, "mergeSaveButton"},
@@ -160,9 +160,6 @@ TextMergePage::TextMergePage(const QString& basePath,
     nextConflictButton_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
     statusLabel_->setProperty("statusRole", true);
 
-    lookaheadSpin_->setRange(1, 4096);
-    lookaheadSpin_->setValue(64);
-    lookaheadSpin_->setToolTip(text("保留会话兼容参数；当前已默认采用全局 Patience/Myers 对齐"));
     rulesButton_->setText(text("合并规则"));
     rulesButton_->setToolTip(text("显示或隐藏低频合并规则"));
     rulesButton_->setCheckable(true);
@@ -225,8 +222,6 @@ TextMergePage::TextMergePage(const QString& basePath,
     rulesLayout->addWidget(ignoreWhitespaceCheck_);
     rulesLayout->addWidget(ignoreCaseCheck_);
     rulesLayout->addWidget(ignoreCommentsCheck_);
-    rulesLayout->addWidget(new QLabel(text("重同步前瞻行"), rulesWidget_));
-    rulesLayout->addWidget(lookaheadSpin_);
     rulesLayout->addStretch(1);
     rulesWidget_->hide();
     auto* sessionAdvancedRow = new QWidget(this);
@@ -394,8 +389,6 @@ TextMergePage::TextMergePage(const QString& basePath,
     connect(ignoreCaseCheck_, &QCheckBox::toggled, this, remergeOnRuleChange);
     connect(ignoreCommentsCheck_, &QCheckBox::toggled, this, remergeOnRuleChange);
     syncAnchorActions();
-    connect(lookaheadSpin_, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
-            this, [this](int) { notifyInputsChanged(); });
     connect(baseButton_, &QPushButton::clicked, this, &TextMergePage::browseBase);
     connect(leftButton_, &QPushButton::clicked, this, &TextMergePage::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &TextMergePage::browseRight);
@@ -606,7 +599,7 @@ QJsonObject TextMergePage::sessionState() const
 {
     return state_->buildSessionState(baseEdit_->text(), leftEdit_->text(), rightEdit_->text(),
                                      ignoreWhitespaceCheck_->isChecked(), ignoreCaseCheck_->isChecked(),
-                                     ignoreCommentsCheck_->isChecked(), lookaheadSpin_->value());
+                                     ignoreCommentsCheck_->isChecked());
 }
 
 bool TextMergePage::restoreState(const QJsonObject& state, QString* error)
@@ -623,7 +616,6 @@ bool TextMergePage::restoreState(const QJsonObject& state, QString* error)
     ignoreWhitespaceCheck_->setChecked(state.value(QStringLiteral("mergeIgnoreWhitespace")).toBool());
     ignoreCaseCheck_->setChecked(state.value(QStringLiteral("mergeIgnoreCase")).toBool());
     ignoreCommentsCheck_->setChecked(state.value(QStringLiteral("mergeIgnoreComments")).toBool(false));
-    lookaheadSpin_->setValue(state.value(QStringLiteral("mergeLookahead")).toInt(64));
     loadSourcePreview(base, basePreview_); loadSourcePreview(left, leftPreview_); loadSourcePreview(right, rightPreview_);
     visual_->updateAnchorMarks(*state_, this); syncAnchorActions(); restoring_ = false; scheduleAutoMerge();
     return true;

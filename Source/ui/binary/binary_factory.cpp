@@ -60,7 +60,7 @@ bool validateBinaryState(const QJsonObject& state, QString* error)
             return false;
         }
     }
-    return validateExactKeys(state, expectedKeys, QStringLiteral("binary"), error);
+    return validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kBinary), error);
 }
 
 } // namespace
@@ -68,7 +68,7 @@ bool validateBinaryState(const QJsonObject& state, QString* error)
 QVector<WorkflowDescriptor> binaryWorkflowDescriptors()
 {
     WorkflowDescriptor binary;
-    binary.id = QStringLiteral("binary");
+    binary.id = workflowid::id(workflowid::kBinary);
     binary.title = QString::fromUtf8("二进制比较");
     binary.primaryFocusObjectName = QStringLiteral("binaryLeftPath");
     binary.leftPathKey = QStringLiteral("binaryLeftPath");

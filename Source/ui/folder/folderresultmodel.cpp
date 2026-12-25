@@ -3,6 +3,7 @@
 #include "apptheme.h"
 #include "archivecomparer.h"
 #include "folderwidgets.h"
+#include "formatutils.h"
 #include "pairedresultview.h"
 
 #include <QApplication>
@@ -144,9 +145,9 @@ QString dirDetailText(const foldercompare::DirectorySummary& sum)
         + sum.leftNewerCount + sum.rightNewerCount + sum.readErrorCount;
     return text("左 %1 项（%2） / 右 %3 项（%4），差异 %5 项")
         .arg(sum.leftFileCount)
-        .arg(formatSize(sum.leftFileCount > 0 ? sum.leftTotalBytes : -1))
+        .arg(formatutils::formatBytes(sum.leftFileCount > 0 ? sum.leftTotalBytes : -1, formatutils::ByteUnitStyle::Short))
         .arg(sum.rightFileCount)
-        .arg(formatSize(sum.rightFileCount > 0 ? sum.rightTotalBytes : -1))
+        .arg(formatutils::formatBytes(sum.rightFileCount > 0 ? sum.rightTotalBytes : -1, formatutils::ByteUnitStyle::Short))
         .arg(changed);
 }
 
@@ -238,7 +239,7 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
             return spineSymbolForKind(spineKindForStatus(sum.status, foldersync::NoAction));
         }
         if (role == Qt::BackgroundRole) {
-            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+            const bool dark = apptheme::isAppDarkPalette();
             const bool missingLeft = !hasLeft && (index.column() == 2 || index.column() == 4);
             const bool missingRight = !hasRight && (index.column() == 3 || index.column() == 5);
             if (missingLeft || missingRight) {
@@ -251,9 +252,9 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
             lines << text("目录：") + row.path
                   << text("聚合状态：") + foldercompare::statusName(sum.status)
                   << text("左侧：%1 项，共 %2").arg(sum.leftFileCount)
-                         .arg(formatSize(sum.leftFileCount > 0 ? sum.leftTotalBytes : -1))
+                         .arg(formatutils::formatBytes(sum.leftFileCount > 0 ? sum.leftTotalBytes : -1, formatutils::ByteUnitStyle::Short))
                   << text("右侧：%1 项，共 %2").arg(sum.rightFileCount)
-                         .arg(formatSize(sum.rightFileCount > 0 ? sum.rightTotalBytes : -1))
+                         .arg(formatutils::formatBytes(sum.rightFileCount > 0 ? sum.rightTotalBytes : -1, formatutils::ByteUnitStyle::Short))
                   << text("明细：相同 %1，不同 %2，仅左 %3，仅右 %4，左较新 %5，右较新 %6，错误 %7")
                          .arg(sum.equalCount).arg(sum.diffCount).arg(sum.leftOnlyCount)
                          .arg(sum.rightOnlyCount).arg(sum.leftNewerCount)
@@ -288,10 +289,10 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
             return QString(row.depth * 2, QLatin1Char(' ')) + marker
                 + QFileInfo(row.path).fileName() + text(" (") + dirCountLabel(sum) + text(")");
         }
-        case 2: return sum.leftFileCount > 0 ? formatSize(sum.leftTotalBytes) : text("-");
-        case 3: return sum.rightFileCount > 0 ? formatSize(sum.rightTotalBytes) : text("-");
-        case 4: return formatTime(sum.leftNewestMs);
-        case 5: return formatTime(sum.rightNewestMs);
+        case 2: return sum.leftFileCount > 0 ? formatutils::formatBytes(sum.leftTotalBytes, formatutils::ByteUnitStyle::Short) : text("-");
+        case 3: return sum.rightFileCount > 0 ? formatutils::formatBytes(sum.rightTotalBytes, formatutils::ByteUnitStyle::Short) : text("-");
+        case 4: return formatutils::formatTimestampMs(sum.leftNewestMs);
+        case 5: return formatutils::formatTimestampMs(sum.rightNewestMs);
         case 6: return dirSyncAdvice(sum);
         case 7: return dirDetailText(sum);
         default: return QVariant();
@@ -310,10 +311,10 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
         QStringList lines;
         lines << text("状态：") + foldercompare::statusName(entry.status)
               << text("路径：") + entry.relativePath
-              << text("左侧：") + formatSize(entry.leftSize) + text("，")
-                     + formatTime(entry.leftModifiedMs)
-              << text("右侧：") + formatSize(entry.rightSize) + text("，")
-                     + formatTime(entry.rightModifiedMs)
+              << text("左侧：") + formatutils::formatBytes(entry.leftSize, formatutils::ByteUnitStyle::Short) + text("，")
+                     + formatutils::formatTimestampMs(entry.leftModifiedMs)
+              << text("右侧：") + formatutils::formatBytes(entry.rightSize, formatutils::ByteUnitStyle::Short) + text("，")
+                     + formatutils::formatTimestampMs(entry.rightModifiedMs)
               << text("同步建议：") + foldersync::actionName(effectiveAction);
         if (!entry.detail.isEmpty()) {
             lines << text("说明：") + entry.detail;
@@ -321,7 +322,7 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
         return lines.join(QLatin1Char('\n'));
     }
     if (role == Qt::BackgroundRole) {
-        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isAppDarkPalette();
         const bool missingLeft = entry.leftPath.isEmpty()
             && (index.column() == 2 || index.column() == 4);
         const bool missingRight = entry.rightPath.isEmpty()
@@ -603,10 +604,10 @@ QVariant FolderResultModel::value(const foldercompare::FolderEntry& entry, int c
     switch (column) {
     case 0: return foldercompare::statusName(entry.status);
     case 1: return entry.relativePath;
-    case 2: return formatSize(entry.leftSize);
-    case 3: return formatSize(entry.rightSize);
-    case 4: return formatTime(entry.leftModifiedMs);
-    case 5: return formatTime(entry.rightModifiedMs);
+    case 2: return formatutils::formatBytes(entry.leftSize, formatutils::ByteUnitStyle::Short);
+    case 3: return formatutils::formatBytes(entry.rightSize, formatutils::ByteUnitStyle::Short);
+    case 4: return formatutils::formatTimestampMs(entry.leftModifiedMs);
+    case 5: return formatutils::formatTimestampMs(entry.rightModifiedMs);
     case 6: return foldersync::actionName(effectiveSyncAction(entry));
     case 7: return entry.detail;
     default: return QVariant();

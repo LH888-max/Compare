@@ -112,7 +112,7 @@ QVariant TableResultModel::data(const QModelIndex& index, int role) const
         if (entry.isEqual || difference.kind == tablecompare::Equal) {
             return QVariant();
         }
-        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isAppDarkPalette();
         const bool missingLeft = difference.rowA == 0
             && (index.column() == 1 || index.column() == 3
                 || index.column() == 7 || index.column() == 9);

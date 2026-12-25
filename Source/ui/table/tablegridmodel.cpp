@@ -231,7 +231,7 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
         return !isEqual;
     }
     if (role == Qt::BackgroundRole) {
-        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isAppDarkPalette();
         if (isMissingSide) {
             return apptheme::missingHatchBrush(dark);
         }
@@ -265,7 +265,7 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
         return QVariant();
     }
     if (role == Qt::ForegroundRole) {
-        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isAppDarkPalette();
         const apptheme::Tokens tk = apptheme::tokens(dark);
         if (isIgnored) {
             return tk.textMuted;

@@ -64,6 +64,7 @@ int main(int argc, char* argv[])
         QCoreApplication::setOrganizationName(QString::fromLatin1(appidentity::kOrganization));
         QCoreApplication::setApplicationName(QString::fromLatin1(appidentity::kApplication));
         QCoreApplication::setApplicationVersion(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION));
+        settingsstore::installExternalConverterBackend();
         QTextStream output(stdout, QIODevice::WriteOnly);
         QTextStream errorOutput(stderr, QIODevice::WriteOnly);
         output.setEncoding(QStringConverter::Utf8);
@@ -75,6 +76,7 @@ int main(int argc, char* argv[])
     QApplication::setApplicationName(QString::fromLatin1(appidentity::kApplication));
     QApplication::setApplicationDisplayName(QString::fromLatin1(appidentity::kDisplayName));
     QApplication::setApplicationVersion(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION));
+    settingsstore::installExternalConverterBackend();
 
 #ifdef Q_OS_WIN
     const ScopedCrashDumpGuard crashDumpGuard;

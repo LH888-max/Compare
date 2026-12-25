@@ -254,8 +254,13 @@ int main(int argc, char* argv[])
                                  == textcompare::AlignMode::Patience && parseOk
                              && textcompare::parseAlignMode(QStringLiteral("unaligned"), &parseOk)
                                  == textcompare::AlignMode::Unaligned && parseOk
-                             && (textcompare::parseAlignMode(QStringLiteral("bogus"), &parseOk), !parseOk),
-                             "alignMode parser should recognize all four modes and reject invalid keys");
+                             && (textcompare::parseAlignMode(QStringLiteral("bogus"), &parseOk), !parseOk)
+                             && (textcompare::parseAlignMode(QStringLiteral("smart"), &parseOk), !parseOk)
+                             && (textcompare::parseAlignMode(QStringLiteral("quick"), &parseOk), !parseOk)
+                             && (textcompare::parseAlignMode(QStringLiteral("none"), &parseOk), !parseOk)
+                             && !textcompare::alignModeLabel(textcompare::AlignMode::Myers).contains(QStringLiteral("Myers"))
+                             && !textcompare::alignModeLabel(textcompare::AlignMode::Patience).contains(QStringLiteral("Patience")),
+                             "alignMode parser should recognize canonical modes, reject legacy aliases, and expose natural Chinese labels");
 
         textcompare::TextCompareOptions badSkew;
         badSkew.skewTolerance = 0;

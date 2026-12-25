@@ -1,4 +1,5 @@
 #include "settingsstore.h"
+#include "externalconverter.h"
 #include "workflowid.h"
 
 #include <QCoreApplication>
@@ -503,6 +504,15 @@ void resetExternalConverters()
     settings.remove(QString());
     settings.endGroup();
     settings.sync();
+}
+
+void installExternalConverterBackend()
+{
+    externalconverter::PersistenceBackend backend;
+    backend.readJson = &readExternalConvertersJson;
+    backend.writeJson = &writeExternalConvertersJson;
+    backend.resetStore = &resetExternalConverters;
+    externalconverter::setPersistenceBackend(std::move(backend));
 }
 
 } // namespace settingsstore

@@ -530,11 +530,9 @@ bool TextPreviewEdit::visibleBlockRange(int* firstOut, int* lastOut) const
 void TextPreviewEdit::paintLineArea(QPaintEvent* event)
 {
     QPainter painter(lineNumberArea_);
-    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(this);
     const apptheme::Tokens tk = apptheme::tokens(dark);
-    const QColor gutterBg = dark ? QColor(QStringLiteral("#232326"))
-                                 : QColor(QStringLiteral("#F3F3F6"));
-    painter.fillRect(event->rect(), gutterBg);
+    painter.fillRect(event->rect(), apptheme::editorGutterColor(dark));
     painter.setPen(tk.border);
     painter.drawLine(lineNumberArea_->width() - 1, event->rect().top(),
                      lineNumberArea_->width() - 1, event->rect().bottom());
@@ -562,8 +560,8 @@ void TextPreviewEdit::paintLineArea(QPaintEvent* event)
             if (bookmarkNumber >= 0) {
                 const QRect markerRect(2, top + 1, 14,
                                        (std::max)(12, fontMetrics().height() - 2));
-                painter.setPen(QColor(91, 61, 143));
-                painter.setBrush(QColor(125, 91, 182));
+                painter.setPen(apptheme::bookmarkBorderColor(dark));
+                painter.setBrush(apptheme::bookmarkColor(dark));
                 painter.drawRoundedRect(markerRect, 2, 2);
                 painter.setPen(Qt::white);
                 painter.drawText(markerRect, Qt::AlignCenter,
@@ -572,7 +570,7 @@ void TextPreviewEdit::paintLineArea(QPaintEvent* event)
             if (manualAlignmentLines_.contains(sourceLineAt(blockNumber))) {
                 painter.fillRect(QRect(17, top + 2, 3,
                                        (std::max)(8, fontMetrics().height() - 4)),
-                                 QColor(0, 137, 123));
+                                 apptheme::manualAlignmentColor(dark));
             }
         }
         block = block.next();
@@ -589,7 +587,7 @@ void TextPreviewEdit::paintEvent(QPaintEvent* event)
     QPlainTextEdit::paintEvent(event);
     QPainter painter(viewport());
     if (emptySide_) {
-        const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isDarkPalette(this);
         painter.save();
         painter.setClipRect(event->rect());
         QColor emptyPen = apptheme::tokens(dark).borderStrong;
@@ -604,7 +602,7 @@ void TextPreviewEdit::paintEvent(QPaintEvent* event)
     }
     const bool drawEolBadges = showLineEndings_
         || document()->defaultTextOption().flags().testFlag(QTextOption::ShowTabsAndSpaces);
-    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(this);
     const apptheme::Tokens tk = apptheme::tokens(dark);
     QTextBlock block = firstVisibleBlock();
     int blockNumber = block.blockNumber();

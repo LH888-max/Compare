@@ -56,7 +56,7 @@ bool validateTableState(const QJsonObject& state, QString* error)
         }
         expectedKeys.insert(QStringLiteral("tableViewMode"));
     }
-    return validateExactKeys(state, expectedKeys, QStringLiteral("table"), error);
+    return validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kTable), error);
 }
 
 } // namespace
@@ -64,7 +64,7 @@ bool validateTableState(const QJsonObject& state, QString* error)
 QVector<WorkflowDescriptor> tableWorkflowDescriptors()
 {
     WorkflowDescriptor table;
-    table.id = QStringLiteral("table");
+    table.id = workflowid::id(workflowid::kTable);
     table.title = QString::fromUtf8("表格比较");
     table.primaryFocusObjectName = QStringLiteral("tableLeftPath");
     table.leftPathKey = QStringLiteral("tableLeftPath");

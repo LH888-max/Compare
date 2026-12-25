@@ -442,9 +442,9 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
 {
     QString initLeft, initRight;
     if (const int curIdx = store_->activeSessionIndex();
-        curIdx >= 0 && store_->at(curIdx).workflowId == QLatin1String("binary")
+        curIdx >= 0 && store_->at(curIdx).workflowId == QLatin1String(workflowid::kBinary)
         && workflowStack_ && workflowStack_->currentWidget() == store_->at(curIdx).page) {
-        const QJsonObject st = TabSessionStore::workflowState(QStringLiteral("binary"), store_->at(curIdx).page);
+        const QJsonObject st = TabSessionStore::workflowState(workflowid::id(workflowid::kBinary), store_->at(curIdx).page);
         initLeft = st.value(QStringLiteral("binaryLeftPath")).toString().trimmed();
         initRight = st.value(QStringLiteral("binaryRightPath")).toString().trimmed();
     }
@@ -461,7 +461,7 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
         openTextOffsets(l, r, a, b);
     };
     bridge.onOpenTwoWayMergeRequested = [this](const QString& l, const QString& r) {
-        openSession(QStringLiteral("merge"));
+        openSession(workflowid::id(workflowid::kTextMerge));
         if (auto* merge = dynamic_cast<IMergeWorkflowPage*>(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
             merge->startWorkflowTwoWayMerge(l, r);
         }
@@ -470,7 +470,7 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
         [this](QWidget* senderPage, const QString& base, const QString& l,
                const QString& r, const QString& out, const QString& rel) {
             QPointer<QWidget> sourceMerge(senderPage);
-            openSession(QStringLiteral("merge"));
+            openSession(workflowid::id(workflowid::kTextMerge));
             if (auto* merge = dynamic_cast<IMergeWorkflowPage*>(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
                 merge->startWorkflowThreeWayMerge(
                     base, l, r, out, this,

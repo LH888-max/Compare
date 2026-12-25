@@ -266,7 +266,7 @@ bool WindowDropRouter::openLocalPaths(const QStringList& paths, const QString& s
             return false;
         }
         if (baseInfo.isDir() && leftInfo.isDir() && rightInfo.isDir()) {
-            if (callbacks_.openSession) callbacks_.openSession(QStringLiteral("foldermerge"));
+            if (callbacks_.openSession) callbacks_.openSession(workflowid::id(workflowid::kFolderMerge));
             QWidget* cur = callbacks_.currentPage ? callbacks_.currentPage() : nullptr;
             if (auto* merge = dynamic_cast<IMergeWorkflowPage*>(cur)) {
                 merge->startWorkflowThreeWayMerge(basePath, leftPath, rightPath, outputPath, nullptr, nullptr);
@@ -276,7 +276,7 @@ bool WindowDropRouter::openLocalPaths(const QStringList& paths, const QString& s
             return false;
         }
         if (baseInfo.isFile() && leftInfo.isFile() && rightInfo.isFile()) {
-            if (callbacks_.openSession) callbacks_.openSession(QStringLiteral("merge"));
+            if (callbacks_.openSession) callbacks_.openSession(workflowid::id(workflowid::kTextMerge));
             QWidget* cur = callbacks_.currentPage ? callbacks_.currentPage() : nullptr;
             if (auto* merge = dynamic_cast<IMergeWorkflowPage*>(cur)) {
                 merge->startWorkflowThreeWayMerge(basePath, leftPath, rightPath, outputPath, nullptr, nullptr);
@@ -349,7 +349,7 @@ void WindowDropRouter::openDroppedPath(const QString& path, bool rightSide) cons
     }
     const QString routed = workflowrouter::routeFiles(normalized, QString());
     const QString targetWorkflow = bincompare::supportsWorkspace(routed)
-        ? routed : QStringLiteral("binary");
+        ? routed : workflowid::id(workflowid::kBinary);
     const int activeIdx = callbacks_.activeSessionIndex ? callbacks_.activeSessionIndex() : -1;
     const QString activeWf = callbacks_.activeSessionWorkflowId ? callbacks_.activeSessionWorkflowId() : QString();
     QWidget* activePage = callbacks_.activeSessionPage ? callbacks_.activeSessionPage() : nullptr;
@@ -391,7 +391,7 @@ void WindowDropRouter::handleDrop(const QVariantList& urls,
         return;
     }
 
-    const bool isTextPage = wf && wf->workflowId() == QLatin1String("text");
+    const bool isTextPage = wf && wf->workflowId() == QLatin1String(workflowid::kText);
     QStringList paths;
     for (const QVariant& value : urls) {
         QUrl url = value.toUrl();
@@ -416,19 +416,19 @@ void WindowDropRouter::handleDrop(const QVariantList& urls,
         const bool allFiles = std::all_of(paths.cbegin(), paths.cend(),
                                           [](const QString& p) { return QFileInfo(p).isFile(); });
         const QString activeId = wf->workflowId();
-        const bool isFolderWorkflow = activeId == QLatin1String("folder")
-            || activeId == QLatin1String("foldersync")
-            || activeId == QLatin1String("foldermerge");
+        const bool isFolderWorkflow = activeId == QLatin1String(workflowid::kFolder)
+            || activeId == QLatin1String(workflowid::kFolderSync)
+            || activeId == QLatin1String(workflowid::kFolderMerge);
         if (allDirs) {
             const bool dirCompatible = (paths.size() == 3)
-                ? (activeId == QLatin1String("foldermerge")) : isFolderWorkflow;
+                ? (activeId == QLatin1String(workflowid::kFolderMerge)) : isFolderWorkflow;
             if (!dirCompatible) {
                 openLocalPaths(paths, text("跨类拖放"));
                 return;
             }
         } else if (allFiles) {
             if (paths.size() == 3) {
-                if (activeId != QLatin1String("merge")
+                if (activeId != QLatin1String(workflowid::kTextMerge)
                     && !std::any_of(paths.cbegin(), paths.cend(), isDocExt)) {
                     openLocalPaths(paths, text("跨类拖放"));
                     return;

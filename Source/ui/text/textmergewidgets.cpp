@@ -279,7 +279,7 @@ QColor MergeCodeEdit::barColorFor(int col, bool dark) const
 void MergeCodeEdit::refreshViewportHighlights()
 {
     QList<QTextEdit::ExtraSelection> selections;
-    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(this);
     QTextDocument* doc = document();
     const int maxPos = qMax(0, doc->characterCount() - 1);
 
@@ -397,7 +397,7 @@ void MergeCodeEdit::refreshViewportHighlights()
 void MergeCodeEdit::paintGutter(QPaintEvent* event)
 {
     QPainter painter(gutter_);
-    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(this);
     const QColor bg = palette().color(QPalette::AlternateBase);
     painter.fillRect(event->rect(), bg);
     painter.setPen(palette().color(QPalette::Mid));
@@ -486,7 +486,7 @@ void MergeCodeEdit::paintGutter(QPaintEvent* event)
                     if (meta.clickable && meta.sectionFirstLine && !baseDisabled) {
                         painter.setFont(badgeFont);
                         if (lit) {
-                            painter.setPen(fill.lightnessF() > 0.45 ? gutterTk.textPrimary : QColor(Qt::white));
+                            painter.setPen(!apptheme::isDarkColor(fill, 0.45) ? gutterTk.textPrimary : QColor(Qt::white));
                         } else {
                             painter.setPen(gutterTk.textPrimary);
                         }

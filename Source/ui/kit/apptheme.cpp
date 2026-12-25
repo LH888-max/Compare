@@ -2,6 +2,7 @@
 #include "appleproxystyle.h"
 #include "apptheme_internal.h"
 #include "settingsstore.h"
+#include "workflowid.h"
 #include "workflowux.h"
 
 #include <QAbstractButton>
@@ -100,12 +101,12 @@ const QSet<QString>& fontFamilySet()
 QString normalizeStartupPage(const QString& page)
 {
     const QString lowered = page.trimmed().toLower();
-    if (lowered == QLatin1String("binary")
-        || lowered == QLatin1String("text")
-        || lowered == QLatin1String("folder")) {
+    if (lowered == QLatin1String(workflowid::kBinary)
+        || lowered == QLatin1String(workflowid::kText)
+        || lowered == QLatin1String(workflowid::kFolder)) {
         return lowered;
     }
-    return QStringLiteral("home");
+    return workflowid::id(workflowid::kHome);
 }
 
 qreal relativeLuminance(const QColor& c)
@@ -273,6 +274,24 @@ QColor bookmarkColor(bool dark)
                 : QColor(QStringLiteral("#7D5BD6"));
 }
 
+QColor bookmarkBorderColor(bool dark)
+{
+    return dark ? QColor(QStringLiteral("#9A3FD0"))
+                : QColor(QStringLiteral("#5B3D8F"));
+}
+
+QColor editorGutterColor(bool dark)
+{
+    return dark ? QColor(QStringLiteral("#232326"))
+                : QColor(QStringLiteral("#F3F3F6"));
+}
+
+QColor manualAlignmentColor(bool dark)
+{
+    return dark ? QColor(QStringLiteral("#26A69A"))
+                : QColor(QStringLiteral("#00897B"));
+}
+
 QString modeKey(Mode mode)
 {
     switch (mode) {
@@ -367,9 +386,14 @@ bool isDark()
     return isDark(currentMode());
 }
 
+bool isDarkColor(const QColor& color, qreal threshold)
+{
+    return color.isValid() && color.lightnessF() < threshold;
+}
+
 bool isDarkPalette(const QPalette& palette)
 {
-    return palette.color(QPalette::Base).lightnessF() < 0.5;
+    return isDarkColor(palette.color(QPalette::Base), 0.5);
 }
 
 bool isDarkPalette(const QWidget* widget)
@@ -454,7 +478,7 @@ QString startupPage()
 {
     const QSettings settings = settingsstore::open();
     return normalizeStartupPage(settings.value(QString::fromLatin1(kStartupPageKey),
-                                               QStringLiteral("home")).toString());
+                                               workflowid::id(workflowid::kHome)).toString());
 }
 
 void setStartupPage(const QString& page)

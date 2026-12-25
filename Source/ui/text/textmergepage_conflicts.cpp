@@ -68,7 +68,6 @@ void TextMergePage::startMerge()
     options.ignoreWhitespace = ignoreWhitespaceCheck_->isChecked();
     options.ignoreCase = ignoreCaseCheck_->isChecked();
     options.ignoreComments = ignoreCommentsCheck_->isChecked();
-    options.lookaheadLines = lookaheadSpin_->value();
     options.anchors = state_->anchors();
     if (hasUnsavedChanges()) {
         int choice = QMessageBox::Cancel;
@@ -337,7 +336,7 @@ void TextMergePage::showOutputGutterMenu(int blockNumber, const QPoint& globalPo
 void TextMergePage::setRunning(bool running)
 {
     for (QWidget* w : QWidgetList{baseEdit_, leftEdit_, rightEdit_, baseButton_, leftButton_, rightButton_,
-                                  ignoreWhitespaceCheck_, ignoreCaseCheck_, ignoreCommentsCheck_, lookaheadSpin_,
+                                  ignoreWhitespaceCheck_, ignoreCaseCheck_, ignoreCommentsCheck_,
                                   rulesButton_, mergeButton_, conflictActionsWidget_, conflictTable_}) {
         w->setEnabled(!running);
     }

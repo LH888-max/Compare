@@ -59,7 +59,7 @@ bool validateImageState(const QJsonObject& state, QString* error)
             expectedKeys.insert(key);
         }
     }
-    return validateExactKeys(state, expectedKeys, QStringLiteral("image"), error);
+    return validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kImage), error);
 }
 
 } // namespace
@@ -67,7 +67,7 @@ bool validateImageState(const QJsonObject& state, QString* error)
 QVector<WorkflowDescriptor> imageWorkflowDescriptors()
 {
     WorkflowDescriptor image;
-    image.id = QStringLiteral("image");
+    image.id = workflowid::id(workflowid::kImage);
     image.title = QString::fromUtf8("图像比较");
     image.primaryFocusObjectName = QStringLiteral("imageLeftPath");
     image.leftPathKey = QStringLiteral("imageLeftPath");

@@ -23,7 +23,7 @@ bool validateSimpleSchema(const QString& workflowId,
 QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
 {
     WorkflowDescriptor archive;
-    archive.id = QStringLiteral("archive");
+    archive.id = workflowid::id(workflowid::kArchive);
     archive.title = QString::fromUtf8("压缩包比较");
     archive.primaryFocusObjectName = QStringLiteral("archiveLeftPath");
     archive.leftPathKey = QStringLiteral("archiveLeftPath");
@@ -47,11 +47,11 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
             {"archiveRightPath", StateFieldType::String},
             {"archiveCompareTimestamps", StateFieldType::Bool}
         };
-        return validateSimpleSchema(QStringLiteral("archive"), kFields, state, error);
+        return validateSimpleSchema(workflowid::id(workflowid::kArchive), kFields, state, error);
     };
 
     WorkflowDescriptor executable;
-    executable.id = QStringLiteral("executable");
+    executable.id = workflowid::id(workflowid::kExecutable);
     executable.title = QString::fromUtf8("EXE / DLL 信息比较");
     executable.primaryFocusObjectName = QStringLiteral("executableLeftPath");
     executable.leftPathKey = QStringLiteral("executableLeftPath");
@@ -67,11 +67,11 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
             {"executableRightPath", StateFieldType::String},
             {"executableDifferencesOnly", StateFieldType::Bool}
         };
-        return validateSimpleSchema(QStringLiteral("executable"), kFields, state, error);
+        return validateSimpleSchema(workflowid::id(workflowid::kExecutable), kFields, state, error);
     };
 
     WorkflowDescriptor media;
-    media.id = QStringLiteral("media");
+    media.id = workflowid::id(workflowid::kMedia);
     media.title = QString::fromUtf8("媒体标签比较");
     media.primaryFocusObjectName = QStringLiteral("mediaLeftPath");
     media.leftPathKey = QStringLiteral("mediaLeftPath");
@@ -87,11 +87,11 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
             {"mediaRightPath", StateFieldType::String},
             {"mediaDifferencesOnly", StateFieldType::Bool}
         };
-        return validateSimpleSchema(QStringLiteral("media"), kFields, state, error);
+        return validateSimpleSchema(workflowid::id(workflowid::kMedia), kFields, state, error);
     };
 
     WorkflowDescriptor registry;
-    registry.id = QStringLiteral("registry");
+    registry.id = workflowid::id(workflowid::kRegistry);
     registry.title = QString::fromUtf8("注册表比较");
     registry.primaryFocusObjectName = QStringLiteral("registryLeftPath");
     registry.leftPathKey = QStringLiteral("registryLeftPath");
@@ -108,7 +108,7 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
             {"registryTemporaryPath", StateFieldType::String},
             {"registrySortMemory", StateFieldType::Int, 1, 512}
         };
-        return validateSimpleSchema(QStringLiteral("registry"), kFields, state, error);
+        return validateSimpleSchema(workflowid::id(workflowid::kRegistry), kFields, state, error);
     };
 
     return {archive, executable, media, registry};

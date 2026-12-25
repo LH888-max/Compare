@@ -55,7 +55,7 @@ public:
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error);
 
-    QString workflowId() const override { return QStringLiteral("image"); }
+    QString workflowId() const override { return workflowid::id(workflowid::kImage); }
     bool isBusy() const override { return busy(); }
     void requestCancel() override { cancelCompare(); }
     QJsonObject workflowSessionState() const override { return sessionState(); }

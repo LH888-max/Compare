@@ -155,7 +155,7 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
 
     const int insetX = width() <= 20 ? 3 : 8;
     const QRect lane = rect().adjusted(insetX, 6, -insetX, -6);
-    const bool dark = colors.color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(colors);
     const apptheme::Tokens tk = apptheme::tokens(dark);
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);

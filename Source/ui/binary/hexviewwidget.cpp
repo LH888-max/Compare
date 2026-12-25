@@ -735,7 +735,7 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     const int dividerX = hexX + bytesPerLine_ * bytePitch + groupGap + sepGap / 2;
     const int asciiX = dividerX + (sepGap + 1) / 2;
 
-    const bool dark = backgroundColor.lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkColor(backgroundColor);
     const apptheme::Tokens tk = apptheme::tokens(dark);
     auto tintOverSurface = [&](const QColor& c, int alpha) {
         return apptheme::blendOver(QColor(c.red(), c.green(), c.blue(), alpha), tk.surface);

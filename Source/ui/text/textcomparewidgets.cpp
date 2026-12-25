@@ -319,7 +319,7 @@ void TextDiffGutter::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     painter.setClipRect(rect());
-    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(this);
     const apptheme::Tokens tk = apptheme::tokens(dark);
     painter.fillRect(rect(), tk.surface);
     painter.setPen(tk.border);

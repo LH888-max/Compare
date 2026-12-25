@@ -14,17 +14,19 @@ class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 
+struct TextRuleGrammarImportanceConfig {
+    bool ignoreComments = false;
+    bool ignoreStrings = false;
+    bool ignoreNumbers = false;
+    bool ignoreIdentifiers = false;
+    bool ignorePreprocessor = false;
+};
+
 class TextRulePresetsDialog : public QDialog {
     Q_OBJECT
 
 public:
-    struct GrammarImportanceConfig {
-        bool ignoreComments = false;
-        bool ignoreStrings = false;
-        bool ignoreNumbers = false;
-        bool ignoreIdentifiers = false;
-        bool ignorePreprocessor = false;
-    };
+    using GrammarImportanceConfig = TextRuleGrammarImportanceConfig;
 
     explicit TextRulePresetsDialog(const QString& currentPatterns,
                                    QWidget* parent = nullptr,

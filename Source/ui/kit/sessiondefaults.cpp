@@ -38,35 +38,35 @@ namespace sessiondefaults {
 QStringList supportedWorkflowIds()
 {
     return {
-        QStringLiteral("binary"),
-        QStringLiteral("folder"),
-        QStringLiteral("foldersync"),
-        QStringLiteral("text"),
-        QStringLiteral("merge"),
-        QStringLiteral("foldermerge"),
-        QStringLiteral("table"),
-        QStringLiteral("image"),
-        QStringLiteral("archive"),
-        QStringLiteral("executable"),
-        QStringLiteral("media"),
-        QStringLiteral("registry")
+        workflowid::id(workflowid::kBinary),
+        workflowid::id(workflowid::kFolder),
+        workflowid::id(workflowid::kFolderSync),
+        workflowid::id(workflowid::kText),
+        workflowid::id(workflowid::kTextMerge),
+        workflowid::id(workflowid::kFolderMerge),
+        workflowid::id(workflowid::kTable),
+        workflowid::id(workflowid::kImage),
+        workflowid::id(workflowid::kArchive),
+        workflowid::id(workflowid::kExecutable),
+        workflowid::id(workflowid::kMedia),
+        workflowid::id(workflowid::kRegistry)
     };
 }
 
 QString workflowDisplayName(const QString& workflowId)
 {
-    if (workflowId == QLatin1String("binary")) return text("二进制比较");
-    if (workflowId == QLatin1String("folder")) return text("文件夹比较");
-    if (workflowId == QLatin1String("foldersync")) return text("文件夹同步");
-    if (workflowId == QLatin1String("text")) return text("文本比较");
-    if (workflowId == QLatin1String("merge")) return text("三方文本合并");
-    if (workflowId == QLatin1String("foldermerge")) return text("三方文件夹合并");
-    if (workflowId == QLatin1String("table")) return text("表格比较");
-    if (workflowId == QLatin1String("image")) return text("图像比较");
-    if (workflowId == QLatin1String("archive")) return text("压缩包比较");
-    if (workflowId == QLatin1String("executable")) return text("EXE / DLL 信息比较");
-    if (workflowId == QLatin1String("media")) return text("媒体标签比较");
-    if (workflowId == QLatin1String("registry")) return text("注册表比较");
+    if (workflowId == QLatin1String(workflowid::kBinary)) return text("二进制比较");
+    if (workflowId == QLatin1String(workflowid::kFolder)) return text("文件夹比较");
+    if (workflowId == QLatin1String(workflowid::kFolderSync)) return text("文件夹同步");
+    if (workflowId == QLatin1String(workflowid::kText)) return text("文本比较");
+    if (workflowId == QLatin1String(workflowid::kTextMerge)) return text("三方文本合并");
+    if (workflowId == QLatin1String(workflowid::kFolderMerge)) return text("三方文件夹合并");
+    if (workflowId == QLatin1String(workflowid::kTable)) return text("表格比较");
+    if (workflowId == QLatin1String(workflowid::kImage)) return text("图像比较");
+    if (workflowId == QLatin1String(workflowid::kArchive)) return text("压缩包比较");
+    if (workflowId == QLatin1String(workflowid::kExecutable)) return text("EXE / DLL 信息比较");
+    if (workflowId == QLatin1String(workflowid::kMedia)) return text("媒体标签比较");
+    if (workflowId == QLatin1String(workflowid::kRegistry)) return text("注册表比较");
     return workflowId;
 }
 

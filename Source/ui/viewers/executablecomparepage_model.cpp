@@ -117,7 +117,7 @@ QVariant ExecutableResultModel::data(const QModelIndex& index, int role) const
     }
     const auto& row = rows_.at(index.row());
     if (row.isGroupHeader) {
-        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isAppDarkPalette();
         if (role == Qt::FontRole) {
             QFont f;
             f.setBold(true);
@@ -143,14 +143,14 @@ QVariant ExecutableResultModel::data(const QModelIndex& index, int role) const
     }
     if (role == PairedResultView::OverviewColorRole) {
         if (row.equal) return QVariant();
-        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isAppDarkPalette();
         if (row.hasLeft && !row.hasRight) return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark).darker(dark ? 65 : 135);
         if (!row.hasLeft && row.hasRight) return apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark).darker(dark ? 65 : 135);
         return apptheme::diffColor(apptheme::DiffColorRole::Different, dark).darker(dark ? 65 : 135);
     }
     if (role == Qt::BackgroundRole) {
         if (row.equal) return QVariant();
-        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isAppDarkPalette();
         if ((index.column() == 1 && !row.hasLeft) || (index.column() == 2 && !row.hasRight)) {
             return apptheme::missingHatchBrush(dark);
         }

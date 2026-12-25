@@ -144,17 +144,16 @@ AlignMode parseAlignMode(const QString& key, bool* ok)
 {
     const QString lowered = key.trimmed().toLower();
     if (ok) *ok = true;
-    if (lowered.isEmpty() || lowered == QLatin1String("standard")
-        || lowered == QLatin1String("smart")) {
+    if (lowered.isEmpty() || lowered == QLatin1String("standard")) {
         return AlignMode::Standard;
     }
-    if (lowered == QLatin1String("myers") || lowered == QLatin1String("quick")) {
+    if (lowered == QLatin1String("myers")) {
         return AlignMode::Myers;
     }
     if (lowered == QLatin1String("patience")) {
         return AlignMode::Patience;
     }
-    if (lowered == QLatin1String("unaligned") || lowered == QLatin1String("none")) {
+    if (lowered == QLatin1String("unaligned")) {
         return AlignMode::Unaligned;
     }
     if (ok) *ok = false;
@@ -167,9 +166,9 @@ QString alignModeLabel(AlignMode mode)
     case AlignMode::Standard:
         return text("标准对齐");
     case AlignMode::Myers:
-        return text("Myers O(ND)");
+        return text("最小改动对齐");
     case AlignMode::Patience:
-        return text("Patience Diff");
+        return text("结构块对齐");
     case AlignMode::Unaligned:
         return text("不对齐");
     }

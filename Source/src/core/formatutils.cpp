@@ -1,5 +1,7 @@
 #include "formatutils.h"
 
+#include <QDateTime>
+
 namespace formatutils {
 
 QString formatBytes(qint64 bytes, ByteUnitStyle style, int precision)
@@ -31,6 +33,15 @@ QString formatBytes(quint64 bytes, ByteUnitStyle style, int precision)
     return QString::number(value, 'f', digits)
         + QLatin1Char(' ')
         + QLatin1String(units[unit]);
+}
+
+QString formatTimestampMs(qint64 modifiedMs, const QString& emptyPlaceholder)
+{
+    if (modifiedMs < 0) {
+        return emptyPlaceholder;
+    }
+    return QDateTime::fromMSecsSinceEpoch(modifiedMs)
+        .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
 }
 
 } // namespace formatutils

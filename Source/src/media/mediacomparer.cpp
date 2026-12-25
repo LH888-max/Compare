@@ -34,29 +34,9 @@
 #include <mutex>
 #include <string>
 
-using mediacompare::detail::addMetadataBytes;
-using mediacompare::detail::appendValue;
-using mediacompare::detail::computeSampledStreamChecksum;
-using mediacompare::detail::decodeLegacyText;
-using mediacompare::detail::decodeUtf16;
-using mediacompare::detail::finalizeValues;
-using mediacompare::detail::formatDurationMs;
-using mediacompare::detail::hashDescription;
-using mediacompare::detail::id3v1GenreName;
-using mediacompare::detail::kMaximumMetadataBytes;
-using mediacompare::detail::parseMkv;
-using mediacompare::detail::parseMp4;
-using mediacompare::detail::parseOgg;
-using mediacompare::detail::parseVorbisComment;
-using mediacompare::detail::parseWave;
-using mediacompare::detail::readBigEndian24;
-using mediacompare::detail::readBigEndian32;
-using mediacompare::detail::readLittleEndian16;
-using mediacompare::detail::readLittleEndian32;
-using mediacompare::detail::readLittleEndian64;
-using mediacompare::detail::text;
-
 namespace {
+
+using namespace mediacompare::detail;
 
 QString fromTagString(const TagLib::String& s)
 {
@@ -749,10 +729,12 @@ bool parseWave(QFile* file,
                 return true;
             }
         }
+        *error = text("WAV 文件头无效或被截断。");
+        return false;
     }
 
-    // RF64 64-bit ds64 extension (exceeds standard 32-bit RIFF chunk sizes)
-    metadata->format = rf64 ? QStringLiteral("RF64/WAVE") : QStringLiteral("WAV");
+    // RF64 64-bit ds64 extension (exceeds standard 32-bit RIFF chunk sizes; unsupported by TagLib)
+    metadata->format = QStringLiteral("RF64/WAVE");
     metadata->fields.insert(QStringLiteral("Format"), metadata->format);
     metadata->metadataBytesRead = 12;
     quint64 rf64DataSize = 0;

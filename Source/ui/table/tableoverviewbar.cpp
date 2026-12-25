@@ -51,7 +51,7 @@ int TableOverviewBar::rowAtX(int x) const
 void TableOverviewBar::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(this);
     const apptheme::Tokens tk = apptheme::tokens(dark);
     painter.fillRect(rect(), tk.surface);
     const QRect lane = rect().adjusted(8, 2, -8, -2);

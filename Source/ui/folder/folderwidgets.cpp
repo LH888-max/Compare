@@ -151,7 +151,7 @@ void FolderStatusSpine::paintEvent(QPaintEvent*)
     const QPalette pal = paired_ && paired_->leftView()
         ? paired_->leftView()->palette()
         : palette();
-    const bool dark = pal.color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(pal);
     const apptheme::Tokens tk = apptheme::tokens(dark);
     const QColor borderColor = tk.borderOpaque;
     const QColor baseBg = tk.canvas;

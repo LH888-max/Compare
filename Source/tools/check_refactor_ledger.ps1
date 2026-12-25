@@ -96,10 +96,10 @@ $testFiles = Get-RepoFiles -Roots @('Source/tests') -Extensions @('.h', '.cpp') 
 function Measure-LedgerItem([string]$ItemId) {
     switch ($ItemId) {
         'p1_external_tar_exe' {
-            return Count-RegexMatchesInFiles -Files $srcFiles -Pattern 'tar\.exe' -IgnoreCommentLines
+            return Count-RegexMatchesInFiles -Files @($srcFiles + $testFiles) -Pattern 'tar\.exe' -IgnoreCommentLines
         }
         'p1_external_winsqlite3' {
-            return Count-RegexMatchesInFiles -Files $srcFiles -Pattern 'winsqlite3' -IgnoreCommentLines
+            return Count-RegexMatchesInFiles -Files @($srcFiles + $testFiles) -Pattern 'winsqlite3' -IgnoreCommentLines
         }
         'p1_third_party_oss_adoption' {
             $libs = @('xxhash', 'xdiff', 'sqlite', 'tomlplusplus', 'ryml', 'yyjson', 'lexbor', 'taglib', 'libarchive')
@@ -120,27 +120,45 @@ function Measure-LedgerItem([string]$ItemId) {
                 $cpp = [System.IO.Path]::ChangeExtension($h.FullName, '.cpp')
                 if (Test-Path -LiteralPath $cpp -PathType Leaf) { continue }
                 $lines = @(Get-Content -LiteralPath $h.FullName -Encoding utf8 -ErrorAction SilentlyContinue)
-                if ($lines.Count -gt 120) {
-                    $hits.Add(("$([System.IO.Path]::GetRelativePath($repoRoot, $h.FullName).Replace('\', '/')) ($($lines.Count)L)"))
+                if ($lines.Count -gt 80) {
+                    $hasFuncBody = $false
+                    foreach ($ln in $lines) {
+                        if ($ln -match '^\s*(inline\s+)?(?!namespace|class|struct|enum)[A-Za-z0-9_:<>*&,\s]+\s+[A-Za-z_][A-Za-z0-9_]*\s*\([^;]*\)\s*$' -or $ln -match '^\s*inline\s+[A-Za-z0-9_:<>*&]+\s+[A-Za-z_][A-Za-z0-9_]*\s*\(') {
+                            $hasFuncBody = $true
+                            break
+                        }
+                    }
+                    if ($hasFuncBody) {
+                        $hits.Add(("$([System.IO.Path]::GetRelativePath($repoRoot, $h.FullName).Replace('\', '/')) ($($lines.Count)L)"))
+                    }
                 }
             }
             return [pscustomobject]@{ Count = $hits.Count; Samples = @($hits | Select-Object -First 8) }
         }
         'p2_src_qsettings' {
             $filtered = @($srcFiles | Where-Object { $_.Name -notlike 'settingsstore.*' })
-            return Count-RegexMatchesInFiles -Files $filtered -Pattern '\bQSettings\b' -CountFilesOnly -IgnoreCommentLines
+            $r1 = Count-RegexMatchesInFiles -Files $filtered -Pattern '\bQSettings\b' -CountFilesOnly -IgnoreCommentLines
+            $cmakeText = Get-Content -LiteralPath (Join-Path $sourceDir 'CMakeLists.txt') -Raw -Encoding utf8
+            $domainHit = @()
+            if ($cmakeText -match '(?s)add_library\s*\(\s*bfc_domain\b[^\)]*settingsstore') {
+                $domainHit = @('Source/CMakeLists.txt (bfc_domain contains settingsstore)')
+            }
+            return [pscustomobject]@{ Count = $r1.Count + $domainHit.Count; Samples = @($r1.Samples + $domainHit | Select-Object -First 8) }
         }
         'p2_dead_compat_controls' {
-            return Count-RegexMatchesInFiles -Files $srcUiFiles -Pattern 'legacySessionFolderKey|legacySessionPinnedKey|\blegacyKey\b' -IgnoreCommentLines
+            return Count-RegexMatchesInFiles -Files $srcUiFiles -Pattern 'legacySessionFolderKey|legacySessionPinnedKey|\blegacyKey\b|lookaheadSpin_|mergeLookahead|Myers O\(ND\)|Patience Diff|QLatin1String\("(smart|quick)"\)' -IgnoreCommentLines
         }
         'p2_single_source_contracts' {
             $nonFmt = @($srcUiFiles | Where-Object { $_.Name -notlike 'formatutils.*' })
-            $r1 = Count-RegexMatchesInFiles -Files $nonFmt -Pattern 'QString\s+formatBytes\s*\(' -IgnoreCommentLines
+            $r1 = Count-RegexMatchesInFiles -Files $nonFmt -Pattern '(QString\s+formatBytes\s*\(|inline\s+QString\s+(formatSize|formatTime)\s*\()' -IgnoreCommentLines
             $nonTheme = @($srcUiFiles | Where-Object { $_.Name -notlike 'apptheme.*' })
-            $r2 = Count-RegexMatchesInFiles -Files $nonTheme -Pattern '\bisDarkPalette\s*\(' -IgnoreCommentLines
+            $r2 = Count-RegexMatchesInFiles -Files $nonTheme -Pattern '\bbool\s+isDarkPalette\s*\(' -IgnoreCommentLines
+            $uiNonTheme = @(Get-RepoFiles -Roots @('Source/ui') -Extensions @('.h', '.cpp') -ExcludeThirdParty | Where-Object { $_.Name -ne 'apptheme.cpp' })
+            $r3 = Count-RegexMatchesInFiles -Files $uiNonTheme -Pattern '\.lightnessF\s*\(\s*\)' -IgnoreCommentLines
+            $r4 = Count-RegexMatchesInFiles -Files $uiNonTheme -Pattern '#232326|#F3F3F6' -IgnoreCommentLines
             return [pscustomobject]@{
-                Count   = $r1.Count + $r2.Count
-                Samples = @($r1.Samples + $r2.Samples | Select-Object -First 8)
+                Count   = $r1.Count + $r2.Count + $r3.Count + $r4.Count
+                Samples = @($r1.Samples + $r2.Samples + $r3.Samples + $r4.Samples | Select-Object -First 8)
             }
         }
         'p2_unbounded_readall' {
@@ -151,7 +169,7 @@ function Measure-LedgerItem([string]$ItemId) {
         }
         'p2_raw_win32_handles' {
             $nonRaii = @($srcUiShellFiles | Where-Object { $_.Name -ne 'winhandle.h' })
-            return Count-RegexMatchesInFiles -Files $nonRaii -Pattern '\b(RegOpenKeyExW|LoadLibraryExW)\s*\(' -CountFilesOnly -IgnoreCommentLines
+            return Count-RegexMatchesInFiles -Files $nonRaii -Pattern '\b(RegOpenKeyExW|LoadLibraryExW|CertCloseStore|CryptMsgClose|CertFreeCertificateContext)\s*\(' -CountFilesOnly -IgnoreCommentLines
         }
         'p2_qt_container_detach' {
             return Count-RegexMatchesInFiles -Files $srcUiFiles -Pattern 'for\s*\([^:]+:\s*[A-Za-z0-9_>.-]+\.(keys|values|split|entryList|entryInfoList)\s*\(' -IgnoreCommentLines
@@ -244,6 +262,8 @@ function Measure-LedgerItem([string]$ItemId) {
             if ($guardsText -notmatch 'V771_NO_EXTERNAL_TAR_OR_WINSQLITE') { $pending.Add('guard:no_external_tar_or_winsqlite') }
             if ($guardsText -notmatch 'V771_NO_OPS_FAKE_SPLIT') { $pending.Add('guard:no_ops_fake_split') }
             if ($guardsText -notmatch 'V771_NO_RAW_WIN32_HANDLE') { $pending.Add('guard:no_raw_win32_handle') }
+            if ($guardsText -notmatch 'HexViewWidget\|ui/binary/hexviewwidget\*') { $pending.Add('guard:hexviewwidget_hard_lock') }
+            if (-not (Test-Path -LiteralPath (Join-Path $repoRoot '.clang-tidy') -PathType Leaf)) { $pending.Add('repo:clang_tidy_config') }
             if ($ciText -notmatch 'check_refactor_ledger\.ps1') { $pending.Add('ci:refactor_ledger_gate') }
             return [pscustomobject]@{ Count = $pending.Count; Samples = @($pending) }
         }

@@ -94,7 +94,7 @@ QVariant RegistryResultModel::data(const QModelIndex& index, int role) const
         entries_.at(rows_.at(index.row()));
     if (role == PairedResultView::OverviewColorRole) {
         if (difference.kind == registrycompare::Equal) return QVariant();
-        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isAppDarkPalette();
         if (difference.kind == registrycompare::LeftOnly) {
             return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark).darker(dark ? 65 : 135);
         }
@@ -107,7 +107,7 @@ QVariant RegistryResultModel::data(const QModelIndex& index, int role) const
         if (difference.kind == registrycompare::Equal) {
             return QVariant();
         }
-        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isAppDarkPalette();
         const bool missingLeft = difference.kind == registrycompare::RightOnly
             && (index.column() == 2 || index.column() == 3);
         const bool missingRight = difference.kind == registrycompare::LeftOnly

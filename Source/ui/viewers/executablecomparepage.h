@@ -46,7 +46,7 @@ public:
     void dropFiles(const QStringList& paths, std::optional<bool> side);
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error);
-    QString workflowId() const override { return QStringLiteral("executable"); }
+    QString workflowId() const override { return workflowid::id(workflowid::kExecutable); }
     bool isBusy() const override { return busy(); }
     void requestCancel() override { cancelCompare(); }
     QJsonObject workflowSessionState() const override { return sessionState(); }

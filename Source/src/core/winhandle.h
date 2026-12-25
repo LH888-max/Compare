@@ -261,6 +261,33 @@ private:
 
 } // namespace winraii
 
+#ifdef BFC_WINHANDLE_WINCRYPT
+#include <wincrypt.h>
+namespace winraii {
+template <typename HandleT, typename CloseFn>
+class ScopedCryptResource final {
+public:
+    ScopedCryptResource() = default;
+    explicit ScopedCryptResource(HandleT handle) noexcept : handle_(handle) {}
+    ~ScopedCryptResource() noexcept { reset(); }
+    ScopedCryptResource(const ScopedCryptResource&) = delete;
+    ScopedCryptResource& operator=(const ScopedCryptResource&) = delete;
+    HandleT get() const noexcept { return handle_; }
+    explicit operator bool() const noexcept { return handle_ != nullptr; }
+    HandleT* put() noexcept { reset(); return &handle_; }
+    void reset(HandleT handle = nullptr) noexcept { if (handle_) CloseFn{}(handle_); handle_ = handle; }
+private:
+    HandleT handle_ = nullptr;
+};
+struct CertStoreCloser { void operator()(HCERTSTORE h) const noexcept { CertCloseStore(h, 0); } };
+struct CryptMsgCloser { void operator()(HCRYPTMSG h) const noexcept { CryptMsgClose(h); } };
+struct CertContextCloser { void operator()(PCCERT_CONTEXT h) const noexcept { CertFreeCertificateContext(h); } };
+using ScopedCertStore = ScopedCryptResource<HCERTSTORE, CertStoreCloser>;
+using ScopedCryptMsg = ScopedCryptResource<HCRYPTMSG, CryptMsgCloser>;
+using ScopedCertContext = ScopedCryptResource<PCCERT_CONTEXT, CertContextCloser>;
+} // namespace winraii
+#endif
+
 #endif // _WIN32
 
 #endif // BFC_WINHANDLE_H

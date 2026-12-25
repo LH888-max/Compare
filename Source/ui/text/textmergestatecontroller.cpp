@@ -882,16 +882,14 @@ QJsonObject TextMergeStateController::buildSessionState(const QString& basePath,
                                                         const QString& rightPath,
                                                         bool ignoreWs,
                                                         bool ignoreCase,
-                                                        bool ignoreComments,
-                                                        int lookahead) const
+                                                        bool ignoreComments) const
 {
     return {{QStringLiteral("basePathEdit"), basePath},
             {QStringLiteral("leftPathEdit"), leftPath},
             {QStringLiteral("rightPathEdit"), rightPath},
             {QStringLiteral("mergeIgnoreWhitespace"), ignoreWs},
             {QStringLiteral("mergeIgnoreCase"), ignoreCase},
-            {QStringLiteral("mergeIgnoreComments"), ignoreComments},
-            {QStringLiteral("mergeLookahead"), lookahead}};
+            {QStringLiteral("mergeIgnoreComments"), ignoreComments}};
 }
 
 textmerge::TextMergeResult TextMergeStateController::runMergeWorker(

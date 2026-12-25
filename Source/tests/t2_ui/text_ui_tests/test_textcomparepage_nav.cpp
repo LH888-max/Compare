@@ -1,4 +1,5 @@
 #include "test_textcomparepage.h"
+#include "apptheme.h"
 
 namespace textui_test {
 
@@ -101,11 +102,12 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
     const QImage bookmarkImage = leftLineNumbers->grab().toImage().convertToFormat(
         QImage::Format_ARGB32);
     int purpleBookmarkPixels = 0;
+    const QRgb expectedBookmarkRgb = apptheme::bookmarkColor(false).rgb();
     for (int y = 0; y < bookmarkImage.height(); ++y) {
         const QRgb* pixels = reinterpret_cast<const QRgb*>(
             bookmarkImage.constScanLine(y));
         for (int x = 0; x < bookmarkImage.width(); ++x) {
-            if (pixels[x] == qRgb(125, 91, 182)) ++purpleBookmarkPixels;
+            if (pixels[x] == expectedBookmarkRgb) ++purpleBookmarkPixels;
         }
     }
     failures += !require(numberedBookmarks.size() == 1

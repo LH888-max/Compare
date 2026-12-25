@@ -733,7 +733,7 @@ void TextComparePage::showDifferencePreview(int row, bool moveCursor)
                 taskRunner_->requestLargeFileWindow(comparedLeftPath_, comparedRightPath_, edit_->encodingOverride(false), edit_->encodingOverride(true), 0, 0, 1, 1, -1);
             else { leftPreview_->clear(); rightPreview_->clear(); }
         } else {
-            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+            const bool dark = apptheme::isAppDarkPalette();
             leftPreview_->setExtraSelections(edit_->inlineEditing() ? alignController_->placeholderSelections(false, dark) : QList<QTextEdit::ExtraSelection>());
             rightPreview_->setExtraSelections(edit_->inlineEditing() ? alignController_->placeholderSelections(true, dark) : QList<QTextEdit::ExtraSelection>());
         }

@@ -53,14 +53,14 @@ QVariant MediaResultModel::data(const QModelIndex& index, int role) const
     const bool equal = hasLeft && hasRight && leftValue == rightValue;
     if (role == PairedResultView::OverviewColorRole) {
         if (equal) return QVariant();
-        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isAppDarkPalette();
         if (hasLeft && !hasRight) return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark).darker(dark ? 65 : 135);
         if (!hasLeft && hasRight) return apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark).darker(dark ? 65 : 135);
         return apptheme::diffColor(apptheme::DiffColorRole::Different, dark).darker(dark ? 65 : 135);
     }
     if (role == Qt::BackgroundRole) {
         if (equal) return QVariant();
-        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isAppDarkPalette();
         if ((index.column() == 1 && !hasLeft) || (index.column() == 2 && !hasRight)) {
             return apptheme::missingHatchBrush(dark);
         }

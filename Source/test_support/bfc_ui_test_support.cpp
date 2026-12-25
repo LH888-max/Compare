@@ -2,6 +2,7 @@
 
 #include "apptheme.h"
 #include "iworkflowpage.h"
+#include "settingsstore.h"
 #include "workflowux.h"
 
 #include <QAbstractButton>
@@ -36,6 +37,7 @@ ScopedSettingsSandbox::ScopedSettingsSandbox()
     if (dir_.isValid()) {
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir_.path());
+        settingsstore::installExternalConverterBackend();
         apptheme::invalidateCaches();
     }
 }

@@ -107,6 +107,7 @@ void resetFormats();
 QByteArray readExternalConvertersJson();
 void writeExternalConvertersJson(const QByteArray& jsonBytes);
 void resetExternalConverters();
+void installExternalConverterBackend();
 
 } // namespace settingsstore
 

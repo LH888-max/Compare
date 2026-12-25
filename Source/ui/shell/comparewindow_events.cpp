@@ -773,19 +773,19 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath, const QString& righ
     if (singleSide) {
         const bool isRight = leftPath.isEmpty();
         const QString& targetPath = isRight ? rightPath : leftPath;
-        const QString targetWf = (workflowId == QLatin1String("text") || workflowId == QLatin1String("image"))
-            ? workflowId : QStringLiteral("binary");
+        const QString targetWf = (workflowId == QLatin1String(workflowid::kText) || workflowId == QLatin1String(workflowid::kImage))
+            ? workflowId : workflowid::id(workflowid::kBinary);
         openSession(targetWf);
         if (auto* wf = workflowContract(workflowStack_->currentWidget())) {
             wf->previewWorkflowSingleSide(isRight, targetPath);
             finishChild();
-            if (targetWf == QLatin1String("binary")) wf->setDropStatus(text("已从") + sourceName + text("打开单侧二进制预览。"));
-            else showStatus(text("已从") + sourceName + (targetWf == QLatin1String("text") ? text("打开单侧文本内容预览。") : text("打开单侧图像预览。")), 6000);
+            if (targetWf == QLatin1String(workflowid::kBinary)) wf->setDropStatus(text("已从") + sourceName + text("打开单侧二进制预览。"));
+            else showStatus(text("已从") + sourceName + (targetWf == QLatin1String(workflowid::kText) ? text("打开单侧文本内容预览。") : text("打开单侧图像预览。")), 6000);
             return true;
         }
         return false;
     }
-    if (workflowId != QLatin1String("binary")) {
+    if (workflowId != QLatin1String(workflowid::kBinary)) {
         openSession(workflowId);
         if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
             if (wf->openWorkflowPair(leftPath, rightPath, true)) {

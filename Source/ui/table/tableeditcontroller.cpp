@@ -351,7 +351,7 @@ void TableEditAndExportController::updateCellDetail(QWidget* detailPane,
                                   .arg(rowText(diff->rowA)).arg(rowText(diff->rowB))
                                   .arg(diff->key.isEmpty() ? text("-") : diff->key));
     const QStringList& headers = model->headers();
-    const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isAppDarkPalette();
     const QColor diffTint = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
     const QVector<int>& cols = !diff->changedColumns.isEmpty() ? diff->changedColumns : diff->fieldPreviewColumns;
     if (cols.isEmpty()) {

@@ -1933,7 +1933,8 @@ void WindowTests::mergeLifecycle()
     QCOMPARE(mergePage->inputPath(1), leftTxt);
     mergePage->findChild<QCheckBox*>(QStringLiteral("mergeIgnoreWhitespace"))->setChecked(true);
     mergePage->findChild<QCheckBox*>(QStringLiteral("mergeIgnoreCase"))->setChecked(true);
-    mergePage->findChild<QSpinBox*>(QStringLiteral("mergeLookahead"))->setValue(128);
+    mergePage->findChild<QCheckBox*>(QStringLiteral("mergeIgnoreComments"))->setChecked(true);
+    QVERIFY(mergePage->findChild<QSpinBox*>(QStringLiteral("mergeLookahead")) == nullptr);
 
     // 2. FolderMerge: 3-folder drop, invalid file reject, analyze preview & execute enablement.
     window.launchWorkflow(QStringLiteral("foldermerge"));
@@ -1970,7 +1971,8 @@ void WindowTests::mergeLifecycle()
     QCOMPARE(rMerge->inputPath(2), rightTxt);
     QVERIFY(rMerge->findChild<QCheckBox*>(QStringLiteral("mergeIgnoreWhitespace"))->isChecked());
     QVERIFY(rMerge->findChild<QCheckBox*>(QStringLiteral("mergeIgnoreCase"))->isChecked());
-    QCOMPARE(rMerge->findChild<QSpinBox*>(QStringLiteral("mergeLookahead"))->value(), 128);
+    QVERIFY(rMerge->findChild<QCheckBox*>(QStringLiteral("mergeIgnoreComments"))->isChecked());
+    QVERIFY(rMerge->findChild<QSpinBox*>(QStringLiteral("mergeLookahead")) == nullptr);
     QCOMPARE(rFm->inputPath(0), leftDir);
     QCOMPARE(rFm->inputPath(1), baseDir);
     QCOMPARE(rFm->inputPath(2), rightDir);

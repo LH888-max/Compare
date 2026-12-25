@@ -589,14 +589,15 @@ int main(int argc, char* argv[])
         auto* undoAlign = anchorDlg.findChild<QAction*>(QStringLiteral("mergeUndoAlignAction"));
         auto* clearAlign = anchorDlg.findChild<QAction*>(QStringLiteral("mergeClearAlignAction"));
         auto* commentCheck = anchorDlg.findChild<QCheckBox*>(QStringLiteral("mergeIgnoreComments"));
-        auto* lookahead = anchorDlg.findChild<QSpinBox*>(QStringLiteral("mergeLookahead"));
+        auto* removedLookahead = anchorDlg.findChild<QSpinBox*>(QStringLiteral("mergeLookahead"));
         auto* aBasePreview = anchorDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeBasePreview"));
         auto* aLeftPreview = anchorDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeLeftPreview"));
         auto* aMergeBtn = anchorDlg.findChild<QPushButton*>(QStringLiteral("mergeButton"));
 
         failures += !require(pinLeft && pinRight && undoAlign && clearAlign && commentCheck
+                             && !removedLookahead
                              && !undoAlign->isEnabled() && !clearAlign->isEnabled(),
-                             "F1a-4 merge anchor actions and comment toggle should be discoverable");
+                             "F1a-4 merge anchor actions and comment toggle should be discoverable without dead lookaheadSpin");
 
         QString anchorErr;
         const bool added1 = anchorDlg.addAnchor(false, 4, 12, &anchorErr);
@@ -610,11 +611,11 @@ int main(int argc, char* argv[])
                              && aLeftPreview && !aLeftPreview->extraSelections().isEmpty(),
                              "addAnchor should highlight anchored lines and reject crossing anchors in Chinese");
 
-        if (lookahead) lookahead->setValue(2);
         if (commentCheck) commentCheck->setChecked(true);
         const QJsonObject savedState = anchorDlg.sessionState();
-        failures += !require(savedState.value(QStringLiteral("mergeIgnoreComments")).toBool(),
-                             "merge sessionState should persist mergeIgnoreComments");
+        failures += !require(savedState.value(QStringLiteral("mergeIgnoreComments")).toBool()
+                             && !savedState.contains(QStringLiteral("mergeLookahead")),
+                             "merge sessionState should persist mergeIgnoreComments without dead mergeLookahead");
 
         if (aMergeBtn) aMergeBtn->click();
         timer.restart();
@@ -1000,7 +1001,6 @@ int main(int argc, char* argv[])
         st.insert(QStringLiteral("mergeIgnoreWhitespace"), false);
         st.insert(QStringLiteral("mergeIgnoreCase"), false);
         st.insert(QStringLiteral("mergeIgnoreComments"), false);
-        st.insert(QStringLiteral("mergeLookahead"), 64);
         QString restoreErr;
         failures += !require(restoredDlg.restoreWorkflowSessionState(st, &restoreErr),
                              "restoreWorkflowSessionState should accept valid 3-way merge paths");

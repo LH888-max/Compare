@@ -67,7 +67,8 @@ public:
 
     QString workflowId() const override
     {
-        return syncFocusedMode_ ? QStringLiteral("foldersync") : QStringLiteral("folder");
+        return syncFocusedMode_ ? workflowid::id(workflowid::kFolderSync)
+                                : workflowid::id(workflowid::kFolder);
     }
     bool isBusy() const override { return busy(); }
     void requestCancel() override { cancelCompare(); }

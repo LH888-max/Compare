@@ -422,7 +422,7 @@ void TextVisualHighlighter::setLineDetails(int row,
         if (displayLineA > 0 && displayLineB > 0) {
             const auto raw = textcompare::compareInlineText(dl, dr, options);
             const auto inl = diff.minor ? raw : textcompare::filterInlineByUnimportantRules(dl, dr, raw, options.ignorePatterns);
-            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+            const bool dark = apptheme::isAppDarkPalette();
             const apptheme::Tokens tk = apptheme::tokens(dark);
             QTextCharFormat redFmt, blueFmt;
             redFmt.setBackground(apptheme::blendOver(
@@ -503,7 +503,7 @@ void TextVisualHighlighter::applyDifferenceHighlights(
     TextAlignController* alignController,
     bool* navigatingFlag)
 {
-    const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isAppDarkPalette();
     QList<QTextEdit::ExtraSelection> leftSels = (inlineEditing && alignController)
         ? alignController->placeholderSelections(false, dark) : QList<QTextEdit::ExtraSelection>();
     QList<QTextEdit::ExtraSelection> rightSels = (inlineEditing && alignController)

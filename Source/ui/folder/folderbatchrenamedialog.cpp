@@ -182,7 +182,7 @@ void BatchRenameDialog::updatePreview()
         entries_, onRight_, leftRoot_, rightRoot_, rule, &items, &plan_, &error);
 
     previewTable_->setRowCount(items.size());
-    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(this);
     for (int i = 0; i < items.size(); ++i) {
         const folderrename::Item& item = items.at(i);
         previewTable_->setItem(i, 0, new QTableWidgetItem(item.relativePath));
