@@ -105,7 +105,11 @@ struct LayoutControls {
     QCheckBox* rulesStructuredCheck = nullptr;
     QLineEdit* rulesIgnoreRegexEdit = nullptr;
     QCheckBox* expandArchivesCheck = nullptr;
+    QCheckBox* compareAttributesCheck = nullptr;
+    QCheckBox* compareSymlinksCheck = nullptr;
+    QCheckBox* compareFileVersionsCheck = nullptr;
     QPushButton* alignOverridesButton = nullptr;
+    QPushButton* advancedFiltersButton = nullptr;
     QPushButton* startButton = nullptr;
     QPushButton* cancelButton = nullptr;
     QPushButton* allButton = nullptr;

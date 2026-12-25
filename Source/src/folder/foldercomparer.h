@@ -11,8 +11,11 @@
 #include <QtGlobal>
 
 #include <functional>
+#include <memory>
 
 namespace foldercompare {
+
+class FolderScanCache;
 
 enum EntryStatus {
     Equal,
@@ -24,10 +27,55 @@ enum EntryStatus {
     RightNewer
 };
 
+enum FileAttributeFlag : quint32 {
+    AttrNone = 0u,
+    AttrReadOnly = 1u << 0,
+    AttrHidden = 1u << 1,
+    AttrSystem = 1u << 2,
+    AttrArchive = 1u << 3
+};
+
+enum class LinkKind : quint8 {
+    None = 0,
+    FileSymlink = 1,
+    DirectorySymlink = 2,
+    DirectoryJunction = 3,
+    HardLink = 4
+};
+
+struct AttributeFilter {
+    quint32 includeMask = AttrNone;
+    quint32 excludeMask = AttrNone;
+
+    bool isActive() const { return includeMask != AttrNone || excludeMask != AttrNone; }
+    bool matches(quint32 attrs) const
+    {
+        return (attrs & includeMask) == includeMask && (attrs & excludeMask) == 0u;
+    }
+};
+
 inline bool isDifferentStatus(EntryStatus status)
 {
     return status == Different || status == LeftNewer || status == RightNewer;
 }
+
+inline bool isReparseLinkKind(LinkKind kind)
+{
+    return kind == LinkKind::FileSymlink
+        || kind == LinkKind::DirectorySymlink
+        || kind == LinkKind::DirectoryJunction;
+}
+
+struct FolderEntryExtra {
+    QString leftLinkTarget;
+    QString rightLinkTarget;
+    QString leftVersion;
+    QString rightVersion;
+    quint32 leftHardLinkCount = 1;
+    quint32 rightHardLinkCount = 1;
+    bool leftLinkBroken = false;
+    bool rightLinkBroken = false;
+};
 
 struct FolderEntry {
     FolderEntry();
@@ -36,13 +84,28 @@ struct FolderEntry {
     QString rightRelativePath;
     QString leftPath;
     QString rightPath;
+    QString detail;
     qint64 leftSize;
     qint64 rightSize;
     qint64 leftModifiedMs;
     qint64 rightModifiedMs;
+    std::shared_ptr<FolderEntryExtra> extra;
+    quint32 leftAttributes = AttrNone;
+    quint32 rightAttributes = AttrNone;
     EntryStatus status;
-    QString detail;
+    LinkKind leftLinkKind = LinkKind::None;
+    LinkKind rightLinkKind = LinkKind::None;
     bool isDirectory;
+
+    FolderEntryExtra& ensureExtra();
+    QString leftLinkTarget() const;
+    QString rightLinkTarget() const;
+    QString leftVersion() const;
+    QString rightVersion() const;
+    quint32 leftHardLinkCount() const;
+    quint32 rightHardLinkCount() const;
+    bool leftLinkBroken() const;
+    bool rightLinkBroken() const;
 };
 
 struct FolderProgress {
@@ -77,6 +140,17 @@ struct FolderCompareOptions {
     QVector<AlignmentOverrideRule> alignmentOverrides;
     bool expandArchives;
     int maxThreads = 0;
+    bool compareAttributes = false;
+    bool compareSymlinks = false;
+    bool compareFileVersions = false;
+    std::function<bool(const QString&, QString*)> versionExtractor;
+    qint64 minFileSizeBytes = -1;
+    qint64 maxFileSizeBytes = -1;
+    qint64 minModifiedMs = -1;
+    qint64 maxModifiedMs = -1;
+    AttributeFilter attributeFilter;
+    std::shared_ptr<FolderScanCache> scanCache;
+    bool bypassScanCache = false;
 };
 
 struct DirectorySummary {
@@ -142,6 +216,13 @@ QHash<QString, DirectorySummary> summarizeDirectoriesSubset(const QVector<Folder
                                                             const QVector<int>& indices);
 
 QString statusName(EntryStatus status);
+QString formatAttributes(quint32 attributes);
+QString linkKindName(LinkKind kind);
+bool matchesMetadataFilter(const FolderCompareOptions& options,
+                           qint64 size,
+                           qint64 modifiedMs,
+                           quint32 attributes,
+                           bool isVirtual = false);
 bool touchFile(const QString& path, qint64 modifiedMs, QString* error = nullptr);
 bool setFileReadOnly(const QString& path, bool readOnly, QString* error = nullptr);
 bool isSnapshotPath(const QString& path);

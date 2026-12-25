@@ -1,6 +1,7 @@
 #include "foldercopy.h"
 
 #include "atomicdocumentwriter.h"
+#include "folderwinfs.h"
 
 #include <QDir>
 #include <QFile>
@@ -153,6 +154,7 @@ CopyResult copyFilesAtomically(const QVector<CopyOperation>& operations,
             }
         }
         QFile::setPermissions(operation.destinationPath, QFileInfo(operation.sourcePath).permissions());
+        foldercompare::winfs::preserveNtfsAttributes(operation.sourcePath, operation.destinationPath);
         ++result.progress.filesCopied;
         if (onProgress) {
             onProgress(result.progress);

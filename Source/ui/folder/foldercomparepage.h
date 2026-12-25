@@ -1,6 +1,7 @@
 #ifndef FOLDERCOMPAREPAGE_H
 #define FOLDERCOMPAREPAGE_H
 
+#include "folderadvancedfilterdialog.h"
 #include "foldercomparer.h"
 #include "foldercontextmenubuilder.h"
 #include "foldercopy.h"
@@ -142,8 +143,15 @@ public:
     bool isSyncFocusedMode() const { return syncFocusedMode_; }
     QVector<foldercompare::AlignmentOverrideRule> alignmentOverrides() const;
     void setAlignmentOverrides(const QVector<foldercompare::AlignmentOverrideRule>& rules);
+    FolderAdvancedFilterConfig advancedFilterConfig() const;
+    void setAdvancedFilterConfig(const FolderAdvancedFilterConfig& config);
     Q_INVOKABLE int selectNewer(bool rightSide);
     Q_INVOKABLE int selectOrphans(bool rightSide);
+    Q_INVOKABLE int selectDifferences();
+    Q_INVOKABLE int selectAllNewer();
+    Q_INVOKABLE int selectAllOrphans();
+    Q_INVOKABLE int scanCacheHits() const;
+    Q_INVOKABLE int scanCacheMisses() const;
     Q_INVOKABLE bool setSubfolderAsBase(const QString& dirRel);
     Q_INVOKABLE bool navigateToBaseLevel(int levelIndex);
     Q_INVOKABLE bool navigateParentBase();
@@ -170,6 +178,9 @@ private slots:
     void comparisonFailed(const QString& error);
 
 private:
+    void startCompareInternal(bool bypassScanCache);
+    void reapplyFiltersFromCache();
+    void editAdvancedFilters();
     void browseSide(bool rightSide);
     void setRunning(bool running);
     void updateCopyButtons();
@@ -212,7 +223,11 @@ private:
     QCheckBox* rulesStructuredCheck_ = nullptr;
     QLineEdit* rulesIgnoreRegexEdit_ = nullptr;
     QCheckBox* expandArchivesCheck_ = nullptr;
+    QCheckBox* compareAttributesCheck_ = nullptr;
+    QCheckBox* compareSymlinksCheck_ = nullptr;
+    QCheckBox* compareFileVersionsCheck_ = nullptr;
     QPushButton* alignOverridesButton_ = nullptr;
+    QPushButton* advancedFiltersButton_ = nullptr;
     QSpinBox* modifiedTimeToleranceSpin_ = nullptr;
     FolderFilterBar* filterBar_ = nullptr;
     QLineEdit* quickFilterEdit_ = nullptr;

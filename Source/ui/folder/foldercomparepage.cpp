@@ -83,6 +83,9 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
       rulesStructuredCheck_(new QCheckBox(text("规范化 JSON/XML/INI"), this)),
       rulesIgnoreRegexEdit_(new QLineEdit(this)),
       expandArchivesCheck_(new QCheckBox(text("原地展开归档（.zip / .tar / .7z / .rar）"), this)),
+      compareAttributesCheck_(new QCheckBox(text("比较 NTFS 属性 (R/H/S/A)"), this)),
+      compareSymlinksCheck_(new QCheckBox(text("比对符号链接与联接目标"), this)),
+      compareFileVersionsCheck_(new QCheckBox(text("比较 PE 文件版本 (.exe/.dll)"), this)),
       modifiedTimeToleranceSpin_(new QSpinBox(this)),
       filterBar_(new FolderFilterBar(this)),
       quickFilterEdit_(filterBar_->lineEdit()),
@@ -133,7 +136,8 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         includeEdit_, excludeEdit_, exactCheck_, hiddenCheck_, emptyDirsCheck_, modifiedTimeCheck_,
         modifiedTimeToleranceSpin_, ignoreDstCheck_, rulesCompareCheck_, rulesIgnoreWsCheck_,
         rulesIgnoreCaseCheck_, rulesIgnoreEolCheck_, rulesIgnoreCommentsCheck_, rulesStructuredCheck_,
-        rulesIgnoreRegexEdit_, expandArchivesCheck_, nullptr, startButton_, cancelButton_,
+        rulesIgnoreRegexEdit_, expandArchivesCheck_, compareAttributesCheck_,
+        compareSymlinksCheck_, compareFileVersionsCheck_, nullptr, nullptr, startButton_, cancelButton_,
         allButton_, differencesButton_, sameButton_, structureButton_, contentCompareButton_,
         advancedButton_, filtersButton_, expandButton_, collapseButton_, refreshButton_,
         exportButton_, copyToLeftButton_, copyToRightButton_, syncButton_, pairedResults_,
@@ -215,12 +219,14 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     foldercomparewidgets::LayoutControls advLc = lc;
     QWidget* sessionAdvancedRow = foldercomparewidgets::buildAdvancedPanel(advLc);
     alignOverridesButton_ = advLc.alignOverridesButton;
+    advancedFiltersButton_ = advLc.advancedFiltersButton;
     connect(alignOverridesButton_, &QPushButton::clicked, this, [this]() {
         if (session_->editAlignmentOverrides(busy())) {
             emit inputsChanged();
-            if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
+            if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) reapplyFiltersFromCache();
         }
     });
+    connect(advancedFiltersButton_, &QPushButton::clicked, this, [this]() { editAdvancedFilters(); });
     foldercomparewidgets::applyToolbarIcons(lc);
     auto* controls = foldercomparewidgets::buildCommandBar(lc);
     foldercomparewidgets::configurePairedTableViews(pairedResults_);
@@ -267,6 +273,10 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     };
     scb.selectNewer = [this](bool r) { selectNewer(r); };
     scb.selectOrphans = [this](bool r) { selectOrphans(r); };
+    scb.selectDifferences = [this]() { selectDifferences(); };
+    scb.selectAllNewer = [this]() { selectAllNewer(); };
+    scb.selectAllOrphans = [this]() { selectAllOrphans(); };
+    scb.editAdvancedFilters = [this]() { editAdvancedFilters(); };
     scb.applyFilter = [this](int i) { tree_->applyFilter(i); };
     menuBuilder_->installShellMenus(shell, this, menus, sc, scb, &menuRefs_);
     layout->addWidget(shell, 1);
@@ -290,8 +300,9 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         emptyDirsCheck_, modifiedTimeCheck_, ignoreDstCheck_, rulesCompareCheck_,
         rulesIgnoreWsCheck_, rulesIgnoreCaseCheck_, rulesIgnoreEolCheck_, rulesIgnoreCommentsCheck_,
         rulesStructuredCheck_, rulesIgnoreRegexEdit_, expandArchivesCheck_,
+        compareAttributesCheck_, compareSymlinksCheck_, compareFileVersionsCheck_,
         modifiedTimeToleranceSpin_, quickFilterEdit_, syncPanel_, alignOverridesButton_,
-        progressBar_, statusLabel_
+        advancedFiltersButton_, progressBar_, statusLabel_
     };
     session_->attachWidgets(sw);
 
@@ -318,18 +329,19 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         connect(edit, &QLineEdit::textChanged, this, &FolderComparePage::inputsChanged);
     for (auto* edit : {includeEdit_, excludeEdit_, rulesIgnoreRegexEdit_}) {
         connect(edit, &QLineEdit::returnPressed, this, [this]() {
-            if (!busy() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
+            if (!busy() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) reapplyFiltersFromCache();
         });
     }
     for (auto* box : {exactCheck_, hiddenCheck_, emptyDirsCheck_, modifiedTimeCheck_,
                       ignoreDstCheck_, rulesCompareCheck_, rulesIgnoreWsCheck_,
                       rulesIgnoreCaseCheck_, rulesIgnoreEolCheck_, rulesIgnoreCommentsCheck_,
-                      rulesStructuredCheck_, expandArchivesCheck_}) {
+                      rulesStructuredCheck_, expandArchivesCheck_, compareAttributesCheck_,
+                      compareSymlinksCheck_, compareFileVersionsCheck_}) {
         connect(box, &QCheckBox::toggled, this, [this](bool) {
             emit inputsChanged();
             if (!busy() && !tree_->entries().isEmpty()
                 && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
-                startCompare();
+                reapplyFiltersFromCache();
             }
         });
     }
@@ -380,19 +392,24 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     connect(filterBar_, &FolderFilterBar::excludePresetRequested, this, [this](const QString& preset) {
         if (busy()) return;
         excludeEdit_->setText(preset);
-        if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
+        if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) reapplyFiltersFromCache();
     });
     connect(filterBar_, &FolderFilterBar::includePresetRequested, this, [this](const QString& preset) {
         if (busy()) return;
         includeEdit_->setText(preset);
-        if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
+        if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) reapplyFiltersFromCache();
     });
     connect(filterBar_, &FolderFilterBar::clearRulesRequested, this, [this]() {
         if (busy()) return;
         includeEdit_->setText(text("*"));
         excludeEdit_->clear();
-        if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
+        session_->setAdvancedFilter(FolderAdvancedFilterConfig{});
+        if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) reapplyFiltersFromCache();
     });
+    connect(filterBar_, &FolderFilterBar::advancedFilterRequested, this, [this]() { editAdvancedFilters(); });
+    connect(filterBar_, &FolderFilterBar::selectDifferencesRequested, this, [this]() { selectDifferences(); });
+    connect(filterBar_, &FolderFilterBar::selectAllNewerRequested, this, [this]() { selectAllNewer(); });
+    connect(filterBar_, &FolderFilterBar::selectAllOrphansRequested, this, [this]() { selectAllOrphans(); });
     connect(touchButton_, &QPushButton::clicked, this, [this]() { actions_->touchSelected(); });
     connect(leftButton_, &QPushButton::clicked, this, [this]() { browseSide(false); });
     connect(rightButton_, &QPushButton::clicked, this, [this]() { browseSide(true); });
@@ -489,7 +506,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     connect(syncButton_, &QPushButton::clicked, this, &FolderComparePage::syncSuggested);
     connect(contentCompareButton_, &QPushButton::clicked, this, [this](bool checked) {
         if (exactCheck_->isChecked() != checked) exactCheck_->setChecked(checked);
-        if (!leftRoot_.isEmpty() && !rightRoot_.isEmpty() && !busy()) startCompare();
+        if (!leftRoot_.isEmpty() && !rightRoot_.isEmpty() && !busy()) reapplyFiltersFromCache();
     });
     connect(exactCheck_, &QCheckBox::toggled, this, [this](bool checked) {
         if (contentCompareButton_ && contentCompareButton_->isChecked() != checked)
@@ -542,7 +559,9 @@ void FolderComparePage::setRunning(bool running)
         includeEdit_, excludeEdit_, exactCheck_, hiddenCheck_, emptyDirsCheck_, modifiedTimeCheck_,
         modifiedTimeToleranceSpin_, ignoreDstCheck_, rulesCompareCheck_, rulesIgnoreWsCheck_,
         rulesIgnoreCaseCheck_, rulesIgnoreEolCheck_, rulesIgnoreCommentsCheck_, rulesStructuredCheck_,
-        rulesIgnoreRegexEdit_, expandArchivesCheck_, alignOverridesButton_, startButton_, cancelButton_,
+        rulesIgnoreRegexEdit_, expandArchivesCheck_, compareAttributesCheck_,
+        compareSymlinksCheck_, compareFileVersionsCheck_, alignOverridesButton_,
+        advancedFiltersButton_, startButton_, cancelButton_,
         allButton_, differencesButton_, sameButton_, structureButton_, contentCompareButton_,
         advancedButton_, filtersButton_, expandButton_, collapseButton_, refreshButton_,
         exportButton_, copyToLeftButton_, copyToRightButton_, syncButton_, pairedResults_,
@@ -692,6 +711,39 @@ void FolderComparePage::setAlignmentOverrides(const QVector<foldercompare::Align
     session_->setAlignmentOverrides(rules);
 }
 
+FolderAdvancedFilterConfig FolderComparePage::advancedFilterConfig() const
+{
+    return session_->advancedFilter();
+}
+
+void FolderComparePage::setAdvancedFilterConfig(const FolderAdvancedFilterConfig& config)
+{
+    session_->setAdvancedFilter(config);
+    emit inputsChanged();
+}
+
+void FolderComparePage::editAdvancedFilters()
+{
+    if (session_->editAdvancedFilters(busy())) {
+        emit inputsChanged();
+        if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+            reapplyFiltersFromCache();
+        }
+    }
+}
+
+int FolderComparePage::scanCacheHits() const
+{
+    return session_ && session_->scanCache()
+        ? static_cast<int>(session_->scanCache()->stats().hits) : 0;
+}
+
+int FolderComparePage::scanCacheMisses() const
+{
+    return session_ && session_->scanCache()
+        ? static_cast<int>(session_->scanCache()->stats().misses) : 0;
+}
+
 WorkflowChildItem FolderComparePage::findChildByRel(const QString& relPath) const
 {
     const FileItem i = findByRel(relPath); return {i.relPath, i.leftPath, i.rightPath};
@@ -727,6 +779,9 @@ void FolderComparePage::diffPos(const QString& cur, int* pos, int* total) const 
 bool FolderComparePage::copyRel(const QString& rel, bool toRight, QString* error) { return actions_->copyRel(rel, toRight, error); }
 int FolderComparePage::selectNewer(bool rightSide) { return tree_->selectNewer(rightSide, syncToleranceMs(), ignoreDstCheck_ && ignoreDstCheck_->isChecked()); }
 int FolderComparePage::selectOrphans(bool rightSide) { return tree_->selectOrphans(rightSide); }
+int FolderComparePage::selectDifferences() { return tree_->selectDifferences(); }
+int FolderComparePage::selectAllNewer() { return tree_->selectAllNewer(syncToleranceMs(), ignoreDstCheck_ && ignoreDstCheck_->isChecked()); }
+int FolderComparePage::selectAllOrphans() { return tree_->selectAllOrphans(); }
 bool FolderComparePage::beginInlineRename(int row, bool onRight) { return actions_->beginInlineRename(row, onRight); }
 
 bool FolderComparePage::setSubfolderAsBase(const QString& dirRel)
@@ -847,9 +902,10 @@ bool FolderComparePage::refreshRelativePaths(const QStringList& fileRels, const 
     foldercompare::IncrementalRefreshRequest req;
     req.relativeFilePaths = fileRels;
     req.relativeDirPrefixes = dirRels;
+    session_->invalidateScanCache();
     const QString left = leftRoot_, right = rightRoot_;
     const QVector<foldercompare::FolderEntry> existing = tree_->entries();
-    const foldercompare::FolderCompareOptions options = session_->buildCurrentCompareOptions();
+    const foldercompare::FolderCompareOptions options = session_->buildCurrentCompareOptions(true);
     model_->setTimestampToleranceMs(syncToleranceMs());
     model_->setIgnoreDstHour(options.ignoreDstHour);
     progressBar_->setRange(0, 0);

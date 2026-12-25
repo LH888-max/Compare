@@ -344,12 +344,21 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
                           {QString(), nullptr, printPreviewAction},
                           {QString(), nullptr, exportPdfAction}};
 
+    auto* selectDiffAct = new QAction(text("选中全部差异项"), actionOwner);
+    selectDiffAct->setObjectName(QStringLiteral("folderSelectDifferencesAction"));
+    connect(selectDiffAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectDifferences) cb.selectDifferences(); });
+    auto* selectAllNewerAct = new QAction(text("选中全部较新项"), actionOwner);
+    selectAllNewerAct->setObjectName(QStringLiteral("folderSelectAllNewerAction"));
+    connect(selectAllNewerAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectAllNewer) cb.selectAllNewer(); });
     auto* selectLeftNewerAct = new QAction(text("选中左侧较新文件"), actionOwner);
     selectLeftNewerAct->setObjectName(QStringLiteral("folderSelectLeftNewerAction"));
     connect(selectLeftNewerAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectNewer) cb.selectNewer(false); });
     auto* selectRightNewerAct = new QAction(text("选中右侧较新文件"), actionOwner);
     selectRightNewerAct->setObjectName(QStringLiteral("folderSelectRightNewerAction"));
     connect(selectRightNewerAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectNewer) cb.selectNewer(true); });
+    auto* selectAllOrphanAct = new QAction(text("选中全部孤立项"), actionOwner);
+    selectAllOrphanAct->setObjectName(QStringLiteral("folderSelectAllOrphansAction"));
+    connect(selectAllOrphanAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectAllOrphans) cb.selectAllOrphans(); });
     auto* selectLeftOrphanAct = new QAction(text("选中左侧孤立项"), actionOwner);
     selectLeftOrphanAct->setObjectName(QStringLiteral("folderSelectLeftOrphansAction"));
     connect(selectLeftOrphanAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectOrphans) cb.selectOrphans(false); });
@@ -366,8 +375,11 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
                           {text("重命名左侧"), c.renameLeftButton},
                           {text("重命名右侧"), c.renameRightButton},
                           {text("修改时间 (Touch)..."), c.touchButton},
+                          {QString(), nullptr, selectDiffAct},
+                          {QString(), nullptr, selectAllNewerAct},
                           {QString(), nullptr, selectLeftNewerAct},
                           {QString(), nullptr, selectRightNewerAct},
+                          {QString(), nullptr, selectAllOrphanAct},
                           {QString(), nullptr, selectLeftOrphanAct},
                           {QString(), nullptr, selectRightOrphanAct}};
 
@@ -417,7 +429,13 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
                           {text("结构"), c.structureButton}, {text("展开全部"), c.expandButton},
                           {text("折叠全部"), c.collapseButton}, {text("刷新"), c.refreshButton},
                           {QString(), nullptr, refreshSelectedAction}};
+    auto* advFilterMenuAct = new QAction(text("高级过滤（大小 / 日期 / 属性）..."), actionOwner);
+    advFilterMenuAct->setObjectName(QStringLiteral("folderAdvancedFilterMenuAction"));
+    connect(advFilterMenuAct, &QAction::triggered, actionOwner, [cb]() {
+        if (cb.editAdvancedFilters) cb.editAdvancedFilters();
+    });
     shellCommands.tools = {{text("高级规则"), c.advancedButton}, {text("名称过滤"), c.filtersButton},
+                           {QString(), nullptr, advFilterMenuAct},
                            {text("文件夹同步"), c.syncButton}, {text("暂停/继续操作"), c.pauseOperationsButton},
                            {text("重试失败项"), c.retryOperationsButton}, {text("恢复未完成任务"), c.resumeOperationsButton},
                            {text("放弃恢复"), c.discardRecoveryButton}};

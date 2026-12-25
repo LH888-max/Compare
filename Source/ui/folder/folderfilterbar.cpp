@@ -82,6 +82,18 @@ FolderFilterBar::FolderFilterBar(QWidget* parent)
             QStringLiteral("*.h;*.hpp;*.c;*.cpp;*.cc;*.py;*.ts;*.tsx;*.js;*.jsx;*.json;*.qml;*.cmake;CMakeLists.txt"));
     });
     menu->addSeparator();
+    QAction* advFilterAct = menu->addAction(cn("高级过滤（大小 / 日期 / 属性）..."));
+    advFilterAct->setObjectName(QStringLiteral("folderOpenAdvancedFilterAction"));
+    connect(advFilterAct, &QAction::triggered, this, &FolderFilterBar::advancedFilterRequested);
+    QMenu* quickSelectMenu = menu->addMenu(cn("按条件快捷选中"));
+    quickSelectMenu->setObjectName(QStringLiteral("folderQuickSelectMenu"));
+    QAction* selDiffAct = quickSelectMenu->addAction(cn("选中全部差异项"));
+    connect(selDiffAct, &QAction::triggered, this, &FolderFilterBar::selectDifferencesRequested);
+    QAction* selNewerAct = quickSelectMenu->addAction(cn("选中全部较新项"));
+    connect(selNewerAct, &QAction::triggered, this, &FolderFilterBar::selectAllNewerRequested);
+    QAction* selOrphanAct = quickSelectMenu->addAction(cn("选中全部孤立项"));
+    connect(selOrphanAct, &QAction::triggered, this, &FolderFilterBar::selectAllOrphansRequested);
+    menu->addSeparator();
     QAction* clearAct = menu->addAction(cn("清空包含/排除规则与快速过滤"));
     connect(clearAct, &QAction::triggered, this, [this]() {
         setText(QString());

@@ -468,6 +468,18 @@ void configureControlDefaults(const LayoutControls& c)
     c.rulesIgnoreCommentsCheck->setChecked(false);
     c.rulesStructuredCheck->setChecked(false);
     c.expandArchivesCheck->setObjectName(QStringLiteral("folderExpandArchives"));
+    if (c.compareAttributesCheck) {
+        c.compareAttributesCheck->setObjectName(QStringLiteral("folderCompareAttributes"));
+        c.compareAttributesCheck->setChecked(false);
+    }
+    if (c.compareSymlinksCheck) {
+        c.compareSymlinksCheck->setObjectName(QStringLiteral("folderCompareSymlinks"));
+        c.compareSymlinksCheck->setChecked(false);
+    }
+    if (c.compareFileVersionsCheck) {
+        c.compareFileVersionsCheck->setObjectName(QStringLiteral("folderCompareFileVersions"));
+        c.compareFileVersionsCheck->setChecked(false);
+    }
     c.modifiedTimeToleranceSpin->setObjectName(QStringLiteral("folderModifiedTimeTolerance"));
     c.touchButton->setObjectName(QStringLiteral("folderTouchButton"));
     c.touchButton->setVisible(false);
@@ -567,6 +579,19 @@ QWidget* buildAdvancedPanel(LayoutControls& c)
     c.alignOverridesButton->setObjectName(QStringLiteral("folderAlignOverridesButton"));
     c.alignOverridesButton->setToolTip(text("配置正则或通配符文件名映射，将不同名称的左右文件强制对齐比较"));
     advanced->addWidget(c.alignOverridesButton, 6, 3);
+    auto* proDimsRow = new QWidget(c.advancedWidget);
+    auto* proDimsLayout = new QHBoxLayout(proDimsRow);
+    proDimsLayout->setContentsMargins(0, 0, 0, 0);
+    proDimsLayout->setSpacing(10);
+    if (c.compareAttributesCheck) proDimsLayout->addWidget(c.compareAttributesCheck);
+    if (c.compareSymlinksCheck) proDimsLayout->addWidget(c.compareSymlinksCheck);
+    if (c.compareFileVersionsCheck) proDimsLayout->addWidget(c.compareFileVersionsCheck);
+    proDimsLayout->addStretch(1);
+    advanced->addWidget(proDimsRow, 7, 1, 1, 2);
+    c.advancedFiltersButton = new QPushButton(text("高级过滤..."), c.advancedWidget);
+    c.advancedFiltersButton->setObjectName(QStringLiteral("folderAdvancedFiltersButton"));
+    c.advancedFiltersButton->setToolTip(text("按文件大小范围、修改日期范围与 NTFS 属性筛选条目"));
+    advanced->addWidget(c.advancedFiltersButton, 7, 3);
     c.advancedWidget->setVisible(false);
     auto* sessionAdvancedRow = new QWidget(c.owner);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
@@ -663,7 +688,10 @@ void applyRunningControls(const LayoutControls& c, bool running, bool hasEntries
                        static_cast<QWidget*>(c.exactCheck), static_cast<QWidget*>(c.hiddenCheck),
                        static_cast<QWidget*>(c.emptyDirsCheck), static_cast<QWidget*>(c.modifiedTimeCheck),
                        static_cast<QWidget*>(c.ignoreDstCheck), static_cast<QWidget*>(c.rulesCompareCheck),
-                       static_cast<QWidget*>(c.expandArchivesCheck), static_cast<QWidget*>(c.modifiedTimeToleranceSpin)}) {
+                       static_cast<QWidget*>(c.expandArchivesCheck), static_cast<QWidget*>(c.compareAttributesCheck),
+                       static_cast<QWidget*>(c.compareSymlinksCheck), static_cast<QWidget*>(c.compareFileVersionsCheck),
+                       static_cast<QWidget*>(c.alignOverridesButton), static_cast<QWidget*>(c.advancedFiltersButton),
+                       static_cast<QWidget*>(c.modifiedTimeToleranceSpin)}) {
         if (w) w->setEnabled(!running);
     }
     const bool enableRulesSub = !running && c.rulesCompareCheck && c.rulesCompareCheck->isChecked();

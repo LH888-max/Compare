@@ -1,7 +1,9 @@
 #ifndef BFC_FOLDERSESSIONCODEC_H
 #define BFC_FOLDERSESSIONCODEC_H
 
+#include "folderadvancedfilterdialog.h"
 #include "foldercomparer.h"
+#include "folderscancache.h"
 
 #include <QJsonObject>
 #include <QObject>
@@ -9,6 +11,7 @@
 #include <QVector>
 
 #include <functional>
+#include <memory>
 
 class FolderResultModel;
 class FolderSyncPanel;
@@ -43,10 +46,14 @@ struct FolderSessionWidgets {
     QCheckBox* rulesStructuredCheck = nullptr;
     QLineEdit* rulesIgnoreRegexEdit = nullptr;
     QCheckBox* expandArchivesCheck = nullptr;
+    QCheckBox* compareAttributesCheck = nullptr;
+    QCheckBox* compareSymlinksCheck = nullptr;
+    QCheckBox* compareFileVersionsCheck = nullptr;
     QSpinBox* modifiedTimeToleranceSpin = nullptr;
     QLineEdit* quickFilterEdit = nullptr;
     FolderSyncPanel* syncPanel = nullptr;
     QPushButton* alignOverridesButton = nullptr;
+    QPushButton* advancedFiltersButton = nullptr;
     QProgressBar* progressBar = nullptr;
     QLabel* statusLabel = nullptr;
 };
@@ -68,9 +75,16 @@ public:
     void setAlignmentOverrides(const QVector<foldercompare::AlignmentOverrideRule>& rules);
     bool editAlignmentOverrides(bool isBusy);
 
+    FolderAdvancedFilterConfig advancedFilter() const { return advancedFilter_; }
+    void setAdvancedFilter(const FolderAdvancedFilterConfig& config);
+    bool editAdvancedFilters(bool isBusy);
+
+    std::shared_ptr<foldercompare::FolderScanCache> scanCache() const { return scanCache_; }
+    void invalidateScanCache();
+
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, bool isBusy, bool syncFocusedMode, QString* error);
-    foldercompare::FolderCompareOptions buildCurrentCompareOptions() const;
+    foldercompare::FolderCompareOptions buildCurrentCompareOptions(bool bypassScanCache = false) const;
 
     void saveSnapshot(bool rightSide, bool isBusy, const std::function<void(bool)>& setRunning);
     void loadSnapshot(bool rightSide,
@@ -130,6 +144,8 @@ private:
     FolderSessionWidgets ui_;
     comparetask::AsyncTaskHost* snapshotTaskHost_ = nullptr;
     QVector<foldercompare::AlignmentOverrideRule> alignmentOverrides_;
+    FolderAdvancedFilterConfig advancedFilter_;
+    std::shared_ptr<foldercompare::FolderScanCache> scanCache_;
 };
 
 #endif // BFC_FOLDERSESSIONCODEC_H

@@ -174,7 +174,9 @@ SyncAction recommendedAction(const foldercompare::FolderEntry& entry,
                              bool ignoreDstHour)
 {
     if (entry.status == foldercompare::Equal
-        || entry.status == foldercompare::ReadError) {
+        || entry.status == foldercompare::ReadError
+        || foldercompare::isReparseLinkKind(entry.leftLinkKind)
+        || foldercompare::isReparseLinkKind(entry.rightLinkKind)) {
         return NoAction;
     }
     if (entry.status == foldercompare::LeftOnly) {
