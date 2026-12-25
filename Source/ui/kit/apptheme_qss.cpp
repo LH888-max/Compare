@@ -21,48 +21,32 @@ QString buildStyleSheet(bool dark)
 {
     ensureQssIconsResource();
     const Tokens tk = tokens(dark);
-    const QColor hoverSurface = dark ? QColor(QStringLiteral("#48484A"))
-                                     : QColor(QStringLiteral("#ECECF1"));
-    const QColor pressedSurface = dark ? QColor(QStringLiteral("#545458"))
-                                       : QColor(QStringLiteral("#E2E2E8"));
+    const QColor hoverSurface = tk.hoverSurface;
+    const QColor pressedSurface = tk.pressedSurface;
     const QColor selectBg = detail::blendColors(tk.surface, tk.accent, dark ? 0.34 : 0.22);
     const QColor tabBarBg = tk.sidebar;
-    const QColor altRowBg = dark ? QColor(QStringLiteral("#303033"))
-                                 : QColor(QStringLiteral("#F9F9FB"));
-    const QColor scrollHandle = dark ? QColor(255, 255, 255, 68)
-                                     : QColor(0, 0, 0, 52);
-    const QColor scrollHover = dark ? QColor(255, 255, 255, 114)
-                                    : QColor(0, 0, 0, 96);
+    const QColor altRowBg = tk.altRow;
+    const QColor scrollHandle = dark ? tk.borderStrong : tk.borderStrong;
+    const QColor scrollHover = tk.textMuted;
     const QColor progressChunk = dark ? tk.accentFill : tk.accent;
-    const QColor accentText = dark ? QColor(QStringLiteral("#64B5FF")) : tk.accentFill;
-    const QColor primaryFg = QColor(QStringLiteral("#FFFFFF"));
-    const QColor cancelBg = dark ? QColor(QStringLiteral("#C92A2A")) : tk.dangerText;
-    const QColor cancelFg = QColor(QStringLiteral("#FFFFFF"));
-    const QColor dangerBg = dark ? QColor(QStringLiteral("#3D2020"))
-                                 : QColor(QStringLiteral("#FFF5F5"));
-    const QColor dangerHover = dark ? QColor(QStringLiteral("#4D2727"))
-                                    : QColor(QStringLiteral("#FFE8E8"));
-    const QColor dangerPressed = dark ? QColor(QStringLiteral("#5C2E2E"))
-                                      : QColor(QStringLiteral("#FFD6D6"));
-    const QColor dangerBorder = dark ? QColor(255, 69, 58, 128)
-                                     : QColor(255, 59, 48, 96);
-    const QColor warningBg = dark ? QColor(QStringLiteral("#3D301D"))
-                                  : QColor(QStringLiteral("#FFF8EB"));
-    const QColor warningBorder = dark ? QColor(255, 159, 10, 128)
-                                      : QColor(255, 149, 0, 102);
-    const QColor successBg = dark ? QColor(QStringLiteral("#1F3826"))
-                                  : QColor(QStringLiteral("#F0FBF3"));
-    const QColor successBorder = dark ? QColor(48, 209, 88, 120)
-                                      : QColor(52, 199, 89, 96);
-    const QColor grooveBg = dark ? QColor(255, 255, 255, 36)
-                                 : QColor(0, 0, 0, 28);
-    const QColor sliderHandle = dark ? QColor(QStringLiteral("#F5F5F7"))
-                                     : QColor(QStringLiteral("#FFFFFF"));
-    const QColor sliderBorder = dark ? QColor(0, 0, 0, 64)
-                                     : QColor(0, 0, 0, 48);
+    const QColor accentText = tk.accentText;
+    const QColor primaryFg = QColor(Qt::white);
+    const QColor cancelBg = dark ? tk.danger.darker(125) : tk.dangerText;
+    const QColor cancelFg = QColor(Qt::white);
+    const QColor dangerBg = tk.dangerBg;
+    const QColor dangerHover = tk.dangerHover;
+    const QColor dangerPressed = tk.dangerPressed;
+    const QColor dangerBorder = tk.dangerBorder;
+    const QColor warningBg = tk.warningBg;
+    const QColor warningBorder = tk.warningBorder;
+    const QColor successBg = tk.successBg;
+    const QColor successBorder = tk.successBorder;
+    const QColor grooveBg = tk.controlTrack;
+    const QColor sliderHandle = dark ? tk.textPrimary : tk.surface;
+    const QColor sliderBorder = tk.edgeShadow;
     const QColor btnTopEdge = dark ? tk.edgeLight : tk.border;
     const QColor btnBottomEdge = dark ? tk.border : tk.edgeShadow;
-    const QColor pillShadowEdge = dark ? QColor(255, 255, 255, 22) : QColor(0, 0, 0, 18);
+    const QColor pillShadowEdge = tk.border;
 
     const QString chevronDown = dark ? QStringLiteral(":/bfc_qss/chevron_down_dark.svg")
                                      : QStringLiteral(":/bfc_qss/chevron_down_light.svg");
@@ -173,6 +157,17 @@ QString buildStyleSheet(bool dark)
         "QLabel#pairedDifferencePosition, QLabel#textEncodingCapsule { color: {{TEXT_SECONDARY}}; font-size: 8.5pt; padding: 1px 6px; }"
         "QAbstractButton[filterPill=\"true\"] { min-height: 22px; max-height: 22px; border-radius: 11px; padding: 0px 10px; }"
         "QFrame#textFindBar, QFrame#hexSearchBar { background: {{ELEVATED}}; border: 1px solid {{BORDER_STRONG}}; border-radius: 10px; margin: 2px 6px; }"
+        "QToolButton[findOptionPill=\"true\"] { min-width: 26px; min-height: 22px; max-height: 22px; border: 1px solid transparent; border-radius: 6px; padding: 0px 6px; background: {{SEGMENTED_TRACK}}; color: {{TEXT_SECONDARY}}; font-weight: 600; }"
+        "QToolButton[findOptionPill=\"true\"]:hover:enabled { background: {{HOVER}}; color: {{TEXT_PRIMARY}}; }"
+        "QToolButton[findOptionPill=\"true\"]:checked:enabled { background: {{ACCENT_SOFT}}; color: {{ACCENT_TEXT}}; border-color: {{ACCENT_BORDER}}; }"
+        "QTabBar#sessionRulesTabs { background: {{SEGMENTED_TRACK}}; border-radius: 8px; padding: 2px; }"
+        "QTabBar#sessionRulesTabs::tab { background: transparent; color: {{TEXT_SECONDARY}}; border: 0; border-radius: 6px; padding: 4px 14px; margin: 0px 1px; }"
+        "QTabBar#sessionRulesTabs::tab:hover:!selected { color: {{TEXT_PRIMARY}}; }"
+        "QTabBar#sessionRulesTabs::tab:selected { background: {{SURFACE}}; color: {{TEXT_PRIMARY}}; font-weight: 600; }"
+        "QToolButton[metaChip=\"true\"] { min-width: 0px; min-height: 18px; max-height: 20px; border: 1px solid transparent; border-radius: 5px; padding: 0px 6px; background: transparent; color: {{TEXT_SECONDARY}}; font-size: 8.5pt; }"
+        "QToolButton[metaChip=\"true\"][popupMode=\"2\"] { padding-right: 16px; }"
+        "QToolButton[metaChip=\"true\"]:hover:enabled { background: {{HOVER}}; color: {{TEXT_PRIMARY}}; }"
+        "QToolButton[metaChip=\"true\"]:pressed:enabled { background: {{PRESSED}}; }"
         "QAbstractButton[filterPill=\"true\"]:checked:enabled { background: {{ACCENT_SOFT}}; color: {{ACCENT_TEXT}}; border-color: {{ACCENT_BORDER}}; font-weight: 600; }"
         "QAbstractButton[segmentedItem=\"true\"] { background: transparent; border: 0; border-radius: 6px; min-height: 22px; max-height: 26px; padding: 0px 8px; color: {{TEXT_SECONDARY}}; font-weight: 500; }"
         "QAbstractButton[segmentedItem=\"true\"]:hover:!checked:enabled { background: transparent; color: {{TEXT_PRIMARY}}; }"
@@ -350,9 +345,9 @@ QString buildStyleSheet(bool dark)
         "QPushButton:hover:enabled { background: {{HOVER}}; border-color: {{TEXT_MUTED}}; color: {{TEXT_PRIMARY}}; }"
         "QPushButton:pressed:enabled { background: {{PRESSED}}; }"
         "QPushButton:focus:enabled { border: 1px solid {{ACCENT}}; }"
-        "QPushButton#primaryButton:enabled, QPushButton[primaryAction=\"true\"]:enabled, QPushButton#folderSyncNow:enabled { background: {{ACCENT_FILL}}; color: {{PRIMARY_FG}}; border-color: {{ACCENT_FILL}}; font-weight: 600; }"
-        "QPushButton#primaryButton:hover:enabled, QPushButton[primaryAction=\"true\"]:hover:enabled, QPushButton#folderSyncNow:hover:enabled { background: {{ACCENT_HOVER}}; border-color: {{ACCENT_HOVER}}; color: {{PRIMARY_FG}}; }"
-        "QPushButton#primaryButton:pressed:enabled, QPushButton[primaryAction=\"true\"]:pressed:enabled, QPushButton#folderSyncNow:pressed:enabled { background: {{ACCENT_PRESSED}}; }"
+        "QPushButton#primaryButton:enabled, QPushButton[primaryAction=\"true\"]:enabled, QPushButton[dialogPrimaryAction=\"true\"]:enabled, QPushButton#folderSyncNow:enabled { background: {{ACCENT_FILL}}; color: {{PRIMARY_FG}}; border-color: {{ACCENT_FILL}}; font-weight: 600; }"
+        "QPushButton#primaryButton:hover:enabled, QPushButton[primaryAction=\"true\"]:hover:enabled, QPushButton[dialogPrimaryAction=\"true\"]:hover:enabled, QPushButton#folderSyncNow:hover:enabled { background: {{ACCENT_HOVER}}; border-color: {{ACCENT_HOVER}}; color: {{PRIMARY_FG}}; }"
+        "QPushButton#primaryButton:pressed:enabled, QPushButton[primaryAction=\"true\"]:pressed:enabled, QPushButton[dialogPrimaryAction=\"true\"]:pressed:enabled, QPushButton#folderSyncNow:pressed:enabled { background: {{ACCENT_PRESSED}}; }"
         "QPushButton#cancelButton:enabled { background: {{CANCEL_BG}}; color: {{CANCEL_FG}}; border-color: {{CANCEL_BG}}; font-weight: 600; }"
         "QPushButton#cancelButton:pressed:enabled { background: {{DANGER_TEXT}}; }"
         "QPushButton[dangerAction=\"true\"]:enabled { background: {{DANGER_BG}}; color: {{DANGER_TEXT}}; border-color: {{DANGER_BORDER}}; }"

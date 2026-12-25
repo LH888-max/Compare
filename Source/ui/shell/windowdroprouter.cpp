@@ -81,7 +81,8 @@ bool WindowDropRouter::handleDragEnterEvent(QWidget* owner,
         event->acceptProposedAction();
         if (overlay && stack && owner) {
             const QPoint local = stack->mapFromGlobal(owner->mapToGlobal(event->position().toPoint()));
-            overlay->showForPosition(local, event->mimeData()->urls().size());
+            overlay->showForPosition(local, event->mimeData()->urls().size(),
+                                     (wf && wf->maxDropCount() == 3) ? 3 : 2);
         }
         return true;
     }
@@ -104,7 +105,8 @@ bool WindowDropRouter::handleDragMoveEvent(QWidget* owner,
         event->acceptProposedAction();
         if (overlay && stack && owner) {
             const QPoint local = stack->mapFromGlobal(owner->mapToGlobal(event->position().toPoint()));
-            overlay->showForPosition(local, event->mimeData()->urls().size());
+            overlay->showForPosition(local, event->mimeData()->urls().size(),
+                                     (wf && wf->maxDropCount() == 3) ? 3 : 2);
         }
         return true;
     }
@@ -163,7 +165,8 @@ bool WindowDropRouter::handleWidgetDragDropFilter(QWidget* target,
             if (overlay && stack) {
                 const QPoint local = stack->mapFromGlobal(
                     target->mapToGlobal(drag->position().toPoint()));
-                overlay->showForPosition(local, drag->mimeData()->urls().size());
+                overlay->showForPosition(local, drag->mimeData()->urls().size(),
+                                         (wfPage && wfPage->maxDropCount() == 3) ? 3 : 2);
             }
             if (callbacks_.showStatus) callbacks_.showStatus(text("可以在当前页面释放本地文件或文件夹。"), 0);
             return true;
@@ -175,7 +178,8 @@ bool WindowDropRouter::handleWidgetDragDropFilter(QWidget* target,
             if (overlay && stack) {
                 const QPoint local = stack->mapFromGlobal(
                     target->mapToGlobal(drag->position().toPoint()));
-                overlay->showForPosition(local, drag->mimeData()->urls().size());
+                overlay->showForPosition(local, drag->mimeData()->urls().size(),
+                                         (wfPage && wfPage->maxDropCount() == 3) ? 3 : 2);
             }
             if (callbacks_.showStatus) callbacks_.showStatus(text("松开以载入比较输入。"), 0);
             return true;

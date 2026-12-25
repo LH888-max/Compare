@@ -414,8 +414,10 @@ void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scrol
             box = box.intersected(QRectF(0.0, 0.0, rendered.width(), rendered.height()));
             if (box.width() < 1.0 || box.height() < 1.0) return;
             const double pw = active ? activeW : inactiveW;
-            painter.fillRect(box, active ? QColor(255, 210, 0, 45) : QColor(255, 152, 0, 22));
-            QPen pen(active ? QColor(255, 210, 0, 240) : QColor(255, 152, 0, 190));
+            const auto [regionFill, regionStroke] = apptheme::regionHighlightColors(
+                apptheme::isDarkPalette(w_.owner), active);
+            painter.fillRect(box, regionFill);
+            QPen pen(regionStroke);
             pen.setWidthF(pw);
             painter.setPen(pen);
             painter.drawRect((box.width() > pw + 1.0 && box.height() > pw + 1.0) ? box.adjusted(pw * 0.5, pw * 0.5, -pw * 0.5, -pw * 0.5) : box);

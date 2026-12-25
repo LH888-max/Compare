@@ -1,3 +1,4 @@
+#include "sessionrulesdialog.h"
 #include "tablecomparepage.h"
 #include "apptheme.h"
 #include "asynctaskhost.h"
@@ -177,10 +178,16 @@ void TableComparePage::wireSignals()
     }
     connect(ui_.numericToleranceSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &TableComparePage::notifyInputsChanged);
     connect(ui_.advancedButton, &QToolButton::toggled, this, [this](bool checked) {
-        ui_.sessionAdvancedRow->setVisible(checked);
-        ui_.advancedWidget->setVisible(checked);
         workflowux::setDisclosureButton(ui_.advancedButton, checked);
+        if (!ui_.rulesDialog) return;
+        if (checked) ui_.rulesDialog->openRules();
+        else if (ui_.rulesDialog->isVisible()) ui_.rulesDialog->reject();
     });
+    if (ui_.rulesDialog) {
+        connect(ui_.rulesDialog, &QDialog::finished, this, [this](int) {
+            if (ui_.advancedButton && ui_.advancedButton->isChecked()) ui_.advancedButton->setChecked(false);
+        });
+    }
     connect(ui_.formatButton, &QToolButton::clicked, this, [this]() {
         ui_.advancedButton->setChecked(true);
         ui_.delimiterCombo->setFocus();

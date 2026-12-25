@@ -132,8 +132,8 @@ void ToggleSwitch::paintEvent(QPaintEvent*)
     const qreal radius = kTrackHeight / 2.0;
 
     // Interpolate track color smoothly between off (neutral gray) and on (Apple blue)
-    const QColor offColor = dark ? QColor(255, 255, 255, 48) : QColor(120, 120, 128, 56);
-    const QColor onColor = dark ? tk.accent : tk.accent;
+    const QColor offColor = tk.controlTrack;
+    const QColor onColor = tk.accent;
     QColor trackColor;
     if (enabled) {
         const QColor offOpaque = apptheme::blendOver(offColor, tk.surface);
@@ -172,12 +172,14 @@ void ToggleSwitch::paintEvent(QPaintEvent*)
     // Soft shadow under thumb
     if (enabled) {
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(0, 0, 0, dark ? 72 : 34));
+        QColor thumbShadow = tk.shadow;
+        thumbShadow.setAlpha(dark ? 72 : 34);
+        p.setBrush(thumbShadow);
         p.drawRoundedRect(thumbRect.translated(0.0, 1.0), kThumbSize / 2.0, kThumbSize / 2.0);
     }
 
-    p.setPen(QPen(enabled ? QColor(0, 0, 0, dark ? 40 : 20) : tk.border, 0.75));
-    p.setBrush(enabled ? QColor(255, 255, 255) : (dark ? QColor(142, 142, 147) : QColor(242, 242, 247)));
+    p.setPen(QPen(enabled ? tk.border : tk.border, 0.75));
+    p.setBrush(enabled ? QColor(Qt::white) : (dark ? tk.textSecondary : tk.canvas));
     p.drawRoundedRect(thumbRect, kThumbSize / 2.0, kThumbSize / 2.0);
 
     // Optional label text

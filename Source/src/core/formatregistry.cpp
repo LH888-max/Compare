@@ -109,6 +109,28 @@ QVector<Rule> defaultRules()
     };
 }
 
+namespace {
+
+QVector<Rule>& cachedRulesStore()
+{
+    static QVector<Rule> cached;
+    return cached;
+}
+
+bool& cachedRulesValid()
+{
+    static bool valid = false;
+    return valid;
+}
+
+void invalidateRuleCache()
+{
+    cachedRulesValid() = false;
+    cachedRulesStore().clear();
+}
+
+} // namespace
+
 QVector<Rule> rules()
 {
     QVector<Rule> result = defaultRules();
@@ -158,6 +180,7 @@ void setEnabled(const QString& id, bool enabled)
     for (const Rule& rule : defaultRules()) {
         if (rule.id == id) {
             settingsstore::writeFormatEnabled(id, enabled);
+            invalidateRuleCache();
             return;
         }
     }
@@ -176,6 +199,7 @@ void setMasks(const QString& id, const QStringList& masks)
             } else {
                 settingsstore::writeFormatMasks(id, normalized);
             }
+            invalidateRuleCache();
             return;
         }
     }
@@ -184,11 +208,13 @@ void setMasks(const QString& id, const QStringList& masks)
 void resetMasks()
 {
     settingsstore::resetFormatMasks();
+    invalidateRuleCache();
 }
 
 void reset()
 {
     settingsstore::resetFormats();
+    invalidateRuleCache();
 }
 
 QString fileDialogFilter(const QString& id)
@@ -279,7 +305,8 @@ bool looksLikeSqliteFile(const QString& path)
 
 QString classifySingleFile(const QString& path,
                            const QVector<formatregistry::Rule>& configuredRules,
-                           const QVector<formatregistry::Rule>& defaults)
+                           const QVector<formatregistry::Rule>& defaults,
+                           bool allowDiskProbe = true)
 {
     const QFileInfo info(path);
     const QString fileName = info.fileName();
@@ -320,7 +347,7 @@ QString classifySingleFile(const QString& path,
             || ext == QLatin1String("jsonl") || ext == QLatin1String("ndjson")
             || ((ext == QLatin1String("sqlite") || ext == QLatin1String("sqlite3")
                  || ext == QLatin1String("db"))
-                && looksLikeSqliteFile(path)))) {
+                && (!allowDiskProbe || looksLikeSqliteFile(path))))) {
         return workflowid::id(workflowid::kTable);
     }
     if (!suppressedWorkflows.contains(workflowid::id(workflowid::kImage))
@@ -410,7 +437,7 @@ QString classifySingleFile(const QString& path,
     if (kTextExts.contains(ext) || kTextNames.contains(lowerName)) {
         return workflowid::id(workflowid::kText);
     }
-    if (!isKnownBinaryExt(ext) && looksLikeLocalTextFile(path)) {
+    if (allowDiskProbe && !isKnownBinaryExt(ext) && looksLikeLocalTextFile(path)) {
         return workflowid::id(workflowid::kText);
     }
     return workflowid::id(workflowid::kBinary);
@@ -425,6 +452,19 @@ QString ruleIdForWorkflow(const QString& workflowId)
 }
 
 } // namespace
+
+QString classifyFileNameWorkflow(const QString& fileName)
+{
+    if (fileName.trimmed().isEmpty()) {
+        return workflowid::id(workflowid::kBinary);
+    }
+    if (!cachedRulesValid()) {
+        cachedRulesStore() = rules();
+        cachedRulesValid() = true;
+    }
+    static const QVector<Rule> kDefaults = defaultRules();
+    return classifySingleFile(fileName, cachedRulesStore(), kDefaults, false);
+}
 
 QString routeWorkflow(const QString& leftPath, const QString& rightPath)
 {

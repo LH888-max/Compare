@@ -2,10 +2,12 @@
 #include "bfc_ui_test_support.h"
 #include "colorswatchwidget.h"
 #include "diffoverviewwidget.h"
+#include "dropoverlay.h"
 #include "emptystateoverlay.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
+#include "sessionrulesdialog.h"
 #include "toastwidget.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
@@ -17,8 +19,10 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QStyle>
 #include <QStyleHints>
 #include <QTabBar>
@@ -482,6 +486,95 @@ private slots:
         }
         QVERIFY(!apptheme::isDarkPalette(apptheme::buildPalette(false)));
         QVERIFY(apptheme::isDarkPalette(apptheme::buildPalette(true)));
+    }
+
+    void testV79SessionRulesDialogAndDropOverlay()
+    {
+        QWidget host;
+        host.resize(640, 420);
+        host.show();
+        QCoreApplication::processEvents();
+
+        SessionRulesDialog dlg(QStringLiteral("测试规则"), &host);
+        auto* tab1 = new QWidget(&dlg);
+        auto* cb = new ToggleSwitch(QStringLiteral("忽略空白"), tab1);
+        auto* sp = new QSpinBox(tab1);
+        sp->setRange(0, 100);
+        sp->setValue(10);
+        auto* le = new QLineEdit(QStringLiteral("abc"), tab1);
+        auto* t1Lay = new QVBoxLayout(tab1);
+        t1Lay->addWidget(SessionRulesDialog::createGroupCard(QStringLiteral("分组 A"), {cb, sp, le}, tab1));
+        dlg.addTab(QStringLiteral("常规"), tab1);
+
+        auto* tab2 = new QWidget(&dlg);
+        auto* cb2 = new ToggleSwitch(QStringLiteral("次要选项"), tab2);
+        auto* t2Lay = new QVBoxLayout(tab2);
+        t2Lay->addWidget(cb2);
+        dlg.addTab(QStringLiteral("高级"), tab2);
+
+        int appliedCount = 0;
+        dlg.setApplyHandler([&appliedCount]() { ++appliedCount; });
+
+        // Open, edit, and Cancel -> must roll back all controls
+        dlg.openRules();
+        QCoreApplication::processEvents();
+        QVERIFY(dlg.isVisible());
+        cb->setChecked(true);
+        sp->setValue(42);
+        le->setText(QStringLiteral("changed"));
+        dlg.reject();
+        QCoreApplication::processEvents();
+        QVERIFY(!dlg.isVisible());
+        QVERIFY(!cb->isChecked());
+        QCOMPARE(sp->value(), 10);
+        QCOMPARE(le->text(), QStringLiteral("abc"));
+        QCOMPARE(appliedCount, 0);
+
+        // Open, edit, switch tab, and Accept -> must retain edits and invoke applyHandler
+        dlg.openRules();
+        dlg.setCurrentTab(1);
+        QCoreApplication::processEvents();
+        QCOMPARE(dlg.currentTab(), 1);
+        cb->setChecked(true);
+        cb2->setChecked(true);
+        dlg.accept();
+        QCoreApplication::processEvents();
+        QVERIFY(!dlg.isVisible());
+        QVERIFY(cb->isChecked());
+        QVERIFY(cb2->isChecked());
+        QCOMPARE(appliedCount, 1);
+
+        // DropOverlay 2-zone & 3-zone rendering
+        DropOverlay drop(&host);
+        drop.showForPosition(QPoint(50, 50), 1, 2);
+        QCoreApplication::processEvents();
+        QVERIFY(drop.isVisible());
+        QCOMPARE(drop.size(), host.size());
+        QCOMPARE(drop.zoneCount(), 2);
+        QCOMPARE(drop.activeSide(), 1);
+        QVERIFY(!drop.grab().isNull());
+        drop.showForPosition(QPoint(320, 50), 1, 3);
+        QCoreApplication::processEvents();
+        QCOMPARE(drop.zoneCount(), 3);
+        QCOMPARE(drop.activeSide(), 3);
+        QVERIFY(!drop.grab().isNull());
+        drop.hideOverlay();
+        QVERIFY(!drop.isVisible());
+
+        // Single-source workflow icons & image palette helpers
+        for (const QString& wf : {QStringLiteral("folder"), QStringLiteral("foldersync"), QStringLiteral("foldermerge"),
+                                  QStringLiteral("text"), QStringLiteral("merge"), QStringLiteral("table"),
+                                  QStringLiteral("binary"), QStringLiteral("image"), QStringLiteral("archive"),
+                                  QStringLiteral("executable"), QStringLiteral("media"), QStringLiteral("registry")}) {
+            QVERIFY2(!apptheme::icon(apptheme::workflowIcon(wf)).isNull(), qPrintable(wf));
+        }
+        const auto cbLight = apptheme::checkerboardColors(false);
+        const auto cbDark = apptheme::checkerboardColors(true);
+        QVERIFY(cbLight.first != cbLight.second && cbDark.first != cbDark.second);
+        const auto regLight = apptheme::regionHighlightColors(false, true);
+        const auto regDark = apptheme::regionHighlightColors(true, false);
+        QVERIFY(regLight.first.isValid() && regLight.second.alpha() > 0);
+        QVERIFY(regDark.first.isValid() && regDark.second.alpha() > 0);
     }
 };
 

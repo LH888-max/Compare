@@ -4,6 +4,7 @@
 #include "tableresultmodel.h"
 
 #include "apptheme.h"
+#include "emptystateoverlay.h"
 #include "smoothscroll.h"
 
 #include <QAbstractItemView>
@@ -121,6 +122,11 @@ TableGridView::TableGridView(QWidget* parent)
     splitter_->addWidget(rightView_);
     splitter_->setStretchFactor(0, 100);
     splitter_->setStretchFactor(1, 102);
+    emptyOverlay_ = new EmptyStateOverlay(this);
+    emptyOverlay_->setIcon(apptheme::IconId::TableCompare);
+    emptyOverlay_->setTitle(text("开始表格比较"));
+    emptyOverlay_->setDescription(text("拖入 CSV / TSV / Excel / ODS / JSONL / SQLite 文件，自动对齐行列并支持单元格级对比"));
+    emptyOverlay_->attachTo(this);
     connect(splitter_, &QSplitter::splitterMoved, this, [this](int, int) {
         if (!syncingSplitter_) {
             userDraggedSplitter_ = true;
@@ -346,6 +352,7 @@ void TableGridView::setResults(const QVector<tablecompare::TableDifference>& dif
     applySampledRowHeights();
     syncOverview();
     updateActionButtons();
+    if (emptyOverlay_) emptyOverlay_->setVisible(false);
 }
 
 void TableGridView::clearResults()
@@ -365,6 +372,7 @@ void TableGridView::clearResults()
     rightModel_->endReset();
     syncOverview();
     updateActionButtons();
+    if (emptyOverlay_) emptyOverlay_->setVisible(true);
 }
 
 void TableGridView::setFilter(int filter)

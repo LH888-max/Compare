@@ -415,6 +415,11 @@ void TextComparePage::refreshEncodingLabels()
     encodingLabel_->setText(textsessioncodec::encodingCapsuleText(lp, rp, edit_->encodingOverride(false), edit_->encodingOverride(true)));
     visual_->setRulerFormats(textsessioncodec::rulerFormatText(lp, edit_->encodingOverride(false)),
                              textsessioncodec::rulerFormatText(rp, edit_->encodingOverride(true)));
+    textcomparewidgets::refreshMetaBarChips(
+        metaChips_, lp, rp,
+        textlexer::languageName(visual_->syntaxLanguage(false)),
+        textlexer::languageName(visual_->syntaxLanguage(true)),
+        edit_->encodingOverride(false), edit_->encodingOverride(true));
 }
 void TextComparePage::setEncodingOverride(int mask, const QString& key)
 {

@@ -7,7 +7,6 @@
 #include <QString>
 #include <QVector>
 
-class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -58,9 +57,9 @@ private:
     QToolButton* prevButton_;
     QToolButton* nextButton_;
     QComboBox* scopeCombo_;
-    QCheckBox* caseCheck_;
-    QCheckBox* wholeWordCheck_;
-    QCheckBox* regexCheck_;
+    QToolButton* caseCheck_;
+    QToolButton* wholeWordCheck_;
+    QToolButton* regexCheck_;
     QLabel* statusLabel_;
     QToolButton* closeButton_;
     QWidget* replaceRow_;

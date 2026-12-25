@@ -59,7 +59,22 @@ void TextSyntaxHighlighter::setHighlightingEnabled(bool enabled)
 
 void TextSyntaxHighlighter::setFilePath(const QString& path)
 {
-    const SyntaxLang next = detectLang(path);
+    lastPath_ = path;
+    const SyntaxLang next = languageOverride_.has_value() ? *languageOverride_ : detectLang(path);
+    if (lang_ == next) return;
+    lang_ = next;
+    pendingStartBlock_ = -1;
+    pendingResumeBlock_ = -1;
+    setProperty("syntaxLanguage", langName(lang_));
+    if (enabled_) {
+        rehighlight();
+    }
+}
+
+void TextSyntaxHighlighter::setLanguageOverride(std::optional<SyntaxLang> lang)
+{
+    languageOverride_ = lang;
+    const SyntaxLang next = languageOverride_.has_value() ? *languageOverride_ : detectLang(lastPath_);
     if (lang_ == next) return;
     lang_ = next;
     pendingStartBlock_ = -1;

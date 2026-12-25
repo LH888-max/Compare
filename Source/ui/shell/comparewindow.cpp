@@ -311,6 +311,7 @@ void CompareWindow::initWorkspaceShell()
 {
     sessionTabs_ = workflowux::createTitle(this, text("二进制比较"));
     sessionTabs_->removeTab(0);
+    sessionTabs_->setIconSize(QSize(13, 13));
     sessionTabs_->setTabsClosable(true);
     sessionTabs_->setMovable(true);
     sessionTabs_->setSelectionBehaviorOnRemove(QTabBar::SelectPreviousTab);
@@ -615,10 +616,13 @@ void CompareWindow::updateSessionTab(int index)
     }
     const QString label = (running ? text("[比较中] ") : QString())
         + (session.locked ? text("[锁定] ") : QString())
-        + displayTitle + (dirty ? QStringLiteral("*") : QString());
+        + displayTitle + (dirty ? QString::fromUtf8(" \xE2\x97\x8F") : QString());
     sessionTabs_->setTabText(index, label);
-    if (running && tabSpinnerTimer_ && !tabSpinnerTimer_->isActive()) updateTabSpinners();
-    else if (!running && !sessionTabs_->tabIcon(index).isNull()) sessionTabs_->setTabIcon(index, QIcon());
+    if (running && tabSpinnerTimer_ && !tabSpinnerTimer_->isActive()) {
+        updateTabSpinners();
+    } else if (!running) {
+        sessionTabs_->setTabIcon(index, apptheme::icon(apptheme::workflowIcon(session.workflowId)));
+    }
     QString tooltip = displayTitle
         + (running ? text("（比较中）") : QString())
         + (session.locked ? text("（已锁定）") : QString());

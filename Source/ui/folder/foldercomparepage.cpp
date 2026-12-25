@@ -12,6 +12,8 @@
 #include "folderwidgets.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
+#include "sessionrulesdialog.h"
+#include "toggleswitch.h"
 
 #include <QAbstractItemDelegate>
 #include <QAbstractItemView>
@@ -70,22 +72,22 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
       excludeEdit_(new QLineEdit(this)),
       leftButton_(new QPushButton(text("浏览..."), this)),
       rightButton_(new QPushButton(text("浏览..."), this)),
-      exactCheck_(new QCheckBox(text("精确比较文件内容"), this)),
-      hiddenCheck_(new QCheckBox(text("包含隐藏文件"), this)),
-      emptyDirsCheck_(new QCheckBox(text("比较空目录"), this)),
-      modifiedTimeCheck_(new QCheckBox(text("比较修改时间"), this)),
-      ignoreDstCheck_(new QCheckBox(text("忽略夏令时 1 小时时差"), this)),
-      rulesCompareCheck_(new QCheckBox(text("按文本规则比较内容"), this)),
-      rulesIgnoreWsCheck_(new QCheckBox(text("忽略空白"), this)),
-      rulesIgnoreCaseCheck_(new QCheckBox(text("忽略大小写"), this)),
-      rulesIgnoreEolCheck_(new QCheckBox(text("忽略行尾"), this)),
-      rulesIgnoreCommentsCheck_(new QCheckBox(text("忽略注释"), this)),
-      rulesStructuredCheck_(new QCheckBox(text("规范化 JSON/XML/INI"), this)),
+      exactCheck_(new ToggleSwitch(text("精确比较文件内容"), this)),
+      hiddenCheck_(new ToggleSwitch(text("包含隐藏文件"), this)),
+      emptyDirsCheck_(new ToggleSwitch(text("比较空目录"), this)),
+      modifiedTimeCheck_(new ToggleSwitch(text("比较修改时间"), this)),
+      ignoreDstCheck_(new ToggleSwitch(text("忽略夏令时 1 小时时差"), this)),
+      rulesCompareCheck_(new ToggleSwitch(text("按文本规则比较内容"), this)),
+      rulesIgnoreWsCheck_(new ToggleSwitch(text("忽略空白"), this)),
+      rulesIgnoreCaseCheck_(new ToggleSwitch(text("忽略大小写"), this)),
+      rulesIgnoreEolCheck_(new ToggleSwitch(text("忽略行尾"), this)),
+      rulesIgnoreCommentsCheck_(new ToggleSwitch(text("忽略注释"), this)),
+      rulesStructuredCheck_(new ToggleSwitch(text("规范化 JSON/XML/INI"), this)),
       rulesIgnoreRegexEdit_(new QLineEdit(this)),
-      expandArchivesCheck_(new QCheckBox(text("原地展开归档（.zip / .tar / .7z / .rar）"), this)),
-      compareAttributesCheck_(new QCheckBox(text("比较 NTFS 属性 (R/H/S/A)"), this)),
-      compareSymlinksCheck_(new QCheckBox(text("比对符号链接与联接目标"), this)),
-      compareFileVersionsCheck_(new QCheckBox(text("比较 PE 文件版本 (.exe/.dll)"), this)),
+      expandArchivesCheck_(new ToggleSwitch(text("原地展开归档（.zip / .tar / .7z / .rar）"), this)),
+      compareAttributesCheck_(new ToggleSwitch(text("比较 NTFS 属性 (R/H/S/A)"), this)),
+      compareSymlinksCheck_(new ToggleSwitch(text("比对符号链接与联接目标"), this)),
+      compareFileVersionsCheck_(new ToggleSwitch(text("比较 PE 文件版本 (.exe/.dll)"), this)),
       modifiedTimeToleranceSpin_(new QSpinBox(this)),
       filterBar_(new FolderFilterBar(this)),
       quickFilterEdit_(filterBar_->lineEdit()),
@@ -220,6 +222,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     QWidget* sessionAdvancedRow = foldercomparewidgets::buildAdvancedPanel(advLc);
     alignOverridesButton_ = advLc.alignOverridesButton;
     advancedFiltersButton_ = advLc.advancedFiltersButton;
+    rulesDialog_ = advLc.rulesDialog;
     connect(alignOverridesButton_, &QPushButton::clicked, this, [this]() {
         if (session_->editAlignmentOverrides(busy())) {
             emit inputsChanged();
@@ -519,11 +522,19 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         if (syncPanel_->isVisible()) updateSyncPreview();
     });
     connect(advancedButton_, &QToolButton::toggled, this, [this](bool checked) {
-        advancedWidget_->setVisible(checked);
-        if (QWidget* advancedRow = advancedWidget_->parentWidget()) advancedRow->setVisible(checked);
         advancedButton_->setArrowType(Qt::NoArrow);
         workflowux::setDisclosureButton(advancedButton_, checked);
+        if (!rulesDialog_) return;
+        if (checked) rulesDialog_->openRules();
+        else if (rulesDialog_->isVisible()) rulesDialog_->reject();
     });
+    if (rulesDialog_) {
+        connect(rulesDialog_, &QDialog::finished, this, [this](int) {
+            if (advancedButton_ && advancedButton_->isChecked()) {
+                advancedButton_->setChecked(false);
+            }
+        });
+    }
     connect(table_->selectionModel(), &QItemSelectionModel::selectionChanged, this, &FolderComparePage::updateCopyButtons);
     connect(pairedResults_, &PairedResultView::rowActivated, this, &FolderComparePage::openSelectedFile);
     pairedResults_->setMenuHook([this](QMenu& menu, int row, int viewSide) { populateContextMenu(menu, row, viewSide); });

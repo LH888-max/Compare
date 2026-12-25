@@ -10,6 +10,7 @@
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
+#include "sessionrulesdialog.h"
 #include "workflowux.h"
 
 #include <QAbstractTableModel>
@@ -202,21 +203,40 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     QWidget* pathsWidget = new QWidget(this);
     pathsWidget->setLayout(inputs);
 
-    QGridLayout* advanced = new QGridLayout(advancedWidget_);
-    advanced->setContentsMargins(0, 0, 0, 0);
-    advanced->addWidget(new QLabel(text("排序临时目录"), this), 0, 0);
-    advanced->addWidget(temporaryEdit_, 0, 1);
-    advanced->addWidget(temporaryButton_, 0, 2);
-    advanced->addWidget(new QLabel(text("排序内存"), this), 1, 0);
-    advanced->addWidget(memorySpin_, 1, 1);
-    advancedWidget_->setVisible(false);
+    auto* advLay = new QVBoxLayout(advancedWidget_);
+    advLay->setContentsMargins(0, 0, 0, 0);
+    auto* tmpRow = new QWidget;
+    auto* tmpLay = new QHBoxLayout(tmpRow);
+    tmpLay->setContentsMargins(0, 0, 0, 0);
+    tmpLay->addWidget(new QLabel(text("排序临时目录")));
+    tmpLay->addWidget(temporaryEdit_, 1);
+    tmpLay->addWidget(temporaryButton_);
+    auto* memRow = new QWidget;
+    auto* memLay = new QHBoxLayout(memRow);
+    memLay->setContentsMargins(0, 0, 0, 0);
+    memLay->addWidget(new QLabel(text("排序内存")));
+    memLay->addWidget(memorySpin_);
+    memLay->addStretch(1);
+    advLay->addWidget(SessionRulesDialog::createGroupCard(text("外部排序与临时缓存"), {tmpRow, memRow}, advancedWidget_));
+    rulesDialog_ = new SessionRulesDialog(text("注册表比较规则"), this);
+    rulesDialog_->setObjectName(QStringLiteral("registryRulesDialog"));
+    rulesDialog_->addTab(text("排序与缓存"), advancedWidget_);
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
-    QVBoxLayout* sessionAdvancedLayout = new QVBoxLayout(sessionAdvancedRow);
-    sessionAdvancedLayout->setContentsMargins(0, 0, 0, 0);
-    sessionAdvancedLayout->setSpacing(0);
-    sessionAdvancedLayout->addWidget(advancedWidget_);
     sessionAdvancedRow->setVisible(false);
+
+    allButton_->setIcon(apptheme::icon(apptheme::IconId::FilterAll));
+    differencesButton_->setIcon(apptheme::icon(apptheme::IconId::FilterDiff));
+    sameButton_->setIcon(apptheme::icon(apptheme::IconId::FilterSame));
+    swapButton_->setIcon(apptheme::icon(apptheme::IconId::Swap));
+    startButton_->setIcon(apptheme::icon(apptheme::IconId::Reload));
+    cancelButton_->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+    exportButton_->setIcon(apptheme::icon(apptheme::IconId::Save));
+    for (QToolButton* tb : {allButton_, differencesButton_, sameButton_, swapButton_}) {
+        tb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        tb->setIconSize(QSize(14, 14));
+    }
+    for (QPushButton* pb : {startButton_, cancelButton_, exportButton_, exportPatchButton_}) pb->setIconSize(QSize(14, 14));
 
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("registryCommandBar"), this);
@@ -225,10 +245,11 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     filterSeg->setButtons({allButton_, differencesButton_, sameButton_});
     controls->addWidget(filterSeg);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
+    controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     pairedResults_->attachNav(controls);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
-    controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
@@ -316,11 +337,14 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     connect(allButton_, &QToolButton::clicked, this, [setRegistryFilter]() { setRegistryFilter(0); });
     connect(differencesButton_, &QToolButton::clicked, this, [setRegistryFilter]() { setRegistryFilter(1); });
     connect(sameButton_, &QToolButton::clicked, this, [setRegistryFilter]() { setRegistryFilter(2); });
-    connect(advancedButton_, &QToolButton::toggled, this,
-            [this, sessionAdvancedRow](bool checked) {
-        sessionAdvancedRow->setVisible(checked);
-        advancedWidget_->setVisible(checked);
+    connect(advancedButton_, &QToolButton::toggled, this, [this](bool checked) {
         workflowux::setDisclosureButton(advancedButton_, checked);
+        if (!rulesDialog_) return;
+        if (checked) rulesDialog_->openRules();
+        else if (rulesDialog_->isVisible()) rulesDialog_->reject();
+    });
+    connect(rulesDialog_, &QDialog::finished, this, [this](int) {
+        if (advancedButton_ && advancedButton_->isChecked()) advancedButton_->setChecked(false);
     });
     workflowux::configureExport(exportButton_, text("当前保留的注册表差异"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);

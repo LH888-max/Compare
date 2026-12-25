@@ -737,6 +737,41 @@ int main(int argc, char* argv[])
             }
         }
 
+        // v7.9.0: collapsible image sidebars keep viewport primary
+        {
+            auto* diffModeBtn = proDlg.findChild<QPushButton*>(QStringLiteral("imageModeDiff"));
+            if (diffModeBtn) {
+                diffModeBtn->click();
+                app.processEvents();
+            }
+            auto* leftPanel = proDlg.findChild<QWidget*>(QStringLiteral("imageQuickControlPanel"));
+            auto* rightPanel = proDlg.findChild<QWidget*>(QStringLiteral("imageRegionInspectorPanel"));
+            auto* leftToggle = proDlg.findChild<QPushButton*>(QStringLiteral("imageLeftSidebarToggle"));
+            auto* rightToggle = proDlg.findChild<QPushButton*>(QStringLiteral("imageRightSidebarToggle"));
+            failures += !require(leftPanel && rightPanel && leftToggle && rightToggle,
+                                 "image workbench collapsible sidebar panels and toggles must exist");
+            if (leftPanel && rightPanel && leftToggle && rightToggle) {
+                failures += !require(!leftPanel->isHidden() && !rightPanel->isHidden(),
+                                     "sidebars should default to expanded state");
+                leftToggle->click();
+                app.processEvents();
+                failures += !require(leftPanel->isHidden() && !leftToggle->isChecked(),
+                                     "clicking left sidebar toggle must collapse left panel");
+                leftToggle->click();
+                app.processEvents();
+                failures += !require(!leftPanel->isHidden() && leftToggle->isChecked(),
+                                     "clicking left sidebar toggle again must expand left panel");
+                rightToggle->click();
+                app.processEvents();
+                failures += !require(rightPanel->isHidden() && !rightToggle->isChecked(),
+                                     "clicking right sidebar toggle must collapse right panel");
+                rightToggle->click();
+                app.processEvents();
+                failures += !require(!rightPanel->isHidden() && rightToggle->isChecked(),
+                                     "clicking right sidebar toggle again must expand right panel");
+            }
+        }
+
         proDlg.hide();
     }
 

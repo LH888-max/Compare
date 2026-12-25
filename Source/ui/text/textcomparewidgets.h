@@ -15,6 +15,7 @@
 #include <functional>
 
 class DiffOverviewWidget;
+class EmptyStateOverlay;
 class QAbstractButton;
 class QAction;
 class QCheckBox;
@@ -30,6 +31,7 @@ class QSpinBox;
 class QTableView;
 class QToolButton;
 class ResponsiveCommandBar;
+class SessionRulesDialog;
 class TextPreviewEdit;
 struct TextVisualWidgets;
 
@@ -192,8 +194,18 @@ QWidget* buildPathBar(QWidget* owner, QComboBox* leftEdit, QComboBox* rightEdit,
                       QPushButton* leftBtn, QPushButton* rightBtn,
                       QToolButton* leftSave, QToolButton* rightSave,
                       QLabel** leftBadgeOut, QLabel** rightBadgeOut, bool embeddedMode);
+struct MetaBarChips {
+    QToolButton* leftLang = nullptr;
+    QToolButton* leftEnc = nullptr;
+    QToolButton* leftEol = nullptr;
+    QToolButton* rightLang = nullptr;
+    QToolButton* rightEnc = nullptr;
+    QToolButton* rightEol = nullptr;
+};
+
 QWidget* buildAdvancedPanel(QWidget* owner, QWidget* advancedWidget, const OptionControls& opts,
-                            QPushButton** exportNormalizedOut, QPushButton** rulePresetsOut);
+                            QPushButton** exportNormalizedOut, QPushButton** rulePresetsOut,
+                            SessionRulesDialog** rulesDialogOut = nullptr);
 QWidget* buildRulerWidget(QWidget* owner, const QString& name, const QString& posName,
                           const QString& fmtName, const QFont& fixedFont,
                           QLabel** posOut, QLabel** fmtOut);
@@ -233,7 +245,15 @@ void applyRunningWidgetStates(bool running, const OptionControls& opts, const To
                               QPushButton* rulePresetsBtn, QToolButton* encodingBtn,
                               DiffOverviewWidget* overview, QProgressBar* progress);
 QWidget* buildMetadataPanel(QWidget* parent, QLabel* leftMeta, QLabel* rightMeta,
-                             const QString& leftPath, const QString& rightPath);
+                            const QString& leftPath, const QString& rightPath,
+                            MetaBarChips* chipsOut = nullptr,
+                            const std::function<void(bool, int)>& onSelectLanguage = {},
+                            const std::function<void(int, const QString&)>& onSelectEncoding = {},
+                            const std::function<void(bool)>& onToggleEolCompare = {});
+void refreshMetaBarChips(const MetaBarChips& chips,
+                         const QString& leftPath, const QString& rightPath,
+                         const QString& leftLangLabel, const QString& rightLangLabel,
+                         const QString& leftEncOverride, const QString& rightEncOverride);
 void populateEditorContextMenu(QWidget* owner, QMenu* menu, bool isRight, int blk,
                                bool canCopySection, const QVector<int>& diffBlocks,
                                const QVector<textcompare::TextDifference>& differences,

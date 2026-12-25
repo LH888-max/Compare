@@ -57,6 +57,20 @@ struct Tokens {
     QColor dangerText;
     QColor warning;
     QColor success;
+    QColor hoverSurface;
+    QColor pressedSurface;
+    QColor altRow;
+    QColor accentText;
+    QColor dangerBg;
+    QColor dangerHover;
+    QColor dangerPressed;
+    QColor dangerBorder;
+    QColor warningBg;
+    QColor warningBorder;
+    QColor successBg;
+    QColor successBorder;
+    QColor controlTrack;
+    QColor shadow;
 };
 
 enum class IconId {
@@ -196,6 +210,8 @@ QColor bookmarkColor(bool dark = isDark());
 QColor bookmarkBorderColor(bool dark = isDark());
 QColor editorGutterColor(bool dark = isDark());
 QColor manualAlignmentColor(bool dark = isDark());
+QPair<QColor, QColor> checkerboardColors(bool dark = isDark());
+QPair<QColor, QColor> regionHighlightColors(bool dark, bool selected);
 QColor accentColor(bool dark);
 QColor accentSoftColor(bool dark);
 QFont monoFont(int pointSize = -1);
@@ -213,6 +229,7 @@ void applyWindowFrame(QWidget* window, bool dark);
 void applyMainChrome(QWidget* window, bool dark);
 
 QString iconName(IconId id);
+IconId workflowIcon(const QString& workflowId);
 QIcon icon(IconId id, const QColor& tint = QColor());
 QIcon iconForName(const QString& name, const QColor& tint = QColor());
 QPixmap renderIcon(const QString& name,

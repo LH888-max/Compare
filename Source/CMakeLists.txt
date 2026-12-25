@@ -694,6 +694,8 @@ add_library(bfc_ui_kit STATIC
     ui/kit/segmentedgroup.h
     ui/kit/sessiondefaults.cpp
     ui/kit/sessiondefaults.h
+    ui/kit/sessionrulesdialog.cpp
+    ui/kit/sessionrulesdialog.h
     ui/kit/smoothscroll.cpp
     ui/kit/smoothscroll.h
     ui/kit/titlebar.cpp

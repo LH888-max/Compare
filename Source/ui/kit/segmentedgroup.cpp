@@ -185,7 +185,7 @@ void SegmentedGroup::paintEvent(QPaintEvent*)
 
     // Recessed Apple track
     const QRectF trackRect = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-    p.setPen(QPen(dark ? QColor(255, 255, 255, 22) : QColor(0, 0, 0, 14), 1.0));
+    p.setPen(QPen(tk.border, 1.0));
     p.setBrush(dark ? tk.sunken : tk.segmentedTrack);
     p.drawRoundedRect(trackRect, 8.0, 8.0);
 
@@ -196,7 +196,7 @@ void SegmentedGroup::paintEvent(QPaintEvent*)
             visibleButtons.append(ptr.data());
         }
     }
-    p.setPen(QPen(dark ? QColor(255, 255, 255, 24) : QColor(0, 0, 0, 22), 1.0));
+    p.setPen(QPen(tk.border, 1.0));
     for (int i = 0; i + 1 < visibleButtons.size(); ++i) {
         const QAbstractButton* a = visibleButtons.at(i);
         const QAbstractButton* b = visibleButtons.at(i + 1);
@@ -212,11 +212,13 @@ void SegmentedGroup::paintEvent(QPaintEvent*)
         const QRectF pill = thumbRect_.adjusted(0.5, 0.5, -0.5, -0.5);
         // Subtle gravity shadow
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(0, 0, 0, dark ? 72 : 24));
+        QColor thumbShadow = tk.shadow;
+        thumbShadow.setAlpha(dark ? 72 : 24);
+        p.setBrush(thumbShadow);
         p.drawRoundedRect(pill.translated(0.0, 1.0), 6.0, 6.0);
 
-        const QColor thumbBg = dark ? QColor(QStringLiteral("#48484A")) : tk.surface;
-        const QColor thumbBorder = dark ? QColor(255, 255, 255, 48) : QColor(0, 0, 0, 18);
+        const QColor thumbBg = dark ? tk.hoverSurface : tk.surface;
+        const QColor thumbBorder = dark ? tk.borderStrong : tk.border;
         p.setPen(QPen(thumbBorder, 0.75));
         p.setBrush(thumbBg);
         p.drawRoundedRect(pill, 6.0, 6.0);

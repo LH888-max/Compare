@@ -298,7 +298,7 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
         auto* extAct = rxDlg.findChild<QAction*>(QStringLiteral("textExternalConverterAction"));
         auto* findEdit = rxDlg.findChild<QLineEdit*>(QStringLiteral("textFindEdit"));
         auto* repEdit = rxDlg.findChild<QLineEdit*>(QStringLiteral("textReplaceEdit"));
-        auto* rxCheck = rxDlg.findChild<QCheckBox*>(QStringLiteral("textFindRegex"));
+        auto* rxCheck = rxDlg.findChild<QAbstractButton*>(QStringLiteral("textFindRegex"));
         auto* repAllBtn = rxDlg.findChild<QPushButton*>(QStringLiteral("textReplaceAllButton"));
         auto* rxLeft = rxDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
         failures += !require(extAct && findEdit && repEdit && rxCheck && repAllBtn && rxLeft,

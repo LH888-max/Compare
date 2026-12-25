@@ -1,4 +1,5 @@
 #include "folderadvancedfilterdialog.h"
+#include "toggleswitch.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -122,7 +123,7 @@ FolderAdvancedFilterDialog::FolderAdvancedFilterDialog(const FolderAdvancedFilte
                                   QDoubleSpinBox** outSpin,
                                   QComboBox** outUnit) {
         auto* row = new QHBoxLayout;
-        auto* chk = new QCheckBox(label, sizeBox);
+        auto* chk = new ToggleSwitch(label, sizeBox);
         chk->setObjectName(checkName);
         auto* spin = new QDoubleSpinBox(sizeBox);
         spin->setObjectName(spinName);
@@ -169,7 +170,7 @@ FolderAdvancedFilterDialog::FolderAdvancedFilterDialog(const FolderAdvancedFilte
                                   QCheckBox** outCheck,
                                   QDateTimeEdit** outEdit) {
         auto* row = new QHBoxLayout;
-        auto* chk = new QCheckBox(label, dateBox);
+        auto* chk = new ToggleSwitch(label, dateBox);
         chk->setObjectName(checkName);
         auto* edit = new QDateTimeEdit(QDateTime::currentDateTime(), dateBox);
         edit->setObjectName(editName);

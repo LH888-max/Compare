@@ -4,6 +4,8 @@
 #include "diffoverviewwidget.h"
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
+#include "sessionrulesdialog.h"
+#include "textlexer.h"
 #include "textpreviewedit.h"
 #include "textsessioncodec.h"
 #include "textvisualhighlighter.h"
@@ -15,6 +17,8 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QEvent>
+#include <QFile>
+#include <QFileInfo>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -197,7 +201,7 @@ void configureToolbarButtons(const ToolbarButtons& b, bool embeddedMode)
                             b.copy, b.prevDiff, b.nextDiff, b.swap, b.start}) {
         tb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         tb->setIconSize(QSize(14, 14));
-        tb->setFixedHeight(embeddedMode ? 26 : 36);
+        tb->setFixedHeight(26);
         tb->setMinimumWidth(44);
         tb->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
     }
@@ -316,45 +320,92 @@ QWidget* buildPathBar(QWidget* owner, QComboBox* leftEdit, QComboBox* rightEdit,
 }
 
 QWidget* buildAdvancedPanel(QWidget* owner, QWidget* advancedWidget, const OptionControls& o,
-                            QPushButton** exportNormalizedOut, QPushButton** rulePresetsOut)
+                            QPushButton** exportNormalizedOut, QPushButton** rulePresetsOut,
+                            SessionRulesDialog** rulesDialogOut)
 {
     advancedWidget->setObjectName(QStringLiteral("textAdvancedOptions"));
     auto* row = new QWidget(owner);
     row->setObjectName(QStringLiteral("sessionAdvancedRow"));
-    auto* advRoot = new QVBoxLayout(advancedWidget);
-    advRoot->setContentsMargins(0, 2, 0, 2);
-    advRoot->setSpacing(4);
-    auto* r1 = new QHBoxLayout; r1->setSpacing(8);
-    r1->addWidget(o.ignoreWhitespace); r1->addWidget(o.ignoreCase);
-    r1->addWidget(new QLabel(text("最多保留差异"), owner)); r1->addWidget(o.maxDifferences);
-    r1->addWidget(o.stopAtMax); r1->addStretch(1);
-    auto* r2 = new QHBoxLayout; r2->setSpacing(8);
-    r2->addWidget(new QLabel(text("对齐算法"), owner)); r2->addWidget(o.alignMode);
-    r2->addWidget(new QLabel(text("结构化预处理"), owner)); r2->addWidget(o.structuredFormat);
+    row->hide();
+
     auto* expNorm = new QPushButton(text("导出规范化文件"), owner);
     expNorm->setObjectName(QStringLiteral("textExportNormalizedButton"));
     expNorm->setProperty("compactAction", true);
     expNorm->setEnabled(false);
-    r2->addWidget(expNorm);
-    r2->addWidget(new QLabel(text("歪斜容差"), owner)); r2->addWidget(o.skew);
-    r2->addWidget(o.closeness); r2->addWidget(o.neverAlign); r2->addStretch(1);
-    auto* r3 = new QHBoxLayout; r3->setSpacing(6);
-    r3->addWidget(o.ignoreLeadWs); r3->addWidget(o.ignoreInnerWs); r3->addWidget(o.ignoreTrailWs);
-    r3->addWidget(o.compareEol); r3->addWidget(o.ignoreComments); r3->addWidget(o.orphansImportant);
-    r3->addWidget(o.ignoreRegex, 1);
+
     auto* presets = new QPushButton(text("预设..."), owner);
     presets->setObjectName(QStringLiteral("textRulePresetsButton"));
     presets->setProperty("compactAction", true);
-    r3->addWidget(presets);
-    r3->addWidget(o.replacementRules, 1); r3->addWidget(o.detectMoved);
-    advRoot->addLayout(r1); advRoot->addLayout(r2); advRoot->addLayout(r3);
-    auto* advRowLay = new QVBoxLayout(row);
-    advRowLay->setContentsMargins(0, 0, 0, 0);
-    advRowLay->addWidget(advancedWidget);
-    advancedWidget->hide();
-    row->hide();
+
+    auto* dlg = new SessionRulesDialog(text("文本比较规则"), owner);
+    dlg->setObjectName(QStringLiteral("textRulesDialog"));
+
+    const auto makeRow = [](const QList<QWidget*>& ws) {
+        auto* w = new QWidget;
+        auto* l = new QHBoxLayout(w);
+        l->setContentsMargins(0, 0, 0, 0);
+        l->setSpacing(10);
+        for (QWidget* item : ws) {
+            if (item) l->addWidget(item);
+        }
+        l->addStretch(1);
+        return w;
+    };
+
+    // Tab 1: General & Whitespace (hosts textAdvancedOptions so findChild + visibility stay compatible)
+    auto* tab1Lay = new QVBoxLayout(advancedWidget);
+    tab1Lay->setContentsMargins(0, 0, 0, 0);
+    tab1Lay->setSpacing(10);
+    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(text("空白与大小写"), {
+        makeRow({o.ignoreWhitespace, o.ignoreCase, o.compareEol}),
+        makeRow({o.ignoreLeadWs, o.ignoreInnerWs, o.ignoreTrailWs})
+    }, advancedWidget));
+    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(text("上限与性能"), {
+        makeRow({new QLabel(text("最多保留差异")), o.maxDifferences, o.stopAtMax})
+    }, advancedWidget));
+    dlg->addTab(text("常规与空白"), advancedWidget);
+
+    // Tab 2: Alignment & Structured Preprocessing
+    auto* tab2 = new QWidget(dlg);
+    auto* tab2Lay = new QVBoxLayout(tab2);
+    tab2Lay->setContentsMargins(0, 0, 0, 0);
+    tab2Lay->setSpacing(10);
+    tab2Lay->addWidget(SessionRulesDialog::createGroupCard(text("行对齐与移动检测"), {
+        makeRow({new QLabel(text("对齐算法")), o.alignMode, new QLabel(text("歪斜容差")), o.skew}),
+        makeRow({o.closeness, o.neverAlign, o.detectMoved})
+    }, tab2));
+    tab2Lay->addWidget(SessionRulesDialog::createGroupCard(text("结构化预处理"), {
+        makeRow({new QLabel(text("格式")), o.structuredFormat, expNorm})
+    }, tab2));
+    dlg->addTab(text("对齐与结构"), tab2);
+
+    // Tab 3: Importance & Regex/Replacements
+    auto* tab3 = new QWidget(dlg);
+    auto* tab3Lay = new QVBoxLayout(tab3);
+    tab3Lay->setContentsMargins(0, 0, 0, 0);
+    tab3Lay->setSpacing(10);
+    tab3Lay->addWidget(SessionRulesDialog::createGroupCard(text("语法重要度"), {
+        makeRow({o.ignoreComments, o.orphansImportant})
+    }, tab3));
+    auto* rxRow = new QWidget;
+    auto* rxLay = new QHBoxLayout(rxRow);
+    rxLay->setContentsMargins(0, 0, 0, 0);
+    rxLay->setSpacing(8);
+    rxLay->addWidget(new QLabel(text("忽略正则")));
+    rxLay->addWidget(o.ignoreRegex, 1);
+    rxLay->addWidget(presets);
+    auto* repRow = new QWidget;
+    auto* repLay = new QHBoxLayout(repRow);
+    repLay->setContentsMargins(0, 0, 0, 0);
+    repLay->setSpacing(8);
+    repLay->addWidget(new QLabel(text("文本替换")));
+    repLay->addWidget(o.replacementRules, 1);
+    tab3Lay->addWidget(SessionRulesDialog::createGroupCard(text("规则与替换"), {rxRow, repRow}, tab3));
+    dlg->addTab(text("重要度与替换"), tab3);
+
     if (exportNormalizedOut) *exportNormalizedOut = expNorm;
     if (rulePresetsOut) *rulePresetsOut = presets;
+    if (rulesDialogOut) *rulesDialogOut = dlg;
     return row;
 }
 
@@ -652,7 +703,11 @@ void applyRunningWidgetStates(bool running, const OptionControls& o, const Toolb
 }
 
 QWidget* buildMetadataPanel(QWidget* parent, QLabel* leftMeta, QLabel* rightMeta,
-                             const QString& leftPath, const QString& rightPath)
+                            const QString& leftPath, const QString& rightPath,
+                            MetaBarChips* chipsOut,
+                            const std::function<void(bool, int)>& onSelectLanguage,
+                            const std::function<void(int, const QString&)>& onSelectEncoding,
+                            const std::function<void(bool)>& onToggleEolCompare)
 {
     auto* panel = new QWidget(parent);
     panel->setObjectName(QStringLiteral("textFileInfoPanel"));
@@ -662,9 +717,124 @@ QWidget* buildMetadataPanel(QWidget* parent, QLabel* leftMeta, QLabel* rightMeta
     lay->setSpacing(12);
     leftMeta->setText(textsessioncodec::fileMetadataText(leftPath));
     rightMeta->setText(textsessioncodec::fileMetadataText(rightPath));
-    lay->addWidget(leftMeta, 1);
-    lay->addWidget(rightMeta, 1);
+
+    const auto makeSide = [&](bool rightSide, QLabel* metaLbl,
+                              QToolButton*& langBtn, QToolButton*& encBtn, QToolButton*& eolBtn) {
+        auto* side = new QWidget(panel);
+        auto* sl = new QHBoxLayout(side);
+        sl->setContentsMargins(0, 0, 0, 0);
+        sl->setSpacing(4);
+        sl->addWidget(metaLbl, 1);
+
+        const auto makeChip = [&](const QString& obj, const QString& txt, const QString& tip, bool popup) {
+            auto* b = new QToolButton(side);
+            b->setObjectName(obj);
+            b->setText(txt);
+            b->setToolTip(tip);
+            b->setAutoRaise(true);
+            b->setProperty("metaChip", true);
+            if (popup) b->setPopupMode(QToolButton::InstantPopup);
+            return b;
+        };
+        const QString pfx = rightSide ? QStringLiteral("textRight") : QStringLiteral("textLeft");
+        langBtn = makeChip(pfx + QStringLiteral("LangChip"), text("纯文本"), text("点击切换语法高亮语言"), true);
+        encBtn = makeChip(pfx + QStringLiteral("EncChip"), QStringLiteral("UTF-8"), text("点击切换当前侧解码编码"), true);
+        eolBtn = makeChip(pfx + QStringLiteral("EolChip"), QStringLiteral("LF"), text("点击切换是否比较换行符差异"), false);
+
+        auto* langMenu = new QMenu(langBtn);
+        struct LangItem { const char* label; int code; };
+        static const LangItem kLangs[] = {
+            {"自动检测", -1},
+            {"纯文本", static_cast<int>(textlexer::Language::Plain)},
+            {"C / C++", static_cast<int>(textlexer::Language::Cpp)},
+            {"Python", static_cast<int>(textlexer::Language::Python)},
+            {"JavaScript / TS", static_cast<int>(textlexer::Language::Js)},
+            {"JSON", static_cast<int>(textlexer::Language::Json)},
+            {"YAML", static_cast<int>(textlexer::Language::Yaml)},
+            {"TOML", static_cast<int>(textlexer::Language::Toml)},
+            {"XML / HTML", static_cast<int>(textlexer::Language::Xml)},
+            {"Markdown", static_cast<int>(textlexer::Language::Markdown)},
+            {"SQL", static_cast<int>(textlexer::Language::Sql)},
+            {"Shell", static_cast<int>(textlexer::Language::Shell)},
+            {"PowerShell", static_cast<int>(textlexer::Language::PowerShell)},
+            {"CMake", static_cast<int>(textlexer::Language::CMake)},
+            {"Rust", static_cast<int>(textlexer::Language::Rust)},
+            {"Go", static_cast<int>(textlexer::Language::Go)},
+            {"Java", static_cast<int>(textlexer::Language::Java)},
+            {"C#", static_cast<int>(textlexer::Language::CSharp)},
+            {"CSS", static_cast<int>(textlexer::Language::Css)}
+        };
+        for (const LangItem& li : kLangs) {
+            QAction* a = langMenu->addAction(text(li.label));
+            QObject::connect(a, &QAction::triggered, parent, [onSelectLanguage, rightSide, code = li.code]() {
+                if (onSelectLanguage) onSelectLanguage(rightSide, code);
+            });
+        }
+        langBtn->setMenu(langMenu);
+
+        auto* encMenu = new QMenu(encBtn);
+        struct EncItem { const char* label; const char* key; };
+        static const EncItem kEncs[] = {
+            {"自动检测", ""},
+            {"UTF-8", "utf-8"},
+            {"UTF-8 (BOM)", "utf-8-bom"},
+            {"GB18030 / GBK", "gb18030"},
+            {"Windows-1252", "windows-1252"},
+            {"UTF-16 LE", "utf-16le"},
+            {"UTF-16 BE", "utf-16be"}
+        };
+        const int mask = rightSide ? 2 : 1;
+        for (const EncItem& ei : kEncs) {
+            QAction* a = encMenu->addAction(text(ei.label));
+            QObject::connect(a, &QAction::triggered, parent, [onSelectEncoding, mask, k = QString::fromLatin1(ei.key)]() {
+                if (onSelectEncoding) onSelectEncoding(mask, k);
+            });
+        }
+        encBtn->setMenu(encMenu);
+
+        QObject::connect(eolBtn, &QToolButton::clicked, parent, [onToggleEolCompare, rightSide]() {
+            if (onToggleEolCompare) onToggleEolCompare(rightSide);
+        });
+
+        sl->addWidget(langBtn);
+        sl->addWidget(encBtn);
+        sl->addWidget(eolBtn);
+        return side;
+    };
+
+    MetaBarChips chips;
+    lay->addWidget(makeSide(false, leftMeta, chips.leftLang, chips.leftEnc, chips.leftEol), 1);
+    lay->addWidget(makeSide(true, rightMeta, chips.rightLang, chips.rightEnc, chips.rightEol), 1);
+    if (chipsOut) *chipsOut = chips;
     return panel;
+}
+
+void refreshMetaBarChips(const MetaBarChips& chips,
+                         const QString& leftPath, const QString& rightPath,
+                         const QString& leftLangLabel, const QString& rightLangLabel,
+                         const QString& leftEncOverride, const QString& rightEncOverride)
+{
+    const auto updateSide = [](QToolButton* langBtn, QToolButton* encBtn, QToolButton* eolBtn,
+                               const QString& path, const QString& langLabel, const QString& encOverride) {
+        const bool hasFile = !path.trimmed().isEmpty() && QFileInfo::exists(path);
+        if (langBtn) langBtn->setText(langLabel.isEmpty() ? text("纯文本") : langLabel);
+        if (encBtn) {
+            const QString enc = hasFile ? textsessioncodec::encodingTextForPath(path, encOverride)
+                                        : (encOverride.isEmpty() ? QStringLiteral("UTF-8") : encOverride.toUpper());
+            encBtn->setText(enc);
+        }
+        if (eolBtn) {
+            if (hasFile) {
+                QFile f(path);
+                const QByteArray sample = f.open(QIODevice::ReadOnly) ? f.read(4096) : QByteArray();
+                eolBtn->setText(textsessioncodec::lineEndingText(sample));
+            } else {
+                eolBtn->setText(QStringLiteral("LF"));
+            }
+        }
+    };
+    updateSide(chips.leftLang, chips.leftEnc, chips.leftEol, leftPath, leftLangLabel, leftEncOverride);
+    updateSide(chips.rightLang, chips.rightEnc, chips.rightEol, rightPath, rightLangLabel, rightEncOverride);
 }
 
 void populateEditorContextMenu(QWidget* owner, QMenu* menu, bool isRight, int blk, bool canCopySection, const QVector<int>& diffBlocks,

@@ -2,6 +2,7 @@
 
 #include "apptheme.h"
 #include "archivecomparepage_model.h"
+#include "emptystateoverlay.h"
 #include "formatutils.h"
 
 #include <QApplication>
@@ -21,6 +22,7 @@ using archivecomparepage_detail::timeText;
 void ArchiveComparePage::rebuildTreeView()
 {
     treeView_->clear();
+    if (treeEmptyOverlay_) treeEmptyOverlay_->setVisible(differences_.isEmpty());
     const bool dark = apptheme::isAppDarkPalette();
     const QColor diffBg = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
     const QColor leftBg = apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);

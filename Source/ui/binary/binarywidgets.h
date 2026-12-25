@@ -11,6 +11,7 @@
 
 class BinaryCompareRunner;
 class DiffOverviewWidget;
+class EmptyStateOverlay;
 class HexInspectorBar;
 class HexSearchBar;
 class HexViewWidget;
@@ -24,6 +25,7 @@ class QProgressBar;
 class QPushButton;
 class QToolButton;
 class QWidget;
+class SessionRulesDialog;
 
 namespace binarywidgets {
 
@@ -66,6 +68,8 @@ struct Controls {
     HexViewWidget* rightHexEdit = nullptr;
     HexSearchBar* searchBar = nullptr;
     HexInspectorBar* inspectorBar = nullptr;
+    SessionRulesDialog* rulesDialog = nullptr;
+    EmptyStateOverlay* emptyOverlay = nullptr;
 
     QAction* openLeftAction = nullptr;
     QAction* openRightAction = nullptr;

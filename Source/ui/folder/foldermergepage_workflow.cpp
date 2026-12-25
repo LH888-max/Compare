@@ -2,6 +2,7 @@
 
 #include "apptheme.h"
 #include "asynctaskhost.h"
+#include "emptystateoverlay.h"
 #include "foldercopy.h"
 #include "formatutils.h"
 #include "printbus.h"
@@ -258,6 +259,9 @@ void FolderMergePage::rebuildTable()
 {
     const bool dark = apptheme::isDark();
     table_->setRowCount(0);
+    if (emptyOverlay_) {
+        emptyOverlay_->setVisible(entries_.isEmpty());
+    }
     for (int i = 0; i < entries_.size(); ++i) {
         const foldermerge::MergeEntry& entry = entries_.at(i);
         if (!entryMatchesFilter(entry)) continue;

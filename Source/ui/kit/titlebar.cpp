@@ -109,9 +109,9 @@ protected:
             }
         } else {
             if (pressed) {
-                bg = dark_ ? QColor(255, 255, 255, 36) : QColor(0, 0, 0, 24);
+                bg = tk.borderStrong;
             } else if (hovered) {
-                bg = dark_ ? QColor(255, 255, 255, 20) : QColor(0, 0, 0, 14);
+                bg = tk.border;
             }
         }
         if (bg.alpha() > 0) {

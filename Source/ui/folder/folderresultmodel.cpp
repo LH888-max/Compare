@@ -3,8 +3,10 @@
 #include "apptheme.h"
 #include "archivecomparer.h"
 #include "folderwidgets.h"
+#include "formatregistry.h"
 #include "formatutils.h"
 #include "pairedresultview.h"
+#include "workflowid.h"
 
 #include <QApplication>
 #include <QBrush>
@@ -372,26 +374,13 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
         return spineSymbolForKind(spineKindForStatus(entry.status, effectiveAction));
     }
     if (role == Qt::DecorationRole && index.column() == 1) {
-        const int dot = entry.relativePath.lastIndexOf(QLatin1Char('.'));
         const int slash = entry.relativePath.lastIndexOf(QLatin1Char('/'));
-        const QString ext = (dot > slash && dot >= 0)
-            ? entry.relativePath.mid(dot + 1).toLower()
-            : QString();
-        if (ext == QLatin1String("png") || ext == QLatin1String("jpg")
-            || ext == QLatin1String("jpeg") || ext == QLatin1String("bmp")
-            || ext == QLatin1String("webp") || ext == QLatin1String("svg")) {
-            return apptheme::icon(apptheme::IconId::ImageCompare);
+        const QString fileName = slash >= 0 ? entry.relativePath.mid(slash + 1) : entry.relativePath;
+        const QString wf = formatregistry::classifyFileNameWorkflow(fileName);
+        if (wf == QLatin1String(workflowid::kBinary)) {
+            return apptheme::icon(apptheme::IconId::File);
         }
-        if (ext == QLatin1String("csv") || ext == QLatin1String("tsv")
-            || ext == QLatin1String("xlsx") || ext == QLatin1String("xlsm")
-            || ext == QLatin1String("ods")) {
-            return apptheme::icon(apptheme::IconId::TableCompare);
-        }
-        if (ext == QLatin1String("zip") || ext == QLatin1String("7z")
-            || ext == QLatin1String("tar") || ext == QLatin1String("gz")) {
-            return apptheme::icon(apptheme::IconId::ArchiveCompare);
-        }
-        return apptheme::icon(apptheme::IconId::File);
+        return apptheme::icon(apptheme::workflowIcon(wf));
     }
     if (role == Qt::FontRole && index.column() >= 2 && index.column() <= 5) {
         return apptheme::monoFont(9);

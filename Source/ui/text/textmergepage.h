@@ -28,6 +28,8 @@ namespace comparetask {
 class AsyncTaskHost;
 }
 class DiffOverviewWidget;
+class EmptyStateOverlay;
+class SessionRulesDialog;
 class MergeCodeEdit;
 class TextFindBar;
 class TextMergeStateController;
@@ -248,6 +250,8 @@ private:
     QSplitter* sourceSplitter_ = nullptr;
     QSplitter* contentSplitter_ = nullptr;
     DiffOverviewWidget* mergeOverview_ = nullptr;
+    SessionRulesDialog* rulesDialog_ = nullptr;
+    EmptyStateOverlay* emptyOverlay_ = nullptr;
     comparetask::AsyncTaskHost* taskHost_ = nullptr;
     comparetask::AsyncTaskHost* previewHosts_[3] = {nullptr, nullptr, nullptr};
     bool restoring_ = false;

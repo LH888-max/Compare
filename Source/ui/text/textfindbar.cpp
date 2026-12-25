@@ -2,7 +2,6 @@
 #include "apptheme.h"
 
 #include <QApplication>
-#include <QCheckBox>
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QKeySequence>
@@ -29,9 +28,9 @@ TextFindBar::TextFindBar(QWidget* parent)
       prevButton_(new QToolButton(this)),
       nextButton_(new QToolButton(this)),
       scopeCombo_(new QComboBox(this)),
-      caseCheck_(new QCheckBox(text("区分大小写"), this)),
-      wholeWordCheck_(new QCheckBox(text("整词"), this)),
-      regexCheck_(new QCheckBox(text("正则"), this)),
+      caseCheck_(new QToolButton(this)),
+      wholeWordCheck_(new QToolButton(this)),
+      regexCheck_(new QToolButton(this)),
       statusLabel_(new QLabel(this)),
       closeButton_(new QToolButton(this)),
       replaceRow_(new QWidget(this)),
@@ -74,10 +73,22 @@ TextFindBar::TextFindBar(QWidget* parent)
     scopeCombo_->addItem(text("仅右侧"), static_cast<int>(Scope::RightOnly));
     scopeCombo_->setToolTip(text("选择在当前焦点窗格、左右双侧或指定单侧查找"));
 
-    caseCheck_->setObjectName(QStringLiteral("textFindCase"));
-    wholeWordCheck_->setObjectName(QStringLiteral("textFindWholeWord"));
-    wholeWordCheck_->setToolTip(text("仅匹配完整单词边界"));
-    regexCheck_->setObjectName(QStringLiteral("textFindRegex"));
+    const auto initPill = [](QToolButton* btn, const QString& objName, const QString& glyph,
+                             const QString& tip, const QString& acc) {
+        btn->setObjectName(objName);
+        btn->setText(glyph);
+        btn->setCheckable(true);
+        btn->setAutoRaise(true);
+        btn->setProperty("findOptionPill", true);
+        btn->setToolTip(tip);
+        btn->setAccessibleName(acc);
+    };
+    initPill(caseCheck_, QStringLiteral("textFindCase"), QStringLiteral("Aa"),
+             text("区分大小写"), text("区分大小写"));
+    initPill(wholeWordCheck_, QStringLiteral("textFindWholeWord"), QStringLiteral("\\b"),
+             text("整词匹配（仅匹配完整单词边界）"), text("整词"));
+    initPill(regexCheck_, QStringLiteral("textFindRegex"), QStringLiteral(".*"),
+             text("使用正则表达式"), text("正则"));
     statusLabel_->setObjectName(QStringLiteral("textFindStatus"));
 
     closeButton_->setObjectName(QStringLiteral("textFindCloseButton"));
@@ -131,9 +142,9 @@ TextFindBar::TextFindBar(QWidget* parent)
     connect(nextButton_, &QToolButton::clicked, this, [this]() { emit findRequested(false); });
     connect(scopeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this](int) { emit criteriaChanged(); });
-    connect(caseCheck_, &QCheckBox::toggled, this, [this](bool) { emit criteriaChanged(); });
-    connect(wholeWordCheck_, &QCheckBox::toggled, this, [this](bool) { emit criteriaChanged(); });
-    connect(regexCheck_, &QCheckBox::toggled, this, [this](bool) { emit criteriaChanged(); });
+    connect(caseCheck_, &QToolButton::toggled, this, [this](bool) { emit criteriaChanged(); });
+    connect(wholeWordCheck_, &QToolButton::toggled, this, [this](bool) { emit criteriaChanged(); });
+    connect(regexCheck_, &QToolButton::toggled, this, [this](bool) { emit criteriaChanged(); });
     connect(replaceOneButton_, &QPushButton::clicked, this, [this]() { emit replaceRequested(false); });
     connect(replaceAllButton_, &QPushButton::clicked, this, [this]() { emit replaceRequested(true); });
     connect(replaceEdit_, &QLineEdit::returnPressed, this, [this]() { emit replaceRequested(false); });

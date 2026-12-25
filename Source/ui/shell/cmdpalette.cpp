@@ -187,7 +187,7 @@ CmdPalette::CmdPalette(QWidget* parent)
     auto* shadow = new QGraphicsDropShadowEffect(card);
     shadow->setBlurRadius(28);
     shadow->setOffset(0, 8);
-    shadow->setColor(QColor(0, 0, 0, dark ? 128 : 54));
+    shadow->setColor(tk.shadow);
     card->setGraphicsEffect(shadow);
 
     auto* cardLayout = new QVBoxLayout(card);

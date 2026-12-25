@@ -13,7 +13,7 @@ TableOverviewBar::TableOverviewBar(QWidget* parent)
     setToolTip(QStringLiteral("表格差异概览：点击可跳转到对应行"));
     setCursor(Qt::PointingHandCursor);
     setProperty("bfcThemeAware", true);
-    setFixedHeight(12);
+    setFixedHeight(15);
 }
 
 void TableOverviewBar::setRows(int totalRows, const QVector<int>& diffRows)

@@ -9,8 +9,10 @@
 #include <QJsonObject>
 #include <optional>
 
+class EmptyStateOverlay;
 class QAction;
 class QCheckBox;
+class SessionRulesDialog;
 class QComboBox;
 class QLineEdit;
 class QLabel;
@@ -175,6 +177,8 @@ private:
     QComboBox* filterCombo_ = nullptr;
     QLineEdit* filterEdit_ = nullptr;
     QToolButton* rulesToggleButton_ = nullptr;
+    SessionRulesDialog* rulesDialog_ = nullptr;
+    EmptyStateOverlay* emptyOverlay_ = nullptr;
     QLineEdit* includeEdit_ = nullptr;
     QLineEdit* excludeEdit_ = nullptr;
     QCheckBox* hiddenCheck_ = nullptr;

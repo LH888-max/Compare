@@ -4,13 +4,16 @@
 #include "archiveextract.h"
 #include "archivereport.h"
 #include "asynctaskhost.h"
+#include "emptystateoverlay.h"
 #include "formatregistry.h"
 #include "formatutils.h"
 #include "pairedresultview.h"
 #include "printbus.h"
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
+#include "sessionrulesdialog.h"
 #include "smoothscroll.h"
+#include "toggleswitch.h"
 #include "workflowux.h"
 
 #include <QAbstractTableModel>
@@ -76,7 +79,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
       quickFilterEdit_(new QLineEdit(this)),
       leftButton_(new QPushButton(text("浏览..."), this)),
       rightButton_(new QPushButton(text("浏览..."), this)),
-      timestampsCheck_(new QCheckBox(text("同时比较压缩包时间戳"), this)),
+      timestampsCheck_(new ToggleSwitch(text("同时比较压缩包时间戳"), this)),
       startButton_(new QPushButton(text("重新比较"), this)),
       cancelButton_(new QPushButton(text("取消"), this)),
       exportButton_(new QPushButton(text("导出 JSON"), this)),
@@ -267,11 +270,12 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     filterSeg->setButtons({allButton_, differencesButton_, sameButton_});
     controls->addWidget(filterSeg);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
+    controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(treeViewButton_, ResponsiveCommandBar::WideOnly, text("树形"));
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     pairedResults_->attachNav(controls);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
-    controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
     controls->addButton(extractLeftButton_, ResponsiveCommandBar::WideOnly);
@@ -281,16 +285,18 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
 
-    timestampsCheck_->setVisible(false);
     filterCombo_->setVisible(false);
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
-    QHBoxLayout* sessionAdvancedLayout = new QHBoxLayout(sessionAdvancedRow);
-    sessionAdvancedLayout->setContentsMargins(0, 0, 0, 0);
-    sessionAdvancedLayout->setSpacing(6);
-    sessionAdvancedLayout->addWidget(timestampsCheck_);
-    sessionAdvancedLayout->addStretch(1);
     sessionAdvancedRow->setVisible(false);
+
+    rulesDialog_ = new SessionRulesDialog(text("压缩包比较规则"), this);
+    rulesDialog_->setObjectName(QStringLiteral("archiveRulesDialog"));
+    auto* archRulesTab = new QWidget(rulesDialog_);
+    auto* archRulesLay = new QVBoxLayout(archRulesTab);
+    archRulesLay->setContentsMargins(0, 0, 0, 0);
+    archRulesLay->addWidget(SessionRulesDialog::createGroupCard(text("条目比对选项"), {timestampsCheck_}, archRulesTab));
+    rulesDialog_->addTab(text("归档规则"), archRulesTab);
     const int archCrcW = qMax(96, archMonoFm.horizontalAdvance(QStringLiteral("0xFFFFFFFF")) + 18);
     const int archSingleMethodW = qMax(78, archFm.horizontalAdvance(text("Deflate")) + 18);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
@@ -438,12 +444,21 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
             quickFilterEdit_->selectAll();
         }
     });
-    connect(advancedButton_, &QToolButton::toggled, this,
-            [this, sessionAdvancedRow](bool checked) {
-        sessionAdvancedRow->setVisible(checked);
-        timestampsCheck_->setVisible(checked);
+    connect(advancedButton_, &QToolButton::toggled, this, [this](bool checked) {
         workflowux::setDisclosureButton(advancedButton_, checked);
+        if (!rulesDialog_) return;
+        if (checked) rulesDialog_->openRules();
+        else if (rulesDialog_->isVisible()) rulesDialog_->reject();
     });
+    connect(rulesDialog_, &QDialog::finished, this, [this](int) {
+        if (advancedButton_ && advancedButton_->isChecked()) advancedButton_->setChecked(false);
+    });
+    treeEmptyOverlay_ = new EmptyStateOverlay(treeView_->viewport());
+    treeEmptyOverlay_->setIcon(apptheme::IconId::ArchiveCompare);
+    treeEmptyOverlay_->setTitle(text("开始压缩包比较"));
+    treeEmptyOverlay_->setDescription(text("拖入两个 ZIP / TAR / GZ / 7z / RAR 压缩包，按树形目录或平铺清单对比条目与 CRC"));
+    treeEmptyOverlay_->setAction(text("选择左侧压缩包"), [this]() { browseLeft(); });
+    treeEmptyOverlay_->attachTo(treeView_->viewport());
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
     workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView(), treeView_});
     workflowux::configureExport(exportButton_, text("本次成功比较的全部压缩包条目，不受显示筛选影响"));

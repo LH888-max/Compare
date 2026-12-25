@@ -33,6 +33,7 @@ class QSpinBox;
 class QTableView;
 class QTimer;
 class QToolButton;
+class SessionRulesDialog;
 
 namespace comparetask {
 class AsyncTaskHost;
@@ -265,6 +266,7 @@ private:
     QPlainTextEdit* logView_ = nullptr;
     QToolButton* advancedButton_ = nullptr;
     QWidget* advancedWidget_ = nullptr;
+    SessionRulesDialog* rulesDialog_ = nullptr;
     FolderBreadcrumbBar* breadcrumbBar_ = nullptr;
     FolderStatusSpine* statusSpine_ = nullptr;
     PairedResultView* pairedResults_ = nullptr;

@@ -26,6 +26,7 @@
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSpinBox>
+#include <QTabBar>
 #include <QTableView>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -309,10 +310,18 @@ int main(int argc, char* argv[])
     }
     advanced->click();
     QApplication::processEvents();
-    if (!require(advancedOptions->isVisible() && maxDifferences->isVisible(),
+    auto* rulesTabBar = dialog.findChild<QTabBar*>(QStringLiteral("sessionRulesTabs"));
+    if (!require(advancedOptions->isVisible() && rulesTabBar != nullptr && rulesTabBar->count() == 3,
+                 "table comparison rules dialog should open with 3 structured tabs")) {
+        return 1;
+    }
+    rulesTabBar->setCurrentIndex(1);
+    QApplication::processEvents();
+    if (!require(maxDifferences->isVisible(),
                  "table retention and early-stop controls should remain available in comparison rules")) {
         return 1;
     }
+    rulesTabBar->setCurrentIndex(0);
     advanced->click();
     QApplication::processEvents();
     if (!require(!advancedOptions->isVisible(),

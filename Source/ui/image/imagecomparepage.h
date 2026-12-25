@@ -13,7 +13,9 @@
 #include <QWidget>
 #include <optional>
 
+class EmptyStateOverlay;
 class ImageBlendCanvas;
+class SessionRulesDialog;
 class ImageFlickerController;
 class ImageMetadataPanel;
 class QAction;
@@ -194,6 +196,8 @@ private:
     QAction* saveDifferenceAction_ = nullptr;
     QAction* printPreviewAction_ = nullptr;
     QAction* exportPdfAction_ = nullptr;
+    SessionRulesDialog* rulesDialog_ = nullptr;
+    EmptyStateOverlay* emptyOverlay_ = nullptr;
     QString comparedLeftPath_;
     QString comparedRightPath_;
     imagecompare::ImageMetadata leftMetadata_;

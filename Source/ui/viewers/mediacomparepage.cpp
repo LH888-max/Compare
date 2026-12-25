@@ -1,4 +1,5 @@
 #include "mediacomparepage.h"
+#include "apptheme.h"
 #include "mediacomparepage_model.h"
 
 #include "asynctaskhost.h"
@@ -157,6 +158,19 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     paths->setColumnStretch(4, 1);
     QWidget* pathsWidget = new QWidget(this);
     pathsWidget->setLayout(paths);
+
+    allButton_->setIcon(apptheme::icon(apptheme::IconId::FilterAll));
+    differencesButton_->setIcon(apptheme::icon(apptheme::IconId::FilterDiff));
+    coverButton_->setIcon(apptheme::icon(apptheme::IconId::ImageCompare));
+    swapButton_->setIcon(apptheme::icon(apptheme::IconId::Swap));
+    startButton_->setIcon(apptheme::icon(apptheme::IconId::Reload));
+    cancelButton_->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+    exportButton_->setIcon(apptheme::icon(apptheme::IconId::Save));
+    for (QToolButton* tb : {allButton_, differencesButton_, coverButton_, swapButton_}) {
+        tb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        tb->setIconSize(QSize(14, 14));
+    }
+    for (QPushButton* pb : {startButton_, cancelButton_, exportButton_}) pb->setIconSize(QSize(14, 14));
 
     ResponsiveCommandBar* controls = new ResponsiveCommandBar(
         QStringLiteral("mediaCommandBar"), this);

@@ -1724,7 +1724,7 @@ void WindowTests::readonlyLifecycle()
     QVERIFY(sendDrop(imgLeft, {pngA}));
     QCOMPARE(imagePage->inputPath(false), pngA);
     QVERIFY(imagePage->inputPath(true).isEmpty());
-    QVERIFY(!tabs->tabText(tabs->currentIndex()).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(tabs->currentIndex()).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     QVERIFY(sendDrop(imgRight, {pngB}));
     QCOMPARE(imagePage->inputPath(true), pngB);
     QTRY_VERIFY_WITH_TIMEOUT(!imagePage->busy() && imgStatus->text().contains(QStringLiteral("图像比较完成")), 5000);
@@ -1926,7 +1926,7 @@ void WindowTests::mergeLifecycle()
     QCOMPARE(mergePage->inputPath(1), leftTxt);
     QCOMPARE(mergePage->inputPath(0), baseTxt);
     QCOMPARE(mergePage->inputPath(2), rightTxt);
-    QVERIFY(!tabs->tabText(tabs->currentIndex()).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(tabs->currentIndex()).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     QTRY_VERIFY_WITH_TIMEOUT(!mergePage->busy(), 5000);
     QVERIFY(sendDrop(mergeOutput, {leftDir}));
     QVERIFY2(mergeStatus->text().contains(QStringLiteral("文本文件")), qPrintable(mergeStatus->text()));

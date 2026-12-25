@@ -2,10 +2,13 @@
 
 #include "apptheme.h"
 #include "asynctaskhost.h"
+#include "emptystateoverlay.h"
 #include "foldercopy.h"
 #include "formatregistry.h"
 #include "printbus.h"
 #include "responsivecommandbar.h"
+#include "sessionrulesdialog.h"
+#include "toggleswitch.h"
 #include "workflowux.h"
 
 #include <QAction>
@@ -115,7 +118,7 @@ FolderMergePage::FolderMergePage(const QString& basePath,
       rulesToggleButton_(new QToolButton(this)),
       includeEdit_(new QLineEdit(text("*"), this)),
       excludeEdit_(new QLineEdit(this)),
-      hiddenCheck_(new QCheckBox(text("包含隐藏文件"), this)),
+      hiddenCheck_(new ToggleSwitch(text("包含隐藏文件"), this)),
       summaryLabel_(nullptr),
       progressBar_(nullptr),
       table_(new QTableWidget(this)),
@@ -222,24 +225,47 @@ FolderMergePage::FolderMergePage(const QString& basePath,
 
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
-    auto* advGrid = new QGridLayout(sessionAdvancedRow);
-    advGrid->setContentsMargins(6, 4, 6, 4);
-    advGrid->setHorizontalSpacing(6);
-    advGrid->setVerticalSpacing(4);
-    advGrid->addWidget(new QLabel(text("包含规则"), sessionAdvancedRow), 0, 0);
-    advGrid->addWidget(includeEdit_, 0, 1);
-    advGrid->addWidget(new QLabel(text("排除规则"), sessionAdvancedRow), 0, 2);
-    advGrid->addWidget(excludeEdit_, 0, 3);
-    advGrid->addWidget(hiddenCheck_, 0, 4);
-    advGrid->setColumnStretch(1, 1);
-    advGrid->setColumnStretch(3, 1);
     sessionAdvancedRow->setVisible(false);
-    connect(rulesToggleButton_, &QToolButton::toggled, this, [this, sessionAdvancedRow](bool checked) {
-        sessionAdvancedRow->setVisible(checked);
+
+    auto* rulesTab = new QWidget(this);
+    auto* rulesTabLay = new QVBoxLayout(rulesTab);
+    rulesTabLay->setContentsMargins(0, 0, 0, 0);
+    rulesTabLay->setSpacing(10);
+    auto* incRow = new QWidget;
+    auto* incLay = new QHBoxLayout(incRow);
+    incLay->setContentsMargins(0, 0, 0, 0);
+    incLay->addWidget(new QLabel(text("包含规则")));
+    incLay->addWidget(includeEdit_, 1);
+    auto* excRow = new QWidget;
+    auto* excLay = new QHBoxLayout(excRow);
+    excLay->setContentsMargins(0, 0, 0, 0);
+    excLay->addWidget(new QLabel(text("排除规则")));
+    excLay->addWidget(excludeEdit_, 1);
+    rulesTabLay->addWidget(SessionRulesDialog::createGroupCard(text("名称与隐藏过滤"), {
+        incRow, excRow, hiddenCheck_
+    }, rulesTab));
+    rulesDialog_ = new SessionRulesDialog(text("三方文件夹合并规则"), this);
+    rulesDialog_->setObjectName(QStringLiteral("folderMergeRulesDialog"));
+    rulesDialog_->addTab(text("过滤规则"), rulesTab);
+    connect(rulesToggleButton_, &QToolButton::toggled, this, [this](bool checked) {
         workflowux::setDisclosureButton(rulesToggleButton_, checked);
+        if (!rulesDialog_) return;
+        if (checked) rulesDialog_->openRules();
+        else if (rulesDialog_->isVisible()) rulesDialog_->reject();
+    });
+    connect(rulesDialog_, &QDialog::finished, this, [this](int) {
+        if (rulesToggleButton_ && rulesToggleButton_->isChecked()) {
+            rulesToggleButton_->setChecked(false);
+        }
     });
 
     table_->setColumnCount(9);
+    emptyOverlay_ = new EmptyStateOverlay(table_->viewport());
+    emptyOverlay_->setIcon(apptheme::IconId::FolderMerge);
+    emptyOverlay_->setTitle(text("开始三方文件夹合并"));
+    emptyOverlay_->setDescription(text("拖入左侧、基准与右侧文件夹，分析目录差异并选择保留策略后安全合并输出"));
+    emptyOverlay_->setAction(text("选择左侧文件夹"), [this]() { browseLeft(); });
+    emptyOverlay_->attachTo(table_->viewport());
     table_->setHorizontalHeaderLabels({
         text("相对路径"), text("三方状态"), text("采用选择"),
         text("左侧大小"), text("基准大小"), text("右侧大小"),
@@ -624,13 +650,20 @@ void FolderMergePage::setDropStatus(const QString& message)
 
 std::optional<int> FolderMergePage::dropSlot(const QPoint& globalPos) const
 {
-    const QWidget* hit = childAt(mapFromGlobal(globalPos));
+    const QPoint local = mapFromGlobal(globalPos);
+    const QWidget* hit = childAt(local);
     if (!hit) return std::nullopt;
     const QList<QPair<int, const QWidget*>> edits = {
         {0, leftEdit_}, {1, baseEdit_}, {2, rightEdit_}, {3, outputEdit_}
     };
     for (const auto& entry : edits) {
         if (entry.second == hit || entry.second->isAncestorOf(hit)) return entry.first;
+    }
+    if (table_ && (table_ == hit || table_->isAncestorOf(hit))) {
+        const int third = qMax(1, width() / 3);
+        if (local.x() < third) return 0;
+        if (local.x() < third * 2) return 1;
+        return 2;
     }
     return std::nullopt;
 }

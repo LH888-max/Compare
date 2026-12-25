@@ -14,7 +14,10 @@
 
 #include "apptheme.h"
 #include "diffoverviewwidget.h"
+#include "emptystateoverlay.h"
 #include "responsivecommandbar.h"
+#include "sessionrulesdialog.h"
+#include "toggleswitch.h"
 #include "workflowux.h"
 
 #include <QAction>
@@ -66,12 +69,12 @@ TextComparePage::TextComparePage(const QString& leftPath,
       leftButton_(new QPushButton(text("浏览..."), this)), rightButton_(new QPushButton(text("浏览..."), this)),
       cancelButton_(new QPushButton(text("取消"), this)), exportButton_(new QPushButton(text("导出报告"), this)),
       editButton_(new QPushButton(text("主窗格编辑"), this)), differenceListButton_(new QPushButton(text("显示差异列表"), this)),
-      ignoreWhitespaceCheck_(new QCheckBox(text("忽略空白差异"), this)), ignoreLeadWsCheck_(new QCheckBox(text("行首空白"), this)),
-      ignoreInnerWsCheck_(new QCheckBox(text("行中空白"), this)), ignoreTrailWsCheck_(new QCheckBox(text("行尾空白"), this)),
-      ignoreCaseCheck_(new QCheckBox(text("忽略大小写"), this)), compareEolCheck_(new QCheckBox(text("比较换行"), this)),
-      ignoreCommentsCheck_(new QCheckBox(text("忽略注释"), this)), orphansImportantCheck_(new QCheckBox(text("孤立行重要"), this)),
-      detectMovedCheck_(new QCheckBox(text("检测移动块"), this)), closenessCheck_(new QCheckBox(text("接近匹配"), this)),
-      neverAlignCheck_(new QCheckBox(text("绝不对齐差异行"), this)), stopAtMaxCheck_(new QCheckBox(text("达到保留上限后提前停止"), this)),
+      ignoreWhitespaceCheck_(new ToggleSwitch(text("忽略空白差异"), this)), ignoreLeadWsCheck_(new ToggleSwitch(text("行首空白"), this)),
+      ignoreInnerWsCheck_(new ToggleSwitch(text("行中空白"), this)), ignoreTrailWsCheck_(new ToggleSwitch(text("行尾空白"), this)),
+      ignoreCaseCheck_(new ToggleSwitch(text("忽略大小写"), this)), compareEolCheck_(new ToggleSwitch(text("比较换行"), this)),
+      ignoreCommentsCheck_(new ToggleSwitch(text("忽略注释"), this)), orphansImportantCheck_(new ToggleSwitch(text("孤立行重要"), this)),
+      detectMovedCheck_(new ToggleSwitch(text("检测移动块"), this)), closenessCheck_(new ToggleSwitch(text("接近匹配"), this)),
+      neverAlignCheck_(new ToggleSwitch(text("绝不对齐差异行"), this)), stopAtMaxCheck_(new ToggleSwitch(text("达到保留上限后提前停止"), this)),
       ignoreRegexEdit_(new QLineEdit(this)), replacementRulesEdit_(new QLineEdit(this)),
       skewSpin_(new QSpinBox(this)), maxDifferencesSpin_(new QSpinBox(this)),
       titleBar_(new TextTitle(this)), advancedWidget_(new QWidget(this)),
@@ -172,7 +175,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
     auto* controls = textcomparewidgets::buildCommandBar(this, tbBtns, &fileInfoButton_, embeddedMode);
     QWidget::setTabOrder(rightButton_, startButton_);
     QWidget* sessionAdvancedRow = textcomparewidgets::buildAdvancedPanel(
-        this, advancedWidget_, optControls, &exportNormalizedButton_, &rulePresetsButton_);
+        this, advancedWidget_, optControls, &exportNormalizedButton_, &rulePresetsButton_, &rulesDialog_);
     connect(exportNormalizedButton_, &QPushButton::clicked, this, &TextComparePage::promptExportNormalized);
 
     TextVisualWidgets vw;
@@ -203,6 +206,12 @@ TextComparePage::TextComparePage(const QString& leftPath,
     gutter_->setResetSplitHandler(syncPathStretch);
     auto* mcLay = new QHBoxLayout(mainContent); mcLay->setContentsMargins(0, 0, 0, 0); mcLay->setSpacing(0);
     mcLay->addWidget(overview_); mcLay->addSpacing(1); mcLay->addWidget(paneSplitter, 1);
+    emptyOverlay_ = new EmptyStateOverlay(mainContent);
+    emptyOverlay_->setIcon(apptheme::IconId::TextCompare);
+    emptyOverlay_->setTitle(text("开始文本比较"));
+    emptyOverlay_->setDescription(text("拖入两个文本或代码文件，或点击下方按钮选择文件开始逐行与字符级对比"));
+    emptyOverlay_->setAction(text("选择左侧文件"), [this]() { browseLeft(); });
+    emptyOverlay_->attachTo(mainContent);
 
     auto* contentSplitter = new QSplitter(Qt::Vertical, this); contentSplitter->setObjectName(QStringLiteral("textContentSplitter"));
     contentSplitter->setChildrenCollapsible(false);
@@ -236,7 +245,22 @@ TextComparePage::TextComparePage(const QString& leftPath,
 
     auto* topArea = new workflowux::CompareShellHeader(controls, pathContent, this);
     topArea->setProperty("sessionSection", QStringLiteral("header"));
-    auto* metadataPanel = textcomparewidgets::buildMetadataPanel(topArea, leftMetadataLabel_, rightMetadataLabel_, leftPath, rightPath);
+    auto* metadataPanel = textcomparewidgets::buildMetadataPanel(
+        topArea, leftMetadataLabel_, rightMetadataLabel_, leftPath, rightPath, &metaChips_,
+        [this](bool rightSide, int langCode) {
+            if (!visual_) return;
+            const bool prev = edit_->applyingInlineDocument();
+            edit_->setApplyingInlineDocument(true);
+            visual_->setSyntaxLanguageOverride(
+                rightSide,
+                langCode < 0 ? std::nullopt : std::optional<textlexer::Language>(static_cast<textlexer::Language>(langCode)));
+            edit_->setApplyingInlineDocument(prev);
+            refreshEncodingLabels();
+        },
+        [this](int mask, const QString& key) { setEncodingOverride(mask, key); },
+        [this](bool) {
+            if (compareEolCheck_) compareEolCheck_->setChecked(!compareEolCheck_->isChecked());
+        });
     topArea->addExtension(metadataPanel); topArea->addExtension(sessionAdvancedRow);
     structuredBadgeLabel_ = new QLabel(this); structuredBadgeLabel_->setObjectName(QStringLiteral("textStructuredBadge")); structuredBadgeLabel_->setProperty("statusPill", true); structuredBadgeLabel_->hide();
     sessionStatusBar->addIndicator(statusIconLabel_, true); sessionStatusBar->addIndicator(comparisonStateLabel_);
@@ -251,7 +275,6 @@ TextComparePage::TextComparePage(const QString& leftPath,
     auto setTopHeight = [this, topArea, metadataPanel, controls, menuBarH, tbH, embeddedMode]() {
         if (embeddedMode) return;
         int bh = !metadataPanel->isHidden() ? 128 : 110;
-        if (!advancedWidget_->isHidden()) bh += qMax(54, advancedWidget_->sizeHint().height()) + 4;
         topArea->setFixedHeight(bh - menuBarH - 2 - (controls->isHidden() ? tbH : 0));
     };
     if (embeddedMode) { menuBar_->hide(); titleBar_->hide(); topArea->setMinimumHeight(0); topArea->setMaximumHeight(QWIDGETSIZE_MAX); topArea->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum); }
@@ -405,7 +428,23 @@ TextComparePage::TextComparePage(const QString& leftPath,
         } else { refreshEncodingLabels(); if (comparisonAvailable_) startCompare(); }
     });
     connect(differenceListButton_, &QPushButton::toggled, this, [this](bool vis) { table_->setVisible(vis); differenceListButton_->setText(vis ? text("隐藏差异列表") : text("显示差异列表")); });
-    connect(advancedButton_, &QToolButton::toggled, this, [this, setTopHeight](bool vis) { advancedWidget_->setVisible(vis); if (QWidget* pr = advancedWidget_->parentWidget()) pr->setVisible(vis); setTopHeight(); });
+    connect(advancedButton_, &QToolButton::toggled, this, [this](bool vis) {
+        if (!rulesDialog_) return;
+        if (vis) rulesDialog_->openRules();
+        else if (rulesDialog_->isVisible()) rulesDialog_->reject();
+    });
+    if (rulesDialog_) {
+        connect(rulesDialog_, &QDialog::finished, this, [this](int) {
+            if (advancedButton_ && advancedButton_->isChecked()) {
+                QSignalBlocker b(advancedButton_);
+                advancedButton_->setChecked(false);
+            }
+        });
+        rulesDialog_->setApplyHandler([this]() {
+            emit sessionStateChanged();
+            recompareIfReady();
+        });
+    }
     for (QComboBox* c : {leftEdit_, rightEdit_}) {
         const QString key = (c == leftEdit_) ? QStringLiteral("text/leftPathHistory") : QStringLiteral("text/rightPathHistory");
         connect(c->lineEdit(), &QLineEdit::editingFinished, this, [this, c, key]() { textsessioncodec::rememberPath(c, pathText(c), key); if (c == leftEdit_) updateWindowTitle(); refreshEncodingLabels(); });
@@ -697,6 +736,12 @@ void TextComparePage::setRunning(bool running)
         acts_.rulePresets, rulePresetsButton_, encodingButton_, overview_, progressBar_);
     structured_->updateUi(structuredBadgeLabel_, exportNormalizedButton_, acts_.exportNormalized, running);
     setInlineDirty(); updateCopyActions(); syncBookmarks(); syncAlign();
+    if (emptyOverlay_) {
+        const bool isEmpty = !running && !comparisonAvailable_ && !previewDocumentsLoaded_
+            && !edit_->inlineEditing()
+            && leftPreview_->document()->isEmpty() && rightPreview_->document()->isEmpty();
+        emptyOverlay_->setVisible(isEmpty);
+    }
     if (wasEn != (acts_.recompare && acts_.recompare->isEnabled())) emit recompareAvailabilityChanged();
 }
 

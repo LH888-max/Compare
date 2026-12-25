@@ -279,6 +279,16 @@ void FormatRegistryTests::portableIniAndFormatUtils()
     settingsstore::setPortableConfigPath(QString());
     QVERIFY(!settingsstore::isPortableMode());
     QVERIFY(formatregistry::isEnabled(QStringLiteral("media")));
+
+    // v7.9.0: zero-disk-I/O single-source filename workflow classification for folder list icons
+    QCOMPARE(formatregistry::classifyFileNameWorkflow(QStringLiteral("main.cpp")), QStringLiteral("text"));
+    QCOMPARE(formatregistry::classifyFileNameWorkflow(QStringLiteral("sales.csv")), QStringLiteral("table"));
+    QCOMPARE(formatregistry::classifyFileNameWorkflow(QStringLiteral("photo.png")), QStringLiteral("image"));
+    QCOMPARE(formatregistry::classifyFileNameWorkflow(QStringLiteral("bundle.zip")), QStringLiteral("archive"));
+    QCOMPARE(formatregistry::classifyFileNameWorkflow(QStringLiteral("app.exe")), QStringLiteral("executable"));
+    QCOMPARE(formatregistry::classifyFileNameWorkflow(QStringLiteral("track.mp3")), QStringLiteral("media"));
+    QCOMPARE(formatregistry::classifyFileNameWorkflow(QStringLiteral("settings.reg")), QStringLiteral("registry"));
+    QCOMPARE(formatregistry::classifyFileNameWorkflow(QStringLiteral("raw.bin")), QStringLiteral("binary"));
 }
 
 QTEST_APPLESS_MAIN(FormatRegistryTests)

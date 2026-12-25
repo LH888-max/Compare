@@ -7,6 +7,7 @@
 
 #include <memory>
 
+class EmptyStateOverlay;
 class QFrame;
 class QLabel;
 class QSplitter;
@@ -107,6 +108,7 @@ private:
     QFrame* errorBanner_;
     QLabel* errorBannerLabel_;
     TableOverviewBar* overviewBar_ = nullptr;
+    EmptyStateOverlay* emptyOverlay_ = nullptr;
     QSplitter* splitter_;
     QTableView* leftView_;
     QTableView* rightView_;

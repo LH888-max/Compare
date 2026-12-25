@@ -593,6 +593,20 @@ Tokens tokens(bool dark)
         tk.dangerText = QColor(QStringLiteral("#FF6961"));
         tk.warning = QColor(QStringLiteral("#FF9F0A"));
         tk.success = QColor(QStringLiteral("#30D158"));
+        tk.hoverSurface = QColor(QStringLiteral("#48484A"));
+        tk.pressedSurface = QColor(QStringLiteral("#545458"));
+        tk.altRow = QColor(QStringLiteral("#303033"));
+        tk.accentText = QColor(QStringLiteral("#64B5FF"));
+        tk.dangerBg = QColor(QStringLiteral("#3D2020"));
+        tk.dangerHover = QColor(QStringLiteral("#4D2727"));
+        tk.dangerPressed = QColor(QStringLiteral("#5C2E2E"));
+        tk.dangerBorder = QColor(255, 69, 58, 128);
+        tk.warningBg = QColor(QStringLiteral("#3D301D"));
+        tk.warningBorder = QColor(255, 159, 10, 128);
+        tk.successBg = QColor(QStringLiteral("#1F3826"));
+        tk.successBorder = QColor(48, 209, 88, 120);
+        tk.controlTrack = QColor(255, 255, 255, 48);
+        tk.shadow = QColor(0, 0, 0, 112);
     } else {
         tk.canvas = QColor(QStringLiteral("#F5F5F7"));
         tk.sidebar = QColor(QStringLiteral("#F1F1F4"));
@@ -625,6 +639,20 @@ Tokens tokens(bool dark)
         tk.dangerText = QColor(QStringLiteral("#D70015"));
         tk.warning = QColor(QStringLiteral("#FF9500"));
         tk.success = QColor(QStringLiteral("#34C759"));
+        tk.hoverSurface = QColor(QStringLiteral("#ECECF1"));
+        tk.pressedSurface = QColor(QStringLiteral("#E2E2E8"));
+        tk.altRow = QColor(QStringLiteral("#F9F9FB"));
+        tk.accentText = tk.accentFill;
+        tk.dangerBg = QColor(QStringLiteral("#FFF5F5"));
+        tk.dangerHover = QColor(QStringLiteral("#FFE8E8"));
+        tk.dangerPressed = QColor(QStringLiteral("#FFD6D6"));
+        tk.dangerBorder = QColor(255, 59, 48, 96);
+        tk.warningBg = QColor(QStringLiteral("#FFF8EB"));
+        tk.warningBorder = QColor(255, 149, 0, 102);
+        tk.successBg = QColor(QStringLiteral("#F0FBF3"));
+        tk.successBorder = QColor(52, 199, 89, 96);
+        tk.controlTrack = QColor(120, 120, 128, 56);
+        tk.shadow = QColor(0, 0, 0, 42);
     }
     c.tkCache[slot] = tk;
     c.tokensValid[slot] = true;
@@ -890,6 +918,40 @@ void resetCustomShortcuts()
     QSettings s = settingsstore::open();
     s.remove(QStringLiteral("shortcuts"));
     s.sync();
+}
+
+QPair<QColor, QColor> checkerboardColors(bool dark)
+{
+    const Tokens tk = tokens(dark);
+    return dark ? qMakePair(tk.elevated, tk.surface) : qMakePair(tk.surface, tk.sunken);
+}
+
+QPair<QColor, QColor> regionHighlightColors(bool dark, bool selected)
+{
+    const Tokens tk = tokens(dark);
+    const QColor base = selected ? tk.warning.lighter(dark ? 125 : 118) : tk.warning;
+    QColor fill = base;
+    fill.setAlpha(selected ? 48 : 24);
+    QColor stroke = base;
+    stroke.setAlpha(selected ? 240 : 190);
+    return qMakePair(fill, stroke);
+}
+
+IconId workflowIcon(const QString& workflowId)
+{
+    const QString id = workflowId.trimmed().toLower();
+    if (id == QLatin1String(workflowid::kFolder)) return IconId::FolderCompare;
+    if (id == QLatin1String(workflowid::kText)) return IconId::TextCompare;
+    if (id == QLatin1String(workflowid::kTextMerge)) return IconId::TextMerge;
+    if (id == QLatin1String(workflowid::kFolderMerge)) return IconId::FolderMerge;
+    if (id == QLatin1String(workflowid::kTable)) return IconId::TableCompare;
+    if (id == QLatin1String(workflowid::kBinary)) return IconId::Binary;
+    if (id == QLatin1String(workflowid::kImage)) return IconId::ImageCompare;
+    if (id == QLatin1String(workflowid::kArchive)) return IconId::ArchiveCompare;
+    if (id == QLatin1String(workflowid::kExecutable)) return IconId::ExecutableCompare;
+    if (id == QLatin1String(workflowid::kMedia)) return IconId::MediaCompare;
+    if (id == QLatin1String(workflowid::kRegistry)) return IconId::RegistryCompare;
+    return IconId::File;
 }
 
 void invalidateCaches()

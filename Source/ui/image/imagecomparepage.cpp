@@ -3,12 +3,14 @@
 
 #include "apptheme.h"
 #include "colorswatchwidget.h"
+#include "emptystateoverlay.h"
 #include "formatregistry.h"
 #include "imageblendcanvas.h"
 #include "imageflickercontroller.h"
 #include "imagemetadatapanel.h"
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
+#include "sessionrulesdialog.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
 
@@ -72,7 +74,7 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
       leftButton_(new QPushButton(text("浏览..."), this)),
       rightButton_(new QPushButton(text("浏览..."), this)),
       toleranceSpin_(new QSpinBox(this)),
-      alphaCheck_(new QCheckBox(text("比较 Alpha 通道"), this)),
+      alphaCheck_(new ToggleSwitch(text("比较 Alpha 通道"), this)),
       startButton_(new QPushButton(text("开始图像比较"), this)),
       cancelButton_(new QPushButton(text("取消"), this)),
       leftMetadataLabel_(new QLabel(text("等待比较"), this)),
@@ -283,40 +285,31 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
 
     auto* advRow = new QWidget(this);
     advRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
-    auto* advRoot = new QVBoxLayout(advRow);
-    advRoot->setContentsMargins(0, 0, 0, 0); advRoot->setSpacing(4);
-    auto* ruleRow = new QHBoxLayout; ruleRow->setContentsMargins(0, 0, 0, 0); ruleRow->setSpacing(6);
-    ignoreColorCheck_ = new QCheckBox(text("忽略颜色"), advRow);
+    advRow->setVisible(false);
+
+    ignoreColorCheck_ = new ToggleSwitch(text("忽略颜色"), this);
     ignoreColorCheck_->setObjectName(QStringLiteral("imageIgnoreColorCheck"));
     ignoreColorCheck_->setToolTip(text("忽略匹配指定颜色的像素，不计入差异统计与差异区域"));
-    ignoreColorBtn_ = new QPushButton(advRow);
+    ignoreColorBtn_ = new QPushButton(this);
     ignoreColorBtn_->setObjectName(QStringLiteral("imageIgnoreColorButton"));
     ignoreColorBtn_->setProperty("compactAction", true);
     ignoreColorBtn_->setToolTip(text("点击选择忽略颜色；也可在图像预览区右键拾取当前像素颜色"));
-    ignoreTolSpin_ = new QSpinBox(advRow);
+    ignoreTolSpin_ = new QSpinBox(this);
     ignoreTolSpin_->setObjectName(QStringLiteral("imageIgnoreTolerance"));
     ignoreTolSpin_->setRange(0, 255); ignoreTolSpin_->setSuffix(text(" / 255"));
     updateIgnoreColorBtn();
-    diffModeCombo_ = new QComboBox(advRow); diffModeCombo_->setObjectName(QStringLiteral("imageDiffModeCombo"));
+    diffModeCombo_ = new QComboBox(this); diffModeCombo_->setObjectName(QStringLiteral("imageDiffModeCombo"));
     diffModeCombo_->addItems({text("差异高亮"), text("强度热图 (Mismatch)"), text("像素异或 (XOR)")});
-    channelCombo_ = new QComboBox(advRow); channelCombo_->setObjectName(QStringLiteral("imageChannelCombo"));
+    channelCombo_ = new QComboBox(this); channelCombo_->setObjectName(QStringLiteral("imageChannelCombo"));
     channelCombo_->addItems({text("RGBA 全通道"), text("仅 R 通道"), text("仅 G 通道"), text("仅 B 通道"), text("仅 Alpha 通道")});
-    perceptualToggle_ = new ToggleSwitch(text("感知容差"), advRow);
+    perceptualToggle_ = new ToggleSwitch(text("感知容差"), this);
     perceptualToggle_->setObjectName(QStringLiteral("imagePerceptualTolerance"));
     perceptualToggle_->setToolTip(text("启用感知色差与 1px 抗锯齿边缘降噪，减少压缩或亚像素渲染噪点误报"));
-    ruleRow->addWidget(new QLabel(text("通道容差"), advRow)); ruleRow->addWidget(toleranceSpin_);
-    ruleRow->addWidget(perceptualToggle_);
-    ruleRow->addWidget(alphaCheck_); ruleRow->addWidget(ignoreColorCheck_); ruleRow->addWidget(ignoreColorBtn_);
-    ruleRow->addWidget(new QLabel(text("忽略容差"), advRow)); ruleRow->addWidget(ignoreTolSpin_);
-    ruleRow->addWidget(new QLabel(text("差异模式"), advRow)); ruleRow->addWidget(diffModeCombo_);
-    ruleRow->addWidget(new QLabel(text("比较通道"), advRow)); ruleRow->addWidget(channelCombo_);
-    ruleRow->addStretch(1); advRoot->addLayout(ruleRow);
 
-    auto* offsetRow = new QHBoxLayout; offsetRow->setContentsMargins(0, 0, 0, 0); offsetRow->setSpacing(4);
-    offsetXSpin_ = new QSpinBox(advRow); offsetXSpin_->setObjectName(QStringLiteral("imageOffsetX")); offsetXSpin_->setRange(-4096, 4096); offsetXSpin_->setSuffix(text(" px"));
-    offsetYSpin_ = new QSpinBox(advRow); offsetYSpin_->setObjectName(QStringLiteral("imageOffsetY")); offsetYSpin_->setRange(-4096, 4096); offsetYSpin_->setSuffix(text(" px"));
-    auto makeNudge = [this, advRow](const QString& lbl, int dx, int dy) {
-        auto* btn = new QPushButton(lbl, advRow); btn->setProperty("compactAction", true);
+    offsetXSpin_ = new QSpinBox(this); offsetXSpin_->setObjectName(QStringLiteral("imageOffsetX")); offsetXSpin_->setRange(-4096, 4096); offsetXSpin_->setSuffix(text(" px"));
+    offsetYSpin_ = new QSpinBox(this); offsetYSpin_->setObjectName(QStringLiteral("imageOffsetY")); offsetYSpin_->setRange(-4096, 4096); offsetYSpin_->setSuffix(text(" px"));
+    auto makeNudge = [this](const QString& lbl, int dx, int dy) {
+        auto* btn = new QPushButton(lbl, this); btn->setProperty("compactAction", true);
         connect(btn, &QPushButton::clicked, this, [this, dx, dy]() {
             if (dx == 0 && dy == 0) { offsetXSpin_->setValue(0); offsetYSpin_->setValue(0); }
             else { offsetXSpin_->setValue(offsetXSpin_->value() + dx); offsetYSpin_->setValue(offsetYSpin_->value() + dy); }
@@ -325,28 +318,55 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
         offsetNudgeButtons_.append(btn);
         return btn;
     };
-    offsetRow->addWidget(new QLabel(text("右侧像素偏移 X"), advRow)); offsetRow->addWidget(offsetXSpin_);
-    offsetRow->addWidget(makeNudge(text("-10"), -10, 0)); offsetRow->addWidget(makeNudge(text("-1"), -1, 0));
-    offsetRow->addWidget(makeNudge(text("+1"), 1, 0)); offsetRow->addWidget(makeNudge(text("+10"), 10, 0));
-    offsetRow->addSpacing(8); offsetRow->addWidget(new QLabel(text("Y"), advRow)); offsetRow->addWidget(offsetYSpin_);
-    offsetRow->addWidget(makeNudge(text("-10"), 0, -10)); offsetRow->addWidget(makeNudge(text("-1"), 0, -1));
-    offsetRow->addWidget(makeNudge(text("+1"), 0, 1)); offsetRow->addWidget(makeNudge(text("+10"), 0, 10));
-    offsetRow->addWidget(makeNudge(text("归零"), 0, 0)); offsetRow->addStretch(1); advRoot->addLayout(offsetRow);
 
-    auto* tfRow = new QHBoxLayout; tfRow->setContentsMargins(0, 0, 0, 0); tfRow->setSpacing(6);
-    leftRotationCombo_ = makeRotationCombo(QStringLiteral("imageLeftRotation"), advRow);
-    leftFlipHCheck_ = new QCheckBox(text("横翻"), advRow); leftFlipHCheck_->setObjectName(QStringLiteral("imageLeftFlipH"));
-    leftFlipVCheck_ = new QCheckBox(text("纵翻"), advRow); leftFlipVCheck_->setObjectName(QStringLiteral("imageLeftFlipV"));
-    rightRotationCombo_ = makeRotationCombo(QStringLiteral("imageRightRotation"), advRow);
-    rightFlipHCheck_ = new QCheckBox(text("横翻"), advRow); rightFlipHCheck_->setObjectName(QStringLiteral("imageRightFlipH"));
-    rightFlipVCheck_ = new QCheckBox(text("纵翻"), advRow); rightFlipVCheck_->setObjectName(QStringLiteral("imageRightFlipV"));
-    resetSideTransformsButton_ = new QPushButton(text("重置单侧变换"), advRow);
+    leftRotationCombo_ = makeRotationCombo(QStringLiteral("imageLeftRotation"), this);
+    leftFlipHCheck_ = new ToggleSwitch(text("横翻"), this); leftFlipHCheck_->setObjectName(QStringLiteral("imageLeftFlipH"));
+    leftFlipVCheck_ = new ToggleSwitch(text("纵翻"), this); leftFlipVCheck_->setObjectName(QStringLiteral("imageLeftFlipV"));
+    rightRotationCombo_ = makeRotationCombo(QStringLiteral("imageRightRotation"), this);
+    rightFlipHCheck_ = new ToggleSwitch(text("横翻"), this); rightFlipHCheck_->setObjectName(QStringLiteral("imageRightFlipH"));
+    rightFlipVCheck_ = new ToggleSwitch(text("纵翻"), this); rightFlipVCheck_->setObjectName(QStringLiteral("imageRightFlipV"));
+    resetSideTransformsButton_ = new QPushButton(text("重置单侧变换"), this);
     resetSideTransformsButton_->setObjectName(QStringLiteral("imageResetSideTransforms"));
     resetSideTransformsButton_->setProperty("compactAction", true);
-    tfRow->addWidget(new QLabel(text("左侧比对变换"), advRow)); tfRow->addWidget(leftRotationCombo_); tfRow->addWidget(leftFlipHCheck_); tfRow->addWidget(leftFlipVCheck_);
-    tfRow->addSpacing(12); tfRow->addWidget(new QLabel(text("右侧比对变换"), advRow)); tfRow->addWidget(rightRotationCombo_); tfRow->addWidget(rightFlipHCheck_); tfRow->addWidget(rightFlipVCheck_);
-    tfRow->addSpacing(8); tfRow->addWidget(resetSideTransformsButton_); tfRow->addStretch(1); advRoot->addLayout(tfRow);
-    advRow->setVisible(false);
+
+    const auto makeRuleRow = [](const QList<QWidget*>& ws) {
+        auto* w = new QWidget;
+        auto* l = new QHBoxLayout(w);
+        l->setContentsMargins(0, 0, 0, 0);
+        l->setSpacing(8);
+        for (QWidget* x : ws) l->addWidget(x);
+        l->addStretch(1);
+        return w;
+    };
+    rulesDialog_ = new SessionRulesDialog(text("图像比较规则"), this);
+    rulesDialog_->setObjectName(QStringLiteral("imageRulesDialog"));
+    auto* t1 = new QWidget(rulesDialog_);
+    auto* t1Lay = new QVBoxLayout(t1); t1Lay->setContentsMargins(0, 0, 0, 0); t1Lay->setSpacing(10);
+    t1Lay->addWidget(SessionRulesDialog::createGroupCard(text("容差与差异通道"), {
+        makeRuleRow({new QLabel(text("通道容差")), toleranceSpin_, perceptualToggle_, alphaCheck_}),
+        makeRuleRow({new QLabel(text("差异模式")), diffModeCombo_, new QLabel(text("比较通道")), channelCombo_})
+    }, t1));
+    t1Lay->addWidget(SessionRulesDialog::createGroupCard(text("忽略特定颜色"), {
+        makeRuleRow({ignoreColorCheck_, ignoreColorBtn_, new QLabel(text("忽略容差")), ignoreTolSpin_})
+    }, t1));
+    rulesDialog_->addTab(text("容差与通道"), t1);
+
+    auto* t2 = new QWidget(rulesDialog_);
+    auto* t2Lay = new QVBoxLayout(t2); t2Lay->setContentsMargins(0, 0, 0, 0); t2Lay->setSpacing(10);
+    t2Lay->addWidget(SessionRulesDialog::createGroupCard(text("右侧像素偏移对齐"), {
+        makeRuleRow({new QLabel(text("X 偏移")), offsetXSpin_, makeNudge(text("-10"), -10, 0), makeNudge(text("-1"), -1, 0), makeNudge(text("+1"), 1, 0), makeNudge(text("+10"), 10, 0)}),
+        makeRuleRow({new QLabel(text("Y 偏移")), offsetYSpin_, makeNudge(text("-10"), 0, -10), makeNudge(text("-1"), 0, -1), makeNudge(text("+1"), 0, 1), makeNudge(text("+10"), 0, 10), makeNudge(text("归零"), 0, 0)})
+    }, t2));
+    rulesDialog_->addTab(text("对齐偏移"), t2);
+
+    auto* t3 = new QWidget(rulesDialog_);
+    auto* t3Lay = new QVBoxLayout(t3); t3Lay->setContentsMargins(0, 0, 0, 0); t3Lay->setSpacing(10);
+    t3Lay->addWidget(SessionRulesDialog::createGroupCard(text("单侧比对变换"), {
+        makeRuleRow({new QLabel(text("左侧变换")), leftRotationCombo_, leftFlipHCheck_, leftFlipVCheck_}),
+        makeRuleRow({new QLabel(text("右侧变换")), rightRotationCombo_, rightFlipHCheck_, rightFlipVCheck_}),
+        makeRuleRow({resetSideTransformsButton_})
+    }, t3));
+    rulesDialog_->addTab(text("单侧旋转翻转"), t3);
 
     auto* previewControls = new ResponsiveCommandBar(QStringLiteral("imagePreviewCommandBar"), this);
     previewControls->setProperty("flatActionBar", true);
@@ -415,6 +435,12 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     auto* contentLayout = new QVBoxLayout(sessionContent); contentLayout->setContentsMargins(0, 0, 0, 0); contentLayout->setSpacing(2);
     contentLayout->addWidget(viewportStack, 1); contentLayout->addWidget(imageMetadataRow);
     contentLayout->addWidget(metadataPanel_); contentLayout->addWidget(previewControls); contentLayout->addWidget(pixelBar);
+    emptyOverlay_ = new EmptyStateOverlay(viewportStack);
+    emptyOverlay_->setIcon(apptheme::IconId::ImageCompare);
+    emptyOverlay_->setTitle(text("开始图像比较"));
+    emptyOverlay_->setDescription(text("拖入两张 PNG / JPG / WebP / BMP / TIFF / SVG 图像，支持差异热图、卷帘、洋葱皮与闪烁比对"));
+    emptyOverlay_->setAction(text("选择左侧图像"), [this]() { browseLeft(); });
+    emptyOverlay_->attachTo(viewportStack);
 
     ImageViewportController::Widgets vw{
         this, leftImageLabel_, rightImageLabel_, differenceImageLabel_,
@@ -582,7 +608,15 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     connect(nextRegionButton_, &QPushButton::clicked, viewport_, &ImageViewportController::nextRegion);
     connect(saveDifferenceButton_, &QPushButton::clicked, this, &ImageComparePage::saveDifferenceImage);
     connect(swapButton_, &QPushButton::clicked, this, &ImageComparePage::swapSides);
-    connect(advancedButton, &QToolButton::toggled, this, [advancedButton, advRow](bool ch) { advRow->setVisible(ch); workflowux::setDisclosureButton(advancedButton, ch); });
+    connect(advancedButton, &QToolButton::toggled, this, [this, advancedButton](bool ch) {
+        workflowux::setDisclosureButton(advancedButton, ch);
+        if (!rulesDialog_) return;
+        if (ch) rulesDialog_->openRules();
+        else if (rulesDialog_->isVisible()) rulesDialog_->reject();
+    });
+    connect(rulesDialog_, &QDialog::finished, this, [advancedButton](int) {
+        if (advancedButton && advancedButton->isChecked()) advancedButton->setChecked(false);
+    });
 
     workflowux::setShellAction(swapButton_, workflowux::ShellSwap);
     workflowux::setShellAction(startButton_, workflowux::ShellReload);
@@ -924,6 +958,7 @@ void ImageComparePage::setRunning(bool r)
 
 void ImageComparePage::setPreview(bool en)
 {
+    if (emptyOverlay_) emptyOverlay_->setVisible(!en);
     for (QPushButton* b : {zoomInButton_, zoomOutButton_, fitButton_, rotateLeftButton_, rotateRightButton_, flipHorizontalButton_, flipVerticalButton_}) b->setEnabled(en);
     const bool hasReg = en && !viewport_->regions().isEmpty();
     previousRegionButton_->setEnabled(hasReg); nextRegionButton_->setEnabled(hasReg);

@@ -21,6 +21,7 @@ namespace comparetask {
 class AsyncTaskHost;
 }
 class RegistryResultModel;
+class SessionRulesDialog;
 class PairedResultView;
 class QToolButton;
 
@@ -152,6 +153,7 @@ private:
     QAction* exportPatchAction_;
     QAction* advancedAction_;
     QWidget* advancedWidget_;
+    SessionRulesDialog* rulesDialog_ = nullptr;
     PairedResultView* pairedResults_;
     QTableView* table_;
     RegistryResultModel* model_;

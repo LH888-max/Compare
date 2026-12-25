@@ -938,7 +938,7 @@ void ShellE2ETests::sessionDefaultsAndCustomMasksE2e()
     QCOMPARE(st2.value(QStringLiteral("textIgnoreWhitespace")).toBool(), true);
     QVERIFY(st2.value(QStringLiteral("textLeftPath")).toString().trimmed().isEmpty());
     QVERIFY(st2.value(QStringLiteral("textRightPath")).toString().trimmed().isEmpty());
-    QVERIFY2(!tabs->tabText(tabs->currentIndex()).endsWith(QLatin1Char('*')),
+    QVERIFY2(!tabs->tabText(tabs->currentIndex()).endsWith(QString::fromUtf8(" \xE2\x97\x8F")),
              qPrintable(QStringLiteral("New tab with default template should start clean, got: ")
                         + tabs->tabText(tabs->currentIndex())));
 

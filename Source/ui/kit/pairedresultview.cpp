@@ -125,11 +125,12 @@ public:
             }
             const bool fillIsDark = apptheme::isDarkColor(fill.color(), 0.45);
             const apptheme::Tokens tk = apptheme::tokens(dark);
+            const QColor contrastInk = apptheme::tokens(fillIsDark).textPrimary;
             const QColor textColor = current
                 ? tk.textPrimary
                 : selected
-                    ? (hasRowBg ? (fillIsDark ? QColor(245, 245, 247) : QColor(29, 29, 31)) : additionalText)
-                    : (fillIsDark ? QColor(245, 245, 247) : QColor(29, 29, 31));
+                    ? (hasRowBg ? contrastInk : additionalText)
+                    : contrastInk;
             adjusted.palette.setColor(QPalette::Text, textColor);
             adjusted.palette.setColor(QPalette::HighlightedText, textColor);
             painter->fillRect(option.rect, fill);
@@ -189,7 +190,8 @@ public:
                 painter->setRenderHint(QPainter::Antialiasing, true);
                 const qreal radius = pillRect.height() / 2.0;
                 // Clean translucent card backing so badge stays crisp even over tinted diff rows
-                QColor backing = dark ? QColor(28, 28, 30, 175) : QColor(255, 255, 255, 210);
+                QColor backing = dark ? tk.canvas : tk.surface;
+                backing.setAlpha(dark ? 175 : 210);
                 painter->setPen(QPen(pillBorder, 0.75));
                 painter->setBrush(backing);
                 painter->drawRoundedRect(QRectF(pillRect).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);

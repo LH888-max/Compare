@@ -1,4 +1,5 @@
 #include "archivepassworddialog.h"
+#include "toggleswitch.h"
 
 #include <QCheckBox>
 #include <QFileInfo>
@@ -50,7 +51,7 @@ ArchivePasswordDialog::ArchivePasswordDialog(const QString& archivePath,
     passwordEdit_->setClearButtonEnabled(true);
     root->addWidget(passwordEdit_);
 
-    revealCheck_ = new QCheckBox(text("显示密码"), this);
+    revealCheck_ = new ToggleSwitch(text("显示密码"), this);
     revealCheck_->setObjectName(QStringLiteral("archivePasswordReveal"));
     root->addWidget(revealCheck_);
 

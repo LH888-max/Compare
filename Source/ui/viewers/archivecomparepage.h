@@ -16,6 +16,8 @@ namespace comparetask {
 class AsyncTaskHost;
 }
 class ArchiveResultModel;
+class EmptyStateOverlay;
+class SessionRulesDialog;
 class PairedResultView;
 class QCheckBox;
 class QComboBox;
@@ -183,6 +185,8 @@ private:
     QAction* advancedAction_;
     PairedResultView* pairedResults_;
     QTreeWidget* treeView_;
+    EmptyStateOverlay* treeEmptyOverlay_ = nullptr;
+    SessionRulesDialog* rulesDialog_ = nullptr;
     QTableView* table_;
     ArchiveResultModel* model_;
     comparetask::AsyncTaskHost* taskHost_;

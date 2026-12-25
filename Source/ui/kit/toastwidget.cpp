@@ -78,8 +78,7 @@ void ToastWidget::changeEvent(QEvent* event)
 void ToastWidget::updateShadowColor()
 {
     if (!shadowEffect_) return;
-    const bool dark = apptheme::isDark();
-    shadowEffect_->setColor(QColor(0, 0, 0, dark ? 110 : 42));
+    shadowEffect_->setColor(apptheme::tokens(apptheme::isDark()).shadow);
 }
 
 QPoint ToastWidget::targetPosition() const

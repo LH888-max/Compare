@@ -29,6 +29,7 @@ void setMasks(const QString& id, const QStringList& masks);
 void resetMasks();
 void reset();
 QString fileDialogFilter(const QString& id);
+QString classifyFileNameWorkflow(const QString& fileName);
 QString routeWorkflow(const QString& leftPath, const QString& rightPath);
 
 } // namespace formatregistry

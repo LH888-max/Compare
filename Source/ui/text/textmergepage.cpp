@@ -8,7 +8,10 @@
 #include "apptheme.h"
 #include "asynctaskhost.h"
 #include "diffoverviewwidget.h"
+#include "emptystateoverlay.h"
 #include "responsivecommandbar.h"
+#include "sessionrulesdialog.h"
+#include "toggleswitch.h"
 #include "workflowux.h"
 
 #include <QAction>
@@ -61,7 +64,7 @@ TextMergePage::TextMergePage(const QString& basePath,
     : QWidget(parent), state_(std::make_unique<TextMergeStateController>()),
       baseEdit_(new QLineEdit(basePath, this)), leftEdit_(new QLineEdit(leftPath, this)), rightEdit_(new QLineEdit(rightPath, this)),
       baseButton_(new QPushButton(text("浏览"), this)), leftButton_(new QPushButton(text("浏览"), this)), rightButton_(new QPushButton(text("浏览"), this)),
-      ignoreWhitespaceCheck_(new QCheckBox(text("忽略空白差异"), this)), ignoreCaseCheck_(new QCheckBox(text("忽略大小写"), this)), ignoreCommentsCheck_(new QCheckBox(text("忽略注释"), this)),
+      ignoreWhitespaceCheck_(new ToggleSwitch(text("忽略空白差异"), this)), ignoreCaseCheck_(new ToggleSwitch(text("忽略大小写"), this)), ignoreCommentsCheck_(new ToggleSwitch(text("忽略注释"), this)),
       rulesButton_(new QToolButton(this)), rulesWidget_(new QWidget(this)),
       mergeButton_(new QPushButton(text("开始合并"), this)), cancelButton_(new QPushButton(text("取消"), this)), saveButton_(new QPushButton(text("保存结果"), this)),
       mergeAction_(new QAction(text("开始合并"), this)), cancelAction_(new QAction(text("取消"), this)),
@@ -69,7 +72,7 @@ TextMergePage::TextMergePage(const QString& basePath,
       saveAction_(new QAction(text("保存结果"), this)), pinLeftAction_(new QAction(text("锚定左侧当前行到基准"), this)), pinRightAction_(new QAction(text("锚定右侧当前行到基准"), this)),
       undoAlignAction_(new QAction(text("撤销手工对齐"), this)), clearAlignAction_(new QAction(text("清空手工对齐"), this)),
       findAction_(new QAction(text("查找..."), this)), replaceAction_(new QAction(text("替换..."), this)),
-      mergeSummaryLabel_(new QLabel(this)), syncScrollCheck_(new QCheckBox(text("同步滚动"), this)),
+      mergeSummaryLabel_(new QLabel(this)), syncScrollCheck_(new ToggleSwitch(text("同步滚动"), this)),
       conflictActionsWidget_(new QWidget(this)), previousConflictButton_(new QPushButton(text("上一冲突"), this)), nextConflictButton_(new QPushButton(text("下一冲突"), this)),
       conflictPositionLabel_(new QLabel(text("冲突 0 / 0"), this)), useBaseButton_(new QPushButton(text("基准"), this)), useLeftButton_(new QPushButton(text("左侧"), this)),
       useRightButton_(new QPushButton(text("右侧"), this)), useBothButton_(new QPushButton(text("左+右"), this)), useBothRightFirstButton_(new QPushButton(text("右+左"), this)),
@@ -216,20 +219,17 @@ TextMergePage::TextMergePage(const QString& basePath,
     rightPathField_->setObjectName(QStringLiteral("mergeRightPathField"));
     updatePathLayout();
 
-    auto* rulesLayout = new QHBoxLayout(rulesWidget_);
+    auto* rulesLayout = new QVBoxLayout(rulesWidget_);
     rulesLayout->setContentsMargins(0, 0, 0, 0);
-    rulesLayout->setSpacing(6);
-    rulesLayout->addWidget(ignoreWhitespaceCheck_);
-    rulesLayout->addWidget(ignoreCaseCheck_);
-    rulesLayout->addWidget(ignoreCommentsCheck_);
-    rulesLayout->addStretch(1);
-    rulesWidget_->hide();
+    rulesLayout->setSpacing(8);
+    rulesLayout->addWidget(SessionRulesDialog::createGroupCard(text("文本合并规则"), {
+        ignoreWhitespaceCheck_, ignoreCaseCheck_, ignoreCommentsCheck_
+    }, rulesWidget_));
+    rulesDialog_ = new SessionRulesDialog(text("文本合并规则"), this);
+    rulesDialog_->setObjectName(QStringLiteral("textMergeRulesDialog"));
+    rulesDialog_->addTab(text("合并规则"), rulesWidget_);
     auto* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
-    auto* sessionAdvancedLayout = new QVBoxLayout(sessionAdvancedRow);
-    sessionAdvancedLayout->setContentsMargins(0, 0, 0, 0);
-    sessionAdvancedLayout->setSpacing(0);
-    sessionAdvancedLayout->addWidget(rulesWidget_);
     sessionAdvancedRow->hide();
 
     auto* options = new ResponsiveCommandBar(QStringLiteral("mergeCommandBar"), this);
@@ -286,11 +286,17 @@ TextMergePage::TextMergePage(const QString& basePath,
     mergeOverview_->setObjectName(QStringLiteral("mergeDifferenceOverview"));
     mergeOverview_->setAccessibleName(text("三方合并差异概览"));
     mergeOverview_->setToolTip(text("全局差异与冲突概览：点击可直接跳转至对应合并区块"));
-    mergeOverview_->setFixedWidth(34);
+    mergeOverview_->setFixedWidth(16);
     mergeOverview_->setProperty("textOverviewLineBased", true);
     mergeOverview_->showMarker(true);
     mergeBodyLayout->addWidget(mergeOverview_);
     mergeBodyLayout->addWidget(contentSplitter_, 1);
+    emptyOverlay_ = new EmptyStateOverlay(mergeBody);
+    emptyOverlay_->setIcon(apptheme::IconId::TextMerge);
+    emptyOverlay_->setTitle(text("开始三方文本合并"));
+    emptyOverlay_->setDescription(text("拖入左侧、基准、右侧文件（或留空基准进行两方合并），快速解决冲突并保存"));
+    emptyOverlay_->setAction(text("选择左侧文件"), [this]() { browseLeft(); });
+    emptyOverlay_->attachTo(mergeBody);
     sessionContentLayout->addWidget(mergeBody, 1);
 
     TextMergeVisualPanes visualPanes{
@@ -395,11 +401,19 @@ TextMergePage::TextMergePage(const QString& basePath,
     connect(mergeButton_, &QPushButton::clicked, this, &TextMergePage::startMerge);
     connect(cancelButton_, &QPushButton::clicked, this, &TextMergePage::cancelMerge);
     connect(saveButton_, &QPushButton::clicked, this, &TextMergePage::saveResult);
-    connect(rulesButton_, &QToolButton::toggled, this, [this, sessionAdvancedRow](bool visible) {
-        sessionAdvancedRow->setVisible(visible);
-        rulesWidget_->setVisible(visible);
+    connect(rulesButton_, &QToolButton::toggled, this, [this](bool visible) {
+        if (!rulesDialog_) return;
         workflowux::setDisclosureButton(rulesButton_, visible);
+        if (visible) rulesDialog_->openRules();
+        else if (rulesDialog_->isVisible()) rulesDialog_->reject();
     });
+    if (rulesDialog_) {
+        connect(rulesDialog_, &QDialog::finished, this, [this](int) {
+            if (rulesButton_ && rulesButton_->isChecked()) {
+                rulesButton_->setChecked(false);
+            }
+        });
+    }
     connect(conflictTable_, &QTableWidget::cellClicked, this, &TextMergePage::jumpToConflict);
     connect(conflictTable_, &QTableWidget::cellDoubleClicked, this, &TextMergePage::jumpToConflict);
     outputEdit_->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -468,6 +482,20 @@ TextMergePage::TextMergePage(const QString& basePath,
     loadSourcePreview(leftPath, leftPreview_);
     loadSourcePreview(rightPath, rightPreview_);
     setRunning(false);
+    const auto syncEmptyOverlay = [this]() {
+        if (!emptyOverlay_) return;
+        const bool isEmpty = !busy()
+            && baseEdit_->text().trimmed().isEmpty()
+            && leftEdit_->text().trimmed().isEmpty()
+            && rightEdit_->text().trimmed().isEmpty()
+            && outputEdit_->document()->isEmpty();
+        emptyOverlay_->setVisible(isEmpty);
+    };
+    syncEmptyOverlay();
+    for (QLineEdit* ed : {baseEdit_, leftEdit_, rightEdit_}) {
+        connect(ed, &QLineEdit::textChanged, this, [syncEmptyOverlay](const QString&) { syncEmptyOverlay(); });
+    }
+    connect(outputEdit_, &QPlainTextEdit::textChanged, this, syncEmptyOverlay);
     scheduleAutoMerge();
 }
 

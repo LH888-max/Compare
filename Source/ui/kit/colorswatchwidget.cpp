@@ -85,8 +85,7 @@ void ColorSwatchWidget::paintEvent(QPaintEvent*)
         p.save();
         p.setClipPath(clip);
         const int cell = 5;
-        const QColor c1 = dark ? QColor(QStringLiteral("#3A3A3C")) : QColor(QStringLiteral("#FFFFFF"));
-        const QColor c2 = dark ? QColor(QStringLiteral("#2C2C2E")) : QColor(QStringLiteral("#E5E5EA"));
+        const auto [c1, c2] = apptheme::checkerboardColors(dark);
         for (int y = 0; y < height(); y += cell) {
             for (int x = 0; x < width(); x += cell) {
                 p.fillRect(x, y, cell, cell, (((x / cell) + (y / cell)) % 2 == 0) ? c1 : c2);

@@ -1001,7 +1001,7 @@ void WindowTests::mergeDirtyGuard()
     const QString workspacePath = directory.filePath(QStringLiteral("clean-merge.bfcworkspace"));
     QString error;
     QVERIFY2(window.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
-    QVERIFY(!tabs->tabText(mergeIndex).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(mergeIndex).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
 
     QPushButton* mergeButton = mergePage->findChild<QPushButton*>(QStringLiteral("mergeButton"));
     QPushButton* useLeft = mergePage->findChild<QPushButton*>(QStringLiteral("useLeftConflictButton"));
@@ -1009,7 +1009,7 @@ void WindowTests::mergeDirtyGuard()
     mergeButton->click();
     QTRY_VERIFY_WITH_TIMEOUT(useLeft->isEnabled(), 5000);
     useLeft->click();
-    QTRY_VERIFY_WITH_TIMEOUT(tabs->tabText(mergeIndex).endsWith(QLatin1Char('*')), 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(tabs->tabText(mergeIndex).endsWith(QString::fromUtf8(" \xE2\x97\x8F")), 2000);
 
     const int tabCount = tabs->count();
     nextMessageBox(QMessageBox::No);

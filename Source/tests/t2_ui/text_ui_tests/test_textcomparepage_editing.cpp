@@ -626,7 +626,7 @@ void runTextEditingAndPatchTests(QApplication& app,
         auto* findBar = fDlg.findChild<TextFindBar*>(QStringLiteral("textFindBar"));
         auto* findEdit = fDlg.findChild<QLineEdit*>(QStringLiteral("textFindEdit"));
         auto* findNextBtn = fDlg.findChild<QToolButton*>(QStringLiteral("textFindNextButton"));
-        auto* findWhole = fDlg.findChild<QCheckBox*>(QStringLiteral("textFindWholeWord"));
+        auto* findWhole = fDlg.findChild<QAbstractButton*>(QStringLiteral("textFindWholeWord"));
         auto* findScope = fDlg.findChild<QComboBox*>(QStringLiteral("textFindScope"));
         auto* findStatus = fDlg.findChild<QLabel*>(QStringLiteral("textFindStatus"));
         failures += !require(rPrev && findBar && findEdit && findNextBtn && findWhole && findScope && findStatus,
@@ -946,7 +946,7 @@ void runTextEditingAndPatchTests(QApplication& app,
         // Regex find ^$ must not match virtual placeholder row 4 on Right
         auto* alFindBar = alDlg.findChild<TextFindBar*>(QStringLiteral("textFindBar"));
         auto* alFindEdit = alDlg.findChild<QLineEdit*>(QStringLiteral("textFindEdit"));
-        auto* alFindRegex = alDlg.findChild<QCheckBox*>(QStringLiteral("textFindRegex"));
+        auto* alFindRegex = alDlg.findChild<QAbstractButton*>(QStringLiteral("textFindRegex"));
         auto* alFindScope = alDlg.findChild<QComboBox*>(QStringLiteral("textFindScope"));
         auto* alFindStatus = alDlg.findChild<QLabel*>(QStringLiteral("textFindStatus"));
         if (alFindBar && alFindEdit && alFindRegex && alFindScope && alFindStatus) {

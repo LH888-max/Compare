@@ -662,7 +662,8 @@ void TextPreviewEdit::paintEvent(QPaintEvent* event)
                     painter.save();
                     painter.setRenderHint(QPainter::Antialiasing, true);
                     QFont badgeFont = painter.font();
-                    badgeFont.setPixelSize((std::max)(9, (std::min)(11, lineH - 4)));
+                    const qreal basePt = badgeFont.pointSizeF() > 0.0 ? badgeFont.pointSizeF() : 9.0;
+                    badgeFont.setPointSizeF(qBound(6.5, basePt * 0.72, 8.5));
                     painter.setFont(badgeFont);
                     const int badgeW = painter.fontMetrics().horizontalAdvance(tag) + 6;
                     const int badgeH = (std::max)(11, lineH - 3);

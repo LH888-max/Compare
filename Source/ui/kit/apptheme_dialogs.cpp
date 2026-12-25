@@ -164,8 +164,7 @@ void styleCalendarPopups(QWidget* popup, bool dark)
     if (calendars.isEmpty()) return;
     const Tokens tk = tokens(dark);
     QTextCharFormat weekendFmt;
-    weekendFmt.setForeground(dark ? QColor(QStringLiteral("#FF6961"))
-                                  : QColor(QStringLiteral("#D70015")));
+    weekendFmt.setForeground(tk.dangerText);
     QTextCharFormat headerFmt;
     headerFmt.setForeground(tk.textSecondary);
     headerFmt.setBackground(tk.sidebar);

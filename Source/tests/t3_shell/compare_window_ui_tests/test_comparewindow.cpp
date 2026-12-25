@@ -61,12 +61,12 @@ void WindowTests::tabRestore()
         QStringLiteral("multi-tab.bfcworkspace"));
     QString error;
     QVERIFY2(window.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
-    QVERIFY(!tabs->tabText(0).endsWith(QLatin1Char('*')));
-    QVERIFY(!tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
+    QVERIFY(!tabs->tabText(1).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
 
     firstLeft->setCurrentText(QStringLiteral("C:/sessions/dirty-left.txt"));
     QCoreApplication::processEvents();
-    QVERIFY(tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY(tabs->tabText(1).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     nextMessageBox(QMessageBox::No);
     tabs->tabCloseRequested(1);
     QCOMPARE(tabs->count(), 2);
@@ -82,7 +82,7 @@ void WindowTests::tabRestore()
     QVERIFY(tabs->tabText(0) != tabs->tabText(1));
     secondLeft->setCurrentText(QStringLiteral("C:/sessions/non-active-dirty.txt"));
     QCoreApplication::processEvents();
-    QVERIFY(tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     nextMessageBox(QMessageBox::No);
     tabs->tabCloseRequested(0);
     QCOMPARE(tabs->count(), 2);
@@ -166,7 +166,7 @@ void WindowTests::inlineSave()
     QString error;
     const QString workspacePath = directory.filePath(QStringLiteral("baseline.bfcworkspace"));
     QVERIFY2(window.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
-    QVERIFY(!tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
 
     editButton->click();
     QVERIFY(!leftEditor->isReadOnly());
@@ -177,9 +177,9 @@ void WindowTests::inlineSave()
     QCOMPARE(page->textBookmarks().size(), 1);
     QCOMPARE(page->textBookmarks().constFirst().first, 2);
     QCOMPARE(page->textBookmarks().constFirst().second, quint64(1));
-    QVERIFY(tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     QVERIFY2(window.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
-    QVERIFY(!tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
 
     QFile workspaceFile(workspacePath);
     QVERIFY(workspaceFile.open(QIODevice::ReadOnly));
@@ -261,7 +261,7 @@ void WindowTests::inlineSave()
     QCOMPARE(optionalPage->findChild<QSpinBox*>(QStringLiteral("textMaxDifferences"))
                  ->value(),
              10000);
-    QVERIFY(!optionalTabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(!optionalTabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
 
     window.launchWorkflow(QStringLiteral("text"));
     QCOMPARE(tabs->count(), 2);
@@ -280,7 +280,7 @@ void WindowTests::inlineSave()
     leftEditor->insertPlainText(QString::fromUtf8("主窗格修改"));
     QCoreApplication::processEvents();
     QVERIFY(page->hasUnsavedChanges());
-    QVERIFY(tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
 
     QString promptTitle;
     QString promptMessage;
@@ -294,7 +294,7 @@ void WindowTests::inlineSave()
     saveLeft->click();
     QCoreApplication::processEvents();
     QVERIFY(!page->hasUnsavedChanges());
-    QVERIFY(!tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     QFile saved(leftPath);
     QVERIFY(saved.open(QIODevice::ReadOnly));
     QVERIFY(QString::fromUtf8(saved.readAll()).endsWith(QString::fromUtf8("主窗格修改")));
@@ -352,7 +352,7 @@ void WindowTests::binaryTabs()
     const QString path = directory.filePath(QStringLiteral("binary-tabs.bfcworkspace"));
     QString error;
     QVERIFY2(window.saveWorkspaceFile(path, &error), qPrintable(error));
-    QVERIFY(!tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(1).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     HexViewWidget* leftHex = page1->findChild<HexViewWidget*>(QStringLiteral("leftHexView"));
     QVERIFY(leftHex != 0);
     QVERIFY(QMetaObject::invokeMethod(leftHex,
@@ -361,14 +361,14 @@ void WindowTests::binaryTabs()
                                       Q_ARG(quint64, 16)));
     QVERIFY(QMetaObject::invokeMethod(page1, "toggleBookmark",
                                       Qt::DirectConnection));
-    QVERIFY(tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY(tabs->tabText(1).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     QVERIFY2(window.saveWorkspaceFile(path, &error), qPrintable(error));
-    QVERIFY(!tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(1).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     QVERIFY(QMetaObject::invokeMethod(page1, "clearBookmarks",
                                       Qt::DirectConnection));
-    QVERIFY(tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY(tabs->tabText(1).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     QVERIFY2(window.saveWorkspaceFile(path, &error), qPrintable(error));
-    QVERIFY(!tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(1).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     QFile file(path);
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QJsonArray entries = QJsonDocument::fromJson(file.readAll())
@@ -563,7 +563,7 @@ void WindowTests::dirtyReplace()
     const QString targetSaved = directory.filePath(QStringLiteral("target-saved.bfcsession"));
     QVERIFY2(target.saveCurrentSessionFile(targetSaved, true, &error), qPrintable(error));
     leftPath->setCurrentText(QStringLiteral("C:/sessions/keep-dirty.txt"));
-    QVERIFY(tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
 
     nextMessageBox(QMessageBox::No);
     error = QStringLiteral("not-cleared");
@@ -575,7 +575,7 @@ void WindowTests::dirtyReplace()
     nextMessageBox(QMessageBox::Yes);
     QVERIFY2(target.loadWorkspaceFile(path, &error), qPrintable(error));
     QCOMPARE(tabs->count(), 1);
-    QVERIFY(!tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     QCOMPARE(target.findChild<QComboBox*>(QStringLiteral("textLeftPath"))
                  ->currentText(),
              QString());
@@ -2097,7 +2097,7 @@ void WindowTests::pagesFit()
     parameterToggle->click();
     QCoreApplication::processEvents();
     QVERIFY(parameterFrame->isVisible());
-    QVERIFY(ruleFrame->height() > 42);
+    QVERIFY(ruleFrame->height() <= 42);
     parameterToggle->click();
     QCoreApplication::processEvents();
     QVERIFY(!parameterFrame->isVisible());

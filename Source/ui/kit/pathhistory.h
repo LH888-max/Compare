@@ -9,6 +9,7 @@ class QLineEdit;
 namespace pathhistory {
 
 void install(QLineEdit* edit, const QString& bucket = QString());
+void recordForEdit(QLineEdit* edit, const QString& path = QString());
 void record(const QString& bucket, const QString& path);
 QStringList recent(const QString& bucket);
 

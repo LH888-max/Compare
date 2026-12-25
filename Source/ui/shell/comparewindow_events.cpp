@@ -498,8 +498,12 @@ void CompareWindow::updateTabSpinners()
     }
     const QIcon spinIcon(pm);
     for (int i = 0; i < store_->count() && i < sessionTabs_->count(); ++i) {
-        if (TabSessionStore::taskRunning(store_->at(i))) { anyBusy = true; sessionTabs_->setTabIcon(i, spinIcon); }
-        else if (!sessionTabs_->tabIcon(i).isNull()) sessionTabs_->setTabIcon(i, QIcon());
+        if (TabSessionStore::taskRunning(store_->at(i))) {
+            anyBusy = true;
+            sessionTabs_->setTabIcon(i, spinIcon);
+        } else {
+            sessionTabs_->setTabIcon(i, apptheme::icon(apptheme::workflowIcon(store_->at(i).workflowId)));
+        }
     }
     if (tabSpinnerTimer_) {
         if (anyBusy && !tabSpinnerTimer_->isActive()) tabSpinnerTimer_->start();
@@ -742,6 +746,9 @@ void CompareWindow::applyStyle()
     if (titleBar_) { titleBar_->setDark(dark); titleBar_->setMaximized(isMaximized()); }
     if (sessionTabs_) {
         for (int i = 0; i < sessionTabs_->count(); ++i) {
+            if (i < store_->count() && !TabSessionStore::taskRunning(store_->at(i))) {
+                sessionTabs_->setTabIcon(i, apptheme::icon(apptheme::workflowIcon(store_->at(i).workflowId)));
+            }
             if (QWidget* btn = sessionTabs_->tabButton(i, QTabBar::RightSide)) btn->update();
         }
         sessionTabs_->update();

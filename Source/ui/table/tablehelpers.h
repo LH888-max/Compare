@@ -24,6 +24,7 @@ class QTabBar;
 class QTableView;
 class QToolButton;
 class QTreeWidget;
+class SessionRulesDialog;
 class QWidget;
 class TableGridView;
 class TableResultModel;
@@ -90,6 +91,7 @@ struct TableControls {
     QAction* advancedAction = nullptr;
     QWidget* advancedWidget = nullptr;
     QWidget* sessionAdvancedRow = nullptr;
+    SessionRulesDialog* rulesDialog = nullptr;
     QLineEdit* searchEdit = nullptr;
     QLabel* filterCountLabel = nullptr;
     QLabel* sourceInfoLabel = nullptr;

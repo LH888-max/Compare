@@ -4,6 +4,7 @@
 #include "iworkflowpage.h"
 #include "textcomparer.h"
 #include "textcomparemenubar.h"
+#include "textcomparewidgets.h"
 #include "textsessioncodec.h"
 #include "texttask.h"
 #include "workflowux.h"
@@ -241,6 +242,9 @@ private:
     QSpinBox *skewSpin_ = nullptr, *maxDifferencesSpin_ = nullptr;
     TextTitle* titleBar_ = nullptr;
     QWidget* advancedWidget_ = nullptr;
+    SessionRulesDialog* rulesDialog_ = nullptr;
+    EmptyStateOverlay* emptyOverlay_ = nullptr;
+    textcomparewidgets::MetaBarChips metaChips_;
     QToolButton *advancedButton_ = nullptr, *structuredTreeToggle_ = nullptr,
                 *homeButton_ = nullptr, *sessionsButton_ = nullptr, *startButton_ = nullptr,
                 *leftSaveButton_ = nullptr, *rightSaveButton_ = nullptr,

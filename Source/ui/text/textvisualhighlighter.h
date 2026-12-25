@@ -8,6 +8,8 @@
 #include <QPair>
 #include <QVector>
 #include <functional>
+#include <optional>
+#include "textlexer.h"
 
 class DiffOverviewWidget;
 class QAction;
@@ -61,6 +63,8 @@ public:
     void setRulersVisible(bool visible);
     void initSyntaxHighlighters();
     void setSyntaxPaths(const QString& leftPath, const QString& rightPath);
+    void setSyntaxLanguageOverride(bool rightSide, std::optional<textlexer::Language> lang);
+    textlexer::Language syntaxLanguage(bool rightSide) const;
     void setHighlightingEnabled(bool enabled);
     void rehighlightAll();
 

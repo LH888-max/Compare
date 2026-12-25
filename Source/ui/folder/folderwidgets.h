@@ -9,6 +9,7 @@
 class FolderFilterBar;
 class PairedResultView;
 class ResponsiveCommandBar;
+class SessionRulesDialog;
 class QCheckBox;
 class QComboBox;
 class QHBoxLayout;
@@ -141,6 +142,7 @@ struct LayoutControls {
     QPushButton* retryOperationsButton = nullptr;
     QPushButton* resumeOperationsButton = nullptr;
     QPushButton* discardRecoveryButton = nullptr;
+    SessionRulesDialog* rulesDialog = nullptr;
 };
 
 void configureControlDefaults(const LayoutControls& c);
